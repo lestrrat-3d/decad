@@ -10,6 +10,8 @@
 *_test.go
 testdata/
 .private-tests/
+/internal/trimtest/
+/internal/topo/topotest/
 /.github/workflows/test-20261018-loft-public-520-selftest.py
 
 # Code coverage profiles and other test artifacts
