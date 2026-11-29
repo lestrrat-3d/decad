@@ -3,6 +3,26 @@
 Read this file before adding, renaming or removing tests, fuzz targets or
 examples, or changing CI shards.
 
+## Private test checkout
+
+Tests and test fixtures are maintained in the private `lestrrat-3d/decad-test`
+repository. `.github/private-tests-ref` pins the revision used by CI. To run
+tests locally, clone that repository, check out the pinned revision and extract
+its tracked files over the Decad checkout:
+
+```sh
+gh repo clone lestrrat-3d/decad-test .tmp/decad-test
+git -C .tmp/decad-test checkout --detach "$(cat .github/private-tests-ref)"
+git -C .tmp/decad-test archive HEAD | tar -x -C .
+```
+
+Run these commands from the Decad checkout. Extraction overwrites any existing
+files at the same paths. Edit tests in a `decad-test` worktree, commit and push
+them there, and update the pinned revision in the Decad change. CI requires the
+`DECAD_TEST_APP_ID` variable and `DECAD_TEST_APP_PRIVATE_KEY` secret.
+Fork pull requests cannot access private tests; CI reports this and fails the
+required gate until the change is tested from a trusted branch.
+
 ## Test scope
 
 - Keep Decad's geometry and failure behavior covered by small, focused tests.
