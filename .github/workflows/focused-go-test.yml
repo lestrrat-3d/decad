@@ -38,6 +38,13 @@ jobs:
           ref: ${{ inputs.commit }}
           persist-credentials: false
 
+      - name: Check out private tests
+        if: ${{ hashFiles('.github/actions/private-tests/action.yml') != '' }}
+        uses: ./.github/actions/private-tests
+        with:
+          app-id: ${{ vars.DECAD_TEST_APP_ID }}
+          private-key: ${{ secrets.DECAD_TEST_APP_PRIVATE_KEY }}
+
       - name: Require named root-package test
         shell: bash
         env:

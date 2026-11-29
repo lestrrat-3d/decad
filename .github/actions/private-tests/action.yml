@@ -1,0 +1,31 @@
+name: Check out private tests
+description: Overlay the pinned Decad test suite onto this checkout
+inputs:
+  app-id:
+    required: true
+    description: GitHub App ID
+  private-key:
+    required: true
+    description: GitHub App private key
+runs:
+  using: composite
+  steps:
+    - id: revision
+      shell: bash
+      run: echo "ref=$(cat .github/private-tests-ref)" >> "$GITHUB_OUTPUT"
+    - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+      id: token
+      with:
+        app-id: ${{ inputs.app-id }}
+        private-key: ${{ inputs.private-key }}
+        owner: lestrrat-3d
+        repositories: decad-test
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: lestrrat-3d/decad-test
+        ref: ${{ steps.revision.outputs.ref }}
+        token: ${{ steps.token.outputs.token }}
+        persist-credentials: false
+        path: .private-tests
+    - shell: bash
+      run: git -C .private-tests archive HEAD | tar -x -C "$GITHUB_WORKSPACE"

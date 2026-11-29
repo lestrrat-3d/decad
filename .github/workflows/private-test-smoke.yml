@@ -9,22 +9,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
-        id: test-token
+      - uses: ./.github/actions/private-tests
         with:
           app-id: ${{ vars.DECAD_TEST_APP_ID }}
           private-key: ${{ secrets.DECAD_TEST_APP_PRIVATE_KEY }}
-          owner: lestrrat-3d
-          repositories: decad-test
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: lestrrat-3d/decad-test
-          token: ${{ steps.test-token.outputs.token }}
-          path: private-tests
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
         with:
           go-version-file: go.mod
-      - run: |
-          rm internal/decaderr/errors_test.go
-          cp private-tests/internal/decaderr/errors_test.go internal/decaderr/errors_test.go
-          go test ./internal/decaderr/
+      - run: go test ./internal/decaderr/
