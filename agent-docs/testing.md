@@ -20,6 +20,8 @@ Run these commands from the Decad checkout. Extraction overwrites any existing
 files at the same paths. Edit tests in a `decad-test` worktree, commit and push
 them there, and update the pinned revision in the Decad change. CI requires the
 `DECAD_TEST_APP_ID` variable and `DECAD_TEST_APP_PRIVATE_KEY` secret.
+Fork pull requests cannot access private tests; CI reports this and fails the
+required gate until the change is tested from a trusted branch.
 
 ## Test scope
 

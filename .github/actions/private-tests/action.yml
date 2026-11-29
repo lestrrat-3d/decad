@@ -10,6 +10,12 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Refuse private tests for fork pull requests
+      if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
+      shell: bash
+      run: |
+        echo '::error::Private tests are unavailable for pull requests from forks.'
+        exit 1
     - id: revision
       shell: bash
       run: echo "ref=$(cat .github/private-tests-ref)" >> "$GITHUB_OUTPUT"
