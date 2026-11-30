@@ -4040,11 +4040,11 @@ tessellates at 0.1 mm with `VerifyAll` and reports Sound under default
 
 | SL | Call | Exists? | Sentinel |
 |---|---|---|---|
-| **SL1** | a partial loop outside one admissible straight-edge fillet chain, §4.3a's one or two inner-root or two outer-edge chamfer, or §4.3b's box all-edge chamfer; two loops sharing an edge for a `Chamfer`, or mixed with single edges or a partial chain; loops whose walls do not restate (Part V §6); or loops mixed with single edges for a `Chamfer` | yes | `ErrUnsupported` |
+| **SL1** | a partial loop outside one admissible straight-edge fillet chain, §4.3a's one or two inner-root or two outer-edge chamfer, or §4.3b's box all-edge chamfer; two loops sharing an edge for a `Chamfer`, or mixed with single edges or a partial chain; loops whose walls do not restate (Part V §6); or, for a `Chamfer`, any loops mixed with single edges | yes | `ErrUnsupported` |
 | **SL2** | an adjacent face outside LB3/LB4/LB6: a curved or oblique neighbour, a split side line, a neighbour whose own loop continues past the vertex on a curve, walls on both sides of `F` | yes | `ErrUnsupported` |
 | **SL3** | retired: a `Fillet` of complete loops builds through Part L's fillet arm or refuses with that document's Table SF | — | — |
 | **SL4** | an asymmetric route L reference with no unambiguous record-face identity | yes | reach SX16 |
-| **SL5** | a loop network outside LB7: a band that fills, a curved or blended shared edge, two shared edges between one face pair, a sphere vertex of valence other than three, non-orthogonal, non-convex, or with a charged or non-miter corner, or a role assignment that does not close (Part V §6) | yes | `ErrUnsupported` |
+| **SL5** | a loop network outside LB7: a band that fills, a curved or blended shared edge, two shared edges between one face pair, a sphere vertex of valence other than three, non-orthogonal, non-convex, or with a charged or non-miter corner, a loop that coalesces two recorded walks, or a role assignment that does not close (Part V §6) | yes | `ErrUnsupported` |
 | **SL6** | an earlier band terminal outside class (bt): a chamfer band's, a band that fills, a walk that is not straight along the terminal face's normal, a far end that is not an LF5/LF9 meridian or terminal, a terminal arc whose radius or centre differs from the earlier band's, or a terminal already shifted (Part V §7) | yes | `ErrUnsupported` |
 
 Reach SX6, SX7, SX12, SX13, SX14 and SX15 keep their meanings per band, and
@@ -5979,8 +5979,10 @@ A two-face vertex whose shared edge runs along `ν₁` is
 `r ∈ [r − rDelta, r + rDelta]` and `proofbound.TwoPiInterval`, so readings are
 `Approximate`. Areas: an LF1 patch ending at a sphere corner or junction is
 `(π/2)·r·(ℓ − r·n_s)` less its LF4 terms; the octant is `(π/2)·r²`. Extents
-shorten LF1 ends by `r` there; the octant reads `g·c + r·[lo, hi]` from
-`filletband.OctantExtreme`. OpenCascade's simultaneous fillet agrees with the
+shorten LF1 ends by `r` there; `filletband.Extreme` reads the octant in `F`'s
+own frame as `g·c + r·[lo, hi]`, the range of `g` over the octant's unit
+directions, so the frame and placement charge every patch's extent takes
+applies unchanged. OpenCascade's simultaneous fillet agrees with the
 closed forms of Part V §8 to 4·10⁻¹⁰ mm³ (F6's LF6 corner aside).
 
 ### 6. Table SF — refusals and gate order
@@ -6037,7 +6039,8 @@ modify §4's stage 1 and reach SX10:
 A record holding a loop network or a shifted terminal (`Payload.HasNetwork`,
 Part V §6–§7) reads DF1 and DF2 through §5.9, DF3 and DF12 unchanged, DF4
 through Part V §6's shared junction stations, DF7 with the octant's normals
-read by `filletband.OctantExtreme`, and DF10 with the octant's three great
+read over its unit directions in `F`'s frame, as `filletband.Extreme` reads
+its extent, and DF10 with the octant's three great
 `Arc3` edges. Every other band reader, the mesh-boolean operand (DF5) and the
 point query among them, refuses such a record with `ErrUnsupported`.
 
@@ -6545,8 +6548,8 @@ loop-fillet terms.
 
 | Input | Result |
 |---|---|
-| loops sharing an edge after the partition, for a `Chamfer`, or mixed with single edges or a partial chain | SL1, `ErrUnsupported` |
-| an `Asymmetric` chamfer of loops sharing an edge | reach SX16, `ErrUnsupported` |
+| loops sharing an edge after the partition, for a `Chamfer` (on a prism receiver reach SX4 first), or mixed with single edges or a partial chain | SL1, `ErrUnsupported` |
+| an `Asymmetric` chamfer of loops sharing an edge: no reference set names one face of every edge at a vertex of three selected edges | reach SX3, `ErrCardinality` |
 | a loop network outside LB7 (§6) | SL5, `ErrUnsupported` |
 | an earlier band terminal outside class (bt) (§7) | SL6, `ErrUnsupported` |
 | selected straight edges sharing a vertex with no common planar-face loop after straight-wall restatement | SL1 or SB5, `ErrUnsupported` |
@@ -6637,7 +6640,8 @@ the network pre-pass for a symmetric `Fillet`:
    oblique, split or level-displaced) returns the original SL1.
 2. The edges are matched again on the restated record, and
    `Selection.AdmitNetwork` admits complete loops with sharing allowed. A
-   selection whose touched loops share no edge returns the original SL1 text.
+   selection it refuses, such as touched loops that share no edge or an edge
+   on no touched loop, returns the original SL1 text.
 3. LB3–LB6 per loop, LB7, roles, LB5, the rewrite, the build and the
    positive-volume check run as for any route L call.
 
@@ -6722,9 +6726,11 @@ OpenCascade's simultaneous fillet agrees within 4·10⁻¹⁰ mm³ except F6.
 
 F6 differs from OpenCascade by 0.16459 mm³ at its LF6 reflex corner, as the
 `z = 0` loop alone does; the network terms agree. Refusals, each leaving the
-receiver live: a `Chamfer` of F1's loops and F1's loops with one more vertical
-edge → SL1; an `Asymmetric` F1 → reach SX16; the L prism's bottom loop with its
-inner `x = 15` wall loop → SL2; F1 on a 40×20×4 box → SX6; an earlier chamfer
+receiver live: a `Chamfer` of F1's loops on the extruded box → reach SX4
+(lateral edges mixed with cap-loop edges); F1's loops with one more vertical
+edge → SL1; an `Asymmetric` F1 → reach SX3 (`ErrCardinality`); the L prism's
+bottom loop with its inner `x = 15` wall loop → SL2; F1 on a 40×20×4 box →
+SX6; an earlier chamfer
 chain's terminal, a second later band on a shifted terminal, and an earlier
 walk whose far end is LF4 → SL6.
 
