@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -20,7 +21,9 @@ import (
 // SectionOutline is the closed outlines where a body's tessellation meets a
 // plane (agent-docs/section-outline-design.md). It is a reading of the mesh,
 // not of the exact solid, and it is not a sketch: nothing in it can enter a
-// feature as an exact profile.
+// feature as an exact profile. [Body.SectionOutline] returns one for a body,
+// and [MeshBody.Section] one for a mesh body, whose triangles are its own
+// boundary.
 type SectionOutline struct {
 	// Plane is the cutting plane. Its normal decides each outline's direction.
 	Plane r3.Frame
@@ -46,6 +49,70 @@ func (s SectionOutline) PolygonArea() units.Value {
 		total += (meshslice.Outline{Points: loop}).Area(normal)
 	}
 	return units.SquareMillimeters(total)
+}
+
+// SectionRegion is one material region of a section outline: an outer loop and
+// the holes directly inside it (agent-docs/section-outline-design.md §8).
+type SectionRegion struct {
+	// Outer runs counter-clockwise seen from the tip of the plane's normal.
+	Outer []r3.Vec
+	// Holes each run clockwise seen from the tip of the plane's normal.
+	Holes [][]r3.Vec
+}
+
+// Regions groups the outline's loops into regions with holes
+// (agent-docs/section-outline-design.md §8). A counter-clockwise loop seen
+// from the tip of the plane's normal is an outer loop and a clockwise loop a
+// hole, and each loop's parent is the smallest loop containing it. Regions
+// come one per outer loop in Loops order, each with its direct holes in Loops
+// order, so an island in a hole is a region of its own. The loops are copied
+// unchanged.
+//
+// It is a pure reading of the loops' stored points, decided exactly in the
+// plane's coordinates. Consecutive equal points are ignored, and a loop whose
+// points are all collinear seen along the normal encloses nothing and joins no
+// region. Loops that share a point, with each other or with themselves beyond
+// the common end of adjacent segments, are ErrUnsupported: move the plane off
+// the touching vertex. An outer loop inside an odd number of loops, or a hole
+// inside an even number, is ErrUnsupported too: an outer loop directly inside
+// an outer loop, a hole directly inside a hole, or a hole outside every outer
+// loop. No loops give no regions and no error.
+//
+// A nil context, an invalid plane or a point that is not finite is
+// ErrDegenerate, and a canceled context returns its error. The context is
+// taken because the nesting search can be quadratic in the number of loops.
+func (s SectionOutline) Regions(ctx context.Context) ([]SectionRegion, error) {
+	if ctx == nil || !s.Plane.IsValid() {
+		return nil, fmt.Errorf(`%w: section regions need a context and a valid plane`, ErrDegenerate)
+	}
+	for _, loop := range s.Loops {
+		for _, p := range loop {
+			if !proofbound.FiniteVec(p) {
+				return nil, fmt.Errorf(`%w: a loop point is not finite`, ErrDegenerate)
+			}
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if len(s.Loops) == 0 {
+		return nil, nil
+	}
+	found, err := meshslice.Regions(ctx, s.Plane.Origin(), s.Plane.N(), s.Plane.U(), s.Loops)
+	if errors.Is(err, meshslice.ErrNesting) {
+		return nil, fmt.Errorf(`%w: %s`, ErrUnsupported, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SectionRegion, len(found))
+	for i, r := range found {
+		out[i].Outer = slices.Clone(s.Loops[r.Outer])
+		for _, h := range r.Holes {
+			out[i].Holes = append(out[i].Holes, slices.Clone(s.Loops[h]))
+		}
+	}
+	return out, nil
 }
 
 // SectionOutline cuts this solid's verified tessellation with plane and returns

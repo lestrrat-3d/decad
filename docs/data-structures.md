@@ -153,7 +153,9 @@ configuration option.
 | `decad.ThreadForm` | struct | A thread groove: the zero value is the ISO profile, `decad.TrapezoidThreadForm` makes a symmetric trapezoid from the included flank angle, depth and root flat, and `decad.ButtressThreadForm` an asymmetric one from two flank leans, depth and root flat. | `decad.TrapezoidThreadForm`, `decad.ButtressThreadForm` |
 | `decad.BossRibs` | struct | The gusset ribs that brace a boss's root: their count, thickness, length and height, and `BossRibs.Angle` for the first rib's angle. | `decad.NewBossRibs` |
 | `decad.BossBore` | struct | A boss's blind pilot hole: diameter and depth from the boss's top, with `BossBore.Head`, `BossBore.Thread` and `BossBore.Draft` for the optional parts. | `decad.NewBossBore` |
-| `decad.SectionOutline` | struct | The closed outlines where a body's verified mesh meets a plane, and how far they lie from the true surface. | `Body.SectionOutline` |
+| `decad.SectionOutline` | struct | The closed outlines where a body's verified mesh meets a plane, and how far they lie from the true surface. | `Body.SectionOutline`, `MeshBody.Section` |
+| `decad.MeshSection` | struct | The cut of a closed mesh body by a plane: its outline and the enclosed area and perimeter, exact for the mesh up to their bounds. | `MeshBody.Section` |
+| `decad.SectionRegion` | struct | One material region of a section outline: an outer loop and the holes directly inside it. | `SectionOutline.Regions` |
 | `decad.SectionClearance` | struct | The least distance between the material two section outlines enclose in their plane, the closest pair of points and whether the regions overlap. | `SectionOutline.Clearance` |
 | `decad.HoleThread` | struct | The thread of a tapped hole or pilot: its pitch, with `HoleThread.LeftHand` and `HoleThread.Length` for the optional parts. | `decad.NewHoleThread` |
 | `decad.HoleShape` | sealed interface | The cross-section of a hole that is not round. | The caller |

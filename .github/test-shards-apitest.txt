@@ -3299,3 +3299,17 @@
 14	0.00	TestReadSTEPReadsAnInsideOutSphericalOctant
 14	0.00	TestReadSTEPRefusesTheComplementOfASphericalOctant
 14	0.00	TestReadSTEPReadsARotatedTorusRing
+14	0.00	TestMeshBodySectionBox
+14	0.00	TestMeshBodySectionObliqueCubeHexagon
+14	0.00	TestMeshBodySectionUVSphere
+14	0.00	TestMeshBodySectionUVTorus
+14	0.00	TestMeshBodySectionRidgeEdge
+14	0.00	TestMeshBodySectionCavity
+14	0.00	TestMeshBodySectionSelfCrossingCountsOverlapTwice
+14	0.00	TestMeshBodySectionVolumeBySimpson
+14	0.00	TestMeshBodySectionRefusals
+14	0.00	TestMeshBodySectionClearanceWithBodyOutline
+14	0.00	TestSectionOutlineRegionsOfATorus
+14	0.00	TestSectionOutlineRegionsOfMeshSections
+14	0.00	TestSectionOutlineRegionsOfADrilledPlate
+14	0.00	TestSectionOutlineRegionsRefusals

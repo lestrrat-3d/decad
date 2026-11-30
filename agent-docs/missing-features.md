@@ -213,6 +213,7 @@ Ranked by how many ordinary machined or printed parts each gap stops end to end.
 | Wall survey (`WithMinWallThickness`) of a BRep-record `Shell` result: the stacked rectangular and circular boss shells, the blind-pocket shell and the counterbore shell | `Verify` reports `Suspect` with `DiagUnsupportedSurveyPayload` ("brepPayload wall survey support is not implemented"): the wall survey's payload switch in `internal/verifyrun/survey.go` has no `breprecord.Payload` arm | `agent-docs/verification-design.md` |
 | Wall survey of a full Revolve whose meridian arc has a centre the axis frame cannot prove on the axis (a tilted axis, or a centre snapped onto it), or whose split on-axis arcs lack an exact cardinal axis or whole-source circle identity | `Verify` reports `Suspect` (`DiagUndecidedWall`); unsupported split arcs retain per-walk carrier identities | `agent-docs/verification-design.md` §6 |
 | Wall, undercut and concave-radius surveys and clearance on a revolve whose meridian carries a displacement bound | `Verify` reports `Suspect` | `agent-docs/surface-intersection-design.md` §7.2 |
+| Plane section of an open, non-manifold, misoriented or inside-out `MeshBody` (sheets included), and regions of section loops that touch or cross | `MeshBody.Section` returns `ErrNotSolid` (`mesh_section.go`); `SectionOutline.Regions` returns `ErrUnsupported` (`internal/meshslice/regions.go`) | `agent-docs/section-outline-design.md` §7, §8 |
 
 ## Model structure — v1 non-goals
 
