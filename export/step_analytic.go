@@ -21,9 +21,9 @@ import (
 // about it or by ellipses); a cone is a full wall (two one-circle loops whose
 // starts share a meridian) or a patch of arcs about its axis and generator
 // lines (supportsAnalyticConePatch); a sphere is a patch of great-circle arcs
-// (supportsAnalyticSpherePatch); every vertex of a cone or sphere patch is
-// Exact (loopVerticesExact); a torus is a whole turn (two one-circle loops
-// whose starts share an azimuth), a patch of parallel and meridian arcs, or a
+// or one great Circle3 cap (supportsAnalyticSpherePatch); every vertex of a
+// cone or sphere patch is Exact (loopVerticesExact); a torus is a whole turn
+// (two one-circle loops whose starts share an azimuth), a patch of parallel and meridian arcs, or a
 // horn torus's three-edge patch closing on its axis at an Exact apex vertex
 // (supportsAnalyticTorus). Every patch's walk must follow from its
 // neighbours' (patchWalks). A face whose tag departs from its surface by a
@@ -86,6 +86,9 @@ func supportsAnalyticFaces(ctx context.Context, body *decad.Body) (bool, error) 
 			}
 			if loops[0].CoEdges()[0].Start().Position().Value == loops[1].CoEdges()[0].Start().Position().Value {
 				return false, nil
+			}
+			if _, ok, err := fullWallReverse(face, surface); err != nil || !ok {
+				return false, err
 			}
 		case decad.Torus:
 			if !supportsAnalyticTorus(loops, surface) {
@@ -325,7 +328,8 @@ func (b *analyticSTEPBuilder) addEdge(edge *decad.Edge) (step.Reference, error) 
 }
 
 // planarSTEPPlacement is a planar face's STEP placement from its outer loop:
-// a full circle's own centre, axis and seam direction, or, for a chain of
+// a full circle's own centre and seam direction with its axis, negated when
+// its coedge walks the circle backward, or, for a chain of
 // lines and arcs, areaLoopPlacement's plane normal turned to the loop's
 // sense.
 func planarSTEPPlacement(face *decad.Face, loop *decad.Loop) (r3.Vec, r3.Vec, r3.Vec, error) {
@@ -339,7 +343,13 @@ func planarSTEPPlacement(face *decad.Face, loop *decad.Loop) (r3.Vec, r3.Vec, r3
 		if !ok {
 			return r3.Vec{}, r3.Vec{}, r3.Vec{}, fmt.Errorf("%w: circle has no radial direction", decad.ErrDegenerate)
 		}
-		return circle.Center, circle.Axis, reference, nil
+		// The STEP circle runs counter-clockwise about its Axis, so a coedge
+		// that walks the edge backward runs counter-clockwise about -Axis.
+		axis := circle.Axis
+		if !coedges[0].IsForward() {
+			axis = axis.Scale(-1)
+		}
+		return circle.Center, axis, reference, nil
 	}
 	return areaLoopPlacement(face, loop)
 }
@@ -417,6 +427,13 @@ func (b *analyticSTEPBuilder) addCylinderFace(ctx context.Context, face *decad.F
 		return 0, err
 	}
 	sameSense := normal.Value.Dot(reference) > 0
+	reverse, ok, err := fullWallReverse(face, cylinder)
+	if err != nil {
+		return 0, err
+	}
+	if !ok {
+		return 0, fmt.Errorf("%w: cylinder wall circles do not run opposite about its axis", decad.ErrUnsupported)
+	}
 	firstEdge, err := b.addEdge(first.Edge())
 	if err != nil {
 		return 0, err
@@ -440,7 +457,7 @@ func (b *analyticSTEPBuilder) addCylinderFace(ctx context.Context, face *decad.F
 		for _, item := range []struct {
 			edge    step.Reference
 			forward bool
-		}{{firstEdge, first.IsForward()}, {secondEdge, second.IsForward()}} {
+		}{{firstEdge, first.IsForward() != reverse}, {secondEdge, second.IsForward() != reverse}} {
 			oriented := b.add(ap214.OrientedEdge(0, "", item.edge, item.forward))
 			loop := b.add(ap214.EdgeLoop(0, "", oriented))
 			bounds = append(bounds, b.add(ap214.FaceBound(0, "", loop, true)))
@@ -457,14 +474,55 @@ func (b *analyticSTEPBuilder) addCylinderFace(ctx context.Context, face *decad.F
 	seamLine := b.add(ap214.Line(0, "", b.points[first.Start()], seamVector))
 	seam := b.add(ap214.EdgeCurve(0, "", seamStart, seamEnd, seamLine, true))
 	oriented := []step.Reference{
-		b.add(ap214.OrientedEdge(0, "", firstEdge, first.IsForward())),
+		b.add(ap214.OrientedEdge(0, "", firstEdge, first.IsForward() != reverse)),
 		b.add(ap214.OrientedEdge(0, "", seam, true)),
-		b.add(ap214.OrientedEdge(0, "", secondEdge, second.IsForward())),
+		b.add(ap214.OrientedEdge(0, "", secondEdge, second.IsForward() != reverse)),
 		b.add(ap214.OrientedEdge(0, "", seam, false)),
 	}
 	edgeLoop := b.add(ap214.EdgeLoop(0, "", oriented...))
 	bound := b.add(ap214.FaceOuterBound(0, "", edgeLoop, true))
 	return b.add(ap214.AdvancedFace(0, "", surface, sameSense, bound)), nil
+}
+
+// fullWallReverse reports whether a full cylinder wall of two one-circle
+// loops writes both circles against their source coedges, so that each runs
+// counter-clockwise about the face's outward normal: the lower circle
+// counter-clockwise about the cylinder's Axis and the upper clockwise, the
+// other way round for a wall whose outward normal points at the axis. The
+// STEP circle runs counter-clockwise about its own Axis, so a source coedge
+// is read against that Axis. ok is false when the two circles' source coedges
+// do not both agree or both disagree with that walk; only refusing, the body
+// then takes the faceted writer.
+func fullWallReverse(face *decad.Face, cylinder decad.Cylinder) (reverse, ok bool, err error) {
+	loops := face.Loops()
+	coedges := [2]decad.CoEdge{loops[0].CoEdges()[0], loops[1].CoEdges()[0]}
+	start := coedges[0].Start().Position().Value
+	radial := start.Sub(cylinder.Origin)
+	radial = radial.Sub(cylinder.Axis.Scale(radial.Dot(cylinder.Axis)))
+	reference, found := radial.Normalize()
+	if !found {
+		return false, false, fmt.Errorf("%w: cylinder has no radial reference", decad.ErrDegenerate)
+	}
+	normal, err := face.NormalAt(start)
+	if err != nil {
+		return false, false, err
+	}
+	sameSense := normal.Value.Dot(reference) > 0
+	height := func(ce decad.CoEdge) float64 {
+		return ce.Start().Position().Value.Sub(cylinder.Origin).Dot(cylinder.Axis)
+	}
+	var mismatch [2]bool
+	for i, ce := range coedges {
+		circle, isCircle := ce.Edge().Curve().(decad.Circle3)
+		if !isCircle {
+			return false, false, nil
+		}
+		lower := height(ce) < height(coedges[1-i])
+		wantCounterClockwise := lower == sameSense
+		forward := wantCounterClockwise == (circle.Axis.Dot(cylinder.Axis) > 0)
+		mismatch[i] = forward != ce.IsForward()
+	}
+	return mismatch[0], mismatch[0] == mismatch[1], nil
 }
 
 // arcSweep is an arc edge's counter-clockwise sweep about its own Axis from

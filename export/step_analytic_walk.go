@@ -54,7 +54,8 @@ func isWalkedPatch(face *decad.Face) bool {
 // loops against their source walk, as its own writer decides: a plane when
 // its outward normal opposes its placement axis (addPlanarFace), a partial
 // cylinder wall by its (θ, z) area (partialWallSense), a torus patch by its
-// (θ, φ) area (torusPatchReversed), and a full wall of circles never.
+// (θ, φ) area (torusPatchReversed), and a full wall of circles by
+// fullWallReverse.
 func ownWalkReversed(face *decad.Face) (bool, error) {
 	loops := face.Loops()
 	switch surface := face.Surface().(type) {
@@ -70,7 +71,11 @@ func ownWalkReversed(face *decad.Face) (bool, error) {
 		return normal.Value.Dot(axis) <= 0, nil
 	case decad.Cylinder:
 		if len(loops) != 1 {
-			return false, nil
+			reverse, ok, err := fullWallReverse(face, surface)
+			if err == nil && !ok {
+				err = fmt.Errorf("%w: cylinder wall circles do not run opposite about its axis", errPatchUnoriented)
+			}
+			return reverse, err
 		}
 		reference, ok := radialAbout(surface.Origin, surface.Axis, loops[0].CoEdges()[0].Start().Position().Value)
 		if !ok {

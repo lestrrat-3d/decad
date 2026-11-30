@@ -11,19 +11,28 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// supportsAnalyticSpherePatch admits a sphere face of one loop of at least
-// three Arc3 edges, each a great circle: its Center the sphere's and its
-// Radius the sphere's, both exactly, with both vertices in its plane
-// (arcInItsPlane), and every vertex Exact (loopVerticesExact). A box corner's fillet ball is such a
-// loop, three quarter arcs about the corner's three axes. A sphere with no
-// loop, a whole revolved ball, is written faceted.
+// supportsAnalyticSpherePatch admits a sphere face of one loop that is either
+// at least three Arc3 edges or one full Circle3 (isGreatCircleCap). Every edge
+// is a great circle: its Center the sphere's and its Radius the sphere's, both
+// exactly, with its vertices in its plane (arcInItsPlane; isGreatCircleCap
+// for a circle), and every vertex Exact (loopVerticesExact). A box corner's fillet ball is three quarter arcs
+// about the corner's three axes; a revolved hemisphere or capsule end is one
+// equator. A cap bounded by a smaller circle is not proven to lie on the sphere
+// by these exact comparisons and is written faceted. A sphere with no loop is
+// the complete-surface arm's (admitClosedSTEP).
 func supportsAnalyticSpherePatch(loop *decad.Loop, sphere decad.Sphere) bool {
 	coedges := loop.CoEdges()
-	if len(coedges) < 3 || !loopVerticesExact(loop) {
+	if !loopVerticesExact(loop) {
 		return false
 	}
 	radius, err := sphere.Radius.In(units.Millimeter)
 	if err != nil || radius <= 0 {
+		return false
+	}
+	if len(coedges) == 1 {
+		return isGreatCircleCap(coedges[0].Edge(), sphere, radius)
+	}
+	if len(coedges) < 3 {
 		return false
 	}
 	for _, ce := range coedges {
@@ -37,6 +46,22 @@ func supportsAnalyticSpherePatch(loop *decad.Loop, sphere decad.Sphere) bool {
 		}
 	}
 	return true
+}
+
+// isGreatCircleCap reports whether edge is one full Circle3 of a sphere's
+// great circle: a closed edge (equal vertices) whose Center and Radius are the
+// sphere's exactly and whose Axis holds its vertex by an exactly zero dot product. It only
+// refuses, like the arcs' checks.
+func isGreatCircleCap(edge *decad.Edge, sphere decad.Sphere, radius float64) bool {
+	circle, ok := edge.Curve().(decad.Circle3)
+	if !ok || edge.Start() != edge.End() || circle.Center != sphere.Center {
+		return false
+	}
+	r, err := circle.Radius.In(units.Millimeter)
+	if err != nil || r != radius {
+		return false
+	}
+	return edge.Start().Position().Value.Sub(circle.Center).Dot(circle.Axis) == 0
 }
 
 // addSphereFace writes a sphere patch (supportsAnalyticSpherePatch) as a
