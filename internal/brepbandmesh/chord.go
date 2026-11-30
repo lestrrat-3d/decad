@@ -55,6 +55,9 @@ type Band struct {
 	// nil for a chamfer band.
 	fillet  *brepfilletmesh.Rings
 	partial *partialband.PartialBandLayout
+	// network is a loop network band's layout beyond its columns
+	// (network.go), nil for every other band.
+	network *network
 	// curved marks LF8 seams at the start of each walk. Their interior ring
 	// positions follow offset-carrier intersections instead of affine ends.
 	curved []bool
@@ -68,7 +71,7 @@ func (bc *Band) filletInput() brepfilletmesh.Input {
 	return brepfilletmesh.Input{
 		Band: bc.band, Face: bc.face, Payload: bc.cbp, Loop: &bc.lm,
 		Start: bc.start, SideZ: bc.sideZ, SideDelta: bc.sideDelta, SideV: bc.sideV, CapV: bc.capV,
-		Curved: bc.curved, Near: bc.near, RootAxis: bc.bossShell,
+		Curved: bc.curved, Near: bc.near, RootAxis: bc.bossShell, CellHeight: bc.network != nil,
 	}
 }
 
@@ -82,8 +85,17 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 	if len(bp.LoopBands) == 0 && bp.BossShell == nil && bp.PocketShell == nil {
 		return nil, nil, nil
 	}
-	if err := bp.RequireNoNetwork("the brep band tessellator"); err != nil {
-		return nil, nil, err
+	shifted := false
+	for _, j := range bp.Junctions {
+		shifted = shifted || j.Kind != breprecord.JunctionSphere
+	}
+	for _, b := range bp.LoopBands {
+		for _, t := range b.Terminals {
+			shifted = shifted || t.Shift > 0
+		}
+	}
+	if shifted {
+		return nil, nil, fmt.Errorf(`%w: the brep band tessellator does not mesh a shifted band terminal (agent-docs/modify-design.md Part V §7)`, decaderr.ErrUnsupported)
 	}
 	openAt := map[brepgeom.EdgeKey]int{}
 	for _, ui := range btopo.Open {
@@ -99,6 +111,14 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 		}
 		f := bp.Faces[b.Face]
 		cbp := b.TessView(f, bp.Xform)
+		if b.Walks != nil {
+			bc, err := chordNetwork(ctx, bp, btopo, bi, chord)
+			if err != nil {
+				return nil, nil, err
+			}
+			bands[bi] = bc
+			continue
+		}
 		if b.Selected != nil {
 			var bc Band
 			var err error

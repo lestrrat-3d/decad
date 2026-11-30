@@ -6039,10 +6039,12 @@ modify §4's stage 1 and reach SX10:
 A record holding a loop network or a shifted terminal (`Payload.HasNetwork`,
 Part V §6–§7) reads DF1 and DF2 through §5.9, DF3 and DF12 unchanged, DF4
 through Part V §6's shared junction stations, DF7 with the octant's normals
-read over its unit directions in `F`'s frame, as `filletband.Extreme` reads
-its extent, and DF10 with the octant's three great
-`Arc3` edges. Every other band reader, the mesh-boolean operand (DF5) and the
-point query among them, refuses such a record with `ErrUnsupported`.
+over the window between its two walls' normals in `F`'s frame (an LF6 patch's
+window, read the other way round), DF8 adding no radius (every network band
+removes material), and DF10 with the octant's three great `Arc3` edges. Every
+other band reader, the mesh-boolean operand (DF5) and the point query among
+them, refuses such a record with `ErrUnsupported`; the tessellator refuses a
+shifted terminal until its junction is meshed.
 
 #### 7.1 Tessellation
 

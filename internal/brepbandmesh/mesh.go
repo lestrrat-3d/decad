@@ -2,7 +2,6 @@ package brepbandmesh
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"math"
 	"slices"
@@ -12,7 +11,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capband"
 	"github.com/lestrrat-3d/decad/internal/capblend"
-	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
@@ -29,18 +27,18 @@ import (
 // per open use a selected band closes, that use's vertex polyline.
 func Place(bands []Band, btopo *breprecord.Topology,
 	addVertex func([3]float64, proofbound.WalkEndBound) int, canon *[][3]float64) (map[int][]int, map[int][]int, error) {
-	for bi := range bands {
-		if b := bands[bi].band; b.Walks != nil || b.Corners != nil {
-			return nil, nil, fmt.Errorf(`%w: band %d is a loop network band, whose junction stations the tessellator does not place (agent-docs/modify-design.md Part V §6)`, decaderr.ErrUnsupported, bi)
-		}
-	}
 	bandsOf := map[int][]int{}
 	terminalPoly := map[int][]int{}
 	for bi := range bands {
 		bc := &bands[bi]
 		e := btopo.Embeds[bc.band.Face]
 		bc.place(e, addVertex)
-		if bc.fillet != nil {
+		switch {
+		case bc.network != nil:
+			if err := bc.placeNetworkRings(bands, e, addVertex); err != nil {
+				return nil, nil, err
+			}
+		case bc.fillet != nil:
 			if err := bc.placeRings(e, addVertex); err != nil {
 				return nil, nil, err
 			}
@@ -78,9 +76,17 @@ func (bc *Band) place(e brepgeom.Embed, addVertex func([3]float64, proofbound.Wa
 
 // placePartial adds a selected band's side and cap vertices column by column.
 func (bc *Band) placePartial(e brepgeom.Embed, addVertex func([3]float64, proofbound.WalkEndBound) int) {
-	for _, col := range bc.partial.Columns {
+	for ci, col := range bc.partial.Columns {
 		s, c := col.Side, col.Cap
-		bc.sideV = append(bc.sideV, addVertex(e.Canon(s.U, s.V, bc.sideZ), col.SideBound))
+		side := e.Canon(s.U, s.V, bc.sideZ)
+		// A loop network walk beside a touched face takes that face's
+		// recorded cap contour corners as its side samples.
+		if bc.network != nil {
+			if canon, ok := bc.network.sideCanon[ci]; ok {
+				side = canon
+			}
+		}
+		bc.sideV = append(bc.sideV, addVertex(side, col.SideBound))
 		bc.capV = append(bc.capV, addVertex(e.Canon(c.U, c.V, bc.face.Z0), col.CapBound))
 	}
 }
@@ -98,7 +104,13 @@ func (bc *Band) partialOpenPolys(btopo *breprecord.Topology, canon [][3]float64)
 	if bc.fillet != nil {
 		ringV = bc.fillet.RingV
 	}
-	return brepfilletmesh.OpenPolys(bc.partial, bc.band, btopo, canon, bc.sideZ, ringV)
+	band := bc.band
+	if bc.network != nil {
+		// A network band's cap connectors are its only open polylines; every
+		// walk has a cap contour segment.
+		band.CapWalk, band.Terminals = bc.network.capWalk, nil
+	}
+	return brepfilletmesh.OpenPolys(bc.partial, band, btopo, canon, bc.sideZ, ringV)
 }
 
 // Loop is the index of the loop the band's cap contour bounds on its face.

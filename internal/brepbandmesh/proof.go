@@ -54,6 +54,23 @@ func Motion(ctx context.Context, bands []Band, store, round []float64) ([]float6
 }
 
 func (bc *Band) partialMotion(motion, store, round []float64) {
+	if bc.network != nil {
+		// A junction station is the owning band's side sample; it keeps that
+		// band's motion beside this band's interpolation reading, plus its
+		// rounding once more for the second frame (Part V §6).
+		shared := map[int]float64{}
+		for _, share := range bc.network.shares {
+			for k := 1; k < bc.fillet.Count; k++ {
+				vi := bc.fillet.RingV[k][share.col]
+				shared[vi] = motion[vi]
+			}
+		}
+		bc.fillet.PartialMotion(bc.filletInput(), bc.sideDelta, motion, store, round)
+		for vi, before := range shared {
+			motion[vi] = proofbound.AbsSumUpper(math.Max(before, motion[vi]), round[vi])
+		}
+		return
+	}
 	if bc.fillet != nil {
 		bc.fillet.PartialMotion(bc.filletInput(), bc.sideDelta, motion, store, round)
 		return
@@ -108,9 +125,6 @@ func VolumeTerms(bands []Band, areaUpper map[*topo.Face]float64) []float64 {
 // tangent join. refusal is the first band's reason, nil when every band is
 // admitted; err is a budget or context error.
 func OccupiedVolumeAdmission(budget *proofbound.WorkBudget, bp breprecord.Payload) (error, error) {
-	if refusal := bp.RequireNoNetwork("the band occupied-volume proof"); refusal != nil {
-		return refusal, nil
-	}
 	for bi, b := range bp.LoopBands {
 		if err := b.Validate(bp, bi); err != nil {
 			return nil, err

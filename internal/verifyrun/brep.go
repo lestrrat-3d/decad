@@ -58,11 +58,6 @@ func brepUndercuts(budget *proofbound.WorkBudget, b *topo.Body, bp breprecord.Pa
 			return undercutOutcome{}
 		}
 	}
-	// No reader here states a loop network's patch normals
-	// (agent-docs/modify-design.md Part V §6).
-	if bp.HasNetwork() {
-		return undercutOutcome{}
-	}
 	// A route L body's band patches are no face of the record: each is read
 	// through its own built Face.NormalAt in its band's face frame, by the
 	// reader a cap-blend body's patches take (modify-general Table DG's DG7).
@@ -113,7 +108,7 @@ func brepMinRadius(b *topo.Body, bp breprecord.Payload) (radiusOutcome, bool) {
 	if bp.SectionDelta() != 0 {
 		return radiusOutcome{}, false
 	}
-	if len(bp.LoopPatches) != len(bp.LoopBands) || bp.HasNetwork() {
+	if len(bp.LoopPatches) != len(bp.LoopBands) {
 		return radiusOutcome{}, false
 	}
 	roles := facesByRole(b)
