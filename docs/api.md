@@ -29,7 +29,6 @@ Root-package identifiers carry the `decad.` prefix. `apitest/api_reference_test.
 - [Import](#import)
 - [Export](#export)
 - [Errors](#errors)
-- [Test helpers](#test-helpers)
 
 ## Packages
 
@@ -39,7 +38,6 @@ Root-package identifiers carry the `decad.` prefix. `apitest/api_reference_test.
 | `decad/export` | Writes a body as STEP, IGES, STL, OBJ, 3MF or glTF, draws it as a PNG image, writes a 2D DXF drawing of it, or writes its print layers as G-code. |
 | `decad/dynamics` | Rigid-body worlds, stepping and replayable timelines. |
 | `decad/parts` | The parts and joints of a build: an exploded view and a connection diagram. |
-| `decad/decadtest` | Assertions for tests that build and verify bodies. |
 
 decad builds on three sibling modules. `sketch` solves 2D profiles, `r3` supplies vectors, frames and transforms,
 and `units` supplies typed quantities.
@@ -714,8 +712,3 @@ Branch on a sentinel with `errors.Is`.
 `Tessellate` of a faceted body at a tolerance below its minimum mesh bound returns a `*decad.MeshBoundError`, which
 also satisfies `errors.Is(err, decad.ErrUnsupported)`. Read it with `errors.As`: `Floor()` is the smallest accepted
 tolerance and `Requested()` the refused one. Every tolerance at or above `Floor()` restates the same held facets.
-
-## Test helpers
-
-The `decadtest` package offers assertions such as `decadtest.IsManifold`, `decadtest.HasStatus` and
-`decadtest.Agree` for tests that build and verify bodies.
