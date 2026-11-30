@@ -27,6 +27,7 @@ Package export writes decad bodies as STL, OBJ, 3MF, and AP214 STEP files.
 - [func MeshOBJ](<#MeshOBJ>)
 - [func MeshPNG](<#MeshPNG>)
 - [func MeshSTL](<#MeshSTL>)
+- [func NewFacetedSTEPFile](<#NewFacetedSTEPFile>)
 - [func NewSTEPFile](<#NewSTEPFile>)
 - [func OBJ](<#OBJ>)
 - [func PNG](<#PNG>)
@@ -285,12 +286,21 @@ MeshSTL writes m as deterministic ASCII STL, as [STL](<#STL>) writes a body. A
 triangle of zero area has no normal and is ErrDegenerate. ctx, w and m MUST
 NOT be nil.
 
+<a name="NewFacetedSTEPFile"></a>
+### func NewFacetedSTEPFile
+
+<pre>func NewFacetedSTEPFile(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, body *decad.<a href="decad.md#Body">Body</a>, tol units.Value, header step.Header) (step.File, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+NewFacetedSTEPFile writes the verified tessellation as planar STEP faces.
+It accepts the same arguments and checks as NewSTEPFile. ctx and body must
+not be nil.
+
 <a name="NewSTEPFile"></a>
 ### func NewSTEPFile
 
 <pre>func NewSTEPFile(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, body *decad.<a href="decad.md#Body">Body</a>, tol units.Value, header step.Header) (step.File, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
-NewSTEPFile builds an AP214 file from one boundary-verified solid.
+NewSTEPFile builds an AP214 file from one boundary-verified solid or supported sheet.
 tol is Body.Tessellate's chord tolerance. The caller supplies the mandatory
 header fields, including a timestamp; AP214's schema replaces Header.Schemas.
 Supported plane, cylinder, cone, sphere and torus boundaries retain analytic
@@ -298,7 +308,8 @@ faces, lines, circles and ellipses. Other boundaries use one planar ADVANCED\_FA
 A solid with cavities writes a BREP\_WITH\_VOIDS: the outer shell and each void
 shell as an ORIENTED\_CLOSED\_SHELL, all as planar faces per mesh triangle
 (agent-docs/step-export-design.md §9). A body of several lumps writes one
-solid per lump, all as items of one representation. A sheet is refused. ctx and body must not be nil.
+solid per lump, all as items of one representation. A supported sheet is an open surface model.
+ctx and body must not be nil.
 
 <a name="OBJ"></a>
 ### func OBJ
@@ -555,7 +566,7 @@ FilamentDiameter are positive lengths, and FeedRate a positive velocity.
     // held faceted mesh that refuses it be written at its own floor; a non-zero Tolerance is used as given
     // and its refusal is returned.
     Tolerance units.Value
-    // Color, when not nil, colours every solid of the body. Alpha is ignored.
+    // Color, when not nil, colours the body geometry. Alpha is ignored.
     Color *color.<a href="https://pkg.go.dev/image/color#RGBA">RGBA</a>
 }</pre>
 
