@@ -1,7 +1,8 @@
 // Package stepbrep reads the solids of a STEP model into a triangle mesh
 // (agent-docs/format-io-design.md). It reads the faces of MANIFOLD_SOLID_BREP
-// and BREP_WITH_VOIDS whose surfaces are planes, cylinders or cones and whose edges are
-// lines or circles, and refuses the rest.
+// and BREP_WITH_VOIDS whose surfaces are planes, cylinders, cones, spheres or tori and
+// whose edges are lines or circles, and refuses the rest. Sphere and torus faces are cut
+// into grids at the chord the caller reads at.
 package stepbrep
 
 import (
@@ -327,7 +328,7 @@ func (r *reader) planeNormal(v stepread.Value) (r3.Vec, error) {
 		return r3.Vec{}, err
 	}
 	if e.Name != "PLANE" {
-		return r3.Vec{}, fmt.Errorf("%w: a face lies on a %s, and only planes are read", decaderr.ErrUnsupported, nameOf(e))
+		return r3.Vec{}, fmt.Errorf("%w: a face lies on a %s, which is not a surface the reader reads", decaderr.ErrUnsupported, nameOf(e))
 	}
 	if len(e.Params) < 2 {
 		return r3.Vec{}, fmt.Errorf("%w: #%d has no placement", ErrMalformed, e.ID)

@@ -209,14 +209,17 @@ func ReadIGES(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 // ReadSTEP reads supported solids and shell-based surface models of a STEP file into a [MeshBody]
 // (agent-docs/format-io-design.md). It reads every MANIFOLD_SOLID_BREP and
 // BREP_WITH_VOIDS: each face on a plane is cut into triangles, a face with holes
-// included, each wall on a cylinder or a cone is cut into a ladder of triangles, arcs are
+// included, each wall on a cylinder or a cone is cut into a ladder of triangles, a sphere cap, a
+// sphere patch of great-circle arcs, a whole sphere and a ring, band, patch or horn patch of a torus
+// are cut into grids of points on their surface, arcs are
 // cut into chords within 0.01 mm of their circle, and the vertices are welded
 // by coordinate. A cavity's shell winds
 // into the cavity, so the volume of a solid with one reads as the material
 // alone. Lengths are converted from the file's unit to millimetres.
 //
-// Only planes, cylinders, cones and sphere caps, with straight and circular edges, are read. A
-// face on a torus or free-form surface, a sphere face other than a cap with one circular bound, a cone at its apex, a wall with
+// Only planes, cylinders, cones, spheres and tori, with straight and circular edges, are read. A
+// face on a free-form surface, a sphere face other than a cap, a star-shaped patch of great-circle arcs or a
+// whole sphere, a torus face other than a ring, band, patch or horn patch, a cone at its apex, a wall with
 // holes or an oblique boundary, or an edge that is an ellipse or a curve, is
 // [ErrUnsupported]. A file that is
 // not well-formed STEP, or whose entities do not make the B-rep they name, is

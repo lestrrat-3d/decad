@@ -74,11 +74,14 @@ representation through the same rigid placement as a solid part.
   normal against the radial direction at its first vertex off the axis, since the `CONICAL_SURFACE`
   normal leans away from the axis at every point off it.
   A sphere patch has one loop of at least three `Arc3` edges, each a great circle: its `Center` and
-  `Radius` the sphere's, exactly. A box corner's fillet ball is three quarter arcs. It is written as a
+  `Radius` the sphere's, exactly. A box corner's fillet ball is three quarter arcs. A great-circle cap is a
+  sphere patch whose one loop is one full `Circle3` with the sphere's `Center` and `Radius`, exactly; a
+  revolved hemisphere's equator is one. A sphere face bounded by a smaller circle is not proven to lie on
+  that circle's sphere by these exact comparisons and takes the faceted writer. A sphere patch is written as a
   `SPHERICAL_SURFACE` at the sphere's `Center`, placed about the world z axis, with the sphere's
   `Radius`; its sense is its outward normal against the direction from the centre.
-  Every arc of a cone, sphere or torus patch has both vertices in its own plane (an exactly zero dot
-  product of each with its `Axis` from its `Center`), and every vertex of a cone, sphere or horn torus
+  Every arc of a cone, sphere or torus patch, and a great-circle cap's circle, has both vertices in its own
+  plane (an exactly zero dot product of each with its `Axis` from its `Center`), and every vertex of a cone, sphere or horn torus
   patch is `Exact`. Both checks only refuse: an arc record whose axis does not hold its vertices, or a vertex
   whose position carries a bound, is not proven to lie on the curves and surface the file states
   through it, and the body takes the faceted writer. A loop fillet's meridians pass the plane check
@@ -102,7 +105,10 @@ representation through the same rigid placement as a solid part.
   placement writes analytically when the translated carrier matches the tag exactly and the synthetic point
   and outward normal checks pass. The placement must be finite and valid with an exactly identity basis. A sphere uses a north-pole vertex loop.
   A ring uses two shared circle edges, each used in opposite directions. Unsupported or inexact cases fall back
-  to the faceted writer. `ReadSTEP` still refuses whole spheres and tori (STEP import I15 and I4 in `agent-docs/format-io-design.md`).
+  to the faceted writer. `ReadSTEP` and the body wire receiver read this writer's whole spheres, rings,
+  whole-turn tori, great-circle caps, star-shaped sphere patches, torus patches whose meridians are single edges and horn
+  torus patches (STEP import I15, I17 and I18 in `agent-docs/format-io-design.md`). They refuse other sphere and torus
+  loops this writer admits, and the body wire writer then sends the faceted product.
   Emit one `ADVANCED_FACE`
   per body face. Share `VERTEX_POINT`s and `EDGE_CURVE`s by body topology
   identity. An `Arc3` edge is a `CIRCLE` placed about its own `Axis`, with the
