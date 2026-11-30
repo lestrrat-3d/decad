@@ -82,6 +82,9 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 	if len(bp.LoopBands) == 0 && bp.BossShell == nil && bp.PocketShell == nil {
 		return nil, nil, nil
 	}
+	if err := bp.RequireNoNetwork("the brep band tessellator"); err != nil {
+		return nil, nil, err
+	}
 	openAt := map[brepgeom.EdgeKey]int{}
 	for _, ui := range btopo.Open {
 		openAt[btopo.Uses[ui].Key] = ui

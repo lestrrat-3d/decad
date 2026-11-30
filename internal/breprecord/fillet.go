@@ -505,12 +505,19 @@ func (bp Payload) FilletRestored(btopo *Topology) ([]Face, error) {
 			region.Holes[b.Loop-1] = sectionrecord.CloneLoopRecord(b.Orig)
 		}
 		out[b.Face].Region = region
-		for _, seg := range b.Orig.Segments {
-			w, err := boundarywalk.WalkOf(seg, work)
+		walkOf := func(seg sectionrecord.CurveSegment) (survey2d.SegmentWalk, error) {
+			return boundarywalk.WalkOf(seg, work)
+		}
+		for i := range b.Orig.Segments {
+			// A guest walk, a walk beside a touched face and a junction walk
+			// trimmed no face (agent-docs/modify-design.md Part V §6).
+			key, ok, err := bp.SideKey(btopo.Embeds, bi, i, walkOf)
 			if err != nil {
 				return nil, err
 			}
-			key, _ := brepgeom.CurveKey(eF, w, sideZ)
+			if !ok {
+				continue
+			}
 			ui, ok := openAt[key]
 			if !ok {
 				return nil, fmt.Errorf(`%w: fillet band %d's side contour is not a boundary of the record`, decaderr.ErrUnsupported, bi)

@@ -113,8 +113,12 @@ type Payload struct {
 	// zero for every other record.
 	CarrierCharge float64
 	LoopBands     []LoopBand
-	BossShell     *prismshell.BossShellBand
-	PocketShell   *prismshell.PocketShellBand
+	// Junctions are the edges two band patches share, each minted once at
+	// body build (agent-docs/modify-design.md Part V §6–§7); nil outside a
+	// loop network.
+	Junctions   []BandJunction
+	BossShell   *prismshell.BossShellBand
+	PocketShell *prismshell.PocketShellBand
 	// loopPatches is each band's patch geometry, beside its role
 	// chamferLoop(f,l,p), in band order, nil for a fillet band, whose
 	// patches the readers take from the band record and the body's faces

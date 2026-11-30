@@ -50,11 +50,93 @@ type LoopBand struct {
 	CapArc     []int
 	Terminals  []BandTerminal
 	Restore    map[int]Face
+	// Walks, Corners and SphereFaces are a loop network band's roles
+	// (agent-docs/modify-design.md Part V §6), one per walk of orig and one
+	// per corner, corner k at walk k's start. SphereFaces is 2 or 3 at a
+	// CornerSphere corner, the touched faces meeting there, and 0 elsewhere.
+	// All three are nil outside a network: every walk WalkOwn, every corner
+	// CornerPlain.
+	Walks       []WalkRole
+	Corners     []CornerRole
+	SphereFaces []uint8
+}
+
+// WalkRole is which band of a loop network builds a walk's patch: the owner
+// builds the one cylinder of a shared edge, the guest builds none.
+type WalkRole uint8
+
+const (
+	WalkOwn WalkRole = iota
+	WalkGuest
+)
+
+// CornerRole is a loop network corner's part in a sphere vertex (Part L
+// Table LF's LF10): the owner builds the octant, the sphere end ends its third
+// edge's cylinder on the octant's side arc, a covered corner builds nothing.
+type CornerRole uint8
+
+const (
+	CornerPlain CornerRole = iota
+	CornerSphere
+	CornerSphereEnd
+	CornerCovered
+)
+
+// WalkRole is walk i's role, WalkOwn outside a network.
+func (b LoopBand) WalkRole(i int) WalkRole {
+	if b.Walks == nil {
+		return WalkOwn
+	}
+	return b.Walks[i]
+}
+
+// CornerRole is corner k's role, CornerPlain outside a network.
+func (b LoopBand) CornerRole(k int) CornerRole {
+	if b.Corners == nil {
+		return CornerPlain
+	}
+	return b.Corners[k]
 }
 
 // BandTerminal names an open terminal arc on an ordinary planar face of
-// a partial fillet band. The arc pairs that face with one band patch.
-type BandTerminal struct{ Face, Loop, Seg int }
+// a partial fillet band. The arc pairs that face with one band patch. Walk is
+// the band's orig walk that ends there. Shift is how far a later loop fillet
+// moved the terminal into the body along the terminal face's normal, with its
+// displacement ShiftDelta; zero leaves it on the face (Part V §7).
+type BandTerminal struct {
+	Face, Loop, Seg   int
+	Walk              int
+	Shift, ShiftDelta float64
+}
+
+// TerminalRef names terminal Terminal of loop band Band.
+type TerminalRef struct{ Band, Terminal int }
+
+// JunctionKind is the kind of edge two band patches share.
+type JunctionKind uint8
+
+const (
+	// JunctionSphere is a sphere octant's side arc, where the third edge's
+	// cylinder ends.
+	JunctionSphere JunctionKind = iota + 1
+	// JunctionTerminal is an earlier partial band's shifted terminal, where
+	// a later band's side meets the earlier cylinder.
+	JunctionTerminal
+)
+
+// BandPlace names a place on a band: its walk, corner, walk end (0 start,
+// 1 end) or terminal. Unused fields are −1.
+type BandPlace struct{ Band, Walk, Corner, End, Terminal int }
+
+// BandJunction is one edge bounded by two band patches (Part V §6–§7). Side
+// is the band whose side contour holds the edge: the sphere owner's corner, or
+// the later band's walk. End is the band whose patch ends on it: the third
+// edge owner's walk end, or the earlier band's terminal.
+type BandJunction struct {
+	Kind JunctionKind
+	Side BandPlace
+	End  BandPlace
+}
 
 // BandKind is a loop band's surface family: a chamfer's ruled patches or a
 // fillet's pipe patches (agent-docs/modify-design.md Part L).
@@ -139,14 +221,229 @@ func (b LoopBand) Validate(bp Payload, bi int) error {
 	case b.Selected != nil && (len(b.CapWalk) != len(b.Selected) || len(b.CapArc) != len(b.Selected)):
 		return refuse(`has no cap contour map for every selected segment`)
 	}
+	if b.Walks != nil || b.Corners != nil || b.SphereFaces != nil {
+		n := len(b.Orig.Segments)
+		switch {
+		case b.Kind != BandFillet || b.Selected != nil:
+			return refuse(`holds loop network roles on a chamfer or partial band`)
+		case len(b.Walks) != n || len(b.Corners) != n || len(b.SphereFaces) != n:
+			return refuse(`holds no loop network role for every walk and corner`)
+		}
+		for k, c := range b.Corners {
+			switch {
+			case b.Walks[k] > WalkGuest || c > CornerCovered:
+				return refuse(`holds an unknown loop network role`)
+			case c == CornerSphere && b.SphereFaces[k] != 2 && b.SphereFaces[k] != 3:
+				return refuse(`names a sphere corner met by neither two nor three touched faces`)
+			case c != CornerSphere && b.SphereFaces[k] != 0:
+				return refuse(`counts touched faces at a corner that is no sphere`)
+			}
+		}
+	}
 	for _, t := range b.Terminals {
 		if t.Face < 0 || t.Face >= len(bp.Faces) || !bp.Faces[t.Face].Planar() ||
 			t.Loop < 0 || t.Loop > len(bp.Faces[t.Face].Region.Holes) ||
 			t.Seg < 0 || t.Seg >= len(bp.Faces[t.Face].RegionLoop(t.Loop).Segments) {
 			return refuse(`names no terminal segment of a planar face`)
 		}
+		if t.Walk < 0 || t.Walk >= len(b.Orig.Segments) {
+			return refuse(`names no walk of its loop for a terminal`)
+		}
+		switch {
+		case !(t.Shift >= 0) || math.IsInf(t.Shift, 1) || !(t.ShiftDelta >= 0) || math.IsInf(t.ShiftDelta, 1):
+			return refuse(`shifts a terminal by no finite non-negative distance`)
+		case t.Shift > 0 && b.Kind != BandFillet:
+			return refuse(`shifts a terminal of a band that is no fillet`)
+		}
 	}
 	return nil
+}
+
+// validateJunctions refuses a junction naming a band, walk, corner, walk end
+// or terminal the record does not hold, a kind with no such place, or two
+// junctions on one place.
+func (bp Payload) validateJunctions() error {
+	refuse := func(ji int, why string) error {
+		return fmt.Errorf(`%w: band junction %d of a brep record %s`, decaderr.ErrUnsupported, ji, why)
+	}
+	seen := map[BandPlace]struct{}{}
+	for ji, j := range bp.Junctions {
+		for _, p := range [2]BandPlace{j.Side, j.End} {
+			if p.Band < 0 || p.Band >= len(bp.LoopBands) {
+				return refuse(ji, `names no band`)
+			}
+			b := bp.LoopBands[p.Band]
+			n := len(b.Orig.Segments)
+			switch {
+			case p.Walk < -1 || p.Walk >= n, p.Corner < -1 || p.Corner >= n,
+				p.End < -1 || p.End > 1, p.Terminal < -1 || p.Terminal >= len(b.Terminals):
+				return refuse(ji, `names no walk, corner or terminal of its band`)
+			}
+			if _, dup := seen[p]; dup {
+				return refuse(ji, `shares its place with another junction`)
+			}
+			seen[p] = struct{}{}
+		}
+		switch j.Kind {
+		case JunctionSphere:
+			if j.Side.Corner < 0 || j.Side.Walk >= 0 || j.End.Walk < 0 || j.End.End < 0 || j.End.Terminal >= 0 {
+				return refuse(ji, `places a sphere junction on no owner corner and walk end`)
+			}
+		case JunctionTerminal:
+			if j.Side.Walk < 0 || j.Side.Corner >= 0 || j.End.Terminal < 0 || j.End.Walk >= 0 {
+				return refuse(ji, `places a terminal junction on no later walk and earlier terminal`)
+			}
+		default:
+			return refuse(ji, `is of no known kind`)
+		}
+	}
+	return nil
+}
+
+// HasNetwork reports whether the record holds a loop network or a shifted
+// terminal (agent-docs/modify-design.md Part V §6–§7): a band with walk or
+// corner roles, a band junction, or a terminal with a positive shift. Band
+// readers that do not read networks refuse such a record.
+func (bp Payload) HasNetwork() bool {
+	if len(bp.Junctions) > 0 {
+		return true
+	}
+	for _, b := range bp.LoopBands {
+		if b.Walks != nil || b.Corners != nil {
+			return true
+		}
+		for _, t := range b.Terminals {
+			if t.Shift > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// RequireNoNetwork is the refusal a band reader that does not read loop
+// networks returns for one (agent-docs/modify-design.md Part L Table DF).
+func (bp Payload) RequireNoNetwork(reader string) error {
+	if !bp.HasNetwork() {
+		return nil
+	}
+	return fmt.Errorf(`%w: %s does not read a loop network's fillet bands (agent-docs/modify-design.md Part V §6)`, decaderr.ErrUnsupported, reader)
+}
+
+// sideFree reports whether walk i of band bi has no record side edge: a
+// guest walk, an own walk whose beside face is a touched loop's face, or a
+// junction walk. A network touches only complete loops
+// (breploop.Selection.AdmitNetwork), so an edge between two touched faces is
+// a shared edge with one owner and one guest walk: an own walk is beside a
+// touched face exactly when another band's guest walk lies on its edge.
+func (bp Payload) sideFree(embeds []brepgeom.Embed, bi, i int, walkOf func(sectionrecord.CurveSegment) (survey2d.SegmentWalk, error)) (bool, error) {
+	b := bp.LoopBands[bi]
+	if b.WalkRole(i) == WalkGuest {
+		return true, nil
+	}
+	for _, j := range bp.Junctions {
+		if j.Kind == JunctionTerminal && j.Side.Band == bi && j.Side.Walk == i {
+			return true, nil
+		}
+	}
+	if b.Walks == nil {
+		return false, nil
+	}
+	w, err := walkOf(b.Orig.Segments[i])
+	if err != nil {
+		return false, err
+	}
+	own, _ := brepgeom.CurveKey(embeds[b.Face], w, bp.Faces[b.Face].Z0)
+	for gi, g := range bp.LoopBands {
+		if gi == bi || g.Walks == nil {
+			continue
+		}
+		for k, role := range g.Walks {
+			if role != WalkGuest {
+				continue
+			}
+			gw, err := walkOf(g.Orig.Segments[k])
+			if err != nil {
+				return false, err
+			}
+			if key, _ := brepgeom.CurveKey(embeds[g.Face], gw, bp.Faces[g.Face].Z0); key == own {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// SideKey is the one key of band bi's walk's side contour edge, the edge the
+// face beside the walk holds at the band's side level; LoopBandKeys and
+// FilletRestored read it. ok is false for a walk with no record
+// side edge: a guest walk, a walk whose beside face is touched, or a junction
+// walk. An own walk's edge is orig's segment at the side level, shortened by
+// the radius at each end that is a CornerSphere or CornerSphereEnd corner,
+// and on a partial band by the shift at a shifted terminal end; a shortened
+// walk is straight along one axis, so each end moves exactly.
+func (bp Payload) SideKey(embeds []brepgeom.Embed, bi, walk int,
+	walkOf func(sectionrecord.CurveSegment) (survey2d.SegmentWalk, error)) (brepgeom.EdgeKey, bool, error) {
+	free, err := bp.sideFree(embeds, bi, walk, walkOf)
+	if err != nil || free {
+		return brepgeom.EdgeKey{}, false, err
+	}
+	b := bp.LoopBands[bi]
+	f := bp.Faces[b.Face]
+	w, err := walkOf(b.Orig.Segments[walk])
+	if err != nil {
+		return brepgeom.EdgeKey{}, false, err
+	}
+	n := len(b.Orig.Segments)
+	var cut [2]float64
+	for end, k := range [2]int{walk, (walk + 1) % n} {
+		if c := b.CornerRole(k); c == CornerSphere || c == CornerSphereEnd {
+			cut[end] = b.Setback.Dc
+		}
+	}
+	for _, t := range b.Terminals {
+		if t.Walk != walk || !(t.Shift > 0) {
+			continue
+		}
+		end, err := bp.terminalEnd(embeds, b, t, w)
+		if err != nil {
+			return brepgeom.EdgeKey{}, false, err
+		}
+		cut[end] = t.Shift
+	}
+	sideZ, _ := b.SideLevel(f)
+	if cut == [2]float64{} {
+		key, _ := brepgeom.CurveKey(embeds[b.Face], w, sideZ)
+		return key, true, nil
+	}
+	du, dv := w.EndU-w.StartU, w.EndV-w.StartV
+	if w.IsCircular() || (du == 0) == (dv == 0) {
+		return brepgeom.EdgeKey{}, false, fmt.Errorf(`%w: band %d's shortened walk %d is not straight along an axis`, decaderr.ErrUnsupported, bi, walk)
+	}
+	su, sv := math.Copysign(1, du), math.Copysign(1, dv)
+	if du == 0 {
+		su = 0
+	} else {
+		sv = 0
+	}
+	e := embeds[b.Face]
+	from := e.Canon(w.StartU+su*cut[0], w.StartV+sv*cut[0], sideZ)
+	to := e.Canon(w.EndU-su*cut[1], w.EndV-sv*cut[1], sideZ)
+	return brepgeom.LineKey(from, to), true, nil
+}
+
+// terminalEnd is which end of walk w (0 its start, 1 its end) terminal t
+// lies at: the end whose point lies in t's face plane.
+func (bp Payload) terminalEnd(embeds []brepgeom.Embed, b LoopBand, t BandTerminal, w survey2d.SegmentWalk) (int, error) {
+	f := bp.Faces[b.Face]
+	tf := bp.Faces[t.Face]
+	for end, at := range [2][2]float64{{w.StartU, w.StartV}, {w.EndU, w.EndV}} {
+		c := embeds[b.Face].Canon(at[0], at[1], f.Z0)
+		if embeds[t.Face].Local(c)[2] == tf.Z0 {
+			return end, nil
+		}
+	}
+	return 0, fmt.Errorf(`%w: a band terminal lies at neither end of its walk`, decaderr.ErrUnsupported)
 }
 
 // regionLoop is loop li of a planar face's region: 0 the outer loop, 1+i
@@ -162,7 +459,11 @@ func (f Face) RegionLoop(li int) sectionrecord.LoopRecord {
 // (modify-general §4.2 step 6): every band's cap contour, the segments of
 // F's loop at F's level, and its side contour, orig's segments at the side
 // level. walk is the topology's own segment walk, so each key is the one the
-// face beside it states. The set is empty for a record with no band.
+// face beside it states. A loop network's side keys are SideKey's: a guest
+// walk, a walk beside a touched face and a junction walk add none, and a
+// sphere corner shortens its walks; a shifted terminal adds none
+// (agent-docs/modify-design.md Part V §6–§7). The set is empty for a record
+// with no band.
 func (bp Payload) LoopBandKeys(embeds []brepgeom.Embed, walk func(sectionrecord.CurveSegment) (survey2d.SegmentWalk, error)) (map[brepgeom.EdgeKey]struct{}, error) {
 	open := map[brepgeom.EdgeKey]struct{}{}
 	if len(bp.LoopBands) == 0 && bp.BossShell == nil && bp.PocketShell == nil {
@@ -184,6 +485,11 @@ func (bp Payload) LoopBandKeys(embeds []brepgeom.Embed, walk func(sectionrecord.
 		if err := b.Validate(bp, bi); err != nil {
 			return nil, err
 		}
+	}
+	if err := bp.validateJunctions(); err != nil {
+		return nil, err
+	}
+	for bi, b := range bp.LoopBands {
 		f := bp.Faces[b.Face]
 		capSegs := f.RegionLoop(b.Loop).Segments
 		if b.Selected == nil {
@@ -215,16 +521,30 @@ func (bp Payload) LoopBandKeys(embeds []brepgeom.Embed, walk func(sectionrecord.
 				}
 			}
 		}
-		sideZ, _ := b.SideLevel(f)
-		for i, seg := range b.Orig.Segments {
+		for i := range b.Orig.Segments {
 			if b.Selected != nil && !b.Selected[i] {
 				continue
 			}
-			if err := add(embeds[b.Face], seg, sideZ); err != nil {
+			// A walk whose beside face is touched adds nothing: that face's
+			// cap contour key is the edge (agent-docs/modify-design.md Part V
+			// §6).
+			key, ok, err := bp.SideKey(embeds, bi, i, walk)
+			if err != nil {
 				return nil, err
 			}
+			if !ok {
+				continue
+			}
+			if _, dup := open[key]; dup {
+				return nil, fmt.Errorf(`%w: two chamfer band boundary edges of a brep record coincide`, decaderr.ErrUnsupported)
+			}
+			open[key] = struct{}{}
 		}
 		for _, t := range b.Terminals {
+			if t.Shift > 0 {
+				// A shifted terminal is a band junction, in no record face.
+				continue
+			}
 			face := bp.Faces[t.Face]
 			if err := add(embeds[t.Face], face.RegionLoop(t.Loop).Segments[t.Seg], face.Z0); err != nil {
 				return nil, err
@@ -298,6 +618,9 @@ func openEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 		terminal: make([]map[BandTerminal]*topo.Edge, n)}
 	if n == 0 {
 		return out, nil
+	}
+	if err := bp.RequireNoNetwork("the brep body build"); err != nil {
+		return openSet{}, err
 	}
 	openAt := map[brepgeom.EdgeKey]int{}
 	for _, ui := range btopo.Open {

@@ -41,6 +41,12 @@ func ListVerdict(faces *[]*topo.Face, undecided *bool, f *topo.Face, verdict sur
 // missing or a range cannot be enclosed.
 func FilletUndercuts(budget *proofbound.WorkBudget, roles map[string]*topo.Face, bp Payload, band LoopBand, pull r3.Vec,
 	faces *[]*topo.Face, undecided *bool, work *freeform.FreeformWork) bool {
+	// A loop network's patches are numbered by its roles and include sphere
+	// octants, which this walk-by-walk reading does not number
+	// (agent-docs/modify-design.md Part V §6).
+	if bp.HasNetwork() {
+		return false
+	}
 	f := bp.Faces[band.Face]
 	view := f.View(bp.Xform)
 	m, ok := survey2d.NewPlacedFrameMap(view.Frame, view.Xform)

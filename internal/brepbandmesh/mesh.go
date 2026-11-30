@@ -2,6 +2,7 @@ package brepbandmesh
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"math"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capband"
 	"github.com/lestrrat-3d/decad/internal/capblend"
+	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
@@ -27,6 +29,11 @@ import (
 // per open use a selected band closes, that use's vertex polyline.
 func Place(bands []Band, btopo *breprecord.Topology,
 	addVertex func([3]float64, proofbound.WalkEndBound) int, canon *[][3]float64) (map[int][]int, map[int][]int, error) {
+	for bi := range bands {
+		if b := bands[bi].band; b.Walks != nil || b.Corners != nil {
+			return nil, nil, fmt.Errorf(`%w: band %d is a loop network band, whose junction stations the tessellator does not place (agent-docs/modify-design.md Part V §6)`, decaderr.ErrUnsupported, bi)
+		}
+	}
 	bandsOf := map[int][]int{}
 	terminalPoly := map[int][]int{}
 	for bi := range bands {

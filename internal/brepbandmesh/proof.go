@@ -108,6 +108,9 @@ func VolumeTerms(bands []Band, areaUpper map[*topo.Face]float64) []float64 {
 // tangent join. refusal is the first band's reason, nil when every band is
 // admitted; err is a budget or context error.
 func OccupiedVolumeAdmission(budget *proofbound.WorkBudget, bp breprecord.Payload) (error, error) {
+	if refusal := bp.RequireNoNetwork("the band occupied-volume proof"); refusal != nil {
+		return refusal, nil
+	}
 	for bi, b := range bp.LoopBands {
 		if err := b.Validate(bp, bi); err != nil {
 			return nil, err

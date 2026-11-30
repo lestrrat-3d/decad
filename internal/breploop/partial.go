@@ -276,7 +276,8 @@ func (r *State) RewritePartialFillet(sel Sel, selected []bool, blends []*breprec
 		}
 	}
 
-	if err := r.registerPartialTerminals(restore, trims, blends, "SL2",
+	walkOf := map[*offset2d.Blend]int{}
+	if err := r.registerPartialTerminals(sel, restore, trims, walkOf, blends, "SL2",
 		`two terminal arcs claim one end-face corner`, func(eb *breprecord.EdgeBlend, k int) error {
 			capLoop := profile.Outer
 			if sel.Loop > 0 {
@@ -286,7 +287,7 @@ func (r *State) RewritePartialFillet(sel Sel, selected []bool, blends []*breprec
 		}); err != nil {
 		return breprecord.Payload{}, err
 	}
-	if err := r.rewritePartialEndFaces(faces, trims, &band); err != nil {
+	if err := r.rewritePartialEndFaces(faces, trims, walkOf, &band); err != nil {
 		return breprecord.Payload{}, err
 	}
 	if len(band.Terminals) == 0 {
@@ -305,14 +306,7 @@ func (r *State) RewritePartialFillet(sel Sel, selected []bool, blends []*breprec
 func (r *State) partialTerminalBlend(sel Sel, orig, contour sectionrecord.LoopRecord, capWalk []int,
 	eb *breprecord.EdgeBlend, k int, sideLevelRef float64) error {
 	v := eb.V[k]
-	seg := -1
-	for _, ui := range r.Topology.Edges[r.Matched[eb.Ordinal]] {
-		u := r.Topology.Uses[ui]
-		if u.Face == sel.Face && u.Loop == sel.Loop && u.Part == brepgeom.LoopSeg {
-			seg = u.Seg
-			break
-		}
-	}
+	seg := r.blendWalk(sel, eb)
 	if seg < 0 || seg >= len(orig.Segments) || seg >= len(capWalk) ||
 		capWalk[seg] < 0 || capWalk[seg] >= len(contour.Segments) {
 		return r.Refuse("SL2", `a terminal has no selected cap segment`)
@@ -483,7 +477,8 @@ func (r *State) RewritePartialChamfer(sel Sel, selected []bool,
 			a.Z1, a.Z1Delta = local, proofbound.AbsSumUpper(math.Max(a.Z1Delta, f.Z0Delta), sideDelta)
 		}
 	}
-	if err := r.registerPartialTerminals(restore, trims, blends, "SL1",
+	walkOf := map[*offset2d.Blend]int{}
+	if err := r.registerPartialTerminals(sel, restore, trims, walkOf, blends, "SL1",
 		`two terminal lines claim one end-face corner`, func(eb *breprecord.EdgeBlend, k int) error {
 			capLoop := profile.Outer
 			if sel.Loop > 0 {
@@ -493,7 +488,7 @@ func (r *State) RewritePartialChamfer(sel Sel, selected []bool,
 		}); err != nil {
 		return breprecord.Payload{}, err
 	}
-	if err := r.rewritePartialEndFaces(faces, trims, &band); err != nil {
+	if err := r.rewritePartialEndFaces(faces, trims, walkOf, &band); err != nil {
 		return breprecord.Payload{}, err
 	}
 	if len(band.Terminals) != 2 {
@@ -505,9 +500,24 @@ func (r *State) RewritePartialChamfer(sel Sel, selected []bool,
 	return out, nil
 }
 
-func (r *State) registerPartialTerminals(restore map[int]breprecord.Face,
-	trims map[int][]map[int]*offset2d.Blend, blends []*breprecord.EdgeBlend, refusalCode, occupiedReason string,
-	build func(*breprecord.EdgeBlend, int) error,
+// blendWalk is the segment of sel's loop that route E blend eb's selected
+// edge lies on, the band's orig walk it fillets, or −1.
+func (r *State) blendWalk(sel Sel, eb *breprecord.EdgeBlend) int {
+	for _, ui := range r.Topology.Edges[r.Matched[eb.Ordinal]] {
+		u := r.Topology.Uses[ui]
+		if u.Face == sel.Face && u.Loop == sel.Loop && u.Part == brepgeom.LoopSeg {
+			return u.Seg
+		}
+	}
+	return -1
+}
+
+// registerPartialTerminals places each chain end's terminal blend on its end
+// face's corner and records, per blend, the band's orig walk that ends there,
+// which rewritePartialEndFaces copies onto the terminal it appends.
+func (r *State) registerPartialTerminals(sel Sel, restore map[int]breprecord.Face,
+	trims map[int][]map[int]*offset2d.Blend, walkOf map[*offset2d.Blend]int, blends []*breprecord.EdgeBlend,
+	refusalCode, occupiedReason string, build func(*breprecord.EdgeBlend, int) error,
 ) error {
 	for _, eb := range blends {
 		for k := range eb.V {
@@ -535,13 +545,14 @@ func (r *State) registerPartialTerminals(restore map[int]breprecord.Face,
 				return r.Refuse(refusalCode, occupiedReason)
 			}
 			trims[end.Face][end.Loop][end.Corner] = eb.Blend[k]
+			walkOf[eb.Blend[k]] = r.blendWalk(sel, eb)
 		}
 	}
 	return nil
 }
 
 func (r *State) rewritePartialEndFaces(faces []breprecord.Face,
-	trims map[int][]map[int]*offset2d.Blend, band *breprecord.LoopBand,
+	trims map[int][]map[int]*offset2d.Blend, walkOf map[*offset2d.Blend]int, band *breprecord.LoopBand,
 ) error {
 	var order []int
 	for fi := range trims {
@@ -562,9 +573,27 @@ func (r *State) rewritePartialEndFaces(faces []breprecord.Face,
 			return r.WrapFace(fi, err)
 		}
 		faces[fi].Region = &region
+		// offset2d.RewriteLoop writes corner c's connector right after the
+		// walk that ends there, so the connectors appear in corner order.
 		for li, segs := range connectors {
-			for si := range segs {
-				band.Terminals = append(band.Terminals, breprecord.BandTerminal{Face: fi, Loop: li, Seg: si})
+			n := len(loops[li].Walks)
+			at := 0
+			for i := range n {
+				at++
+				c := (i + 1) % n
+				blend := trims[fi][li][c]
+				if blend == nil || blend.Connector == nil {
+					continue
+				}
+				if _, ok := segs[at]; !ok {
+					return r.Refuse("SL2", `a terminal connector is not where its end face's rewrite put it`)
+				}
+				walk, ok := walkOf[blend]
+				if !ok || walk < 0 {
+					return r.Refuse("SL2", `a terminal connector has no selected walk`)
+				}
+				band.Terminals = append(band.Terminals, breprecord.BandTerminal{Face: fi, Loop: li, Seg: at, Walk: walk})
+				at++
 			}
 		}
 	}
@@ -577,14 +606,7 @@ func (r *State) rewritePartialEndFaces(faces []breprecord.Face,
 func (r *State) partialTerminalChamfer(sel Sel, orig, contour sectionrecord.LoopRecord,
 	capWalk []int, eb *breprecord.EdgeBlend, k int, sideRef float64) error {
 	v := eb.V[k]
-	seg := -1
-	for _, ui := range r.Topology.Edges[r.Matched[eb.Ordinal]] {
-		u := r.Topology.Uses[ui]
-		if u.Face == sel.Face && u.Loop == sel.Loop && u.Part == brepgeom.LoopSeg {
-			seg = u.Seg
-			break
-		}
-	}
+	seg := r.blendWalk(sel, eb)
 	if seg < 0 || capWalk[seg] < 0 || capWalk[seg] >= len(contour.Segments) {
 		return r.Refuse("SL1", `a terminal has no selected cap segment`)
 	}

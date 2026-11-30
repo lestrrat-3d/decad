@@ -501,6 +501,10 @@ type edgeFaceEdit struct {
 // blend face is appended per edge; then every rewritten planar face runs the
 // modify §5 audit and every trimmed wall the S6 claim test.
 func (r *EdgeRoute) Rewrite(blends []*EdgeBlend) (Payload, error) {
+	// Route E keeps a receiver's bands but rebuilds no band junction.
+	if err := r.BP.RequireNoNetwork("route E's straight-edge rewrite"); err != nil {
+		return Payload{}, err
+	}
 	edits := map[int]*edgeFaceEdit{}
 	editOf := func(fi int) *edgeFaceEdit {
 		if e, ok := edits[fi]; ok {
