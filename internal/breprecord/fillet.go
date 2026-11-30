@@ -868,18 +868,25 @@ func sphereJunction(alloc topo.Alloc, bp Payload, j BandJunction, reads []Fillet
 			decaderr.ErrUnsupported, j.Side.Band, j.Side.Corner, j.End.Band)
 	}
 	side := open.side[j.End.Band][j.End.Walk]
-	if side.Edge == nil || !side.Forward {
-		return nil, fmt.Errorf(`%w: loop network band %d's third edge at sphere corner %d of band %d has no side contour edge of its own`,
+	if side.Edge == nil {
+		return nil, fmt.Errorf(`%w: loop network band %d's third edge at sphere corner %d of band %d has no side contour edge`,
 			decaderr.ErrUnsupported, j.End.Band, j.Side.Corner, j.Side.Band)
+	}
+	// At a vertex of three touched faces the third edge lies beside a touched
+	// face, and its side contact edge is that face's cap contour edge, which
+	// may run against the third walk (Part V §6).
+	sideFrom, sideTo := side.Edge.Start, side.Edge.End
+	if !side.Forward {
+		sideFrom, sideTo = sideTo, sideFrom
 	}
 	of, ef := bp.Faces[ob.Face], bp.Faces[eb.Face]
 	r := ob.Setback.Dc
 	centre := sphereCentre(ob, of, bp.Xform, reads[j.Side.Band], j.Side.Corner)
 	var a, b *topo.Vertex
 	if j.End.End == 0 {
-		a, b = walls[j.End.Band][j.End.Walk].Start, side.Edge.Start
+		a, b = walls[j.End.Band][j.End.Walk].Start, sideFrom
 	} else {
-		a, b = walls[j.End.Band][j.End.Walk].End, side.Edge.End
+		a, b = walls[j.End.Band][j.End.Walk].End, sideTo
 	}
 	da, db := a.Position.Sub(centre), b.Position.Sub(centre)
 	const reach = 1e-6

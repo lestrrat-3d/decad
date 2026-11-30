@@ -26,10 +26,6 @@ type Network struct {
 	sphere    map[[3]float64]struct{}
 }
 
-// sphereFaceLimit is LB7's thin-slice rule: a sphere vertex met by three
-// touched faces refuses until the covered corner is built.
-const sphereFaceLimit = 2
-
 // netLoop is one touched loop's corners and walks in reference coordinates:
 // corner k is walk k's start.
 type netLoop struct {
@@ -47,8 +43,7 @@ type netLoop struct {
 // exactly three straight record edges along three distinct axes and three
 // planar faces, each face's outward normal opposing the edge along its own
 // normal axis (one convex octant); the touched loop's corner there is an LF4
-// miter, and neither it nor its two neighbours is charged; and a sphere
-// vertex has two touched faces (sphereFaceLimit).
+// miter, and neither it nor its two neighbours is charged.
 //
 // Roles: a shared edge's walk is WalkOwn on the lower face index and
 // WalkGuest on the other. At a sphere vertex the lowest touched face's corner
@@ -243,9 +238,6 @@ func (r *State) sphereVertex(sels []Sel, loops []netLoop, reads []breprecord.Fil
 	}
 	if len(touches) < 2 || len(touches) > 3 {
 		return refuse(fmt.Sprintf(`is met by %d touched loops`, len(touches)))
-	}
-	if len(touches) > sphereFaceLimit {
-		return refuse(`is met by three touched faces, whose covered corner is not built`)
 	}
 	slices.SortFunc(touches, func(a, b touch) int { return sels[a.si].Face - sels[b.si].Face })
 	owner := touches[0]
