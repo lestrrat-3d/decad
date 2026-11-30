@@ -88,81 +88,129 @@ const BytesPerElement = 24
 // ReadWithLimits triangulates like ReadAtTolerance and also refuses a mesh whose
 // estimated size exceeds maxBytes, charging [BytesPerTriangle] per triangle. The
 // byte limit becomes a triangle limit, and a circular edge's sample count is
-// checked against it before the samples are allocated.
+// checked against it before the samples are allocated. It refuses an assembly
+// ([AssemblyEntity]) and reads every solid and surface model, in ascending
+// entity number, through [ReadItems].
 func ReadWithLimits(m *stepread.Model, limit int, maxBytes int64, chord float64) (Mesh, error) {
-	if m == nil || limit <= 0 || maxBytes <= 0 || math.IsNaN(chord) || math.IsInf(chord, 0) || chord <= 0 {
-		return Mesh{}, fmt.Errorf("%w: invalid model, limit or chord", decaderr.ErrDegenerate)
+	// The argument checks come first: LengthScale would panic on a nil model.
+	if _, err := triangleLimit(m, 1, limit, maxBytes, chord); err != nil {
+		return Mesh{}, err
 	}
-	if byBytes := maxBytes / BytesPerTriangle; byBytes < int64(limit) {
-		if byBytes == 0 {
-			return Mesh{}, fmt.Errorf("%w: byte limit %d holds no triangle", ErrTooLarge, maxBytes)
-		}
-		limit = int(byBytes)
-	}
-	r := &reader{m: m, limit: limit, chord: chord, index: map[[3]float64]int{}, samples: map[int]edgeSampling{}}
-	scale, err := lengthScale(m)
+	scale, err := LengthScale(m)
 	if err != nil {
 		return Mesh{}, err
 	}
-	r.scale = scale
-	if name := assemblyEntity(m); name != "" {
+	if name := AssemblyEntity(m); name != "" {
 		return Mesh{}, fmt.Errorf("%w: the file places its shapes as an assembly (%s), and placements are not read, so the parts would sit at their own origins",
 			decaderr.ErrUnsupported, name)
 	}
-	solids := 0
+	var items []int
 	for _, id := range sortedIDs(m) {
-		e := m.Entities[id]
-		switch e.Name {
-		case "SHELL_BASED_SURFACE_MODEL":
-			if len(e.Params) < 2 {
-				return Mesh{}, fmt.Errorf("%w: #%d has no shells", ErrMalformed, id)
-			}
-			shells, ok := e.Params[1].(stepread.List)
-			if !ok || len(shells) == 0 {
-				return Mesh{}, fmt.Errorf("%w: #%d has no shells", ErrMalformed, id)
-			}
-			for _, shell := range shells {
-				if err := r.shell(shell, false); err != nil {
-					return Mesh{}, err
-				}
-			}
-			solids++
-		case "MANIFOLD_SOLID_BREP":
-			if len(e.Params) < 2 {
-				return Mesh{}, fmt.Errorf("%w: #%d has no shell", ErrMalformed, id)
-			}
-			if err := r.shell(e.Params[1], false); err != nil {
-				return Mesh{}, err
-			}
-			solids++
-		case "BREP_WITH_VOIDS":
-			if len(e.Params) < 3 {
-				return Mesh{}, fmt.Errorf("%w: #%d has no shells", ErrMalformed, id)
-			}
-			if err := r.shell(e.Params[1], false); err != nil {
-				return Mesh{}, err
-			}
-			voids, _ := e.Params[2].(stepread.List)
-			for _, v := range voids {
-				if err := r.shell(v, false); err != nil {
-					return Mesh{}, err
-				}
-			}
-			solids++
+		if isItem(m.Entities[id].Name) {
+			items = append(items, id)
 		}
 	}
-	if solids == 0 {
+	if len(items) == 0 {
 		return Mesh{}, fmt.Errorf("%w: the model holds no MANIFOLD_SOLID_BREP or BREP_WITH_VOIDS", ErrMalformed)
+	}
+	return ReadItems(m, scale, items, limit, maxBytes, chord)
+}
+
+// isItem reports whether an entity name is one ReadItems reads.
+func isItem(name string) bool {
+	switch name {
+	case "MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS", "SHELL_BASED_SURFACE_MODEL":
+		return true
+	}
+	return false
+}
+
+// triangleLimit checks ReadWithLimits's arguments and a positive, finite
+// scale, and returns the triangle limit the byte limit leaves.
+func triangleLimit(m *stepread.Model, scale float64, limit int, maxBytes int64, chord float64) (int, error) {
+	if m == nil || limit <= 0 || maxBytes <= 0 || math.IsNaN(chord) || math.IsInf(chord, 0) || chord <= 0 ||
+		!(scale > 0) || math.IsInf(scale, 0) {
+		return 0, fmt.Errorf("%w: invalid model, scale, limit or chord", decaderr.ErrDegenerate)
+	}
+	if byBytes := maxBytes / BytesPerTriangle; byBytes < int64(limit) {
+		if byBytes == 0 {
+			return 0, fmt.Errorf("%w: byte limit %d holds no triangle", ErrTooLarge, maxBytes)
+		}
+		limit = int(byBytes)
+	}
+	return limit, nil
+}
+
+// ReadItems triangulates exactly the listed entities, in the given order, at a
+// length scale of scale millimetres per file unit. Each is a
+// MANIFOLD_SOLID_BREP, a BREP_WITH_VOIDS or a SHELL_BASED_SURFACE_MODEL, else
+// ErrMalformed. Each call welds and samples afresh, and runs no assembly check.
+// The arguments are checked as ReadWithLimits checks them.
+func ReadItems(m *stepread.Model, scale float64, items []int, limit int, maxBytes int64, chord float64) (Mesh, error) {
+	limit, err := triangleLimit(m, scale, limit, maxBytes, chord)
+	if err != nil {
+		return Mesh{}, err
+	}
+	r := &reader{m: m, scale: scale, limit: limit, chord: chord, index: map[[3]float64]int{}, samples: map[int]edgeSampling{}}
+	for _, id := range items {
+		if err := r.item(id); err != nil {
+			return Mesh{}, err
+		}
 	}
 	return Mesh{Vertices: r.vertices, Triangles: r.tris}, nil
 }
 
-// assemblyEntity names the first entity that makes the file an assembly: a
+// item reads the shells of one solid or surface model.
+func (r *reader) item(id int) error {
+	e, ok := r.m.Entities[id]
+	if !ok {
+		return fmt.Errorf("%w: item #%d is not defined", ErrMalformed, id)
+	}
+	switch e.Name {
+	case "SHELL_BASED_SURFACE_MODEL":
+		if len(e.Params) < 2 {
+			return fmt.Errorf("%w: #%d has no shells", ErrMalformed, id)
+		}
+		shells, ok := e.Params[1].(stepread.List)
+		if !ok || len(shells) == 0 {
+			return fmt.Errorf("%w: #%d has no shells", ErrMalformed, id)
+		}
+		for _, shell := range shells {
+			if err := r.shell(shell, false); err != nil {
+				return err
+			}
+		}
+		return nil
+	case "MANIFOLD_SOLID_BREP":
+		if len(e.Params) < 2 {
+			return fmt.Errorf("%w: #%d has no shell", ErrMalformed, id)
+		}
+		return r.shell(e.Params[1], false)
+	case "BREP_WITH_VOIDS":
+		if len(e.Params) < 3 {
+			return fmt.Errorf("%w: #%d has no shells", ErrMalformed, id)
+		}
+		if err := r.shell(e.Params[1], false); err != nil {
+			return err
+		}
+		voids, _ := e.Params[2].(stepread.List)
+		for _, v := range voids {
+			if err := r.shell(v, false); err != nil {
+				return err
+			}
+		}
+		return nil
+	default:
+		return fmt.Errorf("%w: item #%d is a %s, not a solid or surface model", ErrMalformed, id, nameOf(e))
+	}
+}
+
+// AssemblyEntity names the first entity that makes the file an assembly: a
 // NEXT_ASSEMBLY_USAGE_OCCURRENCE, or a representation relationship with a
 // transformation, a member of a complex instance as well as a simple one. It is
 // empty when the file has none. The reader places no shape, so it refuses these
 // rather than overlay parts that the file puts apart.
-func assemblyEntity(m *stepread.Model) string {
+func AssemblyEntity(m *stepread.Model) string {
 	for _, id := range sortedIDs(m) {
 		e := m.Entities[id]
 		names := []string{e.Name}
@@ -188,39 +236,84 @@ func sortedIDs(m *stepread.Model) []int {
 	return ids
 }
 
-// lengthScale is the length of the model's unit in millimetres. The unit is the
+// LengthScale is the length of the model's unit in millimetres. The unit is the
 // length unit the model's GLOBAL_UNIT_ASSIGNED_CONTEXT lists; a model with no such
 // context uses its conversion-based INCH or FOOT if it names one, else its SI
 // length unit, and millimetres when it names none.
-func lengthScale(m *stepread.Model) (float64, error) {
+func LengthScale(m *stepread.Model) (float64, error) {
 	ids := sortedIDs(m)
 	var global []int
 	for _, id := range ids {
-		for _, p := range m.Entities[id].Parts {
-			if p.Name == "GLOBAL_UNIT_ASSIGNED_CONTEXT" && len(p.Params) >= 1 {
-				if units, ok := p.Params[0].(stepread.List); ok {
-					for _, u := range units {
-						if ref, ok := u.(stepread.Ref); ok {
-							global = append(global, int(ref))
-						}
-					}
-				}
-			}
-		}
+		global = append(global, contextUnits(m.Entities[id])...)
 	}
 	candidates := global
 	if len(candidates) == 0 {
 		candidates = ids
 	}
+	scale, found, err := preferredScale(m, candidates)
+	if err != nil || !found {
+		return 1, err
+	}
+	return scale, nil
+}
+
+// ContextLengthScales returns one length scale, in millimetres per unit, for
+// each entity with a GLOBAL_UNIT_ASSIGNED_CONTEXT part, in ascending entity
+// number. Each scale follows LengthScale's preference among the units that
+// context lists: its first conversion-based length unit, else its first SI
+// length unit. A context that lists no length unit wraps
+// decaderr.ErrUnsupported; a unit entity that is not well-formed is
+// ErrMalformed.
+func ContextLengthScales(m *stepread.Model) ([]float64, error) {
+	var out []float64
+	for _, id := range sortedIDs(m) {
+		e := m.Entities[id]
+		if !slices.ContainsFunc(e.Parts, func(p stepread.Part) bool { return p.Name == "GLOBAL_UNIT_ASSIGNED_CONTEXT" }) {
+			continue
+		}
+		scale, found, err := preferredScale(m, contextUnits(e))
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, fmt.Errorf("%w: unit context #%d lists no length unit", decaderr.ErrUnsupported, id)
+		}
+		out = append(out, scale)
+	}
+	return out, nil
+}
+
+// contextUnits is the unit references a GLOBAL_UNIT_ASSIGNED_CONTEXT part of e
+// lists.
+func contextUnits(e stepread.Entity) []int {
+	var out []int
+	for _, p := range e.Parts {
+		if p.Name != "GLOBAL_UNIT_ASSIGNED_CONTEXT" || len(p.Params) < 1 {
+			continue
+		}
+		units, _ := p.Params[0].(stepread.List)
+		for _, u := range units {
+			if ref, ok := u.(stepread.Ref); ok {
+				out = append(out, int(ref))
+			}
+		}
+	}
+	return out
+}
+
+// preferredScale is the scale of the first conversion-based length unit among
+// ids, else of the first SI length unit, and whether there is one. An id that
+// names no entity is skipped.
+func preferredScale(m *stepread.Model, ids []int) (float64, bool, error) {
 	var si, conversion *float64
-	for _, id := range candidates {
+	for _, id := range ids {
 		e, ok := m.Entities[id]
 		if !ok {
 			continue
 		}
 		scale, kind, ok, err := lengthUnitScale(e)
 		if err != nil {
-			return 0, err
+			return 0, false, err
 		}
 		if !ok {
 			continue
@@ -233,16 +326,12 @@ func lengthScale(m *stepread.Model) (float64, error) {
 		}
 	}
 	switch {
-	case len(global) > 0 && conversion != nil:
-		return *conversion, nil
-	case len(global) > 0 && si != nil:
-		return *si, nil
 	case conversion != nil:
-		return *conversion, nil
+		return *conversion, true, nil
 	case si != nil:
-		return *si, nil
+		return *si, true, nil
 	}
-	return 1, nil
+	return 0, false, nil
 }
 
 // lengthUnitScale reads a length unit instance: its millimetre scale, whether it

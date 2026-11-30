@@ -103,7 +103,7 @@ type STEPOccurrence struct {
 
 | Decision | Rule |
 |---|---|
-| RI1 | `ReadItems(m, scale, items, limit, maxBytes, chord)` reads exactly the listed entities, in the given order. Each is a `MANIFOLD_SOLID_BREP`, `BREP_WITH_VOIDS` or `SHELL_BASED_SURFACE_MODEL`, else `ErrMalformed`. Each call has a fresh weld index and edge cache. It runs no assembly check. Its argument checks are `ReadWithLimits`'s. |
+| RI1 | `ReadItems(m, scale, items, limit, maxBytes, chord)` reads exactly the listed entities, in the given order. Each is a `MANIFOLD_SOLID_BREP`, `BREP_WITH_VOIDS` or `SHELL_BASED_SURFACE_MODEL`, else `ErrMalformed`. Each call has a fresh weld index and edge cache. It runs no assembly check. Its argument checks are `ReadWithLimits`'s, and a scale that is not positive and finite is `ErrDegenerate`. |
 | RI2 | `ReadWithLimits` runs, in order: the argument checks (`m == nil`, limits, chord), `LengthScale`, the assembly check (I14), the ascending IDs of every solid and surface model, the "no solid" check, then `ReadItems`. Its output is unchanged by the split. |
 | RI3 | `LengthScale(m)` is I7's scale. `AssemblyEntity(m)` names I14's first assembly entity, or is empty. `DefaultChord` is I10's 0.01 mm. `ContextLengthScales(m)` gives one scale per entity with a `GLOBAL_UNIT_ASSIGNED_CONTEXT` part, in ascending ID order, by `LengthScale`'s preference restricted to that context's units: the first conversion-based length unit, else the first SI length unit. A context with no length unit wraps `decaderr.ErrUnsupported`, naming the context. A unit entity error passes through as `ErrMalformed`. |
 
