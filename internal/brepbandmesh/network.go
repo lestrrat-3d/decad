@@ -179,11 +179,12 @@ func chordNetwork(ctx context.Context, bp breprecord.Payload, btopo *breprecord.
 		tu, tv = tu/l, tv/l
 		start := sectionrecord.Point2{U: w.StartU, V: w.StartV}
 		end := sectionrecord.Point2{U: w.EndU, V: w.EndV}
+		// Each product is rounded on its own, so arm64 cannot fuse it.
 		if cut(i) {
-			start = sectionrecord.Point2{U: w.StartU + r*tu, V: w.StartV + r*tv}
+			start = sectionrecord.Point2{U: w.StartU + float64(r*tu), V: w.StartV + float64(r*tv)}
 		}
 		if cut((i + 1) % n) {
-			end = sectionrecord.Point2{U: w.EndU - r*tu, V: w.EndV - r*tv}
+			end = sectionrecord.Point2{U: w.EndU - float64(r*tu), V: w.EndV - float64(r*tv)}
 		}
 		c0, c1 := len(layout.Columns), len(layout.Columns)+1
 		layout.Columns = append(layout.Columns,
@@ -247,15 +248,19 @@ func chordNetwork(ctx context.Context, bp breprecord.Payload, btopo *breprecord.
 			}
 			pole := layout.Columns[cols[1]].Cap
 			from, to := layout.Columns[cols[1]].Side, layout.Columns[walkCols[k][0]].Side
-			a0 := math.Atan2(from.V-pole.V, from.U-pole.U)
-			sweep := math.Atan2((from.U-pole.U)*(to.V-pole.V)-(from.V-pole.V)*(to.U-pole.U),
-				(from.U-pole.U)*(to.U-pole.U)+(from.V-pole.V)*(to.V-pole.V))
+			// Each product is rounded on its own (an explicit float64
+			// conversion), as in tessellation.CircularStation, so no target
+			// that fuses a multiply-add (arm64, amd64 at GOAMD64=v3) rounds
+			// these stations differently from one that does not.
+			fu, fv, tu, tv := from.U-pole.U, from.V-pole.V, to.U-pole.U, to.V-pole.V
+			a0 := math.Atan2(fv, fu)
+			sweep := math.Atan2(float64(fu*tv)-float64(fv*tu), float64(fu*tu)+float64(fv*tv))
 			arc := []int{cols[1]}
 			for j := 1; j < junctions; j++ {
 				theta := a0 + sweep*float64(j)/float64(junctions)
 				arc = append(arc, len(layout.Columns))
 				layout.Columns = append(layout.Columns, partialband.PartialBandColumn{
-					Side: sectionrecord.Point2{U: pole.U + r*math.Cos(theta), V: pole.V + r*math.Sin(theta)},
+					Side: sectionrecord.Point2{U: pole.U + float64(r*math.Cos(theta)), V: pole.V + float64(r*math.Sin(theta))},
 					Cap:  pole,
 					// The station's held point lies within its rounding of the
 					// arc, and the arc's centre, the cap contour foot, within
@@ -286,8 +291,7 @@ func chordNetwork(ctx context.Context, bp breprecord.Payload, btopo *breprecord.
 			corner := fr.Walks[k]
 			conn := []int{cols[1]}
 			for j := 1; j < count; j++ {
-				theta := arcWalk.Th0 + (arcWalk.Th1-arcWalk.Th0)*float64(j)/float64(count)
-				point := sectionrecord.Point2{U: arcWalk.CU + arcWalk.Radius*math.Cos(theta), V: arcWalk.CV + arcWalk.Radius*math.Sin(theta)}
+				point := tessellation.CircularStation(arcWalk, j, count)
 				conn = append(conn, len(layout.Columns))
 				layout.Columns = append(layout.Columns, partialband.PartialBandColumn{
 					Side: sectionrecord.Point2{U: corner.StartU, V: corner.StartV}, Cap: point,
@@ -465,13 +469,13 @@ func (net *network) circularColumns(bp breprecord.Payload, btopo *breprecord.Top
 	sidePts := make([]sectionrecord.Point2, count+1)
 	sideBounds := make([]proofbound.WalkEndBound, count+1)
 	for j := range cols {
-		th := w.Th0 + (w.Th1-w.Th0)*float64(j)/float64(count)
-		cth := capView.Th0 + (capView.Th1-capView.Th0)*float64(j)/float64(count)
-		side := sectionrecord.Point2{U: w.CU + w.Radius*math.Cos(th), V: w.CV + w.Radius*math.Sin(th)}
-		capP := sectionrecord.Point2{U: capView.CU + capView.Radius*math.Cos(cth), V: capView.CV + capView.Radius*math.Sin(cth)}
-		sb := stationbound.ChordStationBound(sideSeg, j, count, side.U, side.V)
-		cb := stationbound.ChordStationBound(capSeg, j, count, capP.U, capP.V)
+		var side, capP sectionrecord.Point2
+		var sb, cb proofbound.WalkEndBound
 		switch j {
+		default:
+			side, capP = tessellation.CircularStation(w.SegmentWalk, j, count), tessellation.CircularStation(capView, j, count)
+			sb = stationbound.ChordStationBound(sideSeg, j, count, side.U, side.V)
+			cb = stationbound.ChordStationBound(capSeg, j, count, capP.U, capP.V)
 		case 0:
 			side, capP = sectionrecord.Point2{U: w.StartU, V: w.StartV}, sectionrecord.Point2{U: capView.StartU, V: capView.StartV}
 			sb, cb = boundarywalk.DenotedStartBound(sideSeg, w.SegmentWalk), boundarywalk.DenotedStartBound(capSeg, capView)

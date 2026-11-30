@@ -3,7 +3,6 @@ package partialband
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -67,16 +66,19 @@ func PartialFilletLayout(walks []survey2d.SideWalk, orig, contour []sectionrecor
 			}
 			cols := make([]int, count+1)
 			pole := sectionrecord.Point2{U: side.CU, V: side.CV}
-			dth := (side.Th1 - side.Th0) / float64(count)
 			for j := range cols {
-				theta := side.Th0 + float64(j)*dth
-				point := sectionrecord.Point2{U: side.CU + side.Radius*math.Cos(theta),
-					V: side.CV + side.Radius*math.Sin(theta)}
+				// The swept wall below chords the same walk at the same count
+				// and keys its rim by these bits, so the side ring takes the
+				// wall's stations rather than its own copy of the formula, which
+				// arm64 fuses differently.
+				var point sectionrecord.Point2
 				switch j {
 				case 0:
 					point = sectionrecord.Point2{U: side.StartU, V: side.StartV}
 				case count:
 					point = sectionrecord.Point2{U: side.EndU, V: side.EndV}
+				default:
+					point = tessellation.CircularStation(side.SegmentWalk, j, count)
 				}
 				cols[j] = len(partial.Columns)
 				bound := stationbound.ChordStationBound(segment, j, count, point.U, point.V)
@@ -142,9 +144,7 @@ func PartialFilletLayout(walks []survey2d.SideWalk, orig, contour []sectionrecor
 		cols := []int{walkCols[i][1]}
 		corner := walks[k]
 		for j := 1; j < count; j++ {
-			theta := arc.Th0 + (arc.Th1-arc.Th0)*float64(j)/float64(count)
-			point := sectionrecord.Point2{U: arc.CU + arc.Radius*math.Cos(theta),
-				V: arc.CV + arc.Radius*math.Sin(theta)}
+			point := tessellation.CircularStation(arc, j, count)
 			cols = append(cols, len(partial.Columns))
 			partial.Columns = append(partial.Columns, PartialBandColumn{
 				Side: sectionrecord.Point2{U: corner.StartU, V: corner.StartV}, Cap: point,
