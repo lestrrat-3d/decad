@@ -111,6 +111,12 @@ func RequireVolumeProof(ctx context.Context, b *topo.Body, index int) error {
 		if len(pl.LoopBands) == 0 {
 			return nil
 		}
+		// A loop network's mesh proves its occupied volume, but no design
+		// yet states it as a mesh-boolean operand (agent-docs/modify-design.md
+		// Part L Table DF's DF5 note).
+		if refusal := pl.RequireNoNetwork("the mesh boolean operand"); refusal != nil {
+			return refusal
+		}
 		refusal, aErr := brepbandmesh.OccupiedVolumeAdmission(proofbound.NewWorkBudget(ctx), pl)
 		if aErr != nil {
 			return aErr

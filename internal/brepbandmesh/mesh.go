@@ -32,8 +32,21 @@ func Place(bands []Band, btopo *breprecord.Topology,
 	for bi := range bands {
 		bc := &bands[bi]
 		e := btopo.Embeds[bc.band.Face]
-		bc.place(e, addVertex)
-		if bc.fillet != nil {
+		if bc.network != nil {
+			override, err := bc.network.sideOverride(bands, bc.partial, e, bc.sideZ, btopo)
+			if err != nil {
+				return nil, nil, err
+			}
+			bc.placePartialWith(e, addVertex, override)
+		} else {
+			bc.place(e, addVertex)
+		}
+		switch {
+		case bc.network != nil:
+			if err := bc.placeNetworkRings(bands, e, addVertex); err != nil {
+				return nil, nil, err
+			}
+		case bc.fillet != nil:
 			if err := bc.placeRings(e, addVertex); err != nil {
 				return nil, nil, err
 			}
@@ -71,9 +84,27 @@ func (bc *Band) place(e brepgeom.Embed, addVertex func([3]float64, proofbound.Wa
 
 // placePartial adds a selected band's side and cap vertices column by column.
 func (bc *Band) placePartial(e brepgeom.Embed, addVertex func([3]float64, proofbound.WalkEndBound) int) {
-	for _, col := range bc.partial.Columns {
+	bc.placePartialWith(e, addVertex, nil)
+}
+
+// placePartialWith is placePartial with some side samples given as vertices
+// another band already placed (override, by column).
+func (bc *Band) placePartialWith(e brepgeom.Embed, addVertex func([3]float64, proofbound.WalkEndBound) int, override map[int]int) {
+	for ci, col := range bc.partial.Columns {
 		s, c := col.Side, col.Cap
-		bc.sideV = append(bc.sideV, addVertex(e.Canon(s.U, s.V, bc.sideZ), col.SideBound))
+		side := e.Canon(s.U, s.V, bc.sideZ)
+		// A loop network walk beside a touched face takes that face's
+		// recorded cap contour corners as its side samples.
+		if bc.network != nil {
+			if canon, ok := bc.network.sideCanon[ci]; ok {
+				side = canon
+			}
+		}
+		if vi, ok := override[ci]; ok {
+			bc.sideV = append(bc.sideV, vi)
+		} else {
+			bc.sideV = append(bc.sideV, addVertex(side, col.SideBound))
+		}
 		bc.capV = append(bc.capV, addVertex(e.Canon(c.U, c.V, bc.face.Z0), col.CapBound))
 	}
 }
@@ -91,7 +122,21 @@ func (bc *Band) partialOpenPolys(btopo *breprecord.Topology, canon [][3]float64)
 	if bc.fillet != nil {
 		ringV = bc.fillet.RingV
 	}
-	return brepfilletmesh.OpenPolys(bc.partial, bc.band, btopo, canon, bc.sideZ, ringV)
+	band := bc.band
+	if bc.network != nil {
+		// A network band's cap connectors are its only open polylines; every
+		// walk has a cap contour segment.
+		band.CapWalk, band.Terminals = bc.network.capWalk, nil
+	}
+	// A shifted terminal is a junction, on no record face (Part V §7).
+	var kept []breprecord.BandTerminal
+	for _, t := range band.Terminals {
+		if !(t.Shift > 0) {
+			kept = append(kept, t)
+		}
+	}
+	band.Terminals = kept
+	return brepfilletmesh.OpenPolys(bc.partial, band, btopo, canon, bc.sideZ, ringV)
 }
 
 // Loop is the index of the loop the band's cap contour bounds on its face.
