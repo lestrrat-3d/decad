@@ -9,13 +9,15 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// sphereFace triangulates an ADVANCED_FACE on a SPHERICAL_SURFACE that is a cap:
-// the part of the sphere on one side of a circle, bounded by one loop whose
+// sphereFace triangulates an ADVANCED_FACE on a SPHERICAL_SURFACE bounded by one
+// loop. A VERTEX_LOOP is the whole sphere (wholeSphere). A loop of two or more
+// great-circle arcs that surround a pole is a patch (spherePatch). Any other loop
+// is a cap: the part of the sphere on one side of a circle, bounded by a loop whose
 // points all lie on a circle of the sphere. The cap is cut into rings of latitude
 // between its boundary and its pole, each carrying the boundary's own azimuths, so
 // the boundary's points are the outermost ring's and the cap meets its neighbours
-// along the same chords. A sphere face with any other bound, a zone between two
-// circles or a whole sphere with its seam, is refused.
+// along the same chords. A sphere face with any other bound, such as a zone between
+// two circles, is refused.
 func (r *reader) sphereFace(f, surface stepread.Entity, flipped bool) error {
 	if len(surface.Params) < 3 {
 		return fmt.Errorf("%w: #%d is not a %s", ErrMalformed, surface.ID, surface.Name)
@@ -53,11 +55,13 @@ func (r *reader) sphereFace(f, surface stepread.Entity, flipped bool) error {
 	if err != nil {
 		return err
 	}
-	edgeCount := 0
+	var edges []walkedEdge
 	if loop.Name == "EDGE_LOOP" {
-		edges, _ := loop.Params[1].(stepread.List)
-		edgeCount = len(edges)
+		if edges, err = r.loopEdges(bounds[0]); err != nil {
+			return err
+		}
 	}
+	edgeCount := len(edges)
 	if len(ring) < 3 {
 		if edgeCount >= 2 {
 			return fmt.Errorf("%w: the loop of face #%d retraces its own edges, and only a cap is read", decaderr.ErrUnsupported, f.ID)
@@ -68,6 +72,12 @@ func (r *reader) sphereFace(f, surface stepread.Entity, flipped bool) error {
 	for _, p := range ring {
 		if math.Abs(p.Sub(frame.o).Len()-radius) > eps {
 			return fmt.Errorf("%w: a boundary point of face #%d lies off its sphere", ErrMalformed, f.ID)
+		}
+	}
+	if greatCircleLoop(edges, frame.o, radius) {
+		err := r.spherePatch(f, frame.o, radius, edges, ring, outward, flipped)
+		if !readsAsCap(err) {
+			return err
 		}
 	}
 	// The ring's own centre and the normal of its plane, by Newell's method, which is
