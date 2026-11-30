@@ -300,7 +300,6 @@
 1	0.01	TestEdgeWedgeRoundBoss
 1	0.01	TestEmbossRingKeepsItsHole
 1	0.00	TestExtrudeBoxBoundsEnclosesPlacedCorners
-1	0.00	TestExtrudeChainTessellateRefusesCurvedWall
 1	0.01	TestExtrudeCirclePrismBoundsTighten
 1	0.00	TestExtrudeFreeformTierBCRefusesWithTierACounterpart
 1	0.00	TestExtrudeThroughAllCupStop
@@ -858,7 +857,6 @@
 3	0.01	TestSurfaceTrimRevolveRefusalsNameTheirOwnGate
 3	0.00	TestSweepChainArcAroundShortcutRefuses
 3	0.01	TestSweepChainCardinalLineArcSheet
-3	0.00	TestSweepChainSingleArcMultiSegmentMeshRefuses
 3	0.00	TestSweepMitredCollinearFrustumChain
 3	0.03	TestSweepPairEqualSpinDepartsFromSourceFace
 3	0.04	TestSweepPairFixedFloorTangentialSpinDeparts
@@ -2388,7 +2386,6 @@
 10	0.02	TestSweepPairSupportSetBand
 10	0.00	TestTaperAgainst
 10	0.01	TestTaperRing
-10	0.00	TestTessellateRefusalNamesChainLoftPayload
 10	0.00	TestThickenChainRevolvePoleRefuses
 10	0.00	TestThickenStagedFamiliesRefuse
 10	0.26	TestTiltedBossPilotTakesAHead
@@ -2566,7 +2563,6 @@
 11	0.23	TestStackedUnionSelfPinch
 11	0.57	TestStackedUnionTouchingBosses
 11	0.00	TestStatusString
-11	0.01	TestStitchCurvedMeshRefusesUnsharedChording
 11	0.04	TestStitchCurvedRevolveMeshVerificationAndExport
 11	0.02	TestStitchDoesNotWeldAnOppositeAxisCircle
 11	0.00	TestStitchNonzeroBoundRimStaysFreeAgainstExactPatch
@@ -2818,7 +2814,6 @@
 12	0.00	TestTaperFarCornerChargesTheTangentSpan
 12	0.01	TestTessellateCapBlendPlacedStaysWatertight
 12	0.07	TestTessellateFourHoleBoltPatternPlate
-12	0.00	TestTessellateRefusalNamesUnstitchPayload
 12	0.00	TestThickenChainRevolveStep
 12	0.01	TestThickenPatchHole
 12	4.90	TestThreadFormCutsAnAsymmetricButtressGroove
@@ -3296,3 +3291,7 @@
 14	0.00	TestMatchingLoftAndExtrusionCutWithoutShift
 14	0.00	TestLoftContinuationMatchingFacesKeepsRefusal
 14	0.00	TestFilletRetainedRevolvePlaneWithCutRim
+14	0.00	TestSweepChainSingleArcMultiSegmentMeshVerifies
+14	0.00	TestExtrudeChainTessellatesCurvedWall
+14	0.00	TestUnstitchedPlanarMeshVerifies
+14	0.00	TestStitchCurvedMeshCopiesSourceSheets
