@@ -20,7 +20,9 @@ import (
 // SectionOutline is the closed outlines where a body's tessellation meets a
 // plane (agent-docs/section-outline-design.md). It is a reading of the mesh,
 // not of the exact solid, and it is not a sketch: nothing in it can enter a
-// feature as an exact profile.
+// feature as an exact profile. [Body.SectionOutline] returns one for a body,
+// and [MeshBody.Section] one for a mesh body, whose triangles are its own
+// boundary.
 type SectionOutline struct {
 	// Plane is the cutting plane. Its normal decides each outline's direction.
 	Plane r3.Frame
