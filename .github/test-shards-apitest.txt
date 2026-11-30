@@ -3309,3 +3309,7 @@
 14	0.00	TestMeshBodySectionVolumeBySimpson
 14	0.00	TestMeshBodySectionRefusals
 14	0.00	TestMeshBodySectionClearanceWithBodyOutline
+14	0.00	TestSectionOutlineRegionsOfATorus
+14	0.00	TestSectionOutlineRegionsOfMeshSections
+14	0.00	TestSectionOutlineRegionsOfADrilledPlate
+14	0.00	TestSectionOutlineRegionsRefusals
