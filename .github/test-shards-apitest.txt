@@ -3300,3 +3300,10 @@
 14	0.00	TestReadSTEPRefusesTheComplementOfASphericalOctant
 14	0.00	TestReadSTEPReadsARotatedTorusRing
 14	0.00	TestLayeredFilletRestore
+14	0.00	TestBrepLoopNetworkBoxTwoFaces
+14	0.00	TestBrepLoopNetworkLPrism
+14	0.00	TestBrepLoopNetworkEveryXEdge
+14	0.00	TestBrepLoopNetworkPlaced
+14	0.00	TestBrepLoopNetworkWallLoops
+14	0.00	TestBrepLoopNetworkAllLoopsTakeRouteV
+14	0.00	TestBrepLoopNetworkRefusals

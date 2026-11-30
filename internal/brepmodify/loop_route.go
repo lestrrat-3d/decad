@@ -77,7 +77,9 @@ func (s brepLoopSelection) edges() []*topo.Edge {
 // edges take route E. A Fillet of independent straight edges and complete
 // planar loops takes route V, which runs E then L. Shared straight edges on
 // a swept wall restate that wall before route L's partial-loop construction.
-// Other selections take L or its SL1 refusal.
+// Other selections take L or its SL1 refusal; where that refusal names
+// complete loops of a symmetric Fillet that cannot be partitioned, the loop
+// network pre-pass runs first (networkPrePass).
 func brepLoopRoute(ctx context.Context, env topo.Env, bp breprecord.Payload, call Request) (*topo.Body, error) {
 	r, err := newBrepLoopRead(ctx, bp, call)
 	if err != nil {
@@ -107,7 +109,7 @@ func brepLoopRoute(ctx context.Context, env topo.Env, bp breprecord.Payload, cal
 		if err != nil {
 			return nil, fmt.Errorf(`%w: an asymmetric chamfer on a brep requires independent straight edges or complete planar-face loops (modify-reach SX16): %v`, decaderr.ErrUnsupported, err)
 		}
-		return r.buildSelectedLoops(ctx, env, loops)
+		return r.buildSelectedLoops(ctx, env, loops, false)
 	}
 	if call.LoopKind == breprecord.BandFillet {
 		if body, recognized, err := r.cornerTriad(ctx, env); recognized {
@@ -115,6 +117,9 @@ func brepLoopRoute(ctx context.Context, env topo.Env, bp breprecord.Payload, cal
 		}
 		loops, singles, mixed, err := r.splitVertexBlend()
 		if err != nil {
+			if _, ok := errors.AsType[*breploop.LoopSplitError](err); ok {
+				return r.networkPrePass(ctx, env, err)
+			}
 			return nil, err
 		}
 		if mixed {
@@ -132,7 +137,7 @@ func brepLoopRoute(ctx context.Context, env topo.Env, bp breprecord.Payload, cal
 			if err != nil {
 				return nil, err
 			}
-			return next.buildSelectedLoops(ctx, env, loops)
+			return next.buildSelectedLoops(ctx, env, loops, false)
 		}
 		if sel, selected, ok := r.fullSelection().view.PartialSelectedLoop(); ok {
 			return brepFilletPartialLoop(ctx, env, bp, call, sel, selected)
@@ -323,15 +328,67 @@ func (r *brepLoopRead) buildLoops(ctx context.Context, env topo.Env) (*topo.Body
 	}
 	loops, err := r.fullSelection().admitLoops()
 	if err != nil {
+		if _, ok := errors.AsType[*breploop.LoopSplitError](err); ok && call.LoopKind == breprecord.BandFillet && call.Asym == nil {
+			return r.networkPrePass(ctx, env, err)
+		}
 		return nil, err
 	}
-	return r.buildSelectedLoops(ctx, env, loops)
+	return r.buildSelectedLoops(ctx, env, loops, false)
 }
 
-func (r *brepLoopRead) buildSelectedLoops(ctx context.Context, env topo.Env, loops []breploop.Sel) (*topo.Body, error) {
+// networkPrePass is the loop network entry of agent-docs/modify-design.md
+// Part V §6, run for a symmetric Fillet where the route's split or LB1/LB2
+// refused SL1 for complete loops it cannot partition (orig, a
+// breploop.LoopSplitError). Every straight swept wall holding a selected edge
+// as a side line is restated as its planar rectangle, the edges are matched
+// again on the restated record, and the touched loops are admitted with
+// sharing allowed; the network then builds or refuses with its own rows. A
+// wall that does not restate, or a selection that is no network, returns orig
+// unchanged, so its text is the route's own.
+func (r *brepLoopRead) networkPrePass(ctx context.Context, env topo.Env, orig error) (*topo.Body, error) {
+	keep := func() (*topo.Body, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return nil, orig
+	}
+	bp := r.state.Payload
+	if walls := r.fullSelection().view.SideLineWalls(); len(walls) > 0 {
+		restated, err := breprecord.RestateWalls(ctx, bp, walls)
+		if err != nil {
+			return keep()
+		}
+		bp = restated
+	}
+	next, err := newBrepLoopRead(ctx, bp, r.call)
+	if err != nil {
+		return keep()
+	}
+	if err := next.matchEdges(); err != nil {
+		return keep()
+	}
+	loops, err := next.fullSelection().view.AdmitNetwork()
+	if err != nil {
+		return keep()
+	}
+	return next.buildSelectedLoops(ctx, env, loops, true)
+}
+
+// buildSelectedLoops is route L's stage 3 to 6 over the admitted loops:
+// Table LB's LB3, LB4 and LB6 per loop, LB7 and the roles for a loop network
+// (network), the setbacks, LB5, the record rewrite, the build and its
+// positive volume.
+func (r *brepLoopRead) buildSelectedLoops(ctx context.Context, env topo.Env, loops []breploop.Sel, network bool) (*topo.Body, error) {
 	call := r.call
 	for i := range loops {
 		if err := r.state.ClassifyLoop(&loops[i]); err != nil {
+			return nil, err
+		}
+	}
+	var net *breploop.Network
+	if network {
+		var err error
+		if net, err = r.state.ClassifyNetwork(loops); err != nil {
 			return nil, err
 		}
 	}
@@ -341,7 +398,7 @@ func (r *brepLoopRead) buildSelectedLoops(ctx context.Context, env topo.Env, loo
 	if err := r.state.RequireBandReach(loops); err != nil {
 		return nil, err
 	}
-	out, err := r.state.RewriteLoopFaces(ctx, loops, nil)
+	out, err := r.state.RewriteLoopFaces(ctx, loops, net)
 	if err != nil {
 		return nil, err
 	}
