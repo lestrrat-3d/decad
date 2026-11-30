@@ -1,5 +1,7 @@
 # Collision and dynamics support
 
+Test files named in this guide live in the private `decad-test` repository.
+
 `Document.ContactPair` checks two posed solids and can return a certified
 contact manifold. `Document.SweepPair` checks their paths over time.
 `Document.SweptBox` encloses one body's whole path in an exact box, and
@@ -7,7 +9,7 @@ contact manifold. `Document.SweepPair` checks their paths over time.
 `dynamics.World.Step` changes velocities only when those geometry queries
 prove the contact and its continuation. An advanced step includes a state,
 events, conservation readings, and a trace that `Trace.Sample` can replay.
-[The box collision example](../examples/dynamics_box_collision_example_test.go)
+The box collision example (`examples/dynamics_box_collision_example_test.go`)
 shows a box impact and computed rebound.
 
 ## Certified shape pairs
@@ -30,14 +32,14 @@ rotating drifts have separate proofs. A rotated box's edge or corner inside
 another box's face, which those patches do not cover, takes the planar
 manifold below. Fixed-floor friction and selected
 two-dynamic face impulses can change linear velocity and spin.
-[Box step tests](../dynamics/step_test.go) and
-[friction tests](../dynamics/friction_step_test.go) exercise these responses.
+Box step tests (`dynamics/step_test.go`) and
+friction tests (`dynamics/friction_step_test.go`) exercise these responses.
 
 The source-sphere path uses a full semicircle source. A sphere-box point
 must stay inside one complete box face. An exactly orthogonal rotated box
 has a separate bounded face-point proof. A centered sphere can slide or
 spin on a fixed floor when its rotating point track and rounded replay pass.
-[Sphere-floor tests](../dynamics/sphere_floor_friction_test.go) exercise
+Sphere-floor tests (`dynamics/sphere_floor_friction_test.go`) exercise
 contact, sweep, friction response, and trace.
 
 Two source spheres use their recorded centers and radii for a bounded point
@@ -47,7 +49,7 @@ Positive-friction off-axis impact requires two dynamic spheres with exact
 centered isotropic supplied mass, no incoming spin, planar XY motion,
 positive restitution, and an exact positive pair coefficient. Initial or
 exactly timed interior touch can then change both velocities and Z spins.
-[Off-axis friction tests](../dynamics/sphere_pair_offaxis_friction_test.go)
+Off-axis friction tests (`dynamics/sphere_pair_offaxis_friction_test.go`)
 check the complete response and replay.
 
 For a **separated rotating sphere pair**, `SweepPair` also proves a clear
@@ -56,10 +58,10 @@ about its exact source center and its full translation is exactly
 representable. The exact center-distance path of the affine centers decides
 the outcome, and the event manifold bounds the exact ideal pair. It replays
 rounded poses. An off-center pivot returns `SweepUndecided` on this path. The
-[rotating sphere-pair tests](../apitest/contact_sphere_pair_sweep_test.go)
+rotating sphere-pair tests (`apitest/contact_sphere_pair_sweep_test.go`)
 check the pair query against the closed-form impact time. A three-dynamic
 world also consumes this proof for the clear outer pair after a coupled
-sphere impact and for a later event-free spinning step. Its [integration test](../dynamics/three_body_dynamic_friction_test.go)
+sphere impact and for a later event-free spinning step. Its integration test (`dynamics/three_body_dynamic_friction_test.go`)
 samples both traces.
 
 The cylinder path accepts a full circular extrusion or a full revolve of
@@ -67,13 +69,13 @@ an axis-incident rectangle. A disk must stay inside a broad source-box
 face under signed-axis, zero-spin translation. A vertical circular
 **extrusion** also has a complete sidewall line against a broad box face.
 The solver admits centered frictionless rebound with supplied or
-density-derived mass. [Cylinder impact tests](../dynamics/cylinder_sidewall_impact_test.go)
+density-derived mass. Cylinder impact tests (`dynamics/cylinder_sidewall_impact_test.go`)
 pass real contact and sweep reports through the step and trace.
 An end disk touching a box face also continues on a persistent track while
 the disk stays inside the face and neither body moves along the face normal
 relative to the other. A world uses it to land a cylinder on its end and
-keep it resting. The [disk track tests](../apitest/contact_cylinder_sweep_test.go)
-and the [cylinder rest test](../dynamics/cylinder_rest_test.go) check the
+keep it resting. The disk track tests (`apitest/contact_cylinder_sweep_test.go`)
+and the cylinder rest test (`dynamics/cylinder_rest_test.go`) check the
 track's point and the resting trace.
 
 A full source cylinder's sidewall, including a revolved cylinder on its
@@ -92,7 +94,7 @@ in front of it, such as a tray's floor below its walls, is read only while
 the walls and rim stay laterally clear of the cylinder's box. A gap there is
 at least that clearance, and a touch or band needs a clearance wider than
 the band. The
-[ruling manifold tests](../apitest/contact_analytic_manifold_test.go) check these
+ruling manifold tests (`apitest/contact_analytic_manifold_test.go`) check these
 contacts against the float pose's exact occupied set, and their refusals.
 
 A cylinder lying on a face of an exact planar solid that only translates,
@@ -106,9 +108,9 @@ floor the track ends before the cylinder's path box reaches a wall. The
 track's points, normal and replay follow the planar band track. A scheduled
 world rolls such a cylinder on a fixed floor or tray floor, with
 each kick stopped at the step start, or with the contact set carrying the pair
-when nothing kicks it. [Rolling tests](../apitest/contact_sweep_rolling_test.go) check the ruling ends,
+when nothing kicks it. Rolling tests (`apitest/contact_sweep_rolling_test.go`) check the ruling ends,
 the depth and the contact point's speed, and the
-[rolling step test](../dynamics/rolling_test.go) checks one turn's travel,
+rolling step test (`dynamics/rolling_test.go`) checks one turn's travel,
 velocities and contact-point speed.
 
 The faceted floor path requires one complete rectangular lower face with
@@ -117,7 +119,7 @@ Boolean, its translation-only placed copy with a saved exact source mesh,
 or a positive-bound mesh `Union` that retains a source-box lower face while
 the other operand's certified lower extent stays strictly above it. The
 footprint stays inside a wide source-box floor; both paths translate equally
-in X and Y, with zero spin. [Faceted floor tests](../dynamics/faceted_floor_step_test.go)
+in X and Y, with zero spin. Faceted floor tests (`dynamics/faceted_floor_step_test.go`)
 exercise density-backed impact, rest, and trace replay.
 
 Two exact planar solids are prisms over straight-edged sections with no
@@ -133,7 +135,7 @@ on a tray's floor publishes its four bottom corners. Any other touch or
 overlap of two non-convex bodies names `ContactNonConvex`, such as that cup
 against the tray's floor and wall at once. A touch it cannot resolve
 locally, such as two flush bodies meeting at a saddle point, stays
-`ContactUndecided`. [Planar pair tests](../apitest/contact_faceted_pair_test.go)
+`ContactUndecided`. Planar pair tests (`apitest/contact_faceted_pair_test.go`)
 check each relation.
 
 When one body is convex, a touch also publishes a manifold of exact points.
@@ -154,12 +156,12 @@ with `ContactAmbiguousFeature` when a corner or edge meets only a face's rim,
 when a hole cuts into the patch, when a convex face rests on an edge of a
 non-convex body, or when an overlap crosses two faces, such as a corner
 driven into a tray's floor and wall at once. The scheduled step's islands use it.
-[Planar manifold tests](../apitest/contact_faceted_manifold_test.go) check each case.
+Planar manifold tests (`apitest/contact_faceted_manifold_test.go`) check each case.
 
 `SweepPair` checks two such solids under any path, spinning or not, when no
 narrower path admits them. It proves a clear path, or brackets the first
 impact within `TimeResolution` onto a sample where one body's corner is
-provably inside the other. [Planar sweep tests](../apitest/contact_sweep_faceted_test.go)
+provably inside the other. Planar sweep tests (`apitest/contact_sweep_faceted_test.go`)
 check a tumbling wedge's first corner impact against its exact time.
 
 A pair that starts touching continues when one body's face plane holds that
@@ -182,7 +184,7 @@ rerunning the pair test. A rotating impact replays its bracket too, up to
 its right end: the rounded pair lies within `PointResolution` of the left
 end's proven gap less the travel since. A fast body's bracket narrows
 below `TimeResolution` until that holds at its right end. `BandAt` reads a
-band track's depth over any prefix. [Band and departure tests](../apitest/contact_sweep_band_test.go)
+band track's depth over any prefix. Band and departure tests (`apitest/contact_sweep_band_test.go`)
 check the depth and the departure time against their closed forms.
 
 A positive-bound faceted Boolean, a placed or certificate-welded closed
@@ -211,7 +213,7 @@ body's δ, then the corners within the band, charged the same way.
 `SweepPair` brackets a first impact onto a band sample; a pair that starts
 in its band never departs, and under `ContinueCertifiedTouch` it carries a
 band track whose `Band()` adds twice the summed δ.
-[Band tests](../apitest/contact_band_test.go) check the band, the charges, and
+Band tests (`apitest/contact_band_test.go`) check the band, the charges, and
 each refusal.
 
 A positive `ContactRequest.SupportBand` adds the support set to two exact
@@ -227,9 +229,9 @@ corner is held on both sides of the face within the track's depth. Each
 corner's curvature term reads its own distance from the spin axis, so an
 edge turning about itself is an exact touch. An exact pair whose corners all
 rise departs from a band start.
-[Support set tests](../apitest/contact_support_band_test.go) check the published
+Support set tests (`apitest/contact_support_band_test.go`) check the published
 heights, the rim, and a tray's floor and wall, and
-[band and departure tests](../apitest/contact_sweep_band_test.go) check the track's
+band and departure tests (`apitest/contact_sweep_band_test.go`) check the track's
 end and depth over the support set, and the departure, band track, wall
 impact and rim refusal on a tray's floor.
 
@@ -239,7 +241,7 @@ read separated. The step's `RestSpeed` is `VelocityResidual`, so a corner the
 solve left resting stays on the track. A corner held below the face is
 corrected at the next event, and a slice that starts there solves on the
 contact at its start poses, correcting up to the penetration the previous
-step admitted. The [tumble rest tests](../dynamics/tumble_rest_test.go)
+step admitted. The tumble rest tests (`dynamics/tumble_rest_test.go`)
 drop a hexagonal prism and a wedge on a vertex and check that each rests flat
 on its cap, spin a box on its corner inside the band, and rest a box on its
 face at a `5 µm` band. At a `0.5 nm` band a tumbling box does not rest: it
@@ -322,31 +324,31 @@ a kicked pair is solved again. `Next` also carries the step's swept boxes, pair 
 solves, and a later step reuses any whose inputs repeat exactly, with the
 same published result. `MaxPairSweeps` caps the `SweptBox` and `SweepPair`
 calls a step makes.
-[Schedule tests](../dynamics/schedule_test.go) check the swept pairs, the
+Schedule tests (`dynamics/schedule_test.go`) check the swept pairs, the
 drift poses and trace samples, and the reuse across a resting pyramid's
-steps. [Event tests](../dynamics/schedule_event_test.go)
+steps. Event tests (`dynamics/schedule_event_test.go`)
 bounce a sphere five times in one step, bounce a box stack, lift a sphere on
 a kinematic platform, and graze and slide off an edge.
-[Island tests](../dynamics/island_test.go) rest a 3-2-1 box pyramid under
+Island tests (`dynamics/island_test.go`) rest a 3-2-1 box pyramid under
 gravity and rerun the two-sphere impact through the island solver.
-[Island friction tests](../dynamics/island_friction_test.go) rerun the
+Island friction tests (`dynamics/island_friction_test.go`) rerun the
 four-corner Coulomb slide and slide a box across a box the floor holds.
-[Timeline tests](../dynamics/timeline_test.go) bounce a sphere over three
+Timeline tests (`dynamics/timeline_test.go`) bounce a sphere over three
 steps against the closed-form bounce times.
-[Tip tests](../dynamics/tip_test.go) tip a box from its edge through band
+Tip tests (`dynamics/tip_test.go`) tip a box from its edge through band
 slices and rotating impacts until it lands on its far edge. Under a zero
 `SupportBand` it then rocks between its two bottom edges, and the step stops
 `Undecided` once a far edge closes within one grid step of the near edge's
 touch. Under `SupportBand = PenetrationResidual/2` it comes to rest flat: a
 four-corner solve stops it with exactly zero velocities, and every later
 step absorbs its kick on all four corners.
-[Band rest tests](../dynamics/contact_band_test.go) rest a body on a
+Band rest tests (`dynamics/contact_band_test.go`) rest a body on a
 displaced one within `PenetrationResidual` and stop below its band, and drop
 a chamfered block onto the tray, where it bounces and rests on its four
 lifted corners. They also drop a revolved bottle, read as a held mesh,
 which bounces twice and rests on its lifted base; each landing's published
 witness torque matches the one recomputed from its contact points.
-The [stack-and-drop scene test](../dynamics/scene_test.go) runs 2 s of a
+The stack-and-drop scene test (`dynamics/scene_test.go`) runs 2 s of a
 box pyramid resting under friction while three spheres land on the floor and
 on each other and roll away, and a cylinder lands on its end disk; the `_gallery` module
 renders the same timeline frame by frame. The same file's tumble scene
@@ -365,21 +367,21 @@ The whole 4 s runs in the `dynamics` tests, and the `_gallery`
 module runs and renders all of it.
 
 Two- and three-body worlds take the same step as larger ones.
-[Kinematic impact tests](../dynamics/kinematic_impact_test.go)
+Kinematic impact tests (`dynamics/kinematic_impact_test.go`)
 check driver work and replay, and the
-[rotating driver tests](../dynamics/kinematic_rotation_test.go) strike a box
+rotating driver tests (`dynamics/kinematic_rotation_test.go`) strike a box
 with a turning driver and check the impulse its velocity field gives.
-[Three-body friction tests](../dynamics/three_body_friction_island_test.go)
+Three-body friction tests (`dynamics/three_body_friction_island_test.go`)
 strike a sphere into a fixed floor and wall at once, sticking, sliding at
 the cone, and bouncing. The
-[three-dynamic friction test](../dynamics/three_body_dynamic_friction_test.go)
+three-dynamic friction test (`dynamics/three_body_dynamic_friction_test.go`)
 solves symmetric, unequal-mass and asymmetric-speed three-sphere islands.
 
 Two dynamic spheres that move on together in persistent touch after a
 zero-restitution impact stop the step at that impact with
 `StepPairUndecided`: the persistent sphere-pair replay needs the corrected
 centers exactly one radius sum apart at every rounded pose. The
-[two-dynamic test](../dynamics/three_body_two_dynamic_test.go) checks the
+two-dynamic test (`dynamics/three_body_two_dynamic_test.go`) checks the
 impact and the refusal.
 
 ## When a proof stops

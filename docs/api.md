@@ -51,7 +51,7 @@ and `units` supplies typed quantities.
 5. Call `Document.Verify` and gate on `Report.Passed`.
 6. Read measurements, tessellate, or export.
 
-The full loop is the executable example in [`example_quickstart_test.go`](../example_quickstart_test.go).
+The full loop is the executable example in `example_quickstart_test.go`.
 
 ## Conventions
 
