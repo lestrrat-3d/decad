@@ -13,6 +13,12 @@ import (
 // ErrMalformed marks input that is not a well-formed STEP file.
 var ErrMalformed = errors.New("stepread: malformed STEP file")
 
+// MaxDepth is the deepest aggregate nesting Parse reads. An entity's (or a
+// complex part's) parameter list is level 0; each nested list, and each typed
+// value's parameter list, adds one level. A deeper value is ErrMalformed, so
+// crafted nesting cannot exhaust the stack.
+const MaxDepth = 256
+
 // Value is one parameter: a Ref, String, Number, Enum, List, Typed, Null or
 // Omitted.
 type Value interface{ value() }
@@ -169,7 +175,7 @@ func (p *parser) entity() (Entity, error) {
 			if name == "" {
 				return Entity{}, p.fail("expected an entity name")
 			}
-			params, err := p.paramList()
+			params, err := p.paramList(0)
 			if err != nil {
 				return Entity{}, err
 			}
@@ -180,7 +186,7 @@ func (p *parser) entity() (Entity, error) {
 		if e.Name == "" {
 			return Entity{}, p.fail("expected an entity name")
 		}
-		if e.Params, err = p.paramList(); err != nil {
+		if e.Params, err = p.paramList(0); err != nil {
 			return Entity{}, err
 		}
 	}
@@ -216,8 +222,12 @@ func (p *parser) integer() (int, error) {
 	return n, nil
 }
 
-// paramList reads "(" value {"," value} ")".
-func (p *parser) paramList() (List, error) {
+// paramList reads "(" value {"," value} ")" at nesting level depth
+// (MaxDepth).
+func (p *parser) paramList(depth int) (List, error) {
+	if depth > MaxDepth {
+		return nil, p.fail("aggregate nesting exceeds %d levels", MaxDepth)
+	}
 	if err := p.expect('('); err != nil {
 		return nil, err
 	}
@@ -228,7 +238,7 @@ func (p *parser) paramList() (List, error) {
 		return out, nil
 	}
 	for {
-		v, err := p.parseValue()
+		v, err := p.parseValue(depth)
 		if err != nil {
 			return nil, err
 		}
@@ -249,7 +259,8 @@ func (p *parser) paramList() (List, error) {
 	}
 }
 
-func (p *parser) parseValue() (Value, error) {
+// parseValue reads one value of a list at nesting level depth.
+func (p *parser) parseValue(depth int) (Value, error) {
 	p.skip()
 	if p.eof() {
 		return nil, p.fail("a value was expected")
@@ -268,7 +279,7 @@ func (p *parser) parseValue() (Value, error) {
 		p.pos++
 		return Omitted{}, nil
 	case c == '(':
-		return p.paramList()
+		return p.paramList(depth + 1)
 	case c == '.':
 		p.pos++
 		start := p.pos
@@ -285,7 +296,7 @@ func (p *parser) parseValue() (Value, error) {
 		return p.number()
 	case c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z':
 		name := p.keyword()
-		params, err := p.paramList()
+		params, err := p.paramList(depth + 1)
 		return Typed{Name: name, Values: params}, err
 	default:
 		return nil, p.fail("unexpected %q", c)
