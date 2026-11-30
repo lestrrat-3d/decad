@@ -63,9 +63,35 @@ not claim to refine them. `Body.IsSheet` distinguishes this record from the soli
 `bodywire.Read` retains the parsed STEP model. `Body.Tessellate` reads that model at the
 receiver's positive length and returns a `MeshBody`: its geometry and measurements describe
 the mesh itself. It does not claim a proven boundary bound to the original decad body. The
-reader handles the STEP geometry in `agent-docs/format-io-design.md` STEP import, including
-planes, cylinders, cones and the admitted spherical cap. Curved walls and circular edges are
-sampled only at tessellation time. Unsupported STEP entities return `ErrUnsupported`.
+reader handles the STEP geometry in `agent-docs/format-io-design.md` STEP import: planes,
+cylinders, cones, sphere caps, whole spheres and star-shaped sphere patches, and torus rings,
+bands, patches and horn patches. Curved walls, sphere and torus grids and circular edges are
+sampled only at tessellation time, so a `DCS1` body refines at every receiver tolerance.
+Unsupported STEP entities return `ErrUnsupported`.
+
+## Receiver surface coverage
+
+**A body is sent as `DCS1` only when the writer emits analytic STEP and the reader reads every
+face of it; otherwise it is sent as `DCS2`.** The sender's pre-check runs the real reader at the
+verification tolerance and retries the faceted product on `ErrUnsupported` alone, so the sphere
+and torus readers report a well-formed construct they do not read as `ErrUnsupported` (STEP
+import I4).
+A loop shape the reader admits is decided by its edges, never by its sample counts, so a frame
+that passes the pre-check reads at every receiver tolerance whose mesh stays under the triangle
+limit. The one exception is a torus
+patch's two meridians sampled to different counts, which happens only when their sweeps differ
+by rounding at a step boundary (STEP import I17).
+
+| Source faces | Frame | Deciding rule |
+|---|---|---|
+| Planes, cylinders, a box filleted along its edges, a rod filleted at its circular edges | `DCS1` | Writer analytic arm; reader I11, I12, I15, I17, I18 |
+| Whole sphere or regular ring from a full Revolve | `DCS1` | Writer complete-surface arm; reader I17 ring, I18 whole sphere |
+| Box corner fillet balls, loop fillet torus patches, pocket mouth horn patches | `DCS1` | Writer patch arms; reader I17, I18 |
+| Revolved hemisphere, a capsule end, or other sphere face bounded by one great circle | `DCS1` | Writer great-circle cap; reader I15 |
+| Sphere face bounded by a smaller circle | `DCS2` | Writer refuses: the circle is not proven to lie on the sphere |
+| Any cone today | `DCS2` | Writer refuses: no producer's cone tag is proven, and an apex without a vertex is refused |
+| A face whose tag states a departure, or a body with a cavity or several lumps | `DCS2` | Writer faceted arm (`agent-docs/step-export-design.md`) |
+| A held-facet payload (`facetedrecord.Payload`) | `DCS2` | Held facets and their bound |
 
 `internal/stepbrep.ReadAtTolerance` accepts the requested circular chord. Its edge sampler
 refuses a sample count above the triangle limit before allocation. `ReadSTEP` retains its
@@ -76,6 +102,22 @@ The current STEP writer first performs a boundary-verified tessellation and hand
 It emits analytic surfaces only for the cases `agent-docs/step-export-design.md` admits.
 Neither that admission nor the STEP reader covers all decad bodies. Sheets use the facet
 fallback above. Other held-facet payload classes use the STEP faceted fallback when admitted.
+
+## Receiver tests
+
+Tests live in the private `decad-test` repository (`agent-docs/testing.md`). Each `DCS1` class in
+the coverage table is proven with a real decad producer, `bodywire.Write`, `bodywire.Read` and
+`Body.Tessellate` at two receiver tolerances, 0.5 mm and 0.01 mm. Each test asserts that every
+vertex lies on one of the source body's analytic surfaces within `1e-9·max(1, size)` mm, that
+every triangle centroid lies within three times the tolerance of one (STEP import I19), that the
+mesh is closed and outward, and that its volume differs from the reference volume by at most
+three times the tolerance times the curved faces' area (the whole mesh area where the test does
+not compute it), with the finer error under a fifth of the coarser.
+The reference is a closed form where the test writes one, else the source's `Body.Volume` value
+widened by its bound.
+A reader that tessellated at the sender's tolerance, or skipped interior rows, fails the centroid
+and convergence assertions. Each `DCS2` class keeps a test that the frame is `DCS2` and refuses a
+tolerance below its source bound.
 
 ## Required expansion
 

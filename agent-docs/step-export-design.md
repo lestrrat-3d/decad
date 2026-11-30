@@ -54,7 +54,8 @@ representation through the same rigid placement as a solid part.
   `Arc3`, an `Ellipse3` or a full `Circle3`. A plane's loops
   are one full circle each, or chains of lines and arcs (at least three
   edges, or two when one is an arc). A cylindrical wall is either full —
-  exactly two one-circle boundary loops with distinct start points — or partial: one loop of at least four edges,
+  exactly two one-circle boundary loops with distinct start points whose source coedges agree on one
+  uniform reversal (below), else the body takes the faceted writer — or partial: one loop of at least four edges,
   each an `Arc3` about
   the cylinder's axis (its `Axis` that axis or its negation, exactly) or an `Ellipse3`, or a `Line3`
   along it (an exactly zero cross product), with lines and arcs or ellipses
@@ -74,11 +75,14 @@ representation through the same rigid placement as a solid part.
   normal against the radial direction at its first vertex off the axis, since the `CONICAL_SURFACE`
   normal leans away from the axis at every point off it.
   A sphere patch has one loop of at least three `Arc3` edges, each a great circle: its `Center` and
-  `Radius` the sphere's, exactly. A box corner's fillet ball is three quarter arcs. It is written as a
+  `Radius` the sphere's, exactly. A box corner's fillet ball is three quarter arcs. A great-circle cap is a
+  sphere patch whose one loop is one full `Circle3` with the sphere's `Center` and `Radius`, exactly; a
+  revolved hemisphere's equator is one. A sphere face bounded by a smaller circle is not proven to lie on
+  that circle's sphere by these exact comparisons and takes the faceted writer. A sphere patch is written as a
   `SPHERICAL_SURFACE` at the sphere's `Center`, placed about the world z axis, with the sphere's
   `Radius`; its sense is its outward normal against the direction from the centre.
-  Every arc of a cone, sphere or torus patch has both vertices in its own plane (an exactly zero dot
-  product of each with its `Axis` from its `Center`), and every vertex of a cone, sphere or horn torus
+  Every arc of a cone, sphere or torus patch, and a great-circle cap's circle, has both vertices in its own
+  plane (an exactly zero dot product of each with its `Axis` from its `Center`), and every vertex of a cone, sphere or horn torus
   patch is `Exact`. Both checks only refuse: an arc record whose axis does not hold its vertices, or a vertex
   whose position carries a bound, is not proven to lie on the curves and surface the file states
   through it, and the body takes the faceted writer. A loop fillet's meridians pass the plane check
@@ -102,7 +106,10 @@ representation through the same rigid placement as a solid part.
   placement writes analytically when the translated carrier matches the tag exactly and the synthetic point
   and outward normal checks pass. The placement must be finite and valid with an exactly identity basis. A sphere uses a north-pole vertex loop.
   A ring uses two shared circle edges, each used in opposite directions. Unsupported or inexact cases fall back
-  to the faceted writer. `ReadSTEP` still refuses whole spheres and tori (STEP import I15 and I4 in `agent-docs/format-io-design.md`).
+  to the faceted writer. `ReadSTEP` and the body wire receiver read this writer's whole spheres, rings,
+  whole-turn tori, great-circle caps, star-shaped sphere patches, torus patches whose meridians are single edges and horn
+  torus patches (STEP import I15, I17 and I18 in `agent-docs/format-io-design.md`). They refuse other sphere and torus
+  loops this writer admits, and the body wire writer then sends the faceted product.
   Emit one `ADVANCED_FACE`
   per body face. Share `VERTEX_POINT`s and `EDGE_CURVE`s by body topology
   identity. An `Arc3` edge is a `CIRCLE` placed about its own `Axis`, with the
@@ -185,12 +192,23 @@ representation through the same rigid placement as a solid part.
   limitations above remain in force. Plane faces use their source outer and
   inner loops. A face's plane sense follows its outward normal; reverse its
   loop walks when the source walk opposes that normal. A plane whose outer
-  loop is a chain of lines and arcs takes its own plane normal as the
+  loop is a full circle takes the circle's `Axis` as the placement axis, negated when its
+  coedge walks the circle backward, so that the loop runs counter-clockwise about the
+  placement axis; a plane whose outer loop is a chain of lines and arcs takes its own plane normal as the
   placement axis, turned so the loop's signed area about it (each arc adding
   its circular segment) is positive; the sense is never read off the turn at
   the loop's first vertex, which a reflex corner reverses. A partial wall's sense follows its outward normal
   against the radial direction, and its loop is reversed when its signed area
   in the cylinder's (θ, z) parameter plane disagrees with that sense.
+  A circle-loop plane and a full cylinder wall are written so that each circle runs
+  counter-clockwise about the face's outward normal: a `CIRCLE` runs counter-clockwise about its own
+  `Axis`, so a source coedge that walks it the other way is written as the reversed use. The exception is a
+  plane whose coedge walks its circle backward: its placement axis is the circle's `Axis` negated, not
+  the `Axis` itself. A full wall's lower circle runs counter-clockwise about the cylinder's axis and its
+  upper circle clockwise (the other way round for a wall whose outward normal points at the axis), and
+  its two circles' source coedges must either both agree with that walk or both disagree, so the wall
+  reverses both uses or neither; a wall whose two coedges differ is refused, and the body takes the
+  faceted writer.
 - Otherwise preserve mesh vertex indices as distinct `VERTEX_POINT`s and
   share one `EDGE_CURVE` per undirected mesh edge. Emit one oriented edge per
   facet side, one `EDGE_LOOP`, `FACE_OUTER_BOUND`, and planar `ADVANCED_FACE`

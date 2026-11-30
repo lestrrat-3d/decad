@@ -75,15 +75,46 @@ func (f frame) angle(p r3.Vec) float64 {
 	return math.Atan2(d.Dot(f.y), d.Dot(f.x))
 }
 
+// angularStep is the widest angle, in radians, a chord of at most chord mm may
+// span on a circle of the given radius: 2·acos(1 − chord/radius), and a half turn
+// when the chord reaches the radius.
+func angularStep(chord, radius float64) float64 {
+	if chord >= radius {
+		return math.Pi
+	}
+	return 2 * math.Acos(1-chord/radius)
+}
+
+// circleGeom is the circle an edge runs along: its frame and radius in mm.
+type circleGeom struct {
+	f      frame
+	radius float64
+}
+
+// edgeSampling is an EDGE_CURVE's points from its start vertex to its end vertex,
+// both included. A circular edge carries its circle and its signed sweep about
+// circle.f.z from start to end; a line has a nil circle and no sweep.
+type edgeSampling struct {
+	points []r3.Vec
+	circle *circleGeom
+	sweep  float64
+}
+
 // edgeSamples returns the points of an EDGE_CURVE from its start vertex to its
 // end vertex: two for a line, and for a circle the start, the samples between
 // and the end.
 func (r *reader) edgeSamples(edge stepread.Entity) ([]r3.Vec, error) {
+	s, err := r.edgeSampling(edge)
+	return s.points, err
+}
+
+// edgeSampling is edgeSamples with the edge's circle and sweep, cached per edge.
+func (r *reader) edgeSampling(edge stepread.Entity) (edgeSampling, error) {
 	if s, ok := r.samples[edge.ID]; ok {
 		return s, nil
 	}
 	if edge.Name != "EDGE_CURVE" || len(edge.Params) < 5 {
-		return nil, fmt.Errorf("%w: #%d is not an EDGE_CURVE", ErrMalformed, edge.ID)
+		return edgeSampling{}, fmt.Errorf("%w: #%d is not an EDGE_CURVE", ErrMalformed, edge.ID)
 	}
 	vertexPoint := func(v stepread.Value) (r3.Vec, error) {
 		e, err := r.entity(v, "vertex")
@@ -97,48 +128,59 @@ func (r *reader) edgeSamples(edge stepread.Entity) ([]r3.Vec, error) {
 	}
 	start, err := vertexPoint(edge.Params[1])
 	if err != nil {
-		return nil, err
+		return edgeSampling{}, err
 	}
 	end, err := vertexPoint(edge.Params[2])
 	if err != nil {
-		return nil, err
+		return edgeSampling{}, err
 	}
 	curve, err := r.entity(edge.Params[3], "curve")
 	if err != nil {
-		return nil, err
+		return edgeSampling{}, err
 	}
-	var samples []r3.Vec
+	var s edgeSampling
 	switch curve.Name {
 	case "LINE":
-		samples = []r3.Vec{start, end}
+		s.points = []r3.Vec{start, end}
 	case "CIRCLE":
 		sameSense, _ := edge.Params[4].(stepread.Enum)
-		if samples, err = r.circleSamples(curve, start, end, sameSense != "F"); err != nil {
-			return nil, err
+		geom, err := r.circleGeometry(curve)
+		if err != nil {
+			return edgeSampling{}, err
 		}
+		if s.points, s.sweep, err = r.circleSamples(geom, start, end, sameSense != "F"); err != nil {
+			return edgeSampling{}, err
+		}
+		s.circle = &geom
 	default:
-		return nil, fmt.Errorf("%w: an edge is a %s, and only lines and circles are read", decaderr.ErrUnsupported, nameOf(curve))
+		return edgeSampling{}, fmt.Errorf("%w: an edge is a %s, and only lines and circles are read", decaderr.ErrUnsupported, nameOf(curve))
 	}
-	r.samples[edge.ID] = samples
-	return samples, nil
+	r.samples[edge.ID] = s
+	return s, nil
 }
 
-// circleSamples cuts the arc of a CIRCLE from start to end into chords. The arc
-// runs counter-clockwise about the circle's axis when sameSense is set and
-// clockwise when not, and is a full turn when its ends coincide.
-func (r *reader) circleSamples(circle stepread.Entity, start, end r3.Vec, sameSense bool) ([]r3.Vec, error) {
+// circleGeometry reads a CIRCLE's frame and its radius in millimetres.
+func (r *reader) circleGeometry(circle stepread.Entity) (circleGeom, error) {
 	if len(circle.Params) < 3 {
-		return nil, fmt.Errorf("%w: #%d is not a CIRCLE", ErrMalformed, circle.ID)
+		return circleGeom{}, fmt.Errorf("%w: #%d is not a CIRCLE", ErrMalformed, circle.ID)
 	}
 	f, err := r.placement(circle.Params[1])
 	if err != nil {
-		return nil, err
+		return circleGeom{}, err
 	}
 	radius, ok := circle.Params[2].(stepread.Number)
 	if !ok || !(float64(radius) > 0) {
-		return nil, fmt.Errorf("%w: a circle has no positive radius", ErrMalformed)
+		return circleGeom{}, fmt.Errorf("%w: a circle has no positive radius", ErrMalformed)
 	}
-	rad := float64(radius) * r.scale
+	return circleGeom{f: f, radius: float64(radius) * r.scale}, nil
+}
+
+// circleSamples cuts the arc of a circle from start to end into chords and returns
+// the points and the signed sweep about the circle's axis. The arc runs
+// counter-clockwise about the axis when sameSense is set and clockwise when not,
+// and is a full turn when its ends coincide.
+func (r *reader) circleSamples(c circleGeom, start, end r3.Vec, sameSense bool) ([]r3.Vec, float64, error) {
+	f, rad := c.f, c.radius
 	theta0, theta1 := f.angle(start), f.angle(end)
 	ccw := math.Mod(theta1-theta0+4*math.Pi, 2*math.Pi)
 	var sweep float64
@@ -153,13 +195,9 @@ func (r *reader) circleSamples(circle stepread.Entity, start, end r3.Vec, sameSe
 	default:
 		sweep = -(2*math.Pi - ccw)
 	}
-	step := math.Pi
-	if r.chord < rad {
-		step = 2 * math.Acos(1-r.chord/rad)
-	}
-	steps := math.Ceil(math.Abs(sweep) / step)
+	steps := math.Ceil(math.Abs(sweep) / angularStep(r.chord, rad))
 	if math.IsNaN(steps) || math.IsInf(steps, 0) || steps > float64(r.limit) || steps >= float64(int(^uint(0)>>1)) {
-		return nil, fmt.Errorf("%w: circular edge exceeds sample limit", ErrTooLarge)
+		return nil, 0, fmt.Errorf("%w: circular edge exceeds sample limit", ErrTooLarge)
 	}
 	n := max(int(steps), 1)
 	samples := make([]r3.Vec, n+1)
@@ -168,5 +206,5 @@ func (r *reader) circleSamples(circle stepread.Entity, start, end r3.Vec, sameSe
 		t := theta0 + sweep*float64(k)/float64(n)
 		samples[k] = f.o.Add(f.x.Scale(rad * math.Cos(t))).Add(f.y.Scale(rad * math.Sin(t)))
 	}
-	return samples, nil
+	return samples, sweep, nil
 }

@@ -165,25 +165,14 @@ func band(f frame, ring []r3.Vec, angles []float64) ([][3]r3.Vec, error) {
 	byAngle := func(v []item) { sort.SliceStable(v, func(a, b int) bool { return v[a].angle < v[b].angle }) }
 	byAngle(bottom)
 	byAngle(top)
-	var out [][3]r3.Vec
-	i, j := 0, 0
-	for i+1 < len(bottom) || j+1 < len(top) {
-		switch {
-		case i+1 >= len(bottom):
-			out = append(out, [3]r3.Vec{bottom[i].p, top[j+1].p, top[j].p})
-			j++
-		case j+1 >= len(top):
-			out = append(out, [3]r3.Vec{bottom[i].p, bottom[i+1].p, top[j].p})
-			i++
-		case bottom[i+1].angle <= top[j+1].angle:
-			out = append(out, [3]r3.Vec{bottom[i].p, bottom[i+1].p, top[j].p})
-			i++
-		default:
-			out = append(out, [3]r3.Vec{bottom[i].p, top[j+1].p, top[j].p})
-			j++
+	rows := func(v []item) []rowPoint {
+		out := make([]rowPoint, len(v))
+		for i, it := range v {
+			out[i] = rowPoint{p: it.p, u: it.angle}
 		}
+		return out
 	}
-	return out, nil
+	return ladder(rows(bottom), rows(top)), nil
 }
 
 // strip joins two circular rings around one axis into a band of triangles, each

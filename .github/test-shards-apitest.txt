@@ -3295,3 +3295,7 @@
 14	0.00	TestExtrudeChainTessellatesCurvedWall
 14	0.00	TestUnstitchedPlanarMeshVerifies
 14	0.00	TestStitchCurvedMeshCopiesSourceSheets
+14	0.00	TestReadSTEPReadsASphericalOctant
+14	0.00	TestReadSTEPReadsAnInsideOutSphericalOctant
+14	0.00	TestReadSTEPRefusesTheComplementOfASphericalOctant
+14	0.00	TestReadSTEPReadsARotatedTorusRing
