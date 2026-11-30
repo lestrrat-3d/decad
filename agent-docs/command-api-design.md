@@ -37,7 +37,7 @@ Navigation only, the sections own the rules:
 - **Queries keep the function or method form.** `Tessellate`, `Section`, `SectionOutline`, `LocatePoint`,
   `DistanceToPoint`, `ClosestPoint`, `MassProperties`, `ExtremeFacesByCentroid`, every `Verify*`, `ContactPair`,
   `ProvePairSeparated`, `SweepPair`, `SweptBox`, the mesh pipeline (`NewMeshBody`, `Read*`, `*Mesh`, `*Lattice`,
-  `SubDMesh`), the `export` writers, `linkage`, `dynamics`, `parts` and `decadtest` stay as they are. Queries
+  `SubDMesh`), the `export` writers, `linkage`, `dynamics` and `parts` stay as they are. Queries
   keep functional options (`option/v3`): they are re-runnable, commit nothing and share option tiers across
   calls (`TessellateOption` serves `Tessellate`, `ScaleBodyMesh` and the export writers).
 - **Document options stay on `New`.** `WithGapTolerance`, `ExactOnly`, `WithChainTolerance`, `WithRimSplit` and

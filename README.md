@@ -293,7 +293,7 @@ write several bodies as named, placed parts of one file.
 
 ```
 decad    3D bodies, features, verification   (this module)
-         subpackages: export, dynamics, parts, decadtest
+         subpackages: export, dynamics, parts
   |
 sketch   parametric 2D constraint solving    github.com/lestrrat-3d/sketch
   |
