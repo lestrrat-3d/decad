@@ -1,7 +1,6 @@
 package stepbrep
 
 import (
-	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -120,7 +119,7 @@ func (r *reader) torusFace(f, surface stepread.Entity, flipped bool) error {
 	if sense, _ := f.Params[3].(stepread.Enum); sense == "F" {
 		outward = -1
 	}
-	grid, err := r.torusRows(f, t, edges, kinds, eps)
+	grid, orient, err := r.torusRows(f, t, edges, kinds, eps)
 	if err != nil {
 		return err
 	}
@@ -129,20 +128,8 @@ func (r *reader) torusFace(f, surface stepread.Entity, flipped bool) error {
 			if len(r.tris) >= r.limit {
 				return fmt.Errorf("%w: more than %d triangles", ErrTooLarge, r.limit)
 			}
-			n, ok := t.outward(tri[0].Add(tri[1]).Add(tri[2]).Scale(1.0 / 3))
-			if !ok {
-				// The centroid is on the axis, as a horn's fan of a half turn is: the
-				// vertex farthest from it says which side the triangle faces.
-				far := slices.MaxFunc(tri[:], func(a, b r3.Vec) int {
-					return cmp.Compare(t.axisDistance(a), t.axisDistance(b))
-				})
-				if n, ok = t.outward(far); !ok {
-					return fmt.Errorf("%w: a triangle of face #%d lies on its torus's axis", ErrMalformed, f.ID)
-				}
-			}
-			normal := tri[1].Sub(tri[0]).Cross(tri[2].Sub(tri[0]))
 			a, b, c := r.weld(tri[0]), r.weld(tri[1]), r.weld(tri[2])
-			if normal.Dot(n)*outward < 0 {
+			if orient*outward < 0 {
 				b, c = c, b
 			}
 			if flipped {
@@ -202,8 +189,10 @@ type run struct {
 }
 
 // torusRows reads the loop's shape and builds the rows of its grid, from the first
-// parallel run to the last row.
-func (r *reader) torusRows(f stepread.Entity, t torusGeom, edges []walkedEdge, kinds []edgeKind, eps float64) ([][]rowPoint, error) {
+// parallel run to the last row. It also returns the grid's orientation: +1 when a
+// ladder of its rows (ladder) winds counter-clockwise about the torus's outward
+// normal, -1 when it winds clockwise.
+func (r *reader) torusRows(f stepread.Entity, t torusGeom, edges []walkedEdge, kinds []edgeKind, eps float64) ([][]rowPoint, float64, error) {
 	start := -1
 	for i := range edges {
 		if kinds[i] == parallelEdge && kinds[(i+len(edges)-1)%len(edges)] == meridianEdge {
@@ -212,7 +201,7 @@ func (r *reader) torusRows(f stepread.Entity, t torusGeom, edges []walkedEdge, k
 		}
 	}
 	if start < 0 {
-		return nil, fmt.Errorf("%w: the loop of face #%d on a torus has no parallel and meridian side by side", decaderr.ErrUnsupported, f.ID)
+		return nil, 0, fmt.Errorf("%w: the loop of face #%d on a torus has no parallel and meridian side by side", decaderr.ErrUnsupported, f.ID)
 	}
 	var runs []run
 	for k := range edges {
@@ -223,8 +212,8 @@ func (r *reader) torusRows(f stepread.Entity, t torusGeom, edges []walkedEdge, k
 		}
 		runs = append(runs, run{kind: kinds[i], edges: []walkedEdge{edges[i]}})
 	}
-	refuse := func() ([][]rowPoint, error) {
-		return nil, fmt.Errorf("%w: the loop of face #%d is not a ring, band, patch or horn patch of its torus", decaderr.ErrUnsupported, f.ID)
+	refuse := func() ([][]rowPoint, float64, error) {
+		return nil, 0, fmt.Errorf("%w: the loop of face #%d is not a ring, band, patch or horn patch of its torus", decaderr.ErrUnsupported, f.ID)
 	}
 	var a, b []walkedEdge
 	var m1, m2 walkedEdge
@@ -264,12 +253,26 @@ func (r *reader) torusRows(f stepread.Entity, t torusGeom, edges []walkedEdge, k
 	slices.Reverse(left)
 	right := m1.points
 	if len(left) != len(right) {
-		return nil, fmt.Errorf("%w: the two meridians of face #%d are sampled to different counts at this chord", decaderr.ErrUnsupported, f.ID)
+		return nil, 0, fmt.Errorf("%w: the two meridians of face #%d are sampled to different counts at this chord", decaderr.ErrUnsupported, f.ID)
 	}
 	m := len(left) - 1
 	if m < 1 {
-		return nil, fmt.Errorf("%w: a meridian of face #%d has no length", ErrMalformed, f.ID)
+		return nil, 0, fmt.Errorf("%w: a meridian of face #%d has no length", ErrMalformed, f.ID)
 	}
+	// Every ladder triangle turns counter-clockwise in the rows' own parameters:
+	// along a row, which turns about the axis by deltaA, and from row to row along
+	// the meridians. Whether that faces along the outward normal is read once, at
+	// the first point of the right meridian, from the surface's tangents there, so
+	// a coarse grid whose triangles cut deep into the tube still faces one way.
+	p := right[0]
+	along := t.f.z.Cross(p.Sub(t.f.o)).Scale(math.Copysign(1, deltaA))
+	across := m1.circle.f.z.Cross(p.Sub(m1.circle.f.o)).Scale(math.Copysign(1, m1.sweep))
+	n, ok := t.outward(p)
+	side := along.Cross(across).Dot(n)
+	if !ok || side == 0 || math.IsNaN(side) {
+		return nil, 0, fmt.Errorf("%w: face #%d has no orientation at its corner", ErrMalformed, f.ID)
+	}
+	orient := math.Copysign(1, side)
 	// The size check comes before any row is built.
 	steps := make([]int, m+1)
 	total := 0.0
@@ -283,8 +286,13 @@ func (r *reader) torusRows(f stepread.Entity, t torusGeom, edges []walkedEdge, k
 			length = float64(countPoints(b))
 		default:
 			s := math.Max(1, math.Ceil(math.Abs(deltaA)/angularStep(r.chord, t.axisDistance(left[k]))))
+			// A row that goes once round the axis takes at least 3 steps, so it is
+			// a polygon and not two points folded back on themselves.
+			if math.Abs(deltaA) == 2*math.Pi {
+				s = math.Max(s, 3)
+			}
 			if !(s <= float64(r.limit)) {
-				return nil, fmt.Errorf("%w: more than %d triangles", ErrTooLarge, r.limit)
+				return nil, 0, fmt.Errorf("%w: more than %d triangles", ErrTooLarge, r.limit)
 			}
 			steps[k] = int(s)
 			length = s + 1
@@ -293,7 +301,7 @@ func (r *reader) torusRows(f stepread.Entity, t torusGeom, edges []walkedEdge, k
 		prev = length
 	}
 	if total > float64(r.limit-len(r.tris)) {
-		return nil, fmt.Errorf("%w: more than %d triangles", ErrTooLarge, r.limit)
+		return nil, 0, fmt.Errorf("%w: more than %d triangles", ErrTooLarge, r.limit)
 	}
 	// Rows 0 and m copy the boundary points loopEdges charged, and so do the two
 	// ends of each row between, which are meridian points. Only those rows'
@@ -303,7 +311,7 @@ func (r *reader) torusRows(f stepread.Entity, t torusGeom, edges []walkedEdge, k
 		interior += steps[k] - 1
 	}
 	if err := r.charge(interior); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	rows := make([][]rowPoint, m+1)
 	rows[0] = edgeRow(a, deltaA)
@@ -320,7 +328,7 @@ func (r *reader) torusRows(f stepread.Entity, t torusGeom, edges []walkedEdge, k
 	}
 	if rows[0][0].p.Sub(left[0]).Len() > eps || rows[0][len(rows[0])-1].p.Sub(right[0]).Len() > eps ||
 		rows[m][0].p.Sub(left[m]).Len() > eps || rows[m][len(rows[m])-1].p.Sub(right[m]).Len() > eps {
-		return nil, fmt.Errorf("%w: the parallels of face #%d do not end on its meridians", ErrMalformed, f.ID)
+		return nil, 0, fmt.Errorf("%w: the parallels of face #%d do not end on its meridians", ErrMalformed, f.ID)
 	}
 	for k := 1; k < m; k++ {
 		row := make([]rowPoint, 0, steps[k]+1)
@@ -328,13 +336,13 @@ func (r *reader) torusRows(f stepread.Entity, t torusGeom, edges []walkedEdge, k
 		for i := 1; i < steps[k]; i++ {
 			turn, err := r3.RotationAround(t.f.o, t.f.z, units.Radians(deltaA*float64(i)/float64(steps[k])))
 			if err != nil {
-				return nil, fmt.Errorf("%w: face #%d has a torus with no axis", ErrMalformed, f.ID)
+				return nil, 0, fmt.Errorf("%w: face #%d has a torus with no axis", ErrMalformed, f.ID)
 			}
 			row = append(row, rowPoint{p: turn.Apply(left[k]), u: float64(i) / float64(steps[k])})
 		}
 		rows[k] = append(row, rowPoint{p: right[k], u: 1})
 	}
-	return rows, nil
+	return rows, orient, nil
 }
 
 // countPoints is how many points a run's row holds: its first point and each

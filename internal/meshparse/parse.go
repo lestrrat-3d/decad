@@ -27,10 +27,14 @@ const (
 	DefaultMaxBytes     = 512 << 20
 )
 
-// Limits caps what a read accepts. Both fields are positive.
+// Limits caps what a read accepts. Triangles and Bytes are positive.
 type Limits struct {
 	Triangles int
 	Bytes     int64
+	// Chord is the circular-edge chord of a STEP read in millimetres, positive
+	// and finite when set; 0 means unset. Readers of files without curves
+	// ignore it.
+	Chord float64
 }
 
 // OptionLimits resolves a []decad.MeshImportOption into Limits. The root

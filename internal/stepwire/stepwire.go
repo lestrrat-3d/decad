@@ -263,6 +263,9 @@ func (b *Body) Tessellate(ctx context.Context, tolerance units.Value, opts ...de
 	if err != nil {
 		return stepbrep.Mesh{}, err
 	}
+	if limits.Chord != 0 {
+		return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: the chord is Tessellate's tolerance argument", decad.ErrDegenerate)
+	}
 	limits.Triangles = min(limits.Triangles, maxTriangles)
 	if b.sheet != nil {
 		nv, nt := int64(len(b.sheet.Vertices)), int64(len(b.sheet.Triangles))

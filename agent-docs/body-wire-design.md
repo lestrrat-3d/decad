@@ -106,9 +106,11 @@ byte limit charges 48 bytes per triangle (`stepbrep.ReadWithLimits`), which turn
 triangle limit. The edge sampler checks its count against that limit before allocating the
 samples, and the triangle emitter stops at it. A sheet mesh is checked against both
 limits before it is copied. `internal/meshparse.OptionLimits`, installed by the root, resolves
-the options because their idents are unexported. `ReadSTEP` retains its
-existing 0.01 mm chord. The sender's verification tolerance must not become the receiver's
-requested chord or a claim about the decoded geometry.
+the options because their idents are unexported. `Body.Tessellate` refuses
+`decad.WithChordTolerance` with `ErrDegenerate`: its tolerance argument is the chord. `ReadSTEP` takes
+that option and reads at 0.01 mm without it (`agent-docs/format-io-design.md` STEP import I16, I20).
+The minimum chord counts of STEP import I10 apply to the receiver too. The sender's verification
+tolerance must not become the receiver's requested chord or a claim about the decoded geometry.
 
 The current STEP writer first performs a boundary-verified tessellation and handles solids and sheets.
 It emits analytic surfaces only for the cases `agent-docs/step-export-design.md` admits.

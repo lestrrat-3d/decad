@@ -9,11 +9,12 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// chordTolerance is how far, in millimetres, a circular edge may lie from the
-// polygon that stands for it. An arc of radius R is cut into steps of at most
-// 2·acos(1 − chordTolerance/R) radians, a function of the radius alone, so two
-// edges of one radius and sweep take the same number of steps.
-const chordTolerance = 0.01
+// DefaultChord is how far, in millimetres, a circular edge may lie from the
+// polygon that stands for it when the caller names no chord. An arc of radius R
+// is cut into steps of at most 2·acos(1 − chord/R) radians, a function of the
+// radius alone, so two edges of one radius and sweep take the same number of
+// steps.
+const DefaultChord = 0.01
 
 // frame is a right-handed frame of a placement: origin and the unit axes.
 type frame struct {
