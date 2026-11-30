@@ -81,7 +81,10 @@ func PatchArea(p Piece, r Interval) Interval {
 	switch p.Kind {
 	case Cylinder:
 		ksum := proofbound.IntervalAdd(p.Kappa0, p.Kappa1)
-		return mul(r, proofbound.IntervalSub(mul(p.Length, halfPi), mul(ksum, rq)))
+		length := proofbound.IntervalSub(p.Length, proofbound.IntervalScale(r, big.NewRat(p.cuts(), 1)))
+		return mul(r, proofbound.IntervalSub(mul(length, halfPi), mul(ksum, rq)))
+	case SphereOctant:
+		return mul(halfPi, mul(r, r))
 	case InnerTorus:
 		return mul(mul(p.Sweep, r), proofbound.IntervalSub(mul(p.Radius, halfPi), rq))
 	case OuterTorus:
@@ -89,6 +92,18 @@ func PatchArea(p Piece, r Interval) Interval {
 	default:
 		return mul(mul(p.Sweep, mul(r, r)), q)
 	}
+}
+
+// cuts counts a straight piece's ends cut back the radius short.
+func (p Piece) cuts() int64 {
+	var n int64
+	if p.Cut0 {
+		n++
+	}
+	if p.Cut1 {
+		n++
+	}
+	return n
 }
 
 // QuarterEllipseLength encloses the length of an LF4 edge, the quarter of

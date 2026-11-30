@@ -388,11 +388,26 @@ func (bp Payload) SideKey(embeds []brepgeom.Embed, bi, walk int,
 	if err != nil || free {
 		return brepgeom.EdgeKey{}, false, err
 	}
-	b := bp.LoopBands[bi]
-	f := bp.Faces[b.Face]
-	w, err := walkOf(b.Orig.Segments[walk])
+	w, err := bp.sideWalk(embeds, bi, walk, walkOf)
 	if err != nil {
 		return brepgeom.EdgeKey{}, false, err
+	}
+	b := bp.LoopBands[bi]
+	sideZ, _ := b.SideLevel(bp.Faces[b.Face])
+	key, _ := brepgeom.CurveKey(embeds[b.Face], w, sideZ)
+	return key, true, nil
+}
+
+// sideWalk is band bi's walk as its side contour runs, in F's frame: orig's
+// segment, cut back the radius at each CornerSphere or CornerSphereEnd end and
+// by the shift at a shifted terminal end. A cut walk is straight along one
+// axis, so each end moves exactly; it is walked from the cut segment.
+func (bp Payload) sideWalk(embeds []brepgeom.Embed, bi, walk int,
+	walkOf func(sectionrecord.CurveSegment) (survey2d.SegmentWalk, error)) (survey2d.SegmentWalk, error) {
+	b := bp.LoopBands[bi]
+	w, err := walkOf(b.Orig.Segments[walk])
+	if err != nil {
+		return survey2d.SegmentWalk{}, err
 	}
 	n := len(b.Orig.Segments)
 	var cut [2]float64
@@ -407,18 +422,16 @@ func (bp Payload) SideKey(embeds []brepgeom.Embed, bi, walk int,
 		}
 		end, err := bp.terminalEnd(embeds, b, t, w)
 		if err != nil {
-			return brepgeom.EdgeKey{}, false, err
+			return survey2d.SegmentWalk{}, err
 		}
 		cut[end] = t.Shift
 	}
-	sideZ, _ := b.SideLevel(f)
 	if cut == [2]float64{} {
-		key, _ := brepgeom.CurveKey(embeds[b.Face], w, sideZ)
-		return key, true, nil
+		return w, nil
 	}
 	du, dv := w.EndU-w.StartU, w.EndV-w.StartV
 	if w.IsCircular() || (du == 0) == (dv == 0) {
-		return brepgeom.EdgeKey{}, false, fmt.Errorf(`%w: band %d's shortened walk %d is not straight along an axis`, decaderr.ErrUnsupported, bi, walk)
+		return survey2d.SegmentWalk{}, fmt.Errorf(`%w: band %d's shortened walk %d is not straight along an axis`, decaderr.ErrUnsupported, bi, walk)
 	}
 	su, sv := math.Copysign(1, du), math.Copysign(1, dv)
 	if du == 0 {
@@ -426,10 +439,10 @@ func (bp Payload) SideKey(embeds []brepgeom.Embed, bi, walk int,
 	} else {
 		sv = 0
 	}
-	e := embeds[b.Face]
-	from := e.Canon(w.StartU+su*cut[0], w.StartV+sv*cut[0], sideZ)
-	to := e.Canon(w.EndU-su*cut[1], w.EndV-sv*cut[1], sideZ)
-	return brepgeom.LineKey(from, to), true, nil
+	return walkOf(sectionrecord.LineSeg{
+		Start:  sectionrecord.Point2{U: w.StartU + su*cut[0], V: w.StartV + sv*cut[0]},
+		End:    sectionrecord.Point2{U: w.EndU - su*cut[1], V: w.EndV - sv*cut[1]},
+		TStart: 0, TEnd: 1})
 }
 
 // terminalEnd is which end of walk w (0 its start, 1 its end) terminal t
@@ -592,6 +605,10 @@ type openSet struct {
 	cap, side [][]topo.CoEdge
 	capBySeg  []map[int]*topo.Edge
 	terminal  []map[BandTerminal]*topo.Edge
+	// junction holds each band junction's edge, indexed as
+	// Payload.Junctions (agent-docs/modify-design.md Part V §6); the
+	// network pass of attachLoopBands mints them before any band attaches.
+	junction []*topo.Edge
 }
 
 // openEdges builds every band boundary edge (modify-general §4.2 step 5):
@@ -619,8 +636,20 @@ func openEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 	if n == 0 {
 		return out, nil
 	}
-	if err := bp.RequireNoNetwork("the brep body build"); err != nil {
-		return openSet{}, err
+	if len(bp.Junctions) > 0 {
+		out.junction = make([]*topo.Edge, len(bp.Junctions))
+	}
+	for _, j := range bp.Junctions {
+		if j.Kind != JunctionSphere {
+			return openSet{}, fmt.Errorf(`%w: the brep body build does not build a shifted band terminal (agent-docs/modify-design.md Part V §7)`, decaderr.ErrUnsupported)
+		}
+	}
+	for _, b := range bp.LoopBands {
+		for _, t := range b.Terminals {
+			if t.Shift > 0 {
+				return openSet{}, fmt.Errorf(`%w: the brep body build does not build a shifted band terminal (agent-docs/modify-design.md Part V §7)`, decaderr.ErrUnsupported)
+			}
+		}
 	}
 	openAt := map[brepgeom.EdgeKey]int{}
 	for _, ui := range btopo.Open {
@@ -628,6 +657,9 @@ func openEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 	}
 	budget := proofbound.NewWorkBudget(ctx)
 	work := freeform.NewFreeformWork()
+	walkOf := func(seg sectionrecord.CurveSegment) (survey2d.SegmentWalk, error) {
+		return boundarywalk.WalkOf(seg, work)
+	}
 	for bi, b := range bp.LoopBands {
 		if err := ctx.Err(); err != nil {
 			return openSet{}, err
@@ -690,14 +722,38 @@ func openEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 			if b.Selected != nil && !b.Selected[i] {
 				continue
 			}
-			key, ccw := brepgeom.CurveKey(e, w.SegmentWalk, sideZ)
+			sw := w.SegmentWalk
+			key, ccw := brepgeom.CurveKey(e, sw, sideZ)
+			if b.Walks != nil {
+				// A loop network walk keeps its place in the side contour: a
+				// guest walk holds none, and a walk beside a touched face
+				// takes that face's cap contour edge (Part V §6).
+				if b.WalkRole(i) == WalkGuest {
+					out.side[bi] = append(out.side[bi], topo.CoEdge{})
+					continue
+				}
+				cut, err := bp.sideWalk(btopo.Embeds, bi, i, walkOf)
+				if err != nil {
+					return openSet{}, err
+				}
+				sw = cut
+				key, ccw = brepgeom.CurveKey(e, sw, sideZ)
+				if _, ok, err := bp.SideKey(btopo.Embeds, bi, i, walkOf); err != nil {
+					return openSet{}, err
+				} else if !ok {
+					// attachLoopBands takes the touched face's cap contour
+					// edge here (networkCaps).
+					out.side[bi] = append(out.side[bi], topo.CoEdge{})
+					continue
+				}
+			}
 			ui, ok := openAt[key]
 			if !ok {
 				return openSet{}, fmt.Errorf(`%w: chamfer band %d's side contour is not a boundary of the record`, decaderr.ErrUnsupported, bi)
 			}
 			u := btopo.Uses[ui]
 			beside := bp.Faces[u.Face]
-			from, to := e.Canon(w.StartU, w.StartV, sideZ), e.Canon(w.EndU, w.EndV, sideZ)
+			from, to := e.Canon(sw.StartU, sw.StartV, sideZ), e.Canon(sw.EndU, sw.EndV, sideZ)
 			var start, end *topo.Vertex
 			forward := u.From == from && u.To == to
 			if u.Key.Closed {
@@ -713,7 +769,7 @@ func openEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 			sideView.Z0, sideView.Z1 = sideZ, sideZ
 			sideView.Z0Delta, sideView.Z1Delta = u.LevelDelta, u.LevelDelta
 			sideView.SectionDelta = beside.Delta
-			edge, err := bandEdge(alloc, sideView, w.SegmentWalk, hole, start, end) //nolint:contextcheck // The ordinary wall builder has no replay context or budget.
+			edge, err := bandEdge(alloc, sideView, sw, hole, start, end) //nolint:contextcheck // The ordinary wall builder has no replay context or budget.
 			if err != nil {
 				return openSet{}, err
 			}
@@ -834,6 +890,9 @@ func attachLoopBands(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref
 		return bandsBuilt{}, err
 	}
 	work := freeform.NewFreeformWork()
+	if err := networkCaps(ctx, alloc, bp, embeds, open, work); err != nil {
+		return bandsBuilt{}, err
+	}
 	for bi, b := range bp.LoopBands {
 		f := bp.Faces[b.Face]
 		if b.Kind == BandFillet {

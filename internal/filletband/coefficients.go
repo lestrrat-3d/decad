@@ -39,6 +39,9 @@ const (
 	OuterTorus
 	// HornTorus is LF6, the horn torus at a reflex corner.
 	HornTorus
+	// SphereOctant is LF10, a loop network's sphere octant at its owner
+	// corner (agent-docs/modify-design.md Part V §6).
+	SphereOctant
 )
 
 // Piece is one patch of the band in the band's own order — walk i's patch,
@@ -53,6 +56,12 @@ const (
 // states its corner Vertex, its turn Sweep, and Window, the exact inward
 // normals of the leaving and the arriving walk. Walk and Corner index the
 // walk or the corner the piece belongs to, −1 where it has none.
+//
+// In a loop network (PiecesNetwork) a straight walk's Cut0 and Cut1 mark an
+// end cut back the radius short at a sphere corner, its end rate zero there;
+// a sphere octant (SphereOctant) states its corner Vertex and, in Tau and Nu,
+// the inward unit normals of the walk arriving at the corner and the walk
+// leaving it: the ball centre is Vertex + r·(Tau + Nu).
 type Piece struct {
 	Kind           PieceKind
 	Walk, Corner   int
@@ -64,7 +73,72 @@ type Piece struct {
 	WholeTurn      bool
 	Start, Center  Point
 	Vertex         Point
+	Cut0, Cut1     bool
 	Coefficients   Coefficients
+}
+
+// Loop network corner roles PiecesNetwork reads, breprecord.CornerRole's
+// values (breprecord imports this package, so it cannot be named here).
+const (
+	cornerSphere    uint8 = 1
+	cornerSphereEnd uint8 = 2
+)
+
+// PiecesNetwork lists a loop network band's patches for its areas, extents
+// and roles (agent-docs/modify-design.md Part V §6, Part L §5.9): each own
+// walk's patch, its ends at a CornerSphere or CornerSphereEnd corner cut back
+// the radius short with a zero end rate there, then the sphere octant after
+// each CornerSphere corner, and every LF6 piece as Pieces lists it; a guest
+// walk (own false) has none. A cut piece keeps its walk's Table CF
+// coefficients, which only MassOf reads, over Pieces. corners holds
+// breprecord.CornerRole values.
+func (l Loop) PiecesNetwork(own []bool, corners []uint8) ([]Piece, error) {
+	n := len(l.Walks)
+	if len(own) != n || len(corners) != n || l.WholeTurn() {
+		return nil, fmt.Errorf(`%w: a loop network band states no role for every walk and corner`, decaderr.ErrUnsupported)
+	}
+	base, err := l.Pieces()
+	if err != nil {
+		return nil, err
+	}
+	walkPiece := make([]Piece, n)
+	for _, p := range base {
+		if p.Walk >= 0 {
+			walkPiece[p.Walk] = p
+		}
+	}
+	cut := func(k int) bool { return corners[k] == cornerSphere || corners[k] == cornerSphereEnd }
+	var out []Piece
+	for _, p := range base {
+		if p.Walk < 0 {
+			out = append(out, p)
+			continue
+		}
+		i, next := p.Walk, (p.Walk+1)%n
+		if !own[i] {
+			continue
+		}
+		if (cut(i) || cut(next)) && p.Kind != Cylinder {
+			return nil, fmt.Errorf(`%w: a loop network sphere corner meets a walk that is not straight`, decaderr.ErrUnsupported)
+		}
+		if cut(i) {
+			p.Kappa0, p.Cut0 = pointInt(0), true
+		}
+		if cut(next) {
+			p.Kappa1, p.Cut1 = pointInt(0), true
+		}
+		out = append(out, p)
+		if corners[next] != cornerSphere {
+			continue
+		}
+		after := walkPiece[next]
+		if after.Kind != Cylinder || !own[next] {
+			return nil, fmt.Errorf(`%w: a loop network sphere corner's leaving walk is no own straight walk`, decaderr.ErrUnsupported)
+		}
+		out = append(out, Piece{Kind: SphereOctant, Walk: -1, Corner: next, Vertex: l.Walks[next].Start,
+			Tau: p.Nu, Nu: after.Nu})
+	}
+	return out, nil
 }
 
 // Pieces resolves ℓ into its patches in the band's order, each with its
