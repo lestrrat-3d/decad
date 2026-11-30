@@ -54,8 +54,29 @@ func Read(m *stepread.Model, limit int) (Mesh, error) {
 
 // ReadAtTolerance triangulates the model with a circular-edge chord in mm.
 func ReadAtTolerance(m *stepread.Model, limit int, chord float64) (Mesh, error) {
-	if m == nil || limit <= 0 || math.IsNaN(chord) || math.IsInf(chord, 0) || chord <= 0 {
+	return ReadWithLimits(m, limit, math.MaxInt64, chord)
+}
+
+// BytesPerTriangle is the memory the limit charges for each triangle: one
+// vertex (24 bytes) and one index triple (24 bytes).
+const BytesPerTriangle = 48
+
+// BytesPerElement is the memory of one mesh vertex or index triple.
+const BytesPerElement = 24
+
+// ReadWithLimits triangulates like ReadAtTolerance and also refuses a mesh whose
+// estimated size exceeds maxBytes, charging [BytesPerTriangle] per triangle. The
+// byte limit becomes a triangle limit, and a circular edge's sample count is
+// checked against it before the samples are allocated.
+func ReadWithLimits(m *stepread.Model, limit int, maxBytes int64, chord float64) (Mesh, error) {
+	if m == nil || limit <= 0 || maxBytes <= 0 || math.IsNaN(chord) || math.IsInf(chord, 0) || chord <= 0 {
 		return Mesh{}, fmt.Errorf("%w: invalid model, limit or chord", decaderr.ErrDegenerate)
+	}
+	if byBytes := maxBytes / BytesPerTriangle; byBytes < int64(limit) {
+		if byBytes == 0 {
+			return Mesh{}, fmt.Errorf("%w: byte limit %d holds no triangle", ErrTooLarge, maxBytes)
+		}
+		limit = int(byBytes)
 	}
 	r := &reader{m: m, limit: limit, chord: chord, index: map[[3]float64]int{}, samples: map[int]edgeSampling{}}
 	scale, err := lengthScale(m)

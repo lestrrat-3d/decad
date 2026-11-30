@@ -3,6 +3,7 @@ package decad
 import (
 	"github.com/lestrrat-3d/decad/internal/facedeparture"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/meshparse"
 	"github.com/lestrrat-3d/decad/internal/payloadclass"
 )
 
@@ -56,5 +57,14 @@ func init() {
 		}
 		_, ok = b.n.Payload.(facetedrecord.Payload)
 		return ok
+	}
+}
+
+// init installs the option reader the wire receiver uses, so a received body
+// honors the same limit options as ReadSTEP.
+func init() {
+	meshparse.OptionLimits = func(opts any) (meshparse.Limits, error) {
+		o, _ := opts.([]MeshImportOption)
+		return meshLimits(o)
 	}
 }

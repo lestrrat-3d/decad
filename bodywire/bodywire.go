@@ -45,11 +45,17 @@ func (b *Body) SourceBoundaryBound() (units.Value, bool) {
 // Tessellate returns a mesh at the receiver's requested circular chord tolerance.
 // The returned MeshBody describes its own polygons and carries no bound to the
 // original body. ctx must not be nil.
-func (b *Body) Tessellate(ctx context.Context, tolerance units.Value) (*decad.MeshBody, error) {
+//
+// [decad.WithMaxMeshTriangles] and [decad.WithMaxMeshBytes] bound the mesh as
+// they bound [decad.ReadSTEP]. A mesh past either is [decad.ErrMeshTooLarge],
+// refused before the sampling that would exceed it. The receiver charges 48
+// bytes per triangle. A triangle limit above the
+// 5,000,000 default is clamped to it, so the options only lower the ceiling.
+func (b *Body) Tessellate(ctx context.Context, tolerance units.Value, opts ...decad.MeshImportOption) (*decad.MeshBody, error) {
 	if b == nil {
 		return nil, decad.ErrDegenerate
 	}
-	mesh, err := b.source.Tessellate(ctx, tolerance)
+	mesh, err := b.source.Tessellate(ctx, tolerance, opts...)
 	if err != nil {
 		return nil, err
 	}

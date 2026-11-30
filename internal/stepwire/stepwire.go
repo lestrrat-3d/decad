@@ -14,6 +14,7 @@ import (
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/export"
+	"github.com/lestrrat-3d/decad/internal/meshparse"
 	"github.com/lestrrat-3d/decad/internal/payloadclass"
 	"github.com/lestrrat-3d/decad/internal/stepbrep"
 	"github.com/lestrrat-3d/decad/internal/stepread"
@@ -188,10 +189,17 @@ func Read(ctx context.Context, r io.Reader) (*Body, error) {
 			return nil, fmt.Errorf("stepwire: %w: source bound", decad.ErrMalformedMesh)
 		}
 	}
-	compressed := make([]byte, int(clen))
-	if _, err := io.ReadFull(r, compressed); err != nil {
+	// Read in bounded chunks so a header cannot force an allocation larger than
+	// the bytes the reader supplies.
+	var held bytes.Buffer
+	n, err := io.Copy(&held, io.LimitReader(r, int64(clen)))
+	if err != nil {
 		return nil, err
 	}
+	if n != int64(clen) {
+		return nil, fmt.Errorf("stepwire: %w: truncated frame", decad.ErrMalformedMesh)
+	}
+	compressed := held.Bytes()
 	input := bytes.NewReader(compressed)
 	zr, err := gzip.NewReader(input)
 	if err != nil {
@@ -233,8 +241,11 @@ func (b *Body) SourceBoundaryBound() (units.Value, bool) {
 	return units.Millimeters(b.sourceBound), true
 }
 
-// Tessellate produces a mesh at the receiver's requested circular chord.
-func (b *Body) Tessellate(ctx context.Context, tolerance units.Value) (stepbrep.Mesh, error) {
+// Tessellate produces a mesh at the receiver's requested circular chord. The
+// options lower the triangle and byte limits; a limit above the 5,000,000
+// triangle ceiling is clamped to it. A mesh past a limit is
+// [decad.ErrMeshTooLarge], refused before the sampling that would exceed it.
+func (b *Body) Tessellate(ctx context.Context, tolerance units.Value, opts ...decad.MeshImportOption) (stepbrep.Mesh, error) {
 	if ctx == nil || b == nil || (b.model == nil && b.sheet == nil) {
 		return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: nil argument", decad.ErrDegenerate)
 	}
@@ -248,10 +259,22 @@ func (b *Body) Tessellate(ctx context.Context, tolerance units.Value) (stepbrep.
 	if b.hasSourceBound && chord < b.sourceBound {
 		return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: tolerance below source bound", decad.ErrUnsupported)
 	}
+	limits, err := meshparse.OptionLimits(opts)
+	if err != nil {
+		return stepbrep.Mesh{}, err
+	}
+	limits.Triangles = min(limits.Triangles, maxTriangles)
 	if b.sheet != nil {
+		nv, nt := int64(len(b.sheet.Vertices)), int64(len(b.sheet.Triangles))
+		if nt > int64(limits.Triangles) || (nv+nt)*stepbrep.BytesPerElement > limits.Bytes {
+			return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: sheet mesh", decad.ErrMeshTooLarge)
+		}
 		return stepbrep.Mesh{Vertices: append([]r3.Vec(nil), b.sheet.Vertices...), Triangles: append([][3]int(nil), b.sheet.Triangles...)}, nil
 	}
-	mesh, err := stepbrep.ReadAtTolerance(b.model, maxTriangles, chord)
+	mesh, err := stepbrep.ReadWithLimits(b.model, limits.Triangles, limits.Bytes, chord)
+	if errors.Is(err, stepbrep.ErrTooLarge) {
+		return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: %s", decad.ErrMeshTooLarge, err)
+	}
 	if err != nil {
 		return stepbrep.Mesh{}, err
 	}
