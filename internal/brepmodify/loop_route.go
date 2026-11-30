@@ -341,7 +341,7 @@ func (r *brepLoopRead) buildSelectedLoops(ctx context.Context, env topo.Env, loo
 	if err := r.state.RequireBandReach(loops); err != nil {
 		return nil, err
 	}
-	out, err := r.state.RewriteLoopFaces(ctx, loops)
+	out, err := r.state.RewriteLoopFaces(ctx, loops, nil)
 	if err != nil {
 		return nil, err
 	}

@@ -261,7 +261,7 @@ func (r *State) RewritePartialFillet(sel Sel, selected []bool, blends []*breprec
 		}
 		a := &faces[pu.Face]
 		if b.Planar {
-			if err := r.TrimPlanar(trims, pu, n, sideRef, r.Setback.Ds); err != nil {
+			if err := r.TrimPlanar(trims, pu, n, sideRef, r.Setback.Ds, nil); err != nil {
 				return breprecord.Payload{}, err
 			}
 			a.Delta = math.Max(a.Delta, sideDelta)
@@ -463,7 +463,7 @@ func (r *State) RewritePartialChamfer(sel Sel, selected []bool,
 		}
 		a := &faces[pu.Face]
 		if b.Planar {
-			if err := r.TrimPlanar(trims, pu, n, sideRef, r.Setback.Ds); err != nil {
+			if err := r.TrimPlanar(trims, pu, n, sideRef, r.Setback.Ds, nil); err != nil {
 				return breprecord.Payload{}, err
 			}
 			a.Delta = math.Max(a.Delta, sideDelta)

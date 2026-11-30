@@ -205,19 +205,51 @@ func (r *EdgeRoute) restate(fi int, restated map[int]EdgeRestated) (EdgeRestated
 	if rs, ok := restated[fi]; ok {
 		return rs, nil
 	}
-	f := r.BP.Faces[fi]
+	rs, err := restateWall(r.BP, fi)
+	if err != nil {
+		return EdgeRestated{}, err
+	}
+	restated[fi] = rs
+	return rs, nil
+}
+
+// restateWall is brep-modify §5.2 on swept face fi of bp: the planar
+// rectangle its straight wall sweeps, recorded with its frame normal outward
+// and the wall's own sweep, or brepgeom.ErrRestate naming why it is none.
+func restateWall(bp Payload, fi int) (EdgeRestated, error) {
+	f := bp.Faces[fi]
 	rec, embed, err := brepgeom.Restate(brepgeom.FaceRecord{
 		Frame: f.Frame, Wall: f.Wall, Z0: f.Z0, Z1: f.Z1, Z0Delta: f.Z0Delta, Z1Delta: f.Z1Delta,
 		Side0: f.Side0, Side1: f.Side1, Delta: f.Delta, Role: f.Role,
-	}, r.BP.Faces[0].Frame)
+	}, bp.Faces[0].Frame)
 	if err != nil {
 		return EdgeRestated{}, err
 	}
 	region := momentinput.Profile{Outer: rec.Region.Outer}
-	rs := EdgeRestated{Embed: embed, Face: Face{Frame: rec.Frame, Region: &region, Outward: true,
-		Sweep: f.Frame.N(), Z0: rec.Z0, Z1: rec.Z1, Z0Delta: rec.Z0Delta, Z1Delta: rec.Z1Delta, Delta: rec.Delta, Role: rec.Role}}
-	restated[fi] = rs
-	return rs, nil
+	return EdgeRestated{Embed: embed, Face: Face{Frame: rec.Frame, Region: &region, Outward: true,
+		Sweep: f.Frame.N(), Z0: rec.Z0, Z1: rec.Z1, Z0Delta: rec.Z0Delta, Z1Delta: rec.Z1Delta, Delta: rec.Delta, Role: rec.Role}}, nil
+}
+
+// RestateWalls restates each listed swept face of bp as its planar rectangle
+// (brep-modify §5.2), in place at its own index, and reads the topology
+// again: each rectangle keeps the coordinates of the wall's rims and side
+// lines, so every edge pairs as before. A face brepgeom.Restate refuses —
+// curved, oblique, split or level-displaced — is brepgeom.ErrRestate wrapped
+// in decaderr.ErrUnsupported (agent-docs/modify-design.md Part V §6).
+func RestateWalls(ctx context.Context, bp Payload, faces []int) (Payload, error) {
+	out := bp
+	out.Faces = slices.Clone(bp.Faces)
+	for _, fi := range faces {
+		rs, err := restateWall(bp, fi)
+		if err != nil {
+			return Payload{}, fmt.Errorf(`%w: brep face %s does not restate as a plane: %w`, decaderr.ErrUnsupported, bp.Faces[fi].Role, err)
+		}
+		out.Faces[fi] = rs.Face
+	}
+	if _, err := TopologyContext(ctx, out); err != nil {
+		return Payload{}, err
+	}
+	return out, nil
 }
 
 // RestateRims is the restatement pass's SB8 half: a swept face beside the

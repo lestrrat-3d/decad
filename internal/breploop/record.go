@@ -33,6 +33,10 @@ type State struct {
 	Setback      *capblend.Setback
 	Selector     string
 	SelectedText string
+	// Touched holds (face, loop) of every touched loop of a loop network,
+	// set by Selection.AdmitNetwork and read by classifyLoop; nil outside
+	// one (agent-docs/modify-design.md Part V §6).
+	Touched map[[2]int]struct{}
 }
 
 // Sel is one touched planar loop and its classified neighbouring faces.
@@ -41,14 +45,23 @@ type Sel struct {
 	Beside     []Beside
 	Sigma      float64
 	Setback    capblend.Setback
+	// Walks, Corners and SphereFaces are the loop network roles
+	// ClassifyNetwork assigns (breprecord.LoopBand's fields of the same
+	// names); nil outside a network.
+	Walks       []breprecord.WalkRole
+	Corners     []breprecord.CornerRole
+	SphereFaces []uint8
 }
 
 // Beside is the use and far levels of one face beside a touched loop.
+// Touched marks a (pl) face whose loop there is itself a touched loop of the
+// network: the band neither trims nor moves it.
 type Beside struct {
-	Use    int
-	Planar bool
-	Far    []float64
-	Nb     [2]int
+	Use     int
+	Planar  bool
+	Far     []float64
+	Nb      [2]int
+	Touched bool
 }
 
 // New builds one topology and budget, in the existing admission order.
@@ -191,6 +204,7 @@ func (r *State) classifyLoop(sel *Sel, selected []bool) error {
 			b.Far = []float64{eA.Sign[2]*far + 0}
 		case a.Planar() && eA.Axis[2] != n && pu.Part == brepgeom.LoopSeg:
 			b.Planar = true
+			_, b.Touched = r.Touched[[2]int{pu.Face, pu.Loop}]
 			nA := len(r.Topology.Planar[pu.Face][pu.Loop])
 			for k, s2 := range [2]int{(pu.Seg + nA - 1) % nA, (pu.Seg + 1) % nA} {
 				ui := r.LoopUse[[3]int{pu.Face, pu.Loop, s2}]
@@ -268,6 +282,12 @@ func (r *State) RequireBandReach(sels []Sel) error {
 		eF := r.Topology.Embeds[sel.Face]
 		level := eF.Canon(0, 0, f.Z0)[eF.Axis[2]]
 		for _, b := range sel.Beside {
+			// A touched beside face is not trimmed, so the band claims no
+			// reach on it; its own cap contour refuses SX6 where it is too
+			// narrow for the radius.
+			if b.Touched {
+				continue
+			}
 			a := r.Payload.Faces[r.Topology.Uses[b.Use].Face]
 			for k, far := range b.Far {
 				key := piece{face: r.Topology.Uses[b.Use].Face, use: -1}
@@ -322,14 +342,18 @@ func (r *State) loopFaceView(fi int, sels []Sel) capblend.Payload {
 // LF's classes (loop-fillet SF1); stage 5 runs SX14, then F's
 // rewritten region faces modify §5's audit (S8, S7 — the contour against F's
 // other loops, read as SX7/SX12 — and S9) at the setback and at the top of its
-// conversion span. Each (sw) face's level at F moves to the side level, and
+// conversion span. In a loop network (net non-nil) a face beside a walk that
+// is itself touched is neither trimmed nor moved, a corner two bands claim at
+// a sphere vertex merges (TrimPlanar), each band records its roles, and the
+// payload records net's junctions (agent-docs/modify-design.md Part V §6).
+// Each (sw) face's level at F moves to the side level, and
 // each (pl) face's segment on the loop moves there along F's normal with its
 // two neighbouring lines shortened by d, the connector-free trim route E
 // applies, and the (pl) face then faces the same audit (S8, S6, S7, S9). F's
 // section displacement takes every touched loop's contour displacement
 // (modify-general §7). The result keeps the receiver's bands and records one
 // more per touched loop.
-func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel) (breprecord.Payload, error) {
+func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) (breprecord.Payload, error) {
 	var faceOrder []int
 	for _, sel := range sels {
 		if !slices.Contains(faceOrder, sel.Face) {
@@ -401,12 +425,23 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel) (breprecord.Pa
 	}
 	trims := map[int][]map[int]*offset2d.Blend{}
 	bands := slices.Clone(r.Payload.LoopBands)
+	junctions := slices.Clone(r.Payload.Junctions)
+	var sphere map[[3]float64]struct{}
+	if net != nil {
+		sphere = net.sphere
+		for _, j := range net.Junctions {
+			j.Side.Band += len(bands)
+			j.End.Band += len(bands)
+			junctions = append(junctions, j)
+		}
+	}
 	for _, sel := range sels {
 		setback := sel.Setback
 		f := r.Payload.Faces[sel.Face]
 		eF := r.Topology.Embeds[sel.Face]
 		n := eF.Axis[2]
-		band := breprecord.LoopBand{Face: sel.Face, Loop: sel.Loop, Orig: sectionrecord.CloneLoopRecord(f.RegionLoop(sel.Loop)), Setback: setback, Sigma: sel.Sigma, Kind: r.Kind}
+		band := breprecord.LoopBand{Face: sel.Face, Loop: sel.Loop, Orig: sectionrecord.CloneLoopRecord(f.RegionLoop(sel.Loop)), Setback: setback, Sigma: sel.Sigma, Kind: r.Kind,
+			Walks: slices.Clone(sel.Walks), Corners: slices.Clone(sel.Corners), SphereFaces: slices.Clone(sel.SphereFaces)}
 		delta, err := views[sel.Face].LoopContourDelta(ctx, sel.Loop, band.Orig, setback.Dc, setback.DcDelta)
 		if err != nil {
 			return breprecord.Payload{}, r.WrapFace(sel.Face, err)
@@ -415,6 +450,9 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel) (breprecord.Pa
 		sideZ, sideDelta := band.SideLevel(f)
 		sideRef := eF.Canon(0, 0, sideZ)[n]
 		for _, b := range sel.Beside {
+			if b.Touched {
+				continue
+			}
 			pu := r.Topology.Uses[b.Use]
 			eA := r.Topology.Embeds[pu.Face]
 			a := &faces[pu.Face]
@@ -427,7 +465,7 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel) (breprecord.Pa
 				}
 				continue
 			}
-			if err := r.TrimPlanar(trims, pu, n, sideRef, setback.Ds); err != nil {
+			if err := r.TrimPlanar(trims, pu, n, sideRef, setback.Ds, sphere); err != nil {
 				return breprecord.Payload{}, err
 			}
 			a.Delta = math.Max(a.Delta, sideDelta)
@@ -456,7 +494,7 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel) (breprecord.Pa
 		}
 		faces[fi].Region = &profile
 	}
-	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: bands}
+	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: bands, Junctions: junctions}
 	out.AssignRoles()
 	return out, nil
 }
@@ -464,8 +502,13 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel) (breprecord.Pa
 // trimPlanar marks one (pl) face's trim: the segment use pu walks moves to
 // the side level along reference axis n, as a connector-free blend at each
 // of its two corners whose foot is the moved end and whose cutback on the
-// neighbouring line is d. A corner two bands claim is SL2.
-func (r *State) TrimPlanar(trims map[int][]map[int]*offset2d.Blend, pu brepgeom.Use, n int, sideRef, d float64) error {
+// neighbouring line is d. A corner two bands claim is SL2, except a sphere
+// vertex of a loop network (sphere holds its reference coordinates; nil
+// outside one): there the corner keeps one blend whose feet are the corner
+// moved along both bands' axes, an exact sum of two axis offsets, with both
+// cutbacks set (agent-docs/modify-design.md Part V §6).
+func (r *State) TrimPlanar(trims map[int][]map[int]*offset2d.Blend, pu brepgeom.Use, n int, sideRef, d float64,
+	sphere map[[3]float64]struct{}) error {
 	f := r.Payload.Faces[pu.Face]
 	loops, err := offset2d.ProfileCornerLoopsBudget(r.Budget, *f.Region)
 	if err != nil {
@@ -494,8 +537,22 @@ func (r *State) TrimPlanar(trims map[int][]map[int]*offset2d.Blend, pu brepgeom.
 			trim.CutbackB = d
 			ci = (pu.Seg + 1) % count
 		}
-		if trims[pu.Face][pu.Loop][ci] != nil {
-			return r.Refuse("SL2", fmt.Sprintf(`a corner of brep face %s beside the loop is claimed by two bands`, f.Role))
+		if old := trims[pu.Face][pu.Loop][ci]; old != nil {
+			_, atSphere := sphere[e.Canon(at[0], at[1], f.Z0)]
+			if !atSphere || old.Connector != nil || (c == 0 && old.CutbackA != 0) || (c == 1 && old.CutbackB != 0) {
+				return r.Refuse("SL2", fmt.Sprintf(`a corner of brep face %s beside the loop is claimed by two bands`, f.Role))
+			}
+			foot := e.Canon(old.FA.U, old.FA.V, f.Z0)
+			foot[n] = sideRef
+			l := e.Local(foot)
+			merged := sectionrecord.Point2{U: l[0], V: l[1]}
+			old.FA, old.FB = merged, merged
+			if c == 0 {
+				old.CutbackA = d
+			} else {
+				old.CutbackB = d
+			}
+			continue
 		}
 		trims[pu.Face][pu.Loop][ci] = trim
 	}
