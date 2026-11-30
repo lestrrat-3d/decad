@@ -78,6 +78,7 @@ func (s Selection) MatchEdges() error {
 	refView := s.State.Payload.RefView()
 	const tol = 1e-6
 	s.State.Matched = make([]int, len(s.Input.Edges))
+	s.State.MatchedOpen = nil
 	for i, edge := range s.Input.Edges {
 		s.State.Matched[i] = -1
 		for ei, pair := range s.State.Topology.Edges {
@@ -93,6 +94,42 @@ func (s Selection) MatchEdges() error {
 			}
 			s.State.Matched[i] = ei
 		}
+		if s.State.Matched[i] != -1 {
+			continue
+		}
+		// An earlier partial fillet band's terminal arc is open in the
+		// record; it matches its open use, which identifies and admits
+		// nothing, and Matched stays −1 for every other reader
+		// (agent-docs/modify-design.md Part V §7).
+		for _, ui := range s.State.Topology.Open {
+			if err := survey2d.WallBudgetStep(s.State.Budget); err != nil {
+				return err
+			}
+			if _, ok := s.State.terminalOf[ui]; !ok || !edgeMatches(refView, s.State.Topology.Uses[ui], edge, tol) {
+				continue
+			}
+			if s.State.MatchedOpen == nil {
+				s.State.MatchedOpen = map[int]int{}
+			}
+			if _, dup := s.State.MatchedOpen[i]; dup {
+				s.State.MatchedOpen[i] = -2
+				break
+			}
+			s.State.MatchedOpen[i] = ui
+		}
+	}
+	return nil
+}
+
+// Uses is the use pair of ordinal i's record edge, or the one open terminal
+// use it matched (State.MatchedOpen), or nil when it matched neither.
+func (s Selection) Uses(i int) []int {
+	if ei := s.Match(i); ei >= 0 {
+		pair := s.State.Topology.Edges[ei]
+		return pair[:]
+	}
+	if ui, ok := s.State.MatchedOpen[s.Ordinals[i]]; ok && ui >= 0 {
+		return []int{ui}
 	}
 	return nil
 }
@@ -173,6 +210,19 @@ func (e *LoopSplitError) Error() string { return e.Err.Error() }
 
 func (e *LoopSplitError) Unwrap() error { return e.Err }
 
+// requireMatch refuses an ordinal that matched no record edge and no open
+// terminal, or more than one, with AdmitLoops' SL1 texts.
+func (s Selection) requireMatch(i int) error {
+	open, ok := s.State.MatchedOpen[s.Ordinals[i]]
+	switch ei := s.Match(i); {
+	case ei == -2 || ok && open == -2:
+		return s.refuse(fmt.Sprintf(`%s matches more than one edge of the receiver's face record`, s.describe(i)))
+	case ei == -1 && !ok:
+		return s.refuse(fmt.Sprintf(`%s matches no edge of the receiver's face record`, s.describe(i)))
+	}
+	return nil
+}
+
 func (s Selection) noLoopRefusal(i int) error {
 	return s.refuse(fmt.Sprintf(`%s lies on no loop of a planar face, so it belongs to no complete loop; a %s of loops mixed with single edges needs a corner patch in no reference frame`, s.describe(i), s.State.Kind))
 }
@@ -218,14 +268,10 @@ func (s Selection) AdmitNetwork() ([]Sel, error) {
 	selected := map[[2]int]map[int]struct{}{}
 	loopsOf := make([][][2]int, s.Len())
 	for i := range s.Len() {
-		ei := s.Match(i)
-		switch ei {
-		case -1:
-			return nil, s.refuse(fmt.Sprintf(`%s matches no edge of the receiver's face record`, s.describe(i)))
-		case -2:
-			return nil, s.refuse(fmt.Sprintf(`%s matches more than one edge of the receiver's face record`, s.describe(i)))
+		if err := s.requireMatch(i); err != nil {
+			return nil, err
 		}
-		for _, ui := range s.State.Topology.Edges[ei] {
+		for _, ui := range s.Uses(i) {
 			u := s.State.Topology.Uses[ui]
 			if u.Part != brepgeom.LoopSeg {
 				continue
@@ -284,14 +330,10 @@ func (s Selection) AdmitLoops() ([]Sel, error) {
 	selected := map[faceLoop]map[int]struct{}{}
 	loopsOf := make([][]faceLoop, s.Len())
 	for i := range s.Len() {
-		ei := s.Match(i)
-		switch ei {
-		case -1:
-			return nil, s.refuse(fmt.Sprintf(`%s matches no edge of the receiver's face record`, s.describe(i)))
-		case -2:
-			return nil, s.refuse(fmt.Sprintf(`%s matches more than one edge of the receiver's face record`, s.describe(i)))
+		if err := s.requireMatch(i); err != nil {
+			return nil, err
 		}
-		for _, ui := range s.State.Topology.Edges[ei] {
+		for _, ui := range s.Uses(i) {
 			u := s.State.Topology.Uses[ui]
 			if u.Part != brepgeom.LoopSeg {
 				continue
