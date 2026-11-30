@@ -462,6 +462,9 @@ func (r *reader) face(v stepread.Value, flipped bool) error {
 	if surface.Name == "SPHERICAL_SURFACE" {
 		return r.sphereFace(f, surface, flipped)
 	}
+	if surface.Name == "TOROIDAL_SURFACE" {
+		return r.torusFace(f, surface, flipped)
+	}
 	normal, err := r.planeNormal(f.Params[2])
 	if err != nil {
 		return err

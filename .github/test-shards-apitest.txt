@@ -3298,3 +3298,4 @@
 14	0.00	TestReadSTEPReadsASphericalOctant
 14	0.00	TestReadSTEPReadsAnInsideOutSphericalOctant
 14	0.00	TestReadSTEPRefusesTheComplementOfASphericalOctant
+14	0.00	TestReadSTEPReadsARotatedTorusRing
