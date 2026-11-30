@@ -70,7 +70,7 @@ func (r *reader) charge(n int) error {
 // Read triangulates every solid of the model. limit is the most triangles it
 // accepts.
 func Read(m *stepread.Model, limit int) (Mesh, error) {
-	return ReadAtTolerance(m, limit, chordTolerance)
+	return ReadAtTolerance(m, limit, DefaultChord)
 }
 
 // ReadAtTolerance triangulates the model with a circular-edge chord in mm.

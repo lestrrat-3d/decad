@@ -9,8 +9,10 @@ import (
 	"github.com/lestrrat-3d/decad/internal/igesbrep"
 	"github.com/lestrrat-3d/decad/internal/igesread"
 	"github.com/lestrrat-3d/decad/internal/meshparse"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stepbrep"
 	"github.com/lestrrat-3d/decad/internal/stepread"
+	"github.com/lestrrat-3d/units"
 	"github.com/lestrrat-go/option/v3"
 )
 
@@ -38,6 +40,8 @@ type identMaxMeshTriangles struct{}
 
 type identMaxMeshBytes struct{}
 
+type identChordTolerance struct{}
+
 // WithMaxMeshTriangles sets the most triangles an import accepts. The default
 // is 5,000,000. A file with more is [ErrMeshTooLarge], and n MUST be positive.
 func WithMaxMeshTriangles(n int) MeshImportOption {
@@ -48,6 +52,19 @@ func WithMaxMeshTriangles(n int) MeshImportOption {
 // A longer input is [ErrMeshTooLarge], and n MUST be positive.
 func WithMaxMeshBytes(n int64) MeshImportOption {
 	return meshImportOption{option.New(identMaxMeshBytes{}, n)}
+}
+
+// WithChordTolerance sets how far a circular edge read from STEP may lie from
+// the polygon that stands for it ([ReadSTEP]). The default
+// is 0.01 mm. Every CIRCLE edge's polygon lies within the chord of its arc, and
+// a sphere or torus grid within about twice the chord; this is not a proven
+// bound, and a [MeshBody] carries none. A file without curves reads exactly, so
+// [ReadSTL], [ReadOBJ], [ReadThreeMF] and [ReadIGES] check the option and
+// ignore it. tol MUST be a positive, finite length: another kind is
+// [ErrUnitKind], a non-finite value [ErrNotFinite], a negative one
+// [ErrNegativeMagnitude] and zero [ErrDegenerate].
+func WithChordTolerance(tol units.Value) MeshImportOption {
+	return meshImportOption{option.New(identChordTolerance{}, tol)}
 }
 
 func meshLimits(opts []MeshImportOption) (meshparse.Limits, error) {
@@ -69,6 +86,19 @@ func meshLimits(opts []MeshImportOption) (meshparse.Limits, error) {
 				return l, fmt.Errorf(`%w: the mesh byte limit must be positive`, ErrDegenerate)
 			}
 			l.Bytes = n
+		case identChordTolerance:
+			tol, ok := option.Get[units.Value](o)
+			if !ok {
+				return l, fmt.Errorf(`%w: the chord tolerance must be a units.Value`, ErrUnitKind)
+			}
+			chord, err := sectionrecord.MagnitudeIn(tol, units.Length, units.Millimeter, "the chord tolerance")
+			if err != nil {
+				return l, err
+			}
+			if chord == 0 {
+				return l, fmt.Errorf(`%w: a zero chord tolerance admits no chord`, ErrDegenerate)
+			}
+			l.Chord = chord
 		}
 	}
 	return l, nil
@@ -211,9 +241,10 @@ func ReadIGES(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 // BREP_WITH_VOIDS: each face on a plane is cut into triangles, a face with holes
 // included, each wall on a cylinder or a cone is cut into a ladder of triangles, a sphere cap, a
 // sphere patch of great-circle arcs, a whole sphere and a ring, band, patch or horn patch of a torus
-// are cut into grids of points on their surface, arcs are
-// cut into chords within 0.01 mm of their circle, and the vertices are welded
-// by coordinate. A cavity's shell winds
+// are cut into grids of points on their surface, arcs are cut into chords
+// within the [WithChordTolerance] chord of their circle (0.01 mm by default),
+// at least 2 per arc and 3 per whole circle, and the vertices are welded by
+// coordinate. A cavity's shell winds
 // into the cavity, so the volume of a solid with one reads as the material
 // alone. Lengths are converted from the file's unit to millimetres.
 //
@@ -249,7 +280,11 @@ func ReadSTEP(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrMalformedMesh, err)
 	}
-	mesh, err := stepbrep.Read(model, l.Triangles)
+	chord := l.Chord
+	if chord == 0 {
+		chord = stepbrep.DefaultChord
+	}
+	mesh, err := stepbrep.ReadAtTolerance(model, l.Triangles, chord)
 	switch {
 	case errors.Is(err, stepbrep.ErrTooLarge):
 		return nil, fmt.Errorf("%w: %s", ErrMeshTooLarge, err)

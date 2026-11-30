@@ -3303,3 +3303,8 @@
 14	0.00	TestReadSTEPRefusesDeepNesting
 14	0.00	TestReadSTEPChargesRingPoints
 14	0.00	TestReadSTEPReadsACircularSegmentSheet
+14	0.00	TestReadSTEPReadsARodAtTheChord
+14	0.00	TestReadSTEPDefaultsToAHundredthMillimetreChord
+14	0.00	TestReadSTEPReadsClosedAtCoarseChords
+14	0.00	TestWithChordToleranceRefusesBadTolerances
+14	0.00	TestReadSTLChecksAndIgnoresTheChord
