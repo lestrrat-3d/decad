@@ -59,6 +59,9 @@ func (r *reader) loopEdges(boundValue stepread.Value) ([]walkedEdge, error) {
 		if err != nil {
 			return nil, err
 		}
+		if err := r.charge(len(s.points) - 1); err != nil {
+			return nil, err
+		}
 		w := walkedEdge{id: edge.ID, points: s.points, circle: s.circle, sweep: s.sweep}
 		if orientation, _ := oe.Params[4].(stepread.Enum); orientation == "F" {
 			w = w.reversed()

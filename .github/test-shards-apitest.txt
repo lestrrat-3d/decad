@@ -3299,3 +3299,6 @@
 14	0.00	TestReadSTEPReadsAnInsideOutSphericalOctant
 14	0.00	TestReadSTEPRefusesTheComplementOfASphericalOctant
 14	0.00	TestReadSTEPReadsARotatedTorusRing
+14	0.00	TestReadSTEPRefusesNestedOrientedShells
+14	0.00	TestReadSTEPRefusesDeepNesting
+14	0.00	TestReadSTEPChargesRingPoints

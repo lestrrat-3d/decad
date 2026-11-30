@@ -199,6 +199,12 @@ func (r *reader) circleSamples(c circleGeom, start, end r3.Vec, sameSense bool) 
 	if math.IsNaN(steps) || math.IsInf(steps, 0) || steps > float64(r.limit) || steps >= float64(int(^uint(0)>>1)) {
 		return nil, 0, fmt.Errorf("%w: circular edge exceeds sample limit", ErrTooLarge)
 	}
+	// The face that walks the edge places steps of its points in its ring, so
+	// an edge whose points cannot fit the face's room is refused before the
+	// samples are allocated (charge).
+	if steps > float64(r.room()-r.facePoints) {
+		return nil, 0, fmt.Errorf("%w: a circular edge places more points than %d triangles can hold", ErrTooLarge, r.limit)
+	}
 	n := max(int(steps), 1)
 	samples := make([]r3.Vec, n+1)
 	samples[0], samples[n] = start, end
