@@ -3826,11 +3826,12 @@ identifies and admits no geometry.
 | LB | Condition | Refusal |
 |---|---|---|
 | **LB1** | The selected edges are exactly the segments of one or more whole loops of planar faces: every segment of each touched loop is selected and no selected edge lies outside a touched loop. | SL1 |
-| **LB2** | No two touched loops share an edge, and no touched loop lies on a face with `delta ≠ 0`. | SL1 / SB1 |
-| **LB3** | Each segment of a touched loop on face `F` (normal axis `n`) pairs in `brepTopology` with a face that is **(sw)** a swept face along `n` whose rim is the segment, natural range, empty `side0`/`side1`; or **(pl)** a planar face across an axis `≠ n` holding the segment as a loop segment whose two neighbours are `LineSeg`s along `n` over their natural range. | SL2 |
+| **LB2** | No two touched loops share an edge, except for a symmetric `Fillet` whose shared edges pass LB7 (Part V §6), and no touched loop lies on a face with `delta ≠ 0`. | SL1 / SB1 |
+| **LB3** | Each segment of a touched loop on face `F` (normal axis `n`) pairs in `brepTopology` with a face that is **(sw)** a swept face along `n` whose rim is the segment, natural range, empty `side0`/`side1`; **(pl)** a planar face across an axis `≠ n` holding the segment as a loop segment whose two neighbours are `LineSeg`s along `n` over their natural range; or **(bt)** for a `Fillet`, the open terminal arc of an earlier partial fillet band (Part V §7, SL6). | SL2 |
 | **LB4** | Every segment of the loop and of the adjacent faces' loops runs over its natural range, and no loop holds two consecutive segments on one carrier (route E's EB5). | SL2 |
 | **LB5** | The side level `L_F ∓ d` lies strictly inside every (sw) face's interval and strictly short of every (pl) neighbour line's far end: the band reaches `d` along the wall and must not reach another vertex (reach SX7's `reach ≥ height`, read per adjacent face). | SX7 |
 | **LB6** | The adjacent faces all leave `F` on one side: every (sw) face's interval and every (pl) neighbour line lie on `F`'s inner side (against `F`'s outward normal), or all on its outer side. | SL2 |
+| **LB7** | Touched loops that share edges form a loop network (Part V §6): every network band descends (`σ = −1`); every shared edge is a straight line along one reference axis on two planar touched faces normal to the two other axes, and no face pair shares two edges; every sphere vertex meets exactly three straight record edges along three distinct axes and three planar faces in one convex octant, where the touched loop's corner and both its neighbouring corners are uncharged and the corner is an LF4 miter. | SL5 |
 
 LB6 decides the band's sense. A loop whose walls descend into the body — a
 cap's outer loop, a hole mouth, a pocket mouth, a port mouth — is reach
@@ -4039,10 +4040,12 @@ tessellates at 0.1 mm with `VerifyAll` and reports Sound under default
 
 | SL | Call | Exists? | Sentinel |
 |---|---|---|---|
-| **SL1** | a partial loop outside one admissible straight-edge fillet chain, §4.3a's one or two inner-root or two outer-edge chamfer, or §4.3b's box all-edge chamfer; two loops sharing an edge after route V's partition; or loops mixed with single edges for a `Chamfer` | yes | `ErrUnsupported` |
+| **SL1** | a partial loop outside one admissible straight-edge fillet chain, §4.3a's one or two inner-root or two outer-edge chamfer, or §4.3b's box all-edge chamfer; two loops sharing an edge for a `Chamfer`, or mixed with single edges or a partial chain; loops whose walls do not restate (Part V §6); or loops mixed with single edges for a `Chamfer` | yes | `ErrUnsupported` |
 | **SL2** | an adjacent face outside LB3/LB4/LB6: a curved or oblique neighbour, a split side line, a neighbour whose own loop continues past the vertex on a curve, walls on both sides of `F` | yes | `ErrUnsupported` |
 | **SL3** | retired: a `Fillet` of complete loops builds through Part L's fillet arm or refuses with that document's Table SF | — | — |
 | **SL4** | an asymmetric route L reference with no unambiguous record-face identity | yes | reach SX16 |
+| **SL5** | a loop network outside LB7: a band that fills, a curved or blended shared edge, two shared edges between one face pair, a sphere vertex of valence other than three, non-orthogonal, non-convex, or with a charged or non-miter corner, or a role assignment that does not close (Part V §6) | yes | `ErrUnsupported` |
+| **SL6** | an earlier band terminal outside class (bt): a chamfer band's, a band that fills, a walk that is not straight along the terminal face's normal, a far end that is not an LF5/LF9 meridian or terminal, a terminal arc whose radius or centre differs from the earlier band's, or a terminal already shifted (Part V §7) | yes | `ErrUnsupported` |
 
 Reach SX6, SX7, SX12, SX13, SX14 and SX15 keep their meanings per band, and
 base S6/S7/S8/S9 per rewritten face.
@@ -4064,7 +4067,10 @@ Route V also partitions complete loops and independent
 straight edges before LB1/LB2. A selected straight-edge chain or one EB8
 single edge on part of one planar-face loop, including a swept wall restated
 as a plane, takes the partial fillet route
-(Part V §2).
+(Part V §2). Where a symmetric `Fillet`'s complete loops cannot be partitioned
+and LB1/LB2 would refuse SL1, the loop network pre-pass runs instead
+(Part V §6): it restates the walls, admits LB1 and LB2 with LB7's exception,
+and returns the original SL1 when the selection is no network.
 
 ### 5. Tables BG and DG — results and downstream
 
@@ -4093,7 +4099,7 @@ below reads the bands where the plain brep reader would miss them:
 | **DG8** | concave-radius survey | the cavity's dilated hole walls are read; undecided when any face carries `delta > 0` | undecided when any band holds a patch whose stamped departure is not exactly zero (reach DX8) |
 | **DG9** | wall survey | staged `Suspect`, as for every brep. The wall behind every kept face is `t` by construction, but the material between two features the erosion left solid is not, and no reader proves which is which | staged `Suspect` |
 | **DG10** | STEP | analytic: planes and cylinders | analytic where every patch is a `Plane` whose stamped departure is exactly zero; a corner cone patch, convex or reflex, states a nonzero departure from its tag and sends the whole body to the faceted writer, as does a cone with one circle loop (`agent-docs/step-export-design.md`) |
-| **DG11** | a later `Fillet`/`Chamfer`/`Shell` | Tables RB/EB/SB/TC/LB over the record; RB1 needs `delta = 0`, so a shell whose offsets are exact floats takes route E or L again, and one whose offsets rounded is SB1 | the same over the rewritten record; an edge of a band patch is not in the record and matches nothing (route E's SB6, route L's SL1) |
+| **DG11** | a later `Fillet`/`Chamfer`/`Shell` | Tables RB/EB/SB/TC/LB over the record; RB1 needs `delta = 0`, so a shell whose offsets are exact floats takes route E or L again, and one whose offsets rounded is SB1 | the same over the rewritten record; an edge of a band patch is not in the record and matches nothing (route E's SB6, route L's SL1), except a partial fillet band's terminal arc, which route L matches through its open use (Part V §7) |
 | **DG12** | `Transform`, `Mirrored`, `PatternCopies` | re-lifts every face frame | the same; `loopBands` are re-attached by the re-evaluation, as `capBlendPayload.Placed` re-derives its bands |
 
 BG3's and BG4's consumer rules are stated in §3.1a and §3.1c.
@@ -4307,8 +4313,9 @@ Route L (L-1):
   test records the leg. No float pair holds a 60° slope with a rational unit
   normal.
 - Refusals: a partial loop outside the selected-chain fillet route → SL1; a chamfer of the top loop with
-  one vertical edge → SL1; P1's top loop and its planar y = 0 wall's outer loop, which
-  share an edge → SL1; P8's y = 0 wall's outer loop, whose top neighbour
+  one vertical edge → SL1; a chamfer of P1's top loop and its planar y = 0 wall's outer loop, which
+  share an edge → SL1 (a `Fillet` of the same two loops builds a loop network, Part V §6);
+  P8's y = 0 wall's outer loop, whose top neighbour
   continues on a fillet arc → SL2; P8's top loop chamfered at `d = 3` → SX6
   (the fillet arcs' offsets vanish); the pocket mouth at `d = 5` → SX7 (the
   band reaches the floor); a loop on a face with `delta > 0` → SB1;
@@ -5357,6 +5364,7 @@ yields one patch or one edge:
 | **LF7** | a whole circle | LF2 or LF3 over `2π`; two `Circle3` edges and no seam | — |
 | **LF8** | a sharp convex corner involving a circular walk | no patch: the two analytic pipes meet along their intersection | `FilletMiter3` follows the proven offset-foot locus from the side vertex to the cap foot; SF1 refuses a fold or an unbounded locus |
 | **LF9** | inward open arc with both recorded endpoints exactly at `r` and straight G1 neighbours | sphere from side arc to cap pole, bounded by two LF5 meridians (Part V §1) | three arcs |
+| **LF10** | a loop network's sphere vertex (Part V §6): an LF4 corner whose three edges are all selected | owner corner: `Sphere{c, r}` octant, `c = v + r(ν₁ + ν₂ + ν₃)`, over a virtual side arc of radius `r`; sphere-end corner: no patch, its third-edge cylinder ends on the octant's side arc; covered corner: no patch | owner: the side arc (a band junction) and two LF5 meridians on the cap pole; sphere end: the junction `Arc3` |
 
 The sphere does not appear at a sharp convex corner. Reach §8.2 states a trimmed `Sphere` at a
 zero-length miter; this document replaces that row (§9). At a convex corner
@@ -5938,6 +5946,43 @@ tessellation tolerance.
 `TestFilletLoopNearTangentJoins` asserts the volume's published bound is
 under 0.01 mm³.
 
+#### 5.9 Network terms
+
+A loop network (Part V §6) keeps the strip model. Each network band's strip
+is §5.3's `MassOf` over its `orig` with Table CF's coefficients, a sphere
+vertex read as an LF4 miter (`κ = 1`). Summing the bands counts each shared
+edge's wedge twice and misses the sphere's corner, so the body adds two exact
+terms (`filletband.NetworkMass`, `σ = −1`):
+
+```text
+V = V_restored − Σ_bands (a₁·J₁ + a₂·J₂) + Σ_shared L_e·J₁ − Σ_sphere c_v·r³
+c₂ = 4/3 − 5π/12 (two touched faces at v)    c₃ = 3 − 11π/12 (three)
+```
+
+In the corner cube `C_v = v + [0, r]³` (inward axes `ν₁ ν₂ ν₃`) the true
+removed set is `C_v \ Ball(c_v, r)`, of volume `r³(1 − π/6)`; each wedge `Ŵ`
+along an axis has `r³(1 − π/4)` there and each pair of a band's two wedges
+overlaps in `J₂`. Then `c·r³ = vol(C_v \ Ball) − (Σ_bands vol(Z_b ∩ C_v) −
+Σ_shared vol(Ŵ ∩ C_v))`. First moments are summed per piece in local
+coordinates and mapped by `M = vol·v + Σ M_i·ν_i`:
+
+| Piece | Volume | Moments (local) |
+|---|---|---|
+| `C_v \ Ball` | `r³(1 − π/6)` | `r⁴(1/2 − 5π/48)` on each axis |
+| wedge along `a` | `r³(1 − π/4)` | `M_a = r⁴(1 − π/4)/2`, the other two `r⁴(5/6 − π/4)` |
+| wedges along `a` and `b` | `J₂` | `M_a = M_b = J₃/2`, `M_c = r·J₂ − r⁴/12`, `J₃ = r⁴(3 − 15π/16)` |
+| shared edge of length `L` | `L·r²(1 − π/4)` | centroid at the edge midpoint plus `r(10 − 3π)/(12 − 3π)` along both inward axes |
+
+A two-face vertex whose shared edge runs along `ν₁` is
+`C\Ball − Ŵ₁ − Ŵ₂ − Ŵ₃ + (Ŵ₁∩Ŵ₂) + (Ŵ₁∩Ŵ₃)`; a three-face vertex is
+`C\Ball − Σ Ŵ_i + Σ_{i<j} (Ŵ_i∩Ŵ_j)`. Every term is a rational interval in
+`r ∈ [r − rDelta, r + rDelta]` and `proofbound.TwoPiInterval`, so readings are
+`Approximate`. Areas: an LF1 patch ending at a sphere corner or junction is
+`(π/2)·r·(ℓ − r·n_s)` less its LF4 terms; the octant is `(π/2)·r²`. Extents
+shorten LF1 ends by `r` there; the octant reads `g·c + r·[lo, hi]` from
+`filletband.OctantExtreme`. OpenCascade's simultaneous fillet agrees with the
+closed forms of Part V §8 to 4·10⁻¹⁰ mm³ (F6's LF6 corner aside).
+
 ### 6. Table SF — refusals and gate order
 
 Modify §1's test picks every sentinel.
@@ -5962,17 +6007,17 @@ modify §4's stage 1 and reach SX10:
 |---|---|
 | 2a. record | RB dispatch; SB2; SB1; RF3's `breprecord.OfPrism` |
 | 2b. route P | brep-modify §6 unchanged |
-| 2c. entry | single straight edges → route E; complete loops with independent straight edges → route V; otherwise LB1, LB2 (SL1) |
-| 3. topology | LB3, LB4, LB6 (SL2); LB5 (SX7) |
+| 2c. entry | single straight edges → route E; complete loops with independent straight edges → route V; otherwise LB1, LB2 (SL1); where that SL1 names complete loops that cannot be partitioned, the network pre-pass (Part V §6): wall restatement, LB1, LB2 with LB7's exception, else the original SL1 |
+| 3. topology | (bt) per earlier terminal (SL6); LB3, LB4, LB6 (SL2); LB7 (SL5); LB5 (SX7) |
 | 4. existence | SX6, SX13 per band as the contour at `r` is built; SF1 per corner |
 | 5. audit | per band SX14, SX7, SX12 on the contour; per (pl) face S8, S6, S7, S9; per `F` S8, S7, S9 |
-| 6. build | the record's closure; `attachFilletBand` per band |
+| 6. build | the record's closure; band junctions minted once; `attachFilletBand` per band |
 
 ### 7. Tables BF and DF — results and downstream
 
 | BF | Call | Payload | Topology | Roles |
 |---|---|---|---|---|
-| **BF1** | route L or V fillet, any RF1–RF3 receiver | `brepPayload` with `loopBands` of kind `"fillet"`, `stack` nil | the rewritten record's faces plus one LF1–LF3 or LF9 patch per walk and one LF6 patch per reflex corner; every edge on exactly two faces | `face(k)` / `wall(k)`; each patch `filletLoop(f,l,p)` |
+| **BF1** | route L or V fillet, any RF1–RF3 receiver | `brepPayload` with `loopBands` of kind `"fillet"`, `stack` nil; a loop network adds walk and corner roles and band junctions (Part V §6) | the rewritten record's faces plus one LF1–LF3 or LF9 patch per own walk, one LF6 patch per reflex corner and one LF10 octant per sphere owner corner; a guest walk and a covered corner have none; every edge on exactly two faces | `face(k)` / `wall(k)`; each patch `filletLoop(f,l,p)` in the band's own order over the patches it builds |
 
 | DF | Consumer | BF1 |
 |---|---|---|
@@ -5986,8 +6031,15 @@ modify §4's stage 1 and reach SX10:
 | **DF8** | concave-radius survey | undecided for a band with a patch beside an LF5′ corner or a radial step, whose `NormalBound` §5.7 sets; otherwise a band with `σ = +1` (a fill) contributes `r` exactly, the tag's `Minor`/`Radius`, which a placement leaves unchanged; a band with `σ = −1` is convex in its tube direction and contributes nothing; an LF6 patch's other principal radius is `ρ/sin φ`, which vanishes at the apex where the receiver's own sharp reflex edge already reads as `brepMinRadius` reads it today (a sharp corner enters no aggregate), so it adds nothing. `brepMinRadius` drops its `capblend.PatchWindowSkew`/`normalBound` refusal for fillet bands, keeps it for chamfer bands |
 | **DF9** | wall survey | staged `Suspect`, as for every brep |
 | **DF10** | STEP | faceted for a band with a patch whose `NormalBound` §5.7 sets; otherwise analytic: `supportsAnalyticSTEP` takes a whole-turn torus (LF7), a four-arc torus patch (LF2/LF3) whose arcs each hold both their vertices in their own plane, a horn torus patch (LF6, a three-edge loop closing on the axis at its apex vertex) whose vertices are `Exact`, and a straight-walk cylinder patch closed by `Ellipse3` edges (`agent-docs/step-export-design.md`). `Body.Tessellate` admits a banded body, so `export.STEP` reaches the writer |
-| **DF11** | a later `Fillet`/`Chamfer`/`Shell` | DG11: Tables RB/EB/SB/TC/LB over the rewritten record; a patch's edge is in no record and matches nothing (SL1); a trimmed wall's rim at `sideZ` ends on a patch, so route E's SB7 refuses an edge there; a record carrying bands reads as no prism (route P and Table TC refuse); a second loop fillet or chamfer on another loop appends to `loopBands`, provided the first left `delta = 0` |
+| **DF11** | a later `Fillet`/`Chamfer`/`Shell` | DG11: Tables RB/EB/SB/TC/LB over the rewritten record; a patch's edge is in no record and matches nothing (SL1), except a partial fillet band's terminal arc, which a later loop fillet matches through its open use and reads as class (bt) (Part V §7); a trimmed wall's rim at `sideZ` ends on a patch, so route E's SB7 refuses an edge there; a record carrying bands reads as no prism (route P and Table TC refuse); a second loop fillet or chamfer on another loop appends to `loopBands`, provided the first left `delta = 0` |
 | **DF12** | `Transform`, `Mirrored`, `PatternCopies` | re-lifts every face frame; `loopBands` re-attach on re-evaluation; a reflection flips `outward` and the ellipse's `Axis` sense with every winding (general-boolean A4) |
+
+A record holding a loop network or a shifted terminal (`Payload.HasNetwork`,
+Part V §6–§7) reads DF1 and DF2 through §5.9, DF3 and DF12 unchanged, DF4
+through Part V §6's shared junction stations, DF7 with the octant's normals
+read by `filletband.OctantExtreme`, and DF10 with the octant's three great
+`Arc3` edges. Every other band reader, the mesh-boolean operand (DF5) and the
+point query among them, refuses such a record with `ErrUnsupported`.
 
 #### 7.1 Tessellation
 
@@ -6222,6 +6274,9 @@ following:
 - They refuse a turn past `sin²θ ≤ 2⁻⁶⁴`, a 2⁻⁴⁰ rad arc between near-tangent
   walls, a curved miter beside an off-radius arc, a restated corner past the
   class, and an LF5′ wall ending at a reflex corner.
+
+Loop networks and earlier band arcs as walls: Part V §8's fixtures F1–F7 and
+T10, each asserting Table CF's closed form plus §5.9's terms.
 
 Refusals: a partial loop outside the selected-chain route → SL1;
 P8's top loop at `r = 4` → SX6; the P2 mouth at `r = 5` → SX7;
@@ -6490,7 +6545,10 @@ loop-fillet terms.
 
 | Input | Result |
 |---|---|
-| loops sharing an edge after the partition | SL1, `ErrUnsupported` |
+| loops sharing an edge after the partition, for a `Chamfer`, or mixed with single edges or a partial chain | SL1, `ErrUnsupported` |
+| an `Asymmetric` chamfer of loops sharing an edge | reach SX16, `ErrUnsupported` |
+| a loop network outside LB7 (§6) | SL5, `ErrUnsupported` |
+| an earlier band terminal outside class (bt) (§7) | SL6, `ErrUnsupported` |
 | selected straight edges sharing a vertex with no common planar-face loop after straight-wall restatement | SL1 or SB5, `ErrUnsupported` |
 | a partial loop whose selected walls lie on both sides of the face | SL2, `ErrUnsupported` |
 | a single oblique prism cap edge outside the convex cutter admission, or a cutter whose boolean contact cannot be proved | route E's refusal or the boolean's `ErrUnsupported` |
@@ -6538,6 +6596,137 @@ The volume column is the hand derivation for each row. Tests assert the volume o
 test asserts. The tests also assert closed topology, bounded volume readings, patch kinds, and the cap mesh for the
 radius-equality cases. The near-equal trapezoid case of section 4 asserts a typed refusal and leaves the receiver
 live.
+
+### 6. Loop networks
+
+A symmetric `Fillet` may select complete loops of planar faces that share
+straight edges. The result is the constant-radius rolling-ball blend of the
+selected edge set: OpenCascade's simultaneous fillet of the same edges.
+
+**Input class.** A brep, stacked or (RF3) prism record; one radius `r`; whole
+loops of planar faces whose normals lie along reference axes; shared edges are
+straight convex right-angle edges; a loop may also hold sketch arcs, route E
+arcs, plan corners, and the terminal arcs of earlier partial fillet bands of
+radius `≥ r` (§7). The class is stated by LB7's local invariants, so a
+non-convex receiver such as an L prism qualifies wherever its shared edges and
+their vertices do. A touched loop is every planar-face loop all of whose
+segments are selected, including a face reached only through other loops'
+edges; two touched faces share at most one edge.
+
+**Result.** In the local frame of a vertex `v` (inward unit axes `ν₁ ν₂ ν₃`)
+the result is the body less these regions:
+
+| Piece | Removed | Surface left |
+|---|---|---|
+| non-shared walk of one loop | Table LF's region of that loop's band | LF1–LF9 patches |
+| shared edge `e = F ∩ G` | the wedge `Ŵ_e` along `e` | one quarter cylinder, axis `e` moved `r` into `F` and into `G` |
+| sphere vertex (all three edges at `v` selected) | `(C_v \ Ball(c_v, r))` and its three wedges, `c_v = v + r(ν₁ + ν₂ + ν₃)` | a sphere octant bounded by three quarter great circles |
+| vertex with two selected edges (one touched loop) | LF4 as today | two cylinders meeting along an `Ellipse3` |
+
+**Pre-pass.** Route V's axis split, `cornerTriad` and the partial routes run
+first and keep their results and roles; a box's twelve edges stay route V's.
+Where `AdmitLoops` or `SplitVertexBlend` would return SL1 for complete loops
+that cannot be partitioned (`breploop.LoopSplitError`), `brepLoopRoute` runs
+the network pre-pass for a symmetric `Fillet`:
+
+1. Every straight swept wall holding a selected edge as a side line is
+   restated as its planar rectangle (`breprecord.RestateWalls`, brep-modify
+   §5.2). A touched wall then holds its loop; a wall at a sphere vertex holds
+   the edge along its sweep as a loop segment. Walls holding only selected
+   rims stay swept and read (sw). A wall that does not restate (curved,
+   oblique, split or level-displaced) returns the original SL1.
+2. The edges are matched again on the restated record, and
+   `Selection.AdmitNetwork` admits complete loops with sharing allowed. A
+   selection whose touched loops share no edge returns the original SL1 text.
+3. LB3–LB6 per loop, LB7, roles, LB5, the rewrite, the build and the
+   positive-volume check run as for any route L call.
+
+A wall an earlier band trimmed may be restated: band side edges are found by
+their canonical `CurveKey`, which restatement keeps, and a wall whose level
+the earlier band displaced does not restate.
+
+**Roles.** A shared edge has one cylinder: the lower-index face's band owns
+the walk (`WalkOwn`); the other band's walk is a guest (`WalkGuest`), whose
+cap contour is still offset by `r` but which builds no patch and trims
+nothing. The owner's side contact edge is the guest face's cap-contour
+segment. At a sphere vertex the lowest-index touched face's corner is
+`CornerSphere` and builds the octant over a virtual side arc of radius `r`;
+the band owning the third edge (the edge normal to the owner's face) is
+`CornerSphereEnd` and ends that edge's cylinder on the octant's side arc; any
+other touched band there is `CornerCovered` and builds nothing. Ownership
+changes only which `filletLoop(f,l,p)` role a patch carries.
+
+**Junctions.** The octant's side arc is a band junction
+(`breprecord.BandJunction`, kind `JunctionSphere`): one `Arc3` about `c_v`,
+minted once before any band attaches, bounded by two band patches. Its mesh
+stations are shared by both bands.
+
+**Rewrite.** A segment whose beside face is touched is neither trimmed nor
+moved; the touched face's region is its own cap contour. A corner of an
+untouched (pl) wall claimed by two network bands at a sphere vertex becomes
+one blend whose feet are the corner plus both axis offsets, exactly.
+
+**Measurement.** Part L §5.9. **Mesh.** Each band's rings as Part L §7.1; a
+guest walk has no strip and the touched face's contour takes the owner
+patch's side-ring samples; junction stations are placed once and referenced
+by both bands, the end band's ring count raised to the side band's when
+smaller.
+
+### 7. Earlier band arcs as walls
+
+A partial fillet band (§2) ends each walk on a terminal arc in the planar face
+`P` beside the chain's end. A later loop fillet may select that arc in `P`'s
+loop. The face beside it is the earlier band's straight-walk cylinder, swept
+along `P`'s normal, so the later band reads it as a wall: class (bt) of
+Table LB's LB3.
+
+Route L matches such an arc through the earlier band's open terminal use
+(`State.MatchedOpen`); the record edge match stays unmatched, so every other
+reader of the match is unchanged. A (bt) segment of band `bt`, terminal `k`,
+is admitted only when all hold, else SL6:
+
+1. `bt` is a partial fillet band that removes material (`σ = −1`);
+2. its terminal walk is straight and its recorded ends differ only along
+   `P`'s normal;
+3. the segment is an arc of radius exactly `bt`'s `Dc`, centred exactly on the
+   walk's offset axis;
+4. the walk's other end is an LF5/LF9 meridian or another terminal, at a
+   recorded distance `H > 0` along `P`'s normal;
+5. the terminal has not been shifted.
+
+The later band then moves that terminal into the body by `r`: the earlier
+patch is the same cylinder cut by a plane normal to its axis
+(`BandTerminal.Shift`), and the shifted end is a band junction (kind
+`JunctionTerminal`) of the earlier band's radius, bounded by the earlier
+patch and the later band's side. No record face changes for a (bt) segment.
+The earlier strip term is unchanged, and the later strip lies on the material
+side of the earlier cylinder, so the two add. `FilletRestored` undoes bands
+last to first, so the earlier band's snapshot of `P` wins.
+
+### 8. Loop network fixtures
+
+Box 40×20×20 at the origin, `r = 2` unless stated. `V` is the closed form;
+OpenCascade's simultaneous fillet agrees within 4·10⁻¹⁰ mm³ except F6.
+
+| Fixture | Selection | `V` |
+|---|---|---|
+| F1 | loops of `z = 0` and `y = 0` | `45856/3 + 524π/3` |
+| F1′ | F1 at `r = 2.54` | `697709782/46875 + (203015723/750000)π` |
+| F2 | loops of `x = 0`, `y = 0`, `z = 0` | `15144 + 628π/3` |
+| F3 | all six loops | `14848 + 848π/3` (route V) |
+| F4 | R5 on the three edges at `(40, 20, 20)`, then F2's loops | `13474 + 7181π/12 + 9π²/2` |
+| F5 | R5 on the five edges off faces `y = 0`, `z = 0`, then F1's loops | `12892 + 4369π/6 + 6π²` |
+| F6 | L prism `(0,0),(40,0),(40,10),(15,10),(15,30),(0,30)` × `z ∈ [0, 20]`, loops of `z = 0` and `y = 0` | `39656/3 + 562π/3 + π²` |
+| F7 | cube 20³, loops of `x = 0`, `y = 0`, `z = 0` | `7384 + 448π/3` |
+| T10 | the box with an R5 plan corner at `(40, 20)` and its top chain at R5, then the loop of `y = 0` | `13850 + 6221π/12 + 3π²/2` |
+
+F6 differs from OpenCascade by 0.16459 mm³ at its LF6 reflex corner, as the
+`z = 0` loop alone does; the network terms agree. Refusals, each leaving the
+receiver live: a `Chamfer` of F1's loops and F1's loops with one more vertical
+edge → SL1; an `Asymmetric` F1 → reach SX16; the L prism's bottom loop with its
+inner `x = 15` wall loop → SL2; F1 on a 40×20×4 box → SX6; an earlier chamfer
+chain's terminal, a second later band on a shifted terminal, and an earlier
+walk whose far end is LF4 → SL6.
 
 ## Part A — Edge blend variants
 
