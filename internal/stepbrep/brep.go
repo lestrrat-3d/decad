@@ -517,6 +517,9 @@ func (r *reader) ring(boundValue stepread.Value) (ring []r3.Vec, outer bool, err
 	if err != nil {
 		return nil, false, err
 	}
+	if (loop.Name == "EDGE_LOOP" || loop.Name == "POLY_LOOP") && len(loop.Params) < 2 {
+		return nil, false, fmt.Errorf("%w: %s #%d lists nothing", ErrMalformed, loop.Name, loop.ID)
+	}
 	switch loop.Name {
 	case "EDGE_LOOP":
 		edges, _ := loop.Params[1].(stepread.List)
