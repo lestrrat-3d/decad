@@ -3325,3 +3325,5 @@
 14	0.00	TestSectionOutlineRegionsOfADrilledPlate
 14	0.00	TestSectionOutlineRegionsRefusals
 14	0.00	TestBrepLoopNetworkThreeFaces
+14	0.00	TestBrepLoopNetworkTerminalWall
+14	0.00	TestBrepLoopNetworkTerminalSphere

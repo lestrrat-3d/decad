@@ -144,7 +144,9 @@ func (bp Payload) networkMass(btopo *Topology) (bandMass, error) {
 		setback = &s
 	}
 	if setback == nil {
-		return bandMass{}, fmt.Errorf(`%w: a loop network has no band`, decaderr.ErrUnsupported)
+		// Only shifted terminals: their strips are the receiver's, and there
+		// is no shared edge or sphere vertex to correct (Part V §7).
+		return zeroBandMass(), nil
 	}
 	terms, err := bp.NetworkTerms(btopo)
 	if err != nil {

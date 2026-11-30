@@ -5,6 +5,7 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
@@ -82,6 +83,10 @@ func PatchArea(p Piece, r Interval) Interval {
 	case Cylinder:
 		ksum := proofbound.IntervalAdd(p.Kappa0, p.Kappa1)
 		length := proofbound.IntervalSub(p.Length, proofbound.IntervalScale(r, big.NewRat(p.cuts(), 1)))
+		if p.Short0 != 0 || p.Short1 != 0 {
+			short := point(new(big.Rat).Add(proofarith.FloatRat(p.Short0), proofarith.FloatRat(p.Short1)))
+			length = proofbound.IntervalSub(length, proofbound.IntervalWiden(short, proofarith.FloatRat(p.ShortDelta)))
+		}
 		return mul(r, proofbound.IntervalSub(mul(length, halfPi), mul(ksum, rq)))
 	case SphereOctant:
 		return mul(halfPi, mul(r, r))

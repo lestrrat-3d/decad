@@ -794,7 +794,7 @@ func networkCaps(ctx context.Context, alloc topo.Alloc, bp Payload, embeds []bre
 	}
 	for bi, b := range bp.LoopBands {
 		for i := range b.Walks {
-			if b.WalkRole(i) != WalkOwn || open.side[bi][i].Edge != nil {
+			if b.WalkRole(i) != WalkOwn || open.side[bi][i].Edge != nil || bp.junctionWalk(bi, i) {
 				continue
 			}
 			g, j, ok, err := bp.guestTwin(embeds, bi, i, walkOf)
@@ -815,6 +815,14 @@ func networkCaps(ctx context.Context, alloc topo.Alloc, bp Payload, embeds []bre
 		}
 	}
 	for ji, jn := range bp.Junctions {
+		if jn.Kind == JunctionTerminal {
+			edge, err := terminalJunction(alloc, bp, embeds, jn, open, work)
+			if err != nil {
+				return err
+			}
+			open.junction[ji] = edge
+			continue
+		}
 		edge, err := sphereJunction(alloc, bp, jn, reads, walls, open)
 		if err != nil {
 			return err
@@ -822,6 +830,94 @@ func networkCaps(ctx context.Context, alloc topo.Alloc, bp Payload, embeds []bre
 		open.junction[ji] = edge
 	}
 	return nil
+}
+
+// terminalJunction mints terminal junction j (agent-docs/modify-design.md
+// Part V §7): the earlier partial band's terminal moved the later band's
+// radius into the body, a quarter circle of the earlier band's radius about
+// its walk's axis at the moved level, in the plane normal to the walk, from
+// the earlier band's cap contour end to its side contour end there. Both ends
+// are the earlier band's contour edges' vertices, which the record's trims
+// already placed. It becomes the earlier band's terminal edge, which its walk
+// patch ends on, and the later band's side contact edge along the walk the
+// earlier terminal arc was, oriented along that walk.
+func terminalJunction(alloc topo.Alloc, bp Payload, embeds []brepgeom.Embed, j BandJunction,
+	open openSet, work *freeform.FreeformWork) (*topo.Edge, error) {
+	eb := bp.LoopBands[j.End.Band]
+	t := eb.Terminals[j.End.Terminal]
+	walkOf := func(seg sectionrecord.CurveSegment) (survey2d.SegmentWalk, error) {
+		return boundarywalk.WalkOf(seg, work)
+	}
+	if eb.Selected == nil || !eb.Selected[t.Walk] || eb.CapWalk[t.Walk] < 0 {
+		return nil, fmt.Errorf(`%w: loop band %d's shifted terminal is on no selected straight walk`, decaderr.ErrUnsupported, j.End.Band)
+	}
+	capE := open.capBySeg[j.End.Band][eb.CapWalk[t.Walk]]
+	si := 0
+	for i := range t.Walk {
+		if eb.Selected[i] {
+			si++
+		}
+	}
+	if capE == nil || si >= len(open.side[j.End.Band]) || open.side[j.End.Band][si].Edge == nil {
+		return nil, fmt.Errorf(`%w: loop band %d's shifted terminal has no contour edges`, decaderr.ErrUnsupported, j.End.Band)
+	}
+	sideE := open.side[j.End.Band][si].Edge
+	w, err := walkOf(eb.Orig.Segments[t.Walk])
+	if err != nil {
+		return nil, err
+	}
+	end, err := bp.terminalEnd(embeds, eb, t, w)
+	if err != nil {
+		return nil, err
+	}
+	a, b := capE.Start, sideE.Start
+	if end == 1 {
+		a, b = capE.End, sideE.End
+	}
+	f := bp.Faces[eb.Face]
+	pl := f.View(bp.Xform)
+	tu, tv := walkTangent(survey2d.SideWalk{SegmentWalk: w})
+	inward, err := lineInward(w)
+	if err != nil {
+		return nil, err
+	}
+	r := eb.Setback.Dc
+	at := [2]float64{w.StartU + t.Shift*tu, w.StartV + t.Shift*tv}
+	if end == 1 {
+		at = [2]float64{w.EndU - t.Shift*tu, w.EndV - t.Shift*tv}
+	}
+	sideZ, _ := eb.SideLevel(f)
+	centre := pl.Point(at[0]+r*inward[0], at[1]+r*inward[1], sideZ)
+	da, db := a.Position.Sub(centre), b.Position.Sub(centre)
+	const reach = 1e-6
+	if math.Abs(da.Len()-r) > reach || math.Abs(db.Len()-r) > reach {
+		return nil, fmt.Errorf(`%w: loop band %d's shifted terminal does not end the radius from its centre`, decaderr.ErrUnsupported, j.End.Band)
+	}
+	axis := pl.Dir(tu, tv, 0)
+	if da.Cross(db).Dot(axis) < 0 {
+		axis = axis.Scale(-1)
+	}
+	rIv, err := filletband.RadiusInterval(r, eb.Setback.DcDelta)
+	if err != nil {
+		return nil, err
+	}
+	length, bound := heldOf(filletband.MeridianLength(rIv))
+	edge := topobuild.NewEdge(alloc, topo.Edge{Convex: eb.Sigma < 0, Length: length, LengthBound: bound,
+		Curve: surfacegeom.Arc3{Center: centre, Axis: axis, Radius: units.Millimeters(r)}, Start: a, End: b})
+	open.terminal[j.End.Band][t] = edge
+	// The later band's walk there runs from one end of the junction to the
+	// other; its side contact coedge follows it.
+	lb := bp.LoopBands[j.Side.Band]
+	lw, err := walkOf(lb.Orig.Segments[j.Side.Walk])
+	if err != nil {
+		return nil, err
+	}
+	lf := bp.Faces[lb.Face]
+	lSide, _ := lb.SideLevel(lf)
+	start := lf.View(bp.Xform).Point(lw.StartU, lw.StartV, lSide)
+	forward := start.Sub(a.Position).Len() < start.Sub(b.Position).Len()
+	open.side[j.Side.Band][j.Side.Walk] = topo.CoEdge{Edge: edge, Forward: forward}
+	return edge, nil
 }
 
 // guestTwin is the band and walk of the guest walk on the same edge as band
@@ -937,4 +1033,15 @@ func (b LoopBand) patchPieces(fr FilletLoopRead) ([]filletband.Piece, error) {
 		own[i], corners[i] = b.WalkRole(i) == WalkOwn, uint8(b.CornerRole(i))
 	}
 	return fr.Loop.PiecesNetwork(own, corners)
+}
+
+// junctionWalk reports whether walk i of band bi runs along a terminal
+// junction: its side contact edge is the junction (Part V §7).
+func (bp Payload) junctionWalk(bi, i int) bool {
+	for _, j := range bp.Junctions {
+		if j.Kind == JunctionTerminal && j.Side.Band == bi && j.Side.Walk == i {
+			return true
+		}
+	}
+	return false
 }

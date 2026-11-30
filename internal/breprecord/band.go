@@ -639,18 +639,7 @@ func openEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 	if len(bp.Junctions) > 0 {
 		out.junction = make([]*topo.Edge, len(bp.Junctions))
 	}
-	for _, j := range bp.Junctions {
-		if j.Kind != JunctionSphere {
-			return openSet{}, fmt.Errorf(`%w: the brep body build does not build a shifted band terminal (agent-docs/modify-design.md Part V §7)`, decaderr.ErrUnsupported)
-		}
-	}
-	for _, b := range bp.LoopBands {
-		for _, t := range b.Terminals {
-			if t.Shift > 0 {
-				return openSet{}, fmt.Errorf(`%w: the brep body build does not build a shifted band terminal (agent-docs/modify-design.md Part V §7)`, decaderr.ErrUnsupported)
-			}
-		}
-	}
+	network := bp.HasNetwork()
 	openAt := map[brepgeom.EdgeKey]int{}
 	for _, ui := range btopo.Open {
 		openAt[btopo.Uses[ui].Key] = ui
@@ -724,10 +713,12 @@ func openEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 			}
 			sw := w.SegmentWalk
 			key, ccw := brepgeom.CurveKey(e, sw, sideZ)
-			if b.Walks != nil {
+			if network {
 				// A loop network walk keeps its place in the side contour: a
-				// guest walk holds none, and a walk beside a touched face
-				// takes that face's cap contour edge (Part V §6).
+				// guest walk holds none, a walk beside a touched face takes
+				// that face's cap contour edge and a junction walk its
+				// junction, and a walk at a sphere corner or a shifted
+				// terminal is cut back (Part V §6–§7).
 				if b.WalkRole(i) == WalkGuest {
 					out.side[bi] = append(out.side[bi], topo.CoEdge{})
 					continue
@@ -780,6 +771,10 @@ func openEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 			out.terminal[bi] = map[BandTerminal]*topo.Edge{}
 		}
 		for _, t := range b.Terminals {
+			if t.Shift > 0 {
+				// A shifted terminal is a junction, minted with the others.
+				continue
+			}
 			ui := -1
 			for _, candidate := range btopo.FaceUses[t.Face] {
 				u := btopo.Uses[candidate]

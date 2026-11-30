@@ -58,6 +58,9 @@ type Band struct {
 	// network is a loop network band's layout beyond its columns
 	// (network.go), nil for every other band.
 	network *network
+	// terminalCols maps a partial band's shifted terminal to its column,
+	// whose rings a later band's side samples take (Part V §7).
+	terminalCols map[int]int
 	// curved marks LF8 seams at the start of each walk. Their interior ring
 	// positions follow offset-carrier intersections instead of affine ends.
 	curved []bool
@@ -85,17 +88,11 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 	if len(bp.LoopBands) == 0 && bp.BossShell == nil && bp.PocketShell == nil {
 		return nil, nil, nil
 	}
-	shifted := false
+	junctionBand := map[int]struct{}{}
 	for _, j := range bp.Junctions {
-		shifted = shifted || j.Kind != breprecord.JunctionSphere
-	}
-	for _, b := range bp.LoopBands {
-		for _, t := range b.Terminals {
-			shifted = shifted || t.Shift > 0
+		if j.Kind == breprecord.JunctionTerminal {
+			junctionBand[j.Side.Band] = struct{}{}
 		}
-	}
-	if shifted {
-		return nil, nil, fmt.Errorf(`%w: the brep band tessellator does not mesh a shifted band terminal (agent-docs/modify-design.md Part V §7)`, decaderr.ErrUnsupported)
 	}
 	openAt := map[brepgeom.EdgeKey]int{}
 	for _, ui := range btopo.Open {
@@ -111,10 +108,19 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 		}
 		f := bp.Faces[b.Face]
 		cbp := b.TessView(f, bp.Xform)
-		if b.Walks != nil {
+		if _, ok := junctionBand[bi]; b.Walks != nil || ok {
 			bc, err := chordNetwork(ctx, bp, btopo, bi, chord)
 			if err != nil {
 				return nil, nil, err
+			}
+			for _, w := range bc.network.imposed {
+				if prior, ok := imposed[w.face]; ok {
+					if len(prior.Samples) != len(w.samples.Samples) {
+						return nil, nil, fmt.Errorf(`%w: two bands chord the wall of face %d at different counts`, decaderr.ErrUnsupported, w.face)
+					}
+					continue
+				}
+				imposed[w.face] = w.samples
 			}
 			bands[bi] = bc
 			continue
@@ -124,6 +130,9 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 			var err error
 			if b.Kind == breprecord.BandFillet {
 				bc, err = chordPartialFillet(ctx, b, f, cbp, chord)
+				if err == nil {
+					err = bc.shiftTerminals(bp, btopo)
+				}
 			} else {
 				bc, err = chordPartialChamfer(ctx, b, f, cbp, chord)
 			}

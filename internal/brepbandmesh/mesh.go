@@ -32,7 +32,15 @@ func Place(bands []Band, btopo *breprecord.Topology,
 	for bi := range bands {
 		bc := &bands[bi]
 		e := btopo.Embeds[bc.band.Face]
-		bc.place(e, addVertex)
+		if bc.network != nil {
+			override, err := bc.network.sideOverride(bands, bc.partial, e, bc.sideZ, btopo)
+			if err != nil {
+				return nil, nil, err
+			}
+			bc.placePartialWith(e, addVertex, override)
+		} else {
+			bc.place(e, addVertex)
+		}
 		switch {
 		case bc.network != nil:
 			if err := bc.placeNetworkRings(bands, e, addVertex); err != nil {
@@ -76,6 +84,12 @@ func (bc *Band) place(e brepgeom.Embed, addVertex func([3]float64, proofbound.Wa
 
 // placePartial adds a selected band's side and cap vertices column by column.
 func (bc *Band) placePartial(e brepgeom.Embed, addVertex func([3]float64, proofbound.WalkEndBound) int) {
+	bc.placePartialWith(e, addVertex, nil)
+}
+
+// placePartialWith is placePartial with some side samples given as vertices
+// another band already placed (override, by column).
+func (bc *Band) placePartialWith(e brepgeom.Embed, addVertex func([3]float64, proofbound.WalkEndBound) int, override map[int]int) {
 	for ci, col := range bc.partial.Columns {
 		s, c := col.Side, col.Cap
 		side := e.Canon(s.U, s.V, bc.sideZ)
@@ -86,7 +100,11 @@ func (bc *Band) placePartial(e brepgeom.Embed, addVertex func([3]float64, proofb
 				side = canon
 			}
 		}
-		bc.sideV = append(bc.sideV, addVertex(side, col.SideBound))
+		if vi, ok := override[ci]; ok {
+			bc.sideV = append(bc.sideV, vi)
+		} else {
+			bc.sideV = append(bc.sideV, addVertex(side, col.SideBound))
+		}
 		bc.capV = append(bc.capV, addVertex(e.Canon(c.U, c.V, bc.face.Z0), col.CapBound))
 	}
 }
@@ -110,6 +128,14 @@ func (bc *Band) partialOpenPolys(btopo *breprecord.Topology, canon [][3]float64)
 		// walk has a cap contour segment.
 		band.CapWalk, band.Terminals = bc.network.capWalk, nil
 	}
+	// A shifted terminal is a junction, on no record face (Part V §7).
+	var kept []breprecord.BandTerminal
+	for _, t := range band.Terminals {
+		if !(t.Shift > 0) {
+			kept = append(kept, t)
+		}
+	}
+	band.Terminals = kept
 	return brepfilletmesh.OpenPolys(bc.partial, band, btopo, canon, bc.sideZ, ringV)
 }
 

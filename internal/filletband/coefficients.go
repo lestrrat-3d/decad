@@ -61,7 +61,10 @@ const (
 // end cut back the radius short at a sphere corner, its end rate zero there;
 // a sphere octant (SphereOctant) states its corner Vertex and, in Tau and Nu,
 // the inward unit normals of the walk arriving at the corner and the walk
-// leaving it: the ball centre is Vertex + r·(Tau + Nu).
+// leaving it: the ball centre is Vertex + r·(Tau + Nu). Short0 and Short1 cut
+// a straight end back by a length within ShortDelta: a partial band's
+// terminal a later loop fillet moved into the body (Part V §7). Only patch
+// areas read them; extents keep the uncut walk, which encloses the cut one.
 type Piece struct {
 	Kind           PieceKind
 	Walk, Corner   int
@@ -74,6 +77,8 @@ type Piece struct {
 	Start, Center  Point
 	Vertex         Point
 	Cut0, Cut1     bool
+	Short0, Short1 float64
+	ShortDelta     float64
 	Coefficients   Coefficients
 }
 

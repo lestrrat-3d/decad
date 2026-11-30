@@ -84,6 +84,11 @@ func (r *State) ClassifyNetwork(sels []Sel) (*Network, error) {
 	}
 	for si, sel := range sels {
 		for k, ui := range loops[si].uses {
+			if r.Topology.EdgeOf[ui] < 0 {
+				// A (bt) segment, an earlier band's terminal arc, is shared
+				// with no touched loop (Part V §7).
+				continue
+			}
 			pu := r.Topology.Uses[r.partner(ui)]
 			if _, ok := byLoop[[2]int{pu.Face, pu.Loop}]; pu.Part != brepgeom.LoopSeg || !ok {
 				continue
