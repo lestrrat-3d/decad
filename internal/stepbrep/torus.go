@@ -295,6 +295,16 @@ func (r *reader) torusRows(f stepread.Entity, t torusGeom, edges []walkedEdge, k
 	if total > float64(r.limit-len(r.tris)) {
 		return nil, fmt.Errorf("%w: more than %d triangles", ErrTooLarge, r.limit)
 	}
+	// Rows 0 and m copy the boundary points loopEdges charged, and so do the two
+	// ends of each row between, which are meridian points. Only those rows'
+	// inner points are new.
+	interior := 0
+	for k := 1; k < m; k++ {
+		interior += steps[k] - 1
+	}
+	if err := r.charge(interior); err != nil {
+		return nil, err
+	}
 	rows := make([][]rowPoint, m+1)
 	rows[0] = edgeRow(a, deltaA)
 	switch {

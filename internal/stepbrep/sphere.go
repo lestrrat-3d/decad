@@ -57,6 +57,9 @@ func (r *reader) sphereFace(f, surface stepread.Entity, flipped bool) error {
 	}
 	var edges []walkedEdge
 	if loop.Name == "EDGE_LOOP" {
+		// loopEdges walks the bound ring has just walked and charges the same
+		// points again, so the face's boundary counts once.
+		r.facePoints -= len(ring)
 		if edges, err = r.loopEdges(bounds[0]); err != nil {
 			return err
 		}
@@ -139,6 +142,9 @@ func (r *reader) sphereFace(f, surface stepread.Entity, flipped bool) error {
 	if 2*float64(levels)*float64(len(ring)) > float64(r.limit-len(r.tris)) {
 		return fmt.Errorf("%w: more than %d triangles", ErrTooLarge, r.limit)
 	}
+	if err := r.charge((levels - 1) * len(ring)); err != nil {
+		return err
+	}
 	// rings[k] is the ring at polar angle theta·(levels−k)/levels, rings[0] the boundary.
 	rings := make([][]r3.Vec, levels)
 	rings[0] = ring
@@ -218,6 +224,9 @@ func (r *reader) wholeSphere(centre r3.Vec, radius float64, vertex r3.Vec, outwa
 		return fmt.Errorf("%w: more than %d triangles", ErrTooLarge, r.limit)
 	}
 	rows, cols := int(m), int(n)
+	if err := r.charge((rows - 1) * cols); err != nil {
+		return err
+	}
 	rings := make([][]r3.Vec, rows-1)
 	for k := 1; k < rows; k++ {
 		psi := float64(k) * math.Pi / float64(rows)
