@@ -21,9 +21,9 @@ import (
 // about it or by ellipses); a cone is a full wall (two one-circle loops whose
 // starts share a meridian) or a patch of arcs about its axis and generator
 // lines (supportsAnalyticConePatch); a sphere is a patch of great-circle arcs
-// (supportsAnalyticSpherePatch); every vertex of a cone or sphere patch is
-// Exact (loopVerticesExact); a torus is a whole turn (two one-circle loops
-// whose starts share an azimuth), a patch of parallel and meridian arcs, or a
+// or one great Circle3 cap (supportsAnalyticSpherePatch); every vertex of a
+// cone or sphere patch is Exact (loopVerticesExact); a torus is a whole turn
+// (two one-circle loops whose starts share an azimuth), a patch of parallel and meridian arcs, or a
 // horn torus's three-edge patch closing on its axis at an Exact apex vertex
 // (supportsAnalyticTorus). Every patch's walk must follow from its
 // neighbours' (patchWalks). A face whose tag departs from its surface by a
