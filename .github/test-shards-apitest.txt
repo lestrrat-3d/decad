@@ -3308,3 +3308,9 @@
 14	0.00	TestReadSTEPReadsClosedAtCoarseChords
 14	0.00	TestWithChordToleranceRefusesBadTolerances
 14	0.00	TestReadSTLChecksAndIgnoresTheChord
+14	0.00	TestReadSTEPAssemblyRoundTripsSTEPItems
+14	0.00	TestReadSTEPAssemblyPlacesTheBox
+14	0.00	TestReadSTEPAssemblyReadsAHandWrittenAssembly
+14	0.00	TestReadSTEPAssemblyReadsASingleBody
+14	0.00	TestReadSTEPAssemblySharesTheTriangleBudget
+14	0.00	TestReadSTEPAssemblyRefusesArguments

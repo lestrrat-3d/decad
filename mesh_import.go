@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/igesread"
 	"github.com/lestrrat-3d/decad/internal/meshparse"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/stepasm"
 	"github.com/lestrrat-3d/decad/internal/stepbrep"
 	"github.com/lestrrat-3d/decad/internal/stepread"
 	"github.com/lestrrat-3d/units"
@@ -55,7 +56,7 @@ func WithMaxMeshBytes(n int64) MeshImportOption {
 }
 
 // WithChordTolerance sets how far a circular edge read from STEP may lie from
-// the polygon that stands for it ([ReadSTEP]). The default
+// the polygon that stands for it ([ReadSTEP], [ReadSTEPAssembly]). The default
 // is 0.01 mm. Every CIRCLE edge's polygon lies within the chord of its arc, and
 // a sphere or torus grid within about twice the chord; this is not a proven
 // bound, and a [MeshBody] carries none. A file without curves reads exactly, so
@@ -266,6 +267,24 @@ func ReadSTEP(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 	if err != nil {
 		return nil, err
 	}
+	model, err := readSTEPModel(ctx, r, l)
+	if err != nil {
+		return nil, err
+	}
+	mesh, err := stepbrep.ReadAtTolerance(model, l.Triangles, stepChord(l))
+	if err != nil {
+		return nil, stepReadError(err)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return NewMeshBody(ctx, mesh.Vertices, mesh.Triangles)
+}
+
+// readSTEPModel reads and parses a STEP file under the byte limit, checking ctx
+// once the bytes are in. It is root-side because it turns meshLimits output and
+// parse errors into the root's sentinels (ErrMeshTooLarge, ErrMalformedMesh).
+func readSTEPModel(ctx context.Context, r io.Reader, l meshparse.Limits) (*stepread.Model, error) {
 	data, err := io.ReadAll(io.LimitReader(r, l.Bytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("STEP read failed: %w", err)
@@ -280,21 +299,27 @@ func ReadSTEP(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrMalformedMesh, err)
 	}
-	chord := l.Chord
-	if chord == 0 {
-		chord = stepbrep.DefaultChord
+	return model, nil
+}
+
+// stepChord is the call's chord in millimetres, stepbrep.DefaultChord unless
+// WithChordTolerance set one.
+func stepChord(l meshparse.Limits) float64 {
+	if l.Chord == 0 {
+		return stepbrep.DefaultChord
 	}
-	mesh, err := stepbrep.ReadAtTolerance(model, l.Triangles, chord)
+	return l.Chord
+}
+
+// stepReadError maps the STEP readers' internal errors onto the root's
+// sentinels: too large is ErrMeshTooLarge, malformed is ErrMalformedMesh, and
+// anything else (ErrUnsupported among it) passes through.
+func stepReadError(err error) error {
 	switch {
 	case errors.Is(err, stepbrep.ErrTooLarge):
-		return nil, fmt.Errorf("%w: %s", ErrMeshTooLarge, err)
-	case errors.Is(err, stepbrep.ErrMalformed):
-		return nil, fmt.Errorf("%w: %s", ErrMalformedMesh, err)
-	case err != nil:
-		return nil, err
+		return fmt.Errorf("%w: %s", ErrMeshTooLarge, err)
+	case errors.Is(err, stepbrep.ErrMalformed), errors.Is(err, stepasm.ErrMalformed), errors.Is(err, stepread.ErrMalformed):
+		return fmt.Errorf("%w: %s", ErrMalformedMesh, err)
 	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	return NewMeshBody(ctx, mesh.Vertices, mesh.Triangles)
+	return err
 }
