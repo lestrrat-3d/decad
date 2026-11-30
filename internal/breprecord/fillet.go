@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
@@ -457,6 +458,11 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 // and section displacements are kept as the rewritten record states them,
 // which is never less than the receiver's. A record with no fillet band
 // returns its faces unchanged.
+//
+// Bands are undone last to first. A partial band restores the faces it
+// rewrote from the snapshot it took before every later band, so a later band
+// that rewrote one of those faces must be undone first, or its own restore
+// would overwrite the snapshot (Part V §7).
 func (bp Payload) FilletRestored(btopo *Topology) ([]Face, error) {
 	out := bp.Faces
 	if !bp.HasFilletBand() {
@@ -476,7 +482,7 @@ func (bp Payload) FilletRestored(btopo *Topology) ([]Face, error) {
 		return &region
 	}
 	work := freeform.NewFreeformWork()
-	for bi, b := range bp.LoopBands {
+	for bi, b := range slices.Backward(bp.LoopBands) {
 		if b.Kind != BandFillet {
 			continue
 		}

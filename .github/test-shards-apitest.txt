@@ -3299,3 +3299,4 @@
 14	0.00	TestReadSTEPReadsAnInsideOutSphericalOctant
 14	0.00	TestReadSTEPRefusesTheComplementOfASphericalOctant
 14	0.00	TestReadSTEPReadsARotatedTorusRing
+14	0.00	TestLayeredFilletRestore
