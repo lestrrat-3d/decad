@@ -5,7 +5,9 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
+	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/filletband"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -28,6 +30,13 @@ func measureBody(ctx context.Context, bp Payload, btopo *Topology, body *topo.Bo
 	restored, err := bp.FilletRestored(btopo)
 	if err != nil {
 		return err
+	}
+	if bp.HasNetwork() {
+		net, err := bp.networkMass(btopo)
+		if err != nil {
+			return err
+		}
+		bands.add(net)
 	}
 	readings, err := brepgeom.IntegrateFaces(ctx, len(bp.Faces), func(fi int) (brepgeom.FaceMeasure, error) {
 		f, rf := bp.Faces[fi], restored[fi]
@@ -116,4 +125,42 @@ func (bp Payload) ExtentAlong(g r3.Vec) (float64, float64, float64, error) {
 		return 0, 0, 0, fmt.Errorf(`%w: a through-all stop cannot use a brep body with a proven section displacement`, decaderr.ErrUnsupported)
 	}
 	return brepgeom.ExtentAlong(context.Background(), len(bp.Faces)+len(bp.LoopBands), g, bp.ExtentAt)
+}
+
+// networkMass is the loop network's own terms in the body's sums
+// (agent-docs/modify-design.md Part L §5.9): each shared edge's wedge added
+// back and each sphere vertex's correction removed, at the network bands'
+// one radius.
+func (bp Payload) networkMass(btopo *Topology) (bandMass, error) {
+	var setback *capblend.Setback
+	for _, b := range bp.LoopBands {
+		if b.Walks == nil {
+			continue
+		}
+		if setback != nil && *setback != b.Setback {
+			return bandMass{}, fmt.Errorf(`%w: a loop network's bands do not share one radius`, decaderr.ErrUnsupported)
+		}
+		s := b.Setback
+		setback = &s
+	}
+	if setback == nil {
+		// Only shifted terminals: their strips are the receiver's, and there
+		// is no shared edge or sphere vertex to correct (Part V §7).
+		return zeroBandMass(), nil
+	}
+	terms, err := bp.NetworkTerms(btopo)
+	if err != nil {
+		return bandMass{}, err
+	}
+	rIv, err := filletband.RadiusInterval(setback.Dc, setback.DcDelta)
+	if err != nil {
+		return bandMass{}, err
+	}
+	m, err := filletband.NetworkMass(terms, rIv)
+	if err != nil {
+		return bandMass{}, err
+	}
+	out := zeroBandMass()
+	out.vol3, out.moments = m.Volume3, m.Moments
+	return out, nil
 }

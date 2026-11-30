@@ -3,15 +3,20 @@ package breprecord
 import (
 	"context"
 	"fmt"
+	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/filletband"
+	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/prismshell"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
@@ -113,8 +118,12 @@ type Payload struct {
 	// zero for every other record.
 	CarrierCharge float64
 	LoopBands     []LoopBand
-	BossShell     *prismshell.BossShellBand
-	PocketShell   *prismshell.PocketShellBand
+	// Junctions are the edges two band patches share, each minted once at
+	// body build (agent-docs/modify-design.md Part V §6–§7); nil outside a
+	// loop network.
+	Junctions   []BandJunction
+	BossShell   *prismshell.BossShellBand
+	PocketShell *prismshell.PocketShellBand
 	// loopPatches is each band's patch geometry, beside its role
 	// chamferLoop(f,l,p), in band order, nil for a fillet band, whose
 	// patches the readers take from the band record and the body's faces
@@ -283,4 +292,123 @@ func (bp Payload) PrismFaceRecords() []brepgeom.PrismRectFace {
 		faces[i] = PrismFaceRecord(f)
 	}
 	return faces
+}
+
+// NetworkTerms reads the record's loop network for its measurement terms
+// (agent-docs/modify-design.md Part L §5.9): one shared edge per guest walk,
+// its ends from the guest band's orig at its face's level, its inward axes
+// the guest face's inward normal and the guest walk's inward normal in that
+// face; and one sphere vertex per sphere junction, at the owner's corner, its
+// inward axes the owner face's inward normal and the two walks' directions
+// away from the corner, each marked touched where a band on the face normal
+// to it has a role at that corner. Every coordinate is exact.
+func (bp Payload) NetworkTerms(btopo *Topology) (filletband.NetworkTerms, error) {
+	work := freeform.NewFreeformWork()
+	walkOf := func(seg sectionrecord.CurveSegment) (survey2d.SegmentWalk, error) {
+		return boundarywalk.WalkOf(seg, work)
+	}
+	var out filletband.NetworkTerms
+	rat := func(c [3]float64) [3]*big.Rat {
+		var q [3]*big.Rat
+		for i, x := range c {
+			q[i] = new(big.Rat).SetFloat64(x)
+		}
+		return q
+	}
+	inwardNormal := func(fi int) [3]int8 {
+		e := btopo.Embeds[fi]
+		var v [3]int8
+		v[e.Axis[2]] = int8(e.Sign[2])
+		if bp.Faces[fi].Outward {
+			v[e.Axis[2]] = -v[e.Axis[2]]
+		}
+		return v
+	}
+	planeDir := func(fi int, d [2]float64) [3]int8 {
+		e := btopo.Embeds[fi]
+		var v [3]int8
+		for i := range 2 {
+			v[e.Axis[i]] = int8(e.Sign[i] * d[i])
+		}
+		return v
+	}
+	for _, b := range bp.LoopBands {
+		for i, role := range b.Walks {
+			if role != WalkGuest {
+				continue
+			}
+			w, err := walkOf(b.Orig.Segments[i])
+			if err != nil {
+				return filletband.NetworkTerms{}, err
+			}
+			in, err := lineInward(w)
+			if err != nil {
+				return filletband.NetworkTerms{}, err
+			}
+			e, z := btopo.Embeds[b.Face], bp.Faces[b.Face].Z0
+			out.Shared = append(out.Shared, filletband.SharedEdge{
+				P: rat(e.Canon(w.StartU, w.StartV, z)), Q: rat(e.Canon(w.EndU, w.EndV, z)),
+				Inward: [2][3]int8{inwardNormal(b.Face), planeDir(b.Face, in)},
+			})
+		}
+	}
+	for _, j := range bp.Junctions {
+		if j.Kind != JunctionSphere {
+			continue
+		}
+		ob := bp.LoopBands[j.Side.Band]
+		k, n := j.Side.Corner, len(ob.Orig.Segments)
+		prev, err := walkOf(ob.Orig.Segments[(k+n-1)%n])
+		if err != nil {
+			return filletband.NetworkTerms{}, err
+		}
+		cur, err := walkOf(ob.Orig.Segments[k])
+		if err != nil {
+			return filletband.NetworkTerms{}, err
+		}
+		e := btopo.Embeds[ob.Face]
+		v := e.Canon(cur.StartU, cur.StartV, bp.Faces[ob.Face].Z0)
+		// LB7's walks lie along axes, so each direction's sign is its unit.
+		unitOf := func(du, dv float64) [2]float64 { return [2]float64{signOf(du), signOf(dv)} }
+		away := [3][3]int8{inwardNormal(ob.Face),
+			planeDir(ob.Face, unitOf(prev.StartU-prev.EndU, prev.StartV-prev.EndV)),
+			planeDir(ob.Face, unitOf(cur.EndU-cur.StartU, cur.EndV-cur.StartV))}
+		sv := filletband.SphereVertex{V: rat(v), Axes: away}
+		for i, axis := range away {
+			ai := -1
+			for c := range 3 {
+				if axis[c] != 0 {
+					ai = c
+				}
+			}
+			for _, b := range bp.LoopBands {
+				if btopo.Embeds[b.Face].Axis[2] != ai || b.Corners == nil {
+					continue
+				}
+				for kk, role := range b.Corners {
+					seg := b.Orig.Segments[kk]
+					sw, err := walkOf(seg)
+					if err != nil {
+						return filletband.NetworkTerms{}, err
+					}
+					if role != CornerPlain && btopo.Embeds[b.Face].Canon(sw.StartU, sw.StartV, bp.Faces[b.Face].Z0) == v {
+						sv.Touched[i] = true
+					}
+				}
+			}
+		}
+		out.Spheres = append(out.Spheres, sv)
+	}
+	return out, nil
+}
+
+// signOf is −1, 0 or +1 by the sign of x.
+func signOf(x float64) float64 {
+	switch {
+	case x > 0:
+		return 1
+	case x < 0:
+		return -1
+	}
+	return 0
 }

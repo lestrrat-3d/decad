@@ -78,6 +78,7 @@ func (s Selection) MatchEdges() error {
 	refView := s.State.Payload.RefView()
 	const tol = 1e-6
 	s.State.Matched = make([]int, len(s.Input.Edges))
+	s.State.MatchedOpen = nil
 	for i, edge := range s.Input.Edges {
 		s.State.Matched[i] = -1
 		for ei, pair := range s.State.Topology.Edges {
@@ -93,6 +94,42 @@ func (s Selection) MatchEdges() error {
 			}
 			s.State.Matched[i] = ei
 		}
+		if s.State.Matched[i] != -1 {
+			continue
+		}
+		// An earlier partial fillet band's terminal arc is open in the
+		// record; it matches its open use, which identifies and admits
+		// nothing, and Matched stays −1 for every other reader
+		// (agent-docs/modify-design.md Part V §7).
+		for _, ui := range s.State.Topology.Open {
+			if err := survey2d.WallBudgetStep(s.State.Budget); err != nil {
+				return err
+			}
+			if _, ok := s.State.terminalOf[ui]; !ok || !edgeMatches(refView, s.State.Topology.Uses[ui], edge, tol) {
+				continue
+			}
+			if s.State.MatchedOpen == nil {
+				s.State.MatchedOpen = map[int]int{}
+			}
+			if _, dup := s.State.MatchedOpen[i]; dup {
+				s.State.MatchedOpen[i] = -2
+				break
+			}
+			s.State.MatchedOpen[i] = ui
+		}
+	}
+	return nil
+}
+
+// Uses is the use pair of ordinal i's record edge, or the one open terminal
+// use it matched (State.MatchedOpen), or nil when it matched neither.
+func (s Selection) Uses(i int) []int {
+	if ei := s.Match(i); ei >= 0 {
+		pair := s.State.Topology.Edges[ei]
+		return pair[:]
+	}
+	if ui, ok := s.State.MatchedOpen[s.Ordinals[i]]; ok && ui >= 0 {
+		return []int{ui}
 	}
 	return nil
 }
@@ -158,20 +195,145 @@ func (s Selection) SingleStraightEdges() bool {
 	return true
 }
 
+// LoopSplitError is the SL1 refusal returned where the selection's complete
+// loops cannot be partitioned today: AdmitLoops' "lies on no loop of a planar
+// face", "the selection covers only part of a loop" and "lies on two selected
+// complete loops ... which share it", and SplitVertexBlend's "lies on two
+// selected complete loops" and "the edges outside the complete loops are not
+// independent straight edges along reference axes". A symmetric Fillet runs
+// the loop network pre-pass there (agent-docs/modify-design.md Part V §6).
+// Error is the refusal's text unchanged, and Unwrap returns it, so
+// errors.Is(err, decaderr.ErrUnsupported) holds.
+type LoopSplitError struct{ Err error }
+
+func (e *LoopSplitError) Error() string { return e.Err.Error() }
+
+func (e *LoopSplitError) Unwrap() error { return e.Err }
+
+// requireMatch refuses an ordinal that matched no record edge and no open
+// terminal, or more than one, with AdmitLoops' SL1 texts.
+func (s Selection) requireMatch(i int) error {
+	open, ok := s.State.MatchedOpen[s.Ordinals[i]]
+	switch ei := s.Match(i); {
+	case ei == -2 || ok && open == -2:
+		return s.refuse(fmt.Sprintf(`%s matches more than one edge of the receiver's face record`, s.describe(i)))
+	case ei == -1 && !ok:
+		return s.refuse(fmt.Sprintf(`%s matches no edge of the receiver's face record`, s.describe(i)))
+	}
+	return nil
+}
+
+func (s Selection) noLoopRefusal(i int) error {
+	return s.refuse(fmt.Sprintf(`%s lies on no loop of a planar face, so it belongs to no complete loop; a %s of loops mixed with single edges needs a corner patch in no reference frame`, s.describe(i), s.State.Kind))
+}
+
+func (s Selection) partLoopRefusal(face int) error {
+	return s.refuse(fmt.Sprintf(`the selection covers only part of a loop of brep face %s; every geometric edge of a complete loop must be selected`, s.State.Payload.Faces[face].Role))
+}
+
+// SideLineWalls lists, ascending, every swept face holding a selected record
+// edge as a side line (use part Side0 or Side1): the walls the loop network
+// pre-pass restates as planes (agent-docs/modify-design.md Part V §6).
+func (s Selection) SideLineWalls() []int {
+	seen := map[int]struct{}{}
+	var out []int
+	for i := range s.Len() {
+		ei := s.Match(i)
+		if ei < 0 {
+			continue
+		}
+		for _, ui := range s.State.Topology.Edges[ei] {
+			u := s.State.Topology.Uses[ui]
+			if u.Part != brepgeom.Side0 && u.Part != brepgeom.Side1 {
+				continue
+			}
+			if _, ok := seen[u.Face]; ok {
+				continue
+			}
+			seen[u.Face] = struct{}{}
+			out = append(out, u.Face)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// AdmitNetwork is LB1 with LB2's sharing half lifted (Table LB's LB7, Part V
+// §6): a touched loop is every planar-face loop all of whose segments are
+// selected, and every selected edge must lie on one, else AdmitLoops' SL1
+// text. Two touched loops may share an edge; a selection whose touched loops
+// share none is no network and refuses SL1. The loops are returned ordered by
+// face index, then loop index, and recorded in State.Touched.
+func (s Selection) AdmitNetwork() ([]Sel, error) {
+	selected := map[[2]int]map[int]struct{}{}
+	loopsOf := make([][][2]int, s.Len())
+	for i := range s.Len() {
+		if err := s.requireMatch(i); err != nil {
+			return nil, err
+		}
+		for _, ui := range s.Uses(i) {
+			u := s.State.Topology.Uses[ui]
+			if u.Part != brepgeom.LoopSeg {
+				continue
+			}
+			fl := [2]int{u.Face, u.Loop}
+			loopsOf[i] = append(loopsOf[i], fl)
+			if selected[fl] == nil {
+				selected[fl] = map[int]struct{}{}
+			}
+			selected[fl][u.Seg] = struct{}{}
+		}
+	}
+	touched := map[[2]int]struct{}{}
+	for fl, segs := range selected {
+		if len(segs) == len(s.State.Topology.Planar[fl[0]][fl[1]]) {
+			touched[fl] = struct{}{}
+		}
+	}
+	shared := false
+	for i := range s.Len() {
+		covering := 0
+		for _, fl := range loopsOf[i] {
+			if _, ok := touched[fl]; ok {
+				covering++
+			}
+		}
+		switch {
+		case len(loopsOf[i]) == 0:
+			return nil, s.noLoopRefusal(i)
+		case covering == 0:
+			return nil, s.partLoopRefusal(loopsOf[i][0][0])
+		case covering > 1:
+			shared = true
+		}
+	}
+	if !shared {
+		return nil, s.refuse(`the selection's complete loops share no edge, so they form no loop network`)
+	}
+	out := make([]Sel, 0, len(touched))
+	for fl := range touched {
+		out = append(out, Sel{Face: fl[0], Loop: fl[1]})
+	}
+	slices.SortFunc(out, func(a, b Sel) int {
+		if a.Face != b.Face {
+			return a.Face - b.Face
+		}
+		return a.Loop - b.Loop
+	})
+	s.State.Touched = touched
+	return out, nil
+}
+
 // AdmitLoops keeps LB1/LB2's first refusal and first encountered complete loop.
 func (s Selection) AdmitLoops() ([]Sel, error) {
 	type faceLoop struct{ face, loop int }
 	selected := map[faceLoop]map[int]struct{}{}
 	loopsOf := make([][]faceLoop, s.Len())
 	for i := range s.Len() {
-		ei := s.Match(i)
-		switch ei {
-		case -1:
-			return nil, s.refuse(fmt.Sprintf(`%s matches no edge of the receiver's face record`, s.describe(i)))
-		case -2:
-			return nil, s.refuse(fmt.Sprintf(`%s matches more than one edge of the receiver's face record`, s.describe(i)))
+		if err := s.requireMatch(i); err != nil {
+			return nil, err
 		}
-		for _, ui := range s.State.Topology.Edges[ei] {
+		for _, ui := range s.Uses(i) {
 			u := s.State.Topology.Uses[ui]
 			if u.Part != brepgeom.LoopSeg {
 				continue
@@ -198,12 +360,12 @@ func (s Selection) AdmitLoops() ([]Sel, error) {
 		}
 		switch {
 		case len(loopsOf[i]) == 0:
-			return nil, s.refuse(fmt.Sprintf(`%s lies on no loop of a planar face, so it belongs to no complete loop; a %s of loops mixed with single edges needs a corner patch in no reference frame`, s.describe(i), s.State.Kind))
+			return nil, &LoopSplitError{Err: s.noLoopRefusal(i)}
 		case len(covering) == 0:
-			return nil, s.refuse(fmt.Sprintf(`the selection covers only part of a loop of brep face %s; every geometric edge of a complete loop must be selected`, s.State.Payload.Faces[loopsOf[i][0].face].Role))
+			return nil, &LoopSplitError{Err: s.partLoopRefusal(loopsOf[i][0].face)}
 		case len(covering) > 1:
-			return nil, s.refuse(fmt.Sprintf(`%s lies on two selected complete loops, of brep faces %s and %s, which share it`,
-				s.describe(i), s.State.Payload.Faces[covering[0].face].Role, s.State.Payload.Faces[covering[1].face].Role))
+			return nil, &LoopSplitError{Err: s.refuse(fmt.Sprintf(`%s lies on two selected complete loops, of brep faces %s and %s, which share it`,
+				s.describe(i), s.State.Payload.Faces[covering[0].face].Role, s.State.Payload.Faces[covering[1].face].Role))}
 		}
 		fl := covering[0]
 		if _, ok := chosen[fl]; ok {
@@ -325,7 +487,7 @@ func (s Selection) SplitVertexBlend() (SplitResult, error) {
 			}
 		}
 		if covering > 1 {
-			return SplitResult{}, s.State.Refuse("SL1", fmt.Sprintf(`%s lies on two selected complete loops`, s.Input.Describe(i, i)))
+			return SplitResult{}, &LoopSplitError{Err: s.State.Refuse("SL1", fmt.Sprintf(`%s lies on two selected complete loops`, s.Input.Describe(i, i)))}
 		}
 		if covering == 1 {
 			loopOrdinals = append(loopOrdinals, i)
@@ -337,7 +499,7 @@ func (s Selection) SplitVertexBlend() (SplitResult, error) {
 		return SplitResult{}, nil
 	}
 	if !s.View(singleOrdinals).SingleStraightEdges() {
-		return SplitResult{}, s.State.Refuse("SL1", `the edges outside the complete loops are not independent straight edges along reference axes`)
+		return SplitResult{}, &LoopSplitError{Err: s.State.Refuse("SL1", `the edges outside the complete loops are not independent straight edges along reference axes`)}
 	}
 	loops, err := s.View(loopOrdinals).AdmitLoops()
 	if err != nil {

@@ -74,27 +74,45 @@ func FilletUndercuts(budget *proofbound.WorkBudget, roles map[string]*topo.Face,
 	if err != nil {
 		return false
 	}
-	for i, w := range fr.Walks {
-		rng, ok := survey2d.InwardRange(w, m, pull, sigma)
-		if ok && !fr.Loop.WholeTurn() {
-			for _, k := range [2]int{i, (i + 1) % n} {
-				turn, okT := fr.Loop.NormalTurn(fr.Walks, k, rIv)
-				if !okT {
-					return false
-				}
-				if turn.Sign() == 0 {
-					continue
-				}
-				if rng, ok = survey2d.WidenPullBracket(rng, m, pull, turn); !ok {
-					return false
+	// A loop network band reads its own walks' patches and its octants
+	// (patchPieces); an octant's normals sweep the quarter between its two
+	// walls' outward normals, the window CornerRange reads with the walks
+	// exchanged (agent-docs/modify-design.md Part V §6).
+	pieces, err := band.patchPieces(fr)
+	if err != nil {
+		return false
+	}
+	for _, piece := range pieces {
+		switch {
+		case piece.Walk >= 0:
+			i := piece.Walk
+			rng, ok := survey2d.InwardRange(fr.Walks[i], m, pull, sigma)
+			if ok && !fr.Loop.WholeTurn() {
+				for _, k := range [2]int{i, (i + 1) % n} {
+					turn, okT := fr.Loop.NormalTurn(fr.Walks, k, rIv)
+					if !okT {
+						return false
+					}
+					if turn.Sign() == 0 {
+						continue
+					}
+					if rng, ok = survey2d.WidenPullBracket(rng, m, pull, turn); !ok {
+						return false
+					}
 				}
 			}
-		}
-		if !patch(rng, ok) {
-			return false
-		}
-		if ni := (i + 1) % n; !fr.Loop.WholeTurn() && fr.Loop.Corners[ni] == filletband.Reflex {
-			rng, ok := survey2d.CornerRange(w, fr.Walks[ni], m, pull, sigma)
+			if !patch(rng, ok) {
+				return false
+			}
+		case piece.Kind == filletband.SphereOctant:
+			k := piece.Corner
+			rng, ok := survey2d.CornerRange(fr.Walks[k], fr.Walks[(k+n-1)%n], m, pull, sigma)
+			if !patch(rng, ok) {
+				return false
+			}
+		default:
+			ni := piece.Corner
+			rng, ok := survey2d.CornerRange(fr.Walks[(ni+n-1)%n], fr.Walks[ni], m, pull, sigma)
 			turn, okT := fr.Loop.NormalTurn(fr.Walks, ni, rIv)
 			if !okT {
 				return false
@@ -107,5 +125,5 @@ func FilletUndercuts(budget *proofbound.WorkBudget, roles map[string]*topo.Face,
 			}
 		}
 	}
-	return p == len(fr.Pieces)
+	return p == len(pieces)
 }
