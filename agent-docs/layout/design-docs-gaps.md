@@ -19,7 +19,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `agent-docs/path-pattern-design.md` | `PathPattern`: copies along a `Path` by count or by arc-length spacing, and the path sampler. |
 | `agent-docs/arrange-design.md` | `Arrange`: shelf packing of body footprints onto a flat bed by translation. |
 | `agent-docs/parts-design.md` | `parts`: staged exploded view and schematic of placed bodies; typed joints, part views, BOM, summary, a structural joint check without `Verify`, linkage bridge; `export.ThreeMFItems`. |
-| `agent-docs/section-outline-design.md` | `Body.SectionOutline`: the mesh cut by a plane as closed outlines, its on-plane rule and its bound. |
+| `agent-docs/section-outline-design.md` | `Body.SectionOutline`: the mesh cut by a plane as closed outlines, its on-plane rule and its bound. `MeshBody.Section` with exact area and perimeter, and `SectionOutline.Regions`. |
 | `agent-docs/boss-design.md` | `Boss`: a round boss and its blind pilot hole in one atomic union-and-cut commit. |
 | `agent-docs/cut-profile-design.md` | `CutExtrude` and `CutRevolve`: cut a body by sketch profiles and an extent with no tool body. |
 | `agent-docs/charged-window-chamfer-design.md` | `Chamfer` of a window rim of a holed A1 stacked BRep after a retained edge blend: oblique walls in the view, a tangent chain on charged walls. |

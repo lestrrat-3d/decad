@@ -20,6 +20,7 @@ func (m *MeshBody) Volume() (Measurement, error)
 func (m *MeshBody) LocatePoint(ctx context.Context, p r3.Vec) (PointLocation, error)
 func (m *MeshBody) DistanceToPoint(ctx context.Context, p r3.Vec) (Measurement, error)
 func (m *MeshBody) ClosestPoint(ctx context.Context, p r3.Vec) (ClosestPoint, error)
+func (m *MeshBody) Section(ctx context.Context, plane r3.Frame) (MeshSection, error) // section-outline design §7
 
 func ReadSTL(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*MeshBody, error)
 func ReadOBJ(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*MeshBody, error)
