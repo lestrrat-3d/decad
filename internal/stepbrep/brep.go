@@ -44,6 +44,27 @@ type reader struct {
 	// samples caches each EDGE_CURVE's points from its start to its end, so two
 	// faces that share an edge place the same points on it.
 	samples map[int]edgeSampling
+	// facePoints counts the points the face being read has placed in its rings,
+	// rows and grid (charge).
+	facePoints int
+}
+
+// room is the most points a face can place whose triangles still fit the
+// remaining budget: a ring of n points gives at least n − 2 triangles.
+func (r *reader) room() int {
+	return r.limit - len(r.tris) + 2
+}
+
+// charge counts n more points placed by the face being read and refuses with
+// ErrTooLarge, before they are allocated, when the face's points pass room. A
+// face whose triangles fit never passes it, so the check only refuses a face
+// that would fail the triangle limit later, after holding its points.
+func (r *reader) charge(n int) error {
+	if n > r.room()-r.facePoints {
+		return fmt.Errorf("%w: a face places more points than %d triangles can hold", ErrTooLarge, r.limit)
+	}
+	r.facePoints += n
+	return nil
 }
 
 // Read triangulates every solid of the model. limit is the most triangles it
@@ -284,6 +305,11 @@ func (r *reader) shell(v stepread.Value, flipped bool) error {
 		if len(e.Params) < 4 {
 			return fmt.Errorf("%w: #%d is not an oriented closed shell", ErrMalformed, id)
 		}
+		// The element is a closed shell, never another oriented one, so the
+		// recursion below is one level deep.
+		if ref, ok := e.Params[2].(stepread.Ref); ok && r.m.Entities[int(ref)].Name == "ORIENTED_CLOSED_SHELL" {
+			return fmt.Errorf("%w: oriented closed shell #%d orients another oriented closed shell", ErrMalformed, id)
+		}
 		orientation, _ := e.Params[3].(stepread.Enum)
 		return r.shell(e.Params[2], flipped != (orientation == "F"))
 	case "CLOSED_SHELL", "OPEN_SHELL":
@@ -414,6 +440,9 @@ func (r *reader) ring(boundValue stepread.Value) (ring []r3.Vec, outer bool, err
 		}
 	case "POLY_LOOP":
 		points, _ := loop.Params[1].(stepread.List)
+		if err := r.charge(len(points)); err != nil {
+			return nil, false, err
+		}
 		for _, pv := range points {
 			p, err := r.point(pv)
 			if err != nil {
@@ -454,6 +483,9 @@ func (r *reader) orientedEdgePoints(v stepread.Value) ([]r3.Vec, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := r.charge(len(samples) - 1); err != nil {
+		return nil, err
+	}
 	out := append([]r3.Vec(nil), samples[:len(samples)-1]...)
 	if orientation, _ := oe.Params[4].(stepread.Enum); orientation == "F" {
 		out = append([]r3.Vec(nil), samples[1:]...)
@@ -467,6 +499,7 @@ func (r *reader) orientedEdgePoints(v stepread.Value) ([]r3.Vec, error) {
 // face triangulates one ADVANCED_FACE (or FACE_SURFACE) and adds it, flipped
 // when the shell it belongs to is.
 func (r *reader) face(v stepread.Value, flipped bool) error {
+	r.facePoints = 0
 	f, err := r.entity(v, "face")
 	if err != nil {
 		return err
