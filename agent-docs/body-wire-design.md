@@ -16,6 +16,9 @@ then a uint32 little-endian compressed length, a uint32 uncompressed length, and
 uint32. Follow the header with one gzip-compressed payload. `DCS1` and `DCS2` carry STEP
 Part 21; `DCS3` carries the sheet facet record below.
 Each length is at most 64 MiB. `Read` consumes one frame and leaves subsequent frames unread.
+It reads the compressed payload in bounded chunks, so a header never allocates more than the
+bytes the reader supplies; a payload shorter than its declared length is a malformed frame.
+Decompression grows with the bytes produced and stops one byte past the declared size.
 Reject malformed headers, unsupported versions, extra gzip members, size mismatches and
 decompression past the declared size. A write error may leave a partial frame in the stream.
 
@@ -94,7 +97,16 @@ by rounding at a step boundary (STEP import I17).
 | A held-facet payload (`facetedrecord.Payload`) | `DCS2` | Held facets and their bound |
 
 `internal/stepbrep.ReadAtTolerance` accepts the requested circular chord. Its edge sampler
-refuses a sample count above the triangle limit before allocation. `ReadSTEP` retains its
+refuses a sample count above the triangle limit before allocation.
+
+`Body.Tessellate` accepts `decad.WithMaxMeshTriangles` and `decad.WithMaxMeshBytes`, the options
+`decad.ReadSTEP` takes, and returns `decad.ErrMeshTooLarge` past either. The default and the
+upper bound is the 5,000,000 triangle ceiling; an option can lower it but not raise it. The
+byte limit charges 48 bytes per triangle (`stepbrep.ReadWithLimits`), which turns the byte limit into a
+triangle limit. The edge sampler checks its count against that limit before allocating the
+samples, and the triangle emitter stops at it. A sheet mesh is checked against both
+limits before it is copied. `internal/meshparse.OptionLimits`, installed by the root, resolves
+the options because their idents are unexported. `ReadSTEP` retains its
 existing 0.01 mm chord. The sender's verification tolerance must not become the receiver's
 requested chord or a claim about the decoded geometry.
 

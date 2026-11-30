@@ -136,6 +136,9 @@ func (r *reader) sphereFace(f, surface stepread.Entity, flipped bool) error {
 	}
 	// The meridian step matches the boundary's own angular step round the axis.
 	levels := max(1, int(math.Ceil(theta*float64(len(ring))/(2*math.Pi))))
+	if 2*float64(levels)*float64(len(ring)) > float64(r.limit-len(r.tris)) {
+		return fmt.Errorf("%w: more than %d triangles", ErrTooLarge, r.limit)
+	}
 	// rings[k] is the ring at polar angle theta·(levels−k)/levels, rings[0] the boundary.
 	rings := make([][]r3.Vec, levels)
 	rings[0] = ring
