@@ -34,4 +34,5 @@ runs:
         persist-credentials: false
         path: .private-tests
     - shell: bash
-      run: git -C .private-tests archive HEAD | tar -x -C "$GITHUB_WORKSPACE"
+      working-directory: ${{ github.workspace }}
+      run: git -C .private-tests archive HEAD | tar -x
