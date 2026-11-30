@@ -87,7 +87,7 @@ by rounding at a step boundary (STEP import I17).
 | Planes, cylinders, a box filleted along its edges, a rod filleted at its circular edges | `DCS1` | Writer analytic arm; reader I11, I12, I15, I17, I18 |
 | Whole sphere or regular ring from a full Revolve | `DCS1` | Writer complete-surface arm; reader I17 ring, I18 whole sphere |
 | Box corner fillet balls, loop fillet torus patches, pocket mouth horn patches | `DCS1` | Writer patch arms; reader I17, I18 |
-| Revolved hemisphere or other sphere face bounded by one great circle | `DCS1` | Writer great-circle cap; reader I15 |
+| Revolved hemisphere, a capsule end, or other sphere face bounded by one great circle | `DCS1` | Writer great-circle cap; reader I15 |
 | Sphere face bounded by a smaller circle | `DCS2` | Writer refuses: the circle is not proven to lie on the sphere |
 | Any cone today | `DCS2` | Writer refuses: no producer's cone tag is proven, and an apex without a vertex is refused |
 | A face whose tag states a departure, or a body with a cavity or several lumps | `DCS2` | Writer faceted arm (`agent-docs/step-export-design.md`) |
