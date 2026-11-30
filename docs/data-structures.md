@@ -129,8 +129,11 @@ configuration option.
 | `decad.CircularLoftCorrespondence` | struct | Four exact rational Bernstein maps for a circular loft's cardinal quarters. | The caller |
 | `decad.LoftSplit` | struct | One recorded segment of one loop and the parameter fractions at which `LoftCommand.Splits` cuts it. | The caller |
 | `decad.ClosestPoint` | struct | The nearest point of a body or face to a query point, its distance reading and how far it can lie from the true surface. | `Body.ClosestPoint`, `Face.ClosestPoint` |
-| `decad.MeshBody` | struct | An imported triangle mesh: vertices, triangles and what they say. Not a `decad.Body`. | `decad.ReadSTL`, `decad.ReadOBJ`, `decad.ReadThreeMF`, `decad.ReadSTEP`, `decad.NewMeshBody` |
-| `decad.MeshImportOption` | option set | A limit on `decad.ReadSTL`, `decad.ReadOBJ`, `decad.ReadThreeMF`, `decad.ReadSTEP` or `decad.ReadIGES`: `decad.WithMaxMeshTriangles` or `decad.WithMaxMeshBytes`. | The caller |
+| `decad.MeshBody` | struct | An imported triangle mesh: vertices, triangles and what they say. Not a `decad.Body`. | `decad.ReadSTL`, `decad.ReadOBJ`, `decad.ReadThreeMF`, `decad.ReadSTEP`, `decad.STEPProduct`, `decad.NewMeshBody` |
+| `decad.MeshImportOption` | option set | A limit on `decad.ReadSTL`, `decad.ReadOBJ`, `decad.ReadThreeMF`, `decad.ReadSTEP` or `decad.ReadIGES`: `decad.WithMaxMeshTriangles` or `decad.WithMaxMeshBytes`, or the STEP chord `decad.WithChordTolerance`. | The caller |
+| `decad.STEPAssembly` | struct | A STEP file's single-level product structure: the assembly's name, its distinct products and their placed occurrences. | `decad.ReadSTEPAssembly` |
+| `decad.STEPProduct` | struct | One distinct part of a STEP assembly: its name, its `decad.MeshBody` in its own coordinates and its colour, if any. | `decad.ReadSTEPAssembly` |
+| `decad.STEPOccurrence` | struct | One placed use of a `decad.STEPProduct`: its name, the shared product and the rigid placement into assembly coordinates. | `decad.ReadSTEPAssembly` |
 | `export.ThreeMFItem` | struct | One object of a 3MF package: a name, a body and a rigid placement. | The caller |
 | `bodywire.Body` | struct | Decoded read-only body geometry that tessellates into a `MeshBody` within the `decad.WithMaxMeshTriangles` and `decad.WithMaxMeshBytes` limits. | `bodywire.Read` |
 | `decad.SubDCage` | struct | A polygon cage: vertices and the faces that index them, wound counter-clockwise seen from outside. | `decad.SubDMesh` |

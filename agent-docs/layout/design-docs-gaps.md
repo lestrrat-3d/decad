@@ -31,4 +31,4 @@ The rules for rows live in `agent-docs/layout.md`.
 | `agent-docs/revolve-loft-design.md` | The Revolve and Loft contact graph, the sector Boolean and the operand coarsening retry. |
 | `agent-docs/body-refine-design.md` | `Refine`: surface bounds for held Union meshes of convex leaves, the occupancy certificate, records and increments. |
 | `agent-docs/orthogonal-design.md` | Axis-square faceted solids on a shared grid: `Shell`, the Booleans, `Body.Section`, `Offset`, `MoveFace` and the wall, undercut and concave-radius surveys. |
-| `agent-docs/format-io-design.md` | The small readers and writers: `ReadSTEP`, `ReadIGES`, `export.IGES`, `export.GLTF`, `export.ThreeMF` and `export.GCodePerimeters`. |
+| `agent-docs/format-io-design.md` | The small readers and writers: `ReadSTEP`, `ReadSTEPAssembly`, `ReadIGES`, `export.IGES`, `export.GLTF`, `export.ThreeMF` and `export.GCodePerimeters`. |

@@ -51,6 +51,7 @@ func (b *Body) SourceBoundaryBound() (units.Value, bool) {
 // refused before the sampling that would exceed it. The receiver charges 48
 // bytes per triangle. A triangle limit above the
 // 5,000,000 default is clamped to it, so the options only lower the ceiling.
+// [decad.WithChordTolerance] is [decad.ErrDegenerate]: tolerance is the chord.
 func (b *Body) Tessellate(ctx context.Context, tolerance units.Value, opts ...decad.MeshImportOption) (*decad.MeshBody, error) {
 	if b == nil {
 		return nil, decad.ErrDegenerate

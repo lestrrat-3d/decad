@@ -268,6 +268,7 @@ parts to `STEPItem{Name, Body, Placement, Tolerance, Color}` as it does for `Thr
 | A7 | Colour: `Color` (alpha ignored) writes `COLOUR_RGB` (channel/255) through `FILL_AREA_STYLE_COLOUR`, `FILL_AREA_STYLE`, `SURFACE_STYLE_FILL_AREA`, `SURFACE_SIDE_STYLE`, `SURFACE_STYLE_USAGE(.BOTH.)` to one `PRESENTATION_STYLE_ASSIGNMENT` per distinct RGB, a `STYLED_ITEM('color')` on each representation item of a coloured body, and one `MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION` last. |
 | A8 | Not written: material, mass, density, body-less parts. A reflection or invalid placement is `ErrDegenerate`. The whole `step.File` is built before the writer is touched. |
 
-`decad.ReadSTEP` refuses such a file with `ErrUnsupported` because it does not read placements. The tests check the
+`decad.ReadSTEP` refuses such a file with `ErrUnsupported` because it does not read placements. `decad.ReadSTEPAssembly`
+reads it: names, placements, colours and one mesh per product (`agent-docs/format-io-design.md`, STEP assembly import). The tests check the
 graph with the `step.File` entities (`export/step_items_test.go`). Open Cascade has read two
 placed sheet occurrences and a mixed sheet-and-solid assembly with the expected area and bounds.
