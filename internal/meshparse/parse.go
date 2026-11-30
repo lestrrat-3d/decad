@@ -33,6 +33,11 @@ type Limits struct {
 	Bytes     int64
 }
 
+// OptionLimits resolves a []decad.MeshImportOption into Limits. The root
+// package installs it, because the option idents are unexported; a receiver
+// outside the root reads the same options through it.
+var OptionLimits func(opts any) (Limits, error)
+
 // Mesh is the vertices and triangles a file holds, after welding.
 type Mesh struct {
 	Vertices  []r3.Vec
