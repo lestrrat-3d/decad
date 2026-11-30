@@ -3332,3 +3332,4 @@
 14	0.00	TestReadSTEPChargesRingPoints
 14	0.00	TestReadSTEPReadsACircularSegmentSheet
 14	0.00	TestBrepLoopNetworkCombined
+14	0.00	TestBrepPartialFilletPlanArcOffOrigin
