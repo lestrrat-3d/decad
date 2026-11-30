@@ -6,6 +6,7 @@
 
 - [github.com/lestrrat-3d/decad](<decad.md>): Package decad is a headless CAD engine for Go: the 3D modeling layer above the sketch 2D constraint engine and the r3 coordinate-math layer, with every scalar quantity a typed units value.
 - [apitest](<apitest.md>): Package apitest holds decad's tests that call only the exported API.
+- [bodywire](<bodywire.md>): Package bodywire exchanges read-only body geometry in a binary frame.
 - [dynamics](<dynamics.md>): Package dynamics advances rigid bodies using decad's certified geometry queries.
 - [export](<export.md>): Package export writes decad bodies as STL, OBJ, 3MF, and AP214 STEP files.
 - [linkage](<linkage.md>): Package linkage holds the linkage model of agent-docs/linkage-check-design.md — Linkage, Link, the sealed Joint set, Drive, LinkageLoop and Schedule — and the engines that pose a linkage and verify a drive or a box of joint values over the motion engine.
