@@ -181,6 +181,8 @@ func MeshAreaUpper(verts []r3.Vec, tris [][3]int) float64 {
 // true piece's, the face's own displacement delta times its upper perimeter
 // (the product rounded outward, so a positive product never underflows to
 // zero) and facetAllow, the sum of each facet's perturbation at its own δ(t).
+// The minimum covers only area moved when the face boundary shifts. The chord
+// deficit of a curved face is charged separately through AreaSlack.
 func FacetedAreaGeom(delta, perimeterUpper, facetAllow float64) float64 {
 	return math.Min(proofbound.ProductUpper(delta, perimeterUpper), facetAllow)
 }
