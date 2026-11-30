@@ -68,9 +68,9 @@ fmt.Println(report.Status, report.Passed()) // Sound true
 ```
 
 The snippet drops error handling for length. The checked version is
-[`example_quickstart_test.go`](example_quickstart_test.go), and
-[`examples/`](examples) holds runnable examples by feature, each with output
-that `go test` checks.
+`example_quickstart_test.go`, and `examples/` holds runnable examples by
+feature, each with output that `go test` checks. Both live in the private
+`decad-test` repository and are overlaid onto this checkout in CI.
 
 ## What you can do
 
@@ -220,7 +220,7 @@ decad does not count it as clear.
 The `dynamics` package simulates rigid bodies under gravity, impact and
 friction, for the shape and motion paths the
 [collision support guide](agent-docs/collision-v1-support.md) lists. The
-[box collision example](examples/dynamics_box_collision_example_test.go) runs an
+box collision example (`examples/dynamics_box_collision_example_test.go`) runs an
 impact and reports the rebound. A `dynamics.Timeline` advances a scene one
 fixed step at a time. A step
 that its proofs cannot settle returns `Undecided` with a typed reason, and the
@@ -283,7 +283,7 @@ returns the offsets, label anchors and leader lines for an exploded view.
 parts. `Set.Check` compares each declared joint with the faces of the parts it
 joins, `Set.BOM` returns the bill of materials, and `Set.Graph` writes the
 connection diagram as a Mermaid flowchart. See
-[`examples/parts_summary_example_test.go`](examples/parts_summary_example_test.go).
+`examples/parts_summary_example_test.go`.
 
 The `export` package writes a body or a whole assembly to STEP, IGES, STL, OBJ,
 3MF, glTF, DXF, PNG or G-code. `export.STEPItems` and `export.ThreeMFItems`
@@ -327,7 +327,7 @@ use one unit system.
 
 - [API reference](docs/api.md): every public function, by task.
 - [Data structures](docs/data-structures.md): the exported types.
-- [`examples/`](examples): runnable Go examples with verified output.
+- `examples/` (private `decad-test` repository): runnable Go examples with verified output.
 - [`docs/README.md`](docs/README.md): the index of user documentation.
 
 ## License
