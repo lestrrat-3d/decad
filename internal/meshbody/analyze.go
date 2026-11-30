@@ -97,8 +97,7 @@ func Analyze(ctx context.Context, verts []r3.Vec, tris [][3]int) (Analysis, erro
 		// Keep intermediate vectors there instead of reducing a rational
 		// after every scalar operation.
 		normal := proofarith.DvCross(proofarith.DvSub(b, a), proofarith.DvSub(c, a))
-		if tri[0] == tri[1] || tri[1] == tri[2] || tri[2] == tri[0] ||
-			(normal[0].IsZero() && normal[1].IsZero() && normal[2].IsZero()) {
+		if IsDegenerate(tri, normal) {
 			out.DegenerateTriangles++
 			continue
 		}
@@ -151,6 +150,16 @@ func Analyze(ctx context.Context, verts []r3.Vec, tris [][3]int) (Analysis, erro
 	out.AreaHigh.Mul(out.AreaHigh, half)
 	countEdges(&out, edges)
 	return out, nil
+}
+
+// IsDegenerate reports a triangle of zero area: one that names a vertex twice,
+// or whose exact normal is the zero vector. normal is the exact
+// (b − a) × (c − a) of the triangle's corners a, b and c, which the caller
+// usually holds already. Analyze counts such triangles and leaves them out of
+// every edge, shell, area and volume, so any reader of a closed mesh skips them
+// too.
+func IsDegenerate(tri [3]int, normal proofarith.DyV3) bool {
+	return tri[0] == tri[1] || tri[1] == tri[2] || tri[2] == tri[0] || proofarith.DvIsZero(normal)
 }
 
 // countEdges classifies every undirected edge by how many triangles use it
