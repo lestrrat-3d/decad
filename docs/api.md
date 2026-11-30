@@ -650,6 +650,24 @@ as it found it.
 `decad.Body`: no feature or Boolean takes it. `decad.SolidFromMesh(d, m)` builds a command whose `Do` turns a closed one into a solid body that does take part, after proving the mesh does not cross itself. It reports whether its triangles close into a surface, and its bounds,
 area and enclosed volume.
 
+`decad.ReadSTEPAssembly` reads a single-level STEP assembly, such as one `export.STEPItems` writes, into a
+`decad.STEPAssembly`: the assembly's name, one `decad.STEPProduct` per distinct part and one `decad.STEPOccurrence` per
+placed use. A product holds its name, its colour when the file states one colour for it through the style chain
+`export.STEPItems` writes (otherwise nil; a channel outside [0, 1] there is `decad.ErrMalformedMesh`), and its
+`decad.MeshBody` in its own coordinates, read once, as `decad.ReadSTEP` reads it, however many occurrences name it. An occurrence holds its name, a
+pointer to the shared product and an `r3.Transform` that moves the product's mesh into the assembly.
+`decad.WithMaxMeshTriangles` is one budget across all the products. A file without assembly structure reads as one
+product with one occurrence at the identity. A nested assembly, a mapped item, a part with several shape
+representations, a reversed or missing placement, an axis or reference direction left unset, and representations
+in different length units are `decad.ErrUnsupported`.
+The whole read fails when one part fails, and a part's B-rep error names that part.
+
+`decad.WithChordTolerance` sets how far a circular edge that `decad.ReadSTEP` or `decad.ReadSTEPAssembly` reads may lie
+from the chords that replace it, 0.01 mm by default. An arc takes at least 2 chords and a whole circle at least 3.
+`decad.ReadSTL`, `decad.ReadOBJ`, `decad.ReadThreeMF` and `decad.ReadIGES` check the option and ignore it, because
+they read no curved edges, and `bodywire.Body.Tessellate` refuses it with `decad.ErrDegenerate`, because its
+tolerance argument is the chord.
+
 | Reading | Method |
 |---|---|
 | Connectivity | `MeshBody.Report` counts boundary, non-manifold and misoriented edges, shells and zero-area triangles. |
@@ -698,7 +716,7 @@ whole sphere or ring with no edge on it, such as a revolved ball or torus, is wr
 `decad.ReadSTEP` reads sphere caps, sphere patches of great-circle arcs, whole spheres, and the ring, band, patch and
 horn patch of a torus, each cut into points on its surface at the read's chord.
 `export.STEP` writes a solid with a cavity as a `BREP_WITH_VOIDS` of its outer shell and the cavity shells, and a body of several lumps as one solid per lump.
-`export.STEPItems` writes several bodies as one STEP assembly, and `export.NewSTEPItemsFile` builds it in memory. Each `export.STEPItem` places a body by a rigid `Placement` under a unique `Name`, and may set a `Color` and a chord `Tolerance`. Each distinct body is one named part, written as `export.STEP` writes it, and each item is one named occurrence, so a receiving CAD system opens named components in their positions. A held faceted body that refuses the call's tolerance is written at its own minimum mesh bound, which keeps all its facets; `export.STEPItemsFile.Parts` reports the tolerance each body used. A non-zero `STEPItem.Tolerance` is used as given and its refusal is returned. `decad.ReadSTEP` does not read an assembly.
+`export.STEPItems` writes several bodies as one STEP assembly, and `export.NewSTEPItemsFile` builds it in memory. Each `export.STEPItem` places a body by a rigid `Placement` under a unique `Name`, and may set a `Color` and a chord `Tolerance`. Each distinct body is one named part, written as `export.STEP` writes it, and each item is one named occurrence, so a receiving CAD system opens named components in their positions. A held faceted body that refuses the call's tolerance is written at its own minimum mesh bound, which keeps all its facets; `export.STEPItemsFile.Parts` reports the tolerance each body used. A non-zero `STEPItem.Tolerance` is used as given and its refusal is returned. `decad.ReadSTEP` refuses an assembly with `decad.ErrUnsupported`, and `decad.ReadSTEPAssembly` reads it back with its names, placements and colours when `decad.ReadSTEP` reads each part alone.
 `export.NewSTEPFile` builds a STEP file in memory. STEP header fields use `export.WithSTEPAuthor`,
 `export.WithSTEPName`, `export.WithSTEPOrganization` and `export.WithSTEPTimestamp`.
 
