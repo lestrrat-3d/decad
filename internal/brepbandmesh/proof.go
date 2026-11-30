@@ -54,6 +54,33 @@ func Motion(ctx context.Context, bands []Band, store, round []float64) ([]float6
 }
 
 func (bc *Band) partialMotion(motion, store, round []float64) {
+	if bc.network != nil {
+		// A terminal junction's stations are the earlier band's terminal
+		// column rings; as this band's side samples they also carry this
+		// band's own station bound and its frame's rounding (Part V §7).
+		for _, share := range bc.network.sideShares {
+			for _, c := range share.cols {
+				vi := bc.sideV[c]
+				motion[vi] = proofbound.AbsSumUpper(motion[vi],
+					proofbound.WalkEndBoundAllow(bc.partial.Columns[c].SideBound), round[vi])
+			}
+		}
+		// A junction station is the owning band's side sample; it keeps that
+		// band's motion beside this band's interpolation reading, plus its
+		// rounding once more for the second frame (Part V §6).
+		shared := map[int]float64{}
+		for _, share := range bc.network.shares {
+			for k := 1; k < bc.fillet.Count; k++ {
+				vi := bc.fillet.RingV[k][share.col]
+				shared[vi] = motion[vi]
+			}
+		}
+		bc.fillet.PartialMotion(bc.filletInput(), bc.sideDelta, motion, store, round)
+		for vi, before := range shared {
+			motion[vi] = proofbound.AbsSumUpper(math.Max(before, motion[vi]), round[vi])
+		}
+		return
+	}
 	if bc.fillet != nil {
 		bc.fillet.PartialMotion(bc.filletInput(), bc.sideDelta, motion, store, round)
 		return

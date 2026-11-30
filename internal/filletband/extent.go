@@ -99,18 +99,40 @@ func Extreme(pieces []Piece, r, sideZ Interval, m int64, g [3]*big.Rat) (Interva
 			rgn := mul(r, gn)
 			var cands []Interval
 			if gt.Hi.Sign() >= 0 {
-				// The ruling's far end, ℓ − κ₁·t along the walk.
-				k := add(c0, mul(gt, proofbound.IntervalSub(p.Length, mul(p.Kappa1, r))))
+				// The ruling's far end, ℓ − κ₁·t along the walk, the radius
+				// shorter where that end is cut back at a sphere corner.
+				far := proofbound.IntervalSub(p.Length, mul(p.Kappa1, r))
+				if p.Cut1 {
+					far = proofbound.IntervalSub(far, r)
+				}
+				k := add(c0, mul(gt, far))
 				a := proofbound.IntervalSub(mul(mul(gt, p.Kappa1), r), rgn)
 				cands = append(cands, sinusoidMax(k, a, b))
 			}
 			if gt.Lo.Sign() <= 0 {
-				// The ruling's near end, κ₀·t along the walk.
+				// The ruling's near end, κ₀·t along the walk, or the radius
+				// along it where that end is cut back at a sphere corner.
 				k := add(c0, mul(mul(gt, p.Kappa0), r))
+				if p.Cut0 {
+					k = add(k, mul(gt, r))
+				}
 				a := proofbound.IntervalSub(proofbound.IntervalNeg(mul(mul(gt, p.Kappa0), r)), rgn)
 				cands = append(cands, sinusoidMax(k, a, b))
 			}
 			e = hullMax(cands)
+		case SphereOctant:
+			// The octant about c = Vertex + r·(Tau + Nu) at sideZ spans the
+			// directions across both walls (−Tau, −Nu) and toward F (−m
+			// along its normal).
+			v, err := ratPoint(p.Vertex)
+			if err != nil {
+				return Interval{}, err
+			}
+			gtau := add(mul(point(g[0]), p.Tau[0]), mul(point(g[1]), p.Tau[1]))
+			gnu := add(mul(point(g[0]), p.Nu[0]), mul(point(g[1]), p.Nu[1]))
+			gc := add(add(point(new(big.Rat).Add(new(big.Rat).Mul(g[0], v[0]), new(big.Rat).Mul(g[1], v[1]))),
+				mul(r, add(gtau, gnu))), gz)
+			e = add(gc, mul(r, octantMax([3]Interval{proofbound.IntervalNeg(gtau), proofbound.IntervalNeg(gnu), gzp})))
 		default:
 			centre := p.Center
 			if p.Kind == HornTorus {
@@ -147,6 +169,43 @@ func Extreme(pieces []Piece, r, sideZ Interval, m int64, g [3]*big.Rat) (Interva
 		return Interval{}, fmt.Errorf(`%w: a loop fillet band holds no patch`, decaderr.ErrDegenerate)
 	}
 	return out, nil
+}
+
+// octantMax encloses the largest of h·u over unit u ≥ 0 componentwise: the
+// norm of h's positive part where it has one, else h's largest component. It
+// is at least h's largest component and at least the norm of the lower ends'
+// positive parts.
+func octantMax(h [3]Interval) Interval {
+	lo, hi := h[0].Lo, h[0].Hi
+	posLo, posHi := new(big.Rat), new(big.Rat)
+	anyHi := false
+	for _, v := range h {
+		lo, hi = ratMax(lo, v.Lo), ratMax(hi, v.Hi)
+		if v.Lo.Sign() > 0 {
+			posLo.Add(posLo, new(big.Rat).Mul(v.Lo, v.Lo))
+		}
+		if v.Hi.Sign() > 0 {
+			anyHi = true
+			posHi.Add(posHi, new(big.Rat).Mul(v.Hi, v.Hi))
+		}
+	}
+	if posLo.Sign() > 0 {
+		if s, ok := proofbound.SqrtInterval(point(posLo)); ok {
+			lo = ratMax(lo, s.Lo)
+		}
+	}
+	if anyHi {
+		s, ok := proofbound.SqrtInterval(point(posHi))
+		if !ok {
+			hi = new(big.Rat)
+			for _, v := range h {
+				hi.Add(hi, ratMax(v.Hi, new(big.Rat)))
+			}
+		} else {
+			hi = s.Hi
+		}
+	}
+	return proofbound.Interval(lo, hi)
 }
 
 // hullMax encloses the largest of several enclosed values.

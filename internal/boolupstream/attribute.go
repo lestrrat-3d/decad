@@ -267,7 +267,9 @@ func recordAxis(payload topo.Payload) ([3]*big.Rat, bool) {
 // brepWallAxis is the exact direction a brep wall(k) face is swept along: its
 // own record face's axis. ok is false for any other face, for any other
 // payload, and for every face of a brep record carrying band patches, which
-// are neither caps nor walls.
+// are neither caps nor walls. It reads no band, so a loop network's roles and
+// junctions (agent-docs/modify-design.md Part V §6) need no refusal here: any
+// band record already answers ok=false.
 func brepWallAxis(payload topo.Payload, g *topo.Face) ([3]*big.Rat, bool) {
 	p, ok := payload.(breprecord.Payload)
 	if !ok || len(p.LoopBands) > 0 || p.BossShell != nil || p.PocketShell != nil || len(g.Origins) == 0 {

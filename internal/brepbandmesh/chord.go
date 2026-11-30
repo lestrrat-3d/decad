@@ -55,6 +55,12 @@ type Band struct {
 	// nil for a chamfer band.
 	fillet  *brepfilletmesh.Rings
 	partial *partialband.PartialBandLayout
+	// network is a loop network band's layout beyond its columns
+	// (network.go), nil for every other band.
+	network *network
+	// terminalCols maps a partial band's shifted terminal to its column,
+	// whose rings a later band's side samples take (Part V §7).
+	terminalCols map[int]int
 	// curved marks LF8 seams at the start of each walk. Their interior ring
 	// positions follow offset-carrier intersections instead of affine ends.
 	curved []bool
@@ -68,7 +74,7 @@ func (bc *Band) filletInput() brepfilletmesh.Input {
 	return brepfilletmesh.Input{
 		Band: bc.band, Face: bc.face, Payload: bc.cbp, Loop: &bc.lm,
 		Start: bc.start, SideZ: bc.sideZ, SideDelta: bc.sideDelta, SideV: bc.sideV, CapV: bc.capV,
-		Curved: bc.curved, Near: bc.near, RootAxis: bc.bossShell,
+		Curved: bc.curved, Near: bc.near, RootAxis: bc.bossShell, CellHeight: bc.network != nil,
 	}
 }
 
@@ -81,6 +87,12 @@ func (bc *Band) filletInput() brepfilletmesh.Input {
 func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topology, chord float64) ([]Band, map[int]tessellation.ChordSamples[*topo.Face], error) {
 	if len(bp.LoopBands) == 0 && bp.BossShell == nil && bp.PocketShell == nil {
 		return nil, nil, nil
+	}
+	junctionBand := map[int]struct{}{}
+	for _, j := range bp.Junctions {
+		if j.Kind == breprecord.JunctionTerminal {
+			junctionBand[j.Side.Band] = struct{}{}
+		}
 	}
 	openAt := map[brepgeom.EdgeKey]int{}
 	for _, ui := range btopo.Open {
@@ -96,11 +108,31 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 		}
 		f := bp.Faces[b.Face]
 		cbp := b.TessView(f, bp.Xform)
+		if _, ok := junctionBand[bi]; b.Walks != nil || ok {
+			bc, err := chordNetwork(ctx, bp, btopo, bi, chord)
+			if err != nil {
+				return nil, nil, err
+			}
+			for _, w := range bc.network.imposed {
+				if prior, ok := imposed[w.face]; ok {
+					if len(prior.Samples) != len(w.samples.Samples) {
+						return nil, nil, fmt.Errorf(`%w: two bands chord the wall of face %d at different counts`, decaderr.ErrUnsupported, w.face)
+					}
+					continue
+				}
+				imposed[w.face] = w.samples
+			}
+			bands[bi] = bc
+			continue
+		}
 		if b.Selected != nil {
 			var bc Band
 			var err error
 			if b.Kind == breprecord.BandFillet {
 				bc, err = chordPartialFillet(ctx, b, f, cbp, chord)
+				if err == nil {
+					err = bc.shiftTerminals(bp, btopo)
+				}
 			} else {
 				bc, err = chordPartialChamfer(ctx, b, f, cbp, chord)
 			}

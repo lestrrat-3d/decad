@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/capband"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/filletband"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
@@ -33,6 +34,16 @@ type State struct {
 	Setback      *capblend.Setback
 	Selector     string
 	SelectedText string
+	// Touched holds (face, loop) of every touched loop of a loop network,
+	// set by Selection.AdmitNetwork and read by classifyLoop; nil outside
+	// one (agent-docs/modify-design.md Part V §6).
+	Touched map[[2]int]struct{}
+	// MatchedOpen maps a selected ordinal that matched no record edge to
+	// the open terminal use of an earlier partial fillet band it matched
+	// (agent-docs/modify-design.md Part V §7); −2 for two matches.
+	MatchedOpen map[int]int
+	// terminalOf maps an open use to the band terminal it bounds.
+	terminalOf map[int]breprecord.TerminalRef
 }
 
 // Sel is one touched planar loop and its classified neighbouring faces.
@@ -41,14 +52,26 @@ type Sel struct {
 	Beside     []Beside
 	Sigma      float64
 	Setback    capblend.Setback
+	// Walks, Corners and SphereFaces are the loop network roles
+	// ClassifyNetwork assigns (breprecord.LoopBand's fields of the same
+	// names); nil outside a network.
+	Walks       []breprecord.WalkRole
+	Corners     []breprecord.CornerRole
+	SphereFaces []uint8
 }
 
 // Beside is the use and far levels of one face beside a touched loop.
+// Touched marks a (pl) face whose loop there is itself a touched loop of the
+// network: the band neither trims nor moves it.
+// Terminal marks a (bt) segment, the terminal arc of an earlier partial
+// fillet band, whose beside face is that band's cylinder (Part V §7).
 type Beside struct {
-	Use    int
-	Planar bool
-	Far    []float64
-	Nb     [2]int
+	Use      int
+	Planar   bool
+	Far      []float64
+	Nb       [2]int
+	Touched  bool
+	Terminal *breprecord.TerminalRef
 }
 
 // New builds one topology and budget, in the existing admission order.
@@ -63,6 +86,14 @@ func New(ctx context.Context, bp breprecord.Payload, op string, kind breprecord.
 	for ui, u := range topo.Uses {
 		if u.Part == brepgeom.LoopSeg {
 			r.LoopUse[[3]int{u.Face, u.Loop, u.Seg}] = ui
+		}
+	}
+	r.terminalOf = map[int]breprecord.TerminalRef{}
+	for bi, b := range bp.LoopBands {
+		for k, t := range b.Terminals {
+			if ui, ok := r.LoopUse[[3]int{t.Face, t.Loop, t.Seg}]; ok && topo.EdgeOf[ui] < 0 {
+				r.terminalOf[ui] = breprecord.TerminalRef{Band: bi, Terminal: k}
+			}
 		}
 	}
 	return r, nil
@@ -175,6 +206,28 @@ func (r *State) classifyLoop(sel *Sel, selected []bool) error {
 		if err := survey2d.WallBudgetStep(r.Budget); err != nil {
 			return err
 		}
+		if lu := r.LoopUse[[3]int{sel.Face, sel.Loop, s}]; r.Topology.EdgeOf[lu] < 0 {
+			// An open use: an earlier band's terminal arc, read before the
+			// partner, which an open use does not have (class (bt)).
+			b, err := r.terminalBeside(sel, s, lu, n, level)
+			if err != nil {
+				return err
+			}
+			for _, far := range b.Far {
+				sense := -1.0
+				if (far > level) == (outward > 0) {
+					sense = 1
+				}
+				if sel.Sigma == 0 {
+					sel.Sigma = sense
+				}
+				if sel.Sigma != sense {
+					return refuse(fmt.Sprintf(`the faces beside brep face %s's loop leave it on both sides`, f.Role))
+				}
+			}
+			sel.Beside[s] = b
+			continue
+		}
 		pu := r.Topology.Uses[r.partner(r.LoopUse[[3]int{sel.Face, sel.Loop, s}])]
 		a := r.Payload.Faces[pu.Face]
 		eA := r.Topology.Embeds[pu.Face]
@@ -191,6 +244,7 @@ func (r *State) classifyLoop(sel *Sel, selected []bool) error {
 			b.Far = []float64{eA.Sign[2]*far + 0}
 		case a.Planar() && eA.Axis[2] != n && pu.Part == brepgeom.LoopSeg:
 			b.Planar = true
+			_, b.Touched = r.Touched[[2]int{pu.Face, pu.Loop}]
 			nA := len(r.Topology.Planar[pu.Face][pu.Loop])
 			for k, s2 := range [2]int{(pu.Seg + nA - 1) % nA, (pu.Seg + 1) % nA} {
 				ui := r.LoopUse[[3]int{pu.Face, pu.Loop, s2}]
@@ -268,11 +322,25 @@ func (r *State) RequireBandReach(sels []Sel) error {
 		eF := r.Topology.Embeds[sel.Face]
 		level := eF.Canon(0, 0, f.Z0)[eF.Axis[2]]
 		for _, b := range sel.Beside {
+			// A touched beside face is not trimmed, so the band claims no
+			// reach on it; its own cap contour refuses SX6 where it is too
+			// narrow for the radius.
+			if b.Touched {
+				continue
+			}
 			a := r.Payload.Faces[r.Topology.Uses[b.Use].Face]
+			if b.Terminal != nil {
+				a = r.Payload.Faces[r.Payload.LoopBands[b.Terminal.Band].Face]
+			}
 			for k, far := range b.Far {
 				key := piece{face: r.Topology.Uses[b.Use].Face, use: -1}
 				height := math.Abs(far - level)
-				if b.Planar {
+				switch {
+				case b.Terminal != nil:
+					// A (bt) wall is the earlier band's cylinder along its
+					// terminal walk (Part V §7).
+					key = piece{face: -1 - b.Terminal.Band, use: r.Payload.LoopBands[b.Terminal.Band].Terminals[b.Terminal.Terminal].Walk}
+				case b.Planar:
 					key.use = b.Nb[k]
 				}
 				reach[key] += sel.Setback.Ds
@@ -322,14 +390,18 @@ func (r *State) loopFaceView(fi int, sels []Sel) capblend.Payload {
 // LF's classes (loop-fillet SF1); stage 5 runs SX14, then F's
 // rewritten region faces modify §5's audit (S8, S7 — the contour against F's
 // other loops, read as SX7/SX12 — and S9) at the setback and at the top of its
-// conversion span. Each (sw) face's level at F moves to the side level, and
+// conversion span. In a loop network (net non-nil) a face beside a walk that
+// is itself touched is neither trimmed nor moved, a corner two bands claim at
+// a sphere vertex merges (TrimPlanar), each band records its roles, and the
+// payload records net's junctions (agent-docs/modify-design.md Part V §6).
+// Each (sw) face's level at F moves to the side level, and
 // each (pl) face's segment on the loop moves there along F's normal with its
 // two neighbouring lines shortened by d, the connector-free trim route E
 // applies, and the (pl) face then faces the same audit (S8, S6, S7, S9). F's
 // section displacement takes every touched loop's contour displacement
 // (modify-general §7). The result keeps the receiver's bands and records one
 // more per touched loop.
-func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel) (breprecord.Payload, error) {
+func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) (breprecord.Payload, error) {
 	var faceOrder []int
 	for _, sel := range sels {
 		if !slices.Contains(faceOrder, sel.Face) {
@@ -401,12 +473,23 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel) (breprecord.Pa
 	}
 	trims := map[int][]map[int]*offset2d.Blend{}
 	bands := slices.Clone(r.Payload.LoopBands)
+	junctions := slices.Clone(r.Payload.Junctions)
+	var sphere map[[3]float64]struct{}
+	if net != nil {
+		sphere = net.sphere
+		for _, j := range net.Junctions {
+			j.Side.Band += len(bands)
+			j.End.Band += len(bands)
+			junctions = append(junctions, j)
+		}
+	}
 	for _, sel := range sels {
 		setback := sel.Setback
 		f := r.Payload.Faces[sel.Face]
 		eF := r.Topology.Embeds[sel.Face]
 		n := eF.Axis[2]
-		band := breprecord.LoopBand{Face: sel.Face, Loop: sel.Loop, Orig: sectionrecord.CloneLoopRecord(f.RegionLoop(sel.Loop)), Setback: setback, Sigma: sel.Sigma, Kind: r.Kind}
+		band := breprecord.LoopBand{Face: sel.Face, Loop: sel.Loop, Orig: sectionrecord.CloneLoopRecord(f.RegionLoop(sel.Loop)), Setback: setback, Sigma: sel.Sigma, Kind: r.Kind,
+			Walks: slices.Clone(sel.Walks), Corners: slices.Clone(sel.Corners), SphereFaces: slices.Clone(sel.SphereFaces)}
 		delta, err := views[sel.Face].LoopContourDelta(ctx, sel.Loop, band.Orig, setback.Dc, setback.DcDelta)
 		if err != nil {
 			return breprecord.Payload{}, r.WrapFace(sel.Face, err)
@@ -414,7 +497,25 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel) (breprecord.Pa
 		faces[sel.Face].Delta = math.Max(faces[sel.Face].Delta, delta)
 		sideZ, sideDelta := band.SideLevel(f)
 		sideRef := eF.Canon(0, 0, sideZ)[n]
-		for _, b := range sel.Beside {
+		for s, b := range sel.Beside {
+			if b.Terminal != nil {
+				// A (bt) segment changes no record face: the earlier band's
+				// terminal moves the radius into the body and becomes a
+				// junction with this band's side (Part V §7).
+				k := b.Terminal.Terminal
+				bt := &bands[b.Terminal.Band]
+				bt.Terminals = slices.Clone(bt.Terminals)
+				bt.Terminals[k].Shift, bt.Terminals[k].ShiftDelta = setback.Ds, sideDelta
+				none := breprecord.BandPlace{Band: -1, Walk: -1, Corner: -1, End: -1, Terminal: -1}
+				side, end := none, none
+				side.Band, side.Walk = len(bands), s
+				end.Band, end.Terminal = b.Terminal.Band, k
+				junctions = append(junctions, breprecord.BandJunction{Kind: breprecord.JunctionTerminal, Side: side, End: end})
+				continue
+			}
+			if b.Touched {
+				continue
+			}
 			pu := r.Topology.Uses[b.Use]
 			eA := r.Topology.Embeds[pu.Face]
 			a := &faces[pu.Face]
@@ -427,7 +528,7 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel) (breprecord.Pa
 				}
 				continue
 			}
-			if err := r.TrimPlanar(trims, pu, n, sideRef, setback.Ds); err != nil {
+			if err := r.TrimPlanar(trims, pu, n, sideRef, setback.Ds, sphere); err != nil {
 				return breprecord.Payload{}, err
 			}
 			a.Delta = math.Max(a.Delta, sideDelta)
@@ -456,7 +557,7 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel) (breprecord.Pa
 		}
 		faces[fi].Region = &profile
 	}
-	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: bands}
+	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: bands, Junctions: junctions}
 	out.AssignRoles()
 	return out, nil
 }
@@ -464,8 +565,13 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel) (breprecord.Pa
 // trimPlanar marks one (pl) face's trim: the segment use pu walks moves to
 // the side level along reference axis n, as a connector-free blend at each
 // of its two corners whose foot is the moved end and whose cutback on the
-// neighbouring line is d. A corner two bands claim is SL2.
-func (r *State) TrimPlanar(trims map[int][]map[int]*offset2d.Blend, pu brepgeom.Use, n int, sideRef, d float64) error {
+// neighbouring line is d. A corner two bands claim is SL2, except a sphere
+// vertex of a loop network (sphere holds its reference coordinates; nil
+// outside one): there the corner keeps one blend whose feet are the corner
+// moved along both bands' axes, an exact sum of two axis offsets, with both
+// cutbacks set (agent-docs/modify-design.md Part V §6).
+func (r *State) TrimPlanar(trims map[int][]map[int]*offset2d.Blend, pu brepgeom.Use, n int, sideRef, d float64,
+	sphere map[[3]float64]struct{}) error {
 	f := r.Payload.Faces[pu.Face]
 	loops, err := offset2d.ProfileCornerLoopsBudget(r.Budget, *f.Region)
 	if err != nil {
@@ -494,8 +600,22 @@ func (r *State) TrimPlanar(trims map[int][]map[int]*offset2d.Blend, pu brepgeom.
 			trim.CutbackB = d
 			ci = (pu.Seg + 1) % count
 		}
-		if trims[pu.Face][pu.Loop][ci] != nil {
-			return r.Refuse("SL2", fmt.Sprintf(`a corner of brep face %s beside the loop is claimed by two bands`, f.Role))
+		if old := trims[pu.Face][pu.Loop][ci]; old != nil {
+			_, atSphere := sphere[e.Canon(at[0], at[1], f.Z0)]
+			if !atSphere || old.Connector != nil || (c == 0 && old.CutbackA != 0) || (c == 1 && old.CutbackB != 0) {
+				return r.Refuse("SL2", fmt.Sprintf(`a corner of brep face %s beside the loop is claimed by two bands`, f.Role))
+			}
+			foot := e.Canon(old.FA.U, old.FA.V, f.Z0)
+			foot[n] = sideRef
+			l := e.Local(foot)
+			merged := sectionrecord.Point2{U: l[0], V: l[1]}
+			old.FA, old.FB = merged, merged
+			if c == 0 {
+				old.CutbackA = d
+			} else {
+				old.CutbackB = d
+			}
+			continue
 		}
 		trims[pu.Face][pu.Loop][ci] = trim
 	}
@@ -513,4 +633,103 @@ func (r *State) WrapFace(fi int, err error) error {
 	}
 	return fmt.Errorf(`%w; in brep face %s; selector %s matched [%s]`,
 		err, r.Payload.Faces[fi].Role, r.Selector, r.SelectedText)
+}
+
+// terminalBeside is Table LB's class (bt) (agent-docs/modify-design.md Part V
+// §7) for segment s of sel's loop, whose use lu is open: the terminal arc of
+// an earlier partial fillet band bt, terminal k. It is admitted, else SL6,
+// when bt is a fillet band that removes material; its terminal walk w is a
+// straight line whose recorded ends differ only along F's normal axis n; the
+// segment is an arc of radius exactly bt's radius centred exactly on w's
+// offset axis; w's other end, at a distance H > 0 along n, is a G1 meridian
+// (LF5, or an LF9 sphere's) or another terminal; and the terminal has not
+// been shifted. The face beside the segment is bt's cylinder, swept along n
+// to w's other end.
+func (r *State) terminalBeside(sel *Sel, s, lu, n int, level float64) (Beside, error) {
+	refuse := func(reason string) error { return r.Refuse("SL6", reason) }
+	f := r.Payload.Faces[sel.Face]
+	ref, ok := r.terminalOf[lu]
+	if r.Kind != breprecord.BandFillet {
+		return Beside{}, refuse(fmt.Sprintf(`brep face %s's loop holds an earlier band's terminal, which only a later fillet rounds`, f.Role))
+	}
+	if !ok {
+		return Beside{}, refuse(fmt.Sprintf(`a segment of brep face %s's loop is a band boundary edge that is no earlier fillet band's terminal arc`, f.Role))
+	}
+	bt := r.Payload.LoopBands[ref.Band]
+	t := bt.Terminals[ref.Terminal]
+	switch {
+	case bt.Kind != breprecord.BandFillet || bt.Selected == nil || bt.Sigma != -1:
+		return Beside{}, refuse(fmt.Sprintf(`brep face %s's loop holds a terminal of an earlier band that is no partial fillet removing material`, f.Role))
+	case t.Shift != 0:
+		return Beside{}, refuse(fmt.Sprintf(`brep face %s's loop holds a terminal an earlier loop fillet already moved`, f.Role))
+	}
+	bf := r.Payload.Faces[bt.Face]
+	be := r.Topology.Embeds[bt.Face]
+	line, ok := bt.Orig.Segments[t.Walk].(sectionrecord.LineSeg)
+	if !ok {
+		return Beside{}, refuse(`an earlier band's terminal walk is not straight`)
+	}
+	from, to := be.Canon(line.Start.U, line.Start.V, bf.Z0), be.Canon(line.End.U, line.End.V, bf.Z0)
+	for i := range 3 {
+		if i != n && from[i] != to[i] {
+			return Beside{}, refuse(`an earlier band's terminal walk does not run along the face's normal`)
+		}
+	}
+	atEnd := 0
+	switch {
+	case from[n] == level && to[n] != level:
+	case to[n] == level && from[n] != level:
+		atEnd = 1
+	default:
+		return Beside{}, refuse(`an earlier band's terminal walk does not end on the face`)
+	}
+	far := to[n]
+	if atEnd == 1 {
+		far = from[n]
+	}
+	w := r.Topology.Planar[sel.Face][sel.Loop][s]
+	du, dv := line.End.U-line.Start.U, line.End.V-line.Start.V
+	dc := bt.Setback.Dc
+	sideZ, _ := bt.SideLevel(bf)
+	// The walk runs along one axis (rule 2), so its offset axis is its line
+	// moved exactly dc along the inward normal (−dv, du), by sign.
+	axis := be.Canon(line.Start.U-math.Copysign(dc, dv)*nonZero(dv), line.Start.V+math.Copysign(dc, du)*nonZero(du), sideZ)
+	centre := r.Topology.Embeds[sel.Face].Canon(w.CU, w.CV, r.Payload.Faces[sel.Face].Z0)
+	if !w.IsCircular() || w.Closed || w.Radius != dc {
+		return Beside{}, refuse(`an earlier band's terminal arc is no open arc of that band's radius`)
+	}
+	for i := range 3 {
+		if i != n && centre[i] != axis[i] {
+			return Beside{}, refuse(`an earlier band's terminal arc is not centred on its walk's axis`)
+		}
+	}
+	// w's other end: the corner at its start or after its end in bt's loop.
+	nw := len(bt.Orig.Segments)
+	other := t.Walk
+	if atEnd == 0 {
+		other = (t.Walk + 1) % nw
+	}
+	neighbour := (other + nw - 1) % nw
+	if neighbour == t.Walk {
+		neighbour = other
+	}
+	terminalThere := !bt.Selected[neighbour]
+	if !terminalThere {
+		fr, err := breprecord.FilletLoopOf(r.Budget, bt.Orig, dc, bt.Setback.DcDelta, bf.Role, freeform.NewFreeformWork())
+		if err != nil {
+			return Beside{}, r.WrapFace(bt.Face, err)
+		}
+		if fr.Loop.Corners[other] != filletband.Tangent {
+			return Beside{}, refuse(`an earlier band's terminal walk ends at a corner other than a G1 meridian or another terminal`)
+		}
+	}
+	return Beside{Use: lu, Far: []float64{far}, Terminal: &ref}, nil
+}
+
+// nonZero is 1 for a nonzero x and 0 for zero.
+func nonZero(x float64) float64 {
+	if x == 0 {
+		return 0
+	}
+	return 1
 }

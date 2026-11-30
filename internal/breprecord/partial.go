@@ -45,6 +45,35 @@ func attachPartialFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.B
 	if err != nil {
 		return nil, bandMass{}, err
 	}
+	// A terminal a later loop fillet moved into the body cuts its walk's
+	// patch back by the shift there (agent-docs/modify-design.md Part V §7);
+	// the strip, and so the mass, is the receiver's (MassOf reads Coefficients).
+	if bp.HasNetwork() {
+		embeds, err := Embeds(bp.Faces)
+		if err != nil {
+			return nil, bandMass{}, err
+		}
+		for _, t := range b.Terminals {
+			if !(t.Shift > 0) {
+				continue
+			}
+			end, err := bp.terminalEnd(embeds, b, t, fr.Walks[t.Walk].SegmentWalk)
+			if err != nil {
+				return nil, bandMass{}, err
+			}
+			for pi := range pieces {
+				if pieces[pi].Walk != t.Walk || pieces[pi].Kind != filletband.Cylinder {
+					continue
+				}
+				if end == 0 {
+					pieces[pi].Short0 = t.Shift
+				} else {
+					pieces[pi].Short1 = t.Shift
+				}
+				pieces[pi].ShortDelta = proofbound.AbsSumUpper(pieces[pi].ShortDelta, t.ShiftDelta)
+			}
+		}
+	}
 	n := len(fr.Walks)
 	capEdges, side := make([]*topo.Edge, n), make([]*topo.Edge, n)
 	si := 0

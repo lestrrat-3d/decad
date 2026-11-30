@@ -16,6 +16,15 @@ import (
 // PlacePartial adds the selected band's interior rings after its boundary rings.
 func (fr *Rings) PlacePartial(in Input, partial *partialband.PartialBandLayout,
 	e brepgeom.Embed, addVertex func([3]float64, proofbound.WalkEndBound) int) error {
+	return fr.PlacePartialPreset(in, partial, e, addVertex, nil)
+}
+
+// PlacePartialPreset is PlacePartial with some columns' ring vertices given:
+// preset maps a column to its vertex at every ring, side first, which another
+// band already placed (a loop network's junction, agent-docs/modify-design.md
+// Part V §6). Those columns place nothing of their own.
+func (fr *Rings) PlacePartialPreset(in Input, partial *partialband.PartialBandLayout,
+	e brepgeom.Embed, addVertex func([3]float64, proofbound.WalkEndBound) int, preset map[int][]int) error {
 	n, N := fr.Count, len(in.CapV)
 	fr.RingV = make([][]int, n+1)
 	fr.Dev = make([][]float64, n+1)
@@ -39,6 +48,10 @@ func (fr *Rings) PlacePartial(in Input, partial *partialband.PartialBandLayout,
 		fr.Dev[k] = make([]float64, N)
 		for c, point := range points[k] {
 			fr.Dev[k][c] = point.Delta
+			if stations, ok := preset[c]; ok {
+				fr.RingV[k][c] = stations[k]
+				continue
+			}
 			fr.RingV[k][c] = addVertex(e.Canon(point.Point.U, point.Point.V, point.Z),
 				proofbound.WalkEndBound{U: point.Delta, V: point.Delta})
 		}
@@ -101,10 +114,16 @@ func (fr *Rings) EmitPartialWithLevel(in Input, partial *partialband.PartialBand
 					tri(a, b, B)
 					tri(a, B, A)
 				}
-				if a != b {
-					twist = math.Max(twist, proofbound.CellTwistOffsetUpper(
-						mesh.Vertices[a], mesh.Vertices[b], mesh.Vertices[A], mesh.Vertices[B]))
+				if a == b {
+					continue
 				}
+				if in.CellHeight {
+					twist = math.Max(twist, cellOffsetUpper(twist,
+						mesh.Vertices[a], mesh.Vertices[b], mesh.Vertices[A], mesh.Vertices[B]))
+					continue
+				}
+				twist = math.Max(twist, proofbound.CellTwistOffsetUpper(
+					mesh.Vertices[a], mesh.Vertices[b], mesh.Vertices[A], mesh.Vertices[B]))
 			}
 		}
 		eps := proofbound.AbsSumUpper(sPhi, partial.PatchSag[p], twist)

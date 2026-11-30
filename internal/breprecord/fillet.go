@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
@@ -171,6 +172,27 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 	if len(sideCo) != n {
 		return nil, bandMass{}, fmt.Errorf(`%w: fillet band %d's side contour holds %d edges for %d walks`, decaderr.ErrUnsupported, bi, len(sideCo), n)
 	}
+	// A loop network band builds only its own walks' patches, cut back at
+	// sphere corners, and an octant at each sphere owner corner (Part V §6).
+	pieces, err := b.patchPieces(fr)
+	if err != nil {
+		return nil, bandMass{}, err
+	}
+	// The side contour's coedge ends as its loop walks it: a walk beside a
+	// touched face runs along that face's cap contour edge, which may lie
+	// against the edge's own direction.
+	sideStart := func(i int) *topo.Vertex {
+		if sideCo[i].Forward {
+			return sideCo[i].Edge.Start
+		}
+		return sideCo[i].Edge.End
+	}
+	sideEnd := func(i int) *topo.Vertex {
+		if sideCo[i].Forward {
+			return sideCo[i].Edge.End
+		}
+		return sideCo[i].Edge.Start
+	}
 
 	var patches []*topo.Face
 	area := proofbound.BoundedScalar{}
@@ -181,7 +203,7 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 	}
 	newPatch := func(surf surfacegeom.Surface, loops []*topo.Loop, capV *topo.Vertex) error {
 		p := len(patches)
-		piece := fr.Pieces[p]
+		piece := pieces[p]
 		areaIv := filletband.PatchArea(piece, rIv)
 		turn := new(big.Rat)
 		for _, k := range patchCorners(piece, n) {
@@ -331,7 +353,32 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 		for k := range n {
 			j := fr.Joins[k]
 			w := fr.Walks[k]
-			sideV := sideCo[k].Edge.Start
+			switch b.CornerRole(k) {
+			case CornerSphere:
+				centre := sphereCentre(b, f, bp.Xform, fr, k)
+				prev := fr.Walks[(k+n-1)%n]
+				trail[k] = sphereMeridian(alloc, centre, r, convex, meridianLen, meridianBound, pl, prev, capAt(k), sideEnd((k+n-1)%n))
+				lead[k] = sphereMeridian(alloc, centre, r, convex, meridianLen, meridianBound, pl, w, capAt(k), sideStart(k))
+				continue
+			case CornerSphereEnd:
+				for ji, jn := range bp.Junctions {
+					if jn.Kind != JunctionSphere || jn.End.Band != bi || (jn.End.Walk+jn.End.End)%n != k {
+						continue
+					}
+					if jn.End.End == 0 {
+						lead[k] = open.junction[ji]
+					} else {
+						trail[k] = open.junction[ji]
+					}
+				}
+				if lead[k] == nil && trail[k] == nil {
+					return nil, bandMass{}, fmt.Errorf(`%w: fillet band %d's sphere end corner %d has no junction`, decaderr.ErrUnsupported, bi, k)
+				}
+				continue
+			case CornerCovered:
+				continue
+			}
+			sideV := sideStart(k)
 			switch fr.Loop.Corners[k] {
 			case filletband.Reflex:
 				arc := supplied.Arc[k]
@@ -383,18 +430,49 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 				trail[k] = lead[k]
 			}
 		}
+		// sphereOctant builds the LF10 octant at owner corner k: from the
+		// cap pole down the leaving walk's meridian, along the junction, and
+		// back up the arriving walk's meridian (Part V §6).
+		sphereOctant := func(k int) error {
+			var junction topo.CoEdge
+			for ji, jn := range bp.Junctions {
+				if jn.Kind == JunctionSphere && jn.Side.Band == bi && jn.Side.Corner == k {
+					e := open.junction[ji]
+					junction = topo.CoEdge{Edge: e, Forward: e.Start == lead[k].End}
+				}
+			}
+			if junction.Edge == nil {
+				return fmt.Errorf(`%w: fillet band %d's sphere corner %d has no junction`, decaderr.ErrUnsupported, bi, k)
+			}
+			from, to := junction.Edge.Start, junction.Edge.End
+			if !junction.Forward {
+				from, to = to, from
+			}
+			if from != lead[k].End || to != trail[k].End {
+				return fmt.Errorf(`%w: fillet band %d's sphere octant at corner %d does not close`, decaderr.ErrUnsupported, bi, k)
+			}
+			return newPatch(surfacegeom.Sphere{Center: sphereCentre(b, f, bp.Xform, fr, k), Radius: units.Millimeters(r)},
+				[]*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
+					{Edge: lead[k], Forward: true},
+					junction,
+					{Edge: trail[k], Forward: false},
+				}})}, capAt(k))
+		}
 		for i := range n {
 			next := (i + 1) % n
 			wall := supplied.Wall[i]
+			if b.WalkRole(i) == WalkGuest {
+				continue
+			}
 			if wall == nil {
 				pole := capAt(i)
 				if pole != capAt(next) || lead[i].Start != pole || trail[next].Start != pole ||
-					sideCo[i].Edge.Start != lead[i].End || sideCo[i].Edge.End != trail[next].End {
+					sideStart(i) != lead[i].End || sideEnd(i) != trail[next].End {
 					return nil, bandMass{}, fmt.Errorf(`%w: fillet band %d's sphere patch %d does not close`, decaderr.ErrUnsupported, bi, i)
 				}
 				sideCo[i].Edge.Convex = convex
 				if err := newPatch(walkSurface(fr.Walks[i]), []*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
-					{Edge: sideCo[i].Edge, Forward: true},
+					sideCo[i],
 					{Edge: trail[next], Forward: false},
 					{Edge: lead[i], Forward: true},
 				},
@@ -403,19 +481,25 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 				}
 				continue
 			}
-			if wall.Start != lead[i].Start || wall.End != trail[next].Start ||
-				sideCo[i].Edge.Start != lead[i].End || sideCo[i].Edge.End != trail[next].End {
+			if lead[i] == nil || trail[next] == nil || wall.Start != lead[i].Start || wall.End != trail[next].Start ||
+				sideStart(i) != lead[i].End || sideEnd(i) != trail[next].End {
 				return nil, bandMass{}, fmt.Errorf(`%w: fillet band %d's walk %d does not close on its contour and side vertices`, decaderr.ErrUnsupported, bi, i)
 			}
 			wall.Convex, sideCo[i].Edge.Convex = convex, convex
 			if err := newPatch(walkSurface(fr.Walks[i]), []*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
-				{Edge: sideCo[i].Edge, Forward: true},
+				sideCo[i],
 				{Edge: trail[next], Forward: false},
 				{Edge: wall, Forward: false},
 				{Edge: lead[i], Forward: true},
 			},
 			})}, wall.Start); err != nil {
 				return nil, bandMass{}, err
+			}
+			if b.CornerRole(next) == CornerSphere {
+				if err := sphereOctant(next); err != nil {
+					return nil, bandMass{}, err
+				}
+				continue
 			}
 			if fr.Loop.Corners[next] != filletband.Reflex {
 				continue
@@ -431,8 +515,8 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 			}
 		}
 	}
-	if len(patches) != len(fr.Pieces) {
-		return nil, bandMass{}, fmt.Errorf(`%w: fillet band %d built %d patches for %d pieces`, decaderr.ErrUnsupported, bi, len(patches), len(fr.Pieces))
+	if len(patches) != len(pieces) {
+		return nil, bandMass{}, fmt.Errorf(`%w: fillet band %d built %d patches for %d pieces`, decaderr.ErrUnsupported, bi, len(patches), len(pieces))
 	}
 	terms, err := filletband.MassOf(filletband.BandMassInput{
 		Pieces: fr.Pieces, Walks: fr.Walks, Corners: fr.Loop.Corners, Rho: fr.Loop.Rho, Restate: fr.Loop.Restate,
@@ -457,6 +541,11 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 // and section displacements are kept as the rewritten record states them,
 // which is never less than the receiver's. A record with no fillet band
 // returns its faces unchanged.
+//
+// Bands are undone last to first. A partial band restores the faces it
+// rewrote from the snapshot it took before every later band, so a later band
+// that rewrote one of those faces must be undone first, or its own restore
+// would overwrite the snapshot (Part V §7).
 func (bp Payload) FilletRestored(btopo *Topology) ([]Face, error) {
 	out := bp.Faces
 	if !bp.HasFilletBand() {
@@ -476,7 +565,7 @@ func (bp Payload) FilletRestored(btopo *Topology) ([]Face, error) {
 		return &region
 	}
 	work := freeform.NewFreeformWork()
-	for bi, b := range bp.LoopBands {
+	for bi, b := range slices.Backward(bp.LoopBands) {
 		if b.Kind != BandFillet {
 			continue
 		}
@@ -499,12 +588,19 @@ func (bp Payload) FilletRestored(btopo *Topology) ([]Face, error) {
 			region.Holes[b.Loop-1] = sectionrecord.CloneLoopRecord(b.Orig)
 		}
 		out[b.Face].Region = region
-		for _, seg := range b.Orig.Segments {
-			w, err := boundarywalk.WalkOf(seg, work)
+		walkOf := func(seg sectionrecord.CurveSegment) (survey2d.SegmentWalk, error) {
+			return boundarywalk.WalkOf(seg, work)
+		}
+		for i := range b.Orig.Segments {
+			// A guest walk, a walk beside a touched face and a junction walk
+			// trimmed no face (agent-docs/modify-design.md Part V §6).
+			key, ok, err := bp.SideKey(btopo.Embeds, bi, i, walkOf)
 			if err != nil {
 				return nil, err
 			}
-			key, _ := brepgeom.CurveKey(eF, w, sideZ)
+			if !ok {
+				continue
+			}
 			ui, ok := openAt[key]
 			if !ok {
 				return nil, fmt.Errorf(`%w: fillet band %d's side contour is not a boundary of the record`, decaderr.ErrUnsupported, bi)
@@ -555,7 +651,11 @@ func filletBandExtent(ctx context.Context, b LoopBand, f Face, xform r3.Transfor
 	sideIv := proofbound.IntervalAdd(proofbound.PointInterval(level), proofbound.IntervalScale(rIv, big.NewRat(int64(m), 1)))
 	base := pl.Xform.Apply(pl.Frame.Origin()).Dot(g)
 	coeff := [3]float64{pl.Dir(1, 0, 0).Dot(g), pl.Dir(0, 1, 0).Dot(g), pl.Dir(0, 0, 1).Dot(g)}
-	loIv, hiIv, err := filletband.ExtentsOf(fr.Pieces, fr.Walks, fr.Loop.Corners, fr.Loop.LocalReach(rIv),
+	pieces, err := b.patchPieces(fr)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	loIv, hiIv, err := filletband.ExtentsOf(pieces, fr.Walks, fr.Loop.Corners, fr.Loop.LocalReach(rIv),
 		m, b.Setback.Dc, rIv, sideIv, coeff)
 	if err != nil {
 		return 0, 0, 0, err
@@ -642,4 +742,306 @@ func straightFilletCarrier(b LoopBand, f Face, pl prismrecord.Payload, w survey2
 		return nil
 	}
 	return &topo.FilletCarrier{Surface: c, Distance: delta}
+}
+
+// lineInward is a straight axis-aligned walk's inward unit normal in its
+// face's (u, v), the material on its left: exact, each component −1, 0 or 1.
+func lineInward(w survey2d.SegmentWalk) ([2]float64, error) {
+	du, dv := w.EndU-w.StartU, w.EndV-w.StartV
+	if w.IsCircular() || (du == 0) == (dv == 0) {
+		return [2]float64{}, fmt.Errorf(`%w: a loop network sphere corner meets a walk that is not straight along an axis`, decaderr.ErrUnsupported)
+	}
+	return [2]float64{-signOf(dv), signOf(du)}, nil
+}
+
+// sphereCentre is a sphere owner corner's ball centre: the cap contour's
+// foot at corner k (the corner's LF4 miter foot, which F's rewritten cap
+// contour holds) lifted to the side level in F's own frame, as LF9 lifts its
+// centre, so the octant, its meridians and its junction hold one Center.
+func sphereCentre(b LoopBand, f Face, xform r3.Transform, fr FilletLoopRead, k int) r3.Vec {
+	sideZ, _ := b.SideLevel(f)
+	m := fr.Joins[k].M
+	return f.View(xform).Point(m.U, m.V, sideZ)
+}
+
+// networkCaps is a loop network pass run before any band attaches (Part V
+// §6): each network band's cap contour edge per walk, then every walk beside
+// a touched face takes that face's cap contour edge as its side contact edge,
+// along the owner walk's direction, and every sphere junction is minted.
+func networkCaps(ctx context.Context, alloc topo.Alloc, bp Payload, embeds []brepgeom.Embed, open openSet, work *freeform.FreeformWork) error {
+	if len(bp.Junctions) == 0 {
+		return nil
+	}
+	reads := make([]FilletLoopRead, len(bp.LoopBands))
+	walls := make([][]*topo.Edge, len(bp.LoopBands))
+	for bi, b := range bp.LoopBands {
+		if b.Walks == nil {
+			continue
+		}
+		f := bp.Faces[b.Face]
+		fr, err := FilletLoopOf(proofbound.NewWorkBudget(ctx), b.Orig, b.Setback.Dc, b.Setback.DcDelta, f.Role, work)
+		if err != nil {
+			return err
+		}
+		supplied, err := suppliedFilletCapWalls(open.cap[bi], fr.Walks, fr.Joins, b.Setback.Dc)
+		if err != nil {
+			return err
+		}
+		reads[bi], walls[bi] = fr, supplied.Wall
+	}
+	walkOf := func(seg sectionrecord.CurveSegment) (survey2d.SegmentWalk, error) {
+		return boundarywalk.WalkOf(seg, work)
+	}
+	for bi, b := range bp.LoopBands {
+		for i := range b.Walks {
+			if b.WalkRole(i) != WalkOwn || open.side[bi][i].Edge != nil || bp.junctionWalk(bi, i) {
+				continue
+			}
+			g, j, ok, err := bp.guestTwin(embeds, bi, i, walkOf)
+			if err != nil {
+				return err
+			}
+			if !ok || walls[g] == nil || walls[g][j] == nil {
+				return fmt.Errorf(`%w: loop network band %d's walk %d beside a touched face has no cap contour edge there`, decaderr.ErrUnsupported, bi, i)
+			}
+			// The two loops may walk the shared edge either way (a face's
+			// loop turns with its outward side), so the coedge follows the
+			// owner walk's own direction.
+			w := reads[bi].Walks[i]
+			tu, tv := walkTangent(w)
+			dir := bp.Faces[b.Face].View(bp.Xform).Dir(tu, tv, 0)
+			edge := walls[g][j]
+			open.side[bi][i] = topo.CoEdge{Edge: edge, Forward: edge.End.Position.Sub(edge.Start.Position).Dot(dir) > 0}
+		}
+	}
+	for ji, jn := range bp.Junctions {
+		if jn.Kind == JunctionTerminal {
+			edge, err := terminalJunction(alloc, bp, embeds, jn, open, work)
+			if err != nil {
+				return err
+			}
+			open.junction[ji] = edge
+			continue
+		}
+		edge, err := sphereJunction(alloc, bp, jn, reads, walls, open)
+		if err != nil {
+			return err
+		}
+		open.junction[ji] = edge
+	}
+	return nil
+}
+
+// terminalJunction mints terminal junction j (agent-docs/modify-design.md
+// Part V §7): the earlier partial band's terminal moved the later band's
+// radius into the body, a quarter circle of the earlier band's radius about
+// its walk's axis at the moved level, in the plane normal to the walk, from
+// the earlier band's cap contour end to its side contour end there. Both ends
+// are the earlier band's contour edges' vertices, which the record's trims
+// already placed. It becomes the earlier band's terminal edge, which its walk
+// patch ends on, and the later band's side contact edge along the walk the
+// earlier terminal arc was, oriented along that walk.
+func terminalJunction(alloc topo.Alloc, bp Payload, embeds []brepgeom.Embed, j BandJunction,
+	open openSet, work *freeform.FreeformWork) (*topo.Edge, error) {
+	eb := bp.LoopBands[j.End.Band]
+	t := eb.Terminals[j.End.Terminal]
+	walkOf := func(seg sectionrecord.CurveSegment) (survey2d.SegmentWalk, error) {
+		return boundarywalk.WalkOf(seg, work)
+	}
+	if eb.Selected == nil || !eb.Selected[t.Walk] || eb.CapWalk[t.Walk] < 0 {
+		return nil, fmt.Errorf(`%w: loop band %d's shifted terminal is on no selected straight walk`, decaderr.ErrUnsupported, j.End.Band)
+	}
+	capE := open.capBySeg[j.End.Band][eb.CapWalk[t.Walk]]
+	si := 0
+	for i := range t.Walk {
+		if eb.Selected[i] {
+			si++
+		}
+	}
+	if capE == nil || si >= len(open.side[j.End.Band]) || open.side[j.End.Band][si].Edge == nil {
+		return nil, fmt.Errorf(`%w: loop band %d's shifted terminal has no contour edges`, decaderr.ErrUnsupported, j.End.Band)
+	}
+	sideE := open.side[j.End.Band][si].Edge
+	w, err := walkOf(eb.Orig.Segments[t.Walk])
+	if err != nil {
+		return nil, err
+	}
+	end, err := bp.terminalEnd(embeds, eb, t, w)
+	if err != nil {
+		return nil, err
+	}
+	a, b := capE.Start, sideE.Start
+	if end == 1 {
+		a, b = capE.End, sideE.End
+	}
+	f := bp.Faces[eb.Face]
+	pl := f.View(bp.Xform)
+	tu, tv := walkTangent(survey2d.SideWalk{SegmentWalk: w})
+	inward, err := lineInward(w)
+	if err != nil {
+		return nil, err
+	}
+	r := eb.Setback.Dc
+	at := [2]float64{w.StartU + t.Shift*tu, w.StartV + t.Shift*tv}
+	if end == 1 {
+		at = [2]float64{w.EndU - t.Shift*tu, w.EndV - t.Shift*tv}
+	}
+	sideZ, _ := eb.SideLevel(f)
+	centre := pl.Point(at[0]+r*inward[0], at[1]+r*inward[1], sideZ)
+	da, db := a.Position.Sub(centre), b.Position.Sub(centre)
+	const reach = 1e-6
+	if math.Abs(da.Len()-r) > reach || math.Abs(db.Len()-r) > reach {
+		return nil, fmt.Errorf(`%w: loop band %d's shifted terminal does not end the radius from its centre`, decaderr.ErrUnsupported, j.End.Band)
+	}
+	axis := pl.Dir(tu, tv, 0)
+	if da.Cross(db).Dot(axis) < 0 {
+		axis = axis.Scale(-1)
+	}
+	rIv, err := filletband.RadiusInterval(r, eb.Setback.DcDelta)
+	if err != nil {
+		return nil, err
+	}
+	length, bound := heldOf(filletband.MeridianLength(rIv))
+	edge := topobuild.NewEdge(alloc, topo.Edge{Convex: eb.Sigma < 0, Length: length, LengthBound: bound,
+		Curve: surfacegeom.Arc3{Center: centre, Axis: axis, Radius: units.Millimeters(r)}, Start: a, End: b})
+	open.terminal[j.End.Band][t] = edge
+	// The later band's walk there runs from one end of the junction to the
+	// other; its side contact coedge follows it.
+	lb := bp.LoopBands[j.Side.Band]
+	lw, err := walkOf(lb.Orig.Segments[j.Side.Walk])
+	if err != nil {
+		return nil, err
+	}
+	lf := bp.Faces[lb.Face]
+	lSide, _ := lb.SideLevel(lf)
+	start := lf.View(bp.Xform).Point(lw.StartU, lw.StartV, lSide)
+	forward := start.Sub(a.Position).Len() < start.Sub(b.Position).Len()
+	open.side[j.Side.Band][j.Side.Walk] = topo.CoEdge{Edge: edge, Forward: forward}
+	return edge, nil
+}
+
+// guestTwin is the band and walk of the guest walk on the same edge as band
+// bi's walk i, found by the walks' exact recorded segments.
+func (bp Payload) guestTwin(embeds []brepgeom.Embed, bi, i int, walkOf func(sectionrecord.CurveSegment) (survey2d.SegmentWalk, error)) (int, int, bool, error) {
+	b := bp.LoopBands[bi]
+	w, err := walkOf(b.Orig.Segments[i])
+	if err != nil {
+		return 0, 0, false, err
+	}
+	own, _ := brepgeom.CurveKey(embeds[b.Face], w, bp.Faces[b.Face].Z0)
+	for gi, g := range bp.LoopBands {
+		if gi == bi {
+			continue
+		}
+		for k := range g.Walks {
+			if g.WalkRole(k) != WalkGuest {
+				continue
+			}
+			gw, err := walkOf(g.Orig.Segments[k])
+			if err != nil {
+				return 0, 0, false, err
+			}
+			if key, _ := brepgeom.CurveKey(embeds[g.Face], gw, bp.Faces[g.Face].Z0); key == own {
+				return gi, k, true, nil
+			}
+		}
+	}
+	return 0, 0, false, nil
+}
+
+// sphereJunction mints sphere junction j (agent-docs/modify-design.md Part V
+// §6): the octant's side arc, a quarter circle of the network's radius about
+// the ball centre (sphereCentre), in the plane normal to the third edge, from
+// the sphere end band's cap contour corner to the third edge's side point.
+// Both ends are vertices the record already placed: the cap contour corner
+// carries F's section displacement. The check that each lies the radius from
+// the centre only rejects.
+func sphereJunction(alloc topo.Alloc, bp Payload, j BandJunction, reads []FilletLoopRead, walls [][]*topo.Edge, open openSet) (*topo.Edge, error) {
+	ob, eb := bp.LoopBands[j.Side.Band], bp.LoopBands[j.End.Band]
+	if j.Kind != JunctionSphere || reads[j.Side.Band].Walks == nil || ob.CornerRole(j.Side.Corner) != CornerSphere ||
+		walls[j.End.Band] == nil || eb.WalkRole(j.End.Walk) != WalkOwn || walls[j.End.Band][j.End.Walk] == nil {
+		return nil, fmt.Errorf(`%w: loop network band %d's sphere corner %d names no sphere owner and own third walk of band %d`,
+			decaderr.ErrUnsupported, j.Side.Band, j.Side.Corner, j.End.Band)
+	}
+	side := open.side[j.End.Band][j.End.Walk]
+	if side.Edge == nil {
+		return nil, fmt.Errorf(`%w: loop network band %d's third edge at sphere corner %d of band %d has no side contour edge`,
+			decaderr.ErrUnsupported, j.End.Band, j.Side.Corner, j.Side.Band)
+	}
+	// At a vertex of three touched faces the third edge lies beside a touched
+	// face, and its side contact edge is that face's cap contour edge, which
+	// may run against the third walk (Part V §6).
+	sideFrom, sideTo := side.Edge.Start, side.Edge.End
+	if !side.Forward {
+		sideFrom, sideTo = sideTo, sideFrom
+	}
+	of, ef := bp.Faces[ob.Face], bp.Faces[eb.Face]
+	r := ob.Setback.Dc
+	centre := sphereCentre(ob, of, bp.Xform, reads[j.Side.Band], j.Side.Corner)
+	var a, b *topo.Vertex
+	if j.End.End == 0 {
+		a, b = walls[j.End.Band][j.End.Walk].Start, sideFrom
+	} else {
+		a, b = walls[j.End.Band][j.End.Walk].End, sideTo
+	}
+	da, db := a.Position.Sub(centre), b.Position.Sub(centre)
+	const reach = 1e-6
+	if math.Abs(da.Len()-r) > reach || math.Abs(db.Len()-r) > reach {
+		return nil, fmt.Errorf(`%w: loop network bands %d and %d's sphere junction does not end the radius from its centre`, decaderr.ErrUnsupported, j.Side.Band, j.End.Band)
+	}
+	third := reads[j.End.Band].Walks[j.End.Walk]
+	tu, tv := walkTangent(third)
+	axis := ef.View(bp.Xform).Dir(tu, tv, 0)
+	// The quarter arc runs counter-clockwise about its axis from a to b.
+	if da.Cross(db).Dot(axis) < 0 {
+		axis = axis.Scale(-1)
+	}
+	rIv, err := filletband.RadiusInterval(r, ob.Setback.DcDelta)
+	if err != nil {
+		return nil, err
+	}
+	length, bound := heldOf(filletband.MeridianLength(rIv))
+	return topobuild.NewEdge(alloc, topo.Edge{Convex: ob.Sigma < 0, Length: length, LengthBound: bound,
+		Curve: surfacegeom.Arc3{Center: centre, Axis: axis, Radius: units.Millimeters(r)}, Start: a, End: b}), nil
+}
+
+// sphereMeridian is one meridian of an LF10 octant: the quarter circle of
+// radius r about the ball centre, in the plane normal to straight walk w,
+// from the cap pole down to the walk's side point. Its axis is the walk's own
+// direction, signed so the arc runs counter-clockwise from pole to side.
+func sphereMeridian(alloc topo.Alloc, centre r3.Vec, r float64, convex bool, length, bound float64,
+	pl prismrecord.Payload, w survey2d.SideWalk, pole, side *topo.Vertex) *topo.Edge {
+	tu, tv := walkTangent(w)
+	axis := pl.Dir(tu, tv, 0)
+	if pole.Position.Sub(centre).Cross(side.Position.Sub(centre)).Dot(axis) < 0 {
+		axis = axis.Scale(-1)
+	}
+	return topobuild.NewEdge(alloc, topo.Edge{Convex: convex, Length: length, LengthBound: bound,
+		Curve: surfacegeom.Arc3{Center: centre, Axis: axis, Radius: units.Millimeters(r)}, Start: pole, End: side})
+}
+
+// patchPieces is the band's patches in its own order: Table LF's pieces, or
+// for a loop network band its own walks' cut pieces and its octants
+// (filletband.Loop.PiecesNetwork).
+func (b LoopBand) patchPieces(fr FilletLoopRead) ([]filletband.Piece, error) {
+	if b.Walks == nil && b.Corners == nil {
+		return fr.Pieces, nil
+	}
+	n := len(fr.Walks)
+	own, corners := make([]bool, n), make([]uint8, n)
+	for i := range n {
+		own[i], corners[i] = b.WalkRole(i) == WalkOwn, uint8(b.CornerRole(i))
+	}
+	return fr.Loop.PiecesNetwork(own, corners)
+}
+
+// junctionWalk reports whether walk i of band bi runs along a terminal
+// junction: its side contact edge is the junction (Part V §7).
+func (bp Payload) junctionWalk(bi, i int) bool {
+	for _, j := range bp.Junctions {
+		if j.Kind == JunctionTerminal && j.Side.Band == bi && j.Side.Walk == i {
+			return true
+		}
+	}
+	return false
 }
