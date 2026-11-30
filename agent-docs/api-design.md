@@ -2415,7 +2415,8 @@ the resulting bodies, measurements, and verification reports directly.
   thickness, the `LongerThan(l)` edge-predicate length (§9), the `WithTolerance`
   relative tolerance, the `WithMinWallThickness` tool size and its
   `WithDraftAllowance` draft allowance (§10, `agent-docs/verification-design.md`), and
-  the `Tessellate` tolerance (§11). Three `units.Value` parameters are **signed
+  the `Tessellate` tolerance (§11), and the `WithChordTolerance` chord of the STEP
+  readers (`agent-docs/format-io-design.md` STEP import I16). Three `units.Value` parameters are **signed
   displacements, not magnitudes**, and are outside it: `ToFace.Offset`, which
   displaces along the target face's normal and whose sign says which side of that
   face the sweep stops on (§8.1); `ExtrudeOpts.Taper` (`Taper`, §8.1),

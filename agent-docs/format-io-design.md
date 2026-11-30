@@ -26,16 +26,17 @@ func ReadSTEP(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 | I5 | The face's outward normal is its plane's axis, reversed where `same_sense` is `.F.`. The outer loop is wound counter-clockwise about it, the holes clockwise, whatever order the file lists them in, and the triangles are wound counter-clockwise about it. A void shell's flag `.F.` on its `ORIENTED_CLOSED_SHELL` turns every face of that shell over. The oriented shell's element is a closed shell: one whose element is another `ORIENTED_CLOSED_SHELL`, itself included, is `ErrMalformedMesh`. |
 | I6 | A polygon with holes is cut by ear clipping after the holes are bridged into the outline, the rightmost hole first. A face with no area, a hole outside its outline or one that crosses it, and a boundary with no ear are `ErrMalformedMesh`. |
 | I7 | Lengths are in millimetres. The file's unit is the length unit its `GLOBAL_UNIT_ASSIGNED_CONTEXT` lists: an `SI_UNIT` with a prefix of metre, or a `CONVERSION_BASED_UNIT` named `INCH` or `FOOT`. A file that names none is read as millimetres. |
-| I10 | A `CIRCLE` edge is cut into chords of at most `2·acos(1 − 0.01/r)` radians, a function of its radius alone: 0.01 mm is how far the polygon may lie inside its arc. The points are made once for each `EDGE_CURVE`, in its own direction, and reused by every face that walks it, so the chords of two faces on one edge are the same and the mesh closes. An arc runs counter-clockwise about its axis when the edge's `same_sense` is `.T.` and clockwise when not, and is a whole turn when its ends coincide. |
-| I16 | `internal/stepbrep.ReadAtTolerance` accepts a caller-supplied positive, finite chord in mm in place of 0.01. It bounds the sample count by the triangle limit before allocation, and refuses an unrepresentably small chord. `ReadSTEP` continues to use I10's default. |
+| I10 | A `CIRCLE` edge is cut into chords of at most `2·acos(1 − 0.01/r)` radians at the default chord (I16), a function of its radius alone: 0.01 mm is how far the polygon may lie inside its arc. The points are made once for each `EDGE_CURVE`, in its own direction, and reused by every face that walks it, so the chords of two faces on one edge are the same and the mesh closes. An arc runs counter-clockwise about its axis when the edge's `same_sense` is `.T.` and clockwise when not, and is a whole turn when its ends coincide. An arc is cut into at least 2 chords and a whole turn into at least 3, so a ring never has fewer than 3 points at a coarse chord; sphere and torus grid counts keep their own rules (I15, I17, I18). |
+| I16 | `internal/stepbrep.ReadAtTolerance` accepts a caller-supplied positive, finite chord in mm in place of 0.01. It bounds the sample count by the triangle limit before allocation, and refuses an unrepresentably small chord. `ReadSTEP` and `ReadSTEPAssembly` read at the `WithChordTolerance` chord (I20), else at `stepbrep.DefaultChord`, I10's 0.01 mm; with the default, `ReadSTEP` makes the call `stepbrep.Read` makes. The option is checked as `Body.Tessellate` checks its tolerance, while the options are folded and before any byte is read: a kind other than `units.Length` is `ErrUnitKind`, a non-finite millimetre value `ErrNotFinite`, a negative one `ErrNegativeMagnitude` and zero `ErrDegenerate`. The last occurrence of the option wins. |
 | I11 | A plane's loops may hold arcs: the polygon of their chords is cut as in I6, so a drilled plate's faces read. |
 | I12 | A `CYLINDRICAL_SURFACE` or `CONICAL_SURFACE` wall is read in one of two shapes, the same for both: the ladder and the strip use the points of the arcs and their angles about the axis, and never the radius. A wall with one bound of arcs at two heights and lines along the axis, which is a seamed full wall or a partial wall, is a ladder of triangles between its two arcs, the points of each in order of angle and the two lists merged. A wall with two bounds that each go once round the axis, with no seam, is a band between its two rings, merged by angle the same way. A triangle spans neighbouring points only, so it lies on the cylinder within the chord tolerance, and on a cone within it for the two arcs' own radii. A cone whose boundary reaches the axis, at its apex, is `ErrUnsupported`. Any other bound, a wall with holes, or a boundary point between the two heights is `ErrUnsupported`. |
 | I13 | A wall's triangles face along the cylinder's outward radius, or against it when the face's `same_sense` is `.F.`, as a bore's is, and are turned over with a void shell whose flag is `.F.` (I5). |
-| I14 | A file that places its shapes as an assembly is `ErrUnsupported`: any `NEXT_ASSEMBLY_USAGE_OCCURRENCE`, `ITEM_DEFINED_TRANSFORMATION` or `REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION`, as a simple instance or as a member of a complex one. The reader applies no placement, so reading the solids would lay every part at its own origin over the others. A file without them is read as before. |
+| I14 | A file that places its shapes as an assembly is `ErrUnsupported`: any `NEXT_ASSEMBLY_USAGE_OCCURRENCE`, `ITEM_DEFINED_TRANSFORMATION` or `REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION`, as a simple instance or as a member of a complex one. The reader applies no placement, so reading the solids would lay every part at its own origin over the others. A file without them is read as before. `ReadSTEPAssembly` reads such a file (the STEP assembly import part). |
 | I15 | A `SPHERICAL_SURFACE` face is read as a cap when it has one bound whose points lie on the sphere and on one circle of latitude about the axis of the ring's walk (Newell's normal). The cap is the part of the sphere to the left of the walk seen from outside, round that axis, and round its opposite where `same_sense` is `.F.`, whose normal points to the centre. It is cut into `ceil(θ·m/2π)` rings of latitude, `θ` the cap's polar angle and `m` the boundary's points, each ring carrying the boundary's own azimuths, and a fan to the pole; the outermost ring is the boundary's own points, so the cap meets its neighbours along the same chords (I10). A bound with a point off the sphere is `ErrMalformedMesh`. A one-bound face of great-circle edges is first tried as a patch (I18). A boundary that is not a circle of latitude, a zone with two bounds, and a whole sphere bounded by an edge loop that retraces a seam (a ring enclosing no area, or of fewer than three points from two or more edges) are `ErrUnsupported`. The radius is read in the file's length unit (I7). A cap's triangles face along the radius, or against it where `same_sense` is `.F.`, and turn with a void shell (I5, I13). |
 | I17 | A `TOROIDAL_SURFACE` face (placement, major radius `R`, minor radius `r`, both positive) is read when it has exactly one bound; a face with any other number of bounds is `ErrUnsupported` naming `TOROIDAL_SURFACE`, decided before the radii are read. Every boundary point lies on the torus within `1e-7·max(1, R+r)` mm, else `ErrMalformedMesh`. Each oriented edge is a `CIRCLE` that is a parallel (its axis along the torus axis, its centre on it) or a meridian (its plane holding the torus axis, its centre on the tube's centre circle, its radius `r`); any other edge is `ErrUnsupported`. The loop is one of four shapes, decided from its edges alone: a **ring** (one whole parallel and one whole meridian, each walked once in each direction), a **band** (two whole parallels joined by one meridian seam walked once in each direction), a **patch** (a run of parallels, one meridian, a run of parallels, one meridian, no whole turn), or a **horn patch** (`R` equals `r` within the tolerance; one parallel and two meridians that meet at the apex on the axis). Any other loop is `ErrUnsupported`. The two meridians are the rows' ends: row `k` runs from the `k`-th point of one meridian to the `k`-th of the other, both counted from the first parallel run, and its interior points are its left end turned about the torus axis by equal fractions of the first run's signed sweep, as many steps as I10 gives a circle through that end about the axis. Row 0 and the last row are the parallel runs' own points; a horn patch's last row is its apex. Two meridians with different point counts are `ErrUnsupported`; this happens only when their sweeps differ by rounding at a step boundary. Neighbouring rows are joined by a ladder merged by fraction along the row, as I12 merges by angle. The reader reads the rectangle the edges bound whichever way the loop runs; triangles face along the torus's outward normal at their centroid (away from the tube's centre circle, read at the vertex farthest from the axis when the centroid is on it), against it where `same_sense` is `.F.`, and turn with a void shell (I5). The total triangle count is checked against the limit before any row is built. |
 | I18 | A `SPHERICAL_SURFACE` face with one `VERTEX_LOOP` bound is a whole sphere. Its vertex lies on the sphere within `1e-7·max(1, radius)`, else `ErrMalformedMesh`, and is one pole of a latitude-longitude grid about the axis through it: `max(2, ceil(π/s))` rows and `max(3, ceil(2π/s))` columns, `s` I10's step for the sphere's radius. A one-bound face whose loop has two or more edges, each a great-circle `CIRCLE` (the sphere's centre and radius within the tolerance) shorter than half a turn, is a patch when its edges admit one: its pole `P` is the normalised sum of the unit directions from the centre to its edges' start vertices; every vertex direction makes an angle below π/2 with `P`; and each edge's azimuth change about `P`, read from its two vertices and walked counter-clockwise seen from outside (clockwise where `same_sense` is `.F.`), is positive, the changes totalling one turn. A loop that fails this is read as a cap (I15) or refused there. The decision reads edges and vertices only, so it does not depend on the chord. The patch is cut into `max(1, ceil(ω/s))` rings, `ω` the largest boundary angle from `P`: ring `k` holds each boundary point moved along its great circle toward `P` to `(L−k)/L` of its angle, and a fan closes on `P`. The outermost ring is the boundary's own points (I10). Triangles face as I15's do. |
 | I19 | Every vertex a curved face (I12, I15, I17, I18) adds lies on its analytic surface to rounding. Each triangle spans at most one sample step along each of its two parameter directions, so its centroid lies within about twice the chord of the surface; the tests allow three times. |
+| I20 | `WithChordTolerance(tol)` sets how far a circular edge may lie from its polygon. Every `CIRCLE` edge's polygon lies within the chord of its arc (I10), and a sphere or torus grid within about twice the chord (I19). This is not a proven bound: a `MeshBody` carries no `Bound`. A file without curves reads exactly, so the option binds nothing there: `ReadSTL`, `ReadOBJ`, `ReadThreeMF` and `ReadIGES` check it (I16) and ignore it. `bodywire.Body.Tessellate` refuses it with `ErrDegenerate`, because its tolerance argument is the chord. |
 | I8 | Vertices at identical coordinates are welded, as the other readers weld. Nothing else is repaired, so `MeshBody.Report` says what the faces made. |
 | I9 | The limits of `MeshImportOption` apply: bytes before the parse, and triangles as the faces are cut. A canceled context returns its error. Each face also counts the points it places in its rings, rows and grid before allocating them, and a new circular edge's samples before they are made. A ring of n points gives at least n − 2 triangles, so a face whose points pass the remaining triangle budget plus two cannot fit and is `ErrMeshTooLarge` before its points are held. |
 
@@ -54,8 +55,161 @@ its volume is exact over those triangles (`MeshBody`'s own reading), not a claim
 - Spherical faces other than a cap with one circular bound (I15), a star-shaped one-bound patch or a whole sphere with a
   vertex loop (I18); toroidal faces other than I17's ring, band, patch and horn patch; free-form faces; a cone at its
   apex; cylinder and cone walls with holes or oblique boundaries; and ellipses and splines as edges.
-- IGES, reading STEP assemblies (they are refused, I14) and product structure, placements of shapes, colours, layers, PMI and units other than length.
+- IGES, nested STEP assemblies (STEP assembly import §6), layers, PMI and units other than length. `ReadSTEP` refuses assemblies (I14); `ReadSTEPAssembly` reads product structure, placements and colours.
 - Turning the mesh into a `Body`, which no feature or Boolean takes.
+
+## STEP assembly import
+
+`ReadSTEPAssembly` reads the single-level AP214 product structure of a STEP file: the assembly's name, one product per
+distinct part with its mesh and colour, and one placed occurrence per usage. It reads every file `export.STEPItems`
+writes (`agent-docs/step-export-design.md` §10) whose parts `ReadSTEP` reads alone. `internal/stepasm` walks the
+product structure into plain data and reads no B-rep; `internal/stepbrep.ReadItems` reads each distinct product's
+solids once, as the STEP import part reads a file's solids. The root keeps the public types and a thin adapter
+(`step_assembly.go`).
+
+### 1. Contract
+
+```go
+func ReadSTEPAssembly(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*STEPAssembly, error)
+
+type STEPAssembly struct {
+	Name        string           // root product's name; "" for a file with no assembly structure (SA0)
+	Products    []*STEPProduct   // distinct products, in order of first occurrence
+	Occurrences []STEPOccurrence // one per NEXT_ASSEMBLY_USAGE_OCCURRENCE, ascending entity number
+}
+
+type STEPProduct struct {
+	Name  string
+	Mesh  *MeshBody   // read as ReadSTEP reads a solid or surface model, at the call's chord
+	Color *color.RGBA // nil when the file states no colour this reader reads (SA13); A is always 255
+}
+
+type STEPOccurrence struct {
+	Name      string
+	Product   *STEPProduct // shared by every occurrence of the same product definition
+	Placement r3.Transform // maps Product.Mesh coordinates to assembly coordinates; always proper and valid
+}
+```
+
+| Decision | Rule |
+|---|---|
+| RA1 | A nil `ctx` or `r` is `ErrDegenerate`. The options are folded (STEP import I16, I20) before any byte is read. |
+| RA2 | The byte limit, the context check and the parse are `ReadSTEP`'s (`readSTEPModel`). Then SA0 dispatches. |
+| RA3 | With assembly structure, `stepasm.Read` walks it and `stepbrep.LengthScale` gives the scale. Each product in order: a context check, then `stepbrep.ReadItems` of its items with the triangles the earlier products left, and `NewMeshBody`. No budget left is `ErrMeshTooLarge`. |
+| RA4 | The read is all-or-nothing: an error returns no partial `*STEPAssembly`. A product's B-rep error is wrapped with `STEP product %q` and its decoded name, keeping the class sentinel in the `%w` chain. `NewMeshBody` errors pass through. |
+| RA5 | Error classes: `stepread.ErrMalformed`, `stepasm.ErrMalformed` and `stepbrep.ErrMalformed` are `ErrMalformedMesh`. `stepbrep.ErrTooLarge`, input past the byte limit and a spent triangle budget are `ErrMeshTooLarge`. `decaderr.ErrUnsupported` passes through as `ErrUnsupported`. A canceled context returns `ctx.Err()` unchanged. |
+
+`internal/stepbrep` gains the read by item that `ReadSTEP` and `ReadSTEPAssembly` share:
+
+| Decision | Rule |
+|---|---|
+| RI1 | `ReadItems(m, scale, items, limit, maxBytes, chord)` reads exactly the listed entities, in the given order. Each is a `MANIFOLD_SOLID_BREP`, `BREP_WITH_VOIDS` or `SHELL_BASED_SURFACE_MODEL`, else `ErrMalformed`. Each call has a fresh weld index and edge cache. It runs no assembly check. Its argument checks are `ReadWithLimits`'s. |
+| RI2 | `ReadWithLimits` runs, in order: the argument checks (`m == nil`, limits, chord), `LengthScale`, the assembly check (I14), the ascending IDs of every solid and surface model, the "no solid" check, then `ReadItems`. Its output is unchanged by the split. |
+| RI3 | `LengthScale(m)` is I7's scale. `AssemblyEntity(m)` names I14's first assembly entity, or is empty. `DefaultChord` is I10's 0.01 mm. `ContextLengthScales(m)` gives one scale per entity with a `GLOBAL_UNIT_ASSIGNED_CONTEXT` part, in ascending ID order, by `LengthScale`'s preference restricted to that context's units: the first conversion-based length unit, else the first SI length unit. A context with no length unit wraps `decaderr.ErrUnsupported`, naming the context. A unit entity error passes through as `ErrMalformed`. |
+
+### 2. Accepted structure
+
+Every rule is reject-only: the reader never picks a default, swaps an order or chooses one of several candidates.
+"U" is `ErrUnsupported` (wrapping `decaderr.ErrUnsupported`) and "M" is `ErrMalformed`. Reverse indexes are built in
+one pass over the entities: PDS by `definition`, SDR by `definition`, CDSR by `represented_product_relation`,
+`STYLED_ITEM` by `item`, and each representation's item set. No per-occurrence or per-product loop scans every entity.
+
+| ID | Rule |
+|---|---|
+| SA0 | Root dispatch (in the root adapter, not `stepasm`). No NAUO and `stepbrep.AssemblyEntity` is empty → single product: `Mesh` = `ReadAtTolerance(model, l.Triangles, chord)` exactly as `ReadSTEP`, product `Name` = the decoded name of the only `PRODUCT` when the file has exactly one, else `""` (a decode error keeps its class: M → `ErrMalformedMesh`, U → `ErrUnsupported`), `Color` nil, one occurrence with the product's name and `r3.Identity()`, `STEPAssembly.Name` `""`. No NAUO but an `ITEM_DEFINED_TRANSFORMATION` or `REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION` → U. A NAUO as a member of a complex instance → U. |
+| SA1 | Any entity (simple or complex member) named `PRODUCT_DEFINITION_USAGE`, `ASSEMBLY_COMPONENT_USAGE`, `QUANTIFIED_ASSEMBLY_COMPONENT_USAGE`, `PROMISSORY_USAGE_OCCURRENCE`, `SPECIFIED_HIGHER_USAGE_OCCURRENCE`, `MAKE_FROM_USAGE_OPTION`, `MAPPED_ITEM` or `REPRESENTATION_MAP` → U, naming it. |
+| SA2 | NAUO has at least 5 params, else M. `name` (param 1) is a `String`, else M. `relating` (3) and `related` (4) are refs to defined entities, else M. Each must be a simple instance named exactly `PRODUCT_DEFINITION`. A simple `PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS`, or a complex instance with a `PRODUCT_DEFINITION` part, → U. Any other entity → M. `relating == related` → M. |
+| SA3 | Single level. The set of relating definitions has exactly one member (the root). A related definition that is also relating, or more than one relating definition → U ("nested or several top-level assemblies"). This refuses cycles without walking them. |
+| SA4 | Product chain for root and leaves: `PRODUCT_DEFINITION` param 2 → `PRODUCT_DEFINITION_FORMATION` or `PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE`, its param 2 → `PRODUCT`, its param 1 `String` → `DecodeString`. A missing or wrong-type ref or a non-string name → M. A `DecodeString` error passes its class through. |
+| SA5 | Shape. Each definition (root and leaf) has exactly one `SHAPE_DEFINITION_REPRESENTATION` across the `PRODUCT_DEFINITION_SHAPE`s whose `definition` is it. 0 or more than 1 → U. The leaf representation is `ADVANCED_BREP_SHAPE_REPRESENTATION` or `MANIFOLD_SURFACE_SHAPE_REPRESENTATION`. The root representation is `SHAPE_REPRESENTATION`. Any other → U, naming it. |
+| SA6 | Items. ABSR items ⊆ {`MANIFOLD_SOLID_BREP`, `BREP_WITH_VOIDS`, `AXIS2_PLACEMENT_3D`}. MSSR items ⊆ {`SHELL_BASED_SURFACE_MODEL`, `AXIS2_PLACEMENT_3D`}. Root items ⊆ {`AXIS2_PLACEMENT_3D`}. Other → U. A leaf with no solid/SBSM item → U ("product has no geometry"). A non-ref or dangling item → M. An item listed twice in one representation → M. One solid listed by two leaf representations is allowed, and each product reads it. |
+| SA7 | Coverage. Every `MANIFOLD_SOLID_BREP`, `BREP_WITH_VOIDS` and `SHELL_BASED_SURFACE_MODEL` in the file is an item of some leaf representation, else U ("#N is in no part; reading would drop it"). |
+| SA8 | Occurrence shape. Each NAUO has exactly one PDS whose `definition` is the NAUO, and that PDS has exactly one `CONTEXT_DEPENDENT_SHAPE_REPRESENTATION` (param 1). 0 or more than 1 → U. The CDSR's param 0 is a complex instance whose parts are exactly {`REPRESENTATION_RELATIONSHIP`, `REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION`, `SHAPE_REPRESENTATION_RELATIONSHIP`} in any order, else U. |
+| SA9 | Relationship. `REPRESENTATION_RELATIONSHIP` params (name, description, rep_1, rep_2): rep_1 is the related leaf's representation and rep_2 the root's. Exactly swapped → U ("reversed relationship"). Any other mismatch → M. `..._WITH_TRANSFORMATION` param 0 → `ITEM_DEFINED_TRANSFORMATION`, else U. IDT params (name, description, item_1, item_2): item_1 ∈ items(rep_1) and item_2 ∈ items(rep_2), else M. An item that is in its representation but is not an `AXIS2_PLACEMENT_3D` (e.g. item_1 names the solid) → U. |
+| SA10 | Placement, using r3 for all vector math (CLAUDE.md "NEVER hand-roll coordinate math"). For an `AXIS2_PLACEMENT_3D`: `o` = location `CARTESIAN_POINT` × scale; a non-finite scaled coordinate → U. `axis` and `ref_direction` are both non-null (`$` → U) `DIRECTION`s with 3 finite numbers (else M). `z, ok := axis.Normalize()` and `d, ok := ref.Normalize()`; either not ok → M. `u := z.Cross(d).Cross(z)` (ref projected off the axis). `F, err := r3.NewFrame(o, u, z.Cross(u))`: `ErrDegenerateFrame` (ref parallel to axis) → M, `ErrNonFinite` → U. The frame normal is then along `z`. `Placement = FromFrame(F1).Inverse()` then `.Then(FromFrame(F2))` (the pattern in the `r3.FromFrame` doc comment). Any r3 error there → U. |
+| SA11 | Units. `ContextLengthScales(m)` must succeed (its U/M errors pass through), and all its values must be equal, else U. The scale is `stepbrep.LengthScale(m)`; the root adapter computes it and passes it to `ReadItems`. |
+| SA12 | Names. `Structure.Name` = root product name, `Product.Name` = leaf product name, `Occurrence.Name` = NAUO `name`, each decoded (`stepread.DecodeString`). Empty and repeated names are accepted: the writer enforces non-empty, unique names, and the reader needs nothing from them. |
+| SA13 | Colour, per product. Collect the `STYLED_ITEM`s (simple instances named exactly `STYLED_ITEM`) whose `item` is one of the product's solid/SBSM items. `Color` is set only when every such item has exactly one styled item and each styled item resolves through exactly one ref per step: `PRESENTATION_STYLE_ASSIGNMENT` → `SURFACE_STYLE_USAGE` with side `.BOTH.` → `SURFACE_SIDE_STYLE` → `SURFACE_STYLE_FILL_AREA` → `FILL_AREA_STYLE` → `FILL_AREA_STYLE_COLOUR` → `COLOUR_RGB`, and all of them give the same RGB. Otherwise `Color` is nil. The [0, 1] check applies only to a `COLOUR_RGB` reached through this chain: a channel there that is not a `Number` in [0, 1] → M. Other `COLOUR_RGB` entities in the file are not read. Channel = `uint8(math.Round(v*255))`. |
+| SA14 | Order. Occurrences are in ascending NAUO entity number. Products are in order of first occurrence. `Product.Items` are ascending. |
+
+`stepread.DecodeString` resolves a name's Part 21 control directives: `\\`, `\X\HH`, and `\X2\` and `\X4\` runs closed
+by `\X0\`. A page or alphabet directive (`\S\`, `\P?\`) wraps `decaderr.ErrUnsupported`. Any other sequence, a
+lower-case or missing digit, an empty run, a surrogate or out-of-range code point, truncation and a result that is
+not valid UTF-8 are `ErrMalformed`.
+
+### 3. Refusals
+
+| Input | Error |
+|---|---|
+| Nesting deeper than 256 (STEP import I1) | `ErrMalformedMesh` |
+| `ORIENTED_CLOSED_SHELL` of an `ORIENTED_CLOSED_SHELL` (STEP import I5) | `ErrMalformedMesh` |
+| Bad string escape | `ErrMalformedMesh` |
+| `\S\`/`\P..\` directive in a name | `ErrUnsupported` |
+| Placement entities without NAUO; NAUO in a complex instance (SA0) | `ErrUnsupported` |
+| Other usage subtypes, `MAPPED_ITEM`, `REPRESENTATION_MAP` (SA1) | `ErrUnsupported` |
+| NAUO with missing params, dangling refs or `relating == related` (SA2) | `ErrMalformedMesh` |
+| Nested assembly, several roots, cycle (SA3) | `ErrUnsupported` |
+| Broken product chain (SA4) | `ErrMalformedMesh` |
+| Product with 0 or several shape representations, or an unread representation type (SA5) | `ErrUnsupported` |
+| Unread representation item, product with no geometry (SA6) | `ErrUnsupported` |
+| Item listed twice in one representation (SA6) | `ErrMalformedMesh` |
+| IDT item that is not an `AXIS2_PLACEMENT_3D` (SA9) | `ErrUnsupported` |
+| Unit context with no length unit (SA11) | `ErrUnsupported` |
+| Face whose ring points cannot fit the remaining triangle budget (STEP import I9) | `ErrMeshTooLarge` |
+| Solid in no product (SA7) | `ErrUnsupported` |
+| Occurrence with 0 or several placements, other relationship shape (SA8) | `ErrUnsupported` |
+| Reversed rep_1/rep_2, non-IDT transformation (SA9) | `ErrUnsupported` |
+| IDT item not in its representation, rep mismatch (SA9) | `ErrMalformedMesh` |
+| Null axis/ref direction, non-finite placement (SA10) | `ErrUnsupported` |
+| Zero axis, ref parallel to axis (SA10) | `ErrMalformedMesh` |
+| Representations in different length units (SA11) | `ErrUnsupported` |
+| Colour channel outside [0, 1] (SA13) | `ErrMalformedMesh` |
+| Any B-rep refusal of `ReadSTEP` inside a product | same class as `ReadSTEP`, wrapped with the product name |
+| Total triangles over the limit; input over the byte limit | `ErrMeshTooLarge` |
+
+### 4. Round trip
+
+Precondition: `f := export.NewSTEPItemsFile(ctx, items, tol, header)` succeeds, and for each k,
+`ReadSTEP(export.NewSTEPFile(body_k, f.Parts[k].Tolerance, h), opts...)` succeeds, with `body_k` the body of the
+first item of product k. The triangle counts of those `ReadSTEP` meshes sum to at most the call's triangle limit,
+because the budget is shared. Then `a, err := ReadSTEPAssembly(ctx, bytes(f.File), opts...)` returns `err == nil`
+and:
+
+| ID | Rule |
+|---|---|
+| RT1 | `a.Name == header.Name`. |
+| RT2 | `len(a.Occurrences) == len(items)`, and `a.Occurrences[i].Name == items[i].Name` for every UTF-8 name the writer accepts. |
+| RT3 | `a.Occurrences[i].Product == a.Occurrences[j].Product` ⇔ `items[i].Body == items[j].Body`. `len(a.Products) == len(f.Parts)`, and `a.Products[k].Name == f.Parts[k].Name`. |
+| RT4 | Every basis component of `a.Occurrences[i].Placement.Basis()` is within 1e-14 of `items[i].Placement.Basis()`, and the translation is within `1e-12·max(1, \|t\|)` mm. |
+| RT5 | `a.Products[k].Color` is nil ⇔ the first item's `Color` is nil. Otherwise R, G and B are equal and A = 255. |
+| RT6 | `a.Products[k].Mesh` has `Vertices()` and `Triangles()` identical to the `ReadSTEP` result in the precondition: the builders are shared and the items are read in ascending ID order. |
+
+When the per-product precondition fails, `ReadSTEPAssembly` returns the `ReadSTEP` error class of the first failing
+product in `Products` order, wrapped with its name. When only the sum fails, it returns `ErrMeshTooLarge`.
+
+### 5. Limits
+
+- Bytes: `WithMaxMeshBytes` (default 512 MiB) applies before the parse, as for `ReadSTEP`.
+- Triangles: `WithMaxMeshTriangles` (default 5,000,000) is one budget across all products. Each product is read
+  once, however many occurrences it has. Sample counts and grids are checked before allocation (STEP import I16),
+  and ring points are charged before allocation (STEP import I9).
+- There is no separate occurrence limit: occurrence memory grows linearly with input bytes, which the byte limit
+  bounds.
+- Recursion: parsing is bounded at depth 256 (STEP import I1), `stepbrep` recursion at depth 2 (STEP import I5), and
+  `stepasm` has no recursion (SA3 refuses nesting without walking it).
+- Work: `stepasm` is linear in entities and parameters through the one-pass indexes, and `DecodeString` is linear.
+- Planar faces: `internal/polytri` ear clipping is O(n²) for a convex ring and up to O(n³), with n a face's ring
+  points. The ring point charge bounds n by the remaining triangle budget plus two, so `WithMaxMeshTriangles` bounds
+  the cost, but at the default 5,000,000 one crafted face can still take hours. No cancellation happens inside one
+  face.
+- Cancellation: the context is checked after reading, after parsing, before each product and at the end.
+
+### 6. Not covered
+
+- Nested (multi-level) assemblies, several top-level assemblies, `MAPPED_ITEM` placement and the other usage
+  subtypes (SA1, SA3).
+- Colours other than the decad chain (SA13), materials, layers and PMI.
+- A per-product partial result: one failing product fails the read.
 
 ## IGES import
 
