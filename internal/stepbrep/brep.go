@@ -17,6 +17,9 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
+// faceOuterBound is the STEP entity name of a face's outer bound.
+const faceOuterBound = "FACE_OUTER_BOUND"
+
 // ErrMalformed marks a model whose entities do not form the B-rep they claim.
 var ErrMalformed = errors.New("stepbrep: malformed B-rep")
 
@@ -39,7 +42,7 @@ type reader struct {
 	tris     [][3]int
 	// samples caches each EDGE_CURVE's points from its start to its end, so two
 	// faces that share an edge place the same points on it.
-	samples map[int][]r3.Vec
+	samples map[int]edgeSampling
 }
 
 // Read triangulates every solid of the model. limit is the most triangles it
@@ -53,7 +56,7 @@ func ReadAtTolerance(m *stepread.Model, limit int, chord float64) (Mesh, error) 
 	if m == nil || limit <= 0 || math.IsNaN(chord) || math.IsInf(chord, 0) || chord <= 0 {
 		return Mesh{}, fmt.Errorf("%w: invalid model, limit or chord", decaderr.ErrDegenerate)
 	}
-	r := &reader{m: m, limit: limit, chord: chord, index: map[[3]float64]int{}, samples: map[int][]r3.Vec{}}
+	r := &reader{m: m, limit: limit, chord: chord, index: map[[3]float64]int{}, samples: map[int]edgeSampling{}}
 	scale, err := lengthScale(m)
 	if err != nil {
 		return Mesh{}, err
@@ -369,10 +372,10 @@ func (r *reader) ring(boundValue stepread.Value) (ring []r3.Vec, outer bool, err
 	if err != nil {
 		return nil, false, err
 	}
-	if (bound.Name != "FACE_OUTER_BOUND" && bound.Name != "FACE_BOUND") || len(bound.Params) < 3 {
+	if (bound.Name != faceOuterBound && bound.Name != "FACE_BOUND") || len(bound.Params) < 3 {
 		return nil, false, fmt.Errorf("%w: #%d is not a face bound", ErrMalformed, bound.ID)
 	}
-	outer = bound.Name == "FACE_OUTER_BOUND"
+	outer = bound.Name == faceOuterBound
 	loop, err := r.entity(bound.Params[1], "loop")
 	if err != nil {
 		return nil, false, err
@@ -396,6 +399,8 @@ func (r *reader) ring(boundValue stepread.Value) (ring []r3.Vec, outer bool, err
 			}
 			ring = append(ring, p)
 		}
+	case "VERTEX_LOOP":
+		return nil, false, fmt.Errorf("%w: #%d is a VERTEX_LOOP, which is read only as a whole sphere's bound", decaderr.ErrUnsupported, loop.ID)
 	default:
 		return nil, false, fmt.Errorf("%w: #%d is a %s, not a loop", ErrMalformed, loop.ID, loop.Name)
 	}
@@ -542,7 +547,7 @@ func (r *reader) face(v stepread.Value, flipped bool) error {
 // hasOuter reports whether some bound of the face is a FACE_OUTER_BOUND.
 func hasOuter(r *reader, bounds stepread.List) bool {
 	for _, bv := range bounds {
-		if ref, ok := bv.(stepread.Ref); ok && r.m.Entities[int(ref)].Name == "FACE_OUTER_BOUND" {
+		if ref, ok := bv.(stepread.Ref); ok && r.m.Entities[int(ref)].Name == faceOuterBound {
 			return true
 		}
 	}
