@@ -99,6 +99,9 @@ func (r *reader) spherePatch(f stepread.Entity, centre r3.Vec, radius float64, e
 		return fmt.Errorf("%w: more than %d triangles", ErrTooLarge, r.limit)
 	}
 	rows := int(levels)
+	if err := r.charge((rows - 1) * len(ring)); err != nil {
+		return err
+	}
 	rings := make([][]r3.Vec, rows)
 	rings[0] = ring
 	for k := 1; k < rows; k++ {

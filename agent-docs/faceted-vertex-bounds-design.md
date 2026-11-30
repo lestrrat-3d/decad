@@ -341,6 +341,10 @@ smaller is one too: the perimeter term is at most the global one because
 `δ_f ≤ MeshBound` (§4.1), and the facet sum is the tighter of the two on a
 face of few facets whose rims carry a large bound.
 
+The `min` covers only the area moved when the face boundary shifts. The chord
+deficit of a curved face is charged separately through `AreaSlack`, so a tall
+cylinder wall is bounded by the whole sum, not by `δ_f × perimeterUpper` alone.
+
 `SumSlop` bounds the float loop that sums the facet areas, and
 `FacetAreaTermSlop` bounds each facet's own float area term. The second is
 charged at the scale of the facet's edge products, not its area, because a

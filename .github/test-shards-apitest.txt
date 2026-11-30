@@ -3327,3 +3327,7 @@
 14	0.00	TestBrepLoopNetworkThreeFaces
 14	0.00	TestBrepLoopNetworkTerminalWall
 14	0.00	TestBrepLoopNetworkTerminalSphere
+14	0.00	TestReadSTEPRefusesNestedOrientedShells
+14	0.00	TestReadSTEPRefusesDeepNesting
+14	0.00	TestReadSTEPChargesRingPoints
+14	0.00	TestReadSTEPReadsACircularSegmentSheet
