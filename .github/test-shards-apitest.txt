@@ -3302,3 +3302,4 @@
 14	0.00	TestReadSTEPRefusesNestedOrientedShells
 14	0.00	TestReadSTEPRefusesDeepNesting
 14	0.00	TestReadSTEPChargesRingPoints
+14	0.00	TestReadSTEPReadsACircularSegmentSheet
