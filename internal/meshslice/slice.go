@@ -93,8 +93,27 @@ func Slice(ctx context.Context, verts []r3.Vec, tris [][3]int, origin, normal r3
 		}
 		segments[down] = segment{from: down, to: up}
 	}
-	// Start each outline at the smallest unused edge key, so the result does not
-	// depend on map order.
+	chains, err := chain(ctx, segments)
+	if err != nil {
+		return nil, err
+	}
+	var outlines []Outline
+	for _, keys := range chains {
+		points := make([]r3.Vec, len(keys))
+		for i, k := range keys {
+			points[i] = point(k)
+		}
+		outlines = append(outlines, Outline{Points: points})
+	}
+	return outlines, nil
+}
+
+// chain joins the segments, keyed by the edge each starts on, into closed
+// loops of edge keys, each in segment order. It starts each loop at the
+// smallest unused edge key, so the result does not depend on map order. A
+// segment that ends on an edge no segment leaves is ErrOpen. chain empties
+// segments.
+func chain(ctx context.Context, segments map[edgeKey]segment) ([][]edgeKey, error) {
 	keys := make([]edgeKey, 0, len(segments))
 	for k := range segments {
 		keys = append(keys, k)
@@ -105,28 +124,35 @@ func Slice(ctx context.Context, verts []r3.Vec, tris [][3]int, origin, normal r3
 		}
 		return cmp.Compare(a[1], b[1])
 	})
-	var outlines []Outline
+	var loops [][]edgeKey
+	steps := 0
 	for _, start := range keys {
 		if _, unused := segments[start]; !unused {
 			continue
 		}
-		var points []r3.Vec
+		var loop []edgeKey
 		at := start
 		for {
+			if steps%4096 == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+			}
+			steps++
 			s, ok := segments[at]
 			if !ok {
 				return nil, fmt.Errorf("%w: an outline stops at an edge no segment leaves", ErrOpen)
 			}
 			delete(segments, at)
-			points = append(points, point(at))
+			loop = append(loop, at)
 			at = s.to
 			if at == start {
 				break
 			}
 		}
-		outlines = append(outlines, Outline{Points: points})
+		loops = append(loops, loop)
 	}
-	return outlines, nil
+	return loops, nil
 }
 
 // Area is the signed area of the outline seen from the normal's tip: positive
