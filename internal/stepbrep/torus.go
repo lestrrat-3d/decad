@@ -1,6 +1,7 @@
 package stepbrep
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -133,7 +134,7 @@ func (r *reader) torusFace(f, surface stepread.Entity, flipped bool) error {
 				// The centroid is on the axis, as a horn's fan of a half turn is: the
 				// vertex farthest from it says which side the triangle faces.
 				far := slices.MaxFunc(tri[:], func(a, b r3.Vec) int {
-					return cmpFloat(t.axisDistance(a), t.axisDistance(b))
+					return cmp.Compare(t.axisDistance(a), t.axisDistance(b))
 				})
 				if n, ok = t.outward(far); !ok {
 					return fmt.Errorf("%w: a triangle of face #%d lies on its torus's axis", ErrMalformed, f.ID)
@@ -151,16 +152,6 @@ func (r *reader) torusFace(f, surface stepread.Entity, flipped bool) error {
 		}
 	}
 	return nil
-}
-
-func cmpFloat(a, b float64) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
 }
 
 // classify says whether each edge is a parallel or a meridian of the torus, and

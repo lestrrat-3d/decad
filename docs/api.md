@@ -690,7 +690,7 @@ STEP reader accepts.
 `export.MeshSTL`, `export.MeshOBJ`, `export.MeshGLTF`, `export.MeshPNG` and `export.MeshDXF` write a `decad.MeshBody` in the same formats, as it is, with no tolerance.
 `export.STEP` writes planes, cylinders, cones, spheres and tori as analytic surfaces when every face of the body allows it, and otherwise writes the body's mesh facets. A face whose surface is not proven to be exactly its tagged surface, such as a drafted wall, a loop chamfer's corner cone, a revolved cone or a loft's cap, sends the body to facets.
 A fillet's horn torus corner, which closes on its axis at a vertex, such as a pocket mouth's, is written as a torus. A
-whole sphere or ring with no edge on it, such as a revolved ball or torus, is written as one complete analytic surface.
+whole sphere or ring with no edge on it, such as a revolved ball or torus, is written as one complete analytic surface. A sphere face bounded by one great circle, such as a hemisphere or a capsule end, is written analytic; a sphere face bounded by a smaller circle is written as facets.
 `decad.ReadSTEP` reads sphere caps, sphere patches of great-circle arcs, whole spheres, and the ring, band, patch and
 horn patch of a torus, each cut into points on its surface at the read's chord.
 `export.STEP` writes a solid with a cavity as a `BREP_WITH_VOIDS` of its outer shell and the cavity shells, and a body of several lumps as one solid per lump.
