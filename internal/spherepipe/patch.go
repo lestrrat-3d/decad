@@ -260,10 +260,10 @@ func (c windowCurve) at(u intervaljet.Jet) (intervaljet.JVec, bool) {
 		if !ok {
 			return intervaljet.JVec{}, false
 		}
+		// q0 + σ·(q1 − q0), not (1 − σ)·q0 + σ·q1: see patchJac.
 		var x intervaljet.JVec
-		one := jconst(intervaljet.Point(1))
 		for i := range 3 {
-			x[i] = one.Sub(sigma).Scale(c.q0[i]).Add(sigma.Scale(c.q1[i]))
+			x[i] = jconst(c.q0[i]).Add(sigma.Scale(c.q1[i].Sub(c.q0[i])))
 		}
 		p, _, ok := c.s.project(x)
 		return p, ok
@@ -329,13 +329,20 @@ func curvesOver(from, to Curve, lo, hi float64) bandCurves {
 }
 
 // patchJac encloses J over λ ∈ L from the two curves' jets.
+//
+// The blend point is read as A + λ·(B − A), the same function as
+// (1 − λ)·A + λ·B. Interval arithmetic treats the two λ factors of the second
+// form as independent, so it widens every coordinate by about (|A| + |B|)
+// times L's width; the first widens it by |B − A| times that width. A window
+// band lies a radius from the origin and is only a margin wide, so the second
+// form's enclosures are wider by about that ratio, and a cell needs far finer
+// sub-cells to read J's sign.
 func patchJac(s Surface, a, b intervaljet.JVec, L intervaljet.Interval) (intervaljet.Grad, bool) {
 	zero := intervaljet.Point(0)
 	lam := intervaljet.Jet{V: L, A: zero, B: intervaljet.Point(1), AA: zero, AB: zero, BB: zero}
-	one := jconst(intervaljet.Point(1))
 	var x intervaljet.JVec
 	for i := range 3 {
-		x[i] = a[i].Mul(one.Sub(lam)).Add(b[i].Mul(lam))
+		x[i] = a[i].Add(b[i].Sub(a[i]).Mul(lam))
 	}
 	p, nu, ok := s.project(x)
 	if !ok {
@@ -372,22 +379,24 @@ func (c bandCurves) read(s Surface, l0, l1 float64) (bandSub, bool) {
 	return r, true
 }
 
-// bandSplitU and bandSplitL refine every band cell's split for its area
-// enclosure, as areaSplitU and areaSplitT do for the blend. Along u the
-// curves' jets carry the station reparametrisation, whose gradient
-// enclosures dominate the remainder, so u splits finer than λ.
-const (
-	bandSplitU = 8
-	bandSplitL = 4
+// bandSplit is how a band cell splits at q = 1: q·u × 2q·l sub-cells.
+type bandSplit struct{ u, l int }
+
+// areaBand refines every band cell's split, 4 × 8 sub-cells at q = 1, for a
+// tight two-sided area enclosure, as areaSplitU and areaSplitT do for the
+// blend. upperBand is D4.5's own split, q × 2q, for BandAreaUpper: its cells'
+// sign test is the same, and its area enclosure is wider.
+var (
+	areaBand  = bandSplit{u: 4, l: 4}
+	upperBand = bandSplit{u: 1, l: 1}
 )
 
-// bandCell reads band cell [a, b] × [l0, l1] split q·bandSplitU ×
-// 2q·bandSplitL, for q = 1, 2, … maxSplit until every sub-cell's J has one
-// strict sign.
-func bandCell(s Surface, from, to Curve, a, b, l0, l1 float64) (int, float64, float64, bool) {
+// bandCell reads band cell [a, b] × [l0, l1] split q·sp.u × 2q·sp.l, for
+// q = 1, 2, … maxSplit until every sub-cell's J has one strict sign.
+func bandCell(s Surface, from, to Curve, a, b, l0, l1 float64, sp bandSplit) (int, float64, float64, bool) {
 	for q := 1; q <= maxSplit; q *= 2 {
 		sign, lo, hi, decided := 0, 0.0, 0.0, true
-		nu, nl := q*bandSplitU, 2*q*bandSplitL
+		nu, nl := q*sp.u, 2*q*sp.l
 		for i := range nu {
 			c := curvesOver(from, to, splitPoint(a, b, i, nu), splitPoint(a, b, i+1, nu))
 			if !c.ok {
@@ -426,6 +435,19 @@ func bandCell(s Surface, from, to Curve, a, b, l0, l1 float64) (int, float64, fl
 // station range [u0.Lo, u1.Hi], the lower end over the inner [u0.Hi, u1.Lo].
 // The refusal text names no face: the caller adds it.
 func BandArea(ctx context.Context, s Surface, from, to Curve, u0, u1 intervaljet.Interval) (float64, float64, error) {
+	return bandArea(ctx, s, from, to, u0, u1, areaBand)
+}
+
+// BandAreaUpper is BandArea's upper end on D4.5's own split, q × 2q sub-cells per cell: the same patch, station
+// cells, λ slices, sign test and refusal, with a sixteenth of the sub-cells at q = 1. It bounds a window band's
+// exact area from above (D6.4's trueHi), which only scales a volume charge, so its wider enclosure costs little.
+func BandAreaUpper(ctx context.Context, s Surface, from, to Curve, u0, u1 intervaljet.Interval) (float64, error) {
+	_, hi, err := bandArea(ctx, s, from, to, u0, u1, upperBand)
+	return hi, err
+}
+
+func bandArea(ctx context.Context, s Surface, from, to Curve, u0, u1 intervaljet.Interval, sp bandSplit) (float64,
+	float64, error) {
 	if !s.ok || !u0.FiniteOrdered() || !u1.FiniteOrdered() || !(u0.Hi < u1.Lo) {
 		return 0, 0, refuseBand()
 	}
@@ -445,7 +467,7 @@ func BandArea(ctx context.Context, s Surface, from, to Curve, u0, u1 intervaljet
 		ca, cb := splitPoint(a, b, k, n), splitPoint(a, b, k+1, n)
 		for j := range bandSlices {
 			l0, l1 := splitPoint(0, 1, j, bandSlices), splitPoint(0, 1, j+1, bandSlices)
-			sign, lo, hi, ok := bandCell(s, from, to, ca, cb, l0, l1)
+			sign, lo, hi, ok := bandCell(s, from, to, ca, cb, l0, l1, sp)
 			if !ok {
 				return refuseBand()
 			}
@@ -456,7 +478,7 @@ func BandArea(ctx context.Context, s Surface, from, to Curve, u0, u1 intervaljet
 			switch {
 			case ia == ca && ib == cb:
 			case ib > ia:
-				innerSign, innerLo, _, ok := bandCell(s, from, to, ia, ib, l0, l1)
+				innerSign, innerLo, _, ok := bandCell(s, from, to, ia, ib, l0, l1, sp)
 				if !ok || innerSign != sign {
 					return refuseBand()
 				}

@@ -927,15 +927,20 @@ func chainBandArea(ctx context.Context, face int, s spherepipe.Surface, from, to
 	if err == nil {
 		return l, h, nil
 	}
+	return 0, 0, bandRefusal(ctx, face)
+}
+
+// bandRefusal is D7 row 18's text for face, or the context's error when the band area stopped on it.
+func bandRefusal(ctx context.Context, face int) error {
 	if ctx.Err() != nil {
-		return 0, 0, ctx.Err()
+		return ctx.Err()
 	}
-	return 0, 0, fmt.Errorf("%w: the sphere chain's band area on face %d has no decided enclosure",
+	return fmt.Errorf("%w: the sphere chain's band area on face %d has no decided enclosure",
 		decaderr.ErrUnsupported, face)
 }
 
 // bandsTrue bounds from above the exact area of the surface the bands stand for (D6.4's bandArea.trueHi): per
-// window side, spherepipe.BandArea over the patch from the contact curve to the side's curve between its two
+// window side, spherepipe.BandAreaUpper over the patch from the contact curve to the side's curve between its two
 // corners' stations. A side's ends lie in its sector planes, which hold the contact point and the corner of their
 // station, so the patches tile each window's band region. Every base side lies within one member: a junction's
 // corner keeps its station.
@@ -948,9 +953,10 @@ func (r *chainRewrite) bandsTrue(ctx context.Context, plan *chainWindows) (float
 			u1 = r.strips[k].u1
 		}
 		pipe := ch.members[k].pipe
-		_, h, err := chainBandArea(ctx, face, s, pipe.Contact(which), spherepipe.WindowSide(s, pipe, qa, qb, u0, u1), u0, u1)
+		h, err := spherepipe.BandAreaUpper(ctx, s, pipe.Contact(which), spherepipe.WindowSide(s, pipe, qa, qb, u0, u1),
+			u0, u1)
 		if err != nil {
-			return err
+			return bandRefusal(ctx, face)
 		}
 		total = proofbound.AbsSumUpper(total, h)
 		return nil
