@@ -72,8 +72,8 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 	}
 	// The held edge's vertices, removed with the base's and the walls' facets beside them, join the box of the
 	// cell nearest each.
-	for _, m := range ch.members {
-		for _, v := range m.held {
+	for k := range ch.members {
+		for _, v := range r.oldHeld(k) {
 			p := r.verts[v]
 			best, at := math.Inf(1), 0
 			for g := range cells {
