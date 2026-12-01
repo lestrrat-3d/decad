@@ -55,6 +55,19 @@ func (a arcRim) ringAzimuths(rho float64, g plane, ref float64) ([2]float64, boo
 	return out, true
 }
 
+// ringRootIndex is the index of the root ringAzimuths returns that lies nearest ref: 0 for β + off and 1 for
+// β − off, the first on a tie. It is false where the circle misses g. endAzimuthsAt picks by the same test.
+func (a arcRim) ringRootIndex(rho float64, g plane, ref float64) (int, bool) {
+	roots, ok := a.ringAzimuths(rho, g, ref)
+	if !ok {
+		return 0, false
+	}
+	if math.Abs(roots[1]-ref) < math.Abs(roots[0]-ref) {
+		return 1, true
+	}
+	return 0, true
+}
+
 // at is the point at radius rho, signed angle theta and height z.
 func (a arcRim) atTheta(rho, theta, z float64) r3.Vec { return a.at(rho, a.sign*theta, z) }
 

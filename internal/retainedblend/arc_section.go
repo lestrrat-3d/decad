@@ -3,6 +3,7 @@ package retainedblend
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 )
@@ -24,15 +25,16 @@ const maxSectionRows = 1024
 const maxSectionLeaves = 4096
 
 // endSection is the curve a blend cuts in one end plane, in coordinates
-// u = −κ·X and v = side·z that both grow with s: ρ and z are monotone over the
-// profile, so the curve runs up and to the right.
+// u = −κ·X and v = side·z that both grow with s up to turn (the whole profile
+// when it does not turn): ρ and z are monotone there, so the curve runs up and
+// to the right. Past turn ρ reverses, so u falls while v still rises.
 type endSection struct {
 	p     arcProfile
 	kappa float64
 	side  float64
 	h     float64
-	// slope is |dz/ds| / |dρ/ds|, nondecreasing in s: tan(s·π/2) for the
-	// torus, dB/dA for the cone.
+	// slope is |dz/ds| / |dρ/ds|, nondecreasing in s up to turn and nonincreasing
+	// past it: tan(s·π/2) for the quarter torus, dB/dA for the cone.
 	slope func(s float64) float64
 	// margin is certify's allowance in length (§6.3):
 	// 32·ulp·S·(1 + 1/q) + 2·ε·Z·(1 + 1/q), with S the profile's largest ρ
@@ -47,6 +49,37 @@ type endSection struct {
 	// cyl is set for an end curve on a cylinder (arc_end_cyl.go); then h is
 	// unused and the curve's coordinates are G's unrolled ones.
 	cyl *cylCurve
+	// turn is the profile parameter s* at which ρ turns round, for a tube angle past π/2 (tubeProfile). Its zero
+	// value means the profile does not turn, and the mirrored cone of certify applies only when 0 < turn < 1.
+	turn float64
+}
+
+// tubeProfile is an arc blend's profile over s in [0, 1] for a fillet of any tube angle φ (agent-docs/
+// modify-design.md Part E §6.3). On a quarter circle (φ = π/2) it is R4's profile.
+type tubeProfile struct {
+	p arcProfile
+	// tube is the fillet's tube angle φ: π/2 on R4, 0 for a chamfer.
+	tube float64
+	// turn is s*, π/(2φ) when φ > π/2 and 1 otherwise: the parameter at which ρ is extreme.
+	turn float64
+	// slope is |dz/ds| / |dρ/ds|: |tan(s·φ)|, and +Inf where the tangent is along z, at s = turn when the
+	// profile turns and at s ≥ 1 when φ = π/2.
+	slope func(s float64) float64
+}
+
+// newTubeProfile is the profile p of tube angle tube, with its turn and slope.
+func newTubeProfile(p arcProfile, tube float64) tubeProfile {
+	turn := 1.0
+	if tube > math.Pi/2 {
+		turn = math.Pi / (2 * tube)
+	}
+	slope := func(s float64) float64 {
+		if (turn < 1 && s == turn) || (tube == math.Pi/2 && s >= 1) {
+			return math.Inf(1)
+		}
+		return math.Abs(math.Tan(s * tube))
+	}
+	return tubeProfile{p: p, tube: tube, turn: turn, slope: slope}
 }
 
 // section is the end curve the blend of spec cuts in the end plane g. It
@@ -142,6 +175,10 @@ func (e endSection) at(s float64) (u, v, q float64) {
 // certifies when its corners lie within tau less the margin, its angles
 // widened by the angle allowance.
 //
+// A profile that turns (endSection.turn, tube angle past π/2) has ρ falling after s*, so the curve's u falls
+// while v rises and the tangent lies in [π/2, π]. A piece past the turn takes the mirrored cone, whose angles
+// are π less the angles of the same slopes and q read from the other end; slope is nonincreasing there.
+//
 // On a cylinder the chord between the placed row vertices is a 3D chord and the
 // curve's image on G is an arc: the chord strays from the image of the unrolled
 // chord by at most curv, once per gap (agent-docs/modify-design.md Part E
@@ -171,10 +208,20 @@ func (e endSection) certify(s0, s1, tau float64) bool {
 		qu, qv, q1 := e.at(pc.t1)
 		margin := e.margin
 		var lo, hi float64
-		if e.cyl != nil && e.cyl.tan != nil {
+		switch {
+		case e.cyl != nil && e.cyl.tan != nil:
 			margin = e.pieceMargin(pc.t0, pc.t1)
 			lo, hi = e.tangentCone(pc.t0, pc.t1, q0, q1)
-		} else {
+		case e.turns() && pc.t1 > e.turn:
+			if pc.t0 < e.turn {
+				// The grid holds the turn, so no piece straddles it; this guards a caller that built its own.
+				return false
+			}
+			// Past the turn ρ falls while z rises: u falls and v rises, the tangent lies in [π/2, π] and
+			// slope is nonincreasing, so its extremes swap ends.
+			lo = math.Pi - math.Min(math.Pi/2, math.Atan(e.slope(pc.t0)*e.qHi(pc.t0, pc.t1, q0, q1))+e.angle)
+			hi = math.Pi - math.Max(0, math.Atan(e.slope(pc.t1)*math.Min(q0, q1))-e.angle)
+		default:
 			lo = math.Max(0, math.Atan(e.slope(pc.t0)*math.Min(q0, q1))-e.angle)
 			hi = math.Min(math.Pi/2, math.Atan(e.slope(pc.t1)*e.qHi(pc.t0, pc.t1, q0, q1))+e.angle)
 		}
@@ -264,6 +311,9 @@ func sectionGrid(grid []float64, tau float64, ends []endSection, apart func(s0, 
 	return out, nil
 }
 
+// turns reports whether the end curve's profile turns inside (0, 1) (endSection.turn).
+func (e endSection) turns() bool { return e.turn > 0 && e.turn < 1 }
+
 // arcRows is sectionRows for a blend whose rows end on the planes of ends,
 // starting from the rows the profile itself needs: a fillet's arc sagitta
 // r·(1 − cos(Δα/2)) within sag, and two for a chamfer, whose profile is
@@ -279,23 +329,44 @@ func sectionGrid(grid []float64, tau float64, ends []endSection, apart func(s0, 
 // gap's shift from the rows the route builds, and the columns take what is
 // left.
 func arcRows(spec blendSpec, tau, sag float64, ends []endSection) ([]float64, error) {
+	return arcRowsTube(spec, tau, sag, ends, math.Pi/2, 1)
+}
+
+// arcRowsTube is arcRows for a fillet of tube angle tube, whose profile turns at turn (tubeProfile): the even
+// grid holds turn when 0 < turn < 1, so that no piece of the end curve straddles it (certify).
+func arcRowsTube(spec blendSpec, tau, sag float64, ends []endSection, tube, turn float64) ([]float64, error) {
 	m := 2
 	if spec.fillet {
-		m = max(2, int(math.Ceil(math.Pi/2/rowStep(sag, spec.r, 1))))
+		m = max(2, int(math.Ceil(tube/rowStep(sag, spec.r, 1))))
 	}
-	return sectionRows(m, tau, ends, arcApart(spec, tau, ends))
+	grid := make([]float64, m+1)
+	for j := range grid {
+		grid[j] = float64(j) / float64(m)
+	}
+	if turn > 0 && turn < 1 {
+		at, found := slices.BinarySearch(grid, turn)
+		if !found {
+			grid = slices.Insert(grid, at, turn)
+		}
+	}
+	return sectionGrid(grid, tau, ends, arcApartTube(spec, tau, ends, tube))
 }
 
 // arcApart is the spacing arcRows asks of a gap between rows: the azimuth of
 // its ends on each end plane moves by at most a share of the step its allowance
 // gives.
 func arcApart(spec blendSpec, tau float64, ends []endSection) func(s0, s1 float64) bool {
+	return arcApartTube(spec, tau, ends, math.Pi/2)
+}
+
+// arcApartTube is arcApart for a fillet of tube angle tube.
+func arcApartTube(spec blendSpec, tau float64, ends []endSection, tube float64) func(s0, s1 float64) bool {
 	return func(s0, s1 float64) bool {
-		budget, part := tau-filletSag(spec, (s1-s0)*math.Pi/2), 2.0
+		budget, part := tau-filletSag(spec, (s1-s0)*tube), 2.0
 		if s1 == 1 {
 			near := 2.0
 			if spec.fillet {
-				near = 1 + 1/math.Cos((s1-s0)*math.Pi/4)
+				near = 1 + 1/math.Cos((s1-s0)*tube/2)
 			}
 			budget, part = budget/near, 4
 		}
