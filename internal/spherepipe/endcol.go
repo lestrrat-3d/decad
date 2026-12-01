@@ -3,6 +3,7 @@ package spherepipe
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
@@ -169,6 +170,115 @@ func (m Member) box(theta, T intervaljet.Interval) (ivec, bool) {
 	return out, true
 }
 
+// Limits of the side check over [from, Last]: the deepest halving of a cell in
+// u or in t, and the most cell enclosures it reads before it refuses.
+const (
+	maxSideDepth = 24
+	maxSideCells = 1 << 16
+)
+
+// sidePiece is a row range of the side check, halved depth times.
+type sidePiece struct {
+	t     intervaljet.Interval
+	depth int
+}
+
+// sideCell is a station range of the side check with the row ranges still to
+// decide over it, halved depth times.
+type sideCell struct {
+	lo, hi float64
+	pieces []sidePiece
+	depth  int
+}
+
+// holdsSide reports whether g is strictly of the sign near over every cell of
+// [lo, hi] × [t_j, t_{j+1}], for every row gap of rows, so over every row and
+// the strip between rows. It starts from [lo, hi] × each row gap and halves an
+// undecided cell along the parameter whose term in the mean-value enclosure is
+// the wider. It returns false at a cell strictly of the other sign, at a cell
+// still undecided after maxSideDepth halvings, or past maxSideCells enclosures.
+func (e endPlane) holdsSide(lo, hi float64, rows []float64, near int) bool {
+	start := sideCell{lo: lo, hi: hi, pieces: make([]sidePiece, len(rows)-1)}
+	for j := range len(rows) - 1 {
+		start.pieces[j] = sidePiece{t: intervaljet.Interval{Lo: rows[j], Hi: rows[j+1]}}
+	}
+	stack := []sideCell{start}
+	read := 0
+	for len(stack) > 0 {
+		c := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		U := intervaljet.Interval{Lo: c.lo, Hi: c.hi}
+		um := c.lo + (c.hi-c.lo)/2
+		cellBase, ok1 := e.m.makeBase(U)
+		midBase, ok2 := e.m.makeBase(intervaljet.Point(um))
+		if !ok1 || !ok2 {
+			return false
+		}
+		cb, mb := cellBase.first(), midBase.first()
+		du := intervaljet.Interval{Lo: intervaljet.Down(c.lo - um), Hi: intervaljet.Up(c.hi - um)}
+		queue := c.pieces
+		var down []sidePiece
+		for len(queue) > 0 {
+			p := queue[len(queue)-1]
+			queue = queue[:len(queue)-1]
+			if read++; read > maxSideCells {
+				return false
+			}
+			v, wu, wt, ok := e.cellValue(cb, mb, du, p.t)
+			switch {
+			case !ok:
+				return false
+			case (near > 0 && v.Lo > 0) || (near < 0 && v.Hi < 0):
+				continue
+			case (near > 0 && v.Hi < 0) || (near < 0 && v.Lo > 0):
+				return false
+			case wt > wu && p.depth < maxSideDepth:
+				tm := p.t.Lo + (p.t.Hi-p.t.Lo)/2
+				queue = append(queue, sidePiece{t: intervaljet.Interval{Lo: p.t.Lo, Hi: tm}, depth: p.depth + 1},
+					sidePiece{t: intervaljet.Interval{Lo: tm, Hi: p.t.Hi}, depth: p.depth + 1})
+				continue
+			case c.depth >= maxSideDepth:
+				return false
+			}
+			down = append(down, p)
+		}
+		if len(down) > 0 {
+			stack = append(stack, sideCell{lo: c.lo, hi: um, pieces: down, depth: c.depth + 1},
+				sideCell{lo: um, hi: c.hi, pieces: slices.Clone(down), depth: c.depth + 1})
+		}
+	}
+	return true
+}
+
+// cellValue encloses g over U × T, U the range of the first-order bases cb
+// (over U) and mb (at its float midpoint um), du = U − um: the natural
+// extension intersected with the mean-value form
+// g(um, tm) + ∂u g·(U − um) + ∂t g·(T − tm), the partials enclosed over the
+// cell, which is convex. wu and wt are the widths of the form's two partial
+// terms, which pick the parameter to halve.
+func (e endPlane) cellValue(cb, mb pipeBase1, du, T intervaljet.Interval) (intervaljet.Interval, float64, float64,
+	bool) {
+	f, _, ok := e.m.evalBase1(cb, T)
+	if !ok {
+		return intervaljet.Interval{}, 0, 0, false
+	}
+	tm := T.Lo + (T.Hi-T.Lo)/2
+	fm, _, ok := e.m.evalBase1(mb, intervaljet.Point(tm))
+	if !ok {
+		return intervaljet.Interval{}, 0, 0, false
+	}
+	dt := intervaljet.Interval{Lo: intervaljet.Down(T.Lo - tm), Hi: intervaljet.Up(T.Hi - tm)}
+	var v, vm, gu, gt intervaljet.Interval
+	for i := range 3 {
+		v = v.Add(f[i].V.Sub(e.o[i]).Mul(e.n[i]))
+		vm = vm.Add(fm[i].V.Sub(e.o[i]).Mul(e.n[i]))
+		gu = gu.Add(f[i].A.Mul(e.n[i]))
+		gt = gt.Add(f[i].B.Mul(e.n[i]))
+	}
+	tu, tt := gu.Mul(du), gt.Mul(dt)
+	return intersect(v, vm.Add(tu).Add(tt)), tu.Width(), tt.Width(), true
+}
+
 // sign is +1 or −1 when g's enclosure over U × T is strictly of that sign,
 // else 0.
 func (e endPlane) sign(U, T intervaljet.Interval) int {
@@ -244,12 +354,13 @@ func (e endPlane) bisect(in, out float64, T intervaljet.Interval, near int) inte
 //
 // It brackets each row's root past from, takes D3's station spacing over
 // [from, nearest root], 2^doubling times finer, and places Last half a
-// spacing before the nearest root; g must be strictly of from's side at Last
-// on every row. Fan is the number of spacings from Last to the farthest root,
-// at least one, and every fan column but the last must lie strictly before
-// its row's root. The end curve between rows is split into p = 4, 8, … 64
-// pieces along t until its chord bound is at most tau, else the reached bound
-// is published. Over each row gap's covering rectangle from Last to far[j],
+// spacing before the nearest root. g must be strictly of from's side over
+// every cell of [from, Last] × [t_j, t_{j+1}], for every row gap, so on every
+// row and between rows (holdsSide). Fan is the number of spacings from Last
+// to the farthest root, at least one, and every fan column but the last must
+// lie strictly before its row's root. The end curve between rows is split
+// into p = 4, 8, … 64 pieces along t until its chord bound is at most tau,
+// else the reached bound is published. Over each row gap's covering rectangle from Last to far[j],
 // the farthest of the gap's two roots and its pieces, ∂g/∂u must exclude zero
 // with |∂g/∂u| ≥ minSine·|F_u|.
 func (m Member) EndColumn(g Plane, rows []float64, from intervaljet.Interval, tau float64, doubling int,
@@ -311,6 +422,15 @@ func (m Member) EndColumn(g Plane, rows []float64, from intervaljet.Interval, ta
 		}
 		p := m.Point(midpoint(col.U[j]), t)
 		col.Points[j] = p.Sub(g.Normal.Scale(g.Normal.Dot(p.Sub(g.Origin))))
+	}
+	// Every row, and the strip between rows, keeps from's side over the
+	// whole of [from, Last].
+	lo, hi := from.Lo, col.Last
+	if before {
+		lo, hi = col.Last, from.Hi
+	}
+	if !e.holdsSide(lo, hi, rows, near) {
+		return EndColumn{}, refuseGrazing()
 	}
 	if err := col.chord(e, rows, near, farTrial, tau); err != nil {
 		return EndColumn{}, err
