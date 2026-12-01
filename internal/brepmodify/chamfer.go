@@ -63,6 +63,12 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	if err := draftrecord.RequireNotReceiver(b.Payload, "chamfers"); err != nil {
 		return Result{}, err
 	}
+	// A convex cap chamfer's result rebuilds from its prism with every bevel (modify-reach §8.3.3).
+	if fp, ok := b.Payload.(facetedrecord.Payload); ok && fp.LiveConvexChamfer() != nil {
+		if res, matched, err := ConvexCapChamfer(ctx, env, hooks, b, edges, dmm, dDelta, asym); matched || err != nil {
+			return res, err
+		}
+	}
 	// A smooth fit-spline cap rim cannot take the exact cap-loop band, so it takes a cutter.
 	if res, matched, err := FreeformRimChamfer(ctx, env, hooks, b, edges, dmm, dDelta, asym); matched || err != nil {
 		return res, err
@@ -278,11 +284,23 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 		}
 		node, err := PrismFaceViewBlend(ctx, env, pp, loopCall)
 		if err != nil {
+			// An asymmetric single edge that route E refuses may still be a convex cap chamfer (§8.3.3).
+			if asym != nil && errors.Is(err, decaderr.ErrUnsupported) {
+				if res, matched, cerr := ConvexCapChamfer(ctx, env, hooks, b, edges, dmm, dDelta, asym); matched || cerr != nil {
+					return res, cerr
+				}
+			}
 			return Result{}, err
 		}
 		return Result{Body: node}, nil
 	}
 
+	// An asymmetric partial cap selection of a convex line prism cuts one wedge per bevel (modify-reach §8.3.3).
+	if asym != nil && route.Prism == nil && !sweepStraight {
+		if res, matched, err := ConvexCapChamfer(ctx, env, hooks, b, edges, dmm, dDelta, asym); matched || err != nil {
+			return res, err
+		}
+	}
 	// Side edges become corners in the 2D outline. A complete ring of cap edges
 	// instead needs a bevel band around the end face; mixed selections cannot
 	// use either construction.

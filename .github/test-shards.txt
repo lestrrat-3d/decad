@@ -428,3 +428,7 @@
 14	6.07	TestUnionFlushCapFarPostAcrossPlane
 14	0.00	TestLoftContinuationHistoryAndCommitGuards
 14	0.00	TestFacetedCylinderWallAreaBoundHoldsWhenTall
+14	0.00	TestChamferConvexCapPreconditions
+14	0.00	TestChamferConvexCapAsymmetric
+14	0.00	TestChamferConvexCapRefusals
+14	0.00	TestChamferConvexCapTwoCalls

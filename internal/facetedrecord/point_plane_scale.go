@@ -81,6 +81,7 @@ func ScaleImageWithSummary(ctx context.Context, body *topo.Body, fp Payload, anc
 	next.PrismPatternJoin = nil
 	next.ObliqueBoss = nil
 	next.PrismUnionFillet = nil
+	next.ConvexChamfer = nil
 	next.CrossCylinderBore = nil
 	next.LoftCylinderJoin = nil
 	next.LoftCylinderBore = nil
