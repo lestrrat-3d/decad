@@ -18,9 +18,9 @@ type Junction struct {
 	Gap            float64                 // the identity's round-off gap, charged to the junction's vertices
 }
 
-// seamRoundoff is how many ulps of g0's largest coordinate LineJunction
-// allows for the caller's rounding of the seam point.
-const seamRoundoff = 16
+// seamRoundoff is how many ulps of the tags' coordinate scale the caller's
+// float seam point g0 may lie from the seam point the tags give.
+const seamRoundoff = 64
 
 func refuseUndecidedBall(edge r3.Vec) error {
 	return fmt.Errorf("%w: the sphere chain's junction at %s has no decided ball", decaderr.ErrUnsupported,
@@ -30,13 +30,15 @@ func refuseUndecidedBall(edge r3.Vec) error {
 // LineJunction is the junction of a plane-wall member and a cylinder-wall member (either order) whose walls
 // are tangent along the line through g0 along the cylinder axis. edge is the held edge vertex E_J.
 //
-// g0 is a float point on the seam: LineJunction widens it by gap plus
-// seamRoundoff ulps of its largest coordinate, so the enclosures below hold
-// the exact seam when the walls' tags are tangent within gap. The ball centre
-// is c_J = g0 + r·n̂ + s·â on the offset seam, with s the root of
-// |c_J − S| = R1′ on E_J's side of the roots' midpoint (D1.4). It refuses
-// D7 row 10 when no ball fits and row 12 when the root choice or the
-// corner's side is undecided.
+// The seam point is computed from the walls' tags in intervals,
+// g = p_a − (n·(p_a − o))·n/(n·n), the foot of the cylinder's axis point on
+// the plane, and widened by gap: the walls' tangency gap as a length, which
+// the caller charges to the junction's vertices. The caller's float g0 only
+// falsifies: one farther than gap plus seamRoundoff ulps of the tags' scale
+// from g refuses row 12. The ball centre is c_J = g + r·n̂ + s·â on the
+// offset seam, with s the root of |c_J − S| = R1′ on E_J's side of the
+// roots' midpoint (D1.4). It refuses D7 row 10 when no ball fits and row 12
+// when the root choice or the corner's side is undecided.
 func LineJunction(prev, next Member, g0 r3.Vec, gap, margin float64, edge r3.Vec) (Junction, error) {
 	plane, cyl := prev, next
 	if prev.kind == CylinderWall {
@@ -50,9 +52,21 @@ func LineJunction(prev, next Member, g0 r3.Vec, gap, margin float64, edge r3.Vec
 		math.IsNaN(margin) || math.IsInf(margin, 0) || margin < 0 {
 		return Junction{}, refuseUndecidedBall(edge)
 	}
-	scale := max(1, math.Abs(g0.X), math.Abs(g0.Y), math.Abs(g0.Z))
-	g := ipt(g0).widen(intervaljet.Up(gap + seamRoundoff*ulp*scale))
 	nHat, axis := plane.axis, cyl.axis
+	n, o, pa := ipt(plane.wall.Dir), ipt(plane.wall.Point), ipt(cyl.wall.Point)
+	k, ok := n.dot(pa.sub(o)).Div(n.dot(n))
+	if !ok {
+		return Junction{}, refuseUndecidedBall(edge)
+	}
+	g := pa.sub(n.scale(k)).widen(gap)
+	scale := max(1, math.Abs(cyl.wall.Point.X), math.Abs(cyl.wall.Point.Y), math.Abs(cyl.wall.Point.Z),
+		math.Abs(plane.wall.Point.X), math.Abs(plane.wall.Point.Y), math.Abs(plane.wall.Point.Z), cyl.wall.Radius)
+	slack := intervaljet.Up(gap + seamRoundoff*ulp*scale)
+	for i, x := range [3]float64{g0.X, g0.Y, g0.Z} {
+		if !(x >= g[i].Lo-slack && x <= g[i].Hi+slack) {
+			return Junction{}, refuseUndecidedBall(edge)
+		}
+	}
 	// L0 = g0 + r·n̂ is on the offset seam; q = L0 − S.
 	q := g.add(nHat.scale(plane.r)).sub(plane.centre)
 	qa := q.dot(axis)
