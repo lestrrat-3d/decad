@@ -1093,10 +1093,10 @@ more specific SX row replaces that base refusal.
 | **SX1** | a `Sense` value that names no wall sense | no single intent | `ErrDegenerate` |
 | **SX2** | tangent continuation is branch-ambiguous or the analytic oracle cannot decide G1 continuity | evaluator cannot know which chain caller named | `ErrUnsupported` |
 | **SX3** | asymmetric reference is nil, invalid, or does not identify exactly one adjacent face per expanded edge | invalid selector / cardinality | existing selector error; otherwise `ErrCardinality` |
-| **SX4** | a partial prism cap-loop `Chamfer` of at least two edges, a mixed lateral/cap `Chamfer`, a mixed revolve/cap selection, or one prism or brep loop with mixed asymmetric face assignments; route E admits one straight cap edge and route V admits complete cap loops with independent straight edges for `Fillet` | body exists; endpoint/setback transition not built | `ErrUnsupported` |
+| **SX4** | a partial prism cap-loop `Chamfer` of at least two edges outside §8.3.2's whole runs and §8.3.3's convex sections, a mixed lateral/cap `Chamfer`, a mixed revolve/cap selection, or one prism or brep loop with mixed asymmetric face assignments; route E admits one straight cap edge and route V admits complete cap loops with independent straight edges for `Fillet` | body exists; endpoint/setback transition not built | `ErrUnsupported` |
 | **SX5** | selected revolve edge is neither a swept meridian junction nor §7.2's single quarter-turn rectangular cap rim | body exists; other cap-edge/general rolling blends are not built | `ErrUnsupported` |
 | **SX6** | cap-loop offset loses a carrier, reaches an empty circular offset, or has no regular radius-`r` envelope; LF9's exact-radius inward arc with straight G1 neighbours is the fillet exception (Part V) | no regular requested blend | `ErrDegenerate` |
-| **SX7** | cap-loop center paths cross/touch non-adjacent paths, a patch self-intersects, two cap bands meet, or trims need merging | body exists under trimming/merge kernel | `ErrUnsupported` |
+| **SX7** | cap-loop center paths cross/touch non-adjacent paths, a patch self-intersects, two cap bands meet, or trims need merging; §8.3.3's bands reaching the sweep height or bevels consuming a section edge | body exists under trimming/merge kernel | `ErrUnsupported` |
 | **SX8** | a side opening on a holed prism section; a non-empty side selection is not one proper outer-loop run; offset changes topology; partial revolve keeps either angular cap; revolve meridian is holed or meets the axis along more than one walk; a revolve wall's offset reaches the axis | body exists outside extension | `ErrUnsupported` |
 | **SX9** | any modify op on `facetedPayload` outside RX6's certified classes and the closed inward `Shell` of a convex planar mesh Boolean result (`agent-docs/trim-graph-design.md`) | body exists; no admitted source and topology certificate for the selected modification | `ErrUnsupported` |
 | **SX10** | another modify op on `capBlendPayload` or `capblend.DisplacedPayload`, or on a `stackedPrismPayload` whose face view refuses (Part B SB2) | body exists; compound feature composition not built | `ErrUnsupported` |
@@ -1275,6 +1275,8 @@ loops of planar faces through route L (Part G §4.2).
 The stacked face view carries the public source-face role for each record
 index. Route P does not map a reference face to its construction, so an
 asymmetric chamfer skips it. Selections outside routes E and L remain SX16.
+A straight prism whose section is one strictly convex loop of lines takes §8.3.3 for a partial cap selection, including
+one cap edge that route E and the oblique cutter refuse.
 
 For a prism lateral edge or revolve junction, adjacent faces map to arriving
 and leaving walks of the section/meridian. Set each foot back by its assigned
@@ -2081,6 +2083,90 @@ allows that excess. A concave end's
 clip is a second mesh Boolean; without a relief its gap shift leaves a sliver on a straight edge, and with one
 the relief keeps what it states above. `internal/brepmodify/partial_loop_chamfer.go` owns it. It runs after every
 exact route has declined, and only for a symmetric chamfer.
+On a straight prism whose section is one strictly convex loop of lines its result carries §8.3.3's record, so a later
+`Chamfer` of the remaining cap edges rebuilds both sets of bevels.
+
+##### 8.3.3 Convex sections: every bevel a half-space
+
+A straight prism whose section is one strictly convex loop of whole line segments is a convex solid, so a chamfer of any
+set `B` of its cap edges is `P ∩ ⋂_{e∈B} H_e`, where `H_e` is the half-space below edge `e`'s bevel plane. An `Asymmetric`
+`Chamfer` of part of a cap loop of such a prism takes this route, including one cap edge that route E and the oblique
+cutter refuse. An equal setback takes it only on a result that carries this route's record (N2), and on the bare prism
+stays on §8.3.2's cutter. The result depends on the set `B` alone, not on how calls split it or in which order they run. `internal/brepmodify/convex_cap_chamfer.go`
+owns the route, `internal/capedge/bevel.go` its gates and tool mesh, and `internal/facetedrecord/convex_chamfer.go` its
+record.
+
+**Geometry.** Per cap, `z >= 0` is depth below the cap into the material. Edge `i` of the section has length `l_i`.
+Bevel `(dc_i, ds_i)` moves the edge's line `o_i(z) = dc_i max(0, 1 - z/ds_i)` into the section at depth `z`; an
+unbevelled edge has `o_i = 0`. Edge `e`'s bevel plane passes through the cap line moved `dc` into the cap and the wall
+line `ds` down the wall. `P` lies in the cap's and the wall's half-spaces, so `P \ H_e` is the wedge between cap, wall
+and plane. Hence the chamfer is `P ∩ ⋂ H_e` for any set whose run ends land on their next walls (CX4 to CX6). While every
+moved edge keeps positive length (CX6), the section area at depth `z` is
+`A(z) = A0 - Σ_i l_i o_i + Σ_k (2 a_k b_k - (a_k² + b_k²) cos θ_k) / (2 sin θ_k)`, where corner `k` joins incoming edge
+offset `a_k` and outgoing edge offset `b_k` and turns `θ_k`. A moved edge `i` has length
+`L_i = l_i + (a cos θ - b)/sin θ` (at its end corner, as incoming edge) `+ (b cos θ - a)/sin θ` (at its start corner, as
+outgoing edge). The volume is `V = A0 H - Σ_caps ∫_0^{max ds} (A0 - A(z)) dz`, valid while the two caps' bands stay apart
+(CX3). `A(z)` is quadratic between the breakpoints `{0} ∪ {ds_i}`, so Simpson's rule per interval is exact.
+
+**Recognition.** `ConvexCapChamfer` reports false, leaving the other routes and their refusals in charge, unless all of
+these hold. N1: the hooks `MeshSolid` and `Boolean` are set, the receiver is a solid, `d > 0`, the setback carries no
+conversion bound, the selection is not empty, and an `Asymmetric` call carries no conversion bound on either distance.
+N2: the receiver is either a body whose own payload is a straight prism's `prismrecord.Payload`, with `Asymmetric` set and
+that body as the source, or a faceted body whose `LiveConvexChamfer` record is live, with the record's `Source` as the
+source. N3: the source payload carries no displacement, is not a surface result, has no hole and a positive sweep, and
+`capedge.ConvexVertices` reads its section. N4: for every source cap and segment `j`, the source cap face holds one edge
+whose ends match the lifted segment within 1e-6 mm, and `topobuild.NormalAt` answers on the cap face and on that edge's
+other face at the edge midpoint. N5: every selected edge is a `Line3` with two faces, exactly one carrying the source
+producer's cap role in its `Origins`, the other a plane whose normal is parallel to segment `j`'s wall normal within
+`1 - 1e-9`, with both ends within 1e-6 mm of the lifted segment's line and inside its length, and no two selected edges
+identify the same cap and segment. N6: on the prism receiver no cap has every segment selected, because a whole loop stays
+with `capblend`. N7: with `Asymmetric`, every selected edge has a reference face. N4 and N5's tolerances only identify
+which source segment an edge is, as the loop route's edge matching does. They admit no geometry, because the result is
+rebuilt from the source prism's own record and never from the selected edge. Per selected edge, an equal chamfer takes
+`(dc, ds) = (d, d)`, an `Asymmetric` edge whose reference is its cap face takes `(D, Other)`, and any other `Asymmetric`
+edge takes `(Other, D)`. SX3 already forbids mixing the two picks on one cap in one call.
+
+**Gates.** Each refusal is `ErrUnsupported`, in this order. Test fragments are the quoted parts.
+
+| Row | Refused when | Error text |
+|---|---|---|
+| CX1 | a new bevel's `(cap, j)` is already in the record. Defensive only: a bevelled segment leaves no cap–wall edge, and a bevel's own edges fail N5, so no fixture reaches it | `%w: section edge %d of the %s cap "is already chamfered" (modify-reach §8.3.3)` |
+| CX7 | old plus new bevels exceed 64 | `%w: a convex cap chamfer takes at most 64 bevels; this one holds %d (modify-reach §8.3.3)` |
+| CX2 | some `dc` or `ds` is at or under `1e-9·D` (`D`: diagonal of the section's vertex bounding box) | `%w: a chamfer setback of %.6g mm is "under 1e-9 of the" %.6g mm section (modify-reach SX13)` |
+| CX3 | `max ds(start bevels) + max ds(end bevels) ≥ \|Z1 − Z0\|` (a cap with no bevel adds 0) | `%w: the "chamfer bands reach" %.6g mm along the %.6g mm sweep (modify-reach SX7)` |
+| CX4 | at a corner joining one bevelled and one unbevelled edge, the turn is under 10° | `%w: the bevel of section edge %d ends at a corner turned %.4g degrees, "under the 10 degrees" a bevel end needs (modify-reach §8.3.3)` |
+| CX5 | at such a corner with turn under 90°, the unbevelled edge is shorter than `1.5·dc/sin θ` of the bevelled one | `%w: section edge %d is %.6g mm long, shorter than the %.6g mm the bevel of edge %d "runs out along it" (modify-reach §8.3.3)` |
+| CX6 | at a depth `z ∈ {0} ∪ {ds_i}` some moved edge has `L_i ≤ 1e-9·D` | `%w: "the bevels consume section edge" %d at %.6g mm below the cap (modify-reach SX7)` |
+
+CX4 and CX5 are §8.3.2's line-run limits (`minLineConvexTurn` and the relaxed run-out rule), applied to the full bevel set
+on the source section. CX4 to CX6 run per cap in `capedge.CheckBevels`.
+
+CX4–CX6 read the recorded section in decad. They are reject-only predicates over its own float vertices, they construct
+nothing, and no `sketch` query answers per-depth edge lengths for setbacks that differ per edge. Every product is written
+`float64(a*b)` before a sum, and the turn's sine and cosine come from unit edge directions,
+so the gates decide alike under FMA contraction.
+
+**Construction.** The route merges the record's bevels with the new ones, sorts them by cap (start first) and segment, and
+cuts the source prism once per bevel. The tool of bevel `(dc, ds)` is the pentagon `A = (-dc(1 + o/ds), o)`,
+`B = (o, -ds(1 + o/dc))`, `C = (R, B.v)`, `D = (R, R)`, `E = (A.u, R)` in the frame `(u, v)` whose `u` is the wall's
+outward normal and `v` the cap's outward normal at the segment's midpoint, with `o = max(dc, ds)/2` and
+`R = 4 max(dc, ds) + o`, swept along `u × v` from `-span` to `+span`, where `span` is the section's diagonal plus
+`5 max(dc, ds)`. The side `AB` lies in the bevel plane. A tool is a mesh solid held exactly (`Hooks.MeshSolid`), and each
+Cut is `Hooks.Boolean` with `OpCut`. Mesh solids take the mesh Boolean always. An analytic prism tool square to the
+prism's frame could take the class B Boolean and return a `breprecord.Payload`, which cannot carry the record. A frame
+that `r3.NewFrame` refuses, a tool the mesh builder refuses, and a result that removed no material are `ErrUnsupported`.
+The result is faceted, with the Cut's own readings. The bevel planes are exact planes of the tools as built from float
+frames, and the gap of about 1e-15 mm between a tool plane and the stated plane is not charged, as the oblique cap-edge
+cutter's is not.
+
+**Record.** A result that is faceted carries `facetedrecord.ConvexChamferRecord`: the source prism body, every bevel
+`(cap, segment, dc, ds)`, and a binding to the held mesh it was made for. `Payload.LiveConvexChamfer` returns the record
+only while the binding matches the payload's `Verts` and `Tris` and `Xform` is the identity. Placement, scaling, Booleans
+and rewrites drop it. A later `Chamfer` of that result whose edges are remaining original cap edges takes N2's second
+case and rebuilds from the source prism with the old and new bevels together, so the second call never reads the first
+call's bevel faces. §8.3.2's cutter result on such a prism carries the record too, with `dc = ds = d` for each selected
+segment, when every selected edge identifies a source segment. A single-edge result that route E or the oblique cutter
+builds carries none, so a later call has no record to rebuild from and takes the existing routes.
 
 #### 8.4 Measurements + tessellation
 
@@ -3148,6 +3234,20 @@ Every implementation PR MUST add geometry assertions, not run-only coverage.
 - bounded mass properties from independent closed forms;
 - shared-curve tessellation is watertight and bound `<= tol`;
 - selected/unselected hole loops retain correct nesting.
+
+#### Convex cap chamfer (§8.3.3)
+
+- a teardrop prism (six lines, two oblique roof walls) takes `Asymmetric` on its two roof cap edges, and on one of them,
+  with the volumes 290.457162 and 291.166081 mm3 of §8.3.3's area integral;
+- the same prism takes the roofs with `(0.5, 0.7071)` and its remaining edges with `0.5` in either order, the two
+  results' volumes agree within 1e-9 mm3, and a section plane `y = const`, parallel to the teardrop's flat bottom wall, crosses the side bevels at 45 degrees
+  to the sweep axis and the roof bevels at `atan(sqrt(2) dc / ds)` to it (45.000275 degrees for `(0.5, 0.7071)`), read
+  from the section's own vertices;
+- a rectangle's two cap edges at a corner take `Asymmetric` by cap reference and by wall reference, each with the
+  oracle volume, and a pentagon takes three calls over both caps in turn;
+- an equal partial chamfer's result keeps the cap origins its edges are selected by, and two mesh wedge cuts at a
+  right-angle corner remove `40 d²/2 - d³/3` mm3 from a 30 by 10 by 5 mm prism, the corner pyramid counted once;
+- CX2 to CX7 each return their text, a non-convex section keeps SX4, and a placed result keeps no record.
 
 #### Shell
 
