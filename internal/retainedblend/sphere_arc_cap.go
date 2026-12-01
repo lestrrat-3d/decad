@@ -42,8 +42,12 @@ func (a sphereArc) angleAboutPerp(i int, p r3.Vec) float64 {
 
 // perpEndChecks are endFaceRun's gates for a cylinder end perpendicular to the axis: V's loop in G runs between A's
 // chain and the sphere's chain, G is reflex at V by the exact directions of the two chains (the edge is concave),
-// and no other part of G comes within reach of the cap. Every check only refuses.
-func (w *work) perpEndChecks(a sphereArc, i int, g faceLoops, chainA, chainB, reachIDs []int, margin float64) error {
+// and no other part of G comes within reach of the cap. Every check only refuses. Where the flat end runs past the
+// chain's far vertex W (endPastCorner), G's boundary leaves W below the plane, and a segment whose ends are each V, a
+// vertex of A's chain or a point below the plane by more than its bound and margin cannot meet the cap, which lies on
+// the plane's air side. A vertex of the sphere's chain, which lies on the air side, is not skipped with a point below.
+func (w *work) perpEndChecks(a sphereArc, i int, g faceLoops, chainA, chainB []int, kind planeEndKind, reachIDs []int,
+	margin float64) error {
 	pe := a.perp[i]
 	end := a.ends[i]
 	li, ok := g.loopWith(end.v)
@@ -105,10 +109,13 @@ func (w *work) perpEndChecks(a sphereArc, i int, g faceLoops, chainA, chainB, re
 	for _, v := range chainB {
 		skip[v] = true
 	}
+	below := func(v int) bool {
+		return v == end.v || slices.Contains(chainA, v) || a.height(w.verts[v]) < -(w.beta[v]+margin)
+	}
 	for _, lp := range g.loops {
 		for k, v := range lp {
 			q := lp[(k+1)%len(lp)]
-			if skip[v] && skip[q] {
+			if skip[v] && skip[q] || kind == endPastCorner && below(v) && below(q) {
 				continue
 			}
 			if distToSegment(end.exact, w.verts[v], w.verts[q]) < reach+w.beta[v]+w.beta[q] {
@@ -176,8 +183,12 @@ func (w *work) perpCuspStar(a sphereArc, tp tubeProfile, ss []float64, rows []ar
 // perpCapFacets builds end i's cap and the split of the held facets of G it needs, emitting both into w.out
 // under G's group. chainA is A's chain along G and remA its vertices the plane loses, endIDs the rows' end
 // vertices from P_A (row 0) to the wall's cut vertex pB (row m), chainB the sphere's chain along G and remB its
-// vertices below pB. It returns the cap's range of w.out. Every check only refuses.
-func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA, endIDs, chainB, remB []int) ([2]int, error) {
+// vertices below pB. Where the plane trims at the corner (endTrims), P_A falls on a held edge of A's chain and splits
+// it. Where the flat end runs past the chain (endPastCorner), remA stops short of the far vertex W that G's loop holds:
+// the cap's bottom runs along the chain to W and on to P_A, which lies past G's held facets and splits none. It
+// returns the cap's range of w.out. Every check only refuses.
+func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA []int, kind planeEndKind, endIDs, chainB,
+	remB []int) ([2]int, error) {
 	pe := a.perp[i]
 	slack := a.slack()
 	v0 := a.ends[i].v
@@ -187,17 +198,28 @@ func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA, endI
 	z := func(id int) float64 { return a.height(w.verts[id]) }
 	folds := fmt.Errorf("%w: the cap on a cylinder end face folds", decaderr.ErrUnsupported)
 	noCol := fmt.Errorf("%w: a cap column falls on a vertex of the end face's top edge", decaderr.ErrUnsupported)
+	past := kind == endPastCorner
 	if len(chainA) <= len(remA) || len(chainB) <= len(remB) {
 		return [2]int{}, noCol
 	}
 
-	// The bottom chain's held part and the chain edge P_A falls on.
+	// The bottom chain's held part and the chain edge P_A falls on. A past-corner end holds the chain up to its far
+	// vertex W, which G's loop holds, and ends on P_A beyond it: W is the chain's vertex after the removed ones.
 	base := append([]int{v0}, remA...)
-	seqA := append(slices.Clone(base), chainA[len(remA)])
+	if past {
+		base = append(base, chainA[len(remA)])
+	}
+	seqA := slices.Clone(base)
+	if !past {
+		seqA = append(seqA, chainA[len(remA)])
+	}
 	for k := 1; k < len(seqA); k++ {
 		if !(x(seqA[k]) > x(seqA[k-1])) {
 			return [2]int{}, noCol
 		}
+	}
+	if past && !(x(pa) > x(seqA[len(seqA)-1])) {
+		return [2]int{}, noCol
 	}
 	// The sphere's chain up to the edge the wall's cut crossed, by height.
 	seqB := append([]int{v0}, remB...)
@@ -259,17 +281,19 @@ func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA, endI
 		}
 		edges[key].pts = append(edges[key].pts, id)
 	}
-	xp := x(pa)
-	k := 0
-	for ; k+1 < len(seqA); k++ {
-		if x(seqA[k]) < xp && xp < x(seqA[k+1]) {
-			break
+	if !past {
+		xp := x(pa)
+		k := 0
+		for ; k+1 < len(seqA); k++ {
+			if x(seqA[k]) < xp && xp < x(seqA[k+1]) {
+				break
+			}
 		}
+		if k+1 >= len(seqA) {
+			return [2]int{}, noCol
+		}
+		add(true, seqA, k, pa)
 	}
-	if k+1 >= len(seqA) {
-		return [2]int{}, noCol
-	}
-	add(true, seqA, k, pa)
 	for _, id := range append(slices.Clone(fresh), pB) {
 		zp := z(id)
 		k := 0
