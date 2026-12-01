@@ -105,13 +105,26 @@ type endPlane struct {
 // value encloses g over U × T: the natural extension, intersected over a
 // row piece with the mean-value form g(U, tm) + ∂t g·(T − tm), which the
 // natural extension's dependency through the blend's normalisation leaves
-// far wider.
+// far wider. At a single row it reads F's values alone (makeBase0), and over
+// a row piece its values and first partials (makeBase1), which equal
+// makeBase's bit for bit.
 func (e endPlane) value(U, T intervaljet.Interval) (intervaljet.Interval, bool) {
-	base, ok := e.m.makeBase(U)
+	if !(T.Lo < T.Hi) {
+		base, ok := e.m.makeBase0(U)
+		if !ok {
+			return intervaljet.Interval{}, false
+		}
+		f, ok := e.m.evalBase0(base, T)
+		if !ok {
+			return intervaljet.Interval{}, false
+		}
+		return e.gValue(f), true
+	}
+	base, ok := e.m.makeBase1(U)
 	if !ok {
 		return intervaljet.Interval{}, false
 	}
-	f, _, ok := e.m.evalBase(base, T)
+	f, _, ok := e.m.evalBase1(base, T)
 	if !ok {
 		return intervaljet.Interval{}, false
 	}
@@ -120,11 +133,8 @@ func (e endPlane) value(U, T intervaljet.Interval) (intervaljet.Interval, bool) 
 		v = v.Add(f[i].V.Sub(e.o[i]).Mul(e.n[i]))
 		gt = gt.Add(f[i].B.Mul(e.n[i]))
 	}
-	if !(T.Lo < T.Hi) {
-		return v, true
-	}
 	tm := T.Lo + (T.Hi-T.Lo)/2
-	fm, _, ok := e.m.evalBase(base, intervaljet.Point(tm))
+	fm, _, ok := e.m.evalBase1(base, intervaljet.Point(tm))
 	if !ok {
 		return v, true
 	}
@@ -136,6 +146,15 @@ func (e endPlane) value(U, T intervaljet.Interval) (intervaljet.Interval, bool) 
 	return intersect(v, mv), true
 }
 
+// gValue is n_G·(F − o_G) from F's values, summed as value sums it.
+func (e endPlane) gValue(f [3]intervaljet.Interval) intervaljet.Interval {
+	var v intervaljet.Interval
+	for i := range 3 {
+		v = v.Add(f[i].Sub(e.o[i]).Mul(e.n[i]))
+	}
+	return v
+}
+
 // intersect is the overlap of two enclosures of one quantity.
 func intersect(a, b intervaljet.Interval) intervaljet.Interval {
 	return intervaljet.Interval{Lo: max(a.Lo, b.Lo), Hi: min(a.Hi, b.Hi)}
@@ -143,21 +162,23 @@ func intersect(a, b intervaljet.Interval) intervaljet.Interval {
 
 // box encloses F over Θ × T: the natural extension intersected with the
 // mean-value form F(um, tm) + F_u·(Θ − um) + F_t·(T − tm).
+// It reads the values and first partials over the rectangle (makeBase1) and
+// the value at its midpoint (makeBase0), which equal makeBase's bit for bit.
 func (m Member) box(theta, T intervaljet.Interval) (ivec, bool) {
-	base, ok := m.makeBase(theta)
+	base, ok := m.makeBase1(theta)
 	if !ok {
 		return ivec{}, false
 	}
-	f, _, ok := m.evalBase(base, T)
+	f, _, ok := m.evalBase1(base, T)
 	if !ok {
 		return ivec{}, false
 	}
 	um, tm := theta.Lo+(theta.Hi-theta.Lo)/2, T.Lo+(T.Hi-T.Lo)/2
-	midBase, ok := m.makeBase(intervaljet.Point(um))
+	midBase, ok := m.makeBase0(intervaljet.Point(um))
 	if !ok {
 		return ivec{}, false
 	}
-	fm, _, ok := m.evalBase(midBase, intervaljet.Point(tm))
+	fm, ok := m.evalBase0(midBase, intervaljet.Point(tm))
 	if !ok {
 		return ivec{}, false
 	}
@@ -165,7 +186,7 @@ func (m Member) box(theta, T intervaljet.Interval) (ivec, bool) {
 	dt := intervaljet.Interval{Lo: intervaljet.Down(T.Lo - tm), Hi: intervaljet.Up(T.Hi - tm)}
 	var out ivec
 	for i := range 3 {
-		out[i] = intersect(f[i].V, fm[i].V.Add(f[i].A.Mul(du)).Add(f[i].B.Mul(dt)))
+		out[i] = intersect(f[i].V, fm[i].Add(f[i].A.Mul(du)).Add(f[i].B.Mul(dt)))
 	}
 	return out, true
 }
@@ -210,11 +231,11 @@ func (e endPlane) holdsSide(lo, hi float64, rows []float64, near int) bool {
 		stack = stack[:len(stack)-1]
 		U := intervaljet.Interval{Lo: c.lo, Hi: c.hi}
 		um := c.lo + (c.hi-c.lo)/2
-		midBase, ok := e.m.makeBase(intervaljet.Point(um))
+		mb, ok := e.m.makeBase1(intervaljet.Point(um))
 		if !ok {
 			return false
 		}
-		cellBase, ok := e.m.makeBase(U)
+		cb, ok := e.m.makeBase1(U)
 		if !ok {
 			if read++; read > maxSideCells || c.depth >= maxSideDepth {
 				return false
@@ -223,7 +244,6 @@ func (e endPlane) holdsSide(lo, hi float64, rows []float64, near int) bool {
 				sideCell{lo: um, hi: c.hi, pieces: slices.Clone(c.pieces), depth: c.depth + 1})
 			continue
 		}
-		cb, mb := cellBase.first(), midBase.first()
 		du := intervaljet.Interval{Lo: intervaljet.Down(c.lo - um), Hi: intervaljet.Up(c.hi - um)}
 		queue := c.pieces
 		var down []sidePiece
@@ -464,13 +484,13 @@ func (m Member) EndReach(g Plane, from intervaljet.Interval, before bool) (float
 	}
 	n, o := ipt(g.Normal), ipt(g.Origin)
 	side := func(U intervaljet.Interval) (intervaljet.Interval, bool) {
-		b, ok := m.makeBase(U)
+		b, ok := m.makeBase0(U)
 		if !ok {
 			return intervaljet.Interval{}, false
 		}
 		var d intervaljet.Interval
 		for i := range 3 {
-			d = d.Add(b.centre[i].V.Sub(o[i]).Mul(n[i]))
+			d = d.Add(b.centre[i].Sub(o[i]).Mul(n[i]))
 		}
 		return d, true
 	}
@@ -534,8 +554,22 @@ func (col *EndColumn) rootAt(e endPlane, t, far float64, near int) (intervaljet.
 // distance from the chord between the gap's two end points. Each piece's Θ
 // starts as the hull of the roots at the piece's two ends and widens until g
 // is strictly of the near side at Θ's end toward Last and of the far side at
-// its other end over the whole piece.
+// its other end over the whole piece. A root depends only on its row
+// parameter, and doubling p keeps every split point bit for bit (splitPoint
+// scales by powers of two) as neighbouring gaps share their row, so each root
+// is solved once.
 func (col *EndColumn) chord(e endPlane, rows []float64, near int, far, tau float64) error {
+	roots := map[float64]intervaljet.Interval{}
+	rootAt := func(t float64) (intervaljet.Interval, bool) {
+		if r, ok := roots[t]; ok {
+			return r, true
+		}
+		r, ok := col.rootAt(e, t, far, near)
+		if ok {
+			roots[t] = r
+		}
+		return r, ok
+	}
 	dir := col.dir()
 	// farthest is the farther end of x from Last, along dir.
 	farthest := func(x intervaljet.Interval) float64 {
@@ -551,7 +585,7 @@ func (col *EndColumn) chord(e endPlane, rows []float64, near int, far, tau float
 			fars[j] = farthest(col.U[j].Hull(col.U[j+1]))
 			ends := make([]intervaljet.Interval, p+1)
 			for i := range p + 1 {
-				r, ok := col.rootAt(e, splitPoint(rows[j], rows[j+1], i, p), far, near)
+				r, ok := rootAt(splitPoint(rows[j], rows[j+1], i, p))
 				if !ok {
 					return refuseGrazing()
 				}
@@ -656,13 +690,13 @@ func (col *EndColumn) transversal(e endPlane, rows []float64, near int) bool {
 func transversalSplit(e endPlane, lo, hi, t0, t1 float64, want, q int) bool {
 	for a := range q {
 		U := intervaljet.Interval{Lo: splitPoint(lo, hi, a, q), Hi: splitPoint(lo, hi, a+1, q)}
-		base, ok := e.m.makeBase(U)
+		base, ok := e.m.makeBase1(U)
 		if !ok {
 			return false
 		}
 		for b := range q {
 			T := intervaljet.Interval{Lo: splitPoint(t0, t1, b, q), Hi: splitPoint(t0, t1, b+1, q)}
-			f, _, ok := e.m.evalBase(base, T)
+			f, _, ok := e.m.evalBase1(base, T)
 			if !ok || !crossesFirmly(f, e.n, want) {
 				return false
 			}
@@ -673,7 +707,7 @@ func transversalSplit(e endPlane, lo, hi, t0, t1 float64, want, q int) bool {
 
 // crossesFirmly reports whether n·F_u has sign want over the enclosure and
 // |n·F_u| ≥ minSine·|F_u|.
-func crossesFirmly(f intervaljet.JVec, n ivec, want int) bool {
+func crossesFirmly(f intervaljet.JVec1, n ivec, want int) bool {
 	var dg, fu2 intervaljet.Interval
 	for i := range 3 {
 		dg = dg.Add(f[i].A.Mul(n[i]))

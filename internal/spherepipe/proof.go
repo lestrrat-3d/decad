@@ -254,6 +254,86 @@ func (m Member) readMid(f, w intervaljet.JVec1) (readings, bool) {
 	}, true
 }
 
+// readDensity is read's density with read's ok, for a reader of the density
+// alone: the density by read's operations, and read's other square roots,
+// |F − S| and on a cylinder |(X, Y)|, tested on their values, which alone
+// decide Jet.Sqrt's ok.
+func (m Member) readDensity(f intervaljet.JVec) (intervaljet.Grad, bool) {
+	var fu, ft [3]intervaljet.Grad
+	var toS [3]intervaljet.Interval
+	for i := range 3 {
+		fu[i], ft[i] = f[i].DA(), f[i].DB()
+		toS[i] = f[i].V.Sub(m.centre[i])
+	}
+	if _, ok := sqrtValue(dotValue(toS, toS)); !ok {
+		return intervaljet.Grad{}, false
+	}
+	if m.kind == CylinderWall {
+		var x, y intervaljet.Interval
+		for i := range 3 {
+			d := f[i].V.Sub(m.origin[i])
+			x, y = x.Add(d.Mul(m.e1[i])), y.Add(d.Mul(m.e2[i]))
+		}
+		if _, ok := sqrtValue(x.Mul(x).Add(y.Mul(y))); !ok {
+			return intervaljet.Grad{}, false
+		}
+	}
+	n := intervaljet.Cross3(fu, ft)
+	nn := intervaljet.Dot3(n, n)
+	if nn.V.Lo > 0 {
+		return nn.Sqrt()
+	}
+	var ga, gb intervaljet.Interval
+	for i := range 3 {
+		ga, gb = ga.Add(n[i].A.Sq()), gb.Add(n[i].B.Sq())
+	}
+	ra, ok1 := ga.Sqrt()
+	rb, ok2 := gb.Sqrt()
+	rv, ok3 := nn.V.Sqrt()
+	return intervaljet.Grad{
+		V: rv,
+		A: intervaljet.Interval{Lo: -ra.Hi, Hi: ra.Hi},
+		B: intervaljet.Interval{Lo: -rb.Hi, Hi: rb.Hi},
+	}, ok1 && ok2 && ok3
+}
+
+// readMidDensity is readMid's density value with readMid's ok, for a reader
+// of the density alone: the same operations on the density and on readMid's
+// square roots, whose ok reads only their values.
+func (m Member) readMidDensity(f intervaljet.JVec1) (intervaljet.Interval, bool) {
+	var fu, ft, toS [3]intervaljet.Interval
+	for i := range 3 {
+		fu[i], ft[i] = f[i].A, f[i].B
+		toS[i] = f[i].V.Sub(m.centre[i])
+	}
+	if _, ok := sqrtValue(dotValue(toS, toS)); !ok {
+		return intervaljet.Interval{}, false
+	}
+	if m.kind == CylinderWall {
+		var x, y intervaljet.Interval
+		for i := range 3 {
+			d := f[i].V.Sub(m.origin[i])
+			x, y = x.Add(d.Mul(m.e1[i])), y.Add(d.Mul(m.e2[i]))
+		}
+		if _, ok := sqrtValue(x.Mul(x).Add(y.Mul(y))); !ok {
+			return intervaljet.Interval{}, false
+		}
+	}
+	n := intervaljet.Cross3V(fu, ft)
+	nn := intervaljet.Dot3V(n, n)
+	if !(nn.Lo > 0) {
+		return intervaljet.Interval{}, false
+	}
+	v, ok := nn.Sqrt()
+	if !ok || !(v.Lo > 0) {
+		return intervaljet.Interval{}, false
+	}
+	if two := v.Mul(intervaljet.Point(2)); !(two.Lo > 0 || two.Hi < 0) {
+		return intervaljet.Interval{}, false
+	}
+	return v, true
+}
+
 // halfSpan is an upper bound of the largest distance from mid to a or b.
 func halfSpan(a, mid, b float64) float64 {
 	return max(intervaljet.Up(mid-a), intervaljet.Up(b-mid))
@@ -491,25 +571,33 @@ func (m Member) areaRect(a, b, t0, t1 float64) (float64, float64, bool) {
 	if !(b > a) {
 		return 0, 0, true
 	}
+	return m.areaOn(m.subBases(a, b, areaSplitU), t0, t1)
+}
+
+// areaOn is areaRect over the sub-bases of its station range, which every
+// row gap of a station cell shares. Only the densities enter the area, so it
+// reads them alone (readDensity, readMidDensity), with read's and readMid's
+// values and ok.
+func (m Member) areaOn(sbs []subBase, t0, t1 float64) (float64, float64, bool) {
 	lo, hi := 0.0, 0.0
-	for _, sb := range m.subBases(a, b, areaSplitU) {
+	for _, sb := range sbs {
 		if !sb.ok {
 			return 0, 0, false
 		}
 		for j := range areaSplitT {
 			s0, s1 := splitPoint(t0, t1, j, areaSplitT), splitPoint(t0, t1, j+1, areaSplitT)
 			sm := s0 + (s1-s0)/2
-			f, w, ok1 := m.evalBase(sb.cell, intervaljet.Interval{Lo: s0, Hi: s1})
-			fm, wm, ok2 := m.evalBase1(sb.at, intervaljet.Point(sm))
+			f, _, ok1 := m.evalBase(sb.cell, intervaljet.Interval{Lo: s0, Hi: s1})
+			fm, _, ok2 := m.evalBase1(sb.at, intervaljet.Point(sm))
 			if !ok1 || !ok2 {
 				return 0, 0, false
 			}
-			cell, ok1 := m.read(f, w)
-			mid, ok2 := m.readMid(fm, wm)
-			if !ok1 || !ok2 || !(mid.density.V.Lo > 0) {
+			cell, ok1 := m.readDensity(f)
+			mid, ok2 := m.readMidDensity(fm)
+			if !ok1 || !ok2 || !(mid.Lo > 0) {
 				return 0, 0, false
 			}
-			l, h := cellArea(mid.density, cell.density, sb.lo, sb.hi, sb.mid, s0, s1, sm)
+			l, h := cellArea(intervaljet.Grad{V: mid}, cell, sb.lo, sb.hi, sb.mid, s0, s1, sm)
 			lo, hi = intervaljet.Down(lo+l), intervaljet.Up(hi+h)
 		}
 	}
@@ -624,17 +712,30 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 		cells[k*mr+j] = res
 		return nil
 	}
+	// Every row gap of station cell k reads the same sub-bases; only the
+	// worker on k touches index k.
+	outerBases, innerBases := make([][]subBase, n), make([][]subBase, n)
+	areaOver := func(cache [][]subBase, k int, a, b, t0, t1 float64) (float64, float64, bool) {
+		if !(b > a) {
+			return 0, 0, true
+		}
+		if cache[k] == nil {
+			cache[k] = m.subBases(a, b, areaSplitU)
+		}
+		return m.areaOn(cache[k], t0, t1)
+	}
 	area := func(k, j int) error {
 		a, b := outer(k)
 		res := &cells[k*mr+j]
 		var ok bool
-		if res.areaLo, res.areaHi, ok = m.areaRect(a, b, rows[j], rows[j+1]); !ok {
+		if res.areaLo, res.areaHi, ok = areaOver(outerBases, k, a, b, rows[j], rows[j+1]); !ok {
 			return m.cellError(k, 0, false)
 		}
 		if g.Stations[k].Lo != g.Stations[k].Hi || g.Stations[k+1].Lo != g.Stations[k+1].Hi {
 			// The area over the true range is at least that over any range
 			// inside it: the inner station range.
-			if res.areaLo, _, ok = m.areaRect(g.Stations[k].Hi, g.Stations[k+1].Lo, rows[j], rows[j+1]); !ok {
+			if res.areaLo, _, ok = areaOver(innerBases, k, g.Stations[k].Hi, g.Stations[k+1].Lo, rows[j],
+				rows[j+1]); !ok {
 				return m.cellError(k, 0, false)
 			}
 		}
