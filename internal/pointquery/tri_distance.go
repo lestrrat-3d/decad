@@ -157,29 +157,35 @@ func segmentPairNearest(p0, p1, q0, q1 ratVec) pairWitness {
 }
 
 // trianglePairNearest returns the least squared distance between the closed triangles s and t, each with a nonzero
-// exact normal, and the witness pair that attains it, s's point first. It first runs the six exact segment–triangle
-// tests: when any edge of one meets the other, the triangles share a point, the distance is zero and the witness is
-// the lexicographically smallest hit point. Otherwise the triangles are disjoint, and their least distance is the
-// least of the six vertex–triangle and nine edge–edge candidates. Among equal candidates the lexicographically
-// smallest point pair wins, so the witness depends on neither vertex nor edge order.
+// exact normal, and the witness pair that attains it, s's point first. It checks all six exact segment–triangle
+// intersections before comparing the six vertex–triangle and nine edge–edge candidates. Among equal candidates the
+// lexicographically smallest point pair wins, so the witness depends on neither vertex nor edge order.
 func trianglePairNearest(s, t [3]ratVec) (pairWitness, error) {
+	return trianglePairNearestWithDisjointBoxes(s, t, false)
+}
+
+// trianglePairNearestWithDisjointBoxes skips the exact intersection checks when a positive box lower bound already
+// proves the triangles disjoint.
+func trianglePairNearestWithDisjointBoxes(s, t [3]ratVec, boxesDisjoint bool) (pairWitness, error) {
 	var hit ratVec
 	found := false
-	consider := func(x ratVec) {
-		if !found || pointLess(x, hit) {
-			hit, found = x, true
+	if !boxesDisjoint {
+		consider := func(x ratVec) {
+			if !found || pointLess(x, hit) {
+				hit, found = x, true
+			}
 		}
-	}
-	for i := range 3 {
-		if x, ok := segmentTriangleHit(s[i], s[(i+1)%3], t[0], t[1], t[2]); ok {
-			consider(x)
+		for i := range 3 {
+			if x, ok := segmentTriangleHit(s[i], s[(i+1)%3], t[0], t[1], t[2]); ok {
+				consider(x)
+			}
+			if x, ok := segmentTriangleHit(t[i], t[(i+1)%3], s[0], s[1], s[2]); ok {
+				consider(x)
+			}
 		}
-		if x, ok := segmentTriangleHit(t[i], t[(i+1)%3], s[0], s[1], s[2]); ok {
-			consider(x)
+		if found {
+			return pairWitness{distance: new(big.Rat), a: hit, b: hit}, nil
 		}
-	}
-	if found {
-		return pairWitness{distance: new(big.Rat), a: hit, b: hit}, nil
 	}
 	var best pairWitness
 	for _, v := range s {

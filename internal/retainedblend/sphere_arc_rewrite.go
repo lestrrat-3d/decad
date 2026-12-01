@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -79,6 +80,18 @@ func (m meridian) nearest(rho, z float64) (dist, rhoStar, zStar float64) {
 	}
 	return dist, rhoStar, zStar
 }
+
+// planeEndKind is how the plane meets one end of an R6a arc (§4.6).
+type planeEndKind int
+
+const (
+	// endTrims is a plane that trims at the corner: the setback point lies short of the far vertex of the plane's chain
+	// along the end face, which the plane continues past.
+	endTrims planeEndKind = iota
+	// endPastCorner is a cylinder end where the setback point lies past the far vertex W of the plane's chain along the
+	// line A ∩ G: the blend's flat end runs on past W, on the cylinder, and meets the plane's continuation on a seam.
+	endPastCorner
+)
 
 // rewriteSphereArc blends one open plane-sphere arc and builds the body over the rewritten mesh: the plane loses
 // the region out to its setback arc, the sphere the zone down to its setback arc, each end face gains the blend's
@@ -254,9 +267,10 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 
 	// The plane: the setback points, and the clearance of its chains.
 	var remA [2][]int
+	var kindA [2]planeEndKind
 	for i := range 2 {
 		pA := a.atTheta(rows[0].rho, rows[0].theta[i], 0)
-		if remA[i], err = w.sphereArcPlaneEnd(a, i, runA, pA, margin); err != nil {
+		if kindA[i], remA[i], err = w.sphereArcPlaneEnd(a, i, runA, pA, fA, fG[i], margin); err != nil {
 			return nil, err
 		}
 	}
@@ -324,7 +338,8 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 		return nil, err
 	}
 	// The plane keeps clear of the strip. The plane loses the region between the rim's arc and the setback arc,
-	// bounded by the end planes' lines, which reach both spans: the zone is the union of the two.
+	// bounded by the end planes' lines, which reach both spans: the zone is the union of the two. A boundary segment
+	// whose ends each lie on an end's line or beyond its trace plane cannot enter that region (beyondEnd).
 	zone := [2]float64{min(a.theta0, rows[0].theta[0]), max(a.theta0+a.span, rows[0].theta[1])}
 	{
 		exempt := map[int]bool{a.ends[0].v: true, a.ends[1].v: true}
@@ -339,7 +354,7 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 		for _, loop := range fA.loops {
 			for k, v := range loop {
 				q := loop[(k+1)%len(loop)]
-				if exempt[v] && exempt[q] {
+				if exempt[v] && exempt[q] || w.segmentBeyondEnd(a, runA, v, q, margin) {
 					continue
 				}
 				lo, hi := w.segmentRadialRange(w.verts[v], w.verts[q])
@@ -367,7 +382,7 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 		}
 		if a.perp[i] != nil {
 			capEnds[i] = endIDs
-			if err := w.perpEndChecks(a, i, fG[i], runA.chain[i], runB.chain[i], endIDs, margin); err != nil {
+			if err := w.perpEndChecks(a, i, fG[i], runA.chain[i], runB.chain[i], kindA[i], endIDs, margin); err != nil {
 				return nil, err
 			}
 			continue
@@ -414,7 +429,7 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 		if a.perp[i] == nil {
 			continue
 		}
-		r, err := w.perpCapFacets(a, i, fG[i], runA.chain[i], remA[i], capEnds[i], runB.chain[i], remB[i])
+		r, err := w.perpCapFacets(a, i, fG[i], runA.chain[i], remA[i], kindA[i], capEnds[i], runB.chain[i], remB[i])
 		if err != nil {
 			return nil, err
 		}
@@ -484,38 +499,164 @@ func (w *work) sphereArcRowSteps(rows []arcRow, ss []float64, rhoA, phi float64)
 	return rowStepsTube(w.spec, w.tau, ss, rho, shift, phi)
 }
 
-// sphereArcPlaneEnd reads how the plane meets end i of the arc and returns the vertices of the plane's chain
-// along the end face that the setback point removes (D5). Only a plane that trims at the corner is built: the
-// setback point must lie ahead of the arc's end and short of the chain's last vertex, which the plane continues
-// past. On a cylinder end a setback point behind the corner means the plane wraps the end face, which is refused
-// as well. pA is the setback point.
-func (w *work) sphereArcPlaneEnd(a sphereArc, i int, run edgeRun, pA r3.Vec, margin float64) ([]int, error) {
+// sphereArcPlaneEnd reads how the plane meets end i of the arc and returns the end's kind with the vertices of the
+// plane's chain along the end face that the setback point removes (§4.6). A plane that trims at the corner needs the
+// setback point ahead of the arc's end and short of the chain's last vertex, which the plane continues past
+// (endTrims). On a cylinder end a setback point behind the corner means the plane wraps the end face, which is refused.
+// A cylinder end whose chain ends short of the setback point takes the past-corner end when the plane and the cylinder
+// both continue past the chain the way pastCornerEnd requires. pA is the setback point.
+func (w *work) sphereArcPlaneEnd(a sphereArc, i int, run edgeRun, pA r3.Vec, fA, fG faceLoops,
+	margin float64) (planeEndKind, []int, error) {
 	end, chain, d := a.ends[i], run.chain[i], run.dir[i]
 	tP := tau(pA, end.exact, d)
 	if a.perp[i] != nil && tP < -margin {
 		// The setback point lies behind the corner on the cylinder's side: the plane wraps the cylinder end face.
-		return nil, fmt.Errorf("%w: a plane-sphere arc whose plane wraps a cylinder end face is not built",
+		return endTrims, nil, fmt.Errorf("%w: a plane-sphere arc whose plane wraps a cylinder end face is not built",
 			decaderr.ErrUnsupported)
 	}
 	if tP <= margin {
-		return nil, fmt.Errorf("%w: a setback point lies behind an arc end", decaderr.ErrUnsupported)
+		return endTrims, nil, fmt.Errorf("%w: a setback point lies behind an arc end", decaderr.ErrUnsupported)
 	}
 	lastV := chain[len(chain)-1]
 	for _, v := range chain {
 		if math.Abs(tau(w.verts[v], end.exact, d)-tP) <= 4*margin {
-			return nil, fmt.Errorf("%w: a setback point falls on a vertex of its face's boundary", decaderr.ErrUnsupported)
+			return endTrims, nil, fmt.Errorf("%w: a setback point falls on a vertex of its face's boundary",
+				decaderr.ErrUnsupported)
 		}
 	}
-	if err := clearance(tau(w.verts[lastV], end.exact, d)-tP, w.beta[lastV]+margin, "the plane beside the arc"); err != nil {
+	gap, bound := tau(w.verts[lastV], end.exact, d)-tP, w.beta[lastV]+margin
+	switch {
+	case gap > bound:
+		var rem []int
+		for _, v := range chain {
+			if tau(w.verts[v], end.exact, d) < tP {
+				rem = append(rem, v)
+			}
+		}
+		return endTrims, rem, nil
+	case gap < -bound && a.perp[i] != nil:
+		rem, err := w.pastCornerEnd(a, i, chain, fA, fG, margin)
+		if err != nil {
+			return endTrims, nil, err
+		}
+		return endPastCorner, rem, nil
+	}
+	// clearance refuses every gap within the bound: SR4 on a plane end whose chain ends short of the setback point, SR5
+	// where the held bounds cannot tell.
+	return endTrims, nil, clearance(gap, bound, "the plane beside the arc")
+}
+
+// pastCornerEnd checks the plane and the cylinder beside the far end W of the cylinder's chain along L′ at end i,
+// where the setback point lies past it (§4.6), and returns the vertices of A's chain before W, which the plane
+// loses: the seam runs from W to the setback point. W is the last vertex of the run of A's chain from the corner that
+// G's loop holds. A's loop may hold further chain vertices past it that G does not, where a third face meets A and G
+// at W in two mesh vertices: each lies within the two bounds and the margin of W, else the chain disagrees.
+//
+// Let q be the neighbour in A's loop of the chain's last vertex that is neither a chain vertex nor the corner, and q′
+// the neighbour in G's loop of W that is neither. The plane continues past W on the far side of the end's trace plane
+// from the arc: q lies beyond it, else the blend consumes the plane beside the arc (SR4), or SR5 where the bound of q
+// cannot tell. The cylinder leaves L′ at W on the plane's material side: q′ lies below the plane, else "a cylinder end
+// face continues past the plane's chain on the blend's side".
+func (w *work) pastCornerEnd(a sphereArc, i int, chain []int, fA, fG faceLoops, margin float64) ([]int, error) {
+	end := a.ends[i]
+	disagree := fmt.Errorf("%w: an end face's chains disagree with the faces beside the edge", decaderr.ErrUnsupported)
+	li, ok := fG.loopWith(end.v)
+	if !ok {
+		return nil, disagree
+	}
+	inG := map[int]bool{}
+	for _, v := range fG.loops[li] {
+		inG[v] = true
+	}
+	far := -1
+	for k, v := range chain {
+		if !inG[v] {
+			break
+		}
+		far = k
+	}
+	if far < 0 {
+		return nil, disagree
+	}
+	// A chain vertex past W that G does not hold must be a second mesh vertex of the same corner: it lies within the two
+	// bounds and the margin of W. A vertex farther along L′ would sit inside the seam.
+	for _, v := range chain[far+1:] {
+		if w.verts[v].Sub(w.verts[chain[far]]).Len() > w.beta[v]+w.beta[chain[far]]+margin {
+			return nil, disagree
+		}
+	}
+	skip := map[int]bool{end.v: true}
+	for _, v := range chain {
+		skip[v] = true
+	}
+	q, ok := outerNeighbour(fA, end.v, chain[len(chain)-1], skip)
+	q2, ok2 := outerNeighbour(fG, end.v, chain[far], skip)
+	if !ok || !ok2 {
+		return nil, disagree
+	}
+	if err := clearance(a.sideOfTrace(i, w.verts[q]), w.beta[q]+margin, "the plane beside the arc"); err != nil {
 		return nil, err
 	}
-	var rem []int
-	for _, v := range chain {
-		if tau(w.verts[v], end.exact, d) < tP {
-			rem = append(rem, v)
+	if !(a.height(w.verts[q2]) < -(w.beta[q2] + margin)) {
+		return nil, fmt.Errorf("%w: a cylinder end face continues past the plane's chain on the blend's side",
+			decaderr.ErrUnsupported)
+	}
+	return chain[:far], nil
+}
+
+// outerNeighbour is the neighbour of vertex v in the loop of f that holds both v and from, which is not in skip. It is
+// false unless exactly one of the two neighbours qualifies.
+func outerNeighbour(f faceLoops, from, v int, skip map[int]bool) (int, bool) {
+	li, ok := f.loopWith(from, v)
+	if !ok {
+		return 0, false
+	}
+	loop := f.loops[li]
+	at := indexIn(loop, v)
+	found, n := 0, 0
+	for _, x := range []int{loop[(at+len(loop)-1)%len(loop)], loop[(at+1)%len(loop)]} {
+		if !skip[x] {
+			found, n = x, n+1
 		}
 	}
-	return rem, nil
+	return found, n == 1
+}
+
+// segmentBeyondEnd reports whether the plane's boundary segment from vertex v to vertex q cannot enter the lost
+// region: for some end, each of its two ends is a vertex of A's chain along that end face, which lies on A ∩ G_i, or
+// lies beyond the end's trace plane (beyondEnd). The lost region lies on the sector's side of both trace planes, so
+// such a segment touches a trace plane only at chain vertices. The full cylinder's outside is not used: it is not
+// convex in A's plane.
+func (w *work) segmentBeyondEnd(a sphereArc, run edgeRun, v, q int, margin float64) bool {
+	for i := range 2 {
+		onSide := func(x int) bool {
+			return slices.Contains(run.chain[i], x) || a.beyondEnd(i, w.verts[x], w.beta[x], margin)
+		}
+		if onSide(v) && onSide(q) {
+			return true
+		}
+	}
+	return false
+}
+
+// sideOfTrace is the offset of p from end i's trace plane, positive on the side away from the arc's sector: the
+// plane's own offset, turned where the plane faces the sector (a plane end's normal is the face's outward normal; a
+// cylinder end's trace plane already has the sector on its negative side).
+func (a sphereArc) sideOfTrace(i int, p r3.Vec) float64 {
+	g := a.ends[i].g
+	off := g.offset(p)
+	if g.offset(a.atTheta(a.radius, a.theta0+a.span/2, 0)) > 0 {
+		return -off
+	}
+	return off
+}
+
+// beyondEnd reports whether v, held within bound of its point, lies beyond end i's trace plane by more than margin:
+// on the far side of the plane through A ∩ G_i along the axis from the arc's sector. The plane's lost region lies on
+// the sector's side of both ends' trace planes, so a boundary segment whose ends are each beyond an end, or on A ∩ G_i,
+// cannot enter it.
+func (a sphereArc) beyondEnd(i int, v r3.Vec, bound, margin float64) bool {
+	return a.sideOfTrace(i, v) > bound+margin
 }
 
 // clipSphereArcWall cuts the sphere face at the setback height tb above the plane, keeping the part beyond it, as

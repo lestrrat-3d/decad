@@ -53,6 +53,9 @@ type rowPoint struct {
 // fans.
 func ladder(lower, upper []rowPoint) [][3]r3.Vec {
 	var out [][3]r3.Vec
+	if len(lower) > 0 && len(upper) > 0 && len(lower)+len(upper) > 2 {
+		out = make([][3]r3.Vec, 0, len(lower)+len(upper)-2)
+	}
 	i, j := 0, 0
 	for i+1 < len(lower) || j+1 < len(upper) {
 		switch {

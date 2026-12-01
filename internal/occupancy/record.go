@@ -157,7 +157,7 @@ func (r *Record) meshPokes(verts []r3.Vec, tris [][3]int) []float64 {
 	var corner []float64
 	for _, l := range r.Leaves {
 		cyl, isCyl := l.shape.(cylinderShape)
-		var rr, twoR *big.Rat
+		var rr, twoR, z0, z1 *big.Rat
 		if isCyl {
 			if corner == nil {
 				corner = make([]float64, len(verts))
@@ -166,6 +166,7 @@ func (r *Record) meshPokes(verts []r3.Vec, tris [][3]int) []float64 {
 				corner[v] = math.NaN()
 			}
 			rr, twoR = cyl.radii()
+			z0, z1 = ratOf(cyl.z0), ratOf(cyl.z1)
 		}
 		for t, tri := range tris {
 			tv := [3]r3.Vec{verts[tri[0]], verts[tri[1]], verts[tri[2]]}
@@ -180,7 +181,7 @@ func (r *Record) meshPokes(verts []r3.Vec, tris [][3]int) []float64 {
 			worst := 0.0
 			for _, v := range tri {
 				if math.IsNaN(corner[v]) {
-					corner[v] = cyl.cornerPoke(verts[v], rr, twoR)
+					corner[v] = cyl.cornerPoke(verts[v], rr, twoR, z0, z1)
 				}
 				worst = max(worst, corner[v])
 			}
@@ -699,9 +700,10 @@ func (c cylinderShape) boundaryFar(lo, hi r3.Vec, pad float64) bool {
 
 func (c cylinderShape) poke(tri [3]r3.Vec) float64 {
 	rr, twoR := c.radii()
+	z0, z1 := ratOf(c.z0), ratOf(c.z1)
 	worst := 0.0
 	for _, w := range tri {
-		worst = max(worst, c.cornerPoke(w, rr, twoR))
+		worst = max(worst, c.cornerPoke(w, rr, twoR, z0, z1))
 	}
 	return c.pokeOf(worst)
 }
@@ -713,7 +715,7 @@ func (c cylinderShape) radii() (*big.Rat, *big.Rat) {
 
 // cornerPoke bounds how far the corner w lies outside the cylinder in local
 // coordinates; 0 when the float reading proves it inside. It is never NaN.
-func (c cylinderShape) cornerPoke(w r3.Vec, rr, twoR *big.Rat) float64 {
+func (c cylinderShape) cornerPoke(w r3.Vec, rr, twoR, z0, z1 *big.Rat) float64 {
 	f := w
 	for _, a := range c.finv {
 		f = a.applyFloat(f)
@@ -736,11 +738,11 @@ func (c cylinderShape) cornerPoke(w r3.Vec, rr, twoR *big.Rat) float64 {
 		radial = ratUpper(new(big.Rat).Quo(q.Sub(q, rr), twoR))
 	}
 	axial := 0.0
-	if d := new(big.Rat).Sub(ratOf(c.z0), p[2]); d.Sign() > 0 {
-		axial = ratUpper(d)
+	if z0.Cmp(p[2]) > 0 {
+		axial = ratUpper(new(big.Rat).Sub(z0, p[2]))
 	}
-	if d := new(big.Rat).Sub(p[2], ratOf(c.z1)); d.Sign() > 0 {
-		axial = max(axial, ratUpper(d))
+	if p[2].Cmp(z1) > 0 {
+		axial = max(axial, ratUpper(new(big.Rat).Sub(p[2], z1)))
 	}
 	return proofbound.AbsSumUpper(radial, axial)
 }
