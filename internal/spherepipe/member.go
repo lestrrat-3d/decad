@@ -367,12 +367,12 @@ func uJet(U intervaljet.Interval) intervaljet.Jet {
 func (m Member) radial(u intervaljet.Jet) (intervaljet.JVec, bool) {
 	u2 := u.Mul(u)
 	one := jconst(intervaljet.Point(1))
-	den := one.Add(u2)
-	co, ok1 := one.Sub(u2).Div(den)
-	si, ok2 := u.Scale(intervaljet.Point(2)).Div(den)
-	if !ok1 || !ok2 {
+	// Both quotients share 1/(1 + u²), read once: each is Jet.Div bit for bit.
+	r, ok := one.Add(u2).Recip()
+	if !ok {
 		return intervaljet.JVec{}, false
 	}
+	co, si := one.Sub(u2).Mul(r), u.Scale(intervaljet.Point(2)).Mul(r)
 	var v intervaljet.JVec
 	for i := range 3 {
 		v[i] = co.Scale(m.e1[i]).Add(si.Scale(m.e2[i]))
@@ -421,10 +421,8 @@ func (m Member) makeBaseJet(u intervaljet.Jet) (pipeBase, bool) {
 	if !ok {
 		return pipeBase{}, false
 	}
-	for i := range 3 {
-		if b.bisector[i], ok = mid[i].Div(mn); !ok {
-			return pipeBase{}, false
-		}
+	if b.bisector, ok = mid.Div(mn); !ok {
+		return pipeBase{}, false
 	}
 	return b, true
 }
