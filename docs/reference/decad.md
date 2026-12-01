@@ -749,15 +749,20 @@ package.
   - [func SubDMesh](<#SubDMesh>)
   - [func (\*MeshBody) Area](<#MeshBody.Area>)
   - [func (\*MeshBody) Bounds](<#MeshBody.Bounds>)
+  - [func (\*MeshBody) Clearance](<#MeshBody.Clearance>)
   - [func (\*MeshBody) ClosestPoint](<#MeshBody.ClosestPoint>)
   - [func (\*MeshBody) DistanceToPoint](<#MeshBody.DistanceToPoint>)
   - [func (\*MeshBody) LocatePoint](<#MeshBody.LocatePoint>)
+  - [func (\*MeshBody) MassProperties](<#MeshBody.MassProperties>)
   - [func (\*MeshBody) Report](<#MeshBody.Report>)
+  - [func (\*MeshBody) Section](<#MeshBody.Section>)
   - [func (\*MeshBody) Triangles](<#MeshBody.Triangles>)
   - [func (\*MeshBody) Vertices](<#MeshBody.Vertices>)
   - [func (\*MeshBody) Volume](<#MeshBody.Volume>)
 - [type MeshBoundError](<#MeshBoundError>)
+- [type MeshClearance](<#MeshClearance>)
 - [type MeshImportOption](<#MeshImportOption>)
+  - [func WithChordTolerance](<#WithChordTolerance>)
   - [func WithMaxMeshBytes](<#WithMaxMeshBytes>)
   - [func WithMaxMeshTriangles](<#WithMaxMeshTriangles>)
 - [type MeshReduceReport](<#MeshReduceReport>)
@@ -767,6 +772,7 @@ package.
   - [func WithMeshWeld](<#WithMeshWeld>)
 - [type MeshRepairReport](<#MeshRepairReport>)
 - [type MeshReport](<#MeshReport>)
+- [type MeshSection](<#MeshSection>)
 - [type MirrorFace](<#MirrorFace>)
 - [type MirrorFrame](<#MirrorFrame>)
 - [type MirrorPlane](<#MirrorPlane>)
@@ -897,6 +903,10 @@ package.
 - [type RunStepsOption](<#RunStepsOption>)
   - [func WithStepIdentities](<#WithStepIdentities>)
   - [func WithStepWorkers](<#WithStepWorkers>)
+- [type STEPAssembly](<#STEPAssembly>)
+  - [func ReadSTEPAssembly](<#ReadSTEPAssembly>)
+- [type STEPOccurrence](<#STEPOccurrence>)
+- [type STEPProduct](<#STEPProduct>)
 - [type ScalarOutcome](<#ScalarOutcome>)
 - [type ScalarReading](<#ScalarReading>)
 - [type ScaledAtCommand](<#ScaledAtCommand>)
@@ -910,6 +920,8 @@ package.
 - [type SectionOutline](<#SectionOutline>)
   - [func (SectionOutline) Clearance](<#SectionOutline.Clearance>)
   - [func (SectionOutline) PolygonArea](<#SectionOutline.PolygonArea>)
+  - [func (SectionOutline) Regions](<#SectionOutline.Regions>)
+- [type SectionRegion](<#SectionRegion>)
 - [type SelectionError](<#SelectionError>)
   - [func (\*SelectionError) Error](<#SelectionError.Error>)
   - [func (\*SelectionError) OperationDiagnostics](<#SelectionError.OperationDiagnostics>)
@@ -2765,7 +2777,8 @@ that names no adjacent face of a chamfered edge, or both, or a face beside
 no chamfered edge, is ErrCardinality (SX3). An asymmetric chamfer of an
 independent straight brep edge takes route E, and a complete loop of a
 planar brep face takes route L. Stacked receivers use those same routes
-through their face view; selections outside them remain SX16.
+through their face view; selections outside them remain SX16. A straight
+prism's own cap edges take agent-docs/modify-design.md Part R §8.3.3 as above.
 
 A selection covering one straight prism cap edge uses route E or the
 bounded cutter for an admitted oblique edge. A selection
@@ -2795,9 +2808,9 @@ expansion the oracle cannot decide leaves the selection as named.
 
 All twelve straight edges of an exact axis-aligned box take
 agent-docs/modify-design.md Part G §4.3b's simultaneous chamfer, with or
-without a cross bore. Other partial cap selections and mixed cap/lateral
-selections are SX4 (ErrUnsupported). A setback across the
-cap that empties the cap contour is SX6 (ErrDegenerate), and bands whose
+without a cross bore. Other partial cap selections outside §8.3.2 and
+§8.3.3, and mixed cap/lateral selections, are SX4 (ErrUnsupported). A
+setback across the cap that empties the cap contour is SX6 (ErrDegenerate), and bands whose
 setbacks down the side reach the far end of the sweep are SX7
 (ErrUnsupported). A chamfer whose setback is so small beside the geometry it
 displaces that the displacement rounds away is SX13 (ErrUnsupported), rather
@@ -6876,9 +6889,10 @@ ReadSTEP reads supported solids and shell-based surface models of a STEP file in
 BREP\_WITH\_VOIDS: each face on a plane is cut into triangles, a face with holes
 included, each wall on a cylinder or a cone is cut into a ladder of triangles, a sphere cap, a
 sphere patch of great-circle arcs, a whole sphere and a ring, band, patch or horn patch of a torus
-are cut into grids of points on their surface, arcs are
-cut into chords within 0.01 mm of their circle, and the vertices are welded
-by coordinate. A cavity's shell winds
+are cut into grids of points on their surface, arcs are cut into chords
+within the [WithChordTolerance](<#WithChordTolerance>) chord of their circle (0.01 mm by default),
+at least 2 per arc and 3 per whole circle, and the vertices are welded by
+coordinate. A cavity's shell winds
 into the cavity, so the volume of a solid with one reads as the material
 alone. Lengths are converted from the file's unit to millimetres.
 
@@ -7081,6 +7095,21 @@ every root is exact.
 Bounds returns the axis-aligned box of the vertices. It is Exact: the
 vertices are the mesh. A vertex that no triangle uses still counts.
 
+<a name="MeshBody.Clearance"></a>
+#### func (\*MeshBody) Clearance
+
+<pre>func (m *<a href="#MeshBody">MeshBody</a>) Clearance(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, other *<a href="#MeshBody">MeshBody</a>) (<a href="#MeshClearance">MeshClearance</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+[Clearance](<#Clearance>) measures the least distance between the region m encloses and the region other encloses, read by ray
+parity as LocatePoint reads them. Both meshes must be closed (ErrNotSolid). Zero-area triangles are ignored.
+A nil context or mesh is ErrDegenerate. Work past the pair-test ceiling is ErrUnsupported.
+
+Among equal least distances the witness pair is the lexicographically smallest exact pair, so it does not depend on
+triangle or vertex order (agent-docs/mesh-import-design.md §16). A canceled context returns its error.
+
+[Clearance](<#Clearance>) reads the private report of both meshes and their cached prepared query data (pointQueryData), which
+only this package holds, and passes the prepared data to pointquery.MeshClearance.
+
 <a name="MeshBody.ClosestPoint"></a>
 #### func (\*MeshBody) ClosestPoint
 
@@ -7117,12 +7146,53 @@ encloses the same region. A mesh that is not closed is ErrNotSolid. A nil
 context or mesh is ErrDegenerate, and a point that is not finite is
 ErrNotFinite.
 
+<a name="MeshBody.MassProperties"></a>
+#### func (\*MeshBody) MassProperties
+
+<pre>func (m *<a href="#MeshBody">MeshBody</a>) MassProperties(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, density units.Value) (<a href="#MassProperties">MassProperties</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+[MassProperties](<#MassProperties>) computes the uniform-density mass, centre and centroidal inertia of the region the closed mesh
+encloses: the exact sums of signed tetrahedra about the bounds centre, so each reading carries only the rounding of
+its float. Where the mesh crosses itself the sums count a region covered twice twice, as Volume does. density must
+have kind units.Density and be positive and finite. A mesh that is not closed, is inverted or encloses no positive
+volume is ErrNotSolid. A nil context or mesh is ErrDegenerate.
+
+[MassProperties](<#MassProperties>) reads the private vertices, triangles, report, bounds and exact signed volume of m, which only this
+package holds, passes them to massmoment.HeldMeshIntervals and publishes through massmoment.PublishMeshIntervals.
+It keeps the density-free intervals of its first success in m's private cache
+(agent-docs/mesh-import-design.md §15).
+
 <a name="MeshBody.Report"></a>
 #### func (\*MeshBody) Report
 
 <pre>func (m *<a href="#MeshBody">MeshBody</a>) Report() <a href="#MeshReport">MeshReport</a></pre>
 
 [Report](<#Report>) returns what the triangles say about the mesh.
+
+<a name="MeshBody.Section"></a>
+#### func (\*MeshBody) Section
+
+<pre>func (m *<a href="#MeshBody">MeshBody</a>) Section(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, plane r3.Frame) (<a href="#MeshSection">MeshSection</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+[Section](<#Section>) cuts the closed mesh with plane (agent-docs/section-outline-design.md
+§7). The mesh is its own boundary, so the section is the mesh's exact
+section: a vertex's side of the plane is decided in exact arithmetic, a
+vertex on the plane counting as on the side of its normal, and the area and
+perimeter enclose the exact polygons' readings, each Exact when its Bound is
+zero. The loops follow [Body.SectionOutline](<#Body.SectionOutline>)'s rules: an outer loop runs
+counter-clockwise seen from the tip of the plane's normal and a hole
+clockwise, and a plane that misses the mesh gives no loop and zero readings.
+Zero-area triangles add nothing. Where the mesh crosses itself, Area counts
+the overlap as [MeshBody.Volume](<#MeshBody.Volume>) does. The readings describe the mesh only,
+not a body it was tessellated from.
+
+A nil mesh or context, or an invalid plane, is ErrDegenerate. A mesh that is
+not closed and consistently wound, or that is wound inside out, is
+ErrNotSolid. A reading that does not fit a float is ErrNotFinite, and a
+canceled context returns its error.
+
+[Section](<#Section>) reads the private vertices, triangles and report of m, which only
+this package holds, and passes them to meshslice.SliceExact.
 
 <a name="MeshBody.Triangles"></a>
 #### func (\*MeshBody) Triangles
@@ -7162,6 +7232,22 @@ restates the same held facets, so a caller may retry at exactly Floor.
 errors.As(err, \&target) with target a \*MeshBoundError reads it, and
 errors.Is(err, [ErrUnsupported](<#ErrUnsupported>)) keeps holding.
 
+<a name="MeshClearance"></a>
+### type MeshClearance
+
+<pre>type MeshClearance struct {
+    // Distance is zero when the regions share a point. Otherwise it is the exact least distance between their
+    // triangles, published as the nearest float with the rounding of that float as its bound.
+    Distance <a href="#Measurement">Measurement</a>
+    // A is a point of the receiver&#39;s region and B one of other&#39;s that attain Distance, in millimetres, rounded from
+    // exact points. They are one point when Distance is zero.
+    A, B r3.Vec
+    // OffSurface is how far A or B can lie from its exact point: the rounding alone.
+    OffSurface units.Value
+}</pre>
+
+MeshClearance is the least distance between the regions two closed mesh bodies enclose.
+
 <a name="MeshImportOption"></a>
 ### type MeshImportOption
 
@@ -7171,6 +7257,21 @@ errors.Is(err, [ErrUnsupported](<#ErrUnsupported>)) keeps holding.
 }</pre>
 
 MeshImportOption configures [ReadSTL](<#ReadSTL>) and [ReadOBJ](<#ReadOBJ>).
+
+<a name="WithChordTolerance"></a>
+#### func WithChordTolerance
+
+<pre>func WithChordTolerance(tol units.Value) <a href="#MeshImportOption">MeshImportOption</a></pre>
+
+WithChordTolerance sets how far a circular edge read from STEP may lie from
+the polygon that stands for it ([ReadSTEP](<#ReadSTEP>), [ReadSTEPAssembly](<#ReadSTEPAssembly>)). The default
+is 0.01 mm. Every CIRCLE edge's polygon lies within the chord of its arc, and
+a sphere or torus grid within about twice the chord; this is not a proven
+bound, and a [MeshBody](<#MeshBody>) carries none. A file without curves reads exactly, so
+[ReadSTL](<#ReadSTL>), [ReadOBJ](<#ReadOBJ>), [ReadThreeMF](<#ReadThreeMF>) and [ReadIGES](<#ReadIGES>) check the option and
+ignore it. tol MUST be a positive, finite length: another kind is
+[ErrUnitKind](<#ErrUnitKind>), a non-finite value [ErrNotFinite](<#ErrNotFinite>), a negative one
+[ErrNegativeMagnitude](<#ErrNegativeMagnitude>) and zero [ErrDegenerate](<#ErrDegenerate>).
 
 <a name="WithMaxMeshBytes"></a>
 #### func WithMaxMeshBytes
@@ -7299,6 +7400,25 @@ MeshRepairReport counts what [RepairMesh](<#RepairMesh>) changed.
 
 MeshReport states what a [MeshBody](<#MeshBody>)'s triangles say about it. The counts are
 read from the triangles alone; none of them depends on a tolerance.
+
+<a name="MeshSection"></a>
+### type MeshSection
+
+<pre>type MeshSection struct {
+    // Outline holds the loops, each point rounded to the nearest float from
+    // the exact cut point. Outline.OffSurface is that rounding alone.
+    Outline <a href="#SectionOutline">SectionOutline</a>
+    // Area is the area the loops enclose seen from the plane&#39;s normal: outer
+    // loops positive, holes negative. It is computed from the exact cut points
+    // and is exact for the mesh up to Bound.
+    Area <a href="#Measurement">Measurement</a>
+    // Perimeter is the total length of every loop, holes included, from the
+    // exact cut points.
+    Perimeter <a href="#Measurement">Measurement</a>
+}</pre>
+
+MeshSection is the cut of a closed [MeshBody](<#MeshBody>) by a plane
+(agent-docs/section-outline-design.md §7).
 
 <a name="MirrorFace"></a>
 ### type MirrorFace
@@ -8814,6 +8934,82 @@ the option.
 WithStepWorkers runs at most n steps at a time. The default is runtime.GOMAXPROCS(0). An n below 1 is
 ErrDegenerate when RunSteps evaluates the option. The worker count never changes a result.
 
+<a name="STEPAssembly"></a>
+### type STEPAssembly
+
+<pre>type STEPAssembly struct {
+    // Name is the root product&#39;s name; &#34;&#34; for a file with no assembly structure.
+    Name <a href="https://pkg.go.dev/builtin#string">string</a>
+    // Products are the distinct products, in order of first occurrence.
+    Products []*<a href="#STEPProduct">STEPProduct</a>
+    // Occurrences are one per NEXT_ASSEMBLY_USAGE_OCCURRENCE, in ascending entity
+    // number.
+    Occurrences []<a href="#STEPOccurrence">STEPOccurrence</a>
+}</pre>
+
+STEPAssembly is the product structure [ReadSTEPAssembly](<#ReadSTEPAssembly>) reads.
+
+<a name="ReadSTEPAssembly"></a>
+#### func ReadSTEPAssembly
+
+<pre>func ReadSTEPAssembly(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, r io.<a href="https://pkg.go.dev/io#Reader">Reader</a>, opts ...<a href="#MeshImportOption">MeshImportOption</a>) (*<a href="#STEPAssembly">STEPAssembly</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+ReadSTEPAssembly reads a STEP file's single-level AP214 product structure
+(agent-docs/format-io-design.md, STEP assembly import): the assembly's name,
+one product per distinct part definition with its mesh and colour, and one
+placed occurrence per usage. It reads every file export.STEPItems writes
+whose parts [ReadSTEP](<#ReadSTEP>) reads alone. Each product's solids and surface models
+are read once, as [ReadSTEP](<#ReadSTEP>) reads them, however many occurrences it has. A
+file with no assembly structure gives one product with ReadSTEP's mesh and
+one occurrence at the identity.
+
+The reader refuses anything ambiguous and picks no default: nested or
+several top-level assemblies, mapped items, other usage kinds, a part with
+several shape representations, a solid in no part, a reversed or missing
+placement and representations in different length units are
+[ErrUnsupported](<#ErrUnsupported>); a structure that is not what it claims is
+[ErrMalformedMesh](<#ErrMalformedMesh>). A colour other than decad's one-colour style chain reads
+as nil.
+
+[WithMaxMeshTriangles](<#WithMaxMeshTriangles>) is one budget across all products, and
+[WithMaxMeshBytes](<#WithMaxMeshBytes>) and [WithChordTolerance](<#WithChordTolerance>) apply as for ReadSTEP. Input past
+a limit is [ErrMeshTooLarge](<#ErrMeshTooLarge>). A product's B-rep error is ReadSTEP's, wrapped
+with the product's name. The read is all-or-nothing: an error returns no
+assembly.
+
+ctx and r MUST NOT be nil, each otherwise ErrDegenerate. A canceled context
+returns its error.
+
+<a name="STEPOccurrence"></a>
+### type STEPOccurrence
+
+<pre>type STEPOccurrence struct {
+    Name <a href="https://pkg.go.dev/builtin#string">string</a>
+    // Product is shared by every occurrence of the same product definition.
+    Product *<a href="#STEPProduct">STEPProduct</a>
+    // Placement maps Product.Mesh coordinates to assembly coordinates. It is
+    // always valid and never a reflection.
+    Placement r3.Transform
+}</pre>
+
+STEPOccurrence is one placed use of a product.
+
+<a name="STEPProduct"></a>
+### type STEPProduct
+
+<pre>type STEPProduct struct {
+    Name <a href="https://pkg.go.dev/builtin#string">string</a>
+    // Mesh is read as [ReadSTEP] reads a solid or surface model, at the call&#39;s
+    // chord.
+    Mesh *<a href="#MeshBody">MeshBody</a>
+    // Color is nil when the file states no colour this reader reads; A is always
+    // 255.
+    Color *color.<a href="https://pkg.go.dev/image/color#RGBA">RGBA</a>
+}</pre>
+
+STEPProduct is one distinct part: its name, its mesh in its own coordinates
+and its colour.
+
 <a name="ScalarOutcome"></a>
 ### type ScalarOutcome
 
@@ -8969,7 +9165,9 @@ outlines only when Lower is positive. Lower is zero when Overlaps is true.
 SectionOutline is the closed outlines where a body's tessellation meets a
 plane (agent-docs/section-outline-design.md). It is a reading of the mesh,
 not of the exact solid, and it is not a sketch: nothing in it can enter a
-feature as an exact profile.
+feature as an exact profile. [Body.SectionOutline](<#Body.SectionOutline>) returns one for a body,
+and [MeshBody.Section](<#MeshBody.Section>) one for a mesh body, whose triangles are its own
+boundary.
 
 <a name="SectionOutline.Clearance"></a>
 #### func (SectionOutline) Clearance
@@ -9006,6 +9204,46 @@ positive and a hole negative. It is the area of the polygons, so it differs
 from the true section's area by an amount OffSurface does not bound: the true
 section can differ in outline by far more than OffSurface where the plane
 meets the surface at a shallow angle.
+
+<a name="SectionOutline.Regions"></a>
+#### func (SectionOutline) Regions
+
+<pre>func (s <a href="#SectionOutline">SectionOutline</a>) Regions(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>) ([]<a href="#SectionRegion">SectionRegion</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+Regions groups the outline's loops into regions with holes
+(agent-docs/section-outline-design.md §8). A counter-clockwise loop seen
+from the tip of the plane's normal is an outer loop and a clockwise loop a
+hole, and each loop's parent is the smallest loop containing it. Regions
+come one per outer loop in Loops order, each with its direct holes in Loops
+order, so an island in a hole is a region of its own. The loops are copied
+unchanged.
+
+It is a pure reading of the loops' stored points, decided exactly in the
+plane's coordinates. Consecutive equal points are ignored, and a loop whose
+points are all collinear seen along the normal encloses nothing and joins no
+region. Loops that share a point, with each other or with themselves beyond
+the common end of adjacent segments, are ErrUnsupported: move the plane off
+the touching vertex. An outer loop inside an odd number of loops, or a hole
+inside an even number, is ErrUnsupported too: an outer loop directly inside
+an outer loop, a hole directly inside a hole, or a hole outside every outer
+loop. No loops give no regions and no error.
+
+A nil context, an invalid plane or a point that is not finite is
+ErrDegenerate, and a canceled context returns its error. The context is
+taken because the nesting search can be quadratic in the number of loops.
+
+<a name="SectionRegion"></a>
+### type SectionRegion
+
+<pre>type SectionRegion struct {
+    // Outer runs counter-clockwise seen from the tip of the plane&#39;s normal.
+    Outer []r3.Vec
+    // Holes each run clockwise seen from the tip of the plane&#39;s normal.
+    Holes [][]r3.Vec
+}</pre>
+
+SectionRegion is one material region of a section outline: an outer loop and
+the holes directly inside it (agent-docs/section-outline-design.md §8).
 
 <a name="SelectionError"></a>
 ### type SelectionError
