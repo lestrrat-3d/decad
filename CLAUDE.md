@@ -26,7 +26,7 @@ APIs are design-only.**
 
 | Before writing | Read |
 |---|---|
-| Any file, to find what owns what | `agent-docs/layout.md` — one row per root `.go` file and design doc |
+| Any file, to find what owns what | `agent-docs/lookup-index.md`, then `agent-docs/layout.md` |
 | Production code or its design/review | `agent-docs/module-boundary.md` — Module boundary gate |
 | Any public type | `agent-docs/api-design.md`, and every companion design listed in `agent-docs/layout/` |
 | An operation's constructor, methods or `Do` | `agent-docs/command-api-design.md` |
@@ -103,7 +103,8 @@ APIs are design-only.**
 - **NEVER add a `go.mod` module without recording the decision in
   `agent-docs/modules.md`.**
 - **Tooling lives in its own nested module.** `_gallery/` renders the README
-  images and landing clip, `_shardgen/` packs the race shards, and `_proofs/`
+  images and landing clip, `_shardgen/` packs race shards, `_lookup/` indexes
+  the layout, and `_proofs/`
   holds the Lean proofs and their trace checker. All carry
   their own `go.mod` and an `_` prefix, so the root module, its linter and
   `go list ./...` never see them. A generator NEVER joins the library's module.
