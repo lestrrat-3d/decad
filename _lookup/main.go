@@ -50,6 +50,10 @@ func main() {
 	}
 	for _, name := range []string{".", "decadtest", "linkage", "report"} {
 		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join("..", name, "doc.go"), nil, parser.PackageClauseOnly|parser.ParseComments)
+		if err != nil && name == "decadtest" {
+			fmt.Fprintln(os.Stderr, "install the pinned private test overlay; see agent-docs/testing.md:", err)
+			os.Exit(1)
+		}
 		must(err)
 		if f.Doc != nil {
 			packages[name+"/"] = doc.Synopsis(f.Doc.Text())
@@ -82,14 +86,12 @@ func main() {
 			if len(cells) < 3 {
 				continue
 			}
-			description := strings.TrimSpace(cells[2])
-			if at := strings.IndexAny(description, ",;:"); at >= 0 {
-				description = description[:at]
-			} else if at := strings.Index(description, ". "); at >= 0 {
-				description = description[:at]
-			}
+			description := shortDescription(strings.TrimSpace(cells[2]))
 			for _, name := range internal.FindAllString(cells[1], -1) {
 				internalPackages[strings.TrimPrefix(name, "internal/")] = description
+			}
+			if strings.HasPrefix(filepath.Base(path), "internal-") {
+				continue
 			}
 			for _, match := range quoted.FindAllStringSubmatch(cells[2], -1) {
 				for _, item := range symbol.FindAllString(match[1], -1) {
@@ -130,6 +132,28 @@ func main() {
 		os.Exit(2)
 	}
 	must(os.WriteFile(output, out.Bytes(), 0644))
+}
+
+func shortDescription(text string) string {
+	quoted := false
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '`':
+			quoted = !quoted
+		case '(', ',', ';', ':':
+			if !quoted {
+				return strings.TrimSpace(text[:i])
+			}
+		case '.':
+			if !quoted && i+1 < len(text) && text[i+1] == ' ' {
+				return strings.TrimSpace(text[:i])
+			}
+		}
+		if !quoted && i > 30 && strings.HasPrefix(text[i:], " and ") {
+			return strings.TrimSpace(text[:i])
+		}
+	}
+	return text
 }
 
 func wrap(out *bytes.Buffer, words []string) {
