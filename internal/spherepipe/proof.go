@@ -27,6 +27,9 @@ type Proof struct {
 	AreaLo, AreaHi float64 // the exact pipe area over the grid's parameter region
 	Sign           int     // the strict sign of det[F_u, F_t, ŵ] over every cell
 	PhiHi          float64 // an upper bound of φ over the cells
+	// PhiStation is the station whose cell gives PhiHi, the first in station order on a tie; the end cells are
+	// station len(Grid.Stations). D7 row 17's "has no enclosure" text names it when PhiHi exceeds the rows' φ*.
+	PhiStation int
 }
 
 // cellCheck names a test a cell must pass. Each failure refuses the member.
@@ -497,9 +500,11 @@ func Prove(ctx context.Context, m Member, g Grid, want int, held func(k, j int) 
 		return Proof{}, err
 	}
 	p := Proof{Sign: want}
-	for _, res := range cells {
+	for i, res := range cells {
 		p.Chord = max(p.Chord, res.chord)
-		p.PhiHi = max(p.PhiHi, res.phiHi)
+		if res.phiHi > p.PhiHi {
+			p.PhiHi, p.PhiStation = res.phiHi, i/mr
+		}
 		p.AreaLo = intervaljet.Down(p.AreaLo + res.areaLo)
 		p.AreaHi = intervaljet.Up(p.AreaHi + res.areaHi)
 	}
@@ -533,7 +538,9 @@ func (m Member) proveEnd(g Grid, want int, p *Proof) error {
 			return m.cellError(k, res.failed, ok)
 		}
 		p.Chord = max(p.Chord, res.chord)
-		p.PhiHi = max(p.PhiHi, res.phiHi)
+		if res.phiHi > p.PhiHi {
+			p.PhiHi, p.PhiStation = res.phiHi, k
+		}
 		for _, piece := range end.pieces[j] {
 			base, ok := m.makeBase(intervaljet.Interval{Lo: end.Last, Hi: piece.theta.Hi})
 			if !ok {

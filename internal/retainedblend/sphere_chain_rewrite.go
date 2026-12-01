@@ -196,7 +196,7 @@ func (r *chainRewrite) buildStrip(ctx context.Context) error {
 		}
 		if !(s.proof.PhiHi <= phiStar) {
 			return fmt.Errorf("%w: the sphere chain's member %d cell at station %d has no enclosure",
-				decaderr.ErrUnsupported, k, 0)
+				decaderr.ErrUnsupported, k, s.proof.PhiStation)
 		}
 		r.sign = s.proof.Sign
 	}
