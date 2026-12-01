@@ -6123,7 +6123,14 @@ from the mesh's vertex array after every ring is placed, and the brep
 tessellator moves no vertex afterwards (a reflection reverses windings
 only). A patch takes the largest charge over its cells; a cell whose two
 ring-`k` corners are one vertex (the LF6 apex) is a single triangle, which
-is its own bilinear patch, and charges nothing. The charge is the
+is its own bilinear patch, and charges nothing. On a partial or loop-network
+band (`brepfilletmesh.cellCharge`), a cell whose two ring-`k+1` corners are
+one vertex (LF9's pole on the cap ring) is likewise a single triangle and
+charges nothing; the charge is decided by vertex identity, the same test that
+drops the cell's degenerate triangle. A full band (`Rings.Emit`, e.g. the
+blind-pocket shell's LF9 sphere) charges such a cell its twist bound, which is
+sound and larger. The height precondition fails on the cell's zero-length edge.
+Every other cell's charge is the
 smaller of two upper bounds on the same distance, which is again an upper
 bound:
 
@@ -6197,6 +6204,12 @@ formulas, at `tol
 rounded plate's top loop at `r = 2` has `s_φ` 0.0043 + `s_ring` 0.0093 =
 0.0135 mm. At `tol = 0.1` only the round boss root exceeds `tol`, at 0.034 +
 0.091 = 0.126 mm.
+
+An LF9 sphere patch on a partial or loop-network band publishes `s_φ` plus its
+side arc's sagitta, so it can read up to about `1.5·tol`; the plan-corner
+box's top chain (line, plan arc, line) filleted at `r = 5` publishes
+`65π²/4608` ≈ 0.139 mm at `tol = 0.1`. A full band's LF9 sphere (the
+blind-pocket shell) also carries its pole cells' twist charge.
 
 ### 8. Reference fixtures
 
@@ -6535,8 +6548,11 @@ meridians. A complete circular walk still takes LF7's torus path.
 The band chords each wall walk once. Its side, interior, and cap rings keep
 matching sample counts. LF9's cap samples all lie at the pole, so the planar
 cap triangulator removes consecutive duplicate samples from its own ring.
-The band retains them to form the triangular sphere strips. The mesh still
-passes the vertex-link and facet-area audits.
+The band retains them to form the triangular sphere strips. On a partial
+band the strip that ends at the pole consists of single triangles,
+charged nothing (Part L §7.1 "Cell charge"), so the sphere patch's bound is
+`s_φ` plus the side arc's sagitta. The mesh still passes the vertex-link and
+facet-area audits.
 The partial-loop mesh uses the swept arc wall's chord count for the sphere
 side, so its samples meet that wall at the same vertices.
 
