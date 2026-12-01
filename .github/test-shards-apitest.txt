@@ -3358,3 +3358,10 @@
 14	0.00	TestMeshBodyClearanceReadings
 14	0.00	TestMeshBodyClearanceBetweenExportedBlocks
 14	0.00	TestMeshBodyClearanceRefusals
+14	0.00	TestBrepLoopNetworkBooleanCornerBox
+14	0.00	TestBrepLoopNetworkBooleanHalves
+14	0.00	TestBrepLoopNetworkBooleanPlaced
+14	0.00	TestBrepLoopNetworkBooleanTerminalHalves
+14	0.00	TestBrepLoopNetworkBooleanTerminalWall
+14	0.00	TestBrepLoopNetworkBooleanChain
+14	0.00	TestBrepLoopNetworkBooleanVerify
