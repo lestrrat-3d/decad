@@ -4,15 +4,11 @@ import (
 	"context"
 	"math"
 	"math/big"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
-
-// distanceLeafSize is the most triangles a distance index leaf holds.
-const distanceLeafSize = 8
 
 // distanceIndexFits reports whether n triangles can be addressed by the
 // int32 fields of distanceNode and distanceIndex.order.
@@ -22,25 +18,13 @@ func distanceIndexFits(n int) bool { return n <= math.MaxInt32 }
 // context checks.
 const distancePollInterval = 256
 
-// distanceNode is one node of a distanceIndex: the closed float box of its
-// triangles, and either two children or a leaf run of order slots.
-type distanceNode struct {
-	lo, hi               [3]float64
-	left, right          int32
-	leafStart, leafCount int32
-}
-
 // distanceIndex answers MeshDistanceSquared for one immutable held mesh whose
 // triangles were all checked once. A mesh that fails the check is not clean
 // and keeps MeshDistanceSquared. After construction the index is read-only,
 // so concurrent queries share it without a lock.
 type distanceIndex struct {
 	clean bool
-	nodes []distanceNode
-	// order lists triangle indices in leaf order; slot s of boxLo, boxHi is
-	// the float box of triangle order[s].
-	order        []int32
-	boxLo, boxHi [][3]float64
+	boxTree
 	// exact holds every vertex as an exact dyadic.
 	exact []proof.DyV3
 }
@@ -77,69 +61,8 @@ func buildDistanceIndex(verts []r3.Vec, tris [][3]int) *distanceIndex {
 	for i, v := range verts {
 		d.exact[i] = proof.DyVec(v)
 	}
-	n := len(tris)
-	lo := make([][3]float64, n)
-	hi := make([][3]float64, n)
-	mid := make([][3]float64, n)
-	for i, tri := range tris {
-		a, b, c := vecArray(verts[tri[0]]), vecArray(verts[tri[1]]), vecArray(verts[tri[2]])
-		for k := range 3 {
-			lo[i][k] = min(a[k], b[k], c[k])
-			hi[i][k] = max(a[k], b[k], c[k])
-			mid[i][k] = lo[i][k]/2 + hi[i][k]/2
-		}
-	}
-	d.order = make([]int32, n)
-	for i := range d.order {
-		d.order[i] = int32(i)
-	}
-	d.buildNode(lo, hi, mid, 0, n)
-	d.boxLo = make([][3]float64, n)
-	d.boxHi = make([][3]float64, n)
-	for s, ti := range d.order {
-		d.boxLo[s], d.boxHi[s] = lo[ti], hi[ti]
-	}
+	d.boxTree = buildBoxTree(verts, tris)
 	return d
-}
-
-// buildNode appends the node over order[start:end], splitting at the median
-// box centre of the longest axis, and returns its index. A node's box is the
-// union of its triangles' boxes.
-func (d *distanceIndex) buildNode(lo, hi, mid [][3]float64, start, end int) int32 {
-	node := distanceNode{left: -1, right: -1}
-	node.lo, node.hi = lo[d.order[start]], hi[d.order[start]]
-	for _, ti := range d.order[start+1 : end] {
-		for k := range 3 {
-			node.lo[k] = min(node.lo[k], lo[ti][k])
-			node.hi[k] = max(node.hi[k], hi[ti][k])
-		}
-	}
-	id := int32(len(d.nodes))
-	d.nodes = append(d.nodes, node)
-	if end-start <= distanceLeafSize {
-		d.nodes[id].leafStart, d.nodes[id].leafCount = int32(start), int32(end-start)
-		return id
-	}
-	axis, extent := 0, -1.0
-	for k := range 3 {
-		if e := node.hi[k] - node.lo[k]; e > extent {
-			axis, extent = k, e
-		}
-	}
-	slices.SortFunc(d.order[start:end], func(x, y int32) int {
-		switch cx, cy := mid[x][axis], mid[y][axis]; {
-		case cx < cy:
-			return -1
-		case cx > cy:
-			return 1
-		}
-		return int(x - y)
-	})
-	half := (start + end) / 2
-	left := d.buildNode(lo, hi, mid, start, half)
-	right := d.buildNode(lo, hi, mid, half, end)
-	d.nodes[id].left, d.nodes[id].right = left, right
-	return id
 }
 
 // boxLower is boxDistanceSquaredLower over the closed box [lo, hi]: the same

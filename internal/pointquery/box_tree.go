@@ -1,0 +1,91 @@
+package pointquery
+
+import (
+	"slices"
+
+	"github.com/lestrrat-3d/r3"
+)
+
+// distanceLeafSize is the most triangles a distance index leaf holds.
+const distanceLeafSize = 8
+
+// distanceNode is one node of a distanceIndex: the closed float box of its
+// triangles, and either two children or a leaf run of order slots.
+type distanceNode struct {
+	lo, hi               [3]float64
+	left, right          int32
+	leafStart, leafCount int32
+}
+
+type boxTree struct {
+	nodes        []distanceNode
+	order        []int32
+	boxLo, boxHi [][3]float64
+}
+
+func buildBoxTree(verts []r3.Vec, tris [][3]int) boxTree {
+	var t boxTree
+	n := len(tris)
+	lo := make([][3]float64, n)
+	hi := make([][3]float64, n)
+	mid := make([][3]float64, n)
+	for i, tri := range tris {
+		a, b, c := vecArray(verts[tri[0]]), vecArray(verts[tri[1]]), vecArray(verts[tri[2]])
+		for k := range 3 {
+			lo[i][k] = min(a[k], b[k], c[k])
+			hi[i][k] = max(a[k], b[k], c[k])
+			mid[i][k] = lo[i][k]/2 + hi[i][k]/2
+		}
+	}
+	t.order = make([]int32, n)
+	for i := range t.order {
+		t.order[i] = int32(i)
+	}
+	t.buildNode(lo, hi, mid, 0, n)
+	t.boxLo = make([][3]float64, n)
+	t.boxHi = make([][3]float64, n)
+	for s, ti := range t.order {
+		t.boxLo[s], t.boxHi[s] = lo[ti], hi[ti]
+	}
+	return t
+}
+
+// buildNode appends the node over order[start:end], splitting at the median
+// box centre of the longest axis, and returns its index. A node's box is the
+// union of its triangles' boxes.
+func (t *boxTree) buildNode(lo, hi, mid [][3]float64, start, end int) int32 {
+	node := distanceNode{left: -1, right: -1}
+	node.lo, node.hi = lo[t.order[start]], hi[t.order[start]]
+	for _, ti := range t.order[start+1 : end] {
+		for k := range 3 {
+			node.lo[k] = min(node.lo[k], lo[ti][k])
+			node.hi[k] = max(node.hi[k], hi[ti][k])
+		}
+	}
+	id := int32(len(t.nodes))
+	t.nodes = append(t.nodes, node)
+	if end-start <= distanceLeafSize {
+		t.nodes[id].leafStart, t.nodes[id].leafCount = int32(start), int32(end-start)
+		return id
+	}
+	axis, extent := 0, -1.0
+	for k := range 3 {
+		if e := node.hi[k] - node.lo[k]; e > extent {
+			axis, extent = k, e
+		}
+	}
+	slices.SortFunc(t.order[start:end], func(x, y int32) int {
+		switch cx, cy := mid[x][axis], mid[y][axis]; {
+		case cx < cy:
+			return -1
+		case cx > cy:
+			return 1
+		}
+		return int(x - y)
+	})
+	half := (start + end) / 2
+	left := t.buildNode(lo, hi, mid, start, half)
+	right := t.buildNode(lo, hi, mid, half, end)
+	t.nodes[id].left, t.nodes[id].right = left, right
+	return id
+}
