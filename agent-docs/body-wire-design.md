@@ -169,12 +169,10 @@ readings measure.
   `Tessellate`'s at the same arguments. It adds the face of each triangle and, per edge, the mesh vertices from the
   edge's start vertex to its end vertex. A body without faces gets nil maps.
 - `Face.Area` and `Edge.Length` take a context because they evaluate interval trigonometry on demand. A nil context
-  or handle is `ErrDegenerate`, and a canceled context returns its error. A face `Classify` refuses, a relative angle
-  on its cut, and a ladder, torus patch or horn patch whose arcs or meridians sweep different angles are `ErrUnsupported`; a
-  reading no float holds is `ErrNotFinite`; a planar area at or below zero, and a sphere cap whose circle misses its
-  sphere, are `ErrMalformedMesh`, and a planar area straddling zero is `ErrUnsupported`. The reader's malformed and
-  too-large errors reach `Read`, `ReadSTEP`, `Tessellate`, `TessellateTopology`, `Face.Area` and `Edge.Length` as
-  `ErrMalformedMesh` and `ErrMeshTooLarge`.
+  or handle is `ErrDegenerate`, and a canceled context returns its error. An analytic reading's refusals are those of
+  format-io STEP import §4 (the walk, `Classify` and the closed forms); a reading no float holds is `ErrNotFinite`.
+  The reader's malformed and too-large errors reach `Read`, `ReadSTEP`, `Tessellate`, `TessellateTopology`,
+  `Face.Area` and `Edge.Length` as `ErrMalformedMesh` and `ErrMeshTooLarge`.
 - Readings describe the received geometry, never the sender's body.
 
 ### Compatibility
@@ -187,7 +185,7 @@ readings measure.
 | `DCS3` (older writer) | reads; no faces |
 | `DCS4` | reads; facet group faces and edges. A reader built before `DCS4` refuses it with `ErrMalformedMesh` "frame header" after 16 bytes and leaves the rest of the frame unread, so a stream cannot resume past it; receivers upgrade before senders |
 
-The writer never emits `DCS3`. Equal bodies and equal verification tolerances still give equal bytes: labels and
+The writer never emits `DCS3`. Equal bodies and equal verification tolerances give equal bytes: labels and
 groups are deterministic.
 
 ## Receiver tests
@@ -230,6 +228,14 @@ faceted faces of exact area 100 mm² joined by one edge; the legacy `DCS3` frame
 - Extend analytic support to sheets, multiple shells and lumps, bounded analytic stand-ins,
   and free-form surfaces and curves. Refuse unsupported classes explicitly until their records
   and receiver behavior are implemented.
+- Offer mass properties and body-to-body clearance of a received body's analytic geometry.
+  This needs a two-sided displacement bound for the receiver's own tessellation of each face
+  class and an occupied-volume bound, so the mesh readings (`MeshBody.MassProperties`,
+  `MeshBody.Clearance`) can be widened to the received surfaces. Until then a receiver measures
+  its tessellation, which carries no bound to the received body.
+- Measure faces `Classify` refuses (`agent-docs/format-io-design.md` STEP import §4): a sphere cap
+  bounded by lines or a `POLY_LOOP`, and a one-bound (ladder) cylinder or cone face whose arc at one
+  height is split into several edges.
 - Define resource limits and cancellation through parsing, sampling and triangulation.
   Reject malformed references and oversized data before count-based allocation.
 - Prove each geometry class with a real decad producer, the real frame encoder and decoder,
@@ -238,10 +244,9 @@ faceted faces of exact area 100 mm² joined by one edge; the legacy `DCS3` frame
 
 ## Rotation note
 
-The previous custom-record prototype refused general rotations because `r3.FromBasis`
-orthonormalizes a stored basis. STEP carries the transformed geometry instead; it avoids that
-specific decoder path but does not itself establish an error bound to the original body.
-Keep the distinction until STEP transport has an explicit bound for that conversion.
+STEP carries the transformed geometry, not a stored basis, so the receiver never orthonormalizes
+one with `r3.FromBasis`. The transform into STEP has no stated error bound to the original body,
+and the receiver must not claim one until STEP transport states it.
 
 The STEP producer writes a rotated full cylinder as an analytic surface with two circular
 bounds when its source seam points do not align exactly. The wire tests cover a rotated solid
