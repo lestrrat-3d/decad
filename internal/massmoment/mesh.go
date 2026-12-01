@@ -43,6 +43,9 @@ type tetraMoments struct {
 	volume6 big.Int
 	first   [3]big.Int
 	second  [3][3]big.Int // upper triangle, i <= j
+	sum     [3]big.Int
+	term    big.Int
+	paired  big.Int
 }
 
 func newTetraMoments() *tetraMoments {
@@ -53,23 +56,22 @@ func newTetraMoments() *tetraMoments {
 // determinant.
 func (m *tetraMoments) add(a, b, c [3]*big.Int, det *big.Int) {
 	m.volume6.Add(&m.volume6, det)
-	var sum [3]big.Int
-	var term, paired big.Int
+	sum, term, paired := &m.sum, &m.term, &m.paired
 	for i := range 3 {
 		sum[i].Add(a[i], b[i])
 		sum[i].Add(&sum[i], c[i])
 		term.Mul(det, &sum[i])
-		m.first[i].Add(&m.first[i], &term)
+		m.first[i].Add(&m.first[i], term)
 	}
 	for i := range 3 {
 		for j := i; j < 3; j++ {
 			paired.Mul(&sum[i], &sum[j])
 			for _, v := range [][3]*big.Int{a, b, c} {
 				term.Mul(v[i], v[j])
-				paired.Add(&paired, &term)
+				paired.Add(paired, term)
 			}
-			term.Mul(det, &paired)
-			m.second[i][j].Add(&m.second[i][j], &term)
+			term.Mul(det, paired)
+			m.second[i][j].Add(&m.second[i][j], term)
 		}
 	}
 }
