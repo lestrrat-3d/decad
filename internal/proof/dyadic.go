@@ -804,6 +804,39 @@ func DySquareEquals(f float64, d Dyadic) bool {
 	return DyCmp(DyMul(square, square), d) == 0
 }
 
+// DySqrtBounds returns the same directed endpoints as DySqrtDown and
+// DySqrtUp while sharing their approximate seed. For d <= 0 it returns zero
+// for both endpoints. Exact comparisons still decide each endpoint.
+func DySqrtBounds(d Dyadic) (float64, float64) {
+	if d.Sign() <= 0 {
+		return 0, 0
+	}
+	seed := DySqrtSeed(d)
+	if isNonFinite(seed) {
+		seed = math.MaxFloat64
+	}
+	down := seed
+	for range SqrtAdjustLimit {
+		if DySquareAtMost(down, d) {
+			break
+		}
+		if down > 0 {
+			down = NextDown(down)
+		} else {
+			down = math.Nextafter(down, 0)
+		}
+	}
+	up := seed
+	for range SqrtAdjustLimit {
+		square, ok := DyOf(up)
+		if !ok || DyCmp(DyMul(square, square), d) >= 0 {
+			return down, up
+		}
+		up = NextUp(up)
+	}
+	return down, math.Inf(1)
+}
+
 // DySqrtDown returns a float f with f*f <= d, proven by exact comparison —
 // ratSqrtDown's contract, over this file's arithmetic. The float sqrt seeds the
 // answer; the exact test decides it, so no platform's sqrt accuracy can widen
