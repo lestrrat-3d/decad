@@ -676,6 +676,13 @@ func (r *chainRewrite) endChange(plan *chainWindows, i int) (float64, float64, e
 //     with ρ (∂A/∂ℓ = ρ·sin²(β/2)/cos(β/2) and ∂A/∂ρ = 2ρ·(β/2 − tan(β/2)) for the arc's angle β). ρ is enclosed
 //     from the tags (circleGap's reading), and ℓ lies within the corner's error plus Sample of |P_0 − V_e|.
 //
+// The arc is the shorter one when the circle's centre C lies beyond the exact closing edge X_0 → V_e, away from the
+// cap: the cap lies outside the disc, so its arc bounds the disc's part on the cap's side of the chord, the part
+// without C. C is enclosed from the tags, and its signed distance from the float edge P_0 → V_e is within s +
+// θ·|C − P_0| of its distance from the exact edge, s = Sample plus the corner's error and θ ≤ 2s/(|P_0 − V_e| − 2s)
+// the turn of the edge's unit normal; with P's signed area decided and above the vertex term, so that P* turns the
+// same way, a distance of the far sign beyond that margin certifies it, and anything else refuses.
+//
 // So A(C) lies within the vertex and loop terms of |S(P)| − A: where S(P*) has the sign of −σ, the loop terms exceed
 // |S(P*)| and the lower end is 0. S(P) is enclosed in intervals about the float corner with G's normal made unit,
 // and atan2 is charged 8 ulp. It returns +Inf for the upper end when an enclosure does not form.
@@ -737,6 +744,10 @@ func (r *chainRewrite) endCap(plan *chainWindows, i int) (float64, float64, floa
 	rho, okP := intervaljet.Point(R).Sq().Sub(d.Sq()).Sqrt()
 	chord, okC := ivDot(ivecOf(col.Points[0]).sub(at), ivecOf(col.Points[0]).sub(at)).Sqrt()
 	shift := proofbound.AbsSumUpper(s.proof.Sample, cornerErr)
+	if !(absLo > vertex) || !shorterArc(nv, ivecOf(S).add(nv.scale(d)), col.Points[0], end.corner, chord.Lo, shift,
+		signed.Lo > 0) {
+		return 0, math.Inf(1), poly
+	}
 	segLo, okL := capSegment(rho.Hi, max(0, intervaljet.Down(chord.Lo-shift)))
 	segHi, okH := capSegment(rho.Lo, proofbound.AbsSumUpper(chord.Hi, shift))
 	if !okP || !okC || !okL || !okH || !(rho.Lo > 0) {
@@ -749,6 +760,29 @@ func (r *chainRewrite) endCap(plan *chainWindows, i int) (float64, float64, floa
 		return 0, math.Inf(1), poly
 	}
 	return lo, hi, poly
+}
+
+// shorterArc reports whether the circle's centre, within the box c, lies beyond the exact chord from a point within
+// s of p0 to one within s of v by a decided margin, on the right of p0 → v about the unit normal nv when left is set
+// (the polygon's inside on the left) and on its left otherwise. chordLo bounds |v − p0| from below.
+func shorterArc(nv, c ivec, p0, v r3.Vec, chordLo, s float64, left bool) bool {
+	if !(chordLo > 2*s) {
+		return false
+	}
+	p := ivecOf(p0)
+	e := ivecOf(v).sub(p)
+	length, ok1 := ivDot(e, e).Sqrt()
+	reach, ok2 := ivDot(c.sub(p), c.sub(p)).Sqrt()
+	dist, ok3 := ivDot(e.cross(c.sub(p)), nv).Div(length)
+	if !ok1 || !ok2 || !ok3 {
+		return false
+	}
+	turn := proofbound.DivUpper(2*s, intervaljet.Down(chordLo-2*s))
+	margin := proofbound.AbsSumUpper(s, proofbound.ProductUpper(turn, reach.Hi))
+	if left {
+		return dist.Hi < -margin
+	}
+	return dist.Lo > margin
 }
 
 // capSegment encloses A(ρ, ℓ) = ρ²·atan2(ℓ/2, h) − (ℓ/2)·h, h = √(ρ² − ℓ²/4), the area of the circular segment of

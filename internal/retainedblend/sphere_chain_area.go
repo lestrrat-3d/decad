@@ -117,13 +117,10 @@ func (r *chainRewrite) bandsTrue(ctx context.Context, plan *chainWindows) (float
 		if ec == nil {
 			continue
 		}
-		// G through the base's centre meets it in a great circle, which the patch's end follows: no lune.
-		side, ok := r.endSide(i)
-		if !ok {
+		// endLune's rule needs G off the base's centre. Through it, G ∩ base is a great circle but the patch's
+		// end is the great circle through the float corners, whose gap from it no bound here charges: refuse.
+		if side, ok := r.endSide(i); !ok || side == 0 {
 			return 0, bandRefusal(ctx, base.face)
-		}
-		if side == 0 {
-			continue
 		}
 		t1 := r.strips[ec.k].grid[ec.col][0]
 		q := r.verts[ec.baseCorner]
