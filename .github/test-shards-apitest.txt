@@ -84,7 +84,6 @@
 0	0.04	TestExtrudeVertexReachesDenotedCutEnds
 0	0.00	TestFaceLoopsKeepTheirIdentity
 0	1.04	TestFacetedRetainedBlendRevolvedShaft
-0	0.00	TestFacetedRetainedBlendSphereChainOpen
 0	0.03	TestFacetedUnionNestedBossShellRefusesPlacedSourceRelation
 0	0.03	TestFeatureCommandsRefuseRetiredBodiesFirst
 0	0.20	TestFeatureMethodsLastCallWins
@@ -3209,6 +3208,7 @@
 14	0.60	TestFacetedRetainedBlendChainBaseWrap
 14	0.10	TestFacetedRetainedBlendReflexSide
 14	0.00	TestFacetedRetainedBlendSphereChainLoop
+14	0.00	TestFacetedRetainedBlendSphereChainOpen
 14	0.00	TestFacetedRetainedBlendSphereChainOpenRefusals
 14	0.00	TestFacetedRetainedBlendSphereChainRefusals
 14	0.00	TestFacetedRetainedBlendSphereCylEnd

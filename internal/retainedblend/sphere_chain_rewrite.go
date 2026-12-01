@@ -1045,21 +1045,23 @@ func (r *chainRewrite) edgeParam(k, jk int) (intervaljet.Interval, bool) {
 		return intervaljet.Interval{}, false
 	}
 	g := pa.sub(nv.scale(kq))
-	return r.lineRootParam(k, g, hat, seam.gap, e, held, cy.Point, nv)
+	u, _, ok := r.lineRootParam(k, g, hat, seam.gap, e, held, cy.Point, nv)
+	return u, ok
 }
 
 // lineRootParam is edgeParam's enclosure for member k from the line g + s·â (g and the unit â enclosed from the
 // tags), the gap by which the member's own line may stand off it, the float root e of the line on the base nearest
-// the held vertex, the axis point of the line's cylinder and, for a plane member, the plane's normal nv.
+// the held vertex, the axis point of the line's cylinder and, for a plane member, the plane's normal nv. It also
+// returns an upper bound of the distance from e to the exact root, √(δ² + s²).
 func (r *chainRewrite) lineRootParam(k int, g, hat ivec, gap float64, e, held, cyPoint r3.Vec,
-	nv ivec) (intervaljet.Interval, bool) {
+	nv ivec) (intervaljet.Interval, float64, bool) {
 	ch := r.ch
 	ev, sv := ivecOf(e), ivecOf(ch.sphere.Centre)
 	es := ev.sub(sv)
 	off, ok2 := ev.sub(g).offAxis(hat)
 	pv := ivDot(es, hat)
 	if !ok2 || !(pv.Lo > 0 || pv.Hi < 0) {
-		return intervaljet.Interval{}, false
+		return intervaljet.Interval{}, 0, false
 	}
 	delta := proofbound.AbsSumUpper(off.Hi, gap)
 	ee := ivDot(es, es)
@@ -1070,7 +1072,7 @@ func (r *chainRewrite) lineRootParam(k int, g, hat ivec, gap float64, e, held, c
 	p := min(math.Abs(pv.Lo), math.Abs(pv.Hi))
 	rad := intervaljet.Point(p).Sq().Sub(intervaljet.Point(bigK))
 	if !(rad.Lo > 0) {
-		return intervaljet.Interval{}, false
+		return intervaljet.Interval{}, 0, false
 	}
 	radRoot, _ := rad.Sqrt()
 	near := intervaljet.Point(p).Add(radRoot).Lo
@@ -1080,7 +1082,7 @@ func (r *chainRewrite) lineRootParam(k int, g, hat ivec, gap float64, e, held, c
 	// E_J is also the root nearest the held vertex: the other lies at least |P| + √(P² − K) − δ from e.
 	toHeld, _ := ivDot(ivecOf(held).sub(ev), ivecOf(held).sub(ev)).Sqrt()
 	if !(proofbound.AbsSumUpper(toHeld.Hi, toHeld.Hi, full.Hi) < intervaljet.Down(near-delta)) {
-		return intervaljet.Interval{}, false
+		return intervaljet.Interval{}, 0, false
 	}
 	m := ch.members[k]
 	shift := delta
@@ -1089,7 +1091,7 @@ func (r *chainRewrite) lineRootParam(k int, g, hat ivec, gap float64, e, held, c
 		shift = full.Hi
 		var ok bool
 		if axis, ok = nv.unit(); !ok {
-			return intervaljet.Interval{}, false
+			return intervaljet.Interval{}, 0, false
 		}
 		axisPoint = ch.sphere.Centre
 	}
@@ -1097,21 +1099,21 @@ func (r *chainRewrite) lineRootParam(k int, g, hat ivec, gap float64, e, held, c
 	rho := intervaljet.Down(dist.Lo - shift)
 	u := m.pipe.Param(e)
 	if !ok3 || !(rho > 0) || !u.FiniteOrdered() {
-		return intervaljet.Interval{}, false
+		return intervaljet.Interval{}, 0, false
 	}
 	half, ok4 := intervaljet.Point(shift).Div(intervaljet.Point(rho).Add(intervaljet.Point(rho)))
 	// cosHalf² = 1 − (Δ/(2ρ))², the cosine of the largest half-turn.
 	cosHalf2 := intervaljet.Point(1).Sub(intervaljet.Point(half.Hi).Sq())
 	if !ok4 || !(cosHalf2.Lo > 0) {
-		return intervaljet.Interval{}, false
+		return intervaljet.Interval{}, 0, false
 	}
 	cosHalf, _ := cosHalf2.Sqrt()
 	wd := intervaljet.Up(shift / intervaljet.Point(rho).Mul(cosHalf).Lo)
 	out := intervaljet.Interval{Lo: intervaljet.Down(u.Lo - wd), Hi: intervaljet.Up(u.Hi + wd)}
 	if !out.FiniteOrdered() || !(out.Lo > -1 && out.Hi < 1) {
-		return intervaljet.Interval{}, false
+		return intervaljet.Interval{}, 0, false
 	}
-	return out, true
+	return out, full.Hi, true
 }
 
 // ivec is a vector of intervals: edgeParam's enclosures of tag-exact points and directions.
@@ -1377,8 +1379,12 @@ func (r *chainRewrite) areas(ctx context.Context, plan *chainWindows) (float64, 
 			continue
 		}
 		ec := plan.ends[i]
-		t1 := r.verts[r.strips[ec.k].grid[ec.col][0]]
-		ll, lh := r.endLune(i, end.corner, t1)
+		t1 := r.strips[ec.k].grid[ec.col][0]
+		_, cornerErr, ok := r.endRoot(ec.k, i)
+		if !ok {
+			return 0, 0, 0, errWindow(r.faceIndex[ch.base])
+		}
+		ll, lh := r.endLune(i, end.corner, r.verts[t1], cornerErr, r.exactBound[t1])
 		n, _ := end.plane.Normal.Normalize()
 		if n.Dot(ch.sphere.Centre.Sub(end.plane.Origin)) < 0 {
 			// The base's centre lies on the chain's side: the patch overcounts the base's loss by the lune.
@@ -1447,8 +1453,8 @@ func (r *chainRewrite) bandsTrue(ctx context.Context, plan *chainWindows) (float
 		if ec == nil {
 			continue
 		}
-		t1 := r.verts[r.strips[ec.k].grid[ec.col][0]]
-		_, lh := r.endLune(i, t1, r.verts[ec.baseCorner])
+		t1 := r.strips[ec.k].grid[ec.col][0]
+		_, lh := r.endLune(i, r.verts[t1], r.verts[ec.baseCorner], r.exactBound[t1], 64*ulp*ch.scale)
 		total = proofbound.AbsSumUpper(total, lh)
 	}
 	for k, win := range plan.walls {

@@ -8574,9 +8574,11 @@ way to `V_e`, the wall's cut vertices down to `T2 ∩ G`, the end column from ro
 piece ends at `V_e`'s own enclosed parameter (`endEdgeParam`: "Edge parameters" over the generator). The exact area
 change adds, per end, the lune between the base patch's great-circle end `V_e → T1 ∩ G` and `G ∩ base`,
 `R_s²·|Δ·(1 − cos β) − E|` (`β` the circle's angular radius from the far pole, `tan(E/2) = tan²(β/2)·sin Δ/(1 +
-tan²(β/2)·cos Δ)`), when the base's centre lies on the chain's side of `G` (subtracts it otherwise), and the cap `G`
-takes: the polygon `V_e`, `T2 ∩ G`, the end column, less the circular segment under the chord `T1 ∩ G → V_e`, widened
-by the column's chord times its chords' and the line's lengths. The band bound adds the lune of each end's last base
+tan²(β/2)·cos Δ)`), when the base's centre lies on the chain's side of `G` (subtracts it otherwise), its end points'
+errors (the corner's from `endRoot`, `T1 ∩ G`'s the member's sample) charged through `|dE/dΔ| ≤ 2t(1 + t)/(1 − t)²`,
+`t = tan²(β/2)`; and the cap `G` takes: the polygon `V_e`, `T2 ∩ G`, the end column, less the circular segment under
+the chord `T1 ∩ G → V_e`, widened by the column's chord plus the member's sample plus the corner's error times the
+polygon's perimeter and by the segment's change. The band bound adds the lune of each end's last base
 side. The reach exempts each end circle's segment from the replaced arc past `Q_end` and the segments on `G ∩ wall`
 beyond `V_e`, and the strip clearance tests the rebuilt end planes' facets as a taken cap.
 
@@ -9185,14 +9187,15 @@ the rounding of the grid's vertices. ∎
 `Σ′` the true filleted solid, and `K` the union of the reach boxes of §4.11. Outside `K`, `H′ = H` and `Σ′ = Σ`: the
 reach gate keeps every other feature out of `K`. Inside `K`, `Σ′` is bounded by the base outside its window's band,
 the base's band region, the members' exact pipes and the walls' band regions and the walls outside them, and `H′` by
-the kept held facets, the bands, the strip and the rebuilt plane walls; at an open end `Σ′` is also bounded by the cap
-in the end plane and `H′` by the end plane's rebuilt facets. Each lies within
-`ε = max(ε_strip, ε_bands, EndColumn.Chord)` of its exact surface: the strip's vertices state their member's proven chord (a
-junction's the larger of its two members' plus its seam's gap), and a band facet states its vertices' largest bound
-plus its sagitta over the surface, `R·Δ²/8` about a cylinder's axis and `R·ρ²/2` over a sphere's cap of angular
-radius `ρ = 1.01·(Δ + 2d/(R − d))/√3`. So `VolSymDiff` grows by `ε` times the held strip and band areas, each its
-float sum plus the rounding that sum can carry, the exact blend and band areas and each cap's held and exact areas,
-plus rounding and the rebuilt plane walls' and end planes' slab term of Claim K. The exact band area is `spherepipe.BandAreaUpper` summed over the window's sides,
+the kept held facets, the bands, the strip and the rebuilt plane walls; at an open end `Σ′` is also bounded by the
+cap in the end plane and `H′` by the end plane's rebuilt facets. Each lies within
+`ε = max(ε_strip, ε_bands, EndColumn.Chord)` of its exact surface: the strip's vertices state their member's
+proven chord (a junction's the larger of its two members' plus its seam's gap), and a band facet states its
+vertices' largest bound plus its sagitta over the surface, `R·Δ²/8` about a cylinder's axis and `R·ρ²/2` over a
+sphere's cap of angular radius `ρ = 1.01·(Δ + 2d/(R − d))/√3`. So `VolSymDiff` grows by `ε` times the held strip
+and band areas, each its float sum plus the rounding that sum can carry, the exact blend and band areas and each
+cap's held and exact areas, plus rounding and the rebuilt plane walls' and end planes' slab term of Claim K. The
+exact band area is `spherepipe.BandAreaUpper` summed over the window's sides,
 each the patch from the contact curve to the side's curve between its two corners' stations; the patches' ends lie in
 the sector planes, so they tile the band region. `BandAreaUpper` is `BandArea`'s upper end with the same cells, sign
 test and refusal, each cell split `q × 2q` from `q = 1` instead of `BandArea`'s `4q × 8q`: only that end enters the

@@ -447,8 +447,8 @@ func (r *chainRewrite) rebuildEnd(plan *chainWindows, i int) error {
 	col := r.strips[ec.k].grid[ec.col]
 	run := []int{end.held}
 	run = append(run, ec.capSide...)
-	for j := len(col) - 1; j >= 0; j-- {
-		run = append(run, col[j])
+	for _, v := range slices.Backward(col) {
+		run = append(run, v)
 	}
 	run = append(run, ec.baseCorner)
 	next := append(run, loop[1+len(ec.arc):]...)
@@ -469,18 +469,24 @@ func (r *chainRewrite) rebuildEnd(plan *chainWindows, i int) error {
 // with d = n̂·(p_a − o_G), the one through the float corner, and the float corner as the root (Part E §4.11,
 // "Edge parameters").
 func (r *chainRewrite) endEdgeParam(k, i int) (intervaljet.Interval, bool) {
+	u, _, ok := r.endRoot(k, i)
+	return u, ok
+}
+
+// endRoot is endEdgeParam's enclosure with an upper bound of the distance from the float corner to the exact one.
+func (r *chainRewrite) endRoot(k, i int) (intervaljet.Interval, float64, bool) {
 	end := r.ch.ends[i]
 	m := r.ch.members[k]
 	nv, ok0 := ivecOf(end.plane.Normal).unit()
 	hat, ok1 := ivecOf(m.spec.Dir).unit()
 	if !ok0 || !ok1 {
-		return intervaljet.Interval{}, false
+		return intervaljet.Interval{}, 0, false
 	}
 	pa := ivecOf(m.spec.Point)
 	d := ivDot(nv, pa.sub(ivecOf(end.plane.Origin)))
 	rad := intervaljet.Point(m.spec.Radius).Sq().Sub(d.Sq())
 	if !(rad.Lo > 0) {
-		return intervaljet.Interval{}, false
+		return intervaljet.Interval{}, 0, false
 	}
 	root, _ := rad.Sqrt()
 	side := nv.cross(hat)
@@ -495,15 +501,17 @@ func (r *chainRewrite) endEdgeParam(k, i int) (intervaljet.Interval, bool) {
 	return r.lineRootParam(k, g, hat, 0, end.corner, r.fp.Verts[end.held], m.spec.Point, ivec{})
 }
 
-// endLune is the area between the great-circle arc and the arc of open end i's circle on the base between a and b,
-// both on the circle (D6.7's A_lune): R_s²·|Δ·(1 − cos β) − E| with β the circle's angular radius from the pole
-// on the plane's side away from the base's centre, Δ the arcs' central angle about the plane's normal and
-// tan(E/2) = tan²(β/2)·sin Δ/(1 + tan²(β/2)·cos Δ), the isosceles spherical triangle's excess. It returns the
-// float value's enclosure: a 64-ulp charge of R_s² against its rounding and against a and b standing within
-// rounding of the circle.
-func (r *chainRewrite) endLune(i int, a, b r3.Vec) (float64, float64) {
-	c, _, n, ok := r.endCircle(i)
-	if !ok {
+// endLune encloses the area between the great-circle arc and the arc of open end i's circle on the base between the
+// exact points the floats a and b stand for, within da and db of them (D6.7's A_lune): R_s²·|Δ·(1 − cos β) − E|
+// with β the circle's angular radius from the pole on the plane's side away from the base's centre, Δ the arcs'
+// central angle about the plane's normal and tan(E/2) = tan²(β/2)·sin Δ/(1 + tan²(β/2)·cos Δ), the isosceles
+// spherical triangle's excess. A point moved by d turns about the circle's centre by at most d/(ρ_G − d), and with
+// t = tan²(β/2), |dE/dΔ| ≤ 2t(1 + t)/(1 − t)², so the area moves by at most R_s²·L·(da + db)/(ρ_G − da − db),
+// L = (1 − cos β) + 2t(1 + t)/(1 − t)²; a 64-ulp charge of R_s² covers the float evaluation.
+func (r *chainRewrite) endLune(i int, a, b r3.Vec, da, db float64) (float64, float64) {
+	c, rho, n, ok := r.endCircle(i)
+	shift := proofbound.AbsSumUpper(da, db)
+	if !ok || !(rho > shift) || !(da >= 0) || !(db >= 0) {
 		return 0, math.Inf(1)
 	}
 	S, R := r.ch.sphere.Centre, r.ch.sphere.Radius
@@ -514,16 +522,22 @@ func (r *chainRewrite) endLune(i int, a, b r3.Vec) (float64, float64) {
 	t2 := (1 - cosB) / (1 + cosB)
 	e := 2 * math.Atan2(t2*math.Sin(delta), 1+t2*math.Cos(delta))
 	val := R * R * math.Abs(delta*(1-cosB)-e)
-	charge := proofbound.ProductUpper(64*ulp, proofbound.ProductUpper(R*R, 4))
+	slope := proofbound.AbsSumUpper(1-cosB, proofbound.DivUpper(proofbound.ProductUpper(2*t2, 1+t2),
+		(1-t2)*(1-t2)*(1-0x1p-50)))
+	turn := proofbound.DivUpper(shift, (rho-shift)*(1-0x1p-50))
+	charge := proofbound.AbsSumUpper(proofbound.ProductUpper(64*ulp, proofbound.ProductUpper(R*R, 4)),
+		proofbound.ProductUpper(proofbound.ProductUpper(R*R, slope), turn))
 	return max(0, intervaljet.Down(val-charge)), intervaljet.Up(val + charge)
 }
 
 // endCap encloses open end i's cap area (D6.7's A_cap): the polygon V_e, T2 ∩ G, the end column's points from row
 // m to row 0 (T1 ∩ G) in G, less the circular segment between the chord T1 ∩ G → V_e and the arc of G ∩ base,
-// (ρ_G²/2)·(β_G − sin β_G). The true end curve lies within the column's Chord of the polygon's chords between its
-// points, T2 ∩ G within Chord of its point, so the area moves by at most Chord times the chords' and the line's
-// lengths; float rounding takes a 64-ulp charge of the polygon's products and the corner's distance from the tags.
-// It also returns the polygon's held area.
+// (ρ_G²/2)·(β_G − sin β_G). The true end curve between rows lies within the column's Chord of the chords between
+// its points; each point lies within the member's Sample of the exact root it stands for, and the float corner
+// within endRoot's distance of the exact one. The cap's exact boundary therefore lies within off = Chord + Sample +
+// that distance of the polygon's, and the area moves by at most off times the polygon's perimeter, plus the
+// segment's change as its two ends move by off along the circle. Float rounding takes a 64-ulp charge of the
+// polygon's products. It also returns the polygon's held area.
 func (r *chainRewrite) endCap(plan *chainWindows, i int) (float64, float64, float64) {
 	ec := plan.ends[i]
 	end := r.ch.ends[i]
@@ -534,6 +548,10 @@ func (r *chainRewrite) endCap(plan *chainWindows, i int) (float64, float64, floa
 	}
 	c, rho, n, ok := r.endCircle(i)
 	if !ok {
+		return 0, math.Inf(1), math.Inf(1)
+	}
+	_, cornerErr, okR := r.endRoot(ec.k, i)
+	if !okR {
 		return 0, math.Inf(1), math.Inf(1)
 	}
 	mr := len(r.rows) - 1
@@ -552,9 +570,18 @@ func (r *chainRewrite) endCap(plan *chainWindows, i int) (float64, float64, floa
 	u, v := col.Points[0].Sub(c), end.corner.Sub(c)
 	beta := math.Atan2(u.Cross(v).Len(), u.Dot(v))
 	segment := rho * rho / 2 * (beta - math.Sin(beta))
-	widen := proofbound.AbsSumUpper(proofbound.ProductUpper(col.Chord, length),
-		proofbound.ProductUpper(64*ulp, proofbound.AbsSumUpper(prod, rho*rho)),
-		proofbound.ProductUpper(64*ulp*r.ch.scale, length))
+	off := proofbound.AbsSumUpper(col.Chord, s.proof.Sample, cornerErr)
+	// The segment's angle moves by at most turn = 2·off/(ρ_G − 2·off), and its area by ρ_G²/2·(1 − cos β′) per unit
+	// of it, 1 − cos β′ ≤ (1 − cos β) + β·turn + turn² over the moved angles.
+	turn := proofbound.DivUpper(2*off, (rho-2*off)*(1-0x1p-50))
+	if !(rho > 2*off) {
+		return 0, math.Inf(1), poly
+	}
+	slope := proofbound.AbsSumUpper(1-math.Cos(beta), proofbound.ProductUpper(beta, turn),
+		proofbound.ProductUpper(turn, turn), 64*ulp)
+	segShift := proofbound.ProductUpper(proofbound.ProductUpper(rho*rho/2, slope), turn)
+	widen := proofbound.AbsSumUpper(proofbound.ProductUpper(off, length), segShift,
+		proofbound.ProductUpper(64*ulp, proofbound.AbsSumUpper(prod, rho*rho)))
 	val := poly - segment
 	return max(0, intervaljet.Down(val-widen)), intervaljet.Up(val + widen), poly
 }
