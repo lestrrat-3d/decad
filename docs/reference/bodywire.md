@@ -17,9 +17,25 @@ Package bodywire exchanges read-only body geometry in a binary frame.
 - [func Write](<#Write>)
 - [type Body](<#Body>)
   - [func Read](<#Read>)
+  - [func ReadSTEP](<#ReadSTEP>)
+  - [func (\*Body) Edges](<#Body.Edges>)
+  - [func (\*Body) Faces](<#Body.Faces>)
   - [func (\*Body) IsSheet](<#Body.IsSheet>)
   - [func (\*Body) SourceBoundaryBound](<#Body.SourceBoundaryBound>)
   - [func (\*Body) Tessellate](<#Body.Tessellate>)
+  - [func (\*Body) TessellateTopology](<#Body.TessellateTopology>)
+- [type Edge](<#Edge>)
+  - [func (\*Edge) Faces](<#Edge.Faces>)
+  - [func (\*Edge) IsSeam](<#Edge.IsSeam>)
+  - [func (\*Edge) Length](<#Edge.Length>)
+- [type Face](<#Face>)
+  - [func (\*Face) Area](<#Face.Area>)
+  - [func (\*Face) Edges](<#Face.Edges>)
+  - [func (\*Face) Kind](<#Face.Kind>)
+- [type Tessellation](<#Tessellation>)
+  - [func (\*Tessellation) EdgeVertices](<#Tessellation.EdgeVertices>)
+  - [func (\*Tessellation) Mesh](<#Tessellation.Mesh>)
+  - [func (\*Tessellation) TriangleFaces](<#Tessellation.TriangleFaces>)
 
 <a name="pkg-functions"></a>
 ## Functions
@@ -51,7 +67,43 @@ Body holds received geometry. It cannot be used as a modeling operand.
 
 <pre>func Read(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, r io.<a href="https://pkg.go.dev/io#Reader">Reader</a>) (*<a href="#Body">Body</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
-Read receives one frame and leaves later frames unread. ctx and r must not be nil.
+Read receives one frame and leaves later frames unread. ctx and r must not be nil. It walks a STEP record's faces
+and edges at once, so a surface or curve the receiver does not read is [decad.ErrUnsupported](<decad.md#ErrUnsupported>) and an unresolved
+reference [decad.ErrMalformedMesh](<decad.md#ErrMalformedMesh>) here rather than at Tessellate. A DCS1 record's faces and edges are kept for
+Faces and Edges, and so are the facet groups of a DCS2 record whose faces carry labels and of a DCS4 sheet record;
+Read builds a labelled DCS2 record's facet mesh at once, so the triangle ceiling can refuse it here
+([decad.ErrMeshTooLarge](<decad.md#ErrMeshTooLarge>)).
+
+<a name="ReadSTEP"></a>
+#### func ReadSTEP
+
+<pre>func ReadSTEP(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, r io.<a href="https://pkg.go.dev/io#Reader">Reader</a>, opts ...decad.<a href="decad.md#MeshImportOption">MeshImportOption</a>) (*<a href="#Body">Body</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+ReadSTEP reads one STEP Part 21 file of the geometry decad.ReadSTEP reads into a read-only [Body](<#Body>). An assembly is
+ErrUnsupported. WithMaxMeshBytes bounds the bytes read; the triangle options apply at Tessellate.
+
+A file that is not a decad faceted product exposes its STEP faces and edges through Faces and Edges, and a decad
+faceted solid whose faces carry labels exposes its facet groups; an unlabelled decad faceted product has none. The
+body has no source boundary bound. WithChordTolerance is [decad.ErrDegenerate](<decad.md#ErrDegenerate>), as it is for Tessellate. ctx and r
+must not be nil.
+
+<a name="Body.Edges"></a>
+#### func (\*Body) Edges
+
+<pre>func (b *<a href="#Body">Body</a>) Edges() []*<a href="#Edge">Edge</a></pre>
+
+Edges returns the received edges, nil when Faces is nil.
+
+<a name="Body.Faces"></a>
+#### func (\*Body) Faces
+
+<pre>func (b *<a href="#Body">Body</a>) Faces() []*<a href="#Face">Face</a></pre>
+
+Faces returns the received faces, nil when the frame carries no face identity (a legacy sheet or an unlabelled
+faceted record). The order is deterministic and is not a selector.
+
+Every call returns a fresh slice of the same handles, so a face compares with == across calls, with
+[Edge](<#Edge>).Faces and with [Tessellation](<#Tessellation>).TriangleFaces.
 
 <a name="Body.IsSheet"></a>
 #### func (\*Body) IsSheet
@@ -82,3 +134,121 @@ they bound [decad.ReadSTEP](<decad.md#ReadSTEP>). A mesh past either is [decad.E
 refused before the sampling that would exceed it. The receiver charges 48
 bytes per triangle. A triangle limit above the
 5,000,000 default is clamped to it, so the options only lower the ceiling.
+[decad.WithChordTolerance](<decad.md#WithChordTolerance>) is [decad.ErrDegenerate](<decad.md#ErrDegenerate>): tolerance is the chord. A record the
+reader finds malformed is [decad.ErrMalformedMesh](<decad.md#ErrMalformedMesh>).
+
+<a name="Body.TessellateTopology"></a>
+#### func (\*Body) TessellateTopology
+
+<pre>func (b *<a href="#Body">Body</a>) TessellateTopology(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, tolerance units.Value, opts ...decad.<a href="decad.md#MeshImportOption">MeshImportOption</a>) (*<a href="#Tessellation">Tessellation</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+TessellateTopology is Tessellate plus the face of every triangle and the mesh vertices along every edge. Its mesh
+equals Tessellate's at the same arguments.
+
+Its validation, limits and errors are Tessellate's. ctx must not be nil.
+
+<a name="Edge"></a>
+### type Edge
+
+<pre>type Edge struct {
+    // contains filtered or unexported fields
+}</pre>
+
+Edge is an edge of a received body.
+
+<a name="Edge.Faces"></a>
+#### func (\*Edge) Faces
+
+<pre>func (e *<a href="#Edge">Edge</a>) Faces() []*<a href="#Face">Face</a></pre>
+
+Faces returns the faces whose loops or facets use the edge, in face order, each once: one for a seam or free edge,
+two for an ordinary edge, three or more for a non-manifold faceted edge (possible in a DCS4 sheet).
+
+<a name="Edge.IsSeam"></a>
+#### func (\*Edge) IsSeam
+
+<pre>func (e *<a href="#Edge">Edge</a>) IsSeam() <a href="https://pkg.go.dev/builtin#bool">bool</a></pre>
+
+IsSeam reports an edge whose two uses lie in one face, such as a full cylinder's seam line.
+
+<a name="Edge.Length"></a>
+#### func (\*Edge) Length
+
+<pre>func (e *<a href="#Edge">Edge</a>) Length(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>) (decad.<a href="decad.md#Measurement">Measurement</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+Length measures the received edge (D1, D2): the segment between its vertex points for a line, the arc plus
+connectors for a circle, or the sum of its facet segments. The bound is arithmetic rounding only.
+
+Its errors are [Face](<#Face>).Area's.
+
+<a name="Face"></a>
+### type Face
+
+<pre>type Face struct {
+    // contains filtered or unexported fields
+}</pre>
+
+Face is a face of a received body.
+
+<a name="Face.Area"></a>
+#### func (\*Face) Area
+
+<pre>func (f *<a href="#Face">Face</a>) Area(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>) (decad.<a href="decad.md#Measurement">Measurement</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+Area measures the received face as agent-docs/format-io-design.md "Received faces and edges" defines it: a closed form
+of its surface over the region its loops bound for an analytic face, the sum of its facets for a faceted face. The
+bound is arithmetic rounding only. It describes the received geometry, not the sender's body. It takes a context,
+unlike [decad.Face](<decad.md#Face>).Area, because it evaluates interval trigonometry on demand.
+
+A nil context or face is [decad.ErrDegenerate](<decad.md#ErrDegenerate>) and a canceled context returns its error. A face whose loops are
+not one of the shapes the reader measures, an unresolved relative angle and a ladder whose arcs' sweeps disagree
+are [decad.ErrUnsupported](<decad.md#ErrUnsupported>). A reading no float holds is [decad.ErrNotFinite](<decad.md#ErrNotFinite>). A planar area at or below zero is
+[decad.ErrMalformedMesh](<decad.md#ErrMalformedMesh>), as is a sphere cap whose circle misses its sphere; a planar area that cannot be told from
+zero is [decad.ErrUnsupported](<decad.md#ErrUnsupported>).
+
+<a name="Face.Edges"></a>
+#### func (\*Face) Edges
+
+<pre>func (f *<a href="#Face">Face</a>) Edges() []*<a href="#Edge">Edge</a></pre>
+
+Edges returns the edges the face's loops use, in loop walk order, each once.
+
+A faceted face's edges are the edges that bound its group of facets, in the order [Body](<#Body>).Edges returns them.
+
+<a name="Face.Kind"></a>
+#### func (\*Face) Kind
+
+<pre>func (f *<a href="#Face">Face</a>) Kind() decad.<a href="decad.md#SurfaceKind">SurfaceKind</a></pre>
+
+Kind reports the face's surface: KindPlane, KindCylinder, KindCone, KindSphere or KindTorus for an analytic face,
+KindFaceted for a group of received facets.
+
+<a name="Tessellation"></a>
+### type Tessellation
+
+<pre>type Tessellation struct {
+    // contains filtered or unexported fields
+}</pre>
+
+Tessellation is a received body's mesh with its face and edge maps.
+
+<a name="Tessellation.EdgeVertices"></a>
+#### func (\*Tessellation) EdgeVertices
+
+<pre>func (t *<a href="#Tessellation">Tessellation</a>) EdgeVertices(e *<a href="#Edge">Edge</a>) []<a href="https://pkg.go.dev/builtin#int">int</a></pre>
+
+EdgeVertices lists Mesh().Vertices() indices along e from start to end; nil for an edge of another body.
+
+<a name="Tessellation.Mesh"></a>
+#### func (\*Tessellation) Mesh
+
+<pre>func (t *<a href="#Tessellation">Tessellation</a>) Mesh() *decad.<a href="decad.md#MeshBody">MeshBody</a></pre>
+
+Mesh returns the tessellated mesh.
+
+<a name="Tessellation.TriangleFaces"></a>
+#### func (\*Tessellation) TriangleFaces
+
+<pre>func (t *<a href="#Tessellation">Tessellation</a>) TriangleFaces() []*<a href="#Face">Face</a></pre>
+
+TriangleFaces is parallel to Mesh().Triangles(); nil when the body has no faces.
