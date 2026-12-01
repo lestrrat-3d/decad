@@ -572,7 +572,8 @@ func (r *chainRewrite) endCap(plan *chainWindows, i int) (float64, float64, floa
 	segment := rho * rho / 2 * (beta - math.Sin(beta))
 	off := proofbound.AbsSumUpper(col.Chord, s.proof.Sample, cornerErr)
 	// The segment's angle moves by at most turn = 2·off/(ρ_G − 2·off), and its area by ρ_G²/2·(1 − cos β′) per unit
-	// of it, 1 − cos β′ ≤ (1 − cos β) + β·turn + turn² over the moved angles.
+	// of it, 1 − cos β′ ≤ (1 − cos β) + β·turn + turn² over the moved angles. The closing chord's share of the
+	// perimeter charge already exceeds it; it stays as a conservative term.
 	turn := proofbound.DivUpper(2*off, (rho-2*off)*(1-0x1p-50))
 	if !(rho > 2*off) {
 		return 0, math.Inf(1), poly
