@@ -6027,7 +6027,7 @@ modify §4's stage 1 and reach SX10:
 | **DF2** | `Bounds`, `ThroughAll`/`ToFace` | §5.4 |
 | **DF3** | `Verify` validity, tolerance gate | by construction; the bands' vertices are body vertices; `brepGateDiameter` reads every vertex |
 | **DF4** | `Tessellate`, STL/OBJ/3MF | §7.1 |
-| **DF5** | mesh boolean operand | admitted for every band: every ring of §7.1 lies on the denoted surface up to `F.delta` and interpolation rounding, so the slice-wise argument of tessellation-reach §7 holds with the per-vertex store as the vertex-motion allowance and §7.1's sagitta terms as the chord term; an LF5′ corner or a radial step adds its local reach to the distance of the patches beside it (§5.7). `capband.OccupiedVolumeAdmission`'s reflex refusal does not apply: the LF6 fan's stations are the connector arc's azimuths at every ring |
+| **DF5** | mesh boolean operand | admitted for every band: every ring of §7.1 lies on the denoted surface up to `F.delta` and interpolation rounding, so the slice-wise argument of tessellation-reach §7 holds with the per-vertex store as the vertex-motion allowance and §7.1's sagitta terms as the chord term; an LF5′ corner or a radial step adds its local reach to the distance of the patches beside it (§5.7). `capband.OccupiedVolumeAdmission`'s reflex refusal does not apply: the LF6 fan's stations are the connector arc's azimuths at every ring. A loop network (Part V §6) is admitted on the same terms: its mesh is Part V §6's, whose occupied-volume proof the brep tessellator publishes, and the boolean composes it unchanged. |
 | **DF6** | clearance | no model: the pair reads `Suspect` unless its boxes decide it (DG6); no model of the LF1 cylinder carrier, whose axis is in-plane, exists |
 | **DF7** | undercut survey | per patch through `Face.NormalAt`, a patch beside an LF5′ corner or a radial step widened by §5.7's normal turn: the normal of an LF1 patch sweeps the quarter from `n̂_F` to the wall's outward normal, an LF2/LF3 patch the quarter at every azimuth of its window, an LF6 patch the quarter at every azimuth of `ψ` short of the apex; the component range along the pull is the closed-form range of `A·cos φ + B·sin φ` over the window, read with reach DX7's three-valued rule and its arithmetic allowance alone, since the stamped departure is zero |
 | **DF8** | concave-radius survey | undecided for a band with a patch beside an LF5′ corner or a radial step, whose `NormalBound` §5.7 sets; otherwise a band with `σ = +1` (a fill) contributes `r` exactly, the tag's `Minor`/`Radius`, which a placement leaves unchanged; a band with `σ = −1` is convex in its tube direction and contributes nothing; an LF6 patch's other principal radius is `ρ/sin φ`, which vanishes at the apex where the receiver's own sharp reflex edge already reads as `brepMinRadius` reads it today (a sharp corner enters no aggregate), so it adds nothing. `brepMinRadius` drops its `capblend.PatchWindowSkew`/`normalBound` refusal for fillet bands, keeps it for chamfer bands |
@@ -6041,10 +6041,10 @@ Part V §6–§7) reads DF1 and DF2 through §5.9, DF3 and DF12 unchanged, DF4
 through Part V §6's shared junction stations, DF7 with the octant's normals
 over the window between its two walls' normals in `F`'s frame (an LF6 patch's
 window, read the other way round), DF8 adding no radius (every network band
-removes material), and DF10 with the octant's three great `Arc3` edges. Every
-other band reader, the mesh-boolean operand (DF5) and the point query among
-them, refuses such a record with `ErrUnsupported`; the tessellator refuses a
-shifted terminal until its junction is meshed.
+removes material), and DF10 with the octant's three great `Arc3` edges.
+DF5 reads it as Part V §6 "Mesh boolean operand" states. Every other band
+reader, the point query among them, refuses such a record with
+`ErrUnsupported`.
 
 #### 7.1 Tessellation
 
@@ -6678,6 +6678,19 @@ patch's side-ring samples; junction stations are placed once and referenced
 by both bands, the end band's ring count raised to the side band's when
 smaller.
 
+**Mesh boolean operand.** A record holding a loop network or a shifted
+terminal (`Payload.HasNetwork`, §6–§7) enters `Union`, `Cut`, `Intersect`,
+`IntersectionVolume` and `Verify`'s read-only intersection through the mesh
+path (Part G Table DG's DG4), as a single-loop fillet body does (Part L Table
+DF's DF5). The operand is the record's own mesh at the evaluator's chord: its
+occupied-volume proof, per-vertex bounds and face bounds are the
+tessellator's, and the boolean adds no network term.
+`booloperand.RequireVolumeProof` admits every fillet band; a chamfer band in
+the same record still takes DG4's rule. The result is the mesh boolean's
+faceted body: each face keeps its source face's roles, and a band patch keeps
+its `Cylinder`, `Sphere` or `Torus` tag where faceted-source-retention §3.2
+admits it. It carries no band record, so Part L DF11 does not apply to it.
+
 ### 7. Earlier band arcs as walls
 
 A partial fillet band (§2) ends each walk on a terminal arc in the planar face
@@ -6735,6 +6748,12 @@ bottom loop with its inner `x = 15` wall loop → SL2; F1 on a 40×20×4 box →
 SX6; an earlier chamfer
 chain's terminal, a second later band on a shifted terminal, and an earlier
 walk whose far end is LF4 → SL6.
+
+Mesh boolean operands (§6): F1 less the box `[−5, 5]³` encloses
+`45613/3 + 493π/3` and their intersection `81 + 31π/3`; F1 and F5 are
+symmetric about `x = 20`, so each cut by the box `x ≥ 20` encloses `V/2`; F2's
+cut and intersection with the box `x ≥ 10` sum to F2's `V` within their
+bounds, and so do T10's with the box `x ≥ 30`.
 
 ## Part A — Edge blend variants
 
