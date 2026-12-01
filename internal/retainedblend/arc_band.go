@@ -298,6 +298,63 @@ func widenRows(spec blendSpec, tau float64, ends []endSection, ss []float64, sSt
 	return append(out, 1), nil
 }
 
+// widenRowsTube is widenRows for a fillet of tube angle tube: the rows below sStar keep the spacing arcApartTube asks
+// of them.
+func widenRowsTube(spec blendSpec, tau float64, ends []endSection, ss []float64, sStar, tube float64) ([]float64, error) {
+	grid := []float64{}
+	for _, s := range ss {
+		if s < sStar {
+			grid = append(grid, s)
+		}
+	}
+	if len(grid) == 0 || grid[len(grid)-1] != sStar {
+		grid = append(grid, sStar)
+	}
+	out, err := sectionGrid(grid, tau, ends, arcApartTube(spec, tau, ends, tube))
+	if err != nil {
+		return nil, err
+	}
+	return append(out, 1), nil
+}
+
+// cuspParamPerp is the profile parameter s′ at which the fillet's end curve on cylinder end i lies need from the
+// sphere's curve on it, in G's chart (z, T): T_e = √(ρ(s)² − h(z)²) for the end curve and T_s = √(ρ_s(z)² − h(z)²)
+// for the sphere's, both measured along G's axis from the foot of the row's plane, so their gap is a distance in
+// space. The curves meet tangentially at the sphere's setback circle (s = 1), so the gap falls to 0 there. The last
+// row before the wall's must not pass s′. The gap must exceed need at every row below s′, and at s = 0, else the
+// end curve lies within the sphere chain's held bound of its curve before the cusp.
+func (a sphereArc) cuspParamPerp(i int, tp tubeProfile, ss []float64, need float64) (float64, error) {
+	p := a.perp[i]
+	rs, zS := a.sphereRadius, a.height(a.sphere)
+	root := func(x, h float64) float64 { return math.Sqrt(math.Max(0, (x-math.Abs(h))*(x+math.Abs(h)))) }
+	gap := func(s float64) float64 {
+		rho, z := tp.p(s)
+		h := p.hOf(z)
+		rhoS := math.Sqrt(rs*rs - (z-zS)*(z-zS))
+		return math.Abs(root(rho, h) - root(rhoS, h))
+	}
+	fail := fmt.Errorf("%w: the fillet's end curve on a cylinder end face lies within %g mm of the wall's curve before the cusp",
+		decaderr.ErrUnsupported, need)
+	if !(gap(0) > need) {
+		return 0, fail
+	}
+	lo, hi := 0.0, 1.0
+	for range 60 {
+		mid := (lo + hi) / 2
+		if gap(mid) > need {
+			lo = mid
+			continue
+		}
+		hi = mid
+	}
+	for _, s := range ss {
+		if s < lo && !(gap(s) > need) {
+			return 0, fail
+		}
+	}
+	return lo, nil
+}
+
 // endChord is the smallest tau·2^k within which the end curve of e between s0
 // and s1 lies of its chord, by certify.
 func endChord(e endSection, s0, s1, tau float64) (float64, error) {
