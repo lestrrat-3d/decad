@@ -673,10 +673,13 @@ tolerance argument is the chord.
 | Connectivity | `MeshBody.Report` counts boundary, non-manifold and misoriented edges, shells and zero-area triangles. |
 | Size | `MeshBody.Bounds`, `MeshBody.Area`, `MeshBody.Volume` |
 | Triangles | `MeshBody.Vertices`, `MeshBody.Triangles` |
-| Position | `MeshBody.LocatePoint`, `MeshBody.DistanceToPoint`, `MeshBody.ClosestPoint` answer exactly for a closed mesh. |
+| Position | `MeshBody.LocatePoint`, `MeshBody.DistanceToPoint`, `MeshBody.ClosestPoint` answer exactly for a closed mesh. `MeshBody.Clearance` measures the least distance between the regions two closed meshes enclose, zero when they share a point, as a `decad.MeshClearance` with a witness point on each. |
+| Mass | `MeshBody.MassProperties` reads the uniform-density mass, centre and centroidal inertia of a closed, outward-wound mesh, exact up to the rounding of each float. |
 | Section | `MeshBody.Section` cuts a closed mesh with a plane into a `decad.MeshSection`: its outline, and its area and perimeter, exact for the mesh up to their bounds. `SectionOutline.Regions` groups the loops into outer loops with their holes. |
 
 `MeshBody.Volume` is `decad.ErrNotSolid` unless the mesh is closed and wound counter-clockwise seen from outside.
+`MeshBody.MassProperties` counts a region where the mesh crosses itself by winding, as `MeshBody.Volume` does, while
+the point queries and `MeshBody.Clearance` read such a region by ray parity.
 
 `decad.RepairMesh` returns a mended copy of a mesh body and a `decad.MeshRepairReport` of what changed. It always drops
 triangles that carry no surface, and `decad.WithMeshWeld`, `decad.WithMeshOrient` and `decad.WithMeshFillHoles` merge
@@ -691,14 +694,27 @@ stretches a mesh body by a separate factor along each axis about a point; a nega
 
 `export.STEP`, `export.IGES`, `export.STL`, `export.OBJ`, `export.ThreeMF` and `export.GLTF` write a body to an `io.Writer` at a chord tolerance. `export.IGES` writes the body's tessellation as planar-faced solid B-reps of an IGES 5.3 file, a solid for each lump with a void shell for each cavity, which `decad.ReadIGES` reads back to the same vertices.
 `export.GLTF` writes a glTF 2.0 JSON file with its mesh embedded, in metres.
-`export.NewFacetedSTEPFile` writes the verified tessellation as planar STEP faces. STEP also writes supported
+`export.NewFacetedSTEPFile` writes the verified tessellation as planar STEP faces. Each faceted solid face is named
+`decad:face:<k>`, numbering the facet's source face from 0 in the order the faces first appear. STEP also writes supported
 sheets as surface models, preserving supported analytic faces when possible. `decad.ReadSTEP` reads these models into
 a `MeshBody`, retaining their open or closed boundaries. STEP assemblies also accept sheet parts.
 `bodywire.Write` prefers analytic STEP geometry and falls back to facets when needed, including when the receiver
 cannot read an analytic STEP surface. It sends sheet bodies as facets. `bodywire.Read` returns a read-only body,
 and `bodywire.Body.IsSheet` identifies a sheet. The receiver can tessellate analytic geometry at its requested
 tolerance. Faceted records retain the sender's claimed boundary bound, available through
-`bodywire.Body.SourceBoundaryBound`, and refuse a finer tolerance. The returned `MeshBody` does not carry a proven
+`bodywire.Body.SourceBoundaryBound`, and refuse a finer tolerance. `bodywire.ReadSTEP` reads a STEP file into the same
+read-only body. A received analytic body, or a STEP file that is not a decad faceted product, keeps its faces and
+edges: `bodywire.Body.Faces` and `bodywire.Body.Edges` return `bodywire.Face` and `bodywire.Edge` handles,
+`bodywire.Face.Area` and `bodywire.Edge.Length` measure the received geometry in closed form with only rounding as
+the bound (planar, cylinder, cone, sphere and torus faces, lines and circles; a face shape the readings do not
+cover is `decad.ErrUnsupported`), and
+`bodywire.Body.TessellateTopology` returns a `bodywire.Tessellation`: `Tessellate`'s mesh plus the face of every
+triangle and the mesh vertices along every edge. A faceted record whose faces carry the writer's source-face labels
+(a `DCS2` frame, or a decad faceted solid STEP file read with `bodywire.ReadSTEP`) has one `decad.KindFaceted` face
+per source face, measured as the sum of its facets. A sheet frame carries the same faceted faces, one per source
+face of the sheet. An unlabelled faceted record and a sheet frame from an older writer carry no faces; a receiver
+built before sheet faces refuses a new sheet frame as malformed, so upgrade receivers first.
+The returned `MeshBody` does not carry a proven
 error bound to the original body. The receiver reads planes, cylinders, cones, sphere caps, sphere patches of great-circle arcs, whole spheres and
 tori whose loops are a ring, band, patch or horn patch, and tessellates spheres and tori at its own tolerance, so a
 filleted box, a filleted rod or a ring torus arrives as analytic geometry. It supports only the analytic geometry its

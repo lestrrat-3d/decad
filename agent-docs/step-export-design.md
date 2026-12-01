@@ -214,6 +214,11 @@ representation through the same rigid placement as a solid part.
   facet side, one `EDGE_LOOP`, `FACE_OUTER_BOUND`, and planar `ADVANCED_FACE`
   per facet. The resulting file represents the held facets exactly, but does
   not carry `Mesh.Bound()` or claim analytic faces survived.
+- Name each faceted solid `ADVANCED_FACE` `decad:face:<k>`, k in decimal without leading zeros: the facet's
+  source face (`Mesh.SourceFaces`) numbered from 0 by first appearance in the plan's triangle order, restarting for
+  each body written (`STEP`, `STEPItems`, `NewFacetedSTEPFile` and the body wire). A facet with no source face is
+  `ErrUnsupported`. Analytic faces and sheet facets stay unnamed. A reader may regroup facets by these labels;
+  they change no geometry.
 - Require each mesh edge twice with opposite directions, and as many
   connected facet sets as the body has shells. These checks only reject an
   inconsistent mesh; they never admit a body that `Tessellate` refused.

@@ -10,15 +10,16 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/export"
+	"github.com/lestrrat-3d/decad/internal/facetgroup"
 	"github.com/lestrrat-3d/decad/internal/meshparse"
 	"github.com/lestrrat-3d/decad/internal/payloadclass"
 	"github.com/lestrrat-3d/decad/internal/stepbrep"
 	"github.com/lestrrat-3d/decad/internal/stepread"
-	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/step"
 	"github.com/lestrrat-3d/units"
 )
@@ -28,12 +29,20 @@ const analyticMagic = "DCS1"
 const maxBytes = 64 << 20
 const maxTriangles = 5_000_000
 
-// Body retains received geometry until tessellation is requested.
+// Body retains received geometry until tessellation is requested. view is the received faces and edges, set at Read
+// only for a record that carries face identity: entities backs it for STEP faces, and groups and facetGroup for facet
+// groups. facets is a mesh held from Read: a sheet record's, or the facet mesh of a labelled faceted record. The body
+// is immutable after Read.
 type Body struct {
 	model          *stepread.Model
-	sheet          *stepbrep.Mesh
+	facets         *stepbrep.Mesh
 	sourceBound    float64
 	hasSourceBound bool
+	sheet          bool
+	entities       stepbrep.Topology
+	groups         *facetgroup.Groups
+	facetGroup     []int
+	view           *Topology
 }
 
 // Write emits one frame, preferring analytic STEP and marking faceted output.
@@ -175,7 +184,7 @@ func Read(ctx context.Context, r io.Reader) (*Body, error) {
 	}
 	clen, ulen := binary.LittleEndian.Uint32(header[4:]), binary.LittleEndian.Uint32(header[8:])
 	magic := string(header[:4])
-	if (magic != analyticMagic && magic != "DCS2" && magic != "DCS3") || clen == 0 || ulen == 0 || clen > maxBytes || ulen > maxBytes || binary.LittleEndian.Uint32(header[12:]) != 0 {
+	if (magic != analyticMagic && magic != "DCS2" && magic != legacySheetMagic && magic != sheetMagic) || clen == 0 || ulen == 0 || clen > maxBytes || ulen > maxBytes || binary.LittleEndian.Uint32(header[12:]) != 0 {
 		return nil, fmt.Errorf("stepwire: %w: frame header", decad.ErrMalformedMesh)
 	}
 	var sourceBound float64
@@ -216,22 +225,44 @@ func Read(ctx context.Context, r io.Reader) (*Body, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if magic == "DCS3" {
-		mesh, err := decodeSheet(ctx, data)
+	if magic == sheetMagic || magic == legacySheetMagic {
+		mesh, groups, err := decodeSheet(ctx, data, magic == sheetMagic)
 		if err != nil {
 			return nil, err
 		}
-		return &Body{sheet: &mesh, sourceBound: sourceBound, hasSourceBound: true}, nil
+		body := &Body{facets: &mesh, sheet: true, sourceBound: sourceBound, hasSourceBound: true}
+		if groups != nil {
+			if err := body.holdFacetGroups(ctx, mesh, groups); err != nil {
+				return nil, err
+			}
+		}
+		return body, nil
 	}
 	model, err := stepread.Parse(data)
 	if err != nil {
 		return nil, fmt.Errorf("stepwire: %w: %s", decad.ErrMalformedMesh, err)
 	}
-	return &Body{model: model, sourceBound: sourceBound, hasSourceBound: magic == "DCS2"}, nil
+	topology, err := readTopology(model)
+	if err != nil {
+		return nil, err
+	}
+	body := &Body{model: model, sourceBound: sourceBound, hasSourceBound: magic == "DCS2"}
+	switch {
+	case magic == analyticMagic:
+		if body.view, err = entityTopology(model, topology); err != nil {
+			return nil, err
+		}
+		body.entities = topology
+	case topology.Labeled:
+		if err := body.readFacetGroups(ctx, topology, max(sourceBound, facetChord)); err != nil {
+			return nil, err
+		}
+	}
+	return body, nil
 }
 
 // IsSheet reports whether the source was a sheet body.
-func (b *Body) IsSheet() bool { return b != nil && b.sheet != nil }
+func (b *Body) IsSheet() bool { return b != nil && b.sheet }
 
 // SourceBoundaryBound returns the sender's claimed bound for faceted output.
 func (b *Body) SourceBoundaryBound() (units.Value, bool) {
@@ -246,45 +277,36 @@ func (b *Body) SourceBoundaryBound() (units.Value, bool) {
 // triangle ceiling is clamped to it. A mesh past a limit is
 // [decad.ErrMeshTooLarge], refused before the sampling that would exceed it.
 func (b *Body) Tessellate(ctx context.Context, tolerance units.Value, opts ...decad.MeshImportOption) (stepbrep.Mesh, error) {
-	if ctx == nil || b == nil || (b.model == nil && b.sheet == nil) {
-		return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: nil argument", decad.ErrDegenerate)
-	}
-	if err := ctx.Err(); err != nil {
-		return stepbrep.Mesh{}, err
-	}
-	chord, err := chordMM(tolerance)
+	limits, chord, err := b.tessellationLimits(ctx, tolerance, opts)
 	if err != nil {
 		return stepbrep.Mesh{}, err
 	}
-	if b.hasSourceBound && chord < b.sourceBound {
-		return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: tolerance below source bound", decad.ErrUnsupported)
-	}
-	limits, err := meshparse.OptionLimits(opts)
-	if err != nil {
-		return stepbrep.Mesh{}, err
-	}
-	if limits.Chord != 0 {
-		return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: the chord is Tessellate's tolerance argument", decad.ErrDegenerate)
-	}
-	limits.Triangles = min(limits.Triangles, maxTriangles)
-	if b.sheet != nil {
-		nv, nt := int64(len(b.sheet.Vertices)), int64(len(b.sheet.Triangles))
-		if nt > int64(limits.Triangles) || (nv+nt)*stepbrep.BytesPerElement > limits.Bytes {
-			return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: sheet mesh", decad.ErrMeshTooLarge)
-		}
-		return stepbrep.Mesh{Vertices: append([]r3.Vec(nil), b.sheet.Vertices...), Triangles: append([][3]int(nil), b.sheet.Triangles...)}, nil
+	if b.facets != nil {
+		return b.heldFacets(limits)
 	}
 	mesh, err := stepbrep.ReadWithLimits(b.model, limits.Triangles, limits.Bytes, chord)
-	if errors.Is(err, stepbrep.ErrTooLarge) {
-		return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: %s", decad.ErrMeshTooLarge, err)
-	}
 	if err != nil {
-		return stepbrep.Mesh{}, err
+		return stepbrep.Mesh{}, wireError(err)
 	}
 	if err := ctx.Err(); err != nil {
 		return stepbrep.Mesh{}, err
 	}
 	return mesh, nil
+}
+
+// heldFacets returns a copy of the mesh held from Read within the limits. A sheet record charges each vertex and
+// triangle stepbrep.BytesPerElement; a faceted record's facets charge stepbrep.BytesPerTriangle each, as
+// ReadWithLimits charges a read of the same record.
+func (b *Body) heldFacets(limits meshparse.Limits) (stepbrep.Mesh, error) {
+	nv, nt := int64(len(b.facets.Vertices)), int64(len(b.facets.Triangles))
+	need := nt * stepbrep.BytesPerTriangle
+	if b.model == nil {
+		need = (nv + nt) * stepbrep.BytesPerElement
+	}
+	if nt > int64(limits.Triangles) || need > limits.Bytes {
+		return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: held mesh", decad.ErrMeshTooLarge)
+	}
+	return stepbrep.Mesh{Vertices: slices.Clone(b.facets.Vertices), Triangles: slices.Clone(b.facets.Triangles)}, nil
 }
 
 func chordMM(v units.Value) (float64, error) {

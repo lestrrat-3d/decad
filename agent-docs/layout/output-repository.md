@@ -11,9 +11,11 @@ The rules for rows live in `agent-docs/layout.md`.
 |---|---|
 | `tessellate.go` | `Mesh`, `Body.Tessellate`, its mesh cache and proof withholding, and the call into `internal/tessdispatch/`. See tessellation design, surface §10.1. |
 | `tessellate_verification.go` | `Verification`, `WithVerification` and mesh proof publication. See tessellation §1, §4. |
-| `bodywire/` | Read-only binary body writer and receiver. See `agent-docs/body-wire-design.md`. |
-| `internal/stepwire/` | STEP frame codec and receiver-side tessellation. See `agent-docs/body-wire-design.md`. |
+| `bodywire/` | Read-only binary body writer and receiver, `ReadSTEP`, and the received face, edge and tessellation handles. See `agent-docs/body-wire-design.md`. |
+| `internal/stepwire/` | STEP frame codec, STEP file read, receiver-side tessellation, received topology and its published readings. See `agent-docs/body-wire-design.md`. |
 | `mesh_body.go` | Public `MeshBody`, `MeshReport` and `NewMeshBody`: the imported triangle mesh and its bounds, area, volume and point readings. `internal/meshbody/` reads the triangles. See mesh-import design. |
+| `mesh_body_mass.go` | `MeshBody.MassProperties`: gates on the private report and exact signed volume, integrates the private vertices and triangles once through `massmoment.HeldMeshIntervals` into a private cache, then publishes through `massmoment.PublishMeshIntervals`. See mesh-import design §15. |
+| `mesh_clearance.go` | Public `MeshClearance` and `MeshBody.Clearance`: gates on both private reports, then `pointquery.MeshClearance` reads both meshes' cached prepared query data. See mesh-import design §16. |
 | `mesh_section.go` | Public `MeshSection` and `MeshBody.Section`: gates on the private triangles and report, then `meshslice.SliceExact` cuts and the readings are published. See section-outline design §7. |
 | `solid_from_mesh.go` | `SolidFromMeshCommand` over `solidFromMesh`, and the unregistered `solidFromMeshBody`: gates, the exact crossing audit and mesh audit, plane groups by `internal/meshplane/` tagged when square to an axis, then `facetedrecord.BuildWithProof` and one commit. See mesh-solid design. |
 | `internal/meshplane/` | Exact dyadic plane groups of a mesh's triangles and each group's exact area centroid. See mesh-solid design M4, §7. |
@@ -33,7 +35,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/meshreduce/` | Vertex-clustering reduction of an indexed triangle mesh. See mesh-import design §9. |
 | `internal/meshrepair/` | Weld, degenerate-triangle drop, shell orientation and boundary-loop fill of an indexed triangle mesh. See mesh-import design §7. |
 | `internal/meshparse/` | STL, OBJ and 3MF parsing into welded vertices and triangles, with size limits. See mesh-import design. |
-| `internal/meshbody/` | Exact edge classification, shell count, signed volume and area interval of an imported mesh. See mesh-import design. |
+| `internal/meshbody/` | Exact edge classification, shell count and shell representatives, signed volume and area interval of an imported mesh. See mesh-import design. |
 | `export/` | STL, OBJ, 3MF, glTF, PNG, DXF and AP214 writers, and mesh writers for a `MeshBody`. See `agent-docs/step-export-design.md`, `agent-docs/format-io-design.md`, `agent-docs/format-io-design.md`, `agent-docs/png-export-design.md`, `agent-docs/dxf-export-design.md`. |
 | `internal/meshslice/` | Cuts a triangle mesh with a plane and chains the cut into closed outlines by the mesh edges it crosses; the exact cut with area and perimeter enclosures, and exact region grouping of loops. See section-outline design §7, §8. |
 | `internal/outlineclear/` | Least distance between the material regions of two sets of closed plane polylines: bounding-box trees, crossing and containment tests. See section-outline design §5. |

@@ -29,17 +29,8 @@ func Properties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, d
 	if b == nil {
 		return massmoment.MassReadings{}, fmt.Errorf("%w: nil body", decaderr.ErrDegenerate)
 	}
-	if density.Kind() != units.Density {
-		return massmoment.MassReadings{}, fmt.Errorf("%w: mass density is required", decaderr.ErrUnitKind)
-	}
-	if proofbound.IsNonFinite(density.Mag()) || proofbound.IsNonFinite(density.Unit().Factor()) {
-		return massmoment.MassReadings{}, fmt.Errorf("%w: density is not finite", decaderr.ErrNotFinite)
-	}
-	if density.Mag() < 0 {
-		return massmoment.MassReadings{}, fmt.Errorf("%w: density is negative", decaderr.ErrNegativeMagnitude)
-	}
-	if density.Mag() == 0 {
-		return massmoment.MassReadings{}, fmt.Errorf("%w: density is zero", decaderr.ErrDegenerate)
+	if err := massmoment.CheckDensity(density); err != nil {
+		return massmoment.MassReadings{}, err
 	}
 	if !b.Solid || b.Kind != topo.BodySolid {
 		return massmoment.MassReadings{}, decaderr.ErrNotSolid

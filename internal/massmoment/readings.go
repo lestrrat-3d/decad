@@ -120,6 +120,14 @@ func HeldMeshMassProperties(ctx context.Context, bounds measurement.Box, anchor 
 	if err != nil {
 		return MassReadings{}, err
 	}
+	return PublishMeshIntervals(ctx, intervals, density)
+}
+
+// PublishMeshIntervals scales density-free mesh moment intervals by density,
+// rounds them to readings and proves the published tensor positive definite
+// (ErrMeshIntervalUnproved otherwise). density has passed CheckDensity.
+func PublishMeshIntervals(ctx context.Context, intervals MeshIntervals, density units.Value) (MassReadings, error) {
+	var err error
 	rho := new(big.Rat).Mul(proofarith.FloatRat(density.Mag()), proofarith.FloatRat(density.Unit().Factor()))
 	result := MassReadings{}
 	result.Mass, err = IntervalReading(proofbound.IntervalScale(intervals.Volume, rho), units.Kilogram)

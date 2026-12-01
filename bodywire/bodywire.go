@@ -11,7 +11,11 @@ import (
 )
 
 // Body holds received geometry. It cannot be used as a modeling operand.
-type Body struct{ source *stepwire.Body }
+type Body struct {
+	source *stepwire.Body
+	faces  []*Face // built once at Read; nil when the record carries no face identity
+	edges  []*Edge
+}
 
 // Write sends analytic STEP geometry when available, or a bounded faceted output.
 // verificationTolerance controls the sender's boundary verification, not
@@ -24,13 +28,18 @@ func Write(ctx context.Context, w io.Writer, body *decad.Body, verificationToler
 // IsSheet reports whether the source was a sheet body.
 func (b *Body) IsSheet() bool { return b != nil && b.source.IsSheet() }
 
-// Read receives one frame and leaves later frames unread. ctx and r must not be nil.
+// Read receives one frame and leaves later frames unread. ctx and r must not be nil. It walks a STEP record's faces
+// and edges at once, so a surface or curve the receiver does not read is [decad.ErrUnsupported] and an unresolved
+// reference [decad.ErrMalformedMesh] here rather than at Tessellate. A DCS1 record's faces and edges are kept for
+// Faces and Edges, and so are the facet groups of a DCS2 record whose faces carry labels and of a DCS4 sheet record;
+// Read builds a labelled DCS2 record's facet mesh at once, so the triangle ceiling can refuse it here
+// ([decad.ErrMeshTooLarge]).
 func Read(ctx context.Context, r io.Reader) (*Body, error) {
 	source, err := stepwire.Read(ctx, r)
 	if err != nil {
 		return nil, err
 	}
-	return &Body{source: source}, nil
+	return newBody(source), nil
 }
 
 // SourceBoundaryBound returns the sender's claimed bound for faceted output.
@@ -51,7 +60,8 @@ func (b *Body) SourceBoundaryBound() (units.Value, bool) {
 // refused before the sampling that would exceed it. The receiver charges 48
 // bytes per triangle. A triangle limit above the
 // 5,000,000 default is clamped to it, so the options only lower the ceiling.
-// [decad.WithChordTolerance] is [decad.ErrDegenerate]: tolerance is the chord.
+// [decad.WithChordTolerance] is [decad.ErrDegenerate]: tolerance is the chord. A record the
+// reader finds malformed is [decad.ErrMalformedMesh].
 func (b *Body) Tessellate(ctx context.Context, tolerance units.Value, opts ...decad.MeshImportOption) (*decad.MeshBody, error) {
 	if b == nil {
 		return nil, decad.ErrDegenerate

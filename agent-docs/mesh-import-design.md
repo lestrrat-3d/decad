@@ -17,9 +17,11 @@ func (m *MeshBody) Report() MeshReport
 func (m *MeshBody) Bounds() Box
 func (m *MeshBody) Area() (Measurement, error)
 func (m *MeshBody) Volume() (Measurement, error)
+func (m *MeshBody) MassProperties(ctx context.Context, density units.Value) (MassProperties, error) // §15
 func (m *MeshBody) LocatePoint(ctx context.Context, p r3.Vec) (PointLocation, error)
 func (m *MeshBody) DistanceToPoint(ctx context.Context, p r3.Vec) (Measurement, error)
 func (m *MeshBody) ClosestPoint(ctx context.Context, p r3.Vec) (ClosestPoint, error)
+func (m *MeshBody) Clearance(ctx context.Context, other *MeshBody) (MeshClearance, error) // §16
 func (m *MeshBody) Section(ctx context.Context, plane r3.Frame) (MeshSection, error) // section-outline design §7
 
 func ReadSTL(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*MeshBody, error)
@@ -229,3 +231,31 @@ func RefineMesh(ctx context.Context, m *MeshBody, maxEdge units.Value) (*MeshBod
 | R4 | The vertices are not projected back onto the input, so a convex surface shrinks a little and a vertex can leave the input surface by a hair on either side; no distance to the input is proven, and a feature thinner than `edge` can pinch. |
 | R5 | The tests remesh the sphere of the reduction tests (2,208 triangles of uneven shape) at 2 mm and require a closed manifold, a mean edge within a quarter of 2 mm, the spread of edge lengths under a quarter of the mean and under half the input's, over 60 per cent of vertices with six neighbours, a mean square valence distance under 0.3, the volume within 6 per cent and no vertex more than 0.05 mm outside the sphere; coarsen at 6 mm and refine at 0.8 mm; flip edges on a 24-sided bipyramid to a greatest valence of 9; and check the refusals. Dropping the smoothing, the splits, the merges or the flips fails a test each (the flips by the valence distance, 0.17 with them against 0.55 without). |
 
+## 15. Mass properties
+
+`MassProperties(ctx, density)` reads the uniform-density mass, centre and centroidal inertia of the region a closed mesh
+encloses. The root adapter `mesh_body_mass.go` gates and caches; `internal/massmoment` integrates and publishes.
+
+| Decision | Rule |
+|---|---|
+| P1 | The readings are the moments of the triangles' winding field: the exact sums of signed tetrahedra about the bounds centre (`massmoment.HeldMeshIntervals` with a zero occupied-volume difference), shifted to the centre of mass by the parallel-axis theorem. They equal the enclosed region's moments when the mesh does not cross itself. Where it does, a region covered twice counts twice, as `Volume` (M6) counts it, while the point queries (Q2) read it by parity. No crossing audit runs: `SolidFromMesh`'s audit stops at 65,528 triangles. |
+| P2 | Each reading is an exact rational rounded once to a float. Its bound is that rounding alone, and it is `Exact` when the rational is a float. A tensor whose published bounds do not prove it positive definite is `ErrUnsupported`. |
+| P3 | A nil context or mesh is `ErrDegenerate` and a canceled context returns its error. The density passes `massmoment.CheckDensity`, the check `Body.MassProperties` runs: a value of another kind is `ErrUnitKind`, a nonfinite one `ErrNotFinite`, a negative one `ErrNegativeMagnitude` and zero `ErrDegenerate`. A mesh that is not `Closed`, is `Inverted` or has an exact signed volume of zero or less is `ErrNotSolid`. |
+| P4 | The density-free moment intervals are cached on the immutable mesh body after the first success, under a mutex, and every call scales them by its density. A failed integration, a canceled one included, is never cached. Concurrent calls are safe and agree. |
+| P5 | The tests compare closed forms computed in `big.Rat` from the float vertices and the float density (1 g/cm³ is the float 1e-6 kg/mm³): a unit cube and the same cube moved by (1e6, −1e6, 3e5), a tetrahedron by the standard moment formula, two cubes 3 mm apart by the parallel-axis theorem and a cube with an inward-wound cubic cavity. Each value lies within its bound of the oracle and each bound is at most 4 ulp. A block through `export.STL` and `ReadSTL` agrees with `Body.MassProperties` within both bounds. The tests also cover the refusals, 8 concurrent calls and a canceled first call. Dropping the parallel-axis shift fails the tetrahedron. |
+
+## 16. Clearance
+
+`Clearance(ctx, other)` measures the least distance between the regions two closed meshes enclose. The root adapter
+`mesh_clearance.go` gates; `internal/pointquery` (`MeshClearance`, `tri_distance.go`) computes, and
+`internal/meshbody` (`ShellRepresentatives`) lists one vertex per shell.
+
+| Decision | Rule |
+|---|---|
+| K1 | Each region is the ray-parity region of Q2, so an inverted mesh is accepted and a region covered twice reads as outside. Both meshes must be `Closed`, otherwise `ErrNotSolid`. A nil context, receiver or `other` is `ErrDegenerate`, and a canceled context returns its error. `m.Clearance(ctx, m)` is zero. Zero-area triangles are ignored everywhere, as M3 leaves them out of edges and shells. |
+| K2 | A triangle pair is read exactly. Six closed segment–triangle tests come first, each edge of one triangle against the other: any hit means the pair shares a point, at distance zero. Otherwise the triangles are disjoint and their distance is the least of six vertex–triangle and nine edge–edge candidates. |
+| K3 | A dual traversal of both meshes' box trees prunes a node or triangle pair only when its rounded-down squared box gap exceeds the rounded-up best exact squared distance, so every pair that could tie is evaluated. More exact pair evaluations than `proofbound.MaxFacetPairTestsPerCall` is `ErrUnsupported` carrying the work counts. |
+| K4 | Among all candidates at the least distance, the witness is the one whose exact (A, B) is lexicographically smallest over A.x, A.y, A.z, B.x, B.y, B.z, so it depends on neither triangle nor vertex order. At distance zero A and B are the same common point. |
+| K5 | When no pair touches, the boundaries are disjoint, so each shell lies wholly inside or outside the other region. The smallest vertex of each shell of the receiver, in ascending order, is located against `other`, then the same for `other` against the receiver, reading only triangles with area. The first one inside gives distance zero at that vertex. Only an outside location lets the search go on; any other location is `ErrUnsupported`, and a location error is returned unchanged. |
+| K6 | Otherwise `Distance` is the square root of the exact least squared distance, published as the nearest float with the rounding as its bound, and `A`, `B` are the exact witnesses rounded to floats. `OffSurface` is the larger rounding distance of the two. |
+| K7 | The internal tests compare closed forms from the float vertices: face–face (0.25, `Exact`), edge–edge (√2/2), vertex–vertex (√3/2), vertex–face, skew cubes whose oracle is the skew-line distance of the two nearest edges, a bar passing through a cube with no vertex inside the other (zero, only the segment–triangle tests find it), touching faces, nesting and a cube inside a cavity. They also run 20 seeded random hull pairs against a brute-force scan of every pair, check that permuting triangles and vertices leaves the witness unchanged, cover the work ceiling and zero-area triangles listed first, and check the refusals. The public tests read face–face, edge–edge, an inexact witness with its `OffSurface`, the bar, touching faces, nesting, the cavity, an inverted mesh and a mesh against itself through `MeshBody.Clearance`, read two decad boxes 2 mm apart through `export.STL` and `ReadSTL`, and check the refusals. Dropping the edge–edge candidates fails the skew cubes, dropping the segment–triangle tests fails the bar, and dropping K5 fails nesting. |
