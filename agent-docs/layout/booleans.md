@@ -34,7 +34,7 @@ Boolean files and modify operations. The rules for rows live in `agent-docs/layo
 | Path | Responsibility |
 |---|---|
 | `fillet.go` | `Fillet` and `FilletCommand`: the `TangentChain` method, selector and thickness gates, then `internal/brepmodify/` builds the fillet. See modify §6. |
-| `chamfer.go` | `Chamfer` and `ChamferCommand`: method, selector, chain, reference and setback gates, then `internal/brepmodify/`. See modify §7, modify-reach §8.3.2, retained-modify-reach §15b. |
+| `chamfer.go` | `Chamfer` and `ChamferCommand`: method, selector, chain, reference and setback gates, then `internal/brepmodify/`. See modify §7, modify-reach §8.3.2–§8.3.3, retained-modify-reach §15b. |
 | `rim_extension.go` | Publishes a straight Chamfer ending on a tangent cylindrical support. See modify design. |
 | `rim_extension_history.go` | Binds held faces to their original extrusions and ruled cutting tool for a straight Chamfer. See modify design. |
 | `rim_outer_native.go` | Binds the terminal profile arc on the original flange when the cap joins a concentric cone heel. |

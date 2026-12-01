@@ -114,6 +114,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	next.RevolveLoftJoin = nil
 	next.ObliqueBoss = nil
 	next.PrismUnionFillet = nil
+	next.ConvexChamfer = nil
 	next.CrossCylinderBore = nil
 	next.LoftCylinderJoin = nil
 	next.LoftCylinderBore = nil
