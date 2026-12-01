@@ -14,7 +14,8 @@ import (
 // ReadSTEP reads one STEP Part 21 file into a read-only body (agent-docs/body-wire-design.md "Received topology and
 // readings"). It reads at most the WithMaxMeshBytes limit from r (ErrMeshTooLarge past it), parses the file
 // (ErrMalformedMesh) and walks its faces and edges as Read walks a frame's: an assembly is ErrUnsupported. The body has
-// no source bound. A decad faceted product carries no face identity; any other file's faces are its STEP faces. The
+// no source bound. A labelled decad faceted solid's faces are its label groups, an unlabelled decad faceted product
+// carries no face identity, and any other file's faces are its STEP faces. The
 // triangle options apply at Tessellate; WithChordTolerance is ErrDegenerate, because Tessellate's tolerance is the
 // chord.
 func ReadSTEP(ctx context.Context, r io.Reader, opts ...decad.MeshImportOption) (*Body, error) {
@@ -46,8 +47,13 @@ func ReadSTEP(ctx context.Context, r io.Reader, opts ...decad.MeshImportOption) 
 	if err != nil {
 		return nil, err
 	}
-	body := &Body{model: model, stepSheet: sheetModel(model)}
-	if !facetedProduct(model) {
+	body := &Body{model: model, sheet: sheetModel(model)}
+	switch {
+	case topology.Labeled:
+		if err := body.readFacetGroups(ctx, topology, facetChord); err != nil {
+			return nil, err
+		}
+	case !facetedProduct(model):
 		if body.view, err = entityTopology(model, topology); err != nil {
 			return nil, err
 		}

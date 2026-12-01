@@ -13,9 +13,10 @@ import (
 // ReadSTEP reads one STEP Part 21 file of the geometry decad.ReadSTEP reads into a read-only Body. An assembly is
 // ErrUnsupported. WithMaxMeshBytes bounds the bytes read; the triangle options apply at Tessellate.
 //
-// A file that is not a decad faceted product exposes its STEP faces and edges through Faces and Edges. The body has
-// no source boundary bound. WithChordTolerance is [decad.ErrDegenerate], as it is for Tessellate. ctx and r must not
-// be nil.
+// A file that is not a decad faceted product exposes its STEP faces and edges through Faces and Edges, and a decad
+// faceted solid whose faces carry labels exposes its facet groups; an unlabelled decad faceted product has none. The
+// body has no source boundary bound. WithChordTolerance is [decad.ErrDegenerate], as it is for Tessellate. ctx and r
+// must not be nil.
 func ReadSTEP(ctx context.Context, r io.Reader, opts ...decad.MeshImportOption) (*Body, error) {
 	source, err := stepwire.ReadSTEP(ctx, r, opts...)
 	if err != nil {
@@ -130,6 +131,8 @@ func (f *Face) Area(ctx context.Context) (decad.Measurement, error) {
 }
 
 // Edges returns the edges the face's loops use, in loop walk order, each once.
+//
+// A faceted face's edges are the edges that bound its group of facets, in the order Body.Edges returns them.
 func (f *Face) Edges() []*Edge {
 	if f == nil {
 		return nil

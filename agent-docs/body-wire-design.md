@@ -128,8 +128,27 @@ readings measure.
 | Source | Faces | Edges | `Face.Kind` | Area and length |
 |---|---|---|---|---|
 | `DCS1`, or a STEP file that is not a decad faceted product | one per STEP face | one per `EDGE_CURVE` | its surface | closed form (format-io STEP import §4) |
-| `DCS2`, or a decad faceted STEP file | none | none | — | — |
+| `DCS2`, or a decad faceted solid STEP file, labels honoured | one per label group | facet group edges | `KindFaceted` | sum of its facets or segments |
+| `DCS2`, or a decad faceted STEP file, labels not honoured | none | none | — | — |
 | `DCS3` | none | none | — | — |
+
+- Labels are honoured when the model has exactly one `PRODUCT`, described `faceted decad solid`, every walked face
+  is a `PLANE` and every edge a `LINE`, and every walked face's name matches `^decad:face:(0|[1-9][0-9]{0,9})$` with
+  a number below the face count (`agent-docs/step-export-design.md` writes them). The plane-and-line rule keeps the
+  labelled facet mesh the same at every chord. A face's group is its label renumbered from 0 by first appearance
+  in walk order. Any other model's labels are ignored, never an error. Labels only group facets; readings stay
+  readings of the received facets.
+- For a labelled record `Read` and `ReadSTEP` build the facet mesh once, at a 1 mm chord or the source bound if
+  larger, under the 5,000,000-triangle ceiling, so `ErrMeshTooLarge` can refuse there. `Tessellate` and
+  `TessellateTopology` return that mesh, charged 48 bytes per triangle as a read would be.
+- Facet group edges (`internal/facetgroup`): a mesh edge is a boundary segment when it has one triangle (keyed by its
+  group, free) or its triangles carry two or more groups (keyed by those groups); one whose two or more triangles
+  share one group is interior. A chain joins segments of one key and ends at a vertex with other than two segments
+  or with two of different keys. An open chain starts at its lower-index end. A closed chain starts at its lowest
+  vertex, or at the vertex where it ends when it passes one, and steps first to the lower-index neighbour. Edges sort
+  by groups, then shared before free, then by vertex chain. A face's edges are the edges that name its group, in edge
+  order; an edge's faces are its groups, ascending. Area sums each facet's enclosed area and length each segment's
+  enclosed length, so the bound is rounding only.
 
 - `Read` walks the STEP of every `DCS1` and `DCS2` frame at read time (format-io T2), so a surface or curve the
   reader does not read is refused there with `ErrUnsupported` and an unresolved reference with `ErrMalformedMesh`.
@@ -154,7 +173,8 @@ readings measure.
 | Frame | Reader |
 |---|---|
 | `DCS1` | reads; entity faces and edges |
-| `DCS2` | reads; no faces |
+| `DCS2`, labelled | reads; facet group faces and edges. A reader without label support ignores the names and reads identical geometry |
+| `DCS2`, unlabelled (older writer) | reads; no faces |
 | `DCS3` | reads; no faces |
 
 ## Receiver tests
@@ -179,8 +199,11 @@ and the closed form 1200 − 16π, the bore's 40π, the hole circle's 8π, a fil
 filleted rod's torus bands at 4π² + 2π each, identical readings across reads and tessellations, `TessellateTopology`
 equal to `Tessellate` at 0.5 and 0.01 mm with every triangle on a face and every edge chain along its faces'
 triangles, read-time refusal of a free-form surface and a dangling point, and the legacy frames with no faces.
-`ReadSTEP` of `export.STEP` output reads the same faces and readings, a faceted STEP product has no faces, a surface
-model is a sheet, and an `export.STEPItems` file is `ErrUnsupported`.
+`ReadSTEP` of `export.STEP` output reads the same faces and readings, a labelled faceted solid has its source's face
+count, an unlabelled faceted sheet has no faces, a surface model is a sheet, and an `export.STEPItems` file is
+`ErrUnsupported`. A revolved cone with an apex goes out as a labelled `DCS2` frame and comes back with one faceted
+face per source face, each area the sum of its triangles, and edges equal to `facetgroup.Derive`'s; one edited label,
+or the legacy `DCS2` frame, gives no faces.
 
 ## Required expansion
 

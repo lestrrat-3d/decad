@@ -709,7 +709,10 @@ edges: `bodywire.Body.Faces` and `bodywire.Body.Edges` return `bodywire.Face` an
 the bound (planar, cylinder, cone, sphere and torus faces, lines and circles; a face shape the readings do not
 cover is `decad.ErrUnsupported`), and
 `bodywire.Body.TessellateTopology` returns a `bodywire.Tessellation`: `Tessellate`'s mesh plus the face of every
-triangle and the mesh vertices along every edge. A faceted record and a sheet frame carry no faces.
+triangle and the mesh vertices along every edge. A faceted record whose faces carry the writer's source-face labels
+(a `DCS2` frame, or a decad faceted solid STEP file read with `bodywire.ReadSTEP`) has one `decad.KindFaceted` face
+per source face, measured as the sum of its facets; an unlabelled faceted record and a legacy sheet frame carry no
+faces.
 The returned `MeshBody` does not carry a proven
 error bound to the original body. The receiver reads planes, cylinders, cones, sphere caps, sphere patches of great-circle arcs, whole spheres and
 tori whose loops are a ring, band, patch or horn patch, and tessellates spheres and tori at its own tolerance, so a

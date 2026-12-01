@@ -100,7 +100,8 @@ func (t Topology) exactLengthScale(m *stepread.Model) (*big.Rat, error) {
 // callers pass the triangle ceiling. An assembly is decaderr.ErrUnsupported, as is a face on a surface the reader
 // does not read or an edge on a curve other than a LINE or a CIRCLE. An unresolved reference, an entity of the wrong
 // type and a model with no solid or surface model are ErrMalformed, and more than maxFaces faces is ErrTooLarge. The
-// loop shapes of a face are Classify's to decide.
+// loop shapes of a face are Classify's to decide. The faces of a labelled decad faceted solid carry their label groups
+// (applyLabels); every other face's Group is -1.
 func ReadTopology(m *stepread.Model, maxFaces int) (Topology, error) {
 	if m == nil || maxFaces <= 0 {
 		return Topology{}, fmt.Errorf("%w: invalid model or face limit", decaderr.ErrDegenerate)
@@ -132,6 +133,7 @@ func ReadTopology(m *stepread.Model, maxFaces int) (Topology, error) {
 	for i := range w.t.Faces {
 		w.t.Faces[i].Group = -1
 	}
+	applyLabels(m, &w.t)
 	w.t.scale, w.t.exactScale, w.t.positions = scale, exact, w.edges
 	return w.t, nil
 }
