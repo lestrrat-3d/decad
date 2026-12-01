@@ -10,12 +10,12 @@ import (
 	"github.com/lestrrat-3d/decad/internal/stepread"
 )
 
-// FaceArea encloses the area of t.Faces[face] as agent-docs/format-io-design.md "Received faces and edges" defines
-// it, in square millimetres: a closed form of the received geometry, bounded only by arithmetic rounding. A face
-// Classify refuses, a relative angle on its cut and a face kind not yet measured are decaderr.ErrUnsupported. A
-// planar enclosure entirely at or below zero, and a cap circle proven to miss its sphere, are ErrMalformed; a planar
-// enclosure straddling zero, and a cap circle that cannot be told from its sphere's pole, are decaderr.ErrUnsupported.
-// A canceled context returns its error.
+// FaceArea encloses the area of t.Faces[face] as agent-docs/format-io-design.md "Received faces and edges" defines it,
+// in square millimetres: a closed form of the received geometry, bounded only by arithmetic rounding. A face Classify
+// refuses, a relative angle on its cut, and a ladder, torus patch or horn patch whose two arcs or meridians sweep
+// different angles are decaderr.ErrUnsupported. A planar enclosure entirely at or below zero, and a cap circle proven
+// to miss its sphere, are ErrMalformed; a planar enclosure straddling zero, and a cap circle that cannot be told from
+// its sphere's pole, are decaderr.ErrUnsupported. A canceled context returns its error.
 func FaceArea(ctx context.Context, m *stepread.Model, t Topology, face int) (proofbound.RatInterval, error) {
 	if ctx == nil {
 		return proofbound.RatInterval{}, fmt.Errorf("%w: nil context", decaderr.ErrDegenerate)
@@ -39,8 +39,10 @@ func FaceArea(ctx context.Context, m *stepread.Model, t Topology, face int) (pro
 		area, err = g.wallArea(m.Entities[t.Faces[face].Entity], class)
 	case ShapeWholeSphere, ShapeSphereCap, ShapeSpherePatch:
 		area, err = g.sphereArea(m.Entities[t.Faces[face].Entity], class)
+	case ShapeTorusRing, ShapeTorusBand, ShapeTorusPatch, ShapeTorusHorn:
+		area, err = g.torusArea(m.Entities[t.Faces[face].Entity], class)
 	default:
-		return proofbound.RatInterval{}, fmt.Errorf("%w: the area of a %s face is not measured", decaderr.ErrUnsupported, shapeName(class.Shape))
+		return proofbound.RatInterval{}, fmt.Errorf("%w: face shape %d is not measured", decaderr.ErrUnsupported, class.Shape)
 	}
 	if err != nil {
 		return proofbound.RatInterval{}, err
@@ -74,11 +76,6 @@ func EdgeLength(ctx context.Context, m *stepread.Model, t Topology, edge int) (p
 		return proofbound.RatInterval{}, err
 	}
 	return proofbound.IntervalScale(length, g.scale), nil
-}
-
-func shapeName(s FaceShape) string {
-	return [...]string{"planar", "band", "ladder", "whole sphere", "sphere cap", "sphere patch", "torus ring",
-		"torus band", "torus patch", "horn torus patch"}[s]
 }
 
 // measureGeometry reads a model's entities as exact rationals in file units. scale is the file's length unit in

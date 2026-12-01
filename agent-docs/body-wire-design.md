@@ -142,8 +142,9 @@ readings measure.
   edge's start vertex to its end vertex. A body without faces gets nil maps.
 - `Face.Area` and `Edge.Length` take a context because they evaluate interval trigonometry on demand. A nil context
   or handle is `ErrDegenerate`, and a canceled context returns its error. A face `Classify` refuses, a relative angle
-  on its cut and an unmeasured face class are `ErrUnsupported`; a reading no float holds is `ErrNotFinite`; a planar
-  area at or below zero is `ErrMalformedMesh` and one straddling zero `ErrUnsupported`. The reader's malformed and
+  on its cut, and a ladder, torus patch or horn patch whose arcs or meridians sweep different angles are `ErrUnsupported`; a
+  reading no float holds is `ErrNotFinite`; a planar area at or below zero, and a sphere cap whose circle misses its
+  sphere, are `ErrMalformedMesh`, and a planar area straddling zero is `ErrUnsupported`. The reader's malformed and
   too-large errors reach `Read`, `ReadSTEP`, `Tessellate`, `TessellateTopology`, `Face.Area` and `Edge.Length` as
   `ErrMalformedMesh` and `ErrMeshTooLarge`.
 - Readings describe the received geometry, never the sender's body.
@@ -174,12 +175,12 @@ tolerance below its source bound.
 
 The topology tests send a decad box and a drilled plate through `bodywire.Write` and `bodywire.Read`: face and edge
 counts, handles that compare by pointer, exact box areas and lengths, the plate's planar areas against the source's
-and the closed form 1200 − 16π, the bore's 40π, the hole circle's 8π, a filleted cube's corner balls at 2π each,
-identical readings across reads and tessellations, `TessellateTopology` equal to `Tessellate` at 0.5 and 0.01 mm with
-every triangle on a face and every edge chain along its faces' triangles, read-time refusal of a free-form surface and
-a dangling point, and the legacy frames with no faces. `ReadSTEP` of `export.STEP` output reads the same faces and
-readings, a faceted STEP product has no faces, a surface model is a sheet, and an `export.STEPItems` file is
-`ErrUnsupported`.
+and the closed form 1200 − 16π, the bore's 40π, the hole circle's 8π, a filleted cube's corner balls at 2π each, a
+filleted rod's torus bands at 4π² + 2π each, identical readings across reads and tessellations, `TessellateTopology`
+equal to `Tessellate` at 0.5 and 0.01 mm with every triangle on a face and every edge chain along its faces'
+triangles, read-time refusal of a free-form surface and a dangling point, and the legacy frames with no faces.
+`ReadSTEP` of `export.STEP` output reads the same faces and readings, a faceted STEP product has no faces, a surface
+model is a sheet, and an `export.STEPItems` file is `ErrUnsupported`.
 
 ## Required expansion
 

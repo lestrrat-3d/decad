@@ -705,7 +705,8 @@ tolerance. Faceted records retain the sender's claimed boundary bound, available
 read-only body. A received analytic body, or a STEP file that is not a decad faceted product, keeps its faces and
 edges: `bodywire.Body.Faces` and `bodywire.Body.Edges` return `bodywire.Face` and `bodywire.Edge` handles,
 `bodywire.Face.Area` and `bodywire.Edge.Length` measure the received geometry in closed form with only rounding as
-the bound (planar, cylinder, cone and sphere faces, lines and circles today; torus faces are `decad.ErrUnsupported`), and
+the bound (planar, cylinder, cone, sphere and torus faces, lines and circles; a face shape the readings do not
+cover is `decad.ErrUnsupported`), and
 `bodywire.Body.TessellateTopology` returns a `bodywire.Tessellation`: `Tessellate`'s mesh plus the face of every
 triangle and the mesh vertices along every edge. A faceted record and a sheet frame carry no faces.
 The returned `MeshBody` does not carry a proven

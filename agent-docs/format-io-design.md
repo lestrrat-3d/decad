@@ -102,10 +102,10 @@ them; it has zero length for consistent data.
 | Whole sphere (D5) | `A = 4πR²` |
 | Sphere cap (D6) | `A = 2πR·(R − h)`, `h = (o − c)·â`. A height enclosure proven at or beyond R in magnitude is `ErrMalformedMesh` (the circle misses the sphere); one that reaches R is `ErrUnsupported`. |
 | Sphere patch (D7) | `Ω = Σ_k 2·atan2(P̂·(b̂_k×b̂_{k+1}), 1 + P̂·b̂_k + b̂_k·b̂_{k+1} + b̂_{k+1}·P̂)`, `b̂_k` the unit directions from c to the edges' walk-start vertices, `P̂` their normalised sum (I18), signed so Ω > 0; `A = R²Ω`. A term whose (y, x) box meets atan2's cut, or an Ω that cannot be told from zero, is `ErrUnsupported`. |
+| Torus ring (D8) | `A = 4π²Rr` |
+| Torus band, patch, horn (D8) | `A = r·|Δu|·|R·Δv + (h₁ − h₀)|`: Δu the first parallel run's summed walk sweep about the torus axis, Δv the walk sweep of the meridian walked next counted about `t̂ = ρ̂ × ẑ` (ρ̂ the radial direction of its circle's centre), so a positive Δv turns ρ̂ toward ẑ, and h₀, h₁ that meridian's walk-start and walk-end vertex heights along ẑ. A patch or horn whose other meridian's sweep differs from the first's by more than 1e-9 rad is `ErrUnsupported`. A concave fillet band, v ∈ [π/2, π], reads `r·|Δu|·(R·π/2 − r)` in either walk direction. |
 | `LINE` (D1) | `|q − p|` |
 | `CIRCLE` (D2) | `|p − c(p)| + r·|Δ| + |e − q|` |
-
-Torus faces (D8) are `ErrUnsupported` for area today.
 
 ## STEP assembly import
 
