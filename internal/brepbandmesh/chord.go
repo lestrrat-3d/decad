@@ -74,7 +74,7 @@ func (bc *Band) filletInput() brepfilletmesh.Input {
 	return brepfilletmesh.Input{
 		Band: bc.band, Face: bc.face, Payload: bc.cbp, Loop: &bc.lm,
 		Start: bc.start, SideZ: bc.sideZ, SideDelta: bc.sideDelta, SideV: bc.sideV, CapV: bc.capV,
-		Curved: bc.curved, Near: bc.near, RootAxis: bc.bossShell, CellHeight: bc.network != nil,
+		Curved: bc.curved, Near: bc.near, RootAxis: bc.bossShell,
 	}
 }
 
