@@ -190,16 +190,19 @@ func computeLoftChordedAllow(
 			)
 			twistVolumeUpper = proofbound.AbsSumUpper(twistVolumeUpper, allows.TwistVolumeAllow)
 			cellTwist := proofbound.CellTwistVolume(vLo, vHi, wLo, wHi)
-			cellMoment := proofbound.CellTwistMomentFromVolume(vLo, vHi, wLo, wHi, anchor, cellTwist)
-			if reversed {
-				cellTwist.Neg(cellTwist)
-				for axis := range cellMoment {
-					cellMoment[axis].Neg(cellMoment[axis])
+			// A zero volume correction also has zero moment corrections.
+			if cellTwist.Sign() != 0 {
+				cellMoment := proofbound.CellTwistMomentFromVolume(vLo, vHi, wLo, wHi, anchor, cellTwist)
+				if reversed {
+					cellTwist.Neg(cellTwist)
+					for axis := range cellMoment {
+						cellMoment[axis].Neg(cellMoment[axis])
+					}
 				}
-			}
-			proofarith.AddRat(twistVolumeCorrection, twistVolumeCorrection, cellTwist)
-			for axis := range cellMoment {
-				proofarith.AddRat(twistMomentCorrection[axis], twistMomentCorrection[axis], cellMoment[axis])
+				proofarith.AddRat(twistVolumeCorrection, twistVolumeCorrection, cellTwist)
+				for axis := range cellMoment {
+					proofarith.AddRat(twistMomentCorrection[axis], twistMomentCorrection[axis], cellMoment[axis])
+				}
 			}
 			maxTwistOffsetUpper = math.Max(maxTwistOffsetUpper, allows.TwistOffsetUpper)
 
