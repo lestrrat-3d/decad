@@ -8505,7 +8505,22 @@ side's sector lies between planes that hold the corner's line, the meeting of th
 direction, so every facet reads one polyline. `spherepipe.SideDistance` proves each side keeps the member's contact
 curve strictly inside over the side's stations and its edge piece over them widened by a station cell. A held
 vertex within `clipTol` of a side, or a corner within `clipTol` of a held edge, grows the margins by 1/64 and moves
-every corner but a base junction's a fraction through its station cell, up to eight times.
+every corner away from the junctions a fraction through its station cell, up to eight times; the base's corner at
+each junction's station and each wall's seam corners stay where they are.
+
+**Edge parameters.** A member's edge piece runs between its own station parameters at the two junctions' edge
+vertices `E_J`, the root of the seam line `g + s·â` on the base nearest the held vertex. `edgeParam` encloses each
+from the float root `e`: `Param(e)` widened by the angle `E_J − e` can turn about the member's axis. The seam line
+`L` is read from the tags in intervals, and each member's own seam line lies parallel to it within the seam's gap,
+so `e` lies within `δ` of it, `δ` the enclosed distance from `e` to `L` plus the gap. With `P = (e − S)·â` and
+`K = ||e − S|² − R_s²| + 2δ·|e − S| + δ²`, when `P² > K` the exact root nearest `e` lies along the seam within
+`s = K/(|P| + √(P² − K))` of `e`'s foot. That is the seam's error amplified by about `R_s/|(E_J − S)·â|`, so a seam
+that meets the sphere at a shallow angle moves `E_J` far along it. The other root lies at least
+`|P| + √(P² − K) − δ` from `e`, and a held vertex too far from `e` to tell the two apart refuses. The part of
+`E_J − e` normal to the member's axis is at most `Δ = δ` on a cylinder (its axis is `â`) and `Δ = √(δ² + s²)` on
+a plane. Points `Δ` apart and at least `ρ = dist(e, axis) − Δ` from the axis turn by at most
+`Δ/(ρ·√(1 − (Δ/(2ρ))²))`, and `|du| ≤ |dθ|` while `|u| ≤ 1`. `P² ≤ K`, `ρ ≤ 0`, `Δ ≥ 2ρ` or an enclosure reaching
+`|u| = 1` leaves the margin unproven: "the sphere chain's window on face … leaves no margin".
 
 **Rewrite.** Each held facet of a windowed face is clipped by the window's planes exactly: the parts outside are
 ear-clipped in the facet's plane, the facets inside are removed with their vertices, and the crossings and corners

@@ -29,9 +29,10 @@ import (
 const maxDoubling = 3
 
 // windowTurns is how many times the windows' margins grow, by 1/64 each, while a held vertex falls within clipTol of
-// a side (D6.2). Each turn also moves every window corner the fraction windowShifts[turn] through its station
-// cell: a corner held at a station can sit on a held edge whatever its margin, as on a meridian of a revolved
-// sphere's mesh at a symmetric member's middle station.
+// a side (D6.2). Each turn also moves every window corner away from the junctions the fraction windowShifts[turn]
+// through its station cell: a corner held at a station can sit on a held edge whatever its margin, as on a meridian
+// of a revolved sphere's mesh at a symmetric member's middle station. The base's corner at each junction's station
+// and each wall's seam corners stay where they are.
 const windowTurns = 8
 
 var windowShifts = [windowTurns + 1]float64{0, 0.5, 0.25, 0.75, 0.125, 0.625, 0.375, 0.875, 0.0625}
@@ -202,9 +203,8 @@ func (r *chainRewrite) buildStrip(ctx context.Context) error {
 				break
 			}
 		}
-		if !(s.proof.PhiHi <= phiStar) {
-			return fmt.Errorf("%w: the sphere chain's member %d cell at station %d has no enclosure",
-				decaderr.ErrUnsupported, k, s.proof.PhiStation)
+		if err := phiCovered(k, s.proof, phiStar); err != nil {
+			return err
 		}
 		r.sign = s.proof.Sign
 	}
@@ -232,6 +232,16 @@ func (r *chainRewrite) buildStrip(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// phiCovered refuses member k's proof when its cells' section angle may exceed φ*, the widest angle the chain's rows
+// were built for (D3), with D7 row 17's "has no enclosure" text naming the widest cell. A NaN bound refuses too.
+func phiCovered(k int, p spherepipe.Proof, phiStar float64) error {
+	if p.PhiHi <= phiStar {
+		return nil
+	}
+	return fmt.Errorf("%w: the sphere chain's member %d cell at station %d has no enclosure", decaderr.ErrUnsupported,
+		k, p.PhiStation)
 }
 
 // workMark is the state of the work a failed window attempt rolls back to.
@@ -705,9 +715,25 @@ func (r *chainRewrite) proveMargins(win *chainWindow, cs []cornerAt, which int) 
 }
 
 // edgeParam encloses member k's own station parameter at junction jk's edge vertex E_J, where the seam meets the
-// base: Param of its float point widened by the angle its rounding and the seam's gap can turn about the axis.
+// base (agent-docs/modify-design.md Part E §4.11, "Edge parameters"): Param of the float root e nearest the held
+// vertex, widened by the angle the distance from e to E_J can turn about the member's axis. ok is false when the
+// seam meets the base too nearly tangentially for its rounding, the held vertex cannot tell the two roots apart, or
+// the widening reaches past |u| = 1.
+//
+// L is the seam line g + s·â from the walls' tags, enclosed in intervals; the member's seam line L_m lies parallel
+// to it within the seam's gap (exactly on it for the plane). The distance δ from e to L_m is at most e's enclosed
+// distance from L plus the gap. With F the foot of e on L_m and P = (e − S)·â = (F − S)·â, the roots of
+// |F + s·â − S| = R_s are s = −P ± √(P² − f), where |f| = ||F − S|² − R_s²| is at most
+// K = ||e − S|² − R_s²| + 2δ·|e − S| + δ². When P² > K the root nearest F, E_J, lies at |s| ≤ K/(|P| + √(P² − K)):
+// the seam's error amplified by about R_s/|(E_J − S)·â|, which grows as the seam meets the sphere at a shallow
+// angle. The other root lies at least |P| + √(P² − K) − δ from e, so E_J is the root nearest the held vertex
+// unless that vertex is too far from e to tell, which refuses. E_J − e is s·â less e's offset from L_m, so its part
+// normal to the member's axis is at most δ on the cylinder (whose axis is â) and √(δ² + s²) on the plane: Δ.
+// Points Δ apart, at least ρ = dist(e, axis) − Δ from the axis, turn by at most 2·asin(Δ/(2ρ)) ≤
+// Δ/(ρ·√(1 − (Δ/(2ρ))²)), and |du| ≤ |dθ| while |u| ≤ 1.
 func (r *chainRewrite) edgeParam(k, jk int) (intervaljet.Interval, bool) {
 	ch := r.ch
+	n := len(ch.members)
 	seam := ch.seams[jk]
 	held := r.verts[seam.vertex]
 	q := seam.g0.Sub(ch.sphere.Centre)
@@ -724,24 +750,111 @@ func (r *chainRewrite) edgeParam(k, jk int) (intervaljet.Interval, bool) {
 			e, best = p, d
 		}
 	}
+	// The seam line L from the walls' tags: g = p_a − (n·(p_a − o))·n/(n·n) along â (D1.4).
+	pl, cy := ch.members[jk].spec, ch.members[(jk+1)%n].spec
+	if pl.Kind == spherepipe.CylinderWall {
+		pl, cy = cy, pl
+	}
+	nv, pa := ivecOf(pl.Dir), ivecOf(cy.Point)
+	kq, ok0 := ivDot(nv, pa.sub(ivecOf(pl.Point))).Div(ivDot(nv, nv))
+	hat, ok1 := ivecOf(cy.Dir).unit()
+	if !ok0 || !ok1 {
+		return intervaljet.Interval{}, false
+	}
+	g := pa.sub(nv.scale(kq))
+	ev, sv := ivecOf(e), ivecOf(ch.sphere.Centre)
+	es := ev.sub(sv)
+	off, ok2 := ev.sub(g).offAxis(hat)
+	pv := ivDot(es, hat)
+	if !ok2 || !(pv.Lo > 0 || pv.Hi < 0) {
+		return intervaljet.Interval{}, false
+	}
+	delta := proofbound.AbsSumUpper(off.Hi, seam.gap)
+	ee := ivDot(es, es)
+	eLen, _ := ee.Sqrt()
+	f := ee.Sub(intervaljet.Point(ch.sphere.Radius).Sq())
+	bigK := proofbound.AbsSumUpper(f.Abs(), proofbound.ProductUpper(proofbound.ProductUpper(2, delta), eLen.Hi),
+		proofbound.ProductUpper(delta, delta))
+	p := min(math.Abs(pv.Lo), math.Abs(pv.Hi))
+	rad := intervaljet.Point(p).Sq().Sub(intervaljet.Point(bigK))
+	if !(rad.Lo > 0) {
+		return intervaljet.Interval{}, false
+	}
+	radRoot, _ := rad.Sqrt()
+	near := intervaljet.Point(p).Add(radRoot).Lo
+	s := intervaljet.Up(bigK / near)
+	// Δ on the plane, and the whole distance from e to E_J: √(δ² + s²).
+	full, _ := intervaljet.Point(delta).Sq().Add(intervaljet.Point(s).Sq()).Sqrt()
+	// E_J is also the root nearest the held vertex: the other lies at least |P| + √(P² − K) − δ from e.
+	toHeld, _ := ivDot(ivecOf(held).sub(ev), ivecOf(held).sub(ev)).Sqrt()
+	if !(proofbound.AbsSumUpper(toHeld.Hi, toHeld.Hi, full.Hi) < intervaljet.Down(near-delta)) {
+		return intervaljet.Interval{}, false
+	}
 	m := ch.members[k]
-	axisPoint, axis := m.spec.Point, m.spec.Dir
+	shift := delta
+	axisPoint, axis := cy.Point, hat
 	if m.spec.Kind == spherepipe.PlaneWall {
+		shift = full.Hi
+		var ok bool
+		if axis, ok = nv.unit(); !ok {
+			return intervaljet.Interval{}, false
+		}
 		axisPoint = ch.sphere.Centre
 	}
-	axis, ok := axis.Normalize()
-	if !ok {
-		return intervaljet.Interval{}, false
-	}
-	delta := proofbound.AbsSumUpper(4*r.slack, seam.gap)
-	rho := distToLine(e, axisPoint, axis) - delta
+	dist, ok3 := ev.sub(ivecOf(axisPoint)).offAxis(axis)
+	rho := intervaljet.Down(dist.Lo - shift)
 	u := m.pipe.Param(e)
-	if !(rho > 0) || !u.FiniteOrdered() {
+	if !ok3 || !(rho > 0) || !u.FiniteOrdered() {
 		return intervaljet.Interval{}, false
 	}
-	// |du| ≤ |dθ| for |u| ≤ 1, and the angle a point displacement δ turns at distance ρ from the axis is δ/ρ.
-	wd := proofbound.DivUpper(delta, rho*(1-0x1p-40))
-	return intervaljet.Interval{Lo: intervaljet.Down(u.Lo - wd), Hi: intervaljet.Up(u.Hi + wd)}, true
+	half, ok4 := intervaljet.Point(shift).Div(intervaljet.Point(rho).Add(intervaljet.Point(rho)))
+	// cosHalf² = 1 − (Δ/(2ρ))², the cosine of the largest half-turn.
+	cosHalf2 := intervaljet.Point(1).Sub(intervaljet.Point(half.Hi).Sq())
+	if !ok4 || !(cosHalf2.Lo > 0) {
+		return intervaljet.Interval{}, false
+	}
+	cosHalf, _ := cosHalf2.Sqrt()
+	wd := intervaljet.Up(shift / intervaljet.Point(rho).Mul(cosHalf).Lo)
+	out := intervaljet.Interval{Lo: intervaljet.Down(u.Lo - wd), Hi: intervaljet.Up(u.Hi + wd)}
+	if !out.FiniteOrdered() || !(out.Lo > -1 && out.Hi < 1) {
+		return intervaljet.Interval{}, false
+	}
+	return out, true
+}
+
+// ivec is a vector of intervals: edgeParam's enclosures of tag-exact points and directions.
+type ivec [3]intervaljet.Interval
+
+func ivecOf(v r3.Vec) ivec {
+	return ivec{intervaljet.Point(v.X), intervaljet.Point(v.Y), intervaljet.Point(v.Z)}
+}
+
+func (a ivec) sub(b ivec) ivec { return ivec{a[0].Sub(b[0]), a[1].Sub(b[1]), a[2].Sub(b[2])} }
+
+func (a ivec) scale(k intervaljet.Interval) ivec { return ivec{a[0].Mul(k), a[1].Mul(k), a[2].Mul(k)} }
+
+func ivDot(a, b ivec) intervaljet.Interval { return intervaljet.Dot3V(a, b) }
+
+// unit encloses a/|a|; ok is false when |a| may be zero.
+func (a ivec) unit() (ivec, bool) {
+	l, ok := ivDot(a, a).Sqrt()
+	if !ok || !(l.Lo > 0) {
+		return ivec{}, false
+	}
+	var out ivec
+	for i := range 3 {
+		out[i], _ = a[i].Div(l)
+	}
+	return out, true
+}
+
+// offAxis encloses the length of a's part normal to the unit direction enclosed by axis, read from that part's
+// coordinates so that a short part keeps a narrow enclosure.
+func (a ivec) offAxis(axis ivec) (intervaljet.Interval, bool) {
+	along := ivDot(a, axis)
+	perp := a.sub(axis.scale(along))
+	l, ok := ivDot(perp, perp).Sqrt()
+	return l, ok && l.FiniteOrdered()
 }
 
 // rebuildPlane triangulates member k's plane wall again from its loops (D6.5): the held run from one junction's
