@@ -9,7 +9,7 @@ import (
 // distanceLeafSize is the most triangles a distance index leaf holds.
 const distanceLeafSize = 8
 
-// distanceNode is one node of a distanceIndex: the closed float box of its
+// distanceNode is one node of a boxTree: the closed float box of its
 // triangles, and either two children or a leaf run of order slots.
 type distanceNode struct {
 	lo, hi               [3]float64
@@ -17,12 +17,14 @@ type distanceNode struct {
 	leafStart, leafCount int32
 }
 
+// boxTree holds triangle boxes and their leaf order.
 type boxTree struct {
 	nodes        []distanceNode
 	order        []int32
 	boxLo, boxHi [][3]float64
 }
 
+// buildBoxTree builds a tree over the boxes of a nonempty, validated triangle set.
 func buildBoxTree(verts []r3.Vec, tris [][3]int) boxTree {
 	var t boxTree
 	n := len(tris)
