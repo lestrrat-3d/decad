@@ -142,13 +142,13 @@ func segmentPairNearest(p0, p1, q0, q1 ratVec) pairWitness {
 	}
 	var best pairWitness
 	for _, end := range [2]ratVec{p0, p1} {
-		distance, foot := segmentNearest(end, q0, q1)
+		distance, foot := segmentNearestWithAxis(end, q0, q1, d2, e)
 		if w := (pairWitness{distance: distance, a: end, b: foot}); w.better(best) {
 			best = w
 		}
 	}
 	for _, end := range [2]ratVec{q0, q1} {
-		distance, foot := segmentNearest(end, p0, p1)
+		distance, foot := segmentNearestWithAxis(end, p0, p1, d1, a)
 		if w := (pairWitness{distance: distance, a: foot, b: end}); w.better(best) {
 			best = w
 		}
