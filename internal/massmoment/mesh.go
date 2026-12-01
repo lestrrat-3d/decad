@@ -238,30 +238,64 @@ func NonNegativeFinite(value float64) bool {
 	return !proofbound.IsNonFinite(value) && value >= 0
 }
 
-// MeshReadingsPositive proves row dominance over the published mass and inertia bounds.
+// MeshReadingsPositive proves the published mass and the published inertia tensor positive definite, given each
+// reading's absolute rounding bound. A tensor entry is the exact value rounded once, so the exact tensor is the
+// published one plus a symmetric error E with |E_ij| <= bound_ij. Every eigenvalue of E is at most its Frobenius norm
+// F in magnitude, so the exact tensor is positive definite whenever the published tensor less F times the identity is,
+// which Sylvester's criterion (all three leading principal minors positive) decides in exact rationals. The test is
+// rotation-invariant: a diagonal-dominance test is not, and refuses a turned solid whose principal moments differ by
+// more than about a factor of two although its inertia is clearly positive definite.
 func MeshReadingsPositive(mass proofbound.BoundedScalar, diagonal, off [3]proofbound.BoundedScalar) bool {
 	if mass.Value <= mass.Bound {
 		return false
 	}
-	var offUpper [3]*big.Rat
-	for i, v := range off {
-		magnitude := proofarith.FloatRat(v.Value)
-		magnitude.Abs(magnitude)
-		offUpper[i] = new(big.Rat).Add(magnitude, proofarith.FloatRat(v.Bound))
+	// off is ordered xy, xz, yz.
+	var a [3][3]*big.Rat
+	var errSquares big.Rat
+	addSquare := func(bound float64, times int64) {
+		b := proofarith.FloatRat(bound)
+		b.Mul(b, b)
+		errSquares.Add(&errSquares, b.Mul(b, big.NewRat(times, 1)))
 	}
+	pairs := [3][2]int{{0, 1}, {0, 2}, {1, 2}}
 	for i, v := range diagonal {
-		lower := new(big.Rat).Sub(proofarith.FloatRat(v.Value), proofarith.FloatRat(v.Bound))
-		switch i {
-		case 0:
-			lower.Sub(lower, offUpper[0]).Sub(lower, offUpper[1])
-		case 1:
-			lower.Sub(lower, offUpper[0]).Sub(lower, offUpper[2])
-		case 2:
-			lower.Sub(lower, offUpper[1]).Sub(lower, offUpper[2])
-		}
-		if lower.Sign() <= 0 {
-			return false
-		}
+		a[i][i] = proofarith.FloatRat(v.Value)
+		addSquare(v.Bound, 1)
 	}
-	return true
+	for k, v := range off {
+		i, j := pairs[k][0], pairs[k][1]
+		a[i][j] = proofarith.FloatRat(v.Value)
+		a[j][i] = a[i][j]
+		addSquare(v.Bound, 2)
+	}
+	margin := ratSqrtCeil(&errSquares)
+	for i := range 3 {
+		a[i][i] = new(big.Rat).Sub(a[i][i], margin)
+	}
+	// Sylvester: a00 > 0, the 2x2 minor > 0 and the 3x3 determinant > 0.
+	if a[0][0].Sign() <= 0 {
+		return false
+	}
+	cross := func(p, q, r, s *big.Rat) *big.Rat { // p*q - r*s
+		return new(big.Rat).Sub(new(big.Rat).Mul(p, q), new(big.Rat).Mul(r, s))
+	}
+	minor2 := cross(a[0][0], a[1][1], a[0][1], a[0][1])
+	if minor2.Sign() <= 0 {
+		return false
+	}
+	det := new(big.Rat).Mul(a[0][0], cross(a[1][1], a[2][2], a[1][2], a[1][2]))
+	det.Sub(det, new(big.Rat).Mul(a[0][1], cross(a[0][1], a[2][2], a[1][2], a[0][2])))
+	det.Add(det, new(big.Rat).Mul(a[0][2], cross(a[0][1], a[1][2], a[1][1], a[0][2])))
+	return det.Sign() > 0
+}
+
+// ratSqrtCeil returns a rational at least the square root of the nonnegative x.
+func ratSqrtCeil(x *big.Rat) *big.Rat {
+	if x.Sign() == 0 {
+		return new(big.Rat)
+	}
+	// sqrt(n/d) = sqrt(n*d)/d, and isqrt+1 exceeds the real root.
+	root := new(big.Int).Sqrt(new(big.Int).Mul(x.Num(), x.Denom()))
+	root.Add(root, big.NewInt(1))
+	return new(big.Rat).SetFrac(root, new(big.Int).Set(x.Denom()))
 }
