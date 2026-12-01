@@ -8488,7 +8488,12 @@ for a plane wall (a ring member, its blend a `Torus` with centre `S + h_c·n`, `
 the ball touching the base and the seam: both members' strips share its row of vertices, so the chain is G1 there.
 The rows are the saddle's rule for the widest section angle over the chain, the stations its rule per member,
 doubled while the proven chord exceeds `2τ`, `τ = 2⁻¹⁰·r`. `spherepipe.Prove` proves each member's cells regular,
-progressing and embedded with one Jacobian sign for the whole chain, and encloses its area.
+progressing and embedded with one Jacobian sign for the whole chain, and encloses its area. A grid the doubling
+discards stops once its cells pass their tests and their chord with the held sample already exceeds `2τ`
+(`spherepipe.ProveWithin`): it reads no area, so it refuses only what its tests and its sample refuse. Every
+cell test and area enclosure, of a pipe cell or of a band cell, reads its midpoint's value through first-order jets
+(`intervaljet.Jet1`), which repeat the second-order jets' first-order operations and so give the same value bit for
+bit.
 
 **Windows.** The base and every cylinder wall are cut out of a window, a chain of planes a margin outside the
 contact curve: on the base, great circles through corners `r/32` of arc beyond T1 on the great circle from the

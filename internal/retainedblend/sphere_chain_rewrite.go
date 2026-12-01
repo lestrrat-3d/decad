@@ -184,10 +184,18 @@ func (r *chainRewrite) buildStrip(ctx context.Context) error {
 					grid[i][j] = r.vertex(m.pipe.Point(st[i].Lo, t), 0)
 				}
 			}
-			p, err := spherepipe.Prove(ctx, m.pipe, spherepipe.Grid{Stations: st, Rows: rows}, r.sign,
-				func(i, j int) r3.Vec { return r.verts[grid[i][j]] })
+			// A grid the doubling will discard stops at its chord, before its areas.
+			chordMax := math.Inf(1)
+			if d < maxDoubling {
+				chordMax = 2 * r.tau
+			}
+			p, full, err := spherepipe.ProveWithin(ctx, m.pipe, spherepipe.Grid{Stations: st, Rows: rows}, r.sign,
+				func(i, j int) r3.Vec { return r.verts[grid[i][j]] }, chordMax)
 			if err != nil {
 				return err
+			}
+			if !full {
+				continue
 			}
 			s.stations, s.grid, s.proof = st, grid, p
 			if p.Chord <= 2*r.tau || d == maxDoubling {
