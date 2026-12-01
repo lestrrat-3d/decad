@@ -7183,7 +7183,7 @@ Table RR lists the edges a blend can be built on. The others are refused.
 | **R4** | `Arc3` | as R2, open, ending on planes or cylinders parallel to the axis | as R2 | ends on two distinct retained planes, or (concave fillet only, the wall running on past the end) on retained cylinders parallel to the axis whose material lies outside them; equal or two-distance chamfer on planes; an arc whose ends meet one face is refused; a concave arc's wall may run on past an end plane and lie on both sides of the plane (§4.4); several arcs of one selection share a two-sided wall only when every selected edge is an open arc and their ends are cylinders; several plane-ended arcs on a two-sided wall keep the whole-face refusal |
 | **R5** | `Line3` of retention E10 | two retained `Cylinder`s with parallel axes, ending on retained planes normal to the axes | `Cylinder` / `Plane` | reach §8; equal or two-distance chamfer |
 | **R6** | `Circle3` of retention E5, closed | retained `Plane` and a retained `Sphere` whose tag is exactly its record (§4.5) | `Torus` / `Cone` | §4.5; equal or two-distance chamfer |
-| **R6a** | `Arc3`, open | retained `Plane` and a retained `Sphere` whose tag is exactly its record (§4.5), concave, ending on two distinct retained planes parallel to the axis, each reflex at its corner | `Torus` | §4.6; `Fillet` only, where the plane trims at both ends |
+| **R6a** | `Arc3`, open | retained `Plane` and a retained `Sphere` whose tag is exactly its record (§4.5), concave, ending on two distinct retained faces, each reflex at its corner: planes parallel to the axis, or cylinders perpendicular to it with their material inside | `Torus` | §4.6; `Fillet` only, where the plane trims at both ends |
 | **R7** | closed saddle, any held curve | a retained `Cylinder` shaft (material inside) and a retained `Cylinder` bore of radius `r` (material outside), unit coordinate axes on two coordinates meeting exactly, `2r² < R²` | (next row) / ruled band held `Faceted` | §4.9; equal-setback `Chamfer`, by a mesh `Cut` |
 | **R7 fillet** | a closed saddle, the ball outside the bore: inside the larger cylinder at a convex edge (σ = (−1, +1), the R7 mouth), or outside both at a convex edge (two crossing bores) or a concave one (a boss's root on a rod) (σ = (+1, +1)) | two retained `Cylinder`s of radii `R > r` with R7's axes and ratio: R7's faces, both `Reversed`, or neither | pipe held `Faceted` / (row above) | §4.10; `Fillet` by a rewrite of both walls; `2ρ < R − r` inside the larger cylinder |
 
@@ -7202,8 +7202,9 @@ Refused, with the reason a caller can act on:
   canal surface about a quartic, which the vocabulary cannot carry as a tag, and
   only the R7 fillet row's sign patterns have a proven faceted pipe (§4.10). No
   Table RR row; SR1.
-- **An open plane-sphere arc R6a does not read** (§4.6): a chamfer, a convex arc, an end on a face that is not a
-  retained plane parallel to the axis, an arc of half a turn or more, a plane or end plane that states a
+- **An open plane-sphere arc R6a does not read** (§4.6): a chamfer, a convex arc, an end on a face that is neither a
+  retained plane parallel to the axis nor a retained cylinder perpendicular to it with its material inside, a
+  cylinder end that states a displacement, whose plane wraps it or whose cap folds, an arc of half a turn or more, a plane or end plane that states a
   displacement, a sphere face that reaches the blend's zone outside the arc's end faces, a plane that ends before
   the setback point. SR1, SR4, SR5.
 - **A rim with a face that is not retained,** or whose edge is a chord chain
@@ -7891,17 +7892,18 @@ centre along the arc and `a_ρ` its radial part. The cone's frustum has
 
 The edge is an open `Arc3` between a retained `Plane` (outward normal `n`) and a retained `Sphere` whose tag is exactly
 its record (§4.5). It is the arc a placed slab leaves where it opens a ball's rim: both ends lie on retained planes
-parallel to the axis, and the ball keeps one side of the plane. Only a concave `Fillet` is built, and the plane must
-trim at both ends.
+parallel to the axis, or on retained cylinders perpendicular to it (a prism's plan round), and the ball keeps one side
+of the plane. Only a concave `Fillet` is built, and the plane must trim at both ends.
 
 **Input class.** `readSphereArc` (`sphere_arc.go`) runs `readSphereRim` unchanged (§4.5: the exact record, the crossing
-gate, the circle check, the one-sided wall, the convexity), then reads each end with R4's `planeEnd` (§4.4). The class
-is the edges that pass all of these:
+gate, the circle check, the one-sided wall, the convexity), then reads each end with R4's `planeEnd` (§4.4), or with
+`readPerpEnd` for a cylinder (below). The class is the edges that pass all of these:
 
 - the arc is concave, so the sphere face rises from the plane (`side = +1`), and the plane and both end planes state
   no displacement;
 - each end is a three-face corner whose third face is a retained plane parallel to the axis, with `planeEnd`'s
-  grazing and two-root gates, and the two end faces are distinct;
+  grazing and two-root gates, or a retained cylinder perpendicular to the axis whose material lies inside it
+  (`readPerpEnd`); the two end faces are distinct;
 - the arc spans less than half a turn (`span < π − minSine`);
 - the part of the sphere face in the blend's zone `0 ≤ z ≤ zB` lies in the arc's sector (below).
 
@@ -7927,7 +7929,8 @@ axis. A row circle of radius `ρ` meets it at the azimuths `β_i ± acos(h̃_i/�
 root 0 and `−1` for root 1. The rows' parameters come from `arcRowsTube` (§6.3). A row circle that misses an end plane
 at `s ∈ {0, s*, 1}` refuses ("a blend circle does not reach an end face").
 
-**Construction.** As R4 (§5.0, §4.4), without bands, tangent ends, cylinder ends or a wall that extends:
+**Construction.** As R4 (§5.0, §4.4), without bands, tangent ends, cylinders parallel to the axis or a wall that
+extends:
 
 - *The plane* loses the region between the rim's arc and its setback arc, bounded by its two lines along the end
   planes. At end `i` the setback point `P_A` must lie ahead of the corner along the chain direction (`τ(P_A) > margin`,
@@ -7965,6 +7968,57 @@ with `I_i(ζ) = ζ·acos(h̃_i/√(R_s² − ζ²)) − h̃_i·asin(ζ/A_i) + R_
 `½·[ζ·√(A_i² − ζ²) + A_i²·asin(ζ/A_i)]` taken from `−zS` to `zB − zS` (`wallInG`). The torus patch and the caps are
 bracketed (§6.3, Bracketed areas). The removed area is the plane's region plus the sphere's zone less the two caps,
 and the blend's area is `r·φ·∫ ρ·Δθ ds`.
+
+**Ends on a cylinder perpendicular to the axis.** The end face `G_i` is a retained `Cylinder` with unit axis `a`,
+`|a·n| ≤ parallelTol`, whose material lies inside it, with no departure or displacement (`readPerpEnd`,
+`sphere_arc.go`). Take `e = n × a`, the axis point `g0` whose coordinate along `a` is the held corner's,
+`z_G = n·(g0 − c)`, `y_G = e·(g0 − c)` and the radius `R_G`. In the plane at height `z` the cylinder is the two lines
+`e·(p − c) = h^±(z) = y_G ± √(R_G² − (z − z_G)²)`, parallel to `a`. The end takes the branch `σ` that holds the corner
+`V` at `z = 0`, and `e` is turned so that the trace plane at height 0, normal `e` through `c + h(0)·e`, has a negative
+offset at the arc's midpoint (`perpEnd.orient`). A row circle `(ρ, z)` meets `G_i` at the root `ringAzimuths` gives
+for the plane normal `e` through `c + h(z)·e`, by continuity (`endAzimuthAtHeight`); the rows' span is
+`Δθ(ρ, z) = span + Σ_i σ_i·(acos(h_i(z)/ρ) − acos(h_i(0)/ρ0))`. The chart of `G_i` is `(z, T)`, `T = √(ρ² − h(z)²)` the
+distance along `a` from the foot `F(z) = c + z·n + h(z)·e` of the row's plane. `∂p/∂T = a` and `∂p/∂z = n + h′·e` are
+orthogonal, so the chart-to-space map has Lipschitz constant `stretch = √(1 + h′²)`.
+
+`readPerpEnd` refuses, in this order: a face that is not a retained cylinder ("an end of a plane-sphere arc meets a face
+that is neither a retained plane nor a retained cylinder"), a stated departure or displacement ("a cylinder end face
+that states a displacement is not built"), material outside ("a cylinder end face whose material lies outside it is not
+built"), an axis that is not perpendicular to `n` ("an end of a plane-sphere arc meets a cylinder whose axis is not
+perpendicular to the arc's axis"), `|z_G| > R_G·√(1 − minSine²)` ("a cylinder end face meets the blend's rows at a
+grazing angle"; `perpSection` tests `z = zB` the same way), no root within `β + slack + e_V` of the held corner on
+either branch, a second root of the chosen branch that close, or a root of the other branch within
+`β + slack + 2·e_V` ("the corner lies between the two sides of a cylinder end face"). `e_V = 64·ulp·S_far·(1 +
+R_G/√(R_G² − z_G²))/q + 2·ε·R_G` bounds the rounding of the root, `ε = |a·n|`.
+
+The plane's rule at the end is D5.1's: the setback point `P_A` must lie ahead of the corner on the line `L′ = A ∩ G`
+(`t_P < −margin` means the plane wraps the cylinder: "a plane-sphere arc whose plane wraps a cylinder end face is not
+built"), no chain vertex lies within `4·margin` of it, and the chain's last vertex `W` must lie past it. A `W` short of
+`P_A` refuses as at a plane end (SR4, "the blend consumes the plane beside the arc"); the flat end that runs on past `W`
+is not built.
+
+The cylinder keeps its held facets (it is not re-triangulated) and gains the blend's cap (`perpCapFacets`,
+`sphere_arc_cap.go`), the region of `G` bounded by `L′` from `V` to `P_A`, the end curve up to the sphere's cut vertex
+`pB`, and the sphere's chain back down to `V`. In the chart `(x, z)`, `x` the distance from `V` along the sense `d` in
+which `A`'s chain leaves it, the right chain `V, rem(A), P_A, E_1 … E_{m−1}, pB` and the left chain `V`, the sphere
+chain's vertices below `pB` and one point at each row's height on the chain's held edge (the held facet that keeps the
+edge is fanned through them, `splitChainEdge`) are zipped by height, bottom of the right chain first. Each triangle must
+be positive in the chart beyond `32·ulp·scale²` and the whole loop simple (`capSimple2`), else "the cap on a cylinder end
+face folds". The cap's triangles are wound by the chart's sense against `G`'s outward normal, not by their 3D cross
+product, which a bound larger than the cap's height can turn. Each triangle's corner bounds grow by `R_G·Δψ²/2` over
+the span `Δψ` of its angles about `G`'s axis, widened by the bounds and the tilt; the cap's area and largest bound go to
+`capHeld`, `capEps` and the exact cap area to `capTrue`. `perpEndChecks` requires `G` reflex at `V`, from the exact
+directions of `L′` and of `N_S × N_G` ("an end face's corner does not match the edge's convexity" for a convex turn),
+and no other part of `G` within the cap's reach of `V`.
+
+The sphere's curve on `G` and the end curve meet tangentially at `pB`, so the held sphere chain, which lies within its
+bound of that curve, can cross the last rows' chords. Where the cap's loop is not simple, `perpCuspStar` takes
+`need = max β + margin` over the chain's vertices above the last row, finds the parameter `s′` at which the chart gap
+`|T_e − T_s|` falls to `need` (`cuspParamPerp`; every row below `s′` must have a larger gap, else "the fillet's end
+curve on a cylinder end face lies within … mm of the wall's curve before the cusp"), and `widenRowsTube` spaces the
+rows again so the last row before the wall's lies at `s′`. The last gap's chord on every end, plane ends included, is
+charged to its last row's vertex (`endChord`, `chargeCuspChords`); a gap that holds the profile's turn or `s_G` is
+refused ("the blend's end curve cannot be bounded over its last row's gap").
 
 #### 4.7 A mitre run of R1 fillets
 
@@ -8702,8 +8756,8 @@ route reads, and it names them with the canal-surface reason too.
 
 **R6a refusals.** An open plane-sphere arc (§4.6) that is a `Chamfer` refuses "a chamfer of a plane-sphere arc is not
 built" before it is read. Past the R6 reads, `readSphereArc` refuses a convex arc ("a convex plane-sphere arc is not
-built"), an end on a face that is not a retained plane ("an end of a plane-sphere arc meets a face that is not a
-retained plane"), an arc of half a turn or more ("a plane-sphere arc that spans half a turn or more is not built") and
+built"), an end on a face that is neither a retained plane nor a retained cylinder ("an end of a plane-sphere arc meets
+a face that is neither a retained plane nor a retained cylinder"), an arc of half a turn or more ("a plane-sphere arc that spans half a turn or more is not built") and
 a plane or end plane that states a displacement ("a plane-sphere arc on a plane that states a displacement is not
 built"), each `ErrUnsupported`; a three-face corner, a parallel end plane and `planeEnd`'s gates read as R4's. The
 route refuses a sphere face that reaches the blend's zone outside the arc's sector ("the sphere face reaches the
@@ -8713,6 +8767,18 @@ circle ("the plane-sphere arc's profile does not end at the sphere's setback cir
 with the closed form ("the arc's end azimuths do not follow their planes"), each `ErrUnsupported` (SR5), and areas that are not finite. A sphere face on both sides of the plane refuses as R6 does ("the rim's wall
 does not lie on one side of its plane"). A plane whose chain along an end plane ends before the setback point refuses
 SR4 ("the blend consumes the plane beside the arc"), and one that cannot be told apart from it SR5.
+
+**R6a cylinder-end refusals.** An end on a retained cylinder (§4.6) refuses `ErrUnsupported` with "a cylinder end face
+that states a displacement is not built" (a departure or displacement), "a cylinder end face whose material lies
+outside it is not built", "an end of a plane-sphere arc meets a cylinder whose axis is not perpendicular to the arc's
+axis" (also for an axis parallel to it), "a plane-sphere arc whose plane wraps a cylinder end face is not built" (the
+setback point behind the corner), "the corner lies between the two sides of a cylinder end face" and "a cylinder end
+face meets the blend's rows at a grazing angle" (SR5), "an end face's corner does not match the edge's convexity" and
+"an end face's turn at the edge's corner is undecided" (a convex or undecided turn of the cylinder at `V`), "the cap on
+a cylinder end face folds", "a cap column falls on a vertex of the end face's top edge" and "an edge of the end face's
+top boundary does not border one facet" (SR5 and SR7 as R4's cap), and "the fillet's end curve on a cylinder end face
+lies within %g mm of the wall's curve before the cusp". A setback point past the far end of the cylinder's chain along
+`L′` refuses SR4 as at a plane end.
 
 **An oblique end plane.** R1's end face `G` may be an oblique plane: a retained `Plane` tag whose `TagDeparture`
 `θ` equals its `NormalBound` and that states `ExtentDelta` `E` with no `AxialDelta` or denoted patch (a stacked view's
@@ -9431,6 +9497,34 @@ coordinates are monotone on the piece. The even grid holds `s*` (`arcRowsTube` i
 over `s ∈ {0, s*, 1}`, because `ρ` is extreme at `s*`; the refusal "a blend circle does not reach an end face" tests
 `h < ρ` at those three parameters.
 
+**Ends on a perpendicular cylinder (§4.6).** The end curve's chart is `(z, T)` and `certifyBound`
+(`arc_section.go`) is `certify`'s body for it. The grid holds every split (`arcRowsTubeSplit`: `s*` and the `s_G` at
+which `z` reaches `z_G`), so on a piece `ρ`, `sin sφ`, `cos sφ`, `h` and `h′` are monotone and the velocity
+`(dz/ds, dT/ds) = (r·φ·sin sφ, (ρ·ρ′ − h·h′·z′)/T)` lies in a box found by interval arithmetic on their end values,
+each rounded outward. Its angle `[lo, hi]`, widened by `4·ulp·(1 + S/(ρ_lo·q²))` and clamped to `[−π/2, π/2]`, bounds
+the cone of the curve's tangent; a cone of angle `π` or more is split. The piece lies in the parallelogram whose
+diagonal is its chord and whose sides run along `lo` and `hi`, and the distance from the whole chord's segment is
+convex, so its largest value over the piece is at the piece's ends or the parallelogram's corners (`T` is not
+monotone, so the line distance of the plane branch is not used). Per chord, `curv_h = R_G·(1 − cos(Δψ/2))·stretch` is
+the vertical sagitta of the circle `h(z)` over the gap, `Δψ` the span of `asin((z − z_G)/R_G)`. A piece certifies when
+`stretch·d + curv_h + margin ≤ τ`, `margin = 32·ulp·S·(1 + 1/q) + ε·stretch·(max|T − T_V| + R_G)·(1 + 1/q)` and `q`
+the piece's lower bound of `T/ρ`; the chord's bound is the largest of these over its pieces. The section's stored
+margin is the same formula at `q = 1` and `stretch = 1`, the smallest any piece can have.
+
+**Variation-bounded areas.** `bracketIntegralTV` (`area_bracket.go`) integrates terms that need not be monotone, each
+with an upper bound `tv` on its total variation over the piece and `max` on `|f|`. On any partition each step's
+trapezoid errs by at most its width times the term's oscillation on it, so the truncation charge is `h_max·Σ_k tv_k`
+(plus `132·ulp·max_k` per term for the evaluation of the end values), and the rounding charge is `bracketIntegral`'s
+with `max_k` for the endpoint maxima. Callers take `tv` from the monotone factors' end values on a piece:
+`TV(f·g) ≤ TV(f)·sup|g| + TV(g)·sup|f|`, `TV(√u) ≤ TV(u)/(2·√u_lo)`, `TV(acos x) ≤ TV(x)/√(1 − x_hi²)`,
+`TV(h/ρ) ≤ TV(h)/ρ_lo + |h|_max·|1/ρ_1 − 1/ρ_0|` and `TV(h²) ≤ 2·|h|_max·TV(h)`. R6a reads it for a cylinder end `i`:
+the blend's term `σ_i·ρ·acos(h_i(z(s))/ρ)`, on pieces split at `s*` and `s_G`; the sphere zone's term
+`R_s·σ_i·∫_0^{zB}(acos(h_i(z)/ρ_s(z)) − acos(h_i(0)/ρ0)) dz`, split at `z_G` and `zS` (`perpWallTerm`); and the cap,
+`∫_0^{zB} |T_e(z) − T_s(z)|·k(z) dz` with `T_e = √(ρ_e² − h²)`, `T_s = √(ρ_s² − h²)`, `k = R_G/√(R_G² − (z − z_G)²)`
+the area element of `G` per `dz·dT`, split at `r`, `z_G` and `zS` (`perpCapArea`). `T_e − T_s` keeps one sign, read at
+`zB/2`, because the curves meet only at `pB`. `wallZoneArea` is `R_s·span·zB` plus `wallZoneTerm` of each plane end; a
+cylinder end's term is added with its charge.
+
 **Bracketed areas.** `bracketIntegral` (`area_bracket.go`) integrates a sum of monotone terms by the trapezoid rule on
 `bracketSteps = 2¹⁶` float nodes per piece. For any increasing partition a monotone term's left and right sums
 bracket its integral, so the trapezoid errs by at most `h_max·Σ_k |f_k(b) − f_k(a)|/2`, read per term, never from the
@@ -9454,7 +9548,7 @@ of the first term's constant, each times the piece's width, doubled, with `q_lo`
 `wallZoneArea` and `wallInG` give no bound of their own: their acos, asin and atan arguments approach their ends where
 a circle of the sphere grazes an end plane, so each is charged `256·ulp·Λ` times a generous scale of its terms
 (`R_s·((span + 2π)·(|zB| + R_s) + 4·R_s)` and `π·R_s²`), with `Λ = 1/(q_min·min(1, ρ_min/R_s))` over the
-circles at `z = 0` and `z = zB`, where the sphere's radius `ρ_s` is smallest. The charge `w.quadArea` joins the area
+circles at `z = 0` and `z = zB` of the plane ends, and `Λ = 1` when both ends are cylinders, where the sphere's radius `ρ_s` is smallest. The charge `w.quadArea` joins the area
 bound and the exact area in `measureChange`. The blend's area also takes `64·ulp·r·φ·ρ0·(span + 2π)`, the rounding of its integrand's constants. A closed form
 that is not finite refuses ("the plane-sphere arc's areas are not finite").
 
@@ -9562,6 +9656,9 @@ published bound, never with a pinned literal.
 | R6 kept inner vertex bound (unit test) | a vertex held `β` outside the sphere off a point inside the zone gets a bound that reaches the nearest point of the new boundary | keep its old bound: the bound falls short |
 | R6 pocket and dome foot | `Cut(slab, ball)` (convex, plane outside the rim, material outside the sphere) and `Union(ball, slab)` (concave, sphere rising): fillet and chamfer change the volume and the area by the meridian's closed forms; the torus and cone parameters match and the blend's normal points away from the material | flip the chamfer normal's sphere term for an outside material: the cone's normal points into the material |
 | R6a open arc (`apitest/faceted_retained_blend_sphere_arc_test.go`, `TestFacetedRetainedBlendSphereArc`): a ball of radius 8 united with a block that ends at the plane `y = −3` (F1a, sphere inside, plane below the centre, `r = 1`) or `y = 3` (F1b, one profile piece), cut to the slab `|x| ≤ 2.5`, `z ≤ 0`; and a cap of a ball of radius 9 beyond `x = 3` cut from a block (F2, sphere outside, `r = 0.7`) | the volume and area changes equal the closed-form integrals of the design's oracle (64-node Gauss–Legendre on 8 panels per piece, agreeing with 128 nodes to 1e-12) within the published bounds, the body's absolute volume and area match their closed forms before and after, the `Torus` has `Major = ρc`, `Minor = r`, `Center = c + r·n` and `Axis = ±n` to 1e-12, there is one torus and one sphere face, and `VerifyAll` passes | drop R6a from dispatch: the generic refusal naming "a retained sphere" |
+| R6a open arc ending on a cylinder (`apitest/faceted_retained_blend_sphere_cyl_end_test.go`, `TestFacetedRetainedBlendSphereCylEnd`): the prism `K` whose plan corner `(5, −2)` is rounded with radius 3, so that its round `G` has its axis along `z` through `(2, −5)`, united with the arm (the sphere of radius 8.5 cut to a box beside the round), less the cap of the sphere of radius 9 beyond `x = 3`; the arc runs on `x = 3` from `(3, −2.171573, −8.202699)` on `G` to `(3, −8.246211, −2)` on the plane `z = −2`; `K`'s far faces lie at −400 so that the Boolean chain's tolerance gate admits the pair | at `r = 0.25` (`P_A` before the far end `W` of `G`'s chain, which lies at `z = −7.650769`), the volume change `0.270696975` and the area change `−2.123806128` (torus 4.276353552, plane 3.189030006, sphere zone 3.276271660, cap on the plane 0.031325230, cap on `G` 0.033816755) equal the closed-form integrals of the design's oracle within the published bounds, which are as large as the changes at this body's size, so the held changes also lie within 5% of them; the `Torus` has `Major = ρc = √66`, `Minor = r`, `Center = c + r·n` and `Axis = ±n` to 1e-12, the two spheres, the round and the planes keep their faces, and `VerifyAll` passes | drop R6a's cylinder-end reading: the generic refusal "an end of a plane-sphere arc meets a face that is not a retained plane"; wind the cap by its 3D cross product: the held boundary does not close |
+| R6a cylinder-end refusal (same test) | `r = 0.6` puts `P_A` at `z = −7.272157`, past `W`: the flat end that would run on past `G`'s chain is not built, so the plane's chain ends before the setback point and the fillet refuses `ErrDegenerate` SR4 "the blend consumes the plane beside the arc" | delete the cylinder end's SR4 branch: the blend builds with its end on the plane's continuation |
+| R6a cylinder-end units (`internal/retainedblend/sphere_arc_internal_test.go`, `area_bracket_internal_test.go`) | `TestPerpEndSectionCertify` samples 10,000 points of the true end curve per gap on `G` at `r = 0.6` and on a narrowed `G` (`R_G = 0.5` about `zB/2`) and holds each against the bound `certifyBound` states; `TestBracketIntegralTVCoversExact` brackets `sin(πx)` and `√((2 + sin 3x)² − 1)`; `TestPerpEndReadBranches` reads the corner's branch and refuses each gate of `readPerpEnd`; `TestPerpCapCusp` builds a held chain vertex that crosses the old rows' chords, spaces the rows again and charges the last chord on both ends of the mixed arc | drop `curv_h`: a chord certifies whose sampled departure exceeds its bound; drop the variation term: the coarse integral's error exceeds its charge; skip the other branch's distance check: the corner on both sides reads; skip the cusp path: the rows keep their spacing and the cusp parameter assertion fails |
 | R6a refusals (same test) | a `Chamfer`, a convex arc (the arc on the slab's end plane), a ball not cut to the slab (F1c, the sphere face on both sides of the plane), a slab that runs to `z = 100` (F1e, the sphere face meets the plane along a second arc), a block that ends 0.62 mm past the corner (F1d, SR4) and a box floating in the cap at an end plane (SR7) refuse with the texts of §6.1 | delete the zone guard of §4.6: F1e refuses SR4 "the blend consumes the wall" instead of the zone text |
 | Area slack carries the shortfall of the face terms | the fillet's area change lies within the bound's growth | drop the shortfall: the rebuilt bound grows by less than the change's error |
 | Shortfall by group (`internal/retainedblend/route_internal_test.go`, `internal/facetedrecord/build_test.go`) | a group whose old terms exceed its new ones by an exact half charges at least that half to `AreaSlack` and the area bound, a group the new body lacks charges all its old terms, the lower sum stays at or below the exact sum, `ChargeAreaSlack` raises every face's and the body's bound by at least the charge, and a difference that is not a number, as of two infinite terms, charges `+Inf`, which the build refuses | drop the charge, the group the new body lacks, the lower sum's step down, a face's or the body's charge, or the `+Inf` charge: each test fails |
@@ -9586,7 +9683,7 @@ published bound, never with a pinned literal.
 
 | Area | Change |
 |---|---|
-| `internal/retainedblend/` | classification (Table RR), exact geometry (§4), clip, strip and end construction (§5), gates (§6); R6 in `sphere.go`, its exact-record rule in `denoted.go`; R6a's reading in `sphere_arc.go`, its rewrite in `sphere_arc_rewrite.go`, its tube profile in `arc_section.go` and `strip_bound.go`, its bracketed areas in `area_bracket.go`; an R4 arc's end on a cylinder in `arc_end_cyl.go`, its band, chain, cap and split in `arc_end_cyl_cap.go`; R3's wall band in `cyl_band.go`, which also cuts an R4 arc's wall by the planes of `arc_band.go` and a concave chain's wall by those of `chain_band.go`; the strip triangles' bounds, the band's charge and the corner patch's in `strip_bound.go` |
+| `internal/retainedblend/` | classification (Table RR), exact geometry (§4), clip, strip and end construction (§5), gates (§6); R6 in `sphere.go`, its exact-record rule in `denoted.go`; R6a's reading in `sphere_arc.go`, its rewrite in `sphere_arc_rewrite.go`, the cap on a cylinder end in `sphere_arc_cap.go`, its tube profile and the certificate of a perpendicular cylinder end in `arc_section.go` and `strip_bound.go`, its bracketed areas in `area_bracket.go`; an R4 arc's end on a cylinder in `arc_end_cyl.go`, its band, chain, cap and split in `arc_end_cyl_cap.go`; R3's wall band in `cyl_band.go`, which also cuts an R4 arc's wall by the planes of `arc_band.go` and a concave chain's wall by those of `chain_band.go`; the strip triangles' bounds, the band's charge and the corner patch's in `strip_bound.go` |
 | `internal/facetedrecord/` | an entry that builds a payload from new vertices, triangles, groups and bounds |
 | `internal/retainedblend/saddle.go`, `saddle_tool.go`, `internal/crossbore/saddle_tool.go` | R7 (§4.9): recognition, tool, band proof, outside and clearance proofs, the Cut |
 | `internal/brepmodify/chamfer.go` | calls `retainedblend.SaddleChamfer` with the hooks' mesher before `retainedblend.Chamfer` |
@@ -9614,6 +9711,7 @@ Each stage below is built. Its gate is the §9 rows named.
 | B7 | R7 fillet: the convex mouth (σ = (−1, +1)), and the ball outside both cylinders (σ = (+1, +1)) at a convex edge, two crossing bores, and at a concave one, a boss's root on a rod (§4.10) | the R7 fillet rows of §9 pass |
 | B8 | the remaining sign patterns of crossing cylinders: a pin's root inside a tube's bore (σ = (−1, +1) at a concave edge) and every pattern with the ball inside the bore | a design for each pattern's walls and bands |
 | B9 | R6a, an open concave plane-sphere arc whose plane trims at both ends (§4.6) | the R6a rows of §9 pass |
+| B10 | R6a with an end on a retained cylinder perpendicular to the axis (§4.6), the plane trimming at it | the R6a cylinder-end rows of §9 pass |
 
 ### 12. Rejected shortcuts
 
