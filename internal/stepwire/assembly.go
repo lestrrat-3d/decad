@@ -99,7 +99,10 @@ func ReadSTEPAssembly(ctx context.Context, r io.Reader, opts ...decad.MeshImport
 	for _, o := range s.Occurrences {
 		out.Occurrences = append(out.Occurrences, Occurrence{Name: o.Name, Product: out.Products[o.Product], Placement: o.Placement})
 	}
-	return out, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func readProduct(ctx context.Context, m *stepread.Model, p stepasm.Product) (*Body, error) {
