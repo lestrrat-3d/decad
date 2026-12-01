@@ -315,6 +315,25 @@ func attachConvexRecord(out, source *topo.Body, bevels []facetedrecord.ConvexCha
 	out.Payload = fp
 }
 
+// attachPartialConvexRecord gives the result of a symmetric partial chamfer of a prism the convex cap chamfer's
+// record, when the prism's section is one strictly convex loop of lines and every selected edge is one of its cap
+// edges, with dc = ds = d. A bevel set that the route's own gates would refuse rebuilds nowhere, so it gets no record.
+func attachPartialConvexRecord(out, body *topo.Body, edges []*topo.Edge, d float64) {
+	src, ok := convexSourceOf(body, true, nil)
+	if !ok {
+		return
+	}
+	bevels, ok := convexBevelsOf(src, edges, d, nil)
+	if !ok || len(bevels) != len(edges) {
+		return
+	}
+	merged, err := convexMerge(src, bevels)
+	if err != nil {
+		return
+	}
+	attachConvexRecord(out, src.body, merged)
+}
+
 func countCap(bevels []facetedrecord.ConvexChamferBevel, end bool) int {
 	n := 0
 	for _, b := range bevels {

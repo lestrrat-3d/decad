@@ -2165,7 +2165,7 @@ only while the binding matches the payload's `Verts` and `Tris` and `Xform` is t
 and rewrites drop it. A later `Chamfer` of that result whose edges are remaining original cap edges takes N2's second
 case and rebuilds from the source prism with the old and new bevels together, so the second call never reads the first
 call's bevel faces. §8.3.2's cutter result on such a prism carries the record too, with `dc = ds = d` for each selected
-segment, when every selected edge identifies a source segment. A single-edge result that route E or the oblique cutter
+segment, when every selected edge identifies a source segment and Table CX accepts that bevel set. A single-edge result that route E or the oblique cutter
 builds carries none, so a later call has no record to rebuild from and takes the existing routes.
 
 #### 8.4 Measurements + tessellation
