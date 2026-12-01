@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"sync"
 
+	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbody"
 	"github.com/lestrrat-3d/decad/internal/pointquery"
@@ -57,6 +58,10 @@ type MeshBody struct {
 	box       Box
 	queryOnce sync.Once
 	queryData *pointquery.PreparedMesh
+	// massMu guards massIntervals, the density-free moment intervals that
+	// MassProperties stores after its first successful integration.
+	massMu        sync.Mutex
+	massIntervals *massmoment.MeshIntervals
 }
 
 // NewMeshBody builds a mesh body from vertices in millimetres and triangles as

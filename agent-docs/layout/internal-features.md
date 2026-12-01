@@ -52,7 +52,7 @@ Boolean result. The rules for rows live in `agent-docs/layout.md`.
 | `internal/igesbrep/` | Planar-faced manifold solid B-rep entities into a welded, consistently wound triangle mesh. See iges-import design. |
 | `internal/stepread/` | ISO 10303-21 file syntax into entity numbers, names and parameter values. See step-import design. |
 | `internal/stepasm/` | A STEP file's single-level product structure into names, placements, colours and item numbers; reads no B-rep. See format-io design, STEP assembly import. |
-| `internal/stepbrep/` | STEP solid and surface-model B-reps into a welded triangle mesh at a caller chord. See step-import design. |
+| `internal/stepbrep/` | STEP solid and surface-model B-reps into a welded triangle mesh at a caller chord, and their received faces, edges, face classes and closed-form face and edge readings. See step-import design. |
 | `internal/polytri/` | Ear-clipping triangulation of a planar polygon with holes. See step-import design. |
 | `internal/anasurf/` | Exact plane tags with interval offsets, three-plane meets as enclosures and strict half-space tests. See trim-graph Component 2. |
 | `internal/trimgraph/` | Lifts a retained faceted body into faces, edges and vertices on exact plane tags, and decides edge convexity from the tags. See trim-graph Component 1, Table L. |

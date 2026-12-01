@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"strconv"
 	"time"
 
 	"github.com/lestrrat-3d/decad"
@@ -110,6 +111,9 @@ type stepPlan struct {
 	sheetFaces  []int
 	sheetClosed []bool
 	solids      []meshSolid
+	// faceLabels gives each triangle of a faceted solid its source face's number, counted from 0 by first
+	// appearance in triangle order; the faceted arm names each ADVANCED_FACE decad:face:<k> from it.
+	faceLabels []int
 }
 
 // planSTEPBody admits body, a non-nil solid, and picks its writer arm: it
@@ -197,15 +201,40 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 			}
 		}
 	}
+	var labels []int
 	if !analytic {
-		if solids, err = meshSolids(body, mesh.SourceFaces(), vertices, triangles, components, count); err != nil {
+		sources := mesh.SourceFaces()
+		if solids, err = meshSolids(body, sources, vertices, triangles, components, count); err != nil {
+			return stepPlan{}, err
+		}
+		if labels, err = faceLabels(sources); err != nil {
 			return stepPlan{}, err
 		}
 	}
 	return stepPlan{
 		analytic: analytic, closed: closed, vertices: vertices, triangles: triangles,
-		components: components, solids: solids,
+		components: components, solids: solids, faceLabels: labels,
 	}, nil
+}
+
+// faceLabels numbers each triangle's source face from 0 by first appearance in triangle order
+// (agent-docs/step-export-design.md, face labels). A triangle with no source face is ErrUnsupported: the
+// tessellation contract gives every facet one.
+func faceLabels(sources []*decad.Face) ([]int, error) {
+	numbers := make(map[*decad.Face]int)
+	labels := make([]int, len(sources))
+	for i, f := range sources {
+		if f == nil {
+			return nil, fmt.Errorf("export: STEP: %w: facet %d has no source face", decad.ErrUnsupported, i)
+		}
+		k, ok := numbers[f]
+		if !ok {
+			k = len(numbers)
+			numbers[f] = k
+		}
+		labels[i] = k
+	}
+	return labels, nil
 }
 
 // assembleSTEPFile writes the product structure and the shell of one admitted
@@ -310,7 +339,8 @@ func (b *fileBuilder) addSTEPSolids(ctx context.Context, body *decad.Body, name 
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			faces = append(faces, b.addTriangle(tri, normals[i], vertices, pointRefs, vertexRefs, edges))
+			faces = append(faces, b.addTriangle(tri, normals[i], vertices, pointRefs, vertexRefs, edges,
+				faceLabelName(plan.faceLabels[i])))
 			faceComponent = append(faceComponent, plan.components[i])
 		}
 	}
@@ -455,7 +485,12 @@ func real3(v r3.Vec) [3]step.Real {
 	return [3]step.Real{step.Real(v.X), step.Real(v.Y), step.Real(v.Z)}
 }
 
-func (b *fileBuilder) addTriangle(tri [3]int, z r3.Vec, vertices []r3.Vec, points, topologicalVertices []step.Reference, edges map[edgeKey]step.Reference) step.Reference {
+// faceLabelName is the ADVANCED_FACE name of a faceted solid's source face number k.
+func faceLabelName(k int) string { return "decad:face:" + strconv.Itoa(k) }
+
+// addTriangle writes one facet as a planar ADVANCED_FACE named name, sharing edges through edges.
+func (b *fileBuilder) addTriangle(tri [3]int, z r3.Vec, vertices []r3.Vec, points, topologicalVertices []step.Reference,
+	edges map[edgeKey]step.Reference, name string) step.Reference {
 	x, ok := vertices[tri[1]].Sub(vertices[tri[0]]).Normalize()
 	if !ok {
 		e := longestEdge(tri, vertices)
@@ -490,7 +525,7 @@ func (b *fileBuilder) addTriangle(tri [3]int, z r3.Vec, vertices []r3.Vec, point
 	}
 	loop := b.add(ap214.EdgeLoop(0, "", oriented...))
 	bound := b.add(ap214.FaceOuterBound(0, "", loop, true))
-	return b.add(ap214.AdvancedFace(0, "", plane, true, bound))
+	return b.add(ap214.AdvancedFace(0, name, plane, true, bound))
 }
 
 type edgeUse struct {

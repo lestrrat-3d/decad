@@ -13,6 +13,35 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
+// sheetMagic is the frame of a sheet facet record with a face group per triangle (agent-docs/body-wire-design.md
+// "Sheet facet record"); legacySheetMagic is the older record without groups, which Read still accepts.
+const (
+	sheetMagic       = "DCS4"
+	legacySheetMagic = "DCS3"
+)
+
+// sheetGroups numbers each triangle's source face from 0 by first appearance. A triangle without a source face is
+// ErrUnsupported: the tessellation contract gives every facet one.
+func sheetGroups(sources []*decad.Face, triangles int) ([]uint32, error) {
+	if len(sources) != triangles {
+		return nil, fmt.Errorf("stepwire: %w: %d source faces for %d facets", decad.ErrUnsupported, len(sources), triangles)
+	}
+	numbers := make(map[*decad.Face]uint32)
+	groups := make([]uint32, len(sources))
+	for i, f := range sources {
+		if f == nil {
+			return nil, fmt.Errorf("stepwire: %w: facet %d has no source face", decad.ErrUnsupported, i)
+		}
+		g, ok := numbers[f]
+		if !ok {
+			g = uint32(len(numbers))
+			numbers[f] = g
+		}
+		groups[i] = g
+	}
+	return groups, nil
+}
+
 func writeSheet(ctx context.Context, w io.Writer, body *decad.Body, tolerance units.Value) error {
 	mesh, err := body.Tessellate(ctx, tolerance, decad.WithVerification(decad.VerifyBoundary))
 	if err != nil {
@@ -24,14 +53,18 @@ func writeSheet(ctx context.Context, w io.Writer, body *decad.Body, tolerance un
 	vertices, triangles := mesh.Vertices(), mesh.Triangles()
 	nv, nt := uint64(len(vertices)), uint64(len(triangles))
 	if nv == 0 || nt == 0 || nv > uint64(maxBytes-16)/24 || nt > maxTriangles ||
-		nt > (uint64(maxBytes)-16-24*nv)/12 || nv > uint64(math.MaxUint32)+1 {
+		nt > (uint64(maxBytes)-16-24*nv)/16 || nv > uint64(math.MaxUint32)+1 {
 		return fmt.Errorf("stepwire: %w: sheet size", decad.ErrMeshTooLarge)
+	}
+	groups, err := sheetGroups(mesh.SourceFaces(), len(triangles))
+	if err != nil {
+		return err
 	}
 	bound, err := mesh.Bound().In(units.Millimeter)
 	if err != nil || math.IsNaN(bound) || math.IsInf(bound, 0) || bound < 0 {
 		return fmt.Errorf("stepwire: %w: sheet bound", decad.ErrUnsupported)
 	}
-	data := make([]byte, int(16+24*nv+12*nt))
+	data := make([]byte, int(16+24*nv+16*nt))
 	binary.LittleEndian.PutUint64(data, nv)
 	binary.LittleEndian.PutUint64(data[8:], nt)
 	pos := 16
@@ -63,20 +96,36 @@ func writeSheet(ctx context.Context, w io.Writer, body *decad.Body, tolerance un
 			pos += 4
 		}
 	}
-	return writeFrame(ctx, w, "DCS3", data, bound)
+	for i, g := range groups {
+		if i%4096 == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+		binary.LittleEndian.PutUint32(data[pos:], g)
+		pos += 4
+	}
+	return writeFrame(ctx, w, sheetMagic, data, bound)
 }
 
-func decodeSheet(ctx context.Context, data []byte) (stepbrep.Mesh, error) {
-	bad := func() (stepbrep.Mesh, error) {
-		return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: sheet data", decad.ErrMalformedMesh)
+// decodeSheet reads a sheet facet record: with a face group per triangle when grouped (DCS4), without when not
+// (DCS3). Every count and the payload length are checked before any count-sized allocation, and the groups must
+// count from 0 by first appearance. Any failure is ErrMalformedMesh.
+func decodeSheet(ctx context.Context, data []byte, grouped bool) (stepbrep.Mesh, []int, error) {
+	bad := func() (stepbrep.Mesh, []int, error) {
+		return stepbrep.Mesh{}, nil, fmt.Errorf("stepwire: %w: sheet data", decad.ErrMalformedMesh)
 	}
 	if len(data) < 16 {
 		return bad()
 	}
+	perTriangle := uint64(12)
+	if grouped {
+		perTriangle = 16
+	}
 	nv, nt := binary.LittleEndian.Uint64(data), binary.LittleEndian.Uint64(data[8:])
 	if nv == 0 || nt == 0 || nv > uint64(maxBytes-16)/24 || nt > maxTriangles ||
-		nt > (uint64(maxBytes)-16-24*nv)/12 || nv > uint64(math.MaxUint32)+1 ||
-		16+24*nv+12*nt != uint64(len(data)) {
+		nt > (uint64(maxBytes)-16-24*nv)/perTriangle || nv > uint64(math.MaxUint32)+1 ||
+		16+24*nv+perTriangle*nt != uint64(len(data)) {
 		return bad()
 	}
 	mesh := stepbrep.Mesh{Vertices: make([]r3.Vec, int(nv)), Triangles: make([][3]int, int(nt))}
@@ -84,7 +133,7 @@ func decodeSheet(ctx context.Context, data []byte) (stepbrep.Mesh, error) {
 	for i := range mesh.Vertices {
 		if i%4096 == 0 {
 			if err := ctx.Err(); err != nil {
-				return stepbrep.Mesh{}, err
+				return stepbrep.Mesh{}, nil, err
 			}
 		}
 		var xyz [3]float64
@@ -100,7 +149,7 @@ func decodeSheet(ctx context.Context, data []byte) (stepbrep.Mesh, error) {
 	for i := range mesh.Triangles {
 		if i%4096 == 0 {
 			if err := ctx.Err(); err != nil {
-				return stepbrep.Mesh{}, err
+				return stepbrep.Mesh{}, nil, err
 			}
 		}
 		for j := range mesh.Triangles[i] {
@@ -116,5 +165,26 @@ func decodeSheet(ctx context.Context, data []byte) (stepbrep.Mesh, error) {
 			return bad()
 		}
 	}
-	return mesh, nil
+	if !grouped {
+		return mesh, nil, nil
+	}
+	groups := make([]int, int(nt))
+	next := uint64(0) // one past the largest group so far
+	for i := range groups {
+		if i%4096 == 0 {
+			if err := ctx.Err(); err != nil {
+				return stepbrep.Mesh{}, nil, err
+			}
+		}
+		g := uint64(binary.LittleEndian.Uint32(data[pos:]))
+		pos += 4
+		if g > next {
+			return bad()
+		}
+		if g == next {
+			next++
+		}
+		groups[i] = int(g)
+	}
+	return mesh, groups, nil
 }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 	"strings"
 
@@ -31,6 +32,12 @@ var ErrTooLarge = errors.New("stepbrep: too many triangles")
 type Mesh struct {
 	Vertices  []r3.Vec
 	Triangles [][3]int
+	// FaceOf is nil from Read, ReadAtTolerance, ReadWithLimits and ReadItems, and from ReadWithTopology holds, for
+	// each triangle, the position in Topology.Faces of the face it was cut from.
+	FaceOf []int
+	// EdgeVertices is nil except from ReadWithTopology, where it holds, for each Topology.Edges entry, the Vertices
+	// indices of the edge's points from its start vertex to its end vertex.
+	EdgeVertices [][]int
 }
 
 type reader struct {
@@ -47,6 +54,11 @@ type reader struct {
 	// facePoints counts the points the face being read has placed in its rings,
 	// rows and grid (charge).
 	facePoints int
+	// faceOf, when not nil, records for each triangle the walk position of the
+	// face that placed it; faces counts the faces walked so far
+	// (ReadWithTopology).
+	faceOf []int
+	faces  int
 }
 
 // room is the most points a face can place whose triangles still fit the
@@ -92,16 +104,25 @@ const BytesPerElement = 24
 // ([AssemblyEntity]) and reads every solid and surface model, in ascending
 // entity number, through [ReadItems].
 func ReadWithLimits(m *stepread.Model, limit int, maxBytes int64, chord float64) (Mesh, error) {
-	// The argument checks come first: LengthScale would panic on a nil model.
-	if _, err := triangleLimit(m, 1, limit, maxBytes, chord); err != nil {
-		return Mesh{}, err
-	}
-	scale, err := LengthScale(m)
+	r, err := readModel(m, limit, maxBytes, chord, false)
 	if err != nil {
 		return Mesh{}, err
 	}
+	return Mesh{Vertices: r.vertices, Triangles: r.tris}, nil
+}
+
+// readModel is ReadWithLimits returning its reader, which records each triangle's face when record is set.
+func readModel(m *stepread.Model, limit int, maxBytes int64, chord float64, record bool) (*reader, error) {
+	// The argument checks come first: LengthScale would panic on a nil model.
+	if _, err := triangleLimit(m, 1, limit, maxBytes, chord); err != nil {
+		return nil, err
+	}
+	scale, err := LengthScale(m)
+	if err != nil {
+		return nil, err
+	}
 	if name := AssemblyEntity(m); name != "" {
-		return Mesh{}, fmt.Errorf("%w: the file places its shapes as an assembly (%s), and placements are not read, so the parts would sit at their own origins",
+		return nil, fmt.Errorf("%w: the file places its shapes as an assembly (%s), and placements are not read, so the parts would sit at their own origins",
 			decaderr.ErrUnsupported, name)
 	}
 	var items []int
@@ -111,9 +132,9 @@ func ReadWithLimits(m *stepread.Model, limit int, maxBytes int64, chord float64)
 		}
 	}
 	if len(items) == 0 {
-		return Mesh{}, fmt.Errorf("%w: the model holds no MANIFOLD_SOLID_BREP or BREP_WITH_VOIDS", ErrMalformed)
+		return nil, fmt.Errorf("%w: the model holds no MANIFOLD_SOLID_BREP or BREP_WITH_VOIDS", ErrMalformed)
 	}
-	return ReadItems(m, scale, items, limit, maxBytes, chord)
+	return readItems(m, scale, items, limit, maxBytes, chord, record)
 }
 
 // isItem reports whether an entity name is one ReadItems reads.
@@ -147,17 +168,30 @@ func triangleLimit(m *stepread.Model, scale float64, limit int, maxBytes int64, 
 // ErrMalformed. Each call welds and samples afresh, and runs no assembly check.
 // The arguments are checked as ReadWithLimits checks them.
 func ReadItems(m *stepread.Model, scale float64, items []int, limit int, maxBytes int64, chord float64) (Mesh, error) {
-	limit, err := triangleLimit(m, scale, limit, maxBytes, chord)
+	r, err := readItems(m, scale, items, limit, maxBytes, chord, false)
 	if err != nil {
 		return Mesh{}, err
 	}
+	return Mesh{Vertices: r.vertices, Triangles: r.tris}, nil
+}
+
+// readItems is ReadItems returning its reader, which records each triangle's face when record is set.
+func readItems(m *stepread.Model, scale float64, items []int, limit int, maxBytes int64, chord float64,
+	record bool) (*reader, error) {
+	limit, err := triangleLimit(m, scale, limit, maxBytes, chord)
+	if err != nil {
+		return nil, err
+	}
 	r := &reader{m: m, scale: scale, limit: limit, chord: chord, index: map[[3]float64]int{}, samples: map[int]edgeSampling{}}
+	if record {
+		r.faceOf = []int{}
+	}
 	for _, id := range items {
 		if err := r.item(id); err != nil {
-			return Mesh{}, err
+			return nil, err
 		}
 	}
-	return Mesh{Vertices: r.vertices, Triangles: r.tris}, nil
+	return r, nil
 }
 
 // item reads the shells of one solid or surface model.
@@ -255,6 +289,24 @@ func LengthScale(m *stepread.Model) (float64, error) {
 		return 1, err
 	}
 	return scale, nil
+}
+
+// lengthScaleRat is LengthScale as an exact rational: the same unit, read by the same rules, with an inch exactly
+// 127/5 mm and a foot exactly 1524/5 mm.
+func lengthScaleRat(m *stepread.Model) (*big.Rat, error) {
+	scale, err := LengthScale(m)
+	if err != nil {
+		return nil, err
+	}
+	exact := map[float64]*big.Rat{
+		1e-3: big.NewRat(1, 1000), 1: big.NewRat(1, 1), 10: big.NewRat(10, 1), 100: big.NewRat(100, 1),
+		1000: big.NewRat(1000, 1), 1e4: big.NewRat(10000, 1), 1e5: big.NewRat(100000, 1), 1e6: big.NewRat(1000000, 1),
+		25.4: big.NewRat(127, 5), 304.8: big.NewRat(1524, 5),
+	}
+	if r, ok := exact[scale]; ok {
+		return r, nil
+	}
+	return nil, fmt.Errorf("%w: length scale %v has no exact value", ErrMalformed, scale)
 }
 
 // ContextLengthScales returns one length scale, in millimetres per unit, for
@@ -407,9 +459,16 @@ func (r *reader) shell(v stepread.Value, flipped bool) error {
 		}
 		faces, _ := e.Params[1].(stepread.List)
 		for _, f := range faces {
+			before := len(r.tris)
 			if err := r.face(f, flipped); err != nil {
 				return err
 			}
+			if r.faceOf != nil {
+				for range len(r.tris) - before {
+					r.faceOf = append(r.faceOf, r.faces)
+				}
+			}
+			r.faces++
 		}
 		return nil
 	default:

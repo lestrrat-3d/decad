@@ -135,7 +135,10 @@ configuration option.
 | `decad.STEPProduct` | struct | One distinct part of a STEP assembly: its name, its `decad.MeshBody` in its own coordinates and its colour, if any. | `decad.ReadSTEPAssembly` |
 | `decad.STEPOccurrence` | struct | One placed use of a `decad.STEPProduct`: its name, the shared product and the rigid placement into assembly coordinates. | `decad.ReadSTEPAssembly` |
 | `export.ThreeMFItem` | struct | One object of a 3MF package: a name, a body and a rigid placement. | The caller |
-| `bodywire.Body` | struct | Decoded read-only body geometry that tessellates into a `MeshBody` within the `decad.WithMaxMeshTriangles` and `decad.WithMaxMeshBytes` limits. | `bodywire.Read` |
+| `bodywire.Body` | struct | Decoded read-only body geometry that tessellates into a `MeshBody` within the `decad.WithMaxMeshTriangles` and `decad.WithMaxMeshBytes` limits, with its received faces and edges. | `bodywire.Read`, `bodywire.ReadSTEP` |
+| `bodywire.Face` | struct | A face of a received body: its surface kind, its edges and its area measured in closed form on the received geometry, or as the sum of its facets for a faceted face. | `bodywire.Body.Faces`, `bodywire.Edge.Faces`, `bodywire.Tessellation.TriangleFaces` |
+| `bodywire.Edge` | struct | An edge of a received body: its faces, whether it is a seam and its length measured in closed form, or as the sum of its segments for a faceted edge. | `bodywire.Body.Edges`, `bodywire.Face.Edges` |
+| `bodywire.Tessellation` | struct | A received body's mesh with the face of every triangle and the mesh vertices along every edge. | `bodywire.Body.TessellateTopology` |
 | `decad.SubDCage` | struct | A polygon cage: vertices and the faces that index them, wound counter-clockwise seen from outside. | `decad.SubDMesh` |
 | `decad.LatticeKind` | enum | Which lattice an infill uses: `GyroidInfill`, `SchwarzPInfill`, `DiamondInfill`, `NeoviusInfill`, `IWPInfill`, `FischerKochSInfill`, `LidinoidInfill` or `SplitPInfill`. | `decad.Infill` |
 | `decad.SheetMetalReport` | struct | The flat pattern of a strip: each bend's allowance and the blank's length. | `SheetMetalCommand.Do` |
@@ -157,6 +160,7 @@ configuration option.
 | `decad.BossRibs` | struct | The gusset ribs that brace a boss's root: their count, thickness, length and height, and `BossRibs.Angle` for the first rib's angle. | `decad.NewBossRibs` |
 | `decad.BossBore` | struct | A boss's blind pilot hole: diameter and depth from the boss's top, with `BossBore.Head`, `BossBore.Thread` and `BossBore.Draft` for the optional parts. | `decad.NewBossBore` |
 | `decad.SectionOutline` | struct | The closed outlines where a body's verified mesh meets a plane, and how far they lie from the true surface. | `Body.SectionOutline`, `MeshBody.Section` |
+| `decad.MeshClearance` | struct | The least distance between the regions two closed mesh bodies enclose, with a witness point on each, exact up to rounding. | `MeshBody.Clearance` |
 | `decad.MeshSection` | struct | The cut of a closed mesh body by a plane: its outline and the enclosed area and perimeter, exact for the mesh up to their bounds. | `MeshBody.Section` |
 | `decad.SectionRegion` | struct | One material region of a section outline: an outer loop and the holes directly inside it. | `SectionOutline.Regions` |
 | `decad.SectionClearance` | struct | The least distance between the material two section outlines enclose in their plane, the closest pair of points and whether the regions overlap. | `SectionOutline.Clearance` |
