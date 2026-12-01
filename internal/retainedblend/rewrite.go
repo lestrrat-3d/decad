@@ -79,6 +79,9 @@ type work struct {
 	// tiltArea is the area an oblique end plane's cap may hold beyond its projection onto the tag
 	// (obliqueCapArea); measureChange adds it.
 	tiltArea float64
+	// quadArea is the error charge of the quadrature that gives the exact areas of an R6a arc
+	// (bracketIntegral); measureChange adds it to both the area bound and the exact area.
+	quadArea float64
 }
 
 type ringPt struct {

@@ -76,6 +76,7 @@ const (
 	cylinderLine
 	openArc
 	cylinderPair
+	sphereArcKind
 )
 
 func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge,
@@ -88,7 +89,7 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 	var chainOnly []*topo.Edge
 	for _, e := range edges {
 		if !looksLikeRim(e) && !looksLikeSphereRim(e) && !looksLikeLine(e) && !looksLikeCylLine(e) &&
-			!looksLikeArc(e) && !looksLikeCylCyl(e) {
+			!looksLikeArc(e) && !looksLikeCylCyl(e) && !looksLikeSphereArc(e) {
 			if !chainCandidate(e) {
 				return nil, false, nil
 			}
@@ -267,6 +268,21 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 				return nil, true, err
 			}
 			targets[i].lineKey, targets[i].kind = c.key(), cylinderLine
+		case looksLikeSphereArc(e):
+			if !spec.fillet {
+				return nil, true, fmt.Errorf("%w: a chamfer of a plane-sphere arc is not built", decaderr.ErrUnsupported)
+			}
+			a, err := readSphereArc(e, fp, faceIndex)
+			if err != nil {
+				return nil, true, err
+			}
+			if err := a.rimView().checkSize(spec); err != nil {
+				return nil, true, err
+			}
+			if err := claim(a.ends, a.scale); err != nil {
+				return nil, true, err
+			}
+			targets[i].lineKey, targets[i].kind = a.arcKey(), sphereArcKind
 		case looksLikeSphereRim(e):
 			s, err := readSphereRim(e, fp, faceIndex)
 			if err != nil {
@@ -302,6 +318,8 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 				e, ok = findLine(cur, targets[i].lineKey, 64*ulp*math.Max(1, math.Abs(targets[i].lineKey.p0.X)))
 			case openArc:
 				e, ok = findArc(cur, targets[i].lineKey, 64*ulp*math.Max(1, math.Abs(targets[i].lineKey.p0.X)))
+			case sphereArcKind:
+				e, ok = findSphereArc(cur, targets[i].lineKey, 64*ulp*math.Max(1, math.Abs(targets[i].lineKey.p0.X)))
 			case cylinderPair:
 				e, ok = findCylCyl(cur, targets[i].lineKey, 64*ulp*math.Max(1, math.Abs(targets[i].lineKey.p0.X)))
 			case cylinderLine:
@@ -339,6 +357,14 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 			}
 			if err == nil {
 				next, err = rewriteArc(ctx, env, curFP, a, step, role, ord, faceIndex)
+			}
+		case sphereArcKind:
+			var a sphereArc
+			if a, err = readSphereArc(e, curFP, faceIndex); err == nil {
+				step, err = spec.assign(targets[i].ref, a.planeFace, a.wallFace)
+			}
+			if err == nil {
+				next, err = rewriteSphereArc(ctx, env, curFP, a, step, role, ord, faceIndex)
 			}
 		case cylinderPair:
 			var c cylCyl
@@ -676,6 +702,11 @@ func (w *work) measureChange(tag blendTag, stripFrom int) (float64, float64) {
 	if charge != 0 {
 		areaSlack = proofbound.AbsSumUpper(areaSlack, charge)
 		trueArea = proofbound.AbsSumUpper(tag.trueArea, charge)
+	}
+	// The quadrature of an R6a arc's exact areas states its own error (bracketIntegral); zero on every other route.
+	if w.quadArea != 0 {
+		areaSlack = proofbound.AbsSumUpper(areaSlack, w.quadArea)
+		trueArea = proofbound.AbsSumUpper(trueArea, w.quadArea)
 	}
 	// A displaced plane moves the exact pieces' boundaries (plane_charge.go); the term is zero without one.
 	if planeArea := planeAreaCharge(w.planePieces, w.r.charge); planeArea != 0 {
