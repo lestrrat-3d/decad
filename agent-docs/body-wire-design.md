@@ -126,6 +126,20 @@ fallback above. Other held-facet payload classes use the STEP faceted fallback w
 
 ## Received topology and readings
 
+`bodywire.ReadSTEPAssembly` reads the single-level assembly structure described in
+`format-io-design.md`, STEP assembly import, and retains one received `Body` per
+distinct product. Occurrences share the product and carry its rigid placement; the
+body remains in product coordinates. A file without assembly usage is read as
+`bodywire.ReadSTEP`, with the SA0 product name and identity placement. Input bytes are
+bounded at read, while triangle limits apply at tessellation. The receiver's face and
+held-facet ceilings apply per product. A product's identity or B-rep error is wrapped
+with its name; an error returns no assembly. Chord tolerance is supplied to tessellation.
+
+Topology and tessellation walk exactly each product's ordered items. The product's own
+description determines whether its planar, straight-edged face labels form facet groups;
+groups are independent across products. A product is a sheet when all its items are
+surface models. Received STEP bodies have no sender boundary bound.
+
 `bodywire.Read` and `bodywire.ReadSTEP` keep the received body's faces and edges as handles. `Body.Faces` and
 `Body.Edges` return the same pointers on every call, built once at read; `Tessellation.TriangleFaces` and
 `Edge.Faces` hand out those pointers, so they compare with `==`. The order is the reader's walk and is not a

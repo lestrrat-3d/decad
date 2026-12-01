@@ -30,9 +30,10 @@ type Structure struct {
 
 // Product is one distinct part.
 type Product struct {
-	Name  string
-	Items []int     // solid and surface-model entity numbers, ascending
-	Color *[3]uint8 // nil unless the file states one colour this reader reads (SA13)
+	Name        string
+	Description string
+	Items       []int     // solid and surface-model entity numbers, ascending
+	Color       *[3]uint8 // nil unless the file states one colour this reader reads (SA13)
 }
 
 // Occurrence is one placed use of a product.
@@ -306,24 +307,9 @@ func checkDefinition(def stepread.Entity) error {
 // productName follows a definition's formation to its PRODUCT and decodes
 // the product's name (SA4).
 func (x *index) productName(def int) (string, error) {
-	d := x.m.Entities[def]
-	if len(d.Params) < 3 {
-		return "", fmt.Errorf("%w: product definition #%d has no formation", ErrMalformed, def)
-	}
-	formation, err := x.entity(d.Params[2], "product definition formation")
+	product, err := x.productEntity(def)
 	if err != nil {
 		return "", err
-	}
-	if (formation.Name != "PRODUCT_DEFINITION_FORMATION" && formation.Name != "PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE") ||
-		len(formation.Params) < 3 {
-		return "", fmt.Errorf("%w: #%d is a %s, not a product definition formation", ErrMalformed, formation.ID, nameOf(formation))
-	}
-	product, err := x.entity(formation.Params[2], "product")
-	if err != nil {
-		return "", err
-	}
-	if product.Name != "PRODUCT" || len(product.Params) < 2 {
-		return "", fmt.Errorf("%w: #%d is a %s, not a PRODUCT", ErrMalformed, product.ID, nameOf(product))
 	}
 	raw, ok := product.Params[1].(stepread.String)
 	if !ok {
@@ -334,6 +320,29 @@ func (x *index) productName(def int) (string, error) {
 		return "", fmt.Errorf("product #%d: %w", product.ID, err)
 	}
 	return name, nil
+}
+
+func (x *index) productEntity(def int) (stepread.Entity, error) {
+	d := x.m.Entities[def]
+	if len(d.Params) < 3 {
+		return stepread.Entity{}, fmt.Errorf("%w: product definition #%d has no formation", ErrMalformed, def)
+	}
+	formation, err := x.entity(d.Params[2], "product definition formation")
+	if err != nil {
+		return stepread.Entity{}, err
+	}
+	if (formation.Name != "PRODUCT_DEFINITION_FORMATION" && formation.Name != "PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE") ||
+		len(formation.Params) < 3 {
+		return stepread.Entity{}, fmt.Errorf("%w: #%d is a %s, not a product definition formation", ErrMalformed, formation.ID, nameOf(formation))
+	}
+	product, err := x.entity(formation.Params[2], "product")
+	if err != nil {
+		return stepread.Entity{}, err
+	}
+	if product.Name != "PRODUCT" || len(product.Params) < 2 {
+		return stepread.Entity{}, fmt.Errorf("%w: #%d is a %s, not a PRODUCT", ErrMalformed, product.ID, nameOf(product))
+	}
+	return product, nil
 }
 
 // shapeRepresentation is the one representation a definition's shapes name
@@ -420,7 +429,17 @@ func (x *index) product(def int) (Product, int, error) {
 	if err != nil {
 		return Product{}, 0, err
 	}
-	return Product{Name: name, Items: geometry}, rep, nil
+	entity, err := x.productEntity(def)
+	if err != nil {
+		return Product{}, 0, err
+	}
+	var description string
+	if len(entity.Params) >= 3 {
+		if raw, ok := entity.Params[2].(stepread.String); ok {
+			description = string(raw)
+		}
+	}
+	return Product{Name: name, Description: description, Items: geometry}, rep, nil
 }
 
 // relationship finds the one representation relationship that places a NAUO

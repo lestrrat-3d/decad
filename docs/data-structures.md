@@ -136,6 +136,9 @@ configuration option.
 | `decad.STEPOccurrence` | struct | One placed use of a `decad.STEPProduct`: its name, the shared product and the rigid placement into assembly coordinates. | `decad.ReadSTEPAssembly` |
 | `export.ThreeMFItem` | struct | One object of a 3MF package: a name, a body and a rigid placement. | The caller |
 | `bodywire.Body` | struct | Decoded read-only body geometry that tessellates into a `MeshBody` within the `decad.WithMaxMeshTriangles` and `decad.WithMaxMeshBytes` limits, with its received faces and edges. | `bodywire.Read`, `bodywire.ReadSTEP` |
+| `bodywire.STEPAssembly` | struct | A STEP assembly's name, distinct received products and placed occurrences. | `bodywire.ReadSTEPAssembly` |
+| `bodywire.STEPProduct` | struct | One received body in product coordinates, with its name and optional colour. | `bodywire.ReadSTEPAssembly` |
+| `bodywire.STEPOccurrence` | struct | A named use of a shared product with a placement into assembly coordinates. | `bodywire.ReadSTEPAssembly` |
 | `bodywire.Face` | struct | A face of a received body: its surface kind, its edges and its area measured in closed form on the received geometry, or as the sum of its facets for a faceted face. | `bodywire.Body.Faces`, `bodywire.Edge.Faces`, `bodywire.Tessellation.TriangleFaces` |
 | `bodywire.Edge` | struct | An edge of a received body: its faces, whether it is a seam and its length measured in closed form, or as the sum of its segments for a faceted edge. | `bodywire.Body.Edges`, `bodywire.Face.Edges` |
 | `bodywire.Tessellation` | struct | A received body's mesh with the face of every triangle and the mesh vertices along every edge. | `bodywire.Body.TessellateTopology` |

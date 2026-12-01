@@ -703,7 +703,11 @@ cannot read an analytic STEP surface. It sends sheet bodies as facets. `bodywire
 and `bodywire.Body.IsSheet` identifies a sheet. The receiver can tessellate analytic geometry at its requested
 tolerance. Faceted records retain the sender's claimed boundary bound, available through
 `bodywire.Body.SourceBoundaryBound`, and refuse a finer tolerance. `bodywire.ReadSTEP` reads a STEP file into the same
-read-only body. A received analytic body, or a STEP file that is not a decad faceted product, keeps its faces and
+received-body representation. `bodywire.ReadSTEPAssembly` reads each distinct assembly product into a received body,
+sharing that product across its placed occurrences. The bodies retain their faces and edges in product coordinates;
+each occurrence carries the placement into assembly coordinates. The input byte limit applies at read, and the
+triangle limit applies when each body is tessellated.
+A received analytic body, or a STEP file that is not a decad faceted product, keeps its faces and
 edges: `bodywire.Body.Faces` and `bodywire.Body.Edges` return `bodywire.Face` and `bodywire.Edge` handles,
 `bodywire.Face.Area` and `bodywire.Edge.Length` measure the received geometry in closed form with only rounding as
 the bound (planar, cylinder, cone, sphere and torus faces, lines and circles; a face shape the readings do not

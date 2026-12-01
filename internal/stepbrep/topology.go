@@ -109,6 +109,21 @@ func ReadTopology(m *stepread.Model, maxFaces int) (Topology, error) {
 	if name := AssemblyEntity(m); name != "" {
 		return Topology{}, fmt.Errorf("%w: the file places its shapes as an assembly (%s)", decaderr.ErrUnsupported, name)
 	}
+	var items []int
+	for _, id := range sortedIDs(m) {
+		if isItem(m.Entities[id].Name) {
+			items = append(items, id)
+		}
+	}
+	return ReadItemTopology(m, items, maxFaces, facetedSolid(m))
+}
+
+// ReadItemTopology walks only the ordered items and applies labels when the
+// owning product is a decad faceted solid.
+func ReadItemTopology(m *stepread.Model, items []int, maxFaces int, faceted bool) (Topology, error) {
+	if m == nil || maxFaces <= 0 {
+		return Topology{}, fmt.Errorf("%w: invalid model or face limit", decaderr.ErrDegenerate)
+	}
 	scale, err := LengthScale(m)
 	if err != nil {
 		return Topology{}, err
@@ -118,9 +133,9 @@ func ReadTopology(m *stepread.Model, maxFaces int) (Topology, error) {
 		return Topology{}, err
 	}
 	w := &topologyWalk{m: m, maxFaces: maxFaces, edges: map[int]int{}}
-	for _, id := range sortedIDs(m) {
+	for _, id := range items {
 		if !isItem(m.Entities[id].Name) {
-			continue
+			return Topology{}, fmt.Errorf("%w: #%d is not a solid or surface model", ErrMalformed, id)
 		}
 		w.items++
 		if err := w.item(id); err != nil {
@@ -133,7 +148,7 @@ func ReadTopology(m *stepread.Model, maxFaces int) (Topology, error) {
 	for i := range w.t.Faces {
 		w.t.Faces[i].Group = -1
 	}
-	applyLabels(m, &w.t)
+	applyItemLabels(m, &w.t, faceted)
 	w.t.scale, w.t.exactScale, w.t.positions = scale, exact, w.edges
 	return w.t, nil
 }
@@ -473,6 +488,19 @@ func ReadWithTopology(m *stepread.Model, t Topology, limit int, maxBytes int64, 
 	if err != nil {
 		return Mesh{}, err
 	}
+	return topologyMesh(r, t)
+}
+
+// ReadItemsWithTopology tessellates the selected items with their topology.
+func ReadItemsWithTopology(m *stepread.Model, items []int, t Topology, limit int, maxBytes int64, chord float64) (Mesh, error) {
+	r, err := readItems(m, t.scale, items, limit, maxBytes, chord, true)
+	if err != nil {
+		return Mesh{}, err
+	}
+	return topologyMesh(r, t)
+}
+
+func topologyMesh(r *reader, t Topology) (Mesh, error) {
 	if r.faces != len(t.Faces) {
 		return Mesh{}, fmt.Errorf("%w: the model walks %d faces, and its topology lists %d", ErrMalformed, r.faces, len(t.Faces))
 	}

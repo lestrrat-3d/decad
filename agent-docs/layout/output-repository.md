@@ -11,7 +11,7 @@ The rules for rows live in `agent-docs/layout.md`.
 |---|---|
 | `tessellate.go` | `Mesh`, `Body.Tessellate`, its mesh cache and proof withholding, and the call into `internal/tessdispatch/`. See tessellation design, surface §10.1. |
 | `tessellate_verification.go` | `Verification`, `WithVerification` and mesh proof publication. See tessellation §1, §4. |
-| `bodywire/` | Read-only binary body writer and receiver, `ReadSTEP`, and the received face, edge and tessellation handles. See `agent-docs/body-wire-design.md`. |
+| `bodywire/` | Read-only binary body writer and receiver, STEP body and assembly readers, and received face, edge and tessellation handles. See `agent-docs/body-wire-design.md`. |
 | `internal/stepwire/` | STEP frame codec, STEP file read, receiver-side tessellation, received topology and its published readings. See `agent-docs/body-wire-design.md`. |
 | `mesh_body.go` | Public `MeshBody`, `MeshReport` and `NewMeshBody`: the imported triangle mesh and its bounds, area, volume and point readings. `internal/meshbody/` reads the triangles. See mesh-import design. |
 | `mesh_body_mass.go` | `MeshBody.MassProperties`: gates on the private report and exact signed volume, integrates the private vertices and triangles once through `massmoment.HeldMeshIntervals` into a private cache, then publishes through `massmoment.PublishMeshIntervals`. See mesh-import design §15. |

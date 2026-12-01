@@ -109,6 +109,10 @@ them; it has zero length for consistent data.
 
 ## STEP assembly import
 
+`bodywire.ReadSTEPAssembly` reads this same product structure into received bodies with
+product-scoped face and edge identity; `agent-docs/body-wire-design.md` defines its
+receiver limits, identity and tessellation behavior.
+
 `ReadSTEPAssembly` reads the single-level AP214 product structure of a STEP file: the assembly's name, one product per
 distinct part with its mesh and colour, and one placed occurrence per usage. It reads every file `export.STEPItems`
 writes (`agent-docs/step-export-design.md` §10) whose parts `ReadSTEP` reads alone. `internal/stepasm` walks the
