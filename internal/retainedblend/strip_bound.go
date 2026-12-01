@@ -112,13 +112,18 @@ func azimuthStep(budget, rho float64) float64 {
 // the held wall's facets, keep their charge near what the cut vertices
 // already state. This is a choice of spacing, not a bound.
 func rowSteps(spec blendSpec, tau float64, ss, rho, shift []float64) []float64 {
+	return rowStepsTube(spec, tau, ss, rho, shift, math.Pi/2)
+}
+
+// rowStepsTube is rowSteps for a fillet of tube angle tube: a gap's tube angle is Δs·tube.
+func rowStepsTube(spec blendSpec, tau float64, ss, rho, shift []float64, tube float64) []float64 {
 	n := len(ss) - 1
 	out := make([]float64, n)
 	for j := range out {
 		out[j] = math.Pi
 	}
 	for g := range n {
-		half := (ss[g+1] - ss[g]) * math.Pi / 4
+		half := (ss[g+1] - ss[g]) * tube / 2
 		sag := filletSag(spec, 2*half)
 		near := 2.0
 		if spec.fillet {
