@@ -674,9 +674,12 @@ tolerance argument is the chord.
 | Size | `MeshBody.Bounds`, `MeshBody.Area`, `MeshBody.Volume` |
 | Triangles | `MeshBody.Vertices`, `MeshBody.Triangles` |
 | Position | `MeshBody.LocatePoint`, `MeshBody.DistanceToPoint`, `MeshBody.ClosestPoint` answer exactly for a closed mesh. |
+| Mass | `MeshBody.MassProperties` reads the uniform-density mass, centre and centroidal inertia of a closed, outward-wound mesh, exact up to the rounding of each float. |
 | Section | `MeshBody.Section` cuts a closed mesh with a plane into a `decad.MeshSection`: its outline, and its area and perimeter, exact for the mesh up to their bounds. `SectionOutline.Regions` groups the loops into outer loops with their holes. |
 
 `MeshBody.Volume` is `decad.ErrNotSolid` unless the mesh is closed and wound counter-clockwise seen from outside.
+`MeshBody.MassProperties` counts a region where the mesh crosses itself by winding, as `MeshBody.Volume` does, while
+the point queries read such a region by ray parity.
 
 `decad.RepairMesh` returns a mended copy of a mesh body and a `decad.MeshRepairReport` of what changed. It always drops
 triangles that carry no surface, and `decad.WithMeshWeld`, `decad.WithMeshOrient` and `decad.WithMeshFillHoles` merge

@@ -17,6 +17,7 @@ func (m *MeshBody) Report() MeshReport
 func (m *MeshBody) Bounds() Box
 func (m *MeshBody) Area() (Measurement, error)
 func (m *MeshBody) Volume() (Measurement, error)
+func (m *MeshBody) MassProperties(ctx context.Context, density units.Value) (MassProperties, error) // §15
 func (m *MeshBody) LocatePoint(ctx context.Context, p r3.Vec) (PointLocation, error)
 func (m *MeshBody) DistanceToPoint(ctx context.Context, p r3.Vec) (Measurement, error)
 func (m *MeshBody) ClosestPoint(ctx context.Context, p r3.Vec) (ClosestPoint, error)
@@ -229,3 +230,15 @@ func RefineMesh(ctx context.Context, m *MeshBody, maxEdge units.Value) (*MeshBod
 | R4 | The vertices are not projected back onto the input, so a convex surface shrinks a little and a vertex can leave the input surface by a hair on either side; no distance to the input is proven, and a feature thinner than `edge` can pinch. |
 | R5 | The tests remesh the sphere of the reduction tests (2,208 triangles of uneven shape) at 2 mm and require a closed manifold, a mean edge within a quarter of 2 mm, the spread of edge lengths under a quarter of the mean and under half the input's, over 60 per cent of vertices with six neighbours, a mean square valence distance under 0.3, the volume within 6 per cent and no vertex more than 0.05 mm outside the sphere; coarsen at 6 mm and refine at 0.8 mm; flip edges on a 24-sided bipyramid to a greatest valence of 9; and check the refusals. Dropping the smoothing, the splits, the merges or the flips fails a test each (the flips by the valence distance, 0.17 with them against 0.55 without). |
 
+## 15. Mass properties
+
+`MassProperties(ctx, density)` reads the uniform-density mass, centre and centroidal inertia of the region a closed mesh
+encloses. The root adapter `mesh_body_mass.go` gates and caches; `internal/massmoment` integrates and publishes.
+
+| Decision | Rule |
+|---|---|
+| P1 | The readings are the moments of the triangles' winding field: the exact sums of signed tetrahedra about the bounds centre (`massmoment.HeldMeshIntervals` with a zero occupied-volume difference), shifted to the centre of mass by the parallel-axis theorem. They equal the enclosed region's moments when the mesh does not cross itself. Where it does, a region covered twice counts twice, as `Volume` (M6) counts it, while the point queries (Q2) read it by parity. No crossing audit runs: `SolidFromMesh`'s audit stops at 65,528 triangles. |
+| P2 | Each reading is an exact rational rounded once to a float. Its bound is that rounding alone, and it is `Exact` when the rational is a float. A tensor whose published bounds do not prove it positive definite is `ErrUnsupported`. |
+| P3 | A nil context or mesh is `ErrDegenerate` and a canceled context returns its error. The density passes `massmoment.CheckDensity`, the check `Body.MassProperties` runs: a value of another kind is `ErrUnitKind`, a nonfinite one `ErrNotFinite`, a negative one `ErrNegativeMagnitude` and zero `ErrDegenerate`. A mesh that is not `Closed`, is `Inverted` or has an exact signed volume of zero or less is `ErrNotSolid`. |
+| P4 | The density-free moment intervals are cached on the immutable mesh body after the first success, under a mutex, and every call scales them by its density. A failed integration, a canceled one included, is never cached. Concurrent calls are safe and agree. |
+| P5 | The tests compare closed forms computed in `big.Rat` from the float vertices and the float density (1 g/cm³ is the float 1e-6 kg/mm³): a unit cube and the same cube moved by (1e6, −1e6, 3e5), a tetrahedron by the standard moment formula, two cubes 3 mm apart by the parallel-axis theorem and a cube with an inward-wound cubic cavity. Each value lies within its bound of the oracle and each bound is at most 4 ulp. A block through `export.STL` and `ReadSTL` agrees with `Body.MassProperties` within both bounds. The tests also cover the refusals, 8 concurrent calls and a canceled first call. Dropping the parallel-axis shift fails the tetrahedron. |

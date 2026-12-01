@@ -3349,3 +3349,8 @@
 14	0.00	TestReadSTEPAssemblyReadsManyOccurrencesOfOneProduct
 14	0.00	FuzzReadSTEP
 14	0.00	FuzzReadSTEPAssembly
+14	0.00	TestMeshBodyMassPropertiesClosedForms
+14	0.00	TestMeshBodyMassPropertiesMatchesTheExportedBlock
+14	0.00	TestMeshBodyMassPropertiesRefusals
+14	0.00	TestMeshBodyMassPropertiesConcurrentCallsAgree
+14	0.00	TestMeshBodyMassPropertiesCanceledCallIsNotCached
