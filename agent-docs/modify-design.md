@@ -2130,7 +2130,7 @@ edge takes `(Other, D)`. SX3 already forbids mixing the two picks on one cap in 
 
 | Row | Refused when | Error text |
 |---|---|---|
-| CX1 | a new bevel's `(cap, j)` is already in the record. Defensive only: a bevelled segment leaves no cap–wall edge, and a bevel's own edges fail N5, so no fixture reaches it | `%w: section edge %d of the %s cap "is already chamfered" (modify-reach §8.3.3)` |
+| CX1 | a new bevel's `(cap, j)` is already in the record. Defensive: a bevelled segment leaves no cap–wall edge and a bevel's own edges fail N5, so only a prior bevel with `dc` under N5's 1e-6 mm identification tolerance reaches it; no fixture does | `%w: section edge %d of the %s cap "is already chamfered" (modify-reach §8.3.3)` |
 | CX7 | old plus new bevels exceed 64 | `%w: a convex cap chamfer takes at most 64 bevels; this one holds %d (modify-reach §8.3.3)` |
 | CX2 | some `dc` or `ds` is at or under `1e-9·D` (`D`: diagonal of the section's vertex bounding box) | `%w: a chamfer setback of %.6g mm is "under 1e-9 of the" %.6g mm section (modify-reach SX13)` |
 | CX3 | `max ds(start bevels) + max ds(end bevels) ≥ \|Z1 − Z0\|` (a cap with no bevel adds 0) | `%w: the "chamfer bands reach" %.6g mm along the %.6g mm sweep (modify-reach SX7)` |
