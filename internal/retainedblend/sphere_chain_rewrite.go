@@ -1454,7 +1454,9 @@ func (r *chainRewrite) bandsTrue(ctx context.Context, plan *chainWindows) (float
 			continue
 		}
 		t1 := r.strips[ec.k].grid[ec.col][0]
-		_, lh := r.endLune(i, r.verts[t1], r.verts[ec.baseCorner], r.exactBound[t1], 64*ulp*ch.scale)
+		q := r.verts[ec.baseCorner]
+		_, lh := r.endLune(i, r.verts[t1], q, r.exactBound[t1], circleGap(ch.sphere.Centre, ch.sphere.Radius,
+			ch.ends[i].plane, q))
 		total = proofbound.AbsSumUpper(total, lh)
 	}
 	for k, win := range plan.walls {

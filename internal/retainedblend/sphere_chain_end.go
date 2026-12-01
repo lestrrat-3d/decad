@@ -256,6 +256,47 @@ func (r *chainRewrite) endCircle(i int) (r3.Vec, float64, r3.Vec, bool) {
 	return S.Add(n.Scale(d)), math.Sqrt(R*R - d*d), n, true
 }
 
+// circleFrame is the in-plane frame of an end circle with centre c and unit normal n: ea toward p's projection, and
+// eb = n × ea.
+func circleFrame(c, n, p r3.Vec) (r3.Vec, r3.Vec, bool) {
+	d := p.Sub(c)
+	ea, ok := d.Sub(n.Scale(d.Dot(n))).Normalize()
+	return ea, n.Cross(ea), ok
+}
+
+// circlePoint is the float point at angle gamma on the circle of centre c and radius rho in the frame (ea, eb).
+func circlePoint(c, ea, eb r3.Vec, rho, gamma float64) r3.Vec {
+	return c.Add(ea.Scale(rho * math.Cos(gamma))).Add(eb.Scale(rho * math.Sin(gamma)))
+}
+
+// circleGap bounds from above the distance from the float point q to the exact circle where the plane g meets the
+// sphere of centre S and radius R, in intervals from the tags: with N̂ = g's normal made unit, h = N̂·(q − o) and
+// w = q − N̂·h − C the part of q − C in the plane, C = S + N̂·(N̂·(o − S)) and ρ² = R² − (N̂·(o − S))², the distance
+// is √(h² + (|w| − ρ)²) ≤ |h| + ||w| − ρ|. The float centre, radius and rotation that place a point on the circle
+// round at the scale of |S| and |o − S|, and the radius's error grows by d/ρ as the plane nears tangency, so no
+// fixed multiple of the mesh's scale covers it. It returns +Inf when ρ² or |N| may be zero.
+func circleGap(S r3.Vec, R float64, g spherepipe.Plane, q r3.Vec) float64 {
+	nv, ok := ivecOf(g.Normal).unit()
+	if !ok {
+		return math.Inf(1)
+	}
+	o, sv, qv := ivecOf(g.Origin), ivecOf(S), ivecOf(q)
+	d := ivDot(nv, o.sub(sv))
+	rad := intervaljet.Point(R).Sq().Sub(d.Sq())
+	if !(rad.Lo > 0) {
+		return math.Inf(1)
+	}
+	rho, ok1 := rad.Sqrt()
+	h := ivDot(nv, qv.sub(o))
+	w := qv.sub(nv.scale(h)).sub(sv.add(nv.scale(d)))
+	l, ok2 := ivDot(w, w).Sqrt()
+	gap := l.Sub(rho).Abs()
+	if !ok1 || !ok2 || !(gap >= 0) {
+		return math.Inf(1)
+	}
+	return proofbound.AbsSumUpper(h.Abs(), gap)
+}
+
 // readSphereEndCut reads open end i at window margin factor f: Q_end stands on the end plane's circle beyond
 // T1 ∩ G, the end column's row 0 point, by the angle m_B·f/ρ_G, m_B = r/32 (D6.2), on the side away from V_e; the
 // base's held boundary vertices on the circle strictly between V_e and Q_end are the replaced arc; the wall's held
@@ -274,19 +315,17 @@ func (r *chainRewrite) readSphereEndCut(i int, f float64) (*endCut, error) {
 	}
 	ec := &endCut{k: k, col: col, onLine: map[int]bool{}}
 	c, rho, n, ok := r.endCircle(i)
-	t1 := r.verts[s.grid[col][0]].Sub(c)
-	ea, ok1 := t1.Sub(n.Scale(t1.Dot(n))).Normalize()
+	ea, eb, ok1 := circleFrame(c, n, r.verts[s.grid[col][0]])
 	if !ok || !ok1 {
 		return nil, errSphereChainEnd()
 	}
-	eb := n.Cross(ea)
 	angle := func(p r3.Vec) float64 {
 		d := p.Sub(c)
 		return math.Atan2(d.Dot(eb), d.Dot(ea))
 	}
 	bv := angle(end.corner)
 	gamma := -math.Copysign(r.rho*windowMargin*f/rho, bv)
-	q := c.Add(ea.Scale(rho * math.Cos(gamma))).Add(eb.Scale(rho * math.Sin(gamma)))
+	q := circlePoint(c, ea, eb, rho, gamma)
 	ec.baseCorner = r.vertex(q, r.slack)
 	onCircle := func(v int) bool {
 		p := r.verts[v]
