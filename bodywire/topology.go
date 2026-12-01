@@ -120,7 +120,8 @@ func (f *Face) Kind() decad.SurfaceKind { return f.kind }
 // A nil context or face is [decad.ErrDegenerate] and a canceled context returns its error. A face whose loops are
 // not one of the shapes the reader measures, an unresolved relative angle and a ladder whose arcs' sweeps disagree
 // are [decad.ErrUnsupported]. A reading no float holds is [decad.ErrNotFinite]. A planar area at or below zero is
-// [decad.ErrMalformedMesh], and one that cannot be told from zero is [decad.ErrUnsupported].
+// [decad.ErrMalformedMesh], as is a sphere cap whose circle misses its sphere; a planar area that cannot be told from
+// zero is [decad.ErrUnsupported].
 func (f *Face) Area(ctx context.Context) (decad.Measurement, error) {
 	if f == nil {
 		return decad.Measurement{}, decad.ErrDegenerate

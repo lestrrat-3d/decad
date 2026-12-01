@@ -99,10 +99,13 @@ them; it has zero length for consistent data.
 |---|---|
 | Plane (D3) | `a_L = n̂·V_L` per loop, `n̂` the unit `PLANE` axis, `V_L = ½ Σ w(e)` over its oriented edges: `w(line p→q) = p×q`; `w(arc p→q) = p×c(p) + o×(e − c(p)) + r²Δâ + e×q`, e the arc's end; a reversed edge gives `−w`; `POLY_LOOP` sides are lines. `A = |a_outer| − Σ |a_hole|`. An enclosure at or below zero is `ErrMalformedMesh`; one straddling zero is `ErrUnsupported`. |
 | Cylinder or cone (D4) | `A = |Δ₀|·(r₀ + r₁)/2·√((r₁ − r₀)² + (z₁ − z₀)²)`, a cylinder's r₀ = r₁; a band's Δ₀ is 2π. A band bound whose edges name different circles (centres or radii more than `1e-7·max(1, r)` apart) is `ErrUnsupported`. |
+| Whole sphere (D5) | `A = 4πR²` |
+| Sphere cap (D6) | `A = 2πR·(R − h)`, `h = (o − c)·â`. A height enclosure proven at or beyond R in magnitude is `ErrMalformedMesh` (the circle misses the sphere); one that reaches R is `ErrUnsupported`. |
+| Sphere patch (D7) | `Ω = Σ_k 2·atan2(P̂·(b̂_k×b̂_{k+1}), 1 + P̂·b̂_k + b̂_k·b̂_{k+1} + b̂_{k+1}·P̂)`, `b̂_k` the unit directions from c to the edges' walk-start vertices, `P̂` their normalised sum (I18), signed so Ω > 0; `A = R²Ω`. A term whose (y, x) box meets atan2's cut, or an Ω that cannot be told from zero, is `ErrUnsupported`. |
 | `LINE` (D1) | `|q − p|` |
 | `CIRCLE` (D2) | `|p − c(p)| + r·|Δ| + |e − q|` |
 
-Faces of the other classes (D5–D8) are `ErrUnsupported` for area today.
+Torus faces (D8) are `ErrUnsupported` for area today.
 
 ## STEP assembly import
 

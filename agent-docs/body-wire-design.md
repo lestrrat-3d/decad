@@ -174,11 +174,12 @@ tolerance below its source bound.
 
 The topology tests send a decad box and a drilled plate through `bodywire.Write` and `bodywire.Read`: face and edge
 counts, handles that compare by pointer, exact box areas and lengths, the plate's planar areas against the source's
-and the closed form 1200 − 16π, the bore's 40π, the hole circle's 8π, identical readings across reads and tessellations,
-`TessellateTopology` equal to `Tessellate` at 0.5 and 0.01 mm with every triangle on a face and every edge chain along
-its faces' triangles, read-time refusal of a free-form surface and a dangling point, and the legacy frames with no
-faces. `ReadSTEP` of `export.STEP` output reads the same faces and readings, a faceted STEP product has no faces, a
-surface model is a sheet, and an `export.STEPItems` file is `ErrUnsupported`.
+and the closed form 1200 − 16π, the bore's 40π, the hole circle's 8π, a filleted cube's corner balls at 2π each,
+identical readings across reads and tessellations, `TessellateTopology` equal to `Tessellate` at 0.5 and 0.01 mm with
+every triangle on a face and every edge chain along its faces' triangles, read-time refusal of a free-form surface and
+a dangling point, and the legacy frames with no faces. `ReadSTEP` of `export.STEP` output reads the same faces and
+readings, a faceted STEP product has no faces, a surface model is a sheet, and an `export.STEPItems` file is
+`ErrUnsupported`.
 
 ## Required expansion
 

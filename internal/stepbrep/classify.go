@@ -824,9 +824,19 @@ func relativeSweep(u, v, axis ratVec3) (proofbound.RatInterval, error) {
 	return sweepFromBox(y, x)
 }
 
-// sweepFromBox is π plus the hull of Atan2Interval at the corners of the box y × x, refusing a box that meets the cut
-// ray {y = 0, x ≤ 0}.
+// sweepFromBox is π plus atan2Box(y, x): the hull of Atan2Interval at the corners of the box y × x, refusing a box
+// that meets the cut ray {y = 0, x ≤ 0}.
 func sweepFromBox(y, x proofbound.RatInterval) (proofbound.RatInterval, error) {
+	angle, err := atan2Box(y, x)
+	if err != nil {
+		return proofbound.RatInterval{}, err
+	}
+	return proofbound.IntervalAdd(proofbound.Interval(proofbound.PiLower, proofbound.PiUpper), angle), nil
+}
+
+// atan2Box encloses atan2(y, x) over the box y × x by its corners, refusing a box that meets atan2's cut ray
+// {y = 0, x ≤ 0}, where the corners would lie on both sides of the cut.
+func atan2Box(y, x proofbound.RatInterval) (proofbound.RatInterval, error) {
 	if y.Lo.Sign() <= 0 && y.Hi.Sign() >= 0 && x.Lo.Sign() <= 0 {
 		return proofbound.RatInterval{}, fmt.Errorf("%w: a relative angle lies on its cut", decaderr.ErrUnsupported)
 	}
@@ -842,5 +852,5 @@ func sweepFromBox(y, x proofbound.RatInterval) (proofbound.RatInterval, error) {
 			}
 		}
 	}
-	return proofbound.IntervalAdd(proofbound.Interval(proofbound.PiLower, proofbound.PiUpper), proofbound.Interval(lo, hi)), nil
+	return proofbound.Interval(lo, hi), nil
 }

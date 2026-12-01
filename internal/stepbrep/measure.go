@@ -13,8 +13,9 @@ import (
 // FaceArea encloses the area of t.Faces[face] as agent-docs/format-io-design.md "Received faces and edges" defines
 // it, in square millimetres: a closed form of the received geometry, bounded only by arithmetic rounding. A face
 // Classify refuses, a relative angle on its cut and a face kind not yet measured are decaderr.ErrUnsupported. A
-// planar enclosure entirely at or below zero is ErrMalformed and one straddling zero decaderr.ErrUnsupported. A
-// canceled context returns its error.
+// planar enclosure entirely at or below zero, and a cap circle proven to miss its sphere, are ErrMalformed; a planar
+// enclosure straddling zero, and a cap circle that cannot be told from its sphere's pole, are decaderr.ErrUnsupported.
+// A canceled context returns its error.
 func FaceArea(ctx context.Context, m *stepread.Model, t Topology, face int) (proofbound.RatInterval, error) {
 	if ctx == nil {
 		return proofbound.RatInterval{}, fmt.Errorf("%w: nil context", decaderr.ErrDegenerate)
@@ -36,6 +37,8 @@ func FaceArea(ctx context.Context, m *stepread.Model, t Topology, face int) (pro
 		area, err = g.planeArea(m.Entities[t.Faces[face].Entity], class)
 	case ShapeBand, ShapeLadder:
 		area, err = g.wallArea(m.Entities[t.Faces[face].Entity], class)
+	case ShapeWholeSphere, ShapeSphereCap, ShapeSpherePatch:
+		area, err = g.sphereArea(m.Entities[t.Faces[face].Entity], class)
 	default:
 		return proofbound.RatInterval{}, fmt.Errorf("%w: the area of a %s face is not measured", decaderr.ErrUnsupported, shapeName(class.Shape))
 	}
