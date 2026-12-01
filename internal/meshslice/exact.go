@@ -189,6 +189,7 @@ func (s *exactSlicer) readings(ctx context.Context, chains [][]edgeKey) (Exact, 
 	steps := 0
 	for _, keys := range chains {
 		points := make([]r3.Vec, len(keys))
+		var from exactCut
 		for i, k := range keys {
 			if steps%4096 == 0 {
 				if err := ctx.Err(); err != nil {
@@ -196,7 +197,10 @@ func (s *exactSlicer) readings(ctx context.Context, chains [][]edgeKey) (Exact, 
 				}
 			}
 			steps++
-			from, to := s.cut(k), s.cut(keys[(i+1)%len(keys)])
+			if i == 0 {
+				from = s.cut(k)
+			}
+			to := s.cut(keys[(i+1)%len(keys)])
 			// One rounding of the exact coordinate q/w, never shifted/w
 			// plus origin, which would round twice.
 			qx, qy, qz := from.q[0], from.q[1], from.q[2]
@@ -209,6 +213,7 @@ func (s *exactSlicer) readings(ctx context.Context, chains [][]edgeKey) (Exact, 
 			if err := addLengthTerm(&perimeterLow, &perimeterHigh, from, to, den); err != nil {
 				return Exact{}, err
 			}
+			from = to
 		}
 		out.Outlines = append(out.Outlines, Outline{Points: points})
 	}
@@ -248,11 +253,12 @@ func addLengthTerm(low, high *proofarith.DyAcc, from, to exactCut, den proofarit
 	if square.IsZero() {
 		return nil
 	}
-	rootLow, err := lift(proofarith.DySqrtDown(square))
+	rootDown, rootUp := proofarith.DySqrtBounds(square)
+	rootLow, err := lift(rootDown)
 	if err != nil {
 		return err
 	}
-	rootHigh, err := lift(proofarith.DySqrtUp(square))
+	rootHigh, err := lift(rootUp)
 	if err != nil {
 		return err
 	}
