@@ -449,14 +449,10 @@ func BandArea(ctx context.Context, s Surface, from, to Curve, u0, u1 intervaljet
 			if !ok {
 				return refuseBand()
 			}
-			// The lower end over the inner station range at an end cell.
-			ia, ib := ca, cb
-			if k == 0 {
-				ia = u0.Hi
-			}
-			if k == n-1 {
-				ib = u1.Lo
-			}
+			// The lower end over the cell clipped to the inner station range
+			// [u0.Hi, u1.Lo]: an end enclosure may reach past the first or
+			// last cell.
+			ia, ib := max(ca, u0.Hi), min(cb, u1.Lo)
 			switch {
 			case ia == ca && ib == cb:
 			case ib > ia:

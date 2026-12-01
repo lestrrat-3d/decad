@@ -455,7 +455,8 @@ func Prove(ctx context.Context, m Member, g Grid, want int, held func(k, j int) 
 			return Proof{}, refuseHalfTurn()
 		}
 	}
-	if g.End != nil && (len(g.End.U) != mr+1 || g.Stations[n].Lo != g.End.Last || g.Stations[n].Hi != g.End.Last) {
+	if g.End != nil && (len(g.End.U) != mr+1 || len(g.End.pieces) != mr || len(g.End.gapHi) != mr ||
+		g.Stations[n].Lo != g.End.Last || g.Stations[n].Hi != g.End.Last) {
 		return Proof{}, m.cellError(n, 0, false)
 	}
 	outer := func(k int) (float64, float64) { return g.Stations[k].Lo, g.Stations[k+1].Hi }
@@ -522,14 +523,14 @@ func Prove(ctx context.Context, m Member, g Grid, want int, held func(k, j int) 
 }
 
 // proveEnd proves the end cells over the covering rectangle
-// [Last, End.hi] × [t_j, t_{j+1}] and adds their area: per end-curve piece,
+// [Last, gapHi[j]] × [t_j, t_{j+1}] of each row gap and adds their area: per end-curve piece,
 // the density over [Last, Θ.Hi] × piece times [Θ.Lo − Last, Θ.Hi − Last]
 // times the piece's width in t (D4.6).
 func (m Member) proveEnd(g Grid, want int, p *Proof) error {
 	end, rows := g.End, g.Rows
 	k := len(g.Stations)
 	for j := range len(rows) - 1 {
-		res, ok := m.proveRange(end.Last, end.hi, rows[j], rows[j+1], want, true)
+		res, ok := m.proveRange(end.Last, end.gapHi[j], rows[j], rows[j+1], want, true)
 		if !ok || res.failed != 0 {
 			return m.cellError(k, res.failed, ok)
 		}

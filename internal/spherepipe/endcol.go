@@ -20,10 +20,11 @@ type EndColumn struct {
 	Last   float64                // the last regular station, before every root
 
 	// pieces[j] splits row gap j along t; each piece holds an enclosure Θ
-	// of the end curve's station over it. hi is the covering rectangle's far
-	// station: the largest of every U.Hi and every piece's Θ.Hi.
+	// of the end curve's station over it. gapHi[j] is the far station of row
+	// gap j's covering rectangle: the largest of U[j].Hi, U[j+1].Hi and every
+	// piece's Θ.Hi in the gap.
 	pieces [][]endPiece
-	hi     float64
+	gapHi  []float64
 }
 
 type endPiece struct {
@@ -276,11 +277,9 @@ func (col *EndColumn) rootAt(e endPlane, t, far float64, near int) (intervaljet.
 func (col *EndColumn) chord(e endPlane, rows []float64, near int, far, tau float64) error {
 	for p := 4; p <= maxEndPieces; p *= 2 {
 		pieces := make([][]endPiece, len(rows)-1)
-		worst, hi := 0.0, col.U[0].Hi
-		for _, u := range col.U {
-			hi = max(hi, u.Hi)
-		}
+		worst, gapHi := 0.0, make([]float64, len(rows)-1)
 		for j := range len(rows) - 1 {
+			gapHi[j] = max(col.U[j].Hi, col.U[j+1].Hi)
 			ends := make([]intervaljet.Interval, p+1)
 			for i := range p + 1 {
 				r, ok := col.rootAt(e, splitPoint(rows[j], rows[j+1], i, p), far, near)
@@ -307,10 +306,10 @@ func (col *EndColumn) chord(e endPlane, rows []float64, near int, far, tau float
 				}
 				worst = max(worst, boxChordDistance(f, col.Points[j], col.Points[j+1]))
 				pieces[j][i] = endPiece{t0: t0, t1: t1, theta: theta}
-				hi = max(hi, b)
+				gapHi[j] = max(gapHi[j], b)
 			}
 		}
-		col.Chord, col.pieces, col.hi = worst, pieces, hi
+		col.Chord, col.pieces, col.gapHi = worst, pieces, gapHi
 		if worst <= tau {
 			break
 		}
@@ -341,7 +340,9 @@ func boxChordDistance(f ivec, a, b r3.Vec) float64 {
 		if dd > 0 {
 			s = min(1, max(0, corner.Sub(a).Dot(d)/dd))
 		}
-		foot := ipt(a).add(ipt(d).scale(intervaljet.Point(s)))
+		// The foot a + s·(b − a) is exactly on the segment for the float s;
+		// b − a is taken in intervals, since its float image is rounded.
+		foot := ipt(a).add(ipt(b).sub(ipt(a)).scale(intervaljet.Point(s)))
 		gap := ipt(corner).sub(foot)
 		dist, ok := gap.dot(gap).Sqrt()
 		if !ok {
@@ -352,12 +353,13 @@ func boxChordDistance(f ivec, a, b r3.Vec) float64 {
 	return worst
 }
 
-// transversal checks D4.6's transversality over [Last, hi] × each row gap.
+// transversal checks D4.6's transversality over each row gap's covering
+// rectangle [Last, gapHi[j]] × [t_j, t_{j+1}].
 func (col *EndColumn) transversal(e endPlane, rows []float64, near int) bool {
 	for j := range len(rows) - 1 {
 		passed := false
 		for q := 1; q <= maxSplit && !passed; q *= 2 {
-			passed = col.transversalSplit(e, rows[j], rows[j+1], near, q)
+			passed = col.transversalSplit(e, col.gapHi[j], rows[j], rows[j+1], near, q)
 		}
 		if !passed {
 			return false
@@ -368,9 +370,9 @@ func (col *EndColumn) transversal(e endPlane, rows []float64, near int) bool {
 
 // transversalSplit splits [Last, hi] × [t0, t1] q × q and requires every
 // piece to cross firmly toward the far side.
-func (col *EndColumn) transversalSplit(e endPlane, t0, t1 float64, near, q int) bool {
+func (col *EndColumn) transversalSplit(e endPlane, hi, t0, t1 float64, near, q int) bool {
 	for a := range q {
-		U := intervaljet.Interval{Lo: splitPoint(col.Last, col.hi, a, q), Hi: splitPoint(col.Last, col.hi, a+1, q)}
+		U := intervaljet.Interval{Lo: splitPoint(col.Last, hi, a, q), Hi: splitPoint(col.Last, hi, a+1, q)}
 		base, ok := e.m.makeBase(U)
 		if !ok {
 			return false
