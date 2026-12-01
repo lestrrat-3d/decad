@@ -117,6 +117,23 @@ func (s memberStrip) endChord() float64 {
 	return c
 }
 
+// endEps bounds from above, at the member's end columns, the distance from each part of the held surface to the
+// exact one and back (Claim F′, "Ends"), zero for a member with none. Between a column's end edge, the chord between
+// two rows' end points, and the end curve on G, the exact surface is a sliver of the pipe where the end curve bulges
+// past the edge's parameter chord, and the held one a sliver of a fan triangle where it falls short. A pipe point of
+// the sliver lies within Sliver of the end curve's point at its row parameter, which lies within Chord of the end
+// edge; a held point lies within the strip's proven chord of the pipe at its parameters, which lies within Sliver of
+// the end curve. G's rebuilt facets past the end curve lie within Chord of it.
+func (s memberStrip) endEps() float64 {
+	c := 0.0
+	for _, col := range []*spherepipe.EndColumn{s.start, s.end} {
+		if col != nil {
+			c = max(c, proofbound.AbsSumUpper(max(col.Chord, s.proof.Chord), col.Sliver))
+		}
+	}
+	return c
+}
+
 // chainRewrite is one chain's rewrite in progress.
 type chainRewrite struct {
 	*work
@@ -1294,10 +1311,10 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 		}
 	}
 	// Every new vertex takes the largest bound of the pieces it may border; an end column's points also the
-	// end curve's chord.
+	// end curve's chord and the pipe's sliver past the end edge (endEps).
 	eps := proofbound.AbsSumUpper(max(r.epsStrip, plan.epsBands), r.slack)
 	for _, s := range r.strips {
-		eps = max(eps, proofbound.AbsSumUpper(s.endChord(), r.slack))
+		eps = max(eps, proofbound.AbsSumUpper(s.endEps(), r.slack))
 	}
 	for v := len(fp.Verts); v < len(r.verts); v++ {
 		r.beta[v] = max(r.beta[v], eps)
@@ -1341,9 +1358,8 @@ func refuseEndQuad() error {
 
 // areas encloses the exact area change (D6.7): the blend added, each member's base patch between its edge and its
 // contact T1 and its wall patch between the edge and T2 removed, up to its junctions or, at an open end, to the
-// end column's roots on rows 0 and m. At each open end the base patch's great-circle end V_e → T1 ∩ G gives way to
-// the end plane's circle, a lune off the patch when the base's centre lies on the chain's side of G and onto it
-// otherwise, and the end plane gains its cap. It also returns the upper bound of the blend's exact area.
+// end column's roots on rows 0 and m, and each open end's lune and cap (endChange). It also returns the upper bound
+// of the blend's exact area.
 func (r *chainRewrite) areas(ctx context.Context, plan *chainWindows) (float64, float64, float64, error) {
 	ch := r.ch
 	mr := len(r.rows) - 1
@@ -1378,22 +1394,11 @@ func (r *chainRewrite) areas(ctx context.Context, plan *chainWindows) (float64, 
 		if end == nil {
 			continue
 		}
-		ec := plan.ends[i]
-		t1 := r.strips[ec.k].grid[ec.col][0]
-		_, cornerErr, ok := r.endRoot(ec.k, i)
-		if !ok {
-			return 0, 0, 0, errWindow(r.faceIndex[ch.base])
+		el, eh, err := r.endChange(plan, i)
+		if err != nil {
+			return 0, 0, 0, err
 		}
-		ll, lh := r.endLune(i, end.corner, r.verts[t1], cornerErr, r.exactBound[t1])
-		n, _ := end.plane.Normal.Normalize()
-		if n.Dot(ch.sphere.Centre.Sub(end.plane.Origin)) < 0 {
-			// The base's centre lies on the chain's side: the patch overcounts the base's loss by the lune.
-			lo, hi = intervaljet.Down(lo+ll), intervaljet.Up(hi+lh)
-		} else {
-			lo, hi = intervaljet.Down(lo-lh), intervaljet.Up(hi-ll)
-		}
-		cl, ch2, _ := r.endCap(plan, i)
-		lo, hi = intervaljet.Down(lo+cl), intervaljet.Up(hi+ch2)
+		lo, hi = intervaljet.Down(lo+el), intervaljet.Up(hi+eh)
 	}
 	return lo, hi, blendHi, nil
 }
@@ -1451,6 +1456,14 @@ func (r *chainRewrite) bandsTrue(ctx context.Context, plan *chainWindows) (float
 	}
 	for i, ec := range plan.ends {
 		if ec == nil {
+			continue
+		}
+		// G through the base's centre meets it in a great circle, which the patch's end follows: no lune.
+		side, ok := r.endSide(i)
+		if !ok {
+			return 0, bandRefusal(ctx, base.face)
+		}
+		if side == 0 {
 			continue
 		}
 		t1 := r.strips[ec.k].grid[ec.col][0]

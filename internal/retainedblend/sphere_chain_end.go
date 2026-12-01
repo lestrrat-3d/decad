@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/spherepipe"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -616,14 +617,68 @@ func boxGap(p r3.Vec, b ivec) float64 {
 	return intervaljet.Up(math.Sqrt(s))
 }
 
-// endCap encloses open end i's cap area (D6.7's A_cap): the polygon V_e, T2 ∩ G, the end column's points from row
-// m to row 0 (T1 ∩ G) in G, less the circular segment between the chord T1 ∩ G → V_e and the arc of G ∩ base,
-// (ρ_G²/2)·(β_G − sin β_G). The true end curve between rows lies within the column's Chord of the chords between
-// its points; each point lies within the member's Sample of the exact root it stands for, and the float corner
-// within endRoot's distance of the exact one. The cap's exact boundary therefore lies within off = Chord + Sample +
-// that distance of the polygon's, and the area moves by at most off times the polygon's perimeter, plus the
-// segment's change as its two ends move by off along the circle. Float rounding takes a 64-ulp charge of the
-// polygon's products. It also returns the polygon's held area.
+// endSide is the exact sign of n_G·(o_G − S) for open end i's plane G and the base's centre S, from the tags in
+// dyadic arithmetic: +1 when S lies on the chain's side of G (behind its outward normal), −1 when it lies beyond and
+// 0 when G passes through it. ok is false for a non-finite tag.
+func (r *chainRewrite) endSide(i int) (int, bool) {
+	g, S := r.ch.ends[i].plane, r.ch.sphere.Centre
+	if !proofbound.FiniteVec(g.Normal) || !proofbound.FiniteVec(g.Origin) || !proofbound.FiniteVec(S) {
+		return 0, false
+	}
+	return proofarith.DvDot(proofarith.DyVec(g.Normal), proofbound.HeldDelta(g.Origin, S)).Sign(), true
+}
+
+// endChange encloses open end i's part of the exact area change (D6.7): the lune between the base patch's
+// great-circle end V_e → T1 ∩ G and the arc of G ∩ base, added when the base's centre lies on the chain's side of G
+// (the patch overcounts the base's loss by it), subtracted when it lies beyond and nothing when G passes through
+// it, where G ∩ base is a great circle and the patch's end follows it; plus the cap G gains.
+func (r *chainRewrite) endChange(plan *chainWindows, i int) (float64, float64, error) {
+	ch := r.ch
+	end := ch.ends[i]
+	ec := plan.ends[i]
+	t1 := r.strips[ec.k].grid[ec.col][0]
+	_, cornerErr, ok := r.endRoot(ec.k, i)
+	side, okS := r.endSide(i)
+	if !ok || !okS {
+		return 0, 0, errWindow(r.faceIndex[ch.base])
+	}
+	lo, hi := 0.0, 0.0
+	if side != 0 {
+		ll, lh := r.endLune(i, end.corner, r.verts[t1], cornerErr, r.exactBound[t1])
+		lo, hi = ll, lh
+		if side < 0 {
+			lo, hi = -lh, -ll
+		}
+	}
+	cl, chi, _ := r.endCap(plan, i)
+	return intervaljet.Down(lo + cl), intervaljet.Up(hi + chi), nil
+}
+
+// endCap encloses open end i's cap area (D6.7's A_cap) and returns the float polygon P's area, the held outline of
+// the cap's facets: V_e, T2 ∩ G and the end column's points from row m to row 0 (T1 ∩ G).
+//
+// The exact cap C is bounded by the generator G ∩ wall from the exact corner V_e to row m's root X_m, the end curve
+// back through the rows' roots to X_0 and the arc of G ∩ base from X_0 to V_e. Its boundary is a simple closed curve,
+// so A(C) = σ·∮ ½·x × dx about G's normal, σ = ±1 its orientation, and the integral splits along any decomposition of
+// the boundary into the exact polygon P* = (V_e, X_m, …, X_0) and loops over its edges:
+//   - Each vertex of P* lies within e of P's, its projection into G too: the corner within endRoot's distance, a root
+//     within the member's Sample (an end point is fan column Fan's held vertex). Moving vertex p_k by a_k changes
+//     ½·Σ p_k × p_{k+1} by exactly ½·Σ a_k × (p_{k+1} − p_{k−1}) + ½·Σ a_k × a_{k+1}, so |S(P*) − S(P)| ≤
+//     e·perimeter(P) + n·e²/2 over P's n vertices.
+//   - Row gap j's loop runs along the end curve from X_{j+1} to X_j and back along the chord. With x along P's chord
+//     d_j = P_{j+1} − P_j and y off its line, its signed area is −∮ y·dx: on the curve |y| ≤ Chord (EndColumn's) and
+//     ∫|dx| is at most the curve's length (EndColumn.Length), and on the exact chord |y| ≤ Sample over a run of at
+//     most |d_j| + 2·Sample. So it is at most Chord·Length_j + Sample·(|d_j| + 2·Sample) in size, whatever the
+//     curve's shape.
+//   - The arc's loop with the chord X_0 → V_e bounds the circular segment, which lies outside C (the cap lies outside
+//     the ball), so it adds −σ times the segment's area. For the exact radius ρ_G and chord length ℓ, the shorter
+//     arc's segment has area A(ρ, ℓ) = ρ²·atan2(ℓ/2, h) − (ℓ/2)·h, h = √(ρ² − ℓ²/4), which grows with ℓ and falls
+//     with ρ (∂A/∂ℓ = ρ·sin²(β/2)/cos(β/2) and ∂A/∂ρ = 2ρ·(β/2 − tan(β/2)) for the arc's angle β). ρ is enclosed
+//     from the tags (circleGap's reading), and ℓ lies within the corner's error plus Sample of |P_0 − V_e|.
+//
+// So A(C) lies within the vertex and loop terms of |S(P)| − A: where S(P*) has the sign of −σ, the loop terms exceed
+// |S(P*)| and the lower end is 0. S(P) is enclosed in intervals about the float corner with G's normal made unit,
+// and atan2 is charged 8 ulp. It returns +Inf for the upper end when an enclosure does not form.
 func (r *chainRewrite) endCap(plan *chainWindows, i int) (float64, float64, float64) {
 	ec := plan.ends[i]
 	end := r.ch.ends[i]
@@ -632,12 +687,8 @@ func (r *chainRewrite) endCap(plan *chainWindows, i int) (float64, float64, floa
 	if i == 0 {
 		col = s.start
 	}
-	c, rho, n, ok := r.endCircle(i)
+	c, _, n, ok := r.endCircle(i)
 	if !ok {
-		return 0, math.Inf(1), math.Inf(1)
-	}
-	_, cornerErr, okR := r.endRoot(ec.k, i)
-	if !okR {
 		return 0, math.Inf(1), math.Inf(1)
 	}
 	mr := len(r.rows) - 1
@@ -645,30 +696,72 @@ func (r *chainRewrite) endCap(plan *chainWindows, i int) (float64, float64, floa
 	for j := mr; j >= 0; j-- {
 		pts = append(pts, col.Points[j])
 	}
-	area, prod, length := 0.0, 0.0, 0.0
+	area := 0.0
 	for j, p := range pts {
 		q := pts[(j+1)%len(pts)]
 		area += p.Sub(c).Cross(q.Sub(c)).Dot(n) / 2
-		prod = proofbound.AbsSumUpper(prod, proofbound.ProductUpper(p.Sub(c).Len(), q.Sub(c).Len()))
-		length = proofbound.AbsSumUpper(length, q.Sub(p).Len())
 	}
 	poly := math.Abs(area)
-	u, v := col.Points[0].Sub(c), end.corner.Sub(c)
-	beta := math.Atan2(u.Cross(v).Len(), u.Dot(v))
-	segment := rho * rho / 2 * (beta - math.Sin(beta))
-	off := proofbound.AbsSumUpper(col.Chord, s.proof.Sample, cornerErr)
-	// The segment's angle moves by at most turn = 2·off/(ρ_G − 2·off), and its area by ρ_G²/2·(1 − cos β′) per unit
-	// of it, 1 − cos β′ ≤ (1 − cos β) + β·turn + turn² over the moved angles. The closing chord's share of the
-	// perimeter charge already exceeds it; it stays as a conservative term.
-	turn := proofbound.DivUpper(2*off, (rho-2*off)*(1-0x1p-50))
-	if !(rho > 2*off) {
+	_, cornerErr, okR := r.endRoot(ec.k, i)
+	nv, okN := ivecOf(end.plane.Normal).unit()
+	S, R := r.ch.sphere.Centre, r.ch.sphere.Radius
+	if !okR || !okN || len(col.Length) != mr || !proofbound.AllFinite(pts) {
 		return 0, math.Inf(1), poly
 	}
-	slope := proofbound.AbsSumUpper(1-math.Cos(beta), proofbound.ProductUpper(beta, turn),
-		proofbound.ProductUpper(turn, turn), 64*ulp)
-	segShift := proofbound.ProductUpper(proofbound.ProductUpper(rho*rho/2, slope), turn)
-	widen := proofbound.AbsSumUpper(proofbound.ProductUpper(off, length), segShift,
-		proofbound.ProductUpper(64*ulp, proofbound.AbsSumUpper(prod, rho*rho)))
-	val := poly - segment
-	return max(0, intervaljet.Down(val-widen)), intervaljet.Up(val + widen), poly
+	// The polygon's signed area and perimeter.
+	var signed intervaljet.Interval
+	perimeter := 0.0
+	at := ivecOf(end.corner)
+	for j, p := range pts {
+		q := pts[(j+1)%len(pts)]
+		signed = signed.Add(ivDot(ivecOf(p).sub(at).cross(ivecOf(q).sub(at)), nv))
+		perimeter = proofbound.AbsSumUpper(perimeter, proofbound.DvLenUpper(proofbound.HeldDelta(q, p)))
+	}
+	signed = signed.Mul(intervaljet.Point(0.5))
+	absLo := 0.0
+	if signed.Lo > 0 || signed.Hi < 0 {
+		absLo = min(math.Abs(signed.Lo), math.Abs(signed.Hi))
+	}
+	e := max(s.proof.Sample, cornerErr)
+	vertex := proofbound.AbsSumUpper(proofbound.ProductUpper(e, perimeter),
+		proofbound.ProductUpper(float64(len(pts))/2, proofbound.ProductUpper(e, e)))
+	loops := 0.0
+	for j := range mr {
+		run := proofbound.AbsSumUpper(proofbound.DvLenUpper(proofbound.HeldDelta(col.Points[j+1], col.Points[j])),
+			2*s.proof.Sample)
+		loops = proofbound.AbsSumUpper(loops, proofbound.ProductUpper(col.Chord, col.Length[j]),
+			proofbound.ProductUpper(s.proof.Sample, run))
+	}
+	// The segment between the exact chord X_0 → V_e and the arc.
+	d := ivDot(nv, ivecOf(end.plane.Origin).sub(ivecOf(S)))
+	rho, okP := intervaljet.Point(R).Sq().Sub(d.Sq()).Sqrt()
+	chord, okC := ivDot(ivecOf(col.Points[0]).sub(at), ivecOf(col.Points[0]).sub(at)).Sqrt()
+	shift := proofbound.AbsSumUpper(s.proof.Sample, cornerErr)
+	segLo, okL := capSegment(rho.Hi, max(0, intervaljet.Down(chord.Lo-shift)))
+	segHi, okH := capSegment(rho.Lo, proofbound.AbsSumUpper(chord.Hi, shift))
+	if !okP || !okC || !okL || !okH || !(rho.Lo > 0) {
+		return 0, math.Inf(1), poly
+	}
+	widen := proofbound.AbsSumUpper(vertex, loops)
+	lo := max(0, intervaljet.Down(absLo-proofbound.AbsSumUpper(widen, segHi.Hi)))
+	hi := intervaljet.Up(proofbound.AbsSumUpper(signed.Abs(), widen) - segLo.Lo)
+	if proofbound.IsNonFinite(hi) || math.IsNaN(lo) {
+		return 0, math.Inf(1), poly
+	}
+	return lo, hi, poly
+}
+
+// capSegment encloses A(ρ, ℓ) = ρ²·atan2(ℓ/2, h) − (ℓ/2)·h, h = √(ρ² − ℓ²/4), the area of the circular segment of
+// radius ρ under a chord of length ℓ on the shorter arc, for the floats ρ and ℓ: h in intervals, and atan2, which
+// falls with h, within 4 ulp of its value, charged 8. ok is false when ℓ/2 may reach ρ.
+func capSegment(rho, l float64) (intervaljet.Interval, bool) {
+	half := l / 2
+	q := intervaljet.Point(rho).Sq().Sub(intervaljet.Point(half).Sq())
+	h, ok := q.Sqrt()
+	if !ok || !(q.Lo > 0) || !(half >= 0) {
+		return intervaljet.Interval{}, false
+	}
+	a := intervaljet.Interval{Lo: intervaljet.Down(math.Atan2(half, h.Hi) * (1 - 0x1p-49)),
+		Hi: intervaljet.Up(math.Atan2(half, h.Lo) * (1 + 0x1p-49))}
+	return intervaljet.Point(rho).Sq().Mul(a).Sub(intervaljet.Point(half).Mul(h)), true
 }

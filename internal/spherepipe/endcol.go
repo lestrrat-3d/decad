@@ -18,6 +18,12 @@ type EndColumn struct {
 	U      []intervaljet.Interval // per row, the enclosure of the root θ*_j as a station parameter
 	Points []r3.Vec               // per row, the float end point, on the plane within rounding
 	Chord  float64                // the end curve's largest distance from its chords between rows
+	// Length[j] bounds from above the end curve's length between rows j and j + 1.
+	Length []float64
+	// Sliver bounds from above the distance from a pipe point between the end edge's parameter chord and the end
+	// curve, F(u, t) with u between the chord's parameter and θ*(t), to the end curve's point X(t) at the same row
+	// parameter.
+	Sliver float64
 	// Last is the last regular station, before every root: the grid's last station, or its first for a column
 	// before the grid (Before).
 	Last float64
@@ -78,6 +84,8 @@ func (c EndColumn) fanWidth(j int) float64 {
 type endPiece struct {
 	t0, t1 float64
 	theta  intervaljet.Interval
+	// at0 and at1 are the root enclosures at t0 and t1.
+	at0, at1 intervaljet.Interval
 }
 
 // minSine is the smallest sine of the angle at which a row may cross its end
@@ -393,7 +401,8 @@ func (e endPlane) bisect(in, out float64, T intervaljet.Interval, near int) inte
 // into p = 4, 8, … 64 pieces along t until its chord bound is at most tau,
 // else the reached bound is published. Over each row gap's covering rectangle from Last to far[j],
 // the farthest of the gap's two roots and its pieces, ∂g/∂u must exclude zero
-// with |∂g/∂u| ≥ minSine·|F_u|.
+// with |∂g/∂u| ≥ minSine·|F_u|. The pieces then bound the end curve's length per row gap and the pipe's reach past
+// the end edge's parameter chord (curveBounds).
 func (m Member) EndColumn(g Plane, rows []float64, from intervaljet.Interval, tau float64, doubling int,
 	before bool) (EndColumn, error) {
 	if len(rows) < 2 || !from.FiniteOrdered() || !(tau > 0) || doubling < 0 || !finiteVec(g.Normal) ||
@@ -466,10 +475,93 @@ func (m Member) EndColumn(g Plane, rows []float64, from intervaljet.Interval, ta
 	if err := col.chord(e, rows, near, farTrial, tau); err != nil {
 		return EndColumn{}, err
 	}
-	if !col.transversal(e, rows, near) {
+	if !col.transversal(e, rows, near) || !col.curveBounds(e, rows) {
 		return EndColumn{}, refuseGrazing()
 	}
 	return col, nil
+}
+
+// curveBounds sets Length and Sliver from the end curve's pieces. Over a piece [t0, t1] with root enclosure Θ, the
+// end curve X(t) = F(θ*(t), t) has X′ = F_t + F_u·θ*′ with θ*′ = −g_t/g_u and θ*(t) in Θ, so |X′| is at most the
+// enclosure of |F_t − F_u·(g_t/g_u)| over Θ × [t0, t1], g_u excluding zero there (transversal), and the curve's
+// length over the piece at most that times t1 − t0.
+//
+// The end edge's parameter chord ℓ(t) runs from a point of U[j] at t_j to one of U[j+1] at t_{j+1}, so its slope
+// lies in (U[j+1] − U[j])/(t_{j+1} − t_j) and its value at t in U[j] + (U[j+1] − U[j])·(t − t_j)/(t_{j+1} − t_j).
+// δ(t) = θ*(t) − ℓ(t) is enclosed at t0 and t1 from the roots there, and its slope over the piece by θ*′'s
+// enclosure less ℓ's, so |δ| ≤ min(|δ(t0)|, |δ(t1)|) + (t1 − t0)·|δ′| = D over the piece. A pipe point F(u, t) with
+// u between ℓ(t) and θ*(t) lies within |F_u|·D of X(t), F_u enclosed over the hull of Θ and ℓ's values. It returns
+// false when an enclosure does not form.
+func (col *EndColumn) curveBounds(e endPlane, rows []float64) bool {
+	norm := func(v [3]intervaljet.Interval) (float64, bool) {
+		s, ok := v[0].Sq().Add(v[1].Sq()).Add(v[2].Sq()).Sqrt()
+		return s.Hi, ok && s.FiniteOrdered()
+	}
+	col.Length = make([]float64, len(rows)-1)
+	col.Sliver = 0
+	for j, pieces := range col.pieces {
+		span := intervaljet.Interval{Lo: intervaljet.Down(rows[j+1] - rows[j]), Hi: intervaljet.Up(rows[j+1] - rows[j])}
+		rise := col.U[j+1].Sub(col.U[j])
+		chordSlope, ok := rise.Div(span)
+		if !ok {
+			return false
+		}
+		chordAt := func(t float64) (intervaljet.Interval, bool) {
+			frac, ok := intervaljet.Interval{Lo: intervaljet.Down(t - rows[j]), Hi: intervaljet.Up(t - rows[j])}.Div(span)
+			return col.U[j].Add(rise.Mul(frac)), ok
+		}
+		for _, pc := range pieces {
+			T := intervaljet.Interval{Lo: pc.t0, Hi: pc.t1}
+			base, ok := e.m.makeBase1(pc.theta)
+			if !ok {
+				return false
+			}
+			f, _, ok := e.m.evalBase1(base, T)
+			if !ok {
+				return false
+			}
+			var gu, gt intervaljet.Interval
+			for i := range 3 {
+				gu = gu.Add(f[i].A.Mul(e.n[i]))
+				gt = gt.Add(f[i].B.Mul(e.n[i]))
+			}
+			slope, ok := gt.Div(gu)
+			if !ok {
+				return false
+			}
+			var dx [3]intervaljet.Interval
+			for i := range 3 {
+				dx[i] = f[i].B.Sub(f[i].A.Mul(slope))
+			}
+			speed, ok := norm(dx)
+			if !ok {
+				return false
+			}
+			width := intervaljet.Up(pc.t1 - pc.t0)
+			col.Length[j] = intervaljet.Up(col.Length[j] + intervaljet.Up(speed*width))
+			l0, ok0 := chordAt(pc.t0)
+			l1, ok1 := chordAt(pc.t1)
+			if !ok0 || !ok1 {
+				return false
+			}
+			d := intervaljet.Up(min(pc.at0.Sub(l0).Abs(), pc.at1.Sub(l1).Abs()) +
+				intervaljet.Up(slope.Neg().Sub(chordSlope).Abs()*width))
+			hb, ok := e.m.makeBase1(pc.theta.Hull(l0).Hull(l1))
+			if !ok {
+				return false
+			}
+			fh, _, ok := e.m.evalBase1(hb, T)
+			if !ok {
+				return false
+			}
+			fu, ok := norm([3]intervaljet.Interval{fh[0].A, fh[1].A, fh[2].A})
+			if !ok {
+				return false
+			}
+			col.Sliver = max(col.Sliver, intervaljet.Up(fu*d))
+		}
+	}
+	return !math.IsInf(col.Sliver, 0) && !math.IsNaN(col.Sliver)
 }
 
 // EndReach is a station past from, in the direction of the end (below from when before is set), at which the
@@ -612,7 +704,7 @@ func (col *EndColumn) chord(e endPlane, rows []float64, near int, far, tau float
 					return refuseGrazing()
 				}
 				worst = max(worst, boxChordDistance(f, col.Points[j], col.Points[j+1]))
-				pieces[j][i] = endPiece{t0: t0, t1: t1, theta: theta}
+				pieces[j][i] = endPiece{t0: t0, t1: t1, theta: theta, at0: ends[i], at1: ends[i+1]}
 				if col.Before {
 					fars[j] = min(fars[j], b)
 				} else {
