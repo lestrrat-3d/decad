@@ -34,7 +34,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/meshreduce/` | Vertex-clustering reduction of an indexed triangle mesh. See mesh-import design §9. |
 | `internal/meshrepair/` | Weld, degenerate-triangle drop, shell orientation and boundary-loop fill of an indexed triangle mesh. See mesh-import design §7. |
 | `internal/meshparse/` | STL, OBJ and 3MF parsing into welded vertices and triangles, with size limits. See mesh-import design. |
-| `internal/meshbody/` | Exact edge classification, shell count, signed volume and area interval of an imported mesh. See mesh-import design. |
+| `internal/meshbody/` | Exact edge classification, shell count and shell representatives, signed volume and area interval of an imported mesh. See mesh-import design. |
 | `export/` | STL, OBJ, 3MF, glTF, PNG, DXF and AP214 writers, and mesh writers for a `MeshBody`. See `agent-docs/step-export-design.md`, `agent-docs/format-io-design.md`, `agent-docs/format-io-design.md`, `agent-docs/png-export-design.md`, `agent-docs/dxf-export-design.md`. |
 | `internal/meshslice/` | Cuts a triangle mesh with a plane and chains the cut into closed outlines by the mesh edges it crosses; the exact cut with area and perimeter enclosures, and exact region grouping of loops. See section-outline design §7, §8. |
 | `internal/outlineclear/` | Least distance between the material regions of two sets of closed plane polylines: bounding-box trees, crossing and containment tests. See section-outline design §5. |
