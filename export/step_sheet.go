@@ -30,7 +30,8 @@ func (b *fileBuilder) addSheetFacets(ctx context.Context, vertices []r3.Vec, tri
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		faces = append(faces, b.addTriangle(tri, normals[i], vertices, points, vertexRefs, edges))
+		// Sheet facets stay unnamed: a sheet travels on the body wire as its own frame, not as STEP.
+		faces = append(faces, b.addTriangle(tri, normals[i], vertices, points, vertexRefs, edges, ""))
 	}
 	return faces, nil
 }
