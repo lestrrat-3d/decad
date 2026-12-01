@@ -322,8 +322,7 @@ type sphereChain struct {
 	members []chainMember         // in the base loop's order
 	joins   []spherepipe.Junction // joins[k] between members[k] and members[k+1] (and last→first when closed)
 	closed  bool
-	ends    [2]*sphereChainEnd // nil for a closed chain
-	keys    []lineKey          // the members' endpoint keys, for findSphereChain
+	keys    []lineKey // the members' endpoint keys, for findSphereChain
 	// seams[k] is the seam of joins[k]: its kind, the round-off gap of its identity and the seam point g0.
 	seams []chainSeam
 	// sphere is the base's tag, scale the held mesh's coordinate scale and slack its arithmetic allowance.
@@ -362,14 +361,6 @@ func (m chainMember) inOrder() []int {
 	return out
 }
 
-// sphereChainEnd is an open end of a chain (agent-docs/modify-design.md Part E §4.11); no chain this
-// route builds holds one yet.
-type sphereChainEnd struct {
-	vertex *topo.Vertex
-	g      *topo.Face
-	plane  spherepipe.Plane
-}
-
 // chainWallOf reads a member's wall face as spherepipe's Wall.
 func chainWallOf(f *topo.Face) (spherepipe.Wall, bool) {
 	switch s := f.Surface.(type) {
@@ -406,7 +397,7 @@ func wallDistance(w spherepipe.Wall, p r3.Vec) float64 {
 }
 
 // planSphereChains runs D5 steps 3-8 on a selection findSphereChainJunctions accepted.
-func planSphereChains(b *topo.Body, fp facetedrecord.Payload, j sphereJunctions, rho float64,
+func planSphereChains(fp facetedrecord.Payload, j sphereJunctions, rho float64,
 	faceIndex map[*topo.Face]int) ([]sphereChain, error) {
 	scale := 1.0
 	for _, v := range fp.Verts {
@@ -545,8 +536,7 @@ func orientWalk(cw chainWalk, base *topo.Face) (chainWalk, error) {
 	for k := n - 1; k >= 0; k-- {
 		rev.edges = append(rev.edges, cw.edges[k])
 	}
-	for k := len(cw.links) - 1; k >= 0; k-- {
-		l := cw.links[k]
+	for k, l := range slices.Backward(cw.links) {
 		rev.links = append(rev.links, sphereLink{other: cw.edges[k], at: l.at, base: l.base, kind: l.kind, gap: l.gap})
 	}
 	return rev, nil
@@ -809,7 +799,7 @@ func findSphereChain(b *topo.Body, fp facetedrecord.Payload, ch sphereChain, rho
 	if !ok {
 		return sphereChain{}, fmt.Errorf("%w: a chain changed shape under an earlier blend", decaderr.ErrUnsupported)
 	}
-	chains, err := planSphereChains(b, fp, j, rho, faceIndex)
+	chains, err := planSphereChains(fp, j, rho, faceIndex)
 	if err != nil {
 		return sphereChain{}, err
 	}

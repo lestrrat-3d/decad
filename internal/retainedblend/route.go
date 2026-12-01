@@ -84,6 +84,30 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 	if len(edges) == 0 || !b.Solid {
 		return nil, false, nil
 	}
+	// A fillet chain on a retained sphere (R8, sphere_chain.go) is read from tags before any other route. A
+	// selection it does not take, a lone plane-sphere arc among them, keeps the routes below and their texts.
+	if spec.fillet && spec.asym == nil {
+		j, ok, err := findSphereChainJunctions(b, edges)
+		if err != nil {
+			return nil, true, err
+		}
+		if ok {
+			// The same two gates, with the same texts, that the other routes take below.
+			if delta != 0 {
+				return nil, true, fmt.Errorf("%w: a retained edge blend needs a size that converts exactly to millimetres",
+					decaderr.ErrUnsupported)
+			}
+			if err := checkFinite(spec.r, spec.dA, spec.dB, spec.otherSize()); err != nil {
+				return nil, true, err
+			}
+			chains, err := planSphereChains(fp, j, spec.r, faceIndexOf(b))
+			if err != nil {
+				return nil, true, err
+			}
+			out, err := blendSphereChains(ctx, env, b, fp, chains, spec.r)
+			return out, true, err
+		}
+	}
 	// chainOnly are the edges no per-edge route recognises, which only a charged chain may read
 	// (chainCandidate): planChains decides them, and they never reach a per-edge route.
 	var chainOnly []*topo.Edge
