@@ -701,7 +701,14 @@ a `MeshBody`, retaining their open or closed boundaries. STEP assemblies also ac
 cannot read an analytic STEP surface. It sends sheet bodies as facets. `bodywire.Read` returns a read-only body,
 and `bodywire.Body.IsSheet` identifies a sheet. The receiver can tessellate analytic geometry at its requested
 tolerance. Faceted records retain the sender's claimed boundary bound, available through
-`bodywire.Body.SourceBoundaryBound`, and refuse a finer tolerance. The returned `MeshBody` does not carry a proven
+`bodywire.Body.SourceBoundaryBound`, and refuse a finer tolerance. `bodywire.ReadSTEP` reads a STEP file into the same
+read-only body. A received analytic body, or a STEP file that is not a decad faceted product, keeps its faces and
+edges: `bodywire.Body.Faces` and `bodywire.Body.Edges` return `bodywire.Face` and `bodywire.Edge` handles,
+`bodywire.Face.Area` and `bodywire.Edge.Length` measure the received geometry in closed form with only rounding as
+the bound (planar faces, lines and circles today; other faces are `decad.ErrUnsupported`), and
+`bodywire.Body.TessellateTopology` returns a `bodywire.Tessellation`: `Tessellate`'s mesh plus the face of every
+triangle and the mesh vertices along every edge. A faceted record and a sheet frame carry no faces.
+The returned `MeshBody` does not carry a proven
 error bound to the original body. The receiver reads planes, cylinders, cones, sphere caps, sphere patches of great-circle arcs, whole spheres and
 tori whose loops are a ring, band, patch or horn patch, and tessellates spheres and tori at its own tolerance, so a
 filleted box, a filleted rod or a ring torus arrives as analytic geometry. It supports only the analytic geometry its

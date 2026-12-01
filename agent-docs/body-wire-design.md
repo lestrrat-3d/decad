@@ -107,7 +107,7 @@ triangle limit. The edge sampler checks its count against that limit before allo
 samples, and the triangle emitter stops at it. A sheet mesh is checked against both
 limits before it is copied. `internal/meshparse.OptionLimits`, installed by the root, resolves
 the options because their idents are unexported. `Body.Tessellate` refuses
-`decad.WithChordTolerance` with `ErrDegenerate`: its tolerance argument is the chord. `ReadSTEP` takes
+`decad.WithChordTolerance` with `ErrDegenerate`: its tolerance argument is the chord. `decad.ReadSTEP` takes
 that option and reads at 0.01 mm without it (`agent-docs/format-io-design.md` STEP import I16, I20).
 The minimum chord counts of STEP import I10 apply to the receiver too. The sender's verification
 tolerance must not become the receiver's requested chord or a claim about the decoded geometry.
@@ -116,6 +116,45 @@ The current STEP writer first performs a boundary-verified tessellation and hand
 It emits analytic surfaces only for the cases `agent-docs/step-export-design.md` admits.
 Neither that admission nor the STEP reader covers all decad bodies. Sheets use the facet
 fallback above. Other held-facet payload classes use the STEP faceted fallback when admitted.
+
+## Received topology and readings
+
+`bodywire.Read` and `bodywire.ReadSTEP` keep the received body's faces and edges as handles. `Body.Faces` and
+`Body.Edges` return the same pointers on every call, built once at read; `Tessellation.TriangleFaces` and
+`Edge.Faces` hand out those pointers, so they compare with `==`. The order is the reader's walk and is not a
+selector. `agent-docs/format-io-design.md` STEP import §4 owns the walk, the face classes and the definitions the
+readings measure.
+
+| Source | Faces | Edges | `Face.Kind` | Area and length |
+|---|---|---|---|---|
+| `DCS1`, or a STEP file that is not a decad faceted product | one per STEP face | one per `EDGE_CURVE` | its surface | closed form (format-io STEP import §4) |
+| `DCS2`, or a decad faceted STEP file | none | none | — | — |
+| `DCS3` | none | none | — | — |
+
+- `Read` walks the STEP of every `DCS1` and `DCS2` frame at read time (format-io T2), so a surface or curve the
+  reader does not read is refused there with `ErrUnsupported` and an unresolved reference with `ErrMalformedMesh`.
+- `ReadSTEP` reads at most the `decad.WithMaxMeshBytes` limit (default as `decad.ReadSTEP`), parses, walks the faces
+  (an assembly is `ErrUnsupported`) and returns a body with no source bound. Its `IsSheet` is true for a model with
+  no `MANIFOLD_SOLID_BREP` or `BREP_WITH_VOIDS` and at least one `SHELL_BASED_SURFACE_MODEL`. The triangle options
+  apply at `Tessellate`; `decad.WithChordTolerance` is `ErrDegenerate`, as at `Tessellate`.
+- `TessellateTopology` has `Tessellate`'s validation, limits and errors, and its vertices and triangles are
+  `Tessellate`'s at the same arguments. It adds the face of each triangle and, per edge, the mesh vertices from the
+  edge's start vertex to its end vertex. A body without faces gets nil maps.
+- `Face.Area` and `Edge.Length` take a context because they evaluate interval trigonometry on demand. A nil context
+  or handle is `ErrDegenerate`, and a canceled context returns its error. A face `Classify` refuses, a relative angle
+  on its cut and an unmeasured face class are `ErrUnsupported`; a reading no float holds is `ErrNotFinite`; a planar
+  area at or below zero is `ErrMalformedMesh` and one straddling zero `ErrUnsupported`. The reader's malformed and
+  too-large errors reach `Read`, `ReadSTEP`, `Tessellate`, `TessellateTopology`, `Face.Area` and `Edge.Length` as
+  `ErrMalformedMesh` and `ErrMeshTooLarge`.
+- Readings describe the received geometry, never the sender's body.
+
+### Compatibility
+
+| Frame | Reader |
+|---|---|
+| `DCS1` | reads; entity faces and edges |
+| `DCS2` | reads; no faces |
+| `DCS3` | reads; no faces |
 
 ## Receiver tests
 
@@ -132,6 +171,14 @@ widened by its bound.
 A reader that tessellated at the sender's tolerance, or skipped interior rows, fails the centroid
 and convergence assertions. Each `DCS2` class keeps a test that the frame is `DCS2` and refuses a
 tolerance below its source bound.
+
+The topology tests send a decad box and a drilled plate through `bodywire.Write` and `bodywire.Read`: face and edge
+counts, handles that compare by pointer, exact box areas and lengths, the plate's planar areas against the source's
+and the closed form 1200 − 16π, the hole circle's 8π, identical readings across reads and tessellations,
+`TessellateTopology` equal to `Tessellate` at 0.5 and 0.01 mm with every triangle on a face and every edge chain along
+its faces' triangles, read-time refusal of a free-form surface and a dangling point, and the legacy frames with no
+faces. `ReadSTEP` of `export.STEP` output reads the same faces and readings, a faceted STEP product has no faces, a
+surface model is a sheet, and an `export.STEPItems` file is `ErrUnsupported`.
 
 ## Required expansion
 

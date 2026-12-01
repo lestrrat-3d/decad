@@ -14,7 +14,6 @@ import (
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/export"
-	"github.com/lestrrat-3d/decad/internal/meshparse"
 	"github.com/lestrrat-3d/decad/internal/payloadclass"
 	"github.com/lestrrat-3d/decad/internal/stepbrep"
 	"github.com/lestrrat-3d/decad/internal/stepread"
@@ -28,12 +27,16 @@ const analyticMagic = "DCS1"
 const maxBytes = 64 << 20
 const maxTriangles = 5_000_000
 
-// Body retains received geometry until tessellation is requested.
+// Body retains received geometry until tessellation is requested. entities and view are the received faces and
+// edges, set at Read only for a record that carries face identity; the body is immutable after Read.
 type Body struct {
 	model          *stepread.Model
 	sheet          *stepbrep.Mesh
 	sourceBound    float64
 	hasSourceBound bool
+	stepSheet      bool
+	entities       stepbrep.Topology
+	view           *Topology
 }
 
 // Write emits one frame, preferring analytic STEP and marking faceted output.
@@ -227,11 +230,22 @@ func Read(ctx context.Context, r io.Reader) (*Body, error) {
 	if err != nil {
 		return nil, fmt.Errorf("stepwire: %w: %s", decad.ErrMalformedMesh, err)
 	}
-	return &Body{model: model, sourceBound: sourceBound, hasSourceBound: magic == "DCS2"}, nil
+	topology, err := readTopology(model)
+	if err != nil {
+		return nil, err
+	}
+	body := &Body{model: model, sourceBound: sourceBound, hasSourceBound: magic == "DCS2"}
+	if magic == analyticMagic {
+		if body.view, err = entityTopology(model, topology); err != nil {
+			return nil, err
+		}
+		body.entities = topology
+	}
+	return body, nil
 }
 
 // IsSheet reports whether the source was a sheet body.
-func (b *Body) IsSheet() bool { return b != nil && b.sheet != nil }
+func (b *Body) IsSheet() bool { return b != nil && (b.sheet != nil || b.stepSheet) }
 
 // SourceBoundaryBound returns the sender's claimed bound for faceted output.
 func (b *Body) SourceBoundaryBound() (units.Value, bool) {
@@ -246,27 +260,10 @@ func (b *Body) SourceBoundaryBound() (units.Value, bool) {
 // triangle ceiling is clamped to it. A mesh past a limit is
 // [decad.ErrMeshTooLarge], refused before the sampling that would exceed it.
 func (b *Body) Tessellate(ctx context.Context, tolerance units.Value, opts ...decad.MeshImportOption) (stepbrep.Mesh, error) {
-	if ctx == nil || b == nil || (b.model == nil && b.sheet == nil) {
-		return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: nil argument", decad.ErrDegenerate)
-	}
-	if err := ctx.Err(); err != nil {
-		return stepbrep.Mesh{}, err
-	}
-	chord, err := chordMM(tolerance)
+	limits, chord, err := b.tessellationLimits(ctx, tolerance, opts)
 	if err != nil {
 		return stepbrep.Mesh{}, err
 	}
-	if b.hasSourceBound && chord < b.sourceBound {
-		return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: tolerance below source bound", decad.ErrUnsupported)
-	}
-	limits, err := meshparse.OptionLimits(opts)
-	if err != nil {
-		return stepbrep.Mesh{}, err
-	}
-	if limits.Chord != 0 {
-		return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: the chord is Tessellate's tolerance argument", decad.ErrDegenerate)
-	}
-	limits.Triangles = min(limits.Triangles, maxTriangles)
 	if b.sheet != nil {
 		nv, nt := int64(len(b.sheet.Vertices)), int64(len(b.sheet.Triangles))
 		if nt > int64(limits.Triangles) || (nv+nt)*stepbrep.BytesPerElement > limits.Bytes {
@@ -275,11 +272,8 @@ func (b *Body) Tessellate(ctx context.Context, tolerance units.Value, opts ...de
 		return stepbrep.Mesh{Vertices: append([]r3.Vec(nil), b.sheet.Vertices...), Triangles: append([][3]int(nil), b.sheet.Triangles...)}, nil
 	}
 	mesh, err := stepbrep.ReadWithLimits(b.model, limits.Triangles, limits.Bytes, chord)
-	if errors.Is(err, stepbrep.ErrTooLarge) {
-		return stepbrep.Mesh{}, fmt.Errorf("stepwire: %w: %s", decad.ErrMeshTooLarge, err)
-	}
 	if err != nil {
-		return stepbrep.Mesh{}, err
+		return stepbrep.Mesh{}, wireError(err)
 	}
 	if err := ctx.Err(); err != nil {
 		return stepbrep.Mesh{}, err

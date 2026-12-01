@@ -58,6 +58,51 @@ its volume is exact over those triangles (`MeshBody`'s own reading), not a claim
 - IGES, nested STEP assemblies (STEP assembly import §6), layers, PMI and units other than length. `ReadSTEP` refuses assemblies (I14); `ReadSTEPAssembly` reads product structure, placements and colours.
 - Turning the mesh into a `Body`, which no feature or Boolean takes.
 
+### 4. Received faces and edges
+
+`bodywire.ReadSTEP` and `bodywire.Read` keep a received body's STEP faces and edges as handles
+(`agent-docs/body-wire-design.md` "Received topology and readings"). `internal/stepbrep` walks them (`ReadTopology`),
+classifies each face (`Classify`) and measures faces and edges in closed form (`FaceArea`, `EdgeLength`). This section
+owns the walk's refusals, the classification and the definitions every reading measures.
+
+| Decision | Rule |
+|---|---|
+| T1 | `ReadTopology` walks the items, shells and faces in the order `ReadWithLimits` reads them (I2): items by entity number, each shell's faces in list order. Edges are numbered by first use in that walk. An edge both of whose uses lie in one face is a seam. |
+| T2 | The walk refuses before any sampling: an assembly (I14) and a face on a surface or an edge on a curve the reader does not read (I4) are `ErrUnsupported`; an unresolved reference or an entity of the wrong type down to every point, vertex and placement a face names is `ErrMalformedMesh`; no solid or surface model (I2) is `ErrMalformedMesh`; more faces than the 5,000,000 triangle ceiling is `ErrMeshTooLarge`. Loop shapes are T3's. |
+| T3 | `Classify` decides a face's shape from its vertex points and curve entities only, never from chord samples. A plane's outer bound is its `FACE_OUTER_BOUND`, else its first (I3). A cylinder or cone face is a **band** (two bounds, each of `CIRCLE` edges whose relative sweeps sum to ±2π about the surface axis) or a **ladder** (one bound of exactly two `CIRCLE` arcs at different heights and `LINE` edges). A sphere face is **whole** (one `VERTEX_LOOP`), a **patch** (I18's great-circle rule from edge vertices and `CIRCLE` entities), or a **cap**: one `EDGE_LOOP` of `CIRCLE` edges naming one circle (centres within `1e-7·max(1, R)`, equal radii), whose axis â is that circle's unit axis signed so the loop's summed walk sweep about it is +2π, then negated where the face's `same_sense` is `.F.`. A torus face is a ring, band, patch or horn patch with I17's edge roles. Any other face is `ErrUnsupported`, including a cap bounded by lines or a `POLY_LOOP` and a ladder whose arc at one height is split into several edges. |
+| T4 | Angles are relative, never absolute. The counter-clockwise sweep about unit axis â from direction u to direction v is `Δ = π + atan2(y, x)` with `y = −(u×v)·â` and `x = −(u·v)`, which puts atan2's cut where u and v point the same way. It is evaluated with interval atan2 at the corners of the (y, x) box after refusing, with `ErrUnsupported`, a box that meets the cut ray `{y = 0, x ≤ 0}`. A full-turn `CIRCLE` edge (I10's coincidence rule) contributes ±2π directly. In a sum, each edge's sweep is counted with the sign of its circle's axis against the sum's axis; an axis square to it is `ErrUnsupported`. |
+| T5 | Every coordinate, direction and radius is the exact rational its text parses to, times the file's unit as an exact rational (an inch is 127/5 mm). Square roots, π and trigonometry are enclosed in rational intervals, so a reading's only bound is that rounding. |
+
+The readings measure these definitions. Where a vertex is not exactly on its edge's circle, a straight connector joins
+them; it has zero length for consistent data.
+
+- **D1.** A `LINE` edge is the segment between its two vertex points.
+- **D2.** A `CIRCLE` edge from vertex p to vertex q is the connector from p to `c(p) = o + r·unit(proj(p − o))` (o, r,
+  â from the `CIRCLE`; a vertex on the axis is `ErrUnsupported`), the arc from c(p) sweeping Δ, and the connector from
+  the arc's end to q. A full turn sweeps ±2π and ends at c(p); otherwise Δ is the relative sweep from c(p) to c(q),
+  counter-clockwise for `same_sense` `.T.` and clockwise for `.F.`.
+- **D3.** A planar face is the region of its `PLANE` bounded by the projections of its loops (D1, D2 edges, `POLY_LOOP`
+  points).
+- **D4.** A cylinder or cone face is the frustum sector between its two `CIRCLE` arcs' circles (radii from the
+  `CIRCLE`s, heights their centres along the surface axis) over the first arc's sweep in walk order (a band's is 2π).
+  The surface's own radius and semi-angle are not read. A ladder whose second arc's sweep differs from the first's by
+  more than 1e-9 rad is `ErrUnsupported`.
+- **D5.** A whole sphere is the sphere of the `SPHERICAL_SURFACE`'s radius R and centre c.
+- **D6.** A sphere cap is the set of sphere points n with `(n − c)·â ≥ (o − c)·â`, o and â from T3's circle.
+- **D7.** A sphere patch is the spherical polygon whose vertices are the directions of its edge vertices from c in
+  walk order, its sides the great-circle arcs between them.
+- **D8.** A torus face is a (u, v) rectangle of its `TOROIDAL_SURFACE`. Δu is the first parallel run's summed walk
+  sweep about the torus axis; Δv is the sweep of the meridian walked next, re-expressed about the tube's tangent
+  direction; the rectangle's height ends are that meridian's vertex points.
+
+| Reading | Closed form |
+|---|---|
+| Plane (D3) | `a_L = n̂·V_L` per loop, `n̂` the unit `PLANE` axis, `V_L = ½ Σ w(e)` over its oriented edges: `w(line p→q) = p×q`; `w(arc p→q) = p×c(p) + o×(e − c(p)) + r²Δâ + e×q`, e the arc's end; a reversed edge gives `−w`; `POLY_LOOP` sides are lines. `A = |a_outer| − Σ |a_hole|`. An enclosure at or below zero is `ErrMalformedMesh`; one straddling zero is `ErrUnsupported`. |
+| `LINE` (D1) | `|q − p|` |
+| `CIRCLE` (D2) | `|p − c(p)| + r·|Δ| + |e − q|` |
+
+Faces of the other classes (D4–D8) are `ErrUnsupported` for area today.
+
 ## STEP assembly import
 
 `ReadSTEPAssembly` reads the single-level AP214 product structure of a STEP file: the assembly's name, one product per
