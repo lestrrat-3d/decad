@@ -3365,3 +3365,5 @@
 14	0.00	TestBrepLoopNetworkBooleanTerminalWall
 14	0.00	TestBrepLoopNetworkBooleanChain
 14	0.00	TestBrepLoopNetworkBooleanVerify
+14	0.00	TestBrepPartialFilletSpherePatchBound
+14	0.00	TestBrepPartialFilletFootIntersectBound

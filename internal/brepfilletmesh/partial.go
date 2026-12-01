@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
+	"github.com/lestrrat-3d/r3"
 )
 
 // PlacePartial adds the selected band's interior rings after its boundary rings.
@@ -114,22 +115,26 @@ func (fr *Rings) EmitPartialWithLevel(in Input, partial *partialband.PartialBand
 					tri(a, b, B)
 					tri(a, B, A)
 				}
-				if a == b {
-					continue
-				}
-				if in.CellHeight {
-					twist = math.Max(twist, cellOffsetUpper(twist,
-						mesh.Vertices[a], mesh.Vertices[b], mesh.Vertices[A], mesh.Vertices[B]))
-					continue
-				}
-				twist = math.Max(twist, proofbound.CellTwistOffsetUpper(
-					mesh.Vertices[a], mesh.Vertices[b], mesh.Vertices[A], mesh.Vertices[B]))
+				twist = math.Max(twist, cellCharge(twist, mesh.Vertices, a, b, A, B))
 			}
 		}
 		eps := proofbound.AbsSumUpper(sPhi, partial.PatchSag[p], twist)
 		fr.FinishPatch(mesh, face, eps, delta, levelDelta, axial, first, len(mesh.Triangles), bump)
 	}
 	return nil
+}
+
+// cellCharge is the charge of the cell whose ring-k corners are mesh vertices a, b and whose ring-k+1 corners
+// are A, B (agent-docs/modify-design.md Part L §7.1 "Cell charge"). A cell with a == b (the LF6 apex) or
+// A == B (LF9's pole) is the single triangle the emit keeps, which is its own bilinear patch, and charges 0.
+// Any other cell charges cellOffsetUpper(floor, ...) over the held vertices. The test is vertex-index
+// equality, the same test the emit's triangle closure uses to drop a degenerate triangle. It never compares
+// positions.
+func cellCharge(floor float64, vertices []r3.Vec, a, b, A, B int) float64 {
+	if a == b || A == B {
+		return 0
+	}
+	return cellOffsetUpper(floor, vertices[a], vertices[b], vertices[A], vertices[B])
 }
 
 // PartialMotion propagates side, cap and interpolation displacement to selected rings.

@@ -56,11 +56,6 @@ type Input struct {
 	Curved      []bool
 	Near        []float64
 	RootAxis    bool
-	// CellHeight charges a partial layout's cells the smaller of the twist
-	// and height bounds (cellOffsetUpper), as a full band's are; a loop
-	// network's straight cells run from one miter to the next, where the
-	// twist bound alone exceeds the tolerance.
-	CellHeight bool
 }
 
 // loopLayout pairs lm's cap samples with its side samples and lists the
