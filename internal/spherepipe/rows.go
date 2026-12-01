@@ -120,6 +120,18 @@ func (m Member) rhoHi() float64 {
 	return m.rhoC.Add(m.r).Hi
 }
 
+// stationCount is D3's starting station count over the stations m0 < m1:
+// N = max(4, ⌈Δθ/arcStep_ρ⌉) with arcStep_ρ = 2·acos(1 − τ/ρ_hi). It is a
+// float so that a caller can test it against a cap before converting it.
+func (m Member) stationCount(m0, m1, tau float64) float64 {
+	span := 2 * (math.Atan(m1) - math.Atan(m0))
+	n := 4.0
+	if ratio := tau / m.rhoHi(); ratio < 2 {
+		n = max(n, math.Ceil(span/(2*math.Acos(1-ratio))))
+	}
+	return n
+}
+
 // Stations returns the member's grid stations over [u0, u1] for tolerance tau (D4.1).
 // doubling multiplies the starting station count by 2^doubling (D3). It refuses D7 rows 11 and 19.
 //
@@ -140,12 +152,7 @@ func (m Member) Stations(u0, u1 intervaljet.Interval, tau float64, doubling int)
 	tooMany := fmt.Errorf("%w: the sphere chain needs more than %d stations in member %d",
 		decaderr.ErrUnsupported, maxStations, m.index)
 	m0, m1 := midpoint(u0), midpoint(u1)
-	span := 2 * (math.Atan(m1) - math.Atan(m0))
-	n := 4.0
-	if ratio := tau / m.rhoHi(); ratio < 2 {
-		n = max(n, math.Ceil(span/(2*math.Acos(1-ratio))))
-	}
-	n = math.Ldexp(n, doubling)
+	n := math.Ldexp(m.stationCount(m0, m1, tau), doubling)
 	if !(n <= maxStations) {
 		return nil, tooMany
 	}

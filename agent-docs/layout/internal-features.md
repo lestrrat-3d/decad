@@ -1,7 +1,6 @@
-# decad file layout: internal packages for Loft, prism, placement and blends
+# decad file layout: internal packages for Loft, prism and placement
 
-Internal packages of Loft, prism and Shell, body placement, the trim graph and the edge blends that rewrite a mesh
-Boolean result. The rules for rows live in `agent-docs/layout.md`.
+Internal packages of Loft, prism and Shell, body placement and the trim graph. The rules for rows live in `agent-docs/layout.md`.
 
 ## Layout
 
@@ -60,6 +59,3 @@ Boolean result. The rules for rows live in `agent-docs/layout.md`.
 | `internal/facemesh/` | Meshes one planar face of a trim graph over `internal/triangulation`, refusing a dropped point or a triangle that fails the exact orientation margin. See trim-graph Component 4. |
 | `internal/trimrebuild/` | Splices new faces into a receiver's held mesh, composes the volume, area and diameter bounds, runs the held-embedding gate and builds the body. See trim-graph Component 5. |
 | `internal/trimshell/` | Shell over a trim graph: the closed inward shell of a convex planar receiver, the offset-plane vertex meets and gate C1. See trim-graph Component 6. |
-| `internal/obliqueboss/` | Recognizes a complete oblique boss junction, admits its junction fillet and builds the mesh with its boundary, volume and area proofs. See oblique-boss-fillet design. |
-| `internal/retainedblend/` | Admits Table RR edges and tangent chains between retained faces, rewrites the held mesh into the blend, cuts or fillets an R7 saddle, refuses a strip that meets another facet, and bounds the area and volume change. See retained-edge-blend and retained-modify-reach designs. |
-| `internal/saddlecanal/` | The rolling-ball fillet of a saddle in the cross-bore pose, the ball inside or outside the larger cylinder: existence, rows, points and the interval cell proofs of regularity, embedding, chord bound and areas. See retained-edge-blend §4.10. |

@@ -355,29 +355,41 @@ type pipeBase struct {
 
 func jconst(x intervaljet.Interval) intervaljet.Jet { return intervaljet.JetConst(x) }
 
-// stationJets encloses cos θ and sin θ for u ∈ U as jets in (u, t), through
-// the rational half-angle formulas.
-func stationJets(U intervaljet.Interval) (intervaljet.Jet, intervaljet.Jet, bool) {
+// uJet is the station parameter u ∈ U as a jet in (u, t): ∂u u = 1.
+func uJet(U intervaljet.Interval) intervaljet.Jet {
 	zero := intervaljet.Point(0)
-	u := intervaljet.Jet{V: U, A: intervaljet.Point(1), B: zero, AA: zero, AB: zero, BB: zero}
+	return intervaljet.Jet{V: U, A: intervaljet.Point(1), B: zero, AA: zero, AB: zero, BB: zero}
+}
+
+// radial encloses the unit radial direction v(θ) = cos θ·e1 + sin θ·e2 at
+// the station u, given as a jet, through the rational half-angle formulas
+// cos θ = (1 − u²)/(1 + u²) and sin θ = 2u/(1 + u²).
+func (m Member) radial(u intervaljet.Jet) (intervaljet.JVec, bool) {
 	u2 := u.Mul(u)
 	one := jconst(intervaljet.Point(1))
 	den := one.Add(u2)
 	co, ok1 := one.Sub(u2).Div(den)
 	si, ok2 := u.Scale(intervaljet.Point(2)).Div(den)
-	return co, si, ok1 && ok2
-}
-
-// makeBase encloses the u-only part of F over u ∈ U, with partial
-// derivatives to second order.
-func (m Member) makeBase(U intervaljet.Interval) (pipeBase, bool) {
-	co, si, ok := stationJets(U)
-	if !ok {
-		return pipeBase{}, false
+	if !ok1 || !ok2 {
+		return intervaljet.JVec{}, false
 	}
 	var v intervaljet.JVec
 	for i := range 3 {
 		v[i] = co.Scale(m.e1[i]).Add(si.Scale(m.e2[i]))
+	}
+	return v, true
+}
+
+// makeBase encloses the u-only part of F over u ∈ U, with partial
+// derivatives to second order.
+func (m Member) makeBase(U intervaljet.Interval) (pipeBase, bool) { return m.makeBaseJet(uJet(U)) }
+
+// makeBaseJet is makeBase at a station given as a jet, so that a curve
+// reparametrised over the station parameter reuses it.
+func (m Member) makeBaseJet(u intervaljet.Jet) (pipeBase, bool) {
+	v, ok := m.radial(u)
+	if !ok {
+		return pipeBase{}, false
 	}
 	var b pipeBase
 	var toC intervaljet.JVec // c − S
