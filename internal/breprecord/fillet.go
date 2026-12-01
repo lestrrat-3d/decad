@@ -350,6 +350,11 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 			return topobuild.NewEdge(alloc, topo.Edge{Convex: convex, Length: meridianLen, LengthBound: bound, Curve: surfacegeom.Arc3{Center: pl.Point(foot.U, foot.V, sideZ), Axis: axis, Radius: units.Millimeters(r)}, Start: capV, End: sideV})
 		}
 		lead, trail := make([]*topo.Edge, n), make([]*topo.Edge, n)
+		// The radius interval is fixed for this band; adjacent corners often
+		// share both exact kappa endpoints and therefore the same reading.
+		var lastKappa proofbound.RatInterval
+		var lastHeld, lastBound float64
+		haveLastLength := false
 		for k := range n {
 			j := fr.Joins[k]
 			w := fr.Walks[k]
@@ -413,16 +418,20 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 				if err != nil {
 					return nil, bandMass{}, err
 				}
-				lenIv, err := filletband.QuarterEllipseLength(rIv, kappa)
-				if err != nil {
-					return nil, bandMass{}, err
+				if !haveLastLength || lastKappa.Lo.Cmp(kappa.Lo) != 0 || lastKappa.Hi.Cmp(kappa.Hi) != 0 {
+					lenIv, err := filletband.QuarterEllipseLength(rIv, kappa)
+					if err != nil {
+						return nil, bandMass{}, err
+					}
+					lastHeld, lastBound = heldOf(lenIv)
+					lastKappa = kappa
+					haveLastLength = true
 				}
-				held, bound := heldOf(lenIv)
 				bu, bv := j.M.U-w.StartU, j.M.V-w.StartV
 				semi := math.Hypot(bu, bv)
 				major := pl.Dir(bu/semi, bv/semi, 0)
 				axis, _ := major.Cross(up).Normalize()
-				lead[k] = topobuild.NewEdge(alloc, topo.Edge{Convex: convex, Length: held, LengthBound: bound, Curve: surfacegeom.Ellipse3{Center: pl.Point(j.M.U, j.M.V, sideZ), Axis: axis, Major: major,
+				lead[k] = topobuild.NewEdge(alloc, topo.Edge{Convex: convex, Length: lastHeld, LengthBound: lastBound, Curve: surfacegeom.Ellipse3{Center: pl.Point(j.M.U, j.M.V, sideZ), Axis: axis, Major: major,
 					SemiMajor: units.Millimeters(semi), SemiMinor: units.Millimeters(r)},
 					Start: capAt(k),
 					End:   sideV,
