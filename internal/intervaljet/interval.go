@@ -20,15 +20,27 @@ type Interval struct{ Lo, Hi float64 }
 
 // Down and Up are math.Nextafter toward -Inf and +Inf, bit for bit, through
 // the proof package's cheaper steps. They stay separate non-inlined calls so
-// the rounding before each step cannot fuse with it.
+// the rounding before each step cannot fuse with it. The step itself is
+// proof.StepDown's inlined arithmetic where it answers, so a race build pays
+// one function entry per step rather than two.
 //
 //go:noinline
-func Down(x float64) float64 { return proofarith.NextDown(x) }
+func Down(x float64) float64 {
+	if y, ok := proofarith.StepDown(x); ok {
+		return y
+	}
+	return proofarith.NextDown(x)
+}
 
 // Up is math.Nextafter toward +Inf; see Down.
 //
 //go:noinline
-func Up(x float64) float64 { return proofarith.NextUp(x) }
+func Up(x float64) float64 {
+	if y, ok := proofarith.StepUp(x); ok {
+		return y
+	}
+	return proofarith.NextUp(x)
+}
 
 // Point is the degenerate interval [x, x].
 func Point(x float64) Interval { return Interval{x, x} }
@@ -269,6 +281,13 @@ func (p JVec) Mul(k Jet) JVec { return JVec{p[0].Mul(k), p[1].Mul(k), p[2].Mul(k
 
 // Dot is p·q.
 func (p JVec) Dot(q JVec) Jet { return p[0].Mul(q[0]).Add(p[1].Mul(q[1])).Add(p[2].Mul(q[2])) }
+
+// Div is p/k: each coordinate's Jet.Div, bit for bit, with k's reciprocal
+// read once. ok is false when k's value may hold zero.
+func (p JVec) Div(k Jet) (JVec, bool) {
+	r, ok := k.Recip()
+	return p.Mul(r), ok
+}
 
 // Cross3 is a × b.
 func Cross3(a, b [3]Grad) [3]Grad {

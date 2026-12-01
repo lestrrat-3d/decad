@@ -84,6 +84,30 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 	if len(edges) == 0 || !b.Solid {
 		return nil, false, nil
 	}
+	// A fillet chain on a retained sphere (R8, sphere_chain.go) is read from tags before any other route. A
+	// selection it does not take, a lone plane-sphere arc among them, keeps the routes below and their texts.
+	if spec.fillet && spec.asym == nil {
+		j, ok, err := findSphereChainJunctions(b, edges)
+		if err != nil {
+			return nil, true, err
+		}
+		if ok {
+			// The same two gates, with the same texts, that the other routes take below.
+			if delta != 0 {
+				return nil, true, fmt.Errorf("%w: a retained edge blend needs a size that converts exactly to millimetres",
+					decaderr.ErrUnsupported)
+			}
+			if err := checkFinite(spec.r, spec.dA, spec.dB, spec.otherSize()); err != nil {
+				return nil, true, err
+			}
+			chains, err := planSphereChains(fp, j, spec.r, faceIndexOf(b))
+			if err != nil {
+				return nil, true, err
+			}
+			out, err := blendSphereChains(ctx, env, b, fp, chains, spec.r)
+			return out, true, err
+		}
+	}
 	// chainOnly are the edges no per-edge route recognises, which only a charged chain may read
 	// (chainCandidate): planChains decides them, and they never reach a per-edge route.
 	var chainOnly []*topo.Edge
@@ -685,7 +709,7 @@ func heldArea(verts []r3.Vec, facets [][3]int) (float64, float64) {
 func (w *work) measureChange(tag blendTag, stripFrom int) (float64, float64) {
 	oldArea, oldSlop := heldArea(w.fp.Verts, pick(w.fp.Tris, w.removed))
 	newArea, newSlop := heldArea(w.verts, w.out)
-	stripArea, _ := heldArea(w.verts, w.out[stripFrom:])
+	stripArea, stripSlop := heldArea(w.verts, w.out[stripFrom:])
 
 	deltaHeld := newArea - oldArea
 	deltaTrue := tag.trueArea - w.removedTrue
@@ -725,8 +749,8 @@ func (w *work) measureChange(tag blendTag, stripFrom int) (float64, float64) {
 	for _, t := range w.out[stripFrom:] {
 		eps = max(eps, w.beta[t[0]], w.beta[t[1]], w.beta[t[2]])
 	}
-	volSymDiff := proofbound.AbsSumUpper(proofbound.ProductUpper(eps, proofbound.AbsSumUpper(stripArea, trueArea)),
-		64*0x1p-52*eps*scale)
+	volSymDiff := proofbound.AbsSumUpper(
+		proofbound.ProductUpper(eps, proofbound.AbsSumUpper(stripArea, stripSlop, trueArea)), 64*0x1p-52*eps*scale)
 	// An end cap on a cylinder is new surface bounding K, and the split of G's held
 	// facets moves their volume (arc_end_cyl_cap.go).
 	if w.capEps > 0 || w.splitVol > 0 {

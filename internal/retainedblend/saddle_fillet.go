@@ -1091,8 +1091,9 @@ func (f *saddleFillet) bandFacing(t [3]int, shaft bool) bool {
 	return true
 }
 
-// bandArea is a band's held area and an upper bound on the exact area of
-// the wall it stands for.
+// bandArea is an upper bound on a band's held area, its float sum plus the
+// rounding it can carry, and an upper bound on the exact area of the wall it
+// stands for.
 type bandArea struct{ held, trueHi float64 }
 
 // band joins the held cut ring to the exact ring of tangency points by a
@@ -1162,12 +1163,12 @@ func (f *saddleFillet) band(cut, exact []ringPt, group int, sample float64, shaf
 		eps = max(eps, proofbound.AbsSumUpper(dist, sag))
 		f.emit(t, group)
 	}
-	held, _ := heldArea(f.verts, f.out[from:])
+	held, slop := heldArea(f.verts, f.out[from:])
 	trueHi, err := f.bandTrueArea(shaft, cut)
 	if err != nil {
 		return 0, bandArea{}, err
 	}
-	return eps, bandArea{held: held, trueHi: trueHi}, nil
+	return eps, bandArea{held: proofbound.AbsSumUpper(held, slop), trueHi: trueHi}, nil
 }
 
 // bandTrueArea bounds the exact area of the wall a band stands for. On the
@@ -1244,7 +1245,7 @@ func (f *saddleFillet) buildSaddle(ctx context.Context, env topo.Env, groups []f
 
 	oldArea, oldSlop := heldArea(fp.Verts, pick(fp.Tris, f.removed))
 	newArea, newSlop := heldArea(f.verts, f.out)
-	stripArea, _ := heldArea(f.verts, f.out[stripFrom:])
+	stripArea, stripSlop := heldArea(f.verts, f.out[stripFrom:])
 	deltaHeld := newArea - oldArea
 	trueLo := proof.AreaLo - proof.ShaftHi - proof.BoreHi
 	trueHi := proof.AreaHi - proof.ShaftLo - proof.BoreLo
@@ -1255,7 +1256,8 @@ func (f *saddleFillet) buildSaddle(ctx context.Context, env topo.Env, groups []f
 		return nil, err
 	}
 	areaSlack := proofbound.AbsSumUpper(gap, oldSlop, newSlop, 64*0x1p-52*scale)
-	volume := proofbound.ProductUpper(eps, proofbound.AbsSumUpper(stripArea, proof.AreaHi, heldBands, trueBands))
+	volume := proofbound.ProductUpper(eps,
+		proofbound.AbsSumUpper(stripArea, stripSlop, proof.AreaHi, heldBands, trueBands))
 	volume = proofbound.AbsSumUpper(volume, 64*0x1p-52*eps*scale)
 
 	meshBound := facetproof.FacetBoundMax(facets, beta)

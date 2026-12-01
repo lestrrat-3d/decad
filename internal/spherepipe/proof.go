@@ -27,6 +27,9 @@ type Proof struct {
 	AreaLo, AreaHi float64 // the exact pipe area over the grid's parameter region
 	Sign           int     // the strict sign of det[F_u, F_t, ŵ] over every cell
 	PhiHi          float64 // an upper bound of φ over the cells
+	// PhiStation is the station whose cell gives PhiHi, the first in station order on a tie; the end cells are
+	// station len(Grid.Stations). D7 row 17's "has no enclosure" text names it when PhiHi exceeds the rows' φ*.
+	PhiStation int
 }
 
 // cellCheck names a test a cell must pass. Each failure refuses the member.
@@ -69,11 +72,54 @@ func (m Member) evalBase(base pipeBase, T intervaljet.Interval) (intervaljet.JVe
 	if !ok {
 		return intervaljet.JVec{}, intervaljet.JVec{}, false
 	}
-	var u, f intervaljet.JVec
+	u, ok := w.Div(n)
+	if !ok {
+		return intervaljet.JVec{}, intervaljet.JVec{}, false
+	}
+	var f intervaljet.JVec
 	for i := range 3 {
-		if u[i], ok = w[i].Div(n); !ok {
-			return intervaljet.JVec{}, intervaljet.JVec{}, false
-		}
+		f[i] = base.centre[i].Add(u[i].Scale(m.r))
+	}
+	return f, u, true
+}
+
+// pipeBase1 is a pipeBase's first-order part.
+type pipeBase1 struct {
+	centre, a1, a2, bisector intervaljet.JVec1
+}
+
+func (b pipeBase) first() pipeBase1 {
+	return pipeBase1{centre: b.centre.First(), a1: b.a1.First(), a2: b.a2.First(), bisector: b.bisector.First()}
+}
+
+// evalBase1 is evalBase's first-order part: the same operations on Jet1, so
+// F's and ŵ's values and first partials equal evalBase's bit for bit, ok
+// included.
+func (m Member) evalBase1(base pipeBase1, T intervaljet.Interval) (intervaljet.JVec1, intervaljet.JVec1, bool) {
+	t := intervaljet.Jet1{V: T, A: intervaljet.Point(0), B: intervaljet.Point(1)}
+	one := intervaljet.Jet1Const(intervaljet.Point(1))
+	var from, to intervaljet.JVec1
+	var tau intervaljet.Jet1
+	switch {
+	case T.Hi <= 0.5:
+		from, to, tau = base.a1, base.bisector, t.Scale(intervaljet.Point(2))
+	case T.Lo >= 0.5:
+		from, to = base.bisector, base.a2
+		tau = t.Scale(intervaljet.Point(2)).Sub(one)
+	default:
+		return intervaljet.JVec1{}, intervaljet.JVec1{}, false
+	}
+	w := from.Mul(one.Sub(tau)).Add(to.Mul(tau))
+	n, ok := w.Dot(w).Sqrt()
+	if !ok {
+		return intervaljet.JVec1{}, intervaljet.JVec1{}, false
+	}
+	u, ok := w.Div(n)
+	if !ok {
+		return intervaljet.JVec1{}, intervaljet.JVec1{}, false
+	}
+	var f intervaljet.JVec1
+	for i := range 3 {
 		f[i] = base.centre[i].Add(u[i].Scale(m.r))
 	}
 	return f, u, true
@@ -149,6 +195,64 @@ func (m Member) read(f, w intervaljet.JVec) (readings, bool) {
 	return r, ok1 && ok2 && ok3
 }
 
+// readMid is read at a cell's midpoint, where its callers use each reading's
+// value alone and refuse unless the density's value is positive. Every value
+// reads only F's first partials and ŵ's value, so first-order arithmetic gives
+// read's values bit for bit; the partials of the returned readings are left
+// zero. It returns false where read's ok is false or the density's value is
+// not positive.
+func (m Member) readMid(f, w intervaljet.JVec1) (readings, bool) {
+	var fu, ft, wv [3]intervaljet.Interval
+	var toS intervaljet.JVec1
+	for i := range 3 {
+		fu[i], ft[i], wv[i] = f[i].A, f[i].B, w[i].V
+		toS[i] = f[i].Sub(intervaljet.Jet1Const(m.centre[i]))
+	}
+	n := intervaljet.Cross3V(fu, ft)
+	var x, y intervaljet.Jet1
+	for i := range 3 {
+		d := f[i].Sub(intervaljet.Jet1Const(m.origin[i]))
+		x, y = x.Add(d.Scale(m.e1[i])), y.Add(d.Scale(m.e2[i]))
+	}
+	progress := x.V.Mul(y.A).Sub(y.V.Mul(x.A))
+	pb := x.V.Mul(y.B).Sub(y.V.Mul(x.B))
+	dBase, ok := toS.Dot(toS).Sqrt()
+	if !ok {
+		return readings{}, false
+	}
+	var dWall intervaljet.Jet1
+	if m.kind == CylinderWall {
+		if dWall, ok = x.Mul(x).Add(y.Mul(y)).Sqrt(); !ok {
+			return readings{}, false
+		}
+	} else {
+		for i := range 3 {
+			dWall = dWall.Add(f[i].Scale(m.axis[i]))
+		}
+	}
+	g := dBase.Sub(dWall)
+	nn := intervaljet.Dot3V(n, n)
+	if !(nn.Lo > 0) {
+		// read's density value here has a zero lower end.
+		return readings{}, false
+	}
+	// read's density is Grad.Sqrt of |n|²: its value, and its ok, which also
+	// tests the divisor 2·√|n|² of the partials.
+	v, ok := nn.Sqrt()
+	if !ok || !(v.Lo > 0) {
+		return readings{}, false
+	}
+	if two := v.Mul(intervaljet.Point(2)); !(two.Lo > 0 || two.Hi < 0) {
+		return readings{}, false
+	}
+	return readings{
+		jac:      intervaljet.Grad{V: intervaljet.Dot3V(n, wv)},
+		progress: intervaljet.Grad{V: progress},
+		monotone: intervaljet.Grad{V: progress.Mul(g.B).Sub(pb.Mul(g.A))},
+		density:  intervaljet.Grad{V: v},
+	}, true
+}
+
 // halfSpan is an upper bound of the largest distance from mid to a or b.
 func halfSpan(a, mid, b float64) float64 {
 	return max(intervaljet.Up(mid-a), intervaljet.Up(b-mid))
@@ -194,15 +298,15 @@ type subResult struct {
 
 // proveSub reads the sub-cell [u0, u1] × [t0, t1] from the base over its
 // station range and the base at its float midpoint um.
-func (m Member) proveSub(cellBase, midBase pipeBase, u0, um, u1, t0, t1 float64) (subResult, bool) {
+func (m Member) proveSub(cellBase pipeBase, midBase pipeBase1, u0, um, u1, t0, t1 float64) (subResult, bool) {
 	tm := t0 + (t1-t0)/2
 	f, w, ok1 := m.evalBase(cellBase, intervaljet.Interval{Lo: t0, Hi: t1})
-	fm, wm, ok2 := m.evalBase(midBase, intervaljet.Point(tm))
+	fm, wm, ok2 := m.evalBase1(midBase, intervaljet.Point(tm))
 	if !ok1 || !ok2 {
 		return subResult{}, false
 	}
 	cell, ok1 := m.read(f, w)
-	mid, ok2 := m.read(fm, wm)
+	mid, ok2 := m.readMid(fm, wm)
 	if !ok1 || !ok2 || !(mid.density.V.Lo > 0) {
 		return subResult{}, false
 	}
@@ -258,7 +362,8 @@ func splitPoint(a, b float64, i, n int) float64 {
 // its float midpoint.
 type subBase struct {
 	lo, mid, hi float64
-	cell, at    pipeBase
+	cell        pipeBase
+	at          pipeBase1
 	ok          bool
 }
 
@@ -268,8 +373,10 @@ func (m Member) subBases(a, b float64, q int) []subBase {
 		lo, hi := splitPoint(a, b, i, q), splitPoint(a, b, i+1, q)
 		s := subBase{lo: lo, mid: lo + (hi-lo)/2, hi: hi}
 		var ok1, ok2 bool
+		var at pipeBase
 		s.cell, ok1 = m.makeBase(intervaljet.Interval{Lo: lo, Hi: hi})
-		s.at, ok2 = m.makeBase(intervaljet.Point(s.mid))
+		at, ok2 = m.makeBase(intervaljet.Point(s.mid))
+		s.at = at.first()
 		s.ok = ok1 && ok2
 		out[i] = s
 	}
@@ -384,12 +491,12 @@ func (m Member) areaRect(a, b, t0, t1 float64) (float64, float64, bool) {
 			s0, s1 := splitPoint(t0, t1, j, areaSplitT), splitPoint(t0, t1, j+1, areaSplitT)
 			sm := s0 + (s1-s0)/2
 			f, w, ok1 := m.evalBase(sb.cell, intervaljet.Interval{Lo: s0, Hi: s1})
-			fm, wm, ok2 := m.evalBase(sb.at, intervaljet.Point(sm))
+			fm, wm, ok2 := m.evalBase1(sb.at, intervaljet.Point(sm))
 			if !ok1 || !ok2 {
 				return 0, 0, false
 			}
 			cell, ok1 := m.read(f, w)
-			mid, ok2 := m.read(fm, wm)
+			mid, ok2 := m.readMid(fm, wm)
 			if !ok1 || !ok2 || !(mid.density.V.Lo > 0) {
 				return 0, 0, false
 			}
@@ -437,25 +544,39 @@ func worldError(held r3.Vec, f intervaljet.JVec) float64 {
 // enclosure takes the outer station range for AreaHi and the inner one for
 // AreaLo (D4.3). held must not be nil.
 func Prove(ctx context.Context, m Member, g Grid, want int, held func(k, j int) r3.Vec) (Proof, error) {
+	p, _, err := ProveWithin(ctx, m, g, want, held, math.Inf(1))
+	return p, err
+}
+
+// ProveWithin is Prove for a grid D3 may still double. Once every cell has
+// passed D4.1's tests, a grid whose cells' chord plus the held vertices'
+// sample already exceeds chordMax stops there: it returns false and a Proof
+// holding only Sign, Sample and that Chord, a lower bound of Prove's (the end
+// column can only raise it), and reads no area and no end column. Otherwise
+// it returns Prove's result and true. A grid it stops on refuses only what
+// its tests and its sample refuse.
+func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j int) r3.Vec,
+	chordMax float64) (Proof, bool, error) {
 	n, rows := len(g.Stations)-1, g.Rows
 	mr := len(rows) - 1
 	if n < 1 || mr < 1 || rows[0] != 0 || rows[mr] != 1 || want < -1 || want > 1 {
-		return Proof{}, fmt.Errorf("%w: the sphere chain's member %d has no strip grid", decaderr.ErrUnsupported,
-			m.index)
+		return Proof{}, false, fmt.Errorf("%w: the sphere chain's member %d has no strip grid",
+			decaderr.ErrUnsupported, m.index)
 	}
 	for j := 1; j <= mr; j++ {
 		if !(rows[j] > rows[j-1]) {
-			return Proof{}, fmt.Errorf("%w: the sphere chain's rows are not increasing", decaderr.ErrUnsupported)
+			return Proof{}, false, fmt.Errorf("%w: the sphere chain's rows are not increasing",
+				decaderr.ErrUnsupported)
 		}
 	}
 	for _, s := range g.Stations {
 		if !s.FiniteOrdered() {
-			return Proof{}, refuseHalfTurn()
+			return Proof{}, false, refuseHalfTurn()
 		}
 	}
 	if g.End != nil && (len(g.End.U) != mr+1 || len(g.End.pieces) != mr || len(g.End.gapHi) != mr ||
 		g.Stations[n].Lo != g.End.Last || g.Stations[n].Hi != g.End.Last) {
-		return Proof{}, m.cellError(n, 0, false)
+		return Proof{}, false, m.cellError(n, 0, false)
 	}
 	outer := func(k int) (float64, float64) { return g.Stations[k].Lo, g.Stations[k+1].Hi }
 	// The chain's sign comes from the first cell when the caller has none.
@@ -463,61 +584,112 @@ func Prove(ctx context.Context, m Member, g Grid, want int, held func(k, j int) 
 		a, b := outer(0)
 		res, ok := m.proveRange(a, b, rows[0], rows[1], 0)
 		if !ok || res.failed != 0 {
-			return Proof{}, m.cellError(0, res.failed, ok)
+			return Proof{}, false, m.cellError(0, res.failed, ok)
 		}
 		want = res.sign
 	}
 	cells := make([]cellResult, n*mr)
-	workers := orderedwork.EachWorkers(n, 64)
-	if _, err := orderedwork.Each(n, workers, 8, ctx.Err, func(k int) error {
+	test := func(k, j int) error {
 		a, b := outer(k)
-		edge := g.Stations[k].Lo != g.Stations[k].Hi || g.Stations[k+1].Lo != g.Stations[k+1].Hi
-		for j := range mr {
-			res, ok := m.proveRange(a, b, rows[j], rows[j+1], want)
-			if !ok || res.failed != 0 {
-				return m.cellError(k, res.failed, ok)
-			}
-			if res.areaLo, res.areaHi, ok = m.areaRect(a, b, rows[j], rows[j+1]); !ok {
+		res, ok := m.proveRange(a, b, rows[j], rows[j+1], want)
+		if !ok || res.failed != 0 {
+			return m.cellError(k, res.failed, ok)
+		}
+		cells[k*mr+j] = res
+		return nil
+	}
+	area := func(k, j int) error {
+		a, b := outer(k)
+		res := &cells[k*mr+j]
+		var ok bool
+		if res.areaLo, res.areaHi, ok = m.areaRect(a, b, rows[j], rows[j+1]); !ok {
+			return m.cellError(k, 0, false)
+		}
+		if g.Stations[k].Lo != g.Stations[k].Hi || g.Stations[k+1].Lo != g.Stations[k+1].Hi {
+			// The area over the true range is at least that over any range
+			// inside it: the inner station range.
+			if res.areaLo, _, ok = m.areaRect(g.Stations[k].Hi, g.Stations[k+1].Lo, rows[j], rows[j+1]); !ok {
 				return m.cellError(k, 0, false)
 			}
-			if edge {
-				// The area over the true range is at least that over any
-				// range inside it: the inner station range.
-				if res.areaLo, _, ok = m.areaRect(g.Stations[k].Hi, g.Stations[k+1].Lo, rows[j], rows[j+1]); !ok {
-					return m.cellError(k, 0, false)
-				}
-			}
-			cells[k*mr+j] = res
 		}
 		return nil
-	}); err != nil {
-		return Proof{}, err
 	}
-	if err := ctx.Err(); err != nil {
-		return Proof{}, err
+	each := func(fn func(k, j int) error) error {
+		_, err := orderedwork.Each(n, orderedwork.EachWorkers(n, 64), 8, ctx.Err, func(k int) error {
+			for j := range mr {
+				if err := fn(k, j); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err == nil {
+			err = ctx.Err()
+		}
+		return err
+	}
+	// Every cell's tests first, then its areas. A failed test makes the
+	// combined pass report what a cell-by-cell reading reports first: the
+	// lowest cell's first failure, its tests and area row by row.
+	if err := each(test); err != nil {
+		if ctx.Err() != nil {
+			return Proof{}, false, ctx.Err()
+		}
+		if err := each(func(k, j int) error {
+			if err := test(k, j); err != nil {
+				return err
+			}
+			return area(k, j)
+		}); err != nil {
+			return Proof{}, false, err
+		}
+		return Proof{}, false, err
 	}
 	p := Proof{Sign: want}
-	for _, res := range cells {
+	// The sample is read once. Its refusal waits until after the areas and
+	// the end column, where Prove reads it.
+	var sample float64
+	var sampleErr error
+	sampled := !math.IsInf(chordMax, 1)
+	if sampled {
+		sample, sampleErr = m.sample(g, held)
+		chord := 0.0
+		for _, res := range cells {
+			chord = max(chord, res.chord)
+		}
+		if c := proofbound.AbsSumUpper(chord, proofbound.Radius3D(sample)); sampleErr == nil && c > chordMax {
+			p.Sample, p.Chord = proofbound.Radius3D(sample), c
+			return p, false, nil
+		}
+	}
+	if err := each(area); err != nil {
+		return Proof{}, false, err
+	}
+	for i, res := range cells {
 		p.Chord = max(p.Chord, res.chord)
-		p.PhiHi = max(p.PhiHi, res.phiHi)
+		if res.phiHi > p.PhiHi {
+			p.PhiHi, p.PhiStation = res.phiHi, i/mr
+		}
 		p.AreaLo = intervaljet.Down(p.AreaLo + res.areaLo)
 		p.AreaHi = intervaljet.Up(p.AreaHi + res.areaHi)
 	}
 	if g.End != nil {
 		if err := m.proveEnd(g, want, &p); err != nil {
-			return Proof{}, err
+			return Proof{}, false, err
 		}
 	}
-	sample, err := m.sample(g, held)
-	if err != nil {
-		return Proof{}, err
+	if !sampled {
+		sample, sampleErr = m.sample(g, held)
+	}
+	if sampleErr != nil {
+		return Proof{}, false, sampleErr
 	}
 	p.Sample = proofbound.Radius3D(sample)
 	p.Chord = proofbound.AbsSumUpper(p.Chord, p.Sample)
 	if slices.ContainsFunc([]float64{p.Chord, p.AreaLo, p.AreaHi, p.PhiHi}, proofbound.IsNonFinite) {
-		return Proof{}, m.cellError(0, 0, false)
+		return Proof{}, false, m.cellError(0, 0, false)
 	}
-	return p, nil
+	return p, true, nil
 }
 
 // proveEnd proves the end cells over the covering rectangle
@@ -533,7 +705,9 @@ func (m Member) proveEnd(g Grid, want int, p *Proof) error {
 			return m.cellError(k, res.failed, ok)
 		}
 		p.Chord = max(p.Chord, res.chord)
-		p.PhiHi = max(p.PhiHi, res.phiHi)
+		if res.phiHi > p.PhiHi {
+			p.PhiHi, p.PhiStation = res.phiHi, k
+		}
 		for _, piece := range end.pieces[j] {
 			base, ok := m.makeBase(intervaljet.Interval{Lo: end.Last, Hi: piece.theta.Hi})
 			if !ok {
