@@ -16,6 +16,7 @@ import (
 
 var quoted = regexp.MustCompile("`([^`]+)`")
 var symbol = regexp.MustCompile(`\b[A-Z][A-Za-z0-9_]*\b`)
+var internal = regexp.MustCompile(`internal/[a-z0-9_/]+/`)
 
 func main() {
 	paths, err := filepath.Glob("../agent-docs/layout/*.md")
@@ -26,7 +27,7 @@ func main() {
 	fmt.Fprintln(&out, "Run `go -C _lookup run .` from the repository root to regenerate.")
 	fmt.Fprintln(&out, "Run `go -C _lookup run . -check` to check freshness.")
 	fmt.Fprintln(&out, "Read the named layout file for the matching code and design pointers.")
-	fmt.Fprintln(&out, "Internal package descriptions are in the linked layout files.")
+	fmt.Fprintln(&out, "Internal package descriptions below are shortened; read the linked layout files for details.")
 	fmt.Fprintln(&out, "This router lists selected symbols, not every declaration, constant, variable or test.")
 	fmt.Fprintln(&out)
 	fmt.Fprintln(&out, "Public API tests use `apitest/`; private tests come from the pinned `decad-test` overlay.")
@@ -67,6 +68,7 @@ func main() {
 		must(err)
 		fmt.Fprintf(&out, "\n## %s\n\n", strings.TrimPrefix(path, "../"))
 		topics := make(map[string]struct{})
+		internalPackages := make(map[string]string)
 		lines := strings.Split(string(data), "\n")
 		if len(lines) > 2 && lines[2] != "" && !strings.HasPrefix(lines[2], "#") {
 			fmt.Fprintln(&out, lines[2])
@@ -80,9 +82,14 @@ func main() {
 			if len(cells) < 3 {
 				continue
 			}
-			name := strings.Trim(strings.TrimSpace(cells[1]), "`")
-			if strings.HasPrefix(name, "internal/") && strings.HasSuffix(name, "/") {
-				topics[strings.TrimPrefix(name, "internal/")] = struct{}{}
+			description := strings.TrimSpace(cells[2])
+			if at := strings.IndexAny(description, ",;:"); at >= 0 {
+				description = description[:at]
+			} else if at := strings.Index(description, ". "); at >= 0 {
+				description = description[:at]
+			}
+			for _, name := range internal.FindAllString(cells[1], -1) {
+				internalPackages[strings.TrimPrefix(name, "internal/")] = description
 			}
 			for _, match := range quoted.FindAllStringSubmatch(cells[2], -1) {
 				for _, item := range symbol.FindAllString(match[1], -1) {
@@ -96,13 +103,24 @@ func main() {
 		}
 		slices.Sort(words)
 		wrap(&out, words)
+		if len(internalPackages) != 0 {
+			var names []string
+			for name := range internalPackages {
+				names = append(names, name)
+			}
+			slices.Sort(names)
+			fmt.Fprintln(&out, "\nInternal packages:")
+			for _, name := range names {
+				fmt.Fprintf(&out, "- `%s`: %s\n", name, internalPackages[name])
+			}
+		}
 	}
 	output := "../agent-docs/lookup-index.md"
 	if len(os.Args) == 2 && os.Args[1] == "-check" {
 		old, err := os.ReadFile(output)
 		must(err)
 		if !bytes.Equal(old, out.Bytes()) {
-			fmt.Fprintln(os.Stderr, "lookup index is stale; run go -C _lookup run .")
+			fmt.Fprintln(os.Stderr, "lookup index is stale; install the pinned private test overlay, then run go -C _lookup run .")
 			os.Exit(1)
 		}
 		return
