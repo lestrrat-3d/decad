@@ -70,7 +70,7 @@ func BridgeJunction(prev, next Member, c Corner, seam int, g0 r3.Vec, gap, margi
 	if prev.kind != CylinderWall {
 		cyl = next
 	}
-	if (seam != 0 && seam != 1) || cyl.kind != CylinderWall || !finiteVec(c.Out[seam&1]) {
+	if (seam != 0 && seam != 1) || cyl.kind != CylinderWall || !finiteVec(c.Out[seam]) {
 		return Junction{}, intervaljet.Interval{}, refuseUndecidedBall(pole)
 	}
 	poleI, _, ok := c.poleInterval()

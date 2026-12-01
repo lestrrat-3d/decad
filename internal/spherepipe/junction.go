@@ -48,7 +48,7 @@ func LineJunction(prev, next Member, g0 r3.Vec, gap, margin float64, edge r3.Vec
 // refusal texts read: LineJunction's held edge vertex, or a bridged corner's pole. Q_J lies beyond W_J on the seam
 // away from anchor when away is 0, and at W_J + away·margin·â (away is 1 or −1) otherwise. It also returns the
 // interval enclosure of W_J.
-func lineJunction(prev, next Member, g0 r3.Vec, gap, margin float64, edge r3.Vec, away float64) (Junction, ivec,
+func lineJunction(prev, next Member, g0 r3.Vec, gap, margin float64, anchor r3.Vec, away float64) (Junction, ivec,
 	error) {
 	plane, cyl := prev, next
 	if prev.kind == CylinderWall {
@@ -58,15 +58,15 @@ func lineJunction(prev, next Member, g0 r3.Vec, gap, margin float64, edge r3.Vec
 		return Junction{}, ivec{}, fmt.Errorf("%w: a sphere chain's line junction joins a plane-wall member and a "+
 			"cylinder-wall member", decaderr.ErrUnsupported)
 	}
-	if !finiteVec(g0) || !finiteVec(edge) || math.IsNaN(gap) || math.IsInf(gap, 0) || gap < 0 ||
+	if !finiteVec(g0) || !finiteVec(anchor) || math.IsNaN(gap) || math.IsInf(gap, 0) || gap < 0 ||
 		math.IsNaN(margin) || math.IsInf(margin, 0) || margin < 0 {
-		return Junction{}, ivec{}, refuseUndecidedBall(edge)
+		return Junction{}, ivec{}, refuseUndecidedBall(anchor)
 	}
 	nHat, axis := plane.axis, cyl.axis
 	n, o, pa := ipt(plane.wall.Dir), ipt(plane.wall.Point), ipt(cyl.wall.Point)
 	k, ok := n.dot(pa.sub(o)).Div(n.dot(n))
 	if !ok {
-		return Junction{}, ivec{}, refuseUndecidedBall(edge)
+		return Junction{}, ivec{}, refuseUndecidedBall(anchor)
 	}
 	g := pa.sub(n.scale(k)).widen(gap)
 	scale := max(1, math.Abs(cyl.wall.Point.X), math.Abs(cyl.wall.Point.Y), math.Abs(cyl.wall.Point.Z),
@@ -74,7 +74,7 @@ func lineJunction(prev, next Member, g0 r3.Vec, gap, margin float64, edge r3.Vec
 	slack := intervaljet.Up(gap + seamRoundoff*ulp*scale)
 	for i, x := range [3]float64{g0.X, g0.Y, g0.Z} {
 		if !(x >= g[i].Lo-slack && x <= g[i].Hi+slack) {
-			return Junction{}, ivec{}, refuseUndecidedBall(edge)
+			return Junction{}, ivec{}, refuseUndecidedBall(anchor)
 		}
 	}
 	// L0 = g0 + r·n̂ is on the offset seam; q = L0 − S.
@@ -88,10 +88,10 @@ func lineJunction(prev, next Member, g0 r3.Vec, gap, margin float64, edge r3.Vec
 	root, _ := disc.Sqrt()
 	plus, minus := qa.Neg().Add(root), qa.Neg().Sub(root)
 	if !(plus.Lo > minus.Hi) {
-		return Junction{}, ivec{}, refuseUndecidedBall(edge)
+		return Junction{}, ivec{}, refuseUndecidedBall(anchor)
 	}
 	// s_E − s_mid with s_E = (E_J − g0)·â and s_mid = −q·â.
-	side := ipt(edge).sub(g).dot(axis).Add(qa)
+	side := ipt(anchor).sub(g).dot(axis).Add(qa)
 	var s intervaljet.Interval
 	switch {
 	case side.Lo > 0:
@@ -99,7 +99,7 @@ func lineJunction(prev, next Member, g0 r3.Vec, gap, margin float64, edge r3.Vec
 	case side.Hi < 0:
 		s = minus
 	default:
-		return Junction{}, ivec{}, refuseUndecidedBall(edge)
+		return Junction{}, ivec{}, refuseUndecidedBall(anchor)
 	}
 	c := q.add(axis.scale(s)).add(plane.centre)
 	a1 := plane.centre.sub(c).scale(plane.invRho1)
@@ -109,14 +109,14 @@ func lineJunction(prev, next Member, g0 r3.Vec, gap, margin float64, edge r3.Vec
 	// Q_J lies on the seam beyond W_J, away from E_J, or along the caller's signed axis when away is set.
 	sign := away
 	if sign == 0 {
-		along := wall.sub(ipt(edge)).dot(axis)
+		along := wall.sub(ipt(anchor)).dot(axis)
 		switch {
 		case along.Lo > 0:
 			sign = 1
 		case along.Hi < 0:
 			sign = -1
 		default:
-			return Junction{}, ivec{}, refuseUndecidedBall(edge)
+			return Junction{}, ivec{}, refuseUndecidedBall(anchor)
 		}
 	}
 	wallF := wall.mid()

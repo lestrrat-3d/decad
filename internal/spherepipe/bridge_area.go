@@ -32,11 +32,11 @@ func acosEnclose(x intervaljet.Interval) (intervaljet.Interval, bool) {
 func frameMember(origin, e1, e2 ivec) Member { return Member{origin: origin, e1: e1, e2: e2} }
 
 type smallCircleCurve struct {
-	frame          Member // its origin O, e1 and e2: the circle's own half-angle frame
-	rho            intervaljet.Interval
-	eu0, eu1       intervaljet.Interval
-	su0, su1       intervaljet.Interval
-	centre, normal ivec // O and the unit axis ĝ
+	frame    Member // its origin O, e1 and e2: the circle's own half-angle frame
+	rho      intervaljet.Interval
+	eu0, eu1 intervaljet.Interval
+	su0, su1 intervaljet.Interval
+	centre   ivec // O
 }
 
 // SmallCircle is the circle on the base where it meets the sphere (centre, radius), from p0 to p1 the short way,
@@ -105,8 +105,7 @@ func (b Base) SmallCircle(centre r3.Vec, radius float64, p0, p1 r3.Vec, widen fl
 	if !(eu0.Hi < eu1.Lo) {
 		return nil, false
 	}
-	return smallCircleCurve{frame: frame, rho: rho, eu0: eu0, eu1: eu1, su0: su0, su1: su1, centre: origin,
-		normal: g}, true
+	return smallCircleCurve{frame: frame, rho: rho, eu0: eu0, eu1: eu1, su0: su0, su1: su1, centre: origin}, true
 }
 
 func (c smallCircleCurve) at(u intervaljet.Jet) (intervaljet.JVec, bool) {
