@@ -726,23 +726,43 @@ func (c cylinderShape) cornerPoke(w r3.Vec, rr, twoR, z0, z1 *big.Rat) float64 {
 	if math.Hypot(f.X, f.Y) < c.r-margin && f.Z > c.z0+margin && f.Z < c.z1-margin {
 		return 0
 	}
-	p := xvecOf(w)
-	for _, e := range c.inv {
-		p = e.apply(p)
+	var pointStorage [2][3]big.Rat
+	point := xvec{&pointStorage[0][0], &pointStorage[0][1], &pointStorage[0][2]}
+	if point[0].SetFloat64(w.X) == nil {
+		point[0] = nil
 	}
-	q := new(big.Rat).Mul(p[0], p[0])
-	q.Add(q, new(big.Rat).Mul(p[1], p[1]))
+	if point[1].SetFloat64(w.Y) == nil {
+		point[1] = nil
+	}
+	if point[2].SetFloat64(w.Z) == nil {
+		point[2] = nil
+	}
+	for i, e := range c.inv {
+		dst := &pointStorage[(i+1)%len(pointStorage)]
+		point = e.applyInto(dst, point)
+	}
+	var q, y2 big.Rat
+	q.Mul(point[0], point[0])
+	y2.Mul(point[1], point[1])
+	q.Add(&q, &y2)
 	radial := 0.0
 	if q.Cmp(rr) > 0 {
 		// sqrt(q) − r = (q − r²)/(sqrt(q) + r) ≤ (q − r²)/(2r).
-		radial = ratUpper(new(big.Rat).Quo(q.Sub(q, rr), twoR))
+		var numerator, bound big.Rat
+		numerator.Sub(&q, rr)
+		bound.Quo(&numerator, twoR)
+		radial = ratUpper(&bound)
 	}
 	axial := 0.0
-	if z0.Cmp(p[2]) > 0 {
-		axial = ratUpper(new(big.Rat).Sub(z0, p[2]))
+	if z0.Cmp(point[2]) > 0 {
+		var distance big.Rat
+		distance.Sub(z0, point[2])
+		axial = ratUpper(&distance)
 	}
-	if p[2].Cmp(z1) > 0 {
-		axial = max(axial, ratUpper(new(big.Rat).Sub(p[2], z1)))
+	if point[2].Cmp(z1) > 0 {
+		var distance big.Rat
+		distance.Sub(point[2], z1)
+		axial = max(axial, ratUpper(&distance))
 	}
 	return proofbound.AbsSumUpper(radial, axial)
 }
@@ -754,8 +774,15 @@ func (c cylinderShape) pokeOf(worst float64) float64 {
 
 func ratUpper(x *big.Rat) float64 {
 	f, exact := x.Float64()
-	if !exact && new(big.Rat).SetFloat64(f).Cmp(x) < 0 {
-		f = math.Nextafter(f, math.Inf(1))
+	if !exact {
+		var rounded big.Rat
+		if rounded.SetFloat64(f) == nil {
+			// Preserve the prior nil-receiver panic when x overflows to infinity.
+			new(big.Rat).SetFloat64(f).Cmp(x)
+		}
+		if rounded.Cmp(x) < 0 {
+			f = math.Nextafter(f, math.Inf(1))
+		}
 	}
 	return f
 }
@@ -818,6 +845,16 @@ func (e exactAffine) apply(p xvec) xvec {
 	var out xvec
 	for i := range 3 {
 		out[i] = new(big.Rat).SetFrac(&u[i].n, &u[i].d)
+	}
+	return out
+}
+
+func (e exactAffine) applyInto(dst *[3]big.Rat, p xvec) xvec {
+	u := e.applyUnreduced(p)
+	var out xvec
+	for i := range 3 {
+		out[i] = &dst[i]
+		dst[i].SetFrac(&u[i].n, &u[i].d)
 	}
 	return out
 }
