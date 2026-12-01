@@ -279,10 +279,12 @@ func (m Member) subBases(a, b float64, q int) []subBase {
 // proveCell reads the cell over the station sub-ranges bases and the rows
 // [t0, t1], each row range split into qt pieces. want is the chain's sign,
 // or 0 when the cell's own sub-cells set it. The chord of a held triangle on
-// the cell is at most coef·(|F_uu|·h² + 2|F_ut|·h·k + |F_tt|·k²) per
-// coordinate: coef = 1/8 on a grid cell's two triangles, 1/2 on any triangle
-// inside the cell (an end cell).
-func (m Member) proveCell(bases []subBase, t0, t1 float64, qt, want int, endCell bool) (cellResult, bool) {
+// the cell is at most (|F_uu|·h² + 2|F_ut|·h·k + |F_tt|·k²)/8 per
+// coordinate, for any triangle inside the h × k cell, an end cell's
+// included: at a point x = Σλ_i·v_i the interpolation error is
+// ½·Σλ_i·(v_i − x)ᵀ·H_i·(v_i − x), and with values in intervals of widths h
+// and k, Σλ_i·Δu_i² ≤ h²/4, Σλ_i·Δt_i² ≤ k²/4 and Σλ_i·|Δu_i·Δt_i| ≤ h·k/4.
+func (m Member) proveCell(bases []subBase, t0, t1 float64, qt, want int) (cellResult, bool) {
 	var res cellResult
 	res.sign = want
 	var aa, ab, bb [3]float64
@@ -314,16 +316,12 @@ func (m Member) proveCell(bases []subBase, t0, t1 float64, qt, want int, endCell
 	}
 	h, k := intervaljet.Up(bases[len(bases)-1].hi-bases[0].lo), intervaljet.Up(t1-t0)
 	h2, k2, hk := intervaljet.Up(h*h), intervaljet.Up(k*k), intervaljet.Up(h*k)
-	div := 8.0
-	if endCell {
-		div = 2
-	}
 	// Each coordinate of the error is at most its own bound e_d, so the
 	// error's length is at most √(Σ e_d²): the 3-D radius of the bounds.
 	sum := 0.0
 	for d := range 3 {
 		e := intervaljet.Up(intervaljet.Up(aa[d]*h2) + intervaljet.Up(intervaljet.Up(2*ab[d])*hk))
-		e = intervaljet.Up(intervaljet.Up(e+intervaljet.Up(bb[d]*k2)) / div)
+		e = intervaljet.Up(intervaljet.Up(e+intervaljet.Up(bb[d]*k2)) / 8)
 		sum = intervaljet.Up(sum + intervaljet.Up(e*e))
 	}
 	res.chord = intervaljet.Up(math.Sqrt(sum))
@@ -339,11 +337,11 @@ const (
 
 // proveRange proves the cell [a, b] × [t0, t1], splitting it q × rowSplit·q
 // for q = 1, 2, … maxSplit until every test passes with the chain's sign.
-func (m Member) proveRange(a, b, t0, t1 float64, want int, endCell bool) (cellResult, bool) {
+func (m Member) proveRange(a, b, t0, t1 float64, want int) (cellResult, bool) {
 	var res cellResult
 	ok := false
 	for q := 1; q <= maxSplit; q *= 2 {
-		res, ok = m.proveCell(m.subBases(a, b, q), t0, t1, rowSplit*q, want, endCell)
+		res, ok = m.proveCell(m.subBases(a, b, q), t0, t1, rowSplit*q, want)
 		if ok && res.failed == 0 && res.sign != 0 {
 			break
 		}
@@ -463,7 +461,7 @@ func Prove(ctx context.Context, m Member, g Grid, want int, held func(k, j int) 
 	// The chain's sign comes from the first cell when the caller has none.
 	if want == 0 {
 		a, b := outer(0)
-		res, ok := m.proveRange(a, b, rows[0], rows[1], 0, false)
+		res, ok := m.proveRange(a, b, rows[0], rows[1], 0)
 		if !ok || res.failed != 0 {
 			return Proof{}, m.cellError(0, res.failed, ok)
 		}
@@ -475,7 +473,7 @@ func Prove(ctx context.Context, m Member, g Grid, want int, held func(k, j int) 
 		a, b := outer(k)
 		edge := g.Stations[k].Lo != g.Stations[k].Hi || g.Stations[k+1].Lo != g.Stations[k+1].Hi
 		for j := range mr {
-			res, ok := m.proveRange(a, b, rows[j], rows[j+1], want, false)
+			res, ok := m.proveRange(a, b, rows[j], rows[j+1], want)
 			if !ok || res.failed != 0 {
 				return m.cellError(k, res.failed, ok)
 			}
@@ -530,7 +528,7 @@ func (m Member) proveEnd(g Grid, want int, p *Proof) error {
 	end, rows := g.End, g.Rows
 	k := len(g.Stations)
 	for j := range len(rows) - 1 {
-		res, ok := m.proveRange(end.Last, end.gapHi[j], rows[j], rows[j+1], want, true)
+		res, ok := m.proveRange(end.Last, end.gapHi[j], rows[j], rows[j+1], want)
 		if !ok || res.failed != 0 {
 			return m.cellError(k, res.failed, ok)
 		}

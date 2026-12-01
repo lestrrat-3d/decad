@@ -190,8 +190,10 @@ func (e endPlane) bisect(lo, hi float64, T intervaljet.Interval, near int) inter
 // [from, smallest root] and places Last half a spacing before the smallest
 // root; g must be strictly of from's side at Last on every row. The end
 // curve between rows is split into p = 4, 8, … 64 pieces along t until its
-// chord bound is at most tau. Over the covering rectangle [Last, hi] of
-// every row gap, ∂g/∂u must exclude zero with |∂g/∂u| ≥ minSine·|F_u|.
+// chord bound is at most tau. Over each row gap's covering rectangle
+// [Last, gapHi[j]] × [t_j, t_{j+1}], gapHi[j] the largest of the gap's two
+// roots' and its pieces' upper ends, ∂g/∂u must exclude zero with
+// |∂g/∂u| ≥ minSine·|F_u|.
 func (m Member) EndColumn(g Plane, rows []float64, from intervaljet.Interval, tau float64) (EndColumn, error) {
 	if len(rows) < 2 || !from.FiniteOrdered() || !(tau > 0) || !finiteVec(g.Normal) || !finiteVec(g.Origin) {
 		return EndColumn{}, refuseGrazing()
