@@ -98,7 +98,13 @@ const facetChord = 1.0
 // each triangle its face's label group renumbered by first appearance in triangle order, and keeps the facet groups
 // as the body's faces and edges (agent-docs/body-wire-design.md "Received topology and readings").
 func (b *Body) readFacetGroups(ctx context.Context, t stepbrep.Topology, chord float64) error {
-	mesh, err := stepbrep.ReadWithTopology(b.model, t, maxTriangles, math.MaxInt64, chord)
+	var mesh stepbrep.Mesh
+	var err error
+	if b.items == nil {
+		mesh, err = stepbrep.ReadWithTopology(b.model, t, maxTriangles, math.MaxInt64, chord)
+	} else {
+		mesh, err = stepbrep.ReadItemsWithTopology(b.model, b.items, t, maxTriangles, math.MaxInt64, chord)
+	}
 	if err != nil {
 		return wireError(err)
 	}
@@ -228,7 +234,12 @@ func (b *Body) TessellateTopology(ctx context.Context, tolerance units.Value, op
 		}
 		return mesh, nil
 	}
-	mesh, err := stepbrep.ReadWithTopology(b.model, b.entities, limits.Triangles, limits.Bytes, chord)
+	var mesh stepbrep.Mesh
+	if b.items == nil {
+		mesh, err = stepbrep.ReadWithTopology(b.model, b.entities, limits.Triangles, limits.Bytes, chord)
+	} else {
+		mesh, err = stepbrep.ReadItemsWithTopology(b.model, b.items, b.entities, limits.Triangles, limits.Bytes, chord)
+	}
 	if err != nil {
 		return stepbrep.Mesh{}, wireError(err)
 	}
