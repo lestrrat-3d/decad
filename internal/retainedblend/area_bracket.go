@@ -35,43 +35,17 @@ func bracketIntegral(terms []func(float64) float64, a, b float64, n int) (float6
 	if a == b {
 		return 0, 0
 	}
-	if n < 1 || !(a < b) || math.IsInf(a, 0) || math.IsInf(b, 0) {
+	nodes, hMax, ok := bracketNodes(a, b, n)
+	if !ok {
 		return math.NaN(), math.Inf(1)
 	}
-	nodes := make([]float64, n+1)
-	step := (b - a) / float64(n)
-	nodes[0], nodes[n] = a, b
-	for j := 1; j < n; j++ {
-		nodes[j] = a + float64(j)*step
-	}
-	hMax := 0.0
-	for j := range n {
-		h := nodes[j+1] - nodes[j]
-		if !(h > 0) || math.IsInf(h, 0) {
-			return math.NaN(), math.Inf(1)
-		}
-		hMax = max(hMax, h)
-	}
-	hMax = proofbound.ProductUpper(hMax, 1+ulp)
-
-	// The weight of node j is half the sum of the two steps beside it.
-	value := 0.0
-	for j, x := range nodes {
-		var w float64
-		switch j {
-		case 0:
-			w = (nodes[1] - nodes[0]) / 2
-		case n:
-			w = (nodes[n] - nodes[n-1]) / 2
-		default:
-			w = ((nodes[j] - nodes[j-1]) + (nodes[j+1] - nodes[j])) / 2
-		}
+	value := trapezoid(nodes, func(x float64) float64 {
 		f := 0.0
 		for _, term := range terms {
 			f += term(x)
 		}
-		value += w * f
-	}
+		return f
+	})
 
 	// The end values of each term bound its variation (truncation) and its size (rounding).
 	rise, size := 0.0, 0.0
@@ -91,4 +65,101 @@ func bracketIntegral(terms []func(float64) float64, a, b float64, n int) (float6
 	reach := proofbound.AbsSumUpper(math.Nextafter(b-a, math.Inf(1)), a, b)
 	rounding := proofbound.ProductUpper(proofbound.ProductUpper((float64(n)+72)*ulp, reach), size)
 	return value, proofbound.AbsSumUpper(truncation, rounding)
+}
+
+// bracketNodes are the n + 1 float nodes x_j = a + j·(b − a)/n of [a, b], and the largest step between neighbouring
+// nodes, rounded up by one ulp. It is false for a count below 1, a reversed or infinite interval, or nodes that do
+// not increase.
+func bracketNodes(a, b float64, n int) ([]float64, float64, bool) {
+	if n < 1 || !(a < b) || math.IsInf(a, 0) || math.IsInf(b, 0) {
+		return nil, 0, false
+	}
+	nodes := make([]float64, n+1)
+	step := (b - a) / float64(n)
+	nodes[0], nodes[n] = a, b
+	for j := 1; j < n; j++ {
+		nodes[j] = a + float64(j)*step
+	}
+	hMax := 0.0
+	for j := range n {
+		h := nodes[j+1] - nodes[j]
+		if !(h > 0) || math.IsInf(h, 0) {
+			return nil, 0, false
+		}
+		hMax = max(hMax, h)
+	}
+	return nodes, proofbound.ProductUpper(hMax, 1+ulp), true
+}
+
+// trapezoid is the trapezoid rule of f on nodes, summed in the fixed order of the nodes. The weight of node j is
+// half the sum of the two steps beside it.
+func trapezoid(nodes []float64, f func(float64) float64) float64 {
+	n := len(nodes) - 1
+	value := 0.0
+	for j, x := range nodes {
+		var w float64
+		switch j {
+		case 0:
+			w = (nodes[1] - nodes[0]) / 2
+		case n:
+			w = (nodes[n] - nodes[n-1]) / 2
+		default:
+			w = ((nodes[j] - nodes[j-1]) + (nodes[j+1] - nodes[j])) / 2
+		}
+		value += w * f(x)
+	}
+	return value
+}
+
+// tvTerm is a bracketed term with an upper bound tv on its total variation over the piece and an upper bound max
+// on |f| there.
+type tvTerm struct {
+	f       func(float64) float64
+	tv, max float64
+}
+
+// bracketIntegralTV is bracketIntegral for tvTerms, whose terms need not be monotone. On any partition each step's
+// trapezoid errs by at most its width times the term's oscillation on it, and the oscillations add up to at most
+// the total variation, so the truncation charge is hMax·Σ_k tv_k, half of which bracketIntegral's monotone bound
+// needs. The rounding charge is bracketIntegral's, with max_k in place of the endpoint maxima. Each term's computed
+// value must lie within 64·ulp·max_k of its exact value, and its variation bound covers the exact term: the
+// truncation adds 132·ulp·max_k per term for the evaluation of the end values, as bracketIntegral's spread does. A
+// term whose bounds are not finite, or nodes that do not increase, give a NaN value and an infinite charge.
+func bracketIntegralTV(terms []tvTerm, a, b float64, n int) (float64, float64) {
+	if a == b {
+		return 0, 0
+	}
+	nodes, hMax, ok := bracketNodes(a, b, n)
+	if !ok {
+		return math.NaN(), math.Inf(1)
+	}
+	value := trapezoid(nodes, func(x float64) float64 {
+		f := 0.0
+		for _, term := range terms {
+			f += term.f(x)
+		}
+		return f
+	})
+	rise, size := 0.0, 0.0
+	for _, term := range terms {
+		if !(term.tv >= 0) || !(term.max >= 0) || math.IsInf(term.tv, 0) || math.IsInf(term.max, 0) {
+			return math.NaN(), math.Inf(1)
+		}
+		rise = proofbound.AbsSumUpper(rise, term.tv, proofbound.ProductUpper(132*ulp, term.max))
+		size = proofbound.AbsSumUpper(size, term.max)
+	}
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		return math.NaN(), math.Inf(1)
+	}
+	truncation := proofbound.ProductUpper(hMax, rise)
+	reach := proofbound.AbsSumUpper(math.Nextafter(b-a, math.Inf(1)), a, b)
+	rounding := proofbound.ProductUpper(proofbound.ProductUpper((float64(n)+72)*ulp, reach), size)
+	return value, proofbound.AbsSumUpper(truncation, rounding)
+}
+
+// monotoneTV is the tvTerm of f, monotone on [a, b]: its variation is its rise, |f(b) − f(a)|, and its size the
+// larger end value. f at the ends is read as bracketIntegral reads it.
+func monotoneTV(f func(float64) float64, a, b float64) tvTerm {
+	fa, fb := f(a), f(b)
+	return tvTerm{f: f, tv: math.Abs(fb - fa), max: math.Max(math.Abs(fa), math.Abs(fb))}
 }

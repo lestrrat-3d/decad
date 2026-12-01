@@ -58,14 +58,14 @@ func (a sphereArc) endSectionTube(tp tubeProfile, g plane) (endSection, error) {
 	return e, nil
 }
 
-// nearest is dist with the radius of the profile point it measures to: the distance from the meridian point
-// (rho, z) to the blend's arc from T_A to T_B and the radius ρ* of the nearest point of the arc.
-func (m meridian) nearest(rho, z float64) (dist, rhoStar float64) {
+// nearest is dist with the profile point it measures to: the distance from the meridian point (rho, z) to the
+// blend's arc from T_A to T_B, and the radius ρ* and height z* of the nearest point of the arc.
+func (m meridian) nearest(rho, z float64) (dist, rhoStar, zStar float64) {
 	ta, tb := [2]float64{m.rhoA, m.zA}, [2]float64{m.rhoB, m.zB}
 	dA, dB := math.Hypot(rho-ta[0], z-ta[1]), math.Hypot(rho-tb[0], z-tb[1])
-	dist, rhoStar = dA, ta[0]
+	dist, rhoStar, zStar = dA, ta[0], ta[1]
 	if dB < dA {
-		dist, rhoStar = dB, tb[0]
+		dist, rhoStar, zStar = dB, tb[0], tb[1]
 	}
 	c := [2]float64{m.rhoC, m.zC}
 	a0 := [2]float64{ta[0] - c[0], ta[1] - c[1]}
@@ -75,9 +75,9 @@ func (m meridian) nearest(rho, z float64) (dist, rhoStar float64) {
 	turn := cross(a0, a1)
 	l := math.Hypot(d[0], d[1])
 	if l > 0 && cross(a0, d)*turn >= 0 && cross(d, a1)*turn >= 0 && d[0]*(a0[0]+a1[0])+d[1]*(a0[1]+a1[1]) > 0 {
-		return math.Abs(l - m.r), c[0] + m.r*d[0]/l
+		return math.Abs(l - m.r), c[0] + m.r*d[0]/l, c[1] + m.r*d[1]/l
 	}
-	return dist, rhoStar
+	return dist, rhoStar, zStar
 }
 
 // rewriteSphereArc blends one open plane-sphere arc and builds the body over the rewritten mesh: the plane loses
@@ -118,7 +118,13 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 	}
 	var fG [2]faceLoops
 	for i := range 2 {
-		if fG[i], err = w.faceLoops(faceIndex[a.ends[i].face], &a.ends[i].g); err != nil {
+		if a.perp[i] != nil {
+			// A cylinder end keeps its held facets: it is not re-triangulated.
+			fG[i], err = w.cylFaceLoops(faceIndex[a.ends[i].face])
+		} else {
+			fG[i], err = w.faceLoops(faceIndex[a.ends[i].face], &a.ends[i].g)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -129,36 +135,51 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 
 	// The profile's rows end on both end planes; their chords there follow the end curves to within tau.
 	var ends []endSection
+	splits := []float64{tp.turn}
 	for i := range 2 {
-		e, err := a.endSectionTube(tp, a.ends[i].g)
+		var e endSection
+		var err error
+		if a.perp[i] != nil {
+			e, err = a.perpSection(spec, i, tp, sec.zB)
+			splits = append(splits, e.perp.splits...)
+		} else {
+			e, err = a.endSectionTube(tp, a.ends[i].g)
+		}
 		if err != nil {
 			return nil, err
 		}
 		ends = append(ends, e)
 	}
-	ss, err := arcRowsTube(spec, w.tau, arcProfileShare(w.tau), ends, phi, tp.turn)
+	ss, err := arcRowsTubeSplit(spec, w.tau, arcProfileShare(w.tau), ends, phi, splits)
+	if err != nil {
+		return nil, err
+	}
+	ref := [2]float64{a.theta0, a.theta0 + a.span}
+	rowsOf := func(ss []float64) ([]arcRow, error) {
+		rows := make([]arcRow, 0, len(ss))
+		prev := ref
+		for _, s := range ss {
+			th, err := a.sphereRowAngles(tp.p, s, prev)
+			if err != nil {
+				return nil, err
+			}
+			rho, z := tp.p(s)
+			rows = append(rows, arcRow{rho: rho, z: z, theta: th})
+			prev = th
+		}
+		return rows, nil
+	}
+	rows, err := rowsOf(ss)
 	if err != nil {
 		return nil, err
 	}
 	m := len(ss) - 1
-	ref := [2]float64{a.theta0, a.theta0 + a.span}
-	rows := make([]arcRow, 0, m+1)
-	prev := ref
-	for _, s := range ss {
-		th, err := a.rowAngles(tp.p, s, prev)
-		if err != nil {
-			return nil, err
-		}
-		rho, z := tp.p(s)
-		rows = append(rows, arcRow{rho: rho, z: z, theta: th})
-		prev = th
-	}
 	if !(rows[0].theta[1]-rows[0].theta[0] > minSine) {
 		return nil, fmt.Errorf("%w: the plane's setback arc has no length", decaderr.ErrDegenerate)
 	}
 	// The rows' span follows the closed form the areas use: a falsifier only.
 	for _, row := range []arcRow{rows[0], rows[m]} {
-		if math.Abs(a.spanAt(row.rho)-(row.theta[1]-row.theta[0])) > 64*ulp*(1+a.span) {
+		if math.Abs(a.spanAtHeight(row.rho, row.z)-(row.theta[1]-row.theta[0])) > 64*ulp*(1+a.span) {
 			return nil, fmt.Errorf("%w: the arc's end azimuths do not follow their planes", decaderr.ErrUnsupported)
 		}
 	}
@@ -169,7 +190,12 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 	var tA [2]r3.Vec
 	for i := range 2 {
 		end := a.ends[i]
+		pe := a.perp[i]
 		t, ok := n.Cross(end.g.n).Normalize()
+		if pe != nil {
+			// A cylinder end's chain of A runs along the line A ∩ G through V, parallel to G's axis.
+			t, ok = pe.axis, true
+		}
 		if !ok {
 			return nil, fmt.Errorf("%w: an end face is parallel to the plane", decaderr.ErrUnsupported)
 		}
@@ -177,8 +203,13 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 		onLineA[i] = func(v int) bool { return distToLine(w.verts[v], end.exact, t) <= w.beta[v]+slack }
 		onWall[i] = func(v int) bool {
 			p := w.verts[v]
-			return math.Abs(p.Sub(a.sphere).Len()-a.sphereRadius) <= w.beta[v]+slack &&
-				math.Abs(end.g.offset(p)) <= w.beta[v]+slack
+			if math.Abs(p.Sub(a.sphere).Len()-a.sphereRadius) > w.beta[v]+slack {
+				return false
+			}
+			if pe != nil {
+				return math.Abs(distToLine(p, pe.g0, pe.axis)-pe.rG) <= w.beta[v]+slack
+			}
+			return math.Abs(end.g.offset(p)) <= w.beta[v]+slack
 		}
 	}
 	runA, err := w.locateBy(fA, a.ends[0].v, a.ends[1].v, onArc, onLineA)
@@ -196,7 +227,15 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 		if w.verts[chain[len(chain)-1]].Sub(a.ends[i].exact).Dot(dir) < 0 {
 			dir = dir.Scale(-1)
 		}
+		last := chain[len(chain)-1]
+		if !(math.Abs(w.verts[last].Sub(a.ends[i].exact).Dot(dir)) > w.beta[last]+margin) {
+			return nil, fmt.Errorf("%w: a face leaves an arc end along too short a run to read its direction",
+				decaderr.ErrUnsupported)
+		}
 		runA.dir[i] = dir
+		if a.perp[i] != nil {
+			a.perp[i].d = dir
+		}
 		// The wall rises along the end plane: the first vertex of its chain that is decided above or below
 		// the plane must lie above it. The chain may run on to heights past the cut.
 		for _, v := range runB.chain[i] {
@@ -224,9 +263,24 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 
 	// The wall is cut at the setback height.
 	w.sphereWall = &sphereWall{radius: a.sphereRadius, zS: a.height(a.sphere), rhoB: sec.rhoB, zB: sec.zB}
-	cutIDs, remB, err := w.clipSphereArcWall(fB, a, sec.zB, generator, runB, sec, margin)
+	cutIDs, remB, pB, err := w.clipSphereArcWall(fB, a, sec.zB, generator, runB, sec, margin)
 	if err != nil {
 		return nil, err
+	}
+	// Where a cylinder end's cap loop is not simple the rows are spaced again (perpCuspStar): the last gap, from s′
+	// to 1, is then not certified against the end curves, and each end's chord there is charged below.
+	widened := 0.0
+	if sStar, err := w.perpCuspStar(a, tp, ss, rows, remB, pB, margin); err != nil {
+		return nil, err
+	} else if ss[m-1] > sStar {
+		if ss, err = widenRowsTube(spec, w.tau, ends, ss, sStar, phi); err != nil {
+			return nil, err
+		}
+		m = len(ss) - 1
+		if rows, err = rowsOf(ss); err != nil {
+			return nil, err
+		}
+		widened = sStar
 	}
 
 	// The plane's row, the wall's row, and the rows between them. Each row's columns step by what its two gaps
@@ -252,6 +306,13 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 		rowCols[m][k] = colPt{id, (th - span[0]) / (span[1] - span[0])}
 	}
 	rowCols[m][0].t, rowCols[m][len(cutIDs)-1].t = 0, 1
+	if widened > 0 {
+		last := [2]int{rowCols[m-1][0].idx, rowCols[m-1][len(rowCols[m-1])-1].idx}
+		cut := [2]int{rowCols[m][0].idx, rowCols[m][len(rowCols[m])-1].idx}
+		if err := w.chargeCuspChords(ends, widened, last, cut, slack); err != nil {
+			return nil, err
+		}
+	}
 
 	// The plane's loops: the arc gives way to the setback arc.
 	seqA := make([]int, len(colsA))
@@ -292,6 +353,7 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 
 	// The end faces: each keeps its corner, and the cap the rows make joins its boundary (a concave edge).
 	var gLoops [2][][]int
+	var capEnds [2][]int
 	for i := range 2 {
 		endIDs := make([]int, m+1)
 		reach := make([]r3.Vec, m+1)
@@ -302,6 +364,13 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 			}
 			endIDs[j] = c.idx
 			reach[j] = w.verts[c.idx]
+		}
+		if a.perp[i] != nil {
+			capEnds[i] = endIDs
+			if err := w.perpEndChecks(a, i, fG[i], runA.chain[i], runB.chain[i], endIDs, margin); err != nil {
+				return nil, err
+			}
+			continue
 		}
 		loops, _, err := w.endFaceRun(a.ends[i], fG[i], runA.chain[i], runB.chain[i], [2]sideKind{trims, trims},
 			remA[i], remB[i], endIDs, nil, reach, margin, false, nil)
@@ -317,7 +386,17 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 		n     r3.Vec
 		fl    faceLoops
 		gains bool
-	}{{aLoops, n, fA, false}, {gLoops[0], a.ends[0].g.n, fG[0], true}, {gLoops[1], a.ends[1].g.n, fG[1], true}}
+	}{{aLoops, n, fA, false}}
+	for i := range 2 {
+		if a.perp[i] == nil {
+			faceList = append(faceList, struct {
+				loops [][]int
+				n     r3.Vec
+				fl    faceLoops
+				gains bool
+			}{gLoops[i], a.ends[i].g.n, fG[i], true})
+		}
+	}
 	for _, f := range faceList {
 		from := len(w.out)
 		if err := w.retriangulate(f.n, f.loops, f.fl.group); err != nil {
@@ -327,6 +406,19 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 			taken = append(taken, [2]int{from, len(w.out)})
 		}
 		w.removed = append(w.removed, f.fl.facets...)
+	}
+
+	// A cylinder end face is not re-triangulated: its held facets stay but for the ones a cap vertex splits, and the cap
+	// is new surface, cleared as a taken cap is.
+	for i := range 2 {
+		if a.perp[i] == nil {
+			continue
+		}
+		r, err := w.perpCapFacets(a, i, fG[i], runA.chain[i], remA[i], capEnds[i], runB.chain[i], remB[i])
+		if err != nil {
+			return nil, err
+		}
+		taken = append(taken, r)
 	}
 
 	// The strip, and its tag.
@@ -348,11 +440,16 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 	w.chargeBand(stripFrom, bandAxis{o: a.center, n: n, ok: true}, max(sec.rhoB, rows[m-1].rho),
 		filletSag(spec, (1-ss[m-1])*phi), slack)
 
-	blend, caps, charge, err := a.bracketAreas(tp, sec)
+	blend, caps, wall, charge, err := a.bracketAreas(tp, sec)
 	if err != nil {
 		return nil, err
 	}
-	w.removedTrue = a.planeRegion(rows) + a.wallZoneArea(sec.zB) - caps[0] - caps[1]
+	for i := range 2 {
+		if a.perp[i] != nil {
+			w.capTrue = proofbound.AbsSumUpper(w.capTrue, caps[i])
+		}
+	}
+	w.removedTrue = a.planeRegion(rows) + wall - caps[0] - caps[1]
 	tag.trueArea = blend
 	w.quadArea = charge
 
@@ -388,12 +485,18 @@ func (w *work) sphereArcRowSteps(rows []arcRow, ss []float64, rhoA, phi float64)
 }
 
 // sphereArcPlaneEnd reads how the plane meets end i of the arc and returns the vertices of the plane's chain
-// along the end plane that the setback point removes (D5). Only a plane that trims at the corner is built: the
+// along the end face that the setback point removes (D5). Only a plane that trims at the corner is built: the
 // setback point must lie ahead of the arc's end and short of the chain's last vertex, which the plane continues
-// past. pA is the setback point.
+// past. On a cylinder end a setback point behind the corner means the plane wraps the end face, which is refused
+// as well. pA is the setback point.
 func (w *work) sphereArcPlaneEnd(a sphereArc, i int, run edgeRun, pA r3.Vec, margin float64) ([]int, error) {
 	end, chain, d := a.ends[i], run.chain[i], run.dir[i]
 	tP := tau(pA, end.exact, d)
+	if a.perp[i] != nil && tP < -margin {
+		// The setback point lies behind the corner on the cylinder's side: the plane wraps the cylinder end face.
+		return nil, fmt.Errorf("%w: a plane-sphere arc whose plane wraps a cylinder end face is not built",
+			decaderr.ErrUnsupported)
+	}
 	if tP <= margin {
 		return nil, fmt.Errorf("%w: a setback point lies behind an arc end", decaderr.ErrUnsupported)
 	}
@@ -418,10 +521,10 @@ func (w *work) sphereArcPlaneEnd(a sphereArc, i int, run edgeRun, pA r3.Vec, mar
 // clipSphereArcWall cuts the sphere face at the setback height tb above the plane, keeping the part beyond it, as
 // clipArcWall does for a cylinder wall, with the curved wall's rule of rewriteWall for the vertices inside the
 // face and two guards that keep the face's part in the blend's zone inside the arc's sector (§4.6). generator
-// holds the vertices of the wall's lines along the end planes, which sit inside the removed zone legitimately. It
-// returns the cut vertices in order of angle and the removed part of each end's chain.
+// holds the vertices of the wall's lines along the end faces, which sit inside the removed zone legitimately. It
+// returns the cut vertices in order of angle, the removed part of each end's chain and the cut vertex on it.
 func (w *work) clipSphereArcWall(f faceLoops, a sphereArc, tb float64, generator map[int]bool, run edgeRun,
-	sec meridian, margin float64) ([]int, [2][]int, error) {
+	sec meridian, margin float64) ([]int, [2][]int, [2]int, error) {
 	slack := a.slack()
 	mid := a.theta0 + a.span/2
 	inLoop := map[int]bool{}
@@ -430,11 +533,12 @@ func (w *work) clipSphereArcWall(f faceLoops, a sphereArc, tb float64, generator
 			inLoop[v] = true
 		}
 	}
-	// inSector reports whether p lies in the arc's sector, at radius rho, by delta: its azimuth lies between the
-	// azimuths where the circle of radius rho meets the two end planes, by delta along the circle.
-	inSector := func(p r3.Vec, rho, delta float64) bool {
-		t0, ok0 := a.endAzimuthsAt(0, 0, rho, a.theta0)
-		t1, ok1 := a.endAzimuthsAt(1, 0, rho, a.theta0+a.span)
+	// inSector reports whether p lies in the arc's sector, at radius rho and height z, by delta: its azimuth lies
+	// between the azimuths where the circle of radius rho at height z meets the two end faces, by delta along the
+	// circle.
+	inSector := func(p r3.Vec, rho, z, delta float64) bool {
+		t0, ok0 := a.endAzimuthAtHeight(0, rho, z, a.theta0)
+		t1, ok1 := a.endAzimuthAtHeight(1, rho, z, a.theta0+a.span)
 		if !ok0 || !ok1 || !(rho > 0) {
 			return false
 		}
@@ -464,8 +568,8 @@ func (w *work) clipSphereArcWall(f faceLoops, a sphereArc, tb float64, generator
 				g[v] = gv
 				continue
 			}
-			if !generator[v] && gv <= beta+slack+w.tau && !inSector(p, a.radial(p), beta+slack) {
-				return nil, [2][]int{}, zoneRefuse
+			if !generator[v] && gv <= beta+slack+w.tau && !inSector(p, a.radial(p), a.height(p), beta+slack) {
+				return nil, [2][]int{}, [2]int{}, zoneRefuse
 			}
 			if !inLoop[v] {
 				g[v] = gv
@@ -473,10 +577,10 @@ func (w *work) clipSphereArcWall(f faceLoops, a sphereArc, tb float64, generator
 					// A kept inner vertex within its bound of the cut plane may have its true point in the removed
 					// zone: its bound grows to its distance from the blend face. The nearest profile point has the
 					// vertex's own azimuth, and is a point of the blend only inside the sector at its radius.
-					dist, rhoStar := sec.nearest(a.radial(p), a.height(p))
+					dist, rhoStar, zStar := sec.nearest(a.radial(p), a.height(p))
 					raised := proofbound.AbsSumUpper(max(beta, dist), slack)
-					if !inSector(p, rhoStar, proofbound.AbsSumUpper(raised, slack)) {
-						return nil, [2][]int{}, fmt.Errorf("%w: a vertex inside the sphere face lies within the blend's reach of an end plane",
+					if !inSector(p, rhoStar, zStar, proofbound.AbsSumUpper(raised, slack)) {
+						return nil, [2][]int{}, [2]int{}, fmt.Errorf("%w: a vertex inside the sphere face lies within the blend's reach of an end plane",
 							decaderr.ErrUnsupported)
 					}
 					w.beta[v] = raised
@@ -485,7 +589,7 @@ func (w *work) clipSphereArcWall(f faceLoops, a sphereArc, tb float64, generator
 				continue
 			}
 			if err := clearance(gv, beta+slack+w.tau, "the wall"); err != nil {
-				return nil, [2][]int{}, err
+				return nil, [2][]int{}, [2]int{}, err
 			}
 			g[v] = gv
 		}
@@ -508,24 +612,9 @@ func (w *work) clipSphereArcWall(f faceLoops, a sphereArc, tb float64, generator
 	var rem [2][]int
 	var pb [2]int
 	for i := range 2 {
-		seq := append([]int{a.ends[i].v}, run.chain[i]...)
-		crossed := false
-		for k := 1; k < len(seq); k++ {
-			if g[seq[k-1]] <= 0 && g[seq[k]] > 0 {
-				id, ok := w.cuts[[2]int{min(seq[k-1], seq[k]), max(seq[k-1], seq[k])}]
-				if !ok {
-					return nil, rem, fmt.Errorf("%w: the wall's generator edge at the setback height was not cut", decaderr.ErrUnsupported)
-				}
-				pb[i], crossed = id, true
-				break
-			}
-			if g[seq[k]] > 0 {
-				break
-			}
-			rem[i] = append(rem[i], seq[k])
-		}
-		if !crossed {
-			return nil, rem, fmt.Errorf("%w: the wall's generator ends before the blend's setback height", decaderr.ErrDegenerate)
+		var err error
+		if rem[i], pb[i], err = w.chainCrossing(a.ends[i].v, run.chain[i], g); err != nil {
+			return nil, rem, pb, err
 		}
 	}
 	ids := make([]int, 0, len(w.cuts))
@@ -536,9 +625,9 @@ func (w *work) clipSphereArcWall(f faceLoops, a sphereArc, tb float64, generator
 		return a.theta(w.verts[ids[x]], mid) < a.theta(w.verts[ids[y]], mid)
 	})
 	if len(ids) < 2 || ids[0] != pb[0] || ids[len(ids)-1] != pb[1] {
-		return nil, rem, fmt.Errorf("%w: the wall's cut does not run from one end face to the other", decaderr.ErrUnsupported)
+		return nil, rem, pb, fmt.Errorf("%w: the wall's cut does not run from one end face to the other", decaderr.ErrUnsupported)
 	}
-	return ids, rem, nil
+	return ids, rem, pb, nil
 }
 
 // bracketAreas are the exact areas of the blend face and of the cap each end face gains, with the charge that
@@ -549,7 +638,7 @@ func (w *work) clipSphereArcWall(f faceLoops, a sphereArc, tb float64, generator
 // term, a multiple of ρ or of ρ·acos(h̃/ρ), is monotone on its piece. The cap at an end plane is
 // κ·(∫_0^{zB} X_e dz − wallInG), X_e(z) = √(ρ_e(z)² − h̃²) with ρ_e(z) = ρc − κ·√(r² − (z − r)²), bracketed in z
 // on [0, min(r, zB)] and on [r, zB], where X_e is monotone.
-func (a sphereArc) bracketAreas(tp tubeProfile, sec meridian) (blend float64, caps [2]float64, charge float64, err error) {
+func (a sphereArc) bracketAreas(tp tubeProfile, sec meridian) (blend float64, caps [2]float64, wall, charge float64, err error) {
 	r, phi, kappa := sec.r, sec.phi, a.kappa
 	rhoOf := func(s float64) float64 { rho, _ := tp.p(s); return rho }
 	sig := a.endSigns()
@@ -566,6 +655,14 @@ func (a sphereArc) bracketAreas(tp tubeProfile, sec meridian) (blend float64, ca
 	pieces := [][2]float64{{0, 1}}
 	if tp.turn < 1 {
 		pieces = [][2]float64{{0, tp.turn}, {tp.turn, 1}}
+	}
+	hasPerp := a.perp[0] != nil || a.perp[1] != nil
+	if hasPerp {
+		// A cylinder end's term is bracketed by its variation, on pieces that also split at its s_G.
+		if blend, charge, err = a.perpBlendArea(tp, sec, evalRho); err != nil {
+			return 0, caps, 0, 0, err
+		}
+		pieces = nil
 	}
 	for _, pc := range pieces {
 		rhoLo, rhoHi := math.Min(rhoOf(pc[0]), rhoOf(pc[1])), math.Max(rhoOf(pc[0]), rhoOf(pc[1]))
@@ -592,30 +689,57 @@ func (a sphereArc) bracketAreas(tp tubeProfile, sec meridian) (blend float64, ca
 		blend += v
 		charge = proofbound.AbsSumUpper(charge, proofbound.ProductUpper(r*phi, proofbound.AbsSumUpper(c, 2*(pc[1]-pc[0])*pieceErr)))
 	}
-	blend = r * phi * blend
+	if !hasPerp {
+		blend = r * phi * blend
+	}
 	// 64 ulp of the blend's own scale charge the rounding of the constants the blend's integrand reads (the span, the
 	// rim's radius).
 	blendScale := r * phi * a.radius * (a.span + 2*math.Pi)
 	charge = proofbound.AbsSumUpper(charge, 64*ulp*blendScale)
 
 	zB := sec.zB
-	wall := a.wallZoneArea(zB)
+	wall = a.wallZoneArea(zB)
 	rs := a.sphereRadius
+	for i := range 2 {
+		if a.perp[i] == nil {
+			continue
+		}
+		v, c, err := a.perpWallTerm(i, zB)
+		if err != nil {
+			return 0, caps, 0, 0, err
+		}
+		wall += v
+		charge = proofbound.AbsSumUpper(charge, c)
+	}
 	// A closed form's terms are acos, asin and atan of ratios that approach their ends where the circle of radius
 	// ρ_s(z) grazes an end plane, so each loses at most 16 ulp·(1/q)·(1/min(1, ρ/R)) of its size over [0, zB],
 	// where ρ_s is smallest at the two ends of the interval.
 	rhoMin := math.Min(a.radius, sec.rhoB)
-	lambda := 0.0
+	// Λ is at least 1 where a plane end reads it, and the zone's constant term R_s·span·zB is charged even when both ends
+	// are cylinders.
+	lambda := 1.0
 	for i := range 2 {
+		if a.perp[i] != nil {
+			continue
+		}
 		lambda = max(lambda, 1/(math.Min(qOf(a.radius, h[i], h[i]), qOf(sec.rhoB, h[i], h[i]))*math.Min(1, rhoMin/rs)))
 	}
 	zoneScale := rs * ((a.span+2*math.Pi)*(math.Abs(zB)+rs) + 4*rs)
 	charge = proofbound.AbsSumUpper(charge, proofbound.ProductUpper(256*ulp*lambda, zoneScale))
 	if math.IsNaN(wall) || math.IsInf(wall, 0) || math.IsNaN(blend) || math.IsInf(blend, 0) {
-		return 0, caps, 0, fmt.Errorf("%w: the plane-sphere arc's areas are not finite", decaderr.ErrUnsupported)
+		return 0, caps, 0, 0, errAreaNotFinite()
 	}
 
 	for i := range 2 {
+		if a.perp[i] != nil {
+			v, c, err := a.perpCapArea(i, sec)
+			if err != nil {
+				return 0, caps, 0, 0, err
+			}
+			caps[i] = v
+			charge = proofbound.AbsSumUpper(charge, c)
+			continue
+		}
 		hi := math.Abs(h[i])
 		rhoE := func(z float64) float64 { return sec.rhoC - kappa*math.Sqrt(z*(2*r-z)) }
 		xe := func(z float64) float64 { rho := rhoE(z); return math.Sqrt((rho - hi) * (rho + hi)) }
@@ -637,10 +761,10 @@ func (a sphereArc) bracketAreas(tp tubeProfile, sec meridian) (blend float64, ca
 		gScale := rs * rs * math.Pi
 		charge = proofbound.AbsSumUpper(charge, proofbound.ProductUpper(256*ulp*lambda, gScale))
 		if math.IsNaN(caps[i]) || math.IsInf(caps[i], 0) {
-			return 0, caps, 0, fmt.Errorf("%w: the plane-sphere arc's areas are not finite", decaderr.ErrUnsupported)
+			return 0, caps, 0, 0, errAreaNotFinite()
 		}
 	}
-	return blend, caps, charge, nil
+	return blend, caps, wall, charge, nil
 }
 
 // qOf is the smallest √(ρ² − h²)/ρ over the circles of radius rho about an end plane at distance h, h2 being a
@@ -655,4 +779,43 @@ func qOf(rho, h, h2 float64) float64 {
 		q = math.Min(q, math.Sqrt((rho-math.Abs(x))*(rho+math.Abs(x)))/rho)
 	}
 	return math.Max(q, math.SmallestNonzeroFloat64)
+}
+
+// chargeCuspChords charges the last gap, from the profile parameter star to 1, of every end after the rows were spaced
+// again (perpCuspStar): its chord on each end face no longer lies within tau of its end curve. The two ends of the
+// chord state how far it does (endChord), and how far the wall's cut vertex at the other end of the chord may lie
+// from the exact point (rewriteArc's argument: a chord end that moves by eps moves the chord's points by at most
+// eps). last and cut are the last row's and the wall's cut row's vertex at each end.
+func (w *work) chargeCuspChords(ends []endSection, star float64, last, cut [2]int, slack float64) error {
+	for i, e := range ends {
+		chord, err := endChord(e, star, 1, w.tau)
+		if err != nil {
+			return err
+		}
+		w.beta[last[i]] = max(w.beta[last[i]], proofbound.AbsSumUpper(chord, w.beta[cut[i]], slack))
+	}
+	return nil
+}
+
+// chainCrossing walks the sphere's chain from the arc's end v along the end face, with g the height of each wall vertex
+// above the setback height: it returns the vertices below the setback height, which the cut removes, and the cut
+// vertex on the chain edge that crosses it.
+func (w *work) chainCrossing(v int, chain []int, g map[int]float64) ([]int, int, error) {
+	seq := append([]int{v}, chain...)
+	var rem []int
+	for k := 1; k < len(seq); k++ {
+		if g[seq[k]] <= 0 {
+			rem = append(rem, seq[k])
+			continue
+		}
+		if g[seq[k-1]] > 0 {
+			break
+		}
+		id, ok := w.cuts[[2]int{min(seq[k-1], seq[k]), max(seq[k-1], seq[k])}]
+		if !ok {
+			return rem, 0, fmt.Errorf("%w: the wall's generator edge at the setback height was not cut", decaderr.ErrUnsupported)
+		}
+		return rem, id, nil
+	}
+	return rem, 0, fmt.Errorf("%w: the wall's generator ends before the blend's setback height", decaderr.ErrDegenerate)
 }

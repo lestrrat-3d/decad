@@ -52,6 +52,9 @@ type endSection struct {
 	// turn is the profile parameter s* at which ρ turns round, for a tube angle past π/2 (tubeProfile). Its zero
 	// value means the profile does not turn, and the mirrored cone of certify applies only when 0 < turn < 1.
 	turn float64
+	// perp is set for an end curve on a cylinder perpendicular to the rim's axis (D5.2); then h is unused and the
+	// curve's coordinates are the chart (z, T) of that cylinder.
+	perp *perpCurve
 }
 
 // tubeProfile is an arc blend's profile over s in [0, 1] for a fillet of any tube angle φ (agent-docs/
@@ -184,6 +187,10 @@ func (e endSection) at(s float64) (u, v, q float64) {
 // chord by at most curv, once per gap (agent-docs/modify-design.md Part E
 // §6.3), which every piece's test charges.
 func (e endSection) certify(s0, s1, tau float64) bool {
+	if e.perp != nil {
+		_, ok := certifyBound(e, s0, s1, tau)
+		return ok
+	}
 	curv := e.curv(s0, s1)
 	if !(e.minMargin()+curv < tau) {
 		return false
@@ -250,8 +257,11 @@ func (e endSection) certify(s0, s1, tau float64) bool {
 // shift is how far the azimuth at which a row's circle meets G moves between
 // the rows at s0 and s1: acos(h/ρ) from G's normal.
 func (e endSection) shift(s0, s1 float64) float64 {
-	rho0, _ := e.p(s0)
-	rho1, _ := e.p(s1)
+	rho0, z0 := e.p(s0)
+	rho1, z1 := e.p(s1)
+	if e.perp != nil {
+		return math.Abs(math.Acos(e.perp.end.hOf(z1)/rho1) - math.Acos(e.perp.end.hOf(z0)/rho0))
+	}
 	if e.cyl != nil {
 		return math.Abs(e.alphaAt(s1) - e.alphaAt(s0))
 	}
@@ -335,6 +345,14 @@ func arcRows(spec blendSpec, tau, sag float64, ends []endSection) ([]float64, er
 // arcRowsTube is arcRows for a fillet of tube angle tube, whose profile turns at turn (tubeProfile): the even
 // grid holds turn when 0 < turn < 1, so that no piece of the end curve straddles it (certify).
 func arcRowsTube(spec blendSpec, tau, sag float64, ends []endSection, tube, turn float64) ([]float64, error) {
+	return arcRowsTubeSplit(spec, tau, sag, ends, tube, []float64{turn})
+}
+
+// arcRowsTubeSplit is arcRowsTube with the grid holding every parameter of splits that lies in (0, 1): the turn of
+// the profile and, on a cylinder end perpendicular to the axis, the parameter at which the rows cross the
+// cylinder's axis height (perpCurve.splits).
+func arcRowsTubeSplit(spec blendSpec, tau, sag float64, ends []endSection, tube float64,
+	splits []float64) ([]float64, error) {
 	m := 2
 	if spec.fillet {
 		m = max(2, int(math.Ceil(tube/rowStep(sag, spec.r, 1))))
@@ -343,10 +361,12 @@ func arcRowsTube(spec blendSpec, tau, sag float64, ends []endSection, tube, turn
 	for j := range grid {
 		grid[j] = float64(j) / float64(m)
 	}
-	if turn > 0 && turn < 1 {
-		at, found := slices.BinarySearch(grid, turn)
-		if !found {
-			grid = slices.Insert(grid, at, turn)
+	for _, split := range splits {
+		if split > 0 && split < 1 {
+			at, found := slices.BinarySearch(grid, split)
+			if !found {
+				grid = slices.Insert(grid, at, split)
+			}
 		}
 	}
 	return sectionGrid(grid, tau, ends, arcApartTube(spec, tau, ends, tube))
@@ -379,4 +399,199 @@ func arcApartTube(spec blendSpec, tau float64, ends []endSection, tube float64) 
 		}
 		return true
 	}
+}
+
+// perpCurve holds what an end curve on a cylinder G perpendicular to the rim's axis needs besides the profile
+// (agent-docs/modify-design.md Part E §4.6, "Ends on a cylinder perpendicular to the axis"). The curve's chart is
+// (z, T): the height z above the rim's plane and T = √(ρ² − h(z)²), the distance along G's axis from the foot of
+// the row's plane on G.
+type perpCurve struct {
+	end *perpEnd
+	// splits are the profile parameters the certificate's pieces never straddle: the turn of the profile and the
+	// parameter at which z reaches the axis height z_G, where h turns.
+	splits []float64
+	// r and phi are the fillet's radius and tube angle: dz/ds = r·φ·sin(sφ), dρ/ds = −κ·r·φ·cos(sφ).
+	r, phi float64
+	// size is the scale S of the section's arithmetic, and tSpan an upper bound of the largest distance along G's
+	// axis between two points of the end curve.
+	size, tSpan float64
+}
+
+// perpAt is the end curve's point at s in the chart (z, T).
+func (e endSection) perpAt(s float64) (z, t float64) {
+	rho, z := e.p(s)
+	h := e.perp.end.hOf(z)
+	return z, math.Sqrt((rho - math.Abs(h)) * (rho + math.Abs(h)))
+}
+
+// outward rounding of a value that is a few ulps off: ivLo and ivHi widen by 8 ulp relative.
+func ivLo(x float64) float64 { return x - math.Abs(x)*8*ulp }
+func ivHi(x float64) float64 { return x + math.Abs(x)*8*ulp }
+
+// ivl is a closed interval of reals.
+type ivl struct{ lo, hi float64 }
+
+// ivOf is the interval between two computed values of a quantity that is monotone between them, widened outward.
+func ivOf(x, y float64) ivl { return ivl{ivLo(min(x, y)), ivHi(max(x, y))} }
+
+func ivMul(a, b ivl) ivl {
+	p := []float64{a.lo * b.lo, a.lo * b.hi, a.hi * b.lo, a.hi * b.hi}
+	return ivl{ivLo(slices.Min(p)), ivHi(slices.Max(p))}
+}
+
+func ivSub(a, b ivl) ivl { return ivl{ivLo(a.lo - b.hi), ivHi(a.hi - b.lo)} }
+
+// ivDiv is a/b for b > 0.
+func ivDiv(a, b ivl) ivl {
+	p := []float64{a.lo / b.lo, a.lo / b.hi, a.hi / b.lo, a.hi / b.hi}
+	return ivl{ivLo(slices.Min(p)), ivHi(slices.Max(p))}
+}
+
+// distToChordSegment is the distance of (x, y) from the segment from (ax, ay) to (bx, by).
+func distToChordSegment(x, y, ax, ay, bx, by float64) float64 {
+	dx, dy := bx-ax, by-ay
+	l2 := dx*dx + dy*dy
+	t := 0.0
+	if l2 > 0 {
+		t = math.Max(0, math.Min(1, ((x-ax)*dx+(y-ay)*dy)/l2))
+	}
+	return math.Hypot(x-ax-t*dx, y-ay-t*dy)
+}
+
+// certifyBound is certify's perpendicular branch (§6.3, "Ends on a perpendicular cylinder"): it reports whether
+// every point of the end curve between s0 and s1 lies within tau of the 3D chord between its points there, and the
+// largest bound stretch·d + curv_h + margin over the pieces it accepted, a bound on that departure. The chart is
+// (z, T). A point of G at (z, T) is F(z) + T·a with F(z) the foot at z, so the map from the chart to space has
+// ∂p/∂T = a and ∂p/∂z = n + h′·e, orthogonal, and its Lipschitz constant is stretch = √(1 + h′²).
+//
+// The direction of the curve's velocity (dz/ds, dT/ds) lies in a box found by interval arithmetic on the monotone
+// factors of a piece (the grid holds every split, so ρ, sin sφ, cos sφ, h and h′ are monotone there). A curve whose
+// velocity stays in a cone of angle below π lies in the parallelogram with the piece's chord as diagonal and sides
+// along the cone's edges. The distance from the chord's segment, convex in the point, is largest at a corner of the
+// parallelogram or at the piece's ends. Per chord, curv_h is the vertical sagitta of the circle h(z) over the gap:
+// the 3D chord strays from the image of the chart chord by at most that. A piece that is not accepted is halved.
+func certifyBound(e endSection, s0, s1, tau float64) (float64, bool) {
+	pc := e.perp
+	if pc == nil {
+		return 0, false
+	}
+	p := pc.end
+	_, zA := e.p(s0)
+	_, zB := e.p(s1)
+	zlo, zhi := min(zA, zB), max(zA, zB)
+	hpMax := max(math.Abs(p.hPrime(zlo)), math.Abs(p.hPrime(zhi)))
+	if !(hpMax >= 0) || math.IsInf(hpMax, 0) {
+		return 0, false
+	}
+	stretch := up(math.Sqrt(1 + hpMax*hpMax))
+	asinAt := func(z float64) float64 { return math.Asin(clampUnit((z - p.zG) / p.rG)) }
+	dpsi := math.Abs(asinAt(zhi) - asinAt(zlo))
+	sag := math.Sin(dpsi / 4)
+	curvH := up(2 * p.rG * sag * sag * stretch)
+	if !(e.margin+curvH < tau) {
+		return 0, false
+	}
+	az, at := e.perpAt(s0)
+	bz, bt := e.perpAt(s1)
+	if !(math.Hypot(bz-az, bt-at) > 0) {
+		return 0, false
+	}
+	seg := func(z, t float64) float64 { return distToChordSegment(z, t, az, at, bz, bt) }
+
+	type piece struct{ t0, t1 float64 }
+	stack := []piece{{s0, s1}}
+	bound := 0.0
+	for n := 0; len(stack) > 0; n++ {
+		if n >= maxSectionLeaves {
+			return 0, false
+		}
+		pcs := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		for _, sp := range pc.splits {
+			if sp > pcs.t0 && sp < pcs.t1 {
+				// The grid holds every split, so no piece straddles one; this guards a caller that built its own.
+				return 0, false
+			}
+		}
+		lo, hi, qLo, ok := e.pieceCone(pcs.t0, pcs.t1)
+		if !ok {
+			if mid := (pcs.t0 + pcs.t1) / 2; mid > pcs.t0 && mid < pcs.t1 {
+				stack = append(stack, piece{pcs.t0, mid}, piece{mid, pcs.t1})
+				continue
+			}
+			return 0, false
+		}
+		pz, pt := e.perpAt(pcs.t0)
+		qz, qt := e.perpAt(pcs.t1)
+		d := math.Max(seg(pz, pt), seg(qz, qt))
+		if hi > lo {
+			psi := math.Min(hi, math.Max(lo, math.Atan2(qt-pt, qz-pz)))
+			l := math.Hypot(qz-pz, qt-pt) / math.Sin(hi-lo)
+			k1, k2 := l*math.Sin(hi-psi), l*math.Sin(psi-lo)
+			d = math.Max(d, seg(pz+k1*math.Cos(lo), pt+k1*math.Sin(lo)))
+			d = math.Max(d, seg(pz+k2*math.Cos(hi), pt+k2*math.Sin(hi)))
+		}
+		margin := up(32*ulp*pc.size*(1+1/qLo) + p.eps*stretch*(pc.tSpan+p.rG)*(1+1/qLo))
+		b := up(stretch*d + curvH + margin)
+		if b <= tau {
+			bound = max(bound, b)
+			continue
+		}
+		mid := (pcs.t0 + pcs.t1) / 2
+		if !(mid > pcs.t0 && mid < pcs.t1) {
+			return 0, false
+		}
+		stack = append(stack, piece{pcs.t0, mid}, piece{mid, pcs.t1})
+	}
+	return bound, true
+}
+
+// pieceCone encloses the direction of the end curve's velocity (dz/ds, dT/ds) over the piece [t0, t1] as the angles
+// [lo, hi] of atan2(dT/ds, dz/ds), widened by 4·ulp·(1 + S/(ρ_lo·q²)) and clamped to [−π/2, π/2], and returns the
+// piece's lower bound q of T/ρ. It is false when the piece cannot be bounded: a row circle that may miss G, or
+// a cone of angle π or more, which the caller splits.
+func (e endSection) pieceCone(t0, t1 float64) (lo, hi, q float64, ok bool) {
+	pc := e.perp
+	p := pc.end
+	rho0, z0 := e.p(t0)
+	rho1, z1 := e.p(t1)
+	rho := ivOf(rho0, rho1)
+	h := ivOf(p.hOf(z0), p.hOf(z1))
+	hp := ivOf(p.hPrime(z0), p.hPrime(z1))
+	h2hi := math.Max(h.lo*h.lo, h.hi*h.hi)
+	h2lo := 0.0
+	if !(h.lo <= 0 && h.hi >= 0) {
+		h2lo = math.Min(h.lo*h.lo, h.hi*h.hi)
+	}
+	tLo2 := ivLo(rho.lo*rho.lo) - ivHi(h2hi)
+	if !(tLo2 > 0) {
+		return 0, 0, 0, false
+	}
+	tv := ivl{math.Sqrt(tLo2), math.Sqrt(ivHi(ivHi(rho.hi*rho.hi) - ivLo(h2lo)))}
+	a0, a1 := t0*pc.phi, t1*pc.phi
+	rphi := pc.r * pc.phi
+	dz := ivOf(rphi*math.Sin(a0), rphi*math.Sin(a1))
+	dz.lo = math.Max(0, dz.lo)
+	dRho := ivOf(-e.kappa*rphi*math.Cos(a0), -e.kappa*rphi*math.Cos(a1))
+	dhds := ivMul(hp, dz)
+	num := ivSub(ivMul(rho, dRho), ivMul(h, dhds))
+	dT := ivDiv(num, tv)
+	angle := func(dt, dzv float64) float64 { return math.Atan2(dt, dzv) }
+	if dT.lo >= 0 {
+		lo = angle(dT.lo, dz.hi)
+	} else {
+		lo = angle(dT.lo, dz.lo)
+	}
+	if dT.hi >= 0 {
+		hi = angle(dT.hi, dz.lo)
+	} else {
+		hi = angle(dT.hi, dz.hi)
+	}
+	q = tv.lo / rho.hi
+	widen := 4 * ulp * (1 + pc.size/(rho.lo*q*q))
+	lo, hi = math.Max(-math.Pi/2, lo-widen), math.Min(math.Pi/2, hi+widen)
+	if !(hi-lo < math.Pi*(1-0x1p-20)) {
+		return 0, 0, 0, false
+	}
+	return lo, hi, q, true
 }
