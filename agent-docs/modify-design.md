@@ -8600,9 +8600,13 @@ straight. Each vertex of `P*` lies within `e` of `P`'s (`e` the larger of the me
 and moving the vertices changes the shoelace sum by exactly `½·Σ a_k × (p_{k+1} − p_{k−1}) + ½·Σ a_k × a_{k+1}`, so by
 at most `e·perimeter + n·e²/2`. Row gap `j`'s loop, the end curve and its chord, has signed area `−∮ y·dx` about `P`'s
 chord `d_j`, at most `Chord·Length_j + Sample·(|d_j| + 2·Sample)` whatever the curve's shape. The arc's loop bounds
-the segment outside the cap on the shorter arc (certified: the circle's centre, enclosed from the tags, must lie
-beyond `P`'s closing edge by more than `s + θ·|C − P_0|`, `s` the end points' errors and `θ ≤ 2s/(ℓ − 2s)` the
-edge normal's turn, with `P`'s signed area decided and above the vertex term, else it refuses), of area `ρ²·atan2(ℓ/2, h) − (ℓ/2)·h` (`h = √(ρ² − ℓ²/4)`), which grows with the chord
+the segment outside the cap on the shorter arc. The circle's centre `O`, enclosed from the tags, certifies that arc
+when it lies beyond `P`'s closing edge, away from `P`'s inside, by more than `s + θ·|O − P_0|`, with `s` the end
+points' errors and `θ ≤ 2s/(|P_0 − V_e| − 2s)` the angle in space between the float and exact edges, so the float
+edge's tilt out of `G` needs no charge, and with `P`'s signed area decided and above the vertex term; otherwise it
+refuses. The certificate holds where the cap's orientation `σ` equals the sign of `P*`'s signed area `S(P*)`,
+which the decided sign of `P`'s gives. In the other case the lower end is 0, and the upper end subtracts the shorter
+arc's segment, which no arc's segment is smaller than. The segment on the exact chord of length `ℓ` has area `ρ²·atan2(ℓ/2, h) − (ℓ/2)·h` (`h = √(ρ² − ℓ²/4)`), which grows with the chord
 `ℓ` and falls with `ρ`: it is read at the two ends of `ρ_G`'s enclosure from the tags and of `ℓ` within the corner's
 error plus the sample of `|P_0 − V_e|`, atan2 charged 8 ulp. `P`'s signed area is enclosed in intervals with `G`'s
 normal made unit; where its sign disagrees with the cap's orientation the loop terms exceed it and the lower end is

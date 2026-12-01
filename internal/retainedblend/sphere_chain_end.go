@@ -676,12 +676,19 @@ func (r *chainRewrite) endChange(plan *chainWindows, i int) (float64, float64, e
 //     with ρ (∂A/∂ℓ = ρ·sin²(β/2)/cos(β/2) and ∂A/∂ρ = 2ρ·(β/2 − tan(β/2)) for the arc's angle β). ρ is enclosed
 //     from the tags (circleGap's reading), and ℓ lies within the corner's error plus Sample of |P_0 − V_e|.
 //
-// The arc is the shorter one when the circle's centre C lies beyond the exact closing edge X_0 → V_e, away from the
+// The arc is the shorter one when the circle's centre O lies beyond the exact closing edge X_0 → V_e, away from the
 // cap: the cap lies outside the disc, so its arc bounds the disc's part on the cap's side of the chord, the part
-// without C. C is enclosed from the tags, and its signed distance from the float edge P_0 → V_e is within s +
-// θ·|C − P_0| of its distance from the exact edge, s = Sample plus the corner's error and θ ≤ 2s/(|P_0 − V_e| − 2s)
-// the turn of the edge's unit normal; with P's signed area decided and above the vertex term, so that P* turns the
-// same way, a distance of the far sign beyond that margin certifies it, and anything else refuses.
+// without O. With P's signed area decided and above the vertex term, S(P*) has S(P)'s sign. Where σ equals that sign,
+// C lies on the same side of the arc X_0 → V_e as P* does of the chord X_0 → V_e, so the arc is the shorter one
+// exactly when O lies on the chord's other side. Where σ is the other sign, the lower end is 0, which needs no
+// segment, and the upper end subtracts the shorter arc's segment, which no arc's segment is smaller than. O is
+// enclosed from the tags. Its signed distance from the float edge, (O − P_0)·(n̂ × û) with n̂ G's unit normal and û
+// the float edge's unit direction in space (it may leave G), lies within s + θ·|O − P_0| of (O − X_0)·(n̂ × û*) from
+// the exact edge, û* in G: s = Sample plus the corner's error bounds |X_0 − P_0| with |n̂ × û*| = 1, and
+// |n̂ × (û − û*)| ≤ |û − û*| is at most the angle between the two edges in space, at most
+// asin(2s/|P_0 − V_e|) ≤ 2s/(|P_0 − V_e| − 2s) = θ. Every length is the one in space, so the float edge's tilt out of
+// G needs no charge. A distance beyond that margin on the side away from P's inside certifies the arc, and anything
+// else refuses.
 //
 // So A(C) lies within the vertex and loop terms of |S(P)| − A: where S(P*) has the sign of −σ, the loop terms exceed
 // |S(P*)| and the lower end is 0. S(P) is enclosed in intervals about the float corner with G's normal made unit,
@@ -764,7 +771,8 @@ func (r *chainRewrite) endCap(plan *chainWindows, i int) (float64, float64, floa
 
 // shorterArc reports whether the circle's centre, within the box c, lies beyond the exact chord from a point within
 // s of p0 to one within s of v by a decided margin, on the right of p0 → v about the unit normal nv when left is set
-// (the polygon's inside on the left) and on its left otherwise. chordLo bounds |v − p0| from below.
+// (the polygon's inside on the left) and on its left otherwise. chordLo bounds |v − p0| from below. The float chord
+// need not lie in the plane: dist divides by its length in space, and the turn bound reads that length too (endCap).
 func shorterArc(nv, c ivec, p0, v r3.Vec, chordLo, s float64, left bool) bool {
 	if !(chordLo > 2*s) {
 		return false
