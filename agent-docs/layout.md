@@ -40,7 +40,8 @@ first.
 - `agent-docs/layout/internal-clearance.md`: clearance cell and ruling packages.
 - `agent-docs/layout/internal-stitch.md`: Stitch and Unstitch internal packages.
 - `agent-docs/layout/internal-contact.md`: internal contact packages.
-- `agent-docs/layout/internal-features.md`: Loft, prism, Shell, placement, trim-graph and edge-blend internal packages.
+- `agent-docs/layout/internal-features.md`: Loft, prism, Shell, placement and trim-graph internal packages.
+- `agent-docs/layout/internal-blend.md`: edge-blend internal packages and their interval arithmetic.
 
 ## Splitting oversized agent files
 

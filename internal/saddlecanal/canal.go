@@ -33,6 +33,7 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/r3"
 )
@@ -67,12 +68,12 @@ func (c Canal) Offsets() (float64, float64) {
 }
 
 // offsetIV encloses r' and R'.
-func (c Canal) offsetIV() (iv, iv) {
-	rp := pt(c.Bore).add(pt(c.Rho))
+func (c Canal) offsetIV() (intervaljet.Interval, intervaljet.Interval) {
+	rp := intervaljet.Point(c.Bore).Add(intervaljet.Point(c.Rho))
 	if c.Outside {
-		return rp, pt(c.R).add(pt(c.Rho))
+		return rp, intervaljet.Point(c.R).Add(intervaljet.Point(c.Rho))
 	}
-	return rp, pt(c.R).sub(pt(c.Rho))
+	return rp, intervaljet.Point(c.R).Sub(intervaljet.Point(c.Rho))
 }
 
 // Exists reports whether the ball fits, decided exactly on the float
