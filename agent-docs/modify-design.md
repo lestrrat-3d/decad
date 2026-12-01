@@ -8473,7 +8473,9 @@ around the base's boundary, or run as an open chain whose two end members are cy
 corner of exactly three faces where a retained plane `G` parallel to its cylinder's axis (`n_G·â = 0` exactly) meets
 the base and the cylinder, the base and `G` convex there and the cylinder running on past `G`. The selection names
 every member. Built in `internal/retainedblend/sphere_chain.go` (reading), `sphere_chain_end.go` (the ends),
-`sphere_chain_window.go` (windows, clip and bands) and `sphere_chain_rewrite.go` (strip, plane walls, reach, areas
+`sphere_chain_cut.go` (window corners and margins), `sphere_chain_window.go` (side and sector planes),
+`sphere_chain_clip.go` (clip), `sphere_chain_band.go` (bands), `sphere_chain_edge.go` (edge parameters),
+`sphere_chain_area.go` (areas), `sphere_chain_reach.go` (reach) and `sphere_chain_rewrite.go` (strip, plane walls
 and build); the pipes and their proofs are `internal/spherepipe`.
 
 **Recognition.** From tags alone, the route reads a selection only when some selected edge between the base and a
@@ -9948,7 +9950,7 @@ published bound, never with a pinned literal.
 | `agent-docs/faceted-source-retention-design.md` | this document's row in §9, §13 |
 | `agent-docs/layout/design-docs.md` | this document's row |
 | `apitest/`, `examples/` | the tests of §9; one executable example, a filleted hole mouth on a placed-tool plate |
-| `internal/retainedblend/sphere_chain.go`, `sphere_chain_end.go`, `sphere_chain_window.go`, `sphere_chain_rewrite.go`, `internal/spherepipe/`, `internal/intervaljet/` | R8 (§4.11): reading and planning, open ends, windows, clip and bands, the strip, plane walls, reach, areas and build; the pipes, their proofs, band areas and side margins; the interval arithmetic shared with `saddlecanal` |
+| `internal/retainedblend/sphere_chain.go`, `sphere_chain_end.go`, `sphere_chain_cut.go`, `sphere_chain_window.go`, `sphere_chain_clip.go`, `sphere_chain_band.go`, `sphere_chain_edge.go`, `sphere_chain_area.go`, `sphere_chain_reach.go`, `sphere_chain_rewrite.go`, `internal/spherepipe/`, `internal/intervaljet/` | R8 (§4.11): reading and planning, open ends, windows, clip and bands, the strip, plane walls, reach, areas and build; the pipes, their proofs, band areas and side margins; the interval arithmetic shared with `saddlecanal` |
 
 ### 11. Increments
 
