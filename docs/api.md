@@ -711,8 +711,9 @@ cover is `decad.ErrUnsupported`), and
 `bodywire.Body.TessellateTopology` returns a `bodywire.Tessellation`: `Tessellate`'s mesh plus the face of every
 triangle and the mesh vertices along every edge. A faceted record whose faces carry the writer's source-face labels
 (a `DCS2` frame, or a decad faceted solid STEP file read with `bodywire.ReadSTEP`) has one `decad.KindFaceted` face
-per source face, measured as the sum of its facets; an unlabelled faceted record and a legacy sheet frame carry no
-faces.
+per source face, measured as the sum of its facets. A sheet frame carries the same faceted faces, one per source
+face of the sheet. An unlabelled faceted record and a sheet frame from an older writer carry no faces; a receiver
+built before sheet faces refuses a new sheet frame as malformed, so upgrade receivers first.
 The returned `MeshBody` does not carry a proven
 error bound to the original body. The receiver reads planes, cylinders, cones, sphere caps, sphere patches of great-circle arcs, whole spheres and
 tori whose loops are a ring, band, patch or horn patch, and tessellates spheres and tori at its own tolerance, so a

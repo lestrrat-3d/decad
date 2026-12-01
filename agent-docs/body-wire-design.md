@@ -11,10 +11,11 @@ or make the received geometry a modeling operand. Rendering is one consumer.
 
 ## Binary frame
 
-Write ASCII `DCS1` for analytic STEP, `DCS2` for faceted STEP, or `DCS3` for sheet facets;
+Write ASCII `DCS1` for analytic STEP, `DCS2` for faceted STEP, or `DCS4` for sheet facets;
 then a uint32 little-endian compressed length, a uint32 uncompressed length, and a zero
 uint32. Follow the header with one gzip-compressed payload. `DCS1` and `DCS2` carry STEP
-Part 21; `DCS3` carries the sheet facet record below.
+Part 21; `DCS4` carries the sheet facet record below. The reader also accepts `DCS3`, the
+older sheet record without face groups, which the writer never emits.
 Each length is at most 64 MiB. `Read` consumes one frame and leaves subsequent frames unread.
 It reads the compressed payload in bounded chunks, so a header never allocates more than the
 bytes the reader supplies; a payload shorter than its declared length is a malformed frame.
@@ -45,7 +46,7 @@ this is a sender-side approximation. The producer only sends `DCS2` after that r
 accepts its STEP. The frame records the source's bound as the sender's claim; it does not
 authenticate it or establish the source's proofs at the receiver.
 
-`Body.SourceBoundaryBound` returns the sender's claimed bound and true for `DCS2` or `DCS3`;
+`Body.SourceBoundaryBound` returns the sender's claimed bound and true for `DCS2`, `DCS3` or `DCS4`;
 for `DCS1` it returns false. A `DCS2` tessellation request below the stored bound is refused,
 because the held facets cannot be refined to meet it. The root adapter in `reader_install.go`
 reads the private `Body.n.Payload` solely to identify `facetedrecord.Payload`, then passes
@@ -54,12 +55,18 @@ that decision to `internal/stepwire`; it does not expose a root handle to intern
 ## Sheet facet record
 
 The wire writer sends sheets as their boundary-verified tessellation in a
-`DCS3` frame. It has the same 24-byte header and source-bound field as `DCS2`. Its gzip payload
-starts with uint64 vertex count and uint64 triangle count. The vertices follow as IEEE binary64
+`DCS4` frame. It has the same 24-byte header and source-bound field as `DCS2`. Its gzip payload
+starts with uint64 vertex count nv and uint64 triangle count nt. The vertices follow as IEEE binary64
 little-endian `(x,y,z)` triples in millimetres; triangles follow as uint32 little-endian index
-triples. Copy the mesh's coordinates, indices and positive-side winding unchanged. The record
-does not claim that the sheet encloses volume. Refuse nonfinite values, empty meshes, invalid
-indices, counts beyond the frame and triangle limits, and arithmetic overflow before allocation.
+triples; then one uint32 little-endian face group per triangle, the triangle's source face
+(`decad.Mesh.SourceFaces`) numbered from 0 by first appearance. Copy the mesh's coordinates,
+indices and positive-side winding unchanged. The record does not claim that the sheet encloses
+volume. Before allocation, require nv and nt positive, nv ≤ (64 MiB − 16)/24, nt ≤ 5,000,000,
+nt ≤ (64 MiB − 16 − 24nv)/16, nv ≤ 2³², and a payload of exactly 16 + 24nv + 16nt bytes. After
+decoding, refuse a nonfinite coordinate, an index of nv or more, a triangle that repeats an index,
+and a group above one more than every group before it (so the first is 0). Every failure is
+`ErrMalformedMesh`. A `DCS3` record is the same without the group table (12 bytes per triangle);
+it reads with no faces.
 The receiver returns the same facets at tolerances no smaller than the sender's bound; it does
 not claim to refine them. `Body.IsSheet` distinguishes this record from the solid STEP records.
 
@@ -130,7 +137,8 @@ readings measure.
 | `DCS1`, or a STEP file that is not a decad faceted product | one per STEP face | one per `EDGE_CURVE` | its surface | closed form (format-io STEP import §4) |
 | `DCS2`, or a decad faceted solid STEP file, labels honoured | one per label group | facet group edges | `KindFaceted` | sum of its facets or segments |
 | `DCS2`, or a decad faceted STEP file, labels not honoured | none | none | — | — |
-| `DCS3` | none | none | — | — |
+| `DCS3` (legacy sheet) | none | none | — | — |
+| `DCS4` (sheet with groups) | one per group | facet group edges | `KindFaceted` | sum of its facets or segments |
 
 - Labels are honoured when the model has exactly one `PRODUCT`, described `faceted decad solid`, every walked face
   is a `PLANE` and every edge a `LINE`, and every walked face's name matches `^decad:face:(0|[1-9][0-9]{0,9})$` with
@@ -140,7 +148,8 @@ readings measure.
   readings of the received facets.
 - For a labelled record `Read` and `ReadSTEP` build the facet mesh once, at a 1 mm chord or the source bound if
   larger, under the 5,000,000-triangle ceiling, so `ErrMeshTooLarge` can refuse there. `Tessellate` and
-  `TessellateTopology` return that mesh, charged 48 bytes per triangle as a read would be.
+  `TessellateTopology` return that mesh, charged 48 bytes per triangle as a read would be. A `DCS4` record's facets
+  are its groups' mesh, charged 24 bytes per vertex and per triangle as any sheet record.
 - Facet group edges (`internal/facetgroup`): a mesh edge is a boundary segment when it has one triangle (keyed by its
   group, free) or its triangles carry two or more groups (keyed by those groups); one whose two or more triangles
   share one group is interior. A chain joins segments of one key and ends at a vertex with other than two segments
@@ -175,7 +184,11 @@ readings measure.
 | `DCS1` | reads; entity faces and edges |
 | `DCS2`, labelled | reads; facet group faces and edges. A reader without label support ignores the names and reads identical geometry |
 | `DCS2`, unlabelled (older writer) | reads; no faces |
-| `DCS3` | reads; no faces |
+| `DCS3` (older writer) | reads; no faces |
+| `DCS4` | reads; facet group faces and edges. A reader built before `DCS4` refuses it with `ErrMalformedMesh` "frame header" after 16 bytes and leaves the rest of the frame unread, so a stream cannot resume past it; receivers upgrade before senders |
+
+The writer never emits `DCS3`. Equal bodies and equal verification tolerances still give equal bytes: labels and
+groups are deterministic.
 
 ## Receiver tests
 
@@ -203,7 +216,10 @@ triangles, read-time refusal of a free-form surface and a dangling point, and th
 count, an unlabelled faceted sheet has no faces, a surface model is a sheet, and an `export.STEPItems` file is
 `ErrUnsupported`. A revolved cone with an apex goes out as a labelled `DCS2` frame and comes back with one faceted
 face per source face, each area the sum of its triangles, and edges equal to `facetgroup.Derive`'s; one edited label,
-or the legacy `DCS2` frame, gives no faces.
+or the legacy `DCS2` frame, gives no faces. A stitched two-face sheet goes out as `DCS4` and comes back with two
+faceted faces of exact area 100 mm² joined by one edge; the legacy `DCS3` frame still reads with no faces; and a
+`DCS4` payload with a length mismatch, a group above the first-appearance limit, a truncated group table, or
+2³² − 1 triangles declared in 100 bytes is `ErrMalformedMesh`, the last before any count-sized allocation.
 
 ## Required expansion
 

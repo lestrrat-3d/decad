@@ -184,7 +184,7 @@ func Read(ctx context.Context, r io.Reader) (*Body, error) {
 	}
 	clen, ulen := binary.LittleEndian.Uint32(header[4:]), binary.LittleEndian.Uint32(header[8:])
 	magic := string(header[:4])
-	if (magic != analyticMagic && magic != "DCS2" && magic != "DCS3") || clen == 0 || ulen == 0 || clen > maxBytes || ulen > maxBytes || binary.LittleEndian.Uint32(header[12:]) != 0 {
+	if (magic != analyticMagic && magic != "DCS2" && magic != legacySheetMagic && magic != sheetMagic) || clen == 0 || ulen == 0 || clen > maxBytes || ulen > maxBytes || binary.LittleEndian.Uint32(header[12:]) != 0 {
 		return nil, fmt.Errorf("stepwire: %w: frame header", decad.ErrMalformedMesh)
 	}
 	var sourceBound float64
@@ -225,12 +225,18 @@ func Read(ctx context.Context, r io.Reader) (*Body, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if magic == "DCS3" {
-		mesh, err := decodeSheet(ctx, data)
+	if magic == sheetMagic || magic == legacySheetMagic {
+		mesh, groups, err := decodeSheet(ctx, data, magic == sheetMagic)
 		if err != nil {
 			return nil, err
 		}
-		return &Body{facets: &mesh, sheet: true, sourceBound: sourceBound, hasSourceBound: true}, nil
+		body := &Body{facets: &mesh, sheet: true, sourceBound: sourceBound, hasSourceBound: true}
+		if groups != nil {
+			if err := body.holdFacetGroups(ctx, mesh, groups); err != nil {
+				return nil, err
+			}
+		}
+		return body, nil
 	}
 	model, err := stepread.Parse(data)
 	if err != nil {

@@ -31,8 +31,9 @@ func (b *Body) IsSheet() bool { return b != nil && b.source.IsSheet() }
 // Read receives one frame and leaves later frames unread. ctx and r must not be nil. It walks a STEP record's faces
 // and edges at once, so a surface or curve the receiver does not read is [decad.ErrUnsupported] and an unresolved
 // reference [decad.ErrMalformedMesh] here rather than at Tessellate. A DCS1 record's faces and edges are kept for
-// Faces and Edges, and so are the facet groups of a DCS2 record whose faces carry labels; Read builds that record's
-// facet mesh at once, so the triangle ceiling can refuse it here ([decad.ErrMeshTooLarge]).
+// Faces and Edges, and so are the facet groups of a DCS2 record whose faces carry labels and of a DCS4 sheet record;
+// Read builds a labelled DCS2 record's facet mesh at once, so the triangle ceiling can refuse it here
+// ([decad.ErrMeshTooLarge]).
 func Read(ctx context.Context, r io.Reader) (*Body, error) {
 	source, err := stepwire.Read(ctx, r)
 	if err != nil {
