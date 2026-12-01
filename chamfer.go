@@ -51,8 +51,16 @@ import (
 // under Asymmetric, at the two setbacks each cap's reference face
 // picks (§8.3.1). A single straight cap edge takes route E through the
 // prism's face view or the bounded cutter when its terminal walls are
-// oblique. Other partial cap selections and mixed cap/lateral selections
-// are SX4 (ErrUnsupported).
+// oblique. On a straight prism whose section is one convex polygon of lines,
+// an Asymmetric chamfer of cap edges short of a whole loop, and a later
+// Chamfer of that result's remaining cap edges, take
+// agent-docs/modify-design.md Part R §8.3.3: every bevel is rebuilt from the
+// prism, so calls with different setbacks give one body whenever both orders
+// build. This holds when each call selects at least two cap edges, or one cap
+// edge that route E and the bounded cutter refuse; a single-edge result those
+// routes build carries no record. Other partial cap selections outside
+// §8.3.2 and §8.3.3, and mixed cap/lateral selections, are SX4
+// (ErrUnsupported).
 
 // Chamfer bevels the selected lateral edges of a straight prism with a straight
 // chord set back a distance d along each adjacent wall, returning the new body
@@ -93,7 +101,8 @@ import (
 // no chamfered edge, is ErrCardinality (SX3). An asymmetric chamfer of an
 // independent straight brep edge takes route E, and a complete loop of a
 // planar brep face takes route L. Stacked receivers use those same routes
-// through their face view; selections outside them remain SX16.
+// through their face view; selections outside them remain SX16. A straight
+// prism's own cap edges take agent-docs/modify-design.md Part R §8.3.3 as above.
 //
 // A selection covering one straight prism cap edge uses route E or the
 // bounded cutter for an admitted oblique edge. A selection
@@ -123,9 +132,9 @@ import (
 //
 // All twelve straight edges of an exact axis-aligned box take
 // agent-docs/modify-design.md Part G §4.3b's simultaneous chamfer, with or
-// without a cross bore. Other partial cap selections and mixed cap/lateral
-// selections are SX4 (ErrUnsupported). A setback across the
-// cap that empties the cap contour is SX6 (ErrDegenerate), and bands whose
+// without a cross bore. Other partial cap selections outside §8.3.2 and
+// §8.3.3, and mixed cap/lateral selections, are SX4 (ErrUnsupported). A
+// setback across the cap that empties the cap contour is SX6 (ErrDegenerate), and bands whose
 // setbacks down the side reach the far end of the sweep are SX7
 // (ErrUnsupported). A chamfer whose setback is so small beside the geometry it
 // displaces that the displacement rounds away is SX13 (ErrUnsupported), rather
