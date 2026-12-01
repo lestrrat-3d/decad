@@ -765,6 +765,8 @@
 3	3.35	TestFacetedRetainedBlendNotchedRoundRefusals
 3	0.16	TestFacetedRetainedBlendObliqueEnd
 3	0.57	TestFacetedRetainedBlendParallelCylindersGrazing
+3	99.14	TestFacetedRetainedBlendSphereChainOpen
+3	16.09	TestFacetedRetainedBlendSphereChainOpenRefusals
 3	0.01	TestFilletArcArcCorner
 3	2.54	TestFilletLoopNearTangentCut
 3	0.23	TestFilletLoopNearTangentInchRadius
@@ -3208,8 +3210,6 @@
 14	0.60	TestFacetedRetainedBlendChainBaseWrap
 14	0.10	TestFacetedRetainedBlendReflexSide
 14	0.00	TestFacetedRetainedBlendSphereChainLoop
-14	0.00	TestFacetedRetainedBlendSphereChainOpen
-14	0.00	TestFacetedRetainedBlendSphereChainOpenRefusals
 14	0.00	TestFacetedRetainedBlendSphereChainRefusals
 14	0.00	TestFacetedRetainedBlendSphereCylEnd
 14	0.71	TestFacetedUnionKeepsUntouchedVertexAndFaceBounds
