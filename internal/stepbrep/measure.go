@@ -34,6 +34,8 @@ func FaceArea(ctx context.Context, m *stepread.Model, t Topology, face int) (pro
 	switch class.Shape {
 	case ShapePlane:
 		area, err = g.planeArea(m.Entities[t.Faces[face].Entity], class)
+	case ShapeBand, ShapeLadder:
+		area, err = g.wallArea(m.Entities[t.Faces[face].Entity], class)
 	default:
 		return proofbound.RatInterval{}, fmt.Errorf("%w: the area of a %s face is not measured", decaderr.ErrUnsupported, shapeName(class.Shape))
 	}
@@ -102,37 +104,9 @@ func newMeasureGeometry(ctx context.Context, m *stepread.Model, t Topology) (*me
 	}, nil
 }
 
-// ivec is a vector of interval coordinates.
-type ivec [3]proofbound.RatInterval
-
-func pointVec(v ratVec3) ivec {
-	return ivec{proofbound.PointInterval(v[0]), proofbound.PointInterval(v[1]), proofbound.PointInterval(v[2])}
-}
-
-func (a ivec) add(b ivec) ivec {
-	return ivec{proofbound.IntervalAdd(a[0], b[0]), proofbound.IntervalAdd(a[1], b[1]), proofbound.IntervalAdd(a[2], b[2])}
-}
-
-func (a ivec) sub(b ivec) ivec {
-	return ivec{proofbound.IntervalSub(a[0], b[0]), proofbound.IntervalSub(a[1], b[1]), proofbound.IntervalSub(a[2], b[2])}
-}
-
-func (a ivec) scaled(s proofbound.RatInterval) ivec {
-	return ivec{proofbound.IntervalMul(a[0], s), proofbound.IntervalMul(a[1], s), proofbound.IntervalMul(a[2], s)}
-}
-
-func (a ivec) dot(b ivec) proofbound.RatInterval {
-	out := proofbound.IntervalMul(a[0], b[0])
-	out = proofbound.IntervalAdd(out, proofbound.IntervalMul(a[1], b[1]))
-	return proofbound.IntervalAdd(out, proofbound.IntervalMul(a[2], b[2]))
-}
-
-func (a ivec) cross(b ivec) ivec {
-	return ivec{
-		proofbound.IntervalSub(proofbound.IntervalMul(a[1], b[2]), proofbound.IntervalMul(a[2], b[1])),
-		proofbound.IntervalSub(proofbound.IntervalMul(a[2], b[0]), proofbound.IntervalMul(a[0], b[2])),
-		proofbound.IntervalSub(proofbound.IntervalMul(a[0], b[1]), proofbound.IntervalMul(a[1], b[0])),
-	}
+// pointVec is an exact vector as point intervals.
+func pointVec(v ratVec3) proofbound.IvVec3 {
+	return proofbound.IvVec3{proofbound.PointInterval(v[0]), proofbound.PointInterval(v[1]), proofbound.PointInterval(v[2])}
 }
 
 // sqrtInterval is the enclosure of the square root of an exact non-negative rational.
@@ -145,16 +119,16 @@ func sqrtInterval(x *big.Rat) (proofbound.RatInterval, error) {
 }
 
 // unitAxis encloses a/|a| for a nonzero exact direction.
-func unitAxis(a ratVec3) (ivec, error) {
+func unitAxis(a ratVec3) (proofbound.IvVec3, error) {
 	norm, err := sqrtInterval(dotRat(a, a))
 	if err != nil {
-		return ivec{}, err
+		return proofbound.IvVec3{}, err
 	}
-	var out ivec
+	var out proofbound.IvVec3
 	for i := range out {
 		q, ok := proofbound.IntervalQuo(proofbound.PointInterval(a[i]), norm)
 		if !ok {
-			return ivec{}, fmt.Errorf("%w: a direction has no length", decaderr.ErrUnsupported)
+			return proofbound.IvVec3{}, fmt.Errorf("%w: a direction has no length", decaderr.ErrUnsupported)
 		}
 		out[i] = q
 	}
@@ -189,21 +163,21 @@ func (g *measureGeometry) circle(edge int) (circleExact, error) {
 
 // arcPoint encloses c(p) = o + r·unit(proj(p − o)), the point of the circle nearest p, and returns the exact
 // projection. A vertex on the circle's axis is decaderr.ErrUnsupported.
-func (c circleExact) arcPoint(p ratVec3) (ivec, ratVec3, error) {
+func (c circleExact) arcPoint(p ratVec3) (proofbound.IvVec3, ratVec3, error) {
 	w := project(subRat(p, c.o), c.axis)
 	squared := dotRat(w, w)
 	if squared.Sign() == 0 {
-		return ivec{}, ratVec3{}, fmt.Errorf("%w: a vertex lies on its circle's axis", decaderr.ErrUnsupported)
+		return proofbound.IvVec3{}, ratVec3{}, fmt.Errorf("%w: a vertex lies on its circle's axis", decaderr.ErrUnsupported)
 	}
 	rho, err := sqrtInterval(squared)
 	if err != nil {
-		return ivec{}, ratVec3{}, err
+		return proofbound.IvVec3{}, ratVec3{}, err
 	}
 	k, ok := proofbound.IntervalQuo(proofbound.PointInterval(c.r), rho)
 	if !ok {
-		return ivec{}, ratVec3{}, fmt.Errorf("%w: a vertex lies on its circle's axis", decaderr.ErrUnsupported)
+		return proofbound.IvVec3{}, ratVec3{}, fmt.Errorf("%w: a vertex lies on its circle's axis", decaderr.ErrUnsupported)
 	}
-	return pointVec(c.o).add(pointVec(w).scaled(k)), w, nil
+	return proofbound.IvVec3Add(pointVec(c.o), proofbound.IvVec3Mul(pointVec(w), k)), w, nil
 }
 
 // arcEdge is a CIRCLE EDGE_CURVE in its own direction, from its start vertex p to its end vertex q (D2): the arc's
@@ -212,8 +186,8 @@ func (c circleExact) arcPoint(p ratVec3) (ivec, ratVec3, error) {
 type arcEdge struct {
 	circle circleExact
 	p, q   ratVec3
-	start  ivec
-	end    ivec
+	start  proofbound.IvVec3
+	end    proofbound.IvVec3
 	sweep  proofbound.RatInterval
 }
 

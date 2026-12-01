@@ -8,11 +8,8 @@ import (
 )
 
 // distance encloses |a − b|.
-func distance(a, b ivec) (proofbound.RatInterval, error) {
-	d := a.sub(b)
-	squared := proofbound.IntervalAdd(proofbound.IntervalAdd(proofbound.IntervalSquare(d[0]), proofbound.IntervalSquare(d[1])),
-		proofbound.IntervalSquare(d[2]))
-	root, ok := proofbound.IntervalSqrt(squared)
+func distance(a, b proofbound.IvVec3) (proofbound.RatInterval, error) {
+	root, ok := proofbound.IntervalSqrt(proofbound.IvVec3NormSq(proofbound.IvVec3Sub(a, b)))
 	if !ok {
 		return proofbound.RatInterval{}, fmt.Errorf("%w: a distance has no finite enclosure", decaderr.ErrUnsupported)
 	}

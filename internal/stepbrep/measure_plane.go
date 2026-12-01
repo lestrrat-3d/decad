@@ -33,7 +33,7 @@ func (g *measureGeometry) planeArea(f stepread.Entity, class FaceClass) (proofbo
 		if err != nil {
 			return proofbound.RatInterval{}, err
 		}
-		a := intervalAbs(normal.dot(vector))
+		a := intervalAbs(proofbound.IvVec3Dot(normal, vector))
 		if loop.Outer {
 			area = proofbound.IntervalAdd(area, a)
 		} else {
@@ -51,61 +51,61 @@ func (g *measureGeometry) planeArea(f stepread.Entity, class FaceClass) (proofbo
 
 // loopVectorArea encloses V_L = ½ Σ w(e): w(line p→q) = p×q and w(arc p→q) = p×c(p) + o×(e − c(p)) + r²Δâ + e×q,
 // negated for an edge the loop walks reversed, with a POLY_LOOP's sides as lines.
-func (g *measureGeometry) loopVectorArea(loop Loop) (ivec, error) {
+func (g *measureGeometry) loopVectorArea(loop Loop) (proofbound.IvVec3, error) {
 	sum := pointVec(ratVec3{new(big.Rat), new(big.Rat), new(big.Rat)})
 	switch loop.Kind {
 	case LoopPoly:
 		points, err := g.polyPoints(loop.Bound)
 		if err != nil {
-			return ivec{}, err
+			return proofbound.IvVec3{}, err
 		}
 		for i := range points {
 			if err := g.budget.Step(); err != nil {
-				return ivec{}, err
+				return proofbound.IvVec3{}, err
 			}
-			sum = sum.add(pointVec(crossRat(points[i], points[(i+1)%len(points)])))
+			sum = proofbound.IvVec3Add(sum, pointVec(crossRat(points[i], points[(i+1)%len(points)])))
 		}
 	case LoopEdges:
 		for _, oe := range loop.Edges {
 			entity := g.t.Edges[oe.Edge].Entity
 			w, err := g.edgeVectorArea(entity)
 			if err != nil {
-				return ivec{}, err
+				return proofbound.IvVec3{}, err
 			}
 			if oe.Reversed {
-				w = pointVec(ratVec3{new(big.Rat), new(big.Rat), new(big.Rat)}).sub(w)
+				w = proofbound.IvVec3Sub(pointVec(ratVec3{new(big.Rat), new(big.Rat), new(big.Rat)}), w)
 			}
-			sum = sum.add(w)
+			sum = proofbound.IvVec3Add(sum, w)
 		}
 	default:
-		return ivec{}, fmt.Errorf("%w: a VERTEX_LOOP bounds no planar area", decaderr.ErrUnsupported)
+		return proofbound.IvVec3{}, fmt.Errorf("%w: a VERTEX_LOOP bounds no planar area", decaderr.ErrUnsupported)
 	}
-	return sum.scaled(proofbound.PointInterval(big.NewRat(1, 2))), nil
+	return proofbound.IvVec3Mul(sum, proofbound.PointInterval(big.NewRat(1, 2))), nil
 }
 
 // edgeVectorArea encloses w(e) for an EDGE_CURVE in its own direction.
-func (g *measureGeometry) edgeVectorArea(edge int) (ivec, error) {
+func (g *measureGeometry) edgeVectorArea(edge int) (proofbound.IvVec3, error) {
 	if !g.isCircle(edge) {
 		p, q, err := g.lineEnds(edge)
 		if err != nil {
-			return ivec{}, err
+			return proofbound.IvVec3{}, err
 		}
 		return pointVec(crossRat(p, q)), nil
 	}
 	a, err := g.arc(edge)
 	if err != nil {
-		return ivec{}, err
+		return proofbound.IvVec3{}, err
 	}
 	unit, err := unitAxis(a.circle.axis)
 	if err != nil {
-		return ivec{}, err
+		return proofbound.IvVec3{}, err
 	}
 	r2 := new(big.Rat).Mul(a.circle.r, a.circle.r)
-	turn := unit.scaled(proofbound.IntervalScale(a.sweep, r2))
-	w := pointVec(a.p).cross(a.start)
-	w = w.add(pointVec(a.circle.o).cross(a.end.sub(a.start)))
-	w = w.add(turn)
-	return w.add(a.end.cross(pointVec(a.q))), nil
+	turn := proofbound.IvVec3Mul(unit, proofbound.IntervalScale(a.sweep, r2))
+	w := proofbound.IvVec3Cross(pointVec(a.p), a.start)
+	w = proofbound.IvVec3Add(w, proofbound.IvVec3Cross(pointVec(a.circle.o), proofbound.IvVec3Sub(a.end, a.start)))
+	w = proofbound.IvVec3Add(w, turn)
+	return proofbound.IvVec3Add(w, proofbound.IvVec3Cross(a.end, pointVec(a.q))), nil
 }
 
 // polyPoints reads the points of the POLY_LOOP a bound names, exactly, in file units.

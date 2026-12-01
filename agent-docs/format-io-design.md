@@ -98,10 +98,11 @@ them; it has zero length for consistent data.
 | Reading | Closed form |
 |---|---|
 | Plane (D3) | `a_L = n̂·V_L` per loop, `n̂` the unit `PLANE` axis, `V_L = ½ Σ w(e)` over its oriented edges: `w(line p→q) = p×q`; `w(arc p→q) = p×c(p) + o×(e − c(p)) + r²Δâ + e×q`, e the arc's end; a reversed edge gives `−w`; `POLY_LOOP` sides are lines. `A = |a_outer| − Σ |a_hole|`. An enclosure at or below zero is `ErrMalformedMesh`; one straddling zero is `ErrUnsupported`. |
+| Cylinder or cone (D4) | `A = |Δ₀|·(r₀ + r₁)/2·√((r₁ − r₀)² + (z₁ − z₀)²)`, a cylinder's r₀ = r₁; a band's Δ₀ is 2π. A band bound whose edges name different circles (centres or radii more than `1e-7·max(1, r)` apart) is `ErrUnsupported`. |
 | `LINE` (D1) | `|q − p|` |
 | `CIRCLE` (D2) | `|p − c(p)| + r·|Δ| + |e − q|` |
 
-Faces of the other classes (D4–D8) are `ErrUnsupported` for area today.
+Faces of the other classes (D5–D8) are `ErrUnsupported` for area today.
 
 ## STEP assembly import
 
