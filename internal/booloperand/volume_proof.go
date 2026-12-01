@@ -105,17 +105,13 @@ func RequireVolumeProof(ctx context.Context, b *topo.Body, index int) error {
 		}
 		err = refusal
 	case breprecord.Payload:
-		// A route L body's mesh proves its occupied volume only for bands
-		// the cap-loop chamfer's rule admits (modify-general Table DG's
-		// DG4); a plain brep's proof is unconditional.
+		// A route L body's mesh proves its occupied volume for every fillet
+		// band, loop networks included (agent-docs/modify-design.md Part L
+		// Table DF's DF5, Part V §6 "Mesh boolean operand"), and for the
+		// chamfer bands DG4's rule admits; a plain brep's proof is
+		// unconditional.
 		if len(pl.LoopBands) == 0 {
 			return nil
-		}
-		// A loop network's mesh proves its occupied volume, but no design
-		// yet states it as a mesh-boolean operand (agent-docs/modify-design.md
-		// Part L Table DF's DF5 note).
-		if refusal := pl.RequireNoNetwork("the mesh boolean operand"); refusal != nil {
-			return refusal
 		}
 		refusal, aErr := brepbandmesh.OccupiedVolumeAdmission(proofbound.NewWorkBudget(ctx), pl)
 		if aErr != nil {
