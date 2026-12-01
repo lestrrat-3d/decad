@@ -66,7 +66,9 @@ import (
 // and a wall normal to it. The polygon holds the face's own material alone, so a held facet of any other face that
 // meets or lies within bounds of the cutter refuses the run (checkCutterClear). It reports false, leaving the other
 // routes in charge, for any receiver or selection it does not recognise, including a selection that holds a whole loop. A recognised selection that cannot be cut is refused as
-// ErrUnsupported or ErrDegenerate.
+// ErrUnsupported or ErrDegenerate. On a straight prism whose section is one strictly convex loop of lines, the result
+// carries the convex cap chamfer's record when every selected edge is one of the prism's own cap edges, so a later
+// Chamfer of the remaining cap edges rebuilds both sets of bevels (agent-docs/modify-design.md Part R §8.3.3).
 func PartialLoopChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, edges []*topo.Edge,
 	d, dDelta float64, asym *Asymmetric) (Result, bool, error) {
 	if !body.Solid || asym != nil || dDelta != 0 || !(d > 0) || len(edges) == 0 || hooks.MeshSolid == nil ||
@@ -99,6 +101,9 @@ func PartialLoopChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *to
 	for _, over := range partialOvershoots {
 		out, used, err := cutRuns(ctx, env, hooks, body, runs, d, over*d)
 		if err == nil {
+			if isPrism {
+				attachPartialConvexRecord(out, body, edges, d)
+			}
 			return Result{Body: out, Span: used}, true, nil
 		}
 		last = err

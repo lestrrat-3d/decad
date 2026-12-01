@@ -42,8 +42,11 @@ type Payload struct {
 	BooleanSimilaritySource bool
 	// ObliqueBoss retains the two authenticated prism sources for one complete
 	// plate-to-cylinder junction. A later Fillet rebuilds from these records.
-	ObliqueBoss       *ObliqueBossRecord
-	PrismUnionFillet  *PrismUnionFilletRecord
+	ObliqueBoss      *ObliqueBossRecord
+	PrismUnionFillet *PrismUnionFilletRecord
+	// ConvexChamfer rebuilds a convex cap chamfer from its prism with every bevel (Part R §8.3.3).
+	// Placement, scaling, Booleans and rewrites drop it; read it through LiveConvexChamfer.
+	ConvexChamfer     *ConvexChamferRecord
 	CrossCylinderBore *CrossCylinderBoreRecord
 	LoftCylinderJoin  *LoftCylinderJoinRecord
 	LoftCylinderBore  *LoftCylinderBoreRecord
