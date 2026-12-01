@@ -8,6 +8,8 @@ Internal packages of Loft, prism and Shell, body placement and the trim graph. T
 
 | Path | Responsibility |
 |---|---|
+| `internal/displacedface/` | Identifies displaced walls. See prism-boolean Part K §8.7. |
+| `internal/surfacegroup/` | Groups connected surface elements by topology. |
 | `internal/pointcone/` | Point-loft cone crossing samples about an exact axis, far-cap subdivision and contact split, cap and triangle crossing bounds, sector cap paths, subdivision, merged angles and root-edge order, and the strict-side meridian offset. See loft-point, loft-face-sections and revolve-axis designs. |
 | `internal/pointloft/` | Builds the point-section Loft apex fan and proves its source stations, boundary, area and volume. See loft-point design. |
 | `internal/loftrecord/` | The loft and chain loft payloads and builders: `FromProfiles`/`FromChains`, `FromProfilesReusing` (`PairingReuse` carries one build's pairing to a later build), evaluation, placement, topology, bore proofs, corner Fillet, mass readings. See loft §5, §7, §16, §18, evaluator §8. |

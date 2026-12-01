@@ -1,3 +1,7 @@
+# Read first: lookup index
+
+Read `agent-docs/lookup-index.md` before grepping. It routes code, design and test-location questions.
+
 # CLAUDE.md
 
 Guidance for working in this repository. Read before making structural changes.
@@ -26,7 +30,7 @@ APIs are design-only.**
 
 | Before writing | Read |
 |---|---|
-| Any file, to find what owns what | `agent-docs/lookup-index.md`, then `agent-docs/layout.md` |
+| Any file, to find what owns what | `agent-docs/lookup-index.md`, then `agent-docs/layout.md`; regenerate after layout edits |
 | Production code or its design/review | `agent-docs/module-boundary.md` — Module boundary gate |
 | Any public type | `agent-docs/api-design.md`, and every companion design listed in `agent-docs/layout/` |
 | An operation's constructor, methods or `Do` | `agent-docs/command-api-design.md` |

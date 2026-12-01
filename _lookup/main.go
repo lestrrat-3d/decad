@@ -4,10 +4,18 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"go/doc"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 )
+
+var quoted = regexp.MustCompile("`([^`]+)`")
+var symbol = regexp.MustCompile(`\b[A-Z][A-Za-z0-9_]*\b`)
 
 func main() {
 	paths, err := filepath.Glob("../agent-docs/layout/*.md")
@@ -18,14 +26,52 @@ func main() {
 	fmt.Fprintln(&out, "Run `go -C _lookup run .` from the repository root to regenerate.")
 	fmt.Fprintln(&out, "Run `go -C _lookup run . -check` to check freshness.")
 	fmt.Fprintln(&out, "Read the named layout file for the matching code and design pointers.")
-	fmt.Fprintln(&out, "This index summarizes layout rows; it does not list every declaration or test.")
-	fmt.Fprintln(&out, "For shard manifests and assignment rules, read `agent-docs/testing.md`.")
+	fmt.Fprintln(&out, "Internal package descriptions are in the linked layout files.")
+	fmt.Fprintln(&out, "This router lists selected symbols, not every declaration, constant, variable or test.")
+	fmt.Fprintln(&out)
+	fmt.Fprintln(&out, "Public API tests use `apitest/`; private tests come from the pinned `decad-test` overlay.")
+	fmt.Fprintln(&out, "Shard manifests are `.github/test-shards.txt` and `.github/test-shards-apitest.txt`; `_shardgen/` assigns tests.")
+	fmt.Fprintln(&out, "Read `agent-docs/testing.md` for the private-test and shard rules.")
+	packages := map[string]string{}
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		must(err)
+		for _, line := range strings.Split(string(data), "\n") {
+			cells := strings.Split(line, "|")
+			if len(cells) < 3 {
+				continue
+			}
+			name := strings.Trim(strings.TrimSpace(cells[1]), "`")
+			if strings.HasSuffix(name, "/") && !strings.Contains(strings.TrimSuffix(name, "/"), "/") {
+				packages[name] = strings.TrimSpace(cells[2])
+			}
+		}
+	}
+	for _, name := range []string{".", "decadtest", "linkage", "report"} {
+		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join("..", name, "doc.go"), nil, parser.PackageClauseOnly|parser.ParseComments)
+		must(err)
+		if f.Doc != nil {
+			packages[name+"/"] = doc.Synopsis(f.Doc.Text())
+		}
+	}
+	fmt.Fprintln(&out)
+	fmt.Fprintln(&out, "## Public packages")
+	fmt.Fprintln(&out)
+	fmt.Fprintln(&out, "| Package | Purpose |\n|---|---|")
+	for _, name := range []string{"./", "bodywire/", "decadtest/", "dynamics/", "export/", "linkage/", "parts/", "report/"} {
+		description := strings.SplitN(packages[name], ". ", 2)[0]
+		fmt.Fprintf(&out, "| `%s` | %s |\n", name, description)
+	}
 	for _, path := range paths {
 		data, err := os.ReadFile(path)
 		must(err)
 		fmt.Fprintf(&out, "\n## %s\n\n", strings.TrimPrefix(path, "../"))
-		fmt.Fprintln(&out, "| File or package | Responsibility |")
-		fmt.Fprintln(&out, "|---|---|")
+		topics := make(map[string]struct{})
+		lines := strings.Split(string(data), "\n")
+		if len(lines) > 2 && lines[2] != "" && !strings.HasPrefix(lines[2], "#") {
+			fmt.Fprintln(&out, lines[2])
+			fmt.Fprintln(&out)
+		}
 		for _, line := range strings.Split(string(data), "\n") {
 			if !strings.HasPrefix(line, "| `") {
 				continue
@@ -34,15 +80,22 @@ func main() {
 			if len(cells) < 3 {
 				continue
 			}
-			description := strings.TrimSpace(cells[2])
-			if len(description) > 80 {
-				cut := strings.LastIndex(description[:80], " ")
-				if cut > 0 {
-					description = description[:cut] + "…"
+			name := strings.Trim(strings.TrimSpace(cells[1]), "`")
+			if strings.HasPrefix(name, "internal/") && strings.HasSuffix(name, "/") {
+				topics[strings.TrimPrefix(name, "internal/")] = struct{}{}
+			}
+			for _, match := range quoted.FindAllStringSubmatch(cells[2], -1) {
+				for _, item := range symbol.FindAllString(match[1], -1) {
+					topics[item] = struct{}{}
 				}
 			}
-			fmt.Fprintf(&out, "| %s | %s |\n", strings.TrimSpace(cells[1]), description)
 		}
+		var words []string
+		for topic := range topics {
+			words = append(words, topic)
+		}
+		slices.Sort(words)
+		wrap(&out, words)
 	}
 	output := "../agent-docs/lookup-index.md"
 	if len(os.Args) == 2 && os.Args[1] == "-check" {
@@ -59,6 +112,23 @@ func main() {
 		os.Exit(2)
 	}
 	must(os.WriteFile(output, out.Bytes(), 0644))
+}
+
+func wrap(out *bytes.Buffer, words []string) {
+	line := ""
+	for _, word := range words {
+		if len(line)+len(word)+2 > 110 {
+			fmt.Fprintln(out, line)
+			line = ""
+		}
+		if line != "" {
+			line += ", "
+		}
+		line += word
+	}
+	if line != "" {
+		fmt.Fprintln(out, line)
+	}
 }
 
 func must(err error) {
