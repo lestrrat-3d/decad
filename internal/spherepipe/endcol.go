@@ -195,8 +195,9 @@ type sideCell struct {
 // [lo, hi] × [t_j, t_{j+1}], for every row gap of rows, so over every row and
 // the strip between rows. It starts from [lo, hi] × each row gap and halves an
 // undecided cell along the parameter whose term in the mean-value enclosure is
-// the wider. It returns false at a cell strictly of the other sign, at a cell
-// still undecided after maxSideDepth halvings, or past maxSideCells enclosures.
+// the wider. A cell too wide for its enclosure to form is halved along u. It
+// returns false at a cell strictly of the other sign, at a cell still undecided
+// or unformed after maxSideDepth halvings, or past maxSideCells enclosures.
 func (e endPlane) holdsSide(lo, hi float64, rows []float64, near int) bool {
 	start := sideCell{lo: lo, hi: hi, pieces: make([]sidePiece, len(rows)-1)}
 	for j := range len(rows) - 1 {
@@ -209,10 +210,18 @@ func (e endPlane) holdsSide(lo, hi float64, rows []float64, near int) bool {
 		stack = stack[:len(stack)-1]
 		U := intervaljet.Interval{Lo: c.lo, Hi: c.hi}
 		um := c.lo + (c.hi-c.lo)/2
-		cellBase, ok1 := e.m.makeBase(U)
-		midBase, ok2 := e.m.makeBase(intervaljet.Point(um))
-		if !ok1 || !ok2 {
+		midBase, ok := e.m.makeBase(intervaljet.Point(um))
+		if !ok {
 			return false
+		}
+		cellBase, ok := e.m.makeBase(U)
+		if !ok {
+			if read++; read > maxSideCells || c.depth >= maxSideDepth {
+				return false
+			}
+			stack = append(stack, sideCell{lo: c.lo, hi: um, pieces: c.pieces, depth: c.depth + 1},
+				sideCell{lo: um, hi: c.hi, pieces: slices.Clone(c.pieces), depth: c.depth + 1})
+			continue
 		}
 		cb, mb := cellBase.first(), midBase.first()
 		du := intervaljet.Interval{Lo: intervaljet.Down(c.lo - um), Hi: intervaljet.Up(c.hi - um)}
@@ -227,7 +236,9 @@ func (e endPlane) holdsSide(lo, hi float64, rows []float64, near int) bool {
 			v, wu, wt, ok := e.cellValue(cb, mb, du, p.t)
 			switch {
 			case !ok:
-				return false
+				if c.depth >= maxSideDepth {
+					return false
+				}
 			case (near > 0 && v.Lo > 0) || (near < 0 && v.Hi < 0):
 				continue
 			case (near > 0 && v.Hi < 0) || (near < 0 && v.Lo > 0):

@@ -544,29 +544,76 @@ func (r *chainRewrite) endRoot(k, i int) (intervaljet.Interval, float64, bool) {
 // exact points the floats a and b stand for, within da and db of them (D6.7's A_lune): R_s²·|Δ·(1 − cos β) − E|
 // with β the circle's angular radius from the pole on the plane's side away from the base's centre, Δ the arcs'
 // central angle about the plane's normal and tan(E/2) = tan²(β/2)·sin Δ/(1 + tan²(β/2)·cos Δ), the isosceles
-// spherical triangle's excess. A point moved by d turns about the circle's centre by at most d/(ρ_G − d), and with
-// t = tan²(β/2), |dE/dΔ| ≤ 2t(1 + t)/(1 − t)², so the area moves by at most R_s²·L·(da + db)/(ρ_G − da − db),
-// L = (1 − cos β) + 2t(1 + t)/(1 − t)²; a 64-ulp charge of R_s² covers the float evaluation.
+// spherical triangle's excess. With c = cos β = |d|/R_s, d = n̂·(o − S), and t = tan²(β/2) = (1 − c)/(1 + c),
+// 1 − t = 2c/(1 + c), so |∂E/∂Δ| = |2t(cos Δ + t)/(1 + 2t·cos Δ + t²)| ≤ 2t(1 + t)/(1 − t)² = (1 − c)/c² and
+// |∂E/∂t| ≤ 2/(1 − t)²; the area's slopes are |∂/∂Δ| ≤ R_s²·(1 − c)·(1 + 1/c²) and |∂/∂c| ≤ R_s²·(Δ + 1/c²), both
+// falling in c, so they are read at the lower end of c's enclosure.
+//
+// Every reading is taken relative to S, never through the float circle's centre, which rounds at the scale of |S|
+// and |o − S| rather than R_s. c is the midpoint of its enclosure from the tags, within that enclosure's half width
+// of the exact one. Each point's part in the plane, (p − S) − n̂·(n̂·(p − S)), is read in floats and enclosed from
+// the tags; it lies within its box's farthest corner, plus the point's stated distance, of the exact point's part,
+// whose length is ρ_G, so a move of e turns it by at most e/(ρ_G − e) about the circle's centre. The float angle
+// between two float vectors takes 64 ulp more (below 12 ulp: the cross product's and dot product's errors are
+// within 6 ulp of |u|·|v|, atan2's own within 4). The float evaluation from the float Δ and c then errs by less
+// than R_s²·(22 + 9/c²) ulp (t within 3 ulp/2 times 2/c², the sine, cosine and products within 12/c, atan2 within
+// 4, Δ·(1 − c) and the difference within 5, R_s² and its product within 7), which a 64-ulp charge of
+// R_s²·(1 + 1/c²) covers.
 func (r *chainRewrite) endLune(i int, a, b r3.Vec, da, db float64) (float64, float64) {
-	c, rho, n, ok := r.endCircle(i)
-	shift := proofbound.AbsSumUpper(da, db)
-	if !ok || !(rho > shift) || !(da >= 0) || !(db >= 0) {
+	end := r.ch.ends[i]
+	S, R := r.ch.sphere.Centre, r.ch.sphere.Radius
+	nv, ok := ivecOf(end.plane.Normal).unit()
+	n, okN := end.plane.Normal.Normalize()
+	if !ok || !okN || !(da >= 0) || !(db >= 0) {
 		return 0, math.Inf(1)
 	}
-	S, R := r.ch.sphere.Centre, r.ch.sphere.Radius
-	cosB := math.Abs(n.Dot(c.Sub(S))) / R
-	u, v := a.Sub(c), b.Sub(c)
-	u, v = u.Sub(n.Scale(u.Dot(n))), v.Sub(n.Scale(v.Dot(n)))
+	sv := ivecOf(S)
+	d := ivDot(nv, ivecOf(end.plane.Origin).sub(sv))
+	if d.Hi < 0 {
+		d = d.Neg()
+	}
+	rad := intervaljet.Point(R).Sq().Sub(d.Sq())
+	rho, okR := rad.Sqrt()
+	cb, okC := d.Div(intervaljet.Point(R))
+	if !(d.Lo > 0) || !(rad.Lo > 0) || !okR || !okC || !cb.FiniteOrdered() || !(cb.Lo > 0) {
+		return 0, math.Inf(1)
+	}
+	inPlane := func(p r3.Vec) (r3.Vec, float64) {
+		w := p.Sub(S)
+		wi := ivecOf(p).sub(sv)
+		u := w.Sub(n.Scale(w.Dot(n)))
+		return u, boxGap(u, wi.sub(nv.scale(ivDot(nv, wi))))
+	}
+	u, ea := inPlane(a)
+	v, eb := inPlane(b)
+	shift := proofbound.AbsSumUpper(da, db, ea, eb)
+	if !(rho.Lo > shift) {
+		return 0, math.Inf(1)
+	}
+	cosB := midpointOf(cb)
 	delta := math.Atan2(u.Cross(v).Len(), u.Dot(v))
 	t2 := (1 - cosB) / (1 + cosB)
 	e := 2 * math.Atan2(t2*math.Sin(delta), 1+t2*math.Cos(delta))
 	val := R * R * math.Abs(delta*(1-cosB)-e)
-	slope := proofbound.AbsSumUpper(1-cosB, proofbound.DivUpper(proofbound.ProductUpper(2*t2, 1+t2),
-		(1-t2)*(1-t2)*(1-0x1p-50)))
-	turn := proofbound.DivUpper(shift, (rho-shift)*(1-0x1p-50))
-	charge := proofbound.AbsSumUpper(proofbound.ProductUpper(64*ulp, proofbound.ProductUpper(R*R, 4)),
-		proofbound.ProductUpper(proofbound.ProductUpper(R*R, slope), turn))
+	inv := proofbound.DivUpper(1, intervaljet.Down(cb.Lo*cb.Lo))
+	slopeD := proofbound.ProductUpper(intervaljet.Up(1-cb.Lo), proofbound.AbsSumUpper(1, inv))
+	slopeC := proofbound.AbsSumUpper(delta, inv)
+	turn := proofbound.AbsSumUpper(proofbound.DivUpper(shift, intervaljet.Down(rho.Lo-shift)), 64*ulp)
+	cWidth := max(intervaljet.Up(cosB-cb.Lo), intervaljet.Up(cb.Hi-cosB))
+	charge := proofbound.ProductUpper(proofbound.ProductUpper(R, R), proofbound.AbsSumUpper(
+		proofbound.ProductUpper(slopeD, turn), proofbound.ProductUpper(slopeC, cWidth),
+		proofbound.ProductUpper(64*ulp, proofbound.AbsSumUpper(1, inv))))
 	return max(0, intervaljet.Down(val-charge)), intervaljet.Up(val + charge)
+}
+
+// boxGap bounds from above the distance from the float point p to any point of the box b.
+func boxGap(p r3.Vec, b ivec) float64 {
+	s := 0.0
+	for k, x := range [3]float64{p.X, p.Y, p.Z} {
+		m := max(intervaljet.Up(x-b[k].Lo), intervaljet.Up(b[k].Hi-x))
+		s = proofbound.AbsSumUpper(s, proofbound.ProductUpper(m, m))
+	}
+	return intervaljet.Up(math.Sqrt(s))
 }
 
 // endCap encloses open end i's cap area (D6.7's A_cap): the polygon V_e, T2 ∩ G, the end column's points from row
