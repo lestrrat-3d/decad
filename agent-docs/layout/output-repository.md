@@ -15,6 +15,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/stepwire/` | STEP frame codec and receiver-side tessellation. See `agent-docs/body-wire-design.md`. |
 | `mesh_body.go` | Public `MeshBody`, `MeshReport` and `NewMeshBody`: the imported triangle mesh and its bounds, area, volume and point readings. `internal/meshbody/` reads the triangles. See mesh-import design. |
 | `mesh_body_mass.go` | `MeshBody.MassProperties`: gates on the private report and exact signed volume, integrates the private vertices and triangles once through `massmoment.HeldMeshIntervals` into a private cache, then publishes through `massmoment.PublishMeshIntervals`. See mesh-import design §15. |
+| `mesh_clearance.go` | Public `MeshClearance` and `MeshBody.Clearance`: gates on both private reports, then `pointquery.MeshClearance` reads both meshes' cached prepared query data. See mesh-import design §16. |
 | `mesh_section.go` | Public `MeshSection` and `MeshBody.Section`: gates on the private triangles and report, then `meshslice.SliceExact` cuts and the readings are published. See section-outline design §7. |
 | `solid_from_mesh.go` | `SolidFromMeshCommand` over `solidFromMesh`, and the unregistered `solidFromMeshBody`: gates, the exact crossing audit and mesh audit, plane groups by `internal/meshplane/` tagged when square to an axis, then `facetedrecord.BuildWithProof` and one commit. See mesh-solid design. |
 | `internal/meshplane/` | Exact dyadic plane groups of a mesh's triangles and each group's exact area centroid. See mesh-solid design M4, §7. |

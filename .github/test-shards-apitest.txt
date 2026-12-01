@@ -3354,3 +3354,6 @@
 14	0.00	TestMeshBodyMassPropertiesRefusals
 14	0.00	TestMeshBodyMassPropertiesConcurrentCallsAgree
 14	0.00	TestMeshBodyMassPropertiesCanceledCallIsNotCached
+14	0.00	TestMeshBodyClearanceReadings
+14	0.00	TestMeshBodyClearanceBetweenExportedBlocks
+14	0.00	TestMeshBodyClearanceRefusals
