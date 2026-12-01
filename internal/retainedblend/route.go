@@ -100,7 +100,7 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 			if err := checkFinite(spec.r, spec.dA, spec.dB, spec.otherSize()); err != nil {
 				return nil, true, err
 			}
-			chains, err := planSphereChains(fp, j, spec.r, faceIndexOf(b))
+			chains, err := planSphereChains(b, fp, j, spec.r, faceIndexOf(b))
 			if err != nil {
 				return nil, true, err
 			}

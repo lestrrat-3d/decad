@@ -17,14 +17,61 @@ type EndColumn struct {
 	U      []intervaljet.Interval // per row, the enclosure of the root θ*_j as a station parameter
 	Points []r3.Vec               // per row, the float end point, on the plane within rounding
 	Chord  float64                // the end curve's largest distance from its chords between rows
-	Last   float64                // the last regular station, before every root
+	// Last is the last regular station, before every root: the grid's last station, or its first for a column
+	// before the grid (Before).
+	Last float64
+	// Fan is the number of fan columns per row, from Last to the row's root: fan column i (1 ≤ i ≤ Fan) of row j
+	// stands at Station(i, j), and fan column Fan is the end point.
+	Fan int
+	// Before is set for a column before the grid's first station: its roots lie below Last.
+	Before bool
 
 	// pieces[j] splits row gap j along t; each piece holds an enclosure Θ
-	// of the end curve's station over it. gapHi[j] is the far station of row
-	// gap j's covering rectangle: the largest of U[j].Hi, U[j+1].Hi and every
-	// piece's Θ.Hi in the gap.
+	// of the end curve's station over it. far[j] is the far station of row
+	// gap j's covering rectangle, which runs from Last to it: the farthest
+	// from Last of U[j], U[j+1] and every piece's Θ in the gap.
 	pieces [][]endPiece
-	gapHi  []float64
+	far    []float64
+}
+
+// dir is +1 for a column after the grid's last station, −1 for one before its first.
+func (c EndColumn) dir() float64 {
+	if c.Before {
+		return -1
+	}
+	return 1
+}
+
+// Station is the station of fan column i (1 ≤ i ≤ Fan) at row j: the float point i/Fan of the way from Last to
+// the midpoint of U[j], and U[j] itself for i = Fan. i = 0 gives Last.
+func (c EndColumn) Station(i, j int) intervaljet.Interval {
+	switch {
+	case i <= 0:
+		return intervaljet.Point(c.Last)
+	case i >= c.Fan:
+		return c.U[j]
+	}
+	return intervaljet.Point(splitPoint(c.Last, midpoint(c.U[j]), i, c.Fan))
+}
+
+// span is the parameter rectangle of row gap j's end cells: from Last to far[j].
+func (c EndColumn) span(j int) (float64, float64) {
+	if c.Before {
+		return c.far[j], c.Last
+	}
+	return c.Last, c.far[j]
+}
+
+// fanWidth bounds from above the width in u of every fan quad of row gap j, the hull of the stations of fan
+// columns i and i + 1 at rows j and j + 1, over i. A fan quad's two triangles lie in that hull, which the chord
+// bound of Prove reads.
+func (c EndColumn) fanWidth(j int) float64 {
+	w := 0.0
+	for i := range c.Fan {
+		h := c.Station(i, j).Hull(c.Station(i, j+1)).Hull(c.Station(i+1, j)).Hull(c.Station(i+1, j+1))
+		w = max(w, intervaljet.Up(h.Hi-h.Lo))
+	}
+	return w
 }
 
 type endPiece struct {
@@ -137,37 +184,44 @@ func (e endPlane) sign(U, T intervaljet.Interval) int {
 	return 0
 }
 
-// root brackets row t's crossing past from.Hi: g is of the near sign at
-// from, and the first trial bound of the far sign closes the bracket, which
-// interval bisection then narrows. It also returns that far trial bound.
-func (e endPlane) root(from intervaljet.Interval, t float64, near int) (intervaljet.Interval, float64, bool) {
+// root brackets row t's crossing past from in the direction dir: g is of the
+// near sign at from, and the first trial bound of the far sign closes the
+// bracket, which interval bisection then narrows. It also returns that far
+// trial bound.
+func (e endPlane) root(from intervaljet.Interval, t float64, near int, dir float64) (intervaljet.Interval, float64,
+	bool) {
 	T := intervaljet.Point(t)
-	lo, hi := from.Hi, math.NaN()
-	step := (1 - from.Hi) / rootTrials
+	start := from.Hi
+	if dir < 0 {
+		start = from.Lo
+	}
+	in, out := start, math.NaN()
+	step := (dir - start) / rootTrials
 	for i := 1; i < rootTrials; i++ {
-		u := from.Hi + step*float64(i)
+		u := start + step*float64(i)
 		s := e.sign(intervaljet.Point(u), T)
 		if s == -near {
-			hi = u
+			out = u
 			break
 		}
 		if s == near {
-			lo = u
+			in = u
 		}
 	}
-	if math.IsNaN(hi) {
+	if math.IsNaN(out) {
 		return intervaljet.Interval{}, 0, false
 	}
-	return e.bisect(lo, hi, T, near), hi, true
+	return e.bisect(in, out, T, near), out, true
 }
 
-// bisect narrows the bracket [lo, hi] of g over T, g of the near sign at lo
-// and of the far sign at hi, by interval bisection until a midpoint's sign is
-// undecided or the bracket has no float inside.
-func (e endPlane) bisect(lo, hi float64, T intervaljet.Interval, near int) intervaljet.Interval {
+// bisect narrows the bracket between in, where g over T is of the near sign,
+// and out, where it is of the far sign, by interval bisection until a
+// midpoint's sign is undecided or the bracket has no float inside. in and out
+// may come in either order.
+func (e endPlane) bisect(in, out float64, T intervaljet.Interval, near int) intervaljet.Interval {
 	for range rootBisection {
-		mid := lo + (hi-lo)/2
-		if !(mid > lo && mid < hi) {
+		mid := in + (out-in)/2
+		if !(mid > min(in, out) && mid < max(in, out)) {
 			break
 		}
 		s := e.sign(intervaljet.Point(mid), T)
@@ -175,68 +229,141 @@ func (e endPlane) bisect(lo, hi float64, T intervaljet.Interval, near int) inter
 			break
 		}
 		if s == near {
-			lo = mid
+			in = mid
 		} else {
-			hi = mid
+			out = mid
 		}
 	}
-	return intervaljet.Interval{Lo: lo, Hi: hi}
+	return intervaljet.Interval{Lo: min(in, out), Hi: max(in, out)}
 }
 
 // EndColumn solves the member's rows on g past from, the junction parameter U at the member's other end (D4.6).
-// It refuses D7 row 16.
+// before is set for an end below from, at the member's first station; otherwise the end lies above from, at its
+// last. doubling is the grid's station doubling (D3): it halves the regular station spacing, Last's offset from
+// the roots and the fan's spacing. It refuses D7 rows 16 and 19.
 //
 // It brackets each row's root past from, takes D3's station spacing over
-// [from, smallest root] and places Last half a spacing before the smallest
-// root; g must be strictly of from's side at Last on every row. The end
-// curve between rows is split into p = 4, 8, … 64 pieces along t until its
-// chord bound is at most tau. Over each row gap's covering rectangle
-// [Last, gapHi[j]] × [t_j, t_{j+1}], gapHi[j] the largest of the gap's two
-// roots' and its pieces' upper ends, ∂g/∂u must exclude zero with
-// |∂g/∂u| ≥ minSine·|F_u|.
-func (m Member) EndColumn(g Plane, rows []float64, from intervaljet.Interval, tau float64) (EndColumn, error) {
-	if len(rows) < 2 || !from.FiniteOrdered() || !(tau > 0) || !finiteVec(g.Normal) || !finiteVec(g.Origin) {
+// [from, nearest root], 2^doubling times finer, and places Last half a
+// spacing before the nearest root; g must be strictly of from's side at Last
+// on every row. Fan is the number of spacings from Last to the farthest root,
+// at least one, and every fan column but the last must lie strictly before
+// its row's root. The end curve between rows is split into p = 4, 8, … 64
+// pieces along t until its chord bound is at most tau, else the reached bound
+// is published. Over each row gap's covering rectangle from Last to far[j],
+// the farthest of the gap's two roots and its pieces, ∂g/∂u must exclude zero
+// with |∂g/∂u| ≥ minSine·|F_u|.
+func (m Member) EndColumn(g Plane, rows []float64, from intervaljet.Interval, tau float64, doubling int,
+	before bool) (EndColumn, error) {
+	if len(rows) < 2 || !from.FiniteOrdered() || !(tau > 0) || doubling < 0 || !finiteVec(g.Normal) ||
+		!finiteVec(g.Origin) {
 		return EndColumn{}, refuseGrazing()
 	}
+	col := EndColumn{U: make([]intervaljet.Interval, len(rows)), Points: make([]r3.Vec, len(rows)), Before: before}
+	dir := col.dir()
 	e := endPlane{m: m, n: ipt(g.Normal), o: ipt(g.Origin)}
 	near := e.sign(from, intervaljet.Point(rows[0]))
 	if near == 0 {
 		return EndColumn{}, refuseGrazing()
 	}
-	col := EndColumn{U: make([]intervaljet.Interval, len(rows)), Points: make([]r3.Vec, len(rows))}
-	minRoot, far := math.Inf(1), 0.0
+	// nearest and farthest are the roots' ends nearest and farthest from from, farTrial the farthest trial
+	// bound that closed a bracket, all measured along dir.
+	nearest, farthest, farTrial := math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for j, t := range rows {
 		if e.sign(from, intervaljet.Point(t)) != near {
 			return EndColumn{}, refuseGrazing()
 		}
-		u, hi, ok := e.root(from, t, near)
+		u, out, ok := e.root(from, t, near, dir)
 		if !ok {
 			return EndColumn{}, refuseGrazing()
 		}
 		col.U[j] = u
-		minRoot, far = min(minRoot, u.Lo), max(far, hi)
+		lo, hi := u.Lo, u.Hi
+		if before {
+			lo, hi = -u.Hi, -u.Lo
+		}
+		nearest, farthest, farTrial = min(nearest, lo), max(farthest, hi), max(farTrial, dir*out)
 	}
+	nearest, farthest, farTrial = dir*nearest, dir*farthest, dir*farTrial
 	m0 := midpoint(from)
-	n := m.stationCount(m0, minRoot, tau)
-	col.Last = minRoot - (minRoot-m0)/n/2
-	if !(col.Last > from.Hi) {
+	n := math.Ldexp(m.stationCount(min(m0, nearest), max(m0, nearest), tau), doubling)
+	spacing := math.Abs(nearest-m0) / n
+	col.Last = nearest - dir*spacing/2
+	if !(dir*(col.Last-m0) > 0) || (!before && !(col.Last > from.Hi)) || (before && !(col.Last < from.Lo)) {
 		return EndColumn{}, refuseGrazing()
 	}
+	fan := math.Ceil(math.Abs(farthest-col.Last) / spacing)
+	if !(fan <= maxStations) {
+		return EndColumn{}, fmt.Errorf("%w: the sphere chain needs more than %d stations in member %d",
+			decaderr.ErrUnsupported, maxStations, m.index)
+	}
+	col.Fan = max(1, int(fan))
 	last := intervaljet.Point(col.Last)
 	for j, t := range rows {
 		if e.sign(last, intervaljet.Point(t)) != near {
 			return EndColumn{}, refuseGrazing()
 		}
+		if col.Fan > 1 {
+			// The last fan column before the end point must lie strictly before the row's root.
+			f := col.Station(col.Fan-1, j)
+			if (!before && !(f.Hi < col.U[j].Lo)) || (before && !(f.Lo > col.U[j].Hi)) {
+				return EndColumn{}, refuseGrazing()
+			}
+		}
 		p := m.Point(midpoint(col.U[j]), t)
 		col.Points[j] = p.Sub(g.Normal.Scale(g.Normal.Dot(p.Sub(g.Origin))))
 	}
-	if err := col.chord(e, rows, near, far, tau); err != nil {
+	if err := col.chord(e, rows, near, farTrial, tau); err != nil {
 		return EndColumn{}, err
 	}
 	if !col.transversal(e, rows, near) {
 		return EndColumn{}, refuseGrazing()
 	}
 	return col, nil
+}
+
+// EndReach is a station past from, in the direction of the end (below from when before is set), at which the
+// member's spine stands more than twice the ball radius past g, on the side away from from's. Every row point lies
+// within r of the spine, so where every row lies on from's side at from, as EndColumn requires, every row's first
+// crossing of g lies between from and it, and PhiMax over that range covers the end cells; a covering rectangle that
+// still reaches past it can only make the caller's φ check refuse (D3, D4.6). It refuses D7 row 16 when no trial
+// station reaches it.
+func (m Member) EndReach(g Plane, from intervaljet.Interval, before bool) (float64, error) {
+	if !from.FiniteOrdered() || !finiteVec(g.Normal) || !finiteVec(g.Origin) {
+		return 0, refuseGrazing()
+	}
+	n, o := ipt(g.Normal), ipt(g.Origin)
+	side := func(U intervaljet.Interval) (intervaljet.Interval, bool) {
+		b, ok := m.makeBase(U)
+		if !ok {
+			return intervaljet.Interval{}, false
+		}
+		var d intervaljet.Interval
+		for i := range 3 {
+			d = d.Add(b.centre[i].V.Sub(o[i]).Mul(n[i]))
+		}
+		return d, true
+	}
+	d0, ok := side(from)
+	if !ok || !(d0.Lo > 0 || d0.Hi < 0) {
+		return 0, refuseGrazing()
+	}
+	dir, start := 1.0, from.Hi
+	if before {
+		dir, start = -1, from.Lo
+	}
+	reach := m.r.Add(m.r).Hi
+	step := (dir - start) / rootTrials
+	for i := 1; i < rootTrials; i++ {
+		u := start + step*float64(i)
+		d, ok := side(intervaljet.Point(u))
+		if !ok {
+			break
+		}
+		if (d0.Hi < 0 && d.Lo > reach) || (d0.Lo > 0 && d.Hi < -reach) {
+			return u, nil
+		}
+	}
+	return 0, refuseGrazing()
 }
 
 // widen finds a station on side want of the root curve over T, stepping
@@ -264,24 +391,33 @@ func (e endPlane) widen(start, stop, dir float64, T intervaljet.Interval, want i
 // of the near sign, and a far bound found from far.
 func (col *EndColumn) rootAt(e endPlane, t, far float64, near int) (intervaljet.Interval, bool) {
 	T := intervaljet.Point(t)
-	hi, ok := e.widen(far, 1, 1, T, -near, max(0x1p-20, (1-far)/rootTrials))
-	if !ok || !(hi < 1) || e.sign(intervaljet.Point(col.Last), T) != near {
+	dir := col.dir()
+	out, ok := e.widen(far, dir, dir, T, -near, max(0x1p-20, math.Abs(dir-far)/rootTrials))
+	if !ok || !(math.Abs(out) < 1) || e.sign(intervaljet.Point(col.Last), T) != near {
 		return intervaljet.Interval{}, false
 	}
-	return e.bisect(col.Last, hi, T, near), true
+	return e.bisect(col.Last, out, T, near), true
 }
 
 // chord encloses the end curve over pieces of each row gap and bounds its
 // distance from the chord between the gap's two end points. Each piece's Θ
 // starts as the hull of the roots at the piece's two ends and widens until g
-// is strictly of the near side at Θ.Lo and of the far side at Θ.Hi over the
-// whole piece.
+// is strictly of the near side at Θ's end toward Last and of the far side at
+// its other end over the whole piece.
 func (col *EndColumn) chord(e endPlane, rows []float64, near int, far, tau float64) error {
+	dir := col.dir()
+	// farthest is the farther end of x from Last, along dir.
+	farthest := func(x intervaljet.Interval) float64 {
+		if col.Before {
+			return x.Lo
+		}
+		return x.Hi
+	}
 	for p := 4; p <= maxEndPieces; p *= 2 {
 		pieces := make([][]endPiece, len(rows)-1)
-		worst, gapHi := 0.0, make([]float64, len(rows)-1)
+		worst, fars := 0.0, make([]float64, len(rows)-1)
 		for j := range len(rows) - 1 {
-			gapHi[j] = max(col.U[j].Hi, col.U[j+1].Hi)
+			fars[j] = farthest(col.U[j].Hull(col.U[j+1]))
 			ends := make([]intervaljet.Interval, p+1)
 			for i := range p + 1 {
 				r, ok := col.rootAt(e, splitPoint(rows[j], rows[j+1], i, p), far, near)
@@ -294,24 +430,32 @@ func (col *EndColumn) chord(e endPlane, rows []float64, near int, far, tau float
 			for i := range p {
 				t0, t1 := splitPoint(rows[j], rows[j+1], i, p), splitPoint(rows[j], rows[j+1], i+1, p)
 				T := intervaljet.Interval{Lo: t0, Hi: t1}
-				lo0, hi0 := min(ends[i].Lo, ends[i+1].Lo), max(ends[i].Hi, ends[i+1].Hi)
-				step := max(intervaljet.Up(hi0-lo0), 0x1p-40)
-				a, ok1 := e.widen(lo0, col.Last, -1, T, near, step)
-				b, ok2 := e.widen(hi0, 1, 1, T, -near, step)
-				if !ok1 || !ok2 || !(b < 1) {
+				hull := ends[i].Hull(ends[i+1])
+				toLast, away := hull.Lo, hull.Hi
+				if col.Before {
+					toLast, away = hull.Hi, hull.Lo
+				}
+				step := max(intervaljet.Up(hull.Hi-hull.Lo), 0x1p-40)
+				a, ok1 := e.widen(toLast, col.Last, -dir, T, near, step)
+				b, ok2 := e.widen(away, dir, dir, T, -near, step)
+				if !ok1 || !ok2 || !(math.Abs(b) < 1) {
 					return refuseGrazing()
 				}
-				theta := intervaljet.Interval{Lo: a, Hi: b}
+				theta := intervaljet.Interval{Lo: min(a, b), Hi: max(a, b)}
 				f, ok := e.m.box(theta, T)
 				if !ok {
 					return refuseGrazing()
 				}
 				worst = max(worst, boxChordDistance(f, col.Points[j], col.Points[j+1]))
 				pieces[j][i] = endPiece{t0: t0, t1: t1, theta: theta}
-				gapHi[j] = max(gapHi[j], b)
+				if col.Before {
+					fars[j] = min(fars[j], b)
+				} else {
+					fars[j] = max(fars[j], b)
+				}
 			}
 		}
-		col.Chord, col.pieces, col.gapHi = worst, pieces, gapHi
+		col.Chord, col.pieces, col.far = worst, pieces, fars
 		if worst <= tau {
 			break
 		}
@@ -356,12 +500,18 @@ func boxChordDistance(f ivec, a, b r3.Vec) float64 {
 }
 
 // transversal checks D4.6's transversality over each row gap's covering
-// rectangle [Last, gapHi[j]] × [t_j, t_{j+1}].
+// rectangle, from Last to far[j], × [t_j, t_{j+1}]: g crosses from the near
+// side to the far one as u moves away from Last.
 func (col *EndColumn) transversal(e endPlane, rows []float64, near int) bool {
+	want := -near
+	if col.Before {
+		want = near
+	}
 	for j := range len(rows) - 1 {
 		passed := false
+		lo, hi := col.span(j)
 		for q := 1; q <= maxSplit && !passed; q *= 2 {
-			passed = col.transversalSplit(e, col.gapHi[j], rows[j], rows[j+1], near, q)
+			passed = transversalSplit(e, lo, hi, rows[j], rows[j+1], want, q)
 		}
 		if !passed {
 			return false
@@ -370,11 +520,11 @@ func (col *EndColumn) transversal(e endPlane, rows []float64, near int) bool {
 	return true
 }
 
-// transversalSplit splits [Last, hi] × [t0, t1] q × q and requires every
-// piece to cross firmly toward the far side.
-func (col *EndColumn) transversalSplit(e endPlane, hi, t0, t1 float64, near, q int) bool {
+// transversalSplit splits [lo, hi] × [t0, t1] q × q and requires every piece
+// to have ∂g/∂u of sign want, firmly.
+func transversalSplit(e endPlane, lo, hi, t0, t1 float64, want, q int) bool {
 	for a := range q {
-		U := intervaljet.Interval{Lo: splitPoint(col.Last, hi, a, q), Hi: splitPoint(col.Last, hi, a+1, q)}
+		U := intervaljet.Interval{Lo: splitPoint(lo, hi, a, q), Hi: splitPoint(lo, hi, a+1, q)}
 		base, ok := e.m.makeBase(U)
 		if !ok {
 			return false
@@ -382,7 +532,7 @@ func (col *EndColumn) transversalSplit(e endPlane, hi, t0, t1 float64, near, q i
 		for b := range q {
 			T := intervaljet.Interval{Lo: splitPoint(t0, t1, b, q), Hi: splitPoint(t0, t1, b+1, q)}
 			f, _, ok := e.m.evalBase(base, T)
-			if !ok || !crossesFirmly(f, e.n, -near) {
+			if !ok || !crossesFirmly(f, e.n, want) {
 				return false
 			}
 		}

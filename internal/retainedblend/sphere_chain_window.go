@@ -50,6 +50,16 @@ type chainWindow struct {
 	keys         []r3.Vec
 	// cpos holds each corner's position among the stations: the band zips the cut ring against the exact one by it.
 	cpos []float64
+	// hasClose is set for a wall window that an end plane shuts: side close is that plane, from the corner beyond
+	// T2 ∩ G on G ∩ wall to the end corner closeV, the held corner vertex V_e, which is the window's end on the
+	// face's boundary. onClose holds the face's other held boundary vertices on the plane, along G ∩ wall beyond
+	// V_e: they lie outside the window, and an edge from V_e out of it leaves it at V_e. closing collects, once the
+	// face is clipped, the cut ring's vertices on the closing side, from V_e (not included) toward the corner.
+	hasClose bool
+	close    int
+	closeV   int
+	onClose  map[int]bool
+	closing  []int
 }
 
 // stationPos maps a position along the window, side index plus the fraction along it, to a position among the
@@ -191,7 +201,9 @@ type windowCrossing struct {
 
 // edgeCrossings lists the crossings of segment pa → pb with the window's sides, ordered along the segment. A
 // crossing of side g counts only where side g's sector holds it (D6.3).
-func (win *chainWindow) edgeCrossings(pa, pb r3.Vec, ga, gb int) []windowCrossing {
+//
+// skip is a side not to read (an end plane an edge's end lies on), or −1.
+func (win *chainWindow) edgeCrossings(pa, pb r3.Vec, ga, gb, skip int) []windowCrossing {
 	m := win.span()
 	lo, hi := min(ga, gb), max(ga, gb)
 	var gs []int
@@ -215,6 +227,9 @@ func (win *chainWindow) edgeCrossings(pa, pb r3.Vec, ga, gb int) []windowCrossin
 	gs = slices.Compact(gs)
 	var out []windowCrossing
 	for _, g := range gs {
+		if g == skip {
+			continue
+		}
 		s := win.side(g)
 		sa, sb := s.at(pa), s.at(pb)
 		if !(sa < 0 && sb > 0) && !(sa > 0 && sb < 0) {
@@ -342,6 +357,10 @@ func (w *work) checkClear(win *chainWindow, facets []int, reach float64) error {
 				continue
 			}
 			seen[v] = struct{}{}
+			if win.hasClose && (v == win.closeV || win.onClose[v]) {
+				// On the end plane by the tags: the end corner, or the boundary beyond it.
+				continue
+			}
 			_, clean, found := win.inside(w.verts[v])
 			if !found {
 				if win.distance(w.verts[v]) <= reach {
@@ -425,6 +444,11 @@ func (w *work) clipByWindow(win *chainWindow, facets []int, loops [][]int, repla
 				continue
 			}
 			in, _, found := win.inside(w.verts[v])
+			if win.hasClose && v == win.closeV {
+				in, found = true, true
+			} else if win.hasClose && win.onClose[v] {
+				in, found = false, true
+			}
 			c.inside[v] = in && found
 			g, _ := win.sectorOf(w.verts[v])
 			sectorOf[v] = g
@@ -448,7 +472,26 @@ func (c *windowClip) crossingsOf(a, b int, g map[int]int, bound float64) ([]wind
 	if !ok {
 		w, win := c.w, c.win
 		pa, pb := w.verts[key.a], w.verts[key.b]
-		xs = win.edgeCrossings(pa, pb, g[key.a], g[key.b])
+		skip := -1
+		atClose := win.hasClose && (key.a == win.closeV || key.b == win.closeV)
+		if win.hasClose && (atClose || win.onClose[key.a] || win.onClose[key.b]) {
+			skip = win.close
+		}
+		xs = win.edgeCrossings(pa, pb, g[key.a], g[key.b], skip)
+		if atClose && (len(xs)%2 == 1) != (c.inside[key.a] != c.inside[key.b]) {
+			// The edge leaves the window at the end corner itself, through the end plane's end.
+			x := windowCrossing{t: 0, side: win.close, at: w.verts[win.closeV], idx: win.closeV}
+			if key.b == win.closeV {
+				x.t = 1
+				xs = append(xs, x)
+			} else {
+				xs = append([]windowCrossing{x}, xs...)
+			}
+			if win.close > 0 {
+				xs[slices.IndexFunc(xs, func(y windowCrossing) bool { return y.idx == win.closeV })].pos =
+					float64(win.span())
+			}
+		}
 		if (len(xs)%2 == 1) != (c.inside[key.a] != c.inside[key.b]) {
 			return nil, errWindowMoves
 		}
@@ -468,6 +511,9 @@ func (c *windowClip) crossingsOf(a, b int, g map[int]int, bound float64) ([]wind
 					return nil, errReach()
 				}
 				q := win.ends[end]
+				if win.hasClose && x.idx == win.closeV && q != win.closeV {
+					return nil, errReach()
+				}
 				d := distToSegment(w.verts[q], pa, pb)
 				w.beta[q] = max(w.beta[q], proofbound.AbsSumUpper(bound, d))
 				x.idx = q
@@ -475,6 +521,9 @@ func (c *windowClip) crossingsOf(a, b int, g map[int]int, bound float64) ([]wind
 				if end == 1 {
 					x.pos = float64(win.span())
 				}
+				continue
+			}
+			if x.idx >= 0 {
 				continue
 			}
 			x.idx = c.place(x, bound)
@@ -773,8 +822,9 @@ func (c *windowClip) ring() ([]ringPt, error) {
 	if win.leftIn {
 		slices.Reverse(seq)
 	}
-	out := make([]ringPt, len(seq))
-	for i, v := range seq {
+	out := make([]ringPt, 0, len(seq))
+	win.closing = nil
+	for _, v := range seq {
 		p, ok := c.pos[v]
 		switch {
 		case !win.closed && v == win.ends[0]:
@@ -784,11 +834,26 @@ func (c *windowClip) ring() ([]ringPt, error) {
 		case !ok:
 			return nil, errWindow(win.face)
 		}
+		if win.hasClose {
+			// The closing side's vertices, and its end corner, leave the band's ring: the end plane's
+			// rebuild and the band's last edge take them (sphere_chain_end.go).
+			onSide := (win.close == 0 && p < 1) || (win.close > 0 && p > float64(win.close))
+			if onSide {
+				if v != win.closeV {
+					win.closing = append(win.closing, v)
+				}
+				continue
+			}
+		}
 		sp := win.stationPos(p)
 		if win.closed {
 			sp = math.Mod(sp, float64(win.span()))
 		}
-		out[i] = ringPt{idx: v, ang: sp}
+		out = append(out, ringPt{idx: v, ang: sp})
+	}
+	if win.hasClose && win.close > 0 {
+		// Listed from V_e toward the corner.
+		slices.Reverse(win.closing)
 	}
 	if win.closed {
 		// Start at the least position.

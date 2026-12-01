@@ -14,11 +14,11 @@ import (
 )
 
 // Grid is one member's strip: its stations (enclosures; interior ones are points), the chain's rows, and an
-// optional end column after the last station.
+// optional end column after the last station (End) or before the first (Start, an EndColumn with Before set).
 type Grid struct {
-	Stations []intervaljet.Interval
-	Rows     []float64
-	End      *EndColumn
+	Stations   []intervaljet.Interval
+	Rows       []float64
+	End, Start *EndColumn
 }
 
 // Proof is a member strip's proven reading (D4).
@@ -27,8 +27,9 @@ type Proof struct {
 	AreaLo, AreaHi float64 // the exact pipe area over the grid's parameter region
 	Sign           int     // the strict sign of det[F_u, F_t, ŵ] over every cell
 	PhiHi          float64 // an upper bound of φ over the cells
-	// PhiStation is the station whose cell gives PhiHi, the first in station order on a tie; the end cells are
-	// station len(Grid.Stations). D7 row 17's "has no enclosure" text names it when PhiHi exceeds the rows' φ*.
+	// PhiStation is the station whose cell gives PhiHi, the first in station order on a tie; an end column's
+	// cells are station len(Grid.Stations), a start column's station −1. D7 row 17's "has no enclosure" text
+	// names it when PhiHi exceeds the rows' φ*.
 	PhiStation int
 }
 
@@ -348,6 +349,8 @@ type cellResult struct {
 	chord          float64
 	areaLo, areaHi float64
 	phiHi          float64
+	// aa, ab and bb bound |F_uu|, |F_ut| and |F_tt| per coordinate over the cell.
+	aa, ab, bb [3]float64
 }
 
 // splitPoint is the float point i/n of the way from a to b; i = n gives b.
@@ -421,18 +424,24 @@ func (m Member) proveCell(bases []subBase, t0, t1 float64, qt, want int) (cellRe
 			res.phiHi = max(res.phiHi, sub.phiHi)
 		}
 	}
-	h, k := intervaljet.Up(bases[len(bases)-1].hi-bases[0].lo), intervaljet.Up(t1-t0)
+	res.aa, res.ab, res.bb = aa, ab, bb
+	res.chord = cellChord(aa, ab, bb, intervaljet.Up(bases[len(bases)-1].hi-bases[0].lo), intervaljet.Up(t1-t0))
+	return res, true
+}
+
+// cellChord bounds the chord of any held triangle whose parameters span widths h in u and k in t inside a cell
+// over which |F_uu|, |F_ut| and |F_tt| are at most aa, ab and bb per coordinate: (aa·h² + 2·ab·h·k + bb·k²)/8 per
+// coordinate (proveCell). Each coordinate of the error is at most its own bound e_d, so the error's length is at
+// most √(Σ e_d²): the 3-D radius of the bounds.
+func cellChord(aa, ab, bb [3]float64, h, k float64) float64 {
 	h2, k2, hk := intervaljet.Up(h*h), intervaljet.Up(k*k), intervaljet.Up(h*k)
-	// Each coordinate of the error is at most its own bound e_d, so the
-	// error's length is at most √(Σ e_d²): the 3-D radius of the bounds.
 	sum := 0.0
 	for d := range 3 {
 		e := intervaljet.Up(intervaljet.Up(aa[d]*h2) + intervaljet.Up(intervaljet.Up(2*ab[d])*hk))
 		e = intervaljet.Up(intervaljet.Up(e+intervaljet.Up(bb[d]*k2)) / 8)
 		sum = intervaljet.Up(sum + intervaljet.Up(e*e))
 	}
-	res.chord = intervaljet.Up(math.Sqrt(sum))
-	return res, true
+	return intervaljet.Up(math.Sqrt(sum))
 }
 
 // maxSplit is the finest split per side of a cell, and rowSplit the extra
@@ -534,9 +543,10 @@ func worldError(held r3.Vec, f intervaljet.JVec) float64 {
 	return e
 }
 
-// Prove proves the member's strip over g; held(k, j) is the held vertex at station k (the end column is
-// station len(g.Stations)) and row j. want is the chain's Jacobian sign (+1 or −1), or 0 for the chain's first
-// member, whose first cell then sets it. A cell of another sign refuses "folds" (D7 row 17).
+// Prove proves the member's strip over g; held(k, j) is the held vertex at station k and row j: an end column's
+// fan column i (1 ≤ i ≤ Fan) is station len(g.Stations) − 1 + i, a start column's station −i. want is the chain's
+// Jacobian sign (+1 or −1), or 0 for the chain's first member, whose first cell then sets it. A cell of another
+// sign refuses "folds" (D7 row 17).
 //
 // Each cell [u_k, u_{k+1}] × [t_j, t_{j+1}], with the end stations' hulls,
 // must pass D4.1's three tests and have a1·a2 inside (−1, 1); a cell too
@@ -574,9 +584,25 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 			return Proof{}, false, refuseHalfTurn()
 		}
 	}
-	if g.End != nil && (len(g.End.U) != mr+1 || len(g.End.pieces) != mr || len(g.End.gapHi) != mr ||
-		g.Stations[n].Lo != g.End.Last || g.Stations[n].Hi != g.End.Last) {
-		return Proof{}, false, m.cellError(n, 0, false)
+	columnFits := func(c *EndColumn, before bool, at intervaljet.Interval) bool {
+		return c == nil || (c.Before == before && c.Fan >= 1 && len(c.U) == mr+1 && len(c.Points) == mr+1 &&
+			len(c.pieces) == mr && len(c.far) == mr && at.Lo == c.Last && at.Hi == c.Last)
+	}
+	if !columnFits(g.End, false, g.Stations[n]) {
+		return Proof{}, false, m.cellError(n+1, 0, false)
+	}
+	if !columnFits(g.Start, true, g.Stations[0]) {
+		return Proof{}, false, m.cellError(-1, 0, false)
+	}
+	total := len(g.Stations)
+	for _, c := range []*EndColumn{g.Start, g.End} {
+		if c != nil {
+			total += c.Fan
+		}
+	}
+	if total > maxStations+1 {
+		return Proof{}, false, fmt.Errorf("%w: the sphere chain needs more than %d stations in member %d",
+			decaderr.ErrUnsupported, maxStations, m.index)
 	}
 	outer := func(k int) (float64, float64) { return g.Stations[k].Lo, g.Stations[k+1].Hi }
 	// The chain's sign comes from the first cell when the caller has none.
@@ -673,8 +699,13 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 		p.AreaLo = intervaljet.Down(p.AreaLo + res.areaLo)
 		p.AreaHi = intervaljet.Up(p.AreaHi + res.areaHi)
 	}
+	if g.Start != nil {
+		if err := m.proveEnd(g.Start, g.Rows, -1, want, &p); err != nil {
+			return Proof{}, false, err
+		}
+	}
 	if g.End != nil {
-		if err := m.proveEnd(g, want, &p); err != nil {
+		if err := m.proveEnd(g.End, g.Rows, len(g.Stations), want, &p); err != nil {
 			return Proof{}, false, err
 		}
 	}
@@ -692,24 +723,64 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 	return p, true, nil
 }
 
-// proveEnd proves the end cells over the covering rectangle
-// [Last, gapHi[j]] × [t_j, t_{j+1}] of each row gap and adds their area: per end-curve piece,
-// the density over [Last, Θ.Hi] × piece times [Θ.Lo − Last, Θ.Hi − Last]
-// times the piece's width in t (D4.6).
-func (m Member) proveEnd(g Grid, want int, p *Proof) error {
-	end, rows := g.End, g.Rows
-	k := len(g.Stations)
+// proveEnd proves the end cells of the column end over the covering
+// rectangle of each row gap, from Last to far[j] × [t_j, t_{j+1}], and adds
+// their chord and area; k is their station in error texts. The cells' tests
+// read the whole rectangle; their chord reads its second partials with the
+// fan quads' width in u (fanWidth), as every fan quad lies in it. Their area
+// (D4.6) is the rectangle from Last to the gap's nearest root end L_j, the
+// nearest end of every piece's Θ, which lies inside the end region and takes
+// areaRect's enclosure over Fan pieces along u, plus per end-curve piece the sliver from L_j to the
+// end curve: the density over L_j to Θ's far end × piece times the sliver's
+// span, [Θ's near end − L_j, Θ's far end − L_j] in size, times the piece's
+// width in t.
+func (m Member) proveEnd(end *EndColumn, rows []float64, k, want int, p *Proof) error {
 	for j := range len(rows) - 1 {
-		res, ok := m.proveRange(end.Last, end.gapHi[j], rows[j], rows[j+1], want)
+		lo, hi := end.span(j)
+		res, ok := m.proveRange(lo, hi, rows[j], rows[j+1], want)
 		if !ok || res.failed != 0 {
 			return m.cellError(k, res.failed, ok)
 		}
-		p.Chord = max(p.Chord, res.chord)
+		p.Chord = max(p.Chord, cellChord(res.aa, res.ab, res.bb, end.fanWidth(j), intervaljet.Up(rows[j+1]-rows[j])))
 		if res.phiHi > p.PhiHi {
 			p.PhiHi, p.PhiStation = res.phiHi, k
 		}
+		near := math.Inf(1)
 		for _, piece := range end.pieces[j] {
-			base, ok := m.makeBase(intervaljet.Interval{Lo: end.Last, Hi: piece.theta.Hi})
+			if end.Before {
+				near = min(near, -piece.theta.Hi)
+			} else {
+				near = min(near, piece.theta.Lo)
+			}
+		}
+		if end.Before {
+			near = -near
+		}
+		a, b := end.Last, near
+		if end.Before {
+			a, b = near, end.Last
+		}
+		if !(b > a) {
+			return m.cellError(k, 0, false)
+		}
+		// The rectangle splits into Fan pieces along u, each about a station cell wide.
+		for q := range end.Fan {
+			rl, rh, ok := m.areaRect(splitPoint(a, b, q, end.Fan), splitPoint(a, b, q+1, end.Fan), rows[j], rows[j+1])
+			if !ok {
+				return m.cellError(k, 0, false)
+			}
+			p.AreaLo = intervaljet.Down(p.AreaLo + rl)
+			p.AreaHi = intervaljet.Up(p.AreaHi + rh)
+		}
+		for _, piece := range end.pieces[j] {
+			cover := intervaljet.Interval{Lo: near, Hi: piece.theta.Hi}
+			span := intervaljet.Interval{Lo: intervaljet.Down(piece.theta.Lo - near), Hi: intervaljet.Up(piece.theta.Hi - near)}
+			if end.Before {
+				cover = intervaljet.Interval{Lo: piece.theta.Lo, Hi: near}
+				span = intervaljet.Interval{Lo: intervaljet.Down(near - piece.theta.Hi),
+					Hi: intervaljet.Up(near - piece.theta.Lo)}
+			}
+			base, ok := m.makeBase(cover)
 			if !ok {
 				return m.cellError(k, 0, false)
 			}
@@ -721,8 +792,6 @@ func (m Member) proveEnd(g Grid, want int, p *Proof) error {
 			if !ok {
 				return m.cellError(k, 0, false)
 			}
-			span := intervaljet.Interval{Lo: intervaljet.Down(piece.theta.Lo - end.Last),
-				Hi: intervaljet.Up(piece.theta.Hi - end.Last)}
 			dt := intervaljet.Interval{Lo: intervaljet.Down(piece.t1 - piece.t0), Hi: intervaljet.Up(piece.t1 - piece.t0)}
 			a := r.density.V.Mul(span).Mul(dt)
 			p.AreaLo = intervaljet.Down(p.AreaLo + a.Lo)
@@ -756,14 +825,23 @@ func (m Member) sample(g Grid, held func(k, j int) r3.Vec) (float64, error) {
 			worst = max(worst, worldError(held(k, j), f))
 		}
 	}
-	if g.End != nil {
-		k := len(g.Stations)
-		for j, t := range g.Rows {
-			f, err := point(k, g.End.U[j], t)
-			if err != nil {
-				return 0, err
+	// The fan columns of an end column after the last station and of a start column before the first.
+	for _, c := range []struct {
+		col        *EndColumn
+		base, step int
+	}{{g.End, len(g.Stations) - 1, 1}, {g.Start, 0, -1}} {
+		if c.col == nil {
+			continue
+		}
+		for i := 1; i <= c.col.Fan; i++ {
+			k := c.base + c.step*i
+			for j, t := range g.Rows {
+				f, err := point(k, c.col.Station(i, j), t)
+				if err != nil {
+					return 0, err
+				}
+				worst = max(worst, worldError(held(k, j), f))
 			}
-			worst = max(worst, worldError(held(k, j), f))
 		}
 	}
 	return worst, nil

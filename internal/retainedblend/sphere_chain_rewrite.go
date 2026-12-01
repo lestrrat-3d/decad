@@ -21,9 +21,10 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// The rewrite of a closed sphere chain (agent-docs/modify-design.md Part E §4.11, D6): the strip of exact pipes
-// joined at the junctions, the base and every cylinder wall cut out of its window with a band to its contact ring,
-// and every plane wall triangulated again from its loops.
+// The rewrite of a sphere chain (agent-docs/modify-design.md Part E §4.11, D6): the strip of exact pipes joined at
+// the junctions, the base and every cylinder wall cut out of its window with a band to its contact ring, and every
+// plane wall triangulated again from its loops. An open chain's ends (sphere_chain_end.go) close the strip with an
+// end column on each end plane, close the windows on it and rebuild each end plane with the cap it takes.
 
 // maxDoubling is how many times a member's stations are doubled while its proven chord exceeds 2τ (D3).
 const maxDoubling = 3
@@ -63,12 +64,57 @@ func blendSphereChains(ctx context.Context, env topo.Env, b *topo.Body, fp facet
 	return cur, nil
 }
 
-// memberStrip is one member's strip: its stations, the vertex of each station and row, and its proof.
+// memberStrip is one member's strip: its stations, its end columns at an open chain's ends, the vertex of each
+// column and row, and its proof.
 type memberStrip struct {
+	// u0 and u1 are the member's parameters at its junctions, at its start and end; the side of an open end is
+	// unused.
 	u0, u1   intervaljet.Interval
 	stations []intervaljet.Interval
-	grid     [][]int // grid[i][j]: station i, row j
-	proof    spherepipe.Proof
+	// start is the end column before the first station of an open chain's first member, end the one after the
+	// last station of its last member.
+	start, end *spherepipe.EndColumn
+	// grid[i][j] is the vertex of column i and row j: the start column's fan from its end point in, the stations,
+	// then the end column's fan out to its end point.
+	grid  [][]int
+	proof spherepipe.Proof
+}
+
+// first is the grid column of the first station.
+func (s memberStrip) first() int {
+	if s.start == nil {
+		return 0
+	}
+	return s.start.Fan
+}
+
+// colU is the station parameter of grid column i at row j: a station's, or a fan column's at that row.
+func (s memberStrip) colU(i, j int) intervaljet.Interval {
+	f := s.first()
+	switch {
+	case i < f:
+		return s.start.Station(f-i, j)
+	case i-f < len(s.stations):
+		return s.stations[i-f]
+	}
+	return s.end.Station(i-f-len(s.stations)+1, j)
+}
+
+// rangeAt is the member's parameters at its first and last columns at row j: its junctions' U, or at an open end
+// the row's root on the end plane.
+func (s memberStrip) rangeAt(j int) (intervaljet.Interval, intervaljet.Interval) {
+	return s.colU(0, j), s.colU(len(s.grid)-1, j)
+}
+
+// endChord is the larger end-curve chord of the member's end columns, zero for a member with none.
+func (s memberStrip) endChord() float64 {
+	c := 0.0
+	for _, col := range []*spherepipe.EndColumn{s.start, s.end} {
+		if col != nil {
+			c = max(c, col.Chord)
+		}
+	}
+	return c
 }
 
 // chainRewrite is one chain's rewrite in progress.
@@ -108,10 +154,6 @@ func junctionPoint(j spherepipe.Junction, rho, t float64) r3.Vec {
 // rewriteSphereChain fillets one planned chain and builds the body.
 func rewriteSphereChain(ctx context.Context, env topo.Env, fp facetedrecord.Payload, ch sphereChain, rho float64,
 	faceIndex map[*topo.Face]int) (*topo.Body, error) {
-	if !ch.closed {
-		return nil, fmt.Errorf("%w: an end of a sphere chain is built only where a cylinder member's wall continues "+
-			"past a convex end plane parallel to its axis", decaderr.ErrUnsupported)
-	}
 	r := &chainRewrite{
 		work: &work{fp: fp, cuts: map[[2]int]int{}, seam: map[[2]int][]int{}},
 		ch:   ch, rho: rho, tau: math.Ldexp(rho, -10), slack: ch.slack,
@@ -142,7 +184,8 @@ func rewriteSphereChain(ctx context.Context, env topo.Env, fp facetedrecord.Payl
 }
 
 // buildStrip emits the strip's vertices and proves each member (D3, D6.1): the rows from the widest section angle
-// over the chain, the junction vertices once, and each member's stations, doubled while its chord exceeds 2τ.
+// over the chain, the junction vertices once, each member's stations and end columns, doubled while its chord
+// exceeds both 2τ and its end columns' end-curve chord, which the rows set and no doubling lowers.
 func (r *chainRewrite) buildStrip(ctx context.Context) error {
 	ch := r.ch
 	n := len(ch.members)
@@ -150,8 +193,24 @@ func (r *chainRewrite) buildStrip(ctx context.Context) error {
 	r.strips = make([]memberStrip, n)
 	for k, m := range ch.members {
 		s := &r.strips[k]
-		s.u0, s.u1 = ch.joins[(k+n-1)%n].U[1], ch.joins[k].U[0]
-		phi, err := m.pipe.PhiMax(s.u0, s.u1)
+		s.u0, s.u1 = ch.memberRange(k)
+		// An end member's φ range reaches past every root of its end column (EndReach).
+		lo, hi := s.u0, s.u1
+		if k == 0 && !ch.closed {
+			u, err := m.pipe.EndReach(ch.ends[0].plane, s.u1, true)
+			if err != nil {
+				return err
+			}
+			lo = intervaljet.Point(u)
+		}
+		if k == n-1 && !ch.closed {
+			u, err := m.pipe.EndReach(ch.ends[1].plane, s.u0, false)
+			if err != nil {
+				return err
+			}
+			hi = intervaljet.Point(u)
+		}
+		phi, err := m.pipe.PhiMax(lo, hi)
 		if err != nil {
 			return err
 		}
@@ -163,43 +222,92 @@ func (r *chainRewrite) buildStrip(ctx context.Context) error {
 	}
 	r.rows = rows
 	mr := len(rows) - 1
-	jv := make([][]int, n)
+	jv := make([][]int, len(ch.joins))
 	for k, jn := range ch.joins {
 		jv[k] = make([]int, mr+1)
 		for j, t := range rows {
 			jv[k][j] = r.vertex(junctionPoint(jn, r.rho, t), 0)
 		}
 	}
+	column := func(at func(j int) r3.Vec) []int {
+		col := make([]int, mr+1)
+		for j := range rows {
+			col[j] = r.vertex(at(j), 0)
+		}
+		return col
+	}
+	fan := func(m chainMember, c *spherepipe.EndColumn, i int) []int {
+		return column(func(j int) r3.Vec {
+			if i == c.Fan {
+				return c.Points[j]
+			}
+			return m.pipe.Point(c.Station(i, j).Lo, rows[j])
+		})
+	}
 	for k, m := range ch.members {
 		s := &r.strips[k]
 		for d := 0; ; d++ {
-			st, err := m.pipe.Stations(s.u0, s.u1, r.tau, d)
+			var start, end *spherepipe.EndColumn
+			lo, hi := s.u0, s.u1
+			if k == 0 && !ch.closed {
+				col, err := m.pipe.EndColumn(ch.ends[0].plane, rows, s.u1, r.tau, d, true)
+				if err != nil {
+					return err
+				}
+				start, lo = &col, intervaljet.Point(col.Last)
+			}
+			if k == n-1 && !ch.closed {
+				col, err := m.pipe.EndColumn(ch.ends[1].plane, rows, s.u0, r.tau, d, false)
+				if err != nil {
+					return err
+				}
+				end, hi = &col, intervaljet.Point(col.Last)
+			}
+			st, err := m.pipe.Stations(lo, hi, r.tau, d)
 			if err != nil {
 				return err
 			}
-			grid := make([][]int, len(st))
-			grid[0], grid[len(st)-1] = jv[(k+n-1)%n], jv[k]
-			for i := 1; i < len(st)-1; i++ {
-				grid[i] = make([]int, mr+1)
-				for j, t := range rows {
-					grid[i][j] = r.vertex(m.pipe.Point(st[i].Lo, t), 0)
+			try := memberStrip{u0: s.u0, u1: s.u1, stations: st, start: start, end: end}
+			var grid [][]int
+			if start != nil {
+				for i := start.Fan; i >= 1; i-- {
+					grid = append(grid, fan(m, start, i))
 				}
 			}
+			for i, u := range st {
+				switch {
+				case i == 0 && start == nil:
+					grid = append(grid, jv[(k+len(ch.joins)-1)%len(ch.joins)])
+				case i == len(st)-1 && end == nil:
+					grid = append(grid, jv[k])
+				default:
+					grid = append(grid, column(func(j int) r3.Vec { return m.pipe.Point(u.Lo, rows[j]) }))
+				}
+			}
+			if end != nil {
+				for i := 1; i <= end.Fan; i++ {
+					grid = append(grid, fan(m, end, i))
+				}
+			}
+			try.grid = grid
 			// A grid the doubling will discard stops at its chord, before its areas.
+			enough := max(2*r.tau, try.endChord())
 			chordMax := math.Inf(1)
 			if d < maxDoubling {
-				chordMax = 2 * r.tau
+				chordMax = enough
 			}
-			p, full, err := spherepipe.ProveWithin(ctx, m.pipe, spherepipe.Grid{Stations: st, Rows: rows}, r.sign,
-				func(i, j int) r3.Vec { return r.verts[grid[i][j]] }, chordMax)
+			first := try.first()
+			p, full, err := spherepipe.ProveWithin(ctx, m.pipe, spherepipe.Grid{Stations: st, Rows: rows, Start: start,
+				End: end}, r.sign, func(i, j int) r3.Vec { return r.verts[grid[first+i][j]] }, chordMax)
 			if err != nil {
 				return err
 			}
 			if !full {
 				continue
 			}
-			s.stations, s.grid, s.proof = st, grid, p
-			if p.Chord <= 2*r.tau || d == maxDoubling {
+			try.proof = p
+			*s = try
+			if p.Chord <= enough || d == maxDoubling {
 				break
 			}
 		}
@@ -214,12 +322,16 @@ func (r *chainRewrite) buildStrip(ctx context.Context) error {
 			for j, v := range col {
 				b := s.proof.Chord
 				sample := s.proof.Sample
-				if i == 0 || i == len(s.grid)-1 {
-					// Station 0 is junction k−1, shared with member k−1; the last is junction k, shared with k+1.
-					jk, other := (k+n-1)%n, r.strips[(k+n-1)%n]
-					if i > 0 {
-						jk, other = k, r.strips[(k+1)%n]
-					}
+				jk, other := -1, memberStrip{}
+				switch {
+				case i == 0 && s.start == nil:
+					// Column 0 is junction k−1, shared with member k−1.
+					jk, other = (k+n-1)%n, r.strips[(k+n-1)%n]
+				case i == len(s.grid)-1 && s.end == nil:
+					// The last column is junction k, shared with member k+1.
+					jk, other = k, r.strips[(k+1)%n]
+				}
+				if jk >= 0 {
 					b = proofbound.AbsSumUpper(max(b, other.proof.Chord), ch.joins[jk].Gap)
 					sample = proofbound.AbsSumUpper(max(sample, other.proof.Sample), ch.joins[jk].Gap)
 				}
@@ -249,21 +361,27 @@ type workMark struct {
 	verts, out, removed int
 	beta                []float64
 	planeVol            float64
+	seam                map[[2]int][]int
 }
 
 func (r *chainRewrite) snapshot() workMark {
+	seam := make(map[[2]int][]int, len(r.seam))
+	for k, v := range r.seam {
+		seam[k] = slices.Clone(v)
+	}
 	return workMark{verts: len(r.verts), out: len(r.out), removed: len(r.removed), beta: slices.Clone(r.beta),
-		planeVol: r.planeVol}
+		planeVol: r.planeVol, seam: seam}
 }
 
 func (r *chainRewrite) restore(m workMark) {
 	r.verts, r.beta = r.verts[:m.verts], m.beta
 	r.out, r.outSrc, r.removed = r.out[:m.out], r.outSrc[:m.out], r.removed[:m.removed]
 	r.planeVol = m.planeVol
+	r.seam = m.seam
 }
 
-// station is one station of the chain in window order: its member, its index in the member's strip, and its
-// station parameter.
+// station is one station of the chain in window order: its member, its column in the member's strip, and its
+// station parameter at row 0.
 type station struct {
 	k, i int
 	u    intervaljet.Interval
@@ -274,32 +392,39 @@ type chainWindows struct {
 	stations []station
 	base     *chainWindow
 	baseRing []ringPt
-	// walls[k] is member k's cylinder window and cut ring; nil for a plane member.
+	// walls[k] is member k's cylinder window and cut ring; nil for a plane member. wallOff[k] is the corner of
+	// the window at its member's grid column 0: one where an end plane closes the window before it.
 	walls     []*chainWindow
 	wallRings [][]ringPt
+	wallOff   []int
 	// baseCorners and wallCorners[k] are the windows' corner stations, for the bands' exact areas.
 	baseCorners []cornerAt
 	wallCorners [][]cornerAt
 	// corners[k] is junction k's seam corner vertex.
 	corners []int
-	// planeFaces are the rebuilt plane walls' face indices; bands the base's and walls' band ranges of w.out.
+	// ends[i] is an open end's reading in the rewrite: its corner vertices and runs (sphere_chain_end.go).
+	ends [2]*endCut
+	// bands holds the base's and walls' band ranges of w.out, caps the rebuilt end planes'.
 	bands [][2]int
+	caps  [][2]int
 	// replaced are the boundary-loop vertices the rewrite replaces.
 	replaced map[int]bool
 	epsBands float64
 	heldBand float64
-	// wallFaces holds every wall face index.
+	// wallFaces holds every wall face index, endFaces every end plane's.
 	wallFaces map[int]bool
+	endFaces  map[int]bool
 }
 
 // cutWindows places every window at margin factor f, proves its margins, clips the faces, zips the bands and
-// rebuilds the plane walls (D6.2-D6.5). errWindowMoves asks the caller to try a larger factor.
+// rebuilds the plane walls and the end planes (D6.2-D6.5). errWindowMoves asks the caller to try a larger factor.
 func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 	ch := r.ch
 	n := len(ch.members)
 	mr := len(r.rows) - 1
-	plan := &chainWindows{walls: make([]*chainWindow, n), wallRings: make([][]ringPt, n),
-		wallCorners: make([][]cornerAt, n), replaced: map[int]bool{}, wallFaces: map[int]bool{}}
+	plan := &chainWindows{walls: make([]*chainWindow, n), wallRings: make([][]ringPt, n), wallOff: make([]int, n),
+		wallCorners: make([][]cornerAt, n), replaced: map[int]bool{}, wallFaces: map[int]bool{},
+		endFaces: map[int]bool{}}
 	for _, m := range ch.members {
 		for _, v := range m.held {
 			plan.replaced[v] = true
@@ -307,19 +432,39 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 		plan.wallFaces[r.faceIndex[m.wall]] = true
 	}
 	// The seam corners, made once per junction and shared by both walls' loops.
-	plan.corners = make([]int, n)
+	plan.corners = make([]int, len(ch.joins))
 	for k, jn := range ch.joins {
 		q := jn.Wall.Add(jn.Corner.Sub(jn.Wall).Scale(f))
 		plan.corners[k] = r.vertex(q, r.slack)
 	}
 	for k, s := range r.strips {
-		for i := range len(s.stations) - 1 {
-			plan.stations = append(plan.stations, station{k: k, i: i, u: s.stations[i]})
+		last := len(s.grid) - 1
+		if !ch.closed && k == n-1 {
+			// An open chain's last column is a station of its own: the base window's end corner.
+			last++
+		}
+		for i := range last {
+			plan.stations = append(plan.stations, station{k: k, i: i, u: s.colU(i, 0)})
 		}
 	}
 	// Every wall's seam vertices below its corners are replaced.
 	for k := range ch.joins {
 		for _, v := range r.seamRun(k, plan.corners[k]) {
+			plan.replaced[v] = true
+		}
+	}
+	// Each open end's base corner, on the end plane's circle beyond T1 ∩ G, and the held arc it replaces.
+	for i, end := range ch.ends {
+		if end == nil {
+			continue
+		}
+		ec, err := r.readSphereEndCut(i, f)
+		if err != nil {
+			return nil, err
+		}
+		plan.ends[i] = ec
+		plan.endFaces[r.faceIndex[end.g]] = true
+		for _, v := range ec.arc {
 			plan.replaced[v] = true
 		}
 	}
@@ -347,8 +492,8 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 		return nil, err
 	}
 	from := len(r.out)
-	eps, held, err := r.zipBand(plan.baseRing, exact, baseSurf, baseGroup, r.faceIndex[ch.base], true,
-		len(plan.stations), r.exactBound)
+	eps, held, err := r.zipBand(plan.baseRing, exact, baseSurf, baseGroup, r.faceIndex[ch.base], ch.closed,
+		plan.base.span(), r.exactBound)
 	if err != nil {
 		return nil, err
 	}
@@ -371,7 +516,7 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 			return nil, err
 		}
 		from := len(r.out)
-		eps, held, err := r.zipBand(plan.wallRings[k], exact, surf, group, win.face, false, win.span(),
+		eps, held, err := r.zipBand(plan.wallRings[k], exact, surf, group, win.face, false, len(s.grid)-1,
 			r.exactBound)
 		if err != nil {
 			return nil, err
@@ -388,6 +533,17 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 		if err := r.rebuildPlane(plan, k); err != nil {
 			return nil, err
 		}
+	}
+	for i, ec := range plan.ends {
+		if ec == nil {
+			continue
+		}
+		r.movedFace = r.faceIndex[ch.ends[i].g]
+		from := len(r.out)
+		if err := r.rebuildEnd(plan, i); err != nil {
+			return nil, err
+		}
+		plan.caps = append(plan.caps, [2]int{from, len(r.out)})
 	}
 	return plan, nil
 }
@@ -419,8 +575,8 @@ func (r *chainRewrite) seamRun(k, q int) []int {
 	return out
 }
 
-// cornerAt is a window corner's station: its member, its station parameter, its contact points there and its
-// position among the chain's stations (or the member's, on a wall).
+// cornerAt is a window corner's station: its member, its station parameter at the window's contact row, its
+// contact points there and its position among the chain's stations (or the member's, on a wall).
 type cornerAt struct {
 	k      int
 	u      intervaljet.Interval
@@ -428,16 +584,16 @@ type cornerAt struct {
 	pos    float64
 }
 
-// cornerStation places a corner the fraction s of the way through member k's station cell i: at the station
-// itself, with its strip vertices, when s is zero.
-func (r *chainRewrite) cornerStation(k, i int, s float64, pos float64) cornerAt {
+// cornerStation places a corner of the window on contact row j (0 on the base, m on a wall) the fraction s of
+// the way through member k's grid cell i: at the column itself, with its strip vertices, when s is zero.
+func (r *chainRewrite) cornerStation(k, i, j int, s, pos float64) cornerAt {
 	mr := len(r.rows) - 1
 	st := r.strips[k]
 	if s == 0 {
 		col := st.grid[i]
-		return cornerAt{k: k, u: st.stations[i], t1: r.verts[col[0]], t2: r.verts[col[mr]], pos: pos}
+		return cornerAt{k: k, u: st.colU(i, j), t1: r.verts[col[0]], t2: r.verts[col[mr]], pos: pos}
 	}
-	a, b := midpointOf(st.stations[i]), midpointOf(st.stations[i+1])
+	a, b := midpointOf(st.colU(i, j)), midpointOf(st.colU(i+1, j))
 	u := a + s*(b-a)
 	pipe := r.ch.members[k].pipe
 	return cornerAt{k: k, u: intervaljet.Point(u), t1: pipe.Point(u, 0), t2: pipe.Point(u, 1), pos: pos + s}
@@ -445,19 +601,27 @@ func (r *chainRewrite) cornerStation(k, i int, s float64, pos float64) cornerAt 
 
 func midpointOf(x intervaljet.Interval) float64 { return x.Lo + (x.Hi-x.Lo)/2 }
 
+// fixedColumn reports whether grid column i of member k keeps its corner when the window shifts: a junction's
+// column, or an open end's end point.
+func (r *chainRewrite) fixedColumn(k, i int) bool {
+	return i == 0 || i == len(r.strips[k].grid)-1
+}
+
 // baseWindow places the base's window, proves its margins and cuts the base (D6.2, D6.3). Each corner lies on the
 // great circle from its station's edge point E(u_k) through T1(u_k), beyond T1 by the angle m_B/R_s; each side is
 // the great circle through two corners, and each sector the plane through S, E(u_k) and T1(u_k), which holds its
 // corner. E(u_k) is the member's edge piece (spherepipe.Member.Edge) at the station parameter, the curve the margin
 // proof reads, so the edge enters each sector at its corner's station. With shift s every corner but a junction's
-// moves the fraction s through its station cell, so that each side stays within one member.
+// and an end's moves the fraction s through its station cell, so that each side stays within one member. An open
+// chain's window is open: its end corners stand on the end planes' circles beyond T1 ∩ G (readSphereEndCut), on the
+// base's boundary, and the end planes are its end sectors.
 func (r *chainRewrite) baseWindow(plan *chainWindows, f, shift float64) error {
 	ch := r.ch
 	S, R := ch.sphere.Centre, ch.sphere.Radius
 	gamma := r.rho * windowMargin * f / R
 	M := len(plan.stations)
-	win := &chainWindow{face: r.faceIndex[ch.base], closed: true, ends: [2]int{-1, -1}, centre: S}
-	edges, ok := r.edgeCurves()
+	win := &chainWindow{face: r.faceIndex[ch.base], closed: ch.closed, ends: [2]int{-1, -1}, centre: S}
+	edges, ok := r.edgeCurves(0)
 	if !ok {
 		return errWindow(win.face)
 	}
@@ -465,11 +629,27 @@ func (r *chainRewrite) baseWindow(plan *chainWindows, f, shift float64) error {
 	inner := make([]r3.Vec, M)
 	for g, st := range plan.stations {
 		at := shift
-		if st.i == 0 {
+		if r.fixedColumn(st.k, st.i) {
 			at = 0
 		}
-		c := r.cornerStation(st.k, st.i, at, float64(g))
+		c := r.cornerStation(st.k, st.i, 0, at, float64(g))
 		cs[g], inner[g] = c, c.t1
+		end := -1
+		switch {
+		case !ch.closed && g == 0:
+			end = 0
+		case !ch.closed && g == M-1:
+			end = 1
+		}
+		if end >= 0 {
+			ec := plan.ends[end]
+			win.corners = append(win.corners, r.verts[ec.baseCorner])
+			win.ends[end] = ec.baseCorner
+			win.cpos = append(win.cpos, c.pos)
+			pl := ch.ends[end].plane
+			win.sectors = append(win.sectors, sidePlane{n: pl.Normal, o: pl.Origin})
+			continue
+		}
 		e, ok0 := spherepipe.CurvePoint(edges[st.k], midpointOf(c.u))
 		rad, ok1 := c.t1.Sub(S).Normalize()
 		d := c.t1.Sub(e)
@@ -483,11 +663,23 @@ func (r *chainRewrite) baseWindow(plan *chainWindows, f, shift float64) error {
 	}
 	plan.baseCorners = cs
 	win.setInner(inner)
+	sides := M
+	if !ch.closed {
+		sides = M - 1
+	}
 	for g := range M {
-		next := (g + 1) % M
-		if win.sectors[g].at(inner[next]) < 0 {
+		// Each sector plane is positive past its corner in station order.
+		ref, past := inner[(g+1)%M], true
+		if !ch.closed && g == M-1 {
+			ref, past = inner[g-1], false
+		}
+		if (win.sectors[g].at(ref) < 0) == past {
 			win.sectors[g].n = win.sectors[g].n.Scale(-1)
 		}
+		if g >= sides {
+			continue
+		}
+		next := (g + 1) % M
 		sd := sidePlane{n: win.corners[g].Sub(S).Cross(win.corners[next].Sub(S)), o: S}
 		if sd.at(inner[g]) > 0 {
 			sd.n = sd.n.Scale(-1)
@@ -528,6 +720,12 @@ func (r *chainRewrite) baseWindow(plan *chainWindows, f, shift float64) error {
 // meeting of the two sides there, and the axis direction, so that in every facet's plane a sector boundary passes
 // through the window's corner, and it holds T2 at the corner's station; the end sectors are the meridian planes
 // through the seams. With shift s every interior corner moves the fraction s through its station cell.
+//
+// At an open end the corner of the end column's last column stands m beyond T2 ∩ G on the generator G ∩ wall, and
+// the end plane G closes the window from it to the held corner V_e, the window's end on the face's boundary: the
+// wall runs on past G, and its facets across G inside the window are cut by G's plane. The sector at the corner
+// beyond T2 ∩ G is the plane through the corner's line whose normal is G's unit normal less the side's: it parts
+// the side's half-plane from G's, and either side reads a point near the corner as the other does.
 func (r *chainRewrite) wallWindow(plan *chainWindows, k int, f, shift float64) error {
 	ch := r.ch
 	n := len(ch.members)
@@ -543,35 +741,73 @@ func (r *chainRewrite) wallWindow(plan *chainWindows, k int, f, shift float64) e
 		return d.Sub(axis.Scale(d.Dot(axis)))
 	}
 	win := &chainWindow{face: r.faceIndex[m.wall], centre: pa, axis: axis, cylinder: true}
+	mr := len(r.rows) - 1
 	last := len(s.grid) - 1
 	cs := make([]cornerAt, last+1)
 	inner := make([]r3.Vec, last+1)
 	for i := range cs {
 		at := shift
-		if i == 0 || i == last {
+		if r.fixedColumn(k, i) {
 			at = 0
 		}
-		cs[i] = r.cornerStation(k, i, at, float64(i))
+		cs[i] = r.cornerStation(k, i, mr, at, float64(i))
 		inner[i] = cs[i].t2
 	}
 	// σ points away from the base along the axis: from the held edge's midpoint toward T2 at the mid-station.
 	order := m.inOrder()
 	sigma := math.Copysign(1, inner[last/2].Sub(r.verts[order[len(order)/2]]).Dot(axis))
 	margin := chainMargin(m.spec, r.rho) * f
+	ends := [2]int{-1, -1}
 	for i, c := range cs {
 		q := c.t2.Add(axis.Scale(sigma * margin))
-		switch i {
-		case 0:
-			q = r.verts[plan.corners[(k+n-1)%n]]
-		case last:
-			q = r.verts[plan.corners[k]]
+		switch {
+		case i == 0 && s.start == nil:
+			ends[0] = plan.corners[(k+n-1)%n]
+			q = r.verts[ends[0]]
+		case i == last && s.end == nil:
+			ends[1] = plan.corners[k]
+			q = r.verts[ends[1]]
 		}
 		win.corners = append(win.corners, q)
 		win.cpos = append(win.cpos, c.pos)
 	}
-	win.ends = [2]int{plan.corners[(k+n-1)%n], plan.corners[k]}
+	// An end plane closes the window before its first corner or after its last, at the held corner V_e.
+	closeAt := -1
+	var endPlane spherepipe.Plane
+	for i, end := range ch.ends {
+		if end == nil || (i == 0 && s.start == nil) || (i == 1 && s.end == nil) {
+			continue
+		}
+		endPlane = end.plane
+		ve := end.held
+		win.hasClose, win.closeV, win.onClose = true, ve, plan.ends[i].onLine
+		if i == 0 {
+			closeAt, ends[0] = 0, ve
+			win.corners = append([]r3.Vec{r.verts[ve]}, win.corners...)
+			win.cpos = append([]float64{cs[0].pos}, win.cpos...)
+			inner = append([]r3.Vec{r.verts[ve]}, inner...)
+			cs = append([]cornerAt{cs[0]}, cs...)
+			plan.wallOff[k] = 1
+			continue
+		}
+		ends[1] = ve
+		win.corners = append(win.corners, r.verts[ve])
+		win.cpos = append(win.cpos, cs[last].pos)
+		inner = append(inner, r.verts[ve])
+		cs = append(cs, cs[last])
+		closeAt = len(win.corners) - 2
+	}
+	win.ends = ends
+	win.close = closeAt
 	win.setInner(inner)
-	for i := range last {
+	nc := len(win.corners)
+	gn, _ := endPlane.Normal.Normalize()
+	for i := range nc - 1 {
+		if i == closeAt {
+			// G's plane, negative on the chain's side.
+			win.sides = append(win.sides, sidePlane{n: gn, o: endPlane.Origin})
+			continue
+		}
 		p0, ok0 := perp(win.corners[i]).Normalize()
 		p1, ok1 := perp(win.corners[i+1]).Normalize()
 		mid, ok2 := p0.Add(p1).Normalize()
@@ -584,16 +820,33 @@ func (r *chainRewrite) wallWindow(plan *chainWindows, k int, f, shift float64) e
 		}
 		win.sides = append(win.sides, sd)
 	}
-	for i := range last + 1 {
-		sp := sidePlane{n: axis.Cross(perp(inner[i])), o: pa}
-		if i > 0 && i < last {
+	for i := range nc {
+		var sp sidePlane
+		ref := inner[min(i+1, nc-1)]
+		if i == nc-1 {
+			ref = inner[nc-2]
+		}
+		switch {
+		case win.hasClose && i == closeAt && closeAt == 0, win.hasClose && i == closeAt+1 && closeAt > 0:
+			// The end corner V_e: the plane normal to the generator through it.
+			sp = sidePlane{n: axis, o: win.corners[i]}
+		case win.hasClose && (i == 1 && closeAt == 0 || i == closeAt && closeAt > 0):
+			// The corner beyond T2 ∩ G, between a side and G.
+			other := win.sides[i-1]
+			if closeAt == 0 {
+				other = win.sides[i]
+			}
+			on, _ := other.n.Normalize()
+			sp = sidePlane{n: gn.Sub(on), o: win.corners[i]}
+			// The contact points near the corner lie by G's half-plane; the next corner lies on the half-plane
+			// past it.
+			ref = win.corners[i+1]
+		case i == 0 || i == nc-1:
+			sp = sidePlane{n: axis.Cross(perp(inner[i])), o: pa}
+		default:
 			sp = sidePlane{n: win.sides[i-1].n.Cross(win.sides[i].n).Cross(axis), o: win.corners[i]}
 		}
-		ref := inner[min(i+1, last)]
-		if i == last {
-			ref = inner[last-1]
-		}
-		if (sp.at(ref) < 0) != (i == last) {
+		if (sp.at(ref) < 0) != (i == nc-1) {
 			sp.n = sp.n.Scale(-1)
 		}
 		win.sectors = append(win.sectors, sp)
@@ -621,6 +874,9 @@ func (r *chainRewrite) wallWindow(plan *chainWindows, k int, f, shift float64) e
 		return err
 	}
 	plan.walls[k], plan.wallRings[k], plan.wallCorners[k] = win, ring, cs
+	if win.hasClose {
+		return r.closeWall(plan, k)
+	}
 	return nil
 }
 
@@ -628,6 +884,9 @@ func (r *chainRewrite) wallWindow(plan *chainWindows, k int, f, shift float64) e
 // at the middle side, the turn from the side's direction to the inside point has the sign of the outward normal.
 func leftInside(win *chainWindow, inner []r3.Vec, centre r3.Vec, cylinder bool, axis r3.Vec) bool {
 	g := win.span() / 2
+	if win.hasClose && g == win.close {
+		g = (g + 1) % win.span()
+	}
 	q0, q1 := win.corners[g], win.corners[(g+1)%len(win.corners)]
 	out := q0.Sub(centre)
 	if cylinder {
@@ -657,20 +916,36 @@ func (r *chainRewrite) sidePieces(a, b cornerAt) []marginPiece {
 	return out
 }
 
-// edgeCurves are the members' edge pieces, each reparametrized so that its junction vertices fall at its end
-// stations (spherepipe.Member.Edge).
-func (r *chainRewrite) edgeCurves() ([]spherepipe.Curve, bool) {
+// edgeCurves are the members' edge pieces for contact row j (0 on the base, m on a wall), each reparametrized so
+// that its junction vertices fall at its junction stations and, at an open end, the corner V_e at the row's root
+// on the end plane (spherepipe.Member.Edge).
+func (r *chainRewrite) edgeCurves(which int) ([]spherepipe.Curve, bool) {
 	ch := r.ch
 	n := len(ch.members)
+	row := 0
+	if which == 1 {
+		row = len(r.rows) - 1
+	}
 	out := make([]spherepipe.Curve, n)
 	for k, m := range ch.members {
-		eu0, ok0 := r.edgeParam(k, (k+n-1)%n)
-		eu1, ok1 := r.edgeParam(k, k)
-		if !ok0 || !ok1 {
+		s := r.strips[k]
+		var eu [2]intervaljet.Interval
+		var ok [2]bool
+		if s.start != nil {
+			eu[0], ok[0] = r.endEdgeParam(k, 0)
+		} else {
+			eu[0], ok[0] = r.edgeParam(k, (k+n-1)%n)
+		}
+		if s.end != nil {
+			eu[1], ok[1] = r.endEdgeParam(k, 1)
+		} else {
+			eu[1], ok[1] = r.edgeParam(k, k)
+		}
+		if !ok[0] || !ok[1] {
 			return nil, false
 		}
-		s := r.strips[k]
-		out[k] = m.pipe.Edge(eu0, eu1, s.u0, s.u1)
+		su0, su1 := s.rangeAt(row)
+		out[k] = m.pipe.Edge(eu[0], eu[1], su0, su1)
 	}
 	return out, true
 }
@@ -680,12 +955,16 @@ func (r *chainRewrite) edgeCurves() ([]spherepipe.Curve, bool) {
 // over that range widened by a station cell (D6.2), else D7 row 21. The sector planes hold the float points of the
 // edge and the contact curve at their stations (E(u_k) and T1(u_k) on the base, T2(u_k) and the axis direction on a
 // wall), so each curve enters a sector within rounding of its corner's station; the edge's one-cell widening covers
-// that rounding.
+// that rounding. A closing end plane's side holds neither curve's piece: the end column's root on it ends both.
 func (r *chainRewrite) proveMargins(win *chainWindow, cs []cornerAt, which int) error {
 	ch := r.ch
-	edges, ok := r.edgeCurves()
+	edges, ok := r.edgeCurves(which)
 	if !ok {
 		return errWindow(win.face)
+	}
+	row := 0
+	if which == 1 {
+		row = len(r.rows) - 1
 	}
 	inside := func(c spherepipe.Curve, side sidePlane, u0, u1 intervaljet.Interval) bool {
 		for _, pieces := range []int{2, 8, 32} {
@@ -697,15 +976,19 @@ func (r *chainRewrite) proveMargins(win *chainWindow, cs []cornerAt, which int) 
 		return false
 	}
 	for g := range win.span() {
+		if win.hasClose && g == win.close {
+			continue
+		}
 		side := win.sides[g]
 		for _, p := range r.sidePieces(cs[g], cs[(g+1)%len(cs)]) {
 			m, s := ch.members[p.k], r.strips[p.k]
 			if !inside(m.pipe.Contact(which), side, p.u0, p.u1) {
 				return errWindow(win.face)
 			}
-			cell := (midpointOf(s.u1) - midpointOf(s.u0)) / float64(len(s.stations)-1)
-			e0 := intervaljet.Point(max(s.u0.Lo, intervaljet.Down(p.u0.Lo-cell)))
-			e1 := intervaljet.Point(min(s.u1.Hi, intervaljet.Up(p.u1.Hi+cell)))
+			lo, hi := s.rangeAt(row)
+			cell := (midpointOf(hi) - midpointOf(lo)) / float64(len(s.grid)-1)
+			e0 := intervaljet.Point(max(lo.Lo, intervaljet.Down(p.u0.Lo-cell)))
+			e1 := intervaljet.Point(min(hi.Hi, intervaljet.Up(p.u1.Hi+cell)))
 			if !inside(edges[p.k], side, e0, e1) {
 				return errWindow(win.face)
 			}
@@ -762,6 +1045,15 @@ func (r *chainRewrite) edgeParam(k, jk int) (intervaljet.Interval, bool) {
 		return intervaljet.Interval{}, false
 	}
 	g := pa.sub(nv.scale(kq))
+	return r.lineRootParam(k, g, hat, seam.gap, e, held, cy.Point, nv)
+}
+
+// lineRootParam is edgeParam's enclosure for member k from the line g + s·â (g and the unit â enclosed from the
+// tags), the gap by which the member's own line may stand off it, the float root e of the line on the base nearest
+// the held vertex, the axis point of the line's cylinder and, for a plane member, the plane's normal nv.
+func (r *chainRewrite) lineRootParam(k int, g, hat ivec, gap float64, e, held, cyPoint r3.Vec,
+	nv ivec) (intervaljet.Interval, bool) {
+	ch := r.ch
 	ev, sv := ivecOf(e), ivecOf(ch.sphere.Centre)
 	es := ev.sub(sv)
 	off, ok2 := ev.sub(g).offAxis(hat)
@@ -769,7 +1061,7 @@ func (r *chainRewrite) edgeParam(k, jk int) (intervaljet.Interval, bool) {
 	if !ok2 || !(pv.Lo > 0 || pv.Hi < 0) {
 		return intervaljet.Interval{}, false
 	}
-	delta := proofbound.AbsSumUpper(off.Hi, seam.gap)
+	delta := proofbound.AbsSumUpper(off.Hi, gap)
 	ee := ivDot(es, es)
 	eLen, _ := ee.Sqrt()
 	f := ee.Sub(intervaljet.Point(ch.sphere.Radius).Sq())
@@ -792,7 +1084,7 @@ func (r *chainRewrite) edgeParam(k, jk int) (intervaljet.Interval, bool) {
 	}
 	m := ch.members[k]
 	shift := delta
-	axisPoint, axis := cy.Point, hat
+	axisPoint, axis := cyPoint, hat
 	if m.spec.Kind == spherepipe.PlaneWall {
 		shift = full.Hi
 		var ok bool
@@ -830,6 +1122,16 @@ func ivecOf(v r3.Vec) ivec {
 }
 
 func (a ivec) sub(b ivec) ivec { return ivec{a[0].Sub(b[0]), a[1].Sub(b[1]), a[2].Sub(b[2])} }
+
+func (a ivec) add(b ivec) ivec { return ivec{a[0].Add(b[0]), a[1].Add(b[1]), a[2].Add(b[2])} }
+
+func (a ivec) cross(b ivec) ivec {
+	return ivec{
+		a[1].Mul(b[2]).Sub(a[2].Mul(b[1])),
+		a[2].Mul(b[0]).Sub(a[0].Mul(b[2])),
+		a[0].Mul(b[1]).Sub(a[1].Mul(b[0])),
+	}
+}
 
 func (a ivec) scale(k intervaljet.Interval) ivec { return ivec{a[0].Mul(k), a[1].Mul(k), a[2].Mul(k)} }
 
@@ -943,6 +1245,11 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 	for _, m := range ch.members {
 		touched = append(touched, m.wall)
 	}
+	for _, end := range ch.ends {
+		if end != nil {
+			touched = append(touched, end.g)
+		}
+	}
 	for _, f := range touched {
 		g, err := r.groupOf(facetsOfFace(fp.FaceOf, r.faceIndex[f]))
 		if err != nil {
@@ -972,6 +1279,9 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 			for j := range mr {
 				a, b := s.grid[i][j], s.grid[i+1][j]
 				c, d := s.grid[i+1][j+1], s.grid[i][j+1]
+				if a == b || c == d {
+					return nil, refuseEndQuad()
+				}
 				for _, t := range [][3]int{{a, b, c}, {a, c, d}} {
 					if flip {
 						t[1], t[2] = t[2], t[1]
@@ -981,21 +1291,25 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 			}
 		}
 	}
-	// Every new vertex takes the largest bound of the pieces it may border.
+	// Every new vertex takes the largest bound of the pieces it may border; an end column's points also the
+	// end curve's chord.
 	eps := proofbound.AbsSumUpper(max(r.epsStrip, plan.epsBands), r.slack)
+	for _, s := range r.strips {
+		eps = max(eps, proofbound.AbsSumUpper(s.endChord(), r.slack))
+	}
 	for v := len(fp.Verts); v < len(r.verts); v++ {
 		r.beta[v] = max(r.beta[v], eps)
 	}
 	if err := r.checkReach(plan, eps); err != nil {
 		return nil, err
 	}
-	if err := r.checkStripClear(ctx, stripFrom, plan.bands); err != nil {
+	if err := r.checkStripClear(ctx, stripFrom, append(slices.Clone(plan.bands), plan.caps...)); err != nil {
 		return nil, err
 	}
 	if err := r.clearOf(ctx, r.out[stripFrom:], r.out[stripFrom:], "the fillet", "the fillet's", nil); err != nil {
 		return nil, err
 	}
-	trueLo, trueHi, blendHi, err := r.areas(ctx)
+	trueLo, trueHi, blendHi, err := r.areas(ctx, plan)
 	if err != nil {
 		return nil, err
 	}
@@ -1003,22 +1317,40 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 	if err != nil {
 		return nil, err
 	}
+	// The caps' held and exact areas enter Claim F′ beside the strip's and the bands'.
+	caps := 0.0
+	for i, ec := range plan.ends {
+		if ec == nil {
+			continue
+		}
+		_, hi, held := r.endCap(plan, i)
+		caps = proofbound.AbsSumUpper(caps, hi, held)
+	}
 	// The strip's held area enters the volume bound with its rounding, as zipBand's does.
 	stripHeld, stripSlop := heldArea(r.verts, r.out[stripFrom:])
-	areas := proofbound.AbsSumUpper(stripHeld, stripSlop, blendHi, plan.heldBand, trueBand)
+	areas := proofbound.AbsSumUpper(stripHeld, stripSlop, blendHi, plan.heldBand, trueBand, caps)
 	return r.buildSphereChain(ctx, env, groups, trueLo, trueHi, eps, areas, r.faceIndex)
 }
 
+// refuseEndQuad is D7 row 16's refusal of a degenerate strip quad.
+func refuseEndQuad() error {
+	return fmt.Errorf("%w: the sphere chain's blend meets its end plane at a grazing angle", decaderr.ErrUnsupported)
+}
+
 // areas encloses the exact area change (D6.7): the blend added, each member's base patch between its edge and its
-// contact T1 and its wall patch between the edge and T2 removed. It also returns the upper bound of the blend's
-// exact area.
-func (r *chainRewrite) areas(ctx context.Context) (float64, float64, float64, error) {
+// contact T1 and its wall patch between the edge and T2 removed, up to its junctions or, at an open end, to the
+// end column's roots on rows 0 and m. At each open end the base patch's great-circle end V_e → T1 ∩ G gives way to
+// the end plane's circle, a lune off the patch when the base's centre lies on the chain's side of G and onto it
+// otherwise, and the end plane gains its cap. It also returns the upper bound of the blend's exact area.
+func (r *chainRewrite) areas(ctx context.Context, plan *chainWindows) (float64, float64, float64, error) {
 	ch := r.ch
+	mr := len(r.rows) - 1
 	lo, hi := 0.0, 0.0
 	blendHi := 0.0
 	baseSurf := spherepipe.BaseSurface(ch.sphere)
-	edges, ok := r.edgeCurves()
-	if !ok {
+	edges0, ok0 := r.edgeCurves(0)
+	edges1, ok1 := r.edgeCurves(1)
+	if !ok0 || !ok1 {
 		return 0, 0, 0, errWindow(r.faceIndex[ch.base])
 	}
 	for k, m := range ch.members {
@@ -1026,18 +1358,36 @@ func (r *chainRewrite) areas(ctx context.Context) (float64, float64, float64, er
 		lo = intervaljet.Down(lo + s.proof.AreaLo)
 		hi = intervaljet.Up(hi + s.proof.AreaHi)
 		blendHi = intervaljet.Up(blendHi + s.proof.AreaHi)
-		edge := edges[k]
-		bl, bh, err := chainBandArea(ctx, r.faceIndex[ch.base], baseSurf, edge, m.pipe.Contact(0), s.u0, s.u1)
+		b0, b1 := s.rangeAt(0)
+		bl, bh, err := chainBandArea(ctx, r.faceIndex[ch.base], baseSurf, edges0[k], m.pipe.Contact(0), b0, b1)
 		if err != nil {
 			return 0, 0, 0, err
 		}
-		wl, wh, err := chainBandArea(ctx, r.faceIndex[m.wall], spherepipe.WallSurface(m.spec), edge, m.pipe.Contact(1),
-			s.u0, s.u1)
+		w0, w1 := s.rangeAt(mr)
+		wl, wh, err := chainBandArea(ctx, r.faceIndex[m.wall], spherepipe.WallSurface(m.spec), edges1[k],
+			m.pipe.Contact(1), w0, w1)
 		if err != nil {
 			return 0, 0, 0, err
 		}
 		lo = intervaljet.Down(lo - bh - wh)
 		hi = intervaljet.Up(hi - bl - wl)
+	}
+	for i, end := range ch.ends {
+		if end == nil {
+			continue
+		}
+		ec := plan.ends[i]
+		t1 := r.verts[r.strips[ec.k].grid[ec.col][0]]
+		ll, lh := r.endLune(i, end.corner, t1)
+		n, _ := end.plane.Normal.Normalize()
+		if n.Dot(ch.sphere.Centre.Sub(end.plane.Origin)) < 0 {
+			// The base's centre lies on the chain's side: the patch overcounts the base's loss by the lune.
+			lo, hi = intervaljet.Down(lo+ll), intervaljet.Up(hi+lh)
+		} else {
+			lo, hi = intervaljet.Down(lo-lh), intervaljet.Up(hi-ll)
+		}
+		cl, ch2, _ := r.endCap(plan, i)
+		lo, hi = intervaljet.Down(lo+cl), intervaljet.Up(hi+ch2)
 	}
 	return lo, hi, blendHi, nil
 }
@@ -1065,7 +1415,9 @@ func bandRefusal(ctx context.Context, face int) error {
 // window side, spherepipe.BandAreaUpper over the patch from the contact curve to the side's curve between its two
 // corners' stations. A side's ends lie in its sector planes, which hold the contact point and the corner of their
 // station, so the patches tile each window's band region. Every base side lies within one member: a junction's
-// corner keeps its station.
+// corner keeps its station. An open end's base side ends on the end plane's circle, from T1 ∩ G to Q_end, where
+// the patch's great-circle end misses the band's by the lune between them, which the bound adds; a wall's side ends
+// on the generator G ∩ wall, and the end plane's closing side has no patch.
 func (r *chainRewrite) bandsTrue(ctx context.Context, plan *chainWindows) (float64, error) {
 	ch := r.ch
 	total := 0.0
@@ -1091,6 +1443,14 @@ func (r *chainRewrite) bandsTrue(ctx context.Context, plan *chainWindows) (float
 			return 0, err
 		}
 	}
+	for i, ec := range plan.ends {
+		if ec == nil {
+			continue
+		}
+		t1 := r.verts[r.strips[ec.k].grid[ec.col][0]]
+		_, lh := r.endLune(i, t1, r.verts[ec.baseCorner])
+		total = proofbound.AbsSumUpper(total, lh)
+	}
 	for k, win := range plan.walls {
 		if win == nil {
 			continue
@@ -1098,6 +1458,9 @@ func (r *chainRewrite) bandsTrue(ctx context.Context, plan *chainWindows) (float
 		cs := plan.wallCorners[k]
 		s := spherepipe.WallSurface(ch.members[k].spec)
 		for i := range win.span() {
+			if win.hasClose && i == win.close {
+				continue
+			}
 			if err := side(win.face, s, k, 1, cs[i], cs[i+1], win.corners[i], win.corners[i+1]); err != nil {
 				return 0, err
 			}
@@ -1108,12 +1471,13 @@ func (r *chainRewrite) bandsTrue(ctx context.Context, plan *chainWindows) (float
 
 // checkReach builds one box per station cell, holding the cell's strip vertices grown by eps, its window corners
 // and cut vertices on every face and the held edge's vertices nearest it, and refuses when a facet of a face other
-// than the base and the walls, or a boundary segment of the base or a wall outside the replaced runs, meets a box
-// grown by its own bound plus slack (D6.6, D7 row 22). A seam's segment from the replaced run to beyond its corner
-// is exempt.
+// than the base, the walls and the end planes, or a boundary segment of the base, a wall or an end plane outside the
+// replaced runs, meets a box grown by its own bound plus slack (D6.6, D7 row 22). Exempt are a seam's segment from
+// the replaced run to beyond its corner, an end circle's segment from the replaced arc to beyond Q_end, and the
+// segments on an end's generator G ∩ wall beyond V_e. An open end's last cell also holds the cap: the wall's cut
+// vertices on G ∩ wall and Q_end.
 func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 	ch := r.ch
-	n := len(ch.members)
 	var boxes []facetBox
 	grow := func(b facetBox, d float64) facetBox {
 		v := r3.Vec{X: d, Y: d, Z: d}
@@ -1128,7 +1492,12 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 		}
 		return b
 	}
-	for g, st := range plan.stations {
+	cells := len(plan.stations)
+	if !ch.closed {
+		cells--
+	}
+	for g := range cells {
+		st := plan.stations[g]
 		s := r.strips[st.k]
 		b := point(r.verts[s.grid[st.i][0]])
 		for _, col := range [][]int{s.grid[st.i], s.grid[st.i+1]} {
@@ -1141,18 +1510,34 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 		b = b.join(point(base.corners[g])).join(point(base.corners[(g+1)%len(base.corners)]))
 		b = ringIn(plan.baseRing, float64(g), float64(g+1), b)
 		if win := plan.walls[st.k]; win != nil {
-			b = b.join(point(win.corners[st.i])).join(point(win.corners[st.i+1]))
+			off := plan.wallOff[st.k]
+			b = b.join(point(win.corners[st.i+off])).join(point(win.corners[st.i+1+off]))
 			b = ringIn(plan.wallRings[st.k], float64(st.i), float64(st.i+1), b)
+		}
+		for i, ec := range plan.ends {
+			if ec == nil || (i == 0 && g != 0) || (i == 1 && g != cells-1) {
+				continue
+			}
+			b = b.join(point(r.verts[ec.baseCorner])).join(point(r.verts[ch.ends[i].held]))
+			for _, v := range ec.capSide {
+				b = b.join(point(r.verts[v]))
+			}
+			if win := plan.walls[ec.k]; win != nil {
+				for _, v := range win.closing {
+					b = b.join(point(r.verts[v]))
+				}
+			}
 		}
 		boxes = append(boxes, b)
 	}
 	// The held edge's vertices, removed with the base's and the walls' facets beside them, join the box of the
-	// station nearest each.
+	// cell nearest each.
 	for _, m := range ch.members {
 		for _, v := range m.held {
 			p := r.verts[v]
 			best, at := math.Inf(1), 0
-			for g, st := range plan.stations {
+			for g := range cells {
+				st := plan.stations[g]
 				if d := r.verts[r.strips[st.k].grid[st.i][0]].Sub(p).Len(); d < best {
 					best, at = d, g
 				}
@@ -1175,6 +1560,9 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 	for fi := range plan.wallFaces {
 		own[fi] = true
 	}
+	for fi := range plan.endFaces {
+		own[fi] = true
+	}
 	for t, tri := range r.fp.Tris {
 		if own[r.fp.FaceOf[t]] {
 			continue
@@ -1183,27 +1571,45 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 			return errReach()
 		}
 	}
+	tol := func(v int) float64 { return proofbound.AbsSumUpper(r.beta[v], r.slack) }
 	// onSeam reports whether v lies on junction k's seam line, and where along it from the corner Q_J: positive
 	// beyond the corner, away from the edge.
 	onSeam := func(v, k int) (float64, bool) {
 		seam := ch.seams[k]
-		if distToLine(r.verts[v], seam.g0, seam.dir) > proofbound.AbsSumUpper(r.beta[v], r.slack) {
+		if distToLine(r.verts[v], seam.g0, seam.dir) > tol(v) {
 			return 0, false
 		}
 		e, q := r.verts[seam.vertex], r.verts[plan.corners[k]]
 		along := q.Sub(e).Dot(seam.dir)
 		return (r.verts[v].Sub(e).Dot(seam.dir) - along) * math.Copysign(1, along), true
 	}
-	// beyondCorner exempts a held segment of a seam that runs from the replaced run past the corner Q_J: the window
-	// clip splits it at Q_J, and its part beyond lies on the same seam line (D6.6).
-	beyondCorner := func(a, b int) bool {
-		for k := range n {
+	// exempt reports a held segment that runs on from a replaced run along its own line or arc (D6.6): a seam's
+	// past its corner Q_J, which the window clip splits there; an end circle's from its replaced arc past Q_end,
+	// which the base's clip splits there and the end plane's rebuild takes; and an end's generator G ∩ wall beyond
+	// V_e, which the end plane and the wall past it keep.
+	exempt := func(a, b int) bool {
+		for k := range ch.joins {
 			sa, oka := onSeam(a, k)
 			sb, okb := onSeam(b, k)
-			if !oka || !okb {
+			if oka && okb && ((plan.replaced[a] && sb > 0) || (plan.replaced[b] && sa > 0)) {
+				return true
+			}
+		}
+		for i, end := range ch.ends {
+			if end == nil {
 				continue
 			}
-			if (plan.replaced[a] && sb > 0) || (plan.replaced[b] && sa > 0) {
+			ec := plan.ends[i]
+			n, _ := end.plane.Normal.Normalize()
+			onPlane := func(v int) bool { return math.Abs(n.Dot(r.verts[v].Sub(end.plane.Origin))) <= tol(v) }
+			onSphere := func(v int) bool {
+				return math.Abs(r.verts[v].Sub(ch.sphere.Centre).Len()-ch.sphere.Radius) <= tol(v)
+			}
+			if onPlane(a) && onPlane(b) && onSphere(a) && onSphere(b) && (plan.replaced[a] != plan.replaced[b]) {
+				return true
+			}
+			onLine := func(v int) bool { return v == end.held || ec.onLine[v] }
+			if onLine(a) && onLine(b) {
 				return true
 			}
 		}
@@ -1217,7 +1623,7 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 		for _, loop := range loops {
 			for i, a := range loop {
 				b := loop[(i+1)%len(loop)]
-				if (plan.replaced[a] && plan.replaced[b]) || beyondCorner(a, b) {
+				if (plan.replaced[a] && plan.replaced[b]) || exempt(a, b) {
 					continue
 				}
 				bx := boxOf(r.verts, [3]int{a, b, b})

@@ -9,6 +9,7 @@ import (
 	clr "github.com/lestrrat-3d/decad/internal/clearance"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/selectorquery"
@@ -322,7 +323,8 @@ type sphereChain struct {
 	members []chainMember         // in the base loop's order
 	joins   []spherepipe.Junction // joins[k] between members[k] and members[k+1] (and last→first when closed)
 	closed  bool
-	keys    []lineKey // the members' endpoint keys, for findSphereChain
+	ends    [2]*sphereChainEnd // the first member's start and the last member's end; nil for a closed chain
+	keys    []lineKey          // the members' endpoint keys, for findSphereChain
 	// seams[k] is the seam of joins[k]: its kind, the round-off gap of its identity and the seam point g0.
 	seams []chainSeam
 	// sphere is the base's tag, scale the held mesh's coordinate scale and slack its arithmetic allowance.
@@ -397,7 +399,7 @@ func wallDistance(w spherepipe.Wall, p r3.Vec) float64 {
 }
 
 // planSphereChains runs D5 steps 3-8 on a selection findSphereChainJunctions accepted.
-func planSphereChains(fp facetedrecord.Payload, j sphereJunctions, rho float64,
+func planSphereChains(b *topo.Body, fp facetedrecord.Payload, j sphereJunctions, rho float64,
 	faceIndex map[*topo.Face]int) ([]sphereChain, error) {
 	scale := 1.0
 	for _, v := range fp.Verts {
@@ -410,7 +412,7 @@ func planSphereChains(fp facetedrecord.Payload, j sphereJunctions, rho float64,
 	}
 	out := make([]sphereChain, 0, len(walks))
 	for _, wk := range walks {
-		ch, err := readSphereChain(fp, j, wk, rho, faceIndex, scale, slack)
+		ch, err := readSphereChain(b, fp, j, wk, rho, faceIndex, scale, slack)
 		if err != nil {
 			return nil, err
 		}
@@ -543,7 +545,7 @@ func orientWalk(cw chainWalk, base *topo.Face) (chainWalk, error) {
 }
 
 // readSphereChain runs D5 steps 4-8 on one walked chain.
-func readSphereChain(fp facetedrecord.Payload, j sphereJunctions, cw chainWalk, rho float64,
+func readSphereChain(b *topo.Body, fp facetedrecord.Payload, j sphereJunctions, cw chainWalk, rho float64,
 	faceIndex map[*topo.Face]int, scale, slack float64) (sphereChain, error) {
 	var base *topo.Face
 	if len(cw.links) > 0 {
@@ -597,13 +599,23 @@ func readSphereChain(fp facetedrecord.Payload, j sphereJunctions, cw chainWalk, 
 		ch.members = append(ch.members, m)
 		ch.keys = append(ch.keys, lineKey{e.Start.Position, e.End.Position})
 	}
-	// Step 6: an open end is built only by a later increment.
+	// Step 6: each open end (D5.1), at the first member's first vertex and the last member's last in chain order.
+	n := len(ch.members)
 	if !cw.closed {
-		return sphereChain{}, fmt.Errorf("%w: an end of a sphere chain is built only where a cylinder member's "+
-			"wall continues past a convex end plane parallel to its axis", decaderr.ErrUnsupported)
+		for i, k := range []int{0, n - 1} {
+			m := ch.members[k]
+			v := m.edge.Start
+			if m.forward != (i == 0) {
+				v = m.edge.End
+			}
+			end, err := readSphereChainEnd(b, fp, v, m, base, ch.sphere, faceIndex, slack)
+			if err != nil {
+				return sphereChain{}, err
+			}
+			ch.ends[i] = end
+		}
 	}
 	// Step 7: the pipes and the junctions.
-	n := len(ch.members)
 	for k := range ch.members {
 		m := &ch.members[k]
 		order := m.inOrder()
@@ -628,15 +640,34 @@ func readSphereChain(fp facetedrecord.Payload, j sphereJunctions, cw chainWalk, 
 		ch.seams = append(ch.seams, seam)
 		ch.joins = append(ch.joins, jn)
 	}
-	// Step 8: each member's parameters at its two junctions must not cross.
+	// Step 8: each member's parameters at its two ends, junctions or open ends' corners, must not cross.
 	for k := range ch.members {
-		u0, u1 := ch.joins[(k+n-1)%n].U[1], ch.joins[k].U[0]
+		u0, u1 := ch.memberRange(k)
 		if !(u0.Hi < u1.Lo) {
 			return sphereChain{}, fmt.Errorf("%w: member %d of the sphere chain vanishes at radius %g: the ball "+
 				"rolls past its wall onto a face no selected edge borders", decaderr.ErrUnsupported, k, rho)
 		}
 	}
 	return ch, nil
+}
+
+// memberRange is member k's station parameters at its two ends in chain order: its junctions' U, or at an open end
+// the parameter of the exact corner.
+func (ch sphereChain) memberRange(k int) (intervaljet.Interval, intervaljet.Interval) {
+	n := len(ch.members)
+	m := ch.members[k]
+	var u0, u1 intervaljet.Interval
+	if k > 0 || ch.closed {
+		u0 = ch.joins[(k+n-1)%n].U[1]
+	} else {
+		u0 = m.pipe.Param(ch.ends[0].corner)
+	}
+	if k < n-1 || ch.closed {
+		u1 = ch.joins[k].U[0]
+	} else {
+		u1 = m.pipe.Param(ch.ends[1].corner)
+	}
+	return u0, u1
 }
 
 // chainMargin is the window margin of a member's wall (D6.2): R_c′/32 on a cylinder, r/32 on any other wall.
@@ -799,7 +830,7 @@ func findSphereChain(b *topo.Body, fp facetedrecord.Payload, ch sphereChain, rho
 	if !ok {
 		return sphereChain{}, fmt.Errorf("%w: a chain changed shape under an earlier blend", decaderr.ErrUnsupported)
 	}
-	chains, err := planSphereChains(fp, j, rho, faceIndex)
+	chains, err := planSphereChains(b, fp, j, rho, faceIndex)
 	if err != nil {
 		return sphereChain{}, err
 	}
