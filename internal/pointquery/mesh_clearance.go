@@ -282,7 +282,8 @@ func closestTrianglePair(ctx context.Context, vertsA []r3.Vec, treeA clearanceTr
 		if na.leafCount > 0 && nb.leafCount > 0 {
 			for sa := na.leafStart; sa < na.leafStart+na.leafCount; sa++ {
 				for sb := nb.leafStart; sb < nb.leafStart+nb.leafCount; sb++ {
-					if boxPairLower(&ia.boxLo[sa], &ia.boxHi[sa], &ib.boxLo[sb], &ib.boxHi[sb]) > bestUpper {
+					triangleLower := boxPairLower(&ia.boxLo[sa], &ia.boxHi[sa], &ib.boxLo[sb], &ib.boxHi[sb])
+					if triangleLower > bestUpper {
 						continue
 					}
 					if err := budget.Step(); err != nil {
@@ -295,8 +296,8 @@ func closestTrianglePair(ctx context.Context, vertsA []r3.Vec, treeA clearanceTr
 								decaderr.ErrUnsupported, maxClearancePairs),
 							"mesh clearance pairs", pairs, maxClearancePairs)
 					}
-					w, err := trianglePairNearest(corners(exactA, treeA.tris[ia.order[sa]]),
-						corners(exactB, treeB.tris[ib.order[sb]]))
+					w, err := trianglePairNearestWithDisjointBoxes(corners(exactA, treeA.tris[ia.order[sa]]),
+						corners(exactB, treeB.tris[ib.order[sb]]), triangleLower > 0)
 					if err != nil {
 						return pairWitness{}, err
 					}
