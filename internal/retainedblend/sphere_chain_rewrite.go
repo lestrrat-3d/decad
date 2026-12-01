@@ -890,8 +890,9 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 	if err != nil {
 		return nil, err
 	}
-	stripHeld, _ := heldArea(r.verts, r.out[stripFrom:])
-	areas := proofbound.AbsSumUpper(stripHeld, blendHi, plan.heldBand, trueBand)
+	// The strip's held area enters the volume bound with its rounding, as zipBand's does.
+	stripHeld, stripSlop := heldArea(r.verts, r.out[stripFrom:])
+	areas := proofbound.AbsSumUpper(stripHeld, stripSlop, blendHi, plan.heldBand, trueBand)
 	return r.buildSphereChain(ctx, env, groups, trueLo, trueHi, eps, areas, r.faceIndex)
 }
 

@@ -9125,15 +9125,15 @@ the kept held facets, the bands, the strip and the rebuilt plane walls. Each lie
 `ε = max(ε_strip, ε_bands)` of its exact surface: the strip's vertices state their member's proven chord (a
 junction's the larger of its two members' plus its seam's gap), and a band facet states its vertices' largest bound
 plus its sagitta over the surface, `R·Δ²/8` about a cylinder's axis and `R·ρ²/2` over a sphere's cap of angular
-radius `ρ = 1.01·(Δ + 2d/(R − d))/√3`. So `VolSymDiff` grows by `ε` times the held strip and band areas and the exact
-blend and band areas, plus rounding and the rebuilt plane walls' slab term of Claim K. The exact band area is
-`spherepipe.BandAreaUpper` summed over the window's sides, each the patch from the contact curve to the side's
-curve between its two corners' stations; the patches' ends lie in the sector planes, so they tile the band region.
-`BandAreaUpper` is `BandArea`'s upper end with the same cells, sign test and refusal, each cell split `q × 2q` from
-`q = 1` instead of `BandArea`'s `4q × 8q`: only that end enters the volume charge, and its wider enclosure costs
-little there. Both read a patch's blend point as `A + λ·(B − A)`; the form `(1 − λ)·A + λ·B` widens every enclosure
-by about the ratio of the band's distance from the origin to its width, so a window band a margin wide at the sphere's
-radius would need thousands of sub-cells per side to decide its sign.
+radius `ρ = 1.01·(Δ + 2d/(R − d))/√3`. So `VolSymDiff` grows by `ε` times the held strip and band areas, each its
+float sum plus the rounding that sum can carry, and the exact blend and band areas, plus rounding and the rebuilt
+plane walls' slab term of Claim K. The exact band area is `spherepipe.BandAreaUpper` summed over the window's sides,
+each the patch from the contact curve to the side's curve between its two corners' stations; the patches' ends lie in
+the sector planes, so they tile the band region. `BandAreaUpper` is `BandArea`'s upper end with the same cells, sign
+test and refusal, each cell split `q × 2q` from `q = 1` instead of `BandArea`'s `4q × 8q`: only that end enters the
+volume charge, and its wider enclosure costs little there. Both read a patch's blend point as `A + λ·(B − A)`; the
+form `(1 − λ)·A + λ·B` widens every enclosure by about the ratio of the band's distance from the origin to its width,
+so a window band a margin wide at the sphere's radius would need thousands of sub-cells per side to decide its sign.
 
 **Area.** Write `Δ_held` for the held area of the new facets less that of the
 old facets the rewrite replaced, and `Δ_true` for the exact area of the blend
