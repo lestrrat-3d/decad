@@ -3207,6 +3207,8 @@
 14	0.96	TestFacetedPlaneSlab
 14	0.60	TestFacetedRetainedBlendChainBaseWrap
 14	0.10	TestFacetedRetainedBlendReflexSide
+14	0.00	TestFacetedRetainedBlendSphereChainLoop
+14	0.00	TestFacetedRetainedBlendSphereChainRefusals
 14	0.00	TestFacetedRetainedBlendSphereCylEnd
 14	0.71	TestFacetedUnionKeepsUntouchedVertexAndFaceBounds
 14	0.02	TestFacetedUnionNestedBossShellRefusesInsufficientClearance
@@ -3303,6 +3305,8 @@
 14	1.57	TestShellOffsetRectangularBoss
 14	0.00	TestShellSenseDispatch
 14	0.01	TestSolidFromMeshFilletsAnEdge
+14	0.00	TestSphereChainOracleRingSector
+14	0.00	TestSphereChainOracleZoneArea
 14	0.00	TestStackedOpposedArcLoops
 14	0.01	TestStackedOpposedSeparatePocketsStayStacked
 14	0.53	TestStackedUnionPatchRingsMustClear
