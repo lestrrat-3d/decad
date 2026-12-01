@@ -765,6 +765,8 @@
 3	3.35	TestFacetedRetainedBlendNotchedRoundRefusals
 3	0.16	TestFacetedRetainedBlendObliqueEnd
 3	0.57	TestFacetedRetainedBlendParallelCylindersGrazing
+3	99.14	TestFacetedRetainedBlendSphereChainOpen
+3	16.09	TestFacetedRetainedBlendSphereChainOpenRefusals
 3	0.01	TestFilletArcArcCorner
 3	2.54	TestFilletLoopNearTangentCut
 3	0.23	TestFilletLoopNearTangentInchRadius
@@ -3305,6 +3307,9 @@
 14	1.57	TestShellOffsetRectangularBoss
 14	0.00	TestShellSenseDispatch
 14	0.01	TestSolidFromMeshFilletsAnEdge
+14	0.00	TestSphereChainOracleClippedCanal
+14	0.00	TestSphereChainOracleDivergence
+14	0.00	TestSphereChainOracleOpenCap
 14	0.00	TestSphereChainOracleRingSector
 14	0.00	TestSphereChainOracleZoneArea
 14	0.00	TestStackedOpposedArcLoops
