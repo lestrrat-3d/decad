@@ -1,0 +1,21 @@
+name: Measure mesh surface tube test
+on:
+  push:
+    branches: [test-mesh-surface-plain-ci]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/private-tests
+        with:
+          app-id: ${{ vars.DECAD_TEST_APP_ID }}
+          private-key: ${{ secrets.DECAD_TEST_APP_PRIVATE_KEY }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+      - name: Measure plain test on one core
+        run: GOMAXPROCS=1 go test -p 1 -parallel 1 -count=1 -v -run '^TestMeshSurfaceTubeGaps$' ./apitest/
