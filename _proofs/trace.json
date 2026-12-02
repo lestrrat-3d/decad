@@ -94,7 +94,7 @@
       "assumptions": [
         "A2"
       ],
-      "sha256": "ad0c48253b00865ffa977a019a3ecf1ad24f2992de6a2ad07281a6f43fc36807"
+      "sha256": "0fab46accebf12856d8423d105174201e35f7f2ef0d86f6649dd7ecddfab0790"
     },
     {
       "file": "internal/proof/float_step_plain.go",
