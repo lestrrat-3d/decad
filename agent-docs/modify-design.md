@@ -7210,11 +7210,11 @@ Refused, with the reason a caller can act on:
   the setback point (on a cylinder end, unless the cylinder and the plane both continue past the chain's far end, §5.0).
   SR1, SR4, SR5.
 - **A sphere chain R8 does not read** (§4.11): an open end other than a cylinder member's wall running on past a
-  convex end plane parallel to its axis, a sphere wall that is no bridged corner, a bridged corner in an open chain,
-  a ball that touches or meets a corner sphere, a chain whose selection leaves out a member or adds another edge, a convex member, a base or wall whose material lies outside it, a cone or
-  torus wall, a cylinder whose axis passes through the sphere's centre, a member of half a turn or more, and a chain
-  whose ball would roll past a member's wall onto a face no selected edge borders (the member vanishes). SR1, SR3,
-  SR5.
+  convex end plane parallel to its axis, a sphere wall that is no bridged corner, a bridged corner in an open chain, a
+  ball that touches or meets a corner sphere, a chain whose selection leaves out a member or adds another edge, a
+  convex member, a base or wall whose material lies outside it, a cone or torus wall, a cylinder whose axis passes
+  through the sphere's centre, a member of half a turn or more, and a chain whose ball would roll past a member's wall
+  onto a face no selected edge borders (the member vanishes). SR1, SR3, SR5.
 - **A rim with a face that is not retained,** or whose edge is a chord chain
   because retention §10 declined it. SR1.
 
@@ -9007,34 +9007,35 @@ with the closed form ("the arc's end azimuths do not follow their planes"), each
 does not lie on one side of its plane"). A plane whose chain along an end plane ends before the setback point refuses
 SR4 ("the blend consumes the plane beside the arc"), and one that cannot be told apart from it SR5.
 
-**R8 refusals.** A sphere chain (§4.11) refuses, past the tag-only junction search, with these texts:
-"a sphere chain is filleted only in a selection of sphere-chain edges" (another edge selected), "a selected edge ends
-at a tangent junction on the sphere at … whose continuing edge is not selected", Part M's "the tangent chain branches
-at …" and "the junction at … is nearly tangent and the tags cannot decide it", "the sphere chain's edges do not share
-one sphere face", "a sphere chain whose sphere's material lies outside it is not built", "a sphere chain wall whose
-material lies outside it, or that is not a plane, sphere or cylinder, is not built", "a convex sphere chain is not
-built", "a sphere-sphere member of a sphere chain is not built" (a sphere wall that is no bridged corner), at a
-bridged corner "a sphere chain that buries a corner sphere is built only when it closes", "the sphere chain's corner
-sphere centred at … does not touch a flat tangent to both of its cylinders" (also an undecided seam direction or a
-cap angle of π or more at the pole), "the sphere chain's flat at … borders more than one member", "the sphere
-chain's ball of radius … touches the corner sphere at …, which is built only above radius …" (`d_P` not above zero)
-and "the sphere chain's flat member at … is too short at radius … to build" (`d_P` in the sliver band), "the sphere
-chain's held edge does not lie on its two faces at …" (SR6), "an end of a sphere chain is built only where a cylinder member's wall continues past a convex end
-plane parallel to its axis", at an open end the corner texts "an edge end is not a corner of exactly three faces",
-"a chain end's base or wall turn at the corner is undecided" and "an end face's turn at the chain's corner is
-undecided", "the sphere chain's blend meets its end plane at a grazing angle" (an end column's root, transversality
-or a degenerate end quad), "member … of the sphere chain vanishes at radius …: the ball rolls past its wall onto a
-face no selected edge borders", and from `spherepipe` "a sphere chain's cylinder whose axis passes through the
-sphere's centre is not built", "the sphere chain cannot decide which side of the cylinder's axis foot member … lies
-on", "a sphere chain member that spans half a turn or more about its axis is not built", "the sphere chain's junction
-at … has no decided ball", "the sphere chain's member … cell at station … folds: the pipe is not regular there" (and
-its siblings), "the sphere chain needs more than … rows" and "… stations in member …", each `ErrUnsupported`; "no ball
-of radius … touches the sphere and the wall of member …" is `ErrDegenerate` (SR3). The rewrite refuses, at a bridged corner
-before it cuts, "the sphere chain's ball meets the corner sphere at …" (`ClearOf`), "the sphere chain cannot decide
-that its ball buries the corner sphere at …" and the "touches the corner sphere" text above for a cap the ball does
-not bury, then "the sphere chain's window on face … leaves no margin", "another face of the body comes within the sphere chain's reach", "the
-sphere chain's band on face … folds" and "the sphere chain's band area on face … has no decided enclosure" (SR5), and
-the strip clearance and audit with SR7's texts.
+**R8 refusals.** A sphere chain (§4.11) refuses, past the tag-only junction search, with these texts: "a sphere chain
+is filleted only in a selection of sphere-chain edges" (another edge selected), "a selected edge ends at a tangent
+junction on the sphere at … whose continuing edge is not selected", Part M's "the tangent chain branches at …" and
+"the junction at … is nearly tangent and the tags cannot decide it", "the sphere chain's edges do not share one sphere
+face", "a sphere chain whose sphere's material lies outside it is not built", "a sphere chain wall whose material lies
+outside it, or that is not a plane, sphere or cylinder, is not built", "a convex sphere chain is not built", "a
+sphere-sphere member of a sphere chain is not built" (a sphere wall that is no bridged corner), at a bridged corner "a
+sphere chain that buries a corner sphere is built only when it closes", "the sphere chain's corner sphere centred at …
+does not touch a flat tangent to both of its cylinders" (also an undecided seam direction or a cap angle of π or more
+at the pole), "the sphere chain's flat at … borders more than one member", "the sphere chain's ball of radius …
+touches the corner sphere at …, which is built only above radius …" (`d_P` not above zero) and "the sphere chain's
+flat member at … is too short at radius … to build" (`d_P` in the sliver band), "the sphere chain's held edge does not
+lie on its two faces at …" (SR6), "an end of a sphere chain is built only where a cylinder member's wall continues
+past a convex end plane parallel to its axis", at an open end the corner texts "an edge end is not a corner of exactly
+three faces", "a chain end's base or wall turn at the corner is undecided" and "an end face's turn at the chain's
+corner is undecided", "the sphere chain's blend meets its end plane at a grazing angle" (an end column's root,
+transversality or a degenerate end quad), "member … of the sphere chain vanishes at radius …: the ball rolls past its
+wall onto a face no selected edge borders", and from `spherepipe` "a sphere chain's cylinder whose axis passes through
+the sphere's centre is not built", "the sphere chain cannot decide which side of the cylinder's axis foot member …
+lies on", "a sphere chain member that spans half a turn or more about its axis is not built", "the sphere chain's
+junction at … has no decided ball", "the sphere chain's member … cell at station … folds: the pipe is not regular
+there" (and its siblings), "the sphere chain needs more than … rows" and "… stations in member …", each
+`ErrUnsupported`; "no ball of radius … touches the sphere and the wall of member …" is `ErrDegenerate` (SR3). The
+rewrite refuses, at a bridged corner before it cuts, "the sphere chain's ball meets the corner sphere at …"
+(`ClearOf`), "the sphere chain cannot decide that its ball buries the corner sphere at …" and the "touches the corner
+sphere" text above for a cap the ball does not bury, then "the sphere chain's window on face … leaves no margin",
+"another face of the body comes within the sphere chain's reach", "the sphere chain's band on face … folds" and "the
+sphere chain's band area on face … has no decided enclosure" (SR5), and the strip clearance and audit with SR7's
+texts.
 
 **R6a cylinder-end refusals.** An end on a retained cylinder (§4.6) refuses `ErrUnsupported` with "a cylinder end face
 that states a displacement is not built" (a departure or displacement), "a cylinder end face whose material lies
