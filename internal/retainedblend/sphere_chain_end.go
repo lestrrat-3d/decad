@@ -341,7 +341,7 @@ func (r *chainRewrite) readSphereEndCut(i int, f float64) (*endCut, error) {
 		return nil, err
 	}
 	onEdge := map[int]bool{}
-	for _, v := range ch.members[k].held {
+	for _, v := range r.oldHeld(k) {
 		onEdge[v] = true
 	}
 	walked := false

@@ -59,8 +59,8 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 	plan := &chainWindows{walls: make([]*chainWindow, n), wallRings: make([][]ringPt, n), wallOff: make([]int, n),
 		wallCorners: make([][]cornerAt, n), replaced: map[int]bool{}, wallFaces: map[int]bool{},
 		endFaces: map[int]bool{}}
-	for _, m := range ch.members {
-		for _, v := range m.held {
+	for k, m := range ch.members {
+		for _, v := range r.oldHeld(k) {
 			plan.replaced[v] = true
 		}
 		plan.wallFaces[r.faceIndex[m.wall]] = true
@@ -255,7 +255,7 @@ func (r *chainRewrite) baseWindow(plan *chainWindows, f, shift float64) error {
 	gamma := r.rho * windowMargin * f / R
 	M := len(plan.stations)
 	win := &chainWindow{face: r.faceIndex[ch.base], closed: ch.closed, ends: [2]int{-1, -1}, centre: S}
-	edges, ok := r.edgeCurves(0)
+	edges, ok := r.edgeCurves()
 	if !ok {
 		return errWindow(win.face)
 	}
@@ -331,8 +331,8 @@ func (r *chainRewrite) baseWindow(plan *chainWindows, f, shift float64) error {
 	}
 	grow := 4 * r.rho * windowMargin * f
 	extra := slices.Clone(inner)
-	for _, m := range ch.members {
-		for _, v := range m.held {
+	for k := range ch.members {
+		for _, v := range r.oldHeld(k) {
 			extra = append(extra, r.verts[v])
 		}
 	}
@@ -495,7 +495,7 @@ func (r *chainRewrite) wallWindow(plan *chainWindows, k int, f, shift float64) e
 		return err
 	}
 	extra := slices.Clone(inner)
-	for _, v := range m.held {
+	for _, v := range r.oldHeld(k) {
 		extra = append(extra, r.verts[v])
 	}
 	grow := 4 * margin
@@ -550,49 +550,30 @@ func (r *chainRewrite) sidePieces(a, b cornerAt) []marginPiece {
 	return out
 }
 
-// edgeCurves are the members' edge pieces for contact row j (0 on the base, m on a wall), each reparametrized so
-// that its junction vertices fall at its junction stations and, at an open end, the corner V_e at the row's root
-// on the end plane (spherepipe.Member.Edge).
-func (r *chainRewrite) edgeCurves(which int) ([]spherepipe.Curve, bool) {
-	ch := r.ch
-	n := len(ch.members)
-	row := 0
-	if which == 1 {
-		row = len(r.rows) - 1
+// edgeCurves are the members' base pieces of their old boundaries, each with its junction vertices at its junction
+// stations and, at an open end, the corner V_e at the row's root on the end plane (oldBoundaryOf).
+func (r *chainRewrite) edgeCurves() ([]spherepipe.Curve, bool) {
+	olds, ok := r.oldBoundaries()
+	if !ok {
+		return nil, false
 	}
-	out := make([]spherepipe.Curve, n)
-	for k, m := range ch.members {
-		s := r.strips[k]
-		var eu [2]intervaljet.Interval
-		var ok [2]bool
-		if s.start != nil {
-			eu[0], ok[0] = r.endEdgeParam(k, 0)
-		} else {
-			eu[0], ok[0] = r.edgeParam(k, (k+n-1)%n)
-		}
-		if s.end != nil {
-			eu[1], ok[1] = r.endEdgeParam(k, 1)
-		} else {
-			eu[1], ok[1] = r.edgeParam(k, k)
-		}
-		if !ok[0] || !ok[1] {
-			return nil, false
-		}
-		su0, su1 := s.rangeAt(row)
-		out[k] = m.pipe.Edge(eu[0], eu[1], su0, su1)
+	out := make([]spherepipe.Curve, len(olds))
+	for k, ob := range olds {
+		out[k] = ob.base
 	}
 	return out, true
 }
 
 // proveMargins proves that each side keeps its contact curve (row 0 on the base, row m on a wall: which) strictly
-// inside the window over the side's sector, the station range between its two corners, and the member's edge piece
-// over that range widened by a station cell (D6.2), else D7 row 21. The sector planes hold the float points of the
+// inside the window over the side's sector, the station range between its two corners, and the member's old
+// boundary (oldBoundaryOf) over that range widened by a station cell, the base piece on the base and each wall piece
+// on a wall (D6.2), else D7 row 21. The sector planes hold the float points of the
 // edge and the contact curve at their stations (E(u_k) and T1(u_k) on the base, T2(u_k) and the axis direction on a
 // wall), so each curve enters a sector within rounding of its corner's station; the edge's one-cell widening covers
 // that rounding. A closing end plane's side holds neither curve's piece: the end column's root on it ends both.
 func (r *chainRewrite) proveMargins(win *chainWindow, cs []cornerAt, which int) error {
 	ch := r.ch
-	edges, ok := r.edgeCurves(which)
+	olds, ok := r.oldBoundaries()
 	if !ok {
 		return errWindow(win.face)
 	}
@@ -623,8 +604,26 @@ func (r *chainRewrite) proveMargins(win *chainWindow, cs []cornerAt, which int) 
 			cell := (midpointOf(hi) - midpointOf(lo)) / float64(len(s.grid)-1)
 			e0 := intervaljet.Point(max(lo.Lo, intervaljet.Down(p.u0.Lo-cell)))
 			e1 := intervaljet.Point(min(hi.Hi, intervaljet.Up(p.u1.Hi+cell)))
-			if !inside(edges[p.k], side, e0, e1) {
+			if which == 0 {
+				if !inside(olds[p.k].base, side, e0, e1) {
+					return errWindow(win.face)
+				}
+				continue
+			}
+			// An empty widened range leaves no curve to check: refuse, as SideDistance does over it.
+			if e0.Lo > e1.Hi {
 				return errWindow(win.face)
+			}
+			// On a wall, each wall piece of the old boundary over its part of the widened range.
+			for _, wp := range olds[p.k].wall {
+				w0 := intervaljet.Point(max(e0.Lo, wp.u0.Lo))
+				w1 := intervaljet.Point(min(e1.Hi, wp.u1.Hi))
+				if w0.Lo > w1.Hi {
+					continue
+				}
+				if !inside(wp.curve, side, w0, w1) {
+					return errWindow(win.face)
+				}
 			}
 		}
 	}
