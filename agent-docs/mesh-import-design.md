@@ -246,6 +246,8 @@ encloses. The root adapter `mesh_body_mass.go` gates and caches; `internal/massm
 
 ## 16. Clearance
 
+Boundary distance for open or closed meshes with displacement bounds is specified in `agent-docs/mesh-surface-design.md`.
+
 `Clearance(ctx, other)` measures the least distance between the regions two closed meshes enclose. The root adapter
 `mesh_clearance.go` gates; `internal/pointquery` (`MeshClearance`, `tri_distance.go`) computes, and
 `internal/meshbody` (`ShellRepresentatives`) lists one vertex per shell.
