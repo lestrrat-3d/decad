@@ -22,10 +22,11 @@ import (
 //     rounding bound eW. The held W lies within β_W, the margin and eW of it, and the other root farther.
 //  3. t = n_G × n_F at W*, its length sin φ the sine between G and F, oriented toward q_k, which lies farther along
 //     t than its bound, eW and the margin.
-//  4. With k = 1/r_G + 1/R_F, the window L = (π/3)·c for c the run's farthest reach from W* bounds the arc length,
-//     L·k ≤ sin φ/4, σ = sin φ − L·k bounds sin φ below over the window, κ = k/σ bounds the curve's curvature, and
-//     the height h(s) ≤ s·h′ + κs²/2 from the exact corner, which lies on A, is negative on (0, L] for h′ = n_A·t
-//     plus its rounding: L < −2h′/κ.
+//  4. No run vertex lies above A, or behind W* along t, by more than its bound and eW (and the margin, above A).
+//     With k = 1/r_G + 1/R_F and c the run's farthest held vertex from W* plus its largest bound and eW, the window
+//     L = (π/3)·c bounds the arc length, L·k ≤ (sin φ − 2eN)/4, σ = sin φ − 2eN − L·k bounds sin φ below over the
+//     window, κ = k/σ bounds the curve's curvature, and the height h(s) ≤ s·h′ + κs²/2 from the exact corner, which
+//     lies on A, is negative on (0, L] for h′ = n_A·t plus its rounding: L < −2h′/κ.
 //  5. No facet of a face other than A, G and F comes within the run's reach of it (runClear).
 func (w *work) pastCornerTangent(a sphereArc, i, wv, aFace int, fG faceLoops, li int, margin float64) ([]int, bool) {
 	pe := a.perp[i]
@@ -133,19 +134,16 @@ func (w *work) pastCornerTangent(a sphereArc, i, wv, aFace int, fG faceLoops, li
 	if along < 0 {
 		t = t.Scale(-1)
 	}
-	// The tangent at the true corner lies within 2·eN/(sin φ − 2·eN) of t: slope bounds h′(0) from above.
-	slope := a.n.Dot(t) + 2*eN/(sinPhi-2*eN)
-
-	// The window: c bounds the distance from the true corner to every true point of the run, its vertices' and its
-	// edges' (each within the run's largest bound, which also bounds its facets' δ), and win = (π/3)·c. Within a ball
-	// of radius win about the corner the normals turn by at most win·k, so σ = sin φ − 2·eN − win·k ≥ 3/4 of its value
-	// at the corner bounds sin φ below, κ = k/σ bounds the curve's curvature, κc ≤ 1/3, and the arc length to a point
-	// of the run is at most (2/κ)·asin(κc/2) ≤ win. A run vertex decided above A refutes the run.
+	// The window: c bounds the distance from the true corner to the true point of every run vertex, and
+	// win = (π/3)·c. Within a ball of radius win about the corner the normals turn by at most win·k, so
+	// σ = sin φ − 2·eN − win·k ≥ 3/4 of its value at the corner bounds sin φ below, κ = k/σ bounds the curve's
+	// curvature, κc ≤ 1/3, and the arc length to a point of the run is at most (2/κ)·asin(κc/2) ≤ win. A run vertex
+	// decided above A, or behind the corner along t, refutes the run.
 	reach, far := 0.0, 0.0
 	for _, x := range run {
 		reach = max(reach, w.beta[x])
 		far = max(far, w.verts[x].Sub(wStar).Len())
-		if a.height(w.verts[x]) > w.beta[x]+margin {
+		if a.height(w.verts[x]) > w.beta[x]+margin || t.Dot(w.verts[x].Sub(wStar)) < -(w.beta[x]+eW) {
 			return nil, false
 		}
 	}
@@ -155,6 +153,9 @@ func (w *work) pastCornerTangent(a sphereArc, i, wv, aFace int, fG faceLoops, li
 		return nil, false
 	}
 	kappa := kappa0 / (sinPhi - 2*eN - win*kappa0)
+	// The tangent at the true corner lies within 2·eN/(sin φ − 2·eN) of t, which the window test has made positive:
+	// slope bounds h′(0) from above.
+	slope := a.n.Dot(t) + 2*eN/(sinPhi-2*eN)
 	// h(s) ≤ s·slope + κs²/2 is negative on (0, win] exactly when win < −2·slope/κ, which also needs slope < 0.
 	if !(win < -2*slope/kappa) {
 		return nil, false

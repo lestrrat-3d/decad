@@ -9006,7 +9006,8 @@ vertex of the corner `W`, and its height then says nothing about which way `G`'s
    from it.
 3. The tangent of `G ∩ F` at `W*` is `t = n_G × n_F / sin φ`, with `φ` the angle between `G` and `F`. It is oriented
    toward `q_k`, which must lie farther along `t` than its bound, `e_W` and the margin.
-4. No run vertex lies above the plane by more than its bound and the margin. With `k = 1/r_G + 1/R_F`, let `c` be
+4. No run vertex lies above the plane by more than its bound and the margin, or behind `W*` along `t` by more than
+   its bound and `e_W`. With `k = 1/r_G + 1/R_F`, let `c` be
    the run's farthest held vertex from `W*` plus the run's largest bound and `e_W`, and let the window be
    `L = (π/3)·c`. `L·k` must not exceed a quarter of `sin φ − 2e_N`, with `e_N` the normals' rounding. Then
    `σ = sin φ − 2e_N − L·k` bounds the sine below over the window, and `κ = k/σ` bounds the curvature of `G ∩ F`
@@ -9019,7 +9020,8 @@ The cap's reach check (`perpEndChecks`) takes the run as below the plane. The ar
 
 - *The faces are exact, and the held vertices only select or refute.* `A`, `G` and `F` are retained exact records,
   so the direction and the curvature bound are facts about them. The held `W` picks the root and `q_k` picks the
-  branch. Steps 2 to 5 can only refuse, so no held position admits anything by being close.
+  branch. Steps 2 to 5 can only refuse. The window in step 4 is sized from held positions, and that is sound because
+  each enters with its proven bound added, never as evidence by being close.
 - *The corner.* The past-corner end already reads the held `W` as the corner `A ∩ G ∩ F`: it builds the seam `W–P_A`
   on `L′`. The rule adds no new reliance on `W`'s correspondence, and step 2 refutes a held `W` that is not near a
   well-separated root. The true corner lies on `A`, so `h = 0` there, and within `e_W` of `W*`. Moving it by `e_W`
@@ -9028,12 +9030,15 @@ The cap's reach check (`perpEndChecks`) takes the run as below the plane. The ar
   gradient of `G`'s distance along `F` (length `sin φ`) therefore keeps its direction within 30°, so `G ∩ F` in the
   ball is a single arc through the corner, a graph over that direction.
 - *The run follows that arc.* Each run vertex uses only `G` and `F`, so it stands for a point of the result's edge
-  between them, its exact crossing within its bound (the end correspondence of faceted-vertex-bounds §2, and §3.2).
-  Step 5 shows that no later face cuts that edge between `W` and `q_k`. The true edge from the corner to `q_k`'s
-  point therefore stays within the run's bounds of the held run (§3.5), so it stays inside the ball, where it can
-  only be the one arc. A run that takes `G`'s boundary the long way round a closed `G ∩ F` leaves the ball and
-  refuses at step 4. `q_k` lies farther along `t` than its bounds, so the edge is the half of the arc that leaves the
-  corner along `t`.
+  between them within its bound, and each held run edge stands for the true arc of that edge between its two end
+  points, in order. On a Boolean result that is the rim claim of faceted-vertex-bounds §3.2 with the two-sided facet
+  claim of §3.5; on an analytic mesh it is the edge's chord placement. Step 5 shows that no later face cuts that edge
+  between `W` and `q_k`. So the true edge runs from the corner through the run vertices' points to `q_k`'s point,
+  each within `c` of the corner. Schur's chord bound puts the chord at arc length `L` at no less than about `1.04c`,
+  so the true edge is shorter than `L`. It cannot go the long way round a closed `G ∩ F`, and a run that tries
+  leaves the ball and refuses at step 4. It cannot leave the corner along `−t` either, because it must reach
+  `q_k`'s point, which lies farther along `t` than its bounds. It is therefore the half of the one arc that leaves
+  the corner along `t`. A held run vertex behind the corner along `t` refutes this and refuses at step 4.
 - *The curvature bound.* On a curve lying in two surfaces, the curvature vector is normal to the tangent and has
   components equal to the two normal curvatures, at most `1/r_G` and `1/R_F`, so its length is at most `k/sin φ`.
   Over the window that is at most `κ`. Then `κc ≤ 1/3`, and the arc length to any point of the run's true edge is at
