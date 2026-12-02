@@ -3225,6 +3225,8 @@
 14	0.01	TestFacetedPlacedFarFromOriginBoundHolds
 14	1.60	TestFacetedRetainedBlendOpenChain
 14	9.50	TestFacetedRetainedBlendSphereChainRefusals
+14	0.00	TestFacetedRetainedBlendSphereCornerBuild
+14	0.00	TestFacetedRetainedBlendSphereSkewBuild
 14	0.03	TestFeatureCommandsRefuseRetiredBodiesFirst
 14	0.07	TestFeatureCommandsReturnCancellationByIdentity
 14	20.61	TestFilletBandCutBoundRepeats
