@@ -3226,7 +3226,10 @@
 14	1.60	TestFacetedRetainedBlendOpenChain
 14	9.50	TestFacetedRetainedBlendSphereChainRefusals
 14	0.00	TestFacetedRetainedBlendSphereCornerBuild
+14	0.00	TestFacetedRetainedBlendSphereCornerRefusals
+14	0.00	TestFacetedRetainedBlendSphereCornerUpperLimit
 14	0.00	TestFacetedRetainedBlendSphereSkewBuild
+14	0.00	TestFacetedRetainedBlendSphereSkewUpperLimit
 14	0.03	TestFeatureCommandsRefuseRetiredBodiesFirst
 14	0.07	TestFeatureCommandsReturnCancellationByIdentity
 14	20.61	TestFilletBandCutBoundRepeats
@@ -3319,7 +3322,9 @@
 14	0.00	TestShellCupSeparatesComputedOpenAndExactFloorBounds
 14	0.01	TestShellCupTessellateCylinder
 14	0.00	TestSideMethodsLastCallWins
+14	0.00	TestSphereChainOracleCapArea
 14	0.16	TestSphereChainOracleDivergence
+14	0.00	TestSphereChainOracleFirstEntry
 14	0.00	TestSphereChainOracleRingSector
 14	0.00	TestSphereChainOracleZoneArea
 14	0.01	TestStackedOpposedInterfacePockets
