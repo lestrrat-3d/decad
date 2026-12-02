@@ -63,6 +63,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `agent-docs/multibody-dynamics-design.md` | N-body dynamics, islands, `Timeline`, and as parts the system map, rigid response, mass readings, contact geometry and the two-body sweep. |
 | `agent-docs/planar-convex-filter-design.md` | Float pre-test of the §9.2 convexity certificate: error bound, range guard, poll count. |
 | `agent-docs/step-export-design.md` | Export package entry points and the AP214 faceted writer contract. |
+| `agent-docs/mesh-surface-design.md` | `MeshSurface`: boundary distance between open or closed meshes, point and point-set distance, threshold proof and rigid transforms, with displacement bounds charged. |
 
 ### User guides
 

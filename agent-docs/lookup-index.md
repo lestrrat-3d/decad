@@ -56,8 +56,8 @@ Design documents, user guides, seam and records, mass properties and free-form c
 
 A, AddBody, Body, BooleanError, Chamfer, Clearance, Coil, Container, CurveSegment, Cut, Digest, Do, Document
 EdgeQuery, Emboss, ErrCrossContainer, ErrUnrecordableProfile, Extend, FaceQuery, Fillet, Hole, Intersect, Loft
-LoftFromPoint, MassProperties, MeasureProfile, MotionReport, P, PairDigest, Path, Point2, Regions, RunSteps
-SecondMoments, Section, SectionOutline, Shell, Split, Sweep, TExact, Timeline, Trim, Union, Verify
+LoftFromPoint, MassProperties, MeasureProfile, MeshSurface, MotionReport, P, PairDigest, Path, Point2, Regions
+RunSteps, SecondMoments, Section, SectionOutline, Shell, Split, Sweep, TExact, Timeline, Trim, Union, Verify
 VerifyJointBox, VerifyLinkage, VerifyMotion, WebPath, WithTolerance
 
 ## agent-docs/layout/features.md
