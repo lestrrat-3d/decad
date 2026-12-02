@@ -62,10 +62,10 @@ func outward(lo, hi float64) Interval {
 func Point(x float64) Interval { return Interval{x, x} }
 
 // Add is a + b.
-func (a Interval) Add(b Interval) Interval { return Interval{Down(a.Lo + b.Lo), Up(a.Hi + b.Hi)} }
+func (a Interval) Add(b Interval) Interval { return outward(a.Lo+b.Lo, a.Hi+b.Hi) }
 
 // Sub is a − b.
-func (a Interval) Sub(b Interval) Interval { return Interval{Down(a.Lo - b.Hi), Up(a.Hi - b.Lo)} }
+func (a Interval) Sub(b Interval) Interval { return outward(a.Lo-b.Hi, a.Hi-b.Lo) }
 
 // Neg is −a.
 func (a Interval) Neg() Interval { return Interval{-a.Hi, -a.Lo} }
