@@ -560,7 +560,7 @@ func bridgeBaseAnchor(sphere spherepipe.Base, c spherepipe.Corner, canal spherep
 	if !ok {
 		return r3.Vec{}, 0, false
 	}
-	sigma, ok := firstRootSide(sphere, c, canal.Dir, seam)
+	sigma, ok := firstRootSide(sphere, c, canal.Dir, seam, slack)
 	if !ok {
 		return r3.Vec{}, 0, false
 	}
@@ -611,11 +611,13 @@ func bridgeBaseAnchor(sphere spherepipe.Base, c spherepipe.Corner, canal spherep
 // midpoint on the line from C2 toward S_Π, and turning from P toward û the first root comes before that midpoint.
 // Turning about n̂ × û, that root is S_Π + t·e1 + σ·w·e2 with σ the sign of â·(n̂ × û), because e1 × e2 = â. With
 // û ∝ ĝ × n̂ signed so that û·ĝ′ < 0 (ĝ′ the other seam's direction), n̂ × û = ±ĝ, and ĝ is ±â, so |â·(n̂ × û)| is
-// one to rounding. It is false when the pole lies within its bound of the base, or when û's sign or σ is undecided
-// by more than bridgeAngleTol; capAngleDecided has already refused a chain whose û are undecided.
-func firstRootSide(sphere spherepipe.Base, c spherepipe.Corner, axis r3.Vec, seam int) (float64, bool) {
+// one to rounding. It is false when the pole lies within its bound plus 4·slack of the base (the slack covers the
+// rounding of the float distance), when |û·ĝ′| is at most bridgeAngleTol, or when |â·(n̂ × û)| is at most one half;
+// capAngleDecided has already refused a chain whose û are undecided.
+func firstRootSide(sphere spherepipe.Base, c spherepipe.Corner, axis r3.Vec, seam int, slack float64) (float64, bool) {
 	pole, bound := c.Pole()
-	if !(pole.Sub(sphere.Centre).Len()-sphere.Radius > bound) {
+	band := proofbound.AbsSumUpper(bound, proofbound.ProductUpper(4, slack))
+	if !(pole.Sub(sphere.Centre).Len()-sphere.Radius > band) {
 		return 0, false
 	}
 	n, ok0 := c.Normal.Normalize()
