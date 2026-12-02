@@ -22,7 +22,7 @@ import (
 //     rounding bound eW. The held W lies within β_W, the margin and eW of it, and the other root farther.
 //  3. t = n_G × n_F at W*, its length sin φ the sine between G and F, oriented toward q_k, which lies farther along
 //     t than its bound, eW and the margin.
-//  4. With k = 1/r_G + 1/R_F, the window L = (π/3)·c for the chord c to q_k's point bounds the arc length to it,
+//  4. With k = 1/r_G + 1/R_F, the window L = (π/3)·c for c the run's farthest reach from W* bounds the arc length,
 //     L·k ≤ sin φ/4, σ = sin φ − L·k bounds sin φ below over the window, κ = k/σ bounds the curve's curvature, and
 //     the height h(s) ≤ s·h′ + κs²/2 from the exact corner, which lies on A, is negative on (0, L] for h′ = n_A·t
 //     plus its rounding: L < −2h′/κ.
@@ -100,8 +100,12 @@ func (w *work) pastCornerTangent(a sphereArc, i, wv, aFace int, fG faceLoops, li
 	}
 	scale := a.scale + cF.Len() + rF + pe.g0.Len() + pe.rG + math.Abs(sNear)
 	// disc = R_F·|a·n_F(W*)|: the root moves by the line's and the sphere's rounding over that sine. L′ is a generator
-	// of G in A up to the axis' tilt eps, which moves its points by at most 2·eps·(|s| + r_G) at s along it.
-	eW := (pe.eV + 2*pe.eps*(math.Abs(sNear)+pe.rG) + 64*ulp*scale) * (1 + 2*scale/disc)
+	// of G in A up to the axis' tilt eps: L′ leaves A by eps·|s| at s along it, and reaching A ∩ G from there along G
+	// moves a point by that over the sine √(r_G² − z_G²)/r_G at which A cuts G. V's own tilt charge in eV is taken
+	// again with the same factor.
+	tiltAmp := pe.rG / math.Sqrt((pe.rG-math.Abs(pe.zG))*(pe.rG+math.Abs(pe.zG)))
+	tilt := 2 * pe.eps * (math.Abs(sNear) + 2*pe.rG) * tiltAmp
+	eW := (pe.eV + tilt + 64*ulp*scale) * (1 + 2*scale/disc)
 	wStar := v0.Add(ax.Scale(sNear))
 	betaW := w.beta[wv]
 	if !(wStar.Sub(held).Len() <= betaW+margin+eW) || !(math.Abs(sFar-sNear) > 2*(betaW+margin+eW)) {
@@ -132,11 +136,20 @@ func (w *work) pastCornerTangent(a sphereArc, i, wv, aFace int, fG faceLoops, li
 	// The tangent at the true corner lies within 2·eN/(sin φ − 2·eN) of t: slope bounds h′(0) from above.
 	slope := a.n.Dot(t) + 2*eN/(sinPhi-2*eN)
 
-	// The window: the chord c from the true corner to q_k's point, and win = (π/3)·c. Within a ball of radius win about
-	// the corner the normals turn by at most win·k, so σ = sin φ − 2·eN − win·k ≥ 3/4 of its value at the corner bounds
-	// sin φ below, κ = k/σ bounds the curve's curvature, κc ≤ 1/3, and the arc length to q_k's point is at most
-	// (2/κ)·asin(κc/2) ≤ win.
-	c := pq.Len() + eW + w.beta[qk]
+	// The window: c bounds the distance from the true corner to every true point of the run, its vertices' and its
+	// edges' (each within the run's largest bound, which also bounds its facets' δ), and win = (π/3)·c. Within a ball
+	// of radius win about the corner the normals turn by at most win·k, so σ = sin φ − 2·eN − win·k ≥ 3/4 of its value
+	// at the corner bounds sin φ below, κ = k/σ bounds the curve's curvature, κc ≤ 1/3, and the arc length to a point
+	// of the run is at most (2/κ)·asin(κc/2) ≤ win. A run vertex decided above A refutes the run.
+	reach, far := 0.0, 0.0
+	for _, x := range run {
+		reach = max(reach, w.beta[x])
+		far = max(far, w.verts[x].Sub(wStar).Len())
+		if a.height(w.verts[x]) > w.beta[x]+margin {
+			return nil, false
+		}
+	}
+	c := far + reach + eW
 	win := math.Pi / 3 * c
 	if !(win*kappa0 <= (sinPhi-2*eN)/4) {
 		return nil, false
