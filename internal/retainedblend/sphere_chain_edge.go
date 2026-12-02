@@ -2,6 +2,7 @@ package retainedblend
 
 import (
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -31,11 +32,20 @@ type wallPiece struct {
 // corner V_e (edgeParam, endEdgeParam), and the wall is one piece of the same edge over the member's range at the
 // wall's contact row (the two ranges differ only at an open end's column, whose row's root on the end plane moves
 // with the row).
+//
+// A bridged corner changes two members (D4.2). The bridged member's base piece is its sphere-sphere edge, the small
+// circle from V_a to V_b on the base and the corner sphere (bridgeBoundary), and its wall has no piece: the flat
+// corner takes a closed form (areas). A canal member next to a bridge starts, or ends, its edge piece at the base
+// anchor V (edgeParam), and its wall pieces run along the seam arc from the junction to V on the corner sphere's
+// circle, then along the edge, then along the next corner's seam arc.
 func (r *chainRewrite) oldBoundaryOf(k int) (oldBoundary, error) {
 	ch := r.ch
 	n := len(ch.members)
 	m := ch.members[k]
 	s := r.strips[k]
+	if m.bridge != nil {
+		return r.bridgeBoundary(k)
+	}
 	var eu [2]intervaljet.Interval
 	var ok [2]bool
 	if s.start != nil {
@@ -53,10 +63,17 @@ func (r *chainRewrite) oldBoundaryOf(k int) (oldBoundary, error) {
 	}
 	b0, b1 := s.rangeAt(0)
 	w0, w1 := s.rangeAt(len(r.rows) - 1)
-	return oldBoundary{
+	ob := oldBoundary{
 		base: m.pipe.Edge(eu[0], eu[1], b0, b1),
 		wall: []wallPiece{{curve: m.pipe.Edge(eu[0], eu[1], w0, w1), u0: w0, u1: w1}},
-	}, nil
+	}
+	if ch.closed {
+		// A bridged neighbour splits the wall piece (D4.2): the seam arc, the edge and the next corner's seam arc.
+		if pieces, ok := r.canalWallPieces(k, eu, w0, w1); ok {
+			ob.wall = pieces
+		}
+	}
+	return ob, nil
 }
 
 // oldBoundaries builds every member's old boundary, false when any member's cannot be built.
@@ -72,9 +89,21 @@ func (r *chainRewrite) oldBoundaries() ([]oldBoundary, bool) {
 	return out, true
 }
 
-// oldHeld lists the held vertices of member k's old boundary: its edge's held chain.
+// oldHeld lists the held vertices of member k's old boundary: its edge's held chain, and for a canal member next to
+// a bridged corner the held seam arc from the corner's pole to its base anchor.
 func (r *chainRewrite) oldHeld(k int) []int {
-	return r.ch.members[k].held
+	ch := r.ch
+	held := ch.members[k].held
+	if !ch.closed || ch.members[k].bridge != nil {
+		return held
+	}
+	n := len(ch.members)
+	for _, jk := range []int{(k + n - 1) % n, k} {
+		if seam := ch.seams[jk]; seam.bridge {
+			held = append(slices.Clone(held), seam.arc...)
+		}
+	}
+	return held
 }
 
 // edgeParam encloses member k's own station parameter at junction jk's edge vertex E_J, where the seam meets the
@@ -98,6 +127,11 @@ func (r *chainRewrite) edgeParam(k, jk int) (intervaljet.Interval, bool) {
 	ch := r.ch
 	n := len(ch.members)
 	seam := ch.seams[jk]
+	if seam.bridge {
+		// A bridged corner's junction stores its base anchor V (bridgeJunction): the seam line's root nearest the
+		// pole is not V.
+		return r.bridgeEdgeParam(k, jk)
+	}
 	held := r.verts[seam.vertex]
 	q := seam.g0.Sub(ch.sphere.Centre)
 	b := q.Dot(seam.dir)
@@ -175,25 +209,39 @@ func (r *chainRewrite) lineRootParam(k int, g, hat ivec, gap float64, e, held, c
 		}
 		axisPoint = ch.sphere.Centre
 	}
+	out, ok := turnedParam(m.pipe, e, axisPoint, axis, shift)
+	if !ok {
+		return intervaljet.Interval{}, 0, false
+	}
+	return out, full.Hi, true
+}
+
+// turnedParam encloses member pipe's station parameter of every point within shift of the float point e, measured
+// normal to the member's axis (through axisPoint along the unit axis): Param(e) widened by the angle the displacement
+// can turn about the axis. Points shift apart and at least ρ = dist(e, axis) − shift from the axis turn by at most
+// 2·asin(shift/(2ρ)) ≤ shift/(ρ·√(1 − (shift/(2ρ))²)), and |du| ≤ |dθ| while |u| ≤ 1. ok is false when ρ ≤ 0 or the
+// enclosure reaches |u| = 1.
+func turnedParam(pipe spherepipe.Member, e, axisPoint r3.Vec, axis ivec, shift float64) (intervaljet.Interval, bool) {
+	ev := ivecOf(e)
 	dist, ok3 := ev.sub(ivecOf(axisPoint)).offAxis(axis)
 	rho := intervaljet.Down(dist.Lo - shift)
-	u := m.pipe.Param(e)
+	u := pipe.Param(e)
 	if !ok3 || !(rho > 0) || !u.FiniteOrdered() {
-		return intervaljet.Interval{}, 0, false
+		return intervaljet.Interval{}, false
 	}
 	half, ok4 := intervaljet.Point(shift).Div(intervaljet.Point(rho).Add(intervaljet.Point(rho)))
 	// cosHalf² = 1 − (Δ/(2ρ))², the cosine of the largest half-turn.
 	cosHalf2 := intervaljet.Point(1).Sub(intervaljet.Point(half.Hi).Sq())
 	if !ok4 || !(cosHalf2.Lo > 0) {
-		return intervaljet.Interval{}, 0, false
+		return intervaljet.Interval{}, false
 	}
 	cosHalf, _ := cosHalf2.Sqrt()
 	wd := intervaljet.Up(shift / intervaljet.Point(rho).Mul(cosHalf).Lo)
 	out := intervaljet.Interval{Lo: intervaljet.Down(u.Lo - wd), Hi: intervaljet.Up(u.Hi + wd)}
 	if !out.FiniteOrdered() || !(out.Lo > -1 && out.Hi < 1) {
-		return intervaljet.Interval{}, 0, false
+		return intervaljet.Interval{}, false
 	}
-	return out, full.Hi, true
+	return out, true
 }
 
 // ivec is a vector of intervals: edgeParam's enclosures of tag-exact points and directions.
