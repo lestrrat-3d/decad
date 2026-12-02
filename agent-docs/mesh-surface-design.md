@@ -358,6 +358,10 @@ and record the result per guard in the PR description.
 | `TestRotatedLeavesClearanceFastPath` | `TestTransformedLargeCoordinates` | Same geometry (cube at 50000, π/4): `SurfaceFartherThan` equals brute force and returns true at 0.5 and 1, false at 5. |
 | `mounts_test.go` (6 tests) | Stays in the gallery | Retargeted in Task 23. |
 
+For `TestMeshSurfaceTubeGaps`, the plain build uses chord 0.02 and checks distance in both orders. The race build uses
+chord 0.03, checks threshold proofs in both orders, and omits reverse distance checks. For the bore and material cases,
+the race lower threshold accounts for both mesh bounds and is at least 0.38 mm; a 0.35 mm gap must fail it.
+
 New decad-only tests:
 
 - `surface_simplex_test.go`: closed forms for every K2 kind pair (point–point, point–segment interior/end,
@@ -376,7 +380,8 @@ New decad-only tests:
 - `apitest/mesh_surface_test.go`: `TestMeshSurfaceBounds` (S5: `Min`/`Max` equal the tessellated tube's corner box,
   `Bound` equals `Mesh.Bound()`); `TestMeshSurfaceTransformedTube` (base tube turned 30° about X through the origin,
   then translated by (5, 0, 0): `Bound()` is at least the source bound, and `DistanceToPoint` at the posed images of
-  the three `TestMeshSurfaceTubePointDistance` points has a `Distance` enclosing 1.5, 1 and 1);
+  the three `TestMeshSurfaceTubePointDistance` points has a `Distance` enclosing 1.5, 1 and 1, allowing `1e-14` mm
+  for rounding the transformed query point);
   `TestMeshSurfaceOpenMeshRefusedByClearance` (an open square strictly inside a closed cube, both through
   `NewMeshBody`: `MeshBody.Clearance` satisfies `errors.Is(err, decad.ErrNotSolid)`, while `MeshSurface.Distance`
   reads a positive `Lower()`); `TestMeshSurfaceDegenerateTriangle` (the `TestDegenerateTriangleHasFiniteGap` row);

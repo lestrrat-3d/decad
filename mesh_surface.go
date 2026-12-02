@@ -130,7 +130,7 @@ func (s *MeshSurface) Distance(ctx context.Context, other *MeshSurface) (MeshSur
 // ProveFartherThan reports whether the surfaces are proven farther apart than
 // distance: whether the exact distance between triangle sets exceeds distance
 // plus both bounds. It decides exactly and stops at the first pair within that
-// limit. False is inconclusive: it proves neither proximity, contact, nor
+// limit, so it is cheaper than Distance. False is inconclusive: it proves neither proximity, contact, nor
 // interference. distance must be a Length (ErrUnitKind), finite (ErrNotFinite)
 // and not negative (ErrNegativeMagnitude). Other errors follow Distance.
 func (s *MeshSurface) ProveFartherThan(ctx context.Context, other *MeshSurface, distance units.Value) (bool, error) {
@@ -174,11 +174,16 @@ func (s *MeshSurface) LeastDistanceToPoints(ctx context.Context, points []r3.Vec
 
 // MeshSurfaceDistance is a boundary distance read by a MeshSurface query.
 type MeshSurfaceDistance struct {
-	// Distance encloses the surface distance, with displacement and rounding charged.
+	// Distance encloses the distance between the surfaces: the triangle-set
+	// distance widened by both displacement bounds (one bound for a point query)
+	// and its rounding.
 	Distance Measurement
-	// MeshDistance is the exact triangle-set distance, with its rounding bound.
+	// MeshDistance is the exact distance between triangle sets, or from the point
+	// to the triangle set, published as the nearest float with its rounding as the bound.
 	MeshDistance Measurement
-	// A and B attain MeshDistance, rounded from exact triangle-set or query points.
+	// A and B attain MeshDistance in millimetres, rounded from exact points: A on
+	// the receiver's triangles or the query point, B on the other's triangles.
+	// They are triangle-set points, not surface points.
 	A, B r3.Vec
 	// OffSurface is how far A or B can lie from its exact point: rounding alone.
 	OffSurface units.Value
