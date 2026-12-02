@@ -1,4 +1,4 @@
-name: Measure mesh surface tube test
+name: Measure mesh surface tube race test
 on:
   push:
     branches: [test-mesh-surface-plain-ci]
@@ -17,5 +17,5 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version-file: go.mod
-      - name: Measure plain test on one core
-        run: GOMAXPROCS=1 go test -p 1 -parallel 1 -count=1 -v -run '^TestMeshSurfaceTubeGaps$' ./apitest/
+      - name: Measure race test on one core
+        run: GOMAXPROCS=1 go test -race -p 1 -parallel 1 -count=1 -v -run '^TestMeshSurfaceTubeGaps$' ./apitest/
