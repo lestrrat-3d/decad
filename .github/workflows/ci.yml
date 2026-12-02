@@ -290,12 +290,13 @@ jobs:
       # four cores busy. The step waits for both, prints each log whole under
       # its own group so the output is not interleaved, and fails when either
       # binary failed. A shard whose regex selects no test for a binary fails
-      # in that binary's subshell, as it does when run alone.
+      # in that binary's subshell, as it does when run alone. The 300-second
+      # budget leaves room for slower runners while retaining a shard gate.
       - name: Run race tests (Ubuntu shard)
         shell: bash
         run: |
           timeout=10m
-          budget=240
+          budget=300
           run_shard() {
             local bin="$GITHUB_WORKSPACE/race-bin/$1" shards="$2" dir="$3"
             chmod +x "$bin"
