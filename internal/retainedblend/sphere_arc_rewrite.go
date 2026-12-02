@@ -277,7 +277,8 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 
 	// The wall is cut at the setback height.
 	w.sphereWall = &sphereWall{radius: a.sphereRadius, zS: a.height(a.sphere), rhoB: sec.rhoB, zB: sec.zB}
-	cutIDs, remB, pB, err := w.clipSphereArcWall(fB, a, sec.zB, generator, runB, sec, margin)
+	cutIDs, remB, pB, err := w.clipSphereArcWall(fB, [2]int{fG[0].index, fG[1].index}, a, sec.zB, generator, runB, sec,
+		margin)
 	if err != nil {
 		return nil, err
 	}
@@ -663,11 +664,13 @@ func (a sphereArc) beyondEnd(i int, v r3.Vec, bound, margin float64) bool {
 // clipArcWall does for a cylinder wall, with the curved wall's rule of rewriteWall for the vertices inside the
 // face and two guards that keep the face's part in the blend's zone inside the arc's sector (§4.6). generator
 // holds the vertices of the wall's lines along the end faces, which sit inside the removed zone legitimately. It
-// returns the cut vertices in order of angle, the removed part of each end's chain and the cut vertex on it.
-func (w *work) clipSphereArcWall(f faceLoops, a sphereArc, tb float64, generator map[int]bool, run edgeRun,
-	sec meridian, margin float64) ([]int, [2][]int, [2]int, error) {
+// returns the cut vertices in order of angle, the removed part of each end's chain and the cut vertex on it. endFaces
+// are the indices of the two end faces.
+func (w *work) clipSphereArcWall(f faceLoops, endFaces [2]int, a sphereArc, tb float64, generator map[int]bool,
+	run edgeRun, sec meridian, margin float64) ([]int, [2][]int, [2]int, error) {
 	slack := a.slack()
 	mid := a.theta0 + a.span/2
+	seamVertex := w.seamVerticesNearCut(f.index, endFaces, a, tb, run, margin)
 	inLoop := map[int]bool{}
 	for _, loop := range f.loops {
 		for _, v := range loop {
@@ -706,6 +709,18 @@ func (w *work) clipSphereArcWall(f faceLoops, a sphereArc, tb float64, generator
 			}
 			gv := a.side*a.height(p) - tb
 			if generator[v] && gv < -margin-beta {
+				g[v] = gv
+				continue
+			}
+			if seamVertex[v] {
+				// A vertex of the seam S ∩ G_i within its band of the cut takes the side its held height gives; kept,
+				// its bound grows as a kept inner vertex's does (§4.6).
+				if gv > 0 {
+					dist, _, _ := sec.nearest(a.radial(p), a.height(p))
+					raised := proofbound.AbsSumUpper(max(beta, dist), slack)
+					w.beta[v] = raised
+					w.raised = max(w.raised, raised)
+				}
 				g[v] = gv
 				continue
 			}
@@ -936,6 +951,105 @@ func (w *work) chargeCuspChords(ends []endSection, star float64, last, cut [2]in
 		w.beta[last[i]] = max(w.beta[last[i]], proofbound.AbsSumUpper(chord, w.beta[cut[i]], slack))
 	}
 	return nil
+}
+
+// seamVerticesNearCut holds the vertices of the wall's chains along the end faces that lie within their band of the cut
+// height tb, β + slack + τ over it or margin + β under it, and that may take the side their held heights give (§4.6).
+// Walking a chain away from the arc, the band's vertices and the first vertex past them that clears the cut by
+// β + slack + τ must each be used by exactly the sphere face wall and its end face; the band's held heights must lie
+// farther than 64·ulp·scale from tb, so that the cut vertex stands apart from them, and once one lies over the cut
+// none may lie under it; and no facet of any other face
+// may come within its bound, the run's largest bound, slack and margin of the run from the vertex before the band to
+// the clearing vertex (runClear). A band that a rim vertex, a vertex decided under the cut, or the chain's end follows is
+// not read. Any vertex left out falls to the wall's clearance gate.
+func (w *work) seamVerticesNearCut(wall int, endFaces [2]int, a sphereArc, tb float64, run edgeRun,
+	margin float64) map[int]bool {
+	slack := a.slack()
+	var faces map[int]map[int]bool
+	onSeam := func(v, i int) bool {
+		if faces == nil {
+			faces = w.faceOfVertex()
+		}
+		fs := faces[v]
+		return len(fs) == 2 && fs[wall] && fs[endFaces[i]]
+	}
+	out := map[int]bool{}
+	for i := range 2 {
+		var band []int
+		over := false
+		before := a.ends[i].v
+		for _, v := range run.chain[i] {
+			p := w.verts[v]
+			beta := w.beta[v]
+			if a.onRim(p, beta) {
+				// A rim vertex takes height −tb.
+				if len(band) > 0 {
+					break
+				}
+				before = v
+				continue
+			}
+			gv := a.side*a.height(p) - tb
+			if gv < -margin-beta {
+				if len(band) > 0 {
+					// The held heights fall back under the cut: the side of the band is not read.
+					break
+				}
+				before = v
+				continue
+			}
+			if gv > beta+slack+w.tau {
+				if len(band) > 0 && onSeam(v, i) {
+					runVerts := append(append([]int{before}, band...), v)
+					if w.runClear(runVerts, wall, endFaces[i], slack, margin) {
+						for _, x := range band {
+							out[x] = true
+						}
+					}
+				}
+				break
+			}
+			if !(math.Abs(gv) > 64*ulp*a.scale) || (over && gv < 0) || !onSeam(v, i) {
+				break
+			}
+			over = over || gv > 0
+			band = append(band, v)
+		}
+	}
+	return out
+}
+
+// runClear reports whether every facet of a face other than wall and end lies farther from the held run of chain
+// vertices verts, and the chain edges between them, than the run's largest bound, the facet's bound δ(t), slack and
+// margin. The distance read is the gap between the axis-aligned boxes of the run and of the facet, which no point of
+// either exceeds: a lower bound, so the check only refuses.
+func (w *work) runClear(verts []int, wall, end int, slack, margin float64) bool {
+	box := func(vs []int) (lo, hi r3.Vec) {
+		lo, hi = w.verts[vs[0]], w.verts[vs[0]]
+		for _, v := range vs {
+			p := w.verts[v]
+			lo = r3.NewVec(min(lo.X, p.X), min(lo.Y, p.Y), min(lo.Z, p.Z))
+			hi = r3.NewVec(max(hi.X, p.X), max(hi.Y, p.Y), max(hi.Z, p.Z))
+		}
+		return lo, hi
+	}
+	lo, hi := box(verts)
+	reach := 0.0
+	for _, v := range verts {
+		reach = max(reach, w.beta[v])
+	}
+	for k, tri := range w.fp.Tris {
+		if f := w.fp.FaceOf[k]; f == wall || f == end {
+			continue
+		}
+		tlo, thi := box(tri[:])
+		delta := max(w.beta[tri[0]], w.beta[tri[1]], w.beta[tri[2]])
+		gap := max(tlo.X-hi.X, lo.X-thi.X, tlo.Y-hi.Y, lo.Y-thi.Y, tlo.Z-hi.Z, lo.Z-thi.Z)
+		if !(gap > proofbound.AbsSumUpper(reach, delta, slack, margin)) {
+			return false
+		}
+	}
+	return true
 }
 
 // chainCrossing walks the sphere's chain from the arc's end v along the end face, with g the height of each wall vertex

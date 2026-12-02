@@ -7951,12 +7951,60 @@ extends:
   between the end planes' lines (§6.2).
 - *The sphere face* is cut by the plane `z = zB`. Every vertex of its facets is read in this order. A rim vertex whose
   azimuth lies in the arc's span, widened by `(β + slack)/ρ0`, takes height `−zB`. A vertex of the wall's chain along
-  an end plane (on `S ∩ G_i`) lying below the cut by more than `margin + β` is removed. Any other vertex that
-  is not on the chain, whose height is at most `β + slack + τ` over the cut, and that is not inside the arc's
-  sector by `β + slack` is refused ("the sphere face reaches the blend's zone outside the arc's end faces"): the
-  sector at radius `ρ` is the azimuth range between the two roots where the circle of radius `ρ` meets `G_0` and
-  `G_1`. Every other boundary-loop vertex must clear the cut by `β + slack + τ` (SR4, SR5 as §6.2). A kept vertex
-  inside a face that lies within `β + slack` over the cut takes the bound `max(β, d) + slack`, `d` its meridian
+  an end face (on `S ∩ G_i`) lying below the cut by more than `margin + β` is removed. A vertex of that chain
+  within its band of the cut, at most `margin + β` under it and at most `β + slack + τ` over it, takes the side its
+  held height gives when it is a *seam vertex* (`seamVerticesNearCut`). Walking the chain away from the arc, the band
+  must end at a vertex that clears the cut by `β + slack + τ`. The band's vertices and that clearing vertex must each
+  be used by the wall and `G_i` only. No band vertex may lie within `64·ulp·scale` of the cut's height, so the cut
+  vertex stands apart from it, and once a band vertex lies over the cut, none after it may lie under it. The *run*,
+  from the vertex before the band (the arc's corner or the last vertex decided under the cut) to the clearing vertex,
+  must stand clear of every other face (`runClear`): each facet `t` of a face other than the wall and `G_i`, the plane
+  face included, must lie farther from the run's axis-aligned box than the run's largest `β`, `δ(t)`, slack and
+  `margin`, by the gap between the two boxes, which only understates the distance. A band that a rim vertex (height
+  `−zB`), a vertex decided under the cut, or the chain's end follows is not read. Kept, a seam vertex takes the bound
+  `max(β, d) + slack` of a kept inner vertex below, without the sector test; removed, it leaves the wall's loop and
+  the cut falls on the chain edge into the first kept vertex. Any other chain vertex in its band falls to the
+  clearance gate below. The gate still refuses every input it must:
+  - *The run stands for a piece of the true seam.* R6a reads mesh-Boolean results. A held vertex where two true faces
+    cross stands for their crossing point within `β` (`agent-docs/faceted-vertex-bounds-design.md` §2, §3.2), and the
+    true rim runs within the held rim edges' bounds (§3.5). A later Boolean's face can remove such a point, or break
+    the true seam between two run vertices, only where its true surface comes within the run's `β` of the held run.
+    The result then has a point of that face within `β` of the held run, up to a term of order `β²/R` that `margin`
+    covers, and that piece is stood for, two-sided, by held facets within their `δ(t)` (§2), so `runClear` refuses.
+    A corner of a third face on the run is used by that face, so the face test refuses it too; such a corner stands
+    for the true corner only within `ρ(v)`, which can exceed `β` (§2, End correspondence). When the gate passes, the
+    run's vertices are points of the result's seam `S ∩ G_i`, whether `G_i` is a plane or a cylinder. One case is
+    assumed, not shown, and a decided crossing assumes it too: a later face's corner on the seam whose held vertex
+    lies past the clearing vertex, its true corner within `ρ(v)` of it under the cut, with that face's held facets
+    near the run dropped by the Boolean. The rule would then build a cap up to a seam the true body lacks there, as
+    a decided crossing would. Closing it needs a published per-vertex `ρ`. The argument also rests on §3.6's
+    flat-corner rule staying unadopted, which would change what a rim vertex stands for.
+  - *The exact seam reaches the cut.* The run's chain edges each border the wall and `G_i`, so the true seam runs from
+    the vertex before the band, under the cut, through the seam vertices to the clearing vertex, whose exact point
+    lies over the cut. The exact setback point `P_B` of that end lies on this run, which also holds the held cut, so
+    the cut keeps to the end face as at a decided crossing. The held heights cross the cut once along the band, so
+    the cut falls on exactly one chain edge, as `chainCrossing` reads it.
+  - *Kept, the vertex and its facets keep their bounds.* The vertex's exact point lies on `S ∩ G_i`. At or over the
+    cut it is a point of the kept wall; under the cut it is a point of the boundary of the cap that `G_i` gains,
+    which is part of the result. Either way the held vertex lies within `β` of the result. Its kept wall facets stand
+    for a strip of the sphere beside `G_i`, inside the sector, whose part under the cut lies between the sphere and
+    the blend. From such a point the blend's arc in the same meridian is at most the meridian distance `d`. Where
+    the arc's point lies outside the sector, the meridian segment to it crosses `G_i` inside the cap, which is part
+    of the result. So the bound `max(β, d) + slack`, the one a kept inner vertex takes, covers the result from the
+    vertex and its facets without the sector test.
+  - *Removed, the vertex keeps a decided removed vertex's role.* It leaves the wall's loop, and the cut vertex on the
+    next chain edge is made as at a decided crossing, with bound `facetBound + slack + τ`. Its exact point lies on the
+    seam, at most `β + slack + τ` over the cut. On a plane end `endFaceRun` splices it out and `G_i` is triangulated
+    again without it; the cut vertex's bound covers the strip of true wall between the cut and that point. On a
+    cylinder end it stays a corner of the cap's loop (`perpCapFacets`): under the cut its exact point is a point of the
+    cap's boundary, over it a point of the kept wall's edge with `G_i`, so the held vertex lies within `β` of the
+    result either way, and the cap facets that use it carry its bound.
+
+  Any other vertex that is not on the chain, whose height is at most `β + slack + τ` over the cut, and that is not
+  inside the arc's sector by `β + slack` is refused ("the sphere face reaches the blend's zone outside the arc's end
+  faces"): the sector at radius `ρ` is the azimuth range between the two roots where the circle of radius `ρ` meets
+  `G_0` and `G_1`. Every other boundary-loop vertex must clear the cut by `β + slack + τ` (SR4, SR5 as §6.2).
+  A kept vertex inside a face that lies within `β + slack` over the cut takes the bound `max(β, d) + slack`, `d` its meridian
   distance to the blend's arc; the nearest point of that arc has the vertex's own azimuth, and it is a point of the
   blend face only inside the sector at its own radius, so the vertex must lie inside the sector there by the raised
   bound plus slack ("a vertex inside the sphere face lies within the blend's reach of an end plane"). The sphere face
