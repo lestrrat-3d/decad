@@ -9032,13 +9032,16 @@ The cap's reach check (`perpEndChecks`) takes the run as below the plane. The ar
 - *The run follows that arc.* Each run vertex uses only `G` and `F`, so it stands for a point of the result's edge
   between them within its bound, and each held run edge stands for the true arc of that edge between its two end
   points, in order. On a Boolean result that is the rim claim of faceted-vertex-bounds §3.2 with the two-sided facet
-  claim of §3.5; on an analytic mesh it is the edge's chord placement. Step 5 shows that no later face cuts that edge
-  between `W` and `q_k`. So the true edge runs from the corner through the run vertices' points to `q_k`'s point,
-  each within `c` of the corner. Schur's chord bound puts the chord at arc length `L` at no less than about `1.04c`,
-  so the true edge is shorter than `L`. It cannot go the long way round a closed `G ∩ F`, and a run that tries
-  leaves the ball and refuses at step 4. It cannot leave the corner along `−t` either, because it must reach
-  `q_k`'s point, which lies farther along `t` than its bounds. It is therefore the half of the one arc that leaves
-  the corner along `t`. A held run vertex behind the corner along `t` refutes this and refuses at step 4.
+  claim of §3.5. On an analytic mesh the rule reads the edge's chord placement the same way: the vertices of a held
+  edge between two faces lie on their exact crossing, in order along it. faceted-vertex-bounds §2 does not state that
+  for chorded analytic vertices, so a producer that places them otherwise falls outside this argument. Step 5 shows
+  that no later face cuts that edge between `W` and `q_k`. So the true edge runs from the corner through the run
+  vertices' points to `q_k`'s point, each within `c` of the corner. Schur's chord bound puts the chord at arc length
+  `L` at no less than about `1.04c`, so the true edge is shorter than `L`. It cannot go the long way round a closed
+  `G ∩ F`, and a run that tries leaves the ball and refuses at step 4. It cannot leave the corner along `−t` either,
+  because it must reach `q_k`'s point, which lies farther along `t` than its bounds. It is therefore the half of the
+  one arc that leaves the corner along `t`. A held run vertex behind the corner along `t` refutes this and refuses at
+  step 4.
 - *The curvature bound.* On a curve lying in two surfaces, the curvature vector is normal to the tangent and has
   components equal to the two normal curvatures, at most `1/r_G` and `1/R_F`, so its length is at most `k/sin φ`.
   Over the window that is at most `κ`. Then `κc ≤ 1/3`, and the arc length to any point of the run's true edge is at

@@ -22,7 +22,8 @@ import (
 //     rounding bound eW. The held W lies within β_W, the margin and eW of it, and the other root farther.
 //  3. t = n_G × n_F at W*, its length sin φ the sine between G and F, oriented toward q_k, which lies farther along
 //     t than its bound, eW and the margin.
-//  4. No run vertex lies above A, or behind W* along t, by more than its bound and eW (and the margin, above A).
+//  4. No run vertex lies above A by more than its bound and the margin, or behind W* along t by more than its bound
+//     and eW.
 //     With k = 1/r_G + 1/R_F and c the run's farthest held vertex from W* plus its largest bound and eW, the window
 //     L = (π/3)·c bounds the arc length, L·k ≤ (sin φ − 2eN)/4, σ = sin φ − 2eN − L·k bounds sin φ below over the
 //     window, κ = k/σ bounds the curve's curvature, and the height h(s) ≤ s·h′ + κs²/2 from the exact corner, which
