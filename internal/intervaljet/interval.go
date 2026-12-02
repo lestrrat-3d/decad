@@ -42,6 +42,22 @@ func Up(x float64) float64 {
 	return proofarith.NextUp(x)
 }
 
+// outward rounds both already-computed bounds in one call. The non-inlined
+// boundary keeps the bound operations separate from the outward steps.
+//
+//go:noinline
+func outward(lo, hi float64) Interval {
+	low, ok := proofarith.StepDown(lo)
+	if !ok {
+		low = proofarith.NextDown(lo)
+	}
+	high, ok := proofarith.StepUp(hi)
+	if !ok {
+		high = proofarith.NextUp(hi)
+	}
+	return Interval{low, high}
+}
+
 // Point is the degenerate interval [x, x].
 func Point(x float64) Interval { return Interval{x, x} }
 
@@ -94,7 +110,7 @@ func (a Interval) Mul(b Interval) Interval {
 		q0, q1 := a.Lo*b.Lo, a.Hi*b.Hi
 		lo, hi = min(p0, p1), max(q0, q1)
 	}
-	return Interval{Down(lo), Up(hi)}
+	return outward(lo, hi)
 }
 
 // MulFour is a·b from the table of all four bound products.
