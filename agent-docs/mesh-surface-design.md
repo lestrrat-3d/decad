@@ -292,8 +292,8 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
   skips pairs whose exact squared distance exceeds the threshold, which K4/K5 pruning would also never let decide.
   Strict `>` keeps ties for G6.
 - `var surfaceAxisFilter = true` is a package variable only so a benchmark and a test can turn it off.
-- Ship decision: keep the filter based on its 24–37× `SurfaceDistance` speedup on both coaxial geometries. The
-  original threshold benchmark geometry is fully box-pruned and never reaches the filter, so it cannot measure the filter.
+- The filter improves `SurfaceDistance` by 24–37× on the measured coaxial geometries. The threshold benchmark uses
+  radius 1 inside 1.2, length 1, bounds 0, and `c = 0.1` so that pairs reach the filter after box pruning.
 
 
 ## Test plan
@@ -393,5 +393,5 @@ New decad-only tests:
   and `Distance.Value`, with a verified `// Output:` block.
 - `internal/pointquery/surface_bench_test.go`: `BenchmarkSurfaceFartherThanCoaxial` — a 64-segment cylinder
   surface (radius 1, length 1) inside a 64-segment tube (inner radius 1.2), bounds 0, `c = 0.1`, result true;
-  sub-benchmarks `filter` and `nofilter` toggle `surfaceAxisFilter`. This changes the original geometry
-  (radius 1.4 inside 1.6, length 10, bounds 0.01, `c = 0`), where boxes prune every pair before the filter.
+  sub-benchmarks `filter` and `nofilter` toggle `surfaceAxisFilter`. For radius 1.4 inside 1.6, length 10, bounds
+  0.01 and `c = 0`, boxes prune every pair before the filter.
