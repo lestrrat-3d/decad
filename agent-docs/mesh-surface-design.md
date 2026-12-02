@@ -38,7 +38,7 @@ This section is the contract that Task 1 transcribes into `agent-docs/mesh-surfa
 | ID | Rule |
 |---|---|
 | P1 | `DistanceToPoint(ctx, p)`: `p` finite, else `ErrNotFinite`. `A = p`; `B` is the nearest triangle-set point (G6 tie-break with `A` fixed). |
-| P2 | `LeastDistanceToPoints(ctx, points)`: at least one point (`ErrDegenerate`), every point finite (`ErrNotFinite`, naming the first bad index). Its reading equals `DistanceToPoint` at the point that attains the least distance, field for field, with G6's tie-break over `(A, B)` across all points. Points are read as given; there is no shift argument. |
+| P2 | `LeastDistanceToPoints(ctx, points)`: at least one point (`ErrDegenerate`), at most `math.MaxInt32` points (`ErrUnsupported`), every point finite (`ErrNotFinite`, naming the first bad index). Its reading equals `DistanceToPoint` at the point that attains the least distance, field for field, with G6's tie-break over `(A, B)` across all points. Points are read as given; there is no shift argument. |
 | P3 | Query points carry no bound. A caller whose points stand for another surface charges that surface's bound itself. |
 
 #### Transforms (T)
