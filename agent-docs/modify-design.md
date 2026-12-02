@@ -8514,6 +8514,28 @@ vertex within `clipTol` of a side, or a corner within `clipTol` of a held edge, 
 every corner away from the junctions a fraction through its station cell, up to eight times; the base's corner at
 each junction's station and each wall's seam corners stay where they are.
 
+**Sector search.** `sectorOf` reads a held vertex `p` against the side whose sector holds it. A cylinder window and an
+open base window search the eight sides beside the nearest key (the corner whose contact point's direction from the
+centre or axis lies nearest `p`'s), then every side, and take the first side whose sector holds `p`. A closed base
+window is a fan: every side and sector plane passes through the base's centre `S`, and `fanReady` requires it. The
+window has at least three sides, and `S` lies within `fanReach` of the origin. Every corner lies within `fanReach` of
+`S` and within twice the nearest corner's distance from `S`. Consecutive corners lie under a quarter turn apart, each
+corner more than `clipTol` from the other's sector plane, on the side of it that holds the side between them. Each
+side's plane meets its two sector planes at more than `minSine`, along lines within `clipTol/8` of its corners. Each
+side's inside lies on the same hand of the corners' order, and no side's chord comes within `clipTol` of the piece of a
+side not beside it. A window that fails `fanReady` moves. `fanSector` searches the sides outward from the nearest key,
+both ways at once. A side counts at its step only when it holds `p` and `p` faces it, that is when the midpoint of the
+side's corners lies more than `clipTol` inside its sector and the segment from `p` to it comes within `clipTol` of no
+other side's piece (`nearPiece`). For `p` more than `clipTol` off such a side, a path runs from `p` to an interior point
+of the side's own piece and meets no other part of the window's outline, so the side reads `p` as the window's inside
+holds it. A folded sliver, a sector that holds `p` whose side misreads it, therefore never counts. A true holder, whose
+midpoint and segment pass those tests, counts, and the search takes the first side that counts in outward order, unless
+two count at one step. Each plane value is read within `clipTol·|n|/500` because `fanReach` caps `|S|` and the distances
+of `p` and of the corners from `S` at `clipTol/(2^14·ulp)`. `inside` does not read an undecided point: `p` past
+`fanReach` or twice the nearest corner's distance from `S`, held by a sector but counted by no side, or counted by two
+sides at one step. It reports the point not clean, `checkClear` moves the window, and the last move refuses "the sphere
+chain's window on face … leaves no margin".
+
 **Edge parameters.** A member's edge piece runs between its own station parameters at the two junctions' edge
 vertices `E_J`, the root of the seam line `g + s·â` on the base nearest the held vertex. `edgeParam` encloses each
 from the float root `e`: `Param(e)` widened by the angle `E_J − e` can turn about the member's axis. The seam line
