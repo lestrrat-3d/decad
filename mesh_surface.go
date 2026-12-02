@@ -162,8 +162,8 @@ func (s *MeshSurface) DistanceToPoint(ctx context.Context, p r3.Vec) (MeshSurfac
 // LeastDistanceToPoints returns the least distance from any of points to the
 // surface: the DistanceToPoint reading of the point that attains it, with A
 // that point. Among equal distances the lexicographically smallest (A, B)
-// wins. No points is ErrDegenerate and a nonfinite point is ErrNotFinite;
-// other errors follow Distance.
+// wins. No points is ErrDegenerate, more than math.MaxInt32 points is
+// ErrUnsupported, and a nonfinite point is ErrNotFinite; other errors follow Distance.
 func (s *MeshSurface) LeastDistanceToPoints(ctx context.Context, points []r3.Vec) (MeshSurfaceDistance, error) {
 	if ctx == nil || s == nil {
 		return MeshSurfaceDistance{}, fmt.Errorf("%w: point distance needs a surface and a context", ErrDegenerate)
