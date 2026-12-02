@@ -14,15 +14,15 @@ const facetedSolidProduct = "faceted decad solid"
 // without leading zeros, at most ten digits (agent-docs/step-export-design.md, face labels).
 var faceLabel = regexp.MustCompile(`^decad:face:(0|[1-9][0-9]{0,9})$`)
 
-// applyLabels honours the face labels of a decad faceted solid (agent-docs/body-wire-design.md "Received topology and
-// readings"): when the model has exactly one PRODUCT, described as a faceted decad solid, every walked face is planar
+// applyItemLabels honours the face labels of a decad faceted solid (agent-docs/body-wire-design.md "Received topology and
+// readings"): when faceted is true, every walked face is planar
 // and every edge a LINE, and every walked face's name is a label whose number is below the face count, each face's
 // Group is its label renumbered from 0 by first appearance in walk order, and Labeled is set. Otherwise it changes
 // nothing, so every Group stays -1. The planar, straight-edged rule keeps the labelled facet mesh the same at every
 // chord, as the receiver's held facet mesh assumes. A label only groups faces; it never changes geometry and is never
 // an error.
-func applyLabels(m *stepread.Model, t *Topology) {
-	if len(t.Faces) == 0 || !facetedSolid(m) {
+func applyItemLabels(m *stepread.Model, t *Topology, faceted bool) {
+	if len(t.Faces) == 0 || !faceted {
 		return
 	}
 	for _, f := range t.Faces {
