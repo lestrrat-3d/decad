@@ -33,6 +33,11 @@ type Closest struct {
 func segmentNearest(p, a, b ratVec) (*big.Rat, ratVec) {
 	axis := subtract(b, a)
 	lengthSquared := dot(axis, axis)
+	return segmentNearestWithAxis(p, a, b, axis, lengthSquared)
+}
+
+// segmentNearestWithAxis uses the exact axis and squared length of segment ab.
+func segmentNearestWithAxis(p, a, b, axis ratVec, lengthSquared *big.Rat) (*big.Rat, ratVec) {
 	fromStart := subtract(p, a)
 	at := func(q ratVec) (*big.Rat, ratVec) {
 		d := subtract(p, q)
