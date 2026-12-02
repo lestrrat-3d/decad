@@ -38,7 +38,7 @@ This section is the contract that Task 1 transcribes into `agent-docs/mesh-surfa
 | ID | Rule |
 |---|---|
 | P1 | `DistanceToPoint(ctx, p)`: `p` finite, else `ErrNotFinite`. `A = p`; `B` is the nearest triangle-set point (G6 tie-break with `A` fixed). |
-| P2 | `LeastDistanceToPoints(ctx, points)`: at least one point (`ErrDegenerate`), every point finite (`ErrNotFinite`, naming the first bad index). Its reading equals `DistanceToPoint` at the point that attains the least distance, field for field, with G6's tie-break over `(A, B)` across all points. Points are read as given; there is no shift argument. |
+| P2 | `LeastDistanceToPoints(ctx, points)`: at least one point (`ErrDegenerate`), at most `math.MaxInt32` points (`ErrUnsupported`), every point finite (`ErrNotFinite`, naming the first bad index). Its reading equals `DistanceToPoint` at the point that attains the least distance, field for field, with G6's tie-break over `(A, B)` across all points. Points are read as given; there is no shift argument. |
 | P3 | Query points carry no bound. A caller whose points stand for another surface charges that surface's bound itself. |
 
 #### Transforms (T)
@@ -228,12 +228,12 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
 
 #### K3 Surface construction (Task 3)
 
-- `Surface` fields: `verts []r3.Vec`, `tris [][3]int`, `simplices []simplex` (parallel to `tris`), `tree boxTree`,
+- `Surface` fields: `verts []r3.Vec`, `exact []proof.DyV3`, `tris [][3]int`, `simplices []simplex` (parallel to `tris`), `tree boxTree`,
   `bound float64`, `lo, hi r3.Vec` (corner box), `smallest r3.Vec` (lexicographically smallest used corner, for G8).
 - `NewSurface` takes ownership of `verts` and `tris` (the root passes copies). It refuses: no triangle
   (`ErrDegenerate`), `!distanceIndexFits` (`ErrUnsupported`), an index out of range (`checkTriangleIndices`), a
   nonfinite vertex (`ErrNotFinite`), a negative or nonfinite bound (`ErrDegenerate`). It polls `ctx` every 4096
-  triangles.
+  triangles. It stores each vertex as exact dyadics once; point queries reuse them and convert only tie corners to rationals.
 
 #### K4 Pair distance (Task 4)
 
@@ -261,10 +261,10 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
   `<`), so tying slots are reached. Each slot: `pointSimplexDistance`; keep the minimum and
   the slots that tie it. At the end compute feet for the tie set with `pointSimplexNearest` and keep the
   lexicographically smallest `B`. Publish with `charge = FloatRat(b)`.
-- `LeastPointDistance`: copy `points`, build a point box tree (leaf 8, split at the median of the longest axis,
+- `LeastPointDistance`: refuse more than `math.MaxInt32` points with `ErrUnsupported`; copy `points`, build a point box tree (leaf 8, split at the median of the longest axis,
   sort key `(coordinate, original index)` for determinism; pattern ref: gallery `meshgap_point_tree.go`). Dual
   min-heap over (surface node, point node) on `boxPairLower`, split the node with the larger box diagonal (squared,
-  float compare; ties split the surface node), strict pruning. Leaf × leaf: every (point, slot) exact distance; keep
+  float compare; ties split the surface node), strict pruning. At a leaf pair, skip a slot pair only when its box lower bound strictly exceeds the best. For each remaining pair compute its exact distance; keep
   the minimum and the tying `(point index, slot)` pairs. At the end compute feet for ties and keep the
   lexicographically smallest `(A, B)`. This makes P2's equality exact.
 
@@ -274,7 +274,8 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
   `charge, err := massmoment.MapChargeOf(M)`; new vertices `t.Apply(v)` for every vertex (unused vertices too, so
   indices stay valid); nonfinite → `ErrNotFinite`; `simplices` reclassified; `tree.refit`; `lo, hi, smallest`
   recomputed; bound by T3 via `transformBound(bound float64, M [3][3]*big.Rat, t0 r3.Vec, stretch, R float64) float64`
-  in exact rationals. Poll `ctx` every 4096 vertices.
+  in exact rationals. A nonfinite resulting bound is `ErrUnsupported`. The immutable triangle list is shared; exact
+  dyadic vertices are rebuilt for the transformed coordinates. Poll `ctx` on entry and every 4096 vertices and triangles.
 
 #### K8 Separating-axis filter (Task 8)
 
@@ -349,14 +350,14 @@ and record the result per guard in the PR description.
 | `TestDistantSliverDoesNotHideClearance` | `TestSurfaceFartherThanDistantSliver` | Same vertices and bounds (.026, .0006), c=.05: true both orders, Lower > .05; touching variant false. |
 | `TestPointDistanceToBearingBoundary` | `apitest` `TestMeshSurfaceTubePointDistance` | Base tube (2, 6, 2): point (2, 0, 3.5) above the cap at 1.5, point (4, 0, 1) outside the rim at 1, point (0, 0, 1) on the axis at the bore radius 1: `Distance` encloses the expected value; `MeshDistance` within `Bound` of it. |
 | `TestClearanceNearSliver`, `…NearSliverContact`, `…NearOverlappingSliverBoxes` | `TestSurfaceSliverPairs` | Same vertices: c=.06 true both orders with Lower > .06, c=.5 false; contact case false; overlapping-box case c=.06116 true; each equals brute force. |
-| `TestLeastPointDistanceMatchesBruteForce` | `surface_points_test.go` `TestLeastPointDistanceMatchesBruteForce` | Point sets from ported `leastPointSets`, moved by the three shifts in the test (the test moves them). Require field-for-field equality with the minimum over `PointDistance`, and require each `PointDistance` reading's exact squared `MeshDistance` and `B` to equal `brutePointDistance`'s, at every scale (exact everywhere, so the gallery's 1e-3..1e12 window is gone). |
+| `TestLeastPointDistanceMatchesBruteForce` | `surface_points_test.go` `TestLeastPointDistanceMatchesBruteForce` | Point sets include repeated mesh vertices and the gallery sizes 120 and 700 at scale 1 (race omits 700), moved by all three shifts. Cross-node contact fixtures and a 17-triangle sweep cover tree traversal. Require field-for-field equality with the minimum over `PointDistance`, and require each `PointDistance` reading's exact squared `MeshDistance` and `B` to equal `brutePointDistance`'s, at every scale (exact everywhere, so the gallery's 1e-3..1e12 window is gone). |
 | `TestLeastPointDistanceEmptyPoints`, `…EmptyMesh`, `…NonfinitePoint` | `TestLeastPointDistanceRefusals` | nil/empty points `ErrDegenerate`; NaN/Inf point `ErrNotFinite` at any position; nil surface `ErrDegenerate`. The overflowing-shift case becomes a caller concern. |
 | `TestLeastPointDistanceSinglePoint`, `…Ties`, `…KnownValue` | Same names, prefixed `TestSurface` | Single point equals `PointDistance`; repeated point equals single; known value exactly 2 with `Exact`. |
 | `TestLeastPointDistanceExtremeScales` | Merged into the brute-force test | Exact at every scale. |
 | `TestRotatedMatchesRebuiltMesh` | `surface_transform_test.go` `TestTransformedMatchesRebuiltSurface` | For each angle, `t = r3.Rotation(axis, units.Radians(angle))`; compare against `NewSurface` over `t.Apply` vertices: `MeshDistance`, `A`, `B`, `Box()` bit-identical; `SurfaceFartherThan` at the clearances equals the rebuilt surface's when evaluated with the transformed bound; transformed bound `≥` source bound and equals `transformBound` recomputed in the test with `big.Rat`. |
 | `TestRotatedKeepsOriginDistance` | `TestTransformedKeepsOriginDistance` | Rotation about an origin axis: `\|MeshDistance(rotated).Value − MeshDistance(base).Value\| ≤ (b' − b) + MeshDistance(rotated).Bound + MeshDistance(base).Bound`, with `b'` and `b` the two surfaces' bounds (all exact in `big.Rat`). |
 | `TestRotatedRejectsBadInput` | `TestTransformedRefusals` | Invalid transform `ErrDegenerate`; nil ctx; vertices near `math.MaxFloat64` moved past range `ErrNotFinite`. |
-| `TestRotatedLeavesClearanceFastPath` | `TestTransformedLargeCoordinates` | Same geometry (cube at 50000, π/4): `SurfaceFartherThan` equals brute force at clearances 0.5, 1, 5. |
+| `TestRotatedLeavesClearanceFastPath` | `TestTransformedLargeCoordinates` | Same geometry (cube at 50000, π/4): `SurfaceFartherThan` equals brute force and returns true at 0.5 and 1, false at 5. |
 | `mounts_test.go` (6 tests) | Stays in the gallery | Retargeted in Task 23. |
 
 New decad-only tests:
