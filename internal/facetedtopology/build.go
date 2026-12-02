@@ -396,6 +396,7 @@ func buildWithPlanar(
 		}
 	} else {
 		edgeTab = edgetable.New(len(boundaryEdges))
+		edgeVals = make([]edgeState, 0, len(boundaryEdges))
 	}
 	getEdge := func(key [2]int) (edgeState, error) {
 		if budget.Replay {
