@@ -1174,7 +1174,6 @@
 5	0.52	TestBooleanAreaBoundsCoverShallowCrossing
 5	3.44	TestBooleanBoundSoundnessAxisAligned
 5	0.00	TestBooleanCommandsRefuseNilContextBeforeAnyOperand
-5	23.15	TestBooleanDegenerateClusterSoundness
 5	0.11	TestBooleanRejections
 5	0.89	TestBossPilotDraft
 5	0.00	TestBrepLoopChamferPublicRoundedPlateExports
@@ -1187,7 +1186,6 @@
 5	0.01	TestCapLoopChamferRefusesNearTangentCorner
 5	0.02	TestChamferAngleBevelsAConcaveEdge
 5	0.00	TestChamferAngleNamesTheArgumentOfAComputedFault
-5	80.85	TestChamferFreeformBothRimsHoldTheOneRimBound
 5	0.24	TestChamferFreeformRimOneCap
 5	0.20	TestChamferNonPrismReceiverBooleanBuilt
 5	2.42	TestChamferOfEveryEdgeOfABoxLeavesTheCornersAsCutByThreePlanes
@@ -1295,7 +1293,6 @@
 5	0.01	TestRevolvePartialUndercutCaps
 5	0.06	TestRevolveReflectedSphereAndConeNormals
 5	0.00	TestRevolveReflexSweepBoundsBoundaryStayTight
-5	42.33	TestRevolveSectorCylinderCutAboutGeneralAxis
 5	9.73	TestRevolveSectorCylinderCutRequiresSpanningCenteredToolAndPlanarCaps
 5	0.03	TestRevolveSemicirclePartialSweepCentroidBoundTightens
 5	0.14	TestRevolveShellClosedShaft
@@ -2752,6 +2749,7 @@
 12	0.20	TestCarrierRecordArcHeavyPairReachesItsRoute
 12	0.01	TestChainGateDiameterPlacedRevolveHasToleranceReference
 12	0.02	TestChamferBreaksNestingRefused
+12	80.85	TestChamferFreeformBothRimsHoldTheOneRimBound
 12	0.03	TestChamferOfConcaveEdgesLargerThanTheirWallsIsRefused
 12	0.10	TestChamferOfEdgesMeetingAtAReflexCornerRefusesALugInTheirBand
 12	0.00	TestChamferPlateAfterPatternSocketCut
@@ -3181,6 +3179,7 @@
 14	0.01	TestBodyPatchCircularPrismNestedFillMeshRefuses
 14	0.06	TestBodyPatchCircularPrismSheetTessellates
 14	0.00	TestBodyPatchCoincidentFacesRefuseVerifiedMesh
+14	23.15	TestBooleanDegenerateClusterSoundness
 14	0.00	TestBossRibsRefusals
 14	0.02	TestBrepLoopFilletPublicRevolveCapRefuses
 14	0.01	TestBrepLoopNetworkBooleanTerminalHalves
@@ -3310,6 +3309,7 @@
 14	0.00	TestRevolveChainSnappedPoleEnclosesRadialWallArea
 14	0.01	TestRevolveEdgeAxisDirectionSense
 14	0.02	TestRevolveQuarterCapRadialRimFilletRefusesOtherSources
+14	42.33	TestRevolveSectorCylinderCutAboutGeneralAxis
 14	0.00	TestRevolveStraightWallAreaTightens
 14	1.07	TestRevolveTessellateConcaveTorusWall
 14	0.01	TestRevolveVerifySound
