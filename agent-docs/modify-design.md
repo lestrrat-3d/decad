@@ -8987,8 +8987,72 @@ face's chains disagree with the faces beside the edge". The end is built when tw
   SR4 "the blend consumes the plane beside the arc". A `q` within its bound and the margin of the trace plane refuses
   SR5 "the held bounds cannot show that the blend leaves the plane beside the arc".
 - `G` leaves `L′` at `W` on `A`'s material side. The neighbour `q′` of `W` in `G`'s loop, that is neither a chain
-  vertex nor `V`, lies below the plane by more than its bound and the margin. Otherwise the fillet refuses "a cylinder
-  end face continues past the plane's chain on the blend's side".
+  vertex nor `V`, lies below the plane by more than its bound and the margin. Where it does not, the exact faces decide
+  (*The cylinder's boundary past `W`*, below). Otherwise the fillet refuses "a cylinder end face continues past the
+  plane's chain on the blend's side".
+
+**The cylinder's boundary past `W`.** A `q′` within its bound and the margin of the plane is often a second mesh
+vertex of the corner `W`, and its height then says nothing about which way `G`'s boundary leaves `W`.
+`pastCornerTangent` reads that direction from the exact faces instead. Each step refuses where it cannot decide:
+
+1. `W`'s held faces are exactly `A`, `G` and a third face `F` that is a retained sphere stating no displacement and
+   exactly its revolve record. Walking `G`'s loop from `W` away from `A`'s chain, every vertex uses exactly `G` and
+   `F`, up to and including `q_k`, the first one below the plane by more than its bound and the margin.
+2. `W*` is the root of `L′ ∩ F` nearest the held `W`, where `L′` is the line through the exact corner `V` along `G`'s
+   axis, with rounding bound `e_W`. That bound charges `V`'s own rounding, the solve and the axis' tilt `ε`, over the
+   sine `|a·n_F|` at which `L′` meets `F`. The tilt moves `L′` off `A` by `ε·|s|` at `s` along it, and reaching
+   `A ∩ G` from there along `G` moves a point by that over the sine `√(r_G² − z_G²)/r_G` at which `A` cuts `G`. The
+   held `W` must lie within `β_W`, the margin and `e_W` of `W*`, and the other root must lie farther than twice that
+   from it.
+3. The tangent of `G ∩ F` at `W*` is `t = n_G × n_F / sin φ`, with `φ` the angle between `G` and `F`. It is oriented
+   toward `q_k`, which must lie farther along `t` than its bound, `e_W` and the margin.
+4. No run vertex lies above the plane by more than its bound and the margin, or behind `W*` along `t` by more than
+   its bound and `e_W`. With `k = 1/r_G + 1/R_F`, let `c` be
+   the run's farthest held vertex from `W*` plus the run's largest bound and `e_W`, and let the window be
+   `L = (π/3)·c`. `L·k` must not exceed a quarter of `sin φ − 2e_N`, with `e_N` the normals' rounding. Then
+   `σ = sin φ − 2e_N − L·k` bounds the sine below over the window, and `κ = k/σ` bounds the curvature of `G ∩ F`
+   there. The height above `A` along the curve obeys `h(s) ≤ s·h′ + κs²/2`, with `h′` the height slope `n_A·t` plus
+   its rounding. The test is `L < −2h′/κ`, which needs `h′ < 0`.
+5. No facet of a face other than `A`, `G` and `F` comes within the run's largest bound, the facet's `δ(t)`, the
+   slack and the margin of the held run `W … q_k` (`runClear`, as at the seam vertex rule above).
+
+The cap's reach check (`perpEndChecks`) takes the run as below the plane. The argument has these parts:
+
+- *The faces are exact, and the held vertices only select or refute.* `A`, `G` and `F` are retained exact records,
+  so the direction and the curvature bound are facts about them. The held `W` picks the root and `q_k` picks the
+  branch. Steps 2 to 5 can only refuse. The window in step 4 is sized from held positions, and that is sound because
+  each enters with its proven bound added, never as evidence by being close.
+- *The corner.* The past-corner end already reads the held `W` as the corner `A ∩ G ∩ F`: it builds the seam `W–P_A`
+  on `L′`. The rule adds no new reliance on `W`'s correspondence, and step 2 refutes a held `W` that is not near a
+  well-separated root. The true corner lies on `A`, so `h = 0` there, and within `e_W` of `W*`. Moving it by `e_W`
+  turns the normals by `e_W·k`, and that rounding is charged into `h′` and `sin φ`.
+- *One arc.* Within the ball of radius `L` about the corner, each normal turns by at most `L·k ≤ sin φ/4`. The
+  gradient of `G`'s distance along `F` (length `sin φ`) therefore keeps its direction within 30°, so `G ∩ F` in the
+  ball is a single arc through the corner, a graph over that direction.
+- *The run follows that arc.* Each run vertex uses only `G` and `F`, so it stands for a point of the result's edge
+  between them within its bound, and each held run edge stands for the true arc of that edge between its two end
+  points, in order. On a Boolean result that is the rim claim of faceted-vertex-bounds §3.2 with the two-sided facet
+  claim of §3.5. On an analytic mesh the rule reads the edge's chord placement the same way: the vertices of a held
+  edge between two faces lie on their exact crossing, in order along it. faceted-vertex-bounds §2 does not state that
+  for chorded analytic vertices, so a producer that places them otherwise falls outside this argument. Step 5 shows
+  that no later face cuts that edge between `W` and `q_k`. So the true edge runs from the corner through the run
+  vertices' points to `q_k`'s point, each within `c` of the corner. Schur's chord bound puts the chord at arc length
+  `L` at no less than about `1.04c`, so the true edge is shorter than `L`. It cannot go the long way round a closed
+  `G ∩ F`, and a run that tries leaves the ball and refuses at step 4. It cannot leave the corner along `−t` either,
+  because it must reach `q_k`'s point, which lies farther along `t` than its bounds. It is therefore the half of the
+  one arc that leaves the corner along `t`. A held run vertex behind the corner along `t` refutes this and refuses at
+  step 4.
+- *The curvature bound.* On a curve lying in two surfaces, the curvature vector is normal to the tangent and has
+  components equal to the two normal curvatures, at most `1/r_G` and `1/R_F`, so its length is at most `k/sin φ`.
+  Over the window that is at most `κ`. Then `κc ≤ 1/3`, and the arc length to any point of the run's true edge is at
+  most `(2/κ)·asin(κc/2) ≤ L`.
+- *No excursion before `q_k`.* With `h(0) = 0` and `|h″| ≤ κ`, `h(s) ≤ s·h′ + κs²/2 < 0` on `(0, L]`. Every true
+  point of `G`'s boundary from the corner to `q_k`'s point therefore lies strictly below `A`, which is what the cap's
+  reach check needs of a skipped segment. The held run vertices lie within their own bounds of that arc, as any
+  skipped vertex does. Past `q_k` the existing tests apply unchanged.
+- *`A` is safe to exclude from step 5.* Its facets meet `W`, and the true arc lies strictly below `A` on `(0, L]`, so
+  `A` cannot cut it there.
+- Inputs whose `q′` is decided below take the existing branch unchanged.
 
 Past `W` the material is the half-space below `A`. Between `V` and `W`, `G`'s held facets and the cap lie on one
 cylinder, so `L′` disappears there. The blend adds material on `A`'s air side, inside the cylinder surface, and its end
