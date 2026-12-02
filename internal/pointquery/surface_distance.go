@@ -9,10 +9,14 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/r3"
 )
 
 // maxSurfacePairs bounds exact simplex-pair evaluations per query.
 var maxSurfacePairs uint64 = proofbound.MaxFacetPairTestsPerCall
+
+// surfaceAxisFilter lets tests and benchmarks compare the exact skip filter.
+var surfaceAxisFilter = true
 
 // SurfaceDistance returns the boundary distance, including the two displacement bounds.
 func SurfaceDistance(ctx context.Context, a, b *Surface) (SurfaceReading, error) {
@@ -101,11 +105,18 @@ func surfacePairSearch(ctx context.Context, a, b *Surface, limit *big.Rat) (pair
 					if lower > bestUpper {
 						continue
 					}
+					x, y := a.simplices[ta.order[sa]], b.simplices[tb.order[sb]]
+					threshold := limit
+					if threshold == nil {
+						threshold = best.distance
+					}
+					if surfaceAxisFilter && threshold != nil && x.kind == simplexTriangle && y.kind == simplexTriangle && surfaceAxisSeparated(a.verts, b.verts, x, y, threshold) {
+						continue
+					}
 					pairs++
 					if pairs > maxSurfacePairs {
 						return pairWitness{}, false, proofbound.WithWorkLimit(fmt.Errorf("%w: mesh surface needs more than %d pair tests", decaderr.ErrUnsupported, maxSurfacePairs), "mesh surface pairs", pairs, maxSurfacePairs)
 					}
-					x, y := a.simplices[ta.order[sa]], b.simplices[tb.order[sb]]
 					w, err := simplexPairNearest(corners(exactA, x), corners(exactB, y), x.kind, y.kind, lower > 0)
 					if err != nil {
 						return pairWitness{}, false, err
@@ -183,4 +194,50 @@ func surfaceReading(d2 *big.Rat, a, b ratVec, charge *big.Rat) (SurfaceReading, 
 		return SurfaceReading{}, err
 	}
 	return SurfaceReading{Distance: distance, MeshDistance: mesh, A: pa, B: pb, OffSurface: max(ra, rb)}, nil
+}
+
+// surfaceAxisSeparated skips a pair only when exact projections show that its
+// distance exceeds the exact threshold. Projection onto a unit axis cannot
+// increase distance, and strict comparison retains equal-distance witnesses.
+func surfaceAxisSeparated(av, bv []r3.Vec, a, b simplex, threshold *big.Rat) bool {
+	va := [3]r3.Vec{av[a.v[0]], av[a.v[1]], av[a.v[2]]}
+	vb := [3]r3.Vec{bv[b.v[0]], bv[b.v[1]], bv[b.v[2]]}
+	ea := [3]r3.Vec{va[1].Sub(va[0]), va[2].Sub(va[1]), va[0].Sub(va[2])}
+	eb := [3]r3.Vec{vb[1].Sub(vb[0]), vb[2].Sub(vb[1]), vb[0].Sub(vb[2])}
+	axes := [11]r3.Vec{ea[0].Cross(ea[1]), eb[0].Cross(eb[1])}
+	for i := range 3 {
+		for j := range 3 {
+			axes[2+3*i+j] = ea[i].Cross(eb[j])
+		}
+	}
+	da, db := [3]proof.DyV3{}, [3]proof.DyV3{}
+	for i := range 3 {
+		da[i] = proof.DyVec(va[i])
+		db[i] = proof.DyVec(vb[i])
+	}
+	for _, axis := range axes {
+		if !proofbound.FiniteVec(axis) || axis == (r3.Vec{}) {
+			continue
+		}
+		n := proof.DyVec(axis)
+		amin, amax := proof.DvDot(n, da[0]), proof.DvDot(n, da[0])
+		bmin, bmax := proof.DvDot(n, db[0]), proof.DvDot(n, db[0])
+		for i := 1; i < 3; i++ {
+			p, q := proof.DvDot(n, da[i]), proof.DvDot(n, db[i])
+			amin = proof.DyMin(amin, p)
+			amax = proof.DyMax(amax, p)
+			bmin = proof.DyMin(bmin, q)
+			bmax = proof.DyMax(bmax, q)
+		}
+		gap := proof.DyMax(proof.DySubScalar(bmin, amax), proof.DySubScalar(amin, bmax))
+		if proof.DyCmp(gap, proof.DyZero()) <= 0 {
+			continue
+		}
+		gap2 := proof.DyMul(gap, gap).Rat()
+		axis2 := proof.DvDot(n, n).Rat()
+		if gap2.Cmp(new(big.Rat).Mul(threshold, axis2)) > 0 {
+			return true
+		}
+	}
+	return false
 }
