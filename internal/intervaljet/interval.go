@@ -49,11 +49,19 @@ func Up(x float64) float64 {
 func outward(lo, hi float64) Interval {
 	low, ok := proofarith.StepDown(lo)
 	if !ok {
-		low = proofarith.NextDown(lo)
+		if lo == 0 {
+			low = -0x1p-1074
+		} else {
+			low = proofarith.NextDown(lo)
+		}
 	}
 	high, ok := proofarith.StepUp(hi)
 	if !ok {
-		high = proofarith.NextUp(hi)
+		if hi == 0 {
+			high = 0x1p-1074
+		} else {
+			high = proofarith.NextUp(hi)
+		}
 	}
 	return Interval{low, high}
 }
