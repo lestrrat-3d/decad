@@ -357,7 +357,7 @@ and record the result per guard in the PR description.
 | `TestRotatedMatchesRebuiltMesh` | `surface_transform_test.go` `TestTransformedMatchesRebuiltSurface` | For each angle, `t = r3.Rotation(axis, units.Radians(angle))`; compare against `NewSurface` over `t.Apply` vertices: `MeshDistance`, `A`, `B`, `Box()` bit-identical; `SurfaceFartherThan` at the clearances equals the rebuilt surface's when evaluated with the transformed bound; transformed bound `≥` source bound and equals `transformBound` recomputed in the test with `big.Rat`. |
 | `TestRotatedKeepsOriginDistance` | `TestTransformedKeepsOriginDistance` | Rotation about an origin axis: `\|MeshDistance(rotated).Value − MeshDistance(base).Value\| ≤ (b' − b) + MeshDistance(rotated).Bound + MeshDistance(base).Bound`, with `b'` and `b` the two surfaces' bounds (all exact in `big.Rat`). |
 | `TestRotatedRejectsBadInput` | `TestTransformedRefusals` | Invalid transform `ErrDegenerate`; nil ctx; vertices near `math.MaxFloat64` moved past range `ErrNotFinite`. |
-| `TestRotatedLeavesClearanceFastPath` | `TestTransformedLargeCoordinates` | Same geometry (cube at 50000, π/4): `SurfaceFartherThan` equals brute force at clearances 0.5, 1, 5. |
+| `TestRotatedLeavesClearanceFastPath` | `TestTransformedLargeCoordinates` | Same geometry (cube at 50000, π/4): `SurfaceFartherThan` equals brute force and returns true at 0.5 and 1, false at 5. |
 | `mounts_test.go` (6 tests) | Stays in the gallery | Retargeted in Task 23. |
 
 New decad-only tests:
