@@ -44,7 +44,7 @@ type perpEnd struct {
 	rG, zG, yG, sigma float64
 	// d is the sense in which A's chain along G leaves V, a unit vector along ±a, set by the rewrite.
 	d r3.Vec
-	// eps is the axis' tilt |a·n| and eV the bound of the rounding of V's root.
+	// eps is the axis' tilt |a·n| and eV the bound of the rounding and the tilt of V's root.
 	eps, eV float64
 }
 
@@ -378,12 +378,25 @@ func (a *sphereArc) readPerpEnd(end lineEnd, fp facetedrecord.Payload) (lineEnd,
 	ref := a.sign * a.angle(held)
 	bound := fp.VertexBound[end.v] + slack
 
-	// Each branch's roots at z = 0 and their distances from the held corner.
+	// G's tilt (§4.6, "The tilt of a cylinder end"): at a point of the plane z = 0 whose coordinate along a is α from
+	// the held corner's, G sits at height z_G off by up to dA = 2·ε·(|α| + ε·R_G), and its trace there leaves the
+	// line e·(p − c) = h by up to dA·(2·R_G + dA)/root. α never exceeds reach on the rim's circle, so tiltH bounds
+	// the trace's departure wherever a root can lie.
+	reach := a.radius + math.Abs(axis.Dot(a.center.Sub(held)))
+	dA := 2 * eps * (reach + eps*rG)
+	if !(dA <= root*root/(4*rG)) {
+		return lineEnd{}, nil, errPerpTilt()
+	}
+	tiltH := dA * (2*rG + dA) / root
+
+	// Each branch's roots at z = 0, their distances from the held corner, and the bound of each root's rounding and
+	// tilt.
 	type branch struct {
-		sigma, h, eV float64
-		points       [2]r3.Vec
-		dist         [2]float64
-		ok           bool
+		sigma, h float64
+		eV       [2]float64
+		points   [2]r3.Vec
+		dist     [2]float64
+		ok       bool
 	}
 	var br [2]branch
 	for k, sigma := range []float64{1, -1} {
@@ -392,11 +405,24 @@ func (a *sphereArc) readPerpEnd(end lineEnd, fp facetedrecord.Payload) (lineEnd,
 		if ok {
 			q := math.Sqrt((a.radius-math.Abs(b.h))*(a.radius+math.Abs(b.h))) / a.radius
 			b.ok = q > 0
-			b.eV = 64*ulp*sFar*(1+rG/root)/q + 2*eps*rG
+			// The trace moves each root along the circle by at most 2/q times its departure there, while that stays
+			// within R·q²/8, and adds no root elsewhere.
+			if b.ok && !(tiltH <= a.radius*q*q/8) {
+				return lineEnd{}, nil, errPerpTilt()
+			}
+			round := 64 * ulp * sFar * (1 + rG/root) / q
+			// A root's α is at most its distance from the held corner, so its tilt shift s obeys
+			// s ≤ kT·(dist + round + s + ε·R_G).
+			kT := 4 * eps * (2*rG + dA) / (root * q)
 			for j, t := range roots {
 				b.points[j] = a.atTheta(a.radius, t, 0)
 				b.dist[j] = b.points[j].Sub(held).Len()
+				b.eV[j] = round + kT*(b.dist[j]+round+eps*rG)/(1-kT)
 			}
+		}
+		// A branch that misses or only touches the rim's circle by less than the tilt can move it may cross it.
+		if !b.ok && tiltH > 0 && !(math.Abs(b.h)-a.radius > tiltH) {
+			return lineEnd{}, nil, errPerpTilt()
 		}
 		br[k] = b
 	}
@@ -419,26 +445,30 @@ func (a *sphereArc) readPerpEnd(end lineEnd, fp facetedrecord.Payload) (lineEnd,
 	if !(math.Abs(mine.h)+64*ulp*sFar <= a.radius*math.Sqrt(1-minSine*minSine)) {
 		return lineEnd{}, nil, fmt.Errorf("%w: an arc end face meets the cylinder at a grazing angle", decaderr.ErrUnsupported)
 	}
-	if !(mine.dist[bj] <= bound+mine.eV) {
+	if !(mine.dist[bj] <= bound+mine.eV[bj]) {
 		return lineEnd{}, nil, fmt.Errorf("%w: an arc end is not where its three tags meet", decaderr.ErrUnsupported)
 	}
 	// The branch's other root must lie farther from the held corner than its bound and the roots' rounding.
-	if !(mine.dist[1-bj] > bound+mine.eV) {
+	if !(mine.dist[1-bj] > bound+mine.eV[1-bj]) {
 		return lineEnd{}, nil, fmt.Errorf("%w: an arc end lies between two meetings of its tags", decaderr.ErrUnsupported)
 	}
 	// The other branch's roots must lie farther by twice the rounding: the corner is on one side of the cylinder.
 	if other.ok {
-		for _, d := range other.dist {
-			if !(d > bound+2*max(mine.eV, other.eV)) {
+		for j, d := range other.dist {
+			if !(d > bound+2*max(mine.eV[bj], other.eV[j])) {
 				return lineEnd{}, nil, fmt.Errorf("%w: the corner lies between the two sides of a cylinder end face",
 					decaderr.ErrUnsupported)
 			}
 		}
 	}
-	pe.sigma, pe.eV = mine.sigma, mine.eV
+	pe.sigma, pe.eV = mine.sigma, mine.eV[bj]
 	end.exact = mine.points[bj]
 	end.g = pe.planeAt(a.center, 0)
 	return end, pe, nil
+}
+
+func errPerpTilt() error {
+	return fmt.Errorf("%w: a cylinder end face's axis tilt moves the corner too far to read", decaderr.ErrUnsupported)
 }
 
 func errPerpGrazing() error {
