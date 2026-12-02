@@ -12,9 +12,9 @@ import "math"
 // whole ulp above x, so round-to-nearest lands on x + ulp — except at m = 1,
 // where the sum is the exact tie and rounds back to the even x; x + x·2^-52 is
 // then x + ulp exactly. Below zero the step toward zero is x − x·2^-53, which
-// is never a tie. Either zero steps to the smallest subnormal. Everything
-// else — subnormals, the range ends, infinities and NaN — takes
-// math.Nextafter itself. The float64() conversions forbid fusing the product
+// is never a tie. Either zero steps to the smallest subnormal. Smaller nonzero
+// values step through their encodings; range ends, infinities and NaN use
+// math.Nextafter. The float64() conversions forbid fusing the product
 // into the sum.
 //
 // Lean proofs depend on this function; see _proofs/trace.json.
@@ -31,6 +31,12 @@ func NextUp(x float64) float64 {
 	}
 	if x == 0 {
 		return 0x1p-1074
+	}
+	if x > 0 && x < 0x1p-969 {
+		return math.Float64frombits(math.Float64bits(x) + 1)
+	}
+	if x < 0 && x > -0x1p-969 {
+		return math.Float64frombits(math.Float64bits(x) - 1)
 	}
 	return math.Nextafter(x, math.Inf(1))
 }
@@ -49,6 +55,12 @@ func NextDown(x float64) float64 {
 	}
 	if x == 0 {
 		return -0x1p-1074
+	}
+	if x > 0 && x < 0x1p-969 {
+		return math.Float64frombits(math.Float64bits(x) - 1)
+	}
+	if x < 0 && x > -0x1p-969 {
+		return math.Float64frombits(math.Float64bits(x) + 1)
 	}
 	return math.Nextafter(x, math.Inf(-1))
 }
