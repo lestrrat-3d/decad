@@ -7186,7 +7186,7 @@ Table RR lists the edges a blend can be built on. The others are refused.
 | **R6a** | `Arc3`, open | retained `Plane` and a retained `Sphere` whose tag is exactly its record (§4.5), concave, ending on two distinct retained faces, each reflex at its corner: planes parallel to the axis, or cylinders perpendicular to it with their material inside | `Torus` | §4.6; `Fillet` only, where the plane trims at both ends or, at a cylinder end, runs on past its chain |
 | **R7** | closed saddle, any held curve | a retained `Cylinder` shaft (material inside) and a retained `Cylinder` bore of radius `r` (material outside), unit coordinate axes on two coordinates meeting exactly, `2r² < R²` | (next row) / ruled band held `Faceted` | §4.9; equal-setback `Chamfer`, by a mesh `Cut` |
 | **R7 fillet** | a closed saddle, the ball outside the bore: inside the larger cylinder at a convex edge (σ = (−1, +1), the R7 mouth), or outside both at a convex edge (two crossing bores) or a concave one (a boss's root on a rod) (σ = (+1, +1)) | two retained `Cylinder`s of radii `R > r` with R7's axes and ratio: R7's faces, both `Reversed`, or neither | pipe held `Faceted` / (row above) | §4.10; `Fillet` by a rewrite of both walls; `2ρ < R − r` inside the larger cylinder |
-| **R8** | a closed loop, or an open chain whose end members are cylinder members, of concave edges on one retained `Sphere` (material inside, tag its record), every one selected | the sphere and, per edge, a retained `Plane` or `Cylinder` (material inside), consecutive walls tangent along a line; at an open end a retained plane parallel to the cylinder's axis, convex at the corner, that the cylinder runs on past | per member `Torus` (plane wall) or pipe held `Faceted` (cylinder wall); each end plane takes its cap / — | §4.11; `Fillet` only |
+| **R8** | a closed loop, or an open chain whose end members are cylinder members, of concave edges on one retained `Sphere` (material inside, tag its record), every one selected | the sphere and, per edge, a retained `Plane` or `Cylinder` (material inside), consecutive walls tangent along a line, or, in a closed loop, a corner `Sphere` between two cylinders whose ball buries it (a bridged corner, walled by the flat tangent to both cylinders that no selected edge borders); at an open end a retained plane parallel to the cylinder's axis, convex at the corner, that the cylinder runs on past | per member `Torus` (plane wall) or pipe held `Faceted` (cylinder wall); each end plane takes its cap / — | §4.11; `Fillet` only |
 
 Refused, with the reason a caller can act on:
 
@@ -7210,11 +7210,11 @@ Refused, with the reason a caller can act on:
   the setback point (on a cylinder end, unless the cylinder and the plane both continue past the chain's far end, §5.0).
   SR1, SR4, SR5.
 - **A sphere chain R8 does not read** (§4.11): an open end other than a cylinder member's wall running on past a
-  convex end plane parallel to its axis, a sphere wall, a chain whose selection
-  leaves out a member or adds another edge, a convex member, a base or wall whose material lies outside it, a cone or
-  torus wall, a cylinder whose axis passes through the sphere's centre, a member of half a turn or more, and a chain
-  whose ball would roll past a member's wall onto a face no selected edge borders (the member vanishes). SR1, SR3,
-  SR5.
+  convex end plane parallel to its axis, a sphere wall that is no bridged corner, a bridged corner in an open chain, a
+  ball that touches or meets a corner sphere, a chain whose selection leaves out a member or adds another edge, a
+  convex member, a base or wall whose material lies outside it, a cone or torus wall, a cylinder whose axis passes
+  through the sphere's centre, a member of half a turn or more, and a chain whose ball would roll past a member's wall
+  onto a face no selected edge borders (the member vanishes). SR1, SR3, SR5.
 - **A rim with a face that is not retained,** or whose edge is a chord chain
   because retention §10 declined it. SR1.
 
@@ -8475,14 +8475,15 @@ the base and the cylinder, the base and `G` convex there and the cylinder runnin
 every member. Built in `internal/retainedblend/sphere_chain.go` (reading), `sphere_chain_end.go` (the ends),
 `sphere_chain_cut.go` (window corners and margins), `sphere_chain_window.go` (side and sector planes),
 `sphere_chain_clip.go` (clip), `sphere_chain_band.go` (bands), `sphere_chain_edge.go` (edge parameters),
-`sphere_chain_area.go` (areas), `sphere_chain_reach.go` (reach) and `sphere_chain_rewrite.go` (strip, plane walls
-and build); the pipes and their proofs are `internal/spherepipe`.
+`sphere_chain_area.go` (areas), `sphere_chain_reach.go` (reach), `sphere_chain_rewrite.go` (strip, plane walls
+and build) and `sphere_chain_bridge.go` (bridged corners); the pipes and their proofs are `internal/spherepipe`, its
+bridged-corner junctions, burial, clearance and closed-form areas in `bridge.go` and `bridge_area.go`.
 
 **Recognition.** From tags alone, the route reads a selection only when some selected edge between the base and a
 plane, sphere or cylinder ends at a proven junction; any other selection, a lone plane-sphere arc among them, keeps
 the other routes and their texts. Once it reads one, it refuses a selection that mixes in other edges, a member
 whose neighbour across a junction is not selected, a junction that branches and an undecided junction. An open end
-of any other kind refuses, as does a sphere wall.
+of any other kind refuses, as does a sphere wall that is no bridged corner.
 
 **Members.** Each member's blend is a pipe `F(θ, t) = c(θ) + r·ŵ(θ, t)` about the spine `c`, the ball's centre on
 the base offset by `r` and on the wall offset by `r`: a circle about the plane's normal through the sphere's centre
@@ -8512,6 +8513,28 @@ curve strictly inside over the side's stations and its edge piece over them wide
 vertex within `clipTol` of a side, or a corner within `clipTol` of a held edge, grows the margins by 1/64 and moves
 every corner away from the junctions a fraction through its station cell, up to eight times; the base's corner at
 each junction's station and each wall's seam corners stay where they are.
+
+**Sector search.** `sectorOf` reads a held vertex `p` against the side whose sector holds it. A cylinder window and an
+open base window search the eight sides beside the nearest key (the corner whose contact point's direction from the
+centre or axis lies nearest `p`'s), then every side, and take the first side whose sector holds `p`. A closed base
+window is a fan: every side and sector plane passes through the base's centre `S`, and `fanReady` requires it. The
+window has at least three sides, and `S` lies within `fanReach` of the origin. Every corner lies within `fanReach` of
+`S` and within twice the nearest corner's distance from `S`. Consecutive corners lie under a quarter turn apart, each
+corner more than `clipTol` from the other's sector plane, on the side of it that holds the side between them. Each
+side's plane meets its two sector planes at more than `minSine`, along lines within `clipTol/8` of its corners. Each
+side's inside lies on the same hand of the corners' order, and no side's chord comes within `clipTol` of the piece of a
+side not beside it. A window that fails `fanReady` moves. `fanSector` searches the sides outward from the nearest key,
+both ways at once. A side counts at its step only when it holds `p` and `p` faces it, that is when the midpoint of the
+side's corners lies more than `clipTol` inside its sector and the segment from `p` to it comes within `clipTol` of no
+other side's piece (`nearPiece`). For `p` more than `clipTol` off such a side, a path runs from `p` to an interior point
+of the side's own piece and meets no other part of the window's outline, so the side reads `p` as the window's inside
+holds it. A folded sliver, a sector that holds `p` whose side misreads it, therefore never counts. A true holder, whose
+midpoint and segment pass those tests, counts, and the search takes the first side that counts in outward order, unless
+two count at one step. Each plane value is read within `clipTol·|n|/500` because `fanReach` caps `|S|` and the distances
+of `p` and of the corners from `S` at `clipTol/(2^14·ulp)`. `inside` does not read an undecided point: `p` past
+`fanReach` or twice the nearest corner's distance from `S`, held by a sector but counted by no side, or counted by two
+sides at one step. It reports the point not clean, `checkClear` moves the window, and the last move refuses "the sphere
+chain's window on face … leaves no margin".
 
 **Edge parameters.** A member's edge piece runs between its own station parameters at the two junctions' edge
 vertices `E_J`, the root of the seam line `g + s·â` on the base nearest the held vertex. `edgeParam` encloses each
@@ -8618,13 +8641,51 @@ passes through `S`: the side's patch then ends on the great circle through the f
 `G ∩ base` it does not charge. The reach exempts each end circle's segment from the replaced arc past `Q_end` and the segments on `G ∩ wall`
 beyond `V_e`, and the strip clearance tests the rebuilt end planes' facets as a taken cap.
 
+**Bridged corners.** In a closed chain, a member whose wall is a retained `Sphere` `K` (centre `C2`, radius `R2`,
+its tag its record) is a bridged corner when `K`'s one loop is its edge and two seam arcs to the walls `Y_a`, `Y_b` of
+its two neighbours, both canal members whose cylinders have radius `R2` and axes through `C2` (the circle seam
+identity); when exactly four edges meet at the arcs' shared vertex: the two arcs and two line seams of one retained
+`Plane` `F`, the flat, with `Y_a` and `Y_b`; when `F` touches `K` at its pole `P = C2 + R2·n̂`, exactly or within
+`tangentRoundoff` ulps, with `C2` behind it; and when `F` walls no other member. The chain builds that member as a
+plane member on `F` whose junctions are line seams `(F, Y_a)`, `(F, Y_b)`: it deletes `K`, cuts `F`'s corner at `P`
+and cuts `Y_a`, `Y_b` back past their seam arcs. A held `P` or a held seam vertex off its tags refuses (reject-only,
+the "held edge" text). A bridge junction is a line junction: its wall contact `W_J` lies `d_P = (W_J − P)·ĝ` past the
+pole along the seam, `ĝ` pointing into `Y`'s face, and `d_P = 0` at `r*_F = (|P − S|² − R_s²)/(2·(R_s − n̂·(P −
+S)))`. Its base anchor `V`, where the seam circle `(K, Y)` meets the base, is the root the seam arc reaches first
+leaving `P`, chosen from the tags (`firstRootSide`), never from the held vertex, and widened by its enclosure, the
+slack and the seam's gap. The canal's and the plane member's base patches meet on the great-circle arc `V → T1_J`.
+The radius must bury the cap: a ball of radius `r` tangent to `K` from outside at `C2 + R2·d` enters the base ball
+exactly when `d·(C2 − S) < k(r) = (R1′² − |C2 − S|² − R2′²)/(2·R2′)`, `R1′ = R_s + r`, `R2′ = R2 + r`, so no outside
+ball touches a cap on which that holds everywhere (Claim B). `spherepipe.CapBuried` decides it in intervals on the
+chart `d = cos t·n̂ + sin t·w(λ)` from `P` between the seam tangents `û_a`, `û_b`, in strips of `2⁻⁶` in `tan(t/2)`
+with 8 cells each, split up to `8 × 8`, until a strip lies wholly inside the base. Every member's balls must keep off
+every corner sphere, `|c(u) − C2|² > R2′²` over its stations (`Member.ClearOf`), so no strip crosses a deleted cap.
+`d_P` not above zero on a seam or a cap not buried refuses (the ball touches the corner sphere), and
+`d_P < max(4·(β(P) + slack), r/64)` refuses (the flat member is too short): the lower limit is the largest corner's
+`r*_F` plus that sliver band. The upper limit is where the ball would reach a face the chain does not rewrite, which
+the clip and reach gates refuse. A canal next to a bridge reads its base piece as its edge reparametrized from
+`[Param(V), Param(V′)]` onto its junction stations and its wall pieces as the seam arcs (`WallCircle`) out to `V`,
+the edge, then the next seam arc; a bridged member reads its base piece as the small circle `K ∩ base`
+(`SmallCircle`) and has no wall pieces. The replaced runs add each cap's loop, the base window's fan search reads the
+sectors that fold past `T1`, the caps' facets are removed after the windows cut (`deleteCaps`), and `F` is
+triangulated again with its run from `Q_J` through `P` to `Q_J′` giving way to the seam corners, the wall contacts
+and the member's `T2` row (`rebuildFlat`, `cutFlatCorner`). One reach box per bridged corner holds every vertex of
+the cap's facets and the exact `P`, `V_a`, `V_b`, `W_Ja`, `W_Jb`, grown by those vertices' largest bound plus the
+slack, so it holds the whole true cap. The area change subtracts per corner the cap, `R2²·(α_P + α_a + α_b − π +
+Δ·cos ψ)` by Gauss-Bonnet (`Corner.CapArea`), and the flat corner, the triangle `P, W_Ja, W_Jb` and the segment of
+the `T2` arc (`Member.FlatCorner`), each enclosed in intervals.
+
 **Built.** The rounded rectangle `[−4, 4] × [−3, 3]` (corners of radius 1.5) extruded from `z = 0` to 15 and united
 with the radius-10 sphere about the origin: eight members, four tori and four canals, at `r = 0.5` and `1.0`
 (`apitest/faceted_retained_blend_sphere_chain_test.go`). The block `[−7.75, 7.75] × [−12, −3]`, its two corners at
 `y = −3` rounded with radius 2, extruded from `z = −14` to −2 and united with the part `|x| ≤ 6` of the radius-10
 sphere revolved with flat ends: an open chain of a canal, the plane member on `y = −3` and a canal, ending on `x = ±6`
 where the corner cylinders run on to `x = ±7.75`, at `r = 0.5` and `1.0`
-(`apitest/faceted_retained_blend_sphere_chain_open_test.go`).
+(`apitest/faceted_retained_blend_sphere_chain_open_test.go`). Bridged corners: F-corner, the box
+`[−12, −4]³` with its three edges at `(−4, −4, −4)` filleted 2 and united with the radius-8.9 sphere, three canals
+and three plane members on `x, y, z = −4` around the corner sphere at `(−6, −6, −6)`, at `r = 0.5`, `1.0` and 3.2;
+F-skew, the box `[−11.5, −3.5] × [−12, −4] × [−12.5, −4.5]` filleted 2 likewise and united with the radius-9.1
+sphere cut to `x ≤ −1.5`, at `r = 0.5`, `1.0` and 1.5 (`apitest/faceted_retained_blend_sphere_corner_test.go`).
 
 ### 5. Construction
 
@@ -8968,27 +9029,35 @@ with the closed form ("the arc's end azimuths do not follow their planes"), each
 does not lie on one side of its plane"). A plane whose chain along an end plane ends before the setback point refuses
 SR4 ("the blend consumes the plane beside the arc"), and one that cannot be told apart from it SR5.
 
-**R8 refusals.** A sphere chain (§4.11) refuses, past the tag-only junction search, with these texts:
-"a sphere chain is filleted only in a selection of sphere-chain edges" (another edge selected), "a selected edge ends
-at a tangent junction on the sphere at … whose continuing edge is not selected", Part M's "the tangent chain branches
-at …" and "the junction at … is nearly tangent and the tags cannot decide it", "the sphere chain's edges do not share
-one sphere face", "a sphere chain whose sphere's material lies outside it is not built", "a sphere chain wall whose
-material lies outside it, or that is not a plane, sphere or cylinder, is not built", "a convex sphere chain is not
-built", "a sphere-sphere member of a sphere chain is not built", "the sphere chain's held edge does not lie on its two
-faces at …" (SR6), "an end of a sphere chain is built only where a cylinder member's wall continues past a convex end
-plane parallel to its axis", at an open end the corner texts "an edge end is not a corner of exactly three faces",
-"a chain end's base or wall turn at the corner is undecided" and "an end face's turn at the chain's corner is
-undecided", "the sphere chain's blend meets its end plane at a grazing angle" (an end column's root, transversality
-or a degenerate end quad), "member … of the sphere chain vanishes at radius …: the ball rolls past its wall onto a
-face no selected edge borders", and from `spherepipe` "a sphere chain's cylinder whose axis passes through the
-sphere's centre is not built", "the sphere chain cannot decide which side of the cylinder's axis foot member … lies
-on", "a sphere chain member that spans half a turn or more about its axis is not built", "the sphere chain's junction
-at … has no decided ball", "the sphere chain's member … cell at station … folds: the pipe is not regular there" (and
-its siblings), "the sphere chain needs more than … rows" and "… stations in member …", each `ErrUnsupported`; "no ball
-of radius … touches the sphere and the wall of member …" is `ErrDegenerate` (SR3). The rewrite refuses "the sphere
-chain's window on face … leaves no margin", "another face of the body comes within the sphere chain's reach", "the
-sphere chain's band on face … folds" and "the sphere chain's band area on face … has no decided enclosure" (SR5), and
-the strip clearance and audit with SR7's texts.
+**R8 refusals.** A sphere chain (§4.11) refuses, past the tag-only junction search, with these texts: "a sphere chain
+is filleted only in a selection of sphere-chain edges" (another edge selected), "a selected edge ends at a tangent
+junction on the sphere at … whose continuing edge is not selected", Part M's "the tangent chain branches at …" and
+"the junction at … is nearly tangent and the tags cannot decide it", "the sphere chain's edges do not share one sphere
+face", "a sphere chain whose sphere's material lies outside it is not built", "a sphere chain wall whose material lies
+outside it, or that is not a plane, sphere or cylinder, is not built", "a convex sphere chain is not built", "a
+sphere-sphere member of a sphere chain is not built" (a sphere wall that is no bridged corner), at a bridged corner "a
+sphere chain that buries a corner sphere is built only when it closes", "the sphere chain's corner sphere centred at …
+does not touch a flat tangent to both of its cylinders" (also an undecided seam direction or a cap angle of π or more
+at the pole), "the sphere chain's flat at … borders more than one member", "the sphere chain's ball of radius …
+touches the corner sphere at …, which is built only above radius …" (`d_P` not above zero) and "the sphere chain's
+flat member at … is too short at radius … to build" (`d_P` in the sliver band), "the sphere chain's held edge does not
+lie on its two faces at …" (SR6), "an end of a sphere chain is built only where a cylinder member's wall continues
+past a convex end plane parallel to its axis", at an open end the corner texts "an edge end is not a corner of exactly
+three faces", "a chain end's base or wall turn at the corner is undecided" and "an end face's turn at the chain's
+corner is undecided", "the sphere chain's blend meets its end plane at a grazing angle" (an end column's root,
+transversality or a degenerate end quad), "member … of the sphere chain vanishes at radius …: the ball rolls past its
+wall onto a face no selected edge borders", and from `spherepipe` "a sphere chain's cylinder whose axis passes through
+the sphere's centre is not built", "the sphere chain cannot decide which side of the cylinder's axis foot member …
+lies on", "a sphere chain member that spans half a turn or more about its axis is not built", "the sphere chain's
+junction at … has no decided ball", "the sphere chain's member … cell at station … folds: the pipe is not regular
+there" (and its siblings), "the sphere chain needs more than … rows" and "… stations in member …", each
+`ErrUnsupported`; "no ball of radius … touches the sphere and the wall of member …" is `ErrDegenerate` (SR3). The
+rewrite refuses, at a bridged corner before it cuts, "the sphere chain's ball meets the corner sphere at …"
+(`ClearOf`), "the sphere chain cannot decide that its ball buries the corner sphere at …" and the "touches the corner
+sphere" text above for a cap the ball does not bury, then "the sphere chain's window on face … leaves no margin",
+"another face of the body comes within the sphere chain's reach", "the sphere chain's band on face … folds" and "the
+sphere chain's band area on face … has no decided enclosure" (SR5), and the strip clearance and audit with SR7's
+texts.
 
 **R6a cylinder-end refusals.** An end on a retained cylinder (§4.6) refuses `ErrUnsupported` with "a cylinder end face
 that states a displacement is not built" (a departure or displacement), "a cylinder end face whose material lies
@@ -9224,7 +9293,11 @@ the rounding of the grid's vertices. ∎
 reach gate keeps every other feature out of `K`. Inside `K`, `Σ′` is bounded by the base outside its window's band,
 the base's band region, the members' exact pipes and the walls' band regions and the walls outside them, and `H′` by
 the kept held facets, the bands, the strip and the rebuilt plane walls; at an open end `Σ′` is also bounded by the
-cap in the end plane and `H′` by the end plane's rebuilt facets. Each lies within
+cap in the end plane and `H′` by the end plane's rebuilt facets. At a bridged corner `K` also holds the bridge box,
+which holds the whole true cap since every true cap point lies within its held facet's bound and the box reads every
+vertex of those facets; the reach gate exempts the deleted caps, the caps, the flat corners and the cylinders'
+regions between their old boundaries and `T2` lie inside `Σ′` (Claim B, `ClearOf`), and the caps add no surface to
+`H′` or `Σ′`, so `ε` and the growth are unchanged. Each lies within
 `ε = max(ε_strip, ε_bands, ε_end)` of its exact surface, `ε_end = max(EndColumn.Chord, the member's chord) +
 EndColumn.Sliver` per end column (`memberStrip.endEps`). Between the end edge and the end curve the exact surface
 is a sliver of the pipe where the curve bulges past the edge's parameter chord, each point within `Sliver` of the
@@ -9941,6 +10014,10 @@ published bound, never with a pinned literal.
 | R8 end column (`internal/spherepipe/proof_internal_test.go`) | `TestEndColumnRingPlane`, `TestEndColumnBefore`: roots enclose `±acos(h/ρ_j)`, the strip proves with the column after or before it and its chord covers the sampled fan quads; `TestEndColumnFanShrinksWithDoubling`: the fan doubles and the chord falls below the end curve's; `TestEndColumnFanWidthCoversEachQuad`, `TestEndColumnCoversItsPieces`, `TestEndColumnSampleReadsTheFan`, `TestEndReachPassesEveryRoot`; `TestEndColumnRefusesASideExcursion`: a strip that crosses `G` between two rows at the junction refuses, though every row keeps its side at the junction, the trial bounds, `Last` and its root, and the plane moved clear builds; `TestEndColumnRefusesAnInteriorExcursionOnACylinder`: on a canal member, a hump of the wall contact strictly inside `(Last, U_J)` and between two trial bounds refuses, and the plane 2e-5 above it builds; `TestEndColumnLengthAndSliver`: after and before the grid, each row gap's root-solved polyline lies within `Length[j]` and above 1/1.25 of it, and pipe points between the end edge's parameter chord and the end curve lie within `Sliver` of the curve and `Chord + Sliver` of the edge | the covering rectangle's chord for the fan's; a fan width of one row; an upward-only root search; skip the middle fan columns' sample; drop the pieces from the covering rectangle; the first trial as the reach; skip the side check over `[U_J, Last]`; check the side only at `U_J`; refuse a cell too wide for its enclosure to form; drop `F_u·θ*′` from `X′`; drop `δ′` from the sliver |
 | R8 end areas (`internal/retainedblend/sphere_chain_end_internal_test.go`) | `TestSphereChainEndLune`: the lune encloses its contour area; `TestSphereChainEndCap`: the cap encloses its fine polygon's area; `TestCircleGapCoversTheFloatCorner`: on F-open's end, a radius-1000 sphere under a tilted plane and a tilted plane 0.018 from tangency, `circleGap` covers each float corner's 400-bit distance from the exact circle; `TestEndLuneCoversItsFloatEvaluation`: from lattice points exactly on the end circle, the lune's enclosure holds its 400-bit area, at the origin, on a radius-21/64 sphere near (1000, −734, 517) and under a tilted plane far out; `TestSphereChainEndChange`: an end's change holds the signed 400-bit lune plus the cap's fine-polygon area with `S` on the chain's side of `G` (F-open's end), beyond it (the end moved to `x = −2`) and on it (`x = 0`, no lune), narrower than the cap, each end the cap's moved by the signed lune; `TestSphereChainEndCapRefusesTheLongerArc`: the circle's centre moved to the polygon's side of the closing edge refuses | drop `E`; add the circular segment; a flat 64-ulp corner charge at the mesh's scale; a flat 64-ulp lune charge of `4R_s²` read through the float circle's centre; flip the lune's sign; drop the cap; take a lune where `G` passes through `S`; drop the cap's loop terms or its vertex term; skip the shorter-arc certificate |
 | R8 junction identity and clip (`internal/retainedblend/sphere_chain_internal_test.go`, `sphere_chain_window_internal_test.go`) | `TestSphereChainLineSeamIdentity`: exact, 32-ulp, 10⁻⁹ (undecided), 10⁻⁶ (not tangent), an axis an ulp off (undecided) and a reversed cylinder (not tangent); `TestSphereChainClipAndBand`: on a refined octahedron's sphere with a polar hole, the kept parts and the window's inside make up the face, the band faces outward within its bound | drop the outward-normal test: the reversed cylinder reads tangent; the cylinder bound on a sphere's band: centroids fall outside |
+| R8 bridged corners (`apitest/faceted_retained_blend_sphere_corner_test.go` `TestFacetedRetainedBlendSphereCornerBuild`, `TestFacetedRetainedBlendSphereSkewBuild`): F-corner and F-skew (§4.11 "Built"), all six edges at `r = 0.5` and `1.0` | three `Torus` faces with the closed-form centre, axis, major and minor within 1e-12, three `Faceted` canal faces, no corner-sphere face, three flats; the volume and area change by the first-entry and contour oracles within the bound's growth and, from the reading before, within the result's bound; a verified 0.1 mm tessellation; at each junction one chain of torus-canal edges from `T1_J` to `W_J` within their bounds | the build's own CI run |
+| R8 bridged refusals and limits (`TestFacetedRetainedBlendSphereCornerRefusals`, `TestFacetedRetainedBlendSphereCornerUpperLimit`, `TestFacetedRetainedBlendSphereSkewUpperLimit`) | F-corner at 0.2 refuses "touches the corner sphere at" with "above radius 0.3406"; at the radius where the closed-form `d_P` is 10⁻³ (bisected, 0.341163) "is too short at radius"; F-skew at 0.25 "touches the corner sphere at" with "above radius 0.30515"; F-corner builds at 3.2 and F-skew at 1.5, and they refuse at 3.6 and 1.9 with "another face of the body comes within the sphere chain's reach" | |
+| R8 bridged oracles (`TestSphereChainOracleFirstEntry`, `TestSphereChainOracleCapArea`) | on F-loop at `r = 0.5` and `1.0`, the first entry into the old solid equals the base or wall hit within 1e-12 wherever that hit lies on its face and comes strictly earlier wherever it lies past another face; each F-corner and F-skew cap's contour area equals a 1500² quadrature within 1e-4, F-corner's 0.390122 | take the first root of any surface; integrate along the great circle instead of the small circle |
+| R8 bridged internals (decad-test `internal/spherepipe/bridge_internal_test.go`, `bridge_area_internal_test.go`, `internal/retainedblend/sphere_chain_bridge_internal_test.go`, `sphere_chain_bridge_rewrite_internal_test.go`, `sphere_chain_window_fan_internal_test.go`) | the junction past the pole, `ClearOf`, `CapBuried`, `RStar` against the fixtures; the small and wall circles, the cap's Gauss-Bonnet area and the flat corner's area; pole identity, base anchors and their refusals; `deleteCaps`, `cutFlatCorner` and the bridge box; `TestSphereChainFanSectorSliver`: a vertex in two sides of the closed base window's fan sector search returns the true one; `TestSphereChainFanSectorRecorded`, `TestSphereChainFanSectorLoopVertex`: the recorded F-corner and F-loop windows accept every right holder; `TestSphereChainFanSectorNoneFaces`, `TestSphereChainFanFacesMidpoint`: undecided points refuse; `TestSphereChainFanReady`: `fanReady`'s window checks refuse | |
 
 ### 10. Files and fallout
 
@@ -9958,7 +10035,7 @@ published bound, never with a pinned literal.
 | `agent-docs/faceted-source-retention-design.md` | this document's row in §9, §13 |
 | `agent-docs/layout/design-docs.md` | this document's row |
 | `apitest/`, `examples/` | the tests of §9; one executable example, a filleted hole mouth on a placed-tool plate |
-| `internal/retainedblend/sphere_chain.go`, `sphere_chain_end.go`, `sphere_chain_cut.go`, `sphere_chain_window.go`, `sphere_chain_clip.go`, `sphere_chain_band.go`, `sphere_chain_edge.go`, `sphere_chain_area.go`, `sphere_chain_reach.go`, `sphere_chain_rewrite.go`, `internal/spherepipe/`, `internal/intervaljet/` | R8 (§4.11): reading and planning, open ends, windows, clip and bands, the strip, plane walls, reach, areas and build; the pipes, their proofs, band areas and side margins; the interval arithmetic shared with `saddlecanal` |
+| `internal/retainedblend/sphere_chain.go`, `sphere_chain_end.go`, `sphere_chain_cut.go`, `sphere_chain_window.go`, `sphere_chain_clip.go`, `sphere_chain_band.go`, `sphere_chain_edge.go`, `sphere_chain_area.go`, `sphere_chain_reach.go`, `sphere_chain_rewrite.go`, `sphere_chain_bridge.go`, `internal/spherepipe/`, `internal/intervaljet/` | R8 (§4.11): reading and planning, open ends, windows, clip and bands, the strip, plane walls, reach, areas and build; bridged corners; the pipes, their proofs, band areas and side margins; the interval arithmetic shared with `saddlecanal` |
 
 ### 11. Increments
 
@@ -9980,6 +10057,7 @@ Each stage below is built. Its gate is the §9 rows named.
 | B12 | R8 pipe engine: `internal/intervaljet` and `internal/spherepipe` (members, line junctions, rows, stations, proofs, band areas, end columns) | the `spherepipe` and `intervaljet` tests pass |
 | B13 | R8 closed sphere chains with plane and cylinder walls and line seams (§4.11) | the R8 rows of §9 pass |
 | B14 | R8 open chains ending where a cylinder member's wall runs on past a convex end plane parallel to its axis (§4.11, "Ends") | the R8 open rows of §9 pass |
+| B15 | R8 bridged corners: closed chains whose corner spheres the ball buries (§4.11, "Bridged corners") | the R8 bridged rows of §9 pass |
 
 ### 12. Rejected shortcuts
 
@@ -10028,7 +10106,7 @@ Each stage below is built. Its gate is the §9 rows named.
 | R7 fillet cell split along t | every cell splits in two along t (`rowSplit`): the fillet's area enclosure narrows (`saddlecanal.rowSplit` = 2) for more proof time | no split: less proof time, and a wider area bound that can pass `Verify`'s relative tolerance; or more splits: a narrower enclosure for more time |
 | R7 fillet face | untagged `Faceted`, role `fillet(k)` | a sealed `Canal` surface variant (`agent-docs/trim-graph-design.md` increment 9): a tag a reader can query, a new public type |
 | R7 fillet sign patterns | σ = (−1, +1) at a convex edge (the cross hole's mouth) and σ = (+1, +1) at either edge (crossing bores, a boss's root) | the patterns of B8 as well |
-| A sphere chain member whose ball would roll past its wall onto a face no selected edge borders | refuse: the member vanishes (§4.11) | roll the ball onto that face and bury the faces it covers: a further design |
+| A sphere chain member whose ball would roll past its wall onto a face no selected edge borders | built when the member is a bridged corner (§4.11); otherwise refuse | roll the ball onto that face and bury the faces it covers: a further design |
 | R8 end curve | published at the chord the shared rows reach, about 1.4× τ in `TestEndColumnRingPlane`'s pose (§4.11, "Ends") | rows refined for the end column: chord within τ, more rows for every member |
 | R8 plane walls | built by the pipe engine as ring members, sharing their junction rows with the canal members | R6a's rows for each plane member: closed-form areas, but a proven transition piece at every junction |
 
