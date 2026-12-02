@@ -274,7 +274,8 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
   `charge, err := massmoment.MapChargeOf(M)`; new vertices `t.Apply(v)` for every vertex (unused vertices too, so
   indices stay valid); nonfinite → `ErrNotFinite`; `simplices` reclassified; `tree.refit`; `lo, hi, smallest`
   recomputed; bound by T3 via `transformBound(bound float64, M [3][3]*big.Rat, t0 r3.Vec, stretch, R float64) float64`
-  in exact rationals. Poll `ctx` every 4096 vertices.
+  in exact rationals. A nonfinite resulting bound is `ErrUnsupported`. The immutable triangle list is shared; exact
+  dyadic vertices are rebuilt for the transformed coordinates. Poll `ctx` on entry and every 4096 vertices and triangles.
 
 #### K8 Separating-axis filter (Task 8)
 
