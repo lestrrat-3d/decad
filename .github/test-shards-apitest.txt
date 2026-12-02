@@ -23,7 +23,7 @@
 #   shard 11:  418.54s over 228 tests
 #   shard 12:  407.94s over 220 tests
 #   shard 13:  486.54s over 225 tests
-#   shard 14:  366.97s over 215 tests
+#   shard 14:  366.97s over 224 tests
 #
 0	2.62	TestAnalyticPlateWithCircularHolesArea
 0	0.01	TestBlindCutFromBottomFace
@@ -3378,3 +3378,12 @@
 14	0.05	TestWallConcentricRingCarriesRadiusDifferenceBound
 14	0.01	TestWallConeNoWall
 14	0.03	TestWallSphereCentreOffAxisUndecided
+14	0.00	TestMeshSurfaceBounds
+14	0.00	TestMeshSurfaceChargesBothBounds
+14	0.00	TestMeshSurfaceDegenerateTriangle
+14	0.00	TestMeshSurfaceLower
+14	0.00	TestMeshSurfaceOpenMeshRefusedByClearance
+14	0.00	TestMeshSurfaceRefusals
+14	0.00	TestMeshSurfaceTransformedTube
+14	0.00	TestMeshSurfaceTubeGaps
+14	0.00	TestMeshSurfaceTubePointDistance
