@@ -557,7 +557,9 @@ func (w *work) sphereArcPlaneEnd(a sphereArc, i int, run edgeRun, pA r3.Vec, fA,
 // the neighbour in G's loop of W that is neither. The plane continues past W on the far side of the end's trace plane
 // from the arc: q lies beyond it, else the blend consumes the plane beside the arc (SR4), or SR5 where the bound of q
 // cannot tell. The cylinder leaves L′ at W on the plane's material side: q′ lies below the plane, else "a cylinder end
-// face continues past the plane's chain on the blend's side".
+// face continues past the plane's chain on the blend's side". Where q′ lies within its bound and the margin of the
+// plane, the exact direction of G's boundary at W decides instead (pastCornerTangent), and the run it reads from W to
+// the first vertex decided below the plane is kept for the cap's reach check (perpEndChecks).
 func (w *work) pastCornerEnd(a sphereArc, i int, chain []int, fA, fG faceLoops, margin float64) ([]int, error) {
 	end := a.ends[i]
 	disagree := fmt.Errorf("%w: an end face's chains disagree with the faces beside the edge", decaderr.ErrUnsupported)
@@ -599,8 +601,12 @@ func (w *work) pastCornerEnd(a sphereArc, i int, chain []int, fA, fG faceLoops, 
 		return nil, err
 	}
 	if !(a.height(w.verts[q2]) < -(w.beta[q2] + margin)) {
-		return nil, fmt.Errorf("%w: a cylinder end face continues past the plane's chain on the blend's side",
-			decaderr.ErrUnsupported)
+		run, ok := w.pastCornerTangent(a, i, chain[far], fA.index, fG, li, margin)
+		if !ok {
+			return nil, fmt.Errorf("%w: a cylinder end face continues past the plane's chain on the blend's side",
+				decaderr.ErrUnsupported)
+		}
+		w.pastRun[i] = run
 	}
 	return chain[:far], nil
 }
@@ -1001,7 +1007,7 @@ func (w *work) seamVerticesNearCut(wall int, endFaces [2]int, a sphereArc, tb fl
 			if gv > beta+slack+w.tau {
 				if len(band) > 0 && onSeam(v, i) {
 					runVerts := append(append([]int{before}, band...), v)
-					if w.runClear(runVerts, wall, endFaces[i], slack, margin) {
+					if w.runClear(runVerts, slack, margin, wall, endFaces[i]) {
 						for _, x := range band {
 							out[x] = true
 						}
@@ -1019,11 +1025,11 @@ func (w *work) seamVerticesNearCut(wall int, endFaces [2]int, a sphereArc, tb fl
 	return out
 }
 
-// runClear reports whether every facet of a face other than wall and end lies farther from the held run of chain
-// vertices verts, and the chain edges between them, than the run's largest bound, the facet's bound δ(t), slack and
-// margin. The distance read is the gap between the axis-aligned boxes of the run and of the facet, which no point of
-// either exceeds: a lower bound, so the check only refuses.
-func (w *work) runClear(verts []int, wall, end int, slack, margin float64) bool {
+// runClear reports whether every facet of a face not in exclude lies farther from the held run of vertices verts, and
+// the edges between them, than the run's largest bound, the facet's bound δ(t), slack and margin. The distance read is
+// the gap between the axis-aligned boxes of the run and of the facet, which no point of either exceeds: a lower bound,
+// so the check only refuses.
+func (w *work) runClear(verts []int, slack, margin float64, exclude ...int) bool {
 	box := func(vs []int) (lo, hi r3.Vec) {
 		lo, hi = w.verts[vs[0]], w.verts[vs[0]]
 		for _, v := range vs {
@@ -1039,7 +1045,7 @@ func (w *work) runClear(verts []int, wall, end int, slack, margin float64) bool 
 		reach = max(reach, w.beta[v])
 	}
 	for k, tri := range w.fp.Tris {
-		if f := w.fp.FaceOf[k]; f == wall || f == end {
+		if slices.Contains(exclude, w.fp.FaceOf[k]) {
 			continue
 		}
 		tlo, thi := box(tri[:])

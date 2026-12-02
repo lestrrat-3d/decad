@@ -45,7 +45,9 @@ func (a sphereArc) angleAboutPerp(i int, p r3.Vec) float64 {
 // and no other part of G comes within reach of the cap. Every check only refuses. Where the flat end runs past the
 // chain's far vertex W (endPastCorner), G's boundary leaves W below the plane, and a segment whose ends are each V, a
 // vertex of A's chain or a point below the plane by more than its bound and margin cannot meet the cap, which lies on
-// the plane's air side. A vertex of the sphere's chain, which lies on the air side, is not skipped with a point below.
+// the plane's air side. A vertex of the run pastCornerTangent read past W counts as below: the exact curve it stands
+// for lies below the plane. A vertex of the sphere's chain, which lies on the air side, is not skipped with a point
+// below.
 func (w *work) perpEndChecks(a sphereArc, i int, g faceLoops, chainA, chainB []int, kind planeEndKind, reachIDs []int,
 	margin float64) error {
 	pe := a.perp[i]
@@ -110,7 +112,8 @@ func (w *work) perpEndChecks(a sphereArc, i int, g faceLoops, chainA, chainB []i
 		skip[v] = true
 	}
 	below := func(v int) bool {
-		return v == end.v || slices.Contains(chainA, v) || a.height(w.verts[v]) < -(w.beta[v]+margin)
+		return v == end.v || slices.Contains(chainA, v) || slices.Contains(w.pastRun[i], v) ||
+			a.height(w.verts[v]) < -(w.beta[v]+margin)
 	}
 	for _, lp := range g.loops {
 		for k, v := range lp {
