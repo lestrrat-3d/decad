@@ -21,13 +21,11 @@ import (
 // of the blend's exact area.
 func (r *chainRewrite) areas(ctx context.Context, plan *chainWindows) (float64, float64, float64, error) {
 	ch := r.ch
-	mr := len(r.rows) - 1
 	lo, hi := 0.0, 0.0
 	blendHi := 0.0
 	baseSurf := spherepipe.BaseSurface(ch.sphere)
-	edges0, ok0 := r.edgeCurves(0)
-	edges1, ok1 := r.edgeCurves(1)
-	if !ok0 || !ok1 {
+	olds, ok := r.oldBoundaries()
+	if !ok {
 		return 0, 0, 0, errWindow(r.faceIndex[ch.base])
 	}
 	for k, m := range ch.members {
@@ -36,15 +34,23 @@ func (r *chainRewrite) areas(ctx context.Context, plan *chainWindows) (float64, 
 		hi = intervaljet.Up(hi + s.proof.AreaHi)
 		blendHi = intervaljet.Up(blendHi + s.proof.AreaHi)
 		b0, b1 := s.rangeAt(0)
-		bl, bh, err := chainBandArea(ctx, r.faceIndex[ch.base], baseSurf, edges0[k], m.pipe.Contact(0), b0, b1)
+		bl, bh, err := chainBandArea(ctx, r.faceIndex[ch.base], baseSurf, olds[k].base, m.pipe.Contact(0), b0, b1)
 		if err != nil {
 			return 0, 0, 0, err
 		}
-		w0, w1 := s.rangeAt(mr)
-		wl, wh, err := chainBandArea(ctx, r.faceIndex[m.wall], spherepipe.WallSurface(m.spec), edges1[k],
-			m.pipe.Contact(1), w0, w1)
-		if err != nil {
-			return 0, 0, 0, err
+		// The wall patch is the sum over the old boundary's wall pieces.
+		var wl, wh float64
+		for i, p := range olds[k].wall {
+			l, h, err := chainBandArea(ctx, r.faceIndex[m.wall], spherepipe.WallSurface(m.spec), p.curve,
+				m.pipe.Contact(1), p.u0, p.u1)
+			if err != nil {
+				return 0, 0, 0, err
+			}
+			if i == 0 {
+				wl, wh = l, h
+				continue
+			}
+			wl, wh = intervaljet.Down(wl+l), intervaljet.Up(wh+h)
 		}
 		lo = intervaljet.Down(lo - bh - wh)
 		hi = intervaljet.Up(hi - bl - wl)

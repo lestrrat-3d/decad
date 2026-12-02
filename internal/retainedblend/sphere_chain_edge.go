@@ -12,6 +12,71 @@ import (
 // The edge parameters of a sphere chain (agent-docs/modify-design.md Part E §4.11, "Edge parameters"): each member's
 // own station parameter at a junction's or an end's edge vertex, enclosed in intervals from the tags.
 
+// oldBoundary is what member k's blend removes (D4.1): the base piece and, on a cylinder or plane wall, the wall
+// pieces in station order. The curves run over the member's station range: the base piece over its range at row 0,
+// each wall piece over its range at the wall's contact row.
+type oldBoundary struct {
+	base spherepipe.Curve
+	wall []wallPiece
+}
+
+// wallPiece is one piece of an old boundary on the member's wall: the curve over the station range u0..u1.
+type wallPiece struct {
+	curve  spherepipe.Curve
+	u0, u1 intervaljet.Interval
+}
+
+// oldBoundaryOf builds member k's old boundary. For a member whose old boundary is its own edge, the base piece is
+// the edge piece Edge(eu0, eu1, su0, su1) at row 0, with eu at its junctions' edge vertices, or at an open end the
+// corner V_e (edgeParam, endEdgeParam), and the wall is one piece of the same edge over the member's range at the
+// wall's contact row (the two ranges differ only at an open end's column, whose row's root on the end plane moves
+// with the row).
+func (r *chainRewrite) oldBoundaryOf(k int) (oldBoundary, error) {
+	ch := r.ch
+	n := len(ch.members)
+	m := ch.members[k]
+	s := r.strips[k]
+	var eu [2]intervaljet.Interval
+	var ok [2]bool
+	if s.start != nil {
+		eu[0], ok[0] = r.endEdgeParam(k, 0)
+	} else {
+		eu[0], ok[0] = r.edgeParam(k, (k+n-1)%n)
+	}
+	if s.end != nil {
+		eu[1], ok[1] = r.endEdgeParam(k, 1)
+	} else {
+		eu[1], ok[1] = r.edgeParam(k, k)
+	}
+	if !ok[0] || !ok[1] {
+		return oldBoundary{}, errWindow(r.faceIndex[m.wall])
+	}
+	b0, b1 := s.rangeAt(0)
+	w0, w1 := s.rangeAt(len(r.rows) - 1)
+	return oldBoundary{
+		base: m.pipe.Edge(eu[0], eu[1], b0, b1),
+		wall: []wallPiece{{curve: m.pipe.Edge(eu[0], eu[1], w0, w1), u0: w0, u1: w1}},
+	}, nil
+}
+
+// oldBoundaries builds every member's old boundary, false when any member's cannot be built.
+func (r *chainRewrite) oldBoundaries() ([]oldBoundary, bool) {
+	out := make([]oldBoundary, len(r.ch.members))
+	for k := range out {
+		ob, err := r.oldBoundaryOf(k)
+		if err != nil {
+			return nil, false
+		}
+		out[k] = ob
+	}
+	return out, true
+}
+
+// oldHeld lists the held vertices of member k's old boundary: its edge's held chain.
+func (r *chainRewrite) oldHeld(k int) []int {
+	return r.ch.members[k].held
+}
+
 // edgeParam encloses member k's own station parameter at junction jk's edge vertex E_J, where the seam meets the
 // base (agent-docs/modify-design.md Part E §4.11, "Edge parameters"): Param of the float root e nearest the held
 // vertex, widened by the angle the distance from e to E_J can turn about the member's axis. ok is false when the
