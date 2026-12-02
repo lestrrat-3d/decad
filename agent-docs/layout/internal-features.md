@@ -8,6 +8,9 @@ Internal packages of Loft, prism and Shell, body placement and the trim graph. T
 
 | Path | Responsibility |
 |---|---|
+| `internal/displacedface/` | Identifies displaced walls. See prism-boolean Part K §8.7. |
+| `internal/surfacegroup/` | Groups connected surface elements by topology. |
+| `internal/subd/` | Subdivides polygon cages into Catmull-Clark surfaces. See subd design. |
 | `internal/pointcone/` | Point-loft cone crossing samples about an exact axis, far-cap subdivision and contact split, cap and triangle crossing bounds, sector cap paths, subdivision, merged angles and root-edge order, and the strict-side meridian offset. See loft-point, loft-face-sections and revolve-axis designs. |
 | `internal/pointloft/` | Builds the point-section Loft apex fan and proves its source stations, boundary, area and volume. See loft-point design. |
 | `internal/loftrecord/` | The loft and chain loft payloads and builders: `FromProfiles`/`FromChains`, `FromProfilesReusing` (`PairingReuse` carries one build's pairing to a later build), evaluation, placement, topology, bore proofs, corner Fillet, mass readings. See loft §5, §7, §16, §18, evaluator §8. |
@@ -50,7 +53,7 @@ Internal packages of Loft, prism and Shell, body placement and the trim graph. T
 | `internal/igesread/` | IGES 5.3 fixed-format records into entities, delimiters and the unit. See iges-import design. |
 | `internal/igesbrep/` | Planar-faced manifold solid B-rep entities into a welded, consistently wound triangle mesh. See iges-import design. |
 | `internal/stepread/` | ISO 10303-21 file syntax into entity numbers, names and parameter values. See step-import design. |
-| `internal/stepasm/` | A STEP file's single-level product structure into names, placements, colours and item numbers; reads no B-rep. See format-io design, STEP assembly import. |
+| `internal/stepasm/` | A STEP file's single-level product structure into names, descriptions, placements, colours and item numbers; reads no B-rep. See format-io design, STEP assembly import. |
 | `internal/stepbrep/` | STEP solid and surface-model B-reps into a welded triangle mesh at a caller chord, and their received faces, edges, face classes and closed-form face and edge readings. See step-import design. |
 | `internal/polytri/` | Ear-clipping triangulation of a planar polygon with holes. See step-import design. |
 | `internal/anasurf/` | Exact plane tags with interval offsets, three-plane meets as enclosures and strict half-space tests. See trim-graph Component 2. |
