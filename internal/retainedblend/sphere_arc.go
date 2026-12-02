@@ -420,7 +420,8 @@ func (a *sphereArc) readPerpEnd(end lineEnd, fp facetedrecord.Payload) (lineEnd,
 				b.eV[j] = round + kT*(b.dist[j]+round+eps*rG)/(1-kT)
 			}
 		}
-		// A branch that misses or only touches the rim's circle by less than the tilt can move it may cross it.
+		// A branch that misses or only touches the rim's circle by less than the tilt can move it may cross it. The
+		// touching case (q == 0 where ringAzimuths found roots) needs |h| to round to R and has no test input.
 		if !b.ok && tiltH > 0 && !(math.Abs(b.h)-a.radius > tiltH) {
 			return lineEnd{}, nil, errPerpTilt()
 		}
