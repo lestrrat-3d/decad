@@ -483,10 +483,15 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 	ch := r.ch
 	fp := r.fp
 	mr := len(r.rows) - 1
+	// A bridged corner's cap is deleted whole, after the windows have succeeded and before the strip is emitted.
+	r.deleteCaps()
 	groups := slices.Clone(fp.Groups)
 	touched := []*topo.Face{ch.base}
 	for _, m := range ch.members {
 		touched = append(touched, m.wall)
+		if m.bridge != nil {
+			touched = append(touched, m.bridge.cap)
+		}
 	}
 	for _, end := range ch.ends {
 		if end != nil {

@@ -678,6 +678,9 @@ func readSphereChain(b *topo.Body, fp facetedrecord.Payload, j sphereJunctions, 
 			return sphereChain{}, fmt.Errorf("%w: member %d of the sphere chain vanishes at radius %g: the ball "+
 				"rolls past its wall onto a face no selected edge borders", decaderr.ErrUnsupported, k, rho)
 		}
+		if at, ok := ch.canalAnchorsOrdered(k); !ok {
+			return sphereChain{}, errBridgeBall(at)
+		}
 	}
 	return ch, nil
 }

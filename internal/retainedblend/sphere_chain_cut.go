@@ -63,6 +63,12 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 		for _, v := range r.oldHeld(k) {
 			plan.replaced[v] = true
 		}
+		if m.bridge != nil {
+			// Every held vertex of the deleted cap's boundary is replaced (D4.3).
+			for _, v := range m.bridge.capHeld {
+				plan.replaced[v] = true
+			}
+		}
 		plan.wallFaces[r.faceIndex[m.wall]] = true
 	}
 	// The seam corners, made once per junction and shared by both walls' loops.
@@ -164,7 +170,11 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 			continue
 		}
 		r.movedFace = r.faceIndex[m.wall]
-		if err := r.rebuildPlane(plan, k); err != nil {
+		rebuild := r.rebuildPlane
+		if m.bridge != nil {
+			rebuild = r.rebuildFlat
+		}
+		if err := rebuild(plan, k); err != nil {
 			return nil, err
 		}
 	}
@@ -618,7 +628,9 @@ func (r *chainRewrite) proveMargins(win *chainWindow, cs []cornerAt, which int) 
 			for _, wp := range olds[p.k].wall {
 				w0 := intervaljet.Point(max(e0.Lo, wp.u0.Lo))
 				w1 := intervaljet.Point(min(e1.Hi, wp.u1.Hi))
-				if w0.Lo > w1.Hi {
+				// A piece whose part of the range is empty or one point leaves no curve to check: the neighbouring
+				// piece covers the point.
+				if w0.Lo >= w1.Hi {
 					continue
 				}
 				if !inside(wp.curve, side, w0, w1) {

@@ -71,14 +71,17 @@ func errBridgeBall(p r3.Vec) error {
 // tags must read as exact records (readChainTagMode, sphereIsRecord), (n·(C2 − o))² = R2²·(n·n) by gapState at scale,
 // and n·(o − C2) > 0 exactly, the sphere's centre lying behind the flat. It returns DegYes with the identity's gap
 // seamGap(lhs, rhs, √(n·n)), DegNo when an item fails, and gapState's undecided state when the identity is undecided.
-func poleSeam(flat, cap *topo.Face, scale float64) (clr.DegState, float64) {
+func poleSeam(flat, capFace *topo.Face, scale float64) (clr.DegState, float64) {
 	p, okP := readChainTagMode(flat, false)
-	s, okS := cap.Surface.(surfacegeom.Sphere)
-	if !okP || !p.isPlane || p.reversed || !okS || cap.Reversed {
+	s, okS := capFace.Surface.(surfacegeom.Sphere)
+	if !okP || !p.isPlane || p.reversed || !okS || capFace.Reversed {
 		return clr.DegNo, 0
 	}
 	r2, err := s.Radius.In(units.Millimeter)
-	if err != nil || !(r2 > 0) || math.IsInf(r2, 0) || !proofbound.FiniteVec(s.Center) || sphereIsRecord(cap, s) != nil {
+	if err != nil || !(r2 > 0) || math.IsInf(r2, 0) || !proofbound.FiniteVec(s.Center) {
+		return clr.DegNo, 0
+	}
+	if recordErr := sphereIsRecord(capFace, s); recordErr != nil {
 		return clr.DegNo, 0
 	}
 	d := p.n.dot(ratVecOf(s.Center).sub(p.o))
@@ -116,6 +119,21 @@ func edgesAt(f *topo.Face, v *topo.Vertex) []*topo.Edge {
 func readBridgedMember(fp facetedrecord.Payload, e *topo.Edge, base *topo.Face, baseVerts map[int]struct{},
 	faceIndex map[*topo.Face]int, sphere spherepipe.Base, scale, slack float64) (chainMember, error) {
 	capFace := otherFace(e, base)
+	capSpec, okCap := chainWallOf(capFace)
+	if !okCap {
+		return chainMember{}, errSphereMember()
+	}
+	// The held chain is read and falsified first (E2 D5 step 5), so an off-tag chain keeps row 20's text.
+	held, err := heldEdgeChain(fp, e, faceIndex[capFace], baseVerts)
+	if err != nil {
+		return chainMember{}, err
+	}
+	for _, v := range held {
+		p, tol := fp.Verts[v], proofbound.AbsSumUpper(fp.VertexBound[v], slack)
+		if math.Abs(p.Sub(sphere.Centre).Len()-sphere.Radius) > tol || math.Abs(wallDistance(capSpec, p)) > tol {
+			return chainMember{}, errChainHeldEdge(p)
+		}
+	}
 	b, ok, err := readBridge(fp, e, base, capFace, faceIndex, scale, slack)
 	if err != nil {
 		return chainMember{}, err
@@ -124,22 +142,10 @@ func readBridgedMember(fp facetedrecord.Payload, e *topo.Edge, base *topo.Face, 
 		return chainMember{}, errSphereMember()
 	}
 	spec, ok := chainWallOf(b.flat)
-	capSpec, okCap := chainWallOf(capFace)
-	if !ok || !okCap {
+	if !ok {
 		return chainMember{}, errSphereMember()
 	}
-	m := chainMember{edge: e, wall: b.flat, spec: spec, bridge: b}
-	held, err := heldEdgeChain(fp, e, faceIndex[capFace], baseVerts)
-	if err != nil {
-		return chainMember{}, err
-	}
-	m.held = held
-	for _, v := range held {
-		p, tol := fp.Verts[v], proofbound.AbsSumUpper(fp.VertexBound[v], slack)
-		if math.Abs(p.Sub(sphere.Centre).Len()-sphere.Radius) > tol || math.Abs(wallDistance(capSpec, p)) > tol {
-			return chainMember{}, errChainHeldEdge(p)
-		}
-	}
+	m := chainMember{edge: e, wall: b.flat, spec: spec, bridge: b, held: held}
 	return m, nil
 }
 
@@ -150,22 +156,26 @@ func readBridgedMember(fp facetedrecord.Payload, e *topo.Edge, base *topo.Face, 
 // row 29 when an identity of item 3 fails, and the "nearly tangent" text when one is undecided. The held pole must lie
 // within its bound plus slack plus the identity's gap of the exact pole, else row 20. scale is the held mesh's
 // coordinate scale; each identity reads the larger of it and the junction's own tag scale.
-func readBridge(fp facetedrecord.Payload, e *topo.Edge, base, cap *topo.Face, faceIndex map[*topo.Face]int,
+func readBridge(fp facetedrecord.Payload, e *topo.Edge, base, capFace *topo.Face, faceIndex map[*topo.Face]int,
 	scale, slack float64) (*bridgeCorner, bool, error) {
-	sph, ok := cap.Surface.(surfacegeom.Sphere)
-	if !ok || cap.Reversed || !cap.RetainedTag || cap.TagDeparture != 0 || sphereIsRecord(cap, sph) != nil {
+	sph, ok := capFace.Surface.(surfacegeom.Sphere)
+	if !ok || capFace.Reversed || !capFace.RetainedTag || capFace.TagDeparture != 0 {
 		return nil, false, nil
 	}
+	// Not a tag record, or a radius that is no length: not a bridged corner (row 7), never an error of its own.
 	r2, err := sph.Radius.In(units.Millimeter)
-	if err != nil || !(r2 > 0) || math.IsInf(r2, 0) || !proofbound.FiniteVec(sph.Center) {
+	if recordErr := sphereIsRecord(capFace, sph); recordErr != nil || err != nil {
+		return nil, false, nil //nolint:nilerr // a tag that is no record is no bridged corner, not a refusal
+	}
+	if !(r2 > 0) || math.IsInf(r2, 0) || !proofbound.FiniteVec(sph.Center) {
 		return nil, false, nil
 	}
 	// Item 1: one loop of three edges, e and the two seam edges.
-	if len(cap.Loops) != 1 || len(cap.Loops[0].CoEdges) != 3 {
+	if len(capFace.Loops) != 1 || len(capFace.Loops[0].CoEdges) != 3 {
 		return nil, false, nil
 	}
 	var seamEdge []*topo.Edge
-	for _, ce := range cap.Loops[0].CoEdges {
+	for _, ce := range capFace.Loops[0].CoEdges {
 		if ce.Edge != e {
 			seamEdge = append(seamEdge, ce.Edge)
 		}
@@ -173,15 +183,15 @@ func readBridge(fp facetedrecord.Payload, e *topo.Edge, base, cap *topo.Face, fa
 	if len(seamEdge) != 2 || seamEdge[0] == seamEdge[1] {
 		return nil, false, nil
 	}
-	b := &bridgeCorner{cap: cap}
+	b := &bridgeCorner{cap: capFace}
 	var vertex [2]*topo.Vertex // V_a and V_b
 	var pole *topo.Vertex
 	for i, s := range seamEdge {
 		if len(s.Faces) != 2 || s.Start == nil || s.End == nil || s.Start == s.End {
 			return nil, false, nil
 		}
-		y := otherFace(s, cap)
-		if y == nil || y == base || !y.RetainedTag || y.Reversed {
+		y := otherFace(s, capFace)
+		if y == nil || y == base || !y.RetainedTag || y.Reversed || !isCylinderFace(y) {
 			return nil, false, nil
 		}
 		b.walls[i] = y
@@ -206,7 +216,7 @@ func readBridge(fp facetedrecord.Payload, e *topo.Edge, base, cap *topo.Face, fa
 			vertex[i] = s.End
 		}
 	}
-	if !(vertex[0] == e.Start && vertex[1] == e.End) && !(vertex[0] == e.End && vertex[1] == e.Start) {
+	if (vertex[0] != e.Start || vertex[1] != e.End) && (vertex[0] != e.End || vertex[1] != e.Start) {
 		return nil, false, nil
 	}
 	// Item 2: four edges at P, the flat F between Y_a and Y_b's other edges there.
@@ -225,13 +235,13 @@ func readBridge(fp facetedrecord.Payload, e *topo.Edge, base, cap *topo.Face, fa
 		return nil, false, nil
 	}
 	flat := otherFace(lineEdge[0], b.walls[0])
-	if flat == nil || flat != otherFace(lineEdge[1], b.walls[1]) || flat == cap || flat == base {
+	if flat == nil || flat != otherFace(lineEdge[1], b.walls[1]) || flat == capFace || flat == base {
 		return nil, false, nil
 	}
 	if at := edgesAt(flat, pole); len(at) != 2 || !slices.Contains(at, lineEdge[0]) || !slices.Contains(at, lineEdge[1]) {
 		return nil, false, nil
 	}
-	if at := edgesAt(cap, pole); len(at) != 2 {
+	if at := edgesAt(capFace, pole); len(at) != 2 {
 		return nil, false, nil
 	}
 	pl, isPlane := flat.Surface.(surfacegeom.Plane)
@@ -253,7 +263,7 @@ func readBridge(fp facetedrecord.Payload, e *topo.Edge, base, cap *topo.Face, fa
 			decaderr.ErrUnsupported, selectorquery.RenderVec(pole.Position))
 	}
 	for i, y := range b.walls {
-		state, gap := circleSeam(cap, y, max(scale, junctionScale(cap, y)))
+		state, gap := circleSeam(capFace, y, max(scale, junctionScale(capFace, y)))
 		if state != clr.DegYes {
 			// E2's junction search proved this identity at the junction with the canal neighbour; a neighbour that is
 			// not Y_a or Y_b keeps row 7.
@@ -266,7 +276,7 @@ func readBridge(fp facetedrecord.Payload, e *topo.Edge, base, cap *topo.Face, fa
 		}
 		b.lineGap[i] = gap
 	}
-	state, gap := poleSeam(flat, cap, max(scale, junctionScale(flat, cap)))
+	state, gap := poleSeam(flat, capFace, max(scale, junctionScale(flat, capFace)))
 	if err := decide(state); err != nil {
 		return nil, false, err
 	}
@@ -277,9 +287,12 @@ func readBridge(fp facetedrecord.Payload, e *topo.Edge, base, cap *topo.Face, fa
 	if b.pole < 0 || held[0] < 0 || held[1] < 0 {
 		return nil, false, nil
 	}
-	loops, err := boundaryLoops(fp.Tris, facetsOfFace(fp.FaceOf, faceIndex[cap]))
-	if err != nil || len(loops) != 1 {
+	loops, err := boundaryLoops(fp.Tris, facetsOfFace(fp.FaceOf, faceIndex[capFace]))
+	if err == nil && len(loops) != 1 {
 		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, nil //nolint:nilerr // a cap whose facets form no boundary loop is no bridged corner
 	}
 	loop := loops[0]
 	b.capHeld = slices.Clone(loop)
@@ -292,7 +305,7 @@ func readBridge(fp facetedrecord.Payload, e *topo.Edge, base, cap *topo.Face, fa
 	}
 	// Falsifiers (D1.3): every vertex of a seam arc lies on the corner sphere and on its cylinder within its bound plus
 	// slack, and the held pole within its bound, slack and the gap of the exact pole.
-	capSpec, _ := chainWallOf(cap)
+	capSpec, _ := chainWallOf(capFace)
 	for i, y := range b.walls {
 		wall, ok := chainWallOf(y)
 		if !ok {
@@ -611,4 +624,317 @@ func checkBridges(ctx context.Context, ch sphereChain, rho float64) error {
 		}
 	}
 	return nil
+}
+
+// bridgeEdgeParam encloses canal member k's station parameter at junction jk's base anchor V: Param of V's float
+// image widened by the angle V's error can turn about the member's axis (turnedParam). The seam anchor is the pole,
+// so edgeParam's own root nearest it is not V. A bridged member's own base piece reads no edge parameter.
+func (r *chainRewrite) bridgeEdgeParam(k, jk int) (intervaljet.Interval, bool) {
+	seam := r.ch.seams[jk]
+	m := r.ch.members[k]
+	if m.spec.Kind != spherepipe.CylinderWall {
+		return intervaljet.Interval{}, false
+	}
+	axis, ok := ivecOf(m.spec.Dir).unit()
+	if !ok {
+		return intervaljet.Interval{}, false
+	}
+	return turnedParam(m.pipe, seam.baseAt, m.spec.Point, axis, seam.baseWiden)
+}
+
+// canalAnchorsOrdered checks D3's last condition for canal member k with a bridged junction: the parameters of V at
+// its bridged ends lie strictly inside the member's station range and in station order. bridgeJunction checked the
+// end beside its own junction; this checks the other ends, which are not built when the junction is read. It only
+// refuses. When it does it returns the pole of the corner whose V fails, for D5 row 12's text.
+func (ch sphereChain) canalAnchorsOrdered(k int) (r3.Vec, bool) {
+	n := len(ch.members)
+	m := ch.members[k]
+	jPrev, jNext := (k+n-1)%n, k
+	startBridge, endBridge := ch.seams[jPrev].bridge, ch.seams[jNext].bridge
+	if m.bridge != nil || (!startBridge && !endBridge) {
+		return r3.Vec{}, true
+	}
+	pole := func(member int) r3.Vec {
+		p, _ := ch.members[member].bridge.corner.Pole()
+		return p
+	}
+	where := pole((k + n - 1) % n)
+	if !startBridge {
+		where = pole((k + 1) % n)
+	}
+	axis, ok := ivecOf(m.spec.Dir).unit()
+	if !ok || m.spec.Kind != spherepipe.CylinderWall {
+		return where, false
+	}
+	u0, u1 := ch.memberRange(k)
+	param := func(jk int) (intervaljet.Interval, bool) {
+		seam := ch.seams[jk]
+		return turnedParam(m.pipe, seam.baseAt, m.spec.Point, axis, seam.baseWiden)
+	}
+	var lo, hi intervaljet.Interval
+	if startBridge {
+		if lo, ok = param(jPrev); !ok || !(u0.Hi < lo.Lo) || !(lo.Hi < u1.Lo) {
+			return pole((k + n - 1) % n), false
+		}
+	}
+	if endBridge {
+		if hi, ok = param(jNext); !ok || !(u0.Hi < hi.Lo) || !(hi.Hi < u1.Lo) {
+			return pole((k + 1) % n), false
+		}
+	}
+	return where, !startBridge || !endBridge || lo.Hi < hi.Lo
+}
+
+// bridgeBoundary is the old boundary of bridged member k (D4.2): its sphere-sphere edge, the circle on the base and
+// the corner sphere from V_a to V_b, over the member's row-0 station range. It has no wall piece: the flat corner
+// takes a closed form (cornerAreas).
+func (r *chainRewrite) bridgeBoundary(k int) (oldBoundary, error) {
+	ch := r.ch
+	n := len(ch.members)
+	m := ch.members[k]
+	sa, sb := ch.seams[(k+n-1)%n], ch.seams[k]
+	b0, b1 := r.strips[k].rangeAt(0)
+	curve, ok := ch.sphere.SmallCircle(m.bridge.corner.Centre, m.bridge.corner.Radius, sa.baseAt, sb.baseAt,
+		max(sa.baseWiden, sb.baseWiden), b0, b1)
+	if !ok {
+		return oldBoundary{}, errWindow(r.faceIndex[m.wall])
+	}
+	return oldBoundary{base: curve}, nil
+}
+
+// canalWallPieces is canal member k's wall pieces when a junction of its is a bridge (D4.2), in station order: the
+// seam arc on the corner sphere's circle from the junction's row-m parameter w0 to V's, the member's edge between its
+// base anchors eu with identity parameters at a bridged end, and the next corner's seam arc to w1. ok is false when
+// neither junction is a bridge.
+func (r *chainRewrite) canalWallPieces(k int, eu [2]intervaljet.Interval, w0, w1 intervaljet.Interval) ([]wallPiece, bool) {
+	ch := r.ch
+	n := len(ch.members)
+	jPrev, jNext := (k+n-1)%n, k
+	startBridge, endBridge := ch.seams[jPrev].bridge, ch.seams[jNext].bridge
+	if !startBridge && !endBridge {
+		return nil, false
+	}
+	m := ch.members[k]
+	var pieces []wallPiece
+	a0, a1 := w0, w1
+	if startBridge {
+		pieces = append(pieces, wallPiece{curve: m.pipe.WallCircle(ch.members[jPrev].bridge.corner.Centre), u0: w0, u1: eu[0]})
+		a0 = eu[0]
+	}
+	if endBridge {
+		a1 = eu[1]
+	}
+	pieces = append(pieces, wallPiece{curve: m.pipe.Edge(eu[0], eu[1], a0, a1), u0: a0, u1: a1})
+	if endBridge {
+		pieces = append(pieces, wallPiece{curve: m.pipe.WallCircle(ch.members[(k+1)%n].bridge.corner.Centre), u0: eu[1],
+			u1: w1})
+	}
+	return pieces, true
+}
+
+// cornerAreas encloses the areas bridged member k's rewrite removes beyond its base patch (D4.6), as the cap's lower
+// and upper ends, then the flat corner's: the cap's by Gauss-Bonnet between its base vertices V_a and V_b, the flat
+// corner's the polygon pole, W_Ja, T2 arc, W_Jb.
+// The flat corner reads the strip's own junction vertices, whose exactBound is their distance from the exact W_J,
+// and the pole's float image, so its widening is the largest of their bounds.
+func (r *chainRewrite) cornerAreas(ctx context.Context, k int) ([4]float64, error) {
+	ch := r.ch
+	n := len(ch.members)
+	m := ch.members[k]
+	b := m.bridge
+	sa, sb := ch.seams[(k+n-1)%n], ch.seams[k]
+	capLo, capHi, ok := b.corner.CapArea(ch.sphere, sa.baseAt, sb.baseAt, max(sa.baseWiden, sb.baseWiden))
+	if !ok {
+		return [4]float64{}, bandRefusal(ctx, r.faceIndex[b.cap])
+	}
+	pole, poleBound := b.corner.Pole()
+	s := r.strips[k]
+	mr := len(r.rows) - 1
+	wa, wb := s.grid[0][mr], s.grid[len(s.grid)-1][mr]
+	widen := max(poleBound, r.exactBound[wa], r.exactBound[wb])
+	flatLo, flatHi, ok := m.pipe.FlatCorner(pole, r.verts[wa], r.verts[wb], widen)
+	if !ok {
+		return [4]float64{}, bandRefusal(ctx, r.faceIndex[m.wall])
+	}
+	return [4]float64{capLo, capHi, flatLo, flatHi}, nil
+}
+
+// deleteCaps appends every facet of each bridged corner's cap face to r.removed, each facet once (D4.4). The cap's
+// vertices drop in compact unless a kept facet uses them.
+func (r *chainRewrite) deleteCaps() {
+	for _, m := range r.ch.members {
+		if m.bridge != nil {
+			r.removed = append(r.removed, facetsOfFace(r.fp.FaceOf, r.faceIndex[m.bridge.cap])...)
+		}
+	}
+}
+
+// rebuildFlat triangulates bridged member k's flat again from its loops (D4.4): the held run from Q_J along seam a to
+// P and along seam b to Q_J′ gives way to Q_J, W_J, the member's row-m vertices, W_J′ and Q_J′, the same sequence
+// rebuildPlane gives. The flat's other loops are kept.
+func (r *chainRewrite) rebuildFlat(plan *chainWindows, k int) error {
+	ch := r.ch
+	n := len(ch.members)
+	mr := len(r.rows) - 1
+	m := ch.members[k]
+	g, ok := retainedPlane(m.wall)
+	if !ok {
+		return fmt.Errorf("%w: the sphere chain's plane wall changed kind", decaderr.ErrUnsupported)
+	}
+	fl, err := r.faceLoops(r.faceIndex[m.wall], &g)
+	if err != nil {
+		return err
+	}
+	jPrev, jNext := (k+n-1)%n, k
+	s := r.strips[k]
+	seq := []int{plan.corners[jPrev]}
+	for i := range s.grid {
+		seq = append(seq, s.grid[i][mr])
+	}
+	seq = append(seq, plan.corners[jNext])
+	loops, err := r.cutFlatCorner(fl, m.bridge.pole, [2]chainSeam{ch.seams[jPrev], ch.seams[jNext]}, seq)
+	if err != nil {
+		return err
+	}
+	if err := r.retriangulate(g.n, loops, fl.group); err != nil {
+		return err
+	}
+	r.removed = append(r.removed, fl.facets...)
+	return nil
+}
+
+// cutFlatCorner returns fl's loops with the held run through the pole replaced by seq, which runs from the corner of
+// seams[0] to the corner of seams[1] (D4.4). It reads r.verts, r.beta and r.slack only.
+//
+// The run is not between two held vertices, so neither locateBy nor replaceRun serves: both start and end at one
+// vertex. Leaving P in each direction of the loop, the seam whose line holds the first vertex after P is the one
+// walked there, and each seam takes exactly one direction. With dir = (Q_J − P)/|Q_J − P| and reach = |Q_J − P|, the
+// last walked vertex must satisfy (v − P)·dir > reach + β(v) + slack, else errReach; a vertex within clipTol of reach
+// asks for another window, and those before it drop. P and both dropped runs must be one contiguous run of the loop,
+// which spliceRun replaces by seq, reversed unless seam 0 is the one walked backward.
+func (r *chainRewrite) cutFlatCorner(fl faceLoops, pole int, seams [2]chainSeam, seq []int) ([][]int, error) {
+	li, ok := fl.loopWith(pole)
+	if !ok || len(seq) < 2 {
+		return nil, errReach()
+	}
+	loop := fl.loops[li]
+	n := len(loop)
+	i0 := indexIn(loop, pole)
+	onSeam := func(i int) func(int) bool {
+		return func(v int) bool {
+			return distToLine(r.verts[v], seams[i].g0, seams[i].dir) <= proofbound.AbsSumUpper(r.beta[v], r.slack)
+		}
+	}
+	corner := [2]int{seq[0], seq[len(seq)-1]}
+	p := r.verts[pole]
+	var stepOf [2]int
+	var dropped [2][]int
+	for _, step := range []int{1, -1} {
+		first := loop[((i0+step)%n+n)%n]
+		which := -1
+		for i := range 2 {
+			if !onSeam(i)(first) {
+				continue
+			}
+			if which >= 0 {
+				return nil, errReach()
+			}
+			which = i
+		}
+		if which < 0 || stepOf[which] != 0 {
+			return nil, errReach()
+		}
+		stepOf[which] = step
+		chain := walk(loop, i0, step, onSeam(which))
+		dir := r.verts[corner[which]].Sub(p)
+		reach := dir.Len()
+		if !(reach > 0) {
+			return nil, errReach()
+		}
+		dir = dir.Scale(1 / reach)
+		last := chain[len(chain)-1]
+		if !(r.verts[last].Sub(p).Dot(dir) > reach+proofbound.AbsSumUpper(r.beta[last], r.slack)) {
+			return nil, errReach()
+		}
+		for _, v := range chain {
+			a := r.verts[v].Sub(p).Dot(dir)
+			if math.Abs(a-reach) <= clipTol {
+				return nil, errWindowMoves
+			}
+			if a < reach {
+				dropped[which] = append(dropped[which], v)
+			}
+		}
+	}
+	set := map[int]bool{pole: true}
+	for _, vs := range dropped {
+		for _, v := range vs {
+			set[v] = true
+		}
+	}
+	repl := slices.Clone(seq)
+	if stepOf[0] != -1 {
+		slices.Reverse(repl)
+	}
+	loops := slices.Clone(fl.loops)
+	if err := spliceRun(loops, set, repl); err != nil {
+		return nil, err
+	}
+	return loops, nil
+}
+
+// bridgeBox is the reach box of bridged corner b (D4.5): the hull of every vertex of every facet of b.cap, the list
+// deleteCaps removes, and of the points exact, grown by the largest bound of those facet vertices plus slack. Every
+// point of the true cap lies within its facet's bound of a held cap facet, which lies in the hull of its vertices.
+func (r *chainRewrite) bridgeBox(b *bridgeCorner, exact []r3.Vec) facetBox {
+	var pts []r3.Vec
+	bound := 0.0
+	for _, t := range facetsOfFace(r.fp.FaceOf, r.faceIndex[b.cap]) {
+		for _, v := range r.fp.Tris[t] {
+			pts = append(pts, r.verts[v])
+			bound = max(bound, r.beta[v])
+		}
+	}
+	pts = append(pts, exact...)
+	if len(pts) == 0 {
+		return facetBox{}
+	}
+	box := facetBox{lo: pts[0], hi: pts[0]}
+	for _, p := range pts[1:] {
+		box = box.join(facetBox{lo: p, hi: p})
+	}
+	g := proofbound.AbsSumUpper(bound, r.slack)
+	pad := r3.Vec{X: g, Y: g, Z: g}
+	return facetBox{lo: box.lo.Sub(pad), hi: box.hi.Add(pad)}
+}
+
+// bridgeBoxes is the bridge box of every bridged member, from the float images of the corner's pole, its two base
+// anchors and its two junctions' wall contacts (D4.5).
+func (r *chainRewrite) bridgeBoxes() []facetBox {
+	ch := r.ch
+	n := len(ch.members)
+	var out []facetBox
+	for k, m := range ch.members {
+		b := m.bridge
+		if b == nil {
+			continue
+		}
+		jPrev, jNext := (k+n-1)%n, k
+		pole, _ := b.corner.Pole()
+		exact := []r3.Vec{pole, ch.seams[jPrev].baseAt, ch.seams[jNext].baseAt, ch.joins[jPrev].Wall, ch.joins[jNext].Wall}
+		out = append(out, r.bridgeBox(b, exact))
+	}
+	return out
+}
+
+// capFaces holds the face index of every bridged corner's cap: the reach check exempts their facets, which the
+// rewrite deletes, and the bridge boxes hold them.
+func (r *chainRewrite) capFaces() map[int]bool {
+	out := map[int]bool{}
+	for _, m := range r.ch.members {
+		if m.bridge != nil {
+			out[r.faceIndex[m.bridge.cap]] = true
+		}
+	}
+	return out
 }
