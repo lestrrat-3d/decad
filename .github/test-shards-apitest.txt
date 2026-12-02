@@ -753,6 +753,7 @@
 3	0.03	TestExtrudeToFaceGates
 3	0.01	TestExtrudeVertexReachesDenotedMergedRun
 3	6.01	TestFacetedRetainedBlendArc
+3	174.12	TestFacetedRetainedBlendSphereCornerBuild
 3	0.02	TestFilletOfTwoTopEdgesAtACornerMeetsInAMitre
 3	0.00	TestFilletRefusals
 3	0.01	TestFreeformAnchorSubtractsExactly
@@ -971,6 +972,7 @@
 4	4.53	TestFacetedRetainedBlendAreaCharge
 4	17.49	TestFacetedRetainedBlendEndRoundChordRow
 4	11.08	TestFacetedRetainedBlendSphereChainOpenRefusals
+4	41.08	TestFacetedRetainedBlendSphereCornerRefusals
 4	0.44	TestFilletLoopNearTangentBossRoot
 4	0.50	TestFilletOfThreeEdgesAtABoxCornerEndsInASphere
 4	0.00	TestFitSplineAllCoincidentFitPointsRefuses
@@ -1736,6 +1738,7 @@
 7	0.05	TestShellCupHoledTwoPosts
 7	0.01	TestShellCupPlacedComposes
 7	0.00	TestSolidFromMeshReadsAnImportedBlockAsASolid
+7	0.64	TestSphereChainOracleFirstEntry
 7	0.06	TestStackedOpposedOverlapDisplacedLevelDeclines
 7	0.11	TestStackedUnionBrepChainedDenotedLevel
 7	0.08	TestStackedUnionCrossingBossFarFromOrigin
@@ -2553,6 +2556,7 @@
 11	0.04	TestExtrudeVertexReachesDenotedTrimmedSide
 11	0.01	TestFacetedPrismUnionFilletRefusesToolInCornerBand
 11	1.39	TestFacetedRetainedBlendParallelCylindersGrazing
+11	137.61	TestFacetedRetainedBlendSphereSkewBuild
 11	8.28	TestFacetedSourceRetention
 11	0.03	TestFacetedUnionNestedBossShellRefusesInsufficientClearance
 11	0.00	TestFilletBoundaryContactRefused
@@ -2875,6 +2879,7 @@
 12	0.01	TestShellCupTessellateReflected
 12	0.12	TestShellStackedBossOpenAtBottom
 12	0.05	TestSolidFromMeshFilletsAnEdge
+12	4.45	TestSphereChainOracleCapArea
 12	0.42	TestStackedBrepViewFillet
 12	4.38	TestStackedBrepViewFilletReachesRetainedBlend
 12	0.00	TestStackedOpposedArcLoopsRefuse
@@ -3009,6 +3014,7 @@
 13	74.34	TestFacetedRetainedBlendSharedBackPlane
 13	6.36	TestFacetedRetainedBlendSharedBackPlaneRefusals
 13	16.29	TestFacetedRetainedBlendSharedEndPlanesRefusals
+13	77.45	TestFacetedRetainedBlendSphereCornerUpperLimit
 13	1.99	TestFacetedRetainedChamferTwoDistance
 13	0.03	TestFacetedWallSurveyProvesAThinPlateTooThin
 13	0.00	TestFilletChordSetsTheRadius
@@ -3228,6 +3234,7 @@
 14	2.18	TestFacetedRetainedBlendParallelCylindersTwoDistance
 14	34.83	TestFacetedRetainedBlendSphereChainRefusals
 14	49.66	TestFacetedRetainedBlendSphereCylEnd
+14	115.75	TestFacetedRetainedBlendSphereSkewUpperLimit
 14	0.02	TestFacetedUnionNestedBossShellRefusesPlacedSourceRelation
 14	0.07	TestFilletArcArcCorner
 14	19.92	TestFilletBandCutBoundRepeats
