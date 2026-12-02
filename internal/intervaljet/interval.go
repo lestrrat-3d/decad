@@ -123,9 +123,9 @@ func (a Interval) MulFour(b Interval) Interval {
 func (a Interval) Sq() Interval {
 	switch {
 	case a.Lo >= 0:
-		return Interval{Down(a.Lo * a.Lo), Up(a.Hi * a.Hi)}
+		return outward(a.Lo*a.Lo, a.Hi*a.Hi)
 	case a.Hi <= 0:
-		return Interval{Down(a.Hi * a.Hi), Up(a.Lo * a.Lo)}
+		return outward(a.Hi*a.Hi, a.Lo*a.Lo)
 	}
 	return Interval{0, Up(max(a.Lo*a.Lo, a.Hi*a.Hi))}
 }
