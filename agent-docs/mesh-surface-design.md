@@ -309,11 +309,9 @@ unused test helper:
 
 - Task 3, `internal/pointquery/surface_simplex_helpers_test.go`: `randomExactSample(rng, s [3]ratVec, k simplexKind)
   ratVec` (exact random barycentric point on a simplex).
-- Task 4, `internal/pointquery/surface_helpers_test.go`: ported gallery soup generator (`randomSoup`, `soupKind`,
-  `coordinateScales`, `makeDifferentialCase`, `randomBox`, `randomBoxValue`, `boxValuePool`, `mismatches`, `bits`,
-  `newRNG`), with `meshSizes = {1, 2, 3, 8, 9, 10, 17, 33, 64}` (brute force is quadratic and exact) and
-  `differentialCases = 300` (40 under race); `bruteSurfaceDistance(a, b *Surface) pairWitness` scanning every
-  simplex pair with `simplexPairNearest`.
+- Task 4, `internal/pointquery/surface_helpers_test.go`: `randomSurface` builds the gallery soup classes, and
+  `bruteSurfaceDistance` orders pairs by an independently downward-rounded box bound. It prunes only when that
+  bound exceeds the exact best distance. The moderate sweep has at most eight large-mesh cases.
 - Task 5, appended to `surface_helpers_test.go`: `brutePointDistance(s *Surface, p r3.Vec)` scanning every simplex
   with `pointSimplexNearest`, and ported `leastPointSets`.
 - Task 6, `internal/pointquery/surface_transform_helpers_test.go`: `cubeSurface` ported from gallery
@@ -328,7 +326,7 @@ and record the result per guard in the PR description.
 
 | Sweep (task) | Guards to remove one at a time |
 |---|---|
-| `TestSurfaceDistanceMatchesBruteForce` (4) | strict `>` node pruning in K4 replaced by `>=`; the `segmentTriangleHit` step for triangle–segment; the segment-against-edge candidates for triangle–segment; the G6 tie-break (`w.better` replaced by a distance-only compare). |
+| `TestSurfaceDistanceMatchesBruteForce` and `TestSurfaceDistanceExtremeScales` (4) | strict `>` node pruning in K4 replaced by `>=`; the `segmentTriangleHit` step for triangle–segment; the segment-against-edge candidates for triangle–segment; the G6 tie-break (`w.better` replaced by a distance-only compare). |
 | `TestBoxPairLowerNeverExceedsExact` (4) | the `proof.NextDown` on the squared gap in `boxPairLower` (replace with the plain product). |
 | `TestSimplexRandomSamples` (3) | the segment-against-edge candidates for triangle–segment; the `segmentTriangleHit` step. |
 | `TestLeastPointDistanceMatchesBruteForce` (5) | the `<=` child push in K6 replaced by `<`; the tie-set feet step (keep the first foot found). |
@@ -336,9 +334,9 @@ and record the result per guard in the PR description.
 
 | Gallery test (`internal/meshgap`) | decad-test destination | Adaptation |
 |---|---|---|
-| `TestDifferentialQueriesMatchReference` | `surface_distance_test.go` `TestSurfaceDistanceMatchesBruteForce` | Reference is `bruteSurfaceDistance`. Compare `MeshDistance`, `Distance`, `A`, `B`, `OffSurface` exactly, both argument orders. For each clearance in the case list plus `RatFloatNearest(d − bA − bB)` and its two float neighbours (when `≥ 0`), require `SurfaceFartherThan == (d² > (c+bA+bB)²)` by exact compare. Require ≥ 1 case per soup kind and per layout (count and assert). |
+| `TestDifferentialQueriesMatchReference` | `surface_distance_test.go` `TestSurfaceDistanceMatchesBruteForce` and `TestSurfaceDistanceExtremeScales` | The moderate sweep runs 300 cases (40 under race), with at most eight large-mesh cases. The separate extreme sweep runs at least 8 cases per scale (4 under race). Reference is `bruteSurfaceDistance`. Compare `MeshDistance`, `Distance`, `A`, `B`, `OffSurface` exactly, both argument orders. For each clearance in the case list plus `RatFloatNearest(d − bA − bB)` and its two float neighbours (when `≥ 0`), require `SurfaceFartherThan == (d² > (c+bA+bB)²)` by exact compare. Require ≥ 1 case per soup kind and per layout (count and assert). |
 | `TestDifferentialTreeBuildMatchesReference` | Not ported | Compared a gallery refactor with its old copy; Task 2 is covered by the existing `prepared_distance_test.go` and `mesh_clearance_test.go`. |
-| `TestDifferentialLowerBoxGapMatchesReference` | `surface_distance_test.go` `TestBoxPairLowerNeverExceedsExact` | 400,000 random box pairs (40,000 under race) from `randomBox`; require `0 ≤ boxPairLower(a,b) ≤` exact squared gap, and `boxPairLower(a', b) ≤ boxPairLower(a, b)` for a random enclosing box `a' ⊇ a`. |
+| `TestDifferentialLowerBoxGapMatchesReference` | `surface_distance_test.go` `TestBoxPairLowerNeverExceedsExact` | 400,000 random box pairs (40,000 under race) from `randomBox`; require `0 ≤ boxPairLower(a,b) ≤` exact squared gap, and `boxPairLower(a', b) ≤ boxPairLower(a, b)` for a random enclosing box `a' ⊇ a` when no separated gap has a subnormal square. A subnormal square can round to zero while still rounding down the running sum; an overlapping enlarged box skips that extra step. A separate case checks that such a bound does not prune a candidate within the threshold. |
 | `TestDifferentialRoundDownMatchesReference` | Not ported | Gallery-only helper `roundDownOrdered`; decad uses `proof.NextDown`. |
 | `TestClearanceThresholdUpperFollowsExceedsRoundingOrder` | Not ported | Pinned the gallery's rounding order; decad's limit is exact. |
 | `TestExceedsClearancePrunesSeparatedMultiTriangleTree` | `TestSurfaceFartherThanPrunesSeparatedTree` | Same 9-point-triangle geometry (`[3]int{i,i,i}` point simplices, 2e-6 apart): `SurfaceFartherThan(c=0)` true both orders, equal to brute force. Pruning check (not parallel): with `maxSurfacePairs` lowered to 0 the call still returns true, because box pruning (`boxPairLower > limitUp`, `limitUp = 0`) removes every pair, including the near pair at squared box gap 4e-12, before any exact evaluation. |
