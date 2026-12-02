@@ -118,7 +118,33 @@ func (a Interval) Mul(b Interval) Interval {
 		q0, q1 := a.Lo*b.Lo, a.Hi*b.Hi
 		lo, hi = min(p0, p1), max(q0, q1)
 	}
-	return outward(lo, hi)
+	// Keep each product rounded before stepping, including on fused-multiply-add targets.
+	lo, hi = float64(lo), float64(hi)
+	low, ok := proofarith.StepDown(lo)
+	if !ok {
+		if lo == 0 {
+			low = -0x1p-1074
+		} else if lo > 0 && lo < 0x1p-969 {
+			low = math.Float64frombits(math.Float64bits(lo) - 1)
+		} else if lo < 0 && lo > -0x1p-969 {
+			low = math.Float64frombits(math.Float64bits(lo) + 1)
+		} else {
+			low = proofarith.NextDown(lo)
+		}
+	}
+	high, ok := proofarith.StepUp(hi)
+	if !ok {
+		if hi == 0 {
+			high = 0x1p-1074
+		} else if hi > 0 && hi < 0x1p-969 {
+			high = math.Float64frombits(math.Float64bits(hi) + 1)
+		} else if hi < 0 && hi > -0x1p-969 {
+			high = math.Float64frombits(math.Float64bits(hi) - 1)
+		} else {
+			high = proofarith.NextUp(hi)
+		}
+	}
+	return Interval{low, high}
 }
 
 // MulFour is a·b from the table of all four bound products.
