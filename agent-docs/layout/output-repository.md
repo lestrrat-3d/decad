@@ -11,7 +11,7 @@ The rules for rows live in `agent-docs/layout.md`.
 |---|---|
 | `tessellate.go` | `Mesh`, `Body.Tessellate`, its mesh cache and proof withholding, and the call into `internal/tessdispatch/`. See tessellation design, surface §10.1. |
 | `tessellate_verification.go` | `Verification`, `WithVerification` and mesh proof publication. See tessellation §1, §4. |
-| `bodywire/` | Read-only binary body writer and receiver, `ReadSTEP`, and the received face, edge and tessellation handles. See `agent-docs/body-wire-design.md`. |
+| `bodywire/` | Read-only binary body writer and receiver, STEP body and assembly readers, and received face, edge and tessellation handles. See `agent-docs/body-wire-design.md`. |
 | `internal/stepwire/` | STEP frame codec, STEP file read, receiver-side tessellation, received topology and its published readings. See `agent-docs/body-wire-design.md`. |
 | `mesh_body.go` | Public `MeshBody`, `MeshReport` and `NewMeshBody`: the imported triangle mesh and its bounds, area, volume and point readings. `internal/meshbody/` reads the triangles. See mesh-import design. |
 | `mesh_body_mass.go` | `MeshBody.MassProperties`: gates on the private report and exact signed volume, integrates the private vertices and triangles once through `massmoment.HeldMeshIntervals` into a private cache, then publishes through `massmoment.PublishMeshIntervals`. See mesh-import design §15. |
@@ -55,6 +55,8 @@ The rules for rows live in `agent-docs/layout.md`.
 | `dynamics/` | Rigid-body worlds and their scheduled step. See `agent-docs/multibody-dynamics-design.md`. |
 | `parts/` | Parts and joints of one document: exploded view with guide lines and, for a thin derived explode, the layer spread (`explode_spread.go`), connection diagram and part views. See `agent-docs/parts-design.md`. |
 | `apitest/` | Tests of the exported API alone. See `apitest/doc.go`. |
+| `decadtest/` | Test helpers for body readings and verification. See `decadtest/doc.go`. |
+| `_lookup/` | Generates the layout lookup index. See `agent-docs/lookup-index.md`. |
 | `step_closed_surface.go` | Authenticates complete Revolve surfaces for the STEP writer through the internal bridge. |
 | `reader_install.go` | Installs internal readers for face departure and body payload class. See STEP export and body wire designs. |
 | `_gallery/` | Nested module for README images, landing and linkage clips, dynamics scenes; excludes SolidLens. See `main.go`. |
