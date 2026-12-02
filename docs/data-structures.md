@@ -130,6 +130,7 @@ configuration option.
 | `decad.LoftSplit` | struct | One recorded segment of one loop and the parameter fractions at which `LoftCommand.Splits` cuts it. | The caller |
 | `decad.ClosestPoint` | struct | The nearest point of a body or face to a query point, its distance reading and how far it can lie from the true surface. | `Body.ClosestPoint`, `Face.ClosestPoint` |
 | `decad.MeshBody` | struct | An imported triangle mesh: vertices, triangles and what they say. Not a `decad.Body`. | `decad.ReadSTL`, `decad.ReadOBJ`, `decad.ReadThreeMF`, `decad.ReadSTEP`, `decad.STEPProduct`, `decad.NewMeshBody` |
+| `decad.MeshSurface` | struct | An immutable mesh boundary with a displacement bound for distance queries. | `decad.NewMeshSurface`, `decad.NewMeshBodySurface` |
 | `decad.MeshImportOption` | option set | A limit on `decad.ReadSTL`, `decad.ReadOBJ`, `decad.ReadThreeMF`, `decad.ReadSTEP` or `decad.ReadIGES`: `decad.WithMaxMeshTriangles` or `decad.WithMaxMeshBytes`, or the STEP chord `decad.WithChordTolerance`. | The caller |
 | `decad.STEPAssembly` | struct | A STEP file's single-level product structure: the assembly's name, its distinct products and their placed occurrences. | `decad.ReadSTEPAssembly` |
 | `decad.STEPProduct` | struct | One distinct part of a STEP assembly: its name, its `decad.MeshBody` in its own coordinates and its colour, if any. | `decad.ReadSTEPAssembly` |
@@ -164,6 +165,7 @@ configuration option.
 | `decad.BossBore` | struct | A boss's blind pilot hole: diameter and depth from the boss's top, with `BossBore.Head`, `BossBore.Thread` and `BossBore.Draft` for the optional parts. | `decad.NewBossBore` |
 | `decad.SectionOutline` | struct | The closed outlines where a body's verified mesh meets a plane, and how far they lie from the true surface. | `Body.SectionOutline`, `MeshBody.Section` |
 | `decad.MeshClearance` | struct | The least distance between the regions two closed mesh bodies enclose, with a witness point on each, exact up to rounding. | `MeshBody.Clearance` |
+| `decad.MeshSurfaceDistance` | struct | Boundary and triangle-set distance readings with witnesses and rounding bound. | `MeshSurface.Distance`, `MeshSurface.DistanceToPoint`, `MeshSurface.LeastDistanceToPoints` |
 | `decad.MeshSection` | struct | The cut of a closed mesh body by a plane: its outline and the enclosed area and perimeter, exact for the mesh up to their bounds. | `MeshBody.Section` |
 | `decad.SectionRegion` | struct | One material region of a section outline: an outer loop and the holes directly inside it. | `SectionOutline.Regions` |
 | `decad.SectionClearance` | struct | The least distance between the material two section outlines enclose in their plane, the closest pair of points and whether the regions overlap. | `SectionOutline.Clearance` |
