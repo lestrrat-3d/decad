@@ -130,8 +130,8 @@ func (s *MeshSurface) Distance(ctx context.Context, other *MeshSurface) (MeshSur
 // ProveFartherThan reports whether the surfaces are proven farther apart than
 // distance: whether the exact distance between triangle sets exceeds distance
 // plus both bounds. It decides exactly and stops at the first pair within that
-// limit, so it is cheaper than Distance. False is inconclusive: it proves neither proximity, contact, nor
-// interference. distance must be a Length (ErrUnitKind), finite (ErrNotFinite)
+// limit, so it is cheaper than Distance. False is inconclusive: it proves neither
+// proximity, contact, nor interference. distance must be a Length (ErrUnitKind), finite (ErrNotFinite)
 // and not negative (ErrNegativeMagnitude). Other errors follow Distance.
 func (s *MeshSurface) ProveFartherThan(ctx context.Context, other *MeshSurface, distance units.Value) (bool, error) {
 	if ctx == nil || s == nil || other == nil {
