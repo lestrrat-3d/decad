@@ -159,12 +159,19 @@ func (e *ContactBatchExecutor) Flush() error {
 	if len(e.Batch) == 0 {
 		return nil
 	}
-	e.Misses = e.Misses[:0]
+	missCount := 0
 	for _, entry := range e.Batch {
 		if entry.HitIndex < 0 {
-			if e.Misses == nil {
-				e.Misses = make([]ContactPair, 0, e.initialCapacity)
-			}
+			missCount++
+		}
+	}
+	if cap(e.Misses) < missCount {
+		e.Misses = make([]ContactPair, 0, max(e.initialCapacity, missCount))
+	} else {
+		e.Misses = e.Misses[:0]
+	}
+	for _, entry := range e.Batch {
+		if entry.HitIndex < 0 {
 			e.Misses = append(e.Misses, entry.Pair)
 		}
 	}
