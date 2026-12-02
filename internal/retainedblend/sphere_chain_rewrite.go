@@ -171,6 +171,11 @@ func junctionPoint(j spherepipe.Junction, rho, t float64) r3.Vec {
 // rewriteSphereChain fillets one planned chain and builds the body.
 func rewriteSphereChain(ctx context.Context, env topo.Env, fp facetedrecord.Payload, ch sphereChain, rho float64,
 	faceIndex map[*topo.Face]int) (*topo.Body, error) {
+	// A bridged corner's burial and clearance checks need ctx, which planning has not, and run before anything is
+	// built (D3).
+	if err := checkBridges(ctx, ch, rho); err != nil {
+		return nil, err
+	}
 	r := &chainRewrite{
 		work: &work{fp: fp, cuts: map[[2]int]int{}, seam: map[[2]int][]int{}},
 		ch:   ch, rho: rho, tau: math.Ldexp(rho, -10), slack: ch.slack,

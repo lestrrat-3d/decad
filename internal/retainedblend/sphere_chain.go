@@ -338,7 +338,18 @@ type chainSeam struct {
 	kind    seamKind
 	gap     float64
 	g0, dir r3.Vec
-	vertex  int // the held junction vertex E_J
+	// vertex is the held seam anchor, where the seam's replaced run starts: E_J, or a bridged corner's pole P.
+	vertex int
+	// bridge marks a junction at a bridged corner (sphere_chain_bridge.go). Only then are base, baseAt, baseWiden
+	// and arc set; an E2 seam keeps the base anchor the seam gives (edgeParam).
+	bridge bool
+	// base is the held base anchor V, where the cap's seam circle meets the base, baseAt the float image of the exact
+	// V and baseWiden a bound of their distance (D1.4).
+	base      int
+	baseAt    r3.Vec
+	baseWiden float64
+	// arc is the held vertices of the seam arc from P to V on the cylinder's wall.
+	arc []int
 }
 
 type chainMember struct {
@@ -351,6 +362,8 @@ type chainMember struct {
 	forward bool
 	// spec is the member's wall as spherepipe reads it.
 	spec spherepipe.Wall
+	// bridge is set for a bridged corner (D1.1): wall is then its flat and held its sphere-sphere edge's chain.
+	bridge *bridgeCorner
 }
 
 // inOrder is the member's held chain in chain order.
@@ -582,7 +595,7 @@ func readSphereChain(b *topo.Body, fp facetedrecord.Payload, j sphereJunctions, 
 		}
 	}
 	for k, e := range cw.edges {
-		m, err := readChainMember(fp, e, base, baseVerts, faceIndex, ch.sphere, slack)
+		m, err := readChainMember(fp, e, base, baseVerts, faceIndex, ch.sphere, scale, slack)
 		if err != nil {
 			return sphereChain{}, err
 		}
@@ -598,6 +611,10 @@ func readSphereChain(b *topo.Body, fp facetedrecord.Payload, j sphereJunctions, 
 		}
 		ch.members = append(ch.members, m)
 		ch.keys = append(ch.keys, lineKey{e.Start.Position, e.End.Position})
+	}
+	// A bridged corner reads its seams from its canal neighbours and refuses an open chain (E3 D3).
+	if err := ch.readBridges(fp); err != nil {
+		return sphereChain{}, err
 	}
 	// Step 6: each open end (D5.1), at the first member's first vertex and the last member's last in chain order.
 	n := len(ch.members)
@@ -629,6 +646,20 @@ func readSphereChain(b *topo.Body, fp facetedrecord.Payload, j sphereJunctions, 
 	}
 	for k, l := range cw.links {
 		prev, next := ch.members[k], ch.members[(k+1)%n]
+		if b, i, ok := bridgeAt(prev, next); ok {
+			// A bridged corner's junction with its canal neighbour sits on the flat's seam, anchored at the pole.
+			// The link's vertex is the corner's base anchor V on that seam.
+			if arc := b.seamArcs[i]; l.kind != seamCircle || heldIndex(fp, l.at) != arc[len(arc)-1] {
+				return sphereChain{}, errSphereMember()
+			}
+			jn, seam, err := bridgeJunction(fp, prev, next, b, i, ch.sphere, rho, slack)
+			if err != nil {
+				return sphereChain{}, err
+			}
+			ch.seams = append(ch.seams, seam)
+			ch.joins = append(ch.joins, jn)
+			continue
+		}
 		seam, err := readChainSeam(fp, l, prev, next, ch.sphere, slack)
 		if err != nil {
 			return sphereChain{}, err
@@ -691,7 +722,7 @@ func chainJunction(prev, next chainMember, seam chainSeam, rho float64, edge r3.
 // readChainMember runs D5 steps 4 and 5 on one edge: its wall, and the held chain with its falsifier. baseVerts
 // holds the vertices of the base's facets.
 func readChainMember(fp facetedrecord.Payload, e *topo.Edge, base *topo.Face, baseVerts map[int]struct{},
-	faceIndex map[*topo.Face]int, sphere spherepipe.Base, slack float64) (chainMember, error) {
+	faceIndex map[*topo.Face]int, sphere spherepipe.Base, scale, slack float64) (chainMember, error) {
 	wall := otherFace(e, base)
 	spec, ok := chainWallOf(wall)
 	if wall.Reversed || !ok {
@@ -702,8 +733,7 @@ func readChainMember(fp facetedrecord.Payload, e *topo.Edge, base *topo.Face, ba
 		return chainMember{}, fmt.Errorf("%w: a convex sphere chain is not built", decaderr.ErrUnsupported)
 	}
 	if spec.Kind == spherepipe.SphereWall {
-		return chainMember{}, fmt.Errorf("%w: a sphere-sphere member of a sphere chain is not built",
-			decaderr.ErrUnsupported)
+		return readBridgedMember(fp, e, base, baseVerts, faceIndex, sphere, scale, slack)
 	}
 	// A plane or cylinder wall's tag must be the surface its face stands for, with no stated displacement.
 	if !tagIsRecord(wall) || wall.AxialDelta != 0 {
@@ -781,17 +811,11 @@ func readChainSeam(fp facetedrecord.Payload, l sphereLink, prev, next chainMembe
 	if l.kind != seamLine {
 		return s, nil
 	}
-	pl, cy := prev.spec, next.spec
-	if pl.Kind == spherepipe.CylinderWall {
-		pl, cy = cy, pl
-	}
-	n := pl.Dir
-	s.g0 = cy.Point.Sub(n.Scale(n.Dot(cy.Point.Sub(pl.Point)) / n.Dot(n)))
-	dir, ok := cy.Dir.Normalize()
+	g0, dir, ok := lineSeamFoot(prev, next)
 	if !ok {
 		return chainSeam{}, errChainHeldEdge(l.at.Position)
 	}
-	s.dir = dir
+	s.g0, s.dir = g0, dir
 	// E_J is the root of |g0 + s·â − S| = R_s nearest the held vertex.
 	held := fp.Verts[s.vertex]
 	q := s.g0.Sub(sphere.Centre)
@@ -809,6 +833,19 @@ func readChainSeam(fp facetedrecord.Payload, l sphereLink, prev, next chainMembe
 		return chainSeam{}, errChainHeldEdge(held)
 	}
 	return s, nil
+}
+
+// lineSeamFoot is a line seam's point g0 where the cylinder's axis point falls on the plane, and the cylinder's unit
+// axis direction. ok is false when the axis has no direction.
+func lineSeamFoot(prev, next chainMember) (r3.Vec, r3.Vec, bool) {
+	pl, cy := prev.spec, next.spec
+	if pl.Kind == spherepipe.CylinderWall {
+		pl, cy = cy, pl
+	}
+	n := pl.Dir
+	g0 := cy.Point.Sub(n.Scale(n.Dot(cy.Point.Sub(pl.Point)) / n.Dot(n)))
+	dir, ok := cy.Dir.Normalize()
+	return g0, dir, ok
 }
 
 // findSphereChain re-finds a planned chain on a partly blended body by its members' endpoint keys.

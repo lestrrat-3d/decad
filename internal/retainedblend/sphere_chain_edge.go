@@ -175,25 +175,39 @@ func (r *chainRewrite) lineRootParam(k int, g, hat ivec, gap float64, e, held, c
 		}
 		axisPoint = ch.sphere.Centre
 	}
+	out, ok := turnedParam(m.pipe, e, axisPoint, axis, shift)
+	if !ok {
+		return intervaljet.Interval{}, 0, false
+	}
+	return out, full.Hi, true
+}
+
+// turnedParam encloses member pipe's station parameter of every point within shift of the float point e, measured
+// normal to the member's axis (through axisPoint along the unit axis): Param(e) widened by the angle the displacement
+// can turn about the axis. Points shift apart and at least ρ = dist(e, axis) − shift from the axis turn by at most
+// 2·asin(shift/(2ρ)) ≤ shift/(ρ·√(1 − (shift/(2ρ))²)), and |du| ≤ |dθ| while |u| ≤ 1. ok is false when ρ ≤ 0 or the
+// enclosure reaches |u| = 1.
+func turnedParam(pipe spherepipe.Member, e, axisPoint r3.Vec, axis ivec, shift float64) (intervaljet.Interval, bool) {
+	ev := ivecOf(e)
 	dist, ok3 := ev.sub(ivecOf(axisPoint)).offAxis(axis)
 	rho := intervaljet.Down(dist.Lo - shift)
-	u := m.pipe.Param(e)
+	u := pipe.Param(e)
 	if !ok3 || !(rho > 0) || !u.FiniteOrdered() {
-		return intervaljet.Interval{}, 0, false
+		return intervaljet.Interval{}, false
 	}
 	half, ok4 := intervaljet.Point(shift).Div(intervaljet.Point(rho).Add(intervaljet.Point(rho)))
 	// cosHalf² = 1 − (Δ/(2ρ))², the cosine of the largest half-turn.
 	cosHalf2 := intervaljet.Point(1).Sub(intervaljet.Point(half.Hi).Sq())
 	if !ok4 || !(cosHalf2.Lo > 0) {
-		return intervaljet.Interval{}, 0, false
+		return intervaljet.Interval{}, false
 	}
 	cosHalf, _ := cosHalf2.Sqrt()
 	wd := intervaljet.Up(shift / intervaljet.Point(rho).Mul(cosHalf).Lo)
 	out := intervaljet.Interval{Lo: intervaljet.Down(u.Lo - wd), Hi: intervaljet.Up(u.Hi + wd)}
 	if !out.FiniteOrdered() || !(out.Lo > -1 && out.Hi < 1) {
-		return intervaljet.Interval{}, 0, false
+		return intervaljet.Interval{}, false
 	}
-	return out, full.Hi, true
+	return out, true
 }
 
 // ivec is a vector of intervals: edgeParam's enclosures of tag-exact points and directions.
