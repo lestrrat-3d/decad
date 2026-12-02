@@ -649,9 +649,13 @@ func (r *chainRewrite) bridgeEdgeParam(k, jk int) (intervaljet.Interval, bool) {
 func (ch sphereChain) canalAnchorsOrdered(k int) (r3.Vec, bool) {
 	n := len(ch.members)
 	m := ch.members[k]
+	// An open chain has one seam fewer than members and no bridge (readBridges refuses one as row 28).
+	if !ch.closed || m.bridge != nil {
+		return r3.Vec{}, true
+	}
 	jPrev, jNext := (k+n-1)%n, k
 	startBridge, endBridge := ch.seams[jPrev].bridge, ch.seams[jNext].bridge
-	if m.bridge != nil || (!startBridge && !endBridge) {
+	if !startBridge && !endBridge {
 		return r3.Vec{}, true
 	}
 	pole := func(member int) r3.Vec {
