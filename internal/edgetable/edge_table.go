@@ -4,9 +4,9 @@ package edgetable
 
 import "math"
 
-// edgeEmpty marks a free slot. A packed key is a<<32|b with a and b below
-// 2^31, so its top bit is clear and it can never equal edgeEmpty.
-const edgeEmpty = ^uint64(0)
+// edgeEmpty marks a free slot. Each packed key is (a<<32 | b) + 1; both
+// indices are below 2^31, so the encoded value cannot wrap to zero.
+const edgeEmpty = uint64(0)
 
 // Table is an open-addressing map from a directed edge [2]int to an
 // int, with the same lookup results as map[[2]int]int: Set overwrites (last
@@ -53,9 +53,6 @@ func edgeCapacity(n int) int {
 
 func (t *Table) alloc(c int) {
 	t.keys = make([]uint64, c)
-	for i := range t.keys {
-		t.keys[i] = edgeEmpty
-	}
 	t.vals = make([]int32, c)
 	t.mask = uint64(c - 1)
 	t.shift = 64
@@ -71,11 +68,12 @@ func pack(a, b int) (uint64, bool) {
 	if uint64(a) >= 1<<31 || uint64(b) >= 1<<31 {
 		return 0, false
 	}
-	return uint64(a)<<32 | uint64(b), true
+	return (uint64(a)<<32 | uint64(b)) + 1, true
 }
 
 func (t *Table) slot(key uint64) uint64 {
-	return (key * 0x9E3779B97F4A7C15) >> t.shift
+	// Hash the original packed key so its probe sequence is unchanged.
+	return ((key - 1) * 0x9E3779B97F4A7C15) >> t.shift
 }
 
 // Len returns the number of distinct edges stored.
@@ -148,9 +146,7 @@ func (t *Table) Set(a, b, v int) {
 
 // Clear removes every edge, keeping the allocated capacity.
 func (t *Table) Clear() {
-	for i := range t.keys {
-		t.keys[i] = edgeEmpty
-	}
+	clear(t.keys)
 	t.flat = 0
 	t.side = nil
 }
