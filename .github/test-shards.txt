@@ -368,6 +368,7 @@
 12	1.03	TestQuarterSourceHeldY1Refusals
 12	2.12	TestReplayTrialChordRealPublicProducers
 12	0.01	TestRetainedBlendKeywayCuspBounds
+12	54.51	TestRetainedBlendSphereArcSeamVertexNearCut
 12	0.00	TestRetainedRimProtectedTriangle
 12	0.00	TestRunStepsPanicBecomesError
 12	0.00	TestRunStepsStaleRunContextMessage
