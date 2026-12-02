@@ -44,6 +44,13 @@ func Up(x float64) float64 {
 
 // outward rounds both already-computed bounds in one call. The non-inlined
 // boundary keeps the bound operations separate from the outward steps.
+// A nonzero subnormal is an integer multiple of the smallest subnormal, so
+// adding or subtracting that value steps exactly one representable number,
+// including at the normal boundary. Preserve negative zero when stepping
+// -SmallestNonzeroFloat64 upward. Zero, infinities, and NaNs use the prior
+// paths, and all other numbers retain the existing stepping rules. Add, Sub,
+// and Sq use this function. The new subnormal branches run only in race builds:
+// plain-build StepDown and StepUp already handle every input.
 //
 //go:noinline
 func outward(lo, hi float64) Interval {
@@ -51,6 +58,8 @@ func outward(lo, hi float64) Interval {
 	if !ok {
 		if lo == 0 {
 			low = -0x1p-1074
+		} else if lo > -0x1p-1022 && lo < 0x1p-1022 {
+			low = lo - 0x1p-1074
 		} else {
 			low = proofarith.NextDown(lo)
 		}
@@ -59,6 +68,10 @@ func outward(lo, hi float64) Interval {
 	if !ok {
 		if hi == 0 {
 			high = 0x1p-1074
+		} else if hi == -0x1p-1074 {
+			high = math.Copysign(0, -1)
+		} else if hi > -0x1p-1022 && hi < 0x1p-1022 {
+			high = hi + 0x1p-1074
 		} else {
 			high = proofarith.NextUp(hi)
 		}
@@ -85,7 +98,17 @@ func (a Interval) FiniteOrdered() bool {
 }
 
 // Mul takes the sign-case fast path for finite, ordered operands and falls
-// back to the four-product table otherwise.
+// back to the four-product table otherwise. Every finite product is rounded
+// before the bounds step outward. A subnormal result has spacing 2^-1074 and
+// differs from the exact product by at most half that spacing, so stepping one
+// spacing outward encloses it. Underflow to either zero has the same half-step
+// error, while an exact zero product is enclosed trivially. On overflow,
+// NextDown(+Inf) is MaxFloat64, no larger than the exact positive product;
+// the negative case is symmetric. Non-finite or unordered operands use MulFour.
+// The float64 conversions below prevent a product and outward subtraction from
+// fusing, preserving the separate rounded steps on FMA targets. The new
+// subnormal stepping branches are reached only by race builds; plain-build
+// StepDown and StepUp already handle every input.
 func (a Interval) Mul(b Interval) Interval {
 	if !a.FiniteOrdered() || !b.FiniteOrdered() {
 		return a.MulFour(b)
@@ -119,11 +142,14 @@ func (a Interval) Mul(b Interval) Interval {
 		lo, hi = min(p0, p1), max(q0, q1)
 	}
 	// Keep each product rounded before stepping, including on fused-multiply-add targets.
+	// As in outward, a subnormal steps exactly by the smallest subnormal.
 	lo, hi = float64(lo), float64(hi)
 	low, ok := proofarith.StepDown(lo)
 	if !ok {
 		if lo == 0 {
 			low = -0x1p-1074
+		} else if lo > -0x1p-1022 && lo < 0x1p-1022 {
+			low = lo - 0x1p-1074
 		} else if lo > 0 && lo < 0x1p-969 {
 			low = math.Float64frombits(math.Float64bits(lo) - 1)
 		} else if lo < 0 && lo > -0x1p-969 {
@@ -136,6 +162,10 @@ func (a Interval) Mul(b Interval) Interval {
 	if !ok {
 		if hi == 0 {
 			high = 0x1p-1074
+		} else if hi == -0x1p-1074 {
+			high = math.Copysign(0, -1)
+		} else if hi > -0x1p-1022 && hi < 0x1p-1022 {
+			high = hi + 0x1p-1074
 		} else if hi > 0 && hi < 0x1p-969 {
 			high = math.Float64frombits(math.Float64bits(hi) + 1)
 		} else if hi < 0 && hi > -0x1p-969 {
