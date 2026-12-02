@@ -117,6 +117,9 @@ func buildTopologyWithBudget(
 		f := faces[fi]
 		for _, planned := range loops {
 			loop := topobuild.NewLoop(alloc, topo.Loop{Outer: planned.Outer})
+			if budget == nil && len(planned.Coedges) > 0 {
+				loop.CoEdges = make([]topo.CoEdge, 0, len(planned.Coedges))
+			}
 			for _, ce := range planned.Coedges {
 				loop.CoEdges = append(loop.CoEdges, topo.CoEdge{Edge: edgeObj[ce.Edge], Forward: ce.Forward})
 			}
