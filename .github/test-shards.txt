@@ -124,7 +124,6 @@
 3	0.03	TestPathPatternRefusedCopyLeavesTheDocumentUnchanged
 3	1.69	TestPointLoftAuditsDecideCapsAsFamilies
 3	0.01	TestPointPlaneCapCentroidRefusalsMatchThreeMoments
-3	16.26	TestPrismPatternFilletPastShortRadialLine
 3	0.71	TestPrismPatternFilletRefusesUnprovedCornerAndLargeRadius
 3	0.20	TestPrismPatternUnionRefusesOutwardRootWithoutRetiringSources
 3	0.49	TestQuarterSourceHeldY3Refusals
@@ -167,6 +166,7 @@
 5	0.00	TestCICPUClassShard5
 5	0.04	TestChamferConvexArcRunOutRefusesASmallArc
 5	16.73	TestChamferKeyholeRimRunThenCut
+5	21.38	TestChamferKeyholeRimRunWithAWideSetback
 5	0.02	TestConeFromFaceShallowGeneratorKeepsDocument
 5	0.00	TestDirectLoftCircleGateRejectsEqualBaseDifferentRecord
 5	1.15	TestLiveSetReadsGoThroughViews
@@ -224,7 +224,6 @@
 6	9.66	TestUnionSharedCapCylinderAndCone
 7	1.22	TestBooleanDispatchAnalyticPrefix
 7	0.19	TestChamferConvexCapRefusals
-7	21.38	TestChamferKeyholeRimRunWithAWideSetback
 7	6.89	TestChamferRetainedCylinderRim
 7	0.01	TestCommitExactPointConeRefusalKeepsDocument
 7	0.00	TestDyadicSqrtBracketsMatchTheRationalOnes
@@ -309,6 +308,7 @@
 10	1.33	TestObliqueBossJunctionFilletPublicWorkflow
 10	0.00	TestOperationWorkLimitHasTypedArrangementCounts
 10	4.84	TestPointConeTrimRejectsRoundTrippedPointLoft
+10	16.26	TestPrismPatternFilletPastShortRadialLine
 10	0.03	TestPrivateConstructionFilletTakesDistinctProducer
 10	0.01	TestPublicCirclePrimitiveActiveCancellation
 10	2.69	TestRealCurvedCopiedToolLineage
