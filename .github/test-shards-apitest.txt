@@ -381,6 +381,7 @@
 1	0.01	TestRevolveMinRadiusExactCandidatesStayExact
 1	0.02	TestRevolveShellClosedCone
 1	0.15	TestRevolveShellConeApex
+1	45.62	TestRunStepsFeaturesMatchSerial
 1	0.01	TestSTEPRefusesAnOffsetToFaceCap
 1	1.45	TestSTEPWritesACavityThatTouchesTheOuterShell
 1	0.00	TestScaleMeshDoesNotChangeItsSource
@@ -441,6 +442,7 @@
 1	34.45	TestThreadFormCutsATrapezoidalGrooveInARod
 1	15.98	TestThreadFormCutsAnAsymmetricButtressGroove
 1	41.24	TestThreadFormOfTheISOValuesIsTheISOThread
+1	34.20	TestThreadLeadInChamfersBothEndsBeforeTheThread
 1	0.02	TestTransformKeepsUpstreamCapRoles
 1	0.01	TestUndercutExactlyPerpendicularWallIsNotOpposed
 1	0.05	TestUnderflowingSplineCentroidDividesExactly
@@ -770,7 +772,6 @@
 3	2.63	TestFacetedRetainedBlendArcSlantedEndBound
 3	20.76	TestFacetedRetainedBlendParallelCylindersConcave
 3	0.43	TestFacetedRetainedBlendReflexSide
-3	86.45	TestFacetedRetainedBlendSharedEndPlanes
 3	192.90	TestFacetedRetainedBlendSphereCornerBuild
 3	6.88	TestFacetedRetainedBlendSphereRimSides
 3	0.01	TestFeatureCommandsCopySelectorsInSealedArguments
@@ -910,7 +911,6 @@
 3	5.53	TestVerifyJointBoxLoopBlocked
 3	4.50	TestVerifyJointBoxLoopCancellation
 3	9.53	TestVerifyJointBoxOneJoint
-3	58.35	TestVerifyJointBoxThreeJointFlatMinimum
 3	0.09	TestVerifyLinkageErrors
 3	0.40	TestVerifyLinkagePinOnStaticPost
 3	1.07	TestVerifyMotionBetweenOffsetAxis
@@ -1002,6 +1002,7 @@
 4	0.01	TestHeldChordValidation
 4	1.38	TestHeldMeshAdmitsEveryPayload
 4	0.00	TestHoleRectangularRefusals
+4	76.59	TestIntersectionVolumeMatchesIntersect
 4	0.01	TestLinkageJointLimits
 4	0.04	TestLoftCapChamferTurnedSquare
 4	3.01	TestLoftCutAtPentagonalPocketJunction
@@ -1134,6 +1135,7 @@
 4	22.13	TestVerifyGearScaleOverArrangementCapStaysSuspect
 4	7.12	TestVerifyJointBoxLoopOneAxis
 4	0.65	TestVerifyJointBoxPendulumUnderSlide
+4	58.35	TestVerifyJointBoxThreeJointFlatMinimum
 4	5.93	TestVerifyLinkageLoopPinBetweenSamples
 4	1.23	TestVerifyLinkageLoopWaypoints
 4	7.77	TestVerifyLinkagePinnedElbow
@@ -1639,7 +1641,6 @@
 7	3.03	TestCopyReportsAcceptedEmbeddingReach
 7	7.98	TestCrossingBlindPocketArcLoopsDecline
 7	140.25	TestCutChainedWindowOnBoreRims
-7	22.95	TestCutHoledDiscByToothedToolKeepsEmbeddedMesh
 7	0.01	TestCutRemovingEverythingIsEmpty
 7	7.60	TestCutTwistedSweepTiltedAcrossTubeWall
 7	0.00	TestDiagnosticSurveyKindTokens
@@ -1657,7 +1658,6 @@
 7	0.59	TestFacetedBoxBoundIsA3DRadius
 7	0.03	TestFacetedPrismUnionFilletRefusesToolInCornerBand
 7	4.66	TestFacetedRetainedBlendRevolvedShaft
-7	91.24	TestFacetedRetainedBlendSphereRim
 7	2.27	TestFacetedSourcePlacement
 7	0.06	TestFilletChordOnEverySideEdgeOfTheHexagon
 7	0.00	TestFilletChordRefusals
@@ -1670,15 +1670,12 @@
 7	1.21	TestHoleDraftBlindNarrowsTowardTheBottom
 7	0.05	TestHoleOutlineKeepsTheShapeWhenListedClockwiseAndTurnsWithTheAngle
 7	0.04	TestHoleOutlineRefusals
-7	31.41	TestHoleThreadInARod
 7	0.01	TestImplicitExactlyOneStopUnassertedZeroRewritten
 7	0.18	TestInchPocketLevelsInvertedAfterRounding
-7	76.59	TestIntersectionVolumeMatchesIntersect
 7	0.00	TestJointBoxOptionSet
 7	0.19	TestLayeredFilletRestore
 7	0.02	TestLinkageConstructorRefusals
 7	0.03	TestLoftAlignmentSelectsTheCorrespondence
-7	26.66	TestLoftCapChamferKeepsTheBore
 7	0.08	TestLoftCopyPlacementChainDoesNotAccumulate
 7	0.01	TestLoftHoledProfilesMakePassage
 7	0.02	TestLoftSectionsPlacedCapsRemainPlanar
@@ -1733,7 +1730,6 @@
 7	0.07	TestRevolveVerifySoundReflex
 7	0.01	TestRevolveVertexBoundCoversTiltedAxis
 7	0.02	TestRevolveWallNormalSurvivesUnstitch
-7	45.62	TestRunStepsFeaturesMatchSerial
 7	0.03	TestScaledAtKeepsUpstreamRoles
 7	0.04	TestSectionCardinalCylinderPlacedFrame
 7	0.00	TestSectionClearanceBoundSumsTheOffSurfaceBounds
@@ -1790,7 +1786,6 @@
 7	0.00	TestTextProfilesSetsLettersAdvanceApart
 7	0.04	TestThickenPatchRefusals
 7	0.02	TestThreadFormAsymmetricRefusals
-7	34.20	TestThreadLeadInChamfersBothEndsBeforeTheThread
 7	0.08	TestThreadRefusals
 7	0.23	TestThroughStopDenotedLevelUnionKeepsDenotation
 7	6.62	TestTiltedBossTakesAPilotAlongItsAxis
@@ -1869,6 +1864,7 @@
 8	0.41	TestCurvedFilletBandChord
 8	0.07	TestCutExtrudeOverlappingProfilesRemoveOneVolume
 8	0.03	TestCutExtrudeSeveralProfilesOneFeature
+8	22.95	TestCutHoledDiscByToothedToolKeepsEmbeddedMesh
 8	0.16	TestCutLineTouchPocket
 8	0.08	TestCutSpanDisplacedLevelStackedThroughCut
 8	0.01	TestCutSpanDisplacedLevelSurfaceTrim
@@ -2340,8 +2336,10 @@
 10	22.26	TestFacetedRetainedBlend
 10	9.68	TestFacetedRetainedBlendArcEndPlane
 10	9.47	TestFacetedRetainedBlendArcExtends
+10	86.45	TestFacetedRetainedBlendSharedEndPlanes
 10	14.02	TestFacetedRetainedBlendSlantedEndBound
 10	98.71	TestFacetedRetainedBlendSphereCornerRefusals
+10	91.24	TestFacetedRetainedBlendSphereRim
 10	2.04	TestFacetedRetainedChamferTwoDistance
 10	0.06	TestFacetedUndercutSurveyFindsAnOverhang
 10	0.05	TestFacetedWallSurveyDoesNotCallAThickBodyThin
@@ -2803,11 +2801,13 @@
 12	6.58	TestHoleCountersinkOutOfABore
 12	0.06	TestHolePolygonOtherSidesAndBlind
 12	0.90	TestHoleRadialThroughARod
+12	31.41	TestHoleThreadInARod
 12	0.01	TestIntersectDisjointIsEmpty
 12	5.59	TestIntersectionVolumeAcrossContainers
 12	126.30	TestIntersectionVolumeCommitsNothing
 12	8.97	TestLatticeKindsDifferFromTheGyroidAndEachOther
 12	0.02	TestLinkagePoseAtWaypoints
+12	26.66	TestLoftCapChamferKeepsTheBore
 12	0.54	TestLoftCutExactToolCenterRefusesRewrite
 12	0.00	TestLoftExportIsDeterministic
 12	32.18	TestLoftMirrorJoinShortToolKeepsTheTop
