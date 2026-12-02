@@ -8662,11 +8662,14 @@ with 8 cells each, split up to `8 × 8`, until a strip lies wholly inside the ba
 every corner sphere, `|c(u) − C2|² > R2′²` over its stations (`Member.ClearOf`), so no strip crosses a deleted cap.
 `ClearOf` bounds `f(u) = |c(u) − C2|²` on each station piece `U` (16 pieces, doubled to 256) by the intersection of
 the plain enclosure of the ball centre and the mean-value form `f(m) + f′(U)·(U − m)` at the piece's midpoint `m`,
-with `f′ = Σ 2·(c_k − C2_k)·∂u c_k` read from the member's jet. Where the centre's jet exists on `U` the formula for
-`c(u)` is smooth there, so for every `u ∈ U` the mean value theorem gives `f(u) = f(m) + f′(ξ)·(u − m)` with `ξ ∈ U`;
-the jet encloses `f′` over all of `U`, and outward-rounded interval sums and products contain each term, so the form
-contains `f` on `U`, and so does the intersection. A piece passes when the intersection's lower end exceeds the
-outward-rounded `R2′²`; a piece whose midpoint jet fails keeps the plain enclosure alone. The plain enclosure
+with `f′ = Σ 2·(c_k − C2_k)·∂u c_k` read from the member's jet. Wherever the centre's jet exists on `U` the formula
+for `c(u)` is smooth on `U`: the jet's square root succeeds only when its argument's enclosure has `Lo > 0` over all
+of `U`, and `1 + u²` is invertible. So for every `u ∈ U` the mean value theorem gives
+`f(u) = f(m) + f′(ξ)·(u − m)` with `ξ ∈ U`; the jet encloses `f′` over all of `U`, and outward-rounded interval sums
+and products contain each term, so the form contains `f` on `U`, and so does the intersection. A piece passes when
+the intersection's lower end exceeds the outward-rounded `R2′²`. A piece keeps the plain enclosure alone when the
+midpoint's jet fails, when `m` lies outside `U`, or when the mean-value form is not finite (`pieceDistSq` in
+`internal/spherepipe/bridge.go`); a piece whose own jet fails refuses. The plain enclosure
 loses the dependency between the components of `q` inside `h = √(ρ1′² − |q|²)`, so it shrinks only in step with the
 piece width: on the gallery corner (base 23.05, corner sphere `(−15, −15, −15)` of radius 5, flats at −10) at
 `r = 0.5` its enclosure of the margin on a canal member's seam-end piece at 256 pieces is `[−0.0318, 0.5077]` around
