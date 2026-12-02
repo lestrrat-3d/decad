@@ -999,6 +999,7 @@
 4	3.07	TestFacetedRetainedBlendParallelCylindersTwoDistance
 4	4.53	TestFacetedRetainedBlendRevolvedRim
 4	32.63	TestFacetedRetainedBlendSphereChainRefusals
+4	101.00	TestFacetedRetainedBlendSphereGalleryCornerBuild
 4	0.00	TestFilletChordSetsTheRadius
 4	0.06	TestFilletHoleWellInsideRoundedLoopBuilds
 4	0.03	TestFilletLineArcCorner

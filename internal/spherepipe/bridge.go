@@ -124,7 +124,9 @@ const (
 
 // ClearOf reports whether, over [u0.Lo, u1.Hi], every ball of the member stays outside the sphere of the given centre
 // and radius: |c(u) − centre|² − (radius + r)² has a positive enclosure on every piece (16 pieces, doubled up to
-// 256 while undecided) (D1.6).
+// 256 while undecided) (D1.6). A piece's enclosure of f(u) = |c(u) − centre|² is the intersection of the natural
+// enclosure of makeBase and the mean-value form f(m) + f′(U)·(U − m) at the piece's midpoint m, with f′ read from the
+// jet's u-derivatives. Both contain f over the piece, so the larger of their lower ends is a proven lower bound.
 func (m Member) ClearOf(centre r3.Vec, radius float64, u0, u1 intervaljet.Interval) bool {
 	r := u0.Hull(u1)
 	if !r.FiniteOrdered() || !finiteVec(centre) || !(radius >= 0) || math.IsInf(radius, 0) {
@@ -136,16 +138,8 @@ func (m Member) ClearOf(centre r3.Vec, radius float64, u0, u1 intervaljet.Interv
 	for n := clearPiecesFirst; n <= clearPiecesLast; n *= 2 {
 		allClear := true
 		for i := range n {
-			b, ok := m.makeBase(pieceOf(r, i, n))
-			if !ok {
-				allClear = false
-				break
-			}
-			var d2 intervaljet.Interval
-			for k := range 3 {
-				d2 = d2.Add(b.centre[k].V.Sub(at[k]).Sq())
-			}
-			if !(d2.Sub(rp2).Lo > 0) {
+			d2, ok := m.pieceDistSq(pieceOf(r, i, n), at)
+			if !ok || !(d2.Sub(rp2).Lo > 0) {
 				allClear = false
 				break
 			}
@@ -155,6 +149,41 @@ func (m Member) ClearOf(centre r3.Vec, radius float64, u0, u1 intervaljet.Interv
 		}
 	}
 	return false
+}
+
+// pieceDistSq encloses |c(u) − at|² over the station piece U: the natural enclosure of makeBase intersected with the
+// mean-value form f(m) + f′(U)·(U − m), m the midpoint of U. By the mean value theorem every u ∈ U has
+// f(u) = f(m) + f′(ξ)·(u − m) for some ξ ∈ U, and the jet encloses f′ over all of U, so the form contains f over U.
+// ok is false when the piece's base cannot be enclosed. When the midpoint or its base is unusable the natural
+// enclosure alone is returned.
+func (m Member) pieceDistSq(U intervaljet.Interval, at ivec) (intervaljet.Interval, bool) {
+	b, ok := m.makeBase(U)
+	if !ok {
+		return intervaljet.Interval{}, false
+	}
+	var nat, df intervaljet.Interval
+	for k := range 3 {
+		d := b.centre[k].V.Sub(at[k])
+		nat = nat.Add(d.Sq())
+		df = df.Add(intervaljet.Point(2).Mul(d).Mul(b.centre[k].A))
+	}
+	mid := 0.5*U.Lo + 0.5*U.Hi
+	if !(U.Lo <= mid && mid <= U.Hi) {
+		return nat, true
+	}
+	bm, ok := m.makeBase(intervaljet.Point(mid))
+	if !ok {
+		return nat, true
+	}
+	var fm intervaljet.Interval
+	for k := range 3 {
+		fm = fm.Add(bm.centre[k].V.Sub(at[k]).Sq())
+	}
+	mv := fm.Add(df.Mul(U.Sub(intervaljet.Point(mid))))
+	if !mv.FiniteOrdered() {
+		return nat, true
+	}
+	return intervaljet.Interval{Lo: max(nat.Lo, mv.Lo), Hi: min(nat.Hi, mv.Hi)}, true
 }
 
 // capStrips is the number of strips of CapBuried's chart over u = tan(t/2) ∈ [0, 1], and capSlices the λ cells of a
