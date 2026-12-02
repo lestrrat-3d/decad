@@ -91,3 +91,35 @@ func (t *boxTree) buildNode(lo, hi, mid [][3]float64, start, end int) int32 {
 	t.nodes[id].left, t.nodes[id].right = left, right
 	return id
 }
+
+// refit preserves node topology and leaf order while replacing every box.
+func (t boxTree) refit(verts []r3.Vec, tris [][3]int) boxTree {
+	out := boxTree{nodes: append([]distanceNode(nil), t.nodes...), order: t.order, boxLo: make([][3]float64, len(t.order)), boxHi: make([][3]float64, len(t.order))}
+	for slot, ti := range out.order {
+		tri := tris[ti]
+		a, b, c := vecArray(verts[tri[0]]), vecArray(verts[tri[1]]), vecArray(verts[tri[2]])
+		for k := range 3 {
+			out.boxLo[slot][k] = min(a[k], b[k], c[k])
+			out.boxHi[slot][k] = max(a[k], b[k], c[k])
+		}
+	}
+	for i := len(out.nodes) - 1; i >= 0; i-- {
+		node := &out.nodes[i]
+		if node.leafCount > 0 {
+			node.lo, node.hi = out.boxLo[node.leafStart], out.boxHi[node.leafStart]
+			for slot := node.leafStart + 1; slot < node.leafStart+node.leafCount; slot++ {
+				for k := range 3 {
+					node.lo[k] = min(node.lo[k], out.boxLo[slot][k])
+					node.hi[k] = max(node.hi[k], out.boxHi[slot][k])
+				}
+			}
+		} else {
+			left, right := &out.nodes[node.left], &out.nodes[node.right]
+			for k := range 3 {
+				node.lo[k] = min(left.lo[k], right.lo[k])
+				node.hi[k] = max(left.hi[k], right.hi[k])
+			}
+		}
+	}
+	return out
+}
