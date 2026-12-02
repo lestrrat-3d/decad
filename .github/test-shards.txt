@@ -432,4 +432,4 @@
 14	0.00	TestRunStepsInfillSkinRefusesPreRunBody
 14	0.01	TestRunStepsTransientIDsFromStepCursor
 14	36.62	TestUnionFlushCapFarPostAcrossPlane
-14	0.00	TestRetainedBlendSphereArcSeamVertexNearCut
+0	54.51	TestRetainedBlendSphereArcSeamVertexNearCut
