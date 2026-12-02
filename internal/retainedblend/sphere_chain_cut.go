@@ -258,7 +258,8 @@ func (r *chainRewrite) fixedColumn(k, i int) bool {
 // proof reads, so the edge enters each sector at its corner's station. With shift s every corner but a junction's
 // and an end's moves the fraction s through its station cell, so that each side stays within one member. An open
 // chain's window is open: its end corners stand on the end planes' circles beyond T1 ∩ G (readSphereEndCut), on the
-// base's boundary, and the end planes are its end sectors.
+// base's boundary, and the end planes are its end sectors. A closed chain's window is a fan of great circles about S,
+// which the fan search reads (fanSector); fanReady checks what that search relies on, and a window that fails it moves.
 func (r *chainRewrite) baseWindow(plan *chainWindows, f, shift float64) error {
 	ch := r.ch
 	S, R := ch.sphere.Centre, ch.sphere.Radius
@@ -331,6 +332,10 @@ func (r *chainRewrite) baseWindow(plan *chainWindows, f, shift float64) error {
 		win.sides = append(win.sides, sd)
 	}
 	win.leftIn = leftInside(win, inner, S, false, r3.Vec{})
+	if win.fan() && !win.fanReady() {
+		// A closed window the fan search cannot read must move (D6.3).
+		return errWindowMoves
+	}
 	if err := r.proveMargins(win, cs, 0); err != nil {
 		return err
 	}
