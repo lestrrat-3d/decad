@@ -69,6 +69,9 @@ func buildTopologyWithBudget(
 		return v
 	}
 	edgeObj := map[*facetedtopology.Edge]*topo.Edge{}
+	if budget == nil {
+		edgeObj = make(map[*facetedtopology.Edge]*topo.Edge, len(plan.Edges))
+	}
 	for _, chain := range plan.Edges {
 		var curve surfacegeom.Curve = surfacegeom.FacetedCurve{Bound: units.Millimeters(chain.Bound)}
 		retained := false
