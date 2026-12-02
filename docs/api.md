@@ -690,6 +690,22 @@ midpoints, so it covers the same surface with shorter edges. `decad.SubDMesh` re
 stretches a mesh body by a separate factor along each axis about a point; a negative factor mirrors it.
 `decad.ScaleBodyMesh` does the same to a solid body, as a mesh, after tessellating it.
 
+### Mesh surfaces
+
+`decad.NewMeshSurface` snapshots a tessellated `Mesh` with its proven bound.
+`decad.NewMeshBodySurface` snapshots a `MeshBody` with a caller-stated bound.
+Both accept open and closed meshes. `MeshSurface.Bound` and `MeshSurface.Bounds`
+return the displacement bound and corner box. `MeshSurface.Transformed` returns
+an immutable rigid image with transform error added to the bound.
+
+`MeshSurface.Distance` reads boundary distance. `MeshSurface.ProveFartherThan`
+proves a strict separation, while false leaves the surface distance undecided.
+`MeshSurface.DistanceToPoint` and `MeshSurface.LeastDistanceToPoints` measure a
+point or a point set against the boundary. Each `MeshSurfaceDistance` carries
+`Distance`, `MeshDistance`, witness points and rounding bound; `Lower` returns a
+proven lower limit. A surface inside a closed surface can have positive boundary
+separation even when `MeshBody.Clearance` reads zero for the enclosed regions.
+
 ## Export
 
 `export.STEP`, `export.IGES`, `export.STL`, `export.OBJ`, `export.ThreeMF` and `export.GLTF` write a body to an `io.Writer` at a chord tolerance. `export.IGES` writes the body's tessellation as planar-faced solid B-reps of an IGES 5.3 file, a solid for each lump with a void shell for each cavity, which `decad.ReadIGES` reads back to the same vertices.

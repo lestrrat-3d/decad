@@ -372,11 +372,11 @@ Tessellation and export files, then examples, test kits, tooling and CI.
 Body, BuildWithProof, Clearance, CollapseMesh, DXF, DXFSection, DiamondLattice, ErrMalformedMesh
 ErrMeshTooLarge, FischerKochSLattice, GyroidLattice, HeldMeshIntervals, IWPLattice, Infill, InfillCommand
 LatticeKind, LatticeSpec, LidinoidLattice, MassProperties, Mesh, MeshBody, MeshClearance, MeshReduceReport
-MeshRepairReport, MeshReport, MeshSection, NeoviusLattice, NewMeshBody, PNG, PublishMeshIntervals, ReadItems
-ReadOBJ, ReadSTEP, ReadSTEPAssembly, ReadSTL, ReadThreeMF, ReduceMesh, ReduceMeshWithin, RefineMesh
-RemeshMesh, RepairMesh, Resolution, STEPAssembly, STEPOccurrence, STEPProduct, ScaleBodyMesh, ScaleMesh
-SchwarzPLattice, Section, Skin, SliceExact, SolidFromMesh, SolidFromMeshCommand, SplitPLattice, Stretch
-SubDCage, SubDMesh, Tessellate, Verification, WithVerification
+MeshRepairReport, MeshReport, MeshSection, MeshSurface, MeshSurfaceDistance, NeoviusLattice, NewMeshBody, PNG
+PublishMeshIntervals, ReadItems, ReadOBJ, ReadSTEP, ReadSTEPAssembly, ReadSTL, ReadThreeMF, ReduceMesh
+ReduceMeshWithin, RefineMesh, RemeshMesh, RepairMesh, Resolution, STEPAssembly, STEPOccurrence, STEPProduct
+ScaleBodyMesh, ScaleMesh, SchwarzPLattice, Section, Skin, SliceExact, SolidFromMesh, SolidFromMeshCommand
+SplitPLattice, Stretch, SubDCage, SubDMesh, Surface, Tessellate, Verification, WithVerification
 
 Internal packages:
 - `closedstep/`: Bridges authenticated complete-surface data to the STEP writer.
