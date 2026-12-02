@@ -85,6 +85,8 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 			boxes[at] = boxes[at].join(grow(point(p), proofbound.AbsSumUpper(r.beta[v], r.slack)))
 		}
 	}
+	// A bridged corner's cap, deleted whole, lies in its bridge box (D4.5).
+	boxes = append(boxes, r.bridgeBoxes()...)
 	grid := newBoxGrid(boxes)
 	var near []int
 	meets := func(b facetBox) bool {
@@ -103,8 +105,9 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 	for fi := range plan.endFaces {
 		own[fi] = true
 	}
+	caps := r.capFaces()
 	for t, tri := range r.fp.Tris {
-		if own[r.fp.FaceOf[t]] {
+		if own[r.fp.FaceOf[t]] || caps[r.fp.FaceOf[t]] {
 			continue
 		}
 		if meets(grow(boxOf(r.verts, tri), proofbound.AbsSumUpper(r.facetBound(tri), r.slack))) {

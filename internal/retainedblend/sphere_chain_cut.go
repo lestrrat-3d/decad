@@ -63,6 +63,12 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 		for _, v := range r.oldHeld(k) {
 			plan.replaced[v] = true
 		}
+		if m.bridge != nil {
+			// Every held vertex of the deleted cap's boundary is replaced (D4.3).
+			for _, v := range m.bridge.capHeld {
+				plan.replaced[v] = true
+			}
+		}
 		plan.wallFaces[r.faceIndex[m.wall]] = true
 	}
 	// The seam corners, made once per junction and shared by both walls' loops.
@@ -164,7 +170,11 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 			continue
 		}
 		r.movedFace = r.faceIndex[m.wall]
-		if err := r.rebuildPlane(plan, k); err != nil {
+		rebuild := r.rebuildPlane
+		if m.bridge != nil {
+			rebuild = r.rebuildFlat
+		}
+		if err := rebuild(plan, k); err != nil {
 			return nil, err
 		}
 	}
@@ -248,7 +258,8 @@ func (r *chainRewrite) fixedColumn(k, i int) bool {
 // proof reads, so the edge enters each sector at its corner's station. With shift s every corner but a junction's
 // and an end's moves the fraction s through its station cell, so that each side stays within one member. An open
 // chain's window is open: its end corners stand on the end planes' circles beyond T1 ∩ G (readSphereEndCut), on the
-// base's boundary, and the end planes are its end sectors.
+// base's boundary, and the end planes are its end sectors. A closed chain's window is a fan of great circles about S,
+// which the fan search reads (fanSector); fanReady checks what that search relies on, and a window that fails it moves.
 func (r *chainRewrite) baseWindow(plan *chainWindows, f, shift float64) error {
 	ch := r.ch
 	S, R := ch.sphere.Centre, ch.sphere.Radius
@@ -321,6 +332,10 @@ func (r *chainRewrite) baseWindow(plan *chainWindows, f, shift float64) error {
 		win.sides = append(win.sides, sd)
 	}
 	win.leftIn = leftInside(win, inner, S, false, r3.Vec{})
+	if win.fan() && !win.fanReady() {
+		// A closed window the fan search cannot read must move (D6.3).
+		return errWindowMoves
+	}
 	if err := r.proveMargins(win, cs, 0); err != nil {
 		return err
 	}
@@ -618,7 +633,9 @@ func (r *chainRewrite) proveMargins(win *chainWindow, cs []cornerAt, which int) 
 			for _, wp := range olds[p.k].wall {
 				w0 := intervaljet.Point(max(e0.Lo, wp.u0.Lo))
 				w1 := intervaljet.Point(min(e1.Hi, wp.u1.Hi))
-				if w0.Lo > w1.Hi {
+				// A piece whose part of the range is empty or one point leaves no curve to check: the neighbouring
+				// piece covers the point.
+				if w0.Lo >= w1.Hi {
 					continue
 				}
 				if !inside(wp.curve, side, w0, w1) {

@@ -98,15 +98,13 @@ func (win *chainWindow) sector(c int) sidePlane {
 // sectorOf is the side whose sector holds p: between the sector planes of its two corners. An open window's
 // first and last sides also hold what lies before its first corner and past its last. It searches the sides
 // beside the corner whose station's direction from the surface's centre or axis lies nearest p's, then every side,
-// and is false when none holds it.
+// and is false when none holds it. A fan window searches by fanSector instead, and is false unless that finds a side.
 func (win *chainWindow) sectorOf(p r3.Vec) (int, bool) {
-	key := win.dirOf(p)
-	nearest, best := 0, math.Inf(1)
-	for c, q := range win.keys {
-		if d := q.Sub(key).Len(); d < best {
-			nearest, best = c, d
-		}
+	if win.fan() {
+		g, st := win.fanSector(p)
+		return g, st == fanFound
 	}
+	nearest := win.nearestKey(p)
 	m := win.span()
 	for d := range 4 {
 		for _, g := range []int{nearest - 1 - d, nearest + d} {
@@ -124,6 +122,189 @@ func (win *chainWindow) sectorOf(p r3.Vec) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// nearestKey is the corner whose station's direction from the surface's centre or axis lies nearest p's.
+func (win *chainWindow) nearestKey(p r3.Vec) int {
+	key := win.dirOf(p)
+	nearest, best := 0, math.Inf(1)
+	for c, q := range win.keys {
+		if d := q.Sub(key).Len(); d < best {
+			nearest, best = c, d
+		}
+	}
+	return nearest
+}
+
+// fan reports whether the window is a closed base window, a fan of great circles about the centre: baseWindow puts
+// every side and sector plane of a closed window through the base's centre, and fanReady checks it (D6.3).
+func (win *chainWindow) fan() bool { return win.closed && !win.cylinder }
+
+// fanReach caps the centre's distance from the origin and a point's distance from the centre for the fan search:
+// within it every rounding error of a plane value the search compares stays below 1/500 of the clipTol margin it is
+// compared with (D6.3).
+const fanReach = clipTol / (1 << 14 * ulp)
+
+// fanReady checks what the fan search relies on (D6.3): at least three sides; every side and sector plane through the
+// centre, itself within fanReach of the origin; every corner within fanReach of the centre and within twice the nearest
+// corner's distance from it; consecutive corners less than a quarter turn apart about it, and each beyond the other's
+// sector plane by more than clipTol on its own side's side; each end of each side's piece, where the side's plane meets
+// a sector plane, within clipTol/8 of its corner; the inside of every side on the same hand of the corners' order; and
+// no side's chord within clipTol of the piece of a side not beside it, so that the window does not cross itself.
+func (win *chainWindow) fanReady() bool {
+	m := win.span()
+	if m < 3 || len(win.corners) != m || len(win.sectors) != m {
+		return false
+	}
+	S := win.centre
+	if !(S.Len() <= fanReach) {
+		return false
+	}
+	near, far := math.Inf(1), 0.0
+	for _, c := range win.corners {
+		d := c.Sub(S).Len()
+		near, far = min(near, d), max(far, d)
+	}
+	if !(far <= 2*near) {
+		return false
+	}
+	hand := 0.0
+	for g := range m {
+		q0, q1 := win.corners[g], win.corners[(g+1)%m]
+		a, b, s := win.sector(g), win.sector(g+1), win.sides[g]
+		if a.o != S || s.o != S || !(q0.Sub(S).Len() <= fanReach) || !(q0.Sub(S).Dot(q1.Sub(S)) > 0) {
+			return false
+		}
+		if !(a.at(q1) > clipTol*a.n.Len()) || !(b.at(q0) < -clipTol*b.n.Len()) {
+			return false
+		}
+		if !meetsNear(s, a, S, q0) || !meetsNear(s, b, S, q1) {
+			return false
+		}
+		// The side's normal is the corners' cross product or its negative, so the sign is exact.
+		h := q0.Sub(S).Cross(q1.Sub(S)).Dot(s.n)
+		if h == 0 || (g > 0 && (h > 0) != (hand > 0)) {
+			return false
+		}
+		hand = h
+	}
+	for g := range m {
+		for j := range m {
+			if j == g || (j-g+m)%m == 1 || (g-j+m)%m == 1 {
+				continue
+			}
+			if win.nearPiece(j, win.corners[g], win.corners[(g+1)%m]) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// meetsNear reports whether planes p and q, both through S, meet at more than minSine and along a line through S
+// that passes within clipTol/8 of c.
+func meetsNear(p, q sidePlane, S, c r3.Vec) bool {
+	u := p.n.Cross(q.n)
+	ul := u.Len()
+	if !(ul > minSine*p.n.Len()*q.n.Len()) {
+		return false
+	}
+	return c.Sub(S).Cross(u).Len() <= clipTol/8*ul
+}
+
+// fanState is the outcome of the fan search.
+type fanState int
+
+const (
+	// fanFound: a side holds and faces the point.
+	fanFound fanState = iota
+	// fanNone: no side's sector holds the point.
+	fanNone
+	// fanUndecided: the search cannot decide the point's side.
+	fanUndecided
+)
+
+// fanSector is the side of a fan window that holds p and faces it (D6.3). It searches every side outward from the
+// nearest key, both ways at once: the first step at which a side holds and faces p gives that side. It is fanNone
+// when no side holds p, and fanUndecided when p lies farther from the centre than fanReach or than twice its nearest
+// corner, when sides hold p but none faces it, or when two sides hold and face p at the same step.
+func (win *chainWindow) fanSector(p r3.Vec) (int, fanState) {
+	S := win.centre
+	near := math.Inf(1)
+	for _, c := range win.corners {
+		near = min(near, c.Sub(S).Len())
+	}
+	if d := p.Sub(S).Len(); !(d <= fanReach) || !(d <= 2*near) {
+		return 0, fanUndecided
+	}
+	nearest := win.nearestKey(p)
+	m := win.span()
+	held := false
+	for d := range (m + 1) / 2 {
+		lo, hi := ((nearest-1-d)%m+m)%m, ((nearest+d)%m+m)%m
+		hLo, hHi := win.holds(lo, p), lo != hi && win.holds(hi, p)
+		held = held || hLo || hHi
+		okLo, okHi := hLo && win.faces(lo, p), hHi && win.faces(hi, p)
+		switch {
+		case okLo && okHi:
+			return 0, fanUndecided
+		case okLo:
+			return lo, fanFound
+		case okHi:
+			return hi, fanFound
+		}
+	}
+	if !held {
+		return 0, fanNone
+	}
+	return 0, fanUndecided
+}
+
+// faces reports whether p faces side g of a fan window (D6.3): the segment from p to the midpoint of the side's
+// corners stays more than clipTol from every other side's piece of the window. The midpoint must lie inside side g's
+// sector by more than clipTol.
+func (win *chainWindow) faces(g int, p r3.Vec) bool {
+	m := win.span()
+	mid := win.corners[g].Add(win.corners[(g+1)%m]).Scale(0.5)
+	if !win.holds(g, mid) || win.sector(g).near(mid) || win.sector(g+1).near(mid) {
+		return false
+	}
+	for j := range m {
+		if j != g && win.nearPiece(j, p, mid) {
+			return false
+		}
+	}
+	return true
+}
+
+// nearPiece reports whether the segment a → b comes within clipTol of side j's piece of the window: whether some
+// point of it lies within clipTol of the side's plane and inside side j's sector grown by clipTol past both of its
+// planes. Each plane's value is linear along the segment, so each of the four bounds narrows the segment's
+// parameter interval to an interval.
+func (win *chainWindow) nearPiece(j int, a, b r3.Vec) bool {
+	s, e, f := win.side(j), win.sector(j), win.sector(j+1)
+	tol := clipTol * s.n.Len()
+	lo, hi := narrowLinear(0, 1, s.at(a), s.at(b), -tol, tol)
+	lo, hi = narrowLinear(lo, hi, e.at(a), e.at(b), -clipTol*e.n.Len(), math.Inf(1))
+	lo, hi = narrowLinear(lo, hi, f.at(a), f.at(b), math.Inf(-1), clipTol*f.n.Len())
+	return lo <= hi
+}
+
+// narrowLinear narrows the interval [lo, hi] to the parameters t at which v0 + t·(v1 − v0) lies in [a, b]. The
+// result is empty, lo > hi, when there are none.
+func narrowLinear(lo, hi, v0, v1, a, b float64) (float64, float64) {
+	d := v1 - v0
+	if d == 0 {
+		if v0 < a || v0 > b {
+			return 1, 0
+		}
+		return lo, hi
+	}
+	ta, tb := (a-v0)/d, (b-v0)/d
+	if d < 0 {
+		ta, tb = tb, ta
+	}
+	return max(lo, ta), min(hi, tb)
 }
 
 // dirOf is p's unit direction from the surface's centre, or from its axis on a cylinder.
@@ -159,11 +340,25 @@ func (win *chainWindow) holds(g int, p r3.Vec) bool {
 
 // inside decides whether p lies inside the window. The second result is false when p lies within clipTol of the side its
 // sector reads, or near a sector plane where the two sides there disagree: a cut there would make a piece of nearly
-// zero size, and the window must move (D6.2). The third is false when no sector holds p.
+// zero size, and the window must move (D6.2). The third is false when no sector holds p. On a fan window a point
+// the fan search cannot decide is not clean (D6.3).
 func (win *chainWindow) inside(p r3.Vec) (bool, bool, bool) {
-	g, ok := win.sectorOf(p)
-	if !ok {
-		return false, true, false
+	var g int
+	if win.fan() {
+		var st fanState
+		g, st = win.fanSector(p)
+		switch st {
+		case fanNone:
+			return false, true, false
+		case fanUndecided:
+			return false, false, true
+		}
+	} else {
+		var ok bool
+		g, ok = win.sectorOf(p)
+		if !ok {
+			return false, true, false
+		}
 	}
 	s := win.side(g)
 	in, clean := s.at(p) < 0, !s.near(p)

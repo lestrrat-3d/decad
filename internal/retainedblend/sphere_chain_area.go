@@ -54,6 +54,16 @@ func (r *chainRewrite) areas(ctx context.Context, plan *chainWindows) (float64, 
 		}
 		lo = intervaljet.Down(lo - bh - wh)
 		hi = intervaljet.Up(hi - bl - wl)
+		if m.bridge == nil {
+			continue
+		}
+		// A bridged corner also removes its cap and its flat's corner (D4.6).
+		c, err := r.cornerAreas(ctx, k)
+		if err != nil {
+			return 0, 0, 0, err
+		}
+		lo = intervaljet.Down(intervaljet.Down(lo-c[1]) - c[3])
+		hi = intervaljet.Up(intervaljet.Up(hi-c[0]) - c[2])
 	}
 	for i, end := range ch.ends {
 		if end == nil {

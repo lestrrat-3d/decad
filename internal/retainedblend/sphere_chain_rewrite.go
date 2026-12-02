@@ -171,6 +171,11 @@ func junctionPoint(j spherepipe.Junction, rho, t float64) r3.Vec {
 // rewriteSphereChain fillets one planned chain and builds the body.
 func rewriteSphereChain(ctx context.Context, env topo.Env, fp facetedrecord.Payload, ch sphereChain, rho float64,
 	faceIndex map[*topo.Face]int) (*topo.Body, error) {
+	// A bridged corner's burial and clearance checks need ctx, which planning has not, and run before anything is
+	// built (D3).
+	if err := checkBridges(ctx, ch, rho); err != nil {
+		return nil, err
+	}
 	r := &chainRewrite{
 		work: &work{fp: fp, cuts: map[[2]int]int{}, seam: map[[2]int][]int{}},
 		ch:   ch, rho: rho, tau: math.Ldexp(rho, -10), slack: ch.slack,
@@ -478,10 +483,15 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 	ch := r.ch
 	fp := r.fp
 	mr := len(r.rows) - 1
+	// A bridged corner's cap is deleted whole, after the windows have succeeded and before the strip is emitted.
+	r.deleteCaps()
 	groups := slices.Clone(fp.Groups)
 	touched := []*topo.Face{ch.base}
 	for _, m := range ch.members {
 		touched = append(touched, m.wall)
+		if m.bridge != nil {
+			touched = append(touched, m.bridge.cap)
+		}
 	}
 	for _, end := range ch.ends {
 		if end != nil {
