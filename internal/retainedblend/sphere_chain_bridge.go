@@ -498,7 +498,7 @@ func bridgeJunction(fp facetedrecord.Payload, prev, next chainMember, b *bridgeC
 	}
 	arc := b.seamArcs[seam]
 	vHeld := arc[len(arc)-1]
-	at, widen, err := readBridgeAnchor(fp.Verts[vHeld], fp.VertexBound[vHeld], sphere, b.corner, canal.spec,
+	at, widen, err := readBridgeAnchor(fp.Verts[vHeld], fp.VertexBound[vHeld], sphere, b.corner, canal.spec, seam,
 		b.circleGap[seam], slack)
 	if err != nil {
 		return spherepipe.Junction{}, chainSeam{}, err
@@ -526,18 +526,19 @@ func errBridgeTouch(rho float64, p r3.Vec, rStar float64) error {
 // the held V must lie within beta plus slack of the base, of the corner sphere and of the canal's cylinder, else D7
 // row 20. Those three surface checks are V's whole falsifier. The corner sphere and the cylinder are tangent along
 // the seam, so a correct held V can lie farther from the exact V than beta, and a point check against the exact V
-// would refuse a correct mesh. V is then the root nearer the held V (bridgeBaseAnchor), with its widening; no root
-// refuses D7 row 12 at the corner's pole. readBridgedMember and readBridge make the same surface checks along the
-// held edge and the seam arcs; this one states D1.3's falsifier at V where V is read.
+// would refuse a correct mesh. V is then chosen from the tags alone (bridgeBaseAnchor), with its widening, so the held
+// V never picks it; an undecided choice refuses D7 row 12 at the corner's pole. seam (0 or 1) is the seam the junction
+// lies on. readBridgedMember and readBridge make the same surface checks along the held edge and the seam arcs; this
+// one states D1.3's falsifier at V where V is read.
 func readBridgeAnchor(held r3.Vec, beta float64, sphere spherepipe.Base, c spherepipe.Corner, canal spherepipe.Wall,
-	gap, slack float64) (r3.Vec, float64, error) {
+	seam int, gap, slack float64) (r3.Vec, float64, error) {
 	tol := proofbound.AbsSumUpper(beta, slack)
 	capSpec := spherepipe.Wall{Kind: spherepipe.SphereWall, Point: c.Centre, Radius: c.Radius}
 	onBase := math.Abs(held.Sub(sphere.Centre).Len()-sphere.Radius) <= tol
 	if !onBase || !(math.Abs(wallDistance(capSpec, held)) <= tol) || !(math.Abs(wallDistance(canal, held)) <= tol) {
 		return r3.Vec{}, 0, errChainHeldEdge(held)
 	}
-	at, widen, ok := bridgeBaseAnchor(sphere, c, canal, held, tol, gap, slack)
+	at, widen, ok := bridgeBaseAnchor(sphere, c, canal, seam, tol, gap, slack)
 	if !ok {
 		pole, _ := c.Pole()
 		return r3.Vec{}, 0, errBridgeBall(pole)
@@ -549,12 +550,17 @@ func readBridgeAnchor(held r3.Vec, beta float64, sphere spherepipe.Base, c spher
 // the canal's cylinder meets the base. In the plane Π through the corner's centre C2 normal to the cylinder's axis â
 // it is a meeting of two circles, the corner sphere's (centre C2, radius R2) and the base's (centre
 // S_Π = S + ((C2 − S)·â)·â, radius √(R_s² − ((C2 − S)·â)²)): with e1 from S_Π to C2, D = |C2 − S_Π| and
-// t = (ρ_B² + D² − R2²)/(2D) the roots are S_Π + t·e1 ± w·e2, w = √(ρ_B² − t²). The root nearer held is taken; roots
-// closer than 4·tol refuse. The result is the float image of that root and a bound of its distance from the exact V,
-// the enclosure's own width plus 4·slack plus the circle seam's gap, as E2's edgeParam charges a seam's gap.
-func bridgeBaseAnchor(sphere spherepipe.Base, c spherepipe.Corner, canal spherepipe.Wall, held r3.Vec, tol, gap,
+// t = (ρ_B² + D² − R2²)/(2D) the roots are S_Π + t·e1 ± w·e2, w = √(ρ_B² − t²); roots closer than 4·tol refuse. V is
+// the root firstRootSide picks, from the tags alone. The result is the float image of that root and a bound of its
+// distance from the exact V, the enclosure's own width plus 4·slack plus the circle seam's gap, as E2's edgeParam
+// charges a seam's gap.
+func bridgeBaseAnchor(sphere spherepipe.Base, c spherepipe.Corner, canal spherepipe.Wall, seam int, tol, gap,
 	slack float64) (r3.Vec, float64, bool) {
 	a, ok := ivecOf(canal.Dir).unit()
+	if !ok {
+		return r3.Vec{}, 0, false
+	}
+	sigma, ok := firstRootSide(sphere, c, canal.Dir, seam)
 	if !ok {
 		return r3.Vec{}, 0, false
 	}
@@ -587,24 +593,51 @@ func bridgeBaseAnchor(sphere spherepipe.Base, c spherepipe.Corner, canal spherep
 	if !ok || !(2*w.Lo > proofbound.ProductUpper(4, tol)) {
 		return r3.Vec{}, 0, false
 	}
-	var best ivec
-	bestDist := math.Inf(1)
-	foot := sPi.add(e1.scale(t))
-	for _, sign := range []float64{1, -1} {
-		x := foot.add(e2.scale(w.Mul(intervaljet.Point(sign))))
-		if dist := ivecMid(x).Sub(held).Len(); dist < bestDist {
-			best, bestDist = x, dist
-		}
-	}
-	if math.IsInf(bestDist, 0) || math.IsNaN(bestDist) {
+	best := sPi.add(e1.scale(t)).add(e2.scale(w.Mul(intervaljet.Point(sigma))))
+	mid := ivecMid(best)
+	if !proofbound.FiniteVec(mid) {
 		return r3.Vec{}, 0, false
 	}
-	mid := ivecMid(best)
 	half := 0.0
 	for i, x := range [3]float64{mid.X, mid.Y, mid.Z} {
 		half = proofbound.AbsSumUpper(half, intervaljet.Up(best[i].Hi-x), intervaljet.Up(x-best[i].Lo))
 	}
 	return mid, proofbound.AbsSumUpper(half, proofbound.ProductUpper(4, slack), gap), true
+}
+
+// firstRootSide picks which root of bridgeBaseAnchor is the base anchor V of the junction on seam (0 or 1), from the
+// tags alone (D1.4): the root the seam arc reaches first from the pole P, leaving P along the cap's tangent û of that
+// seam (D1.3). P lies outside the base, so the seam circle's arc inside the base has both roots as its ends and its
+// midpoint on the line from C2 toward S_Π, and turning from P toward û the first root comes before that midpoint.
+// Turning about n̂ × û, that root is S_Π + t·e1 + σ·w·e2 with σ the sign of â·(n̂ × û), because e1 × e2 = â. With
+// û ∝ ĝ × n̂ signed so that û·ĝ′ < 0 (ĝ′ the other seam's direction), n̂ × û = ±ĝ, and ĝ is ±â, so |â·(n̂ × û)| is
+// one to rounding. It is false when the pole lies within its bound of the base, or when û's sign or σ is undecided
+// by more than bridgeAngleTol; capAngleDecided has already refused a chain whose û are undecided.
+func firstRootSide(sphere spherepipe.Base, c spherepipe.Corner, axis r3.Vec, seam int) (float64, bool) {
+	pole, bound := c.Pole()
+	if !(pole.Sub(sphere.Centre).Len()-sphere.Radius > bound) {
+		return 0, false
+	}
+	n, ok0 := c.Normal.Normalize()
+	g, ok1 := c.Out[seam].Normalize()
+	other, ok2 := c.Out[1-seam].Normalize()
+	u, ok3 := g.Cross(n).Normalize()
+	a, ok4 := axis.Normalize()
+	if !ok0 || !ok1 || !ok2 || !ok3 || !ok4 {
+		return 0, false
+	}
+	du := u.Dot(other)
+	if !(math.Abs(du) > bridgeAngleTol) {
+		return 0, false
+	}
+	if du > 0 {
+		u = u.Scale(-1)
+	}
+	s := a.Dot(n.Cross(u))
+	if !(math.Abs(s) > 0.5) {
+		return 0, false
+	}
+	return math.Copysign(1, s), true
 }
 
 // ivecMid is the float midpoint of an interval vector.
