@@ -496,17 +496,12 @@ func bridgeJunction(fp facetedrecord.Payload, prev, next chainMember, b *bridgeC
 		return spherepipe.Junction{}, chainSeam{}, fmt.Errorf("%w: the sphere chain's flat member at %s is too short at "+
 			"radius %g to build", decaderr.ErrUnsupported, selectorquery.RenderVec(pole), rho)
 	}
-	// The base anchor V and its falsifier.
 	arc := b.seamArcs[seam]
 	vHeld := arc[len(arc)-1]
-	held := fp.Verts[vHeld]
-	tol := proofbound.AbsSumUpper(fp.VertexBound[vHeld], slack)
-	at, widen, ok := bridgeBaseAnchor(sphere, b.corner, canal.spec, held, tol, b.circleGap[seam], slack)
-	if !ok {
-		return spherepipe.Junction{}, chainSeam{}, errBridgeBall(pole)
-	}
-	if !(held.Sub(at).Len() <= proofbound.AbsSumUpper(tol, widen)) {
-		return spherepipe.Junction{}, chainSeam{}, errChainHeldEdge(held)
+	at, widen, err := readBridgeAnchor(fp.Verts[vHeld], fp.VertexBound[vHeld], sphere, b.corner, canal.spec,
+		b.circleGap[seam], slack)
+	if err != nil {
+		return spherepipe.Junction{}, chainSeam{}, err
 	}
 	// The canal's parameter of V must lie past the junction's, into the member.
 	axis, ok := ivecOf(canal.spec.Dir).unit()
@@ -525,6 +520,29 @@ func bridgeJunction(fp facetedrecord.Payload, prev, next chainMember, b *bridgeC
 func errBridgeTouch(rho float64, p r3.Vec, rStar float64) error {
 	return fmt.Errorf("%w: the sphere chain's ball of radius %g touches the corner sphere at %s, which is built only "+
 		"above radius %g", decaderr.ErrUnsupported, rho, selectorquery.RenderVec(p), rStar)
+}
+
+// readBridgeAnchor reads a bridged junction's base anchor V (D1.3, D1.4) from the held V, held, with its bound beta:
+// the held V must lie within beta plus slack of the base, of the corner sphere and of the canal's cylinder, else D7
+// row 20. Those three surface checks are V's whole falsifier. The corner sphere and the cylinder are tangent along
+// the seam, so a correct held V can lie farther from the exact V than beta, and a point check against the exact V
+// would refuse a correct mesh. V is then the root nearer the held V (bridgeBaseAnchor), with its widening; no root
+// refuses D7 row 12 at the corner's pole. readBridgedMember and readBridge make the same surface checks along the
+// held edge and the seam arcs; this one states D1.3's falsifier at V where V is read.
+func readBridgeAnchor(held r3.Vec, beta float64, sphere spherepipe.Base, c spherepipe.Corner, canal spherepipe.Wall,
+	gap, slack float64) (r3.Vec, float64, error) {
+	tol := proofbound.AbsSumUpper(beta, slack)
+	capSpec := spherepipe.Wall{Kind: spherepipe.SphereWall, Point: c.Centre, Radius: c.Radius}
+	onBase := math.Abs(held.Sub(sphere.Centre).Len()-sphere.Radius) <= tol
+	if !onBase || !(math.Abs(wallDistance(capSpec, held)) <= tol) || !(math.Abs(wallDistance(canal, held)) <= tol) {
+		return r3.Vec{}, 0, errChainHeldEdge(held)
+	}
+	at, widen, ok := bridgeBaseAnchor(sphere, c, canal, held, tol, gap, slack)
+	if !ok {
+		pole, _ := c.Pole()
+		return r3.Vec{}, 0, errBridgeBall(pole)
+	}
+	return at, widen, nil
 }
 
 // bridgeBaseAnchor encloses the base anchor V of a bridged junction (D1.4): where the corner sphere's seam circle with
