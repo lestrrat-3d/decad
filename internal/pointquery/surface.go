@@ -7,6 +7,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
@@ -14,6 +15,7 @@ import (
 // Surface is an immutable triangle-set snapshot with a displacement bound.
 type Surface struct {
 	verts     []r3.Vec
+	exact     []proof.DyV3
 	tris      [][3]int
 	simplices []simplex
 	tree      boxTree
@@ -47,12 +49,19 @@ func NewSurface(ctx context.Context, verts []r3.Vec, tris [][3]int, bound float6
 	if math.IsNaN(bound) || math.IsInf(bound, 0) || bound < 0 {
 		return nil, fmt.Errorf("%w: invalid surface bound", decaderr.ErrDegenerate)
 	}
-	for _, v := range verts {
+	exact := make([]proof.DyV3, len(verts))
+	for i, v := range verts {
+		if i%4096 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
 		if !proofbound.FiniteVec(v) {
 			return nil, fmt.Errorf("%w: nonfinite surface vertex", decaderr.ErrNotFinite)
 		}
+		exact[i] = proof.DyVec(v)
 	}
-	s := &Surface{verts: verts, tris: tris, bound: bound, simplices: make([]simplex, len(tris))}
+	s := &Surface{verts: verts, exact: exact, tris: tris, bound: bound, simplices: make([]simplex, len(tris))}
 	first := true
 	for i, tri := range tris {
 		if i%4096 == 0 {
