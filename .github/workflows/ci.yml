@@ -40,6 +40,9 @@ jobs:
           go-version-file: go.mod
           cache: false
 
+      - name: Check layout lookup index
+        run: go -C _lookup run . -check
+
       # The linted packages change in nearly every pull request, so this key
       # covers go.mod and go.sum alone, and the snapshot is reused for the
       # standard library and the dependencies.

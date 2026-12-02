@@ -55,6 +55,8 @@ The rules for rows live in `agent-docs/layout.md`.
 | `dynamics/` | Rigid-body worlds and their scheduled step. See `agent-docs/multibody-dynamics-design.md`. |
 | `parts/` | Parts and joints of one document: exploded view with guide lines and, for a thin derived explode, the layer spread (`explode_spread.go`), connection diagram and part views. See `agent-docs/parts-design.md`. |
 | `apitest/` | Tests of the exported API alone. See `apitest/doc.go`. |
+| `decadtest/` | Test helpers for body readings and verification. See `decadtest/doc.go`. |
+| `_lookup/` | Generates the layout lookup index. See `agent-docs/lookup-index.md`. |
 | `step_closed_surface.go` | Authenticates complete Revolve surfaces for the STEP writer through the internal bridge. |
 | `reader_install.go` | Installs internal readers for face departure and body payload class. See STEP export and body wire designs. |
 | `_gallery/` | Nested module for README images, landing and linkage clips, dynamics scenes; excludes SolidLens. See `main.go`. |

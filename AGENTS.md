@@ -1,3 +1,7 @@
+# Read first: lookup index
+
+Read `agent-docs/lookup-index.md` before grepping. It routes code, design and test-location questions.
+
 # AGENTS.md
 
 Instructions for coding agents in this repository live in **[CLAUDE.md](CLAUDE.md)**.
