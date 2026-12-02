@@ -21,16 +21,16 @@ type revolveCornerAxes struct {
 type revolveAxisCache struct {
 	normal   []RevolveSepAxis
 	normalOK []bool
-	corners  [][3]revolveCornerAxes
-	cornerOK [][3]bool
+	corners  [][3]*revolveCornerAxes
+	// Slabs keep returned pointers stable without allocating every corner up front.
+	spare []revolveCornerAxes
 }
 
 func newRevolveAxisCache(n int) *revolveAxisCache {
 	return &revolveAxisCache{
 		normal:   make([]RevolveSepAxis, n),
 		normalOK: make([]bool, n),
-		corners:  make([][3]revolveCornerAxes, n),
-		cornerOK: make([][3]bool, n),
+		corners:  make([][3]*revolveCornerAxes, n),
 	}
 }
 
@@ -43,16 +43,20 @@ func (c *revolveAxisCache) normalAxis(i int, a *RevolveAuditTri, delta float64) 
 }
 
 func (c *revolveAxisCache) corner(i int, a *RevolveAuditTri, at int, delta float64) *revolveCornerAxes {
-	if !c.cornerOK[i][at] {
+	if c.corners[i][at] == nil {
 		off := a.Off[at]
-		out := &c.corners[i][at]
+		if len(c.spare) == 0 {
+			c.spare = make([]revolveCornerAxes, 64)
+		}
+		out := &c.spare[0]
+		c.spare = c.spare[1:]
 		out.fan[0] = RevolveEdgeFanAxis(*a, off[0], delta)
 		out.fan[1] = RevolveEdgeFanAxis(*a, off[1], delta)
 		chord := RevolveOffsetOf(proofarith.DvSub(off[0].V, off[1].V), RevIvSubVec(off[0].F, off[1].F))
 		out.chord = RevolveEdgeFanAxis(*a, chord, delta)
-		c.cornerOK[i][at] = true
+		c.corners[i][at] = out
 	}
-	return &c.corners[i][at]
+	return c.corners[i][at]
 }
 
 // auditRevolvePairCached is AuditRevolvePair with the vertex case reading
