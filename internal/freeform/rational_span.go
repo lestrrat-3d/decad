@@ -43,55 +43,71 @@ func NewRationalSpan(ctx context.Context, work *FreeformWork, controls []Homogen
 	if n-1 > MaxRationalSpanDegree {
 		return RationalSpan{}, fmt.Errorf("%w: rational span degree %d exceeds %d", decaderr.ErrUnsupported, n-1, MaxRationalSpanDegree)
 	}
-	if err := work.Step(uint64(4 * n)); err != nil {
+	integer, bits, err := liftHomogeneousControls(ctx, work, controls)
+	if err != nil {
 		return RationalSpan{}, err
+	}
+	return RationalSpan{controls: integer, bits: bits}, nil
+}
+
+// liftHomogeneousControls makes a common integer scale for a span or patch.
+// Each coefficient is checked before computing the common denominator.
+func liftHomogeneousControls(
+	ctx context.Context,
+	work *FreeformWork,
+	controls []HomogeneousControl,
+) ([]integerControl, int, error) {
+	n := len(controls)
+	if err := work.Step(uint64(4 * n)); err != nil {
+		return nil, 0, err
 	}
 	width := 0
 	for _, point := range controls {
 		for _, coordinate := range point {
 			if coordinate == nil {
-				return RationalSpan{}, fmt.Errorf("%w: missing rational control coordinate", decaderr.ErrDegenerate)
+				return nil, 0, fmt.Errorf("%w: missing rational control coordinate", decaderr.ErrDegenerate)
 			}
 			width = max(width, RatBitWidth(coordinate))
 		}
 		if point[3].Sign() <= 0 {
-			return RationalSpan{}, fmt.Errorf("%w: rational span needs positive weights", decaderr.ErrDegenerate)
+			return nil, 0, fmt.Errorf("%w: rational span needs positive weights", decaderr.ErrDegenerate)
 		}
 	}
 	if width > maxRationalSpanInputBits {
-		return RationalSpan{}, fmt.Errorf("%w: rational control coefficient is too wide", decaderr.ErrUnsupported)
+		return nil, 0, fmt.Errorf("%w: rational control coefficient is too wide", decaderr.ErrUnsupported)
 	}
 
 	denominator := big.NewInt(1)
 	for _, point := range controls {
 		for _, coordinate := range point {
 			if err := work.Step(CostMul(4, WidthUnits(max(denominator.BitLen(), width)))); err != nil {
-				return RationalSpan{}, err
+				return nil, 0, err
 			}
 			var divisor big.Int
 			divisor.GCD(nil, nil, denominator, coordinate.Denom())
 			denominator.Quo(denominator, &divisor)
 			denominator.Mul(denominator, coordinate.Denom())
 			if denominator.BitLen() > maxRationalSpanInputBits {
-				return RationalSpan{}, fmt.Errorf("%w: rational span common denominator is too wide", decaderr.ErrUnsupported)
+				return nil, 0, fmt.Errorf("%w: rational span common denominator is too wide", decaderr.ErrUnsupported)
 			}
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return RationalSpan{}, err
+		return nil, 0, err
 	}
 	if err := work.Step(CostMul(uint64(8*n), WidthUnits(width+denominator.BitLen()))); err != nil {
-		return RationalSpan{}, err
+		return nil, 0, err
 	}
-	span := RationalSpan{controls: make([]integerControl, n)}
+	out := make([]integerControl, n)
+	bits := 0
 	for i, point := range controls {
 		for j, coordinate := range point {
-			span.controls[i][j].Quo(denominator, coordinate.Denom())
-			span.controls[i][j].Mul(&span.controls[i][j], coordinate.Num())
-			span.bits = max(span.bits, span.controls[i][j].BitLen())
+			out[i][j].Quo(denominator, coordinate.Denom())
+			out[i][j].Mul(&out[i][j], coordinate.Num())
+			bits = max(bits, out[i][j].BitLen())
 		}
 	}
-	return span, nil
+	return out, bits, nil
 }
 
 func (s RationalSpan) charge(ctx context.Context, work *FreeformWork, count uint64) error {
