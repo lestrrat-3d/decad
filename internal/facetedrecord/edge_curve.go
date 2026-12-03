@@ -1,6 +1,7 @@
 package facetedrecord
 
 import (
+	"cmp"
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -21,6 +22,9 @@ const (
 	// cylinder meet in an ellipse the rules publish (§10.5). The ellipse's
 	// centre amplifies the rounding of its inputs by its reciprocal.
 	edgeOblique = 1e-3
+	// sphereSphereMinSine is the smallest crossing sine of two spheres whose rim the rules publish (§10.1 E14).
+	// Below it the two surfaces graze, and the circle's radius amplifies the rounding of the tags' centres.
+	sphereSphereMinSine = 1e-3
 )
 
 // planeRimAmp scales a plane tag's displacement to the displacement of the rim
@@ -85,6 +89,9 @@ func RetainedEdgeCurve(a, b *topo.Face, chain []r3.Vec, bounds []float64, closed
 	}
 	if line, ok := parallelCylindersRim(ta, tb, chain, bounds); ok {
 		return line, true
+	}
+	if circle, ok := sphereSphereRim(a, b, chain, bounds, closed); ok {
+		return circle, true
 	}
 	if _, ok := tb.(surfacegeom.Plane); ok {
 		ta, tb = tb, ta
@@ -219,6 +226,87 @@ func cylinderTorusRim(sa, sb surfacegeom.Surface, chain []r3.Vec, bounds []float
 		return nil, false
 	}
 	return circleRim(centre, cyl.Axis, radius, chain, bounds, closed, slack)
+}
+
+// SphereSphereCircle returns the circle where the spheres (c1, r1) and (c2, r2) cross: its centre, the unit axis from
+// c1 to c2, its radius ρ0 and the crossing sine d·ρ0/(r1·r2), in that order, where d = |c2 − c1|. The final result is
+// false when the spheres do not cross (d ≤ |r1 − r2| or d ≥ r1 + r2), share a centre, or any input is not finite or
+// not positive.
+func SphereSphereCircle(c1 r3.Vec, r1 float64, c2 r3.Vec, r2 float64) (r3.Vec, r3.Vec, float64, float64, bool) {
+	for _, x := range []float64{c1.X, c1.Y, c1.Z, c2.X, c2.Y, c2.Z, r1, r2} {
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return r3.Vec{}, r3.Vec{}, 0, 0, false
+		}
+	}
+	if !(r1 > 0) || !(r2 > 0) {
+		return r3.Vec{}, r3.Vec{}, 0, 0, false
+	}
+	span := c2.Sub(c1)
+	d := span.Len()
+	if !(d > 0) || !(d > math.Abs(r1-r2)) || !(d < r1+r2) {
+		return r3.Vec{}, r3.Vec{}, 0, 0, false
+	}
+	axis := span.Scale(1 / d)
+	x0 := (d*d + r1*r1 - r2*r2) / (2 * d)
+	rr := r1*r1 - x0*x0
+	if !(rr > 0) {
+		return r3.Vec{}, r3.Vec{}, 0, 0, false
+	}
+	radius := math.Sqrt(rr)
+	sine := d * radius / (r1 * r2)
+	if math.IsNaN(sine) || math.IsInf(sine, 0) {
+		return r3.Vec{}, r3.Vec{}, 0, 0, false
+	}
+	return c1.Add(axis.Scale(x0)), axis, radius, sine, true
+}
+
+// centreLess orders two sphere centres lexicographically by X, then Y, then Z.
+func centreLess(a, b r3.Vec) bool {
+	if c := cmp.Compare(a.X, b.X); c != 0 {
+		return c < 0
+	}
+	if c := cmp.Compare(a.Y, b.Y); c != 0 {
+		return c < 0
+	}
+	return cmp.Compare(a.Z, b.Z) < 0
+}
+
+// sphereSphereRim returns the circle where two Sphere tags cross as a Circle3 for a closed rim or an Arc3 for an open
+// one (§10.1 E14): centre C1 + x0·â, radius ρ0, axis ±â. A closed rim's axis runs from the lexicographically smaller
+// sphere centre to the larger; an open rim's comes from E7. The falsifier of E6 and the sweep rule of E7 run with
+// slack·(1 + max(R1, R2)/ρ0), since ρ0 = √(R1² − x0²) amplifies the rounding of x0 by about that factor. A tag that
+// states a displacement (AxialDelta, ExtentDelta) declines: the circle is published with no room for it. So does a pair
+// that crosses at a sine below sphereSphereMinSine. A decline keeps the chord chain.
+func sphereSphereRim(a, b *topo.Face, chain []r3.Vec, bounds []float64, closed bool) (surfacegeom.Curve, bool) {
+	sa, aok := a.Surface.(surfacegeom.Sphere)
+	sb, bok := b.Surface.(surfacegeom.Sphere)
+	if !aok || !bok {
+		return nil, false
+	}
+	for _, f := range []*topo.Face{a, b} {
+		if (f.HasAxialDelta && f.AxialDelta != 0) || f.ExtentDelta != 0 {
+			return nil, false
+		}
+	}
+	r1, rok1 := millimeters(sa.Radius)
+	r2, rok2 := millimeters(sb.Radius)
+	if !rok1 || !rok2 {
+		return nil, false
+	}
+	c1, c2 := sa.Center, sb.Center
+	if centreLess(c2, c1) {
+		c1, c2, r1, r2 = c2, c1, r2, r1
+	}
+	centre, axis, radius, sine, ok := SphereSphereCircle(c1, r1, c2, r2)
+	if !ok || !(sine >= sphereSphereMinSine) {
+		return nil, false
+	}
+	scale := 1.0
+	for _, v := range chain {
+		scale = max(scale, math.Abs(v.X), math.Abs(v.Y), math.Abs(v.Z))
+	}
+	slack := 64 * edgeEps * scale * (1 + max(r1, r2)/radius)
+	return circleRim(centre, axis, radius, chain, bounds, closed, slack)
 }
 
 type rimLine struct{ point, dir r3.Vec }

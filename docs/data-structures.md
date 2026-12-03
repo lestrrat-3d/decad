@@ -463,6 +463,9 @@ switch needs a default case.
 `Surface.Kind` returns the matching `decad.SurfaceKind`, such as `decad.KindPlane` or `decad.KindFaceted`.
 Edge curves are `decad.Line3`, `decad.Circle3`, `decad.Arc3`, `decad.Ellipse3`, `decad.NURBSCurve` and
 `decad.FacetedCurve`.
+On a mesh Boolean result, the edge where two retained spheres cross is a `decad.Circle3`, or a `decad.Arc3` when open,
+so `decad.Circular` selects it. A selection of `decad.EndpointAt(p)` with `decad.Circular()` can therefore match such an
+arc that ends at `p`.
 
 ## Measurement values
 
