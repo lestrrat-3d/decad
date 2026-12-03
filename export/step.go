@@ -72,17 +72,25 @@ func WithSTEPOrganization(organization string) STEPOption {
 // solid per lump, all as items of one representation. A supported sheet is an open surface model.
 // ctx and body must not be nil.
 func NewSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header step.Header) (step.File, error) {
-	return newSTEPFile(ctx, body, tol, header, false)
+	return newSTEPFile(ctx, body, tol, header, analyticSTEPPreferred)
 }
 
 // NewFacetedSTEPFile writes the verified tessellation as planar STEP faces.
 // It accepts the same arguments and checks as NewSTEPFile. ctx and body must
 // not be nil.
 func NewFacetedSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header step.Header) (step.File, error) {
-	return newSTEPFile(ctx, body, tol, header, true)
+	return newSTEPFile(ctx, body, tol, header, facetedSTEPRequired)
 }
 
-func newSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header step.Header, forceFaceted bool) (step.File, error) {
+type stepFileMode uint8
+
+const (
+	analyticSTEPPreferred stepFileMode = iota
+	facetedSTEPRequired
+	compactSTEPFallback
+)
+
+func newSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header step.Header, mode stepFileMode) (step.File, error) {
 	if ctx == nil {
 		return step.File{}, fmt.Errorf("export: STEP: %w: nil context", decad.ErrDegenerate)
 	}
@@ -92,27 +100,30 @@ func newSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header 
 	if body == nil {
 		return step.File{}, fmt.Errorf("export: STEP: %w: nil body", decad.ErrDegenerate)
 	}
-	plan, err := planSTEPBodyMode(ctx, body, tol, forceFaceted)
+	plan, err := planSTEPBodyMode(ctx, body, tol, mode == facetedSTEPRequired)
 	if err != nil {
 		return step.File{}, err
 	}
+	plan.compactFacets = mode == compactSTEPFallback &&
+		len(plan.solids) == 1 && len(plan.solids[0].voids) == 0
 	return assembleSTEPFile(ctx, body, header, plan)
 }
 
 // stepPlan is one admitted body's writer arm and verified mesh
 // (agent-docs/step-export-design.md).
 type stepPlan struct {
-	sheet       bool
-	analytic    bool
-	closed      *closedstep.Coverage
-	vertices    []r3.Vec
-	triangles   [][3]int
-	components  []int
-	sheetFaces  []int
-	sheetClosed []bool
-	solids      []meshSolid
+	sheet         bool
+	analytic      bool
+	compactFacets bool
+	closed        *closedstep.Coverage
+	vertices      []r3.Vec
+	triangles     [][3]int
+	components    []int
+	sheetFaces    []int
+	sheetClosed   []bool
+	solids        []meshSolid
 	// faceLabels gives each triangle of a faceted solid its source face's number, counted from 0 by first
-	// appearance in triangle order; the faceted arm names each ADVANCED_FACE decad:face:<k> from it.
+	// appearance in triangle order.
 	faceLabels []int
 }
 
@@ -269,16 +280,62 @@ func assembleSTEPFile(ctx context.Context, body *decad.Body, header step.Header,
 		b.add(ap214.ShapeDefinitionRepresentation(0, shape, representation))
 		return ap214.NewFile(header, b.entities...), nil
 	}
-	items, err := b.addSTEPSolids(ctx, body, header.Name, plan)
-	if err != nil {
-		return step.File{}, err
+	var representation step.Reference
+	if plan.compactFacets {
+		compact, err := b.addCompactSTEPRepresentation(ctx, header.Name, plan, sc.representation)
+		if err != nil {
+			return step.File{}, err
+		}
+		representation = compact
+	} else {
+		items, err := b.addSTEPSolids(ctx, body, header.Name, plan)
+		if err != nil {
+			return step.File{}, err
+		}
+		representation = b.add(ap214.AdvancedBrepShapeRepresentation(0, header.Name, sc.representation, items...))
 	}
-	representation := b.add(ap214.AdvancedBrepShapeRepresentation(0, header.Name, sc.representation, items...))
 	b.add(ap214.ShapeDefinitionRepresentation(0, shape, representation))
 	if err := ctx.Err(); err != nil {
 		return step.File{}, err
 	}
 	return ap214.NewFile(header, b.entities...), nil
+}
+
+// addCompactSTEPRepresentation writes the verified facets of one closed shell.
+func (b *fileBuilder) addCompactSTEPRepresentation(
+	ctx context.Context, name string, plan stepPlan, representationContext step.Reference,
+) (step.Reference, error) {
+	vertices, triangles := plan.vertices, plan.triangles
+	normals, err := triangleNormals(vertices, triangles)
+	if err != nil {
+		return 0, fmt.Errorf("export: STEP: %w", err)
+	}
+	points := make([]step.Reference, len(vertices))
+	for i, point := range vertices {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		points[i] = b.add(ap214.CartesianPoint(0, "", real3(point)))
+	}
+	faces := make([]step.Reference, len(triangles))
+	for i, tri := range triangles {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		plane, _ := b.addFacetPlane(tri, normals[i], vertices, points)
+		loop := b.add(step.Entity{Name: "POLY_LOOP", Parameters: []step.Value{
+			step.String(""), step.List{points[tri[0]], points[tri[1]], points[tri[2]]},
+		}})
+		bound := b.add(ap214.FaceOuterBound(0, "", loop, true))
+		faces[i] = b.add(step.Entity{Name: "FACE_SURFACE", Parameters: []step.Value{
+			step.String(faceLabelName(plan.faceLabels[i])), step.List{bound}, plane, step.Enumeration("T"),
+		}})
+	}
+	shell := b.add(ap214.ClosedShell(0, "", faces...))
+	solid := b.add(step.Entity{Name: "FACETED_BREP", Parameters: []step.Value{step.String(name), shell}})
+	return b.add(step.Entity{Name: "FACETED_BREP_SHAPE_REPRESENTATION", Parameters: []step.Value{
+		step.String(name), step.List{solid}, representationContext,
+	}}), nil
 }
 
 // stepContext holds the shared unit, representation and application contexts
@@ -379,6 +436,7 @@ func (b *fileBuilder) addSTEPSolids(ctx context.Context, body *decad.Body, name 
 // STEP writes one AP214 file. Supply the name, author, and organization
 // as options, or use WithSTEPHeader for a complete step.Header. When no
 // timestamp option is supplied, STEP uses the current UTC time.
+// A faceted solid with one closed outer shell uses a compact FACETED_BREP.
 // Geometry and references are built before the writer is touched. Invalid
 // header data also leaves the writer untouched. An I/O error may leave a
 // partial file. ctx, w, and body must not be nil.
@@ -393,7 +451,7 @@ func STEP(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value, o
 	if err != nil {
 		return err
 	}
-	file, err := NewSTEPFile(ctx, body, tol, header)
+	file, err := newSTEPFile(ctx, body, tol, header, compactSTEPFallback)
 	if err != nil {
 		return err
 	}
@@ -485,12 +543,11 @@ func real3(v r3.Vec) [3]step.Real {
 	return [3]step.Real{step.Real(v.X), step.Real(v.Y), step.Real(v.Z)}
 }
 
-// faceLabelName is the ADVANCED_FACE name of a faceted solid's source face number k.
+// faceLabelName names a faceted solid's source face number k.
 func faceLabelName(k int) string { return "decad:face:" + strconv.Itoa(k) }
 
-// addTriangle writes one facet as a planar ADVANCED_FACE named name, sharing edges through edges.
-func (b *fileBuilder) addTriangle(tri [3]int, z r3.Vec, vertices []r3.Vec, points, topologicalVertices []step.Reference,
-	edges map[edgeKey]step.Reference, name string) step.Reference {
+// addFacetPlane shares the plane construction between both facet encodings.
+func (b *fileBuilder) addFacetPlane(tri [3]int, z r3.Vec, vertices []r3.Vec, points []step.Reference) (step.Reference, r3.Vec) {
 	x, ok := vertices[tri[1]].Sub(vertices[tri[0]]).Normalize()
 	if !ok {
 		e := longestEdge(tri, vertices)
@@ -501,8 +558,13 @@ func (b *fileBuilder) addTriangle(tri [3]int, z r3.Vec, vertices []r3.Vec, point
 	axis := b.add(ap214.Direction(0, "", real3(z)))
 	refDirection := b.add(ap214.Direction(0, "", real3(x)))
 	placement := b.add(ap214.Axis2Placement3D(0, "", points[tri[0]], axis, refDirection))
-	plane := b.add(ap214.Plane(0, "", placement))
+	return b.add(ap214.Plane(0, "", placement)), x
+}
 
+// addTriangle writes one facet as a planar ADVANCED_FACE named name, sharing edges through edges.
+func (b *fileBuilder) addTriangle(tri [3]int, z r3.Vec, vertices []r3.Vec, points, topologicalVertices []step.Reference,
+	edges map[edgeKey]step.Reference, name string) step.Reference {
+	plane, x := b.addFacetPlane(tri, z, vertices, points)
 	oriented := make([]step.Reference, 0, 3)
 	for j := range 3 {
 		u, v := tri[j], tri[(j+1)%3]
