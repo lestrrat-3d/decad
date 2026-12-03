@@ -187,8 +187,8 @@ func (m Member) pieceDistSq(U intervaljet.Interval, at ivec) (intervaljet.Interv
 }
 
 // ClearOfSeam reports whether, over [u0.Lo, u1.Hi], every ball of the canal member stays outside the sphere (centre,
-// radius), where the member's cylinder axis passes within gap of centre and its radius equals radius within gap (a
-// circle seam, D1.4). Every ball centre c lies R_c′ from the cylinder's axis, so its distance from the axis line
+// radius), where the member's cylinder axis passes within gap of centre (a circle seam, D1.4; the callers' circleSeam
+// proves it passes exactly through, and the proof does not use the cylinder's radius). Every ball centre c lies R_c′ from the cylinder's axis, so its distance from the axis line
 // through centre is at least R_c′ − gap, and |c − centre|² ≥ (R_c′ − gap)² + a² with a = â·(c − centre) the axial
 // coordinate. On each piece it encloses a(u) by the intersection of the natural enclosure of makeBase and the
 // mean-value form (as pieceDistSq), and proves (R_c′ − gap)² + min a² − (radius + r)² > 0, where min a² is the lower end

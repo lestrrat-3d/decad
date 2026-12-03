@@ -8830,8 +8830,8 @@ Where a canal member's cylinder meets the corner sphere on a circle seam (D1.4),
 the cylinder's axis runs through `C2` and its radius is `R2`, within the identity's gap `g`, every ball centre lies
 `R_c′ = R_c + r` from the axis, and `|c − C2|² − R2′²` is about `a²`, `a = â·(c − C2)` the coordinate along the axis.
 At a seam end `a` is only `d_P`, so the margin `d_P²` is below the width of the plain enclosure of `|c − C2|²`.
-Where `ClearOf` fails, `Member.ClearOfSeam` decides the member from `a` itself. The axis passes within `g` of `C2`,
-so the ball centre lies at least `R_c′ − g` from the axis line through `C2` and
+Where `ClearOf` fails, `Member.ClearOfSeam` decides the member from `a` itself. Its proof uses that the axis passes
+within `g` of `C2` (`circleSeam` proves it passes exactly through) and not the cylinder's radius, so the ball centre lies at least `R_c′ − g` from the axis line through `C2` and
 `|c − C2|² ≥ (R_c′ − g)² + a²`. The member clears when `R_c′ − g > 0` and `(R_c′ − g)² + min a² − R2′² > 0`, where
 `min a²` is the lower end of the enclosure of `a²` (zero when the enclosure of `a` holds 0). It encloses
 `a(u) = Σ â_k·(c_k(u) − C2_k)` on each piece as `ClearOf` encloses `f` (the plain enclosure of the centre's jet

@@ -673,8 +673,9 @@ func (b *bridgeCorner) clearOfSeam(o chainMember, scale float64, u0, u1 interval
 }
 
 // checkBridges runs D1.5 and D1.6 for every bridged corner of a planned chain: per corner, ClearOf for every member
-// over its station range, or ClearOfSeam for a canal member on one of the corner's two walls where ClearOf fails
-// (row 33), then CapBuried (row 31 when decided not buried, row 34 when undecided). It returns nil at once for a
+// over its station range, or ClearOfSeam where ClearOf fails, for a canal member whose cylinder wall meets the corner
+// sphere on a proven circle seam (the corner's two walls with their stored gaps, any other cylinder with
+// circleSeam's) (row 33), then CapBuried (row 31 when decided not buried, row 34 when undecided). It returns nil at once for a
 // chain with no bridged member.
 func checkBridges(ctx context.Context, ch sphereChain, rho float64) error {
 	for _, m := range ch.members {
