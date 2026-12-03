@@ -59,7 +59,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/linkagebound/loopchain/` | Sketch loop enclosures. See linkage §15. |
 | `internal/polynomial/` | Exact polynomial arithmetic and root brackets, and exact Bernstein rows: values, signs, splits, restrictions, products and integer-row chains. |
 | `internal/loftface/` | LoftFaces exact cap maps, band gates, root isolation, source cells, vertical-trace box bounds, cone-tangent end map gates, and the glued tangent-cap prism and its clearance gate. See loft-face-sections design. |
-| `internal/freeform/` | Free-form curve proofs, including native rational span derivatives, length and chording. See spline design. |
+| `internal/freeform/` | Free-form curve and surface proofs. See spline and free-form intersection designs for rational span bounds and polar patch chording. |
 | `internal/meshbool/` | Pair chord inputs, mesh boolean contact, the tangency gate and its source-pair roles, subdivision, stitching, embedding, exact similarity images, audits, and staging and rim refusals. See evaluator §9. |
 | `internal/booloperand/` | Per-operand mesh boolean readings from the topology node: the pair chord tolerance and each operand's share of it, the restating held floor, and the payload-class occupied-volume precheck. See evaluator §9. |
 | `internal/booleandispatch/` | Boolean route order, orthogonal pair admission, mesh pipeline, chain regroup, rim-split rebuild, paired Cut trigger and plans, and read-only analytic Intersect over nodes. See evaluator §9, prism-boolean §14, orthogonal-boolean and boolean-chain-regroup designs. |

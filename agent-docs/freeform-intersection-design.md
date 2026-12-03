@@ -373,6 +373,44 @@ may use the certified refined mesh through the general mesh path once its
 required occupied-volume certificate exists. A compact result by itself
 grants no analytic admission to another route.
 
+For the four polar cap and wall charts, verify the homogeneous control
+identities for radial affine projection, radial constant weights and the
+collapsed pole. Match the cap's paired radial seams and each wall's upper
+row by one positive weight scale per shared row. Each wall is affine in
+its axial parameter and has the rim projection at both ends. Prove all
+cap height controls are strictly above the shared bottom plane.
+
+About the projected pole, write the rim position as `A/W`. The angular
+sign is the sign of `det(A,A')` because the positive denominator contributes
+`W²` and the derivative of the weight cancels. Require positive Bernstein
+coefficients of that determinant and all rim controls inside the convex cone
+of their two end rays. Four incident, positively ordered end-ray pairs each
+advance less than a half turn. Their total angular advance is one turn.
+This proves a single cap graph over the radial disk and strictly positive
+wall height. The cap's planar projection establishes the chart orientation
+through the pole.
+
+Given a dyadic grid, the cap and wall share the angular levels and reuse
+rim indices. All cap radial seams share a radial level. All wall vertical
+seams share a height level. After exact checks, enclose each homogeneous
+net outward in binary intervals, retaining the reduced radial degrees of
+its projected coordinates and weights. Subdivide those intervals, prove
+that each cell's elevated denominator has positive lower bounds and
+enclose its numerator residual from the bilinear map of the rounded
+corners. Add the quarter of the mixed corner difference that bounds the
+bilinear map's displacement to the two affine triangles. Sum the component
+squares outward and round the square root upward. Each matching parameter
+maps onto the chart and onto the mesh cell, giving both displacement bounds.
+
+Check the rounded outer polygon's angular order and the cap triangles'
+projected positive areas exactly. The cap's simple projected boundary has
+winding number one. Positive projected triangles fill that boundary once.
+The rounded wall vertices at each angular station share that rim
+projection and have strictly ordered heights. Build the bottom fan from
+the same wall vertices and the bottom projection of the cap pole. Its
+displacement bound follows by radial interpolation between the rounded
+center and the wall's lower boundary, charging the larger of their bounds.
+
 The viewer consumes `bodywire.ReadSTEP` or `bodywire.Read` and tessellates at
 its own chord. Preserve stable source face and edge identities and generate
 draw triangles in the receiver. A compact file reduces transfer and parse
