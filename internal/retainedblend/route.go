@@ -77,6 +77,7 @@ const (
 	openArc
 	cylinderPair
 	sphereArcKind
+	sphereSphereRimKind
 )
 
 func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge,
@@ -113,7 +114,7 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 	var chainOnly []*topo.Edge
 	for _, e := range edges {
 		if !looksLikeRim(e) && !looksLikeSphereRim(e) && !looksLikeLine(e) && !looksLikeCylLine(e) &&
-			!looksLikeArc(e) && !looksLikeCylCyl(e) && !looksLikeSphereArc(e) {
+			!looksLikeArc(e) && !looksLikeCylCyl(e) && !looksLikeSphereArc(e) && !looksLikeSphereSphereRim(e) {
 			if !chainCandidate(e) {
 				return nil, false, nil
 			}
@@ -307,6 +308,18 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 				return nil, true, err
 			}
 			targets[i].lineKey, targets[i].kind = a.arcKey(), sphereArcKind
+		case looksLikeSphereSphereRim(e):
+			if !spec.fillet {
+				return nil, true, fmt.Errorf("%w: a chamfer of a sphere-sphere rim is not built", decaderr.ErrUnsupported)
+			}
+			s, err := readSphereSphereRim(e, fp, faceIndex)
+			if err != nil {
+				return nil, true, err
+			}
+			if err := s.checkSize(spec); err != nil {
+				return nil, true, err
+			}
+			targets[i].rimKey, targets[i].kind = s.key(), sphereSphereRimKind
 		case looksLikeSphereRim(e):
 			s, err := readSphereRim(e, fp, faceIndex)
 			if err != nil {
@@ -326,8 +339,12 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 			}
 			targets[i].rimKey, targets[i].kind = r.key(), closedRim
 		}
+		// No public selector reaches this refusal for a closed rim: an EdgeQuery lists each edge once ("selected once")
+		// and a body holds one edge per circle, so two entries never share a rimKey. It guards a caller of this route
+		// that builds its own edge list, so no test selects one rim twice.
 		for _, earlier := range targets[:i] {
-			if (earlier.kind == closedRim || earlier.kind == sphereRimKind) && earlier.kind == targets[i].kind &&
+			if (earlier.kind == closedRim || earlier.kind == sphereRimKind || earlier.kind == sphereSphereRimKind) &&
+				earlier.kind == targets[i].kind &&
 				earlier.rimKey == targets[i].rimKey {
 				return nil, true, fmt.Errorf("%w: the selection names one rim twice", decaderr.ErrDegenerate)
 			}
@@ -351,6 +368,9 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 			case sphereRimKind:
 				e, ok = findRim(cur, targets[i].rimKey, 64*ulp*math.Max(1, math.Abs(targets[i].rimKey.radius)),
 					looksLikeSphereRim)
+			case sphereSphereRimKind:
+				e, ok = findRim(cur, targets[i].rimKey, 64*ulp*math.Max(1, math.Abs(targets[i].rimKey.radius)),
+					looksLikeSphereSphereRim)
 			default:
 				e, ok = findRim(cur, targets[i].rimKey, 64*ulp*math.Max(1, math.Abs(targets[i].rimKey.radius)),
 					looksLikeRim)
@@ -405,6 +425,14 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 			}
 			if err == nil {
 				next, err = rewriteCylLine(ctx, env, curFP, c, step, role, ord, faceIndex)
+			}
+		case sphereSphereRimKind:
+			var s sphereSphereRim
+			if s, err = readSphereSphereRim(e, curFP, faceIndex); err == nil {
+				step, err = spec.assign(targets[i].ref, s.face[0], s.face[1])
+			}
+			if err == nil {
+				next, err = rewriteSphereSphereRim(ctx, env, curFP, s, step, role, ord, faceIndex)
 			}
 		case sphereRimKind:
 			var s sphereRim
