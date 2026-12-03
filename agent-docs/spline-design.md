@@ -776,6 +776,34 @@ measured target is not on its own a termination proof. The result is a proven
 never an adaptive estimate compared against itself. An estimate that measures
 its own convergence is not a bound.
 
+### 5.5 Native homogeneous spans
+
+`internal/freeform` certifies native positive-weight Bernstein spans in 3D
+through degree 25. The constructor lifts finite rational controls to one
+common integer scale, checks all weights and bounds input widths. Sketch
+records use the Sketch admission and moment rules.
+
+The derivative box encloses the coefficient hull of `P′W − PW′` divided
+by a positive enclosure of `W²`. The endpoint chord bounds length below,
+and the integral of the span's speed ceiling bounds it above. To certify
+chords, compare the elevated `P − W·L` coefficients to the elevated positive
+weights, where `L` interpolates the rounded endpoints at the same parameter.
+Clear the binary endpoint denominators and compare ratios by cross
+multiplication, then normalize each coordinate's largest ratio. The sum of
+the three coordinate allowances bounds Euclidean departure in both
+directions, including the rounding of shared stations.
+
+The span-wide speed ceiling can give a loose length upper bound when weights
+vary widely. Tighten it by certifying and summing lengths on restricted
+intervals before the compact intersection payload publishes that reading.
+
+The walk subdivides homogeneous coordinates on dyadic halves in order. It
+charges the caller's supplied `FreeformWork` for control construction, exact
+reading and each subdivision. The charge uses the actual integer width of
+each stored net and allows up to the degree in extra bits for one split. Chord count, dyadic resolution, nonfinite
+coordinates or exhausted work can refuse the whole walk. See the compact
+intersection design for the degree-24 fixture and its acceptance budget.
+
 ## 6. Bounds for the readings no tier makes exact
 
 ### 6.1 Arc length — a proven two-sided bracket

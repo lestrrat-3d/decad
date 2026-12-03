@@ -121,7 +121,7 @@ Internal packages:
 - `facetedtopology/`: Chains audited mesh face boundaries
 - `featureoption/`: Profile-fed feature option records
 - `filletband/`: Loop-fillet closed forms
-- `freeform/`: Free-form curve proofs.
+- `freeform/`: Free-form curve proofs
 - `gatediameter/`: Selects non-faceted Verify gate diameter
 - `holeplan/`: Plans `Hole`
 - `linkagebound/`: Link bounds and projections
