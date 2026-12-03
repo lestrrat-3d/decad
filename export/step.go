@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strconv"
 	"time"
 
@@ -309,6 +310,12 @@ func (b *fileBuilder) addCompactSTEPRepresentation(
 	normals, err := triangleNormals(vertices, triangles)
 	if err != nil {
 		return 0, fmt.Errorf("export: STEP: %w", err)
+	}
+	// Reserve a point per vertex, four plane and three face records per facet,
+	// and four records for the shell, solid, representation, and product link.
+	records := uint64(len(vertices)) + 7*uint64(len(triangles)) + 4
+	if records <= uint64(math.MaxInt-len(b.entities)) {
+		b.entities = slices.Grow(b.entities, int(records))
 	}
 	points := make([]step.Reference, len(vertices))
 	for i, point := range vertices {
