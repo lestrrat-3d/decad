@@ -545,6 +545,7 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 	for _, s := range r.strips {
 		eps = max(eps, proofbound.AbsSumUpper(s.endEps(), r.slack))
 	}
+	eps = max(eps, plan.spanEps(r.beta, r.slack))
 	for v := len(fp.Verts); v < len(r.verts); v++ {
 		r.beta[v] = max(r.beta[v], eps)
 	}

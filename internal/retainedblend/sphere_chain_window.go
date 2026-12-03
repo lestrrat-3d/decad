@@ -50,14 +50,59 @@ type chainWindow struct {
 	cpos []float64
 	// hasClose is set for a wall window that an end plane shuts: side close is that plane, from the corner beyond
 	// T2 ∩ G on G ∩ wall to the end corner closeV, the held corner vertex V_e, which is the window's end on the
-	// face's boundary. onClose holds the face's other held boundary vertices on the plane, along G ∩ wall beyond
-	// V_e: they lie outside the window, and an edge from V_e out of it leaves it at V_e. closing collects, once the
-	// face is clipped, the cut ring's vertices on the closing side, from V_e (not included) toward the corner.
+	// face's boundary. onClose holds the face's other held vertices on G ∩ wall that keep the path of the boundary
+	// beyond V_e: they lie outside the window, and an edge from V_e out of it leaves it at V_e. onSpan holds the
+	// held vertices on the closing side's plane strictly inside its span, more than clipTol from both corners: window
+	// boundary vertices like closeV, each at its window position close + f, f the fraction from corners[close] to
+	// corners[close+1]; splitClosing sets both maps. closeN and closeO are G's record plane, exact. closing collects,
+	// once the face is clipped, the cut ring's vertices on the closing side, from V_e (not included) toward the
+	// corner.
 	hasClose bool
 	close    int
 	closeV   int
 	onClose  map[int]bool
+	onSpan   map[int]float64
+	closeN   r3.Vec
+	closeO   r3.Vec
 	closing  []int
+}
+
+// splitClosing partitions win.onClose for a window with hasClose, before any clearance check or clip. For each
+// vertex, with a its distance along the closing side from corners[close], aV the position of V_e and aF that of the
+// far corner:
+//
+//  1. Within clipTol of the far corner, the vertex leaves onClose and goes to neither set: the ordinary test reads
+//     it, and checkClear moves the window when it is unclean.
+//  2. Within clipTol of V_e, beyond V_e or beyond the far corner, it stays in onClose.
+//  3. Strictly inside the span and within clipTol of the side's plane, it goes to onSpan.
+//  4. Otherwise it goes to neither set, and the ordinary test reads it.
+//
+// It sets win.onClose to a new map and never mutates the one it was handed, which is endCut.onLine, shared across
+// placements and read by checkReach and closeWall. The split decides topology only; it admits nothing a later
+// gate does not check.
+func (win *chainWindow) splitClosing(verts []r3.Vec) {
+	q0, q1 := win.corners[win.close], win.corners[win.close+1]
+	d := q1.Sub(q0)
+	l := d.Len()
+	aF := l
+	if win.close > 0 {
+		aF = 0
+	}
+	keep := map[int]bool{}
+	span := map[int]float64{}
+	for v := range win.onClose {
+		p := verts[v]
+		a := p.Sub(q0).Dot(d) / l
+		switch {
+		case math.Abs(a-aF) <= clipTol:
+		case !(a > clipTol && a < l-clipTol):
+			keep[v] = true
+		case win.sides[win.close].near(p):
+			span[v] = float64(win.close) + a/l
+		}
+	}
+	win.onClose = keep
+	win.onSpan = span
 }
 
 // stationPos maps a position along the window, side index plus the fraction along it, to a position among the
