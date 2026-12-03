@@ -65,6 +65,9 @@ type chainWindow struct {
 	closeN   r3.Vec
 	closeO   r3.Vec
 	closing  []int
+	// readIn holds the held vertices clipByWindow read inside the window, closeV and the span vertices included.
+	// The reach gate reads them as points the rewrite builds the changed mesh from.
+	readIn []int
 }
 
 // splitClosing partitions win.onClose for a window with hasClose, before any clearance check or clip. For each
