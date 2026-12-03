@@ -6,7 +6,6 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
-	"github.com/lestrrat-3d/decad/internal/polynomial"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
@@ -59,6 +58,9 @@ func (p RationalPatch) charge(ctx context.Context, work *FreeformWork, count uin
 
 // At returns the exact point for the given parameters.
 func (p RationalPatch) At(ctx context.Context, work *FreeformWork, u, v *big.Rat) ([3]*big.Rat, error) {
+	if len(p.controls) == 0 {
+		return [3]*big.Rat{}, decaderr.ErrDegenerate
+	}
 	if !unitParameter(u) || !unitParameter(v) {
 		return [3]*big.Rat{}, fmt.Errorf("%w: rational patch parameters must lie in [0,1]", decaderr.ErrDegenerate)
 	}
@@ -66,27 +68,44 @@ func (p RationalPatch) At(ctx context.Context, work *FreeformWork, u, v *big.Rat
 	if width > maxRationalSpanInputBits {
 		return [3]*big.Rat{}, fmt.Errorf("%w: rational patch parameter is too wide", decaderr.ErrUnsupported)
 	}
-	count := 8 * p.rows * (p.columns*p.columns + p.rows)
+	count := 12*len(p.controls) + 16*(p.rows+p.columns)
 	if err := p.charge(ctx, work, uint64(count), p.bits+(p.rows+p.columns)*width); err != nil {
 		return [3]*big.Rat{}, err
 	}
-	var h [4]*big.Rat
-	for axis := range h {
-		column := make([]*big.Rat, p.rows)
-		row := make([]*big.Rat, p.columns)
-		for i := range column {
-			for j := range row {
-				row[j] = new(big.Rat).SetInt(&p.control(i, j)[axis])
+	uWeights := integerBernsteinWeights(p.rows-1, u)
+	vWeights := integerBernsteinWeights(p.columns-1, v)
+	var h integerControl
+	var weight, term big.Int
+	for i := range uWeights {
+		for j := range vWeights {
+			weight.Mul(&uWeights[i], &vWeights[j])
+			point := p.control(i, j)
+			for axis := range h {
+				h[axis].Add(&h[axis], term.Mul(&point[axis], &weight))
 			}
-			column[i] = polynomial.BernsteinValue(row, v)
 		}
-		h[axis] = polynomial.BernsteinValue(column, u)
 	}
-	var point [3]*big.Rat
-	for axis := range point {
-		point[axis] = h[axis].Quo(h[axis], h[3])
+	return coordinates(&h), nil
+}
+
+// integerBernsteinWeights omits the common parameter denominator to the
+// given degree. It cancels when dehomogenizing the evaluated point.
+func integerBernsteinWeights(degree int, parameter *big.Rat) []big.Int {
+	low := new(big.Int).Sub(parameter.Denom(), parameter.Num())
+	lower, upper := make([]big.Int, degree+1), make([]big.Int, degree+1)
+	lower[0].SetInt64(1)
+	upper[0].SetInt64(1)
+	for i := 1; i <= degree; i++ {
+		lower[i].Mul(&lower[i-1], low)
+		upper[i].Mul(&upper[i-1], parameter.Num())
 	}
-	return point, nil
+	var binomial big.Int
+	for i := range upper {
+		binomial.Binomial(int64(degree), int64(i))
+		upper[i].Mul(&upper[i], &lower[degree-i])
+		upper[i].Mul(&upper[i], &binomial)
+	}
+	return upper
 }
 
 func unitParameter(t *big.Rat) bool {
@@ -96,6 +115,9 @@ func unitParameter(t *big.Rat) bool {
 // Bounds encloses each Cartesian coordinate of the patch in the hull of the
 // homogeneous control coordinate divided by its positive weight.
 func (p RationalPatch) Bounds(ctx context.Context, work *FreeformWork) ([3]proofbound.RatInterval, error) {
+	if len(p.controls) == 0 {
+		return [3]proofbound.RatInterval{}, decaderr.ErrDegenerate
+	}
 	if err := p.charge(ctx, work, uint64(12*len(p.controls)), p.bits); err != nil {
 		return [3]proofbound.RatInterval{}, err
 	}
@@ -114,6 +136,9 @@ func (p RationalPatch) Bounds(ctx context.Context, work *FreeformWork) ([3]proof
 // homogeneous partial is a tensor Bernstein net of exact control differences.
 func (p RationalPatch) DerivativeBounds(ctx context.Context, work *FreeformWork) ([2][3]proofbound.RatInterval, error) {
 	var out [2][3]proofbound.RatInterval
+	if len(p.controls) == 0 {
+		return out, decaderr.ErrDegenerate
+	}
 	if err := p.charge(ctx, work, uint64(32*len(p.controls)), 2*p.bits+12); err != nil {
 		return out, err
 	}
@@ -157,54 +182,4 @@ func (p RationalPatch) homogeneousHull(du, dv, multiplier int) [4]proofbound.Rat
 		hull[axis] = proofbound.Interval(new(big.Rat).SetInt(lo), new(big.Rat).SetInt(hi))
 	}
 	return hull
-}
-
-// splitHalf restricts the patch on either side of the middle parameter.
-func (p RationalPatch) splitHalf(
-	ctx context.Context,
-	work *FreeformWork,
-	alongU bool,
-) (RationalPatch, RationalPatch, error) {
-	length, lines, stride := p.columns, p.rows, 1
-	if alongU {
-		length, lines, stride = p.rows, p.columns, p.columns
-	}
-	ops := uint64(lines * (2*length*length + 18*length))
-	if err := p.charge(ctx, work, ops, p.bits+length-1); err != nil {
-		return RationalPatch{}, RationalPatch{}, err
-	}
-	left, right := p, p
-	left.controls = make([]integerControl, len(p.controls))
-	right.controls = make([]integerControl, len(p.controls))
-	left.bits, right.bits = 0, 0
-	level := make([]integerControl, length)
-	for line := range lines {
-		start := line * p.columns
-		if alongU {
-			start = line
-		}
-		for i := range level {
-			for axis := range 4 {
-				level[i][axis].Set(&p.controls[start+i*stride][axis])
-			}
-		}
-		for last := length - 1; last >= 0; last-- {
-			first := start + (length-1-last)*stride
-			end := start + last*stride
-			for axis := range 4 {
-				l := &left.controls[first][axis]
-				r := &right.controls[end][axis]
-				l.Lsh(&level[0][axis], uint(last))
-				r.Lsh(&level[last][axis], uint(last))
-				left.bits = max(left.bits, l.BitLen())
-				right.bits = max(right.bits, r.BitLen())
-			}
-			for i := range last {
-				for axis := range 4 {
-					level[i][axis].Add(&level[i][axis], &level[i+1][axis])
-				}
-			}
-		}
-	}
-	return left, right, nil
 }

@@ -4,165 +4,317 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"math/bits"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
 
-// A cell uses the two triangles through the diagonal from (0,0) to (1,1).
-// Corner numbers are u + 2*v. Dyadic scaling preserves their binary rounding
-// in the exact comparison of the Bernstein residual with the chord target.
-type patchChord struct {
-	corners [4]r3.Vec
-	integer [4][3]big.Int
-	target  big.Int
-	shift   uint
+// PolarPatchGrid sets the dyadic levels for the shared angle, the cap radius,
+// and the wall height.
+type PolarPatchGrid struct {
+	Angular, Radial, Axial int
 }
 
-func (p RationalPatch) cellChord(target *big.Rat) (patchChord, error) {
-	var chord patchChord
-	var endpoints [4][3]*big.Rat
-	places := target.Denom().BitLen() - 1
-	for i := range chord.corners {
-		control := p.control((i%2)*(p.rows-1), (i/2)*(p.columns-1))
-		point, err := roundedControl(control)
-		if err != nil {
-			return patchChord{}, err
-		}
-		chord.corners[i] = point
-		for axis, coordinate := range [3]float64{point.X, point.Y, point.Z} {
-			scalar := new(big.Rat).SetFloat64(coordinate)
-			endpoints[i][axis] = scalar
-			places = max(places, scalar.Denom().BitLen()-1)
-		}
-	}
-	// Two extra bits preserve the quarter factor of the mixed difference.
-	places += 2
-	chord.shift = uint(places)
-	chord.target.Lsh(target.Num(), uint(places-target.Denom().BitLen()+1))
-	for i := range chord.integer {
-		for axis := range 3 {
-			scalar := endpoints[i][axis]
-			chord.integer[i][axis].Lsh(scalar.Num(), uint(places-scalar.Denom().BitLen()+1))
-		}
-	}
-	var difference big.Int
-	for axis := range 3 {
-		difference.Sub(&chord.integer[0][axis], &chord.integer[1][axis])
-		difference.Sub(&difference, &chord.integer[2][axis])
-		difference.Add(&difference, &chord.integer[3][axis])
-		difference.Abs(&difference).Rsh(&difference, 2)
-		chord.target.Sub(&chord.target, &difference)
-	}
-	return chord, nil
+// PolarPatchMesh holds the outward faces of one certified polar solid.
+// Bound is a two-sided displacement to the denoted shell in millimetres.
+type PolarPatchMesh struct {
+	Vertices  []r3.Vec
+	Triangles [][3]int
+	Bound     float64
 }
 
-// certifyCell compares P-W*B against the elevated positive W, with B the
-// bilinear interpolant of the rounded corners. cellChord deducts the maximum
-// distance from B to the affine triangle maps from the target separately.
-func (p RationalPatch) certifyCell(ctx context.Context, work *FreeformWork, chord *patchChord) (bool, error) {
-	if chord.target.Sign() <= 0 {
-		return false, nil
+// TessellatePolarPatches authenticates four positively ordered polar cap
+// charts, their ruled walls and the planar bottom. It returns a certified mesh
+// at that grid or refuses the whole grid. work must be the shared counter.
+func TessellatePolarPatches(
+	ctx context.Context, work *FreeformWork, caps, walls [4]RationalPatch,
+	grid PolarPatchGrid, chord float64, maxTriangles int,
+) (PolarPatchMesh, error) {
+	if err := ctx.Err(); err != nil {
+		return PolarPatchMesh{}, err
 	}
-	// Each elevated control combines at most four original controls.
-	// Reserve the cost before doing the coefficient comparisons.
-	ops := uint64(48 * (p.rows + 1) * (p.columns + 1))
-	if err := p.charge(ctx, work, ops, p.bits+int(chord.shift)+12); err != nil {
-		return false, err
+	if proofbound.IsNonFinite(chord) {
+		return PolarPatchMesh{}, decaderr.ErrNotFinite
 	}
-	var position, bilinear [3]big.Int
-	var weight, limit, residual, difference, scalar, term big.Int
-	for i := 0; i <= p.rows; i++ {
-		for j := 0; j <= p.columns; j++ {
-			weight.SetInt64(0)
-			for axis := range 3 {
-				position[axis].SetInt64(0)
-				bilinear[axis].SetInt64(0)
-			}
-			for a := max(0, i+1-p.rows); a <= min(i, 1); a++ {
-				for b := max(0, j+1-p.columns); b <= min(j, 1); b++ {
-					factorU := [2]int{p.rows - i, i}[a]
-					factorV := [2]int{p.columns - j, j}[b]
-					scalar.SetInt64(int64(factorU * factorV))
-					control := p.control(i-a, j-b)
-					term.Mul(&control[3], &scalar)
-					weight.Add(&weight, &term)
-					corner := a + 2*b
-					for axis := range 3 {
-						difference.Mul(&control[axis], &scalar)
-						position[axis].Add(&position[axis], &difference)
-						difference.Mul(&term, &chord.integer[corner][axis])
-						bilinear[axis].Add(&bilinear[axis], &difference)
-					}
-				}
-			}
-			residual.SetInt64(0)
-			for axis := range 3 {
-				difference.Lsh(&position[axis], chord.shift)
-				difference.Sub(&difference, &bilinear[axis]).Abs(&difference)
-				residual.Add(&residual, &difference)
-			}
-			limit.Mul(&weight, &chord.target)
-			if residual.Cmp(&limit) > 0 {
-				return false, nil
-			}
+	if chord <= 0 || maxTriangles <= 0 || work == nil || work.WorkLimit() > SpanWorkCeiling ||
+		work.Spent > work.WorkLimit() {
+		return PolarPatchMesh{}, fmt.Errorf("%w: invalid polar mesh allowances", decaderr.ErrDegenerate)
+	}
+	const charts = 4
+	maxDepth := bits.Len(uint(MaxChordsPerWalk)) - 1
+	for _, depth := range [3]int{grid.Angular, grid.Radial, grid.Axial} {
+		if depth < 0 || depth > maxDepth {
+			return PolarPatchMesh{}, fmt.Errorf("%w: invalid polar grid depth", decaderr.ErrDegenerate)
 		}
 	}
-	return true, nil
-}
-
-// patchCells certifies a uniform dyadic grid in parameter order.
-func (p RationalPatch) patchCells(
-	ctx context.Context,
-	work *FreeformWork,
-	uDepth, vDepth int,
-	target *big.Rat,
-	counts *int,
-) (bool, error) {
-	if uDepth > 0 || vDepth > 0 {
-		left, right, err := p.splitHalf(ctx, work, uDepth >= vDepth)
-		if err != nil {
-			return false, err
-		}
-		if uDepth >= vDepth {
-			uDepth--
-		} else {
-			vDepth--
-		}
-		ok, err := left.patchCells(ctx, work, uDepth, vDepth, target, counts)
-		if err != nil || !ok {
-			return ok, err
-		}
-		return right.patchCells(ctx, work, uDepth, vDepth, target, counts)
+	angular, radial, axial := charts<<grid.Angular, 1<<grid.Radial, 1<<grid.Axial
+	if angular > MaxChordsPerWalk {
+		return PolarPatchMesh{}, fmt.Errorf("%w: polar rim exceeds chord limit", decaderr.ErrUnsupported)
 	}
-	chord, err := p.cellChord(target)
+	triangles := 2 * uint64(angular) * uint64(radial+axial)
+	if triangles > uint64(maxTriangles) {
+		return PolarPatchMesh{}, fmt.Errorf("%w: polar grid exceeds %d triangles", decaderr.ErrUnsupported, maxTriangles)
+	}
+	if err := checkPolarPatches(ctx, work, caps, walls); err != nil {
+		return PolarPatchMesh{}, err
+	}
+	if err := work.Step(CostMul(12, triangles)); err != nil {
+		return PolarPatchMesh{}, err
+	}
+	pole, bottom, bottomBound, err := polarCenters(caps[0].control(0, 0), walls[0].control(0, 0))
 	if err != nil {
-		return false, err
+		return PolarPatchMesh{}, err
 	}
-	ok, err := p.certifyCell(ctx, work, &chord)
-	if ok {
-		*counts += 1
+	if pole.Z <= bottom.Z || bottomBound > chord {
+		return PolarPatchMesh{}, fmt.Errorf("%w: rounded polar pole or bottom exceeds its allowance", decaderr.ErrUnsupported)
 	}
-	return ok, err
+	result := PolarPatchMesh{
+		Vertices: make([]r3.Vec, 2, int(triangles)/2+2), Triangles: make([][3]int, 0, int(triangles)),
+		Bound: bottomBound,
+	}
+	result.Vertices[0], result.Vertices[1] = pole, bottom
+	builder := polarMeshBuilder{
+		result: result, angular: angular, radial: radial, axial: axial, target: chord,
+		capVertices: make([]int, angular*radial), wallVertices: make([]int, angular*axial),
+	}
+	for i, patch := range caps {
+		if err := builder.addChart(ctx, work, patch, grid.Angular, grid.Radial, i, false); err != nil {
+			return PolarPatchMesh{}, fmt.Errorf("polar cap %d: %w", i, err)
+		}
+	}
+	if err := builder.checkRim(ctx); err != nil {
+		return PolarPatchMesh{}, err
+	}
+	for i, wall := range walls {
+		if err := builder.addChart(ctx, work, wall, grid.Angular, grid.Axial, i, true); err != nil {
+			return PolarPatchMesh{}, fmt.Errorf("polar wall %d: %w", i, err)
+		}
+	}
+	for u := range angular {
+		a, b := builder.wallAt(u, 0), builder.wallAt((u+1)%angular, 0)
+		builder.result.Triangles = append(builder.result.Triangles, [3]int{1, b, a})
+	}
+	return builder.result, nil
 }
 
-func (p RationalPatch) checkGrid(
-	ctx context.Context,
-	work *FreeformWork,
-	uDepth, vDepth int,
-	target float64,
-) (int, error) {
-	tolerance := new(big.Rat).SetFloat64(target)
-	if tolerance == nil || tolerance.Sign() <= 0 {
-		return 0, fmt.Errorf("%w: invalid rational patch chord", decaderr.ErrDegenerate)
-	}
-	var cells int
-	ok, err := p.patchCells(ctx, work, uDepth, vDepth, tolerance, &cells)
+func polarCenters(pole, bottom *integerControl) (r3.Vec, r3.Vec, float64, error) {
+	polePoint, err := roundedControl(pole)
 	if err != nil {
-		return cells, err
+		return r3.Vec{}, r3.Vec{}, 0, err
 	}
+	floor, err := roundedControl(bottom)
+	if err != nil {
+		return r3.Vec{}, r3.Vec{}, 0, err
+	}
+	center := r3.NewVec(polePoint.X, polePoint.Y, floor.Z)
+	var sum, delta big.Rat
+	for axis, value := range [3]float64{center.X, center.Y, center.Z} {
+		point := pole
+		if axis == 2 {
+			point = bottom
+		}
+		delta.SetFrac(&point[axis], &point[3])
+		delta.Sub(&delta, new(big.Rat).SetFloat64(value))
+		sum.Add(&sum, delta.Mul(&delta, &delta))
+	}
+	bound, ok := proofbound.IntervalSqrt(proofbound.Interval(&sum, &sum))
 	if !ok {
-		return cells, fmt.Errorf("%w: rational patch grid misses chord", decaderr.ErrUnsupported)
+		return r3.Vec{}, r3.Vec{}, 0, fmt.Errorf("%w: nonfinite polar bottom center bound", decaderr.ErrUnsupported)
 	}
-	return cells, nil
+	return polePoint, center, proofbound.RatFloatUp(bound.Hi), nil
+}
+
+type polarMeshBuilder struct {
+	result                 PolarPatchMesh
+	target                 float64
+	angular, radial, axial int
+	capVertices            []int
+	wallVertices           []int
+}
+
+type polarCell struct {
+	u, v           int
+	uDepth, vDepth int
+	wall           bool
+}
+
+func (m *polarMeshBuilder) addChart(
+	ctx context.Context, work *FreeformWork, patch RationalPatch, uDepth, vDepth, quarter int, wall bool,
+) error {
+	enclosure, err := enclosePolarPatch(ctx, work, patch)
+	if err != nil {
+		return err
+	}
+	return m.walkChart(ctx, work, enclosure, polarCell{u: quarter << uDepth, uDepth: uDepth, vDepth: vDepth, wall: wall})
+}
+
+func (m *polarMeshBuilder) walkChart(
+	ctx context.Context, work *FreeformWork, patch polarIntervalPatch, cell polarCell,
+) error {
+	if cell.uDepth == 0 && cell.vDepth == 0 {
+		return m.certifyCell(ctx, work, patch, cell)
+	}
+	alongU := cell.uDepth > 0
+	left, right, err := patch.split(ctx, work, alongU)
+	if err != nil {
+		return err
+	}
+	next := cell
+	if alongU {
+		cell.uDepth--
+		next.uDepth = cell.uDepth
+		next.u += 1 << cell.uDepth
+	} else {
+		cell.vDepth--
+		next.vDepth = cell.vDepth
+		next.v += 1 << cell.vDepth
+	}
+	if err := m.walkChart(ctx, work, left, cell); err != nil {
+		return err
+	}
+	return m.walkChart(ctx, work, right, next)
+}
+
+func (m *polarMeshBuilder) capAt(u, v int) int {
+	return m.capVertices[u*m.radial+v-1] - 1
+}
+
+func (m *polarMeshBuilder) wallAt(u, v int) int {
+	return m.wallVertices[u*m.axial+v] - 1
+}
+
+func (m *polarMeshBuilder) capCorner(patch polarIntervalPatch, u, v, a, b int) (int, error) {
+	if v == 0 {
+		return 0, nil
+	}
+	station := &m.capVertices[u*m.radial+v-1]
+	if *station != 0 {
+		return *station - 1, nil
+	}
+	point, err := patch.roundedCorner(a, b)
+	if err != nil {
+		return 0, err
+	}
+	if point.Z <= m.result.Vertices[1].Z {
+		return 0, fmt.Errorf("%w: rounded cap reaches the bottom", decaderr.ErrUnsupported)
+	}
+	return m.addVertex(station, point), nil
+}
+
+func (m *polarMeshBuilder) wallCorner(u, v int) (int, error) {
+	rim := m.capAt(u, m.radial)
+	if v == m.axial {
+		return rim, nil
+	}
+	station := &m.wallVertices[u*m.axial+v]
+	if *station != 0 {
+		return *station - 1, nil
+	}
+	point := m.result.Vertices[rim]
+	fraction := float64(v) / float64(m.axial)
+	point.Z = fraction*point.Z + (1-fraction)*m.result.Vertices[1].Z
+	if proofbound.IsNonFinite(point.Z) {
+		return 0, fmt.Errorf("%w: wall station exceeds the coordinate range", decaderr.ErrUnsupported)
+	}
+	return m.addVertex(station, point), nil
+}
+
+func (m *polarMeshBuilder) addVertex(station *int, point r3.Vec) int {
+	m.result.Vertices = append(m.result.Vertices, point)
+	*station = len(m.result.Vertices)
+	return *station - 1
+}
+
+func (m *polarMeshBuilder) certifyCell(
+	ctx context.Context, work *FreeformWork, patch polarIntervalPatch, cell polarCell,
+) error {
+	if err := work.Step(200); err != nil {
+		return err
+	}
+	var indices [4]int
+	var corners [4]r3.Vec
+	for i := range corners {
+		a, b := i%2, i/2
+		u, v := (cell.u+a)%m.angular, cell.v+b
+		var err error
+		if cell.wall {
+			indices[i], err = m.wallCorner(u, v)
+		} else {
+			indices[i], err = m.capCorner(patch, u, v, a, b)
+		}
+		if err != nil {
+			return err
+		}
+		corners[i] = m.result.Vertices[indices[i]]
+	}
+	bound, err := patch.chordBound(ctx, work, corners)
+	if err != nil {
+		return err
+	}
+	if !(bound <= m.target) {
+		return fmt.Errorf("%w: polar cell (%d,%d) needs %.9g mm", decaderr.ErrUnsupported, cell.u, cell.v, bound)
+	}
+	m.result.Bound = max(m.result.Bound, bound)
+	if cell.wall {
+		if corners[0].Z >= corners[2].Z || corners[1].Z >= corners[3].Z {
+			return fmt.Errorf("%w: rounded wall cell has no positive height", decaderr.ErrUnsupported)
+		}
+		m.result.Triangles = append(m.result.Triangles,
+			[3]int{indices[0], indices[1], indices[3]}, [3]int{indices[0], indices[3], indices[2]})
+		return nil
+	}
+	if cell.v > 0 {
+		if err := m.capTriangle(indices[0], indices[3], indices[1]); err != nil {
+			return err
+		}
+	}
+	return m.capTriangle(indices[0], indices[2], indices[3])
+}
+
+func (m *polarMeshBuilder) capTriangle(a, b, c int) error {
+	origin := proof.DyVec(m.result.Vertices[a])
+	ab := proof.DvSub(proof.DyVec(m.result.Vertices[b]), origin)
+	ac := proof.DvSub(proof.DyVec(m.result.Vertices[c]), origin)
+	if projectedSign(ab, ac) <= 0 {
+		return fmt.Errorf("%w: rounded cap triangle has nonpositive projected area", decaderr.ErrUnsupported)
+	}
+	m.result.Triangles = append(m.result.Triangles, [3]int{a, b, c})
+	return nil
+}
+
+func projectedSign(a, b proof.DyV3) int {
+	return proof.DvCross(a, b)[2].Sign()
+}
+
+// The rounded rim's four angular sectors must still make one turn. Within
+// each sector the directions of all intermediate vertices strictly increase.
+func (m *polarMeshBuilder) checkRim(ctx context.Context) error {
+	origin := proof.DyVec(m.result.Vertices[0])
+	ray := func(i int) proof.DyV3 {
+		point := m.result.Vertices[m.capAt(i%m.angular, m.radial)]
+		return proof.DvSub(proof.DyVec(r3.NewVec(point.X, point.Y, m.result.Vertices[0].Z)), origin)
+	}
+	stations := m.angular / 4
+	for i := range 4 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		begin := i * stations
+		first, end := ray(begin), ray(begin+stations)
+		if projectedSign(first, end) <= 0 {
+			return fmt.Errorf("%w: rounded rim sector is not positive", decaderr.ErrUnsupported)
+		}
+		previous := first
+		for j := 1; j < stations; j++ {
+			point := ray(begin + j)
+			if projectedSign(previous, point) <= 0 || projectedSign(point, end) <= 0 {
+				return fmt.Errorf("%w: rounded rim directions leave their sector order", decaderr.ErrUnsupported)
+			}
+			previous = point
+		}
+	}
+	return nil
 }
