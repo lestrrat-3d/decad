@@ -502,15 +502,14 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	// Every facet keeps a positive area under the displacement this mesh
 	// carries, at every verification level (agent-docs/tessellation-design.md §1's
 	// Geometry row, §9's own paragraph): a zero-area facet has no normal, so a
-	// renderer and the boolean both need the check, and it is linear in the
-	// facets. It also builds the audit triangles the facet-pair audit below
-	// consumes, so the two share one pass and one work budget.
-	auditBudget := proofbound.NewWorkBudget(ctx)
-	auditTris, err := revolvemesh.RequireRevolveFacetAreas(auditBudget, mesh.Vertices, mesh.Triangles, coord)
-	if err != nil {
-		return nil, err
-	}
+	// renderer and the boolean both need it. Keep the triangle records for
+	// the facet-pair audit at verification levels that run it.
+	areaBudget := proofbound.NewWorkBudget(ctx)
 	if p.verify >= VerifyBoundary {
+		auditTris, err := revolvemesh.RequireRevolveFacetAreas(areaBudget, mesh.Vertices, mesh.Triangles, coord)
+		if err != nil {
+			return nil, err
+		}
 		auditBudget := proofbound.NewWorkBudget(ctx)
 		work, err := revolvemesh.RevolveContactAuditBoundedWithBudget(
 			auditBudget, auditTris, mesh.Triangles, coord, p.work.pairs)
@@ -529,6 +528,8 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 			}
 			return nil, &revolveRefineError{err: err, retry: revolveplan.Refinement{Loop: -1}}
 		}
+	} else if err := revolvemesh.CheckRevolveFacetAreas(areaBudget, mesh.Vertices, mesh.Triangles, coord); err != nil {
+		return nil, err
 	}
 	// The signed-volume orientation check decides nothing on an open mesh:
 	// the sum is anchor-dependent when nothing pins where the missing
