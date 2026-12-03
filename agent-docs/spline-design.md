@@ -784,18 +784,32 @@ common integer scale, checks all weights and bounds input widths. Sketch
 records use the Sketch admission and moment rules.
 
 The derivative box encloses the coefficient hull of `P′W − PW′` divided
-by a positive enclosure of `W²`. The endpoint chord bounds length below,
-and the integral of the span's speed ceiling bounds it above. To certify
-chords, compare the elevated `P − W·L` coefficients to the elevated positive
+by a positive enclosure of `W²`. To certify chords, compare the elevated
+`P − W·L` coefficients to the elevated positive
 weights, where `L` interpolates the rounded endpoints at the same parameter.
 Clear the binary endpoint denominators and compare ratios by cross
 multiplication, then normalize each coordinate's largest ratio. The sum of
 the three coordinate allowances bounds Euclidean departure in both
 directions, including the rounding of shared stations.
 
-The span-wide speed ceiling can give a loose length upper bound when weights
-vary widely. Tighten it by certifying and summing lengths on restricted
-intervals before the compact intersection payload publishes that reading.
+To enclose the length of the recorded rational curve, split it four times
+at dyadic midpoints and add the chord lower bounds and control-polygon
+upper bounds of the resulting subspans (§6.1). A degree-1 span needs just
+its endpoint chord. All distances come from exact Cartesian differences.
+Round each chord length down and each polygon leg up, then add the rounded
+dyadic lengths exactly. The shared work meter charges for the splits,
+distance arithmetic and directed square roots. The resulting interval
+gives the measured width for the given net.
+
+For the rational polygon bound, let `Q_i = P_i/W_i` and let `F_i(t)`
+sum the normalized weighted Bernstein bases with indices `j ≥ i`. Then
+`R(t) = Q_0 + Σ_{i≥1} (Q_i − Q_{i−1}) F_i(t)`. For every pair `j ≥ i > k`,
+the ratio of the weighted bases at `j` and `k` is a positive multiple of
+`(t/(1−t))^(j−k)` on the open interval. This ratio increases, so
+differentiating the tail fraction gives `F_i′ ≥ 0`. Its integral is
+`F_i(1) − F_i(0) = 1`. Applying the triangle inequality to `R′` and
+integrating therefore bounds the length by the sum of the polygon leg
+lengths. Every dyadic restriction retains positive weights.
 
 The walk subdivides homogeneous coordinates on dyadic halves in order. It
 charges the caller's supplied `FreeformWork` for control construction, exact
