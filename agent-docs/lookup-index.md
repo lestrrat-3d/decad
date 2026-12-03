@@ -307,6 +307,7 @@ Internal packages:
 - `shellseparation/`: Bounded source-shell and held-copy separation
 - `shellsurvey/`: Shell inradius
 - `smoothloft/`: Three-section homothety
+- `spherecylcut/`: Certified sphere–cylinder graph cuts
 - `stackedrecord/`: Stacked record and node builder
 - `stackedshell/`: Admits and records the exact stacked shells
 - `stackedunion/`: Builds A1 stacked Union slabs
