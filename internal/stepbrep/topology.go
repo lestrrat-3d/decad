@@ -132,7 +132,7 @@ func ReadItemTopology(m *stepread.Model, items []int, maxFaces int, faceted bool
 	if err != nil {
 		return Topology{}, err
 	}
-	w := &topologyWalk{m: m, maxFaces: maxFaces, edges: map[int]int{}}
+	w := &topologyWalk{m: m, maxFaces: maxFaces, facetWork: maxFaces, edges: map[int]int{}}
 	for _, id := range items {
 		if !isItem(m.Entities[id].Name) {
 			return Topology{}, fmt.Errorf("%w: #%d is not a solid or surface model", ErrMalformed, id)
@@ -155,11 +155,12 @@ func ReadItemTopology(m *stepread.Model, items []int, maxFaces int, faceted bool
 
 // topologyWalk is ReadTopology's state: the topology so far and each EDGE_CURVE's position in it.
 type topologyWalk struct {
-	m        *stepread.Model
-	maxFaces int
-	items    int
-	t        Topology
-	edges    map[int]int
+	m         *stepread.Model
+	maxFaces  int
+	facetWork int
+	items     int
+	t         Topology
+	edges     map[int]int
 }
 
 func (w *topologyWalk) entity(v stepread.Value, name string) (stepread.Entity, error) {
@@ -193,10 +194,7 @@ func (w *topologyWalk) item(id int) error {
 		}
 		return nil
 	case entityFacetedBrep:
-		if err := validateFacetedShell(w.m, e, w.maxFaces-len(w.t.Faces)); err != nil {
-			return err
-		}
-		return w.shell(e.Params[1], false)
+		return walkFacetedShell(w.m, e, &w.facetWork, w.face)
 	case "MANIFOLD_SOLID_BREP":
 		if len(e.Params) < 2 {
 			return fmt.Errorf("%w: #%d has no shell", ErrMalformed, id)

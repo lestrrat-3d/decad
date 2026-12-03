@@ -55,6 +55,8 @@ type reader struct {
 	// facePoints counts the points the face being read has placed in its rings,
 	// rows and grid (charge).
 	facePoints int
+	// facetWork is the remaining charge for compact polygon bounds.
+	facetWork int
 	// faceOf, when not nil, records for each triangle the walk position of the
 	// face that placed it; faces counts the faces walked so far
 	// (ReadWithTopology).
@@ -183,7 +185,7 @@ func readItems(m *stepread.Model, scale float64, items []int, limit int, maxByte
 	if err != nil {
 		return nil, err
 	}
-	r := &reader{m: m, scale: scale, limit: limit, chord: chord, index: map[[3]float64]int{}, samples: map[int]edgeSampling{}}
+	r := &reader{m: m, scale: scale, limit: limit, chord: chord, facetWork: limit, index: map[[3]float64]int{}, samples: map[int]edgeSampling{}}
 	if record {
 		r.faceOf = []int{}
 	}
@@ -217,10 +219,7 @@ func (r *reader) item(id int) error {
 		}
 		return nil
 	case entityFacetedBrep:
-		if err := validateFacetedShell(r.m, e, r.limit-len(r.tris)); err != nil {
-			return err
-		}
-		return r.shell(e.Params[1], false)
+		return walkFacetedShell(r.m, e, &r.facetWork, r.visitFace)
 	case "MANIFOLD_SOLID_BREP":
 		if len(e.Params) < 2 {
 			return fmt.Errorf("%w: #%d has no shell", ErrMalformed, id)
@@ -465,21 +464,28 @@ func (r *reader) shell(v stepread.Value, flipped bool) error {
 		}
 		faces, _ := e.Params[1].(stepread.List)
 		for _, f := range faces {
-			before := len(r.tris)
-			if err := r.face(f, flipped); err != nil {
+			if err := r.visitFace(f, flipped); err != nil {
 				return err
 			}
-			if r.faceOf != nil {
-				for range len(r.tris) - before {
-					r.faceOf = append(r.faceOf, r.faces)
-				}
-			}
-			r.faces++
 		}
 		return nil
 	default:
 		return fmt.Errorf("%w: #%d is a %s, not a shell", ErrMalformed, id, e.Name)
 	}
+}
+
+func (r *reader) visitFace(value stepread.Value, flipped bool) error {
+	before := len(r.tris)
+	if err := r.face(value, flipped); err != nil {
+		return err
+	}
+	if r.faceOf != nil {
+		for range len(r.tris) - before {
+			r.faceOf = append(r.faceOf, r.faces)
+		}
+	}
+	r.faces++
+	return nil
 }
 
 func (r *reader) entity(v stepread.Value, name string) (stepread.Entity, error) {
