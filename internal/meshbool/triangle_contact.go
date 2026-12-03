@@ -687,13 +687,10 @@ func CountZero(s [3]int) int {
 // denominator, so their magnitudes compare directly as integers — no
 // cross-multiplication needed.
 func ProjAxes(n proof.Xpt) (int, int) {
-	ax := new(big.Int).Abs(n.X)
-	ay := new(big.Int).Abs(n.Y)
-	az := new(big.Int).Abs(n.Z)
-	if az.Cmp(ax) >= 0 && az.Cmp(ay) >= 0 {
+	if n.Z.CmpAbs(n.X) >= 0 && n.Z.CmpAbs(n.Y) >= 0 {
 		return 0, 1
 	}
-	if ay.Cmp(ax) >= 0 {
+	if n.Y.CmpAbs(n.X) >= 0 {
 		return 2, 0
 	}
 	return 1, 2
