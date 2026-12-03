@@ -47,10 +47,10 @@ func (s RationalSpan) Chords(ctx context.Context, work *FreeformWork, target flo
 		return RationalChordChain{}, err
 	}
 	walk := rationalChordWalk{
-		ctx: ctx, work: work, target: new(big.Rat).SetFloat64(target),
+		work: work, target: new(big.Rat).SetFloat64(target),
 		maxChords: maxChords, stations: []RationalStation{{Point: start}},
 	}
-	if err := walk.visit(s, 0, 1, start, end); err != nil {
+	if err := walk.visit(ctx, s, 0, 1, start, end); err != nil {
 		return RationalChordChain{}, err
 	}
 	return RationalChordChain{Stations: walk.stations, Bound: proofbound.RatFloatUp(&walk.bound)}, nil
@@ -69,7 +69,6 @@ func roundedControl(control *integerControl) (r3.Vec, error) {
 }
 
 type rationalChordWalk struct {
-	ctx       context.Context
 	work      *FreeformWork
 	target    *big.Rat
 	maxChords int
@@ -77,11 +76,11 @@ type rationalChordWalk struct {
 	bound     big.Rat
 }
 
-func (w *rationalChordWalk) visit(span RationalSpan, lo, hi float64, start, end r3.Vec) error {
+func (w *rationalChordWalk) visit(ctx context.Context, span RationalSpan, lo, hi float64, start, end r3.Vec) error {
 	if len(w.stations) > w.maxChords {
 		return fmt.Errorf("%w: rational span exceeds %d chords", decaderr.ErrUnsupported, w.maxChords)
 	}
-	if err := span.charge(w.ctx, w.work, uint64(32*len(span.controls))); err != nil {
+	if err := span.charge(ctx, w.work, uint64(32*len(span.controls))); err != nil {
 		return err
 	}
 	bound := span.chordBound(start, end)
@@ -97,7 +96,7 @@ func (w *rationalChordWalk) visit(span RationalSpan, lo, hi float64, start, end 
 	if hi-lo <= 0x1p-52 {
 		return fmt.Errorf("%w: rational span chord exceeds dyadic parameter precision", decaderr.ErrUnsupported)
 	}
-	left, right, err := span.split(w.ctx, w.work)
+	left, right, err := span.split(ctx, w.work)
 	if err != nil {
 		return err
 	}
@@ -106,10 +105,10 @@ func (w *rationalChordWalk) visit(span RationalSpan, lo, hi float64, start, end 
 		return err
 	}
 	middle := (lo + hi) / 2
-	if err := w.visit(left, lo, middle, start, point); err != nil {
+	if err := w.visit(ctx, left, lo, middle, start, point); err != nil {
 		return err
 	}
-	return w.visit(right, middle, hi, point, end)
+	return w.visit(ctx, right, middle, hi, point, end)
 }
 
 // chordBound uses the degree-(n+1) Bernstein controls of P − W·L over the
