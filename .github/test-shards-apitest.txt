@@ -3294,6 +3294,7 @@
 14	16.20	TestRefineTubeEyes
 14	0.00	TestRegionMomentsAcceptSeparatedWholeCircleHoles
 14	10.81	TestRetainedArcDiskUnion
+14	34.00	TestRetentionDifferential
 14	0.12	TestRevolveCapNormalCoversAxisFrameAndPlacement
 14	0.00	TestRevolveChainPoleAtLastEnd
 14	0.03	TestRevolveCircularWallAreaTightens
