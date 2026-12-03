@@ -3236,6 +3236,7 @@
 14	0.08	TestExtrudeToFaceGates
 14	3.42	TestFacetedRetainedBlendChainBaseWrap
 14	2.51	TestFacetedRetainedBlendParallelCylindersGrazing
+14	0.00	TestFacetedRetainedBlendSphereChainAfterArc
 14	120.63	TestFacetedRetainedBlendSphereGalleryCornerBuild
 14	5.46	TestFacetedRetainedBlendSphereSphere
 14	5.26	TestFacetedRetainedBlendSphereSphereRefusals
