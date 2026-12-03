@@ -67,14 +67,15 @@ func (s *clipProjectionScratch) clip(edge [2]proof.Xpt, xta [3]proof.Xpt, n proo
 		case sa < 0 && sb < 0:
 			return ClipPiece{}, false, nil
 		}
-		// Exactly one sign is negative, so the clip parameter
-		// t = -fa/(fb - fa) is defined, as in SegTriOverlap2.
-		fa, fb := EdgeCross2Fracs(e0, e1, a, b)
-		naWb := new(big.Int).Mul(fa.Num, fb.Den)
-		t := ClipFrac{
-			Num: new(big.Int).Neg(naWb),
-			Den: new(big.Int).Sub(new(big.Int).Mul(fb.Num, fa.Den), naWb),
-		}
+		// Exactly one sign is negative, so t = -fa/(fb - fa) is defined.
+		// Use the rational components only as multiplication operands.
+		fa, fb := Cross2x(e0, e1, a), Cross2x(e0, e1, b)
+		var num, den big.Int
+		num.Mul(fa.Num(), fb.Denom())
+		den.Mul(fb.Num(), fa.Denom())
+		den.Sub(&den, &num)
+		num.Neg(&num)
+		t := ClipFrac{Num: &num, Den: &den}
 		if t.Den.Sign() < 0 {
 			t.Num.Neg(t.Num)
 			t.Den.Neg(t.Den)
