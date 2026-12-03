@@ -185,7 +185,8 @@ type edgeCurve struct {
 // two edge vertices) fall at the station parameters su0, su1.
 //
 // The edge is the base ∩ wall curve (D1.2): for a ring member the circle
-// about â at height n̂·(o − S) from S with radius √(R_s² − (n̂·(o − S))²),
+// about â at height n̂·(o − S) from S with radius √(R_s² − (n̂·(o − S))²), for a sphere-wall member the circle
+// about â at height (R_s² − R2² + D²)/(2D) from S with the radius √(R_s² − h²) likewise,
 // for a canal member E(α) = F0 + R_c·v(α) + σ_h·√(R_s² − |F0 − S + R_c·v(α)|²)·â.
 func (m Member) Edge(eu0, eu1, su0, su1 intervaljet.Interval) Curve {
 	return edgeCurve{m: m, eu0: eu0, eu1: eu1, su0: su0, su1: su1}
@@ -218,7 +219,16 @@ func (c edgeCurve) at(u intervaljet.Jet) (intervaljet.JVec, bool) {
 		}
 		return p, true
 	}
-	d := m.axis.dot(ipt(m.wall.Point).sub(m.centre))
+	var d intervaljet.Interval
+	if m.kind == SphereWall {
+		// base ∩ wall sphere: the circle about â at height h_e = (R_s² − R2² + D²)/(2D) from S.
+		d, ok = m.dist.Sq().Add(rs2).Sub(intervaljet.Point(m.wall.Radius).Sq()).Div(m.dist.Mul(intervaljet.Point(2)))
+		if !ok {
+			return intervaljet.JVec{}, false
+		}
+	} else {
+		d = m.axis.dot(ipt(m.wall.Point).sub(m.centre))
+	}
 	rho, ok := rs2.Sub(d.Sq()).Sqrt()
 	if !ok || !(rho.Lo > 0) {
 		return intervaljet.JVec{}, false

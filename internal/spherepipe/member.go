@@ -149,10 +149,16 @@ type Member struct {
 	rcp    intervaljet.Interval
 	foot   ivec
 	sigmaH float64
+	// Sphere-wall members: the wall sphere's centre C2, R2′ = R2 + r, 1/R2′ and D = |C2 − S|. The spine circle
+	// above is about â = (C2 − S)/D.
+	wallCentre    ivec
+	rho2, invRho2 intervaljet.Interval
+	dist          intervaljet.Interval
 
 	// Float images for Point.
 	axisF, e1F, e2F, originF, centreF r3.Vec
 	hcF, rhoCF, rcpF, rho1F           float64
+	rho2F, distF                      float64
 	footF                             r3.Vec
 }
 
@@ -174,12 +180,13 @@ func finiteVec(v r3.Vec) bool {
 // member's edge in chain order: first and last set e1 and κ, mid picks the minor arc and fixes σ_h. index is the
 // member's position in its chain, used in error texts. It refuses D7 rows 8, 9, 10 and 11.
 //
+// A sphere wall (a corner sphere) turns the member about the line of centres from S to the wall's centre, whose
+// spine is the circle of the balls touching both spheres; it refuses a wall concentric with the base.
+//
 // slack is the held midpoint vertex's bound plus the route's slack: σ_h must clear it.
 func NewMember(b Base, w Wall, rho float64, first, mid, last r3.Vec, index int, slack float64) (Member, error) {
 	switch w.Kind {
-	case PlaneWall, CylinderWall:
-	case SphereWall:
-		return Member{}, fmt.Errorf("%w: a sphere-sphere member of a sphere chain is not built", decaderr.ErrUnsupported)
+	case PlaneWall, SphereWall, CylinderWall:
 	default:
 		return Member{}, fmt.Errorf("%w: a sphere chain wall whose material lies outside it, "+
 			"or that is not a plane, sphere or cylinder, is not built", decaderr.ErrUnsupported)
@@ -189,7 +196,7 @@ func NewMember(b Base, w Wall, rho float64, first, mid, last r3.Vec, index int, 
 			return Member{}, refuseNoBall(rho, index)
 		}
 	}
-	if !(rho > 0) || !(b.Radius > 0) || (w.Kind == CylinderWall && !(w.Radius > 0)) ||
+	if !(rho > 0) || !(b.Radius > 0) || (w.Kind != PlaneWall && !(w.Radius > 0)) ||
 		!finiteVec(b.Centre) || !finiteVec(w.Point) || !finiteVec(w.Dir) {
 		return Member{}, refuseNoBall(rho, index)
 	}
@@ -202,10 +209,15 @@ func NewMember(b Base, w Wall, rho float64, first, mid, last r3.Vec, index int, 
 	if m.invRho1, ok = intervaljet.Point(1).Div(m.rho1); !ok {
 		return Member{}, refuseNoBall(rho, index)
 	}
-	if m.axis, ok = ipt(w.Dir).unit(); !ok {
-		return Member{}, refuseNoBall(rho, index)
-	}
-	if w.Kind == PlaneWall {
+	switch w.Kind {
+	case SphereWall:
+		if err := m.readSphereWall(); err != nil {
+			return Member{}, err
+		}
+	case PlaneWall:
+		if m.axis, ok = ipt(w.Dir).unit(); !ok {
+			return Member{}, refuseNoBall(rho, index)
+		}
 		// h_c = n̂·(o − S) + r; the spine circle needs h_c² < R1′².
 		m.hc = m.axis.dot(ipt(w.Point).sub(m.centre)).Add(m.r)
 		rad := m.rho1Sq.Sub(m.hc.Sq())
@@ -214,7 +226,10 @@ func NewMember(b Base, w Wall, rho float64, first, mid, last r3.Vec, index int, 
 		}
 		m.rhoC, _ = rad.Sqrt()
 		m.origin = m.centre
-	} else {
+	default:
+		if m.axis, ok = ipt(w.Dir).unit(); !ok {
+			return Member{}, refuseNoBall(rho, index)
+		}
 		pa := ipt(w.Point)
 		m.origin = pa.add(m.axis.scale(m.centre.sub(pa).dot(m.axis)))
 		m.foot = m.origin.sub(m.centre)
@@ -243,7 +258,45 @@ func NewMember(b Base, w Wall, rho float64, first, mid, last r3.Vec, index int, 
 	m.axisF, m.e1F, m.e2F, m.originF, m.centreF = m.axis.mid(), m.e1.mid(), m.e2.mid(), m.origin.mid(), b.Centre
 	m.hcF, m.rhoCF, m.rcpF, m.rho1F = midpoint(m.hc), midpoint(m.rhoC), midpoint(m.rcp), midpoint(m.rho1)
 	m.footF = m.foot.mid()
+	m.rho2F, m.distF = midpoint(m.rho2), midpoint(m.dist)
 	return m, nil
+}
+
+// readSphereWall sets a sphere-wall member's spine: the ball touches the base (centre S, radius R_s) and the wall
+// sphere (centre C2, radius R2) from outside, so its centre lies on |c − S| = R1′ and |c − C2| = R2′ = R2 + r. That
+// is a circle about the axis â = (C2 − S)/D, at height h_c = (R1′² − R2′² + D²)/(2D) from S and radius
+// ρc = √(R1′² − h_c²). The wall's own Dir is ignored; the axis is the line of centres.
+func (m *Member) readSphereWall() error {
+	w := m.wall
+	m.wallCentre = ipt(w.Point)
+	dv := m.wallCentre.sub(m.centre)
+	d, ok := dv.dot(dv).Sqrt()
+	scale := max(1, m.base.Radius, w.Radius, math.Abs(m.base.Centre.X), math.Abs(m.base.Centre.Y),
+		math.Abs(m.base.Centre.Z), math.Abs(w.Point.X), math.Abs(w.Point.Y), math.Abs(w.Point.Z))
+	if !ok || !(d.Lo > axisRoundoff*ulp*scale) {
+		return fmt.Errorf("%w: a sphere chain's corner sphere concentric with its base sphere is not built",
+			decaderr.ErrUnsupported)
+	}
+	m.dist = d
+	if m.axis, ok = dv.unit(); !ok {
+		return refuseNoBall(m.rho, m.index)
+	}
+	m.rho2 = intervaljet.Point(w.Radius).Add(m.r)
+	if m.invRho2, ok = intervaljet.Point(1).Div(m.rho2); !ok {
+		return refuseNoBall(m.rho, m.index)
+	}
+	two := intervaljet.Point(2).Mul(d)
+	num := m.rho1Sq.Sub(m.rho2.Sq()).Add(d.Sq())
+	if m.hc, ok = num.Div(two); !ok {
+		return refuseNoBall(m.rho, m.index)
+	}
+	rad := m.rho1Sq.Sub(m.hc.Sq())
+	if !(rad.Lo > 0) {
+		return refuseNoBall(m.rho, m.index)
+	}
+	m.rhoC, _ = rad.Sqrt()
+	m.origin = m.centre
+	return nil
 }
 
 // project encloses the part of p − O normal to the axis.
@@ -324,6 +377,9 @@ func (m Member) spine(u float64) (r3.Vec, r3.Vec, r3.Vec) {
 		return m.centreF.Add(toC), toC.Scale(-1 / m.rho1F), v.Scale(-1)
 	}
 	toC := m.axisF.Scale(m.hcF).Add(v.Scale(m.rhoCF))
+	if m.kind == SphereWall {
+		return m.centreF.Add(toC), toC.Scale(-1 / m.rho1F), m.axisF.Scale(m.distF).Sub(toC).Scale(1 / m.rho2F)
+	}
 	return m.centreF.Add(toC), toC.Scale(-1 / m.rho1F), m.axisF.Scale(-1)
 }
 
@@ -409,6 +465,11 @@ func (m Member) makeBaseJet(u intervaljet.Jet) (pipeBase, bool) {
 	} else {
 		for i := range 3 {
 			toC[i] = jconst(m.axis[i].Mul(m.hc)).Add(v[i].Scale(m.rhoC))
+			if m.kind == SphereWall {
+				// a2 = (C2 − c)/R2′ = (D·â − (c − S))/R2′.
+				b.a2[i] = jconst(m.axis[i].Mul(m.dist)).Sub(toC[i]).Scale(m.invRho2)
+				continue
+			}
 			b.a2[i] = jconst(m.axis[i].Neg())
 		}
 	}
