@@ -16,9 +16,9 @@ import (
 // the patch is a point, the axis frame is exactly orthonormal, and the tag
 // equals the denoted surface exactly (stitchflux.TagIsDenoted). Any other
 // surface kind is refused here, whatever TagIsDenoted says of it, because
-// these routes read no cone, sphere or torus. A widened patch, a partial-sweep
-// cap, a rotated placement or an off-axis sketch line fails the test, so those
-// faces stay refused. The test reads recorded data by exact equality and never
+// these routes read no denoted cone, sphere or torus. A widened patch, a
+// partial-sweep cap, a rotated placement or an off-axis sketch line fails the
+// test, so those faces stay refused. The test reads recorded data by exact equality and never
 // admits on a residual. A curved tag that states a displacement is refused here;
 // the closed-rim route reads it through wallRecord.
 // TagIsRecord reports whether the retained plane or cylinder tag of f is the surface its face stands for.
