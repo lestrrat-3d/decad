@@ -2345,7 +2345,9 @@ need no STEP module type. The timestamp defaults to the current UTC time, or
 the caller sets it with `WithSTEPTimestamp`. `WithSTEPHeader` supplies the
 complete `step.Header` to the same `export.STEP` function. The writer rejects
 calls that combine it with field options; it does not fill missing header fields.
-`export.NewSTEPFile` returns the underlying `step.File`.
+`export.NewSTEPFile` builds a `step.File` with analytic faces or
+edge-based facets. The `export.STEP` stream uses a compact polygon-loop
+representation for a faceted solid with one closed outer shell.
 The root package does not import STEP. STEP export preserves supported analytic
 surfaces but does not preserve the caller's feature program. See
 `agent-docs/step-export-design.md`.
