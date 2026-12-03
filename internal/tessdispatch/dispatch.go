@@ -35,6 +35,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveboretess"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolvetess"
+	"github.com/lestrrat-3d/decad/internal/spherecylcut"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/stitchtess"
@@ -78,6 +79,9 @@ type Options struct {
 // tessellateContext withholds them afterwards.
 func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts Options) (*topo.Mesh, error) {
 	formatSurface := opts.Surface
+	if p, ok := b.Payload.(spherecylcut.Record); ok {
+		return p.Tessellate(ctx, b, chord)
+	}
 	if p, ok := b.Payload.(revolvebore.Payload); ok {
 		sources, err := revolveboretess.BuildSources(ctx, b, p, chord)
 		if err != nil {

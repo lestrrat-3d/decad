@@ -1714,7 +1714,7 @@ walk, never off `NormalAt`.
 
 ### 7.1 No rule here produces a surface from a boundary
 
-**Both variants above are the surface a one-parameter rigid motion SWEEPS from
+**The exact markers above describe a one-parameter rigid sweep of
 a recorded curve** — an extrusion along a direction, a revolution about an
 axis — and the control net falls out of the recorded net and that motion with
 nothing fitted. That is what makes them `Exact` by construction, and it is the
@@ -1727,8 +1727,11 @@ A closed boundary names no such motion. The surface through it is a choice of
 blending function, so its interior is not determined by the input, and every
 coordinate of it, its normal, its area and its self-intersection test would be
 read off that choice rather than off anything the caller stated. §2's
-whole-recorded-entity scope is the other half: this evaluator mints no
-free-form curve at all, so it has nothing of its own to build a net from.
+whole-recorded-entity scope governs the exact sweep markers. A separate
+`BoundedSplineCurve` describes a fitted intersection of authenticated carriers.
+The source graph determines both the surface and the fitted rim, with the
+displacement and derived measurements certified by
+[Free-form intersection](freeform-intersection-design.md#5-public-contract-and-refusals).
 
 `agent-docs/surface-design.md` §1.3 refuses Fusion's Ruled and Boundary Fill on that
 rule, and owns the refusal. **Neither belongs in §9 as an upstream ask.** Every

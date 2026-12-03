@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/spherecylcut"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/sweepmitre"
@@ -140,6 +141,10 @@ import (
 // here.
 // DirectBodyGateDiameter selects non-faceted payload arms before the carrier build.
 func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool, bool, error) {
+	if payload, ok := body.Payload.(spherecylcut.Record); ok {
+		d := payload.FloorDiameter()
+		return handledGate(d, d > 0, ctx.Err())
+	}
 	if payload, ok := body.Payload.(loftrecord.Payload); ok {
 		d, ok, err := diameter.PointsContext(ctx, payload.Verts)
 		if err != nil || !ok {

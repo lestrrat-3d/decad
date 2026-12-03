@@ -7,6 +7,10 @@ Companion to `agent-docs/faceted-vertex-bounds-design.md` ("vertex-bounds §N"),
 shallow-crossing note this design answers, and to `agent-docs/tessellation-design.md` ("tessellation §N"), whose
 §7 restatement refusal it lifts for a refined body. §9 lists the pieces that implement it.
 
+A certified spherical graph Cut refines its held polar mesh against the
+same denoted chart. The resulting mesh bound becomes the ordinary Boolean
+operand floor. See [Free-form intersection](freeform-intersection-design.md#41-mesh-and-downstream-readers).
+
 ## 1. Problem
 
 A chain of `Union` calls over placed solid cylinders publishes a held bound far above the chording that built it.

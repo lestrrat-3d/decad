@@ -187,6 +187,10 @@ type FilletMiter3 struct{}
 // private in v1, the same opaque-marker treatment as NURBSSurface.
 type NURBSCurve struct{}
 
+// BoundedSplineCurve is a fitted intersection edge. Bound is the two-sided
+// displacement to the denoted intersection at matching parameters.
+type BoundedSplineCurve struct{ Bound units.Value }
+
 // FacetedCurve is Faceted's one-dimensional analog: a boolean-built edge —
 // a chain of straight chords along the contact of two faceted faces, whose
 // analytic identity is gone. Bound is the proven chord bound the chain
@@ -195,13 +199,14 @@ type FacetedCurve struct {
 	Bound units.Value
 }
 
-func (Line3) curve()        {}
-func (Circle3) curve()      {}
-func (Arc3) curve()         {}
-func (Ellipse3) curve()     {}
-func (FilletMiter3) curve() {}
-func (NURBSCurve) curve()   {}
-func (FacetedCurve) curve() {}
+func (Line3) curve()              {}
+func (Circle3) curve()            {}
+func (Arc3) curve()               {}
+func (Ellipse3) curve()           {}
+func (FilletMiter3) curve()       {}
+func (NURBSCurve) curve()         {}
+func (FacetedCurve) curve()       {}
+func (BoundedSplineCurve) curve() {}
 
 // CircleOf reads a circular curve's held center, axis and radius.
 func CircleOf(c Curve) (r3.Vec, r3.Vec, float64, bool) {

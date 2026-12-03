@@ -411,6 +411,32 @@ the same wall vertices and the bottom projection of the cap pole. Its
 displacement bound follows by radial interpolation between the rounded
 center and the wall's lower boundary, charging the larger of their bounds.
 
+The graph payload holds one certified polar mesh. The ordinary Boolean
+mesh path restates this mesh at its measured floor and consumes its
+occupied-volume certificate. `Refine` can select a finer proved grid
+and carry that mesh as the next Boolean operand. Direct tessellation
+may also request a finer grid within the work and triangle limits.
+
+For the occupied-volume allowance, write `δ` for the full displacement
+of the certified polar mesh and `L` for the exact graph's Lipschitz
+bound over the disk. The matched rims enclose the same winding outside
+the annulus of radii `r ± δ`. In the common projection, the two cap
+heights differ by at most `δ(1+L)` because the horizontal component of
+the matched displacement is at most `δ`. Charge this over the disk of
+radius `r+δ`. In the annulus charge the full column height. The bottom
+plane is shared. Sum both volumes outward. This proves the symmetric
+difference without using signed-volume cancellation.
+
+The source provides exact chart derivatives for the rim speed and exact
+area densities for the cap and wall. The cap's graph density simplifies
+to `R/sqrt(g)` from the identity `g+(x-cx)²+(y-cy)²=R²`. Interval
+quadrature encloses those readings. `Face.NormalAt` reads the exact
+carrier. The comparison proves the same denoted Cut's volume and
+centroid. The bottom disk's diameter gives Verify its tolerance scale.
+An orientation-preserving cardinal placement rechecks representability
+of the carriers and the exact transfer of the rounded mesh embedding.
+The payload refuses other placements when it cannot carry the proofs.
+
 The viewer consumes `bodywire.ReadSTEP` or `bodywire.Read` and tessellates at
 its own chord. Preserve stable source face and edge identities and generate
 draw triangles in the receiver. A compact file reduces transfer and parse

@@ -67,7 +67,7 @@ func TransformCurve(c surfacegeom.Curve, xf r3.Transform) (surfacegeom.Curve, er
 		return v, nil
 	case surfacegeom.NURBSCurve:
 		return v, nil
-	case surfacegeom.FacetedCurve:
+	case surfacegeom.FacetedCurve, surfacegeom.BoundedSplineCurve:
 		return v, nil
 	default:
 		return nil, fmt.Errorf(`%w: Stitch cannot transform curve kind %T`, decaderr.ErrUnsupported, c)

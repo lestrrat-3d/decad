@@ -264,6 +264,14 @@ Each of these returns a new body and retires its input.
 
 ## Booleans
 
+A sphere that fully covers one end of a finite cylinder can leave a
+spherical cap, a cylinder wall, and a planar floor. For a certified
+off-axis cut, the four shared rim edges return `decad.BoundedSplineCurve`.
+Its `Bound` measures the displacement of the fitted edge from the exact
+intersection. Edge lengths and face areas refer to the exact cut.
+`decad.Refine` can certify a finer mesh of the same cut and use it for
+later Boolean operations.
+
 A full Revolve with a linear, axially monotone solid-core profile can retain
 analytic cone and cylinder walls when cut by a coaxial, full-length prism.
 The tool must fit strictly inside the outer walls and meet both end planes

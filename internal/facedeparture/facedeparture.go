@@ -65,7 +65,7 @@ func ChargedTag(f *topo.Face) bool {
 // It only refuses: a false answer means no departure is stated and none is
 // left unproven.
 func TagDeparts(f *topo.Face) bool {
-	if f.NormalBound != 0 || f.HeldNormalBound != 0 || f.AxialDelta != 0 {
+	if f.BoundedTrim || f.NormalBound != 0 || f.HeldNormalBound != 0 || f.AxialDelta != 0 {
 		return true
 	}
 	return f.Denoted != nil && !tagIsDenoted(f)
