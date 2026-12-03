@@ -9,8 +9,9 @@ import (
 )
 
 // The window of a K member on its cap (agent-docs/modify-design.md Part E §4.11, "Corner sphere members"): the cap
-// face of a corner sphere the ball touches is cut out of a window on the corner sphere, as a cylinder wall is, and a
-// circle seam's arc positions, which the line-seam steps of the rewrite read along a line.
+// face of a corner sphere the ball touches is cut out of a window on the corner sphere, as a cylinder wall's face is
+// cut out of its window. This file also holds the arc positions along a circle seam, which the line-seam steps of the
+// rewrite read as positions along a line.
 
 // seamArcPos is the signed arc length R2·θ from e to p along a circle seam: θ is the turn from e − C2 to p − C2
 // about the seam's axis â_Y, θ = atan2(â_Y·((e − C2) × (p − C2)), (e − C2)·(p − C2)). It reads only the seam's
