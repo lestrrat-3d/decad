@@ -553,6 +553,7 @@ jobs:
   # The platform check names match the former macOS and Windows matrix legs.
   test-platforms:
     name: test (${{ matrix.os }})
+    env: {GOGC: "400", GOMEMLIMIT: 2GiB}
     strategy:
       fail-fast: false
       matrix:
