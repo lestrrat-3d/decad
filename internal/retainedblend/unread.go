@@ -19,7 +19,8 @@ func Unread(edges []*topo.Edge) string {
 			return fmt.Sprintf("no retained blend class reads selected edge[%d]: it is not an edge", i)
 		}
 		if looksLikeRim(e) || looksLikeSphereRim(e) || looksLikeLine(e) || looksLikeCylLine(e) ||
-			looksLikeArc(e) || looksLikeCylCyl(e) || looksLikeSaddle(e) || looksLikeSphereArc(e) {
+			looksLikeArc(e) || looksLikeCylCyl(e) || looksLikeSaddle(e) || looksLikeSphereArc(e) ||
+			looksLikeSphereSphereRim(e) {
 			continue
 		}
 		faces := make([]tagFace, len(e.Faces))
@@ -110,6 +111,10 @@ func unreadReason(faces []tagFace) string {
 	}
 	if a.kind == surfacegeom.KindCylinder && b.kind == surfacegeom.KindCylinder {
 		return "an edge between two retained cylinders with parallel axes"
+	}
+	if a.kind == surfacegeom.KindSphere && b.kind == surfacegeom.KindSphere {
+		return "two retained spheres whose edge is no closed rim the blend reads: an open arc outside a sphere chain, " +
+			"or spheres that meet at a grazing angle (retained-edge-blend SR1)"
 	}
 	return fmt.Sprintf("an edge between a retained %s and a retained %s", kindName(a.kind), kindName(b.kind))
 }

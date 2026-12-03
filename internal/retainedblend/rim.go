@@ -286,22 +286,7 @@ func readRimSide(edge *topo.Edge, fp facetedrecord.Payload, faceIndex map[*topo.
 // the rim decide the side (localSide), and a convexity the edge's flag
 // contradicts.
 func (r *rim) readSide(edge *topo.Edge, fp facetedrecord.Payload, wall int, local bool) error {
-	slack := r.slack()
-	below, above := 0, 0
-	for i, tri := range fp.Tris {
-		if fp.FaceOf[i] != wall {
-			continue
-		}
-		for _, vi := range tri {
-			z := r.height(fp.Verts[vi])
-			switch {
-			case z < -slack-fp.VertexBound[vi]:
-				below++
-			case z > slack+fp.VertexBound[vi]:
-				above++
-			}
-		}
-	}
+	below, above := faceSideCounts(fp, wall, r.height, r.slack())
 	switch {
 	case below > 0 && above == 0:
 		r.side = -1
@@ -329,6 +314,27 @@ func (r *rim) readSide(edge *topo.Edge, fp facetedrecord.Payload, wall int, loca
 		r.kappa = 1
 	}
 	return nil
+}
+
+// faceSideCounts counts the corners of face's facets that lie below and above the plane height measures, a corner
+// within its bound and slack of the plane counting for neither.
+func faceSideCounts(fp facetedrecord.Payload, face int, height func(r3.Vec) float64, slack float64) (int, int) {
+	below, above := 0, 0
+	for i, tri := range fp.Tris {
+		if fp.FaceOf[i] != face {
+			continue
+		}
+		for _, vi := range tri {
+			z := height(fp.Verts[vi])
+			switch {
+			case z < -slack-fp.VertexBound[vi]:
+				below++
+			case z > slack+fp.VertexBound[vi]:
+				above++
+			}
+		}
+	}
+	return below, above
 }
 
 // localSide reads the side of the rim's plane the wall extends to, for a wall

@@ -1659,6 +1659,9 @@
 7	0.03	TestFacetedPrismUnionFilletRefusesToolInCornerBand
 7	4.66	TestFacetedRetainedBlendRevolvedShaft
 7	87.47	TestFacetedRetainedBlendSphereChainAfterArcPastEnd
+7	5.80	TestFacetedRetainedBlendSphereSphere
+7	5.26	TestFacetedRetainedBlendSphereSphereRefusals
+7	1.19	TestFacetedRetainedBlendSphereSphereTwoRims
 7	2.27	TestFacetedSourcePlacement
 7	0.06	TestFilletChordOnEverySideEdgeOfTheHexagon
 7	0.00	TestFilletChordRefusals
@@ -3298,6 +3301,7 @@
 14	0.00	TestRegionMomentsAcceptSeparatedWholeCircleHoles
 14	10.81	TestRetainedArcDiskUnion
 14	0.00	TestRetainedEdgeCurveSphereSphereBodies
+14	0.19	TestRetentionGoldensArePinned
 14	0.12	TestRevolveCapNormalCoversAxisFrameAndPlacement
 14	0.00	TestRevolveChainPoleAtLastEnd
 14	0.03	TestRevolveCircularWallAreaTightens
