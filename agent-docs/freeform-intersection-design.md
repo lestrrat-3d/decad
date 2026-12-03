@@ -1,6 +1,8 @@
 # Free-form intersection design
 
-Status: Phase A proposal for independent review. All increments below require approval.
+Status: Approved design, revision 4. The owner approved the first bounded
+curve and compact STEP contract. Each implementation task follows its
+coordinator release.
 
 This design proposes a compact boundary for selected Booleans and blends that
 produce a space curve. It keeps the operation's exact denotation, proves the
@@ -12,6 +14,7 @@ analytic tags on results that hold facets.
 | Question | Section |
 |---|---|
 | Where does the current result first hold facets? | §1.1 |
+| What fixes the existing reader refusal? | §1.2, Task 0 |
 | How is the first exact intersection and fit proved? | §3 |
 | How do compact files keep topology and carry the allowance? | §4 |
 | What needs approval, and what still refuses? | §5 |
@@ -65,6 +68,9 @@ the same meaning.
   `exact-chamfer-design.md`. `internal/spherepipe` and `internal/saddlecanal`
   evaluate particular rolling-ball geometries that could provide future charts.
 
+Out of scope: arbitrary spline modeling, Sketch admission changes, gallery
+and viewer changes, converter changes, and CI or receiver budget increases.
+
 ### 1.1 Measured baseline
 
 Decad `88869eb554bc` and Decad Gallery `63769a5c8ac4`, with public modeling calls,
@@ -89,17 +95,60 @@ have polygonal trims. All three exports used the faceted writer.
 The sphere-cut cylinder read through `bodywire.ReadSTEP` with three faces and
 two edges. The nut and cube edge reproducibly stopped at the receiving
 triangulator's `degenerate polygon` error, at STEP faces `#8209` and `#100859`.
-These readings measure current interchange and do not identify the cause of
-the receiver error. The smaller cylinder is the first implementation class.
+The smaller cylinder is the first implementation class.
 It exercises curved trim and two incident faces without requiring thread or
 fillet reconstruction. The other cases require further admitted classes.
+
+### 1.2 Faceted STEP reader follow-up
+
+The first refused face in each gallery file is a three-edge planar triangle.
+Its serialized vertex coordinates have strictly positive signed orientation
+against the serialized surface axis in exact rational arithmetic. The reader
+projects absolute coordinates and evaluates a float64 shoelace sum. For both
+faces the products cancel to zero. Translating to the first vertex before
+projection gives a positive float64 area on both probes. The exact scalar
+triple products are approximately `1.49e-28` for the nut and `6.79e-17` for
+the cube edge, in square millimetres with the serialized direction.
+The sign also remains positive in exact arithmetic over the reader's
+decoded binary vertex coordinates.
+
+Track the reader repair separately as one small Decad slice (estimate 1–2
+working days before review and CI). For a planar face with one three-point
+sampled loop, decide orientation from the decoded vertices and plane
+normal with a certified 3D sign, then use those three vertices directly.
+Read the loop flags, orient the triangle by the face normal under STEP
+import I5, and use the existing weld and triangle limit. Keep malformed
+and truly collinear triangles refused. Use a small real STEP
+producer regression that loses its projected area after translation and a
+zero-area companion case. Run the complete nut and cube exports through the
+receiver to find later failures before claiming a round trip. If the remedy
+also needs to cover general polygons or a different reader stage, size that
+work after reproducing it. This repair restores readability where area
+cancellation is the obstruction. It does not reduce file size or grant a
+compact route.
+
+The Task 0 candidate reads both measured files. The cube edge returns a
+closed, outward mesh of 70,426 triangles. The nut decodes all 6,352 triangles
+and reports six misoriented edges through `stepbrep.Read`, three through the
+labelled topology path. Nut faces `#40437` and `#53487` are near-coincident
+slivers with edge differences of order `1e-28` mm. Their loop order disagrees
+with the plane axis, and I5 requires the reader to orient by that axis.
+The core-half export still refuses face `#162791`. Two vertices differ by
+about `3.9e-28` mm along that face's axis, so its projected area is exactly
+zero. Task 0 repairs area cancellation on valid triangles. Task 0c owns
+the source coincidence defect in the writer.
 
 ## 2. Held geometry and proof contract
 
 Keep the exact geometry denoted by the operands and operation as the source of
 truth. Store an immutable spline record and a certificate against that truth.
-Use the existing rational Bézier machinery where it applies. A general record
-holds these fields through its owning payload.
+Reuse polynomial Bernstein and exact rational arithmetic. The existing
+`internal/splinebezier` Sketch lift refuses unequal weights, and the free-form
+walk readers operate on its polynomial spans. Task 2 adds separate positive-
+weight homogeneous span evaluation, derivatives and chording. Task 3 extends
+these proofs to tensor-product patches. This leaves the
+existing Sketch admission and moment gates in place. A general record holds
+these fields through its owning payload.
 
 - The carrier stores the analytic source or tensor-product rational B-spline.
   A spline records degrees, knot values and multiplicities, finite controls,
@@ -178,28 +227,61 @@ this route.
 ### 3.2 Fit the graph and derive the displacement
 
 Prove a closed interval `[gmin,gmax]` containing the range of `g` on the disk,
-with `gmin>0`. Construct a deterministic rational polynomial candidate `q(g)`
-for the square root. One candidate source is the truncated binomial series
-around a rational upper scale, with coefficients quantized before checking.
-Choose the smallest candidate in a fixed degree schedule that passes the
-budget and certificate. Use Bernstein coefficients on the full interval or
-its ordered subdivisions to prove `q>0` and `|q²-g|≤E`. Then
+with `gmin>0`. Use `gmax = R²` and a certified upper enclosure for `d` to
+derive `gmin`. The first implementation obtains `Bfacet` by running the
+existing certified faceted route and reading its held `MeshBound`. Admit a
+fit with `epsilon <= min(0.0001 mm, Bfacet/4)`. The second term leaves room
+for serialization and chording. A zero comparison bound, failed faceted
+witness, or exhausted fit meter leaves the existing dispatch result.
+
+At degrees 4, 8 and 12, interpolate sqrt on Chebyshev–Lobatto nodes over
+the interval. Fix their normalized parameters as dyadics rounded to a
+`2^-20` grid in a checked-in table. Use certified root brackets to choose
+the nearest `2^-40` mm sample, with ties toward the even grid index.
+Interpolation uses exact rational coefficients and reads the same endpoint
+sample on any neighboring interval. Approve the first candidate whose
+Bernstein enclosures prove `q>0` and `|q²-g|≤E` over the full interval. Then
 
 ```text
 |q(g)-sqrt(g)| <= E / lower(q + sqrt(gmin)) = epsilon
 ```
 
-Round the upper result outward. Also prove the held graph
-`fhat(x,y) = cz-q(g(x,y))` stays strictly between the caps. Use a straight
-rational parameter on each quarter circle (`cos=(1-t²)/(1+t²)`,
-`sin=2t/(1+t²)`, `0≤t≤1`, with exact quarter rotations) to restrict `fhat` to
-the cylinder wall. Express those four restricted graphs as rational B-spline
-spans. Keep their shared graph formula and intervals for replay. The fit
-therefore produces one compact edge with four charts, and controlled seam
-vertices when a format needs four topological edges. The two incident faces
-can refer to the same rim with opposite coedges by construction. Keep the
-corner control endpoint shared between adjacent spans and prove that the
-parameter maps agree at each chart transition.
+Round the upper result outward, using a downward bound for `sqrt(gmin)`.
+Prove `fhat(x,y) = cz-q(g(x,y))` stays strictly between the caps. On each
+quarter rim use `cos=(1-t²)/(1+t²)` and `sin=2t/(1+t²)` on `0≤t≤1`, with
+exact quarter rotations. The disk height induces four public rim edges in
+the cylinder's canonical cardinal order. The cap and wall use each edge in
+opposite directions, and adjacent edges share one seam vertex. Keep span
+intervals and chart maps for replay.
+
+### 3.3 Cap and wall charts and degree cap
+
+Use four polar cap patches `P(t,rho)=(rho·x(t),rho·y(t),fhat(rho·x(t),rho·y(t)))`
+on `0≤t,rho≤1`, one per rim quarter. With `D=1+t²` and the quarter-circle
+numerators `X=Dx(t)` and `Y=Dy(t)`, the radical numerator on the chart is
+
+```text
+D g = D·(R²-cx²-cy²-r² rho²) + 2 rho·(cx X + cy Y)
+```
+
+Since `x(t)²+y(t)²=r²`, `D g` is bidegree `(2,2)`. Substituting it into
+degree-`n` `q` gives a rational cap patch of bidegree `(2n,2n)` over
+`D^n`. The three noncollapsed boundaries are the outer rim at `rho=1`
+and the two radial seams at `t=0,1`. The `rho=0` row collapses to one pole
+vertex at `(0,0,fhat(0,0))`. The native cap stays one `Sphere` face. Its
+four charts partition the disk and their interior seams are not body edges.
+
+Use the ruled wall chart
+`W(t,h)=(x(t),y(t),z0+h·(fhat(x(t),y(t))-z0))` with `0≤h≤1`. Its bidegree
+is `(2n,1)` over the same denominator. The bottom is a plane bounded by
+the four lower rows of these charts when represented in compact STEP.
+
+Cap compact STEP degree at 25 in every curve and surface parameter. The
+height fit uses `n≤12` because the degree formulas double `n`. Fit the full
+`g` interval as one band. A degree-12 or work-meter miss uses the existing
+faceted result. Tessellation still subdivides each certified patch when it
+needs a finer chord. Fitting separate bands would introduce algebraic trim
+intersections and is outside the first class.
 
 On the disk the true and fitted graphs match at the same `(x,y)` and differ
 vertically by at most `epsilon`. The side walls correspond by the same
@@ -225,10 +307,30 @@ the denoted solid or their certified mesh allowances. Publish `Approximate`
 and typed nonzero bounds where the arithmetic or the fit incurs a charge.
 The public cap carrier is `Sphere` in this class. Its bounded graph stands
 for the trimmed region in the held and interchange geometry.
-Leave `Face.NormalAt` for a spline and surveys without a complete candidate
-proof at their current refusal or `Suspect` behavior.
+Compute every native face's area before committing the compact result.
+Use `πr²` for the planar disk, and integrate the exact graph's area density
+over the disk via the polar quarters. In those charts the disk Jacobian
+contributes the factor `2 rho r² / (1+t²)`, and the height graph contributes
+`sqrt(1+fx²+fy²)`, with `fx=(x-cx)/sqrt(g)` and `fy=(y-cy)/sqrt(g)`.
+The wall integrates `2r·(f(x(t),y(t))-z0)/(1+t²)` on each quarter.
+Enclose the densities outward on each cell and multiply by cell area.
+Allocate one third of the comparison mesh's positive absolute area
+allowance to the error radius of each of the three face readings. Refine
+in chart order and populate `Area`, `AreaBound` and exactness on each
+native `topo.Face`. A missing positive allowance or exhausted meter uses
+the existing faceted result. `Face.Area` reads the precomputed records.
+Surveys without complete proofs keep their refusal or `Suspect` behavior.
 
-### 3.3 Generalizations
+The binomial scratch probe read two real `Cut` inputs, checked the shared
+rim and proved its four homogeneous pieces meet exactly. Its baseline
+needed degree 48 at 0.001 mm, outside the STEP cap. A separate Chebyshev
+interpolation probe certified `0.000050475 mm` at graph degree 12 on the
+baseline interval `[23/16,9]`. The selected fit has surface and curve
+degrees 24 on that case. The Chebyshev scratch reading proves the scalar
+fit only. The full homogeneous incidence, decoder and exchange checks are
+implementation acceptance requirements.
+
+### 3.4 Generalizations
 
 For other analytic pairs, first prove a finite chart cover in which the
 intersection is a unique root in each cross-section. Use interval root
@@ -286,32 +388,48 @@ their trims exactly. Use `B_SPLINE_CURVE_WITH_KNOTS` and
 `B_SPLINE_SURFACE_WITH_KNOTS` for polynomial splines. Use their respective
 `RATIONAL_B_SPLINE_CURVE` and `RATIONAL_B_SPLINE_SURFACE` complex components
 for nonconstant weights. Write one shared `EDGE_CURVE` per serialized edge
-with deterministic `ORIENTED_EDGE` uses and ordered face bounds. Use
-`SURFACE_CURVE` with an associated `PCURVE` per incident chart when the trim
-needs p-curves. `step.Entity.Components` and `stepread.Entity.Parts` already
-represent complex entities. See the
+with deterministic `ORIENTED_EDGE` uses and ordered face bounds.
+`step.Entity.Components` and `stepread.Entity.Parts` already represent
+complex entities. See the
 [ISO 10303-42 geometry schema](https://www.steptools.com/stds/smrl/data/resource_docs/geometric_and_topological_representation/sys/4_schema.htm).
 
-For §3, a fitted spherical graph and exact rational quarter-cylinder charts
-can share the rim. STEP's elementary cylinder chart uses an angle, while the
-rim certificate uses a rational circle parameter. A quarter-cylinder spline
-chart uses the same parameter as the shared rim. Use one exact shared control
-boundary in the emitted nets where possible. A Cartesian spline graph trimmed
-by the rational circle is an alternative only if its face composition and
-the 3D edge agree over every span after serialization. If that composition
-does not survive decimal emission, test shared boundary rows on a partition
-of the disk into a central diamond and four regular wedge patches. Each wedge
-interpolates from a straight side of the diamond to its quarter of the circle.
-The chart must prove a Jacobian sign throughout and exact incidence at both
-its radial sides and its central patch. A radial chart collapsed to the
-center would need an additional singularity rule and stays outside this slice.
-At this checkpoint, build the real producer's bytes and run them through the real STEP reader
-before adding a second shape or widening dispatch. The initial implementation
-must demonstrate at least one compact body at 0.05 mm end to end.
+Write the four polar cap and four quarter-wall surfaces from §3.3. At each
+rim, the cap's `rho=1` row, the wall's `h=1` row, and the 3D rim edge use
+the same `CARTESIAN_POINT` references, weights, knots and degree. Multiply
+the baseline degree-24 Bernstein weights of `D^12` by `676039`. Write the
+resulting exact integers inline. The common scale preserves shape.
+Each radial or vertical seam uses one shared 3D edge with opposite coedges.
+Normalize weights on shared rows up to a common positive scalar (the
+endpoint values of `D^n` differ by a power of two). Use the same control
+references in both incident patches and the seam curve. The collapsed
+cap row repeats one `CARTESIAN_POINT` shared by all four patches. One
+`VERTEX_POINT` names the pole where the radial seams meet. The cap loop
+uses three noncollapsed edges. The planar bottom boundary and each wall
+lower row reuse the same quarter-edge geometry. No p-curves or interior
+trims enter the first file shape.
 
-The file's decimal tokens define its geometry. Certify the emitted tokens'
-control values, endpoints and incidence, with exact rational comparisons or
-an exact shared boundary row. Charge their displacement against the body in
+The file writes nine `ADVANCED_FACE` entities (four cap, four wall, one
+bottom), 16 `EDGE_CURVE` entities (four rims, four radial seams, four
+wall seams, four bottom quarter edges), and nine `VERTEX_POINT` entities
+(four rim points, four bottom points, one pole). `bodywire.ReadSTEP` and
+`bodywire.Read` of this DCS5 product expose the file's nine ungrouped faces
+and 16 edges. Eight faces report `KindNURBS` and one reports `KindPlane`.
+The nine file vertices are incidence records, independent of the count of
+vertices after tessellation. Compact products use the ungrouped STEP
+topology reader. Native face labels do not group their cap or wall patches.
+
+The receiver matches each noncollapsed rectangular boundary to its shared
+3D edge by exact control and positive-weight proportionality. It accepts
+one collapsed cap side only when its whole control row is the shared pole
+and both incident seam ends use that vertex. It audits the two edge uses,
+all orientations, and the embedded decoded patches. A closed shell alone
+does not certify a rounded patch's interior. Run the actual producer bytes
+through the real STEP reader before adding a second class. The first case
+must round-trip at 0.05 mm within Task 6's size and degree limits.
+
+The file's decimal tokens define its geometry. Certify their control values,
+shared boundary rows, pole and interior regularity after parsing. Charge
+their displacement against the body in
 the outward bound. Separate float conversion from the parsed-decimal proof.
 `step.Real` writes shortest decimal floats. Different computations of a
 shared point or curve can round into different STEP geometry. If the writer
@@ -323,9 +441,9 @@ does not authenticate its relation to another body. Any use of a STEP global
 uncertainty applies to exchange interpretation and does not certify Decad's
 fit, closure, or source provenance.
 
-The receiver validates degrees, monotone knots, multiplicities, positive
-weights, continuous domains, parameter and vertex incidence, UV charts,
-loop winds and shell orientation before allocating samples. Parse exact
+The receiver validates degree at most 25, monotone knots, multiplicities,
+positive weights, continuous domains, rectangular boundary and vertex
+incidence, loop winds and shell orientation before allocating samples. Parse exact
 decimal spline controls and units for the proof rather than treating their
 binary approximation as the recorded value. Validate and charge total control
 count, rational bit sizes, reference depth and sample count before expansion.
@@ -336,6 +454,18 @@ The existing writer may fall back on an unsupported class. A regression that
 emits malformed geometry fails the round-trip tests. Later support for other
 trim shapes needs new coverage and separation rules, even for a surface type
 the parser already recognizes.
+
+`bodywire.ReadSTEP` and `bodywire.Read` for DCS5 retain read-only faces and
+edges, including the file's validated spline control nets. A spline-backed
+face reports `KindNURBS` for the held file surface. All received edges still
+use the `bodywire.Edge` handle. `Edge.Length` on a B-spline edge and
+`Face.Area` on a face whose surface or trim uses splines return
+`ErrUnsupported` in this first receiver slice. Existing analytic readings
+keep their documented behavior. `TessellateTopology` returns triangles with
+their decoded face identities. `decad.ReadSTEP` returns a `MeshBody` of the
+decoded, tessellated shape using the caller's chord. Its mesh measurements
+describe that mesh. Neither API makes the received shape a modeling operand
+or publishes the native result's exact carrier denotation from the STEP file.
 
 ### 4.3 DCS
 
@@ -352,11 +482,11 @@ and verify it by running the real `bodywire` receiver, including tessellation,
 before writing the frame. `SourceBoundaryBound` reports that sender allowance.
 The receiver certifies tessellation relative to the file's held shape and
 retains the sender's displacement as a claim. Subtract the sender allowance
-when deciding available chord against source. Requests below the floor refuse.
-Older readers reject the new magic, so provide an explicit compatibility mode
-or keep emitting the old format until reader support rolls out. Version and
-default writer changes require public contract approval. `bodywire.Read` and
-`decad.ReadSTEP` continue to return read-only geometry or a mesh as documented.
+when deciding available chord against source. Requests at or below the sender
+allowance use the existing held-bound refusal when no positive chord remains.
+Apply the DCS4 rollout precedent. Upgrade receivers first and keep writing
+the existing versions until that compatibility check and a separate approval
+for default sending. Older receivers reject the new magic at the header.
 
 ## 5. Public contract and refusals
 
@@ -368,21 +498,45 @@ documented reach and result types before the compact payload ships.
 [`spline-design.md`](spline-design.md) §7 reserves the existing NURBS markers
 for exact source-derived geometry.
 
-- Approve opaque `BoundedSplineCurve` and, with the first surface-fit producer,
-  `BoundedSplineSurface` and its appended `SurfaceKind`. Each exposes a certified
-  length bound as `units.Value`. Analytic faces report their actual carriers.
-  Amend the core API and spline design, `docs/api.md`, `docs/data-structures.md`
-  and affected doc comments. Callers switching on sealed types already need a default.
-- Approve STEP publishing for the certified class and a DCS frame that preserves
-  the sender's displacement. Amend STEP export, format I/O and body-wire owners.
-  Approve a default sender change after reader rollout and compatibility checks.
+- The owner approved `type BoundedSplineCurve struct { Bound units.Value }`
+  as a sealed `Curve` variant. `Bound` holds the outward upper length of
+  the two-sided, parameter-matched distance between the held edge and
+  the exact sphere–cylinder intersection on the same quarter. It includes
+  control rounding if the native evaluator stores rounded controls. Mesh
+  chord error is separate. The private curve carries the span record and
+  certificate through its payload. `publicCurve` maps that value to the
+  bound-only public variant. `Edge.Curve` reports it on the four rim
+  edges. Their seam `Vertex.Position` values use `Approximate` and account
+  for fit and any coordinate rounding. `Edge.Length` encloses the true
+  rim length by integrating the certified speed of the exact graph chart.
+  It returns `ErrUnsupported` if the enclosure cannot be proved within
+  the work limit. The fitted spline's positional bound alone proves no length.
+- The cap deliberately reports `Sphere` as the exact source carrier over
+  its bounded, nonfaceted fitted chart. The wall reports `Cylinder` and
+  has a bounded trim. Native area and length refer to the denoted patches.
+  Readers needing exact trims or exact incidence must check the private
+  fit certificate, rather than admitting a `Sphere` or `Cylinder` tag by
+  itself. `Face.NormalAt` on a carrier uses its existing proof or refusal
+  on a query point. It does not read a fitted normal as the sphere's normal.
+- The owner approved compact STEP for the first class after the actual
+  producer's file passes the real receiver. Amend STEP export and format I/O
+  before publishing it. A new DCS frame preserves the sender's displacement.
+  The owner will decide default DCS sending after the reader-first compatibility check.
+- The first producer whose denotation has no analytic carrier proposes
+  `BoundedSplineSurface` and an appended `SurfaceKind` in its own follow-up.
+  Confirm that public addition there.
 
-Recommend the bounded variants. This gives callers a compact, auditable
-result and preserves the meaning of the exact variants. The additional
-variants and wire version require documented caller and receiver updates.
-Keeping existing variants and default export behavior permits an internal
-certificate and a feasibility prototype while leaving callers and old
-receivers on the existing result. The owner can approve that narrower scope.
+### Contract passages to amend before their implementation
+
+| Owner | Passage and change |
+|---|---|
+| `api-design.md` | §2.1's dispatch exception adds the authenticated graph cut. §6.1's analytic/held tag rule admits the exact carrier over a certified fitted trim chart and lists the sealed curve variant. |
+| `spline-design.md` | §7's exact markers and §7.1's source-derived-only scope distinguish native certificated fit records. Table C keeps the separate Sketch rules and names the new positive-weight span readers. |
+| `step-export-design.md` | The Geometry contract's supported surfaces and rejection of departed tags add the new whole-body compact planner. The planner verifies actual parsed bytes and never routes departed legacy tags through the analytic writer. |
+| `format-io-design.md` | STEP import I4 and T2–T5 add the supported spline graph/trim class, positive weights, bounded degree, roles, and exact decimal incidence. The received readings table adds the spline `Area` and `Length` refusals. |
+| `body-wire-design.md` | Binary frame and compatibility add receiver-first DCS5 and its source allowance. Receiver coverage fixes spline kind and measurement behavior. The topology table lists nine ungrouped faces, 16 edges and nine file vertices. |
+| `missing-features.md` | Narrow the spline STEP and trimmed Boolean refusal rows only for their implemented classes. Keep unrelated fit, arbitrary trim and Sketch refusals. |
+| `docs/api.md`, `docs/data-structures.md`, `topology.go` | Describe `BoundedSplineCurve.Bound`, seam position exactness, result face carriers, and native versus received measurements. |
 
 | Condition | Disposition |
 |---|---|
@@ -401,49 +555,243 @@ slice independently reviewed. Scope each fixture by the admitted geometric
 class and the smallest inputs that reach it. Gallery measurements are
 acceptance evidence outside the regression suites.
 
-### F1. Prove one exact root graph and edge fit (1–2 working days)
+### Task 0. Read translated planar facets (1–2 working days)
 
-Add the chart and certificate in an internal geometry package. The focused
-integration test runs `Cut` and checks the proof against its authenticated
-operand records and result incidence. Assert the same root for both faces,
-bound coverage, exact seam pairing and refusals on independent frames and
-radius/offset combinations. Keep the certificate private until F2 uses it.
+- **Depends on** no spline slice. The coordinator released it first.
+- **Files** `internal/stepbrep/brep.go`, `agent-docs/format-io-design.md`,
+  private `internal/stepbrep/planar_triangle_test.go`, and `.github/private-tests-ref`.
+- **Done when** `go test -race ./internal/stepbrep ./bodywire` passes. The real
+  faceted writer's unit cube at offset `(2^28,2^28,0)` reads 12 triangles,
+  8 vertices, outward winding and volume 1 mm³. A collinear triangle refuses.
+  Run full Gallery nut and cube samples outside CI and report any later
+  reader or mesh defect separately. See §1.2.
 
-### F2. Hold and tessellate the graph solid (3–5 working days)
+### Task 0b. Measure compact faceted STEP independently
 
-With approval, add the compact payload, `BoundedSplineCurve`, dispatch, history
-and mesh readers. Run `Tessellate`, `Verify`, mass readings and a later mesh
-Boolean on the actual `Cut` output. Assert material side, closed shared
-topology, bounded length and volume, and independent derivative bounds.
+Task 0 lands first. The coordinator reviews the separate Task 0b measurements
+and plan before writer implementation. The owner released Task 0b to start
+after the Task 0 PR pair merges, with read support before the writer switch.
+Task 0b keeps the same facets and labels and removes per-edge entity records.
+It has no spline dependency. The measured reductions are about 51% for the
+M2 nut and cube edge, against the 45% acceptance floor.
 
-### F3a. Prove compact STEP codec feasibility (2–4 working days)
+Projection enters the viewer's 128 MiB direct STEP budget for the cube
+corner (74.93 MiB) and core half (49.83 MiB). The corner still exceeds the
+wire writer's 64 MiB uncompressed STEP ceiling. The core half meets that
+size ceiling after compaction but still needs Task 0c for its invalid facet.
+These figures are size projections. They do not establish a viewer load.
 
-Read the narrow graph and trim class. Run the pinned STEP codec and real
-receiver on actual producer bytes. Exercise polynomial and complex rational
-cases and exact decimal boundary composition. Stop before adding writer
-dispatch if the encoder or receiver prerequisite fails.
+### Task 0c. Prove and coalesce writer vertex coincidences
 
-### F3b. Publish compact STEP for `Cut` (2–4 working days)
+Keep this separate from 0b. Compaction re-encodes the same triangles, while
+coalescing vertices changes which faces and edges the file represents.
+Prove exact source coincidence first and emit one STEP vertex for each such
+class. Remove a collapsed facet only after proving the welded boundary
+remains closed, embedded and consistently oriented. A positive displacement
+requires a two-sided bound carried into STEP and DCS publishing. Coordinate
+proximity by itself supplies no evidence of coincidence.
 
-Wire the actual body to `export.STEP` and `STEPItems`. At 0.05 mm, the sphere
-case must export fewer bytes than its faceted baseline. The entity count must
-follow the control nets and edges. Compare the read shape and coedge identities
-at two chords. Assert deterministic bytes with fixed headers, correct
-orientation, and the existing forced-faceted behavior.
+Estimate 3–5 working days to locate existing exact vertex identity and
+prove the necessary welds. If the sources cannot establish exact identity,
+estimate 5–8 working days for a separately designed bounded weld and audit.
+Done when the real nut reads with no misoriented edges and the core half
+reads closed at 0.05 mm. Exercise a nearby pair of distinct vertices that
+must survive the weld. Owner release for implementation is separate.
 
-### F4. Publish a bounded DCS frame (2–3 working days)
+### Task 1. Prove one root graph and edge fit (F1, scratch only)
 
-Land the receiver before the writer. Round-trip `bodywire.Write` to `Read`
-and `TessellateTopology`. Measure compressed bytes, triangles and allocation.
-Test a request below the sender floor, old frames, malformed or oversized
-data, cancellation and reader-first compatibility.
+- **Depends on** the current `Cut` producer. The scratch experiment may run
+  while Task 0 proceeds.
+- **Files** ignored `.tmp/freeform_f1_test.go`, `.tmp/freeform_fit_probe.py`,
+  `.tmp/generate_freeform_polar_fixture.py` and its generated
+  `.tmp/sphere-cylinder-polar-24.json`. All work in this task stays scratch.
+- **Done when** `go test -race -run '^TestFreeformGraphCertificate$' .tmp/freeform_f1_test.go`
+  passes the actual `Cut` incidence and boundary proofs in two poses. The
+  interpolation probe certifies the baseline at `<=0.0001` mm and cap degree
+  `<=25`, with one interval. Run `python3 .tmp/generate_freeform_polar_fixture.py`
+  to record the degree-24 rim, cap and wall nets and verify the shared rows,
+  collapsed pole and integer weights. On the baseline's 25×25 cap net,
+  five runs gave median 0.111 s for a four-coordinate two-axis half restriction,
+  0.0032 s for its exact Cartesian box and 0.060 s for its exact chord bound.
+  The largest homogeneous coefficient grew from 692 to 711 bits. One
+  pole-adjacent path reaches a 0.02332 mm chord bound at depth 3 in 0.557 s.
+  These Python timings cover one cell or path. A complete Go patch mesh
+  within Task 3's 12 s limit still needs measurement.
 
-### F5. Extend to other producers (size per class)
+### Task 2. Certify rational spans (R, 3–5 working days)
 
-Qualify cone trims and more analytic pair charts before free-form fillets.
-Add `BoundedSplineSurface` with its first surface-fit producer. Run the real
-M2 nut and J2 or J1 consumers after covering their complete chains. Size each
-class after its first round trip. Prove screw trim and runout in a thread slice.
+- **Depends on** Task 1 evidence and Phase B release.
+- **Files** `internal/freeform/rational_span.go` and `internal/freeform/rational_chord.go`,
+  private `internal/freeform/rational_span_test.go`, private
+  `internal/freeform/testdata/sphere-cylinder-polar-24.json`, `agent-docs/spline-design.md`,
+  the internal-checks layout row, its generated lookup index, and the private pin.
+- Check in the unmodified fixture generated by Task 1. Its exact rational
+  strings and integer weights stand independently of Task 4's fit builder.
+- Store clamped homogeneous Bernstein spans with a strictly positive denominator.
+  Subdivide their homogeneous nets together. Enclose `P/W` and derivatives
+  using the numerator of the quotient rule and a positive lower bound for
+  `W`. Use interval speed times parameter width for length and matched
+  curve-to-chord bounds for sampling. Accumulate on one work meter.
+- **Done when** `go test -race -run '^TestRationalSpan' ./internal/freeform`
+  proves a quadratic circular quarter stays on its circle and encloses its arc
+  length and sagitta. The baseline degree-24 rim must certify chording at
+  `0.0001` mm with at most 4,096 chords per quarter, with a finite certified
+  length bracket. The named tests take under 5 s on the Linux CI runner.
+  The from-Sketch unequal-weight refusal still holds.
+
+### Task 3. Certify and tessellate rational patches (5–10 working days)
+
+- **Depends on** Task 2.
+- **Files** `internal/freeform/{rational_patch,patch_mesh}.go`, private
+  `internal/freeform/{rational_patch,patch_mesh}_test.go`, the §3–§4 proof
+  passages, and the private pin.
+- Use Task 2's checked-in `sphere-cylinder-polar-24.json` as the baseline
+  patch fixture before the native builder exists.
+- Evaluate the tensor homogeneous net and its first derivatives with exact
+  Bernstein arithmetic. Enclose coordinates and derivatives using a
+  strictly positive denominator. Over each cell bound the same-parameter
+  distance to its triangles, including coordinate rounding. Synchronize
+  shared edge subdivisions between faces and build a fan to the one pole.
+  Verify the collapsed row algebraically. The angular derivative has
+  an exact factor `rho` there. After factoring it out, prove a nonzero
+  projected Jacobian on the full chart, with noncrossing boundary and
+  consistent neighboring seams. This certifies orientation and embedding
+  through the pole chart. Refuse an unproved cell or exhausted shared meter.
+- **Done when** `go test -race -run '^TestRationalPatch' ./internal/freeform`
+  certifies the baseline bidegree-(24,24) cap and ruled wall. At 0.05 and
+  0.025 mm both meshes close with shared boundary indices, one pole, no
+  degenerate triangles and a proved two-sided chord bound. The complete
+  baseline stays under 10,000 triangles at 0.025 mm and the named tests
+  take under 12 s on the Linux CI runner.
+
+### Task 4. Hold and tessellate the graph solid (F2, 5–10 working days)
+
+- **Depends on** Tasks 2–3.
+- **Files** `internal/spherecylcut/{source,fit,record,tessellate}.go`,
+  `internal/booleandispatch/dispatch.go`, `internal/booleaneval/eval_mesh.go`,
+  `internal/tessdispatch/dispatch.go`, `internal/topo/payload.go`,
+  `internal/surfacegeom/geometry.go`, `internal/surfaceplace/placement.go`, `topology.go`,
+  the §5 native owner passages, and private `internal/spherecylcut/fit_test.go`
+  and `apitest/freeform_cut_test.go` with the private pin and apitest manifest.
+  Add the internal-features layout row and regenerate the lookup index.
+- Publish only after the authenticated producer and comparison faceted witness
+  both succeed. Use the immutable record in `Tessellate`, `Verify`, mass
+  readers and an ordinary subsequent mesh Boolean. Populate the cap and
+  wall area records by §3.3's certified quadrature. Placement maps the private
+  controls and source chart and charges the existing rounding allowance or
+  refuses when the certificate cannot be reestablished.
+- **Done when** `go test -race -run '^TestFreeformCut' ./apitest`
+  asserts four shared bounded rim edges, degree at most 24 and `Bound` at
+  most 0.0001 mm on the baseline. The second pose, tangent rejection, signed
+  volume bounds, both curved face area bounds, refinement and a later Boolean
+  pass in under 15 s combined
+  on the Linux CI runner. The private test checks derivative, limit and
+  exhausted-fit-budget outcomes.
+
+### Task 5. Prove compact STEP codec feasibility (F3a, 5–10 working days)
+
+- **Depends on** Task 4 and the native record access seam.
+- **Files** `export/step_spline.go`, `internal/stepread/{parse,spline_numbers}.go`,
+  `internal/stepbrep/{spline,spline_trim}.go`, `internal/stepbrep/{brep,topology,classify}.go`,
+  `bodywire/topology.go`, the STEP import contract, private
+  `internal/stepbrep/spline_test.go`, and the private pin.
+- Exercise an actual native `Cut` payload through the compact planner and
+  real STEP codec without default writer dispatch. Certify the exact decimal
+  incidence and all operand trim charts. A codec prerequisite failure stops
+  expansion before changes outside Decad.
+- **Done when** `go test -race -run '^TestSplineSTEP' ./internal/stepbrep`
+  decodes polynomial records and the producer's rational cap and walls.
+  Assert nine ungrouped STEP faces, 16 edges, nine file vertices, four
+  paired rim uses and degree at most 25. A mismatched boundary or a degree-26
+  input refuses. The named tests take under 10 s on the Linux CI runner.
+- Measure two unknowns on the actual emitted baseline. Record real time,
+  allocation and proof-meter cost of exact decimal degree-24 patch
+  certification. Separately load and tessellate the unmodified AP214 file
+  with OpenCASCADE and record success or its rejection. Internal readback
+  alone cannot establish independent-reader portability.
+
+### Task 6. Publish compact STEP for `Cut` (F3b, 4–8 working days)
+
+- **Depends on** Task 5.
+- **Files** `export/{step,step_items,step_spline}.go`, `reader_install.go`,
+  the STEP export and missing-features passages, private
+  `apitest/freeform_cut_step_test.go`, the private pin and apitest manifest.
+- **Done when** `go test -race -run '^TestFreeformCutSTEP' ./apitest` runs
+  the real `Cut`, `export.STEP`, and `bodywire.ReadSTEP` at 0.05 mm. The
+  file is at most 350,000 bytes at degree at most 25, with nine faces,
+  16 edges, nine `VERTEX_POINT`s and four shared rim edges. Readback exposes
+  nine ungrouped faces and 16 edges. Two chords produce closed outward meshes and distinct
+  triangle counts. Fixed headers give identical bytes and forced faceted
+  output still uses its original arm. The named tests take under 10 s on the
+  Linux CI runner.
+
+### Task 7. Roll out the bounded DCS frame (F4, 3–5 working days)
+
+- **Depends on** Task 6. Default sender dispatch is subject to the reader-first
+  compatibility decision.
+- **Files** `internal/stepwire/{stepwire,stepfile}.go`, `bodywire/{bodywire,topology}.go`,
+  `agent-docs/body-wire-design.md`, private `bodywire/spline_test.go`, and the pin.
+- **Done when** `go test -race -run '^TestDCS5' ./bodywire` round-trips the
+  actual writer output to `Read` and `TessellateTopology` at 0.05 mm and
+  0.025 mm. The source allowance survives the frame. A below-floor request,
+  oversize payload, invalid weight and canceled request use their defined
+  refusals. DCS1–4 regressions pass unchanged and the named tests take under
+  10 s on the Linux CI runner.
+
+### Task 8. Scope the gallery follow-ups (F5)
+
+Five slices after F1 reach the first compact spline STEP (Tasks 2–6).
+The independent conic candidate could reach the nut in five slices after F1
+(Tasks 2–3 plus M1–M3) or after eight if it follows the sphere writer.
+Both nut counts depend on proving the two obstacles below on the actual
+model. The cube edge estimate is eleven slices after F1. These counts exclude
+DCS and Tasks 0 and 0b. Each extension needs its own geometry design and first
+real producer/receiver run before expanding scope.
+
+- M1 authenticates cones from revolved meridians. M2 certifies cone–plane
+  trims and carries the two successive cuts. M3 writes and reads the mixed
+  shell. The real `BuildNut` at 0.05 mm must read through `bodywire.ReadSTEP`
+  and export fewer than 5,168,582 bytes.
+- C1 certifies box–sphere trims. C2 carries curved patches through the
+  block–arm union. C3 covers the barrel, shell and inner-sphere cuts.
+  C4 certifies the J2 blend. C5 preserves trims through the pocket cuts.
+  C6 writes and reads the complete shell. The real `edgePiece` at 0.05 mm
+  must read through `bodywire.ReadSTEP` and export fewer than 62,057,132 bytes.
+
+Recommend ruled cone patches for the nut file. First authenticate the actual
+revolved cone and keep the clipped conic as the native denotation. Two
+obstacles prevent promising an exact compact nut file today.
+
+- The hex corners away from the construction axis use rounded sine and
+  cosine coordinates. Evaluating the cone intersection can put the corner
+  radii, heights and trim parameters outside the exact rational data. The
+  native constructor must enclose the shared vertices and prove incidence
+  and order without assuming an exact rational span at those endpoints.
+- STEP's `CONICAL_SURFACE` writes a decimal half-angle in radians. Even where
+  the native meridian is exact, that file cone need not contain the exact
+  rational B-spline chosen from the native hyperbola. A small residual does
+  not prove on-carrier incidence in the file.
+
+Use a separate design to fit the cone strip as bounded ruled patches
+between its bearing-circle and hyperbola boundaries, with shared control
+rows. Start with the proposed bidegree `(4,1)` and verify the common
+points, orientation and source displacement on `BuildNut` before fixing
+the size estimate. Keep exact circles as `Circle3` or `Arc3` where their
+native construction proves them. `Hyperbola3` with approximate vertices
+would express the exact native carrier and bounded trim endpoints, but
+would add a public variant and still require a bounded file representation.
+The file does not need that type. Keep the conic private in the first route
+and seek separate approval if a native public hyperbola reader is needed.
+A degree fit or endpoint proof miss declines the route and invalidates the
+provisional five-slice count until the gap has its own sized work.
+
+M1 is estimated 1–3 working days, M2 3–5, and M3 3–6 for its independent
+mixed cone/trim codec. C1, C2, C5 and C6 are estimated 3–5 days each.
+C3 and C4 need separate designs before there is a defensible day estimate.
+They have to establish component and end-collar proofs for the actual
+barrel and blend. Confirm the counts after each first real round trip.
+Add `BoundedSplineSurface` with its first qualified surface-fit producer.
+Threaded fasteners need their own screw-trim and runout slice.
 
 ### Regression and review gates
 
