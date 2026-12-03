@@ -647,9 +647,35 @@ func ivecMid(a ivec) r3.Vec {
 	return r3.Vec{X: midpointOf(a[0]), Y: midpointOf(a[1]), Z: midpointOf(a[2])}
 }
 
+// seamGap is the round-off gap of the circle seam where the corner sphere meets the cylinder wall y: the stored gap for
+// the corner's two walls Y_a and Y_b, circleSeam's own for any other cylinder (the corner sphere touches the chain's
+// third cylinder on a circle too). ok is false when circleSeam does not prove the identity. scale is the held mesh's
+// coordinate scale; y must be a cylinder wall.
+func (b *bridgeCorner) seamGap(y *topo.Face, scale float64) (float64, bool) {
+	for i, w := range b.walls {
+		if w == y {
+			return b.circleGap[i], true
+		}
+	}
+	state, gap := circleSeam(b.cap, y, max(scale, junctionScale(b.cap, y)))
+	return gap, state == clr.DegYes
+}
+
+// clearOfSeam reports whether canal member o stays clear of the corner sphere over [u0, u1] by Member.ClearOfSeam,
+// with seamGap of its cylinder wall. Any member that is no cylinder wall, the bridged members' flats included,
+// returns false.
+func (b *bridgeCorner) clearOfSeam(o chainMember, scale float64, u0, u1 intervaljet.Interval) bool {
+	if o.spec.Kind != spherepipe.CylinderWall {
+		return false
+	}
+	gap, ok := b.seamGap(o.wall, scale)
+	return ok && o.pipe.ClearOfSeam(b.corner.Centre, b.corner.Radius, gap, u0, u1)
+}
+
 // checkBridges runs D1.5 and D1.6 for every bridged corner of a planned chain: per corner, ClearOf for every member
-// over its station range (row 33), then CapBuried (row 31 when decided not buried, row 34 when undecided). It returns
-// nil at once for a chain with no bridged member.
+// over its station range, or ClearOfSeam for a canal member on one of the corner's two walls where ClearOf fails
+// (row 33), then CapBuried (row 31 when decided not buried, row 34 when undecided). It returns nil at once for a
+// chain with no bridged member.
 func checkBridges(ctx context.Context, ch sphereChain, rho float64) error {
 	for _, m := range ch.members {
 		b := m.bridge
@@ -659,7 +685,7 @@ func checkBridges(ctx context.Context, ch sphereChain, rho float64) error {
 		pole, _ := b.corner.Pole()
 		for j, o := range ch.members {
 			u0, u1 := ch.memberRange(j)
-			if !o.pipe.ClearOf(b.corner.Centre, b.corner.Radius, u0, u1) {
+			if !o.pipe.ClearOf(b.corner.Centre, b.corner.Radius, u0, u1) && !b.clearOfSeam(o, ch.scale, u0, u1) {
 				return fmt.Errorf("%w: the sphere chain's ball meets the corner sphere at %s", decaderr.ErrUnsupported,
 					selectorquery.RenderVec(pole))
 			}
