@@ -10,7 +10,7 @@ import (
 )
 
 // The windows of a sphere chain (agent-docs/modify-design.md Part E §4.11, D6.2-D6.4): each curved face the chain
-// blends, the base sphere and every cylinder wall, is cut out of a window, a chain of planes a margin outside its
+// blends is cut out of a window, a chain of planes a margin outside its
 // contact curve, by exact linear clips of its held facets (sphere_chain_clip.go); a band of triangles then joins the
 // held cut ring to the exact ring of contact points (sphere_chain_band.go). This file holds the window itself: its
 // side and sector planes and where a point or a held edge falls against them.
@@ -26,7 +26,7 @@ func (p sidePlane) near(x r3.Vec) bool { return math.Abs(p.at(x)) <= clipTol*p.n
 
 // chainWindow is a window on one curved face: its corners in station order, the side plane between each two
 // consecutive corners and the sector plane through each corner. A closed window (the base's) has one side per
-// corner, the last joining the last corner to the first; an open window (a cylinder wall's) has one side fewer, and
+// corner, the last joining the last corner to the first. An open window has one side fewer, and
 // its two end corners lie on the face's boundary, on the junctions' seams.
 type chainWindow struct {
 	face    int
@@ -34,6 +34,8 @@ type chainWindow struct {
 	sides   []sidePlane
 	sectors []sidePlane
 	closed  bool
+	// strict makes the cap window check every side for crossings and require all holders to read a point cleanly.
+	strict bool
 	// inner holds, per corner, the contact point of its station: the window's inside, for the nearest-corner
 	// lookup and the orientation.
 	inner []r3.Vec
@@ -273,9 +275,10 @@ const (
 )
 
 // fanSector is the side of a fan window that holds p and faces it (D6.3). It searches every side outward from the
-// nearest key, both ways at once: the first step at which a side holds and faces p gives that side. It is fanNone
-// when no side holds p, and fanUndecided when p lies farther from the centre than fanReach or than twice its nearest
-// corner, when sides hold p but none faces it, or when two sides hold and face p at the same step.
+// nearest key, both ways at once. When two sides count at the first matching step and read p alike, it takes the
+// side before the key. It returns fanNone when no side holds p. It returns fanUndecided when p lies farther from
+// the centre than fanReach or than twice its nearest corner, when sides hold p but none faces it, or when two
+// sides count at the same step and read p differently.
 func (win *chainWindow) fanSector(p r3.Vec) (int, fanState) {
 	S := win.centre
 	near := math.Inf(1)
@@ -295,6 +298,9 @@ func (win *chainWindow) fanSector(p r3.Vec) (int, fanState) {
 		okLo, okHi := hLo && win.faces(lo, p), hHi && win.faces(hi, p)
 		switch {
 		case okLo && okHi:
+			if (win.side(lo).at(p) < 0) == (win.side(hi).at(p) < 0) {
+				return lo, fanFound
+			}
 			return 0, fanUndecided
 		case okLo:
 			return lo, fanFound
@@ -388,8 +394,9 @@ func (win *chainWindow) holds(g int, p r3.Vec) bool {
 
 // inside decides whether p lies inside the window. The second result is false when p lies within clipTol of the side its
 // sector reads, or near a sector plane where the two sides there disagree: a cut there would make a piece of nearly
-// zero size, and the window must move (D6.2). The third is false when no sector holds p. On a fan window a point
-// the fan search cannot decide is not clean (D6.3).
+// zero size, and the window must move (D6.2). The third is false when no sector holds p. On a fan window, two sides
+// that count at the same step can decide p when they read it alike. An undecided point is unclean (D6.3). A strict
+// window also requires every holding side to agree and p to lie more than clipTol off each holder's plane.
 func (win *chainWindow) inside(p r3.Vec) (bool, bool, bool) {
 	var g int
 	if win.fan() {
@@ -428,6 +435,14 @@ func (win *chainWindow) inside(p r3.Vec) (bool, bool, bool) {
 			clean = false
 		}
 	}
+	if win.strict {
+		for h := range m {
+			if win.holds(h, p) && ((win.side(h).at(p) < 0) != in || win.side(h).near(p)) {
+				clean = false
+				break
+			}
+		}
+	}
 	return in, clean, true
 }
 
@@ -440,15 +455,21 @@ type windowCrossing struct {
 	idx    int
 }
 
-// edgeCrossings lists the crossings of segment pa → pb with the window's sides, ordered along the segment. A
-// crossing of side g counts only where side g's sector holds it (D6.3).
+// edgeCrossings lists the crossings of segment pa → pb with the window's sides, ordered along the segment. Fan
+// and strict windows test every side because their sectors need not follow position along the window. A crossing
+// of side g counts only where side g's sector holds it (D6.3).
 //
 // skip is a side not to read (an end plane an edge's end lies on), or −1.
 func (win *chainWindow) edgeCrossings(pa, pb r3.Vec, ga, gb, skip int) []windowCrossing {
 	m := win.span()
 	lo, hi := min(ga, gb), max(ga, gb)
 	var gs []int
-	if win.closed && hi-lo > m/2 {
+	if win.fan() || win.strict {
+		gs = make([]int, m)
+		for g := range gs {
+			gs[g] = g
+		}
+	} else if win.closed && hi-lo > m/2 {
 		// The segment's ends sit on either side of the window's first corner.
 		for g := hi - 1; g <= lo+m+1; g++ {
 			gs = append(gs, ((g%m)+m)%m)

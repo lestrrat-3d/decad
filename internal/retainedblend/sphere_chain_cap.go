@@ -28,22 +28,26 @@ func onCircleSeam(seam chainSeam, p r3.Vec, tol float64) bool {
 	return math.Abs(seam.axis.Dot(d)) <= tol && math.Abs(d.Len()-seam.radius) <= tol
 }
 
+// newCapWindow sets up an open cap window that checks all holding sides and all possible crossings.
+func newCapWindow(face int, centre r3.Vec) *chainWindow {
+	return &chainWindow{face: face, ends: [2]int{-1, -1}, close: -1, centre: centre, strict: true}
+}
+
 // capWindow cuts the K member k's window on its cap face: great circles of K through corners r/32 of arc beyond the
 // wall contact T2(u) on the great circle from the edge point E(u) through T2(u), from Q_J at one junction to Q_J
 // at the other, sectors and margins as the open base window's (agent-docs/modify-design.md Part E §4.11 "Windows").
 //
 // An interior corner is C2 + R2·(cos γ·n̂ + sin γ·d̂), n̂ the unit direction of T2 from C2, d̂ the unit part of
 // T2 − E normal to n̂ and γ = f·r/(32·R2). Its sector plane holds C2, E(u) and T2(u), so the edge enters the sector at
-// its corner's station. Each end sector is the seam plane Π of its junction (through C2, normal â_Y), which holds
-// the end corner Q_J, the shared seam corner of plan.corners, and W_J, and separates the cap from the canal's
-// cylinder. Each side is the plane through C2 and its two corners.
+// its corner's station. The seam planes Π of the two junctions fill the end slots in the sector list. Each side
+// is the plane through C2 and its two corners.
 func (r *chainRewrite) capWindow(plan *chainWindows, k int, f, shift float64) error {
 	ch := r.ch
 	n := len(ch.members)
 	m := ch.members[k]
 	s := r.strips[k]
 	centre, radius := m.spec.Point, m.spec.Radius
-	win := &chainWindow{face: r.faceIndex[m.wall], ends: [2]int{-1, -1}, close: -1, centre: centre}
+	win := newCapWindow(r.faceIndex[m.wall], centre)
 	edges, ok := r.edgeCurves()
 	if !ok {
 		return errWindow(win.face)

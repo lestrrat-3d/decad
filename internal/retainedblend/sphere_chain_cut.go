@@ -74,11 +74,7 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 	// The seam corners, made once per junction and shared by both walls' loops.
 	plan.corners = make([]int, len(ch.joins))
 	for k, jn := range ch.joins {
-		q := jn.Wall.Add(jn.Corner.Sub(jn.Wall).Scale(f))
-		if seam := ch.seams[k]; seam.kind == seamCircle {
-			q = circleCorner(seam, jn, f)
-		}
-		plan.corners[k] = r.vertex(q, r.slack)
+		plan.corners[k] = r.vertex(sharedCorner(ch.seams[k], jn, f), r.slack)
 	}
 	for k, s := range r.strips {
 		last := len(s.grid) - 1
@@ -205,6 +201,14 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 		plan.caps = append(plan.caps, [2]int{from, len(r.out)})
 	}
 	return plan, nil
+}
+
+// sharedCorner moves the shared corner along its seam by f times the margin from the junction's wall contact.
+func sharedCorner(seam chainSeam, jn spherepipe.Junction, f float64) r3.Vec {
+	if seam.kind == seamCircle {
+		return circleCorner(seam, jn, f)
+	}
+	return jn.Wall.Add(jn.Corner.Sub(jn.Wall).Scale(f))
 }
 
 // circleCorner is the shared corner of a circle seam's junction jn at margin factor f: W_J turned about the seam's
@@ -411,8 +415,8 @@ func (r *chainRewrite) baseWindow(plan *chainWindows, f, shift float64) error {
 // that holds the radial direction at their mid-angle. Each interior sector plane holds its corner's line, the
 // meeting of the two sides there, and the axis direction, so that in every facet's plane a sector boundary passes
 // through the window's corner, and it holds T2 at the corner's station; the end sectors are the meridian planes
-// through the seams, or at a circle seam the seam's plane Π, normal to the axis through C2. With shift s every interior
-// corner moves the fraction s through its station cell.
+// through the axis and the end contact points. With shift s every interior corner moves the fraction s through
+// its station cell.
 //
 // At an open end the corner of the end column's last column stands m beyond T2 ∩ G on the generator G ∩ wall, and
 // the end plane G closes the window from it to the held corner V_e, the window's end on the face's boundary: the
@@ -537,14 +541,6 @@ func (r *chainRewrite) wallWindow(plan *chainWindows, k int, f, shift float64) e
 			ref = win.corners[i+1]
 		case i == 0 || i == nc-1:
 			sp = sidePlane{n: axis.Cross(perp(inner[i])), o: pa}
-			// At a circle seam the end sector is the seam plane Π, which holds the corner and W_J.
-			jk := k
-			if i == 0 {
-				jk = (k + n - 1) % n
-			}
-			if jk < len(ch.seams) && ch.seams[jk].kind == seamCircle {
-				sp = sidePlane{n: ch.seams[jk].axis, o: ch.seams[jk].centre}
-			}
 		default:
 			sp = sidePlane{n: win.sides[i-1].n.Cross(win.sides[i].n).Cross(axis), o: win.corners[i]}
 		}

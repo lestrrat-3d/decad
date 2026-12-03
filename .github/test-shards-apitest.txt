@@ -996,6 +996,7 @@
 4	11.61	TestFacetedRetainedBlendChain
 4	4.06	TestFacetedRetainedBlendParallelCylindersTwoDistance
 4	4.37	TestFacetedRetainedBlendRevolvedRim
+4	98.71	TestFacetedRetainedBlendSphereCornerRefusals
 4	0.02	TestFilletHoleOutsideRoundedLoopRefused
 4	0.03	TestFitSplineAreaRoundingRuleBothSides
 4	0.22	TestFlushContactArcCap
@@ -2344,7 +2345,6 @@
 10	9.47	TestFacetedRetainedBlendArcExtends
 10	86.45	TestFacetedRetainedBlendSharedEndPlanes
 10	14.02	TestFacetedRetainedBlendSlantedEndBound
-10	98.71	TestFacetedRetainedBlendSphereCornerRefusals
 10	91.24	TestFacetedRetainedBlendSphereRim
 10	2.04	TestFacetedRetainedChamferTwoDistance
 10	0.06	TestFacetedUndercutSurveyFindsAnOverhang
@@ -2798,6 +2798,7 @@
 12	0.04	TestFacetedPrismUnionChamferOfPlacedUnionTakesTheRetainedRoute
 12	0.03	TestFacetedPrismUnionUntouchedOuterEdgeChamfer
 12	9.80	TestFacetedRetainedBlendKeyway
+12	0	TestFacetedRetainedBlendSphereCornerKMember
 12	12.72	TestFacetedSourceRetention
 12	0.02	TestFacetedUnionNestedBossShellRefusesInsufficientClearance
 12	0.41	TestFeatureCommandsRefuseNilContext
@@ -3335,6 +3336,8 @@
 14	0.74	TestShellCupDenotedLevel
 14	0.01	TestShellCupPlacedComposes
 14	0.20	TestShellSideOpeningOblique
+14	0	TestSphereChainOracleKCapArea
+14	0	TestSphereChainOracleKRing
 14	1.48	TestSphereChainOracleOpenCap
 14	0.03	TestStackBrepScaledAtRefusesCurvedStack
 14	8.84	TestStackedBrepViewFilletReachesRetainedBlend

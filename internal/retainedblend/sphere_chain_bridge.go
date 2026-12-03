@@ -587,15 +587,21 @@ func capAt(prev, next chainMember) (*bridgeCorner, int, bool) {
 	return nil, 0, false
 }
 
+// kSliverLow bounds the seam arc from q to the pole below by the chord between their images on the sphere.
+// Deduct the pole bound, q's radial offset and the rounding slacks from the measured chord.
+func kSliverLow(q, pole, centre r3.Vec, radius, poleBound, slack float64) float64 {
+	radialOffset := math.Abs(q.Sub(centre).Len() - radius)
+	return q.Sub(pole).Len() - proofbound.AbsSumUpper(poleBound, radialOffset, slack, slack)
+}
+
 // capJunction builds the junction of a K member and its canal neighbour on the circle seam (K, Y) (D1.4), with the
 // seam's anchor V and the sliver rule. The link's vertex must be the corner's base anchor V of that seam, the last
 // vertex of its held seam arc, which is also the seam's edge vertex E_J; the junction's ball is the root of the two
 // circles in the seam's plane on E_J's side (spherepipe.CircleJunction).
 //
 // Q_J stands r/32 of arc beyond W_J along the seam, toward the pole P. The arc from Q_J to P must exceed D1.7's
-// d_min = max(4·(β(P) + slack), r/64), and Q_J must lie between W_J and P, else the sliver text. The arc is at least
-// its chord, so the chord's lower end, the float distance of Q_J from P less P's bound and the slack, is the
-// enclosure's lower end.
+// d_min = max(4·(β(P) + slack), r/64), and Q_J must lie between W_J and P, else the sliver text. The chord's lower
+// bound deducts P's bound, Q_J's radial offset e_Q and two rounding slacks from the float chord length.
 func capJunction(fp facetedrecord.Payload, l sphereLink, prev, next chainMember, c *bridgeCorner, seam int,
 	sphere spherepipe.Base, rho, slack float64) (spherepipe.Junction, chainSeam, error) {
 	arc := c.seamArcs[seam]
@@ -618,7 +624,7 @@ func capJunction(fp facetedrecord.Payload, l sphereLink, prev, next chainMember,
 	pole, poleBound := c.corner.Pole()
 	dMin := max(proofbound.ProductUpper(4, proofbound.AbsSumUpper(fp.VertexBound[c.pole], slack)), rho/64)
 	toQ, toP := seamArcPos(sm, jn.Wall, jn.Corner), seamArcPos(sm, jn.Wall, pole)
-	chord := jn.Corner.Sub(pole).Len() - proofbound.AbsSumUpper(poleBound, slack)
+	chord := kSliverLow(jn.Corner, pole, c.corner.Centre, c.corner.Radius, poleBound, slack)
 	if !(toQ*toP > 0 && math.Abs(toQ) < math.Abs(toP) && chord >= dMin) {
 		return spherepipe.Junction{}, chainSeam{}, fmt.Errorf("%w: the sphere chain's corner sphere member at %s is "+
 			"too short at radius %g to build", decaderr.ErrUnsupported, selectorquery.RenderVec(pole), rho)
