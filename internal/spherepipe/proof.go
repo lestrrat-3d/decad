@@ -81,11 +81,7 @@ func (m Member) evalBase(base pipeBase, T intervaljet.Interval) (intervaljet.JVe
 	}
 	weights[0].V = one.Sub(weights[1].V)
 	w := from.Mul(weights[0]).Add(to.Mul(weights[1]))
-	n, ok := w.Dot(w).Sqrt()
-	if !ok {
-		return intervaljet.JVec{}, intervaljet.JVec{}, false
-	}
-	u, ok := w.Div(n)
+	u, ok := unitJets(w)
 	if !ok {
 		return intervaljet.JVec{}, intervaljet.JVec{}, false
 	}
