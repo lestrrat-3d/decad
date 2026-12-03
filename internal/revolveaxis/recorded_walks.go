@@ -108,7 +108,7 @@ func resolveRecordedWalks(ctx context.Context, segs []sectionrecord.CurveSegment
 	if open {
 		walks, err = boundarywalk.CoalesceChainWalksContext(ctx, raw)
 	} else {
-		walks, err = boundarywalk.CoalesceWalksContext(ctx, raw)
+		walks, err = boundarywalk.CoalesceRevolveLoopWalksContext(ctx, raw)
 	}
 	if err != nil {
 		return ResolvedWalks{}, err

@@ -744,7 +744,7 @@
 3	0.87	TestCommonAxisRevolveCircleMeridianTorus
 3	4.82	TestCommonAxisRevolveSharedArcSpan
 3	44.66	TestCommonAxisRevolveSharedArcSpanNearCarrier
-3	6.32	TestCommonAxisRevolveUnionOverlappingCylinders
+3	6.48	TestCommonAxisRevolveUnionOverlappingCylinders
 3	0.13	TestCommonAxisRevolveUnionSharesAxialDisk
 3	33.53	TestCompositeCommandsReturnMidBuildCancellationByIdentity
 3	0.01	TestContactPairPlanarManifoldCancels
@@ -841,6 +841,7 @@
 3	0.07	TestRevolveFittedSplinePartial
 3	0.01	TestRevolveSemicircleVolumeBoundUnaffected
 3	0.61	TestRevolveTessellateAnnulusAndProfileHole
+3	0.05	TestRevolveTessellatesSubdividedAxis
 3	0.04	TestRevolveToFaceAngularGates
 3	0.03	TestRevolveVerifySoundAnnular
 3	0.02	TestRevolveVertexBoundCoversAxisSnap

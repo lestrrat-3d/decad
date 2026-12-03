@@ -3159,11 +3159,11 @@ alone cannot join a positive gap, so the reading only refuses:
   the arc's remainder after it). A circle withdrawn whole must have a circle
   partner.
 
-The Revolve walk resolver expresses each endpoint's component bounds in the
-same axial and radial coordinates as the walk. A split along the axis can
-carry axial rounding and zero radial error. The line coalescer can then
-remove the interior subdivision while keeping the run's two poles and the
-adjoining walls' source origins.
+The Revolve walk resolver joins consecutive straight walks on the snapped
+axis when their held ends meet and both travel in the same direction. The
+merged walk covers the same axis interval and sweeps no face. The result
+keeps the run's poles, the adjoining walls' source origins and the original
+meridian records used to charge axis snapping.
 
 Classification reads an admitted span as a boundary of both operands (A3),
 so a dome `Intersect` a ball of its radius is the dome, their `Union` the

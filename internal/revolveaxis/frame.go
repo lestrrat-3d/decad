@@ -61,22 +61,6 @@ func (ax Frame) ToAxisRhoBound(u, v float64) float64 {
 	return rho.Bound
 }
 
-// axisEndBound gives the bounds for a walk endpoint in (z, rho). The
-// coalescer tests the radial component when joining two axial lines.
-func (ax Frame) axisEndBound(u, v float64, b, cut proofbound.WalkEndBound) proofbound.WalkEndBound {
-	du := proofbound.BoundedSub(
-		proofbound.MeasuredScalar(u, proofbound.AbsSumUpper(b.U, cut.U)),
-		proofbound.MeasuredScalar(ax.AU, ax.AUBound))
-	dv := proofbound.BoundedSub(
-		proofbound.MeasuredScalar(v, proofbound.AbsSumUpper(b.V, cut.V)),
-		proofbound.MeasuredScalar(ax.AV, ax.AVBound))
-	dU := proofbound.MeasuredScalar(ax.DU, ax.DUBound)
-	dV := proofbound.MeasuredScalar(ax.DV, ax.DVBound)
-	z := proofbound.BoundedAdd(proofbound.BoundedMul(du, dU), proofbound.BoundedMul(dv, dV))
-	rho := proofbound.BoundedSub(proofbound.BoundedMul(dv, dU), proofbound.BoundedMul(du, dV))
-	return proofbound.WalkEndBound{U: z.Bound, V: rho.Bound}
-}
-
 // RadialUpper is the single owner of the ρ envelope: a proven upper bound on
 // the radial distance ρ = |cross(d, p−a)| from THIS resolved axis to any
 // boundary point p the caller's own coordUpper covers. coordUpper is a proven
@@ -218,8 +202,6 @@ func (ax Frame) WalkCharged(w survey2d.SegmentWalk, startCharge, endCharge proof
 	out.EndU, out.EndV = ax.ToAxis(w.EndU, w.EndV)
 	out.StartVBound = ax.ToAxisRhoBound(w.StartU, w.StartV)
 	out.EndVBound = ax.ToAxisRhoBound(w.EndU, w.EndV)
-	out.StartBound = ax.axisEndBound(w.StartU, w.StartV, w.StartBound, startCharge)
-	out.EndBound = ax.axisEndBound(w.EndU, w.EndV, w.EndBound, endCharge)
 	startZ, startRho := ax.axisCharge(startCharge)
 	endZ, endRho := ax.axisCharge(endCharge)
 	if startRho > 0 {
@@ -234,13 +216,11 @@ func (ax Frame) WalkCharged(w survey2d.SegmentWalk, startCharge, endCharge proof
 	out.TanOutV = w.TanOutV*ax.DU - w.TanOutU*ax.DV
 	if m := math.Abs(out.StartV); m <= ax.SnapTol {
 		out.StartVBound = proofbound.SnapToZeroAllow(out.StartVBound, m)
-		out.StartBound.V = proofbound.SnapToZeroAllow(out.StartBound.V, m)
 		out.LengthBound = proofbound.SnapToZeroAllow(out.LengthBound, m)
 		out.StartV = 0
 	}
 	if m := math.Abs(out.EndV); m <= ax.SnapTol {
 		out.EndVBound = proofbound.SnapToZeroAllow(out.EndVBound, m)
-		out.EndBound.V = proofbound.SnapToZeroAllow(out.EndBound.V, m)
 		out.LengthBound = proofbound.SnapToZeroAllow(out.LengthBound, m)
 		out.EndV = 0
 	}
