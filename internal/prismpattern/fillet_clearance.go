@@ -67,6 +67,9 @@ func FilletClearance(ctx context.Context, rec *facetedrecord.PrismPatternJoinRec
 			}
 		}
 	}
+	// Each copied connector has the same exact sector for all contacts.
+	// Read it on first use to keep the order of the clearance checks.
+	connectorSectors := make([][2]filletSector, len(rec.Parts))
 	for i, contact := range contacts {
 		part := rec.Parts[contact.part]
 		station := contact.station
@@ -86,18 +89,22 @@ func FilletClearance(ctx context.Context, rec *facetedrecord.PrismPatternJoinRec
 			return fmt.Errorf("%w: joined-prism fillet contact %d lost its source station", decaderr.ErrUnsupported, i)
 		}
 		for j, other := range rec.Parts {
-			for _, connector := range []struct {
+			for k, connector := range [2]struct {
 				index, station int
 			}{{0, 0}, {rec.Source.RootIndex - 1, other.RootStart}} {
 				if contact.part == j && station == connector.station {
 					continue
 				}
-				line, ok := other.Prism.Profile.Outer.Segments[connector.index].(sectionrecord.LineSeg)
-				if !ok {
-					return fmt.Errorf("%w: joined-prism fillet lost a source connector", decaderr.ErrUnsupported)
+				sector := &connectorSectors[j][k]
+				var err error
+				if sector.lo == nil {
+					line, ok := other.Prism.Profile.Outer.Segments[connector.index].(sectionrecord.LineSeg)
+					if !ok {
+						return fmt.Errorf("%w: joined-prism fillet lost a source connector", decaderr.ErrUnsupported)
+					}
+					*sector, err = filletConnectorSector(other, line)
 				}
-				connectorSector, err := filletConnectorSector(other, line)
-				if err != nil || !filletSectorsSeparate(sectors[i], connectorSector) {
+				if err != nil || !filletSectorsSeparate(sectors[i], *sector) {
 					return fmt.Errorf("%w: joined-prism fillet contact %d reaches connector %d segment %d",
 						decaderr.ErrUnsupported, i, j, connector.index)
 				}
