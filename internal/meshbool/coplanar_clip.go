@@ -26,13 +26,29 @@ type ClipPiece struct {
 // An end of the piece that is an end of the edge is that edge end itself, so
 // a corner shared with the mesh keeps its point identity.
 func CoplanarClip(edge [2]proof.Xpt, xta [3]proof.Xpt, n proof.Xpt) (ClipPiece, bool, error) {
+	var scratch clipProjectionScratch
+	return scratch.clip(edge, xta, n)
+}
+
+// clipProjectionScratch holds the two projected coordinates of each triangle
+// corner and edge endpoint. Each clip overwrites the coordinates.
+type clipProjectionScratch [5][2]big.Rat
+
+func (s *clipProjectionScratch) project(p proof.Xpt, u, v, i int) Xp2 {
+	return NewXP2(
+		proof.RatFrac(&s[i][0], XIntCoordOf(p, u), p.W),
+		proof.RatFrac(&s[i][1], XIntCoordOf(p, v), p.W),
+	)
+}
+
+func (s *clipProjectionScratch) clip(edge [2]proof.Xpt, xta [3]proof.Xpt, n proof.Xpt) (ClipPiece, bool, error) {
 	u, v := ProjAxes(n)
 	var tri [3]Xp2
 	for i := range 3 {
-		tri[i] = NewXP2(RatCoordOf(xta[i], u), RatCoordOf(xta[i], v))
+		tri[i] = s.project(xta[i], u, v, i)
 	}
-	a := NewXP2(RatCoordOf(edge[0], u), RatCoordOf(edge[0], v))
-	b := NewXP2(RatCoordOf(edge[1], u), RatCoordOf(edge[1], v))
+	a := s.project(edge[0], u, v, 3)
+	b := s.project(edge[1], u, v, 4)
 	ccw := Cross2xSign(tri[0], tri[1], tri[2])
 	if ccw == 0 {
 		return ClipPiece{}, false, fmt.Errorf(`%w: a coplanar clip met a degenerate facet`, decaderr.ErrBooleanFailed)
