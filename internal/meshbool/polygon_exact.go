@@ -206,9 +206,12 @@ func cross2xRatSign(a, b, c Xp2) int {
 // query of its mesh, so mutating either field would corrupt the cache.
 type ClipFrac struct{ Num, Den *big.Int }
 
-// CmpClipFrac compares x against y, both with positive denominators: x is
-// below y exactly when x.num·y.den is below y.num·x.den.
+// CmpClipFrac orders fractions with positive denominators. Different signs
+// and equal denominators can be ordered by numerator alone.
 func CmpClipFrac(x, y ClipFrac) int {
+	if x.Num.Sign() != y.Num.Sign() || x.Den.Cmp(y.Den) == 0 {
+		return x.Num.Cmp(y.Num)
+	}
 	left := new(big.Int).Mul(x.Num, y.Den)
 	right := new(big.Int).Mul(y.Num, x.Den)
 	return left.Cmp(right)
