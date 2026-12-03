@@ -17,6 +17,13 @@ func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis
 	budget *proofbound.WorkBudget) ([]r3.Vec, float64, float64, error) {
 	var vertices []r3.Vec
 	deltaC, deltaR := 0.0, 0.0
+	identityPlacement := xform == r3.Identity()
+	var fixed [3]bool
+	for i := range fixed {
+		a, b := idealBasis.E0[i], idealBasis.E1[i]
+		fixed[i] = a.Lo.Sign() == 0 && a.Hi.Sign() == 0 && b.Lo.Sign() == 0 && b.Hi.Sign() == 0 &&
+			VecComponent(basis.E0, i) == 0 && VecComponent(basis.E1, i) == 0
+	}
 	// radials[l] is the ideal radial direction at angular index l, the term
 	// of RevolveIdealPoint's sum that every ring shares; the pole's covers
 	// every angle at once.
@@ -34,7 +41,14 @@ func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis
 				count = 1
 			}
 			s.Ring = make([]int, count)
-			axial := proofbound.IvVec3Mul(idealBasis.W, s.ZIv)
+			axial := proofbound.IvVec3Add(idealBasis.A3, proofbound.IvVec3Mul(idealBasis.W, s.ZIv))
+			localAxial := basis.A3.Add(basis.W.Scale(s.Z))
+			var axisGap [3]float64
+			for i, stationary := range fixed {
+				if stationary {
+					axisGap[i] = proofbound.IntervalFloatError(axial[i], VecComponent(localAxial, i))
+				}
+			}
 			// agent-docs/tessellation-design.md §9's ring-collapse detection, run
 			// BEFORE and AFTER placement: a sample with ρ > 0 whose angular
 			// vertices coincide is not an axis sample, and §12 forbids merging
@@ -47,7 +61,7 @@ func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis
 					return nil, 0, 0, err
 				}
 				cos, sin := angular.Cos[l], angular.Sin[l]
-				local := basis.A3.Add(basis.W.Scale(s.Z)).Add(basis.E0.Scale(cos).Add(basis.E1.Scale(sin)).Scale(s.Rho))
+				local := localAxial.Add(basis.E0.Scale(cos).Add(basis.E1.Scale(sin)).Scale(s.Rho))
 				placed := xform.Apply(local)
 				if !proofbound.FiniteVec(local) || !proofbound.FiniteVec(placed) {
 					return nil, 0, 0, fmt.Errorf(`%w: a revolve mesh vertex is not finite`, decaderr.ErrUnsupported)
@@ -58,13 +72,18 @@ func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis
 					// EVERY angle, so its enclosure must cover them all.
 					radial = poleRadial
 				}
-				ideal := proofbound.IvVec3Add3(idealBasis.A3, axial, proofbound.IvVec3Mul(radial, s.RhoIv))
-				gapC := proofbound.Radius3D(max(
-					proofbound.IntervalFloatError(ideal[0], local.X),
-					proofbound.IntervalFloatError(ideal[1], local.Y),
-					proofbound.IntervalFloatError(ideal[2], local.Z),
-				))
-				gapR := ExactRigidPointRound(xform, local, placed)
+				gaps := axisGap
+				for i, stationary := range fixed {
+					if !stationary {
+						ideal := proofbound.IntervalAdd(axial[i], proofbound.IntervalMul(radial[i], s.RhoIv))
+						gaps[i] = proofbound.IntervalFloatError(ideal, VecComponent(local, i))
+					}
+				}
+				gapC := proofbound.Radius3D(max(gaps[0], gaps[1], gaps[2]))
+				gapR := 0.0
+				if !identityPlacement || local != placed {
+					gapR = ExactRigidPointRound(xform, local, placed)
+				}
 				if proofbound.IsNonFinite(gapC) || proofbound.IsNonFinite(gapR) {
 					return nil, 0, 0, fmt.Errorf(`%w: a revolve mesh vertex states no bound on the rounding its own construction committed`, decaderr.ErrUnsupported)
 				}
