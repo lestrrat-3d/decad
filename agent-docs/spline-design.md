@@ -788,8 +788,14 @@ by a positive enclosure of `W²`. The endpoint chord bounds length below,
 and the integral of the span's speed ceiling bounds it above. To certify
 chords, compare the elevated `P − W·L` coefficients to the elevated positive
 weights, where `L` interpolates the rounded endpoints at the same parameter.
-The sum of the three coordinate allowances bounds Euclidean departure in
-both directions. This also charges the rounding of shared stations.
+Clear the binary endpoint denominators and compare ratios by cross
+multiplication, then normalize each coordinate's largest ratio. The sum of
+the three coordinate allowances bounds Euclidean departure in both
+directions, including the rounding of shared stations.
+
+The span-wide speed ceiling can give a loose length upper bound when weights
+vary widely. Tighten it by certifying and summing lengths on restricted
+intervals before the compact intersection payload publishes that reading.
 
 The walk subdivides homogeneous coordinates on dyadic halves in order. It
 charges the caller's supplied `FreeformWork` for control construction, exact

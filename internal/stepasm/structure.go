@@ -63,8 +63,9 @@ var refusedNames = map[string]struct{}{
 	"REPRESENTATION_MAP":                  {},
 }
 
-// geometryNames are the items a product reads.
+// geometryNames are the solid and surface items SA7 accounts for.
 var geometryNames = map[string]struct{}{
+	"FACETED_BREP":              {},
 	"MANIFOLD_SOLID_BREP":       {},
 	"BREP_WITH_VOIDS":           {},
 	"SHELL_BASED_SURFACE_MODEL": {},
