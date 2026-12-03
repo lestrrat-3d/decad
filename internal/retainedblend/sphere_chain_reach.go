@@ -20,7 +20,8 @@ import (
 // segments on an end's generator G ∩ wall beyond V_e. An open end's last cell also holds the cap: the wall's cut
 // vertices on G ∩ wall and Q_end. At an open end of a chain of two or more members, a facet or segment that meets
 // a box is also exempt when every vertex lies past G's record plane by more than D plus its bound plus slack
-// (pastEnds): it then stays clear of the change.
+// (pastEnds): it then stays clear of the change. At an open end a boundary segment on the end circle's run past
+// the replaced arc is exempt too (endRun, "Reach and bounds").
 func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 	ch := r.ch
 	var boxes []facetBox
@@ -148,7 +149,9 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 	// exempt reports a held segment that runs on from a replaced run along its own line or arc (D6.6): a seam's
 	// past its corner Q_J, which the window clip splits there; an end circle's from its replaced arc past Q_end,
 	// which the base's clip splits there and the end plane's rebuild takes; and an end's generator G ∩ wall beyond
-	// V_e, which the end plane and the wall past it keep.
+	// V_e, which the end plane and the wall past it keep. The run of end-circle segments beyond the first one is
+	// not read here: it needs the base's loops, so onRun reads it at the first segment that would refuse (endRun,
+	// "Reach and bounds").
 	exempt := func(a, b int) bool {
 		for k := range ch.joins {
 			sa, oka := onSeam(a, k)
@@ -177,6 +180,22 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 		}
 		return false
 	}
+	// onRun reports a base boundary segment on an end circle's run (endRun). It reads the base's loops and both
+	// runs at the first call.
+	var runs [2]map[undirected]bool
+	runsRead := false
+	onRun := func(a, b int) bool {
+		if !runsRead {
+			runsRead = true
+			if loops, err := boundaryLoops(r.fp.Tris, facetsOfFace(r.fp.FaceOf, r.faceIndex[ch.base])); err == nil {
+				for i := range runs {
+					runs[i] = r.endRun(plan, i, loops)
+				}
+			}
+		}
+		k := edgeKey(a, b)
+		return runs[0][k] || runs[1][k]
+	}
 	for fi := range own {
 		loops, err := boundaryLoops(r.fp.Tris, facetsOfFace(r.fp.FaceOf, fi))
 		if err != nil {
@@ -190,13 +209,84 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 				}
 				bx := boxOf(r.verts, [3]int{a, b, b})
 				margin := proofbound.AbsSumUpper(max(r.beta[a], r.beta[b]), r.slack)
-				if meets(grow(bx, margin)) && !exemptPast([]r3.Vec{r.verts[a], r.verts[b]}, margin) {
-					return errReach()
+				if !meets(grow(bx, margin)) || exemptPast([]r3.Vec{r.verts[a], r.verts[b]}, margin) || onRun(a, b) {
+					continue
 				}
+				return errReach()
 			}
 		}
 	}
 	return nil
+}
+
+// endRun is open end i's run of the end circle past its replaced arc (agent-docs/modify-design.md Part E §4.11,
+// "Reach and bounds"): the base boundary edges from the first vertex after the arc on, each an edge of a facet of
+// G, neither vertex replaced, not split by the base window's clip, both vertices strictly past the plane through
+// Q_end normal to Q_end − V_e (an exact sign). It is nil when the end is closed or the walk is ambiguous.
+//
+// The base's clip keeps such an edge whole and G's rebuild keeps it, so it borders only the base and G on both
+// sides of the rewrite, and Claim F′ already bounds both surfaces. The guard and the stops only withhold: the
+// guard confines the walk to the arc of the end circle from Q_end to the point opposite V_e, so the walk cannot
+// wrap back to the chain, and its float normal cannot admit anything.
+func (r *chainRewrite) endRun(plan *chainWindows, i int, baseLoops [][]int) map[undirected]bool {
+	ch := r.ch
+	end, ec := ch.ends[i], plan.ends[i]
+	if end == nil || ec == nil || plan.base == nil {
+		return nil
+	}
+	gi, ok := r.faceIndex[end.g]
+	if !ok {
+		return nil
+	}
+	gEdges := map[undirected]bool{}
+	for _, t := range facetsOfFace(r.fp.FaceOf, gi) {
+		tri := r.fp.Tris[t]
+		for j := range 3 {
+			gEdges[edgeKey(tri[j], tri[(j+1)%3])] = true
+		}
+	}
+	q := r.verts[ec.baseCorner]
+	m := q.Sub(r.verts[end.held])
+	past := func(v int) bool { return pastPlane(m, q, r.verts[v]).Sign() > 0 }
+	run := map[undirected]bool{}
+	for _, loop := range baseLoops {
+		at := slices.Index(loop, end.held)
+		if at < 0 {
+			continue
+		}
+		n := len(loop)
+		idx := func(j int) int { return loop[((j%n)+n)%n] }
+		// The walk leaves V_e toward the replaced arc, or toward its unreplaced neighbour when the arc is empty.
+		step := 0
+		for _, s := range []int{1, -1} {
+			nb := idx(at + s)
+			if (len(ec.arc) > 0 && nb == ec.arc[0]) || (len(ec.arc) == 0 && !plan.replaced[nb]) {
+				if step != 0 {
+					return nil
+				}
+				step = s
+			}
+		}
+		if step == 0 {
+			return nil
+		}
+		for j, v := range ec.arc {
+			if idx(at+step*(j+1)) != v {
+				return nil
+			}
+		}
+		w := at + step*(1+len(ec.arc))
+		for j := 0; j+1 < n; j++ {
+			a, b := idx(w+step*j), idx(w+step*(j+1))
+			key := edgeKey(a, b)
+			if plan.replaced[a] || plan.replaced[b] || !gEdges[key] || plan.base.crossed[key] || !past(a) || !past(b) {
+				break
+			}
+			run[key] = true
+		}
+		return run
+	}
+	return run
 }
 
 // pastEnd is open end i's reading for the exemption past its plane: G's record plane (n = recN, o = recO) and D_i,
