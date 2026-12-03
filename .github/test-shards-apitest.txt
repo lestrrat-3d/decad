@@ -3238,8 +3238,9 @@
 14	2.51	TestFacetedRetainedBlendParallelCylindersGrazing
 14	0.00	TestFacetedRetainedBlendSphereChainAfterArc
 14	120.63	TestFacetedRetainedBlendSphereGalleryCornerBuild
-14	5.46	TestFacetedRetainedBlendSphereSphere
+14	5.80	TestFacetedRetainedBlendSphereSphere
 14	5.26	TestFacetedRetainedBlendSphereSphereRefusals
+14	1.19	TestFacetedRetainedBlendSphereSphereTwoRims
 14	0.04	TestFacetedWallSurveyProvesAThinPlateTooThin
 14	0.02	TestFilletChordOnAHexagonEdge
 14	0.03	TestFilletClearOfHoleBuilds

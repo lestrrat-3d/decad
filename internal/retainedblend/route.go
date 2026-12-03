@@ -339,6 +339,9 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 			}
 			targets[i].rimKey, targets[i].kind = r.key(), closedRim
 		}
+		// No public selector reaches this refusal for a closed rim: an EdgeQuery lists each edge once ("selected once")
+		// and a body holds one edge per circle, so two entries never share a rimKey. It guards a caller of this route
+		// that builds its own edge list, so no test selects one rim twice.
 		for _, earlier := range targets[:i] {
 			if (earlier.kind == closedRim || earlier.kind == sphereRimKind || earlier.kind == sphereSphereRimKind) &&
 				earlier.kind == targets[i].kind &&

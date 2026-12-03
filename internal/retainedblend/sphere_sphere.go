@@ -76,6 +76,9 @@ func readSphereSphereRim(edge *topo.Edge, fp facetedrecord.Payload,
 			return sphereSphereRim{}, fmt.Errorf("%w: the rim's faces changed kind", decaderr.ErrUnsupported)
 		}
 		radius, err := sph.Radius.In(units.Millimeter)
+		// units.Value.In returns ErrNotFinite for an infinite or NaN magnitude, so err != nil already refuses an
+		// infinite radius and the math.IsInf leg is unreachable. It stays as a guard in case In stops checking, and
+		// no test can exercise it for that reason.
 		if err != nil || !(radius > 0) || math.IsInf(radius, 0) {
 			return sphereSphereRim{}, fmt.Errorf("%w: the rim's sphere has no finite radius", decaderr.ErrUnsupported)
 		}
