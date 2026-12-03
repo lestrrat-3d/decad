@@ -1,8 +1,7 @@
 // Package stepbrep reads the solids of a STEP model into a triangle mesh
-// (agent-docs/format-io-design.md). It reads the faces of MANIFOLD_SOLID_BREP
-// and BREP_WITH_VOIDS whose surfaces are planes, cylinders, cones, spheres or tori and
-// whose edges are lines or circles, and refuses the rest. Sphere and torus faces are cut
-// into grids at the chord the caller reads at.
+// (agent-docs/format-io-design.md). It reads plane, cylinder, cone, sphere and
+// torus faces with line or circle edges. A FACETED_BREP uses planar polygons.
+// Sphere and torus faces are cut into grids at the chord the caller reads at.
 package stepbrep
 
 import (
@@ -134,7 +133,7 @@ func readModel(m *stepread.Model, limit int, maxBytes int64, chord float64, reco
 		}
 	}
 	if len(items) == 0 {
-		return nil, fmt.Errorf("%w: the model holds no MANIFOLD_SOLID_BREP or BREP_WITH_VOIDS", ErrMalformed)
+		return nil, fmt.Errorf("%w: the model holds no solid or surface model", ErrMalformed)
 	}
 	return readItems(m, scale, items, limit, maxBytes, chord, record)
 }
@@ -142,7 +141,7 @@ func readModel(m *stepread.Model, limit int, maxBytes int64, chord float64, reco
 // isItem reports whether an entity name is one ReadItems reads.
 func isItem(name string) bool {
 	switch name {
-	case "MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS", "SHELL_BASED_SURFACE_MODEL":
+	case "MANIFOLD_SOLID_BREP", entityFacetedBrep, "BREP_WITH_VOIDS", "SHELL_BASED_SURFACE_MODEL":
 		return true
 	}
 	return false
@@ -166,8 +165,8 @@ func triangleLimit(m *stepread.Model, scale float64, limit int, maxBytes int64, 
 
 // ReadItems triangulates exactly the listed entities, in the given order, at a
 // length scale of scale millimetres per file unit. Each is a
-// MANIFOLD_SOLID_BREP, a BREP_WITH_VOIDS or a SHELL_BASED_SURFACE_MODEL, else
-// ErrMalformed. Each call welds and samples afresh, and runs no assembly check.
+// MANIFOLD_SOLID_BREP, FACETED_BREP, BREP_WITH_VOIDS or SHELL_BASED_SURFACE_MODEL,
+// else ErrMalformed. Each call welds and samples afresh, and runs no assembly check.
 // The arguments are checked as ReadWithLimits checks them.
 func ReadItems(m *stepread.Model, scale float64, items []int, limit int, maxBytes int64, chord float64) (Mesh, error) {
 	r, err := readItems(m, scale, items, limit, maxBytes, chord, false)
@@ -217,6 +216,11 @@ func (r *reader) item(id int) error {
 			}
 		}
 		return nil
+	case entityFacetedBrep:
+		if err := validateFacetedShell(r.m, e, r.limit-len(r.tris)); err != nil {
+			return err
+		}
+		return r.shell(e.Params[1], false)
 	case "MANIFOLD_SOLID_BREP":
 		if len(e.Params) < 2 {
 			return fmt.Errorf("%w: #%d has no shell", ErrMalformed, id)

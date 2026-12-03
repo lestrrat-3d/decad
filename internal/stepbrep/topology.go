@@ -143,7 +143,7 @@ func ReadItemTopology(m *stepread.Model, items []int, maxFaces int, faceted bool
 		}
 	}
 	if w.items == 0 {
-		return Topology{}, fmt.Errorf("%w: the model holds no MANIFOLD_SOLID_BREP or BREP_WITH_VOIDS", ErrMalformed)
+		return Topology{}, fmt.Errorf("%w: the model holds no solid or surface model", ErrMalformed)
 	}
 	for i := range w.t.Faces {
 		w.t.Faces[i].Group = -1
@@ -192,6 +192,11 @@ func (w *topologyWalk) item(id int) error {
 			}
 		}
 		return nil
+	case entityFacetedBrep:
+		if err := validateFacetedShell(w.m, e, w.maxFaces-len(w.t.Faces)); err != nil {
+			return err
+		}
+		return w.shell(e.Params[1], false)
 	case "MANIFOLD_SOLID_BREP":
 		if len(e.Params) < 2 {
 			return fmt.Errorf("%w: #%d has no shell", ErrMalformed, id)
