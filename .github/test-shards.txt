@@ -251,6 +251,8 @@
 8	0.10	TestConeFromFaceIsStrictlyOffBlankFaces
 8	0.00	TestEmptyBooleanDiagnosticsKeepAnAcceptedShift
 8	1.30	TestFlushContactArcCrossingRefused
+8	5.24	TestFreeformCut
+8	4.83	TestFreeformCutSecondPose
 8	0.01	TestLoftContactOrderReadsVaryingRecordedLines
 8	0.69	TestLoftContactOutputBoundaryRealVaryingTab
 8	0.02	TestLoftContactPartitionCapMapRefusesAmbiguousFragments
