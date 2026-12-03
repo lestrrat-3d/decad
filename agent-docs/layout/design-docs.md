@@ -39,6 +39,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `agent-docs/modify-design.md` | `Fillet`/`Chamfer`/`Shell` tables, section rewrite, exact offset, build audit, and as parts every modify reach, blend, shell-opening and draft design. |
 | `agent-docs/twist-sweep-cut-design.md` | Stationed refinement of a twisted Sweep so Cut, Union and Intersect admit it, and the fine partner chord that admits chained twisted bore and window cuts. |
 | `agent-docs/spline-design.md` | Free-form kinds, exactness tiers, refusals, Tier A moments, work budget, proven brackets, and reach. |
+| `agent-docs/freeform-intersection-design.md` | Certified fitted intersection edges and trimmed surfaces, bounds, and STEP and body-wire delivery. |
 | `agent-docs/loft-design.md` | `Loft` pairing, refusals, results, consumers, chains, mass properties, wall-crossing audit, and `LoftFromPoint` (§20). |
 | `agent-docs/loft-sections-design.md` | Smooth-section loft classes, held meshes and proofs. |
 | `agent-docs/loft-face-sections-design.md` | Source-cap nine-section loft, cap correspondence, embedding, occupied-volume proof and two-cone continuation. |
