@@ -186,6 +186,80 @@ func (m Member) pieceDistSq(U intervaljet.Interval, at ivec) (intervaljet.Interv
 	return intervaljet.Interval{Lo: max(nat.Lo, mv.Lo), Hi: min(nat.Hi, mv.Hi)}, true
 }
 
+// ClearOfSeam reports whether, over [u0.Lo, u1.Hi], every ball of the canal member stays outside the sphere (centre,
+// radius), where the member's cylinder axis passes within gap of centre (a circle seam, D1.4; the callers' circleSeam
+// proves it passes exactly through, and the proof does not use the cylinder's radius). Every ball centre c lies R_c′ from the cylinder's axis, so its distance from the axis line
+// through centre is at least R_c′ − gap, and |c − centre|² ≥ (R_c′ − gap)² + a² with a = â·(c − centre) the axial
+// coordinate. On each piece it encloses a(u) by the intersection of the natural enclosure of makeBase and the
+// mean-value form (as pieceDistSq), and proves (R_c′ − gap)² + min a² − (radius + r)² > 0, where min a² is the lower end
+// of the enclosure of a² (zero when the enclosure of a holds 0, so such a piece is undecided unless (R_c′ − gap)²
+// alone clears). Pieces as ClearOf: 16, doubled to 256 while undecided. A non-canal member returns false.
+//
+// ClearOf's quadratic margin is d² at a seam end, d the arc from the seam's wall contact to the corner's pole. Here the
+// margin is linear in |a|, so a canal whose balls pass the pole closely is proven where ClearOf's enclosure of the
+// squared distance is too wide.
+func (m Member) ClearOfSeam(centre r3.Vec, radius, gap float64, u0, u1 intervaljet.Interval) bool {
+	r := u0.Hull(u1)
+	if !r.FiniteOrdered() || !finiteVec(centre) || !(radius >= 0) || !(gap >= 0) {
+		return false
+	}
+	// Only a canal member has R_c′ > 0 (rcp is zero on a ring or plane member), so this also returns false for any
+	// other member.
+	perp := m.rcp.Sub(intervaljet.Point(gap))
+	if !(perp.Lo > 0) {
+		return false
+	}
+	// room is (R_c′ − gap)² − (radius + r)², the margin before the axial term.
+	room := perp.Sq().Sub(intervaljet.Point(radius).Add(m.r).Sq())
+	at := ipt(centre)
+	for n := clearPiecesFirst; n <= clearPiecesLast; n *= 2 {
+		allClear := true
+		for i := range n {
+			a, ok := m.pieceAxial(pieceOf(r, i, n), at)
+			if !ok || !(room.Add(a.Sq()).Lo > 0) {
+				allClear = false
+				break
+			}
+		}
+		if allClear {
+			return true
+		}
+	}
+	return false
+}
+
+// pieceAxial encloses a(u) = â·(c(u) − at) over the station piece U: the intersection of the natural enclosure of
+// makeBase and the mean-value form a(m) + a′(U)·(U − m), as pieceDistSq. ok is false when the piece's base cannot be
+// enclosed.
+func (m Member) pieceAxial(U intervaljet.Interval, at ivec) (intervaljet.Interval, bool) {
+	b, ok := m.makeBase(U)
+	if !ok {
+		return intervaljet.Interval{}, false
+	}
+	var nat, da intervaljet.Interval
+	for k := range 3 {
+		nat = nat.Add(m.axis[k].Mul(b.centre[k].V.Sub(at[k])))
+		da = da.Add(m.axis[k].Mul(b.centre[k].A))
+	}
+	mid := 0.5*U.Lo + 0.5*U.Hi
+	if !(U.Lo <= mid && mid <= U.Hi) {
+		return nat, true
+	}
+	bm, ok := m.makeBase(intervaljet.Point(mid))
+	if !ok {
+		return nat, true
+	}
+	var am intervaljet.Interval
+	for k := range 3 {
+		am = am.Add(m.axis[k].Mul(bm.centre[k].V.Sub(at[k])))
+	}
+	mv := am.Add(da.Mul(U.Sub(intervaljet.Point(mid))))
+	if !mv.FiniteOrdered() {
+		return nat, true
+	}
+	return intervaljet.Interval{Lo: max(nat.Lo, mv.Lo), Hi: min(nat.Hi, mv.Hi)}, true
+}
+
 // capStrips is the number of strips of CapBuried's chart over u = tan(t/2) ∈ [0, 1], and capSlices the λ cells of a
 // strip.
 const (
