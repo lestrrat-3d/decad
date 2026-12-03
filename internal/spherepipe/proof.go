@@ -563,17 +563,29 @@ func cellChord(aa, ab, bb [3]float64, h, k float64) float64 {
 // maxSplit is the finest split per side of a cell, and rowSplit the extra
 // split along t (saddlecanal's).
 const (
-	maxSplit = 8
-	rowSplit = 2
+	splitLevels = 4
+	maxSplit    = 1 << (splitLevels - 1)
+	rowSplit    = 2
 )
 
-// proveRange proves the cell [a, b] × [t0, t1], splitting it q × rowSplit·q
-// for q = 1, 2, … maxSplit until every test passes with the chain's sign.
-func (m Member) proveRange(a, b, t0, t1 float64, want int) (cellResult, bool) {
+// stationRange keeps one member's bases for [lo, hi] across rows. The worker
+// for this station owns the cache. Each split level depends only on the station.
+type stationRange struct {
+	lo, hi float64
+	bases  [splitLevels][]subBase
+}
+
+// proveRange proves the cell [station.lo, station.hi] × [t0, t1], splitting it
+// q × rowSplit·q for q = 1, 2, … maxSplit until every test passes with the chain's sign.
+func (m Member) proveRange(station *stationRange, t0, t1 float64, want int) (cellResult, bool) {
 	var res cellResult
 	ok := false
-	for q := 1; q <= maxSplit; q *= 2 {
-		res, ok = m.proveCell(m.subBases(a, b, q), t0, t1, rowSplit*q, want)
+	for level := range station.bases {
+		q := 1 << level
+		if station.bases[level] == nil {
+			station.bases[level] = m.subBases(station.lo, station.hi, q)
+		}
+		res, ok = m.proveCell(station.bases[level], t0, t1, rowSplit*q, want)
 		if ok && res.failed == 0 && res.sign != 0 {
 			break
 		}
@@ -732,22 +744,13 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 	// The chain's sign comes from the first cell when the caller has none.
 	if want == 0 {
 		a, b := outer(0)
-		res, ok := m.proveRange(a, b, rows[0], rows[1], 0)
+		res, ok := m.proveRange(&stationRange{lo: a, hi: b}, rows[0], rows[1], 0)
 		if !ok || res.failed != 0 {
 			return Proof{}, false, m.cellError(0, res.failed, ok)
 		}
 		want = res.sign
 	}
 	cells := make([]cellResult, n*mr)
-	test := func(k, j int) error {
-		a, b := outer(k)
-		res, ok := m.proveRange(a, b, rows[j], rows[j+1], want)
-		if !ok || res.failed != 0 {
-			return m.cellError(k, res.failed, ok)
-		}
-		cells[k*mr+j] = res
-		return nil
-	}
 	// Every row gap of station cell k reads the same sub-bases; only the
 	// worker on k touches index k.
 	outerBases, innerBases := make([][]subBase, n), make([][]subBase, n)
@@ -777,15 +780,25 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 		}
 		return nil
 	}
-	each := func(fn func(k, j int) error) error {
-		_, err := orderedwork.Each(n, orderedwork.EachWorkers(n, 64), 8, ctx.Err, func(k int) error {
-			for j := range mr {
-				if err := fn(k, j); err != nil {
+	testStation := func(k int, withArea bool) error {
+		a, b := outer(k)
+		station := stationRange{lo: a, hi: b}
+		for j := range mr {
+			res, ok := m.proveRange(&station, rows[j], rows[j+1], want)
+			if !ok || res.failed != 0 {
+				return m.cellError(k, res.failed, ok)
+			}
+			cells[k*mr+j] = res
+			if withArea {
+				if err := area(k, j); err != nil {
 					return err
 				}
 			}
-			return nil
-		})
+		}
+		return nil
+	}
+	each := func(fn func(k int) error) error {
+		_, err := orderedwork.Each(n, orderedwork.EachWorkers(n, 64), 8, ctx.Err, fn)
 		if err == nil {
 			err = ctx.Err()
 		}
@@ -794,16 +807,11 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 	// Every cell's tests first, then its areas. A failed test makes the
 	// combined pass report what a cell-by-cell reading reports first: the
 	// lowest cell's first failure, its tests and area row by row.
-	if err := each(test); err != nil {
+	if err := each(func(k int) error { return testStation(k, false) }); err != nil {
 		if ctx.Err() != nil {
 			return Proof{}, false, ctx.Err()
 		}
-		if err := each(func(k, j int) error {
-			if err := test(k, j); err != nil {
-				return err
-			}
-			return area(k, j)
-		}); err != nil {
+		if err := each(func(k int) error { return testStation(k, true) }); err != nil {
 			return Proof{}, false, err
 		}
 		return Proof{}, false, err
@@ -825,7 +833,14 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 			return p, false, nil
 		}
 	}
-	if err := each(area); err != nil {
+	if err := each(func(k int) error {
+		for j := range mr {
+			if err := area(k, j); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
 		return Proof{}, false, err
 	}
 	for i, res := range cells {
@@ -874,7 +889,7 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 func (m Member) proveEnd(end *EndColumn, rows []float64, k, want int, p *Proof) error {
 	for j := range len(rows) - 1 {
 		lo, hi := end.span(j)
-		res, ok := m.proveRange(lo, hi, rows[j], rows[j+1], want)
+		res, ok := m.proveRange(&stationRange{lo: lo, hi: hi}, rows[j], rows[j+1], want)
 		if !ok || res.failed != 0 {
 			return m.cellError(k, res.failed, ok)
 		}
