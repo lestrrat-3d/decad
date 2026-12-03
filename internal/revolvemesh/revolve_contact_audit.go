@@ -199,21 +199,13 @@ func BoxGapExceeds(a, b [2]r3.Vec, margin float64) bool {
 		gap(a[1].Z, b[0].Z) || gap(b[1].Z, a[0].Z)
 }
 
-// RequireRevolveFacetAreas proves agent-docs/tessellation-design.md §1's positive-area
-// row over the whole mesh and returns the audit triangles it built on the way.
+// RequireRevolveFacetAreas checks each facet against the displacement delta
+// and retains the audit triangles for the contact check. The returned slice
+// is parallel to tris. Delta is the combined displacement deltaC + deltaR.
 //
-// It stands OUTSIDE RevolveContactAudit, and runs at every verification level,
-// because the two answer different questions at different costs. Positive area
-// is per FACET and linear; a zero-area facet has no normal, so a renderer, the
-// exporter's own facet normals and the boolean all need it. Contact is per
-// facet PAIR and quadratic, and it is what a caller who only wants to draw the
-// mesh declines. Folding the first into the second would silently drop §1's
-// positive-area row from every mesh built below VerifyBoundary.
-//
-// The returned slice is parallel to tris, so RevolveContactAudit consumes it
-// rather than walking the facets a second time. delta is the combined
-// coordinate displacement deltaC + deltaR, as the audit's own doc comment
-// derives it.
+// The positive-area proof runs at every verification level under
+// agent-docs/tessellation-design.md §1. Revolve uses CheckRevolveFacetAreas
+// for its VerifyNone area check.
 func RequireRevolveFacetAreas(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, delta float64) ([]RevolveAuditTri, error) {
 	return requireRevolveFacetAreas(budget, verts, tris, delta, true)
 }
