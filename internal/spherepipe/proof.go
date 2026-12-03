@@ -157,17 +157,26 @@ func (m Member) read(f, w intervaljet.JVec) (readings, bool) {
 	pb := x.Grad().Mul(y.DB()).Sub(y.Grad().Mul(x.DB()))
 	// G = (|F − S| − R_s) − dist_wall; its partials are those of
 	// |F − S| − n̂·F on a plane wall and of |F − S| − |(F − F0)⊥| on a
-	// cylinder, whose radial part is (X, Y) about F0.
+	// cylinder, whose radial part is (X, Y) about F0, and of |F − S| − |F − C2| on a sphere wall.
 	dBase, ok := toS.Dot(toS).Sqrt()
 	if !ok {
 		return readings{}, false
 	}
 	var dWall intervaljet.Jet
-	if m.kind == CylinderWall {
+	switch m.kind {
+	case CylinderWall:
 		if dWall, ok = x.Mul(x).Add(y.Mul(y)).Sqrt(); !ok {
 			return readings{}, false
 		}
-	} else {
+	case SphereWall:
+		var toC intervaljet.JVec // F − C2
+		for i := range 3 {
+			toC[i] = f[i].Sub(jconst(m.wallCentre[i]))
+		}
+		if dWall, ok = toC.Dot(toC).Sqrt(); !ok {
+			return readings{}, false
+		}
+	default:
 		for i := range 3 {
 			dWall = dWall.Add(f[i].Scale(m.axis[i]))
 		}
@@ -222,11 +231,20 @@ func (m Member) readMid(f, w intervaljet.JVec1) (readings, bool) {
 		return readings{}, false
 	}
 	var dWall intervaljet.Jet1
-	if m.kind == CylinderWall {
+	switch m.kind {
+	case CylinderWall:
 		if dWall, ok = x.Mul(x).Add(y.Mul(y)).Sqrt(); !ok {
 			return readings{}, false
 		}
-	} else {
+	case SphereWall:
+		var toC intervaljet.JVec1 // F − C2
+		for i := range 3 {
+			toC[i] = f[i].Sub(intervaljet.Jet1Const(m.wallCentre[i]))
+		}
+		if dWall, ok = toC.Dot(toC).Sqrt(); !ok {
+			return readings{}, false
+		}
+	default:
 		for i := range 3 {
 			dWall = dWall.Add(f[i].Scale(m.axis[i]))
 		}
@@ -256,7 +274,7 @@ func (m Member) readMid(f, w intervaljet.JVec1) (readings, bool) {
 
 // readDensity is read's density with read's ok, for a reader of the density
 // alone: the density by read's operations, and read's other square roots,
-// |F − S| and on a cylinder |(X, Y)|, tested on their values, which alone
+// |F − S|, on a cylinder |(X, Y)| and on a sphere wall |F − C2|, tested on their values, which alone
 // decide Jet.Sqrt's ok.
 func (m Member) readDensity(f intervaljet.JVec) (intervaljet.Grad, bool) {
 	var fu, ft [3]intervaljet.Grad
@@ -268,13 +286,22 @@ func (m Member) readDensity(f intervaljet.JVec) (intervaljet.Grad, bool) {
 	if _, ok := sqrtValue(dotValue(toS, toS)); !ok {
 		return intervaljet.Grad{}, false
 	}
-	if m.kind == CylinderWall {
+	switch m.kind {
+	case CylinderWall:
 		var x, y intervaljet.Interval
 		for i := range 3 {
 			d := f[i].V.Sub(m.origin[i])
 			x, y = x.Add(d.Mul(m.e1[i])), y.Add(d.Mul(m.e2[i]))
 		}
 		if _, ok := sqrtValue(x.Mul(x).Add(y.Mul(y))); !ok {
+			return intervaljet.Grad{}, false
+		}
+	case SphereWall:
+		var toC [3]intervaljet.Interval
+		for i := range 3 {
+			toC[i] = f[i].V.Sub(m.wallCentre[i])
+		}
+		if _, ok := sqrtValue(dotValue(toC, toC)); !ok {
 			return intervaljet.Grad{}, false
 		}
 	}
@@ -309,13 +336,22 @@ func (m Member) readMidDensity(f intervaljet.JVec1) (intervaljet.Interval, bool)
 	if _, ok := sqrtValue(dotValue(toS, toS)); !ok {
 		return intervaljet.Interval{}, false
 	}
-	if m.kind == CylinderWall {
+	switch m.kind {
+	case CylinderWall:
 		var x, y intervaljet.Interval
 		for i := range 3 {
 			d := f[i].V.Sub(m.origin[i])
 			x, y = x.Add(d.Mul(m.e1[i])), y.Add(d.Mul(m.e2[i]))
 		}
 		if _, ok := sqrtValue(x.Mul(x).Add(y.Mul(y))); !ok {
+			return intervaljet.Interval{}, false
+		}
+	case SphereWall:
+		var toC [3]intervaljet.Interval
+		for i := range 3 {
+			toC[i] = f[i].V.Sub(m.wallCentre[i])
+		}
+		if _, ok := sqrtValue(dotValue(toC, toC)); !ok {
 			return intervaljet.Interval{}, false
 		}
 	}

@@ -61,6 +61,10 @@ func (m Member) makeBase0(U intervaljet.Interval) (pipeBase0, bool) {
 	} else {
 		for i := range 3 {
 			toC[i] = m.axis[i].Mul(m.hc).Add(v[i].Mul(m.rhoC))
+			if m.kind == SphereWall {
+				b.a2[i] = m.axis[i].Mul(m.dist).Sub(toC[i]).Mul(m.invRho2)
+				continue
+			}
 			b.a2[i] = m.axis[i].Neg()
 		}
 	}
@@ -154,6 +158,10 @@ func (m Member) makeBase1(U intervaljet.Interval) (pipeBase1, bool) {
 	} else {
 		for i := range 3 {
 			toC[i] = intervaljet.Jet1Const(m.axis[i].Mul(m.hc)).Add(v[i].Scale(m.rhoC))
+			if m.kind == SphereWall {
+				b.a2[i] = intervaljet.Jet1Const(m.axis[i].Mul(m.dist)).Sub(toC[i]).Scale(m.invRho2)
+				continue
+			}
 			b.a2[i] = intervaljet.Jet1Const(m.axis[i].Neg())
 		}
 	}
