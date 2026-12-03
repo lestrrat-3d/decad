@@ -145,12 +145,13 @@ func coverOfWithBounds(other *BoolMesh, partners []int, p proof.Xpt, twin func(m
 				continue
 			}
 		}
-		if !PointOnTri(p, xt, nb) {
+		sides, inside := pointOnTriSides(p, xt, nb)
+		if !inside {
 			continue
 		}
 		for k := range 3 {
 			a, b := xt[k], xt[(k+1)%3]
-			if PlaneSide(a, b, p, nb) != 0 || !PointOnSegment3D(a, b, p) {
+			if sides[k] != 0 || !PointOnSegment3D(a, b, p) {
 				continue
 			}
 			boundary, err := patchBoundaryEdgeBy(other, j, k, twin)
