@@ -200,28 +200,3 @@ func (s RationalSpan) DerivativeBounds(ctx context.Context, work *FreeformWork) 
 	}
 	return bounds, nil
 }
-
-// LengthBounds brackets the span's length by its endpoint distance and the
-// maximum speed over the unit interval. The ends are rounded outward.
-func (s RationalSpan) LengthBounds(ctx context.Context, work *FreeformWork) (proofbound.RatInterval, error) {
-	if err := s.charge(ctx, work, 36); err != nil {
-		return proofbound.RatInterval{}, err
-	}
-	derivative, err := s.DerivativeBounds(ctx, work)
-	if err != nil {
-		return proofbound.RatInterval{}, err
-	}
-	first := coordinates(&s.controls[0])
-	last := coordinates(&s.controls[len(s.controls)-1])
-	var chordSquared, speedSquared big.Rat
-	for axis, interval := range derivative {
-		delta := new(big.Rat).Sub(last[axis], first[axis])
-		chordSquared.Add(&chordSquared, delta.Mul(delta, delta))
-		speedSquared.Add(&speedSquared, proofbound.IntervalSquare(interval).Hi)
-	}
-	length, ok := proofbound.IntervalSqrt(proofbound.Interval(&chordSquared, &speedSquared))
-	if !ok {
-		return proofbound.RatInterval{}, fmt.Errorf("%w: rational span length exceeds the measurement range", decaderr.ErrUnsupported)
-	}
-	return length, nil
-}
