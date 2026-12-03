@@ -3251,9 +3251,6 @@
 14	0.01	TestFilletRefusals
 14	5.33	TestFilletRetainedRevolvePlaneWithCutRim
 14	0.00	TestFitSplineTerminalDedupRefusesUnclosedLoop
-14	6.10	TestFreeformCut
-14	5.39	TestFreeformCutSecondPose
-14	1.29	TestFreeformCutTangentFallsBack
 14	0.09	TestFreeformPrismTessellatesItsChordedWall
 14	8.09	TestHoleThreadBlindStopsAtTheLength
 14	35.36	TestIntersectPlacedSeat

@@ -34,7 +34,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolveshell"
-	"github.com/lestrrat-3d/decad/internal/spherecylcut"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
@@ -503,19 +502,6 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
-	}
-	if op == meshbool.OpCut && eval.Shift == nil {
-		graph, ok, err := spherecylcut.TryBuild(ctx, env, a, b, body)
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if err != nil && !errors.Is(err, decaderr.ErrUnsupported) {
-			return nil, hooks.AsBooleanError(op, err)
-		}
-		if ok {
-			graph.OperationWarnings = body.OperationWarnings
-			return graph, nil
-		}
 	}
 	return body, nil
 }

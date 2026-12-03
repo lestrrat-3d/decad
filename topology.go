@@ -204,22 +204,17 @@ type FilletMiter3 struct{}
 // NURBSCurve marks a free-form edge. Its control points remain private.
 type NURBSCurve struct{}
 
-// BoundedSplineCurve is a fitted intersection edge. Bound is the two-sided
-// displacement to the denoted intersection at matching parameters.
-type BoundedSplineCurve struct{ Bound units.Value }
-
 // FacetedCurve is a polygonal edge. Bound encloses the displacement from its
 // held chord chain to the curve it represents.
 type FacetedCurve struct{ Bound units.Value }
 
-func (Line3) curve()              {}
-func (Circle3) curve()            {}
-func (Arc3) curve()               {}
-func (Ellipse3) curve()           {}
-func (FilletMiter3) curve()       {}
-func (NURBSCurve) curve()         {}
-func (FacetedCurve) curve()       {}
-func (BoundedSplineCurve) curve() {}
+func (Line3) curve()        {}
+func (Circle3) curve()      {}
+func (Arc3) curve()         {}
+func (Ellipse3) curve()     {}
+func (FilletMiter3) curve() {}
+func (NURBSCurve) curve()   {}
+func (FacetedCurve) curve() {}
 
 func publicCurve(c surfacegeom.Curve) Curve {
 	if c == nil {
@@ -240,8 +235,6 @@ func publicCurve(c surfacegeom.Curve) Curve {
 		return NURBSCurve(v)
 	case surfacegeom.FacetedCurve:
 		return FacetedCurve(v)
-	case surfacegeom.BoundedSplineCurve:
-		return BoundedSplineCurve(v)
 	default:
 		return borrowedCurve{inner: c}
 	}

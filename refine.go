@@ -9,7 +9,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/revolveshell"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
-	"github.com/lestrrat-3d/decad/internal/spherecylcut"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -45,11 +44,7 @@ const refineWorkLimit = 1 << 28
 // rebuilds it with finer caps until its bound is at most maxBound. The result
 // has new vertices and readings and keeps the bound for later Unions and Cuts.
 //
-// A certified sphere–cylinder graph Cut can also refine its held mesh
-// through its own bounded chart. Its topology and denoted readings carry
-// through the refinement, and the certified mesh supplies later Booleans.
-//
-// // maxBound is a length: wrong kind is ErrUnitKind, non-finite ErrNotFinite,
+// maxBound is a length: wrong kind is ErrUnitKind, non-finite ErrNotFinite,
 // negative ErrNegativeMagnitude and zero ErrDegenerate. A nil context or body
 // is ErrDegenerate, returned by Do. A canceled context stops the certificate before the
 // document changes.
@@ -90,17 +85,6 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 	}
 	if source.Kind() != BodySolid {
 		return nil, fmt.Errorf(`%w: Refine needs a solid body`, ErrNotSolid)
-	}
-	if graph, ok := source.n.Payload.(spherecylcut.Record); ok {
-		ectx, err := d.evalContext(ctx)
-		if err != nil {
-			return nil, err
-		}
-		node, err := graph.Refine(ectx, envOf(documentNode(d), d.producerID(ectx)), target)
-		if err != nil {
-			return nil, err
-		}
-		return commitModifyResult(ctx, OperationRefine, source, bodyHandle(node))
 	}
 	fp, ok := source.n.Payload.(facetedPayload)
 	if !ok {

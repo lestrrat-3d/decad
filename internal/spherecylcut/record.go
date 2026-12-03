@@ -2,40 +2,47 @@ package spherecylcut
 
 import (
 	"context"
-	"math/big"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
-	"github.com/lestrrat-3d/decad/internal/measurement"
-	"github.com/lestrrat-3d/decad/internal/polynomial"
-	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/decad/internal/provenance"
-	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
-	"github.com/lestrrat-3d/decad/internal/topobuild"
+	"github.com/lestrrat-3d/r3"
 )
 
-// Record retains exact fitted charts alongside the authenticated graph they
-// approximate. All controls and source data are immutable.
+// Record holds the authenticated graph, its fitted charts and the native
+// certificates. It is immutable and independent of public Cut topology.
 type Record struct {
-	source    source
-	charts    charts
-	bound     float64
-	areas     faceAreas
-	lengths   [4]intervaljet.Interval
-	volume    measurement.Measurement
-	centroid  measurement.VecMeasurement
-	box       measurement.Box
-	upstream  [3][]provenance.Ref
-	mesh      freeform.PolarPatchMesh
-	grid      freeform.PolarPatchGrid
-	placement placement
+	source  source
+	charts  charts
+	degree  int
+	bound   float64
+	areas   faceAreas
+	lengths [4]intervaljet.Interval
+	mesh    Mesh
 }
 
-// prepare certifies the whole-disk graph and constructs its homogeneous charts
-// after the ordinary faceted operation has produced a comparison witness.
+// TryBuild certifies the native graph beside a completed faceted Cut. Its
+// arguments are the original Cut operands and the result of that same call.
+func TryBuild(ctx context.Context, cylinder, sphere, cut *topo.Body) (Record, bool, error) {
+	work := &freeform.FreeformWork{Limit: freeform.SpanWorkCeiling}
+	rec, ok, err := prepare(ctx, work, cylinder, sphere, cut)
+	if err != nil || !ok {
+		return Record{}, false, err
+	}
+	grid := freeform.PolarPatchGrid{Angular: 4, Radial: 3, Axial: 2}
+	chord := rec.source.intervals().radius.Hi
+	local, err := rec.tessellateLocal(ctx, work, chord, grid, maxMeshTriangles)
+	if err != nil {
+		return Record{}, false, err
+	}
+	rec.mesh, err = rec.meshInSourceFrame(ctx, local)
+	if err != nil {
+		return Record{}, false, err
+	}
+	return rec, true, nil
+}
+
 func prepare(ctx context.Context, work *freeform.FreeformWork, cylinder, sphere, cut *topo.Body) (Record, bool, error) {
 	witness, ok := cut.Payload.(facetedrecord.Payload)
 	if !ok {
@@ -65,88 +72,39 @@ func prepare(ctx context.Context, work *freeform.FreeformWork, cylinder, sphere,
 	if err != nil {
 		return Record{}, false, err
 	}
-	// The comparison proves the volume, centroid and extent for the same
-	// denoted Cut. Those readings need no allowance for a change of carrier.
 	return Record{
-		source: s, charts: charts, bound: fit.bound,
-		areas: areas, lengths: lengths, volume: cut.Volume, centroid: cut.Centroid, box: cut.Bounds,
-		upstream: sourceOrigins(s, cylinder, sphere),
+		source: s, charts: charts, degree: 2 * (len(fit.control) - 1), bound: fit.bound,
+		areas: areas, lengths: lengths,
 	}, true, nil
 }
 
-// TryBuild publishes a compact body only after certifying a mesh from its own charts.
-// The comparison witness remains the caller's fallback for refused trials.
-func TryBuild(ctx context.Context, env topo.Env, cylinder, sphere, witness *topo.Body) (*topo.Body, bool, error) {
-	work := &freeform.FreeformWork{Limit: freeform.SpanWorkCeiling}
-	rec, ok, err := prepare(ctx, work, cylinder, sphere, witness)
-	if err != nil || !ok {
-		return nil, false, err
-	}
-	rec.grid = freeform.PolarPatchGrid{Angular: 4, Radial: 3, Axial: 2}
-	chord := rec.source.intervals().radius.Hi
-	rec.mesh, err = rec.tessellateLocal(ctx, work, chord, rec.grid, maxMeshTriangles)
-	if err != nil {
-		return nil, false, err
-	}
-	body, err := rec.build(ctx, env, work)
-	if err != nil {
-		return nil, false, err
-	}
-	if _, err := rec.meshForBody(ctx, body, rec.mesh, rec.grid); err != nil {
-		return nil, false, err
-	}
-	return body, true, nil
+// Degree is the maximum degree in either parameter of the native charts.
+func (r Record) Degree() int { return r.degree }
+
+// Bound is the outward two-sided fit allowance in millimetres.
+func (r Record) Bound() float64 { return r.bound }
+
+// Charts returns the local cap, wall and shared rim nets in quarter order.
+func (r Record) Charts() (caps, walls [4]freeform.RationalPatch, rims [4]freeform.RationalSpan) {
+	return r.charts.caps, r.charts.walls, r.charts.rims
 }
 
-func sourceOrigins(s source, cylinder, sphere *topo.Body) [3][]provenance.Ref {
-	var origins [3][]provenance.Ref
-	floor := s.point([3]*big.Rat{new(big.Rat), new(big.Rat), s.bottom})
-	for _, f := range topobuild.Faces(cylinder) {
-		switch face := f.Surface.(type) {
-		case surfacegeom.Cylinder:
-			origins[wallFace] = slices.Clone(f.Origins)
-		case surfacegeom.Plane:
-			p := face.Frame.Origin()
-			for axis, sign := range [3]float64{s.axis[2].X, s.axis[2].Y, s.axis[2].Z} {
-				v := [3]float64{p.X, p.Y, p.Z}[axis]
-				if sign != 0 && polynomial.MustRatOf(v).Cmp(floor[axis]) == 0 {
-					origins[floorFace] = slices.Clone(f.Origins)
-				}
-			}
-		}
-	}
-	origins[capFace] = slices.Clone(topobuild.Faces(sphere)[0].Origins)
-	return origins
+// Frame returns the exact origin and signed axes of the native charts.
+func (r Record) Frame() (r3.Vec, [3]r3.Vec) {
+	origin, _ := exactPoint(r.source.origin)
+	return origin, r.source.axis
 }
 
-// MeshFloor is the bound of the checked mesh the ordinary Boolean operand
-// path restates. Tessellate can also prove a finer grid on request.
-func (r Record) MeshFloor() float64 { return r.mesh.Bound }
-
-// Refine checks a finer mesh and leaves it as the held Boolean operand.
-// The source chart, fit and exact measurements are the same.
-func (r Record) Refine(ctx context.Context, env topo.Env, target float64) (*topo.Body, error) {
-	work := &freeform.FreeformWork{Limit: freeform.SpanWorkCeiling}
-	if r.mesh.Bound > target {
-		grid := freeform.PolarPatchGrid{Angular: 4, Radial: 4, Axial: 2}
-		mesh, err := r.tessellateLocal(ctx, work, target, grid, maxMeshTriangles)
-		if err != nil {
-			return nil, err
-		}
-		r.mesh, r.grid = mesh, grid
-	}
-	body, err := r.build(ctx, env, work)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := r.meshForBody(ctx, body, r.mesh, r.grid); err != nil {
-		return nil, err
-	}
-	return body, nil
+// FaceAreas encloses the denoted cap, wall and floor areas in square millimetres.
+func (r Record) FaceAreas() [3]Reading {
+	return [3]Reading{r.areas.cap, r.areas.wall, r.areas.floor}
 }
 
-// FloorDiameter bounds the body diameter below using opposite points of its
-// denoted bottom disk. It gives Verify a tolerance scale for this payload.
-func (r Record) FloorDiameter() float64 {
-	return proofbound.RatFloatDown(new(big.Rat).Mul(r.source.radius, big.NewRat(2, 1)))
+// RimLengths encloses the exact intersection's quarter lengths in millimetres.
+func (r Record) RimLengths() [4]Reading {
+	var lengths [4]Reading
+	for i, rim := range r.lengths {
+		lengths[i] = readInterval(rim)
+	}
+	return lengths
 }

@@ -97,12 +97,6 @@ operand encloses no material. Every pair outside it takes the tessellated path,
 or — where an operand is a sheet, whose mesh proves no occupied volume —
 refuses at the call.
 
-An authenticated off-axis sphere cut at the end of a finite circular
-cylinder can keep the exact graph topology and fit its geometry with a
-certified displacement. The retained cap and wall carry analytic surface
-tags, and their four shared edges carry `BoundedSplineCurve`. See
-[Free-form intersection](freeform-intersection-design.md#3-first-operation--a-spherical-cut-at-the-end-of-a-cylinder).
-
 The tessellated path ends by rounding its exact vertices to float64, and a
 rounded mesh can fold through itself. The final repair first tries the float
 box of each exact point and then, within the document's gap tolerance, positions
@@ -651,8 +645,6 @@ type FilletMiter3 struct{ /* private */ }
 // NURBSCurve is a free-form edge's geometry, NURBSSurface's 1-D analog
 // (agent-docs/spline-design.md §7).
 type NURBSCurve struct{ /* private */ }
-// BoundedSplineCurve bounds the displacement of a fitted intersection edge.
-type BoundedSplineCurve struct{ Bound units.Value }
 // FacetedCurve is a boolean-built edge's chord chain, Faceted's 1-D analog.
 type FacetedCurve struct{ Bound units.Value }
 ```
@@ -691,11 +683,6 @@ alone does not imply a normal bound (`agent-docs/payload-verification-design.md`
 §5/§8), and no certificate details enter the public API.
 
 <!-- The NormalAt sentence is claim + pointer; the derivation lives in spline §7. -->
-
-A certified graph cut can keep an exact analytic carrier over a fitted
-trim. `BoundedSplineCurve.Bound` reports the two-sided distance of the held
-rim to the exact intersection. Length and area read the denoted graph.
-A reader requiring exact trim incidence checks the owning record.
 
 A `switch` on `Surface` MUST carry a `default` — vN adds variants.
 

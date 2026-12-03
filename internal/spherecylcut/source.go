@@ -97,7 +97,7 @@ func cylinderSource(body *topo.Body) (source, bool) {
 		return source{}, false
 	}
 	u, v := p.Frame.U(), p.Frame.V()
-	if !cardinal(u) || !cardinal(v) || !cardinal(u.Cross(v)) ||
+	if !cardinal(u) || !cardinal(v) ||
 		!proofbound.FiniteVec(r3.NewVec(circle.Center.U, circle.Center.V, 0)) {
 		return source{}, false
 	}

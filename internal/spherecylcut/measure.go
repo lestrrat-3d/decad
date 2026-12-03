@@ -105,15 +105,16 @@ func dyadicCell(i, count int) intervaljet.Interval {
 
 var errGraphMeasurement = fmt.Errorf("%w: could not enclose the spherical graph measurement", decaderr.ErrUnsupported)
 
-type areaReading struct{ value, bound float64 }
+// Reading encloses a denoted measurement within Bound of Value.
+type Reading struct{ Value, Bound float64 }
 
-type faceAreas struct{ cap, wall, floor areaReading }
+type faceAreas struct{ cap, wall, floor Reading }
 
 // faceAreas certifies the denoted geometry before the compact result can be
 // published. Each independent face uses a third of the comparison allowance.
 func (g graphIntervals) faceAreas(ctx context.Context, work *freeform.FreeformWork, allowance float64) (faceAreas, error) {
 	limit := intervaljet.Down(allowance / 3)
-	if !(limit > 0) || proofbound.IsNonFinite(limit) {
+	if !(limit > 0) || proofbound.IsNonFinite(allowance) {
 		return faceAreas{}, errGraphMeasurement
 	}
 	pi := intervaljet.Interval{
@@ -125,7 +126,7 @@ func (g graphIntervals) faceAreas(ctx context.Context, work *freeform.FreeformWo
 		return faceAreas{}, errGraphMeasurement
 	}
 
-	var capArea, wallArea areaReading
+	var capArea, wallArea Reading
 	for cells := 4; cells <= 512 && (!capArea.within(limit) || !wallArea.within(limit)); cells *= 2 {
 		if !capArea.within(limit) {
 			iv, err := g.integrateCap(ctx, work, cells)
@@ -198,12 +199,12 @@ func (g graphIntervals) integrateWall(ctx context.Context, work *freeform.Freefo
 	return sum, nil
 }
 
-func readInterval(iv intervaljet.Interval) areaReading {
+func readInterval(iv intervaljet.Interval) Reading {
 	mid := iv.Lo/2 + iv.Hi/2
 	width := max(intervaljet.Up(mid-iv.Lo), intervaljet.Up(iv.Hi-mid))
-	return areaReading{value: mid, bound: width}
+	return Reading{Value: mid, Bound: width}
 }
 
-func (r areaReading) within(limit float64) bool {
-	return r.value > 0 && r.bound > 0 && r.bound <= limit && !proofbound.IsNonFinite(r.value)
+func (r Reading) within(limit float64) bool {
+	return r.Value > 0 && r.Bound > 0 && r.Bound <= limit && !proofbound.IsNonFinite(r.Value)
 }

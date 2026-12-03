@@ -191,10 +191,11 @@ reprove the fit. Digests use the canonical record rather than cached mesh order.
 
 ### 3.1 Exact input class and topology
 
-Use an authenticated straight, circular, finite cylinder and a complete
-sphere with exact parameters in a common cylinder frame. Start with exact
-axis frames and representable translations. Extend placement only through the
-existing exact transform and denotation contracts. Let the cylinder disk
+Use an authenticated whole straight circular cylinder and a complete
+sphere with exact parameters in a common cylinder frame. The internal
+producer admits exact cardinal cylinder frames and exactly representable
+chart origins. Transfer of a rounded mesh to world coordinates also
+requires every mapped vertex to be exactly representable. Let the cylinder disk
 have radius `r`, its axial interval `[z0,z1]`, and the sphere center be
 `(cx,cy,cz)` with radius `R`. Write `d = hypot(cx,cy)` and use exact comparisons
 or enclosures to prove `0 < d`, `z0 < cz-R` and
@@ -359,19 +360,12 @@ classes, with their actual producer and receiver integration checks.
 
 ### 4.1 Mesh and downstream readers
 
-`tessdispatch` reads the compact payload through an internal adapter. Budget
-the requested chord after charging the applicable held displacement and mesh
-rounding. Use ordered subdivision over the shared rim for both incident faces.
-Certify matched interior triangle cells against the analytic chart or spline
-net and its trim. Requests at or below a nonzero floor can succeed only if
-the producer reproves a sufficiently tighter approximation. An unresolved
-mesh, an uncertified hole or exhausted allocation budget returns the existing
-tessellation sentinel for that failure. `VerifyBoundary` must establish a
-closed embedded mesh with source faces. `VerifyAll` additionally charges
-surface area and occupied-volume proof. A later `Cut`, `Union` or `Intersect`
-may use the certified refined mesh through the general mesh path once its
-required occupied-volume certificate exists. A compact result by itself
-grants no analytic admission to another route.
+The internal producer budgets the requested chord after charging the fit
+displacement and mesh rounding. It certifies matched triangle cells against
+the fitted charts, then checks that the mesh is closed and outward. Successful
+meshes carry surface-area and occupied-volume allowances. Requests at or below
+a nonzero fit floor require a tighter approximation. An unresolved mesh or
+exhausted work or triangle allowance refuses the native request.
 
 For the four polar cap and wall charts, verify the homogeneous control
 identities for radial affine projection, radial constant weights and the
@@ -411,12 +405,6 @@ the same wall vertices and the bottom projection of the cap pole. Its
 displacement bound follows by radial interpolation between the rounded
 center and the wall's lower boundary, charging the larger of their bounds.
 
-The graph payload holds one certified polar mesh. The ordinary Boolean
-mesh path restates this mesh at its measured floor and consumes its
-occupied-volume certificate. `Refine` can select a finer proved grid
-and carry that mesh as the next Boolean operand. Direct tessellation
-may also request a finer grid within the work and triangle limits.
-
 For the occupied-volume allowance, write `δ` for the full displacement
 of the certified polar mesh and `L` for the exact graph's Lipschitz
 bound over the disk. The matched rims enclose the same winding outside
@@ -430,12 +418,30 @@ difference without using signed-volume cancellation.
 The source provides exact chart derivatives for the rim speed and exact
 area densities for the cap and wall. The cap's graph density simplifies
 to `R/sqrt(g)` from the identity `g+(x-cx)²+(y-cy)²=R²`. Interval
-quadrature encloses those readings. `Face.NormalAt` reads the exact
-carrier. The comparison proves the same denoted Cut's volume and
-centroid. The bottom disk's diameter gives Verify its tolerance scale.
-An orientation-preserving cardinal placement rechecks representability
-of the carriers and the exact transfer of the rounded mesh embedding.
-The payload refuses other placements when it cannot carry the proofs.
+quadrature encloses those readings.
+
+#### Internal landing and later publication
+
+Task 4 keeps public `Cut` on the faceted route. The internal
+`spherecylcut.TryBuild` seam takes the original operands and their completed
+faceted `Cut` result. The comparison's mesh and area bounds cap the native
+fit and area allowances. The record independently certifies the native fit,
+rim lengths, face areas and mesh. Volume, centroid and box readings belong
+to the faceted body.
+
+Task 6 attaches the native record privately to the same public faceted body.
+Compact STEP is the first reader to use the attachment and certifies its fit
+and file rounding against the exact denotation. Existing readers and public
+face and edge handles keep the faceted proof. A placement, copy or Boolean
+that cannot reestablish the attachment keeps the faceted result. Before
+choosing an eager build in `Cut` or a lazy build at export, measure the
+baseline's added latency and memory.
+
+A reader can adopt a native reading when its certificate is at least as
+strong for every input the reader accepts. Test the comparison against a
+real faceted `Cut`. Native public rim edges require parity across the existing
+readers before replacing topology. A native `Refine` or a later Boolean using
+native mesh evidence has the same requirement.
 
 The viewer consumes `bodywire.ReadSTEP` or `bodywire.Read` and tessellates at
 its own chord. Preserve stable source face and edge identities and generate
@@ -555,15 +561,16 @@ for default sending. Older receivers reject the new magic at the header.
 ## 5. Public contract and refusals
 
 The bounded design is feasible within Decad's proof model. The first graph
-class supplies a constructive, exact topology proof. It requires changing
-documented reach and result types before the compact payload ships.
+class supplies a constructive, exact topology proof. Task 4 uses it through
+the internal seam in §4.1. A future change to public topology or readings
+requires the corresponding contract amendment.
 [`api-design.md`](api-design.md) §2.1 documents the tessellated fallback and
 §6.1 attaches exact construction to analytic geometry variants.
 [`spline-design.md`](spline-design.md) §7 reserves the existing NURBS markers
 for exact source-derived geometry.
 
-- The owner approved `type BoundedSplineCurve struct { Bound units.Value }`
-  as a sealed `Curve` variant. `Bound` holds the outward upper length of
+- After native topology meets the parity requirement in §4.1, the approved
+  `type BoundedSplineCurve struct { Bound units.Value }` can become a sealed `Curve` variant. `Bound` holds the outward upper length of
   the two-sided, parameter-matched distance between the held edge and
   the exact sphere–cylinder intersection on the same quarter. It includes
   control rounding if the native evaluator stores rounded controls. Mesh
@@ -575,7 +582,7 @@ for exact source-derived geometry.
   rim length by integrating the certified speed of the exact graph chart.
   It returns `ErrUnsupported` if the enclosure cannot be proved within
   the work limit. The fitted spline's positional bound alone proves no length.
-- The cap deliberately reports `Sphere` as the exact source carrier over
+- If native topology meets the parity requirement, its cap reports `Sphere` as the exact source carrier over
   its bounded, nonfaceted fitted chart. The wall reports `Cylinder` and
   has a bounded trim. Native area and length refer to the denoted patches.
   Readers needing exact trims or exact incidence must check the private
@@ -730,29 +737,22 @@ must survive the weld. Owner release for implementation is separate.
   baseline stays under 10,000 triangles at 0.025 mm and the named tests
   take under 12 s on the Linux CI runner.
 
-### Task 4. Hold and tessellate the graph solid (F2, 5–10 working days)
+### Task 4. Certify and tessellate the graph internally (F2, 5–10 working days)
 
 - **Depends on** Tasks 2–3.
-- **Files** `internal/spherecylcut/{source,fit,record,tessellate}.go`,
-  `internal/booleandispatch/dispatch.go`, `internal/booleaneval/eval_mesh.go`,
-  `internal/tessdispatch/dispatch.go`, `internal/topo/payload.go`,
-  `internal/surfacegeom/geometry.go`, `internal/surfaceplace/placement.go`, `topology.go`,
-  the §5 native owner passages, and private `internal/spherecylcut/fit_test.go`
-  and `apitest/freeform_cut_test.go` with the private pin and apitest manifest.
-  Add the internal-features layout row and regenerate the lookup index.
-- Publish only after the authenticated producer and comparison faceted witness
-  both succeed. Use the immutable record in `Tessellate`, `Verify`, mass
-  readers and an ordinary subsequent mesh Boolean. Populate the cap and
-  wall area records by §3.3's certified quadrature. Placement maps the private
-  controls and source chart and charges the existing rounding allowance or
-  refuses when the certificate cannot be reestablished.
-- **Done when** `go test -race -run '^TestFreeformCut' ./apitest`
-  asserts four shared bounded rim edges, degree at most 24 and `Bound` at
-  most 0.0001 mm on the baseline. The second pose, tangent rejection, signed
-  volume bounds, both curved face area bounds, refinement and a later Boolean
-  pass in under 15 s combined
-  on the Linux CI runner. The private test checks derivative, limit and
-  exhausted-fit-budget outcomes.
+- **Files** `internal/spherecylcut/`, the internal-features layout row,
+  lookup index, private `internal/spherecylcut/` proof tests and the root
+  integration tests with their private pin and race manifest.
+- Pass operands made through the public builders and the real public `Cut`
+  result to the seam in §4.1. Keep the public faceted payload, digest, topology
+  and readings on both the baseline and a second pose. Check independently
+  varied poses and strict admission, fit, chart, measurement and mesh guards
+  with focused fixtures.
+- **Done when** `go test -race -run '^TestFreeformCut' .` certifies and
+  tessellates the native record from the real baseline, with degree at most
+  24 and fit bound at most 0.0001 mm. The named tests take under 15 s combined
+  on the Linux CI runner. Run at most two real `Cut` witnesses and keep the
+  tests out of shard 14. Use CI job log timings for acceptance.
 
 ### Task 5. Prove compact STEP codec feasibility (F3a, 5–10 working days)
 
@@ -761,7 +761,8 @@ must survive the weld. Owner release for implementation is separate.
   `internal/stepbrep/{spline,spline_trim}.go`, `internal/stepbrep/{brep,topology,classify}.go`,
   `bodywire/topology.go`, the STEP import contract, private
   `internal/stepbrep/spline_test.go`, and the private pin.
-- Exercise an actual native `Cut` payload through the compact planner and
+- Use the §4.1 seam with the public operands and completed public `Cut`.
+  Exercise the resulting native record through the compact planner and
   real STEP codec without default writer dispatch. Certify the exact decimal
   incidence and all operand trim charts. A codec prerequisite failure stops
   expansion before changes outside Decad.
@@ -782,6 +783,14 @@ must survive the weld. Owner release for implementation is separate.
 - **Files** `export/{step,step_items,step_spline}.go`, `reader_install.go`,
   the STEP export and missing-features passages, private
   `apitest/freeform_cut_step_test.go`, the private pin and apitest manifest.
+- Keep the faceted result primary and attach the native record privately.
+  Measure the added baseline latency and memory before deciding when to build it.
+  Check parity with main for mass properties, fine meshes and exports, placement
+  and copy, later Boolean bounds, and point location. A failed attachment or
+  revalidation leaves the faceted result usable.
+- Public shared rim edges, native refinement, and a subsequent Boolean using
+  the native certificates require the reader parity in §4.1. Test each against
+  the original faceted result before switching a reader.
 - **Done when** `go test -race -run '^TestFreeformCutSTEP' ./apitest` runs
   the real `Cut`, `export.STEP`, and `bodywire.ReadSTEP` at 0.05 mm. The
   file is at most 350,000 bytes at degree at most 25, with nine faces,

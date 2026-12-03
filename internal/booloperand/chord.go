@@ -20,7 +20,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolvetess"
-	"github.com/lestrrat-3d/decad/internal/spherecylcut"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/sweepmitre"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -39,8 +38,6 @@ func HeldFloor(b *topo.Body) (float64, bool) {
 	switch p := b.Payload.(type) {
 	case facetedrecord.Payload:
 		return p.MeshBound, true
-	case spherecylcut.Record:
-		return p.MeshFloor(), true
 	case sweepmitre.Payload:
 		return p.Delta, true
 	case coilshell.Payload:
@@ -135,8 +132,6 @@ func heldPrimitiveFloor(payload topo.Payload) float64 {
 			return p.MeshBound
 		}
 		return 0
-	case spherecylcut.Record:
-		return p.MeshFloor()
 	case coilshell.Payload:
 		return p.Delta
 	case sweepmitre.Payload:

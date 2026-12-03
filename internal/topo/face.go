@@ -166,8 +166,6 @@ type Face struct {
 	// Surface is the face's tagged geometry in its internal variant. Root
 	// Face.Surface converts it to the public variant with publicSurface.
 	Surface surfacegeom.Surface
-	// BoundedTrim marks an exact carrier with a certified fitted trim.
-	BoundedTrim bool
 	// CapRecord is the plane this planar face denotes, nil where the producer
 	// states none. A ToFace stop reads it; a face without it is not a stop.
 	CapRecord *CapRecord

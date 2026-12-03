@@ -71,7 +71,6 @@ configuration option.
 | `decad.Arc3` | struct | Center, axis and radius, swept counter-clockwise from start to end. | `Edge.Curve` |
 | `decad.Ellipse3` | struct | Center, axis, major direction and semi-axes. | `Edge.Curve` |
 | `decad.NURBSCurve` | struct | Marks a free-form edge. The control points are private. | `Edge.Curve` |
-| `decad.BoundedSplineCurve` | struct | A fitted intersection edge with a displacement bound. | `Edge.Curve` |
 | `decad.FacetedCurve` | struct | A polygonal edge, with a bound on its displacement from the true curve. | `Edge.Curve` |
 | `decad.FilletMiter3` | struct | The intersection edge of two analytic fillet patches. | `Edge.Curve` |
 | `decad.Mesh` | struct | Triangles as positions and index triples, with a chord bound. | `Body.Tessellate` |
@@ -462,8 +461,8 @@ switch needs a default case.
 | `decad.Faceted` | A polygonal face. `Bound` limits how far its polygons sit from the surface they stand for. |
 
 `Surface.Kind` returns the matching `decad.SurfaceKind`, such as `decad.KindPlane` or `decad.KindFaceted`.
-Edge curves are `decad.Line3`, `decad.Circle3`, `decad.Arc3`, `decad.Ellipse3`, `decad.NURBSCurve`,
-`decad.BoundedSplineCurve` and `decad.FacetedCurve`.
+Edge curves are `decad.Line3`, `decad.Circle3`, `decad.Arc3`, `decad.Ellipse3`, `decad.NURBSCurve` and
+`decad.FacetedCurve`.
 On a mesh Boolean result, the edge where two retained spheres cross is a `decad.Circle3`, or a `decad.Arc3` when open,
 so `decad.Circular` selects it. A selection of `decad.EndpointAt(p)` with `decad.Circular()` can therefore match such an
 arc that ends at `p`.

@@ -12,8 +12,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbody"
 	"github.com/lestrrat-3d/decad/internal/polynomial"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/decad/internal/topo"
-	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -38,83 +36,69 @@ func (r Record) tessellateLocal(ctx context.Context, work *freeform.FreeformWork
 
 const maxMeshTriangles = 10_000
 
-// Tessellate returns a checked mesh of the recorded graph with a source face
-// for each triangle and an occupied-volume allowance.
-func (r Record) Tessellate(ctx context.Context, body *topo.Body, chord float64) (*topo.Mesh, error) {
+// Mesh holds a checked native shell in world coordinates, with its surface
+// area and occupied-volume allowances in square and cubic millimetres.
+type Mesh struct {
+	freeform.PolarPatchMesh
+	AreaSlack, VolSymDiff float64
+}
+
+// Tessellate returns a closed native mesh matching the denoted graph.
+func (r Record) Tessellate(ctx context.Context, chord float64) (Mesh, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return Mesh{}, err
 	}
-	if chord >= r.mesh.Bound {
-		return r.meshForBody(ctx, body, r.mesh, r.grid)
+	if r.mesh.Bound > 0 && chord >= r.mesh.Bound {
+		mesh := r.mesh
+		mesh.Vertices = slices.Clone(mesh.Vertices)
+		mesh.Triangles = slices.Clone(mesh.Triangles)
+		return mesh, nil
 	}
 	work := &freeform.FreeformWork{Limit: freeform.SpanWorkCeiling}
 	grid := freeform.PolarPatchGrid{Angular: 4, Radial: 4, Axial: 2}
 	mesh, err := r.tessellateLocal(ctx, work, chord, grid, maxMeshTriangles)
 	if err != nil {
-		return nil, err
+		return Mesh{}, err
 	}
-	return r.meshForBody(ctx, body, mesh, grid)
+	return r.meshInSourceFrame(ctx, mesh)
 }
 
-func (r Record) meshForBody(ctx context.Context, body *topo.Body, mesh freeform.PolarPatchMesh,
-	grid freeform.PolarPatchGrid,
-) (*topo.Mesh, error) {
+func (r Record) meshInSourceFrame(ctx context.Context, mesh freeform.PolarPatchMesh) (Mesh, error) {
 	world := make([]r3.Vec, len(mesh.Vertices))
 	for i, p := range mesh.Vertices {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return Mesh{}, err
 		}
 		point := [3]*big.Rat{polynomial.MustRatOf(p.X), polynomial.MustRatOf(p.Y), polynomial.MustRatOf(p.Z)}
-		held, round, ok := roundedPoint(r.source.point(point))
-		if !ok || round > 0 {
+		held, ok := exactPoint(r.source.point(point))
+		if !ok {
 			// An exact signed permutation and translation preserve the
 			// projected embedding certified in the source chart.
-			return nil, errGraphPlacement
+			return Mesh{}, errGraphCoordinates
 		}
 		world[i] = held
 	}
 	audit, err := meshbody.Analyze(ctx, world, mesh.Triangles)
 	if err != nil {
-		return nil, err
+		return Mesh{}, err
 	}
 	if !audit.Closed() || audit.DegenerateTriangles != 0 || audit.Shells != 1 || audit.SignedVolume.Sign() <= 0 {
-		return nil, fmt.Errorf("%w: spherical graph mesh lost its closed outward shell", decaderr.ErrBooleanFailed)
+		return Mesh{}, fmt.Errorf("%w: spherical graph mesh lost its closed outward shell", decaderr.ErrBooleanFailed)
 	}
-	faces := topobuild.Faces(body)
-	src := polarFaceSources(faces, len(mesh.Triangles), grid)
-	faceBounds := make(map[*topo.Face]float64, len(faces))
-	for _, face := range faces {
-		faceBounds[face] = mesh.Bound
+	var trueArea intervaljet.Interval
+	for _, r := range r.FaceAreas() {
+		trueArea = trueArea.Add(intervaljet.Point(r.Value).Add(intervaljet.Interval{Lo: -r.Bound, Hi: r.Bound}))
 	}
-	trueArea := encloseArea(areaReading{value: body.Area.Value.Base(), bound: body.Area.Bound.Base()})
 	facetArea := intervaljet.Interval{
 		Lo: proofbound.RatFloatDown(audit.AreaLow), Hi: proofbound.RatFloatUp(audit.AreaHigh),
 	}
 	areaSlack := trueArea.Sub(facetArea).Abs()
 	volumeGap, err := r.occupiedVolumeBound(mesh.Bound)
 	if err != nil || proofbound.IsNonFinite(areaSlack) {
-		return nil, errGraphMeasurement
+		return Mesh{}, errGraphMeasurement
 	}
-	return &topo.Mesh{
-		Vertices: world, Triangles: slices.Clone(mesh.Triangles),
-		Bound: mesh.Bound, CoordBound: r.bound, AreaSlack: areaSlack, VolSymDiff: volumeGap,
-		Source: src, FaceBound: faceBounds, BoundaryOK: true, SymDiffOK: true,
-	}, nil
-}
-
-func encloseArea(r areaReading) intervaljet.Interval {
-	return intervaljet.Point(r.value).Add(intervaljet.Interval{Lo: -r.bound, Hi: r.bound})
-}
-
-func polarFaceSources(faces []*topo.Face, triangles int, grid freeform.PolarPatchGrid) []*topo.Face {
-	angles, radial, heights := 4<<grid.Angular, 1<<grid.Radial, 1<<grid.Axial
-	src := make([]*topo.Face, 0, triangles)
-	for i, count := range [3]int{angles * (2*radial - 1), 2 * angles * heights, angles} {
-		for range count {
-			src = append(src, faces[i])
-		}
-	}
-	return src
+	mesh.Vertices = world
+	return Mesh{PolarPatchMesh: mesh, AreaSlack: areaSlack, VolSymDiff: volumeGap}, nil
 }
 
 // The disk boundary and mesh rim pair within delta in the horizontal plane.

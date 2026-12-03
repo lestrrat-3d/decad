@@ -11,7 +11,6 @@ import (
 	"reflect"
 
 	"github.com/lestrrat-3d/decad/internal/denotation"
-	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/prooflineage"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -167,9 +166,6 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[blindGroupProof](): {"cache"},
 	// grid indexes Sites, and every constructor builds it from them.
 	reflect.TypeFor[occupancy.Record](): {"grid"},
-	// The polar charts and grid determine these arrays. Keep the proved mesh
-	// bound, which determines the operand's held floor.
-	reflect.TypeFor[freeform.PolarPatchMesh](): {"Vertices", "Triangles"},
 }
 
 // digestRefuseTypes lists the types whose values Digest refuses with ErrUnsupported: live state the digest cannot
