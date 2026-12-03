@@ -207,15 +207,19 @@ func (s sphereRim) section(spec blendSpec, tau float64) (meridian, error) {
 		m.rows = append(m.rows, [2]float64{rho, z})
 		m.rhoHi = max(m.rhoHi, rho)
 	}
-	// The torus patch's area by Pappus: the arc runs from a0 to a1 about the
-	// ball's centre through phi, and its points stand ρc + r·(a(α)·u) from the
-	// axis, a(α) = cos α·a0 + sin α·e2.
-	a0 := sec.ta.Sub(sec.centre).Scale(1 / r).Dot(s.u)
-	a1 := sec.tb.Sub(sec.centre).Scale(1 / r).Dot(s.u)
-	sin, cos := math.Sincos(sec.phi)
-	e2 := (a1 - cos*a0) / sin
-	m.trueArea = 2 * math.Pi * r * (m.rhoC*sec.phi + r*(a0*sin+e2*(1-cos)))
+	m.trueArea = torusPatchArea(sec.centre, sec.ta, sec.tb, s.u, r, sec.phi, m.rhoC)
 	return m, nil
+}
+
+// torusPatchArea is the area of the torus patch a fillet ball of radius r about centre sweeps about the rim's axis,
+// by Pappus: the arc runs from ta to tb through phi, rhoC is the centre's distance from the axis and u the unit
+// radial direction of the meridian. The arc's points stand ρc + r·(a(α)·u) from the axis, a(α) = cos α·a0 + sin α·e2.
+func torusPatchArea(centre, ta, tb, u r3.Vec, r, phi, rhoC float64) float64 {
+	a0 := ta.Sub(centre).Scale(1 / r).Dot(u)
+	a1 := tb.Sub(centre).Scale(1 / r).Dot(u)
+	sin, cos := math.Sincos(phi)
+	e2 := (a1 - cos*a0) / sin
+	return 2 * math.Pi * r * (rhoC*phi + r*(a0*sin+e2*(1-cos)))
 }
 
 // tag is the blend's exact surface: the Torus that the fillet ball sweeps about
@@ -223,28 +227,7 @@ func (s sphereRim) section(spec blendSpec, tau float64) (meridian, error) {
 func (s sphereRim) tag(spec blendSpec, m meridian) blendTag {
 	r := s.rim
 	if spec.fillet {
-		rr := spec.r
-		tag := blendTag{
-			surface: surfacegeom.Torus{
-				Center: r.center.Add(r.n.Scale(m.zC)), Axis: r.n,
-				Major: units.Millimeters(m.rhoC), Minor: units.Millimeters(rr),
-			},
-			reversed: !r.convex,
-			trueArea: m.trueArea,
-			rhoHi:    m.rhoHi,
-			lastSag:  filletSag(spec, m.phi/float64(len(m.rows)+1)),
-		}
-		tag.outward = func(p r3.Vec) r3.Vec {
-			d := p.Sub(r.at(m.rhoC, r.angle(p), m.zC))
-			if !r.convex {
-				d = d.Scale(-1)
-			}
-			return d
-		}
-		for _, row := range m.rows {
-			tag.rows = append(tag.rows, func(phi float64) r3.Vec { return r.at(row[0], phi, row[1]) })
-		}
-		return tag
+		return torusTagOf(r, spec, m)
 	}
 	// The cone's Origin is its narrower circle and its radius grows along Axis
 	// toward the wider one.
@@ -272,6 +255,33 @@ func (s sphereRim) tag(spec blendSpec, m meridian) blendTag {
 		trueArea: m.trueArea,
 		rhoHi:    m.rhoHi,
 	}
+}
+
+// torusTagOf is the exact surface of a fillet whose section is m about the rim r's axis: the Torus that the ball
+// sweeps, with the blend face's rows and outward normal.
+func torusTagOf(r rim, spec blendSpec, m meridian) blendTag {
+	rr := spec.r
+	tag := blendTag{
+		surface: surfacegeom.Torus{
+			Center: r.center.Add(r.n.Scale(m.zC)), Axis: r.n,
+			Major: units.Millimeters(m.rhoC), Minor: units.Millimeters(rr),
+		},
+		reversed: !r.convex,
+		trueArea: m.trueArea,
+		rhoHi:    m.rhoHi,
+		lastSag:  filletSag(spec, m.phi/float64(len(m.rows)+1)),
+	}
+	tag.outward = func(p r3.Vec) r3.Vec {
+		d := p.Sub(r.at(m.rhoC, r.angle(p), m.zC))
+		if !r.convex {
+			d = d.Scale(-1)
+		}
+		return d
+	}
+	for _, row := range m.rows {
+		tag.rows = append(tag.rows, func(phi float64) r3.Vec { return r.at(row[0], phi, row[1]) })
+	}
+	return tag
 }
 
 // rewriteSphereRim blends one plane-sphere rim and builds the body over the

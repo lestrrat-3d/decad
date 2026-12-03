@@ -7184,6 +7184,7 @@ Table RR lists the edges a blend can be built on. The others are refused.
 | **R5** | `Line3` of retention E10 | two retained `Cylinder`s with parallel axes, ending on retained planes normal to the axes | `Cylinder` / `Plane` | reach §8; equal or two-distance chamfer |
 | **R6** | `Circle3` of retention E5, closed | retained `Plane` and a retained `Sphere` whose tag is exactly its record (§4.5) | `Torus` / `Cone` | §4.5; equal or two-distance chamfer |
 | **R6a** | `Arc3`, open | retained `Plane` and a retained `Sphere` whose tag is exactly its record (§4.5), concave, ending on two distinct retained faces, each reflex at its corner: planes parallel to the axis, or cylinders perpendicular to it with their material inside | `Torus` | §4.6; `Fillet` only, where the plane trims at both ends or, at a cylinder end, runs on past its chain |
+| **R6b** | `Circle3` of retention E14, closed, convex or concave | two retained `Sphere`s, each with its tag exactly its record (§4.5) and each face on one side of the rim's radical plane | `Torus` / refused | §4.5b; `Fillet` only |
 | **R7** | closed saddle, any held curve | a retained `Cylinder` shaft (material inside) and a retained `Cylinder` bore of radius `r` (material outside), unit coordinate axes on two coordinates meeting exactly, `2r² < R²` | (next row) / ruled band held `Faceted` | §4.9; equal-setback `Chamfer`, by a mesh `Cut` |
 | **R7 fillet** | a closed saddle, the ball outside the bore: inside the larger cylinder at a convex edge (σ = (−1, +1), the R7 mouth), or outside both at a convex edge (two crossing bores) or a concave one (a boss's root on a rod) (σ = (+1, +1)) | two retained `Cylinder`s of radii `R > r` with R7's axes and ratio: R7's faces, both `Reversed`, or neither | pipe held `Faceted` / (row above) | §4.10; `Fillet` by a rewrite of both walls; `2ρ < R − r` inside the larger cylinder |
 | **R8** | a closed loop, or an open chain whose end members are cylinder members, of concave edges on one retained `Sphere` (material inside, tag its record), every one selected | the sphere and, per edge, a retained `Plane` or `Cylinder` (material inside), consecutive walls tangent along a line, or, in a closed loop, a corner `Sphere` between two cylinders whose ball buries it (a bridged corner, walled by the flat tangent to both cylinders that no selected edge borders); at an open end a retained plane parallel to the cylinder's axis, convex at the corner, that the cylinder runs on past | per member `Torus` (plane wall) or pipe held `Faceted` (cylinder wall); each end plane takes its cap / — | §4.11; `Fillet` only |
@@ -7209,6 +7210,8 @@ Refused, with the reason a caller can act on:
   displacement, a sphere face that reaches the blend's zone outside the arc's end faces, a plane that ends before
   the setback point (on a cylinder end, unless the cylinder and the plane both continue past the chain's far end, §5.0).
   SR1, SR4, SR5.
+- **A sphere-sphere rim R6b does not read** (§4.5b): a chamfer, an open arc outside a sphere chain, spheres that meet at a
+  grazing angle, a ball that reaches another edge of a sphere face. SR1, SR3, SR5.
 - **A sphere chain R8 does not read** (§4.11): an open end other than a cylinder member's wall running on past a
   convex end plane parallel to its axis, a sphere wall that is no bridged corner, a bridged corner in an open chain, a
   ball that touches or meets a corner sphere, a chain whose selection leaves out a member or adds another edge, a
@@ -7895,6 +7898,55 @@ zone `2π·R_s·|zB|` (Archimedes). The torus patch has area
 `2π·r·(ρc·φ + r·∫a_ρ dα)` by Pappus, with `a(α)` the unit vector from the ball's
 centre along the arc and `a_ρ` its radial part. The cone's frustum has
 `π·(ρA + ρB)·|T_A T_B|`.
+
+#### 4.5b R6b, a closed sphere-sphere rim
+
+The edge is the closed `Circle3` of retention E14 between two retained `Sphere`s, `(C₁, R₁)` and `(C₂, R₂)`, whose tags
+are exactly their records (§4.5, "Exact record"). It is the rim two united balls leave, or a ball cut from another. The
+blend is a fillet; the section is R5's circle-circle section (§8) taken in the rim's meridian plane.
+
+**Rim.** `facetedrecord.SphereSphereCircle` gives the circle where the spheres cross: its centre
+`c = C₁ + x₀·â`, `x₀ = (d² + R₁² − R₂²)/(2d)`, `d = |C₂ − C₁|`, the unit axis `n = â` from the first face's centre to the
+second's, its radius `ρ0 = √(R₁² − x₀²)` and the crossing sine `d·ρ0/(R₁·R₂)`. A pair that does not cross, or crosses
+below `minSine` (`10⁻³`), refuses SR5 ("the two spheres meet at a grazing angle"); a radius that is not positive and
+finite refuses SR1. The rim's coordinate scale is the held mesh's times `1 + max(R₁, R₂)/ρ0`, the amplification of the
+rounding of `x₀`, as in E14's slack. The published circle must be `(c, ρ0)` within that slack (SR1, "the rim's circle is
+not the meeting of its two tags"). A selection that names one rim twice refuses; a rim is found again after an earlier
+blend by the circle its edge publishes, which a rebuilt body publishes bit for bit.
+
+**Sides.** Each face must lie on one side of the radical plane through `c` normal to `n`, by the held corners' heights,
+bounds and the slack, else SR1 ("the rim's sphere face does not lie on one side of the rim's plane"). Let `side_k = ±1`
+be that side. At the rim's point `K = c + ρ0·u` the outward normal of face `k` is `±(K − C_k)/R_k` (negated for a
+`Reversed` face) and its tangent into the face `w_k` lies in the meridian plane toward `side_k`. The rim is convex when
+`N₀·w₁ < 0`, and the edge's `Convex` flag must agree (SR1).
+
+**Section.** The ball touches sphere `k` from outside when the rim's convexity equals "the sphere's material is outside
+it" and from inside otherwise, so its centre stands `ρ_k = R_k ± r` from `C_k`. The two meridian circles of radii `ρ_k`
+about `C₁` and `C₂` meet at the ball's centre `(x, h)` (`x` along `n` from `C₁`), on the side of `K`; the tangent points
+lie on the lines from each `C_k` through it. The pre-checks refuse a ball that does not fit inside a sphere
+(`ρ_k ≤ τ + slack`: "the blend's ball does not fit inside a sphere", SR3 `ErrDegenerate`), two spheres that share a centre
+(SR1) and a pair no ball of that radius touches (`d ≤ |ρ₁ − ρ₂|` or `d ≥ ρ₁ + ρ₂`: "no ball of that radius touches both
+spheres", SR3 `ErrDegenerate`). Then `cylCyl.solveSection` gives the tangent points, the arc and its rows with its own
+tests (a tangent point off the face, a degenerate arc, a ball that does not sit against the corner). A tangent point
+within `τ + slack` of the axis refuses "the blend reaches past a sphere's pole on the rim's axis", and a row there "the
+blend reaches the rim's axis" (SR3 `ErrDegenerate`). The setback of face `k` is `tb_k = side_k·z(T_k)`, the height of
+its tangent point above the radical plane toward the face. Revolving the section gives the `Torus` with
+`Center = c + zc·n`, `Axis = n`, `Major = ρc` and `Minor = r` (`Reversed` for a concave rim).
+
+**Other edges (SR5).** Each face's boundary loops other than its rim loop (the first whose every vertex lies on the rim)
+must stand beyond the setback: every vertex `v` needs `side_k·height(v) − tb_k > β(v) + slack + τ`, else the blend
+refuses "the blend of the sphere-sphere rim reaches another edge of a sphere face at …" (`ErrUnsupported`, even where
+the bounds put the vertex inside the zone, since a valid blend may still exist across that edge). A ball that rolls onto
+a face no selected edge borders is no part of this class.
+
+**Construction.** As R6 (§4.5), once for each sphere: the face's facets are cut by the plane at `tb_k` from the radical
+plane (`rewriteWallSide`), which meets the sphere in exactly its setback circle, and the strip joins the two cut rings
+through rows at `2π·j/n` azimuths, not following either ring (`work.rowAngles`), since both rings are cuts. The rim's
+`onRim` test uses the widened scale; it skips one rim loop only, so a vertex of another edge is never taken for the rim.
+Each cut vertex's offset from the setback curve states its own sphere's slant (`work.cutSphere`).
+
+**Exact areas.** Each sphere loses the zone `2π·R_k·tb_k` (Archimedes) and the torus patch has the area of R6 by Pappus.
+No displaced plane takes part, so the plane charge is zero.
 
 #### 4.6 R6a, an open plane-sphere arc
 
@@ -9187,8 +9239,9 @@ only, never from held geometry. The reasons are a face with no retained surface
 (faceted), a free-form surface, a face without a retained tag, a tag with a
 stated departure or one not proven to be exactly its revolve record, two retained cylinders
 whose axes are not parallel (the canal surface of SR1), a retained cone or
-torus, and otherwise the two retained kinds the edge lies between. `Unread`
-skips the saddles §4.9 reads, the patterns both blends build; the canal-surface
+torus, two retained spheres whose edge is no closed rim R6b reads (an open arc outside a sphere chain, or spheres that
+meet at a grazing angle), and otherwise the two retained kinds the edge lies between. `Unread`
+skips the saddles §4.9 reads, the closed sphere-sphere rims §4.5b reads, the patterns both blends build; the canal-surface
 reason names the crossing rims outside R7. The fillet's σ = (+1, +1) saddles
 (§4.10) reach `Unread` only in a selection that mixes them with an edge no
 route reads, and it names them with the canal-surface reason too.
@@ -9206,6 +9259,20 @@ circle ("the plane-sphere arc's profile does not end at the sphere's setback cir
 with the closed form ("the arc's end azimuths do not follow their planes"), each `ErrUnsupported` (SR5), and areas that are not finite. A sphere face on both sides of the plane refuses as R6 does ("the rim's wall
 does not lie on one side of its plane"). A plane whose chain along an end plane ends before the setback point refuses
 SR4 ("the blend consumes the plane beside the arc"), and one that cannot be told apart from it SR5.
+
+**R6b refusals.** A closed sphere-sphere rim (§4.5b) that is a `Chamfer` refuses "a chamfer of a sphere-sphere rim is not
+built" before it is read (SR1, `ErrUnsupported`). `readSphereSphereRim` refuses a sphere with no finite radius ("the rim's
+sphere has no finite radius"), a published circle that is not the meeting of the tags ("the rim's circle is not the
+meeting of its two tags"), a face on both sides of the radical plane ("the rim's sphere face does not lie on one side of
+the rim's plane") and a convexity the tags contradict ("the rim's convexity disagrees with its two tags"), each SR1
+`ErrUnsupported`, and two spheres at a grazing angle ("the two spheres meet at a grazing angle", SR5 `ErrUnsupported`). The
+section refuses spheres that share a centre ("the two spheres share a centre", SR1 `ErrUnsupported`), a ball that does not
+fit inside a sphere ("the blend's ball does not fit inside a sphere: radius … mm against sphere radius … mm"), a size
+whose ball touches both spheres nowhere ("no ball of that radius touches both spheres"), a blend past a pole or
+at the axis ("the blend reaches past a sphere's pole on the rim's axis", "the blend reaches the rim's axis"), each SR3
+`ErrDegenerate`, and a tangent point off its face ("the blend's tangent point does not lie on a wall's face", SR3
+`ErrUnsupported`). A boundary loop of a sphere face other than its rim loop within the blend's reach refuses "the blend
+of the sphere-sphere rim reaches another edge of a sphere face at …" (SR5 `ErrUnsupported`).
 
 **R8 refusals.** A sphere chain (§4.11) refuses, past the tag-only junction search, with these texts: "a sphere chain
 is filleted only in a selection of sphere-chain edges" (another edge selected), "a selected edge ends at a tangent
@@ -10180,6 +10247,10 @@ published bound, never with a pinned literal.
 | R6a past-corner units (`internal/retainedblend/sphere_arc_internal_test.go`) | `TestPerpEndRegimes` builds F4's corner from hand-made vertices (a second mesh vertex beside `W` that only the plane's loop holds, as in the held mesh) and takes each outcome of the plane's rule at a cylinder end: the plane trimming, the flat end past `W`, the setback point behind the corner (the plane wraps `G`), a chain vertex within `4·margin` of `P_A`, `P_A` and `W` within the bound of `W`, `q` on the arc's side of the trace plane (SR4), `q` within its bound of it (SR5), `q′` on the plane's air side (refused), a plane end whose chain ends short (SR4); `perpEndChecks` accepts `G`'s boundary leaving `W` below the plane only where the flat end runs past `W`; `beyondEnd` reads a vertex past the trace plane beyond the end and the lost region's point not, and the skip of the plane's clearance skips the first kind of segment and tests the second | swap the sign test on `q′`: the case where `G` continues on the air side builds; drop the side rule of `perpEndChecks`: the boundary leaving `W` refuses as within the cap's reach |
 | R6a cylinder-end units (`internal/retainedblend/sphere_arc_internal_test.go`, `area_bracket_internal_test.go`) | `TestPerpEndSectionCertify` samples 10,000 points of the true end curve per gap on `G` at `r = 0.6` and on a narrowed `G` (`R_G = 0.5` about `zB/2`) and holds each against the bound `certifyBound` states; `TestBracketIntegralTVCoversExact` brackets `sin(πx)` and `√((2 + sin 3x)² − 1)`; `TestPerpEndReadBranches` reads the corner's branch and refuses each gate of `readPerpEnd`; `TestPerpEndTiltCharge` takes the tilted cylinder's true roots from a closed form: at `ε = −10⁻⁹`, `q = 0.01` and `root = 0.006` the tilt moves the branch's second meeting 8.5·10⁻⁶ toward the corner, a bound that reaches it refuses, the controls with the bound 10⁻⁴ short of it read, and `e_V` covers the true corner; a bound that reaches the other branch's true meeting at `q_o = 0.01` refuses and one 2·10⁻³ short reads; the three tilt refusals each refuse their case, and their untilted twins read; `TestPerpCapCusp` builds a held chain vertex that crosses the old rows' chords, spaces the rows again and charges the last chord on both ends of the mixed arc | drop `curv_h`: a chord certifies whose sampled departure exceeds its bound; drop the variation term: the coarse integral's error exceeds its charge; skip the other branch's distance check: the corner on both sides reads; charge the tilt as `2·ε·R_G` alone: the bound that reaches the second meeting reads; drop any one tilt refusal: its case reads; charge the other branch's roots with the corner's `e_V`: the other branch's case reads; skip the cusp path: the rows keep their spacing and the cusp parameter assertion fails |
 | R6a refusals (same test) | a `Chamfer`, a convex arc (the arc on the slab's end plane), a ball not cut to the slab (F1c, the sphere face on both sides of the plane), a slab that runs to `z = 100` (F1e, the sphere face meets the plane along a second arc), a block that ends 0.62 mm past the corner (F1d, SR4) and a box floating in the cap at an end plane (SR7) refuse with the texts of §6.1 | delete the zone guard of §4.6: F1e refuses SR4 "the blend consumes the wall" instead of the zone text |
+| R6b sphere-sphere rim (`apitest/faceted_retained_blend_sphere_sphere_test.go`, `TestFacetedRetainedBlendSphereSphere`): the union (concave) and the cut (convex lip) of the ball of radius 10 about the origin and the ball of radius 6 about `(12, 0, 0)`, each at `r = 1` and `2` | the torus has its centre on the axis at the ball's `x`, `Major = h` and `Minor = r` to 1e-9 from the closed form; the blend's normal at its first vertex points out of the material; the volume and area changes equal the meridian region's closed form (a polygon of 10⁵ points per curve) within the published bounds, and the bounds' growth stays within 30% of the change; the body's volume and area match their closed forms; `VerifyAll` passes | drop one face's zone term from the removed area: the bound's growth exceeds the change; flip `reversed`: the normal check fails |
+| R6b refusals (same file, `TestFacetedRetainedBlendSphereSphereRefusals`) | a `Chamfer`; the cut at `r = 9` ("no ball of that radius touches both spheres") and `r = 10.5` ("does not fit inside a sphere"); the union sliced by a plane 1 mm from the rim's plane at `r = 3` ("reaches another edge of a sphere face"), which builds when sliced 2.8 mm from it | delete each check: its case builds or changes text |
+| R6b units (`internal/retainedblend/sphere_sphere_internal_test.go`) | `TestSphereSphereRimSection` takes the section of both fixtures from closed forms (the ball's centre, tangent points on their spheres and each face's setback); `TestSphereSphereRimSectionGuards` refuses the pole, the axis, the shared centre, each ball-fit and no-ball case and a grazing pair; `TestReadSphereSphereRimRefusals` refuses each read gate on a hand-built edge and payload; `TestCutOffsetReadsEachCutsOwnSphere` charges a cut vertex of each wall with that wall's own sphere | delete each check: its case reads or changes text; flip `κ₁`: the second sphere's fit case changes text; read `sphereWall` in `cutOffset` for every vertex: the first wall's charge differs |
+| `Unread` of a sphere-sphere edge (`internal/retainedblend/unread_internal_test.go`) | `TestUnreadReason` names two retained spheres with the R6b reason, and `TestUnreadSphereSphereRim` skips a closed rim and names an open arc | restore the old reason: the assertion fails |
 | Area slack carries the shortfall of the face terms | the fillet's area change lies within the bound's growth | drop the shortfall: the rebuilt bound grows by less than the change's error |
 | Shortfall by group (`internal/retainedblend/route_internal_test.go`, `internal/facetedrecord/build_test.go`) | a group whose old terms exceed its new ones by an exact half charges at least that half to `AreaSlack` and the area bound, a group the new body lacks charges all its old terms, the lower sum stays at or below the exact sum, `ChargeAreaSlack` raises every face's and the body's bound by at least the charge, and a difference that is not a number, as of two infinite terms, charges `+Inf`, which the build refuses | drop the charge, the group the new body lacks, the lower sum's step down, a face's or the body's charge, or the `+Inf` charge: each test fails |
 | Four boss side fillets, then a rim chamfer, on one plate (`apitest/faceted_retained_blend_area_charge_test.go`): the 20×20×15 box boss, a counterbored M6 hole and a placed round boss of radius 6 on an 80×60×10 plate, r = 2, then d = 1 | each volume and area equals the hand value within its bound; `Verify` reads `Sound` with the area within its tolerance | charge each rewritten face's whole old term: the plate's top charges its term once per side edge and the area bound passes its tolerance |

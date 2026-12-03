@@ -44,9 +44,15 @@ type work struct {
 	// cutDelta holds, for each vertex a wall cut made, the facet bound of the
 	// held facet it was cut from (noteCut).
 	cutDelta map[int]float64
-	// sphereWall is the sphere an R6 rim's wall lies on; nil for a wall the
-	// cut plane meets square (cutOffset).
+	// sphereWall is the sphere the wall being cut lies on (an R6 rim's wall, or the wall an R6b rewrite cuts last);
+	// nil for a wall the cut plane meets square (cutOffset).
 	sphereWall *sphereWall
+	// cutSphere holds, for each vertex a wall cut made, the sphere that wall lies on, where a rewrite cuts two sphere
+	// walls (R6b); cutOffset reads it in place of sphereWall.
+	cutSphere map[int]*sphereWall
+	// rowAngles, when set, are the azimuths of the strip's interior rows, which then no longer follow the angles of
+	// the first ring: a rim whose two rings are both wall cuts (R6b) has no polygon ring to follow.
+	rowAngles []float64
 	// share is the part of tau the plane polygon's step spends on a strip
 	// triangle's azimuth term, and rowTau the bound the rows between the
 	// plane's and the wall's state (§6.3, Strip triangles).
@@ -411,6 +417,14 @@ func (w *work) segmentRadialRange(p, q r3.Vec) (float64, float64) {
 // blendDist, plus the rounding (§4.5). It returns the cut ring, sorted by
 // angle.
 func (w *work) rewriteWall(fi int, tb, bandRadius float64, blendDist func(r3.Vec) float64) ([]ringPt, int, error) {
+	return w.rewriteWallSide(fi, w.r.side, tb, bandRadius, blendDist)
+}
+
+// rewriteWallSide is rewriteWall for a wall that extends to side (+1 along the rim's axis n, -1 against
+// it) of the rim's plane, in place of the rim's own side: a sphere-sphere rim has two walls, one on each side of its
+// radical plane (R6b).
+func (w *work) rewriteWallSide(fi int, side, tb, bandRadius float64,
+	blendDist func(r3.Vec) float64) ([]ringPt, int, error) {
 	curved := blendDist != nil
 	r := w.r
 	facets := facetsOfFace(w.fp.FaceOf, fi)
@@ -445,7 +459,7 @@ func (w *work) rewriteWall(fi int, tb, bandRadius float64, blendDist func(r3.Vec
 				rimVerts++
 				continue
 			}
-			gv := r.side*r.height(p) - tb
+			gv := side*r.height(p) - tb
 			if _, onLoop := inLoop[v]; curved && !onLoop {
 				g[v] = gv
 				if gv > 0 && gv <= w.beta[v]+slack {
@@ -665,6 +679,14 @@ func (w *work) strip(tag blendTag, ringA, ringB []ringPt, group int) {
 	from := len(w.out)
 	rows := [][]ringPt{ringA}
 	for _, at := range tag.rows {
+		if w.rowAngles != nil {
+			row := make([]ringPt, len(w.rowAngles))
+			for k, a := range w.rowAngles {
+				row[k] = ringPt{idx: w.vertex(at(w.dir*a), rowBound), ang: a}
+			}
+			rows = append(rows, row)
+			continue
+		}
 		row := make([]ringPt, len(ringA))
 		for k, p := range ringA {
 			row[k] = ringPt{idx: w.vertex(at(w.dir*p.ang), rowBound), ang: p.ang}
