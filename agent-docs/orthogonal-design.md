@@ -80,10 +80,30 @@ general dispatch.
 | B20 | `Hole` in a planar face of a faceted solid with exact vertices (`hole_faceted_site.go`): the face is read as one convex plane polygon in rational arithmetic (the reading B19 uses), its unit normal rounded once to a float is the hole's axis, as an analytic plane's frame normal is, and the tool starts outside the body so the mouth plane is not the face's. The outward side is the one on which a point `4 × 0.05` mm out from the face's area centroid (B-centroid, mesh-solid §7) is certified outside the body and the point the same distance in is inside; any other answer is `ErrUnsupported`. The rest is the existing hole: plan, tools, one chained cut. A face with several loops, a non-convex or non-exact one, and a body with a vertex bound keep the refusal. `Boss` and `Emboss` read the same site, so a boss and a relief stand on the face along its normal. The tests bore 4 mm by 3 mm blind into the slope of a ramp tilted from every axis (π·4·3 removed within the bounds, void along the normal), stand a boss of the same size on it (π·4·3 added, solid along the normal), and raise and engrave a 4 x 4 relief 2 mm on it (±32); replacing the normal by z fails all four. |
 | B21 | `Draft` of a faceted solid that is a straight prism along a world axis (`draft_mesh_prism.go`) is the tapered `Extrude` of its section, which is what a draft of every wall of a prism is (draft design §10): the body has exact vertices and two distinct coordinates along the axis, `NeutralFace` is a retained plane square to the axis at one of them, the selection is exactly the faces that are not the two caps, and the section at mid height, read exactly on the grid with `orthoshell.SectionLoops`, is one loop without a hole. The section is sketched on the neutral cap's plane with its normal toward the other cap and swept the body's height with `Taper(angle)`, so a positive angle narrows the body away from the neutral cap as a prism draft does, and the input body is retired. The result is the analytic tapered prism with its Approximate measurements. A subset of the walls, a cap among them, a body of three levels, a section with a hole and a body with a vertex bound keep the refusal. Walls of a mesh solid are named by `Faces(Facing(+x)).Or(Facing(-x))...`, since `Walls(b)` matches nothing on a body that mints no side roles. The tests draft a 20 x 10 x 8 block 5 degrees about its bottom (volume 200·8 − 30k·64 + 4k²·512/3 with k = tan 5°, the corner points either side of the leaning walls) and about its top (the same volume, still occupying z 0 to 8), and refuse two walls, a cap among the walls and a stepped body; dropping the taper fails the first two, dropping the selection check fails the third and sweeping always up fails the second. |
 
-### 2. Not covered
+### 2. Source grid for rectangular Cuts
 
-- A mixed pair whose second operand tessellates with a bound or a slanted triangle.
-- A pair with a slanted or curved face, or an operand with a vertex bound (the result of a general mesh Boolean, or a body placed by a motion whose vertex images are not floats).
+After `BooleanUnsupportedContact` on a Cut, the evaluator can rebuild the result from a Boolean history that
+reduces to a rectangular stock less rectangular cutters. Each literal must be an undisplaced, certified
+cardinal prism. History eligibility and the literal cap come from `boolchain.Flatten`. The active tool must
+be a single source box and must remove material left by the earlier cuts. Empty results and boundaries that
+fail the solid mesh audit keep the original refusal.
+
+The grid sorts exact source coordinates as dyadics and labels each cell by its membership in the boxes.
+The boundary builder meshes the occupied cells on grid indices. For publication, each axis maps its
+levels to strictly increasing floats, starting from nearest rounding and reserving an interior float
+between successive levels for the face fans. With at most two levels per literal on each axis, a run of
+close levels needs at most two float steps per preceding level. The correspondence is affine within each
+cell and preserves the arrangement even when different source planes round to the same float.
+
+The mesh carries the sum of the maximum absolute coordinate displacements along the three axes. The
+triangle homotopy composes that distance into the occupied-volume bound. A displaced result carries
+plane tags with a positional bound and drops held cap records. The result commits under the current
+Cut's two operands in one operation.
+
+### 3. Not covered
+
+- A mixed pair whose second operand tessellates with a bound or a slanted triangle, outside the source grid above.
+- A pair with a slanted or curved face, or a bounded operand without the source proof above.
 - A many-operand `Union` whose operands are not all faceted solids that meet B1 or B7: B11 takes three or more of that kind in one step, and any other set folds two at a time through the pair route when its pairs qualify.
 
 ## Section

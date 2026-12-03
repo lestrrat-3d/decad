@@ -6,6 +6,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/orthoshell"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -18,6 +19,22 @@ import (
 // result the solid proof refuses (kept cells that meet only along an edge).
 func orthogonalBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a, b *Body) (*Body, bool) {
 	return orthogonalBooleanAt(ctx, d, op, a, b, d.producerID(ctx))
+}
+
+// rectangularSourceCut supplies the document's Boolean history and producer
+// identity to the source grid route and its solid mesh audit.
+func rectangularSourceCut(ctx context.Context, d *Document, target, tool *Body) (*Body, bool) {
+	part, bound, ok := booleandispatch.RectangularCut(&target.n, &tool.n, historyProducers{d})
+	if !ok || proofbound.IsNonFinite(bound) {
+		return nil, false
+	}
+	mesh, err := NewMeshBody(ctx, part.Verts, part.Tris)
+	if err != nil {
+		return nil, false
+	}
+	ref := d.producerAt(ctx)
+	body, err := solidFromMeshSourceBoundary(ctx, d, mesh, ref, bound)
+	return body, err == nil
 }
 
 // orthogonalBooleanAt unwraps Body.n for booleandispatch.OrthogonalPair and
