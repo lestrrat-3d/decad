@@ -215,13 +215,28 @@ func BoxGapExceeds(a, b [2]r3.Vec, margin float64) bool {
 // coordinate displacement deltaC + deltaR, as the audit's own doc comment
 // derives it.
 func RequireRevolveFacetAreas(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, delta float64) ([]RevolveAuditTri, error) {
+	return requireRevolveFacetAreas(budget, verts, tris, delta, true)
+}
+
+// CheckRevolveFacetAreas proves positive area when no contact audit needs the triangle records.
+func CheckRevolveFacetAreas(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, delta float64) error {
+	_, err := requireRevolveFacetAreas(budget, verts, tris, delta, false)
+	return err
+}
+
+func requireRevolveFacetAreas(budget *proofbound.WorkBudget,
+	verts []r3.Vec, tris [][3]int, delta float64, retain bool,
+) ([]RevolveAuditTri, error) {
 	if err := budget.Err(); err != nil {
 		return nil, err
 	}
 	if proofbound.IsNonFinite(delta) || delta < 0 {
 		return nil, fmt.Errorf(`%w: this revolve mesh states no finite coordinate displacement, so its facets cannot be audited`, decaderr.ErrUnsupported)
 	}
-	data := make([]RevolveAuditTri, len(tris))
+	var data []RevolveAuditTri
+	if retain {
+		data = make([]RevolveAuditTri, len(tris))
+	}
 	for i, tri := range tris {
 		if err := budget.Step(); err != nil {
 			return nil, err
@@ -233,7 +248,9 @@ func RequireRevolveFacetAreas(budget *proofbound.WorkBudget, verts []r3.Vec, tri
 		if err := RequireRevolveFacetArea(t, i, delta); err != nil {
 			return nil, err
 		}
-		data[i] = t
+		if data != nil {
+			data[i] = t
+		}
 	}
 	return data, budget.Err()
 }
