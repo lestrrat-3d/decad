@@ -7,7 +7,11 @@ import (
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/spherepipe"
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/units"
 )
 
 // The reach gate of a sphere chain (agent-docs/modify-design.md Part E §4.11, "Reach and bounds", D6.6).
@@ -20,7 +24,9 @@ import (
 // segments on an end's generator G ∩ wall beyond V_e. An open end's last cell also holds the cap: the wall's cut
 // vertices on G ∩ wall and Q_end. At an open end of a chain of two or more members, a facet or segment that meets
 // a box is also exempt when every vertex lies past G's record plane by more than D plus its bound plus slack
-// (pastEnds): it then stays clear of the change.
+// (pastEnds): it then stays clear of the change. At an open end a boundary segment on the end circle's run past
+// the replaced arc is exempt too (endRun, "Reach and bounds"), and so is a facet or segment of a foreign face whose
+// exact torus tag lies past D and inside the base sphere's open ball (torusPastClear).
 func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 	ch := r.ch
 	var boxes []facetBox
@@ -120,6 +126,85 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 		}
 		return past[0].exempts(pts, margin) || past[1].exempts(pts, margin)
 	}
+	// lineChain reports whether the chain is in Lemma BB's class: every member a plane or cylinder wall, none
+	// bridged, every seam a line seam of zero gap, none bridged.
+	lineChain := func() bool {
+		for _, m := range ch.members {
+			if m.bridge != nil || (m.spec.Kind != spherepipe.PlaneWall && m.spec.Kind != spherepipe.CylinderWall) {
+				return false
+			}
+		}
+		for _, sm := range ch.seams {
+			if sm.kind != seamLine || sm.gap != 0 || sm.bridge {
+				return false
+			}
+		}
+		return true
+	}
+	// faceClear reports whether face fi's true surface misses the change at open end i (torusPastClear), cached per
+	// end and face.
+	var byIndex map[int]*topo.Face
+	clearCache := map[[2]int]bool{}
+	faceClear := func(i, fi int) bool {
+		key := [2]int{i, fi}
+		if v, ok := clearCache[key]; ok {
+			return v
+		}
+		if byIndex == nil {
+			byIndex = map[int]*topo.Face{}
+			for f, x := range r.faceIndex {
+				byIndex[x] = f
+			}
+		}
+		res := false
+		f, pe := byIndex[fi], past[i]
+		if pe != nil && f != nil && f.RetainedTag && f.TagDeparture == 0 && tagIsRecord(f) && lineChain() {
+			if t, isTorus := f.Surface.(surfacegeom.Torus); isTorus {
+				major, errMajor := t.Major.In(units.Millimeter)
+				minor, errMinor := t.Minor.In(units.Millimeter)
+				res = errMajor == nil && errMinor == nil && torusPastClear(t.Center, t.Axis, major, minor, pe.n, pe.o,
+					pe.reachL(r.slack), ch.sphere.Centre, ch.sphere.Radius)
+			}
+		}
+		clearCache[key] = res
+		return res
+	}
+	// clearPast reports whether every point lies exactly past some open end's D and face fi is clear there.
+	clearPast := func(fi int, pts []r3.Vec) bool {
+		if !pastRead {
+			past, pastRead = r.pastEnds(plan, boxes), true
+		}
+		for i := range past {
+			if past[i].beyondD(pts) && faceClear(i, fi) {
+				return true
+			}
+		}
+		return false
+	}
+	// foreignOf names the one face that is neither own nor a cap whose facets have the edge (a, b). It reads the
+	// edges at its first call; an edge two such faces share has no single face.
+	var edgeFace map[undirected]int
+	foreignOf := func(a, b int) (int, bool) {
+		if edgeFace == nil {
+			edgeFace = map[undirected]int{}
+			for t, tri := range r.fp.Tris {
+				fi := r.fp.FaceOf[t]
+				if own[fi] || caps[fi] {
+					continue
+				}
+				for j := range 3 {
+					k := edgeKey(tri[j], tri[(j+1)%3])
+					if old, seen := edgeFace[k]; seen && old != fi {
+						edgeFace[k] = -1
+					} else {
+						edgeFace[k] = fi
+					}
+				}
+			}
+		}
+		fi, ok := edgeFace[edgeKey(a, b)]
+		return fi, ok && fi >= 0
+	}
 	for t, tri := range r.fp.Tris {
 		if own[r.fp.FaceOf[t]] || caps[r.fp.FaceOf[t]] {
 			continue
@@ -128,7 +213,8 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 		if !meets(grow(boxOf(r.verts, tri), margin)) {
 			continue
 		}
-		if exemptPast([]r3.Vec{r.verts[tri[0]], r.verts[tri[1]], r.verts[tri[2]]}, margin) {
+		pts := []r3.Vec{r.verts[tri[0]], r.verts[tri[1]], r.verts[tri[2]]}
+		if exemptPast(pts, margin) || clearPast(r.fp.FaceOf[t], pts) {
 			continue
 		}
 		return errReach()
@@ -148,7 +234,10 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 	// exempt reports a held segment that runs on from a replaced run along its own line or arc (D6.6): a seam's
 	// past its corner Q_J, which the window clip splits there; an end circle's from its replaced arc past Q_end,
 	// which the base's clip splits there and the end plane's rebuild takes; and an end's generator G ∩ wall beyond
-	// V_e, which the end plane and the wall past it keep.
+	// V_e, which the end plane and the wall past it keep. The run of end-circle segments beyond the first one is
+	// not read here: it needs the base's loops, so onRun reads it at the first segment that would refuse (endRun,
+	// "Reach and bounds"). Nor is an edge of a foreign torus face past G that misses the change (Rule D): foreignOf
+	// and clearPast read it at that point.
 	exempt := func(a, b int) bool {
 		for k := range ch.joins {
 			sa, oka := onSeam(a, k)
@@ -177,6 +266,22 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 		}
 		return false
 	}
+	// onRun reports a base boundary segment on an end circle's run (endRun). It reads the base's loops and both
+	// runs at the first call.
+	var runs [2]map[undirected]bool
+	runsRead := false
+	onRun := func(a, b int) bool {
+		if !runsRead {
+			runsRead = true
+			if loops, err := boundaryLoops(r.fp.Tris, facetsOfFace(r.fp.FaceOf, r.faceIndex[ch.base])); err == nil {
+				for i := range runs {
+					runs[i] = r.endRun(plan, i, loops)
+				}
+			}
+		}
+		k := edgeKey(a, b)
+		return runs[0][k] || runs[1][k]
+	}
 	for fi := range own {
 		loops, err := boundaryLoops(r.fp.Tris, facetsOfFace(r.fp.FaceOf, fi))
 		if err != nil {
@@ -190,13 +295,91 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 				}
 				bx := boxOf(r.verts, [3]int{a, b, b})
 				margin := proofbound.AbsSumUpper(max(r.beta[a], r.beta[b]), r.slack)
-				if meets(grow(bx, margin)) && !exemptPast([]r3.Vec{r.verts[a], r.verts[b]}, margin) {
-					return errReach()
+				if !meets(grow(bx, margin)) {
+					continue
 				}
+				pts := []r3.Vec{r.verts[a], r.verts[b]}
+				if exemptPast(pts, margin) || onRun(a, b) {
+					continue
+				}
+				if f2, ok := foreignOf(a, b); ok && clearPast(f2, pts) {
+					continue
+				}
+				return errReach()
 			}
 		}
 	}
 	return nil
+}
+
+// endRun is open end i's run of the end circle past its replaced arc (agent-docs/modify-design.md Part E §4.11,
+// "Reach and bounds"): the base boundary edges from the first vertex after the arc on, each an edge of a facet of
+// G, neither vertex replaced, not split by the base window's clip, both vertices strictly past the plane through
+// Q_end normal to Q_end − V_e (an exact sign). It is nil when the end is closed or the walk is ambiguous.
+//
+// The base's clip keeps such an edge whole and G's rebuild keeps it, so it borders only the base and G on both
+// sides of the rewrite, and Claim F′ already bounds both surfaces. The guard and the stops only withhold: the
+// guard confines the walk to the arc of the end circle from Q_end to the point opposite V_e, so the walk cannot
+// wrap back to the chain, and its float normal cannot admit anything.
+func (r *chainRewrite) endRun(plan *chainWindows, i int, baseLoops [][]int) map[undirected]bool {
+	ch := r.ch
+	end, ec := ch.ends[i], plan.ends[i]
+	if end == nil || ec == nil || plan.base == nil {
+		return nil
+	}
+	gi, ok := r.faceIndex[end.g]
+	if !ok {
+		return nil
+	}
+	gEdges := map[undirected]bool{}
+	for _, t := range facetsOfFace(r.fp.FaceOf, gi) {
+		tri := r.fp.Tris[t]
+		for j := range 3 {
+			gEdges[edgeKey(tri[j], tri[(j+1)%3])] = true
+		}
+	}
+	q := r.verts[ec.baseCorner]
+	m := q.Sub(r.verts[end.held])
+	past := func(v int) bool { return pastPlane(m, q, r.verts[v]).Sign() > 0 }
+	run := map[undirected]bool{}
+	for _, loop := range baseLoops {
+		at := slices.Index(loop, end.held)
+		if at < 0 {
+			continue
+		}
+		n := len(loop)
+		idx := func(j int) int { return loop[((j%n)+n)%n] }
+		// The walk leaves V_e toward the replaced arc, or toward its unreplaced neighbour when the arc is empty.
+		step := 0
+		for _, s := range []int{1, -1} {
+			nb := idx(at + s)
+			if (len(ec.arc) > 0 && nb == ec.arc[0]) || (len(ec.arc) == 0 && !plan.replaced[nb]) {
+				if step != 0 {
+					return nil
+				}
+				step = s
+			}
+		}
+		if step == 0 {
+			return nil
+		}
+		for j, v := range ec.arc {
+			if idx(at+step*(j+1)) != v {
+				return nil
+			}
+		}
+		w := at + step*(1+len(ec.arc))
+		for j := 0; j+1 < n; j++ {
+			a, b := idx(w+step*j), idx(w+step*(j+1))
+			key := edgeKey(a, b)
+			if plan.replaced[a] || plan.replaced[b] || !gEdges[key] || plan.base.crossed[key] || !past(a) || !past(b) {
+				break
+			}
+			run[key] = true
+		}
+		return run
+	}
+	return run
 }
 
 // pastEnd is open end i's reading for the exemption past its plane: G's record plane (n = recN, o = recO) and D_i,
@@ -218,6 +401,74 @@ func clearsPast(n, o r3.Vec, delta proofarith.Dyadic, pts []r3.Vec, margin float
 	for _, p := range pts {
 		s := proofarith.DySubScalar(pastPlane(n, o, p), delta)
 		if s.Sign() <= 0 || proofarith.DyCmp(proofarith.DyMul(s, s), lim) <= 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// torusPastClear reports whether the torus (centre c, axis axis, major and minor radii) has its part with
+// n̂·(x − o) ≤ l strictly inside the open ball (S, R), n̂ = n/|n|, proven with outward-rounded enclosures. The
+// axis must be exactly parallel to n. A band with no points is clear.
+//
+// A torus point is c + (major + minor·cos φ)·u + minor·sin φ·n̂ with u ⊥ n̂ a unit vector, since the axis is
+// parallel to n. Its level is t = h + minor·sin φ, h = n̂·(c − o). In the band t ≤ l gives sin φ ≤ −σ with
+// σ = (h − l)/minor. When σ > 1 the band is empty. When σ > 0, |cos φ| ≤ √(1 − σ²) ≤ κ. So the point's distance
+// from the axis is at most ρ = major + minor·κ, its axial level lies in [h − minor, l], and its offset from S
+// splits into an axial part and a radial part of at most ρ + |w|, w = (S − c) off the axis. The parts are
+// orthogonal, so |x − S|² ≤ |ax|² + (ρ + |w|)².
+func torusPastClear(c, axis r3.Vec, major, minor float64, n, o r3.Vec, l float64, S r3.Vec, R float64) bool {
+	if !(major > 0) || !(minor > 0) || !(l >= 0) || !(R > 0) || math.IsInf(major, 0) || math.IsInf(minor, 0) ||
+		math.IsInf(l, 0) || math.IsInf(R, 0) || !proofbound.FiniteVec(c) || !proofbound.FiniteVec(axis) ||
+		!proofbound.FiniteVec(n) || !proofbound.FiniteVec(o) || !proofbound.FiniteVec(S) {
+		return false
+	}
+	da := proofarith.DyVec(axis)
+	if proofarith.DvIsZero(da) || !proofarith.DvIsZero(proofarith.DvCross(da, proofarith.DyVec(n))) {
+		return false
+	}
+	nv, ok := ivecOf(n).unit()
+	if !ok {
+		return false
+	}
+	h := ivDot(nv, ivecOf(c).sub(ivecOf(o)))
+	rt := intervaljet.Point(minor)
+	sig, ok := h.Sub(intervaljet.Point(l)).Div(rt)
+	if !ok || !sig.FiniteOrdered() {
+		return false
+	}
+	if sig.Lo > 1 {
+		return true
+	}
+	kappa := 1.0
+	if sig.Lo > 0 {
+		k2 := intervaljet.Point(1).Sub(intervaljet.Point(sig.Lo).Sq())
+		kappa = min(1, intervaljet.Up(math.Sqrt(max(0, k2.Hi))))
+	}
+	rho := intervaljet.Point(major).Add(rt.Mul(intervaljet.Point(kappa)))
+	w, ok := ivecOf(S).sub(ivecOf(c)).offAxis(nv)
+	if !ok {
+		return false
+	}
+	aS := ivDot(nv, ivecOf(S).sub(ivecOf(o)))
+	ax := intervaljet.Interval{Lo: min(h.Sub(rt).Lo, l), Hi: l}.Sub(aS)
+	m2 := intervaljet.Point(ax.Abs()).Sq().Add(rho.Add(w).Sq())
+	return m2.Hi < intervaljet.Point(R).Sq().Lo
+}
+
+// reachL is D/|n| + slack rounded up: the largest s/|n| of the change at this end (Claim F′), D ≥ 0.
+func (e *pastEnd) reachL(slack float64) float64 {
+	nn := proofarith.DvDot(proofarith.DyVec(e.n), proofarith.DyVec(e.n))
+	return proofbound.AbsSumUpper(proofbound.DivUpper(proofarith.DyFloatUp(e.delta), proofarith.DySqrtDown(nn)), slack)
+}
+
+// beyondD reports whether every point has s − D > 0 exactly, s = n·(p − o). A nil e reports false.
+func (e *pastEnd) beyondD(pts []r3.Vec) bool {
+	if e == nil {
+		return false
+	}
+	for _, p := range pts {
+		if proofarith.DySubScalar(pastPlane(e.n, e.o, p), e.delta).Sign() <= 0 {
 			return false
 		}
 	}
