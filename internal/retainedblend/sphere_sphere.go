@@ -1,6 +1,7 @@
 package retainedblend
 
 import (
+	"context"
 	"fmt"
 	"math"
 
@@ -259,4 +260,52 @@ func (s sphereSphereRim) wholeOnRim(fp facetedrecord.Payload, loop []int, beta [
 		}
 	}
 	return true
+}
+
+// meridianOf is p in the rim's meridian coordinates: its distance from the axis and its height above the radical plane.
+func (s sphereSphereRim) meridianOf(p r3.Vec) (float64, float64) {
+	return s.radial(p), s.height(p)
+}
+
+// rewriteSphereSphereRim blends one sphere-sphere rim and builds the body over the rewritten mesh: each sphere loses
+// the zone out to its setback circle, and the strip of rows joins the two cut rings (§4.5b).
+func rewriteSphereSphereRim(ctx context.Context, env topo.Env, fp facetedrecord.Payload, s sphereSphereRim,
+	spec blendSpec, role string, ord int, faceIndex map[*topo.Face]int) (*topo.Body, error) {
+	if err := s.checkSize(spec); err != nil {
+		return nil, err
+	}
+	w := newWork(fp, s.rim, spec)
+	// The rows between the two cut rings state twice tau, as R6's fillet rows do (§6.3, Strip triangles).
+	w.share = w.tau
+	w.rowTau = 2 * w.tau
+	w.dir = 1
+	m, tb, err := s.section(spec, w.tau)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkOtherEdges(fp, faceIndex, tb, w.beta, w.tau); err != nil {
+		return nil, err
+	}
+	dist := func(p r3.Vec) float64 { return m.dist(s.meridianOf(p)) }
+	zB := [2]float64{m.zA, m.zB}
+	rhoB := [2]float64{m.rhoA, m.rhoB}
+	var rings [2][]ringPt
+	var groups [2]int
+	for k := range 2 {
+		// The wall's cut vertices lie on the sphere's held facets, which the cut plane meets at a slant (cutOffset).
+		w.sphereWall = &sphereWall{radius: s.radius[k], zS: s.height(s.centre[k]), rhoB: rhoB[k], zB: zB[k]}
+		rings[k], groups[k], err = w.rewriteWallSide(faceIndex[s.face[k]], s.side[k], tb[k], s.radius[k], dist)
+		if err != nil {
+			return nil, err
+		}
+	}
+	n, err := ringCount(m.rhoHi, w.share, spec.size())
+	if err != nil {
+		return nil, err
+	}
+	w.rowAngles = make([]float64, n)
+	for j := range n {
+		w.rowAngles[j] = 2 * math.Pi * float64(j) / float64(n)
+	}
+	return w.finishRim(ctx, env, torusTagOf(s.rim, spec, m), rings[0], rings[1], groups, role, ord, faceIndex)
 }
