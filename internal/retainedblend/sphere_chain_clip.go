@@ -154,6 +154,7 @@ func (w *work) clipByWindow(win *chainWindow, facets []int, loops [][]int, repla
 		corner: map[int]int{}, cornerFacet: map[int]int{}, boundary: map[undirected]bool{},
 		arcs: map[int][]int{}, pos: map[int]float64{},
 	}
+	win.readIn = win.readIn[:0]
 	for v, p := range win.onSpan {
 		c.pos[v] = p
 		d := planeDistUpper(win.closeN, win.closeO, w.verts[v])
@@ -179,6 +180,9 @@ func (w *work) clipByWindow(win *chainWindow, facets []int, loops [][]int, repla
 				in, found = false, true
 			}
 			c.inside[v] = in && found
+			if in && found {
+				win.readIn = append(win.readIn, v)
+			}
 			g, _ := win.sectorOf(w.verts[v])
 			sectorOf[v] = g
 			if in && found && onLoop[v] && !replaced[v] {
