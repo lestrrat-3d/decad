@@ -928,6 +928,13 @@ maximum three-dimensional displacement over every emitted vertex. A constant
 or otherwise exactly representable special case may prove a tighter value,
 including zero, but identity placement alone may not.
 
+One coordinate of a ring can reuse its construction error at every angle
+when both stored radial basis vectors and both ideal radial intervals are
+exactly zero in that coordinate. This also holds for the all-angle pole
+enclosure. The stored vertex still uses the usual floating expression and
+placement. For identity placement, equality of the finite unplaced and
+placed vectors proves zero placement error.
+
 Let `translationMax` be the maximum absolute component of the accumulated
 placement's translation. Use the evaluator's proven
 `RigidRoundAllow(coordMax + deltaC, translationMax)` as `deltaR`; it covers the
@@ -1056,6 +1063,14 @@ compares each facet's exact held area, bracketed from below, against the most a
 displacement of `deltaC + deltaR` at each corner can take from it (§10.2's own
 per-triangle area allowance, read as a gate rather than as a slack term).
 
+For revolve meshes that also need contact verification, first try an
+outward-rounded interval enclosure of the facet cross product. The largest
+proven component magnitude bounds the held norm below, and the sums of
+absolute component bounds on the two legs bound their lengths above.
+Accept a finite enclosure that clears the same displacement allowance.
+Check every other facet with the existing dyadic area gate. Area verification
+still runs in facet order and charges one step per facet.
+
 The facet-contact audit runs at `VerifyBoundary` and above. After unplaced
 assembly, preflight §3's facet allocation budget, then build its bounded spatial
 candidate list under the cumulative pair-work budget. Audit each candidate at
@@ -1074,6 +1089,15 @@ histogram and the chosen search charge the same cumulative work budget. The
 sweep is chosen only when its estimated visits leave 600,000 of the fixed
 ceiling for shared-vertex and exact-pair work; otherwise the tree is used.
 Either search may still refuse when its complete audit exceeds the budget.
+
+The candidate scan takes its boxes from the same final stored vertices.
+Materialize the dyadic pair records only after candidate discovery and pair
+preflight fit the budget. Caching box centers and charging consecutive
+leaf visits together preserves traversal order, the successful charge count,
+and the first failed charge. For a finite nonnegative margin below the
+largest float, compare a rounded box gap with the margin's successor.
+This is equivalent to comparing the predecessor of a positive finite gap
+with the original margin. Use the original comparison at the other margins.
 
 The revolve audit reads each exact sign and separating-axis gap through a
 float pre-test first (`internal/revolvemesh/tessellate_revolve_filter.go`). The pre-test encloses

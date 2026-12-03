@@ -502,17 +502,15 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	// Every facet keeps a positive area under the displacement this mesh
 	// carries, at every verification level (agent-docs/tessellation-design.md §1's
 	// Geometry row, §9's own paragraph): a zero-area facet has no normal, so a
-	// renderer and the boolean both need it. Keep the triangle records for
-	// the facet-pair audit at verification levels that run it.
+	// renderer and the boolean both need it.
 	areaBudget := proofbound.NewWorkBudget(ctx)
 	if p.verify >= VerifyBoundary {
-		auditTris, err := revolvemesh.RequireRevolveFacetAreas(areaBudget, mesh.Vertices, mesh.Triangles, coord)
+		facets, err := revolvemesh.PrepareRevolveFacetAudit(areaBudget, mesh.Vertices, mesh.Triangles, coord)
 		if err != nil {
 			return nil, err
 		}
 		auditBudget := proofbound.NewWorkBudget(ctx)
-		work, err := revolvemesh.RevolveContactAuditBoundedWithBudget(
-			auditBudget, auditTris, mesh.Triangles, coord, p.work.pairs)
+		work, err := facets.Audit(auditBudget, p.work.pairs)
 		p.work.pairs += work
 		if err != nil {
 			// A crossing or an undecided contact is the one failure a finer
