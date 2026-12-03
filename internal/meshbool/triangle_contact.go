@@ -848,9 +848,10 @@ func SegTriOverlap2(a, b, ta, tb, tc Xp2) bool {
 func CoplanarOverlap(xta, xtb [3]proof.Xpt, n proof.Xpt) bool {
 	u, v := ProjAxes(n)
 	var a2, b2 [3]Xp2
+	var aCoords, bCoords [3][2]big.Rat
 	for i := range 3 {
-		a2[i] = NewXP2(RatCoordOf(xta[i], u), RatCoordOf(xta[i], v))
-		b2[i] = NewXP2(RatCoordOf(xtb[i], u), RatCoordOf(xtb[i], v))
+		a2[i] = newXP2FromXptInto(xta[i], u, v, &aCoords[i][0], &aCoords[i][1])
+		b2[i] = newXP2FromXptInto(xtb[i], u, v, &bCoords[i][0], &bCoords[i][1])
 	}
 	return CoplanarOverlapProjected(a2, b2)
 }

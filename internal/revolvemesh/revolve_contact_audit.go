@@ -1,12 +1,9 @@
 package revolvemesh
 
 import (
-	"cmp"
-	"errors"
 	"fmt"
 	"math"
 	"runtime"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -222,8 +219,8 @@ func requireRevolveFacetAreas(budget *proofbound.WorkBudget,
 	if err := budget.Err(); err != nil {
 		return nil, err
 	}
-	if proofbound.IsNonFinite(delta) || delta < 0 {
-		return nil, fmt.Errorf(`%w: this revolve mesh states no finite coordinate displacement, so its facets cannot be audited`, decaderr.ErrUnsupported)
+	if err := checkRevolveFacetDisplacement(delta); err != nil {
+		return nil, err
 	}
 	var data []RevolveAuditTri
 	if retain {
@@ -235,7 +232,7 @@ func requireRevolveFacetAreas(budget *proofbound.WorkBudget,
 		}
 		t, ok := NewRevolveAuditTri(verts, tri)
 		if !ok {
-			return nil, fmt.Errorf(`%w: revolve facet %d holds a coordinate that is not finite`, decaderr.ErrUnsupported, i)
+			return nil, revolveFacetNonFinite(i)
 		}
 		if err := RequireRevolveFacetArea(t, i, delta); err != nil {
 			return nil, err
@@ -245,6 +242,17 @@ func requireRevolveFacetAreas(budget *proofbound.WorkBudget,
 		}
 	}
 	return data, budget.Err()
+}
+
+func checkRevolveFacetDisplacement(delta float64) error {
+	if proofbound.IsNonFinite(delta) || delta < 0 {
+		return fmt.Errorf(`%w: this revolve mesh states no finite coordinate displacement, so its facets cannot be audited`, decaderr.ErrUnsupported)
+	}
+	return nil
+}
+
+func revolveFacetNonFinite(i int) error {
+	return fmt.Errorf(`%w: revolve facet %d holds a coordinate that is not finite`, decaderr.ErrUnsupported, i)
 }
 
 // RevolveContactAudit is agent-docs/tessellation-design.md §9's facet-contact audit:
@@ -305,7 +313,8 @@ func RevolveContactAudit(budget *proofbound.WorkBudget, data []RevolveAuditTri, 
 	if !(margin >= 0) {
 		return revolveContactAuditAllPairs(budget, data, tris, delta, margin)
 	}
-	rows, err := adaptiveContactCandidates(budget, data, tris, margin)
+	scan := revolveCandidateBudget{parent: budget, remaining: math.MaxUint64}
+	rows, err := adaptiveContactCandidates(&scan, revolveAuditBoxes(data), tris, margin)
 	if err != nil {
 		return err
 	}
@@ -328,43 +337,9 @@ func RevolveContactAuditBoundedWithBudget(budget *proofbound.WorkBudget, data []
 	if len(data) != len(tris) {
 		return 0, fmt.Errorf("%w: revolve facet audit input lengths differ", decaderr.ErrUnsupported)
 	}
-	margin := proofbound.ProductUpper(2, delta)
-	if !(margin >= 0) || proofbound.IsNonFinite(margin) {
-		return 0, fmt.Errorf("%w: revolve facet audit has no finite margin", decaderr.ErrUnsupported)
-	}
-	ceiling := uint64(proofbound.MaxFacetPairTestsPerCall)
-	if charged > ceiling {
-		return 0, revolveFacetPairWorkLimit()
-	}
-	remaining := ceiling - charged
-	var scanned uint64
-	scan := &proofbound.WorkBudget{
-		StepFn: func() error {
-			if scanned >= remaining {
-				return proofbound.ErrWallWorkBudget
-			}
-			if err := budget.Step(); err != nil {
-				return err
-			}
-			scanned++
-			return nil
-		},
-		ErrFn: budget.Err,
-	}
-	rows, err := adaptiveContactCandidates(scan, data, tris, margin)
-	if errors.Is(err, proofbound.ErrWallWorkBudget) {
-		return scanned, revolveFacetPairWorkLimit()
-	}
-	if err != nil {
-		return scanned, err
-	}
-	count := revolveRowsLen(rows)
-	if uint64(count) > remaining-scanned {
-		return scanned, revolveFacetPairWorkLimit()
-	}
-	err = revolveAuditRows(budget, data, tris, rows, delta, margin,
-		runtime.GOMAXPROCS(0) > 1 && count >= revolveParallelMinPairs)
-	return scanned + uint64(count), err
+	return auditRevolveBoxes(budget, revolveAuditBoxes(data), tris, delta, charged, func() ([]RevolveAuditTri, error) {
+		return data, nil
+	})
 }
 
 func revolveFacetPairWorkLimit() error {
@@ -536,325 +511,12 @@ func revolveContactAuditAllPairs(budget *proofbound.WorkBudget, data []RevolveAu
 	return budget.Err()
 }
 
-// ContactCandidates is revolveContactCandidates for an audit that walks its
-// own subset of the pairs, such as compositesweep's cross-span audit. margin
-// must be a non-negative number (not NaN): the sweep orders by it.
+// ContactCandidates sweeps candidates for an audit that walks its own subset
+// of pairs, such as compositesweep's cross-span audit. The margin must be
+// nonnegative because the sweep orders by it.
 func ContactCandidates(budget *proofbound.WorkBudget, data []RevolveAuditTri, tris [][3]int, margin float64) ([][]int32, error) {
-	return sweepContactCandidates(budget, data, tris, margin)
-}
-
-// sweepContactCandidates keeps the one-visit-per-pair scan used by composite
-// sweeps, where many boxes can overlap within a single span.
-func sweepContactCandidates(budget *proofbound.WorkBudget, data []RevolveAuditTri, tris [][3]int, margin float64) ([][]int32, error) {
-	axis := revolveSweepAxis(data)
-	order := make([]int32, len(data))
-	for i := range order {
-		order[i] = int32(i)
-	}
-	slices.SortStableFunc(order, func(a, b int32) int {
-		return cmp.Compare(boxCoord(data[a].Box[0], axis), boxCoord(data[b].Box[0], axis))
-	})
-	rows := make([][]int32, len(data))
-	for p, i := range order {
-		hi := boxCoord(data[i].Box[1], axis)
-		for _, j := range order[p+1:] {
-			if err := budget.Step(); err != nil {
-				return nil, err
-			}
-			if freeform.DownRound(boxCoord(data[j].Box[0], axis)-hi) > margin {
-				break
-			}
-			if !BoxGapExceeds(data[i].Box, data[j].Box, margin) {
-				lo, up := min(i, j), max(i, j)
-				rows[lo] = append(rows[lo], up)
-			}
-		}
-	}
-	if err := addIncidentCandidates(budget, rows, tris); err != nil {
-		return nil, err
-	}
-	for i, row := range rows {
-		slices.Sort(row)
-		rows[i] = slices.Compact(row)
-	}
-	return rows, nil
-}
-
-// adaptiveContactCandidates chooses between two searches that return the same
-// complete set of candidate pairs. The choice affects work, never admission.
-func adaptiveContactCandidates(budget *proofbound.WorkBudget, data []RevolveAuditTri, tris [][3]int, margin float64) ([][]int32, error) {
-	sweep, err := preferContactSweep(budget, data, margin)
-	if err != nil {
-		return nil, err
-	}
-	if sweep {
-		return sweepContactCandidates(budget, data, tris, margin)
-	}
-	return revolveContactCandidates(budget, data, tris, margin)
-}
-
-// preferContactSweep estimates one-dimensional sweep visits using bins of low
-// coordinates. A bin includes earlier starts too, so the count normally
-// overestimates the sweep's visits. It is only a strategy choice; both searches
-// apply the same full three-dimensional box and shared-vertex tests. Reserve
-// 600,000 of the fixed eight-million-work budget for incident and audit work.
-func preferContactSweep(budget *proofbound.WorkBudget, data []RevolveAuditTri, margin float64) (bool, error) {
-	const bins = 4096
-	if len(data) == 0 {
-		return false, nil
-	}
-	if _, err := budget.StepN(3 * uint64(len(data))); err != nil {
-		return false, err
-	}
-	axis := revolveSweepAxis(data)
-	lo, hi := math.Inf(1), math.Inf(-1)
-	for _, t := range data {
-		if err := budget.Step(); err != nil {
-			return false, err
-		}
-		lo = min(lo, boxCoord(t.Box[0], axis))
-		hi = max(hi, boxCoord(t.Box[1], axis))
-	}
-	extent := hi - lo
-	if !(extent > 0) || proofbound.IsNonFinite(extent) {
-		return false, nil
-	}
-	bin := func(x float64) int {
-		f := (x - lo) / extent * float64(bins)
-		if !(f >= 0) {
-			return 0
-		}
-		if f >= bins {
-			return bins - 1
-		}
-		return int(f)
-	}
-	var counts [bins + 1]int
-	for _, t := range data {
-		if err := budget.Step(); err != nil {
-			return false, err
-		}
-		counts[bin(boxCoord(t.Box[0], axis))+1]++
-	}
-	for i := 1; i <= bins; i++ {
-		if err := budget.Step(); err != nil {
-			return false, err
-		}
-		counts[i] += counts[i-1]
-	}
-	var projected uint64
-	for _, t := range data {
-		if err := budget.Step(); err != nil {
-			return false, err
-		}
-		a := bin(boxCoord(t.Box[0], axis))
-		b := min(bins-1, bin(boxCoord(t.Box[1], axis)+margin)+1)
-		visits := uint64(counts[b+1]-counts[a]) + 1
-		if visits > 7_400_000-projected {
-			return false, nil
-		}
-		projected += visits
-	}
-	return true, nil
-}
-
-type revolveBoxNode struct {
-	box         [2]r3.Vec
-	left, right int
-	start, end  int
-}
-
-// revolveContactCandidates lists each pair whose boxes cannot be proved apart,
-// and every pair that shares a vertex.
-func revolveContactCandidates(budget *proofbound.WorkBudget, data []RevolveAuditTri, tris [][3]int, margin float64) ([][]int32, error) {
-	order := make([]int32, len(data))
-	for i := range order {
-		order[i] = int32(i)
-	}
-	if len(order) == 0 {
-		return make([][]int32, 0), nil
-	}
-	nodes := make([]revolveBoxNode, 0, len(data)*2)
-	// Select the median without sorting either half. Every comparison is
-	// charged, including a pivot that splits poorly.
-	selectMedian := func(start, end, axis, middle int) error {
-		less := func(a, b int32) bool {
-			ac := boxCoord(data[a].Box[0], axis)/2 + boxCoord(data[a].Box[1], axis)/2
-			bc := boxCoord(data[b].Box[0], axis)/2 + boxCoord(data[b].Box[1], axis)/2
-			if c := cmp.Compare(ac, bc); c != 0 {
-				return c < 0
-			}
-			return a < b
-		}
-		lo, hi := start, end-1
-		for lo < hi {
-			pivot := order[lo+(hi-lo)/2]
-			i, j := lo, hi
-			for i <= j {
-				for {
-					if err := budget.Step(); err != nil {
-						return err
-					}
-					if !less(order[i], pivot) {
-						break
-					}
-					i++
-				}
-				for {
-					if err := budget.Step(); err != nil {
-						return err
-					}
-					if !less(pivot, order[j]) {
-						break
-					}
-					j--
-				}
-				if i <= j {
-					order[i], order[j] = order[j], order[i]
-					i++
-					j--
-				}
-			}
-			if middle <= j {
-				hi = j
-			} else if middle >= i {
-				lo = i
-			} else {
-				break
-			}
-		}
-		return nil
-	}
-	var build func(int, int) (int, error)
-	build = func(start, end int) (int, error) {
-		box := data[order[start]].Box
-		for _, id := range order[start:end] {
-			if err := budget.Step(); err != nil {
-				return 0, err
-			}
-			b := data[id].Box
-			box[0].X, box[0].Y, box[0].Z = min(box[0].X, b[0].X), min(box[0].Y, b[0].Y), min(box[0].Z, b[0].Z)
-			box[1].X, box[1].Y, box[1].Z = max(box[1].X, b[1].X), max(box[1].Y, b[1].Y), max(box[1].Z, b[1].Z)
-		}
-		index := len(nodes)
-		nodes = append(nodes, revolveBoxNode{box: box, left: -1, right: -1, start: start, end: end})
-		if end-start <= 8 {
-			return index, nil
-		}
-		dx, dy, dz := box[1].X-box[0].X, box[1].Y-box[0].Y, box[1].Z-box[0].Z
-		axis := 0
-		if dy > dx {
-			axis = 1
-			dx = dy
-		}
-		if dz > dx {
-			axis = 2
-		}
-		middle := start + (end-start)/2
-		if err := selectMedian(start, end, axis, middle); err != nil {
-			return 0, err
-		}
-		left, err := build(start, middle)
-		if err != nil {
-			return 0, err
-		}
-		right, err := build(middle, end)
-		if err != nil {
-			return 0, err
-		}
-		nodes[index].left, nodes[index].right = left, right
-		return index, nil
-	}
-	if _, err := build(0, len(order)); err != nil {
-		return nil, err
-	}
-	rows := make([][]int32, len(data))
-	for i := range data {
-		stack := []int{0}
-		for len(stack) > 0 {
-			if err := budget.Step(); err != nil {
-				return nil, err
-			}
-			n := nodes[stack[len(stack)-1]]
-			stack = stack[:len(stack)-1]
-			if BoxGapExceeds(data[i].Box, n.box, margin) {
-				continue
-			}
-			if n.left >= 0 {
-				stack = append(stack, n.left, n.right)
-				continue
-			}
-			for _, j := range order[n.start:n.end] {
-				if err := budget.Step(); err != nil {
-					return nil, err
-				}
-				if int(j) > i && !BoxGapExceeds(data[i].Box, data[j].Box, margin) {
-					rows[i] = append(rows[i], j)
-				}
-			}
-		}
-	}
-	if err := addIncidentCandidates(budget, rows, tris); err != nil {
-		return nil, err
-	}
-	for i, row := range rows {
-		slices.Sort(row)
-		rows[i] = slices.Compact(row)
-	}
-	return rows, nil
-}
-
-func addIncidentCandidates(budget *proofbound.WorkBudget, rows [][]int32, tris [][3]int) error {
-	incident := make(map[int][]int32)
-	for i, tri := range tris {
-		for _, v := range tri {
-			incident[v] = append(incident[v], int32(i))
-		}
-	}
-	for i, tri := range tris {
-		for _, v := range tri {
-			for _, j := range incident[v] {
-				if err := budget.Step(); err != nil {
-					return err
-				}
-				if int(j) > i {
-					rows[i] = append(rows[i], j)
-				}
-			}
-		}
-	}
-	return nil
-}
-
-func boxCoord(v r3.Vec, axis int) float64 {
-	switch axis {
-	case 0:
-		return v.X
-	case 1:
-		return v.Y
-	default:
-		return v.Z
-	}
-}
-
-// revolveSweepAxis picks the coordinate whose boxes overlap least: the one
-// with the smallest summed box width per unit of total extent. Any axis lists
-// every pair the gap test keeps; the choice only changes how many it lists.
-func revolveSweepAxis(data []RevolveAuditTri) int {
-	best, bestScore := 0, math.Inf(1)
-	for axis := range 3 {
-		lo, hi, width := math.Inf(1), math.Inf(-1), 0.0
-		for _, t := range data {
-			a, b := boxCoord(t.Box[0], axis), boxCoord(t.Box[1], axis)
-			lo, hi, width = min(lo, a), max(hi, b), width+(b-a)
-		}
-		if extent := hi - lo; extent > 0 {
-			if score := width / extent; score < bestScore {
-				best, bestScore = axis, score
-			}
-		}
-	}
-	return best
+	scan := revolveCandidateBudget{parent: budget, remaining: math.MaxUint64}
+	return sweepContactCandidates(&scan, revolveAuditBoxes(data), tris, margin)
 }
 
 // RequireRevolveFacetArea proves one facet keeps a positive area everywhere on
@@ -864,14 +526,18 @@ func revolveSweepAxis(data []RevolveAuditTri) int {
 // as a gate rather than as a slack term).
 func RequireRevolveFacetArea(t RevolveAuditTri, i int, delta float64) error {
 	held := proofarith.DySqrtDown(proofarith.DvDot(t.N, t.N))
-	allow := proofbound.ProductUpper(2, proofbound.AbsSumUpper(
-		proofbound.ProductUpper(delta, proofbound.AbsSumUpper(t.Lu, t.Lv)),
-		proofbound.ProductUpper(proofbound.ProductUpper(2, delta), delta),
-	))
+	allow := revolveFacetAreaAllowance(t.Lu, t.Lv, delta)
 	if proofbound.IsNonFinite(held) || proofbound.IsNonFinite(allow) || held <= allow {
 		return fmt.Errorf(`%w: revolve facet %d does not keep a positive area under the coordinate displacement this mesh carries`, decaderr.ErrUnsupported, i)
 	}
 	return nil
+}
+
+func revolveFacetAreaAllowance(lu, lv, delta float64) float64 {
+	return proofbound.ProductUpper(2, proofbound.AbsSumUpper(
+		proofbound.ProductUpper(delta, proofbound.AbsSumUpper(lu, lv)),
+		proofbound.ProductUpper(proofbound.ProductUpper(2, delta), delta),
+	))
 }
 
 // AuditRevolvePair decides one facet pair against the contact its shared vertex
