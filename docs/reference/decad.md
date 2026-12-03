@@ -773,6 +773,18 @@ package.
 - [type MeshRepairReport](<#MeshRepairReport>)
 - [type MeshReport](<#MeshReport>)
 - [type MeshSection](<#MeshSection>)
+- [type MeshSurface](<#MeshSurface>)
+  - [func NewMeshBodySurface](<#NewMeshBodySurface>)
+  - [func NewMeshSurface](<#NewMeshSurface>)
+  - [func (\*MeshSurface) Bound](<#MeshSurface.Bound>)
+  - [func (\*MeshSurface) Bounds](<#MeshSurface.Bounds>)
+  - [func (\*MeshSurface) Distance](<#MeshSurface.Distance>)
+  - [func (\*MeshSurface) DistanceToPoint](<#MeshSurface.DistanceToPoint>)
+  - [func (\*MeshSurface) LeastDistanceToPoints](<#MeshSurface.LeastDistanceToPoints>)
+  - [func (\*MeshSurface) ProveFartherThan](<#MeshSurface.ProveFartherThan>)
+  - [func (\*MeshSurface) Transformed](<#MeshSurface.Transformed>)
+- [type MeshSurfaceDistance](<#MeshSurfaceDistance>)
+  - [func (MeshSurfaceDistance) Lower](<#MeshSurfaceDistance.Lower>)
 - [type MirrorFace](<#MirrorFace>)
 - [type MirrorFrame](<#MirrorFrame>)
 - [type MirrorPlane](<#MirrorPlane>)
@@ -7419,6 +7431,162 @@ read from the triangles alone; none of them depends on a tolerance.
 
 MeshSection is the cut of a closed [MeshBody](<#MeshBody>) by a plane
 (agent-docs/section-outline-design.md §7).
+
+<a name="MeshSurface"></a>
+### type MeshSurface
+
+<pre>type MeshSurface struct {
+    // contains filtered or unexported fields
+}</pre>
+
+MeshSurface is a triangle set read as a point set, with a displacement bound,
+for boundary-distance queries (agent-docs/mesh-surface-design.md). It stands
+for an unknown surface whose points all lie within Bound of the triangles,
+and whose triangles' points all lie within Bound of it. A triangle with area
+is its closed triangle; a zero-area triangle is the segment between its two
+farthest corners, or a point when its corners coincide. Winding and closure
+are not read, so open, closed and self-crossing meshes are accepted. It
+answers boundary distance, not region clearance: a surface inside a closed
+one reads its gap to the enclosing boundary, where [MeshBody](<#MeshBody>).Clearance reads zero.
+
+A MeshSurface is immutable and safe for concurrent use. It exposes no
+triangles or indices. Calling Bound or Bounds on a nil \*MeshSurface panics.
+
+<a name="NewMeshBodySurface"></a>
+#### func NewMeshBodySurface
+
+<pre>func NewMeshBodySurface(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, m *<a href="#MeshBody">MeshBody</a>, bound units.Value) (*<a href="#MeshSurface">MeshSurface</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+NewMeshBodySurface snapshots m's vertices and triangles with the caller's
+displacement bound: a claim, which decad does not check, that the surface
+the caller means lies within bound of the triangles and the triangles within
+bound of it. Zero reads the triangles as the surface. bound must be a Length
+(ErrUnitKind), finite (ErrNotFinite) and not negative (ErrNegativeMagnitude).
+A nil context or mesh body is ErrDegenerate, and a canceled context returns its error.
+
+NewMeshBodySurface reads m's private vertices and triangles, which only this
+package holds, and passes copies to pointquery.NewSurface.
+
+<a name="NewMeshSurface"></a>
+#### func NewMeshSurface
+
+<pre>func NewMeshSurface(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, m *<a href="#Mesh">Mesh</a>) (*<a href="#MeshSurface">MeshSurface</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+NewMeshSurface snapshots m's vertices and triangles. Its Bound is m.Bound(),
+which holds at every verification level. A nil context or mesh is
+ErrDegenerate, more triangles than an int32 indexes is ErrUnsupported, and a
+canceled context returns its error.
+
+NewMeshSurface reads m's private node data (m.n.Vertices, m.n.Triangles,
+m.n.Bound), which only this package holds, and passes copies to pointquery.NewSurface.
+
+<a name="MeshSurface.Bound"></a>
+#### func (\*MeshSurface) Bound
+
+<pre>func (s *<a href="#MeshSurface">MeshSurface</a>) Bound() units.Value</pre>
+
+Bound returns the displacement bound, in millimetres.
+
+<a name="MeshSurface.Bounds"></a>
+#### func (\*MeshSurface) Bounds
+
+<pre>func (s *<a href="#MeshSurface">MeshSurface</a>) Bounds() <a href="#Box">Box</a></pre>
+
+Bounds returns the box of the corners the triangles use. Its Bound is the
+displacement bound, so the surface lies within the box widened by Bound on
+every side; it is Exact when the bound is zero.
+
+<a name="MeshSurface.Distance"></a>
+#### func (\*MeshSurface) Distance
+
+<pre>func (s *<a href="#MeshSurface">MeshSurface</a>) Distance(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, other *<a href="#MeshSurface">MeshSurface</a>) (<a href="#MeshSurfaceDistance">MeshSurfaceDistance</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+[Distance](<#Distance>) returns the least distance between the two surfaces' boundaries.
+MeshDistance is the exact triangle-set distance; [Distance](<#Distance>) charges both bounds.
+A and B are the lexicographically smallest exact pair attaining MeshDistance,
+A on s and B on other. s.Distance(ctx, s) is zero. A nil context, receiver,
+or other is ErrDegenerate. Work beyond the per-call pair ceiling is
+ErrUnsupported carrying the work counts. A canceled context returns its error.
+
+<a name="MeshSurface.DistanceToPoint"></a>
+#### func (\*MeshSurface) DistanceToPoint
+
+<pre>func (s *<a href="#MeshSurface">MeshSurface</a>) DistanceToPoint(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, p r3.Vec) (<a href="#MeshSurfaceDistance">MeshSurfaceDistance</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+DistanceToPoint returns the distance from p to the surface. MeshDistance is
+the exact distance to the triangle set and [Distance](<#Distance>) charges the bound. A is p
+and B is the nearest triangle-set point. A nonfinite p is ErrNotFinite;
+other errors follow [Distance](<#Distance>).
+
+<a name="MeshSurface.LeastDistanceToPoints"></a>
+#### func (\*MeshSurface) LeastDistanceToPoints
+
+<pre>func (s *<a href="#MeshSurface">MeshSurface</a>) LeastDistanceToPoints(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, points []r3.Vec) (<a href="#MeshSurfaceDistance">MeshSurfaceDistance</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+LeastDistanceToPoints returns the least distance from any of points to the
+surface: the DistanceToPoint reading of the point that attains it, with A
+that point. Among equal distances the lexicographically smallest (A, B)
+wins. No points is ErrDegenerate, more than math.MaxInt32 points is
+ErrUnsupported, and a nonfinite point is ErrNotFinite; other errors follow [Distance](<#Distance>).
+
+<a name="MeshSurface.ProveFartherThan"></a>
+#### func (\*MeshSurface) ProveFartherThan
+
+<pre>func (s *<a href="#MeshSurface">MeshSurface</a>) ProveFartherThan(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, other *<a href="#MeshSurface">MeshSurface</a>, distance units.Value) (<a href="https://pkg.go.dev/builtin#bool">bool</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+ProveFartherThan reports whether the surfaces are proven farther apart than
+distance: whether the exact distance between triangle sets exceeds distance
+plus both bounds. It decides exactly and stops at the first pair within that
+limit, so it is cheaper than [Distance](<#Distance>). False is inconclusive: it proves neither
+proximity, contact, nor interference. distance must be a Length (ErrUnitKind), finite (ErrNotFinite)
+and not negative (ErrNegativeMagnitude). Other errors follow [Distance](<#Distance>).
+
+<a name="MeshSurface.Transformed"></a>
+#### func (\*MeshSurface) Transformed
+
+<pre>func (s *<a href="#MeshSurface">MeshSurface</a>) Transformed(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, t r3.Transform) (*<a href="#MeshSurface">MeshSurface</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+Transformed returns the surface moved by the rigid motion t: the image under
+the orthogonal polar factor of t's linear part, then t's translation. Every
+vertex is mapped by t.Apply. The new Bound adds rounding and t's departure
+from orthonormal (agent-docs/mesh-surface-design.md T3), so it is at least
+s.Bound(). Triangle order and box-tree shape are kept; only boxes are refit.
+Transform the original with a composed transform instead of chaining calls:
+each call adds rounding to the bound.
+
+An invalid t is ErrDegenerate, a vertex outside the float range is
+ErrNotFinite, a nil context or receiver is ErrDegenerate, and a canceled
+context returns its error.
+
+<a name="MeshSurfaceDistance"></a>
+### type MeshSurfaceDistance
+
+<pre>type MeshSurfaceDistance struct {
+    // Distance encloses the distance between the surfaces: the triangle-set
+    // distance widened by both displacement bounds (one bound for a point query)
+    // and its rounding.
+    Distance <a href="#Measurement">Measurement</a>
+    // MeshDistance is the exact distance between triangle sets, or from the point
+    // to the triangle set, published as the nearest float with its rounding as the bound.
+    MeshDistance <a href="#Measurement">Measurement</a>
+    // A and B attain MeshDistance in millimetres, rounded from exact points: A on
+    // the receiver&#39;s triangles or the query point, B on the other&#39;s triangles.
+    // They are triangle-set points, not surface points.
+    A, B r3.Vec
+    // OffSurface is how far A or B can lie from its exact point: rounding alone.
+    OffSurface units.Value
+}</pre>
+
+MeshSurfaceDistance is a boundary distance read by a [MeshSurface](<#MeshSurface>) query.
+
+<a name="MeshSurfaceDistance.Lower"></a>
+#### func (MeshSurfaceDistance) Lower
+
+<pre>func (d <a href="#MeshSurfaceDistance">MeshSurfaceDistance</a>) Lower() units.Value</pre>
+
+Lower returns [Distance](<#Distance>) less its Bound, rounded down and clamped to zero.
+A gap is certified when Lower is positive. ProveFartherThan decides a threshold
+exactly and can prove a gap that Lower misses by one rounding.
 
 <a name="MirrorFace"></a>
 ### type MirrorFace
