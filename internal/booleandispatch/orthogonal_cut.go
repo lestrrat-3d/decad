@@ -14,23 +14,23 @@ import (
 
 // RectangularCut rebuilds a refused Cut from an authenticated Boolean history
 // that reduces to a rectangular stock less rectangular cutters.
-func RectangularCut(target, tool *topo.Body, history boolchain.Source) (orthoshell.Part, float64, bool) {
+func RectangularCut(target, tool *topo.Body, history boolchain.Source, reach float64) (orthoshell.SourceBoundary, bool) {
 	chain, ok := boolchain.Flatten(meshbool.OpCut, target, tool, history)
 	if !ok || chain.Disjunction || chain.Literals[len(chain.Literals)-1].Body != tool {
-		return orthoshell.Part{}, 0, false
+		return orthoshell.SourceBoundary{}, false
 	}
 	boxes := make([]box.AxisBox, len(chain.Literals))
 	for i, literal := range chain.Literals {
 		if literal.Negated != (i > 0) {
-			return orthoshell.Part{}, 0, false
+			return orthoshell.SourceBoundary{}, false
 		}
 		source, ok := rectangularSourceBox(literal.Body)
 		if !ok {
-			return orthoshell.Part{}, 0, false
+			return orthoshell.SourceBoundary{}, false
 		}
 		boxes[i] = source
 	}
-	return orthoshell.CutSourceBoxes(boxes[0], boxes[1:])
+	return orthoshell.CutSourceBoxes(boxes[0], boxes[1:], reach)
 }
 
 // rectangularSourceBox reads the source geometry of an undisplaced cardinal

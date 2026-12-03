@@ -107,7 +107,7 @@ The root reads the tolerance in `placePayload`, `booleanBodyWith`, `performUnion
 - `Chamfer` reads it through `brepmodify.Hooks.GapReach` for the partial chamfer's corner relief (§5.4).
 - Every other operation, such as `Fillet`, `Shell` and `Loft`, reads no tolerance of its own.
 
-Four evaluator sites read it:
+These evaluator sites read it:
 
 | Site | Operations that reach it |
 |---|---|
@@ -115,6 +115,7 @@ Four evaluator sites read it:
 | `facetproof` similarity image | `ScaledAt` |
 | `meshbool.keepRoundedEmbedded`, the stitched result of a mesh boolean | `Union`, `Cut`, `Intersect`, and the booleans inside `Patterned` and the tool combinations |
 | `booleaneval.Evaluate`'s shifted retry | `Union`, `Cut`, `Intersect`, the same inner booleans, and the pair readings of `Verify` |
+| `orthoshell` source grid publication | Rectangular source-grid Cuts (orthogonal-design, Boolean §2) |
 
 The first three rows are the embedding repair, a stage of `meshbool.RepairHeldEmbedding`: `HeldRounding.Reach` is the
 reach, and zero keeps the float-box search alone.
@@ -139,6 +140,10 @@ reach, and zero keeps the float-box search alone.
    on each axis, and runs stages 1 to 5 again from there (`agent-docs/evaluator-design.md` §9). It runs only when
    every vertex it moves stays within the reach of its exact image. It reports the largest distance of a moved
    vertex as a reach move, with `EmbeddingReachApplied`.
+
+The orthogonal source grid also preserves the order of exact coordinates. If a held level exceeds the upper
+float enclosing its source level, the grid checks its complete boundary displacement bound against the reach.
+The result reports that bound with `EmbeddingReachApplied` when it uses any level outside the float enclosure.
 
 ### 5.2 The shifted Boolean retry
 

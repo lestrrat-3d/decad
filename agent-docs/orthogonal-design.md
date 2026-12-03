@@ -95,8 +95,10 @@ between successive levels for the face fans. With at most two levels per literal
 close levels needs at most two float steps per preceding level. The correspondence is affine within each
 cell and preserves the arrangement even when different source planes round to the same float.
 
-The mesh carries the sum of the maximum absolute coordinate displacements along the three axes. The
-triangle homotopy composes that distance into the occupied-volume bound. A displaced result carries
+The mesh carries the sum of the maximum absolute coordinate displacements along the three axes.
+A level outside its enclosing floats requires this displacement bound to fit the document's gap reach.
+The result reports `EmbeddingReachApplied` when it uses such a level (gap-tolerance-design §5.1).
+The triangle homotopy composes that distance into the occupied-volume bound. A displaced result carries
 plane tags with a positional bound and drops held cap records. The result commits under the current
 Cut's two operands in one operation.
 
