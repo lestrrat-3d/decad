@@ -539,12 +539,7 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 			}
 		}
 	}
-	// Every new vertex takes the largest bound of the pieces it may border; an end column's points also the
-	// end curve's chord and the pipe's sliver past the end edge (endEps).
-	eps := proofbound.AbsSumUpper(max(r.epsStrip, plan.epsBands), r.slack)
-	for _, s := range r.strips {
-		eps = max(eps, proofbound.AbsSumUpper(s.endEps(), r.slack))
-	}
+	eps := r.newVertexEps(plan)
 	for v := len(fp.Verts); v < len(r.verts); v++ {
 		r.beta[v] = max(r.beta[v], eps)
 	}
@@ -578,6 +573,17 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 	stripHeld, stripSlop := heldArea(r.verts, r.out[stripFrom:])
 	areas := proofbound.AbsSumUpper(stripHeld, stripSlop, blendHi, plan.heldBand, trueBand, caps)
 	return r.buildSphereChain(ctx, env, groups, trueLo, trueHi, eps, areas, r.faceIndex)
+}
+
+// newVertexEps is the bound every new vertex takes: the largest bound of the pieces it may border. An end column's
+// points also take the end curve's chord and the pipe's sliver past the end edge (endEps), and a span vertex on
+// a band's last edge the vertex's own bound plus the band's (spanEps).
+func (r *chainRewrite) newVertexEps(plan *chainWindows) float64 {
+	eps := proofbound.AbsSumUpper(max(r.epsStrip, plan.epsBands), r.slack)
+	for _, s := range r.strips {
+		eps = max(eps, proofbound.AbsSumUpper(s.endEps(), r.slack))
+	}
+	return max(eps, plan.spanEps(r.beta, r.slack))
 }
 
 // refuseEndQuad is D7 row 16's refusal of a degenerate strip quad.

@@ -74,8 +74,11 @@ func (w *work) windowFacets(facets []int, win *chainWindow, extra []r3.Vec, grow
 }
 
 // checkClear reports whether every held vertex of facets clears the window's sides and sector meetings, and every
-// interior corner clears the held edges of the facet it falls in, by clipTol (D6.2's held-vertex clearance). It
-// returns errWindowMoves when either fails, and errWindow when a vertex near the window has no sector.
+// interior corner clears the held edges of the facet it falls in, by clipTol (D6.2's held-vertex clearance). The end
+// corner, the vertices that keep the path of the boundary beyond it (onClose) and the span vertices on the closing
+// side (onSpan) are on the window's closing plane by the tags or by splitClosing and are not read; every other
+// vertex is, including one in the closing side's span that is off the plane and one near its far corner. It returns
+// errWindowMoves when either check fails, and errWindow when a vertex near the window has no sector.
 func (w *work) checkClear(win *chainWindow, facets []int, reach float64) error {
 	seen := map[int]struct{}{}
 	for _, t := range facets {
@@ -84,8 +87,9 @@ func (w *work) checkClear(win *chainWindow, facets []int, reach float64) error {
 				continue
 			}
 			seen[v] = struct{}{}
-			if win.hasClose && (v == win.closeV || win.onClose[v]) {
-				// On the end plane by the tags: the end corner, or the boundary beyond it.
+			if _, span := win.onSpan[v]; span || (win.hasClose && (v == win.closeV || win.onClose[v])) {
+				// On the end plane by the tags: the end corner, or the boundary beyond it; or a span vertex on
+				// the closing side.
 				continue
 			}
 			_, clean, found := win.inside(w.verts[v])
@@ -139,7 +143,9 @@ func (w *work) checkClear(win *chainWindow, facets []int, reach float64) error {
 // window's sides through the corners inside the facet to the next exit. Facets wholly inside are removed with
 // their interior vertices. replaced holds the boundary-loop vertices the rewrite replaces (the chain's edge and
 // the seams up to their corners); any other boundary-loop vertex inside the window refuses (D7 row 22). It returns
-// the cut ring in window order, each point's ang its position along the window.
+// the cut ring in window order, each point's ang its position along the window. A span vertex of the closing side
+// (win.onSpan) reads as inside, as the end corner does, takes its window position, and has its bound raised by its
+// exact distance from G's record plane, since it becomes a corner of G's cap facets as well as of the wall's.
 func (w *work) clipByWindow(win *chainWindow, facets []int, loops [][]int, replaced map[int]bool,
 	slack float64) ([]ringPt, error) {
 	c := &windowClip{
@@ -147,6 +153,11 @@ func (w *work) clipByWindow(win *chainWindow, facets []int, loops [][]int, repla
 		inside: map[int]bool{}, edges: map[undirected][]windowCrossing{}, bySide: map[int][]int{},
 		corner: map[int]int{}, cornerFacet: map[int]int{}, boundary: map[undirected]bool{},
 		arcs: map[int][]int{}, pos: map[int]float64{},
+	}
+	for v, p := range win.onSpan {
+		c.pos[v] = p
+		d := planeDistUpper(win.closeN, win.closeO, w.verts[v])
+		w.beta[v] = max(w.beta[v], proofbound.AbsSumUpper(w.beta[v], d))
 	}
 	onLoop := map[int]bool{}
 	for _, loop := range loops {
@@ -162,7 +173,7 @@ func (w *work) clipByWindow(win *chainWindow, facets []int, loops [][]int, repla
 				continue
 			}
 			in, _, found := win.inside(w.verts[v])
-			if win.hasClose && v == win.closeV {
+			if _, span := win.onSpan[v]; span || (win.hasClose && v == win.closeV) {
 				in, found = true, true
 			} else if win.hasClose && win.onClose[v] {
 				in, found = false, true
@@ -192,10 +203,29 @@ func (c *windowClip) crossingsOf(a, b int, g map[int]int, bound float64) ([]wind
 		pa, pb := w.verts[key.a], w.verts[key.b]
 		skip := -1
 		atClose := win.hasClose && (key.a == win.closeV || key.b == win.closeV)
-		if win.hasClose && (atClose || win.onClose[key.a] || win.onClose[key.b]) {
+		_, spanA := win.onSpan[key.a]
+		_, spanB := win.onSpan[key.b]
+		if win.hasClose && (atClose || win.onClose[key.a] || win.onClose[key.b] || spanA || spanB) {
 			skip = win.close
 		}
 		xs = win.edgeCrossings(pa, pb, g[key.a], g[key.b], skip)
+		if spanA != spanB && !atClose && (len(xs)%2 == 1) != (c.inside[key.a] != c.inside[key.b]) {
+			// The edge leaves the window at its vertex on the closing side. An edge on to a vertex beyond V_e
+			// would run along G through the window's end, which the closing side cannot represent.
+			v, t := key.b, 1.0
+			if spanA {
+				v, t = key.a, 0
+			}
+			if win.onClose[key.a] || win.onClose[key.b] {
+				return nil, errWindowMoves
+			}
+			x := windowCrossing{t: t, side: win.close, at: w.verts[v], idx: v, pos: win.onSpan[v]}
+			if t == 1 {
+				xs = append(xs, x)
+			} else {
+				xs = append([]windowCrossing{x}, xs...)
+			}
+		}
 		if atClose && (len(xs)%2 == 1) != (c.inside[key.a] != c.inside[key.b]) {
 			// The edge leaves the window at the end corner itself, through the end plane's end.
 			x := windowCrossing{t: 0, side: win.close, at: w.verts[win.closeV], idx: win.closeV}
