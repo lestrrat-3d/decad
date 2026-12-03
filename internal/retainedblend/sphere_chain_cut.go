@@ -430,6 +430,7 @@ func (r *chainRewrite) wallWindow(plan *chainWindows, k int, f, shift float64) e
 		endPlane = end.plane
 		ve := end.held
 		win.hasClose, win.closeV, win.onClose = true, ve, plan.ends[i].onLine
+		win.closeN, win.closeO = end.recN, end.recO
 		if i == 0 {
 			closeAt, ends[0] = 0, ve
 			win.corners = append([]r3.Vec{r.verts[ve]}, win.corners...)
@@ -514,6 +515,9 @@ func (r *chainRewrite) wallWindow(plan *chainWindows, k int, f, shift float64) e
 		extra = append(extra, r.verts[v])
 	}
 	grow := 4 * margin
+	if win.hasClose {
+		win.splitClosing(r.verts)
+	}
 	near := r.windowFacets(facets, win, extra, grow+0.5)
 	if err := r.checkClear(win, near, grow); err != nil {
 		return err

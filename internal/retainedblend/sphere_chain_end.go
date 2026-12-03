@@ -21,13 +21,27 @@ import (
 // parallel to the cylinder's axis, the base and G convex at V_e and the cylinder running on past G.
 
 // sphereChainEnd is a read open end of a chain: its corner vertex, the end face G and its plane, the held corner
-// vertex and the exact corner, where the generator G ∩ wall meets the base.
+// vertex and the exact corner, where the generator G ∩ wall meets the base. recN and recO are G's record plane, read
+// exactly: recN is the tag frame's normal as stored (not normalised), negated when the face is reversed so that it
+// points out of the chain's material, and recO is the frame's origin.
 type sphereChainEnd struct {
-	vertex *topo.Vertex
-	g      *topo.Face
-	plane  spherepipe.Plane
-	held   int
-	corner r3.Vec
+	vertex     *topo.Vertex
+	g          *topo.Face
+	plane      spherepipe.Plane
+	held       int
+	corner     r3.Vec
+	recN, recO r3.Vec
+}
+
+// pastPlane returns n·(p − o) exactly, in dyadic arithmetic.
+func pastPlane(n, o, p r3.Vec) proofarith.Dyadic {
+	return proofarith.DvDot(proofarith.DyVec(n), proofarith.DvSub(proofarith.DyVec(p), proofarith.DyVec(o)))
+}
+
+// planeDistUpper bounds |n·(p − o)|/|n| from above. It is +Inf when n has no positive length.
+func planeDistUpper(n, o, p r3.Vec) float64 {
+	nn := proofarith.DvDot(proofarith.DyVec(n), proofarith.DyVec(n))
+	return proofbound.DivUpper(proofarith.DyFloatUp(proofarith.DyAbs(pastPlane(n, o, p))), proofarith.DySqrtDown(nn))
 }
 
 // errSphereChainEnd is D7 row 15's refusal.
@@ -130,8 +144,12 @@ func readSphereChainEnd(b *topo.Body, fp facetedrecord.Payload, v *topo.Vertex, 
 		return nil, errSphereChainEnd()
 	}
 	n := gp.n
+	recN := gw.fn
+	if gw.reversed {
+		recN = recN.Scale(-1)
+	}
 	return &sphereChainEnd{vertex: v, g: third, held: held, corner: ve,
-		plane: spherepipe.Plane{Normal: n, Origin: gp.o}}, nil
+		plane: spherepipe.Plane{Normal: n, Origin: gp.o}, recN: recN, recO: gw.fo}, nil
 }
 
 // faceVertSet is the set of the vertices of face fi's facets.
@@ -236,13 +254,32 @@ func (r endTurns) toward(x int, dir r3.Vec) (r3.Vec, bool) {
 // endCut is an open end in the rewrite (D6.2-D6.5): the base window's end corner Q_end, on the end plane's circle
 // beyond T1 ∩ G, with the held arc of the base's boundary it replaces from V_e up to it; the wall's held boundary
 // vertices on G ∩ wall beyond V_e; and, once the wall is clipped, the wall's cut vertices on G ∩ wall between V_e
-// and T2 ∩ G, which the cap's boundary takes.
+// and T2 ∩ G, which the cap's boundary takes. A held vertex strictly inside the closing side's span is a span vertex
+// (chainWindow.onSpan): it is a cut vertex like the others, and spanBand holds those of them that the band's last edge
+// takes, beyond T2 ∩ G.
 type endCut struct {
 	k, col     int // the end member and its end column's grid column
 	baseCorner int
 	arc        []int
 	onLine     map[int]bool
 	capSide    []int
+	spanBand   []int
+}
+
+// spanEps is the bound a band facet split at a span vertex on the band's last edge can need: the largest
+// AbsSumUpper(beta[v], epsBands, slack) over every open end's spanBand, and 0 when there is none. Each piece
+// splitSeams makes has the span vertex as a corner, so it lies within the vertex's bound plus the band's sagitta.
+func (plan *chainWindows) spanEps(beta []float64, slack float64) float64 {
+	eps := 0.0
+	for _, ec := range plan.ends {
+		if ec == nil {
+			continue
+		}
+		for _, v := range ec.spanBand {
+			eps = max(eps, proofbound.AbsSumUpper(beta[v], plan.epsBands, slack))
+		}
+	}
+	return eps
 }
 
 // endCircle is the circle where an open end's plane meets the base: its centre, radius and the unit normal.
@@ -418,7 +455,7 @@ func (r *chainRewrite) closeWall(plan *chainWindows, k int) error {
 			return errWindowMoves
 		}
 	}
-	ec.capSide = nil
+	ec.capSide, ec.spanBand = nil, nil
 	var band []int
 	for _, v := range win.closing {
 		a := at(v)
@@ -429,6 +466,9 @@ func (r *chainRewrite) closeWall(plan *chainWindows, k int) error {
 			ec.capSide = append(ec.capSide, v)
 		default:
 			band = append(band, v)
+			if _, span := win.onSpan[v]; span {
+				ec.spanBand = append(ec.spanBand, v)
+			}
 		}
 	}
 	if len(band) > 0 {
