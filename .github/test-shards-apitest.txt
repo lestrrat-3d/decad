@@ -744,6 +744,7 @@
 3	0.87	TestCommonAxisRevolveCircleMeridianTorus
 3	4.82	TestCommonAxisRevolveSharedArcSpan
 3	44.66	TestCommonAxisRevolveSharedArcSpanNearCarrier
+3	0.03	TestCommonAxisRevolveUnionMeshUsesResultFaces
 3	6.48	TestCommonAxisRevolveUnionOverlappingCylinders
 3	0.13	TestCommonAxisRevolveUnionSharesAxialDisk
 3	33.53	TestCompositeCommandsReturnMidBuildCancellationByIdentity
