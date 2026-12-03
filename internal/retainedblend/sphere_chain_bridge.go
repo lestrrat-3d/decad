@@ -594,6 +594,13 @@ func kSliverLow(q, pole, centre r3.Vec, radius, poleBound, slack float64) float6
 	return q.Sub(pole).Len() - proofbound.AbsSumUpper(poleBound, radialOffset, slack, slack)
 }
 
+// capCornerBeforePole reports whether the window corner q lies strictly between the wall contact and the pole
+// on the seam arc.
+func capCornerBeforePole(seam chainSeam, wall, q, pole r3.Vec) bool {
+	toQ, toP := seamArcPos(seam, wall, q), seamArcPos(seam, wall, pole)
+	return toQ*toP > 0 && math.Abs(toQ) < math.Abs(toP)
+}
+
 // capJunction builds the junction of a K member and its canal neighbour on the circle seam (K, Y) (D1.4), with the
 // seam's anchor V and the sliver rule. The link's vertex must be the corner's base anchor V of that seam, the last
 // vertex of its held seam arc, which is also the seam's edge vertex E_J; the junction's ball is the root of the two
@@ -623,9 +630,8 @@ func capJunction(fp facetedrecord.Payload, l sphereLink, prev, next chainMember,
 	}
 	pole, poleBound := c.corner.Pole()
 	dMin := max(proofbound.ProductUpper(4, proofbound.AbsSumUpper(fp.VertexBound[c.pole], slack)), rho/64)
-	toQ, toP := seamArcPos(sm, jn.Wall, jn.Corner), seamArcPos(sm, jn.Wall, pole)
 	chord := kSliverLow(jn.Corner, pole, c.corner.Centre, c.corner.Radius, poleBound, slack)
-	if !(toQ*toP > 0 && math.Abs(toQ) < math.Abs(toP) && chord >= dMin) {
+	if !capCornerBeforePole(sm, jn.Wall, jn.Corner, pole) || !(chord >= dMin) {
 		return spherepipe.Junction{}, chainSeam{}, fmt.Errorf("%w: the sphere chain's corner sphere member at %s is "+
 			"too short at radius %g to build", decaderr.ErrUnsupported, selectorquery.RenderVec(pole), rho)
 	}
