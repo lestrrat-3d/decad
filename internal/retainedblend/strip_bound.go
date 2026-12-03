@@ -175,8 +175,9 @@ func (w *work) inputFacetBound(t [3]int) float64 {
 }
 
 // noteCut records that vertex c was cut from a held wall facet whose facet
-// bound is delta. A vertex two facets cut keeps the first one's: either
-// facet's bound places the vertex within it of the true wall.
+// bound is delta, and the sphere that wall lies on (cutSphere) when it lies on one.
+// A vertex two facets cut keeps the first one's: either facet's bound places the
+// vertex within it of the true wall.
 func (w *work) noteCut(c int, delta float64) {
 	if w.cutDelta == nil {
 		w.cutDelta = map[int]float64{}
@@ -184,11 +185,18 @@ func (w *work) noteCut(c int, delta float64) {
 	if _, ok := w.cutDelta[c]; !ok {
 		w.cutDelta[c] = delta
 	}
+	if _, ok := w.cutSphere[c]; !ok && w.sphereWall != nil {
+		if w.cutSphere == nil {
+			w.cutSphere = map[int]*sphereWall{}
+		}
+		w.cutSphere[c] = w.sphereWall
+	}
 }
 
 // cutOffset is how far wall cut vertex v, cut from a held facet of bound
 // delta, lies from the point of the exact setback curve at its own azimuth
 // (or, on a planar wall, its own place along the setback line): its surrogate.
+// The sphere is the one cutSphere names for v, else sphereWall.
 // e is the rounding of the cut's interpolation. On a wall whose surface the
 // cut plane meets square, a cylinder about the axis or a plane along the
 // edge, the distance from the wall is the offset in the cut plane, so
@@ -196,10 +204,13 @@ func (w *work) noteCut(c int, delta float64) {
 // the offset within the plane is |ρ_v − ρ_B| ≤ (δ'·(2R + δ') +
 // e·(2|z_B − z_S| + e)) / (ρ_v + ρ_B), δ' = δ + e (sphereWall).
 func (w *work) cutOffset(v int, delta, e float64) float64 {
-	if w.sphereWall == nil {
+	s := w.cutSphere[v]
+	if s == nil {
+		s = w.sphereWall
+	}
+	if s == nil {
 		return proofbound.AbsSumUpper(delta, e, e)
 	}
-	s := w.sphereWall
 	d := proofbound.AbsSumUpper(delta, e)
 	num := proofbound.AbsSumUpper(proofbound.ProductUpper(d, proofbound.AbsSumUpper(2*s.radius, d)),
 		proofbound.ProductUpper(e, proofbound.AbsSumUpper(2*math.Abs(s.zB-s.zS), e)))
