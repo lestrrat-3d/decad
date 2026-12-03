@@ -3235,6 +3235,7 @@
 14	0.08	TestExtrudeToFaceGates
 14	3.42	TestFacetedRetainedBlendChainBaseWrap
 14	2.51	TestFacetedRetainedBlendParallelCylindersGrazing
+14	0.00	TestFacetedRetainedBlendSphereChainAfterArc
 14	120.63	TestFacetedRetainedBlendSphereGalleryCornerBuild
 14	0.04	TestFacetedWallSurveyProvesAThinPlateTooThin
 14	0.02	TestFilletChordOnAHexagonEdge
