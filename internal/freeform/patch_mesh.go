@@ -64,38 +64,17 @@ func TessellatePolarPatches(
 	if err := work.Step(CostMul(12, triangles)); err != nil {
 		return PolarPatchMesh{}, err
 	}
-	pole, bottom, bottomBound, err := polarCenters(caps[0].control(0, 0), walls[0].control(0, 0))
-	if err != nil {
+	builder := polarMeshBuilder{angular: angular, radial: radial, axial: axial, target: chord}
+	if err := builder.startMesh(caps[0].control(0, 0), walls[0].control(0, 0), int(triangles)); err != nil {
 		return PolarPatchMesh{}, err
-	}
-	if pole.Z <= bottom.Z || bottomBound > chord {
-		return PolarPatchMesh{}, fmt.Errorf("%w: rounded polar pole or bottom exceeds its allowance", decaderr.ErrUnsupported)
-	}
-	result := PolarPatchMesh{
-		Vertices: make([]r3.Vec, 2, int(triangles)/2+2), Triangles: make([][3]int, 0, int(triangles)),
-		Bound: bottomBound,
-	}
-	result.Vertices[0], result.Vertices[1] = pole, bottom
-	builder := polarMeshBuilder{
-		result: result, angular: angular, radial: radial, axial: axial, target: chord,
-		capVertices: make([]int, angular*radial), wallVertices: make([]int, angular*axial),
 	}
 	for i, patch := range caps {
 		if err := builder.addChart(ctx, work, patch, grid.Angular, grid.Radial, i, false); err != nil {
 			return PolarPatchMesh{}, fmt.Errorf("polar cap %d: %w", i, err)
 		}
 	}
-	if err := builder.checkRim(ctx); err != nil {
+	if err := builder.appendWallsAndBottom(ctx, work, walls, grid); err != nil {
 		return PolarPatchMesh{}, err
-	}
-	for i, wall := range walls {
-		if err := builder.addChart(ctx, work, wall, grid.Angular, grid.Axial, i, true); err != nil {
-			return PolarPatchMesh{}, fmt.Errorf("polar wall %d: %w", i, err)
-		}
-	}
-	for u := range angular {
-		a, b := builder.wallAt(u, 0), builder.wallAt((u+1)%angular, 0)
-		builder.result.Triangles = append(builder.result.Triangles, [3]int{1, b, a})
 	}
 	return builder.result, nil
 }
@@ -133,6 +112,42 @@ type polarMeshBuilder struct {
 	angular, radial, axial int
 	capVertices            []int
 	wallVertices           []int
+}
+
+func (m *polarMeshBuilder) startMesh(pole, bottom *integerControl, triangles int) error {
+	polePoint, bottomPoint, bottomBound, err := polarCenters(pole, bottom)
+	if err != nil {
+		return err
+	}
+	if polePoint.Z <= bottomPoint.Z || bottomBound > m.target {
+		return fmt.Errorf("%w: rounded polar pole or bottom exceeds its allowance", decaderr.ErrUnsupported)
+	}
+	m.result = PolarPatchMesh{
+		Vertices: make([]r3.Vec, 2, triangles/2+2), Triangles: make([][3]int, 0, triangles),
+		Bound: bottomBound,
+	}
+	m.result.Vertices[0], m.result.Vertices[1] = polePoint, bottomPoint
+	m.capVertices = make([]int, m.angular*m.radial)
+	m.wallVertices = make([]int, m.angular*m.axial)
+	return nil
+}
+
+func (m *polarMeshBuilder) appendWallsAndBottom(
+	ctx context.Context, work *FreeformWork, walls [4]RationalPatch, grid PolarPatchGrid,
+) error {
+	if err := m.checkRim(ctx); err != nil {
+		return err
+	}
+	for i, wall := range walls {
+		if err := m.addChart(ctx, work, wall, grid.Angular, grid.Axial, i, true); err != nil {
+			return fmt.Errorf("polar wall %d: %w", i, err)
+		}
+	}
+	for u := range m.angular {
+		a, b := m.wallAt(u, 0), m.wallAt((u+1)%m.angular, 0)
+		m.result.Triangles = append(m.result.Triangles, [3]int{1, b, a})
+	}
+	return nil
 }
 
 type polarCell struct {
