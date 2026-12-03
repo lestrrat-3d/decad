@@ -493,7 +493,7 @@ The curve readers split the same way the surface readers did in §4.
 | Reader | With a retained edge curve |
 |---|---|
 | `internal/selectorquery/topo_views.go` | `ParallelTo`, `Circular` and `EndpointAt` match a retained edge by its curve |
-| `internal/selectorquery/topo_views.go` (`Circular`) for a sphere-sphere rim (E14) | `Circular` matches the `Circle3` or `Arc3` of two retained spheres. No retained blend reads that curve yet: `looksLike*` need a plane or cylinder face, so a sphere-sphere rim still reaches the generic refusal |
+| `internal/selectorquery/topo_views.go` (`Circular`) for a sphere-sphere rim (E14) | `Circular` matches the `Circle3` or `Arc3` of two retained spheres. No retained blend reads that curve yet: a closed rim fails every `looksLike*` and reaches the generic refusal, and an open arc is an R8 sphere-chain candidate by its tags (`looksLikeSphereChainEdge`), which ignores the curve |
 | `internal/modifyselect/edge_context.go` | a refusal message renders a retained closed rim as `closed circle through (p), centre (c), radius r mm` |
 | `export/step_analytic.go` | `supportsAnalyticSTEP` requires the circle seams of a cylinder wall to align exactly. Held rim vertices do not, so a retained body still writes one planar face per triangle |
 | `internal/brepmodify/prism_union.go`, `internal/obliqueboss/fillet.go`, `internal/crossbore/mouth.go` | accept `RetainedCurve` as the Boolean-rim witness (§10.2) |
