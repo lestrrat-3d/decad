@@ -8638,7 +8638,10 @@ station where a plane's is constant, and the member's edge is the circle base �
 `(R_s² − R2² + D²)/(2D)` from `S`. A `K` concentric with the base refuses "a sphere chain's corner sphere concentric
 with its base sphere is not built", and a ball that touches both spheres nowhere refuses with the no-ball text.
 `spherepipe.CircleJunction` joins a sphere-wall member to a canal member whose cylinder has radius `R2` and an axis `â_Y`
-through `C2` (the circle seam of D1.4). The ball's centre lies in the plane `Π` through `C2` normal to `â_Y`, at a
+through `C2` (the circle seam of D1.4). It refuses a cylinder that is not the sphere's own: one whose radius differs
+from `R2` by more than the junction's `gap`, or whose axis passes more than `gap` from `C2`. The check only falsifies,
+by interval enclosures: a cylinder that is within `gap`, or whose offset the enclosures cannot separate from `gap`, is
+read as the sphere's own. The ball's centre lies in the plane `Π` through `C2` normal to `â_Y`, at a
 meeting of the circle of radius `R2′` about `C2` with the circle of radius `√(R1′² − h²)`, `h = â_Y·(S − C2)`, about the
 foot of `S` on `Π`. The root on the held edge vertex's side is taken, `W_J = C2 + R2·(c − C2)/R2′`, and the window
 corner `Q_J` stands `margin` of arc beyond `W_J` on the seam circle, away from the edge vertex. A side of the line of

@@ -131,6 +131,25 @@ func lineJunction(prev, next Member, g0 r3.Vec, gap, margin float64, anchor r3.V
 	return j, wall, nil
 }
 
+// refuseForeignCylinder refuses a cylinder that is not the sphere's own: one whose radius differs from R2 by more
+// than gap, or whose axis passes farther than gap from C2. The check only falsifies. It refuses when the enclosure
+// of the difference lies wholly beyond gap, or is not a number, and admits nothing else on its own.
+func refuseForeignCylinder(sph, cyl Member, gap float64) error {
+	dr := intervaljet.Point(cyl.wall.Radius).Sub(intervaljet.Point(sph.wall.Radius))
+	if !(dr.Lo <= gap && dr.Hi >= -gap) {
+		return fmt.Errorf("%w: a sphere chain's circle junction joins a cylinder of radius %g to a sphere of radius %g",
+			decaderr.ErrUnsupported, cyl.wall.Radius, sph.wall.Radius)
+	}
+	rel := sph.wallCentre.sub(ipt(cyl.wall.Point))
+	perp := rel.sub(cyl.axis.scale(rel.dot(cyl.axis)))
+	dSq := perp[0].Sq().Add(perp[1].Sq()).Add(perp[2].Sq())
+	if !(dSq.Lo <= intervaljet.Point(gap).Sq().Hi) {
+		return fmt.Errorf("%w: a sphere chain's circle junction joins a cylinder whose axis does not pass through "+
+			"the sphere's centre %s", decaderr.ErrUnsupported, renderVec(sph.wall.Point))
+	}
+	return nil
+}
+
 // CircleJunction is the junction of a sphere-wall member and a cylinder-wall member (either order) whose walls are
 // tangent along the circle about the cylinder axis through the sphere's centre (D1.4, circle seam). gap is the
 // identity's round-off gap; the sphere's centre is widened by it. edge is the held edge vertex E_J; the root on its
@@ -140,7 +159,9 @@ func lineJunction(prev, next Member, g0 r3.Vec, gap, margin float64, anchor r3.V
 // outside has |c − C2| = R2′ and a distance R2′ from the axis, so its centre lies in the plane Π through C2 normal
 // to the axis â_Y. It also touches the base: |c − S| = R1′ puts c on the circle about S_Π, the foot of S on Π, of
 // radius ρS = √(R1′² − h²), h = â_Y·(S − C2). The two circles of Π meet at c±, and E_J's side picks one. It refuses
-// D7 row 10 when no ball fits and row 12 when the root choice or the corner's side is undecided.
+// D7 row 10 when no ball fits and row 12 when the root choice or the corner's side is undecided. It also refuses a
+// cylinder that is not the sphere's own, one whose radius differs from R2 by more than gap or whose axis passes
+// farther than gap from C2.
 func CircleJunction(prev, next Member, gap, margin float64, edge r3.Vec) (Junction, error) {
 	sph, cyl := prev, next
 	if prev.kind == CylinderWall {
@@ -153,6 +174,9 @@ func CircleJunction(prev, next Member, gap, margin float64, edge r3.Vec) (Juncti
 	if !finiteVec(edge) || math.IsNaN(gap) || math.IsInf(gap, 0) || gap < 0 || math.IsNaN(margin) ||
 		math.IsInf(margin, 0) || margin < 0 {
 		return Junction{}, refuseUndecidedBall(edge)
+	}
+	if err := refuseForeignCylinder(sph, cyl, gap); err != nil {
+		return Junction{}, err
 	}
 	axis := cyl.axis
 	c2 := sph.wallCentre.widen(gap)
