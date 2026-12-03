@@ -209,12 +209,17 @@ representation through the same rigid placement as a solid part.
   its two circles' source coedges must either both agree with that walk or both disagree, so the wall
   reverses both uses or neither; a wall whose two coedges differ is refused, and the body takes the
   faceted writer.
-- Otherwise preserve mesh vertex indices as distinct `VERTEX_POINT`s and
+- For a solid with one lump and one closed outer shell that takes the faceted
+  path, `STEP` writes one `CARTESIAN_POINT` per mesh vertex and one planar
+  `FACE_SURFACE` per triangle. A `POLY_LOOP` references the shared points
+  in triangle order. Its `FACE_OUTER_BOUND` and the face both use positive
+  sense. The plane uses the same construction as a planar `ADVANCED_FACE`.
+- The other faceted paths preserve mesh vertex indices as distinct `VERTEX_POINT`s and
   share one `EDGE_CURVE` per undirected mesh edge. Emit one oriented edge per
   facet side, one `EDGE_LOOP`, `FACE_OUTER_BOUND`, and planar `ADVANCED_FACE`
   per facet. The resulting file represents the held facets exactly, but does
   not carry `Mesh.Bound()` or claim analytic faces survived.
-- Name each faceted solid `ADVANCED_FACE` `decad:face:<k>`, k in decimal without leading zeros: the facet's
+- Name each faceted solid face `decad:face:<k>`, k in decimal without leading zeros: the facet's
   source face (`Mesh.SourceFaces`) numbered from 0 by first appearance in the plan's triangle order, restarting for
   each body written (`STEP`, `STEPItems`, `NewFacetedSTEPFile` and the body wire). A facet with no source face is
   `ErrUnsupported`. Analytic faces and sheet facets stay unnamed. A reader may regroup facets by these labels;
@@ -226,8 +231,10 @@ representation through the same rigid placement as a solid part.
 ## File contract
 
 - Use millimetres for coordinates, radians for plane angles, and steradians
-  for solid angles. Link one `MANIFOLD_SOLID_BREP` through an
-  `ADVANCED_BREP_SHAPE_REPRESENTATION` to one AP214 product definition.
+  for solid angles. The single-shell faceted `STEP` path links its
+  `FACETED_BREP` through a `FACETED_BREP_SHAPE_REPRESENTATION` to one AP214
+  product definition. `NewSTEPFile`, `NewFacetedSTEPFile` and the assembly
+  writer use `ADVANCED_BREP_SHAPE_REPRESENTATION` for solid products.
 - Allocate entity IDs in deterministic traversal order. The same body,
   tolerance, and explicit timestamp or header produce identical bytes.
 - Honor context cancellation while building records. `STEP` validates and
@@ -245,10 +252,10 @@ alone: the analytic arm builds the faces of one outer shell.
 | V1 | Every lump has exactly one non-void shell (`FaceShell.IsVoid` is false). Any number of void shells may follow. A lump without one outer shell is `ErrUnsupported`. |
 | V2 | The verified mesh has one connected facet set for each shell, and `Mesh.SourceFaces` places every facet in one shell of the body. A count that differs, a facet set that spans two shells, or a shell without facets is `ErrUnsupported`. A cavity that touches its outer shell along an edge or at a vertex, as `Cut` returns it, is one shell of the body and one facet set of the mesh, so STEP writes it as that one shell (`TestSTEPWritesACavityThatTouchesTheOuterShell`). |
 | V3 | The body, not the mesh, names the outer shell of a lump. The mesh only locates each shell's facets. |
-| V4 | The outer shell is a `CLOSED_SHELL` of its triangles' planar `ADVANCED_FACE`s. Each void is a `CLOSED_SHELL` of its own faces, taken as the mesh winds them, which look into the cavity and away from the material, inside an `ORIENTED_CLOSED_SHELL` with the orientation `.T.`. |
+| V4 | Each faceted shell is a `CLOSED_SHELL` of its triangles' planar faces. Each void has its own shell, taken as the mesh winds it toward the cavity, inside an `ORIENTED_CLOSED_SHELL` with the orientation `.T.`. |
 | V5 | `BREP_WITH_VOIDS(name, outer, (voids))` names the product's solid, the name being the header's. Entity IDs follow the same deterministic order as every file. |
-| V6 | A lump with no cavity is a `MANIFOLD_SOLID_BREP` named by the header. A single-lump solid with no cavity is analytic where the faces allow it. |
-| V7 | One `ADVANCED_BREP_SHAPE_REPRESENTATION` holds one item per lump, in `Body.Lumps` order. |
+| V6 | A single-lump solid with no cavity is analytic where the faces allow it. The solid item is `MANIFOLD_SOLID_BREP` or, on the compact faceted stream path, `FACETED_BREP`. |
+| V7 | For a solid with cavities or several lumps, one `ADVANCED_BREP_SHAPE_REPRESENTATION` holds one item per lump, in `Body.Lumps` order. |
 | V8 | The signed volume of each facet set only refuses: an outer set whose volume is not positive, or a void set whose volume is not negative, is `ErrUnsupported`, so a mesh wound against its shell's kind is never written as an `ORIENTED_CLOSED_SHELL`. |
 
 The tests build a cube with a cubic cavity, a disjoint union of two blocks, and a cavity cube beside a block, check the entity counts, and check that every outer face's normal points away
