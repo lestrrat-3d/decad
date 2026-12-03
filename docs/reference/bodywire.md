@@ -32,6 +32,10 @@ Package bodywire exchanges read-only body geometry in a binary frame.
   - [func (\*Face) Area](<#Face.Area>)
   - [func (\*Face) Edges](<#Face.Edges>)
   - [func (\*Face) Kind](<#Face.Kind>)
+- [type STEPAssembly](<#STEPAssembly>)
+  - [func ReadSTEPAssembly](<#ReadSTEPAssembly>)
+- [type STEPOccurrence](<#STEPOccurrence>)
+- [type STEPProduct](<#STEPProduct>)
 - [type Tessellation](<#Tessellation>)
   - [func (\*Tessellation) EdgeVertices](<#Tessellation.EdgeVertices>)
   - [func (\*Tessellation) Mesh](<#Tessellation.Mesh>)
@@ -222,6 +226,55 @@ A faceted face's edges are the edges that bound its group of facets, in the orde
 
 Kind reports the face's surface: KindPlane, KindCylinder, KindCone, KindSphere or KindTorus for an analytic face,
 KindFaceted for a group of received facets.
+
+<a name="STEPAssembly"></a>
+### type STEPAssembly
+
+<pre>type STEPAssembly struct {
+    Name        <a href="https://pkg.go.dev/builtin#string">string</a>
+    Products    []*<a href="#STEPProduct">STEPProduct</a>
+    Occurrences []<a href="#STEPOccurrence">STEPOccurrence</a>
+}</pre>
+
+STEPAssembly is the product structure of a received STEP assembly.
+
+<a name="ReadSTEPAssembly"></a>
+#### func ReadSTEPAssembly
+
+<pre>func ReadSTEPAssembly(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, r io.<a href="https://pkg.go.dev/io#Reader">Reader</a>, opts ...decad.<a href="decad.md#MeshImportOption">MeshImportOption</a>) (*<a href="#STEPAssembly">STEPAssembly</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+ReadSTEPAssembly reads a single-level STEP assembly into received bodies.
+Product ordering, names, colours and placements follow decad.ReadSTEPAssembly.
+A file without assembly structure is read as ReadSTEP and returned as one
+product at the identity. Each body has ReadSTEP's topology and errors, with
+product errors wrapped by name. The result is all-or-nothing.
+
+WithMaxMeshBytes bounds input; WithMaxMeshTriangles applies at tessellation.
+WithChordTolerance is ErrDegenerate: the chord is Tessellate's argument.
+ctx and r must not be nil.
+
+<a name="STEPOccurrence"></a>
+### type STEPOccurrence
+
+<pre>type STEPOccurrence struct {
+    Name      <a href="https://pkg.go.dev/builtin#string">string</a>
+    Product   *<a href="#STEPProduct">STEPProduct</a>
+    Placement r3.Transform
+}</pre>
+
+STEPOccurrence is one placed use of a product. Placement maps its body's
+coordinates to assembly coordinates. Occurrences share product handles.
+
+<a name="STEPProduct"></a>
+### type STEPProduct
+
+<pre>type STEPProduct struct {
+    Name  <a href="https://pkg.go.dev/builtin#string">string</a>
+    Body  *<a href="#Body">Body</a>
+    Color *color.<a href="https://pkg.go.dev/image/color#RGBA">RGBA</a>
+}</pre>
+
+STEPProduct is a distinct received part in its own coordinates.
 
 <a name="Tessellation"></a>
 ### type Tessellation
