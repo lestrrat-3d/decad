@@ -15,6 +15,8 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/polytri"
+	"github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/stepread"
 	"github.com/lestrrat-3d/r3"
 )
@@ -704,6 +706,26 @@ func (r *reader) face(v stepread.Value, flipped bool) error {
 	if outerRing == nil {
 		return fmt.Errorf("%w: face #%d has no outer bound", ErrMalformed, f.ID)
 	}
+	if len(outerRing) == 3 && len(holeRings) == 0 {
+		// The ring already gives the triangle. Projection and an absolute-coordinate
+		// area sum can erase the orientation of a thin or translated facet.
+		if !proofbound.AllFinite(outerRing) {
+			return fmt.Errorf("%w: face #%d has a nonfinite boundary point", ErrMalformed, f.ID)
+		}
+		a, b, c := outerRing[0], outerRing[1], outerRing[2]
+		origin := proof.DyVec(a)
+		ab := proof.DvSub(proof.DyVec(b), origin)
+		ac := proof.DvSub(proof.DyVec(c), origin)
+		sense := proof.DvDot(proof.DvCross(ab, ac), proof.DyVec(normal)).Sign()
+		if sense == 0 {
+			return fmt.Errorf("%w: face #%d: %s: the outer boundary has no counter-clockwise area",
+				ErrMalformed, f.ID, polytri.ErrDegenerate)
+		}
+		if sense < 0 {
+			a, c = c, a
+		}
+		return r.addPlanarTriangle(a, b, c, flipped)
+	}
 	u, ok := perpendicular(normal)
 	if !ok {
 		return fmt.Errorf("%w: a face has a zero normal", ErrMalformed)
@@ -741,15 +763,22 @@ func (r *reader) face(v stepread.Value, flipped bool) error {
 		positions = append(positions, h...)
 	}
 	for _, t := range tris {
-		if len(r.tris) >= r.limit {
-			return fmt.Errorf("%w: more than %d triangles", ErrTooLarge, r.limit)
+		if err := r.addPlanarTriangle(positions[t[0]], positions[t[1]], positions[t[2]], flipped); err != nil {
+			return err
 		}
-		a, b, c := r.weld(positions[t[0]]), r.weld(positions[t[1]]), r.weld(positions[t[2]])
-		if flipped {
-			b, c = c, b
-		}
-		r.tris = append(r.tris, [3]int{a, b, c})
 	}
+	return nil
+}
+
+func (r *reader) addPlanarTriangle(p, q, s r3.Vec, flipped bool) error {
+	if len(r.tris) >= r.limit {
+		return fmt.Errorf("%w: more than %d triangles", ErrTooLarge, r.limit)
+	}
+	a, b, c := r.weld(p), r.weld(q), r.weld(s)
+	if flipped {
+		b, c = c, b
+	}
+	r.tris = append(r.tris, [3]int{a, b, c})
 	return nil
 }
 
