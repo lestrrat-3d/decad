@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/units"
 )
 
 // Junction is the shared characteristic circle of two members (D1.4).
@@ -130,9 +131,93 @@ func lineJunction(prev, next Member, g0 r3.Vec, gap, margin float64, anchor r3.V
 	return j, wall, nil
 }
 
-// CircleJunction is the junction of a sphere-wall member and a cylinder-wall member whose walls are tangent along
-// the circle about the cylinder axis through the sphere's centre. Sphere-wall members are not built yet, so it
-// refuses with D7 row 7's text.
-func CircleJunction(_, _ Member, _, _ float64, _ r3.Vec) (Junction, error) {
-	return Junction{}, fmt.Errorf("%w: a sphere-sphere member of a sphere chain is not built", decaderr.ErrUnsupported)
+// CircleJunction is the junction of a sphere-wall member and a cylinder-wall member (either order) whose walls are
+// tangent along the circle about the cylinder axis through the sphere's centre (D1.4, circle seam). gap is the
+// identity's round-off gap; the sphere's centre is widened by it. edge is the held edge vertex E_J; the root on its
+// side of the line C2 + s·ê is taken, and Q_J lies margin of arc beyond W_J on the seam, away from E_J.
+//
+// A ball that touches the sphere wall (centre C2, radius R2) and the cylinder (axis through C2, radius R2) from
+// outside has |c − C2| = R2′ and a distance R2′ from the axis, so its centre lies in the plane Π through C2 normal
+// to the axis â_Y. It also touches the base: |c − S| = R1′ puts c on the circle about S_Π, the foot of S on Π, of
+// radius ρS = √(R1′² − h²), h = â_Y·(S − C2). The two circles of Π meet at c±, and E_J's side picks one. It refuses
+// D7 row 10 when no ball fits and row 12 when the root choice or the corner's side is undecided.
+func CircleJunction(prev, next Member, gap, margin float64, edge r3.Vec) (Junction, error) {
+	sph, cyl := prev, next
+	if prev.kind == CylinderWall {
+		sph, cyl = next, prev
+	}
+	if sph.kind != SphereWall || cyl.kind != CylinderWall {
+		return Junction{}, fmt.Errorf("%w: a sphere chain's circle junction joins a sphere-wall member and a "+
+			"cylinder-wall member", decaderr.ErrUnsupported)
+	}
+	if !finiteVec(edge) || math.IsNaN(gap) || math.IsInf(gap, 0) || gap < 0 || math.IsNaN(margin) ||
+		math.IsInf(margin, 0) || margin < 0 {
+		return Junction{}, refuseUndecidedBall(edge)
+	}
+	axis := cyl.axis
+	c2 := sph.wallCentre.widen(gap)
+	h := axis.dot(sph.centre.sub(c2))
+	sPi := sph.centre.sub(axis.scale(h))
+	rhoSq := sph.rho1Sq.Sub(h.Sq())
+	e := sPi.sub(c2)
+	// A circle of Π that has no meeting with the other ends in one of three refusals with the same text: ρS² ≤ 0
+	// (x ≥ R2′ then, so y² ≤ 0), D_Π that may be zero (unit and the quotient refuse it), and y² ≤ 0.
+	dPi, ok := e.dot(e).Sqrt()
+	if !ok {
+		return Junction{}, refuseNoBall(sph.rho, cyl.index)
+	}
+	eHat, ok := e.unit()
+	if !ok {
+		return Junction{}, refuseNoBall(sph.rho, cyl.index)
+	}
+	fHat := axis.cross(eHat)
+	// x = (D_Π² + R2′² − ρS²)/(2D_Π), y = √(R2′² − x²).
+	x, ok := dPi.Sq().Add(sph.rho2.Sq()).Sub(rhoSq).Div(dPi.Mul(intervaljet.Point(2)))
+	if !ok {
+		return Junction{}, refuseNoBall(sph.rho, cyl.index)
+	}
+	yy := sph.rho2.Sq().Sub(x.Sq())
+	if !(yy.Lo > 0) {
+		return Junction{}, refuseNoBall(sph.rho, cyl.index)
+	}
+	y, _ := yy.Sqrt()
+	side := fHat.dot(ipt(edge).sub(c2))
+	var c ivec
+	base := c2.add(eHat.scale(x))
+	switch {
+	case side.Lo > 0:
+		c = base.add(fHat.scale(y))
+	case side.Hi < 0:
+		c = base.sub(fHat.scale(y))
+	default:
+		return Junction{}, refuseUndecidedBall(edge)
+	}
+	a1 := sph.centre.sub(c).scale(sph.invRho1)
+	a2 := c2.sub(c).scale(sph.invRho2)
+	baseT, wall := c.add(a1.scale(sph.r)), c.add(a2.scale(sph.r))
+	// W_J is the wall contact on the sphere itself: the contact of the ball with the cylinder is on the same
+	// circle, so Q_J turns W_J about the axis, away from E_J, by margin of arc on the radius R2.
+	w := wall.sub(c2)
+	turn := w.cross(ipt(edge).sub(c2)).dot(axis)
+	var sigma float64
+	switch {
+	case turn.Lo > 0:
+		sigma = -1
+	case turn.Hi < 0:
+		sigma = 1
+	default:
+		return Junction{}, refuseUndecidedBall(edge)
+	}
+	wallF, c2F := wall.mid(), c2.mid()
+	rot, err := r3.RotationAround(c2F, cyl.axisF, units.Radians(sigma*margin/sph.wall.Radius))
+	if err != nil {
+		return Junction{}, refuseUndecidedBall(edge)
+	}
+	return Junction{
+		Centre: c.mid(), A1: a1.mid(), A2: a2.mid(),
+		Base: baseT.mid(), Wall: wallF,
+		Corner: rot.Apply(wallF),
+		U:      [2]intervaljet.Interval{prev.param(c), next.param(c)},
+		Gap:    gap,
+	}, nil
 }
