@@ -70,6 +70,9 @@ type chainWindow struct {
 	// readIn holds the held vertices clipByWindow read inside the window, closeV and the span vertices included.
 	// The reach gate reads them as points the rewrite builds the changed mesh from.
 	readIn []int
+	// crossed holds the face's boundary edges that clipByWindow split at an end corner: a crossing of the window on
+	// a boundary edge, which only an open window's end corner may make. The reach gate's end-circle run stops at one.
+	crossed map[undirected]bool
 }
 
 // splitClosing partitions win.onClose for a window with hasClose, before any clearance check or clip. For each

@@ -687,13 +687,10 @@ func CountZero(s [3]int) int {
 // denominator, so their magnitudes compare directly as integers — no
 // cross-multiplication needed.
 func ProjAxes(n proof.Xpt) (int, int) {
-	ax := new(big.Int).Abs(n.X)
-	ay := new(big.Int).Abs(n.Y)
-	az := new(big.Int).Abs(n.Z)
-	if az.Cmp(ax) >= 0 && az.Cmp(ay) >= 0 {
+	if n.Z.CmpAbs(n.X) >= 0 && n.Z.CmpAbs(n.Y) >= 0 {
 		return 0, 1
 	}
-	if ay.Cmp(ax) >= 0 {
+	if n.Y.CmpAbs(n.X) >= 0 {
 		return 2, 0
 	}
 	return 1, 2
@@ -702,10 +699,16 @@ func ProjAxes(n proof.Xpt) (int, int) {
 // PointOnTri reports whether the exact point p — already on the triangle's
 // plane — lies inside or on the closed triangle, via exact side-of-edge signs.
 func PointOnTri(p proof.Xpt, xt [3]proof.Xpt, n proof.Xpt) bool {
+	_, inside := pointOnTriSides(p, xt, n)
+	return inside
+}
+
+func pointOnTriSides(p proof.Xpt, xt [3]proof.Xpt, n proof.Xpt) ([3]int, bool) {
 	s0 := PlaneSide(xt[0], xt[1], p, n)
 	s1 := PlaneSide(xt[1], xt[2], p, n)
 	s2 := PlaneSide(xt[2], xt[0], p, n)
-	return (s0 >= 0 && s1 >= 0 && s2 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0)
+	inside := (s0 >= 0 && s1 >= 0 && s2 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0)
+	return [3]int{s0, s1, s2}, inside
 }
 
 // PlaneSide is the sign of ((b-a) x (p-a)) . n. It returns 0 without exact

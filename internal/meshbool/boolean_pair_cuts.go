@@ -498,6 +498,8 @@ func (bm *BoolMesh) isExact(t int) bool { return bm.Exact != nil && bm.Exact[t] 
 // coplanarPass is the state of the exact coplanar pass over one pairCuts call
 // (agent-docs/coplanar-contact-design.md §3.2–§3.3).
 type coplanarPass struct {
+	// Allocate this on the first clip. Non-coplanar pairs need no projection scratch.
+	clipProjection *clipProjectionScratch
 	// twin reads the facet across an edge, and charge meters the exact work of
 	// the bounded replay pass; both are nil for the live pass, which reads the
 	// operand's own owner table and meters nothing.
@@ -588,7 +590,10 @@ func (cp *coplanarPass) clipEdges(from *BoolMesh, src int, into *BoolMesh, dst i
 				return err
 			}
 		}
-		piece, ok, err := CoplanarClip([2]proof.Xpt{xs[k], xs[(k+1)%3]}, xd, into.Norms[dst])
+		if cp.clipProjection == nil {
+			cp.clipProjection = new(clipProjectionScratch)
+		}
+		piece, ok, err := cp.clipProjection.clip([2]proof.Xpt{xs[k], xs[(k+1)%3]}, xd, into.Norms[dst])
 		if err != nil {
 			return err
 		}

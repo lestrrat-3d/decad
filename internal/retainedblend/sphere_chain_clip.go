@@ -155,6 +155,7 @@ func (w *work) clipByWindow(win *chainWindow, facets []int, loops [][]int, repla
 		arcs: map[int][]int{}, pos: map[int]float64{},
 	}
 	win.readIn = win.readIn[:0]
+	win.crossed = nil
 	for v, p := range win.onSpan {
 		c.pos[v] = p
 		d := planeDistUpper(win.closeN, win.closeO, w.verts[v])
@@ -263,6 +264,10 @@ func (c *windowClip) crossingsOf(a, b int, g map[int]int, bound float64) ([]wind
 					return nil, errReach()
 				}
 				q := win.ends[end]
+				if win.crossed == nil {
+					win.crossed = map[undirected]bool{}
+				}
+				win.crossed[key] = true
 				if win.hasClose && x.idx == win.closeV && q != win.closeV {
 					return nil, errReach()
 				}
