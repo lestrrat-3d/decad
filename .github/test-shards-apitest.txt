@@ -3280,6 +3280,7 @@
 14	0.00	TestOrthogonalCutChainKeepsRoundedSourcePlanes
 14	0.02	TestOrthogonalCutOpensABlindPocketWithACoplanarFloorAndWalls
 14	0.01	TestOrthogonalInterferenceReadsTheOverlapVolumeExactly
+14	0.00	TestOrthogonalUnionKeepsTheUnshiftedSourceSet
 14	0.01	TestPathPatternSpacingFollowsThePath
 14	12.72	TestPatternUnionRefusalLeavesEveryOperandLive
 14	0.01	TestPlacementContextCancelsAnalyticProvenanceAssembly

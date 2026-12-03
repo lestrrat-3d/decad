@@ -10,15 +10,29 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
+// MaxSourceBoxes bounds the number of plane levels in a source grid.
+const MaxSourceBoxes = 6
+
 // CutSourceBoxes subtracts the cutters from stock on their exact source planes.
 // The last cutter must remove material left by the earlier cutters. The returned
 // bound covers the distance between the source boundary and its held mesh.
 func CutSourceBoxes(stock box.AxisBox, cutters []box.AxisBox) (Part, float64, bool) {
-	const maxCutters = 5
-	if len(cutters) == 0 || len(cutters) > maxCutters {
+	if len(cutters) >= MaxSourceBoxes {
 		return Part{}, 0, false
 	}
-	boxes := append([]box.AxisBox{stock}, cutters...)
+	return combineSourceBoxes(append([]box.AxisBox{stock}, cutters...), Cut)
+}
+
+// UnionSourceBoxes joins exact boxes on their source planes. The returned
+// bound covers the distance between the source boundary and its held mesh.
+func UnionSourceBoxes(boxes []box.AxisBox) (Part, float64, bool) {
+	return combineSourceBoxes(boxes, Union)
+}
+
+func combineSourceBoxes(boxes []box.AxisBox, op Op) (Part, float64, bool) {
+	if len(boxes) < 2 || len(boxes) > MaxSourceBoxes {
+		return Part{}, 0, false
+	}
 	var axes [3][]proof.Dyadic
 	var ranks grid
 	for axis := range axes {
@@ -47,6 +61,12 @@ func CutSourceBoxes(stock box.AxisBox, cutters []box.AxisBox) (Part, float64, bo
 		for y := range dims[1] {
 			for x := range dims[0] {
 				cell := [3]int{x, y, z}
+				index := (z*dims[1]+y)*dims[0] + x
+				if op == Union {
+					cells[index] = slices.ContainsFunc(bounds, func(b [3][2]int) bool { return containsCell(b, cell) })
+					kept = kept || cells[index]
+					continue
+				}
 				if !containsCell(bounds[0], cell) || slices.ContainsFunc(bounds[1:len(bounds)-1], func(b [3][2]int) bool {
 					return containsCell(b, cell)
 				}) {
@@ -56,12 +76,12 @@ func CutSourceBoxes(stock box.AxisBox, cutters []box.AxisBox) (Part, float64, bo
 					removed = true
 					continue
 				}
-				cells[(z*dims[1]+y)*dims[0]+x] = true
+				cells[index] = true
 				kept = true
 			}
 		}
 	}
-	if !removed || !kept {
+	if !kept || op == Cut && !removed {
 		return Part{}, 0, false
 	}
 	verts, tris, err := boundary(ranks, dims, cells)

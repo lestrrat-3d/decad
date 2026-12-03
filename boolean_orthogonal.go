@@ -25,14 +25,31 @@ func orthogonalBoolean(ctx context.Context, d *Document, op meshbool.OperationKi
 // identity to the source grid route and its solid mesh audit.
 func rectangularSourceCut(ctx context.Context, d *Document, target, tool *Body) (*Body, bool) {
 	part, bound, ok := booleandispatch.RectangularCut(&target.n, &tool.n, historyProducers{d})
-	if !ok || proofbound.IsNonFinite(bound) {
+	if !ok {
+		return nil, false
+	}
+	return orthogonalSourceBody(ctx, d, d.producerAt(ctx), part, bound)
+}
+
+// rectangularSourceUnion unwraps Body.n and supplies the original producer
+// identity for the audited replacement of a shifted chain.
+func rectangularSourceUnion(ctx context.Context, d *Document, ref producerID, shifted *Body, operands []*Body) (*Body, bool) {
+	part, bound, ok := booleandispatch.RectangularUnion(&shifted.n, bodyNodes(operands))
+	if !ok {
+		return nil, false
+	}
+	return orthogonalSourceBody(ctx, d, ref, part, bound)
+}
+
+// orthogonalSourceBody wraps a source grid mesh as a solid handle of d.
+func orthogonalSourceBody(ctx context.Context, d *Document, ref producerID, part orthoshell.Part, bound float64) (*Body, bool) {
+	if proofbound.IsNonFinite(bound) {
 		return nil, false
 	}
 	mesh, err := NewMeshBody(ctx, part.Verts, part.Tris)
 	if err != nil {
 		return nil, false
 	}
-	ref := d.producerAt(ctx)
 	body, err := solidFromMeshSourceBoundary(ctx, d, mesh, ref, bound)
 	return body, err == nil
 }

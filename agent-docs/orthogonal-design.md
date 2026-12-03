@@ -100,7 +100,18 @@ triangle homotopy composes that distance into the occupied-volume bound. A displ
 plane tags with a positional bound and drops held cap records. The result commits under the current
 Cut's two operands in one operation.
 
-### 3. Not covered
+### 3. Source grid for a shifted rectangular Union
+
+A many-operand prism chain that succeeds with a gap shift can be rebuilt from the original operands.
+Require every operand to certify an undisplaced cardinal box and cap the grid at six source boxes.
+Keep each cell covered by any operand, using the exact source levels and the bounded publication of §2.
+The replacement uses the prism chain's producer span and the same consumed inputs.
+
+The retry runs only after the ordinary prism chain has produced an accepted result with a gap shift.
+A refusal or an unshifted result proceeds through the ordinary dispatch. If source admission, ordered
+world coordinates or the solid audit fail, the already accepted shifted result is returned.
+
+### 4. Not covered
 
 - A mixed pair whose second operand tessellates with a bound or a slanted triangle, outside the source grid above.
 - A pair with a slanted or curved face, or a bounded operand without the source proof above.

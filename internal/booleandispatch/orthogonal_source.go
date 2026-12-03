@@ -1,9 +1,12 @@
 package booleandispatch
 
 import (
+	"slices"
+
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/orthoshell"
 	"github.com/lestrrat-3d/decad/internal/pair/box"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -11,6 +14,25 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
+
+// RectangularUnion replaces an accepted shifted prism chain when its original
+// operands denote exact cardinal boxes.
+func RectangularUnion(shifted *topo.Body, operands []*topo.Body) (orthoshell.Part, float64, bool) {
+	if len(operands) > orthoshell.MaxSourceBoxes || !slices.ContainsFunc(shifted.OperationWarnings, func(record opdiagnostic.Record) bool {
+		return record.Code == opdiagnostic.CodeGapShiftApplied
+	}) {
+		return orthoshell.Part{}, 0, false
+	}
+	boxes := make([]box.AxisBox, len(operands))
+	for i, operand := range operands {
+		source, ok := rectangularSourceBox(operand)
+		if !ok {
+			return orthoshell.Part{}, 0, false
+		}
+		boxes[i] = source
+	}
+	return orthoshell.UnionSourceBoxes(boxes)
+}
 
 // RectangularCut rebuilds a refused Cut from an authenticated Boolean history
 // that reduces to a rectangular stock less rectangular cutters.
