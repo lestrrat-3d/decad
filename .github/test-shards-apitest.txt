@@ -1714,6 +1714,7 @@
 7	0.01	TestRecordProfileRejectsUnclosedLoop
 7	0.15	TestReduceMeshWithinThinsAFinelyCutBlock
 7	0.00	TestRepairMeshOrientsAShell
+7	44.00	TestRetentionDifferential
 7	0.03	TestRevolveAxisContactRejections
 7	0.43	TestRevolveCavityMeridianSplitsShells
 7	0.01	TestRevolveChainRunsTheSeamGates
@@ -3294,6 +3295,7 @@
 14	16.20	TestRefineTubeEyes
 14	0.00	TestRegionMomentsAcceptSeparatedWholeCircleHoles
 14	10.81	TestRetainedArcDiskUnion
+14	0.00	TestRetainedEdgeCurveSphereSphereBodies
 14	0.12	TestRevolveCapNormalCoversAxisFrameAndPlacement
 14	0.00	TestRevolveChainPoleAtLastEnd
 14	0.03	TestRevolveCircularWallAreaTightens
