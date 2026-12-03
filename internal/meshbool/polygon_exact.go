@@ -139,7 +139,10 @@ func Cross2x(a, b, c Xp2) *big.Rat {
 	bv := proof.SubRat(new(big.Rat), b.V, a.V)
 	cu := proof.SubRat(new(big.Rat), c.U, a.U)
 	cv := proof.SubRat(new(big.Rat), c.V, a.V)
-	return proof.SubRat(new(big.Rat), proof.MulRat(new(big.Rat), bu, cv), proof.MulRat(new(big.Rat), bv, cu))
+	left := proof.MulRat(new(big.Rat), bu, cv)
+	// The left product has finished reading bu and cv. Reuse their storage.
+	right := proof.MulRat(bu, bv, cu)
+	return proof.SubRat(cv, left, right)
 }
 
 func cross2xHomNumerator(a, b, c Xp2) *big.Int {
