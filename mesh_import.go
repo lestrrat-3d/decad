@@ -238,8 +238,8 @@ func ReadIGES(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 }
 
 // ReadSTEP reads supported solids and shell-based surface models of a STEP file into a [MeshBody]
-// (agent-docs/format-io-design.md). It reads every MANIFOLD_SOLID_BREP and
-// BREP_WITH_VOIDS: each face on a plane is cut into triangles, a face with holes
+// (agent-docs/format-io-design.md). It reads MANIFOLD_SOLID_BREP, BREP_WITH_VOIDS and
+// FACETED_BREP items. Each face on a plane is cut into triangles, a face with holes
 // included, each wall on a cylinder or a cone is cut into a ladder of triangles, a sphere cap, a
 // sphere patch of great-circle arcs, a whole sphere and a ring, band, patch or horn patch of a torus
 // are cut into grids of points on their surface, arcs are cut into chords
