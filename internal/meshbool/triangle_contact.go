@@ -849,8 +849,8 @@ func CoplanarOverlap(xta, xtb [3]proof.Xpt, n proof.Xpt) bool {
 	u, v := ProjAxes(n)
 	var a2, b2 [3]Xp2
 	for i := range 3 {
-		a2[i] = NewXP2(RatCoordOf(xta[i], u), RatCoordOf(xta[i], v))
-		b2[i] = NewXP2(RatCoordOf(xtb[i], u), RatCoordOf(xtb[i], v))
+		a2[i] = NewXP2FromXpt(xta[i], u, v)
+		b2[i] = NewXP2FromXpt(xtb[i], u, v)
 	}
 	return CoplanarOverlapProjected(a2, b2)
 }
