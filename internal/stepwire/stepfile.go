@@ -65,13 +65,12 @@ func ReadSTEP(ctx context.Context, r io.Reader, opts ...decad.MeshImportOption) 
 	return body, nil
 }
 
-// sheetModel reports a model with no MANIFOLD_SOLID_BREP or BREP_WITH_VOIDS and at least one
-// SHELL_BASED_SURFACE_MODEL.
+// sheetModel reports a model with surface models and no solids.
 func sheetModel(m *stepread.Model) bool {
 	surface := false
 	for _, e := range m.Entities {
 		switch e.Name {
-		case "MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS":
+		case "MANIFOLD_SOLID_BREP", "FACETED_BREP", "BREP_WITH_VOIDS":
 			return false
 		case "SHELL_BASED_SURFACE_MODEL":
 			surface = true

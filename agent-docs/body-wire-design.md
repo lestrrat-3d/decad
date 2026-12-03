@@ -177,7 +177,7 @@ readings measure.
   reader does not read is refused there with `ErrUnsupported` and an unresolved reference with `ErrMalformedMesh`.
 - `ReadSTEP` reads at most the `decad.WithMaxMeshBytes` limit (default as `decad.ReadSTEP`), parses, walks the faces
   (an assembly is `ErrUnsupported`) and returns a body with no source bound. Its `IsSheet` is true for a model with
-  no `MANIFOLD_SOLID_BREP` or `BREP_WITH_VOIDS` and at least one `SHELL_BASED_SURFACE_MODEL`. The triangle options
+  at least one `SHELL_BASED_SURFACE_MODEL` and no solid items (format-io I2). The triangle options
   apply at `Tessellate`; `decad.WithChordTolerance` is `ErrDegenerate`, as at `Tessellate`.
 - `TessellateTopology` has `Tessellate`'s validation, limits and errors, and its vertices and triangles are
   `Tessellate`'s at the same arguments. It adds the face of each triangle and, per edge, the mesh vertices from the

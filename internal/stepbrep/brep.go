@@ -1,8 +1,7 @@
 // Package stepbrep reads the solids of a STEP model into a triangle mesh
-// (agent-docs/format-io-design.md). It reads the faces of MANIFOLD_SOLID_BREP
-// and BREP_WITH_VOIDS whose surfaces are planes, cylinders, cones, spheres or tori and
-// whose edges are lines or circles, and refuses the rest. Sphere and torus faces are cut
-// into grids at the chord the caller reads at.
+// (agent-docs/format-io-design.md). It reads plane, cylinder, cone, sphere and
+// torus faces with line or circle edges. A FACETED_BREP uses planar polygons.
+// Sphere and torus faces are cut into grids at the chord the caller reads at.
 package stepbrep
 
 import (
@@ -56,6 +55,8 @@ type reader struct {
 	// facePoints counts the points the face being read has placed in its rings,
 	// rows and grid (charge).
 	facePoints int
+	// facetWork is the remaining charge for compact polygon bounds.
+	facetWork int
 	// faceOf, when not nil, records for each triangle the walk position of the
 	// face that placed it; faces counts the faces walked so far
 	// (ReadWithTopology).
@@ -134,7 +135,7 @@ func readModel(m *stepread.Model, limit int, maxBytes int64, chord float64, reco
 		}
 	}
 	if len(items) == 0 {
-		return nil, fmt.Errorf("%w: the model holds no MANIFOLD_SOLID_BREP or BREP_WITH_VOIDS", ErrMalformed)
+		return nil, fmt.Errorf("%w: the model holds no solid or surface model", ErrMalformed)
 	}
 	return readItems(m, scale, items, limit, maxBytes, chord, record)
 }
@@ -142,7 +143,7 @@ func readModel(m *stepread.Model, limit int, maxBytes int64, chord float64, reco
 // isItem reports whether an entity name is one ReadItems reads.
 func isItem(name string) bool {
 	switch name {
-	case "MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS", "SHELL_BASED_SURFACE_MODEL":
+	case "MANIFOLD_SOLID_BREP", entityFacetedBrep, "BREP_WITH_VOIDS", "SHELL_BASED_SURFACE_MODEL":
 		return true
 	}
 	return false
@@ -166,8 +167,8 @@ func triangleLimit(m *stepread.Model, scale float64, limit int, maxBytes int64, 
 
 // ReadItems triangulates exactly the listed entities, in the given order, at a
 // length scale of scale millimetres per file unit. Each is a
-// MANIFOLD_SOLID_BREP, a BREP_WITH_VOIDS or a SHELL_BASED_SURFACE_MODEL, else
-// ErrMalformed. Each call welds and samples afresh, and runs no assembly check.
+// MANIFOLD_SOLID_BREP, FACETED_BREP, BREP_WITH_VOIDS or SHELL_BASED_SURFACE_MODEL,
+// else ErrMalformed. Each call welds and samples afresh, and runs no assembly check.
 // The arguments are checked as ReadWithLimits checks them.
 func ReadItems(m *stepread.Model, scale float64, items []int, limit int, maxBytes int64, chord float64) (Mesh, error) {
 	r, err := readItems(m, scale, items, limit, maxBytes, chord, false)
@@ -184,7 +185,7 @@ func readItems(m *stepread.Model, scale float64, items []int, limit int, maxByte
 	if err != nil {
 		return nil, err
 	}
-	r := &reader{m: m, scale: scale, limit: limit, chord: chord, index: map[[3]float64]int{}, samples: map[int]edgeSampling{}}
+	r := &reader{m: m, scale: scale, limit: limit, chord: chord, facetWork: limit, index: map[[3]float64]int{}, samples: map[int]edgeSampling{}}
 	if record {
 		r.faceOf = []int{}
 	}
@@ -217,6 +218,8 @@ func (r *reader) item(id int) error {
 			}
 		}
 		return nil
+	case entityFacetedBrep:
+		return walkFacetedShell(r.m, e, &r.facetWork, r.visitFace)
 	case "MANIFOLD_SOLID_BREP":
 		if len(e.Params) < 2 {
 			return fmt.Errorf("%w: #%d has no shell", ErrMalformed, id)
@@ -461,21 +464,28 @@ func (r *reader) shell(v stepread.Value, flipped bool) error {
 		}
 		faces, _ := e.Params[1].(stepread.List)
 		for _, f := range faces {
-			before := len(r.tris)
-			if err := r.face(f, flipped); err != nil {
+			if err := r.visitFace(f, flipped); err != nil {
 				return err
 			}
-			if r.faceOf != nil {
-				for range len(r.tris) - before {
-					r.faceOf = append(r.faceOf, r.faces)
-				}
-			}
-			r.faces++
 		}
 		return nil
 	default:
 		return fmt.Errorf("%w: #%d is a %s, not a shell", ErrMalformed, id, e.Name)
 	}
+}
+
+func (r *reader) visitFace(value stepread.Value, flipped bool) error {
+	before := len(r.tris)
+	if err := r.face(value, flipped); err != nil {
+		return err
+	}
+	if r.faceOf != nil {
+		for range len(r.tris) - before {
+			r.faceOf = append(r.faceOf, r.faces)
+		}
+	}
+	r.faces++
+	return nil
 }
 
 func (r *reader) entity(v stepread.Value, name string) (stepread.Entity, error) {
