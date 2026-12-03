@@ -119,36 +119,67 @@ func (s RationalSpan) chordBound(start, end r3.Vec) *big.Rat {
 	n := len(s.controls)
 	a := [3]float64{start.X, start.Y, start.Z}
 	b := [3]float64{end.X, end.Y, end.Z}
-	var total big.Rat
+	var axes [3]dyadicChordAxis
 	for axis := range a {
 		first, last := new(big.Rat).SetFloat64(a[axis]), new(big.Rat).SetFloat64(b[axis])
-		var upper big.Rat
-		for i := 0; i <= n; i++ {
-			var position, weight, startWeight, endWeight big.Int
+		firstBits, lastBits := first.Denom().BitLen()-1, last.Denom().BitLen()-1
+		coordinate := &axes[axis]
+		places := max(firstBits, lastBits)
+		coordinate.shift = uint(places)
+		coordinate.first.Lsh(first.Num(), uint(places-firstBits))
+		coordinate.last.Lsh(last.Num(), uint(places-lastBits))
+		coordinate.upperWeight.SetInt64(1)
+	}
+	// Keep each control gap as a pair of unreduced integers. Only the
+	// largest ratio on each axis needs a rational normalization.
+	var firstFactor, lastFactor, firstWeight, lastWeight, weight big.Int
+	var gap, term, left, right big.Int
+	for i := 0; i <= n; i++ {
+		firstFactor.SetInt64(int64(n - i))
+		lastFactor.SetInt64(int64(i))
+		firstWeight.SetInt64(0)
+		lastWeight.SetInt64(0)
+		if i < n {
+			firstWeight.Mul(&s.controls[i][3], &firstFactor)
+		}
+		if i > 0 {
+			lastWeight.Mul(&s.controls[i-1][3], &lastFactor)
+		}
+		weight.Add(&firstWeight, &lastWeight)
+		for axis := range axes {
+			coordinate := &axes[axis]
+			gap.SetInt64(0)
 			if i < n {
-				factor := big.NewInt(int64(n - i))
-				position.Mul(&s.controls[i][axis], factor)
-				startWeight.Mul(&s.controls[i][3], factor)
+				gap.Mul(&s.controls[i][axis], &firstFactor)
 			}
 			if i > 0 {
-				factor := big.NewInt(int64(i))
-				var term big.Int
-				position.Add(&position, term.Mul(&s.controls[i-1][axis], factor))
-				endWeight.Mul(&s.controls[i-1][3], factor)
+				gap.Add(&gap, term.Mul(&s.controls[i-1][axis], &lastFactor))
 			}
-			weight.Add(&startWeight, &endWeight)
-			var gap, term big.Rat
-			gap.SetInt(&position)
-			gap.Sub(&gap, term.Mul(term.SetInt(&startWeight), first))
-			gap.Sub(&gap, term.Mul(term.SetInt(&endWeight), last))
-			gap.Abs(&gap).Quo(&gap, term.SetInt(&weight))
-			if gap.Cmp(&upper) > 0 {
-				upper.Set(&gap)
+			gap.Lsh(&gap, coordinate.shift)
+			gap.Sub(&gap, term.Mul(&firstWeight, &coordinate.first))
+			gap.Sub(&gap, term.Mul(&lastWeight, &coordinate.last)).Abs(&gap)
+			left.Mul(&gap, &coordinate.upperWeight)
+			right.Mul(&coordinate.upperGap, &weight)
+			if left.Cmp(&right) > 0 {
+				coordinate.upperGap.Set(&gap)
+				coordinate.upperWeight.Set(&weight)
 			}
 		}
-		total.Add(&total, &upper)
+	}
+	var total, upper big.Rat
+	for axis := range axes {
+		coordinate := &axes[axis]
+		weight.Lsh(&coordinate.upperWeight, coordinate.shift)
+		total.Add(&total, upper.SetFrac(&coordinate.upperGap, &weight))
 	}
 	return &total
+}
+
+type dyadicChordAxis struct {
+	first, last big.Int
+	shift       uint
+	upperGap    big.Int
+	upperWeight big.Int
 }
 
 func (s RationalSpan) split(ctx context.Context, work *FreeformWork) (RationalSpan, RationalSpan, error) {

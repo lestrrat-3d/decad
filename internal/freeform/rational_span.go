@@ -118,13 +118,13 @@ func (s RationalSpan) At(ctx context.Context, work *FreeformWork, t *big.Rat) ([
 	if err := work.Step(CostMul(uint64(6*n*n), WidthUnits(s.bits+n*width))); err != nil {
 		return [3]*big.Rat{}, err
 	}
-	upper := t.Num()
+	upper := new(big.Int).Set(t.Num())
 	lower := new(big.Int).Sub(t.Denom(), upper)
 	level := s.copyControls()
+	var term big.Int
 	for last := n - 1; last > 0; last-- {
 		for i := range last {
 			for axis := range 4 {
-				var term big.Int
 				term.Mul(&level[i+1][axis], upper)
 				level[i][axis].Mul(&level[i][axis], lower)
 				level[i][axis].Add(&level[i][axis], &term)
