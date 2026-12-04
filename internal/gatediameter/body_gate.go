@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/diameter"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/gatewitness"
+	"github.com/lestrrat-3d/decad/internal/helicalsweep"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/patchchain"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -193,6 +194,15 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 			return handledGate(d, ok, err)
 		}
 		d, ok = diameter.LowerForDisplacement(d, payload.Delta)
+		return handledGate(d, ok, nil)
+	}
+	if payload, ok := body.Payload.(helicalsweep.Payload); ok {
+		points, round := payload.Witnesses()
+		d, ok, err := diameter.PointsContext(ctx, points)
+		if err != nil || !ok {
+			return handledGate(d, ok, err)
+		}
+		d, ok = diameter.LowerForDisplacement(d, round)
 		return handledGate(d, ok, nil)
 	}
 	if payload, ok := body.Payload.(stitchrecord.Payload); ok {

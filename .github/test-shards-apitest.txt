@@ -3382,6 +3382,10 @@
 14	0.00	TestSweepChainArcAroundShortcutRefuses
 14	0.01	TestSweepChainArcThickenNoncardinalRefusesWithoutRetiringSheet
 14	0.01	TestSweepChainSingleArcOppositeAxisSideWinding
+14	0.00	TestSweepHelixEndToEnd
+14	0.00	TestSweepHelixRefusesUnattachedAndOffCenterSections
+14	0.00	TestSweepHelixRefusesUnprovedTurnSeparation
+14	0.00	TestSweepHelixTiltedLeftHandAndPathImmutability
 14	0.00	TestSweepLineFilletCapEdgeRefuses
 14	0.03	TestSweepLineFilletPlacedBottomCapEdgeVerified
 14	0.04	TestSweepPairEqualSpinDepartsFromSourceFace

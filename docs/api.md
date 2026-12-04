@@ -226,6 +226,7 @@ Each command declares its own methods. A method called twice keeps the second ca
 | `Alignment`, `Splits` | `LoftCommand` |
 | `CircularCorrespondence` | `LoftSectionsCommand` |
 | `MitredJoins`, `SectionScale`, `Twist` | `SweepCommand` |
+| `AttachAtPathStart` | `SweepCommand` places a centered circle normal to the start of a helical path. |
 | `LeftHand` | `CoilCommand` |
 | `RimFillet`, `Draft` | `EmbossCommand` |
 | `Draft`, `Overrun` | `WebPathCommand` |
