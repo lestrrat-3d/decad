@@ -265,6 +265,9 @@ func foldPathPattern(stations PathStations, follow pathFollow) (pathPatternSetti
 
 // patternSegments converts the segments of path for the sampler.
 func patternSegments(path *Path) ([]pathsample.Segment, error) {
+	if path.n.HasHelix() {
+		return nil, fmt.Errorf("%w: PathPattern does not sample helical paths", ErrUnsupported)
+	}
 	segments := path.Segments()
 	samples := make([]pathsample.Segment, len(segments))
 	for i, seg := range segments {

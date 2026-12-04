@@ -75,10 +75,12 @@ configuration option.
 | `decad.FilletMiter3` | struct | The intersection edge of two analytic fillet patches. | `Edge.Curve` |
 | `decad.Mesh` | struct | Triangles as positions and index triples, with a chord bound. | `Body.Tessellate` |
 | `decad.Path` | struct | An immutable ordered spatial curve in millimetres. | `decad.NewPath` |
-| `decad.PathSegment` | sealed interface | One segment of a path: `decad.LineTo`, `decad.ArcThrough` or `decad.ArcAround`. | `Path.Segments` |
+| `decad.PathSegment` | sealed interface | One directed segment of a spatial path. | `Path.Segments` |
 | `decad.LineTo` | struct | A straight segment to `End`. | The caller |
 | `decad.ArcThrough` | struct | A circular arc through a point to `End`. | The caller |
 | `decad.ArcAround` | struct | A circular arc about `Center` and oriented `Axis` to `End`. | The caller |
+| `decad.Helix` | struct | A circular helix about an oriented axis, with a positive pitch and turn count and an optional left hand. The preceding path point fixes its radius and phase. | The caller |
+| `decad.TangentLine` | struct | A straight segment along the exact tangent ray of an adjacent helix endpoint. | `Path.WithTangentExtensions` |
 | `decad.Point2` | struct | A plane-local coordinate in millimetres. | The caller |
 | `decad.PoseSegment` | struct | A motion between two placements, relative to the body's current placement. | The caller |
 
@@ -497,9 +499,11 @@ bounds and the optional wall, undercut and concave-radius results. A `decad.Diag
 
 ## Paths and profiles
 
-A `*decad.Path` is an immutable curve built by `decad.NewPath` from a start point and `decad.PathSegment` values, such
-as `decad.LineTo`, `decad.ArcThrough` and `decad.ArcAround`. Section-fed features read their 2D input from the `sketch` module: a closed
-`*sketch.Profile` or an open `*sketch.Chain`. `decad.MeasureProfile` returns a `decad.MeasuredProfile` for 2D area,
+A `*decad.Path` is an immutable curve built by `decad.NewPath` from a start point and `decad.PathSegment` values.
+`Path.WithTangentExtensions` adds straight legs to a one-helix path. Derived endpoints exposed by `Path.Start`
+or `Path.End` are rounded readings of the path's own geometry.
+Section-fed features read a closed `*sketch.Profile` or an open `*sketch.Chain` from the `sketch` module.
+`decad.MeasureProfile` returns a `decad.MeasuredProfile` for 2D area,
 centroid and second moments without building a body.
 
 ## Linkages

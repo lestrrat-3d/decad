@@ -25,7 +25,9 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/sweepinput/` | Recorded Sweep `Path`, exact path records, tangent gates, path validation, recorded section gates and closed-path class gates. See sweep §3, §5, §15.4. |
 | `internal/sweepmitre/` | The mitred sweep payload and its builder over nodes: profile gates, exact sections, placement, rounding, triangle assembly, Table BM topology and measurements. See sweep §16, evaluator §8. |
 | `internal/sweeprecord/` | The sweep and chain sweep records, their span payloads, builders over nodes (`BuildComposite`, `BuildArc`, `BuildClosedCyclic`, `ReplayChainWork`, `Placed`, finishing roles) and chain reductions. Root `sweepPayload` aliases it. See sweep §3, §15, evaluator §8. |
-| `internal/sweepbuild/` | The profile-fed and chain-fed Sweep builds over nodes: twisted, mitred, closed, composite, arc and straight paths. See sweep §3–§17. |
+| `internal/sweepbuild/` | Dispatches profile-fed and chain-fed Sweep builds over nodes. See sweep design. |
+| `internal/helicalpath/` | Records the exact inputs, bounded stations, and tangent extensions for a helical Sweep path. See sweep §18. |
+| `internal/helicalsweep/` | Builds and certifies the centered round-section Sweep over a helical span and its tangent extensions. See sweep §18. |
 | `internal/coil/` | Coil magnitude, profile side and pitch gates, preflight gates, stations, axis coordinates, moments and closed forms. See helix §4, §5, §7. |
 | `internal/threadplan/` | Thread groove polygons, coil turns, and profile-based helix sampling density from plain millimetre data. See thread design. |
 | `internal/coilshell/` | The coil payload and its builder over nodes: the held shell, Table CB topology, Table CM readings, the held-shell mesh, its proofs and wall-area enclosures. Root `coilPayload` aliases it. See helix §5, §7, §8, evaluator §8. |

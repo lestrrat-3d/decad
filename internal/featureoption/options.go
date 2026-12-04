@@ -51,6 +51,7 @@ func ValidateTaper(a units.Value) error {
 
 // SweepConfig is the folded sweep input set.
 type SweepConfig struct {
+	AttachAtStart bool
 	SurfaceResult bool
 	Mitred        bool
 	Scaled        bool
@@ -63,6 +64,7 @@ type SweepConfig struct {
 // scale factors with the error of validating them, and the twist angle with
 // the error of validating it.
 type SweepInput struct {
+	AttachAtStart bool
 	SurfaceResult bool
 	Mitred        bool
 	ScaleSet      bool
@@ -121,7 +123,7 @@ func (f *SweepFaultError) Unwrap() error { return f.Err }
 // stored method fault is returned first, as a *SweepFaultError, in the order the
 // section scale, the twist and then the conflicts were refused before.
 func FoldSweep(in SweepInput, segments int) (SweepConfig, error) {
-	cfg := SweepConfig{SurfaceResult: in.SurfaceResult, Mitred: in.Mitred}
+	cfg := SweepConfig{AttachAtStart: in.AttachAtStart, SurfaceResult: in.SurfaceResult, Mitred: in.Mitred}
 	if in.ScaleSet {
 		if in.ScaleErr != nil {
 			return SweepConfig{}, &SweepFaultError{Method: "SectionScale", Err: in.ScaleErr}

@@ -55,6 +55,7 @@ The translation of an arc point is not exact, so such an instance reads as `Appr
 ## 4. Not covered
 
 - Turning instances about the path's own axis.
+- Helical paths. A path carrying a helix returns `ErrUnsupported` before sampling or copying bodies.
 
 ## 5. Following the path
 

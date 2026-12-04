@@ -331,6 +331,8 @@ Internal packages:
 - `coil/`: Coil magnitude
 - `coilshell/`: The coil payload and its builder over nodes
 - `coneaxis/`: Exact axis vector of a Revolve about a coordinate-plane line
+- `helicalpath/`: Records the exact inputs
+- `helicalsweep/`: Builds and certifies the centered round-section Sweep over a helical span
 - `loftfacestrim/`: Certifies the one-use LoftFaces toe Cut to heel Intersect cone continuation
 - `planarsweep/`: Prepared sweep body paths
 - `revolveangle/`: Exact angle denotations and certified sweep extremes
@@ -346,7 +348,7 @@ Internal packages:
 - `revolveshell/`: Shells a Revolve
 - `revolvetess/`: Assembles Revolve and chain Sweep angular meshes over topology nodes
 - `sweeparc/`: Exact circle carriers
-- `sweepbuild/`: The profile-fed and chain-fed Sweep builds over nodes
+- `sweepbuild/`: Dispatches profile-fed and chain-fed Sweep builds over nodes
 - `sweepdeparture/`: Exact source-box departure proofs
 - `sweepinput/`: Recorded Sweep `Path`
 - `sweepmemo/`: Sweep path memo tables

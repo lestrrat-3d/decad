@@ -101,6 +101,7 @@
 //	    NeutralFrame, non-cap neutral face, operand other
 //	    than a straight prism                                 ErrUnsupported
 //	Sweep         zero-twist LineTo / circular arc paths       builds
+//	  Helix, centered circle and tangent extensions          builds
 //	  composite path without exact transported frames or
 //	    certified span separation                             ErrUnsupported
 //	  closed path                                             ErrUnsupported

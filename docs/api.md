@@ -212,9 +212,27 @@ a sheet. The `decad.Section` type constraint covers both.
 ### Axes and paths
 
 A revolve or coil axis is a `decad.SketchLine`, a `decad.ConstructionAxis` or a `decad.EdgeAxis`.
-Build a sweep path with `decad.NewPath` and `decad.LineTo`, `decad.ArcThrough`, or `decad.ArcAround` segments.
+Build a sweep path with `decad.NewPath` and `decad.LineTo`, `decad.ArcThrough`, `decad.ArcAround`,
+or `decad.Helix` segments.
 `ArcAround` takes a center, an oriented axis, and an endpoint. The start and end must have exactly equal nonzero
 distances from the center and lie perpendicular to the axis. The positive turn about the axis is less than one full turn.
+
+`Helix` takes `AxisPoint` and the oriented `Axis`, a positive length as `Pitch`, and positive dimensionless `Turns`.
+The path's preceding point fixes the helix radius and starting angle. Set `LeftHand` to reverse winding while
+keeping the axial advance. `Path.WithTangentExtensions(before, after)` takes two lengths and returns a new
+path with the same helix. A positive length adds an extension along the exact endpoint tangent. A zero length
+omits it. `Path.Segments` reports each extension as a `TangentLine`. Use `SweepCommand.AttachAtPathStart` with
+a whole circle centered on the sketch origin.
+
+A wire that reaches the center of curvature returns `ErrDegenerate`. The interval separation check returns
+`ErrUnsupported` when it cannot prove a gap between distant parts of the path, including overlapping turns
+or crossing tangent extensions.
+
+A helical sweep admits up to 10.625 turns within its fixed station count. Separation or facet work can
+limit it further. `Tessellate` and STEP refuse a chord finer than the held mesh bound. For example, a 5 mm
+helix radius and 1 mm wire radius with 3 mm pitch, a half turn, and two 5 mm tangent extensions give a
+bound of about 0.0112 mm. A mesh Boolean such as `Union` or `Cut` refuses when its pair chord is finer
+than that bound, as can happen with a similar-size cylinder.
 
 ### Feature methods
 
@@ -226,6 +244,7 @@ Each command declares its own methods. A method called twice keeps the second ca
 | `Alignment`, `Splits` | `LoftCommand` |
 | `CircularCorrespondence` | `LoftSectionsCommand` |
 | `MitredJoins`, `SectionScale`, `Twist` | `SweepCommand` |
+| `AttachAtPathStart` | `SweepCommand` places a centered circle normal to the start of a helical path. |
 | `LeftHand` | `CoilCommand` |
 | `RimFillet`, `Draft` | `EmbossCommand` |
 | `Draft`, `Overrun` | `WebPathCommand` |
