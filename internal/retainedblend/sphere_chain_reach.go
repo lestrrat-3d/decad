@@ -224,10 +224,18 @@ func (r *chainRewrite) checkReach(plan *chainWindows, eps float64) error {
 	// beyond the corner, away from the edge.
 	onSeam := func(v, k int) (float64, bool) {
 		seam := ch.seams[k]
+		e, q := r.verts[seam.vertex], r.verts[plan.corners[k]]
+		if seam.kind == seamCircle {
+			// A circle seam is read along its arc, from E_J.
+			if !onCircleSeam(seam, r.verts[v], tol(v)) {
+				return 0, false
+			}
+			along := seamArcPos(seam, e, q)
+			return (seamArcPos(seam, e, r.verts[v]) - along) * math.Copysign(1, along), true
+		}
 		if distToLine(r.verts[v], seam.g0, seam.dir) > tol(v) {
 			return 0, false
 		}
-		e, q := r.verts[seam.vertex], r.verts[plan.corners[k]]
 		along := q.Sub(e).Dot(seam.dir)
 		return (r.verts[v].Sub(e).Dot(seam.dir) - along) * math.Copysign(1, along), true
 	}

@@ -90,7 +90,7 @@ Internal packages of the edge blends that rewrite a mesh Boolean result, and the
 Internal packages:
 - `intervaljet/`: Outward-rounded float intervals with first-
 - `obliqueboss/`: Recognizes a complete oblique boss junction
-- `retainedblend/`: Admits Table RR edges
+- `retainedblend/`: Admits Table RR edges including sphere chains with bridged corners or corner-sphere members
 - `saddlecanal/`: The rolling-ball fillet of a saddle in the cross-bore pose
 - `spherepipe/`: The pipes of a concave fillet chain on a retained sphere
 
