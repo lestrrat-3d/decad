@@ -2414,6 +2414,7 @@
 10	3.72	TestRevolveGrooveCornerBlends
 10	0.02	TestRevolveNegativeSideRegion
 10	0.07	TestRevolveShellPlaced
+10	0.03	TestRevolveThroughBoreKeepsUnionFaceOrigins
 10	0.01	TestRevolveToFaceAngularNearerWay
 10	0.02	TestRevolveWallNormalCoversFarAnchoredTorus
 10	0.04	TestRevolveWallNormalCoversSnappedSphereCentre
