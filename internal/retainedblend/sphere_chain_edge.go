@@ -33,6 +33,11 @@ type wallPiece struct {
 // wall's contact row (the two ranges differ only at an open end's column, whose row's root on the end plane moves
 // with the row).
 //
+// A K member's old boundary is its own edge, on the normal path (D4.1): its junctions' edge vertices are the base
+// anchors V of its circle seams (anchorEdgeParam), and its wall's band closes to the contact curve by the radial
+// projection of the chord, which on the corner sphere and on the canal's cylinder is the seam circle's arc, so neither
+// member needs a wall piece along the seam (BandArea's closure).
+//
 // A bridged corner changes two members (D4.2). The bridged member's base piece is its sphere-sphere edge, the small
 // circle from V_a to V_b on the base and the corner sphere (bridgeBoundary), and its wall has no piece: the flat
 // corner takes a closed form (areas). A canal member next to a bridge starts, or ends, its edge piece at the base
@@ -124,10 +129,10 @@ func (r *chainRewrite) oldHeld(k int) []int {
 // Points Δ apart, at least ρ = dist(e, axis) − Δ from the axis, turn by at most 2·asin(Δ/(2ρ)) ≤
 // Δ/(ρ·√(1 − (Δ/(2ρ))²)), and |du| ≤ |dθ| while |u| ≤ 1.
 func (r *chainRewrite) edgeParam(k, jk int) (intervaljet.Interval, bool) {
-	if r.ch.seams[jk].bridge {
+	if seam := r.ch.seams[jk]; seam.bridge || seam.capAnchor {
 		// A bridged corner's junction stores its base anchor V (bridgeJunction): the seam line's root nearest the
-		// pole is not V.
-		return r.bridgeEdgeParam(k, jk)
+		// pole is not V. A K member's junction stores V too, which is its edge vertex E_J on the circle seam.
+		return r.anchorEdgeParam(k, jk)
 	}
 	sf, ok := r.seamFootOf(jk)
 	if !ok {

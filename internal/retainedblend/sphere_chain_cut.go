@@ -74,8 +74,7 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 	// The seam corners, made once per junction and shared by both walls' loops.
 	plan.corners = make([]int, len(ch.joins))
 	for k, jn := range ch.joins {
-		q := jn.Wall.Add(jn.Corner.Sub(jn.Wall).Scale(f))
-		plan.corners[k] = r.vertex(q, r.slack)
+		plan.corners[k] = r.vertex(sharedCorner(ch.seams[k], jn, f), r.slack)
 	}
 	for k, s := range r.strips {
 		last := len(s.grid) - 1
@@ -121,6 +120,15 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 			return nil, err
 		}
 	}
+	for k, m := range ch.members {
+		if m.cap == nil {
+			continue
+		}
+		r.movedFace = r.faceIndex[m.wall]
+		if err := r.capWindow(plan, k, f, shift); err != nil {
+			return nil, err
+		}
+	}
 	// The bands.
 	baseSurf := bandSurface{centre: ch.sphere.Centre, radius: ch.sphere.Radius}
 	exact := make([]ringPt, len(plan.stations))
@@ -151,6 +159,9 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 		}
 		axis, _ := m.spec.Dir.Normalize()
 		surf := bandSurface{centre: m.spec.Point, axis: axis, radius: m.spec.Radius, cylinder: true}
+		if m.spec.Kind == spherepipe.SphereWall {
+			surf = bandSurface{centre: m.spec.Point, radius: m.spec.Radius}
+		}
 		group, err := r.groupOf(facetsOfFace(r.fp.FaceOf, win.face))
 		if err != nil {
 			return nil, err
@@ -192,13 +203,41 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 	return plan, nil
 }
 
+// sharedCorner moves the shared corner along its seam by f times the margin from the junction's wall contact.
+func sharedCorner(seam chainSeam, jn spherepipe.Junction, f float64) r3.Vec {
+	if seam.kind == seamCircle {
+		return circleCorner(seam, jn, f)
+	}
+	return jn.Wall.Add(jn.Corner.Sub(jn.Wall).Scale(f))
+}
+
+// circleCorner is the shared corner of a circle seam's junction jn at margin factor f: W_J turned about the seam's
+// axis through C2 by f·θ0, θ0 the signed angle from W_J − C2 to Q_J − C2. The turn keeps |q − C2| and â_Y·(q − C2)
+// equal to W_J's up to rounding, as the line case's scaling keeps q on the seam line; the chord scaling would leave
+// the corner sphere and the cylinder by about R2·θ0²·f·(f − 1)/2.
+func circleCorner(seam chainSeam, jn spherepipe.Junction, f float64) r3.Vec {
+	a, b := jn.Wall.Sub(seam.centre), jn.Corner.Sub(seam.centre)
+	theta := math.Atan2(seam.axis.Dot(a.Cross(b)), a.Dot(b))
+	// Rodrigues' rotation of a about the unit axis by f·theta.
+	ang := f * theta
+	turned := a.Scale(math.Cos(ang)).Add(seam.axis.Cross(a).Scale(math.Sin(ang))).
+		Add(seam.axis.Scale(seam.axis.Dot(a) * (1 - math.Cos(ang))))
+	return seam.centre.Add(turned)
+}
+
 // seamRun lists the held vertices of junction k's seam from its edge vertex up to, not including, the first one
-// past the corner q: on both walls' boundaries, within their bounds plus slack of the seam line, and not before
-// the edge vertex by more than that.
+// past the corner q: on both walls' boundaries, within their bounds plus slack of the seam, and not before
+// the edge vertex by more than that. A line seam is measured along its line; a circle seam along its arc
+// (seamArcPos), and a vertex belongs to it when it lies in the seam's plane and on its sphere.
 func (r *chainRewrite) seamRun(k, q int) []int {
 	seam := r.ch.seams[k]
 	e := r.verts[seam.vertex]
-	along := r.verts[q].Sub(e).Dot(seam.dir)
+	var along float64
+	if seam.kind == seamCircle {
+		along = seamArcPos(seam, e, r.verts[q])
+	} else {
+		along = r.verts[q].Sub(e).Dot(seam.dir)
+	}
 	var out []int
 	n := len(r.ch.members)
 	for _, m := range []chainMember{r.ch.members[k], r.ch.members[(k+1)%n]} {
@@ -206,10 +245,18 @@ func (r *chainRewrite) seamRun(k, q int) []int {
 			for _, v := range r.fp.Tris[t] {
 				p := r.verts[v]
 				tol := proofbound.AbsSumUpper(r.beta[v], r.slack)
-				if distToLine(p, seam.g0, seam.dir) > tol {
-					continue
+				var s float64
+				if seam.kind == seamCircle {
+					if !onCircleSeam(seam, p, tol) {
+						continue
+					}
+					s = seamArcPos(seam, e, p) * math.Copysign(1, along)
+				} else {
+					if distToLine(p, seam.g0, seam.dir) > tol {
+						continue
+					}
+					s = p.Sub(e).Dot(seam.dir) * math.Copysign(1, along)
 				}
-				s := p.Sub(e).Dot(seam.dir) * math.Copysign(1, along)
 				if s >= -tol && s < math.Abs(along) && !slices.Contains(out, v) {
 					out = append(out, v)
 				}
@@ -368,7 +415,8 @@ func (r *chainRewrite) baseWindow(plan *chainWindows, f, shift float64) error {
 // that holds the radial direction at their mid-angle. Each interior sector plane holds its corner's line, the
 // meeting of the two sides there, and the axis direction, so that in every facet's plane a sector boundary passes
 // through the window's corner, and it holds T2 at the corner's station; the end sectors are the meridian planes
-// through the seams. With shift s every interior corner moves the fraction s through its station cell.
+// through the axis and the end contact points. With shift s every interior corner moves the fraction s through
+// its station cell.
 //
 // At an open end the corner of the end column's last column stands m beyond T2 ∩ G on the generator G ∩ wall, and
 // the end plane G closes the window from it to the held corner V_e, the window's end on the face's boundary: the
