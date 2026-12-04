@@ -52,28 +52,36 @@ const (
 	checkPhi
 )
 
+// blendWeightDerivatives are independent of t's value. Build them with
+// the same outward-rounded operations as the blend's value.
+var blendWeightDerivatives = func() [2][2]intervaljet.Jet {
+	one := jconst(intervaljet.Point(1))
+	lower := (intervaljet.Jet{B: intervaljet.Point(1)}).Scale(intervaljet.Point(2))
+	upper := lower.Sub(one)
+	return [2][2]intervaljet.Jet{{one.Sub(lower), lower}, {one.Sub(upper), upper}}
+}()
+
 // evalBase encloses F and ŵ over t ∈ T from a u-only base (saddlecanal's
 // evalBase with the member's ball radius).
 func (m Member) evalBase(base pipeBase, T intervaljet.Interval) (intervaljet.JVec, intervaljet.JVec, bool) {
-	zero := intervaljet.Point(0)
-	t := intervaljet.Jet{V: T, A: zero, B: intervaljet.Point(1), AA: zero, AB: zero, BB: zero}
 	var from, to intervaljet.JVec
-	var tau intervaljet.Jet
+	var weights [2]intervaljet.Jet
+	one, two := intervaljet.Point(1), intervaljet.Point(2)
 	switch {
 	case T.Hi <= 0.5:
-		from, to, tau = base.a1, base.bisector, t.Scale(intervaljet.Point(2))
+		from, to = base.a1, base.bisector
+		weights = blendWeightDerivatives[0]
+		weights[1].V = T.Mul(two)
 	case T.Lo >= 0.5:
 		from, to = base.bisector, base.a2
-		tau = t.Scale(intervaljet.Point(2)).Sub(jconst(intervaljet.Point(1)))
+		weights = blendWeightDerivatives[1]
+		weights[1].V = T.Mul(two).Sub(one)
 	default:
 		return intervaljet.JVec{}, intervaljet.JVec{}, false
 	}
-	w := from.Mul(jconst(intervaljet.Point(1)).Sub(tau)).Add(to.Mul(tau))
-	n, ok := w.Dot(w).Sqrt()
-	if !ok {
-		return intervaljet.JVec{}, intervaljet.JVec{}, false
-	}
-	u, ok := w.Div(n)
+	weights[0].V = one.Sub(weights[1].V)
+	w := from.Mul(weights[0]).Add(to.Mul(weights[1]))
+	u, ok := unitJets(w)
 	if !ok {
 		return intervaljet.JVec{}, intervaljet.JVec{}, false
 	}

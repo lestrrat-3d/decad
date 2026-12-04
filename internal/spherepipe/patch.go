@@ -99,11 +99,32 @@ func (s Surface) project(x intervaljet.JVec) (intervaljet.JVec, intervaljet.JVec
 
 // unitJets encloses d/|d|.
 func unitJets(d intervaljet.JVec) (intervaljet.JVec, bool) {
-	n, ok := d.Dot(d).Sqrt()
+	n, ok := squareJet(d[0]).Add(squareJet(d[1])).Add(squareJet(d[2])).Sqrt()
 	if !ok {
 		return intervaljet.JVec{}, false
 	}
 	return d.Div(n)
+}
+
+// squareJet is x.Mul(x). Reuse equal products of finite ordered intervals
+// and keep the product rule's original addition order for each derivative.
+func squareJet(x intervaljet.Jet) intervaljet.Jet {
+	if !x.V.FiniteOrdered() || !x.A.FiniteOrdered() || !x.B.FiniteOrdered() ||
+		!x.AA.FiniteOrdered() || !x.AB.FiniteOrdered() || !x.BB.FiniteOrdered() {
+		return x.Mul(x)
+	}
+	av, bv := x.A.Mul(x.V), x.B.Mul(x.V)
+	aav, abv, bbv := x.AA.Mul(x.V), x.AB.Mul(x.V), x.BB.Mul(x.V)
+	ab := x.A.Mul(x.B)
+	two := intervaljet.Point(2)
+	return intervaljet.Jet{
+		V:  x.V.Mul(x.V),
+		A:  av.Add(av),
+		B:  bv.Add(bv),
+		AA: aav.Add(x.A.Mul(x.A).Mul(two)).Add(aav),
+		AB: abv.Add(ab).Add(ab).Add(abv),
+		BB: bbv.Add(x.B.Mul(x.B).Mul(two)).Add(bbv),
+	}
 }
 
 // project1 is project's first-order part: the same operations on Jet1, so

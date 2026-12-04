@@ -115,9 +115,11 @@ func edgesAt(f *topo.Face, v *topo.Vertex) []*topo.Edge {
 
 // readBridgedMember reads a sphere-sphere member as a bridged corner (E3 D3's readChainMember hook): the member's wall
 // becomes the corner's flat and its held chain is the sphere-sphere edge's, read on the cap face and falsified against
-// the base and the corner sphere (E2 D5 step 5). A member that is no bridged corner keeps D7 row 7's text.
+// the base and the corner sphere (E2 D5 step 5). A member that is no bridged corner keeps D7 row 7's text. When the
+// ball of radius rho provably touches the corner sphere (kRegime), the member is a K member instead: its wall is the
+// cap face, its spec the corner sphere's SphereWall, and the corner rides in cap.
 func readBridgedMember(fp facetedrecord.Payload, e *topo.Edge, base *topo.Face, baseVerts map[int]struct{},
-	faceIndex map[*topo.Face]int, sphere spherepipe.Base, scale, slack float64) (chainMember, error) {
+	faceIndex map[*topo.Face]int, sphere spherepipe.Base, rho, scale, slack float64) (chainMember, error) {
 	capFace := otherFace(e, base)
 	capSpec, okCap := chainWallOf(capFace)
 	if !okCap {
@@ -141,12 +143,37 @@ func readBridgedMember(fp facetedrecord.Payload, e *topo.Edge, base *topo.Face, 
 	if !ok {
 		return chainMember{}, errSphereMember()
 	}
+	if kRegime(b, sphere, rho) {
+		return chainMember{edge: e, wall: capFace, spec: capSpec, held: held, cap: b}, nil
+	}
 	spec, ok := chainWallOf(b.flat)
 	if !ok {
 		return chainMember{}, errSphereMember()
 	}
 	m := chainMember{edge: e, wall: b.flat, spec: spec, bridge: b, held: held}
 	return m, nil
+}
+
+// kRegime reports whether the ball of radius rho touches the corner sphere of b rather than burying it: the
+// enclosure of δ = |P + r·n̂_F − S|² − (R_s + r)² has a positive lower end, with P the corner's pole widened by its
+// bound and n̂_F the unit outward normal of the flat. δ > 0 is r < r*_F where the ball touching the flat at the pole
+// cannot reach the base, and every bridged build has δ < 0 (CapBuried's chart includes the pole), so a corner that
+// reads true here was never built before. An undecided enclosure reads false and keeps the bridged path.
+func kRegime(b *bridgeCorner, sphere spherepipe.Base, rho float64) bool {
+	pole, bound := b.corner.Pole()
+	n, ok := ivecOf(b.corner.Normal).unit()
+	if !ok || !proofbound.FiniteVec(pole) || math.IsInf(bound, 0) || math.IsNaN(bound) {
+		return false
+	}
+	var p ivec
+	for i, x := range [3]float64{pole.X, pole.Y, pole.Z} {
+		p[i] = intervaljet.Interval{Lo: intervaljet.Down(x - bound), Hi: intervaljet.Up(x + bound)}
+	}
+	r := intervaljet.Point(rho)
+	q := p.add(n.scale(r)).sub(ivecOf(sphere.Centre))
+	reach := intervaljet.Point(sphere.Radius).Add(r)
+	delta := ivDot(q, q).Sub(reach.Sq())
+	return delta.Lo > 0
 }
 
 // readBridge runs D1.1 items 1-4's topology and tag identities for the sphere-sphere member of edge e whose cap is
@@ -355,16 +382,38 @@ func seamArc(loop []int, p, v, other int) ([]int, bool) {
 	return found[0], true
 }
 
-// readBridges finishes every bridged corner of the chain after its members are read (D3): an open chain refuses D5
-// row 28; a flat that walls another member refuses row 30; each corner's two cylinder walls must be its two chain
-// neighbours' walls, whose held midpoints sign the seams' directions into their faces (D1.3), and the cap's angle at
-// the pole must lie below π, else row 29.
+// readBridges finishes every bridged corner and every K member of the chain after its members are read (D3): an open
+// chain refuses D5 row 28 for a bridged corner and its own text for a K member; a K member and a bridged corner on
+// corner spheres that meet or are one sphere refuse the mixed-corner text; a flat that walls another member refuses row
+// 30; each corner's two cylinder walls must be its two chain neighbours' walls, whose held midpoints sign the seams'
+// directions into their faces (D1.3), and a bridged corner's cap angle at the pole must lie below π, else row 29.
 func (ch *sphereChain) readBridges(fp facetedrecord.Payload) error {
 	n := len(ch.members)
 	for _, m := range ch.members {
-		if m.bridge != nil && !ch.closed {
+		switch {
+		case m.bridge != nil && !ch.closed:
 			return fmt.Errorf("%w: a sphere chain that buries a corner sphere is built only when it closes",
 				decaderr.ErrUnsupported)
+		case m.cap != nil && !ch.closed:
+			return fmt.Errorf("%w: a sphere chain with a corner sphere member is built only when it closes",
+				decaderr.ErrUnsupported)
+		}
+	}
+	// checkBridges runs ClearOf of every member against each bridged corner's sphere, and a K member's balls touch their
+	// own corner sphere, so a K member and a bridged corner on spheres that meet or are one could never pass it. The
+	// float test only refuses: a rounding miss at exact touching falls through to ClearOf, which decides soundly.
+	for _, k := range ch.members {
+		if k.cap == nil {
+			continue
+		}
+		for _, o := range ch.members {
+			if o.bridge == nil {
+				continue
+			}
+			if k.cap.corner.Centre.Sub(o.bridge.corner.Centre).Len() <= k.cap.corner.Radius+o.bridge.corner.Radius {
+				return fmt.Errorf("%w: a sphere chain whose corner sphere at %s has both a corner sphere member and a "+
+					"bridged corner is not built", decaderr.ErrUnsupported, selectorquery.RenderVec(k.cap.corner.Centre))
+			}
 		}
 	}
 	for k, m := range ch.members {
@@ -381,6 +430,9 @@ func (ch *sphereChain) readBridges(fp facetedrecord.Payload) error {
 	}
 	for k, m := range ch.members {
 		b := m.bridge
+		if b == nil {
+			b = m.cap
+		}
 		if b == nil {
 			continue
 		}
@@ -403,7 +455,8 @@ func (ch *sphereChain) readBridges(fp facetedrecord.Payload) error {
 			}
 			b.corner.Out[i] = axis.Scale(math.Copysign(1, d))
 		}
-		if !capAngleDecided(b.corner) {
+		// capAngleDecided guards CapBuried, which a K member never calls.
+		if m.bridge != nil && !capAngleDecided(b.corner) {
 			return errBridgeFlat(b.corner.Centre)
 		}
 	}
@@ -514,6 +567,81 @@ func bridgeJunction(fp facetedrecord.Payload, prev, next chainMember, b *bridgeC
 	}
 	return jn, chainSeam{kind: seamLine, gap: b.lineGap[seam], g0: g0, dir: dir, vertex: b.pole, bridge: true,
 		base: vHeld, baseAt: at, baseWiden: widen, arc: arc}, nil
+}
+
+// capAt reads the junction of members prev and next as a K member's junction with its canal neighbour: the K member's
+// corner and the index of its seam, the position of the canal's wall in the corner's walls.
+func capAt(prev, next chainMember) (*bridgeCorner, int, bool) {
+	c, canal := prev.cap, next
+	if c == nil {
+		c, canal = next.cap, prev
+	}
+	if c == nil || canal.cap != nil || canal.bridge != nil {
+		return nil, 0, false
+	}
+	for i, w := range c.walls {
+		if w == canal.wall {
+			return c, i, true
+		}
+	}
+	return nil, 0, false
+}
+
+// kSliverLow bounds the seam arc from q to the pole below by the chord between their images on the sphere.
+// Deduct the pole bound, q's radial offset and the rounding slacks from the measured chord.
+func kSliverLow(q, pole, centre r3.Vec, radius, poleBound, slack float64) float64 {
+	radialOffset := math.Abs(q.Sub(centre).Len() - radius)
+	return q.Sub(pole).Len() - proofbound.AbsSumUpper(poleBound, radialOffset, slack, slack)
+}
+
+// capCornerBeforePole reports whether the window corner q lies strictly between the wall contact and the pole
+// on the seam arc.
+func capCornerBeforePole(seam chainSeam, wall, q, pole r3.Vec) bool {
+	toQ, toP := seamArcPos(seam, wall, q), seamArcPos(seam, wall, pole)
+	return toQ*toP > 0 && math.Abs(toQ) < math.Abs(toP)
+}
+
+// capJunction builds the junction of a K member and its canal neighbour on the circle seam (K, Y) (D1.4), with the
+// seam's anchor V and the sliver rule. The link's vertex must be the corner's base anchor V of that seam, the last
+// vertex of its held seam arc, which is also the seam's edge vertex E_J; the junction's ball is the root of the two
+// circles in the seam's plane on E_J's side (spherepipe.CircleJunction).
+//
+// Q_J stands r/32 of arc beyond W_J along the seam, toward the pole P. The arc from Q_J to P must exceed D1.7's
+// d_min = max(4·(β(P) + slack), r/64), and Q_J must lie between W_J and P, else the sliver text. The chord's lower
+// bound deducts P's bound, Q_J's radial offset e_Q and two rounding slacks from the float chord length.
+func capJunction(fp facetedrecord.Payload, l sphereLink, prev, next chainMember, c *bridgeCorner, seam int,
+	sphere spherepipe.Base, rho, slack float64) (spherepipe.Junction, chainSeam, error) {
+	arc := c.seamArcs[seam]
+	vHeld := arc[len(arc)-1]
+	if l.kind != seamCircle || heldIndex(fp, l.at) != vHeld {
+		return spherepipe.Junction{}, chainSeam{}, errSphereMember()
+	}
+	sm, err := readChainSeam(fp, l, prev, next, sphere, slack)
+	if err != nil {
+		return spherepipe.Junction{}, chainSeam{}, err
+	}
+	jn, err := chainJunction(prev, next, sm, rho, fp.Verts[sm.vertex])
+	if err != nil {
+		return spherepipe.Junction{}, chainSeam{}, err
+	}
+	canal := prev
+	if prev.cap != nil {
+		canal = next
+	}
+	pole, poleBound := c.corner.Pole()
+	dMin := max(proofbound.ProductUpper(4, proofbound.AbsSumUpper(fp.VertexBound[c.pole], slack)), rho/64)
+	chord := kSliverLow(jn.Corner, pole, c.corner.Centre, c.corner.Radius, poleBound, slack)
+	if !capCornerBeforePole(sm, jn.Wall, jn.Corner, pole) || !(chord >= dMin) {
+		return spherepipe.Junction{}, chainSeam{}, fmt.Errorf("%w: the sphere chain's corner sphere member at %s is "+
+			"too short at radius %g to build", decaderr.ErrUnsupported, selectorquery.RenderVec(pole), rho)
+	}
+	at, widen, err := readBridgeAnchor(fp.Verts[vHeld], fp.VertexBound[vHeld], sphere, c.corner, canal.spec, seam,
+		c.circleGap[seam], slack)
+	if err != nil {
+		return spherepipe.Junction{}, chainSeam{}, err
+	}
+	sm.capAnchor, sm.base, sm.baseAt, sm.baseWiden = true, vHeld, at, widen
+	return jn, sm, nil
 }
 
 // errBridgeTouch is D5 row 31's text: a ball of radius rho touches the corner sphere at p.
@@ -706,20 +834,29 @@ func checkBridges(ctx context.Context, ch sphereChain, rho float64) error {
 	return nil
 }
 
-// bridgeEdgeParam encloses canal member k's station parameter at junction jk's base anchor V: Param of V's float
-// image widened by the angle V's error can turn about the member's axis (turnedParam). The seam anchor is the pole,
-// so edgeParam's own root nearest it is not V. A bridged member's own base piece reads no edge parameter.
-func (r *chainRewrite) bridgeEdgeParam(k, jk int) (intervaljet.Interval, bool) {
+// anchorEdgeParam encloses member k's station parameter at junction jk's base anchor V: Param of V's float image
+// widened by the angle V's error can turn about the member's axis (turnedParam). At a bridged corner's junction the
+// seam anchor is the pole, so edgeParam's own root nearest it is not V; at a K member's junction V is the edge vertex
+// E_J itself, on a circle seam that edgeParam's line roots do not read. A canal member turns about its cylinder's axis;
+// a K member, a ring member on the base and the corner sphere, about the axis through S toward C2. A bridged member's
+// own base piece reads no edge parameter, and a plane member has no anchor.
+func (r *chainRewrite) anchorEdgeParam(k, jk int) (intervaljet.Interval, bool) {
 	seam := r.ch.seams[jk]
 	m := r.ch.members[k]
-	if m.spec.Kind != spherepipe.CylinderWall {
+	var point, dir r3.Vec
+	switch m.spec.Kind {
+	case spherepipe.CylinderWall:
+		point, dir = m.spec.Point, m.spec.Dir
+	case spherepipe.SphereWall:
+		point, dir = r.ch.sphere.Centre, m.spec.Point.Sub(r.ch.sphere.Centre)
+	default:
 		return intervaljet.Interval{}, false
 	}
-	axis, ok := ivecOf(m.spec.Dir).unit()
+	axis, ok := ivecOf(dir).unit()
 	if !ok {
 		return intervaljet.Interval{}, false
 	}
-	return turnedParam(m.pipe, seam.baseAt, m.spec.Point, axis, seam.baseWiden)
+	return turnedParam(m.pipe, seam.baseAt, point, axis, seam.baseWiden)
 }
 
 // canalAnchorsOrdered checks D3's last condition for canal member k with a bridged junction: the parameters of V at
