@@ -216,12 +216,7 @@ func planRevolveWithRoleCountFloor(ctx context.Context, b *topo.Body, rp revolve
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	byRole := map[string]*topo.Face{}
-	for _, f := range topobuild.Faces(b) {
-		for _, o := range f.Origins {
-			byRole[o.Role] = f
-		}
-	}
+	byRole := topobuild.FacesByRole(b)
 	faceOf := func(role string) (*topo.Face, error) {
 		if roleOf != nil {
 			role = roleOf(role)
