@@ -465,6 +465,17 @@ func buildBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a
 			}
 		}
 		if !ok {
+			if op == meshbool.OpCut && !privateHistory && ctx.Err() == nil {
+				var contact *BooleanError
+				if errors.As(err, &contact) && contact.Code == BooleanUnsupportedContact {
+					if rebuilt, built := rectangularSourceCut(ctx, d, a, b); built {
+						return booleanBuild{ctx: ctx, route: routeOrthogonal, body: rebuilt}, nil
+					}
+				}
+			}
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return booleanBuild{}, ctxErr
+			}
 			return booleanBuild{}, err
 		}
 		body, span = rescued, used
