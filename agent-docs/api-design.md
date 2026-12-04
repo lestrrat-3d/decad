@@ -1095,6 +1095,7 @@ func (c *RevolveCommand) SurfaceResult() *RevolveCommand
 func (c *RevolveCommand) Do(ctx context.Context) (*Body, error)
 
 func Sweep[S Section](d *Document, s *sketch.Sketch, sec S, path *Path) *SweepCommand
+func (c *SweepCommand) AttachAtPathStart() *SweepCommand
 func (c *SweepCommand) Twist(angle units.Value) *SweepCommand
 func (c *SweepCommand) MitredJoins() *SweepCommand
 func (c *SweepCommand) SectionScale(factors ...units.Value) *SweepCommand

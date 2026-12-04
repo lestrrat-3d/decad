@@ -3,9 +3,11 @@ package decad
 import (
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/helicalpath"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sweepinput"
 	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/units"
 )
 
 // PathSegment is one directed segment in a [Path]. The set is sealed to the
@@ -34,9 +36,26 @@ type ArcAround struct {
 	Center, Axis, End r3.Vec
 }
 
-func (LineTo) pathSegment()     {}
-func (ArcThrough) pathSegment() {}
-func (ArcAround) pathSegment()  {}
+// Helix follows a constant-pitch circular helix from the preceding point.
+// AxisPoint and Axis define an oriented axis. Pitch is the positive length
+// advanced per turn. Turns is a positive dimensionless amount.
+type Helix struct {
+	AxisPoint, Axis r3.Vec
+	Pitch, Turns    units.Value
+	LeftHand        bool
+}
+
+// TangentLine is a straight extension reported by [Path.Segments].
+// Add one through [Path.WithTangentExtensions] to name its exact tangent.
+type TangentLine struct {
+	Length units.Value
+}
+
+func (LineTo) pathSegment()      {}
+func (ArcThrough) pathSegment()  {}
+func (ArcAround) pathSegment()   {}
+func (Helix) pathSegment()       {}
+func (TangentLine) pathSegment() {}
 
 // Path is an immutable ordered spatial curve. Its coordinates are in
 // millimetres.
@@ -59,6 +78,9 @@ func NewPath(start r3.Vec, segments ...PathSegment) (*Path, error) {
 	records := make([]sweepinput.PathRecord, len(segments))
 	current := start
 	for i, raw := range segments {
+		if i > 0 && records[i-1].Helix != nil {
+			return nil, fmt.Errorf("%w: path segment %d needs a derived helix endpoint", ErrUnsupported, i)
+		}
 		segment, err := ownPathSegment(raw)
 		if err != nil {
 			return nil, fmt.Errorf(`path segment %d: %w`, i, err)
@@ -71,6 +93,11 @@ func NewPath(start r3.Vec, segments ...PathSegment) (*Path, error) {
 			input = sweepinput.Segment{End: segment.End, Through: segment.Through, Arc: true}
 		case ArcAround:
 			input = sweepinput.Segment{End: segment.End, Center: segment.Center, Axis: segment.Axis, Arc: true, Around: true}
+		case Helix:
+			input.Helix = &helicalpath.Input{
+				AxisPoint: segment.AxisPoint, Axis: segment.Axis,
+				Pitch: segment.Pitch, Turns: segment.Turns, LeftHand: segment.LeftHand,
+			}
 		}
 		records[i], err = sweepinput.RecordSegment(current, input, i)
 		if err != nil {
@@ -82,11 +109,33 @@ func NewPath(start r3.Vec, segments ...PathSegment) (*Path, error) {
 	return &Path{n: sweepinput.Path{Start: start, End: current, Segments: owned, Records: records}}, nil
 }
 
-// Start returns the path's recorded initial point.
+// Start returns the path's initial point, rounded for a derived tangent tip.
 func (p *Path) Start() r3.Vec { return p.n.Start }
 
-// End returns the path's recorded final point.
+// End returns the path's final point, rounded when the endpoint is derived.
 func (p *Path) End() r3.Vec { return p.n.End }
+
+// WithTangentExtensions returns a path with straight tangent extensions before
+// and after its helix. A zero length omits that extension. Both inputs must
+// be lengths. Calling this on an extended helix replaces its two lengths.
+func (p *Path) WithTangentExtensions(before, after units.Value) (*Path, error) {
+	if p == nil {
+		return nil, fmt.Errorf("%w: a nil path has no tangent", ErrDegenerate)
+	}
+	incoming, err := helicalpath.Magnitude(before, units.Length, true)
+	if err != nil {
+		return nil, fmt.Errorf("incoming tangent extension: %w", err)
+	}
+	outgoing, err := helicalpath.Magnitude(after, units.Length, true)
+	if err != nil {
+		return nil, fmt.Errorf("outgoing tangent extension: %w", err)
+	}
+	out, err := p.n.ExtendHelix(incoming, outgoing)
+	if err != nil {
+		return nil, err
+	}
+	return &Path{n: out}, nil
+}
 
 // Segments returns a copy of the path's ordered segment values.
 func (p *Path) Segments() []PathSegment {
@@ -101,6 +150,15 @@ func pathSegments(p *sweepinput.Path) []PathSegment {
 	}
 	out := make([]PathSegment, len(p.Segments))
 	for i, s := range p.Segments {
+		if s.Helix != nil {
+			h := s.Helix
+			out[i] = Helix{AxisPoint: h.AxisPoint, Axis: h.Axis, Pitch: h.Pitch, Turns: h.Turns, LeftHand: h.LeftHand}
+			continue
+		}
+		if s.TangentLength > 0 {
+			out[i] = TangentLine{Length: units.Millimeters(s.TangentLength)}
+			continue
+		}
 		if s.Around {
 			out[i] = ArcAround{Center: s.Center, Axis: s.Axis, End: s.End}
 			continue
@@ -152,6 +210,15 @@ func ownPathSegment(raw PathSegment) (PathSegment, error) {
 			return nil, fmt.Errorf(`%w: a nil arc segment names no geometry`, ErrDegenerate)
 		}
 		return *segment, nil
+	case Helix:
+		return segment, nil
+	case *Helix:
+		if segment == nil {
+			return nil, fmt.Errorf("%w: a nil helix segment names no geometry", ErrDegenerate)
+		}
+		return *segment, nil
+	case TangentLine, *TangentLine:
+		return nil, fmt.Errorf("%w: add tangent lines through Path.WithTangentExtensions", ErrUnsupported)
 	default:
 		return nil, fmt.Errorf(`%w: %T is not a decad path segment`, ErrDegenerate, raw)
 	}

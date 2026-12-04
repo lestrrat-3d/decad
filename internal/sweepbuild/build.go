@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/featureoption"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/helicalsweep"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/revolveangle"
@@ -54,6 +55,17 @@ func Profile(ctx context.Context, env topo.Env, s *sketch.Sketch, p *sketch.Prof
 	}
 	if len(path.Records) == 0 || len(path.Segments) == 0 {
 		return nil, fmt.Errorf(`%w: a sweep path must contain at least one span`, decaderr.ErrDegenerate)
+	}
+	if path.HasHelix() {
+		rec, ok := path.ExtendedHelix()
+		if !ok || !cfg.AttachAtStart || cfg.Twisted || cfg.Mitred || cfg.Scaled || cfg.SurfaceResult {
+			return nil, fmt.Errorf("%w: helical Sweep requires AttachAtPathStart and one helix with optional tangent extensions",
+				decaderr.ErrUnsupported)
+		}
+		return helicalsweep.Build(ctx, env, profile, *rec.Helix)
+	}
+	if cfg.AttachAtStart {
+		return nil, fmt.Errorf("%w: AttachAtPathStart requires a helical path", decaderr.ErrUnsupported)
 	}
 
 	frame, err := r3.NewFrame(plane.Origin, plane.U, plane.V)

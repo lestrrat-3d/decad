@@ -30,10 +30,11 @@ Eight tables are normative:
 ## 1. Scope
 
 The admitted operation has one closed planar profile and one ordered spatial
-path. The path starts in the profile plane, leaves it along the plane's positive
-normal, and is position-continuous. Every admitted internal join is tangent.
-The section moves by the unique rotation-minimizing rigid motion along each
-straight or circular path segment.
+path. Every admitted internal join is position-continuous and tangent. For
+straight and circular path segments the path starts in the profile plane,
+leaves it along the plane's positive normal, and the section moves by the unique
+rotation-minimizing rigid motion. Section 18 specifies helical path recording,
+section attachment, and the centered-circle solid.
 
 The current `Sweep` implementation admits:
 
@@ -72,10 +73,11 @@ The following remain outside this design:
 - a corner mode other than §16's join plane: a rounded corner, or a corner
   on an arc span;
 - closed paths outside §§3.3–3.5 and their frame holonomy;
-- a sweep that lets the section leave the path-normal plane;
-- a helical path: `agent-docs/helix-design.md` builds it as `Coil`, a
-  screw motion whose section stays in the axis plane, and its §12 states
-  why it is not a `Path` segment.
+- a sweep that lets the section leave the path-normal plane.
+
+The helical increment in §18 specifies a normal-section sweep. The separate
+`Coil` operation in `agent-docs/helix-design.md` carries its section in the axis
+plane.
 
 `Loft` remains the operation for two different sections. `Revolve` remains the
 direct operation for one angular span. `Sweep` does not infer either operation
@@ -192,7 +194,7 @@ geometry is evaluated.
 ## 3. Table P — path and frame contract
 
 `Path` records an ordered, directed curve. It never stores a sample as its
-geometry.
+geometry. Section 18 extends P4–P7 to derived endpoints and tangent rays.
 
 | P | Rule |
 |---|---|
@@ -200,10 +202,10 @@ geometry.
 | **P2** | `LineTo` denotes the exact closed line segment from the current point to `End`. Equal endpoints are degenerate. |
 | **P3** | `ArcThrough` denotes the oriented circle arc from the current point through `Through` to `End`. The points fix the carrier, sense, and minor/major choice. Repeated or collinear points are degenerate. |
 | **P3a** | `ArcAround` denotes the positive rotation about `Axis` from the current point to `End` around `Center`, strictly less than a full turn. Exact endpoint radii must be equal and nonzero, and perpendicular to the nonzero axis. Equal endpoints are degenerate. |
-| **P4** | A segment's end is the next segment's start by construction. No proximity weld, endpoint search, or snapping runs. |
+| **P4** | A segment's end is the next segment's start by construction. Section 18 records a derived endpoint where the carrier defines it. No proximity weld, endpoint search, or snapping runs. |
 | **P5** | An internal join is admitted by Sweep only when the two one-sided tangent rays are exactly codirectional in the structural path geometry. An ordinary position-continuous corner remains a valid `Path`, but Sweep stages it at S6. |
-| **P6** | The initial path point lies exactly in the recorded profile plane, and the first tangent is exactly codirectional with the plane's positive normal. The profile need not contain that point. |
-| **P7** | The initial frame is the profile's `(U, V, N)`. Lines translate it; arcs rotate it about their axes. Composition is rotation-minimizing transport. |
+| **P6** | For a line and arc sweep, the initial path point lies exactly in the recorded profile plane and the first tangent is exactly codirectional with the plane's positive normal. Section 18 owns helical profile attachment. |
+| **P7** | Lines translate the profile frame and arcs rotate it about their axes. Composition is rotation-minimizing transport. Section 18 uses section symmetry for centered circular profiles. |
 | **P8** | Zero twist adds no motion. Nonzero twist composes a rotation about the transported tangent by `total * length(prefix) / length(path)`. It never changes the path or section scale. |
 | **P9** | A path ending at its start is closed. Sweep admits §§3.3–3.4 when exact path geometry proves the transported end frame equals the start frame. Every other closed path is staged, even when its internal joins are tangent. No distributed correction is inferred. |
 
@@ -223,9 +225,9 @@ segment's derived geometry over exact dyadic or rational arithmetic:
 - a join tangent is compared by exact signs and products, never by an angular
   tolerance.
 
-`Path.Start()` and `Path.End()` return recorded input coordinates, not computed
-positions, so they are bare `r3.Vec` values under core §5.2. Computed carrier
-points and transported coordinates remain bounded evaluator readings.
+`Path.Start()` and `Path.End()` expose recorded input coordinates for line
+and arc paths. The helical path contract in §18 also permits derived
+endpoints and defines how to read and reuse them.
 
 The path constructor validates its own spatial primitives. This does not
 re-derive a `sketch` answer: the path is decad-owned geometry, and no upstream
@@ -1706,3 +1708,201 @@ published volume meets `|det B|` times the unplaced enclosure. It checks that
 each published area, body and face, meets the unplaced enclosure scaled by
 the Gershgorin range of `cof(B)ᵀcof(B)`, which holds the squared area factor
 of every plane.
+
+## 18. Helical path
+
+### 18.1 Path and section inputs
+
+```go
+type Helix struct {
+    AxisPoint, Axis r3.Vec
+    Pitch, Turns    units.Value
+    LeftHand        bool
+}
+
+type TangentLine struct {
+    Length units.Value
+}
+
+func (p *Path) WithTangentExtensions(before, after units.Value) (*Path, error)
+func (c *SweepCommand) AttachAtPathStart() *SweepCommand
+```
+
+`NewPath(start, Helix{...})` records a constant-pitch circular helix through
+the authored `start`. `AxisPoint` and `Axis` name the oriented axis line.
+Projection of the start onto the axis fixes the axial origin. The radial
+offset from that projection fixes the radius and phase. The direction must
+be finite and nonzero. The start must lie off the axis. Pitch is the positive
+axial advance per revolution. Turns is a finite positive dimensionless value.
+`LeftHand` reverses the rotation while keeping the advance direction.
+
+`WithTangentExtensions` returns an immutable path with straight segments along
+the helix's endpoint tangent rays. The incoming line ends at the helix's start
+and the outgoing line starts at its end. Positive lengths add lines. Zero
+omits the corresponding line. A repeated call replaces both extensions. The
+method's first increment admits a path with one helix and optionally its
+extensions. The supplied lengths have units of length.
+
+Each adjacent span shares a denoted endpoint. The two tangent lines use the
+helix's own directed tangent at that endpoint, scaled by their length after
+normalization. Neither line is fitted through rounded coordinates. The path
+retains the authored helix input alongside its derived endpoints and tangents.
+`Start()` and `End()` return held coordinates for derived endpoints and retain
+exact recorded coordinates for authored endpoints. `Segments()` returns
+copied `Helix` and `TangentLine` values in path order. Reconstruct an extended
+path from the authored helix start and its `Helix` value, then apply the two
+lengths through `WithTangentExtensions`. `NewPath` refuses a free
+`TangentLine`, since that value names no tangent ray of its own.
+
+Each helix span holds its own independent carrier and endpoint references.
+An authored span may precede a helix, which starts at its authored endpoint.
+A second span that needs to read a derived endpoint returns `ErrUnsupported`
+until its carrier construction learns to consume the shared reference.
+The initial evaluator accepts one helix with zero to two tangent extensions.
+`PathPattern` refuses a helix before sampling. The span record makes no
+assumption about profiles, frame transport, or result topology.
+
+`AttachAtPathStart` rigidly places the authenticated sketch-local profile at
+the path's exact start, with its origin on the centerline and its positive
+normal along the directed tangent. The initial radial direction supplies
+its local U direction and the positive normal crossed with U supplies V.
+This option supplies the placement when the authored sketch's binary64 plane
+cannot realize the exact initial normal. The option is required for the first
+helical increment and admitted there for a single whole circle centered on
+the sketch origin, with no holes. The region and dimensions still come from
+the authenticated sketch seam. Circle symmetry makes transport about the
+tangent irrelevant to the denoted boundary. The helical increment refuses
+chains, sheets, nonzero twist, mitred joins, and section scale.
+
+Wrong unit kinds and nonfinite input follow the ordinary kind and finiteness
+sentinels. Negative lengths, pitch or turns return `ErrNegativeMagnitude`.
+Zero pitch, zero turns, zero direction and zero radius return
+`ErrDegenerate`. Unsupported path, profile or option combinations, or an
+undecided numeric or proof gate, return `ErrUnsupported`. Authenticate the
+profile before the helical build. Any failed build leaves history and the live
+set unchanged.
+
+### 18.2 Denoted solid and separation
+
+Let `N` be the axis unit vector, `O` the start's projection onto the axis,
+`U` the unit start radial, and `V=N×U`. For ascending angle `θ`, use
+`C(θ)=O+R(cos θ U+σ sin θ V)+kθ N`, with radius `R`, hand `σ` equal to ±1,
+and `k=pitch/(2π)`. The true region is the union of disks of radius `a`
+normal to the directed centerline. At both joins there is one common disk
+and the two one-sided tangents coincide. With `T=C'/|C'|` and unit radial
+`Uθ`, use `Uθ, T×Uθ` as a frame for those disks. Use each endpoint's frame
+throughout its tangent extension.
+
+Prove regularity and injectivity before building a solid. The helix has
+curvature `R/(R²+k²)`, and the tangent lines have zero curvature. For a
+positive upper curvature bound `K`, require `aK < 5/6`. On any arc-length
+interval of length `d≤1/K`, the center displacement along the first tangent
+is at least `d−K²d³/6 ≥ 5d/6`. If the two disks met, the same projection
+would have magnitude at most `aKd`, from the bound on tangent change.
+These estimates also apply across an extension join because the unit
+tangent is continuous there. The positive Jacobian follows from `aK<1`.
+
+For other intervals, prove that their centerline distance exceeds `2a`.
+For helix-to-helix pairs use the squared distance
+`2R²(1−cos(θ₂−θ₁)) + k²(θ₂−θ₁)²`. For line-to-helix pairs, bound distance to
+the finite segment or eliminate the line parameter by clamped projection.
+For two lines use segment separation. Interval subdivision may discharge
+a pair by the short-interval proof or by distance. It stops at a fixed work
+limit. Exact or outward-rounded interval calculations own all admissions.
+A wire proved to reach the center of curvature returns `ErrDegenerate`.
+The interval separation check admits only a proved gap. It returns
+`ErrUnsupported` for other inputs, including overlapping turns or crossings
+between the extensions.
+
+### 18.3 Readings, boundary and consumers
+
+The one lump has one outer shell and two planar terminal caps. One lateral
+face per span carries its sweep role, and adjacent faces share a section
+rim. Rim convexity follows the outer circle's walk, including at a smooth
+span join. `Edge.Wedge()` leaves the wedge at a tangent join undecided.
+The helical wall publishes a bounded faceted surface. The stored
+circle and plane data charge their publication error. Use one ordered ring
+per join, with identical vertex indices for both spans and no internal caps.
+Audit mesh winding, vertex links, positive volume and exact facet contact
+independently of the denoted region's separation proof.
+
+For centerline length `L`, volume is `πa²L` and exterior area is
+`2πaL+2πa²`. The centroid is
+`(∫C ds − (a²/4)(T_end−T_start))/L`, from integrating the normal-disk Jacobian
+and `∫(dT/ds)ds`. Evaluate the line and helix terms with interval arithmetic.
+For the axis-aligned bounds, widen held extrema by a certified two-sided
+boundary departure. For the verification diameter use a lower bound from
+held witness points less twice their displacement.
+
+Over each side cell with steps `dθ,dφ`, bound its deviation from the linear
+triangle interpolant by the two one-dimensional second derivative bounds
+times `dθ²/8,dφ²/8`, and the mixed derivative bound times `dθ dφ/4`.
+On the helix these derivative norms are bounded by `R+a, a, a`, respectively.
+Line spans have a constant ring frame and only the ring term. Endpoint cap
+sectors use the same circle chords. Add an outward bound for every published
+vertex. The held mesh uses 32 chords around the section and at least 96
+intervals per helix turn, rounded up from the full angular extent. Plan
+counts before allocation and apply the existing crossing-audit ceilings.
+The station gate permits at most 1,020 helix intervals, which gives 10.625
+turns at that density. The crossing and separation audits can refuse sooner.
+A fixed held mesh refuses a requested chord finer than its bound. For a
+5 mm helix radius, 1 mm wire radius, 3 mm pitch, half turn and two 5 mm
+extensions, the bound is about 0.0112 mm. STEP uses the same chord gate.
+
+At a station, enclose the position and each frame vector by directed
+interval arithmetic on the authored helix record. Evaluate each ring sample
+from that station and its exact turn around the section. Round each interval
+midpoint to a held coordinate and keep the outward distance to both ends.
+Round each indexed vertex once, including at both joins. Take the Euclidean
+upper bound on this error before adding the interpolation departure. Charge
+a placement to those intervals before publishing held coordinates.
+
+Use oriented rectangles in the span parameter and section angle, splitting
+each into two triangles. A cap uses the same section angle and a radial
+factor from zero to one. Its interpolant is linear in the radial factor
+and chords the same ring samples as the adjoining wall. This gives a
+continuous map on the glued parameter boundary, with the two cap maps
+oriented outwards and each shared wall edge traversed in opposite senses.
+The triangle and true maps have this same closed oriented parameter domain.
+Use their oriented linear homotopy to bound the occupied symmetric difference.
+At any point outside the swept homotopy image, the two oriented boundaries
+have the same winding and therefore the same occupancy. Integrate the
+absolute three-dimensional Jacobian upper bound over each side cell and
+terminal cap sector. Use the cell departure times the product of the
+upper norms of each parameter derivative, taking the larger of the true
+and held bounds on each. The held side derivatives are secants on the
+triangle's two coordinate edges, with rounding charged at both endpoints.
+The cap parameters have derivative norms at most `a` in each direction
+before the held coordinate charges. Integrate over the full sector.
+For area slack bound the difference of their cross products using the first
+derivative departures from the same cell derivatives. Charge rounded
+placement to all four readings and mesh certificates. A failed proof or
+mesh audit refuses publication.
+
+`Verify` reads structural validity from the denoted-region proof and the
+held-shell audit. It compares all four measurements against the ordinary
+tolerance. Tessellation publishes the boundary and occupied-volume proofs,
+including the latter at `VerifyAll`. STEP uses the existing faceted AP214
+route at an admitted chord. The initial increment stages pair-clearance
+adapters and wall surveys. Placement and copy use the stored source and
+composed map with their usual bound charges.
+
+The mesh Boolean pair chord can be finer than the helix's fixed bound.
+For the example mesh above against a radius-3 mm cylinder 1 mm high,
+`Union` and `Cut` refuse at a pair chord of about 0.000369 mm.
+`Verify` reports the overlap as `Suspect` in that case.
+
+### 18.4 Delivery and acceptance
+
+1. Land path recording, section placement, the centered-circle evaluator,
+   proofs and the smallest real end-to-end test in one vertical change.
+   An axis-aligned positive-pitch fractional helix with both tangent extensions
+   must enter through `Sweep` and build one valid lump and shell. Assert the
+   computed measurements, bounded tessellation, two caps, default `Verify`
+   and a real STEP write/read with one closed shell. Run this case before
+   broadening the accepted inputs or tests.
+2. Land focused independent geometry cases for tilted axes, both hands,
+   fractional and multiple turns, path ownership, invalid inputs and
+   interference refusals. Confirm round-trip STEP and the proof bounds at
+   the intended close pitch inside the existing work ceilings. Publish API
+   documentation and a runnable example before handing off to the gallery.

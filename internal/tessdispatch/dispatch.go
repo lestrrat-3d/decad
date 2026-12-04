@@ -24,6 +24,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/helicalsweep"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/patchchain"
@@ -216,6 +217,9 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		// agent-docs/helix-design.md Table CD row CD2: an exact restatement of the
 		// held triangles, refused below the payload's own delta.
 		return coilshell.Tessellate(ctx, b, cp, chord, verify >= All)
+	}
+	if hp, ok := b.Payload.(helicalsweep.Payload); ok {
+		return hp.Tessellate(chord)
 	}
 	if sp, ok := b.Payload.(sweeprecord.Payload); ok {
 		// One-span sweeps reuse the prism or revolve mesh of their exact

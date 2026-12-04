@@ -14,8 +14,8 @@ Companion contracts stay authoritative for their own areas:
 - `agent-docs/api-design.md` owns the public model and the sketch-profile seam;
 - `agent-docs/evaluator-design.md` §6 owns `Revolve`, whose axis vocabulary,
   in-plane axis resolution and side gate this build reuses;
-- `agent-docs/sweep-design.md` owns `Path` and `Sweep`, which this build does NOT
-  extend (§12 states why);
+- `agent-docs/sweep-design.md` owns `Path` and normal-section `Sweep` (§12
+  states how the helical operations differ);
 - `agent-docs/loft-design.md` §5–§6 own the held-triangle shell model and the
   crossing audit this build reuses;
 - `agent-docs/faceted-vertex-bounds-design.md` owns the per-vertex bound model the
@@ -46,7 +46,7 @@ Question router (navigation, not authority):
 | What `Verify`, `Tessellate`, booleans, `Transform` and STEP do | §8 |
 | How to cut an external or internal thread, and what it measures | §9 |
 | What `Coil` delivers, layer by layer, and what is not implemented | §11 |
-| Why not a `Helix` path segment, or a Frenet frame | §12 |
+| How Coil differs from a helical Sweep | §12 |
 
 ## 1. Scope
 
@@ -71,9 +71,8 @@ turn or more, a free-form, elliptical or trimmed profile segment,
 
 Outside this design, not implemented:
 
-- a `Helix` segment in `Path` (§12 states why `Coil` is a verb);
-- a section carried normal to the helix (a Frenet or rotation-minimizing
-  frame) rather than in the axis plane (§3 states why);
+- a section carried normal to the helix, specified for `Sweep` in
+  `agent-docs/sweep-design.md` §18;
 - a variable pitch, a conical (tapered) helix and a spring's closed or ground
   end: each is a later boolean or a later build, never a parameter of this one;
 - a thread's lead-in chamfer, which `Thread` adds (`agent-docs/thread-design.md`), not `Coil`;
@@ -894,21 +893,20 @@ count.
 | `internal/coil/` | station fractions and trig, the profile station chain (§5.3), the lift to axis coordinates, the segment area closed form, §11.1's arc bracket, the cell departure terms, §8.1 and §8.2's sums — every function pure over `big.Rat`/`RatInterval` inputs and unit-tested against hand values |
 | `internal/proofbound/log.go` | `LnInterval`, `AsinhInterval` (§7.1) |
 
-## 12. Do not do this
+## 12. Coil and helical Sweep
 
-- **Add a `Helix` segment to `Path`.** Every Table P rule of
-  `agent-docs/sweep-design.md` fails for it: its end is a derived transcendental
-  point, so P4's "the next segment's start is a recorded coordinate" and
-  §3.1's "`Path.End()` returns a recorded coordinate" cannot hold; its
-  section is not normal to the path (CP3), so P6 and P7 do not describe it;
-  and the path's start point is REDUNDANT — any point of the sketch plane
-  off the axis names the same solid — which makes it a parameter that
-  changes nothing and a refusal (`S5`) that guards nothing. A verb beside
-  `Revolve`, taking `Revolve`'s own axis, states exactly the inputs the
-  solid depends on.
-- **Carry the section in a Frenet or rotation-minimizing frame.** It does
-  not cut a thread (§3), and its volume has no closed form unless the
-  section's centroid rides the helix.
+`Coil` names the in-plane axis and the meridional region. Those inputs fix
+the screw motion that cuts the thread profile. A start point off the axis
+in the same plane would add no information to that operation.
+
+A helical `Sweep` names a spatial centerline whose initial point fixes
+its phase and radius. A fractional-turn endpoint can have coordinates that
+require rounding to binary64. A following span shares the denoted endpoint
+and tangent through the path record. Sweep's **Helical path**
+section owns the shared derived endpoint and normal-section semantics.
+
+The following restrictions concern the meridional Coil evaluator.
+
 - **Reuse `r3.Screw.At` or `internal/sweeppath`'s screw pose as the
   geometry.** Those are float poses for the pair-sweep motion checker; a
   held station is an interval-enclosed point with a published rounding
@@ -1061,7 +1059,7 @@ Other documents point here for `Coil`:
 - `agent-docs/evaluator-design.md` §11 points to §11's delivery summary;
 - `agent-docs/tessellation-design.md` §2 and `agent-docs/payload-verification-design.md` §1 carry the
   `coilPayload` row;
-- `agent-docs/sweep-design.md` §1 names this document as the owner of the helical case it does not admit.
+- `agent-docs/sweep-design.md` owns the separate normal-section helical path.
 
 No 2D answer this design needs is one `sketch` cannot give: the profile's axis-frame extremes and moments are
 read off decad's own recorded walk exactly as `Revolve` reads them, and no hand-off to `sketch`, `r3` or `units`

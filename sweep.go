@@ -38,12 +38,16 @@ import (
 // (sheet under SurfaceResult), or an open [*sketch.Chain], which sweeps
 // to a sheet. Both are recorded from s; the type argument S is inferred.
 //
-// A profile section's path must start in the profile plane and its initial
-// tangent must be exactly codirectional with the plane's positive normal.
+// A line or arc path must start in the profile plane and its initial tangent
+// must follow the plane's positive normal.
 // Composite paths also require tangent joins, exactly representable transported
 // frames, and a certified absence of unintended span contact. Section 17 of
 // the Sweep design states the bounded nonzero-twist reach. Sections 3.3–3.5
 // admit bounded closed-path classes.
+//
+// A helical path uses [SweepCommand.AttachAtPathStart] to place a centered
+// circle normal to the path. One helix can have straight tangent extensions.
+// Section 18 of the Sweep design states the geometric admission and bounds.
 //
 // A chain section is gated exactly as a chain [Extrude] gates it
 // (agent-docs/surface-design.md §13.3); the seam's own sentinel wins before any path
@@ -74,6 +78,7 @@ type SweepCommand struct {
 	s       *sketch.Sketch                    // stored as given
 	sec     any                               // the *sketch.Profile or *sketch.Chain given
 	path    *Path                             // stored as given; a Path is immutable
+	attach  bool                              // set by AttachAtPathStart
 	surface surfaceResultSetting              // set by SurfaceResult
 	mitred  bool                              // set by MitredJoins
 	scale   opcommand.Slot[sweepSectionScale] // set by SectionScale
@@ -107,6 +112,11 @@ func (c *SweepCommand) SurfaceResult() *SweepCommand { c.surface.set(); return c
 // of straight lines only. Calling it twice is the same as calling it once.
 func (c *SweepCommand) MitredJoins() *SweepCommand { c.mitred = true; return c }
 
+// AttachAtPathStart places the sketch origin on the start of a helical path
+// and aligns its normal with the path tangent. A helical Sweep requires this
+// placement and accepts a whole circle centered on the sketch origin.
+func (c *SweepCommand) AttachAtPathStart() *SweepCommand { c.attach = true; return c }
+
 // SectionScale states one dimensionless factor per path segment, in path
 // order: factors[k] is the ratio of the section at the END of span k to the
 // authored profile, so a branch whose radius is r_k at path point k passes
@@ -128,7 +138,7 @@ func (c *SweepCommand) Do(ctx context.Context) (*Body, error) {
 }
 
 func (c *SweepCommand) run(ctx context.Context) (*Body, error) {
-	in := featureoption.SweepInput{SurfaceResult: c.surface.on, Mitred: c.mitred}
+	in := featureoption.SweepInput{AttachAtStart: c.attach, SurfaceResult: c.surface.on, Mitred: c.mitred}
 	if c.scale.IsSet() {
 		scale, err := c.scale.Get()
 		in.ScaleSet, in.Scale, in.ScaleErr = true, scale.factors, err
@@ -227,6 +237,9 @@ func sweepChain(ctx context.Context, d *Document, s *sketch.Sketch, ch *sketch.C
 	// The option refusal follows the seam gate and precedes every path gate.
 	if err := refuseChainSweepSettings(in, len(path.Segments)); err != nil {
 		return nil, err
+	}
+	if in.AttachAtStart || path.HasHelix() {
+		return nil, fmt.Errorf("%w: helical Sweep needs a closed circular profile", ErrUnsupported)
 	}
 	node, err := sweepbuild.Chain(ctx, envOf(documentNode(d), d.producerAt(ctx)), chain, plane, path)
 	if err != nil {

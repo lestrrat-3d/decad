@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/gatewitness"
+	"github.com/lestrrat-3d/decad/internal/helicalsweep"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -268,6 +269,9 @@ func BodyGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body *to
 		// the point X(v, j) it denotes, a point of the coil's true helix edge
 		// (agent-docs/helix-design.md §5.3), so the largest rounding is the gap.
 		return diameter.GatePoints{Points: pl.Verts, Allow: pl.MaxRound}, true, nil
+	case helicalsweep.Payload:
+		points, round := pl.Witnesses()
+		return diameter.GatePoints{Points: points, Allow: round}, true, nil
 	case stitchrecord.Payload:
 		return diameter.GatePoints{Points: pl.Verts, Allow: pl.Delta}, true, nil
 	case chainrecord.Payload:
