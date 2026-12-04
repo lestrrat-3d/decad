@@ -370,6 +370,7 @@ for [PNG](<#PNG>), each otherwise decad.ErrDegenerate.
 STEP writes one AP214 file. Supply the name, author, and organization
 as options, or use WithSTEPHeader for a complete step.Header. When no
 timestamp option is supplied, STEP uses the current UTC time.
+A faceted solid with one closed outer shell uses a compact FACETED\_BREP.
 Geometry and references are built before the writer is touched. Invalid
 header data also leaves the writer untouched. An I/O error may leave a
 partial file. ctx, w, and body must not be nil.
