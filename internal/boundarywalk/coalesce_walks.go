@@ -20,11 +20,19 @@ func CoalesceChainWalksContext(ctx context.Context, walks []survey2d.SideWalk) (
 }
 
 func coalesceWalksBudget(walks []survey2d.SideWalk, budget *proofbound.WorkBudget) ([]survey2d.SideWalk, error) {
-	return coalesceWalksWithPoll(func() error { return survey2d.WallBudgetStep(budget) }, walks, true)
+	return coalesceWalksWithPoll(func() error { return survey2d.WallBudgetStep(budget) }, walks, true, false)
 }
 
 func coalesceWalksContext(ctx context.Context, walks []survey2d.SideWalk) ([]survey2d.SideWalk, error) {
-	return coalesceWalksWithPoll(ctx.Err, walks, true)
+	return coalesceWalksWithPoll(ctx.Err, walks, true, false)
+}
+
+// CoalesceRevolveLoopWalksContext also joins two straight walks along the
+// snapped axis when they meet and travel in the same direction. Their
+// shared point sweeps no boundary. Each caller keeps the original meridian
+// records and the charges for snapping them to the axis.
+func CoalesceRevolveLoopWalksContext(ctx context.Context, walks []survey2d.SideWalk) ([]survey2d.SideWalk, error) {
+	return coalesceWalksWithPoll(ctx.Err, walks, true, true)
 }
 
 // coalesceChainWalksContext is coalesceWalksContext's OPEN-walk counterpart:
@@ -33,12 +41,19 @@ func coalesceWalksContext(ctx context.Context, walks []survey2d.SideWalk) ([]sur
 // free — they meet no neighbour to merge into
 // (agent-docs/surface-design.md §13.4).
 func coalesceChainWalksContext(ctx context.Context, walks []survey2d.SideWalk) ([]survey2d.SideWalk, error) {
-	return coalesceWalksWithPoll(ctx.Err, walks, false)
+	return coalesceWalksWithPoll(ctx.Err, walks, false, false)
 }
 
-func coalesceWalksWithPoll(poll func() error, walks []survey2d.SideWalk, wrap bool) ([]survey2d.SideWalk, error) {
+func coalesceWalksWithPoll(poll func() error, walks []survey2d.SideWalk, wrap, snappedAxis bool) ([]survey2d.SideWalk, error) {
 	collinear := func(a, b survey2d.SideWalk) bool {
-		return possibleCollinear(a, b) && exactlyCollinear(a, b)
+		if !possibleCollinear(a, b) {
+			return false
+		}
+		if snappedAxis && a.StartV == 0 && a.EndV == 0 && b.StartV == 0 && b.EndV == 0 {
+			return a.EndU == b.StartU &&
+				(a.StartU < a.EndU && b.StartU < b.EndU || a.StartU > a.EndU && b.StartU > b.EndU)
+		}
+		return exactlyCollinear(a, b)
 	}
 	merge := func(a, b survey2d.SideWalk) survey2d.SideWalk {
 		// The merged walk ends where b ends, so it carries the bounds b proved
