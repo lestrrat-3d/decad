@@ -70,10 +70,12 @@ func attachTopology(ctx context.Context, env topo.Env, body *topo.Body, mesh hel
 			return nil, fmt.Errorf("%w: cannot resolve the helical sweep rim within its radius", decaderr.ErrUnsupported)
 		}
 		vertex := topobuild.NewVertex(env.Alloc, topo.Vertex{Position: mesh.Vertices[slot], Bound: units.Millimeters(mesh.MaxRound)})
+		// The rim follows the outer circle at each span end. Its walk is
+		// convex, including where two tangent spans share it.
 		edges[i] = topobuild.NewEdge(env.Alloc, topo.Edge{
 			Start: vertex, End: vertex, Length: rimLength.Value, LengthBound: rimLength.Bound,
 			Curve:      surfacegeom.Circle3{Center: center, Axis: frame.N(), Radius: units.Millimeters(radius.Value)},
-			CurveBound: rimGap, CurveBounded: true, Convex: i == 0 || i == len(shape.rings)-1,
+			CurveBound: rimGap, CurveBounded: true, Convex: true,
 		})
 	}
 

@@ -1809,14 +1809,18 @@ the finite segment or eliminate the line parameter by clamped projection.
 For two lines use segment separation. Interval subdivision may discharge
 a pair by the short-interval proof or by distance. It stops at a fixed work
 limit. Exact or outward-rounded interval calculations own all admissions.
-A proved self-contact returns `ErrDegenerate`. A sufficient check that cannot
-decide returns `ErrUnsupported`.
+A wire proved to reach the center of curvature returns `ErrDegenerate`.
+The interval separation check admits only a proved gap. It returns
+`ErrUnsupported` for other inputs, including overlapping turns or crossings
+between the extensions.
 
 ### 18.3 Readings, boundary and consumers
 
 The one lump has one outer shell and two planar terminal caps. One lateral
 face per span carries its sweep role, and adjacent faces share a section
-rim. The helical wall publishes a bounded faceted surface. The stored
+rim. Rim convexity follows the outer circle's walk, including at a smooth
+span join. `Edge.Wedge()` leaves the wedge at a tangent join undecided.
+The helical wall publishes a bounded faceted surface. The stored
 circle and plane data charge their publication error. Use one ordered ring
 per join, with identical vertex indices for both spans and no internal caps.
 Audit mesh winding, vertex links, positive volume and exact facet contact
@@ -1839,7 +1843,11 @@ sectors use the same circle chords. Add an outward bound for every published
 vertex. The held mesh uses 32 chords around the section and at least 96
 intervals per helix turn, rounded up from the full angular extent. Plan
 counts before allocation and apply the existing crossing-audit ceilings.
-A fixed held mesh refuses a requested chord finer than its bound.
+The station gate permits at most 1,020 helix intervals, which gives 10.625
+turns at that density. The crossing and separation audits can refuse sooner.
+A fixed held mesh refuses a requested chord finer than its bound. For a
+5 mm helix radius, 1 mm wire radius, 3 mm pitch, half turn and two 5 mm
+extensions, the bound is about 0.0112 mm. STEP uses the same chord gate.
 
 At a station, enclose the position and each frame vector by directed
 interval arithmetic on the authored helix record. Evaluate each ring sample
@@ -1878,6 +1886,11 @@ including the latter at `VerifyAll`. STEP uses the existing faceted AP214
 route at an admitted chord. The initial increment stages pair-clearance
 adapters and wall surveys. Placement and copy use the stored source and
 composed map with their usual bound charges.
+
+The mesh Boolean pair chord can be finer than the helix's fixed bound.
+For the example mesh above against a radius-3 mm cylinder 1 mm high,
+`Union` and `Cut` refuse at a pair chord of about 0.000369 mm.
+`Verify` reports the overlap as `Suspect` in that case.
 
 ### 18.4 Delivery and acceptance
 

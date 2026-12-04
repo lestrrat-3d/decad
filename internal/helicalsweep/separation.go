@@ -97,7 +97,7 @@ func proveSeparation(ctx context.Context, rec helicalpath.Record, wire b.RatInte
 	if proofarith.CmpRat(b.IntervalScale(rec.Rise, rec.TotalTurns).Lo, diameter) > 0 {
 		return nil
 	}
-	return proveLegPair(ctx, rec, start, end, limit, diameter, speed, &budget)
+	return proveLegPair(ctx, rec, start, end, limit, diameter, &budget)
 }
 
 func fartherThan(squared b.RatInterval, span b.RatInterval, speed, diameter *big.Rat) bool {
@@ -133,10 +133,10 @@ func refineIntervals(ctx context.Context, domain b.RatInterval, budget *int, pro
 }
 
 func proveLegPair(ctx context.Context, rec helicalpath.Record, start, end helicalpath.Station,
-	limit, diameter, speed *big.Rat, budget *int) error {
+	limit, diameter *big.Rat, budget *int) error {
 	before := b.Interval(new(big.Rat), proofarith.FloatRat(rec.Before))
 	after := b.Interval(new(big.Rat), proofarith.FloatRat(rec.After))
-	helixLength := b.RatMul(rec.TotalTurns, speed)
+	helixLength := b.IntervalScale(b.IntervalMul(rec.Speed, b.TwoPiIv), rec.TotalTurns)
 	diameterSq := b.RatMul(diameter, diameter)
 	type pair struct{ incoming, outgoing b.RatInterval }
 	stack := []pair{{before, after}}
@@ -151,23 +151,34 @@ func proveLegPair(ctx context.Context, rec helicalpath.Record, start, end helica
 		cell := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		incoming, outgoing := cell.incoming, cell.outgoing
-		total := b.RatAdd(incoming.Hi, outgoing.Hi, helixLength)
+		total := b.RatAdd(incoming.Hi, outgoing.Hi, helixLength.Hi)
 		if proofarith.CmpRat(total, limit) <= 0 {
 			continue
 		}
 		a := b.IvVec3Sub(start.Center, b.IvVec3Mul(start.Tangent, incoming))
 		z := b.IvVec3Add(end.Center, b.IvVec3Mul(end.Tangent, outgoing))
-		if proofarith.CmpRat(b.IvVec3NormSq(b.IvVec3Sub(z, a)).Lo, diameterSq) > 0 {
+		distanceSq := b.IvVec3NormSq(b.IvVec3Sub(z, a))
+		if proofarith.CmpRat(distanceSq.Lo, diameterSq) > 0 {
 			continue
+		}
+		inMid, outMid := coil.Mid(incoming), coil.Mid(outgoing)
+		// A pair beyond the local range and within the proof diameter
+		// cannot pass either sufficient condition at any subdivision.
+		if proofarith.CmpRat(b.RatAdd(inMid, outMid, helixLength.Lo), limit) > 0 {
+			inPoint := b.IvVec3Sub(start.Center, b.IvVec3Mul(start.Tangent, b.PointInterval(inMid)))
+			outPoint := b.IvVec3Add(end.Center, b.IvVec3Mul(end.Tangent, b.PointInterval(outMid)))
+			if proofarith.CmpRat(b.IvVec3NormSq(b.IvVec3Sub(outPoint, inPoint)).Hi, diameterSq) <= 0 {
+				return fmt.Errorf("%w: cannot prove separation between tangent extensions", decaderr.ErrUnsupported)
+			}
 		}
 		inWidth := proofarith.SubRat(new(big.Rat), incoming.Hi, incoming.Lo)
 		outWidth := proofarith.SubRat(new(big.Rat), outgoing.Hi, outgoing.Lo)
 		if proofarith.CmpRat(inWidth, outWidth) >= 0 {
-			mid := coil.Mid(incoming)
-			stack = append(stack, pair{b.Interval(incoming.Lo, mid), outgoing}, pair{b.Interval(mid, incoming.Hi), outgoing})
+			stack = append(stack, pair{b.Interval(incoming.Lo, inMid), outgoing},
+				pair{b.Interval(inMid, incoming.Hi), outgoing})
 		} else {
-			mid := coil.Mid(outgoing)
-			stack = append(stack, pair{incoming, b.Interval(outgoing.Lo, mid)}, pair{incoming, b.Interval(mid, outgoing.Hi)})
+			stack = append(stack, pair{incoming, b.Interval(outgoing.Lo, outMid)},
+				pair{incoming, b.Interval(outMid, outgoing.Hi)})
 		}
 	}
 	return nil
