@@ -431,6 +431,7 @@
 14	0.00	TestRunStepsGoexitBecomesError
 14	1.81	TestSectionAboutAxisRefusals
 14	0.00	TestSourceGridMeshChargesPlaneAndDiameter
+14	0.00	TestSourceGridUnionKeepsFinalChainProducer
 14	7.22	TestTangentCapExtensionGatesAndCharges
 14	0.24	TestTopoDocumentWriteGuard
 14	1.07	TestTwistWideThinRectangleFullTurn
