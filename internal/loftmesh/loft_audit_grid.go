@@ -17,9 +17,9 @@ const gridMedianExtentSamples = 1024
 // This file is the crossing audit's second way to enumerate box-overlapping
 // pairs (agent-docs/loft-design.md §6): a uniform grid over the member boxes.
 // newPairScan counts, before any runs, the sweep, grid and tree work and
-// hands the audit the cheapest one. All report exactly the box-overlapping
-// pairs, each once, so the candidate set, its
-// lexicographic test order and every verdict are the same whichever runs.
+// hands the audit the cheapest one. If none fits the work ceiling, it tries
+// trees with smaller leaves. All report each box-overlapping pair exactly once,
+// so the candidate set, lexicographic test order and verdicts are the same.
 
 // pairScan enumerates every pair of member triangles whose boxes overlap on
 // all three axes, as (i, j) with i < j, each exactly once and in no
@@ -29,9 +29,9 @@ type pairScan interface {
 	visit(budget *proofbound.WorkBudget, limit uint64, fn func(i, j int)) (uint64, bool, error)
 }
 
-// newPairScan returns the lowest-work scan. The tree checks descendant boxes
-// before leaf pairs; the grid registers boxes in cells; the sweep compares
-// boxes overlapping on one axis. A tie keeps the earlier scan.
+// newPairScan chooses between the box tree, grid and sweep by their work counts.
+// A tie keeps the earlier scan. If no spatial scan fits, the original member
+// order may group nearby triangles more tightly than sorting on one axis.
 func newPairScan(boxes [][2]r3.Vec, members []int, limit uint64) pairScan {
 	sweep := newSweepOrder(boxes, members)
 	best, bestWork := pairScan(sweep), sweep.work()
@@ -45,7 +45,17 @@ func newPairScan(boxes [][2]r3.Vec, members []int, limit uint64) pairScan {
 	}
 	grid, ok := newGridScanBelow(boxes, members, min(bestWork, limit), bestWork)
 	if ok && grid.work < bestWork {
-		best = grid
+		best, bestWork = grid, grid.work
+	}
+	if bestWork > limit {
+		tree := newOrderedTreeScan(boxes, members)
+		if _, ok := tree.workBound(limit); ok {
+			return tree
+		}
+		tree = buildTreeScan(boxes, members, compactTreeLeafSize, false)
+		if _, ok := tree.workBound(limit); ok {
+			return tree
+		}
 	}
 	return best
 }

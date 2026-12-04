@@ -1438,6 +1438,16 @@ before the candidate pass and keeps the smallest, the sweep on a tie:
   exactly once. Its counted work is the node-pair visits plus leaf-pair
   comparisons; the count stops at the current ceiling or smaller scan count.
 
+When all three spatial scans exceed the work ceiling, try a balanced box tree
+that splits members in their original order and holds at most two members per
+leaf. A mesh producer can list neighboring facets together, as a sweep does
+within each station band. Smaller leaves reduce comparisons between their
+individual boxes when the leaf boxes overlap. If input order does not fit, try
+the same leaf size with the usual spatial splits. Both trees use the same
+enclosing boxes and overlap predicates and enumerate the same candidate pairs.
+Use the first alternative whose counted work fits the same ceiling. If neither
+fits, keep the original refusal.
+
 That pass steps the budget once per unit of the chosen enumeration's work and
 refuses under S8 the moment the count passes the ceiling; the count is at
 least the candidate count, which is refused against the same ceiling. The

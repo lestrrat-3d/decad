@@ -17,10 +17,11 @@ import (
 // every descendant pair apart; leaf pairs still use BoxesOverlap, including
 // contact at a shared box boundary.
 type treeScan struct {
-	boxes [][2]r3.Vec
-	order []int32
-	nodes []treeNode
-	flat  *flatTree
+	boxes    [][2]r3.Vec
+	order    []int32
+	nodes    []treeNode
+	flat     *flatTree
+	leafSize int32
 }
 
 type treeNode struct {
@@ -31,15 +32,26 @@ type treeNode struct {
 }
 
 const treeLeafSize = 8
+const compactTreeLeafSize = 2
 
 func newTreeScan(boxes [][2]r3.Vec, members []int) treeScan {
-	t := treeScan{boxes: boxes, order: make([]int32, len(members))}
+	return buildTreeScan(boxes, members, treeLeafSize, false)
+}
+
+func newOrderedTreeScan(boxes [][2]r3.Vec, members []int) treeScan {
+	return buildTreeScan(boxes, members, compactTreeLeafSize, true)
+}
+
+func buildTreeScan(boxes [][2]r3.Vec, members []int, leafSize int32, keepOrder bool) treeScan {
+	t := treeScan{boxes: boxes, order: make([]int32, len(members)), leafSize: leafSize}
 	for k, i := range members {
 		t.order[k] = int32(i)
 	}
 	if len(members) != 0 {
-		t.nodes = make([]treeNode, 0, treeNodeCount(len(members)))
-		if mids, nan := treeMidpoints(boxes, t.order); nan {
+		t.nodes = make([]treeNode, 0, treeNodeCount(len(members), int(leafSize)))
+		if keepOrder {
+			t.buildOrdered(0, len(members))
+		} else if mids, nan := treeMidpoints(boxes, t.order); nan {
 			t.buildSorted(0, len(members))
 		} else {
 			t.buildSelected(mids)
@@ -49,15 +61,28 @@ func newTreeScan(boxes [][2]r3.Vec, members []int) treeScan {
 	return t
 }
 
+// buildOrdered keeps contiguous ranges of the producer's triangle order together.
+// Bounds and leaf checks are the same as for a spatially sorted tree.
+func (t *treeScan) buildOrdered(start, end int) int {
+	index, _ := t.appendTreeNode(start, end, t.order, nil)
+	if end-start <= int(t.leafSize) {
+		return index
+	}
+	mid := start + (end-start)/2
+	left, right := t.buildOrdered(start, mid), t.buildOrdered(mid, end)
+	t.nodes[index].left, t.nodes[index].right = left, right
+	return index
+}
+
 // treeNodeCount is the number of nodes the build makes over n members: a
-// leaf for treeLeafSize members or fewer, else a node over two subtrees
-// that split n at the middle. Both build paths split that way, so the node
+// leaf for leafSize members or fewer, else a node over two subtrees
+// that split n at the middle. All build paths split that way, so the node
 // slice is sized once.
-func treeNodeCount(n int) int {
-	if n <= treeLeafSize {
+func treeNodeCount(n, leafSize int) int {
+	if n <= leafSize {
 		return 1
 	}
-	return 1 + treeNodeCount(n/2) + treeNodeCount(n-n/2)
+	return 1 + treeNodeCount(n/2, leafSize) + treeNodeCount(n-n/2, leafSize)
 }
 
 // treeMidpoints returns the build comparator's midpoints of the boxes of
@@ -140,7 +165,7 @@ func (t *treeScan) appendTreeNode(start, end int, order, ids []int32) (int, int)
 // total order: there the result depends on the input order.
 func (t *treeScan) buildSorted(start, end int) int {
 	index, axis := t.appendTreeNode(start, end, t.order, nil)
-	if end-start <= treeLeafSize {
+	if end-start <= int(t.leafSize) {
 		return index
 	}
 	slices.SortFunc(t.order[start:end], func(a, b int32) int {
@@ -196,7 +221,7 @@ func (t *treeScan) buildSelected(mids []float64) {
 func (b *treeSelectBuild) build(start, end int) int {
 	t := b.t
 	index, axis := t.appendTreeNode(start, end, b.loc, b.ids)
-	if end-start <= treeLeafSize {
+	if end-start <= int(t.leafSize) {
 		return index
 	}
 	mid := start + (end-start)/2
@@ -206,7 +231,7 @@ func (b *treeSelectBuild) build(start, end int) int {
 	}
 	selectNth(keys, mid-start)
 	for _, r := range [2][2]int{{0, mid - start}, {mid - start, end - start}} {
-		if r[1]-r[0] <= treeLeafSize {
+		if r[1]-r[0] <= int(t.leafSize) {
 			sortTreeKeys(keys[r[0]:r[1]])
 		}
 	}
@@ -500,9 +525,9 @@ func (f *flatTree) sortedOf(k int32) []int32 {
 // pairWork is the unit count of pairWalker.walk over two subtrees of p and q
 // members (one subtree of p members when self) in which every node pair and
 // member pair overlaps. The tree splits at the middle and makes a leaf from
-// treeLeafSize members or fewer, and walk's split rule reads only sizes and
+// leafSize members or fewer, and walk's split rule reads only sizes and
 // leafness, so the count depends on the sizes alone. memo caches by size.
-func pairWork(memo map[[3]int32]uint64, p, q int32, self bool) uint64 {
+func pairWork(memo map[[3]int32]uint64, p, q, leafSize int32, self bool) uint64 {
 	key := [3]int32{p, q, 0}
 	if self {
 		key[2] = 1
@@ -512,17 +537,17 @@ func pairWork(memo map[[3]int32]uint64, p, q int32, self bool) uint64 {
 	}
 	var w uint64
 	switch {
-	case self && p <= treeLeafSize:
+	case self && p <= leafSize:
 		w = 1 + uint64(p)*uint64(p-1)/2
 	case self:
 		l, r := p/2, p-p/2
-		w = 1 + pairWork(memo, l, l, true) + pairWork(memo, l, r, false) + pairWork(memo, r, r, true)
-	case p <= treeLeafSize && q <= treeLeafSize:
+		w = 1 + pairWork(memo, l, l, leafSize, true) + pairWork(memo, l, r, leafSize, false) + pairWork(memo, r, r, leafSize, true)
+	case p <= leafSize && q <= leafSize:
 		w = 1 + uint64(p)*uint64(q)
-	case q <= treeLeafSize || (p > treeLeafSize && p >= q):
-		w = 1 + pairWork(memo, p/2, q, false) + pairWork(memo, p-p/2, q, false)
+	case q <= leafSize || (p > leafSize && p >= q):
+		w = 1 + pairWork(memo, p/2, q, leafSize, false) + pairWork(memo, p-p/2, q, leafSize, false)
 	default:
-		w = 1 + pairWork(memo, p, q/2, false) + pairWork(memo, p, q-q/2, false)
+		w = 1 + pairWork(memo, p, q/2, leafSize, false) + pairWork(memo, p, q-q/2, leafSize, false)
 	}
 	memo[key] = w
 	return w
@@ -751,6 +776,7 @@ func (w *pairWalker) walk(a, b int) bool {
 	left, right, start, end, order := f.left, f.right, f.start, f.end, f.order
 	interOK := f.interOK
 	counts, fn := w.counts, w.fn
+	leafSize := w.t.leafSize
 	scanned, limit := w.scanned, w.limit
 	stack := make([][2]int32, 1, 3*flatWalkStack)
 	stack[0] = [2]int32{int32(a), int32(b)}
@@ -770,7 +796,7 @@ func (w *pairWalker) walk(a, b int) bool {
 		if counts != nil && interOK[a] && interOK[b] &&
 			boxes6Overlap(inter[6*a:6*a+6:6*a+6], inter[6*b:6*b+6:6*b+6]) {
 			// Every node pair and member pair below (a, b) overlaps.
-			extra := pairWork(w.memo, ea-sa, eb-sb, a == b) - 1
+			extra := pairWork(w.memo, ea-sa, eb-sb, leafSize, a == b) - 1
 			if scanned+extra <= limit {
 				scanned += extra
 				w.addAll(int32(a), int32(b))
