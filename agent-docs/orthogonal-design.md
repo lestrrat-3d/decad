@@ -95,8 +95,10 @@ between successive levels for the face fans. With at most two levels per literal
 close levels needs at most two float steps per preceding level. The correspondence is affine within each
 cell and preserves the arrangement even when different source planes round to the same float.
 
-The mesh carries the sum of the maximum absolute coordinate displacements along the three axes. The
-triangle homotopy composes that distance into the occupied-volume bound. A displaced result carries
+The mesh carries the sum of the maximum absolute coordinate displacements along the three axes.
+A level outside its enclosing floats requires this displacement bound to fit the document's gap reach.
+The result reports `EmbeddingReachApplied` when it uses such a level (gap-tolerance-design §5.1).
+The triangle homotopy composes that distance into the occupied-volume bound. A displaced result carries
 plane tags with a positional bound and drops held cap records. The result commits under the current
 Cut's two operands in one operation.
 
@@ -105,11 +107,14 @@ Cut's two operands in one operation.
 A many-operand prism chain that succeeds with a gap shift can be rebuilt from the original operands.
 Require every operand to certify an undisplaced cardinal box and cap the grid at six source boxes.
 Keep each cell covered by any operand, using the exact source levels and the bounded publication of §2.
-The replacement uses the prism chain's producer span and the same consumed inputs.
+Each exposed tile carries the roles of the source box faces that cover it. A connected coplanar patch
+combines the origins of its own tiles. The replacement uses the prism chain's producer span and
+the same consumed inputs.
 
 The retry runs only after the ordinary prism chain has produced an accepted result with a gap shift.
-A refusal or an unshifted result proceeds through the ordinary dispatch. If source admission, ordered
-world coordinates or the solid audit fail, the already accepted shifted result is returned.
+A refusal or an unshifted result proceeds through the ordinary dispatch. The replacement requires
+successful source attribution, a solid mesh with connected vertex links and at most as many lumps
+as the accepted shifted result. If a proof or the reach check fails, return the shifted result.
 
 ### 4. Not covered
 

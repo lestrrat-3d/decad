@@ -13,25 +13,40 @@ import (
 // MaxSourceBoxes bounds the number of plane levels in a source grid.
 const MaxSourceBoxes = 6
 
+// SourceBoundary is the held image of a grid on exact source planes. Bound
+// bounds the displacement of the whole boundary. ReachUsed records a level
+// held outside its two enclosing floats. A Union also records the supporting
+// source box faces for each triangle.
+type SourceBoundary struct {
+	Part
+	Bound      float64
+	ReachUsed  bool
+	FacetFaces [][]BoxFace
+}
+
+// BoxFace identifies one signed axis face of an operand.
+type BoxFace struct {
+	Operand, Axis, Side int
+}
+
 // CutSourceBoxes subtracts the cutters from stock on their exact source planes.
-// The last cutter must remove material left by the earlier cutters. The returned
-// bound covers the distance between the source boundary and its held mesh.
-func CutSourceBoxes(stock box.AxisBox, cutters []box.AxisBox) (Part, float64, bool) {
+// The last cutter must remove material left by the earlier cutters. A level
+// outside its enclosing floats requires the boundary displacement to fit reach.
+func CutSourceBoxes(stock box.AxisBox, cutters []box.AxisBox, reach float64) (SourceBoundary, bool) {
 	if len(cutters) >= MaxSourceBoxes {
-		return Part{}, 0, false
+		return SourceBoundary{}, false
 	}
-	return combineSourceBoxes(append([]box.AxisBox{stock}, cutters...), Cut)
+	return combineSourceBoxes(append([]box.AxisBox{stock}, cutters...), Cut, reach)
 }
 
-// UnionSourceBoxes joins exact boxes on their source planes. The returned
-// bound covers the distance between the source boundary and its held mesh.
-func UnionSourceBoxes(boxes []box.AxisBox) (Part, float64, bool) {
-	return combineSourceBoxes(boxes, Union)
+// UnionSourceBoxes joins exact boxes on their source planes.
+func UnionSourceBoxes(boxes []box.AxisBox, reach float64) (SourceBoundary, bool) {
+	return combineSourceBoxes(boxes, Union, reach)
 }
 
-func combineSourceBoxes(boxes []box.AxisBox, op Op) (Part, float64, bool) {
+func combineSourceBoxes(boxes []box.AxisBox, op Op, reach float64) (SourceBoundary, bool) {
 	if len(boxes) < 2 || len(boxes) > MaxSourceBoxes {
-		return Part{}, 0, false
+		return SourceBoundary{}, false
 	}
 	var axes [3][]proof.Dyadic
 	var ranks grid
@@ -82,14 +97,15 @@ func combineSourceBoxes(boxes []box.AxisBox, op Op) (Part, float64, bool) {
 		}
 	}
 	if !kept || op == Cut && !removed {
-		return Part{}, 0, false
+		return SourceBoundary{}, false
 	}
 	verts, tris, err := boundary(ranks, dims, cells)
 	if err != nil {
-		return Part{}, 0, false
+		return SourceBoundary{}, false
 	}
 	var held [3][]float64
 	var displacement [3]proof.Dyadic
+	reachUsed := false
 	for axis, levels := range axes {
 		held[axis] = make([]float64, len(levels))
 		for i, level := range levels {
@@ -99,12 +115,21 @@ func combineSourceBoxes(boxes []box.AxisBox, op Op) (Part, float64, bool) {
 				value = max(value, math.Nextafter(interior, math.Inf(1)))
 			}
 			if math.IsInf(value, 0) {
-				return Part{}, 0, false
+				return SourceBoundary{}, false
 			}
+			reachUsed = reachUsed || value > proof.DyFloatUp(level)
 			delta := proof.DyAbs(proof.DySubScalar(proof.DyOfFinite(value), level))
 			displacement[axis] = proof.DyMax(displacement[axis], delta)
 			held[axis][i] = value
 		}
+	}
+	bound := proof.DyL1Upper(displacement[:]...)
+	if math.IsInf(bound, 0) || (reachUsed && bound > reach) {
+		return SourceBoundary{}, false
+	}
+	var facetFaces [][]BoxFace
+	if op == Union {
+		facetFaces = sourceBoxFaces(verts, tris, bounds)
 	}
 	// Each cell's coordinate map is affine and strictly increasing along
 	// every axis. A held fan vertex placed inside its quad corresponds to
@@ -123,7 +148,34 @@ func combineSourceBoxes(boxes []box.AxisBox, op Op) (Part, float64, bool) {
 		}
 		verts[i] = r3.NewVec(coord[0], coord[1], coord[2])
 	}
-	return Part{Verts: verts, Tris: tris}, proof.DyL1Upper(displacement[:]...), true
+	part := Part{Verts: verts, Tris: tris}
+	return SourceBoundary{Part: part, Bound: bound, ReachUsed: reachUsed, FacetFaces: facetFaces}, true
+}
+
+// sourceBoxFaces reads each boundary tile on the integer rank grid before
+// coordinate publication. A contributing box ends at that plane and covers
+// the tile's two in-plane cell intervals.
+func sourceBoxFaces(verts []r3.Vec, tris [][3]int, bounds [][3][2]int) [][]BoxFace {
+	faces := make([][]BoxFace, len(tris))
+	for i, tri := range tris {
+		a, b, c := verts[tri[0]], verts[tri[1]], verts[tri[2]]
+		axis, sign, _ := triAxis(a, b, c)
+		side := 0
+		if sign > 0 {
+			side = 1
+		}
+		u, v := other(axis)
+		cellU := int(min(comp(a, u), comp(b, u), comp(c, u)))
+		cellV := int(min(comp(a, v), comp(b, v), comp(c, v)))
+		level := int(comp(a, axis))
+		for operand, box := range bounds {
+			if box[axis][side] == level && box[u][0] <= cellU && cellU < box[u][1] &&
+				box[v][0] <= cellV && cellV < box[v][1] {
+				faces[i] = append(faces[i], BoxFace{Operand: operand, Axis: axis, Side: side})
+			}
+		}
+	}
+	return faces
 }
 
 func containsCell(bounds [3][2]int, cell [3]int) bool {

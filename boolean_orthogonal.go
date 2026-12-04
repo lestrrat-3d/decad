@@ -4,9 +4,10 @@ import (
 	"context"
 
 	"github.com/lestrrat-3d/decad/internal/booleandispatch"
+	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/orthoshell"
-	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -24,34 +25,48 @@ func orthogonalBoolean(ctx context.Context, d *Document, op meshbool.OperationKi
 // rectangularSourceCut supplies the document's Boolean history and producer
 // identity to the source grid route and its solid mesh audit.
 func rectangularSourceCut(ctx context.Context, d *Document, target, tool *Body) (*Body, bool) {
-	part, bound, ok := booleandispatch.RectangularCut(&target.n, &tool.n, historyProducers{d})
+	ctx, err := d.evalContext(ctx)
+	if err != nil {
+		return nil, false
+	}
+	source, ok := booleandispatch.RectangularCut(&target.n, &tool.n, historyProducers{d}, gaptol.Reach(ctx))
 	if !ok {
 		return nil, false
 	}
-	return orthogonalSourceBody(ctx, d, d.producerAt(ctx), part, bound)
+	return orthogonalSourceBody(ctx, d, d.producerAt(ctx), source, nil)
 }
 
 // rectangularSourceUnion unwraps Body.n and supplies the original producer
 // identity for the audited replacement of a shifted chain.
 func rectangularSourceUnion(ctx context.Context, d *Document, ref producerID, shifted *Body, operands []*Body) (*Body, bool) {
-	part, bound, ok := booleandispatch.RectangularUnion(&shifted.n, bodyNodes(operands))
+	source, faces, ok := booleandispatch.RectangularUnion(&shifted.n, bodyNodes(operands), gaptol.Reach(ctx))
 	if !ok {
 		return nil, false
 	}
-	return orthogonalSourceBody(ctx, d, ref, part, bound)
-}
-
-// orthogonalSourceBody wraps a source grid mesh as a solid handle of d.
-func orthogonalSourceBody(ctx context.Context, d *Document, ref producerID, part orthoshell.Part, bound float64) (*Body, bool) {
-	if proofbound.IsNonFinite(bound) {
+	body, ok := orthogonalSourceBody(ctx, d, ref, source, faces)
+	if !ok || len(body.n.Lumps) > len(shifted.n.Lumps) {
 		return nil, false
 	}
-	mesh, err := NewMeshBody(ctx, part.Verts, part.Tris)
+	return body, true
+}
+
+// orthogonalSourceBody binds an audited source-grid solid to a document and
+// publishes any gap reach used to hold its boundary.
+func orthogonalSourceBody(ctx context.Context, d *Document, ref producerID,
+	source orthoshell.SourceBoundary, faces [][]*topo.Face) (*Body, bool) {
+	mesh, err := NewMeshBody(ctx, source.Verts, source.Tris)
 	if err != nil {
 		return nil, false
 	}
-	body, err := solidFromMeshSourceBoundary(ctx, d, mesh, ref, bound)
-	return body, err == nil
+	body, err := solidFromMeshSourceBoundary(ctx, d, mesh, ref, source.Bound, faces)
+	if err != nil {
+		return nil, false
+	}
+	if source.ReachUsed {
+		summary := meshbool.EmbeddingReach{DisplacementBound: source.Bound, AllowedReach: gaptol.Reach(ctx)}
+		body.n.OperationWarnings = summary.Diagnostics()
+	}
+	return body, true
 }
 
 // orthogonalBooleanAt unwraps Body.n for booleandispatch.OrthogonalPair and
