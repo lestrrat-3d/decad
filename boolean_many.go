@@ -98,6 +98,9 @@ func unionManyBodies(ctx context.Context, d *Document, ref producerID, operands 
 		return nil, 0, chainErr
 	}
 	if matched {
+		if joined, ok := rectangularSourceUnion(ctx, d, ref+span-1, body, operands); ok {
+			return joined, span, ctx.Err()
+		}
 		return body, span, ctx.Err()
 	}
 	return nil, 0, err

@@ -431,6 +431,7 @@
 14	0.00	TestRunStepsInfillSkinRefusesPreRunBody
 14	0.00	TestRunStepsPanicBecomesError
 14	0.01	TestRunStepsSnapshotRestoreIsStepLocal
+14	0.00	TestSourceGridUnionKeepsFinalChainProducer
 14	0.18	TestUnionFaceMergeKeepsRoundedFacesApart
 14	11.24	TestUnionFlushCapTangentBossRefused
 14	9.21	TestUnionSharedCapCylinderAndCone

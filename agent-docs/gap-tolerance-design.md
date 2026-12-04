@@ -115,7 +115,7 @@ These evaluator sites read it:
 | `facetproof` similarity image | `ScaledAt` |
 | `meshbool.keepRoundedEmbedded`, the stitched result of a mesh boolean | `Union`, `Cut`, `Intersect`, and the booleans inside `Patterned` and the tool combinations |
 | `booleaneval.Evaluate`'s shifted retry | `Union`, `Cut`, `Intersect`, the same inner booleans, and the pair readings of `Verify` |
-| `orthoshell` source grid publication | Rectangular source-grid Cuts (orthogonal-design, Boolean §2) |
+| `orthoshell` source grid publication | Rectangular source-grid Cuts and Unions (orthogonal-design, Boolean §2–3) |
 
 The first three rows are the embedding repair, a stage of `meshbool.RepairHeldEmbedding`: `HeldRounding.Reach` is the
 reach, and zero keeps the float-box search alone.

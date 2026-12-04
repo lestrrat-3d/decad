@@ -3304,6 +3304,8 @@
 14	0.12	TestOffsetGrowsAndShrinksABlock
 14	0.93	TestOpenSplineAreaRoundsOverSketchKnots
 14	0.06	TestOrthogonalBooleanResultTakesAFilletAndAChamfer
+14	0.00	TestOrthogonalUnionKeepsShiftWhenSourceTopologyWouldChange
+14	0.00	TestOrthogonalUnionKeepsTheUnshiftedSourceSet
 14	0.00	TestOverClampedNURBSRefusesAsUnsupported
 14	0.01	TestPathPatternSpacingPlacesCopiesAtTheStatedDistance
 14	24.40	TestPatternUnionFlanksCrossTheBase

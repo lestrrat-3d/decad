@@ -94,33 +94,33 @@ func solidFromMeshBody(ctx context.Context, d *Document, m *MeshBody) (*Body, er
 
 // solidFromMeshBodyAt is solidFromMeshBody under the producer identity ref, for an operation that evaluates under one.
 func solidFromMeshBodyAt(ctx context.Context, d *Document, m *MeshBody, ref producerID) (*Body, error) {
-	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, true, 0, false)
+	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, true, 0, false, nil)
 }
 
 // solidFromMeshBodyBoundedAt is solidFromMeshBodyAt for a mesh that stands for a surface it only approximates: every
 // vertex carries bound as its distance from that surface, the way a chorded body's vertices do.
 func solidFromMeshBodyBoundedAt(ctx context.Context, d *Document, m *MeshBody, ref producerID,
 	bound float64) (*Body, error) {
-	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, true, bound, false)
+	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, true, bound, false, nil)
 }
 
 // solidFromMeshSourceBoundary publishes a mesh whose vertices correspond to
 // those of a source boundary within bound. Root owns the solid conversion,
 // including the producer identity and held plane tags.
 func solidFromMeshSourceBoundary(ctx context.Context, d *Document, m *MeshBody, ref producerID,
-	bound float64) (*Body, error) {
-	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, true, bound, true)
+	bound float64, faces [][]*topo.Face) (*Body, error) {
+	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, true, bound, true, faces)
 }
 
 // solidFromExactQuarterTurnMeshBodyAt rebuilds a mesh whose vertices came from
 // quarterTurnVerts applied to a ContactAudited faceted payload. That exact
 // coordinate permutation preserves the source's whole-mesh contact proof.
 func solidFromExactQuarterTurnMeshBodyAt(ctx context.Context, d *Document, m *MeshBody, ref producerID) (*Body, error) {
-	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, false, 0, false)
+	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, false, 0, false, nil)
 }
 
 func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *MeshBody, ref producerID,
-	auditContacts bool, vertexBound float64, chargeSourceVolume bool) (*Body, error) {
+	auditContacts bool, vertexBound float64, chargeSourceVolume bool, facetFaces [][]*topo.Face) (*Body, error) {
 	if ctx == nil {
 		return nil, fmt.Errorf(`%w: a nil context cannot control a conversion`, ErrDegenerate)
 	}
@@ -187,6 +187,12 @@ func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *Me
 	}
 	env := envOf(documentNode(d), ref)
 	src, groups := meshPlaneGroups(env.Ref, verts, tris)
+	if facetFaces != nil {
+		src, groups, err = facetedrecord.SourceGridGroups(ctx, tris, audit, src, groups, facetFaces)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if chargeSourceVolume && vertexBound > 0 {
 		for i := range groups {
 			groups[i].CapRecord = nil
