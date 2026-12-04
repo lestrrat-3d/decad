@@ -69,11 +69,10 @@ func Prepare(ctx context.Context, target, tool *topo.Body) (Candidate, bool, err
 }
 
 func sourceOrigins(body *topo.Body) map[string][]provenance.Ref {
-	result := make(map[string][]provenance.Ref)
-	for _, face := range topobuild.Faces(body) {
-		for _, origin := range face.Origins {
-			result[origin.Role] = slices.Clone(face.Origins)
-		}
+	faces := topobuild.FacesByRole(body)
+	result := make(map[string][]provenance.Ref, len(faces))
+	for role, face := range faces {
+		result[role] = slices.Clone(face.Origins)
 	}
 	return result
 }

@@ -2445,6 +2445,7 @@
 10	0.34	TestRevolveShellSideOpening
 10	1.97	TestRevolveTessellateFullSphere
 10	0.02	TestRevolveTessellateRefusals
+10	0.03	TestRevolveThroughBoreKeepsUnionFaceOrigins
 10	0.04	TestRevolveVertexBoundCoversAxisReexpression
 10	0.01	TestRevolveVertexIntegerStaysExact
 10	0.00	TestRunStepsErrors
