@@ -585,8 +585,10 @@ increments the one global angular count; rebuild and re-audit.
 
 ## 4. Source faces and orientation
 
-Build one `role -> *Face` map from the body's live topology. A coalesced wall
-may carry several `side(i,j)` origins; all of them MUST resolve to the same face.
+Build one `role -> *Face` map from the body's live topology. Revolve keys the
+map by roles minted by the body's producer. An inherited origin may use the
+same role text for a different surface. A coalesced wall may carry several
+`side(i,j)` origins from its producer. All must resolve to the same face.
 A Loft wall cell normally has two distinct faces, `side(i,j,0)` and
 `side(i,j,1)`, even when its two triangles are coplanar — evaluator §3 owns the
 provenance-role mechanism and loft §7 owns what a loft's `i`, `j` and `k`

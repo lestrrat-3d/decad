@@ -749,6 +749,7 @@
 3	2.86	TestCoilFullTurnArcPublishesClosedRims
 3	1.70	TestCoilSteepLongSpanStaysInsideTheAuditCeiling
 3	1.12	TestCommonAxisRevolveArcMeridianBooleans
+3	0.03	TestCommonAxisRevolveUnionMeshUsesResultFaces
 3	0.07	TestCommonAxisRevolveUnionSharesAxialDisk
 3	0.08	TestContactPairConcurrentQueriesAgree
 3	0.02	TestContactPairCylinderPairRuling
