@@ -3159,6 +3159,12 @@ alone cannot join a positive gap, so the reading only refuses:
   the arc's remainder after it). A circle withdrawn whole must have a circle
   partner.
 
+The Revolve walk resolver joins consecutive straight walks on the snapped
+axis when their held ends meet and both travel in the same direction. The
+merged walk covers the same axis interval and sweeps no face. The result
+keeps the run's poles, the adjoining walls' source origins and the original
+meridian records used to charge axis snapping.
+
 Classification reads an admitted span as a boundary of both operands (A3),
 so a dome `Intersect` a ball of its radius is the dome, their `Union` the
 ball, and the ball `Cut` by the dome the other hemisphere. Two arcs Sketch
