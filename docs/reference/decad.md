@@ -6897,8 +6897,8 @@ context returns its error.
 <pre>func ReadSTEP(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, r io.<a href="https://pkg.go.dev/io#Reader">Reader</a>, opts ...<a href="#MeshImportOption">MeshImportOption</a>) (*<a href="#MeshBody">MeshBody</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
 ReadSTEP reads supported solids and shell-based surface models of a STEP file into a [MeshBody](<#MeshBody>)
-(agent-docs/format-io-design.md). It reads every MANIFOLD\_SOLID\_BREP and
-BREP\_WITH\_VOIDS: each face on a plane is cut into triangles, a face with holes
+(agent-docs/format-io-design.md). It reads MANIFOLD\_SOLID\_BREP, BREP\_WITH\_VOIDS and
+FACETED\_BREP items. Each face on a plane is cut into triangles, a face with holes
 included, each wall on a cylinder or a cone is cut into a ladder of triangles, a sphere cap, a
 sphere patch of great-circle arcs, a whole sphere and a ring, band, patch or horn patch of a torus
 are cut into grids of points on their surface, arcs are cut into chords
