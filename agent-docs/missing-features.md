@@ -83,6 +83,7 @@ Ranked by how many ordinary machined or printed parts each gap stops end to end.
 | `Hole` with a curved irregular shape, a thread in a shaped hole, or a thread in a hole on a rod thinner than the evaluator's tolerance admits | `Hole` takes a diameter and a depth, with an optional counterbore or countersink, `HoleThread` and draft, and `HoleShaped` takes a `RectangularHole`, a `SlotHole`, a regular `PolygonHole` or an `OutlineHole` of straight sides, in a planar face, and a thread in a hole on a cylindrical face (`hole.go`) | `agent-docs/hole-design.md` §4, §8, §9, §12, §13 |
 | `Hole` in a face that is not an analytic plane or cylinder, other than a convex planar face of an exact-vertex faceted solid (`agent-docs/orthogonal-design.md` B20), or in a sheet | `ErrUnsupported` (`hole.go`); a mesh solid's faces are planes and take holes and bosses (`agent-docs/mesh-solid-design.md` §4) | `agent-docs/hole-design.md` §4, §7 |
 | `Sweep` along guide rails or guide surfaces, or between a second profile | `Sweep` takes one section and one `Path`; it has no guide input | `agent-docs/sweep-design.md` §16 |
+| Helical Sweep of noncircular or off-center sections, or with neighbors other than straight tangent extensions | `ErrUnsupported`. The helical evaluator takes one full circle centered on the sketch origin and attaches it at the path start. | [Helical path](sweep-design.md#18-helical-path) |
 
 ## Modify operations
 
