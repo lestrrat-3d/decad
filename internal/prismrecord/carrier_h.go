@@ -189,5 +189,9 @@ func (cr CarrierRecord) Clone() CarrierRecord {
 	for l := range cr.Junction {
 		out.Junction[l] = append([]float64(nil), cr.Junction[l]...)
 	}
+	if cr.Seam != nil {
+		seam := *cr.Seam
+		out.Seam = &seam
+	}
 	return out
 }

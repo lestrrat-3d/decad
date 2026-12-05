@@ -32,11 +32,21 @@ type CarrierRecord struct {
 	Profile      momentinput.Profile
 	Segment      [][]float64
 	Junction     [][]float64
+	// Seam is minted only by the exact-operand pair Union producer.
+	Seam *CircleSeam
 
 	// owner is the one body the record was minted for (BuildWithRecord). A
 	// copy of the payload in another body, or a payload copied out of its body,
 	// names another owner or none and claims nothing (§3.4).
 	owner *topo.Body
+}
+
+// CircleSeam binds a periodic continuation claim to one outer-loop junction.
+// First is the index of the fragment ending at the seam; Source names the
+// exact whole source circle. The bound record owns the profile and claim.
+type CircleSeam struct {
+	First  int
+	Source sectionrecord.CircleSeg
 }
 
 // CarrierRecord returns the payload's carrier record when it is valid. A
@@ -142,6 +152,26 @@ func (cr CarrierRecord) wellFormed(delta float64) bool {
 					return false
 				}
 			}
+		}
+	}
+	if cr.Seam != nil {
+		i := cr.Seam.First
+		if delta == 0 || len(loops) != 1 || i < 0 || i+1 >= len(loops[0].Segments) {
+			return false
+		}
+		a, oka := loops[0].Segments[i].(sectionrecord.CircleSeg)
+		b, okb := loops[0].Segments[i+1].(sectionrecord.CircleSeg)
+		s := cr.Seam.Source
+		if !oka || !okb || a.Center != s.Center || b.Center != s.Center ||
+			a.Radius != s.Radius || b.Radius != s.Radius || a.CCW != s.CCW || b.CCW != s.CCW ||
+			cr.Segment[0][i] != 0 || cr.Segment[0][i+1] != 0 ||
+			!((s.TStart == 0 && s.TEnd == 1) || (s.TStart == 1 && s.TEnd == 0)) {
+			return false
+		}
+		forward := a.CCW && a.TEnd == 1 && b.TStart == 0 && a.TStart > 0 && a.TStart < 1 && b.TEnd > 0 && b.TEnd < a.TStart
+		backward := !a.CCW && a.TEnd == 0 && b.TStart == 1 && a.TStart > 0 && a.TStart < 1 && b.TEnd > a.TStart && b.TEnd < 1
+		if !forward && !backward {
+			return false
 		}
 	}
 	return true

@@ -20,6 +20,7 @@ type SceneDelta struct {
 	shared          CoincidentReading
 	sharedWidth     float64
 	sharedDisplaced bool
+	origins         map[sketch.Entity]Origin
 }
 
 // Incoming returns the two displacements carried into the arrangement.

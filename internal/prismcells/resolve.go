@@ -103,6 +103,7 @@ func resolveUnion(ctx context.Context, budget *proofbound.WorkBudget, pa, pb mom
 	if err != nil {
 		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
 	}
+	sceneDelta.origins = tags
 	if err := budget.Err(); err != nil {
 		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
 	}
