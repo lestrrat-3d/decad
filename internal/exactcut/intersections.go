@@ -16,6 +16,7 @@ import (
 // Shell is borrowed for Scan. Each triangle indexes nondegenerate rational
 // vertices. The caller authenticates the shell and keeps it stable during Scan.
 type Shell struct {
+	SourceID  uint64
 	Vertices  []proof.Xpt
 	Triangles [][3]int
 }
@@ -36,7 +37,7 @@ type facet struct {
 }
 
 func prepare(ctx context.Context, shell Shell) ([]facet, error) {
-	if len(shell.Triangles) > 100000 {
+	if len(shell.Triangles) > 100000 || len(shell.Vertices) > 300000 {
 		return nil, fmt.Errorf("%w: rational shell triangle limit", decaderr.ErrUnsupported)
 	}
 	for i, p := range shell.Vertices {
