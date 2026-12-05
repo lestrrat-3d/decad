@@ -128,8 +128,7 @@ func (d *Document) SeedsAt(ctx context.Context) Seeds {
 			Producer: d.ProducerAt(ctx)}
 	}
 	if s := stepOf(ctx, d); s != nil {
-		return Seeds{Level: denotation.LevelID(s.level.Load()), Curve: denotation.CurveID(s.curve.Load()),
-			Producer: s.producerNext()}
+		return s.Checkpoint().Seeds
 	}
 	d.CounterMu.RLock()
 	defer d.CounterMu.RUnlock()

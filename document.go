@@ -152,6 +152,12 @@ func remove(ctx context.Context, b *Body) error {
 	if err != nil {
 		return err
 	}
+	if st != nil {
+		if err := st.BeginMutation(); err != nil {
+			return err
+		}
+		defer st.EndMutation()
+	}
 	operation := d.operation(OperationRemove, []OperationInput{{Body: b, Role: "body", Use: InputConsumed}})
 	operation.faceSuccessors = make(map[*Face]FaceHistory)
 	for _, face := range b.Faces() {
@@ -209,6 +215,12 @@ func (d *Document) commitOperationSpanPrefixIn(ctx context.Context, c *Container
 	st, err := d.stepGate(ctx, inputs, consumed)
 	if err != nil {
 		return err
+	}
+	if st != nil {
+		if err := st.BeginMutation(); err != nil {
+			return err
+		}
+		defer st.EndMutation()
 	}
 	if err := d.advanceProducer(ctx, prefix+span); err != nil {
 		return err
@@ -268,6 +280,12 @@ func (d *Document) commitOperationManyFacesIn(ctx context.Context, c *Container,
 	st, err := d.stepGate(ctx, inputs, consumed)
 	if err != nil {
 		return err
+	}
+	if st != nil {
+		if err := st.BeginMutation(); err != nil {
+			return err
+		}
+		defer st.EndMutation()
 	}
 	if err := d.advanceProducer(ctx, producerID(len(produced))); err != nil {
 		return err
@@ -426,6 +444,12 @@ func (d *Document) commitIn(ctx context.Context, c *Container, produced *Body, c
 	st, err := d.stepGate(ctx, nil, consumed)
 	if err != nil {
 		return err
+	}
+	if st != nil {
+		if err := st.BeginMutation(); err != nil {
+			return err
+		}
+		defer st.EndMutation()
 	}
 	if err := d.advanceProducer(ctx, 1); err != nil {
 		return err

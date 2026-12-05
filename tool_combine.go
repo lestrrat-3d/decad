@@ -173,8 +173,15 @@ func removeConsumed(ctx context.Context, b *Body) error {
 	if !live {
 		return nil
 	}
-	if _, err := d.stepGate(ctx, nil, []*Body{b}); err != nil {
+	st, err := d.stepGate(ctx, nil, []*Body{b})
+	if err != nil {
 		return err
+	}
+	if st != nil {
+		if err := st.BeginMutation(); err != nil {
+			return err
+		}
+		defer st.EndMutation()
 	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()

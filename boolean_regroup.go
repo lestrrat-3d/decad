@@ -88,6 +88,12 @@ func commitPairedCut(ctx context.Context, d *Document, target, tool, body *Body,
 	if err != nil {
 		return err
 	}
+	if st != nil {
+		if err := st.BeginMutation(); err != nil {
+			return err
+		}
+		defer st.EndMutation()
+	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -234,6 +240,12 @@ func commitLoftContinuation(ctx context.Context, d *Document, target, tool, body
 	st, err := d.stepGate(ctx, inputs, []*Body{target, tool})
 	if err != nil {
 		return err
+	}
+	if st != nil {
+		if err := st.BeginMutation(); err != nil {
+			return err
+		}
+		defer st.EndMutation()
 	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
