@@ -43,8 +43,8 @@ func (d *Document) resolveMovers(moving []*Body) error {
 // Document.Bodies(), every body's live state and the next producer identity
 // are what they were before the call.
 //
-// Every pair result at a pose is Verify's own row or diagnostic. Between two
-// adjacent poses the interval certificate (§5.2) proves the path clear only
+// Each pose uses Verify's pair procedure or a bounded faceted-region gap.
+// Between two adjacent poses the interval certificate (§5.2) proves the path clear only
 // when every (mover, static) pair's two proven lower bounds together exceed
 // the farthest any mover point can travel across the interval; an interval it
 // cannot certify down to the resolution is IntervalUndecided and the report
