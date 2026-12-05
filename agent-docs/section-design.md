@@ -28,10 +28,9 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 The returned Sketch uses `plane` as its construction frame. The profiles are
 fresh, valid Sketch snapshots; changing the Sketch makes them stale under the
 ordinary seam rules or the bounded-source certificate below. The result is a
-slice because a section can hold several material regions: the full Revolve
-classes and the mesh Boolean history class below, and the orthogonal class
-(`agent-docs/orthogonal-design.md`), return one profile per region, and
-every other admitted class returns one.
+slice because a section can hold several material regions: the full Revolve,
+mesh Boolean history, imported mesh and orthogonal classes return one profile
+per region. Every other admitted class returns one.
 The caller may read a retired body. A nil body or context, or an invalid frame,
 is `ErrDegenerate`; a sheet or unsound solid is `ErrNotSolid`.
 
