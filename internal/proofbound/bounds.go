@@ -622,6 +622,26 @@ func PerturbedTriangleAreaAllow(a, b, c r3.Vec, delta float64) float64 {
 		return 0
 	}
 	u, v := b.Sub(a), c.Sub(a)
+	// Let u = 2^-53 and eta = 2^-1074. Component subtraction has relative
+	// error at most u: a subnormal difference of two float64s is exact. For a
+	// computed squared length q in [2^-970, 2^970], the exact squared length S
+	// is at least 2^-971. The three squares and two additions give
+	// q >= (1-u)^5*S - 3*eta >= (1-u)^6*S; the first two powers charge
+	// subtraction. The rounded square root is therefore at least (1-u)^4
+	// times the exact edge length.
+	//
+	// Summing the two lengths, forming the two products and their final sum
+	// gives allow >= (1-u)^7*exact - 1.5*eta. The two length terms are normal;
+	// the eta terms cover underflow in the products and final sum. Since
+	// (1+32u)*(1-u)^8 > 1, the relative inflation covers all these roundings
+	// and its own rounded multiplication. Adding 4*eta, including its final
+	// rounding, covers the absolute underflow terms. Any overflow is +Inf.
+	uu := float64(u.X*u.X) + float64(u.Y*u.Y) + float64(u.Z*u.Z)
+	vv := float64(v.X*v.X) + float64(v.Y*v.Y) + float64(v.Z*v.Z)
+	if uu >= 0x1p-970 && uu <= 0x1p970 && vv >= 0x1p-970 && vv <= 0x1p970 {
+		allow := delta*(math.Sqrt(uu)+math.Sqrt(vv)) + 2*delta*delta
+		return allow*(1+32*UnitRoundoff) + 4*math.SmallestNonzeroFloat64
+	}
 	ordinary := delta*(u.Len()+v.Len()) + 2*delta*delta
 	lu := triangleEdgeLengthUpper(b, a)
 	lv := triangleEdgeLengthUpper(c, a)
