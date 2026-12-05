@@ -205,6 +205,9 @@ Ranked by how many ordinary machined or printed parts each gap stops end to end.
 
 ## Queries
 
+An original mesh solid also admits bounded, single-loop XY sections under the
+gates in `agent-docs/section-design.md`.
+
 | Gap | Today | Owner |
 |---|---|---|
 | Point containment near an approximate boundary or on a body without a verified occupied-volume mesh, outside a straight prism with an undisplaced section and exact denoted levels, or an undisplaced stacked prism or stack-keeping BRep whose loops are lines, whole circles and whole arcs ending exactly on their radius, outside a full solid Revolve whose meridian is such whole segments about an exact axis, and outside a mesh Boolean of such bodies | `Body.LocatePoint` returns `PointUndecided` or the mesh's `ErrUnsupported`; certified interior, exterior and exact-boundary points build, and such a prism, stack or revolve answers exactly except at a point on an arc's chord or on two loops, which reads the mesh and can stay `PointUndecided` near a small arc's ends (§7, §9, §10); a prism level without an exact denotation or a displaced section, a stack with displaced levels, a revolve meridian with a fragment or a displacement, a partial or radian-stated sweep, a crossing blind cut (A7), an opposed-pocket or class-B BRep and a cup read the mesh; a mesh Boolean result with no geometry-change warning combines its operands' exact answers through history and reads the mesh where that leaves the point open, such as on two operands' boundaries or where an operand has no exact answer, while a gap-shifted, embedding-reach, cone-trim, moved or copied result reads the mesh (§8) | `agent-docs/point-containment-design.md` |

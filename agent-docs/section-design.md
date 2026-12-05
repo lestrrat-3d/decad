@@ -35,6 +35,26 @@ every other admitted class returns one.
 The caller may read a retired body. A nil body or context, or an invalid frame,
 is `ErrDegenerate`; a sheet or unsound solid is `ErrNotSolid`.
 
+## Bounded section of an imported mesh solid
+
+An original `SolidFromMesh` body may be cut by a world-XY frame whose X and Y
+origin coordinates are zero. Its held vertices are exact and its audited mesh
+is its boundary. The plane must miss every mesh vertex and produce one loop of
+3 to 256 segments. The exact slicer supplies the cut vertices rounded once to
+binary64. Sketch must
+reconstruct one valid profile from exactly those segments, without holes. An
+empty cut, multiple loops, degenerate segments or a failed reconstruction is
+refused. Other faceted bodies continue through their existing section routes.
+
+The rounded vertices differ from the exact cut vertices by at most the stated
+rounding allowance. Interpolating corresponding vertices maps each exact edge
+to its rounded edge within the same allowance. At any point farther than that
+allowance from either boundary, the winding number is unchanged throughout
+that interpolation. Thus any point in one region but not the other lies within
+the allowance of the other region. This bounds both occupied regions, including
+nonconvex sections. The resulting private bounded-section certificate admits
+only the existing straight solid `Extrude` consumer; its other gates apply.
+
 ## Parallel exact prism class
 
 The parallel class admits a `prismPayload` with zero `sectionDelta`,

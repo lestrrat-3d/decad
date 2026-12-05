@@ -149,7 +149,7 @@ Internal packages:
 - `radiusmemo/`: Body rotational sweep-radius keys
 - `ribplan/`: Plans `WebPath`'s ribs
 - `ringmemo/`: Bounded first-write memo that evicts its oldest key once full
-- `sectioncert/`: Private bounded-section Sketch provenance
+- `sectioncert/`: Bounded mesh-section reconstruction
 - `sectionclip/`: Exact section records for prism
 - `sectionhistory/`: Exact section of a mesh Boolean result as the private-scene 2D operation of its two operands' sections of whole lines
 - `spherepath/`: Sphere path gaps

@@ -3428,3 +3428,4 @@
 14	0.05	TestVerifyTinyPositiveOverlapClearsItsBound
 14	0.08	TestVertexBlendTwoAdjacentCapEdges
 14	0.02	TestWallHeightArmAggregatesAgainstTheSectionSpan
+14	0.00	TestSectionImportedTetrahedronEnclosesItsExtrudedVolume
