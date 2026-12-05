@@ -504,7 +504,12 @@ func (h historyProducers) BooleanProducer(n *topo.Body) (meshbool.OperationKind,
 type foldHistoryProducers struct{ journal *unionFoldJournal }
 
 func (h foldHistoryProducers) BooleanProducer(n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool) {
-	return booleanHistoryOperation(h.journal.history.producers[bodyHandle(n)])
+	body := bodyHandle(n)
+	op := h.journal.history.producers[body]
+	if _, staged := h.journal.staged[body]; !staged {
+		h.journal.readProducers[body] = op
+	}
+	return booleanHistoryOperation(op)
 }
 
 func booleanHistoryOperation(op *Operation) (meshbool.OperationKind, []*topo.Body, bool) {

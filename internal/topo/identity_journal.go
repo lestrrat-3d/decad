@@ -2,6 +2,7 @@ package topo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"sync"
@@ -13,6 +14,10 @@ import (
 )
 
 type identityJournalKey struct{}
+
+// ErrIdentityJournalCanceled signals cancellation observed under identity
+// locks. The caller resolves the context error after releasing document locks.
+var ErrIdentityJournalCanceled = errors.New("identity journal publication canceled")
 
 // IdentityJournal owns publishable identities until a document operation
 // commits them. Its caller holds the document's LiveMu when creating and
@@ -180,7 +185,7 @@ func (j *IdentityJournal) AdvanceProducer(n provenance.Producer) error {
 // Publish applies a prepared, infallible document journal and its identities
 // under the identity lock. The caller holds LiveMu and has completed every
 // other fallible check before invoking Publish.
-func (j *IdentityJournal) Publish(apply func()) error {
+func (j *IdentityJournal) Publish(done <-chan struct{}, apply func()) error {
 	if j.step == nil {
 		j.doc.CounterMu.Lock()
 		defer j.doc.CounterMu.Unlock()
@@ -194,6 +199,9 @@ func (j *IdentityJournal) Publish(apply func()) error {
 		}) {
 			return j.failLocked(fmt.Errorf("%w: document identity state changed", decaderr.ErrStepScope))
 		}
+		if identityJournalCanceled(done) {
+			return ErrIdentityJournalCanceled
+		}
 		apply()
 		j.doc.NextProducer, j.doc.NextLevel, j.doc.NextCurve = j.current.Producer, j.current.Level, j.current.Curve
 		j.closed = true
@@ -201,6 +209,9 @@ func (j *IdentityJournal) Publish(apply func()) error {
 	}
 	return j.withStep(func() error {
 		s := j.step
+		if identityJournalCanceled(done) {
+			return ErrIdentityJournalCanceled
+		}
 		if !s.bumpGenerationLocked() {
 			return j.failLocked(fmt.Errorf("%w: a step's mutation generation is exhausted", decaderr.ErrStepScope))
 		}
@@ -211,6 +222,15 @@ func (j *IdentityJournal) Publish(apply func()) error {
 		j.closed = true
 		return nil
 	})
+}
+
+func identityJournalCanceled(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
 }
 
 // Close discards an unpublished journal and releases its step reservation.

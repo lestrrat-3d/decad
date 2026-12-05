@@ -3405,6 +3405,7 @@
 14	5.91	TestUnionBevelTipTouchingHeelConeRefusesWithoutMatchingFaces
 14	0.03	TestUnionDisjointCubes
 14	0.03	TestUnionFaceMergeDovetailEnds
+14	0.00	TestUnionFoldCancellationKeepsInputs
 14	0.21	TestUnionHoledSharedSpanSharpSector
 14	18.63	TestUnionRefinedRefusesABoundTheJoinCannotMeetAndChangesNothing
 14	2.21	TestUnionShoulderedHubAndRadialLug

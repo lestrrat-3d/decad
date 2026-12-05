@@ -2,8 +2,11 @@ package decad
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"slices"
+	"sync"
 
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -18,18 +21,29 @@ type unionFoldEntry struct {
 	removed   *Body
 }
 
+type unionFoldPublication struct {
+	live       []*topo.Body
+	operations []*Operation
+	consumers  map[*Body][]*Operation
+}
+
 // unionFoldJournal binds private pair builds to root-owned document history,
 // handle liveness and container placement until the whole fold commits.
 type unionFoldJournal struct {
-	doc        *Document
-	ids        *topo.IdentityJournal
-	step       *topo.Step
-	live       map[*Body]struct{}
-	containers map[*Body]*Container
-	tags       map[*Body]int
-	history    *OperationHistory
-	entries    []unionFoldEntry
-	originals  []*Body
+	doc                *Document
+	ids                *topo.IdentityJournal
+	step               *topo.Step
+	live               map[*Body]struct{}
+	liveMu             sync.RWMutex
+	order              []*topo.Body
+	containers         map[*Body]*Container
+	tags               map[*Body]int
+	history            *OperationHistory
+	entries            []unionFoldEntry
+	originals          []*Body
+	originalContainers map[*Body]*Container
+	readProducers      map[*Body]*Operation
+	staged             map[*Body]struct{}
 }
 
 func unionFoldJournalOf(ctx context.Context, d *Document) *unionFoldJournal {
@@ -72,6 +86,8 @@ func beginUnionFoldJournal(ctx context.Context, d *Document, bodies []*Body) (co
 	j := &unionFoldJournal{
 		doc: d, ids: ids, step: step, history: d.historyAtLocked(ctx), originals: slices.Clone(bodies),
 		live: make(map[*Body]struct{}), containers: make(map[*Body]*Container), tags: make(map[*Body]int),
+		originalContainers: make(map[*Body]*Container), readProducers: make(map[*Body]*Operation),
+		staged: make(map[*Body]struct{}),
 	}
 	for _, node := range d.n.LiveSet {
 		if !d.n.VisibleLocked(ctx, node) {
@@ -79,12 +95,25 @@ func beginUnionFoldJournal(ctx context.Context, d *Document, bodies []*Body) (co
 		}
 		body := bodyHandle(node)
 		j.live[body] = struct{}{}
+		j.order = append(j.order, node)
 		j.containers[body] = d.bodyContainerLocked(node)
 		if index, ok := d.n.StepTag[node]; ok {
 			j.tags[body] = index
 		}
 	}
+	for _, body := range bodies {
+		j.originalContainers[body] = j.containers[body]
+		j.readProducers[body] = j.history.producers[body]
+	}
+	stageCtx = topo.WithLiveView(stageCtx, &d.n, j)
 	return context.WithValue(stageCtx, unionFoldJournalKey{}, j), j, nil
+}
+
+// LiveNodes returns the staged live set for internal Boolean admission reads.
+func (j *unionFoldJournal) LiveNodes() []*topo.Body {
+	j.liveMu.RLock()
+	defer j.liveMu.RUnlock()
+	return slices.Clone(j.order)
 }
 
 func (j *unionFoldJournal) requireLive(body *Body) error {
@@ -173,7 +202,14 @@ func (j *unionFoldJournal) record(ctx context.Context, c *Container, kind Operat
 		delete(j.live, body)
 		delete(j.containers, body)
 	}
+	j.liveMu.Lock()
+	for _, body := range consumed {
+		j.order = slices.DeleteFunc(j.order, func(node *topo.Body) bool { return node == bodyNode(body) })
+	}
+	j.order = append(j.order, bodyNode(produced))
+	j.liveMu.Unlock()
 	j.live[produced] = struct{}{}
+	j.staged[produced] = struct{}{}
 	j.containers[produced] = c
 	if j.step != nil {
 		j.tags[produced] = j.step.Index()
@@ -198,6 +234,9 @@ func (j *unionFoldJournal) remove(body *Body) {
 	}
 	delete(j.live, body)
 	delete(j.containers, body)
+	j.liveMu.Lock()
+	j.order = slices.DeleteFunc(j.order, func(node *topo.Body) bool { return node == bodyNode(body) })
+	j.liveMu.Unlock()
 	j.entries = append(j.entries, unionFoldEntry{removed: body})
 }
 
@@ -205,14 +244,114 @@ func (j *unionFoldJournal) remove(body *Body) {
 // root-owned history and liveness updates in one identity publication.
 func (j *unionFoldJournal) publish(ctx context.Context) error {
 	d := j.doc
-	d.n.LiveMu.Lock()
-	defer d.n.LiveMu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	done := ctx.Done()
+	d.n.LiveMu.Lock()
+	err := j.publishLocked(done)
+	d.n.LiveMu.Unlock()
+	if errors.Is(err, topo.ErrIdentityJournalCanceled) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return context.Canceled
+	}
+	return err
+}
+
+func (j *unionFoldJournal) publishLocked(done <-chan struct{}) error {
+	d := j.doc
+	if err := j.stepGateLocked(); err != nil {
+		return err
+	}
+	for body, operation := range j.readProducers {
+		if d.producers[body] != operation {
+			return fmt.Errorf("%w: a source operation changed during Union", ErrUnsupported)
+		}
+	}
+	publication, err := j.preparePublicationLocked()
+	if err != nil {
+		return err
+	}
+	return j.ids.Publish(done, func() {
+		d.n.LiveSet = publication.live
+		d.operations = publication.operations
+		for _, entry := range j.entries {
+			if entry.removed != nil {
+				delete(d.groups.ofBody, bodyNode(entry.removed))
+				continue
+			}
+			d.n.TagLocked(j.step, bodyNode(entry.output))
+			for _, body := range entry.consumed {
+				delete(d.groups.ofBody, bodyNode(body))
+			}
+			d.placeLocked(bodyNode(entry.output), entry.container)
+			d.producers[entry.output] = entry.operation
+		}
+		for body, consumers := range publication.consumers {
+			d.consumers[body] = consumers
+		}
+	})
+}
+
+// preparePublicationLocked builds the replacement slices that root readers
+// consume. LiveMu is held, so other steps' completed work is included.
+func (j *unionFoldJournal) preparePublicationLocked() (unionFoldPublication, error) {
+	d := j.doc
+	if len(j.entries) > math.MaxInt-len(d.n.LiveSet) || len(j.entries) > math.MaxInt-len(d.operations) {
+		return unionFoldPublication{}, fmt.Errorf("%w: the Union journal is too large", ErrUnsupported)
+	}
+	p := unionFoldPublication{
+		live:       make([]*topo.Body, len(d.n.LiveSet), len(d.n.LiveSet)+len(j.entries)),
+		operations: make([]*Operation, len(d.operations), len(d.operations)+len(j.entries)),
+		consumers:  make(map[*Body][]*Operation),
+	}
+	copy(p.live, d.n.LiveSet)
+	copy(p.operations, d.operations)
+	for _, entry := range j.entries {
+		if entry.removed != nil {
+			p.live = slices.DeleteFunc(p.live, func(node *topo.Body) bool { return node == bodyNode(entry.removed) })
+			continue
+		}
+		for _, body := range entry.consumed {
+			p.live = slices.DeleteFunc(p.live, func(node *topo.Body) bool { return node == bodyNode(body) })
+		}
+		p.live = append(p.live, bodyNode(entry.output))
+		p.operations = append(p.operations, entry.operation)
+		for i, input := range entry.operation.inputs {
+			if input.Use != InputConsumed {
+				continue
+			}
+			duplicate := false
+			for _, earlier := range entry.operation.inputs[:i] {
+				if earlier.Use == InputConsumed && earlier.Body == input.Body {
+					duplicate = true
+					break
+				}
+			}
+			if duplicate {
+				continue
+			}
+			consumers, ok := p.consumers[input.Body]
+			if !ok {
+				consumers = slices.Clone(d.consumers[input.Body])
+			}
+			p.consumers[input.Body] = append(consumers, entry.operation)
+		}
+	}
+	return p, nil
+}
+
+// stepGateLocked rechecks consumed sources while the root LiveMu is held.
+func (j *unionFoldJournal) stepGateLocked() error {
+	d := j.doc
 	for _, body := range j.originals {
 		if !slices.Contains(d.n.LiveSet, bodyNode(body)) {
 			return ErrRetiredBody
+		}
+		if d.bodyContainerLocked(bodyNode(body)) != j.originalContainers[body] {
+			return ErrCrossContainer
 		}
 		if j.step != nil {
 			index, ok := d.n.StepTag[bodyNode(body)]
@@ -222,19 +361,5 @@ func (j *unionFoldJournal) publish(ctx context.Context) error {
 			}
 		}
 	}
-	return j.ids.Publish(func() {
-		for _, entry := range j.entries {
-			if entry.removed != nil {
-				d.retire(entry.removed)
-				continue
-			}
-			d.n.TagLocked(j.step, bodyNode(entry.output))
-			for _, body := range entry.consumed {
-				d.retire(body)
-			}
-			d.n.LiveSet = append(d.n.LiveSet, bodyNode(entry.output))
-			d.placeLocked(bodyNode(entry.output), entry.container)
-			d.appendOperationLocked(entry.operation)
-		}
-	})
+	return nil
 }

@@ -191,7 +191,21 @@ func (d *Document) commitOperationSpanIn(ctx context.Context, c *Container, kind
 
 func (d *Document) commitOperationSpanPrefixIn(ctx context.Context, c *Container, kind OperationKind,
 	inputs []OperationInput, produced *Body, prefix, span producerID, consumed ...*Body) error {
+	return d.commitOperationSpanPrefixTransformIn(ctx, c, kind, inputs, produced, prefix, span, nil, consumed...)
+}
+
+type transformPublication struct {
+	source           *Body
+	motion, composed r3.Transform
+}
+
+func (d *Document) commitOperationSpanPrefixTransformIn(ctx context.Context, c *Container, kind OperationKind,
+	inputs []OperationInput, produced *Body, prefix, span producerID, transform *transformPublication,
+	consumed ...*Body) error {
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		if transform != nil {
+			return fmt.Errorf("%w: a staged transform has no publication record", ErrUnsupported)
+		}
 		return journal.record(ctx, c, kind, inputs, produced, prefix+span, consumed)
 	}
 	if !operationHistoryInputs(ctx, inputs) {
@@ -249,6 +263,22 @@ func (d *Document) commitOperationSpanPrefixIn(ctx context.Context, c *Container
 				d.circleBuilds = make(map[*Body]*prismrecord.CircleBuildWitness)
 			}
 			d.circleBuilds[produced] = witness
+		}
+	}
+	if transform != nil {
+		if d.circleBuilds[transform.source] != nil && d.circleBuilds[produced] != nil {
+			if d.circlePlacements == nil {
+				d.circlePlacements = make(map[*Body]*circlePlacementWitness)
+			}
+			d.circlePlacements[produced] = &circlePlacementWitness{
+				source: transform.source, placed: produced, motion: transform.motion, composed: transform.composed,
+			}
+		}
+		if exactIdentity(transform.motion) {
+			if d.identityPlacements == nil {
+				d.identityPlacements = make(map[*Body]struct{})
+			}
+			d.identityPlacements[produced] = struct{}{}
 		}
 	}
 	return nil
@@ -733,24 +763,12 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 		return nil, err
 	}
 	inputs := append([]OperationInput{{Body: body, Role: operationRoleSource, Use: InputConsumed}}, additionalInputs...)
-	if err := d.commitOperationIn(ctx, nil, kind, inputs, placed, body); err != nil {
-		return nil, err
-	}
+	var publication *transformPublication
 	if kind == OperationTransform {
-		d.n.LiveMu.Lock()
-		if d.circleBuilds[body] != nil && d.circleBuilds[placed] != nil {
-			if d.circlePlacements == nil {
-				d.circlePlacements = make(map[*Body]*circlePlacementWitness)
-			}
-			d.circlePlacements[placed] = &circlePlacementWitness{source: body, placed: placed, motion: t, composed: composed}
-		}
-		if exactIdentity(t) {
-			if d.identityPlacements == nil {
-				d.identityPlacements = make(map[*Body]struct{})
-			}
-			d.identityPlacements[placed] = struct{}{}
-		}
-		d.n.LiveMu.Unlock()
+		publication = &transformPublication{source: body, motion: t, composed: composed}
+	}
+	if err := d.commitOperationSpanPrefixTransformIn(ctx, nil, kind, inputs, placed, 0, 1, publication, body); err != nil {
+		return nil, err
 	}
 	return placed, nil
 }

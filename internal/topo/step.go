@@ -342,6 +342,9 @@ func (d *Document) visibleToLocked(s *Step, b *Body) bool {
 // calling step's own bodies inside a step: a call never sees another step's
 // work, so its result does not depend on how far another step has got.
 func (d *Document) LiveIn(ctx context.Context) []*Body {
+	if view := liveViewOf(ctx, d); view != nil {
+		return view.LiveNodes()
+	}
 	return d.liveFor(stepOf(ctx, d))
 }
 
