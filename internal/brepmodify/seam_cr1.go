@@ -7,13 +7,11 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
-// seamSweep encloses the directed sweep of an arc whose endpoint bearings are
-// rational. It refuses coincident bearings, where the turn is ambiguous.
+// seamSweep encloses the magnitude of an arc's sweep. A reversed walk travels
+// the same natural arc clockwise, so its magnitude uses the same field order.
+// Coincident bearings are refused because the turn is ambiguous.
 func seamSweep(a seamArc) (ivl, bool) {
 	s, e := seamPointSub(a.start, a.c), seamPointSub(a.end, a.c)
-	if a.reverse {
-		s, e = e, s
-	}
 	y, x := seamRatCross(s, e), seamPointDot(s, e)
 	if (s.x.Sign() == 0 && s.y.Sign() == 0) || (e.x.Sign() == 0 && e.y.Sign() == 0) ||
 		(y.Sign() == 0 && x.Sign() >= 0) {
