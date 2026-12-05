@@ -25,6 +25,10 @@ specified in `agent-docs/surface-design.md`.
 The command form of every operation — constructor, methods and `Do(ctx)` — is
 specified in `agent-docs/command-api-design.md`.
 
+`Mesh.FacetPrintReading` measures whole stored facets in a print pose, with
+bounded area and downward-slope readings. Its contract and limits are in
+`agent-docs/facet-print-design.md`; it does not measure the true body.
+
 Two companion designs extend operation observability without changing this
 contract: `agent-docs/operation-history-design.md` covers evaluator proof
 lineage, source-derived quantity calculations, and immutable execution records;
