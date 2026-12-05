@@ -476,6 +476,12 @@ func sweepSign(theta []float64, maxBound, r, slack float64) (float64, bool) {
 	if len(theta) < 3 {
 		return 0, false
 	}
+	return sweepSignWithWitness(theta, maxBound, r, slack)
+}
+
+// sweepSignWithWitness is also used by the two-endpoint rule after it proves
+// the short sweep by the rim tube and bounds both true corners.
+func sweepSignWithWitness(theta []float64, maxBound, r, slack float64) (float64, bool) {
 	floor := 4*(maxBound+slack)/r + 1e-9
 	sum, sign := 0.0, 0.0
 	anchor := theta[0]

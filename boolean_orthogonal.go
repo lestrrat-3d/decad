@@ -29,7 +29,7 @@ func rectangularSourceCut(ctx context.Context, d *Document, target, tool *Body) 
 	if err != nil {
 		return nil, false
 	}
-	source, ok := booleandispatch.RectangularCut(&target.n, &tool.n, historyProducers{d}, gaptol.Reach(ctx))
+	source, ok := booleandispatch.RectangularCut(&target.n, &tool.n, historySourceIn(ctx, d), gaptol.Reach(ctx))
 	if !ok {
 		return nil, false
 	}

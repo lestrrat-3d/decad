@@ -28,7 +28,7 @@ func MeshBooleanReplayWithKeys(ctx context.Context, op OperationKind, ma, mb *Bo
 		return nil, 0, nil, err
 	}
 	keyOf := func(p proof.Xpt) string { return p.Key() }
-	cuts, err := boundedPairCuts(ctx, ma, mb, memo, keyOf, budget)
+	cuts, err := boundedPairCutsForOperation(ctx, ma, mb, memo, keyOf, budget, op != OpCut)
 	if err != nil {
 		return nil, 0, nil, err
 	}

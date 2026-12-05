@@ -374,13 +374,14 @@ Internal packages:
 Tessellation and export files, then examples, test kits, tooling and CI.
 
 Body, BuildWithProof, Clearance, CollapseMesh, DXF, DXFSection, DiamondLattice, ErrMalformedMesh
-ErrMeshTooLarge, FischerKochSLattice, GyroidLattice, HeldMeshIntervals, IWPLattice, Infill, InfillCommand
-LatticeKind, LatticeSpec, LidinoidLattice, MassProperties, Mesh, MeshBody, MeshClearance, MeshReduceReport
-MeshRepairReport, MeshReport, MeshSection, MeshSurface, MeshSurfaceDistance, NeoviusLattice, NewMeshBody, PNG
-PublishMeshIntervals, ReadItems, ReadOBJ, ReadSTEP, ReadSTEPAssembly, ReadSTL, ReadThreeMF, ReduceMesh
-ReduceMeshWithin, RefineMesh, RemeshMesh, RepairMesh, Resolution, STEPAssembly, STEPOccurrence, STEPProduct
-ScaleBodyMesh, ScaleMesh, SchwarzPLattice, Section, Skin, SliceExact, SolidFromMesh, SolidFromMeshCommand
-SplitPLattice, Stretch, SubDCage, SubDMesh, Surface, Tessellate, Verification, WithVerification
+ErrMeshTooLarge, FacetPrintLimitError, FacetPrintReading, FacetPrintRequest, FischerKochSLattice
+GyroidLattice, HeldMeshIntervals, IWPLattice, Infill, InfillCommand, LatticeKind, LatticeSpec, LidinoidLattice
+MassProperties, Mesh, MeshBody, MeshClearance, MeshReduceReport, MeshRepairReport, MeshReport, MeshSection
+MeshSurface, MeshSurfaceDistance, NeoviusLattice, NewMeshBody, PNG, PublishMeshIntervals, ReadItems, ReadOBJ
+ReadSTEP, ReadSTEPAssembly, ReadSTL, ReadThreeMF, ReduceMesh, ReduceMeshWithin, RefineMesh, RemeshMesh
+RepairMesh, Resolution, STEPAssembly, STEPOccurrence, STEPProduct, ScaleBodyMesh, ScaleMesh, SchwarzPLattice
+Section, Skin, SliceExact, SolidFromMesh, SolidFromMeshCommand, SplitPLattice, Stretch, SubDCage, SubDMesh
+Surface, Tessellate, Verification, WithVerification
 
 Internal packages:
 - `closedstep/`: Bridges authenticated complete-surface data to the STEP writer.
@@ -396,6 +397,7 @@ Internal packages:
 - `meshslice/`: Cuts a triangle mesh into closed outlines
 - `orthoshell/`: Grid operations and mesh admission for orthogonal polyhedra
 - `outlineclear/`: Least distance between the material regions of two sets of closed plane polylines
+- `printfacet/`: Exact stored-facet print readings
 - `raster/`: Orthographic flat-shaded triangle rasterizer
 - `stepwire/`: STEP frame codec
 

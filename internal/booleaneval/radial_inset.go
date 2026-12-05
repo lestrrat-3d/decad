@@ -248,6 +248,9 @@ func radialInsetMesh(ctx context.Context, source *topo.Body, original *topo.Mesh
 		return nil, false, err
 	}
 	areaUpper, err := proofbound.PerturbedAreaUpperReplay(ctx, budget.WorkBudget(ctx), out.Vertices, out.Triangles, worst)
+	if err != nil {
+		return nil, false, err
+	}
 	swept := proofbound.SweptVolumeAllow(worst, areaUpper)
 	for i, t := range out.Triangles {
 		if i%128 == 0 {
@@ -255,11 +258,11 @@ func radialInsetMesh(ctx context.Context, source *topo.Body, original *topo.Mesh
 				return nil, false, e
 			}
 		}
-		v := proofbound.PerturbedTriangleAreaAllow(out.Vertices[t[0]], out.Vertices[t[1]], out.Vertices[t[2]], worst)
+		v, e := proofbound.PerturbedTriangleAreaAllowReplay(ctx, budget, out.Vertices[t[0]], out.Vertices[t[1]], out.Vertices[t[2]], worst)
+		if e != nil {
+			return nil, false, e
+		}
 		areaDelta = proofbound.AbsSumUpper(areaDelta, v)
-	}
-	if err != nil {
-		return nil, false, err
 	}
 	out.VolSymDiff = proofbound.AbsSumUpper(original.VolSymDiff, swept)
 	out.AreaSlack = proofbound.AbsSumUpper(original.AreaSlack, areaDelta)
