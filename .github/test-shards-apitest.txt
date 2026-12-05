@@ -3406,6 +3406,7 @@
 15	0.01	TestThickenPatchSides
 15	0.02	TestToFaceStopsAtAMeshSolidFace
 15	0.00	TestUnionCommandRecordsFewerThanTwoBodies
+15	0.00	TestUnionFoldCancellationKeepsInputs
 15	1.44	TestUnionHoledSharedSpanBoss
 15	2.19	TestUnionHoledSharedSpanNearEqualPillarChargesItsWidth
 15	14.58	TestUnionHubAndRadialLugsAboutTiltedAxis

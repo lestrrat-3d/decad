@@ -7618,7 +7618,7 @@ it joins the bodies two at a time, left to right, instead of refusing. The fold 
 |---|---|
 | U1 | The fold runs only when `performUnionMany` refuses with `ErrUnsupported` and the refusal is the one that says no certified route takes the set. Every other refusal, and every gate that runs before it (a repeated body, a retired body, a foreign body, a sheet), is returned as it was. |
 | U2 | The bodies are joined in the order given: the first with the second, that result with the third, and so on. Each step is the two-body `Union`, so it takes that `Union`'s routes, its bounds and its refusals, and the result is a mesh Boolean's where no analytic route applies. |
-| U3 | The chain is run on copies first, each retired when read, so a step that refuses leaves every body live and the document as it was, and the refusal returned is the many-body one. Only a chain that completes on the copies is run on the bodies. The copies leave history entries. |
+| U3 | The copy trial and the real chain run in a private journal. A successful call publishes their history and final body together. A refused fold leaves its original bodies live and adds no trial history. |
 | U4 | The result retires the bodies and every intermediate, and the history holds one `OperationUnion` for each step. |
 | U5 | The volume of the result is that of the union to the exactness of the mesh steps, whatever the order. The tests compute it independently by integrating the union's cross-section. |
 | U6 | A pattern joined to its base, `PatternCopies` then `Union(target, feature, copies...)`, takes the fold as any `Union` does. The tests join three overlapping round pins and three overlapping hexagonal pins, as tall as a slanted mesh plate and flush with both its faces, to the plate (volume 7500 within a bound under 0.1 for the hexagonal pins and under 5 for the round pins), and, under `ExactOnly`, keep the refusal with the plate, the pin and its copies live. |
@@ -7630,6 +7630,43 @@ it joins the bodies two at a time, left to right, instead of refusing. The fold 
 - A chain whose step refuses on its own geometry: the fold returns the many-body refusal. A step that the local
   chain-depth gate refuses first takes Part R's rim-split rebuild, as any two-body `Union` does, and the fold
   returns the many-body refusal only when that rebuild declines too.
+
+### 3. Private fold publication
+
+`unionFoldAtomic` stages the ordinary copy trial and real pair chain in `unionFoldJournal`. The staged history
+feeds regroup, and the staged live view feeds routes that inspect the live set. The journal binds its identity
+source to the current document or step, then checks the original inputs, their containers, and the source
+operations read by regroup before publishing. The final cancellation check runs under the identity lock. A
+canceled call returns its context error; step scope and identity exhaustion keep their own errors.
+
+The journal prepares the final live and operation slices and affected consumer lists before publication. It
+updates those and the producer, container and step indexes under `LiveMu`, while the identity lock protects the
+three cursor updates. Readers taking `LiveMu` see the state before or after the whole fold. A failure of a
+many-body route before this fallback may already have minted level or curve identities; the journal does not
+rewind those earlier mints.
+
+### 4. Staged query isolation
+
+A staged query holds a shared lease over the private identity and live/history view. Its transient identity
+source starts at the journal cursors and is never published. A nested query using the query context shares that
+source and lease; its workers finish before the outer query releases the lease. Staged mints, record updates,
+removal and publication take the exclusive side. A mutation using a query context is refused before acquisition,
+so a transient identity cannot enter the journal and the query cannot wait on its own lease.
+
+Both shared and exclusive acquisition observe context cancellation while waiting. They recheck cancellation
+after acquisition and before mutation. A canceled mint returns the zero token and records the context error for
+the fold to propagate. A canceled query acquisition returns a canceled context. Staged cleanup propagates its
+failure; a failed fold discards the private view. If a query still holds its lease when a fold fails, the closed
+journal refuses subsequent writes and the query retains its frozen private view until it releases the lease.
+
+The gate precedes `LiveMu`, step and identity locks, and the private live and history locks. Publication takes the
+gate, then `LiveMu`, then the step or counter lock and identity lock. Record takes the gate before the step,
+identity and private-view locks. No gate wait holds any of those locks. Calls without a journal do not take this
+gate or allocate for it.
+
+A separate identity space for queries would also require overflow and escape checks. It would not provide a stable
+live/history view during a concurrent journal update without a snapshot or another synchronization mechanism.
+The lease keeps both the identity and view proof under one gate.
 
 ## Part A — Boolean of axial extrusions by the 2D Boolean of their sections
 

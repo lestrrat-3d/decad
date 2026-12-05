@@ -421,6 +421,10 @@
 15	0.01	TestCoverageTargetsRefusesAnEmptyEnumeration
 15	0.15	TestDirectLoftRuledCircleWallHasBodyNode
 15	0.00	TestExactRotationAtTinyAngleHasHiddenTranslation
+15	0.00	TestFacetPrintIndependentOracle
+15	0.00	TestFacetPrintReadingBodies
+15	0.00	TestFacetPrintReadingGates
+15	0.00	TestFacetPrintTinyRemainderEnclosure
 15	4.37	TestFlushContactChordedLoft
 15	0.03	TestLoftFacesConeTangentEndRefuses
 15	0.80	TestLoftQuarterHeldPairRealProducerGate
@@ -438,3 +442,16 @@
 15	25.16	TestSectorUnionAcceptsGeneralCertificate
 15	0.34	TestShellWindingRefusesAnInsideOutCavity
 15	0.65	TestStepCommitPathsGate
+15	0.00	TestUnionFoldJournalCancelWhileQueryHoldsView
+15	0.00	TestUnionFoldJournalCancellationAfterFirstRealPair
+15	0.00	TestUnionFoldJournalHistoryFeedsGroupContinuation
+15	0.00	TestUnionFoldJournalKeepsOtherStepPublication
+15	0.00	TestUnionFoldJournalLaterPairIdentityExhaustion
+15	0.00	TestUnionFoldJournalMatchesLegacyAndPairs
+15	0.00	TestUnionFoldJournalPrivateLiveOrder
+15	0.00	TestUnionFoldJournalPublishesHistoryIndexes
+15	0.00	TestUnionFoldJournalQuerySeesPrivateBody
+15	0.00	TestUnionFoldJournalReadersSeeWholeCommit
+15	0.00	TestUnionFoldJournalRevalidatesSources
+15	0.00	TestUnionFoldJournalSeesPendingRestore
+15	0.00	TestUnionFoldJournalStepScopes

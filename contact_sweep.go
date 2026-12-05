@@ -145,11 +145,14 @@ func (d *Document) SweepPair(ctx context.Context, a, b *Body, pathA, pathB PairP
 	if d == nil || ctx == nil {
 		return nil, fmt.Errorf("%w: nil document or context", ErrDegenerate)
 	}
-	ctx = d.queryContext(ctx)
-	if err := d.requireLive(a); err != nil {
+	ctx, release := d.queryContext(ctx)
+	if release != nil {
+		defer release()
+	}
+	if err := d.requireLiveIn(ctx, a); err != nil {
 		return nil, err
 	}
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireLiveIn(ctx, b); err != nil {
 		return nil, err
 	}
 	if a == b {
