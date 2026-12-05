@@ -25,6 +25,8 @@ import (
 
 // solidFromMeshScans is the pair-scan budget of the crossing audit SolidFromMesh runs.
 const solidFromMeshScans = 256_000_000
+
+// solidFromMeshTriangles bounds the audit's per-triangle allocations.
 const solidFromMeshTriangles = 500_000
 
 // SolidFromMesh returns the command that turns a closed [MeshBody] into a solid [Body] of d, so an imported
@@ -39,7 +41,7 @@ const solidFromMeshTriangles = 500_000
 // self-crossing, which the exact contact audit of the lofted bodies proves: a mesh with
 // a crossing the audit finds, or one the audit cannot decide, is refused. A mesh that is
 // open, non-manifold or wound inward is ErrNotSolid, one with no positive volume is
-// ErrNotSolid, one with a crossing is ErrDegenerate, and one of more than 65,528
+// ErrNotSolid, one with a crossing is ErrDegenerate, and one of more than 500,000
 // triangles, or whose audit exceeds its work ceiling, is ErrUnsupported. A nil
 // context given to Do, a nil document or a nil mesh is ErrDegenerate. A failure leaves d unchanged.
 func SolidFromMesh(d *Document, m *MeshBody) *SolidFromMeshCommand {

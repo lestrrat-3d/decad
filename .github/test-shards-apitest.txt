@@ -3417,6 +3417,8 @@
 15	0.05	TestVerifyClearanceCancellationInsideVertexTier
 15	8.56	TestVerifyCoaxialSeparator
 15	0.02	TestVerifyCoincidentAnalyticBodiesUseStableFirstVolume
+15	0	TestSolidFromMeshLargeCrossingRefused
+15	0	TestSolidFromMeshLargeRefinedBlock
 15	0.03	TestVerifyDiagnosticsUnsupportedPairStagedContact
 15	78.82	TestVerifyHistoryTurnedFarOperand
 15	2.76	TestVerifyJointBoxLoopProjection
