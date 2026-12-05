@@ -6410,135 +6410,148 @@ normalized `End − Start`, a circle's `rot90` of the normalized
 `corner − Center` in the walk's sense. Chamfer feet are set back from the walked
 corner point; §7.5 charges the corner's read position.
 
-#### 7.2a Proposed proof: lateral fillet across a circle seam
+#### 7.2a Proposed proof: two-root fillet across a circle seam
 
-This section is a design awaiting review; the evaluator still refuses this case. The first increment
-handles only a lateral `Fillet` on the exact-operand, two-body `Union` route. It does not change
-`Chamfer`, the one-scene `Union`, or topology canonicalization.
+This design awaits review. The evaluator still refuses the operation. An experimental
+ArcSeg merge completed the real two-root Union, Fillet, VerifyAll, profile reconstruction,
+and STEP readback; the experiment's record entries are unproved. The design below replaces
+those entries, not their proof. An undecidable gate declines this route with `ErrUnsupported`.
 
-**Input and certificate.** Add a per-junction optional claim to `CarrierRecord`: the two recorded
-`CircleSeg` pieces meet at the period boundary and their denoted images are consecutive pieces of the
-same exact circle, meeting there at a point without a chord. Store the directed range and source circle
-data needed to check that claim against the record. The certificate is an additional producer claim,
-not a consequence of CR1–CR4. Its numerical junction entry is retained unchanged. A malformed, stale,
-unowned, or profile-mismatched record makes the certificate unavailable. A certificate never follows
-from equal numeric circles, a small residual, or a small junction displacement.
+**Class and producer.** Admit only a hole-free, exact-operand two-body Union followed by a
+lateral Fillet selecting exactly the two ends of one circle-seam walk. Both Union inputs have
+zero displacement; their re-expression is identity; walk charge and shared spans are zero.
+All carriers at the selected corners have zero entries. Preserve all existing Union,
+selection, CB1–CB7 and S6–S9 gates except CB0's single certified-pair exception below.
+Chamfer, displaced operands, other selected corners, and multiple seam pairs are outside
+this increment.
 
-**Pair producer.** Only `ExactOperandsRecord` mints this claim. Its existing preconditions require two
-undisplaced operands, identity re-expression, zero walk charge and no shared spans. Pass the scene's
-entity-origin tags and the source profiles from `resolveUnion` to that producer. Both adjacent surviving
-edges must name the very same scene entity, which must name a whole input `CircleSeg`. The result ranges
-must be strictly inside their source ranges except for their common periodic end, one ending at 1 and
-the next starting at 0 in CCW walk order, or 0 then 1 in the reverse order. Require equal source circle
-fields and the same sense, a strictly positive range on each side, and a combined sweep below one turn.
-The arrangement must certify its cut endpoints under the existing `TExact` admission; do not infer a
-cut from a residual. Check that no other source entity's infinite carrier passes through the seam point:
-evaluate line incidence and circle/arc power there over exact rationals. An unsupported source kind or
-zero incidence/power declines the certificate. This conservative check may decline an entity whose
-finite range does not reach the seam. For every cut endpoint on the two pieces, enclose its chord distance
-to the seam from below and require it greater than the existing cut displacement plus the read-end bound.
-Refuse certification on an undecided comparison. Preserve every existing Union and shared-span gate.
+Only `ExactOperandsRecord` may mint a seam certificate. Pass it the scene entity tags, source
+profiles and ordered merged chain from `resolveUnion`. The adjacent chain entries must name
+the same scene entity, from one whole input `CircleSeg`; their certified `TExact` ranges must
+have positive directed length, meet at opposite period ends (1 then 0, or 0 then 1), and have
+combined sweep strictly between zero and one turn. Require the two cut ends to be strictly
+inside that source circle's range. Equality of numeric circle fields or a small residual is not
+provenance. Require the source centre, radius and direction to match both result pieces.
 
-The source circle is exact because both operands are undisplaced and the re-expression is identity.
-The exact incidence tests prove that no other source boundary reaches the seam. The certified arrangement
-and same-entity range order select a neighborhood on each side of the same source circle, so the denoted
-Union boundary continues through that point without an operand switch or chord. The distance check keeps
-the uncertain recorded cut endpoints on their own sides. A failed certificate check changes neither the
-Union result nor its existing carrier entries; it merely leaves the later fillet's refusal in place.
+For every other source entity, evaluate the seam point's incidence with its infinite line or
+circle carrier using exact rational arithmetic; require nonzero signed line incidence or circle
+power. Decline on an unsupported carrier or equality. Enclose each cut endpoint's distance to
+the seam from below and require it exceed the sum of its existing cut-displacement and
+read-end bounds. Decline an undecided comparison. Exact operand carriers, certified scene
+arrangement and directed range order then establish that a neighbourhood of the seam belongs
+to the same source circle on both sides; the non-incidence test excludes an operand switch at
+the seam. The cut-end test keeps its uncertain endpoints away from that neighbourhood. Thus
+the denoted pieces meet at one source-circle point without a chord. Existing CR1–CR4 alone do
+not make that claim. A failed certificate leaves Union and its carrier record unchanged.
 
-The original single-tooth probe reaches `ExactOperandsRecord`: an instrumented real run recorded adjacent
-chain entries from the same scene entity, operand B outer segment 0, with ranges
-`[0.44875356880466294, 1]` and `[0, 0.051246431195337054]`. Their source is the whole circle of radius 3
-centred at `(0, 79)`. Its seam `(3, 79)` is not on any of the four other source circle carriers; their
-squared distances to their centres are 6250, 6250, 13637 and 12641, against squared radii 7396, 6400,
-9 and 9. The run then reaches the reported S6 refusal. This evidence identifies the producer and the
-exact-incidence arm; it does not establish that the proposed numerical gates or the finished fillet pass.
+**Walk and record.** Match the two selected edges against the original section first. Require
+them to map to the two outer ends of exactly one certified pair, and do not select its internal
+seam. Preserve a map from each original corner and segment index to its temporary index. Merge
+only that pair into a temporary whole `ArcSeg`, with source centre and the two original float
+walk endpoints, using `offset2d.ArcSegment` in the source walk sense. A clockwise arc stores its
+endpoints in the opposite field order: every bound below reads the ArcSeg's actual read ends,
+not its pinned fields. The temporary arc is a representation for walking and auditing; its
+rounded radius does not replace the source circle in the exact-carrier fillet convention.
 
-**Selection and directed order.** First match the public edges against the original corner walks. Reject a
-selected seam. A temporary walk replaces exactly one certified pair; retain a map from every original
-corner to its temporary corner and both original segment indexes. Map the other walks in that loop to
-their new indexes without changing their order or entries. Holes and unselected loops stay unchanged.
-Only selected loops containing the certified pair use this
-mapping. Require both carriers at every selected corner to have zero entries, so §7.3's exact-carrier
-fillet convention applies. CB0 continues to reject every other multi-segment displaced walk.
+Let `R` be the exact source radius, `R' = |ArcSeg.Start − Center|`, and
+`e = up(|R' − R|)`. Enclose the distance between each temporary arc read end and its matching
+original CircleSeg read end by `d0`, `d1`, including `WalkEndBoundAllow`, radial residual and
+all float evaluation used to construct the endpoints. Let `j0`, `j1` be the old outer junction
+entries. Set the temporary circle entry to `e`, and its two outer junction entries to
+`up(j0+d0)` and `up(j1+d1)`. Copy all other entries and their loop order. The old outer junction
+paths are chords because one side is circular; matching chord endpoints and interpolating
+proves CR3 at each replaced end. The removed seam has no denoted chord by the certificate;
+the two denoted arcs therefore concatenate to one arc on `(Center,R)`. Their original outer
+ends do not change, proving CR2 and the path correspondence independently of the old seam's
+numeric entry. Recompute `LoopH` and set temporary `SectionDelta` to the outward maximum of the
+input `SectionDelta`, every entry and every `LoopH`.
 
-Unwrap the common circle's period into increasing directed angle, using outward-rounded enclosures for
-the source range endpoints, the seam and each fillet foot's projection to the source circle. Reverse the
-coordinate for a clockwise walk. Let `[A−, A+]` and `[B−, B+]` bound the two outer end angles, and let
-`[F−, F+]`, `[G−, G+]` bound the two retained end angles: the projected float feet where selected, or
-the corresponding outer angle where unselected. For each original junction with entry `δ` and read-end
-allowance `a`, set `x = up(δ + a)` and `β(x) = up(2x/(R − x))`; refuse unless `0 ≤ x < R` and the
-resulting enclosure is finite. Include the internal seam's `x` and each outer end's `x` in the maximum
-`β`. This is Lemma H's angular slide bound on the exact source circle, not a length.
+Prove CR1 before using Lemma H: enclose the directed source angles of both outer ends, the
+seam, and their denoted endpoint slides using the original CR3 entries and read-end allowances.
+Require the directed order outer-start < seam < outer-end, with strictly positive margins, and
+require the temporary arc's sense and sweep to match that interval. Let
+`j = max(up(j0+d0), up(j1+d1))`. Require `e + j <= 2(R' − e)` and let
+`alpha = up(2(e+j)/(R'−e))`; require the enclosures at both ends to
+prove its actual directed slide is at most `alpha` and `2*alpha < min(sweep, 2*pi-sweep)`.
+Require `R' > e` and finite outward bounds throughout. These inequalities establish the
+short-way endpoint correspondence in CR1, then Lemma H establishes CR4; a finite `LoopH` alone
+is not proof of CR1. Keep the source-circle certificate separately on this temporary record;
+never manufacture it from these computed bounds. CB0 admits only this mapped pair.
 
-Require `A+ + β < F−` at a selected start, `G+ < B− − β` at a selected end, and `F+ + 2β < G−`.
-Also require the retained angular interval and both cutbacks to lie strictly below one turn, and prove
-which side of the seam each retained endpoint occupies. Refuse if any interval touches a comparison
-boundary. Admit only when the retained interval lies entirely on one side of the seam: then one source
-`CircleSeg` range represents it without a periodic wrap. If the feet straddle the seam, the current
-route continues without this rewrite. These tests cover either end alone and both ends together; they
-reject crossing or overlapping setbacks independently of S7. The original probe's existing construction
-computes feet near `(-2.79056, 77.89873)` and `(2.79056, 77.89873)`, both on the pre-seam portion;
-those readings are exploratory, not interval proofs.
+**Setbacks and output.** Construct each fillet against the original exact source carriers,
+using §7.3's float-connector convention, while using the temporary walk only for order and
+length. Unwrap the source circle in its directed sense. Enclose the two original outer angles,
+the seam and both projected float feet. Require both feet strictly inside the combined span,
+ordered start-foot < end-foot with positive margins after the original junction and read-end
+slide allowances. Require both retained feet on the same side of the seam. Use the lower bound
+`Llo = down(R * lower(outer-end-angle − outer-start-angle))` and upper bounds `c0`, `c1` on the
+two directed angular cutbacks times `R`; the float `Cutback` alone is not an upper bound. With
+`xk` the maximum of the corresponding CB5 allowance and seam read-end allowance, require
+`0 <= xk < R` and
+`up(c0 + 2*T(x0) + c1 + 2*T(x1)) < down(Llo − up(tol*max(1,Llo)))`, where
+`T(x) = up(R*x/(R−x))`. Feed the mapped walk and widened cutbacks to S6, and all unchanged
+walks to their existing checks. Run S8, S7, S9 and CB7 on every resulting loop and segment.
 
-**S6 and the remaining audits.** For the temporary walk, enclose the source's directed angular length
-`Lθ = B − A`; use `Llo = down(R · lower(Lθ))`. Let `cA`, `cB` be outward-rounded upper bounds on the
-directed angular distance from each selected original end to its projected foot, multiplied by `R`, or
-zero at an unselected end. Do not treat the existing float `CutbackA` or `CutbackB` as an upper bound.
-Let `xA` and `xB` be the larger of the existing CB5 position allowance and the seam's `x`.
-Use `T(x) = up(Rlo · x/(Rlo − x))` from CB5 and require
-`up(cA + 2T(xA) + cB + 2T(xB)) < down(Llo − up(tol·max(1,Llo)))`. The existing CB5 conditions must also
-pass on every other walk. Refuse if any radius, length or transport enclosure is unavailable. The
-directed-angle conditions above prove that the nearest offset root's projected feet lie on the retained
-run and in order; S6 alone cannot prove that fact. Build the `AuditRewrite` input from the temporary
-walk map and the unchanged walks, cutbacks and loops. Run its S6/S8/S7/S9 sequence and the existing CB7
-transfer on the resulting profile and record. Do not skip holes, untouched walks, or selected pairs.
+Emit the retained wall as `offset2d.ArcSegment` between the two float feet. Its centre is the
+source centre; its entry is the outward upper bound on `||Start−Center|−R|`, using `Start` in
+field order. The denoted wall is the source-circle arc between the §7.3 projections of the
+feet, ordered by the gate above. For each new wall/connector junction, enclose the emitted arc's
+actual read end `P`, the denoted projected foot `Q`, and the corresponding connector read ends.
+Bound the difference of their two closing chords by the maximum of the two corresponding
+endpoint distances, using matching linear parameters. Charge that bound to the junction; add
+all `closeSeams` read-end and carrier movements from §7.7, including any movement of a connector
+and its opposite read end. Apply §7.7 to every other trimmed wall, connector and changed
+junction. Keep untouched entries. Recompute `SectionDelta` from the input bound, every new
+entry and `HMax`, all upward; verify the result's CR1 short-way and Lemma H inequalities with
+the proven foot order before invoking CB7 and volume consumers. A failed enclosure declines.
 
-**Output and bound.** Emit the retained source range as a `CircleSeg` with the same exact centre, radius
-and sense. For a selected end, choose a representable parameter in the certified interval for that foot;
-enclose the exact point `P` at that parameter, the float connector foot `f`, and the source-circle
-projection `Q` of `f`. Set
-`D = up(upper(|P − f|) + upper(||f − C| − R|))`. Triangle inequality gives `|P − Q| ≤ D`, including
-parameter and trigonometric rounding. An untouched end keeps its original parameter and its original
-junction entry. For a selected end, the recorded junction is the chord `P→f` and the denoted junction is
-`Q→f`; matched linear parametrizations differ by at most `D`. Add the existing `closeSeams` read-end
-and carrier movement charges to the affected connector and junction entries under §7.7; if those charges
-cannot be stated, refuse. No snap changes a `CircleSeg`'s source circle. For an unchanged end beside a
-snapped neighbour, add the neighbour's proven end movement to its original junction entry; the two closing
-chords differ by at most that movement.
+**Adjacent intersections.** S7 and CB7 skip adjacent segments. Before accepting the result,
+check each of the four wall/connector joins, for both the recorded and denoted sections, including
+their actual closing chords. Read exact rational field coordinates and treat each circle radius
+and normalized read end as an algebraic number, not the rounded `WalkOf` point. Isolate every
+circle–circle, line–circle, chord–circle and chord–line intersection with exact algebraic sign
+and root isolation; use directed arc ranges and closed chord parameters to decide membership.
+If a chord has positive length, its interior must meet neither adjacent arc or line, and the
+wall and connector must not meet each other; each chord endpoint may meet only its own adjacent
+segment. If the chord is a point, the two adjacent segments may meet only at that point. Reject
+coincident carriers, overlap, an extra contact, an undecidable comparison, or exhausted work
+budget. Use the exact §7.3 projected foot and the exact float-constructed connector in the
+denoted check. Repeat on the post-snap recorded geometry. These finite intersection tests prove
+local simplicity, including the connector's possible second intersection; neither small residuals,
+positive centre separation, the chord displacement bound, nor CB7 establishes it. The
+experimental run has not exercised this proposed gate.
 
-The output circle carrier entry is zero: it is the source circle itself. Add, outward, the maximum of
-the removed seam entry, both seam read-end allowances and both original fragment Lemma H bounds to each
-new end's junction entry. This conservative charge keeps the removed seam's bound in the result. The
-new selected-end entries also include `D` and all applicable snap charges; unselected ends include their
-old entry. Copy unaffected entries, and use §7.7's existing formulas for the other trimmed walls and
-connectors. Recompute every junction charge whose adjacent segment or snap changed. The directed-order
-test gives a single source-circle interval between the two denoted endpoints; map the emitted range to it
-by normalized directed angle. The endpoint distances above bound its endpoint slides, and the common
-exact carrier gives CR2. Require Lemma H's two slide inequalities and finite `LoopH` for the new record;
-otherwise refuse. Set `SectionDelta` to the maximum of the input `SectionDelta`, every new entry and
-`HMax`, all rounded upward. Thus CR1–CR4 and Lemma H hold for the new walk; CB7's certified separation
-and area tests transfer the non-adjacent contact and winding checks. Existing prism build and mass-bound
-consumers use that `SectionDelta`; adjacent junctions are covered by the chord correspondence above,
-not by CB7.
+**Ownership and readers.** Bind certificates to the source Union record and its owner; clone
+with the record, and reject malformed, stale, or mismatched profile claims. `Build`, `Placed`,
+zero-displacement record synthesis, this fillet's output, clean-nesting Cut, and later pair or
+one-scene Union clear them. Do not infer a certificate from a later record. A consumer needing
+one follows its existing refusal if none is present. Test the emitted whole ArcSeg section with
+`momentinput.ReconstructProfileOnFrame` before accepting the result. It must reproduce the
+certified record exactly; otherwise decline the fillet. The experiment passed this reader; it does not
+prove arbitrary new records will. Build the prism with the new record and `SectionDelta`; retain
+existing face and vertex bounds, STEP departure checks and analytic/faceted selection. The seam
+certificate makes no independent exact-surface claim.
 
-**Lifecycle and output.** `BuildWithRecord` clones and binds the entries to its new owner. `Build`,
-`Placed`, and zero-displacement synthesized records have no certificate. This increment clears all
-certificates on a fillet result, on a clean-nesting `Cut`, and on a one-scene or later pair `Union`;
-it does not infer them from a later profile. A later operation keeps its existing refusal if it needs a
-certificate. The trimmed circle fragments already miss the later pair and one-scene admissions named
-in §4.1 and §5.3. Existing face and vertex bounds come from the rebuilt prism's carrier record and
-`SectionDelta`. STEP must retain its existing tag-departure and analytic/faceted selection rules; the
-certificate grants no exact-surface export claim.
+**Gate evidence.** First rerun the real producer → two-root Fillet → VerifyAll → profile
+reconstruction → STEP export/readback with the new gates enabled, asserting the certificate was
+minted and consumed and checking computed geometry and bounded volume. Refuse the following
+negative case at each new gate, with mutation checks where practical:
 
-**Tests.** First run a minimal real exact-pair `Union` through this producer, assert the certificate was
-minted and consumed, then fillet and tessellate with `VerifyAll`; the pre-change operation must fail.
-Assert computed geometry and bounded volume. Add a reversed circle and a changed radius/placement;
-test both selected ends, one end, overlaps, near-seam crossing, wrong source, an actual chord, absent
-and stale certificates, and endpoint-order uncertainty. Test clone, owner, zero record, placement, Cut
-and later Union lifecycle. Export the built result to STEP and read it back, asserting the bounded mesh
-geometry without claiming an analytic surface. Mutation cases must prove each provenance, ordering,
-seam-charge and CB7 guard is exercised. Keep full consumer models in the consumer repository.
+| Gate | Negative case |
+|---|---|
+| Class and selection | One selected end, a selected seam, or a displaced Union operand. |
+| Provenance and range | Equal circle fields from different entities, wrong direction, or non-`TExact` cut. |
+| Seam separation | Another carrier passes through the seam, or a cut-end bound reaches it. |
+| Temporary record and CR1 | Arc radius or endpoint movement exceeds its entry, or angle order is uncertain. |
+| Setback and output bounds | Feet overlap, straddle the seam, or an outward cutback reaches the lower length. |
+| Adjacent intersection | A float connector or closing chord intersects its retained wall again. |
+| Lifecycle | A copied stale or wrong-owner certificate, or a certificate after placement. |
+| Reconstruction and export | A changed ArcSeg range cannot be certified on reconstruction, or an export lacks a valid bound. |
+
+Also test both walk senses, changed radius and placement, genuine seam chords, absent claims,
+clean-nesting Cut and later Union, and both analytic/faceted STEP outcomes as applicable. Keep
+consumer models outside this repository. Gate acceptance of the prototype's near-tangent float
+connectors is not established until the real run exercises the exact intersection check.
 
 #### 7.3 What the result denotes
 
