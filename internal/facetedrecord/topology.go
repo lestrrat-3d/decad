@@ -74,6 +74,14 @@ func buildTopologyWithBudget(
 		retained := false
 		if analytic, ok := retainedRimCurve(chain, faces, verts, vertexBound); ok {
 			curve, retained = analytic, true
+		} else if budget == nil {
+			analytic, ok := twoPointRim(ctx, chain, plan, faces, verts, tris, facetID, vertexBound)
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if ok {
+				curve, retained = analytic, true
+			}
 		}
 		e := topobuild.NewEdge(alloc, topo.Edge{
 			Convex:          chain.Convex,
