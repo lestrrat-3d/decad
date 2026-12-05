@@ -152,6 +152,12 @@ func remove(ctx context.Context, b *Body) error {
 	if err != nil {
 		return err
 	}
+	if st != nil {
+		if err := st.BeginMutation(); err != nil {
+			return err
+		}
+		defer st.EndMutation()
+	}
 	operation := d.operation(OperationRemove, []OperationInput{{Body: b, Role: "body", Use: InputConsumed}})
 	operation.faceSuccessors = make(map[*Face]FaceHistory)
 	for _, face := range b.Faces() {
@@ -185,6 +191,23 @@ func (d *Document) commitOperationSpanIn(ctx context.Context, c *Container, kind
 
 func (d *Document) commitOperationSpanPrefixIn(ctx context.Context, c *Container, kind OperationKind,
 	inputs []OperationInput, produced *Body, prefix, span producerID, consumed ...*Body) error {
+	return d.commitOperationSpanPrefixTransformIn(ctx, c, kind, inputs, produced, prefix, span, nil, consumed...)
+}
+
+type transformPublication struct {
+	source           *Body
+	motion, composed r3.Transform
+}
+
+func (d *Document) commitOperationSpanPrefixTransformIn(ctx context.Context, c *Container, kind OperationKind,
+	inputs []OperationInput, produced *Body, prefix, span producerID, transform *transformPublication,
+	consumed ...*Body) error {
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		if transform != nil {
+			return fmt.Errorf("%w: a staged transform has no publication record", ErrUnsupported)
+		}
+		return journal.record(ctx, c, kind, inputs, produced, prefix+span, consumed)
+	}
 	if !operationHistoryInputs(ctx, inputs) {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -210,6 +233,12 @@ func (d *Document) commitOperationSpanPrefixIn(ctx context.Context, c *Container
 	if err != nil {
 		return err
 	}
+	if st != nil {
+		if err := st.BeginMutation(); err != nil {
+			return err
+		}
+		defer st.EndMutation()
+	}
 	if err := d.advanceProducer(ctx, prefix+span); err != nil {
 		return err
 	}
@@ -234,6 +263,22 @@ func (d *Document) commitOperationSpanPrefixIn(ctx context.Context, c *Container
 				d.circleBuilds = make(map[*Body]*prismrecord.CircleBuildWitness)
 			}
 			d.circleBuilds[produced] = witness
+		}
+	}
+	if transform != nil {
+		if d.circleBuilds[transform.source] != nil && d.circleBuilds[produced] != nil {
+			if d.circlePlacements == nil {
+				d.circlePlacements = make(map[*Body]*circlePlacementWitness)
+			}
+			d.circlePlacements[produced] = &circlePlacementWitness{
+				source: transform.source, placed: produced, motion: transform.motion, composed: transform.composed,
+			}
+		}
+		if exactIdentity(transform.motion) {
+			if d.identityPlacements == nil {
+				d.identityPlacements = make(map[*Body]struct{})
+			}
+			d.identityPlacements[produced] = struct{}{}
 		}
 	}
 	return nil
@@ -268,6 +313,12 @@ func (d *Document) commitOperationManyFacesIn(ctx context.Context, c *Container,
 	st, err := d.stepGate(ctx, inputs, consumed)
 	if err != nil {
 		return err
+	}
+	if st != nil {
+		if err := st.BeginMutation(); err != nil {
+			return err
+		}
+		defer st.EndMutation()
 	}
 	if err := d.advanceProducer(ctx, producerID(len(produced))); err != nil {
 		return err
@@ -427,6 +478,12 @@ func (d *Document) commitIn(ctx context.Context, c *Container, produced *Body, c
 	if err != nil {
 		return err
 	}
+	if st != nil {
+		if err := st.BeginMutation(); err != nil {
+			return err
+		}
+		defer st.EndMutation()
+	}
 	if err := d.advanceProducer(ctx, 1); err != nil {
 		return err
 	}
@@ -496,6 +553,12 @@ func (d *Document) snapshot(ctx context.Context) *documentSnapshot {
 func (d *Document) restore(s *documentSnapshot) {
 	if s.inert {
 		return
+	}
+	if s.step != nil {
+		if !s.step.step.BeginRestore() {
+			return
+		}
+		defer s.step.step.EndMutation()
 	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
@@ -624,6 +687,13 @@ func (d *Document) requireLive(b *Body) error {
 	return nil
 }
 
+func (d *Document) requireLiveIn(ctx context.Context, b *Body) error {
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		return journal.requireLive(b)
+	}
+	return d.requireLive(b)
+}
+
 // Transform returns the command that places body under the rigid motion t.
 // Do returns a new body carrying body's geometry under t and retires body
 // (core §8). body MUST NOT be nil. The zero transform is invalid and is
@@ -699,24 +769,12 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 		return nil, err
 	}
 	inputs := append([]OperationInput{{Body: body, Role: operationRoleSource, Use: InputConsumed}}, additionalInputs...)
-	if err := d.commitOperationIn(ctx, nil, kind, inputs, placed, body); err != nil {
-		return nil, err
-	}
+	var publication *transformPublication
 	if kind == OperationTransform {
-		d.n.LiveMu.Lock()
-		if d.circleBuilds[body] != nil && d.circleBuilds[placed] != nil {
-			if d.circlePlacements == nil {
-				d.circlePlacements = make(map[*Body]*circlePlacementWitness)
-			}
-			d.circlePlacements[placed] = &circlePlacementWitness{source: body, placed: placed, motion: t, composed: composed}
-		}
-		if exactIdentity(t) {
-			if d.identityPlacements == nil {
-				d.identityPlacements = make(map[*Body]struct{})
-			}
-			d.identityPlacements[placed] = struct{}{}
-		}
-		d.n.LiveMu.Unlock()
+		publication = &transformPublication{source: body, motion: t, composed: composed}
+	}
+	if err := d.commitOperationSpanPrefixTransformIn(ctx, nil, kind, inputs, placed, 0, 1, publication, body); err != nil {
+		return nil, err
 	}
 	return placed, nil
 }
@@ -921,7 +979,7 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireLiveIn(ctx, b); err != nil {
 		return nil, err
 	}
 	if !motion.IsValid() {
@@ -975,7 +1033,11 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 	// The source is depended on, not consumed: commit with no consumed inputs,
 	// so the retire rule never touches it.
 	inputs := append([]OperationInput{{Body: b, Role: operationRoleSource, Use: InputReferenced}}, additionalInputs...)
-	if err := d.commitOperationIn(ctx, d.bodyContainer(b), kind, inputs, copied); err != nil {
+	container := d.bodyContainer(b)
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		container = journal.bodyContainer(b)
+	}
+	if err := d.commitOperationIn(ctx, container, kind, inputs, copied); err != nil {
 		return nil, err
 	}
 	return copied, nil

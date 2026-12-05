@@ -129,6 +129,28 @@ func isManyUnionRefusal(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "Union of three or more bodies needs a certified")
 }
 
+// unionFoldAtomic binds the root document view to a private fold journal and
+// publishes the staged Copy and Union records after the whole fold succeeds.
+func unionFoldAtomic(ctx context.Context, bodies []*Body) (*Body, error) {
+	d := documentHandle(bodies[0].n.Doc)
+	stageCtx, journal, err := beginUnionFoldJournal(ctx, d, bodies)
+	if err != nil {
+		return nil, err
+	}
+	defer journal.ids.Close()
+	result, err := unionFold(stageCtx, bodies)
+	if identityErr := journal.ids.Err(); identityErr != nil {
+		return nil, identityErr
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := journal.publish(ctx); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
 // unionFold joins bodies two at a time, the first with the second, that result
 // with the third, and so on, each step a [Union] of two bodies with that Union's
 // routes and refusals. The whole chain is run on copies first, so a step that

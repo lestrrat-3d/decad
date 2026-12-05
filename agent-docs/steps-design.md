@@ -8,8 +8,9 @@ for every worker count and every run. The public contract is in `docs/api.md` (C
 ## What a step is
 
 A step is a `Step{Name, Build}`. `Build` receives a ctx that carries the step (`topo.WithStep`). Every decad call a
-step makes goes through that ctx, one call at a time. Commits go straight into the shared document under `LiveMu`.
-There is no journal and no finished body is rewritten. When every step has finished, `topo.Document.EndRun` sorts the
+step makes goes through that ctx, one call at a time. Commits go into the shared document under `LiveMu`; the
+many-body Union fold stages its pair operations first (prism-boolean design Part U). No finished body is rewritten.
+When every step has finished, `topo.Document.EndRun` sorts the
 live set and `Document.settleOperationsLocked` sorts the operation list into step order, then resets every
 `Operation.step` to -1 so the next run sees all of them as pre-run.
 
@@ -47,6 +48,10 @@ size differently from that build (step views below).
 - `topo.Document.MintLevel` and `MintCurve` take the id, in order, from the ctx's transient source, the ctx's step
   block, or the document counter when no run is active. During a run a mint with none of the three marks the run
   failed and returns the zero token, which always declines admission.
+- A many-body Union fold stages its trial and pair operations with a private identity journal. A step mutation
+  generation changes on a mint, producer advance or rewind, completion, and publication entry or exit. The fold
+  checks that generation and the active publication count before writing its cursors. A private mint that passes
+  a step boundary records the same sticky identity fault as an ordinary mint.
 - A producer read or mint during a run without a step ctx and without a transient source marks the run failed.
   `RunSteps` returns that fault as `ErrStepScope` even when every step succeeded. A run fault carries its own
   sentinel: scope faults `ErrStepScope`, a used-up identity block `ErrStepIdentities`.
@@ -54,9 +59,9 @@ size differently from that build (step views below).
   writers (`advanceProducer`, `MintLevel`, `MintCurve` outside a run, `EndRun`, `restore`) for writing. It is a leaf
   lock taken after `LiveMu`, so a non-step `Verify` or `IntersectionVolume` never races `EndRun`'s counter write.
   `EndRun` writes the counters inside the `LiveMu` critical section that publishes the sorted live set. A query that
-  reads the live set and then its transient seeds therefore never sees the new set with the old counters. The queries
-  (`Verify`, `VerifyMotion`, `VerifyLinkage`, `VerifyJointBox`) read the live set before `queryContext` for this
-  reason.
+  reads the live set and then its transient seeds therefore never sees the new set with the old counters. Outside a
+  staged fold, the queries (`Verify`, `VerifyMotion`, `VerifyLinkage`, `VerifyJointBox`) read the live set before
+  `queryContext` for this reason. In a staged fold they acquire the query lease before reading the private live set.
 
 ### Transient identities
 
@@ -66,6 +71,11 @@ which block 0 shares with step 0's committed ids), otherwise the document counte
 query moves no counter. `SeedsAt` reads the transient source when ctx carries one, so a nested transient document
 starts above every id the query has handed out. A transient document built by `VerifyMotion` and the query's own
 source both start at the same cursor, so their ids overlap. Nothing commits a transient id.
+
+A query nested in a staged fold takes an identity lease for its duration. The fold waits to mint or publish while
+that lease is held, so the query's transient IDs cannot coincide with a staged ID that is visible to it. A nested
+query shares its caller's lease and transient source. A direct unscoped transient source under a fold marks the
+journal failed instead of allowing it to publish.
 
 ## Document state during a run
 

@@ -415,6 +415,13 @@ func (d *Document) requireSameContainer(bodies []*Body, sketches ...*sketch.Sket
 	return nil
 }
 
+func (d *Document) requireSameContainerIn(ctx context.Context, bodies []*Body) error {
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		return journal.sameContainer(bodies)
+	}
+	return d.requireSameContainer(bodies)
+}
+
 // ContainerReport is what VerifyContainers found. Both lists are in a fixed order:
 // RootBodies in creation order and EmptyContainers in depth-first order of the tree,
 // children in creation order.

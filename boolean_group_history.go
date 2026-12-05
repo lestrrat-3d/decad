@@ -18,7 +18,7 @@ import (
 // A successful snapshot does not certify the regions or admit a Boolean route.
 // The caller owns the returned slice and must use the same budget for the
 // remaining source and output proofs. budget and group must not be nil.
-func groupUnionInputs(budget *proofbound.WorkBudget, group *Body) ([]*Body, bool, error) {
+func groupUnionInputs(ctx context.Context, budget *proofbound.WorkBudget, group *Body) ([]*Body, bool, error) {
 	if err := budget.Err(); err != nil {
 		return nil, false, err
 	}
@@ -33,9 +33,15 @@ func groupUnionInputs(budget *proofbound.WorkBudget, group *Body) ([]*Body, bool
 		return nil, false, nil
 	}
 	doc := documentHandle(group.n.Doc)
-	doc.n.LiveMu.RLock()
-	defer doc.n.LiveMu.RUnlock()
-	op := doc.producers[group]
+	var producers map[*Body]*Operation
+	if journal := unionFoldJournalOf(ctx, doc); journal != nil {
+		producers = journal.historySnapshot().producers
+	} else {
+		doc.n.LiveMu.RLock()
+		defer doc.n.LiveMu.RUnlock()
+		producers = doc.producers
+	}
+	op := producers[group]
 	if op == nil || op.kind != OperationUnion || op.doc != group.n.Doc || len(op.outputs) != 1 || op.outputs[0] != group ||
 		len(op.inputs) != len(payload.Slabs[0].Regions) {
 		return nil, false, nil
@@ -68,7 +74,7 @@ func groupUnionInputs(budget *proofbound.WorkBudget, group *Body) ([]*Body, bool
 		if _, ok := leaf.n.Payload.(prismrecord.Payload); !ok {
 			return nil, false, nil
 		}
-		producer := doc.producers[leaf]
+		producer := producers[leaf]
 		if producer == nil || producer.doc != group.n.Doc || len(producer.outputs) != 1 || producer.outputs[0] != leaf {
 			return nil, false, nil
 		}
@@ -95,8 +101,14 @@ func groupDirectPrismSource(ctx context.Context, body *Body,
 		return false, nil
 	}
 	doc := documentHandle(body.n.Doc)
-	doc.n.LiveMu.RLock()
-	defer doc.n.LiveMu.RUnlock()
+	var producers map[*Body]*Operation
+	if journal := unionFoldJournalOf(ctx, doc); journal != nil {
+		producers = journal.historySnapshot().producers
+	} else {
+		doc.n.LiveMu.RLock()
+		defer doc.n.LiveMu.RUnlock()
+		producers = doc.producers
+	}
 	current := body
 	for range 64 {
 		if err := budget.SpendWork(ctx, 16); err != nil {
@@ -110,7 +122,7 @@ func groupDirectPrismSource(ctx context.Context, body *Body,
 		if !ok || len(pp.Upstream) != 0 || !current.n.HasStrictPrismBuildSeal() {
 			return false, nil
 		}
-		op := doc.producers[current]
+		op := producers[current]
 		if op == nil || op.doc != body.n.Doc || len(op.outputs) != 1 || op.outputs[0] != current {
 			return false, nil
 		}
@@ -139,7 +151,7 @@ func groupUnionSourceSnapshot(ctx context.Context, group *Body, budget *proofbou
 	if budget == nil {
 		return nil, false, nil
 	}
-	inputs, ok, err := groupUnionInputs(budget.WorkBudget(ctx), group)
+	inputs, ok, err := groupUnionInputs(ctx, budget.WorkBudget(ctx), group)
 	if err != nil || !ok {
 		return nil, false, err
 	}

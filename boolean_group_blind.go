@@ -190,6 +190,12 @@ func commitBlindGroupCut(ctx context.Context, d *Document, target, tool, result 
 	if err != nil {
 		return err
 	}
+	if st != nil {
+		if err := st.BeginMutation(); err != nil {
+			return err
+		}
+		defer st.EndMutation()
+	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
 	if target.n.Doc != &d.n || tool.n.Doc != &d.n || result.n.Doc != &d.n ||
