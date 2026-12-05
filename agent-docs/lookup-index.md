@@ -149,8 +149,9 @@ Internal packages:
 - `radiusmemo/`: Body rotational sweep-radius keys
 - `ribplan/`: Plans `WebPath`'s ribs
 - `ringmemo/`: Bounded first-write memo that evicts its oldest key once full
-- `sectioncert/`: Private bounded-section Sketch provenance
+- `sectioncert/`: Bounded mesh-section reconstruction
 - `sectionclip/`: Exact section records for prism
+- `sectionframe/`: Exact plane-local coordinates of rational points on a frame
 - `sectionhistory/`: Exact section of a mesh Boolean result as the private-scene 2D operation of its two operands' sections of whole lines
 - `spherepath/`: Sphere path gaps
 - `statedigest/`: Canonical reflect encoder and SHA-256 of a value graph
@@ -373,13 +374,14 @@ Internal packages:
 Tessellation and export files, then examples, test kits, tooling and CI.
 
 Body, BuildWithProof, Clearance, CollapseMesh, DXF, DXFSection, DiamondLattice, ErrMalformedMesh
-ErrMeshTooLarge, FischerKochSLattice, GyroidLattice, HeldMeshIntervals, IWPLattice, Infill, InfillCommand
-LatticeKind, LatticeSpec, LidinoidLattice, MassProperties, Mesh, MeshBody, MeshClearance, MeshReduceReport
-MeshRepairReport, MeshReport, MeshSection, MeshSurface, MeshSurfaceDistance, NeoviusLattice, NewMeshBody, PNG
-PublishMeshIntervals, ReadItems, ReadOBJ, ReadSTEP, ReadSTEPAssembly, ReadSTL, ReadThreeMF, ReduceMesh
-ReduceMeshWithin, RefineMesh, RemeshMesh, RepairMesh, Resolution, STEPAssembly, STEPOccurrence, STEPProduct
-ScaleBodyMesh, ScaleMesh, SchwarzPLattice, Section, Skin, SliceExact, SolidFromMesh, SolidFromMeshCommand
-SplitPLattice, Stretch, SubDCage, SubDMesh, Surface, Tessellate, Verification, WithVerification
+ErrMeshTooLarge, FacetPrintLimitError, FacetPrintReading, FacetPrintRequest, FischerKochSLattice
+GyroidLattice, HeldMeshIntervals, IWPLattice, Infill, InfillCommand, LatticeKind, LatticeSpec, LidinoidLattice
+MassProperties, Mesh, MeshBody, MeshClearance, MeshReduceReport, MeshRepairReport, MeshReport, MeshSection
+MeshSurface, MeshSurfaceDistance, NeoviusLattice, NewMeshBody, PNG, PublishMeshIntervals, ReadItems, ReadOBJ
+ReadSTEP, ReadSTEPAssembly, ReadSTL, ReadThreeMF, ReduceMesh, ReduceMeshWithin, RefineMesh, RemeshMesh
+RepairMesh, Resolution, STEPAssembly, STEPOccurrence, STEPProduct, ScaleBodyMesh, ScaleMesh, SchwarzPLattice
+Section, Skin, SliceExact, SolidFromMesh, SolidFromMeshCommand, SplitPLattice, Stretch, SubDCage, SubDMesh
+Surface, Tessellate, Verification, WithVerification
 
 Internal packages:
 - `closedstep/`: Bridges authenticated complete-surface data to the STEP writer.
@@ -392,9 +394,10 @@ Internal packages:
 - `meshreduce/`: Vertex-clustering reduction of an indexed triangle mesh
 - `meshrefine/`: Midpoint splitting of the long edges of an indexed triangle mesh
 - `meshrepair/`: Weld
-- `meshslice/`: Cuts a triangle mesh with a plane
+- `meshslice/`: Cuts a triangle mesh into closed outlines
 - `orthoshell/`: Grid operations and mesh admission for orthogonal polyhedra
 - `outlineclear/`: Least distance between the material regions of two sets of closed plane polylines
+- `printfacet/`: Exact stored-facet print readings
 - `raster/`: Orthographic flat-shaded triangle rasterizer
 - `stepwire/`: STEP frame codec
 

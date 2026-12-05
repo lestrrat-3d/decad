@@ -46,6 +46,9 @@ import (
 // proves which operand each cell lies in, and every line junction Sketch
 // certifies exact; a gap-shifted result is refused. The
 // bounded result enters only straight solid Extrude with an independent Distance.
+// An original SolidFromMesh body also admits a plane that misses every mesh
+// vertex and cuts at most 64 loops and 2048 edges. Its rounded profiles are
+// bounded and enter only that Extrude path.
 // Other body or plane classes return [ErrUnsupported]. A nil body or context,
 // or an invalid plane, returns [ErrDegenerate]. A sheet or unsound solid returns
 // [ErrNotSolid]. See agent-docs/section-design.md.
@@ -153,6 +156,20 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 			if s, ps, ok := orthogonalSection(ctx, fp, plane); ok {
 				return s, ps, nil
 			}
+			if d := b.Document(); d != nil {
+				d.n.LiveMu.RLock()
+				op := d.producers[b]
+				d.n.LiveMu.RUnlock()
+				if op != nil && op.Kind() == OperationSolidFromMesh {
+					s, profiles, ok, err := sectioncert.MeshSection(ctx, fp.Verts, fp.Tris, plane)
+					if err != nil {
+						return nil, nil, err
+					}
+					if ok {
+						return s, profiles, nil
+					}
+				}
+			}
 			return booleanHistorySection(ctx, b, plane)
 		}
 		return sectionclip.ReconstructExactSection(ctx, profile, plane)
@@ -199,7 +216,7 @@ func booleanHistorySection(ctx context.Context, b *Body, plane r3.Frame) (*sketc
 		return nil, nil, fmt.Errorf(`%w: section needs an original certified smooth loft or an exact two-body Boolean history`,
 			ErrUnsupported)
 	}
-	op, inputs, ok := boolchain.Expandable(historyProducers{d}, &b.n)
+	op, inputs, ok := boolchain.Expandable(historySourceIn(ctx, d), &b.n)
 	if !ok || len(inputs) != 2 {
 		return nil, nil, fmt.Errorf(`%w: section needs an original certified smooth loft or an exact two-body Boolean history`,
 			ErrUnsupported)

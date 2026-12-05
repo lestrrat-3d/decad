@@ -368,6 +368,9 @@ func gapState(lhs, rhs *big.Rat, scale float64) (clr.DegState, bool) {
 	if sum := math.Sqrt(math.Abs(lf)) + math.Sqrt(math.Abs(rf)); sum > 0 && math.Abs(df)/sum <= tangentRoundoff*ulp*scale {
 		return clr.DegYes, false
 	}
+	if rhs.Sign() == 0 {
+		return clr.DegNo, false
+	}
 	rel := new(big.Rat).Quo(diff, rhs)
 	f, _ := rel.Float64()
 	if math.Abs(f) > 4*clr.ClrAngTol {

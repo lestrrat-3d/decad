@@ -301,6 +301,9 @@ func (d *Document) requireRunIdle(what string) error {
 // historyAt is the operation history as ctx sees it: the whole history outside a run, and during a run the
 // operations committed before it, plus the calling step's own inside a step.
 func (d *Document) historyAt(ctx context.Context) *OperationHistory {
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		return journal.historySnapshot()
+	}
 	d.n.LiveMu.RLock()
 	defer d.n.LiveMu.RUnlock()
 	return d.historyAtLocked(ctx)

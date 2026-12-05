@@ -9,22 +9,22 @@
 # in the lightest shard. Rebalance only from measured costs.
 #
 # Shard totals at the last measurement:
-#   shard 0:  309.24s over 212 tests
-#   shard 1:  554.93s over 209 tests
-#   shard 2:  468.28s over 217 tests
-#   shard 3:  429.16s over 212 tests
-#   shard 4:  562.36s over 213 tests
-#   shard 5:  449.16s over 212 tests
-#   shard 6:  556.57s over 214 tests
-#   shard 7:  429.39s over 212 tests
-#   shard 8:  441.85s over 216 tests
-#   shard 9:  495.86s over 212 tests
-#   shard 10:  495.14s over 215 tests
-#   shard 11:  469.23s over 216 tests
-#   shard 12:  512.38s over 209 tests
-#   shard 13:  532.76s over 210 tests
-#   shard 14:  544.40s over 213 tests
-#   shard 15:  543.84s over 215 tests
+#   shard 0:  309.20s over 212 tests
+#   shard 1:  554.89s over 209 tests
+#   shard 2:  468.24s over 217 tests
+#   shard 3:  429.17s over 212 tests
+#   shard 4:  562.32s over 213 tests
+#   shard 5:  449.13s over 212 tests
+#   shard 6:  556.53s over 214 tests
+#   shard 7:  429.34s over 212 tests
+#   shard 8:  441.83s over 216 tests
+#   shard 9:  495.82s over 212 tests
+#   shard 10:  495.12s over 215 tests
+#   shard 11:  469.19s over 216 tests
+#   shard 12:  512.36s over 209 tests
+#   shard 13:  532.72s over 210 tests
+#   shard 14:  544.33s over 213 tests
+#   shard 15:  543.79s over 220 tests
 #
 0	0.02	TestArrangeLayersKeepToTheHeightLimit
 0	0.02	TestArrangeLayersRefusals
@@ -3268,6 +3268,7 @@
 15	0.01	TestEdgeWedgeRevolveCircles
 15	0.07	TestEdgeWedgeTangentJunctionUndecided
 15	0.03	TestEmbossRingKeepsItsHole
+15	0.00	TestExactUnionOfMeshEdgeOnPrismCap
 15	0.00	TestExtrudeAuthenticatedUnionProfile
 15	0.00	TestExtrudeFreeformCollapsedControlNetRefusesR14
 15	0.02	TestExtrudeFreeformJointCarriesChainVerdict
@@ -3409,6 +3410,7 @@
 15	0.01	TestThickenPatchSides
 15	0.02	TestToFaceStopsAtAMeshSolidFace
 15	0.00	TestUnionCommandRecordsFewerThanTwoBodies
+15	0.00	TestUnionFoldCancellationKeepsInputs
 15	1.44	TestUnionHoledSharedSpanBoss
 15	2.19	TestUnionHoledSharedSpanNearEqualPillarChargesItsWidth
 15	14.58	TestUnionHubAndRadialLugsAboutTiltedAxis
@@ -3421,6 +3423,8 @@
 15	0.05	TestVerifyClearanceCancellationInsideVertexTier
 15	8.56	TestVerifyCoaxialSeparator
 15	0.02	TestVerifyCoincidentAnalyticBodiesUseStableFirstVolume
+15	0	TestSolidFromMeshLargeCrossingRefused
+15	0	TestSolidFromMeshLargeRefinedBlock
 15	0.03	TestVerifyDiagnosticsUnsupportedPairStagedContact
 15	78.82	TestVerifyHistoryTurnedFarOperand
 15	2.76	TestVerifyJointBoxLoopProjection
@@ -3433,3 +3437,4 @@
 15	0.07	TestWallConcentricRingCarriesRadiusDifferenceBound
 15	0.48	TestWallHollowSphere
 15	0.01	TestWallNarrowConeTaperZero
+15	0.00	TestSectionImportedTetrahedronEnclosesItsExtrudedVolume

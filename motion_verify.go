@@ -16,13 +16,13 @@ import (
 // VerifyJointBox share (agent-docs/linkage-check-design.md §6).
 
 // resolveMovers validates the moving set (agent-docs/linkage-check-design.md Part M §3, §8).
-func (d *Document) resolveMovers(moving []*Body) error {
+func (d *Document) resolveMovers(ctx context.Context, moving []*Body) error {
 	if len(moving) == 0 {
 		return fmt.Errorf(`%w: an empty moving set moves nothing`, ErrDegenerate)
 	}
 	seen := make(map[*Body]struct{}, len(moving))
 	for _, b := range moving {
-		if err := d.requireLive(b); err != nil {
+		if err := d.requireLiveIn(ctx, b); err != nil {
 			return err
 		}
 		if _, dup := seen[b]; dup {
@@ -43,8 +43,8 @@ func (d *Document) resolveMovers(moving []*Body) error {
 // Document.Bodies(), every body's live state and the next producer identity
 // are what they were before the call.
 //
-// Every pair result at a pose is Verify's own row or diagnostic. Between two
-// adjacent poses the interval certificate (§5.2) proves the path clear only
+// Each pose uses Verify's pair procedure or a bounded faceted-region gap.
+// Between two adjacent poses the interval certificate (§5.2) proves the path clear only
 // when every (mover, static) pair's two proven lower bounds together exceed
 // the farthest any mover point can travel across the interval; an interval it
 // cannot certify down to the resolution is IntervalUndecided and the report
@@ -62,11 +62,11 @@ func (d *Document) VerifyMotion(ctx context.Context, moving []*Body, m Motion, o
 	if d == nil {
 		return nil, fmt.Errorf(`%w: a nil document owns no model`, ErrDegenerate)
 	}
-	// The live set is read before the query's transient ids are seeded (queryContext), so the seeds exceed
-	// every id of a body the set holds even when a RunSteps call ends between the two reads.
-	live := d.n.LiveIn(ctx)
-	ctx = d.queryContext(ctx)
-	if err := d.resolveMovers(moving); err != nil {
+	ctx, live, release := d.queryContextAndLive(ctx)
+	if release != nil {
+		defer release()
+	}
+	if err := d.resolveMovers(ctx, moving); err != nil {
 		return nil, err
 	}
 	spec, err := resolveMotion(m)

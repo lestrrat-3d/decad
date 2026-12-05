@@ -9,22 +9,22 @@
 # in the lightest shard. Rebalance only from measured costs.
 #
 # Shard totals at the last measurement:
-#   shard 0:  293.59s over 27 tests
-#   shard 1:   47.91s over 30 tests
-#   shard 2:  134.56s over 22 tests
-#   shard 3:  173.67s over 27 tests
-#   shard 4:   40.47s over 26 tests
-#   shard 5:  153.67s over 27 tests
+#   shard 0:  293.61s over 27 tests
+#   shard 1:   47.90s over 30 tests
+#   shard 2:  134.55s over 22 tests
+#   shard 3:  173.68s over 27 tests
+#   shard 4:   40.49s over 26 tests
+#   shard 5:  153.69s over 27 tests
 #   shard 6:   46.26s over 25 tests
 #   shard 7:  173.44s over 27 tests
-#   shard 8:  160.98s over 23 tests
+#   shard 8:  160.99s over 23 tests
 #   shard 9:  106.97s over 27 tests
-#   shard 10:  107.70s over 24 tests
-#   shard 11:  133.61s over 23 tests
+#   shard 10:  107.71s over 24 tests
+#   shard 11:  133.60s over 23 tests
 #   shard 12:   90.45s over 29 tests
-#   shard 13:   70.07s over 28 tests
-#   shard 14:   58.44s over 25 tests
-#   shard 15:   58.99s over 23 tests
+#   shard 13:   70.06s over 28 tests
+#   shard 14:   58.45s over 25 tests
+#   shard 15:   59.00s over 40 tests
 #
 0	0.00	Example_quickstart
 0	0.00	TestAxialLoftPrismUnionRefusesVaryingSource
@@ -422,6 +422,10 @@
 15	0.01	TestCoverageTargetsRefusesAnEmptyEnumeration
 15	0.15	TestDirectLoftRuledCircleWallHasBodyNode
 15	0.00	TestExactRotationAtTinyAngleHasHiddenTranslation
+15	0.00	TestFacetPrintIndependentOracle
+15	0.00	TestFacetPrintReadingBodies
+15	0.00	TestFacetPrintReadingGates
+15	0.00	TestFacetPrintTinyRemainderEnclosure
 15	4.37	TestFlushContactChordedLoft
 15	0.03	TestLoftFacesConeTangentEndRefuses
 15	0.80	TestLoftQuarterHeldPairRealProducerGate
@@ -439,3 +443,16 @@
 15	25.16	TestSectorUnionAcceptsGeneralCertificate
 15	0.34	TestShellWindingRefusesAnInsideOutCavity
 15	0.65	TestStepCommitPathsGate
+15	0.00	TestUnionFoldJournalCancelWhileQueryHoldsView
+15	0.00	TestUnionFoldJournalCancellationAfterFirstRealPair
+15	0.00	TestUnionFoldJournalHistoryFeedsGroupContinuation
+15	0.00	TestUnionFoldJournalKeepsOtherStepPublication
+15	0.00	TestUnionFoldJournalLaterPairIdentityExhaustion
+15	0.00	TestUnionFoldJournalMatchesLegacyAndPairs
+15	0.00	TestUnionFoldJournalPrivateLiveOrder
+15	0.00	TestUnionFoldJournalPublishesHistoryIndexes
+15	0.00	TestUnionFoldJournalQuerySeesPrivateBody
+15	0.00	TestUnionFoldJournalReadersSeeWholeCommit
+15	0.00	TestUnionFoldJournalRevalidatesSources
+15	0.00	TestUnionFoldJournalSeesPendingRestore
+15	0.00	TestUnionFoldJournalStepScopes
