@@ -333,7 +333,9 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 	}
 	keyOf := newKeyOf()
 
-	cuts, err := pairCuts(ctx, ma, mb, memo, keyOf)
+	// A Cut can leave a cavity touching the target along the graze, so it
+	// retains the refusal instead of applying the contained-wedge rule.
+	cuts, err := pairCutsForOperation(ctx, ma, mb, memo, keyOf, op != OpCut)
 	if err != nil {
 		return nil, Stats{}, err
 	}
