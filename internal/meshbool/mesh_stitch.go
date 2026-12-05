@@ -208,6 +208,8 @@ func simplifyFallbackError(err error) bool {
 	return folded || errors.Is(err, decaderr.ErrBooleanFailed) || errors.Is(err, decaderr.ErrUnsupported)
 }
 
+var errRoundedBoundary = fmt.Errorf(`%w: the rounded boundary does not close`, decaderr.ErrBooleanFailed)
+
 // finishStitch is the rest of the stitch for a conformed exact mesh: the needle
 // flip, the closure audit and the rounding with its fold flips. It edits tris,
 // src and facetBound in place.
@@ -233,6 +235,13 @@ func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbet
 		edges = nil
 	}
 	out, err := roundStitched(ctx, xverts, approx, xbeta, tris, src, edges)
+	if err == errRoundedBoundary {
+		var alternate []r3.Vec
+		alternate, err = separateRoundedVertices(ctx, xverts, approx)
+		if err == nil {
+			out, err = roundStitched(ctx, xverts, alternate, xbeta, tris, src, edges)
+		}
+	}
 	// A fold the float-box search leaves is retried after exact Delaunay flips
 	// around it (mesh_fold_flip.go). The flips keep the exact surface, so the
 	// retried rounding is checked like the first.
@@ -370,9 +379,49 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 		edges.Clear()
 	}
 	if !stitchEdgesPaired(out.Tris, edges) {
-		return nil, fmt.Errorf(`%w: the rounded boundary does not close`, decaderr.ErrBooleanFailed)
+		return nil, errRoundedBoundary
 	}
 	return out, nil
+}
+
+// separateRoundedVertices retries a failed weld using unused corners of each
+// exact point's float box. All other rounded points reserve their locations.
+func separateRoundedVertices(ctx context.Context, exact []proof.Xpt, approx []r3.Vec) ([]r3.Vec, error) {
+	result := slices.Clone(approx)
+	owners := make(map[r3.Vec]int, len(approx))
+	for i, p := range approx {
+		if i%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		owners[p]++
+	}
+	changed := false
+	for i, p := range approx {
+		if i%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		if owners[p] < 2 {
+			continue
+		}
+		for _, candidate := range FloatBoxCorners(exact[i]) {
+			if owners[candidate] != 0 {
+				continue
+			}
+			result[i] = candidate
+			owners[candidate] = 1
+			owners[p]--
+			changed = true
+			break
+		}
+	}
+	if !changed {
+		return nil, errRoundedBoundary
+	}
+	return result, nil
 }
 
 // stitchEdgesPaired proves that every directed edge appears once and has its

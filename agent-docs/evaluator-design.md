@@ -1614,6 +1614,12 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     close. It is refused (`ErrUnsupported`). Every other collapse is an edge
     contraction inside a component that survives, and the two bounds above
     cover it.
+  - If rounding makes the boundary fail its directed-edge audit, the ordinary
+    stitch retries once with distinct available corners of the exact vertices'
+    float boxes. Unchanged roundings reserve their positions. The retry runs the
+    same embedding and closure audits and charges each actual displacement to
+    the vertex, area and volume bounds. If it still fails, the stitch refuses.
+    This applies to exact stitched meshes independently of their source solids.
 - **The final rounding to float64 keeps the held mesh EMBEDDED.** The exact
   stitched mesh is embedded: its operands are, and exact subdivision and
   stitching meet facets only along shared exact vertices and edges. Rounding
