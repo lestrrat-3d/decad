@@ -191,6 +191,9 @@ func (d *Document) commitOperationSpanIn(ctx context.Context, c *Container, kind
 
 func (d *Document) commitOperationSpanPrefixIn(ctx context.Context, c *Container, kind OperationKind,
 	inputs []OperationInput, produced *Body, prefix, span producerID, consumed ...*Body) error {
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		return journal.record(ctx, c, kind, inputs, produced, prefix+span, consumed)
+	}
 	if !operationHistoryInputs(ctx, inputs) {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -648,6 +651,13 @@ func (d *Document) requireLive(b *Body) error {
 	return nil
 }
 
+func (d *Document) requireLiveIn(ctx context.Context, b *Body) error {
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		return journal.requireLive(b)
+	}
+	return d.requireLive(b)
+}
+
 // Transform returns the command that places body under the rigid motion t.
 // Do returns a new body carrying body's geometry under t and retires body
 // (core §8). body MUST NOT be nil. The zero transform is invalid and is
@@ -945,7 +955,7 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireLiveIn(ctx, b); err != nil {
 		return nil, err
 	}
 	if !motion.IsValid() {
@@ -999,7 +1009,11 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 	// The source is depended on, not consumed: commit with no consumed inputs,
 	// so the retire rule never touches it.
 	inputs := append([]OperationInput{{Body: b, Role: operationRoleSource, Use: InputReferenced}}, additionalInputs...)
-	if err := d.commitOperationIn(ctx, d.bodyContainer(b), kind, inputs, copied); err != nil {
+	container := d.bodyContainer(b)
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		container = journal.containers[b]
+	}
+	if err := d.commitOperationIn(ctx, container, kind, inputs, copied); err != nil {
 		return nil, err
 	}
 	return copied, nil

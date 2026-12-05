@@ -420,7 +420,11 @@ func regroupBoolean(ctx context.Context, d *Document, op meshbool.OperationKind,
 		errors.Is(cause, context.DeadlineExceeded) || cfg.matchingFaces {
 		return nil, 0, false, nil
 	}
-	chain, ok := boolchain.Flatten(op, &a.n, &b.n, historyProducers{d})
+	var source boolchain.Source = historyProducers{d}
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		source = foldHistoryProducers{journal}
+	}
+	chain, ok := boolchain.Flatten(op, &a.n, &b.n, source)
 	if !ok {
 		return nil, 0, false, nil
 	}
@@ -457,7 +461,10 @@ func rimSplitRebuild(ctx context.Context, d *Document, op meshbool.OperationKind
 	if operand == 1 {
 		coarse = &b.n
 	}
-	src := historyProducers{d}
+	var src boolchain.Source = historyProducers{d}
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		src = foldHistoryProducers{journal}
+	}
 	if _, _, ok := boolchain.Expandable(src, coarse); !ok {
 		return nil, 0, false, nil
 	}
@@ -491,6 +498,16 @@ func (h historyProducers) BooleanProducer(n *topo.Body) (meshbool.OperationKind,
 	h.d.n.LiveMu.RLock()
 	op := h.d.producers[bodyHandle(n)]
 	h.d.n.LiveMu.RUnlock()
+	return booleanHistoryOperation(op)
+}
+
+type foldHistoryProducers struct{ journal *unionFoldJournal }
+
+func (h foldHistoryProducers) BooleanProducer(n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool) {
+	return booleanHistoryOperation(h.journal.history.producers[bodyHandle(n)])
+}
+
+func booleanHistoryOperation(op *Operation) (meshbool.OperationKind, []*topo.Body, bool) {
 	if op == nil {
 		return 0, nil, false
 	}
