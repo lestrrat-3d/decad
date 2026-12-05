@@ -51,6 +51,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `agent-docs/helix-design.md` | `Coil`: a profile screwed about an in-plane axis. |
 | `agent-docs/prism-boolean-design.md` | Analytic `Union`/`Cut`/`Intersect` over co-directional prisms, and as parts the general, regroup, continuation, stacked-prism, carrier-record, pattern and fold Boolean designs. |
 | `agent-docs/exact-position-union-design.md` | Proposed exact-line graph, multi-level Union, held embedding, reader gates, bounds and implementation sequence. |
+| `agent-docs/near-contact-cut-design.md` | Exact chained Cut over authenticated line prisms: source handoff, rational contact, output bounds and publication. |
 | `agent-docs/mirror-pattern-design.md` | Mirror and pattern entry points, the exact mirror join, the prism group. |
 | `agent-docs/tessellation-reach-design.md` | Tessellation reach for lofts, free-form prisms, revolves and cap-loop chamfers. |
 | `agent-docs/faceted-vertex-bounds-design.md` | Per-vertex displacement bounds on faceted bodies and their boolean composition. |
