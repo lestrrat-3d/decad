@@ -205,8 +205,11 @@ func union(ctx context.Context, bodies []*Body) (*Body, error) {
 	if errors.Is(err, ErrUnsupported) && isManyUnionRefusal(err) {
 		// No certified route takes the set as a whole: join the bodies two at a time,
 		// after trying the whole chain on copies (agent-docs/prism-boolean-design.md Part U).
-		if folded, ferr := unionFold(ctx, bodies); ferr == nil {
+		if folded, ferr := unionFoldAtomic(ctx, bodies); ferr == nil {
 			return folded, nil
+		} else if errors.Is(ferr, context.Canceled) || errors.Is(ferr, context.DeadlineExceeded) ||
+			errors.Is(ferr, ErrStepScope) || errors.Is(ferr, ErrStepIdentities) {
+			return nil, ferr
 		}
 	}
 	return body, err
@@ -342,13 +345,13 @@ func performBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body, 
 		return nil, fmt.Errorf(`%w: the first operand belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(a.n.Doc)
-	if err := d.requireLive(a); err != nil {
+	if err := d.requireLiveIn(ctx, a); err != nil {
 		return nil, err
 	}
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireLiveIn(ctx, b); err != nil {
 		return nil, err
 	}
-	if err := d.requireSameContainer([]*Body{a, b}); err != nil {
+	if err := d.requireSameContainerIn(ctx, []*Body{a, b}); err != nil {
 		return nil, err
 	}
 	if a == b {

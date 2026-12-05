@@ -107,7 +107,7 @@ func (skippedPairOption) verifyOption() {}
 // resolveVerifyOptions validates opts for a Verify call on d. It stays in
 // root because WithSkippedPair's bodies are root handles: their document and
 // liveness checks (Document.requireLive) read the document's live set.
-func (d *Document) resolveVerifyOptions(opts []VerifyOption) (verifyConfig, error) {
+func (d *Document) resolveVerifyOptions(ctx context.Context, opts []VerifyOption) (verifyConfig, error) {
 	encoded := make([]verifyoption.Token, 0, len(opts))
 	var skipped []verifyoption.SkippedPair
 	for _, opt := range opts {
@@ -121,10 +121,10 @@ func (d *Document) resolveVerifyOptions(opts []VerifyOption) (verifyConfig, erro
 			if value.a == value.b && value.a != nil {
 				return verifyConfig{}, fmt.Errorf("%w: a skipped pair needs two distinct bodies", ErrDegenerate)
 			}
-			if err := d.requireLive(value.a); err != nil {
+			if err := d.requireLiveIn(ctx, value.a); err != nil {
 				return verifyConfig{}, err
 			}
-			if err := d.requireLive(value.b); err != nil {
+			if err := d.requireLiveIn(ctx, value.b); err != nil {
 				return verifyConfig{}, err
 			}
 			skipped = append(skipped, verifyoption.SkippedPair{A: bodyNode(value.a), B: bodyNode(value.b)})
@@ -171,19 +171,19 @@ func (d *Document) Verify(ctx context.Context, opts ...VerifyOption) (*Report, e
 	if d == nil {
 		return nil, fmt.Errorf(`%w: a nil document owns no model`, ErrDegenerate)
 	}
-	cfg, err := d.resolveVerifyOptions(opts)
+	cfg, err := d.resolveVerifyOptions(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
-	// The live set is read before the query's transient ids are seeded (queryContext), so the seeds exceed
-	// every id of a body the set holds even when a RunSteps call ends between the two reads.
-	live := d.n.LiveIn(ctx)
-	ctx = d.queryContext(ctx)
+	ctx, live, release := d.queryContextAndLive(ctx)
+	if release != nil {
+		defer release()
+	}
 	ctx, err = d.evalContext(ctx)
 	if err != nil {
 		return nil, err
 	}
-	found, err := verifyrun.Run(ctx, verifyHooks(d), live, cfg)
+	found, err := verifyrun.Run(ctx, verifyHooks(ctx, d), live, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -192,8 +192,12 @@ func (d *Document) Verify(ctx context.Context, opts ...VerifyOption) (*Report, e
 
 // verifyHooks are the services Verify takes from the document: the verified
 // mesher, the public Booleans' operand mesher, operation history and handle allocator.
-func verifyHooks(d *Document) verifyrun.Hooks {
-	return verifyrun.Hooks{Mesher: verifyAllMesher{}, Draft: verifyAllMesher{}, Operand: pairMeshes{}, Alloc: handleAlloc{}, History: historyProducers{d}}
+func verifyHooks(ctx context.Context, d *Document) verifyrun.Hooks {
+	hooks := verifyrun.Hooks{Mesher: verifyAllMesher{}, Draft: verifyAllMesher{}, Operand: pairMeshes{}, Alloc: handleAlloc{}, History: historyProducers{d}}
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		hooks.History = foldHistoryProducers{journal}
+	}
+	return hooks
 }
 
 // verifyLift maps the node form of a verification report to the root handles.

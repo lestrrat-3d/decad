@@ -139,6 +139,11 @@ func PairCuts(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, budget *
 }
 
 func boundedPairCuts(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf func(proof.Xpt) string, budget *PairCutsBudget) (*PairCutsResult, error) {
+	return boundedPairCutsForOperation(ctx, ma, mb, memo, keyOf, budget, false)
+}
+
+func boundedPairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf func(proof.Xpt) string,
+	budget *PairCutsBudget, allowContained bool) (*PairCutsResult, error) {
 	if budget != nil && budget.replay != nil {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -150,12 +155,13 @@ func boundedPairCuts(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, k
 			return nil, err
 		}
 	}
-	return pairCutsImpl(ctx, ma, mb, memo, keyOf, budget)
+	return pairCutsImpl(ctx, ma, mb, memo, keyOf, budget, allowContained)
 }
 
 // pairCutsImpl is called only after the replay wrapper reserves its fixed
 // escaped locals and closures. The compiler may allocate those at entry.
-func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf func(proof.Xpt) string, budget *PairCutsBudget) (*PairCutsResult, error) {
+func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf func(proof.Xpt) string,
+	budget *PairCutsBudget, allowContained bool) (*PairCutsResult, error) {
 	var cutsA, cutsB map[int][]Xseg
 	var replayCutsA, replayCutsB [][]Xseg
 	if budget != nil && budget.replay != nil {
@@ -597,6 +603,10 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 		}
 		return EdgeSide(m, f, k, partnerTri)
 	}
+	var replay *proofbound.ReplayBudget
+	if budget != nil {
+		replay = budget.replay
+	}
 	for i, p := range inPlane {
 		if err := budget.SpendWork(ctx, 1); err != nil {
 			return nil, err
@@ -618,6 +628,21 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 				}
 				skipCut, grazed = true, true
 			} else if side != EdgeCrossing {
+				if allowContained && side == EdgeGraze && p.C.EdgeB < 0 {
+					contained, err := containedGraze(ctx, ma, p.I, p.C.EdgeA, mb, p.J, replay)
+					if err != nil {
+						return nil, err
+					}
+					if contained {
+						if len(grazes) < maxTouchContacts {
+							grazes, err = appendReplay(ctx, grazes, touchOf(ma, p.I, p.J), budget)
+							if err != nil {
+								return nil, err
+							}
+						}
+						continue
+					}
+				}
 				if len(grazes) < maxTouchContacts {
 					var err error
 					grazes, err = appendReplay(ctx, grazes, touchOf(ma, p.I, p.J), budget)
@@ -642,6 +667,21 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 				}
 				skipCut, grazed = true, true
 			} else if side != EdgeCrossing {
+				if allowContained && side == EdgeGraze && p.C.EdgeA < 0 {
+					contained, err := containedGraze(ctx, mb, p.J, p.C.EdgeB, ma, p.I, replay)
+					if err != nil {
+						return nil, err
+					}
+					if contained {
+						if len(grazes) < maxTouchContacts {
+							grazes, err = appendReplay(ctx, grazes, touchOf(ma, p.I, p.J), budget)
+							if err != nil {
+								return nil, err
+							}
+						}
+						continue
+					}
+				}
 				if len(grazes) < maxTouchContacts {
 					var err error
 					grazes, err = appendReplay(ctx, grazes, touchOf(ma, p.I, p.J), budget)

@@ -33,11 +33,14 @@ func (d *Document) intersectionVolume(ctx context.Context, a, b *Body) (Measurem
 	if a == nil {
 		return Measurement{}, fmt.Errorf(`%w: the first operand belongs to no document`, ErrDegenerate)
 	}
-	ctx = d.queryContext(ctx)
-	if err := d.requireLive(a); err != nil {
+	ctx, release := d.queryContext(ctx)
+	if release != nil {
+		defer release()
+	}
+	if err := d.requireLiveIn(ctx, a); err != nil {
 		return Measurement{}, err
 	}
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireLiveIn(ctx, b); err != nil {
 		return Measurement{}, err
 	}
 	if a == b {

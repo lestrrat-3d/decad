@@ -199,7 +199,7 @@ func booleanHistorySection(ctx context.Context, b *Body, plane r3.Frame) (*sketc
 		return nil, nil, fmt.Errorf(`%w: section needs an original certified smooth loft or an exact two-body Boolean history`,
 			ErrUnsupported)
 	}
-	op, inputs, ok := boolchain.Expandable(historyProducers{d}, &b.n)
+	op, inputs, ok := boolchain.Expandable(historySourceIn(ctx, d), &b.n)
 	if !ok || len(inputs) != 2 {
 		return nil, nil, fmt.Errorf(`%w: section needs an original certified smooth loft or an exact two-body Boolean history`,
 			ErrUnsupported)

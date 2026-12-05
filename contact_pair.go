@@ -137,7 +137,10 @@ type (
 // Both bodies must be non-nil, distinct, live members of d.
 func (d *Document) ContactPair(ctx context.Context, a, b *Body, poseA, poseB r3.Transform,
 	req ContactRequest) (*ContactReport, error) {
-	ctx = d.queryContext(ctx)
+	ctx, release := d.queryContext(ctx)
+	if release != nil {
+		defer release()
+	}
 	found, err := d.contactNodes(ctx, a, b, poseA, poseB, req)
 	if err != nil {
 		return nil, err
@@ -151,14 +154,17 @@ func (d *Document) ContactPair(ctx context.Context, a, b *Body, poseA, poseB r3.
 // non-nil, distinct, live members of d.
 func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, poseB r3.Transform,
 	req ContactRequest) (bool, error) {
-	ctx = d.queryContext(ctx)
+	ctx, release := d.queryContext(ctx)
+	if release != nil {
+		defer release()
+	}
 	if a == b && a != nil {
 		return false, fmt.Errorf("%w: contact requires distinct bodies", ErrDegenerate)
 	}
-	if err := d.requireLive(a); err != nil {
+	if err := d.requireLiveIn(ctx, a); err != nil {
 		return false, err
 	}
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireLiveIn(ctx, b); err != nil {
 		return false, err
 	}
 	if !a.n.Solid || a.n.Kind != topo.BodySolid || !b.n.Solid || b.n.Kind != topo.BodySolid {
@@ -196,10 +202,10 @@ func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3
 	if a == b && a != nil {
 		return nil, fmt.Errorf("%w: contact requires distinct bodies", ErrDegenerate)
 	}
-	if err := d.requireLive(a); err != nil {
+	if err := d.requireLiveIn(ctx, a); err != nil {
 		return nil, err
 	}
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireLiveIn(ctx, b); err != nil {
 		return nil, err
 	}
 	if !a.n.Solid || a.n.Kind != topo.BodySolid || !b.n.Solid || b.n.Kind != topo.BodySolid {
