@@ -6410,6 +6410,89 @@ normalized `End − Start`, a circle's `rot90` of the normalized
 `corner − Center` in the walk's sense. Chamfer feet are set back from the walked
 corner point; §7.5 charges the corner's read position.
 
+#### 7.2a Proposed proof: lateral fillet across a circle seam
+
+This section is a design awaiting review. The current implementation still refuses a setback that
+consumes a seam fragment. This increment applies to lateral `Fillet` on a displaced prism with a valid
+carrier record. It does not extend `Chamfer`, other modify routes, or generic topology coalescing.
+
+**Admission.** A selected corner may trim past a junction only when that junction carries the continuation
+certificate below. The two recorded pieces must be `CircleSeg` ranges of the same exact circle, with the
+same walk sense, adjoining at opposite ends of the period. Each piece's carrier entry must be zero. Their
+combined directed sweep must be strictly between zero and one full turn. The selected corner must not be
+the seam itself. A failed identity, range, direction, finite-bound, or ordering test keeps the existing
+refusal. Equal centres and radii, a small residual, and a small junction entry alone prove no continuation.
+
+**Certificate.** Extend the carrier record with one optional continuation entry per junction. A present
+entry claims that the two denoted segments on either side are consecutive portions of one exact circle,
+in the recorded walk sense, meeting at one point on it with no denoted junction chord. It also identifies
+the matching recorded circle and the periodic join. This is an additional producer claim; CR1–CR4 and
+their numerical entries do not imply it. The entry is bound to the profile, its segment order, and the
+owner in the same manner as the rest of the carrier record. Validate the shape and the recorded circle
+and range fields before a consumer reads it. A missing, stale, malformed or mismatched entry claims
+nothing. Clone the entries with the record, including through `BuildWithRecord`; a builder that cannot
+prove a transformed or rewritten certificate clears it. No copy infers a certificate from geometry.
+
+**Boolean producer.** In the two-operand exact-record `Union` and the one-scene `Union`, mint an entry
+only when the two adjacent output edges name the same source scene entity, that entity maps to one whole
+source `CircleSeg`, and their recorded ranges cross its 0/1 seam in the same direction. Require the
+source circle's carrier entry to be zero, identity re-expression, and the existing no-shared-span and
+arrangement gates. Require the seam to be an interior continuation of the selected boundary, not an
+arrangement crossing or an operand switch. The pair route must carry source tags and source segment
+ranges through `resolveUnion` to `ExactOperandsRecord`; output circle fields alone are insufficient.
+The one-scene route must distinguish an actual seam from a vertex in `VertexReading` before minting.
+All checks use source identity and exact range facts, not coordinate proximity. If any fact is absent,
+emit no entry and preserve today's result and refusal. The original junction displacement entry is
+unchanged.
+
+The whole source circle is continuous at its periodic seam. The same scene entity and the directed
+range facts identify the two surviving boundary pieces as its two sides. The existing arrangement and
+selection gates prove that both sides belong to the output boundary without a crossing or an operand
+switch at that seam. A zero carrier entry makes the denoted source circle the exact recorded circle.
+These facts prove the certificate; the junction bound still accounts for the recorded readings.
+
+**Walk and selection.** Resolve and match all selected edges against the original corner walks first.
+Reject a selection at a seam proposed for merging. For each selected loop, form a temporary walk over
+each certified pair, retaining both segment indices, the internal junction entry and the original outer
+endpoint bounds. Map each selected corner to the corresponding temporary-walk corner. Never change the
+body's stored topology or merge a genuine selected corner. Use the source circle's centre, radius and
+walk direction for the merged walk. Enclose its directed sweep and length from the source parameter
+ranges, including the period crossing; do not use the shortest angular difference as its length.
+This increment admits one certified seam per temporary walk. Multiple seams or ambiguous ordering retain
+the existing refusal.
+
+**Setback and audit.** Compute the fillet at the selected original corner on its recorded carriers, using
+the existing CB1–CB4 and CB6 gates. Prove each foot lies on the intended directed part of the temporary
+walk, including the side of the seam, with outward-rounded angular and distance enclosures. Refuse an
+undecided foot, a turn reaching a full period, or a setback meeting another selected corner's setback.
+For S6, compare the sum of both widened cutbacks against a lower bound on the whole directed walk length;
+retain the existing tolerance. Widen the cutbacks using CB5 and an outward-rounded allowance for every
+outer endpoint and the internal seam's junction and walk-end bounds. Never substitute the seam's small
+recorded gap for this allowance. Run S8, S7 and S9 on the rewritten profile and CB7 on its new record,
+in their existing order. An uncertain comparison refuses; none of the existing guards is relaxed.
+
+**Result record.** Emit the surviving portion of the temporary circle walk and its connector in loop
+order. Compute the emitted carrier and endpoint charges under §7.5 and §7.7 against the common source
+circle. Charge the reconstructed arc's radius and read ends, both outer junctions, and the maximum of
+the removed seam's junction entry and its constituent Lemma H bounds. Add those terms outward rather
+than treating the removed junction as exact. The new record must independently satisfy CR1–CR4 and
+Lemma H for the emitted arc, including its sweep and endpoint-slide conditions; otherwise refuse.
+Do not copy the consumed seam certificate into the result. Preserve any other certificate only where
+both segments, their range fields, their junction and the denoted continuation are unchanged; otherwise
+clear it. The existing CB7 contact and area transfer proves the rewritten section's audit against its
+denotation. Its input includes the enlarged result charges.
+
+**Regression evidence.** Test a circle crossing a second circular boundary with a selected root whose
+fillet foot crosses the circle's seam, plus the reverse direction and a different radius and placement.
+Assert the resulting analytic geometry, volume within its bound, and a `VerifyAll` tessellation. The
+seam-crossing case must fail before this change, and a smaller fillet that stays on one fragment must
+continue to pass. Test the real single-tooth producer through `Union` and `Fillet`. Add refusals for a
+missing or stale certificate, equal-looking circles without common source identity, an actual junction
+chord, a seam that is an arrangement crossing, a selected seam, overlapping setbacks and a foot whose
+side or ordering cannot be proved. Test clone, owner, profile mutation and producer/consumer wiring.
+Mutating the certificate producer, each ordering gate, the seam-bound charge, and CB7 must make a focused
+test fail. The private test repository carries these tests under `agent-docs/testing.md`.
+
 #### 7.3 What the result denotes
 
 The result denotes `S*_out`: `S*` with each selected corner replaced as follows.
