@@ -48,6 +48,7 @@ required gate until the change is tested from a trusted branch.
 
 ## Shard manifests
 
+- The race matrix has 16 shards, numbered 0 through 15.
 - ALWAYS update `.github/test-shards.txt` after adding, renaming or removing a
   root-package test, fuzz target or example. Update
   `.github/test-shards-apitest.txt` for `apitest/` tests.
