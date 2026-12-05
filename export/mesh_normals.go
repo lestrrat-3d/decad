@@ -5,12 +5,13 @@ import (
 	"sort"
 
 	"github.com/lestrrat-3d/decad"
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/r3"
 )
 
-// triangleNormals returns each triangle's unit normal. A triangle whose float cross product is too short to
-// normalise, a sliver between held vertices that differ by rounding or by a gap-shift retry, takes the normal of
-// the neighbour across its longest edge that has one. The mesh is closed, so every edge has a neighbour.
+// triangleNormals returns each triangle's unit normal. A nonzero exact cross product supplies the direction
+// when the float cross product is too small or points against the exact cross product. An exactly collinear
+// triangle takes the normal of a neighbour across its longest edge that has one.
 func triangleNormals(vertices []r3.Vec, triangles [][3]int) ([]r3.Vec, error) {
 	normals := make([]r3.Vec, len(triangles))
 	known := make([]bool, len(triangles))
@@ -19,6 +20,11 @@ func triangleNormals(vertices []r3.Vec, triangles [][3]int) ([]r3.Vec, error) {
 	for i, t := range triangles {
 		a, c, d := vertices[t[0]], vertices[t[1]], vertices[t[2]]
 		normals[i], known[i] = c.Sub(a).Cross(d.Sub(a)).Normalize()
+		origin := proof.DyVec(a)
+		cross := proof.DvCross(proof.DvSub(proof.DyVec(c), origin), proof.DvSub(proof.DyVec(d), origin))
+		if !known[i] || proof.DvDot(cross, proof.DyVec(normals[i])).Sign() <= 0 {
+			normals[i], known[i] = exactTriangleNormal(cross)
+		}
 		if !known[i] {
 			pending++
 		}
@@ -58,4 +64,21 @@ func triangleNormals(vertices []r3.Vec, triangles [][3]int) ([]r3.Vec, error) {
 		}
 	}
 	return normals, nil
+}
+
+// exactTriangleNormal scales the exact cross product before converting it to
+// floats, so even an extremely small nonzero facet keeps its own direction.
+func exactTriangleNormal(cross proof.DyV3) (r3.Vec, bool) {
+	largest := proof.DyAbs(cross[0])
+	for i := 1; i < 3; i++ {
+		if v := proof.DyAbs(cross[i]); proof.DyCmp(v, largest) > 0 {
+			largest = v
+		}
+	}
+	if largest.Sign() == 0 {
+		return r3.Vec{}, false
+	}
+	v := r3.Vec{X: proof.DyQuoFloat64(cross[0], largest), Y: proof.DyQuoFloat64(cross[1], largest),
+		Z: proof.DyQuoFloat64(cross[2], largest)}
+	return v.Normalize()
 }
