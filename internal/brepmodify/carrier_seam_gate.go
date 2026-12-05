@@ -1,6 +1,7 @@
 package brepmodify
 
 import (
+	"context"
 	"math"
 	"math/big"
 
@@ -15,7 +16,7 @@ import (
 
 // seamResultJunctions checks every junction, including both ends of each
 // re-emitted segment, using the unsnapped connector for its denoted geometry.
-func seamResultJunctions(budget *proofbound.WorkBudget, original prismrecord.Payload, seam *prismrecord.CircleSeam,
+func seamResultJunctions(ctx context.Context, budget *proofbound.WorkBudget, original prismrecord.Payload, seam *prismrecord.CircleSeam,
 	loops []survey2d.CornerLoop, blends []map[int]*offset2d.Blend, corners []map[int]*cbCorner,
 	output momentinput.Profile, moves [][]seamMove, record prismrecord.CarrierRecord) (bool, error) {
 	if len(loops) != 1 || len(blends) != 1 || len(corners) != 1 || len(output.Holes) != 0 || len(moves) != 1 {
@@ -242,13 +243,34 @@ func seamResultJunctions(budget *proofbound.WorkBudget, original prismrecord.Pay
 			return false, nil
 		}
 		delta := math.Max(record.Junction[0][(i+len(out)-1)%len(out)], record.Junction[0][i])
-		if !seamArcCR1(*recorded[i].arc, *denoted[i].arc, record.Segment[0][i], delta, 0, 0) {
+		ok := seamArcCR1(*recorded[i].arc, *denoted[i].arc, record.Segment[0][i], delta, 0, 0)
+		if hook := seamTestHookFrom(ctx); hook != nil && hook.Arc != nil {
+			hook.Arc(i, ok)
+		}
+		if !ok {
 			return false, nil
+		}
+	}
+	if hook := seamTestHookFrom(ctx); hook != nil && hook.Pair != nil {
+		for i := range recorded {
+			first, second, inject := hook.Pair(i)
+			if !inject {
+				continue
+			}
+			a, oka := seamCurveOf(first)
+			b, okb := seamCurveOf(second)
+			if !oka || !okb {
+				return false, nil
+			}
+			recorded[i], recorded[(i+1)%len(recorded)] = a, b
 		}
 	}
 	for _, curves := range [][]seamCurve{recorded, denoted} {
 		for i := range curves {
 			ok, err := seamCurvesClear(budget, curves[i], curves[(i+1)%len(curves)])
+			if hook := seamTestHookFrom(ctx); hook != nil && hook.Junction != nil {
+				hook.Junction(i, ok, err)
+			}
 			if err != nil || !ok {
 				return false, err
 			}
