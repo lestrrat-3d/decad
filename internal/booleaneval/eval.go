@@ -706,18 +706,11 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			}
 		}
 	} else if replay != nil && fixed == nil && !hasShifts {
-		// The bounded pass reads the same exactness, charged one work unit per
-		// facet (agent-docs/coplanar-contact-design.md §3.1).
-		if err := replay.SpendWork(ctx, uint64(len(bmA.Tris)+len(bmB.Tris))); err != nil {
+		// The bounded pass reads the same exactness from the metered face table.
+		if err := bmA.SetExactFacetsReplay(ctx, ma, replay); err != nil {
 			return Evaluation{}, err
 		}
-		if err := replay.ReserveRecords(ctx, uint64(len(bmA.Tris)+len(bmB.Tris))); err != nil {
-			return Evaluation{}, err
-		}
-		if err := bmA.SetExactFacets(ma); err != nil {
-			return Evaluation{}, err
-		}
-		if err := bmB.SetExactFacets(mb); err != nil {
+		if err := bmB.SetExactFacetsReplay(ctx, mb, replay); err != nil {
 			return Evaluation{}, err
 		}
 	}
