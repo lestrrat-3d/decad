@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"sync"
 	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -31,6 +32,11 @@ type Run struct {
 type Step struct {
 	run   *Run
 	index int
+	// mutationMu serializes the step's identity and lifecycle mutations with
+	// checkpoints. generation never rewinds, including on composite rollback.
+	mutationMu sync.Mutex
+	generation uint64
+	pending    uint64
 	// producer is the identity the step's next commit occupies, and
 	// producerEnd the first identity past its block.
 	producer    atomic.Int64
@@ -102,7 +108,12 @@ func (s *Step) Run() *Run { return s.run }
 func (s *Step) Done() bool { return s.done.Load() }
 
 // Finish marks the step finished: its ctx is refused from now on.
-func (s *Step) Finish() { s.done.Store(true) }
+func (s *Step) Finish() {
+	s.mutationMu.Lock()
+	defer s.mutationMu.Unlock()
+	s.bumpGenerationLocked()
+	s.done.Store(true)
+}
 
 // Exhausted reports whether the step ran past its identity block.
 func (s *Step) Exhausted() bool { return s.exhausted.Load() }
@@ -116,7 +127,13 @@ func (s *Step) ProducerNext() provenance.Producer { return s.producerNext() }
 
 // RewindProducer puts the step's producer cursor back to p, an earlier value of ProducerNext. A composite
 // operation that rolls back its own publications uses it.
-func (s *Step) RewindProducer(p provenance.Producer) { s.producer.Store(int64(p)) }
+func (s *Step) RewindProducer(p provenance.Producer) {
+	s.mutationMu.Lock()
+	defer s.mutationMu.Unlock()
+	if s.bumpGenerationLocked() {
+		s.producer.Store(int64(p))
+	}
+}
 
 // AdvanceProducer moves the step's producer cursor past the n identities an
 // operation has just occupied. It returns ErrStepIdentities, and moves
@@ -128,6 +145,11 @@ func (s *Step) RewindProducer(p provenance.Producer) { s.producer.Store(int64(p)
 // goroutine of the same step that moved it meanwhile would hand two commits one
 // identity, so that fails the run with ErrStepScope.
 func (s *Step) AdvanceProducer(n provenance.Producer) error {
+	// Read before locking so two overlapping advances still detect the
+	// producer collision that makes concurrent calls within one step invalid.
+	next := s.producer.Load()
+	s.mutationMu.Lock()
+	defer s.mutationMu.Unlock()
 	if s.done.Load() || s.run.doc.Run.Load() != s.run {
 		s.run.Fail("a step's context was used after its step finished")
 		return fmt.Errorf("%w: the step's context was used after its step finished", decaderr.ErrStepScope)
@@ -135,10 +157,15 @@ func (s *Step) AdvanceProducer(n provenance.Producer) error {
 	if s.exhausted.Load() {
 		return fmt.Errorf("%w: a level or curve mint ran past the step's block", decaderr.ErrStepIdentities)
 	}
-	next := s.producer.Load()
 	if n < 0 || int64(n) > s.producerEnd-next {
+		if !s.bumpGenerationLocked() {
+			return fmt.Errorf("%w: a step's mutation generation is exhausted", decaderr.ErrStepScope)
+		}
 		s.markExhausted()
 		return fmt.Errorf("%w: the step's producer block is used up", decaderr.ErrStepIdentities)
+	}
+	if !s.bumpGenerationLocked() {
+		return fmt.Errorf("%w: a step's mutation generation is exhausted", decaderr.ErrStepScope)
 	}
 	if !s.producer.CompareAndSwap(next, next+int64(n)) {
 		s.run.Fail("two goroutines of one step advanced its producer cursor at once")
@@ -155,7 +182,12 @@ func (s *Step) markExhausted() {
 }
 
 func (s *Step) mintLevel() (int64, bool) {
+	s.mutationMu.Lock()
+	defer s.mutationMu.Unlock()
 	if s.done.Load() {
+		return 0, false
+	}
+	if !s.bumpGenerationLocked() {
 		return 0, false
 	}
 	id := s.level.Add(1)
@@ -166,7 +198,12 @@ func (s *Step) mintLevel() (int64, bool) {
 }
 
 func (s *Step) mintCurve() (int64, bool) {
+	s.mutationMu.Lock()
+	defer s.mutationMu.Unlock()
 	if s.done.Load() {
+		return 0, false
+	}
+	if !s.bumpGenerationLocked() {
 		return 0, false
 	}
 	id := s.curve.Add(1)
@@ -185,6 +222,8 @@ func (d *Document) BeginRun(count, block int) (*Run, error) {
 	if count < 1 || block < 1 {
 		return nil, fmt.Errorf("%w: a run needs at least one step and one identity per block", decaderr.ErrDegenerate)
 	}
+	d.LiveMu.Lock()
+	defer d.LiveMu.Unlock()
 	d.CounterMu.RLock()
 	p0, l0, c0 := int64(d.NextProducer), int64(d.NextLevel), int64(d.NextCurve)
 	d.CounterMu.RUnlock()
@@ -303,6 +342,9 @@ func (d *Document) visibleToLocked(s *Step, b *Body) bool {
 // calling step's own bodies inside a step: a call never sees another step's
 // work, so its result does not depend on how far another step has got.
 func (d *Document) LiveIn(ctx context.Context) []*Body {
+	if view := liveViewOf(ctx, d); view != nil {
+		return view.LiveNodes()
+	}
 	return d.liveFor(stepOf(ctx, d))
 }
 
