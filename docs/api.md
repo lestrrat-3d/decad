@@ -709,9 +709,25 @@ midpoints, so it covers the same surface with shorter edges. `decad.SubDMesh` re
 stretches a mesh body by a separate factor along each axis about a point; a negative factor mirrors it.
 `decad.ScaleBodyMesh` does the same to a solid body, as a mesh, after tessellating it.
 
+### Mesh facet print reading
+
+`Mesh.FacetPrintReading` measures whole stored facets in a print pose with +Z up.
+The near-bed area includes facets whose vertices all lie within the requested height
+of the lowest referenced vertex. The steep area includes other downward facets
+whose squared downward normal ratio strictly exceeds the requested threshold;
+the maximum ratio also excludes near-bed facets. A sheet uses its positive side.
+The measurement bounds cover stored facets, while `MeshBound` reports positional
+displacement separately. The reading does not establish physical bed contact or
+true-body area and slope. A mesh without boundary verification is `ErrUnsupported`;
+more than 65,536 facets returns a `FacetPrintLimitError` wrapping `ErrUnsupported`.
+Invalid geometry or threshold returns `ErrDegenerate`, wrong units `ErrUnitKind`,
+nonfinite requests or unrepresentable results `ErrNotFinite`, and a negative
+height tolerance `ErrNegativeMagnitude`.
+
 ### Mesh surfaces
 
 `decad.NewMeshSurface` snapshots a tessellated `Mesh` with its proven bound.
+
 `decad.NewMeshBodySurface` snapshots a `MeshBody` with a caller-stated bound.
 Both accept open and closed meshes. `MeshSurface.Bound` and `MeshSurface.Bounds`
 return the displacement bound and corner box. `MeshSurface.Transformed` returns
