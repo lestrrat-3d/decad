@@ -231,7 +231,7 @@ func CertifyLoftQuarterSourceEnvelope(ctx context.Context, first, second *topo.B
 		first.Doc == nil || first.Doc != second.Doc {
 		return no, false, nil
 	}
-	if !first.Doc.IsLive(first) || !first.Doc.IsLive(second) {
+	if !first.Doc.IsLiveIn(ctx, first) || !first.Doc.IsLiveIn(ctx, second) {
 		return no, false, nil
 	}
 	prism, loft := first, second
