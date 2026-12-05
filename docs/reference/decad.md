@@ -115,6 +115,7 @@ Draft    prism operand, its complete wall set or a
     NeutralFrame, non-cap neutral face, operand other
     than a straight prism                                 ErrUnsupported
 Sweep         zero-twist LineTo / circular arc paths       builds
+  Helix, centered circle and tangent extensions          builds
   composite path without exact transported frames or
     certified span separation                             ErrUnsupported
   closed path                                             ErrUnsupported
@@ -625,6 +626,7 @@ package.
 - [type FilletMiter3](<#FilletMiter3>)
 - [type FullRevolution](<#FullRevolution>)
 - [type HeldTopology](<#HeldTopology>)
+- [type Helix](<#Helix>)
 - [type HistoryCoverage](<#HistoryCoverage>)
 - [type HoleCommand](<#HoleCommand>)
   - [func Hole](<#Hole>)
@@ -862,6 +864,7 @@ package.
   - [func (\*Path) End](<#Path.End>)
   - [func (\*Path) Segments](<#Path.Segments>)
   - [func (\*Path) Start](<#Path.Start>)
+  - [func (\*Path) WithTangentExtensions](<#Path.WithTangentExtensions>)
 - [type PathCount](<#PathCount>)
 - [type PathPatternCommand](<#PathPatternCommand>)
   - [func PathPattern](<#PathPattern>)
@@ -984,6 +987,7 @@ package.
 - [type SweepCause](<#SweepCause>)
 - [type SweepCommand](<#SweepCommand>)
   - [func Sweep](<#Sweep>)
+  - [func (\*SweepCommand) AttachAtPathStart](<#SweepCommand.AttachAtPathStart>)
   - [func (\*SweepCommand) Do](<#SweepCommand.Do>)
   - [func (\*SweepCommand) MitredJoins](<#SweepCommand.MitredJoins>)
   - [func (\*SweepCommand) SectionScale](<#SweepCommand.SectionScale>)
@@ -1004,6 +1008,7 @@ package.
   - [func (SweptBox) StrictlyDisjoint](<#SweptBox.StrictlyDisjoint>)
 - [type Symmetric](<#Symmetric>)
 - [type SymmetricAngle](<#SymmetricAngle>)
+- [type TangentLine](<#TangentLine>)
 - [type TessellateOption](<#TessellateOption>)
   - [func WithVerification](<#WithVerification>)
 - [type TextArc](<#TextArc>)
@@ -5568,6 +5573,19 @@ magnitude. [AngularExtent](<#AngularExtent>) only.
 
 HeldTopology records a body's lump and void counts.
 
+<a name="Helix"></a>
+### type Helix
+
+<pre>type Helix struct {
+    AxisPoint, Axis r3.Vec
+    Pitch, Turns    units.Value
+    LeftHand        <a href="https://pkg.go.dev/builtin#bool">bool</a>
+}</pre>
+
+Helix follows a constant-pitch circular helix from the preceding point.
+AxisPoint and [Axis](<#Axis>) define an oriented axis. Pitch is the positive length
+advanced per turn. Turns is a positive dimensionless amount.
+
 <a name="HistoryCoverage"></a>
 ### type HistoryCoverage
 
@@ -8446,7 +8464,7 @@ least one non-degenerate segment and copies every segment value.
 
 <pre>func (p *<a href="#Path">Path</a>) End() r3.Vec</pre>
 
-End returns the path's recorded final point.
+End returns the path's final point, rounded when the endpoint is derived.
 
 <a name="Path.Segments"></a>
 #### func (\*Path) Segments
@@ -8460,7 +8478,16 @@ Segments returns a copy of the path's ordered segment values.
 
 <pre>func (p *<a href="#Path">Path</a>) Start() r3.Vec</pre>
 
-Start returns the path's recorded initial point.
+Start returns the path's initial point, rounded for a derived tangent tip.
+
+<a name="Path.WithTangentExtensions"></a>
+#### func (\*Path) WithTangentExtensions
+
+<pre>func (p *<a href="#Path">Path</a>) WithTangentExtensions(before, after units.Value) (*<a href="#Path">Path</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+WithTangentExtensions returns a path with straight tangent extensions before
+and after its helix. A zero length omits that extension. Both inputs must
+be lengths. Calling this on an extended helix replaces its two lengths.
 
 <a name="PathCount"></a>
 ### type PathCount
@@ -10070,12 +10097,16 @@ returns it. sec is a closed [\*sketch.Profile](<https://pkg.go.dev/github.com/le
 (sheet under SurfaceResult), or an open [\*sketch.Chain](<https://pkg.go.dev/github.com/lestrrat-3d/sketch#Chain>), which sweeps
 to a sheet. Both are recorded from s; the type argument S is inferred.
 
-A profile section's path must start in the profile plane and its initial
-tangent must be exactly codirectional with the plane's positive normal.
+A line or arc path must start in the profile plane and its initial tangent
+must follow the plane's positive normal.
 Composite paths also require tangent joins, exactly representable transported
 frames, and a certified absence of unintended span contact. [Section](<#Section>) 17 of
 the Sweep design states the bounded nonzero-twist reach. Sections 3.3–3.5
 admit bounded closed-path classes.
+
+A helical path uses [SweepCommand.AttachAtPathStart](<#SweepCommand.AttachAtPathStart>) to place a centered
+circle normal to the path. One helix can have straight tangent extensions.
+[Section](<#Section>) 18 of the Sweep design states the geometric admission and bounds.
 
 A chain section is gated exactly as a chain [Extrude](<#Extrude>) gates it
 (agent-docs/surface-design.md §13.3); the seam's own sentinel wins before any path
@@ -10092,6 +10123,15 @@ seam gate and precedes every path-geometry gate (agent-docs/sweep-design.md §15
 A nil context, document, sketch, section or path returns ErrDegenerate.
 Every failure and cancellation
 leaves the document unchanged.
+
+<a name="SweepCommand.AttachAtPathStart"></a>
+#### func (\*SweepCommand) AttachAtPathStart
+
+<pre>func (c *<a href="#SweepCommand">SweepCommand</a>) AttachAtPathStart() *<a href="#SweepCommand">SweepCommand</a></pre>
+
+AttachAtPathStart places the sketch origin on the start of a helical path
+and aligns its normal with the path tangent. A helical Sweep requires this
+placement and accepts a whole circle centered on the sketch origin.
 
 <a name="SweepCommand.Do"></a>
 #### func (\*SweepCommand) Do
@@ -10284,6 +10324,16 @@ when FullLength is set. Structurally two-sided, so it carries no [Direction](<#D
 SymmetricAngle sweeps both ways from the sketch plane: A each way, or A
 total when FullLength is set. Structurally two-sided, so it carries no
 [Direction](<#Direction>).
+
+<a name="TangentLine"></a>
+### type TangentLine
+
+<pre>type TangentLine struct {
+    Length units.Value
+}</pre>
+
+TangentLine is a straight extension reported by [Path.Segments](<#Path.Segments>).
+Add one through [Path.WithTangentExtensions](<#Path.WithTangentExtensions>) to name its exact tangent.
 
 <a name="TessellateOption"></a>
 ### type TessellateOption
