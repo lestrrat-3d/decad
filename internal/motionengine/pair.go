@@ -202,10 +202,8 @@ func (r *Run) place(mp *Pose, i int, placed []*Placed) (*Placed, error) {
 	for _, ideal := range group.Ideals {
 		e, l := motionbound.PoseDeviation(composed, placement, ideal, mv.R0)
 		if faceted {
-			// The record term stays unbounded for rotation poses; the delta
-			// term also charges translations applied to the current held mesh.
-			eDelta, lDelta := motionbound.PoseDeviation(delta, r3.Identity(), ideal, mv.HeldRadius)
-			e, l = math.Max(e, eDelta), math.Max(l, lDelta)
+			// The faceted placement acts on the current solid by this delta.
+			e, l = motionbound.PoseDeviation(delta, r3.Identity(), ideal, mv.HeldRadius)
 		}
 		eta, linear = math.Max(eta, e), math.Max(linear, l)
 	}
@@ -252,6 +250,12 @@ func (r *Run) evaluatePair(mp *Pose, i, k int, a, b *Placed) error {
 	}
 	if res.Verdict == boundaryaudit.PairDisjoint || res.Verdict == boundaryaudit.PairTouching {
 		r.recordGap(mp, i, k, res, a.eta, etaB)
+		return nil
+	}
+	if gap, ok, err := r.facetedGap(i, k, a.Body, target); err != nil {
+		return err
+	} else if ok {
+		r.recordGap(mp, i, k, gap, a.eta, etaB)
 		return nil
 	}
 	declared := r.Pairs[i][k].Declared
@@ -620,6 +624,9 @@ func (r *Run) PathClearance(poses []*Pose, lowest *vocab.Measurement, scope stri
 		Observed: &obs,
 		Required: reading.Tolerance.Limit,
 		Message:  fmt.Sprintf("the %s gap reading's bound %s is beyond the relative tolerance", scope, gap.Bound),
+	}
+	if scope == "whole-path" {
+		diag.Message += "; a finer motion resolution may tighten this reading"
 	}
 	return reading, diag
 }
