@@ -37,8 +37,11 @@ func (d *Document) SweptBox(ctx context.Context, b *Body, path PairPath) (SweptB
 	if d == nil || ctx == nil {
 		return SweptBox{}, fmt.Errorf("%w: nil document or context", ErrDegenerate)
 	}
-	ctx = d.queryContext(ctx)
-	if err := d.requireLive(b); err != nil {
+	ctx, release := d.queryContext(ctx)
+	if release != nil {
+		defer release()
+	}
+	if err := d.requireLiveIn(ctx, b); err != nil {
 		return SweptBox{}, err
 	}
 	p, err := sweeppath.Validate(path)

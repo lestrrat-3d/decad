@@ -31,7 +31,7 @@ func pairedCutSources(ctx context.Context, d *Document, target, tool *Body) (pai
 	if _, suppressed := ctx.Value(operationHistorySuppressedKey{}).(*operationHistoryCapture); suppressed {
 		return pairedCutAncestry{}, false
 	}
-	if d.requireLive(target) != nil || d.requireLive(tool) != nil || target == tool {
+	if d.requireLiveIn(ctx, target) != nil || d.requireLiveIn(ctx, tool) != nil || target == tool {
 		return pairedCutAncestry{}, false
 	}
 	return pairedCutSnapshot(d.historyAt(ctx), target, tool)
@@ -88,6 +88,12 @@ func commitPairedCut(ctx context.Context, d *Document, target, tool, body *Body,
 	if err != nil {
 		return err
 	}
+	if st != nil {
+		if err := st.BeginMutation(); err != nil {
+			return err
+		}
+		defer st.EndMutation()
+	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -128,8 +134,14 @@ func withJoinedLoftSource(ctx context.Context, d *Document, tool *Body) context.
 	if _, ok := tool.n.Payload.(facetedrecord.Payload); !ok {
 		return ctx
 	}
-	d.n.LiveMu.RLock()
-	op := d.producers[tool]
+	var op *Operation
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		op = journal.historySnapshot().producers[tool]
+	} else {
+		d.n.LiveMu.RLock()
+		op = d.producers[tool]
+		d.n.LiveMu.RUnlock()
+	}
 	isUnion := false
 	if op != nil && op.kind == OperationUnion && len(op.inputs) == 2 && op.inputs[0].Body != nil && op.inputs[1].Body != nil {
 		_, firstLoft := op.inputs[0].Body.n.Payload.(loftrecord.Payload)
@@ -138,7 +150,6 @@ func withJoinedLoftSource(ctx context.Context, d *Document, tool *Body) context.
 		_, secondPrism := op.inputs[1].Body.n.Payload.(prismrecord.Payload)
 		isUnion = firstLoft && secondPrism || secondLoft && firstPrism
 	}
-	d.n.LiveMu.RUnlock()
 	if !isUnion {
 		return ctx
 	}
@@ -234,6 +245,12 @@ func commitLoftContinuation(ctx context.Context, d *Document, target, tool, body
 	st, err := d.stepGate(ctx, inputs, []*Body{target, tool})
 	if err != nil {
 		return err
+	}
+	if st != nil {
+		if err := st.BeginMutation(); err != nil {
+			return err
+		}
+		defer st.EndMutation()
 	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
@@ -408,7 +425,11 @@ func regroupBoolean(ctx context.Context, d *Document, op meshbool.OperationKind,
 		errors.Is(cause, context.DeadlineExceeded) || cfg.matchingFaces {
 		return nil, 0, false, nil
 	}
-	chain, ok := boolchain.Flatten(op, &a.n, &b.n, historyProducers{d})
+	var source boolchain.Source = historyProducers{d}
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		source = foldHistoryProducers{journal}
+	}
+	chain, ok := boolchain.Flatten(op, &a.n, &b.n, source)
 	if !ok {
 		return nil, 0, false, nil
 	}
@@ -445,7 +466,10 @@ func rimSplitRebuild(ctx context.Context, d *Document, op meshbool.OperationKind
 	if operand == 1 {
 		coarse = &b.n
 	}
-	src := historyProducers{d}
+	var src boolchain.Source = historyProducers{d}
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		src = foldHistoryProducers{journal}
+	}
 	if _, _, ok := boolchain.Expandable(src, coarse); !ok {
 		return nil, 0, false, nil
 	}
@@ -479,6 +503,31 @@ func (h historyProducers) BooleanProducer(n *topo.Body) (meshbool.OperationKind,
 	h.d.n.LiveMu.RLock()
 	op := h.d.producers[bodyHandle(n)]
 	h.d.n.LiveMu.RUnlock()
+	return booleanHistoryOperation(op)
+}
+
+type foldHistoryProducers struct{ journal *unionFoldJournal }
+
+// historySourceIn supplies the root-owned operation records for boolchain's view.
+func historySourceIn(ctx context.Context, d *Document) boolchain.Source {
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		return foldHistoryProducers{journal}
+	}
+	return historyProducers{d}
+}
+
+func (h foldHistoryProducers) BooleanProducer(n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool) {
+	body := bodyHandle(n)
+	h.journal.historyMu.Lock()
+	defer h.journal.historyMu.Unlock()
+	op := h.journal.history.producers[body]
+	if _, staged := h.journal.staged[body]; !staged {
+		h.journal.readProducers[body] = op
+	}
+	return booleanHistoryOperation(op)
+}
+
+func booleanHistoryOperation(op *Operation) (meshbool.OperationKind, []*topo.Body, bool) {
 	if op == nil {
 		return 0, nil, false
 	}
