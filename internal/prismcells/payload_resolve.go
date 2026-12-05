@@ -102,6 +102,11 @@ func ResolveAndBuildUnion(ctx context.Context, budget *proofbound.WorkBudget, pa
 			return prismrecord.Payload{}, false, err
 		}
 		if ok {
+			seam, err := certifyCircleSeam(budget, chain, merged, pa.Profile, pb.Profile, sceneDelta.origins, cr)
+			if err != nil {
+				return prismrecord.Payload{}, false, err
+			}
+			cr.Seam = seam
 			// CR4: the displacement is at least every loop's Lemma H bound, and
 			// a trimmed arc's is twice its larger junction entry.
 			if raised := max(result.SectionDelta, cr.HMax()); !proofbound.IsNonFinite(raised) {

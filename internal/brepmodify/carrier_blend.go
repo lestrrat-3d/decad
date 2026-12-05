@@ -118,6 +118,29 @@ func walkEntries(cr prismrecord.CarrierRecord, li int, w survey2d.SideWalk, nseg
 func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Payload, cr prismrecord.CarrierRecord,
 	sel string, edges []*topo.Edge, size float64, fillet bool) (Result, bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
+	original, originalRecord := pp, cr
+	seam := cr.Seam
+	seamRoute := false
+	if fillet && seam != nil {
+		// A certificate adds a route; it must not intercept a blend the
+		// original carrier route can already prove without merging the seam.
+		legacy := cr.Clone()
+		legacy.Seam = nil
+		result, matched, err := CarrierLateralBlend(ctx, env, pp, legacy, sel, edges, size, fillet)
+		if err == nil && matched {
+			return result, true, nil
+		}
+		if err != nil && !errors.Is(err, decaderr.ErrUnsupported) {
+			return Result{}, matched, err
+		}
+		prepared, record, ok, err := prepareCarrierSeam(budget, pp, cr, edges)
+		if err != nil {
+			return Result{}, true, err
+		}
+		if ok {
+			pp, cr, seamRoute = prepared, record, true
+		}
+	}
 	loops, err := offset2d.ProfileCornerLoopsBudget(budget, pp.Profile)
 	if err != nil {
 		return Result{}, true, err
@@ -179,9 +202,21 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 			epsB, _, _, _ := walkEntries(cr, li, c.leave, nseg)
 			c.deltaJ = endJ
 			c.aJ = math.Max(proofbound.WalkEndBoundAllow(c.arrive.EndBound), proofbound.WalkEndBoundAllow(c.leave.StartBound))
+			if seamRoute {
+				arriving := sections[li].Segments[c.arrive.Segs[len(c.arrive.Segs)-1]]
+				leaving := sections[li].Segments[c.leave.Segs[0]]
+				c.aJ = math.Max(proofbound.WalkEndBoundAllow(boundarywalk.DenotedEndBound(arriving, c.arrive.SegmentWalk)),
+					proofbound.WalkEndBoundAllow(boundarywalk.DenotedStartBound(leaving, c.leave.SegmentWalk)))
+			}
 			var okA, okB bool
 			c.a, okA = newCBCarrier(sections[li].Segments[c.arrive.Segs[len(c.arrive.Segs)-1]], c.arrive, epsA)
 			c.b, okB = newCBCarrier(sections[li].Segments[c.leave.Segs[0]], c.leave, epsB)
+			if seamRoute && li == 0 && c.arrive.Segs[len(c.arrive.Segs)-1] == seam.First {
+				c.a, okA = newCBCarrier(seam.Source, c.arrive, 0)
+			}
+			if seamRoute && li == 0 && c.leave.Segs[0] == seam.First {
+				c.b, okB = newCBCarrier(seam.Source, c.leave, 0)
+			}
 			if !okA || !okB {
 				return fail(cbRefusal("CB0", c.where(), `a carrier at the corner is not a finite line or circle, or a displaced circle has a radius below twice its displacement`))
 			}
@@ -191,6 +226,9 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 			}
 			blendAt[li][ci] = blend
 		}
+	}
+	if seamRoute && !checkSeamSetbacks(seam, original, originalRecord, loops, blendAt, corners) {
+		return fail(cbRefusal("CB5", "", `the certified circle seam's directed feet or setbacks cannot be proven in order`))
 	}
 	widened, err := carrierWiden(cr, sections, loops, blendAt, corners)
 	if err != nil {
@@ -220,10 +258,42 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 	for li := range blendAt {
 		rewritten[li] = len(blendAt[li]) > 0
 	}
+	var hook *SeamTestHook
+	if seamRoute {
+		hook = seamTestHookFrom(ctx)
+		if hook != nil && hook.Snap != nil {
+			hook.Snap(&profile)
+		}
+	}
 	profile, seams := closeSeams(profile, rewritten)
+	if hook != nil && hook.Rewrite != nil {
+		hook.Rewrite(&profile)
+	}
 	record, err := carrierRewriteRecord(cr, sections, loops, blendAt, corners, profile, seams)
 	if err != nil {
 		return fail(err)
+	}
+	if seamRoute {
+		if hook != nil && hook.Record != nil {
+			hook.Record(&record)
+		}
+		ok, err := seamResultJunctions(hook, budget, original, seam, loops, blendAt, corners, profile, seams, record)
+		if err != nil {
+			return Result{}, true, err
+		}
+		if !ok {
+			return fail(cbRefusal("CB7", "", `the circle seam rewrite has an unproved arc correspondence or adjacent junction`))
+		}
+		if err := seamReconstruction(ctx, profile, pp); err != nil {
+			return Result{}, true, err
+		}
+	}
+	record, err = carrierFinishRecord(record)
+	if err != nil {
+		return fail(err)
+	}
+	if seamRoute {
+		record.SectionDelta = math.Max(record.SectionDelta, originalRecord.SectionDelta)
 	}
 	if err := carrierAuditTransfer(budget, record); err != nil {
 		return fail(err)

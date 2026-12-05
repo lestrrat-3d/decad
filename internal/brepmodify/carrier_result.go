@@ -196,6 +196,11 @@ func carrierRewriteRecord(cr prismrecord.CarrierRecord, sections []sectionrecord
 			}
 		}
 	}
+	return out, nil
+}
+
+// carrierFinishRecord applies Lemma H after the caller has established CR1.
+func carrierFinishRecord(out prismrecord.CarrierRecord) (prismrecord.CarrierRecord, error) {
 	h := out.HMax()
 	if proofbound.IsNonFinite(h) {
 		return prismrecord.CarrierRecord{}, cbRefusal("CB7", "", `an arc of the rewritten section fails Lemma H's condition, so its denoted section cannot be matched to it`)

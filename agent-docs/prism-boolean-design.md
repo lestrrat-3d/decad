@@ -6410,6 +6410,179 @@ normalized `End − Start`, a circle's `rot90` of the normalized
 `corner − Center` in the walk's sense. Chamfer feet are set back from the walked
 corner point; §7.5 charges the corner's read position.
 
+#### 7.2a Two-root fillet across a circle seam
+
+The lateral carrier route supports a two-root fillet across one certified circle seam.
+An undecidable gate declines this route with `ErrUnsupported`.
+
+**Class and producer.** Admit only a hole-free, exact-operand two-body Union followed by a
+lateral Fillet selecting exactly the two ends of one circle-seam walk. Both Union inputs have
+zero displacement; their re-expression is identity; walk charge and shared spans are zero.
+All carriers in the selected loop have zero entries. Its untouched junction entries are zero,
+and each walk holds exactly one recorded segment. The seam pair must not cross the record's
+array end. Preserve all existing Union,
+selection, CB1–CB7 and S6–S9 gates except CB0's single certified-pair exception below.
+Chamfer, displaced operands, other selected corners, and multiple seam pairs are outside
+this increment. This route also declines clockwise seam pairs. Its hole-free Union producer
+returns a miss when given a clockwise whole-circle outer loop in the focused regression; no
+clockwise producer-to-Fillet case has been established. The directed-angle helpers still test
+both senses, but do not by themselves establish that whole route.
+
+Only `ExactOperandsRecord` may mint a seam certificate. Pass it the scene entity tags, source
+profiles and ordered merged chain from the same `resolveUnion` call. Mint only when the output
+`SectionDelta` is nonzero: zero-displacement synthesis drops stored certificates. The adjacent
+chain entries must name
+the same scene entity, from one whole input `CircleSeg`; their certified `TExact` ranges must
+have positive directed length, meet at opposite period ends (1 then 0), and have
+combined sweep strictly between zero and one turn. Require the two cut ends to be strictly
+inside that source circle's range. Equality of numeric circle fields or a small residual is not
+provenance. Require the source centre, radius and direction to match both result pieces.
+
+For every other source entity, evaluate the seam point's incidence with its infinite line or
+circle carrier using exact rational arithmetic; require nonzero signed line incidence or circle
+power. Decline on an unsupported carrier or equality. Enclose each cut endpoint's distance to
+the seam from below and require it exceed the sum of its existing cut-displacement and
+read-end bounds. Decline an undecided comparison. Exact operand carriers, certified scene
+arrangement and directed range order then establish that a neighbourhood of the seam belongs
+to the same source circle on both sides; the non-incidence test excludes an operand switch at
+the seam. The cut-end test keeps its uncertain endpoints away from that neighbourhood. Thus
+the denoted pieces meet at one source-circle point without a chord. Existing CR1–CR4 alone do
+not make that claim. A failed certificate leaves Union and its carrier record unchanged.
+
+**Walk and record.** Match the two selected edges against the original section first. Require
+them to map to the two outer ends of exactly one certified pair, and do not select its internal
+seam. First try the unchanged carrier route with the certificate removed; when its existing
+checks prove the fillet, return that result. This preserves fillets whose separate circle pieces
+already have enough room for their setbacks. Only a miss or `ErrUnsupported` reaches the new
+route; other errors remain errors. Preserve a map from each original corner and segment index
+to its temporary index. Merge
+only that pair into a temporary whole `ArcSeg`, with source centre and the two original float
+walk endpoints, using `offset2d.ArcSegment` in the source walk sense. A clockwise arc stores its
+endpoints in the opposite field order: every bound below reads the ArcSeg's actual read ends,
+not its pinned fields. The temporary arc is a representation for walking and auditing; its
+rounded radius does not replace the source circle in the exact-carrier fillet convention.
+
+Let `R` be the exact source radius, `R' = |ArcSeg.Start − Center|`, and
+`e = up(|R' − R|)`. Enclose the distance between each temporary arc read end and its matching
+original CircleSeg read end by `d0`, `d1`, including `WalkEndBoundAllow`, radial residual and
+all float evaluation used to construct the endpoints. Let `j0`, `j1` be the old outer junction
+entries. Set the temporary circle entry to `e`, and its two outer junction entries to
+`up(j0+d0)` and `up(j1+d1)`. Copy all other entries and their loop order. The old outer junction
+paths are chords because one side is circular; matching chord endpoints and interpolating
+proves CR3 at each replaced end. The removed seam has no denoted chord by the certificate;
+the two denoted arcs therefore concatenate to one arc on `(Center,R)`. Their original outer
+ends do not change, proving CR2 and the path correspondence independently of the old seam's
+numeric entry. Recompute `LoopH` and set temporary `SectionDelta` to the outward maximum of the
+input `SectionDelta`, every entry and every `LoopH`.
+
+Prove CR1 before using Lemma H: enclose the directed source angles of both outer ends, the
+seam, and their denoted endpoint slides using the original CR3 entries and read-end allowances.
+Require the directed order outer-start < seam < outer-end, with strictly positive margins, and
+require the temporary arc's sense and sweep to match that interval. Let
+`j = max(up(j0+d0), up(j1+d1))`. Require `e + j <= 2(R' − e)` and let
+`alpha = up(2(e+j)/(R'−e))`; require the enclosures at both ends to
+prove its actual directed slide is at most `alpha` and `2*alpha < min(sweep, 2*pi-sweep)`.
+Require `R' > e` and finite outward bounds throughout. These inequalities establish the
+short-way endpoint correspondence in CR1, then Lemma H establishes CR4; a finite `LoopH` alone
+is not proof of CR1. Keep the source-circle certificate separately on this temporary record;
+never manufacture it from these computed bounds. CB0 admits only this mapped pair.
+
+The implementation bounds each source end's angular uncertainty by `2*x/(R-x)`, with
+`x` the old outer-junction entry plus that circle end's read allowance. It compares each
+temporary endpoint bearing with the held source bearing, adding this uncertainty before
+comparing with `alpha`. It encloses both directed sweeps and requires their difference,
+widened by both uncertainties, to stay within `2*alpha`. Together with the strict source
+start–seam–end order this excludes an extra turn. An undecided bearing or sweep refuses.
+
+**Setbacks and output.** Construct each fillet against the original exact source carriers,
+using §7.3's float-connector convention, while using the temporary walk only for order and
+length. Supply original zero-entry carriers to the fillet overrides and CB decisions even when
+the temporary ArcSeg's carrier entry is nonzero. Unwrap the source circle in its directed sense.
+Enclose the two original outer angles,
+the seam and both projected float feet. Require both feet strictly inside the combined span,
+ordered start-foot < end-foot with positive margins after the original junction and read-end
+slide allowances. Require both retained feet on the same side of the seam. Use the lower bound
+`Llo = down(R * lower(outer-end-angle − outer-start-angle))` and upper bounds `c0`, `c1` on the
+two directed angular cutbacks times `R`; the float `Cutback` alone is not an upper bound. With
+`xk` the maximum of the corresponding CB5 allowance and seam read-end allowance, require
+`0 <= xk < R` and
+`up(c0 + 2*T(x0) + c1 + 2*T(x1)) < down(Llo − up(tol*max(1,Llo)))`, where
+`T(x) = up(R*x/(R−x))`. Feed the mapped walk and widened cutbacks to S6, and all unchanged
+walks to their existing checks. Run S8, S7, S9 and CB7 on every resulting loop and segment.
+
+Emit the retained wall as `offset2d.ArcSegment` between the two float feet. Its centre is the
+source centre; its entry is the outward upper bound on `||Start−Center|−R|`, using `Start` in
+field order. The denoted wall is the source-circle arc between the §7.3 projections of the
+feet, ordered by the gate above. For each new wall/connector junction, enclose the emitted arc's
+actual read end `P`, the denoted projected foot `Q`, and the corresponding connector read ends.
+Bound the difference of their two closing chords by the maximum of the two corresponding
+endpoint distances, using matching linear parameters. Charge that bound to the junction; add
+all `closeSeams` read-end and carrier movements from §7.7, including any movement of a connector
+and its opposite read end. Apply §7.7 to every other trimmed wall, connector and changed
+junction. Keep untouched entries. Recompute `SectionDelta` from the input bound, every new
+entry and `HMax`, all upward; verify the result's CR1 short-way and Lemma H inequalities with
+the proven foot order before invoking CB7 and volume consumers. A failed enclosure declines.
+For each emitted arc, compare its rational endpoint bearings with those of the denoted arc,
+including the pre-snap connector and exact projected feet. Require each short angular slide
+at most `alpha`, both directed sweeps within `2*alpha`, and the same walk sense. A zero-entry
+arc may use identity only when its carriers and endpoint fields agree and its sweep is valid.
+
+**Adjacent intersections.** S7 and CB7 skip adjacent segments. Before accepting the result,
+check every junction in both the recorded and denoted sections, including their actual closing
+chords. This includes both ends of every re-emitted or snapped segment. Read exact rational
+field coordinates and treat each circle radius and normalized read end as an algebraic number,
+not the rounded `WalkOf` point. Isolate every
+circle–circle, line–circle, chord–circle and chord–line intersection with exact algebraic sign
+and root isolation; use directed arc ranges and closed chord parameters to decide membership.
+This Decad-side check reads algebraic junction endpoints that cannot be supplied to Sketch as
+exact float coordinates; `r3` float vectors cannot represent those endpoints either.
+If a chord has positive length, its interior must meet neither adjacent arc or line, and the
+wall and connector must not meet each other; each chord endpoint may meet only its own adjacent
+segment. If the chord is a point, the two adjacent segments may meet only at that point. Reject
+coincident carriers, overlap, an extra contact, an undecidable comparison, or exhausted work
+budget. Use the exact §7.3 projected foot and the exact float-constructed connector in the
+denoted check. Repeat on the post-snap recorded geometry. These finite intersection tests prove
+local simplicity, including the connector's possible second intersection; neither small residuals,
+positive centre separation, the chord displacement bound, nor CB7 establishes it.
+For two lines the evaluator may close through the exact intersection of their supporting
+lines. The gate conservatively checks both that corner path and the straight chord: it
+requires the support intersection to be at or beyond the first line's end and at or before
+the second line's start. It refuses otherwise even when the evaluator would choose the chord.
+
+**Ownership and readers.** Bind certificates to the source Union record and its owner; clone
+with the record, and reject malformed, stale, or mismatched profile claims. `Build`, `Placed`,
+zero-displacement record synthesis, this fillet's output, clean-nesting Cut, and later pair or
+one-scene Union clear them. Do not infer a certificate from a later record. A consumer needing
+one follows its existing refusal if none is present. Test the emitted whole ArcSeg section with
+`momentinput.ReconstructProfileOnFrame` before accepting the result. It must reproduce the
+certified record exactly; otherwise decline the fillet. Build the prism with the new record and
+`SectionDelta`; retain
+existing face and vertex bounds, STEP departure checks and analytic/faceted selection. The seam
+certificate makes no independent exact-surface claim.
+
+**Gate evidence.** First rerun the real producer → two-root Fillet → VerifyAll → profile
+reconstruction → STEP export/readback with the new gates enabled, asserting the certificate was
+minted and consumed and checking computed geometry and bounded volume. Refuse the following
+negative case at each new gate, with mutation checks where practical:
+
+| Gate | Negative case |
+|---|---|
+| Class and selection | One selected end, a selected seam, or a displaced Union operand. |
+| Provenance and range | Equal circle fields from different entities, wrong direction, or non-`TExact` cut. |
+| Seam separation | Another carrier passes through the seam, or a cut-end bound reaches it. |
+| Temporary record and CR1 | Arc radius or endpoint movement exceeds its entry, or angle order is uncertain. |
+| Setback and output bounds | Feet overlap, straddle the seam, or an outward cutback reaches the lower length. |
+| Adjacent intersection | A connector crosses its retained wall, or a snap away from the fillet changes an arc's radius and makes its opposite junction cross. |
+| Lifecycle | A copied stale or wrong-owner certificate, or a certificate after placement. |
+| Reconstruction and export | A changed ArcSeg range cannot be certified on reconstruction, or an export lacks a valid bound. |
+
+Also test a moved line, a proven unchanged junction, both walk senses in the angle helpers,
+clockwise-pair refusal at the producer, changed radius and
+placement, genuine seam chords, absent claims, clean-nesting Cut and later Union, and both
+analytic/faceted STEP outcomes as applicable. Test that zero `SectionDelta` mints no usable
+certificate, and that a nonzero certificate reaches the fillet. Demonstrate the input class with
+an independent small geometry. Keep consumer models outside this repository.
+
 #### 7.3 What the result denotes
 
 The result denotes `S*_out`: `S*` with each selected corner replaced as follows.
