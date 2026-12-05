@@ -3513,12 +3513,24 @@ of interference §3 over every (placed mover, static) pair. Three rules make it 
   it, and the pose is such an op.
 
 For a faceted mover, the transient placement applies the float delta
-`Δ = P0⁻¹ then C_k` to its current true solid. Its `η_k` is the larger of the
-record term above and `‖B(Δ) − B(T*)‖_F·ρ_h + |t(Δ) − (c − B(T*)·c + t*)|`,
+`Δ = P0⁻¹ then C_k` to its current true solid. Its `η_k` is
+`‖B(Δ) − B(T*)‖_F·ρ_h + |t(Δ) − (c − B(T*)·c + t*)|`,
 where `ρ_h` is the held vertices' largest L1 distance from the origin plus
-`MeshBound`. The linear factor used for the swept-volume transfer is enlarged
-by the same maximum. A non-translation pose on a faceted mover still has an
-unbounded record term and cannot transfer a collision through `η_k`.
+`MeshBound`. The held-solid delta term alone bounds the faceted placement; its
+linear factor bounds the swept-volume transfer.
+
+For two faceted solids whose original held meshes have zero boundary bound,
+the motion check may measure the closed held regions at each float pose with
+`pointquery.MeshClearance`. A positive held-region gap widened by the placed
+mesh bounds and by both pose deviations proves a gap at the ideal pose. Each
+zero-bound source solid is the region of its held mesh, and the placed true
+solid is its exact affine image. The vertex-wise straight interpolation from
+that image to its held mesh remains within the placement bound. If the widened
+gap is positive, neither boundary crosses the other during that interpolation,
+so the disjoint held regions prove disjoint true regions, including for
+multiple shells and containment. A zero gap or an unavailable mesh proof falls
+back to the existing pair procedure. The interval certificate then consumes
+the pose gaps and its existing travel bound.
 
 **A `Between`'s ideal path is the exact screw of the READ parameters, applied after `From`.** `rel.Screw()`
 returns float values for `Axis`, `Point`, `Angle` and `Slide`; the ideal path takes each as the exact
@@ -3805,7 +3817,8 @@ payload's reach without adding a weaker one:
 |---|---|---|---|
 | mover: unplaced or placed `prismPayload` with zero section displacement, or `revolvePayload`; static: the same, or a zero-vertex-bound closed `stitchPayload` | analytic kernel (clearance §2); the mover's record radius `R0` (§5.1) is read off its prism or revolve envelope, so `η_k` is bounded under every motion | kernel overlap, or read-only intersection, transferred through `η_k` | `IntervalClear` reachable |
 | mover: zero-vertex-bound closed `stitchPayload` | analytic kernel, but the payload states no `R0`: where the pose's linear part matches the ideal one exactly — under a `Prismatic`, and under a `Between` whose `From` and `To` are both translations, so the read `θ` is `0` and `B(From)` the identity — `η_k` is the translation term alone and the gap is measured; under a `Revolute`, and under any other `Between`, `η_k` is unbounded, the pair reads `DiagUndecidedClearance` at every pose, and no collision transfers | read-only intersection, where the linear parts match only | `IntervalClear` reachable where the linear parts match; every interval `IntervalUndecided` otherwise unless swept-box exclusion settles the pair |
-| `prismPayload` with nonzero section displacement, `cupPayload`, `facetedPayload`, `loftPayload`, `capBlendPayload` | box separation only; gap `Suspect` (clearance §8) | read-only intersection where the payload tessellates (interference §9) | collisions found; intervals `IntervalUndecided` unless swept-box exclusion settles the pair |
+| two `facetedPayload` solids with zero-bound original meshes | held-region clearance widened by placement and pose deviation | read-only intersection transferred through pose deviation | intervals certify where their widened gaps clear the travel bound |
+| `prismPayload` with nonzero section displacement, `cupPayload`, other `facetedPayload` pairs, `loftPayload`, `capBlendPayload` | box separation only; gap `Suspect` (clearance §8) | read-only intersection where the payload tessellates (interference §9) | collisions found where their pose deviations are bounded; intervals `IntervalUndecided` unless swept-box exclusion settles the pair |
 | a `BodySheet` operand on either side | none | none | the pair reads `DiagUnsupportedPairSheet` at every pose, intervals `IntervalUndecided`, unless swept-box exclusion settles it |
 | a mover this evaluator did not build (`payload == nil`) | — | — | `ErrUnsupported` at the call, as for `Transform` |
 
