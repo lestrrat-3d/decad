@@ -3433,3 +3433,4 @@
 15	0.07	TestWallConcentricRingCarriesRadiusDifferenceBound
 15	0.48	TestWallHollowSphere
 15	0.01	TestWallNarrowConeTaperZero
+15	0.00	TestSectionImportedTetrahedronEnclosesItsExtrudedVolume

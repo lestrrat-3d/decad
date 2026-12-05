@@ -149,8 +149,9 @@ Internal packages:
 - `radiusmemo/`: Body rotational sweep-radius keys
 - `ribplan/`: Plans `WebPath`'s ribs
 - `ringmemo/`: Bounded first-write memo that evicts its oldest key once full
-- `sectioncert/`: Private bounded-section Sketch provenance
+- `sectioncert/`: Bounded mesh-section reconstruction
 - `sectionclip/`: Exact section records for prism
+- `sectionframe/`: Exact plane-local coordinates of rational points on a frame
 - `sectionhistory/`: Exact section of a mesh Boolean result as the private-scene 2D operation of its two operands' sections of whole lines
 - `spherepath/`: Sphere path gaps
 - `statedigest/`: Canonical reflect encoder and SHA-256 of a value graph
@@ -393,7 +394,7 @@ Internal packages:
 - `meshreduce/`: Vertex-clustering reduction of an indexed triangle mesh
 - `meshrefine/`: Midpoint splitting of the long edges of an indexed triangle mesh
 - `meshrepair/`: Weld
-- `meshslice/`: Cuts a triangle mesh with a plane
+- `meshslice/`: Cuts a triangle mesh into closed outlines
 - `orthoshell/`: Grid operations and mesh admission for orthogonal polyhedra
 - `outlineclear/`: Least distance between the material regions of two sets of closed plane polylines
 - `printfacet/`: Exact stored-facet print readings
