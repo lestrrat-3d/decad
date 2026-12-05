@@ -409,6 +409,7 @@
 14	0.02	TestAxialLoftPrismUnionRectangularTab
 14	5.67	TestChamferCapLoopSubset
 14	23.74	TestChamferKeyholeRimRunWithAWideSetback
+14	0.00	TestCircleSeamFilletCarriesMeshBounds
 14	0.01	TestCircleSourceCandidateMutationDuringReplay
 14	0.85	TestCircleSourceCandidateProducer
 14	0.00	TestDyadicSqrtBracketsMatchTheRationalOnes

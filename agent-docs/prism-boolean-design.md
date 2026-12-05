@@ -6410,17 +6410,17 @@ normalized `End − Start`, a circle's `rot90` of the normalized
 `corner − Center` in the walk's sense. Chamfer feet are set back from the walked
 corner point; §7.5 charges the corner's read position.
 
-#### 7.2a Proposed proof: two-root fillet across a circle seam
+#### 7.2a Two-root fillet across a circle seam
 
-This design awaits review. The evaluator still refuses the operation. An experimental
-ArcSeg merge completed the real two-root Union, Fillet, VerifyAll, profile reconstruction,
-and STEP readback; the experiment's record entries are unproved. The design below replaces
-those entries, not their proof. An undecidable gate declines this route with `ErrUnsupported`.
+The lateral carrier route supports a two-root fillet across one certified circle seam.
+An undecidable gate declines this route with `ErrUnsupported`.
 
 **Class and producer.** Admit only a hole-free, exact-operand two-body Union followed by a
 lateral Fillet selecting exactly the two ends of one circle-seam walk. Both Union inputs have
 zero displacement; their re-expression is identity; walk charge and shared spans are zero.
-All carriers at the selected corners have zero entries. Preserve all existing Union,
+All carriers in the selected loop have zero entries. Its untouched junction entries are zero,
+and each walk holds exactly one recorded segment. The seam pair must not cross the record's
+array end. Preserve all existing Union,
 selection, CB1–CB7 and S6–S9 gates except CB0's single certified-pair exception below.
 Chamfer, displaced operands, other selected corners, and multiple seam pairs are outside
 this increment.
@@ -6510,17 +6510,14 @@ entry and `HMax`, all upward; verify the result's CR1 short-way and Lemma H ineq
 the proven foot order before invoking CB7 and volume consumers. A failed enclosure declines.
 
 **Adjacent intersections.** S7 and CB7 skip adjacent segments. Before accepting the result,
-mark every junction incident to a re-emitted or snapped segment, including both ends of an arc
-whose radius or bearing changes and both ends of a moved line. Also mark each junction whose
-denoted segment or junction path changes. Check every marked junction in both the recorded and
-denoted sections, including their actual closing chords. An unmarked junction may be skipped
-only when its incident segments, their directed read ends, and its closing path are proven
-unchanged in both sections; otherwise mark it. Keep this map through `closeSeams`, including
-changes to a snapped arc's opposite read end. Read exact rational field coordinates and treat
-each circle radius
-and normalized read end as an algebraic number, not the rounded `WalkOf` point. Isolate every
+check every junction in both the recorded and denoted sections, including their actual closing
+chords. This includes both ends of every re-emitted or snapped segment. Read exact rational
+field coordinates and treat each circle radius and normalized read end as an algebraic number,
+not the rounded `WalkOf` point. Isolate every
 circle–circle, line–circle, chord–circle and chord–line intersection with exact algebraic sign
 and root isolation; use directed arc ranges and closed chord parameters to decide membership.
+This Decad-side check reads algebraic junction endpoints that cannot be supplied to Sketch as
+exact float coordinates; `r3` float vectors cannot represent those endpoints either.
 If a chord has positive length, its interior must meet neither adjacent arc or line, and the
 wall and connector must not meet each other; each chord endpoint may meet only its own adjacent
 segment. If the chord is a point, the two adjacent segments may meet only at that point. Reject
@@ -6528,8 +6525,7 @@ coincident carriers, overlap, an extra contact, an undecidable comparison, or ex
 budget. Use the exact §7.3 projected foot and the exact float-constructed connector in the
 denoted check. Repeat on the post-snap recorded geometry. These finite intersection tests prove
 local simplicity, including the connector's possible second intersection; neither small residuals,
-positive centre separation, the chord displacement bound, nor CB7 establishes it. The
-experimental run has not exercised this proposed gate.
+positive centre separation, the chord displacement bound, nor CB7 establishes it.
 
 **Ownership and readers.** Bind certificates to the source Union record and its owner; clone
 with the record, and reject malformed, stale, or mismatched profile claims. `Build`, `Placed`,
@@ -6537,8 +6533,8 @@ zero-displacement record synthesis, this fillet's output, clean-nesting Cut, and
 one-scene Union clear them. Do not infer a certificate from a later record. A consumer needing
 one follows its existing refusal if none is present. Test the emitted whole ArcSeg section with
 `momentinput.ReconstructProfileOnFrame` before accepting the result. It must reproduce the
-certified record exactly; otherwise decline the fillet. The experiment passed this reader; it does not
-prove arbitrary new records will. Build the prism with the new record and `SectionDelta`; retain
+certified record exactly; otherwise decline the fillet. Build the prism with the new record and
+`SectionDelta`; retain
 existing face and vertex bounds, STEP departure checks and analytic/faceted selection. The seam
 certificate makes no independent exact-surface claim.
 
@@ -6562,9 +6558,7 @@ Also test a moved line, a proven unchanged junction, both walk senses, changed r
 placement, genuine seam chords, absent claims, clean-nesting Cut and later Union, and both
 analytic/faceted STEP outcomes as applicable. Test that zero `SectionDelta` mints no usable
 certificate, and that a nonzero certificate reaches the fillet. Demonstrate the input class with
-an independent small geometry. Keep consumer models outside this repository. Gate acceptance
-of the prototype's near-tangent float connectors is not established until the real run exercises
-the production intersection check.
+an independent small geometry. Keep consumer models outside this repository.
 
 #### 7.3 What the result denotes
 

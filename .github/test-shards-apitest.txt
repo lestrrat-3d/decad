@@ -3233,6 +3233,7 @@
 14	0.16	TestChamferOfAPocketsFloorEdgesFillsTheirWedges
 14	0.00	TestChamferOverLargeSetbackFlippingLoopIsUnsupported
 14	11.28	TestChargedChainChamferRefusals
+14	0.00	TestCircleSeamFilletVerifyAndSTEP
 14	6.97	TestCircularLoftCorrespondenceSmoothCircularBands
 14	42.15	TestCircularUnionContact
 14	2.12	TestCircularUnionZeroGap
