@@ -615,8 +615,17 @@ func PerturbedAreaUpper(verts []r3.Vec, tris [][3]int, delta float64) float64 {
 // STEP between two ruled SURFACES is a different quantity of the same shape and
 // order, and CellStationShiftAreaAllow charges it from its own inequality.
 func PerturbedTriangleAreaAllow(a, b, c r3.Vec, delta float64) float64 {
+	if !FiniteVec(a) || !FiniteVec(b) || !FiniteVec(c) || IsNonFinite(delta) || delta < 0 {
+		return math.Inf(1)
+	}
+	if delta == 0 {
+		return 0
+	}
 	u, v := b.Sub(a), c.Sub(a)
-	return delta*(u.Len()+v.Len()) + 2*delta*delta
+	ordinary := delta*(u.Len()+v.Len()) + 2*delta*delta
+	lu := DvLenUpper(HeldDelta(b, a))
+	lv := DvLenUpper(HeldDelta(c, a))
+	return math.Max(ordinary, perturbedAllow(delta, lu, lv))
 }
 
 // PerturbedTriangleAreaUpper is a PROVEN upper bound on one facet's held area

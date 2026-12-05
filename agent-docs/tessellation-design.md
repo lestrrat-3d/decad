@@ -1254,6 +1254,12 @@ sum. Add these construction/placement allowances after the `Ecell` and cap
 bounds; NEVER rely on signed cancellation within or between cells, faces, or
 loops.
 
+`PerturbedTriangleAreaAllow` forms each held edge difference exactly in dyadic
+arithmetic and rounds its length upward. It rounds the nonnegative products and
+sums upward. Non-finite coordinates or an invalid displacement return infinity;
+zero displacement returns zero. The published result is the maximum of that
+bound and the same expression evaluated in ordinary floating-point arithmetic.
+
 ## 11. Symmetric-difference proof and booleans
 
 `Mesh.Bound * held mesh area` is NOT the revolve operand bound. A two-sided
