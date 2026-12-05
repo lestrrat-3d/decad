@@ -467,6 +467,17 @@ vertex lies within the floor band of its anchor. E6 still places every vertex,
 skipped or kept, within its bound of the circle, and stays reject-only. E7 only
 picks the sign of `Axis`; the curve is trusted through Claim R.
 
+A two-vertex plane/cylinder rim may use E7's sign after proving both endpoints and excluding a sweep of π or
+more. The plane is an exact axis-aligned carrier with a `CapRecord`, and the cylinder axis is exactly normal to
+it. At each endpoint the two other incident faces name a seam; the seam radius of flush-contact §4.3 bounds
+the true corner. E7's floor uses the larger seam radius. Every point of the rim's true arc lies in the held
+segment's tube of radius `max(ρ(a), ρ(b))` (flush-contact §4.3). A sweep of at least π contains one of two
+opposite points of its exact circle. If both points lie outside that tube, that sweep is impossible. The
+test uses exact circle points and conservative axis-aligned bounds of the tube. A missing seam, an undecided
+corner, or an uncertain exclusion keeps `FacetedCurve`. The unmetered route reads at most 1024 edge chains,
+65536 facets, and their count product at most 2000000; metered builds keep `FacetedCurve`. Cancellation stops
+the scans.
+
 ### 10.2 What the curve says and does not say
 
 The curve parameters (`Center`, `Axis`, `Radius`) are the exact intersection of
