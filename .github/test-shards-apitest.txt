@@ -13,7 +13,7 @@
 #   shard 1:  570.68s over 223 tests
 #   shard 2:  469.98s over 224 tests
 #   shard 3:  575.20s over 228 tests
-#   shard 4:  591.19s over 228 tests
+#   shard 4:  559.04s over 228 tests
 #   shard 5:  561.58s over 232 tests
 #   shard 6:  568.67s over 223 tests
 #   shard 7:  615.66s over 227 tests
@@ -23,7 +23,7 @@
 #   shard 11:  554.56s over 225 tests
 #   shard 12:  637.92s over 226 tests
 #   shard 13:  678.59s over 230 tests
-#   shard 14:  628.64s over 231 tests
+#   shard 14:  628.64s over 234 tests
 #
 0	0.04	TestAnalyticChordsAreCharged
 0	0.06	TestArcFragmentSplitHemispheresAreTight
@@ -957,7 +957,7 @@
 4	0.02	TestChamferAngleSetsTheOtherDistance
 4	0.03	TestChamferOfConcaveEdgesLargerThanTheirWallsIsRefused
 4	0.00	TestChamferOverLargeSetbackRefused
-4	32.15	TestChamferTangentChainAcrossPlanes
+4	0.00	TestChamferTangentChainAcrossPlanes
 4	3.11	TestChamferTangentOutlineAfterPinUnion
 4	47.42	TestChamferWindowLoopsAfterBossUnion
 4	0.04	TestClearanceCellReadingsStayExact
@@ -3223,6 +3223,9 @@
 14	0.03	TestCapBlendWedgeAreaAndVolumeBoundsEncloseTrueError
 14	0.04	TestCapBlendWholeTurnUndercutRespectsNormalBound
 14	0.00	TestChamferAngleOnAnAcuteEdge
+14	0.00	TestChamferTangentChainAcrossPlanesBars
+14	0.00	TestChamferTangentChainAcrossPlanesSlot
+14	0.00	TestChamferTangentChainAcrossPlanesStep
 14	0.00	TestCircleSeamFilletVerifyAndSTEP
 14	0.01	TestCircleSegMomentRadiusErrorsUseDecadSentinels
 14	0.07	TestClassBBridgingPinOneUlpShort
