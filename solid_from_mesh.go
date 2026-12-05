@@ -24,7 +24,8 @@ import (
 )
 
 // solidFromMeshScans is the pair-scan budget of the crossing audit SolidFromMesh runs.
-const solidFromMeshScans = 16_000_000
+const solidFromMeshScans = 256_000_000
+const solidFromMeshTriangles = 500_000
 
 // SolidFromMesh returns the command that turns a closed [MeshBody] into a solid [Body] of d, so an imported
 // or built mesh takes part in Booleans, mass properties, selection and Verify as a
@@ -135,13 +136,13 @@ func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *Me
 		return nil, fmt.Errorf(`%w: the mesh is wound inward`, ErrNotSolid)
 	}
 	verts, tris := m.Vertices(), m.Triangles()
-	if len(tris) > loftmesh.MaxLoftAuditTriangles {
+	if len(tris) > solidFromMeshTriangles {
 		return nil, fmt.Errorf(`%w: a mesh of %d triangles is past the %d the crossing audit proves`,
-			ErrUnsupported, len(tris), loftmesh.MaxLoftAuditTriangles)
+			ErrUnsupported, len(tris), solidFromMeshTriangles)
 	}
 	if auditContacts {
 		if err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), verts, tris,
-			loftmesh.MaxLoftAuditTriangles, solidFromMeshScans); err != nil {
+			solidFromMeshTriangles, solidFromMeshScans); err != nil {
 			if errors.Is(err, ErrUnsupported) || ctx.Err() != nil {
 				return nil, err
 			}
