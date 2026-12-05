@@ -6423,14 +6423,17 @@ and each walk holds exactly one recorded segment. The seam pair must not cross t
 array end. Preserve all existing Union,
 selection, CB1–CB7 and S6–S9 gates except CB0's single certified-pair exception below.
 Chamfer, displaced operands, other selected corners, and multiple seam pairs are outside
-this increment.
+this increment. This route also declines clockwise seam pairs. Its hole-free Union producer
+returns a miss when given a clockwise whole-circle outer loop in the focused regression; no
+clockwise producer-to-Fillet case has been established. The directed-angle helpers still test
+both senses, but do not by themselves establish that whole route.
 
 Only `ExactOperandsRecord` may mint a seam certificate. Pass it the scene entity tags, source
 profiles and ordered merged chain from the same `resolveUnion` call. Mint only when the output
 `SectionDelta` is nonzero: zero-displacement synthesis drops stored certificates. The adjacent
 chain entries must name
 the same scene entity, from one whole input `CircleSeg`; their certified `TExact` ranges must
-have positive directed length, meet at opposite period ends (1 then 0, or 0 then 1), and have
+have positive directed length, meet at opposite period ends (1 then 0), and have
 combined sweep strictly between zero and one turn. Require the two cut ends to be strictly
 inside that source circle's range. Equality of numeric circle fields or a small residual is not
 provenance. Require the source centre, radius and direction to match both result pieces.
@@ -6480,6 +6483,13 @@ short-way endpoint correspondence in CR1, then Lemma H establishes CR4; a finite
 is not proof of CR1. Keep the source-circle certificate separately on this temporary record;
 never manufacture it from these computed bounds. CB0 admits only this mapped pair.
 
+The implementation bounds each source end's angular uncertainty by `2*x/(R-x)`, with
+`x` the old outer-junction entry plus that circle end's read allowance. It compares each
+temporary endpoint bearing with the held source bearing, adding this uncertainty before
+comparing with `alpha`. It encloses both directed sweeps and requires their difference,
+widened by both uncertainties, to stay within `2*alpha`. Together with the strict source
+start–seam–end order this excludes an extra turn. An undecided bearing or sweep refuses.
+
 **Setbacks and output.** Construct each fillet against the original exact source carriers,
 using §7.3's float-connector convention, while using the temporary walk only for order and
 length. Supply original zero-entry carriers to the fillet overrides and CB decisions even when
@@ -6508,6 +6518,10 @@ and its opposite read end. Apply §7.7 to every other trimmed wall, connector an
 junction. Keep untouched entries. Recompute `SectionDelta` from the input bound, every new
 entry and `HMax`, all upward; verify the result's CR1 short-way and Lemma H inequalities with
 the proven foot order before invoking CB7 and volume consumers. A failed enclosure declines.
+For each emitted arc, compare its rational endpoint bearings with those of the denoted arc,
+including the pre-snap connector and exact projected feet. Require each short angular slide
+at most `alpha`, both directed sweeps within `2*alpha`, and the same walk sense. A zero-entry
+arc may use identity only when its carriers and endpoint fields agree and its sweep is valid.
 
 **Adjacent intersections.** S7 and CB7 skip adjacent segments. Before accepting the result,
 check every junction in both the recorded and denoted sections, including their actual closing
@@ -6526,6 +6540,10 @@ budget. Use the exact §7.3 projected foot and the exact float-constructed conne
 denoted check. Repeat on the post-snap recorded geometry. These finite intersection tests prove
 local simplicity, including the connector's possible second intersection; neither small residuals,
 positive centre separation, the chord displacement bound, nor CB7 establishes it.
+For two lines the evaluator may close through the exact intersection of their supporting
+lines. The gate conservatively checks both that corner path and the straight chord: it
+requires the support intersection to be at or beyond the first line's end and at or before
+the second line's start. It refuses otherwise even when the evaluator would choose the chord.
 
 **Ownership and readers.** Bind certificates to the source Union record and its owner; clone
 with the record, and reject malformed, stale, or mismatched profile claims. `Build`, `Placed`,
@@ -6554,7 +6572,8 @@ negative case at each new gate, with mutation checks where practical:
 | Lifecycle | A copied stale or wrong-owner certificate, or a certificate after placement. |
 | Reconstruction and export | A changed ArcSeg range cannot be certified on reconstruction, or an export lacks a valid bound. |
 
-Also test a moved line, a proven unchanged junction, both walk senses, changed radius and
+Also test a moved line, a proven unchanged junction, both walk senses in the angle helpers,
+clockwise-pair refusal at the producer, changed radius and
 placement, genuine seam chords, absent claims, clean-nesting Cut and later Union, and both
 analytic/faceted STEP outcomes as applicable. Test that zero `SectionDelta` mints no usable
 certificate, and that a nonzero certificate reaches the fillet. Demonstrate the input class with

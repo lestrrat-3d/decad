@@ -24,7 +24,8 @@ import (
 // existing carrier route, which refuses the short seam walk.
 func prepareCarrierSeam(budget *proofbound.WorkBudget, pp prismrecord.Payload, cr prismrecord.CarrierRecord,
 	edges []*topo.Edge) (prismrecord.Payload, prismrecord.CarrierRecord, bool, error) {
-	if cr.Seam == nil || len(edges) != 2 || len(pp.Profile.Holes) != 0 || len(cr.Segment) != 1 || len(cr.Junction) != 1 {
+	if cr.Seam == nil || !cr.Seam.Source.CCW || len(edges) != 2 || len(pp.Profile.Holes) != 0 ||
+		len(cr.Segment) != 1 || len(cr.Junction) != 1 {
 		return pp, cr, false, nil
 	}
 	i := cr.Seam.First
@@ -122,6 +123,9 @@ func prepareCarrierSeam(budget *proofbound.WorkBudget, pp prismrecord.Payload, c
 	newSegs[i] = merged
 	pp.Profile.Outer.Segments = slices.Delete(newSegs, i+1, i+2)
 	out.Profile = pp.Profile
+	if !seamTemporaryCR1(a, b, arc, wa, wb, cr, out, i, r) {
+		return pp, cr, false, nil
+	}
 	h := out.HMax()
 	if proofbound.IsNonFinite(h) {
 		return pp, cr, false, nil
@@ -129,6 +133,75 @@ func prepareCarrierSeam(budget *proofbound.WorkBudget, pp prismrecord.Payload, c
 	out.SectionDelta = math.Max(cr.SectionDelta, math.Max(out.Max(), h))
 	pp.SectionDelta = out.SectionDelta
 	return pp, out, true, nil
+}
+
+// seamTemporaryCR1 proves that the merged arc and the source-circle arc use
+// the same directed interval, with the two actual end slides below alpha.
+func seamTemporaryCR1(a, b sectionrecord.CircleSeg, merged sectionrecord.ArcSeg,
+	wa, wb survey2d.SegmentWalk, old, out prismrecord.CarrierRecord, i int, radius float64) bool {
+	if i < 0 || len(old.Junction) != 1 || len(out.Junction) != 1 || len(out.Segment) != 1 ||
+		i >= len(out.Segment[0]) || i+1 >= len(old.Junction[0]) || len(out.Junction[0]) == 0 || !(radius > 0) {
+		return false
+	}
+	forward := a.TEnd == 1 && b.TStart == 0
+	if !forward && !(a.TEnd == 0 && b.TStart == 1) {
+		return false
+	}
+	ar, aok := proofbound.RatOf(a.TStart)
+	br, bok := proofbound.RatOf(b.TEnd)
+	if !aok || !bok {
+		return false
+	}
+	if forward {
+		br.Add(br, big.NewRat(1, 1))
+	} else {
+		ar.Sub(big.NewRat(1, 1), ar)
+		br.Sub(big.NewRat(2, 1), br)
+	}
+	tp := proofbound.TwoPiInterval()
+	turn := ivl{tp.Lo, tp.Hi}
+	start, end := turn.mul(ivPoint(ar)), turn.mul(ivPoint(br))
+	n := len(old.Junction[0])
+	angleAllowance := func(j, read float64) float64 {
+		x := proofbound.AbsSumUpper(j, read)
+		if !(x >= 0 && x < radius) {
+			return math.Inf(1)
+		}
+		return proofbound.DivUpper(proofbound.ProductUpper(2, x), math.Nextafter(radius-x, math.Inf(-1)))
+	}
+	beta0 := angleAllowance(old.Junction[0][(i+n-1)%n], proofbound.WalkEndBoundAllow(boundarywalk.DenotedStartBound(a, wa)))
+	beta1 := angleAllowance(old.Junction[0][i+1], proofbound.WalkEndBoundAllow(boundarywalk.DenotedEndBound(b, wb)))
+	b0, ok0 := proofbound.RatOf(beta0)
+	b1, ok1 := proofbound.RatOf(beta1)
+	if !ok0 || !ok1 || new(big.Rat).Add(start.hi, b0).Cmp(turn.lo) >= 0 ||
+		new(big.Rat).Sub(end.lo, b1).Cmp(turn.hi) <= 0 {
+		return false
+	}
+	rec, ok := seamArcOf(merged, nil)
+	if !ok || rec.reverse == forward {
+		return false
+	}
+	rq, ok := proofbound.RatOf(radius)
+	if !ok {
+		return false
+	}
+	den, ok := seamArcOf(merged, new(big.Rat).Mul(rq, rq))
+	if !ok {
+		return false
+	}
+	s, oks := seamPointOf(sectionrecord.Point2{U: wa.StartU, V: wa.StartV})
+	e, oke := seamPointOf(sectionrecord.Point2{U: wb.EndU, V: wb.EndV})
+	if !oks || !oke {
+		return false
+	}
+	if forward {
+		den.start, den.end = s, e
+	} else {
+		den.start, den.end = e, s
+	}
+	m := len(out.Junction[0])
+	delta := math.Max(out.Junction[0][(i+m-1)%m], out.Junction[0][i])
+	return seamArcCR1(rec, den, out.Segment[0][i], delta, beta0, beta1)
 }
 
 // seamEndMove bounds the distance between the exact read ends of two walks,

@@ -66,8 +66,10 @@ func seamPointEqual(a, b seamPoint) bool { return a.x.Cmp(b.x) == 0 && a.y.Cmp(b
 
 func seamUnitInterval(t *big.Rat) bool { return t.Sign() >= 0 && t.Cmp(big.NewRat(1, 1)) <= 0 }
 
-// seamLinesClear checks both segments and the chord between their adjacent
-// endpoints. Coincident lines and collinear chords are conservative refusals.
+// seamLinesClear checks both segments and both possible evaluator closures:
+// the chord and the two legs through the intersection of their supports.
+// A support intersection behind either adjacent end would make a corner leg
+// retrace that segment, so decline even when the evaluator would use a chord.
 func seamLinesClear(budget *proofbound.WorkBudget, a, b seamLine) (bool, error) {
 	if err := budget.Step(); err != nil {
 		return false, err
@@ -83,6 +85,9 @@ func seamLinesClear(budget *proofbound.WorkBudget, a, b seamLine) (bool, error) 
 	delta := seamPointSub(b.start, a.start)
 	ta := new(big.Rat).Quo(seamRatCross(delta, db), den)
 	tb := new(big.Rat).Quo(seamRatCross(delta, da), den)
+	if ta.Cmp(big.NewRat(1, 1)) < 0 || tb.Sign() > 0 {
+		return false, nil
+	}
 	if seamUnitInterval(ta) && seamUnitInterval(tb) {
 		return false, nil
 	}

@@ -248,19 +248,23 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 		rewritten[li] = len(blendAt[li]) > 0
 	}
 	profile, seams := closeSeams(profile, rewritten)
+	record, err := carrierRewriteRecord(cr, sections, loops, blendAt, corners, profile, seams)
+	if err != nil {
+		return fail(err)
+	}
 	if seamRoute {
-		ok, err := seamResultJunctions(budget, original, seam, loops, blendAt, corners, profile, seams)
+		ok, err := seamResultJunctions(budget, original, seam, loops, blendAt, corners, profile, seams, record)
 		if err != nil {
 			return Result{}, true, err
 		}
 		if !ok {
-			return fail(cbRefusal("CB7", "", `the circle seam rewrite has an undecided or crossing adjacent junction`))
+			return fail(cbRefusal("CB7", "", `the circle seam rewrite has an unproved arc correspondence or adjacent junction`))
 		}
 		if err := seamReconstruction(ctx, profile, pp); err != nil {
 			return Result{}, true, err
 		}
 	}
-	record, err := carrierRewriteRecord(cr, sections, loops, blendAt, corners, profile, seams)
+	record, err = carrierFinishRecord(record)
 	if err != nil {
 		return fail(err)
 	}

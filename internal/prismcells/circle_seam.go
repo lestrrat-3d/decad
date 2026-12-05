@@ -48,8 +48,7 @@ func certifyCircleSeam(budget *proofbound.WorkBudget, chain []sketch.BoundaryEdg
 			continue
 		}
 		forward := a.TEnd == 1 && b.TStart == 0 && a.TStart > 0 && a.TStart < 1 && b.TEnd > 0 && b.TEnd < a.TStart
-		backward := a.TEnd == 0 && b.TStart == 1 && a.TStart > 0 && a.TStart < 1 && b.TEnd > a.TStart && b.TEnd < 1
-		if !forward && !backward {
+		if !forward || !a.CCW {
 			continue
 		}
 		o, ok := tags[chain[i].Entity]

@@ -1,6 +1,7 @@
 package brepmodify
 
 import (
+	"math"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/momentinput"
@@ -16,7 +17,7 @@ import (
 // re-emitted segment, using the unsnapped connector for its denoted geometry.
 func seamResultJunctions(budget *proofbound.WorkBudget, original prismrecord.Payload, seam *prismrecord.CircleSeam,
 	loops []survey2d.CornerLoop, blends []map[int]*offset2d.Blend, corners []map[int]*cbCorner,
-	output momentinput.Profile, moves [][]seamMove) (bool, error) {
+	output momentinput.Profile, moves [][]seamMove, record prismrecord.CarrierRecord) (bool, error) {
 	if len(loops) != 1 || len(blends) != 1 || len(corners) != 1 || len(output.Holes) != 0 || len(moves) != 1 {
 		return false, nil
 	}
@@ -228,6 +229,22 @@ func seamResultJunctions(budget *proofbound.WorkBudget, original prismrecord.Pay
 	}
 	if len(recorded) != len(out) {
 		return false, nil
+	}
+	if len(record.Segment) != 1 || len(record.Junction) != 1 || len(record.Segment[0]) != len(out) ||
+		len(record.Junction[0]) != len(out) {
+		return false, nil
+	}
+	for i := range recorded {
+		if recorded[i].arc == nil {
+			continue
+		}
+		if denoted[i].arc == nil {
+			return false, nil
+		}
+		delta := math.Max(record.Junction[0][(i+len(out)-1)%len(out)], record.Junction[0][i])
+		if !seamArcCR1(*recorded[i].arc, *denoted[i].arc, record.Segment[0][i], delta, 0, 0) {
+			return false, nil
+		}
 	}
 	for _, curves := range [][]seamCurve{recorded, denoted} {
 		for i := range curves {
