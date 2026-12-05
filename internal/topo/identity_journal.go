@@ -48,10 +48,11 @@ func (d *Document) BeginIdentityJournal(ctx context.Context) (context.Context, *
 	}
 	j := &IdentityJournal{doc: d, step: stepOf(ctx, d)}
 	if j.step != nil {
-		if err := j.step.BeginMutation(); err != nil {
+		checkpoint, err := j.step.beginJournal()
+		if err != nil {
 			return ctx, nil, err
 		}
-		j.checkpoint = j.step.Checkpoint()
+		j.checkpoint = checkpoint
 		if !j.checkpoint.Valid || j.checkpoint.Done || d.Run.Load() != j.step.run {
 			if d.Run.Load() == j.step.run {
 				j.step.run.Fail("a step changed while starting an identity journal")
@@ -120,13 +121,15 @@ func (j *IdentityJournal) failLocked(err error) error {
 
 // withStep locks step state before journal state. It prevents Finish or a
 // competing real mint from racing a checked private mint.
-func (j *IdentityJournal) withStep(fn func() error) error {
-	j.queryGate.Lock()
+func (j *IdentityJournal) withStep(ctx context.Context, fn func() error) error {
+	if err := j.LockMutation(ctx); err != nil {
+		return err
+	}
 	defer j.unlockQueryWriter()
-	return j.withStepLocked(fn)
+	return j.withStepLocked(ctx, fn)
 }
 
-func (j *IdentityJournal) withStepLocked(fn func() error) error {
+func (j *IdentityJournal) withStepLocked(ctx context.Context, fn func() error) error {
 	if j.step != nil {
 		j.step.mutationMu.Lock()
 		defer j.step.mutationMu.Unlock()
@@ -135,6 +138,9 @@ func (j *IdentityJournal) withStepLocked(fn func() error) error {
 	defer j.mu.Unlock()
 	if j.err != nil {
 		return j.err
+	}
+	if ctx != nil && ctx.Err() != nil {
+		return j.failLocked(ctx.Err())
 	}
 	if j.closed {
 		return j.failLocked(fmt.Errorf("%w: an identity journal is closed", decaderr.ErrStepScope))
@@ -161,9 +167,9 @@ func (j *IdentityJournal) exhaustLocked() error {
 	return j.failLocked(fmt.Errorf("%w: an identity journal used up its block", decaderr.ErrStepIdentities))
 }
 
-func (j *IdentityJournal) mintLevel(origin, normal r3.Vec) denotation.LevelToken {
+func (j *IdentityJournal) mintLevel(ctx context.Context, origin, normal r3.Vec) denotation.LevelToken {
 	var token denotation.LevelToken
-	_ = j.withStep(func() error {
+	_ = j.withStep(ctx, func() error {
 		if int64(j.current.Level) == math.MaxInt64 || j.step != nil && int64(j.current.Level) >= j.step.levelEnd {
 			return j.exhaustLocked()
 		}
@@ -174,9 +180,9 @@ func (j *IdentityJournal) mintLevel(origin, normal r3.Vec) denotation.LevelToken
 	return token
 }
 
-func (j *IdentityJournal) mintCurve() denotation.CurveToken {
+func (j *IdentityJournal) mintCurve(ctx context.Context) denotation.CurveToken {
 	var token denotation.CurveToken
-	_ = j.withStep(func() error {
+	_ = j.withStep(ctx, func() error {
 		if int64(j.current.Curve) == math.MaxInt64 || j.step != nil && int64(j.current.Curve) >= j.step.curveEnd {
 			return j.exhaustLocked()
 		}
@@ -188,21 +194,46 @@ func (j *IdentityJournal) mintCurve() denotation.CurveToken {
 }
 
 // AdvanceProducer reserves n producer identities in the private journal.
-func (j *IdentityJournal) AdvanceProducer(n provenance.Producer) error {
-	return j.withStep(func() error { return j.advanceProducerLocked(n) })
+func (j *IdentityJournal) AdvanceProducer(ctx context.Context, n provenance.Producer) error {
+	return j.withStep(ctx, func() error { return j.advanceProducerLocked(n) })
 }
 
 // LockMutation holds the staged identity and view gate for one journal
 // update. UnlockMutation must follow it after all view changes are recorded.
-func (j *IdentityJournal) LockMutation() { j.queryGate.Lock() }
+func (j *IdentityJournal) LockMutation(ctx context.Context) error {
+	if transientOf(ctx, j.doc) != nil {
+		return j.recordFailure(fmt.Errorf("%w: query identities cannot enter a journal", decaderr.ErrStepScope))
+	}
+	if !j.lockGate(ctx.Done(), false) {
+		return j.recordFailure(ctx.Err())
+	}
+	if err := ctx.Err(); err != nil {
+		j.unlockQueryWriter()
+		return j.recordFailure(err)
+	}
+	j.mu.Lock()
+	closed := j.closed
+	j.mu.Unlock()
+	if closed {
+		j.unlockQueryWriter()
+		return j.recordFailure(fmt.Errorf("%w: an identity journal is closed", decaderr.ErrStepScope))
+	}
+	return nil
+}
+
+func (j *IdentityJournal) recordFailure(err error) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.failLocked(err)
+}
 
 // UnlockMutation releases the gate held by LockMutation.
 func (j *IdentityJournal) UnlockMutation() { j.unlockQueryWriter() }
 
 // AdvanceProducerLocked reserves producers while the caller holds the staged
 // view gate acquired by LockMutation.
-func (j *IdentityJournal) AdvanceProducerLocked(n provenance.Producer) error {
-	return j.withStepLocked(func() error { return j.advanceProducerLocked(n) })
+func (j *IdentityJournal) AdvanceProducerLocked(ctx context.Context, n provenance.Producer) error {
+	return j.withStepLocked(ctx, func() error { return j.advanceProducerLocked(n) })
 }
 
 func (j *IdentityJournal) advanceProducerLocked(n provenance.Producer) error {
@@ -217,12 +248,25 @@ func (j *IdentityJournal) advanceProducerLocked(n provenance.Producer) error {
 // LockPublication waits for staged queries without holding LiveMu. False
 // means done closed before the publication lock was acquired.
 func (j *IdentityJournal) LockPublication(done <-chan struct{}) bool {
+	return j.lockGate(done, false)
+}
+
+// lockGate waits without holding any document or identity lock. A notification
+// accompanies every release, so checking again under gateNotify avoids lost wakes.
+func (j *IdentityJournal) lockGate(done <-chan struct{}, read bool) bool {
+	try := j.queryGate.TryLock
+	if read {
+		try = j.queryGate.TryRLock
+	}
 	for {
-		if j.queryGate.TryLock() {
+		if identityJournalCanceled(done) {
+			return false
+		}
+		if try() {
 			return true
 		}
 		j.gateNotify.Lock()
-		if j.queryGate.TryLock() {
+		if try() {
 			j.gateNotify.Unlock()
 			return true
 		}
@@ -286,14 +330,19 @@ func (j *IdentityJournal) Publish(done <-chan struct{}, apply func()) error {
 			return ErrIdentityJournalCanceled
 		}
 		apply()
-		j.doc.NextProducer, j.doc.NextLevel, j.doc.NextCurve = j.current.Producer, j.current.Level, j.current.Curve
+		j.doc.publishJournalSeeds(j.current)
 		j.closed = true
 		return nil
 	}
-	err := j.withStepLocked(func() error {
+	// Publication polls done inside the step lock; it has no context value.
+	err := j.withStepLocked(context.TODO(), func() error {
 		s := j.step
 		if identityJournalCanceled(done) {
 			return ErrIdentityJournalCanceled
+		}
+		if s.generation >= math.MaxUint64-1 {
+			s.run.Fail("a step's mutation generation is exhausted")
+			return j.failLocked(fmt.Errorf("%w: a step's mutation generation is exhausted", decaderr.ErrStepScope))
 		}
 		if !s.bumpGenerationLocked() {
 			return j.failLocked(fmt.Errorf("%w: a step's mutation generation is exhausted", decaderr.ErrStepScope))

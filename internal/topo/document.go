@@ -73,7 +73,13 @@ func BeginTransientIDs(ctx context.Context, d *Document) (context.Context, func(
 		return ctx, nil
 	}
 	if journal := identityJournalOf(ctx, d); journal != nil {
-		journal.queryGate.RLock()
+		if !journal.lockGate(ctx.Done(), true) {
+			return ctx, nil
+		}
+		if ctx.Err() != nil {
+			journal.releaseQuery()
+			return ctx, nil
+		}
 		journal.mu.Lock()
 		closed := journal.closed
 		journal.mu.Unlock()
@@ -103,7 +109,7 @@ func WithTransientIDs(ctx context.Context, d *Document) context.Context {
 	}
 	if journal := identityJournalOf(ctx, d); journal != nil && ctx.Value(transientLeaseKey{}) != journal {
 		journal.mu.Lock()
-		journal.failLocked(fmt.Errorf("%w: a staged query needs an identity lease", decaderr.ErrStepScope))
+		_ = journal.failLocked(fmt.Errorf("%w: a staged query needs an identity lease", decaderr.ErrStepScope))
 		journal.mu.Unlock()
 	}
 	seeds := d.SeedsAt(ctx)
@@ -152,6 +158,12 @@ type Seeds struct {
 	Producer provenance.Producer
 }
 
+// publishJournalSeeds installs prepared counters. The caller holds CounterMu
+// and has already applied the journal's document state under LiveMu.
+func (d *Document) publishJournalSeeds(seeds Seeds) {
+	d.NextProducer, d.NextLevel, d.NextCurve = seeds.Producer, seeds.Level, seeds.Curve
+}
+
 // SeedsAt reads the counters a transient document called with ctx starts
 // from: the identities the next operation would occupy. A ctx that carries a
 // transient source for d reads that source, so a nested transient document
@@ -184,7 +196,7 @@ func (d *Document) MintLevel(ctx context.Context, origin, normal r3.Vec) denotat
 		return denotation.NewLevel(denotation.LevelID(t.level.Add(1)), origin, normal)
 	}
 	if j := identityJournalOf(ctx, d); j != nil {
-		return j.mintLevel(origin, normal)
+		return j.mintLevel(ctx, origin, normal)
 	}
 	if s := stepOf(ctx, d); s != nil {
 		id, ok := s.mintLevel()
@@ -213,7 +225,7 @@ func (d *Document) MintCurve(ctx context.Context) denotation.CurveToken {
 		return denotation.NewCurve(denotation.CurveID(t.curve.Add(1)))
 	}
 	if j := identityJournalOf(ctx, d); j != nil {
-		return j.mintCurve()
+		return j.mintCurve(ctx)
 	}
 	if s := stepOf(ctx, d); s != nil {
 		id, ok := s.mintCurve()

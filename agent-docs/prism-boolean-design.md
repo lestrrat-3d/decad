@@ -7645,6 +7645,29 @@ three cursor updates. Readers taking `LiveMu` see the state before or after the 
 many-body route before this fallback may already have minted level or curve identities; the journal does not
 rewind those earlier mints.
 
+### 4. Staged query isolation
+
+A staged query holds a shared lease over the private identity and live/history view. Its transient identity
+source starts at the journal cursors and is never published. A nested query using the query context shares that
+source and lease; its workers finish before the outer query releases the lease. Staged mints, record updates,
+removal and publication take the exclusive side. A mutation using a query context is refused before acquisition,
+so a transient identity cannot enter the journal and the query cannot wait on its own lease.
+
+Both shared and exclusive acquisition observe context cancellation while waiting. They recheck cancellation
+after acquisition and before mutation. A canceled mint returns the zero token and records the context error for
+the fold to propagate. A canceled query acquisition returns a canceled context. Staged cleanup propagates its
+failure; a failed fold discards the private view. If a query still holds its lease when a fold fails, the closed
+journal refuses subsequent writes and the query retains its frozen private view until it releases the lease.
+
+The gate precedes `LiveMu`, step and identity locks, and the private live and history locks. Publication takes the
+gate, then `LiveMu`, then the step or counter lock and identity lock. Record takes the gate before the step,
+identity and private-view locks. No gate wait holds any of those locks. Calls without a journal do not take this
+gate or allocate for it.
+
+A separate identity space for queries would also require overflow and escape checks. It would not provide a stable
+live/history view during a concurrent journal update without a snapshot or another synchronization mechanism.
+The lease keeps both the identity and view proof under one gate.
+
 ## Part A — Boolean of axial extrusions by the 2D Boolean of their sections
 
 A Union of bodies that are each an axial extrusion of one recorded section between the same two parallel planes is the

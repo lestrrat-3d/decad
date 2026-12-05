@@ -554,6 +554,12 @@ func (d *Document) restore(s *documentSnapshot) {
 	if s.inert {
 		return
 	}
+	if s.step != nil {
+		if !s.step.step.BeginRestore() {
+			return
+		}
+		defer s.step.step.EndMutation()
+	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
 	if s.step != nil {

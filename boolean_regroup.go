@@ -31,7 +31,7 @@ func pairedCutSources(ctx context.Context, d *Document, target, tool *Body) (pai
 	if _, suppressed := ctx.Value(operationHistorySuppressedKey{}).(*operationHistoryCapture); suppressed {
 		return pairedCutAncestry{}, false
 	}
-	if d.requireLive(target) != nil || d.requireLive(tool) != nil || target == tool {
+	if d.requireLiveIn(ctx, target) != nil || d.requireLiveIn(ctx, tool) != nil || target == tool {
 		return pairedCutAncestry{}, false
 	}
 	return pairedCutSnapshot(d.historyAt(ctx), target, tool)
@@ -134,8 +134,14 @@ func withJoinedLoftSource(ctx context.Context, d *Document, tool *Body) context.
 	if _, ok := tool.n.Payload.(facetedrecord.Payload); !ok {
 		return ctx
 	}
-	d.n.LiveMu.RLock()
-	op := d.producers[tool]
+	var op *Operation
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		op = journal.historySnapshot().producers[tool]
+	} else {
+		d.n.LiveMu.RLock()
+		op = d.producers[tool]
+		d.n.LiveMu.RUnlock()
+	}
 	isUnion := false
 	if op != nil && op.kind == OperationUnion && len(op.inputs) == 2 && op.inputs[0].Body != nil && op.inputs[1].Body != nil {
 		_, firstLoft := op.inputs[0].Body.n.Payload.(loftrecord.Payload)
@@ -144,7 +150,6 @@ func withJoinedLoftSource(ctx context.Context, d *Document, tool *Body) context.
 		_, secondPrism := op.inputs[1].Body.n.Payload.(prismrecord.Payload)
 		isUnion = firstLoft && secondPrism || secondLoft && firstPrism
 	}
-	d.n.LiveMu.RUnlock()
 	if !isUnion {
 		return ctx
 	}
@@ -502,6 +507,14 @@ func (h historyProducers) BooleanProducer(n *topo.Body) (meshbool.OperationKind,
 }
 
 type foldHistoryProducers struct{ journal *unionFoldJournal }
+
+// historySourceIn supplies the root-owned operation records for boolchain's view.
+func historySourceIn(ctx context.Context, d *Document) boolchain.Source {
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		return foldHistoryProducers{journal}
+	}
+	return historyProducers{d}
+}
 
 func (h foldHistoryProducers) BooleanProducer(n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool) {
 	body := bodyHandle(n)

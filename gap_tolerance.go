@@ -96,6 +96,18 @@ func (d *Document) queryContext(ctx context.Context) (context.Context, func()) {
 	return topo.BeginTransientIDs(ctx, &d.n)
 }
 
+// queryContextAndLive fixes the staged view before reading it. An ordinary
+// query reads the live set first so its later identity seeds include every body.
+func (d *Document) queryContextAndLive(ctx context.Context) (context.Context, []*topo.Body, func()) {
+	if unionFoldJournalOf(ctx, d) != nil {
+		query, release := d.queryContext(ctx)
+		return query, d.n.LiveIn(query), release
+	}
+	live := d.n.LiveIn(ctx)
+	query, release := d.queryContext(ctx)
+	return query, live, release
+}
+
 // evalContext returns ctx carrying d's gap tolerance for the evaluator, or the
 // error its options named. Every root operation that can keep a held mesh
 // embedded by moving a vertex calls it before it evaluates.

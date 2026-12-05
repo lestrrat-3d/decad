@@ -1,6 +1,9 @@
 package topo
 
-import "context"
+import (
+	"context"
+	"slices"
+)
 
 // LiveView supplies the ordered private live set of a staged operation.
 // LiveNodes returns a copy whose elements remain immutable while it is read.
@@ -34,12 +37,7 @@ func liveViewOf(ctx context.Context, d *Document) LiveView {
 // IsLiveIn checks b against the ctx's live set, including a staged view.
 func (d *Document) IsLiveIn(ctx context.Context, b *Body) bool {
 	if view := liveViewOf(ctx, d); view != nil {
-		for _, node := range view.LiveNodes() {
-			if node == b {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(view.LiveNodes(), b)
 	}
 	return d.IsLive(b)
 }

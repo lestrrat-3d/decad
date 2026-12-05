@@ -139,10 +139,7 @@ func (d *Document) VerifyLinkage(ctx context.Context, l *Linkage, drive Drive, o
 	if d == nil {
 		return nil, fmt.Errorf(`%w: a nil document owns no model`, ErrDegenerate)
 	}
-	// The live set is read before the query's transient ids are seeded (queryContext), so the seeds exceed
-	// every id of a body the set holds even when a RunSteps call ends between the two reads.
-	live := d.n.LiveIn(ctx)
-	ctx, release := d.queryContext(ctx)
+	ctx, live, release := d.queryContextAndLive(ctx)
 	if release != nil {
 		defer release()
 	}
@@ -201,10 +198,7 @@ func (d *Document) VerifyJointBox(ctx context.Context, l *Linkage, box JointBox,
 	if d == nil {
 		return nil, fmt.Errorf(`%w: a nil document owns no model`, ErrDegenerate)
 	}
-	// The live set is read before the query's transient ids are seeded (queryContext), so the seeds exceed
-	// every id of a body the set holds even when a RunSteps call ends between the two reads.
-	live := d.n.LiveIn(ctx)
-	ctx, release := d.queryContext(ctx)
+	ctx, live, release := d.queryContextAndLive(ctx)
 	if release != nil {
 		defer release()
 	}

@@ -8,8 +8,9 @@ for every worker count and every run. The public contract is in `docs/api.md` (C
 ## What a step is
 
 A step is a `Step{Name, Build}`. `Build` receives a ctx that carries the step (`topo.WithStep`). Every decad call a
-step makes goes through that ctx, one call at a time. Commits go straight into the shared document under `LiveMu`.
-There is no journal and no finished body is rewritten. When every step has finished, `topo.Document.EndRun` sorts the
+step makes goes through that ctx, one call at a time. Commits go into the shared document under `LiveMu`; the
+many-body Union fold stages its pair operations first (prism-boolean design Part U). No finished body is rewritten.
+When every step has finished, `topo.Document.EndRun` sorts the
 live set and `Document.settleOperationsLocked` sorts the operation list into step order, then resets every
 `Operation.step` to -1 so the next run sees all of them as pre-run.
 
@@ -58,9 +59,9 @@ size differently from that build (step views below).
   writers (`advanceProducer`, `MintLevel`, `MintCurve` outside a run, `EndRun`, `restore`) for writing. It is a leaf
   lock taken after `LiveMu`, so a non-step `Verify` or `IntersectionVolume` never races `EndRun`'s counter write.
   `EndRun` writes the counters inside the `LiveMu` critical section that publishes the sorted live set. A query that
-  reads the live set and then its transient seeds therefore never sees the new set with the old counters. The queries
-  (`Verify`, `VerifyMotion`, `VerifyLinkage`, `VerifyJointBox`) read the live set before `queryContext` for this
-  reason.
+  reads the live set and then its transient seeds therefore never sees the new set with the old counters. Outside a
+  staged fold, the queries (`Verify`, `VerifyMotion`, `VerifyLinkage`, `VerifyJointBox`) read the live set before
+  `queryContext` for this reason. In a staged fold they acquire the query lease before reading the private live set.
 
 ### Transient identities
 

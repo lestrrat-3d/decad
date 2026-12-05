@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"sync"
@@ -159,6 +160,24 @@ func (j *unionFoldJournal) bodyContainer(body *Body) *Container {
 	return j.containers[body]
 }
 
+// historySnapshot binds history readers to the private operations and records
+// their source dependencies for the root-owned publication check.
+func (j *unionFoldJournal) historySnapshot() *OperationHistory {
+	j.historyMu.Lock()
+	defer j.historyMu.Unlock()
+	h := &OperationHistory{doc: j.history.doc, operations: slices.Clone(j.history.operations),
+		producers: maps.Clone(j.history.producers), consumers: make(map[*Body][]*Operation, len(j.history.consumers))}
+	for body, op := range j.history.producers {
+		if _, staged := j.staged[body]; !staged {
+			j.readProducers[body] = op
+		}
+	}
+	for body, operations := range j.history.consumers {
+		h.consumers[body] = slices.Clone(operations)
+	}
+	return h
+}
+
 func (j *unionFoldJournal) stepGate(inputs []OperationInput, consumed []*Body) error {
 	if j.step == nil {
 		return nil
@@ -203,7 +222,9 @@ func (j *unionFoldJournal) record(ctx context.Context, c *Container, kind Operat
 		}
 	}
 	resultContainer := j.doc.resultInOf(ctx)
-	j.ids.LockMutation()
+	if err := j.ids.LockMutation(ctx); err != nil {
+		return err
+	}
 	defer j.ids.UnlockMutation()
 	if err := j.stepGate(inputs, consumed); err != nil {
 		return err
@@ -213,7 +234,7 @@ func (j *unionFoldJournal) record(ctx context.Context, c *Container, kind Operat
 			return err
 		}
 	}
-	if err := j.ids.AdvanceProducerLocked(span); err != nil {
+	if err := j.ids.AdvanceProducerLocked(ctx, span); err != nil {
 		return err
 	}
 	j.liveMu.Lock()
@@ -257,18 +278,24 @@ func (j *unionFoldJournal) record(ctx context.Context, c *Container, kind Operat
 	return nil
 }
 
-func (j *unionFoldJournal) remove(body *Body) {
-	j.ids.LockMutation()
+func (j *unionFoldJournal) remove(ctx context.Context, body *Body) error {
+	if err := j.ids.LockMutation(ctx); err != nil {
+		return err
+	}
 	defer j.ids.UnlockMutation()
 	j.liveMu.Lock()
 	defer j.liveMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if _, ok := j.live[body]; !ok {
-		return
+		return nil
 	}
 	delete(j.live, body)
 	delete(j.containers, body)
 	j.order = slices.DeleteFunc(j.order, func(node *topo.Body) bool { return node == bodyNode(body) })
 	j.entries = append(j.entries, unionFoldEntry{removed: body})
+	return nil
 }
 
 // publish revalidates original handles under LiveMu and applies the prepared
@@ -286,7 +313,7 @@ func (j *unionFoldJournal) publish(ctx context.Context) error {
 		return context.Canceled
 	}
 	d.n.LiveMu.Lock()
-	err := j.publishLocked(done)
+	err := j.publishLocked(done) //nolint:contextcheck // The done channel avoids calling ctx under LiveMu.
 	d.n.LiveMu.Unlock()
 	j.ids.UnlockPublication()
 	if errors.Is(err, topo.ErrIdentityJournalCanceled) {
@@ -330,9 +357,7 @@ func (j *unionFoldJournal) publishLocked(done <-chan struct{}) error {
 			d.placeLocked(bodyNode(entry.output), entry.container)
 			d.producers[entry.output] = entry.operation
 		}
-		for body, consumers := range publication.consumers {
-			d.consumers[body] = consumers
-		}
+		maps.Copy(d.consumers, publication.consumers)
 	})
 }
 

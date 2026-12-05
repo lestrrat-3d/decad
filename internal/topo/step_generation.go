@@ -24,6 +24,10 @@ type StepCheckpoint struct {
 func (s *Step) Checkpoint() StepCheckpoint {
 	s.mutationMu.Lock()
 	defer s.mutationMu.Unlock()
+	return s.checkpointLocked()
+}
+
+func (s *Step) checkpointLocked() StepCheckpoint {
 	return StepCheckpoint{
 		Generation: s.generation,
 		Pending:    s.pending,
@@ -41,9 +45,40 @@ func (s *Step) Checkpoint() StepCheckpoint {
 // BeginMutation marks an operation before it advances an identity or waits
 // to publish. Same-step operations must not overlap.
 func (s *Step) BeginMutation() error {
+	return s.beginMutation(true)
+}
+
+// BeginRestore reserves a rollback before it waits for the document lock.
+// A restore from an ended run is a silent no-op.
+func (s *Step) BeginRestore() bool {
+	return s.beginMutation(false) == nil
+}
+
+func (s *Step) beginMutation(failStale bool) error {
 	s.mutationMu.Lock()
 	defer s.mutationMu.Unlock()
-	if s.done.Load() || s.run.doc.Run.Load() != s.run {
+	return s.beginMutationLocked(failStale)
+}
+
+// beginJournal snapshots the generation in the same critical section as its
+// reservation, so a competing start cannot be absorbed into the checkpoint.
+func (s *Step) beginJournal() (StepCheckpoint, error) {
+	s.mutationMu.Lock()
+	defer s.mutationMu.Unlock()
+	if err := s.beginMutationLocked(false); err != nil {
+		return StepCheckpoint{}, err
+	}
+	return s.checkpointLocked(), nil
+}
+
+func (s *Step) beginMutationLocked(failStale bool) error {
+	if s.run.doc.Run.Load() != s.run {
+		if failStale {
+			s.run.Fail("a step's context was used after its step finished")
+		}
+		return fmt.Errorf("%w: the step is no longer active", decaderr.ErrStepScope)
+	}
+	if s.done.Load() {
 		s.run.Fail("a step's context was used after its step finished")
 		return fmt.Errorf("%w: the step is no longer active", decaderr.ErrStepScope)
 	}

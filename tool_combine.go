@@ -167,8 +167,7 @@ func removeConsumed(ctx context.Context, b *Body) error {
 	}
 	d := documentHandle(b.n.Doc)
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
-		journal.remove(b)
-		return nil
+		return journal.remove(ctx, b)
 	}
 	// A private tool never enters the live set and carries no step tag, so only a live body goes through the gate.
 	d.n.LiveMu.RLock()
