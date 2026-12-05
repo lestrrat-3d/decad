@@ -1,9 +1,12 @@
 package meshbool
 
 import (
+	"context"
 	"fmt"
+	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
@@ -34,6 +37,42 @@ func (bm *BoolMesh) SetExactFacets(m *topo.Mesh) error {
 		delta, stated := FaceGateDelta(m, bm.FaceSurface, m.Source[t])
 		if !stated {
 			return fmt.Errorf(`%w: an operand's tessellation states no displacement bound for one of its own source faces`, decaderr.ErrBooleanFailed)
+		}
+		exact[t] = bm.FacetBound[t] == 0 && delta <= 0
+	}
+	bm.Exact = exact
+	return nil
+}
+
+// SetExactFacetsReplay reads the same face and facet bounds on the shared
+// replay budget. The exactness slice is published only after every face has a
+// stated bound and all work and allocation charges succeed.
+func (bm *BoolMesh) SetExactFacetsReplay(ctx context.Context, m *topo.Mesh, budget *proofbound.ReplayBudget) error {
+	if bm == nil || m == nil || budget == nil {
+		return errReplayAnOperandSTessellationStatesNoDisplacement
+	}
+	count := uint64(len(bm.Tris))
+	if err := budget.ReserveRecords(ctx, count); err != nil {
+		return err
+	}
+	if err := budget.ReserveArray(ctx, count, uint64(unsafe.Sizeof(bool(false)))); err != nil {
+		return err
+	}
+	exact := make([]bool, len(bm.Tris))
+	for t := range bm.Tris {
+		if err := budget.SpendWork(ctx, 1); err != nil {
+			return err
+		}
+		face := m.Source[t]
+		delta, stated, err := m.ReplayFaceBound(ctx, face, budget)
+		if err != nil {
+			return err
+		}
+		if !stated {
+			return errReplayAnOperandSTessellationStatesNoDisplacement
+		}
+		if sigma, ok := bm.FaceSurface[face]; ok && sigma < delta {
+			delta = sigma
 		}
 		exact[t] = bm.FacetBound[t] == 0 && delta <= 0
 	}
