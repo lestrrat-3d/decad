@@ -99,6 +99,9 @@ func transientOf(ctx context.Context, d *Document) *transientIDs {
 // without a step's ctx and without a transient source marks the run failed,
 // because such a caller is an operation outside the steps.
 func (d *Document) ProducerAt(ctx context.Context) provenance.Producer {
+	if j := identityJournalOf(ctx, d); j != nil {
+		return j.Seeds().Producer
+	}
 	if s := stepOf(ctx, d); s != nil {
 		return s.producerNext()
 	}
@@ -127,6 +130,9 @@ func (d *Document) SeedsAt(ctx context.Context) Seeds {
 		return Seeds{Level: denotation.LevelID(t.level.Load()), Curve: denotation.CurveID(t.curve.Load()),
 			Producer: d.ProducerAt(ctx)}
 	}
+	if j := identityJournalOf(ctx, d); j != nil {
+		return j.Seeds()
+	}
 	if s := stepOf(ctx, d); s != nil {
 		return s.Checkpoint().Seeds
 	}
@@ -144,6 +150,9 @@ func (d *Document) SeedsAt(ctx context.Context) Seeds {
 func (d *Document) MintLevel(ctx context.Context, origin, normal r3.Vec) denotation.LevelToken {
 	if t := transientOf(ctx, d); t != nil {
 		return denotation.NewLevel(denotation.LevelID(t.level.Add(1)), origin, normal)
+	}
+	if j := identityJournalOf(ctx, d); j != nil {
+		return j.mintLevel(origin, normal)
 	}
 	if s := stepOf(ctx, d); s != nil {
 		id, ok := s.mintLevel()
@@ -170,6 +179,9 @@ func (d *Document) MintLevel(ctx context.Context, origin, normal r3.Vec) denotat
 func (d *Document) MintCurve(ctx context.Context) denotation.CurveToken {
 	if t := transientOf(ctx, d); t != nil {
 		return denotation.NewCurve(denotation.CurveID(t.curve.Add(1)))
+	}
+	if j := identityJournalOf(ctx, d); j != nil {
+		return j.mintCurve()
 	}
 	if s := stepOf(ctx, d); s != nil {
 		id, ok := s.mintCurve()

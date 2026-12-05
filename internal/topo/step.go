@@ -222,6 +222,8 @@ func (d *Document) BeginRun(count, block int) (*Run, error) {
 	if count < 1 || block < 1 {
 		return nil, fmt.Errorf("%w: a run needs at least one step and one identity per block", decaderr.ErrDegenerate)
 	}
+	d.LiveMu.Lock()
+	defer d.LiveMu.Unlock()
 	d.CounterMu.RLock()
 	p0, l0, c0 := int64(d.NextProducer), int64(d.NextLevel), int64(d.NextCurve)
 	d.CounterMu.RUnlock()

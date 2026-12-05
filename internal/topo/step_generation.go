@@ -48,6 +48,7 @@ func (s *Step) BeginMutation() error {
 		return fmt.Errorf("%w: the step is no longer active", decaderr.ErrStepScope)
 	}
 	if s.pending != 0 {
+		s.bumpGenerationLocked()
 		s.run.Fail("two operations of one step overlapped")
 		return fmt.Errorf("%w: two operations of one step overlapped", decaderr.ErrStepScope)
 	}
