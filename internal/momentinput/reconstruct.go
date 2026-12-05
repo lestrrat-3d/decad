@@ -150,8 +150,10 @@ func ReconstructProfilesOnFrame(ctx context.Context, records []Profile, frame r3
 	if err != nil {
 		return nil, nil, err
 	}
+	points := make(map[Point2]*sketch.Point)
+	entities := make(map[momentEntityKey]struct{})
 	for _, record := range records {
-		ok, err := addMomentRecordEntities(record, s, ctx.Err)
+		ok, err := addMomentRecordEntitiesInto(record, s, ctx.Err, points, entities)
 		if err != nil {
 			if canceled := ctx.Err(); canceled != nil {
 				return nil, nil, canceled
@@ -195,7 +197,13 @@ func ReconstructProfilesOnFrame(ctx context.Context, records []Profile, frame r3
 }
 
 func addMomentRecordEntities(record Profile, s *sketch.Sketch, poll func() error) (bool, error) {
-	interned := make(map[Point2]*sketch.Point)
+	return addMomentRecordEntitiesInto(record, s, poll, make(map[Point2]*sketch.Point), make(map[momentEntityKey]struct{}))
+}
+
+// addMomentRecordEntitiesInto shares source entities across every region of a scene.
+func addMomentRecordEntitiesInto(record Profile, s *sketch.Sketch, poll func() error,
+	interned map[Point2]*sketch.Point, entities map[momentEntityKey]struct{},
+) (bool, error) {
 	point := func(value Point2) *sketch.Point {
 		if existing, ok := interned[value]; ok {
 			return existing
@@ -211,7 +219,6 @@ func addMomentRecordEntities(record Profile, s *sketch.Sketch, poll func() error
 		}
 		return out
 	}
-	entities := make(map[momentEntityKey]struct{})
 	for _, loop := range append([]LoopRecord{record.Outer}, record.Holes...) {
 		for _, segment := range loop.Segments {
 			if poll != nil {
