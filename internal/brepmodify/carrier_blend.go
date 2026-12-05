@@ -122,6 +122,17 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 	seam := cr.Seam
 	seamRoute := false
 	if fillet && seam != nil {
+		// A certificate adds a route; it must not intercept a blend the
+		// original carrier route can already prove without merging the seam.
+		legacy := cr.Clone()
+		legacy.Seam = nil
+		result, matched, err := CarrierLateralBlend(ctx, env, pp, legacy, sel, edges, size, fillet)
+		if err == nil && matched {
+			return result, true, nil
+		}
+		if err != nil && !errors.Is(err, decaderr.ErrUnsupported) {
+			return Result{}, matched, err
+		}
 		prepared, record, ok, err := prepareCarrierSeam(budget, pp, cr, edges)
 		if err != nil {
 			return Result{}, true, err

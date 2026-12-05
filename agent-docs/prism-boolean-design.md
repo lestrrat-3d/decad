@@ -6451,7 +6451,11 @@ not make that claim. A failed certificate leaves Union and its carrier record un
 
 **Walk and record.** Match the two selected edges against the original section first. Require
 them to map to the two outer ends of exactly one certified pair, and do not select its internal
-seam. Preserve a map from each original corner and segment index to its temporary index. Merge
+seam. First try the unchanged carrier route with the certificate removed; when its existing
+checks prove the fillet, return that result. This preserves fillets whose separate circle pieces
+already have enough room for their setbacks. Only a miss or `ErrUnsupported` reaches the new
+route; other errors remain errors. Preserve a map from each original corner and segment index
+to its temporary index. Merge
 only that pair into a temporary whole `ArcSeg`, with source centre and the two original float
 walk endpoints, using `offset2d.ArcSegment` in the source walk sense. A clockwise arc stores its
 endpoints in the opposite field order: every bound below reads the ArcSeg's actual read ends,
