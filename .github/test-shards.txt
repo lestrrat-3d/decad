@@ -412,6 +412,8 @@
 14	0.01	TestCircleSourceCandidateMutationDuringReplay
 14	0.85	TestCircleSourceCandidateProducer
 14	0.00	TestDyadicSqrtBracketsMatchTheRationalOnes
+14	0.00	TestFacetPrintReadingBodies
+14	0.00	TestFacetPrintReadingGates
 14	2.71	TestGeneralPlanInputReadsRadiusAndFrameAboutAxis
 14	0.01	TestLocatePointRechecksSolidAfterExactQuery
 14	0.62	TestLoftQuarterJunctionOneRealCase
