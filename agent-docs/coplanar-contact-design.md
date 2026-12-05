@@ -36,13 +36,14 @@ Navigation, not authority.
 | How are two bodies on opposite sides of a shared cap, such as a frustum and a cone on one circle, decided? | §19 |
 | Why does the shifted retry never read a separation certificate? | §19.7 |
 | How is a mesh `Cut` or `Union` result decided across a shared cap? | §20 |
+| When can an exact edge graze be classified without shifting? | §26 |
 
 ## Assumptions
 
 - "Exact face" reuses the proximity gate's per-face reading: `topo.Mesh.FaceBound[f]` narrowed by
   `BoolMesh.FaceSurface[f]` (`facesOfMesh`, `internal/meshbool/tangency_gate.go`) is `<= 0`. No new exactness notion.
-- Non-coplanar grazes (both apexes strictly on one side) and isolated point touches not produced by an admitted
-  coplanar pair keep their refusals.
+- Non-coplanar grazes keep their refusals except for the exact contained-wedge case in §26. Isolated point touches
+  not produced by an admitted coplanar pair keep their refusals.
 - A shifted, grown or fixed-tool attempt (`hasShifts || fixed != nil` in `booleaneval.evaluate`) admits no coplanar
   pair: its `BoolMesh.Exact` stays nil. The retry ladder therefore sees the refusal a coplanar pair gives without §3.
 - The bounded replay path classifies coplanar contacts as the live pass does, on the replay meter: it reads exactness
@@ -92,7 +93,7 @@ history certificates). Every other pair reaches the mesh boolean, where, without
 
 `TestCoplanarContactMadeByCut` (R1 to R4, §11.2) pins the made-body pairs that hit steps 4 and 5.
 
-**Out of scope:** curved coplanar or tangent contact; non-coplanar grazes and isolated point touches; contact between
+**Out of scope:** curved coplanar or tangent contact; non-coplanar grazes outside §26 and isolated point touches; contact between
 faces with a positive bound that are no flush pair (they keep the refusal and retry; flush pairs are
 `agent-docs/flush-contact-design.md`); `ErrCrossContainer`; changes to the gap-retry ladder; the analytic (prism,
 class B, brep) paths; merging coplanar faces of different operands into one face.
@@ -1353,3 +1354,22 @@ Cuts do not change. Keep both private operations out of public history, reserve 
 publish only the requested Cut. At commit, recheck the authenticated prior Cut and the two live public inputs while
 holding the document's mutation lock. A stale snapshot declines the commit rather than publishing a result based on
 different history. Replay and matching-face Cuts keep their existing routes.
+
+## 26. Exact contained-wedge edge grazes
+
+The live and bounded mesh Boolean classify an edge graze without moving either operand when both facets at the
+edge and the opposing facet are exact, the contact segment does not lie along an edge of the opposing facet, and
+two exact orientation tests prove the first operand's local material wedge is convex and lies strictly on the
+opposing facet's material side. The opposing facet is oriented outward. The test reads the first facet's apex
+against the opposing plane and the second apex against the first facet's plane; both signs must be negative.
+`EdgeSide` has already proved both apexes are strictly on the same side of the opposing plane.
+
+Near the interior of the contact segment, the first operand's boundary lies inside the second operand and the
+opposing facet lies outside the first operand. The contact does not change either facet's side classification and
+needs no cut or flood-fill barrier. Other contact segments and point contacts keep their existing classification,
+and the stitched boundary must still pass the ordinary closure and embedding audits. The same rule applies with
+the operands exchanged. Every other graze retains its refusal and the existing gap retry.
+
+The exact operands carry their existing vertex and volume bounds through the Boolean. No shift is charged, and
+rounding at other intersections keeps its ordinary bound. The bounded pass charges both orientation predicates
+to its replay budget; the live pass does not count them.

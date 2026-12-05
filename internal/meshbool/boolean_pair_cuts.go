@@ -270,6 +270,22 @@ func pairCuts(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf fu
 	// grazes collects the facets of the first operand at every graze, so the
 	// refusal can say where the operands touch.
 	var grazes []TouchContact
+	acceptGraze := func(edge *BoolMesh, facet, edgeIndex int, plane *BoolMesh, planeIndex, otherEdge int,
+		p PairContact) (bool, error) {
+		if otherEdge < 0 {
+			ok, err := containedGraze(ctx, edge, facet, edgeIndex, plane, planeIndex, nil)
+			if err != nil {
+				return false, err
+			}
+			if ok {
+				if len(grazes) < maxTouchContacts {
+					grazes = append(grazes, touchOf(ma, p.I, p.J))
+				}
+				return true, nil
+			}
+		}
+		return acceptShared(p)
+	}
 	// realGraze is set by a graze no coplanar patch accounts for; only then
 	// do the grazes refuse, and the refusal lists every contact in order.
 	realGraze := false
@@ -307,7 +323,7 @@ func pairCuts(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf fu
 				cp.acceptSeparated(p, keyOf)
 				skipCut, grazed = true, true
 			} else if side == EdgeGraze {
-				accepted, err := acceptShared(p)
+				accepted, err := acceptGraze(ma, p.I, p.C.EdgeA, mb, p.J, p.C.EdgeB, p)
 				if err != nil {
 					return pairCutsResult{}, err
 				}
@@ -350,7 +366,7 @@ func pairCuts(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf fu
 				cp.acceptSeparated(p, keyOf)
 				skipCut, grazed = true, true
 			} else if side == EdgeGraze {
-				accepted, err := acceptShared(p)
+				accepted, err := acceptGraze(mb, p.J, p.C.EdgeB, ma, p.I, p.C.EdgeA, p)
 				if err != nil {
 					return pairCutsResult{}, err
 				}
@@ -494,6 +510,35 @@ func segmentSite(p0, p1 proof.Xpt) [2]r3.Vec {
 // isExact reports whether facet t is exact (BoolMesh.Exact); a mesh that never
 // had its facets read has none.
 func (bm *BoolMesh) isExact(t int) bool { return bm.Exact != nil && bm.Exact[t] }
+
+// containedGraze proves the exact convex wedge at edge k lies inside the
+// material side of the exact opposing facet. EdgeSide has already proved
+// both apexes lie strictly on the same side of that facet's plane.
+func containedGraze(ctx context.Context, edgeMesh *BoolMesh, facet, k int, planeMesh *BoolMesh, plane int,
+	budget *proofbound.ReplayBudget) (bool, error) {
+	twin, ok := edgeMesh.TwinFacet(facet, k)
+	if !ok || !edgeMesh.isExact(facet) || !edgeMesh.isExact(twin) || !planeMesh.isExact(plane) {
+		return false, nil
+	}
+	tri, other := edgeMesh.Tris[facet], edgeMesh.Tris[twin]
+	u, v := tri[k], tri[(k+1)%3]
+	apex := tri[(k+2)%3]
+	twinApex := other[0] + other[1] + other[2] - u - v
+	sign := func(m *BoolMesh, f int, pointMesh *BoolMesh, point int) (int, error) {
+		t := m.Tris[f]
+		a, b, c, d := m.Verts[t[0]], m.Verts[t[1]], m.Verts[t[2]], pointMesh.Verts[point]
+		if budget != nil {
+			return proof.ReplayOrientSignPrepared(ctx, a, b, c, d, m.Xverts[t[0]], pointMesh.Xverts[point], m.Norms[f], budget)
+		}
+		return proof.OrientSignPrepared(a, b, c, d, m.Xverts[t[0]], pointMesh.Xverts[point], m.Norms[f]), nil
+	}
+	material, err := sign(planeMesh, plane, edgeMesh, apex)
+	if err != nil || material >= 0 {
+		return false, err
+	}
+	convex, err := sign(edgeMesh, facet, edgeMesh, twinApex)
+	return convex < 0, err
+}
 
 // coplanarPass is the state of the exact coplanar pass over one pairCuts call
 // (agent-docs/coplanar-contact-design.md §3.2–§3.3).
