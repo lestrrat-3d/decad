@@ -521,7 +521,17 @@ func (bm *BoolMesh) isExact(t int) bool { return bm.Exact != nil && bm.Exact[t] 
 // both apexes lie strictly on the same side of that facet's plane.
 func containedGraze(ctx context.Context, edgeMesh *BoolMesh, facet, k int, planeMesh *BoolMesh, plane int,
 	budget *proofbound.ReplayBudget) (bool, error) {
-	twin, ok := edgeMesh.TwinFacet(facet, k)
+	var twin int
+	var ok bool
+	if budget != nil {
+		var err error
+		twin, ok, err = edgeMesh.twinFacetReplay(ctx, facet, k)
+		if err != nil {
+			return false, err
+		}
+	} else {
+		twin, ok = edgeMesh.TwinFacet(facet, k)
+	}
 	if !ok || !edgeMesh.isExact(facet) || !edgeMesh.isExact(twin) || !planeMesh.isExact(plane) {
 		return false, nil
 	}
