@@ -24,6 +24,9 @@ var ErrIdentityJournalCanceled = errors.New("identity journal publication cancel
 // publishing it, and must close it on every exit.
 type IdentityJournal struct {
 	mu         sync.Mutex
+	queryGate  sync.RWMutex
+	gateNotify sync.Mutex
+	gateChange chan struct{}
 	doc        *Document
 	step       *Step
 	checkpoint StepCheckpoint
@@ -96,8 +99,16 @@ func (j *IdentityJournal) Seeds() Seeds {
 // scope failure, not an identity-block exhaustion.
 func (j *IdentityJournal) Err() error {
 	j.mu.Lock()
-	defer j.mu.Unlock()
-	return j.err
+	err := j.err
+	j.mu.Unlock()
+	j.failActiveStepScope(err)
+	return err
+}
+
+func (j *IdentityJournal) failActiveStepScope(err error) {
+	if s := j.step; s != nil && errors.Is(err, decaderr.ErrStepScope) && s.run.doc.Run.Load() == s.run {
+		s.run.Fail("a staged operation used an invalid step context")
+	}
 }
 
 func (j *IdentityJournal) failLocked(err error) error {
@@ -110,6 +121,12 @@ func (j *IdentityJournal) failLocked(err error) error {
 // withStep locks step state before journal state. It prevents Finish or a
 // competing real mint from racing a checked private mint.
 func (j *IdentityJournal) withStep(fn func() error) error {
+	j.queryGate.Lock()
+	defer j.unlockQueryWriter()
+	return j.withStepLocked(fn)
+}
+
+func (j *IdentityJournal) withStepLocked(fn func() error) error {
 	if j.step != nil {
 		j.step.mutationMu.Lock()
 		defer j.step.mutationMu.Unlock()
@@ -172,19 +189,81 @@ func (j *IdentityJournal) mintCurve() denotation.CurveToken {
 
 // AdvanceProducer reserves n producer identities in the private journal.
 func (j *IdentityJournal) AdvanceProducer(n provenance.Producer) error {
-	return j.withStep(func() error {
-		cur := int64(j.current.Producer)
-		if n < 0 || int64(n) > math.MaxInt64-cur || j.step != nil && int64(n) > j.step.producerEnd-cur {
-			return j.exhaustLocked()
+	return j.withStep(func() error { return j.advanceProducerLocked(n) })
+}
+
+// LockMutation holds the staged identity and view gate for one journal
+// update. UnlockMutation must follow it after all view changes are recorded.
+func (j *IdentityJournal) LockMutation() { j.queryGate.Lock() }
+
+// UnlockMutation releases the gate held by LockMutation.
+func (j *IdentityJournal) UnlockMutation() { j.unlockQueryWriter() }
+
+// AdvanceProducerLocked reserves producers while the caller holds the staged
+// view gate acquired by LockMutation.
+func (j *IdentityJournal) AdvanceProducerLocked(n provenance.Producer) error {
+	return j.withStepLocked(func() error { return j.advanceProducerLocked(n) })
+}
+
+func (j *IdentityJournal) advanceProducerLocked(n provenance.Producer) error {
+	cur := int64(j.current.Producer)
+	if n < 0 || int64(n) > math.MaxInt64-cur || j.step != nil && int64(n) > j.step.producerEnd-cur {
+		return j.exhaustLocked()
+	}
+	j.current.Producer += n
+	return nil
+}
+
+// LockPublication waits for staged queries without holding LiveMu. False
+// means done closed before the publication lock was acquired.
+func (j *IdentityJournal) LockPublication(done <-chan struct{}) bool {
+	for {
+		if j.queryGate.TryLock() {
+			return true
 		}
-		j.current.Producer += n
-		return nil
-	})
+		j.gateNotify.Lock()
+		if j.queryGate.TryLock() {
+			j.gateNotify.Unlock()
+			return true
+		}
+		if j.gateChange == nil {
+			j.gateChange = make(chan struct{})
+		}
+		changed := j.gateChange
+		j.gateNotify.Unlock()
+		select {
+		case <-done:
+			return false
+		case <-changed:
+		}
+	}
+}
+
+// UnlockPublication releases a publication lock.
+func (j *IdentityJournal) UnlockPublication() { j.unlockQueryWriter() }
+
+func (j *IdentityJournal) unlockQueryWriter() {
+	j.queryGate.Unlock()
+	j.notifyGateChange()
+}
+
+func (j *IdentityJournal) releaseQuery() {
+	j.queryGate.RUnlock()
+	j.notifyGateChange()
+}
+
+func (j *IdentityJournal) notifyGateChange() {
+	j.gateNotify.Lock()
+	if j.gateChange != nil {
+		close(j.gateChange)
+		j.gateChange = nil
+	}
+	j.gateNotify.Unlock()
 }
 
 // Publish applies a prepared, infallible document journal and its identities
-// under the identity lock. The caller holds LiveMu and has completed every
-// other fallible check before invoking Publish.
+// under the identity lock. The caller holds the publication lock and LiveMu
+// and has completed every other fallible check before invoking Publish.
 func (j *IdentityJournal) Publish(done <-chan struct{}, apply func()) error {
 	if j.step == nil {
 		j.doc.CounterMu.Lock()
@@ -194,7 +273,11 @@ func (j *IdentityJournal) Publish(done <-chan struct{}, apply func()) error {
 		if j.err != nil {
 			return j.err
 		}
-		if j.closed || j.doc.Run.Load() != nil || j.initial != (Seeds{
+		if run := j.doc.Run.Load(); run != nil {
+			run.Fail("an identity journal published without its step's context")
+			return j.failLocked(fmt.Errorf("%w: an identity journal needs its step's context", decaderr.ErrStepScope))
+		}
+		if j.closed || j.initial != (Seeds{
 			Producer: j.doc.NextProducer, Level: j.doc.NextLevel, Curve: j.doc.NextCurve,
 		}) {
 			return j.failLocked(fmt.Errorf("%w: document identity state changed", decaderr.ErrStepScope))
@@ -207,7 +290,7 @@ func (j *IdentityJournal) Publish(done <-chan struct{}, apply func()) error {
 		j.closed = true
 		return nil
 	}
-	return j.withStep(func() error {
+	err := j.withStepLocked(func() error {
 		s := j.step
 		if identityJournalCanceled(done) {
 			return ErrIdentityJournalCanceled
@@ -222,6 +305,8 @@ func (j *IdentityJournal) Publish(done <-chan struct{}, apply func()) error {
 		j.closed = true
 		return nil
 	})
+	j.failActiveStepScope(err)
+	return err
 }
 
 func identityJournalCanceled(done <-chan struct{}) bool {

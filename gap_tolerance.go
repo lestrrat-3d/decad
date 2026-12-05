@@ -87,12 +87,13 @@ func gapReachOf(opts []DocumentOption) (float64, error) {
 // ctx query method (Verify, VerifyMotion, VerifyLinkage, VerifyJointBox,
 // ContactPair, ProvePairSeparated, SweepPair, SweptBox, IntersectionVolume) calls it at entry, so
 // bodies a query builds on its own worker goroutines never mint from, or move,
-// the document's level and curve counters. A nil d or ctx is returned as is.
-func (d *Document) queryContext(ctx context.Context) context.Context {
+// the document's level and curve counters. A non-nil release closes a staged
+// fold's query lease; a nil d or ctx is returned with no release.
+func (d *Document) queryContext(ctx context.Context) (context.Context, func()) {
 	if d == nil {
-		return ctx
+		return ctx, nil
 	}
-	return topo.WithTransientIDs(ctx, &d.n)
+	return topo.BeginTransientIDs(ctx, &d.n)
 }
 
 // evalContext returns ctx carrying d's gap tolerance for the evaluator, or the

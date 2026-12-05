@@ -505,6 +505,8 @@ type foldHistoryProducers struct{ journal *unionFoldJournal }
 
 func (h foldHistoryProducers) BooleanProducer(n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool) {
 	body := bodyHandle(n)
+	h.journal.historyMu.Lock()
+	defer h.journal.historyMu.Unlock()
 	op := h.journal.history.producers[body]
 	if _, staged := h.journal.staged[body]; !staged {
 		h.journal.readProducers[body] = op

@@ -31,6 +31,7 @@ type unionFoldPublication struct {
 // handle liveness and container placement until the whole fold commits.
 type unionFoldJournal struct {
 	doc                *Document
+	root               *Container
 	ids                *topo.IdentityJournal
 	step               *topo.Step
 	live               map[*Body]struct{}
@@ -38,6 +39,7 @@ type unionFoldJournal struct {
 	order              []*topo.Body
 	containers         map[*Body]*Container
 	tags               map[*Body]int
+	historyMu          sync.RWMutex
 	history            *OperationHistory
 	entries            []unionFoldEntry
 	originals          []*Body
@@ -101,6 +103,7 @@ func beginUnionFoldJournal(ctx context.Context, d *Document, bodies []*Body) (co
 			j.tags[body] = index
 		}
 	}
+	j.root = d.groups.root
 	for _, body := range bodies {
 		j.originalContainers[body] = j.containers[body]
 		j.readProducers[body] = j.history.producers[body]
@@ -123,13 +126,18 @@ func (j *unionFoldJournal) requireLive(body *Body) error {
 	if body.n.Doc != &j.doc.n {
 		return ErrForeignBody
 	}
-	if _, ok := j.live[body]; !ok {
+	j.liveMu.RLock()
+	_, ok := j.live[body]
+	j.liveMu.RUnlock()
+	if !ok {
 		return ErrRetiredBody
 	}
 	return nil
 }
 
 func (j *unionFoldJournal) sameContainer(bodies []*Body) error {
+	j.liveMu.RLock()
+	defer j.liveMu.RUnlock()
 	var first *Container
 	for _, body := range bodies {
 		if body == nil || body.n.Doc != &j.doc.n {
@@ -145,10 +153,18 @@ func (j *unionFoldJournal) sameContainer(bodies []*Body) error {
 	return nil
 }
 
+func (j *unionFoldJournal) bodyContainer(body *Body) *Container {
+	j.liveMu.RLock()
+	defer j.liveMu.RUnlock()
+	return j.containers[body]
+}
+
 func (j *unionFoldJournal) stepGate(inputs []OperationInput, consumed []*Body) error {
 	if j.step == nil {
 		return nil
 	}
+	j.liveMu.RLock()
+	defer j.liveMu.RUnlock()
 	for _, input := range inputs {
 		if index, ok := j.tags[input.Body]; ok && index != j.step.Index() {
 			j.step.Run().Fail("an input body was built by another step")
@@ -186,36 +202,48 @@ func (j *unionFoldJournal) record(ctx context.Context, c *Container, kind Operat
 			return err
 		}
 	}
-	if err := j.ids.AdvanceProducer(span); err != nil {
+	resultContainer := j.doc.resultInOf(ctx)
+	j.ids.LockMutation()
+	defer j.ids.UnlockMutation()
+	if err := j.stepGate(inputs, consumed); err != nil {
 		return err
 	}
+	for _, body := range consumed {
+		if err := j.requireLive(body); err != nil {
+			return err
+		}
+	}
+	if err := j.ids.AdvanceProducerLocked(span); err != nil {
+		return err
+	}
+	j.liveMu.Lock()
 	if c == nil && len(consumed) != 0 {
 		c = j.containers[consumed[0]]
 	}
-	if result := j.doc.resultInOf(ctx); result != nil {
-		c = result
+	if resultContainer != nil {
+		c = resultContainer
 	}
 	if c == nil {
-		c = j.doc.groups.root
+		c = j.root
 	}
 	for _, body := range consumed {
 		delete(j.live, body)
 		delete(j.containers, body)
 	}
-	j.liveMu.Lock()
 	for _, body := range consumed {
 		j.order = slices.DeleteFunc(j.order, func(node *topo.Body) bool { return node == bodyNode(body) })
 	}
 	j.order = append(j.order, bodyNode(produced))
-	j.liveMu.Unlock()
 	j.live[produced] = struct{}{}
-	j.staged[produced] = struct{}{}
 	j.containers[produced] = c
 	if j.step != nil {
 		j.tags[produced] = j.step.Index()
 	}
+	j.liveMu.Unlock()
 	operation.step = stepIndex(j.step)
 	stampOperationWarningKind(produced, kind)
+	j.historyMu.Lock()
+	j.staged[produced] = struct{}{}
 	j.history.operations = append(j.history.operations, operation)
 	j.history.producers[produced] = operation
 	for _, input := range inputs {
@@ -223,20 +251,23 @@ func (j *unionFoldJournal) record(ctx context.Context, c *Container, kind Operat
 			j.history.consumers[input.Body] = append(j.history.consumers[input.Body], operation)
 		}
 	}
+	j.historyMu.Unlock()
 	j.entries = append(j.entries, unionFoldEntry{operation: operation, output: produced,
 		consumed: slices.Clone(consumed), container: c})
 	return nil
 }
 
 func (j *unionFoldJournal) remove(body *Body) {
+	j.ids.LockMutation()
+	defer j.ids.UnlockMutation()
+	j.liveMu.Lock()
+	defer j.liveMu.Unlock()
 	if _, ok := j.live[body]; !ok {
 		return
 	}
 	delete(j.live, body)
 	delete(j.containers, body)
-	j.liveMu.Lock()
 	j.order = slices.DeleteFunc(j.order, func(node *topo.Body) bool { return node == bodyNode(body) })
-	j.liveMu.Unlock()
 	j.entries = append(j.entries, unionFoldEntry{removed: body})
 }
 
@@ -248,9 +279,16 @@ func (j *unionFoldJournal) publish(ctx context.Context) error {
 		return err
 	}
 	done := ctx.Done()
+	if !j.ids.LockPublication(done) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return context.Canceled
+	}
 	d.n.LiveMu.Lock()
 	err := j.publishLocked(done)
 	d.n.LiveMu.Unlock()
+	j.ids.UnlockPublication()
 	if errors.Is(err, topo.ErrIdentityJournalCanceled) {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -265,11 +303,14 @@ func (j *unionFoldJournal) publishLocked(done <-chan struct{}) error {
 	if err := j.stepGateLocked(); err != nil {
 		return err
 	}
+	j.historyMu.RLock()
 	for body, operation := range j.readProducers {
 		if d.producers[body] != operation {
+			j.historyMu.RUnlock()
 			return fmt.Errorf("%w: a source operation changed during Union", ErrUnsupported)
 		}
 	}
+	j.historyMu.RUnlock()
 	publication, err := j.preparePublicationLocked()
 	if err != nil {
 		return err

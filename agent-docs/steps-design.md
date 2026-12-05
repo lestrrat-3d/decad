@@ -47,6 +47,10 @@ size differently from that build (step views below).
 - `topo.Document.MintLevel` and `MintCurve` take the id, in order, from the ctx's transient source, the ctx's step
   block, or the document counter when no run is active. During a run a mint with none of the three marks the run
   failed and returns the zero token, which always declines admission.
+- A many-body Union fold stages its trial and pair operations with a private identity journal. A step mutation
+  generation changes on a mint, producer advance or rewind, completion, and publication entry or exit. The fold
+  checks that generation and the active publication count before writing its cursors. A private mint that passes
+  a step boundary records the same sticky identity fault as an ordinary mint.
 - A producer read or mint during a run without a step ctx and without a transient source marks the run failed.
   `RunSteps` returns that fault as `ErrStepScope` even when every step succeeded. A run fault carries its own
   sentinel: scope faults `ErrStepScope`, a used-up identity block `ErrStepIdentities`.
@@ -66,6 +70,11 @@ which block 0 shares with step 0's committed ids), otherwise the document counte
 query moves no counter. `SeedsAt` reads the transient source when ctx carries one, so a nested transient document
 starts above every id the query has handed out. A transient document built by `VerifyMotion` and the query's own
 source both start at the same cursor, so their ids overlap. Nothing commits a transient id.
+
+A query nested in a staged fold takes an identity lease for its duration. The fold waits to mint or publish while
+that lease is held, so the query's transient IDs cannot coincide with a staged ID that is visible to it. A nested
+query shares its caller's lease and transient source. A direct unscoped transient source under a fold marks the
+journal failed instead of allowing it to publish.
 
 ## Document state during a run
 

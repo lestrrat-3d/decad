@@ -2,10 +2,12 @@ package topo
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"sync/atomic"
 
+	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/denotation"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/r3"
@@ -61,6 +63,31 @@ type transientIDs struct {
 }
 
 type transientIDsKey struct{}
+type transientLeaseKey struct{}
+
+// BeginTransientIDs scopes a query's private identity source. A query over a
+// staged journal holds its source cursors fixed until release is called.
+// A nil release needs no cleanup.
+func BeginTransientIDs(ctx context.Context, d *Document) (context.Context, func()) {
+	if d == nil || ctx == nil || transientOf(ctx, d) != nil {
+		return ctx, nil
+	}
+	if journal := identityJournalOf(ctx, d); journal != nil {
+		journal.queryGate.RLock()
+		journal.mu.Lock()
+		closed := journal.closed
+		journal.mu.Unlock()
+		if closed {
+			journal.releaseQuery()
+			canceled, cancel := context.WithCancel(ctx)
+			cancel()
+			return canceled, nil
+		}
+		ctx = context.WithValue(ctx, transientLeaseKey{}, journal)
+		return WithTransientIDs(ctx, d), journal.releaseQuery
+	}
+	return WithTransientIDs(ctx, d), nil
+}
 
 // WithTransientIDs returns ctx carrying a private id source for d, seeded from
 // d's current counters, so the ids it hands out exceed every id any body of d
@@ -73,6 +100,11 @@ func WithTransientIDs(ctx context.Context, d *Document) context.Context {
 	}
 	if t, _ := ctx.Value(transientIDsKey{}).(*transientIDs); t != nil && t.doc == d {
 		return ctx
+	}
+	if journal := identityJournalOf(ctx, d); journal != nil && ctx.Value(transientLeaseKey{}) != journal {
+		journal.mu.Lock()
+		journal.failLocked(fmt.Errorf("%w: a staged query needs an identity lease", decaderr.ErrStepScope))
+		journal.mu.Unlock()
 	}
 	seeds := d.SeedsAt(ctx)
 	t := &transientIDs{doc: d}

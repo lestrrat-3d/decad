@@ -142,8 +142,11 @@ func (d *Document) VerifyLinkage(ctx context.Context, l *Linkage, drive Drive, o
 	// The live set is read before the query's transient ids are seeded (queryContext), so the seeds exceed
 	// every id of a body the set holds even when a RunSteps call ends between the two reads.
 	live := d.n.LiveIn(ctx)
-	ctx = d.queryContext(ctx)
-	if err := d.requireLinkage(l); err != nil {
+	ctx, release := d.queryContext(ctx)
+	if release != nil {
+		defer release()
+	}
+	if err := d.requireLinkage(ctx, l); err != nil {
 		return nil, err
 	}
 	return linkage.Verify(ctx, d.linkageHooks(live), l, drive, func(dom motionbound.Domain) (motionoption.Config, error) {
@@ -201,8 +204,11 @@ func (d *Document) VerifyJointBox(ctx context.Context, l *Linkage, box JointBox,
 	// The live set is read before the query's transient ids are seeded (queryContext), so the seeds exceed
 	// every id of a body the set holds even when a RunSteps call ends between the two reads.
 	live := d.n.LiveIn(ctx)
-	ctx = d.queryContext(ctx)
-	if err := d.requireLinkage(l); err != nil {
+	ctx, release := d.queryContext(ctx)
+	if release != nil {
+		defer release()
+	}
+	if err := d.requireLinkage(ctx, l); err != nil {
 		return nil, err
 	}
 	return linkage.VerifyBox(ctx, d.linkageHooks(live), l, box, func() (motionoption.Config, int, error) {
@@ -214,7 +220,7 @@ func (d *Document) VerifyJointBox(ctx context.Context, l *Linkage, box JointBox,
 // VerifyJointBox share (agent-docs/linkage-check-design.md §3): a nil linkage or
 // one with no link, and a link body or declared contact body that is not a
 // live body of d this evaluator built.
-func (d *Document) requireLinkage(l *Linkage) error {
+func (d *Document) requireLinkage(ctx context.Context, l *Linkage) error {
 	if l == nil {
 		return fmt.Errorf(`%w: a nil linkage has no link to move`, ErrDegenerate)
 	}
@@ -224,7 +230,7 @@ func (d *Document) requireLinkage(l *Linkage) error {
 	}
 	for _, link := range links {
 		for _, b := range link.Bodies() {
-			if err := d.requireLive(b); err != nil {
+			if err := d.requireLiveIn(ctx, b); err != nil {
 				return err
 			}
 			if b.n.Payload == nil {
@@ -234,7 +240,7 @@ func (d *Document) requireLinkage(l *Linkage) error {
 	}
 	for _, c := range l.JointContacts() {
 		for _, b := range []*Body{c.A, c.B} {
-			if err := d.requireLive(b); err != nil {
+			if err := d.requireLiveIn(ctx, b); err != nil {
 				return err
 			}
 		}

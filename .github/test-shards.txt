@@ -434,8 +434,12 @@
 14	0.00	TestSourceGridUnionKeepsFinalChainProducer
 14	0.18	TestUnionFaceMergeKeepsRoundedFacesApart
 14	0.00	TestUnionFoldJournalCancellationAfterFirstRealPair
+14	0.00	TestUnionFoldJournalKeepsOtherStepPublication
+14	0.00	TestUnionFoldJournalLaterPairIdentityExhaustion
 14	0.00	TestUnionFoldJournalPrivateLiveOrder
 14	0.00	TestUnionFoldJournalPublishesHistoryIndexes
+14	0.00	TestUnionFoldJournalQuerySeesPrivateBody
+14	0.00	TestUnionFoldJournalReadersSeeWholeCommit
 14	0.00	TestUnionFoldJournalRevalidatesSources
 14	0.00	TestUnionFoldJournalStepScopes
 14	11.24	TestUnionFlushCapTangentBossRefused

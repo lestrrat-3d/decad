@@ -1029,7 +1029,7 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 	inputs := append([]OperationInput{{Body: b, Role: operationRoleSource, Use: InputReferenced}}, additionalInputs...)
 	container := d.bodyContainer(b)
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
-		container = journal.containers[b]
+		container = journal.bodyContainer(b)
 	}
 	if err := d.commitOperationIn(ctx, container, kind, inputs, copied); err != nil {
 		return nil, err
