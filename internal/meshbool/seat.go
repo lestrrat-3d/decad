@@ -1,8 +1,10 @@
 package meshbool
 
 import (
+	"cmp"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -81,6 +83,7 @@ func (bm *BoolMesh) SetSeats(m *topo.Mesh, placed []bool) {
 		}
 		groups[key] = append(groups[key], s)
 	}
+	var neighbours []int
 	for _, key := range keys {
 		members := groups[key]
 		var facets []int
@@ -104,11 +107,17 @@ func (bm *BoolMesh) SetSeats(m *topo.Mesh, placed []bool) {
 				rims[bm.Src[twin]] = append(rims[bm.Src[twin]], [3]int{t, k, twin})
 			}
 		}
-		for _, f := range order {
-			edges := rims[f]
-			if len(edges) == 0 || !carrierFace[f] {
-				continue
+		// Only neighbouring faces can have rims. Preserve source-face order so the
+		// seat list and the first successful proof remain unchanged.
+		neighbours = neighbours[:0]
+		for f := range rims {
+			if carrierFace[f] {
+				neighbours = append(neighbours, f)
 			}
+		}
+		slices.SortFunc(neighbours, func(a, b int) int { return cmp.Compare(facetsOf[a][0], facetsOf[b][0]) })
+		for _, f := range neighbours {
+			edges := rims[f]
 			pf := edges[0][2]
 			if !bm.wallLeaves(face, facets, edges, pf, slack) {
 				continue
