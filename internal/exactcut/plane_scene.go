@@ -105,3 +105,61 @@ func (s *Snapshot) Scene(ctx context.Context, side, index int) (PlaneScene, erro
 	}
 	return out, nil
 }
+
+// Lift maps a plane coordinate onto one captured triangle's exact plane.
+// Callers must independently bind the coordinate to their graph point identity.
+func (s *Snapshot) Lift(ctx context.Context, side, index int, p PlanePoint) (proof.Xpt, error) {
+	if s == nil || ctx == nil || p.X == nil || p.Y == nil {
+		return proof.Xpt{}, fmt.Errorf("%w: invalid plane point", decaderr.ErrUnsupported)
+	}
+	for _, q := range []*big.Rat{p.X, p.Y} {
+		if q.Num().BitLen() > 4096 || q.Denom().BitLen() > 4096 {
+			return proof.Xpt{}, fmt.Errorf("%w: plane coordinate width", decaderr.ErrUnsupported)
+		}
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed || side < 0 || side > 1 || index < 0 || index >= len(s.shells[side].Triangles) {
+		return proof.Xpt{}, fmt.Errorf("%w: invalid triangle", decaderr.ErrUnsupported)
+	}
+	shell := s.shells[side]
+	tri := shell.Triangles[index]
+	a, b, c := shell.Vertices[tri[0]], shell.Vertices[tri[1]], shell.Vertices[tri[2]]
+	n := proof.Xcross(proof.Xsub(b, a), proof.Xsub(c, a))
+	normal := [3]*big.Int{n.X, n.Y, n.Z}
+	nums := [3]*big.Int{a.X, a.Y, a.Z}
+	axis := 0
+	if normal[axis].Sign() == 0 {
+		axis = 1
+	}
+	if normal[axis].Sign() == 0 {
+		axis = 2
+	}
+	if normal[axis].Sign() == 0 {
+		return proof.Xpt{}, fmt.Errorf("%w: degenerate triangle", decaderr.ErrUnsupported)
+	}
+	var coords [3]*big.Rat
+	input := [2]*big.Rat{p.X, p.Y}
+	j := 0
+	sum := new(big.Rat)
+	for i := range 3 {
+		if i == axis {
+			continue
+		}
+		coords[i] = new(big.Rat).Set(input[j])
+		j++
+		base := new(big.Rat).SetFrac(nums[i], a.W)
+		sum.Add(sum, new(big.Rat).Mul(new(big.Rat).Sub(coords[i], base), new(big.Rat).SetInt(normal[i])))
+	}
+	coords[axis] = new(big.Rat).Sub(new(big.Rat).SetFrac(nums[axis], a.W), new(big.Rat).Quo(sum, new(big.Rat).SetInt(normal[axis])))
+	if err := ctx.Err(); err != nil {
+		return proof.Xpt{}, err
+	}
+	out := proof.XptFromRats(coords[0], coords[1], coords[2])
+	for _, v := range []*big.Int{out.X, out.Y, out.Z, out.W} {
+		if v.BitLen() > 4096 {
+			return proof.Xpt{}, fmt.Errorf("%w: lifted coordinate width", decaderr.ErrUnsupported)
+		}
+	}
+	return out, nil
+}
