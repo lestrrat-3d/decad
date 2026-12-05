@@ -46,9 +46,9 @@ import (
 // proves which operand each cell lies in, and every line junction Sketch
 // certifies exact; a gap-shifted result is refused. The
 // bounded result enters only straight solid Extrude with an independent Distance.
-// An original SolidFromMesh body also admits an XY plane with zero X and Y
-// origin that misses every mesh vertex and cuts one loop of at most 256 edges.
-// Its rounded profile is bounded and enters only that Extrude path.
+// An original SolidFromMesh body also admits a plane that misses every mesh
+// vertex and cuts at most 64 loops and 2048 edges. Its rounded profiles are
+// bounded and enter only that Extrude path.
 // Other body or plane classes return [ErrUnsupported]. A nil body or context,
 // or an invalid plane, returns [ErrDegenerate]. A sheet or unsound solid returns
 // [ErrNotSolid]. See agent-docs/section-design.md.
@@ -161,12 +161,12 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 				op := d.producers[b]
 				d.n.LiveMu.RUnlock()
 				if op != nil && op.Kind() == OperationSolidFromMesh {
-					s, p, ok, err := sectioncert.MeshSection(ctx, fp.Verts, fp.Tris, plane)
+					s, profiles, ok, err := sectioncert.MeshSection(ctx, fp.Verts, fp.Tris, plane)
 					if err != nil {
 						return nil, nil, err
 					}
 					if ok {
-						return s, []*sketch.Profile{p}, nil
+						return s, profiles, nil
 					}
 				}
 			}

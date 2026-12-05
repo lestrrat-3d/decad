@@ -15,6 +15,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/sectionclip/` | Exact section records for prism, stack slab and Loft (parallel, D-shaped or line-and-arc through-bore, smooth rectangle, homothetic); oblique clips, cap polygons and circle-line trim; cardinal sphere, cone and full Revolve meridian sections; rational plane arithmetic. See section design. |
 | `internal/sectionhistory/` | Exact section of a mesh Boolean result as the private-scene 2D operation of its two operands' sections of whole lines, arcs and circles, read in signed axis permutations of the plane, one profile per region with its holes. See section design. |
 | `internal/sectioncert/` | Bounded mesh-section reconstruction, private Sketch provenance, guarded Extrude recording, and the Sketch-profile recording seam. See section design, sketch-seam §1–§2. |
+| `internal/sectionframe/` | Exact plane-local coordinates of rational points on a frame. See section design. |
 | `internal/exactrotation/` | Exact rigid motion recorded at Copy time: an orthogonal rational rotation or an exact lift translation, with the reject-only gap against r3's float transform. See mirror-pattern §4.4-§4.5. |
 | `internal/proofbound/` | Certified bounds, intervals, work budgets and trig. See file comments. |
 | `internal/edgetable/` | Flat open-addressing map from a directed edge `[2]int` to an `int`, with the lookup results of a Go map and no iteration. Imports nothing from decad. |

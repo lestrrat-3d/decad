@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionframe"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
@@ -119,33 +120,8 @@ func ObliqueRectangleClip(pp prismPayload, plane r3.Frame) ([]planePoint, float6
 // SectionPlaneCoordinates returns the plane-local U,V of an exact world point,
 // or false when the point is off the plane or the frame's U and V are parallel.
 func SectionPlaneCoordinates(world [3]*big.Rat, plane r3.Frame) (SectionRatPoint, bool) {
-	origin := proofarith.DyVec(plane.Origin())
-	uAxis := proofarith.DyVec(plane.U())
-	vAxis := proofarith.DyVec(plane.V())
-	for a := range 3 {
-		for b := a + 1; b < 3; b++ {
-			det := SectionRatSub(SectionRatMul(uAxis[a].Rat(), vAxis[b].Rat()),
-				SectionRatMul(uAxis[b].Rat(), vAxis[a].Rat()))
-			if det.Sign() == 0 {
-				continue
-			}
-			da := SectionRatSub(world[a], origin[a].Rat())
-			db := SectionRatSub(world[b], origin[b].Rat())
-			u := SectionRatQuo(SectionRatSub(SectionRatMul(da, vAxis[b].Rat()),
-				SectionRatMul(db, vAxis[a].Rat())), det)
-			v := SectionRatQuo(SectionRatSub(SectionRatMul(uAxis[a].Rat(), db),
-				SectionRatMul(uAxis[b].Rat(), da)), det)
-			for component := range 3 {
-				lifted := SectionRatAdd(origin[component].Rat(),
-					SectionRatAdd(SectionRatMul(u, uAxis[component].Rat()), SectionRatMul(v, vAxis[component].Rat())))
-				if lifted.Cmp(world[component]) != 0 {
-					return SectionRatPoint{}, false
-				}
-			}
-			return SectionRatPoint{U: u, V: v}, true
-		}
-	}
-	return SectionRatPoint{}, false
+	point, ok := sectionframe.Coordinates(world, plane)
+	return SectionRatPoint{U: point.U, V: point.V}, ok
 }
 
 func sectionSortRatPolygon(points []SectionRatPoint) {

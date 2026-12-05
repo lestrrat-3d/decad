@@ -205,7 +205,7 @@ Ranked by how many ordinary machined or printed parts each gap stops end to end.
 
 ## Queries
 
-An original mesh solid also admits bounded, single-loop XY sections under the
+An original mesh solid also admits bounded, multi-loop sections under the
 gates in `agent-docs/section-design.md`.
 
 | Gap | Today | Owner |

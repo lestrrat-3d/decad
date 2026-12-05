@@ -37,22 +37,25 @@ is `ErrDegenerate`; a sheet or unsound solid is `ErrNotSolid`.
 
 ## Bounded section of an imported mesh solid
 
-An original `SolidFromMesh` body may be cut by a world-XY frame whose X and Y
-origin coordinates are zero. Its held vertices are exact and its audited mesh
-is its boundary. The plane must miss every mesh vertex and produce one loop of
-3 to 256 segments. The exact slicer supplies the cut vertices rounded once to
-binary64. Sketch must
-reconstruct one valid profile from exactly those segments, without holes. An
-empty cut, multiple loops, degenerate segments or a failed reconstruction is
-refused. Other faceted bodies continue through their existing section routes.
+An original `SolidFromMesh` body may be cut by any frame. Its held vertices
+are exact and its audited mesh is its boundary. The plane is the exact span
+of its held U and V axes. It must miss every mesh vertex and produce at most
+64 loops with 3 to 2048 segments in total. The exact slicer supplies rational
+world cut vertices; their exact local coordinates are rounded once to binary64.
+Exact containment and orientation determine each region and its holes. The
+rounded loops must have the same nesting and not touch or cross. Sketch must
+reconstruct each material region from exactly those segments. An empty cut,
+degenerate segments or a failed reconstruction is refused. Other faceted bodies
+continue through their existing section routes.
 
 The rounded vertices differ from the exact cut vertices by at most the stated
-rounding allowance. Interpolating corresponding vertices maps each exact edge
-to its rounded edge within the same allowance. At any point farther than that
+local and world coordinate rounding allowance. Interpolating corresponding
+vertices maps each exact edge to its rounded edge within the same allowance. At any point farther than that
 allowance from either boundary, the winding number is unchanged throughout
-that interpolation. Thus any point in one region but not the other lies within
-the allowance of the other region. This bounds both occupied regions, including
-nonconvex sections. The resulting private bounded-section certificate admits
+that interpolation. The exact and rounded regions have matching outer and hole
+loops. Thus any point in one region but not the other lies within the allowance
+of the other region. This bounds both occupied regions, including nonconvex
+sections. The resulting private bounded-section certificate admits
 only the existing straight solid `Extrude` consumer; its other gates apply.
 
 ## Parallel exact prism class
