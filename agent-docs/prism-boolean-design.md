@@ -6426,7 +6426,9 @@ Chamfer, displaced operands, other selected corners, and multiple seam pairs are
 this increment.
 
 Only `ExactOperandsRecord` may mint a seam certificate. Pass it the scene entity tags, source
-profiles and ordered merged chain from `resolveUnion`. The adjacent chain entries must name
+profiles and ordered merged chain from the same `resolveUnion` call. Mint only when the output
+`SectionDelta` is nonzero: zero-displacement synthesis drops stored certificates. The adjacent
+chain entries must name
 the same scene entity, from one whole input `CircleSeg`; their certified `TExact` ranges must
 have positive directed length, meet at opposite period ends (1 then 0, or 0 then 1), and have
 combined sweep strictly between zero and one turn. Require the two cut ends to be strictly
@@ -6480,7 +6482,9 @@ never manufacture it from these computed bounds. CB0 admits only this mapped pai
 
 **Setbacks and output.** Construct each fillet against the original exact source carriers,
 using §7.3's float-connector convention, while using the temporary walk only for order and
-length. Unwrap the source circle in its directed sense. Enclose the two original outer angles,
+length. Supply original zero-entry carriers to the fillet overrides and CB decisions even when
+the temporary ArcSeg's carrier entry is nonzero. Unwrap the source circle in its directed sense.
+Enclose the two original outer angles,
 the seam and both projected float feet. Require both feet strictly inside the combined span,
 ordered start-foot < end-foot with positive margins after the original junction and read-end
 slide allowances. Require both retained feet on the same side of the seam. Use the lower bound
@@ -6506,8 +6510,14 @@ entry and `HMax`, all upward; verify the result's CR1 short-way and Lemma H ineq
 the proven foot order before invoking CB7 and volume consumers. A failed enclosure declines.
 
 **Adjacent intersections.** S7 and CB7 skip adjacent segments. Before accepting the result,
-check each of the four wall/connector joins, for both the recorded and denoted sections, including
-their actual closing chords. Read exact rational field coordinates and treat each circle radius
+mark every junction incident to a re-emitted or snapped segment, including both ends of an arc
+whose radius or bearing changes and both ends of a moved line. Also mark each junction whose
+denoted segment or junction path changes. Check every marked junction in both the recorded and
+denoted sections, including their actual closing chords. An unmarked junction may be skipped
+only when its incident segments, their directed read ends, and its closing path are proven
+unchanged in both sections; otherwise mark it. Keep this map through `closeSeams`, including
+changes to a snapped arc's opposite read end. Read exact rational field coordinates and treat
+each circle radius
 and normalized read end as an algebraic number, not the rounded `WalkOf` point. Isolate every
 circle–circle, line–circle, chord–circle and chord–line intersection with exact algebraic sign
 and root isolation; use directed arc ranges and closed chord parameters to decide membership.
@@ -6544,14 +6554,17 @@ negative case at each new gate, with mutation checks where practical:
 | Seam separation | Another carrier passes through the seam, or a cut-end bound reaches it. |
 | Temporary record and CR1 | Arc radius or endpoint movement exceeds its entry, or angle order is uncertain. |
 | Setback and output bounds | Feet overlap, straddle the seam, or an outward cutback reaches the lower length. |
-| Adjacent intersection | A float connector or closing chord intersects its retained wall again. |
+| Adjacent intersection | A connector crosses its retained wall, or a snap away from the fillet changes an arc's radius and makes its opposite junction cross. |
 | Lifecycle | A copied stale or wrong-owner certificate, or a certificate after placement. |
 | Reconstruction and export | A changed ArcSeg range cannot be certified on reconstruction, or an export lacks a valid bound. |
 
-Also test both walk senses, changed radius and placement, genuine seam chords, absent claims,
-clean-nesting Cut and later Union, and both analytic/faceted STEP outcomes as applicable. Keep
-consumer models outside this repository. Gate acceptance of the prototype's near-tangent float
-connectors is not established until the real run exercises the exact intersection check.
+Also test a moved line, a proven unchanged junction, both walk senses, changed radius and
+placement, genuine seam chords, absent claims, clean-nesting Cut and later Union, and both
+analytic/faceted STEP outcomes as applicable. Test that zero `SectionDelta` mints no usable
+certificate, and that a nonzero certificate reaches the fillet. Demonstrate the input class with
+an independent small geometry. Keep consumer models outside this repository. Gate acceptance
+of the prototype's near-tangent float connectors is not established until the real run exercises
+the production intersection check.
 
 #### 7.3 What the result denotes
 
