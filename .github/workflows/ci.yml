@@ -237,6 +237,10 @@ jobs:
             race: "-race"
             shard: "14"
             packages: ""
+          - os: ubuntu-latest
+            race: "-race"
+            shard: "15"
+            packages: ""
     runs-on: ${{ matrix.os }}
     env:
       GORACE: atexit_sleep_ms=0
