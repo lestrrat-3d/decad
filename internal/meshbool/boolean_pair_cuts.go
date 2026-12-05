@@ -47,6 +47,11 @@ type pairCutsResult struct {
 }
 
 func pairCuts(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf func(proof.Xpt) string) (pairCutsResult, error) {
+	return pairCutsForOperation(ctx, ma, mb, memo, keyOf, false)
+}
+
+func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf func(proof.Xpt) string,
+	allowContained bool) (pairCutsResult, error) {
 	// Exact contacts, per facet of each operand. Facet boxes prune the pairs.
 	cutsA := map[int][]Xseg{}
 	cutsB := map[int][]Xseg{}
@@ -272,7 +277,7 @@ func pairCuts(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf fu
 	var grazes []TouchContact
 	acceptGraze := func(edge *BoolMesh, facet, edgeIndex int, plane *BoolMesh, planeIndex, otherEdge int,
 		p PairContact) (bool, error) {
-		if otherEdge < 0 {
+		if allowContained && otherEdge < 0 {
 			ok, err := containedGraze(ctx, edge, facet, edgeIndex, plane, planeIndex, nil)
 			if err != nil {
 				return false, err

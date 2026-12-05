@@ -1357,7 +1357,7 @@ different history. Replay and matching-face Cuts keep their existing routes.
 
 ## 26. Exact contained-wedge edge grazes
 
-The live and bounded mesh Boolean classify an edge graze without moving either operand when both facets at the
+The live and bounded mesh Union and Intersect classify an edge graze without moving either operand when both facets at the
 edge and the opposing facet are exact, the contact segment does not lie along an edge of the opposing facet, and
 two exact orientation tests prove the first operand's local material wedge is convex and lies strictly on the
 opposing facet's material side. The opposing facet is oriented outward. The test reads the first facet's apex
@@ -1368,7 +1368,9 @@ Near the interior of the contact segment, the first operand's boundary lies insi
 opposing facet lies outside the first operand. The contact does not change either facet's side classification and
 needs no cut or flood-fill barrier. Other contact segments and point contacts keep their existing classification,
 and the stitched boundary must still pass the ordinary closure and embedding audits. The same rule applies with
-the operands exchanged. Every other graze retains its refusal and the existing gap retry.
+the operands exchanged. A Cut retains the refusal: a contained tool touching the target along the edge can leave a
+cavity whose boundary touches the outer shell, which is not a manifold result. Every other graze retains its refusal
+and the existing gap retry.
 
 The exact operands carry their existing vertex and volume bounds through the Boolean. No shift is charged, and
 rounding at other intersections keeps its ordinary bound. The bounded pass charges both orientation predicates
