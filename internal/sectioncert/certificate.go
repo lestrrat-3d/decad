@@ -84,7 +84,7 @@ type obliqueSectionCertificate struct {
 	owner    *sketch.Sketch
 	revision uint64
 	Frame    r3.Frame
-	profile  profileRecord
+	profiles []profileRecord
 	Delta    float64
 	points   []*sketch.Point
 	lines    []*sketch.Line
@@ -167,7 +167,7 @@ func RecordExtrudeProfile(s *sketch.Sketch, p *sketch.Profile) (
 	if err != nil {
 		return profileRecord{}, planeRecord{}, 0, nil, err
 	}
-	if !reflect.DeepEqual(profile, certificate.profile) {
+	if !slices.ContainsFunc(certificate.profiles, func(expected profileRecord) bool { return reflect.DeepEqual(profile, expected) }) {
 		return profileRecord{}, planeRecord{}, 0, nil,
 			fmt.Errorf("%w: bounded Section profile has changed", decaderr.ErrUnsupported)
 	}
@@ -230,7 +230,7 @@ func ReconstructBoundedSection(ctx context.Context, polygon []planePoint, frame 
 			continue
 		}
 		certificate := &obliqueSectionCertificate{
-			owner: s, revision: s.Revision(), Frame: frame, profile: recorded,
+			owner: s, revision: s.Revision(), Frame: frame, profiles: []profileRecord{recorded},
 			Delta: delta, points: points, lines: lines,
 		}
 		if !obliqueSectionKey.Attach(s, certificate) {
