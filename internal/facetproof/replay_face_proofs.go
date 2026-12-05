@@ -42,7 +42,11 @@ func FaceProofsReplay(ctx context.Context, b *proofbound.ReplayBudget, verts []r
 		if err != nil {
 			return nil, nil, err
 		}
-		value := proofbound.AbsSumUpper(prior, proofbound.PerturbedTriangleAreaAllow(verts[t[0]], verts[t[1]], verts[t[2]], deltas[i]))
+		allow, err := proofbound.PerturbedTriangleAreaAllowReplay(ctx, b, verts[t[0]], verts[t[1]], verts[t[2]], deltas[i])
+		if err != nil {
+			return nil, nil, err
+		}
+		value := proofbound.AbsSumUpper(prior, allow)
 		if err := area.Set(ctx, f, value, b); err != nil {
 			return nil, nil, err
 		}

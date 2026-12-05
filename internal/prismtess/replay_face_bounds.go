@@ -89,9 +89,13 @@ func rectangleCapAreasReplay(ctx context.Context, mesh *topo.Mesh, store []float
 		d := math.Max(store[tri[0]], math.Max(store[tri[1]], store[tri[2]]))
 		a, b, c := mesh.Vertices[tri[0]], mesh.Vertices[tri[1]], mesh.Vertices[tri[2]]
 		held := b.Sub(a).Cross(c.Sub(a)).Len() / 2
+		allow, err := proofbound.PerturbedTriangleAreaAllowReplay(ctx, budget, a, b, c, d)
+		if err != nil {
+			return out, err
+		}
 		for j, face := range [2]*topo.Face{start, end} {
 			if mesh.Source[i] == face {
-				out[j] = proofbound.AbsSumUpper(out[j], held, proofbound.FacetAreaTermSlop(a, b, c), proofbound.PerturbedTriangleAreaAllow(a, b, c, d))
+				out[j] = proofbound.AbsSumUpper(out[j], held, proofbound.FacetAreaTermSlop(a, b, c), allow)
 			}
 		}
 	}

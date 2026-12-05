@@ -623,9 +623,28 @@ func PerturbedTriangleAreaAllow(a, b, c r3.Vec, delta float64) float64 {
 	}
 	u, v := b.Sub(a), c.Sub(a)
 	ordinary := delta*(u.Len()+v.Len()) + 2*delta*delta
-	lu := DvLenUpper(HeldDelta(b, a))
-	lv := DvLenUpper(HeldDelta(c, a))
+	lu := triangleEdgeLengthUpper(b, a)
+	lv := triangleEdgeLengthUpper(c, a)
 	return math.Max(ordinary, perturbedAllow(delta, lu, lv))
+}
+
+// triangleEdgeLengthUpper encloses the exact difference norm without allocating.
+func triangleEdgeLengthUpper(a, b r3.Vec) float64 {
+	const otherFactor = 0.41421356237309515 // At least sqrt(2)-1.
+	x := UpRound(math.Abs(a.X - b.X))
+	y := UpRound(math.Abs(a.Y - b.Y))
+	z := UpRound(math.Abs(a.Z - b.Z))
+	scale := max(x, y, z)
+	if scale == 0 || math.IsInf(scale, 1) {
+		return scale
+	}
+	if scale == x {
+		return AbsSumUpper(scale, ProductUpper(otherFactor, AbsSumUpper(y, z)))
+	}
+	if scale == y {
+		return AbsSumUpper(scale, ProductUpper(otherFactor, AbsSumUpper(x, z)))
+	}
+	return AbsSumUpper(scale, ProductUpper(otherFactor, AbsSumUpper(x, y)))
 }
 
 // PerturbedTriangleAreaUpper is a PROVEN upper bound on one facet's held area

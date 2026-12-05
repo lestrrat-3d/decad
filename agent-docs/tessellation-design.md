@@ -1254,11 +1254,14 @@ sum. Add these construction/placement allowances after the `Ecell` and cap
 bounds; NEVER rely on signed cancellation within or between cells, faces, or
 loops.
 
-`PerturbedTriangleAreaAllow` forms each held edge difference exactly in dyadic
-arithmetic and rounds its length upward. It rounds the nonnegative products and
-sums upward. Non-finite coordinates or an invalid displacement return infinity;
-zero displacement returns zero. The published result is the maximum of that
-bound and the same expression evaluated in ordinary floating-point arithmetic.
+`PerturbedTriangleAreaAllow` rounds each absolute held-coordinate difference
+upward. For the largest component `m` and the others `p,q`, it bounds the edge
+length by `m + k*(p+q)`, with `k = 0.41421356237309515`. This constant exceeds
+`sqrt(2)-1`. The norm minus `k*(p+q)` is convex, so its maximum for `p,q` in
+`[0,m]` occurs at a corner. The four corners satisfy the bound. Products and
+sums round upward. Non-finite coordinates or an invalid displacement return infinity; zero
+displacement returns zero. The published result is the maximum of that bound
+and the same expression evaluated in ordinary floating-point arithmetic.
 
 ## 11. Symmetric-difference proof and booleans
 
