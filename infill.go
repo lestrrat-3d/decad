@@ -85,7 +85,7 @@ type infillSpec struct {
 // b MUST be a live solid with a proven bounding box. The lattice is cut to b by the
 // mesh Boolean, so the result is a faceted body whose volume reads inside the bound
 // the Boolean proves. The lattice mesh must be one [SolidFromMesh] takes (a closed
-// mesh of at most 65,528 triangles), so a coarser resolution or a larger cell
+// mesh of at most 500,000 triangles), so a coarser resolution or a larger cell
 // admits a bigger part, and a lattice too fine for that is ErrUnsupported. The
 // errors of the values are those of the lattice builders, an unknown kind is
 // ErrDegenerate and a nil context or body ErrDegenerate. An intersection that
