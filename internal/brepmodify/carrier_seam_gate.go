@@ -21,6 +21,9 @@ func seamResultJunctions(hook *SeamTestHook, budget *proofbound.WorkBudget, orig
 	if len(loops) != 1 || len(blends) != 1 || len(corners) != 1 || len(output.Holes) != 0 || len(moves) != 1 {
 		return false, nil
 	}
+	if hook != nil && hook.Assemble != nil {
+		hook.Assemble(&original, &output, blends, &record)
+	}
 	old := original.Profile.Outer.Segments
 	out := output.Outer.Segments
 	walks := loops[0].Walks
@@ -264,11 +267,11 @@ func seamResultJunctions(hook *SeamTestHook, budget *proofbound.WorkBudget, orig
 			recorded[i], recorded[(i+1)%len(recorded)] = a, b
 		}
 	}
-	for _, curves := range [][]seamCurve{recorded, denoted} {
+	for pass, curves := range [][]seamCurve{recorded, denoted} {
 		for i := range curves {
 			ok, err := seamCurvesClear(budget, curves[i], curves[(i+1)%len(curves)])
 			if hook != nil && hook.Junction != nil {
-				hook.Junction(i, ok, err)
+				hook.Junction(pass == 1, i, ok, err)
 			}
 			if err != nil || !ok {
 				return false, err

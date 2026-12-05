@@ -258,13 +258,16 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 	for li := range blendAt {
 		rewritten[li] = len(blendAt[li]) > 0
 	}
-	profile, seams := closeSeams(profile, rewritten)
 	var hook *SeamTestHook
 	if seamRoute {
 		hook = seamTestHookFrom(ctx)
-		if hook != nil && hook.Rewrite != nil {
-			hook.Rewrite(&profile)
+		if hook != nil && hook.Snap != nil {
+			hook.Snap(&profile)
 		}
+	}
+	profile, seams := closeSeams(profile, rewritten)
+	if hook != nil && hook.Rewrite != nil {
+		hook.Rewrite(&profile)
 	}
 	record, err := carrierRewriteRecord(cr, sections, loops, blendAt, corners, profile, seams)
 	if err != nil {
