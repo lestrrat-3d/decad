@@ -13,8 +13,8 @@ case, not an admission predicate or a repository test fixture.
 Acceptance requires the actual five source Extrudes, their public `Union`, the real
 cap stock and public `Cut`, and the requested readers to pass in the consumer
 repository. A separate certified calculation must enclose the true curved-stock Cut
-volume and intersect the published interval. A comparison with the held mesh alone
-does not meet this gate. The independently reviewed design and each implementation
+volume in a sufficiently narrow interval contained in the published interval. A
+comparison with the held mesh alone does not meet this gate. The independently reviewed design and each implementation
 increment must pass the module boundary gate in `module-boundary.md`.
 
 The 2026-12-05 scratch experiment built all five intervals and ran the real Cut,
@@ -43,6 +43,10 @@ this design. STEP did not transmit the source-distance bound.
   and orientation of scene edges and the authenticated loops. Extra, missing, reversed
   or altered lines, unknown closure paths and lost source-to-scene identity refuse.
   A separately rebuilt scene or a small coordinate residual is not authentication.
+- Transform each endpoint to the common frame as an exact rational pair. A finite
+  binary64 input is dyadic, but inversion of the common frame can yield a non-dyadic
+  rational. Pass those exact values through the sealed rational input contract below;
+  a rounded binary64 substitute fails the directed-edge equality check.
 - Freeze the scene before callbacks or mutation can alter it. The snapshot owns its
   source data and revision; graph IDs and selections belong to that snapshot only.
   Keep its certificate private and immutable with the body, never forgeable through
@@ -56,12 +60,46 @@ this design. STEP did not transmit the source-distance bound.
 ## Shared exact graph in sketch
 
 `lestrrat-3d/sketch` owns the exact arrangement and its own design, API, implementation
-and tests. Decad supplies authenticated finite line loops and consumes Sketch's sealed
+and tests. Decad supplies authenticated rational line loops and consumes Sketch's sealed
 result; it must not implement an independent 2D arrangement or use a residual to bless
 a Sketch answer. The design and API in Sketch must be independently reviewed before
 the Decad production route is enabled.
 
-Represent held source coordinates as exact dyadic rationals. Split segments at exact
+### Exact rational input boundary
+
+Sketch's new bounded line-scene builder accepts each directed endpoint as two exact
+rationals, represented by canonical signed integer numerator and positive integer
+denominator. Reduce each fraction and give zero the unique denominator one. Finite
+binary64 coordinates enter as their exact dyadic values; common-frame transformations
+may produce any bounded rational. Sketch copies and canonicalizes the values into its
+own immutable snapshot under the caller's shared meter. It validates denominator,
+finite bounded representation, loop structure and source-edge IDs before sealing.
+Reject zero denominators, oversized integers, budget exhaustion and cancellation.
+No caller-owned mutable integer, buffer, callback or later scene mutation can alter a
+sealed snapshot. Opaque snapshot-bound source IDs and directed edge records bind each
+graph output and selected cell to precisely those frozen values.
+
+Decad derives the rational endpoints from the authenticated live source records and
+exact common-frame map, then compares every sealed directed endpoint, edge ID, loop and
+closing path against that derivation by exact rational equality. Equality authenticates
+the input handoff only; it does not bless graph membership. Revalidate the live source
+seal at publication. Tests must pass a transformed endpoint with a non-dyadic
+coordinate through the real rational snapshot consumer and reject a rounded replacement
+that differs from it, even when the residual is small. The five real sources must pass
+the same source-to-snapshot comparison. The scratch run's exact equality for 1,376
+directed lines and its exact common-axis and normal-offset checks are evidence for
+that run, not a production snapshot seal or a general affine-map proof.
+
+The owning Sketch design must fix the actual API types, ownership, freeze order,
+revision and selection semantics, rational limits, cost accounting and cancellation
+before implementation. A prototype or a caller-created value cannot mint a trusted
+graph certificate. It is acceptable to start with a narrower representable input class
+only while a PR is private and its real consumer gate names the missing rational
+boundary; public admission follows the full contract here.
+
+### Graph contract
+
+Split segments at exact
 rational crossings and at every endpoint of coincident overlap. Preserve distinct
 points even when their float representations coincide. Give each exact point and
 atomic segment one stable ID in one snapshot. Each directed segment carries all
@@ -185,10 +223,17 @@ For acceptance, build an independent interval or exact integration over the real
 curved stock and exact tool, including their intersection, placement and rounding.
 It must not reuse the production Cut mesh, its volume certificate, or the same
 unverified membership calculation. Document the independent method's source inputs,
-error terms, termination, and any shared trusted primitives. Check that its interval
-intersects the published Cut interval and contains known independent special cases.
-If no finite independent enclosure is obtained, the true-volume acceptance gate
-remains open even when VerifyAll and export pass.
+error terms, termination, and any shared trusted primitives. Its certified interval
+`I` must be contained in the public outward-rounded interval `P`; when `P` has
+positive width, require `width(I) <= width(P)/2`, with the comparison itself performed
+exactly or outward-rounded. When `P` has zero width, `I` must be the same exact
+singleton. These are acceptance precision requirements, not runtime volume tolerances.
+Check known independent special cases too. Mere interval intersection is a falsifier
+when intervals are disjoint; intersection alone does not confirm the bound. If
+refinement cannot establish the required enclosure, containment and precision within
+its stated budget, refuse acceptance even when VerifyAll and export pass. Measure
+termination and memory on the real input; convergence at practical cost is not yet
+established.
 
 ## Work, memory and cancellation
 
@@ -200,6 +245,9 @@ work and reserve memory before work or allocation, including rational numerator 
 denominator growth, temporary buffers, candidate retries, retained certificates and
 concurrent workers. Checked arithmetic prevents meter overflow. Bound worker count and
 peak live bytes as well as cumulative work; a sum of allocations is not peak memory.
+Bound operand limb sizes and reserve intermediate arithmetic before each large integer
+operation; bound the operation's worst-case execution or use interruptible chunks.
+Polling only before and after an unbounded multiplication or GCD is insufficient.
 Cancellation is polled inside long loops and arithmetic, before callbacks, after waits
 and in the final locked publication. Exhaustion returns the established budget error;
 cancellation returns `ctx.Err()`. Neither publishes a partial result or starts an
@@ -232,48 +280,109 @@ Reuse a merged, reviewed result only after checking its actual contract.
 
 ## Ordered increments and real producer gates
 
-Each row is a separate small PR or a further split when review requires it. The
-listed producer check uses the actual consumer model at the boundary delivered by
-that PR; it does not require later unavailable components or replace focused tests.
-Keep unfinished public dispatch disabled. Run the smallest real producer through the
-real delivered consumer first. On failure stop expansion and report the blocker and
-repair scope. Put full consumer models in their owning repository.
+Each numbered item is a separately reviewed PR, with dependencies stated below. Keep
+unfinished public dispatch disabled. Run the smallest real producer through the real
+consumer for that item before expanding, then exercise the five-source producer.
+On failure stop expansion and report the blocker and repair scope. Put full consumer
+models in their owning repository. Focused synthetic tests supplement these gates.
 
-1. **Sketch: freeze and account.** Design and implement immutable, declared-loop
-   source snapshots with shared bounded accounting and stale-input refusal, reusing
-   #339 where its actual contract permits. Feed the actual five-Extrude line producer
-   into the real snapshot consumer; check every directed source edge, revision and
-   meter exhaustion. No hand-written graph fixture substitutes for that boundary.
-2. **Sketch: exact graph.** Add rational subdivision, incidence, cells and source
-   membership under the same snapshot and meter. Feed the real snapshot into the real
-   graph consumer; independently check exact crossings, no unrecorded contacts, cell
-   memberships and area sums. Exercise overlaps, holes and mutations in small tests.
-3. **Decad: authenticate sources and levels.** Consume the actual source payloads and
-   sealed graph, prove frame/loop identity, derive and order exact levels, and produce
-   a private selected-interval record. Check the real five sources, six levels and
-   each active set against an independent exact calculation; alter one source and
-   require refusal. No public body is published yet.
-4. **Decad: exact shell.** Turn the real interval record and shared graph into the
-   exact interface/wall shell. Run the real producer through that consumer and check
-   complete incidence, manifoldness, nonintersection and independently computed
-   source-cell area times level height against tetrahedron volume. This is a private
-   diagnostic until the held and reader gates land.
-5. **Decad: held body and bounded readers.** Feed the real exact shell through the
-   actual bounded embedding and solid builder. Check correspondence, independent
-   exact volume enclosure, collision and exhaustion refusals, then VerifyAll,
-   tessellation and faceted STEP under their specified claims. Audit all reader table
-   entries, including refusal tests, before enabling public Union. Split reader families
-   into independently reviewable PRs if needed, each consuming this real body.
-6. **Decad: certified Cut and independent volume.** Feed the actual public Union and
-   real cap stock through the real public Cut. Prove true-set and output bounds, audit
-   adjacency and readers, and compare with the independent true curved-stock Cut
-   enclosure. If the current mesh path cannot prove this, stop and design its repair
-   separately. The cap is not accepted on a held-volume comparison.
-7. **Consumer integration.** Build the real cap with only public APIs, inspect route
-   and warning evidence, check both bounded readings and independent true-volume
-   enclosure, run VerifyAll and faceted STEP, and test the stated reader refusals. Record
-   stock and final error budgets and resource measurements. A route fallback must not
-   masquerade as the exact-graph success.
+An intermediate record counts as integrated only when its real next-stage consumer
+reads the actual producer output. If that consumer is not yet available, land the
+record only as a disabled prerequisite and mark its end-to-end gate pending until
+the named later PR. A hand-written stand-in or a diagnostic that merely echoes the
+record does not pass that gate. A later PR must run the earlier pending gates as well
+as its own. No PR needs to pretend a future consumer already exists.
+
+1. **Sketch: rational snapshots.** Add the frozen rational loop input and bounded
+   ownership contract, reusing #339 only where its actual contract permits. Feed
+   Decad's actual five-source endpoint producer into the real Sketch snapshot builder
+   and exact snapshot authentication consumer; compare all directed lines, test
+   mutation, non-dyadic coordinates, rounded replacements and exhaustion. The graph
+   consumption gate remains pending on item 2.
+2. **Sketch: subdivision and incidence.** Add exact events, overlapping-span splits,
+   directed source lineage and stable graph point/edge IDs over the frozen snapshot.
+   Feed item 1's real snapshot to this actual subdivision consumer and independently
+   check exact split positions and all candidate contacts. Its downstream face-walk
+   gate remains pending on item 3.
+3. **Sketch: face walks.** Consume item 2's real subdivision to order ports and walk
+   all bounded and exterior cycles, including supported disconnected nesting and
+   holes. Compare exact boundary areas and independent point/contact checks on the
+   actual scene. Refuse unsupported contacts. The membership consumer is item 4.
+4. **Sketch: source membership and selection.** Consume item 3's actual face graph
+   and source incidence to assign and seal each source membership and selected cell
+   set. Independently check real cell interior points and area sums. Verify stale IDs,
+   overlaps, nesting and refusal cases; Decad's selected-interval consumer is item 5.
+5. **Decad: source and level seal.** Consume actual source payloads and item 4's
+   sealed graph. Prove source/frame equality, derive and order exact levels, and
+   produce a private selected-interval record. Check the real five sources, six levels
+   and each active set against an independent exact calculation; alter an endpoint and
+   require refusal. The exact-shell consumer is item 6.
+6. **Decad: exact shell.** Consume item 5's real interval record and shared graph to
+   build exact interfaces and walls. Check incidence, manifoldness, nonintersection,
+   and independent cell-area times level-height versus tetrahedron volume. The actual
+   held-embedding consumer is item 7; this record is private until then.
+7. **Decad: held embedding.** Consume item 6's real exact shell with the bounded
+   placement and contact audit, producing an immutable exact-to-held correspondence.
+   Independently check displacements, distinct vertices, contact and exhaustion
+   refusals. The solid-builder consumer is item 8.
+8. **Decad: bounded body and volume.** Feed item 7's real correspondence into the
+   actual solid builder and volume reader. Check closed held and exact shells and the
+   independent rational tool-volume enclosure. Keep construction private; no public
+   Union dispatch or unreviewed reader is enabled.
+9. **Decad: tessellation and Verify.** Feed item 8's real body through the actual
+   `Tessellate` and VerifyAll consumers. Check the stated surface and volume bounds,
+   tolerance outcomes, cancellation and unsupported claims. This does not prove Cut
+   adjacency or the curved stock volume.
+10. **Decad: export and interchange.** Feed the same real body through faceted STEP,
+    mesh exporters and body wire. Check actual readbacks and which bound each format
+    carries. Do not restore a private seal on import or emit unproved analytic tags.
+11. **Decad: topology and selectors.** Feed the real item 8 body into its actual
+    face, edge, vertex, selector and provenance readers. Prove allowed held claims
+    and test refusals for unproved source identity, normals and adjacency.
+12. **Decad: measurements and mass.** Feed the same real body into the actual area,
+    bounds, centroid, mass and inertia readers. Check each certified enclosure against
+    an independent rational or interval calculation, or test explicit refusal.
+13. **Decad: sections and reconstruction.** Feed the real body into `Section`,
+    `SectionOutline` and profile reconstruction. Prove each offered exact or bounded
+    reading and its lineage, or test refusal when representation loses the seal.
+14. **Decad: point and pair queries.** Feed the real body into point, contact,
+    clearance, interference, survey, motion and linkage readers where applicable.
+    Compare certified outcomes with independent cases and test undecided or refusal.
+15. **Decad: transformations and continuation.** Feed the real body through Copy,
+    placement, pattern, history and modify consumers. Test certificate transfer where
+    proved and refusal or retirement of claims otherwise. Later Cut is separate.
+16. **Decad: public Union dispatch and atomic publication.** After items 1–15 and
+    the applicable atomic transaction proof pass, feed the actual five public Extrudes
+    to public `Union`, then run the permitted real-body consumers from items 8–15.
+    Check route identity, original-source retirement, history, concurrent mutation,
+    cancellation and absence of fallback masquerading as this route.
+17. **Independent true-volume integrator.** In its owning consumer or proof-tool
+    repository, feed the actual curved cap stock and actual source tool descriptions
+    into an independent certified intersection/integration consumer. Check known
+    analytic special cases, input provenance, outward rounding, budget and precision.
+    Compare against the scratch Cut interval only as a diagnostic. The final public
+    containment gate is pending on items 19–20; if the method cannot produce the
+    required interval, report the blocker instead of claiming acceptance.
+18. **Decad: Cut adjacency or specialized Cut.** Separately design and implement a
+    general mesh Boolean repair, or an independently proved specialized Cut, with its
+    own small PRs if needed. First feed the actual failing source-wall producer into
+    the real Cut/topology consumer and demonstrate corrected or refused impossible
+    adjacency. A refusal guard alone does not complete this item. The full real cap
+    Cut and reader proof remains pending on item 19.
+19. **Decad: certified Cut continuation.** Feed item 16's public Union and the actual
+    cap stock through item 18's real Cut. Check true-set, output-error and source-bound
+    composition, all applicable reader gates and adjacency. If the Cut cannot prove
+    its claims, refuse and report the missing proof rather than accepting the mesh.
+20. **Consumer integration.** Build the cap with public APIs and run item 17's
+    independent true-volume consumer on the actual inputs. Require the contained,
+    sufficiently narrow interval specified above; run VerifyAll and faceted STEP,
+    inspect route and warnings, and record stock and final error budgets and resource
+    measurements. An interval that only intersects, or a fallback route, does not pass.
+
+Items 17 and 18 can begin in parallel with item 1 as separately scoped investigations.
+They do not authorize widening a repair into unrelated work. An unresolved issue in
+either blocks the dependent acceptance gate, not the already authenticated earlier
+stages.
 
 The independent atomic-fold, seam, print-reading and triangle-area changes may land
 in parallel. They are not substitutes for any of these gates. Each production PR also
