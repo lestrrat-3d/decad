@@ -133,6 +133,9 @@ configuration option.
 | `decad.ClosestPoint` | struct | The nearest point of a body or face to a query point, its distance reading and how far it can lie from the true surface. | `Body.ClosestPoint`, `Face.ClosestPoint` |
 | `decad.MeshBody` | struct | An imported triangle mesh: vertices, triangles and what they say. Not a `decad.Body`. | `decad.ReadSTL`, `decad.ReadOBJ`, `decad.ReadThreeMF`, `decad.ReadSTEP`, `decad.STEPProduct`, `decad.NewMeshBody` |
 | `decad.MeshSurface` | struct | An immutable mesh boundary with a displacement bound for distance queries. | `decad.NewMeshSurface`, `decad.NewMeshBodySurface` |
+| `decad.FacetPrintRequest` | struct | Height band and squared downward ratio for a stored-mesh print reading. | `Mesh.FacetPrintReading` |
+| `decad.FacetPrintReading` | struct | Bounded whole-facet areas and maximum downward ratio, with a separate mesh displacement bound. | `Mesh.FacetPrintReading` |
+| `decad.FacetPrintLimitError` | struct | Facet count and limit when a mesh print reading exceeds its work ceiling. | `Mesh.FacetPrintReading` |
 | `decad.MeshImportOption` | option set | A limit on `decad.ReadSTL`, `decad.ReadOBJ`, `decad.ReadThreeMF`, `decad.ReadSTEP` or `decad.ReadIGES`: `decad.WithMaxMeshTriangles` or `decad.WithMaxMeshBytes`, or the STEP chord `decad.WithChordTolerance`. | The caller |
 | `decad.STEPAssembly` | struct | A STEP file's single-level product structure: the assembly's name, its distinct products and their placed occurrences. | `decad.ReadSTEPAssembly` |
 | `decad.STEPProduct` | struct | One distinct part of a STEP assembly: its name, its `decad.MeshBody` in its own coordinates and its colour, if any. | `decad.ReadSTEPAssembly` |
