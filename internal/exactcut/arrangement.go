@@ -239,21 +239,29 @@ func BuildArrangement(ctx context.Context, op *geom.ExactOperation, source *Snap
 				cell.Covering = append(cell.Covering, other)
 			}
 		}
-		var boundary []PlanePoint
+		var cycles [][]PlanePoint
 		var handles []geom.RationalPointID
-		for j := 0; j < info.Edges; j++ {
-			p, _, err := a.faces.Edge(face, j)
+		for k := 0; k < info.Cycles; k++ {
+			cycle, err := a.faces.Boundary(face, k)
 			if err != nil {
 				return nil, err
 			}
-			point, err := a.graph.Point(p)
-			if err != nil {
-				return nil, err
+			var boundary []PlanePoint
+			for j := 0; j < cycle.Edges; j++ {
+				p, _, err := a.faces.BoundaryEdge(face, k, j)
+				if err != nil {
+					return nil, err
+				}
+				point, err := a.graph.Point(p)
+				if err != nil {
+					return nil, err
+				}
+				handles = append(handles, p)
+				boundary = append(boundary, PlanePoint{X: rationalValue(point.X), Y: rationalValue(point.Y)})
 			}
-			handles = append(handles, p)
-			boundary = append(boundary, PlanePoint{X: rationalValue(point.X), Y: rationalValue(point.Y)})
+			cycles = append(cycles, boundary)
 		}
-		triangles, err := Triangulate(ctx, boundary)
+		boundary, triangles, err := TriangulateHoles(ctx, cycles)
 		if err != nil {
 			return nil, err
 		}
