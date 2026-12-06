@@ -89,9 +89,30 @@ func (s ExteriorCollar) PairExteriorCapsule(loop sectionrecord.LoopRecord, origi
 // The wall graphs have exact source circles. radiusError bounds the difference
 // between the radius used by the grid and the denoted fillet radius.
 func (s ExteriorCollar) BoundExteriorPipeMotion(source ExteriorCapsuleDeparture, radiusError float64) (float64, error) {
+	envelope, err := s.exteriorSourceEnvelope(source, radiusError)
+	if err != nil {
+		return 0, err
+	}
+	motion := proofbound.AbsSumUpper(envelope.centreMotion,
+		proofbound.ProductUpper(envelope.radius, envelope.normalMotion), radiusError)
+	if proofbound.IsNonFinite(motion) {
+		return 0, exteriorMotionRefusal()
+	}
+	return motion, nil
+}
+
+type exteriorSourceEnvelope struct {
+	radius, centreMotion, normalMotion float64
+	stretch, normalSlope, bearing      float64
+}
+
+func (s ExteriorCollar) exteriorSourceEnvelope(source ExteriorCapsuleDeparture, radiusError float64) (
+	exteriorSourceEnvelope, error,
+) {
+	var none exteriorSourceEnvelope
 	if !s.admitted() || !(source.Position >= 0 && source.Normal >= 0 && source.Normal < .5) ||
 		!(radiusError >= 0 && radiusError < s.FilletRadius) || proofbound.IsNonFinite(source.Position) {
-		return 0, exteriorMotionRefusal()
+		return none, exteriorMotionRefusal()
 	}
 	p := intervaljet.Point
 	r := p(s.FilletRadius).Add(intervaljet.Interval{Lo: -radiusError, Hi: radiusError})
@@ -108,11 +129,11 @@ func (s ExteriorCollar) BoundExteriorPipeMotion(source ExteriorCapsuleDeparture,
 		offset := p(s.WallRadii[i]).Add(r)
 		nx, ok := span.Sub(p(join)).Div(offset)
 		if !ok || !nx.FiniteOrdered() || nx.Abs() >= 1 {
-			return 0, exteriorMotionRefusal()
+			return none, exteriorMotionRefusal()
 		}
 		ny, ok := p(1).Sub(nx.Sq()).Sqrt()
 		if !ok || ny.Lo <= 0 {
-			return 0, exteriorMotionRefusal()
+			return none, exteriorMotionRefusal()
 		}
 		maxNX = max(maxNX, nx.Abs())
 		maxStretch = max(maxStretch, proofbound.DivUpper(1, ny.Lo))
@@ -126,16 +147,39 @@ func (s ExteriorCollar) BoundExteriorPipeMotion(source ExteriorCapsuleDeparture,
 	wallNormal := proofbound.ProductUpper(maxNormalSlope, normalXMotion)
 	bearing, ok := p(1).Sub(p(maxNX)).Mul(p(.5)).Sqrt()
 	if !ok || bearing.Lo <= 0 {
-		return 0, exteriorMotionRefusal()
+		return none, exteriorMotionRefusal()
 	}
 	// In the normal blend, nA·nB is at least -maxNX, since nB.Y is zero.
 	// Dividing by the smaller blend length bounds the normalization's motion.
 	blendedNormal := proofbound.DivUpper(max(wallNormal, source.Normal), bearing.Lo)
-	motion := proofbound.AbsSumUpper(centre, proofbound.ProductUpper(r.Hi, blendedNormal), radiusError)
-	if proofbound.IsNonFinite(motion) {
+	return exteriorSourceEnvelope{radius: r.Hi, centreMotion: centre, normalMotion: blendedNormal,
+		stretch: maxStretch, normalSlope: maxNormalSlope, bearing: bearing.Lo}, nil
+}
+
+// BoundExteriorSourceArea encloses the area of the untrimmed source pipe.
+// perimeter bounds the source walks and their closing segments, and turn
+// bounds the variation of their unit outward normals including the joins.
+func (s ExteriorCollar) BoundExteriorSourceArea(source ExteriorCapsuleDeparture, radiusError, perimeter, turn float64) (float64, error) {
+	e, err := s.exteriorSourceEnvelope(source, radiusError)
+	if err != nil {
+		return 0, err
+	}
+	if !(perimeter > 0 && turn > 0) || proofbound.IsNonFinite(perimeter) || proofbound.IsNonFinite(turn) {
 		return 0, exteriorMotionRefusal()
 	}
-	return motion, nil
+	// Integrate an upper bound on |F_u| using the footprint's total variation.
+	// The centre lift and wall normal are Lipschitz across their tangent join.
+	foot := proofbound.AbsSumUpper(perimeter, proofbound.ProductUpper(e.radius, turn))
+	centre := proofbound.ProductUpper(e.stretch, foot)
+	normals := proofbound.AbsSumUpper(proofbound.ProductUpper(e.normalSlope, foot), turn)
+	along := proofbound.AbsSumUpper(centre, proofbound.ProductUpper(e.radius, proofbound.DivUpper(normals, e.bearing)))
+	// The transverse derivative of the blended normal is at most 2/bearing.
+	across := proofbound.ProductUpper(e.radius, proofbound.DivUpper(2, e.bearing))
+	area := proofbound.ProductUpper(along, across)
+	if proofbound.IsNonFinite(area) {
+		return 0, exteriorMotionRefusal()
+	}
+	return area, nil
 }
 
 type exteriorPoint [2]intervaljet.Interval

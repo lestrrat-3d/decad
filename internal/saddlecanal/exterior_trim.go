@@ -21,8 +21,18 @@ type ExteriorCollarCaps struct{ Bottom, Top, Front float64 }
 func ProveExteriorCollarCaps(ctx context.Context, s ExteriorCollar, grid ExteriorCollarGrid,
 	caps ExteriorCollarCaps,
 ) (ExteriorCollarProof, float64, error) {
+	return ProveExteriorCollarSourceCaps(ctx, s, grid, caps, 0)
+}
+
+// ProveExteriorCollarSourceCaps includes sourceMotion in the upper trim strip.
+// The lower and front plane checks still concern the nominal pipe and its
+// held triangles. The caller bounds any source events at those planes.
+func ProveExteriorCollarSourceCaps(ctx context.Context, s ExteriorCollar, grid ExteriorCollarGrid,
+	caps ExteriorCollarCaps, sourceMotion float64,
+) (ExteriorCollarProof, float64, error) {
 	if proofbound.IsNonFinite(caps.Top) || proofbound.IsNonFinite(caps.Bottom) ||
-		proofbound.IsNonFinite(caps.Front) || !(caps.Bottom < caps.Top) || !s.admitted() {
+		proofbound.IsNonFinite(caps.Front) || !(caps.Bottom < caps.Top) || !s.admitted() ||
+		!(sourceMotion >= 0) || proofbound.IsNonFinite(sourceMotion) {
 		return ExteriorCollarProof{}, 0, fmt.Errorf("%w: invalid exterior collar cap level", decaderr.ErrUnsupported)
 	}
 	if !s.clearsCaps(caps) {
@@ -32,7 +42,7 @@ func ProveExteriorCollarCaps(ctx context.Context, s ExteriorCollar, grid Exterio
 	if err != nil {
 		return ExteriorCollarProof{}, 0, err
 	}
-	delta := proofbound.AbsSumUpper(patch.Chord, patch.Station)
+	delta := proofbound.AbsSumUpper(patch.Chord, patch.Station, sourceMotion)
 	strip := intervaljet.Point(caps.Top).Add(intervaljet.Interval{Lo: -delta, Hi: delta})
 	maxSlide := 0.0
 	base, count := 0, grid.stationCount()

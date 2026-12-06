@@ -8591,7 +8591,27 @@ added for the pin root (R = 10, r = 3, ρ = 1.5). A rolling-ball grid (a point i
 when it lies on the ball's side and farther than ρ from that side eroded by ρ)
 agrees within 0.5 % for the mouth and 0.2 % for the outside patterns.
 
-#### 4.10a Nominal collar on perpendicular swept walls
+#### 4.10a Exterior collar on perpendicular swept walls
+
+Fillet accepts the complete open concave junction of two sealed prisms
+from a retained mesh Union. The single-loop base sweeps in +Z. Its two
+selected circular walls share an upper tangent on the same X meridian.
+The arm sweeps in −Y and has four whole walks, two straight sides and
+two opposing round ends paired to a capsule. The two selected ends meet
+the base's top cap. The near circle lies on the common meridian, and
+its lowest offset station meets the base's lower cap. The upper plane
+trims across both straight spans of the pipe. The two exact base and
+arm cap records set the window without moving either prism.
+
+The selector must name every member of this junction, with the same
+operand attribution and one unbranched walk. The route accepts an exact
+radius reading and a source capsule whose normal deviation and relative
+point deviation are at most 2⁻³⁰. The rounding correspondence connects
+the ends of adjacent source walks and interpolates their outward normals
+across the small joints. The bound includes this correspondence. The
+original two cap levels, inner arm end and outer arm end remain the
+support planes. The pipe is a faceted group, and authenticated source
+walls and caps keep their analytic carrier tags.
 
 Two convex circular walls swept along Z can meet at a common horizontal tangent in their XY section.
 Use the upper graphs of the two circles, with the same centre X and the same upper Y, on their respective
@@ -8728,6 +8748,26 @@ correspond to the nominal capsule within `δ < R`, winding confines their area d
 capsules of radii `R ± δ`. That region has area `2 P δ` for nominal perimeter `P`. Multiply by the
 arm's exact sweep depth. The symmetric difference between the two unions is bounded by the sum
 of the operands' errors, so these three terms bound the difference between the two replacements.
+
+The retained original surfaces outside the window are the corresponding
+surfaces of the unfilleted operand union. Below the upper cap, both versions
+of the arm section clear the lateral window sides. The arm has no material
+behind its back cap, and the two checked base wall graphs stand in front
+of that back cap throughout the window. Above the base, the arm has its
+original swept boundary. The held side and rim assembly uses the same
+physical partition with the original polygons. The caps keep the same
+winding outside the window. With the changes enclosed by the window,
+the occupied-volume bound composes across a later Cut.
+
+The area allowance sums upper bounds of the source and held pieces. The
+source pipe area uses the length of the arm walk and the variation of its
+outward normal, including the rounded joints. Bound the derivative of the
+centre by the graph stretch times the offset walk variation. Bound the
+transverse derivative by twice the radius divided by the minimum blend
+length. Charge the operand surfaces and the entire changed rectangle on
+both caps. The per-vertex position proof charges the chart and pipe
+allowances where they touch the mesh, so a later Cut away from the pipe
+can use the original source's chord bound.
 
 #### 4.11 R8, fillet chains on a retained sphere
 
