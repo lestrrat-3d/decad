@@ -17,8 +17,8 @@ import (
 
 // HeldCandidate is an independently audited held mesh and its exact corner
 // correspondence. Collapsed names exact triangles whose held images are edges
-// or points on the published held boundary. The caller must still prove the
-// exact input is an embedded oriented solid with the intended occupied set.
+// or points on the published held boundary. The caller must still authenticate
+// the exact input and prove that it denotes the intended occupied set.
 type HeldCandidate struct {
 	Mesh        *meshbool.StitchedMesh
 	ExactToHeld []int
@@ -32,8 +32,8 @@ type HeldCandidate struct {
 // RoundCandidate welds identical nearest float positions, checks every exact
 // triangle against its held image, and audits held closure and contacts. It
 // refuses a stitch that changes the exact triangle chain or moves a vertex
-// away from its nearest rounded position. Its area and rounding volume terms
-// include the collapsed triangles, but do not authenticate the input solid.
+// away from its nearest rounded position. Its exact shell audit and area and
+// volume terms do not authenticate the input or prove the requested Cut.
 func RoundCandidate(ctx context.Context, candidate *Candidate) (*HeldCandidate, error) {
 	if ctx == nil || candidate == nil || len(candidate.Triangles) == 0 || len(candidate.Triangles) > 500000 || len(candidate.Vertices) > 1500000 {
 		return nil, fmt.Errorf("%w: invalid held candidate", decaderr.ErrUnsupported)
@@ -42,13 +42,7 @@ func RoundCandidate(ctx context.Context, candidate *Candidate) (*HeldCandidate, 
 	if err != nil {
 		return nil, err
 	}
-	if _, err = prepareLimit(ctx, shell, 500000); err != nil {
-		return nil, err
-	}
-	if err = auditCandidateEdges(ctx, shell.Triangles); err != nil {
-		return nil, err
-	}
-	if err = tessellation.RequireVertexLinks(ctx, len(shell.Vertices), shell.Triangles); err != nil {
+	if err = AuditCandidateShell(ctx, &Candidate{Vertices: shell.Vertices, Triangles: shell.Triangles}); err != nil {
 		return nil, err
 	}
 	kept := make([]meshbool.KeptFacet, len(shell.Triangles))
