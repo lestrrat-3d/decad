@@ -2,6 +2,7 @@ package booleaneval
 
 import (
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
@@ -45,21 +46,42 @@ func capSides(owner *topo.Body) []meshbool.CapSide {
 		}
 		return meshbool.RevolveCapSides(topobuild.Faces(owner))
 	case facetedrecord.Payload:
-		return facetedCapSides(owner, p)
+		return facetedCapSides(owner, p, nil)
 	}
 	return nil
 }
 
-// facetedCapSides reads the cap sides a mesh Union recorded on its result (§20.1). Each names a source group, and it
-// is read only when every facet of that group belongs to one face of owner, which is then the side's face.
-func facetedCapSides(owner *topo.Body, p facetedrecord.Payload) []meshbool.CapSide {
+func retainedCapSides(owner *topo.Body, observe func()) []meshbool.CapSide {
+	if p, ok := owner.Payload.(facetedrecord.Payload); ok {
+		return facetedCapSides(owner, p, observe)
+	}
+	return nil
+}
+
+// facetedCapSides reads global sides (§20.1), or the retained local sides (§28) when observe is set.
+// Each global side names a source group whose facets must all belong to one face of owner.
+func facetedCapSides(owner *topo.Body, p facetedrecord.Payload, observe func()) []meshbool.CapSide {
 	records := p.CapSideRecords()
 	if len(records) == 0 || len(p.FaceOf) != len(p.Tris) || len(p.Src) != len(p.Tris) {
+		return nil
+	}
+	global := len(records) - len(p.CapSideLocals)
+	if observe == nil {
+		records = records[:global]
+	} else {
+		records = records[global:]
+	}
+	if len(records) == 0 {
 		return nil
 	}
 	faces := topobuild.Faces(owner)
 	var out []meshbool.CapSide
 	for _, r := range records {
+		if r.Local != 0 {
+			observe()
+			out = append(out, locallyCarriedSides(p, faces, r)...)
+			continue
+		}
 		face := -1
 		for t, g := range p.Src {
 			if g != r.Group {
@@ -111,6 +133,31 @@ func unionCapSides(a, b *topo.Body, facesA, facesB []*topo.Face, ma, mb *topo.Me
 	carry(sa, sb, facesA, 0, ma, bmA)
 	carry(sb, sa, facesB, len(facesA), mb, bmB)
 	return out
+}
+
+// intersectCapSides binds a source-supported plane on which the two
+// prisms' intersection has just one clipped patch.
+func intersectCapSides(trial *meshbool.CircleWallTrial, a, b []*topo.Face, st *meshbool.StitchedMesh,
+) []facetedrecord.CapSideRecord {
+	var result []facetedrecord.CapSideRecord
+	for _, pair := range trial.Accepted {
+		sides := [2]meshbool.CapSide{pair.Cap, pair.Wall}
+		if pair.CapOperand != 0 {
+			sides[0], sides[1] = sides[1], sides[0]
+		}
+		for operand, faces := range [2][]*topo.Face{a, b} {
+			base := operand * len(a)
+			for i, f := range faces {
+				if f == sides[operand].Face && slices.Contains(st.Src, base+i) {
+					side := sides[operand]
+					result = append(result, facetedrecord.CapSideRecord{
+						Group: base + i, O: side.O, N: side.N, KeptOutline: true,
+					})
+				}
+			}
+		}
+	}
+	return result
 }
 
 // keptFacets reports whether the stitched result's group holds exactly the facets of operand face f, compared by

@@ -1441,3 +1441,34 @@ attempt must use the new proof and pass the ordinary classification,
 stitching, bounds and manifold audits before replacing the first refusal.
 The first attempt introduces no new geometric work for a pair with no
 coplanar overlap.
+
+## 28. Plane support across joined bodies
+
+A certified circular-cap Intersect retains its same-facing supporting plane
+on the surviving coplanar face. The intersection is inside both solids.
+It meets the plane only in the intersection of their two supported patches.
+Bind the certificate to the surviving source group and the held mesh.
+The circle-crossing brackets and the mesh pass's clip bounds continue to
+bound the outline vertices.
+
+For an unshifted separated Union, a source side also remains valid in any
+region that clears the other operand's true and held bounds. Carry that
+exclusion with the retained source side and require the next operand's
+bounds to clear it. Enclose the true and held inputs in axial and diagonal
+slabs, with the bound rounded outward in each direction. When a source
+face splits or merges, retain the source-group binding for every surviving
+piece and require other pieces to clear the new contact.
+
+Keep global sides on the early separation path. Read local certificates
+only after the proximity pass records held facet contact in its memo.
+Retry the separation decision with those sides and keep the original
+proximity result unless separation succeeds.
+A local certificate owns its outline header and leaves global records compact.
+The original bounded outline can witness a local side when its directed
+held edges in the contact region match the retained outline's edges
+exactly. Charge the local strip near those edges. The deep-point test
+reads both outlines and checks that the point is inside the held face.
+Existing separation checks still authenticate the face, its peers and
+the held half-spaces. Displaced and
+unproven faces continue through the ordinary gate. Read a new swept-wall
+partner only after held contact calls for the proof.

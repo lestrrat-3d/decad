@@ -1024,7 +1024,17 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// An unshifted live Union carries each operand's cap side that the other operand stays strictly inside
 	// (agent-docs/coplanar-contact-design.md §20.1).
 	if op == meshbool.OpUnion && !hasShifts && replay == nil && fixed == nil {
-		bindCapSides(&payload, unionCapSides(a, b, facesA, facesB, ma, mb, bmA, bmB, stitched))
+		records := unionCapSides(a, b, facesA, facesB, ma, mb, bmA, bmB, stitched)
+		if separated {
+			records, err = carrySeparatedUnionSides(&payload, records, facesA, facesB, ma, mb, bmA, bmB, stitched)
+			if err != nil {
+				return Evaluation{}, err
+			}
+		}
+		bindCapSides(&payload, records)
+	}
+	if circular, ok := meshes.(*circleWallMesher); ok {
+		bindCapSides(&payload, intersectCapSides(circular.trial, facesA, facesB, stitched))
 	}
 	if trackOccupancy && bmA.Bulge != nil {
 		payload.Occupancy = composeOccupancy(ctx, op, occA, occB, bmA, bmB, ma, mb, memo, stitched.Round, deepTerm, sites, coplanarKeys != nil)

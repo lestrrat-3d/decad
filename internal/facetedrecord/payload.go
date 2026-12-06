@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
+	"github.com/lestrrat-3d/decad/internal/flushface"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/smoothloft"
 	"github.com/lestrrat-3d/r3"
@@ -170,14 +172,13 @@ type Payload struct {
 	// maximum; every other reader keeps VertexBound.
 	SurfaceBound []float64
 	SurfaceMesh  occupancy.Binding
-	// CapSides are the cap sides a mesh Union carried from its operands to its result
-	// (agent-docs/coplanar-contact-design.md §20.1), read only while CapSideMesh matches Verts and Tris
-	// (CapSideRecords). Placement and every rewrite allocate new arrays, so a copied record is never read.
-	CapSides    []CapSideRecord
-	CapSideMesh occupancy.Binding
+	// CapSides stores global records first, followed by one record per local certificate (§28).
+	CapSides      []CapSideRecord
+	CapSideLocals []LocalCapSide
+	CapSideMesh   occupancy.Binding
 }
 
-// CapSideRecord is one cap side of a mesh Union result (agent-docs/coplanar-contact-design.md §20.1): the true solid
+// CapSideRecord is one carried side of a mesh Boolean result (agent-docs/coplanar-contact-design.md §28): the true solid
 // lies in the closed half-space {x : N·(x − O) ≤ 0} and meets its boundary plane only in the closure of the true
 // patch of group Group, which lies in that plane. O and N are exact.
 //
@@ -188,15 +189,54 @@ type Payload struct {
 type CapSideRecord struct {
 	Group       int
 	O, N        [3]*big.Rat
+	Local       uint32 // one-based index into Payload.CapSideLocals, zero for a global side
 	KeptOutline bool
 }
 
-// CapSideRecords returns the payload's cap sides when a mesh Union proved them for this payload's own held mesh.
+type LocalCapSide struct {
+	Excluded   []flushface.ContactRegion
+	PeerGroups []int
+	Outline    *flushface.Outline
+	SweptWall  bool
+}
+
+// CapSideRecords returns the payload's cap sides bound to its own held mesh.
 func (fp Payload) CapSideRecords() []CapSideRecord {
 	if len(fp.CapSides) == 0 || !fp.CapSideMesh.Matches(fp.Verts, fp.Tris) {
 		return nil
 	}
 	return fp.CapSides
+}
+
+// RemapCapSideGroups follows retained local sides through planar face merges.
+func (fp *Payload) RemapCapSideGroups(src []int) {
+	if len(fp.CapSideLocals) == 0 {
+		return
+	}
+	groups := map[int][]int{}
+	for i, old := range fp.Src {
+		if next := src[i]; !slices.Contains(groups[old], next) {
+			groups[old] = append(groups[old], next)
+		}
+	}
+	n := len(fp.CapSides) - len(fp.CapSideLocals)
+	sides := slices.Clone(fp.CapSides[:n])
+	var locals []LocalCapSide
+	for _, side := range fp.CapSides[n:] {
+		local := fp.CapSideLocals[side.Local-1]
+		peers := slices.Clone(groups[side.Group])
+		for _, old := range local.PeerGroups {
+			peers = append(peers, groups[old]...)
+		}
+		for _, group := range groups[side.Group] {
+			next := side
+			next.Group, next.KeptOutline = group, side.KeptOutline && group == side.Group
+			local.PeerGroups = slices.DeleteFunc(slices.Clone(peers), func(peer int) bool { return peer == group })
+			next.Local = uint32(len(locals) + 1)
+			sides, locals = append(sides, next), append(locals, local)
+		}
+	}
+	fp.CapSides, fp.CapSideLocals = sides, locals
 }
 
 // SurfaceBounds returns σ(f) per facet when Refine proved them for this
