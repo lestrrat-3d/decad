@@ -45,6 +45,8 @@ type vertexKey struct {
 	level int
 }
 
+const maxSectionEdges = 4096
+
 func exactRat(r geom.Rational) *big.Rat {
 	v := new(big.Rat).SetFrac(new(big.Int).SetBytes(r.Numerator), new(big.Int).SetBytes(r.Denominator))
 	if r.Negative {
@@ -130,6 +132,13 @@ func build(ctx context.Context, op *geom.ExactOperation, prisms []Prism, frame r
 		return nil, err
 	}
 	defer graph.Close()
+	_, edgeCount, _, err := graph.Counts()
+	if err != nil {
+		return nil, err
+	}
+	if edgeCount > maxSectionEdges {
+		return nil, fmt.Errorf("%w: exact union section edge limit", decaderr.ErrUnsupported)
+	}
 	walks, err := graph.WalkFaces()
 	if err != nil {
 		return nil, err
@@ -194,10 +203,6 @@ func build(ctx context.Context, op *geom.ExactOperation, prisms []Prism, frame r
 		if err != nil {
 			return nil, err
 		}
-	}
-	_, edgeCount, _, err := graph.Counts()
-	if err != nil {
-		return nil, err
 	}
 	edges := make([]edge, edgeCount)
 	for i := range edges {

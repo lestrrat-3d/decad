@@ -18,8 +18,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
-// RequireVolumeProof refuses an operand whose payload class publishes no
-// occupied-volume proof on its mesh, before that mesh is built. index is the
+// RequireVolumeProof checks whether this evaluator can use an operand's held
+// mesh and occupied-volume proof before building the mesh. index is the
 // operand's position in the pair (0 or 1). A refusal is a
 // meshbool.BooleanExpectedVolumeProof error for that operand wrapping
 // ErrUnsupported: a staging refusal reached before any contact is examined,
@@ -80,6 +80,8 @@ func RequireVolumeProof(ctx context.Context, b *topo.Body, index int) error {
 	var err error
 	switch pl := b.Payload.(type) {
 	case exactcut.ResultPayload:
+		// The payload supplies a volume allowance for the held mesh. This
+		// evaluator has no contact proof for its rational boundary.
 		err = fmt.Errorf(`%w: this boolean has no proof for an exact Cut result operand`, decaderr.ErrUnsupported)
 	case capblend.DisplacedPayload:
 		// The displaced payload's tessellation charges its displacement tube

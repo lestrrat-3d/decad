@@ -3,6 +3,7 @@ package decad
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"math/big"
 	"slices"
@@ -119,6 +120,40 @@ type exactCutStage struct {
 	history                exactCutHistory
 	container, destination *Container
 	producer               producerID
+}
+
+// stageExactCutRefusal is the private fallback after an ordinary contact
+// refusal. A source or geometry miss leaves the original refusal available to
+// the caller. Cancellation and evaluator failures surface independently.
+func stageExactCutRefusal(ctx context.Context, d *Document, target, tool *Body, cfg booleanConfig, cause error) (exactCutStage, error) {
+	var empty exactCutStage
+	if err := ctx.Err(); err != nil {
+		return empty, err
+	}
+	contact, ok := errors.AsType[*BooleanError](cause)
+	if cfg.matchingFaces || !ok || contact.op != meshbool.OpCut ||
+		contact.Code != BooleanUnsupportedContact || !errors.Is(cause, ErrUnsupported) {
+		return empty, nil
+	}
+	op, err := geom.NewExactOperation(ctx, geom.ExactLimits{Work: 1 << 34, Records: 1 << 24, Bytes: 1 << 29})
+	if err != nil {
+		return empty, err
+	}
+	stage, err := stageExactCut(ctx, d, target, tool, op)
+	closeErr := op.Close()
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return empty, ctxErr
+	}
+	if closeErr != nil {
+		return empty, fmt.Errorf("%w: exact Cut operation did not close: %w", ErrBooleanFailed, closeErr)
+	}
+	if err != nil {
+		if regroupSurfaces(err) {
+			return empty, err
+		}
+		return empty, nil
+	}
+	return stage, nil
 }
 
 // stageExactCut binds the prepared geometry to the root's operand history,

@@ -110,7 +110,7 @@ func ExtractPrism(ctx context.Context, op *geom.ExactOperation, body *topo.Body,
 	}
 	type line struct{ a, b sectionrecord.Point2 }
 	raw := pp.Profile.Outer.Segments
-	if len(raw) < 3 || len(raw) > 32768 {
+	if len(raw) < 3 || len(raw) > maxSectionEdges {
 		return Prism{}, fmt.Errorf("%w: prism line count", decaderr.ErrUnsupported)
 	}
 	lines := make([]line, len(raw))
