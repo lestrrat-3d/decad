@@ -701,8 +701,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			meshbool.AttachFlushFaces(ma, mb, bmA, bmB, flushPlanar(a), flushPlanar(b), budget)
 			// Caps whose operands lie on opposite sides of their plane are admitted too, whatever their outlines
 			// (agent-docs/coplanar-contact-design.md §19).
-			observe := func() { notifyWallContact(ctx) }
-			sidesA, sidesB = capSides(a, b, observe), capSides(b, a, observe)
+			sidesA, sidesB = capSides(a), capSides(b)
 			meshbool.AttachCapSides(bmA, bmB, sidesA, sidesB)
 			// An unshifted Intersect also reads its seats: carrier-exact faces resting on each other, and the walls
 			// that leave their planes (agent-docs/coplanar-contact-design.md §16).

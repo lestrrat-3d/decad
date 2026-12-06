@@ -466,6 +466,7 @@
 15	0.00	TestUnionRetainedSideAfterRepeatedSweptWallContact
 15	0.00	TestUnionRetainedSideEdgeContactRefused
 15	0.00	TestUnionSeparatedByGapSkipsRetainedSideProof
+15	0.00	TestUnionSharedPlaneInEmptyRegionSkipsRetainedSideProof
 15	0.00	TestUnionTouchingAnnularCapAndRoundedWall
 15	0.00	TestUnionTouchingBoxCapAndWall
 15	0.00	TestUnionTouchingCylindricalCapAndWall

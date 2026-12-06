@@ -604,7 +604,7 @@ func (ff *FlushFaces) peersClear(k int, side CapSide) (bool, error) {
 			if err := ff.budget.Step(); err != nil {
 				return false, err
 			}
-			box := paddedFacetBox(op.bm.Boxes[t], max(bound, op.bm.FacetBound[t]))
+			box := expandBoxForSlack(op.bm.Boxes[t], max(bound, op.bm.FacetBound[t]))
 			if local == nil && BoxesWithin(box, region, 0) || local != nil && local.Within(flushface.EncloseContactBox(box), 0) {
 				return false, nil
 			}

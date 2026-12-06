@@ -28,13 +28,22 @@ func notifyWallContact(ctx context.Context) {
 	}
 }
 
-// separatedPrismWallContact adds swept-wall certificates after the proximity
+// separatedPrismWallContact adds retained and swept-wall sides after the proximity
 // pass has classified a held contact. The operands' existing cap sides keep
 // their order.
 func separatedPrismWallContact(ctx context.Context, a, b *topo.Body, ma, mb *meshbool.BoolMesh,
 	sidesA, sidesB []meshbool.CapSide,
 ) (bool, error) {
 	notifyWallContact(ctx)
+	observe := func() { notifyWallContact(ctx) }
+	localA, localB := retainedCapSides(a, observe), retainedCapSides(b, observe)
+	if len(localA)+len(localB) != 0 {
+		sidesA, sidesB = append(sidesA, localA...), append(sidesB, localB...)
+		meshbool.AttachCapSides(ma, mb, sidesA, sidesB)
+		if separated, err := meshbool.SeparatedOperands(ma, mb); err != nil || separated {
+			return separated, err
+		}
+	}
 	budget := proofbound.NewWorkBudget(ctx)
 	withWallsA, err := prismWallSides(a, sidesA, sidesB, budget)
 	if err != nil {
