@@ -41,10 +41,17 @@ func separatedPrismWallContact(ctx context.Context, a, b *topo.Body, ma, mb *mes
 	if err != nil {
 		return false, err
 	}
-	if len(withWallsA) == len(sidesA) && len(withWallsB) == len(sidesB) {
-		return false, nil
+	if len(withWallsA) != len(sidesA) || len(withWallsB) != len(sidesB) {
+		meshbool.AttachCapSides(ma, mb, withWallsA, withWallsB)
+		if separated, err := meshbool.SeparatedOperands(ma, mb); err != nil || separated {
+			return separated, err
+		}
 	}
-	meshbool.AttachCapSides(ma, mb, withWallsA, withWallsB)
+	wallsA, wallsB, err := opposedWallSides(ctx, a, b, budget)
+	if err != nil || len(wallsA) == 0 {
+		return false, err
+	}
+	meshbool.AttachCapSides(ma, mb, append(sidesA, wallsA...), append(sidesB, wallsB...))
 	return meshbool.SeparatedOperands(ma, mb)
 }
 
