@@ -701,7 +701,8 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			meshbool.AttachFlushFaces(ma, mb, bmA, bmB, flushPlanar(a), flushPlanar(b), budget)
 			// Caps whose operands lie on opposite sides of their plane are admitted too, whatever their outlines
 			// (agent-docs/coplanar-contact-design.md §19).
-			sidesA, sidesB = capSides(a), capSides(b)
+			observe := func() { notifyWallContact(ctx) }
+			sidesA, sidesB = capSides(a, b, observe), capSides(b, a, observe)
 			meshbool.AttachCapSides(bmA, bmB, sidesA, sidesB)
 			// An unshifted Intersect also reads its seats: carrier-exact faces resting on each other, and the walls
 			// that leave their planes (agent-docs/coplanar-contact-design.md §16).
@@ -1026,7 +1027,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if op == meshbool.OpUnion && !hasShifts && replay == nil && fixed == nil {
 		records := unionCapSides(a, b, facesA, facesB, ma, mb, bmA, bmB, stitched)
 		if separated {
-			records, err = carrySeparatedUnionSides(records, facesA, facesB, ma, mb, bmA, bmB, stitched)
+			records, err = carrySeparatedUnionSides(&payload, records, facesA, facesB, ma, mb, bmA, bmB, stitched)
 			if err != nil {
 				return Evaluation{}, err
 			}

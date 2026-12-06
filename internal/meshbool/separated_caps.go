@@ -552,27 +552,21 @@ func (ff *FlushFaces) separatedSides(ia, ib int, fx, fy *flushFace) (separation,
 		return separation{}, nil
 	}
 	for _, p := range ff.overlapCandidates(fx, fy) {
-		inX, err := flushface.Deep(ff.budget, ox, p, rx)
-		if err != nil {
-			return separation{}, err
-		}
-		if !inX {
-			continue
-		}
-		inY, err := flushface.Deep(ff.budget, oy, p, ry)
-		if err != nil {
-			return separation{}, err
-		}
-		if inY {
-			if ca.Outline != nil || cb.Outline != nil {
-				ok, err := ff.inLocalHeldOutlines(p, ca, cb, fx, fy)
-				if err != nil {
-					return separation{}, err
-				}
-				if !ok {
-					continue
-				}
+		inside := true
+		for k, outline := range [2]flushface.Outline{ox, oy} {
+			ok, err := flushface.Deep(ff.budget, outline, p, [2]float64{rx, ry}[k])
+			if err == nil && ok && [2]CapSide{ca, cb}[k].Outline != nil {
+				ok, err = flushface.Deep(ff.budget, [2]*flushFace{fx, fy}[k].outline, p, 0)
 			}
+			if err != nil {
+				return separation{}, err
+			}
+			if !ok {
+				inside = false
+				break
+			}
+		}
+		if inside {
 			return separation{ok: true, reach: reach, band: newSeparatedBand(bandX, bandY, rx, ry, reach)}, nil
 		}
 	}

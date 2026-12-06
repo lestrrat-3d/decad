@@ -447,6 +447,7 @@
 15	25.16	TestSectorUnionAcceptsGeneralCertificate
 15	0.34	TestShellWindingRefusesAnInsideOutCavity
 15	0.65	TestStepCommitPathsGate
+15	0.00	TestUnionDistantSharedPlaneSkipsRetainedSideProof
 15	0.00	TestUnionFoldJournalCancelWhileQueryHoldsView
 15	0.00	TestUnionFoldJournalCancellationAfterFirstRealPair
 15	0.00	TestUnionFoldJournalHistoryFeedsGroupContinuation

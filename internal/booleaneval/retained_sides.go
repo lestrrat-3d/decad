@@ -11,25 +11,25 @@ import (
 
 // carrySeparatedUnionSides adds the regions where a separated Union retains
 // the input's supporting side outside its partner's enclosing box.
-func carrySeparatedUnionSides(records []facetedrecord.CapSideRecord, facesA, facesB []*topo.Face,
+func carrySeparatedUnionSides(payload *facetedrecord.Payload, records []facetedrecord.CapSideRecord, facesA, facesB []*topo.Face,
 	ma, mb *topo.Mesh, bmA, bmB *meshbool.BoolMesh, st *meshbool.StitchedMesh,
 ) ([]facetedrecord.CapSideRecord, error) {
 	sa, boxA, okA := meshbool.ContactSupport(bmA)
 	sb, boxB, okB := meshbool.ContactSupport(bmB)
 	if okB {
 		var err error
-		records, err = carryLocalSides(records, sa, facesA, 0, ma, bmA, st, *boxB)
+		records, err = carryLocalSides(payload, records, sa, facesA, 0, ma, bmA, st, *boxB)
 		if err != nil {
 			return nil, err
 		}
 	}
 	if okA {
-		return carryLocalSides(records, sb, facesB, len(facesA), mb, bmB, st, *boxA)
+		return carryLocalSides(payload, records, sb, facesB, len(facesA), mb, bmB, st, *boxA)
 	}
 	return records, nil
 }
 
-func carryLocalSides(records []facetedrecord.CapSideRecord, sides []meshbool.CapSide, faces []*topo.Face, base int,
+func carryLocalSides(payload *facetedrecord.Payload, records []facetedrecord.CapSideRecord, sides []meshbool.CapSide, faces []*topo.Face, base int,
 	m *topo.Mesh, bm *meshbool.BoolMesh, st *meshbool.StitchedMesh, partner flushface.ContactRegion,
 ) ([]facetedrecord.CapSideRecord, error) {
 	groupOf := make(map[*topo.Face]int, len(faces))
@@ -51,10 +51,10 @@ func carryLocalSides(records []facetedrecord.CapSideRecord, sides []meshbool.Cap
 			return nil, err
 		}
 		kept := (s.KeptOutline || m.VertexBound == nil) && keptFacets(m, bm, s.Face, st, group)
-		records = append(records, facetedrecord.CapSideRecord{
-			Group: group, O: s.O, N: s.N, KeptOutline: kept, SweptWall: s.SweptWall,
-			Excluded: excluded, PeerGroups: peers, Outline: outline,
-		})
+		payload.CapSideLocals = append(payload.CapSideLocals, facetedrecord.LocalCapSide{Excluded: excluded,
+			PeerGroups: peers, Outline: outline, SweptWall: s.SweptWall})
+		records = append(records, facetedrecord.CapSideRecord{Group: group, O: s.O, N: s.N,
+			KeptOutline: kept, Local: uint32(len(payload.CapSideLocals))})
 	}
 	return records, nil
 }
@@ -82,28 +82,28 @@ func carryPeerGroups(s meshbool.CapSide, groups map[*topo.Face]int, bm *meshbool
 // locallyCarriedSides keeps disconnected pieces of one source group as peers.
 // A later contact must be confined to the selected piece's held and true patch.
 func locallyCarriedSides(p facetedrecord.Payload, faces []*topo.Face, r facetedrecord.CapSideRecord) []meshbool.CapSide {
-	all, primary := map[int]struct{}{}, map[int]struct{}{}
+	local := p.CapSideLocals[r.Local-1]
+	primary := map[int]bool{}
 	for t, g := range p.Src {
 		id := p.FaceOf[t]
 		if id < 0 || id >= len(faces) {
 			continue
 		}
 		if g == r.Group {
-			primary[id] = struct{}{}
-			all[id] = struct{}{}
-		} else if slices.Contains(r.PeerGroups, g) {
-			all[id] = struct{}{}
+			primary[id] = true
+		} else if _, seen := primary[id]; !seen && slices.Contains(local.PeerGroups, g) {
+			primary[id] = false
 		}
 	}
 	var out []meshbool.CapSide
 	for i, face := range faces {
-		if _, ok := primary[i]; !ok {
+		if !primary[i] {
 			continue
 		}
-		s := meshbool.CapSide{Face: face, O: r.O, N: r.N, Excluded: r.Excluded,
-			KeptOutline: r.KeptOutline, SweptWall: r.SweptWall, Outline: r.Outline}
+		s := meshbool.CapSide{Face: face, O: r.O, N: r.N, Excluded: local.Excluded,
+			KeptOutline: r.KeptOutline, SweptWall: local.SweptWall, Outline: local.Outline}
 		for k, peer := range faces {
-			if _, ok := all[k]; ok && k != i {
+			if _, ok := primary[k]; ok && k != i {
 				s.Peers = append(s.Peers, peer)
 			}
 		}

@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -27,7 +28,7 @@ import (
 //   - a mesh Union result that carried an operand's cap side (§20.1, facetedrecord.Payload.CapSideRecords).
 //
 // A sheet result has no solid to bound.
-func capSides(owner *topo.Body) []meshbool.CapSide {
+func capSides(owner, partner *topo.Body, observe func()) []meshbool.CapSide {
 	switch p := owner.Payload.(type) {
 	case prismrecord.Payload:
 		if p.SurfaceResult {
@@ -46,22 +47,35 @@ func capSides(owner *topo.Body) []meshbool.CapSide {
 		}
 		return meshbool.RevolveCapSides(topobuild.Faces(owner))
 	case facetedrecord.Payload:
-		return facetedCapSides(owner, p)
+		return facetedCapSides(owner, partner, p, observe)
 	}
 	return nil
 }
 
 // facetedCapSides reads the cap sides a mesh Union recorded on its result (§20.1). Each names a source group, and it
 // is read only when every facet of that group belongs to one face of owner, which is then the side's face.
-func facetedCapSides(owner *topo.Body, p facetedrecord.Payload) []meshbool.CapSide {
+func facetedCapSides(owner, partner *topo.Body, p facetedrecord.Payload, observe func()) []meshbool.CapSide {
 	records := p.CapSideRecords()
 	if len(records) == 0 || len(p.FaceOf) != len(p.Tris) || len(p.Src) != len(p.Tris) {
 		return nil
 	}
+	near := false
+	if partner != nil && len(p.CapSideLocals) != 0 {
+		a, b := owner.Bounds, partner.Bounds
+		near = meshbool.BoxesWithin([2]r3.Vec{a.Min, a.Max}, [2]r3.Vec{b.Min, b.Max},
+			proofbound.AbsSumUpper(a.Bound.Base(), b.Bound.Base()))
+	}
+	if !near {
+		records = records[:len(records)-len(p.CapSideLocals)]
+		if len(records) == 0 {
+			return nil
+		}
+	}
 	faces := topobuild.Faces(owner)
 	var out []meshbool.CapSide
 	for _, r := range records {
-		if len(r.Excluded) != 0 {
+		if r.Local != 0 {
+			observe()
 			out = append(out, locallyCarriedSides(p, faces, r)...)
 			continue
 		}
@@ -92,7 +106,7 @@ func facetedCapSides(owner *topo.Body, p facetedrecord.Payload) []meshbool.CapSi
 // then lies in the half-space and meets the plane only where the first operand does, in the side's face.
 func unionCapSides(a, b *topo.Body, facesA, facesB []*topo.Face, ma, mb *topo.Mesh, bmA, bmB *meshbool.BoolMesh,
 	st *meshbool.StitchedMesh) []facetedrecord.CapSideRecord {
-	sa, sb := capSides(a), capSides(b)
+	sa, sb := capSides(a, nil, nil), capSides(b, nil, nil)
 	if len(sa) == 0 || len(sb) == 0 {
 		return nil
 	}
@@ -106,7 +120,7 @@ func unionCapSides(a, b *topo.Body, facesA, facesB []*topo.Face, ma, mb *topo.Me
 					break
 				}
 			}
-			if group < 0 || len(s.Excluded) != 0 || !anyStrictlyInside(other, s) {
+			if group < 0 || !anyStrictlyInside(other, s) {
 				continue
 			}
 			kept := (s.KeptOutline || m.VertexBound == nil) && keptFacets(m, bm, s.Face, st, group)
@@ -218,7 +232,7 @@ func keptFacets(m *topo.Mesh, bm *meshbool.BoolMesh, f *topo.Face, st *meshbool.
 // normal is a positive multiple of s's, and t's plane lies strictly on the inner side of s's plane.
 func anyStrictlyInside(others []meshbool.CapSide, s meshbool.CapSide) bool {
 	for _, t := range others {
-		if len(t.Excluded) != 0 || !ratParallelSameWay(t.N, s.N) {
+		if !ratParallelSameWay(t.N, s.N) {
 			continue
 		}
 		if ratDot3(s.N, ratSub3(t.O, s.O)).Sign() < 0 {

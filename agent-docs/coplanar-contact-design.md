@@ -1459,6 +1459,8 @@ slabs, with the bound rounded outward in each direction. When a source
 face splits or merges, retain the source-group binding for every surviving
 piece and require other pieces to clear the new contact.
 
+Read local certificates only when the operands’ bounded boxes can meet.
+A local certificate owns its outline header and leaves global records compact.
 The original bounded outline can witness a local side when its directed
 held edges in the contact region match the retained outline's edges
 exactly. Charge the local strip near those edges. The deep-point test

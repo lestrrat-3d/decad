@@ -172,11 +172,10 @@ type Payload struct {
 	// maximum; every other reader keeps VertexBound.
 	SurfaceBound []float64
 	SurfaceMesh  occupancy.Binding
-	// CapSides are the cap sides a mesh Union carried from its operands to its result
-	// (agent-docs/coplanar-contact-design.md §20.1), read only while CapSideMesh matches Verts and Tris
-	// (CapSideRecords). Placement and every rewrite allocate new arrays, so a copied record is never read.
-	CapSides    []CapSideRecord
-	CapSideMesh occupancy.Binding
+	// CapSides stores global records first, followed by one record per local certificate (§28).
+	CapSides      []CapSideRecord
+	CapSideLocals []LocalCapSide
+	CapSideMesh   occupancy.Binding
 }
 
 // CapSideRecord is one carried side of a mesh Boolean result (agent-docs/coplanar-contact-design.md §28): the true solid
@@ -188,14 +187,17 @@ type Payload struct {
 // than it was there. Each outline vertex then stands for its true point within its own bound
 // (agent-docs/flush-contact-design.md §4.2), as it did in the operand.
 type CapSideRecord struct {
-	// Excluded boxes remove portions contributed by another operand.
-	Excluded    []flushface.ContactRegion
-	PeerGroups  []int
-	Outline     *flushface.Outline
-	SweptWall   bool
 	Group       int
 	O, N        [3]*big.Rat
+	Local       uint32 // one-based index into Payload.CapSideLocals, zero for a global side
 	KeptOutline bool
+}
+
+type LocalCapSide struct {
+	Excluded   []flushface.ContactRegion
+	PeerGroups []int
+	Outline    *flushface.Outline
+	SweptWall  bool
 }
 
 // CapSideRecords returns the payload's cap sides bound to its own held mesh.
@@ -208,7 +210,7 @@ func (fp Payload) CapSideRecords() []CapSideRecord {
 
 // RemapCapSideGroups follows retained local sides through planar face merges.
 func (fp *Payload) RemapCapSideGroups(src []int) {
-	if len(fp.CapSides) == 0 {
+	if len(fp.CapSideLocals) == 0 {
 		return
 	}
 	groups := map[int][]int{}
@@ -217,24 +219,24 @@ func (fp *Payload) RemapCapSideGroups(src []int) {
 			groups[old] = append(groups[old], next)
 		}
 	}
-	var sides []CapSideRecord
-	for _, side := range fp.CapSides {
-		if len(side.Excluded) == 0 {
-			sides = append(sides, side)
-			continue
-		}
+	n := len(fp.CapSides) - len(fp.CapSideLocals)
+	sides := slices.Clone(fp.CapSides[:n])
+	var locals []LocalCapSide
+	for _, side := range fp.CapSides[n:] {
+		local := fp.CapSideLocals[side.Local-1]
 		peers := slices.Clone(groups[side.Group])
-		for _, old := range side.PeerGroups {
+		for _, old := range local.PeerGroups {
 			peers = append(peers, groups[old]...)
 		}
 		for _, group := range groups[side.Group] {
 			next := side
 			next.Group, next.KeptOutline = group, side.KeptOutline && group == side.Group
-			next.PeerGroups = slices.DeleteFunc(slices.Clone(peers), func(peer int) bool { return peer == group })
-			sides = append(sides, next)
+			local.PeerGroups = slices.DeleteFunc(slices.Clone(peers), func(peer int) bool { return peer == group })
+			next.Local = uint32(len(locals) + 1)
+			sides, locals = append(sides, next), append(locals, local)
 		}
 	}
-	fp.CapSides = sides
+	fp.CapSides, fp.CapSideLocals = sides, locals
 }
 
 // SurfaceBounds returns σ(f) per facet when Refine proved them for this

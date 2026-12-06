@@ -92,7 +92,7 @@ func ScaleImageWithSummary(ctx context.Context, body *topo.Body, fp Payload, anc
 	next.LoftMirrorCylinderBore = nil
 	next.RevolveLoftJoin = nil
 	next.RevolveLoftSector = nil
-	next.CapSides, next.CapSideMesh = nil, occupancy.Binding{}
+	next.CapSides, next.CapSideLocals, next.CapSideMesh = nil, nil, occupancy.Binding{}
 	next.LoftFacesPrimitive = false
 	next.CircularFitPrimitive = false
 	next.LoftFacesCap = nil

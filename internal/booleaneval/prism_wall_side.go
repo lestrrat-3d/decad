@@ -17,9 +17,15 @@ import (
 
 type wallContactObserverKey struct{}
 
-// WithWallContactObserver reports entry to the swept-wall contact proofs.
+// WithWallContactObserver reports entry to swept-wall and retained-side contact proofs.
 func WithWallContactObserver(ctx context.Context, observe func()) context.Context {
 	return context.WithValue(ctx, wallContactObserverKey{}, observe)
+}
+
+func notifyWallContact(ctx context.Context) {
+	if observe, ok := ctx.Value(wallContactObserverKey{}).(func()); ok {
+		observe()
+	}
 }
 
 // separatedPrismWallContact adds swept-wall certificates after the proximity
@@ -28,9 +34,7 @@ func WithWallContactObserver(ctx context.Context, observe func()) context.Contex
 func separatedPrismWallContact(ctx context.Context, a, b *topo.Body, ma, mb *meshbool.BoolMesh,
 	sidesA, sidesB []meshbool.CapSide,
 ) (bool, error) {
-	if observe, ok := ctx.Value(wallContactObserverKey{}).(func()); ok {
-		observe()
-	}
+	notifyWallContact(ctx)
 	budget := proofbound.NewWorkBudget(ctx)
 	withWallsA, err := prismWallSides(a, sidesA, sidesB, budget)
 	if err != nil {

@@ -76,7 +76,8 @@ func ContactOutline(m *BoolMesh, side CapSide) (*flushface.Outline, error) {
 	if proofbound.IsNonFinite(f.outline.Reach()) {
 		return nil, nil //nolint:nilnil // no bounded source outline is available
 	}
-	return &f.outline, nil
+	outline := f.outline
+	return &outline, nil
 }
 
 // localOutline uses the source outline only where the result retains exactly
@@ -122,20 +123,6 @@ func (ff *FlushFaces) localOutline(k int, side CapSide, held flushface.Outline,
 		delete(edges, key)
 	}
 	return out, local, len(edges) == 0, nil
-}
-
-func (ff *FlushFaces) inLocalHeldOutlines(p r3.Vec, a, b CapSide, fx, fy *flushFace) (bool, error) {
-	for k, side := range [2]CapSide{a, b} {
-		if side.Outline == nil {
-			continue
-		}
-		f := [2]*flushFace{fx, fy}[k]
-		ok, err := flushface.Deep(ff.budget, f.outline, p, 0)
-		if err != nil || !ok {
-			return false, err
-		}
-	}
-	return true, nil
 }
 
 func contactRegion(op *flushOperand) (*flushface.ContactRegion, bool) {

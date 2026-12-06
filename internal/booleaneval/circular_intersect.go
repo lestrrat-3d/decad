@@ -32,9 +32,7 @@ func retryCircularIntersect(ctx context.Context, a, b *topo.Body, mesher Operand
 		}
 		stocks[i] = stock
 	}
-	if observe, ok := ctx.Value(wallContactObserverKey{}).(func()); ok {
-		observe()
-	}
+	notifyWallContact(ctx)
 	budget := proofbound.NewWorkBudget(ctx)
 	trial := &meshbool.CircleWallTrial{}
 	for i, stock := range stocks {
@@ -43,7 +41,7 @@ func retryCircularIntersect(ctx context.Context, a, b *topo.Body, mesher Operand
 			continue
 		}
 		other := stocks[1-i]
-		for _, capSide := range capSides(stock.owner) {
+		for _, capSide := range capSides(stock.owner, nil, nil) {
 			support, ok := sectionSupport(other.prism, capSide)
 			if !ok {
 				continue
