@@ -31,7 +31,7 @@ const maxTriangles = 5_000_000
 
 // Body retains received geometry until tessellation is requested. view is the received faces and edges, set at Read
 // only for a record that carries face identity: entities backs it for STEP faces, and groups and facetGroup for facet
-// groups. facets is a mesh held from Read: a sheet record's, or the facet mesh of a labelled faceted record. The body
+// groups. facets is a mesh held from Read: a facet record's, or the facet mesh of a labelled faceted STEP record. The body
 // is immutable after Read.
 type Body struct {
 	model          *stepread.Model
@@ -39,6 +39,7 @@ type Body struct {
 	sourceBound    float64
 	hasSourceBound bool
 	sheet          bool
+	displayMesh    bool
 	entities       stepbrep.Topology
 	groups         *facetgroup.Groups
 	facetGroup     []int
@@ -185,7 +186,8 @@ func Read(ctx context.Context, r io.Reader) (*Body, error) {
 	}
 	clen, ulen := binary.LittleEndian.Uint32(header[4:]), binary.LittleEndian.Uint32(header[8:])
 	magic := string(header[:4])
-	if (magic != analyticMagic && magic != "DCS2" && magic != legacySheetMagic && magic != sheetMagic) || clen == 0 || ulen == 0 || clen > maxBytes || ulen > maxBytes || binary.LittleEndian.Uint32(header[12:]) != 0 {
+	if (magic != analyticMagic && magic != "DCS2" && magic != legacySheetMagic && magic != sheetMagic && magic != displayMeshMagic) ||
+		clen == 0 || ulen == 0 || clen > maxBytes || ulen > maxBytes || binary.LittleEndian.Uint32(header[12:]) != 0 {
 		return nil, fmt.Errorf("stepwire: %w: frame header", decad.ErrMalformedMesh)
 	}
 	var sourceBound float64
@@ -226,12 +228,13 @@ func Read(ctx context.Context, r io.Reader) (*Body, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if magic == sheetMagic || magic == legacySheetMagic {
-		mesh, groups, err := decodeSheet(ctx, data, magic == sheetMagic)
+	if magic == sheetMagic || magic == legacySheetMagic || magic == displayMeshMagic {
+		mesh, groups, err := decodeFacets(ctx, data, magic == sheetMagic)
 		if err != nil {
 			return nil, err
 		}
-		body := &Body{facets: &mesh, sheet: true, sourceBound: sourceBound, hasSourceBound: true}
+		body := &Body{facets: &mesh, sheet: magic != displayMeshMagic, displayMesh: magic == displayMeshMagic,
+			sourceBound: sourceBound, hasSourceBound: true}
 		if groups != nil {
 			if err := body.holdFacetGroups(ctx, mesh, groups); err != nil {
 				return nil, err
@@ -264,6 +267,9 @@ func Read(ctx context.Context, r io.Reader) (*Body, error) {
 
 // IsSheet reports whether the source was a sheet body.
 func (b *Body) IsSheet() bool { return b != nil && b.sheet }
+
+// IsDisplayMesh reports whether the frame holds a solid display mesh.
+func (b *Body) IsDisplayMesh() bool { return b != nil && b.displayMesh }
 
 // SourceBoundaryBound returns the sender's claimed bound for faceted output.
 func (b *Body) SourceBoundaryBound() (units.Value, bool) {
@@ -304,8 +310,8 @@ func (b *Body) Tessellate(ctx context.Context, tolerance units.Value, opts ...de
 	return mesh, nil
 }
 
-// heldFacets returns a copy of the mesh held from Read within the limits. A sheet record charges each vertex and
-// triangle stepbrep.BytesPerElement; a faceted record's facets charge stepbrep.BytesPerTriangle each, as
+// heldFacets returns a copy of the mesh held from Read within the limits. A facet record charges each vertex and
+// triangle stepbrep.BytesPerElement; faceted STEP charges stepbrep.BytesPerTriangle each, as
 // ReadWithLimits charges a read of the same record.
 func (b *Body) heldFacets(limits meshparse.Limits) (stepbrep.Mesh, error) {
 	nv, nt := int64(len(b.facets.Vertices)), int64(len(b.facets.Triangles))

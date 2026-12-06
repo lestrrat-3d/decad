@@ -11,10 +11,11 @@ or make the received geometry a modeling operand. Rendering is one consumer.
 
 ## Binary frame
 
-Write ASCII `DCS1` for analytic STEP, `DCS2` for faceted STEP, or `DCS4` for sheet facets;
+Write ASCII `DCS1` for analytic STEP, `DCS2` for faceted STEP, `DCS4` for sheet facets,
+or `DCS5` for a solid display mesh;
 then a uint32 little-endian compressed length, a uint32 uncompressed length, and a zero
 uint32. Follow the header with one gzip-compressed payload. `DCS1` and `DCS2` carry STEP
-Part 21; `DCS4` carries the sheet facet record below. The reader also accepts `DCS3`, the
+Part 21. `DCS4` and `DCS5` carry the facet records below. The reader also accepts `DCS3`, the
 older sheet record without face groups, which the writer never emits.
 Each length is at most 64 MiB. `Read` consumes one frame and leaves subsequent frames unread.
 It reads the compressed payload in bounded chunks, so a header never allocates more than the
@@ -46,7 +47,7 @@ this is a sender-side approximation. The producer only sends `DCS2` after that r
 accepts its STEP. The frame records the source's bound as the sender's claim; it does not
 authenticate it or establish the source's proofs at the receiver.
 
-`Body.SourceBoundaryBound` returns the sender's claimed bound and true for `DCS2`, `DCS3` or `DCS4`;
+`Body.SourceBoundaryBound` returns the sender's claimed bound and true for `DCS2` through `DCS5`;
 for `DCS1` it returns false. A `DCS2` tessellation request below the stored bound is refused,
 because the held facets cannot be refined to meet it. The root adapter in `reader_install.go`
 reads the private `Body.n.Payload` solely to identify `facetedrecord.Payload`, then passes
@@ -69,6 +70,16 @@ and a group above one more than every group before it (so the first is 0). Every
 it reads with no faces.
 The receiver returns the same facets at tolerances no smaller than the sender's bound; it does
 not claim to refine them. `Body.IsSheet` distinguishes this record from the solid STEP records.
+
+## Solid display mesh record
+
+`bodywire.WriteDisplay` accepts a solid body with a boundary-verified `VerifyAll` tessellation
+at the supplied chord. It copies the exact held vertex coordinates, indices and winding to a
+`DCS5` frame. The header and payload layout are the same as `DCS3`, with no face group table.
+`Body.IsDisplayMesh` identifies this record. The receiver applies the same frame, mesh and
+claimed-bound rules as for an ungrouped sheet and exposes a `MeshBody` with no face identity.
+The record carries the sender's claimed boundary bound and conveys neither an exact solid nor a
+proof the receiver can use. `bodywire.Write` remains the entry point for STEP and sheet records.
 
 `bodywire.Read` retains the parsed STEP model. `Body.Tessellate` reads that model at the
 receiver's positive length and returns a `MeshBody`: its geometry and measurements describe
