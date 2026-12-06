@@ -145,7 +145,7 @@ func (m *exteriorShellBuilder) boundary() (map[int]int, int, error) {
 	return next, n, nil
 }
 
-func (m *exteriorShellBuilder) fan(polygon []int, cap bool) {
+func (m *exteriorShellBuilder) fan(polygon []int, planarCap bool) {
 	loop := make([]int, 0, len(polygon))
 	for i, id := range polygon {
 		if id != polygon[(i+1)%len(polygon)] {
@@ -173,7 +173,7 @@ func (m *exteriorShellBuilder) fan(polygon []int, cap bool) {
 		delta = proofbound.AbsSumUpper(delta, proofbound.RatFloatUp(gap.Abs(gap)))
 	}
 	center := r3.Vec{X: value[0], Y: value[1], Z: value[2]}
-	if cap {
+	if planarCap {
 		center.Y = m.vertices[loop[0]].Y
 	}
 	m.armCharge = max(m.armCharge, delta)

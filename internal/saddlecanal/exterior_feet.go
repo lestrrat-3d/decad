@@ -21,15 +21,15 @@ type ExteriorFootBound struct{ Walk, Trimmed float64 }
 // respectively. stationError bounds the deviations of the stored grid
 // stations from their nominal points, plus any motion to the source pipe.
 func (s ExteriorCollar) ProveExteriorFeet(ctx context.Context, grid ExteriorCollarGrid,
-	cap, stationError float64,
+	level, stationError float64,
 ) ([2]ExteriorFootBound, error) {
 	var result [2]ExteriorFootBound
 	if !grid.valid() || !s.admitted() || !(stationError >= 0) ||
-		proofbound.IsNonFinite(cap) || proofbound.IsNonFinite(stationError) {
+		proofbound.IsNonFinite(level) || proofbound.IsNonFinite(stationError) {
 		return result, exteriorFootRefusal()
 	}
 	for i, row := range [2]int{0, grid.Rows} {
-		b, err := s.exteriorFootTrim(ctx, grid, i, row, cap, stationError)
+		b, err := s.exteriorFootTrim(ctx, grid, i, row, level, stationError)
 		if err != nil {
 			return [2]ExteriorFootBound{}, err
 		}
@@ -39,7 +39,7 @@ func (s ExteriorCollar) ProveExteriorFeet(ctx context.Context, grid ExteriorColl
 }
 
 func (s ExteriorCollar) exteriorFootTrim(ctx context.Context, grid ExteriorCollarGrid,
-	i, row int, cap, stationError float64,
+	i, row int, level, stationError float64,
 ) (ExteriorFootBound, error) {
 	v := big.NewRat(int64(i), 1)
 	chord, slide := 0.0, 0.0
@@ -85,7 +85,7 @@ func (s ExteriorCollar) exteriorFootTrim(ctx context.Context, grid ExteriorColla
 		base += len(span) - 1
 	}
 	walk := proofbound.AbsSumUpper(chord, stationError)
-	strip := intervaljet.Point(cap).Add(intervaljet.Interval{Lo: -walk, Hi: walk})
+	strip := intervaljet.Point(level).Add(intervaljet.Interval{Lo: -walk, Hi: walk})
 	if farLower <= strip.Hi || nearUpper >= strip.Lo {
 		return ExteriorFootBound{}, exteriorFootRefusal()
 	}

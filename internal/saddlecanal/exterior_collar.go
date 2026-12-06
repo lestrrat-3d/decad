@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
@@ -122,12 +123,11 @@ func ProveExteriorCollar(ctx context.Context, collar ExteriorCollar, grid Exteri
 }
 
 func (s ExteriorCollar) admitted() bool {
-	for _, x := range []float64{s.WallOrigins[0].X, s.WallOrigins[0].Y,
+	values := []float64{s.WallOrigins[0].X, s.WallOrigins[0].Y,
 		s.WallOrigins[1].X, s.WallOrigins[1].Y, s.WallRadii[0], s.WallRadii[1],
-		s.SpineStart.X, s.SpineStart.Z, s.SpineEnd.X, s.SpineEnd.Z, s.CapsuleRadius, s.FilletRadius} {
-		if proofbound.IsNonFinite(x) {
-			return false
-		}
+		s.SpineStart.X, s.SpineStart.Z, s.SpineEnd.X, s.SpineEnd.Z, s.CapsuleRadius, s.FilletRadius}
+	if slices.ContainsFunc(values, proofbound.IsNonFinite) {
+		return false
 	}
 	if s.WallOrigins[0].X != s.WallOrigins[1].X || s.SpineStart == s.SpineEnd ||
 		s.SpineStart.Y != 0 || s.SpineEnd.Y != 0 ||

@@ -104,8 +104,8 @@ func (s exteriorSources) exteriorShellSpec(radius float64) (saddlecanal.Exterior
 				spec.ArmWall[j] = len(s.base.faces) + i
 			}
 		}
-		for j, cap := range s.arm.caps {
-			if f == cap {
+		for j, end := range s.arm.caps {
+			if f == end {
 				spec.ArmCap[j] = len(s.base.faces) + i
 			}
 		}

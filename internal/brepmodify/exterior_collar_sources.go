@@ -216,7 +216,10 @@ func (s *exteriorSources) readExteriorSelection(body *topo.Body, edges []*topo.E
 		}
 	}
 	for f := range baseFaces {
-		arc := s.base.prism.Profile.Outer.Segments[s.base.walls[f]].(sectionrecord.ArcSeg)
+		arc, ok := s.base.prism.Profile.Outer.Segments[s.base.walls[f]].(sectionrecord.ArcSeg)
+		if !ok {
+			return false
+		}
 		i := 0
 		if arc.End.V > arc.Start.V {
 			i = 1

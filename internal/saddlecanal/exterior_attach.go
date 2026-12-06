@@ -187,7 +187,7 @@ func (s ExteriorShellSpec) attachBase(ctx context.Context, m *exteriorShellBuild
 	}
 	for i, level := range [2]float64{s.Caps.Bottom, s.Caps.Top} {
 		m.face = s.BaseCap[i]
-		var start int = -1
+		start := -1
 		n := 0
 		for a, b := range boundary {
 			if m.vertices[a].Z == level && m.vertices[b].Z == level {
@@ -212,7 +212,7 @@ func (s ExteriorShellSpec) attachBase(ctx context.Context, m *exteriorShellBuild
 		}
 		reverseExteriorIDs(loop)
 		original := make([]sectionrecord.Point2, len(outline))
-		cap := make([]sectionrecord.Point2, len(loop))
+		capLoop := make([]sectionrecord.Point2, len(loop))
 		for i, st := range outline {
 			original[i] = sectionrecord.Point2{U: st.Position.X, V: st.Position.Y}
 		}
@@ -221,11 +221,11 @@ func (s ExteriorShellSpec) attachBase(ctx context.Context, m *exteriorShellBuild
 		}
 		for i, id := range loop {
 			p := m.vertices[id]
-			cap[i] = sectionrecord.Point2{U: p.X, V: p.Y}
+			capLoop[i] = sectionrecord.Point2{U: p.X, V: p.Y}
 		}
 		lo := sectionrecord.Point2{U: m.localLo.X, V: m.localLo.Y}
 		hi := sectionrecord.Point2{U: m.localHi.X, V: m.localHi.Y}
-		if err := ProveExteriorCapOutsideWindow(original, cap, lo, hi); err != nil {
+		if err := ProveExteriorCapOutsideWindow(original, capLoop, lo, hi); err != nil {
 			return fmt.Errorf("cap %g: %w", level, err)
 		}
 		t, err := exteriorChartTriangles(ctx, m.vertices, loop, false)
