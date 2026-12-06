@@ -23,6 +23,8 @@ type HeldCandidate struct {
 	Mesh        *meshbool.StitchedMesh
 	ExactToHeld []int
 	Collapsed   []bool
+	// ComponentToHeld maps each exact shell to its matching held shell.
+	ComponentToHeld []int
 	// SweptVolume bounds the oriented triangle homotopy's swept volume.
 	// Its use as a set-difference bound needs the caller's solid proofs.
 	SweptVolume float64
@@ -103,6 +105,10 @@ func RoundCandidate(ctx context.Context, candidate *Candidate) (*HeldCandidate, 
 		return nil, err
 	}
 	if err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), mesh.Verts, mesh.Tris, 500000, 256000000); err != nil {
+		return nil, err
+	}
+	result.ComponentToHeld, err = verifyHeldComponents(ctx, shell, result)
+	if err != nil {
 		return nil, err
 	}
 	return result, ctx.Err()
