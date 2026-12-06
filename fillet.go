@@ -127,6 +127,9 @@ import (
 // A faceted Union of two rectangular prisms also admits one untouched outer
 // vertical edge when the other prism is certified clear of the full removed
 // radius band (agent-docs/modify-design.md Part R §10.1).
+// An open concave junction of an exterior capsule prism and two tangent
+// circular walls of a perpendicular prism admits a bounded fillet of the
+// complete seam, trimmed by the original caps (modify-design Part E §4.10a).
 // A loop-filleted body publishes its volume, centroid, area, box and
 // through-all extent, and passes Verify; it meshes with an occupied-volume
 // proof, exports to STEP, takes part in a mesh boolean, is surveyed for

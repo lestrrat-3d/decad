@@ -333,7 +333,7 @@ returns `decad.ErrConsumed`.
 | `decad.CutCommand` | struct | The target, the tool and the `CutCommand.MatchingFaces` declaration. `Do` returns `*decad.Body`. | `decad.Cut` |
 | `decad.IntersectCommand` | struct | The two operands and the `IntersectCommand.MatchingFaces` declaration. `Do` returns `*decad.Body`. | `decad.Intersect` |
 | `decad.RefineCommand` | struct | The source body and the refinement bound. `Do` returns `*decad.Body`. | `decad.Refine` |
-| `decad.FilletCommand` | struct | The body, the edge selector, the radius and the `FilletCommand.TangentChain` declaration. `Do` returns `*decad.Body`. | `decad.Fillet` |
+| `decad.FilletCommand` | struct | The body, the edge selector, the radius and the `FilletCommand.TangentChain` declaration. `Do` returns `*decad.Body`, including for a complete concave seam between admitted perpendicular prisms. | `decad.Fillet` |
 | `decad.ChamferCommand` | struct | The body, the edge selector, the setback, the `ChamferCommand.TangentChain` declaration and the `ChamferCommand.Asymmetric` reference and second distance. `Do` returns `*decad.Body`. | `decad.Chamfer` |
 | `decad.FilletChordCommand` | struct | The body, the edge selector and the chord length. `Do` returns `*decad.Body`. | `decad.FilletChord` |
 | `decad.ChamferAngleCommand` | struct | The body, the edge selector, the distance, the reference face selector and the angle. `Do` returns `*decad.Body`. | `decad.ChamferAngle` |
