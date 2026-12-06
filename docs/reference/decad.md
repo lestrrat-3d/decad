@@ -610,6 +610,11 @@ package.
   - [func (\*FaceShell) Faces](<#FaceShell.Faces>)
   - [func (\*FaceShell) IsOpen](<#FaceShell.IsOpen>)
   - [func (\*FaceShell) IsVoid](<#FaceShell.IsVoid>)
+- [type FacetPrintLimitError](<#FacetPrintLimitError>)
+  - [func (\*FacetPrintLimitError) Error](<#FacetPrintLimitError.Error>)
+  - [func (\*FacetPrintLimitError) Unwrap](<#FacetPrintLimitError.Unwrap>)
+- [type FacetPrintReading](<#FacetPrintReading>)
+- [type FacetPrintRequest](<#FacetPrintRequest>)
 - [type Faceted](<#Faceted>)
   - [func (Faceted) Kind](<#Faceted.Kind>)
 - [type FacetedCurve](<#FacetedCurve>)
@@ -725,6 +730,7 @@ package.
 - [type Mesh](<#Mesh>)
   - [func (\*Mesh) Bound](<#Mesh.Bound>)
   - [func (\*Mesh) BoundaryVerified](<#Mesh.BoundaryVerified>)
+  - [func (\*Mesh) FacetPrintReading](<#Mesh.FacetPrintReading>)
   - [func (\*Mesh) SourceFaces](<#Mesh.SourceFaces>)
   - [func (\*Mesh) Triangles](<#Mesh.Triangles>)
   - [func (\*Mesh) Vertices](<#Mesh.Vertices>)
@@ -2130,6 +2136,9 @@ segment is a whole line, arc or circle, no arc or circle is cut, Sketch
 proves which operand each cell lies in, and every line junction Sketch
 certifies exact; a gap-shifted result is refused. The
 bounded result enters only straight solid Extrude with an independent [Distance](<#Distance>).
+An original SolidFromMesh body also admits a plane that misses every mesh
+vertex and cuts at most 64 loops and 2048 edges. Its rounded profiles are
+bounded and enter only that Extrude path.
 Other body or plane classes return [ErrUnsupported](<#ErrUnsupported>). A nil body or context,
 or an invalid plane, returns [ErrDegenerate](<#ErrDegenerate>). A sheet or unsound solid returns
 [ErrNotSolid](<#ErrNotSolid>). See agent-docs/section-design.md.
@@ -4171,8 +4180,8 @@ under the composed motion as a transient body that is never committed, so
 [Document](<#Document>).Bodies(), every body's live state and the next producer identity
 are what they were before the call.
 
-Every pair result at a pose is Verify's own row or diagnostic. [Between](<#Between>) two
-adjacent poses the interval certificate (§5.2) proves the path clear only
+Each pose uses Verify's pair procedure or a bounded faceted-region gap.
+[Between](<#Between>) two adjacent poses the interval certificate (§5.2) proves the path clear only
 when every (mover, static) pair's two proven lower bounds together exceed
 the farthest any mover point can travel across the interval; an interval it
 cannot certify down to the resolution is IntervalUndecided and the report
@@ -5316,6 +5325,49 @@ IsOpen are independent questions and neither implies the other
 (agent-docs/surface-design.md §2.2): a void solid shell and an open sheet shell
 are both ordinary states, and nothing rules out either combination.
 
+<a name="FacetPrintLimitError"></a>
+### type FacetPrintLimitError
+
+<pre>type FacetPrintLimitError struct{ Count, Limit <a href="https://pkg.go.dev/builtin#int">int</a> }</pre>
+
+FacetPrintLimitError reports a facet count above the fixed work limit.
+
+<a name="FacetPrintLimitError.Error"></a>
+#### func (\*FacetPrintLimitError) Error
+
+<pre>func (e *<a href="#FacetPrintLimitError">FacetPrintLimitError</a>) Error() <a href="https://pkg.go.dev/builtin#string">string</a></pre>
+
+<a name="FacetPrintLimitError.Unwrap"></a>
+#### func (\*FacetPrintLimitError) Unwrap
+
+<pre>func (e *<a href="#FacetPrintLimitError">FacetPrintLimitError</a>) Unwrap() <a href="https://pkg.go.dev/builtin#error">error</a></pre>
+
+<a name="FacetPrintReading"></a>
+### type FacetPrintReading
+
+<pre>type FacetPrintReading struct {
+    BedHeightTolerance   units.Value
+    DownwardRatioSquared units.Value
+    MeshBound            units.Value
+    MeshNearBedArea      <a href="#Measurement">Measurement</a>
+    MeshSteepFacetArea   <a href="#Measurement">Measurement</a>
+    MeshMaxDownwardRatio <a href="#Measurement">Measurement</a>
+}</pre>
+
+FacetPrintReading describes whole facets in the mesh's print pose.
+
+<a name="FacetPrintRequest"></a>
+### type FacetPrintRequest
+
+<pre>type FacetPrintRequest struct {
+    BedHeightTolerance   units.Value
+    DownwardRatioSquared units.Value
+}</pre>
+
+FacetPrintRequest specifies the near-bed height band and squared downward ratio.
+BedHeightTolerance is a finite, nonnegative length; DownwardRatioSquared is
+finite and dimensionless, between zero and one inclusive.
+
 <a name="Faceted"></a>
 ### type Faceted
 
@@ -5520,6 +5572,9 @@ receiver outside those routes, loft §17 and draft §10.4 is S3
 A faceted Union of two rectangular prisms also admits one untouched outer
 vertical edge when the other prism is certified clear of the full removed
 radius band (agent-docs/modify-design.md Part R §10.1).
+An open concave junction of an exterior capsule prism and two tangent
+circular walls of a perpendicular prism admits a bounded fillet of the
+complete seam, trimmed by the original caps (modify-design Part E §4.10a).
 A loop-filleted body publishes its volume, centroid, area, box and
 through-all extent, and passes Verify; it meshes with an occupied-volume
 proof, exports to STEP, takes part in a mesh boolean, is surveyed for
@@ -5834,7 +5889,7 @@ sets the samples to a cell, which is 16 unless called.
 b MUST be a live solid with a proven bounding box. The lattice is cut to b by the
 mesh Boolean, so the result is a faceted body whose volume reads inside the bound
 the Boolean proves. The lattice mesh must be one [SolidFromMesh](<#SolidFromMesh>) takes (a closed
-mesh of at most 65,528 triangles), so a coarser resolution or a larger cell
+mesh of at most 500,000 triangles), so a coarser resolution or a larger cell
 admits a bigger part, and a lattice too fine for that is ErrUnsupported. The
 errors of the values are those of the lattice builders, an unknown kind is
 ErrDegenerate and a nil context or body ErrDegenerate. An intersection that
@@ -6705,6 +6760,26 @@ proof includes that audit. Every other boundary audit — directed-edge
 closure or the manifold-with-boundary audit, vertex links, per-facet
 positive area, signed-volume orientation — runs at every level, so no other
 payload's reading moves with the level.
+
+<a name="Mesh.FacetPrintReading"></a>
+#### func (\*Mesh) FacetPrintReading
+
+<pre>func (m *<a href="#Mesh">Mesh</a>) FacetPrintReading(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, req <a href="#FacetPrintRequest">FacetPrintRequest</a>) (<a href="#FacetPrintReading">FacetPrintReading</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+[FacetPrintReading](<#FacetPrintReading>) measures stored facets with +Z up. Near-bed and steep areas
+count whole facets; downward slopes exclude near-bed facets. The lowest
+referenced vertex sets the band. A downward facet is steep when the square
+of its vertical normal divided by its squared normal length strictly exceeds
+the requested ratio. A ratio of one describes a horizontal downward facet.
+A sheet's winding describes its positive side. Bounds enclose mesh quantities
+only, and MeshBound separately describes positional displacement. The mesh
+must have a verified boundary; otherwise this returns [ErrUnsupported](<#ErrUnsupported>). This
+reading does not establish contact or a true-body area or slope. A mesh above
+65,536 facets returns \*[FacetPrintLimitError](<#FacetPrintLimitError>). A nil receiver or context, invalid
+or empty geometry, or out-of-range ratio returns [ErrDegenerate](<#ErrDegenerate>). Wrong units
+return [ErrUnitKind](<#ErrUnitKind>), a negative band [ErrNegativeMagnitude](<#ErrNegativeMagnitude>), and nonfinite
+requests or unrepresentable results [ErrNotFinite](<#ErrNotFinite>). Cancellation is returned
+unchanged. ctx must not be a typed-nil context.
 
 <a name="Mesh.SourceFaces"></a>
 #### func (\*Mesh) SourceFaces
@@ -9860,7 +9935,7 @@ m MUST be closed (every edge in two triangles), wound outward, and free of
 self-crossing, which the exact contact audit of the lofted bodies proves: a mesh with
 a crossing the audit finds, or one the audit cannot decide, is refused. A mesh that is
 open, non-manifold or wound inward is ErrNotSolid, one with no positive volume is
-ErrNotSolid, one with a crossing is ErrDegenerate, and one of more than 65,528
+ErrNotSolid, one with a crossing is ErrDegenerate, and one of more than 500,000
 triangles, or whose audit exceeds its work ceiling, is ErrUnsupported. A nil
 context given to Do, a nil document or a nil mesh is ErrDegenerate. A failure leaves d unchanged.
 

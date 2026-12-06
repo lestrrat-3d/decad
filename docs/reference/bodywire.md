@@ -15,15 +15,20 @@ Package bodywire exchanges read-only body geometry in a binary frame.
 ## Index
 
 - [func Write](<#Write>)
+- [func WriteDisplay](<#WriteDisplay>)
 - [type Body](<#Body>)
   - [func Read](<#Read>)
   - [func ReadSTEP](<#ReadSTEP>)
   - [func (\*Body) Edges](<#Body.Edges>)
   - [func (\*Body) Faces](<#Body.Faces>)
+  - [func (\*Body) IsDisplayMesh](<#Body.IsDisplayMesh>)
   - [func (\*Body) IsSheet](<#Body.IsSheet>)
+  - [func (\*Body) IsUnverified](<#Body.IsUnverified>)
   - [func (\*Body) SourceBoundaryBound](<#Body.SourceBoundaryBound>)
   - [func (\*Body) Tessellate](<#Body.Tessellate>)
   - [func (\*Body) TessellateTopology](<#Body.TessellateTopology>)
+- [type DisplayOption](<#DisplayOption>)
+  - [func WithUnverifiedDisplay](<#WithUnverifiedDisplay>)
 - [type Edge](<#Edge>)
   - [func (\*Edge) Faces](<#Edge.Faces>)
   - [func (\*Edge) IsSeam](<#Edge.IsSeam>)
@@ -53,6 +58,17 @@ Write sends analytic STEP geometry when available, or a bounded faceted output.
 verificationTolerance controls the sender's boundary verification, not
 receiver tessellation. Unsupported exports are refused. ctx, w and body
 must not be nil.
+
+<a name="WriteDisplay"></a>
+### func WriteDisplay
+
+<pre>func WriteDisplay(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, w io.<a href="https://pkg.go.dev/io#Writer">Writer</a>, body *decad.<a href="decad.md#Body">Body</a>, chord units.Value, opts ...<a href="#DisplayOption">DisplayOption</a>) <a href="https://pkg.go.dev/builtin#error">error</a></pre>
+
+WriteDisplay sends a solid body's boundary-verified tessellation at chord.
+WithUnverifiedDisplay also accepts sheets and skips the mesh verification.
+[Tessellation](<#Tessellation>) can still refuse a body. The display mesh carries a claimed
+source boundary bound and no face identity.
+ctx, w and body must not be nil.
 
 <a name="pkg-types"></a>
 ## Types
@@ -109,12 +125,26 @@ faceted record). The order is deterministic and is not a selector.
 Every call returns a fresh slice of the same handles, so a face compares with == across calls, with
 [Edge](<#Edge>).Faces and with [Tessellation](<#Tessellation>).TriangleFaces.
 
+<a name="Body.IsDisplayMesh"></a>
+#### func (\*Body) IsDisplayMesh
+
+<pre>func (b *<a href="#Body">Body</a>) IsDisplayMesh() <a href="https://pkg.go.dev/builtin#bool">bool</a></pre>
+
+IsDisplayMesh reports whether the frame holds a display mesh.
+
 <a name="Body.IsSheet"></a>
 #### func (\*Body) IsSheet
 
 <pre>func (b *<a href="#Body">Body</a>) IsSheet() <a href="https://pkg.go.dev/builtin#bool">bool</a></pre>
 
 IsSheet reports whether the source was a sheet body.
+
+<a name="Body.IsUnverified"></a>
+#### func (\*Body) IsUnverified
+
+<pre>func (b *<a href="#Body">Body</a>) IsUnverified() <a href="https://pkg.go.dev/builtin#bool">bool</a></pre>
+
+IsUnverified reports whether the sender skipped display mesh verification.
 
 <a name="Body.SourceBoundaryBound"></a>
 #### func (\*Body) SourceBoundaryBound
@@ -136,7 +166,8 @@ original body. ctx must not be nil.
 [decad.WithMaxMeshTriangles](<decad.md#WithMaxMeshTriangles>) and [decad.WithMaxMeshBytes](<decad.md#WithMaxMeshBytes>) bound the mesh as
 they bound [decad.ReadSTEP](<decad.md#ReadSTEP>). A mesh past either is [decad.ErrMeshTooLarge](<decad.md#ErrMeshTooLarge>),
 refused before the sampling that would exceed it. The receiver charges 48
-bytes per triangle. A triangle limit above the
+bytes per STEP triangle, or 24 bytes per vertex and triangle for a sheet or
+display mesh facet record. A triangle limit above the
 5,000,000 default is clamped to it, so the options only lower the ceiling.
 [decad.WithChordTolerance](<decad.md#WithChordTolerance>) is [decad.ErrDegenerate](<decad.md#ErrDegenerate>): tolerance is the chord. A record the
 reader finds malformed is [decad.ErrMalformedMesh](<decad.md#ErrMalformedMesh>).
@@ -150,6 +181,22 @@ TessellateTopology is Tessellate plus the face of every triangle and the mesh ve
 equals Tessellate's at the same arguments.
 
 Its validation, limits and errors are Tessellate's. ctx must not be nil.
+
+<a name="DisplayOption"></a>
+### type DisplayOption
+
+<pre>type DisplayOption struct {
+    // contains filtered or unexported fields
+}</pre>
+
+DisplayOption configures WriteDisplay.
+
+<a name="WithUnverifiedDisplay"></a>
+#### func WithUnverifiedDisplay
+
+<pre>func WithUnverifiedDisplay() <a href="#DisplayOption">DisplayOption</a></pre>
+
+WithUnverifiedDisplay skips mesh verification and marks the resulting frame.
 
 <a name="Edge"></a>
 ### type Edge
