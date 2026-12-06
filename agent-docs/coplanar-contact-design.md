@@ -989,8 +989,9 @@ circle beside the cap. Arcs reach their extreme levels between their ends, so a 
 
 #### Supporting prism wall
 
-The unshifted Union attempt also pairs a recorded cap with a supporting planar wall of an undisplaced straight
-prism. Project the cap's outward plane equation into the prism's section using the exact recorded affine map.
+When proximity classification records a held facet contact, the unshifted Union attempt also pairs a recorded cap
+with a supporting planar wall of an undisplaced straight prism. Project the cap's outward plane equation into the
+prism's section using the exact recorded affine map.
 Reverse the equation for the prism, and require its sweep direction to lie in the plane. The section must have one
 outer loop of whole line and circular arc segments. Exactly one line lies on the projected plane. Its two adjoining
 lines meet it at identical recorded endpoints and leave toward the interior. Every other line endpoint is strictly

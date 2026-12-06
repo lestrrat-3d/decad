@@ -203,6 +203,8 @@ func AttachCapSides(bmA, bmB *BoolMesh, a, b []CapSide) {
 		return
 	}
 	ff.sides = [2][]CapSide{a, b}
+	clear(ff.memo)
+	ff.sepMemo, ff.inside = nil, nil
 	for k, sides := range ff.sides {
 		for _, side := range sides {
 			if !side.KeptOutline || side.Face == nil {

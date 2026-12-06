@@ -1,6 +1,7 @@
 package booleaneval
 
 import (
+	"context"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/capplane"
@@ -13,6 +14,39 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 )
+
+type wallContactObserverKey struct{}
+
+// WithWallContactObserver reports entry to the swept-wall proof to a caller
+// observing one Union attempt.
+func WithWallContactObserver(ctx context.Context, observe func()) context.Context {
+	return context.WithValue(ctx, wallContactObserverKey{}, observe)
+}
+
+// separatedPrismWallContact adds swept-wall certificates after the proximity
+// pass has classified a held contact. The operands' existing cap sides keep
+// their order.
+func separatedPrismWallContact(ctx context.Context, a, b *topo.Body, ma, mb *meshbool.BoolMesh,
+	sidesA, sidesB []meshbool.CapSide,
+) (bool, error) {
+	if observe, ok := ctx.Value(wallContactObserverKey{}).(func()); ok {
+		observe()
+	}
+	budget := proofbound.NewWorkBudget(ctx)
+	withWallsA, err := prismWallSides(a, sidesA, sidesB, budget)
+	if err != nil {
+		return false, err
+	}
+	withWallsB, err := prismWallSides(b, sidesB, sidesA, budget)
+	if err != nil {
+		return false, err
+	}
+	if len(withWallsA) == len(sidesA) && len(withWallsB) == len(sidesB) {
+		return false, nil
+	}
+	meshbool.AttachCapSides(ma, mb, withWallsA, withWallsB)
+	return meshbool.SeparatedOperands(ma, mb)
+}
 
 // prismWallSides adds global sides that a straight prism's section proves on
 // the planes of the other operand's recorded caps (coplanar contact §19.2).
