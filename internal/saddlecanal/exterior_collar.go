@@ -42,6 +42,7 @@ type ExteriorCollarGrid struct {
 }
 
 const maxExteriorDivisions = 256
+const maxExteriorCellSplit = 16
 
 func (g ExteriorCollarGrid) valid() bool {
 	if g.Rows < 1 || g.Rows > maxExteriorDivisions || g.Held == nil {
@@ -79,11 +80,12 @@ func ProveExteriorCollar(ctx context.Context, collar ExteriorCollar, grid Exteri
 				return ExteriorCollarProof{}, err
 			}
 			u0, u1 := proofarith.FloatRat(span[u]), proofarith.FloatRat(span[u+1])
+			var sections [2 * maxExteriorCellSplit]exteriorLongitudinal
 			for v := range grid.Rows {
 				var cell canalCell
 				ok := false
-				for split := 1; split <= 16; split *= 2 {
-					cell, ok = collar.cell(part, u0, u1, v, grid.Rows, split)
+				for split := 1; split <= maxExteriorCellSplit; split *= 2 {
+					cell, ok = collar.cell(part, u0, u1, v, grid.Rows, split, &sections)
 					if ok {
 						break
 					}
@@ -96,9 +98,10 @@ func ProveExteriorCollar(ctx context.Context, collar ExteriorCollar, grid Exteri
 				result.AreaUpper = intervaljet.Up(result.AreaUpper + cell.area)
 			}
 			index := base + u
+			station := collar.prepareExterior(part, u0, u0)
 			for v := 0; v <= grid.Rows; v++ {
 				v0 := big.NewRat(int64(v), int64(grid.Rows))
-				point, _, _, ok := collar.eval(part, u0, u0, v0, v0)
+				point, _, _, ok := collar.evalPreparedExterior(&station, v0, v0, -1)
 				if !ok {
 					return ExteriorCollarProof{}, fmt.Errorf("%w: unproved pipe station %d/%d", decaderr.ErrUnsupported, index, v)
 				}
@@ -145,7 +148,9 @@ type canalCell struct {
 	chord, area float64
 }
 
-func (s ExteriorCollar) cell(part int, u0, u1 *big.Rat, v, nv, split int) (canalCell, bool) {
+func (s ExteriorCollar) cell(part int, u0, u1 *big.Rat, v, nv, split int,
+	sections *[2 * maxExteriorCellSplit]exteriorLongitudinal,
+) (canalCell, bool) {
 	var cell canalCell
 	var aa, ab, bb, area float64
 	var da [3]intervaljet.Interval
@@ -155,10 +160,15 @@ func (s ExteriorCollar) cell(part int, u0, u1 *big.Rat, v, nv, split int) (canal
 	left := new(big.Rat).Set(u0)
 	for i := range split {
 		right := new(big.Rat).Add(left, step)
+		// Split sizes are powers of two, so each interval has its own slot.
+		section := &sections[split+i]
+		if !section.valid {
+			*section = s.prepareExterior(part, left, right)
+		}
 		for j := range split {
 			bottom, top := int64(v*split+j), int64(v*split+j+1)
-			f, n, branch, ok := s.eval(part, left, right,
-				big.NewRat(bottom, int64(nv*split)), big.NewRat(top, int64(nv*split)))
+			f, n, branch, ok := s.evalPreparedExterior(section,
+				big.NewRat(bottom, int64(nv*split)), big.NewRat(top, int64(nv*split)), -1)
 			if !ok || !s.embedded(f) {
 				return canalCell{}, false
 			}
@@ -216,27 +226,23 @@ func (s ExteriorCollar) cell(part int, u0, u1 *big.Rat, v, nv, split int) (canal
 	return cell, true
 }
 
-func (s ExteriorCollar) eval(part int, u0, u1, v0, v1 *big.Rat) (intervaljet.JVec, intervaljet.JVec, bool, bool) {
-	return s.evalExterior(part, u0, u1, v0, v1, -1)
+// exteriorLongitudinal holds the capsule chart for one longitudinal interval.
+// The spine point and arm support normal are independent of the row parameter.
+type exteriorLongitudinal struct {
+	point, normal intervaljet.JVec
+	valid         bool
 }
 
-// A separately evaluated foot uses the exact known unit support normal.
-// Normalizing it again widens the longitudinal chord proof through dependent
-// interval terms. Full pipe cells need normalization and both derivatives.
-func (s ExteriorCollar) evalExterior(part int, u0, u1, v0, v1 *big.Rat, foot int) (
-	intervaljet.JVec, intervaljet.JVec, bool, bool,
-) {
+func (s ExteriorCollar) prepareExterior(part int, u0, u1 *big.Rat) exteriorLongitudinal {
 	zero, one := canalConst(0), canalConst(1)
 	u := zero
 	u.V, u.A = canalRatRange(u0, u1), one.V
-	t := zero
-	t.V, t.B = canalRatRange(v0, v1), one.V
 	near := intervaljet.JVec{canalConst(s.SpineStart.X), zero, canalConst(s.SpineStart.Z)}
 	far := intervaljet.JVec{canalConst(s.SpineEnd.X), zero, canalConst(s.SpineEnd.Z)}
 	axis := far.Add(near.Mul(canalConst(-1)))
 	unit, ok := canalUnit(axis)
 	if !ok {
-		return intervaljet.JVec{}, intervaljet.JVec{}, false, false
+		return exteriorLongitudinal{}
 	}
 	side := intervaljet.JVec{unit[2].Neg(), zero, unit[0]}
 	var p, nB intervaljet.JVec
@@ -248,13 +254,36 @@ func (s ExteriorCollar) evalExterior(part int, u0, u1, v0, v1 *big.Rat, foot int
 	default:
 		sin, cos, ok := canalTrig(u0, u1)
 		if !ok {
-			return intervaljet.JVec{}, intervaljet.JVec{}, false, false
+			return exteriorLongitudinal{}
 		}
 		p, nB = far, unit.Mul(sin).Add(side.Mul(cos.Neg()))
 		if part == 3 {
 			p, nB = near, nB.Mul(canalConst(-1))
 		}
 	}
+	return exteriorLongitudinal{p, nB, true}
+}
+
+func (s ExteriorCollar) evalExterior(part int, u0, u1, v0, v1 *big.Rat, foot int) (
+	intervaljet.JVec, intervaljet.JVec, bool, bool,
+) {
+	section := s.prepareExterior(part, u0, u1)
+	return s.evalPreparedExterior(&section, v0, v1, foot)
+}
+
+// A separately evaluated foot uses the exact known unit support normal.
+// Normalizing it again widens the longitudinal chord proof through dependent
+// interval terms. Full pipe cells need normalization and both derivatives.
+func (s ExteriorCollar) evalPreparedExterior(section *exteriorLongitudinal, v0, v1 *big.Rat, foot int) (
+	intervaljet.JVec, intervaljet.JVec, bool, bool,
+) {
+	if !section.valid {
+		return intervaljet.JVec{}, intervaljet.JVec{}, false, false
+	}
+	p, nB := section.point, section.normal
+	zero, one := canalConst(0), canalConst(1)
+	t := zero
+	t.V, t.B = canalRatRange(v0, v1), one.V
 	r := canalConst(s.FilletRadius)
 	var footB intervaljet.JVec
 	if foot == 1 {

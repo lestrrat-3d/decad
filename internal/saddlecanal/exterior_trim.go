@@ -58,9 +58,10 @@ func ProveExteriorCollarSourceCaps(ctx context.Context, s ExteriorCollar, grid E
 				}
 			}
 			u0, u1 := proofarith.FloatRat(span[u]), proofarith.FloatRat(span[u+1])
+			section := s.prepareExterior(part, u0, u1)
 			for v := range grid.Rows {
 				v0, v1 := big.NewRat(int64(v), int64(grid.Rows)), big.NewRat(int64(v+1), int64(grid.Rows))
-				f, _, _, ok := s.eval(part, u0, u1, v0, v1)
+				f, _, _, ok := s.evalPreparedExterior(&section, v0, v1, -1)
 				if !ok {
 					return ExteriorCollarProof{}, 0, trimRefusal(part, u, v)
 				}
