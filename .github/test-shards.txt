@@ -427,6 +427,10 @@
 15	0.00	TestFacetPrintReadingGates
 15	0.00	TestFacetPrintTinyRemainderEnclosure
 15	4.37	TestFlushContactChordedLoft
+15	0.00	TestIntersectAnnulusSharedCapsWithFilletedPrism
+15	0.00	TestIntersectDiskSharedCapsNearTangentWallRefused
+15	0.00	TestIntersectDiskSharedCapsWithRectangularPrism
+15	0.00	TestIntersectNonCoplanarSkipsCircleWallTrial
 15	0.03	TestLoftFacesConeTangentEndRefuses
 15	0.80	TestLoftQuarterHeldPairRealProducerGate
 15	0.10	TestLoftVolumeComposeBudgetAndCancellation

@@ -101,11 +101,11 @@ func wallPairOnPlane(ctx context.Context, a, b wallStock, towardsA, towardsB mes
 	if !okA || !okB {
 		return nil, nil, nil
 	}
-	xs, err := supportedSection(a.prism.Profile, x, budget)
+	xs, err := supportedSection(a.prism.Profile, x, budget, false)
 	if err != nil || len(xs) == 0 {
 		return nil, nil, err
 	}
-	ys, err := supportedSection(b.prism.Profile, y, budget)
+	ys, err := supportedSection(b.prism.Profile, y, budget, false)
 	if err != nil || len(ys) == 0 {
 		return nil, nil, err
 	}

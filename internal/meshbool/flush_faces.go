@@ -37,9 +37,11 @@ type FlushFaces struct {
 	inside  map[[2]int]bool
 	// plane is the first operand's cap side of the separated cap pair SeparatedOperands found, nil until it finds one,
 	// and planeReach that pair's reach.
-	plane      *CapSide
-	planeReach float64
-	wallPair   bool
+	plane       *CapSide
+	planeReach  float64
+	wallPair    bool
+	carrierPair bool
+	circleWall  *CircleWallTrial
 }
 
 // pairVerdict is a face pair's admission: a flush verdict, or a separated cap pair (Separated, with Clear set too and
@@ -95,6 +97,10 @@ func AttachFlushFaces(ma, mb *topo.Mesh, bmA, bmB *BoolMesh, planarA, planarB fu
 	ff.ops[1] = newFlushOperand(mb, bmB, planarB)
 	bmA.Flush, bmB.Flush = ff, ff
 }
+
+// SharedCarrierPlane reports whether two carrier faces shared an exact plane
+// during the flush check, even if their outline arrangement was undecided.
+func (ff *FlushFaces) SharedCarrierPlane() bool { return ff != nil && ff.carrierPair }
 
 func newFlushOperand(m *topo.Mesh, bm *BoolMesh, planar func(*topo.Face) bool) *flushOperand {
 	op := &flushOperand{bm: bm, m: m, planar: planar, analytic: m.VertexBound == nil,
@@ -191,6 +197,13 @@ func (ff *FlushFaces) pair(mx *BoolMesh, i int, my *BoolMesh, j int) (pairVerdic
 			v = pairVerdict{Clear: true, Separated: true, Band: sep.band}
 		}
 	}
+	if !v.Clear && ff.circleWall != nil {
+		circle, err := ff.decideCircleWall(key)
+		if err != nil {
+			return pairVerdict{}, err
+		}
+		v.Verdict = circle
+	}
 	ff.memo[key] = v
 	return v, nil
 }
@@ -221,6 +234,7 @@ func (ff *FlushFaces) decide(ox *flushOperand, sx int, oy *flushOperand, sy int)
 			return flushface.Verdict{}, err
 		}
 	}
+	ff.carrierPair = true
 	for _, f := range [2]struct {
 		op   *flushOperand
 		face *flushFace

@@ -17,8 +17,7 @@ import (
 
 type wallContactObserverKey struct{}
 
-// WithWallContactObserver reports entry to the swept-wall proof to a caller
-// observing one Union attempt.
+// WithWallContactObserver reports entry to the swept-wall contact proofs.
 func WithWallContactObserver(ctx context.Context, observe func()) context.Context {
 	return context.WithValue(ctx, wallContactObserverKey{}, observe)
 }
