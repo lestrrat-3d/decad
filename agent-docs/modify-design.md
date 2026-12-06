@@ -8665,6 +8665,15 @@ number throughout the motion. Pair a point in a differing region with the bounda
 of the correspondence. Lift the resulting positional bound through the chart slope and add the held
 triangle allowance. This applies to the cap cycles as well as the swept wall charts.
 
+For the occupied-volume allowance, use the source tessellation for the unmodified base and the
+sampled capsule for the unmodified arm. Prove that each replacement agrees with its corresponding
+base and arm union outside the same local box. Inside the box charge its entire volume. The base
+tessellation already bounds its symmetric difference. If the source and held arm contours both
+correspond to the nominal capsule within `δ < R`, winding confines their area difference to the
+capsules of radii `R ± δ`. That region has area `2 P δ` for nominal perimeter `P`. Multiply by the
+arm's exact sweep depth. The symmetric difference between the two unions is bounded by the sum
+of the operands' errors, so these three terms bound the difference between the two replacements.
+
 #### 4.11 R8, fillet chains on a retained sphere
 
 **Input class.** A selection of concave edges that all lie on one retained `Sphere` face, the base, whose material
