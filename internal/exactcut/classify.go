@@ -94,7 +94,7 @@ func (c *PointClassifier) ray(ctx context.Context, p proof.Xpt, direction r3.Vec
 		if t.Sign() < 0 {
 			continue
 		}
-		hit := proof.Xlerp(p, q, t.Num(), t.Denom())
+		hit := proof.RatXlerp(p, q, t)
 		if !meshbool.PointOnTri(hit, f.x, f.n) {
 			continue
 		}

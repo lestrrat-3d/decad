@@ -153,6 +153,11 @@ func Xlerp(a, b Xpt, tn, td *big.Int) Xpt {
 	return Xpt(XhpStripTwosOwned(XhpLerp(Xhp(a), Xhp(b), tn, td)))
 }
 
+// RatXlerp interpolates exactly at t without modifying the rational parameter.
+func RatXlerp(a, b Xpt, t *big.Rat) Xpt {
+	return Xlerp(a, b, t.Num(), t.Denom())
+}
+
 // Xhp is an exact 3D point in homogeneous integer form: (x, y, z) is an
 // integer numerator triple over one shared positive denominator w — the point
 // it denotes is (x/w, y/w, z/w). big.Int carries no normalisation step of its
