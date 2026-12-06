@@ -154,20 +154,28 @@ func Build(ctx context.Context, op *geom.ExactOperation, prisms []Prism, frame r
 		if info.Exterior {
 			continue
 		}
-		var points []exactcut.PlanePoint
-		for j := 0; j < info.Edges; j++ {
-			a, _, err := walks.Edge(id, j)
+		var cycles [][]exactcut.PlanePoint
+		for k := 0; k < info.Cycles; k++ {
+			cycle, err := walks.Boundary(id, k)
 			if err != nil {
 				return nil, err
 			}
-			p, err := graph.Point(a)
-			if err != nil {
-				return nil, err
+			var points []exactcut.PlanePoint
+			for j := 0; j < cycle.Edges; j++ {
+				a, _, err := walks.BoundaryEdge(id, k, j)
+				if err != nil {
+					return nil, err
+				}
+				p, err := graph.Point(a)
+				if err != nil {
+					return nil, err
+				}
+				f.vertices = append(f.vertices, a)
+				points = append(points, exactcut.PlanePoint{X: exactRat(p.X), Y: exactRat(p.Y)})
 			}
-			f.vertices = append(f.vertices, a)
-			points = append(points, exactcut.PlanePoint{X: exactRat(p.X), Y: exactRat(p.Y)})
+			cycles = append(cycles, points)
 		}
-		f.triangles, err = exactcut.Triangulate(ctx, points)
+		_, f.triangles, err = exactcut.TriangulateHoles(ctx, cycles)
 		if err != nil {
 			return nil, err
 		}
