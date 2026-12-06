@@ -170,6 +170,9 @@ func auditCandidateSources(ctx context.Context, shells [2]Shell, candidate *Cand
 				return fmt.Errorf("%w: invalid source vertex", decaderr.ErrUnsupported)
 			}
 			original[j] = shell.Vertices[id]
+			if !validSectorPoint(original[j]) {
+				return fmt.Errorf("%w: invalid source point", decaderr.ErrUnsupported)
+			}
 		}
 		normal := proof.Xcross(proof.Xsub(original[1], original[0]), proof.Xsub(original[2], original[0]))
 		var points [3]proof.Xpt
@@ -178,7 +181,7 @@ func auditCandidateSources(ctx context.Context, shells [2]Shell, candidate *Cand
 				return fmt.Errorf("%w: invalid Cut vertex", decaderr.ErrUnsupported)
 			}
 			points[j] = candidate.Vertices[id]
-			if proof.XdotDiffSign(normal, points[j], original[0]) != 0 ||
+			if !validSectorPoint(points[j]) || proof.XdotDiffSign(normal, points[j], original[0]) != 0 ||
 				!meshbool.PointOnTri(points[j], original, normal) {
 				return fmt.Errorf("%w: Cut facet outside source triangle", decaderr.ErrUnsupported)
 			}
