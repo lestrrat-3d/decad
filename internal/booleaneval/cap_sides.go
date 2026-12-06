@@ -2,6 +2,7 @@ package booleaneval
 
 import (
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
@@ -60,6 +61,10 @@ func facetedCapSides(owner *topo.Body, p facetedrecord.Payload) []meshbool.CapSi
 	faces := topobuild.Faces(owner)
 	var out []meshbool.CapSide
 	for _, r := range records {
+		if len(r.Excluded) != 0 {
+			out = append(out, locallyCarriedSides(p, faces, r)...)
+			continue
+		}
 		face := -1
 		for t, g := range p.Src {
 			if g != r.Group {
@@ -101,7 +106,7 @@ func unionCapSides(a, b *topo.Body, facesA, facesB []*topo.Face, ma, mb *topo.Me
 					break
 				}
 			}
-			if group < 0 || !anyStrictlyInside(other, s) {
+			if group < 0 || len(s.Excluded) != 0 || !anyStrictlyInside(other, s) {
 				continue
 			}
 			kept := (s.KeptOutline || m.VertexBound == nil) && keptFacets(m, bm, s.Face, st, group)
@@ -111,6 +116,31 @@ func unionCapSides(a, b *topo.Body, facesA, facesB []*topo.Face, ma, mb *topo.Me
 	carry(sa, sb, facesA, 0, ma, bmA)
 	carry(sb, sa, facesB, len(facesA), mb, bmB)
 	return out
+}
+
+// intersectCapSides binds a source-supported plane on which the two
+// prisms' intersection has just one clipped patch.
+func intersectCapSides(trial *meshbool.CircleWallTrial, a, b []*topo.Face, st *meshbool.StitchedMesh,
+) []facetedrecord.CapSideRecord {
+	var result []facetedrecord.CapSideRecord
+	for _, pair := range trial.Accepted {
+		sides := [2]meshbool.CapSide{pair.Cap, pair.Wall}
+		if pair.CapOperand != 0 {
+			sides[0], sides[1] = sides[1], sides[0]
+		}
+		for operand, faces := range [2][]*topo.Face{a, b} {
+			base := operand * len(a)
+			for i, f := range faces {
+				if f == sides[operand].Face && slices.Contains(st.Src, base+i) {
+					side := sides[operand]
+					result = append(result, facetedrecord.CapSideRecord{
+						Group: base + i, O: side.O, N: side.N, KeptOutline: true,
+					})
+				}
+			}
+		}
+	}
+	return result
 }
 
 // keptFacets reports whether the stitched result's group holds exactly the facets of operand face f, compared by
@@ -188,7 +218,7 @@ func keptFacets(m *topo.Mesh, bm *meshbool.BoolMesh, f *topo.Face, st *meshbool.
 // normal is a positive multiple of s's, and t's plane lies strictly on the inner side of s's plane.
 func anyStrictlyInside(others []meshbool.CapSide, s meshbool.CapSide) bool {
 	for _, t := range others {
-		if !ratParallelSameWay(t.N, s.N) {
+		if len(t.Excluded) != 0 || !ratParallelSameWay(t.N, s.N) {
 			continue
 		}
 		if ratDot3(s.N, ratSub3(t.O, s.O)).Sign() < 0 {

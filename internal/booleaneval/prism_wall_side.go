@@ -47,11 +47,58 @@ func separatedPrismWallContact(ctx context.Context, a, b *topo.Body, ma, mb *mes
 		}
 	}
 	wallsA, wallsB, err := opposedWallSides(ctx, a, b, budget)
-	if err != nil || len(wallsA) == 0 {
+	if err != nil {
+		return false, err
+	}
+	if len(wallsA) != 0 {
+		meshbool.AttachCapSides(ma, mb, append(sidesA, wallsA...), append(sidesB, wallsB...))
+		if separated, err := meshbool.SeparatedOperands(ma, mb); err != nil || separated {
+			return separated, err
+		}
+	}
+	wallsA, err = retainedWallPartners(ctx, a, sidesB, budget)
+	if err != nil {
+		return false, err
+	}
+	wallsB, err = retainedWallPartners(ctx, b, sidesA, budget)
+	if err != nil || len(wallsA)+len(wallsB) == 0 {
 		return false, err
 	}
 	meshbool.AttachCapSides(ma, mb, append(sidesA, wallsA...), append(sidesB, wallsB...))
 	return meshbool.SeparatedOperands(ma, mb)
+}
+
+func retainedWallPartners(ctx context.Context, owner *topo.Body, opposite []meshbool.CapSide,
+	budget *proofbound.WorkBudget,
+) ([]meshbool.CapSide, error) {
+	stock, ok := readWallStock(owner)
+	if !ok {
+		return nil, nil
+	}
+	var walls []meshbool.CapSide
+	for _, side := range opposite {
+		if len(side.Excluded) == 0 {
+			continue
+		}
+		support, ok := sectionSupport(stock.prism, side)
+		if !ok {
+			continue
+		}
+		indexes, err := supportedSection(stock.prism.Profile, support, budget, false)
+		if err != nil {
+			return nil, err
+		}
+		if len(indexes) == 0 {
+			continue
+		}
+		plane := meshbool.CapSide{O: side.O, N: oppositeWallNormal(side.N)}
+		partners, err := stock.sides(ctx, plane, indexes, budget)
+		if err != nil {
+			return nil, err
+		}
+		walls = append(walls, partners...)
+	}
+	return walls, nil
 }
 
 // prismWallSides adds global sides that a straight prism's section proves on

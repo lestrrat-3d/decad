@@ -74,7 +74,7 @@ func retryCircularIntersect(ctx context.Context, a, b *topo.Body, mesher Operand
 	}
 	ev, err := evaluate(ctx, meshbool.OpIntersect,
 		a, b, &circleWallMesher{mesher, trial}, scale/4, nil, nil, twins, nil, nil, nil, nil, 0)
-	return ev, err == nil && trial.Used, ctx.Err()
+	return ev, err == nil && len(trial.Accepted) != 0, ctx.Err()
 }
 
 // circularCap reads one exact disk or concentric annulus in a coordinate

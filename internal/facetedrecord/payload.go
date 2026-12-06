@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
+	"github.com/lestrrat-3d/decad/internal/flushface"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/smoothloft"
 	"github.com/lestrrat-3d/r3"
@@ -177,7 +179,7 @@ type Payload struct {
 	CapSideMesh occupancy.Binding
 }
 
-// CapSideRecord is one cap side of a mesh Union result (agent-docs/coplanar-contact-design.md §20.1): the true solid
+// CapSideRecord is one carried side of a mesh Boolean result (agent-docs/coplanar-contact-design.md §28): the true solid
 // lies in the closed half-space {x : N·(x − O) ≤ 0} and meets its boundary plane only in the closure of the true
 // patch of group Group, which lies in that plane. O and N are exact.
 //
@@ -186,17 +188,53 @@ type Payload struct {
 // than it was there. Each outline vertex then stands for its true point within its own bound
 // (agent-docs/flush-contact-design.md §4.2), as it did in the operand.
 type CapSideRecord struct {
+	// Excluded boxes remove portions contributed by another operand.
+	Excluded    []flushface.ContactRegion
+	PeerGroups  []int
+	Outline     *flushface.Outline
+	SweptWall   bool
 	Group       int
 	O, N        [3]*big.Rat
 	KeptOutline bool
 }
 
-// CapSideRecords returns the payload's cap sides when a mesh Union proved them for this payload's own held mesh.
+// CapSideRecords returns the payload's cap sides bound to its own held mesh.
 func (fp Payload) CapSideRecords() []CapSideRecord {
 	if len(fp.CapSides) == 0 || !fp.CapSideMesh.Matches(fp.Verts, fp.Tris) {
 		return nil
 	}
 	return fp.CapSides
+}
+
+// RemapCapSideGroups follows retained local sides through planar face merges.
+func (fp *Payload) RemapCapSideGroups(src []int) {
+	if len(fp.CapSides) == 0 {
+		return
+	}
+	groups := map[int][]int{}
+	for i, old := range fp.Src {
+		if next := src[i]; !slices.Contains(groups[old], next) {
+			groups[old] = append(groups[old], next)
+		}
+	}
+	var sides []CapSideRecord
+	for _, side := range fp.CapSides {
+		if len(side.Excluded) == 0 {
+			sides = append(sides, side)
+			continue
+		}
+		peers := slices.Clone(groups[side.Group])
+		for _, old := range side.PeerGroups {
+			peers = append(peers, groups[old]...)
+		}
+		for _, group := range groups[side.Group] {
+			next := side
+			next.Group, next.KeptOutline = group, side.KeptOutline && group == side.Group
+			next.PeerGroups = slices.DeleteFunc(slices.Clone(peers), func(peer int) bool { return peer == group })
+			sides = append(sides, next)
+		}
+	}
+	fp.CapSides = sides
 }
 
 // SurfaceBounds returns σ(f) per facet when Refine proved them for this

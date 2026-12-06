@@ -461,6 +461,10 @@
 15	0.00	TestUnionFoldJournalSeesPendingRestore
 15	0.00	TestUnionFoldJournalStepScopes
 15	0.00	TestUnionNearlyTouchingAnnularCapAndRoundedWallRefused
+15	0.00	TestUnionRetainedCapAfterFaceMerge
+15	0.00	TestUnionRetainedSideAfterRepeatedSweptWallContact
+15	0.00	TestUnionRetainedSideEdgeContactRefused
+15	0.00	TestUnionSeparatedByGapSkipsRetainedSideProof
 15	0.00	TestUnionTouchingAnnularCapAndRoundedWall
 15	0.00	TestUnionTouchingBoxCapAndWall
 15	0.00	TestUnionTouchingCylindricalCapAndWall

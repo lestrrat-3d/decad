@@ -31,7 +31,10 @@ type CapSide struct {
 	Face *topo.Face
 	// Peers are the other walls in which this solid meets the same plane.
 	// They must clear the opposite operand before this face can join it.
-	Peers       []*topo.Face
+	Peers []*topo.Face
+	// Excluded marks boxes where a later Union may have changed the original side.
+	Excluded    []flushface.ContactRegion
+	Outline     *flushface.Outline
 	SweptWall   bool
 	O, N        [3]*big.Rat
 	Region      *[2]r3.Vec
@@ -282,7 +285,7 @@ func (ff *FlushFaces) separatedLocalSides() (bool, error) {
 		own := ff.sides[1-k]
 		for ib := range own {
 			cb := own[ib]
-			if cb.Region != nil {
+			if cb.Region != nil || len(cb.Excluded) != 0 {
 				continue
 			}
 			if _, ok := ff.ops[1-k].srcOf(cb.Face); !ok {
@@ -524,6 +527,22 @@ func (ff *FlushFaces) separatedSides(ia, ib int, fx, fy *flushFace) (separation,
 		}
 	}
 	ox, oy := fx.outline, fy.outline
+	bandX, bandY := ox, oy
+	for k, side := range [2]CapSide{ca, cb} {
+		if side.Outline == nil {
+			continue
+		}
+		held := [2]flushface.Outline{fx.outline, fy.outline}[k]
+		witness, local, ok, err := ff.localOutline(k, side, held)
+		if err != nil || !ok {
+			return separation{}, err
+		}
+		if k == 0 {
+			ox, bandX = witness, local
+		} else {
+			oy, bandY = witness, local
+		}
+	}
 	if ox.Axis != oy.Axis {
 		return separation{}, nil
 	}
@@ -545,7 +564,16 @@ func (ff *FlushFaces) separatedSides(ia, ib int, fx, fy *flushFace) (separation,
 			return separation{}, err
 		}
 		if inY {
-			return separation{ok: true, reach: reach, band: newSeparatedBand(ox, oy, rx, ry, reach)}, nil
+			if ca.Outline != nil || cb.Outline != nil {
+				ok, err := ff.inLocalHeldOutlines(p, ca, cb, fx, fy)
+				if err != nil {
+					return separation{}, err
+				}
+				if !ok {
+					continue
+				}
+			}
+			return separation{ok: true, reach: reach, band: newSeparatedBand(bandX, bandY, rx, ry, reach)}, nil
 		}
 	}
 	return separation{}, nil
@@ -562,6 +590,13 @@ func (ff *FlushFaces) peersClear(k int, side CapSide) (bool, error) {
 		return false, nil
 	}
 	op := ff.ops[k]
+	var local *flushface.ContactRegion
+	if len(side.Excluded) != 0 {
+		local, ok = contactRegion(ff.ops[1-k])
+		if !ok {
+			return false, nil
+		}
+	}
 	for _, peer := range side.Peers {
 		src, ok := op.srcOf(peer)
 		if !ok {
@@ -575,14 +610,8 @@ func (ff *FlushFaces) peersClear(k int, side CapSide) (bool, error) {
 			if err := ff.budget.Step(); err != nil {
 				return false, err
 			}
-			reach := max(bound, op.bm.FacetBound[t])
-			box := op.bm.Boxes[t]
-			lo, hi := box[0], box[1]
-			outLo := func(x float64) float64 { return math.Nextafter(x-reach, math.Inf(-1)) }
-			outHi := func(x float64) float64 { return math.Nextafter(x+reach, math.Inf(1)) }
-			box[0] = r3.Vec{X: outLo(lo.X), Y: outLo(lo.Y), Z: outLo(lo.Z)}
-			box[1] = r3.Vec{X: outHi(hi.X), Y: outHi(hi.Y), Z: outHi(hi.Z)}
-			if BoxesWithin(box, region, 0) {
+			box := paddedFacetBox(op.bm.Boxes[t], max(bound, op.bm.FacetBound[t]))
+			if local == nil && BoxesWithin(box, region, 0) || local != nil && local.Within(flushface.EncloseContactBox(box), 0) {
 				return false, nil
 			}
 		}
@@ -680,17 +709,39 @@ func (ff *FlushFaces) heldInside(k, idx int) (bool, error) {
 }
 
 func (ff *FlushFaces) readHeldInside(k, idx int) (bool, error) {
-	return ff.ops[k].readHeldInsideSide(ff.budget, ff.sides[k][idx])
+	side := ff.sides[k][idx]
+	var local *flushface.ContactRegion
+	if len(side.Excluded) != 0 {
+		var ok bool
+		local, ok = contactRegion(ff.ops[1-k])
+		if !ok {
+			return false, nil
+		}
+		for _, box := range side.Excluded {
+			if local.Within(box, 0) {
+				return false, nil
+			}
+		}
+	}
+	return ff.ops[k].readHeldInsideSide(ff.budget, side, local)
 }
 
-func (op *flushOperand) readHeldInsideSide(budget *proofbound.WorkBudget, side CapSide) (bool, error) {
+func (op *flushOperand) readHeldInsideSide(budget *proofbound.WorkBudget, side CapSide,
+	local *flushface.ContactRegion,
+) (bool, error) {
 	bm := op.bm
 	src, ok := op.srcOf(side.Face)
 	if !ok {
 		return false, nil
 	}
 	// A local side (§20.2) is read only on the facets whose boxes meet its region, and on their vertices.
-	inRegion := func(t int) bool { return side.Region == nil || BoxesWithin(bm.Boxes[t], *side.Region, 0) }
+	inRegion := func(t int) bool {
+		if local != nil {
+			tri := TriCorners(bm, t)
+			return local.Within(flushface.EncloseContact(tri[:], 0), 0)
+		}
+		return side.Region == nil || BoxesWithin(bm.Boxes[t], *side.Region, 0)
+	}
 	read := make([]bool, len(bm.Verts))
 	for t, tri := range bm.Tris {
 		if inRegion(t) {
