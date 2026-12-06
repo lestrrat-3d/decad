@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
+	"github.com/lestrrat-3d/decad/internal/exactcut"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/stitchbounds"
@@ -78,6 +79,8 @@ func RequireVolumeProof(ctx context.Context, b *topo.Body, index int) error {
 	}
 	var err error
 	switch pl := b.Payload.(type) {
+	case exactcut.ResultPayload:
+		err = fmt.Errorf(`%w: this boolean has no proof for an exact Cut result operand`, decaderr.ErrUnsupported)
 	case capblend.DisplacedPayload:
 		// The displaced payload's tessellation charges its displacement tube
 		// and admits the same classes the plain payload does

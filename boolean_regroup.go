@@ -36,6 +36,12 @@ type exactCutHistory struct {
 	prior, stockOp, firstOp, secondOp *Operation
 }
 
+func (h exactCutHistory) producers() exactcut.SourceProducers {
+	return exactcut.SourceProducers{
+		Stock: h.stock.n.Origin.Producer, FirstTool: h.firstTool.n.Origin.Producer, SecondTool: h.secondTool.n.Origin.Producer,
+	}
+}
+
 // exactCutHistoryLocked reads Document.producers and operation identity seals
 // under LiveMu; source geometry and final publication need separate checks.
 func exactCutHistoryLocked(ctx context.Context, d *Document, target, tool *Body) (exactCutHistory, bool) {
@@ -106,6 +112,104 @@ func captureExactCutSources(ctx context.Context, d *Document, target, tool *Body
 		return nil, empty, ErrUnsupported
 	}
 	return snapshot, history, nil
+}
+
+type exactCutStage struct {
+	body, target, tool     *Body
+	history                exactCutHistory
+	container, destination *Container
+	producer               producerID
+}
+
+// stageExactCut binds the prepared geometry to the root's operand history,
+// container and next producer ID. The stage remains outside the document.
+func stageExactCut(ctx context.Context, d *Document, target, tool *Body, op *geom.ExactOperation) (exactCutStage, error) {
+	var stage exactCutStage
+	snapshot, history, err := captureExactCutSources(ctx, d, target, tool, op)
+	if err != nil {
+		return stage, err
+	}
+	defer snapshot.Close()
+	d.n.LiveMu.RLock()
+	container := d.groups.ofBody[&target.n]
+	sameContainer := container == d.groups.ofBody[&tool.n]
+	producer := d.producerAt(ctx)
+	d.n.LiveMu.RUnlock()
+	if !sameContainer {
+		return stage, ErrCrossContainer
+	}
+	if producer < 0 || producer == math.MaxInt {
+		return stage, ErrUnsupported
+	}
+	result, err := exactcut.PrepareResult(ctx, op, snapshot)
+	if err != nil {
+		return stage, err
+	}
+	node, err := result.StageBody(ctx, envOf(documentNode(d), producer), history.producers())
+	if err != nil {
+		return stage, err
+	}
+	if err := ctx.Err(); err != nil {
+		return stage, err
+	}
+	return exactCutStage{body: bodyHandle(node), target: target, tool: tool, history: history,
+		container: container, destination: d.resultInOf(ctx), producer: producer}, nil
+}
+
+// commitExactCutStage owns the locked transition for the prepared Cut. It
+// checks the current root operation seals and container state before advancing
+// the producer counter or changing any live body.
+func commitExactCutStage(ctx context.Context, d *Document, stage exactCutStage) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if stage.body == nil || stage.body.n.Doc != &d.n || stage.body.n.Origin.Producer != stage.producer {
+		return ErrBooleanFailed
+	}
+	payload, ok := stage.body.n.Payload.(exactcut.ResultPayload)
+	if !ok {
+		return ErrBooleanFailed
+	}
+	consumed := []*Body{stage.target, stage.tool}
+	inputs := operationInputsForBoolean(meshbool.OpCut, stage.target, stage.tool)
+	operation := d.operation(OperationCut, inputs, stage.body)
+	if err := d.validateOperation(operation, consumed); err != nil {
+		return err
+	}
+	step, err := d.stepGate(ctx, inputs, consumed)
+	if err != nil {
+		return err
+	}
+	if step != nil {
+		if err := step.BeginMutation(); err != nil {
+			return err
+		}
+		defer step.EndMutation()
+	}
+	d.n.LiveMu.Lock()
+	defer d.n.LiveMu.Unlock()
+	current, ok := exactCutHistoryLocked(ctx, d, stage.target, stage.tool)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !ok || current != stage.history || !payload.MatchesProducers(current.producers()) || d.producerAt(ctx) != stage.producer ||
+		d.groups.ofBody[&stage.target.n] != stage.container || d.groups.ofBody[&stage.tool.n] != stage.container ||
+		d.resultInOf(ctx) != stage.destination {
+		return ErrBooleanFailed
+	}
+	if err := d.advanceProducer(ctx, 1); err != nil {
+		return err
+	}
+	operation.step = stepIndex(step)
+	d.n.TagLocked(step, &stage.body.n)
+	dest := d.destinationLocked(ctx, nil, consumed)
+	d.retire(stage.target)
+	d.retire(stage.tool)
+	d.n.LiveSet = append(d.n.LiveSet, &stage.body.n)
+	d.placeLocked(&stage.body.n, dest)
+	stampOperationWarningKind(stage.body, OperationCut)
+	d.appendOperationLocked(operation)
+	return nil
 }
 
 // pairedCutSources authenticates the exact public operations whose set identity

@@ -23,6 +23,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
+	"github.com/lestrrat-3d/decad/internal/exactcut"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/helicalsweep"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
@@ -235,6 +236,9 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 	}
 	pp, ok := b.Payload.(prismrecord.Payload)
 	if !ok {
+		if p, ok := b.Payload.(exactcut.ResultPayload); ok {
+			return p.Restate(ctx, b, chord)
+		}
 		// Chording is per payload kind. Name both the staged kind and the
 		// implemented set so the refusal cannot misstate evaluator reach.
 		return nil, fmt.Errorf(`%w: tessellation does not support payload %s; supported payload classes are prism, patch, stacked prism, brep, chain-fed prism, sweep, mitred sweep, coil, revolve, cup, loft, cap-loop chamfer, draft (tapered extrude), stitch, and faceted`, decaderr.ErrUnsupported, payloadclass.TypeName(b.Payload))
