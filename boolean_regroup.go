@@ -11,12 +11,15 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/booloperand"
+	"github.com/lestrrat-3d/decad/internal/exactcut"
+	"github.com/lestrrat-3d/decad/internal/exactunion"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/rimsplit"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/sketch/geom"
 )
 
 type pairedCutAncestry struct {
@@ -73,6 +76,36 @@ func exactCutHistoryOf(ctx context.Context, d *Document, target, tool *Body) (ex
 	d.n.LiveMu.RLock()
 	defer d.n.LiveMu.RUnlock()
 	return exactCutHistoryLocked(ctx, d, target, tool)
+}
+
+// captureExactCutSources binds Document.producers to the internal source
+// replay. A later publication must recheck this history under LiveMu.
+func captureExactCutSources(ctx context.Context, d *Document, target, tool *Body, op *geom.ExactOperation) (*exactcut.Snapshot, exactCutHistory, error) {
+	var empty exactCutHistory
+	if ctx == nil || d == nil || op == nil {
+		return nil, empty, ErrUnsupported
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, empty, err
+	}
+	history, ok := exactCutHistoryOf(ctx, d, target, tool)
+	if !ok || history.stockOp.kind != OperationSolidFromMesh || history.firstOp.kind != OperationExtrude || history.secondOp.kind != OperationExtrude {
+		return nil, empty, ErrUnsupported
+	}
+	snapshot, err := exactunion.CaptureChained(ctx, op, &history.stock.n, &history.firstTool.n, &history.secondTool.n)
+	if err != nil {
+		return nil, empty, err
+	}
+	current, ok := exactCutHistoryOf(ctx, d, target, tool)
+	if err := ctx.Err(); err != nil {
+		snapshot.Close()
+		return nil, empty, err
+	}
+	if !ok || current != history {
+		snapshot.Close()
+		return nil, empty, ErrUnsupported
+	}
+	return snapshot, history, nil
 }
 
 // pairedCutSources authenticates the exact public operations whose set identity
