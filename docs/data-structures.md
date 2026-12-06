@@ -141,7 +141,8 @@ configuration option.
 | `decad.STEPProduct` | struct | One distinct part of a STEP assembly: its name, its `decad.MeshBody` in its own coordinates and its colour, if any. | `decad.ReadSTEPAssembly` |
 | `decad.STEPOccurrence` | struct | One placed use of a `decad.STEPProduct`: its name, the shared product and the rigid placement into assembly coordinates. | `decad.ReadSTEPAssembly` |
 | `export.ThreeMFItem` | struct | One object of a 3MF package: a name, a body and a rigid placement. | The caller |
-| `bodywire.Body` | struct | Decoded read-only geometry that yields a `MeshBody` within the `decad.WithMaxMeshTriangles` and `decad.WithMaxMeshBytes` limits. `IsDisplayMesh` identifies a solid display mesh with held facets and no face identity. | `bodywire.Read`, `bodywire.ReadSTEP` |
+| `bodywire.Body` | struct | Decoded read-only geometry that yields a `MeshBody` within the `decad.WithMaxMeshTriangles` and `decad.WithMaxMeshBytes` limits. `IsDisplayMesh` identifies held display facets; `IsUnverified` identifies a display record sent without mesh verification. | `bodywire.Read`, `bodywire.ReadSTEP` |
+| `bodywire.DisplayOption` | struct | Configures display mesh writing. | `bodywire.WithUnverifiedDisplay` |
 | `bodywire.STEPAssembly` | struct | A STEP assembly's name, distinct received products and placed occurrences. | `bodywire.ReadSTEPAssembly` |
 | `bodywire.STEPProduct` | struct | One received body in product coordinates, with its name and optional colour. | `bodywire.ReadSTEPAssembly` |
 | `bodywire.STEPOccurrence` | struct | A named use of a shared product with a placement into assembly coordinates. | `bodywire.ReadSTEPAssembly` |

@@ -19,6 +19,7 @@ const (
 	sheetMagic       = "DCS4"
 	legacySheetMagic = "DCS3"
 	displayMeshMagic = "DCS5"
+	unverifiedMagic  = "DCS6"
 )
 
 // sheetGroups numbers each triangle's source face from 0 by first appearance. A triangle without a source face is
@@ -55,27 +56,39 @@ func writeSheet(ctx context.Context, w io.Writer, body *decad.Body, tolerance un
 }
 
 // WriteDisplay writes a solid's verified mesh without a STEP conversion.
-func WriteDisplay(ctx context.Context, w io.Writer, body *decad.Body, chord units.Value) error {
+func WriteDisplay(ctx context.Context, w io.Writer, body *decad.Body, chord units.Value, unverified bool) error {
 	if ctx == nil || w == nil || body == nil {
 		return fmt.Errorf("stepwire: %w: nil argument", decad.ErrDegenerate)
 	}
 	if _, err := chordMM(chord); err != nil {
 		return err
 	}
-	if body.Kind() != decad.BodySolid {
+	if body.Kind() != decad.BodySolid && (!unverified || body.Kind() != decad.BodySheet) {
 		return fmt.Errorf("stepwire: %w: display mesh requires a solid", decad.ErrNotSolid)
 	}
-	mesh, err := body.Tessellate(ctx, chord, decad.WithVerification(decad.VerifyAll))
+	level := decad.VerifyAll
+	if unverified {
+		level = decad.VerifyNone
+	}
+	mesh, err := body.Tessellate(ctx, chord, decad.WithVerification(level))
 	if err != nil {
 		return err
 	}
-	if !mesh.BoundaryVerified() {
+	if !unverified && !mesh.BoundaryVerified() {
 		return fmt.Errorf("stepwire: %w: unverified display mesh", decad.ErrUnsupported)
 	}
-	return writeFacets(ctx, w, mesh, displayMeshMagic)
+	magic := displayMeshMagic
+	if unverified {
+		magic = unverifiedMagic
+	}
+	return writeFacetsKind(ctx, w, mesh, magic, unverified && body.Kind() == decad.BodySheet)
 }
 
 func writeFacets(ctx context.Context, w io.Writer, mesh *decad.Mesh, magic string) error {
+	return writeFacetsKind(ctx, w, mesh, magic, false)
+}
+
+func writeFacetsKind(ctx context.Context, w io.Writer, mesh *decad.Mesh, magic string, sheet bool) error {
 	vertices, triangles := mesh.Vertices(), mesh.Triangles()
 	nv, nt := uint64(len(vertices)), uint64(len(triangles))
 	perTriangle := uint64(12)
@@ -139,7 +152,7 @@ func writeFacets(ctx context.Context, w io.Writer, mesh *decad.Mesh, magic strin
 		binary.LittleEndian.PutUint32(data[pos:], g)
 		pos += 4
 	}
-	return writeFrame(ctx, w, magic, data, bound)
+	return writeFrameKind(ctx, w, magic, data, bound, sheet)
 }
 
 // decodeFacets reads a facet record, with a face group per triangle for DCS4. Every count and the payload length

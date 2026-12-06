@@ -40,6 +40,7 @@ type Body struct {
 	hasSourceBound bool
 	sheet          bool
 	displayMesh    bool
+	unverified     bool
 	entities       stepbrep.Topology
 	groups         *facetgroup.Groups
 	facetGroup     []int
@@ -136,6 +137,10 @@ func receiveSTEP(file step.File, chord float64) ([]byte, error) {
 }
 
 func writeFrame(ctx context.Context, w io.Writer, magic string, data []byte, sourceBound float64) error {
+	return writeFrameKind(ctx, w, magic, data, sourceBound, false)
+}
+
+func writeFrameKind(ctx context.Context, w io.Writer, magic string, data []byte, sourceBound float64, sheet bool) error {
 	var compressed bytes.Buffer
 	zw := gzip.NewWriter(&compressed)
 	if _, err := zw.Write(data); err != nil {
@@ -153,6 +158,9 @@ func writeFrame(ctx context.Context, w io.Writer, magic string, data []byte, sou
 	}
 	frame := make([]byte, headerBytes+compressed.Len())
 	copy(frame, magic)
+	if sheet {
+		binary.LittleEndian.PutUint32(frame[12:], 1)
+	}
 	if magic != analyticMagic {
 		binary.LittleEndian.PutUint64(frame[16:], math.Float64bits(sourceBound))
 	}
@@ -186,8 +194,9 @@ func Read(ctx context.Context, r io.Reader) (*Body, error) {
 	}
 	clen, ulen := binary.LittleEndian.Uint32(header[4:]), binary.LittleEndian.Uint32(header[8:])
 	magic := string(header[:4])
-	if (magic != analyticMagic && magic != "DCS2" && magic != legacySheetMagic && magic != sheetMagic && magic != displayMeshMagic) ||
-		clen == 0 || ulen == 0 || clen > maxBytes || ulen > maxBytes || binary.LittleEndian.Uint32(header[12:]) != 0 {
+	flags := binary.LittleEndian.Uint32(header[12:])
+	if (magic != analyticMagic && magic != "DCS2" && magic != legacySheetMagic && magic != sheetMagic && magic != displayMeshMagic && magic != unverifiedMagic) ||
+		clen == 0 || ulen == 0 || clen > maxBytes || ulen > maxBytes || (flags != 0 && (magic != unverifiedMagic || flags != 1)) {
 		return nil, fmt.Errorf("stepwire: %w: frame header", decad.ErrMalformedMesh)
 	}
 	var sourceBound float64
@@ -228,12 +237,12 @@ func Read(ctx context.Context, r io.Reader) (*Body, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if magic == sheetMagic || magic == legacySheetMagic || magic == displayMeshMagic {
+	if magic == sheetMagic || magic == legacySheetMagic || magic == displayMeshMagic || magic == unverifiedMagic {
 		mesh, groups, err := decodeFacets(ctx, data, magic == sheetMagic)
 		if err != nil {
 			return nil, err
 		}
-		body := &Body{facets: &mesh, sheet: magic != displayMeshMagic, displayMesh: magic == displayMeshMagic,
+		body := &Body{facets: &mesh, sheet: magic == sheetMagic || magic == legacySheetMagic || (magic == unverifiedMagic && flags == 1), displayMesh: magic == displayMeshMagic || magic == unverifiedMagic, unverified: magic == unverifiedMagic,
 			sourceBound: sourceBound, hasSourceBound: true}
 		if groups != nil {
 			if err := body.holdFacetGroups(ctx, mesh, groups); err != nil {
@@ -268,8 +277,11 @@ func Read(ctx context.Context, r io.Reader) (*Body, error) {
 // IsSheet reports whether the source was a sheet body.
 func (b *Body) IsSheet() bool { return b != nil && b.sheet }
 
-// IsDisplayMesh reports whether the frame holds a solid display mesh.
+// IsDisplayMesh reports whether the frame holds a display mesh.
 func (b *Body) IsDisplayMesh() bool { return b != nil && b.displayMesh }
+
+// IsUnverified reports whether the sender skipped display mesh verification.
+func (b *Body) IsUnverified() bool { return b != nil && b.unverified }
 
 // SourceBoundaryBound returns the sender's claimed bound for faceted output.
 func (b *Body) SourceBoundaryBound() (units.Value, bool) {

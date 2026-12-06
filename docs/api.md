@@ -771,6 +771,8 @@ each occurrence carries the placement into assembly coordinates. The input byte 
 triangle limit applies when each body is tessellated.
 
 `bodywire.WriteDisplay` writes a solid's boundary-verified `VerifyAll` tessellation as a display mesh.
+`bodywire.WithUnverifiedDisplay` requests `VerifyNone` for a solid or sheet and marks the record;
+`bodywire.Body.IsUnverified` reports the mark. Tessellation may still refuse invalid geometry.
 `bodywire.Body.IsDisplayMesh` identifies the frame on receipt. It preserves the held vertices and triangle
 indices, carries the sender's claimed boundary bound, and provides no source face identity or exact solid geometry.
 
