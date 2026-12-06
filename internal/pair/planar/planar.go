@@ -520,10 +520,6 @@ type planarKernel struct {
 	near, castVisit []int
 }
 
-func orientSign(p *planarPrep, t int, v proof.DyV3) int {
-	return proof.DvDot(p.normal[t], proof.DvSub(v, p.s.Verts[p.s.Tris[t][0]])).Sign()
-}
-
 // edgeSide is the in-plane test of x against the directed triangle edge u->w:
 // positive strictly inside, zero on the edge line.
 func edgeSide(normal, u, w proof.DyV3, x hpoint) int {
