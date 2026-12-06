@@ -8664,6 +8664,9 @@ of X width `h` adds at most `h² sup|d²Y/dX²|/8` to its greatest vertex allowa
 publishing where that cost exceeds the available bound. A subdivision of the shared foot edge inserts
 the same new vertex in the pipe and the wall. Charge the change from the old held foot chord to the
 point lifted onto the wall. Build the planar cap from the one directed cycle of the attached boundary.
+The assembler keeps the two prism source labels on the retained patches. It welds only equal
+held coordinates after construction and checks that every directed edge then has its opposite.
+The caller audits shell embedding and applies the source and chart bounds before publication.
 
 Under each chart, corresponding boundary walks that move by at most `δ` confine the difference of
 their planar domains to that displacement. A point outside the moving boundary preserves its winding
