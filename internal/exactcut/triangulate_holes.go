@@ -55,7 +55,17 @@ func TriangulateHoles(ctx context.Context, cycles [][]PlanePoint) ([]PlanePoint,
 	var bridges [][2]int
 	for h := 1; h < len(paths); h++ {
 		found := false
-		for i, a := range path {
+		// Prefer the outer cycle before bridging through an earlier hole.
+		var candidates []int
+		for pass := range 2 {
+			for i, a := range path {
+				if (a < len(cycles[0])) == (pass == 0) {
+					candidates = append(candidates, i)
+				}
+			}
+		}
+		for _, i := range candidates {
+			a := path[i]
 			for j, b := range paths[h] {
 				if err := ctx.Err(); err != nil {
 					return nil, nil, err
