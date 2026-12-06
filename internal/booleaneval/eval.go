@@ -686,10 +686,23 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			}
 			// Coplanar planar faces whose outlines keep their arrangement are admitted like exact ones
 			// (agent-docs/flush-contact-design.md §4.5).
-			meshbool.AttachFlushFaces(ma, mb, bmA, bmB, flushPlanar(a), flushPlanar(b), proofbound.NewWorkBudget(ctx))
+			budget := proofbound.NewWorkBudget(ctx)
+			meshbool.AttachFlushFaces(ma, mb, bmA, bmB, flushPlanar(a), flushPlanar(b), budget)
 			// Caps whose operands lie on opposite sides of their plane are admitted too, whatever their outlines
 			// (agent-docs/coplanar-contact-design.md §19).
-			meshbool.AttachCapSides(bmA, bmB, capSides(a), capSides(b))
+			sidesA, sidesB := capSides(a), capSides(b)
+			if op == meshbool.OpUnion {
+				withWallsA, err := prismWallSides(a, sidesA, sidesB, budget)
+				if err != nil {
+					return Evaluation{}, err
+				}
+				sidesB, err = prismWallSides(b, sidesB, sidesA, budget)
+				if err != nil {
+					return Evaluation{}, err
+				}
+				sidesA = withWallsA
+			}
+			meshbool.AttachCapSides(bmA, bmB, sidesA, sidesB)
 			// An unshifted Intersect also reads its seats: carrier-exact faces resting on each other, and the walls
 			// that leave their planes (agent-docs/coplanar-contact-design.md §16).
 			if op == meshbool.OpIntersect {
