@@ -25,6 +25,56 @@ type pairedCutAncestry struct {
 	union, prior *Operation
 }
 
+// exactCutHistory binds a live second Cut to the actual first Cut and the
+// immutable producers of its stock and tools. It does not certify their
+// geometry or authorize publication of an exact Cut result.
+type exactCutHistory struct {
+	stock, firstTool, secondTool      *Body
+	prior, stockOp, firstOp, secondOp *Operation
+}
+
+// exactCutHistoryLocked reads Document.producers and operation identity seals
+// under LiveMu; source geometry and final publication need separate checks.
+func exactCutHistoryLocked(ctx context.Context, d *Document, target, tool *Body) (exactCutHistory, bool) {
+	var empty exactCutHistory
+	if ctx == nil || ctx.Err() != nil || d == nil || target == nil || tool == nil || target == tool ||
+		target.n.Doc != &d.n || tool.n.Doc != &d.n ||
+		!slices.Contains(d.n.LiveSet, &target.n) || !slices.Contains(d.n.LiveSet, &tool.n) {
+		return empty, false
+	}
+	if _, suppressed := ctx.Value(operationHistorySuppressedKey{}).(*operationHistoryCapture); suppressed {
+		return empty, false
+	}
+	if unionFoldJournalOf(ctx, d) != nil {
+		return empty, false
+	}
+	h := d.historyAtLocked(ctx)
+	source := pairedHistorySource{h: h}
+	if !source.authenticated(target) || !source.authenticated(tool) {
+		return empty, false
+	}
+	kind, inputs, ok := boolchain.Expandable(source, &target.n)
+	if !ok || kind != meshbool.OpCut || len(inputs) != 2 {
+		return empty, false
+	}
+	stock, firstTool := bodyHandle(inputs[0]), bodyHandle(inputs[1])
+	if stock == firstTool || stock == tool || firstTool == tool {
+		return empty, false
+	}
+	return exactCutHistory{stock: stock, firstTool: firstTool, secondTool: tool, prior: h.producers[target],
+		stockOp: h.producers[stock], firstOp: h.producers[firstTool], secondOp: h.producers[tool]}, ctx.Err() == nil
+}
+
+// exactCutHistoryOf takes the live/history snapshot under the document lock.
+func exactCutHistoryOf(ctx context.Context, d *Document, target, tool *Body) (exactCutHistory, bool) {
+	if d == nil {
+		return exactCutHistory{}, false
+	}
+	d.n.LiveMu.RLock()
+	defer d.n.LiveMu.RUnlock()
+	return exactCutHistoryLocked(ctx, d, target, tool)
+}
+
 // pairedCutSources authenticates the exact public operations whose set identity
 // permits the private plan. The snapshot owns the producer map and operations.
 func pairedCutSources(ctx context.Context, d *Document, target, tool *Body) (pairedCutAncestry, bool) {
