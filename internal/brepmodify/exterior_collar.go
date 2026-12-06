@@ -205,6 +205,10 @@ func (s exteriorSources) assembleExterior(ctx context.Context, mesher verifiedme
 	if err := chart.ProveExteriorWindow(lo, hi, section); err != nil {
 		return empty, cert, err
 	}
+	attachmentArea, err := chart.ProveExteriorAttachmentWindow(departure, lo, hi)
+	if err != nil {
+		return empty, cert, err
+	}
 	if err := s.proveExteriorRim(base, spec, lo, hi); err != nil {
 		return empty, cert, err
 	}
@@ -226,7 +230,7 @@ func (s exteriorSources) assembleExterior(ctx context.Context, mesher verifiedme
 		return empty, cert, err
 	}
 	cert = exteriorMeshProof{
-		base: base, spec: spec, volume: volume.Total, pipeArea: sourceArea, section: section,
+		base: base, spec: spec, volume: volume.Total, pipeArea: proofbound.AbsSumUpper(sourceArea, attachmentArea), section: section,
 		pipe: proofbound.AbsSumUpper(patchMotion, shell.SeamMovement),
 		baseWall: proofbound.AbsSumUpper(shell.WallDeparture,
 			proofbound.ProductUpper(shell.WallStretch,

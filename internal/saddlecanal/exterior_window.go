@@ -12,6 +12,39 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
+// ProveExteriorAttachmentWindow checks the planar miter attachments against
+// the same window as the pipe, after ProveExteriorWindow accepts it.
+// The return value bounds their total area.
+func (s ExteriorCollar) ProveExteriorAttachmentWindow(source ExteriorCapsuleDeparture, lo, hi r3.Vec) (float64, error) {
+	var area float64
+	for _, a := range source.joins {
+		if a.reach == 0 {
+			continue
+		}
+		move := intervaljet.Interval{Lo: -a.reach, Hi: a.reach}
+		z := a.z.Add(move)
+		if z.Lo > hi.Z {
+			// This arm attachment is removed by the upper cap trim.
+			continue
+		}
+		x := a.x.Add(move)
+		if !(lo.Z < z.Lo && z.Hi < hi.Z && lo.X < x.Lo && x.Hi < hi.X &&
+			lo.X < a.centreX.Lo && a.centreX.Hi < hi.X) {
+			return 0, exteriorJoinRefusal()
+		}
+		// Their sweep level is the common ball centre's Y. The window
+		// proof puts each base graph above lo.Y. Its outward offset
+		// graph rises with the radius, and the cap extrema put it at
+		// or below hi.Y. Both rails and the planar patch share that level.
+		diameter := proofbound.ProductUpper(2, a.reach)
+		area = proofbound.AbsSumUpper(area, proofbound.ProductUpper(diameter, diameter))
+	}
+	if proofbound.IsNonFinite(area) {
+		return 0, exteriorJoinRefusal()
+	}
+	return area, nil
+}
+
 // ProveExteriorWindow checks the support inequalities for a local collar
 // replacement. The builder must prove the two wall walks with
 // ProveExteriorWallWalks and bind the held replacement to the reference rim.

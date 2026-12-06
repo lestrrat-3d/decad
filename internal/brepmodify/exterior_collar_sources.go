@@ -96,10 +96,23 @@ func completeExteriorSelection(body *topo.Body, selected []*topo.Edge, operands 
 		return r != nil && !r.Blend && r.Operand == operand && r.Producer == operands[operand].Origin.Producer &&
 			slices.ContainsFunc(f.Origins, func(ref provenance.Ref) bool { return strings.HasPrefix(ref.Role, "side(0,") })
 	}
+	isBase := func(f *topo.Face) bool {
+		_, cylinder := f.Surface.(surfacegeom.Cylinder)
+		return cylinder && isSide(f, base)
+	}
+	for _, edge := range selected {
+		if len(edge.Faces) != 2 {
+			return false
+		}
+		a, b := edge.Faces[0], edge.Faces[1]
+		if !(isBase(a) && isSide(b, 1-base) || isBase(b) && isSide(a, 1-base)) {
+			return false
+		}
+	}
 	for _, lump := range body.Lumps {
 		for _, shell := range lump.Shells {
 			for _, f := range shell.Faces {
-				if _, cylinder := f.Surface.(surfacegeom.Cylinder); !cylinder || !isSide(f, base) {
+				if !isBase(f) {
 					continue
 				}
 				for _, loop := range f.Loops {

@@ -12,7 +12,10 @@ import (
 
 // ExteriorCapsuleDeparture bounds the separation of paired source and nominal
 // points and their outward unit normals in an arm section.
-type ExteriorCapsuleDeparture struct{ Position, Normal float64 }
+type ExteriorCapsuleDeparture struct {
+	Position, Normal float64
+	joins            [4]exteriorJoinAttachment
+}
 
 // PairExteriorCapsule pairs a recorded XZ section with the nominal capsule.
 // The source loop starts at the first line on the right of the spine. The
@@ -81,13 +84,14 @@ func (s ExteriorCollar) PairExteriorCapsule(loop sectionrecord.LoopRecord, origi
 		}
 		result.Position, result.Normal = max(result.Position, position), max(result.Normal, normal)
 	}
-	trim, err := s.exteriorJoinTrims(loop)
+	trim, err := s.exteriorJoinTrims(loop, origin)
 	if err != nil {
 		return ExteriorCapsuleDeparture{}, err
 	}
 	return ExteriorCapsuleDeparture{
 		Position: proofbound.AbsSumUpper(result.Position, trim.Position),
 		Normal:   proofbound.AbsSumUpper(result.Normal, trim.Normal),
+		joins:    trim.joins,
 	}, nil
 }
 

@@ -5,6 +5,7 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -12,7 +13,7 @@ import (
 
 // exteriorJoinTrims proves the line-circle miters of all clockwise joins.
 // PairExteriorCapsule has already checked the types and traversal directions.
-func (s ExteriorCollar) exteriorJoinTrims(loop sectionrecord.LoopRecord) (ExteriorCapsuleDeparture, error) {
+func (s ExteriorCollar) exteriorJoinTrims(loop sectionrecord.LoopRecord, origin sectionrecord.Point2) (ExteriorCapsuleDeparture, error) {
 	var result ExteriorCapsuleDeparture
 	for _, i := range [2]int{0, 2} {
 		line, lineOK := loop.Segments[i].(sectionrecord.LineSeg)
@@ -26,12 +27,13 @@ func (s ExteriorCollar) exteriorJoinTrims(loop sectionrecord.LoopRecord) (Exteri
 			if j == 1 {
 				p, q = q, p
 			}
-			bound, err := s.exteriorJoinTrim(p, q, arc, j == 0)
+			bound, err := s.exteriorJoinTrim(p, q, arc, origin, j == 0)
 			if err != nil {
 				return ExteriorCapsuleDeparture{}, err
 			}
 			result.Position = max(result.Position, bound.Position)
 			result.Normal = max(result.Normal, bound.Normal)
+			result.joins[i+j] = bound.joins[0]
 		}
 	}
 	return result, nil
@@ -41,7 +43,7 @@ func (s ExteriorCollar) exteriorJoinTrims(loop sectionrecord.LoopRecord) (Exteri
 // original line's outward normal. In this chart the offset circle has centre
 // (−k,−h) relative to the source joint, and the offset line is Y=r. For a
 // clockwise join k>0. The miter is the positive X root of the circle equation.
-func (s ExteriorCollar) exteriorJoinTrim(join, lineEnd sectionrecord.Point2, arc sectionrecord.ArcSeg,
+func (s ExteriorCollar) exteriorJoinTrim(join, lineEnd sectionrecord.Point2, arc sectionrecord.ArcSeg, origin sectionrecord.Point2,
 	lineOut bool,
 ) (ExteriorCapsuleDeparture, error) {
 	var result ExteriorCapsuleDeparture
@@ -106,10 +108,53 @@ func (s ExteriorCollar) exteriorJoinTrim(join, lineEnd sectionrecord.Point2, arc
 	if !(lineTrim < proofbound.RatSqrtDown(l2)*.25 && arcTrim < radius*.25) {
 		return result, exteriorJoinRefusal()
 	}
-	// Collapse the short removed spans in the source parameter walk.
-	// At the miter the two rolling arcs share a centre. The spherical
-	// patch between their arm normals gives the intervening points.
-	return ExteriorCapsuleDeparture{Position: max(lineTrim, arcTrim), Normal: proofbound.DivUpper(arcTrim, radius)}, nil
+	return s.exteriorAttachment(join, origin, d, l2, lineOut, lineTrim, arcTrim, radius)
+}
+
+type exteriorJoinAttachment struct {
+	x, z, centreX intervaljet.Interval
+	reach         float64
+}
+
+// exteriorAttachment encloses the disk arc and the two original contact
+// rails in the plane perpendicular to the arm sweep at the ball centre.
+// The line contact is at x=m>0 in the local chart. The circle contact is
+// at x=(R*m-r*k)/(R+r)<0, since m<r*k/R. Both rails from the pin to these
+// contacts are graphs of X. The minor disk arc between them is also a
+// graph and strictly outside both rails except at its tangencies. This
+// encloses one planar patch whose two inner edges attach to the arm.
+func (s ExteriorCollar) exteriorAttachment(join, origin sectionrecord.Point2, d [2]*big.Rat, l2 *big.Rat,
+	lineOut bool, lineTrim, arcTrim, radius float64,
+) (ExteriorCapsuleDeparture, error) {
+	p := intervaljet.Point
+	length := intervaljet.Interval{Lo: proofbound.RatSqrtDown(l2), Hi: proofbound.RatSqrtUp(l2)}
+	ux, okX := canalRatRange(d[0], d[0]).Div(length)
+	nx, okN := canalRatRange(d[1], d[1]).Div(length)
+	if !okX || !okN {
+		return ExteriorCapsuleDeparture{}, exteriorJoinRefusal()
+	}
+	if !lineOut {
+		nx = nx.Neg()
+	}
+	pinX := p(join.U).Add(p(origin.U))
+	pinZ := p(join.V).Add(p(origin.V))
+	m := intervaljet.Interval{Lo: 0, Hi: lineTrim}
+	centreX := pinX.Add(p(s.FilletRadius).Mul(nx)).Add(m.Mul(ux))
+	// Each rail stays within max(trim length, contact chord) of the pin.
+	// A point on the minor arc is within its full chord of either endpoint.
+	// The planar region is inside the convex hull of this boundary.
+	reach := proofbound.ProductUpper(3, max(lineTrim, arcTrim))
+	if !centreX.FiniteOrdered() || proofbound.IsNonFinite(reach) {
+		return ExteriorCapsuleDeparture{}, exteriorJoinRefusal()
+	}
+	a := exteriorJoinAttachment{x: pinX, z: pinZ, centreX: centreX, reach: reach}
+	// Collapse the patch and the short wall rails to the nominal foot at
+	// the join. The source motion proof also lifts their centre's X error
+	// through the offset wall graph to the common sweep level.
+	return ExteriorCapsuleDeparture{
+		Position: reach, Normal: proofbound.DivUpper(arcTrim, radius),
+		joins: [4]exteriorJoinAttachment{a},
+	}, nil
 }
 
 func exactExteriorVector(a, b sectionrecord.Point2) [2]*big.Rat {

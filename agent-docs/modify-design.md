@@ -8710,7 +8710,24 @@ of the trimmed line and the arc's offset endpoint. The other root lies behind th
 Require `h² ≥ R²/2` to bound the arc slope by one in that interval. Enclose the trimmed
 line length and the arc chord, and include their point and normal motion in the corresponding
 source walks. The trimmed pipe arcs share a rolling-ball centre at the miter. Its spherical
-sector connects the two limiting arm normals and contributes to the source area allowance.
+sector connects the two limiting arm normals. Its arm-side circular edge lies in the sweep
+plane through the ball centre. Close it in that plane with the two source rails from their
+contacts back to the pin. The line contact has X coordinate `m > 0`, the positive offset
+root. The circle contact has X coordinate `(Rm−rk)/(R+r) < 0`. Each rail is a graph on its
+own side of the pin. The disk's minor arc between the contacts is a graph above both rails.
+The circle disks are externally tangent and the line supports the disk, so the open arc
+clears both rails. This defines one planar attachment, with the sector edge on one side
+and the retained arm walls on the two rails. The adjoining walls extend along the sweep
+from the same plane. The spherical sector reaches that plane only at its arm-side edge.
+
+Enclose the rails and the circular edge within three times the larger trim displacement
+from the pin. The planar patch lies inside their convex hull. Collapse this patch and
+the shortened rails to the paired nominal foot, carrying their displacement through the
+offset graph to the sweep level. Add the patch area bounded by its enclosing square.
+The capsule proof supplies these enclosures to the window check. The attachment stays
+strictly between the two lateral sides and the base caps, or lies wholly above the upper
+trim plane. The window's wall-graph bounds put its sweep level between the arm caps.
+The true and held replacements then still agree with their source unions outside the window.
 Refuse a clockwise join whose circle misses the pin or whose miter bounds reach too far
 along either incident walk.
 
