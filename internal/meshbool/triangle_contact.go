@@ -57,6 +57,8 @@ type TouchContactError struct {
 	// a refusal that is not one of the exact predicates'.
 	Detail   string
 	Contacts []TouchContact
+	// SharedCarrierPlane records an exact source-plane match for a live coplanar refusal.
+	SharedCarrierPlane bool
 }
 
 func (e *TouchContactError) Error() string {
