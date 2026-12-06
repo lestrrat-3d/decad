@@ -15,6 +15,14 @@ import (
 type Candidate struct {
 	Vertices  []proof.Xpt
 	Triangles [][3]int
+	Sources   []FacetSource
+}
+
+// FacetSource identifies the source triangle and arrangement cell of an
+// emitted triangle. Cell is -1 when no contact subdivided the source.
+// Cell indices are local to the source triangle's arrangement.
+type FacetSource struct {
+	Side, Triangle, Cell int
 }
 
 // BuildCandidate selects exact source cells and checks directed edge pairing.
@@ -56,7 +64,7 @@ func BuildCandidate(ctx context.Context, op *geom.ExactOperation, snapshot *Snap
 	}
 	result := &Candidate{}
 	ids := make(map[string]int)
-	emit := func(points [3]proof.Xpt, side int) error {
+	emit := func(points [3]proof.Xpt, source FacetSource) error {
 		if len(result.Triangles) >= 500000 {
 			return fmt.Errorf("%w: Cut triangle limit", decaderr.ErrUnsupported)
 		}
@@ -71,10 +79,11 @@ func BuildCandidate(ctx context.Context, op *geom.ExactOperation, snapshot *Snap
 			}
 			triangle[i] = id
 		}
-		if side == 1 {
+		if source.Side == 1 {
 			triangle[1], triangle[2] = triangle[2], triangle[1]
 		}
 		result.Triangles = append(result.Triangles, triangle)
+		result.Sources = append(result.Sources, source)
 		return nil
 	}
 	for side, shell := range shells {
@@ -92,7 +101,7 @@ func BuildCandidate(ctx context.Context, op *geom.ExactOperation, snapshot *Snap
 					return nil, err
 				}
 				if keep {
-					if err := emit(own, side); err != nil {
+					if err := emit(own, FacetSource{Side: side, Triangle: index, Cell: -1}); err != nil {
 						return nil, err
 					}
 				}
@@ -131,7 +140,7 @@ func cutCellKeep(ctx context.Context, classifier *PointClassifier, side int, tri
 }
 
 func appendTriangleCells(ctx context.Context, op *geom.ExactOperation, snapshot *Snapshot, classifier *PointClassifier,
-	side, index int, own [3]proof.Xpt, emit func([3]proof.Xpt, int) error) error {
+	side, index int, own [3]proof.Xpt, emit func([3]proof.Xpt, FacetSource) error) error {
 	arrangement, err := BuildArrangement(ctx, op, snapshot, side, index)
 	if err != nil {
 		return err
@@ -141,7 +150,7 @@ func appendTriangleCells(ctx context.Context, op *geom.ExactOperation, snapshot 
 	if err != nil {
 		return err
 	}
-	for _, cell := range cells {
+	for cellIndex, cell := range cells {
 		if len(cell.Triangles) == 0 {
 			return fmt.Errorf("%w: empty triangle cell", decaderr.ErrUnsupported)
 		}
@@ -179,7 +188,7 @@ func appendTriangleCells(ctx context.Context, op *geom.ExactOperation, snapshot 
 		}
 		if keep {
 			for _, part := range parts {
-				if err := emit(part, side); err != nil {
+				if err := emit(part, FacetSource{Side: side, Triangle: index, Cell: cellIndex}); err != nil {
 					return err
 				}
 			}
