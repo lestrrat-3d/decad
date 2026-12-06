@@ -73,6 +73,14 @@ not claim to refine them. `Body.IsSheet` distinguishes this record from the soli
 
 ## Solid display mesh record
 
+`WriteDisplay` may explicitly skip verification for solid and sheet bodies. It
+requests `VerifyNone` and propagates tessellation failures; the remaining mesh
+audits are unchanged. Wire bodies are refused. The `DCS6` frame uses the DCS5
+facet payload and source bound. Its reserved header word is 0 for solids and 1
+for sheets; other values are malformed. `IsUnverified` reports this record.
+The mark states that verification was skipped, not which checks would fail.
+Older readers reject `DCS6` at the header rather than treating it as verified.
+
 `bodywire.WriteDisplay` accepts a solid body with a boundary-verified `VerifyAll` tessellation
 at the supplied chord. It copies the exact held vertex coordinates, indices and winding to a
 `DCS5` frame. The header and payload layout are the same as `DCS3`, with no face group table.

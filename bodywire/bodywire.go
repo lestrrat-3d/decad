@@ -26,17 +26,32 @@ func Write(ctx context.Context, w io.Writer, body *decad.Body, verificationToler
 }
 
 // WriteDisplay sends a solid body's boundary-verified tessellation at chord.
-// The display mesh carries a claimed source boundary bound and no face identity.
+// WithUnverifiedDisplay also accepts sheets and skips the mesh verification.
+// Tessellation can still refuse a body. The display mesh carries a claimed
+// source boundary bound and no face identity.
 // ctx, w and body must not be nil.
-func WriteDisplay(ctx context.Context, w io.Writer, body *decad.Body, chord units.Value) error {
-	return stepwire.WriteDisplay(ctx, w, body, chord)
+func WriteDisplay(ctx context.Context, w io.Writer, body *decad.Body, chord units.Value, opts ...DisplayOption) error {
+	var unverified bool
+	for _, opt := range opts {
+		unverified = unverified || opt.unverified
+	}
+	return stepwire.WriteDisplay(ctx, w, body, chord, unverified)
 }
+
+// DisplayOption configures WriteDisplay.
+type DisplayOption struct{ unverified bool }
+
+// WithUnverifiedDisplay skips mesh verification and marks the resulting frame.
+func WithUnverifiedDisplay() DisplayOption { return DisplayOption{unverified: true} }
 
 // IsSheet reports whether the source was a sheet body.
 func (b *Body) IsSheet() bool { return b != nil && b.source.IsSheet() }
 
-// IsDisplayMesh reports whether the frame holds a solid display mesh.
+// IsDisplayMesh reports whether the frame holds a display mesh.
 func (b *Body) IsDisplayMesh() bool { return b != nil && b.source.IsDisplayMesh() }
+
+// IsUnverified reports whether the sender skipped display mesh verification.
+func (b *Body) IsUnverified() bool { return b != nil && b.source.IsUnverified() }
 
 // Read receives one frame and leaves later frames unread. ctx and r must not be nil. It walks a STEP record's faces
 // and edges at once, so a surface or curve the receiver does not read is [decad.ErrUnsupported] and an unresolved
