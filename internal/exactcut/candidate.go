@@ -17,6 +17,7 @@ type Candidate struct {
 	Vertices  []proof.Xpt
 	Triangles [][3]int
 	Sources   []FacetSource
+	Cells     []SourceCell
 }
 
 // FacetSource identifies the source triangle and arrangement cell of an
@@ -24,6 +25,16 @@ type Candidate struct {
 // Cell indices are local to the source triangle's arrangement.
 type FacetSource struct {
 	Side, Triangle, Cell int
+}
+
+// SourceCell records one triangulated source cell before its keep decision.
+// Its points follow the source orientation, including on the tool side.
+// The record is unsealed and does not certify coverage or membership.
+type SourceCell struct {
+	Source     FacetSource
+	Points     [3]proof.Xpt
+	Coincident bool
+	Kept       bool
 }
 
 // BuildCandidate selects exact source cells and checks directed edge pairing.
@@ -65,6 +76,13 @@ func BuildCandidate(ctx context.Context, op *geom.ExactOperation, snapshot *Snap
 	}
 	result := &Candidate{}
 	ids := make(map[string]int)
+	record := func(cell SourceCell) error {
+		if len(result.Cells) >= 500000 {
+			return fmt.Errorf("%w: Cut cell triangle limit", decaderr.ErrUnsupported)
+		}
+		result.Cells = append(result.Cells, cell)
+		return nil
+	}
 	emit := func(points [3]proof.Xpt, source FacetSource) error {
 		if len(result.Triangles) >= 500000 {
 			return fmt.Errorf("%w: Cut triangle limit", decaderr.ErrUnsupported)
@@ -101,14 +119,18 @@ func BuildCandidate(ctx context.Context, op *geom.ExactOperation, snapshot *Snap
 				if err != nil {
 					return nil, err
 				}
+				source := FacetSource{Side: side, Triangle: index, Cell: -1}
+				if err := record(SourceCell{Source: source, Points: own, Kept: keep}); err != nil {
+					return nil, err
+				}
 				if keep {
-					if err := emit(own, FacetSource{Side: side, Triangle: index, Cell: -1}); err != nil {
+					if err := emit(own, source); err != nil {
 						return nil, err
 					}
 				}
 				continue
 			}
-			if err := appendTriangleCells(ctx, op, snapshot, classifiers[side], side, index, own, emit); err != nil {
+			if err := appendTriangleCells(ctx, op, snapshot, classifiers[side], side, index, own, emit, record); err != nil {
 				return nil, err
 			}
 		}
@@ -195,7 +217,7 @@ func cutCellKeep(ctx context.Context, classifier *PointClassifier, side int, tri
 }
 
 func appendTriangleCells(ctx context.Context, op *geom.ExactOperation, snapshot *Snapshot, classifier *PointClassifier,
-	side, index int, own [3]proof.Xpt, emit func([3]proof.Xpt, FacetSource) error) error {
+	side, index int, own [3]proof.Xpt, emit func([3]proof.Xpt, FacetSource) error, record func(SourceCell) error) error {
 	arrangement, err := BuildArrangement(ctx, op, snapshot, side, index)
 	if err != nil {
 		return err
@@ -241,8 +263,12 @@ func appendTriangleCells(ctx context.Context, op *geom.ExactOperation, snapshot 
 		if err != nil {
 			return err
 		}
-		if keep {
-			for _, part := range parts {
+		for _, part := range parts {
+			source := FacetSource{Side: side, Triangle: index, Cell: cellIndex}
+			if err := record(SourceCell{Source: source, Points: part, Coincident: len(cell.Covering) != 0, Kept: keep}); err != nil {
+				return err
+			}
+			if keep {
 				if err := emit(part, FacetSource{Side: side, Triangle: index, Cell: cellIndex}); err != nil {
 					return err
 				}
