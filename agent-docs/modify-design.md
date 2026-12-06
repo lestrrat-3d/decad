@@ -8591,6 +8591,212 @@ added for the pin root (R = 10, r = 3, ρ = 1.5). A rolling-ball grid (a point i
 when it lies on the ball's side and farther than ρ from that side eroded by ρ)
 agrees within 0.5 % for the mouth and 0.2 % for the outside patterns.
 
+#### 4.10a Exterior collar on perpendicular swept walls
+
+Fillet accepts the complete open concave junction of two sealed prisms
+from a retained mesh Union. The single-loop base sweeps in +Z. Its two
+selected circular walls share an upper tangent on the same X meridian.
+The arm sweeps in −Y and has four whole walks, two straight sides and
+two opposing round ends paired to a capsule. The two selected ends meet
+the base's top cap. The near circle lies on the common meridian, and
+its lowest offset station meets the base's lower cap. The upper plane
+trims across both straight spans of the pipe. The two exact base and
+arm cap records set the window without moving either prism.
+
+The selector must name every member of this junction, with the same
+operand attribution and one unbranched walk. The route accepts an exact
+radius reading and a source capsule whose normal deviation and relative
+point deviation are at most 2⁻³⁰. The source lines and arcs meet at exact
+pins. The rounding correspondence includes the motion of the points and
+outward normals at their joins. The original two cap levels, inner arm end and outer arm end remain the
+support planes. The pipe is a faceted group, and authenticated source
+walls and caps keep their analytic carrier tags.
+
+Two convex circular walls swept along Z can meet at a common horizontal tangent in their XY section.
+Use the upper graphs of the two circles, with the same centre X and the same upper Y, on their respective
+sides of the tangent. The arm's perpendicular XZ section is a capsule swept along Y. Its boundary
+`b(u)` consists of two lines and two semicircles, with outward unit normal `nB(u)`.
+
+For fillet radius `r`, the centre `c(u)` has the XZ coordinates of `b(u) + r nB(u)`. Its Y coordinate
+comes from the outer offset of the active XY circle at that X. This gives positive Y component to the
+outward normal `nA(u)` of the offset circle in XY. The nominal pipe is
+`F(u,v) = c(u) − r normalize((1−v)nA(u) + v nB(u))` for `0 ≤ v ≤ 1`. Each centre is at distance
+`r` from both generating supports. The two offset circle branches and the four capsule spans join
+continuously. Both have to be included when a parameter enclosure straddles their join.
+
+Use the polar angle `φ` of the XZ projection about the capsule spine midpoint and
+`G = F.Y − wallY(F.X) − distance(F.XZ, capsuleSpine)`. The point of the pipe projects at least a
+capsule radius from the spine's supporting line at its own arm normal. Each fixed-`v` walk can
+deform to the offset capsule along these outward half-planes, so its polar angle winds once. Prove
+`φ_u > 0` and `det ∂(φ,G)/∂(u,v) > 0` on every cell. At a fixed angle only one `u` occurs per
+`v`, and `G` strictly increases with `v`. This proves the untrimmed pipe is embedded. Also check
+the sign of `(F_u × F_v)·normalize((1−v)nA + v nB)` to enclose the oriented regular surface.
+
+For a parameter rectangle of widths `h,k`, a diagonal split costs at most
+`h² sup|F_uu|/8 + hk sup|F_uv|/4 + k² sup|F_vv|/8` in interpolation error. Use
+`h width(F_u)/4` for the first term at a change between circle branches, because the two one-sided
+derivatives can differ. Add the maximum corresponding station error to the cell bound. Integrate
+an upper bound on `|F_u × F_v|` for the area bound.
+
+For an upper Z trim that passes through both straight spans, enclose the nominal pipe within one patch
+bound of the level. Both semicircles must clear the strip, with the starting circle below and the far
+circle above. Every candidate cell must have a decided longitudinal slope through the strip, for both
+the nominal pipe and both held triangle slopes. At a fixed transverse parameter each side crosses once.
+Moving a nominal point to the level costs at most the vertical error times the upper ratio
+`|∂(X,Y)/∂u| / |∂Z/∂u|` in horizontal distance. Add that cost to the patch bound to enclose the two
+level intersections and the patch kept below them.
+
+The entire pipe clears a lower Z level at or below the bottom of the offset capsule. Where the arm normal
+points down, the pipe stays at or above the offset centre. Else the centre is at or above the capsule spine,
+and the pipe descends by at most `r`. The pipe's Y coordinate is no greater
+than the upper point of the offset circles, since both wall normals have nonnegative Y. Check the held
+stations against those two planes too. Convexity of the planes' half-spaces then places every corresponding
+held triangle inside them.
+
+A builder must bind the collar to the source walks and certify the attached boundary and occupied volume
+before publishing a fillet.
+
+##### Shared cap and wall seams
+
+Insert a longitudinal station at each retained support transition required by the mesh. The stationary
+normal at the minimum Z of the near semicircle is `−Z`. If the centre of that circle is on the common X
+meridian, the same station reaches the lower cap on the base foot and the upper Y plane on the arm foot
+at the admitted equalities. In those cases share the actual cap vertex with the corresponding foot.
+Use the exact clipped edge parameter for the upper Z seam. All patches incident to it share the same
+vertex indices. The other vertices on an end plane use that plane's actual level.
+Compute each held cut point from its exact edge fraction and round it once.
+The shared index records the same rounding charge on both sides.
+
+The projection of the base foot into XZ is the offset capsule boundary with a positive X scale in each
+cylinder chart. This follows from `X_foot − X_seam = (X_centre − X_seam) R/(R+r)` and unchanged Z. Thus
+the projected boundary stays simple and meets the chart join only where the offset capsule meets it.
+A lower tangency sampled as one vertex can separate two wall polygons. Each upper cut connects the
+two foot points through the pipe to the arm wall. The arm foot projects onto the original capsule in XZ,
+and the corresponding wall stops at its Y reading, including equal Y at the outer arm cap.
+Bound the longitudinal chord and top-plane slide of each attachment walk separately.
+Evaluate a foot using its known unit support normal. The arm foot follows both offset graphs
+with the same zero Y slope at their tangent, so the second-derivative chord bound applies
+even across the join. The base foot can change its X derivative at that join.
+
+Triangulate the two base walls in XZ and lift the triangles through the source circle graph. A triangle
+of X width `h` adds at most `h² sup|d²Y/dX²|/8` to its greatest vertex allowance. Subdivide before
+publishing where that cost exceeds the available bound. A subdivision of the shared foot edge inserts
+the same new vertex in the pipe and the wall. Charge the change from the old held foot chord to the
+point lifted onto the wall. Build the planar cap from the one directed cycle of the attached boundary.
+The assembler keeps the two prism source labels on the retained patches. It welds only equal
+held coordinates after construction and checks that every directed edge then has its opposite.
+The caller audits shell embedding and applies the source and chart bounds before publication.
+
+Under each chart, corresponding boundary walks that move by at most `δ` confine the difference of
+their planar domains to that displacement. A point outside the moving boundary preserves its winding
+number throughout the motion. Pair a point in a differing region with the boundary on the other side
+of the correspondence. Lift the resulting positional bound through the chart slope and add the held
+triangle allowance. This applies to the cap cycles as well as the swept wall charts.
+
+Pair the four whole, directed walks of a sealed perpendicular prism with the nominal capsule.
+Pair each line affinely and compare its unit normal. On each counter-clockwise arc, unwrap the
+source angles about the corresponding nominal endpoints, then interpolate between them. The
+maximum angle error is bounded by the two endpoint direction errors. Bound both position and
+outward normal so the offset can charge the error in the source walk and its offset direction.
+
+At every join require the line and the actual circle to contain the same recorded pin.
+A radial gap can shift the line trim even when the recorded directions agree exactly.
+At a clockwise join, use the line heading away from the pin and its outward normal as chart axes. The circle
+centre is `(−k, −h)` with `k,h > 0`, decided by exact dot products. With exact radius
+`R`, `k²+h²=R²`. The outside offset meets the line offset at
+`x=k(sqrt(1+2r/(R+h))−1)`. The factorization proves `0 < x < rk/R`, between the start
+of the trimmed line and the arc's offset endpoint. The other root lies behind the line.
+Require `h² ≥ R²/2` to bound the arc slope by one in that interval. Enclose the trimmed
+line length and the arc chord, and include their point and normal motion in the corresponding
+source walks. The trimmed pipe arcs share a rolling-ball centre at the miter. Its spherical
+sector connects the two limiting arm normals. Its arm-side circular edge lies in the sweep
+plane through the ball centre. Close it in that plane with the two source rails from their
+contacts back to the pin. The line contact has X coordinate `m > 0`, the positive offset
+root. The circle contact has X coordinate `(Rm−rk)/(R+r) < 0`. Each rail is a graph on its
+own side of the pin. The disk's minor arc between the contacts is a graph above both rails.
+The circle disks are externally tangent and the line supports the disk, so the open arc
+clears both rails. This defines one planar attachment, with the sector edge on one side
+and the retained arm walls on the two rails. The adjoining walls extend along the sweep
+from the same plane. The spherical sector reaches that plane only at its arm-side edge.
+
+Enclose the rails and the circular edge within three times the larger trim displacement
+from the pin. The planar patch lies inside their convex hull. Collapse this patch and
+the shortened rails to the paired nominal foot, carrying their displacement through the
+offset graph to the sweep level. Add the patch area bounded by its enclosing square.
+The capsule proof supplies these enclosures to the window check. The attachment stays
+strictly between the two lateral sides and the base caps, or lies wholly above the upper
+trim plane. The window's wall-graph bounds put its sweep level between the arm caps.
+The true and held replacements then still agree with their source unions outside the window.
+Refuse a clockwise join whose miter bounds reach too far along either incident walk.
+
+For source position and normal errors `δp, δn`, and radius reading error `δr`, the offset
+footprint moves by at most `d = δp + (r + δr)δn + δr`. Over both offset wall graphs,
+bound the centre lift by `1/min(nA.Y)`. At fixed X the graph height's radius derivative
+has the same bound. The graph normal changes along X by at most `1/min((R+r)nA.Y)`
+per unit distance and along the radius by at most that times `max(|nA.X|)`. These
+derivatives bound the difference across the tangent join because the normals agree there.
+In the normal blend, `nA·nB ≥ −max(|nA.X|)`, so its length is at least
+`sqrt((1−max(|nA.X|))/2)`. Divide the larger normal error by that length to bound
+the normalized direction error, then add the position and radius errors of the pipe.
+
+At an equality with the lower cap, a displacement `ε` can bring the source pipe to that
+plane only where the nominal pipe rises at most `ε` from the lowest station. The spine
+point's Z rises at most `ε`, and `1+nB.Z ≤ ε/(R+r)`. Bound its travel along the
+spine by the rise divided by the longitudinal slope. Bound the normal's chord from
+`−Z` by `sqrt(2ε/(R+r))`. These bound the X travel of the centre and its base foot.
+The blend's upward contribution is at least `r v |nB.Z|`, so the same rise bounds
+the transverse travel from the base foot. Use these bounds to enclose a source trim
+that collapses to a single nominal held station.
+
+The local replacement window spans both base cap levels and both arm cap levels in their respective
+axes. On each side of the wall join, the circular graph falls away from the join, so the wall ordinate
+at the lateral window side proves the minimum ordinate. Require it above the arm's back level.
+Read the exact tangent point at the joined ends of the two whole circular walks. Their other
+ends must reach each lateral side along the upper quadrant or continue into the lower half
+of their circle. Require the back of the window above both circle centres to exclude their
+lower halves. Exclude every other source walk by expanding its certified swept-wall rim
+chords by the wall's displacement. Check the held base rim over the same interval.
+The arm below the upper base cap must lie strictly between the two
+lateral window sides. For signed X in either direction and any `k ≥ 0`, bound the restricted
+capsule support by `max(±Xᵢ + k(top − Zᵢ)) + (R + δ)√(1 + k²)` over its two spine endpoints.
+Use the axis direction and, when it points toward the clipped end, the direction perpendicular
+to the spine. The support inequality holds for the source and the held arm by their section
+allowances.
+
+For each held base cap, compare the directed chords of the old rim with those of the new cap
+boundary outside the window's XY rectangle. Matching chords cancel in the oriented boundary
+difference. Each remaining edge lies entirely within that convex rectangle. The resulting
+closed chain has zero winding outside the rectangle, so the held cap domains agree there.
+
+For the occupied-volume allowance, use the source tessellation for the unmodified base and the
+sampled capsule for the unmodified arm. Prove that each replacement agrees with its corresponding
+base and arm union outside the same local box. Inside the box charge its entire volume. The base
+tessellation already bounds its symmetric difference. If the source and held arm contours both
+correspond to the nominal capsule within `δ < R`, winding confines their area difference to the
+capsules of radii `R ± δ`. That region has area `2 P δ` for nominal perimeter `P`. Multiply by the
+arm's exact sweep depth. The symmetric difference between the two unions is bounded by the sum
+of the operands' errors, so these three terms bound the difference between the two replacements.
+
+The retained original surfaces outside the window are the corresponding
+surfaces of the unfilleted operand union. Below the upper cap, both versions
+of the arm section clear the lateral window sides. The arm has no material
+behind its back cap, and the two checked base wall graphs stand in front
+of that back cap throughout the window. Above the base, the arm has its
+original swept boundary. The held side and rim assembly uses the same
+physical partition with the original polygons. The caps keep the same
+winding outside the window. With the changes enclosed by the window,
+the occupied-volume bound composes across a later Cut.
+
+The area allowance sums upper bounds of the source and held pieces. The
+source pipe area uses the length of the arm walk and the variation of its
+outward normal, including the rounded joints. Bound the derivative of the
+centre by the graph stretch times the offset walk variation. Bound the
+transverse derivative by twice the radius divided by the minimum blend
+length. Charge the operand surfaces and the entire changed rectangle on
+both caps. The per-vertex position proof charges the chart and pipe
+allowances where they touch the mesh, so a later Cut away from the pipe
+can use the original source's chord bound.
+
 #### 4.11 R8, fillet chains on a retained sphere
 
 **Input class.** A selection of concave edges that all lie on one retained `Sphere` face, the base, whose material
