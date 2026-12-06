@@ -169,30 +169,31 @@ func filletInterpolate(s, c, f float64, fRat *big.Rat) (float64, float64, bool) 
 // A facet the enclosure cannot state answers +Inf.
 func FilletMeshAreaDeficit(verts []r3.Vec, tris [][3]int, trueArea, trueBound float64) float64 {
 	sum := proofbound.PointInterval(new(big.Rat))
-	// Shared mesh vertices recur across triangles. IvVec3Of owns exact point
-	// intervals; keep their endpoints read-only while the interval operations
-	// below build fresh results.
-	vertexIntervals := make(map[int]proofbound.IvVec3)
-	intervalOf := func(index int) (proofbound.IvVec3, bool) {
-		if iv, ok := vertexIntervals[index]; ok {
-			return iv, true
+	// Shared vertices are exact dyadics. The cross product and squared
+	// norm remain exact, so only the square root needs an interval.
+	exactVerts := make(map[int]proofarith.DyV3)
+	exactVertex := func(index int) (proofarith.DyV3, bool) {
+		if v, ok := exactVerts[index]; ok {
+			return v, true
 		}
-		iv, ok := proofbound.IvVec3Of(verts[index])
-		if !ok {
-			return proofbound.IvVec3{}, false
+		held := verts[index]
+		if !proofbound.FiniteVec(held) {
+			return proofarith.DyV3{}, false
 		}
-		vertexIntervals[index] = iv
-		return iv, true
+		v := proofarith.DyVec(held)
+		exactVerts[index] = v
+		return v, true
 	}
 	for _, t := range tris {
-		a, okA := intervalOf(t[0])
-		b, okB := intervalOf(t[1])
-		c, okC := intervalOf(t[2])
+		a, okA := exactVertex(t[0])
+		b, okB := exactVertex(t[1])
+		c, okC := exactVertex(t[2])
 		if !okA || !okB || !okC {
 			return math.Inf(1)
 		}
-		cross := proofbound.IvVec3Cross(proofbound.IvVec3Sub(b, a), proofbound.IvVec3Sub(c, a))
-		norm, ok := proofbound.IntervalSqrt(proofbound.IvVec3NormSq(cross))
+		cross := proofarith.DvCross(proofarith.DvSub(b, a), proofarith.DvSub(c, a))
+		normSq := proofarith.DvDot(cross, cross).Rat()
+		norm, ok := proofbound.IntervalSqrt(proofbound.PointInterval(normSq))
 		if !ok {
 			return math.Inf(1)
 		}
