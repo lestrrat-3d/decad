@@ -3,9 +3,12 @@ package saddlecanal
 import (
 	"context"
 	"fmt"
+	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -33,12 +36,12 @@ type ExteriorShellSpec struct {
 // ExteriorShell holds the assembled mesh and source label of each facet.
 // LocalWall identifies its rebuilt facets on the two base-wall graphs.
 type ExteriorShell struct {
-	Vertices                                 []r3.Vec
-	Triangles                                [][3]int
-	Labels                                   []int
-	LocalWall                                []bool
-	WindowLo, WindowHi                       r3.Vec
-	SeamMovement, WallDeparture, WallStretch float64
+	Vertices                                              []r3.Vec
+	Triangles                                             [][3]int
+	Labels                                                []int
+	LocalWall                                             []bool
+	WindowLo, WindowHi                                    r3.Vec
+	SeamMovement, ArmMovement, WallDeparture, WallStretch float64
 }
 
 type exteriorShellBuilder struct {
@@ -49,6 +52,7 @@ type exteriorShellBuilder struct {
 	face                                   int
 	localLo, localHi                       r3.Vec
 	seamCharge, wallDeparture, wallStretch float64
+	armCharge                              float64
 }
 
 // AssembleExteriorShell attaches a clipped pipe to the two prism rims. The
@@ -89,7 +93,7 @@ func (s ExteriorShellSpec) AssembleExteriorShell(ctx context.Context, samples Ex
 	return ExteriorShell{
 		Vertices: m.vertices, Triangles: m.triangles, Labels: m.owners, LocalWall: m.wall,
 		WindowLo: m.localLo, WindowHi: m.localHi, SeamMovement: m.seamCharge,
-		WallDeparture: m.wallDeparture, WallStretch: m.wallStretch,
+		ArmMovement: m.armCharge, WallDeparture: m.wallDeparture, WallStretch: m.wallStretch,
 	}, nil
 }
 
@@ -152,14 +156,27 @@ func (m *exteriorShellBuilder) fan(polygon []int, cap bool) {
 		m.tri(loop[0], loop[1], loop[2])
 		return
 	}
-	var center r3.Vec
-	for _, i := range loop {
-		center = center.Add(m.vertices[i])
+	var sum [3]big.Rat
+	for _, id := range loop {
+		p := m.vertices[id]
+		for i, x := range [3]float64{p.X, p.Y, p.Z} {
+			sum[i].Add(&sum[i], proofarith.FloatRat(x))
+		}
 	}
-	center = center.Scale(1 / float64(len(loop)))
+	n := big.NewRat(int64(len(loop)), 1)
+	var value [3]float64
+	var delta float64
+	for i := range sum {
+		coordinate := sum[i].Quo(&sum[i], n)
+		value[i], _ = coordinate.Float64()
+		gap := new(big.Rat).Sub(coordinate, proofarith.FloatRat(value[i]))
+		delta = proofbound.AbsSumUpper(delta, proofbound.RatFloatUp(gap.Abs(gap)))
+	}
+	center := r3.Vec{X: value[0], Y: value[1], Z: value[2]}
 	if cap {
 		center.Y = m.vertices[loop[0]].Y
 	}
+	m.armCharge = max(m.armCharge, delta)
 	c := m.point(center)
 	for i, a := range loop {
 		m.tri(c, a, loop[(i+1)%len(loop)])

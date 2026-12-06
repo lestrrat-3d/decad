@@ -150,7 +150,7 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		if out, matched, err := PrismUnionFillet(ctx, env, hooks, b, edges, fp.PrismUnionFillet, rmm, rDelta); matched || err != nil {
 			return Result{Body: out}, err
 		}
-		if out, matched, err := ExteriorCollarFillet(ctx, env, hooks.Verified, b, edges, fp.PrismUnionFillet, rmm, rDelta); matched || err != nil {
+		if out, matched, err := exteriorCollarFillet(ctx, env, hooks.Verified, b, edges, fp.PrismUnionFillet, rmm, rDelta); matched || err != nil {
 			return Result{Body: out}, err
 		}
 	}

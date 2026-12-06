@@ -18,10 +18,10 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// ExteriorCollarFillet reads the sealed source pair and builds a collar along
+// exteriorCollarFillet reads the sealed source pair and builds a collar along
 // the complete concave seam between two circular base walls and a swept
 // capsule (modify-design Part E §4.10a).
-func ExteriorCollarFillet(ctx context.Context, env topo.Env, mesher verifiedmesh.Mesher,
+func exteriorCollarFillet(ctx context.Context, env topo.Env, mesher verifiedmesh.Mesher,
 	body *topo.Body, edges []*topo.Edge, record *facetedrecord.PrismUnionFilletRecord, radius, radiusError float64,
 ) (*topo.Body, bool, error) {
 	source, matched, err := readExteriorSources(ctx, body, edges, record)
@@ -37,10 +37,13 @@ func ExteriorCollarFillet(ctx context.Context, env topo.Env, mesher verifiedmesh
 	}
 	shell, proofs, err := source.assembleExterior(ctx, mesher, spec, radiusError)
 	if err != nil {
-		return nil, true, err
+		return nil, true, fmt.Errorf("%w: exterior collar assembly: %w", decaderr.ErrUnsupported, err)
 	}
 	node, err := source.publishExterior(ctx, env, shell, proofs)
-	return node, true, err
+	if err != nil {
+		return nil, true, fmt.Errorf("%w: exterior collar shell: %w", decaderr.ErrUnsupported, err)
+	}
+	return node, true, nil
 }
 
 func (s exteriorSources) exteriorShellSpec(radius float64) (saddlecanal.ExteriorShellSpec, bool) {
@@ -196,7 +199,8 @@ func (s exteriorSources) assembleExterior(ctx context.Context, mesher verifiedme
 	if err != nil {
 		return empty, cert, err
 	}
-	section := exteriorCapsuleSectionError(chart.CapsuleRadius, grid, departure.Position, patch.Station, clipped.ClipDeparture)
+	section := exteriorCapsuleSectionError(chart.CapsuleRadius, grid,
+		departure.Position, patch.Station, clipped.ClipDeparture, shell.ArmMovement)
 	lo, hi := shell.WindowLo, shell.WindowHi
 	if err := chart.ProveExteriorWindow(lo, hi, section); err != nil {
 		return empty, cert, err
