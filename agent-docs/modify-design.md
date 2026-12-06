@@ -8619,8 +8619,23 @@ For a parameter rectangle of widths `h,k`, a diagonal split costs at most
 derivatives can differ. Add the maximum corresponding station error to the cell bound. Integrate
 an upper bound on `|F_u × F_v|` for the area bound.
 
-This proof covers the untrimmed nominal collar. A builder must bind it to the source walks and certify
-the finite cap trims, attached boundary and occupied volume before publishing a fillet.
+For an upper Z trim that passes through both straight spans, enclose the nominal pipe within one patch
+bound of the level. Both semicircles must clear the strip, with the starting circle below and the far
+circle above. Every candidate cell must have a decided longitudinal slope through the strip, for both
+the nominal pipe and both held triangle slopes. At a fixed transverse parameter each side crosses once.
+Moving a nominal point to the level costs at most the vertical error times the upper ratio
+`|∂(X,Y)/∂u| / |∂Z/∂u|` in horizontal distance. Add that cost to the patch bound to enclose the two
+level intersections and the patch kept below them.
+
+The entire pipe clears a lower Z level at or below the bottom of the offset capsule. Where the arm normal
+points down, the pipe stays at or above the offset centre. Else the centre is at or above the capsule spine,
+and the pipe descends by at most `r`. The pipe's Y coordinate is no greater
+than the upper point of the offset circles, since both wall normals have nonnegative Y. Check the held
+stations against those two planes too. Convexity of the planes' half-spaces then places every corresponding
+held triangle inside them.
+
+A builder must bind the collar to the source walks and certify the attached boundary and occupied volume
+before publishing a fillet.
 
 #### 4.11 R8, fillet chains on a retained sphere
 
