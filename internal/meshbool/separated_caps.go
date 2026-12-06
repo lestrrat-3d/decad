@@ -680,8 +680,10 @@ func (ff *FlushFaces) heldInside(k, idx int) (bool, error) {
 }
 
 func (ff *FlushFaces) readHeldInside(k, idx int) (bool, error) {
-	side := ff.sides[k][idx]
-	op := ff.ops[k]
+	return ff.ops[k].readHeldInsideSide(ff.budget, ff.sides[k][idx])
+}
+
+func (op *flushOperand) readHeldInsideSide(budget *proofbound.WorkBudget, side CapSide) (bool, error) {
 	bm := op.bm
 	src, ok := op.srcOf(side.Face)
 	if !ok {
@@ -697,7 +699,7 @@ func (ff *FlushFaces) readHeldInside(k, idx int) (bool, error) {
 	}
 	on := make([]bool, len(bm.Verts))
 	for v, p := range bm.Verts {
-		if err := ff.budget.Step(); err != nil {
+		if err := budget.Step(); err != nil {
 			return false, err
 		}
 		if !read[v] {
@@ -721,7 +723,7 @@ func (ff *FlushFaces) readHeldInside(k, idx int) (bool, error) {
 			return false, nil
 		}
 		if wall != side.Face {
-			exact, err := op.faceOnSide(ff.budget, op.head(s), side)
+			exact, err := op.faceOnSide(budget, op.head(s), side)
 			if err != nil || !exact {
 				return false, err
 			}
@@ -736,7 +738,7 @@ func (ff *FlushFaces) readHeldInside(k, idx int) (bool, error) {
 		}
 	}
 	for t, tri := range bm.Tris {
-		if err := ff.budget.Step(); err != nil {
+		if err := budget.Step(); err != nil {
 			return false, err
 		}
 		if bm.Src[t] == src || !inRegion(t) {

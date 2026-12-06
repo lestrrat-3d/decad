@@ -12,7 +12,9 @@ import (
 
 // supportedSection proves that the section meets its supporting line in
 // whole recorded lines only. An arc can end at a support line's endpoint.
-func supportedSection(profile momentinput.Profile, support wallSupport, budget *proofbound.WorkBudget) ([]int, error) {
+func supportedSection(profile momentinput.Profile, support wallSupport, budget *proofbound.WorkBudget,
+	allowTangentPins bool,
+) ([]int, error) {
 	points := make(map[sectionrecord.Point2]struct{})
 	var walls []int
 	segs := profile.Outer.Segments
@@ -55,7 +57,7 @@ func supportedSection(profile momentinput.Profile, support wallSupport, budget *
 			}
 			_, end, _ = wholeLineEnds(s)
 		case sectionrecord.ArcSeg:
-			if !wholeRange(s.TStart, s.TEnd) || !support.supportedArc(s, points) {
+			if !wholeRange(s.TStart, s.TEnd) || !support.supportedArc(s, points, allowTangentPins) {
 				return nil, nil
 			}
 			end = s.End
@@ -119,7 +121,9 @@ func (s wallSupport) supportedEndpoint(p sectionrecord.Point2, ends map[sectionr
 	return d != nil && (d.Sign() > 0 || d.Sign() == 0 && joined)
 }
 
-func (s wallSupport) supportedArc(arc sectionrecord.ArcSeg, ends map[sectionrecord.Point2]struct{}) bool {
+func (s wallSupport) supportedArc(arc sectionrecord.ArcSeg, ends map[sectionrecord.Point2]struct{},
+	allowTangentPins bool,
+) bool {
 	if s.clearsArc(arc) {
 		return true
 	}
@@ -130,17 +134,39 @@ func (s wallSupport) supportedArc(arc sectionrecord.ArcSeg, ends map[sectionreco
 	if a[0] == nil || b[0] == nil {
 		return false
 	}
-	// An end pin at a different radius denotes its radial projection,
-	// so its held position cannot certify a near-plane endpoint.
-	r2 := wallDot(a, a)
-	if r2.Sign() == 0 || proof.CmpRat(r2, wallDot(b, b)) != 0 {
+	r2a, r2b := wallDot(a, a), wallDot(b, b)
+	if r2a.Sign() == 0 || r2b.Sign() == 0 {
 		return false
 	}
 	minimum := [2]*big.Rat{new(big.Rat).Neg(s.u), new(big.Rat).Neg(s.v)}
-	// clearsArc already ruled out strict clearance of the full circle.
-	// Its minimizing direction must therefore miss the interior of the
-	// arc. The endpoints were checked separately.
-	return !insideArcSpan(a, b, minimum)
+	if proof.CmpRat(r2a, r2b) == 0 {
+		// The endpoints were checked separately. The minimizing direction
+		// must miss the arc's interior.
+		return !insideArcSpan(a, b, minimum)
+	}
+	if !allowTangentPins {
+		return false
+	}
+	// Both radii must fit in the support half-plane. At equality, a
+	// contact can occur only at a pinned endpoint that joins the wall.
+	d := s.at(arc.Center)
+	if d == nil || d.Sign() <= 0 || insideArcSpan(a, b, minimum) {
+		return false
+	}
+	d2, norm2 := proofbound.RatMul(d, d), s.normSquared()
+	for i, ray := range [2][2]*big.Rat{a, b} {
+		r2 := [2]*big.Rat{r2a, r2b}[i]
+		if proof.CmpRat(d2, proofbound.RatMul(r2, norm2)) < 0 {
+			return false
+		}
+		if wallCross(ray, minimum) == 0 && wallDot(ray, minimum).Sign() > 0 {
+			p := [2]sectionrecord.Point2{arc.Start, arc.End}[i]
+			if _, joined := ends[p]; !joined {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func wallRadial(origin, p sectionrecord.Point2) [2]*big.Rat {

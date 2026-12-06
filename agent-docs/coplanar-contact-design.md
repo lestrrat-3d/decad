@@ -1412,3 +1412,32 @@ and the existing gap retry.
 The exact operands carry their existing vertex and volume bounds through the Boolean. No shift is charged, and
 rounding at other intersections keeps its ordinary bound. The bounded pass charges both orientation predicates
 to its replay budget; the live pass does not count them.
+
+## 27. Same-facing prism caps across a circular rim
+
+An unshifted mesh Intersect can retry at a finer chord after a positive-area
+coplanar refusal when the flush check found an exact shared carrier plane
+and both operands are straight prisms.
+The admission reads a coordinate-plane circular or concentric annular prism
+cap and a rectangular swept wall of the other prism. The plane must be exactly
+shared, both faces must face the same way, and each prism must meet the
+plane only at its supported face. The swept-wall proof reads whole source
+lines and arcs. A circular arc that can touch the support line at its
+minimum must reach that minimum only at a shared endpoint of the wall.
+
+The coplanar pair must have positive-area overlap with a margin. The
+native disk or annulus and the rectangular wall supply the true outlines.
+The held circular loops must be convex and lie between inner and outer
+disks about each recorded circle. For each straight wall edge, test its
+ends and the closest point to the circle's center against the two disks,
+including the edge's endpoint displacement. Convexity gives the crossing
+count. Sign brackets bind each held and true crossing and charge their
+separation at the coplanar cut vertices. Nested circles have disjoint
+radial bands. An uncertain sign, tangency or unsupported outline leaves
+the existing refusal in force.
+
+The ordinary proximity gate still checks all other face pairs. The finer
+attempt must use the new proof and pass the ordinary classification,
+stitching, bounds and manifold audits before replacing the first refusal.
+The first attempt introduces no new geometric work for a pair with no
+coplanar overlap.

@@ -176,6 +176,16 @@ func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if err == nil {
 		return ev, nil
 	}
+	if op == meshbool.OpIntersect && capFace == nil && coneFace == nil {
+		var contact *meshbool.TouchContactError
+		if errors.As(err, &contact) && contact.SharedCarrierPlane {
+			if trial, ok, retryErr := retryCircularIntersect(ctx, a, b, meshes, chordScale, twins); retryErr != nil {
+				return Evaluation{}, retryErr
+			} else if ok {
+				return trial, nil
+			}
+		}
+	}
 	var touch *meshbool.TouchContactError
 	_, folded := errors.AsType[*resultFoldError](err)
 	if !errors.As(err, &touch) && !folded || !(gaptol.Reach(ctx) > 0) {
@@ -696,6 +706,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			// An unshifted Intersect also reads its seats: carrier-exact faces resting on each other, and the walls
 			// that leave their planes (agent-docs/coplanar-contact-design.md §16).
 			if op == meshbool.OpIntersect {
+				if circular, ok := meshes.(*circleWallMesher); ok {
+					meshbool.AttachCircleWallTrial(bmA, circular.trial)
+				}
 				placedA, err := placedCarriers(ctx, a, ma)
 				if err != nil {
 					return Evaluation{}, err
@@ -919,6 +932,12 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		kept, err = meshbool.SplitSpread(ctx, kept, bmA, bmB, tolMM, charge)
 	}
 	if err != nil {
+		if op == meshbool.OpIntersect && bmA.Flush.SharedCarrierPlane() {
+			var touch *meshbool.TouchContactError
+			if errors.As(err, &touch) && touch.What == meshbool.TouchCoplanar {
+				touch.SharedCarrierPlane = true
+			}
+		}
 		return Evaluation{}, meshbool.StagingError(op, err)
 	}
 	if len(kept) == 0 {
