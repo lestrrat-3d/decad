@@ -65,6 +65,24 @@ func CaptureChained(ctx context.Context, op *geom.ExactOperation, stock, first, 
 	}); err != nil {
 		return nil, fmt.Errorf("exact union shell: %w", err)
 	}
+	var sources [2]exactcut.Shell
+	for i, prism := range prisms {
+		part, err := Build(ctx, op, []Prism{prism}, frame)
+		if err != nil {
+			return nil, err
+		}
+		sources[i] = exactcut.Shell{Vertices: part.Vertices, Triangles: part.Triangles}
+		if err := exactcut.AuditCandidateShell(ctx, &exactcut.Candidate{
+			Vertices: part.Vertices, Triangles: part.Triangles,
+		}); err != nil {
+			return nil, fmt.Errorf("exact prism shell: %w", err)
+		}
+	}
+	if err := exactcut.AuditUnionCandidateSectors(ctx, sources, &exactcut.Candidate{
+		Vertices: union.Vertices, Triangles: union.Triangles,
+	}); err != nil {
+		return nil, fmt.Errorf("exact union material sides: %w", err)
+	}
 	b := exactcut.Shell{SourceID: 2, Vertices: union.Vertices, Triangles: union.Triangles}
 	snapshot, err := exactcut.Capture(ctx, a, b)
 	if err != nil {
