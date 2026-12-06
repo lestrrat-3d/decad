@@ -193,9 +193,14 @@ A plain leaf can list solids directly or supply the leaf's placement axes and
 name its geometry in one simple `SHAPE_REPRESENTATION_RELATIONSHIP`. Read the
 link from rep_1 (the leaf) to rep_2 (an ABSR with geometry). Apply the occurrence
 placement to those solids using the axes of the leaf, so the linked geometry
-is in the same leaf coordinate system. Multiple links, another relationship
-type, a reversed link, or direct and linked solids together → U. A missing or
-dangling target reference → M.
+is in the same leaf coordinate system. Multiple links, a complex or other
+unread relationship, a reversed link, or direct and linked solids together
+→ U. A missing or dangling target reference → M.
+
+Exclude the relationships referenced by the assembly's actual occurrences
+from geometry link lookup. Validate those relationships under SA8–SA10.
+Check additional relationships at either endpoint before treating a leaf
+as placement-only, even when another leaf already reads the solid.
 
 Validate the occurrence placement even for a plain leaf that lists only axes
 and has no geometry link, then omit that occurrence from the result. An empty
