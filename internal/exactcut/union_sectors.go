@@ -9,9 +9,10 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proof"
 )
 
-// AuditUnionCandidateSectors checks both material sides of every emitted
-// union facet against two exact source shells. The caller must authenticate
-// and audit all three shells as embedded oriented solids. This does not check
+// AuditUnionCandidateSectors checks material sides at each emitted union
+// facet's centroid against two exact source shells. The caller must
+// authenticate and audit all three shells as embedded oriented solids and
+// prove source boundaries do not cross a facet interior. This does not check
 // for omitted source cells or establish equality of the occupied sets.
 func AuditUnionCandidateSectors(ctx context.Context, sources [2]Shell, candidate *Candidate) error {
 	if ctx == nil || candidate == nil || len(candidate.Triangles) == 0 || len(candidate.Triangles) > 500000 {

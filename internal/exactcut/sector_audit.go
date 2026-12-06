@@ -12,9 +12,10 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// AuditCandidateSectors checks the material sides of each emitted triangle.
-// The caller must authenticate and audit both source shells as embedded solid
-// boundaries and keep candidate stable. This does not check omitted cells,
+// AuditCandidateSectors checks material sides at each emitted triangle's
+// centroid. The caller must authenticate and audit both source shells as
+// embedded solid boundaries, prove source boundaries do not cross a triangle
+// interior, and keep candidate stable. This does not check omitted cells,
 // authenticate cell identities, or establish a complete Cut.
 func AuditCandidateSectors(ctx context.Context, snapshot *Snapshot, candidate *Candidate) error {
 	if ctx == nil || snapshot == nil || candidate == nil {
@@ -174,10 +175,11 @@ func limitSectorStep(step, numerator, denominator *big.Rat) {
 	}
 }
 
-// AuditCandidateCellDecisions checks the kept and discarded recorded cells
-// against their two source shells. The caller must authenticate and audit the
-// shells and keep candidate stable. It does not prove that the record contains
-// every source cell or authenticate its arrangement identities.
+// AuditCandidateCellDecisions checks the kept and discarded recorded cells at
+// their centroids against both source shells. The caller must authenticate and
+// audit the shells, prove source boundaries do not cross cell interiors, and
+// keep candidate stable. It does not prove that the record contains every
+// source cell or authenticate its arrangement identities.
 func AuditCandidateCellDecisions(ctx context.Context, snapshot *Snapshot, candidate *Candidate) error {
 	if ctx == nil || snapshot == nil || candidate == nil || len(candidate.Cells) == 0 || len(candidate.Cells) > 500000 {
 		return fmt.Errorf("%w: invalid Cut cell audit", decaderr.ErrUnsupported)
