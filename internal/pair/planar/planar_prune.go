@@ -61,6 +61,11 @@ import (
 //     axis, a tree over the facet boxes with that axis collapsed for the
 //     facets the axis pre-test keeps, and add every facet seen edge-on
 //     (axisCastIndex), so each ray reads the facets castAlong reads.
+//   - Crossing signs (planar_crossing.go). The facet-plane and transverse
+//     edge-interior tests use certified orientations when their coordinates
+//     are exactly representable as floats. For other facet-plane inputs an
+//     outward dot enclosure decides the sign if it excludes zero. Uncertain
+//     signs use the dyadic formulas.
 //   - The deep-vertex scan's outer box. A closed solid lies in the union of
 //     its facet boxes, so a vertex whose float box misses that union is
 //     outside the solid, never deep, and needs no scan or cast.
