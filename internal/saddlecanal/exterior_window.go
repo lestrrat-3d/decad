@@ -163,3 +163,49 @@ func (s ExteriorCollar) exteriorWallWalk(arc sectionrecord.ArcSeg, origin sectio
 func exteriorWalkRefusal() error {
 	return fmt.Errorf("%w: exterior collar cannot authenticate its two circular wall walks", decaderr.ErrUnsupported)
 }
+
+// ProveExteriorCapOutsideWindow proves the two oriented held cap domains
+// have the same winding outside the window. The two loops run in the same
+// direction. Every edge not entirely within the window must be the very
+// same directed chord in both loops. The remaining difference is a closed
+// chain inside a convex rectangle, with zero winding outside it.
+func ProveExteriorCapOutsideWindow(source, held []sectionrecord.Point2, lo, hi sectionrecord.Point2) error {
+	if len(source) < 3 || len(held) < 3 || !(lo.U < hi.U && lo.V < hi.V) {
+		return exteriorCapWindowRefusal()
+	}
+	inside := func(p sectionrecord.Point2) bool {
+		return p.U >= lo.U && p.U <= hi.U && p.V >= lo.V && p.V <= hi.V
+	}
+	type edge [2]sectionrecord.Point2
+	outside := make(map[edge]struct{}, len(source))
+	for i, a := range source {
+		b := source[(i+1)%len(source)]
+		if inside(a) && inside(b) {
+			continue
+		}
+		key := edge{a, b}
+		if _, exists := outside[key]; exists {
+			return exteriorCapWindowRefusal()
+		}
+		outside[key] = struct{}{}
+	}
+	for i, a := range held {
+		b := held[(i+1)%len(held)]
+		if inside(a) && inside(b) {
+			continue
+		}
+		key := edge{a, b}
+		if _, exists := outside[key]; !exists {
+			return exteriorCapWindowRefusal()
+		}
+		delete(outside, key)
+	}
+	if len(outside) != 0 {
+		return exteriorCapWindowRefusal()
+	}
+	return nil
+}
+
+func exteriorCapWindowRefusal() error {
+	return fmt.Errorf("%w: exterior collar cap differs outside its replacement window", decaderr.ErrUnsupported)
+}

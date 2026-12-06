@@ -8645,6 +8645,8 @@ meridian, the same station reaches the lower cap on the base foot and the upper 
 at the admitted equalities. In those cases share the actual cap vertex with the corresponding foot.
 Use the exact clipped edge parameter for the upper Z seam. All patches incident to it share the same
 vertex indices. The other vertices on an end plane use that plane's actual level.
+Compute each held cut point from its exact edge fraction and round it once.
+The shared index records the same rounding charge on both sides.
 
 The projection of the base foot into XZ is the offset capsule boundary with a positive X scale in each
 cylinder chart. This follows from `X_foot − X_seam = (X_centre − X_seam) R/(R+r)` and unchanged Z. Thus
@@ -8652,6 +8654,10 @@ the projected boundary stays simple and meets the chart join only where the offs
 A lower tangency sampled as one vertex can separate two wall polygons. Each upper cut connects the
 two foot points through the pipe to the arm wall. The arm foot projects onto the original capsule in XZ,
 and the corresponding wall stops at its Y reading, including equal Y at the outer arm cap.
+Bound the longitudinal chord and top-plane slide of each attachment walk separately.
+Evaluate a foot using its known unit support normal. The arm foot follows both offset graphs
+with the same zero Y slope at their tangent, so the second-derivative chord bound applies
+even across the join. The base foot can change its X derivative at that join.
 
 Triangulate the two base walls in XZ and lift the triangles through the source circle graph. A triangle
 of X width `h` adds at most `h² sup|d²Y/dX²|/8` to its greatest vertex allowance. Subdivide before
@@ -8705,6 +8711,11 @@ capsule support by `max(±Xᵢ + k(top − Zᵢ)) + (R + δ)√(1 + k²)` over i
 Use the axis direction and, when it points toward the clipped end, the direction perpendicular
 to the spine. The support inequality holds for the source and the held arm by their section
 allowances.
+
+For each held base cap, compare the directed chords of the old rim with those of the new cap
+boundary outside the window's XY rectangle. Matching chords cancel in the oriented boundary
+difference. Each remaining edge lies entirely within that convex rectangle. The resulting
+closed chain has zero winding outside the rectangle, so the held cap domains agree there.
 
 For the occupied-volume allowance, use the source tessellation for the unmodified base and the
 sampled capsule for the unmodified arm. Prove that each replacement agrees with its corresponding

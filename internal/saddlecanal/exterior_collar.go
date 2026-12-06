@@ -40,13 +40,14 @@ type ExteriorCollarGrid struct {
 	Held  func(int, int) r3.Vec
 }
 
+const maxExteriorDivisions = 256
+
 func (g ExteriorCollarGrid) valid() bool {
-	const maxCells = 256
-	if g.Rows < 1 || g.Rows > maxCells || g.Held == nil {
+	if g.Rows < 1 || g.Rows > maxExteriorDivisions || g.Held == nil {
 		return false
 	}
 	for _, span := range g.Spans {
-		if len(span) < 2 || len(span) > maxCells+1 || span[0] != 0 || span[len(span)-1] != 1 {
+		if len(span) < 2 || len(span) > maxExteriorDivisions+1 || span[0] != 0 || span[len(span)-1] != 1 {
 			return false
 		}
 		for i := 1; i < len(span); i++ {
@@ -216,6 +217,15 @@ func (s ExteriorCollar) cell(part int, u0, u1 *big.Rat, v, nv, split int) (canal
 }
 
 func (s ExteriorCollar) eval(part int, u0, u1, v0, v1 *big.Rat) (intervaljet.JVec, intervaljet.JVec, bool, bool) {
+	return s.evalExterior(part, u0, u1, v0, v1, -1)
+}
+
+// A separately evaluated foot uses the exact known unit support normal.
+// Normalizing it again widens the longitudinal chord proof through dependent
+// interval terms. Full pipe cells need normalization and both derivatives.
+func (s ExteriorCollar) evalExterior(part int, u0, u1, v0, v1 *big.Rat, foot int) (
+	intervaljet.JVec, intervaljet.JVec, bool, bool,
+) {
 	zero, one := canalConst(0), canalConst(1)
 	u := zero
 	u.V, u.A = canalRatRange(u0, u1), one.V
@@ -246,6 +256,10 @@ func (s ExteriorCollar) eval(part int, u0, u1, v0, v1 *big.Rat) (intervaljet.JVe
 		}
 	}
 	r := canalConst(s.FilletRadius)
+	var footB intervaljet.JVec
+	if foot == 1 {
+		footB = p.Add(nB.Mul(canalConst(s.CapsuleRadius)))
+	}
 	p = p.Add(nB.Mul(canalConst(s.CapsuleRadius).Add(r)))
 	var result, normal intervaljet.JVec
 	seen := false
@@ -266,11 +280,21 @@ func (s ExteriorCollar) eval(part int, u0, u1, v0, v1 *big.Rat) (intervaljet.JVe
 		}
 		nA := intervaljet.JVec{x, y, zero}
 		center := intervaljet.JVec{p[0], canalConst(o.Y).Add(R.Mul(y)), p[2]}
-		n, ok := canalUnit(nA.Mul(one.Sub(t)).Add(nB.Mul(t)))
-		if !ok {
-			return intervaljet.JVec{}, intervaljet.JVec{}, false, false
+		var f, n intervaljet.JVec
+		switch foot {
+		case 0:
+			radius := canalConst(s.WallRadii[k])
+			f = intervaljet.JVec{canalConst(o.X).Add(radius.Mul(x)), canalConst(o.Y).Add(radius.Mul(y)), p[2]}
+			n = nA
+		case 1:
+			f, n = intervaljet.JVec{footB[0], center[1], footB[2]}, nB
+		default:
+			n, ok = canalUnit(nA.Mul(one.Sub(t)).Add(nB.Mul(t)))
+			if !ok {
+				return intervaljet.JVec{}, intervaljet.JVec{}, false, false
+			}
+			f = center.Add(n.Mul(r.Neg()))
 		}
-		f := center.Add(n.Mul(r.Neg()))
 		if !seen {
 			result, normal, seen = f, n, true
 			continue

@@ -101,6 +101,14 @@ func ProveExteriorCollarCaps(ctx context.Context, s ExteriorCollar, grid Exterio
 }
 
 func (s ExteriorCollar) clearsCaps(caps ExteriorCollarCaps) bool {
+	if proofbound.IsNonFinite(caps.Bottom) || proofbound.IsNonFinite(caps.Front) {
+		return false
+	}
+	minZ, maxY := s.exteriorCapExtrema()
+	return minZ.Cmp(proofarith.FloatRat(caps.Bottom)) >= 0 && maxY.Cmp(proofarith.FloatRat(caps.Front)) <= 0
+}
+
+func (s ExteriorCollar) exteriorCapExtrema() (*big.Rat, *big.Rat) {
 	r := proofarith.FloatRat(s.FilletRadius)
 	// Where the arm normal points down, the pipe point stays at or above
 	// the offset centre. Else it lies at most r below the capsule spine.
@@ -112,7 +120,7 @@ func (s ExteriorCollar) clearsCaps(caps ExteriorCollarCaps) bool {
 	maxY := proofarith.FloatRat(s.WallOrigins[0].Y)
 	maxY.Add(maxY, proofarith.FloatRat(s.WallRadii[0]))
 	maxY.Add(maxY, r)
-	return minZ.Cmp(proofarith.FloatRat(caps.Bottom)) >= 0 && maxY.Cmp(proofarith.FloatRat(caps.Front)) <= 0
+	return minZ, maxY
 }
 
 // BoundExteriorLowerContact encloses the near-tangency part of the nominal
