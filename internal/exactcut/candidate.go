@@ -37,6 +37,31 @@ type SourceCell struct {
 	Kept       bool
 }
 
+// BuildAuditedCandidate builds the private Cut candidate, replays its source
+// cells, checks their material decisions, and audits the resulting shell. The
+// caller must authenticate the source producers, establish complete contacts
+// and Sketch graph correctness, and audit both source shells. The returned
+// candidate is mutable and is not a published solid or certificate.
+func BuildAuditedCandidate(ctx context.Context, op *geom.ExactOperation, snapshot *Snapshot) (*Candidate, error) {
+	candidate, err := BuildCandidate(ctx, op, snapshot)
+	if err != nil {
+		return nil, err
+	}
+	if err := AuditCandidateCellCoverage(ctx, op, snapshot, candidate); err != nil {
+		return nil, err
+	}
+	if err := AuditCandidateCellDecisions(ctx, snapshot, candidate); err != nil {
+		return nil, err
+	}
+	if err := AuditCandidateShell(ctx, candidate); err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return candidate, nil
+}
+
 // BuildCandidate selects exact source cells and checks directed edge pairing.
 // Its caller must separately authenticate the source shells, establish their
 // embedded solid boundaries and incident sectors, independently audit this
@@ -141,7 +166,10 @@ func BuildCandidate(ctx context.Context, op *geom.ExactOperation, snapshot *Snap
 	if err := auditCandidateSources(ctx, shells, result); err != nil {
 		return nil, err
 	}
-	return result, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 // auditCandidateSources checks each emitted facet against its captured source

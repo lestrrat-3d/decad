@@ -111,7 +111,10 @@ func RoundCandidate(ctx context.Context, candidate *Candidate) (*HeldCandidate, 
 	if err != nil {
 		return nil, err
 	}
-	return result, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 type heldEdge struct{ a, b int }
