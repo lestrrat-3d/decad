@@ -1,0 +1,223 @@
+package exactcut
+
+import (
+	"context"
+	"fmt"
+	"math/big"
+
+	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/sketch/geom"
+)
+
+// Candidate is an unsealed exact Cut boundary. Edge pairing alone does not
+// establish embeddedness, source identity, occupied set or a publishable body.
+type Candidate struct {
+	Vertices  []proof.Xpt
+	Triangles [][3]int
+}
+
+// BuildCandidate selects exact source cells and checks directed edge pairing.
+// Its caller must separately authenticate the source shells, establish their
+// embedded solid boundaries and incident sectors, independently audit this
+// candidate and prove all held-mesh and publication contracts.
+func BuildCandidate(ctx context.Context, op *geom.ExactOperation, snapshot *Snapshot) (*Candidate, error) {
+	if ctx == nil || op == nil || snapshot == nil {
+		return nil, fmt.Errorf("%w: invalid exact Cut input", decaderr.ErrUnsupported)
+	}
+	snapshot.mu.RLock()
+	if snapshot.closed {
+		snapshot.mu.RUnlock()
+		return nil, fmt.Errorf("%w: closed exact Cut snapshot", decaderr.ErrUnsupported)
+	}
+	var shells [2]Shell
+	for i := range shells {
+		var err error
+		shells[i], err = copyShell(ctx, snapshot.shells[i])
+		if err != nil {
+			snapshot.mu.RUnlock()
+			return nil, err
+		}
+	}
+	contacts := append([]Contact(nil), snapshot.contacts...)
+	snapshot.mu.RUnlock()
+	var classifiers [2]*PointClassifier
+	for side := range 2 {
+		var err error
+		classifiers[side], err = NewPointClassifier(ctx, shells[1-side])
+		if err != nil {
+			return nil, err
+		}
+	}
+	touched := [2]map[int]struct{}{{}, {}}
+	for _, contact := range contacts {
+		touched[0][contact.A] = struct{}{}
+		touched[1][contact.B] = struct{}{}
+	}
+	result := &Candidate{}
+	ids := make(map[string]int)
+	emit := func(points [3]proof.Xpt, side int) error {
+		if len(result.Triangles) >= 500000 {
+			return fmt.Errorf("%w: Cut triangle limit", decaderr.ErrUnsupported)
+		}
+		var triangle [3]int
+		for i, p := range points {
+			key := p.Key()
+			id, ok := ids[key]
+			if !ok {
+				id = len(result.Vertices)
+				ids[key] = id
+				result.Vertices = append(result.Vertices, p)
+			}
+			triangle[i] = id
+		}
+		if side == 1 {
+			triangle[1], triangle[2] = triangle[2], triangle[1]
+		}
+		result.Triangles = append(result.Triangles, triangle)
+		return nil
+	}
+	for side, shell := range shells {
+		for index, indices := range shell.Triangles {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			var own [3]proof.Xpt
+			for i, id := range indices {
+				own[i] = shell.Vertices[id]
+			}
+			if _, ok := touched[side][index]; !ok {
+				keep, err := cutCellKeep(ctx, classifiers[side], side, own)
+				if err != nil {
+					return nil, err
+				}
+				if keep {
+					if err := emit(own, side); err != nil {
+						return nil, err
+					}
+				}
+				continue
+			}
+			if err := appendTriangleCells(ctx, op, snapshot, classifiers[side], side, index, own, emit); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := auditCandidateEdges(ctx, result.Triangles); err != nil {
+		return nil, err
+	}
+	return result, ctx.Err()
+}
+
+func cutCellKeep(ctx context.Context, classifier *PointClassifier, side int, triangle [3]proof.Xpt) (bool, error) {
+	var coordinates [3]*big.Rat
+	for axis := range 3 {
+		sum := new(big.Rat)
+		for _, p := range triangle {
+			values := [3]*big.Int{p.X, p.Y, p.Z}
+			sum.Add(sum, new(big.Rat).SetFrac(values[axis], p.W))
+		}
+		coordinates[axis] = sum.Quo(sum, big.NewRat(3, 1))
+	}
+	point := proof.XptFromRats(coordinates[0], coordinates[1], coordinates[2])
+	inside, boundary, err := classifier.Classify(ctx, point)
+	if err != nil {
+		return false, err
+	}
+	if boundary {
+		return false, fmt.Errorf("%w: uncovered cell meets other boundary", decaderr.ErrUnsupported)
+	}
+	return side == 0 && !inside || side == 1 && inside, nil
+}
+
+func appendTriangleCells(ctx context.Context, op *geom.ExactOperation, snapshot *Snapshot, classifier *PointClassifier,
+	side, index int, own [3]proof.Xpt, emit func([3]proof.Xpt, int) error) error {
+	arrangement, err := BuildArrangement(ctx, op, snapshot, side, index)
+	if err != nil {
+		return err
+	}
+	defer arrangement.Close()
+	cells, err := arrangement.Cells()
+	if err != nil {
+		return err
+	}
+	for _, cell := range cells {
+		if len(cell.Triangles) == 0 {
+			return fmt.Errorf("%w: empty triangle cell", decaderr.ErrUnsupported)
+		}
+		var parts [][3]proof.Xpt
+		for _, tri := range cell.Triangles {
+			var points [3]proof.Xpt
+			for i, id := range tri {
+				p, err := arrangement.Point(id)
+				if err != nil {
+					return err
+				}
+				points[i], err = snapshot.Lift(ctx, side, index, p)
+				if err != nil {
+					return err
+				}
+			}
+			parts = append(parts, points)
+		}
+		var keep bool
+		if len(cell.Covering) == 0 {
+			keep, err = cutCellKeep(ctx, classifier, side, parts[0])
+		} else {
+			var peers [][3]proof.Xpt
+			for _, peer := range cell.Covering {
+				triangle, e := snapshot.Triangle(ctx, 1-side, peer)
+				if e != nil {
+					return e
+				}
+				peers = append(peers, triangle)
+			}
+			keep, err = CoincidentCutKeeps(ctx, side, own, peers)
+		}
+		if err != nil {
+			return err
+		}
+		if keep {
+			for _, part := range parts {
+				if err := emit(part, side); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func auditCandidateEdges(ctx context.Context, triangles [][3]int) error {
+	type edge struct{ a, b int }
+	uses := make(map[edge][2]int)
+	for i, tri := range triangles {
+		if i%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+		for j := range 3 {
+			a, b := tri[j], tri[(j+1)%3]
+			if a == b {
+				return fmt.Errorf("%w: collapsed exact Cut edge", decaderr.ErrUnsupported)
+			}
+			key, direction := edge{a, b}, 0
+			if a > b {
+				key, direction = edge{b, a}, 1
+			}
+			count := uses[key]
+			count[direction]++
+			uses[key] = count
+		}
+	}
+	if len(triangles) == 0 {
+		return fmt.Errorf("%w: empty exact Cut", decaderr.ErrUnsupported)
+	}
+	for _, count := range uses {
+		if count != [2]int{1, 1} {
+			return fmt.Errorf("%w: unpaired exact Cut edge", decaderr.ErrUnsupported)
+		}
+	}
+	return ctx.Err()
+}

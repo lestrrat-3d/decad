@@ -192,15 +192,15 @@ func BuildArrangement(ctx context.Context, op *geom.ExactOperation, source *Snap
 	}
 	a.graph, err = a.snapshot.Subdivide()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("triangle subdivision: %w", err)
 	}
 	a.faces, err = a.graph.WalkFaces()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("triangle face walks: %w", err)
 	}
 	a.membership, err = a.faces.Classify()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("triangle face membership: %w", err)
 	}
 	count, err := a.faces.Count()
 	if err != nil {
