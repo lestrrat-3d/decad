@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch/geom"
@@ -49,6 +50,11 @@ func CaptureChained(ctx context.Context, op *geom.ExactOperation, stock, first, 
 	a, prisms, err := derive()
 	if err != nil {
 		return nil, err
+	}
+	// The stock producer audits closure, facet contacts, and oriented nesting.
+	// Facets meeting at a common vertex can still form more than one link.
+	if err := tessellation.RequireVertexLinks(ctx, len(a.Vertices), a.Triangles); err != nil {
+		return nil, fmt.Errorf("exact stock vertex links: %w", err)
 	}
 	scene := geom.RationalScene{Sources: []geom.RationalSource{prisms[0].Source, prisms[1].Source}}
 	sealed, err := op.NewRationalSnapshot(scene)
