@@ -73,8 +73,7 @@ func (s ExteriorCollar) PairExteriorCapsule(loop sectionrecord.LoopRecord, origi
 			centreError := c.add(offset).sub(centres[i]).upperNorm()
 			position = proofbound.AbsSumUpper(centreError, errRadius.Sub(radius).Abs(),
 				proofbound.ProductUpper(s.CapsuleRadius, normal))
-			// The pinned end can differ from the circle's limiting point. Its
-			// closure segment pairs with the fixed nominal endpoint.
+			// Pair the recorded end with the fixed nominal endpoint.
 			position = max(position, exteriorXZ(w.End.U, w.End.V).add(offset).sub(end).upperNorm())
 		default:
 			return ExteriorCapsuleDeparture{}, capsuleRefusal(i)

@@ -52,29 +52,16 @@ func (s ExteriorCollar) exteriorJoinTrim(join, lineEnd sectionrecord.Point2, arc
 	fromStart := exactExteriorVector(arc.Start, arc.Center)
 	r2 := exteriorRatDot(fromStart, fromStart)
 	pin2 := exteriorRatDot(radial, radial)
-	r := proofarith.FloatRat(s.FilletRadius)
-	if r2.Sign() <= 0 || pin2.Sign() <= 0 {
+	// The untrimmed join and the miter both require the circle to meet
+	// the recorded pin. A radial gap can shift the line trim even when
+	// the recorded tangent directions agree exactly.
+	if r2.Sign() <= 0 || r2.Cmp(pin2) != 0 {
 		return result, exteriorJoinRefusal()
 	}
 	if dot.Sign() <= 0 {
-		// The incident offset arc ends on or behind the line start in the
-		// along-line chart when the offset radius exceeds the pin radius.
-		// Compare R+r > |pin-centre| without rounding either radius.
-		rho2 := new(big.Rat).Mul(r, r)
-		left := new(big.Rat).Sub(pin2, r2)
-		left.Sub(left, rho2)
-		right := new(big.Rat).Mul(big.NewRat(4, 1), r2)
-		right.Mul(right, rho2)
-		if left.Sign() > 0 && new(big.Rat).Mul(left, left).Cmp(right) >= 0 {
-			return result, exteriorJoinRefusal()
-		}
 		return result, nil
 	}
-	// The circle must meet the recorded pin exactly for the miter proof.
-	// Otherwise the root might be a crossing of extensions of the walks.
-	if r2.Cmp(pin2) != 0 {
-		return result, exteriorJoinRefusal()
-	}
+	r := proofarith.FloatRat(s.FilletRadius)
 	l2 := exteriorRatDot(d, d)
 	k2 := new(big.Rat).Quo(new(big.Rat).Mul(dot, dot), l2)
 	h2 := new(big.Rat).Sub(r2, k2)

@@ -8606,10 +8606,9 @@ arm cap records set the window without moving either prism.
 The selector must name every member of this junction, with the same
 operand attribution and one unbranched walk. The route accepts an exact
 radius reading and a source capsule whose normal deviation and relative
-point deviation are at most 2⁻³⁰. The rounding correspondence connects
-the ends of adjacent source walks and interpolates their outward normals
-across the small joints. The bound includes this correspondence. The
-original two cap levels, inner arm end and outer arm end remain the
+point deviation are at most 2⁻³⁰. The source lines and arcs meet at exact
+pins. The rounding correspondence includes the motion of the points and
+outward normals at their joins. The original two cap levels, inner arm end and outer arm end remain the
 support planes. The pipe is a faceted group, and authenticated source
 walls and caps keep their analytic carrier tags.
 
@@ -8697,12 +8696,12 @@ triangle allowance. This applies to the cap cycles as well as the swept wall cha
 Pair the four whole, directed walks of a sealed perpendicular prism with the nominal capsule.
 Pair each line affinely and compare its unit normal. On each counter-clockwise arc, unwrap the
 source angles about the corresponding nominal endpoints, then interpolate between them. The
-maximum angle error is bounded by the two endpoint direction errors. Include the pinned end in
-the position bound when it differs from the circle's limiting point. Bound both position and
+maximum angle error is bounded by the two endpoint direction errors. Bound both position and
 outward normal so the offset can charge the error in the source walk and its offset direction.
 
-At a clockwise join require the line and the actual circle to contain the same recorded pin.
-Use the line heading away from the pin and its outward normal as chart axes. The circle
+At every join require the line and the actual circle to contain the same recorded pin.
+A radial gap can shift the line trim even when the recorded directions agree exactly.
+At a clockwise join, use the line heading away from the pin and its outward normal as chart axes. The circle
 centre is `(−k, −h)` with `k,h > 0`, decided by exact dot products. With exact radius
 `R`, `k²+h²=R²`. The outside offset meets the line offset at
 `x=k(sqrt(1+2r/(R+h))−1)`. The factorization proves `0 < x < rk/R`, between the start
@@ -8728,8 +8727,7 @@ The capsule proof supplies these enclosures to the window check. The attachment 
 strictly between the two lateral sides and the base caps, or lies wholly above the upper
 trim plane. The window's wall-graph bounds put its sweep level between the arm caps.
 The true and held replacements then still agree with their source unions outside the window.
-Refuse a clockwise join whose circle misses the pin or whose miter bounds reach too far
-along either incident walk.
+Refuse a clockwise join whose miter bounds reach too far along either incident walk.
 
 For source position and normal errors `δp, δn`, and radius reading error `δr`, the offset
 footprint moves by at most `d = δp + (r + δr)δn + δr`. Over both offset wall graphs,

@@ -282,9 +282,10 @@ Each of these returns a new body and retires its input.
 | `decad.Offset(b, distance)` | Builds a second sheet at a normal distance and leaves the source live; for a mesh solid whose faces all square to an axis it moves every face and builds a second solid. |
 
 `Fillet` can round the complete concave seam where a capsule prism joins
-two tangent circular walls of a perpendicular prism. In the admitted
-geometry the blend is clipped at the original cap planes, and the result
-can take a later `Cut` under the usual mesh Boolean tolerances.
+two tangent circular walls of a perpendicular prism. Each capsule line
+must meet its adjacent circular arcs at their recorded endpoints.
+The blend is clipped at the original cap planes, and the result can take
+a later `Cut` under the usual mesh Boolean tolerances.
 
 ## Booleans
 
