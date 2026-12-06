@@ -15,8 +15,8 @@ type CircleWallPair struct {
 
 // CircleWallTrial is scoped to one unshifted mesh Intersect retry.
 type CircleWallTrial struct {
-	Pairs []CircleWallPair
-	Used  bool
+	Pairs    []CircleWallPair
+	Accepted []CircleWallPair
 }
 
 // AttachCircleWallTrial makes the certificates available to the flush memo.
@@ -41,7 +41,7 @@ func (ff *FlushFaces) decideCircleWall(key [2]int) (flushface.Verdict, error) {
 			if err != nil || !ok {
 				return flushface.Verdict{}, err
 			}
-			ok, err = check.op.readHeldInsideSide(ff.budget, check.side)
+			ok, err = check.op.readHeldInsideSide(ff.budget, check.side, nil)
 			if err != nil || !ok {
 				return flushface.Verdict{}, err
 			}
@@ -70,7 +70,7 @@ func (ff *FlushFaces) decideCircleWall(key [2]int) (flushface.Verdict, error) {
 				return flushface.Verdict{}, err
 			}
 			if insideWall {
-				ff.circleWall.Used = true
+				ff.circleWall.Accepted = append(ff.circleWall.Accepted, pair)
 				return verdict, nil
 			}
 		}

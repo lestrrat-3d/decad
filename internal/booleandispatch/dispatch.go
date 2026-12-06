@@ -473,6 +473,7 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 			return nil, hooks.AsBooleanError(op, err)
 		}
 		if changed {
+			eval.Payload.RemapCapSideGroups(src)
 			eval.Payload.Src, eval.Payload.Groups = src, groups
 		}
 	}

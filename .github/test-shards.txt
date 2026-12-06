@@ -447,6 +447,7 @@
 15	25.16	TestSectorUnionAcceptsGeneralCertificate
 15	0.34	TestShellWindingRefusesAnInsideOutCavity
 15	0.65	TestStepCommitPathsGate
+15	0.00	TestUnionDistantSharedPlaneSkipsRetainedSideProof
 15	0.00	TestUnionFoldJournalCancelWhileQueryHoldsView
 15	0.00	TestUnionFoldJournalCancellationAfterFirstRealPair
 15	0.00	TestUnionFoldJournalHistoryFeedsGroupContinuation
@@ -461,6 +462,11 @@
 15	0.00	TestUnionFoldJournalSeesPendingRestore
 15	0.00	TestUnionFoldJournalStepScopes
 15	0.00	TestUnionNearlyTouchingAnnularCapAndRoundedWallRefused
+15	0.00	TestUnionRetainedCapAfterFaceMerge
+15	0.00	TestUnionRetainedSideAfterRepeatedSweptWallContact
+15	0.00	TestUnionRetainedSideEdgeContactRefused
+15	0.00	TestUnionSeparatedByGapSkipsRetainedSideProof
+15	0.00	TestUnionSharedPlaneInEmptyRegionSkipsRetainedSideProof
 15	0.00	TestUnionTouchingAnnularCapAndRoundedWall
 15	0.00	TestUnionTouchingBoxCapAndWall
 15	0.00	TestUnionTouchingCylindricalCapAndWall

@@ -64,15 +64,20 @@ func (ff *FlushFaces) localSide(k int, cb CapSide) (CapSide, bool, error) {
 // of its faces states for how far the true face lies from its held facets, padded by a relative 1e-9 and 64 ulps of
 // the coordinate scale. A solid lies inside the box of its boundary.
 func heldRegion(op *flushOperand) ([2]r3.Vec, bool) {
+	box, _, ok := heldRegionWithPad(op)
+	return box, ok
+}
+
+func heldRegionWithPad(op *flushOperand) ([2]r3.Vec, float64, bool) {
 	bm := op.bm
 	if len(bm.Verts) == 0 {
-		return [2]r3.Vec{}, false
+		return [2]r3.Vec{}, 0, false
 	}
 	lo, hi := bm.Verts[0], bm.Verts[0]
 	scale := 1.0
 	for _, v := range bm.Verts {
 		if !proofbound.FiniteVec(v) {
-			return [2]r3.Vec{}, false
+			return [2]r3.Vec{}, 0, false
 		}
 		lo = r3.Vec{X: math.Min(lo.X, v.X), Y: math.Min(lo.Y, v.Y), Z: math.Min(lo.Z, v.Z)}
 		hi = r3.Vec{X: math.Max(hi.X, v.X), Y: math.Max(hi.Y, v.Y), Z: math.Max(hi.Z, v.Z)}
@@ -83,7 +88,7 @@ func heldRegion(op *flushOperand) ([2]r3.Vec, bool) {
 	for t := range bm.Tris {
 		reach = max(reach, bm.FacetBound[t])
 		if t >= len(op.m.Source) || op.m.Source[t] == nil {
-			return [2]r3.Vec{}, false
+			return [2]r3.Vec{}, 0, false
 		}
 		f := op.m.Source[t]
 		if _, done := seen[f]; done {
@@ -92,15 +97,15 @@ func heldRegion(op *flushOperand) ([2]r3.Vec, bool) {
 		seen[f] = struct{}{}
 		delta, stated := FaceGateDelta(op.m, bm.FaceSurface, f)
 		if !stated || proofbound.IsNonFinite(delta) {
-			return [2]r3.Vec{}, false
+			return [2]r3.Vec{}, 0, false
 		}
 		reach = max(reach, delta)
 	}
 	pad := proofbound.AbsSumUpper(reach, proofbound.ProductUpper(reach, 1e-9), 64*0x1p-52*scale)
 	if proofbound.IsNonFinite(pad) {
-		return [2]r3.Vec{}, false
+		return [2]r3.Vec{}, 0, false
 	}
-	return [2]r3.Vec{{X: lo.X - pad, Y: lo.Y - pad, Z: lo.Z - pad}, {X: hi.X + pad, Y: hi.Y + pad, Z: hi.Z + pad}}, true
+	return [2]r3.Vec{{X: lo.X - pad, Y: lo.Y - pad, Z: lo.Z - pad}, {X: hi.X + pad, Y: hi.Y + pad, Z: hi.Z + pad}}, pad, true
 }
 
 // sourceOrder lists the operand's source ids in the order their first facets appear.
