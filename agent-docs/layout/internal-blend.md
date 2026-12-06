@@ -11,6 +11,6 @@ The rules for rows live in `agent-docs/layout.md`.
 |---|---|
 | `internal/obliqueboss/` | Recognizes a complete oblique boss junction, admits its junction fillet and builds the mesh with its boundary, volume and area proofs. See oblique-boss-fillet design. |
 | `internal/retainedblend/` | Admits Table RR edges including sphere chains with bridged corners or corner-sphere members, and retained tangent chains. Rewrites the held mesh and bounds area and volume change. See retained-edge-blend and retained-modify-reach designs. |
-| `internal/saddlecanal/` | The rolling-ball fillet of a saddle in the cross-bore pose, the ball inside or outside the larger cylinder: existence, rows, points and the interval cell proofs on `internal/intervaljet`. See retained-edge-blend §4.10. |
+| `internal/saddlecanal/` | Rolling-ball geometry and interval cell proofs for a cross-bore saddle and an exterior collar on perpendicular swept walls. See retained-edge-blend §4.10 and §4.10a. |
 | `internal/intervaljet/` | Outward-rounded float intervals with first- and second-order jets in two parameters, for the interval cell proofs of rolling-ball pipes. See retained-edge-blend §4.10. |
 | `internal/spherepipe/` | The pipes of a concave fillet chain on a retained sphere: plane-, cylinder- and sphere-wall members, line and circle junctions, rows, stations, the interval cell proofs, band areas, side margins, end columns, and bridged corners. See retained-edge-blend §4.11. |

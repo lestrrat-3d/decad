@@ -8591,6 +8591,37 @@ added for the pin root (R = 10, r = 3, ρ = 1.5). A rolling-ball grid (a point i
 when it lies on the ball's side and farther than ρ from that side eroded by ρ)
 agrees within 0.5 % for the mouth and 0.2 % for the outside patterns.
 
+#### 4.10a Nominal collar on perpendicular swept walls
+
+Two convex circular walls swept along Z can meet at a common horizontal tangent in their XY section.
+Use the upper graphs of the two circles, with the same centre X and the same upper Y, on their respective
+sides of the tangent. The arm's perpendicular XZ section is a capsule swept along Y. Its boundary
+`b(u)` consists of two lines and two semicircles, with outward unit normal `nB(u)`.
+
+For fillet radius `r`, the centre `c(u)` has the XZ coordinates of `b(u) + r nB(u)`. Its Y coordinate
+comes from the outer offset of the active XY circle at that X. This gives positive Y component to the
+outward normal `nA(u)` of the offset circle in XY. The nominal pipe is
+`F(u,v) = c(u) − r normalize((1−v)nA(u) + v nB(u))` for `0 ≤ v ≤ 1`. Each centre is at distance
+`r` from both generating supports. The two offset circle branches and the four capsule spans join
+continuously. Both have to be included when a parameter enclosure straddles their join.
+
+Use the polar angle `φ` of the XZ projection about the capsule spine midpoint and
+`G = F.Y − wallY(F.X) − distance(F.XZ, capsuleSpine)`. The point of the pipe projects at least a
+capsule radius from the spine's supporting line at its own arm normal. Each fixed-`v` walk can
+deform to the offset capsule along these outward half-planes, so its polar angle winds once. Prove
+`φ_u > 0` and `det ∂(φ,G)/∂(u,v) > 0` on every cell. At a fixed angle only one `u` occurs per
+`v`, and `G` strictly increases with `v`. This proves the untrimmed pipe is embedded. Also check
+the sign of `(F_u × F_v)·normalize((1−v)nA + v nB)` to enclose the oriented regular surface.
+
+For a parameter rectangle of widths `h,k`, a diagonal split costs at most
+`h² sup|F_uu|/8 + hk sup|F_uv|/4 + k² sup|F_vv|/8` in interpolation error. Use
+`h width(F_u)/4` for the first term at a change between circle branches, because the two one-sided
+derivatives can differ. Add the maximum corresponding station error to the cell bound. Integrate
+an upper bound on `|F_u × F_v|` for the area bound.
+
+This proof covers the untrimmed nominal collar. A builder must bind it to the source walks and certify
+the finite cap trims, attached boundary and occupied volume before publishing a fillet.
+
 #### 4.11 R8, fillet chains on a retained sphere
 
 **Input class.** A selection of concave edges that all lie on one retained `Sphere` face, the base, whose material
