@@ -460,3 +460,5 @@
 15	0.00	TestUnionTouchingAnnularCapAndRoundedWall
 15	0.00	TestUnionTouchingBoxCapAndWall
 15	0.00	TestUnionTouchingCylindricalCapAndWall
+15	0.00	TestUnionTouchingTwoSweptWalls
+15	0.00	TestUnionUncertainSweptWallContactRefused
