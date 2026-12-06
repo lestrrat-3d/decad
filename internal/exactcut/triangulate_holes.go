@@ -49,7 +49,13 @@ func TriangulateHoles(ctx context.Context, cycles [][]PlanePoint) ([]PlanePoint,
 	}
 	if len(cycles) == 1 {
 		tris, err := Triangulate(ctx, points)
-		return points, tris, err
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := auditFaceTriangles(ctx, points, paths, tris); err != nil {
+			return nil, nil, err
+		}
+		return points, tris, nil
 	}
 	path := append([]int(nil), paths[0]...)
 	var bridges [][2]int
