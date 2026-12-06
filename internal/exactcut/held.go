@@ -47,6 +47,10 @@ func RoundCandidate(ctx context.Context, candidate *Candidate) (*HeldCandidate, 
 	if err = AuditCandidateShell(ctx, &Candidate{Vertices: shell.Vertices, Triangles: shell.Triangles}); err != nil {
 		return nil, err
 	}
+	return roundAuditedShell(ctx, shell)
+}
+
+func roundAuditedShell(ctx context.Context, shell Shell) (*HeldCandidate, error) {
 	kept := make([]meshbool.KeptFacet, len(shell.Triangles))
 	for i, triangle := range shell.Triangles {
 		if i%256 == 0 {
