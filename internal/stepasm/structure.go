@@ -1,7 +1,7 @@
 // Package stepasm reads the single-level AP214 product structure of a parsed
 // STEP model into plain data: the assembly's name, its distinct products with
 // their solid and surface-model entity numbers and colours, and one placed
-// occurrence per NEXT_ASSEMBLY_USAGE_OCCURRENCE
+// occurrence per geometry-bearing NEXT_ASSEMBLY_USAGE_OCCURRENCE
 // (agent-docs/format-io-design.md, STEP assembly import §2). It reads no B-rep:
 // internal/stepbrep.ReadItems reads each product's items. Every rule refuses;
 // none picks a default, swaps an order or chooses among candidates.
@@ -49,6 +49,7 @@ const (
 	shapeRep      = "SHAPE_REPRESENTATION"
 	brepRep       = "ADVANCED_BREP_SHAPE_REPRESENTATION"
 	surfaceRep    = "MANIFOLD_SURFACE_SHAPE_REPRESENTATION"
+	shapeRelation = "SHAPE_REPRESENTATION_RELATIONSHIP"
 )
 
 // refusedNames are the product-structure and mapping entities SA1 refuses.
@@ -79,6 +80,7 @@ type index struct {
 	sdr      map[int][]int // SHAPE_DEFINITION_REPRESENTATION by definition
 	cdsr     map[int][]int // CONTEXT_DEPENDENT_SHAPE_REPRESENTATION by represented_product_relation
 	styled   map[int][]int // STYLED_ITEM by item
+	links    map[int][]int // simple representation relationships by endpoint
 	geometry []int         // every solid and surface model
 	items    map[int]repItems
 }
@@ -133,7 +135,7 @@ func Read(m *stepread.Model) (Structure, error) {
 	if _, err := x.representationItems(rootRep, true); err != nil {
 		return Structure{}, err
 	}
-	products := map[int]int{} // product index by related definition
+	products := map[int]int{} // product index by related definition, or -1 for a placement-only leaf
 	leafReps := map[int]int{} // representation by related definition
 	covered := map[int]struct{}{}
 	for _, u := range usages {
@@ -146,14 +148,20 @@ func Read(m *stepread.Model) (Structure, error) {
 			for _, id := range p.Items {
 				covered[id] = struct{}{}
 			}
-			k = len(s.Products)
+			k = -1
+			if len(p.Items) != 0 {
+				k = len(s.Products)
+				s.Products = append(s.Products, p)
+			}
 			products[u.related] = k
 			leafReps[u.related] = rep
-			s.Products = append(s.Products, p)
 		}
 		placement, err := x.placement(u, leafReps[u.related], rootRep, scale)
 		if err != nil {
 			return Structure{}, err
+		}
+		if k < 0 {
+			continue
 		}
 		s.Occurrences = append(s.Occurrences, Occurrence{Name: u.name, Product: k, Placement: placement})
 	}
@@ -162,6 +170,9 @@ func Read(m *stepread.Model) (Structure, error) {
 		if _, ok := covered[id]; !ok {
 			return Structure{}, fmt.Errorf("%w: #%d is in no part; reading would drop it", decaderr.ErrUnsupported, id)
 		}
+	}
+	if len(s.Products) == 0 {
+		return Structure{}, fmt.Errorf("%w: assembly has no geometry-bearing products", decaderr.ErrUnsupported)
 	}
 	for i := range s.Products {
 		rgb, ok, err := x.colour(s.Products[i].Items)
@@ -184,6 +195,7 @@ func buildIndex(m *stepread.Model) (*index, error) {
 		sdr:    map[int][]int{},
 		cdsr:   map[int][]int{},
 		styled: map[int][]int{},
+		links:  map[int][]int{},
 		items:  map[int]repItems{},
 	}
 	ids := make([]int, 0, len(m.Entities))
@@ -218,6 +230,9 @@ func buildIndex(m *stepread.Model) (*index, error) {
 			x.addRef(x.cdsr, e, 1)
 		case "STYLED_ITEM":
 			x.addRef(x.styled, e, 2)
+		case shapeRelation, "REPRESENTATION_RELATIONSHIP":
+			x.addRef(x.links, e, 2)
+			x.addRef(x.links, e, 3)
 		}
 	}
 	return x, nil
@@ -347,8 +362,8 @@ func (x *index) productEntity(def int) (stepread.Entity, error) {
 }
 
 // shapeRepresentation is the one representation a definition's shapes name
-// (SA5): a SHAPE_REPRESENTATION for the root, an ADVANCED_BREP or
-// MANIFOLD_SURFACE shape representation for a part.
+// (SA5): a SHAPE_REPRESENTATION for the root or a plain, advanced B-rep
+// or manifold surface shape representation for a part.
 func (x *index) shapeRepresentation(def int, root bool) (int, error) {
 	var sdrs []int
 	for _, pds := range x.pds[def] {
@@ -366,7 +381,7 @@ func (x *index) shapeRepresentation(def int, root bool) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if root && rep.Name == shapeRep || !root && (rep.Name == brepRep || rep.Name == surfaceRep) {
+	if rep.Name == shapeRep || !root && (rep.Name == brepRep || rep.Name == surfaceRep) {
 		return rep.ID, nil
 	}
 	return 0, fmt.Errorf("%w: product definition #%d is represented by a %s, which is not read", decaderr.ErrUnsupported, def, nameOf(rep))
@@ -384,11 +399,14 @@ func (x *index) representationItems(rep int, root bool) ([]int, error) {
 		return nil, fmt.Errorf("%w: representation #%d has no item list", ErrMalformed, rep)
 	}
 	allowed := map[string]struct{}{axisPlacement: {}}
-	switch e.Name {
-	case brepRep:
+	switch {
+	case e.Name == brepRep || e.Name == shapeRep && !root:
 		allowed["MANIFOLD_SOLID_BREP"], allowed["BREP_WITH_VOIDS"] = struct{}{}, struct{}{}
-	case surfaceRep:
+	case e.Name == surfaceRep:
 		allowed["SHELL_BASED_SURFACE_MODEL"] = struct{}{}
+	}
+	if e.Name == shapeRep && !root {
+		allowed["FACETED_BREP"] = struct{}{}
 	}
 	set := make(repItems, len(list))
 	var geometry []int
@@ -408,12 +426,40 @@ func (x *index) representationItems(rep int, root bool) ([]int, error) {
 			geometry = append(geometry, item.ID)
 		}
 	}
-	if !root && len(geometry) == 0 {
+	if !root && len(geometry) == 0 && (e.Name != shapeRep || len(set) == 0) {
 		return nil, fmt.Errorf("%w: representation #%d: product has no geometry", decaderr.ErrUnsupported, rep)
 	}
 	slices.Sort(geometry)
 	x.items[rep] = set
 	return geometry, nil
+}
+
+// productItems reads a leaf's geometry while keeping its placement axes on
+// the representation used by the occurrence relationship.
+func (x *index) productItems(rep int) ([]int, error) {
+	geometry, err := x.representationItems(rep, false)
+	if err != nil || x.m.Entities[rep].Name != shapeRep || len(x.links[rep]) == 0 {
+		return geometry, err
+	}
+	links := x.links[rep]
+	if len(links) != 1 || len(geometry) != 0 {
+		return nil, fmt.Errorf("%w: representation #%d has ambiguous direct or linked geometry", decaderr.ErrUnsupported, rep)
+	}
+	link := x.m.Entities[links[0]]
+	if len(link.Params) < 4 {
+		return nil, fmt.Errorf("%w: representation relationship #%d has no geometry target", ErrMalformed, link.ID)
+	}
+	if link.Name != shapeRelation || link.Params[2] != stepread.Ref(rep) {
+		return nil, fmt.Errorf("%w: representation #%d has an unread geometry relationship #%d", decaderr.ErrUnsupported, rep, link.ID)
+	}
+	target, err := x.entity(link.Params[3], "linked geometry representation")
+	if err != nil {
+		return nil, err
+	}
+	if target.Name != brepRep {
+		return nil, fmt.Errorf("%w: geometry relationship #%d names a %s, which is not read", decaderr.ErrUnsupported, link.ID, nameOf(target))
+	}
+	return x.representationItems(target.ID, false)
 }
 
 // product reads a part's definition: its name, its representation and items.
@@ -426,7 +472,7 @@ func (x *index) product(def int) (Product, int, error) {
 	if err != nil {
 		return Product{}, 0, err
 	}
-	geometry, err := x.representationItems(rep, false)
+	geometry, err := x.productItems(rep)
 	if err != nil {
 		return Product{}, 0, err
 	}
@@ -470,7 +516,7 @@ func (x *index) relationship(u usage, leafRep, rootRep int) ([2]stepread.Entity,
 	}
 	rr, okRR := parts["REPRESENTATION_RELATIONSHIP"]
 	rrwt, okRRWT := parts["REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION"]
-	_, okSRR := parts["SHAPE_REPRESENTATION_RELATIONSHIP"]
+	_, okSRR := parts[shapeRelation]
 	if len(rel.Parts) != 3 || len(parts) != 3 || !okRR || !okRRWT || !okSRR {
 		return none, fmt.Errorf("%w: #%d is not the complex shape representation relationship with a transformation that is read",
 			decaderr.ErrUnsupported, rel.ID)
