@@ -39,6 +39,7 @@ type FlushFaces struct {
 	// and planeReach that pair's reach.
 	plane      *CapSide
 	planeReach float64
+	wallPair   bool
 }
 
 // pairVerdict is a face pair's admission: a flush verdict, or a separated cap pair (Separated, with Clear set too and
@@ -111,7 +112,37 @@ func flushVerdict(mx, my *BoolMesh, i, j int) (pairVerdict, error) {
 	if ff == nil || my.Flush != ff || mx == my {
 		return pairVerdict{}, nil
 	}
+	if ff.transverseSeam(mx, i, my, j) {
+		verdict := flushface.Verdict{Clear: true, Cross: ff.planeReach}
+		return pairVerdict{Verdict: verdict}, nil
+	}
 	return ff.pair(mx, i, my, j)
+}
+
+// transverseSeam reads coplanar facets leaving a certified separation plane.
+// Their intersection has zero area: each facet meets the plane in at most
+// one edge, and the two certified solids can meet only in the plane.
+func (ff *FlushFaces) transverseSeam(mx *BoolMesh, i int, my *BoolMesh, j int) bool {
+	if !ff.wallPair {
+		return false
+	}
+	leaves := func(m *BoolMesh, t, sense int) bool {
+		strict, on := false, false
+		for _, vertex := range m.Tris[t] {
+			sign := sense * sideOf(*ff.plane, m.Verts[vertex])
+			if sign > 0 {
+				return false
+			}
+			strict = strict || sign < 0
+			on = on || sign == 0
+		}
+		return strict && on
+	}
+	sense := 1
+	if mx != ff.ops[0].bm {
+		sense = -1
+	}
+	return leaves(mx, i, sense) && leaves(my, j, -sense)
 }
 
 // flushPair reports whether facet i of mx and facet j of my lie on a flush pair of faces or a separated cap pair.

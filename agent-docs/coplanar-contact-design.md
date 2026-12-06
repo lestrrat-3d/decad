@@ -987,6 +987,43 @@ which straight segments reach at their ends. A level gives a side only when exac
 every other meridian end at that level has a radius that face's ends have; otherwise the solid meets the plane in a
 circle beside the cap. Arcs reach their extreme levels between their ends, so a meridian with an arc gives no side.
 
+#### Supporting prism wall
+
+When proximity classification records a held facet contact, the unshifted Union attempt also pairs a recorded cap
+with a supporting planar wall of an undisplaced straight prism. Project the cap's outward plane equation into the
+prism's section using the exact recorded affine map.
+Reverse the equation for the prism, and require its sweep direction to lie in the plane. The section must have one
+outer loop of whole line and circular arc segments. Exactly one line lies on the projected plane. Its two adjoining
+lines meet it at identical recorded endpoints and leave toward the interior. Every other line endpoint is strictly
+inside, apart from those two shared endpoints. Consecutive lines meet exactly, and each arc's entire circular carrier
+lies strictly inside. Any closing chord at an arc junction also lies inside by convexity.
+
+Thus the entire section lies in the closed half-plane and meets its boundary along that single line. Sweeping parallel
+to the plane gives a solid in the closed half-space that meets the plane only in the wall built from the line. The
+prism's face construction token binds the wall to that line. This supplies the same claim as a cap side. The held-mesh
+and deep-overlap checks in §19.1 still apply, including when a cap's outline has holes or crosses the wall outline.
+
+#### Opposed swept walls
+
+After proximity finds held contact, an unshifted Union can read two swept walls on opposite sides of a common
+supporting plane when one operand is a straight prism and the other is a straight prism or a complete-cap-loop
+chamfer of one. Construct candidate planes
+from whole recorded lines and their sweep direction. In each section, check the signs of line endpoints, arc
+endpoints and any minimizing circle direction inside the recorded arc span. A circle hole must clear the plane.
+Boundary can reach the plane at supporting lines and at endpoints of those lines. The exact recorded sweep leaves
+the signed distance to the plane constant. A complete inward chamfer denotes an erosion at every positive setback,
+so the chamfer is contained in its original prism and only the remaining straight walls contribute planar area
+on its support plane (modify design §8.3). The source wall role names the actual retained wall in that payload.
+
+A body can meet its supporting plane in several separate walls. For a candidate contact, every other wall on that
+plane must clear a box enclosing the opposite operand's true and held solids, with a proven face reach. The held
+half-space and rim checks read all of the supporting walls. The candidate pair still needs a deep common point,
+and the clipping, boundary bounds and manifold audit still apply. A grazing pair with no deep common point or
+with another wall within its reach declines this route.
+
+Two coplanar facets that leave a certified separation plane in opposite directions can share only a seam.
+The clipping pass admits this zero-area contact and charges the separation reach at its cut endpoints.
+
 ### 19.3 What the pair decides
 
 **Claim P1.** Under §19.1 items 1 and 4, the true solids meet exactly in `cl(X) ∩ cl(Y)`, and that region holds a disc

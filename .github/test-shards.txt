@@ -456,3 +456,9 @@
 15	0.00	TestUnionFoldJournalRevalidatesSources
 15	0.00	TestUnionFoldJournalSeesPendingRestore
 15	0.00	TestUnionFoldJournalStepScopes
+15	0.00	TestUnionNearlyTouchingAnnularCapAndRoundedWallRefused
+15	0.00	TestUnionTouchingAnnularCapAndRoundedWall
+15	0.00	TestUnionTouchingBoxCapAndWall
+15	0.00	TestUnionTouchingCylindricalCapAndWall
+15	0.00	TestUnionTouchingTwoSweptWalls
+15	0.00	TestUnionUncertainSweptWallContactRefused

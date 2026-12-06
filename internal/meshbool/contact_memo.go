@@ -100,6 +100,10 @@ func NewContactMemo(ma, mb *BoolMesh) *ContactMemo {
 	return &ContactMemo{Ma: ma, Mb: mb, Cols: len(mb.Tris), Sparse: map[[2]int32]uint64{}}
 }
 
+// HasHeldContact reports whether classification has recorded an actual
+// facet contact. ContactNone entries do not enter Values.
+func (c *ContactMemo) HasHeldContact() bool { return len(c.Values) != 0 }
+
 // untouched reports whether nothing was ever stored: every Lookup then misses.
 // Every Store lands in Dense, Sparse, the block index (promoted only from a
 // non-empty Sparse), Far or Values, and nothing is ever removed, so all of

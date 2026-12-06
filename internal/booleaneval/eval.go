@@ -672,6 +672,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// composition and the held-mesh gate read the smaller of it and the
 	// crossing bound; vertex bounds, and so every reading of the new result's
 	// old rims, keep the crossing record. A moved copy adds its move.
+	var sidesA, sidesB []meshbool.CapSide
 	if replay == nil && fixed == nil {
 		surfaceSlabs(a, ma, bmA, 0)
 		surfaceSlabs(b, mb, bmB, shiftDisplacement)
@@ -686,10 +687,12 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			}
 			// Coplanar planar faces whose outlines keep their arrangement are admitted like exact ones
 			// (agent-docs/flush-contact-design.md §4.5).
-			meshbool.AttachFlushFaces(ma, mb, bmA, bmB, flushPlanar(a), flushPlanar(b), proofbound.NewWorkBudget(ctx))
+			budget := proofbound.NewWorkBudget(ctx)
+			meshbool.AttachFlushFaces(ma, mb, bmA, bmB, flushPlanar(a), flushPlanar(b), budget)
 			// Caps whose operands lie on opposite sides of their plane are admitted too, whatever their outlines
 			// (agent-docs/coplanar-contact-design.md §19).
-			meshbool.AttachCapSides(bmA, bmB, capSides(a), capSides(b))
+			sidesA, sidesB = capSides(a), capSides(b)
+			meshbool.AttachCapSides(bmA, bmB, sidesA, sidesB)
 			// An unshifted Intersect also reads its seats: carrier-exact faces resting on each other, and the walls
 			// that leave their planes (agent-docs/coplanar-contact-design.md §16).
 			if op == meshbool.OpIntersect {
@@ -825,6 +828,18 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			}
 			proximityErr = meshbool.RefuseProximityWithFaceEvidence(ctx, ma, mbDecide, bmA, bmB, memo,
 				capFace, coneFace, planeBudget, faceEvidence)
+		}
+	}
+	var contact *meshbool.TouchContactError
+	if !separated && op == meshbool.OpUnion && replay == nil && fixed == nil && !hasShifts &&
+		capFace == nil && coneFace == nil && memo.HasHeldContact() &&
+		(proximityErr == nil || errors.As(proximityErr, &contact)) {
+		separated, err = separatedPrismWallContact(ctx, a, b, bmA, bmB, sidesA, sidesB)
+		if err != nil {
+			return Evaluation{}, err
+		}
+		if separated {
+			proximityErr = nil
 		}
 	}
 	if err := proximityErr; err != nil {
