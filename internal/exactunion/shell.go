@@ -75,6 +75,21 @@ func worldPoint(frame r3.Frame, x, y, z *big.Rat) proof.Xpt {
 // graph and exact levels. It does not authenticate live source producers or
 // prove shell embedding, manifoldness, or correspondence to a held body.
 func Build(ctx context.Context, op *geom.ExactOperation, prisms []Prism, frame r3.Frame) (*Candidate, error) {
+	return build(ctx, op, prisms, frame, nil)
+}
+
+// AuditCoverage compares a candidate in Build's facet order with the complete
+// boundary of the selected Sketch cells. The caller authenticates the prism
+// records and frame. The candidate must stay stable during the audit.
+func AuditCoverage(ctx context.Context, op *geom.ExactOperation, prisms []Prism, frame r3.Frame, candidate *Candidate) error {
+	if candidate == nil || len(candidate.Triangles) > 500000 || len(candidate.Vertices) > 1500000 {
+		return fmt.Errorf("%w: invalid union coverage candidate", decaderr.ErrUnsupported)
+	}
+	_, err := build(ctx, op, prisms, frame, candidate)
+	return err
+}
+
+func build(ctx context.Context, op *geom.ExactOperation, prisms []Prism, frame r3.Frame, audit *Candidate) (*Candidate, error) {
 	if ctx == nil || op == nil || len(prisms) == 0 || len(prisms) > 256 {
 		return nil, fmt.Errorf("%w: invalid exact prism scene", decaderr.ErrUnsupported)
 	}
@@ -201,6 +216,23 @@ func Build(ctx context.Context, op *geom.ExactOperation, prisms []Prism, frame r
 		}
 		edges[i] = edge{e.Start, e.End, li, ri}
 	}
+	point := func(key vertexKey) (proof.Xpt, error) {
+		p, err := graph.Point(key.point)
+		if err != nil {
+			return proof.Xpt{}, err
+		}
+		world := worldPoint(frame, exactRat(p.X), exactRat(p.Y), levels[key.level])
+		for _, n := range []*big.Int{world.X, world.Y, world.Z, world.W} {
+			if n.BitLen() > 4096 {
+				return proof.Xpt{}, fmt.Errorf("%w: shell coordinate width", decaderr.ErrUnsupported)
+			}
+		}
+		return world, nil
+	}
+	boundary := slabBoundary{prisms: prisms, levels: levels, faces: faces, edges: edges}
+	if audit != nil {
+		return nil, boundary.audit(ctx, point, audit)
+	}
 	selected := make([][]bool, len(levels)-1)
 	volume := new(big.Rat)
 	for i := range selected {
@@ -230,15 +262,9 @@ func Build(ctx context.Context, op *geom.ExactOperation, prisms []Prism, frame r
 		if v, ok := vertices[key]; ok {
 			return v, nil
 		}
-		p, err := graph.Point(id)
+		world, err := point(key)
 		if err != nil {
 			return 0, err
-		}
-		world := worldPoint(frame, exactRat(p.X), exactRat(p.Y), levels[level])
-		for _, n := range []*big.Int{world.X, world.Y, world.Z, world.W} {
-			if n.BitLen() > 4096 {
-				return 0, fmt.Errorf("%w: shell coordinate width", decaderr.ErrUnsupported)
-			}
 		}
 		idn := len(result.Vertices)
 		vertices[key] = idn
@@ -326,6 +352,9 @@ func Build(ctx context.Context, op *geom.ExactOperation, prisms []Prism, frame r
 				return nil, err
 			}
 		}
+	}
+	if err := boundary.audit(ctx, point, result); err != nil {
+		return nil, err
 	}
 	sum := new(big.Rat)
 	for i, t := range result.Triangles {
