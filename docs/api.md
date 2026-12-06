@@ -403,6 +403,14 @@ ordinary Boolean routes; two remaining cut tools may first be united. The result
 history records one call. A face made by the analytic steps names a source body's role only where it lies inside
 exactly one source face, so select other faces by geometry.
 
+If a second `Cut` still refuses contact, Decad can reconstruct the original cut from an exact, unplaced
+`SolidFromMesh` stock and two direct, co-directional, hole-free Extrudes of whole-line profiles.
+The fallback applies without `MatchingFaces` and builds an audited closed result when its exact boundary can
+be represented by a bounded held mesh. The result supports bounded volume, tessellation, `SectionOutline`,
+and mesh or faceted STEP export. Its faces and edges describe the held boundary and carry no analytic
+surface or trim identity. Mesh Boolean continuation, placement, `Refine`, and exact `Section`
+refuse this result with `ErrUnsupported`.
+
 A two-body `Union` that is still refused because a facet it touches holds an earlier rim's bound is rebuilt: every
 `Union` in its operands' history is repeated, in the recorded order and grouping, with rim splitting on
 (`decad.WithRimSplit`), and the two rebuilt operands are joined. A cylinder or cone wall holds facets that run its

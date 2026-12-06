@@ -137,6 +137,7 @@ indirect dispatches, including replay, cached results and public topology constr
 `exactcut.ResultPayload` keeps the audited boundary separate from `facetedrecord.Payload` so that later
 operations cannot treat a restated triangle as an exact source. The public face, edge, vertex and selector
 handles describe the held boundary. A held face represents the preimages of its surviving triangles.
+The builder uses each held plane group's triangle orientation to order and label the outside loop and holes.
 Assign each collapsed triangle to one held face containing its image, which is an incident edge or vertex.
 The barycentric bound also covers these images, and each face's area allowance covers every dropped triangle's
 area. Edge endpoints are held positions with bounded exact witnesses. A held edge carries no exact trim identity,

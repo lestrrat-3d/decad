@@ -223,6 +223,14 @@ func union(ctx context.Context, bodies []*Body) (*Body, error) {
 // Intersect calls is retried from the source bodies of that chain
 // (agent-docs/prism-boolean-design.md Part R); only a failure of that retry too
 // returns the refusal.
+//
+// If a second Cut still refuses contact, it can reconstruct the original cut
+// from an exact, unplaced SolidFromMesh stock and two direct co-directional
+// whole-line Extrudes. This fallback requires a supported closed result and
+// applies without MatchingFaces. The result exposes faceted topology and
+// bounded tessellation and measurements. Another Boolean, placement, Refine
+// or Body.Section requires a different supported result representation.
+//
 // Do returns ctx.Err() unchanged when ctx is canceled before the document commit.
 func Cut(target, tool *Body) *CutCommand {
 	return &CutCommand{target: target, tool: tool}

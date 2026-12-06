@@ -89,8 +89,13 @@ func (r *PreparedResult) StageBody(ctx context.Context, env topo.Env, sources So
 		return nil, fmt.Errorf("%w: nonfinite staged Cut bounds", decaderr.ErrUnsupported)
 	}
 	groups, planes := meshplane.Groups(verts, tris)
+	faceGroups := make([]facetedrecord.Group, len(planes))
+	for i, plane := range planes {
+		// The held triangle winding identifies outer loops and holes.
+		faceGroups[i].Planar = plane.Planar
+	}
 	body, err := facetedrecord.Build(ctx, env, facetedrecord.Payload{
-		Verts: verts, Tris: tris, Src: groups, Groups: make([]facetedrecord.Group, len(planes)),
+		Verts: verts, Tris: tris, Src: groups, Groups: faceGroups,
 		VertexBound: vertexBound, MeshBound: mesh.Displacement, VolSymDiff: mesh.SweptVolume,
 		AreaSlack: areaSlack, DPair: diameter, ContactAudited: true, Xform: r3.Identity(),
 	})
@@ -114,6 +119,14 @@ func (r *PreparedResult) StageBody(ctx context.Context, env topo.Env, sources So
 	held, ok := body.Payload.(facetedrecord.Payload)
 	if !ok {
 		return nil, decaderr.ErrBooleanFailed
+	}
+	// The planar grouping proved the topology of the held boundary only.
+	// Later readers still need their own proof about the rational surface.
+	for i := range held.Groups {
+		held.Groups[i].Planar = false
+	}
+	for _, face := range topobuild.Faces(body) {
+		face.HeldPlanar = false
 	}
 	body.Payload = ResultPayload{exact: r, held: held, sources: sources}
 	return body, nil

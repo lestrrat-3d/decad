@@ -450,6 +450,10 @@ plate. A face two operands share lists neither. A face of a faceted (mesh) resul
 it was cut from; where two operands' faces are adjacent and exactly coplanar, the one merged face lists the roles of
 both. Selectors such as `decad.FaceCreatedBy` match on any of these roles.
 
+The exact chained-`Cut` fallback groups its held facets by oriented plane. On each such face the outside loop
+comes first and `Loop.IsOuter` marks it. The handles describe the held topology, with `Faceted` surfaces
+and `FacetedCurve` edges. Original face roles, analytic normals, and true edge length are unavailable.
+
 ## Surfaces and curves
 
 `Face.Surface` returns a `decad.Surface` and `Edge.Curve` returns a `decad.Curve`. Both are sealed sets, so a type
