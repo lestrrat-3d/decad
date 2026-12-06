@@ -2,16 +2,19 @@ package saddlecanal
 
 import (
 	"fmt"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/r3"
 )
 
 // ProveExteriorWindow checks the support inequalities for a local collar
-// replacement. The builder must identify both source arcs as the only outer
-// boundary in the XY window and bind the held rim to those same walks.
+// replacement. The builder must prove the two wall walks with
+// ProveExteriorWallWalks and bind the held replacement to the reference rim.
 //
 // sectionError encloses both arm sections against the nominal capsule in XZ.
 // The portion of either arm section at or below hi.Z lies strictly between the
@@ -72,4 +75,91 @@ func (s ExteriorCollar) armSectionClearsSide(sign, edge, top, sectionError float
 		}
 	}
 	return false
+}
+
+// ExteriorRimChord is one edge of the original base's certified bottom rim.
+// Walk is its source section index. Bound is the two-sided source face bound
+// for the original swept wall, whose bottom rim is the chord.
+type ExteriorRimChord struct {
+	A, B  r3.Vec
+	Walk  int
+	Bound float64
+}
+
+// ProveExteriorWallWalks reads the exact portions of two outer arcs exposed in
+// the XY window. The builder supplies the complete certified rim of the
+// authenticated single-loop XY prism, including the walk index of each chord.
+// arcs names the left and right arc indices in that loop.
+func (s ExteriorCollar) ProveExteriorWallWalks(loop sectionrecord.LoopRecord, origin sectionrecord.Point2,
+	arcs [2]int, rim []ExteriorRimChord, lo, hi r3.Vec,
+) error {
+	if arcs[0] == arcs[1] || len(rim) == 0 || !proofbound.FiniteVec(lo) || !proofbound.FiniteVec(hi) {
+		return exteriorWalkRefusal()
+	}
+	for i, j := range arcs {
+		if j < 0 || j >= len(loop.Segments) {
+			return exteriorWalkRefusal()
+		}
+		arc, ok := loop.Segments[j].(sectionrecord.ArcSeg)
+		if !ok || !s.exteriorWallWalk(arc, origin, i, lo, hi) {
+			return exteriorWalkRefusal()
+		}
+	}
+	for _, chord := range rim {
+		if chord.Walk == arcs[0] || chord.Walk == arcs[1] {
+			continue
+		}
+		if chord.Walk < 0 || chord.Walk >= len(loop.Segments) || !(chord.Bound >= 0) ||
+			proofbound.IsNonFinite(chord.Bound) || !proofbound.FiniteVec(chord.A) || !proofbound.FiniteVec(chord.B) {
+			return exteriorWalkRefusal()
+		}
+		d := intervaljet.Interval{Lo: -chord.Bound, Hi: chord.Bound}
+		x := intervaljet.Point(chord.A.X).Hull(intervaljet.Point(chord.B.X)).Add(d)
+		y := intervaljet.Point(chord.A.Y).Hull(intervaljet.Point(chord.B.Y)).Add(d)
+		if x.Hi >= lo.X && x.Lo <= hi.X && y.Hi >= lo.Y && y.Lo <= hi.Y {
+			return fmt.Errorf("%w: exterior collar window reaches another source walk", decaderr.ErrUnsupported)
+		}
+	}
+	return nil
+}
+
+func (s ExteriorCollar) exteriorWallWalk(arc sectionrecord.ArcSeg, origin sectionrecord.Point2,
+	side int, lo, hi r3.Vec,
+) bool {
+	for _, p := range [4]sectionrecord.Point2{arc.Center, arc.Start, arc.End, origin} {
+		if proofbound.IsNonFinite(p.U) || proofbound.IsNonFinite(p.V) {
+			return false
+		}
+	}
+	o, radius := s.WallOrigins[side], s.WallRadii[side]
+	if !proofbound.FiniteVec(o) || !(radius > 0) || proofbound.IsNonFinite(radius) ||
+		!(lo.Y > o.Y) || arc.TStart != 0 || arc.TEnd != 1 {
+		return false
+	}
+	atJoin, other, sign, edge := arc.Start, arc.End, -1.0, lo.X
+	if side == 1 {
+		atJoin, other, sign, edge = arc.End, arc.Start, 1, hi.X
+	}
+	rat := proofarith.FloatRat
+	add := func(a, b float64) *big.Rat { return new(big.Rat).Add(rat(a), rat(b)) }
+	if add(arc.Center.U, origin.U).Cmp(rat(o.X)) != 0 ||
+		add(arc.Center.V, origin.V).Cmp(rat(o.Y)) != 0 ||
+		atJoin.U != arc.Center.U || add(atJoin.V, origin.V).Cmp(add(o.Y, radius)) != 0 {
+		return false
+	}
+	dx := new(big.Rat).Sub(rat(other.U), rat(arc.Center.U))
+	dy := new(big.Rat).Sub(rat(other.V), rat(arc.Center.V))
+	rr := new(big.Rat).Mul(rat(radius), rat(radius))
+	squared := new(big.Rat).Add(new(big.Rat).Mul(dx, dx), new(big.Rat).Mul(dy, dy))
+	if squared.Cmp(rr) != 0 || sign*float64(dx.Sign()) < 0 || atJoin == other {
+		return false
+	}
+	// This exact CCW arc is one-sided. An end in the lower half means the
+	// walk covers the whole upper quadrant. Otherwise the end's X must
+	// reach the side of the window.
+	return dy.Sign() <= 0 || sign*float64(add(other.U, origin.U).Cmp(rat(edge))) >= 0
+}
+
+func exteriorWalkRefusal() error {
+	return fmt.Errorf("%w: exterior collar cannot authenticate its two circular wall walks", decaderr.ErrUnsupported)
 }

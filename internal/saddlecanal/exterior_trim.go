@@ -115,6 +115,78 @@ func (s ExteriorCollar) clearsCaps(caps ExteriorCollarCaps) bool {
 	return minZ.Cmp(proofarith.FloatRat(caps.Bottom)) >= 0 && maxY.Cmp(proofarith.FloatRat(caps.Front)) <= 0
 }
 
+// BoundExteriorLowerContact encloses the near-tangency part of the nominal
+// pipe. A source displacement of at most delta can only make the pipe cross
+// bottom inside that part. The enclosure is a radius about the nominal base
+// foot at the lowest station. A zero result certifies strict clearance.
+func (s ExteriorCollar) BoundExteriorLowerContact(bottom, delta float64) (float64, error) {
+	if !s.admitted() || proofbound.IsNonFinite(bottom) ||
+		!(delta >= 0 && delta < s.CapsuleRadius) ||
+		s.SpineStart.X != s.WallOrigins[0].X || !(s.SpineStart.Z < s.SpineEnd.Z) {
+		return 0, exteriorLowerRefusal()
+	}
+	r := proofarith.FloatRat(s.FilletRadius)
+	offset := new(big.Rat).Add(r, proofarith.FloatRat(s.CapsuleRadius))
+	lowest := new(big.Rat).Sub(proofarith.FloatRat(s.SpineStart.Z), offset)
+	clearance := new(big.Rat).Sub(lowest, proofarith.FloatRat(bottom))
+	if clearance.Sign() < 0 {
+		return 0, exteriorLowerRefusal()
+	}
+	near := new(big.Rat).Sub(proofarith.FloatRat(delta), clearance)
+	if near.Sign() < 0 {
+		return 0, nil
+	}
+	p := intervaljet.Point
+	h := p(proofbound.RatFloatUp(near))
+	a := exteriorXZ(s.SpineStart.X, s.SpineStart.Z)
+	b := exteriorXZ(s.SpineEnd.X, s.SpineEnd.Z)
+	spine := b.sub(a)
+	length, ok := spine.norm()
+	if !ok || spine[1].Lo <= 0 {
+		return 0, exteriorLowerRefusal()
+	}
+	// At height lowest+h, the generating spine point rose at most h, and
+	// 1+nB.Z is at most h/(R+r). The first bounds the spine travel. The
+	// second bounds the direction's chord from -Z.
+	d := p(s.CapsuleRadius).Add(p(s.FilletRadius))
+	bend, ok := h.Div(d)
+	if !ok || bend.Hi >= 1 {
+		return 0, exteriorLowerRefusal()
+	}
+	normal, ok := p(2).Mul(bend).Sqrt()
+	if !ok || normal.Hi >= 1 {
+		return 0, exteriorLowerRefusal()
+	}
+	spineTravel, ok := h.Mul(length).Div(spine[1])
+	if !ok {
+		return 0, exteriorLowerRefusal()
+	}
+	xTravel := spineTravel.Add(d.Mul(normal))
+	if xTravel.Hi >= min(s.WallRadii[0], s.WallRadii[1]) {
+		return 0, exteriorLowerRefusal()
+	}
+	// Wall-foot X scales down from the centre X, and its graph height
+	// changes by no more than that horizontal travel from the meridian.
+	footTravel := p(2).Mul(xTravel).Add(h)
+	// The blended normal has length at most one before normalization.
+	// Its upwards contribution to pipe Z is therefore at least r*v*|nB.Z|.
+	v, ok := h.Div(p(s.FilletRadius).Mul(p(1).Sub(bend)))
+	bearing, bearingOK := p(1).Sub(normal).Mul(p(.5)).Sqrt()
+	if !ok || !bearingOK || bearing.Lo <= 0 {
+		return 0, exteriorLowerRefusal()
+	}
+	rowTravel := proofbound.DivUpper(p(2).Mul(p(s.FilletRadius)).Mul(v).Hi, bearing.Lo)
+	bound := proofbound.AbsSumUpper(footTravel.Hi, rowTravel, delta)
+	if proofbound.IsNonFinite(bound) {
+		return 0, exteriorLowerRefusal()
+	}
+	return bound, nil
+}
+
+func exteriorLowerRefusal() error {
+	return fmt.Errorf("%w: exterior collar lower contact has no bounded neighborhood", decaderr.ErrUnsupported)
+}
+
 func trimRefusal(part, u, v int) error {
 	return fmt.Errorf("%w: exterior collar cap crosses an undecided cell %d/%d/%d", decaderr.ErrUnsupported, part, u, v)
 }

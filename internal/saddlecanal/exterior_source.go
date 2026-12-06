@@ -84,6 +84,60 @@ func (s ExteriorCollar) PairExteriorCapsule(loop sectionrecord.LoopRecord, origi
 	return result, nil
 }
 
+// BoundExteriorPipeMotion encloses the motion of a nominal pipe point to the
+// point paired to it by source position and unit normal, before plane trims.
+// The wall graphs have exact source circles. radiusError bounds the difference
+// between the radius used by the grid and the denoted fillet radius.
+func (s ExteriorCollar) BoundExteriorPipeMotion(source ExteriorCapsuleDeparture, radiusError float64) (float64, error) {
+	if !s.admitted() || !(source.Position >= 0 && source.Normal >= 0 && source.Normal < .5) ||
+		!(radiusError >= 0 && radiusError < s.FilletRadius) || proofbound.IsNonFinite(source.Position) {
+		return 0, exteriorMotionRefusal()
+	}
+	p := intervaljet.Point
+	r := p(s.FilletRadius).Add(intervaljet.Interval{Lo: -radiusError, Hi: radiusError})
+	d := p(source.Position).Add(r.Mul(p(source.Normal))).Add(p(radiusError)).Hi
+	extent := p(s.CapsuleRadius).Add(p(s.FilletRadius)).Add(p(d)).Hi
+	x := p(s.SpineStart.X).Hull(p(s.SpineEnd.X)).Add(intervaljet.Interval{Lo: -extent, Hi: extent})
+	join := s.WallOrigins[0].X
+	ranges := [2]intervaljet.Interval{{Lo: x.Lo, Hi: min(x.Hi, join)}, {Lo: max(x.Lo, join), Hi: x.Hi}}
+	maxNX, maxStretch, maxNormalSlope := 0.0, 1.0, 0.0
+	for i, span := range ranges {
+		if span.Lo > span.Hi {
+			continue
+		}
+		offset := p(s.WallRadii[i]).Add(r)
+		nx, ok := span.Sub(p(join)).Div(offset)
+		if !ok || !nx.FiniteOrdered() || nx.Abs() >= 1 {
+			return 0, exteriorMotionRefusal()
+		}
+		ny, ok := p(1).Sub(nx.Sq()).Sqrt()
+		if !ok || ny.Lo <= 0 {
+			return 0, exteriorMotionRefusal()
+		}
+		maxNX = max(maxNX, nx.Abs())
+		maxStretch = max(maxStretch, proofbound.DivUpper(1, ny.Lo))
+		maxNormalSlope = max(maxNormalSlope, proofbound.DivUpper(1, p(offset.Lo).Mul(p(ny.Lo)).Lo))
+	}
+	// In X, the graph's lift and its normal are continuous through the
+	// tangent join. The radius change adds the derivatives at fixed X.
+	centre := proofbound.ProductUpper(maxStretch, proofbound.AbsSumUpper(d, radiusError))
+	normalXMotion := proofbound.AbsSumUpper(d,
+		proofbound.ProductUpper(maxNX, radiusError))
+	wallNormal := proofbound.ProductUpper(maxNormalSlope, normalXMotion)
+	bearing, ok := p(1).Sub(p(maxNX)).Mul(p(.5)).Sqrt()
+	if !ok || bearing.Lo <= 0 {
+		return 0, exteriorMotionRefusal()
+	}
+	// In the normal blend, nA·nB is at least -maxNX, since nB.Y is zero.
+	// Dividing by the smaller blend length bounds the normalization's motion.
+	blendedNormal := proofbound.DivUpper(max(wallNormal, source.Normal), bearing.Lo)
+	motion := proofbound.AbsSumUpper(centre, proofbound.ProductUpper(r.Hi, blendedNormal), radiusError)
+	if proofbound.IsNonFinite(motion) {
+		return 0, exteriorMotionRefusal()
+	}
+	return motion, nil
+}
+
 type exteriorPoint [2]intervaljet.Interval
 
 func exteriorXZ(x, z float64) exteriorPoint {
@@ -128,4 +182,8 @@ func (p exteriorPoint) unit() (exteriorPoint, intervaljet.Interval, bool) {
 
 func capsuleRefusal(walk int) error {
 	return fmt.Errorf("%w: exterior collar cannot pair arm section walk %d", decaderr.ErrUnsupported, walk)
+}
+
+func exteriorMotionRefusal() error {
+	return fmt.Errorf("%w: exterior collar source motion has no finite pipe enclosure", decaderr.ErrUnsupported)
 }

@@ -8672,11 +8672,34 @@ maximum angle error is bounded by the two endpoint direction errors. Include the
 the position bound when it differs from the circle's limiting point. Bound both position and
 outward normal so the offset can charge the error in the source walk and its offset direction.
 
+For source position and normal errors `δp, δn`, and radius reading error `δr`, the offset
+footprint moves by at most `d = δp + (r + δr)δn + δr`. Over both offset wall graphs,
+bound the centre lift by `1/min(nA.Y)`. At fixed X the graph height's radius derivative
+has the same bound. The graph normal changes along X by at most `1/min((R+r)nA.Y)`
+per unit distance and along the radius by at most that times `max(|nA.X|)`. These
+derivatives bound the difference across the tangent join because the normals agree there.
+In the normal blend, `nA·nB ≥ −max(|nA.X|)`, so its length is at least
+`sqrt((1−max(|nA.X|))/2)`. Divide the larger normal error by that length to bound
+the normalized direction error, then add the position and radius errors of the pipe.
+
+At an equality with the lower cap, a displacement `ε` can bring the source pipe to that
+plane only where the nominal pipe rises at most `ε` from the lowest station. The spine
+point's Z rises at most `ε`, and `1+nB.Z ≤ ε/(R+r)`. Bound its travel along the
+spine by the rise divided by the longitudinal slope. Bound the normal's chord from
+`−Z` by `sqrt(2ε/(R+r))`. These bound the X travel of the centre and its base foot.
+The blend's upward contribution is at least `r v |nB.Z|`, so the same rise bounds
+the transverse travel from the base foot. Use these bounds to enclose a source trim
+that collapses to a single nominal held station.
+
 The local replacement window spans both base cap levels and both arm cap levels in their respective
 axes. On each side of the wall join, the circular graph falls away from the join, so the wall ordinate
 at the lateral window side proves the minimum ordinate. Require it above the arm's back level.
-Prove the two arcs form the only source boundary in that chart window, and check the held base
-rim over the same interval. The arm below the upper base cap must lie strictly between the two
+Read the exact tangent point at the joined ends of the two whole circular walks. Their other
+ends must reach each lateral side along the upper quadrant or continue into the lower half
+of their circle. Require the back of the window above both circle centres to exclude their
+lower halves. Exclude every other source walk by expanding its certified swept-wall rim
+chords by the wall's displacement. Check the held base rim over the same interval.
+The arm below the upper base cap must lie strictly between the two
 lateral window sides. For signed X in either direction and any `k ≥ 0`, bound the restricted
 capsule support by `max(±Xᵢ + k(top − Zᵢ)) + (R + δ)√(1 + k²)` over its two spine endpoints.
 Use the axis direction and, when it points toward the clipped end, the direction perpendicular
