@@ -3,6 +3,7 @@ package meshbool
 import (
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/flushface"
 	"github.com/lestrrat-3d/decad/internal/proof"
@@ -27,7 +28,11 @@ import (
 // analytic operand's do (facetedrecord.CapSideRecord.KeptOutline): the outline reading gives each the radius β
 // (agent-docs/flush-contact-design.md §4.3).
 type CapSide struct {
-	Face        *topo.Face
+	Face *topo.Face
+	// Peers are the other walls in which this solid meets the same plane.
+	// They must clear the opposite operand before this face can join it.
+	Peers       []*topo.Face
+	SweptWall   bool
 	O, N        [3]*big.Rat
 	Region      *[2]r3.Vec
 	KeptOutline bool
@@ -203,6 +208,8 @@ func AttachCapSides(bmA, bmB *BoolMesh, a, b []CapSide) {
 		return
 	}
 	ff.sides = [2][]CapSide{a, b}
+	clear(ff.memo)
+	ff.sepMemo, ff.inside = nil, nil
 	for k, sides := range ff.sides {
 		for _, side := range sides {
 			if !side.KeptOutline || side.Face == nil {
@@ -254,6 +261,7 @@ func (ff *FlushFaces) separatedOwnSides() (bool, error) {
 			}
 			if sep.ok {
 				ff.plane, ff.planeReach = &ca, sep.reach
+				ff.wallPair = ca.SweptWall && cb.SweptWall
 				return true, nil
 			}
 		}
@@ -495,6 +503,12 @@ func (ff *FlushFaces) separatedSides(ia, ib int, fx, fy *flushFace) (separation,
 			return separation{}, err
 		}
 	}
+	for k, side := range [2]CapSide{ca, cb} {
+		ok, err := ff.peersClear(k, side)
+		if err != nil || !ok {
+			return separation{}, err
+		}
+	}
 	for k, idx := range [2]int{ia, ib} {
 		ok, err := ff.heldInside(k, idx)
 		if err != nil || !ok {
@@ -535,6 +549,45 @@ func (ff *FlushFaces) separatedSides(ia, ib int, fx, fy *flushFace) (separation,
 		}
 	}
 	return separation{}, nil
+}
+
+// peersClear proves that the selected wall is the only wall on its side
+// whose true or held face can meet the opposite operand.
+func (ff *FlushFaces) peersClear(k int, side CapSide) (bool, error) {
+	if len(side.Peers) == 0 {
+		return true, nil
+	}
+	region, ok := heldRegion(ff.ops[1-k])
+	if !ok {
+		return false, nil
+	}
+	op := ff.ops[k]
+	for _, peer := range side.Peers {
+		src, ok := op.srcOf(peer)
+		if !ok {
+			return false, nil
+		}
+		bound, ok := op.m.FaceBound[peer]
+		if !ok || proofbound.IsNonFinite(bound) {
+			return false, nil
+		}
+		for _, t := range op.facetsOf[src] {
+			if err := ff.budget.Step(); err != nil {
+				return false, err
+			}
+			reach := max(bound, op.bm.FacetBound[t])
+			box := op.bm.Boxes[t]
+			lo, hi := box[0], box[1]
+			outLo := func(x float64) float64 { return math.Nextafter(x-reach, math.Inf(-1)) }
+			outHi := func(x float64) float64 { return math.Nextafter(x+reach, math.Inf(1)) }
+			box[0] = r3.Vec{X: outLo(lo.X), Y: outLo(lo.Y), Z: outLo(lo.Z)}
+			box[1] = r3.Vec{X: outHi(hi.X), Y: outHi(hi.Y), Z: outHi(hi.Z)}
+			if BoxesWithin(box, region, 0) {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
 }
 
 // maxCentroidCandidates caps how many facet centroids of each face overlapCandidates tries.
@@ -662,12 +715,24 @@ func (ff *FlushFaces) readHeldInside(k, idx int) (bool, error) {
 	}
 	verts := map[int]struct{}{}
 	edges := map[[2]int]struct{}{}
-	for _, t := range op.facetsOf[src] {
-		tri := bm.Tris[t]
-		for e := range 3 {
-			a, b := tri[e], tri[(e+1)%3]
-			verts[a] = struct{}{}
-			edges[[2]int{min(a, b), max(a, b)}] = struct{}{}
+	for _, wall := range append([]*topo.Face{side.Face}, side.Peers...) {
+		s, ok := op.srcOf(wall)
+		if !ok {
+			return false, nil
+		}
+		if wall != side.Face {
+			exact, err := op.faceOnSide(ff.budget, op.head(s), side)
+			if err != nil || !exact {
+				return false, err
+			}
+		}
+		for _, t := range op.facetsOf[s] {
+			tri := bm.Tris[t]
+			for e := range 3 {
+				a, b := tri[e], tri[(e+1)%3]
+				verts[a] = struct{}{}
+				edges[[2]int{min(a, b), max(a, b)}] = struct{}{}
+			}
 		}
 	}
 	for t, tri := range bm.Tris {
@@ -685,7 +750,10 @@ func (ff *FlushFaces) readHeldInside(k, idx int) (bool, error) {
 		}
 		switch len(in) {
 		case 3:
-			return false, nil
+			peer := t < len(op.m.Source) && slices.Contains(side.Peers, op.m.Source[t])
+			if !peer {
+				return false, nil
+			}
 		case 2:
 			if _, ok := edges[[2]int{min(in[0], in[1]), max(in[0], in[1])}]; !ok {
 				return false, nil
