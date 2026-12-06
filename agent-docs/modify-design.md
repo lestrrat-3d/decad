@@ -8665,6 +8665,24 @@ number throughout the motion. Pair a point in a differing region with the bounda
 of the correspondence. Lift the resulting positional bound through the chart slope and add the held
 triangle allowance. This applies to the cap cycles as well as the swept wall charts.
 
+Pair the four whole, directed walks of a sealed perpendicular prism with the nominal capsule.
+Pair each line affinely and compare its unit normal. On each counter-clockwise arc, unwrap the
+source angles about the corresponding nominal endpoints, then interpolate between them. The
+maximum angle error is bounded by the two endpoint direction errors. Include the pinned end in
+the position bound when it differs from the circle's limiting point. Bound both position and
+outward normal so the offset can charge the error in the source walk and its offset direction.
+
+The local replacement window spans both base cap levels and both arm cap levels in their respective
+axes. On each side of the wall join, the circular graph falls away from the join, so the wall ordinate
+at the lateral window side proves the minimum ordinate. Require it above the arm's back level.
+Prove the two arcs form the only source boundary in that chart window, and check the held base
+rim over the same interval. The arm below the upper base cap must lie strictly between the two
+lateral window sides. For signed X in either direction and any `k ≥ 0`, bound the restricted
+capsule support by `max(±Xᵢ + k(top − Zᵢ)) + (R + δ)√(1 + k²)` over its two spine endpoints.
+Use the axis direction and, when it points toward the clipped end, the direction perpendicular
+to the spine. The support inequality holds for the source and the held arm by their section
+allowances.
+
 For the occupied-volume allowance, use the source tessellation for the unmodified base and the
 sampled capsule for the unmodified arm. Prove that each replacement agrees with its corresponding
 base and arm union outside the same local box. Inside the box charge its entire volume. The base
