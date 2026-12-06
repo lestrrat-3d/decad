@@ -45,7 +45,11 @@ func Capture(ctx context.Context, a, b Shell) (*Snapshot, error) {
 }
 
 func copyShell(ctx context.Context, in Shell) (Shell, error) {
-	if len(in.Triangles) > 100000 || len(in.Vertices) > 300000 {
+	return copyShellLimit(ctx, in, 100000)
+}
+
+func copyShellLimit(ctx context.Context, in Shell, triangleLimit int) (Shell, error) {
+	if len(in.Triangles) > triangleLimit || len(in.Vertices) > 3*triangleLimit {
 		return Shell{}, fmt.Errorf("%w: rational shell size limit", decaderr.ErrUnsupported)
 	}
 	out := Shell{SourceID: in.SourceID, Vertices: make([]proof.Xpt, len(in.Vertices)), Triangles: make([][3]int, len(in.Triangles))}

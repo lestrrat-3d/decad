@@ -37,7 +37,11 @@ type facet struct {
 }
 
 func prepare(ctx context.Context, shell Shell) ([]facet, error) {
-	if len(shell.Triangles) > 100000 || len(shell.Vertices) > 300000 {
+	return prepareLimit(ctx, shell, 100000)
+}
+
+func prepareLimit(ctx context.Context, shell Shell, triangleLimit int) ([]facet, error) {
+	if len(shell.Triangles) > triangleLimit || len(shell.Vertices) > 3*triangleLimit {
 		return nil, fmt.Errorf("%w: rational shell triangle limit", decaderr.ErrUnsupported)
 	}
 	for i, p := range shell.Vertices {
