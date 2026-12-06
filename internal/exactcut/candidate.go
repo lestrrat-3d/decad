@@ -6,6 +6,7 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/sketch/geom"
 )
@@ -115,7 +116,61 @@ func BuildCandidate(ctx context.Context, op *geom.ExactOperation, snapshot *Snap
 	if err := auditCandidateEdges(ctx, result.Triangles); err != nil {
 		return nil, err
 	}
+	if err := auditCandidateSources(ctx, shells, result); err != nil {
+		return nil, err
+	}
 	return result, ctx.Err()
+}
+
+// auditCandidateSources checks each emitted facet against its captured source
+// triangle. Cell coverage, source authentication, and shell validity are
+// separate gates.
+func auditCandidateSources(ctx context.Context, shells [2]Shell, candidate *Candidate) error {
+	if len(candidate.Sources) != len(candidate.Triangles) {
+		return fmt.Errorf("%w: missing Cut facet source", decaderr.ErrUnsupported)
+	}
+	for i, source := range candidate.Sources {
+		if i%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+		if source.Side < 0 || source.Side >= len(shells) || source.Cell < -1 {
+			return fmt.Errorf("%w: invalid Cut facet source", decaderr.ErrUnsupported)
+		}
+		shell := shells[source.Side]
+		if source.Triangle < 0 || source.Triangle >= len(shell.Triangles) {
+			return fmt.Errorf("%w: invalid Cut source triangle", decaderr.ErrUnsupported)
+		}
+		var original [3]proof.Xpt
+		for j, id := range shell.Triangles[source.Triangle] {
+			if id < 0 || id >= len(shell.Vertices) {
+				return fmt.Errorf("%w: invalid source vertex", decaderr.ErrUnsupported)
+			}
+			original[j] = shell.Vertices[id]
+		}
+		normal := proof.Xcross(proof.Xsub(original[1], original[0]), proof.Xsub(original[2], original[0]))
+		var points [3]proof.Xpt
+		for j, id := range candidate.Triangles[i] {
+			if id < 0 || id >= len(candidate.Vertices) {
+				return fmt.Errorf("%w: invalid Cut vertex", decaderr.ErrUnsupported)
+			}
+			points[j] = candidate.Vertices[id]
+			if proof.XdotDiffSign(normal, points[j], original[0]) != 0 ||
+				!meshbool.PointOnTri(points[j], original, normal) {
+				return fmt.Errorf("%w: Cut facet outside source triangle", decaderr.ErrUnsupported)
+			}
+		}
+		oriented := proof.Xcross(proof.Xsub(points[1], points[0]), proof.Xsub(points[2], points[0]))
+		want := 1
+		if source.Side == 1 {
+			want = -1
+		}
+		if proof.XdotSign(normal, oriented) != want {
+			return fmt.Errorf("%w: Cut facet source orientation", decaderr.ErrUnsupported)
+		}
+	}
+	return ctx.Err()
 }
 
 func cutCellKeep(ctx context.Context, classifier *PointClassifier, side int, triangle [3]proof.Xpt) (bool, error) {
