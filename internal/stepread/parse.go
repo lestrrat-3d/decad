@@ -96,8 +96,17 @@ func Parse(data []byte) (*Model, error) {
 	}
 
 	model := &Model{Entities: make(map[int]Entity, len(entities))}
+	var slots, parts int
+	for _, entity := range entities {
+		slots += listSlots(entity.Parameters)
+		parts += len(entity.Components)
+		for _, component := range entity.Components {
+			slots += listSlots(component.Parameters)
+		}
+	}
+	storage := modelStorage{values: make(List, slots), parts: make([]Part, parts)}
 	for _, src := range entities {
-		entity, err := convertEntity(src)
+		entity, err := storage.entity(src)
 		if err != nil {
 			return nil, fmt.Errorf("%w: entity #%d: %w", ErrMalformed, src.ID, err)
 		}
@@ -106,32 +115,67 @@ func Parse(data []byte) (*Model, error) {
 	return model, nil
 }
 
-func convertEntity(src step.Entity) (Entity, error) {
+// modelStorage gives each retained list and part group a disjoint slice.
+type modelStorage struct {
+	values List
+	parts  []Part
+}
+
+func listSlots(values []step.Value) int {
+	slots := len(values)
+	for _, value := range values {
+		slots += nestedSlots(value)
+	}
+	return slots
+}
+
+func nestedSlots(value step.Value) int {
+	switch v := value.(type) {
+	case step.List:
+		return listSlots(v)
+	case step.Typed:
+		return 1 + nestedSlots(v.Value)
+	default:
+		return 0
+	}
+}
+
+func (p *modelStorage) take(n int) List {
+	out := p.values[:n:n]
+	p.values = p.values[n:]
+	return out
+}
+
+func (p *modelStorage) entity(src step.Entity) (Entity, error) {
 	if src.ID > math.MaxInt {
 		return Entity{}, errors.New("instance ID exceeds int range")
 	}
-	params, err := convertList(src.Parameters)
+	params, err := p.list(src.Parameters)
 	if err != nil {
 		return Entity{}, err
 	}
 	entity := Entity{ID: int(src.ID), Name: src.Name, Params: params}
-	for _, component := range src.Components {
-		params, err := convertList(component.Parameters)
+	if n := len(src.Components); n > 0 {
+		entity.Parts = p.parts[:n:n]
+		p.parts = p.parts[n:]
+	}
+	for i, component := range src.Components {
+		params, err := p.list(component.Parameters)
 		if err != nil {
 			return Entity{}, err
 		}
-		entity.Parts = append(entity.Parts, Part{Name: component.Name, Params: params})
+		entity.Parts[i] = Part{Name: component.Name, Params: params}
 	}
 	return entity, nil
 }
 
-func convertList(src []step.Value) (List, error) {
+func (p *modelStorage) list(src []step.Value) (List, error) {
 	if len(src) == 0 {
 		return nil, nil
 	}
-	out := make(List, len(src))
+	out := p.take(len(src))
 	for i, value := range src {
-		converted, err := convertValue(value)
+		converted, err := p.value(value)
 		if err != nil {
 			return nil, err
 		}
@@ -140,7 +184,7 @@ func convertList(src []step.Value) (List, error) {
 	return out, nil
 }
 
-func convertValue(value step.Value) (Value, error) {
+func (p *modelStorage) value(value step.Value) (Value, error) {
 	switch v := value.(type) {
 	case step.Reference:
 		if v > math.MaxInt {
@@ -156,13 +200,15 @@ func convertValue(value step.Value) (Value, error) {
 	case step.Enumeration:
 		return Enum(v), nil
 	case step.List:
-		return convertList(v)
+		return p.list(v)
 	case step.Typed:
-		param, err := convertValue(v.Value)
+		param, err := p.value(v.Value)
 		if err != nil {
 			return nil, err
 		}
-		return Typed{Name: v.Type, Values: List{param}}, nil
+		params := p.take(1)
+		params[0] = param
+		return Typed{Name: v.Type, Values: params}, nil
 	case step.Null:
 		return Null{}, nil
 	case step.Omitted:
