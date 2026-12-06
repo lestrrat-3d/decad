@@ -105,7 +105,7 @@ func completeExteriorSelection(body *topo.Body, selected []*topo.Edge, operands 
 			return false
 		}
 		a, b := edge.Faces[0], edge.Faces[1]
-		if !(isBase(a) && isSide(b, 1-base) || isBase(b) && isSide(a, 1-base)) {
+		if (!isBase(a) || !isSide(b, 1-base)) && (!isBase(b) || !isSide(a, 1-base)) {
 			return false
 		}
 	}
