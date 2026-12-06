@@ -17,7 +17,8 @@ import (
 // CaptureChained replays two direct prism sources, builds their exact union,
 // and compares both captured Cut shells with a fresh derivation. The caller
 // authenticates the real producer history and live operands before and after
-// this call. This snapshot does not certify the union shell or Cut result.
+// this call. This snapshot does not certify the union's occupied set or the
+// Cut result.
 func CaptureChained(ctx context.Context, op *geom.ExactOperation, stock, first, second *topo.Body) (*exactcut.Snapshot, error) {
 	if ctx == nil || op == nil || stock == nil || first == nil || second == nil {
 		return nil, fmt.Errorf("%w: invalid chained source", decaderr.ErrUnsupported)
@@ -58,6 +59,11 @@ func CaptureChained(ctx context.Context, op *geom.ExactOperation, stock, first, 
 	union, err := Build(ctx, op, prisms, frame)
 	if err != nil {
 		return nil, err
+	}
+	if err := exactcut.AuditCandidateShell(ctx, &exactcut.Candidate{
+		Vertices: union.Vertices, Triangles: union.Triangles,
+	}); err != nil {
+		return nil, fmt.Errorf("exact union shell: %w", err)
 	}
 	b := exactcut.Shell{SourceID: 2, Vertices: union.Vertices, Triangles: union.Triangles}
 	snapshot, err := exactcut.Capture(ctx, a, b)
