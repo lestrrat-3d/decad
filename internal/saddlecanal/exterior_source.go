@@ -81,7 +81,14 @@ func (s ExteriorCollar) PairExteriorCapsule(loop sectionrecord.LoopRecord, origi
 		}
 		result.Position, result.Normal = max(result.Position, position), max(result.Normal, normal)
 	}
-	return result, nil
+	trim, err := s.exteriorJoinTrims(loop)
+	if err != nil {
+		return ExteriorCapsuleDeparture{}, err
+	}
+	return ExteriorCapsuleDeparture{
+		Position: proofbound.AbsSumUpper(result.Position, trim.Position),
+		Normal:   proofbound.AbsSumUpper(result.Normal, trim.Normal),
+	}, nil
 }
 
 // BoundExteriorPipeMotion encloses the motion of a nominal pipe point to the

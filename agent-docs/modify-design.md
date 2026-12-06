@@ -8701,6 +8701,19 @@ maximum angle error is bounded by the two endpoint direction errors. Include the
 the position bound when it differs from the circle's limiting point. Bound both position and
 outward normal so the offset can charge the error in the source walk and its offset direction.
 
+At a clockwise join require the line and the actual circle to contain the same recorded pin.
+Use the line heading away from the pin and its outward normal as chart axes. The circle
+centre is `(−k, −h)` with `k,h > 0`, decided by exact dot products. With exact radius
+`R`, `k²+h²=R²`. The outside offset meets the line offset at
+`x=k(sqrt(1+2r/(R+h))−1)`. The factorization proves `0 < x < rk/R`, between the start
+of the trimmed line and the arc's offset endpoint. The other root lies behind the line.
+Require `h² ≥ R²/2` to bound the arc slope by one in that interval. Enclose the trimmed
+line length and the arc chord, and include their point and normal motion in the corresponding
+source walks. The trimmed pipe arcs share a rolling-ball centre at the miter. Its spherical
+sector connects the two limiting arm normals and contributes to the source area allowance.
+Refuse a clockwise join whose circle misses the pin or whose miter bounds reach too far
+along either incident walk.
+
 For source position and normal errors `δp, δn`, and radius reading error `δr`, the offset
 footprint moves by at most `d = δp + (r + δr)δn + δr`. Over both offset wall graphs,
 bound the centre lift by `1/min(nA.Y)`. At fixed X the graph height's radius derivative

@@ -3,6 +3,8 @@ package brepmodify
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -36,11 +38,13 @@ type exteriorSources struct {
 func readExteriorSources(ctx context.Context, body *topo.Body, edges []*topo.Edge,
 	record *facetedrecord.PrismUnionFilletRecord,
 ) (exteriorSources, bool, error) {
-	if len(edges) < 2 || len(edges) > 128 {
+	// The upper cap cuts both straight arm spans, and the selected walk
+	// connects them across the near semicircle.
+	if len(edges) < 3 || len(edges) > 128 {
 		return exteriorSources{}, false, nil
 	}
-	a, aOK := exteriorPrism(record.First)
-	b, bOK := exteriorPrism(record.Second)
+	a, aOK := record.First.Payload.(prismrecord.Payload)
+	b, bOK := record.Second.Payload.(prismrecord.Payload)
 	if !aOK || !bOK {
 		return exteriorSources{}, false, nil
 	}
@@ -51,6 +55,10 @@ func readExteriorSources(ctx context.Context, body *topo.Body, edges []*topo.Edg
 	}
 	if a.Frame.V() != (r3.Vec{Y: 1}) || b.Frame.V() != (r3.Vec{Z: 1}) ||
 		len(b.Profile.Outer.Segments) != 4 {
+		return exteriorSources{}, false, nil
+	}
+	if !completeExteriorSelection(body, edges, operands, baseSide) ||
+		!exactExteriorPrism(a) || !exactExteriorPrism(b) {
 		return exteriorSources{}, false, nil
 	}
 	base, baseOK := readExteriorOperand(operands[baseSide], a, baseSide)
@@ -80,18 +88,46 @@ func readExteriorSources(ctx context.Context, body *topo.Body, edges []*topo.Edg
 	return s, true, nil
 }
 
-func exteriorPrism(body *topo.Body) (prismrecord.Payload, bool) {
-	p, ok := body.Payload.(prismrecord.Payload)
-	if !ok || p.Xform != r3.Identity() || p.Frame.U() != (r3.Vec{X: 1}) ||
+// completeExteriorSelection checks the retained tags and source identities
+// before replay or allocation. Each seam edge is inspected from the base side.
+func completeExteriorSelection(body *topo.Body, selected []*topo.Edge, operands [2]*topo.Body, base int) bool {
+	isSide := func(f *topo.Face, operand int) bool {
+		r := f.Source
+		return r != nil && !r.Blend && r.Operand == operand && r.Producer == operands[operand].Origin.Producer &&
+			slices.ContainsFunc(f.Origins, func(ref provenance.Ref) bool { return strings.HasPrefix(ref.Role, "side(0,") })
+	}
+	for _, lump := range body.Lumps {
+		for _, shell := range lump.Shells {
+			for _, f := range shell.Faces {
+				if _, cylinder := f.Surface.(surfacegeom.Cylinder); !cylinder || !isSide(f, base) {
+					continue
+				}
+				for _, loop := range f.Loops {
+					for _, use := range loop.CoEdges {
+						for _, neighbor := range use.Edge.Faces {
+							if isSide(neighbor, 1-base) && !slices.Contains(selected, use.Edge) {
+								return false
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	return true
+}
+
+func exactExteriorPrism(p prismrecord.Payload) bool {
+	if p.Xform != r3.Identity() || p.Frame.U() != (r3.Vec{X: 1}) ||
 		p.SectionDelta != 0 || p.Z0Delta != 0 || p.Z1Delta != 0 ||
 		len(p.Profile.Holes) != 0 || !(p.Z0 < p.Z1) {
-		return prismrecord.Payload{}, false
+		return false
 	}
 	z0, z1 := p.DenotedZ0(), p.DenotedZ1()
 	if z0 == nil || z1 == nil || z0.Cmp(proofarith.FloatRat(p.Z0)) != 0 || z1.Cmp(proofarith.FloatRat(p.Z1)) != 0 {
-		return prismrecord.Payload{}, false
+		return false
 	}
-	return p, true
+	return true
 }
 
 func readExteriorOperand(body *topo.Body, p prismrecord.Payload, side int) (exteriorOperand, bool) {
