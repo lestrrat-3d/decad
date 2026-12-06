@@ -314,7 +314,7 @@ Internal packages:
 - `stackedunion/`: Builds A1 stacked Union slabs
 - `stepasm/`: A STEP file's single-level product structure into names
 - `stepbrep/`: STEP solid and surface-model B-reps into a welded triangle mesh at a caller chord
-- `stepread/`: ISO 10303-21 file syntax into entity numbers
+- `stepread/`: Adapts STEP DATA records to Decad entities
 - `subd/`: Subdivides polygon cages into Catmull-Clark surfaces
 - `surfacegroup/`: Groups connected surface elements by topology.
 - `tessdispatch/`: Routes a body to the tessellator of its payload

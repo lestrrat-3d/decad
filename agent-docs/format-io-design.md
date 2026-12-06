@@ -8,8 +8,8 @@ numbers; cite a `§` number as "Part name §N". STEP export has its own document
 `ReadSTEP` reads supported planar, cylindrical, conical, spherical and toroidal solids and shell-based surface models into a
 `MeshBody`. It is the import counterpart of `export.STEP`'s faceted arm and of the analytic faces I12, I15, I17 and I18 name
 (`agent-docs/step-export-design.md`), and adds no geometry kernel. Three plain-data packages
-do the work: `internal/stepread` parses the file's syntax, `internal/stepbrep` reads its B-rep and `internal/polytri` cuts
-a planar polygon with holes into triangles.
+do the work: `internal/stepread` adapts the STEP library's DATA records, `internal/stepbrep` reads their B-rep, and
+`internal/polytri` cuts a planar polygon with holes into triangles.
 
 ### 1. Contract
 
@@ -19,7 +19,7 @@ func ReadSTEP(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 
 | Decision | Rule |
 |---|---|
-| I1 | The file is ISO 10303-21 (Part 21): the first `DATA;` section is read, the header and comments are skipped, and an instance may be complex, a run of `NAME(...)` groups in parentheses. A file that is not well-formed is `ErrMalformedMesh`. A value nested deeper than `stepread.MaxDepth` (256) levels is not well-formed: an entity's or complex part's parameter list is level 0, and each nested list and each typed value's parameter list adds one. |
+| I1 | The STEP library reads the first unnamed ISO 10303-21 `DATA` section. The exchange header may be omitted or incomplete. Comments and physical line delimiters are skipped. An instance may be complex, a run of `NAME(...)` groups in parentheses. Decad checks references and decodes string escapes when it reads the associated CAD fields. Invalid DATA syntax is `ErrMalformedMesh`. An entity's or complex part's parameter list is level 0. Each nested list or typed parameter adds one level, up to `stepread.MaxDepth` (256). |
 | I2 | Every `MANIFOLD_SOLID_BREP`, `FACETED_BREP` (I2a), `BREP_WITH_VOIDS` and `SHELL_BASED_SURFACE_MODEL` is read. Each closed shell, and each void shell inside an `ORIENTED_CLOSED_SHELL`, gives its faces. A file with none is `ErrMalformedMesh`. |
 | I2a | A `FACETED_BREP` names one nonempty `CLOSED_SHELL` of planar `FACE_SURFACE` faces. Each bound names a `POLY_LOOP` of at least three points. A violation is `ErrMalformedMesh`. Each bound charges its point count minus two to the shared triangle allowance before its points are walked, including in the topology reader. Triangulation, winding, vertex welding and face labels use the same rules as the other solid items. SA0 reads a single product with a `FACETED_BREP_SHAPE_REPRESENTATION`. |
 | I3 | A face is an `ADVANCED_FACE` or `FACE_SURFACE` on a `PLANE`, bounded by `FACE_OUTER_BOUND` and `FACE_BOUND` loops of `EDGE_LOOP` of `ORIENTED_EDGE` or of `POLY_LOOP`. A loop's vertices are those of its oriented edges' starts, taken backwards where the edge is `.F.`. A `VERTEX_LOOP` bound is read only as a whole sphere's (I18); on any other face it is `ErrUnsupported`, since it is valid STEP the reader does not read. |

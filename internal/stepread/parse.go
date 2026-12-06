@@ -1,13 +1,14 @@
-// Package stepread reads the entity graph of an ISO 10303-21 (STEP physical
-// file) into plain values (agent-docs/format-io-design.md). It knows the
-// syntax and nothing of any application protocol.
+// Package stepread adapts the STEP library's Part 21 values to Decad's
+// entity graph. Application protocol interpretation lives in the callers.
 package stepread
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
-	"strconv"
-	"strings"
+	"math"
+
+	"github.com/lestrrat-3d/step"
 )
 
 // ErrMalformed marks input that is not a well-formed STEP file.
@@ -26,7 +27,7 @@ type Value interface{ value() }
 // Ref is a reference to the entity #N.
 type Ref int
 
-// String is a quoted string, its ” escape resolved.
+// String is a quoted string with doubled quotes resolved and directives retained.
 type String string
 
 // Number is an integer or a real.
@@ -79,270 +80,94 @@ type Model struct {
 	Entities map[int]Entity
 }
 
-// Parse reads a STEP file. It reads the first DATA section and ignores the
-// header; comments are skipped.
+// Parse reads the first DATA section with the caller's existing byte bound.
+// Each entity and parameter takes at least one input byte.
 func Parse(data []byte) (*Model, error) {
-	p := &parser{src: string(data)}
-	start := strings.Index(p.src, "DATA;")
-	if start < 0 {
-		return nil, fmt.Errorf("%w: no DATA section", ErrMalformed)
+	entities, err := step.ReadDataWithLimits(bytes.NewReader(data), step.ReadLimits{
+		MaxBytes: int64(len(data)), MaxEntities: len(data), MaxValues: len(data),
+	})
+	if err != nil {
+		// The limits derived from input length cannot be exceeded. The
+		// remaining read limit is the library's aggregate nesting limit.
+		if errors.Is(err, step.ErrReadLimit) {
+			return nil, fmt.Errorf("%w: aggregate nesting exceeds %d levels: %w", ErrMalformed, MaxDepth, err)
+		}
+		return nil, fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
-	p.pos = start + len("DATA;")
-	model := &Model{Entities: map[int]Entity{}}
-	for {
-		p.skip()
-		if p.eof() {
-			return nil, fmt.Errorf("%w: the DATA section is not closed by ENDSEC", ErrMalformed)
-		}
-		if strings.HasPrefix(p.src[p.pos:], "ENDSEC") {
-			return model, nil
-		}
-		e, err := p.entity()
+
+	model := &Model{Entities: make(map[int]Entity, len(entities))}
+	for _, src := range entities {
+		entity, err := convertEntity(src)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: entity #%d: %w", ErrMalformed, src.ID, err)
 		}
-		if _, dup := model.Entities[e.ID]; dup {
-			return nil, fmt.Errorf("%w: entity #%d is defined twice", ErrMalformed, e.ID)
-		}
-		model.Entities[e.ID] = e
+		model.Entities[entity.ID] = entity
 	}
+	return model, nil
 }
 
-type parser struct {
-	src string
-	pos int
-}
-
-func (p *parser) eof() bool { return p.pos >= len(p.src) }
-
-// skip passes white space and /* comments */.
-func (p *parser) skip() {
-	for !p.eof() {
-		switch c := p.src[p.pos]; {
-		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
-			p.pos++
-		case c == '/' && strings.HasPrefix(p.src[p.pos:], "/*"):
-			end := strings.Index(p.src[p.pos+2:], "*/")
-			if end < 0 {
-				p.pos = len(p.src)
-				return
-			}
-			p.pos += end + 4
-		default:
-			return
-		}
+func convertEntity(src step.Entity) (Entity, error) {
+	if src.ID > math.MaxInt {
+		return Entity{}, errors.New("instance ID exceeds int range")
 	}
-}
-
-func (p *parser) fail(format string, args ...any) error {
-	return fmt.Errorf("%w: at byte %d: %s", ErrMalformed, p.pos, fmt.Sprintf(format, args...))
-}
-
-func (p *parser) expect(c byte) error {
-	p.skip()
-	if p.eof() || p.src[p.pos] != c {
-		return p.fail("expected %q", c)
-	}
-	p.pos++
-	return nil
-}
-
-func (p *parser) entity() (Entity, error) {
-	p.skip()
-	if p.eof() || p.src[p.pos] != '#' {
-		return Entity{}, p.fail("expected an entity number")
-	}
-	p.pos++
-	id, err := p.integer()
+	params, err := convertList(src.Parameters)
 	if err != nil {
 		return Entity{}, err
 	}
-	if err := p.expect('='); err != nil {
-		return Entity{}, err
-	}
-	p.skip()
-	e := Entity{ID: id}
-	if !p.eof() && p.src[p.pos] == '(' {
-		// A complex instance: a run of NAME(params) groups.
-		p.pos++
-		for {
-			p.skip()
-			if !p.eof() && p.src[p.pos] == ')' {
-				p.pos++
-				break
-			}
-			name := p.keyword()
-			if name == "" {
-				return Entity{}, p.fail("expected an entity name")
-			}
-			params, err := p.paramList(0)
-			if err != nil {
-				return Entity{}, err
-			}
-			e.Parts = append(e.Parts, Part{Name: name, Params: params})
-		}
-	} else {
-		e.Name = p.keyword()
-		if e.Name == "" {
-			return Entity{}, p.fail("expected an entity name")
-		}
-		if e.Params, err = p.paramList(0); err != nil {
+	entity := Entity{ID: int(src.ID), Name: src.Name, Params: params}
+	for _, component := range src.Components {
+		params, err := convertList(component.Parameters)
+		if err != nil {
 			return Entity{}, err
 		}
+		entity.Parts = append(entity.Parts, Part{Name: component.Name, Params: params})
 	}
-	if err := p.expect(';'); err != nil {
-		return Entity{}, err
-	}
-	return e, nil
+	return entity, nil
 }
 
-func (p *parser) keyword() string {
-	p.skip()
-	start := p.pos
-	for !p.eof() {
-		c := p.src[p.pos]
-		if c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '-' {
-			p.pos++
-			continue
-		}
-		break
+func convertList(src []step.Value) (List, error) {
+	if len(src) == 0 {
+		return nil, nil
 	}
-	return strings.ToUpper(p.src[start:p.pos])
-}
-
-func (p *parser) integer() (int, error) {
-	start := p.pos
-	for !p.eof() && p.src[p.pos] >= '0' && p.src[p.pos] <= '9' {
-		p.pos++
-	}
-	n, err := strconv.Atoi(p.src[start:p.pos])
-	if err != nil {
-		return 0, p.fail("expected an integer")
-	}
-	return n, nil
-}
-
-// paramList reads "(" value {"," value} ")" at nesting level depth
-// (MaxDepth).
-func (p *parser) paramList(depth int) (List, error) {
-	if depth > MaxDepth {
-		return nil, p.fail("aggregate nesting exceeds %d levels", MaxDepth)
-	}
-	if err := p.expect('('); err != nil {
-		return nil, err
-	}
-	var out List
-	p.skip()
-	if !p.eof() && p.src[p.pos] == ')' {
-		p.pos++
-		return out, nil
-	}
-	for {
-		v, err := p.parseValue(depth)
+	out := make(List, len(src))
+	for i, value := range src {
+		converted, err := convertValue(value)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, v)
-		p.skip()
-		if p.eof() {
-			return nil, p.fail("unterminated list")
-		}
-		switch p.src[p.pos] {
-		case ',':
-			p.pos++
-		case ')':
-			p.pos++
-			return out, nil
-		default:
-			return nil, p.fail("expected ',' or ')'")
-		}
+		out[i] = converted
 	}
+	return out, nil
 }
 
-// parseValue reads one value of a list at nesting level depth.
-func (p *parser) parseValue(depth int) (Value, error) {
-	p.skip()
-	if p.eof() {
-		return nil, p.fail("a value was expected")
-	}
-	switch c := p.src[p.pos]; {
-	case c == '#':
-		p.pos++
-		n, err := p.integer()
-		return Ref(n), err
-	case c == '\'':
-		return p.str()
-	case c == '$':
-		p.pos++
+func convertValue(value step.Value) (Value, error) {
+	switch v := value.(type) {
+	case step.Reference:
+		if v > math.MaxInt {
+			return nil, fmt.Errorf("reference #%d exceeds int range", v)
+		}
+		return Ref(v), nil
+	case step.RawString:
+		return String(v), nil
+	case step.Integer:
+		return Number(v), nil
+	case step.Real:
+		return Number(v), nil
+	case step.Enumeration:
+		return Enum(v), nil
+	case step.List:
+		return convertList(v)
+	case step.Typed:
+		param, err := convertValue(v.Value)
+		if err != nil {
+			return nil, err
+		}
+		return Typed{Name: v.Type, Values: List{param}}, nil
+	case step.Null:
 		return Null{}, nil
-	case c == '*':
-		p.pos++
+	case step.Omitted:
 		return Omitted{}, nil
-	case c == '(':
-		return p.paramList(depth + 1)
-	case c == '.':
-		p.pos++
-		start := p.pos
-		for !p.eof() && p.src[p.pos] != '.' {
-			p.pos++
-		}
-		if p.eof() {
-			return nil, p.fail("unterminated enumeration")
-		}
-		name := p.src[start:p.pos]
-		p.pos++
-		return Enum(strings.ToUpper(name)), nil
-	case c == '-' || c == '+' || c >= '0' && c <= '9':
-		return p.number()
-	case c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z':
-		name := p.keyword()
-		params, err := p.paramList(depth + 1)
-		return Typed{Name: name, Values: params}, err
 	default:
-		return nil, p.fail("unexpected %q", c)
+		return nil, fmt.Errorf("unsupported parameter type %T", value)
 	}
-}
-
-func (p *parser) str() (Value, error) {
-	p.pos++ // the opening quote
-	var sb strings.Builder
-	for !p.eof() {
-		c := p.src[p.pos]
-		if c == '\'' {
-			if p.pos+1 < len(p.src) && p.src[p.pos+1] == '\'' {
-				sb.WriteByte('\'')
-				p.pos += 2
-				continue
-			}
-			p.pos++
-			return String(sb.String()), nil
-		}
-		sb.WriteByte(c)
-		p.pos++
-	}
-	return nil, p.fail("unterminated string")
-}
-
-func (p *parser) number() (Value, error) {
-	start := p.pos
-	if p.src[p.pos] == '-' || p.src[p.pos] == '+' {
-		p.pos++
-	}
-	for !p.eof() {
-		c := p.src[p.pos]
-		if c >= '0' && c <= '9' || c == '.' || c == 'E' || c == 'e' {
-			p.pos++
-			continue
-		}
-		if (c == '-' || c == '+') && p.pos > start && (p.src[p.pos-1] == 'E' || p.src[p.pos-1] == 'e') {
-			p.pos++
-			continue
-		}
-		break
-	}
-	f, err := strconv.ParseFloat(p.src[start:p.pos], 64)
-	if err != nil {
-		return nil, p.fail("%q is not a number", p.src[start:p.pos])
-	}
-	return Number(f), nil
 }
