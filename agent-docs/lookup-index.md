@@ -36,6 +36,8 @@ SplitCommand, TangentChain, TrimCommand, Union, Upstream
 Internal packages:
 - `boolupstream/`: Attributes an analytic Boolean result's planar faces to the one operand face exact plane identity proves each lies inside
 - `capplane/`: Reads a `CapRecord` plane
+- `exactcut/`: Builds and audits rational Cut boundaries
+- `exactunion/`: Reconstructs exact prism sources
 - `facemerge/`: Relabels a mesh Boolean result's source groups so adjacent exactly coplanar same-facing faces of the two operands become one face
 - `flushface/`: Decides whether two coplanar held outlines keep their arrangement under their vertex bounds
 - `occupancyleaf/`: Reads a Boolean operand payload

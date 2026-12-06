@@ -358,10 +358,23 @@ func performBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body, 
 		return nil, fmt.Errorf(`%w: a boolean needs two distinct bodies`, ErrDegenerate)
 	}
 	build, err := buildBoolean(ctx, d, op, a, b, cfg)
-	if err != nil {
+	if err == nil {
+		return commitBoolean(d, op, a, b, build)
+	}
+	if op != meshbool.OpCut {
 		return nil, err
 	}
-	return commitBoolean(d, op, a, b, build)
+	stage, stageErr := stageExactCutRefusal(ctx, d, a, b, cfg, err)
+	if stageErr != nil {
+		return nil, stageErr
+	}
+	if stage.body == nil {
+		return nil, err
+	}
+	if err := commitExactCutStage(ctx, d, stage); err != nil {
+		return nil, err
+	}
+	return stage.body, nil
 }
 
 // booleanRoute names the way buildBoolean produced its result, which decides

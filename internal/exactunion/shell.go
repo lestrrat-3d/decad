@@ -179,13 +179,13 @@ func build(ctx context.Context, op *geom.ExactOperation, prisms []Prism, frame r
 			continue
 		}
 		var cycles [][]exactcut.PlanePoint
-		for k := 0; k < info.Cycles; k++ {
+		for k := range info.Cycles {
 			cycle, err := walks.Boundary(id, k)
 			if err != nil {
 				return nil, err
 			}
 			var points []exactcut.PlanePoint
-			for j := 0; j < cycle.Edges; j++ {
+			for j := range cycle.Edges {
 				a, _, err := walks.BoundaryEdge(id, k, j)
 				if err != nil {
 					return nil, err

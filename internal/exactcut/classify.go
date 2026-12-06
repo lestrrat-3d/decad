@@ -24,11 +24,11 @@ func NewPointClassifier(ctx context.Context, shell Shell) (*PointClassifier, err
 	if ctx == nil {
 		return nil, fmt.Errorf("%w: nil context", decaderr.ErrUnsupported)
 	}
-	copy, err := copyShell(ctx, shell)
+	copied, err := copyShell(ctx, shell)
 	if err != nil {
 		return nil, err
 	}
-	facets, err := prepare(ctx, copy)
+	facets, err := prepare(ctx, copied)
 	if err != nil {
 		return nil, err
 	}

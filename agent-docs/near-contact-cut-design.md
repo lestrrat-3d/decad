@@ -2,12 +2,10 @@
 
 ## Status and dependency
 
-This design is unimplemented. It adds a fallback to a refused chained `Cut`; it does not change a successful
-ordinary Boolean. It depends on the unimplemented exact-position union design at commit
-`f9555e9f3d39f40cf68124887f05b9954d081cd5`, `agent-docs/exact-position-union-design.md`, including its source
-authentication, Sketch graph, exact shell, reader inventory and publication contracts. Land that design and the
-required implementation before enabling this route. This document narrows the union's input class and specifies
-the subsequent Cut. A scratch graph, a distance residual, or a passing held-mesh audit is not that dependency.
+The public `Cut` tries this fallback after an unsupported contact refusal. It uses the authenticated source,
+sealed Sketch graph and exact shell contracts in [the exact-position union design](exact-position-union-design.md)
+to build a private two-prism union. This document specifies the result of cutting that union from the original
+stock. The public many-body Union route has separate publication and reader requirements.
 
 The module boundary gate in `module-boundary.md` applies to this design and every implementation PR. Geometry,
 not a consumer name or a near-contact threshold, selects the route.
@@ -39,7 +37,7 @@ may yield non-dyadic rationals. Compare the complete multiset of directed source
 their IDs and closures, with the sealed Sketch snapshot by rational equality. Reject missing, extra, reversed,
 changed or unaccounted edges and any unknown displacement. Repeat live-input and source-revision checks at commit.
 
-Sketch owns a rational line-scene API, not yet implemented, independently designed and reviewed in Sketch. It
+Sketch owns the rational line-scene API, independently designed and reviewed in Sketch. It
 copies canonical numerator and positive denominator values and directed source IDs into an immutable snapshot.
 Its sealed graph binds IDs to that snapshot and supplies complete intersection and overlap subdivision, oriented
 incidences with multiplicity, cyclic vertex order, face walks, adjacency, exterior and per-source membership.
@@ -48,15 +46,12 @@ membership and exact slab levels, never mints the seal or rebuilds a rounded sce
 bytes refuse. The independent review covers ownership, size limits, cancellation and the consumer's exact source
 comparison. The existing Sketch rational snapshot alone does not provide the arrangement certificate.
 
-The exact Cut also needs line arrangements on each intersected triangle plane. Extend the same Sketch contract
-to accept rational directed triangle outlines and intersection segments, to preserve segment provenance and
-orientation, and to return sealed subdivision cells and membership for all supplied outlines. The caller's exact
-plane map and directed segment handoff receive the same equality and ownership checks. Sketch must state how
-open subdivision segments terminate at triangle boundaries or crossings and how coincident segments and
-coplanar overlaps are represented. Unsupported point-only or nonmanifold degeneracies refuse. Review this
-extension independently before Decad consumes it. Decad owns 3D triangle-plane intersections and spatial
-classification; it does not implement a second planar arrangement. For each rational plane, drop a coordinate
-whose exact normal component is nonzero. The remaining two rational coordinates and the exact plane equation
+On each intersected triangle plane, Decad feeds directed triangle outlines and intersection events into the
+Sketch arrangement. The sealed subdivision preserves directed source incidence and membership. Decad verifies
+the directed handoff against the exact submitted source data, and splits a selected cell at an isolated contact
+point before auditing coverage. Decad owns 3D triangle-plane intersections and spatial classification.
+For each rational plane, drop a coordinate whose exact normal component is nonzero. The remaining two rational
+coordinates and the exact plane equation
 give an invertible projection and lift; its orientation sign fixes directed incidence on the plane.
 
 ## Exact Cut and contact dispatch
@@ -139,6 +134,22 @@ An unlisted reader must refuse an unsupported claim before publication. If its p
 the Boolean itself refuses until that reader's contract is proved. The implementation must inventory
 indirect dispatches, including replay, cached results and public topology construction, before enabling the route.
 
+`exactcut.ResultPayload` keeps the audited boundary separate from `facetedrecord.Payload` so that later
+operations cannot treat a restated triangle as an exact source. The public face, edge, vertex and selector
+handles describe the held boundary. A held face represents the preimages of its surviving triangles.
+Assign each collapsed triangle to one held face containing its image, which is an incident edge or vertex.
+The barycentric bound also covers these images, and each face's area allowance covers every dropped triangle's
+area. Edge endpoints are held positions with bounded exact witnesses. A held edge carries no exact trim identity,
+normal or true length. Length and endpoint selectors on these handles compare the stored geometry.
+
+Point and mass queries use verified tessellation with the boundary and occupied-volume bounds, respectively.
+The planar-pose fallback reads the mesh displacement and widens contact or motion claims with it. Analytic
+clearance and survey readers lack a carrier for this payload and leave overlapping cases undecided. Bounds can
+still decide separation. `SectionOutline` cuts only the verified held mesh and carries its displacement.
+`Section`, refinement, placement, and mesh Boolean admission refuse the payload. STEP and body wire send
+faceted geometry, and body wire records the sender's boundary bound for the receiver. Tessellation caches
+retain that bound and the audited face map. The digest includes the immutable payload and its producer IDs.
+
 ## Atomic publication and internal owners
 
 Evaluate in call-local state after the ordinary refusal. Stage the result, proof, public history, IDs and
@@ -149,11 +160,11 @@ Cut history record atomically, and retire the two public inputs exactly as an or
 union is neither a public body nor a history operation. A failure, cancellation or concurrent mutation publishes
 no partial body, history, IDs or retirement. Use the existing lock order and error mapping.
 
-`internal/booleandispatch` owns route selection over plain node views; `internal/prismboolean` owns source and
-slab selection; a dedicated `internal/exactcut` owns exact triangle intersection, classification and boundary
-certification; `internal/meshbool` owns the audited exact/held stitch and bound composition; Sketch owns planar
-arrangements. The thin root adapter in `boolean_regroup.go` must read private `Document.producers`, actual body
-handles and revisions, and the document's publication/retirement state, then pass immutable plain records to
+`internal/exactunion` owns source reconstruction and slab selection; `internal/exactcut` owns exact triangle
+intersection, classification, boundary certification and correspondence. It reuses the held-mesh stitch and
+faceted body builder. Sketch owns planar arrangements. The root adapter in `boolean_regroup.go` reads private
+`Document.producers`, actual body handles and revisions, and the document's publication/retirement state.
+It passes immutable plain records to
 the internal packages. It also maps existing Boolean errors. The algorithms do not take root `Body`, `Face`,
 `Mesh` or `Document` pointers. Recheck this ownership against actual code at each implementation PR.
 

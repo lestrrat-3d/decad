@@ -1165,6 +1165,10 @@ and never commits, so it consumes neither operand. `evaluateBoolean` remains
 this section's mesh path: a pair neither dispatch admits falls back to it
 unchanged, as does every other operation.
 
+After an ordinary chained Cut refuses contact, the public wrapper can reconstruct
+its stock and two tools from authenticated history. The private union, rational
+Cut and audited held result follow [the near-contact Cut design](near-contact-cut-design.md).
+
 **Interference evaluation MUST be read-only; committing a public boolean stays
 a wrapper.** One internal `evaluateBoolean(ctx, op, a, b)` runs tessellation, exact-predicate
 classification, cutting, stitching, bound composition, and the rational volume

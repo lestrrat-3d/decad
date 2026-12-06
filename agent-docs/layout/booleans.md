@@ -16,7 +16,7 @@ Boolean files and modify operations. The rules for rows live in `agent-docs/layo
 | `internal/unionmany/` | Orders certified many-operand Union routes and fallback prism pair chains over nodes. See prism-boolean §4.6–§4.7, axial-section-boolean, loft-cylinder-boolean, loft-mirror-boolean, prism-pattern-union and revolve-loft-sector designs. |
 | `internal/flushface/` | Decides whether two coplanar held outlines keep their arrangement under their vertex bounds: padded box clearance and robust crossings. See flush-contact design §4.4. |
 | `internal/facemerge/` | Relabels a mesh Boolean result's source groups so adjacent exactly coplanar same-facing faces of the two operands become one face. See union-face-merge design §4. |
-| `boolean_regroup.go` | Root history, handle, error and commit adapters for chain regroup, rim-split rebuild and paired Cut continuation. `internal/booleandispatch` owns the private node plan. See boolean-chain-regroup-design. |
+| `boolean_regroup.go` | Root history, handle, error and commit adapters for chain regroup, rim-split rebuild, paired Cut and exact chained Cut. See the prism Boolean and near-contact Cut designs. |
 | `body_digest.go` | Public `Digest`, `Body.Digest` and `Document.PairDigest`: the skip, refuse and id-field lists and the document side tables handed to `internal/statedigest`. See body-digest-design. |
 | `intersection_volume.go` | `Document.IntersectionVolume`: the read-only `Intersect` query, built on `buildBoolean` with no commit. See API §8. |
 | `surface_trim.go` | `TrimCommand`, `ExtendCommand` and `SplitCommand` over `trim`, `extend` and `split`: entry checks and commits; `internal/surfacetrim/` builds them. See surface-intersection §2–§3. |
@@ -25,6 +25,8 @@ Boolean files and modify operations. The rules for rows live in `agent-docs/layo
 | `stack_brep_scale.go` | Admits exact line-only stacks and stack-backed BReps for certified similarity. See evaluator §8. |
 | `point_cap_extremes.go` | Resolves Split cap faces and selects the ends using facetedrecord's centroid-order proof. See loft-point design. |
 | `internal/boolupstream/` | Attributes an analytic Boolean result's planar faces to the one operand face exact plane identity proves each lies inside, and stores the roles in the payload's `Upstream`. See prism-boolean §11. |
+| `internal/exactcut/` | Builds and audits rational Cut boundaries, held correspondence and the result payload. See near-contact Cut design. |
+| `internal/exactunion/` | Reconstructs exact prism sources, selects slab boundaries and authenticates chained Cut inputs. See exact-position union and near-contact Cut designs. |
 | `internal/capplane/` | Reads a `CapRecord` plane, a sweep axis and plane identity as exact rationals for Loft cap levels and Boolean attribution. See prism-boolean §11, loft §18. |
 | `union_refined.go` | `Union(...).RefineTo` implementation: builds a straight-bevel sector join of a blank and its teeth once, at the refinement bound, or refuses before building. See body-refine §7.1. |
 | `refine.go` | Public `Refine` command and its `refine` implementation: re-certifies a held mesh Boolean result under a surface bound; it unwraps the faceted payload, whose `RefinedSurfaceBounds` (`internal/facetedrecord`) runs the `internal/occupancy` certificate. See body-refine §7. |

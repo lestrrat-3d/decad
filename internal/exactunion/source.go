@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -132,10 +133,8 @@ func ExtractPrism(ctx context.Context, op *geom.ExactOperation, body *topo.Body,
 		default:
 			return Prism{}, fmt.Errorf("%w: partial prism line", decaderr.ErrUnsupported)
 		}
-		for _, x := range []float64{lines[i].a.U, lines[i].a.V, lines[i].b.U, lines[i].b.V} {
-			if mathInvalid(x) {
-				return Prism{}, fmt.Errorf("%w: nonfinite prism line", decaderr.ErrUnsupported)
-			}
+		if slices.ContainsFunc([]float64{lines[i].a.U, lines[i].a.V, lines[i].b.U, lines[i].b.V}, mathInvalid) {
+			return Prism{}, fmt.Errorf("%w: nonfinite prism line", decaderr.ErrUnsupported)
 		}
 	}
 	start := 0
@@ -189,7 +188,7 @@ func verifySimpleSource(op *geom.ExactOperation, source geom.RationalSource) err
 		return fmt.Errorf("%w: nonsimple prism section", decaderr.ErrUnsupported)
 	}
 	seen := make([]bool, n)
-	for i := 0; i < edges; i++ {
+	for i := range edges {
 		e, err := g.Edge(i)
 		if err != nil {
 			return err

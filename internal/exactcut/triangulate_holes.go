@@ -85,11 +85,11 @@ func TriangulateHoles(ctx context.Context, cycles [][]PlanePoint) ([]PlanePoint,
 				if !bridgeInSector(points[prevIndex], points[b], points[nextIndex], points[a]) {
 					continue
 				}
-				clear, err := clearBridge(ctx, points, a, b, paths, bridges)
+				unobstructed, err := clearBridge(ctx, points, a, b, paths, bridges)
 				if err != nil {
 					return nil, nil, err
 				}
-				if !clear {
+				if !unobstructed {
 					continue
 				}
 				mid := PlanePoint{X: new(big.Rat).Quo(new(big.Rat).Add(points[a].X, points[b].X), big.NewRat(2, 1)), Y: new(big.Rat).Quo(new(big.Rat).Add(points[a].Y, points[b].Y), big.NewRat(2, 1))}
@@ -101,7 +101,7 @@ func TriangulateHoles(ctx context.Context, cycles [][]PlanePoint) ([]PlanePoint,
 					continue
 				}
 				next := append([]int(nil), path[:i+1]...)
-				for k := 0; k < len(paths[h]); k++ {
+				for k := range paths[h] {
 					next = append(next, paths[h][(j+k)%len(paths[h])])
 				}
 				next = append(next, b, a)
@@ -182,7 +182,7 @@ func clearBridge(ctx context.Context, points []PlanePoint, a, b int, paths [][]i
 	if a == b || samePlanePoint(points[a], points[b]) {
 		return false, nil
 	}
-	clear := func(c, d int) bool {
+	unobstructed := func(c, d int) bool {
 		if !segmentsMeet(points[a], points[b], points[c], points[d]) {
 			return true
 		}
@@ -211,13 +211,13 @@ func clearBridge(ctx context.Context, points []PlanePoint, a, b int, paths [][]i
 					return false, err
 				}
 			}
-			if !clear(c, path[(i+1)%len(path)]) {
+			if !unobstructed(c, path[(i+1)%len(path)]) {
 				return false, nil
 			}
 		}
 	}
 	for _, e := range bridges {
-		if !clear(e[0], e[1]) {
+		if !unobstructed(e[0], e[1]) {
 			return false, nil
 		}
 	}

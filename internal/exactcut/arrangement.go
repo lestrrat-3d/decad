@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"slices"
 	"sync"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -45,7 +46,7 @@ func triangleContains(t [3]PlanePoint, p PlanePoint) bool {
 		positive = positive || s > 0
 		negative = negative || s < 0
 	}
-	return !(positive && negative)
+	return !positive || !negative
 }
 
 // arrangementInput derives the complete ordered 2D scene from the captured 3D
@@ -207,7 +208,7 @@ func BuildArrangement(ctx context.Context, op *geom.ExactOperation, source *Snap
 		return nil, err
 	}
 	totalTriangles := 0
-	for i := 0; i < count; i++ {
+	for i := range count {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -241,13 +242,13 @@ func BuildArrangement(ctx context.Context, op *geom.ExactOperation, source *Snap
 		}
 		var cycles [][]PlanePoint
 		var handles []geom.RationalPointID
-		for k := 0; k < info.Cycles; k++ {
+		for k := range info.Cycles {
 			cycle, err := a.faces.Boundary(face, k)
 			if err != nil {
 				return nil, err
 			}
 			var boundary []PlanePoint
-			for j := 0; j < cycle.Edges; j++ {
+			for j := range cycle.Edges {
 				p, _, err := a.faces.BoundaryEdge(face, k, j)
 				if err != nil {
 					return nil, err
@@ -272,14 +273,7 @@ func BuildArrangement(ctx context.Context, op *geom.ExactOperation, source *Snap
 			if err != nil {
 				return nil, err
 			}
-			belongs := false
-			for _, f := range adjacent {
-				if f == face {
-					belongs = true
-					break
-				}
-			}
-			if !belongs {
+			if !slices.Contains(adjacent, face) {
 				continue
 			}
 			id, err := a.graph.EventPoint(j)
@@ -385,7 +379,7 @@ func (a *Arrangement) Close() error {
 	if a.closed {
 		return nil
 	}
-	for _, close := range []func() error{func() error {
+	for _, closeHandle := range []func() error{func() error {
 		if a.membership != nil {
 			return a.membership.Close()
 		}
@@ -406,7 +400,7 @@ func (a *Arrangement) Close() error {
 		}
 		return nil
 	}} {
-		if err := close(); err != nil {
+		if err := closeHandle(); err != nil {
 			return err
 		}
 	}

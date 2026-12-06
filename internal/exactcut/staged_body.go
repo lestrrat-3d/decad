@@ -111,6 +111,10 @@ func (r *PreparedResult) StageBody(ctx context.Context, env topo.Env, sources So
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	body.Payload = ResultPayload{exact: r, held: body.Payload.(facetedrecord.Payload), sources: sources}
+	held, ok := body.Payload.(facetedrecord.Payload)
+	if !ok {
+		return nil, decaderr.ErrBooleanFailed
+	}
+	body.Payload = ResultPayload{exact: r, held: held, sources: sources}
 	return body, nil
 }
