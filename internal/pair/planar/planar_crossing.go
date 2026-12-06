@@ -2,6 +2,7 @@ package planar
 
 import (
 	"github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/r3"
 )
 
 // crossings records every certified transversal crossing in both directions
@@ -17,7 +18,6 @@ func (k *planarKernel) crossings() error {
 		edges, tris := side[0], side[1]
 		tree := tris.boxTree()
 		for e, edge := range edges.edges {
-			p, q := edges.s.Verts[edge[0]], edges.s.Verts[edge[1]]
 			near = tree.query(edges.edgeBox[e], near)
 			if err := k.poll(); err != nil {
 				return err
@@ -29,8 +29,8 @@ func (k *planarKernel) crossings() error {
 				if boxesApart(edges.edgeLo[e], edges.edgeHi[e], tris.triLo[t], tris.triHi[t]) {
 					continue
 				}
-				sp, sq := orientSign(tris, t, p), orientSign(tris, t, q)
-				if sp*sq < 0 && edgeThroughInterior(tris, t, p, q) {
+				sp, sq := crossingPlaneSign(tris, t, edges, edge[0]), crossingPlaneSign(tris, t, edges, edge[1])
+				if sp*sq < 0 && edgeThroughInterior(tris, t, edges, edge) {
 					edgePart := CrossingPart{Edge: true, Ends: edge, Facets: edges.edgeFacets[e]}
 					facetPart := CrossingPart{Facets: [2]int{t, t}}
 					crossing := PlanarCrossing{A: edgePart, B: facetPart}
@@ -61,7 +61,7 @@ func (k *planarKernel) crossings() error {
 			}
 			coplanar := true
 			for _, v := range k.a.s.Tris[ta] {
-				if orientSign(k.b, tb, k.a.s.Verts[v]) != 0 {
+				if crossingPlaneSign(k.b, tb, k.a, v) != 0 {
 					coplanar = false
 					break
 				}
@@ -87,6 +87,26 @@ func (k *planarKernel) crossings() error {
 	return nil
 }
 
+// crossingPlaneSign returns the exact sign of the vertex against the facet
+// plane. The adaptive orientation uses exact float coordinates when available.
+// For other coordinates an outward dot enclosure may still prove the sign.
+func crossingPlaneSign(tris *planarPrep, t int, verts *planarPrep, v int) int {
+	tri := tris.s.Tris[t]
+	a, b, c := tris.vertBox[tri[0]], tris.vertBox[tri[1]], tris.vertBox[tri[2]]
+	d := verts.vertBox[v]
+	if a.tight && b.tight && c.tight && d.tight {
+		if sign, decided := proof.OrientSignFloat(boxPoint(a), boxPoint(b), boxPoint(c), boxPoint(d)); decided {
+			return sign
+		}
+	} else if sign, decided := floatDotSign(d, a, tris.normalBox[t]); decided {
+		return sign
+	}
+	return proof.DvDot(tris.normal[t], proof.DvSub(verts.s.Verts[v], tris.s.Verts[tri[0]])).Sign()
+}
+
+// boxPoint reads the exact vertex of a tight vertex box.
+func boxPoint(b floatBox) r3.Vec { return r3.NewVec(b.lo[0], b.lo[1], b.lo[2]) }
+
 // sidePlanesRejectEdge skips the exact coplanar edge test only when one
 // outward interval proves the whole edge box lies outside a triangle side.
 func sidePlanesRejectEdge(edges *planarPrep, e int, tris *planarPrep, t int) bool {
@@ -102,8 +122,27 @@ func sidePlanesRejectEdge(edges *planarPrep, e int, tris *planarPrep, t int) boo
 
 // edgeThroughInterior reports whether the line pq passes strictly inside
 // triangle t: the three edge orientations share one nonzero sign.
-func edgeThroughInterior(tris *planarPrep, t int, p, q proof.DyV3) bool {
+func edgeThroughInterior(tris *planarPrep, t int, edges *planarPrep, edge [2]int) bool {
 	tri := tris.s.Tris[t]
+	a, b := edges.vertBox[edge[0]], edges.vertBox[edge[1]]
+	if a.tight && b.tight && tris.triBox[t].tight {
+		sign := 0
+		for i := range 3 {
+			c, d := tris.vertBox[tri[i]], tris.vertBox[tri[(i+1)%3]]
+			s, decided := proof.OrientSignFloat(boxPoint(a), boxPoint(b), boxPoint(c), boxPoint(d))
+			if !decided {
+				break
+			}
+			if s == 0 || (sign != 0 && s != sign) {
+				return false
+			}
+			if i == 2 {
+				return true
+			}
+			sign = s
+		}
+	}
+	p, q := edges.s.Verts[edge[0]], edges.s.Verts[edge[1]]
 	d := proof.DvSub(q, p)
 	sign := 0
 	for i := range 3 {
