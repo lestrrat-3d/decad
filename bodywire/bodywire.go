@@ -25,8 +25,18 @@ func Write(ctx context.Context, w io.Writer, body *decad.Body, verificationToler
 	return stepwire.Write(ctx, w, body, verificationTolerance)
 }
 
+// WriteDisplay sends a solid body's boundary-verified tessellation at chord.
+// The display mesh carries a claimed source boundary bound and no face identity.
+// ctx, w and body must not be nil.
+func WriteDisplay(ctx context.Context, w io.Writer, body *decad.Body, chord units.Value) error {
+	return stepwire.WriteDisplay(ctx, w, body, chord)
+}
+
 // IsSheet reports whether the source was a sheet body.
 func (b *Body) IsSheet() bool { return b != nil && b.source.IsSheet() }
+
+// IsDisplayMesh reports whether the frame holds a solid display mesh.
+func (b *Body) IsDisplayMesh() bool { return b != nil && b.source.IsDisplayMesh() }
 
 // Read receives one frame and leaves later frames unread. ctx and r must not be nil. It walks a STEP record's faces
 // and edges at once, so a surface or curve the receiver does not read is [decad.ErrUnsupported] and an unresolved
@@ -58,7 +68,8 @@ func (b *Body) SourceBoundaryBound() (units.Value, bool) {
 // [decad.WithMaxMeshTriangles] and [decad.WithMaxMeshBytes] bound the mesh as
 // they bound [decad.ReadSTEP]. A mesh past either is [decad.ErrMeshTooLarge],
 // refused before the sampling that would exceed it. The receiver charges 48
-// bytes per triangle. A triangle limit above the
+// bytes per STEP triangle, or 24 bytes per vertex and triangle for a sheet or
+// display mesh facet record. A triangle limit above the
 // 5,000,000 default is clamped to it, so the options only lower the ceiling.
 // [decad.WithChordTolerance] is [decad.ErrDegenerate]: tolerance is the chord. A record the
 // reader finds malformed is [decad.ErrMalformedMesh].

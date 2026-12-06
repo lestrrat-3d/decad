@@ -18,6 +18,7 @@ import (
 const (
 	sheetMagic       = "DCS4"
 	legacySheetMagic = "DCS3"
+	displayMeshMagic = "DCS5"
 )
 
 // sheetGroups numbers each triangle's source face from 0 by first appearance. A triangle without a source face is
@@ -50,21 +51,54 @@ func writeSheet(ctx context.Context, w io.Writer, body *decad.Body, tolerance un
 	if !mesh.BoundaryVerified() {
 		return fmt.Errorf("stepwire: %w: unverified sheet", decad.ErrUnsupported)
 	}
-	vertices, triangles := mesh.Vertices(), mesh.Triangles()
-	nv, nt := uint64(len(vertices)), uint64(len(triangles))
-	if nv == 0 || nt == 0 || nv > uint64(maxBytes-16)/24 || nt > maxTriangles ||
-		nt > (uint64(maxBytes)-16-24*nv)/16 || nv > uint64(math.MaxUint32)+1 {
-		return fmt.Errorf("stepwire: %w: sheet size", decad.ErrMeshTooLarge)
+	return writeFacets(ctx, w, mesh, sheetMagic)
+}
+
+// WriteDisplay writes a solid's verified mesh without a STEP conversion.
+func WriteDisplay(ctx context.Context, w io.Writer, body *decad.Body, chord units.Value) error {
+	if ctx == nil || w == nil || body == nil {
+		return fmt.Errorf("stepwire: %w: nil argument", decad.ErrDegenerate)
 	}
-	groups, err := sheetGroups(mesh.SourceFaces(), len(triangles))
+	if _, err := chordMM(chord); err != nil {
+		return err
+	}
+	if body.Kind() != decad.BodySolid {
+		return fmt.Errorf("stepwire: %w: display mesh requires a solid", decad.ErrNotSolid)
+	}
+	mesh, err := body.Tessellate(ctx, chord, decad.WithVerification(decad.VerifyAll))
 	if err != nil {
 		return err
 	}
+	if !mesh.BoundaryVerified() {
+		return fmt.Errorf("stepwire: %w: unverified display mesh", decad.ErrUnsupported)
+	}
+	return writeFacets(ctx, w, mesh, displayMeshMagic)
+}
+
+func writeFacets(ctx context.Context, w io.Writer, mesh *decad.Mesh, magic string) error {
+	vertices, triangles := mesh.Vertices(), mesh.Triangles()
+	nv, nt := uint64(len(vertices)), uint64(len(triangles))
+	perTriangle := uint64(12)
+	if magic == sheetMagic {
+		perTriangle = 16
+	}
+	if nv == 0 || nt == 0 || nv > uint64(maxBytes-16)/24 || nt > maxTriangles ||
+		nt > (uint64(maxBytes)-16-24*nv)/perTriangle || nv > uint64(math.MaxUint32)+1 {
+		return fmt.Errorf("stepwire: %w: %s facet size", decad.ErrMeshTooLarge, magic)
+	}
+	var groups []uint32
+	if magic == sheetMagic {
+		var err error
+		groups, err = sheetGroups(mesh.SourceFaces(), len(triangles))
+		if err != nil {
+			return err
+		}
+	}
 	bound, err := mesh.Bound().In(units.Millimeter)
 	if err != nil || math.IsNaN(bound) || math.IsInf(bound, 0) || bound < 0 {
-		return fmt.Errorf("stepwire: %w: sheet bound", decad.ErrUnsupported)
+		return fmt.Errorf("stepwire: %w: %s facet bound", decad.ErrUnsupported, magic)
 	}
-	data := make([]byte, int(16+24*nv+16*nt))
+	data := make([]byte, int(16+24*nv+perTriangle*nt))
 	binary.LittleEndian.PutUint64(data, nv)
 	binary.LittleEndian.PutUint64(data[8:], nt)
 	pos := 16
@@ -76,7 +110,7 @@ func writeSheet(ctx context.Context, w io.Writer, body *decad.Body, tolerance un
 		}
 		for _, value := range [...]float64{v.X, v.Y, v.Z} {
 			if math.IsNaN(value) || math.IsInf(value, 0) {
-				return fmt.Errorf("stepwire: %w: sheet coordinate", decad.ErrNotFinite)
+				return fmt.Errorf("stepwire: %w: %s facet coordinate", decad.ErrNotFinite, magic)
 			}
 			binary.LittleEndian.PutUint64(data[pos:], math.Float64bits(value))
 			pos += 8
@@ -90,7 +124,7 @@ func writeSheet(ctx context.Context, w io.Writer, body *decad.Body, tolerance un
 		}
 		for _, index := range tri {
 			if index < 0 || uint64(index) >= nv || uint64(index) > math.MaxUint32 {
-				return fmt.Errorf("stepwire: %w: sheet index", decad.ErrUnsupported)
+				return fmt.Errorf("stepwire: %w: %s facet index", decad.ErrUnsupported, magic)
 			}
 			binary.LittleEndian.PutUint32(data[pos:], uint32(index))
 			pos += 4
@@ -105,15 +139,15 @@ func writeSheet(ctx context.Context, w io.Writer, body *decad.Body, tolerance un
 		binary.LittleEndian.PutUint32(data[pos:], g)
 		pos += 4
 	}
-	return writeFrame(ctx, w, sheetMagic, data, bound)
+	return writeFrame(ctx, w, magic, data, bound)
 }
 
-// decodeSheet reads a sheet facet record: with a face group per triangle when grouped (DCS4), without when not
-// (DCS3). Every count and the payload length are checked before any count-sized allocation, and the groups must
+// decodeFacets reads a facet record, with a face group per triangle for DCS4. Every count and the payload length
+// are checked before any count-sized allocation, and the groups must
 // count from 0 by first appearance. Any failure is ErrMalformedMesh.
-func decodeSheet(ctx context.Context, data []byte, grouped bool) (stepbrep.Mesh, []int, error) {
+func decodeFacets(ctx context.Context, data []byte, grouped bool) (stepbrep.Mesh, []int, error) {
 	bad := func() (stepbrep.Mesh, []int, error) {
-		return stepbrep.Mesh{}, nil, fmt.Errorf("stepwire: %w: sheet data", decad.ErrMalformedMesh)
+		return stepbrep.Mesh{}, nil, fmt.Errorf("stepwire: %w: facet data", decad.ErrMalformedMesh)
 	}
 	if len(data) < 16 {
 		return bad()

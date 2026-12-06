@@ -769,6 +769,11 @@ received-body representation. `bodywire.ReadSTEPAssembly` reads each distinct as
 sharing that product across its placed occurrences. The bodies retain their faces and edges in product coordinates;
 each occurrence carries the placement into assembly coordinates. The input byte limit applies at read, and the
 triangle limit applies when each body is tessellated.
+
+`bodywire.WriteDisplay` writes a solid's boundary-verified `VerifyAll` tessellation as a display mesh.
+`bodywire.Body.IsDisplayMesh` identifies the frame on receipt. It preserves the held vertices and triangle
+indices, carries the sender's claimed boundary bound, and provides no source face identity or exact solid geometry.
+
 A received analytic body, or a STEP file that is not a decad faceted product, keeps its faces and
 edges: `bodywire.Body.Faces` and `bodywire.Body.Edges` return `bodywire.Face` and `bodywire.Edge` handles,
 `bodywire.Face.Area` and `bodywire.Edge.Length` measure the received geometry in closed form with only rounding as
