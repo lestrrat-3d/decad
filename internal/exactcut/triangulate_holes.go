@@ -70,6 +70,15 @@ func TriangulateHoles(ctx context.Context, cycles [][]PlanePoint) ([]PlanePoint,
 				if err := ctx.Err(); err != nil {
 					return nil, nil, err
 				}
+				prevIndex, nextIndex := path[(i+len(path)-1)%len(path)], path[(i+1)%len(path)]
+				if !bridgeInSector(points[prevIndex], points[a], points[nextIndex], points[b]) {
+					continue
+				}
+				hole := paths[h]
+				prevIndex, nextIndex = hole[(j+len(hole)-1)%len(hole)], hole[(j+1)%len(hole)]
+				if !bridgeInSector(points[prevIndex], points[b], points[nextIndex], points[a]) {
+					continue
+				}
 				clear, err := clearBridge(ctx, points, a, b, paths, bridges)
 				if err != nil {
 					return nil, nil, err
@@ -151,6 +160,16 @@ func TriangulateHoles(ctx context.Context, cycles [][]PlanePoint) ([]PlanePoint,
 		return nil, nil, err
 	}
 	return points, tris, nil
+}
+
+// bridgeInSector selects the local face sector at this occurrence of a vertex.
+func bridgeInSector(prev, vertex, next, target PlanePoint) bool {
+	before := orient(prev, vertex, target)
+	after := orient(vertex, next, target)
+	if orient(prev, vertex, next) < 0 {
+		return before > 0 || after > 0
+	}
+	return before > 0 && after > 0
 }
 
 func clearBridge(ctx context.Context, points []PlanePoint, a, b int, paths [][]int, bridges [][2]int) (bool, error) {
