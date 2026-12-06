@@ -29,30 +29,59 @@ type ExteriorCollarProof struct {
 	Chord, Station, AreaUpper float64
 }
 
+// ExteriorCollarGrid provides the stations of the two lines and two semicircles
+// in directed capsule order. Each span lists its normalized parameters from 0
+// to 1, inclusive. Adjacent spans share their common endpoints. Rows divides
+// the transverse arc parameter into equal steps. Held supplies the flat
+// station index, omitting repeated span ends, and the transverse index.
+type ExteriorCollarGrid struct {
+	Spans [4][]float64
+	Rows  int
+	Held  func(int, int) r3.Vec
+}
+
+func (g ExteriorCollarGrid) valid() bool {
+	const maxCells = 256
+	if g.Rows < 1 || g.Rows > maxCells || g.Held == nil {
+		return false
+	}
+	for _, span := range g.Spans {
+		if len(span) < 2 || len(span) > maxCells+1 || span[0] != 0 || span[len(span)-1] != 1 {
+			return false
+		}
+		for i := 1; i < len(span); i++ {
+			if !(span[i] > span[i-1]) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (g ExteriorCollarGrid) stationCount() int {
+	return len(g.Spans[0]) + len(g.Spans[1]) + len(g.Spans[2]) + len(g.Spans[3]) - 4
+}
+
 // ProveExteriorCollar checks both lines and both semicircles in directed
 // capsule order. The stations start on the right of the spine at SpineStart.
-// held provides the station vertices in that order with the periodic end
-// omitted. It receives indices along the spine and across the blend.
-func ProveExteriorCollar(ctx context.Context, collar ExteriorCollar, sides, arcs, rows int,
-	held func(int, int) r3.Vec,
+func ProveExteriorCollar(ctx context.Context, collar ExteriorCollar, grid ExteriorCollarGrid,
 ) (ExteriorCollarProof, error) {
-	const maxCells = 256
-	if sides < 1 || arcs < 1 || rows < 1 ||
-		sides > maxCells || arcs > maxCells || rows > maxCells || held == nil || !collar.admitted() {
+	if !grid.valid() || !collar.admitted() {
 		return ExteriorCollarProof{}, fmt.Errorf("%w: invalid exterior collar chart or station grid", decaderr.ErrUnsupported)
 	}
 	var result ExteriorCollarProof
-	sign := 0
-	for part, count := range []int{sides, arcs, sides, arcs} {
-		for u := range count {
+	sign, base := 0, 0
+	for part, span := range grid.Spans {
+		for u := range len(span) - 1 {
 			if err := ctx.Err(); err != nil {
 				return ExteriorCollarProof{}, err
 			}
-			for v := range rows {
+			u0, u1 := proofarith.FloatRat(span[u]), proofarith.FloatRat(span[u+1])
+			for v := range grid.Rows {
 				var cell canalCell
 				ok := false
 				for split := 1; split <= 16; split *= 2 {
-					cell, ok = collar.cell(part, u, v, count, rows, split)
+					cell, ok = collar.cell(part, u0, u1, v, grid.Rows, split)
 					if ok {
 						break
 					}
@@ -64,14 +93,14 @@ func ProveExteriorCollar(ctx context.Context, collar ExteriorCollar, sides, arcs
 				result.Chord = max(result.Chord, cell.chord)
 				result.AreaUpper = intervaljet.Up(result.AreaUpper + cell.area)
 			}
-			index := part/2*(sides+arcs) + (part%2)*sides + u
-			for v := 0; v <= rows; v++ {
-				point, _, _, ok := collar.eval(part, big.NewRat(int64(u), int64(count)), big.NewRat(int64(u), int64(count)),
-					big.NewRat(int64(v), int64(rows)), big.NewRat(int64(v), int64(rows)))
+			index := base + u
+			for v := 0; v <= grid.Rows; v++ {
+				v0 := big.NewRat(int64(v), int64(grid.Rows))
+				point, _, _, ok := collar.eval(part, u0, u0, v0, v0)
 				if !ok {
 					return ExteriorCollarProof{}, fmt.Errorf("%w: unproved pipe station %d/%d", decaderr.ErrUnsupported, index, v)
 				}
-				p := held(index, v)
+				p := grid.Held(index, v)
 				var d intervaljet.Interval
 				for i, x := range [3]float64{p.X, p.Y, p.Z} {
 					d = d.Add(point[i].V.Sub(intervaljet.Point(x)).Sq())
@@ -83,6 +112,7 @@ func ProveExteriorCollar(ctx context.Context, collar ExteriorCollar, sides, arcs
 				result.Station = max(result.Station, mag.Hi)
 			}
 		}
+		base += len(span) - 1
 	}
 	if proofbound.IsNonFinite(result.Chord) || proofbound.IsNonFinite(result.AreaUpper) {
 		return ExteriorCollarProof{}, fmt.Errorf("%w: exterior collar bounds are not finite", decaderr.ErrUnsupported)
@@ -114,16 +144,19 @@ type canalCell struct {
 	chord, area float64
 }
 
-func (s ExteriorCollar) cell(part, u, v, nu, nv, split int) (canalCell, bool) {
+func (s ExteriorCollar) cell(part int, u0, u1 *big.Rat, v, nv, split int) (canalCell, bool) {
 	var cell canalCell
 	var aa, ab, bb, area float64
 	var da [3]intervaljet.Interval
 	var seam bool
+	step := new(big.Rat).Sub(u1, u0)
+	step.Quo(step, big.NewRat(int64(split), 1))
+	left := new(big.Rat).Set(u0)
 	for i := range split {
-		left, right := int64(u*split+i), int64(u*split+i+1)
+		right := new(big.Rat).Add(left, step)
 		for j := range split {
 			bottom, top := int64(v*split+j), int64(v*split+j+1)
-			f, n, branch, ok := s.eval(part, big.NewRat(left, int64(nu*split)), big.NewRat(right, int64(nu*split)),
+			f, n, branch, ok := s.eval(part, left, right,
 				big.NewRat(bottom, int64(nv*split)), big.NewRat(top, int64(nv*split)))
 			if !ok || !s.embedded(f) {
 				return canalCell{}, false
@@ -166,8 +199,9 @@ func (s ExteriorCollar) cell(part, u, v, nu, nv, split int) (canalCell, bool) {
 			}
 			area = max(area, density.Hi)
 		}
+		left = right
 	}
-	du := proofbound.DivUpper(1, float64(nu))
+	du := proofbound.RatFloatUp(new(big.Rat).Sub(u1, u0))
 	dv := proofbound.DivUpper(1, float64(nv))
 	termA := proofbound.ProductUpper(aa, proofbound.DivUpper(proofbound.ProductUpper(du, du), 8))
 	if seam {

@@ -8637,6 +8637,34 @@ held triangle inside them.
 A builder must bind the collar to the source walks and certify the attached boundary and occupied volume
 before publishing a fillet.
 
+##### Shared cap and wall seams
+
+Insert a longitudinal station at each retained support transition required by the mesh. The stationary
+normal at the minimum Z of the near semicircle is `−Z`. If the centre of that circle is on the common X
+meridian, the same station reaches the lower cap on the base foot and the upper Y plane on the arm foot
+at the admitted equalities. In those cases share the actual cap vertex with the corresponding foot.
+Use the exact clipped edge parameter for the upper Z seam. All patches incident to it share the same
+vertex indices. The other vertices on an end plane use that plane's actual level.
+
+The projection of the base foot into XZ is the offset capsule boundary with a positive X scale in each
+cylinder chart. This follows from `X_foot − X_seam = (X_centre − X_seam) R/(R+r)` and unchanged Z. Thus
+the projected boundary stays simple and meets the chart join only where the offset capsule meets it.
+A lower tangency sampled as one vertex can separate two wall polygons. Each upper cut connects the
+two foot points through the pipe to the arm wall. The arm foot projects onto the original capsule in XZ,
+and the corresponding wall stops at its Y reading, including equal Y at the outer arm cap.
+
+Triangulate the two base walls in XZ and lift the triangles through the source circle graph. A triangle
+of X width `h` adds at most `h² sup|d²Y/dX²|/8` to its greatest vertex allowance. Subdivide before
+publishing where that cost exceeds the available bound. A subdivision of the shared foot edge inserts
+the same new vertex in the pipe and the wall. Charge the change from the old held foot chord to the
+point lifted onto the wall. Build the planar cap from the one directed cycle of the attached boundary.
+
+Under each chart, corresponding boundary walks that move by at most `δ` confine the difference of
+their planar domains to that displacement. A point outside the moving boundary preserves its winding
+number throughout the motion. Pair a point in a differing region with the boundary on the other side
+of the correspondence. Lift the resulting positional bound through the chart slope and add the held
+triangle allowance. This applies to the cap cycles as well as the swept wall charts.
+
 #### 4.11 R8, fillet chains on a retained sphere
 
 **Input class.** A selection of concave edges that all lie on one retained `Sphere` face, the base, whose material

@@ -9,7 +9,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/r3"
 )
 
 // ExteriorCollarCaps gives the base's two Z levels and the arm's upper Y level.
@@ -19,8 +18,8 @@ type ExteriorCollarCaps struct{ Bottom, Top, Front float64 }
 // pipe. Both straight spans cross the top plane. The whole nominal pipe and
 // its held triangles stay inside the other two planes. Held and its triangle
 // split have the same contract as in ProveExteriorCollar.
-func ProveExteriorCollarCaps(ctx context.Context, s ExteriorCollar, sides, arcs, rows int,
-	caps ExteriorCollarCaps, held func(int, int) r3.Vec,
+func ProveExteriorCollarCaps(ctx context.Context, s ExteriorCollar, grid ExteriorCollarGrid,
+	caps ExteriorCollarCaps,
 ) (ExteriorCollarProof, float64, error) {
 	if proofbound.IsNonFinite(caps.Top) || proofbound.IsNonFinite(caps.Bottom) ||
 		proofbound.IsNonFinite(caps.Front) || !(caps.Bottom < caps.Top) || !s.admitted() {
@@ -29,28 +28,28 @@ func ProveExteriorCollarCaps(ctx context.Context, s ExteriorCollar, sides, arcs,
 	if !s.clearsCaps(caps) {
 		return ExteriorCollarProof{}, 0, fmt.Errorf("%w: exterior collar crosses its lower Z or upper Y level", decaderr.ErrUnsupported)
 	}
-	patch, err := ProveExteriorCollar(ctx, s, sides, arcs, rows, held)
+	patch, err := ProveExteriorCollar(ctx, s, grid)
 	if err != nil {
 		return ExteriorCollarProof{}, 0, err
 	}
 	delta := proofbound.AbsSumUpper(patch.Chord, patch.Station)
 	strip := intervaljet.Point(caps.Top).Add(intervaljet.Interval{Lo: -delta, Hi: delta})
 	maxSlide := 0.0
-	for part, count := range []int{sides, arcs, sides, arcs} {
-		base := part/2*(sides+arcs) + (part%2)*sides
-		for u := range count {
+	base, count := 0, grid.stationCount()
+	for part, span := range grid.Spans {
+		for u := range len(span) - 1 {
 			if err := ctx.Err(); err != nil {
 				return ExteriorCollarProof{}, 0, err
 			}
-			for v := 0; v <= rows; v++ {
-				p := held(base+u, v)
+			for v := 0; v <= grid.Rows; v++ {
+				p := grid.Held(base+u, v)
 				if !(p.Z >= caps.Bottom && p.Y <= caps.Front) {
 					return ExteriorCollarProof{}, 0, trimRefusal(part, u, v)
 				}
 			}
-			u0, u1 := big.NewRat(int64(u), int64(count)), big.NewRat(int64(u+1), int64(count))
-			for v := range rows {
-				v0, v1 := big.NewRat(int64(v), int64(rows)), big.NewRat(int64(v+1), int64(rows))
+			u0, u1 := proofarith.FloatRat(span[u]), proofarith.FloatRat(span[u+1])
+			for v := range grid.Rows {
+				v0, v1 := big.NewRat(int64(v), int64(grid.Rows)), big.NewRat(int64(v+1), int64(grid.Rows))
 				f, _, _, ok := s.eval(part, u0, u1, v0, v1)
 				if !ok {
 					return ExteriorCollarProof{}, 0, trimRefusal(part, u, v)
@@ -75,12 +74,12 @@ func ProveExteriorCollarCaps(ctx context.Context, s ExteriorCollar, sides, arcs,
 				if part == 2 {
 					slope = slope.Neg()
 				}
-				next := (base + u + 1) % (2*sides + 2*arcs)
-				bottom := held(base+u, v).Z < held(next, v).Z
-				top := held(base+u, v+1).Z < held(next, v+1).Z
+				next := (base + u + 1) % count
+				bottom := grid.Held(base+u, v).Z < grid.Held(next, v).Z
+				top := grid.Held(base+u, v+1).Z < grid.Held(next, v+1).Z
 				if part == 2 {
-					bottom = held(base+u, v).Z > held(next, v).Z
-					top = held(base+u, v+1).Z > held(next, v+1).Z
+					bottom = grid.Held(base+u, v).Z > grid.Held(next, v).Z
+					top = grid.Held(base+u, v+1).Z > grid.Held(next, v+1).Z
 				}
 				if slope.Lo <= 0 || !bottom || !top {
 					return ExteriorCollarProof{}, 0, trimRefusal(part, u, v)
@@ -92,6 +91,7 @@ func ProveExteriorCollarCaps(ctx context.Context, s ExteriorCollar, sides, arcs,
 				maxSlide = max(maxSlide, proofbound.DivUpper(horizontal.Hi, slope.Lo))
 			}
 		}
+		base += len(span) - 1
 	}
 	bound := proofbound.AbsSumUpper(delta, proofbound.ProductUpper(delta, maxSlide))
 	if proofbound.IsNonFinite(bound) {
