@@ -119,16 +119,16 @@ func Misses(tri [3]r3.Vec, shift r3.Vec, p *Piece, budget *Budget) (bool, error)
 // math functions and their NaN and infinity precedence.
 func projRange(a r3.Vec, vs []r3.Vec) (float64, float64) {
 	lo, hi := math.Inf(1), math.Inf(-1)
-	for _, v := range vs {
-		d := a.Dot(v)
+	for i := range vs {
+		d := a.Dot(vs[i])
 		lo, hi = min(lo, d), max(hi, d)
 	}
 	if !math.IsInf(lo, 0) && !math.IsNaN(lo) && !math.IsInf(hi, 0) && !math.IsNaN(hi) {
 		return lo, hi
 	}
 	lo, hi = math.Inf(1), math.Inf(-1)
-	for _, v := range vs {
-		d := a.Dot(v)
+	for i := range vs {
+		d := a.Dot(vs[i])
 		lo, hi = math.Min(lo, d), math.Max(hi, d)
 	}
 	return lo, hi
@@ -138,11 +138,13 @@ func projRange(a r3.Vec, vs []r3.Vec) (float64, float64) {
 // thi and one at least tlo. Then the projRange of vs has lo <= thi and
 // hi >= tlo, or a NaN bound, so neither lo-thi nor tlo-hi is positive and the
 // axis cannot be a candidate. A NaN projection or bound never satisfies a
-// comparison, so it never stops the scan early.
+// comparison, so it never stops the scan early. Like projRange, this loop
+// indexes vertices to avoid the large-element slice iterator's pointer
+// checks under the race detector.
 func meetsRange(a r3.Vec, vs []r3.Vec, tlo, thi float64) bool {
 	below, above := false, false
-	for _, v := range vs {
-		d := a.Dot(v)
+	for i := range vs {
+		d := a.Dot(vs[i])
 		below = below || d <= thi
 		above = above || d >= tlo
 		if below && above {
