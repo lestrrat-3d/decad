@@ -81,12 +81,13 @@ func surfacePairSearch(ctx context.Context, a, b *Surface, limit *big.Rat) (pair
 		bestUpper = proofbound.RatFloatUp(limit)
 	}
 	ta, tb := &a.tree, &b.tree
-	heap := make(pairHeap, 0, 64)
+	heap := surfacePairQueue{entries: make([]pairEntry, 0, 64), ta: ta, tb: tb}
 	heap.push(pairEntry{lower: boxPairLower(&ta.nodes[0].lo, &ta.nodes[0].hi, &tb.nodes[0].lo, &tb.nodes[0].hi)})
 	var best pairWitness
+	var ties surfaceTieSkip
 	var pairs uint64
 	pops := 0
-	for len(heap) > 0 {
+	for len(heap.entries) > 0 {
 		top := heap.pop()
 		if top.lower > bestUpper {
 			break
@@ -98,11 +99,14 @@ func surfacePairSearch(ctx context.Context, a, b *Surface, limit *big.Rat) (pair
 			}
 		}
 		na, nb := &ta.nodes[top.na], &tb.nodes[top.nb]
+		if ties.boxesDominated(&na.lo, &na.hi, &nb.lo, &nb.hi) {
+			continue
+		}
 		if na.leafCount > 0 && nb.leafCount > 0 {
 			for sa := na.leafStart; sa < na.leafStart+na.leafCount; sa++ {
 				for sb := nb.leafStart; sb < nb.leafStart+nb.leafCount; sb++ {
 					lower := boxPairLower(&ta.boxLo[sa], &ta.boxHi[sa], &tb.boxLo[sb], &tb.boxHi[sb])
-					if lower > bestUpper {
+					if lower > bestUpper || ties.boxesDominated(&ta.boxLo[sa], &ta.boxHi[sa], &tb.boxLo[sb], &tb.boxHi[sb]) {
 						continue
 					}
 					x, y := a.simplices[ta.order[sa]], b.simplices[tb.order[sb]]
@@ -110,8 +114,11 @@ func surfacePairSearch(ctx context.Context, a, b *Surface, limit *big.Rat) (pair
 					if threshold == nil {
 						threshold = best.distance
 					}
-					if surfaceAxisFilter && threshold != nil && x.kind == simplexTriangle && y.kind == simplexTriangle && surfaceAxisSeparated(a.verts, b.verts, x, y, threshold) {
-						continue
+					if surfaceAxisFilter && threshold != nil && x.kind == simplexTriangle && y.kind == simplexTriangle {
+						c := surfaceAxisCompare(a.verts, b.verts, x, y, threshold)
+						if c > 0 || c == 0 && limit == nil && ties.cornerNotBefore(&ta.boxLo[sa], &tb.boxLo[sb]) {
+							continue
+						}
 					}
 					pairs++
 					if pairs > maxSurfacePairs {
@@ -130,6 +137,7 @@ func surfacePairSearch(ctx context.Context, a, b *Surface, limit *big.Rat) (pair
 					if w.better(best) {
 						best = w
 						bestUpper = proofbound.RatFloatUp(w.distance)
+						ties.set(best, bestUpper)
 					}
 				}
 			}
@@ -196,10 +204,13 @@ func surfaceReading(d2 *big.Rat, a, b ratVec, charge *big.Rat) (SurfaceReading, 
 	return SurfaceReading{Distance: distance, MeshDistance: mesh, A: pa, B: pb, OffSurface: max(ra, rb)}, nil
 }
 
-// surfaceAxisSeparated skips a pair only when exact projections show that its
-// distance exceeds the exact threshold. Projection onto a unit axis cannot
-// increase distance, and strict comparison retains equal-distance witnesses.
-func surfaceAxisSeparated(av, bv []r3.Vec, a, b simplex, threshold *big.Rat) bool {
+// surfaceAxisCompare compares the triangle pair's exact squared distance with
+// the exact threshold through separating axes. It returns 1 when some axis
+// proves the distance exceeds the threshold, 0 when some axis proves it is at
+// least the threshold and none proves more, and -1 otherwise. Projection onto a
+// unit axis cannot increase distance; a 0 only proves a lower bound, so callers
+// skip such a pair only when it cannot hold a better tying witness.
+func surfaceAxisCompare(av, bv []r3.Vec, a, b simplex, threshold *big.Rat) int {
 	va := [3]r3.Vec{av[a.v[0]], av[a.v[1]], av[a.v[2]]}
 	vb := [3]r3.Vec{bv[b.v[0]], bv[b.v[1]], bv[b.v[2]]}
 	ea := [3]r3.Vec{va[1].Sub(va[0]), va[2].Sub(va[1]), va[0].Sub(va[2])}
@@ -215,6 +226,7 @@ func surfaceAxisSeparated(av, bv []r3.Vec, a, b simplex, threshold *big.Rat) boo
 		da[i] = proof.DyVec(va[i])
 		db[i] = proof.DyVec(vb[i])
 	}
+	result := -1
 	for _, axis := range axes {
 		if !proofbound.FiniteVec(axis) || axis == (r3.Vec{}) {
 			continue
@@ -235,9 +247,194 @@ func surfaceAxisSeparated(av, bv []r3.Vec, a, b simplex, threshold *big.Rat) boo
 		}
 		gap2 := proof.DyMul(gap, gap).Rat()
 		axis2 := proof.DvDot(n, n).Rat()
-		if gap2.Cmp(new(big.Rat).Mul(threshold, axis2)) > 0 {
-			return true
+		c := gap2.Cmp(new(big.Rat).Mul(threshold, axis2))
+		if c > 0 {
+			return 1
+		}
+		if c == 0 {
+			result = 0
+		}
+	}
+	return result
+}
+
+// surfaceTieSkip prunes node and slot pairs that cannot change a distance
+// query's witness once a best pair exists (G6). A pair is skipped only when an
+// exact lower bound on its squared distance is at least best's and the
+// lexicographically smallest corners of its two boxes are not before best's
+// witness: every point pair it holds is then farther than best, or ties it with
+// a witness that is not lexicographically smaller. Pruning by strict float
+// bounds alone keeps every tying pair, which on parallel faces is most of them.
+type surfaceTieSkip struct {
+	best pairWitness
+	// lower is a float no greater than best.distance. down and up round best's
+	// six witness coordinates (A then B) down and up, so most comparisons stay
+	// in floats; rounded is false until the first corner compare needs them.
+	lower    float64
+	down, up [6]float64
+	rounded  bool
+	scratch  big.Rat
+}
+
+// set records a new best; upper is best.distance rounded up.
+func (s *surfaceTieSkip) set(best pairWitness, upper float64) {
+	s.best = best
+	// upper is best.distance itself or the next float above it, so the float
+	// below upper does not exceed best.distance.
+	s.lower = proof.NextDown(upper)
+	s.rounded = false
+}
+
+// boxesDominated reports whether every point pair drawn from the two boxes is
+// at least as far apart as best, with its corner pair not lexicographically
+// before best's witness.
+func (s *surfaceTieSkip) boxesDominated(alo, ahi, blo, bhi *[3]float64) bool {
+	if s.best.distance == nil || boxPairUpper(alo, ahi, blo, bhi) < s.lower {
+		return false
+	}
+	if !s.cornerNotBefore(alo, blo) {
+		return false
+	}
+	return boxPairExact(alo, ahi, blo, bhi).Cmp(s.best.distance) >= 0
+}
+
+// cornerNotBefore reports whether (alo, blo) is not lexicographically before
+// best's (A, B). Every point of a box is at least its lo corner in each
+// coordinate, so no witness drawn from the boxes precedes best then either.
+func (s *surfaceTieSkip) cornerNotBefore(alo, blo *[3]float64) bool {
+	if s.best.distance == nil {
+		return false
+	}
+	if !s.rounded {
+		for i := range 3 {
+			s.down[i], s.up[i] = proofbound.RatFloatDown(s.best.a[i]), proofbound.RatFloatUp(s.best.a[i])
+			s.down[3+i], s.up[3+i] = proofbound.RatFloatDown(s.best.b[i]), proofbound.RatFloatUp(s.best.b[i])
+		}
+		s.rounded = true
+	}
+	for i := range 6 {
+		f, r := alo[i%3], s.best.a[i%3]
+		if i >= 3 {
+			f, r = blo[i%3], s.best.b[i%3]
+		}
+		var c int
+		switch {
+		case f > s.up[i]:
+			c = 1
+		case f < s.down[i]:
+			c = -1
+		default:
+			c = s.scratch.SetFloat64(f).Cmp(r)
+		}
+		if c != 0 {
+			return c > 0
+		}
+	}
+	return true
+}
+
+// boxPairUpper rounds each step of boxPairLower up instead, so it is no less
+// than the exact squared box gap.
+func boxPairUpper(alo, ahi, blo, bhi *[3]float64) float64 {
+	var result float64
+	for k := range 3 {
+		var gap float64
+		switch {
+		case ahi[k] < blo[k]:
+			gap = proof.NextUp(blo[k] - ahi[k])
+		case bhi[k] < alo[k]:
+			gap = proof.NextUp(alo[k] - bhi[k])
+		default:
+			continue
+		}
+		result = proof.NextUp(result + proof.NextUp(gap*gap))
+	}
+	return result
+}
+
+// boxPairExact is the exact squared gap between two boxes with finite corners.
+func boxPairExact(alo, ahi, blo, bhi *[3]float64) *big.Rat {
+	sum := proof.DyZero()
+	for k := range 3 {
+		var gap proof.Dyadic
+		switch {
+		case ahi[k] < blo[k]:
+			gap = proof.DySubScalar(proof.MustDyOf(blo[k]), proof.MustDyOf(ahi[k]))
+		case bhi[k] < alo[k]:
+			gap = proof.DySubScalar(proof.MustDyOf(alo[k]), proof.MustDyOf(bhi[k]))
+		default:
+			continue
+		}
+		sum = proof.DyAdd(sum, proof.DyMul(gap, gap))
+	}
+	return sum.Rat()
+}
+
+// surfacePairQueue is a binary min-heap of node pairs on lower, then, for
+// equal positive lowers, on the lexicographic order of the pairs' (A lo, B lo)
+// box corners. Parallel faces give many facing pairs one positive lower; the
+// queue reaches first the ones that can hold the lexicographically first
+// witness, so surfaceTieSkip prunes the rest sooner. A zero lower means the
+// boxes overlap and says nothing about the distance, so those keep heap order.
+type surfacePairQueue struct {
+	entries []pairEntry
+	ta, tb  *boxTree
+}
+
+func (q *surfacePairQueue) less(x, y pairEntry) bool {
+	if x.lower != y.lower || x.lower == 0 {
+		return x.lower < y.lower
+	}
+	xa, ya := &q.ta.nodes[x.na].lo, &q.ta.nodes[y.na].lo
+	for k := range 3 {
+		if xa[k] != ya[k] {
+			return xa[k] < ya[k]
+		}
+	}
+	xb, yb := &q.tb.nodes[x.nb].lo, &q.tb.nodes[y.nb].lo
+	for k := range 3 {
+		if xb[k] != yb[k] {
+			return xb[k] < yb[k]
 		}
 	}
 	return false
+}
+
+func (q *surfacePairQueue) push(e pairEntry) {
+	q.entries = append(q.entries, e)
+	a := q.entries
+	i := len(a) - 1
+	for i > 0 {
+		parent := (i - 1) / 2
+		if !q.less(a[i], a[parent]) {
+			break
+		}
+		a[parent], a[i] = a[i], a[parent]
+		i = parent
+	}
+}
+
+func (q *surfacePairQueue) pop() pairEntry {
+	a := q.entries
+	top := a[0]
+	last := len(a) - 1
+	a[0] = a[last]
+	a = a[:last]
+	i := 0
+	for {
+		child := 2*i + 1
+		if child >= len(a) {
+			break
+		}
+		if r := child + 1; r < len(a) && q.less(a[r], a[child]) {
+			child = r
+		}
+		if !q.less(a[child], a[i]) {
+			break
+		}
+		a[i], a[child] = a[child], a[i]
+		i = child
+	}
+	q.entries = a
+	return top
 }

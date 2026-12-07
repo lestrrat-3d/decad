@@ -241,7 +241,23 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
   stop when `top.lower > bestUpper`; at a leaf pair skip a slot pair whose `boxPairLower > bestUpper`; else count
   the evaluation (G9), call `simplexPairNearest(..., triangleLower > 0)`, keep `w.better(best)`,
   `bestUpper = proofbound.RatFloatUp(best.distance)`. Lazy exact vertices per call (`newLazyVertices`). `a == b`
-  short-circuits to G8. Strict `>` pruning keeps every tying pair, so G6 holds.
+  short-circuits to G8. Strict `>` pruning keeps every tying pair.
+- Tie skip (`surfaceTieSkip`): once `best` exists, a popped node pair or a slot pair is skipped when its exact
+  squared box gap (`boxPairExact`) is `≥ best.distance` and its corner pair `(A box lo, B box lo)` is not
+  lexicographically before `(best.a, best.b)`. Every point of a box is at least its lo corner in each coordinate, so
+  each pair it holds is farther than `best` or ties it with a witness that is not lexicographically smaller: G6's
+  witness and the reading are unchanged. A float upper bound on the box gap (`boxPairUpper`) below
+  `NextDown(bestUpper)`, a float no greater than `best.distance`, rejects the skip before any exact arithmetic. The
+  corner compare rounds `best`'s witness coordinates down and up on first use after `best` changes, and reads the
+  exact value only when a float corner falls between them; geometry that never reaches it allocates nothing more.
+- The heap (`surfacePairQueue`) breaks equal positive `lower` values by the lexicographic order of the pairs'
+  `(A lo, B lo)` node corners, so among facing pairs of parallel faces it reaches the lexicographically first witness
+  early and the tie skip prunes the rest. A zero `lower` means the boxes overlap; those keep plain heap order, since
+  corner order there delays finding the least distance on non-tied geometry (two tilted 512-triangle grids took 2×
+  as long with it).
+- Two 8×8 unit grids evaluate these pair tests without and with the tie skip and corner order: 1936 and 1 at gap
+  0.5, 900 and 60 offset by (0.25, 0.5) at gap 0.5, 1320 and 96 on parallel slanted planes, 900 and 120 in flush
+  contact offset by (0.25, 0.5).
 - Publication helper `surfaceReading(d2 *big.Rat, a, b ratVec, charge *big.Rat) (SurfaceReading, error)`: G2 then
   G3 with `charge = FloatRat(bA) + FloatRat(bB)` exact; witnesses via `roundPoint`.
 
@@ -291,6 +307,10 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
 - Soundness: projection onto `n/|n|` is 1-Lipschitz, so the exact distance is at least `gap/|n|`; the filter only
   skips pairs whose exact squared distance exceeds the threshold, which K4/K5 pruning would also never let decide.
   Strict `>` keeps ties for G6.
+- `surfaceAxisCompare` returns 1 when an axis proves `gap² > threshold · (n·n)`, 0 when an axis proves equality and
+  none proves more, else -1. `SurfaceDistance` skips a 0 only under K4's tie skip corner rule, with the slot boxes'
+  lo corners; this catches ties on faces whose boxes overlap, such as two parallel slanted planes.
+  `SurfaceFartherThan` skips only a 1, since a pair at exactly the limit decides false.
 - `var surfaceAxisFilter = true` is a package variable only so a benchmark and a test can turn it off.
 - The filter improves `SurfaceDistance` by 24–37× on the measured coaxial geometries. The threshold benchmark uses
   radius 1 inside 1.2, length 1, bounds 0, and `c = 0.1` so that pairs reach the filter after box pruning.
@@ -330,6 +350,7 @@ and record the result per guard in the PR description.
 | `TestSimplexRandomSamples` (3) | the segment-against-edge candidates for triangle–segment; the `segmentTriangleHit` step. |
 | `TestLeastPointDistanceMatchesBruteForce` (5) | the `<=` child push in K6 replaced by `<`; the tie-set feet step (keep the first foot found). |
 | `TestSurfaceAxisFilterAgreesWithoutIt` (8) | the nonfinite-axis skip (expect a panic at large scales); strict `>` in the filter replaced by `>=`. |
+| `TestSurfaceDistanceParallelFaceTies` (K4 tie skip) | the slot-pair tie skip; the axis-filter tie skip; the heap's corner tie-break; the corner rule in the box skip; the corner rule in the axis-filter tie skip. The sweeps above catch the exact box-gap compare in the box skip. The node-pair tie skip saves heap pops, not pair tests, so no pair cap sees it; `BenchmarkSurfaceDistanceParallelFaces/tied` runs about 10× slower without it. |
 
 | Gallery test (`internal/meshgap`) | decad-test destination | Adaptation |
 |---|---|---|
