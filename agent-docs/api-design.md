@@ -2307,7 +2307,7 @@ func STL(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value, op
 func OBJ(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value, opts ...decad.TessellateOption) error
 func ThreeMF(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value, opts ...decad.TessellateOption) error
 func STEP(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value, opts ...STEPOption) error
-func NewFacetedSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header step.Header) (step.File, error)
+func NewFacetedSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header step.Header) (step.Document, error)
 func WithSTEPName(name string) STEPOption
 func WithSTEPTimestamp(timestamp time.Time) STEPOption
 func WithSTEPAuthor(author string) STEPOption
@@ -2350,7 +2350,7 @@ need no STEP module type. The timestamp defaults to the current UTC time, or
 the caller sets it with `WithSTEPTimestamp`. `WithSTEPHeader` supplies the
 complete `step.Header` to the same `export.STEP` function. The writer rejects
 calls that combine it with field options; it does not fill missing header fields.
-`export.NewSTEPFile` builds a `step.File` with analytic faces or
+`export.NewSTEPFile` builds a `step.Document` with analytic faces or
 edge-based facets. The `export.STEP` stream uses a compact polygon-loop
 representation for a faceted solid with one closed outer shell.
 The root package does not import STEP. STEP export preserves supported analytic

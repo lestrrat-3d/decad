@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"slices"
 	"strconv"
 	"time"
 
@@ -72,14 +71,14 @@ func WithSTEPOrganization(organization string) STEPOption {
 // (agent-docs/step-export-design.md §9). A body of several lumps writes one
 // solid per lump, all as items of one representation. A supported sheet is an open surface model.
 // ctx and body must not be nil.
-func NewSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header step.Header) (step.File, error) {
+func NewSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header step.Header) (step.Document, error) {
 	return newSTEPFile(ctx, body, tol, header, analyticSTEPPreferred)
 }
 
 // NewFacetedSTEPFile writes the verified tessellation as planar STEP faces.
 // It accepts the same arguments and checks as NewSTEPFile. ctx and body must
 // not be nil.
-func NewFacetedSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header step.Header) (step.File, error) {
+func NewFacetedSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header step.Header) (step.Document, error) {
 	return newSTEPFile(ctx, body, tol, header, facetedSTEPRequired)
 }
 
@@ -91,19 +90,19 @@ const (
 	compactSTEPFallback
 )
 
-func newSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header step.Header, mode stepFileMode) (step.File, error) {
+func newSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header step.Header, mode stepFileMode) (step.Document, error) {
 	if ctx == nil {
-		return step.File{}, fmt.Errorf("export: STEP: %w: nil context", decad.ErrDegenerate)
+		return step.Document{}, fmt.Errorf("export: STEP: %w: nil context", decad.ErrDegenerate)
 	}
 	if err := ctx.Err(); err != nil {
-		return step.File{}, err
+		return step.Document{}, err
 	}
 	if body == nil {
-		return step.File{}, fmt.Errorf("export: STEP: %w: nil body", decad.ErrDegenerate)
+		return step.Document{}, fmt.Errorf("export: STEP: %w: nil body", decad.ErrDegenerate)
 	}
 	plan, err := planSTEPBodyMode(ctx, body, tol, mode == facetedSTEPRequired)
 	if err != nil {
-		return step.File{}, err
+		return step.Document{}, err
 	}
 	plan.compactFacets = mode == compactSTEPFallback &&
 		len(plan.solids) == 1 && len(plan.solids[0].voids) == 0
@@ -252,7 +251,7 @@ func faceLabels(sources []*decad.Face) ([]int, error) {
 // assembleSTEPFile writes the product structure and the shell of one admitted
 // body: its analytic faces when the plan is analytic, else one planar face per
 // triangle of the verified mesh, grouped into solids.
-func assembleSTEPFile(ctx context.Context, body *decad.Body, header step.Header, plan stepPlan) (step.File, error) {
+func assembleSTEPFile(ctx context.Context, body *decad.Body, header step.Header, plan stepPlan) (step.Document, error) {
 	productDescription := "faceted decad solid"
 	if plan.analytic {
 		productDescription = "analytic decad solid"
@@ -263,43 +262,51 @@ func assembleSTEPFile(ctx context.Context, body *decad.Body, header step.Header,
 			productDescription = "analytic decad sheet"
 		}
 	}
-	b := &fileBuilder{}
+	b := &fileBuilder{Builder: ap214.NewBuilder(header)}
 	sc := b.addSTEPContext()
-	product := b.add(ap214.Product(0, "1", header.Name, productDescription, sc.productContext))
-	b.add(ap214.ProductRelatedProductCategory(0, "part", product))
-	formation := b.add(ap214.ProductDefinitionFormation(0, "1", "", product))
-	definitionContext := b.add(ap214.ProductDefinitionContext(0, "part definition", sc.app, "design"))
-	definition := b.add(ap214.ProductDefinition(0, "design", "", formation, definitionContext))
-	shape := b.add(ap214.ProductDefinitionShape(0, "shape", "", definition))
+	product := b.Add(ap214.Product("1", header.Name, productDescription, sc.productContext))
+	b.Add(ap214.ProductRelatedProductCategory("part", product))
+	formation := b.Add(ap214.ProductDefinitionFormation("1", "", product))
+	definitionContext := b.Add(ap214.ProductDefinitionContext("part definition", sc.app, "design"))
+	definition := b.Add(ap214.ProductDefinition("design", "", formation, definitionContext))
+	shape := b.Add(ap214.ProductDefinitionShape("shape", "", definition))
 
 	if plan.sheet {
 		model, err := b.addSTEPSheet(ctx, body, header.Name, plan)
 		if err != nil {
-			return step.File{}, err
+			return step.Document{}, err
 		}
-		representation := b.add(step.Entity{Name: "MANIFOLD_SURFACE_SHAPE_REPRESENTATION", Parameters: []step.Value{step.String(header.Name), step.List{model}, sc.representation}})
-		b.add(ap214.ShapeDefinitionRepresentation(0, shape, representation))
-		return ap214.NewFile(header, b.entities...), nil
+		representation := b.Add(step.NewEntity("MANIFOLD_SURFACE_SHAPE_REPRESENTATION", step.String(header.Name), step.NewList(model), sc.representation))
+		b.Add(ap214.ShapeDefinitionRepresentation(shape, representation))
+		return b.Build()
 	}
 	var representation step.Reference
 	if plan.compactFacets {
 		compact, err := b.addCompactSTEPRepresentation(ctx, header.Name, plan, sc.representation)
 		if err != nil {
-			return step.File{}, err
+			return step.Document{}, err
 		}
 		representation = compact
 	} else {
 		items, err := b.addSTEPSolids(ctx, body, header.Name, plan)
 		if err != nil {
-			return step.File{}, err
+			return step.Document{}, err
 		}
-		representation = b.add(ap214.AdvancedBrepShapeRepresentation(0, header.Name, sc.representation, items...))
+		representation = b.Add(ap214.AdvancedBrepShapeRepresentation(header.Name, sc.representation, items...))
 	}
-	b.add(ap214.ShapeDefinitionRepresentation(0, shape, representation))
+	b.Add(ap214.ShapeDefinitionRepresentation(shape, representation))
 	if err := ctx.Err(); err != nil {
-		return step.File{}, err
+		return step.Document{}, err
 	}
-	return ap214.NewFile(header, b.entities...), nil
+	return b.Build()
+}
+
+// compactSTEPRecords counts the records addCompactSTEPRepresentation and the
+// product link add: a point per vertex, four plane and three face records per
+// facet, and four records for the shell, solid, representation, and product
+// link.
+func compactSTEPRecords(plan stepPlan) uint64 {
+	return uint64(len(plan.vertices)) + 7*uint64(len(plan.triangles)) + 4
 }
 
 // addCompactSTEPRepresentation writes the verified facets of one closed shell.
@@ -311,18 +318,15 @@ func (b *fileBuilder) addCompactSTEPRepresentation(
 	if err != nil {
 		return 0, fmt.Errorf("export: STEP: %w", err)
 	}
-	// Reserve a point per vertex, four plane and three face records per facet,
-	// and four records for the shell, solid, representation, and product link.
-	records := uint64(len(vertices)) + 7*uint64(len(triangles)) + 4
-	if records <= uint64(math.MaxInt-len(b.entities)) {
-		b.entities = slices.Grow(b.entities, int(records))
+	if records := compactSTEPRecords(plan); records <= math.MaxInt {
+		b.Grow(int(records))
 	}
 	points := make([]step.Reference, len(vertices))
 	for i, point := range vertices {
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
-		points[i] = b.add(ap214.CartesianPoint(0, "", real3(point)))
+		points[i] = b.Add(ap214.CartesianPoint("", real3(point)))
 	}
 	faces := make([]step.Reference, len(triangles))
 	for i, tri := range triangles {
@@ -330,19 +334,19 @@ func (b *fileBuilder) addCompactSTEPRepresentation(
 			return 0, err
 		}
 		plane, _ := b.addFacetPlane(tri, normals[i], vertices, points)
-		loop := b.add(step.Entity{Name: "POLY_LOOP", Parameters: []step.Value{
-			step.String(""), step.List{points[tri[0]], points[tri[1]], points[tri[2]]},
-		}})
-		bound := b.add(ap214.FaceOuterBound(0, "", loop, true))
-		faces[i] = b.add(step.Entity{Name: "FACE_SURFACE", Parameters: []step.Value{
-			step.String(faceLabelName(plan.faceLabels[i])), step.List{bound}, plane, step.Enumeration("T"),
-		}})
+		loop := b.Add(step.NewEntity("POLY_LOOP",
+			step.String(""), step.NewList(points[tri[0]], points[tri[1]], points[tri[2]]),
+		))
+		bound := b.Add(ap214.FaceOuterBound("", loop, true))
+		faces[i] = b.Add(step.NewEntity("FACE_SURFACE",
+			step.String(faceLabelName(plan.faceLabels[i])), step.NewList(bound), plane, step.Enumeration("T"),
+		))
 	}
-	shell := b.add(ap214.ClosedShell(0, "", faces...))
-	solid := b.add(step.Entity{Name: "FACETED_BREP", Parameters: []step.Value{step.String(name), shell}})
-	return b.add(step.Entity{Name: "FACETED_BREP_SHAPE_REPRESENTATION", Parameters: []step.Value{
-		step.String(name), step.List{solid}, representationContext,
-	}}), nil
+	shell := b.Add(ap214.ClosedShell("", faces...))
+	solid := b.Add(step.NewEntity("FACETED_BREP", step.String(name), shell))
+	return b.Add(step.NewEntity("FACETED_BREP_SHAPE_REPRESENTATION",
+		step.String(name), step.NewList(solid), representationContext,
+	)), nil
 }
 
 // stepContext holds the shared unit, representation and application contexts
@@ -352,13 +356,13 @@ type stepContext struct{ representation, productContext, app step.Reference }
 // addSTEPContext writes the units, the geometric representation context, the
 // application context and protocol, and the product context.
 func (b *fileBuilder) addSTEPContext() stepContext {
-	millimetre := b.add(ap214.Millimetre(0))
-	radian := b.add(ap214.Radian(0))
-	steradian := b.add(ap214.Steradian(0))
-	representationContext := b.add(ap214.GeometricRepresentationContext(0, "3D", "model", millimetre, radian, steradian))
-	app := b.add(ap214.ApplicationContext(0, "automotive design"))
-	b.add(ap214.ApplicationProtocolDefinition(0, "international standard", 2003, app))
-	productContext := b.add(ap214.ProductContext(0, "mechanical parts", app, "mechanical"))
+	millimetre := b.Add(ap214.Millimetre())
+	radian := b.Add(ap214.Radian())
+	steradian := b.Add(ap214.Steradian())
+	representationContext := b.Add(ap214.GeometricRepresentationContext("3D", "model", millimetre, radian, steradian))
+	app := b.Add(ap214.ApplicationContext("automotive design"))
+	b.Add(ap214.ApplicationProtocolDefinition("international standard", 2003, app))
+	productContext := b.Add(ap214.ProductContext("mechanical parts", app, "mechanical"))
 	return stepContext{representation: representationContext, productContext: productContext, app: app}
 }
 
@@ -389,8 +393,8 @@ func (b *fileBuilder) addSTEPSolids(ctx context.Context, body *decad.Body, name 
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			pointRefs[i] = b.add(ap214.CartesianPoint(0, "", real3(p)))
-			vertexRefs[i] = b.add(ap214.VertexPoint(0, "", pointRefs[i]))
+			pointRefs[i] = b.Add(ap214.CartesianPoint("", real3(p)))
+			vertexRefs[i] = b.Add(ap214.VertexPoint("", pointRefs[i]))
 		}
 
 		normals, err := triangleNormals(vertices, triangles)
@@ -410,8 +414,8 @@ func (b *fileBuilder) addSTEPSolids(ctx context.Context, body *decad.Body, name 
 	}
 	var items []step.Reference
 	if plan.analytic {
-		shell := b.add(ap214.ClosedShell(0, "", faces...))
-		items = append(items, b.add(ap214.ManifoldSolidBrep(0, name, shell)))
+		shell := b.Add(ap214.ClosedShell("", faces...))
+		items = append(items, b.Add(ap214.ManifoldSolidBrep(name, shell)))
 		return items, nil
 	}
 	count := 0
@@ -423,19 +427,19 @@ func (b *fileBuilder) addSTEPSolids(ctx context.Context, body *decad.Body, name 
 		perComponent[faceComponent[i]] = append(perComponent[faceComponent[i]], face)
 	}
 	for _, solid := range plan.solids {
-		outerShell := b.add(ap214.ClosedShell(0, "", perComponent[solid.outer]...))
+		outerShell := b.Add(ap214.ClosedShell("", perComponent[solid.outer]...))
 		if len(solid.voids) == 0 {
-			items = append(items, b.add(ap214.ManifoldSolidBrep(0, name, outerShell)))
+			items = append(items, b.Add(ap214.ManifoldSolidBrep(name, outerShell)))
 			continue
 		}
 		var voids []step.Reference
 		for _, c := range solid.voids {
 			// A void's faces already look into the cavity, away from the material, which
 			// is the orientation BREP_WITH_VOIDS asks of its void shells.
-			closed := b.add(ap214.ClosedShell(0, "", perComponent[c]...))
-			voids = append(voids, b.add(ap214.OrientedClosedShell(0, "", closed, true)))
+			closed := b.Add(ap214.ClosedShell("", perComponent[c]...))
+			voids = append(voids, b.Add(ap214.OrientedClosedShell("", closed, true)))
 		}
-		items = append(items, b.add(ap214.BrepWithVoids(0, name, outerShell, voids...)))
+		items = append(items, b.Add(ap214.BrepWithVoids(name, outerShell, voids...)))
 	}
 	return items, nil
 }
@@ -527,15 +531,7 @@ func stepHeader(opts []STEPOption, description string) (step.Header, error) {
 	return header, nil
 }
 
-type fileBuilder struct {
-	entities []step.Entity
-}
-
-func (b *fileBuilder) add(entity step.Entity) step.Reference {
-	entity.ID = uint64(len(b.entities) + 1)
-	b.entities = append(b.entities, entity)
-	return step.Reference(entity.ID)
-}
+type fileBuilder struct{ *step.Builder }
 
 type edgeKey struct{ a, b int }
 
@@ -562,10 +558,10 @@ func (b *fileBuilder) addFacetPlane(tri [3]int, z r3.Vec, vertices []r3.Vec, poi
 			x, _ = anyPerpendicular(z)
 		}
 	}
-	axis := b.add(ap214.Direction(0, "", real3(z)))
-	refDirection := b.add(ap214.Direction(0, "", real3(x)))
-	placement := b.add(ap214.Axis2Placement3D(0, "", points[tri[0]], axis, refDirection))
-	return b.add(ap214.Plane(0, "", placement)), x
+	axis := b.Add(ap214.Direction("", real3(z)))
+	refDirection := b.Add(ap214.Direction("", real3(x)))
+	placement := b.Add(ap214.Axis2Placement3D("", points[tri[0]], axis, refDirection))
+	return b.Add(ap214.Plane("", placement)), x
 }
 
 // addTriangle writes one facet as a planar ADVANCED_FACE named name, sharing edges through edges.
@@ -584,17 +580,17 @@ func (b *fileBuilder) addTriangle(tri [3]int, z r3.Vec, vertices []r3.Vec, point
 				// bits; its line takes the face's in-plane direction.
 				vector = x
 			}
-			direction := b.add(ap214.Direction(0, "", real3(vector)))
-			unitVector := b.add(ap214.Vector(0, "", direction, 1))
-			line := b.add(ap214.Line(0, "", points[key.a], unitVector))
-			edge = b.add(ap214.EdgeCurve(0, "", topologicalVertices[key.a], topologicalVertices[key.b], line, true))
+			direction := b.Add(ap214.Direction("", real3(vector)))
+			unitVector := b.Add(ap214.Vector("", direction, 1))
+			line := b.Add(ap214.Line("", points[key.a], unitVector))
+			edge = b.Add(ap214.EdgeCurve("", topologicalVertices[key.a], topologicalVertices[key.b], line, true))
 			edges[key] = edge
 		}
-		oriented = append(oriented, b.add(ap214.OrientedEdge(0, "", edge, u == key.a)))
+		oriented = append(oriented, b.Add(ap214.OrientedEdge("", edge, u == key.a)))
 	}
-	loop := b.add(ap214.EdgeLoop(0, "", oriented...))
-	bound := b.add(ap214.FaceOuterBound(0, "", loop, true))
-	return b.add(ap214.AdvancedFace(0, name, plane, true, bound))
+	loop := b.Add(ap214.EdgeLoop("", oriented...))
+	bound := b.Add(ap214.FaceOuterBound("", loop, true))
+	return b.Add(ap214.AdvancedFace(name, plane, true, bound))
 }
 
 type edgeUse struct {

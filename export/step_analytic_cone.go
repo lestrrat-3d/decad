@@ -96,9 +96,9 @@ func (b *analyticSTEPBuilder) conicalSurface(cone decad.Cone, reference r3.Vec) 
 	if err != nil {
 		return 0, err
 	}
-	return b.add(step.Entity{Name: "CONICAL_SURFACE", Parameters: []step.Value{
+	return b.Add(step.NewEntity("CONICAL_SURFACE",
 		step.String(""), b.addPlacement(cone.Origin, cone.Axis, reference), step.Real(radius), step.Real(halfAngle),
-	}}), nil
+	)), nil
 }
 
 // addConePatchFace writes a cone patch (supportsAnalyticConePatch). Its sense
@@ -167,16 +167,16 @@ func (b *analyticSTEPBuilder) addConeFace(ctx context.Context, face *decad.Face,
 	if !ok {
 		return 0, fmt.Errorf("%w: cone seam has no direction", decad.ErrDegenerate)
 	}
-	seamVector := b.add(ap214.Vector(0, "", b.addDirection(seamDirection), 1))
-	seamLine := b.add(ap214.Line(0, "", b.points[first.Start()], seamVector))
-	seam := b.add(ap214.EdgeCurve(0, "", seamStart, seamEnd, seamLine, true))
+	seamVector := b.Add(ap214.Vector("", b.addDirection(seamDirection), 1))
+	seamLine := b.Add(ap214.Line("", b.points[first.Start()], seamVector))
+	seam := b.Add(ap214.EdgeCurve("", seamStart, seamEnd, seamLine, true))
 	oriented := []step.Reference{
-		b.add(ap214.OrientedEdge(0, "", firstEdge, first.IsForward())),
-		b.add(ap214.OrientedEdge(0, "", seam, true)),
-		b.add(ap214.OrientedEdge(0, "", secondEdge, second.IsForward())),
-		b.add(ap214.OrientedEdge(0, "", seam, false)),
+		b.Add(ap214.OrientedEdge("", firstEdge, first.IsForward())),
+		b.Add(ap214.OrientedEdge("", seam, true)),
+		b.Add(ap214.OrientedEdge("", secondEdge, second.IsForward())),
+		b.Add(ap214.OrientedEdge("", seam, false)),
 	}
-	edgeLoop := b.add(ap214.EdgeLoop(0, "", oriented...))
-	bound := b.add(ap214.FaceOuterBound(0, "", edgeLoop, true))
-	return b.add(ap214.AdvancedFace(0, "", surface, sameSense, bound)), nil
+	edgeLoop := b.Add(ap214.EdgeLoop("", oriented...))
+	bound := b.Add(ap214.FaceOuterBound("", edgeLoop, true))
+	return b.Add(ap214.AdvancedFace("", surface, sameSense, bound)), nil
 }

@@ -17,8 +17,8 @@ func (b *fileBuilder) addSheetFacets(ctx context.Context, vertices []r3.Vec, tri
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		points[i] = b.add(ap214.CartesianPoint(0, "", real3(p)))
-		vertexRefs[i] = b.add(ap214.VertexPoint(0, "", points[i]))
+		points[i] = b.Add(ap214.CartesianPoint("", real3(p)))
+		vertexRefs[i] = b.Add(ap214.VertexPoint("", points[i]))
 	}
 	normals, err := triangleNormals(vertices, triangles)
 	if err != nil {
@@ -52,19 +52,19 @@ func (b *fileBuilder) addSTEPSheet(ctx context.Context, body *decad.Body, name s
 	if plan.analytic {
 		groups = plan.sheetFaces
 	}
-	faceLists := make([]step.List, len(plan.sheetClosed))
+	faceLists := make([][]step.Reference, len(plan.sheetClosed))
 	for i, face := range faces {
 		faceLists[groups[i]] = append(faceLists[groups[i]], face)
 	}
-	shells := make(step.List, len(faceLists))
+	shells := make([]step.Reference, len(faceLists))
 	for i, faceList := range faceLists {
 		kind := "OPEN_SHELL"
 		if plan.sheetClosed[i] {
 			kind = "CLOSED_SHELL"
 		}
-		shells[i] = b.add(step.Entity{Name: kind, Parameters: []step.Value{step.String(""), faceList}})
+		shells[i] = b.Add(step.NewEntity(kind, step.String(""), step.NewList(faceList...)))
 	}
-	return b.add(step.Entity{Name: "SHELL_BASED_SURFACE_MODEL", Parameters: []step.Value{step.String(name), shells}}), nil
+	return b.Add(step.NewEntity("SHELL_BASED_SURFACE_MODEL", step.String(name), step.NewList(shells...))), nil
 }
 
 // sheetGroups maps triangles and analytic faces to the source shells and rejects mismatched mesh topology.

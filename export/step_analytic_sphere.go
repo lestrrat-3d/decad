@@ -84,6 +84,6 @@ func (b *analyticSTEPBuilder) addSphereFace(ctx context.Context, face *decad.Fac
 		return 0, err
 	}
 	placement := b.addPlacement(sphere.Center, r3.NewVec(0, 0, 1), r3.NewVec(1, 0, 0))
-	surface := b.add(ap214.SphericalSurface(0, "", placement, step.Real(radius)))
+	surface := b.Add(ap214.SphericalSurface("", placement, step.Real(radius)))
 	return b.addWalkedLoopFace(ctx, face, surface, normal.Value.Dot(own) > 0)
 }

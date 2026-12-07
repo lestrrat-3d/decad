@@ -329,7 +329,7 @@ func (b *analyticSTEPBuilder) addTorusFace(ctx context.Context, face *decad.Face
 	if !ok {
 		return 0, fmt.Errorf("%w: torus has no azimuth reference", decad.ErrDegenerate)
 	}
-	surface := b.add(ap214.ToroidalSurface(0, "", b.addPlacement(torus.Center, torus.Axis, reference),
+	surface := b.Add(ap214.ToroidalSurface("", b.addPlacement(torus.Center, torus.Axis, reference),
 		step.Real(major), step.Real(minor)))
 	sameSense, err := torusFaceSense(face, torus, major, start)
 	if err != nil {
@@ -360,16 +360,16 @@ func (b *analyticSTEPBuilder) addTorusFace(ctx context.Context, face *decad.Face
 	seamStart := b.addVertex(first.Start())
 	seamEnd := b.addVertex(second.Start())
 	tube := torus.Center.Add(reference.Scale(major))
-	seamCircle := b.add(ap214.Circle(0, "", b.addPlacement(tube, seamAxis, seamReference), step.Real(minor)))
-	seam := b.add(ap214.EdgeCurve(0, "", seamStart, seamEnd, seamCircle, true))
+	seamCircle := b.Add(ap214.Circle("", b.addPlacement(tube, seamAxis, seamReference), step.Real(minor)))
+	seam := b.Add(ap214.EdgeCurve("", seamStart, seamEnd, seamCircle, true))
 	oriented := []step.Reference{
-		b.add(ap214.OrientedEdge(0, "", firstEdge, first.IsForward())),
-		b.add(ap214.OrientedEdge(0, "", seam, true)),
-		b.add(ap214.OrientedEdge(0, "", secondEdge, second.IsForward())),
-		b.add(ap214.OrientedEdge(0, "", seam, false)),
+		b.Add(ap214.OrientedEdge("", firstEdge, first.IsForward())),
+		b.Add(ap214.OrientedEdge("", seam, true)),
+		b.Add(ap214.OrientedEdge("", secondEdge, second.IsForward())),
+		b.Add(ap214.OrientedEdge("", seam, false)),
 	}
-	bound := b.add(ap214.FaceOuterBound(0, "", b.add(ap214.EdgeLoop(0, "", oriented...)), true))
-	return b.add(ap214.AdvancedFace(0, "", surface, sameSense, bound)), nil
+	bound := b.Add(ap214.FaceOuterBound("", b.Add(ap214.EdgeLoop("", oriented...)), true))
+	return b.Add(ap214.AdvancedFace("", surface, sameSense, bound)), nil
 }
 
 // torusPatchReversed is whether a torus patch's loop is written against its
@@ -406,8 +406,8 @@ func (b *analyticSTEPBuilder) addTorusPatchFace(
 		if err != nil {
 			return 0, err
 		}
-		oriented = append(oriented, b.add(ap214.OrientedEdge(0, "", edge, ce.IsForward() != reverse)))
+		oriented = append(oriented, b.Add(ap214.OrientedEdge("", edge, ce.IsForward() != reverse)))
 	}
-	bound := b.add(ap214.FaceOuterBound(0, "", b.add(ap214.EdgeLoop(0, "", oriented...)), true))
-	return b.add(ap214.AdvancedFace(0, "", surface, sameSense, bound)), nil
+	bound := b.Add(ap214.FaceOuterBound("", b.Add(ap214.EdgeLoop("", oriented...)), true))
+	return b.Add(ap214.AdvancedFace("", surface, sameSense, bound)), nil
 }

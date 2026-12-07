@@ -815,7 +815,8 @@ occurrence. A held faceted body that refuses the call's tolerance is written at 
 keeps all its facets. `export.STEPItemsFile.Parts` reports the tolerance each body used. A non-zero `STEPItem.Tolerance`
 is used as given and its refusal is returned. `decad.ReadSTEP` refuses an assembly with `decad.ErrUnsupported`, and
 `decad.ReadSTEPAssembly` reads its names, placements and colours when `decad.ReadSTEP` reads each part alone.
-`export.NewSTEPFile` builds a STEP file in memory. STEP header fields use `export.WithSTEPAuthor`,
+`export.NewSTEPFile` builds a read-only `step.Document` in memory and returns the header and model
+validation errors of `step.Builder.Build`. STEP header fields use `export.WithSTEPAuthor`,
 `export.WithSTEPName`, `export.WithSTEPOrganization` and `export.WithSTEPTimestamp`.
 
 ## Errors

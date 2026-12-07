@@ -81,7 +81,7 @@ type Model struct {
 // Each DATA sentence and parameter occupies at least one input byte.
 func Parse(data []byte) (*Model, error) {
 	builder := &modelValues{model: &Model{Entities: make(map[int]Entity)}}
-	err := step.BuildDataWithLimits[Value, Part](data, step.ReadLimits{
+	err := step.DecodeLegacyData[Value, Part](data, step.ReadLimits{
 		MaxBytes: int64(len(data)), MaxEntities: len(data), MaxValues: len(data),
 	}, builder, builder.insert)
 	if err != nil {

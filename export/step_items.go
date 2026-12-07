@@ -44,7 +44,7 @@ type STEPPart struct {
 
 // STEPItemsFile is an AP214 assembly file and how each part was written.
 type STEPItemsFile struct {
-	File  step.File
+	File  step.Document
 	Parts []STEPPart // one per distinct body, in first-item order
 }
 
@@ -68,9 +68,9 @@ func NewSTEPItemsFile(ctx context.Context, items []STEPItem, tol units.Value, he
 		return STEPItemsFile{}, err
 	}
 
-	b := &fileBuilder{}
+	b := &fileBuilder{Builder: ap214.NewBuilder(header)}
 	sc := b.addSTEPContext()
-	definitionContext := b.add(ap214.ProductDefinitionContext(0, "part definition", sc.app, "design"))
+	definitionContext := b.Add(ap214.ProductDefinitionContext("part definition", sc.app, "design"))
 
 	parts := make([]STEPPart, len(bodies))
 	definitions := make([]step.Reference, len(bodies))
@@ -95,7 +95,7 @@ func NewSTEPItemsFile(ctx context.Context, items []STEPItem, tol units.Value, he
 			}
 		}
 		definitions[k] = b.addSTEPProduct(sc, definitionContext, it.Name, description)
-		pds := b.add(ap214.ProductDefinitionShape(0, "shape", "", definitions[k]))
+		pds := b.Add(ap214.ProductDefinitionShape("shape", "", definitions[k]))
 		if plan.sheet {
 			var model step.Reference
 			model, err = b.addSTEPSheet(ctx, it.Body, it.Name, plan)
@@ -111,32 +111,29 @@ func NewSTEPItemsFile(ctx context.Context, items []STEPItem, tol units.Value, he
 		origins[k] = b.addOrigin()
 		members := append(append([]step.Reference(nil), solids[k]...), origins[k])
 		if plan.sheet {
-			values := make(step.List, len(members))
-			for i, member := range members {
-				values[i] = member
-			}
-			absrs[k] = b.add(step.Entity{Name: "MANIFOLD_SURFACE_SHAPE_REPRESENTATION", Parameters: []step.Value{step.String(it.Name), values, sc.representation}})
+			absrs[k] = b.Add(step.NewEntity("MANIFOLD_SURFACE_SHAPE_REPRESENTATION", step.String(it.Name),
+				step.NewList(members...), sc.representation))
 		} else {
-			absrs[k] = b.add(ap214.AdvancedBrepShapeRepresentation(0, it.Name, sc.representation, members...))
+			absrs[k] = b.Add(ap214.AdvancedBrepShapeRepresentation(it.Name, sc.representation, members...))
 		}
-		b.add(ap214.ShapeDefinitionRepresentation(0, pds, absrs[k]))
+		b.Add(ap214.ShapeDefinitionRepresentation(pds, absrs[k]))
 	}
 
 	// The assembly: its product, then the axis of each occurrence, which its shape representation lists.
 	assembly := b.addSTEPProduct(sc, definitionContext, header.Name, "decad assembly")
-	assemblyShape := b.add(ap214.ProductDefinitionShape(0, "shape", "", assembly))
+	assemblyShape := b.Add(ap214.ProductDefinitionShape("shape", "", assembly))
 	assemblyOrigin := b.addOrigin()
 	axes := make([]step.Reference, len(items))
 	for i, it := range items {
 		basis := it.Placement.Basis()
-		location := b.add(ap214.CartesianPoint(0, "", real3(it.Placement.Translation())))
-		axis := b.add(ap214.Direction(0, "", real3(basis.EZ)))
-		ref := b.add(ap214.Direction(0, "", real3(basis.EX)))
-		axes[i] = b.add(ap214.Axis2Placement3D(0, "", location, axis, ref))
+		location := b.Add(ap214.CartesianPoint("", real3(it.Placement.Translation())))
+		axis := b.Add(ap214.Direction("", real3(basis.EZ)))
+		ref := b.Add(ap214.Direction("", real3(basis.EX)))
+		axes[i] = b.Add(ap214.Axis2Placement3D("", location, axis, ref))
 	}
-	assemblyRep := b.add(ap214.ShapeRepresentation(0, header.Name, sc.representation,
+	assemblyRep := b.Add(ap214.ShapeRepresentation(header.Name, sc.representation,
 		append([]step.Reference{assemblyOrigin}, axes...)...))
-	b.add(ap214.ShapeDefinitionRepresentation(0, assemblyShape, assemblyRep))
+	b.Add(ap214.ShapeDefinitionRepresentation(assemblyShape, assemblyRep))
 
 	bodyIndex := make(map[*decad.Body]int, len(bodies))
 	for k, first := range bodies {
@@ -147,18 +144,22 @@ func NewSTEPItemsFile(ctx context.Context, items []STEPItem, tol units.Value, he
 			return STEPItemsFile{}, err
 		}
 		k := bodyIndex[it.Body]
-		nauo := b.add(ap214.NextAssemblyUsageOccurrence(0, fmt.Sprintf("NAUO%d", i+1), it.Name, "", assembly, definitions[k]))
-		usageShape := b.add(ap214.ProductDefinitionShape(0, "placement", "", nauo))
-		transform := b.add(ap214.ItemDefinedTransformation(0, "", "", origins[k], axes[i]))
-		relationship := b.add(ap214.ShapeRepresentationRelationshipWithTransformation(0, "", "", absrs[k], assemblyRep, transform))
-		b.add(ap214.ContextDependentShapeRepresentation(0, relationship, usageShape))
+		nauo := b.Add(ap214.NextAssemblyUsageOccurrence(fmt.Sprintf("NAUO%d", i+1), it.Name, "", assembly, definitions[k]))
+		usageShape := b.Add(ap214.ProductDefinitionShape("placement", "", nauo))
+		transform := b.Add(ap214.ItemDefinedTransformation("", "", origins[k], axes[i]))
+		relationship := b.Add(ap214.ShapeRepresentationRelationshipWithTransformation("", "", absrs[k], assemblyRep, transform))
+		b.Add(ap214.ContextDependentShapeRepresentation(relationship, usageShape))
 	}
 	b.addSTEPColours(sc, items, bodies, solids)
 
 	if err := ctx.Err(); err != nil {
 		return STEPItemsFile{}, err
 	}
-	return STEPItemsFile{File: ap214.NewFile(header, b.entities...), Parts: parts}, nil
+	doc, err := b.Build()
+	if err != nil {
+		return STEPItemsFile{}, err
+	}
+	return STEPItemsFile{File: doc, Parts: parts}, nil
 }
 
 // STEPItems writes one AP214 assembly file of items, as NewSTEPItemsFile builds it. It takes STEP's header
@@ -275,18 +276,18 @@ func planSTEPItem(ctx context.Context, it STEPItem, tol units.Value) (plan stepP
 // addSTEPProduct writes a product, its category, formation and definition, and returns the definition. The product's id and name are name.
 func (b *fileBuilder) addSTEPProduct(sc stepContext, definitionContext step.Reference, name, description string,
 ) step.Reference {
-	product := b.add(ap214.Product(0, name, name, description, sc.productContext))
-	b.add(ap214.ProductRelatedProductCategory(0, "part", product))
-	formation := b.add(ap214.ProductDefinitionFormation(0, "1", "", product))
-	return b.add(ap214.ProductDefinition(0, "design", "", formation, definitionContext))
+	product := b.Add(ap214.Product(name, name, description, sc.productContext))
+	b.Add(ap214.ProductRelatedProductCategory("part", product))
+	formation := b.Add(ap214.ProductDefinitionFormation("1", "", product))
+	return b.Add(ap214.ProductDefinition("design", "", formation, definitionContext))
 }
 
 // addOrigin writes the axis placement at the origin with Z as its axis and X as its reference direction.
 func (b *fileBuilder) addOrigin() step.Reference {
-	location := b.add(ap214.CartesianPoint(0, "", real3(r3.Vec{})))
-	axis := b.add(ap214.Direction(0, "", real3(r3.Vec{Z: 1})))
-	ref := b.add(ap214.Direction(0, "", real3(r3.Vec{X: 1})))
-	return b.add(ap214.Axis2Placement3D(0, "", location, axis, ref))
+	location := b.Add(ap214.CartesianPoint("", real3(r3.Vec{})))
+	axis := b.Add(ap214.Direction("", real3(r3.Vec{Z: 1})))
+	ref := b.Add(ap214.Direction("", real3(r3.Vec{X: 1})))
+	return b.Add(ap214.Axis2Placement3D("", location, axis, ref))
 }
 
 // addSTEPColours writes one colour style per distinct RGB, in first-use order, a STYLED_ITEM for each representation item
@@ -304,20 +305,20 @@ func (b *fileBuilder) addSTEPColours(sc stepContext, items []STEPItem, bodies []
 		key := rgb{c.R, c.G, c.B}
 		assignment, ok := styles[key]
 		if !ok {
-			colour := b.add(ap214.ColourRGB(0, "", step.Real(float64(c.R)/255), step.Real(float64(c.G)/255), step.Real(float64(c.B)/255)))
-			fill := b.add(ap214.FillAreaStyleColour(0, "", colour))
-			area := b.add(ap214.FillAreaStyle(0, "", fill))
-			surface := b.add(ap214.SurfaceStyleFillArea(0, area))
-			side := b.add(ap214.SurfaceSideStyle(0, "", surface))
-			usage := b.add(ap214.SurfaceStyleUsage(0, "BOTH", side))
-			assignment = b.add(ap214.PresentationStyleAssignment(0, usage))
+			colour := b.Add(ap214.ColourRGB("", step.Real(float64(c.R)/255), step.Real(float64(c.G)/255), step.Real(float64(c.B)/255)))
+			fill := b.Add(ap214.FillAreaStyleColour("", colour))
+			area := b.Add(ap214.FillAreaStyle("", fill))
+			surface := b.Add(ap214.SurfaceStyleFillArea(area))
+			side := b.Add(ap214.SurfaceSideStyle("", surface))
+			usage := b.Add(ap214.SurfaceStyleUsage("BOTH", side))
+			assignment = b.Add(ap214.PresentationStyleAssignment(usage))
 			styles[key] = assignment
 		}
 		for _, item := range solids[k] {
-			styled = append(styled, b.add(ap214.StyledItem(0, "color", []step.Reference{assignment}, item)))
+			styled = append(styled, b.Add(ap214.StyledItem("color", []step.Reference{assignment}, item)))
 		}
 	}
 	if len(styled) > 0 {
-		b.add(ap214.MechanicalDesignGeometricPresentationRepresentation(0, "", sc.representation, styled...))
+		b.Add(ap214.MechanicalDesignGeometricPresentationRepresentation("", sc.representation, styled...))
 	}
 }
