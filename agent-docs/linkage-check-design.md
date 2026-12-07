@@ -3539,8 +3539,8 @@ arm reads a planar body exactly. The held arm reads a curved prism or sweep off
 its own `VerifyAll` tessellation at `HeldChord` and widens the gap by both mesh
 bounds (multibody §10.4). Only a disjoint or touching verdict is taken, and
 `recordGap` charges both pose deviations to it like any other pose gap. Any other
-verdict, or an arm that refuses the pair (the held arm refuses one past the
-planar work limit), falls through to the unmeasured-gap diagnostic as before.
+verdict, an arm that refuses the pair, or a scan by either arm past the planar
+work limit, falls through to the unmeasured-gap diagnostic as before.
 
 **A `Between`'s ideal path is the exact screw of the READ parameters, applied after `From`.** `rel.Screw()`
 returns float values for `Axis`, `Point`, `Angle` and `Slide`; the ideal path takes each as the exact
