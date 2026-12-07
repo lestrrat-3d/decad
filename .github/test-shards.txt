@@ -482,3 +482,7 @@
 15	0.00	TestUnchangedFacetedCopyAfterRotation
 15	0.00	TestUnionSharedCapTrimmedRevolveOnPlate
 15	0.00	TestUnionSharedCapPartialSourceRevolveRefused
+15	0.00	TestRevolveSeatClipsOnPlateTop
+15	0.00	TestRevolveSeatClipsOnPlateBottom
+15	0.00	TestRevolveSeatChargesTangentWall
+15	0.00	TestRevolveSeatRefusesUncontainedShaft

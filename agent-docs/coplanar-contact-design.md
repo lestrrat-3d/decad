@@ -1493,3 +1493,74 @@ Existing separation checks still authenticate the face, its peers and
 the held half-spaces. Displaced and
 unproven faces continue through the ordinary gate. Read a new swept-wall
 partner only after held contact calls for the proof.
+
+## 29. A Revolve seated in a coaxial prism
+
+A full Revolve often stands in a straight prism that shares its axis: a shaft collar sunk into a plate or flange,
+with the plate's cap level at a vertex of the Revolve's meridian. The Revolve's part on the prism side of that level
+lies inside the prism, so the Union of the two is the Union of the prism and the Revolve clipped at the level. The
+clipped Revolve meets the prism only in the cap plane, which is the separated cap pair of §19.
+`internal/revolveseat` proves the containment and builds the clipped record.
+
+### 29.1 Input class
+
+The host is a full solid Revolve with no hole, blend or draft roles. Its axis must be exact: no axis bound, snap
+allowance or radial admission charge, and a unit plane-local axis direction, so that the axis coordinate and the
+distance from the axis read the meridian plane without scaling. Its section displacement must be zero or cut rounding
+alone (§19.2, `revolveplan.Payload.SectionCutsOnly`). The prism is a straight solid prism with exact levels, no section
+displacement, no hole and no blend, under the Revolve's placement. Its normal must be the Revolve axis and its section
+origin must lie on the axis: `revolvebore.MapAxial` re-expresses its section into the Revolve's axial frame exactly
+and refuses any other placement. Its section may hold whole lines, whole arcs and a whole circle.
+
+### 29.2 The clip
+
+The meridian's segments on the axis form one cyclic run whose two outer ends are exact natural ends; its inner
+junctions may be cut. For a prism cap level L, the far side is the side away from the prism. The run must start on one
+side of L and end on the other, and the rest of the loop must cross L exactly once, at the foot: a natural end shared
+exactly by the last segment on one side and the first segment on the other, off the axis.
+
+- The near chain, from the axis to the foot on the prism side, must be whole lines within the prism's span, touching
+  L only at the foot. Whole lines are not displaced by cut rounding, and the region they bound with the axis lies in
+  the cylinder of the band radius: the largest distance from the axis among their ends.
+- The far chain is kept verbatim. Every far point other than the foot lies strictly beyond L. A cut end must clear L
+  by more than `TrimEndCharge`, and a whole arc's carrier circle must clear L entirely.
+
+The clipped meridian is the far chain, one whole axis segment from the run's far end to the axis point at L, and one
+whole cap segment from that point to the foot. The axis point must be an exact float. The clipped record keeps the
+host's section displacement and its cut-rounding attestation, which still hold: the kept segments are unchanged, and
+the two new segments are whole with exact ends. Its axis side is resolved again, and each kept segment carries the
+host face origins of its source segment in `SourceSideOrigins`.
+
+### 29.3 Containment
+
+The band disk is contained in the prism section when no section wall comes within the band radius of the axis and
+the axis is inside the section. Both tests read the section exactly.
+
+- A line clears the disk when its exact distance from the origin exceeds the radius. An arc or circle is read over
+  its whole carrier circle between the squared radii of its two ends, so a recorded end off the circle by rounding is
+  covered; the circle clears the disk when the origin is farther from it than the radius on either side.
+- The axis is inside when the loop's winding number about it is not zero. Each line and arc contributes its chord's
+  angle, one atan2 of exactly computed values; a counter-clockwise arc that keeps the origin between itself and its
+  chord adds a full turn. The winding number is an integer, so a float sum whose error is far below π decides it.
+  A single whole circle compares the squared distance of its centre with its squared radius.
+
+When a wall comes within rounding of the band circle, as a fillet tangent to a collar does, the route gives up
+`overhangULPs` units in the last place of the band radius and proves the smaller disk instead. The removed part then
+lies inside the prism except for that distance, and `Seat.Overhang` reports it for the result's bounds. Any other
+failure refuses, and the caller keeps its own path.
+
+An overhang also comes with two charges. The removed part outside the prism lies within the near chain's depth below
+the level and between the band radius and the band radius less the overhang, so `Seat.VolumeCharge` is that shell's
+volume over the depth, 2π·band·overhang·depth. `Seat.AreaCharge` bounds the boundary it changes: the clipped cap's annulus beyond the
+smaller radius, each near segment's surface there, read as a band-radius cylinder over its L1 length, plus each prism wall that meets
+the band circle, read whole over the depth. Every charge is rounded up from exact rationals, with π and each square root rounded up.
+
+### 29.4 Tests
+
+| Test | Fixture | Asserts |
+|---|---|---|
+| `TestRevolveSeatClipsOnPlateTop` | a collared shaft seated in a centred and a lopsided plate | level 0.5, no overhang, whole axis and cap segments, every point on the kept side |
+| `TestRevolveSeatClipsOnPlateBottom` | the mirrored shaft hanging below a plate | level 0 and the part below kept |
+| `TestRevolveSeatChargesTangentWall` | a plate edge on the collar circle | overhang of four units in the last place of the band radius, and its volume and area charges |
+| `TestRevolveSeatRefusesUncontainedShaft` | collar past the plate edge or below it, plate clear of the shaft, level crossing a wall, section origin off the axis, plate across the axis | no seat |
+| `TestSeatClearanceAndWinding` | lines, centred and offset arcs, reversed arcs, circles | exact clearance at and inside the radius; winding inside and outside |
