@@ -35,9 +35,8 @@ const (
 // the prism and Clipped stays within Overhang of the Union of the prism and the Revolve. VolumeCharge and AreaCharge
 // bound how far that difference moves the Union's volume and boundary area; all three are zero without an overhang.
 type Seat struct {
-	Clipped                            revolveplan.Payload
-	Level                              float64
-	Overhang, VolumeCharge, AreaCharge float64
+	Clipped                                   revolveplan.Payload
+	Level, Overhang, VolumeCharge, AreaCharge float64
 }
 
 // Prepare clips host at a cap level of prism. ok is false when either record is outside the input class or the
@@ -66,7 +65,8 @@ func Prepare(ctx context.Context, host, prism *topo.Body) (Seat, bool, error) {
 			return Seat{}, false, nil
 		}
 	}
-	if inside, decided := insideLoop(walls); !decided || !inside {
+	turns, decided := insideLoop(walls)
+	if !decided || turns == 0 {
 		return Seat{}, false, nil
 	}
 	z0, z1 := ratOf(mapped.Z0), ratOf(mapped.Z1)
@@ -79,7 +79,7 @@ func Prepare(ctx context.Context, host, prism *topo.Body) (Seat, bool, error) {
 		if !ok {
 			continue
 		}
-		overhang, ok := clearance(walls, clip.band)
+		overhang, ok := clearance(walls, clip.band, turns)
 		if !ok {
 			continue
 		}
@@ -127,10 +127,10 @@ func operands(host, prism *topo.Body) (revolveplan.Payload, prismrecord.Payload,
 	return rp, pp, true
 }
 
-// clearance proves the band circle of radius band inside the prism section, whose origin is already proven inside.
+// clearance proves the band circle of radius band inside the prism section, whose loop winds s times about the axis.
 // It returns zero when no wall comes within band of the axis, else overhangULPs units in the last place of band
-// when no wall comes within the band radius less that amount.
-func clearance(walls []carrier, band *big.Rat) (float64, bool) {
+// when no wall comes within the band radius less that amount and every wall within band exits it.
+func clearance(walls []carrier, band *big.Rat, s int) (float64, bool) {
 	bandF, _ := band.Float64()
 	allow := overhangULPs * (math.Nextafter(bandF, math.Inf(1)) - bandF)
 	for _, give := range []float64{0, allow} {
@@ -138,7 +138,9 @@ func clearance(walls []carrier, band *big.Rat) (float64, bool) {
 		if rho.Sign() <= 0 {
 			return 0, false
 		}
-		if !slices.ContainsFunc(walls, func(k carrier) bool { return !k.clears(rho) }) {
+		if !slices.ContainsFunc(walls, func(k carrier) bool {
+			return !k.clears(rho) || give != 0 && !k.clears(band) && !k.exits(rho, band, s)
+		}) {
 			return give, true
 		}
 	}
@@ -152,26 +154,18 @@ func clipped(ctx context.Context, host *topo.Body, rp revolveplan.Payload, m mer
 	if !ok {
 		return revolveplan.Payload{}, false, nil
 	}
-	// The axis segment walks from the near side to the far side when axisFirst, so the kept chain follows it;
-	// otherwise the kept chain comes first and returns to the axis.
+	// The axis segment leads to the kept chain when axisFirst; otherwise the kept chain comes first.
 	var segs []sectionrecord.CurveSegment
 	var sources [][]provenance.Ref
-	if c.axisFirst {
-		segs = append(segs, sectionrecord.LineSeg{Start: axisPoint, End: c.far, TStart: 0, TEnd: 1})
-		sources = append(sources, nil)
-	}
 	for _, si := range c.kept {
-		segs = append(segs, rp.Profile.Outer.Segments[si])
-		sources = append(sources, sourceFace(host, rp, si))
+		segs, sources = append(segs, rp.Profile.Outer.Segments[si]), append(sources, sourceFace(host, rp, si))
 	}
 	if c.axisFirst {
-		segs = append(segs, sectionrecord.LineSeg{Start: c.foot, End: axisPoint, TStart: 0, TEnd: 1})
+		segs = append(append([]sectionrecord.CurveSegment{seg(axisPoint, c.far)}, segs...), seg(c.foot, axisPoint))
+		sources = append(append([][]provenance.Ref{nil}, sources...), nil)
 	} else {
-		segs = append(segs, sectionrecord.LineSeg{Start: c.far, End: axisPoint, TStart: 0, TEnd: 1},
-			sectionrecord.LineSeg{Start: axisPoint, End: c.foot, TStart: 0, TEnd: 1})
-		sources = append(sources, nil)
+		segs, sources = append(segs, seg(c.far, axisPoint), seg(axisPoint, c.foot)), append(sources, nil, nil)
 	}
-	sources = append(sources, nil)
 	out := rp
 	out.Profile.Outer.Segments = segs
 	line := revolveaxis.Line2{AU: rp.Ax.AU, AV: rp.Ax.AV, DU: rp.Ax.DU, DV: rp.Ax.DV}
@@ -188,6 +182,10 @@ func clipped(ctx context.Context, host *topo.Body, rp revolveplan.Payload, m mer
 	return out, true, nil
 }
 
+func seg(a, b sectionrecord.Point2) sectionrecord.CurveSegment {
+	return sectionrecord.LineSeg{Start: a, End: b, TEnd: 1}
+}
+
 // sourceFace is the host face origins of meridian segment si, with the segment's own source faces.
 func sourceFace(host *topo.Body, rp revolveplan.Payload, si int) []provenance.Ref {
 	ref := provenance.Ref{Producer: host.Origin.Producer, Role: fmt.Sprintf("side(0,%d)", si)}
@@ -202,10 +200,9 @@ func sourceFace(host *topo.Body, rp revolveplan.Payload, si int) []provenance.Re
 	return nil
 }
 
-// charges bounds the removed part outside the prism, which lies within the near chain's depth h below the level and
-// in the band cylinder beyond the radius band − overhang. Its volume is at most the shell between those radii over h. The
-// boundary it changes is at most the clipped cap's annulus beyond that radius, the near chain's surface there, each
-// segment read as a band-radius cylinder over its L1 length, and the walls that meet the band circle over h.
+// charges bounds the removed part outside the prism, within depth h below the level and beyond rho = band − overhang:
+// its volume by the shell between those radii over h, and the boundary it changes by the clipped cap's annulus beyond
+// rho, each near segment there as a band-radius cylinder over its L1 length, and each wall meeting the band over h.
 func charges(walls []carrier, c clip, h *big.Rat, overhang float64) (float64, float64) {
 	pi := ratOf(math.Nextafter(math.Pi, 4))
 	twoPiBand := new(big.Rat).Mul(new(big.Rat).Mul(big.NewRat(2, 1), pi), c.band)
@@ -213,10 +210,7 @@ func charges(walls []carrier, c clip, h *big.Rat, overhang float64) (float64, fl
 	volume := new(big.Rat).Mul(new(big.Rat).Mul(twoPiBand, ratOf(overhang)), h)
 	area := new(big.Rat).Mul(twoPiBand, ratOf(overhang)) // the clipped cap beyond rho
 	for _, s := range c.near {
-		lo, hi := s.start.r, s.end.r
-		if lo.Cmp(hi) > 0 {
-			lo, hi = hi, lo
-		}
+		lo, hi := order(s.start.r, s.end.r)
 		if hi.Cmp(rho) <= 0 {
 			continue
 		}

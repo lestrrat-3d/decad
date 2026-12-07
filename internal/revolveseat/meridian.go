@@ -33,6 +33,13 @@ func (p point) norm2() *big.Rat { return p.dot(p) }
 
 func natural(t0, t1 float64) bool { return t0 == 0 && t1 == 1 || t0 == 1 && t1 == 0 }
 
+func order(a, b *big.Rat) (lo, hi *big.Rat) {
+	if a.Cmp(b) > 0 {
+		return b, a
+	}
+	return a, b
+}
+
 // end is one meridian segment end in loop order, read as an axis coordinate z and a distance r from the axis.
 // natural marks an end at the segment's natural bound, which records point exactly; any other end is a cut end.
 type end struct {
@@ -135,10 +142,7 @@ func (m meridian) readSeg(seg sectionrecord.CurveSegment) (mseg, bool) {
 			return mseg{}, true
 		}
 		cz, _ := m.chart(pc)
-		rMax2 := ps.sub(pc).norm2()
-		if re := pe.sub(pc).norm2(); re.Cmp(rMax2) > 0 {
-			rMax2 = re
-		}
+		_, rMax2 := order(ps.sub(pc).norm2(), pe.sub(pc).norm2())
 		zs, rs := m.chart(ps)
 		ze, re := m.chart(pe)
 		out := mseg{arc: true, whole: true, cz: cz, rMax2: rMax2,
@@ -204,12 +208,12 @@ func (m meridian) clip(level, floor *big.Rat, side int) (clip, bool) {
 		switch {
 		case near && !farPhase || far && farPhase:
 		case !switched && (near && farPhase || far && !farPhase):
-			prev := m.segs[(i+n-1)%n]
-			foot, ok := m.footBetween(prev, s, beyond)
-			if !ok {
+			// The near and far chains share the foot: an exact natural end at the level, off the axis.
+			p, q := m.segs[(i+n-1)%n].end, s.start
+			if !p.natural || !q.natural || p.point != q.point || beyond(p.z) != 0 || p.r.Sign() <= 0 {
 				return clip{}, false
 			}
-			out.foot, switched, farPhase = foot, true, !farPhase
+			out.foot, switched, farPhase = p.point, true, !farPhase
 		default:
 			return clip{}, false
 		}
@@ -228,15 +232,6 @@ func (m meridian) clip(level, floor *big.Rat, side int) (clip, bool) {
 		}
 	}
 	return out, switched && touches == 1 && len(out.kept) != 0
-}
-
-// footBetween is the exact natural end the near and far chains share at the level.
-func (m meridian) footBetween(prev, next mseg, beyond func(*big.Rat) int) (sectionrecord.Point2, bool) {
-	p, q := prev.end, next.start
-	if !p.natural || !q.natural || p.point != q.point || beyond(p.z) != 0 || p.r.Sign() <= 0 {
-		return sectionrecord.Point2{}, false
-	}
-	return p.point, true
 }
 
 // near reports a whole line on the near side within the prism's span. It returns how many of its ends lie on the

@@ -30,12 +30,8 @@ func readCarrier(seg sectionrecord.CurveSegment) (carrier, bool) {
 		if !natural(s.TStart, s.TEnd) || !c.ok() || !a.ok() || !b.ok() {
 			return carrier{}, false
 		}
-		ra, rb := a.sub(c).norm2(), b.sub(c).norm2()
-		out := carrier{a: a, b: b, arc: true, c: c, rMin2: ra, rMax2: rb, ccw: s.TStart < s.TEnd}
-		if ra.Cmp(rb) > 0 {
-			out.rMin2, out.rMax2 = rb, ra
-		}
-		return out, true
+		rMin2, rMax2 := order(a.sub(c).norm2(), b.sub(c).norm2())
+		return carrier{a: a, b: b, arc: true, c: c, rMin2: rMin2, rMax2: rMax2, ccw: s.TStart < s.TEnd}, true
 	case sectionrecord.CircleSeg:
 		c := pointOf(s.Center)
 		r := ratOf(s.Radius.Mag())
@@ -77,24 +73,24 @@ func farApart(m, rho2, y *big.Rat) bool {
 	return new(big.Rat).Mul(m, m).Cmp(rhs) > 0
 }
 
-// insideLoop decides whether the origin lies inside the closed loop, given that every carrier clears the origin.
+// insideLoop decides the loop's winding number about the origin, given that every carrier clears the origin.
 // The winding number is an integer, so a float sum of the swept angles decides it once its error is far below π:
 // each term is one atan2 of exactly computed values rounded once, within a few units in the last place, and a loop
 // this route admits has at most maxSegments terms. decided is false when a term has no stated angle.
-func insideLoop(ks []carrier) (inside, decided bool) {
+func insideLoop(ks []carrier) (turns int, decided bool) {
 	if len(ks) == 1 && ks[0].circle {
-		return ks[0].c.norm2().Cmp(ks[0].rMin2) < 0, true
+		return max(0, ks[0].rMin2.Cmp(ks[0].c.norm2())), true // one turn when the centre lies inside
 	}
 	sum := 0.0
 	for _, k := range ks {
 		if k.circle {
-			return false, false
+			return 0, false
 		}
 		// An arc's a and b are in counter-clockwise order whichever way the loop walks it.
 		a, b := k.a, k.b
 		cross, dot := a.cross(b), a.dot(b)
 		if cross.Sign() == 0 && dot.Sign() <= 0 {
-			return false, false
+			return 0, false
 		}
 		y, _ := cross.Float64()
 		x, _ := dot.Float64()
@@ -109,9 +105,22 @@ func insideLoop(ks []carrier) (inside, decided bool) {
 		}
 		sum += angle
 	}
-	turns := math.Round(sum / (2 * math.Pi))
-	if math.Abs(sum-2*math.Pi*turns) > 0.5 {
-		return false, false
+	n := math.Round(sum / (2 * math.Pi))
+	if math.Abs(sum-2*math.Pi*n) > 0.5 {
+		return 0, false
 	}
-	return turns != 0, true
+	return int(n), true
+}
+
+// exits reports that the prism's outward normal points away from the axis wherever the carrier comes within band,
+// for a loop of winding s: a line's reading is constant, a convex arc needs its centre within rho, and a concave arc
+// needs |c|² − R² above band² (coplanar-contact §29.3).
+func (k carrier) exits(rho, band *big.Rat, s int) bool {
+	switch {
+	case !k.arc:
+		return k.a.cross(k.b).Sign() == s
+	case k.circle || k.ccw == (s > 0):
+		return k.c.norm2().Cmp(new(big.Rat).Mul(rho, rho)) < 0
+	}
+	return new(big.Rat).Sub(k.c.norm2(), k.rMax2).Cmp(new(big.Rat).Mul(band, band)) > 0
 }

@@ -1549,6 +1549,13 @@ When a wall comes within rounding of the band circle, as a fillet tangent to a c
 lies inside the prism except for that distance, and `Seat.Overhang` reports it for the result's bounds. Any other
 failure refuses, and the caller keeps its own path.
 
+A wall that comes within the band radius must also face away from the axis there: for the loop's winding, a line
+must turn about the axis the same way, a convex arc's centre must lie inside the smaller circle, and a concave arc
+must have |c|² − R² above band² with R its larger end radius. Then a prism boundary point inside the band circle
+reaches the circle, and the true Union's boundary, by an outward ray of at most the overhang through the prism's
+outside. A wall facing the axis, such as a notch tip inside the band circle, would leave such a point far from the
+true boundary, so the seat declines it.
+
 An overhang also comes with two charges. The removed part outside the prism lies within the near chain's depth below
 the level and between the band radius and the band radius less the overhang, so `Seat.VolumeCharge` is that shell's
 volume over the depth, 2π·band·overhang·depth. `Seat.AreaCharge` bounds the boundary it changes: the clipped cap's annulus beyond the
@@ -1562,5 +1569,6 @@ the band circle, read whole over the depth. Every charge is rounded up from exac
 | `TestRevolveSeatClipsOnPlateTop` | a collared shaft seated in a centred and a lopsided plate | level 0.5, no overhang, whole axis and cap segments, every point on the kept side |
 | `TestRevolveSeatClipsOnPlateBottom` | the mirrored shaft hanging below a plate | level 0 and the part below kept |
 | `TestRevolveSeatChargesTangentWall` | a plate edge on the collar circle | overhang of four units in the last place of the band radius, and its volume and area charges |
+| `TestRevolveSeatRefusesNotchInsideCollar` | a thin notch whose tip lies inside the collar circle by two units in the last place | no seat |
 | `TestRevolveSeatRefusesUncontainedShaft` | collar past the plate edge or below it, plate clear of the shaft, level crossing a wall, section origin off the axis, plate across the axis | no seat |
-| `TestSeatClearanceAndWinding` | lines, centred and offset arcs, reversed arcs, circles | exact clearance at and inside the radius; winding inside and outside |
+| `TestSeatClearanceAndWinding` | lines, centred and offset arcs, reversed arcs, circles | exact clearance at and inside the radius; winding inside and outside; walls facing out or in |
