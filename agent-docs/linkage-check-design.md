@@ -3532,6 +3532,16 @@ multiple shells and containment. A zero gap or an unavailable mesh proof falls
 back to the existing pair procedure. The interval certificate then consumes
 the pose gaps and its existing travel bound.
 
+A pair the clearance kernel and the faceted held regions both leave open then
+goes through `Verify`'s planar and held arms (`verifyrun.PlanarPairVerdict`,
+interference §3.2), on the same placed bodies at the same float pose. The exact
+arm reads a planar body exactly. The held arm reads a curved prism or sweep off
+its own `VerifyAll` tessellation at `HeldChord` and widens the gap by both mesh
+bounds (multibody §10.4). Only a disjoint or touching verdict is taken, and
+`recordGap` charges both pose deviations to it like any other pose gap. Any other
+verdict, or an arm that refuses the pair (the held arm refuses one past the
+planar work limit), falls through to the unmeasured-gap diagnostic as before.
+
 **A `Between`'s ideal path is the exact screw of the READ parameters, applied after `From`.** `rel.Screw()`
 returns float values for `Axis`, `Point`, `Angle` and `Slide`; the ideal path takes each as the exact
 rational the float denotes and composes the exact screw they name onto `From`, itself taken as the exact

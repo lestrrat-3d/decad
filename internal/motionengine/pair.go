@@ -225,7 +225,8 @@ func (r *Run) place(mp *Pose, i int, placed []*Placed) (*Placed, error) {
 
 // evaluatePair runs Verify's own pair procedure (verify.go) on pair k of
 // mover i at one pose, with the gap always asked: box separation, the
-// closed-form axis-box gap or the clearance kernel, then the read-only
+// closed-form axis-box gap or the clearance kernel, the faceted gap, the
+// planar and held arms (verifyrun.PlanarPairVerdict), then the read-only
 // overlap proof. a is the mover's transient placement; b is its partner's,
 // or nil when the partner is a static body measured as it stands. A moving
 // partner adds its own η to the gap's widening and its own allowance to the
@@ -256,6 +257,12 @@ func (r *Run) evaluatePair(mp *Pose, i, k int, a, b *Placed) error {
 		return err
 	} else if ok {
 		r.recordGap(mp, i, k, gap, a.eta, etaB)
+		return nil
+	}
+	if verdict, ok, err := verifyrun.PlanarPairVerdict(r.Ctx, r.hooks.Mesher, a.Body, target, true); err != nil {
+		return err
+	} else if ok && (verdict.Verdict == boundaryaudit.PairDisjoint || verdict.Verdict == boundaryaudit.PairTouching) {
+		r.recordGap(mp, i, k, verdict, a.eta, etaB)
 		return nil
 	}
 	declared := r.Pairs[i][k].Declared
