@@ -9212,8 +9212,8 @@ ErrDegenerate when RunSteps evaluates the option. The worker count never changes
     Name <a href="https://pkg.go.dev/builtin#string">string</a>
     // Products are the distinct products, in order of first occurrence.
     Products []*<a href="#STEPProduct">STEPProduct</a>
-    // Occurrences are one per NEXT_ASSEMBLY_USAGE_OCCURRENCE, in ascending entity
-    // number.
+    // Occurrences are one per geometry-bearing NEXT_ASSEMBLY_USAGE_OCCURRENCE,
+    // in ascending entity number.
     Occurrences []<a href="#STEPOccurrence">STEPOccurrence</a>
 }</pre>
 
@@ -9227,8 +9227,8 @@ STEPAssembly is the product structure [ReadSTEPAssembly](<#ReadSTEPAssembly>) re
 ReadSTEPAssembly reads a STEP file's single-level AP214 product structure
 (agent-docs/format-io-design.md, STEP assembly import): the assembly's name,
 one product per distinct part definition with its mesh and colour, and one
-placed occurrence per usage. It reads every file export.STEPItems writes
-whose parts [ReadSTEP](<#ReadSTEP>) reads alone. Each product's solids and surface models
+placed occurrence per usage of a geometry-bearing part. It reads every file
+export.STEPItems writes whose parts [ReadSTEP](<#ReadSTEP>) reads alone. Each product's solids and surface models
 are read once, as [ReadSTEP](<#ReadSTEP>) reads them, however many occurrences it has. A
 file with no assembly structure gives one product with ReadSTEP's mesh and
 one occurrence at the identity.
