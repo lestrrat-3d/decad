@@ -1605,6 +1605,15 @@ Gram matrix, an upper bound on the pose's stretch. A held vertex is a point of t
 more: `Bound` does not place it on the true surface, so every witness read off a held vertex carries its
 body's `δ` in its ball, below and in §10.5.
 
+**Held prisms after the exact paths.** A solid prism §9 does not admit (a section with an arc or a spline
+edge, a source cylinder included, or a displaced section) keeps its exact paths, the analytic kernel and
+§9's source families, which answer first. Only a pair every exact path leaves `Undecided` retries through
+held meshes (`planarpose.ClassifyHeldPair`), and there that prism is read off its own `VerifyAll`
+tessellation at `HeldChord` with `δ` that mesh's `Bound`, like every other held mesh above. Its snapshot
+is cached apart from §9's (`topo.Body.HeldSnapshot`), so the exact paths read exactly what they read
+before and keep their `Exact` rows. The retry runs only when a prism needs this admission; a pair whose
+bodies §9 already admits has had its held answer. A zero `HeldChord` admits no curved prism here either.
+
 **Relation.** With `δ` the two bodies' displacements summed at the query poses, every true boundary
 point lies within `δ` of the held pair's. `ContactPair` reads §9.1's exact held relation:
 

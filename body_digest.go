@@ -158,7 +158,7 @@ func appendErrText(out []byte, err error) []byte {
 // (the Owner fields) are left out by the encoder's owner rule.
 // TestDigestTypeCoverage fails on any other synchronization field in the graph.
 var digestSkipFields = map[reflect.Type][]string{
-	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "PlanarHints", "Tess", "SweepRadii"},
+	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii"},
 	reflect.TypeFor[Body]():      {"pairReports", "digest"},
 	// step names the build step that committed the operation, which is not part of what the body is.
 	reflect.TypeFor[Operation](): {"step"},

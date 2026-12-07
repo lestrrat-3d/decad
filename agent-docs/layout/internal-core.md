@@ -10,7 +10,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | Path | Responsibility |
 |---|---|
 | `internal/motionengine/` | The motion check engine over nodes: per-pose pairs, interval certificates, bisection and reports for all three checks. See motion-check §3–§8. |
-| `internal/verifyrun/` | Verify over nodes: body audits, surveys, pair proofs, interference, tolerance gates and reports. See verification §1–§9, interference §2–§8. |
+| `internal/verifyrun/` | Verify over nodes: body audits, surveys, pair proofs, the planar and held arms motion shares, interference, tolerance gates and reports. See verification §1–§9, interference §2–§8. |
 | `internal/sweeprun/` | The pair sweeps over nodes: producer choice, sampling, contact transfer, departure and track proofs. See contact-sweep §4–§7. |
 | `internal/sweepproof/` | The exact sweep proofs: the contact track behind `report.SweepContactTrackOf`, the replay proof behind `SweepReport`, and the box and track helpers they share. See contact-sweep §6–§7. |
 | `internal/seal/` | The key that opens the sealed accessors on `report/` sweep records, so only decad's own producers set a report's replay proof or a sample's exact fraction. See contact-sweep §7. |
@@ -23,7 +23,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/contactround/` | Source sphere and cylinder admission over body nodes and their contact classification against boxes, spheres and oriented boxes. See contact-sweep §4–§5. |
 | `internal/planarpose/` | Planar admission of a body at a query pose: snapshots by payload, the held-mesh arm through a mesher, the convexity cache and the exact pair classification published through `internal/planarband/`. See multibody §9–§10. |
 | `internal/contactfaceted/` | Exact faceted support-face proof, bounded strict separation from a source-box floor, and the floor contact classification. See contact-geometry §4. |
-| `internal/contactpair/` | The contact-pair classifier and its proof-only strict-separation query. It routes source-box, sphere, cylinder, faceted-floor, planar and placed-ruling pairs. See contact-geometry §1 and §4. |
+| `internal/contactpair/` | The contact-pair classifier and its proof-only strict-separation query. It routes source-box, sphere, cylinder, faceted-floor, planar and placed-ruling pairs, then retries an undecided pair through held meshes. See contact-geometry §1 and §4. |
 | `internal/massdispatch/` | Mass properties and mesh ladder; contained-Cut quantities and exact-Copy moments. See operation-history and exact-copy-moments designs. |
 | `internal/pair/sphere/` | Exact sphere-pair relation, gap and bounded response witness. See contact-geometry §4.3. |
 | `internal/pair/planar/` | Planar solid relations, gaps, patches, support faces, and convexity. |
