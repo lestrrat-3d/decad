@@ -33,6 +33,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/revolveseat"
 	"github.com/lestrrat-3d/decad/internal/revolveshell"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -447,11 +448,19 @@ func retryTargetChord(err error) bool {
 // meshBody is BodyScaled's mesh pipeline at the chord ctx selects.
 func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks, scale float64) (*topo.Body, error) {
+	var seat revolveseat.Seat
+	if op == meshbool.OpUnion {
+		var err error
+		if a, b, seat, err = seatedUnion(ctx, env, a, b); err != nil {
+			return nil, hooks.AsBooleanError(op, err)
+		}
+	}
 	eval, err := booleaneval.Evaluate(ctx, op, a, b, hooks.Mesher, scale, nil, nil)
 	if err != nil {
 		return nil, hooks.AsBooleanError(op, err)
 	}
-	if op == meshbool.OpUnion {
+	chargeSeat(&eval, seat)
+	if op == meshbool.OpUnion && seat.Overhang == 0 {
 		eval.Payload.ObliqueBoss = obliqueboss.Recognize(a, b)
 		eval.Payload.PrismUnionFillet = facetedrecord.RecognizePrismUnionFillet(a, b)
 	}
@@ -480,7 +489,8 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 
 	volume := measurement.Measurement{Value: units.CubicMillimeters(eval.Volume),
 		Exactness: measurement.ExactnessOf(eval.VolumeBound), Bound: units.CubicMillimeters(eval.VolumeBound)}
-	body, err := facetedrecord.BuildWithSourcePlaneProof(ctx, env, eval.Payload, eval.Audit, volume, eval.VolumeRat, eval.Shift == nil)
+	body, err := facetedrecord.BuildWithSourcePlaneProof(ctx, env, eval.Payload, eval.Audit, volume, eval.VolumeRat,
+		eval.Shift == nil && seat.Overhang == 0)
 	if err != nil {
 		return nil, hooks.AsBooleanError(op, err)
 	}
@@ -496,7 +506,7 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 			return nil, err
 		}
 	}
-	if op == meshbool.OpUnion {
+	if op == meshbool.OpUnion && seat.Overhang == 0 {
 		if err := hooks.LowerSupport(ctx, body, a, b); err != nil {
 			return nil, err
 		}

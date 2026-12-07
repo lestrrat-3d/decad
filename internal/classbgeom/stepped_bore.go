@@ -257,10 +257,10 @@ func ReexpressAxialBoreTool(ctx context.Context, loop sectionrecord.LoopRecord, 
 			if !pointExact(s.Center) {
 				return sectionrecord.LoopRecord{}, 0, 0, false, nil
 			}
-			s.Center = mapPoint(s.Center)
-			if determinant < 0 {
-				s.CCW = !s.CCW
+			if determinant < 0 { // a mirrored circle's angle range is not re-expressed; decline it
+				return sectionrecord.LoopRecord{}, 0, 0, false, nil
 			}
+			s.Center = mapPoint(s.Center)
 			mapped.Segments = append(mapped.Segments, s)
 		default:
 			return sectionrecord.LoopRecord{}, 0, 0, false, nil
