@@ -130,6 +130,5 @@ func rootVolumeError(f, g proofbound.RatInterval, fHeld, gHeld, sector, length *
 }
 
 func rootIntervalMagnitude(s proofbound.RatInterval) float64 {
-	q := proofbound.IntervalAbsUpper(s)
-	return proof.FracFloatUp(q.Num(), q.Denom())
+	return proofbound.RatFloatUp(proofbound.IntervalAbsUpper(s))
 }
