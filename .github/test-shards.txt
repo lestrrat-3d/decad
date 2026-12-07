@@ -487,3 +487,4 @@
 15	0.00	TestRevolveSeatChargesTangentWall
 15	0.00	TestRevolveSeatRefusesUncontainedShaft
 15	0.00	TestRevolveSeatRefusesNotchInsideCollar
+15	0.00	TestUnionSeatedRevolve
