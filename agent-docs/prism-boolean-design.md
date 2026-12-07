@@ -4278,7 +4278,7 @@ positive side, or a `Cut`/`Intersect` result inside a disjunction or a negative 
   history and identity seals. Match S by node identity or one direct
   faceted Copy whose public source and placement lineage authenticate an
   identity map. Use the original source as S when a Copy matches.
-- Order the two Intersects by their output producer. Try two ordinary private
+- Order the two Intersects by their operation history. Try two ordinary private
   dispatches, Union of the masks then Intersect with the stock. Each
   dispatch applies its own contact and fidelity gates. Allow only warnings
   that `WarningsMoveNoGeometry` accepts, and publish the final step's warnings.

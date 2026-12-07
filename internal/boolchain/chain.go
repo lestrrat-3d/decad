@@ -148,10 +148,8 @@ type CommonStockSource interface {
 // CommonStock identifies S, A and B from (S intersect A) and (S intersect B).
 // Only recorded, unadjusted Intersects qualify. A direct unchanged Copy on
 // either side resolves to its source without following any more history.
+// Masks stay in the order of a and b.
 func CommonStock(src CommonStockSource, a, b *topo.Body) (*topo.Body, [2]*topo.Body, bool) {
-	if a.Origin.Producer > b.Origin.Producer {
-		a, b = b, a
-	}
 	ak, left, aok := Expandable(src, a)
 	bk, right, bok := Expandable(src, b)
 	if !aok || !bok || ak != meshbool.OpIntersect || bk != meshbool.OpIntersect ||

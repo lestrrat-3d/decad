@@ -489,7 +489,11 @@ func regroupCommonStockUnion(ctx context.Context, d *Document, a, b *Body, cfg b
 	if base < 0 || base > producerID(math.MaxInt)-2 {
 		return nil, 0, false, nil
 	}
-	src := pairedHistorySource{h: d.historyAt(ctx)}
+	h := d.historyAt(ctx)
+	if slices.Index(h.operations, h.producers[a]) > slices.Index(h.operations, h.producers[b]) {
+		a, b = b, a
+	}
+	src := pairedHistorySource{h: h}
 	stock, masks, ok := boolchain.CommonStock(src, &a.n, &b.n)
 	if !ok {
 		return nil, 0, false, nil
