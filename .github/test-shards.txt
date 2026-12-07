@@ -419,6 +419,9 @@
 15	1.07	TestArrangeCanceledMidwayLeavesTheDocumentUnchanged
 15	0.91	TestBooleanGroupsRecordSource
 15	0.01	TestChamferLineRunRefusesAThinTabPastItsEnd
+15	0.00	TestCommonStockRegroupKeepsPrivateContactGate
+15	0.00	TestCommonStockUnionDeclinesAdjustedHistory
+15	0.00	TestCommonStockUnionDeclinesDifferentStock
 15	0.01	TestCoverageTargetsRefusesAnEmptyEnumeration
 15	0.15	TestDirectLoftRuledCircleWallHasBodyNode
 15	0.00	TestExactRotationAtTinyAngleHasHiddenTranslation
@@ -462,6 +465,7 @@
 15	0.00	TestUnionFoldJournalSeesPendingRestore
 15	0.00	TestUnionFoldJournalStepScopes
 15	0.00	TestUnionNearlyTouchingAnnularCapAndRoundedWallRefused
+15	0.00	TestUnionOfCommonStockIntersects
 15	0.00	TestUnionRetainedCapAfterFaceMerge
 15	0.00	TestUnionRetainedSideAfterRepeatedSweptWallContact
 15	0.00	TestUnionRetainedSideEdgeContactRefused

@@ -30,6 +30,22 @@ type FacetedCopyLineage struct {
 	Exact *exactrotation.Rotation
 }
 
+// IsDirectUnchangedCopy checks that the recorded map from source to image is
+// identity and still names both faceted placements. The caller authenticates
+// the Copy operation and its source from history.
+func IsDirectUnchangedCopy(image, source *topo.Body) bool {
+	base, baseOK := source.Payload.(Payload)
+	placed, placedOK := image.Payload.(Payload)
+	if !baseOK || !placedOK || image.Doc != source.Doc || image.PrivateShift != nil {
+		return false
+	}
+	lineage := placed.CopyLineage
+	return lineage != nil && lineage.Direct && lineage.Exact == nil &&
+		lineage.Source == source && lineage.SourceProducer == source.Origin.Producer &&
+		lineage.SourcePlacement == base.Xform && lineage.TargetPlacement == placed.Xform &&
+		placed.Xform == base.Xform && lineage.Motion == r3.Identity()
+}
+
 // FacetedCopySet binds a source and its live rigid copies to their actual
 // held shells and one-to-one face owners. The shell proof establishes that
 // source solids and held shells are pairwise separate; it says nothing about

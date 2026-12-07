@@ -302,6 +302,8 @@ func (s pairedHistorySource) BooleanProducer(body *topo.Body) (meshbool.Operatio
 		kind, roles = meshbool.OpUnion, [2]string{"first", "others"}
 	case OperationCut:
 		kind, roles = meshbool.OpCut, [2]string{operationRoleTarget, operationRoleTool}
+	case OperationIntersect:
+		kind, roles = meshbool.OpIntersect, [2]string{"a", "b"}
 	default:
 		return 0, nil, false
 	}
@@ -317,6 +319,21 @@ func (s pairedHistorySource) BooleanProducer(body *topo.Body) (meshbool.Operatio
 		inputs = append(inputs, &input.Body.n)
 	}
 	return kind, inputs, true
+}
+
+// UnchangedCopy binds Copy's root-owned operation record and body handles to
+// the identity placement proof in facetedrecord.
+func (s pairedHistorySource) UnchangedCopy(image, source *topo.Body) bool {
+	if !boolchain.WarningsMoveNoGeometry(image) || !facetedrecord.IsDirectUnchangedCopy(image, source) {
+		return false
+	}
+	handle := bodyHandle(image)
+	if !s.authenticated(handle) {
+		return false
+	}
+	op := s.h.producers[handle]
+	return op.kind == OperationCopy && len(op.inputs) == 1 &&
+		op.inputs[0] == (OperationInput{Body: bodyHandle(source), Role: operationRoleSource, Use: InputReferenced})
 }
 
 // pairedCutContinuation uses distributivity of regularized difference over
@@ -425,6 +442,13 @@ func regroupBoolean(ctx context.Context, d *Document, op meshbool.OperationKind,
 		errors.Is(cause, context.DeadlineExceeded) || cfg.matchingFaces {
 		return nil, 0, false, nil
 	}
+	if op == meshbool.OpUnion {
+		if contact, ok := errors.AsType[*BooleanError](cause); ok && contact.Code == BooleanUnsupportedContact {
+			if result, span, matched, err := regroupCommonStockUnion(ctx, d, a, b, cfg); matched || err != nil {
+				return result, span, matched, err
+			}
+		}
+	}
 	var source boolchain.Source = historyProducers{d}
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
 		source = foldHistoryProducers{journal}
@@ -438,6 +462,47 @@ func regroupBoolean(ctx context.Context, d *Document, op meshbool.OperationKind,
 		return nil, 0, false, err
 	}
 	n, span, ok, err := booleandispatch.Regroup(ectx, chain, envOf(documentNode(d), d.producerAt(ctx)),
+		booleanHooks(cfg), regroupSurfaces)
+	if err != nil || !ok {
+		return nil, 0, false, err
+	}
+	return bodyHandle(n), span, true, nil
+}
+
+// regroupCommonStockUnion supplies visible public history, the current
+// producer identity and the Boolean hooks to the private common-stock plan.
+func regroupCommonStockUnion(ctx context.Context, d *Document, a, b *Body, cfg booleanConfig) (*Body, producerID, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, 0, false, err
+	}
+	if _, suppressed := ctx.Value(operationHistorySuppressedKey{}).(*operationHistoryCapture); suppressed ||
+		unionFoldJournalOf(ctx, d) != nil {
+		return nil, 0, false, nil
+	}
+	if _, ok := a.n.Payload.(facetedrecord.Payload); !ok {
+		return nil, 0, false, nil
+	}
+	if _, ok := b.n.Payload.(facetedrecord.Payload); !ok {
+		return nil, 0, false, nil
+	}
+	base := d.producerAt(ctx)
+	if base < 0 || base > producerID(math.MaxInt)-2 {
+		return nil, 0, false, nil
+	}
+	h := d.historyAt(ctx)
+	if slices.Index(h.operations, h.producers[a]) > slices.Index(h.operations, h.producers[b]) {
+		a, b = b, a
+	}
+	src := pairedHistorySource{h: h}
+	stock, masks, ok := boolchain.CommonStock(src, &a.n, &b.n)
+	if !ok {
+		return nil, 0, false, nil
+	}
+	ectx, err := d.evalContext(ctx)
+	if err != nil {
+		return nil, 0, false, err
+	}
+	n, span, ok, err := booleandispatch.RegroupCommonStock(ectx, stock, masks, envOf(documentNode(d), base),
 		booleanHooks(cfg), regroupSurfaces)
 	if err != nil || !ok {
 		return nil, 0, false, err
