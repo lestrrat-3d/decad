@@ -4075,8 +4075,8 @@ Success criteria:
 **Out of scope:** the chain regroup does not run for `Union` of three or more bodies (`performUnionMany`).
 Its one regroup is the three-source prism pair retry `booleandispatch.RegroupUnionThree` (prism-boolean §4.7),
 a separate route. The regroup also leaves out regrouping before a call that succeeds
-today, walking through `Transform`/`Copy`/modify producers, general chains mixing `Union` with `Cut`/`Intersect`, a public
-option or diagnostic for regrouping, and `Verify`'s read-only evaluator.
+today, walking through `Transform` or modify producers, general mixed chains, a public option or diagnostic for
+regrouping, and `Verify`'s read-only evaluator. Common-stock Union admits one direct unchanged faceted Copy.
 
 Prism-boolean §4.7 owns the separate three-source variadic prism retry. It
 reads the call's original operands and does not expand operation history.
@@ -4144,12 +4144,11 @@ Alternatives considered:
   geometry from compounding (vertex-bounds §5), so the gain on succeeding calls is small.
 - Regroup before dispatch only when the plan is all analytic: rejected. It needs a mesh-only pair to vanish under
   reordering, which the fixtures surveyed never showed, and it costs analytic attempts on every chained call.
-- Walk through `Transform`/`Copy` (a rigid motion distributes over Boolean operations): rejected.
-  It needs placed leaves built inside the plan; nothing in the fixtures requires it.
+- General traversal of `Transform`/`Copy` needs placed leaves built inside the plan. Common-stock Union
+  checks one unchanged Copy directly.
 - A public opt-in or opt-out option, or an `OpDiag` warning naming the regroup: rejected. It adds public API under
   core §6 review for behavior that only turns refusals into proven results.
-- General distributive rewrites for mixed chains remain outside `boolchain`. The narrow target-side coarse-held
-  `Cut` exception is specified in Paired Cut continuation.
+- The two distributive rewrites admit only the forms in Paired Cut continuation and Common-stock Union.
 
 ### Design
 
@@ -4268,6 +4267,24 @@ positive side, or a `Cut`/`Intersect` result inside a disjunction or a negative 
 - Reserve three or five consecutive producer identities. Publish one `Cut` with the original target and tool only
   after the plan, verification, history recheck and cancellation check succeed. A declined plan falls through to
   the existing retry and regroup rules. A cancellation or evaluator invariant failure returns without a commit.
+
+#### Common-stock Union
+
+- After a typed `BooleanUnsupportedContact` from a two-body Union, try
+  `(S ∩ A) ∪ (S ∩ B) = S ∩ (A ∪ B)` before the general regroup.
+  Skip calls with matching-face assertions and private construction history.
+- Require two expandable faceted Intersect results. Authenticate both
+  operations and their two consumed inputs against the visible public
+  history and identity seals. Match S by node identity or one direct
+  faceted Copy whose public source and placement lineage authenticate an
+  identity map. Use the original source as S when a Copy matches.
+- Order the two Intersects by their operation history. Try two ordinary private
+  dispatches, Union of the masks then Intersect with the stock. Each
+  dispatch applies its own contact and fidelity gates. Allow only warnings
+  that `WarningsMoveNoGeometry` accepts, and publish the final step's warnings.
+- Publish one Union using the caller's original input order and the two
+  private producer identities. A declined plan falls through to the
+  existing refusal handling. Surface cancellation and evaluator failures.
 
 #### Plan
 

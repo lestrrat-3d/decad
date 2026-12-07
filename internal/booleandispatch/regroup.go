@@ -17,7 +17,7 @@ import (
 // Execution in booleandispatch). hooks and surface must not be nil.
 func Regroup(ctx context.Context, chain boolchain.Chain, env topo.Env, hooks Hooks,
 	surface func(error) bool) (*topo.Body, provenance.Producer, bool, error) {
-	return regroup(ctx, env, hooks, surface, func(steps boolchain.Steps) (*topo.Body, bool, error) {
+	return regroup(ctx, env, hooks, surface, false, func(steps boolchain.Steps) (*topo.Body, bool, error) {
 		return boolchain.Run(ctx, chain, steps)
 	})
 }
@@ -28,14 +28,34 @@ func Regroup(ctx context.Context, chain boolchain.Chain, env topo.Env, hooks Hoo
 // bodies, hooks and surface must not contain nil values.
 func RegroupUnionThree(ctx context.Context, bodies [3]*topo.Body, env topo.Env, hooks Hooks,
 	surface func(error) bool) (*topo.Body, provenance.Producer, bool, error) {
-	return regroup(ctx, env, hooks, surface, func(steps boolchain.Steps) (*topo.Body, bool, error) {
+	return regroup(ctx, env, hooks, surface, false, func(steps boolchain.Steps) (*topo.Body, bool, error) {
 		return boolchain.UnionThree(ctx, bodies, steps.Full)
+	})
+}
+
+// RegroupCommonStock intersects stock with the union of two masks. History
+// must already prove the requested Union is the union of the two Intersects
+// with stock. Each private dispatch must preserve the denoted set.
+func RegroupCommonStock(ctx context.Context, stock *topo.Body, masks [2]*topo.Body, env topo.Env, hooks Hooks,
+	surface func(error) bool) (*topo.Body, provenance.Producer, bool, error) {
+	return regroup(ctx, env, hooks, surface, true, func(steps boolchain.Steps) (*topo.Body, bool, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		joined, ok, err := steps.Full(ctx, meshbool.OpUnion, masks[0], masks[1])
+		if err != nil || !ok {
+			return nil, false, err
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		return steps.Full(ctx, meshbool.OpIntersect, stock, joined)
 	})
 }
 
 // regroup supplies private producer identities and maps dispatch outcomes for
 // plans whose steps must not change their operands' denoted sets.
-func regroup(ctx context.Context, env topo.Env, hooks Hooks, surface func(error) bool,
+func regroup(ctx context.Context, env topo.Env, hooks Hooks, surface func(error) bool, allowChainWarnings bool,
 	plan func(boolchain.Steps) (*topo.Body, bool, error)) (*topo.Body, provenance.Producer, bool, error) {
 	var used provenance.Producer
 	envAt := func() topo.Env {
@@ -55,7 +75,7 @@ func regroup(ctx context.Context, env topo.Env, hooks Hooks, surface func(error)
 			}
 			return nil, false, nil
 		}
-		if !ok || len(body.OperationWarnings) > 0 {
+		if !ok || len(body.OperationWarnings) > 0 && (!allowChainWarnings || !boolchain.WarningsMoveNoGeometry(body)) {
 			return nil, false, nil
 		}
 		if _, held := booloperand.HeldFloor(body); exact && held {
