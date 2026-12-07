@@ -689,10 +689,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if replay == nil && fixed == nil {
 		if (a.HasPlacedSlabs() || b.HasPlacedSlabs()) && !retainedPlaneSlabDisabled(ctx) {
 			if a.HasPlacedSlabs() {
-				bmA.SetPlacedSlabSources(ma.Source)
+				bmA.SetPlacedSlabMesh(ma)
 			}
 			if b.HasPlacedSlabs() && !hasShifts {
-				bmB.SetPlacedSlabSources(mb.Source)
+				bmB.SetPlacedSlabMesh(mb)
 			}
 		}
 		surfaceSlabs(a, ma, bmA, 0)

@@ -8,15 +8,11 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-type placedSlabMemo struct {
-	sources []*topo.Face
-	bounds  map[int]float64
-}
-
-// SetPlacedSlabSources attaches the original face table of a held operand.
-// A moved decision mesh must not attach its former source table.
-func (m *BoolMesh) SetPlacedSlabSources(sources []*topo.Face) {
-	m.placedSlabs = &placedSlabMemo{sources: sources}
+// SetPlacedSlabMesh attaches the mesh that supplied the prepared operand's
+// original face table. Contact allocates the memo when it reads a proof.
+func (m *BoolMesh) SetPlacedSlabMesh(source *topo.Mesh) {
+	m.placedSlabMesh = source
+	m.placedSlabBounds = nil
 }
 
 // contactSlab reads a placed carrier only at a contact, in the serial
@@ -24,16 +20,16 @@ func (m *BoolMesh) SetPlacedSlabSources(sources []*topo.Face) {
 // operand. Proximity distances and seating still see the original mesh.
 func (m *BoolMesh) contactSlab(i int) float64 {
 	bound := m.SlabBound[i]
-	memo := m.placedSlabs
-	if bound == 0 || memo == nil || i >= len(memo.sources) {
+	source := m.placedSlabMesh
+	if bound == 0 || source == nil || i >= len(source.Source) {
 		return bound
 	}
-	f := memo.sources[i]
+	f := source.Source[i]
 	p := f.PlacedSlab()
 	if p == nil {
 		return bound
 	}
-	if v, found := memo.bounds[i]; found {
+	if v, found := m.placedSlabBounds[i]; found {
 		return min(bound, v)
 	}
 	distance, _ := p.Distance(f.Surface)
@@ -41,10 +37,10 @@ func (m *BoolMesh) contactSlab(i int) float64 {
 	if !ok {
 		slab = math.Inf(1)
 	}
-	if memo.bounds == nil {
-		memo.bounds = make(map[int]float64)
+	if m.placedSlabBounds == nil {
+		m.placedSlabBounds = make(map[int]float64)
 	}
-	memo.bounds[i] = slab
+	m.placedSlabBounds[i] = slab
 	return min(bound, slab)
 }
 

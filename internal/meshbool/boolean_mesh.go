@@ -50,8 +50,9 @@ type BoolMesh struct {
 	// plane, the half-width RimBound and the held-mesh gate read. It equals
 	// FacetBound except for a facet of a retained plane, whose true piece lies
 	// in that exact plane (SetSlabBounds).
-	SlabBound   []float64
-	placedSlabs *placedSlabMemo
+	SlabBound        []float64
+	placedSlabMesh   *topo.Mesh
+	placedSlabBounds map[int]float64
 	// CutGateBounds applies only to coarse-contact tests for one prepared pair.
 	CutGateBounds map[int]float64
 	// PlanarOwn, when set, is facet t's bound away from its face's trim
