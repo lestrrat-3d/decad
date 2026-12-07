@@ -129,10 +129,11 @@ func Classify(ctx context.Context, mesher verifiedmesh.Mesher, a, b *topo.Body, 
 			if err := classifyAnalyticContact(ctx, report); err != nil {
 				return nil, err
 			}
-			return report, nil
-		}
-		if !planar {
+		} else if !planar {
 			report.Reason = vocab.ContactPayloadUnsupported
+		}
+		if err := classifyHeldFallback(ctx, mesher, report); err != nil {
+			return nil, err
 		}
 		return report, nil
 	}
@@ -156,6 +157,25 @@ func classifyPlanarFallback(ctx context.Context, mesher verifiedmesh.Mesher, rep
 		return err
 	}
 	if planar && trial.Relation != vocab.ContactUndecided {
+		*report = trial
+	}
+	return nil
+}
+
+// classifyHeldFallback retries an undecided report through held meshes
+// (planarpose.ClassifyHeldPair), which also admit a curved prism, and keeps
+// the trial only when it decides the pair.
+func classifyHeldFallback(ctx context.Context, mesher verifiedmesh.Mesher, report *contactReport) error {
+	if report.Relation != vocab.ContactUndecided {
+		return nil
+	}
+	trial := contactReport{A: report.A, B: report.B, PoseA: report.PoseA, PoseB: report.PoseB,
+		Request: report.Request}
+	held, err := planarpose.ClassifyHeldPair(ctx, mesher, &trial)
+	if err != nil {
+		return err
+	}
+	if held && trial.Relation != vocab.ContactUndecided {
 		*report = trial
 	}
 	return nil

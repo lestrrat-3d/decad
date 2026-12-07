@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/contactround"
@@ -43,16 +44,42 @@ const heldMeshChord = 1.0
 // when either body is not, or when the planar relation passes its work limit
 // (planar.ErrWorkLimit), a pair too fine for the exact kernel to decide.
 func ClassifyExactPair(ctx context.Context, mesher verifiedmesh.Mesher, report *contactReport) (bool, error) {
+	return classifyPair(ctx, mesher, report, SolidAtPose)
+}
+
+// ClassifyHeldPair is ClassifyExactPair over HeldSolidAtPose, for a pair
+// every exact path left undecided. It reports false when neither body needs
+// the held prism admission, since ClassifyExactPair then already gave this
+// pair's answer.
+func ClassifyHeldPair(ctx context.Context, mesher verifiedmesh.Mesher, report *contactReport) (bool, error) {
+	budget := proofbound.NewWorkBudget(ctx)
+	chord := report.Request.HeldChord.Base()
+	needA, err := needsHeldPrism(ctx, budget, mesher, report.A, chord)
+	if err != nil {
+		return false, err
+	}
+	needB, err := needsHeldPrism(ctx, budget, mesher, report.B, chord)
+	if err != nil || (!needA && !needB) {
+		return false, err
+	}
+	return classifyPair(ctx, mesher, report, HeldSolidAtPose)
+}
+
+// solidReader is SolidAtPose's signature, which HeldSolidAtPose shares.
+type solidReader func(context.Context, *proofbound.WorkBudget, verifiedmesh.Mesher, *topo.Body, r3.Transform,
+	float64) (planar.PlanarSolid, proofarith.Dyadic, bool, error)
+
+func classifyPair(ctx context.Context, mesher verifiedmesh.Mesher, report *contactReport, solidAt solidReader) (bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	if err := budget.Err(); err != nil {
 		return false, err
 	}
 	chord := report.Request.HeldChord.Base()
-	a, deltaA, okA, err := SolidAtPose(ctx, budget, mesher, report.A, report.PoseA, chord)
+	a, deltaA, okA, err := solidAt(ctx, budget, mesher, report.A, report.PoseA, chord)
 	if err != nil || !okA {
 		return false, err
 	}
-	b, deltaB, okB, err := SolidAtPose(ctx, budget, mesher, report.B, report.PoseB, chord)
+	b, deltaB, okB, err := solidAt(ctx, budget, mesher, report.B, report.PoseB, chord)
 	if err != nil || !okB {
 		return false, err
 	}
@@ -152,9 +179,69 @@ func SolidAtPose(ctx context.Context, budget *proofbound.WorkBudget, mesher veri
 	if err != nil || !snapshot.OK {
 		return planar.PlanarSolid{}, none, false, err
 	}
+	return placeSnapshot(budget, snapshot, pose)
+}
+
+// HeldSolidAtPose is SolidAtPose with one more admission, for a pair every
+// exact path left undecided: a solid prism SolidAtPose refuses (a section with
+// an arc or a spline edge, a source cylinder included, or a displaced
+// section) is read off its VerifyAll tessellation at chord, with that mesh's
+// Bound as δ, as heldMeshSolid reads every payload without an exact family.
+// That snapshot is cached apart (topo.Body.HeldSnapshot), so SolidAtPose and
+// the exact paths that run first keep their admission and their Exact rows.
+func HeldSolidAtPose(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body,
+	pose r3.Transform, chord float64) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
+	solid, delta, ok, err := SolidAtPose(ctx, budget, mesher, b, pose, chord)
+	if err != nil || ok {
+		return solid, delta, ok, err
+	}
+	need, err := needsHeldPrism(ctx, budget, mesher, b, chord)
+	if err != nil || !need || !planarsnapshot.PositiveAffine(pose) {
+		return planar.PlanarSolid{}, proofarith.DyZero(), false, err
+	}
+	snapshot, err := cachedSnapshot(budget, &b.HeldSnapshot, chord, func(entry *planarsnapshot.SnapshotEntry) error {
+		var err error
+		entry.Solid, entry.Delta, entry.OK, entry.ChordFree, err = meshSolid(ctx, budget, mesher, b, chord)
+		return err
+	})
+	if err != nil || !snapshot.OK {
+		return planar.PlanarSolid{}, proofarith.DyZero(), false, err
+	}
+	return placeSnapshot(budget, snapshot, pose)
+}
+
+// needsHeldPrism reports whether b is a solid prism SolidAtPose refuses at
+// chord, the one body class HeldSolidAtPose adds.
+func needsHeldPrism(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body,
+	chord float64) (bool, error) {
+	if _, prism := b.Payload.(prismrecord.Payload); !prism || !b.Solid || b.Kind != topo.BodySolid {
+		return false, nil
+	}
+	snapshot, err := snapshotOf(ctx, budget, mesher, b, chord)
+	if err != nil {
+		return false, err
+	}
+	return !snapshot.OK, nil
+}
+
+// HasCurvedFace reports whether b carries a face a zero chord cannot read:
+// a non-planar face not held planar.
+func HasCurvedFace(b *topo.Body) bool {
+	for _, face := range topobuild.Faces(b) {
+		if face.Surface.Kind() != surfacegeom.KindPlane && !face.HeldPlanar {
+			return true
+		}
+	}
+	return false
+}
+
+// placeSnapshot maps an admitted snapshot through pose, scaling its
+// displacement by the pose's stretch.
+func placeSnapshot(budget *proofbound.WorkBudget, snapshot *planarsnapshot.SnapshotEntry,
+	pose r3.Transform) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
 	solid, ok, err := planarsnapshot.Place(budget, snapshot, pose)
 	if err != nil || !ok {
-		return planar.PlanarSolid{}, none, false, err
+		return planar.PlanarSolid{}, proofarith.DyZero(), false, err
 	}
 	delta := snapshot.Delta
 	if delta.Sign() > 0 {
@@ -168,11 +255,40 @@ func SolidAtPose(ctx context.Context, budget *proofbound.WorkBudget, mesher veri
 // an exhausted budget) caches nothing; a refusal is cached like a snapshot,
 // since it reads nothing but the body and the chord.
 func snapshotOf(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body, chord float64) (*planarsnapshot.SnapshotEntry, error) {
+	return cachedSnapshot(budget, &b.PlanarSnapshot, chord, func(entry *planarsnapshot.SnapshotEntry) error {
+		return buildSnapshot(ctx, budget, mesher, b, chord, entry)
+	})
+}
+
+// cachedSnapshot returns slot's entry for chord, building it with build and
+// auditing its topology on a miss, as snapshotOf documents.
+func cachedSnapshot(budget *proofbound.WorkBudget, slot *atomic.Pointer[planarsnapshot.SnapshotEntry], chord float64,
+	build func(*planarsnapshot.SnapshotEntry) error) (*planarsnapshot.SnapshotEntry, error) {
 	bits := math.Float64bits(chord)
-	if entry := b.PlanarSnapshot.Load(); entry != nil && entry.ServesChord(bits) {
+	if entry := slot.Load(); entry != nil && entry.ServesChord(bits) {
 		return entry, nil
 	}
 	entry := &planarsnapshot.SnapshotEntry{ChordBits: bits, ChordFree: true, Delta: proofarith.DyZero()}
+	err := build(entry)
+	if err != nil {
+		return nil, err
+	}
+	if entry.OK {
+		entry.Topology, entry.OK, err = planar.NewPlanarTopology(len(entry.Solid.Verts), entry.Solid.Tris, budget.Step)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if !entry.OK {
+		entry.Solid, entry.Delta = planar.PlanarSolid{}, proofarith.DyZero()
+	}
+	slot.Store(entry)
+	return entry, nil
+}
+
+// buildSnapshot fills entry with b's snapshot by payload class.
+func buildSnapshot(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body,
+	chord float64, entry *planarsnapshot.SnapshotEntry) error {
 	var err error
 	switch payload := b.Payload.(type) {
 	case prismrecord.Payload:
@@ -186,20 +302,7 @@ func snapshotOf(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 	default:
 		entry.Solid, entry.Delta, entry.OK, entry.ChordFree, err = heldMeshSolid(ctx, budget, mesher, b, chord)
 	}
-	if err != nil {
-		return nil, err
-	}
-	if entry.OK {
-		entry.Topology, entry.OK, err = planar.NewPlanarTopology(len(entry.Solid.Verts), entry.Solid.Tris, budget.Step)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if !entry.OK {
-		entry.Solid, entry.Delta = planar.PlanarSolid{}, proofarith.DyZero()
-	}
-	b.PlanarSnapshot.Store(entry)
-	return entry, nil
+	return err
 }
 
 // prismFaceIndex maps a prism face's provenance role to its index in the
@@ -327,6 +430,14 @@ func heldMeshSolid(ctx context.Context, budget *proofbound.WorkBudget, mesher ve
 	if _, ok := contactround.CylinderAtPose(b, r3.Identity()); ok {
 		return planar.PlanarSolid{}, none, false, true, nil
 	}
+	return meshSolid(ctx, budget, mesher, b, chord)
+}
+
+// meshSolid reads b off its VerifyAll tessellation as heldMeshSolid
+// documents, without the source sphere and cylinder exclusion.
+func meshSolid(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body,
+	chord float64) (planar.PlanarSolid, proofarith.Dyadic, bool, bool, error) {
+	none := proofarith.DyZero()
 	faces := topobuild.Faces(b)
 	faceAt := make(map[*topo.Face]int, len(faces))
 	tolerance, chordFree := heldMeshChord, true

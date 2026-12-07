@@ -58,18 +58,52 @@ func planarPairVerdict(ctx context.Context, mesher verifiedmesh.Mesher, a, b *to
 	if !pairkernel.PlanarPairAdmits(a, b) {
 		return pairkernel.Result{}, false, nil
 	}
+	// A zero chord admits no curved body (planarpose.heldMeshSolid): those keep
+	// the analytic kernel's answer, and this arm reads only an all-planar
+	// held boundary, which that chord reads exactly.
+	return planarVerdict(ctx, a, b, clearances, func(budget *proofbound.WorkBudget, body *topo.Body) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
+		return planarpose.SolidAtPose(ctx, budget, mesher, body, r3.Identity(), 0)
+	})
+}
+
+// HeldChordFactor sets the chord the held arm reads a curved body at from
+// that body's own box diagonal (HeldChord).
+const HeldChordFactor = 1e-3
+
+// HeldChord is the chord the held arm reads b at: its box diagonal times
+// HeldChordFactor, one chord per body however many partners it has.
+func HeldChord(b *topo.Body) float64 {
+	return b.Bounds.Max.Sub(b.Bounds.Min).Len() * HeldChordFactor
+}
+
+// heldPairVerdict is the planar arm read off held meshes, for a pair the
+// exact arm does not admit: each body enters through
+// planarpose.HeldSolidAtPose at its own HeldChord, so a body with a curved
+// face (a sweep, a loft, a curved prism) joins with its mesh's Bound in δ,
+// and planarPairVerdict's verdict rules apply unchanged. A pair with no curved
+// face gains nothing here and is not read.
+func heldPairVerdict(ctx context.Context, mesher verifiedmesh.Mesher, a, b *topo.Body, clearances bool) (pairkernel.Result, bool, error) {
+	if !planarpose.HasCurvedFace(a) && !planarpose.HasCurvedFace(b) {
+		return pairkernel.Result{}, false, nil
+	}
+	return planarVerdict(ctx, a, b, clearances, func(budget *proofbound.WorkBudget, body *topo.Body) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
+		return planarpose.HeldSolidAtPose(ctx, budget, mesher, body, r3.Identity(), HeldChord(body))
+	})
+}
+
+// planarVerdict decides a pair over the snapshots solidAt reads, under the
+// rules planarPairVerdict documents.
+func planarVerdict(ctx context.Context, a, b *topo.Body, clearances bool,
+	solidAt func(*proofbound.WorkBudget, *topo.Body) (planar.PlanarSolid, proofarith.Dyadic, bool, error)) (pairkernel.Result, bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	if err := budget.Err(); err != nil {
 		return pairkernel.Result{}, false, err
 	}
-	// A zero chord admits no curved body (planarpose.heldMeshSolid): those keep
-	// the analytic kernel's answer, and this arm reads only an all-planar
-	// held boundary, which that chord reads exactly.
-	sa, deltaA, okA, err := planarpose.SolidAtPose(ctx, budget, mesher, a, r3.Identity(), 0)
+	sa, deltaA, okA, err := solidAt(budget, a)
 	if err != nil || !okA {
 		return pairkernel.Result{}, false, err
 	}
-	sb, deltaB, okB, err := planarpose.SolidAtPose(ctx, budget, mesher, b, r3.Identity(), 0)
+	sb, deltaB, okB, err := solidAt(budget, b)
 	if err != nil || !okB {
 		return pairkernel.Result{}, false, err
 	}
