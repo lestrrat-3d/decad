@@ -59,6 +59,7 @@ func Misses(tri [3]r3.Vec, shift r3.Vec, p *Piece, budget *Budget) (bool, error)
 		gap  float64
 	}
 	var cands []cand
+	var witnesses rangeWitnesses
 	try := func(a r3.Vec) {
 		l := a.Len()
 		if !(l > 0) || math.IsInf(l, 0) {
@@ -66,7 +67,7 @@ func Misses(tri [3]r3.Vec, shift r3.Vec, p *Piece, budget *Budget) (bool, error)
 		}
 		a = a.Scale(1 / l)
 		tlo, thi := projRange(a, ft[:])
-		if meetsRange(a, p.fverts, tlo, thi) {
+		if witnesses.meet(a, p.fverts, tlo, thi) {
 			return
 		}
 		plo, phi := projRange(a, p.fverts)
@@ -142,12 +143,41 @@ func projRange(a r3.Vec, vs []r3.Vec) (float64, float64) {
 // indexes vertices to avoid the large-element slice iterator's pointer
 // checks under the race detector.
 func meetsRange(a r3.Vec, vs []r3.Vec, tlo, thi float64) bool {
-	below, above := false, false
+	var witnesses rangeWitnesses
+	return witnesses.meet(a, vs, tlo, thi)
+}
+
+// rangeWitnesses remembers two vertices of the same piece for successive
+// axes. Their projections must prove overlap again on each new axis.
+type rangeWitnesses struct {
+	below, above int
+	valid        bool
+}
+
+func (w *rangeWitnesses) meet(a r3.Vec, vs []r3.Vec, tlo, thi float64) bool {
+	if w.valid {
+		below := a.Dot(vs[w.below])
+		if below <= thi {
+			above := below
+			if w.below != w.above {
+				above = a.Dot(vs[w.above])
+			}
+			if above >= tlo {
+				return true
+			}
+		}
+	}
+	below, above := -1, -1
 	for i := range vs {
 		d := a.Dot(vs[i])
-		below = below || d <= thi
-		above = above || d >= tlo
-		if below && above {
+		if below < 0 && d <= thi {
+			below = i
+		}
+		if above < 0 && d >= tlo {
+			above = i
+		}
+		if below >= 0 && above >= 0 {
+			*w = rangeWitnesses{below: below, above: above, valid: true}
 			return true
 		}
 	}
