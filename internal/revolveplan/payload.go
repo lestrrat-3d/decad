@@ -213,6 +213,27 @@ func (rp Payload) ChargedWalk(seg sectionrecord.CurveSegment, w survey2d.Segment
 	return rp.Ax.WalkCharged(w, startCharge, endCharge), nil
 }
 
+// TrimEndCharge is the largest axial displacement ChargedWalk charges any cut meridian end of a trimmed revolve: the
+// sum of that end's two plane-local trim charges, which bounds its move along the axis frame's unit direction. It is
+// zero for a revolve no trim displaced, and an error for a segment outside the trim reading's class.
+func (rp Payload) TrimEndCharge() (float64, error) {
+	if rp.SectionDelta == 0 || rp.SectionWhole {
+		return 0, nil
+	}
+	charge := 0.0
+	loops := append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...)
+	for _, loop := range loops {
+		for _, seg := range loop.Segments {
+			start, end, err := prismcells.TrimRevolveSegmentCharges(seg, rp.SectionDelta)
+			if err != nil {
+				return 0, err
+			}
+			charge = max(charge, proofbound.AbsSumUpper(start.U, start.V), proofbound.AbsSumUpper(end.U, end.V))
+		}
+	}
+	return charge, nil
+}
+
 // walkStart and walkEnd read a PLANE-local walk's (revolveaxis.ResolvedWalks.Plane) two
 // ends, each bounded against the point its recorded segment seg denotes there
 // (boundarywalk.DenotedStartBound and DenotedEndBound).
