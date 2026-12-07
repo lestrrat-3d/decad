@@ -9,8 +9,8 @@ The rules for rows live in `agent-docs/layout.md`.
 
 | Path | Responsibility |
 |---|---|
-| `internal/motionengine/` | The motion check engine over nodes: per-pose pairs, interval certificates, bisection and reports for all three checks. See motion-check §3–§8. |
-| `internal/verifyrun/` | Verify over nodes: body audits, surveys, pair proofs, interference, tolerance gates and reports. See verification §1–§9, interference §2–§8. |
+| `internal/motionengine/` | The motion check engine over nodes: per-pose pairs (through Verify's planar and held arms too), interval certificates, bisection and reports for all three checks. See motion-check §3–§8. |
+| `internal/verifyrun/` | Verify over nodes: body audits, surveys, pair proofs, the planar and held arms motion shares, interference, tolerance gates and reports. See verification §1–§9, interference §2–§8. |
 | `internal/sweeprun/` | The pair sweeps over nodes: producer choice, sampling, contact transfer, departure and track proofs. See contact-sweep §4–§7. |
 | `internal/sweepproof/` | The exact sweep proofs: the contact track behind `report.SweepContactTrackOf`, the replay proof behind `SweepReport`, and the box and track helpers they share. See contact-sweep §6–§7. |
 | `internal/seal/` | The key that opens the sealed accessors on `report/` sweep records, so only decad's own producers set a report's replay proof or a sample's exact fraction. See contact-sweep §7. |

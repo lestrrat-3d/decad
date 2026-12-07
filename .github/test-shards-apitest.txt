@@ -3446,3 +3446,6 @@
 15	0.00	TestHeldMeshPairHelixAroundSolidDisc
 15	0.00	TestHeldMeshPairFacetedBlockBesideDisc
 15	0.00	TestHeldMeshPairOverlapStaysUnproven
+15	0.00	TestHeldMeshMotionCollisionStaysUnclear
+15	0.00	TestHeldMeshMotionFacetedBlockInBore
+15	0.00	TestHeldMeshMotionFacetedBlockInSpring
