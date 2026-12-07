@@ -2,6 +2,7 @@ package contactpair
 
 import (
 	"context"
+	"errors"
 
 	"github.com/lestrrat-3d/decad/internal/boundaryaudit"
 	vocab "github.com/lestrrat-3d/decad/report"
@@ -17,6 +18,7 @@ import (
 	placedcontact "github.com/lestrrat-3d/decad/internal/contactruling/placed"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/pair/planar"
 	"github.com/lestrrat-3d/decad/internal/planarband"
 	"github.com/lestrrat-3d/decad/internal/planarpose"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -162,6 +164,10 @@ func classifyPlanarFallback(ctx context.Context, mesher verifiedmesh.Mesher, rep
 	return nil
 }
 
+// classifyHeldPair is the held route classifyHeldFallback runs; a test
+// replaces it to reach planar.ErrWorkLimit.
+var classifyHeldPair = planarpose.ClassifyHeldPair
+
 // classifyHeldFallback retries an undecided report through held meshes
 // (planarpose.ClassifyHeldPair), which also admit a curved prism, and keeps
 // the trial only when it decides the pair.
@@ -171,7 +177,12 @@ func classifyHeldFallback(ctx context.Context, mesher verifiedmesh.Mesher, repor
 	}
 	trial := contactReport{A: report.A, B: report.B, PoseA: report.PoseA, PoseB: report.PoseB,
 		Request: report.Request}
-	held, err := planarpose.ClassifyHeldPair(ctx, mesher, &trial)
+	held, err := classifyHeldPair(ctx, mesher, &trial)
+	if errors.Is(err, planar.ErrWorkLimit) {
+		// A held pair too fine for the planar kernel stays Undecided, as the
+		// exact route leaves one (planarpose.ClassifyExactPair).
+		return nil
+	}
 	if err != nil {
 		return err
 	}
