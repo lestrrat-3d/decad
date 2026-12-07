@@ -3449,4 +3449,5 @@
 3	0.00	TestHeldMeshMotionCollisionStaysUnclear
 3	0.00	TestHeldMeshMotionFacetedBlockInBore
 3	0.00	TestHeldMeshMotionFacetedBlockInSpring
-15	0.00	TestFacetedRetainedBlendSphereArcAreaInsideRowArea
+15	43.70	TestFacetedRetainedBlendSphereArcAreaInsideRowArea
+8	33.60	TestFacetedRetainedBlendSphereArcAreaInsideRowAreaSeamClear
