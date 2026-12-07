@@ -11,8 +11,26 @@ import (
 // one triangle and one of its corners: the two edge-fan axes and the chord
 // axis. They depend on nothing but the triangle, the corner and delta.
 type revolveCornerAxes struct {
-	fan   [2]RevolveSepAxis
-	chord RevolveSepAxis
+	axes  [3]RevolveSepAxis
+	ready [3]bool
+}
+
+// axis builds a candidate only when the contact test reaches it. The two
+// edge fans come first, followed by the chord between the opposite corners.
+func (c *revolveCornerAxes) axis(k int, off *[2]RevolveOffset, normal RevolveSepAxis, e float64) RevolveSepAxis {
+	if !c.ready[k] {
+		c.axes[k] = revolveCornerAxis(k, off, normal, e)
+		c.ready[k] = true
+	}
+	return c.axes[k]
+}
+
+func revolveCornerAxis(k int, off *[2]RevolveOffset, normal RevolveSepAxis, e float64) RevolveSepAxis {
+	if k < 2 {
+		return revolveEdgeFanAxis(normal, off[k], e)
+	}
+	chord := RevolveOffsetOf(proofarith.DvSub(off[0].V, off[1].V), RevIvSubVec(off[0].F, off[1].F))
+	return revolveEdgeFanAxis(normal, chord, e)
 }
 
 // revolveAxisCache memoises those axes, and each triangle's normal axis, for
@@ -42,18 +60,13 @@ func (c *revolveAxisCache) normalAxis(i int, a *RevolveAuditTri, delta float64) 
 	return c.normal[i]
 }
 
-func (c *revolveAxisCache) corner(i int, a *RevolveAuditTri, at int, delta float64) *revolveCornerAxes {
+func (c *revolveAxisCache) corner(i, at int) *revolveCornerAxes {
 	if c.corners[i][at] == nil {
-		off := a.Off[at]
 		if len(c.spare) == 0 {
 			c.spare = make([]revolveCornerAxes, 64)
 		}
 		out := &c.spare[0]
 		c.spare = c.spare[1:]
-		out.fan[0] = RevolveEdgeFanAxis(*a, off[0], delta)
-		out.fan[1] = RevolveEdgeFanAxis(*a, off[1], delta)
-		chord := RevolveOffsetOf(proofarith.DvSub(off[0].V, off[1].V), RevIvSubVec(off[0].F, off[1].F))
-		out.chord = RevolveEdgeFanAxis(*a, chord, delta)
 		c.corners[i][at] = out
 	}
 	return c.corners[i][at]
