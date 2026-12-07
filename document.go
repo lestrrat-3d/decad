@@ -998,15 +998,18 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 	ref := d.producerAt(ctx)
 	var copied *Body
 	faceted, isFaceted := b.n.Payload.(facetedPayload)
+	unchanged := isFaceted && exact == nil && motion == r3.Identity()
 	if isFaceted && exact != nil {
 		copied, err = bodyResult(faceted.PlacedWith(ctx, envOf(documentNode(d), ref), composed, exact))
+	} else if unchanged {
+		copied, err = bodyResult(faceted.CopyUnchanged(ctx, envOf(documentNode(d), ref), &b.n))
 	} else {
 		copied, err = placePayload(ctx, b.n.Payload, d, ref, composed)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if isFaceted {
+	if isFaceted && !unchanged {
 		source := bodyNode(b)
 		if record := faceted.CopyLineage; record != nil {
 			source = record.Source
