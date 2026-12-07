@@ -15,6 +15,7 @@ require (
 )
 
 require (
+	github.com/lestrrat-3d/step v0.0.0-20261207111802-3c6637d2eccc // indirect
 	github.com/lestrrat-go/3mf v0.0.0-20261005042850-6101195a51c8 // indirect
 	github.com/lestrrat-go/option/v3 v3.0.0-alpha1 // indirect
 	github.com/lestrrat-go/stl v0.0.0-20260904080308-f2792ffa3582 // indirect
