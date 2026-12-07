@@ -651,8 +651,10 @@ func RevolveNormalAxis(t RevolveAuditTri, delta float64) RevolveSepAxis {
 // reads exactly zero (a determinant with a repeated vector), so that triangle's
 // only reading to charge is its remaining corner.
 func RevolveEdgeFanAxis(t RevolveAuditTri, edge RevolveOffset, delta float64) RevolveSepAxis {
-	e := proofbound.ProductUpper(2, delta)
-	normal := RevolveNormalAxis(t, delta)
+	return revolveEdgeFanAxis(RevolveNormalAxis(t, delta), edge, proofbound.ProductUpper(2, delta))
+}
+
+func revolveEdgeFanAxis(normal RevolveSepAxis, edge RevolveOffset, e float64) RevolveSepAxis {
 	return RevolveSepAxis{
 		G:      proofarith.DvCross(normal.G, edge.V),
 		F:      RevIvCross(normal.F, edge.F),
@@ -763,33 +765,26 @@ func revolveVertexIsolated(a *RevolveAuditTri, triA [3]int, b *RevolveAuditTri, 
 			return cache.normalAxis(ia, a, delta)
 		}
 		return RevolveNormalAxis(*a, delta)
-	}
-	if try(normal(), nil) {
+	}()
+	if try(normal, nil) {
 		return true
 	}
 	var corner *revolveCornerAxes
 	if cache != nil {
-		corner = cache.corner(ia, a, ai, delta)
+		corner = cache.corner(ia, ai)
+	}
+	cornerAxis := func(k int) RevolveSepAxis {
+		if corner != nil {
+			return corner.axis(k, &aOff, normal, e)
+		}
+		return revolveCornerAxis(k, &aOff, normal, e)
 	}
 	for k := range 2 {
-		var ax RevolveSepAxis
-		if corner != nil {
-			ax = corner.fan[k]
-		} else {
-			ax = RevolveEdgeFanAxis(*a, aOff[k], delta)
-		}
-		if try(ax, []RevolveOffset{aOff[1-k]}) {
+		if try(cornerAxis(k), []RevolveOffset{aOff[1-k]}) {
 			return true
 		}
 	}
-	var chordAxis RevolveSepAxis
-	if corner != nil {
-		chordAxis = corner.chord
-	} else {
-		chord := RevolveOffsetOf(proofarith.DvSub(aOff[0].V, aOff[1].V), RevIvSubVec(aOff[0].F, aOff[1].F))
-		chordAxis = RevolveEdgeFanAxis(*a, chord, delta)
-	}
-	if try(chordAxis, aOff[:]) {
+	if try(cornerAxis(2), aOff[:]) {
 		return true
 	}
 	// The edge-pair family. g = eA × eB zeroes both eA and eB identically, so
