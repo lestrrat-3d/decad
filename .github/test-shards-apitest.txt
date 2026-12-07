@@ -3442,3 +3442,7 @@
 15	0.00	TestPlacedRetainedSlabRoundedPrism
 15	0.00	TestPlacedRetainedSlabBoredBody
 15	0.00	TestPlacedRetainedSlabRefusesUnprovedCarrier
+15	0.00	TestHeldMeshPairHelixAroundBoredDisc
+15	0.00	TestHeldMeshPairHelixAroundSolidDisc
+15	0.00	TestHeldMeshPairFacetedBlockBesideDisc
+15	0.00	TestHeldMeshPairOverlapStaysUnproven
