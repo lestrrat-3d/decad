@@ -659,7 +659,11 @@ func MidFloat(x Iv) float64 {
 	den.Mul(x.Lo.Denom(), x.Hi.Denom())
 	den.Lsh(&den, 1)
 	var n, d, q big.Float
-	n.SetInt(&num) // exact: SetInt widens a zero precision to the bit length
+	// SetInt is exact here: it widens a zero precision to the bit length. It
+	// would overflow only for an integer past big.MaxExp (2^31) bits, a 256 MiB
+	// numerator that no coil enclosure built from float64 inputs reaches, so no
+	// guard checks for it.
+	n.SetInt(&num)
 	d.SetInt(&den)
 	q.SetPrec(53).Quo(&n, &d)
 	if q.MantExp(nil) < -1021 {
