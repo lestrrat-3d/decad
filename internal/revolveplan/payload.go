@@ -92,6 +92,10 @@ type Payload struct {
 	// cut construction leaves it false and charges its own cut ends through
 	// prismcells.TrimRevolveSegmentCharges.
 	SectionWhole bool
+	// SectionCutsOnly says the producer proved that SectionDelta is only the cut-parameter rounding of the profile's
+	// own partial segments: no rebuilt input walk, re-expression or crossing displaced any other recorded point.
+	// TrimEndCharge reads the trim charges only under it. A path replacing Profile or SectionDelta must clear it.
+	SectionCutsOnly bool
 	// RadialProof belongs to this exact profile and resolved axis. A path
 	// replacing either must clear it; placement alone preserves both.
 	RadialProof bool
@@ -211,6 +215,33 @@ func (rp Payload) ChargedWalk(seg sectionrecord.CurveSegment, w survey2d.Segment
 		return survey2d.SegmentWalk{}, err
 	}
 	return rp.Ax.WalkCharged(w, startCharge, endCharge), nil
+}
+
+// TrimEndCharge is the largest axial displacement ChargedWalk charges any cut meridian end of a trimmed revolve: the
+// sum of that end's two plane-local trim charges, which bounds its move along the axis frame's unit direction. It is
+// zero for a revolve no trim displaced. It is an error for a segment outside the trim reading's class, and for a
+// displaced section its producer did not attest as cut rounding alone (SectionCutsOnly), whose displacement can reach
+// ends the trim charges leave at zero.
+func (rp Payload) TrimEndCharge() (float64, error) {
+	if rp.SectionDelta == 0 || rp.SectionWhole {
+		return 0, nil
+	}
+	if !rp.SectionCutsOnly {
+		return 0, fmt.Errorf(`%w: the revolve's section displacement is not attested as cut rounding alone`,
+			decaderr.ErrUnsupported)
+	}
+	charge := 0.0
+	loops := append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...)
+	for _, loop := range loops {
+		for _, seg := range loop.Segments {
+			start, end, err := prismcells.TrimRevolveSegmentCharges(seg, rp.SectionDelta)
+			if err != nil {
+				return 0, err
+			}
+			charge = max(charge, proofbound.AbsSumUpper(start.U, start.V), proofbound.AbsSumUpper(end.U, end.V))
+		}
+	}
+	return charge, nil
 }
 
 // walkStart and walkEnd read a PLANE-local walk's (revolveaxis.ResolvedWalks.Plane) two

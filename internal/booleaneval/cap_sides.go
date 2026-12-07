@@ -22,8 +22,8 @@ import (
 //   - a straight prism, whose walls run along its frame's normal between its two caps;
 //   - a plain loft, whose walls are ruled between its two sections, with neither a fillet, a bore, a join gap nor a
 //     construction displacement on its record, which meshbool.SlabCapSides then requires to lie on parallel planes;
-//   - a revolve whose recorded meridian is the one it denotes, which meshbool.RevolveCapSides then requires to be
-//     straight;
+//   - a revolve whose recorded meridian is the one it denotes, or one a trim displaced only at its cut ends, which
+//     meshbool.RevolveCapSides then requires to be straight;
 //   - a mesh Union result that carried an operand's cap side (§20.1, facetedrecord.Payload.CapSideRecords).
 //
 // A sheet result has no solid to bound.
@@ -41,10 +41,14 @@ func capSides(owner *topo.Body) []meshbool.CapSide {
 		}
 		return meshbool.SlabCapSides(recordCaps(owner))
 	case revolveplan.Payload:
-		if p.SurfaceResult || p.SectionDelta != 0 {
+		if p.SurfaceResult || p.SectionWhole && p.SectionDelta != 0 {
 			return nil
 		}
-		return meshbool.RevolveCapSides(topobuild.Faces(owner))
+		charge, err := p.TrimEndCharge()
+		if err != nil {
+			return nil
+		}
+		return meshbool.RevolveCapSides(topobuild.Faces(owner), charge)
 	case facetedrecord.Payload:
 		return facetedCapSides(owner, p, nil)
 	}

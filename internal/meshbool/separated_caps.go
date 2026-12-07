@@ -71,20 +71,33 @@ func SlabCapSides(caps []*topo.Face) []CapSide {
 	return []CapSide{{Face: caps[0], O: p0.o, N: n0}, {Face: caps[1], O: p1.o, N: n1}}
 }
 
-// RevolveCapSides reads faces, every face of a revolve whose recorded meridian is the one it denotes, from their
-// revolve records (topo.Face.Denoted). Every face but a partial sweep's end cap must record straight meridian
-// segments with exact ends and one exact axis frame. A point at meridian coordinates (z, ρ) sits at
-// O + B₀·ρ·cos φ + B₁·ρ·sin φ + B₂·z, so n = B₀ × B₁ gives n·(x − O − z₀·B₂) = (n·B₂)(z − z₀): the solid lies
-// between the levels of the lowest and highest meridian ends, since straight segments reach their extremes at their
-// ends. At each of those two levels it returns a CapSide when exactly one face lies wholly at that level, and every
-// other meridian end at that level has a ρ that face's ends also have, so the solid meets the plane only in that face.
+// RevolveCapSides reads faces, every face of a revolve, from their revolve records (topo.Face.Denoted). charge is a
+// proven bound on how far, along the axis, any recorded meridian end of a trimmed revolve may sit from the end its
+// construction denotes; it is zero when the recorded meridian is the one the revolve denotes. Every face but a partial
+// sweep's end cap must record straight meridian segments with finite enclosed ends and one exact axis frame. A point at
+// meridian coordinates (z, ρ) sits at O + B₀·ρ·cos φ + B₁·ρ·sin φ + B₂·z, so n = B₀ × B₁ gives
+// n·(x − O − z₀·B₂) = (n·B₂)(z − z₀).
+//
+// A face C gives a CapSide at level L when it is the only face whose ends are all exact points at L, and every end of
+// every other face either is one of C's ends or lies, with its enclosure widened by charge, strictly on one side of L.
+// C's ends lie in the plane of L on the true solid too: its recorded segment runs along L, and a trim moves an end
+// along its own segment. The true meridian then has every end on that one side of L or on C, and straight segments
+// reach their extremes at their ends, so the true solid lies in that closed half-space and meets the plane only in C.
 // It returns nil when a face fails the reading.
-func RevolveCapSides(faces []*topo.Face) []CapSide {
-	type end struct{ z, rho *big.Rat }
+func RevolveCapSides(faces []*topo.Face, charge float64) []CapSide {
+	type end struct {
+		z, rho proofbound.RatInterval
+		exact  bool
+	}
 	type wall struct {
 		face *topo.Face
 		ends []end
 	}
+	if !(charge >= 0) || math.IsInf(charge, 0) {
+		return nil
+	}
+	widen := new(big.Rat)
+	widen.SetFloat64(charge)
 	var walls []wall
 	var frame [4][3]*big.Rat
 	framed := false
@@ -116,11 +129,10 @@ func RevolveCapSides(faces []*topo.Face) []CapSide {
 		w := wall{face: f}
 		for _, seg := range r.Ends {
 			for _, e := range seg {
-				z, rho := ivPoint(e[0]), ivPoint(e[1])
-				if z == nil || rho == nil {
+				if e[0].Lo == nil || e[0].Hi == nil || e[1].Lo == nil || e[1].Hi == nil {
 					return nil
 				}
-				w.ends = append(w.ends, end{z: z, rho: rho})
+				w.ends = append(w.ends, end{z: e[0], rho: e[1], exact: ivPoint(e[0]) != nil && ivPoint(e[1]) != nil})
 			}
 		}
 		if len(w.ends) == 0 {
@@ -136,69 +148,82 @@ func RevolveCapSides(faces []*topo.Face) []CapSide {
 	if sense == 0 {
 		return nil
 	}
-	lo, hi := walls[0].ends[0].z, walls[0].ends[0].z
-	for _, w := range walls {
+	// side reports +1 or -1 when e's widened enclosure lies strictly above or below level, else 0.
+	side := func(e end, level *big.Rat) int {
+		if new(big.Rat).Sub(e.z.Lo, widen).Cmp(level) > 0 {
+			return 1
+		}
+		if new(big.Rat).Add(e.z.Hi, widen).Cmp(level) < 0 {
+			return -1
+		}
+		return 0
+	}
+	wholeAt := func(w wall, level *big.Rat) bool {
 		for _, e := range w.ends {
-			if e.z.Cmp(lo) < 0 {
-				lo = e.z
-			}
-			if e.z.Cmp(hi) > 0 {
-				hi = e.z
+			if !e.exact || e.z.Lo.Cmp(level) != 0 {
+				return false
 			}
 		}
+		return true
 	}
 	var out []CapSide
-	for _, level := range []struct {
-		z       *big.Rat
-		outward int
-	}{{lo, -sense}, {hi, sense}} {
-		capAt := -1
-		for k, w := range walls {
-			whole := true
-			for _, e := range w.ends {
-				whole = whole && e.z.Cmp(level.z) == 0
-			}
-			if !whole {
-				continue
-			}
-			if capAt >= 0 {
-				capAt = -2
-				break
-			}
-			capAt = k
-		}
-		if capAt < 0 {
+	for k, c := range walls {
+		level := c.ends[0].z.Lo
+		if !wholeAt(c, level) {
 			continue
 		}
-		onCap := func(rho *big.Rat) bool {
-			for _, e := range walls[capAt].ends {
-				if e.rho.Cmp(rho) == 0 {
+		unique := true
+		for j, w := range walls {
+			unique = unique && (j == k || !wholeAt(w, level))
+		}
+		if !unique {
+			continue
+		}
+		onCap := func(e end) bool {
+			if !e.exact || e.z.Lo.Cmp(level) != 0 {
+				return false
+			}
+			for _, ce := range c.ends {
+				if ce.rho.Lo.Cmp(e.rho.Lo) == 0 {
 					return true
 				}
 			}
 			return false
 		}
+		dir := 0
 		alone := true
-		for k, w := range walls {
-			if k == capAt {
+		for j, w := range walls {
+			if j == k {
 				continue
 			}
 			for _, e := range w.ends {
-				alone = alone && (e.z.Cmp(level.z) != 0 || onCap(e.rho))
+				if onCap(e) {
+					continue
+				}
+				s := side(e, level)
+				if s == 0 || dir != 0 && s != dir {
+					alone = false
+					break
+				}
+				dir = s
+			}
+			if !alone {
+				break
 			}
 		}
-		if !alone {
+		if !alone || dir == 0 {
 			continue
 		}
 		var o [3]*big.Rat
-		for k := range o {
-			o[k] = new(big.Rat).Add(frame[0][k], new(big.Rat).Mul(level.z, frame[3][k]))
+		for i := range o {
+			o[i] = new(big.Rat).Add(frame[0][i], new(big.Rat).Mul(level, frame[3][i]))
 		}
-		dir := n
-		if level.outward < 0 {
-			dir = ratNeg(n)
+		// The solid lies on the dir side of the level, so the outward normal points the other way along the axis.
+		normal := n
+		if dir*sense > 0 {
+			normal = ratNeg(n)
 		}
-		out = append(out, CapSide{Face: walls[capAt].face, O: o, N: dir})
+		out = append(out, CapSide{Face: c.face, O: o, N: normal})
 	}
 	return out
 }
