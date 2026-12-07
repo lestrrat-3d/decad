@@ -27,7 +27,7 @@ func liveIn(doc *topo.Document, b *topo.Body) bool {
 // The identity request supplies the delta directly because composing a rounded
 // placement with its inverse can move the denoted solid.
 func (p Payload) CopyUnchanged(ctx context.Context, env topo.Env, source *topo.Body) (*topo.Body, error) {
-	image, err := p.placedWithReplay(ctx, env, p.Xform, nil, nil, true)
+	image, err := p.placedWithReplay(ctx, env, p.Xform, nil, nil, true, source)
 	if err != nil {
 		return nil, err
 	}

@@ -26,8 +26,9 @@ import (
 // its per-facet source grouping and the proven error terms the measurements
 // compose from.
 type Mesh struct {
-	transferMeshSlabs bool
-	Verts             []r3.Vec
+	transferMeshSlabs   bool
+	transferPlacedSlabs bool
+	Verts               []r3.Vec
 	// VertexBound is β(v) per held vertex (agent-docs/faceted-vertex-bounds-design.md
 	// §2, §4.1).
 	VertexBound []float64
@@ -494,6 +495,9 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			f.ExtentDelta = 0
 			f.PlacedPlane = nil
 			f.FilletCarrier = nil
+		}
+		if in.transferPlacedSlabs && f.RetainedTag {
+			f.SetPlacedSlab(in.Groups[faceGroup[f]].placedSlab)
 		}
 	}
 

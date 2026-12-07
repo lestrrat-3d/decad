@@ -33,21 +33,24 @@ func (bm *BoolMesh) SetSlabBounds(planeOf func(facet int) (r3.Frame, bool)) {
 func (bm *BoolMesh) SetChargedSlabBounds(planeOf func(facet int) (frame r3.Frame, delta float64, ok bool)) {
 	for i := range bm.Tris {
 		frame, delta, ok := planeOf(i)
-		if !ok || !(delta >= 0) || math.IsInf(delta, 0) {
+		if !ok {
 			continue
 		}
-		if slab, ok := bm.planeSlab(i, frame); ok {
-			if delta != 0 {
-				slab = proofbound.AbsSumUpper(slab, 2*delta)
-			}
-			if proofbound.IsNonFinite(slab) {
-				continue
-			}
-			if slab < bm.SlabBound[i] {
-				bm.SlabBound[i] = slab
-			}
+		if slab, proved := bm.chargedPlaneSlab(i, frame, delta); proved {
+			bm.SlabBound[i] = min(bm.SlabBound[i], slab)
 		}
 	}
+}
+
+func (bm *BoolMesh) chargedPlaneSlab(i int, frame r3.Frame, delta float64) (float64, bool) {
+	if !(delta >= 0) || math.IsInf(delta, 0) {
+		return 0, false
+	}
+	slab, ok := bm.planeSlab(i, frame)
+	if ok && delta != 0 {
+		slab = proofbound.AbsSumUpper(slab, 2*delta)
+	}
+	return slab, ok && !proofbound.IsNonFinite(slab)
 }
 
 // planeSlab bounds how far the true piece of facet i lies from the facet's own
