@@ -143,7 +143,7 @@ func arcArea(ctx context.Context, seg Segment, axis Axis, pitch, turns *big.Rat,
 			lo, mid, hi := at[2*i], at[2*i+1], at[2*i+2]
 			loPrimitive, hiPrimitive := endsPrimitive[i], endsPrimitive[i+1]
 			hMid := hOf(mid)
-			hm, _ := Mid(hMid).Float64()
+			hm := MidFloat(hMid)
 			if !(hm > 0) || proofbound.IsNonFinite(hm) {
 				return Iv{}, undecided
 			}

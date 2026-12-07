@@ -544,7 +544,7 @@ func triangleOpen(a, b, c r3.Vec) bool {
 // Held rounds an interval to its nearest float with the exact outward
 // error, refusing a non-finite value (CS10).
 func Held(x coil.Iv, what string) (float64, float64, error) {
-	held, _ := coil.Mid(x).Float64()
+	held := coil.MidFloat(x)
 	if math.IsNaN(held) || math.IsInf(held, 0) {
 		return 0, 0, fmt.Errorf(`%w: the coil's %s is not finite`, decaderr.ErrUnsupported, what)
 	}
