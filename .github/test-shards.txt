@@ -444,6 +444,8 @@
 15	0.02	TestPrivateConstructionFilletTakesDistinctProducer
 15	0.49	TestQuarterSourceHeldPairWrongSource
 15	0.20	TestQuarterSourceHeldY3ReverseOrder
+15	0.00	TestRetainedOpenRootFilletGeometry
+15	0.00	TestRetainedOpenRootFilletRefusesIncompleteOrBlockedTrim
 15	0.00	TestRetainedRimRejectsNarrowStockAboveHinge
 15	0.13	TestRevolveRecordsAxisVec
 15	0.00	TestRunStepsGoexitBecomesError

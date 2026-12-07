@@ -7188,6 +7188,7 @@ Table RR lists the edges a blend can be built on. The others are refused.
 | **R7** | closed saddle, any held curve | a retained `Cylinder` shaft (material inside) and a retained `Cylinder` bore of radius `r` (material outside), unit coordinate axes on two coordinates meeting exactly, `2r² < R²` | (next row) / ruled band held `Faceted` | §4.9; equal-setback `Chamfer`, by a mesh `Cut` |
 | **R7 fillet** | a closed saddle, the ball outside the bore: inside the larger cylinder at a convex edge (σ = (−1, +1), the R7 mouth), or outside both at a convex edge (two crossing bores) or a concave one (a boss's root on a rod) (σ = (+1, +1)) | two retained `Cylinder`s of radii `R > r` with R7's axes and ratio: R7's faces, both `Reversed`, or neither | pipe held `Faceted` / (row above) | §4.10; `Fillet` by a rewrite of both walls; `2ρ < R − r` inside the larger cylinder |
 | **R8** | a closed loop, or an open chain whose end members are cylinder members, of concave edges on one retained `Sphere` (material inside, tag its record), every one selected | the base sphere and retained plane and cylinder walls tangent along lines, or corner spheres tangent to two cylinder walls along circles in a closed chain. The ball can bury or roll on a corner sphere. At an open end the cylinder runs past a retained end plane parallel to its axis and convex at the corner | `Torus` on a plane or sphere wall, `Faceted` pipe on a cylinder wall, and each end plane takes its cap / — | §4.11; `Fillet` only |
+| **R9** | three selected perpendicular-turning concave lines forming a complete open rectangular root | exact coordinate planes, three rectangular walls, and one flush perpendicular end plane | three cylinders and two horn-torus sectors held as bounded faceted groups / — | §4.12; `Fillet` only |
 
 Refused, with the reason a caller can act on:
 
@@ -9138,6 +9139,45 @@ where the corner cylinders run on to `x = ±7.75`, at `r = 0.5` and `1.0`
 and three plane members on `x, y, z = −4` around the corner sphere at `(−6, −6, −6)`, at `r = 0.5`, `1.0` and 3.2;
 F-skew, the box `[−11.5, −3.5] × [−12, −4] × [−12.5, −4.5]` filleted 2 likewise and united with the radius-9.1
 sphere cut to `x ≤ −1.5`, at `r = 0.5`, `1.0` and 1.5 (`apitest/faceted_retained_blend_sphere_corner_test.go`).
+
+#### 4.12 R9, open rectangular roots
+
+Read one complete open U on the carrier boundary by exact shared vertex and
+coedge identity. Its three rectangular projection walls run beyond the radius
+and its two open ends meet the same flush cap. Each of the five faces has one
+exact held loop and its retained plane is the record. Refuse other trims in the
+reach and other facets whose charged boxes meet the reach. At each open end,
+replace the old cap corner with the quarter-circle section of the strip.
+
+At height `h` along the carrier normal the strip setback is
+`d(h) = r - sqrt(2rh - h²)`. The corner fills a quarter-sector of that
+radius outside the original walls. Mesh both directions with the rational
+quarter-circle stations `(1-t², 2t)/(1+t²)` for evenly spaced `t` in
+`[0,1]`. Share rows with the strips and the plane trims. Collapse the last
+row at each corner into one tip. The angle step is at most twice the step in
+`t`. In a cell, interpolate in the meridian first, then along the row chord
+using the two triangle barycentric weights for that row. This gives both
+directions of the distance bound, at most the sum of the two circular chord
+bounds `r·step²/8`. At the tip only the noncollapsed row contributes an
+azimuth error. Charge computed coordinate rounding separately.
+
+The held coordinate path uses rounded station values, at most one
+station product per component, and additions along orthogonal axes.
+The roundoff charge is 64 ulps at the scale of the receiver coordinates
+and radius, with scale at least one. The last nonpole row has offset
+at least `r/(2n²)` for `n` steps. Each interior azimuth component
+and each spacing along the difference of the wall normals is at least
+`r/(2n³)`. The gate keeps the rounding below `r/(32n³)`, so the held
+cell order and the planes separating the corner sector and its strips
+survive. The held height increases strictly through the meridian rows.
+
+For unsigned volume, first subtract the azimuth chord loss at the exact
+`d(h)`. Then compare that chorded section with the polygon at the
+piecewise-linear meridian offset. The section area is a linear strip
+term and a quadratic sector term. Since `d` is convex, its linear
+interpolant lies above it. Add both differences in magnitude with the
+rounding sweep. Charge each rewritten plane and each new patch separately
+against its denoted area. Keep the held contact and closure audits.
 
 ### 5. Construction
 
