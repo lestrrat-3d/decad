@@ -116,7 +116,7 @@ func surfacePairSearch(ctx context.Context, a, b *Surface, limit *big.Rat) (pair
 					}
 					if surfaceAxisFilter && threshold != nil && x.kind == simplexTriangle && y.kind == simplexTriangle {
 						c := surfaceAxisCompare(a.verts, b.verts, x, y, threshold)
-						if c > 0 || c == 0 && limit == nil && ties.cornerNotBefore(&ta.boxLo[sa], &tb.boxLo[sb]) {
+						if c > 0 || c == 0 && limit == nil && ties.cornerNotBefore(&ta.boxLo[sa], &ta.boxHi[sa], &tb.boxLo[sb], &tb.boxHi[sb]) {
 							continue
 						}
 					}
@@ -286,24 +286,56 @@ func (s *surfaceTieSkip) set(best pairWitness, upper float64) {
 }
 
 // boxesDominated reports whether every point pair drawn from the two boxes is
-// at least as far apart as best, with its corner pair not lexicographically
-// before best's witness.
+// at least as far apart as best and none that ties best has a witness
+// lexicographically before best's.
 func (s *surfaceTieSkip) boxesDominated(alo, ahi, blo, bhi *[3]float64) bool {
 	if s.best.distance == nil || boxPairUpper(alo, ahi, blo, bhi) < s.lower {
 		return false
 	}
-	if !s.cornerNotBefore(alo, blo) {
+	sq, sum := boxGapSquares(alo, ahi, blo, bhi)
+	switch sum.Rat().Cmp(s.best.distance) {
+	case -1:
 		return false
+	case 1:
+		return true
 	}
-	return boxPairExact(alo, ahi, blo, bhi).Cmp(s.best.distance) >= 0
+	return s.tiesNotBefore(alo, blo, sq, sum)
 }
 
-// cornerNotBefore reports whether (alo, blo) is not lexicographically before
-// best's (A, B). Every point of a box is at least its lo corner in each
-// coordinate, so no witness drawn from the boxes precedes best then either.
-func (s *surfaceTieSkip) cornerNotBefore(alo, blo *[3]float64) bool {
+// cornerNotBefore is tiesNotBefore for a pair whose distance is already
+// known to be at least best's.
+func (s *surfaceTieSkip) cornerNotBefore(alo, ahi, blo, bhi *[3]float64) bool {
 	if s.best.distance == nil {
 		return false
+	}
+	sq, sum := boxGapSquares(alo, ahi, blo, bhi)
+	return s.tiesNotBefore(alo, blo, sq, sum)
+}
+
+// tiesNotBefore reports whether no point pair drawn from the boxes at
+// exactly best's distance has a witness (A, B) lexicographically before
+// best's. sq holds the boxes' exact squared gap on each axis and sum their
+// total. Such a pair has (A_k − B_k)² ≤ best − (sum − sq_k), since its other
+// two axis separations are at least their box gaps. A negative residual means
+// no pair ties; otherwise A_k ≥ max(alo_k, blo_k − r_k) and
+// B_k ≥ max(blo_k, alo_k − r_k) for r_k at least the residual's square root,
+// and r_k is 0 when the residual is 0, as on two flush parallel faces. Every
+// coordinate of A and B is at least its corner, so a corner pair not before
+// best's witness rules out a smaller witness.
+func (s *surfaceTieSkip) tiesNotBefore(alo, blo *[3]float64, sq [3]proof.Dyadic, sum proof.Dyadic) bool {
+	var ca, cb [3]float64
+	for k := range 3 {
+		residual := new(big.Rat).Sub(s.best.distance, proof.DySubScalar(sum, sq[k]).Rat())
+		switch residual.Sign() {
+		case -1:
+			return true
+		case 0:
+			ca[k], cb[k] = max(alo[k], blo[k]), max(alo[k], blo[k])
+		default:
+			r := proof.NextUp(math.Sqrt(proofbound.RatFloatUp(residual)))
+			ca[k] = max(alo[k], proof.NextDown(blo[k]-r))
+			cb[k] = max(blo[k], proof.NextDown(alo[k]-r))
+		}
 	}
 	if !s.rounded {
 		for i := range 3 {
@@ -313,9 +345,9 @@ func (s *surfaceTieSkip) cornerNotBefore(alo, blo *[3]float64) bool {
 		s.rounded = true
 	}
 	for i := range 6 {
-		f, r := alo[i%3], s.best.a[i%3]
+		f, r := ca[i%3], s.best.a[i%3]
 		if i >= 3 {
-			f, r = blo[i%3], s.best.b[i%3]
+			f, r = cb[i%3], s.best.b[i%3]
 		}
 		var c int
 		switch {
@@ -352,8 +384,10 @@ func boxPairUpper(alo, ahi, blo, bhi *[3]float64) float64 {
 	return result
 }
 
-// boxPairExact is the exact squared gap between two boxes with finite corners.
-func boxPairExact(alo, ahi, blo, bhi *[3]float64) *big.Rat {
+// boxGapSquares returns the exact squared gap between two boxes with finite
+// corners on each axis, and their sum.
+func boxGapSquares(alo, ahi, blo, bhi *[3]float64) ([3]proof.Dyadic, proof.Dyadic) {
+	var sq [3]proof.Dyadic
 	sum := proof.DyZero()
 	for k := range 3 {
 		var gap proof.Dyadic
@@ -365,9 +399,10 @@ func boxPairExact(alo, ahi, blo, bhi *[3]float64) *big.Rat {
 		default:
 			continue
 		}
-		sum = proof.DyAdd(sum, proof.DyMul(gap, gap))
+		sq[k] = proof.DyMul(gap, gap)
+		sum = proof.DyAdd(sum, sq[k])
 	}
-	return sum.Rat()
+	return sq, sum
 }
 
 // surfacePairQueue is a binary min-heap of node pairs on lower, then, for
