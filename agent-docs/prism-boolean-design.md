@@ -4066,7 +4066,7 @@ Success criteria:
 - A two-body Boolean that refuses with an error wrapping `ErrUnsupported`, and whose chain behind a mesh operand
   can finish under Plan, returns a body whose readings enclose the true quantities of the same set the
   sequential chain denotes.
-- Every call that succeeds today returns the same body as today (no regroup runs).
+- Calls that succeed without a gap shift keep their returned body.
 - Every call regroup cannot rescue leaves the document unchanged and returns today's error, except two cases:
   cancellation during regroup returns `ctx.Err()`, and an invariant break inside a private step returns that
   error (Failure behavior).
@@ -4074,8 +4074,8 @@ Success criteria:
 
 **Out of scope:** the chain regroup does not run for `Union` of three or more bodies (`performUnionMany`).
 Its one regroup is the three-source prism pair retry `booleandispatch.RegroupUnionThree` (prism-boolean §4.7),
-a separate route. The regroup also leaves out regrouping before a call that succeeds
-today, walking through `Transform` or modify producers, general mixed chains, a public option or diagnostic for
+a separate route. The regroup also leaves out walking through `Transform` or modify producers,
+general mixed chains, a public option or diagnostic for
 regrouping, and `Verify`'s read-only evaluator. Common-stock Union admits one direct unchanged faceted Copy.
 
 Prism-boolean §4.7 owns the separate three-source variadic prism retry. It
@@ -4154,7 +4154,7 @@ Alternatives considered:
 
 #### Trigger
 
-The separate Paired Cut continuation checks its narrower typed trigger before the chain regroup below.
+Paired Cut continuation and Common-stock Union have their own triggers.
 
 Regroup runs inside `performBoolean` (`boolean.go`) only when all of these hold:
 
@@ -4271,7 +4271,9 @@ positive side, or a `Cut`/`Intersect` result inside a disjunction or a negative 
 #### Common-stock Union
 
 - After a typed `BooleanUnsupportedContact` from a two-body Union, try
-  `(S ∩ A) ∪ (S ∩ B) = S ∩ (A ∪ B)` before the general regroup.
+  `(S ∩ A) ∪ (S ∩ B) = S ∩ (A ∪ B)` before the general regroup. Also try it
+  before publishing a Union with a gap shift. Keep the shifted result if
+  the common-stock plan declines.
   Skip calls with matching-face assertions and private construction history.
 - Require two expandable faceted Intersect results. Authenticate both
   operations and their two consumed inputs against the visible public
