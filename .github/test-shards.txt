@@ -177,6 +177,13 @@
 4	0.05	TestSweepPairPlacedFacetedFloorImpactAndDeparture
 4	0.02	TestSweepPairRealFacetedUnionClearAndImpact
 4	0.19	TestTopoDocumentWriteGuard
+4	0.00	TestRevolveSeatClipsOnPlateTop
+4	0.00	TestRevolveSeatClipsOnPlateBottom
+4	0.00	TestRevolveSeatChargesTangentWall
+4	0.00	TestRevolveSeatRefusesUncontainedShaft
+4	0.00	TestRevolveSeatRefusesNotchInsideCollar
+4	0.00	TestUnionSeatedRevolve
+4	0.00	TestUnionSeatedRevolveKeepsNoClippedProof
 5	0.05	TestAxialLoftPrismUnionIndependentUnequalTabs
 5	0.00	TestCICPUClassShard1
 5	0.00	TestCICPUClassShard8
@@ -482,10 +489,3 @@
 15	25.16	TestSectorUnionAcceptsGeneralCertificate
 15	0.34	TestShellWindingRefusesAnInsideOutCavity
 15	0.65	TestStepCommitPathsGate
-15	0.00	TestRevolveSeatClipsOnPlateTop
-15	0.00	TestRevolveSeatClipsOnPlateBottom
-15	0.00	TestRevolveSeatChargesTangentWall
-15	0.00	TestRevolveSeatRefusesUncontainedShaft
-15	0.00	TestRevolveSeatRefusesNotchInsideCollar
-15	0.00	TestUnionSeatedRevolve
-15	0.00	TestUnionSeatedRevolveKeepsNoClippedProof
