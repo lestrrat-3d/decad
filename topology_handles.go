@@ -350,6 +350,22 @@ func placePayload(ctx context.Context, p topo.Payload, d *Document, ref producer
 	return bodyResult(placePayloadNode(ctx, p, &d.n, ref, composed))
 }
 
+// placeBodyPayload unwraps the source handle's private node so faceted
+// placement can authenticate the published faces and their slab proofs.
+func placeBodyPayload(ctx context.Context, source *Body, d *Document, ref producerID,
+	composed r3.Transform) (*Body, error) {
+	payload := source.n.Payload
+	fp, ok := payload.(facetedPayload)
+	if !ok {
+		return placePayload(ctx, payload, d, ref, composed)
+	}
+	ctx, err := d.evalContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return bodyResult(fp.PlacedFrom(ctx, envOf(&d.n, ref), composed, &source.n))
+}
+
 // placePayloadNode is placePayload's node form, which the motion engine takes
 // as its placement hook.
 func placePayloadNode(ctx context.Context, p topo.Payload, d *topo.Document, ref producerID, composed r3.Transform) (*topo.Body, error) {

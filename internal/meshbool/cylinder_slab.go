@@ -70,11 +70,15 @@ func (bm *BoolMesh) SetCylinderSlabBoundsReplay(ctx context.Context, cylOf func(
 // lowerCylinderSlab lowers facet i's SlabBound to its cylinder slab when that
 // is smaller.
 func (bm *BoolMesh) lowerCylinderSlab(i int, cyl SlabCylinder) {
-	tri := bm.Tris[i]
-	slab, ok := CylinderSlab([3]r3.Vec{bm.Verts[tri[0]], bm.Verts[tri[1]], bm.Verts[tri[2]]}, bm.FacetBound[i], cyl)
+	slab, ok := bm.cylinderSlab(i, cyl)
 	if ok && slab < bm.SlabBound[i] {
 		bm.SlabBound[i] = slab
 	}
+}
+
+func (bm *BoolMesh) cylinderSlab(i int, cyl SlabCylinder) (float64, bool) {
+	tri := bm.Tris[i]
+	return CylinderSlab([3]r3.Vec{bm.Verts[tri[0]], bm.Verts[tri[1]], bm.Verts[tri[2]]}, bm.FacetBound[i], cyl)
 }
 
 // CylinderSlab bounds how far the true piece of the facet with the given

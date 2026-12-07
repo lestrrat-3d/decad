@@ -50,7 +50,8 @@ type BoolMesh struct {
 	// plane, the half-width RimBound and the held-mesh gate read. It equals
 	// FacetBound except for a facet of a retained plane, whose true piece lies
 	// in that exact plane (SetSlabBounds).
-	SlabBound []float64
+	SlabBound   []float64
+	placedSlabs *placedSlabMemo
 	// CutGateBounds applies only to coarse-contact tests for one prepared pair.
 	CutGateBounds map[int]float64
 	// PlanarOwn, when set, is facet t's bound away from its face's trim
@@ -92,7 +93,10 @@ type BoolMesh struct {
 	// the first operand and a flat face of this one along the flat face's normal (flatAcross,
 	// agent-docs/gap-tolerance-design.md §5.2 item 8).
 	AcrossFlat bool
-	Seats      map[int][]rimSeat
+	// ChainAllowanceUsed records a touched bound above the pair chord limit
+	// that fit the caller's chain allowance.
+	ChainAllowanceUsed bool
+	Seats              map[int][]rimSeat
 	// Gate is the pair's chord tolerance when this operand restates a held
 	// mesh (a boolean result or a mitred sweep), and zero for every other
 	// operand. A gated operand's facets that meet the other operand, or come
@@ -101,10 +105,9 @@ type BoolMesh struct {
 	Gate float64
 	// PairChordLimit and ChainAllowance preserve the inputs to the local
 	// chain-depth gate. ChainAllowance is zero unless it raises the gate.
-	PairChordLimit     float64
-	ChainAllowance     float64
-	ChainTouchedBound  float64
-	ChainAllowanceUsed bool
+	PairChordLimit    float64
+	ChainAllowance    float64
+	ChainTouchedBound float64
 	// owner maps each directed mesh edge to the facet that walks it, so the
 	// twin across a facet edge is one lookup. The graze-or-crossing call
 	// needs it: whether an in-plane edge grazes the other operand or crosses

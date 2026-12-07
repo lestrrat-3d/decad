@@ -3439,3 +3439,6 @@
 15	0.01	TestWallNarrowConeTaperZero
 15	0.00	TestSectionImportedTetrahedronEnclosesItsExtrudedVolume
 15	0.00	TestExteriorCollarFilletPrismUnion
+15	0.00	TestPlacedRetainedSlabRoundedPrism
+15	0.00	TestPlacedRetainedSlabBoredBody
+15	0.00	TestPlacedRetainedSlabRefusesUnprovedCarrier
