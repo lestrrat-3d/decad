@@ -217,10 +217,11 @@ func quadSpread(cell *CellExact) float64 {
 func proveToolBase(R, r, d float64, k int, gap *big.Rat) (toolBase, error) {
 	const n = ToolStations
 	turn := big.NewRat(int64(k), n)
-	if _, err := cellExactGeometryAt(R, r, d, turn, gap); err != nil {
+	sin, cos := proofbound.TurnSinCosInterval(turn)
+	if _, err := cellExactGeometryWithTrig(R, r, d, sin, cos, gap); err != nil {
 		return toolBase{}, err
 	}
-	point, err := cellExactGeometryAt(R, r, d, turn, new(big.Rat))
+	point, err := cellExactGeometryWithTrig(R, r, d, sin, cos, new(big.Rat))
 	if err != nil {
 		return toolBase{}, err
 	}
