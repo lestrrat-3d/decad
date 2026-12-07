@@ -2,6 +2,7 @@ package verifyrun
 
 import (
 	"context"
+	"errors"
 
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
@@ -66,6 +67,10 @@ func planarPairVerdict(ctx context.Context, mesher verifiedmesh.Mesher, a, b *to
 	})
 }
 
+// planarStep is the poll every planar arm scan charges: the budget's Step,
+// which a test replaces to reach planar.ErrWorkLimit.
+var planarStep = (*proofbound.WorkBudget).Step
+
 // HeldChordFactor sets the chord the held arm reads a curved body at from
 // that body's own box diagonal (HeldChord).
 const HeldChordFactor = 1e-3
@@ -86,9 +91,16 @@ func heldPairVerdict(ctx context.Context, mesher verifiedmesh.Mesher, a, b *topo
 	if !planarpose.HasCurvedFace(a) && !planarpose.HasCurvedFace(b) {
 		return pairkernel.Result{}, false, nil
 	}
-	return planarVerdict(ctx, a, b, clearances, func(budget *proofbound.WorkBudget, body *topo.Body) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
+	res, ok, err := planarVerdict(ctx, a, b, clearances, func(budget *proofbound.WorkBudget, body *topo.Body) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
 		return planarpose.HeldSolidAtPose(ctx, budget, mesher, body, r3.Identity(), HeldChord(body))
 	})
+	if errors.Is(err, planar.ErrWorkLimit) {
+		// A pair too fine for the planar kernel is refused here, as
+		// planarpose.ClassifyExactPair refuses it, and goes on to the
+		// remaining pair checks.
+		return pairkernel.Result{}, false, nil
+	}
+	return res, ok, err
 }
 
 // planarVerdict decides a pair over the snapshots solidAt reads, under the
@@ -99,6 +111,7 @@ func planarVerdict(ctx context.Context, a, b *topo.Body, clearances bool,
 	if err := budget.Err(); err != nil {
 		return pairkernel.Result{}, false, err
 	}
+	poll := func() error { return planarStep(budget) }
 	sa, deltaA, okA, err := solidAt(budget, a)
 	if err != nil || !okA {
 		return pairkernel.Result{}, false, err
@@ -110,9 +123,9 @@ func planarVerdict(ctx context.Context, a, b *topo.Body, clearances bool,
 	delta := proofarith.DyAdd(deltaA, deltaB)
 	var result planar.PlanarResult
 	if clearances {
-		result, err = planar.ClassifyPlanar(&sa, &sb, budget.Step)
+		result, err = planar.ClassifyPlanar(&sa, &sb, poll)
 	} else {
-		result, err = planar.ClassifyPlanarWithin(&sa, &sb, delta, budget.Step)
+		result, err = planar.ClassifyPlanarWithin(&sa, &sb, delta, poll)
 	}
 	if err != nil {
 		return pairkernel.Result{}, false, err
@@ -128,7 +141,7 @@ func planarVerdict(ctx context.Context, a, b *topo.Body, clearances bool,
 			if delta.Sign() == 0 {
 				return pairkernel.Result{Verdict: boundaryaudit.PairOverlapping}, true, nil
 			}
-			deep, err := planar.PlanarDeepVertex(&sa, &sb, delta, budget.Step)
+			deep, err := planar.PlanarDeepVertex(&sa, &sb, delta, poll)
 			if err != nil {
 				return pairkernel.Result{}, false, err
 			}
@@ -159,7 +172,7 @@ func planarVerdict(ctx context.Context, a, b *topo.Body, clearances bool,
 		if delta.Sign() == 0 {
 			return pairkernel.Result{Verdict: boundaryaudit.PairOverlapping, Diam: diam}, true, nil
 		}
-		deep, err := planar.PlanarDeepVertex(&sa, &sb, delta, budget.Step)
+		deep, err := planar.PlanarDeepVertex(&sa, &sb, delta, poll)
 		if err != nil {
 			return pairkernel.Result{}, false, err
 		}
