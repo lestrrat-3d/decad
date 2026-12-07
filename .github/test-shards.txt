@@ -9,22 +9,22 @@
 # in the lightest shard. Rebalance only from measured costs.
 #
 # Shard totals at the last measurement:
-#   shard 0:  293.61s over 27 tests
+#   shard 0:  295.20s over 33 tests
 #   shard 1:   47.90s over 30 tests
-#   shard 2:  134.55s over 22 tests
-#   shard 3:  173.68s over 27 tests
+#   shard 2:  136.92s over 27 tests
+#   shard 3:  183.07s over 35 tests
 #   shard 4:   40.49s over 26 tests
 #   shard 5:  153.69s over 27 tests
 #   shard 6:   46.26s over 25 tests
-#   shard 7:  173.44s over 27 tests
+#   shard 7:  187.86s over 42 tests
 #   shard 8:  160.99s over 23 tests
-#   shard 9:  106.97s over 27 tests
+#   shard 9:  110.45s over 32 tests
 #   shard 10:  107.71s over 24 tests
 #   shard 11:  133.60s over 23 tests
-#   shard 12:   90.45s over 29 tests
+#   shard 12:  102.76s over 37 tests
 #   shard 13:   70.06s over 28 tests
 #   shard 14:   58.45s over 25 tests
-#   shard 15:   59.00s over 40 tests
+#   shard 15:   59.00s over 19 tests
 #
 0	0.00	Example_quickstart
 0	0.00	TestAxialLoftPrismUnionRefusesVaryingSource
@@ -37,6 +37,7 @@
 0	0.68	TestConeFromFaceCancelledDuringConstruction
 0	0.03	TestConeFromFaceCommand
 0	251.30	TestConeHeelBooleanGates
+0	0.03	TestFacetPrintReadingGates
 0	0.87	TestFamilyConstructorsAreCommandConstructors
 0	0.00	TestFeatureCopyHelpersDeepCopyTheirSelectors
 0	0.77	TestLoftBoundedProfilesRealRightXLoftFirst
@@ -53,6 +54,11 @@
 0	0.00	TestRetainedRimSeamContact
 0	0.00	TestTopologyHandleSizeofProbeDoesNotCountAsAllocation
 0	1.20	TestTwistLocalAreaRealBooleanArcSubset
+0	0.01	TestUnionFoldJournalCancelWhileQueryHoldsView
+0	0.09	TestUnionFoldJournalMatchesLegacyAndPairs
+0	0.03	TestUnionFoldJournalStepScopes
+0	0.46	TestUnionRetainedSideEdgeContactRefused
+0	0.97	TestUnionTouchingTwoSweptWalls
 1	0.01	TestAxialLoftPrismUnionRefusesUnequalCapsAndCancellation
 1	0.00	TestCICPUClassShard4
 1	0.90	TestCIWorkflowRaceShardsCoverEveryPackage
@@ -90,6 +96,7 @@
 2	0.01	TestCommitExactPointConeRefusalKeepsDocument
 2	0.03	TestContactPairPlacedFacetedFloorExactTouch
 2	0.06	TestContainedCutCentroidEvidenceFailureKeepsDocumentUnchanged
+2	0.12	TestIntersectNonCoplanarSkipsCircleWallTrial
 2	0.00	TestLayoutPartGuardsRefuse
 2	0.91	TestLiveSetReadsGoThroughViews
 2	0.89	TestLoftBoundedProfilesRealRightXPrismFirst
@@ -104,18 +111,25 @@
 2	0.00	TestRevolveSectorNearUnitAxisPlacement
 2	0.04	TestStraightLoftPrismUnionManyGates
 2	0.00	TestThickenRibbonUnrepresentableOffset
+2	0.40	TestUnionDistantSharedPlaneSkipsRetainedSideProof
 2	11.45	TestUnionFlushCapTangentBossRefused
+2	0.03	TestUnionFoldJournalKeepsOtherStepPublication
+2	0.02	TestUnionFoldJournalQuerySeesPrivateBody
+2	1.80	TestUnionRetainedCapAfterFaceMerge
 3	0.02	TestArrangeSuccessRecordsOneTransformEntryPerBody
 3	0.00	TestCICPUClassShard0
 3	0.00	TestCICPUClassShard6
 3	0.02	TestChamferConvexArcRunOutRefusesASmallArc
 3	5.19	TestChamferRetainedCylinderRim
 3	0.04	TestCircleAffineLargeRadius
+3	1.30	TestCommonStockUnionDeclinesAdjustedHistory
 3	0.04	TestConeFromFaceRefuses
 3	0.05	TestContainedCutMomentEvidenceRollback
 3	0.10	TestExactCopyMomentEvidenceRollback
 3	2.32	TestExactShiftProducerGate
 3	5.95	TestFlushContactChain
+3	2.34	TestIntersectAnnulusSharedCapsWithFilletedPrism
+3	4.86	TestIntersectDiskSharedCapsWithRectangularPrism
 3	0.00	TestLoftCapBandMotionRequiresReflexVertexIndices
 3	0.04	TestLoftContactPartitionOtherPrismCarrier
 3	0.02	TestLoftContinuationHistoryAndCommitGuards
@@ -126,12 +140,17 @@
 3	0.00	TestPointConeUpperCapNodeMatchingFaces
 3	0.01	TestPublicCirclePrimitiveFaceTokenMutations
 3	114.89	TestRetainedBlendSphereArcSeamVertexNearCut
+3	0.30	TestRetainedOpenRootFilletGeometry
 3	40.58	TestRevolvePlaneSlab
 3	0.00	TestRevolveSectorProjectionRefusesOverlap
 3	0.01	TestRoundedBoxContactFaceReadsABound
 3	0.00	TestThickenPrismUnrepresentableOffset
 3	0.99	TestTwistWideThinRectangleFullTurn
 3	0.62	TestTwistWideThinRectangleTransform
+3	0.07	TestUnionFoldJournalHistoryFeedsGroupContinuation
+3	0.01	TestUnionFoldJournalPrivateLiveOrder
+3	0.48	TestUnionNearlyTouchingAnnularCapAndRoundedWallRefused
+3	0.03	TestUnionTouchingBoxCapAndWall
 4	0.03	TestAxialLoftPrismUnionTangentDoesNotAdmit
 4	0.00	TestCICPUClassShard7
 4	5.59	TestChamferCapLoopSubset
@@ -215,7 +234,11 @@
 7	106.92	TestChamferHubPawlRunsClockwise
 7	0.09	TestChamferKeyholeRimRunRefusesAThinPeninsula
 7	0.85	TestCommandConstructorsAreInUnusedResultFuncs
+7	0.12	TestCommonStockRegroupKeepsPrivateContactGate
+7	2.18	TestCommonStockUnionDeclinesDifferentStock
 7	0.00	TestContactBoxAdmissionGates
+7	0.00	TestExactRotationAtTinyAngleHasHiddenTranslation
+7	0.00	TestFacetPrintTinyRemainderEnclosure
 7	4.10	TestFacetedCopyTransferSeparation
 7	0.22	TestFacetedCylinderWallAreaBoundHoldsWhenTall
 7	26.50	TestFacetedSourcePatchFallback
@@ -229,14 +252,25 @@
 7	0.17	TestLoftOutputBoundaryRefusesTinyTranslatedSeam
 7	0.10	TestLoftQuarterWallOrderRealSketchPair
 7	0.01	TestMirrorFaceStatedAxialDelta
+7	0.00	TestOperationErrorPreservesKnownFailureAndSkipsTypedErrors
 7	0.01	TestPointPlaneCapCentroidRefusalsMatchThreeMoments
 7	0.01	TestPrivateConstructionChamferTakesDistinctProducer
 7	0.00	TestQuarterRootBracketPreflight
 7	0.28	TestQuarterSourceHeldPairReverseOrder
 7	0.26	TestQuarterSourceHeldY1WrongRealRadius
+7	0.00	TestRetainedRimRejectsNarrowStockAboveHinge
 7	0.00	TestRunStepsFullSnapshotRestoreKeepsStepWork
+7	0.00	TestRunStepsGoexitBecomesError
 7	0.00	TestRunStepsTransientIDsFromStepCursor
 7	0.02	TestThickenAdmissionGates
+7	0.00	TestUnchangedFacetedCopyAfterRotation
+7	0.02	TestUnionFoldJournalCancellationAfterFirstRealPair
+7	0.06	TestUnionFoldJournalRevalidatesSources
+7	0.00	TestUnionFoldJournalSeesPendingRestore
+7	7.00	TestUnionOfCommonStockIntersects
+7	0.48	TestUnionRetainedSideAfterRepeatedSweptWallContact
+7	0.13	TestUnionSeparatedByGapSkipsRetainedSideProof
+7	4.43	TestUnionTouchingCylindricalCapAndWall
 8	9.64	TestChamferCapRunsWithSharedCornerAndShallowEnds
 8	70.89	TestChamferKeyholeRimRunOnMeshBoolean
 8	0.10	TestCircleExactAffineAllowance
@@ -266,6 +300,7 @@
 9	0.00	TestCutBandCapRegistration
 9	36.16	TestDigestTypeCoverage
 9	0.00	TestFaceDepartureReader
+9	0.03	TestFacetPrintReadingBodies
 9	17.13	TestFacetedSourcePatchBlendThenCut
 9	4.71	TestLoftCylinderBoreCentroidDiameter
 9	5.38	TestLoftCylinderCommonPlacementNativeYZConsumers
@@ -280,12 +315,16 @@
 9	0.16	TestPrismPatternUnionRefusesOutwardRootWithoutRetiringSources
 9	0.01	TestPublicCirclePrimitiveActiveCancellation
 9	0.18	TestQuarterSourceHeldY3MissingRealJunction
+9	0.06	TestRetainedOpenRootFilletRefusesIncompleteOrBlockedTrim
 9	0.00	TestRetainedRimCancelledPublication
 9	0.01	TestRunStepsSecondRunSeesFullHistory
 9	0.00	TestRunStepsSnapshotRestoreAfterStepFailsRun
 9	2.51	TestSectorTraceRefusesToothStraddlingBranchCut
 9	5.42	TestTangentCapExtensionGatesAndCharges
 9	28.63	TestTangentHeelMeshesClearsResult
+9	0.03	TestUnionFoldJournalPublishesHistoryIndexes
+9	2.47	TestUnionSharedCapTrimmedRevolveOnPlate
+9	0.89	TestUnionUncertainSweptWallContactRefused
 9	0.04	TestVerifyConcurrentWithVerify
 10	0.70	TestCLAUDEMDLayoutStaysCompact
 10	11.21	TestChamferKeyholeRimRunRefusesAnotherFaceInReach
@@ -337,11 +376,14 @@
 12	0.00	TestCICPUClassShard2
 12	58.33	TestChamferConcaveArcEndHoldsItsBound
 12	0.12	TestChamferConvexCapRefusals
+12	5.24	TestCommonStockUnionPrefersUnshiftedGeometry
 12	0.12	TestContainedCutSourceMassProperties
 12	0.00	TestDyadicDirectedRoundingMatchesTheRationalOnes
 12	0.22	TestExactCopyMomentHistoryAndRetiredSource
+12	0.03	TestFacetPrintIndependentOracle
 12	0.14	TestFacetedAreaBoundsCoverSliverFacet
 12	1.44	TestImplicitMarginAboutAxisScalesCost
+12	0.25	TestIntersectDiskSharedCapsNearTangentWallRefused
 12	0.01	TestIntersectionVolumeOrthogonalRouteCommitsNothing
 12	0.03	TestLoftContactPartitionInteriorCutIsNotCapChord
 12	1.34	TestLoftCylinderCommonPlacementLargeRepeatedShift
@@ -363,6 +405,11 @@
 12	1.18	TestUnionFaceMergeChordRoundCapSurvivesPlacement
 12	0.03	TestUnionFaceMergeDovetailEnds
 12	0.67	TestUnionFaceMergeKeepsOffsetCapApart
+12	0.03	TestUnionFoldJournalLaterPairIdentityExhaustion
+12	0.02	TestUnionFoldJournalReadersSeeWholeCommit
+12	1.93	TestUnionSharedCapPartialSourceRevolveRefused
+12	0.52	TestUnionSharedPlaneInEmptyRegionSkipsRetainedSideProof
+12	4.29	TestUnionTouchingAnnularCapAndRoundedWall
 13	0.20	TestBlindPocketShellMeshVolumeProof
 13	2.15	TestChamferConvexCapTwoCalls
 13	0.02	TestCircleSourceCandidateChordConsumedByPlacement
@@ -419,66 +466,19 @@
 15	1.07	TestArrangeCanceledMidwayLeavesTheDocumentUnchanged
 15	0.91	TestBooleanGroupsRecordSource
 15	0.01	TestChamferLineRunRefusesAThinTabPastItsEnd
-15	0.00	TestCommonStockRegroupKeepsPrivateContactGate
-15	0.00	TestCommonStockUnionDeclinesAdjustedHistory
-15	0.00	TestCommonStockUnionDeclinesDifferentStock
-15	0.00	TestCommonStockUnionPrefersUnshiftedGeometry
 15	0.01	TestCoverageTargetsRefusesAnEmptyEnumeration
 15	0.15	TestDirectLoftRuledCircleWallHasBodyNode
-15	0.00	TestExactRotationAtTinyAngleHasHiddenTranslation
-15	0.00	TestFacetPrintIndependentOracle
-15	0.00	TestFacetPrintReadingBodies
-15	0.00	TestFacetPrintReadingGates
-15	0.00	TestFacetPrintTinyRemainderEnclosure
 15	4.37	TestFlushContactChordedLoft
-15	0.00	TestIntersectAnnulusSharedCapsWithFilletedPrism
-15	0.00	TestIntersectDiskSharedCapsNearTangentWallRefused
-15	0.00	TestIntersectDiskSharedCapsWithRectangularPrism
-15	0.00	TestIntersectNonCoplanarSkipsCircleWallTrial
 15	0.03	TestLoftFacesConeTangentEndRefuses
 15	0.80	TestLoftQuarterHeldPairRealProducerGate
 15	0.10	TestLoftVolumeComposeBudgetAndCancellation
-15	0.00	TestOperationErrorPreservesKnownFailureAndSkipsTypedErrors
 15	19.39	TestPointConeTrimAboutPermutedAxisMatchesX
 15	5.15	TestPointConeTrimAboutTiltedAxis
 15	0.02	TestPrivateConstructionFilletTakesDistinctProducer
 15	0.49	TestQuarterSourceHeldPairWrongSource
 15	0.20	TestQuarterSourceHeldY3ReverseOrder
-15	0.00	TestRetainedOpenRootFilletGeometry
-15	0.00	TestRetainedOpenRootFilletRefusesIncompleteOrBlockedTrim
-15	0.00	TestRetainedRimRejectsNarrowStockAboveHinge
 15	0.13	TestRevolveRecordsAxisVec
-15	0.00	TestRunStepsGoexitBecomesError
 15	0.02	TestRunStepsSwallowedScopeRefusalFailsRun
 15	25.16	TestSectorUnionAcceptsGeneralCertificate
 15	0.34	TestShellWindingRefusesAnInsideOutCavity
 15	0.65	TestStepCommitPathsGate
-15	0.00	TestUnionDistantSharedPlaneSkipsRetainedSideProof
-15	0.00	TestUnionFoldJournalCancelWhileQueryHoldsView
-15	0.00	TestUnionFoldJournalCancellationAfterFirstRealPair
-15	0.00	TestUnionFoldJournalHistoryFeedsGroupContinuation
-15	0.00	TestUnionFoldJournalKeepsOtherStepPublication
-15	0.00	TestUnionFoldJournalLaterPairIdentityExhaustion
-15	0.00	TestUnionFoldJournalMatchesLegacyAndPairs
-15	0.00	TestUnionFoldJournalPrivateLiveOrder
-15	0.00	TestUnionFoldJournalPublishesHistoryIndexes
-15	0.00	TestUnionFoldJournalQuerySeesPrivateBody
-15	0.00	TestUnionFoldJournalReadersSeeWholeCommit
-15	0.00	TestUnionFoldJournalRevalidatesSources
-15	0.00	TestUnionFoldJournalSeesPendingRestore
-15	0.00	TestUnionFoldJournalStepScopes
-15	0.00	TestUnionNearlyTouchingAnnularCapAndRoundedWallRefused
-15	0.00	TestUnionOfCommonStockIntersects
-15	0.00	TestUnionRetainedCapAfterFaceMerge
-15	0.00	TestUnionRetainedSideAfterRepeatedSweptWallContact
-15	0.00	TestUnionRetainedSideEdgeContactRefused
-15	0.00	TestUnionSeparatedByGapSkipsRetainedSideProof
-15	0.00	TestUnionSharedPlaneInEmptyRegionSkipsRetainedSideProof
-15	0.00	TestUnionTouchingAnnularCapAndRoundedWall
-15	0.00	TestUnionTouchingBoxCapAndWall
-15	0.00	TestUnionTouchingCylindricalCapAndWall
-15	0.00	TestUnionTouchingTwoSweptWalls
-15	0.00	TestUnionUncertainSweptWallContactRefused
-15	0.00	TestUnchangedFacetedCopyAfterRotation
-15	0.00	TestUnionSharedCapTrimmedRevolveOnPlate
-15	0.00	TestUnionSharedCapPartialSourceRevolveRefused
