@@ -62,7 +62,7 @@ func Write(ctx context.Context, w io.Writer, body *decad.Body, verificationToler
 	}
 	header := step.Header{Description: []string{"decad body"}, Name: "body.step", Timestamp: time.Unix(0, 0).UTC(), Authors: []string{"decad"}, Organizations: []string{"decad"}}
 	heldFacets := payloadclass.HoldsFacets(body)
-	var file step.File
+	var file step.Document
 	if heldFacets {
 		file, err = export.NewFacetedSTEPFile(ctx, body, verificationTolerance, header)
 	} else {
@@ -72,11 +72,11 @@ func Write(ctx context.Context, w io.Writer, body *decad.Body, verificationToler
 		return err
 	}
 	product := ""
-	for _, entity := range file.Entities {
-		if entity.Name != "PRODUCT" || len(entity.Parameters) < 3 {
+	for _, entity := range file.All() {
+		if entity.Name() != "PRODUCT" || entity.Parameters().Len() < 3 {
 			continue
 		}
-		description, ok := entity.Parameters[2].(step.String)
+		description, ok := entity.Parameters().At(2).(step.String)
 		if !ok || product != "" {
 			return fmt.Errorf("stepwire: %w: invalid STEP product", decad.ErrUnsupported)
 		}
@@ -118,7 +118,7 @@ func Write(ctx context.Context, w io.Writer, body *decad.Body, verificationToler
 }
 
 // receiveSTEP checks the real receiver before a STEP frame is sent.
-func receiveSTEP(file step.File, chord float64) ([]byte, error) {
+func receiveSTEP(file step.Document, chord float64) ([]byte, error) {
 	data, err := file.Marshal()
 	if err != nil {
 		return nil, err

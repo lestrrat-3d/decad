@@ -241,8 +241,8 @@ func (b *analyticSTEPBuilder) addWalkedLoopFace(
 		if err != nil {
 			return 0, err
 		}
-		oriented = append(oriented, b.add(ap214.OrientedEdge(0, "", edge, ce.IsForward() != reverse)))
+		oriented = append(oriented, b.Add(ap214.OrientedEdge("", edge, ce.IsForward() != reverse)))
 	}
-	bound := b.add(ap214.FaceOuterBound(0, "", b.add(ap214.EdgeLoop(0, "", oriented...)), true))
-	return b.add(ap214.AdvancedFace(0, "", surface, sameSense, bound)), nil
+	bound := b.Add(ap214.FaceOuterBound("", b.Add(ap214.EdgeLoop("", oriented...)), true))
+	return b.Add(ap214.AdvancedFace("", surface, sameSense, bound)), nil
 }
