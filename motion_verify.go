@@ -101,6 +101,7 @@ func motionHooks() motionengine.Hooks {
 	return motionengine.Hooks{
 		Alloc:   handleAlloc{},
 		Operand: pairMeshes{},
+		Mesher:  verifyAllMesher{},
 		Place:   placePayloadNode,
 		NewDocument: func(seeds topo.Seeds, live []*topo.Body) *topo.Document {
 			return &bornDocument(&Document{n: topo.Document{

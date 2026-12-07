@@ -71,6 +71,17 @@ func planarPairVerdict(ctx context.Context, mesher verifiedmesh.Mesher, a, b *to
 // which a test replaces to reach planar.ErrWorkLimit.
 var planarStep = (*proofbound.WorkBudget).Step
 
+// PlanarPairVerdict runs the exact planar arm, then the held arm when the
+// exact arm does not admit the pair: the order Verify's pair partition and
+// motion verification share for a pair the analytic kernel left undecided.
+func PlanarPairVerdict(ctx context.Context, mesher verifiedmesh.Mesher, a, b *topo.Body, clearances bool) (pairkernel.Result, bool, error) {
+	res, ok, err := planarPairVerdict(ctx, mesher, a, b, clearances)
+	if err == nil && !ok {
+		return heldPairVerdict(ctx, mesher, a, b, clearances)
+	}
+	return res, ok, err
+}
+
 // HeldChordFactor sets the chord the held arm reads a curved body at from
 // that body's own box diagonal (HeldChord).
 const HeldChordFactor = 1e-3

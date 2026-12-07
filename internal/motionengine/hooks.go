@@ -14,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/motionoption"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
 	vocab "github.com/lestrrat-3d/decad/report"
 	"github.com/lestrrat-3d/r3"
 )
@@ -24,6 +25,9 @@ type Hooks struct {
 	Alloc topo.Alloc
 	// Operand meshes a pair operand as the public Booleans mesh theirs.
 	Operand booleaneval.OperandMesher
+	// Mesher supplies the held meshes the planar arms read
+	// (verifyrun.PlanarPairVerdict).
+	Mesher verifiedmesh.Mesher
 	// Place re-evaluates a payload under a composed motion in the transient
 	// document, never committing.
 	Place func(ctx context.Context, p topo.Payload, doc *topo.Document, ref provenance.Producer,
