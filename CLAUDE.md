@@ -129,8 +129,4 @@ APIs are design-only.**
 
 ## Verification
 
-```
-go test ./...      # must pass
-go vet ./...       # must pass
-golangci-lint run  # v2.15.0, config in .golangci.yml
-```
+Follow [PR execution](agent-docs/testing.md#pr-execution) for required checks.

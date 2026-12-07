@@ -68,6 +68,18 @@ commit the result.
 
 ## PR execution
 
+```
+go test ./...      # must pass
+go vet ./...       # must pass
+golangci-lint run  # v2.15.0, config in .golangci.yml
+```
+
+- Run focused tests for the change locally. Use PR CI for the full test suite.
+- If the local memory limit prevents a required full check such as lint from
+  running, push the branch and use GitHub PR CI for that check. Keep the WSL
+  memory limit unchanged. This is an exception to running full lint before pushing.
+- Wait for required checks on the PR head and report their results before calling
+  the work complete.
 - Run example packages whole. `examples/thread/basic/` owns thread forms,
   handedness and lookup. `examples/thread/leadin/` owns thread lead-in geometry.
   Other examples stay in `examples/`. The independent examples job runs the
