@@ -621,6 +621,11 @@ const (
 	areaSplitT = 16
 )
 
+// arcSplitU splits a station cell along u for its closed-form area (arc_area.go). The closed form's width falls as
+// the square of the split; at 2 a coarse sphere-wall station cell reads an upper end above areaOn's, and at 4 every
+// fixture's closed form lies inside areaOn's.
+const arcSplitU = 4
+
 // areaRect encloses the pipe area over [a, b] × [t0, t1], split
 // areaSplitU × areaSplitT (cellArea per sub-cell).
 func (m Member) areaRect(a, b, t0, t1 float64) (float64, float64, bool) {
@@ -771,20 +776,62 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 		}
 		return m.areaOn(cache[k], t0, t1)
 	}
-	area := func(k, j int) error {
+	hull := func(k int) bool {
+		return g.Stations[k].Lo != g.Stations[k].Hi || g.Stations[k+1].Lo != g.Stations[k+1].Hi
+	}
+	// rowArea is areaOn's enclosure of station cell k over row gap j.
+	rowArea := func(k, j int) (float64, float64, bool) {
 		a, b := outer(k)
-		res := &cells[k*mr+j]
-		var ok bool
-		if res.areaLo, res.areaHi, ok = areaOver(outerBases, k, a, b, rows[j], rows[j+1]); !ok {
-			return m.cellError(k, 0, false)
-		}
-		if g.Stations[k].Lo != g.Stations[k].Hi || g.Stations[k+1].Lo != g.Stations[k+1].Hi {
+		lo, hi, ok := areaOver(outerBases, k, a, b, rows[j], rows[j+1])
+		if ok && hull(k) {
 			// The area over the true range is at least that over any range
 			// inside it: the inner station range.
-			if res.areaLo, _, ok = areaOver(innerBases, k, g.Stations[k].Hi, g.Stations[k+1].Lo, rows[j],
-				rows[j+1]); !ok {
-				return m.cellError(k, 0, false)
+			lo, _, ok = areaOver(innerBases, k, g.Stations[k].Hi, g.Stations[k+1].Lo, rows[j], rows[j+1])
+		}
+		return lo, hi, ok
+	}
+	// arcRead reads station cell k's area over every row gap at once in closed form (arc_area.go) into the cell of
+	// its first row gap, the rest staying zero. It reports false, writing nothing, when the closed form does not
+	// decide; the cell then reads row by row.
+	arcRead := func(k int) bool {
+		a, b := outer(k)
+		if !(b > a) {
+			return false
+		}
+		lo, hi, ok := m.arcRange(m.subBases(a, b, arcSplitU))
+		if ok && hull(k) {
+			lo = 0
+			if ia, ib := g.Stations[k].Hi, g.Stations[k+1].Lo; ib > ia {
+				lo, _, ok = m.arcRange(m.subBases(ia, ib, arcSplitU))
 			}
+		}
+		if !ok {
+			return false
+		}
+		cells[k*mr].areaLo, cells[k*mr].areaHi = lo, hi
+		if observe := arcAreaObserver.Load(); observe != nil {
+			check := ArcAreaCheck{Member: m.index, Station: k, ArcLo: lo, ArcHi: hi, RowsOK: true}
+			for j := range mr {
+				l, h, ok := rowArea(k, j)
+				check.RowsOK = check.RowsOK && ok
+				check.RowsLo, check.RowsHi = intervaljet.Down(check.RowsLo+l), intervaljet.Up(check.RowsHi+h)
+			}
+			(*observe)(check)
+		}
+		return true
+	}
+	arcDone := make([]bool, n)
+	area := func(k, j int) error {
+		if j == 0 {
+			arcDone[k] = arcRead(k)
+		}
+		if arcDone[k] {
+			return nil
+		}
+		res := &cells[k*mr+j]
+		var ok bool
+		if res.areaLo, res.areaHi, ok = rowArea(k, j); !ok {
+			return m.cellError(k, 0, false)
 		}
 		return nil
 	}
