@@ -19,6 +19,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
+	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/units"
@@ -433,6 +434,18 @@ func buildBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a
 	}
 	body, err := booleanBodyWith(ctx, op, a, b, d.producerAt(ctx), cfg)
 	span := producerID(1)
+	if op == meshbool.OpUnion && err == nil && body != nil && !cfg.matchingFaces &&
+		slices.ContainsFunc(body.n.OperationWarnings, func(w opdiagnostic.Record) bool {
+			return w.Code == opdiagnostic.CodeGapShiftApplied
+		}) {
+		candidate, used, ok, regroupErr := regroupCommonStockUnion(ctx, d, a, b, cfg)
+		if regroupErr != nil {
+			return booleanBuild{}, regroupErr
+		}
+		if ok {
+			body, span = candidate, used
+		}
+	}
 	var loftSource loftContinuationAncestry
 	loftUsed := false
 	if op == meshbool.OpCut && !cfg.matchingFaces &&
