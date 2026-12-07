@@ -670,8 +670,7 @@ statement about where the true patch ends.
 **Where it applies.** A facet takes the slab bound only when its source face is
 a `RetainedTag` `Plane` with `NormalBound == 0` and either no denoted patch or
 a denoted revolve patch whose tag is exactly the plane the patch sweeps. A
-placed tag with a stated departure (§3.4) is a float image whose plane may
-differ from the true one by an offset, so it keeps `β`.
+placed tag with a stated departure needs the positional proof below.
 
 **Denoted revolve planes.** A revolve wall swept from a meridian segment
 perpendicular to the axis is a planar ring or disc, tagged `Plane` and carrying
@@ -730,9 +729,40 @@ A facet takes the cylinder slab only when its source face is a `RetainedTag`
 `Cylinder` with no tag departure (`TagDeparture == 0`) and either no denoted
 patch or a denoted revolve patch whose tag is exactly the cylinder the patch
 sweeps (`stitchflux.TagIsDenoted`), with a finite, non-negative wall charge
-(`booleaneval.retainedCylinderOf`). A placed tag with a stated departure keeps
-`β`. The face's `NormalBound` holds the held displacement term, which bears on
+(`booleaneval.retainedCylinderOf`). A placed tag with a stated departure needs
+the positional proof below. The face's `NormalBound` holds the held displacement term, which bears on
 `NormalAt` and not on where the true piece lies, so it is not read.
+
+**Ordinary placement of a retained plane or cylinder.** Start with the live
+faceted source face authenticated by the non-denoted slab rule above, or
+with its existing positional proof. Check each published fragment of a
+source group against the same carrier. Read the actual placement matrix
+`B` and translation `t` as exact rationals. Let `e` bound `||BᵀB−I||`,
+`p` bound the rounding of the mapped carrier origin, and `D` bound the
+distance of the true patch from the source tag origin using the held mesh
+and its two-sided reach.
+
+- For a plane, project the source point to its tag plane. The foot's
+  distance from the frame origin is at most `D`. The sum of the absolute
+  coefficients in the nearly orthonormal `U,V` basis is at most `4D`.
+  If either mapped basis vector rounds by at most `a`, the mapped foot
+  is within `p + 4aD` of the moved tag plane.
+- For a cylinder, the orthogonal factor `Q` of `B` satisfies `||B−Q|| ≤ e`.
+  If the moved axis differs from the mapped axis by at most `a`, the
+  corresponding unit axes of the moved tag and the `Q` image differ by
+  at most `2(e + a/|Axis|)`. A rotation taking one unit axis to the other
+  differs from the identity by that distance in operator norm. It maps
+  the exact-radius `Q` image onto the moved cylinder, charging the mapped
+  origin separately by `p`. For an axis of length at least ½ the charge
+  is at most `p + (3e + 4a)(D + source charge)`.
+
+The source carrier charge grows by at most `1 + e`. Add it to the new
+placement charge and bind the positional proof to the moved tag and its
+published face. An identity Copy and unshifted Boolean fragments carry it.
+An ordinary placement proves it again. A shifted retry, exact rotation,
+scale or structural rewrite publishes no transferred proof. At contact,
+the proof runs the charged plane or cylinder slab rule. The two-sided
+trim, proximity and occupied-volume proofs still use their original inputs.
 
 A retained straight fillet on a circular rim can also carry a certified
 distance from its ideal torus to the stored torus. The producer includes

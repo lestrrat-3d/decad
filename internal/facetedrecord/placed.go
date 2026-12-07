@@ -42,7 +42,13 @@ func (fp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transfor
 // rebuilt from a later float placement.
 func (fp Payload) PlacedWith(ctx context.Context, env topo.Env, composed r3.Transform,
 	exact *exactrotation.Rotation) (*topo.Body, error) {
-	return fp.placedWithReplay(ctx, env, composed, exact, nil, false)
+	return fp.placedWithReplay(ctx, env, composed, exact, nil, false, nil)
+}
+
+// PlacedFrom is an ordinary placement with the live source topology available
+// to authenticate retained slab carriers.
+func (fp Payload) PlacedFrom(ctx context.Context, env topo.Env, composed r3.Transform, source *topo.Body) (*topo.Body, error) {
+	return fp.placedWithReplay(ctx, env, composed, nil, nil, false, source)
 }
 
 // PlacedReplay places a bounded faceted source and rebuilds its proven body.
@@ -50,11 +56,11 @@ func (fp Payload) PlacedReplay(ctx context.Context, env topo.Env, composed r3.Tr
 	if replay == nil || fp.PointPlane != nil || fp.LoftMirrorJoin != nil || fp.LoftMirrorCopy != nil || fp.MirrorCapGroups != nil || fp.PointCone != nil {
 		return nil, fmt.Errorf("%w: bounded placement does not support this source record", decaderr.ErrUnsupported)
 	}
-	return fp.placedWithReplay(ctx, env, composed, nil, replay, false)
+	return fp.placedWithReplay(ctx, env, composed, nil, replay, false, nil)
 }
 
 func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r3.Transform,
-	exact *exactrotation.Rotation, replay *proofbound.ReplayBudget, unchanged bool) (*topo.Body, error) {
+	exact *exactrotation.Rotation, replay *proofbound.ReplayBudget, unchanged bool, source *topo.Body) (*topo.Body, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	if replay != nil {
 		if len(fp.Verts) > 65536 || len(fp.Tris) > 65536 || len(fp.Groups) > 65536 {
@@ -178,7 +184,15 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		reach = max(reach, beta)
 	}
 	reach = proofbound.AbsSumUpper(reach, fp.MeshBound)
+	slabSources := fp.placedSlabSources(source, delta == r3.Identity())
+	var slabMove *slabPlacement
 	for i := range next.Groups {
+		next.Groups[i].placedSlab = nil
+		distance, slabSource := slabSources[i]
+		slabSource = slabSource && !proofbound.IsNonFinite(distance)
+		if slabSource && delta == r3.Identity() {
+			next.Groups[i].placedSlab = topo.NewPlacedSlab(next.Groups[i].Surface, distance)
+		}
 		// A placement proves PlacedPlane again or drops it: a move too small to change the tag's floats still moves
 		// the true plane.
 		if delta != r3.Identity() {
@@ -233,6 +247,12 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 					return nil, err
 				}
 				next.Groups[i].Surface = moved
+				if slabSource {
+					if slabMove == nil {
+						slabMove = newSlabPlacement(delta, fp.Verts, reach)
+					}
+					next.Groups[i].placedSlab = slabMove.move(tag, moved, distance)
+				}
 				next.Groups[i].NormalBound = 2
 				// The tag moved by the float image, which the extent bound
 				// does not describe: it drops and the departed tag stays.
@@ -364,7 +384,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 			err = fmt.Errorf("%w: bounded placement body refused", decaderr.ErrUnsupported)
 		}
 	} else {
-		body, err = Build(ctx, env, next)
+		body, err = buildWithCarriers(ctx, env, next, nil, measurement.Measurement{}, nil, false, slabSources != nil)
 	}
 	if err != nil {
 		return nil, err

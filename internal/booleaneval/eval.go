@@ -562,6 +562,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			}
 		}
 		group := sourceGroup(owner, operand, ordinal, f, op == meshbool.OpCut && i >= targetFaces, placed[operand], walls[operand])
+		if owner.HasPlacedSlabs() && !hasShifts && fixed == nil && replay == nil {
+			group.InheritPlacedSlab(f)
+		}
 		if fixed != nil && i >= targetFaces {
 			if ordinal >= len(fixed.groups) {
 				return Evaluation{}, fmt.Errorf("%w: shifted tool source groups changed", decaderr.ErrUnsupported)
@@ -684,6 +687,14 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// old rims, keep the crossing record. A moved copy adds its move.
 	var sidesA, sidesB []meshbool.CapSide
 	if replay == nil && fixed == nil {
+		if (a.HasPlacedSlabs() || b.HasPlacedSlabs()) && !retainedPlaneSlabDisabled(ctx) {
+			if a.HasPlacedSlabs() {
+				bmA.SetPlacedSlabMesh(ma)
+			}
+			if b.HasPlacedSlabs() && !hasShifts {
+				bmB.SetPlacedSlabMesh(mb)
+			}
+		}
 		surfaceSlabs(a, ma, bmA, 0)
 		surfaceSlabs(b, mb, bmB, shiftDisplacement)
 		// A shifted, grown or fixed-tool attempt admits no coplanar pair, so

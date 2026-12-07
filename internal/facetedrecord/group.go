@@ -32,8 +32,9 @@ import (
 // rebuild (Transform) reproduces the same origins.
 type Group struct {
 	// MeshSlab applies only to original raw input and verified subsets.
-	MeshSlab *topo.MeshPlaneSlab
-	Origins  []provenance.Ref
+	MeshSlab   *topo.MeshPlaneSlab
+	placedSlab *topo.PlacedSlab
+	Origins    []provenance.Ref
 	// Upstream is the operand roles an analytic Boolean proved the source
 	// face lies inside (topo.Face.Upstream), carried apart from Origins so a
 	// recognizer that matches a face by its own roles reads the same Origins
@@ -112,5 +113,13 @@ type Group struct {
 func (g *Group) RestrictMeshPlaneSlab(face *topo.Face, affected bool) {
 	if affected || face.MeshPlaneSlab() != g.MeshSlab {
 		g.MeshSlab = nil
+	}
+}
+
+// InheritPlacedSlab copies a positional proof from the unchanged source
+// face of an ordinary Boolean fragment.
+func (g *Group) InheritPlacedSlab(face *topo.Face) {
+	if g.Retained && g.Surface == face.Surface {
+		g.placedSlab = face.PlacedSlab()
 	}
 }

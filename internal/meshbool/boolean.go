@@ -132,9 +132,9 @@ func RefuseCoarseHeldContact(m *BoolMesh, operand int, facets []int) error {
 func coarsestSlab(m *BoolMesh, facets []int) float64 {
 	worst := 0.0
 	for _, f := range facets {
-		bound := m.SlabBound[f]
-		if b, ok := m.CutGateBounds[f]; ok {
-			bound = b
+		bound, ok := m.CutGateBounds[f]
+		if !ok {
+			bound = m.contactSlab(f)
 		}
 		worst = max(worst, bound)
 	}
