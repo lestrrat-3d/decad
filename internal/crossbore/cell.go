@@ -143,6 +143,13 @@ func cellExactProofAt(radius, bore, setback float64, turn, angularGap *big.Rat) 
 // width, speed or band-length readings that CellExactProof exposes.
 func cellExactGeometryAt(radius, bore, setback float64, turn, angularGap *big.Rat) (CellExact, error) {
 	s0, c0 := proofbound.TurnSinCosInterval(turn)
+	return cellExactGeometryWithTrig(radius, bore, setback, s0, c0, angularGap)
+}
+
+// cellExactGeometryWithTrig reads the center's trig enclosures without changing their endpoints.
+func cellExactGeometryWithTrig(radius, bore, setback float64, s0, c0 proofbound.RatInterval,
+	angularGap *big.Rat,
+) (CellExact, error) {
 	gapLazy := proofarith.LazyOf(angularGap)
 	s := proofarith.LazyIntervalWiden(proofarith.LazyIntervalOf(proofbound.ToProofInterval(s0)), gapLazy)
 	c := proofarith.LazyIntervalWiden(proofarith.LazyIntervalOf(proofbound.ToProofInterval(c0)), gapLazy)
