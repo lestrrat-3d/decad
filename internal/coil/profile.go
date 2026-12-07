@@ -506,8 +506,8 @@ func walkRange(s sectionrecord.CurveSegment) (*big.Rat, *big.Rat) {
 // heldOf is the float point nearest an enclosure's midpoint and the plane
 // distance from it to the enclosure's far corner, rounded up.
 func heldOf(u, v Iv) (sectionrecord.Point2, float64, bool) {
-	hu, _ := Mid(u).Float64()
-	hv, _ := Mid(v).Float64()
+	hu := MidFloat(u)
+	hv := MidFloat(v)
 	if proofbound.IsNonFinite(hu) || proofbound.IsNonFinite(hv) {
 		return sectionrecord.Point2{}, 0, false
 	}

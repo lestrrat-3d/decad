@@ -608,7 +608,7 @@ func densityGapUpper(hUp, hLo, k, rhoMin, rhoMax, dr, dz, lLo *big.Rat) *big.Rat
 // outward distance from it to the interval's far end: the bounded float every
 // point of the interval lies within. ok is false when either is not finite.
 func Held(x Iv) (proofbound.BoundedScalar, bool) {
-	held, _ := Mid(x).Float64()
+	held := MidFloat(x)
 	if proofbound.IsNonFinite(held) {
 		return proofbound.BoundedScalar{}, false
 	}
@@ -643,4 +643,33 @@ func Add(a, b proofbound.BoundedScalar) proofbound.BoundedScalar {
 func Mid(x Iv) *big.Rat {
 	m := new(big.Rat).Add(x.Lo, x.Hi)
 	return m.Quo(m, big.NewRat(2, 1))
+}
+
+// MidFloat is Mid(x).Float64(): the float64 nearest the midpoint, ties to
+// even. It skips Mid's two GCD normalizations, which dominate a helical mesh
+// build, by rounding (aₙb_d + bₙa_d)/(2a_d b_d) once in a 53-bit big.Float
+// quotient. That quotient is correctly rounded with an unbounded exponent, so
+// it converts exactly wherever the float64 result is normal, zero or ±Inf. A
+// midpoint below the normal range would round twice, so it takes Mid's path.
+func MidFloat(x Iv) float64 {
+	var num, cross, den big.Int
+	num.Mul(x.Lo.Num(), x.Hi.Denom())
+	cross.Mul(x.Hi.Num(), x.Lo.Denom())
+	num.Add(&num, &cross)
+	den.Mul(x.Lo.Denom(), x.Hi.Denom())
+	den.Lsh(&den, 1)
+	var n, d, q big.Float
+	// SetInt is exact here: it widens a zero precision to the bit length. It
+	// would overflow only for an integer past big.MaxExp (2^31) bits, a 256 MiB
+	// numerator that no coil enclosure built from float64 inputs reaches, so no
+	// guard checks for it.
+	n.SetInt(&num)
+	d.SetInt(&den)
+	q.SetPrec(53).Quo(&n, &d)
+	if q.MantExp(nil) < -1021 {
+		f, _ := Mid(x).Float64()
+		return f
+	}
+	f, _ := q.Float64()
+	return f
 }
