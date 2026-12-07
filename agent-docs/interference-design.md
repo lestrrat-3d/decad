@@ -171,6 +171,16 @@ answer, a cup is never tessellated for verification
 (`agent-docs/payload-verification-design.md` §1), and a loft, a composite sweep
 and a cap-loop chamfer keep their own designs' staging.
 
+**The held arm** answers a pair the exact planar arm does not admit when at least one
+operand has a curved face, through the held meshes of
+`agent-docs/multibody-dynamics-design.md` §10.4 (`planarpose.HeldSolidAtPose`): a sweep,
+a loft or a revolve read off its tessellation, and a curved prism read off its own held
+snapshot. Verify takes no chord from its caller, so each body is read at its own box
+diagonal times `HeldChordFactor` (`1e-3`), one chord per body whatever its partners. The
+band rule above applies unchanged, with each mesh's `Bound` in `δ`, so a held gap that
+does not clear `δ` stays `boundaryaudit.PairUndecided` and goes on to the read-only
+intersection exactly as before. A pair with no curved face is not read.
+
 **`Verify` without clearance reporting** needs a pair partition, not a boundary-gap
 reading. Keep the same crossing and shell-containment proofs. If neither proves
 overlap, scan the exact vertex-facet and edge-edge candidates with a squared
