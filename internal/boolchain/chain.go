@@ -139,6 +139,39 @@ func Expandable(src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body,
 	return src.BooleanProducer(n)
 }
 
+// CommonStockSource authenticates Boolean producers and a direct unchanged Copy.
+type CommonStockSource interface {
+	Source
+	UnchangedCopy(image, source *topo.Body) bool
+}
+
+// CommonStock identifies S, A and B from (S intersect A) and (S intersect B).
+// Only recorded, unadjusted Intersects qualify. A direct unchanged Copy on
+// either side resolves to its source without following any more history.
+func CommonStock(src CommonStockSource, a, b *topo.Body) (*topo.Body, [2]*topo.Body, bool) {
+	if a.Origin.Producer > b.Origin.Producer {
+		a, b = b, a
+	}
+	ak, left, aok := Expandable(src, a)
+	bk, right, bok := Expandable(src, b)
+	if !aok || !bok || ak != meshbool.OpIntersect || bk != meshbool.OpIntersect ||
+		len(left) != 2 || len(right) != 2 {
+		return nil, [2]*topo.Body{}, false
+	}
+	for i, x := range left {
+		for j, y := range right {
+			masks := [2]*topo.Body{left[1-i], right[1-j]}
+			if x == y || src.UnchangedCopy(y, x) {
+				return x, masks, true
+			}
+			if src.UnchangedCopy(x, y) {
+				return y, masks, true
+			}
+		}
+	}
+	return nil, [2]*topo.Body{}, false
+}
+
 // WarningsMoveNoGeometry reports whether every operation warning n carries is
 // classified as leaving the accepted geometry unchanged, so that n denotes its
 // operation over its inputs exactly. n must not be nil.
