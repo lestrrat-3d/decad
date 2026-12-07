@@ -254,15 +254,13 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
   greater than `best.distance`, rejects the skip before any exact arithmetic. The corner compare rounds `best`'s
   witness coordinates down and up on first use after `best` changes, and reads the exact value only when a float
   corner falls between them; geometry that never reaches it allocates nothing more.
-- The heap (`surfacePairQueue`) breaks equal positive `lower` values by the lexicographic order of the pairs'
-  `(A lo, B lo)` node corners, so among facing pairs of parallel faces it reaches the lexicographically first witness
-  early and the tie skip prunes the rest. A zero `lower` means the boxes overlap; those keep plain heap order, since
-  corner order there delays finding the least distance on non-tied geometry (two tilted 512-triangle grids took 2×
-  as long with it).
-- Two 8×8 unit grids evaluate these pair tests without the tie skip, with it, and with it and the corner order:
-  1936, 6 and 1 at gap 0.5; 900, 10 and 1 offset by (0.25, 0.5) at gap 0.5; 1320, 32 and 32 on parallel slanted
-  planes; 900, 10 and 10 in flush contact offset by (0.25, 0.5). Two triangles spanning 16×16 against the 8×8 grid
-  at gap 0.5 evaluate 256, 6 and 1.
+- The heap keeps its plain `lower` order, and a skipped pair never changes `best`. The order among equal `lower`
+  values depends on the heap's contents, so a skip can reorder such entries. No tie-break is added: ordering equal
+  `lower` values by box corner spent the G9 cap before any `best` existed
+  (`TestSurfaceDistanceTieSkipKeepsHeapOrder`).
+- Two 8×8 unit grids evaluate these pair tests without and with the tie skip: 1936 and 6 at gap 0.5, 900 and 10
+  offset by (0.25, 0.5) at gap 0.5, 1320 and 32 on parallel slanted planes, 900 and 10 in flush contact offset by
+  (0.25, 0.5). Two triangles spanning 16×16 against the 8×8 grid at gap 0.5 evaluate 256 and 6.
 - Publication helper `surfaceReading(d2 *big.Rat, a, b ratVec, charge *big.Rat) (SurfaceReading, error)`: G2 then
   G3 with `charge = FloatRat(bA) + FloatRat(bB)` exact; witnesses via `roundPoint`.
 
@@ -355,7 +353,8 @@ and record the result per guard in the PR description.
 | `TestSimplexRandomSamples` (3) | the segment-against-edge candidates for triangle–segment; the `segmentTriangleHit` step. |
 | `TestLeastPointDistanceMatchesBruteForce` (5) | the `<=` child push in K6 replaced by `<`; the tie-set feet step (keep the first foot found). |
 | `TestSurfaceAxisFilterAgreesWithoutIt` (8) | the nonfinite-axis skip (expect a panic at large scales); strict `>` in the filter replaced by `>=`. |
-| `TestSurfaceDistanceParallelFaceTies` (K4 tie skip) | the slot-pair tie skip; the axis-filter tie skip; the facing corner `max(alo_k, blo_k)` at zero residual; the heap's corner tie-break; the room `r_k` at positive residual; the corner rule in the box skip; the corner rule in the axis-filter tie skip. The sweeps above catch the exact box-gap compare and `r_k` replaced by 0. The node-pair tie skip and the strictly-farther shortcut save work, not pair tests, so no pair cap sees them. The negative-residual return keeps a negative residual out of the square root; with both skips running, no pair reaches it. |
+| `TestSurfaceDistanceTieSkipKeepsHeapOrder` (K4 tie skip) | a corner-order tie-break among equal heap `lower` values (expect the one-pair cap to fail). |
+| `TestSurfaceDistanceParallelFaceTies` (K4 tie skip) | the slot-pair tie skip; the axis-filter tie skip; the facing corner `max(alo_k, blo_k)` at zero residual; the room `r_k` at positive residual; the corner rule in the box skip; the corner rule in the axis-filter tie skip. The sweeps above catch the exact box-gap compare and `r_k` replaced by 0. The node-pair tie skip and the strictly-farther shortcut save work, not pair tests, so no pair cap sees them. The negative-residual return keeps a negative residual out of the square root; with both skips running, no pair reaches it. |
 
 | Gallery test (`internal/meshgap`) | decad-test destination | Adaptation |
 |---|---|---|

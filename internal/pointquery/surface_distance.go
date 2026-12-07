@@ -81,13 +81,13 @@ func surfacePairSearch(ctx context.Context, a, b *Surface, limit *big.Rat) (pair
 		bestUpper = proofbound.RatFloatUp(limit)
 	}
 	ta, tb := &a.tree, &b.tree
-	heap := surfacePairQueue{entries: make([]pairEntry, 0, 64), ta: ta, tb: tb}
+	heap := make(pairHeap, 0, 64)
 	heap.push(pairEntry{lower: boxPairLower(&ta.nodes[0].lo, &ta.nodes[0].hi, &tb.nodes[0].lo, &tb.nodes[0].hi)})
 	var best pairWitness
 	var ties surfaceTieSkip
 	var pairs uint64
 	pops := 0
-	for len(heap.entries) > 0 {
+	for len(heap) > 0 {
 		top := heap.pop()
 		if top.lower > bestUpper {
 			break
@@ -403,73 +403,4 @@ func boxGapSquares(alo, ahi, blo, bhi *[3]float64) ([3]proof.Dyadic, proof.Dyadi
 		sum = proof.DyAdd(sum, sq[k])
 	}
 	return sq, sum
-}
-
-// surfacePairQueue is a binary min-heap of node pairs on lower, then, for
-// equal positive lowers, on the lexicographic order of the pairs' (A lo, B lo)
-// box corners. Parallel faces give many facing pairs one positive lower; the
-// queue reaches first the ones that can hold the lexicographically first
-// witness, so surfaceTieSkip prunes the rest sooner. A zero lower means the
-// boxes overlap and says nothing about the distance, so those keep heap order.
-type surfacePairQueue struct {
-	entries []pairEntry
-	ta, tb  *boxTree
-}
-
-func (q *surfacePairQueue) less(x, y pairEntry) bool {
-	if x.lower != y.lower || x.lower == 0 {
-		return x.lower < y.lower
-	}
-	xa, ya := &q.ta.nodes[x.na].lo, &q.ta.nodes[y.na].lo
-	for k := range 3 {
-		if xa[k] != ya[k] {
-			return xa[k] < ya[k]
-		}
-	}
-	xb, yb := &q.tb.nodes[x.nb].lo, &q.tb.nodes[y.nb].lo
-	for k := range 3 {
-		if xb[k] != yb[k] {
-			return xb[k] < yb[k]
-		}
-	}
-	return false
-}
-
-func (q *surfacePairQueue) push(e pairEntry) {
-	q.entries = append(q.entries, e)
-	a := q.entries
-	i := len(a) - 1
-	for i > 0 {
-		parent := (i - 1) / 2
-		if !q.less(a[i], a[parent]) {
-			break
-		}
-		a[parent], a[i] = a[i], a[parent]
-		i = parent
-	}
-}
-
-func (q *surfacePairQueue) pop() pairEntry {
-	a := q.entries
-	top := a[0]
-	last := len(a) - 1
-	a[0] = a[last]
-	a = a[:last]
-	i := 0
-	for {
-		child := 2*i + 1
-		if child >= len(a) {
-			break
-		}
-		if r := child + 1; r < len(a) && q.less(a[r], a[child]) {
-			child = r
-		}
-		if !q.less(a[child], a[i]) {
-			break
-		}
-		a[i], a[child] = a[child], a[i]
-		i = child
-	}
-	q.entries = a
-	return top
 }
