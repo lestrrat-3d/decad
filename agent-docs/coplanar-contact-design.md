@@ -979,13 +979,28 @@ payload states none.
 |---|---|---|
 | straight prism (`prismrecord.Payload`) | not a sheet; exactly two `CapRecord` faces whose record planes (`capRecordPlane`) are exact, parallel and distinct (`SlabCapSides`) | the walls run along the frame normal from one cap level to the other |
 | plain loft (`loftrecord.Payload`) | not a sheet; no fillet connector, bore, construction or join displacement, or join gap; the same two caps | the walls are ruled between the two sections, and a segment from one of two parallel planes to the other lies between them and meets each only at its end |
-| revolve (`revolveplan.Payload`) | not a sheet; zero `SectionDelta`; every face but a partial sweep's end cap records straight meridian segments with exact ends on one exact axis frame (`RevolveCapSides`) | see below |
+| revolve (`revolveplan.Payload`) | not a sheet; no whole-section displacement (`SectionWhole` with a nonzero `SectionDelta`); every face but a partial sweep's end cap records straight meridian segments on one exact axis frame (`RevolveCapSides`) | see below |
 
 A revolve record places meridian point `(z, ρ)` at `O + B₀·ρ·cos φ + B₁·ρ·sin φ + B₂·z`. With `n = B₀ × B₁`,
 `n·(x − O − z₀·B₂) = (n·B₂)·(z − z₀)`, so the solid lies between the planes of its lowest and highest meridian levels,
-which straight segments reach at their ends. A level gives a side only when exactly one face lies wholly at it and
-every other meridian end at that level has a radius that face's ends have; otherwise the solid meets the plane in a
-circle beside the cap. Arcs reach their extreme levels between their ends, so a meridian with an arc gives no side.
+which straight segments reach at their ends. A face C gives a side at level L only when it is the only face whose ends
+are all exact points at L, and every other meridian end either is one of C's ends or lies strictly on one side of L;
+otherwise the solid meets the plane in a circle beside the cap. Arcs reach their extreme levels between their ends, so
+a meridian with an arc gives no side.
+
+A trimmed revolve, such as a coaxial revolve `Union` result, records its cut ends at float parameters and charges each
+cut end in its section displacement. `revolveplan.Payload.TrimEndCharge` bounds how far a cut end moves along the axis:
+the sum of its two plane-local trim charges, since the axis direction is a unit vector. Every end that is not one of
+C's ends is read with its enclosure widened by that charge. C's own ends stay in the plane of L on the true solid,
+because C's recorded segment runs along L and a trim moves an end only along its own segment. So the true meridian has
+every end on one side of L or on C, and the claim holds for the true solid as for the recorded one. A whole-section
+displacement moves every end, including C's, and gives no side.
+
+This reading holds only when cut rounding is the whole displacement. A `Union` that rebuilds an input's certified
+partial line from walked endpoints, re-expresses an operand or displaces a crossing charges that movement into the same
+`SectionDelta`, and it reaches ends the trim charges leave at zero, C's own among them. The producer therefore sets
+`SectionCutsOnly` only when none of those charges is present, and `TrimEndCharge` refuses any other displaced section,
+which then gives no side.
 
 #### Supporting prism wall
 
@@ -1107,7 +1122,7 @@ retry runs from that refusal as it did before, under the full gate.
 | Case | Why |
 |---|---|
 | Caps that touch, or overlap by less than their reaches | no deep point (§19.4) |
-| A revolve with an arc or a section displacement, a filleted, bored or joined loft, a sheet | no cap side (§19.2) |
+| A revolve with an arc, a whole-section displacement or a displacement beyond cut rounding, or a trimmed end within its charge of the cap plane; a filleted, bored or joined loft; a sheet | no cap side (§19.2) |
 | A mesh `Boolean` result | no cap side of its own, unless its `Union` carried one (§20.1) or it reads a local side (§20.2) |
 | A placed body whose cap plane holds no held corner exactly | §19.1 item 2 |
 | A meridian or held wall that touches the plane beside the cap | §19.2, §19.1 item 3 |
@@ -1132,6 +1147,12 @@ Root tests in `union_shared_cap_test.go`. Each `TestUnionSharedCap*` test that s
 | `TestUnionSharedCapBossOnPlate` | an extruded boss standing inside a plate's top, default and `ExactOnly` | `Union` builds with no shift (fails red: the retry shifts, `ExactOnly` refuses) |
 | `TestUnionSharedCapTangentCapsRefused` | a cone whose cap touches a frustum's top at one point, `ExactOnly` | `BooleanUnsupportedContact` (passes before; fails red when §19.4 accepts every pair) |
 | `TestRevolveCapSidesNeedTheCapAloneOnItsPlane` | a cone, and a revolve whose meridian returns to its lowest level at radius 1 | two sides, then only the top side |
+| `TestUnionSharedCapTrimmedRevolveOnPlate` | a coaxial revolve `Union` cut at parameters 1/3 and 1/5 standing on a plate, `ExactOnly`, both operand orders | `Union` builds with no shift (fails red: no cap side, `ExactOnly` refuses) |
+| `TestUnionSharedCapPartialSourceRevolveRefused` | a coaxial revolve `Union` that rebuilds a source's certified partial lines, standing on a plate, `ExactOnly` | `TrimEndCharge` refuses and the plate `Union` refuses (fails red: the walk charge goes uncharged and the cap takes a side) |
+
+`internal/meshbool` unit tests `TestRevolveCapSidesChargeTrimmedEnds` and `TestRevolveCapSidesNeedOneWholeCap` read
+hand-built revolve records: an enclosed vertex 1e-15 to 3e-15 above the bottom cap keeps that side up to its clearance
+and loses it under a 2e-15 charge, and a face with an enclosed end is no cap.
 
 ## 20. Separated caps on mesh Boolean results
 

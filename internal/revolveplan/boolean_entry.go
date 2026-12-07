@@ -132,6 +132,10 @@ func PrepareCommonAxis(ctx context.Context, op meshbool.OperationKind,
 	result.Ax = ax
 	result.SectionDelta = sceneDelta.Merged(0, 0, reexpress.Delta, cutDelta)
 	result.SectionWhole = false
+	// Rebuilt input walks, re-expression and displaced crossings move points the trim charges leave at zero, so
+	// only their absence attests the cut rounding as the whole displacement.
+	inA, inB := sceneDelta.Incoming(0, 0, reexpress.Delta)
+	result.SectionCutsOnly = max(inA, inB, sceneDelta.Crossing) == 0
 	result.RadialProof = ax.RadialProof
 	result.SourceSideOrigins = [][][]provenance.Ref{sources}
 	result.BlendSegs = nil
