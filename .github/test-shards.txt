@@ -481,3 +481,4 @@
 15	0.00	TestUnionUncertainSweptWallContactRefused
 15	0.00	TestUnchangedFacetedCopyAfterRotation
 15	0.00	TestUnionSharedCapTrimmedRevolveOnPlate
+15	0.00	TestUnionSharedCapPartialSourceRevolveRefused

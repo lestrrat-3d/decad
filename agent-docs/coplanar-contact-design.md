@@ -996,6 +996,12 @@ because C's recorded segment runs along L and a trim moves an end only along its
 every end on one side of L or on C, and the claim holds for the true solid as for the recorded one. A whole-section
 displacement moves every end, including C's, and gives no side.
 
+This reading holds only when cut rounding is the whole displacement. A `Union` that rebuilds an input's certified
+partial line from walked endpoints, re-expresses an operand or displaces a crossing charges that movement into the same
+`SectionDelta`, and it reaches ends the trim charges leave at zero, C's own among them. The producer therefore sets
+`SectionCutsOnly` only when none of those charges is present, and `TrimEndCharge` refuses any other displaced section,
+which then gives no side.
+
 #### Supporting prism wall
 
 When proximity classification records a held facet contact, the unshifted Union attempt also pairs a recorded cap
@@ -1116,7 +1122,7 @@ retry runs from that refusal as it did before, under the full gate.
 | Case | Why |
 |---|---|
 | Caps that touch, or overlap by less than their reaches | no deep point (§19.4) |
-| A revolve with an arc or a whole-section displacement, or a trimmed end within its charge of the cap plane; a filleted, bored or joined loft; a sheet | no cap side (§19.2) |
+| A revolve with an arc, a whole-section displacement or a displacement beyond cut rounding, or a trimmed end within its charge of the cap plane; a filleted, bored or joined loft; a sheet | no cap side (§19.2) |
 | A mesh `Boolean` result | no cap side of its own, unless its `Union` carried one (§20.1) or it reads a local side (§20.2) |
 | A placed body whose cap plane holds no held corner exactly | §19.1 item 2 |
 | A meridian or held wall that touches the plane beside the cap | §19.2, §19.1 item 3 |
@@ -1142,6 +1148,7 @@ Root tests in `union_shared_cap_test.go`. Each `TestUnionSharedCap*` test that s
 | `TestUnionSharedCapTangentCapsRefused` | a cone whose cap touches a frustum's top at one point, `ExactOnly` | `BooleanUnsupportedContact` (passes before; fails red when §19.4 accepts every pair) |
 | `TestRevolveCapSidesNeedTheCapAloneOnItsPlane` | a cone, and a revolve whose meridian returns to its lowest level at radius 1 | two sides, then only the top side |
 | `TestUnionSharedCapTrimmedRevolveOnPlate` | a coaxial revolve `Union` cut at parameters 1/3 and 1/5 standing on a plate, `ExactOnly`, both operand orders | `Union` builds with no shift (fails red: no cap side, `ExactOnly` refuses) |
+| `TestUnionSharedCapPartialSourceRevolveRefused` | a coaxial revolve `Union` that rebuilds a source's certified partial lines, standing on a plate, `ExactOnly` | `TrimEndCharge` refuses and the plate `Union` refuses (fails red: the walk charge goes uncharged and the cap takes a side) |
 
 `internal/meshbool` unit tests `TestRevolveCapSidesChargeTrimmedEnds` and `TestRevolveCapSidesNeedOneWholeCap` read
 hand-built revolve records: an enclosed vertex 1e-15 to 3e-15 above the bottom cap keeps that side up to its clearance
