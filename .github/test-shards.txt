@@ -482,3 +482,8 @@
 15	25.16	TestSectorUnionAcceptsGeneralCertificate
 15	0.34	TestShellWindingRefusesAnInsideOutCavity
 15	0.65	TestStepCommitPathsGate
+15	0.00	TestRevolveSeatClipsOnPlateTop
+15	0.00	TestRevolveSeatClipsOnPlateBottom
+15	0.00	TestRevolveSeatChargesTangentWall
+15	0.00	TestRevolveSeatRefusesUncontainedShaft
+15	0.00	TestRevolveSeatRefusesNotchInsideCollar

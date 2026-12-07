@@ -14,6 +14,21 @@ import (
 // MapTool maps an undisplaced prism into an exact frame on the Revolve axis.
 // Both tool caps must coincide with the meridian's ends.
 func MapTool(ctx context.Context, rp revolveplan.Payload, mer Meridian, tool prismrecord.Payload) (prismrecord.Payload, bool, error) {
+	mapped, ok, err := MapAxial(ctx, rp, mer.Low, mer.High, tool)
+	if err != nil || !ok || mapped.Z0 != mer.Low || mapped.Z1 != mer.High {
+		return prismrecord.Payload{}, false, err
+	}
+	return mapped, true, nil
+}
+
+// MapAxial maps an undisplaced prism into the exact frame whose origin is the Revolve's axis point and whose normal
+// is its axis direction, so a mapped section point's distance from the origin is its distance from the axis and a
+// mapped level is an axis coordinate. The frame is proven against the Revolve at the axis coordinates low and high,
+// which must be distinct and exact. ok is false when the prism's normal is not the axis or a mapped value rounds.
+func MapAxial(ctx context.Context, rp revolveplan.Payload, low, high float64, tool prismrecord.Payload) (prismrecord.Payload, bool, error) {
+	if !(low < high) {
+		return prismrecord.Payload{}, false, nil
+	}
 	b := rp.Basis()
 	if rp.Lift().BasisRound(b) != ([4]float64{}) {
 		return prismrecord.Payload{}, false, nil
@@ -26,9 +41,9 @@ func MapTool(ctx context.Context, rp revolveplan.Payload, mer Meridian, tool pri
 	if frame.U() != b.E0 || frame.V() != b.E1 || frame.N() != b.W {
 		return prismrecord.Payload{}, false, nil
 	}
-	target := prismrecord.Payload{Frame: frame, Xform: rp.Xform, Z0: mer.Low, Z1: mer.High}
+	target := prismrecord.Payload{Frame: frame, Xform: rp.Xform, Z0: low, Z1: high}
 	pa, pb := target.PlacementOperand(), tool.PlacementOperand()
-	if !sameRevolveCaps(rp, pa, mer) {
+	if !sameAxisLevels(rp, pa, low, high) {
 		return prismrecord.Payload{}, false, nil
 	}
 	composeA, composeB := pa, pb
@@ -42,13 +57,13 @@ func MapTool(ctx context.Context, rp revolveplan.Payload, mer Meridian, tool pri
 	if !exactRelative(pa, pb, relative) {
 		return prismrecord.Payload{}, false, nil
 	}
-	loop, low, high, ok, err := classbgeom.ReexpressAxialBoreTool(ctx, tool.Profile.Outer, relative,
+	loop, z0, z1, ok, err := classbgeom.ReexpressAxialBoreTool(ctx, tool.Profile.Outer, relative,
 		pa, pb)
-	if err != nil || !ok || low != mer.Low || high != mer.High {
+	if err != nil || !ok {
 		return prismrecord.Payload{}, false, err
 	}
 	tool.Profile.Outer = loop
-	tool.Frame, tool.Xform, tool.Z0, tool.Z1 = frame, rp.Xform, low, high
+	tool.Frame, tool.Xform, tool.Z0, tool.Z1 = frame, rp.Xform, z0, z1
 	tool.Z0Denoted, tool.Z1Denoted = prismplacement.LevelDenotation{}, prismplacement.LevelDenotation{}
 	return tool, true, nil
 }
@@ -56,13 +71,18 @@ func MapTool(ctx context.Context, rp revolveplan.Payload, mer Meridian, tool pri
 // sameRevolveCaps compares both cap axis points and planes denoted by the
 // Revolve and target axial frame, without treating a rounded normal as exact.
 func sameRevolveCaps(rp revolveplan.Payload, target prismplacement.Operand, mer Meridian) bool {
+	return sameAxisLevels(rp, target, mer.Low, mer.High)
+}
+
+// sameAxisLevels is sameRevolveCaps at the axis coordinates low and high.
+func sameAxisLevels(rp revolveplan.Payload, target prismplacement.Operand, low, high float64) bool {
 	b := rp.Basis()
 	origin, axes := exactFrame(target)
 	normal := proofarith.DvCross(axes[0], axes[1])
 	if proofarith.DvIsZero(normal) {
 		return false
 	}
-	for _, level := range []float64{mer.Low, mer.High} {
+	for _, level := range []float64{low, high} {
 		if proofarith.FloatRat(level) == nil {
 			return false
 		}
