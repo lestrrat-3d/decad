@@ -183,6 +183,13 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 		}
 		edges, targets = rest, sub
 	}
+	if spec.fillet && spec.asym == nil && mixed == nil && len(edges) == 3 && !edges[0].Convex {
+		plan, ok := planOpenRoot(fp, edges, faceIndex)
+		if ok {
+			out, err := rewriteOpenRoot(ctx, env, fp, plan, spec, faceIndex)
+			return out, true, err
+		}
+	}
 	if spec.fillet && spec.asym == nil && len(edges) >= 2 {
 		// Straight convex edges that meet end to end on one face, at corners of three perpendicular faces, are
 		// filleted as one run with a mitre at each joint (line_mitre.go).
