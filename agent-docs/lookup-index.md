@@ -338,7 +338,7 @@ Internal packages:
 - `planarsweep/`: Prepared sweep body paths
 - `revolveangle/`: Exact angle denotations and certified sweep extremes
 - `revolveaxis/`: Axis frames
-- `revolvebore/`: Operand gates for an axial prism bore through a Revolve.
+- `revolvebore/`: Operand gates for an axial prism bore through a Revolve
 - `revolveboretess/`: Cap rim extraction and exact held-plane checks for Revolve bore meshes.
 - `revolveloftfaces/`: Builds LoftFaces bodies and authenticates their cap sections
 - `revolvemass/`: Revolve moments and centroid bounds.
@@ -346,6 +346,7 @@ Internal packages:
 - `revolveplan/`: Revolve and chain records
 - `revolveproof/`: Meridian envelopes
 - `revolvesampling/`: Revolve meridian junctions
+- `revolveseat/`: Clips a full Revolve at the cap level of a coaxial prism that contains its part on the prism side
 - `revolveshell/`: Shells a Revolve
 - `revolvetess/`: Assembles Revolve and chain Sweep angular meshes over topology nodes
 - `sweeparc/`: Exact circle carriers
