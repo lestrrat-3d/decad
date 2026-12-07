@@ -488,3 +488,4 @@
 15	0.00	TestRevolveSeatRefusesUncontainedShaft
 15	0.00	TestRevolveSeatRefusesNotchInsideCollar
 15	0.00	TestUnionSeatedRevolve
+15	0.00	TestUnionSeatedRevolveKeepsNoClippedProof

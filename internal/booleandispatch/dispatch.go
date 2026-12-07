@@ -460,7 +460,7 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		return nil, hooks.AsBooleanError(op, err)
 	}
 	chargeSeat(&eval, seat)
-	if op == meshbool.OpUnion {
+	if op == meshbool.OpUnion && seat.Overhang == 0 {
 		eval.Payload.ObliqueBoss = obliqueboss.Recognize(a, b)
 		eval.Payload.PrismUnionFillet = facetedrecord.RecognizePrismUnionFillet(a, b)
 	}
@@ -506,7 +506,7 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 			return nil, err
 		}
 	}
-	if op == meshbool.OpUnion {
+	if op == meshbool.OpUnion && seat.Overhang == 0 {
 		if err := hooks.LowerSupport(ctx, body, a, b); err != nil {
 			return nil, err
 		}

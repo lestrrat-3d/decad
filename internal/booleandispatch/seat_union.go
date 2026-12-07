@@ -6,6 +6,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
@@ -39,7 +40,7 @@ func seatedUnion(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body
 }
 
 // chargeSeat widens the Union on the clipped Revolve to the whole Revolve's: vertices and diameter take the overhang,
-// volume and area the seat's charges, and no exact volume or source-plane claim survives.
+// volume and area the seat's charges, and no exact volume, source-plane or cap-side claim survives.
 func chargeSeat(eval *booleaneval.Evaluation, seat revolveseat.Seat) {
 	if seat.Overhang == 0 {
 		return
@@ -53,6 +54,7 @@ func chargeSeat(eval *booleaneval.Evaluation, seat revolveseat.Seat) {
 	p.VolSymDiff = proofbound.AbsSumUpper(p.VolSymDiff, seat.VolumeCharge)
 	p.AreaSlack = proofbound.AbsSumUpper(p.AreaSlack, seat.AreaCharge)
 	p.ExactSourceVerts, p.ExactSourceTris = nil, nil
+	p.CapSides, p.CapSideLocals, p.CapSideMesh = nil, nil, occupancy.Binding{}
 	eval.VolumeBound = proofbound.AbsSumUpper(eval.VolumeBound, seat.VolumeCharge)
 	eval.VolumeRat = nil
 	eval.HasSimilarity = false

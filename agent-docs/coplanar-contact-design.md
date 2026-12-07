@@ -1570,7 +1570,8 @@ mesh Union runs on the prism and that record. The prism's cap and the clip's cap
 (§19), so no gap-shift retry is needed. A seat with an overhang widens the result: every vertex bound and the
 diameter take the overhang, and the mesh bound is read again from the vertex bounds. The volume bound and the
 symmetric difference take `Seat.VolumeCharge`, and the area slack takes `Seat.AreaCharge`. The result drops its
-exact volume, its source-plane bounds and its similarity claim. No seat leaves the operands and the Union's path
+exact volume, its source-plane bounds, its similarity claim and its cap sides, and skips the floor support, oblique
+boss and prism-fillet records, since each was proved for the clipped operands only. No seat leaves the operands and the Union's path
 unchanged, refusals included.
 
 ### 29.5 Tests
@@ -1583,4 +1584,5 @@ unchanged, refusals included.
 | `TestRevolveSeatRefusesNotchInsideCollar` | a thin notch whose tip lies inside the collar circle by two units in the last place | no seat |
 | `TestRevolveSeatRefusesUncontainedShaft` | collar past the plate edge or below it, plate clear of the shaft, level crossing a wall, section origin off the axis, plate across the axis | no seat |
 | `TestUnionSeatedRevolve` | the collared shaft seated in a lug flange whose hub arcs lie on the collar circle, in both operand orders | the flange and the part above in volume, within a bound under 0.01 mm³, with no diagnostics |
+| `TestUnionSeatedRevolveKeepsNoClippedProof` | the collar starting at the plate floor, a plate edge one unit in the last place inside the collar | no floor support or cap sides on the result, and the volume within its bound |
 | `TestSeatClearanceAndWinding` | lines, centred and offset arcs, reversed arcs, circles | exact clearance at and inside the radius; winding inside and outside; walls facing out or in |
