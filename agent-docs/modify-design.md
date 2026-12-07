@@ -8840,6 +8840,22 @@ cell test and area enclosure, of a pipe cell or of a band cell, reads its midpoi
 (`intervaljet.Jet1`), which repeat the second-order jets' first-order operations and so give the same value bit for
 bit.
 
+**Pipe area.** At a fixed station the section is the great-circle arc of `n = (F − c)/r` from `â1` to `â2` in
+`span(a1, a2)`, through `α = ∠(a1, a2) < π`. With `ê1 = â1`, `ê2` the unit of `â2 − cos α·ê1`, `N3 = ê1 × ê2` and
+`P = c′ + r·n_u`, the area density over `θ` is `r·|P × n_θ|`, `|P × n_θ|² = (P·N3)² + (c′·n)²` and
+`P·N3 = C0 + r·(C1·cos θ + C2·sin θ)` with `C0 = c′·N3`, `C1 = ê1′·N3`, `C2 = ê2′·N3`. The Jacobian
+`det[F_u, F_t, ŵ] = −r·θ_t·(P·N3)` has one strict sign over the strip once the cell tests pass, so the arc's area
+lies between `I = r·|C0·α + r·(C1·sin α + C2·(1 − cos α))|` and `I + r·α·(|c′·ê1| + |c′·ê2|)`. `ProveWithin` reads each
+station cell's area over all rows at once from these (`spherepipe/arc_area.go`): `arcSplitU = 4` sub-ranges per
+cell, `I` integrated by `cellArea` in `u` alone, and `c′·ê1`, `c′·ê2` as midpoint value plus slope times offset.
+`α` at the midpoint is certified: for `sin α > 0`, `atan2` falls with its cosine and moves with its sine as the
+cosine's sign, so its least and greatest values over the box are two corners, each `proofbound.Atan2Interval` of the
+exact corner, rounded outward. An end station's lower end is the closed form over the inner station range. A cell the
+closed form cannot read (a unit vector, the angle with `sin α` reaching zero, or the sign of `P·N3` undecided) reads row by
+row as the area enclosure `areaOn` does. decad-test requires, on the sphere-chain fixtures, every closed-form cell
+inside `areaOn`'s enclosure at both ends (`spherepipe.ObserveArcAreas`); at `arcSplitU = 2` a coarse sphere-wall
+station cell fails it.
+
 **Sphere-wall members.** `spherepipe` also builds a ring member whose wall is a sphere `K` (centre `C2`, radius `R2`,
 material inside), the shape of a corner sphere's cap. The ball touches the base and `K` from outside, so its centre
 runs on the circle `|c − S| = R1′`, `|c − C2| = R2′` with `R2′ = R2 + r`. The circle is about `â = (C2 − S)/D`,
@@ -9913,9 +9929,9 @@ and band areas, each its float sum plus the rounding that sum can carry, the exa
 cap's held and exact areas, plus rounding and the rebuilt plane walls' and end planes' slab term of Claim K. The
 exact band area is `spherepipe.BandAreaUpper` summed over the window's sides,
 each the patch from the contact curve to the side's curve between its two corners' stations; the patches' ends lie in
-the sector planes, so they tile the band region. `BandAreaUpper` is `BandArea`'s upper end with the same cells, sign
-test and refusal, each cell split `q × 2q` from `q = 1` instead of `BandArea`'s `4q × 8q`: only that end enters the
-volume charge, and its wider enclosure costs little there. Both read a patch's blend point as `A + λ·(B − A)`; the
+the sector planes, so they tile the band region. `BandAreaUpper` is `BandArea`'s upper end with the same sign test
+and refusal, each cell split `q × 2q` from `q = 1` instead of `BandArea`'s `4q × 8q`, on at least one station cell
+instead of 16: only that end enters the volume charge, and its wider enclosure costs little there. Both read a patch's blend point as `A + λ·(B − A)`; the
 form `(1 − λ)·A + λ·B` widens every enclosure by about the ratio of the band's distance from the origin to its width,
 so a window band a margin wide at the sphere's radius would need thousands of sub-cells per side to decide its sign.
 
