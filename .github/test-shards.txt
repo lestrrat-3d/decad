@@ -422,6 +422,7 @@
 15	0.00	TestCommonStockRegroupKeepsPrivateContactGate
 15	0.00	TestCommonStockUnionDeclinesAdjustedHistory
 15	0.00	TestCommonStockUnionDeclinesDifferentStock
+15	0.00	TestCommonStockUnionPrefersUnshiftedGeometry
 15	0.01	TestCoverageTargetsRefusesAnEmptyEnumeration
 15	0.15	TestDirectLoftRuledCircleWallHasBodyNode
 15	0.00	TestExactRotationAtTinyAngleHasHiddenTranslation
