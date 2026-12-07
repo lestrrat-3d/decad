@@ -27,6 +27,9 @@ type Body struct {
 	// changes the body's logical geometry.
 	PlanarConvexity atomic.Pointer[planarsnapshot.ConvexityEntry]
 	PlanarSnapshot  atomic.Pointer[planarsnapshot.SnapshotEntry]
+	// HeldSnapshot caches the held-mesh snapshot planarpose.HeldSolidAtPose
+	// reads a prism off when PlanarSnapshot refuses it, keyed like it.
+	HeldSnapshot atomic.Pointer[planarsnapshot.SnapshotEntry]
 	// PlanarHints maps each partner body to the nearest candidate pair the
 	// last exact planar relation with this body first found
 	// (root internal/planarpose/pose.go). It only speeds the next relation's
