@@ -42,7 +42,7 @@ func (fp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transfor
 // rebuilt from a later float placement.
 func (fp Payload) PlacedWith(ctx context.Context, env topo.Env, composed r3.Transform,
 	exact *exactrotation.Rotation) (*topo.Body, error) {
-	return fp.placedWithReplay(ctx, env, composed, exact, nil)
+	return fp.placedWithReplay(ctx, env, composed, exact, nil, false)
 }
 
 // PlacedReplay places a bounded faceted source and rebuilds its proven body.
@@ -50,11 +50,11 @@ func (fp Payload) PlacedReplay(ctx context.Context, env topo.Env, composed r3.Tr
 	if replay == nil || fp.PointPlane != nil || fp.LoftMirrorJoin != nil || fp.LoftMirrorCopy != nil || fp.MirrorCapGroups != nil || fp.PointCone != nil {
 		return nil, fmt.Errorf("%w: bounded placement does not support this source record", decaderr.ErrUnsupported)
 	}
-	return fp.placedWithReplay(ctx, env, composed, nil, replay)
+	return fp.placedWithReplay(ctx, env, composed, nil, replay, false)
 }
 
 func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r3.Transform,
-	exact *exactrotation.Rotation, replay *proofbound.ReplayBudget) (*topo.Body, error) {
+	exact *exactrotation.Rotation, replay *proofbound.ReplayBudget, unchanged bool) (*topo.Body, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	if replay != nil {
 		if len(fp.Verts) > 65536 || len(fp.Tris) > 65536 || len(fp.Groups) > 65536 {
@@ -84,9 +84,13 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	if err := budget.Err(); err != nil {
 		return nil, err
 	}
-	delta, err := PlacementDelta(fp.Xform, composed)
-	if err != nil {
-		return nil, err
+	delta := r3.Identity()
+	var err error
+	if !unchanged {
+		delta, err = PlacementDelta(fp.Xform, composed)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if replay != nil {
 		for _, group := range fp.Groups {

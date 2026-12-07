@@ -23,12 +23,33 @@ func liveIn(doc *topo.Document, b *topo.Body) bool {
 	return b != nil && b.Doc == doc && doc.IsLive(b)
 }
 
+// CopyUnchanged rebuilds source, whose payload is p, at its source placement.
+// The identity request supplies the delta directly because composing a rounded
+// placement with its inverse can move the denoted solid.
+func (p Payload) CopyUnchanged(ctx context.Context, env topo.Env, source *topo.Body) (*topo.Body, error) {
+	image, err := p.placedWithReplay(ctx, env, p.Xform, nil, nil, true)
+	if err != nil {
+		return nil, err
+	}
+	if p.CopyLineage == nil {
+		bindCopyLineage(image, source, p.Xform, true, nil, true)
+	} else {
+		BindCopyLineage(image, p.CopyLineage.Source, p.Xform, false, nil)
+	}
+	return image, nil
+}
+
 // BindCopyLineage records a rigid image only while its source remains
 // live. Losing an optional copy proof never prevents an otherwise valid Copy
 // or Transform from producing a body. direct is true only when image was
 // placed from source's own payload.
 func BindCopyLineage(image, source *topo.Body, targetPlacement r3.Transform, direct bool,
 	exact *exactrotation.Rotation) {
+	bindCopyLineage(image, source, targetPlacement, direct, exact, false)
+}
+
+func bindCopyLineage(image, source *topo.Body, targetPlacement r3.Transform, direct bool,
+	exact *exactrotation.Rotation, unchanged bool) {
 	if image == nil || source == nil || image.Doc != source.Doc || !liveIn(source.Doc, source) {
 		return
 	}
@@ -37,13 +58,13 @@ func BindCopyLineage(image, source *topo.Body, targetPlacement r3.Transform, dir
 	if !baseOK || !placedOK || placed.Xform != targetPlacement {
 		return
 	}
-	inverse, err := base.Xform.Inverse()
-	if err != nil {
-		return
-	}
-	motion, err := inverse.Then(targetPlacement)
-	if err != nil || !motion.IsValid() {
-		return
+	motion := r3.Identity()
+	if !unchanged {
+		var err error
+		motion, err = PlacementDelta(base.Xform, targetPlacement)
+		if err != nil || !motion.IsValid() {
+			return
+		}
 	}
 	placed.CopyLineage = &FacetedCopyLineage{
 		Source: source, SourceProducer: source.Origin.Producer,

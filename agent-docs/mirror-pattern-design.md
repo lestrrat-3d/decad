@@ -248,6 +248,12 @@ and the fault validating it. `Do` returns that fault naming `Place`, ahead of th
 `Place` call replaces the first. A zero `CopyTransform` is not a `Place` fault: the source's gate refuses it after the
 retired-body gate.
 
+A faceted `Copy` with identity motion and no exact rotation record rebuilds
+at the source placement with an identity delta. A direct Copy records that
+same identity motion in its lineage. The rounded inverse of the accumulated
+placement can introduce a nonidentity delta even when composed with that
+same placement.
+
 A rotated instance that must keep a rotation exact copies through
 `CopyRotation`, not `CopyTransform`. A float rotation matrix is not
 exactly orthogonal. A faceted copy placed by it denotes the stored matrix read
