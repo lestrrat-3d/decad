@@ -459,7 +459,7 @@ their trims exactly. Use `B_SPLINE_CURVE_WITH_KNOTS` and
 `RATIONAL_B_SPLINE_CURVE` and `RATIONAL_B_SPLINE_SURFACE` complex components
 for nonconstant weights. Write one shared `EDGE_CURVE` per serialized edge
 with deterministic `ORIENTED_EDGE` uses and ordered face bounds.
-`step.Entity.Components` and `stepread.Entity.Parts` already represent
+`step.Entity.Components()` and `stepread.Entity.Parts` already represent
 complex entities. See the
 [ISO 10303-42 geometry schema](https://www.steptools.com/stds/smrl/data/resource_docs/geometric_and_topological_representation/sys/4_schema.htm).
 

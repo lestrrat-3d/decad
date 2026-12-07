@@ -6502,8 +6502,8 @@ model (DF6, `Suspect`), and variable-radius fillets (no entry point).
 
 ### 12. Hand-off
 
-DF10's analytic STEP uses `ap214.ToroidalSurface(id, name, position, majorRadius, minorRadius)` and
-`ap214.Ellipse(id, name, position, semiAxis1, semiAxis2)` from `github.com/lestrrat-3d/step`.
+DF10's analytic STEP uses `ap214.ToroidalSurface(name, position, majorRadius, minorRadius)` and
+`ap214.Ellipse(name, position, semiAxis1, semiAxis2)` from `github.com/lestrrat-3d/step`.
 ## Part V — Three-edge vertex blends
 
 `Fillet` admits a complete planar-face loop together with independent

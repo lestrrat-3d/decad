@@ -7,7 +7,7 @@
 requested verification level. The 3MF package contract is in
 `agent-docs/format-io-design.md`. `export` imports decad and
 `github.com/lestrrat-3d/step/ap214`; decad's root package does not import
-STEP. `NewSTEPFile(ctx, body, tol, header)` returns a `step.File`. The
+STEP. `NewSTEPFile(ctx, body, tol, header)` returns a `step.Document`. The
 `STEP(ctx, w, body, tol, opts...)` writer requires options for a nonempty file
 name, author, and organization. It defaults the timestamp to the current UTC
 time unless `WithSTEPTimestamp` supplies one. It sets
@@ -17,7 +17,7 @@ header values pass `WithSTEPHeader(step.Header)` to `STEP`. This uses the
 entire supplied header, including zero values, without filling fields from
 defaults or individual options. Mixing `WithSTEPHeader` with a field option
 returns `ErrDegenerate`. If several header options are given, the last wins.
-`ap214.NewFile` sets `AUTOMOTIVE_DESIGN` in `FILE_SCHEMA`.
+`ap214.NewBuilder` sets `AUTOMOTIVE_DESIGN` in `FILE_SCHEMA`.
 The product description says `analytic decad solid` or `faceted decad solid`
 according to the writer path.
 
@@ -238,8 +238,9 @@ representation through the same rigid placement as a solid part.
 - Allocate entity IDs in deterministic traversal order. The same body,
   tolerance, and explicit timestamp or header produce identical bytes.
 - Honor context cancellation while building records. `STEP` validates and
-  builds the complete file before touching its writer; `step.File.Write`
-  validates its model before output. I/O errors may leave a partial file.
+  builds the complete file before touching its writer; `step.Builder.Build`
+  validates the header and model, and `step.Document.Write` writes only valid
+  documents. I/O errors may leave a partial file.
 
 ## 9. A solid with a cavity, and a body of several lumps
 
@@ -264,7 +265,7 @@ solid.
 
 ## 10. Assemblies (`STEPItems`)
 
-`NewSTEPItemsFile(ctx, items, tol, header)` returns a `STEPItemsFile` (the `step.File` and one `STEPPart` per distinct
+`NewSTEPItemsFile(ctx, items, tol, header)` returns a `STEPItemsFile` (the `step.Document` and one `STEPPart` per distinct
 body); `STEPItems(ctx, w, items, tol, opts...)` writes it. `parts` does not import `export`; a caller converts its
 parts to `STEPItem{Name, Body, Placement, Tolerance, Color}` as it does for `ThreeMFItems`.
 
@@ -278,9 +279,9 @@ parts to `STEPItem{Name, Body, Placement, Tolerance, Color}` as it does for `Thr
 | A5 | IDs: shared block, then each body in first-item order, then the assembly product, the occurrence axes, the assembly representation, each item's usage records in input order, and last the colour block. No map is iterated for output; equal inputs and header give equal bytes. |
 | A6 | Tolerance: a zero `STEPItem.Tolerance` uses the call's `tol`; when a held faceted body refuses it with a `*decad.MeshBoundError` (`errors.As`), the body is planned once more at `Floor()`. The held facets do not depend on a tolerance at or above the floor, so the file loses no detail. `STEPPart.HeldFloor` reports it. A non-zero `Tolerance` is used as given and its refusal is returned. Error text is never parsed. |
 | A7 | Colour: `Color` (alpha ignored) writes `COLOUR_RGB` (channel/255) through `FILL_AREA_STYLE_COLOUR`, `FILL_AREA_STYLE`, `SURFACE_STYLE_FILL_AREA`, `SURFACE_SIDE_STYLE`, `SURFACE_STYLE_USAGE(.BOTH.)` to one `PRESENTATION_STYLE_ASSIGNMENT` per distinct RGB, a `STYLED_ITEM('color')` on each representation item of a coloured body, and one `MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION` last. |
-| A8 | Not written: material, mass, density, body-less parts. A reflection or invalid placement is `ErrDegenerate`. The whole `step.File` is built before the writer is touched. |
+| A8 | Not written: material, mass, density, body-less parts. A reflection or invalid placement is `ErrDegenerate`. The whole `step.Document` is built before the writer is touched. |
 
 `decad.ReadSTEP` refuses such a file with `ErrUnsupported` because it does not read placements. `decad.ReadSTEPAssembly`
 reads it: names, placements, colours and one mesh per product (`agent-docs/format-io-design.md`, STEP assembly import). The tests check the
-graph with the `step.File` entities (`export/step_items_test.go`). Open Cascade has read two
+graph with the `step.Document` entities (`export/step_items_test.go`). Open Cascade has read two
 placed sheet occurrences and a mixed sheet-and-solid assembly with the expected area and bounds.
