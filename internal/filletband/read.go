@@ -29,13 +29,17 @@ import (
 func ReadLoop(budget *proofbound.WorkBudget, record sectionrecord.LoopRecord,
 	walks []survey2d.SideWalk, radius, radiusDelta, tol float64) (loop Loop, joins []offset2d.Join,
 	pieces []Piece, badCorner int, badWhy string, err error) {
-	for _, w := range walks {
-		loop.Walks = append(loop.Walks, Walk{
+	for i, w := range walks {
+		lw := Walk{
 			Circular: w.IsCircular(), Closed: w.Closed, CCW: w.Th1 > w.Th0,
 			Start:  Point{U: w.StartU, V: w.StartV},
 			End:    Point{U: w.EndU, V: w.EndV},
 			Center: Point{U: w.CU, V: w.CV}, Radius: w.Radius,
-		})
+		}
+		if radiusDelta == 0 && PoleWalk(walks, i, radius) {
+			lw.PoleRadius = radius
+		}
+		loop.Walks = append(loop.Walks, lw)
 	}
 	if !loop.WholeTurn() {
 		joins, err = OffsetJoins(budget, walks, radius, 0, tol)
@@ -76,7 +80,23 @@ func ReadLoop(budget *proofbound.WorkBudget, record sectionrecord.LoopRecord,
 				return Loop{}, nil, nil, k, stepTooLargeWhy, nil
 			}
 		}
-		restate, k, why, err := restateLoop(record, walks, loop.Corners, reach)
+		var poles []*PoleTerms
+		for i := range walks {
+			if loop.Walks[i].PoleRadius == 0 {
+				continue
+			}
+			terms, _, why := PoleRead(walks, i, radius)
+			if why != "" {
+				return Loop{}, nil, nil, i, why, nil
+			}
+			if poles == nil {
+				poles = make([]*PoleTerms, n)
+			}
+			t := terms
+			poles[i], poles[(i+1)%n] = &t, &t
+		}
+		loop.Pole = poles
+		restate, k, why, err := restateLoop(record, walks, loop.Corners, reach, radius)
 		if err != nil {
 			return Loop{}, nil, nil, -1, "", err
 		}
@@ -84,7 +104,7 @@ func ReadLoop(budget *proofbound.WorkBudget, record sectionrecord.LoopRecord,
 			return Loop{}, nil, nil, k, why, nil
 		}
 		loop.Restate = restate
-		if near || step || restate.Arcs > 0 {
+		if near || step || restate.Arcs > 0 || poles != nil {
 			loop.Rho, loop.RhoRec, loop.Gap = rho, rhoRec, gap
 		}
 		if near {
@@ -130,12 +150,15 @@ func cornerGap(record sectionrecord.LoopRecord, walks []survey2d.SideWalk, k int
 // off-radius arc must be its walk's only recorded segment, and
 // capband.OffRadiusLoop must bound every one; otherwise it names the corner
 // at that walk's start with the restatement refusal.
-func restateLoop(record sectionrecord.LoopRecord, walks []survey2d.SideWalk, corners []Corner, reach float64) (RestateTerms, int, string, error) {
+//
+// An LF9′ arc is never restated (§5.10): its own step lies inside its pole
+// terms.
+func restateLoop(record sectionrecord.LoopRecord, walks []survey2d.SideWalk, corners []Corner, reach, radius float64) (RestateTerms, int, string, error) {
 	n := len(walks)
 	restated := make([]bool, n)
 	found := false
 	for i, w := range walks {
-		if !w.IsCircular() || len(w.Segs) == 0 {
+		if !w.IsCircular() || len(w.Segs) == 0 || PoleWalk(walks, i, radius) {
 			continue
 		}
 		for _, si := range w.Segs {
@@ -243,12 +266,12 @@ func ContourDelta(budget *proofbound.WorkBudget, walks []survey2d.SideWalk,
 	var keptJoins []capcontour.Join
 	n := len(walks)
 	for i, w := range walks {
-		if SphereWalk(w, radius) {
+		if Collapsed(walks, i, radius) {
 			continue
 		}
 		j := joins[i]
 		prev := walks[(i+n-1)%n]
-		if SphereWalk(prev, radius) {
+		if Collapsed(walks, (i+n-1)%n, radius) {
 			j = offset2d.Join{M: sectionrecord.Point2{U: prev.CU, V: prev.CV}, VertU: prev.CU, VertV: prev.CV}
 		}
 		kept = append(kept, w)

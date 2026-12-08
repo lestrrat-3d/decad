@@ -37,6 +37,9 @@ func (l Loop) Charged(k int) bool {
 	if l.Restate.Walks != nil && (l.Restate.Walks[k] || l.Restate.Walks[(k+n-1)%n]) {
 		return true
 	}
+	if l.PoleAt(k) != nil {
+		return true
+	}
 	return l.Gap != nil && (l.Rho[k] > 0 || l.RhoRec[k] > 0 || l.Gap[k] > 0)
 }
 
@@ -206,8 +209,9 @@ func (l Loop) stepCurvature(k int, T float64) (float64, bool) {
 // stated point within it of a true one. It is 2ρ̃ + 3δ plus, at a radial step
 // δ > 0, stepRoot, with ρ̃ the larger near-tangent reading and T the largest
 // offset. A corner whose curvature factor does not lift reads +Inf, which
-// every consumer refuses. It returns nil for a loop with no near-tangent
-// reach, no step and no restated arc.
+// every consumer refuses. At an LF9′ corner it adds the pole reach σ_pole
+// (§5.10). It returns nil for a loop with no near-tangent reach, no step, no
+// restated arc and no LF9′ arc.
 func (l Loop) LocalReach(radius proofbound.RatInterval) []float64 {
 	if l.Gap == nil {
 		return nil
@@ -222,14 +226,18 @@ func (l Loop) LocalReach(radius proofbound.RatInterval) []float64 {
 			continue
 		}
 		out[k] = proofbound.AbsSumUpper(proofbound.ProductUpper(2, rho), proofbound.ProductUpper(3, delta), stepRoot(T, delta, rho, curv))
+		if p := l.PoleAt(k); p != nil {
+			out[k] = proofbound.AbsSumUpper(out[k], p.Reach)
+		}
 	}
 	return out
 }
 
 // LevelLength is, per corner, the bound on how much the length of the true
 // band's level curve near the corner differs from the stated patches' at any
-// one offset (§5.7): 2ρ̃, plus 4·stepRoot + 10δ at a radial step. A patch's
-// area changes by at most (π/2)·r_hi times its corners' sum.
+// one offset (§5.7): 2ρ̃, plus 4·stepRoot + 10δ at a radial step, plus L_pole
+// at an LF9′ corner (§5.10). A patch's area changes by at most (π/2)·r_hi
+// times its corners' sum.
 func (l Loop) LevelLength(radius proofbound.RatInterval) []float64 {
 	if l.Gap == nil {
 		return nil
@@ -248,6 +256,9 @@ func (l Loop) LevelLength(radius proofbound.RatInterval) []float64 {
 			step = proofbound.AbsSumUpper(proofbound.ProductUpper(4, stepRoot(T, delta, rho, curv)), proofbound.ProductUpper(10, delta))
 		}
 		out[k] = proofbound.AbsSumUpper(proofbound.ProductUpper(2, rho), step)
+		if p := l.PoleAt(k); p != nil {
+			out[k] = proofbound.AbsSumUpper(out[k], p.Level)
+		}
 	}
 	return out
 }
@@ -271,7 +282,8 @@ func LevelAreaAllowance(length float64, radius proofbound.RatInterval) (*big.Rat
 // 1/cos(γ/2), γ <= (π/2)·ρ̃·(1/r_lo + Σ 1/R_lo) over the circular carriers;
 // so the length is at most (π/2)·r·(1 + γ²/4). At any corner a radial step
 // adds twice the local reach, the in-plane travel its monotone boundaries
-// take. It reports
+// take. At an LF9′ corner it adds X_pole (§5.10); the corner has no
+// near-tangent reach, so the bisector term does not apply. It reports
 // false where a moved radius is not positive.
 func (l Loop) MeridianExcess(walks []survey2d.SideWalk, radius proofbound.RatInterval) ([]float64, bool) {
 	if l.Gap == nil {
@@ -284,7 +296,13 @@ func (l Loop) MeridianExcess(walks []survey2d.SideWalk, radius proofbound.RatInt
 		if l.Gap[k] > 0 {
 			out[k] = proofbound.ProductUpper(2, reach[k])
 		}
-		if l.Corners[k] != Tangent && l.Corners[k] != NearTangent {
+		if p := l.PoleAt(k); p != nil {
+			out[k] = proofbound.AbsSumUpper(out[k], p.Meridian)
+			if l.localRho(k) == 0 {
+				continue
+			}
+		}
+		if l.Corners[k] != Tangent && l.Corners[k] != NearTangent && l.Corners[k] != Pole {
 			continue
 		}
 		rho := proofarith.FloatRat(l.localRho(k))
@@ -322,8 +340,20 @@ var stepNormalTurn = big.NewRat(3, 2)
 // NormalTurn bounds, for corner k, how far the true band's in-plane outward
 // normals near the corner stray from the normals of the two patches beside
 // it: stepNormalTurn at a radial step, NearTangentNormalTurn at a corner with a
-// near-tangent reach in either reading, and zero elsewhere. ok is false where that function refuses.
+// near-tangent reach in either reading, and zero elsewhere. At an LF9′
+// corner it is at least N_pole (§5.10). ok is false where that function refuses.
 func (l Loop) NormalTurn(walks []survey2d.SideWalk, k int, radius proofbound.RatInterval) (*big.Rat, bool) {
+	turn, ok := l.localNormalTurn(walks, k, radius)
+	if !ok {
+		return nil, false
+	}
+	if p := l.PoleAt(k); p != nil && p.Normal.Cmp(turn) > 0 {
+		return new(big.Rat).Set(p.Normal), true
+	}
+	return turn, true
+}
+
+func (l Loop) localNormalTurn(walks []survey2d.SideWalk, k int, radius proofbound.RatInterval) (*big.Rat, bool) {
 	if l.Gap == nil {
 		return new(big.Rat), true
 	}
