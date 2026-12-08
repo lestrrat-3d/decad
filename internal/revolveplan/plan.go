@@ -141,6 +141,10 @@ type CountInput struct {
 	// WorkLimit applies to the same composite Sweep profile replay as
 	// ResolveInput.WorkLimit. Zero keeps Revolve's ordinary limit.
 	WorkLimit uint64
+	// AngularFloor shares a full revolution's angular stations with the
+	// circle sections of adjacent sweep spans (agent-docs/sweep-design.md
+	// §19.4). Zero keeps Revolve's own angular count.
+	AngularFloor int
 }
 
 // PlanCounts reserves section and coordinate displacement, then chords each
@@ -236,6 +240,13 @@ func PlanCounts(input CountInput) (Counts, error) {
 	counts.Angular, counts.AngularDelta, err = tessellation.ChordCount(angularWalk, angular, tessellation.ChordWalkMin(angularWalk))
 	if err != nil {
 		return Counts{}, err
+	}
+	if input.AngularFloor > counts.Angular {
+		if input.AngularFloor > freeform.MaxChordsPerWalk {
+			return Counts{}, freeform.ErrTooManyChords
+		}
+		counts.Angular = input.AngularFloor
+		counts.AngularDelta = tessellation.ChordSagitta(counts.RhoMax, counts.Sweep, counts.Angular)
 	}
 	return counts, nil
 }

@@ -16,8 +16,10 @@ func (sp Payload) MassRecord() massmoment.SweepRecord {
 	}
 	record.Spans = make([]massmoment.SweepSpanRecord, len(sp.Spans))
 	for i, span := range sp.Spans {
-		record.Spans[i] = massmoment.SweepSpanRecord{Arc: span.Arc}
-		if span.Arc {
+		// An axial span (agent-docs/sweep-design.md §19) is a full revolution,
+		// so it reads its revolve record as an arc span does.
+		record.Spans[i] = massmoment.SweepSpanRecord{Arc: span.Arc || span.Axial}
+		if span.Arc || span.Axial {
 			record.Spans[i].Revolve = span.Revolve.MassRecord()
 		} else {
 			record.Spans[i].Prism = span.Prism.MassRecord()

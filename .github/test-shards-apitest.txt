@@ -3457,3 +3457,8 @@
 15	0.00	TestLoopFilletPoleRotatedCap
 15	0.00	TestLoopFilletPoleRefusals
 15	0.00	TestLoopFilletPoleGrooveCorner
+15	0.00	TestSweepAxialCutGroovesBothLegsOfAU
+15	0.00	TestSweepAxialCutGroovesAnEndSpan
+15	0.00	TestSweepAxialCutReplaysUnderTransform
+15	0.00	TestSweepAxialCutRefusesAVoidInsideTheSpan
+15	0.00	TestSweepAxialCutMissesTakeTheMeshPath

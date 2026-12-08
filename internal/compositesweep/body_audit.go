@@ -59,7 +59,7 @@ func auditBodiesWithClosure(ctx context.Context, spans []SpanPart, closed bool) 
 			StartPlane:       startPlane,
 			StartPlanar:      startPlanar,
 			EndPlanar:        endPlanar,
-			EndpointSupports: endpointSupports(span.Body),
+			EndpointSupports: span.Axial || endpointSupports(span.Body),
 			CoplanarSections: bodyHalfTurn(span.Body),
 			Sections:         bodySections{body: span.Body},
 			Box: AuditBox{

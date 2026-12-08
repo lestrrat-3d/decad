@@ -334,6 +334,13 @@ arc span when both record the same circle exactly, so a dome intersected with a 
 ball unioned onto an equal ball is that ball. Arcs whose recorded centres or radii differ, two equal whole-circle
 meridians, and a contact at a pole or an edge are not joined this way.
 
+A round composite `decad.Sweep`, such as a U-bent rod, takes an exact `Cut` or `CutRevolve` by a full revolution
+about the line of one of its straight spans. The groove must lie inside that span, and the tool profile must be lines
+on one side of the axis, such as a groove turned into one leg. The span becomes a full revolve of its cut meridian,
+and the body keeps its exact volume and `Verify` Sound. Each straight span takes one such cut. Any other Boolean on a
+sweep that holds an arc span takes the mesh path, which refuses a half turn at its facet limits
+(`agent-docs/sweep-design.md` §19).
+
 A plain turned shaft, a full `decad.Revolve` of a rectangle with one side on an axis that runs along the sketch's
 U or V, is cut exactly as the circular `decad.Extrude` it equals. A box tool at right angles to the shaft, drawn
 on a datum plane and running past both shaft ends, gives a D-flat or a keyway with no `Faceted` face, and a

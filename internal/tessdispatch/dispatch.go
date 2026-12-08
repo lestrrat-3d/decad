@@ -366,7 +366,11 @@ func compositeSweepMesh(ctx context.Context, b *topo.Body, sp sweeprecord.Payloa
 			sweeprecord.RestoreArcCapRoles(part, true)
 		}
 		var piece *topo.Mesh
-		if span.Arc {
+		switch {
+		case span.Axial:
+			piece, err = revolvetess.TessellateRevolveWithAngularCount(ctx, part, span.Revolve, chord,
+				revolvetess.Level(verify), span.AxialRole, counts[compositemesh.StationKey{}])
+		case span.Arc:
 			floor, floorErr := compositemesh.RevolveFloor(ctx, span.Revolve, counts, freeformTarget, revolvetess.ResolveRevolveWithLimit)
 			if floorErr != nil {
 				return nil, fmt.Errorf(`sweep path span %d: %w`, i, floorErr)
@@ -377,7 +381,7 @@ func compositeSweepMesh(ctx context.Context, b *topo.Body, sp sweeprecord.Payloa
 			if err == nil {
 				piece = node
 			}
-		} else {
+		default:
 			piece, err = prismMesh(ctx, part, span.Prism, PrismWallRole, chord, verify,
 				func(loop, seg int) int { return counts[compositemesh.StationKey{Loop: loop, Segment: seg}] }, freeformTarget)
 		}

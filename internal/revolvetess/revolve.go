@@ -149,17 +149,27 @@ func TessellateRevolveWithRoles(ctx context.Context, b *topo.Body, rp revolvePay
 // TessellateRevolveWithCountFloor keeps a composite sweep's shared meridian counts.
 func TessellateRevolveWithCountFloor(ctx context.Context, b *topo.Body, rp revolvePayload,
 	chord float64, verify Level, roleOf func(string) string, floor [][]int, freeformTarget float64) (*topo.Mesh, error) {
-	return tessellateRevolve(ctx, b, rp, chord, verify, roleOf, floor, freeformTarget)
+	return tessellateRevolve(ctx, b, rp, chord, verify, roleOf, floor, freeformTarget, 0)
+}
+
+// TessellateRevolveWithAngularCount meshes a composite sweep's axial span at
+// the angular station count its neighbours' circle sections share
+// (agent-docs/sweep-design.md §19.4). The count never refines, because the
+// neighbours' stations do not move with it.
+func TessellateRevolveWithAngularCount(ctx context.Context, b *topo.Body, rp revolvePayload,
+	chord float64, verify Level, roleOf func(string) string, angular int) (*topo.Mesh, error) {
+	return tessellateRevolve(ctx, b, rp, chord, verify, roleOf, nil, 0, angular)
 }
 
 func tessellateRevolve(ctx context.Context, b *topo.Body, rp revolvePayload,
-	chord float64, verify Level, roleOf func(string) string, floor [][]int, freeformTarget float64) (*topo.Mesh, error) {
+	chord float64, verify Level, roleOf func(string) string, floor [][]int, freeformTarget float64,
+	angular int) (*topo.Mesh, error) {
 	var plan *revolvePlan
 	var err error
-	if floor == nil {
+	if floor == nil && angular == 0 {
 		plan, err = planRevolveWithRoles(ctx, b, rp, chord, verify, roleOf)
 	} else {
-		plan, err = planRevolveWithRoleCountFloor(ctx, b, rp, chord, verify, roleOf, floor, freeformTarget)
+		plan, err = planRevolveWithRoleCountFloor(ctx, b, rp, chord, verify, roleOf, floor, freeformTarget, angular)
 	}
 	if err != nil {
 		return nil, err
@@ -181,6 +191,9 @@ func tessellateRevolve(ctx context.Context, b *topo.Body, rp revolvePayload,
 		}
 		if floor != nil && refine.retry.Loop >= 0 {
 			return nil, fmt.Errorf(`%w: a shared sweep profile needs a higher common meridian count`, decaderr.ErrUnsupported)
+		}
+		if angular > 0 && refine.retry.Loop < 0 {
+			return nil, fmt.Errorf(`%w: a shared sweep section needs a higher common angular count`, decaderr.ErrUnsupported)
 		}
 		if rerr := plan.Refine(plan.resolved, refine.retry); rerr != nil {
 			return nil, refine.err
@@ -208,11 +221,12 @@ func ResolveRevolveWithLimit(ctx context.Context, rp revolvePayload, workLimit u
 // against count-independent ceilings, the meridian takes half of what is left
 // and chords every circular walk, and the angular sequence takes the remainder.
 func planRevolveWithRoles(ctx context.Context, b *topo.Body, rp revolvePayload, chord float64, verify Level, roleOf func(string) string) (*revolvePlan, error) {
-	return planRevolveWithRoleCountFloor(ctx, b, rp, chord, verify, roleOf, nil, 0)
+	return planRevolveWithRoleCountFloor(ctx, b, rp, chord, verify, roleOf, nil, 0, 0)
 }
 
 func planRevolveWithRoleCountFloor(ctx context.Context, b *topo.Body, rp revolvePayload,
-	chord float64, verify Level, roleOf func(string) string, floor [][]int, freeformTarget float64) (*revolvePlan, error) {
+	chord float64, verify Level, roleOf func(string) string, floor [][]int, freeformTarget float64,
+	angular int) (*revolvePlan, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -247,7 +261,7 @@ func planRevolveWithRoleCountFloor(ctx context.Context, b *topo.Body, rp revolve
 	counts, err := revolveplan.PlanCounts(revolveplan.CountInput{
 		Resolution: res, Chord: chord, SectionDelta: rp.SectionDelta,
 		Phi0: rp.Phi0, Phi1: rp.Phi1, Full: rp.Full,
-		MeridianFloor: floor, FreeformTarget: freeformTarget, WorkLimit: workLimit,
+		MeridianFloor: floor, FreeformTarget: freeformTarget, WorkLimit: workLimit, AngularFloor: angular,
 	})
 	if err != nil {
 		return nil, err
