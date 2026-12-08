@@ -2337,7 +2337,8 @@ func (e *heldEmbedding) buildGrid() error {
 		hi = r3.NewVec(math.Max(hi.X, b[1].X), math.Max(hi.Y, b[1].Y), math.Max(hi.Z, b[1].Z))
 	}
 	if e.useTree {
-		tree := newQueryBoxTree(padded)
+		// Area splits reduce branch overlap for long, thin facets.
+		tree := buildBoxTreeSplit(padded, false, true)
 		e.rtree, e.cells, e.wide = &tree, nil, nil
 		return nil
 	}
