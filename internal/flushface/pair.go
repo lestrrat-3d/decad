@@ -243,9 +243,11 @@ func sqrtBounds(q *big.Rat) (*big.Rat, *big.Rat) {
 	return new(big.Rat).SetFrac(s, den), new(big.Rat).SetFrac(new(big.Int).Add(s, big.NewInt(1)), den)
 }
 
-// side is I8's classification of the vertex v, moving by rho, against the circle c: +1 outside it, -1 inside it, 0
-// when the move may reach it.
+// side is I8's classification of the vertex v, moving by rho, against the circle c grown by its Bound: +1 outside it,
+// -1 inside it, 0 when the move may reach the true outline.
 func side(v r3.Vec, rho float64, c Circle) int {
+	// The true vertex lies within rho of v and the true outline within Bound of the circle.
+	rho = proofbound.AbsSumUpper(rho, c.Bound)
 	if math.IsInf(rho, 0) || math.IsNaN(rho) {
 		return 0
 	}

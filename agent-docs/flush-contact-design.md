@@ -292,9 +292,10 @@ covered by interval pairs that pass:
 - **I6 Zone.** The zone bound below is finite.
 - **I7 The second circle point.** Of the two points where the circles meet, enclosed by exact rationals, exactly one meets
   the box `T` of the held chains grown by `w_IJ`, the largest endpoint radius of `I ∪ J`, and the other is apart from `T`.
-- **I8 No vertex changes side.** Every failing vertex of `J` is classified strictly against `K_I` (`|v − C_I| + ρ(v) <
-  R_I` or `|v − C_I| − ρ(v) > R_I`, exactly), as are `J`'s two end guards, which fall on opposite sides, and a vertex
-  falls on its first guard's side exactly when it comes before `x_h` along `J`. The same holds with `I` and `J` swapped.
+- **I8 No vertex changes side.** Every failing vertex of `J` is classified strictly against `K_I` grown by its Bound
+  `b_I` (`|v − C_I| + ρ(v) + b_I < R_I` or `|v − C_I| − ρ(v) − b_I > R_I`, exactly, with `ρ(v) + b_I` rounded up), as are
+  `J`'s two end guards, which fall on opposite sides, and a vertex falls on its first guard's side exactly when it comes
+  before `x_h` along `J`. The same holds with `I` and `J` swapped.
 
 **Why the arrangement holds.** By I1 and I3 a part of one chain comes near the other face's outline only inside its
 interval pair, so the true counterparts `A` and `B` of `I` and `J` are arcs of the two circles that meet the other face's
