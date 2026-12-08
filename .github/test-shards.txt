@@ -484,10 +484,12 @@
 15	0.02	TestPrivateConstructionFilletTakesDistinctProducer
 15	0.49	TestQuarterSourceHeldPairWrongSource
 15	0.20	TestQuarterSourceHeldY3ReverseOrder
+15	0.00	TestRetainedOpenRootFilletExactTangentEnds
 15	0.13	TestRevolveRecordsAxisVec
 15	0.02	TestRunStepsSwallowedScopeRefusalFailsRun
 15	25.16	TestSectorUnionAcceptsGeneralCertificate
 15	0.34	TestShellWindingRefusesAnInsideOutCavity
 15	0.65	TestStepCommitPathsGate
+15	0.00	TestVerifyOpenRootFilletFlushContact
 15	0.00	TestVerifyPlacedSourcePair
 15	0.00	TestVerifyPlacedSourcePairKeepsRefusals
