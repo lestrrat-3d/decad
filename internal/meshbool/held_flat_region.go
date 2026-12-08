@@ -3,6 +3,7 @@ package meshbool
 import (
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/r3"
@@ -143,4 +144,16 @@ func exactCollinear(exact []proof.Xpt, t [3]int) bool {
 		return new(big.Rat).Sub(new(big.Rat).Mul(p, q), new(big.Rat).Mul(r, s))
 	}
 	return cross(uy, vz, uz, vy).Sign() == 0 && cross(uz, vx, ux, vz).Sign() == 0 && cross(ux, vy, uy, vx).Sign() == 0
+}
+
+// flatFirst lists the in-region directions, then every other direction of
+// dirs, so a step tries the moves that stay in the region before the rest.
+func flatFirst(flat, dirs []r3.Vec) []r3.Vec {
+	out := slices.Clone(flat)
+	for _, u := range dirs {
+		if !slices.Contains(flat, u) {
+			out = append(out, u)
+		}
+	}
+	return out
 }
