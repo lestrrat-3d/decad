@@ -150,8 +150,8 @@ reach, and zero keeps the float-box search alone.
    plate's top face in one bore cut raised the plate's bound from 0.0126 mm to 0.0318 mm at a later pocket cut,
    where a 0.000156 mm move along the face also cleared the fold. A fold that only a move off the region clears,
    such as an exact coplanar overlap inside one face, still takes that move. A chain of vertices that nearest rounding
-   merges along the ridge of two flat faces now spreads along that ridge, so step 6 no longer runs for it
-   (`facetproof.TestPlaceMeshOrdersAMergedChain`).
+   merges on the ridge of two flat faces now clears in this search, so step 6 no longer runs for it; that test drives
+   step 6 directly (`facetproof.TestPlaceMeshOrdersAMergedChain`).
 4. A candidate is taken when it leaves fewer failing pairs among the vertex's facets than where the vertex sits.
    A step that clears every pair ends the vertex's search, so the nearest clean position wins and the charge is the
    smallest this search can give. Ties go to the earlier candidate.
