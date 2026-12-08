@@ -260,6 +260,13 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 				return verifyPairOutcome{}, err
 			}
 		}
+		if !separated {
+			// Two bodies placed by one shared delta are decided on their sources (placed_sources.go).
+			separated, err = placedSourcesSeparated(ctx, alloc, a, b, meshes, mesher)
+			if err != nil {
+				return verifyPairOutcome{}, err
+			}
+		}
 		if separated {
 			if cfg.Clearances {
 				out.diagnostics = append(out.diagnostics, PairDiagNone(a, b, vocab.DiagUndecidedClearance,

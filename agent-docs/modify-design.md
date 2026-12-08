@@ -9177,6 +9177,14 @@ directions of the distance bound, at most the sum of the two circular chord
 bounds `r·step²/8`. At the tip only the noncollapsed row contributes an
 azimuth error. Charge computed coordinate rounding separately.
 
+Each strip column ends on the two tangent lines at station 0 and station `n`.
+Those ends are held as `c + r·a`: the root corner `c`, an exact coordinate
+axis `a` and the radius `r`. When `c` has bound zero and the held sum equals
+the exact rational sum, the end is the true tangent point and has bound zero.
+Any rounding keeps the cell bound. Exact ends keep the trimmed walls and base
+exact faces, so the proximity gate decides their contacts exactly. Every strip
+and corner facet still holds an interior station with the cell bound.
+
 The held coordinate path uses rounded station values, at most one
 station product per component, and additions along orthogonal axes.
 The roundoff charge is 64 ulps at the scale of the receiver coordinates

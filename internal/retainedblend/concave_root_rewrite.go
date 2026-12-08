@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -109,15 +110,21 @@ func (q *rootRewrite) rootVertices() {
 	n := q.planes[rootBase].n
 	var tips [4]int
 	for i, v := range q.ids {
-		tips[i] = q.vertex(q.verts[v].Add(n.Scale(q.spec.r)), q.bound)
+		p := q.verts[v].Add(n.Scale(q.spec.r))
+		tips[i] = q.vertex(p, q.endBound(v, n, p))
 	}
 	for i := range q.strips {
 		for j := range 2 {
-			origin := q.verts[q.ids[i+j]]
+			corner := q.ids[i+j]
+			origin := q.verts[corner]
 			col := &q.strips[i].columns[j]
 			for k, station := range q.grid[:rootSteps] {
 				p := origin.Add(n.Scale(station.heldHeight)).Add(q.planes[i].n.Scale(station.heldDistance))
-				col[k] = q.vertex(p, q.bound)
+				bound := q.bound
+				if k == 0 {
+					bound = q.endBound(corner, q.planes[i].n, p)
+				}
+				col[k] = q.vertex(p, bound)
 			}
 			col[rootSteps] = tips[i+j]
 		}
@@ -141,6 +148,32 @@ func (q *rootRewrite) rootVertices() {
 			q.corners[i][rootSteps][j] = tips[i+1]
 		}
 	}
+}
+
+// endBound is the bound of a strip's tangent-line end p, held as corner + r·axis: station 0 (offset along a wall
+// normal) or station n (along the base normal). The true end is that sum read exactly: the corner is a held
+// vertex, the axis is an exact unit coordinate axis (openRootPlane) and r is the held radius
+// (agent-docs/modify-design.md §4.12). The end is bound 0 only when the corner's own bound is 0 and p equals the
+// exact sum; any rounding keeps q.bound. This is an exact identity, never a residual test.
+func (q *rootRewrite) endBound(corner int, axis, p r3.Vec) float64 {
+	if q.beta[corner] != 0 || axis != rootAxis(axis) {
+		return q.bound
+	}
+	c, a, held, r := ratVecOf(q.verts[corner]), ratVecOf(axis), ratVecOf(p), ratOf(q.spec.r)
+	if r == nil {
+		return q.bound
+	}
+	for i := range 3 {
+		if c[i] == nil || a[i] == nil || held[i] == nil {
+			return q.bound
+		}
+		want := new(big.Rat).Mul(r, a[i])
+		want.Add(want, c[i])
+		if want.Cmp(held[i]) != 0 {
+			return q.bound
+		}
+	}
+	return 0
 }
 
 func (q *rootRewrite) trimLoop(i int, trim rootTrim) []int {

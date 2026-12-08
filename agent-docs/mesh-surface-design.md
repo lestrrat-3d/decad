@@ -300,13 +300,23 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
 
 - For a triangle–triangle slot pair that survives box pruning, in both `SurfaceFartherThan` (threshold = `limit`,
   exact) and `SurfaceDistance` (threshold = the exact `best.distance`, only once `best` exists; never the float
-  `bestUpper`, which can be +Inf): axes = the two float normals `(b−a)×(c−a)` and the nine float edge crosses
-  `e_i × f_j`. Skip an axis that is zero or has a nonfinite component (`proof.DyVec` panics on a nonfinite float;
-  edge crosses overflow at coordinates near 1e154 and above).
+  `bestUpper`, which can be +Inf): axes = the two float normals `n_A = (b−a)×(c−a)` and `n_B`, the nine float edge
+  crosses `e_i × f_j`, then the six float in-plane edge normals `n_A × e_i` and `n_B × f_j`. Skip an axis that is
+  zero or has a nonfinite component (`proof.DyVec` panics on a nonfinite float; edge crosses overflow at coordinates
+  near 1e154 and above).
+- The in-plane edge normals separate parallel triangles that lie side by side with overlapping boxes. Every edge
+  cross of such a pair lies along the shared normal, so without them each pair falls through to an exact
+  `simplexPairNearest`. They come last, so a pair an earlier axis proves pays nothing for them.
 - For axis `n` (float components read exactly with `proof.DyVec`), project the six float corners (read with
   `proof.DyVec`) exactly with `proof.DyMul` and `proof.DyAdd`; `gap = max(minB − maxA, minA − maxB)` with
   `proof.DySubScalar` and `proof.DyCmp`. Skip the pair when `gap > 0` and `gap² > threshold · (n·n)`, compared
   exactly as `big.Rat` (`Dyadic.Rat()`).
+- Before that exact pass, a float pass (`axisFloatSeparates`) tries every axis with float projections and a proven
+  error bound, against `thresholdUp ≥ threshold` (the search's `bestUpper`, which is `limit` or `best.distance`
+  rounded up). It returns 1 only when the bound proves `gap² > threshold · (n·n)`, so it decides nothing the exact
+  pass would not; the exact pass runs only when no axis is proven in floats. Its error term charges each float
+  projection `γ₃·(1+4u)·Σ|n_i·v_i|`, with `M·2⁻⁴⁸ + 2⁻¹⁰⁰⁰` as the gap allowance, and it refuses squares below
+  `2⁻⁹⁰⁰` so every rounding stays relative. The function comment carries the full bound.
 - Soundness: projection onto `n/|n|` is 1-Lipschitz, so the exact distance is at least `gap/|n|`; the filter only
   skips pairs whose exact squared distance exceeds the threshold, which K4/K5 pruning would also never let decide.
   Strict `>` keeps ties for G6.

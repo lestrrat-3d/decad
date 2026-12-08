@@ -115,7 +115,8 @@ func surfacePairSearch(ctx context.Context, a, b *Surface, limit *big.Rat) (pair
 						threshold = best.distance
 					}
 					if surfaceAxisFilter && threshold != nil && x.kind == simplexTriangle && y.kind == simplexTriangle {
-						c := surfaceAxisCompare(a.verts, b.verts, x, y, threshold)
+						// bestUpper is threshold rounded up: limitUp, or best.distance rounded up.
+						c := surfaceAxisCompareUp(a.verts, b.verts, x, y, threshold, bestUpper)
 						if c > 0 || c == 0 && limit == nil && ties.cornerNotBefore(&ta.boxLo[sa], &ta.boxHi[sa], &tb.boxLo[sb], &tb.boxHi[sb]) {
 							continue
 						}
@@ -211,14 +212,33 @@ func surfaceReading(d2 *big.Rat, a, b ratVec, charge *big.Rat) (SurfaceReading, 
 // unit axis cannot increase distance; a 0 only proves a lower bound, so callers
 // skip such a pair only when it cannot hold a better tying witness.
 func surfaceAxisCompare(av, bv []r3.Vec, a, b simplex, threshold *big.Rat) int {
+	return surfaceAxisCompareUp(av, bv, a, b, threshold, proofbound.RatFloatUp(threshold))
+}
+
+// surfaceAxisCompareUp is surfaceAxisCompare with thresholdUp, a float no less
+// than threshold. A float pass over every axis returns 1 as soon as
+// axisFloatSeparates proves one; the exact pass runs only when none does.
+// Both passes return 1 exactly when some axis proves the threshold exceeded,
+// so the result does not depend on the float pass.
+func surfaceAxisCompareUp(av, bv []r3.Vec, a, b simplex, threshold *big.Rat, thresholdUp float64) int {
 	va := [3]r3.Vec{av[a.v[0]], av[a.v[1]], av[a.v[2]]}
 	vb := [3]r3.Vec{bv[b.v[0]], bv[b.v[1]], bv[b.v[2]]}
 	ea := [3]r3.Vec{va[1].Sub(va[0]), va[2].Sub(va[1]), va[0].Sub(va[2])}
 	eb := [3]r3.Vec{vb[1].Sub(vb[0]), vb[2].Sub(vb[1]), vb[0].Sub(vb[2])}
-	axes := [11]r3.Vec{ea[0].Cross(ea[1]), eb[0].Cross(eb[1])}
+	na, nb := ea[0].Cross(ea[1]), eb[0].Cross(eb[1])
+	axes := [17]r3.Vec{na, nb}
 	for i := range 3 {
 		for j := range 3 {
 			axes[2+3*i+j] = ea[i].Cross(eb[j])
+		}
+		// In-plane edge normals separate parallel triangles, whose edge
+		// crosses all lie along the shared normal.
+		axes[11+i] = na.Cross(ea[i])
+		axes[14+i] = nb.Cross(eb[i])
+	}
+	for _, axis := range axes {
+		if axisFloatSeparates(&va, &vb, axis, thresholdUp) {
+			return 1
 		}
 	}
 	da, db := [3]proof.DyV3{}, [3]proof.DyV3{}
@@ -256,6 +276,64 @@ func surfaceAxisCompare(av, bv []r3.Vec, a, b simplex, threshold *big.Rat) int {
 		}
 	}
 	return result
+}
+
+// axisFloatSeparates reports whether float arithmetic proves that the
+// triangles va and vb project onto the axis n, read as an exact vector, with a
+// gap g where g² > threshold·(n·n), for any threshold ≤ thresholdUp. False
+// proves nothing. With u = 2⁻⁵³ and m the float sum |n_x·v_x| + |n_y·v_y| +
+// |n_z·v_z| for a corner v, each float projection is within γ₃·(1+4u)·m of the
+// exact one, fused or not, so each float gap is within 9u·M of the exact gap
+// for M the largest m; e = M·2⁻⁴⁸ + 2⁻¹⁰⁰⁰ covers that and any underflow in the
+// products. lo = gap − e then lies at least 23u·M below the exact gap, and
+// lo ≤ 2M, so the exact gap is at least lo·(1 + 11u). That slack covers the
+// roundings of lo, lo², n·n and thresholdUp·(n·n), under 6u together. lo² and
+// n·n must be at least 2⁻⁹⁰⁰ so that their roundings stay relative. A
+// nonfinite projection or gap returns false.
+func axisFloatSeparates(va, vb *[3]r3.Vec, n r3.Vec, thresholdUp float64) bool {
+	project := func(v r3.Vec) (float64, float64) {
+		x, y, z := n.X*v.X, n.Y*v.Y, n.Z*v.Z
+		return x + y + z, math.Abs(x) + math.Abs(y) + math.Abs(z)
+	}
+	amin, m := project(va[0])
+	amax := amin
+	bmin, mb := project(vb[0])
+	bmax := bmin
+	m = max(m, mb)
+	for i := 1; i < 3; i++ {
+		p, mp := project(va[i])
+		q, mq := project(vb[i])
+		amin, amax = min(amin, p), max(amax, p)
+		bmin, bmax = min(bmin, q), max(bmax, q)
+		m = max(m, mp, mq)
+	}
+	e := m*0x1p-48 + 0x1p-1000
+	gap := max(bmin-amax, amin-bmax)
+	// A fused projection can overflow while its separately rounded |n_i·v_i|
+	// stays finite, so every projection and the gap must be finite.
+	if !(gap > e) || !floatFinite(amin, amax, bmin, bmax, gap) {
+		return false
+	}
+	if thresholdUp == 0 {
+		return true
+	}
+	lo := gap - e
+	lhs := lo * lo
+	n2 := n.X*n.X + n.Y*n.Y + n.Z*n.Z
+	if !(lhs >= 0x1p-900 && n2 >= 0x1p-900) {
+		return false
+	}
+	return lhs > thresholdUp*n2
+}
+
+// floatFinite reports whether every value is finite.
+func floatFinite(values ...float64) bool {
+	for _, v := range values {
+		if !(math.Abs(v) <= math.MaxFloat64) {
+			return false
+		}
+	}
+	return true
 }
 
 // surfaceTieSkip prunes node and slot pairs that cannot change a distance
