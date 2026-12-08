@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"sort"
 
 	"github.com/lestrrat-3d/decad/internal/flushface"
 	"github.com/lestrrat-3d/decad/internal/proof"
@@ -133,21 +134,31 @@ func (z *zoneCharge) checkRegion(kept []KeptFacet, boxes [][2]r3.Vec, charged []
 	for _, i := range charged {
 		inside[i] = struct{}{}
 	}
-	// Every planar triangle that may share a side with R counts its sides, charged ones apart.
-	total, own := map[[2]string]int{}, map[[2]string]int{}
+	// Every planar triangle that may share a side with R counts its sides, charged ones apart. A vertex of one
+	// triangle that lies inside the side of another splits that side, so the two meet along equal pieces.
+	var near []int
+	verts := map[string]proof.Xpt{}
 	for i := range kept {
 		if !boxesMeet(boxes[i], region) {
 			continue
 		}
-		_, ours := inside[i]
-		if !ours && !z.plane.holdsX(kept[i].V[:]...) {
+		if _, ours := inside[i]; !ours && !z.plane.holdsX(kept[i].V[:]...) {
 			continue
 		}
+		near = append(near, i)
 		for k := range 3 {
-			e := sideKey(kept[i], k)
-			total[e]++
-			if ours {
-				own[e]++
+			verts[keyOfKept(kept[i], k)] = kept[i].V[k]
+		}
+	}
+	total, own := map[[2]string]int{}, map[[2]string]int{}
+	for _, i := range near {
+		_, ours := inside[i]
+		for k := range 3 {
+			for _, piece := range sidePieces(kept[i], k, verts) {
+				total[piece.key()]++
+				if ours {
+					own[piece.key()]++
+				}
 			}
 		}
 	}
@@ -155,18 +166,19 @@ func (z *zoneCharge) checkRegion(kept []KeptFacet, boxes [][2]r3.Vec, charged []
 	degree := map[string][]int{}
 	for _, i := range charged {
 		for k := range 3 {
-			e := sideKey(kept[i], k)
-			if total[e] > 2 {
-				return refuse(`has a side shared by three triangles`)
+			for _, piece := range sidePieces(kept[i], k, verts) {
+				e := piece.key()
+				if total[e] > 2 {
+					return refuse(`has a side shared by three triangles`)
+				}
+				if own[e] != 1 {
+					continue
+				}
+				s := boundarySide{a: piece.a, b: piece.b, pa: piece.pa, pb: piece.pb, inner: total[e] == 2, owner: -1}
+				degree[s.a] = append(degree[s.a], len(sides))
+				degree[s.b] = append(degree[s.b], len(sides))
+				sides = append(sides, s)
 			}
-			if own[e] != 1 {
-				continue
-			}
-			s := boundarySide{a: keyOfKept(kept[i], k), b: keyOfKept(kept[i], (k+1)%3), pa: kept[i].V[k],
-				pb: kept[i].V[(k+1)%3], inner: total[e] == 2, owner: -1}
-			degree[s.a] = append(degree[s.a], len(sides))
-			degree[s.b] = append(degree[s.b], len(sides))
-			sides = append(sides, s)
 		}
 	}
 	if len(sides) < 3 {
@@ -316,12 +328,52 @@ func keyOfKept(f KeptFacet, k int) string {
 	return f.V[k].Key()
 }
 
-func sideKey(f KeptFacet, k int) [2]string {
-	a, b := keyOfKept(f, k), keyOfKept(f, (k+1)%3)
-	if b < a {
-		a, b = b, a
+// sidePiece is a part of one side of a kept triangle: the side, or the stretch between two of the vertices that lie
+// on it.
+type sidePiece struct {
+	a, b   string
+	pa, pb proof.Xpt
+}
+
+func (p sidePiece) key() [2]string {
+	if p.b < p.a {
+		return [2]string{p.b, p.a}
 	}
-	return [2]string{a, b}
+	return [2]string{p.a, p.b}
+}
+
+// sidePieces splits side k of f at every vertex of verts that lies exactly inside it, in order from corner k.
+func sidePieces(f KeptFacet, k int, verts map[string]proof.Xpt) []sidePiece {
+	a, b := f.V[k], f.V[(k+1)%3]
+	ka, kb := keyOfKept(f, k), keyOfKept(f, (k+1)%3)
+	pa, pb := xptRat(a), xptRat(b)
+	d := ratSub(pb, pa)
+	type onSide struct {
+		key string
+		at  proof.Xpt
+		t   *big.Rat
+	}
+	var inner []onSide
+	for key, v := range verts {
+		if key == ka || key == kb {
+			continue
+		}
+		w := ratSub(xptRat(v), pa)
+		if !ratIsZero(ratCross(d, w)) {
+			continue
+		}
+		if t := ratDot(d, w); t.Sign() > 0 && t.Cmp(ratDot(d, d)) < 0 {
+			inner = append(inner, onSide{key, v, t})
+		}
+	}
+	sort.Slice(inner, func(i, j int) bool { return inner[i].t.Cmp(inner[j].t) < 0 })
+	out := make([]sidePiece, 0, len(inner)+1)
+	from, fromKey := a, ka
+	for _, v := range inner {
+		out = append(out, sidePiece{fromKey, v.key, from, v.at})
+		from, fromKey = v.at, v.key
+	}
+	return append(out, sidePiece{fromKey, kb, from, b})
 }
 
 // keptBox is the box of a kept facet's rounded corners, widened by zoneBoxSlack floats each way.

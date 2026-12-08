@@ -313,7 +313,8 @@ within `R − √(R² − L²/4)` of its chord (the zone's `Sagitta`, the larger
 (`zone_charge.go`). A kept facet whose box meets the zone's box is charged. Every charged facet must lie in the carrier
 plane; one that does not, a chamfer band or a wall meeting the outline, refuses the pair as it was refused before the
 rule (`refuseBandZone`, the stand-in that the band charge replaces). The charged planar triangles form the region `R`:
-its boundary must be one simple loop whose sides with no triangle across form one run of held outline edges of the
+a vertex of one triangle that lies exactly inside the side of another splits that side, so two triangles meet along equal
+pieces. Its boundary must be one simple loop whose sides with no triangle across form one run of held outline edges of the
 two intervals, turning from one interval to the other exactly at `x_h`, and whose other sides are shared with
 uncharged planar triangles; two zones may not charge one triangle. Each charged triangle `t` then takes
 `max(M + s, g, b_t)` at every corner and in its facet bound: `M` the largest of its corner bounds and the zone's reach,
