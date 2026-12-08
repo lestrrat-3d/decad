@@ -351,9 +351,9 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 			if excess != nil {
 				bound = proofbound.AbsSumUpper(bound, excess[k])
 			}
-			nu, nv := foot.U-v.StartU, foot.V-v.StartV
-			l := math.Hypot(nu, nv)
-			normal := pl.Dir(nu/l, nv/l, 0)
+			// The same float normal an LF9′ corner's e_M reads (§5.10).
+			nu, nv := filletband.MeridianNormalAt(foot.U, foot.V, v.StartU, v.StartV)
+			normal := pl.Dir(nu, nv, 0)
 			axis, _ := normal.Cross(up).Normalize()
 			if straight != nil {
 				tu, tv := walkTangent(*straight)

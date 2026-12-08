@@ -104,6 +104,16 @@ func ReadLoop(budget *proofbound.WorkBudget, record sectionrecord.LoopRecord,
 			return Loop{}, nil, nil, k, why, nil
 		}
 		loop.Restate = restate
+		for i := range walks {
+			if loop.Walks[i].PoleRadius == 0 || restate.Walks == nil {
+				continue
+			}
+			if restate.Walks[(i+n-1)%n] || restate.Walks[(i+1)%n] {
+				// §5.10.3.5 reads a restated circular neighbour on X′; this
+				// evaluator refuses it instead.
+				return Loop{}, nil, nil, i, poleRestatedWhy, nil
+			}
+		}
 		if near || step || restate.Arcs > 0 || poles != nil {
 			loop.Rho, loop.RhoRec, loop.Gap = rho, rhoRec, gap
 		}
