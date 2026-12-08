@@ -130,7 +130,28 @@ reach, and zero keeps the float-box search alone.
 3. Each offending movable vertex tries positions at `step·Reach` from its exact point for step in 1/64, 1/16, 1/4
    and 1, nearest first. For each step it tries both senses of the unit normal of every incident facet and of every
    facet they fail against, then both senses of the coordinate axes. A collapsed facet has no normal, so the axes
-   always apply.
+   always apply. A vertex on a flat region tries the moves that stay in it first (step 3a).
+3a. A facet incident to the vertex lies in a flat region when another facet sharing one of its corners (not
+   necessarily the vertex) lies in its plane, tested exactly on the exact corners; a facet whose exact corners are
+   collinear has no plane. A float unit direction `u` lies in a plane with float unit normal `n` (of the facet's
+   exact corners) when `|u·n| ≤ 1e-12`, so both senses of the normal leave it. The in-region directions are those of
+   step 3 that lie in every distinct region plane at the vertex. Where two or more distinct region planes meet, the
+   crossing line of the first two with independent normals joins them, both senses, when it lies in every other
+   region plane: three planes through one line keep that line, and three independent planes keep no direction. A
+   region facet too thin for its normal to round to a unit vector limits nothing, as without step 3a.
+   A vertex with a region plane first runs step 3's ladder over the in-region directions alone. When that clears
+   every failing pair of the vertex's facets, its position is taken. Otherwise the full ladder of step 3 runs from
+   the vertex's float box, and its position is taken when it leaves fewer failing pairs than the in-region one;
+   ties keep the in-region one. Every candidate, the crossing line included, goes through the same embedding checks
+   and the same displacement charge as before, so no bound changes meaning.
+   A move off a flat region leaves a facet standing almost square to the region, as tall as the move. A later cut
+   whose flat side crosses the region square then meets that facet at a shallow angle, and the rim bound divides by
+   its sine (faceted-vertex-bounds §3.2). In the gallery's seven-segment cradle plate, a 0.000156 mm drop off the
+   plate's top face in one bore cut raised the plate's bound from 0.0126 mm to 0.0318 mm at a later pocket cut,
+   where a 0.000156 mm move along the face also cleared the fold. A fold that only a move off the region clears,
+   such as an exact coplanar overlap inside one face, still takes that move. A chain of vertices that nearest rounding
+   merges on the ridge of two flat faces now clears in this search, so step 6 no longer runs for it; that test drives
+   step 6 directly (`facetproof.TestPlaceMeshOrdersAMergedChain`).
 4. A candidate is taken when it leaves fewer failing pairs among the vertex's facets than where the vertex sits.
    A step that clears every pair ends the vertex's search, so the nearest clean position wins and the charge is the
    smallest this search can give. Ties go to the earlier candidate.
@@ -406,6 +427,9 @@ owns that refusal in the same change.
 | `meshbool.TestEnforceHeldEmbeddingReachClearsWhatTheFloatBoxCannot` | The fixture the float box refuses is cleared at the nearest step, within the reach, with no fold left. |
 | `meshbool.TestEnforceHeldEmbeddingReachLeavesACleanMeshAlone` | A mesh the float box clears moves identically with a reach set. |
 | `meshbool.TestEnforceHeldEmbeddingReachCannotMoveAWeldedVertex` | A welded vertex stays and the fold is still refused. |
+| `meshbool.TestEnforceHeldEmbeddingReachStaysInFlatRegion` | A tip vertex whose one facet has a coplanar partner touching other corners, poking 2^-20 into a coplanar facet, takes the in-plane move back; a lone facet takes the normal move, which is tried first. Red leg: drop step 3a and the flat case takes the normal move. `TestEnforceHeldEmbeddingReachClearsWhatTheFloatBoxCannot` keeps its normal move, since no in-plane move clears its coplanar overlap. |
+| `meshbool.TestFlatRegionDirs` | Which directions step 3a keeps: none limited at a lone facet, the in-plane ones for one plane, the crossing line for two planes and for three planes through one line, none for three independent planes, and no limit from a region of facets too thin for a float unit normal, alone or beside a plane. |
+| `meshbool.TestEnforceHeldEmbeddingReachKeepsBoreVertexOnPlate` | 56 held facets of a real bore cut in the gallery's seven-segment cradle plate, cropped around the vertex where the bore, a passage wall and the top face meet: with no reach the fold is refused, and with the cut's reach the vertex moves along the face and the wall and keeps z = 124 exactly. Red leg: drop step 3a and the vertex drops below the face. |
 | `facetproof.TestKeepPlacedEmbeddedReach` | A 118-facet crop of a restored spiral cap refuses with no reach, clears at a reach of 1e-3 mm, and charges every moved vertex at least the distance it moved. |
 | `apitest.TestDocumentGapToleranceOptions` | The option set, its last-wins rule and each invalid value's error. |
 | `booleaneval.TestGrowFolded` | A folded result is retried with every piece grown by the same step, outward for a Union and a Cut and inward for an Intersect, smallest first; a fold or contact refusal moves to the next step; another outcome ends the search; no reach and no answering step keep the fold. |
