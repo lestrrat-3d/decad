@@ -248,8 +248,12 @@ outline edge `e` of `Y` whose box comes within `pad = upRound((r + D(Y))·(1 + 1
 3. Anything else is not clear.
 
 The test runs the items of `X` against `Y`, then of `Y` against `X`; the pair is flush when every test passes. It also
-returns `Cross`: the largest `(w_s + w_e)/sin θ · √3` over the robust crossings, where `w` is an edge's larger endpoint
-radius `ρ` (zero for a line edge; `ρ ≥ β`, and a strip's half-width needs only the chord invariant of §4.3), `sin θ ≥ |cross(b − a, d − c)| / (|b − a|·|d − c|)` from the projected cross product
+returns `Cross`: the largest `(w_s + w_e)/sin θ · √3` over the robust crossings, where `w` is an edge's tube width
+`Edge.W`, its larger endpoint `β` (zero for a line edge), capped by its larger endpoint radius `ρ`. §4.2's chord
+invariant puts the true counterpart within that width of the held edge, and the orientation tests prove the two true
+counterparts cross, so they cross where the two tubes meet. `ρ` also covers a corner sliding along its true edge, so at
+a corner it can be several times `β` and plays no part in the strip. A zero `W` on an edge that is not a line edge reads
+as `ρ`. `sin θ ≥ |cross(b − a, d − c)| / (|b − a|·|d − c|)` comes from the projected cross product
 (rounded down), and `√3` covers the projection's largest shrink of a distance in the plane. The axis comes from a float
 normal, so its exact component may fall a hair under `1/√3`; the relative `1e-9` of every pad covers that. It steps the caller's
 budget once per box comparison and once per crossing test, and uses no meshbool helper (meshbool imports it).
@@ -301,6 +305,13 @@ boundary may follow either outline there. The coplanar pass records, for each cl
 pair `(ta, tb)`, the key with `max(FacetBound[ta], FacetBound[tb], Cross)`, keeping the largest over pairs. Keep side
 gives a kept corner that is neither an operand corner nor a rim key `max(FacetBound[i], record[key])`
 (`keepSideWith` after `CutCornerBound`). An exact pair records nothing, so its results do not change.
+
+An in-plane edge contact (§4.6) that the flush rule accepts runs along a wall's rim, an outline edge of the flush pair.
+Its ends are points the coplanar pass clipped for that pair, so they take the bound above. The `RimBound` of the
+contact's own facet pair does not apply to them: that pair is the wall's facet against the flush face, and a wall
+that meets the plane at a small angle (the first chord of a round tangent to it) makes that bound many times the
+pair's. The pass therefore holds each in-plane contact's `RimBound` until the contact is decided, and records the
+pair's bound for the ends of an accepted edge instead (the `RimBound` when the key has none).
 
 ### 4.9 Ruling and cone-section edges
 

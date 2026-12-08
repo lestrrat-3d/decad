@@ -22,6 +22,10 @@ import (
 // section of a cone whose meridian radius moves strictly one way (agent-docs/flush-contact-design.md §4.9). Such an
 // edge crosses a Straight edge whose true counterpart runs exactly along Monotone (graphCross). Ruling, when nonzero,
 // is that exact direction for a Straight edge lying on one ruling of a cylinder.
+//
+// W, when positive, bounds how far the true counterpart lies from the held edge across it: its tube half-width, the
+// larger endpoint vertex bound (agent-docs/flush-contact-design.md §4.2). RA and RB also cover a corner sliding along
+// its true edge, so W can be far smaller at a corner. A zero W on an edge that is not Line reads as max(RA, RB).
 type Edge struct {
 	A, B     r3.Vec
 	RA, RB   float64
@@ -29,6 +33,7 @@ type Edge struct {
 	Straight bool
 	Monotone r3.Vec
 	Ruling   r3.Vec
+	W        float64
 }
 
 // Outline is one face's held outline in its plane. Axis is the coordinate dropped to project the plane: the
@@ -204,12 +209,17 @@ func robustCross(s, e Edge, axis int) (bool, float64) {
 	}
 	// The true segments lie within w1 and w2 of the held ones' lines, so their crossing lies within (w1 + w2)/sin θ
 	// of the held crossing. sin θ ≥ |cross(b−a, d−c)| / (|b−a|·|d−c|), the projected cross product bounding the full one
-	// from below.
+	// from below. The orientation tests above prove the true counterparts cross; each lies inside its tube, so the
+	// crossing lies where the two tubes meet.
 	width := func(x Edge) float64 {
 		if x.Line {
 			return 0
 		}
-		return max(x.RA, x.RB)
+		r := max(x.RA, x.RB)
+		if x.W > 0 {
+			return min(x.W, r)
+		}
+		return r
 	}
 	w := proofbound.AbsSumUpper(width(s), width(e))
 	cr := new(big.Rat).Abs(cross(sub(b, a), sub(d, c)))

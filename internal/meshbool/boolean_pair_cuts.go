@@ -59,6 +59,9 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 	var pointFacets [][2]int
 	var pointCoplanar []bool
 	var inPlane []PairContact
+	// inPlaneRims holds each in-plane contact's RimBound, written to rims only after the contact is decided: an edge
+	// the flush rule accepts takes its pair's bound instead (agent-docs/flush-contact-design.md §4.8).
+	var inPlaneRims []float64
 	// rims maps each rim vertex (a contact segment's endpoint, by exact key)
 	// to the largest RimBound over the facet pairs whose segment ends there.
 	rims := map[string]float64{}
@@ -173,18 +176,15 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 				deepTerm = max(deepTerm, proofbound.DivUpper(proofbound.AbsSumUpper(bulge, bulge), sin))
 			}
 		}
-		for _, p := range []proof.Xpt{c.P0, c.P1} {
-			k := keyOf(p)
-			if prev, ok := rims[k]; !ok || rim > prev {
-				rims[k] = rim
-			}
-		}
 		if c.EdgeA >= 0 || c.EdgeB >= 0 {
 			// The segment runs ALONG a facet edge. Graze or crossing is not
 			// decidable here — hold it for the mesh-level call below.
 			inPlane = append(inPlane, PairContact{I: i, J: j, Ta: ta, Tb: tb, C: c})
+			inPlaneRims = append(inPlaneRims, rim)
 			return nil
 		}
+		raiseRim(rims, keyOf(c.P0), rim)
+		raiseRim(rims, keyOf(c.P1), rim)
 		cutsA[i] = append(cutsA[i], Xseg{
 			A: c.P0, B: c.P1,
 			AOnEdge: c.P0OnA, BOnEdge: c.P1OnA,
@@ -294,6 +294,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 	// realGraze is set by a graze no coplanar patch accounts for; only then
 	// do the grazes refuse, and the refusal lists every contact in order.
 	realGraze := false
+	flushEdge := make([]bool, len(inPlane))
 	for i, p := range inPlane {
 		if i%256 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -322,6 +323,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 				if err := cp.acceptEdge(p, adjacent, p.J, keyOf); err != nil {
 					return pairCutsResult{}, err
 				}
+				flushEdge[i] = true
 				skipCut, grazed = true, true
 			} else if side == EdgeGraze && p.C.EdgeB >= 0 && separatedEdge(ma, p.I, p.C.EdgeA) {
 				// Both rims lie in the plane that separates the operands (agent-docs/coplanar-contact-design.md §19.6).
@@ -366,6 +368,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 				if err := cp.acceptEdge(p, p.I, adjacent, keyOf); err != nil {
 					return pairCutsResult{}, err
 				}
+				flushEdge[i] = true
 				skipCut, grazed = true, true
 			} else if side == EdgeGraze && p.C.EdgeA >= 0 && separatedEdge(mb, p.J, p.C.EdgeB) {
 				cp.acceptSeparated(p, keyOf)
@@ -419,6 +422,18 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 				AOnEdge: p.C.P0OnB, BOnEdge: p.C.P1OnB,
 				Partner: p.Ta, ViaParity: true,
 			})
+		}
+	}
+
+	// An edge the flush rule accepted is an outline edge of the flush pair (§4.6). Its ends are points the coplanar
+	// pass clipped, whose bound §4.8 states, so the grazing RimBound of its near-coplanar facets does not apply to them.
+	for i, p := range inPlane {
+		for _, x := range [2]proof.Xpt{p.C.P0, p.C.P1} {
+			k, rim := keyOf(x), inPlaneRims[i]
+			if b, ok := cp.bounds[k]; ok && flushEdge[i] {
+				rim = b
+			}
+			raiseRim(rims, k, rim)
 		}
 	}
 
@@ -770,4 +785,11 @@ func (cp *coplanarPass) legacy(coplanar []TouchContact) error {
 		return ExpectedBoolean(BooleanExpectedContact, &TouchContactError{What: touchPoint, Contacts: cp.legacyPoints})
 	}
 	return nil
+}
+
+// raiseRim records rim for key k, keeping the largest.
+func raiseRim(rims map[string]float64, k string, rim float64) {
+	if prev, ok := rims[k]; !ok || rim > prev {
+		rims[k] = rim
+	}
 }
