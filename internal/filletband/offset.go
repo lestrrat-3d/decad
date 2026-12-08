@@ -123,7 +123,13 @@ func OffsetJoins(budget *proofbound.WorkBudget, walks []survey2d.SideWalk, r, rD
 			continue
 		}
 		prev, next := (i+n-1)%n, (i+1)%n
-		if !walks[prev].IsLine() || !walks[next].IsLine() || !joins[i].G1 || !joins[next].G1 {
+		// An LF9′ arc may have one inward circular neighbour; PoleRead's A4
+		// has read it. LF9 keeps two straight ones.
+		straight := walks[prev].IsLine() && walks[next].IsLine()
+		if PoleWalk(walks, i, r) {
+			straight = true
+		}
+		if !straight || !joins[i].G1 || !joins[next].G1 {
 			return nil, fmt.Errorf(`%w: a collapsed circular fillet walk needs two straight G1 neighbours (loop-fillet SF1)`, decaderr.ErrUnsupported)
 		}
 		pole := sectionrecord.Point2{U: walks[i].CU, V: walks[i].CV}

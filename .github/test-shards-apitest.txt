@@ -3455,3 +3455,4 @@
 12	39.20	TestFacetedRetainedBlendSphereArcAreaInsideRowAreaKMember
 15	0.00	TestLoopFilletPoleRotatedCap
 15	0.00	TestLoopFilletPoleRefusals
+15	0.00	TestLoopFilletPoleGrooveCorner
