@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/compositesweep"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -159,6 +160,10 @@ func axialSpanCut(ctx context.Context, env topo.Env, sp Payload, k int, radius f
 	if err != nil {
 		return SpanPayload{}, true, err
 	}
+	toolClear, err := axialToolClear(ctx, env, sp, k, tool)
+	if err != nil || !toolClear {
+		return SpanPayload{}, false, err
+	}
 	result, admitted, empty, err := revolveplan.PrepareCommonAxis(ctx, meshbool.OpCut, rod, tool)
 	if err != nil {
 		return SpanPayload{}, true, err
@@ -186,6 +191,31 @@ func axialSpanCut(ctx context.Context, env topo.Env, sp Payload, k int, radius f
 		return SpanPayload{}, true, err
 	}
 	return SpanPayload{Prism: span.Prism, Revolve: result, Axial: true, AxialCaps: caps}, true, nil
+}
+
+// axialToolClear reports whether the tool keeps clear of every span but k.
+// The tool lies strictly between span k's two end planes, and the composite
+// audit already proved each neighbour of k lies beyond the plane it shares
+// with k. Every other span must show a strict gap between its bounded box and
+// the tool's (agent-docs/sweep-design.md §19.1); a tool that only might reach
+// one misses the route.
+func axialToolClear(ctx context.Context, env topo.Env, sp Payload, k int, tool *topo.Body) (bool, error) {
+	toolBox := compositesweep.AuditBox{Min: tool.Bounds.Min, Max: tool.Bounds.Max, Bound: tool.Bounds.Bound.Base()}
+	work := NewCompositeWork(sp.Prism.Profile)
+	for j := range sp.Spans {
+		if j >= k-1 && j <= k+1 {
+			continue
+		}
+		body, err := sp.Spans[j].Build(ctx, env, work)
+		if err != nil {
+			return false, fmt.Errorf(`sweep path span %d: %w`, j, err)
+		}
+		box := compositesweep.AuditBox{Min: body.Bounds.Min, Max: body.Bounds.Max, Bound: body.Bounds.Bound.Base()}
+		if !compositesweep.BoxesStrictlySeparated(toolBox, box) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // exactFrame builds the frame with origin, U and V, and reports whether it

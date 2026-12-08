@@ -1933,6 +1933,12 @@ The route admits exactly this class:
 - The tool meridian lies on one side of its axis, and its axial range lies
   strictly inside the span's own axial range, so the span's two end sections
   stay whole circles.
+- The tool keeps clear of every other span. It lies strictly between the
+  span's two end planes, and the composite audit has already proved each
+  neighbour lies beyond the plane it shares with the span. Every span that is
+  not a neighbour must show a strict gap between its bounded box and the
+  tool's, the test the audit applies to two such spans. A tool wide enough to
+  reach another leg of a bent rod misses the route.
 
 Any other pair misses this route and continues to the existing routes,
 including the mesh pipeline.
@@ -2005,9 +2011,9 @@ returns `ErrUnsupported` when the common-axis Boolean refuses (as it does for a
 tool that would leave a closed void inside the span), when the result is
 empty, when the result meridian has a hole, or when the cap segments are not
 unique. A second cut on an axial span, a tool
-that reaches a span end, a tool meridian with an arc or on both sides of its
-axis, a partial revolution, a placed target and a non-circular or off-centre
-profile all miss and take the mesh pipeline, which refuses a torus-bearing
+that reaches a span end, a tool whose box meets a span that is not a
+neighbour, a tool meridian with an arc or on both sides of its axis, a partial
+revolution, a placed target and a non-circular or off-centre profile all miss and take the mesh pipeline, which refuses a torus-bearing
 target at its work ceilings.
 
 ### 19.6 Required tests
@@ -2021,6 +2027,6 @@ target at its work ceilings.
   a tool whose axis runs against N.
 - `Transform` replays the grooved body with the same volume.
 - Mass properties of the grooved U against the closed-form centroid.
-- Misses: a tool crossing the span end, a partial revolution, an off-axis
-  tool, an off-centre or non-circular profile, and a second cut on one span.
+- Misses: a tool crossing the span end, a tool wide enough to reach the other
+  leg, a partial revolution, an off-axis tool, an off-centre or non-circular profile, and a second cut on one span.
 - Refusal: a tool inside the rod that leaves a closed void.
