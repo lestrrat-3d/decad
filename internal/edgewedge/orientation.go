@@ -94,19 +94,27 @@ func loopArea(l *topo.Loop) (r3.Vec, float64, bool) {
 			magnitude += a.Len() * b.Len()
 			length += b.Sub(a).Len()
 		case surfacegeom.Circle3:
-			t, m, arc, ok := arcArea(e, c.Center.Sub(origin), c.Axis, c.Radius, a, b, ds, de)
+			cb, ok := curveBound(e)
+			if !ok {
+				return r3.Vec{}, 0, false
+			}
+			t, m, arc, ok := arcArea(e, cb, c.Center.Sub(origin), c.Axis, c.Radius, a, b, ds, de)
 			if !ok {
 				return r3.Vec{}, 0, false
 			}
 			term, magnitude, length = t, magnitude+m, length+arc
-			displacement = math.Max(displacement, e.CurveBound)
+			displacement = math.Max(displacement, cb)
 		case surfacegeom.Arc3:
-			t, m, arc, ok := arcArea(e, c.Center.Sub(origin), c.Axis, c.Radius, a, b, ds, de)
+			cb, ok := curveBound(e)
+			if !ok {
+				return r3.Vec{}, 0, false
+			}
+			t, m, arc, ok := arcArea(e, cb, c.Center.Sub(origin), c.Axis, c.Radius, a, b, ds, de)
 			if !ok {
 				return r3.Vec{}, 0, false
 			}
 			term, magnitude, length = t, magnitude+m, length+arc
-			displacement = math.Max(displacement, e.CurveBound)
+			displacement = math.Max(displacement, cb)
 		default:
 			return r3.Vec{}, 0, false
 		}
@@ -128,8 +136,8 @@ func loopArea(l *topo.Loop) (r3.Vec, float64, bool) {
 // origin as center is: (center × (b − a) + r²θ·axis)/2 for the sweep θ,
 // a whole turn where the edge starts and ends at one vertex. It also returns
 // the magnitude its rounding scales with and the arc's length. The caller
-// charges the curve's own displacement from its held circle with the vertex
-// displacement, so an edge without that proof gives no area.
+// charges the curve's own displacement cb from its held circle (curveBound)
+// with the vertex displacement, so an edge without that proof gives no area.
 //
 // The sweep is read from the held ends, which sit up to ds and de (plus the
 // curve's own displacement) from the true ones, so it is known only to within
@@ -137,19 +145,16 @@ func loopArea(l *topo.Loop) (r3.Vec, float64, bool) {
 // may be a short one whose held ends read a sweep just below zero, which the
 // wrap to (0, 2π] would turn into a nearly whole circle, an area error of
 // about πr² that no band charge covers.
-func arcArea(e *topo.Edge, center, axis r3.Vec, radius units.Value, a, b r3.Vec, ds, de float64) (r3.Vec, float64, float64, bool) {
-	if !e.CurveBounded {
-		return r3.Vec{}, 0, 0, false
-	}
+func arcArea(e *topo.Edge, cb float64, center, axis r3.Vec, radius units.Value, a, b r3.Vec, ds, de float64) (r3.Vec, float64, float64, bool) {
 	r, err := radius.In(units.Millimeter)
-	if err != nil || !(r > e.CurveBound) {
+	if err != nil || !(r > cb) {
 		return r3.Vec{}, 0, 0, false
 	}
 	theta := 2 * math.Pi
 	if e.Start != e.End {
 		u, v := a.Sub(center), b.Sub(center)
 		theta = math.Atan2(u.Cross(v).Dot(axis), u.Dot(v))
-		if math.Abs(theta) <= sweepSlack(r, ds+e.CurveBound, de+e.CurveBound) {
+		if math.Abs(theta) <= sweepSlack(r, ds+cb, de+cb) {
 			return r3.Vec{}, 0, 0, false
 		}
 		if theta < 0 {
