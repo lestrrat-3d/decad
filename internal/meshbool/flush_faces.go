@@ -42,6 +42,8 @@ type FlushFaces struct {
 	wallPair    bool
 	carrierPair bool
 	circleWall  *CircleWallTrial
+	// union is set for a Union, the one operation that reads circle intervals on outline edges (flush §4.4.1).
+	union bool
 }
 
 // pairVerdict is a face pair's admission: a flush verdict, or a separated cap pair (Separated, with Clear set too and
@@ -50,6 +52,9 @@ type pairVerdict struct {
 	flushface.Verdict
 	Separated bool
 	Band      *separatedBand
+	// Charges holds the verdict's crossings of circle intervals with the carrier plane (flush §4.4.1), nil for a
+	// face pair that needs none.
+	Charges []*zoneCharge
 }
 
 // flushOperand is one operand's lazily read faces.
@@ -67,6 +72,8 @@ type flushOperand struct {
 	planes map[*topo.Face]*exactPlane
 	// srcByFace maps a source face to its source id, filled on first use (srcOf).
 	srcByFace map[*topo.Face]int
+	// circles is set when the operation reads circle intervals (FlushFaces.union).
+	circles bool
 	// keptOutline holds the faces whose outline vertices read as an analytic operand's (CapSide.KeptOutline).
 	keptOutline map[*topo.Face]struct{}
 }
@@ -88,13 +95,14 @@ type flushFace struct {
 
 // AttachFlushFaces attaches one flush-pair memo to both prepared operands of an unshifted, unfixed live attempt. ma and
 // mb are the tessellations bmA and bmB were prepared from; planarA and planarB report whether a source face of each is
-// planar (agent-docs/flush-contact-design.md Assumptions). budget is charged once per facet read, exact sign, and box
-// or crossing test.
+// planar (agent-docs/flush-contact-design.md Assumptions). op is the operation: only a Union reads circle intervals.
+// budget is charged once per facet read, exact sign, and box or crossing test.
 func AttachFlushFaces(ma, mb *topo.Mesh, bmA, bmB *BoolMesh, planarA, planarB func(*topo.Face) bool,
-	budget *proofbound.WorkBudget) {
-	ff := &FlushFaces{budget: budget, memo: map[[2]int]pairVerdict{}}
+	op OperationKind, budget *proofbound.WorkBudget) {
+	ff := &FlushFaces{budget: budget, memo: map[[2]int]pairVerdict{}, union: op == OpUnion}
 	ff.ops[0] = newFlushOperand(ma, bmA, planarA)
 	ff.ops[1] = newFlushOperand(mb, bmB, planarB)
+	ff.ops[0].circles, ff.ops[1].circles = ff.union, ff.union
 	bmA.Flush, bmB.Flush = ff, ff
 }
 
@@ -186,6 +194,9 @@ func (ff *FlushFaces) pair(mx *BoolMesh, i int, my *BoolMesh, j int) (pairVerdic
 		return pairVerdict{}, err
 	}
 	v := pairVerdict{Verdict: fv}
+	if fv.Clear && len(fv.Zones) > 0 {
+		v.Charges = zoneCharges([2]*flushOperand{o0, o1}, key, fv.Zones)
+	}
 	if !fv.Clear {
 		// Outlines that need not keep their arrangement, such as two caps on one circle, are still admitted when the
 		// operands lie on opposite sides of the faces' plane (agent-docs/coplanar-contact-design.md §19).
@@ -243,7 +254,40 @@ func (ff *FlushFaces) decide(ox *flushOperand, sx int, oy *flushOperand, sy int)
 			return flushface.Verdict{}, err
 		}
 	}
-	return flushface.Clear(ff.budget, fx.outline, fy.outline)
+	ax, ay := fx.outline, fy.outline
+	if !ff.union || !sameFacing(ox.bm, fx.first, oy.bm, fy.first) {
+		ax, ay = withoutCircles(ax), withoutCircles(ay)
+	}
+	return flushface.Clear(ff.budget, ax, ay)
+}
+
+// sameFacing reports whether the outward normals of facet i of mx and facet j of my, which lie in one plane, point
+// the same way: the sign of their exact dot product.
+func sameFacing(mx *BoolMesh, i int, my *BoolMesh, j int) bool {
+	return ratDot(facetNormal(mx, i), facetNormal(my, j)).Sign() > 0
+}
+
+// facetNormal is the exact cross product of facet t's edges, along its outward normal.
+func facetNormal(bm *BoolMesh, t int) [3]*big.Rat {
+	tri := bm.Tris[t]
+	o := ratVec(bm.Verts[tri[0]])
+	return ratCross(ratSub(ratVec(bm.Verts[tri[1]]), o), ratSub(ratVec(bm.Verts[tri[2]]), o))
+}
+
+// withoutCircles is o with no edge stating a circle, so only today's rule reads it.
+func withoutCircles(o flushface.Outline) flushface.Outline {
+	for _, e := range o.Edges {
+		if e.Circle == nil {
+			continue
+		}
+		edges := make([]flushface.Edge, len(o.Edges))
+		for k, e := range o.Edges {
+			e.Circle = nil
+			edges[k] = e
+		}
+		return flushface.Outline{Edges: edges, Axis: o.Axis}
+	}
+	return o
 }
 
 // head returns face s's cheap reading, or nil when the operand holds no facet of it.
@@ -380,6 +424,7 @@ type outlineEdge struct {
 	straight bool
 	monotone r3.Vec
 	ruling   r3.Vec
+	circle   *flushface.Circle
 }
 
 // readOutline reads carrier face f's outline (§4.3): its edges, which are straight and which line edges, and each
@@ -402,6 +447,7 @@ func (op *flushOperand) readOutline(budget *proofbound.WorkBudget, f *flushFace)
 		plane         facetPlane
 		monotone      r3.Vec
 		ruling        r3.Vec
+		circle        *flushface.Circle
 	}
 	seen := map[int]neighbour{}
 	var normal [3]*big.Rat
@@ -433,11 +479,15 @@ func (op *flushOperand) readOutline(budget *proofbound.WorkBudget, f *flushFace)
 					nb.monotone, _ = monotoneAxis(gf.source)
 				}
 			}
+			if op.circles {
+				nb.circle = op.rimCircle(f, op.faces[g])
+			}
 			seen[g] = nb
 		}
 		a, b := edges[e].a, edges[e].b
 		edges[e].monotone, edges[e].ruling = nb.monotone, nb.ruling
 		edges[e].straight = nb.straight
+		edges[e].circle = nb.circle
 		edges[e].line = bm.VertexBound[a] == 0 && bm.VertexBound[b] == 0
 		if !edges[e].line && nb.off {
 			if _, err := budget.StepN(2); err != nil {
@@ -463,7 +513,7 @@ func (op *flushOperand) readOutline(budget *proofbound.WorkBudget, f *flushFace)
 	for e, oe := range edges {
 		out.Edges[e] = flushface.Edge{A: bm.Verts[oe.a], B: bm.Verts[oe.b], RA: rho[oe.a], RB: rho[oe.b],
 			Line: oe.line, Straight: oe.straight, Monotone: oe.monotone,
-			Ruling: oe.ruling, W: max(bm.VertexBound[oe.a], bm.VertexBound[oe.b])}
+			Ruling: oe.ruling, W: max(bm.VertexBound[oe.a], bm.VertexBound[oe.b]), Circle: oe.circle}
 	}
 	f.outline, f.outlineRead = out, true
 	return nil

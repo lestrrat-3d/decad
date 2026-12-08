@@ -713,7 +713,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			// Coplanar planar faces whose outlines keep their arrangement are admitted like exact ones
 			// (agent-docs/flush-contact-design.md §4.5).
 			budget := proofbound.NewWorkBudget(ctx)
-			meshbool.AttachFlushFaces(ma, mb, bmA, bmB, flushPlanar(a), flushPlanar(b), budget)
+			meshbool.AttachFlushFaces(ma, mb, bmA, bmB, flushPlanar(a), flushPlanar(b), op, budget)
 			// Caps whose operands lie on opposite sides of their plane are admitted too, whatever their outlines
 			// (agent-docs/coplanar-contact-design.md §19).
 			sidesA, sidesB = capSides(a), capSides(b)

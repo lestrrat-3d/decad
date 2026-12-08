@@ -363,11 +363,16 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 	for i := range keepB {
 		keepB[i].Second = true
 	}
+	kept := append(keepA, keepB...)
+	// The crossings of circle intervals charge the pieces of both operands together, so after both passes.
+	if err := chargeZones(cuts.Zones, kept); err != nil {
+		return nil, Stats{}, coplanarRefusal(cuts, err)
+	}
 	stats := Stats{MaxRim: cuts.MaxRim, MinSin: cuts.MinSin, DeepTerm: cuts.DeepTerm, Contacts: cuts.Contacts}
 	if len(cuts.Owned) > 0 {
 		stats.Coplanar = &ContactKeys{Owned: cuts.Owned, Legacy: cuts.Legacy}
 	}
-	return append(keepA, keepB...), stats, nil
+	return kept, stats, nil
 }
 
 // coplanarRefusal maps a side-pass refusal of a pair the coplanar pass admitted
