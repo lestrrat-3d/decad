@@ -35,6 +35,9 @@ type Walk struct {
 	Circular, Closed, CCW bool
 	Start, End, Center    Point
 	Radius                float64
+	// PoleRadius is the fillet radius r for an LF9′ arc (Part L §5.10),
+	// whose strip piece reads R = r, and zero for every other walk.
+	PoleRadius float64
 }
 
 // Corner is the class Table LF gives one corner of ℓ.
@@ -53,6 +56,11 @@ const (
 	// whose exact tangents turn by a sliver (agent-docs/modify-design.md Part L
 	// §5.5). It is built as LF5, and Loop.Rho charges the sliver.
 	NearTangent
+	// Pole is LF9′: a corner beside a circular walk of radius a rounding off
+	// the fillet radius, collapsed to the recorded centre (Part L §5.10). It
+	// is built as LF9's G1 meridian, and Loop.Pole charges the gap. The
+	// exact-only routes, which ask for Tangent, refuse it.
+	Pole
 )
 
 // Loop is ℓ as the band reads it: its walks, and Corners[k] the class of the
@@ -64,13 +72,27 @@ const (
 // centres, and the radial step an off-radius arc's record holds at the corner
 // (§5.7); Restate holds the loop's restatement terms. The three slices are
 // nil, and Restate zero, for a loop with no LF5′ corner and no off-radius arc.
+//
+// Pole holds, per corner, the LF9′ terms of the arc beside it (§5.10): both
+// corners of an LF9′ arc point to its terms, and every other entry is nil.
+// It is nil for a loop with no LF9′ arc. A loop with one sets Rho, RhoRec
+// and Gap as well, so the local readings run at its corners.
 type Loop struct {
 	Walks   []Walk
 	Corners []Corner
 	Rho     []float64
 	RhoRec  []float64
 	Gap     []float64
+	Pole    []*PoleTerms
 	Restate RestateTerms
+}
+
+// PoleAt is the LF9′ terms at corner k, or nil.
+func (l Loop) PoleAt(k int) *PoleTerms {
+	if l.Pole == nil || k < 0 || k >= len(l.Pole) {
+		return nil
+	}
+	return l.Pole[k]
 }
 
 // WholeTurn reports whether ℓ is one whole circle (LF7).

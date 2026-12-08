@@ -5464,6 +5464,7 @@ yields one patch or one edge:
 | **LF7** | a whole circle | LF2 or LF3 over `2π`; two `Circle3` edges and no seam | — |
 | **LF8** | a sharp convex corner involving a circular walk | no patch: the two analytic pipes meet along their intersection | `FilletMiter3` follows the proven offset-foot locus from the side vertex to the cap foot; SF1 refuses a fold or an unbounded locus |
 | **LF9** | inward open arc with both recorded endpoints exactly at `r` and straight G1 neighbours | sphere from side arc to cap pole, bounded by two LF5 meridians (Part V §1) | three arcs |
+| **LF9′** | inward open arc on a complete cap loop whose recorded ends lie within `Δ = r·2⁻⁴⁰` of radius `r` about its recorded centre, beside straight G1 walks, sweeping at most 120°, alone in its window (§5.10) | LF9's sphere from side arc to cap pole, charged with §5.10's pole terms | three arcs |
 | **LF10** | a loop network's sphere vertex (Part V §6): an LF4 corner whose three edges are all selected | owner corner: `Sphere{c, r}` octant, `c = v + r(ν₁ + ν₂ + ν₃)`, over a virtual side arc of radius `r`; sphere-end corner: no patch, its third-edge cylinder ends on the octant's side arc; covered corner: no patch | owner: the side arc (a band junction) and two LF5 meridians on the cap pole; sphere end: the junction `Arc3` |
 
 The sphere does not appear at a sharp convex corner. Reach §8.2 states a trimmed `Sphere` at a
@@ -6035,6 +6036,13 @@ about a point of `J` at depth `d` meets the moved carrier at angle α with
 boundary adds at most twice `σ_k`. `filletband.Loop.MeridianExcess` sums
 these, and every meridian at the corner widens its `LengthBound` by them.
 
+At an LF9′ corner (§5.10) each of these terms adds the pole term of §5.10:
+`σ_pole` to the reach, `L_pole` to the level length, `X_pole` to the meridian
+excess. The normal turn is the larger of the corner's own term and `N_pole`.
+At an LF9′ corner the true faces and seams are cut by the stated meridian
+planes and the pole disk (§5.10.3.4), not by the true corner point. The
+corner counts as charged.
+
 #### 5.8 Reference numbers
 
 The rounded hexagon's allowances are rounding-sized. Its near-tangent strip
@@ -6085,13 +6093,614 @@ directions, so the frame and placement charge every patch's extent takes
 applies unchanged. OpenCascade's simultaneous fillet agrees with the
 closed forms of Part V §8 to 4·10⁻¹⁰ mm³ (F6's LF6 corner aside).
 
+#### 5.10 LF9′ — pole corners
+
+A turned outline never records an inward arc of radius `r` exactly: for
+`r = 0.5` no float point off the two axes through a float centre lies at
+exact distance 0.5, so `SphereWalk` (LF9) fails while the arc's ends sit a
+rounding off the circle. LF9′ collapses such an arc to LF9's sphere about the
+recorded centre `C` and charges the gap as the corner's pole terms. It never
+makes a sphere of a radius other than `r`.
+
+This evaluator builds LF9′ with two straight neighbours. A circular neighbour
+(`κ = 2/c`, A4's circular tests, A7 and §5.10.3.7) refuses with SF1, "an LF9′
+corner beside a circular wall".
+
+##### 5.10.2 The class LF9′ and its gates
+
+**LF9′ (pole corner).** An inward open arc walk `w` on a complete cap loop (`σ = −1`) whose record is within a
+stated distance of an exact LF9 corner. Its patch is the LF9 sphere `Sphere{(C, sideZ), r}`, bounded by the side
+arc and two meridians. The corner's charges are the pole reach `σ_pole`, the level length `L_pole`, the strip
+allowance `ΔA_pole` with its volume and moments, the normal turn `N_pole` and the meridian excess `X_pole`, all
+defined in §5.10.3. LF9 stays as it is: an arc that passes `SphereWalk` with two straight G1 neighbours still
+builds uncharged.
+
+###### 5.10.2.1 Notation
+
+- `r` is the fillet radius, a float with `rDelta = 0`. `Δ = r·2⁻⁴⁰`.
+- `C` is the arc's recorded centre and `S`, `E` its recorded ends. The arc denotes Start's radius up to End's angle
+  and then a radial step to `E` (§5.6). So its true radius is `ρ_A = |S − C|`, and the step at `E` runs along the ray
+  from `C` between radii `ρ_A` and `ρ_E = |E − C|`. The arc's held radius `w.Radius` is not a proof term.
+- `P` is the arriving neighbour, ending at `S`. `N` is the leaving neighbour, starting at `E`. At most one of them is
+  circular. A circular neighbour has centre `O`, held radius `R̂` (`w.Radius`), proven bound `b` (`w.RadiusBound`)
+  and denoted radius `ρ_O = |Start − O|`. For `N` that is `|E − O|`. For `P` it is the radius of `P`'s own start,
+  outside the window. A7 requires that radius to equal `|S − O|` exactly, so `P` reaches `S` with no radial step.
+- The kernel `K` has apex `C`. With two straight neighbours it is the wedge whose edges leave `C` parallel to `P`
+  and `N`. With a circular neighbour it is the disk `D(O, ρ_K)`, `ρ_K = |C − O|`, cut by the half-plane whose edge
+  passes through `C` parallel to the straight neighbour. `K` is convex in both cases.
+- `e_P` and `e_N` are the unit directions of `K`'s edges at `C`, and `n_P`, `n_N` the outward unit normals there
+  (`(C − O)/ρ_K` on a curved edge). `α_K` is `K`'s opening at `C`, `α_n = π − α_K` the angle of its normal cone,
+  and `c = sin(α_K/2)`. `M(ρ) = K ⊕ B_ρ`.
+- `Ω` is the recorded section (the cap region). `Ω_t = {p : dist(p, Ωᶜ) ≥ t}` is its level set at offset `t`;
+  Part L §1 lifts `∂Ω_t` to height `h(t)` as the true band.
+
+Every quantity below is computed in exact rational arithmetic over the record's floats and rounded outward to a
+float, square roots included (a root is read from its exact square and rounded in the safe direction). No admission
+rests on a residual being small. Each gate is a statement of the class, and the bounds of §5.10.3 hold for every
+record inside it.
+
+###### 5.10.2.2 Gap terms
+
+| Term | Straight neighbour | Circular neighbour |
+|---|---|---|
+| `g`, how far the wall sits from radius `r` about `K` | `dist(C, line) − r`, from `((X−C) × (X−Y))² / |X−Y|²` with `X` the shared end, `Y` the far end | `ρ_O − ρ_K − r` |
+| `s`, how far the shared end sits from `C`'s foot | `|(X−C)·(X−Y)| / |X−Y|`, a length | `dist(X, line OC) = |(X−O) × (C−O)| / ρ_K` |
+| `ε`, held radius against denoted radius | 0 | `|R̂ − ρ_O| ≤ b` |
+| radial step at the shared end | none | none: A7 refuses a circular `P` with `|P.Start − O|² ≠ |S − O|²`; `N` starts at `E` |
+
+The arc's own terms are `e_S = |ρ_A − r|` and `e_E = |ρ_E − r|`, each read as `|q² − r²|/(√q²↓ + r)`. `e_M` charges the
+stated meridians: each meridian plane's horizontal direction is a float vector, and `e_M = 3·max(r, ρ_K)·sin²ε_m`
+(`ρ_K` only with a circular neighbour), where
+`sin²ε_m` is the exact squared sine of the angle between that vector and the exact `n_P` or `n_N`.
+
+```text
+η₀ = max(e_S, e_E, |g_P| + ε_P, |g_N| + ε_N) + e_M
+s̄  = max(s_P, s_N)
+η  = η₀ + 2·s̄²/r
+δ̄  = |ρ_E − ρ_A|                          (the arc's step at E, the only radial step in the window)
+ε̄_m = the larger stated meridian angle ε_m
+ε̄  = max(ε_P, ε_N)
+θ̄  = (π/2)·2⁻³²                            (the kink bound A5 gives)
+κ  = 1/c with two straight neighbours, 2/c with a circular one
+ρ_p = (κ + 16)·η                           (the pole disk of §5.10.3.4)
+```
+
+###### 5.10.2.3 Gates
+
+| Gate | Test | Refusal when it fails |
+|---|---|---|
+| A1 | `w` is circular, open, a single recorded segment, and inward, meaning CCW in loop order (`w.Th1 > w.Th0`, the sense `PoleCandidate` reads) | not LF9′, the existing path |
+| A2 | `rDelta = 0`, the loop is a cap loop (`σ = −1`), and the selection is a complete loop on the brep or prism record route | the existing refusal. A pocket floor, partial band or loop network refuses with SF1, SL2 or LB7 |
+| A3 | near radius: `e_S, e_E ≤ Δ` | `ρ_A < r − Δ`: SX6. `ρ_A > r + Δ`: the existing near-radius refusal |
+| A4 | each neighbour is a straight walk or an inward circular walk (CCW about `O`, a single recorded segment, sweep at most π). At most one is circular. A circular neighbour has `ρ_K ≥ r`, `ε ≤ Δ`, and `ρ_O² − ρ_K² − ρ_w² ≥ −ρ_K·ρ_w` | SF1, "an LF9′ corner beside two circular walls, an outward circular wall, or a small one" |
+| A5 | kink: at `S` and at `E` the exact sine of the turn between the walks' tangents satisfies `sin² ≤ 2⁻⁶⁴`, the LF5′ threshold, and the join is G1 in `offset2d`'s reading | SF1 with the LF5′ reason |
+| A6 | position: `|g_P|, |g_N| ≤ Δ`, `s_P, s_N ≤ r·2⁻³²`, `8·s̄ ≤ ρ_p` (the groove has `8s̄ = 1.6e-15` against `ρ_p = 5.7e-14`), and the computed upper bound on `η` is at most `r·2⁻³⁷` (the groove has `η ≈ 3.1e-15` against `3.6e-12`) | SF1, "an LF9′ neighbour does not touch the sphere" |
+| A7 | no step on the circular neighbour: for a circular `P`, `|P.Start − O|² = |S − O|²` exactly (the groove's records meet it exactly) | SF1, "an LF9′ circular neighbour steps at the corner" |
+| A8 | angles: the arc's recorded sweep is at most `2π/3` (with `u = S−C`, `v = E−C`, `d = u·v`, `x = u×v`: `x > 0`, and `d ≥ 0` or `4d² ≤ |u|²|v|²`); the kernel has `cos α_K ≤ 1/2`, so `c ≥ 1/2`; and `cos α_n ≤ √3/2` | SF1, "an LF9′ arc sweeps more than 120° or less than 30°" |
+| A9 | window: with `ρ_w = 4r + 4η↑`, every walk of every loop of the face other than `P`, the arc and `N` keeps distance at least `ρ_w` from `C`; the far ends of `P` and `N`, and the junction steps there, lie outside `B(C, ρ_w)`; two LF9′ centres are at least `2ρ_w` apart; and a curved kernel's chord `2ρ_K·sin α_K` is at least `4ρ_w` | SF1, "another wall comes within the LF9′ window" |
+
+`η` is far below every scale the proofs use: A6 refuses unless the computed upper bound on `η` is at most `r·2⁻³⁷`, and the groove's corners have
+`η ≈ 3·10⁻¹⁵` against `r = 0.5`.
+
+Admitted:
+
+- An arc whose ends are a rounding off radius `r`, between two straight walks: rotated rounded rectangles and
+  rotated slots with 90° corners.
+- An arc internally tangent to one inward circular wall, as in the groove. The sweep is 74°, `ρ_O = 18`, and
+  `ρ_K ≈ 17.5`.
+
+Still refused:
+
+- `ρ_A > r` beyond `Δ`, and `ρ_A < r` beyond `Δ` (SX6 `ErrDegenerate` for `r = 0.51` on a 0.5 arc), unchanged.
+- A sweep above 120°, such as a slot end rounded at exactly `r` (`β = π`). The apex factor `κ` grows without bound
+  as the kernel closes. A sweep below 30°. The twist-snap's corners sweep 74° and 90°.
+- Two circular neighbours, outward circular neighbours (a hole rim), small inward ones, and a circular neighbour
+  that steps radially at the corner.
+- Pocket floors (`σ = +1`), partial selections and loop networks.
+
+##### 5.10.3 Geometry built and bounds charged
+
+###### 5.10.3.1 The section near the corner
+
+`W = B̄(C, ρ_w)`. By A9, `∂Ω ∩ W` is the chain `γ`: `P ∩ W`, the arc, the arc's step at `E`, and `N ∩ W`. `P ∩ W` is one segment or one arc. `N ∩ W` is one piece too: a circle meets a disk
+in one arc, and `N` sweeps at most π with its far end outside `W`.
+
+**Lemma 1 (boundary in the shell).** Every `q ∈ γ` satisfies `r − η ≤ dist(q, K) ≤ r + η`.
+
+- A point of a straight neighbour whose foot on `K`'s edge line lies on the edge has `dist = r + g`. A point of a
+  circular neighbour whose radial projection lies on `K`'s arc has `dist = ρ_O − ρ_K = r + g`.
+- A neighbour point whose foot falls behind `C` (at most `s` along the wall) is in `K`'s normal cone, so
+  `dist = |q−C| ≤ √((r+g)² + s²) ≤ r + g + 2s²/r`.
+- An arc point has `|q−C| = ρ_A`. In the normal cone `dist = ρ_A`. Beyond it by an angle `ω ≤ arcsin(s/ρ_A)`,
+  `dist` lies between `ρ_A·cos ω` (the supporting line of the edge bounds `K`) and `ρ_A`, and
+  `ρ_A·(1 − cos ω) ≤ s²/ρ_A ≤ 2s²/r`.
+- The step at `E` runs along a ray from `C` between radii `ρ_A` and `ρ_E`, so the arc's reading covers it with
+  `max(e_S, e_E)`. A7 leaves no other step in the window.
+
+**Lemma 2 (`γ` is a radial graph about `C`).** Along `γ` the direction of `q − C` turns monotonically, by less than
+`2π` in all:
+
+- On a line at distance `r + g > 0` from `C`, `(q−C) × q′` is constant and positive.
+- On the arc, `(q−C) × q′ = ρ_A² > 0`.
+- On a circle about `O` with `C` inside it, `(q−C) × q′ = ρ_O·(ρ_O − ρ_K·cos(θ − θ_C)) ≥ ρ_O·(ρ_O − ρ_K) > 0`.
+- On the arc's step the direction is constant, because the step runs along a ray from `C`. It is the only step in
+  the window (A7), so no piece of `γ` turns against the others.
+- The total turn is at most `ψ_P + β + ψ_N + 2·arcsin(s̄/ρ_A)`. A line piece has `ψ ≤ π/2`, since its exit point
+  satisfies `cos ψ = (r + g)/ρ_w > 0`. A circle piece's exit point satisfies
+  `cos ψ = (ρ_O² − ρ_K² − ρ_w²)/(2ρ_K·ρ_w) ≥ −1/2` by A4, so `ψ ≤ 2π/3`. With `β ≤ 2π/3` (A8) the total is at most
+  `11π/6` plus a rounding-sized term.
+
+So each ray from `C` meets `γ` at most once, or along one radial step, over an arc of directions `Φ_γ` from `P`'s
+exit to `N`'s exit through the back of the corner. `γ` cuts `W` into two connected pieces: the near side
+`{s < f(φ), φ ∈ Φ_γ}` together with every full ray over directions outside `Φ_γ`, and the far side `{s > f(φ)}`.
+Neither contains a point of `∂Ω`. The near side contains points just inside `P` (the cap loop runs CCW, so the
+material is on its left, where `C` is), so it lies in `Ω`. The far side contains points just outside `P`, so it
+lies outside `Ω`. This replaces the earlier connectivity claim, which a disk minus a strip through its centre
+disproves.
+
+**Lemma 3 (sandwich).** `M(r−η) ∩ W ⊆ Ω ∩ W ⊆ M(r+η) ∩ W`.
+
+`dist(C + sφ, K)` is convex in `s` and zero at `s = 0`, so it is nondecreasing, and strictly increasing once
+positive. So `M(ρ) ∩ W` is `{C + sφ : s ≤ s_ρ(φ)} ∩ W` for a radius `s_ρ(φ)`, and it is star-shaped about `C`.
+
+- For `φ ∈ Φ_γ`, `γ`'s point on the ray has `dist ∈ [r − η, r + η]` (Lemma 1), so
+  `s_{r−η}(φ) ≤ f(φ) ≤ s_{r+η}(φ)`. Lemma 2 gives `Ω ∩ ray ∩ W = [0, f(φ))`.
+- For `φ ∉ Φ_γ` the whole ray piece is in `Ω`. It is also in `M(r+η)`. With two straight edges these directions lie
+  in `K`'s cone, or within the angle `arcsin((r+g)/ρ_w)` beside an edge, where `dist ≤ ρ_w·sin ψ ≤ r + η`. Beside a
+  curved edge, write `ψ` for the angle from `n` toward the inside and `ψ_b` for `N`'s exit direction. Then
+  `|q−O|² = ρ_K² + s² + 2sρ_K·cos ψ` is largest over `ψ ∈ [ψ_b, π]` at `ψ = ψ_b`. At `s = ρ_w` that is the exit point,
+  at radius `ρ_O ≤ ρ_K + r + η`. The radial projection onto the circle lies on `K`'s arc, because its tangential offset from
+  `C` has the sign of `sin ψ ≥ 0` and is far shorter than the chord (A9). For fixed `ψ` the square is a parabola in
+  `s`, so over `s ∈ [0, ρ_w]` it is largest at an end, and both ends are within `ρ_K + r + η` of `O`.
+
+**Lemma 4 (levels).** For `t ∈ [0, r]` and `W′ = B̄(C, ρ_w − r)`:
+`M(r−η)_t ∩ W′ ⊆ Ω_t ∩ W′ ⊆ M(r+η)_t ∩ W′`.
+
+For `p ∈ W′` the ball `B̄(p, t)` lies in `W`, so membership in `Ω_t` is decided inside `W`, and erosion is
+monotone. `K ⊕ B_a` is convex with support function `h_K + a`, so `(K ⊕ B_a) ⊖ B_t = K ⊕ B_{a−t}` for `t ≤ a` and
+`K ⊖ B_{t−a}` for `t > a`. Write `A_in(t) = M(r−η)_t` and `A_out(t) = M(r+η)_t`.
+
+**Lemma 5 (apex motion).** The apex `C_u` of `K ⊖ B_u` satisfies `|C − C_u| ≤ a(u) = κ·u`:
+
+- Two straight edges: `K ⊖ B_u` is `K` translated along its bisector by `u/c`.
+- A curved edge, `0 ≤ u ≤ ρ_K·c²` (far wider than `u ≤ η` needs): put `O` at the origin and the clipping line at
+  `x = d`, so `ρ_K − d = 2ρ_K·c²`. `K ⊖ B_u = D(O, ρ_K − u) ∩ {x ≥ d + u}`. The apex moves by `u` horizontally, and its
+  height changes from `h = √(ρ_K² − d²)` to `h·√(1 − u/(ρ_K c²))`. With `1 − √(1−x) ≤ x` and `h = 2ρ_K·c·√(1−c²)`,
+  the vertical change is at most `2u·√(1−c²)/c`, and `|C − C_u| ≤ u·√(4 − 3c²)/c ≤ 2u/c`.
+
+Every point `k ∈ ∂K ∩ W′` lies within `max(u, |C − C_u|) = |C − C_u|` of `K ⊖ B_u`. Beyond the foot of `C_u` on an
+edge, `k` moved inward by `u` lies on `∂(K ⊖ B_u)`. Between `C` and that foot, `|k − C_u|` is at most its value at
+an end of the stretch: on a segment because distance is convex, and on the curved edge because `|k − C_u|` grows
+with the angle about `O` between `k` and `C_u`.
+
+###### 5.10.3.2 The stated geometry
+
+The stated band uses the recorded neighbours unchanged:
+
+- The cylinder over a straight neighbour has its axis on the wall offset by `r` (`walkSurface`,
+  `internal/breprecord/fillet.go`). Its level line at offset `t` is the wall offset by `t`, at distance
+  `r + g − t` from `K`'s edge line.
+- The torus over a circular neighbour has major radius `R̂ − r` (`fillet.go`). Its level circle has radius
+  `R̂ − t`, so it lies `r + g ± ε − t` from `K`'s arc. The true wall has radius `ρ_O`. The difference `ε` holds along
+  the whole torus, not only in the window.
+- The sphere's level circle is `r − t` about `C`, over the stated meridians. Those are the float directions
+  `fillet.go` builds, within `ε_m` of `n_P` and `n_N`.
+
+Every stated level piece in `W′` therefore lies in the shell `Sh_t = A_out(t) ∖ int A_in(t)`. Its distance to `K`
+is within `η` of `r − t` (the `e_M` term covers a point between a stated meridian and the exact one), or it lies in
+`K` within `η` of its edge when `r − t < η`.
+
+###### 5.10.3.3 Pole reach `σ_pole` (consumed as LocalReach)
+
+**Bound.** The level curves are within `σ_lvl = 2η + a(η) = (2 + κ)·η` of each other (below). A8 gives `κ ≤ 2` with two
+straight neighbours and `κ ≤ 4` with a circular one, so `σ_lvl ≤ 6η`. The per-patch reach that LocalReach publishes
+covers the pole-disk reassignment of §5.10.3.4 as well:
+
+```text
+σ_pole = 100·η
+```
+
+The level-curve bound is proved first. The per-patch step that follows it ("Per patch") shows every case is within
+`2ρ_p + 5σ_lvl + 4η = (7κ + 46)·η ≤ 74η` (A8 gives `κ ≤ 4`), so the published `100η` covers it with room.
+
+**True to stated.** Take `x ∈ ∂Ω_t ∩ W′`.
+
+- If `t ≤ r − η`, `x` is outside `K` with `dist(x, K) ∈ [r−η−t, r+η−t]`. Let `k` be its nearest point of `K` and `ν`
+  the unit normal there. If `k` is inside an edge, the stated level point of that edge's patch at the same foot is
+  `k + (r + g − t)ν`, or `(R̂ − t)` about `O` on a curved edge. Both lie on the patch, beyond its meridian, and within
+  `2η` of `x`, and both lie beyond the exact meridian. The stated patch is trimmed at the stated meridian `m`, within
+  `ε_m` of the exact one. If the carrier point falls in the wedge between them, on the sphere's side of `m`, the
+  sphere's level point in the same direction from `C` is used instead. In that wedge the carrier's level curve and the
+  sphere's level circle are tangent at the exact meridian up to `g` (and `ε` on a torus), so they lie within
+  `|g| + ε + 2r·ε_m² ≤ η` of each other, and that point is within `3η` of `x`. If `k = C`, `ν` is in the normal cone. If
+  `ν` lies between the stated meridians, the sphere's point `C + (r−t)ν` is within `η` of `x`. If it lies in a wedge
+  outside them, the neighbour's carrier point is used, within `3η` by the same tangency.
+- If `t > r − η`, `x ∉ int A_in = int(K ⊖ B_u)` with `u = t − r + η ≤ η`. Either `x` is outside `K` within `r + η − t ≤ 2η`
+  of it, handled as above within `2η`, or `x` is in `K` within `u` of `∂K`. Its nearest point of `∂K` then lies inside an
+  edge (A8 keeps `α_K` below π, so the nearer edge's foot is on the edge). The stated level point at that foot is
+  within `u + |r + g − t| ≤ 3η` of `x`.
+
+**Stated to true.** Take a stated level point `y` in `B(C, 2r + 4η)`. Let `a` be its nearest point of `A_in(t)` and
+`b` a point just outside `A_out(t)` at least as close. Distance to `y` is convex along the segment `ab`, and `ab`
+meets `∂Ω_t` by Lemma 4. So a true level point lies within `max(|y−a|, |y−b|)` of `y`:
+
+- `|y − b| ≤ (r + η − t) − dist(y, K)` if `y` is outside `K`, and at most `(r + η − t) + η₀` if `y` is in `K` (move
+  outward along a supporting normal at its nearest boundary point). Both are at most `3η`.
+- `|y − a| ≤ 2η` when `t ≤ r − η`. When `t > r − η`, `|y − a| ≤ dist(y, ∂K) + |C − C_u| ≤ 2η + a(η)` by Lemma 5.
+
+The segment stays in `W′`, since `2r + 4η + 3η + a(η) ≤ ρ_w − r`.
+
+**Away from the corner.** Outside `B(C, 2r + 2η)` a true level point's nearest boundary point is on `P` or `N`,
+because the arc and the steps lie within `r + η` of `C`, and so does the stated one. So the true and stated level
+curves there are the same offsets of the same walls: equal for a straight wall, and `ε ≤ η` apart for a circular
+one along its whole torus. The separation argument covers `B(C, 2r + 4η)`, so the two arguments overlap.
+
+**Per patch.** §5.10.3.4 cuts the true band by the stated meridian rays and gives the whole pole disk `B(C, ρ_p)` to the
+sphere, while the stated neighbour patches reach `C` at the cap level. So a point of a stated patch needs a point of its
+own true patch, not just of the true level curve. Take a stated point `y` and the true level point `x` within `σ_lvl` of
+it from the level-curve bound. If `x` is on `y`'s own true patch, the reach is `σ_lvl`. Otherwise there are two cases.
+
+Three facts are used, each for every level `t ∈ [0, r]`. For a stated ray `m`, write `s_t = C + (r − t)·m` for the
+stated sphere's trim point at level `t`. It is the shared meridian's point at that level, so it lies on the stated
+sphere patch for every `t`, and at `t = r` it is `C`. Write `p_t` for the stated neighbour's trim point at level `t`: the point where the full line `L_m = {C + λ·m}`
+(the stated meridian plane's trace in plan, through the shared foot `C`) meets the neighbour carrier's level curve at
+`t`, taken at height `H(t)`. The level curve is the stated level line (straight wall) or level circle (torus) of
+§5.10.3.2, and the stated patch at level `t` is the part of it on the neighbour's side of the meridian plane, so `p_t` is
+that patch's end. Write `q = r − t ≥ 0`, `n` for the carrier's unit normal toward `C` (straight) or `u = (C − O)/ρ_K`
+(torus), and `cos ε_m = m·n` (or `m·u`).
+
+- **Straight wall.** The level line is the set of points at signed distance `q + g` from `C` along `n`, so
+  `L_m` meets it once, at `λ = (q + g)/cos ε_m`. Then `|p_t − s_t| = |λ − q| ≤ |g|/cos ε_m + q·(1/cos ε_m − 1)
+  ≤ |g| + 3r·sin²ε_m`, using `1/cos ε − 1 = (1 − cos ε)/cos ε ≤ 2·sin²ε` for the gated sizes, with `q ≤ r` and
+  `|g| ≤ r`.
+- **Torus.** The level circle is `|x − O| = R̂ − t`. With `(C − O)·m = ρ_K·cos ε_m`, `L_m` meets it at
+  `λ± = −ρ_K·cos ε_m ± √((R̂ − t)² − ρ_K²·sin²ε_m)`. The root is real because `R̂ − t ≥ ρ_K − η > ρ_K·sin ε_m`. The
+  branch that ends the patch at the corner is `λ₊`, the root near `q`; `λ₋ ≈ −(ρ_K + R̂ − t)` is the far side of
+  the circle. Then `λ₊ − q = (R̂ − r − ρ_K) + ρ_K·(1 − cos ε_m) − ((R̂ − t) − √((R̂ − t)² − ρ_K²·sin²ε_m))`, and
+  `|λ₊ − q| ≤ |g| + ε + 2ρ_K·sin²ε_m`, since `R̂ − r − ρ_K = g + (R̂ − ρ_O)`.
+
+`L_m` is the full line, so `p_t` exists for every `t ∈ [0, r]`, including levels where it falls behind `C`. The argument
+below never needs it on the outward ray. The meridian term is `e_M = 3·max(r, ρ_K)·sin²ε_m` (`ρ_K` only with a
+circular neighbour), so in both cases `|p_t − s_t| ≤ η₀`.
+
+- **(F1) The stated trims meet.** `|p_t − s_t| ≤ η₀ ≤ η` for every `t ∈ [0, r]`, as just shown. Both points are at
+  height `H(t)`.
+- **(F2) A true seam point near `s_t`,** for levels with `r − t − η ≥ ρ_p`. The ray segment between radii `r − t − η`
+  and `(r − t + η)/cos ε_m` (at most `r + 2η`, inside `W′`) starts in `A_in(t) ⊆ Ω_t` and ends outside `A_out(t)`, so
+  it meets `∂Ω_t` at a point `e_t`, with `|e_t − s_t| ≤ 2η`. For `t > 0`, `d(e_t) = t` puts `e_t` in `Ω` on the ray,
+  between the disk and `γ`'s crossing. At `t = 0` the segment meets `γ` itself, at the seam's outer end, which is also
+  the closed limit of the points for `t > 0`. So `e_t` is a point of the finite true seam at level `t`, and both true
+  patches beside the ray contain it (they are closed). No root-finding along the ray is needed.
+- **(F3) A stated level piece near the ray stays near its trim.**
+  - A stated point `y` of a neighbour's level piece within `δ` of the ray's line has `|y − p_t| ≤ 2δ`, for every `t`.
+    In plan the piece crosses the line at `p_t`'s plan point. A straight level piece crosses at an angle of at least
+    `90° − ε_m`. A torus level circle, about `O` with radius at least `ρ_K − r`, crosses the line, which passes within
+    `ρ_K·ε_m` of `O` (rounding-sized), and inside `W′` its distance from the line grows with arc length at rate at
+    least `1/2`.
+  - A stated sphere point `y` at level `t`, within `δ` of the ray's line, with `ρ = r − t > δ/sin(2π/3 + 2ε_m)`, has
+    `|y − s_t| ≤ √2·δ`. Its direction lies inside the stated meridian trim, so its angle `φ` from `m` is at most
+    `α_m ≤ α_n + 2ε_m ≤ 2π/3 + 2ε_m` (A8). If `φ` were obtuse, its distance from the line would be
+    `ρ·sin φ ≥ ρ·sin(2π/3 + 2ε_m) > δ`, which is false. So `φ` is acute, and the chord formula gives
+    `|y − s_t| = 2ρ·sin(φ/2) = ρ·sin φ/cos(φ/2) ≤ √2·ρ·sin φ = √2·dist(y, line(m))`.
+    `sin(2π/3 + 2ε_m) ≥ 0.86`, so the condition holds whenever `ρ ≥ 1.17·δ`.
+
+Take a stated point `y` at level `t` and a true level point `x` within `σ_lvl` of it.
+
+- **`x` is on `y`'s own true patch.** The reach is `σ_lvl`.
+- **`y` is near the pole: `|y − C| ≤ ρ_p + 5σ_lvl + 3η`.** Both true patches beside a ray contain the band over the
+  circle part of its seam, which lies on `|e − C| = ρ_p`, and the true sphere patch contains every band point over the
+  disk. Take a point `e` of the circle part of the seam between `y`'s patch and the sphere. In plan
+  `|y − e| ≤ 2ρ_p + 5σ_lvl + 3η`. Both are at depth `q = r − d ≤ ρ_p + 5σ_lvl + 4η`, so their heights `√(r² − q²)`
+  differ by at most `q²/r ≤ η` (the gates give `η ≤ r·2⁻³⁷`). The reach is at most `2ρ_p + 5σ_lvl + 4η`.
+- **Otherwise `x` is outside the disk** (`|x − C| ≥ |y − C| − σ_lvl > ρ_p`), so a wrong patch means `x` lies across a
+  stated ray from `y`, and `y` is within `σ_lvl` of the ray's line. If `y` is on a neighbour piece, F3 gives
+  `|y − p_t| ≤ 2σ_lvl`. If `y` is on the stated sphere, `ρ = |y − C| > ρ_p ≥ 17η ≥ 1.17·σ_lvl` (`σ_lvl ≤ 6η`), and F3
+  gives `|y − s_t| ≤ √2·σ_lvl`. In both cases `y` is within `2σ_lvl + η` of `s_t` (F1), and
+  `r − t = |s_t − C| ≥ |y − C| − 2σ_lvl − η > ρ_p + 3σ_lvl + 2η`, so F2 applies at this level and
+  `|y − e_t| ≤ 2σ_lvl + η + 2η`. `e_t` is on `y`'s true patch at `y`'s level. The reach is at most `2σ_lvl + 3η`.
+  At the ends of the range: `t = 0` uses F2's outer-end point, and the smallest `r − t` here exceeds `ρ_p + η`.
+
+Now take a true point `x` at level `t` on a true patch, and a stated level point `y` within `σ_lvl` of it.
+
+- **`y` is on `x`'s own stated patch.** The reach is `σ_lvl`.
+- **`x` is a sphere point in the disk and `y` is on a neighbour's stated patch.** Take the stated sphere point at level
+  `t` in a direction inside the stated sphere's meridian trim. It is `r − t ≤ ρ_p + 2η` from `C` and `x` is within
+  `ρ_p`, so they are within `2ρ_p + 2η` in plan, at one height.
+- **Otherwise `x` is outside the disk and `y` lies across a stated ray from `x`,** within `σ_lvl` of its line. There
+  are two cases.
+  - `x` is on a true neighbour patch and `y` on the stated sphere. Then `ρ = r − t = |y − C| > |x − C| − σ_lvl >
+    ρ_p − σ_lvl = 14η`, and `14η ≥ 1.17·6η ≥ 1.17·σ_lvl`, so F3 gives `|y − s_t| ≤ √2·σ_lvl`. At the lower end,
+    `ρ = 14η`, the obtuse case would need `ρ·sin φ ≥ 12.0η > 6η`, so the acute bound holds there too. At the upper end,
+    `t = 0`, `s_t` is the meridian's foot on the wall. F1 gives the neighbour's trim `p_t`, which exists for every `t`,
+    within `η` of `s_t`. It is on `x`'s stated patch at `x`'s level, so the reach is at most `σ_lvl + √2·σ_lvl + η`.
+  - `x` is on the true sphere patch outside the disk and `y` on a stated neighbour piece. F3 gives `|y − p_t| ≤ 2σ_lvl`
+    for every `t`, and F1 gives `s_t` within `η`. `s_t` is on the stated sphere patch for every `t ∈ [0, r]`, so the reach
+    is at most `3σ_lvl + η`.
+
+  Both cases use only the stated patches' own trims, which exist at every level, so the true seam's extent does not
+  enter. Both are below `2ρ_p + 5σ_lvl + 4η`.
+
+The largest case is `2ρ_p + 5σ_lvl + 4η ≤ 74η`. So every patch beside the corner, the sphere and both neighbours, has
+reach `σ_pole = 100η`. On the groove that is `3.1e-13` mm.
+
+This is the per-corner reach that LocalReach reports. `LoopContourDelta` (`internal/filletband/contour.go`),
+the extents (`WidenNearTangentExtent`, `internal/filletband/near_tangent.go`, called through `fillet.go`)
+and the mesh reach (`internal/brepbandmesh/chord.go`) already consume it. LocalReach widens every patch beside
+the corner over its whole extent (§5.7), so it also covers the circular neighbour's `ε` beyond the window. At
+`t = r` the bound covers the cap contour, whose stated miter at `C` (`offset.go`) is the stated level point
+of both neighbours.
+
+###### 5.10.3.4 Patches and level length `L_pole` (consumed as LevelLength and the patch area allowance)
+
+**Patch correspondence.** The true band is cut into the counterparts of the three stated patches by plan region:
+
+- Start from the nearest-feature regions: points whose nearest point of `K` lies inside the `P` edge (or, inside `K`,
+  whose nearest point of `∂K` does), the same for `N`, and `C + (normal cone)`. Then replace the exact rays
+  `C + s·n_P` and `C + s·n_N` by the stated meridian rays `C + s·m_P` and `C + s·m_N`. Each wedge between an exact and a
+  stated ray (angle at most `ε_m`) moves to the side the stated ray puts it. Call the results `Z_P`, `Z_N` and `Z_S`.
+  The one seam between `Z_P` and `Z_S` is the stated meridian ray, and §5.10.3.3, this section and §5.10.3.6 all use it.
+- `Z_S′ = Z_S ∪ B(C, ρ_p)`, `Z_P′ = Z_P ∖ B(C, ρ_p)`, `Z_N′ = Z_N ∖ B(C, ρ_p)`. The pole disk goes to the sphere.
+  Outside it, `Z_P` and `Z_N` meet only along `K`'s medial curve, the points of `K` equally deep below both edges.
+  That depth grows away from `C` and is at least `ρ_p·c − ρ_p²/(2ρ_K) > ρ_p/4 > η` at distance `ρ_p`, while a true band
+  point lies at most `u ≤ η` deep in `K` (Lemma 4). No true band point lies there.
+
+The sphere's true counterpart is the true band over `Z_S′`, and each neighbour's is the true band over its region.
+A patch's area is `∫₀^{π/2} r·ℓ(t(φ)) dφ` for a stated patch and its counterpart alike, where `ℓ` is the level
+length over the region. So a per-region bound on `|ℓ_true − ℓ_stated|` gives the area allowance
+`(π/2)·r·L_pole` (`LevelAreaAllowance`, `junction.go`).
+
+**The true level curve.** Each true level point `x ∈ W′` has a nearest point `y ∈ γ`. Either `y` is inside a smooth
+piece and `x = y + t·ν(y)`, or `y` is a reflex vertex and `x` lies on the circle of radius `t` about it, inside its
+normal cone. A convex vertex is the nearest point only along a ray. So at every level, with no assumption about
+which pieces survive:
+
+```text
+ℓ_Z(t) ≤ Σ_pieces ∫_{y : y + tν(y) ∈ Z} (1 − κ_y·t) ds  +  Σ_reflex t·φ_v(t)
+```
+
+`κ_y` is `0` on a line, `1/ρ_A` on the arc and `1/ρ_O` on a circular wall. `φ_v(t)` is the visible angle at a reflex
+vertex. An arc point is never a nearest point once `t ≥ ρ_A`: a point `t` from it lies beyond `C`, in direction
+`−ν` with `ν` in the arc's range, and `dist` to `P`'s or `N`'s carrier there is `r + g + (t − ρ_A)·ν·n < t`.
+
+**Visible angle at a step.** A step of length `δ` has one reflex corner, where the walls on its two sides are offset
+by `δ`. A point `t` from that corner at angle `ψ` from the near wall's normal is within `t·cos ψ + δ` of the far
+wall's tangent line, and a convex circular wall lies nearer still. So the point is hidden once `cos ψ < 1 − δ/t`,
+and
+
+```text
+t·φ_v(t) ≤ t·min(π/2, arccos(1 − δ/t)) ≤ (π/2)·√(2tδ)     for every t > 0
+```
+
+For `t ≥ δ` this uses `arccos(1−x) ≤ (π/2)·√(2x)` on `[0, 1]`. For `t < δ` it uses `t ≤ √(2tδ)`. A kink of angle
+`θ ≤ θ̄` adds at most `t·θ`.
+
+**Upper bounds.** Which feet can land in each region:
+
+- In `Z_S`: arc feet whose direction lies in the cone, at most `(ρ_A − t)⁺·α_n ≤ (r − t + η)·α_n`. Neighbour feet
+  between `C`'s foot and the shared end, at most `s` on a line and `2s` on a circle. Step feet, at most `δ` per step.
+  The kinks and steps above. Inside `B(C, ρ_p) ∖ Z_S`, at most `2ρ_p` of a straight neighbour's offset, `πρ_p` of a
+  circular one's, and `(ω_S+ω_E)·ρ_p` of arc offset, `6ρ_p` in all (the kink and step vertices lie about `r` from `C`,
+  outside the disk).
+- In each wedge moved by the seam: at most `2r·ε_m` of level curve, since only `P` feet within `r·ε_m` of `C`'s foot,
+  arc feet within angle `ε_m`, and the kink at `S` land there.
+- In `Z_P′`: `P` feet past `C`'s foot, never more than the stated piece plus the wedge term. Arc feet in directions that overrun the cone,
+  at most `ρ_A·ω_S ≤ (π/2)·s_P`. `N` feet occur only along the stretch of `N` before `C`'s foot (`2s_N` at most),
+  or inside `K` within `η` of both edges, which is within `κη < ρ_p` of `C`. The kink and step terms. For a circular
+  `P` the stated length uses `R̂` and the true one `ρ_O`, which adds `ε_P` per radian over `P`'s whole sweep, `π·ε̄`.
+
+**Lower bounds.** These use no structure, only separation (Lemma 4):
+
+- `Z_S′`, `t ≤ r − η`: take the annular sector between the stated meridians, between radii `r − η − t` and
+  `(r + η − t)/cos ε_m`. Its inner arc lies in `A_in ⊆ Ω_t`. Its outer arc lies outside `A_out`, because in a wedge
+  outside the normal cone `dist(x, K) ≥ |x − C|·cos ε_m`. A closed set that separates the two arcs in this topological
+  rectangle contains a continuum that meets both radial sides. The map `x ↦ (r−η−t)·angle(x)` is 1-Lipschitz there, so
+  `ℓ ≥ (r − η − t)·α_m`, with `α_m` the angle between the stated meridians. The stated length is `(r−t)·α_m`. For
+  `t > r − η` the stated length is below `η·α_m`.
+- `Z_P′`: take the rectangle `ρ_p ≤ (x−C)·e_P ≤ 2r + 2η`, `−2η ≤ (x−C)·n_P ≤ r + 2η`. Its lower side lies in `A_in` at every
+  level, being at depth `2η` below the `P` edge and at least `ρ_p·sin α_K·(1 − ρ_w/ℓ_chord) − 2η ≥ η` from the other edge
+  (or at least `ρ_p` from it when `α_K > π/2`). Its upper side lies outside `A_out`. So `ℓ ≥ 2r + 2η − ρ_p`. A circular
+  `P` uses the angular sector about `O` instead, and loses at most `3η` more.
+
+Combining the two directions over the three regions gives, at every level `t ∈ [0, r]`,
+
+```text
+L_pole = 7·ρ_p + 7·η + 4·s̄ + 2·δ̄ + 2·r·θ̄ + π·√(2·r·δ̄) + π·ε̄ + 4·r·ε̄_m
+```
+
+The square root dominates. On the groove's corners it is about `10⁻⁷` mm.
+
+###### 5.10.3.5 Strip allowance `ΔA_pole`, volume and moments
+
+Table CF's arc term at an LF9′ arc changes from `R = ρ_A` (`coefficients.go`) to `R = r`, which is exact because
+`rDelta = 0`. Near the corner Table CF then sums three pieces: `U_P`, the recorded `P`'s strip of width `t` up to `S`
+(a rectangle, or an annular piece about `O`); `U_A`, the annular sector about `C` between radii `r` and `r − t` over the
+recorded sweep from `S`'s direction to `E`'s; and `U_N`, the recorded `N`'s strip from `E`.
+
+The model `M(r)` has the exact LF9 strip. `M(r) ∖ M(r)_t = {x : dist(x, K) ∈ (r − t, r]}` is the disjoint union of
+`U_P^m`, `U_A^m` and `U_N^m`: the pieces whose nearest point of `K` is inside the `P` edge, at `C`, or inside the `N` edge.
+
+Let `W₂ = B(C, ρ₂)`, `ρ₂ = ρ_w − r = 3r + 4η`. Outside `W₂` a true strip point near the corner has its nearest boundary
+point on `P` or `N`, because the arc and steps lie within `r + η` of `C` and `t + r + η < ρ₂`. So the true strip and
+`U_P ∪ U_N` agree outside `W₂`, and Table CF's other terms are untouched. Inside `W₂`:
+
+```text
+A_CF − A  =  Σ_i (|U_i ∩ W₂| − |U_i^m ∩ W₂|)  +  (|M(r) ∖ M(r)_t| − |Strip(t)|) restricted to W₂
+```
+
+- The second term is bounded by two shells. `Strip(t) △ (M(r) ∖ M(r)_t) ⊆ (Ω △ M(r)) ∪ (Ω_t △ M(r)_t)`, and inside `W₂`
+  these lie in `M(r+η) ∖ M(r−η)` and `A_out(t) ∖ A_in(t)` (Lemmas 3 and 4). By the coarea formula, a shell of width `w`
+  between parallel sets of a convex set has area at most `w` times the longest of their boundaries inside `W₂`, and
+  each such boundary is part of the boundary of a convex subset of `W₂`, so it is at most `2πρ₂`. The first shell has
+  width `2η`. For `t ≤ r − η` the second is `K ⊕ B_{r+η−t}` minus `K ⊕ B_{r−η−t}`, width `2η`. For `t > r − η` it is
+  `K ⊕ B_b` minus `K ⊖ B_u` with `b + u = 2η`. The part inside `K` is the inner strip `{x ∈ K : dist(x, ∂K) < u}` along
+  the whole of both edges in `W₂`, and the coarea formula over the inner parallel sets `∂(K ⊖ B_s)` bounds it by
+  `u·2πρ₂` as well. So the second term is at most `8π·η·ρ₂`.
+- `U_P △ U_P^m`: the two strips have the same width `t` on parallel carriers `|g_P|` apart, and start `s_P` apart. So the
+  difference is at most `2|g_P|` times the carrier's length in `W₂`, plus `s_P·(t + |g_P|)` at the start. A carrier's length in `W₂` is at most `2πρ₂`, the perimeter of the convex set it lies in. An annular piece
+  about `O` starts at an angle `s/ρ_K` from the model's, a sliver of at most `2s·r`, since `ρ_O ≤ 2.01·ρ_K`. The same
+  holds for `N`. `U_A △ U_A^m`: same radii, directions differing by `ω_S + ω_E` at the ends, so at most
+  `(ω_S + ω_E)·r²/2 ≤ (s_P + s_N)·r`.
+
+```text
+ΔA_pole = 8π·η·ρ₂ + 4π·ρ₂·(|g_P| + |g_N|) + 4·r·(s_P + s_N)
+```
+
+This holds at every `t ∈ [0, r]`, including the levels where the arc's offset has collapsed and the erosion strips run
+along the kernel's sides.
+
+**Restatement.** An LF9′ arc is never restated (`restateLoop` skips it). Its own end step lies inside `η`, and the shells
+above charge it. If the circular neighbour is an off-radius arc, §5.6 restates it for the strip. The LF9′ term is then
+read on the restated section `X′`, with `O′`, `ρ_O′` and the gates taken on `X′`. §5.6's `|A − A′|` covers `X` against
+`X′` unchanged. `X′` keeps a step only at LF9′ arcs, and the term above charges those.
+
+**Volume.** `ΔV_pole = r·ΔA_pole`, because the band volume is `∫₀^r A(t(h)) dh`.
+
+**Moments.** The changed region lies in the cylinder `W₂ × [L_F − r, L_F + r]`, so for each in-plane coordinate `u`,
+`|ΔM_u| ≤ ΔV_pole·(|C_u| + ρ₂)`, and axially `|ΔM_n| ≤ ΔV_pole·(|L_F| + L_F.delta + r)`. This follows
+`NearTangentMassAllowance` (`near_tangent.go`), including the frame map charge (`massmoment.MapCharge`). The
+volume charge bounds a symmetric difference, so the moment bound by the largest coordinate is sound. `MassOf`
+(`internal/filletband/band_mass.go`) adds the allowance for each LF9′ corner, as it does for Restate, CurvedMiter
+and NearTangent.
+
+###### 5.10.3.6 Normal turn `N_pole` and meridian excess `X_pole`
+
+**Normal turn.** The true band over plan point `x` at level `t = d(x)` is the graph `z = sideZ + H(d)`, with
+`H(t) = √(r² − (r−t)²)`. Its outward normal is `(−(r−t)·ν, H(t))/r`, where `ν = ∇d` is the inward normal at `x`'s nearest
+point, or the direction from a reflex vertex. A tag normal over `x` has the same form with the tag's own level and
+in-plane direction. The two levels differ by at most `2η` (§5.10.3.3), so the vertical parts differ by at most
+`√(|Δ(r−t)²|)/r ≤ √(5η/r)`. The horizontal parts differ by at most `((r−t)·|ν − ν_tag| + 2η)/r`.
+
+- Arc feet in the cone give `ν = ν_tag` exactly.
+- Arc feet in an overrun, neighbour feet before `C`'s foot, and kinks give `(r−t)·|ν − ν_tag| ≤ 2s̄ + r·θ̄`.
+- Where a neighbour's feet meet the sphere's region at a large angle, the point is near collapse, with
+  `r − t ≤ 2η + 2s̄`, or it is in the pole disk, with `r − t ≤ ρ_p + η`. The factor `(r−t)/r` scales the horizontal part
+  down there, giving at most `(4s̄ + 2(κ + 18)η)/r`. The kernel's corner at levels near `r` has normals spanning `α_n`,
+  but only where the horizontal part has this vanishing weight.
+
+```text
+N₀     = (4·s̄ + 2·(κ + 19)·η + r·θ̄)/r + √(5·η/r)
+N_pole = 3/2   if δ̄ > 0  (the true band wraps round a step's corner at levels near δ; §5.7's step term)
+N_pole = N₀    otherwise
+```
+
+The real groove records have steps, so their patches take `3/2`. The patches beside an LF9′ corner get
+`NormalBound = N_pole` (`fillet.go`). The face therefore has no proven tag, with two effects:
+
+- Analytic STEP writes it faceted (`export/step_analytic.go`).
+- DF8's concave-radius survey reads the band as undecided (Table DF), as it does for LF5′.
+
+**Seam and meridian excess.** At an LF9′ corner the true seam is the cut that §5.10.3.4's partition makes. It is the true band
+over the stated meridian ray from `ρ_p` outward, closed by the band over the circle `|x − C| = ρ_p` up to the true cap
+contour.
+
+- Along the stated meridian line, with direction `m` within `ε_m` of `n_P`, `d` is strictly decreasing for `ρ ≥ ρ_p`.
+  Its derivative is `ν·m` for the nearest point's normal `ν`. That is about `−1` for `P` feet, arc feet and the kink
+  at `S`. An `N` foot gives about `−cos α_n`. A vertex `v` near `E`, about `r` from `C`, gives
+  `(ρ − (v−C)·m)/|x − v|`. Either can be nearest only for `ρ ≤ 2η/(1 − cos α_n)`, since its distance exceeds `P`'s by
+  `ρ(1 − cos α_n)` less the gap terms. When the derivative could be positive, `cos α_n < 23η/r`, and that range is
+  below `3η < ρ_p`. A8's `cos α_n ≤ √3/2` keeps the step segment at `E` from being nearest on the line at all: its
+  normal strip needs `(x−C)·n_N ≥ r − η`.
+- So that part of the seam is a graph over `q = r − d ∈ [q_p, r]`, with `|q_p − ρ_p| ≤ η` and `dρ/dq ≥ 1`, since `d` is
+  1-Lipschitz. `√(ρ′² + Z′²) ≤ (ρ′ − 1) + √(1 + Z′²)` gives a length between `(π/2)·r − 1.01·(ρ_p + η)` and
+  `(π/2)·r + 2η`. The stated meridian is the exact quarter circle `Z(q) = √(r² − q²)`.
+- The part over the circle `|x − C| = ρ_p` runs from the stated ray toward `e_P`, to where `d = r`. Write
+  `x(θ) = C + ρ_p·u(θ)` with `u(θ) = cos θ·n_P + sin θ·e_P`, starting at `θ₀` with `|θ₀| ≤ ε_m`. Here `e_P` is the
+  direction of `K`'s `P` edge at `C`, so `n_N = cos α_n·n_P − sin α_n·e_P`. Let `J = [π/3, π/2 + 0.1]`. Every
+  estimate below uses `ρ_p ≥ 17η`, A6's `8s̄ ≤ ρ_p`, and `ρ_p²/ρ_K ≤ η/100`, which the gates' `η ≤ r·2⁻³⁷` give.
+  - **Distance to `P`'s carrier.** For a straight `P` it is `d_P(θ) = r + g_P − ρ_p·cos θ`. For a circular `P`,
+    `C − O = ρ_K·n_P` and `d_P(θ) = ρ_O − |C − O + ρ_p·u(θ)| = r + g_P − ρ_p·cos θ − q(θ)` with `|q| ≤ ρ_p²/ρ_K`.
+  - **The foot is inside `P`'s finite piece on `J`.** Moving along the circle by `θ` moves the foot back along `P`,
+    away from `S`, by `ρ_p·sin θ` (straight) or `ρ_O·atan(ρ_p sin θ/(ρ_K + ρ_p cos θ)) ≥ 0.8·ρ_p·sin θ` (circular).
+    On `J` that is at least `0.69·ρ_p`, more than `s̄ ≤ ρ_p/8`, the most `C`'s own foot can overrun `S`. `P` runs on
+    past `ρ_w` (A9), so the foot is an interior point of `P`, and `dist(x, P) = d_P`.
+  - **No other piece of `γ` is nearer on `J`.** For `N`, straight or circular, the distance to its carrier is at least
+    `r + g_N − ρ_p·cos(θ + α_n) − ρ_p²/ρ_K`, and the finite piece is no nearer than its carrier. The difference from
+    `d_P` is at least `ρ_p·(cos θ − cos(θ + α_n)) − 2η − 2ρ_p²/ρ_K = 2ρ_p·sin(θ + α_n/2)·sin(α_n/2) − 2.02η`. With
+    `α_n ∈ [30°, 120°]` (A8) and `θ ∈ J`, `θ + α_n/2 ∈ [75°, 156°]`, so the product is at least
+    `2·sin 156°·sin 15° ≥ 0.21`, and the difference is at least `0.21·ρ_p − 2.02η > 1.5η`. The arc's step at `E` runs
+    along `C + ρ·n_N` (up to `ω_E ≤ s̄/r`) with `ρ ≥ r − η`, and meets the same estimate. The arc's directions from
+    `C` span `θ ∈ [−α_n − ω, ω]`, which misses `J`, so its nearest point to `x` is its end in the nearer direction,
+    which is `S`. `S` lies on `P`, so `dist(x, arc) = |x − S| ≥ d_P`. The kinks are `S ∈ P` and `E ∈ N`. Every other
+    wall is past `ρ_w`. So `d = d_P` on `J`.
+  - **`d` is strictly increasing on `J`.** Per unit length along the circle, `d_P` changes at rate `sin θ` (straight)
+    or `ρ_K·sin θ/|C − O + ρ_p·u(θ)| ≥ sin θ·ρ_K/(ρ_K + ρ_p)` (circular). Both are at least `0.86` on `J`.
+  - **The cap hit lies in `J` and is the first one.** At `θ = π/2 − 0.1`, `d ≤ r + η + ρ_p²/ρ_K − ρ_p·sin 0.1 < r`,
+    because `0.099·ρ_p > 1.01η`. At `θ = π/2 + 0.1`, `d ≥ r − η + 0.099·ρ_p − ρ_p²/ρ_K > r`. Before `J`, on
+    `[θ₀, π/3]`, `d ≤ |x − S| ≤ r + g_P − ρ_p·cos θ + s̄ + ρ_p²/r ≤ r + η − ρ_p/2 + ρ_p/8 + η/100 < r`. So `d < r` from
+    `θ₀` up to the one crossing, which lies within `0.1` of `π/2`, and the seam meets the cap contour once.
+  - **Length.** The plan arc from `θ₀` to the crossing is at most `(π/2 + 0.1 + ε_m)·ρ_p ≤ 1.7·ρ_p`. Along it the depth
+    `q = r − d` stays in `[0, ρ_p + η]`, and `d` is 1-Lipschitz, so the height `H = √(r² − q²)` changes at rate at most
+    `q/√(r² − q²) ≤ 2(ρ_p + η)/r` per unit of plan length. That bounds the total vertical travel, not only the range,
+    whether or not `d` is monotone before `J`. The part is at most `1.7·ρ_p·(1 + 4(ρ_p + η)/r) ≤ 3ρ_p` long.
+- **The leaving side's circle part** runs from the stated ray `m_N` toward `e_N`, with `θ` measured from `n_N`. The
+  `N` foot, the comparison with `P` and the rates are the mirror of the bullets above. The arc's end differs. The arc
+  ends at `Q = C + ρ_A·v_E` and steps radially to `E = C + ρ_E·v_E` on `N`, and A7 allows `ρ_E > ρ_A` (corner 1 of the
+  groove has `ρ_E − ρ_A ≈ 8.4e-16`). On `J`, the nearest point of the arc and the step is the step point of smaller
+  radius, `Q` or `E`: along the ray `|x − (C + ρ·v_E)|` grows with `ρ` for `ρ > ρ_p`, and the arc's nearest point is
+  its end in the nearer direction. So `d = min(d_N, d_Q)` on `J`, with `d_Q = |x − Q|` when `ρ_A < ρ_E`, and `d = d_N`
+  otherwise (then the nearer point is `E ∈ N`).
+  - `d_Q` changes at rate `ρ_A·sin(θ − ω_E)/|x − Q| ≥ 0.85` on `J`, with `ω_E ≤ s̄/r` the angle between `v_E` and `n_N`.
+    `d_N` is strictly increasing as on the arriving side. The smaller of two strictly increasing functions is strictly
+    increasing, so `d` is.
+  - At `θ = π/2 − 0.1`, `d ≤ d_N < r` as on the arriving side. At `θ = π/2 + 0.1`, `d_N > r` as there, and
+    `d_Q ≥ ρ_A − ρ_p·cos(θ − ω_E) ≥ r − η + 0.099·ρ_p − ρ_p·ω_E > r`. Before `J`, `d ≤ |x − E|`, and the arriving
+    side's estimate with `E` for `S` gives `d < r`. So the leaving side's circle part also meets the cap contour
+    once, inside `J`.
+  - On the groove's corner 1 the step is `0.27η`, and `d_Q` is the active distance on part of `J`. Both estimates
+    hold with the margin of the arriving side.
+
+  On the groove's corners `α_n = 74.3°`, so the product is `0.89` against the `0.21` used above. The margin in the
+  crossing estimate is `2.6e-15` mm on `ρ_p = 5.7e-14` mm (`gates2.py` values).
+
+```text
+X_pole = 3·ρ_p + 2·η
+```
+
+Every meridian at the corner widens its `LengthBound` by `X_pole` (`meridianBound`, `fillet.go`). The cut
+lies in the stated meridian plane, so a circular neighbour adds no lateral variation. Its stated plane's rounding
+`ε_m` is inside `η` through `e_M`.
+
+###### 5.10.3.7 The circular neighbour: sphere against the torus along the meridian
+
+In the exact case `|C−O| = ρ_O − r`, the corner centre `C` lies on the LF2 torus's tube-centre circle, radius `ρ_O − r`
+about `O` at `sideZ`. In the radial plane through `O` and `C`, the torus's tube section is the circle of radius `r` about
+`(C, sideZ)`, which is a great circle of `Sphere{(C, sideZ), r}`. The torus and the sphere therefore share that quarter
+meridian, from the pole `(C, L_F)` to the side point at `sideZ`, and their normals agree along it. The join is G1 along
+the meridian, exactly like LF9's join with a straight neighbour's cylinder (Part V §1).
+
+The meridian edge is built the same way. `fillet.go` makes an `Arc3` with centre `(C, sideZ)`, radius `r`, and
+axis equal to the cross product of the foot normal and up when no straight walk is given. That axis is normal to the
+radial plane through `O` and `C` to within `ε_m`, which `e_M` charges.
+
+In the near case, the stated torus sits `ε` from the true one along its whole length (§5.10.3.2), and the sphere and torus tags
+differ along the meridian by at most `|g| + ε + r·ε_m²`. All of these are inside `η`. The reach of §5.10.3.3 compares each stated
+patch with the true band directly, so the seam needs no separate test, and nothing is admitted by a residual.
+
+##### 5.10.4 Code
+
+`filletband.PoleRead` (`internal/filletband/pole.go`) reads gates A1 and
+A3–A9 in exact arithmetic and returns `PoleTerms`: `η`, `κ`, the window
+`ρ_w`, `σ_pole`, `L_pole`, `ΔA_pole`, `N_pole` and `X_pole`.
+`filletband.OffsetJoins` admits the arc as collapsed, `CornerClass` gives
+both corners the class `Pole`, and `ReadLoop` stores the terms at both
+corners in `Loop.Pole`. `LocalReach`, `LevelLength`, `MeridianExcess` and
+`NormalTurn` add them, `circularPiece` reads `R = r`, and `MassOf` adds
+`PoleMassAllowance`. `filletband.WalkTangent` is the axis the brep meridian
+builds and the one `e_M` reads. The brep band build refuses A2's pocket floor
+(`σ = +1`) and reads A9 against the face's other loops
+(`filletband.PoleWindowClear`). The cap-blend mesh gives the arc no cap
+segment and bounds its cap stations against `C`
+(`filletband.PoleStationCentre`); the true contour's distance from `C` is the
+reach above. Partial bands (SL2), loop networks (LB7) and the shell bore's
+pocket floor keep the exact LF9 test.
+
 ### 6. Table SF — refusals and gate order
 
 Modify §1's test picks every sentinel.
 
 | SF | Call | Exists? | Sentinel |
 |---|---|---|---|
-| **SF1** | a corner whose exact turn disagrees with the offset contour's join; an LF8 corner whose offset locus folds or cannot be bounded; a G1-read join outside LF5′ in either reading (a turn past `sin²θ ≤ 2⁻⁶⁴`, a moved circle within its reach, a wall not proven to survive, a wall whose other end is LF8 or LF6); a sharp convex corner beside an off-radius arc; a reflex corner whose turn changes sign on restatement; a radial step of a quarter of `r + rDelta` or more; an off-radius arc `capband.OffRadiusShift` does not bound or that shares its walk (§5.5–§5.6) | no regular miter can be proved | `ErrUnsupported`, naming the corner and the rule's reason |
+| **SF1** | a corner whose exact turn disagrees with the offset contour's join; an LF8 corner whose offset locus folds or cannot be bounded; a G1-read join outside LF5′ in either reading (a turn past `sin²θ ≤ 2⁻⁶⁴`, a moved circle within its reach, a wall not proven to survive, a wall whose other end is LF8 or LF6); a sharp convex corner beside an off-radius arc; a reflex corner whose turn changes sign on restatement; a radial step of a quarter of `r + rDelta` or more; an off-radius arc `capband.OffRadiusShift` does not bound or that shares its walk (§5.5–§5.6); an LF9′ arc (§5.10) beside a circular wall, with a kinked or misplaced neighbour, sweeping more than 120°, with its neighbours turning outside 30° to 120°, with another wall or loop in its window, or on a pocket floor | no regular miter can be proved | `ErrUnsupported`, naming the corner and the rule's reason |
 | **SF2** | `Face.NormalAt` at an LF6 apex vertex, which lies on the horn torus's own axis | the point exists; the surface normal there does not | `ErrDegenerate` (the survey samples interior points only) |
 
 Everything else is an existing row: SL1 (a partial loop outside the
@@ -6531,8 +7140,10 @@ one sphere octant.
 
 The radius comparison first checks the held `float64` readings, then checks
 in rational arithmetic that both pinned endpoint-to-centre distances squared
-equal `r²`. It does not turn a near-equal arc into a sphere. Making a
-sphere from a different radius would leave a gap along the existing side arc.
+equal `r²`. A near-equal arc on a complete cap loop is LF9′ (Part L §5.10):
+its recorded ends lie within `r·2⁻⁴⁰` of radius `r`, so the record cannot hold
+the exact corner. LF9′ builds the same sphere and charges the gap it leaves as
+the corner's pole terms. It never makes a sphere of a radius other than `r`.
 
 An LF9 walk must be open, inward, and exactly tangent (G1) to a straight
 walk on each side. Both offset joins use the recorded centre `C`; the
@@ -6543,6 +7154,7 @@ ordinary offsets still reject a dropped circular carrier.
 | Class | Loop walk or corner | Result |
 |---|---|---|
 | LF9 | inward open arc, both recorded endpoints exactly at `r`, straight G1 neighbours | sphere patch with one side arc and two meridians |
+| LF9′ | inward open arc on a complete cap loop, both recorded endpoints within `r·2⁻⁴⁰` of `r`, straight G1 neighbours, sweep at most 120° (Part L §5.10) | the same sphere patch, charged with the pole terms |
 | LF2 | inward arc, `R > r` with regular cap contour | torus patch |
 | LF3 | outward arc | torus patch with major radius `R+r` |
 | LF4 | sharp convex corner between two selected loop lines | two cylinders meet along an ellipse |
@@ -6674,16 +7286,18 @@ loop-fillet terms.
 | a partial loop whose selected walls lie on both sides of the face | SL2, `ErrUnsupported` |
 | a single oblique prism cap edge outside the convex cutter admission, or a cutter whose boolean contact cannot be proved | route E's refusal or the boolean's `ErrUnsupported` |
 | an LF9 candidate with a circular neighbour or a non-G1 join | SF1, `ErrUnsupported` |
-| held radius `r` but either recorded endpoint has a different exact distance to the centre | `ErrUnsupported` |
-| recorded inward arc radius slightly above `r` but its residual is within `shellTol` | `ErrUnsupported`, naming the unequal radii |
-| inward arc radius below `r`, or another offset feature consumed | SX6, `ErrDegenerate` |
+| held radius `r` but either recorded endpoint has a different exact distance to the centre, on a pocket floor, partial band or loop network | `ErrUnsupported` |
+| an LF9′ candidate (Part L §5.10) outside its gates: beside a circular wall, sweeping more than 120°, another wall or loop in its window, or on a pocket floor | SF1, `ErrUnsupported` |
+| recorded inward arc radius above `r + r·2⁻⁴⁰` but its residual is within `shellTol` | `ErrUnsupported`, naming the unequal radii |
+| inward arc radius below `r − r·2⁻⁴⁰`, or another offset feature consumed | SX6, `ErrDegenerate` |
 | an exact-radius whole circle | existing LF7 path; it does not use LF9 |
 | mixed loop and single-edge `Chamfer` | existing SL1 refusal |
 
-A trapezoid with slanted sides demonstrates the near-equal refusal: one
-rewritten arc has a held radius a few rounding steps above the `1 mm` fillet
-radius, while another has an endpoint slightly off its exact radius-one
-circle. The record does not define exact spheres there.
+A trapezoid with slanted sides holds near-equal arcs: one rewritten arc has
+a held radius a few rounding steps above the `1 mm` fillet radius, while
+another has an endpoint slightly off its exact radius-one circle. Each is an
+LF9′ candidate when both recorded ends lie within `r·2⁻⁴⁰` of radius `r`, and
+the rows above say which candidates refuse.
 
 ### 5. Integration fixtures
 
@@ -6715,8 +7329,9 @@ The volume column is the hand derivation for each row. Tests assert the volume o
 `32400 − 53·0.75` (`apitest/modify_options_test.go`). The other volume figures (`15264 + 544π/3`, `15840 + 40π`,
 `15153 − 297π/8`, `14848 + 308π/3`, `14416 + 207π` and the trapezoid quarter-cylinder rows) are derived values that no
 test asserts. The tests also assert closed topology, bounded volume readings, patch kinds, and the cap mesh for the
-radius-equality cases. The near-equal trapezoid case of section 4 asserts a typed refusal and leaves the receiver
-live.
+radius-equality cases. `apitest/brep_loop_fillet_pole_test.go` builds the 10×6 rounded rectangle turned by 30°, cap
+loop `r = 0.5`, as four LF9′ spheres with volume `288 + 71π/24`, and pins the LF9′ refusals: `r = 0.51`, a hole inside
+a corner's window, and the same outline as a pocket floor.
 
 ### 6. Loop networks
 

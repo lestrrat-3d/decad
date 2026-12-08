@@ -38,22 +38,59 @@ func SphereWalk(w survey2d.SideWalk, r float64) bool {
 	return true
 }
 
+// Collapsed reports whether walk i of the loop collapses to a pole at fillet
+// radius r: an exact LF9 sphere (SphereWalk) or an LF9′ arc PoleRead admits
+// (agent-docs/modify-design.md Part L §5.10). Every reading that drops a
+// collapsed walk from the cap contour asks this, so they all agree.
+func Collapsed(walks []survey2d.SideWalk, i int, r float64) bool {
+	if SphereWalk(walks[i], r) {
+		return true
+	}
+	_, ok, why := PoleRead(walks, i, r)
+	return ok && why == ""
+}
+
+// PoleWalk reports whether walk i is an admitted LF9′ arc, collapsed but not
+// an exact sphere. The exact-only readings (pocket floors, partial bands)
+// refuse it.
+func PoleWalk(walks []survey2d.SideWalk, i int, r float64) bool {
+	return !SphereWalk(walks[i], r) && Collapsed(walks, i, r)
+}
+
+// PoleExactOnlyWhy is SF1's reason where an exact-only reading meets an
+// LF9′ arc.
+const PoleExactOnlyWhy = `an LF9′ arc whose recorded ends sit a rounding off the fillet radius, which this reading builds only for an exact sphere`
+
 // OffsetJoins reads an inward circular walk whose radius equals the fillet
-// radius as a pole. Its neighbours must be straight and exactly G1; the
-// ordinary offset's computed feet are replaced by the recorded centre. Every
-// other G1 or connector-arc foot is held exactly where the recorded data
-// denotes a float64 point (exactFeet).
+// radius as a pole: an exact LF9 sphere, or an LF9′ arc within PoleRead's
+// gates when rDelta is zero. Its neighbours must be straight and exactly G1;
+// the ordinary offset's computed feet are replaced by the recorded centre.
+// Every other G1 or connector-arc foot is held exactly where the recorded
+// data denotes a float64 point (exactFeet).
 func OffsetJoins(budget *proofbound.WorkBudget, walks []survey2d.SideWalk, r, rDelta, tol float64) ([]offset2d.Join, error) {
 	n := len(walks)
 	if n == 0 {
 		return nil, fmt.Errorf(`%w: a loop fillet holds no walks`, decaderr.ErrDegenerate)
 	}
 	collapsed := make([]bool, n)
+	var poles []PoleTerms
 	for i, w := range walks {
 		if err := survey2d.WallBudgetStep(budget); err != nil {
 			return nil, err
 		}
 		if !w.IsCircular() {
+			continue
+		}
+		if PoleCandidate(w, r) {
+			if rDelta != 0 {
+				return nil, fmt.Errorf(`%w: an LF9′ arc collapses over a radius span (loop-fillet SF1)`, decaderr.ErrUnsupported)
+			}
+			terms, _, why := PoleRead(walks, i, r)
+			if why != "" {
+				return nil, fmt.Errorf(`%w: %s (loop-fillet SF1)`, decaderr.ErrUnsupported, why)
+			}
+			poles = append(poles, terms)
+			collapsed[i] = true
 			continue
 		}
 		if SphereWalk(w, r) {
@@ -72,6 +109,9 @@ func OffsetJoins(budget *proofbound.WorkBudget, walks []survey2d.SideWalk, r, rD
 		if _, err := capband.BandRadius(w, r, tol); err != nil {
 			return nil, err
 		}
+	}
+	if !polesApart(poles) {
+		return nil, fmt.Errorf(`%w: %s (loop-fillet SF1)`, decaderr.ErrUnsupported, poleWindowWhy)
 	}
 	joins, err := offset2d.SectionJoinsBudget(budget, walks, 1, r, tol)
 	if err != nil {
@@ -122,7 +162,7 @@ func OffsetLoop(budget *proofbound.WorkBudget, walks []survey2d.SideWalk, joins 
 		if joins[(i+1)%n].Arc {
 			end = joins[(i+1)%n].PA
 		}
-		if SphereWalk(w, r) {
+		if Collapsed(walks, i, r) {
 			continue
 		}
 		if offset2d.WalkConsumed(w, start, end, tol) {
@@ -174,6 +214,12 @@ func CornerClass(loop sectionrecord.LoopRecord, walks []survey2d.SideWalk, fw []
 	r, rDelta float64) (CornerRead, error) {
 	n := len(walks)
 	prev, cur := walks[(k+n-1)%n], walks[k]
+	if PoleWalk(walks, (k+n-1)%n, r) || PoleWalk(walks, k, r) {
+		// Both corners of an LF9′ arc are built as LF9's, on the pole; the
+		// arc's distance from an exact LF9 corner is charged by its pole
+		// terms (§5.10), not by a near-tangent reading.
+		return CornerRead{Class: Pole}, nil
+	}
 	turn, err := Turn(fw[(k+n-1)%n], fw[k])
 	if err != nil {
 		return CornerRead{}, err
