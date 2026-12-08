@@ -301,12 +301,20 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
 - For a triangle–triangle slot pair that survives box pruning, in both `SurfaceFartherThan` (threshold = `limit`,
   exact) and `SurfaceDistance` (threshold = the exact `best.distance`, only once `best` exists; never the float
   `bestUpper`, which can be +Inf): axes = the two float normals `n_A = (b−a)×(c−a)` and `n_B`, the nine float edge
-  crosses `e_i × f_j`, then the six float in-plane edge normals `n_A × e_i` and `n_B × f_j`. Skip an axis that is
+  crosses `e_i × f_j`, the six float in-plane edge normals `n_A × e_i` and `n_B × f_j`, then the witness axis
+  `p_A − p_B` from `witnessAxis` (`surface_witness.go`). Skip an axis that is
   zero or has a nonfinite component (`proof.DyVec` panics on a nonfinite float; edge crosses overflow at coordinates
   near 1e154 and above).
 - The in-plane edge normals separate parallel triangles that lie side by side with overlapping boxes. Every edge
   cross of such a pair lies along the shared normal, so without them each pair falls through to an exact
-  `simplexPairNearest`. They come last, so a pair an earlier axis proves pays nothing for them.
+  `simplexPairNearest`. They come after the normals and edge crosses, so a pair an earlier axis proves pays nothing
+  for them.
+- The witness axis joins float nearest points `p_A` and `p_B` of the pair, the closest of the six corner-to-triangle
+  and nine edge-to-edge float nearest pairs. A pair whose nearest points are corner to corner or corner to edge has no
+  other axis along its nearest direction, so near the threshold it would fall through to an exact
+  `simplexPairNearest`; the witness axis projects its distance to rounding. Its float search costs more than one
+  projection, so it runs only after every other axis fails the float pass. Its rounding and degenerate cases can only
+  weaken the filter: any finite nonzero axis is sound, and a zero or nonfinite one is skipped.
 - For axis `n` (float components read exactly with `proof.DyVec`), project the six float corners (read with
   `proof.DyVec`) exactly with `proof.DyMul` and `proof.DyAdd`; `gap = max(minB − maxA, minA − maxB)` with
   `proof.DySubScalar` and `proof.DyCmp`. Skip the pair when `gap > 0` and `gap² > threshold · (n·n)`, compared

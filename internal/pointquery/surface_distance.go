@@ -226,7 +226,7 @@ func surfaceAxisCompareUp(av, bv []r3.Vec, a, b simplex, threshold *big.Rat, thr
 	ea := [3]r3.Vec{va[1].Sub(va[0]), va[2].Sub(va[1]), va[0].Sub(va[2])}
 	eb := [3]r3.Vec{vb[1].Sub(vb[0]), vb[2].Sub(vb[1]), vb[0].Sub(vb[2])}
 	na, nb := ea[0].Cross(ea[1]), eb[0].Cross(eb[1])
-	axes := [17]r3.Vec{na, nb}
+	axes := [18]r3.Vec{na, nb}
 	for i := range 3 {
 		for j := range 3 {
 			axes[2+3*i+j] = ea[i].Cross(eb[j])
@@ -236,10 +236,17 @@ func surfaceAxisCompareUp(av, bv []r3.Vec, a, b simplex, threshold *big.Rat, thr
 		axes[11+i] = na.Cross(ea[i])
 		axes[14+i] = nb.Cross(eb[i])
 	}
-	for _, axis := range axes {
+	for _, axis := range axes[:17] {
 		if axisFloatSeparates(&va, &vb, axis, thresholdUp) {
 			return 1
 		}
+	}
+	// The last axis joins float nearest points of the pair. It is the true
+	// nearest direction to rounding, so it separates pairs whose nearest
+	// points are vertex to vertex or vertex to edge, which no other axis does.
+	axes[17] = witnessAxis(&va, &vb)
+	if axisFloatSeparates(&va, &vb, axes[17], thresholdUp) {
+		return 1
 	}
 	da, db := [3]proof.DyV3{}, [3]proof.DyV3{}
 	for i := range 3 {
