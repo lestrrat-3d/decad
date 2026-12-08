@@ -418,6 +418,51 @@ func (s Selection) PartialSelectedLoop() (Sel, []bool, bool) {
 	return Sel{}, nil, false
 }
 
+// PartialLoopGroups splits the selection by the one planar-face loop each
+// matched edge lies on, keeping the order in which the selection first
+// reaches each loop; each group holds original ordinals. It returns nil when
+// an edge matched no record edge or lies on no planar-face loop or on two,
+// when the selection reaches only one loop, or when a group is not a proper
+// subset of its loop (PartialSelectedLoop).
+func (s Selection) PartialLoopGroups() [][]int {
+	index := map[[2]int]int{}
+	var groups [][]int
+	for i := range s.Len() {
+		ei := s.Match(i)
+		if ei < 0 {
+			return nil
+		}
+		var fl [2]int
+		found := 0
+		for _, ui := range s.State.Topology.Edges[ei] {
+			u := s.State.Topology.Uses[ui]
+			if u.Part == brepgeom.LoopSeg && s.State.Payload.Faces[u.Face].Planar() {
+				fl = [2]int{u.Face, u.Loop}
+				found++
+			}
+		}
+		if found != 1 {
+			return nil
+		}
+		gi, ok := index[fl]
+		if !ok {
+			gi = len(groups)
+			index[fl] = gi
+			groups = append(groups, nil)
+		}
+		groups[gi] = append(groups[gi], s.Ordinals[i])
+	}
+	if len(groups) < 2 {
+		return nil
+	}
+	for _, g := range groups {
+		if _, _, ok := s.View(g).PartialSelectedLoop(); !ok {
+			return nil
+		}
+	}
+	return groups
+}
+
 // SplitResult separates complete loops from the original route E edge ordinals.
 type SplitResult struct {
 	Loops            []Sel

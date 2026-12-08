@@ -3,6 +3,7 @@ package partialband
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -39,8 +40,41 @@ type PartialBandLayout struct {
 	ArcCols  map[int][]int
 }
 
+// AppendCircularColumns appends count+1 columns for the open circular side
+// walk w over sideSeg and its concentric cap contour arc capView over capSeg:
+// each pairs a side sample and a cap sample at the same fraction of their
+// sweeps, each end the recorded walk's or segment's own end, with their
+// station bounds. It returns the columns and the larger of the two chords'
+// sagittas.
+func (p *PartialBandLayout) AppendCircularColumns(w survey2d.SideWalk, sideSeg, capSeg sectionrecord.CurveSegment,
+	capView survey2d.SegmentWalk, count int) ([]int, float64) {
+	sweep := math.Abs(w.Th1 - w.Th0)
+	sag := math.Max(tessellation.ChordSagitta(w.Radius, sweep, count), tessellation.ChordSagitta(capView.Radius, sweep, count))
+	cols := make([]int, count+1)
+	for j := range cols {
+		var side, capP sectionrecord.Point2
+		var sb, cb proofbound.WalkEndBound
+		switch j {
+		default:
+			side, capP = tessellation.CircularStation(w.SegmentWalk, j, count), tessellation.CircularStation(capView, j, count)
+			sb = stationbound.ChordStationBound(sideSeg, j, count, side.U, side.V)
+			cb = stationbound.ChordStationBound(capSeg, j, count, capP.U, capP.V)
+		case 0:
+			side, capP = sectionrecord.Point2{U: w.StartU, V: w.StartV}, sectionrecord.Point2{U: capView.StartU, V: capView.StartV}
+			sb, cb = boundarywalk.DenotedStartBound(sideSeg, w.SegmentWalk), boundarywalk.DenotedStartBound(capSeg, capView)
+		case count:
+			side, capP = sectionrecord.Point2{U: w.EndU, V: w.EndV}, sectionrecord.Point2{U: capView.EndU, V: capView.EndV}
+			sb, cb = boundarywalk.DenotedEndBound(sideSeg, w.SegmentWalk), boundarywalk.DenotedEndBound(capSeg, capView)
+		}
+		cols[j] = len(p.Columns)
+		p.Columns = append(p.Columns, PartialBandColumn{Side: side, Cap: capP, SideBound: sb, CapBound: cb})
+	}
+	return cols, sag
+}
+
 // PartialFilletLayout chords selected side walks and their cap connectors.
-// A selected sphere walk collapses to its pole on the cap contour.
+// A selected sphere walk collapses to its pole on the cap contour; a selected
+// LF2 walk pairs its side and cap arcs by AppendCircularColumns.
 func PartialFilletLayout(walks []survey2d.SideWalk, orig, contour []sectionrecord.CurveSegment,
 	selected []bool, capWalk, capArc []int, setback, chord float64, work *freeform.FreeformWork,
 ) (*PartialBandLayout, error) {
@@ -100,6 +134,20 @@ func PartialFilletLayout(walks []survey2d.SideWalk, orig, contour []sectionrecor
 		capView, err := boundarywalk.WalkOf(contour[capWalk[i]], work)
 		if err != nil {
 			return nil, err
+		}
+		if side.IsCircular() && capView.IsCircular() && !side.Closed && !capView.Closed {
+			// An LF2 walk: the side walk's own chord count, which the swept wall
+			// beside it chords at too, and the concentric cap arc's samples,
+			// which F's contour takes (ArcCols).
+			count, _, err := tessellation.ChordCount(side.SegmentWalk, chord, tessellation.ChordWalkMin(side.SegmentWalk))
+			if err != nil {
+				return nil, err
+			}
+			cols, sag := partial.AppendCircularColumns(side, orig[i], contour[capWalk[i]], capView, count)
+			partial.ArcCols[capWalk[i]] = cols
+			walkCols[i] = [2]int{cols[0], cols[count]}
+			partial.Walks = append(partial.Walks, PartialBandWalk{Index: i, Cols: cols, Sag: sag})
+			continue
 		}
 		if !side.IsLine() || !capView.IsLine() {
 			return nil, fmt.Errorf(`%w: a selected partial fillet walk is curved`, decaderr.ErrUnsupported)

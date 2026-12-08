@@ -464,28 +464,11 @@ func (net *network) circularColumns(bp breprecord.Payload, btopo *breprecord.Top
 		}
 	}
 	sweep := math.Abs(w.Th1 - w.Th0)
-	sag := math.Max(tessellation.ChordSagitta(w.Radius, sweep, count), tessellation.ChordSagitta(capView.Radius, sweep, count))
-	cols := make([]int, count+1)
+	cols, sag := layout.AppendCircularColumns(w, sideSeg, capSeg, capView, count)
 	sidePts := make([]sectionrecord.Point2, count+1)
 	sideBounds := make([]proofbound.WalkEndBound, count+1)
-	for j := range cols {
-		var side, capP sectionrecord.Point2
-		var sb, cb proofbound.WalkEndBound
-		switch j {
-		default:
-			side, capP = tessellation.CircularStation(w.SegmentWalk, j, count), tessellation.CircularStation(capView, j, count)
-			sb = stationbound.ChordStationBound(sideSeg, j, count, side.U, side.V)
-			cb = stationbound.ChordStationBound(capSeg, j, count, capP.U, capP.V)
-		case 0:
-			side, capP = sectionrecord.Point2{U: w.StartU, V: w.StartV}, sectionrecord.Point2{U: capView.StartU, V: capView.StartV}
-			sb, cb = boundarywalk.DenotedStartBound(sideSeg, w.SegmentWalk), boundarywalk.DenotedStartBound(capSeg, capView)
-		case count:
-			side, capP = sectionrecord.Point2{U: w.EndU, V: w.EndV}, sectionrecord.Point2{U: capView.EndU, V: capView.EndV}
-			sb, cb = boundarywalk.DenotedEndBound(sideSeg, w.SegmentWalk), boundarywalk.DenotedEndBound(capSeg, capView)
-		}
-		cols[j] = len(layout.Columns)
-		layout.Columns = append(layout.Columns, partialband.PartialBandColumn{Side: side, Cap: capP, SideBound: sb, CapBound: cb})
-		sidePts[j], sideBounds[j] = side, sb
+	for j, c := range cols {
+		sidePts[j], sideBounds[j] = layout.Columns[c].Side, layout.Columns[c].SideBound
 	}
 	if share >= 0 {
 		net.sideShares = append(net.sideShares, sideShare{cols: cols, band: share, col: terminal})

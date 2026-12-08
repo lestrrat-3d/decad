@@ -4160,8 +4160,8 @@ tessellates at 0.1 mm with `VerifyAll` and reports Sound under default
 
 | SL | Call | Exists? | Sentinel |
 |---|---|---|---|
-| **SL1** | a partial loop outside one admissible straight-edge fillet chain, §4.3a's one or two inner-root or two outer-edge chamfer, or §4.3b's box all-edge chamfer; two loops sharing an edge for a `Chamfer`, or mixed with single edges or a partial chain; loops whose walls do not restate (Part V §6); or, for a `Chamfer`, any loops mixed with single edges | yes | `ErrUnsupported` |
-| **SL2** | an adjacent face outside LB3/LB4/LB6: a curved or oblique neighbour, a split side line, a neighbour whose own loop continues past the vertex on a curve, walls on both sides of `F` | yes | `ErrUnsupported` |
+| **SL1** | a partial loop outside the admissible fillet chains of Part V §2, one per planar loop, §4.3a's one or two inner-root or two outer-edge chamfer, or §4.3b's box all-edge chamfer; two loops sharing an edge for a `Chamfer`, or mixed with single edges or a partial chain; loops whose walls do not restate (Part V §6); or, for a `Chamfer`, any loops mixed with single edges | yes | `ErrUnsupported` |
+| **SL2** | an adjacent face outside LB3/LB4/LB6: a curved or oblique neighbour, a split side line, a neighbour whose own loop continues past the vertex on a curve, walls on both sides of `F`; a selected circular walk of a partial fillet chain outside LF2, or an earlier band's terminal the end-face rewrite moves (Part V §2) | yes | `ErrUnsupported` |
 | **SL3** | retired: a `Fillet` of complete loops builds through Part L's fillet arm or refuses with that document's Table SF | — | — |
 | **SL4** | an asymmetric route L reference with no unambiguous record-face identity | yes | reach SX16 |
 | **SL5** | a loop network outside LB7: a band that fills, a curved or blended shared edge, two shared edges between one face pair, a sphere vertex of valence other than three, non-orthogonal, non-convex, or with a charged or non-miter corner, a loop that coalesces two recorded walks, or a role assignment that does not close (Part V §6) | yes | `ErrUnsupported` |
@@ -7214,6 +7214,32 @@ The selected wall ends at the band's side level. The unselected wall keeps
 its original reach and replaces its corner with that terminal arc. A chain
 with only one walk is route E's existing single-edge case.
 
+A selected circular walk inside a chain is LF2 when it is an open,
+counter-clockwise (inward) arc of radius `R > r` between two selected
+straight walks, both joins exactly G1 (LF5), on a band that removes
+material. Its patch is a `Torus` about the walk's recorded centre at the
+side level, axis the face normal, major radius `R − r` and minor radius `r`,
+between the side arc, the concentric cap-contour arc and the two LF5
+meridians. Each meridian's plane is normal to the straight walk beside it,
+which is the arc's tangent there. The partial layout chords the side arc at
+the swept wall's own chord count and pairs each side station with the cap
+arc's station at the same fraction, so the wall, the band and the cap face
+share samples. Every other selected circular walk refuses SL2: an outward
+(LF3) arc, a band that rises, a circular neighbour, a non-G1 join, or a
+chain that ends at the arc. An offset that consumes the arc keeps SX6.
+
+A selection on several planar loops, each part of exactly one loop and a
+proper subset of it, builds one band per loop in the order the selection
+first reaches them. Each later band matches the public edges again on the
+record the earlier band produced; a group that no longer reads as a partial
+loop there refuses SL1. A band whose end-face rewrite inserts connector arcs
+into a loop that holds an earlier band's terminals renumbers those
+terminals: `offset2d.RewriteLoop` writes corner `c`'s connector right after
+the walk ending at `c`, so old segment `s` moves past each connector at
+corners `1` to `s`. A reject-only check then requires the segment at the new
+index to equal the old one bit for bit, and a loop whose segments are not
+its walks refuses SL2 rather than guessing.
+
 A single cap edge of a strictly convex, straight-sided prism has a second
 path when the edge or either terminal wall is oblique. A quarter-cylinder
 cutter extends beyond both cap and side planes, then the mesh boolean trims
@@ -7305,6 +7331,9 @@ loop-fillet terms.
 | an earlier band terminal outside class (bt) (§7) | SL6, `ErrUnsupported` |
 | selected straight edges sharing a vertex with no common planar-face loop after straight-wall restatement | SL1 or SB5, `ErrUnsupported` |
 | a partial loop whose selected walls lie on both sides of the face | SL2, `ErrUnsupported` |
+| a selected circular walk outside LF2 (§2): outward, on a rising band, beside a circular or unselected walk, or at a non-G1 join | SL2, `ErrUnsupported` |
+| an earlier band's terminal whose end-face segment the later band's rewrite does not keep at its renumbered index | SL2, `ErrUnsupported` |
+| a later loop group that no longer reads as a partial loop on the earlier band's record | SL1, `ErrUnsupported` |
 | a single oblique prism cap edge outside the convex cutter admission, or a cutter whose boolean contact cannot be proved | route E's refusal or the boolean's `ErrUnsupported` |
 | an LF9 candidate with a circular neighbour or a non-G1 join | SF1, `ErrUnsupported` |
 | held radius `r` but either recorded endpoint has a different exact distance to the centre, on a pocket floor, partial band or loop network | `ErrUnsupported` |
@@ -7330,6 +7359,11 @@ the rows above say which candidates refuse.
 | 40×20×10 plate, 10×6×5 block flush with its side, three root edges, `r=1` | three cylinders, two horn tori; volume `8322 − 14π/3 − π²/4` |
 | same plate, block flush in its corner, two root edges, `r=1` | two cylinders, one horn torus; volume `8316 − 43π/12 − π²/8` |
 | pocket mouth, three of four edges, `r=1.5` | three cylinders, two horn tori, closed mesh |
+| 15-wide lug, sides 15.5 high under an R7.5 top arc, 10 deep, four cap edges with `TangentChain`, `r=1` | four cylinders, two tori (`6.5`, `1`); volume `2263 + 3401π/12 + 13π²/4` |
+| same lug, one cap's chain | two cylinders, one torus; volume `2294 + 847π/3 + 13π²/8` |
+| same lug on a 35×30×10 plate | union volume `12763 + 3401π/12 + 13π²/4` |
+| 40×20×10 block with an R5 plan corner, top chain from one seed with `TangentChain`, `r=2` | two cylinders, one torus (`3`, `2`); volume `7550 + 635π/6 + 3π²/2` |
+| 15×23×10 block, three-edge chains on both caps, in one call or two | six cylinders; volume `10004/3 + 57π/2` |
 | same box, top loop and 4 vertical edges | 4 spheres; volume `15264 + 544π/3` |
 | same box, top loop and 2 vertical edges | 2 spheres and 2 ellipse seams |
 | same box, one straight top edge | route E brep; volume `15840 + 40π` |
@@ -7345,7 +7379,8 @@ the rows above say which candidates refuse.
 
 The volume column is the hand derivation for each row. Tests assert the volume of the rows `14848 + 848π/3`
 (`apitest/brep_loop_fillet_test.go`), `47320/3 + 56π` (same file), `8322 − 14π/3 − π²/4` and `8316 − 43π/12 − π²/8`
-(`apitest/brep_partial_root_fillet_test.go`), `7920` (`apitest/chamfer_test.go`), `7880`
+(`apitest/brep_partial_root_fillet_test.go`), the lug, plan-corner and two-cap rows
+(`apitest/brep_partial_arc_chain_test.go`), `7920` (`apitest/chamfer_test.go`), `7880`
 (`apitest/modify_options_test.go`) and the two trapezoid wedge rows `32400 − 53/2` (`apitest/chamfer_test.go`) and
 `32400 − 53·0.75` (`apitest/modify_options_test.go`). The other volume figures (`15264 + 544π/3`, `15840 + 40π`,
 `15153 − 297π/8`, `14848 + 308π/3`, `14416 + 207π` and the trapezoid quarter-cylinder rows) are derived values that no
