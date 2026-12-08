@@ -25,9 +25,10 @@ func Points(points []r3.Vec) (float64, bool) {
 }
 
 // PointsContext reads a witness set with cancellation through ctx.
+// Large witness sets with bounded coordinates use spatial blocks on any CPU count.
 func PointsContext(ctx context.Context, points []r3.Vec) (float64, bool, error) {
-	if len(points) >= 512 && runtime.GOMAXPROCS(0) > 1 && parallelScanSafe(points) {
-		return pointsContextParallel(ctx, points)
+	if len(points) >= 512 && parallelScanSafe(points) {
+		return pointsContextSpatial(ctx, points)
 	}
 	// NewWorkBudget's StepN charges the scan's skipped blocks in one move per
 	// poll.
@@ -109,101 +110,110 @@ func parallelScanSafe(points []r3.Vec) bool {
 	return true
 }
 
-func pointsContextParallel(ctx context.Context, points []r3.Vec) (float64, bool, error) {
-	if err := ctx.Err(); err != nil {
-		return 0, false, err
-	}
+func pointsContextSpatial(ctx context.Context, points []r3.Vec) (float64, bool, error) {
 	workers := min(runtime.GOMAXPROCS(0), 4)
-	ordered, blocks := spatialPointBlocks(points)
-	if err := ctx.Err(); err != nil {
+	ordered, blocks, err := spatialPointBlocks(ctx, points)
+	if err != nil {
 		return 0, false, err
 	}
-	seed := extremePair(points)
-	maxima := make([]pairMaximum, workers)
-	var group sync.WaitGroup
-	group.Add(workers)
-	for worker := range workers {
-		go func() {
-			defer group.Done()
-			best := seed
-			skipSq := 0.0
-			if best.distance > 1e-100 && best.distance < 1e100 {
-				limit := best.distance * skipMargin
-				skipSq = limit * limit
-			}
-			work := 0
-			for ai := worker; ai < len(blocks); ai += workers {
-				a := blocks[ai]
-				for bi := ai; bi < len(blocks); bi++ {
-					b := blocks[bi]
-					work++
-					if work%proofbound.WorkPollInterval == 0 && ctx.Err() != nil {
-						return
-					}
-					// Each box encloses every point in its leaf. skipMargin
-					// keeps the floating upper bound above skipped pairs.
-					if skipSq > 0 && blockPairDistanceUpperSq(a.box, b.box) < skipSq {
-						count := (a.end - a.begin) * (b.end - b.begin)
-						if ai == bi {
-							count = (a.end - a.begin) * (a.end - a.begin - 1) / 2
-						}
-						work += count
-						if ctx.Err() != nil {
-							return
-						}
-						continue
-					}
-					for first := a.begin; first < a.end; first++ {
-						secondBegin := b.begin
-						if ai == bi {
-							secondBegin = first + 1
-						}
-						for second := secondBegin; second < b.end; second++ {
-							work++
-							if work%proofbound.WorkPollInterval == 0 && ctx.Err() != nil {
-								return
-							}
-							i, j := ordered[first].index, ordered[second].index
-							if i > j {
-								i, j = j, i
-							}
-							delta := points[i].Sub(points[j])
-							if skipSq > 0 && delta.X*delta.X+delta.Y*delta.Y+delta.Z*delta.Z < skipSq {
-								continue
-							}
-							distance := delta.Len()
-							candidate := pairMaximum{distance: distance, i: i, j: j}
-							if betterPair(candidate, best) {
-								best = candidate
-								if distance > 1e-100 && distance < 1e100 {
-									limit := distance * skipMargin
-									skipSq = limit * limit
-								} else {
-									skipSq = 0
-								}
-							}
-						}
-					}
-				}
-			}
-			maxima[worker] = best
-		}()
-	}
-	group.Wait()
-	if err := ctx.Err(); err != nil {
+	seed, err := extremePair(ctx, points)
+	if err != nil {
 		return 0, false, err
 	}
 	best := pairMaximum{}
-	for _, candidate := range maxima {
-		if betterPair(candidate, best) {
-			best = candidate
+	if workers == 1 {
+		best = scanSpatialBlocks(ctx, points, ordered, blocks, seed, 0, 1)
+	} else {
+		maxima := make([]pairMaximum, workers)
+		var group sync.WaitGroup
+		group.Add(workers)
+		for worker := range workers {
+			go func() {
+				defer group.Done()
+				maxima[worker] = scanSpatialBlocks(ctx, points, ordered, blocks, seed, worker, workers)
+			}()
 		}
+		group.Wait()
+		for _, candidate := range maxima {
+			if betterPair(candidate, best) {
+				best = candidate
+			}
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, false, err
 	}
 	if best.distance == 0 {
 		return 0, true, nil
 	}
 	d, ok := pairDistanceDown(points[best.i], points[best.j])
 	return d, ok, nil
+}
+
+// scanSpatialBlocks breaks distance ties by the original point indices.
+func scanSpatialBlocks(ctx context.Context, points []r3.Vec, ordered []spatialPoint, blocks []spatialBlock,
+	best pairMaximum, worker, workers int) pairMaximum {
+	skipSq := 0.0
+	if best.distance > 1e-100 && best.distance < 1e100 {
+		limit := best.distance * skipMargin
+		skipSq = limit * limit
+	}
+	work := 0
+	for ai := worker; ai < len(blocks); ai += workers {
+		a := blocks[ai]
+		for bi := ai; bi < len(blocks); bi++ {
+			b := blocks[bi]
+			work++
+			if work%proofbound.WorkPollInterval == 0 && ctx.Err() != nil {
+				return pairMaximum{}
+			}
+			// Each box encloses every point in its leaf. skipMargin
+			// keeps the floating upper bound above skipped pairs.
+			if skipSq > 0 && blockPairDistanceUpperSq(a.box, b.box) < skipSq {
+				count := (a.end - a.begin) * (b.end - b.begin)
+				if ai == bi {
+					count = (a.end - a.begin) * (a.end - a.begin - 1) / 2
+				}
+				work += count
+				if ctx.Err() != nil {
+					return pairMaximum{}
+				}
+				continue
+			}
+			for first := a.begin; first < a.end; first++ {
+				secondBegin := b.begin
+				if ai == bi {
+					secondBegin = first + 1
+				}
+				for second := secondBegin; second < b.end; second++ {
+					work++
+					if work%proofbound.WorkPollInterval == 0 && ctx.Err() != nil {
+						return pairMaximum{}
+					}
+					i, j := ordered[first].index, ordered[second].index
+					if i > j {
+						i, j = j, i
+					}
+					delta := points[i].Sub(points[j])
+					if skipSq > 0 && delta.X*delta.X+delta.Y*delta.Y+delta.Z*delta.Z < skipSq {
+						continue
+					}
+					distance := delta.Len()
+					candidate := pairMaximum{distance: distance, i: i, j: j}
+					if betterPair(candidate, best) {
+						best = candidate
+						if distance > 1e-100 && distance < 1e100 {
+							limit := distance * skipMargin
+							skipSq = limit * limit
+						} else {
+							skipSq = 0
+						}
+					}
+				}
+			}
+		}
+	}
+	return best
 }
 
 // PointsWithBudget selects a witness pair in float arithmetic, then publishes
