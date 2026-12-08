@@ -60,7 +60,7 @@ func chargeZones(zones []*zoneCharge, kept []KeptFacet) error {
 			return err
 		}
 		if len(band) > 0 {
-			if err := z.chargeBand(fr, kept, boxes, band); err != nil {
+			if err := z.chargeBand(fr, kept, boxes, planar, band); err != nil {
 				return err
 			}
 		}
@@ -125,29 +125,67 @@ func (p sidePiece) key() [2]string {
 	return [2]string{p.a, p.b}
 }
 
-// sidePieces splits side k of f at every vertex of verts that lies exactly inside it, in order from corner k.
-func sidePieces(f KeptFacet, k int, verts map[string]proof.Xpt) []sidePiece {
+// zoneVerts holds the corners of a zone's facets by key, each with the box of its rounded position, so a side reads
+// exactly only the vertices whose boxes meet its own.
+type zoneVerts struct {
+	at   map[string]proof.Xpt
+	list []zoneVert
+}
+
+type zoneVert struct {
+	key string
+	at  proof.Xpt
+	box [2]r3.Vec
+}
+
+func newZoneVerts() *zoneVerts { return &zoneVerts{at: map[string]proof.Xpt{}} }
+
+// add records corner key at the exact point at, once.
+func (vs *zoneVerts) add(key string, at proof.Xpt) {
+	if _, ok := vs.at[key]; ok {
+		return
+	}
+	vs.at[key] = at
+	vs.list = append(vs.list, zoneVert{key: key, at: at, box: roundedBox(at)})
+}
+
+// sidePieces splits side k of f at every vertex of verts that lies exactly inside it, in order from corner k. A vertex
+// inside the side lies in the side's exact box, so its rounded box meets the side's: only those vertices are read
+// exactly.
+func sidePieces(f KeptFacet, k int, verts *zoneVerts) []sidePiece {
 	a, b := f.V[k], f.V[(k+1)%3]
 	ka, kb := keyOfKept(f, k), keyOfKept(f, (k+1)%3)
-	pa, pb := xptRat(a), xptRat(b)
-	d := ratSub(pb, pa)
+	box := roundedBox(a, b)
+	// The side's direction d and each offset w = v − a stay homogeneous integers over positive weights, so v lies on
+	// the side's line when d × w is zero, and inside the side when 0 < d·w < d·d, with d·w = n/(d.W·w.W) and
+	// d·d = m/d.W²: then 0 < n and n·d.W < m·w.W.
+	var d proof.Xpt
+	var dd *big.Int
 	type onSide struct {
 		key string
 		at  proof.Xpt
 		t   *big.Rat
 	}
 	var inner []onSide
-	for key, v := range verts {
-		if key == ka || key == kb {
+	for _, zv := range verts.list {
+		key, v := zv.key, zv.at
+		if key == ka || key == kb || !boxesMeet(box, zv.box) {
 			continue
 		}
-		w := ratSub(xptRat(v), pa)
-		if !ratIsZero(ratCross(d, w)) {
+		if dd == nil {
+			d = proof.Xsub(b, a)
+			dd = proof.XdotNum(d, d)
+		}
+		w := proof.Xsub(v, a)
+		c := proof.XhpCross(proof.Xhp(d), proof.Xhp(w))
+		if c.X.Sign() != 0 || c.Y.Sign() != 0 || c.Z.Sign() != 0 {
 			continue
 		}
-		if t := ratDot(d, w); t.Sign() > 0 && t.Cmp(ratDot(d, d)) < 0 {
-			inner = append(inner, onSide{key, v, t})
+		n := proof.XdotNum(d, w)
+		if n.Sign() <= 0 || new(big.Int).Mul(n, d.W).Cmp(new(big.Int).Mul(dd, w.W)) >= 0 {
+			continue
 		}
+		inner = append(inner, onSide{key, v, new(big.Rat).SetFrac(n, new(big.Int).Mul(d.W, w.W))})
 	}
 	sort.Slice(inner, func(i, j int) bool { return inner[i].t.Cmp(inner[j].t) < 0 })
 	out := make([]sidePiece, 0, len(inner)+1)
@@ -160,10 +198,14 @@ func sidePieces(f KeptFacet, k int, verts map[string]proof.Xpt) []sidePiece {
 }
 
 // keptBox is the box of a kept facet's rounded corners, widened by zoneBoxSlack floats each way.
-func keptBox(f KeptFacet) [2]r3.Vec {
+func keptBox(f KeptFacet) [2]r3.Vec { return roundedBox(f.V[:]...) }
+
+// roundedBox is the box of the points' rounded positions, widened by zoneBoxSlack floats each way, so it holds the
+// exact points.
+func roundedBox(pts ...proof.Xpt) [2]r3.Vec {
 	inf := math.Inf(1)
 	lo, hi := r3.Vec{X: inf, Y: inf, Z: inf}, r3.Vec{X: -inf, Y: -inf, Z: -inf}
-	for _, p := range f.V {
+	for _, p := range pts {
 		v := p.Vec()
 		lo = r3.Vec{X: min(lo.X, v.X), Y: min(lo.Y, v.Y), Z: min(lo.Z, v.Z)}
 		hi = r3.Vec{X: max(hi.X, v.X), Y: max(hi.Y, v.Y), Z: max(hi.Z, v.Z)}

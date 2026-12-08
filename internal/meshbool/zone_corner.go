@@ -61,14 +61,14 @@ func (z *zoneCharge) chargeCorner(fr *cornerFrame, kept []KeptFacet, boxes [][2]
 	// lies inside the side of another splits that side, so two triangles meet along equal pieces. A piece no other
 	// planar triangle shares lies on the result face's outline.
 	var near []int
-	verts := map[string]proof.Xpt{}
+	verts := newZoneVerts()
 	for i := range kept {
 		if !boxesMeet(boxes[i], region) || !z.plane.holdsX(kept[i].V[:]...) {
 			continue
 		}
 		near = append(near, i)
 		for k := range 3 {
-			verts[keyOfKept(kept[i], k)] = kept[i].V[k]
+			verts.add(keyOfKept(kept[i], k), kept[i].V[k])
 		}
 	}
 	total := map[[2]string]int{}

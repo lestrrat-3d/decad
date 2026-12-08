@@ -3,6 +3,7 @@ package meshbool
 import (
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -56,8 +57,12 @@ type bandCert struct {
 	deep   *big.Rat
 	drift  float64
 	pieces []bandPiece
-	bound  float64
-	sign   [2]int
+	// kAtP and sideAtP hold, per face, the far ends of the charged sides at the held crossing: along K, and otherwise
+	// with what they run along.
+	kAtP    [2][]bandVertex
+	sideAtP [2][]sideAtP
+	bound   float64
+	sign    [2]int
 }
 
 // record is the cone record of facet i of face f's operand, or nil when it states none of the zone's circle f.
@@ -80,7 +85,7 @@ func (z *zoneCharge) record(f, i int) *topo.PlaneRim {
 }
 
 // chargeBand certifies and charges the band facets of one zone.
-func (z *zoneCharge) chargeBand(fr *cornerFrame, kept []KeptFacet, boxes [][2]r3.Vec, band []int) error {
+func (z *zoneCharge) chargeBand(fr *cornerFrame, kept []KeptFacet, boxes [][2]r3.Vec, planar, band []int) error {
 	bc := &bandCert{z: z, fr: fr, deep: new(big.Rat), sides: map[[2]string]int{}, rimAt: map[string]int{}, beta: map[string]float64{},
 		hmin: math.Inf(1)}
 	var recs [2]*topo.PlaneRim
@@ -102,13 +107,19 @@ func (z *zoneCharge) chargeBand(fr *cornerFrame, kept []KeptFacet, boxes [][2]r3
 		region = joinBoxes(region, boxes[i])
 	}
 	var near []int
-	verts := map[string]proof.Xpt{}
+	verts := newZoneVerts()
+	touching := map[string][]int{}
 	for i := range kept {
-		if boxesMeet(boxes[i], region) && !z.plane.holdsX(kept[i].V[:]...) {
+		if !boxesMeet(boxes[i], region) {
+			continue
+		}
+		for k := range 3 {
+			key := keyOfKept(kept[i], k)
+			verts.add(key, kept[i].V[k])
+			touching[key] = append(touching[key], i)
+		}
+		if !z.plane.holdsX(kept[i].V[:]...) {
 			near = append(near, i)
-			for k := range 3 {
-				verts[keyOfKept(kept[i], k)] = kept[i].V[k]
-			}
 		}
 	}
 	for _, i := range near {
@@ -130,6 +141,19 @@ func (z *zoneCharge) chargeBand(fr *cornerFrame, kept []KeptFacet, boxes [][2]r3
 			return err
 		}
 		charges[n] = delta
+	}
+	if err := bc.lensAtP(); err != nil {
+		return err
+	}
+	charged := map[int]bool{}
+	for _, i := range append(slices.Clone(planar), band...) {
+		charged[i] = true
+	}
+	for n, i := range band {
+		charges[n] = seamCharge(kept, i, charges[n], touching, charged)
+	}
+	for n, i := range band {
+		delta := charges[n]
 		piece := bandPiece{reach: delta, box: boxes[i]}
 		for k := range 3 {
 			piece.at[k] = xptRat(kept[i].V[k])
@@ -276,7 +300,7 @@ func (bc *bandCert) runRecord(f int) *topo.PlaneRim {
 
 // walkRim orders the rim vertices: the sides two band facets of different faces share run from the held crossing
 // through each rim vertex in turn, deeper each step.
-func (bc *bandCert) walkRim(verts map[string]proof.Xpt) error {
+func (bc *bandCert) walkRim(verts *zoneVerts) error {
 	adj := map[string][]string{}
 	for key, faces := range bc.sides {
 		if faces == 3 {
@@ -285,9 +309,9 @@ func (bc *bandCert) walkRim(verts map[string]proof.Xpt) error {
 		}
 	}
 	var xh string
-	for key, at := range verts {
-		if bc.z.atCrossing(at) {
-			xh = key
+	for _, v := range verts.list {
+		if bc.z.atCrossing(v.at) {
+			xh = v.key
 		}
 	}
 	if xh == "" {
@@ -309,7 +333,7 @@ func (bc *bandCert) walkRim(verts map[string]proof.Xpt) error {
 		if len(next) > 1 {
 			return bandRefusal(`has a rim that branches`)
 		}
-		d := ratDot(ratSub(xptRat(verts[next[0]]), bc.z.plane.o), n)
+		d := ratDot(ratSub(xptRat(verts.at[next[0]]), bc.z.plane.o), n)
 		if d.Cmp(depth) <= 0 {
 			return bandRefusal(`has a rim that does not go deeper from the crossing`)
 		}
@@ -367,7 +391,8 @@ func (bc *bandCert) vertex(f int, key string, at proof.Xpt) (bandVertex, error) 
 
 // rimWindow is the depth window of a rim vertex x of band f whose true point lies within beta of it: the depths τ in
 // [t − beta, t + beta] where γ(τ) may lie within beta of x, read on rimPieces pieces through
-// |γ(τ) − x|² = (τ − t)² + (r(τ) − ρ)² + 4·r(τ)·ρ·sin²((θ(τ) − θ)/2) in band f's cylinder coordinates.
+// |γ(τ) − x|² = (τ − t)² + (r(τ) − ρ)² + 4·r(τ)·ρ·sin²((θ(τ) − θ)/2) in band f's cylinder coordinates. The pieces are
+// found by halving: a span that lies farther than beta as a whole drops every piece inside it unread.
 func (bc *bandCert) rimWindow(f int, x [3]*big.Rat, beta float64) (*big.Rat, *big.Rat, error) {
 	rho, t, theta, ok := bc.cones[f].polar(pointIv(x))
 	if !ok {
@@ -381,32 +406,48 @@ func (bc *bandCert) rimWindow(f int, x [3]*big.Rat, beta float64) (*big.Rat, *bi
 	hi := new(big.Rat).Add(t.Hi, b)
 	b2 := rmul(rpt(b), rpt(b))
 	half := big.NewRat(1, 2)
-	step := new(big.Rat).Quo(new(big.Rat).Sub(hi, lo), big.NewRat(rimPieces, 1))
-	var wlo, whi *big.Rat
-	at := lo
-	for i := range rimPieces {
-		next := new(big.Rat).Add(at, step)
-		if i == rimPieces-1 {
-			next = hi
-		}
-		tau := proofbound.Interval(at, next)
+	// near reports whether γ may come within beta of x at some depth in [a, c], and whether the chart read it.
+	near := func(a, c *big.Rat) (bool, bool) {
+		tau := proofbound.Interval(a, c)
 		r, th, _, ok := bc.rims[f].polar(tau)
 		if !ok {
-			return nil, nil, bandRefusal(`has a rim vertex the chart cannot read`)
+			return false, false
 		}
 		sn, _, ok := rsincos(proofbound.IntervalScale(rsub(th, theta), half))
 		if !ok {
-			return nil, nil, bandRefusal(`has a rim vertex the chart cannot read`)
+			return false, false
 		}
 		dt, dr := rsub(tau, t), rsub(r, rho)
 		d2 := radd(radd(rmul(dt, dt), rmul(dr, dr)), rmul(rint(4), rmul(rmul(r, rho), rmul(sn, sn))))
-		if d2.Lo.Cmp(b2.Hi) <= 0 {
-			if wlo == nil {
-				wlo = at
-			}
-			whi = next
+		return d2.Lo.Cmp(b2.Hi) <= 0, true
+	}
+	var wlo, whi *big.Rat
+	// split visits the pieces of [a, c], a span of n pieces, in order.
+	var split func(a, c *big.Rat, n int) error
+	split = func(a, c *big.Rat, n int) error {
+		hit, read := near(a, c)
+		switch {
+		case read && !hit:
+			return nil
+		case !read && n == 1:
+			return bandRefusal(`has a rim vertex the chart cannot read`)
 		}
-		at = next
+		if n == 1 {
+			if wlo == nil {
+				wlo = a
+			}
+			whi = c
+			return nil
+		}
+		mid := new(big.Rat).Add(a, c)
+		mid.Mul(mid, half)
+		if err := split(a, mid, n/2); err != nil {
+			return err
+		}
+		return split(mid, c, n/2)
+	}
+	if err := split(lo, hi, rimPieces); err != nil {
+		return nil, nil, err
 	}
 	if wlo == nil {
 		return nil, nil, bandRefusal(`has a rim vertex farther than its bound from the true rim`)
@@ -418,9 +459,10 @@ func (bc *bandCert) rimWindow(f int, x [3]*big.Rat, beta float64) (*big.Rat, *bi
 }
 
 // pinned checks that an interior band vertex's projection onto its cone lies in the kept part of the cone: deeper
-// than the plane, within Claim C's depth, and outside the other face's wedge.
+// than the plane, within Claim C's depth, and outside the other operand by its held facets, never by its cone, which
+// holds only on the other face's band.
 func (bc *bandCert) pinned(f int, x [3]*big.Rat) error {
-	cn, other := bc.cones[f], bc.cones[1-f]
+	cn := bc.cones[f]
 	xb := pointIv(x)
 	rho, t, ok := cn.radial(xb)
 	if !ok || rho.Lo.Sign() <= 0 {
@@ -430,30 +472,29 @@ func (bc *bandCert) pinned(f int, x [3]*big.Rat) error {
 	if u.Lo.Sign() <= 0 || !ratLess(u.Hi, bc.hmin) {
 		return bandRefusal(`has an interior vertex whose cone point leaves the band's depth`)
 	}
-	// π(x) = C + ρ*·(x − C)⊥/ρ + u·n/|n|.
-	d := proofbound.IvVec3Sub(xb, pointIv(cn.c))
-	dn, _ := rquo(rround(proofbound.IvVec3Dot(d, pointIv(cn.n))), rpt(cn.nn))
-	perp := proofbound.IvVec3Sub(d, proofbound.IvVec3Mul(pointIv(cn.n), dn))
-	scale, ok1 := rquo(radd(rpt(cn.r), rmul(rpt(cn.k), u)), rho)
-	un := rmul(u, cn.nInv)
-	if !ok1 {
-		return bandRefusal(`has an interior vertex the chart cannot read`)
+	// The vertex is kept, so it lies outside the other operand's held solid. Its cone point lies |x − π(x)| from it,
+	// the cone distance m. When every held facet of the other operand lies farther than m plus its bound g from x, no
+	// true point of the other operand lies within m of x, so π(x) keeps x's side of it.
+	m := rabsUp(cn.coneDist(rho, t))
+	bm := bc.z.bands[1-f].bm
+	if bm == nil {
+		return bandRefusal(`has an interior vertex with no other operand to read`)
 	}
-	pi := proofbound.IvVec3Add(proofbound.IvVec3Add(pointIv(cn.c), proofbound.IvVec3Mul(perp, scale)),
-		proofbound.IvVec3Mul(pointIv(cn.n), un))
-	rhoG, _, ok := other.radial(pi)
-	if !ok {
-		return bandRefusal(`has an interior vertex the chart cannot read`)
-	}
-	wall := radd(rpt(other.r), rmul(rpt(other.k), u))
-	gap := rsub(rhoG, wall)
-	if bc.z.Inside[1-f] {
-		ok = gap.Lo.Sign() > 0
-	} else {
-		ok = gap.Hi.Sign() < 0
-	}
-	if !ok {
-		return bandRefusal(`has an interior vertex whose cone point may lie inside the other face's band`)
+	at := [3][3]*big.Rat{x, x, x}
+	xf := r3.Vec{X: proofbound.RatFloatDown(x[0]), Y: proofbound.RatFloatDown(x[1]), Z: proofbound.RatFloatDown(x[2])}
+	for i, tri := range bm.Tris {
+		r := proofbound.AbsSumUpper(m, bm.FacetBound[i])
+		box := bm.Boxes[i]
+		reach := proofbound.AbsSumUpper(r, 1e-9)
+		grown := [2]r3.Vec{{X: box[0].X - reach, Y: box[0].Y - reach, Z: box[0].Z - reach},
+			{X: box[1].X + reach, Y: box[1].Y + reach, Z: box[1].Z + reach}}
+		if !boxesMeet(grown, [2]r3.Vec{xf, xf}) {
+			continue
+		}
+		facet := [3][3]*big.Rat{ratVec(bm.Verts[tri[0]]), ratVec(bm.Verts[tri[1]]), ratVec(bm.Verts[tri[2]])}
+		if !trisApart(at, facet, r) {
+			return bandRefusal(`has an interior vertex whose cone point may lie inside the other operand`)
+		}
 	}
 	return nil
 }
@@ -531,7 +572,7 @@ func scaleSign(v rival, s int) rival {
 }
 
 // certify runs K1 on one charged band facet and returns its charge.
-func (bc *bandCert) certify(t KeptFacet, verts map[string]proof.Xpt) (float64, error) {
+func (bc *bandCert) certify(t KeptFacet, verts *zoneVerts) (float64, error) {
 	f := faceOf(t)
 	cn := bc.cones[f]
 	var vs [3]bandVertex
@@ -577,6 +618,20 @@ func (bc *bandCert) certify(t KeptFacet, verts map[string]proof.Xpt) (float64, e
 			return 'g'
 		}
 		return 0
+	}
+	for k := range 3 {
+		v, w := vs[k], vs[(k+1)%3]
+		if w.kind == 'p' {
+			v, w = w, v
+		}
+		if v.kind != 'p' {
+			continue
+		}
+		if along := curve(v, w); along == 'k' {
+			bc.kAtP[f] = append(bc.kAtP[f], w)
+		} else {
+			bc.sideAtP[f] = append(bc.sideAtP[f], sideAtP{to: w, along: along})
+		}
 	}
 	passed := false
 	for apex := 0; apex < 3 && !passed; apex++ {
@@ -891,6 +946,104 @@ func (cn *cone) tilt(t KeptFacet, th rival) (rival, bool) {
 		s = rint(1)
 	}
 	return s, true
+}
+
+// seamCharge is the charge of band facet i once its piece meets the pieces of the facets no certificate of the zone
+// charged. Those keep their own pieces, and each corner and side of theirs maps within their bound δ_nb, the largest
+// corner bound of a facet touching one of i's corners. Facet i's piece then takes their seam as its boundary there:
+// it gains the region between its own seam and theirs, and gives up the part beyond. Both seams lie within δ and δ_nb
+// of the shared corners and sides, so that region is at most δ + δ_nb wide, and every point of facet i stays within
+// 2δ + δ_nb of what is left of its piece.
+func seamCharge(kept []KeptFacet, i int, delta float64, touching map[string][]int, charged map[int]bool) float64 {
+	nb, open := 0.0, false
+	for k := range 3 {
+		for _, j := range touching[keyOfKept(kept[i], k)] {
+			if charged[j] {
+				continue
+			}
+			open = true
+			for _, b := range kept[j].Beta {
+				nb = max(nb, b)
+			}
+		}
+	}
+	if !open {
+		return delta
+	}
+	return proofbound.AbsSumUpper(delta, delta, nb)
+}
+
+// sideAtP is a charged side from the held crossing that does not run along K: its far end and what it runs along.
+type sideAtP struct {
+	to    bandVertex
+	along byte
+}
+
+// lensAtP is K2 on the bands (agent-docs/flush-contact-design.md §4.4.1, "The band certificate"). A band whose depth
+// runs toward the apex in its chart (K < 0) lies inside the circle K there, so the lens between a side's chord a*p
+// along K and the arc of K lies on the band, away from the apex. Every other charged side at p must leave p on the
+// apex's side of every such chord, or two pieces may overlap in that lens. A straight side to b reads
+// orient(a*, p, b*) directly. A side along γ reads orient(a*, p, γ(τ)) = ∫ (p − a*) × γ'(σ) dσ over σ from 0 to τ, so
+// (p − a*) × γ' must keep the apex's sign over b's whole window.
+func (bc *bandCert) lensAtP() error {
+	for f, cn := range bc.cones {
+		if cn.k.Sign() > 0 || len(bc.kAtP[f]) == 0 {
+			continue
+		}
+		pc, pp, _, _ := bc.set(f, bandVertex{kind: 'p'}, false)
+		for _, a := range bc.kAtP[f] {
+			ac, ap, _, _ := bc.set(f, a, false)
+			// The apex's side of the chord from a to p, read at the held points.
+			at, _, ok1 := ac.at(rpt(a.lo))
+			pt, _, ok2 := pc.at(rpt(pp.Lo))
+			if !ok1 || !ok2 {
+				return bandRefusal(`has a lens at the crossing the chart cannot read`)
+			}
+			o := chartCross(pt.sub(at), chartPt{rint(0), rint(0)}.sub(at))
+			side := 1
+			switch {
+			case o.Hi.Sign() < 0:
+				side = -1
+			case o.Lo.Sign() <= 0:
+				return bandRefusal(`has a chord at the crossing through its apex`)
+			}
+			for _, s := range bc.sideAtP[f] {
+				budget := proveBudget
+				var held bool
+				if s.along == 'g' {
+					_, bp, _, _ := bc.set(f, s.to, true)
+					span := proofbound.Interval(new(big.Rat), bp.Hi)
+					held = prove([]rival{ap, pp, span}, func(d []rival) (rival, bool) {
+						aa, _, ok1 := ac.at(d[0])
+						p, _, ok2 := pc.at(d[1])
+						_, der, ok3 := bc.rims[f].at(d[2])
+						if !ok1 || !ok2 || !ok3 {
+							return rival{}, false
+						}
+						return scaleSign(chartCross(p.sub(aa), der), side), true
+					}, &budget)
+				} else {
+					bcv, bp, bb, ok := bc.set(f, s.to, false)
+					if !ok {
+						return bandRefusal(`has a lens at the crossing the chart cannot read`)
+					}
+					held = prove([]rival{ap, pp, bp}, func(d []rival) (rival, bool) {
+						aa, _, ok1 := ac.at(d[0])
+						p, _, ok2 := pc.at(d[1])
+						b, ok3 := pos(bcv, d[2], bb)
+						if !ok1 || !ok2 || !ok3 {
+							return rival{}, false
+						}
+						return scaleSign(orient2(aa, p, b), side), true
+					}, &budget)
+				}
+				if !held {
+					return bandRefusal(`has a side at the crossing that may enter the lens of K`)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // bandPiece is a charged facet's exact corners, its box, and how far from it the certificate reads the true geometry:
