@@ -221,8 +221,9 @@ func rewriteCylLine(ctx context.Context, env topo.Env, fp facetedrecord.Payload,
 	// tangent there is ±wB: along wB the wall ends with the edge, against it the
 	// wall extends past the end plane (§5.0). The sense comes from the chain's
 	// first vertex, which must lie farther along the tangent than its bound. A
-	// wall may extend only beside a convex edge whose plane trims there; the
-	// end plane then takes the blend's end cap.
+	// wall may extend only where the plane trims, beside a convex edge (a
+	// keyway in a shaft) or a concave one (a lug standing on a plug); the end
+	// plane then takes the blend's end cap.
 	var kindA, kindB [2]sideKind
 	var extB [2]bool
 	for i := range 2 {
@@ -241,8 +242,8 @@ func rewriteCylLine(ctx context.Context, env topo.Env, fp facetedrecord.Payload,
 		if kindB[i], err = wallSense(wB, w.verts[first], c.ends[i].exact, w.beta[first]+margin); err != nil {
 			return nil, err
 		}
-		if kindB[i] == extends && (!convex || kindA[i] == extends) {
-			return nil, fmt.Errorf("%w: the wall turns reflex at an edge end", decaderr.ErrUnsupported)
+		if kindB[i] == extends && kindA[i] == extends {
+			return nil, fmt.Errorf("%w: the plane and the wall both turn reflex at an edge end", decaderr.ErrUnsupported)
 		}
 		extB[i] = kindB[i] == extends
 	}
