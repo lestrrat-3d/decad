@@ -2092,8 +2092,9 @@ lies inside), and at depth `t` below the cap it is the circle of radius `R_w -/+
 an arc, the strips between two neighbouring interior columns of `cutterRings`, are certified on a prism receiver at the
 identity placement whose cap is one exact plane with one outer loop, and whose wall beside the arc is a built `Cylinder`
 with a zero normal bound, an axis exactly normal to the cap and through the arc's centre, and the arc's radius, when
-`R_w -/+ d` rounds to itself and the arc's cap edge states a finite curve bound. The record's `Bound` is twice that curve
-bound, and each test below widens its box by it. A certified cell carries `topo.PlaneRim` Claim P with that radius, and Claim C with slope
+the arc's cap edge states a finite curve bound. The record's `Bound` is twice that curve bound plus, when `R_w -/+ d` is
+not a float, the gap between that exact radius and the float the record states, rounded up. Each test below widens its
+box by it. A certified cell carries `topo.PlaneRim` Claim P with that radius, and Claim C with slope
 `-/+ 1` to the deepest ring depth (at most `d`) whose slice passes
 (`agent-docs/faceted-source-retention-design.md` §3.6). A cell is certified when its trace box on the cap plane, grown by
 the cutter's bound twice, lies inside the cap and clear of every outline edge, inside the arc's wedge (widened over a

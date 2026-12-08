@@ -489,7 +489,7 @@
 15	0.00	TestPlaneRimCutterCellsStayInside
 15	0.00	TestPlaneRimCutterDenotedRadiusIsBounded
 15	0.00	TestPlaneRimCutterExactArcStatesNoBound
-15	0.00	TestPlaneRimCutterInexactRadiusCarriesNone
+15	0.00	TestPlaneRimCutterInexactRadiusStatesItsRounding
 15	0.00	TestPlaneRimCutterResultKeepsThroughUnion
 15	0.00	TestPlaneRimCutterSlopeNeedsDistanceFromNextLine
 15	0.00	TestPlaneRimCutterUnboundedArcCarriesNone
