@@ -2013,8 +2013,9 @@ empty, when the result meridian has a hole, or when the cap segments are not
 unique. A second cut on an axial span, a tool
 that reaches a span end, a tool whose box meets a span that is not a
 neighbour, a tool meridian with an arc or on both sides of its axis, a partial
-revolution, a placed target and a non-circular or off-centre profile all miss and take the mesh pipeline, which refuses a torus-bearing
-target at its work ceilings.
+revolution, a placed target and a non-circular or off-centre profile all miss and take the mesh pipeline. There the
+half turn meshes as a revolve; when it passes a work ceiling at the pair tolerance, the Boolean retries at a coarser
+operand chord (`agent-docs/revolve-loft-design.md`, Operand coarsening §2), and refuses only when no rung answers.
 
 ### 19.6 Required tests
 
@@ -2028,5 +2029,7 @@ target at its work ceilings.
 - `Transform` replays the grooved body with the same volume.
 - Mass properties of the grooved U against the closed-form centroid.
 - Misses: a tool crossing the span end, a tool wide enough to reach the other
-  leg, a partial revolution, an off-axis tool, an off-centre or non-circular profile, and a second cut on one span.
+  leg, a partial revolution, an off-axis tool and an off-centre profile each cut through the mesh pipeline's retry,
+  with a chord-scale volume bound containing the removed volume. A second cut on one span still refuses.
+  A non-circular profile is Operand coarsening §5's case.
 - Refusal: a tool inside the rod that leaves a closed void.
