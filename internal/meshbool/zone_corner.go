@@ -52,14 +52,7 @@ func cornerRefusal(what string) error {
 }
 
 // chargeCorner charges the planar triangles near the crossing (§4.4.1, "The corner certificate").
-func (z *zoneCharge) chargeCorner(kept []KeptFacet, boxes [][2]r3.Vec, charged []int) error {
-	if len(charged) == 0 {
-		return ErrUnclassifiableContact(`a flush crossing has no result triangle`)
-	}
-	fr, err := z.frame()
-	if err != nil {
-		return err
-	}
+func (z *zoneCharge) chargeCorner(fr *cornerFrame, kept []KeptFacet, boxes [][2]r3.Vec, charged []int) error {
 	region := boxes[charged[0]]
 	for _, i := range charged[1:] {
 		region = joinBoxes(region, boxes[i])

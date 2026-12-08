@@ -195,7 +195,7 @@ func (ff *FlushFaces) pair(mx *BoolMesh, i int, my *BoolMesh, j int) (pairVerdic
 	}
 	v := pairVerdict{Verdict: fv}
 	if fv.Clear && len(fv.Zones) > 0 {
-		v.Charges = zoneCharges(o0.bm, o0.head(key[0]).first, fv.Zones)
+		v.Charges = zoneCharges([2]*flushOperand{o0, o1}, key, fv.Zones)
 	}
 	if !fv.Clear {
 		// Outlines that need not keep their arrangement, such as two caps on one circle, are still admitted when the

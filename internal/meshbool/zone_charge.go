@@ -11,21 +11,22 @@ import (
 )
 
 // This file routes the charge of the result near a crossing of two circle intervals (agent-docs/flush-contact-design.md
-// §4.4.1, "The charge"): it selects the kept facets near each zone, refuses a zone that charges a facet off the carrier
-// plane, and hands the planar ones to the corner certificate (zone_corner.go).
+// §4.4.1, "Routing"): it selects the kept facets near each zone and hands the planar ones to the corner certificate
+// (zone_corner.go) and the others to the band certificate (zone_band.go).
 
-// zoneCharge is one crossing's zone and the exact plane the two carrier faces lie in.
+// zoneCharge is one crossing's zone, the exact plane the two carrier faces lie in, and what the band certificate reads
+// of each carrier face's operand.
 type zoneCharge struct {
 	*flushface.Zone
 	plane exactPlane
+	bands [2]bandSide
 }
 
 // zoneBoxSlack is how many floats a kept corner's rounded position may differ from its exact one, in each direction.
 const zoneBoxSlack = 2
 
-// chargeZones raises the bounds of the kept facets near each zone. A zone whose charged facets are not all planar
-// refuses (refuseBandZone); the planar ones must pass the corner certificate (chargeCorner). Both read only the exact
-// kept corners.
+// chargeZones raises the bounds of the kept facets near each zone. The planar ones must pass the corner certificate
+// (chargeCorner), the others the band certificate (chargeBand). Both read only the exact kept corners.
 func chargeZones(zones []*zoneCharge, kept []KeptFacet) error {
 	boxes := make([][2]r3.Vec, len(kept))
 	for i := range kept {
@@ -33,35 +34,35 @@ func chargeZones(zones []*zoneCharge, kept []KeptFacet) error {
 	}
 	claimed := make([]int, len(kept))
 	for zi, z := range zones {
-		var charged []int
+		var planar, band []int
 		for i := range kept {
-			if boxesMeet(boxes[i], z.Box) {
-				charged = append(charged, i)
+			if !boxesMeet(boxes[i], z.Box) || !keptMeets(kept[i], z.Box) {
+				continue
 			}
-		}
-		if err := refuseBandZone(z, kept, charged); err != nil {
-			return err
-		}
-		for _, i := range charged {
 			if claimed[i] != 0 {
 				return ErrUnclassifiableContact(`two flush crossings charge one result triangle`)
 			}
 			claimed[i] = zi + 1
+			if z.plane.holdsX(kept[i].V[:]...) {
+				planar = append(planar, i)
+			} else {
+				band = append(band, i)
+			}
 		}
-		if err := z.chargeCorner(kept, boxes, charged); err != nil {
+		if len(planar) == 0 {
+			return ErrUnclassifiableContact(`a flush crossing has no result triangle`)
+		}
+		fr, err := z.frame()
+		if err != nil {
 			return err
 		}
-	}
-	return nil
-}
-
-// refuseBandZone is the stand-in for the band charge of agent-docs/flush-contact-design.md §4.4.1 ("The band near the
-// corner"): a crossing whose zone charges a kept facet that is not in the carrier plane, a band or a wall meeting the
-// outline, refuses the pair as it was refused before the rule existed. The band charge replaces this function.
-func refuseBandZone(z *zoneCharge, kept []KeptFacet, charged []int) error {
-	for _, i := range charged {
-		if !z.plane.holdsX(kept[i].V[:]...) {
-			return ErrUnclassifiableContact(`a flush crossing's zone charges a facet off the carrier plane`)
+		if err := z.chargeCorner(fr, kept, boxes, planar); err != nil {
+			return err
+		}
+		if len(band) > 0 {
+			if err := z.chargeBand(fr, kept, boxes, band); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -180,6 +181,60 @@ func keptBox(f KeptFacet) [2]r3.Vec {
 }
 
 // boxesMeet reports whether two boxes share a point, or may.
+// keptMeets reports whether the kept facet may meet the box: false only when an axis separates them exactly, the box
+// axes having been read by its box already. The other axes are the facet's normal and the cross products of its sides
+// with the box axes.
+func keptMeets(f KeptFacet, box [2]r3.Vec) bool {
+	var v [3][3]*big.Rat
+	for k := range 3 {
+		v[k] = xptRat(f.V[k])
+	}
+	lo, hi := ratVec(box[0]), ratVec(box[1])
+	half := big.NewRat(1, 2)
+	var c, e [3]*big.Rat
+	for i := range 3 {
+		c[i] = new(big.Rat).Mul(new(big.Rat).Add(lo[i], hi[i]), half)
+		e[i] = new(big.Rat).Mul(new(big.Rat).Sub(hi[i], lo[i]), half)
+	}
+	separates := func(a [3]*big.Rat) bool {
+		if isZero(a) {
+			return false
+		}
+		var pmin, pmax *big.Rat
+		for k := range 3 {
+			p := ratDot(ratSub(v[k], c), a)
+			if pmin == nil || p.Cmp(pmin) < 0 {
+				pmin = p
+			}
+			if pmax == nil || p.Cmp(pmax) > 0 {
+				pmax = p
+			}
+		}
+		r := new(big.Rat)
+		for i := range 3 {
+			r.Add(r, new(big.Rat).Mul(e[i], new(big.Rat).Abs(a[i])))
+		}
+		return pmin.Cmp(r) > 0 || pmax.Cmp(new(big.Rat).Neg(r)) < 0
+	}
+	sides := [3][3]*big.Rat{ratSub(v[1], v[0]), ratSub(v[2], v[1]), ratSub(v[0], v[2])}
+	if separates(ratCross(sides[0], sides[1])) {
+		return false
+	}
+	for _, side := range sides {
+		for i := range 3 {
+			var axis [3]*big.Rat
+			for j := range 3 {
+				axis[j] = new(big.Rat)
+			}
+			axis[i].SetInt64(1)
+			if separates(ratCross(side, axis)) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func boxesMeet(a, b [2]r3.Vec) bool {
 	return !(a[0].X > b[1].X || b[0].X > a[1].X || a[0].Y > b[1].Y || b[0].Y > a[1].Y ||
 		a[0].Z > b[1].Z || b[0].Z > a[1].Z)

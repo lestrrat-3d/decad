@@ -42,13 +42,20 @@ func finiteVec(v r3.Vec) bool {
 		!math.IsNaN(v.X) && !math.IsNaN(v.Y) && !math.IsNaN(v.Z)
 }
 
-// zoneCharges pairs each crossing's zone with the plane of facet first of bm, the carrier plane.
-func zoneCharges(bm *BoolMesh, first int, zones []*flushface.Zone) []*zoneCharge {
+// zoneCharges pairs each crossing's zone with the plane of the first carrier face's first facet, the carrier plane, and
+// with what the band certificate reads of each operand: its facets' records, its carrier face and its mesh.
+func zoneCharges(ops [2]*flushOperand, key [2]int, zones []*flushface.Zone) []*zoneCharge {
+	bm := ops[0].bm
+	first := ops[0].head(key[0]).first
 	tri := bm.Tris[first]
 	plane := exactPlane{o: ratVec(bm.Verts[tri[0]]), n: facetNormal(bm, first)}
+	var bands [2]bandSide
+	for f, op := range ops {
+		bands[f] = bandSide{source: op.m.Source, carrier: key[f], bm: op.bm}
+	}
 	out := make([]*zoneCharge, len(zones))
 	for i, z := range zones {
-		out[i] = &zoneCharge{Zone: z, plane: plane}
+		out[i] = &zoneCharge{Zone: z, plane: plane, bands: bands}
 	}
 	return out
 }
