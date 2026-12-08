@@ -62,7 +62,7 @@ type bandCert struct {
 	kAtP    [2][]bandVertex
 	sideAtP [2][]sideAtP
 	bound   float64
-	// recBound holds the Bounds of the two records the rim is read from.
+	// recBound holds the Bounds the rim is read with: the largest of every admitted record, on both sides.
 	recBound [2]float64
 	sign     [2]int
 }
@@ -233,10 +233,11 @@ func (bc *bandCert) build(recs [2]*topo.PlaneRim) error {
 	}
 	bc.hmin = min(bc.hmin, recs[0].H, recs[1].H)
 	bc.bound = max(bc.bound, recs[0].Bound, recs[1].Bound)
-	// Every pair of radii within the records' Bounds b_0, b_1 of the cones' must cross: r_i > b_i and
+	// Every pair of radii within the Bounds b_0, b_1 of the cones' must cross: r_i > b_i and
 	// |r_0 − r_1| + b_0 + b_1 < D < r_0 + r_1 − b_0 − b_1 at both ends of [0, H], and so over it, the left side being
-	// convex and the right linear in t.
-	b := [2]*big.Rat{floatRat(recs[0].Bound), floatRat(recs[1].Bound)}
+	// convex and the right linear in t. Both read the largest Bound of every record the certificate admits, charged or
+	// near (local), never one record's: a tighter record read last would hide a looser one.
+	b := [2]*big.Rat{floatRat(bc.bound), floatRat(bc.bound)}
 	bsum := new(big.Rat).Add(b[0], b[1])
 	for _, t := range [2]*big.Rat{new(big.Rat), floatRat(bc.hmin)} {
 		var r [2]*big.Rat
@@ -251,7 +252,7 @@ func (bc *bandCert) build(recs [2]*topo.PlaneRim) error {
 			return bandRefusal(`has a rim that is not transversal down to the cone depth`)
 		}
 	}
-	bc.recBound = [2]float64{recs[0].Bound, recs[1].Bound}
+	bc.recBound = [2]float64{bc.bound, bc.bound}
 	return bc.rimDrift()
 }
 
