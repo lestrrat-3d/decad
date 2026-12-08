@@ -3311,6 +3311,7 @@
 15	0.01	TestExtrudeToATiltedMeshFaceFromAboveSweepsDown
 15	0.02	TestFacetedPlacedFarFromOriginBoundHolds
 15	2.92	TestFacetedRetainedBlendChainBaseWrap
+15	0.00	TestFacetedRetainedBlendLugRoot
 15	13.64	TestFacetedRetainedBlendParallelCylindersConcave
 15	1.71	TestFacetedRetainedBlendParallelCylindersGrazing
 15	3.34	TestFacetedRetainedBlendParallelCylindersTwoDistance
