@@ -47,12 +47,14 @@ type PoleTerms struct {
 
 // Pole refusal reasons (Table SF, SF1).
 const (
-	poleNeighbourWhy = `an LF9′ corner beside a circular wall, which this evaluator's pole bounds do not cover yet`
-	poleKinkWhy      = `an LF9′ arc whose neighbour meets it with a kink above the LF5′ threshold`
-	polePositionWhy  = `an LF9′ neighbour that does not touch the sphere`
-	poleAngleWhy     = `an LF9′ arc that sweeps more than 120° or less than 30°`
-	poleWindowWhy    = `another wall within the LF9′ window`
-	poleRecordWhy    = `an LF9′ arc or neighbour whose recorded ends are not exact`
+	poleCircularWhy = `an LF9′ corner beside two circular walls, an outward circular wall, or a small one`
+	poleStepWhy     = `an LF9′ circular neighbour steps at the corner`
+	poleRestatedWhy = `an LF9′ arc beside a restated off-radius arc`
+	poleKinkWhy     = `an LF9′ arc whose neighbour meets it with a kink above the LF5′ threshold`
+	polePositionWhy = `an LF9′ neighbour that does not touch the sphere`
+	poleAngleWhy    = `an LF9′ arc that sweeps more than 120° or less than 30°`
+	poleWindowWhy   = `another wall within the LF9′ window`
+	poleRecordWhy   = `an LF9′ arc or neighbour whose recorded ends are not exact`
 )
 
 // poleKinkSin2 is A5's threshold on the squared sine of a kink, the LF5′ one.
@@ -92,30 +94,28 @@ func PoleRead(walks []survey2d.SideWalk, i int, r float64) (terms PoleTerms, ok 
 		return PoleTerms{}, true, poleWindowWhy
 	}
 	prev, next := walks[(i+n-1)%n], walks[(i+1)%n]
-	if !prev.IsLine() || !next.IsLine() {
-		return PoleTerms{}, true, poleNeighbourWhy
+	if prev.IsCircular() && next.IsCircular() {
+		return PoleTerms{}, true, poleCircularWhy
 	}
 	c, s, e, okA := arcPoints(walks[i])
-	pS, pE, okP := linePoints(prev)
-	nS, nE, okN := linePoints(next)
-	if !okA || !okP || !okN {
+	if !okA {
 		return PoleTerms{}, true, poleRecordWhy
 	}
 	rr, delta := proofarith.FloatRat(r), poleDelta(r)
-
-	// A5: the arc's tangents at S and E against the straight walks'.
-	dP, dN := pE.sub(pS), nE.sub(nS)
-	tS, tE := s.sub(c).perp(), e.sub(c).perp()
-	if !smallKink(dP, tS) || !smallKink(tE, dN) {
-		return PoleTerms{}, true, poleKinkWhy
+	sideP, whyP := poleSideRead(prev, true, c, s, Point{U: walks[i].StartU, V: walks[i].StartV}, rr, delta)
+	if whyP != "" {
+		return PoleTerms{}, true, whyP
 	}
+	sideN, whyN := poleSideRead(next, false, c, e, Point{U: next.StartU, V: next.StartV}, rr, delta)
+	if whyN != "" {
+		return PoleTerms{}, true, whyN
+	}
+	dP, dN := sideP.dir, sideN.dir
 
-	// A6: each straight carrier within Δ of radius r about C, on C's side,
-	// with its shared end within r·2⁻³² of C's foot.
-	gP, sP, okGP := straightGap(c, pE, dP, rr, delta)
-	gN, sN, okGN := straightGap(c, nS, dN, rr, delta)
-	if !okGP || !okGN {
-		return PoleTerms{}, true, polePositionWhy
+	// A5: the arc's tangents at S and E against the neighbours'.
+	tS, tE := s.sub(c).perp(), e.sub(c).perp()
+	if !smallKink(sideP.tangent, tS) || !smallKink(tE, sideN.tangent) {
+		return PoleTerms{}, true, poleKinkWhy
 	}
 
 	// A8: the arc's sweep at most 2π/3; the normal cone between 30° and 120°.
@@ -134,19 +134,27 @@ func PoleRead(walks []survey2d.SideWalk, i int, r float64) (terms PoleTerms, ok 
 	}
 
 	// The gap terms and η (§5.10 2.2).
+	rhoKUp := math.Max(sideP.rhoKUp, sideN.rhoKUp)
+	sin2M := math.Max(sideP.sin2, sideN.sin2)
 	eS, eE := radiusGapUp(u, rr), radiusGapUp(v, rr)
-	eM := proofbound.ProductUpper(3*r, math.Max(meridianSin2Up(prev, dP), meridianSin2Up(next, dN)))
-	eta0 := proofbound.AbsSumUpper(math.Max(math.Max(eS, eE), math.Max(gP, gN)), eM)
-	sBar := math.Max(sP, sN)
+	eM := proofbound.ProductUpper(proofbound.ProductUpper(3, math.Max(r, rhoKUp)), sin2M)
+	gapP, gapN := proofbound.AbsSumUpper(sideP.g, sideP.eps), proofbound.AbsSumUpper(sideN.g, sideN.eps)
+	eta0 := proofbound.AbsSumUpper(math.Max(math.Max(eS, eE), math.Max(gapP, gapN)), eM)
+	sBar := math.Max(sideP.s, sideN.s)
 	eta := proofbound.AbsSumUpper(eta0, proofbound.DivUpper(proofbound.ProductUpper(2, proofbound.ProductUpper(sBar, sBar)), r))
 	if !(eta <= r*0x1p-37) {
 		return PoleTerms{}, true, polePositionWhy
 	}
 
-	// κ = 1/c, c² = (1 + cos α_n)/2 read downward.
+	// κ = 1/c with two straight neighbours and 2/c with a circular one,
+	// c² = (1 + cos α_n)/2 read downward.
 	kappa, okK := straightKappa(cn, pp, nn)
 	if !okK {
 		return PoleTerms{}, true, poleAngleWhy
+	}
+	curved := sideP.circular || sideN.circular
+	if curved {
+		kappa = proofbound.ProductUpper(2, kappa)
 	}
 	rhoP := proofbound.ProductUpper(proofbound.AbsSumUpper(kappa, 16), eta)
 	if !(proofbound.ProductUpper(8, sBar) <= rhoP) && sBar > 0 {
@@ -156,12 +164,16 @@ func PoleRead(walks []survey2d.SideWalk, i int, r float64) (terms PoleTerms, ok 
 	// A9 inside the loop: every other walk keeps ρ_w from C, and the
 	// neighbours' far ends lie outside B(C, ρ_w).
 	window := proofbound.AbsSumUpper(4*r, proofbound.ProductUpper(4, eta))
-	w2 := new(big.Rat).Mul(proofarith.FloatRat(window), proofarith.FloatRat(window))
-	if outside := pS.sub(c); outside.dot(outside).Cmp(w2) <= 0 {
-		return PoleTerms{}, true, poleWindowWhy
-	}
-	if outside := nE.sub(c); outside.dot(outside).Cmp(w2) <= 0 {
-		return PoleTerms{}, true, poleWindowWhy
+	wq := proofarith.FloatRat(window)
+	w2 := new(big.Rat).Mul(wq, wq)
+	for _, far := range []Point{{U: prev.StartU, V: prev.StartV}, {U: next.EndU, V: next.EndV}} {
+		fq, err := ratPoint(far)
+		if err != nil {
+			return PoleTerms{}, true, poleRecordWhy
+		}
+		if outside := fq.sub(c); outside.dot(outside).Cmp(w2) <= 0 {
+			return PoleTerms{}, true, poleWindowWhy
+		}
 	}
 	for j := range n {
 		if j == i || j == (i+n-1)%n || j == (i+1)%n {
@@ -171,7 +183,18 @@ func PoleRead(walks []survey2d.SideWalk, i int, r float64) (terms PoleTerms, ok 
 			return PoleTerms{}, true, poleWindowWhy
 		}
 	}
+	if curved {
+		// A4's exit angle and A9's chord on the curved kernel.
+		side := sideP
+		if sideN.circular {
+			side = sideN
+		}
+		if !curvedKernelClear(side, wq, dP, dN) {
+			return PoleTerms{}, true, poleWindowWhy
+		}
+	}
 
+	epsBar := math.Max(sideP.eps, sideN.eps)
 	delta2 := radiusStepUp(u, v)
 	terms = PoleTerms{
 		Walk:     i,
@@ -180,8 +203,8 @@ func PoleRead(walks []survey2d.SideWalk, i int, r float64) (terms PoleTerms, ok 
 		Kappa:    kappa,
 		Window:   window,
 		Reach:    proofbound.ProductUpper(100, eta),
-		Level:    poleLevel(r, eta, rhoP, sBar, delta2, math.Sqrt(math.Max(meridianSin2Up(prev, dP), meridianSin2Up(next, dN)))),
-		Strip:    poleStrip(r, eta, gP, gN, sP, sN),
+		Level:    poleLevel(r, eta, rhoP, sBar, delta2, epsBar, math.Sqrt(sin2M)),
+		Strip:    poleStrip(r, eta, sideP.g, sideN.g, sideP.s, sideN.s),
 		Normal:   poleNormal(r, eta, kappa, sBar, delta2),
 		Meridian: proofbound.AbsSumUpper(proofbound.ProductUpper(3, rhoP), proofbound.ProductUpper(2, eta)),
 	}
@@ -440,7 +463,7 @@ var poleTheta = proofbound.ProductUpper(halfPiUp, 0x1p-32)
 
 // poleLevel is L_pole = 7ρ_p + 7η + 4s̄ + 2δ̄ + 2rθ̄ + π√(2rδ̄) + πε̄ + 4rε̄_m
 // (§5.10 3.4). ε̄ is zero with straight neighbours, and ε̄_m ≤ (π/2)·sin ε̄_m.
-func poleLevel(r, eta, rhoP, sBar, delta, sinM float64) float64 {
+func poleLevel(r, eta, rhoP, sBar, delta, epsBar, sinM float64) float64 {
 	root := 0.0
 	if delta > 0 {
 		root = proofbound.RatSqrtUp(proofarith.FloatRat(proofbound.ProductUpper(2*r, delta)))
@@ -453,6 +476,7 @@ func poleLevel(r, eta, rhoP, sBar, delta, sinM float64) float64 {
 		proofbound.ProductUpper(2, delta),
 		proofbound.ProductUpper(2*r, poleTheta),
 		proofbound.ProductUpper(piUp, root),
+		proofbound.ProductUpper(piUp, epsBar),
 		proofbound.ProductUpper(4*r, epsM),
 	)
 }
@@ -589,20 +613,22 @@ func PoleWindowClear(poles []*PoleTerms, others []sectionrecord.LoopRecord) bool
 }
 
 // segmentClear reports that one recorded segment keeps squared distance more
-// than w2 from c.
+// than w2 from c. An arc passes only when the whole annulus between its two
+// recorded end radii does, which covers its radial step at the end, as
+// walkClear does; a circle passes when its circle does.
 func segmentClear(seg sectionrecord.CurveSegment, c ratVec, w2 *big.Rat) bool {
-	circleClear := func(centre sectionrecord.Point2, r2 *big.Rat) bool {
+	annulusClear := func(centre sectionrecord.Point2, lo2, hi2 *big.Rat) bool {
 		o, err := ratPoint(Point{U: centre.U, V: centre.V})
 		if err != nil {
 			return false
 		}
 		co := c.sub(o)
 		window := proofbound.RatSqrtUp(w2)
-		far := proofarith.FloatRat(proofbound.AbsSumUpper(proofbound.RatSqrtUp(r2), window))
+		far := proofarith.FloatRat(proofbound.AbsSumUpper(proofbound.RatSqrtUp(hi2), window))
 		if far != nil && co.dot(co).Cmp(new(big.Rat).Mul(far, far)) > 0 {
 			return true
 		}
-		if inner := proofbound.RatSqrtDown(r2) - window; inner > 0 {
+		if inner := proofbound.RatSqrtDown(lo2) - window; inner > 0 {
 			q := proofarith.FloatRat(proofarith.NextDown(inner))
 			return co.dot(co).Cmp(new(big.Rat).Mul(q, q)) < 0
 		}
@@ -620,8 +646,12 @@ func segmentClear(seg sectionrecord.CurveSegment, c ratVec, w2 *big.Rat) bool {
 		if err1 != nil || err2 != nil || err3 != nil {
 			return false
 		}
-		ra, rb := a.sub(o), b.sub(o)
-		return circleClear(s.Center, ra.dot(ra)) && circleClear(s.Center, rb.dot(rb))
+		ra, rb := a.sub(o).dot(a.sub(o)), b.sub(o).dot(b.sub(o))
+		lo2, hi2 := ra, rb
+		if lo2.Cmp(hi2) > 0 {
+			lo2, hi2 = hi2, lo2
+		}
+		return annulusClear(s.Center, lo2, hi2)
 	case sectionrecord.CircleSeg:
 		mm, err := s.Radius.In(units.Millimeter)
 		if err != nil {
@@ -631,7 +661,157 @@ func segmentClear(seg sectionrecord.CurveSegment, c ratVec, w2 *big.Rat) bool {
 		if r == nil {
 			return false
 		}
-		return circleClear(s.Center, new(big.Rat).Mul(r, r))
+		r2 := new(big.Rat).Mul(r, r)
+		return annulusClear(s.Center, r2, r2)
 	}
 	return false
+}
+
+// poleSide is one neighbour's reading at the arc (§5.10.2.2): the kernel
+// edge's direction at C, the neighbour's tangent at the shared point, its
+// gap terms as upper floats, and the squared sine of the stated meridian's
+// angle. A circular neighbour also keeps the exact squared radii A4 reads.
+type poleSide struct {
+	dir, tangent ratVec
+	g, s, eps    float64
+	sin2         float64
+	circular     bool
+	rhoKLo       float64
+	rhoKUp       float64
+	rhoO2, rhoK2 *big.Rat
+}
+
+// poleSideRead reads neighbour w of the arc about C, arriving at the arc's
+// start x or leaving from its end x. vstart is the start of the walk whose
+// meridian the build stands at that corner (the arc's own start when
+// arriving, w's start when leaving). why names the SF1 reason a gate gives.
+func poleSideRead(w survey2d.SideWalk, arriving bool, c, x ratVec, vstart Point, r, delta *big.Rat) (poleSide, string) {
+	sMax := new(big.Rat).Quo(r, new(big.Rat).SetInt(new(big.Int).Lsh(big.NewInt(1), 32)))
+	if w.IsLine() {
+		ps, pe, ok := linePoints(w)
+		if !ok {
+			return poleSide{}, poleRecordWhy
+		}
+		dir := pe.sub(ps)
+		shared := ps
+		if arriving {
+			shared = pe
+		}
+		g, sv, ok := straightGap(c, shared, dir, r, delta)
+		if !ok {
+			return poleSide{}, polePositionWhy
+		}
+		return poleSide{dir: dir, tangent: dir, g: g, s: sv, sin2: meridianSin2Up(w, dir)}, ""
+	}
+	// A4: an inward circular walk, a single recorded segment, sweeping at
+	// most a half turn.
+	if !w.IsCircular() || w.Closed || w.Th1 <= w.Th0 || len(w.Segs) != 1 {
+		return poleSide{}, poleCircularWhy
+	}
+	o, ws, we, ok := arcPoints(w)
+	if !ok {
+		return poleSide{}, poleRecordWhy
+	}
+	a0, a1 := ws.sub(o), we.sub(o)
+	if cr := a0.cross(a1); cr.Sign() < 0 || (cr.Sign() == 0 && a0.dot(a1).Sign() >= 0) {
+		return poleSide{}, poleCircularWhy
+	}
+	rhoO2 := a0.dot(a0)
+	xo := x.sub(o)
+	// A7: an arriving circular walk reaches S at its own start's radius.
+	if arriving && rhoO2.Cmp(xo.dot(xo)) != 0 {
+		return poleSide{}, poleStepWhy
+	}
+	co := c.sub(o)
+	rhoK2 := co.dot(co)
+	if rhoK2.Cmp(new(big.Rat).Mul(r, r)) < 0 || rhoK2.Cmp(rhoO2) >= 0 {
+		return poleSide{}, poleCircularWhy
+	}
+	kLo, kUp := proofbound.RatSqrtDown(rhoK2), proofbound.RatSqrtUp(rhoK2)
+	oLo, oUp := proofbound.RatSqrtDown(rhoO2), proofbound.RatSqrtUp(rhoO2)
+	kLoQ, kUpQ := proofarith.FloatRat(kLo), proofarith.FloatRat(kUp)
+	oLoQ, oUpQ := proofarith.FloatRat(oLo), proofarith.FloatRat(oUp)
+	held := proofarith.FloatRat(w.Radius)
+	if kLoQ == nil || kUpQ == nil || oLoQ == nil || oUpQ == nil || held == nil || !(kLo > 0) {
+		return poleSide{}, poleRecordWhy
+	}
+	// g = ρ_O − ρ_K − r over the root brackets.
+	lo := new(big.Rat).Sub(new(big.Rat).Sub(oLoQ, kUpQ), r)
+	hi := new(big.Rat).Sub(new(big.Rat).Sub(oUpQ, kLoQ), r)
+	gq := maxAbs(lo, hi)
+	// ε = |R̂ − ρ_O| over ρ_O's bracket.
+	eq := maxAbs(new(big.Rat).Sub(held, oLoQ), new(big.Rat).Sub(held, oUpQ))
+	if gq.Cmp(delta) > 0 || eq.Cmp(delta) > 0 {
+		return poleSide{}, polePositionWhy
+	}
+	// s = |(X − O) × (C − O)|/ρ_K.
+	cr := xo.cross(co)
+	sq := new(big.Rat).Quo(new(big.Rat).Abs(cr), kLoQ)
+	if sq.Cmp(sMax) > 0 {
+		return poleSide{}, polePositionWhy
+	}
+	nu, nv := MeridianNormal(c, vstart)
+	sin2 := sin2Between(ratVec{proofarith.FloatRat(nu), proofarith.FloatRat(nv)}, co)
+	return poleSide{
+		dir: co.perp(), tangent: xo.perp(),
+		g: proofbound.RatFloatUp(gq), s: proofbound.RatFloatUp(sq), eps: proofbound.RatFloatUp(eq),
+		sin2: sin2, circular: true, rhoKLo: kLo, rhoKUp: kUp, rhoO2: rhoO2, rhoK2: rhoK2,
+	}, ""
+}
+
+// curvedKernelClear is A4's exit angle, ρ_O² − ρ_K² − ρ_w² ≥ −ρ_K·ρ_w with
+// ρ_K read low, and A9's chord on the curved kernel, 2ρ_K·sin α_K ≥ 4ρ_w,
+// read as ρ_K²·(dP × dN)² ≥ 4ρ_w²·|dP|²|dN|².
+func curvedKernelClear(side poleSide, window *big.Rat, dP, dN ratVec) bool {
+	w2 := new(big.Rat).Mul(window, window)
+	lhs := new(big.Rat).Sub(new(big.Rat).Sub(side.rhoO2, side.rhoK2), w2)
+	rhs := new(big.Rat).Neg(new(big.Rat).Mul(proofarith.FloatRat(side.rhoKLo), window))
+	if lhs.Cmp(rhs) < 0 {
+		return false
+	}
+	cr := dP.cross(dN)
+	left := new(big.Rat).Mul(side.rhoK2, new(big.Rat).Mul(cr, cr))
+	right := new(big.Rat).Mul(big.NewRat(4, 1), new(big.Rat).Mul(w2, new(big.Rat).Mul(dP.dot(dP), dN.dot(dN))))
+	return left.Cmp(right) >= 0
+}
+
+// MeridianNormal is the float unit horizontal normal the build gives a
+// meridian at foot c over the walk starting at vstart, (c − vstart)/|c − vstart|.
+// Beside a circular walk the meridian's axis is its cross product with up;
+// §5.10's e_M reads the same value, so the two cannot drift.
+func MeridianNormal(c ratVec, vstart Point) (float64, float64) {
+	cu, _ := c[0].Float64()
+	cv, _ := c[1].Float64()
+	return MeridianNormalAt(cu, cv, vstart.U, vstart.V)
+}
+
+// MeridianNormalAt is MeridianNormal on float coordinates.
+func MeridianNormalAt(footU, footV, startU, startV float64) (float64, float64) {
+	nu, nv := footU-startU, footV-startV
+	l := math.Hypot(nu, nv)
+	return nu / l, nv / l
+}
+
+// sin2Between is the exact squared sine of the angle between a and b, rounded
+// upward, or +Inf where either is unreadable.
+func sin2Between(a, b ratVec) float64 {
+	if a[0] == nil || a[1] == nil {
+		return math.Inf(1)
+	}
+	cr := a.cross(b)
+	den := new(big.Rat).Mul(a.dot(a), b.dot(b))
+	if den.Sign() == 0 {
+		return math.Inf(1)
+	}
+	num := new(big.Rat).Mul(cr, cr)
+	return proofbound.RatFloatUp(num.Quo(num, den))
+}
+
+// maxAbs is max(|a|, |b|).
+func maxAbs(a, b *big.Rat) *big.Rat {
+	a, b = new(big.Rat).Abs(a), new(big.Rat).Abs(b)
+	if a.Cmp(b) >= 0 {
+		return a
+	}
+	return b
 }

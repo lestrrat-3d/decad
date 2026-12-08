@@ -5483,7 +5483,7 @@ yields one patch or one edge:
 | **LF7** | a whole circle | LF2 or LF3 over `2π`; two `Circle3` edges and no seam | — |
 | **LF8** | a sharp convex corner involving a circular walk | no patch: the two analytic pipes meet along their intersection | `FilletMiter3` follows the proven offset-foot locus from the side vertex to the cap foot; SF1 refuses a fold or an unbounded locus |
 | **LF9** | inward open arc with both recorded endpoints exactly at `r` and straight G1 neighbours | sphere from side arc to cap pole, bounded by two LF5 meridians (Part V §1) | three arcs |
-| **LF9′** | inward open arc on a complete cap loop whose recorded ends lie within `Δ = r·2⁻⁴⁰` of radius `r` about its recorded centre, beside straight G1 walks, sweeping at most 120°, alone in its window (§5.10) | LF9's sphere from side arc to cap pole, charged with §5.10's pole terms | three arcs |
+| **LF9′** | inward open arc on a complete cap loop whose recorded ends lie within `Δ = r·2⁻⁴⁰` of radius `r` about its recorded centre, beside straight G1 walks or one inward circular G1 wall, sweeping at most 120°, alone in its window (§5.10) | LF9's sphere from side arc to cap pole, charged with §5.10's pole terms | three arcs |
 | **LF10** | a loop network's sphere vertex (Part V §6): an LF4 corner whose three edges are all selected | owner corner: `Sphere{c, r}` octant, `c = v + r(ν₁ + ν₂ + ν₃)`, over a virtual side arc of radius `r`; sphere-end corner: no patch, its third-edge cylinder ends on the octant's side arc; covered corner: no patch | owner: the side arc (a band junction) and two LF5 meridians on the cap pole; sphere end: the junction `Arc3` |
 
 The sphere does not appear at a sharp convex corner. Reach §8.2 states a trimmed `Sphere` at a
@@ -6121,9 +6121,10 @@ rounding off the circle. LF9′ collapses such an arc to LF9's sphere about the
 recorded centre `C` and charges the gap as the corner's pole terms. It never
 makes a sphere of a radius other than `r`.
 
-This evaluator builds LF9′ with two straight neighbours. A circular neighbour
-(`κ = 2/c`, A4's circular tests, A7 and §5.10.3.7) refuses with SF1, "an LF9′
-corner beside a circular wall".
+This evaluator builds LF9′ with two straight neighbours or with one inward
+circular neighbour (`κ = 2/c`, A4's circular tests, A7 and §5.10.3.7). It
+refuses with SF1, "an LF9′ arc beside a restated off-radius arc", when the
+circular neighbour is restated (§5.10.3.5's `X′` reading is not built).
 
 ##### 5.10.2 The class LF9′ and its gates
 
@@ -6719,7 +6720,7 @@ Modify §1's test picks every sentinel.
 
 | SF | Call | Exists? | Sentinel |
 |---|---|---|---|
-| **SF1** | a corner whose exact turn disagrees with the offset contour's join; an LF8 corner whose offset locus folds or cannot be bounded; a G1-read join outside LF5′ in either reading (a turn past `sin²θ ≤ 2⁻⁶⁴`, a moved circle within its reach, a wall not proven to survive, a wall whose other end is LF8 or LF6); a sharp convex corner beside an off-radius arc; a reflex corner whose turn changes sign on restatement; a radial step of a quarter of `r + rDelta` or more; an off-radius arc `capband.OffRadiusShift` does not bound or that shares its walk (§5.5–§5.6); an LF9′ arc (§5.10) beside a circular wall, with a kinked or misplaced neighbour, sweeping more than 120°, with its neighbours turning outside 30° to 120°, with another wall or loop in its window, or on a pocket floor | no regular miter can be proved | `ErrUnsupported`, naming the corner and the rule's reason |
+| **SF1** | a corner whose exact turn disagrees with the offset contour's join; an LF8 corner whose offset locus folds or cannot be bounded; a G1-read join outside LF5′ in either reading (a turn past `sin²θ ≤ 2⁻⁶⁴`, a moved circle within its reach, a wall not proven to survive, a wall whose other end is LF8 or LF6); a sharp convex corner beside an off-radius arc; a reflex corner whose turn changes sign on restatement; a radial step of a quarter of `r + rDelta` or more; an off-radius arc `capband.OffRadiusShift` does not bound or that shares its walk (§5.5–§5.6); an LF9′ arc (§5.10) beside two circular walls, an outward, small, stepped or restated circular wall, with a kinked or misplaced neighbour, sweeping more than 120°, with its neighbours turning outside 30° to 120°, with another wall or loop in its window, or on a pocket floor | no regular miter can be proved | `ErrUnsupported`, naming the corner and the rule's reason |
 | **SF2** | `Face.NormalAt` at an LF6 apex vertex, which lies on the horn torus's own axis | the point exists; the surface normal there does not | `ErrDegenerate` (the survey samples interior points only) |
 
 Everything else is an existing row: SL1 (a partial loop outside the
@@ -7173,7 +7174,7 @@ ordinary offsets still reject a dropped circular carrier.
 | Class | Loop walk or corner | Result |
 |---|---|---|
 | LF9 | inward open arc, both recorded endpoints exactly at `r`, straight G1 neighbours | sphere patch with one side arc and two meridians |
-| LF9′ | inward open arc on a complete cap loop, both recorded endpoints within `r·2⁻⁴⁰` of `r`, straight G1 neighbours, sweep at most 120° (Part L §5.10) | the same sphere patch, charged with the pole terms |
+| LF9′ | inward open arc on a complete cap loop, both recorded endpoints within `r·2⁻⁴⁰` of `r`, straight G1 neighbours or one inward circular one, sweep at most 120° (Part L §5.10) | the same sphere patch, charged with the pole terms |
 | LF2 | inward arc, `R > r` with regular cap contour | torus patch |
 | LF3 | outward arc | torus patch with major radius `R+r` |
 | LF4 | sharp convex corner between two selected loop lines | two cylinders meet along an ellipse |
@@ -7306,7 +7307,7 @@ loop-fillet terms.
 | a single oblique prism cap edge outside the convex cutter admission, or a cutter whose boolean contact cannot be proved | route E's refusal or the boolean's `ErrUnsupported` |
 | an LF9 candidate with a circular neighbour or a non-G1 join | SF1, `ErrUnsupported` |
 | held radius `r` but either recorded endpoint has a different exact distance to the centre, on a pocket floor, partial band or loop network | `ErrUnsupported` |
-| an LF9′ candidate (Part L §5.10) outside its gates: beside a circular wall, sweeping more than 120°, another wall or loop in its window, or on a pocket floor | SF1, `ErrUnsupported` |
+| an LF9′ candidate (Part L §5.10) outside its gates: beside two circular walls, an outward or small circular wall, or a restated one, sweeping more than 120°, another wall or loop in its window, or on a pocket floor | SF1, `ErrUnsupported` |
 | recorded inward arc radius above `r + r·2⁻⁴⁰` but its residual is within `shellTol` | `ErrUnsupported`, naming the unequal radii |
 | inward arc radius below `r − r·2⁻⁴⁰`, or another offset feature consumed | SX6, `ErrDegenerate` |
 | an exact-radius whole circle | existing LF7 path; it does not use LF9 |
@@ -7350,7 +7351,9 @@ The volume column is the hand derivation for each row. Tests assert the volume o
 test asserts. The tests also assert closed topology, bounded volume readings, patch kinds, and the cap mesh for the
 radius-equality cases. `apitest/brep_loop_fillet_pole_test.go` builds the 10×6 rounded rectangle turned by 30°, cap
 loop `r = 0.5`, as four LF9′ spheres with volume `288 + 71π/24`, and pins the LF9′ refusals: `r = 0.51`, a hole inside
-a corner's window, and the same outline as a pocket floor.
+a corner's window, and the same outline as a pocket floor. It also fillets the twist-snap groove outline's floor loop
+at `r = 0.5`, turned by 0° and 180°: two LF9′ spheres beside the inward radius-18 wall, a torus of major radius
+17.5, and Table CF's volume with the corner sweeps `π/2 − φ` and the wall sweep `π/2 + 2φ`.
 
 ### 6. Loop networks
 
