@@ -1,8 +1,8 @@
 package spherepipe
 
 import (
+	"context"
 	"math/big"
-	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -158,13 +158,18 @@ type ArcAreaCheck struct {
 	RowsOK          bool
 }
 
-var arcAreaObserver atomic.Pointer[func(ArcAreaCheck)]
+type arcAreaObserverKey struct{}
 
-// ObserveArcAreas makes every station cell whose area the closed form reads also read its row-by-row enclosure and
-// report both to observe, until the returned function is called. observe may be called from several goroutines at
-// once. It exists so a test can require the closed form inside the row-by-row enclosure on its fixtures; it never
-// changes a proof.
-func ObserveArcAreas(observe func(ArcAreaCheck)) (stop func()) {
-	arcAreaObserver.Store(&observe)
-	return func() { arcAreaObserver.Store(nil) }
+// ObserveArcAreas returns ctx carrying observe: every station cell whose area the closed form reads under a proof
+// run with that context also reads its row-by-row enclosure and reports both to observe. observe may be called from
+// several goroutines at once. It exists so a test can require the closed form inside the row-by-row enclosure on its
+// fixtures, alongside other tests; it never changes a proof.
+func ObserveArcAreas(ctx context.Context, observe func(ArcAreaCheck)) context.Context {
+	return context.WithValue(ctx, arcAreaObserverKey{}, observe)
+}
+
+// arcAreaObserverOf is ctx's ObserveArcAreas observer, or nil.
+func arcAreaObserverOf(ctx context.Context) func(ArcAreaCheck) {
+	observe, _ := ctx.Value(arcAreaObserverKey{}).(func(ArcAreaCheck))
+	return observe
 }

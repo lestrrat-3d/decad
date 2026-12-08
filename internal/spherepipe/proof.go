@@ -793,6 +793,7 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 	// arcRead reads station cell k's area over every row gap at once in closed form (arc_area.go) into the cell of
 	// its first row gap, the rest staying zero. It reports false, writing nothing, when the closed form does not
 	// decide; the cell then reads row by row.
+	observe := arcAreaObserverOf(ctx)
 	arcRead := func(k int) bool {
 		a, b := outer(k)
 		if !(b > a) {
@@ -809,14 +810,14 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 			return false
 		}
 		cells[k*mr].areaLo, cells[k*mr].areaHi = lo, hi
-		if observe := arcAreaObserver.Load(); observe != nil {
+		if observe != nil {
 			check := ArcAreaCheck{Member: m.index, Station: k, ArcLo: lo, ArcHi: hi, RowsOK: true}
 			for j := range mr {
 				l, h, ok := rowArea(k, j)
 				check.RowsOK = check.RowsOK && ok
 				check.RowsLo, check.RowsHi = intervaljet.Down(check.RowsLo+l), intervaljet.Up(check.RowsHi+h)
 			}
-			(*observe)(check)
+			observe(check)
 		}
 		return true
 	}
