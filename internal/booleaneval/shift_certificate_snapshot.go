@@ -130,6 +130,8 @@ func snapshotShiftGroups(ctx context.Context, source []facetedrecord.Group, budg
 		default:
 			return nil, errShiftSnapshotStoredSurfaceSnapshotUnavailable
 		}
+		// A stored shifted attempt carries no PlaneRim (agent-docs/faceted-source-retention-design.md §3.6).
+		g.PlaneRim = nil
 		g.Origins, err = snapshotShiftSlice(ctx, g.Origins, budget)
 		if err != nil {
 			return nil, err

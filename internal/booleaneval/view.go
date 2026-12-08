@@ -62,7 +62,7 @@ func View(ctx context.Context, a *topo.Body, meshes OperandMesher) (facetedrecor
 			}
 		}
 		sourceID[f] = len(groups)
-		groups = append(groups, sourceGroup(a, 0, i, f, false, placed, walls))
+		groups = append(groups, sourceGroup(a, 0, i, f, false, placed, walls, false))
 	}
 	src, err := meshbool.SourceIDs(ctx, m.Source, sourceID)
 	if err != nil {

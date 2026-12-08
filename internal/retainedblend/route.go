@@ -539,6 +539,7 @@ func (w *work) build(ctx context.Context, env topo.Env, groups []facetedrecord.G
 	facets, src = w.splitSeams(facets, src)
 
 	verts, beta, facets := compact(w.verts, w.beta, facets)
+	keepPlaneRims(fp, verts, facets, src, groups)
 	meshBound := facetproof.FacetBoundMax(facets, beta)
 	area, vol := w.measureChange(tag, stripFrom)
 	oldGeom, err := groupGeom(ctx, faceIndex, fp, true)

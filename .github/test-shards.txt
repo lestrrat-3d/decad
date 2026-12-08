@@ -479,6 +479,13 @@
 15	0.03	TestLoftFacesConeTangentEndRefuses
 15	0.80	TestLoftQuarterHeldPairRealProducerGate
 15	0.10	TestLoftVolumeComposeBudgetAndCancellation
+15	0.00	TestPlaneRimChamferBand
+15	0.00	TestPlaneRimFilletFarFromBandKeeps
+15	0.00	TestPlaneRimInexactBoundCarriesNone
+15	0.00	TestPlaneRimPlacedOperandDrops
+15	0.00	TestPlaneRimPlacementAndSimilarityDrop
+15	0.00	TestPlaneRimShiftedAttemptDrops
+15	0.00	TestPlaneRimUnionCarries
 15	19.39	TestPointConeTrimAboutPermutedAxisMatchesX
 15	5.15	TestPointConeTrimAboutTiltedAxis
 15	0.02	TestPrivateConstructionFilletTakesDistinctProducer

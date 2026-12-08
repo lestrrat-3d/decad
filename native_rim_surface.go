@@ -87,6 +87,9 @@ func directUpperRimAt(ctx context.Context, env topo.Env, b *topo.Body, capFace, 
 		return none, false, nil
 	}
 	p := facetedrecord.Payload{Verts: slices.Clone(old.Verts), VertexBound: slices.Clone(old.VertexBound), Groups: slices.Clone(old.Groups), Xform: r3.Identity(), DPair: old.DPair}
+	// The rim chamfer rewrites the mesh around the rim: no group keeps its PlaneRim (agent-docs/
+	// faceted-source-retention-design.md §3.6).
+	facetedrecord.DropPlaneRims(p.Groups)
 	blend := len(p.Groups)
 	p.Groups = append(p.Groups, facetedrecord.Group{Origins: []provenance.Ref{{Producer: env.Ref, Role: "chamfer(0)"}}, Source: facetedrecord.BlendSource(env.Ref, 0)})
 	R := rimRat(radius)

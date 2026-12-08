@@ -287,6 +287,40 @@ The lift at the identity placement is not charged. A face built on a frame
 that is not exactly orthonormal, or whose lift rounds at the identity
 placement, states a zero departure.
 
+### 3.6 The plane-and-circle record
+
+`topo.PlaneRim{O, N, C, R, Side}` (`topo.Face.PlaneRim`, `facetedrecord.Group.PlaneRim`) states two claims about a
+face's true patch. `O`, `N`, `C` and `R` are floats read as exact rationals.
+
+- **Claim P.** Every point the true patch shares with the plane `P = {x : (x - O)·N = 0}` lies on the circle in `P` with
+  centre `C` and radius `R`. `C` lies in `P` exactly and `N` is not zero.
+- **Claim S.** `Side` is +1 or -1, the sign of `(x - O)·N` on the closed half-space that holds the whole true patch, or
+  0 when the record states no side.
+
+Both are properties of the true patch, so every subset of the patch keeps them. A carry is sound exactly when the
+receiving group's true patch is part of the source group's. Nothing reads a held edge, a neighbour or a curve bound to
+decide either claim. No reader consumes the record yet.
+
+**Producer.** A `capblend` chamfer band over a whole circle states it. The band's cap directrix is a whole-circle cap
+edge (`wholeCircleEdge`) with `CurveBounded` and `CurveBound == 0`, and the cap face has an exact plane
+(`capplane.OfFace`) that its tag frame holds exactly. `CurveBound == 0` is a sum of proven terms that are all zero
+(`prismrecord.CircleCurveBound`), so the held circle is the denoted cap directrix. The band runs from that directrix at
+the cap level to the side directrix at the side level, and every other point lies strictly between the two levels.
+`P` is the tag plane, `C` and `R` are the cap edge's held circle (its centre must lie in `P` and its axis along `N`,
+both exactly), and `Side` is the body's side of the cap plane. A draft band, a cap edge that is not a whole circle, a
+nonzero curve bound or a failed exact check gives no record and refuses nothing.
+
+**Carries.**
+
+| Site | Rule |
+|---|---|
+| `booleaneval.sourceGroup` | Copies the operand face's record to its group on an attempt that is not shifted, not a fixed tool, not replayed, whose mesher stands no moved copy in for an operand (`movedCopyMesher`), and whose operand is not placed (`planeRimCarried`). A kept facet descends from a facet of the operand face, so the group covers part of it. A seated Union (`booleandispatch.seatedUnion`) clears every group's record. `View` and the shifted-attempt snapshot carry none |
+| `facetedrecord` assembly | Copies the group's record to `topo.Face.PlaneRim`, except in a bounded replay |
+| `facemerge` | A merged group carries none |
+| `retainedblend` | `build` keeps a group's record only when every output facet of the group is a bit-identical copy of an input facet of the same group (`keepPlaneRims`). A group with a moved, trimmed, split or reversed facet drops it, and a blend's own group carries none. A rewrite that does not go through `build` drops every record, and `publishChargedWalls` keeps them because it leaves the mesh unchanged |
+| the other rewrites of a faceted payload | `native_rim_surface`, `rimextension`, `trimrebuild` and the prism boss shell drop every record |
+| placement, exact rotation, similarity | Drop. The record states the unplaced circle and plane |
+
 ## 4. Readers
 
 The existing readers fall into three groups. Each row says what the reader

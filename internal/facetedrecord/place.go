@@ -81,6 +81,8 @@ func ExactGroupPlaced(g *Group, q *exactrotation.Rotation, delta r3.Transform, v
 	record, axial, hasAxial := g.CapRecord, g.AxialDelta, g.HasAxialDelta
 	g.Surface, g.Denoted, g.NormalBound = nil, nil, 0
 	g.CapRecord, g.AxialDelta, g.HasAxialDelta, g.ViewCharge = nil, 0, false, false
+	// An exact rotation moves the stated circle and plane too; the record is not restated.
+	g.PlaneRim = nil
 	// The exact rotation moves the true wall, but the float image of the tag
 	// is not the tag the extent bound described: it drops, the departed tag
 	// stays.

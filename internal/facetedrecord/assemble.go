@@ -439,6 +439,12 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			axial = coneAxial[f]
 		}
 		group := in.Groups[groupID]
+		if !budget.Replay {
+			// The face is one patch of the group, so the group's claim holds
+			// for it (agent-docs/faceted-source-retention-design.md §3.6). A
+			// bounded replay's groups carry none.
+			f.PlaneRim = group.PlaneRim
+		}
 		if group.Retained {
 			rho := 0.0
 			if cone, isCone := group.Surface.(surfacegeom.Cone); isCone {

@@ -69,7 +69,17 @@ type Group struct {
 	// topo.Face.AxialDelta describes: a stacked view states it, and a retained
 	// edge blend's result, every later Boolean, placement and similarity keep
 	// it (scaled by |s| under a similarity).
-	CapRecord     *topo.CapRecord
+	CapRecord *topo.CapRecord
+	// PlaneRim is the plane-and-circle claim of the group's true patch
+	// (topo.PlaneRim; agent-docs/faceted-source-retention-design.md §3.6). Each
+	// face assembled from the group carries it as topo.Face.PlaneRim. A
+	// carry keeps it only where the group's true patch lies inside the source
+	// patch that stated it: an unshifted mesh Boolean copies it from its
+	// operand face, and a retained blend keeps it for a group whose every
+	// output facet is a bit-identical copy of an input facet of the group.
+	// Every other builder, placement, similarity, face merge and replay leaves
+	// it nil.
+	PlaneRim      *topo.PlaneRim
 	AxialDelta    float64
 	HasAxialDelta bool
 	// ViewCharge marks a charged Cylinder group that the stacked view's charge

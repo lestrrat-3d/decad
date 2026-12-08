@@ -113,6 +113,9 @@ func PrismUnionBossShellMeshOf(ctx context.Context, ref provenance.Producer,
 	out.Verts = append(out.Verts, input.Verts...)
 	out.VertexBound = append(out.VertexBound, input.VertexBound...)
 	out.Groups = append(out.Groups, input.Groups...)
+	// The shell rewrites the mesh: no group keeps its PlaneRim (agent-docs/faceted-source-retention-design.md
+	// §3.6).
+	facetedrecord.DropPlaneRims(out.Groups)
 	addGroup := func(role string, planar bool) int {
 		i := len(out.Groups)
 		out.Groups = append(out.Groups, facetedrecord.Group{Origins: []provenance.Ref{{Producer: ref, Role: role}}, Planar: planar})
