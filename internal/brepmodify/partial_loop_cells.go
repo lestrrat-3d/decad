@@ -46,7 +46,7 @@ type cellSource struct {
 type cellArc struct {
 	ok     bool
 	centre r3.Vec  // the wall's axis crossing with the cap plane, a float held exactly in the plane
-	rho    float64 // the moved radius R_w -/+ d, which rounds to itself
+	rho    float64 // the moved radius R_w -/+ d rounded to a float
 	bound  float64 // how far the true arc lies from the held one, doubled and rounded up: the record's Bound
 	slope  float64 // -1 when the bevel moves away from the centre as it goes down, +1 toward it
 }
@@ -107,7 +107,7 @@ func (r chamferRun) newCellSource(body *topo.Body, d float64) *cellSource {
 
 // cellArcOf reads the source of one arc's cone: the wall beside the arc must be a built Cylinder with a zero normal
 // bound whose axis is exactly normal to the cap plane and through the arc's centre, whose radius is the arc's, and
-// the moved radius must round to itself.
+// the record's Bound covers the rounding of the moved radius.
 func (r chamferRun) cellArcOf(plane capplane.Plane, normal [3]*big.Rat, seg loopSeg, e *topo.Edge, d float64) cellArc {
 	l := r.loop
 	arc, isArc := e.Curve.(surfacegeom.Arc3)
@@ -147,11 +147,16 @@ func (r chamferRun) cellArcOf(plane capplane.Plane, normal [3]*big.Rat, seg loop
 		rho, slope = seg.r-d, 1
 		exact = new(big.Rat).Sub(proofarith.FloatRat(seg.r), proofarith.FloatRat(d))
 	}
-	if !(rho > 0) || proofarith.FloatRat(rho).Cmp(exact) != 0 {
+	if !(rho > 0) {
 		return cellArc{}
 	}
+	// The moved radius may not be a float: the record states its rounding, rounded up, in the Bound.
 	// Doubling a float is exact, so the doubled bound needs no further rounding up.
-	return cellArc{ok: true, centre: arc.Center, rho: rho, slope: slope, bound: 2 * e.CurveBound}
+	bound := 2 * e.CurveBound
+	if gap, _ := new(big.Rat).Abs(new(big.Rat).Sub(proofarith.FloatRat(rho), exact)).Float64(); gap != 0 {
+		bound = math.Nextafter(bound+math.Nextafter(gap, math.Inf(1)), math.Inf(1))
+	}
+	return cellArc{ok: true, centre: arc.Center, rho: rho, slope: slope, bound: bound}
 }
 
 // stateCutSide gives Claim S to the records of body that no side names yet. The records of the cutter's certified

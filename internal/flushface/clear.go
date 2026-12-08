@@ -13,10 +13,25 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
+// Circle is the exact circle an outline edge's true counterpart lies on (agent-docs/flush-contact-design.md §4.4.1):
+// the centre C and radius R of a PlaneRim record whose plane is the face's plane, and the plane's normal N. Bound is the
+// record's Bound: the true counterpart lies within it of the circle. Out is the sign of N·outward, outward the normal
+// of the face the outline bounds: +1 or -1.
+type Circle struct {
+	C, N  r3.Vec
+	R     float64
+	Bound float64
+	Out   int8
+}
+
+// same reports whether two records name one circle: the same centre and radius.
+func (c Circle) same(d Circle) bool { return c.C == d.C && c.R == d.R }
+
 // Edge is one held outline edge of a face lying exactly in a plane. RA and RB bound how far the true endpoints lie
 // from A and B. Line marks an edge whose true counterpart lies on the held edge's own line (both endpoints exact, or a
 // line two exact planes fix), so only its endpoints move, along that line. Straight marks an edge whose true
-// counterpart is the segment between the true endpoints (both faces sharing it are planar).
+// counterpart is the segment between the true endpoints (both faces sharing it are planar). Circle, when set, states
+// that the true counterpart lies on that circle (flush §4.4.1).
 //
 // Monotone, when nonzero, is a direction no line parallel to which meets the edge's true counterpart twice: a
 // section of a cone whose meridian radius moves strictly one way (agent-docs/flush-contact-design.md §4.9). Such an
@@ -34,7 +49,11 @@ type Edge struct {
 	Monotone r3.Vec
 	Ruling   r3.Vec
 	W        float64
+	Circle   *Circle
 }
+
+// width is how far the edge's true counterpart lies from it (F2).
+func (e Edge) width() float64 { return max(e.RA, e.RB) }
 
 // Outline is one face's held outline in its plane. Axis is the coordinate dropped to project the plane: the
 // largest component of its normal.
@@ -52,11 +71,22 @@ func (o Outline) Reach() float64 {
 	return r
 }
 
-// Verdict is Clear's answer: whether the outlines are clear, and Cross, the largest bound of a robust crossing's
-// true point from its held point (zero when no approximate part crosses).
+func (o Outline) hasCircle() bool {
+	for _, e := range o.Edges {
+		if e.Circle != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// Verdict is Clear's answer: whether the outlines are clear, Cross, the largest bound of a robust crossing's true
+// point from its held point (zero when no approximate part crosses), and Zones, one per crossing of two circle
+// intervals the outlines are clear by (flush §4.4.1).
 type Verdict struct {
 	Clear bool
 	Cross float64
+	Zones []*Zone
 }
 
 // Clear decides a and b. It steps budget once per box comparison and once per crossing test.
@@ -65,83 +95,132 @@ func Clear(budget *proofbound.WorkBudget, a, b Outline) (Verdict, error) {
 	if !finiteBound(ra) || !finiteBound(rb) {
 		return Verdict{}, nil
 	}
-	v1, err := clearOf(budget, a, b, rb)
-	if err != nil || !v1.Clear {
+	circles := a.hasCircle() && b.hasCircle()
+	var fails []failure
+	cross := 0.0
+	for k, o := range [2][2]Outline{{a, b}, {b, a}} {
+		c, ok, err := scan(budget, o[0], o[1], k, circles, &fails)
+		if err != nil || !ok {
+			return Verdict{}, err
+		}
+		cross = max(cross, c)
+	}
+	if len(fails) == 0 {
+		return Verdict{Clear: true, Cross: cross}, nil
+	}
+	zones, ok, err := admitIntervals(budget, [2]Outline{a, b}, fails)
+	if err != nil || !ok {
 		return Verdict{}, err
 	}
-	v2, err := clearOf(budget, b, a, ra)
-	if err != nil || !v2.Clear {
-		return Verdict{}, err
-	}
-	return Verdict{Clear: true, Cross: max(v1.Cross, v2.Cross)}, nil
+	return Verdict{Clear: true, Cross: cross, Zones: zones}, nil
 }
 
 func finiteBound(r float64) bool { return r >= 0 && !math.IsInf(r, 0) && !math.IsNaN(r) }
 
-// clearOf checks the parts of x that may move against every edge of y, whose true outline lies within reachY.
-func clearOf(budget *proofbound.WorkBudget, x, y Outline, reachY float64) (Verdict, error) {
-	out := Verdict{Clear: true}
+type partKind int8
+
+const (
+	partA partKind = iota
+	partB
+	partEdge
+)
+
+// failure is a moving part of one outline that stays within its pad of an edge of the other and is no robust
+// crossing. face is the outline (0 for a, 1 for b) that holds the part, m its edge, and e the edge of the other.
+type failure struct {
+	face int
+	m    int
+	part partKind
+	e    int
+	pad  float64
+}
+
+// scan checks the parts of x that may move against every edge of y, face being x's index (0 for a, 1 for b). With
+// collect set it gathers every failing pair into fails; otherwise it stops at the first.
+func scan(budget *proofbound.WorkBudget, x, y Outline, face int, collect bool, fails *[]failure) (float64, bool, error) {
+	cross := 0.0
 	if len(y.Edges) == 0 {
-		return out, nil
+		return cross, true, nil
 	}
+	reachY := y.Reach()
 	whole := segBox(y.Edges[0].A, y.Edges[0].B)
 	for _, e := range y.Edges[1:] {
 		whole = join(whole, segBox(e.A, e.B))
 	}
-	check := func(box [2]r3.Vec, r float64, seg *Edge) (bool, error) {
-		pad := padOf(r, reachY)
+	// check tests one moving part of radius r against every edge of y: a point (seg nil) or a straight-capable edge.
+	check := func(m int, part partKind, box [2]r3.Vec, r float64, seg *Edge) (bool, error) {
 		if err := budget.Step(); err != nil {
 			return false, err
 		}
-		if !within(box, whole, pad) {
+		if !within(box, whole, padOf(r, reachY)) {
 			return true, nil
 		}
+		ok := true
 		for k := range y.Edges {
 			e := &y.Edges[k]
 			if err := budget.Step(); err != nil {
 				return false, err
 			}
+			pad := padOf(r, e.width())
 			if !within(box, segBox(e.A, e.B), pad) {
 				continue
 			}
-			if seg == nil || !crossable(*seg, *e) {
+			apart, err := apartBeyond(budget, box, seg, e, x.Axis, pad)
+			if err != nil {
+				return false, err
+			}
+			if apart {
+				continue
+			}
+			if seg != nil && crossable(*seg, *e) {
+				if ok, bound := robustCross(*seg, *e, x.Axis); ok {
+					cross = max(cross, bound)
+					continue
+				}
+			}
+			if !collect {
 				return false, nil
 			}
-			ok, bound := robustCross(*seg, *e, x.Axis)
-			if !ok {
-				return false, nil
-			}
-			out.Cross = max(out.Cross, bound)
+			*fails = append(*fails, failure{face: face, m: m, part: part, e: k, pad: pad})
+			ok = false
 		}
-		return true, nil
+		return ok, nil
 	}
 	for k := range x.Edges {
 		e := &x.Edges[k]
 		for _, end := range [2]struct {
-			p r3.Vec
-			r float64
-		}{{e.A, e.RA}, {e.B, e.RB}} {
+			part partKind
+			p    r3.Vec
+			r    float64
+		}{{partA, e.A, e.RA}, {partB, e.B, e.RB}} {
 			if end.r == 0 {
 				continue
 			}
-			ok, err := check([2]r3.Vec{end.p, end.p}, end.r, nil)
-			if err != nil || !ok {
-				return Verdict{}, err
+			done, err := check(k, end.part, [2]r3.Vec{end.p, end.p}, end.r, nil)
+			if err != nil {
+				return 0, false, err
+			}
+			if !done && !collect {
+				return 0, false, nil
 			}
 		}
 		if e.Line {
 			continue
 		}
-		r := max(e.RA, e.RB)
+		r := e.width()
 		if r == 0 {
 			continue
 		}
-		ok, err := check(segBox(e.A, e.B), r, e)
-		if err != nil || !ok {
-			return Verdict{}, err
+		done, err := check(k, partEdge, segBox(e.A, e.B), r, e)
+		if err != nil {
+			return 0, false, err
+		}
+		if !done && !collect {
+			return 0, false, nil
 		}
 	}
-	return out, nil
+	// A collected failure is not yet a refusal: admitIntervals decides.
+	return cross, true, nil
 }
 
 // padOf is r + reach, rounded up and widened by a relative 1e-9.

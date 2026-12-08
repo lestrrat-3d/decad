@@ -476,6 +476,8 @@
 15	0.01	TestChamferLineRunRefusesAThinTabPastItsEnd
 15	0.01	TestCoverageTargetsRefusesAnEmptyEnumeration
 15	0.15	TestDirectLoftRuledCircleWallHasBodyNode
+15	0.00	TestFlushCircleCrossing
+15	0.00	TestFlushCircleCrossingSecondPost
 15	4.37	TestFlushContactChordedLoft
 15	0.03	TestLoftFacesConeTangentEndRefuses
 15	0.80	TestLoftQuarterHeldPairRealProducerGate
@@ -486,7 +488,7 @@
 15	0.00	TestPlaneRimCutterCellsStayInside
 15	0.00	TestPlaneRimCutterDenotedRadiusIsBounded
 15	0.00	TestPlaneRimCutterExactArcStatesNoBound
-15	0.00	TestPlaneRimCutterInexactRadiusCarriesNone
+15	0.00	TestPlaneRimCutterInexactRadiusStatesItsRounding
 15	0.00	TestPlaneRimCutterResultKeepsThroughUnion
 15	0.00	TestPlaneRimCutterSlopeNeedsDistanceFromNextLine
 15	0.00	TestPlaneRimCutterUnboundedArcCarriesNone
