@@ -224,7 +224,7 @@ func (bc *bandCert) build(recs [2]*topo.PlaneRim) error {
 		return bandRefusal(`has its crossing in line with the centres`)
 	}
 	for f := range bc.rims {
-		bc.rims[f] = rimCurve{f: f, cn: bc.cones, d: d, d2: rpt(d2), sgn: sgn}
+		bc.rims[f] = rimCurve{f: f, cn: bc.cones, d: d, d2: rpt(d2), sgn: sgn, memo: map[[2]string]rimPolar{}}
 		_, _, theta, ok := bc.cones[f].polar(bc.fr.p)
 		if !ok {
 			return bandRefusal(`has a crossing the chart cannot read`)
@@ -409,13 +409,26 @@ func (bc *bandCert) vertex(f int, key string, at proof.Xpt) (bandVertex, error) 
 
 // rimWindow is the depth window of a rim vertex x of band f whose true point lies within beta of it: the depths τ in
 // [t − beta, t + beta] where γ(τ) may lie within beta of x, read on rimPieces pieces through
-// |γ(τ) − x|² = (τ − t)² + (r(τ) − ρ)² + 4·r(τ)·ρ·sin²((θ(τ) − θ)/2) in band f's cylinder coordinates. The pieces are
-// found by halving: a span that lies farther than beta as a whole drops every piece inside it unread.
+// |γ(τ) − x|² = (a(τ) − x_w)² + (h(τ) − x_v)² + (τ − t)², with x_w the distance of x along w = C_1 − C_0 from C_0, x_v
+// its height across w on the crossing's side, and t its depth below the plane. The pieces are found by halving: a span
+// that lies farther than beta as a whole drops every piece inside it unread.
 func (bc *bandCert) rimWindow(f int, x [3]*big.Rat, beta float64) (*big.Rat, *big.Rat, error) {
-	rho, t, theta, ok := bc.cones[f].polar(pointIv(x))
+	xb := pointIv(x)
+	_, t, ok := bc.cones[f].radial(xb)
 	if !ok {
 		return nil, nil, bandRefusal(`has a rim vertex the chart cannot read`)
 	}
+	c0 := bc.cones[0]
+	w := ratSub(bc.cones[1].c, c0.c)
+	rel := proofbound.IvVec3Sub(xb, pointIv(c0.c))
+	d := bc.rims[0].d
+	xw, ok1 := rquo(rround(proofbound.IvVec3Dot(rel, pointIv(w))), d)
+	// |n_0 × w| = |n_0|·D, n_0 lying across the plane w lies in.
+	xv, ok2 := rquo(rmul(rround(proofbound.IvVec3Dot(rel, pointIv(ratCross(c0.n, w)))), c0.nInv), d)
+	if !ok1 || !ok2 {
+		return nil, nil, bandRefusal(`has a rim vertex the chart cannot read`)
+	}
+	xv = rmul(rint(bc.rims[0].sgn), xv)
 	b := floatRat(beta)
 	lo := new(big.Rat).Sub(t.Lo, b)
 	if lo.Sign() < 0 {
@@ -427,16 +440,12 @@ func (bc *bandCert) rimWindow(f int, x [3]*big.Rat, beta float64) (*big.Rat, *bi
 	// near reports whether γ may come within beta of x at some depth in [a, c], and whether the chart read it.
 	near := func(a, c *big.Rat) (bool, bool) {
 		tau := proofbound.Interval(a, c)
-		r, th, _, ok := bc.rims[f].polar(tau)
+		_, ga, _, gh, ok := bc.rims[0].meet(tau)
 		if !ok {
 			return false, false
 		}
-		sn, _, ok := rsincos(proofbound.IntervalScale(rsub(th, theta), half))
-		if !ok {
-			return false, false
-		}
-		dt, dr := rsub(tau, t), rsub(r, rho)
-		d2 := radd(radd(rmul(dt, dt), rmul(dr, dr)), rmul(rint(4), rmul(rmul(r, rho), rmul(sn, sn))))
+		dt, da, dh := rsub(tau, t), rsub(ga, xw), rsub(gh, xv)
+		d2 := radd(radd(rmul(dt, dt), rmul(da, da)), rmul(dh, dh))
 		return d2.Lo.Cmp(b2.Hi) <= 0, true
 	}
 	var wlo, whi *big.Rat

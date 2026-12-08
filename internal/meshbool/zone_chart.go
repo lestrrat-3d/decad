@@ -55,23 +55,23 @@ func rhull(a, b rival) rival {
 	return proofbound.Interval(lo, hi)
 }
 
-// ratan2 encloses atan2(y, x) over a box with x > 0, where the angle is continuous: its extremes lie at the corners.
+// ratan2 encloses atan2(y, x) over a box with x > 0, where atan2(y, x) = atan(y/x) grows with y/x: its least value
+// lies at y.Lo over x.Hi when y.Lo ≥ 0 and over x.Lo otherwise, and its greatest at y.Hi over x.Lo when y.Hi ≥ 0 and
+// over x.Hi otherwise.
 func ratan2(y, x rival) (rival, bool) {
 	if x.Lo.Sign() <= 0 {
 		return rival{}, false
 	}
-	var out rival
-	for i, yy := range [2]*big.Rat{y.Lo, y.Hi} {
-		for j, xx := range [2]*big.Rat{x.Lo, x.Hi} {
-			a := proofbound.Atan2Interval(yy, xx, false)
-			if i == 0 && j == 0 {
-				out = a
-				continue
-			}
-			out = rhull(out, a)
-		}
+	xLo, xHi := x.Hi, x.Lo
+	if y.Lo.Sign() < 0 {
+		xLo = x.Lo
 	}
-	return rround(out), true
+	if y.Hi.Sign() < 0 {
+		xHi = x.Hi
+	}
+	lo := proofbound.Atan2Interval(y.Lo, xLo, false)
+	hi := proofbound.Atan2Interval(y.Hi, xHi, false)
+	return rround(proofbound.Interval(lo.Lo, hi.Hi)), true
 }
 
 // rsincos encloses sin and cos over an interval.
@@ -222,6 +222,15 @@ type rimCurve struct {
 	cn    [2]*cone
 	d, d2 rival
 	sgn   int64
+	// memo holds polar's readings by depth interval: the certificate reads one rim vertex's window from every facet
+	// and test that meets it. Nil reads nothing back.
+	memo map[[2]string]rimPolar
+}
+
+// rimPolar is one reading of rimCurve.polar.
+type rimPolar struct {
+	rf, theta, dtheta rival
+	ok                bool
 }
 
 func (c rimCurve) at(t rival) (chartPt, chartPt, bool) {
@@ -293,6 +302,19 @@ func (c rimCurve) meet(t rival) (r [2]rival, a, da1, h rival, ok bool) {
 
 // polar encloses γ's radius r_f, frame angle θ_f and dθ_f/dt about band f's axis over the depths t.
 func (c rimCurve) polar(t rival) (rf, theta, dtheta rival, ok bool) {
+	if c.memo == nil {
+		return c.readPolar(t)
+	}
+	key := [2]string{t.Lo.RatString(), t.Hi.RatString()}
+	if got, hit := c.memo[key]; hit {
+		return got.rf, got.theta, got.dtheta, got.ok
+	}
+	rf, theta, dtheta, ok = c.readPolar(t)
+	c.memo[key] = rimPolar{rf, theta, dtheta, ok}
+	return rf, theta, dtheta, ok
+}
+
+func (c rimCurve) readPolar(t rival) (rf, theta, dtheta rival, ok bool) {
 	r, a, da1, h, ok := c.meet(t)
 	if !ok {
 		return rival{}, rival{}, rival{}, false

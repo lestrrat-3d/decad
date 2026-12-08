@@ -395,7 +395,8 @@ with `n` the record's normal turned to its side. Unrolling keeps lengths, so a c
 - **True points.** The held crossing stands for `p`. An outline vertex takes its window from the corner certificate,
   which must be on its own face's circle, read as an interval of `θ` on `K`, the cone's circle at depth 0. A rim vertex
   with bound `β`, widened by the drift, takes the depths in `[t − β, t + β]` where `γ` may come within `β` of it, read
-  on 256 pieces through `|γ(τ) − x|² = (τ − t)² + (r(τ) − ρ)² + 4·r(τ)·ρ·sin²((θ(τ) − θ)/2)`, found by halving
+  on 256 pieces through `|γ(τ) − x|² = (a(τ) − x_a)² + (h(τ) − x_h)² + (τ − t)²`, with `x_a`, `x_h` and `t` the
+  vertex's distance along `C_1 − C_0`, height across it on the crossing's side and depth, found by halving
   `[t − β, t + β]` and dropping a span that lies farther than `β` as a whole. A rim vertex with no such depth, or
   deeper than the smaller `H`, refuses. Any other vertex is pinned to its projection onto the cone, which must lie
   deeper than the plane and within `H`. The vertex is kept, so it lies outside the other operand. Its projection lies

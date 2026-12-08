@@ -7,6 +7,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/flushface"
 	"github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -81,6 +82,13 @@ func (z *zoneCharge) atCrossing(p proof.Xpt) bool {
 
 // onSegment reports whether the exact point p lies on the held segment e: collinear and between its ends.
 func onSegment(p [3]*big.Rat, e [2]r3.Vec) bool {
+	// A point of the segment lies in its box: rounded down it stays at or below the box's top, rounded up at or above
+	// its bottom.
+	for i, ends := range [3][2]float64{{e[0].X, e[1].X}, {e[0].Y, e[1].Y}, {e[0].Z, e[1].Z}} {
+		if proofbound.RatFloatDown(p[i]) > max(ends[0], ends[1]) || proofbound.RatFloatUp(p[i]) < min(ends[0], ends[1]) {
+			return false
+		}
+	}
 	a, b := ratVec(e[0]), ratVec(e[1])
 	d, w := ratSub(b, a), ratSub(p, a)
 	if !ratIsZero(ratCross(d, w)) {
