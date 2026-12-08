@@ -111,15 +111,15 @@ func parallelScanSafe(points []r3.Vec) bool {
 }
 
 func pointsContextSpatial(ctx context.Context, points []r3.Vec) (float64, bool, error) {
-	if err := ctx.Err(); err != nil {
-		return 0, false, err
-	}
 	workers := min(runtime.GOMAXPROCS(0), 4)
-	ordered, blocks := spatialPointBlocks(points)
-	if err := ctx.Err(); err != nil {
+	ordered, blocks, err := spatialPointBlocks(ctx, points)
+	if err != nil {
 		return 0, false, err
 	}
-	seed := extremePair(points)
+	seed, err := extremePair(ctx, points)
+	if err != nil {
+		return 0, false, err
+	}
 	best := pairMaximum{}
 	if workers == 1 {
 		best = scanSpatialBlocks(ctx, points, ordered, blocks, seed, 0, 1)
