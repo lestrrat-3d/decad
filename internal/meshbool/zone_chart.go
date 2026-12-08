@@ -55,23 +55,23 @@ func rhull(a, b rival) rival {
 	return proofbound.Interval(lo, hi)
 }
 
-// ratan2 encloses atan2(y, x) over a box with x > 0, where atan2(y, x) = atan(y/x) grows with y/x: its least value
-// lies at y.Lo over x.Hi when y.Lo ≥ 0 and over x.Lo otherwise, and its greatest at y.Hi over x.Lo when y.Hi ≥ 0 and
-// over x.Hi otherwise.
+// ratan2 encloses atan2(y, x) over a box with x > 0, where the angle is continuous: its extremes lie at the corners.
 func ratan2(y, x rival) (rival, bool) {
 	if x.Lo.Sign() <= 0 {
 		return rival{}, false
 	}
-	xLo, xHi := x.Hi, x.Lo
-	if y.Lo.Sign() < 0 {
-		xLo = x.Lo
+	var out rival
+	for i, yy := range [2]*big.Rat{y.Lo, y.Hi} {
+		for j, xx := range [2]*big.Rat{x.Lo, x.Hi} {
+			a := proofbound.Atan2Interval(yy, xx, false)
+			if i == 0 && j == 0 {
+				out = a
+				continue
+			}
+			out = rhull(out, a)
+		}
 	}
-	if y.Hi.Sign() < 0 {
-		xHi = x.Hi
-	}
-	lo := proofbound.Atan2Interval(y.Lo, xLo, false)
-	hi := proofbound.Atan2Interval(y.Hi, xHi, false)
-	return rround(proofbound.Interval(lo.Lo, hi.Hi)), true
+	return rround(out), true
 }
 
 // rsincos encloses sin and cos over an interval.
