@@ -17,6 +17,7 @@ type BandMassInput struct {
 	Walks               []survey2d.SideWalk
 	Corners             []Corner
 	Rho                 []float64
+	Pole                []*PoleTerms
 	Restate             RestateTerms
 	Radius              proofbound.RatInterval
 	Level, LevelDelta   float64
@@ -66,7 +67,7 @@ func MassOf(in BandMassInput) (BandMass, error) {
 		out.Moments[in.Embed.Axis[i]] = proofbound.IntervalScale(strip.Moment[i],
 			new(big.Rat).Mul(sigma, big.NewRat(int64(in.Embed.Sign[i]), 1)))
 	}
-	if len(in.Corners) == 0 {
+	if len(in.Corners) == 0 && in.Pole == nil {
 		return out, nil
 	}
 	zReach := new(big.Rat).Add(new(big.Rat).Abs(level), delta)
@@ -80,6 +81,22 @@ func MassOf(in BandMassInput) (BandMass, error) {
 		out.Moments[in.Embed.Axis[0]] = proofbound.IntervalWiden(out.Moments[in.Embed.Axis[0]], moment)
 		out.Moments[in.Embed.Axis[1]] = proofbound.IntervalWiden(out.Moments[in.Embed.Axis[1]], moment)
 		out.Moments[in.Embed.Axis[2]] = proofbound.IntervalWiden(out.Moments[in.Embed.Axis[2]], new(big.Rat).Mul(volume, zReach))
+	}
+	seen := map[int]bool{}
+	for _, p := range in.Pole {
+		if p == nil || seen[p.Walk] {
+			continue
+		}
+		seen[p.Walk] = true
+		volume, mu, mv, ok := PoleMassAllowance(*p, in.Radius)
+		if !ok {
+			return BandMass{}, fmt.Errorf(`%w: an LF9′ fillet corner states no mass allowance`, decaderr.ErrUnsupported)
+		}
+		out.Volume3 = proofbound.IntervalWiden(out.Volume3, new(big.Rat).Mul(volume, big.NewRat(3, 1)))
+		out.Moments[in.Embed.Axis[0]] = proofbound.IntervalWiden(out.Moments[in.Embed.Axis[0]], mu)
+		out.Moments[in.Embed.Axis[1]] = proofbound.IntervalWiden(out.Moments[in.Embed.Axis[1]], mv)
+		out.Moments[in.Embed.Axis[2]] = proofbound.IntervalWiden(out.Moments[in.Embed.Axis[2]],
+			new(big.Rat).Mul(volume, zReach))
 	}
 	for k, class := range in.Corners {
 		var volume, mu, mv *big.Rat

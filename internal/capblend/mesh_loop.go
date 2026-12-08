@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/capband"
@@ -11,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/filletband"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stationbound"
@@ -111,7 +113,22 @@ func CapMotion(budget *proofbound.WorkBudget, cbp Payload, lm *LoopMesh) error {
 	}
 	in.BandDelta[0], in.HasBandDelta[0] = cbp.BandDelta[BandKey{Loop: lm.LoopIndex, Start: true}]
 	in.BandDelta[1], in.HasBandDelta[1] = cbp.BandDelta[BandKey{Loop: lm.LoopIndex, Start: false}]
-	motion, err := tessellation.CapBlendCapMotion(budget, in, stationbound.CapOffsetStationBound)
+	stationBound := stationbound.CapOffsetStationBound
+	if cbp.Fillet {
+		// An LF9′ arc's cap stations all sit on its pole, the stated contour
+		// there (filletband.PoleStationCentre).
+		stationBound = func(seg sectionrecord.CurveSegment, k, n int, off *big.Rat, heldU, heldV float64) proofbound.WalkEndBound {
+			if c, ok := filletband.PoleStationCentre(seg, off); ok {
+				cu, cv := proofarith.FloatRat(c.U), proofarith.FloatRat(c.V)
+				return proofbound.WalkEndBound{
+					U: proofbound.IntervalFloatError(proofbound.PointInterval(cu), heldU),
+					V: proofbound.IntervalFloatError(proofbound.PointInterval(cv), heldV),
+				}
+			}
+			return stationbound.CapOffsetStationBound(seg, k, n, off, heldU, heldV)
+		}
+	}
+	motion, err := tessellation.CapBlendCapMotion(budget, in, stationBound)
 	if err != nil {
 		return err
 	}
@@ -327,7 +344,10 @@ func ChordLoop(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload, 
 		Whole: lm.Whole, Chamfered: lm.Chamfered, D: cbp.LoopOffset(li), Chord: chord,
 		Setback: ProofSetback(cbp.LoopSetback(li)), FootDelta: cbp.LoopBandDelta(li),
 	}, budget, func(w survey2d.SideWalk, d float64) (float64, error) {
-		if cbp.Fillet && filletband.SphereWalk(w, d) {
+		// A collapsed walk, an LF9 sphere or an LF9′ arc, has no cap
+		// segment. Every LF9′ candidate reaching the mesh passed PoleRead when
+		// the band was built (filletband.OffsetJoins refuses the rest).
+		if cbp.Fillet && (filletband.SphereWalk(w, d) || filletband.PoleCandidate(w, d)) {
 			return 0, nil
 		}
 		// A subset draft's kept wall keeps its own radius (offset2d.DraftWalkAmounts).

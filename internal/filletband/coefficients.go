@@ -359,10 +359,19 @@ func circularPiece(w Walk, i int) (Piece, error) {
 			lo, hi = hi, lo
 		}
 		piece.Window = [2]ratVec{lo, hi}
-		ds := start.sub(c)
-		radius, err = sqrtOf(ds.dot(ds))
-		if err != nil {
-			return Piece{}, err
+		if w.PoleRadius > 0 {
+			// An LF9′ arc's strip piece reads the fillet radius (§5.10).
+			rq, err := ratOf(w.PoleRadius)
+			if err != nil {
+				return Piece{}, err
+			}
+			radius = point(rq)
+		} else {
+			ds := start.sub(c)
+			radius, err = sqrtOf(ds.dot(ds))
+			if err != nil {
+				return Piece{}, err
+			}
 		}
 		ulo, err := unit(lo)
 		if err != nil {

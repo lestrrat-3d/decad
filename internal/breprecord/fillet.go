@@ -95,8 +95,8 @@ func suppliedFilletCapWalls(co []topo.CoEdge, walks []survey2d.SideWalk, joins [
 		next++
 		return e, nil
 	}
-	for i, w := range walks {
-		if !filletband.SphereWalk(w, r) {
+	for i := range walks {
+		if !filletband.Collapsed(walks, i, r) {
 			e, err := take()
 			if err != nil {
 				return capblend.SuppliedCapEdges{}, err
@@ -164,6 +164,21 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 	fr, err := FilletLoopOf(budget, b.Orig, r, b.Setback.DcDelta, f.Role, work)
 	if err != nil {
 		return nil, bandMass{}, err
+	}
+	if fr.Loop.Pole != nil && b.Sigma > 0 {
+		// A2: LF9′ is admitted on a cap loop only (loop-fillet §5.10).
+		return nil, bandMass{}, fmt.Errorf(`%w: fillet band %d holds an LF9′ arc on a pocket floor, which this evaluator builds only on a cap loop (loop-fillet SF1)`, decaderr.ErrUnsupported, bi)
+	}
+	if fr.Loop.Pole != nil {
+		var others []sectionrecord.LoopRecord
+		for li := 0; li <= len(f.Region.Holes); li++ {
+			if li != b.Loop {
+				others = append(others, f.RegionLoop(li))
+			}
+		}
+		if !filletband.PoleWindowClear(fr.Loop.Pole, others) {
+			return nil, bandMass{}, fmt.Errorf(`%w: fillet band %d holds an LF9′ arc with another loop of its face within the LF9′ window (loop-fillet SF1)`, decaderr.ErrUnsupported, bi)
+		}
 	}
 	convex := b.Sigma < 0
 	up := pl.Dir(0, 0, -m)
@@ -267,9 +282,10 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 	torus := func(cu, cv, major float64) surfacegeom.Torus {
 		return surfacegeom.Torus{Center: pl.Point(cu, cv, sideZ), Axis: pl.Dir(0, 0, 1), Major: units.Millimeters(major), Minor: units.Millimeters(r)}
 	}
-	walkSurface := func(w survey2d.SideWalk) surfacegeom.Surface {
+	walkSurface := func(i int) surfacegeom.Surface {
+		w := fr.Walks[i]
 		if w.IsCircular() {
-			if filletband.SphereWalk(w, r) {
+			if filletband.Collapsed(fr.Walks, i, r) {
 				return surfacegeom.Sphere{Center: pl.Point(w.CU, w.CV, sideZ), Radius: units.Millimeters(r)}
 			}
 			major := w.Radius - r
@@ -300,7 +316,7 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 		}
 		side, capE := sideCo[0].Edge, capCo[0].Edge
 		side.Convex, capE.Convex = convex, convex
-		if err := newPatch(walkSurface(fr.Walks[0]), []*topo.Loop{
+		if err := newPatch(walkSurface(0), []*topo.Loop{
 			topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{{Edge: side, Forward: true}}}),
 			topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{{Edge: capE, Forward: false}}}),
 		}, capE.Start); err != nil {
@@ -397,9 +413,11 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 				prev := fr.Walks[(k+n-1)%n]
 				trail[k] = meridian(k, j.PA, w, straightWalk(prev, nil), arc.Start, sideV)
 				lead[k] = meridian(k, j.PB, w, straightWalk(w, nil), arc.End, sideV)
-			case filletband.Tangent, filletband.NearTangent:
+			case filletband.Tangent, filletband.NearTangent, filletband.Pole:
 				// An LF5′ join is built as LF5, on the G1 foot the contour
-				// holds; its sliver is charged in the readings (§5.5).
+				// holds; its sliver is charged in the readings (§5.5). An
+				// LF9′ corner is built as LF9's, its gap charged by the pole
+				// terms (§5.10).
 				prev := fr.Walks[(k+n-1)%n]
 				lead[k] = meridian(k, j.M, w, straightWalk(prev, &w), capAt(k), sideV)
 				trail[k] = lead[k]
@@ -480,7 +498,7 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 					return nil, bandMass{}, fmt.Errorf(`%w: fillet band %d's sphere patch %d does not close`, decaderr.ErrUnsupported, bi, i)
 				}
 				sideCo[i].Edge.Convex = convex
-				if err := newPatch(walkSurface(fr.Walks[i]), []*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
+				if err := newPatch(walkSurface(i), []*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
 					sideCo[i],
 					{Edge: trail[next], Forward: false},
 					{Edge: lead[i], Forward: true},
@@ -495,7 +513,7 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 				return nil, bandMass{}, fmt.Errorf(`%w: fillet band %d's walk %d does not close on its contour and side vertices`, decaderr.ErrUnsupported, bi, i)
 			}
 			wall.Convex, sideCo[i].Edge.Convex = convex, convex
-			if err := newPatch(walkSurface(fr.Walks[i]), []*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
+			if err := newPatch(walkSurface(i), []*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
 				sideCo[i],
 				{Edge: trail[next], Forward: false},
 				{Edge: wall, Forward: false},
@@ -528,7 +546,7 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 		return nil, bandMass{}, fmt.Errorf(`%w: fillet band %d built %d patches for %d pieces`, decaderr.ErrUnsupported, bi, len(patches), len(pieces))
 	}
 	terms, err := filletband.MassOf(filletband.BandMassInput{
-		Pieces: fr.Pieces, Walks: fr.Walks, Corners: fr.Loop.Corners, Rho: fr.Loop.Rho, Restate: fr.Loop.Restate,
+		Pieces: fr.Pieces, Walks: fr.Walks, Corners: fr.Loop.Corners, Rho: fr.Loop.Rho, Pole: fr.Loop.Pole, Restate: fr.Loop.Restate,
 		Radius: rIv, Level: f.Z0, LevelDelta: f.Z0Delta,
 		MaterialSign: m, Sigma: b.Sigma, Embed: e,
 	})
@@ -702,12 +720,9 @@ func patchCorners(piece filletband.Piece, n int) []int {
 	return []int{piece.Corner}
 }
 
-// walkTangent is a straight side walk's unit direction in its plane's (u, v).
-func walkTangent(w survey2d.SideWalk) (float64, float64) {
-	tu, tv := w.EndU-w.StartU, w.EndV-w.StartV
-	l := math.Hypot(tu, tv)
-	return tu / l, tv / l
-}
+// walkTangent is a straight side walk's unit direction in its plane's (u, v),
+// filletband.WalkTangent, the value an LF9′ corner's meridian term reads.
+func walkTangent(w survey2d.SideWalk) (float64, float64) { return filletband.WalkTangent(w) }
 
 // straightFilletCarrier proves the transverse axis/radius displacement for a
 // straight cardinal walk. The two walk endpoints must be exact, and the native
