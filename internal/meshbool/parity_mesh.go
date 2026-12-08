@@ -270,7 +270,7 @@ func (pm *ParityMesh) BuildFacetBox(axis, u, v, ti int) ParityFacetBox {
 		return box
 	}
 	left, right := (bu-au)*(cv-av), (bv-av)*(cu-au)
-	bound := ParityAreaErrCoef*(math.Abs(left)+math.Abs(right)) + ParityAreaFloor
+	bound := ParityAreaErrCoef*(proof.Abs(left)+proof.Abs(right)) + ParityAreaFloor
 	if det := left - right; det > bound || det < -bound {
 		box.Nondegenerate = true
 		return box
