@@ -367,8 +367,12 @@ certificate maps every charged triangle onto a piece of that true face and charg
 of its own bound and `δ_t`. `D` is the largest move of a vertex to its true point: 0 for an interior vertex,
 `|x_h − p|` for the held crossing, `ρ` for a window or another outline vertex. `s` is the largest sagitta
 `R − √(R² − L²/4)` over the polygon edges along one circle, `L = |a − b| + D_a + D_b`. A chord as long as the
-diameter refuses. `λ = 2·(Bound_I + Bound_J)` covers the true face's distance from the face the two circles bound, since
-each true outline lies within its Bound of its circle. A triangle whose vertices are all interior takes `λ` alone.
+diameter refuses. `λ = 2·(Bound_I + Bound_J) + m_p` covers the true face's distance from the face the two circles
+bound, since each true outline lies within its Bound of its circle, and `m_p` the move of the true corner. Every pair of
+radii within the Bounds must still cross, `r_i > b_i` and `|r_0 − r_1| + b_0 + b_1 < D < r_0 + r_1 − b_0 − b_1`, or the
+zone refuses. Then the meeting point moves along the centre line by at most `A = (b_0(2r_0 + b_0) + b_1(2r_1 + b_1))/(2D)`,
+and across it by at most `(b_0(2r_0 + b_0) + A(2|a| + A))/h`, from `h'² − h² = 2r_0e_0 + e_0² − (a'² − a²)` and
+`h' ≥ 0`; `m_p` is their sum. A triangle whose vertices are all interior takes `λ` alone.
 
 **The band certificate.** A charged facet off the plane lies on a band of one carrier face. Its operand facet's record
 must state Claim C for the zone's circle of that face: the same `C`, `R` and `N`, `Side` opposite `Out`, `O` in the
@@ -381,10 +385,10 @@ with `n` the record's normal turned to its side. Unrolling keeps lengths, so a c
 - **Cones and rim.** Both bands must lie on one side of the plane. The true rim between them is `γ`: at depth `t` the
   meeting point near `p` of the circles about `C_0` and `C_1` with radii `r_i = R_i + K_i·t`. Its distance `a` along
   `C_1 − C_0`, its height `h` across it, and its frame angles and their derivatives are closed forms in `t` whose
-  factors are linear in `t`, so their enclosures stay narrow. `|r_0 − r_1| < D < r_0 + r_1` must hold at depth 0 and at
-  the smaller `H`, and so between. With record Bounds `b`, the true rim lies within `2·(b_0 + b_1)/sin φ` of `γ`, `φ`
-  the circles' crossing angle `h·D/(r_0·r_1)` read on 256 pieces of `[0, H]`. That drift must stay below `10⁻⁶` mm,
-  where the first-order reading holds with room.
+  factors are linear in `t`, so their enclosures stay narrow. With record Bounds `b_i`, every pair of radii within
+  them must cross: `r_i > b_i` and `|r_0 − r_1| + b_0 + b_1 < D < r_0 + r_1 − b_0 − b_1` at depth 0 and at the smaller
+  `H`, and so between. The true rim then lies within the drift of `γ`: the corner move `m_p` of the planar charge, read
+  on enclosures of `r`, `a` and `h` over each of 256 pieces of `[0, H]`. The drift must stay below `10⁻⁶` mm.
 - **Rim order.** The sides two band facets of different faces share form the held rim. It runs from the held crossing
   through each rim vertex once, deeper at each step, or the zone refuses.
 - **True points.** The held crossing stands for `p`. An outline vertex takes its window from the corner certificate,
@@ -395,7 +399,8 @@ with `n` the record's normal turned to its side. Unrolling keeps lengths, so a c
   deeper than the smaller `H`, refuses. Any other vertex is pinned to its projection onto the cone, which must lie
   deeper than the plane and within `H`. The vertex is kept, so it lies outside the other operand. Its projection lies
   its cone distance `m` from it, so every held facet of the other operand must lie farther than `m` plus its bound
-  from the vertex, by separating axes, or the zone refuses. The other face's cone is never read there: it describes
+  from the vertex, by separating axes, or the zone refuses. A facet is skipped unread only when its box, grown outward
+  by a float past that reach, misses the vertex's coordinates rounded both ways. The other face's cone is never read there: it describes
   the other operand only on that face's band.
 - **K1, each piece keeps its orientation.** Every held triangle of one band must turn the same way in its chart. One
   corner `q` is the apex. Its own sides may be straight or along `K`, which a point of `K` sees turning one way, but not
@@ -413,9 +418,10 @@ with `n` the record's normal turned to its side. Unrolling keeps lengths, so a c
 - **Local geometry.** The certificate reads the true geometry only within each charged facet's reach of it: its charge,
   its corners' bounds, which hold their windows, and `|x_h − p|` at the crossing. Every true point there lies on the
   piece of a held facet within its own bound, so every operand facet that separating axes cannot place farther than the
-  reach plus its bound must be a facet of its carrier face or of its band. Such a band facet's record must reach below
+  reach plus its bound must be a facet of its carrier face or of its band. Such a band facet's record must state the
+  chart's slope, since a record of another slope states another surface through the same circle, and must reach below
   the deepest point the certificate reads or below the facet's own deepest point plus its bound, and its Bound may not
-  exceed the charged facets'. Inside that region each true operand is the wedge between the plane and its cone, and
+  exceed the charged facets'. The charged facets of one band must share one slope too. Inside that region each true operand is the wedge between the plane and its cone, and
   the true rim is `γ`.
 
 **The band charge.** A charged band facet takes `δ = d_f + e_f + D + L + λ + drift` at every corner and in its facet
@@ -428,7 +434,8 @@ tangents stay within `a` of its chord lies within `(ℓ/2)·a` of it, with `ℓ`
 the circles' and the records' Bounds. Every corner moved by its bound must stay within the smaller `H`.
 
 A charged band facet one of whose corners touches a facet no certificate of the zone charged takes `2δ + δ_nb`
-instead, `δ_nb` the largest corner bound of those uncharged facets. They keep their own pieces, which reach within
+instead, `δ_nb` the largest corner bound of those uncharged facets. A facet touches a vertex when it is one of its
+corners or when one of its sides passes through it, as a long side does through the corners of a shorter one it holds. They keep their own pieces, which reach within
 `δ_nb` of their shared corners and sides, while the charged piece reaches within `δ`. The charged piece takes their
 seam as its boundary there: it gains the region between the two seams, at most `δ + δ_nb` wide, and gives up the part
 beyond, so each point of the facet stays within `2δ + δ_nb` of what is left.
@@ -630,7 +637,7 @@ The bounded replay admits no flush pair (§2, "Live pass only"), so it adds noth
 | A coplanar pair whose faces are not both carrier faces in one exact plane | F1 |
 | A cap whose held corners leave the plane its `CapRecord` denotes, such as a cap at a level that rounds | F1, §4.1 |
 | A moving part within its pad of the other outline that is not a robust crossing (an arc that crosses or touches the other outline; a rounded vertex on the other outline; a near-parallel crossing), unless the operands form a separated cap pair or every such part lies in an interval pair of §4.4.1 | F3; `agent-docs/coplanar-contact-design.md` §19 |
-| A crossing of circle intervals whose zone charges no triangle or a triangle another zone charges, whose band certificate fails (a charged facet off the plane with no cone record of its circle, bands on both sides of the plane, a rim that branches, turns back or is not transversal, records too loose to place the rim, a corner beyond Claim C's depth, a rim vertex farther than its bound from `γ`, an interior vertex outside the kept cone or nearer the other operand's held facets than its cone distance plus their bound, a piece that may fold, a side at `p` that may enter the lens of `K` on a band, a facet near a charged facet on neither the carrier face nor its band or past its record), or whose corner certificate fails (no `p`, an empty `W`, an interior vertex not certified in the true face, an outline vertex on no held edge, a piece that may fold, a lens across `p`); an operation other than Union, opposite facing, a circle read from a face without Claim S on the carrier's material side, a straight or line edge in an interval, equal, tangent or nested circles, a guard inside its pad | §4.4.1 |
+| A crossing of circle intervals whose zone charges no triangle or a triangle another zone charges, whose band certificate fails (a charged facet off the plane with no cone record of its circle, bands on both sides of the plane, a rim that branches, turns back or is not transversal for every radius within the records' Bounds, records of another slope, records too loose to place the rim, a corner beyond Claim C's depth, a rim vertex farther than its bound from `γ`, an interior vertex outside the kept cone or nearer the other operand's held facets than its cone distance plus their bound, a piece that may fold, a side at `p` that may enter the lens of `K` on a band, a facet near a charged facet on neither the carrier face nor its band or past its record), or whose corner certificate fails (no `p`, circles that may not cross within their Bounds, an empty `W`, an interior vertex not certified in the true face, an outline vertex on no held edge, a piece that may fold, a lens across `p`); an operation other than Union, opposite facing, a circle read from a face without Claim S on the carrier's material side, a straight or line edge in an interval, equal, tangent or nested circles, a guard inside its pad | §4.4.1 |
 | A point contact between a wall facet and a flush face's partner that is not an exact or flush pair | the isolated-point rule keeps its refusal |
 | Faces whose planes agree only within a bound, placed by an inexact turn | coplanar-contact §17.4, §18 |
 | A placed analytic body (`placedCarriers`) | §13 Q2 |
@@ -661,8 +668,8 @@ face on the flush plane with one outer loop.
 | U6 | `TestClearBudget` | a cancelled context | the context error |
 | U6a | `TestClearPerEdgePad`, `TestClearExactDistanceClearsOverlappingBoxes` | a moving edge near an exact edge while a far edge sets the other outline's reach; a diagonal whose box holds an exact edge 0.6 mm away | clear by the edge's own width; clear by the exact distance; refused inside the pad |
 | U6b | `TestClearCircleCrossings`, `TestClearCircleCrossingRefusals` | a chord polygon of a circle of radius 11.5 against a root circle of radius 1.0 cut from a lug face, centred 12.4 mm away, crossing twice | clear with two zones that hold the true crossings; refused for a failure outside every pair, two crossings in one interval, a second crossing in one pair, tangent and equal circles, a straight interval edge, an edge with no circle |
-| U6c | `internal/meshbool`, `TestChargeCorner*`, `TestCornerLensAtCrossing`, `TestChargeZonesRouting` | zones from `flushface.Clear` on a plug circle against a root circle (cut from a lug face, and as a disc), with a planar strip along the result outline whose first layer is thinner than the vertex radius | the strip is admitted and each charged triangle takes the closed-form move plus sagitta, plus twice the Bound; a vertex in the notch, an edge that shrinks `W`, a chord that turns back into the other circle, a facet off the plane with no record, two zones on one triangle and an empty zone refuse |
-| U6d | `internal/meshbool`, `TestBand*`, `TestSeamCharge`, `TestTrisApart`, `TestKeptMeets` | the U6c zone with the lug cut around the root circle and a cone record under each circle (the plug's widening by 1 per mm to 0.5 mm, the hole's narrowing by 1 per mm to 23/48 mm) | the chart matches `ℓ·e(s·θ)`; `γ` and its derivative match the float rim through the chart; a rim vertex's window is narrower than its depth range, and one farther than its bound refuses; a lens of `K` lies between its sagitta and four times it; the `γ` rule keeps the true orientation either way along the rim and refuses the other; an interior vertex passes with no plug facet near and with one 0.1 mm away whose bound is 0.05, and refuses once that bound is 0.2; a side at `p` to a vertex beyond the lens of a 0.3 rad side along `K` passes, and one inside it refuses; a facet with an uncharged neighbour takes `2δ + δ_nb`; a facet from `p` down the rim closed by a vertex inside the lens of its `γ` side refuses, though `p` sees the straight side the right way round; a record of the wrong radius, side, depth, slope or plane reads none; triangles a corner-to-side distance apart separate; a thin triangle whose box meets a box but not it is not charged |
+| U6c | `internal/meshbool`, `TestChargeCorner*`, `TestCornerLensAtCrossing`, `TestCornerCrossMove`, `TestChargeZonesRouting` | zones from `flushface.Clear` on a plug circle against a root circle (cut from a lug face, and as a disc), with a planar strip along the result outline whose first layer is thinner than the vertex radius | the strip is admitted and each charged triangle takes the closed-form move plus sagitta, plus twice the Bound and the corner's move; unit circles 1.9999 mm apart with Bounds 0.00001 mm take a corner move between their true 0.001056 mm and four times it, and with Bounds 0.0001 mm refuse; a vertex in the notch, an edge that shrinks `W`, a chord that turns back into the other circle, a facet off the plane with no record, two zones on one triangle and an empty zone refuse |
+| U6d | `internal/meshbool`, `TestBand*`, `TestSeamCharge*`, `TestHeldApartRounding`, `TestTrisApart`, `TestKeptMeets` | the U6c zone with the lug cut around the root circle and a cone record under each circle (the plug's widening by 1 per mm to 0.5 mm, the hole's narrowing by 1 per mm to 23/48 mm) | the chart matches `ℓ·e(s·θ)`; `γ` and its derivative match the float rim through the chart; a rim vertex's window is narrower than its depth range, and one farther than its bound refuses; a lens of `K` lies between its sagitta and four times it; the `γ` rule keeps the true orientation either way along the rim and refuses the other; an interior vertex passes with no plug facet near and with one 0.1 mm away whose bound is 0.05, and refuses once that bound is 0.2; a side at `p` to a vertex beyond the lens of a 0.3 rad side along `K` passes, and one inside it refuses; a facet with an uncharged neighbour takes `2δ + δ_nb`, also when the neighbour's longer side only passes through its corners; a plug facet near a charged piece refuses with a record of the opposite slope; a facet `2^-26` from a point at `x = 2^30` fails a clearance of `2^-25` though rounding moves the point away; circles of radius `2^-13 + 2^-30` that stop crossing within Bounds of `2^-40` refuse; a facet from `p` down the rim closed by a vertex inside the lens of its `γ` side refuses, though `p` sees the straight side the right way round; a record of the wrong radius, side, depth, slope or plane reads none; triangles a corner-to-side distance apart separate; a thin triangle whose box meets a box but not it is not charged |
 | U7 | `internal/facemerge`, `TestMergeTagAnchor` | base fixture with every vertex `β = 1e-6`, top groups retained planes at `z = 1`; then `NormalBound > 0`; then the tag at `z = 1 + 2^-40` | the top pair merges; then not; then not |
 | U8 | `internal/meshbool`, `TestFlushOutline` | hand-built `topo.Mesh`/`BoolMesh` operands (a box; a box whose top is split into two coplanar faces; a box with one corner bound raised, with and without a per-vertex record) | an edge between carrier planes reads as a line edge; the seam between the coplanar top faces reads as not straight; a faceted corner's `ρ` equals `√3·(w₁ + w₂)/sin φ_lo` and an analytic one's equals `β`; reach is the largest `ρ` |
 | U9 | `internal/meshbool`, `TestFlushRecordCorner` | a prism with a sketch fillet tangent to a straight side | the tangent vertex's `β` is at least its distance from the record point (red without §2.1's reading) |

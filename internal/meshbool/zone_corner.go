@@ -173,6 +173,11 @@ func (z *zoneCharge) frame() (*cornerFrame, error) {
 		return nil, cornerRefusal(`cannot tell which meeting point of its circles is the crossing`)
 	}
 	fr.p = segIv(fr.pEnds[0], fr.pEnds[1])
+	move, ok := fr.crossMove()
+	if !ok {
+		return nil, cornerRefusal(`has circles whose Bounds allow them not to cross`)
+	}
+	fr.pMove = move
 	rw, ok := fr.arcRadius()
 	if !ok {
 		return nil, cornerRefusal(`has no disc in which each outline is the arc of its circle`)
@@ -452,14 +457,15 @@ func (fr *cornerFrame) edgeHolds(q [3]*big.Rat, a, b cornerVertex) bool {
 
 // certify runs K1 on one charged triangle read as its polygon and returns its charge δ_t: the largest move of a
 // vertex to its true point, plus the sagitta of its sides along one circle, plus twice the circles' Bounds (the true
-// face lies within them of the face the circles bound).
+// face lies within them of the face the circles bound), plus pMove, how far the true circles' meeting point lies from
+// p.
 func (fr *cornerFrame) certify(t KeptFacet, poly []cornerVertex) (float64, error) {
 	held := fr.turn(xptRat(t.V[0]), xptRat(t.V[1]), xptRat(t.V[2]))
 	pinned := true
 	for _, v := range poly {
 		pinned = pinned && v.kind == vertexPinned
 	}
-	lambda := proofbound.AbsSumUpper(fr.bound[0], fr.bound[0], fr.bound[1], fr.bound[1])
+	lambda := proofbound.AbsSumUpper(fr.bound[0], fr.bound[0], fr.bound[1], fr.bound[1], fr.pMove)
 	switch {
 	case held < 0:
 		return 0, cornerRefusal(`has a triangle that turns against its face`)
@@ -488,6 +494,38 @@ func (fr *cornerFrame) certify(t KeptFacet, poly []cornerVertex) (float64, error
 		sag = max(sag, s)
 	}
 	return proofbound.AbsSumUpper(disp, sag, lambda), nil
+}
+
+// crossMove bounds how far the meeting point of two circles within the Bounds b_0, b_1 of the nominal ones lies from
+// the nominal p. Every such pair must still cross: r_i > b_i and |r_0 − r_1| + b_0 + b_1 < D < r_0 + r_1 − b_0 − b_1.
+func (fr *cornerFrame) crossMove() (float64, bool) {
+	w := ratSub(fr.c[1], fr.c[0])
+	d2 := ratDot(w, w)
+	r0, r1 := fr.r[0], fr.r[1]
+	b0, b1 := floatRat(fr.bound[0]), floatRat(fr.bound[1])
+	bsum := new(big.Rat).Add(b0, b1)
+	diff := new(big.Rat).Abs(new(big.Rat).Sub(r0, r1))
+	diff.Add(diff, bsum)
+	sum := new(big.Rat).Sub(new(big.Rat).Add(r0, r1), bsum)
+	if r0.Cmp(b0) <= 0 || r1.Cmp(b1) <= 0 || new(big.Rat).Mul(diff, diff).Cmp(d2) >= 0 || sum.Sign() <= 0 ||
+		new(big.Rat).Mul(sum, sum).Cmp(d2) <= 0 {
+		return 0, false
+	}
+	d, ok := rsqrt(rpt(d2))
+	if !ok {
+		return 0, false
+	}
+	r02 := new(big.Rat).Mul(r0, r0)
+	num := new(big.Rat).Sub(r02, new(big.Rat).Mul(r1, r1))
+	a, ok := rquo(rpt(num.Add(num, d2)), rmul(rint(2), d))
+	if !ok {
+		return 0, false
+	}
+	h, ok := rsqrt(rsub(rpt(r02), rmul(a, a)))
+	if !ok {
+		return 0, false
+	}
+	return crossMove([2]rival{rpt(r0), rpt(r1)}, a, h, d, fr.bound)
 }
 
 func (fr *cornerFrame) heldOf(v cornerVertex) [3]*big.Rat {

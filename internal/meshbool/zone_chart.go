@@ -336,12 +336,28 @@ func (c rimCurve) polar(t rival) (rf, theta, dtheta rival, ok bool) {
 	return r[c.f], theta, dtheta, ok
 }
 
-// sinCross encloses the sine of the angle at which the two circles cross at γ over the depths t: twice the area of the
-// triangle C_0 C_1 γ over r_0·r_1, h·D/(r_0·r_1).
-func (c rimCurve) sinCross(t rival) (rival, bool) {
-	r, _, _, h, ok := c.meet(t)
-	if !ok {
-		return rival{}, false
+// crossMove bounds how far the meeting point of two circles moves when their radii move by at most b_0 and b_1, read
+// from enclosures r of the radii, a of the point's distance along the centre line, h of its height across it, and d
+// of the centre distance D. With e_i the moves, a' − a = (2r_0e_0 + e_0² − 2r_1e_1 − e_1²)/(2D), so
+// |a' − a| ≤ A = (b_0(2r_0 + b_0) + b_1(2r_1 + b_1))/(2D). h'² − h² = 2r_0e_0 + e_0² − (a'² − a²) and h' ≥ 0 while the
+// moved circles cross, which the caller shows, so |h' − h| ≤ (b_0(2r_0 + b_0) + A(2|a| + A))/h. The point moves at
+// most A plus that.
+func crossMove(r [2]rival, a, h, d rival, b [2]float64) (float64, bool) {
+	if h.Lo.Sign() <= 0 || d.Lo.Sign() <= 0 {
+		return 0, false
 	}
-	return rquo(rmul(h, c.d), rmul(r[0], r[1]))
+	two := big.NewRat(2, 1)
+	var grow [2]*big.Rat
+	for i := range r {
+		bi := floatRat(b[i])
+		g := new(big.Rat).Mul(two, proofbound.IntervalAbsUpper(r[i]))
+		grow[i] = g.Mul(g.Add(g, bi), bi)
+	}
+	move := new(big.Rat).Add(grow[0], grow[1])
+	move.Quo(move, new(big.Rat).Mul(two, d.Lo))
+	across := new(big.Rat).Mul(two, proofbound.IntervalAbsUpper(a))
+	across.Mul(across.Add(across, move), move)
+	across.Add(across, grow[0])
+	across.Quo(across, h.Lo)
+	return proofbound.RatFloatUp(move.Add(move, across)), true
 }

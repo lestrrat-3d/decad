@@ -30,6 +30,9 @@ type cornerFrame struct {
 	p     proofbound.IvVec3
 	pEnds [2][3]*big.Rat
 	pDist float64
+	// pMove bounds how far the true circles' meeting point lies from p: they lie within their Bounds of the nominal
+	// circles.
+	pMove float64
 	rW    float64
 }
 

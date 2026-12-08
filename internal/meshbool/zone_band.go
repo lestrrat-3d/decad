@@ -62,7 +62,9 @@ type bandCert struct {
 	kAtP    [2][]bandVertex
 	sideAtP [2][]sideAtP
 	bound   float64
-	sign    [2]int
+	// recBound holds the Bounds of the two records the rim is read from.
+	recBound [2]float64
+	sign     [2]int
 }
 
 // record is the cone record of facet i of face f's operand, or nil when it states none of the zone's circle f.
@@ -95,6 +97,9 @@ func (z *zoneCharge) chargeBand(fr *cornerFrame, kept []KeptFacet, boxes [][2]r3
 		if rec == nil {
 			return bandRefusal(`charges a facet off the carrier plane with no cone record of its circle`)
 		}
+		if recs[f] != nil && recs[f].K != rec.K {
+			return bandRefusal(`charges facets of one band whose cone records have different slopes`)
+		}
 		recs[f] = rec
 		bc.hmin = min(bc.hmin, rec.H)
 		bc.bound = max(bc.bound, rec.Bound)
@@ -106,22 +111,21 @@ func (z *zoneCharge) chargeBand(fr *cornerFrame, kept []KeptFacet, boxes [][2]r3
 	for _, i := range band[1:] {
 		region = joinBoxes(region, boxes[i])
 	}
-	var near []int
+	var near, inRegion []int
 	verts := newZoneVerts()
-	touching := map[string][]int{}
 	for i := range kept {
 		if !boxesMeet(boxes[i], region) {
 			continue
 		}
+		inRegion = append(inRegion, i)
 		for k := range 3 {
-			key := keyOfKept(kept[i], k)
-			verts.add(key, kept[i].V[k])
-			touching[key] = append(touching[key], i)
+			verts.add(keyOfKept(kept[i], k), kept[i].V[k])
 		}
 		if !z.plane.holdsX(kept[i].V[:]...) {
 			near = append(near, i)
 		}
 	}
+	touching := seamTouching(kept, inRegion, verts)
 	for _, i := range near {
 		for k := range 3 {
 			key := keyOfKept(kept[i], k)
@@ -229,61 +233,74 @@ func (bc *bandCert) build(recs [2]*topo.PlaneRim) error {
 	}
 	bc.hmin = min(bc.hmin, recs[0].H, recs[1].H)
 	bc.bound = max(bc.bound, recs[0].Bound, recs[1].Bound)
-	// |r_0 − r_1| < D < r_0 + r_1 at both ends of [0, H], and so over it: each side is linear in t.
+	// Every pair of radii within the records' Bounds b_0, b_1 of the cones' must cross: r_i > b_i and
+	// |r_0 − r_1| + b_0 + b_1 < D < r_0 + r_1 − b_0 − b_1 at both ends of [0, H], and so over it, the left side being
+	// convex and the right linear in t.
+	b := [2]*big.Rat{floatRat(recs[0].Bound), floatRat(recs[1].Bound)}
+	bsum := new(big.Rat).Add(b[0], b[1])
 	for _, t := range [2]*big.Rat{new(big.Rat), floatRat(bc.hmin)} {
 		var r [2]*big.Rat
 		for f, cn := range bc.cones {
 			r[f] = new(big.Rat).Add(cn.r, new(big.Rat).Mul(cn.k, t))
 		}
-		diff, sum := new(big.Rat).Sub(r[0], r[1]), new(big.Rat).Add(r[0], r[1])
-		if r[0].Sign() <= 0 || r[1].Sign() <= 0 || new(big.Rat).Mul(diff, diff).Cmp(d2) >= 0 ||
-			new(big.Rat).Mul(sum, sum).Cmp(d2) <= 0 {
+		diff := new(big.Rat).Abs(new(big.Rat).Sub(r[0], r[1]))
+		diff.Add(diff, bsum)
+		sum := new(big.Rat).Sub(new(big.Rat).Add(r[0], r[1]), bsum)
+		if r[0].Cmp(b[0]) <= 0 || r[1].Cmp(b[1]) <= 0 || new(big.Rat).Mul(diff, diff).Cmp(d2) >= 0 ||
+			sum.Sign() <= 0 || new(big.Rat).Mul(sum, sum).Cmp(d2) <= 0 {
 			return bandRefusal(`has a rim that is not transversal down to the cone depth`)
 		}
 	}
+	bc.recBound = [2]float64{recs[0].Bound, recs[1].Bound}
 	return bc.rimDrift()
 }
 
 // rimPieces is how many pieces rimDrift and rimWindow split a depth range into.
 const rimPieces = 256
 
-// rimDrift sets how far the true rim may lie from γ. Each true band lies within its record's Bound b radially of its
-// cone, so at every depth the true rim is a meeting point of circles within b_0 and b_1 of γ's two circles, which cross
-// at an angle φ. It lies within (b_0 + b_1)/sin φ of γ to first order, and twice that covers the rest while the drift
-// stays below driftLimit, far below every radius. sin φ is read on rimPieces pieces of [0, H].
+// rimDrift sets how far the true rim may lie from γ. Each true band lies within its record's Bound b_i radially of its
+// cone, so at every depth the true rim is a meeting point of two circles whose radii lie within b_0 and b_1 of γ's,
+// which build has shown still cross. crossMove bounds that meeting point's move from γ on each of rimPieces pieces of
+// [0, H].
 func (bc *bandCert) rimDrift() error {
-	b := proofbound.AbsSumUpper(bc.bound, bc.bound)
-	if b == 0 {
+	if bc.recBound[0] == 0 && bc.recBound[1] == 0 {
 		return nil
 	}
 	h := floatRat(bc.hmin)
 	step := new(big.Rat).Quo(h, big.NewRat(rimPieces, 1))
 	at := new(big.Rat)
-	var low *big.Rat
+	drift := 0.0
 	for i := range rimPieces {
 		next := new(big.Rat).Add(at, step)
 		if i == rimPieces-1 {
 			next = h
 		}
-		sn, ok := bc.rims[0].sinCross(proofbound.Interval(at, next))
-		if !ok || sn.Lo.Sign() <= 0 {
+		r, a, _, hh, ok := bc.rims[0].meet(proofbound.Interval(at, next))
+		if !ok {
 			return bandRefusal(`has a rim whose circles may not cross`)
 		}
-		if low == nil || sn.Lo.Cmp(low) < 0 {
-			low = sn.Lo
+		move, ok := crossMove(r, a, hh, bc.rims[0].d, bc.recBound)
+		if !ok {
+			return bandRefusal(`has a rim whose circles may not cross`)
 		}
+		drift = max(drift, move)
 		at = next
 	}
-	drift, ok := rquo(rpt(floatRat(2*b)), rpt(low))
-	if !ok || !ratLess(drift.Hi, driftLimit) {
+	if !(drift < driftLimit) {
 		return bandRefusal(`has records too loose to place the rim`)
 	}
-	bc.drift = rup(drift)
+	bc.drift = drift
 	return nil
 }
 
 // driftLimit caps rimDrift's reading of how far the true rim may lie from γ, in millimetres.
 const driftLimit = 1e-6
+
+// sameSlope reports whether rec states the slope of band f's chart: a record of another slope describes another
+// surface, however close at the plane.
+func (bc *bandCert) sameSlope(f int, rec *topo.PlaneRim) bool {
+	return floatRat(rec.K).Cmp(bc.cones[f].k) == 0
+}
 
 func isZero(v [3]*big.Rat) bool { return v[0].Sign() == 0 && v[1].Sign() == 0 && v[2].Sign() == 0 }
 
@@ -480,23 +497,32 @@ func (bc *bandCert) pinned(f int, x [3]*big.Rat) error {
 	if bm == nil {
 		return bandRefusal(`has an interior vertex with no other operand to read`)
 	}
+	if !heldApart(bm, x, m) {
+		return bandRefusal(`has an interior vertex whose cone point may lie inside the other operand`)
+	}
+	return nil
+}
+
+// heldApart reports whether every held facet of bm lies farther than m plus its bound from the exact point x. The
+// point's box holds it between its coordinates rounded down and up, and each facet's box grows outward by a float past
+// its rounded reach, so a facet the boxes skip lies farther than its reach exactly.
+func heldApart(bm *BoolMesh, x [3]*big.Rat, m float64) bool {
 	at := [3][3]*big.Rat{x, x, x}
-	xf := r3.Vec{X: proofbound.RatFloatDown(x[0]), Y: proofbound.RatFloatDown(x[1]), Z: proofbound.RatFloatDown(x[2])}
+	xbox := [2]r3.Vec{
+		{X: proofbound.RatFloatDown(x[0]), Y: proofbound.RatFloatDown(x[1]), Z: proofbound.RatFloatDown(x[2])},
+		{X: proofbound.RatFloatUp(x[0]), Y: proofbound.RatFloatUp(x[1]), Z: proofbound.RatFloatUp(x[2])},
+	}
 	for i, tri := range bm.Tris {
 		r := proofbound.AbsSumUpper(m, bm.FacetBound[i])
-		box := bm.Boxes[i]
-		reach := proofbound.AbsSumUpper(r, 1e-9)
-		grown := [2]r3.Vec{{X: box[0].X - reach, Y: box[0].Y - reach, Z: box[0].Z - reach},
-			{X: box[1].X + reach, Y: box[1].Y + reach, Z: box[1].Z + reach}}
-		if !boxesMeet(grown, [2]r3.Vec{xf, xf}) {
+		if !boxesMeet(expandBoxForSlack(bm.Boxes[i], r), xbox) {
 			continue
 		}
 		facet := [3][3]*big.Rat{ratVec(bm.Verts[tri[0]]), ratVec(bm.Verts[tri[1]]), ratVec(bm.Verts[tri[2]])}
 		if !trisApart(at, facet, r) {
-			return bandRefusal(`has an interior vertex whose cone point may lie inside the other operand`)
+			return false
 		}
 	}
-	return nil
+	return true
 }
 
 // set is the chart curve and parameter window of a vertex's true points in band f's chart, or its box and a point
@@ -948,6 +974,20 @@ func (cn *cone) tilt(t KeptFacet, th rival) (rival, bool) {
 	return s, true
 }
 
+// seamTouching maps each vertex key to the facets among ids that touch it. A facet touches every vertex its sides pass
+// through, not only its corners: a side split at a corner of another facet meets that facet there.
+func seamTouching(kept []KeptFacet, ids []int, verts *zoneVerts) map[string][]int {
+	touching := map[string][]int{}
+	for _, i := range ids {
+		for k := range 3 {
+			for _, piece := range sidePieces(kept[i], k, verts) {
+				touching[piece.a] = append(touching[piece.a], i)
+			}
+		}
+	}
+	return touching
+}
+
 // seamCharge is the charge of band facet i once its piece meets the pieces of the facets no certificate of the zone
 // charged. Those keep their own pieces, and each corner and side of theirs maps within their bound δ_nb, the largest
 // corner bound of a facet touching one of i's corners. Facet i's piece then takes their seam as its boundary there:
@@ -1157,15 +1197,16 @@ func (bc *bandCert) local() error {
 		}
 		for t := range bm.Tris {
 			box := bm.Boxes[t]
-			g := proofbound.AbsSumUpper(bm.FacetBound[t], far)
-			grown := [2]r3.Vec{{X: box[0].X - g, Y: box[0].Y - g, Z: box[0].Z - g},
-				{X: box[1].X + g, Y: box[1].Y + g, Z: box[1].Z + g}}
+			grown := expandBoxForSlack(box, proofbound.AbsSumUpper(bm.FacetBound[t], far))
 			if !boxesMeet(grown, region) || bm.Src[t] == side.carrier || !bc.nearPiece(bm, t, bm.FacetBound[t]) {
 				continue
 			}
 			rec := bc.z.record(f, t)
 			if rec == nil {
 				return bandRefusal(`has a facet near a charged facet on neither the carrier face nor its band`)
+			}
+			if !bc.sameSlope(f, rec) {
+				return bandRefusal(`has a facet near a charged facet whose cone record has another slope`)
 			}
 			if rec.Bound > bc.bound {
 				return bandRefusal(`has a facet near a charged facet whose record is looser than theirs`)
