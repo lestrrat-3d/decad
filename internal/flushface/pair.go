@@ -19,27 +19,31 @@ type Zone struct {
 	// Box is the box of the zone disc, and Reach its diameter 2 r_Z, rounded up.
 	Box   [2]r3.Vec
 	Reach float64
-	// Sagitta bounds how far an arc of either circle between the crossing and a held outline vertex lies from its chord.
-	Sagitta float64
-	// Chain holds the held edges of the two intervals, the first face's first: edges before ChainSplit belong to the
-	// first outline passed to Clear.
-	Chain      [][2]r3.Vec
-	ChainSplit int
+	// Circles holds the circle of each outline's interval, the first outline passed to Clear first, and Run the held
+	// edges of each interval's whole run, in run order. Arcs reports that every edge of each run turns the same way
+	// about its circle's centre; only then does Inside say, for each outline, whether its face lies inside its circle.
+	Circles [2]Circle
+	Run     [2][]Edge
+	Arcs    bool
+	Inside  [2]bool
 	// Edges holds every outline edge of both faces, shared by the pair's zones.
 	Edges []ZoneEdge
 }
 
-// ZoneEdge is one held outline edge's box and width.
+// ZoneEdge is one held outline edge: the outline it belongs to (0 for the first passed to Clear), its ends, box and
+// width.
 type ZoneEdge struct {
+	Face  int
+	A, B  r3.Vec
 	Box   [2]r3.Vec
 	Width float64
 }
 
 func newZoneEdges(outs [2]Outline) []ZoneEdge {
 	var out []ZoneEdge
-	for _, o := range outs {
+	for f, o := range outs {
 		for _, e := range o.Edges {
-			out = append(out, ZoneEdge{Box: segBox(e.A, e.B), Width: e.width()})
+			out = append(out, ZoneEdge{Face: f, A: e.A, B: e.B, Box: segBox(e.A, e.B), Width: e.width()})
 		}
 	}
 	return out
@@ -69,12 +73,10 @@ func (s *solver) checkPair(key [2]int, fails []failure) (*Zone, bool, error) {
 		return nil, false, err
 	}
 	w := 0.0
-	var chain [][2]r3.Vec
 	for f := range edges {
 		for _, e := range edges[f] {
 			ed := s.outs[f].Edges[e]
 			w = max(w, ed.RA, ed.RB)
-			chain = append(chain, [2]r3.Vec{ed.A, ed.B})
 		}
 	}
 	if !s.secondPointApart(circles, edges, w) {
@@ -83,11 +85,31 @@ func (s *solver) checkPair(key [2]int, fails []failure) (*Zone, bool, error) {
 	if !s.vertexSides(circles, edges, hit, fails) {
 		return nil, false, nil
 	}
-	z, ok := s.zoneOf(circles, hit, fails, w)
+	z, ok := s.zoneOf(hit, fails, w)
 	if !ok {
 		return nil, false, nil
 	}
-	z.Chain, z.ChainSplit = chain, len(edges[0])
+	z.Circles, z.Arcs = circles, true
+	for f := range ivs {
+		run := s.runs[ivs[f].face][ivs[f].run].edges
+		turn := 0
+		for _, e := range run {
+			ed := s.outs[f].Edges[e]
+			z.Run[f] = append(z.Run[f], ed)
+			t := dot3(cross3(sub3(ratVec3(ed.B), ratVec3(ed.A)), sub3(ratVec3(circles[f].C), ratVec3(ed.A))),
+				ratVec3(circles[f].N)).Sign()
+			if t == 0 || (turn != 0 && t != turn) {
+				z.Arcs = false
+			}
+			turn = t
+		}
+		// The face lies left of its outline edges as seen against its outward normal; the centre lies left of a run
+		// that turns positively about N. Out relates the two normals.
+		z.Inside[f] = turn*int(circles[f].Out) > 0
+		if circles[f].Out == 0 {
+			z.Arcs = false
+		}
+	}
 	return z, true, nil
 }
 
@@ -283,8 +305,8 @@ func (s *solver) vertexSides(circles [2]Circle, edges [2][]int, hit crossing, fa
 }
 
 // zoneOf builds the zone of §2.5: the disc about the held crossing that holds every failure's box piece and reaches w
-// past it, and the sagitta of the arcs the result's two outline edges at the crossing stand for.
-func (s *solver) zoneOf(circles [2]Circle, hit crossing, fails []failure, w float64) (*Zone, bool) {
+// past it.
+func (s *solver) zoneOf(hit crossing, fails []failure, w float64) (*Zone, bool) {
 	var center r3.Vec
 	for i, c := range hit.xh {
 		center = setComponent(center, i, ratNearest(c))
@@ -316,45 +338,7 @@ func (s *solver) zoneOf(circles [2]Circle, hit crossing, fails []failure, w floa
 	if !finiteBound(reach) {
 		return nil, false
 	}
-	z := &Zone{XH: hit.xh, Center: center, Reach: reach}
-	z.Box = grow([2]r3.Vec{center, center}, rz)
-	span := proofbound.AbsSumUpper(w, w, reach)
-	for f := range hit.edge {
-		e := s.outs[f].Edges[hit.edge[f]]
-		for _, end := range [2]r3.Vec{e.A, e.B} {
-			sag, ok := arcSagitta(boxDiagonal(end, center, span), circles[f].R)
-			if !ok {
-				return nil, false
-			}
-			z.Sagitta = max(z.Sagitta, sag)
-		}
-	}
-	return z, true
-}
-
-// boxDiagonal is an upper bound of the diagonal of the box of the segment (a, b) grown by span on every side.
-func boxDiagonal(a, b r3.Vec, span float64) float64 {
-	box := grow([2]r3.Vec{
-		{X: math.Min(a.X, b.X), Y: math.Min(a.Y, b.Y), Z: math.Min(a.Z, b.Z)},
-		{X: math.Max(a.X, b.X), Y: math.Max(a.Y, b.Y), Z: math.Max(a.Z, b.Z)},
-	}, span)
-	return vecLenUp(box[1].Sub(box[0]))
-}
-
-// arcSagitta bounds, from above, how far an arc of a circle of radius r lies from its chord when a box of diagonal l
-// holds it: R − √(R² − l²/4) when l < 2R, rounded up. A diagonal of 2R or more answers false.
-func arcSagitta(l, r float64) (float64, bool) {
-	if !(l >= 0) || !(r > 0) || math.IsInf(l, 0) || !(l < 2*r) {
-		return 0, false
-	}
-	quarter := proofbound.ProductUpper(l, l) / 4
-	rad := dn(dn(r*r) - up(quarter))
-	if !(rad > 0) {
-		return 0, false
-	}
-	root := dn(math.Sqrt(rad))
-	den := dn(r + root)
-	return proofbound.DivUpper(quarter, den), true
+	return &Zone{XH: hit.xh, Center: center, Reach: reach, Box: grow([2]r3.Vec{center, center}, rz)}, true
 }
 
 func vecLenUp(v r3.Vec) float64 {

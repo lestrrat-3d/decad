@@ -14,10 +14,14 @@ import (
 )
 
 // Circle is the exact circle an outline edge's true counterpart lies on (agent-docs/flush-contact-design.md §4.4.1):
-// the centre C and radius R of a PlaneRim record whose plane is the face's plane, and the plane's normal N.
+// the centre C and radius R of a PlaneRim record whose plane is the face's plane, and the plane's normal N. Bound is the
+// record's Bound: the true counterpart lies within it of the circle. Out is the sign of N·outward, outward the normal
+// of the face the outline bounds: +1 or -1.
 type Circle struct {
-	C, N r3.Vec
-	R    float64
+	C, N  r3.Vec
+	R     float64
+	Bound float64
+	Out   int8
 }
 
 // same reports whether two records name one circle: the same centre and radius.

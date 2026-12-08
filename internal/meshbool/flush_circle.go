@@ -10,13 +10,14 @@ import (
 // rimCircle reads the circle an outline edge of carrier face f lies on from the face gf across it
 // (agent-docs/flush-contact-design.md §4.4.1, "Reading"). gf's PlaneRim must name f's plane exactly (every corner of
 // f's first facet satisfies (x − O)·N = 0) and state the side of the plane that holds f's material, the side opposite
-// f's outward normal. Otherwise the edge states no circle.
+// f's outward normal, and its Bound must be finite and not negative. Otherwise the edge states no circle.
 func (op *flushOperand) rimCircle(f, gf *flushFace) *flushface.Circle {
 	if gf == nil || gf.source == nil || gf.source.PlaneRim == nil {
 		return nil
 	}
 	rim := gf.source.PlaneRim
-	if rim.Side == 0 || !(rim.R > 0) || math.IsInf(rim.R, 0) || !finiteVec(rim.O) || !finiteVec(rim.N) || !finiteVec(rim.C) {
+	if rim.Side == 0 || !(rim.R > 0) || math.IsInf(rim.R, 0) || !finiteVec(rim.O) || !finiteVec(rim.N) || !finiteVec(rim.C) ||
+		!(rim.Bound >= 0) || math.IsInf(rim.Bound, 0) {
 		return nil
 	}
 	o, n, c := ratVec(rim.O), ratVec(rim.N), ratVec(rim.C)
@@ -33,7 +34,7 @@ func (op *flushOperand) rimCircle(f, gf *flushFace) *flushface.Circle {
 	if facing == 0 || int(rim.Side) != -facing {
 		return nil
 	}
-	return &flushface.Circle{C: rim.C, N: rim.N, R: rim.R}
+	return &flushface.Circle{C: rim.C, N: rim.N, R: rim.R, Bound: rim.Bound, Out: int8(facing)}
 }
 
 func finiteVec(v r3.Vec) bool {
