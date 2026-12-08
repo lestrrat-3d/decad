@@ -34,6 +34,7 @@ func (s *Surface) Transformed(ctx context.Context, t r3.Transform) (*Surface, er
 	}
 	radius := max(math.Abs(s.lo.X), math.Abs(s.lo.Y), math.Abs(s.lo.Z), math.Abs(s.hi.X), math.Abs(s.hi.Y), math.Abs(s.hi.Z))
 	verts := make([]r3.Vec, len(s.verts))
+	exact := make([]proof.DyV3, len(s.verts))
 	for i, v := range s.verts {
 		if i%4096 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -44,12 +45,13 @@ func (s *Surface) Transformed(ctx context.Context, t r3.Transform) (*Surface, er
 		if !proofbound.FiniteVec(verts[i]) {
 			return nil, fmt.Errorf("%w: transformed vertex %d is not finite", decaderr.ErrNotFinite, i)
 		}
+		exact[i] = proof.DyVec(verts[i])
 	}
 	bound := transformBound(s.bound, matrix, t.Translation(), charge.Stretch, radius)
 	if math.IsInf(bound, 0) || math.IsNaN(bound) {
 		return nil, fmt.Errorf("%w: transformed surface bound is not finite", decaderr.ErrUnsupported)
 	}
-	out := &Surface{verts: verts, exact: newExactVertices(verts), tris: s.tris, bound: bound, simplices: make([]simplex, len(s.tris)), allUsed: s.allUsed}
+	out := &Surface{verts: verts, exact: exact, tris: s.tris, bound: bound, simplices: make([]simplex, len(s.tris)), allUsed: s.allUsed}
 	if s.allUsed {
 		out.smallest = verts[0]
 		for _, v := range verts {

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"sync"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -17,38 +16,16 @@ import (
 // Surface is an immutable triangle-set snapshot with a displacement bound.
 type Surface struct {
 	verts     []r3.Vec
-	exact     *exactVertices
+	exact     []proof.DyV3
 	tris      [][3]int
 	simplices []simplex
 	tree      boxTree
 	bound     float64
 	lo, hi    r3.Vec
 	smallest  r3.Vec
-	// allUsed reports that every vertex belongs to some triangle, so the box
-	// and smallest vertex can come from the vertices alone.
+	// allUsed reports that every vertex belongs to some triangle, so a
+	// transformed surface finds its smallest vertex from the vertices alone.
 	allUsed bool
-}
-
-// exactVertices converts a surface's float vertices to dyadics once. A
-// transformed surface converts on first use, so one that only answers
-// threshold queries never pays for them.
-type exactVertices struct {
-	once  sync.Once
-	verts []r3.Vec
-	dy    []proof.DyV3
-}
-
-func newExactVertices(verts []r3.Vec) *exactVertices { return &exactVertices{verts: verts} }
-
-// get returns the dyadic vertices, safe for concurrent use.
-func (e *exactVertices) get() []proof.DyV3 {
-	e.once.Do(func() {
-		e.dy = make([]proof.DyV3, len(e.verts))
-		for i, v := range e.verts {
-			e.dy[i] = proof.DyVec(v)
-		}
-	})
-	return e.dy
 }
 
 // SurfaceReading holds the measurements and witnesses of one surface query.
@@ -76,6 +53,7 @@ func NewSurface(ctx context.Context, verts []r3.Vec, tris [][3]int, bound float6
 	if math.IsNaN(bound) || math.IsInf(bound, 0) || bound < 0 {
 		return nil, fmt.Errorf("%w: invalid surface bound", decaderr.ErrDegenerate)
 	}
+	exact := make([]proof.DyV3, len(verts))
 	for i, v := range verts {
 		if i%4096 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -85,11 +63,8 @@ func NewSurface(ctx context.Context, verts []r3.Vec, tris [][3]int, bound float6
 		if !proofbound.FiniteVec(v) {
 			return nil, fmt.Errorf("%w: nonfinite surface vertex", decaderr.ErrNotFinite)
 		}
+		exact[i] = proof.DyVec(v)
 	}
-	// A constructed surface converts its vertices now, so its point queries
-	// never read the float slice again.
-	exact := newExactVertices(verts)
-	exact.get()
 	s := &Surface{verts: verts, exact: exact, tris: tris, bound: bound, simplices: make([]simplex, len(tris))}
 	used := make([]bool, len(verts))
 	first := true
