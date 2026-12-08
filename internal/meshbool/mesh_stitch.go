@@ -555,10 +555,13 @@ func coordDistanceFull(p proof.Xpt, v r3.Vec) *big.Rat {
 }
 
 // keepRoundedEmbedded runs EnforceHeldEmbedding over the rounded result. A
-// held vertex is moved when it differs from an exact vertex it stands for,
-// and the search may place it only when it stands for exactly one exact
-// vertex: a welded vertex is checked where it sits, never moved, because no
-// single float box belongs to it.
+// held vertex is moved when it differs from an exact vertex it stands for.
+// The search places a vertex that stands for exactly one exact vertex within
+// its float box or, when that leaves a fold, within Reach. A welded vertex
+// stands for several, so no single float box belongs to it: it is listed in
+// Welded, and once the float box of the others leaves a fold it may take a
+// float that lies in one of their float boxes. Every exact vertex of a held
+// vertex that moved has its gap measured again.
 func keepRoundedEmbedded(ctx context.Context, xverts []proof.Xpt, remap []int, out *StitchedMesh) ([]*big.Rat, error) {
 	gaps := make([]*big.Rat, len(xverts))
 	h := HeldRounding{
@@ -588,9 +591,25 @@ func keepRoundedEmbedded(ctx context.Context, xverts []proof.Xpt, remap []int, o
 	for fi, n := range count {
 		if n > 1 {
 			h.Moved[fi] = true
+			if h.Welded == nil {
+				h.Welded = make([][]proof.Xpt, len(out.Verts))
+			}
+			couldMove = true
 		}
 		h.Movable[fi] = n == 1 && h.Moved[fi]
 		couldMove = couldMove || h.Movable[fi]
+	}
+	if h.Welded != nil {
+		for i, p := range xverts {
+			if i%256 == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+			}
+			if fi := remap[i]; count[fi] > 1 {
+				h.Welded[fi] = append(h.Welded[fi], p)
+			}
+		}
 	}
 	var before []r3.Vec
 	if couldMove {

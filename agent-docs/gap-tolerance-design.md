@@ -251,7 +251,8 @@ at the contact, whether it is Decisive, a Slack, and the second operand's facet 
    run again with every piece of the second operand grown about its centre (`growFolded`): outward for a Union and a
    Cut, inward for an Intersect, by the steps of item 3 times the reach, smallest first. Such a fold comes from the
    operands' boundaries lying closer than the rounding where they meet: a coil's end cap one last-place step past the
-   leg drawn from its nominal end, whose welded vertices the repair may not move. The fold names no contact normal,
+   leg drawn from its nominal end, whose welded vertices the repair moves only within their exact points' float boxes
+   (evaluator-design §9). The fold names no contact normal,
    so no translation is chosen; the growth makes the near-coincident faces overlap or part by the step, as item 5
    does for a coplanar contact. A step that folds again or meets a contact refusal is passed over, and the first
    other outcome is the result; when every step refuses, the fold is returned. The growth is charged as item 5's is.
@@ -381,7 +382,8 @@ shift where the tolerance allows it.
 The tolerance repairs one refusal class: a held mesh whose float rounding folds it through itself. Everything else
 keeps its refusal:
 
-- A mesh the second stage leaves folded, because a vertex is welded, no candidate within the reach clears it, or
+- A mesh the second stage leaves folded, because a welded vertex has no float in its exact points' float boxes that
+  clears it, no candidate within the reach clears it, or
   the reach is too small, unless it is a Boolean's stitched result that a growth of the second operand clears
   (§5.2 item 7). A placement or similarity image that stays folded is refused.
 - `Stitch` of a curved edge, of a vertex that carries a bound, and of any pair under `ExactOnly`: the edges stay free

@@ -44,6 +44,15 @@ type HeldRounding struct {
 	Exact   []proof.Xpt
 	Moved   []bool
 	Movable []bool
+	// Welded optionally lists, per held vertex, the exact points a welded
+	// vertex stands for: two or more, Exact[v] among them, with the vertex
+	// Moved and not Movable. Every other entry is nil. Once the float-box
+	// search leaves a fold, such a vertex may take any float that lies in the
+	// float box of one of its exact points (weldedFloatCorners), so each stays
+	// within two ulps per coordinate. The caller measures every exact point's
+	// gap again after a move. It never takes a reach move: no single exact
+	// point measures its displacement.
+	Welded [][]proof.Xpt
 	// Reach is how far a Movable vertex may sit from its exact point once the
 	// float-box corners have failed to clear it, in millimetres. Zero keeps
 	// the search to the float box.
@@ -229,10 +238,25 @@ func repairHeldEmbeddingShared(ctx context.Context, h HeldRounding, memo bool, s
 	}
 	moved := map[int]struct{}{}
 	// Stage 0 searches the float box of each exact point. A mesh it leaves
-	// folded gets stage 1 when Reach allows, which also tries positions up to
-	// Reach away (improveWithinReach) over a grid padded for them.
-	for stage := range 2 {
-		if stage == 1 {
+	// folded gets stage 1 when h lists a welded vertex, which may then take a
+	// float in one of its exact points' float boxes. A mesh still folded
+	// gets stage 2 when Reach allows, which also tries positions up to Reach
+	// away (improveWithinReach) over a grid padded for them. A mesh stage 0
+	// clears is never searched further, so its result does not change.
+	welded := e.hasWelded()
+	later := func(stage int) bool {
+		return stage < 1 && welded || stage < 2 && e.h.Reach > 0
+	}
+	for stage := range 3 {
+		switch {
+		case stage == 1 && !welded, stage == 2 && e.h.Reach <= 0:
+			continue
+		case stage == 1:
+			e.weldedOn = true
+			if err := e.buildGrid(); err != nil {
+				return 0, nil, err
+			}
+		case stage == 2:
 			if budget.ReserveFn != nil {
 				return 0, nil, fmt.Errorf("%w: bounded embedding declines reach repair", decaderr.ErrUnsupported)
 			}
@@ -341,7 +365,7 @@ func repairHeldEmbeddingShared(ctx context.Context, h HeldRounding, memo bool, s
 		if err := heldSortInts(budget, failing); err != nil {
 			return 0, nil, err
 		}
-		if len(failing) == 0 || stage == 1 || e.h.Reach <= 0 {
+		if len(failing) == 0 || !later(stage) {
 			if len(failing) == 0 {
 				if err := e.summarizeReach(ctx, summary); err != nil {
 					return 0, nil, err
@@ -966,6 +990,10 @@ type heldEmbedding struct {
 	stamp     []int
 	stampID   int
 	cands     []int
+	// weldedOn lets the vertices h.Welded lists move within their common
+	// float box. The search sets it once the float box of the other vertices
+	// has done what it can.
+	weldedOn bool
 	// reachOn turns on the reach moves of improveWithinReach. The search sets
 	// it once the float box has done what it can.
 	reachOn bool
@@ -1993,19 +2021,52 @@ func (e *heldEmbedding) offenders(query []int) ([]int, []int, error) {
 
 func (e *heldEmbedding) addMovable(movable []bool, vertices *[]int, f int) {
 	for _, v := range e.h.Tris[f] {
-		if e.h.Movable[v] && !movable[v] {
+		if e.movable(v) && !movable[v] {
 			movable[v] = true
 			*vertices = append(*vertices, v)
 		}
 	}
 }
 
+// movable reports whether the search may move v now: a Movable vertex, or a
+// welded one once weldedOn is set.
+func (e *heldEmbedding) movable(v int) bool {
+	return e.h.Movable[v] || e.weldedOn && e.welded(v)
+}
+
+// welded reports whether h.Welded lists v as standing for several exact
+// points.
+func (e *heldEmbedding) welded(v int) bool {
+	return v < len(e.h.Welded) && len(e.h.Welded[v]) > 1
+}
+
+// hasWelded reports whether h.Welded lists any welded vertex.
+func (e *heldEmbedding) hasWelded() bool {
+	for v := range e.h.Welded {
+		if e.welded(v) {
+			return true
+		}
+	}
+	return false
+}
+
+// corners returns the floats improve may try for v: the corners of its exact
+// point's float box, or for a welded vertex weldedFloatCorners of its exact
+// points.
+func (e *heldEmbedding) corners(v int) []r3.Vec {
+	if e.welded(v) {
+		return weldedFloatCorners(e.h.Welded[v])
+	}
+	return FloatBoxCorners(e.h.Exact[v])
+}
+
 // improve moves v to the corner of its exact point's float box that leaves
 // the fewest failing pairs among the facets incident to v, when that is fewer
-// than where v sits now; ties go to the earlier corner. A corner another held
-// vertex occupies is skipped. Each move strictly lowers the mesh's count of
-// failing pairs — only pairs touching v's facets change — so the search
-// cannot cycle.
+// than where v sits now; ties go to the earlier corner. A welded vertex tries
+// weldedFloatCorners of its exact points instead and takes no reach move. A
+// corner another held vertex occupies is skipped. Each move
+// strictly lowers the mesh's count of failing pairs — only pairs touching v's
+// facets change — so the search cannot cycle.
 func (e *heldEmbedding) improve(v int) (bool, error) {
 	orig := e.h.Verts[v]
 	best, err := e.vertexFailures(v)
@@ -2020,10 +2081,11 @@ func (e *heldEmbedding) improve(v int) (bool, error) {
 	if e.memoOn {
 		origGen = e.stamps(v)
 	}
-	if err := e.budget.Reserve(14); err != nil {
+	corners := e.corners(v)
+	if err := e.budget.Reserve(uint64(len(corners)) + 6); err != nil {
 		return false, err
 	}
-	for _, c := range FloatBoxCorners(e.h.Exact[v]) {
+	for _, c := range corners {
 		if err := e.budget.Step(); err != nil {
 			return false, err
 		}
@@ -2046,7 +2108,7 @@ func (e *heldEmbedding) improve(v int) (bool, error) {
 			best, bestAt = n, c
 		}
 	}
-	if best > 0 && e.reachOn {
+	if best > 0 && e.reachOn && !e.welded(v) {
 		reachAt, reachBest, err := e.improveWithinReach(v, orig, best, origGen)
 		if err != nil {
 			return false, err
@@ -2156,6 +2218,34 @@ func FloatBoxCorners(p proof.Xpt) []r3.Vec {
 	return out
 }
 
+// weldedFloatCorners lists the binary64 points a welded vertex standing for ps
+// may take: per coordinate every float some point's bracket holds, ascending,
+// x before y before z as in FloatBoxCorners. The points round to one float, so
+// each lies within half an ulp of it and every listed coordinate is within an
+// ulp of that float: each point stays within two ulps per coordinate.
+func weldedFloatCorners(ps []proof.Xpt) []r3.Vec {
+	var floats [3][]float64
+	for _, p := range ps {
+		px, py, pz := proof.XhpRat(proof.Xhp(p))
+		for k, r := range [3]*big.Rat{px, py, pz} {
+			floats[k] = append(floats[k], floatBracket(r)...)
+		}
+	}
+	for k := range floats {
+		slices.Sort(floats[k])
+		floats[k] = slices.Compact(floats[k])
+	}
+	out := make([]r3.Vec, 0, len(floats[0])*len(floats[1])*len(floats[2]))
+	for _, a := range floats[0] {
+		for _, b := range floats[1] {
+			for _, c := range floats[2] {
+				out = append(out, r3.NewVec(a, b, c))
+			}
+		}
+	}
+	return out
+}
+
 func floatBracket(r *big.Rat) []float64 {
 	f, _ := r.Float64()
 	switch polynomial.MustRatOf(f).Cmp(r) {
@@ -2178,13 +2268,14 @@ func (e *heldEmbedding) buildGrid() error {
 			return err
 		}
 		maxAbs = math.Max(maxAbs, math.Max(math.Abs(p.X), math.Max(math.Abs(p.Y), math.Abs(p.Z))))
-		if !e.h.Movable[v] {
+		if !e.movable(v) {
 			continue
 		}
 		q := e.h.Exact[v].Vec()
 		maxDev = math.Max(maxDev, math.Max(math.Abs(p.X-q.X), math.Max(math.Abs(p.Y-q.Y), math.Abs(p.Z-q.Z))))
 	}
-	// A corner lies within an ulp of the exact point, a reach move within
+	// A corner lies within an ulp of the exact point (two of Exact[v] for a
+	// welded vertex), a reach move within
 	// Reach of it, and the exact point within maxDev (plus that rounding's
 	// own ulp) of the first rounding, so no move leaves this pad. The pad
 	// doubles because two facets can each move. A search that has not
