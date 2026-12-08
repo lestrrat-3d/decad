@@ -141,8 +141,9 @@ reach, and zero keeps the float-box search alone.
    region facet too thin for its normal to round to a unit vector limits nothing, as without step 3a.
    A vertex with a region plane lists the in-region directions before the other directions of step 3 and runs one
    ladder, so at each step the in-region moves are tried first and step 4's tie rule prefers them. The nearest step
-   that clears still wins: an in-region move never outranks a nearer move off the region, which keeps every charge
-   as small as without step 3a. Running the in-region ladder to its end first gave one planet of the gallery's
+   that clears still wins: an in-region move never outranks a move off the region at a nearer step, so step 3a
+   never delays a repair to a farther step. Within one step it may pick a different direction, and the charge is
+   measured from the position taken, so it can differ a little from the charge without step 3a. Running the in-region ladder to its end first gave one planet of the gallery's
    planetary gearbox a larger in-region move than the nearer normal move it took before, and moved that planet's
    exploded-view offset 0.027 mm off its twins'. Every candidate, the crossing line included, goes through the same
    embedding checks and the same displacement charge as before, so no bound changes meaning.
