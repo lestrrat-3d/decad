@@ -463,7 +463,7 @@ func (op *flushOperand) readOutline(budget *proofbound.WorkBudget, f *flushFace)
 	for e, oe := range edges {
 		out.Edges[e] = flushface.Edge{A: bm.Verts[oe.a], B: bm.Verts[oe.b], RA: rho[oe.a], RB: rho[oe.b],
 			Line: oe.line, Straight: oe.straight, Monotone: oe.monotone,
-			Ruling: oe.ruling}
+			Ruling: oe.ruling, W: max(bm.VertexBound[oe.a], bm.VertexBound[oe.b])}
 	}
 	f.outline, f.outlineRead = out, true
 	return nil
