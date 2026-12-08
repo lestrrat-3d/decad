@@ -14,11 +14,15 @@ import (
 
 // SpanPart is one closed single-span reduction before its internal cap is
 // removed. StartCap and EndCap follow path direction, including the cap-role
-// reversal required by an arc whose Revolve axis was reoriented.
+// reversal required by an arc whose Revolve axis was reoriented. Axial marks
+// a straight span rebuilt as a full revolution about its own line
+// (agent-docs/sweep-design.md §19), whose end discs support it as a prism's
+// caps do.
 type SpanPart struct {
 	Body     *topo.Body
 	StartCap *topo.Face
 	EndCap   *topo.Face
+	Axial    bool
 }
 
 // SpanPartOf reads body's two path-oriented caps from their recorded roles.

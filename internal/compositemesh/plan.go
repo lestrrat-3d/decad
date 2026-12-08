@@ -28,6 +28,17 @@ func SpanRings(ctx context.Context, span sweeprecord.SpanPayload, mesh *topo.Mes
 	samples int, freeformTarget float64, resolve ResolveRevolve) ([]int, []int, float64, error) {
 	start := make([]int, samples)
 	end := make([]int, samples)
+	if span.Axial {
+		var err error
+		ccw := axialSectionCCW(span)
+		if start, err = axialRing(mesh, provenance.RoleCapStart, samples, ccw); err != nil {
+			return nil, nil, 0, err
+		}
+		if end, err = axialRing(mesh, provenance.RoleCapEnd, samples, ccw); err != nil {
+			return nil, nil, 0, err
+		}
+		return start, end, mesh.CoordBound, nil
+	}
 	if !span.Arc {
 		if len(mesh.Vertices) != 2*samples {
 			return nil, nil, 0, fmt.Errorf(`%w: a straight sweep span has a different profile station chain`, decaderr.ErrUnsupported)
@@ -121,6 +132,18 @@ func PlanProfileCounts(ctx context.Context, sp sweeprecord.Payload, chord float6
 		}
 	}
 	for _, span := range sp.Spans {
+		if span.Axial {
+			// agent-docs/sweep-design.md §19.4: an axial span's angular
+			// stations are the circle section's, so the shared count is the
+			// larger of the two plans.
+			angular, err := axialAngularCount(ctx, span.Revolve, chord, resolve)
+			if err != nil {
+				return nil, 0, 0, err
+			}
+			key := StationKey{0, 0}
+			counts[key] = max(counts[key], angular)
+			continue
+		}
 		if !span.Arc {
 			continue
 		}
@@ -209,4 +232,76 @@ func RevolveFloor(ctx context.Context, rp revolveplan.Payload,
 		}
 	}
 	return floor, nil
+}
+
+// axialAngularCount is the angular station count an axial span's own full
+// revolution plans at chord.
+func axialAngularCount(ctx context.Context, rp revolveplan.Payload, chord float64, resolve ResolveRevolve) (int, error) {
+	res, err := resolve(ctx, rp, 0)
+	if err != nil {
+		return 0, err
+	}
+	planned, err := revolveplan.PlanCounts(revolveplan.CountInput{
+		Resolution: res, Chord: chord, SectionDelta: rp.SectionDelta,
+		Phi0: rp.Phi0, Phi1: rp.Phi1, Full: rp.Full,
+	})
+	if err != nil {
+		return 0, err
+	}
+	return planned.Angular, nil
+}
+
+// axialSectionCCW reports whether an axial span's section circle runs
+// counter-clockwise in its section frame.
+func axialSectionCCW(span sweeprecord.SpanPayload) bool {
+	circle, ok := span.Prism.Profile.Outer.Segments[0].(sectionrecord.CircleSeg)
+	return ok && circle.CCW
+}
+
+// axialRing reads the rim ring of an axial span's section disc from its full
+// revolution mesh: the disc is a fan from its pole, and the revolve emits the
+// rim's angular vertices consecutively from the seam, which is the section
+// circle's start point (agent-docs/sweep-design.md §19.4). The revolve turns
+// from the section's U toward U × N, against a counter-clockwise section, so
+// ccw reads the ring backwards from the seam. The join audit refuses any
+// station the ring does not meet.
+func axialRing(mesh *topo.Mesh, role string, samples int, ccw bool) ([]int, error) {
+	counts := map[int]int{}
+	fan := 0
+	for t, tri := range mesh.Triangles {
+		face := mesh.Source[t]
+		if len(face.Origins) == 0 || face.Origins[0].Role != role {
+			continue
+		}
+		fan++
+		for _, v := range tri {
+			counts[v]++
+		}
+	}
+	ring := make([]int, 0, samples)
+	for v, n := range counts {
+		if n == fan && fan > 2 {
+			continue
+		}
+		ring = append(ring, v)
+	}
+	if len(ring) != samples || fan != samples {
+		return nil, fmt.Errorf(`%w: an axial sweep span's section disc has %d rim vertices for %d profile stations`,
+			decaderr.ErrUnsupported, len(ring), samples)
+	}
+	base := ring[0]
+	for _, v := range ring {
+		base = min(base, v)
+	}
+	out := make([]int, samples)
+	for j := range out {
+		out[j] = base + j
+		if ccw {
+			out[j] = base + (samples-j)%samples
+		}
+		if counts[out[j]] != 2 {
+			return nil, fmt.Errorf(`%w: an axial sweep span's section rim is not one consecutive ring`, decaderr.ErrUnsupported)
+		}
+	}
+	return out, nil
 }

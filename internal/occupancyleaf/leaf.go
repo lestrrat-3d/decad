@@ -390,7 +390,9 @@ func sweepRecord(p sweeprecord.Payload, mesh *topo.Mesh) *occupancy.Record {
 	if len(p.Spans) != 0 {
 		spans = spans[:0]
 		for _, s := range p.Spans {
-			spans = append(spans, span{s.Prism, s.Revolve, s.Arc})
+			// An axial span (agent-docs/sweep-design.md §19) is a full
+			// revolution and reads as a revolve leaf.
+			spans = append(spans, span{s.Prism, s.Revolve, s.Arc || s.Axial})
 		}
 	}
 	var leaves []occupancy.Leaf

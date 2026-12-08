@@ -36,6 +36,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
 	"github.com/lestrrat-3d/decad/internal/revolveshell"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
+	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
 )
@@ -311,6 +312,13 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 		}
 	}
 	if op == meshbool.OpCut {
+		// agent-docs/sweep-design.md §19: a full revolution about one straight
+		// span's line cuts that span of a round composite Sweep exactly.
+		if n, ok, err := sweeprecord.AxialCut(ctx, env, a, b); err != nil {
+			return nil, false, err
+		} else if ok {
+			return n, true, nil
+		}
 		candidate, ok, err := revolvebore.Prepare(ctx, a, b)
 		if err != nil {
 			return nil, false, err

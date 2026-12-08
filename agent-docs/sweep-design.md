@@ -1906,3 +1906,121 @@ For the example mesh above against a radius-3 mm cylinder 1 mm high,
    interference refusals. Confirm round-trip STEP and the proof bounds at
    the intended close pitch inside the existing work ceilings. Publish API
    documentation and a runnable example before handing off to the gallery.
+
+## 19. Coaxial revolve cut on a straight span
+
+### 19.1 Input class
+
+`Cut` admits an exact route when the target is a solid composite `Sweep` and
+the tool is a full revolution whose axis is the line of one of the target's
+straight spans. A groove or a neck turned into one straight run of a bent round
+rod is the case it serves. `CutRevolve` reaches it through the same `Cut`.
+
+The route admits exactly this class:
+
+- The target is an open, solid, zero-twist composite sweep (`len(Spans) >= 2`,
+  not `SurfaceResult`, not closed) whose profile is one whole `CircleSeg`
+  centred on the section origin, with no holes. Every span carries the
+  identity placement.
+- The tool is a `revolveplan.Payload` with `Full` set, the identity placement,
+  no section displacement, and one outer loop of whole lines. Its recorded
+  axis is the frame's own V axis through the frame origin, exactly
+  (`AU = AV = DU = 0`, `DV = ±1`, every axis bound zero).
+- The tool axis is the line of exactly one straight span: the tool frame's V is
+  the span's transported section normal N or its negation, and the frame origin
+  lies on the span line, both exactly.
+- That span has not taken such a cut before.
+- The tool meridian lies on one side of its axis, and its axial range lies
+  strictly inside the span's own axial range, so the span's two end sections
+  stay whole circles.
+
+Any other pair misses this route and continues to the existing routes,
+including the mesh pipeline.
+
+### 19.2 Construction
+
+Both meridians are stated in the span's meridian frame: the tool's origin, the
+span's transported section U as U, and the span's section normal N as V. U
+points at the section circle's start point, so a full revolution in this frame
+has its seam in the half plane through that point, and its two rim vertices
+are the circle's own. The frame must be reproduced exactly; otherwise the
+route misses.
+
+The straight span is the full revolution of the rectangle `[0, r] × [v0, v1]`
+in that frame: `r` is the profile radius, and `v0` and `v1` are the span's two
+end points read along N from the frame origin. Both readings must be exact
+binary64 values. The tool meridian moves into the frame exactly: u becomes its
+distance from the axis, and v changes sign when the tool's V runs against N. A
+reflection reverses the loop so it stays counter-clockwise. A revolution about
+the axis is unchanged by either move.
+
+The route builds both revolves as private operands and hands the pair to
+`revolveplan.PrepareCommonAxis`, the existing common-axis revolve Boolean. Its
+merged meridian comes from `sketch`'s arrangement of the two recorded meridians;
+decad selects the cells and refuses any uncertified cut, as that route already
+does. Neither operand's faces are published, so the result keeps no source
+side origins.
+
+The span becomes an axial span: `SpanPayload.Axial` set, `Revolve` holding the
+result, and `AxialCaps` naming the two merged meridian segments that lie on
+`v = v0` and `v = v1` and reach the axis. The build stamps those two disc faces
+with the span's start and end cap roles in place of their wall roles. The
+composite body then replays through the unchanged span assembly: each disc has
+one loop with one circular edge, the same rim the neighbouring spans' circle
+sections carry, so `ValidateRims` and `SewJoin` pair them by position.
+
+### 19.3 Audit, readings and roles
+
+An axial span lies between its two end planes, because its meridian is a
+subset of the rectangle. Its end discs are supporting planes in the sense of
+§7, so the adjacent-span audit reads it as a prism. The non-adjacent box audit
+is unchanged.
+
+Volume, centroid, area and bounds compose by §9's span sums. An axial span's
+readings are the full `Revolve` closed forms of its meridian, and the mass
+record reads its revolve record as an arc span's. Its wall faces carry
+`side(k,0,j)` with `j` the merged meridian segment index. The occupancy leaf
+reads an axial span as a revolve leaf, which admits only a torus meridian, so a
+grooved body carries no occupancy record.
+
+### 19.4 Tessellation
+
+An axial span meshes through the full-revolve tessellator. Its angular station
+count is the profile circle's shared station count: the planner raises the
+circle's count to the axial span's own angular requirement, and the axial span
+takes that count as an angular floor. The axial span may not refine its
+angular count, because its neighbours share it. Its two rims are the angular
+rings of the meridian corners `(r, v0)` and `(r, v1)`. Angular index 0 is the
+section circle's start point. The revolve turns from U toward U × N, against a
+counter-clockwise section circle, so the ring reads backwards from the seam
+when the circle runs counter-clockwise. The join audit of §10
+compares every shared station within the two meshes' source bounds and refuses
+any larger gap. The disc pole vertices of an internal cap are dropped with that
+cap's triangles.
+
+### 19.5 Refusals
+
+The route never refuses a pair outside §19.1; it misses. Inside the class it
+returns `ErrUnsupported` when the common-axis Boolean refuses (as it does for a
+tool that would leave a closed void inside the span), when the result is
+empty, when the result meridian has a hole, or when the cap segments are not
+unique. A second cut on an axial span, a tool
+that reaches a span end, a tool meridian with an arc or on both sides of its
+axis, a partial revolution, a placed target and a non-circular or off-centre
+profile all miss and take the mesh pipeline, which refuses a torus-bearing
+target at its work ceilings.
+
+### 19.6 Required tests
+
+- A U-bent rod (line, half turn, line) with one groove on each leg. Assert
+  `Verify` Sound, volume against the closed form within its bound, face kinds,
+  and a bounded tessellation whose mesh volume agrees.
+- A line and a quarter arc with a groove on the first span, and an arc then a
+  line with a groove on the last span.
+- A rectangular groove and a V groove, a tool drawn on either radial side, and
+  a tool whose axis runs against N.
+- `Transform` replays the grooved body with the same volume.
+- Mass properties of the grooved U against the closed-form centroid.
+- Misses: a tool crossing the span end, a partial revolution, an off-axis
+  tool, an off-centre or non-circular profile, and a second cut on one span.
+- Refusal: a tool inside the rod that leaves a closed void.

@@ -111,11 +111,26 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 			local[boundary.index] = shared
 		}
 	}
+	// A vertex only a dropped internal cap uses (an axial span's disc pole,
+	// agent-docs/sweep-design.md §19.4) never enters the mesh.
+	used := make([]bool, len(piece.Vertices))
+	for t, triangle := range piece.Triangles {
+		role, err := SpanFaceRole(piece.Source[t], i, span.ReverseArcCaps)
+		if err != nil {
+			return err
+		}
+		if a.dropsCap(role, i) {
+			continue
+		}
+		for _, v := range triangle {
+			used[v] = true
+		}
+	}
 	for j, v := range piece.Vertices {
 		if err := a.budget.Step(); err != nil {
 			return err
 		}
-		if local[j] < 0 {
+		if local[j] < 0 && used[j] {
 			local[j] = len(a.mesh.Vertices)
 			a.mesh.Vertices = append(a.mesh.Vertices, v)
 		}
@@ -129,9 +144,7 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 		if err != nil {
 			return err
 		}
-		if a.closed && (role == provenance.RoleCapStart || role == provenance.RoleCapEnd) ||
-			role == provenance.RoleCapStart && (a.surface || i != 0) ||
-			role == provenance.RoleCapEnd && (a.surface || i != a.spanCount-1) {
+		if a.dropsCap(role, i) {
 			continue
 		}
 		face, ok := a.byRole[role]
@@ -199,4 +212,13 @@ func (a *Assembly) AfterBodyAudit(ctx context.Context) error {
 	}
 	a.mesh.SymDiffOK = a.verifyAll && !a.surface
 	return nil
+}
+
+// dropsCap reports whether span i's triangles of role belong to a cap the
+// composite mesh omits: every internal cap, both caps of a closed path, and
+// the outer caps of a surface result.
+func (a *Assembly) dropsCap(role string, i int) bool {
+	return a.closed && (role == provenance.RoleCapStart || role == provenance.RoleCapEnd) ||
+		role == provenance.RoleCapStart && (a.surface || i != 0) ||
+		role == provenance.RoleCapEnd && (a.surface || i != a.spanCount-1)
 }

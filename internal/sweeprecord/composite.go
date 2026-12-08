@@ -31,11 +31,19 @@ const CompositeFitWorkLimit = 8 * freeform.FreeformWorkLimit
 // Sweep. Its frame already names the section transported to this span's
 // start. The common xform on every span is the composite body's accumulated
 // rigid placement.
+//
+// Axial marks a straight span that a coaxial revolve Cut rebuilt as the full
+// revolution of its cut meridian about the span line
+// (agent-docs/sweep-design.md §19). Revolve then holds that revolution, Prism
+// keeps the span's original reduction, and AxialCaps names the two meridian
+// segments whose discs are the span's start and end sections.
 type SpanPayload struct {
 	Prism          prismrecord.Payload
 	Revolve        revolveplan.Payload
 	Arc            bool
 	ReverseArcCaps bool
+	Axial          bool
+	AxialCaps      [2]int
 }
 
 // NewCompositeWork gives one composite fitted-spline profile a bounded
@@ -79,6 +87,7 @@ func replayWork(
 		if err != nil {
 			return nil, fmt.Errorf(`sweep path span %d: %w`, i, err)
 		}
+		parts[i].Axial = span.Axial
 	}
 	var body *topo.Body
 	var err error
@@ -261,7 +270,7 @@ func ArcSpan(
 }
 
 func (span SpanPayload) transform() r3.Transform {
-	if span.Arc {
+	if span.Arc || span.Axial {
 		return span.Revolve.Xform
 	}
 	return span.Prism.Xform
@@ -277,6 +286,16 @@ func (span *SpanPayload) Build(
 ) (*topo.Body, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if span.Axial {
+		body, err := revolveplan.Build(ctx, env, span.Revolve, work)
+		if err != nil {
+			return nil, err
+		}
+		if err := StampAxialCaps(body, env.Ref, span.AxialCaps); err != nil {
+			return nil, err
+		}
+		return body, nil
 	}
 	if span.Arc {
 		body, err := revolveplan.Build(ctx, env, span.Revolve, work)

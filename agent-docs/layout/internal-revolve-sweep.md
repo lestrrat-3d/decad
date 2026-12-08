@@ -24,7 +24,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/sweeparc/` | Exact circle carriers, rational vectors, axis lines, plane gates and angle bounds. See sweep §3. |
 | `internal/sweepinput/` | Recorded Sweep `Path`, exact path records, tangent gates, path validation, recorded section gates and closed-path class gates. See sweep §3, §5, §15.4. |
 | `internal/sweepmitre/` | The mitred sweep payload and its builder over nodes: profile gates, exact sections, placement, rounding, triangle assembly, Table BM topology and measurements. See sweep §16, evaluator §8. |
-| `internal/sweeprecord/` | The sweep and chain sweep records, their span payloads, builders over nodes (`BuildComposite`, `BuildArc`, `BuildClosedCyclic`, `ReplayChainWork`, `Placed`, finishing roles) and chain reductions. Root `sweepPayload` aliases it. See sweep §3, §15, evaluator §8. |
+| `internal/sweeprecord/` | The sweep and chain sweep records, their span payloads, builders over nodes (`BuildComposite`, `BuildArc`, `BuildClosedCyclic`, `ReplayChainWork`, `Placed`, finishing roles), chain reductions, and `AxialCut`, the exact coaxial revolve cut of a straight span (sweep §19). Root `sweepPayload` aliases it. See sweep §3, §15, evaluator §8. |
 | `internal/sweepbuild/` | Dispatches profile-fed and chain-fed Sweep builds over nodes. See sweep design. |
 | `internal/helicalpath/` | Records the exact inputs, bounded stations, and tangent extensions for a helical Sweep path. See sweep §18. |
 | `internal/helicalsweep/` | Builds and certifies the centered round-section Sweep over a helical span and its tangent extensions. See sweep §18. |
