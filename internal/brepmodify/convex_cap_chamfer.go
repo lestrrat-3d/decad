@@ -282,7 +282,7 @@ func ConvexCapChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *topo
 		}
 		span := src.diag + float64(5*max(b.Dc, b.Ds))
 		verts, tris := capedge.BevelToolMesh(frame, b.Dc, b.Ds, span)
-		tool, err := hooks.MeshSolid(ctx, next(), verts, tris, 0)
+		tool, err := hooks.MeshSolid(ctx, next(), verts, tris, 0, MeshRims{})
 		if err != nil {
 			return Result{}, true, fmt.Errorf("%w: the convex cap chamfer's tool for section edge %d: %v",
 				decaderr.ErrUnsupported, b.Seg, err)
