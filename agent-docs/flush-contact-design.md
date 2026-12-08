@@ -284,13 +284,14 @@ exactness) are unchanged. A coplanar facet pair whose faces are not flush is ref
 
 ### 4.7 Proximity gate
 
-No gate code changes. The gather defers a face pair on its first coplanar region (interference-design §5.2), which
+The gather defers a face pair on its first coplanar region (interference-design §5.2), which
 needs a backing: the mesh pass either classifies the pair exactly or refuses it. A face pair with a positive summed
 reading was backed by the refusal; it is now backed by the refusal or, for a flush pair, by the flush admission (F5). A
 flush pair whose held facets never overlap (a coplanar near miss) is examined by the depth test as today, and may be
 refused there. The occupancy re-run (`composeOccupancy`) is unchanged: it already drops its record whenever the mesh
 pass admitted a coplanar point (`Stats.Coplanar != nil`). Walls whose rims lie on a flush face keep entering the gate
-and `RefuseCoarseHeldContact` as today.
+and `RefuseCoarseHeldContact`, except for a face pair whose every true contact lies on the rim of an admitted flush
+pair, which the gate leaves to the mesh pass (§4.10).
 
 ### 4.8 Bounds of points the coplanar pass places
 
@@ -300,6 +301,76 @@ boundary may follow either outline there. The coplanar pass records, for each cl
 pair `(ta, tb)`, the key with `max(FacetBound[ta], FacetBound[tb], Cross)`, keeping the largest over pairs. Keep side
 gives a kept corner that is neither an operand corner nor a rim key `max(FacetBound[i], record[key])`
 (`keepSideWith` after `CutCornerBound`). An exact pair records nothing, so its results do not change.
+
+### 4.9 Ruling and cone-section edges
+
+A face's outline in a flush plane may hold an edge it shares with a curved neighbour. Two such edges are readable
+exactly, and `readOutline` marks them from the neighbour's source face (`flush_rulings.go`):
+
+- **Ruling.** The neighbour is a cylinder of proven zero tilt: a `Denoted` revolve wall (valid, not circular, not a
+  cap) whose every meridian run holds `dρ` exactly zero, with a point axis leaf, or the `Cylinder` tag of an
+  unplaced analytic body (identity transform, no retained tag, zero departure, normal bound and axial delta;
+  coplanar-contact §16.1). When the plane's exact normal is orthogonal to that axis, the shared edge lies on one
+  ruling: it is `Straight`, and `Ruling` carries the exact axis.
+- **Cone section.** The neighbour is a `Denoted` wall with one meridian run whose `dρ` interval excludes zero and
+  whose axis is an exact point. The plane meets it in a curve that no line along the axis meets twice; `Monotone`
+  carries the axis.
+
+`flushface.Clear` pairs a moving edge with an outline edge when both are straight (§4.4 item 2), or when one is a cone
+section and the other a straight edge whose exact direction runs along the section's `Monotone` (`graphCross`): the
+ruling's `Ruling`, or `B − A` of a `Line` edge. Such a straight line meets the true section at most once, so a robust
+crossing of the held pair is the only crossing of the true pair. The robust test keeps §4.4's orientation bounds,
+with the curved edge's true counterpart anywhere in the strip of half-width `w` about its chord: the two
+orientations against the curved edge's line grow by `|a − b|·(R + w)`, where `R` is the other edge's larger endpoint
+radius. Anything else stays not clear.
+
+### 4.10 Contacts on the rim of a flush pair
+
+The tangency gate refuses a face pair whose held facets come close (§4.7), even when the true faces touch only where
+the mesh pass classifies exactly: on the rim of an admitted flush pair. `flushRimDefers` (`flush_rim_gate.go`) lets
+the gate defer such a pair, `(F, C)` in either order, after its evidence check. It changes no admission; it only stops
+the gate refusing a pair the mesh pass already classifies or refuses.
+
+C must be a planar carrier face of one operand beside a planar carrier face S of the same operand (an outline
+neighbour), with S's plane P read exactly. Every true point of C must lie strictly on one side of P except C's rim:
+
+- every held vertex of C lies on one side of P, or on P;
+- every outline edge of C with both ends in P is shared with S (a rim edge);
+- every other edge is either straight and shared with a planar neighbour, with each end beyond its move `β` from P
+  or a rim end, or an arc a builder proved exact (`CurveBounded` with a zero `CurveBound`) on a circle whose axis
+  runs along P and crosses C's plane, whose centre lies on C's side at a distance of at least its radius. A circle
+  that touches P must have an end on P at a rim end.
+
+So the true C meets P only along its rim, which lies in S's closure. F must then meet S's flush pair in one of two
+ways:
+
+- F lies in P, and `(F, S)` is a clear flush pair that is not `Separated`. The true contact of F and C lies in P ∩ C,
+  which is the rim, and the coplanar pass classifies F against S there.
+- F is the cylinder of §4.11, and the face W across F's in-P edges forms a clear flush pair with S that is not
+  `Separated`.
+
+### 4.11 A cylinder crossing the rim
+
+F is an exact circular cylinder (`exactCylinder`: point leaves, one constant `ρ`, orthonormal frame with
+`|E0| = |E1|`) whose axis runs along P and which crosses P (its axis lies closer to P than `R`). Its close facets have
+no corner on C's side of P, and their corners on P are ends of F's seam edges, the in-P outline edges F shares with W.
+All of these readings are exact.
+
+`singleCrossing` finds the one held point `q` where a seam edge crosses a rim edge of C, exactly, and refuses two
+crossings, an overlap, or none. The deferral then needs a ball about `q` of radius `ρ` that
+
+- stays inside the cylinder's radius and clear of its second ruling in P, `2·√(R² − d²)` from the first, so within
+  it the cylinder meets P along the seam ruling alone;
+- stays clear of every non-seam outline edge of F, less F's bound, so within it F's only boundary is the seam;
+- holds every possible true contact: the close facets' box padded by F's bound, met with C's close facets' box padded
+  by C's bound, lies within `ρ` of `q` less the flush pair's `Cross`.
+
+`ρ` is that radius less `Cross`, shrunk by `1e-6`. Within the ball the true F is one side of a ruling, and a held point
+of a close facet farther than its bound on the far side of P from C (`sideWitness`) fixes which side. So the true F
+meets C's side of P only on the seam, its contact with C lies on the seam's crossing of the rim, and the coplanar pass
+cuts that point: the crossing chain of F ends there on S's facet, a rim junction (coplanar-contact §3.6).
+
+A rounded frame breaks the exact readings (an axis or normal off by one ulp), so such a pair stays refused.
 
 ## 5. Face merge anchor
 

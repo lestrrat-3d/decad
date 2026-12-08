@@ -228,6 +228,11 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 				return err
 			}
 		}
+		// Every true contact on the rim of an admitted flush pair is the mesh pass's to classify
+		// (agent-docs/flush-contact-design.md §4.10).
+		if onRim, err := flushRimDefers(bmA, bmB, ga, gb, contacts); err != nil || onRim {
+			return err
+		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
