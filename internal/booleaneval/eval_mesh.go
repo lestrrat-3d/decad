@@ -17,9 +17,16 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
 
+// sourceGroup reads the result group a mesh Boolean copies from face f of operand. carryRim lets the group take f's
+// PlaneRim: a kept facet descends from a facet of f, so the group's true patch is part of f's and keeps the claim
+// (agent-docs/faceted-source-retention-design.md §3.6). The caller passes it only on an attempt whose operand
+// meshes are the operands' own, unmoved and unplaced (planeRimCarried).
 func sourceGroup(owner *topo.Body, operand, ordinal int, f *topo.Face, flip bool,
-	placed placedDepartures, walls map[*topo.Face]struct{}) facetedrecord.Group {
+	placed placedDepartures, walls map[*topo.Face]struct{}, carryRim bool) facetedrecord.Group {
 	group, _ := facetedrecord.SourceTag(f, flip)
+	if carryRim {
+		group.PlaneRim = f.PlaneRim
+	}
 	group.MeshSlab = f.MeshPlaneSlab()
 	group = placed.charge(group, f, ordinal)
 	group = chordedLoftPlane(group, owner, f)

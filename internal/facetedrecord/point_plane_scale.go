@@ -107,6 +107,9 @@ func ScaleImageWithSummary(ctx context.Context, body *topo.Body, fp Payload, anc
 	for i := range next.Groups {
 		group := &next.Groups[i]
 		group.FilletCarrier = nil
+		// A similarity scales the true patch while the record states the unscaled circle and plane
+		// (agent-docs/faceted-source-retention-design.md §3.6).
+		group.PlaneRim = nil
 		if err := budget.Step(); err != nil {
 			return Payload{}, nil, err
 		}

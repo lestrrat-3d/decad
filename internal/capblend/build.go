@@ -63,6 +63,8 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 	// band's own patch index — which IS Table BX row BX3's deterministic patch
 	// order, the order the DX7 survey then reports its faces in.
 	var patchGeoms []Patch
+	// rimBands are the circular bands whose patch may state a PlaneRim once the cap faces exist (plane_rim.go).
+	var rimBands []rimBand
 	// bandDeltas carries each band's own contour displacement onto the payload,
 	// keyed by the (loop, cap) it was built for. The tessellator reads it so its
 	// cap-level facets charge the SAME displacement this build's own vertices,
@@ -182,6 +184,9 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 			}
 			faces = append(faces, band.Patches...)
 			collectPatchGeoms(band)
+			if rb, ok := rimBandOf(band, key.Start, cbp.Draft); ok {
+				rimBands = append(rimBands, rb)
+			}
 			bandDeltas[key] = band.Delta
 			mass, err := readBandMassWithSideArea(ctx, li, loop, cbp, band.Geom, z, direction,
 				band.Delta, band.Closure, &loopArea)
@@ -300,6 +305,13 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 	})
 	if err := topobuild.AttachFaceLoops(ctx, []*topo.Face{capStart, capEnd}); err != nil {
 		return nil, err
+	}
+	for _, rb := range rimBands {
+		capFace := capEnd
+		if rb.start {
+			capFace = capStart
+		}
+		setPlaneRim(capFace, rb)
 	}
 	faces = append(faces, capStart, capEnd)
 	shell := env.Alloc.NewFaceShell()

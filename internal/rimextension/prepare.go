@@ -139,6 +139,9 @@ func prepareOutput(ctx context.Context, env topo.Env, a Admission, old facetedre
 	}
 	for i := range p.Groups {
 		p.Groups[i].HasCentroid = false
+		// The extension rewrites the mesh: no group keeps its PlaneRim (agent-docs/
+		// faceted-source-retention-design.md §3.6).
+		p.Groups[i].PlaneRim = nil
 	}
 	p.VertexBound = append(p.VertexBound, make([]float64, len(out.Vertices)-len(old.Verts))...)
 	previous, current := map[[3]int]bool{}, map[[3]int]bool{}

@@ -46,6 +46,9 @@ func Build(ctx context.Context, env topo.Env, fp facetedrecord.Payload, s Splice
 	verts := append(append([]r3.Vec(nil), fp.Verts...), s.Verts...)
 	beta := append(append([]float64(nil), fp.VertexBound...), s.Bounds...)
 	groups := append([]facetedrecord.Group(nil), fp.Groups...)
+	// A splice adds facets to the groups it touches: no group keeps its PlaneRim (agent-docs/
+	// faceted-source-retention-design.md §3.6).
+	facetedrecord.DropPlaneRims(groups)
 	var tris [][3]int
 	var src []int
 	for _, k := range s.Keep {

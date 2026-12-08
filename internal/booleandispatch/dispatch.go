@@ -449,15 +449,25 @@ func retryTargetChord(err error) bool {
 func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks, scale float64) (*topo.Body, error) {
 	var seat revolveseat.Seat
+	seated := false
 	if op == meshbool.OpUnion {
 		var err error
+		first, second := a, b
 		if a, b, seat, err = seatedUnion(ctx, env, a, b); err != nil {
 			return nil, hooks.AsBooleanError(op, err)
 		}
+		seated = a != first || b != second
 	}
 	eval, err := booleaneval.Evaluate(ctx, op, a, b, hooks.Mesher, scale, nil, nil)
 	if err != nil {
 		return nil, hooks.AsBooleanError(op, err)
+	}
+	if seated {
+		// A seated Union stands the clipped record in for a Revolve, so no operand face states the result
+		// group's true patch (agent-docs/faceted-source-retention-design.md §3.6).
+		for i := range eval.Payload.Groups {
+			eval.Payload.Groups[i].PlaneRim = nil
+		}
 	}
 	chargeSeat(&eval, seat)
 	if op == meshbool.OpUnion && seat.Overhang == 0 {

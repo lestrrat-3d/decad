@@ -198,6 +198,11 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		if delta != r3.Identity() {
 			next.Groups[i].PlacedPlane = nil
 		}
+		// A placement moves the true patch by the exact map while the record states the unplaced circle and
+		// plane (agent-docs/faceted-source-retention-design.md §3.6): it carries nothing.
+		if exact != nil || delta != r3.Identity() {
+			next.Groups[i].PlaneRim = nil
+		}
 		if exact != nil || delta != r3.Identity() {
 			next.Groups[i].FilletCarrier = nil
 		}

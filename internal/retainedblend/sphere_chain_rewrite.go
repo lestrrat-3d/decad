@@ -486,6 +486,9 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 	// A bridged corner's cap is deleted whole, after the windows have succeeded and before the strip is emitted.
 	r.deleteCaps()
 	groups := slices.Clone(fp.Groups)
+	// This rewrite builds its payload without the facet comparison route.go's build makes, so no group keeps
+	// its PlaneRim (agent-docs/faceted-source-retention-design.md §3.6).
+	facetedrecord.DropPlaneRims(groups)
 	touched := []*topo.Face{ch.base}
 	for _, m := range ch.members {
 		touched = append(touched, m.wall)

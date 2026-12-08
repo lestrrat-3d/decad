@@ -38,6 +38,28 @@ func (r *CapRecord) Under(xform r3.Transform) *CapRecord {
 	return r
 }
 
+// PlaneRim states that a face's true patch meets a plane in exactly one circle
+// and lies on one side of that plane (agent-docs/faceted-source-retention-design.md
+// §3.6). O, N, C and R are floats read as exact rationals.
+//
+// Claim P: every point the true patch shares with the plane
+// P = {x : (x - O)·N = 0} lies on the circle in P with centre C and radius R.
+// C lies in P exactly and N is not zero. The claim holds for every subset of
+// the true patch, so a face that is part of the patch keeps it.
+//
+// Claim S: Side is +1 or -1, the sign of (x - O)·N on the half-space that holds
+// the whole true patch (closed), or 0 when the record states no side. It is a
+// property of the true patch too, so every subset keeps it.
+//
+// Nothing reads a held edge, a neighbour or a curve bound to decide either
+// claim: they are stated by the producer and carried only by rules that keep
+// the receiving patch inside the source patch.
+type PlaneRim struct {
+	O, N, C r3.Vec
+	R       float64
+	Side    int8
+}
+
 // FilletCarrier bounds the distance of a retained fillet's true patch
 // from Surface, in millimeters. Its source constructor accounts for the
 // rounding of its center and radii. A stale surface does not match.
@@ -171,6 +193,10 @@ type Face struct {
 	// CapRecord is the plane this planar face denotes, nil where the producer
 	// states none. A ToFace stop reads it; a face without it is not a stop.
 	CapRecord *CapRecord
+	// PlaneRim is the plane-and-circle claim of the face's true patch, nil
+	// where no producer or carry states one (agent-docs/
+	// faceted-source-retention-design.md §3.6). Nothing reads it yet.
+	PlaneRim *PlaneRim
 
 	// Origins is every feature role that created the face, in the order they
 	// were merged. A merged face carries all contributing roles. Root
