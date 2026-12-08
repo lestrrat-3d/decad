@@ -288,8 +288,8 @@ func surfaceAxisCompareUp(av, bv []r3.Vec, a, b simplex, threshold *big.Rat, thr
 // products. lo = gap − e then lies at least 23u·M below the exact gap, and
 // lo ≤ 2M, so the exact gap is at least lo·(1 + 11u). That slack covers the
 // roundings of lo, lo², n·n and thresholdUp·(n·n), under 6u together. lo² and
-// n·n must be at least 2⁻⁹⁰⁰ so that their roundings stay relative. A nonfinite
-// value fails a comparison and returns false.
+// n·n must be at least 2⁻⁹⁰⁰ so that their roundings stay relative. A
+// nonfinite projection or gap returns false.
 func axisFloatSeparates(va, vb *[3]r3.Vec, n r3.Vec, thresholdUp float64) bool {
 	project := func(v r3.Vec) (float64, float64) {
 		x, y, z := n.X*v.X, n.Y*v.Y, n.Z*v.Z
@@ -309,7 +309,9 @@ func axisFloatSeparates(va, vb *[3]r3.Vec, n r3.Vec, thresholdUp float64) bool {
 	}
 	e := m*0x1p-48 + 0x1p-1000
 	gap := max(bmin-amax, amin-bmax)
-	if !(gap > e) {
+	// A fused projection can overflow while its separately rounded |n_i·v_i|
+	// stays finite, so every projection and the gap must be finite.
+	if !(gap > e) || !floatFinite(amin, amax, bmin, bmax, gap) {
 		return false
 	}
 	if thresholdUp == 0 {
@@ -322,6 +324,16 @@ func axisFloatSeparates(va, vb *[3]r3.Vec, n r3.Vec, thresholdUp float64) bool {
 		return false
 	}
 	return lhs > thresholdUp*n2
+}
+
+// floatFinite reports whether every value is finite.
+func floatFinite(values ...float64) bool {
+	for _, v := range values {
+		if !(math.Abs(v) <= math.MaxFloat64) {
+			return false
+		}
+	}
+	return true
 }
 
 // surfaceTieSkip prunes node and slot pairs that cannot change a distance
