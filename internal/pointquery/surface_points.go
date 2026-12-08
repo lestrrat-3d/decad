@@ -36,7 +36,7 @@ func (s *Surface) PointDistance(ctx context.Context, p r3.Vec) (SurfaceReading, 
 	var minimum dyFraction
 	have := false
 	upper := math.Inf(1)
-	exact := s.exact
+	exact := s.exact.get()
 	point := proof.DyVec(p)
 	var work uint64
 	pops := 0
@@ -123,7 +123,7 @@ func (s *Surface) LeastPointDistance(ctx context.Context, input []r3.Vec) (Surfa
 	st := &s.tree
 	heap := make(pairHeap, 0, 64)
 	heap.push(pairEntry{lower: boxPairLower(&pt.nodes[0].lo, &pt.nodes[0].hi, &st.nodes[0].lo, &st.nodes[0].hi)})
-	exact := s.exact
+	exact := s.exact.get()
 	dyPoints := make([]proof.DyV3, len(points))
 	for i, p := range points {
 		dyPoints[i] = proof.DyVec(p)
@@ -237,7 +237,7 @@ func (s *Surface) pointReading(points []r3.Vec, ties []pointSlot, minimum dyFrac
 		x := s.simplices[s.tree.order[tie.slot]]
 		var corners [3]ratVec
 		for i := 0; i <= int(x.kind); i++ {
-			v := s.exact[x.v[i]]
+			v := s.exact.get()[x.v[i]]
 			corners[i] = ratVec{v[0].Rat(), v[1].Rat(), v[2].Rat()}
 		}
 		p := exactVec(points[tie.point])

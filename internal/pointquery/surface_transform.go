@@ -34,7 +34,6 @@ func (s *Surface) Transformed(ctx context.Context, t r3.Transform) (*Surface, er
 	}
 	radius := max(math.Abs(s.lo.X), math.Abs(s.lo.Y), math.Abs(s.lo.Z), math.Abs(s.hi.X), math.Abs(s.hi.Y), math.Abs(s.hi.Z))
 	verts := make([]r3.Vec, len(s.verts))
-	exact := make([]proof.DyV3, len(s.verts))
 	for i, v := range s.verts {
 		if i%4096 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -45,13 +44,20 @@ func (s *Surface) Transformed(ctx context.Context, t r3.Transform) (*Surface, er
 		if !proofbound.FiniteVec(verts[i]) {
 			return nil, fmt.Errorf("%w: transformed vertex %d is not finite", decaderr.ErrNotFinite, i)
 		}
-		exact[i] = proof.DyVec(verts[i])
 	}
 	bound := transformBound(s.bound, matrix, t.Translation(), charge.Stretch, radius)
 	if math.IsInf(bound, 0) || math.IsNaN(bound) {
 		return nil, fmt.Errorf("%w: transformed surface bound is not finite", decaderr.ErrUnsupported)
 	}
-	out := &Surface{verts: verts, exact: exact, tris: s.tris, bound: bound, simplices: make([]simplex, len(s.tris))}
+	out := &Surface{verts: verts, exact: newExactVertices(verts), tris: s.tris, bound: bound, simplices: make([]simplex, len(s.tris)), allUsed: s.allUsed}
+	if s.allUsed {
+		out.smallest = verts[0]
+		for _, v := range verts {
+			if v.X < out.smallest.X || (v.X == out.smallest.X && (v.Y < out.smallest.Y || (v.Y == out.smallest.Y && v.Z < out.smallest.Z))) {
+				out.smallest = v
+			}
+		}
+	}
 	first := true
 	for i, tri := range s.tris {
 		if i%4096 == 0 {
@@ -59,21 +65,26 @@ func (s *Surface) Transformed(ctx context.Context, t r3.Transform) (*Surface, er
 				return nil, err
 			}
 		}
-		for _, idx := range tri {
-			v := verts[idx]
-			if first {
-				out.lo, out.hi, out.smallest = v, v, v
-				first = false
-			}
-			out.lo = r3.Vec{X: min(out.lo.X, v.X), Y: min(out.lo.Y, v.Y), Z: min(out.lo.Z, v.Z)}
-			out.hi = r3.Vec{X: max(out.hi.X, v.X), Y: max(out.hi.Y, v.Y), Z: max(out.hi.Z, v.Z)}
-			if v.X < out.smallest.X || (v.X == out.smallest.X && (v.Y < out.smallest.Y || (v.Y == out.smallest.Y && v.Z < out.smallest.Z))) {
-				out.smallest = v
+		if !s.allUsed {
+			for _, idx := range tri {
+				v := verts[idx]
+				if first {
+					out.smallest = v
+					first = false
+				}
+				if v.X < out.smallest.X || (v.X == out.smallest.X && (v.Y < out.smallest.Y || (v.Y == out.smallest.Y && v.Z < out.smallest.Z))) {
+					out.smallest = v
+				}
 			}
 		}
 		out.simplices[i] = classify(verts, tri)
 	}
 	out.tree = s.tree.refit(verts, s.tris)
+	// The root box is the union of the triangle boxes, so it is the box of
+	// the vertices the triangles use.
+	root := out.tree.nodes[0]
+	out.lo = r3.Vec{X: root.lo[0], Y: root.lo[1], Z: root.lo[2]}
+	out.hi = r3.Vec{X: root.hi[0], Y: root.hi[1], Z: root.hi[2]}
 	return out, nil
 }
 

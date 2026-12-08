@@ -103,8 +103,23 @@ func surfacePairSearch(ctx context.Context, a, b *Surface, limit *big.Rat) (pair
 			continue
 		}
 		if na.leafCount > 0 && nb.leafCount > 0 {
+			// A slot box lies inside its leaf's box, so a slot farther than
+			// bestUpper from the other leaf's box is farther from each of its
+			// slots; bestUpper never grows, so such a row or column stays out.
+			var columns [distanceLeafSize]bool
+			for k := range nb.leafCount {
+				sb := nb.leafStart + k
+				columns[k] = boxPairLower(&na.lo, &na.hi, &tb.boxLo[sb], &tb.boxHi[sb]) <= bestUpper
+			}
 			for sa := na.leafStart; sa < na.leafStart+na.leafCount; sa++ {
-				for sb := nb.leafStart; sb < nb.leafStart+nb.leafCount; sb++ {
+				if boxPairLower(&ta.boxLo[sa], &ta.boxHi[sa], &nb.lo, &nb.hi) > bestUpper {
+					continue
+				}
+				for k := range nb.leafCount {
+					if !columns[k] {
+						continue
+					}
+					sb := nb.leafStart + k
 					lower := boxPairLower(&ta.boxLo[sa], &ta.boxHi[sa], &tb.boxLo[sb], &tb.boxHi[sb])
 					if lower > bestUpper || ties.boxesDominated(&ta.boxLo[sa], &ta.boxHi[sa], &tb.boxLo[sb], &tb.boxHi[sb]) {
 						continue
