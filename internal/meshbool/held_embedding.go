@@ -2165,6 +2165,30 @@ func (e *heldEmbedding) improveWithinReach(v int, orig r3.Vec, best int, origGen
 	for _, u := range [...]r3.Vec{{X: 1}, {Y: 1}, {Z: 1}} {
 		dirs = append(dirs, u, u.Scale(-1))
 	}
+	// A vertex on a flat region tries the moves that stay in it first, and
+	// leaves it only when none of them clears every failing pair
+	// (agent-docs/gap-tolerance-design.md §5.1 step 3a).
+	flat, region, err := e.flatRegionDirs(v, dirs)
+	if err != nil {
+		return orig, best, err
+	}
+	if region {
+		flatAt, flatBest, err := e.reachAlong(v, orig, best, origGen, flat)
+		if err != nil || flatBest == 0 {
+			return flatAt, flatBest, err
+		}
+		at, n, err := e.reachAlong(v, orig, best, origGen, dirs)
+		if err != nil || n < flatBest {
+			return at, n, err
+		}
+		return flatAt, flatBest, nil
+	}
+	return e.reachAlong(v, orig, best, origGen, dirs)
+}
+
+// reachAlong tries the positions at each reach step along dirs, nearest step
+// first, as improveWithinReach describes.
+func (e *heldEmbedding) reachAlong(v int, orig r3.Vec, best int, origGen []uint64, dirs []r3.Vec) (r3.Vec, int, error) {
 	base := e.h.Exact[v].Vec()
 	bestAt := orig
 	for _, step := range reachSteps {
