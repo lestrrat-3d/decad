@@ -1692,9 +1692,22 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     that a move touched, until a pass moves nothing. Every move strictly
     lowers the mesh's count of failing pairs, so the search cannot cycle, and
     its order is fixed, so equal inputs give equal held meshes. A welded
-    vertex is never moved: no single float box belongs to it.
+    vertex stands for several exact points, so no single float box belongs to
+    it, and this stage does not move it.
+  - **Move a failing welded vertex within its exact points' float boxes.** When
+    the stitch's float-box search leaves a fold, a welded vertex of a failing
+    pair may also move, by the same rule, to any float that lies in the float
+    box of one of its exact points (per coordinate every float some point's
+    bracket holds). Its exact points round to one float, so each stays within
+    two ulps per coordinate, and the stitch measures every exact point's gap
+    again after a move. This clears the needle a weld leaves when two exact
+    points a boolean placed an ulp apart weld at one end of a sliver and stay
+    apart at the other: the gallery's pivot pocket, a tool whose two equal
+    rounds cross, cut after a placement. A mesh the first stage clears never
+    reaches this stage, so its result does not change. A welded vertex never
+    takes a gap-tolerance move: no single exact point measures it.
   - **Move a failing vertex within the gap tolerance.** When the document's
-    gap tolerance is positive and the float-box search leaves a fold, the
+    gap tolerance is positive and the float-box searches leave a fold, the
     same vertices may also sit up to that far from their exact points, along
     the normals of their facets and the coordinate axes, nearest first
     (`agent-docs/gap-tolerance-design.md` §5.1). A mesh the float box clears
