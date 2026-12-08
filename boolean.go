@@ -631,7 +631,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	if err == nil || !ceiling {
 		return result, err
 	}
-	// A revolve operand ran into a work ceiling at the pair tolerance. The pair is
+	// A revolve-meshed operand ran into a work ceiling at the pair tolerance. The pair is
 	// retried with both operands requested at 2, 4 and 8 times it, the first rung
 	// that answers winning; each mesh publishes the chording it actually took,
 	// so every bound is the coarser one. A pair no rung answers reports the
@@ -721,8 +721,9 @@ func evaluateBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body)
 // a restating operand's held floor: the public booleans' rule
 // (agent-docs/evaluator-design.md §9, tessellateBooleanOperand).
 //
-// A pair with a revolve operand that ran into a work ceiling is requested
-// coarser on a later rung (booleanBodyWith): rung r doubles both operands'
+// A pair with a revolve-meshed operand (booloperand.CoarsensOperand) that ran
+// into a work ceiling is requested coarser on a later rung
+// (booleanBodyWith): rung r doubles both operands'
 // requests r times, so neither is far finer than its partner, and ceiling,
 // when set, records that one such refusal happened.
 type pairMeshes struct {

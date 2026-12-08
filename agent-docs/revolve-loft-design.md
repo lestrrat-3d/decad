@@ -354,8 +354,9 @@ Decad tests use small Revolve and point-Loft producers.
 
 ## Operand coarsening
 
-A boolean with a revolve operand whose mesh at the pair tolerance exceeds a work ceiling requests both operands
-coarser, up to eight times the pair tolerance. `agent-docs/tessellation-design.md` §3 owns the ceilings;
+A boolean with a revolve-meshed operand whose mesh at the pair tolerance exceeds a work ceiling requests both
+operands coarser, up to eight times the pair tolerance. A revolve-meshed operand is a revolve, or a sweep whose mesh
+holds a revolve mesh: a one-span arc sweep, or a composite sweep with an arc span. `agent-docs/tessellation-design.md` §3 owns the ceilings;
 this document owns the retry.
 
 ### 1. Problem
@@ -370,9 +371,16 @@ pair tolerance exceeds those ceilings at sweeps of 60°, 180° and 300°. `TestU
 (`apitest/revolve_operand_coarsening_test.go`) runs each: the union succeeds through the retry of §2, matches the
 grid-integrated volume, and reads a volume bound below 2% of the volume.
 
+A sweep's arc span meshes through the same revolve tessellator, so it meets the same ceilings. A U sweep (line, half
+turn, line) of a non-round section, cut by a full-turn groove round one leg, misses the exact groove route
+(`agent-docs/sweep-design.md` §19) and meshes the whole sweep at the pair tolerance. The half turn's mesh then passes
+the facet-pair audit ceiling, though the tool never reaches it. `TestCutSweepNonRoundGrooveCoarsensItsOperand`
+(`apitest/sweep_operand_coarsening_test.go`) runs a flat-chord section and a section with a flat between tangent
+bevels: each cut succeeds through the retry of §2 and matches the analytic volume within the reported bound.
+
 ### 2. The retry
 
-`booleanBodyWith` runs the pair at the pair tolerance first. When a revolve operand's mesh is refused with a
+`booleanBodyWith` runs the pair at the pair tolerance first. When a revolve-meshed operand's mesh is refused with a
 work-limit error (`proofbound.WorkLimitError`: the facet ceiling or the facet-pair audit ceiling),
 `booloperand.CoarsensOperand` says so and the pair is retried on rungs 1, 2 and 3. Rung `r` requests BOTH operands
 at `2^r` times their pair request, so neither is far finer than its partner. The first rung that answers wins.
@@ -410,4 +418,7 @@ coarsest chording, and a finer patch tightens no bound any proof reads. The retr
 - The 60°, 180° and 300° torus-plus-stem unions succeed, and each volume matches the analytic value within the
   reported bound and stays under two percent of the volume.
 - Each case is shown to fail first: remove the retry and all three refuse.
+- A composite U sweep with a non-round section (a flat chord, and a flat with tangent bevels), cut by a full-turn
+  groove round one leg, succeeds through the retry. Its volume matches the analytic value within the reported bound.
+  Each case is shown to fail first: with the retry limited to revolve operands, both refuse at the half turn's span.
 - No test pins a `Bound` literal; bounds differ between amd64 and arm64.
