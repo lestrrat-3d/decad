@@ -47,6 +47,7 @@ type cellArc struct {
 	ok     bool
 	centre r3.Vec  // the wall's axis crossing with the cap plane, a float held exactly in the plane
 	rho    float64 // the moved radius R_w -/+ d, which rounds to itself
+	bound  float64 // how far the true arc lies from the held one, doubled and rounded up: the record's Bound
 	slope  float64 // -1 when the bevel moves away from the centre as it goes down, +1 toward it
 }
 
@@ -110,9 +111,10 @@ func (r chamferRun) newCellSource(body *topo.Body, d float64) *cellSource {
 func (r chamferRun) cellArcOf(plane capplane.Plane, normal [3]*big.Rat, seg loopSeg, e *topo.Edge, d float64) cellArc {
 	l := r.loop
 	arc, isArc := e.Curve.(surfacegeom.Arc3)
-	// A zero curve bound says the held circle is the denoted one: the cap arc and the wall share one held radius, while
-	// the denoted radius is published in the edge's bound.
-	if !isArc || len(e.Faces) != 2 || !e.CurveBounded || e.CurveBound != 0 {
+	// The cap arc and the wall share one held radius, while the denoted one is published in the edge's curve bound:
+	// the true arc lies within it of the held arc. An edge with no finite bound states no circle.
+	if !isArc || len(e.Faces) != 2 || !e.CurveBounded || math.IsNaN(e.CurveBound) || math.IsInf(e.CurveBound, 0) ||
+		e.CurveBound < 0 {
 		return cellArc{}
 	}
 	wall := e.Faces[0]
@@ -148,7 +150,8 @@ func (r chamferRun) cellArcOf(plane capplane.Plane, normal [3]*big.Rat, seg loop
 	if !(rho > 0) || proofarith.FloatRat(rho).Cmp(exact) != 0 {
 		return cellArc{}
 	}
-	return cellArc{ok: true, centre: arc.Center, rho: rho, slope: slope}
+	// Doubling a float is exact, so the doubled bound needs no further rounding up.
+	return cellArc{ok: true, centre: arc.Center, rho: rho, slope: slope, bound: 2 * e.CurveBound}
 }
 
 // stateCutSide gives Claim S to the records of body that no side names yet. The records of the cutter's certified
@@ -458,13 +461,14 @@ func (c certifier) passes(g cellRegion, e box2, eta, within float64) bool {
 // arc a of the run segment region g. Claim P holds when the tests pass on the slab of the cell about the cap plane.
 // Claim C holds to the deepest ring depth to which every depth slice passes.
 func (c certifier) certify(src *cellSource, a cellArc, g cellRegion, cell cellGeom, heights []float64) (topo.PlaneRim, bool) {
-	b := c.bound + cellRound
+	// Every test reads the cell through the arc's own bound as well: the true circle lies within it of the held one.
+	b := c.bound + cellRound + a.bound
 	e, ok := cell.slab(-b, b)
 	if !ok || !c.passes(g, e.grow(b), b, c.d) {
 		return topo.PlaneRim{}, false
 	}
 	rim := src.rim
-	rim.C, rim.R = a.centre, a.rho
+	rim.C, rim.R, rim.Bound = a.centre, a.rho, a.bound
 	if !src.unit {
 		return rim, true
 	}
