@@ -573,7 +573,14 @@ Where both faces are planar, both readings must agree. Only edges whose angle
 cannot change along them are read: a line between two planes, a line between a
 plane and a cylinder parallel to it, and a circle or arc on a plane normal to
 its axis meeting a coaxial cylinder, cone, sphere or torus, the circle carrying
-a proven curve bound. That class gate does admit on a tolerance: "parallel" and
+a proven curve bound. A mesh Boolean result's retained circle or arc states no
+curve bound (`agent-docs/faceted-source-retention-design.md` §10.2). Between a
+retained plane and a retained cylinder whose tags state no departure, with the
+plane's U × V, the cylinder's axis and the circle's axis exactly parallel and
+the circle's radius the cylinder's, both in millimetres, the reading proves one
+from the tags: the exact distance from the held centre to the point where the
+cylinder's axis meets the plane. The station tangents and the loop areas both
+use it, so a boss or block joined on the mesh path reads its whole root. That class gate does admit on a tolerance: "parallel" and
 "coaxial" are `selectorquery.ParallelDirs`, a relative 1e-9. It chooses which
 edges are read and decides no sign, and its tolerance cannot flip a decided
 sign along the edge. On a line, the plane's normal and the tangent are

@@ -543,7 +543,8 @@ with a denoted patch equals the denoted surface exactly. Vertex positions stay t
 positions with their `Bound`. An edge therefore runs between two vertices that
 may sit up to their bound off the curve, and a reader that wants the curve
 reads the curve, not the endpoints. `topo.Edge.CurveBounded` stays false: the
-edge states no `CurveBound`, so a reader that needs one refuses as before.
+edge states no `CurveBound`, so a reader that needs one refuses as before, except
+`internal/edgewedge`, which proves its own bound for one class (§10.3).
 `Length`, `LengthBound` and `LengthUnbounded` keep their chain values, and a
 rim on a curved source still refuses `Length`.
 
@@ -560,6 +561,7 @@ The curve readers split the same way the surface readers did in §4.
 | Reader | With a retained edge curve |
 |---|---|
 | `internal/selectorquery/topo_views.go` | `ParallelTo`, `Circular` and `EndpointAt` match a retained edge by its curve |
+| `internal/edgewedge/curve_bound.go` (`Edge.Wedge`, `Reflex`, `Salient`) | a `Circle3` or `Arc3` between a retained plane and a retained cylinder whose tags state no departure, the plane's U × V, the cylinder's axis and the circle's axis exactly parallel and the radii equal in millimetres, takes as curve bound the exact distance from its held centre to where the cylinder's axis meets the plane: the tags are the true surfaces, so the true rim is the cylinder's circle about that point in a parallel plane. Every other retained curve gives no bound and its wedge stays undecided |
 | `internal/selectorquery/topo_views.go` (`Circular`) and `internal/retainedblend/sphere_sphere.go` (R6b) for a sphere-sphere rim (E14) | `Circular` matches the `Circle3` or `Arc3` of two retained spheres. R6b reads the closed `Circle3` as a rim: it compares the published circle with the closed form of the two tags and refuses a circle that differs from it. An open arc is an R8 sphere-chain candidate by its tags (`looksLikeSphereChainEdge`), which ignores the curve |
 | `internal/modifyselect/edge_context.go` | a refusal message renders a retained closed rim as `closed circle through (p), centre (c), radius r mm` |
 | `export/step_analytic.go` | `supportsAnalyticSTEP` requires the circle seams of a cylinder wall to align exactly. Held rim vertices do not, so a retained body still writes one planar face per triangle |
