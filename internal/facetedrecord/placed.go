@@ -333,6 +333,15 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	next.Occupancy = nil
 	// The cap sides describe the unplaced solid (agent-docs/coplanar-contact-design.md §20.1).
 	next.CapSides, next.CapSideLocals, next.CapSideMesh = nil, nil, occupancy.Binding{}
+	// A float placement read from its live source records that source and the
+	// delta it applied (agent-docs/interference-design.md §3.2). An exact
+	// rotation or a bounded replay denotes another map, so it records none.
+	next.PlacedSource, next.PlacedSourceMesh = nil, occupancy.Binding{}
+	if exact == nil && replay == nil {
+		if rec := placementSource(fp, source, delta); rec != nil {
+			next.PlacedSource, next.PlacedSourceMesh = rec, occupancy.Bind(next.Verts, next.Tris)
+		}
+	}
 	next.AreaSlack = placed.AreaSlack
 	if replay != nil {
 		next.DPair, err = replaySourceDiameterUpper(ctx, next.Verts, next.MeshBound, replay)

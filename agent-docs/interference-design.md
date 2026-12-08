@@ -602,6 +602,26 @@ coincide exactly.
 
 Like the coaxial separator, they prove no gap.
 
+**The shared-placement step** (`internal/verifyrun/placed_sources.go`) answers
+a pair of placed faceted bodies from their immediate placement sources. A float
+placement read from its live source records that source and the float delta it
+applied (`facetedrecord.PlacementSource`), bound to the placed held mesh. The
+placed true solid is the exact reading of that delta applied to the source's
+true solid. When both bodies record bit-identical deltas whose exact linear part
+is invertible, they are images of their sources under one invertible affine map
+`D`, and `D(A) ∩ D(B) = D(A ∩ B)` maps interiors to interiors. The step then
+runs the pair kernel, the exact planar relation, this step again and the
+read-only intersection on the two sources. A source verdict of disjoint or
+touching, or an unshifted empty intersection, proves the placed interiors
+disjoint. Any other source result leaves the pair to the read-only intersection.
+
+The comparison is one step at a time. Two histories can end at equal float
+placements while their exact maps differ: a body moved by `2⁻⁵⁴` and then by
+`1`, against a body moved by `1` once. The last deltas match, so the step moves
+to the sources, and there the first body still carries its `2⁻⁵⁴` move. An exact
+rotation copy and a bounded replay record no source. The walk stops after eight
+shared steps. It proves no gap, and `ContactPair` does not read it.
+
 ### 3.3 Full containment
 
 A strict full-containment certificate proves both the relation and the overlap

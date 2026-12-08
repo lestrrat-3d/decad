@@ -176,6 +176,11 @@ type Payload struct {
 	CapSides      []CapSideRecord
 	CapSideLocals []LocalCapSide
 	CapSideMesh   occupancy.Binding
+	// PlacedSource names the immediate source of the float placement that
+	// produced this payload (PlacementSource). It is read only while
+	// PlacedSourceMesh matches Verts and Tris (PlacementSourceRecord).
+	PlacedSource     *PlacementSource
+	PlacedSourceMesh occupancy.Binding
 }
 
 // CapSideRecord is one carried side of a mesh Boolean result (agent-docs/coplanar-contact-design.md §28): the true solid
