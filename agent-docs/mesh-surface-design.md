@@ -242,6 +242,13 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
   the evaluation (G9), call `simplexPairNearest(..., triangleLower > 0)`, keep `w.better(best)`,
   `bestUpper = proofbound.RatFloatUp(best.distance)`. Lazy exact vertices per call (`newLazyVertices`). `a == b`
   short-circuits to G8. Strict `>` pruning keeps every tying pair.
+- A leaf pair first drops every slot of one leaf whose `boxPairLower` to the other leaf's box exceeds `bestUpper`.
+  A slot box lies inside its leaf's box, and `boxPairLower` never exceeds the exact squared distance of the boxes it
+  is given, so every triangle pair in the dropped row or column lies farther than `bestUpper` and cannot decide the
+  result. `bestUpper` never grows, so a dropped slot stays out for the rest of the leaf pair. The slot-pair bound
+  itself can fall one rounding step below the leaf bound when a gap squares to a subnormal or zero, so a dropped
+  pair is not always one the slot test would skip; such a pair skips an exact evaluation the search would have
+  counted toward G9's ceiling, and changes no verdict or witness.
 - Tie skip (`surfaceTieSkip`): once `best` exists, a popped node pair or a slot pair is skipped when its exact
   squared box gap (`boxGapSquares`) exceeds `best.distance`, or equals it and no pair it holds at exactly
   `best.distance` can have a witness lexicographically before `(best.a, best.b)` (`tiesNotBefore`). For such a
@@ -291,8 +298,9 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
 
 - `Transformed`: `t.IsValid()` else `ErrDegenerate`; `M, err := massmoment.PlacementRotation(t)`;
   `charge, err := massmoment.MapChargeOf(M)`; new vertices `t.Apply(v)` for every vertex (unused vertices too, so
-  indices stay valid); nonfinite → `ErrNotFinite`; `simplices` reclassified; `tree.refit`; `lo, hi, smallest`
-  recomputed; bound by T3 via `transformBound(bound float64, M [3][3]*big.Rat, t0 r3.Vec, stretch, R float64) float64`
+  indices stay valid); nonfinite → `ErrNotFinite`; `simplices` reclassified; `tree.refit`; `lo, hi` from the refit
+  root box, which is the box of the used vertices; `smallest` from the vertices when every vertex is used (`allUsed`,
+  set by `NewSurface`), else from the triangles' vertices; bound by T3 via `transformBound(bound float64, M [3][3]*big.Rat, t0 r3.Vec, stretch, R float64) float64`
   in exact rationals. A nonfinite resulting bound is `ErrUnsupported`. The immutable triangle list is shared; exact
   dyadic vertices are rebuilt for the transformed coordinates. Poll `ctx` on entry and every 4096 vertices and triangles.
 
