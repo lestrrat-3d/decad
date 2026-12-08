@@ -263,6 +263,9 @@ func filletSaddle(ctx context.Context, env topo.Env, fp facetedrecord.Payload, s
 	}
 	stripFrom := len(f.out)
 	groups := append([]facetedrecord.Group(nil), fp.Groups...)
+	// This rewrite builds its payload without the facet comparison route.go's build makes, so no group keeps
+	// its PlaneRim (agent-docs/faceted-source-retention-design.md §3.6).
+	facetedrecord.DropPlaneRims(groups)
 	stripGroup := len(groups)
 	groups = append(groups, facetedrecord.Group{
 		Origins: []provenance.Ref{{Producer: env.Ref, Role: fmt.Sprintf("fillet(%d)", ord)}},

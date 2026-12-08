@@ -415,6 +415,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			return Evaluation{}, err
 		}
 	}
+	// The operands' PlaneRim claims carry only on an attempt whose operand meshes are the operands' own: not a
+	// shifted retry, a fixed shifted tool, a bounded replay, or a mesher that stands a moved copy in for an operand.
+	carryRim := replay == nil && fixed == nil && !hasShifts && !movesOperand(meshes)
 	groups := make([]facetedrecord.Group, 0, totalFaces)
 	var sourceID map[*topo.Face]int
 	var fixedSourceID *topo.FaceBoundTable
@@ -561,7 +564,8 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 				return Evaluation{}, err
 			}
 		}
-		group := sourceGroup(owner, operand, ordinal, f, op == meshbool.OpCut && i >= targetFaces, placed[operand], walls[operand])
+		group := sourceGroup(owner, operand, ordinal, f, op == meshbool.OpCut && i >= targetFaces, placed[operand],
+			walls[operand], carryRim && planeRimCarried(owner))
 		if owner.HasPlacedSlabs() && !hasShifts && fixed == nil && replay == nil {
 			group.InheritPlacedSlab(f)
 		}

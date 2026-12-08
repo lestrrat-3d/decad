@@ -136,6 +136,8 @@ func publishChargedWalls(ctx context.Context, env topo.Env, body *topo.Body) (*t
 	}
 	fp.Groups = slices.Clone(fp.Groups)
 	for i, g := range fp.Groups {
+		// The mesh is unchanged, so every group keeps its PlaneRim (agent-docs/faceted-source-retention-design.md
+		// §3.6).
 		g.ViewCharge = false
 		if chargedGroup(g) && !keptWall(g) {
 			g.Surface = nil

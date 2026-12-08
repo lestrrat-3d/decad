@@ -58,6 +58,9 @@ func rewriteOpenRoot(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 	q.rootVertices()
 	var ranges [10][2]int
 	groups := append([]facetedrecord.Group(nil), fp.Groups...)
+	// This rewrite builds its payload without the facet comparison route.go's build makes, so no group keeps
+	// its PlaneRim (agent-docs/faceted-source-retention-design.md §3.6).
+	facetedrecord.DropPlaneRims(groups)
 	for i, trim := range trims {
 		loop := q.trimLoop(i, trim)
 		g := &groups[trim.group]
