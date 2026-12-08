@@ -310,8 +310,10 @@ An in-plane edge contact (§4.6) that the flush rule accepts runs along a wall's
 Its ends are points the coplanar pass clipped for that pair, so they take the bound above. The `RimBound` of the
 contact's own facet pair does not apply to them: that pair is the wall's facet against the flush face, and a wall
 that meets the plane at a small angle (the first chord of a round tangent to it) makes that bound many times the
-pair's. The pass therefore holds each in-plane contact's `RimBound` until the contact is decided, and records the
-pair's bound for the ends of an accepted edge instead (the `RimBound` when the key has none).
+pair's. The pass therefore holds each in-plane contact's `RimBound` until the contact is decided. An end of an edge
+the flush rule accepted through the pair `(a, b)` takes the bound that same pair recorded for its key. An end that pair
+did not record, or that another rule accepted, keeps its `RimBound`: another pair's bound at the same key says nothing
+about this contact. Every contribution at a key is kept, the largest winning.
 
 ### 4.9 Ruling and cone-section edges
 
