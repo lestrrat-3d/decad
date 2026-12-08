@@ -2,11 +2,14 @@ package capblend
 
 import (
 	"math"
+	"math/big"
 
+	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 
 	"github.com/lestrrat-3d/decad/internal/capplane"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -73,7 +76,81 @@ func setPlaneRim(capFace *topo.Face, b rimBand) {
 	if capFace.Reversed {
 		side = 1
 	}
-	b.patch.PlaneRim = &topo.PlaneRim{
+	rim := &topo.PlaneRim{
 		O: tag.Frame.Origin(), N: tag.Frame.N(), C: circle.Center, R: radius, Side: side,
 	}
+	rim.K, rim.H = bandSlope(b, circle, rim)
+	b.patch.PlaneRim = rim
+}
+
+// bandSlope reads the band's Claim C (agent-docs/faceted-source-retention-design.md §3.6): the slope K and height H
+// of the ruled cone between the cap directrix and a side directrix that is also a whole circle with a zero curve
+// bound on the same axis. Both are zero when any condition fails. The denoted band is the cone between two exact
+// coaxial circles (coneSurface), so K = (sideRadius - capRadius)/(sideLevel - capLevel) is exact when the held
+// circles are the denoted ones. The record's N must be exactly a unit vector, so a level difference is a depth, and
+// K and H must be floats that equal the exact quotient and level difference.
+func bandSlope(b rimBand, capCircle surfacegeom.Circle3, rim *topo.PlaneRim) (k, h float64) {
+	normal, ok := massmoment.ExactVec(rim.N)
+	if !ok || capplane.Dot(normal, normal).Cmp(big.NewRat(1, 1)) != 0 {
+		return 0, 0
+	}
+	var side *topo.Edge
+	for _, loop := range b.patch.Loops {
+		for _, ce := range loop.CoEdges {
+			e := ce.Edge
+			if e == b.edge {
+				continue
+			}
+			if _, circle := e.Curve.(surfacegeom.Circle3); circle && e.Start == e.End && e.CurveBounded && e.CurveBound == 0 {
+				if side != nil && side != e {
+					return 0, 0
+				}
+				side = e
+			}
+		}
+	}
+	if side == nil {
+		return 0, 0
+	}
+	sideCircle, ok := side.Curve.(surfacegeom.Circle3)
+	if !ok {
+		return 0, 0
+	}
+	capR, errC := capCircle.Radius.In(units.Millimeter)
+	sideR, errS := sideCircle.Radius.In(units.Millimeter)
+	axis, okA := massmoment.ExactVec(sideCircle.Axis)
+	if errC != nil || errS != nil || !okA || !(sideR > 0) || !capplane.Parallel(normal, axis) {
+		return 0, 0
+	}
+	centres := [2][3]*big.Rat{}
+	for i, c := range []r3.Vec{capCircle.Center, sideCircle.Center} {
+		if centres[i], ok = massmoment.ExactVec(c); !ok {
+			return 0, 0
+		}
+	}
+	var diff [3]*big.Rat
+	for i := range diff {
+		diff[i] = new(big.Rat).Sub(centres[1][i], centres[0][i])
+	}
+	if !capplane.Parallel(normal, diff) {
+		return 0, 0
+	}
+	level := capplane.Dot(diff, normal)
+	if rim.Side < 0 {
+		level.Neg(level)
+	}
+	dr := new(big.Rat).Sub(proofarith.FloatRat(sideR), proofarith.FloatRat(capR))
+	if level.Sign() <= 0 || dr.Sign() == 0 {
+		return 0, 0
+	}
+	slope := new(big.Rat).Quo(dr, level)
+	kf, _ := slope.Float64()
+	hf, _ := level.Float64()
+	if exact := proofarith.FloatRat(kf); exact == nil || exact.Cmp(slope) != 0 {
+		return 0, 0
+	}
+	if exact := proofarith.FloatRat(hf); exact == nil || exact.Cmp(level) != 0 {
+		return 0, 0
+	}
+	return kf, hf
 }

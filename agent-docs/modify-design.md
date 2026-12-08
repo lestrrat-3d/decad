@@ -2086,6 +2086,25 @@ exact route has declined, and only for a symmetric chamfer.
 On a straight prism whose section is one strictly convex loop of lines its result carries §8.3.3's record, so a later
 `Chamfer` of the remaining cap edges rebuilds both sets of bevels.
 
+Over a circular wall the bevel is the 45-degree cone coaxial with the wall. It meets the cap plane in the circle of
+radius `R_w -/+ d` about the wall's centre (`R_w + d` where the material lies outside the circle, `R_w - d` where it
+lies inside), and at depth `t` below the cap it is the circle of radius `R_w -/+ (d - t)`. The cutter's interior cells of
+an arc, the strips between two neighbouring interior columns of `cutterRings`, are certified on a prism receiver at the
+identity placement whose cap is one exact plane with one outer loop, and whose wall beside the arc is a built `Cylinder`
+with a zero normal bound, an axis exactly normal to the cap and through the arc's centre, and the arc's radius, when
+`R_w -/+ d` rounds to itself and the arc's cap edge states a finite curve bound. The record's `Bound` is twice that curve
+bound, and each test below widens its box by it. A certified cell carries `topo.PlaneRim` Claim P with that radius, and Claim C with slope
+`-/+ 1` to the deepest ring depth (at most `d`) whose slice passes
+(`agent-docs/faceted-source-retention-design.md` §3.6). A cell is certified when its trace box on the cap plane, grown by
+the cutter's bound twice, lies inside the cap and clear of every outline edge, inside the arc's wedge (widened over a
+run-out on the arc's own circle), clear of the end clips of a concave end, and farther than `d - t` from every other
+piece of the chain (the other segments, the end extensions and the run-outs on other circles). A cell with a column at a
+junction, a corner, a run-out or an end extension is not a candidate. `cutterMesh` names the record of each triangle,
+the `MeshSolid` hook passes the names with the record table to the mesh conversion, and a plane group carries a record
+only when every triangle of it names the same one. The chamfer's Cut then gives Claim S to those groups when the
+receiver is such a prism: the result lies in the receiver's closure, in the half-space of the cap plane that holds the
+prism. A faceted receiver, or a cell that fails any condition, gets no record, and nothing is refused.
+
 ##### 8.3.3 Convex sections: every bevel a half-space
 
 A straight prism whose section is one strictly convex loop of whole line segments is a convex solid, so a chamfer of any

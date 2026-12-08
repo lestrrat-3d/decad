@@ -815,6 +815,13 @@ type cutterRings struct {
 	heights []float64
 	rings   [][]pt2
 	curved  []bool
+	// cells is the number of pieces each segment of the run is cut into, runOut how the ends follow their own circle,
+	// extS and extE how far the ends reach along their tangents, and flipped is set when the rings were reversed to
+	// wind the cutter outward. The cell certificates read them (partial_loop_cells.go).
+	cells      []int
+	runOut     runOutArcs
+	extS, extE float64
+	flipped    bool
 }
 
 func (r chamferRun) cutterRings(d, over float64) (cutterRings, error) {
@@ -849,7 +856,8 @@ func (r chamferRun) cutterRings(d, over float64) (cutterRings, error) {
 		return cutterRings{}, err
 	}
 	out := cutterRings{layers: layers, departure: departure, arcs: !math.IsInf(rmin, 1),
-		rings: make([][]pt2, layers+1), heights: make([]float64, layers+1)}
+		rings: make([][]pt2, layers+1), heights: make([]float64, layers+1),
+		cells: cells, runOut: runOut, extS: extS, extE: extE}
 	for k := range out.heights {
 		out.heights[k] = top + (bottom-top)*float64(k)/float64(layers)
 	}
@@ -876,6 +884,7 @@ func (r chamferRun) cutterRings(d, over float64) (cutterRings, error) {
 			slices.Reverse(out.rings[k])
 		}
 		slices.Reverse(out.curved)
+		out.flipped = true
 	}
 	return out, nil
 }
@@ -885,6 +894,12 @@ func (r chamferRun) cutterRings(d, over float64) (cutterRings, error) {
 // the run. The bevel is the ruled surface between the top section, over above the cap, and the bottom one, which is
 // still outside the wall; the cutter's other faces lie outside the receiver.
 func (r chamferRun) cutterMesh(ctx context.Context, d, over float64) (cutterMesh, error) {
+	return r.cutterMeshCells(ctx, d, over, nil)
+}
+
+// cutterMeshCells is cutterMesh with the plane-and-circle records of src's certified cells (partial_loop_cells.go): a
+// nil src states none.
+func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *cellSource) (cutterMesh, error) {
 	l := r.loop
 	cr, err := r.cutterRings(d, over)
 	if err != nil {
@@ -917,6 +932,7 @@ func (r chamferRun) cutterMesh(ctx context.Context, d, over float64) (cutterMesh
 			idx[k][j] = len(m.verts) - 1
 		}
 	}
+	cellEnd := make([]int, n)
 	for j := range n {
 		j1 := (j + 1) % n
 		switch {
@@ -944,6 +960,10 @@ func (r chamferRun) cutterMesh(ctx context.Context, d, over float64) (cutterMesh
 			c, e := idx[layers][j1], idx[layers][j]
 			m.tris = append(m.tris, [3]int{a, c, b}, [3]int{a, e, c})
 		}
+		cellEnd[j] = len(m.tris)
+	}
+	if src != nil {
+		r.markCells(&m, cr, src, cellEnd, d, over)
 	}
 	for ci, k := range []int{0, layers} {
 		pts := make([]triangulation.Point2, n)
@@ -964,6 +984,9 @@ func (r chamferRun) cutterMesh(ctx context.Context, d, over float64) (cutterMesh
 			m.tris = append(m.tris, [3]int{a, b, c})
 		}
 	}
+	for len(m.rims.Cell) > 0 && len(m.rims.Cell) < len(m.tris) {
+		m.rims.Cell = append(m.rims.Cell, -1)
+	}
 	return m, nil
 }
 
@@ -980,11 +1003,11 @@ func cutRuns(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, ru
 	out := body
 	var warnings opdiagnostic.CompositeSummaries
 	for _, r := range runs {
-		mesh, err := r.cutterMesh(ctx, d, over)
+		mesh, err := r.cutterMeshCells(ctx, d, over, r.newCellSource(body, d))
 		if err != nil {
 			return nil, used, err
 		}
-		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound)
+		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound, mesh.rims)
 		if err != nil {
 			return nil, used, fmt.Errorf("%w: the partial chamfer's cutter: %v", decaderr.ErrUnsupported, err)
 		}
@@ -1001,7 +1024,7 @@ func cutRuns(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, ru
 			if err != nil {
 				return nil, used, err
 			}
-			clipBody, err := hooks.MeshSolid(ctx, next(), clip.verts, clip.tris, clip.bound)
+			clipBody, err := hooks.MeshSolid(ctx, next(), clip.verts, clip.tris, clip.bound, MeshRims{})
 			if err != nil {
 				return nil, used, fmt.Errorf("%w: the partial chamfer's end clip: %v", decaderr.ErrUnsupported, err)
 			}
@@ -1015,6 +1038,11 @@ func cutRuns(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, ru
 		}
 		if out, err = hooks.Boolean(allowCoarse(ctx, out), meshbool.OpCut, next(), out, cutter); err != nil {
 			return nil, used, err
+		}
+		if side, ok := r.receiverSide(body); ok {
+			// The Cut's result lies in the receiver's closure, so a group from a certified cell lies on the receiver's
+			// side of the cap plane (agent-docs/faceted-source-retention-design.md §3.6).
+			stateCutSide(out, side)
 		}
 		warnings.Add(out.OperationWarnings, 0)
 	}

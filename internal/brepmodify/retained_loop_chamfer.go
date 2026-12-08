@@ -688,7 +688,7 @@ func cutLoops(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, l
 		return nil, used, true, errSameCutter
 	}
 	for _, mesh := range meshes {
-		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound)
+		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound, MeshRims{})
 		if err != nil {
 			return nil, used, true, fmt.Errorf("%w: the loop chamfer's cutter: %v", decaderr.ErrUnsupported, err)
 		}
@@ -734,6 +734,8 @@ type cutterMesh struct {
 	verts []r3.Vec
 	tris  [][3]int
 	bound float64
+	// rims names the record each triangle comes from, for a partial chamfer's cutter (partial_loop_cells.go).
+	rims MeshRims
 }
 
 // cutterRing samples a section as a closed polygon: its corners, and between the corners of an arc evenly spaced
