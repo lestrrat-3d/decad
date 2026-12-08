@@ -296,6 +296,14 @@ face's true patch. `O`, `N`, `C` and `R` are floats read as exact rationals.
   centre `C` and radius `R`. `C` lies in `P` exactly and `N` is not zero.
 - **Claim S.** `Side` is +1 or -1, the sign of `(x - O)·N` on the closed half-space that holds the whole true patch, or
   0 when the record states no side.
+- **Claim C.** `K` and `H`, zero when stated by no one. When `H > 0` and `Side` is not zero, every point of the true
+  patch at depth `0 <= t <= H` from `P` on side `Side` (`t = Side (x - O)·N / |N|`) lies on the cone `rho = R + K t`,
+  `rho` the distance from the axis through `C` along `N`. `N` is exactly a unit vector whenever a record states it. A
+  record with side 0 reads no Claim C.
+- **Bound.** `Bound` is a distance in millimetres, at least zero, zero for the exact claims above. When it is positive,
+  Claim P reads that every point the true patch shares with `P` lies within `Bound` of the circle `(C, R)`, and Claim C
+  that every point at depth `0 <= t <= H` lies within `Bound`, radially, of the cone `rho = R + K t`. The `capblend` band
+  requires a zero curve bound and states `Bound` 0.
 
 Both are properties of the true patch, so every subset of the patch keeps them. A carry is sound exactly when the
 receiving group's true patch is part of the source group's. Nothing reads a held edge, a neighbour or a curve bound to
@@ -309,6 +317,20 @@ the cap level to the side directrix at the side level, and every other point lie
 `P` is the tag plane, `C` and `R` are the cap edge's held circle (its centre must lie in `P` and its axis along `N`,
 both exactly), and `Side` is the body's side of the cap plane. A draft band, a cap edge that is not a whole circle, a
 nonzero curve bound or a failed exact check gives no record and refuses nothing.
+
+The band also states Claim C when its side directrix is a whole circle with a zero curve bound on the same axis: the
+denoted band is then the ruled cone between two exact coaxial circles, `K = (sideRadius - capRadius) / level` and `H` the
+level difference along `N` toward the body, both floats equal to the exact values.
+
+**Cutter producer.** The arc's cap edge must state a finite curve bound: the true arc lies within `CurveBound` of the
+held one, the cap arc and the wall sharing one held radius. Each certified cell states `Bound` as twice that bound,
+rounded up, and every distance test of the certificate (the cap domain, the wedge, the other pieces, the clips) reads
+the cell's box widened by it. The interior cells of a partial-loop chamfer's cutter state `R = R_w -/+ d`, `K = -/+ 1` and the
+deepest passing `H`, with side 0, on a prism receiver (agent-docs/modify-design.md Part R §8.3.2). `cutterMesh` returns the
+record index of each triangle, `brepmodify.Hooks.MeshSolid` passes it with the record table (`brepmodify.MeshRims`), and
+the mesh conversion gives a plane group a record only when every triangle of the group names the same one. The
+chamfer's Cut gives the result groups that carry a record with side 0 the side `Side` of the receiver's cap plane, since
+the Cut result lies in the closure of an analytic prism at the identity placement.
 
 **Carries.**
 

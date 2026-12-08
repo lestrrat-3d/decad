@@ -8,6 +8,7 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
+	"github.com/lestrrat-3d/decad/internal/brepmodify"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
@@ -97,14 +98,22 @@ func solidFromMeshBody(ctx context.Context, d *Document, m *MeshBody) (*Body, er
 
 // solidFromMeshBodyAt is solidFromMeshBody under the producer identity ref, for an operation that evaluates under one.
 func solidFromMeshBodyAt(ctx context.Context, d *Document, m *MeshBody, ref producerID) (*Body, error) {
-	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, true, 0, false, nil)
+	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, true, 0, false, nil, brepmodify.MeshRims{})
 }
 
 // solidFromMeshBodyBoundedAt is solidFromMeshBodyAt for a mesh that stands for a surface it only approximates: every
 // vertex carries bound as its distance from that surface, the way a chorded body's vertices do.
 func solidFromMeshBodyBoundedAt(ctx context.Context, d *Document, m *MeshBody, ref producerID,
 	bound float64) (*Body, error) {
-	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, true, bound, false, nil)
+	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, true, bound, false, nil, brepmodify.MeshRims{})
+}
+
+// solidFromMeshBodyRimsAt is solidFromMeshBodyBoundedAt for a cutter whose triangles state plane-and-circle records:
+// a plane group of the solid carries the record its triangles name, when they all name the same one
+// (agent-docs/faceted-source-retention-design.md §3.6).
+func solidFromMeshBodyRimsAt(ctx context.Context, d *Document, m *MeshBody, ref producerID, bound float64,
+	rims brepmodify.MeshRims) (*Body, error) {
+	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, true, bound, false, nil, rims)
 }
 
 // solidFromMeshSourceBoundary publishes a mesh whose vertices correspond to
@@ -112,18 +121,19 @@ func solidFromMeshBodyBoundedAt(ctx context.Context, d *Document, m *MeshBody, r
 // including the producer identity and held plane tags.
 func solidFromMeshSourceBoundary(ctx context.Context, d *Document, m *MeshBody, ref producerID,
 	bound float64, faces [][]*topo.Face) (*Body, error) {
-	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, true, bound, true, faces)
+	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, true, bound, true, faces, brepmodify.MeshRims{})
 }
 
 // solidFromExactQuarterTurnMeshBodyAt rebuilds a mesh whose vertices came from
 // quarterTurnVerts applied to a ContactAudited faceted payload. That exact
 // coordinate permutation preserves the source's whole-mesh contact proof.
 func solidFromExactQuarterTurnMeshBodyAt(ctx context.Context, d *Document, m *MeshBody, ref producerID) (*Body, error) {
-	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, false, 0, false, nil)
+	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, false, 0, false, nil, brepmodify.MeshRims{})
 }
 
 func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *MeshBody, ref producerID,
-	auditContacts bool, vertexBound float64, chargeSourceVolume bool, facetFaces [][]*topo.Face) (*Body, error) {
+	auditContacts bool, vertexBound float64, chargeSourceVolume bool, facetFaces [][]*topo.Face,
+	rims brepmodify.MeshRims) (*Body, error) {
 	if ctx == nil {
 		return nil, fmt.Errorf(`%w: a nil context cannot control a conversion`, ErrDegenerate)
 	}
@@ -196,6 +206,7 @@ func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *Me
 			return nil, err
 		}
 	}
+	stateMeshRims(src, groups, rims)
 	if chargeSourceVolume && vertexBound > 0 {
 		for i := range groups {
 			groups[i].CapRecord = nil
@@ -214,6 +225,32 @@ func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *Me
 		return nil, err
 	}
 	return bodyHandle(node), nil
+}
+
+// stateMeshRims gives each plane group the record its triangles name: every triangle of the group must name the same
+// record of rims, or the group carries none. src is the group of each triangle.
+func stateMeshRims(src []int, groups []facetedrecord.Group, rims brepmodify.MeshRims) {
+	if len(rims.Cell) != len(src) {
+		return
+	}
+	named := make([]int, len(groups))
+	for i := range named {
+		named[i] = -2 // no triangle seen yet
+	}
+	for t, g := range src {
+		switch {
+		case named[g] == -2:
+			named[g] = rims.Cell[t]
+		case named[g] != rims.Cell[t]:
+			named[g] = -1
+		}
+	}
+	for g, idx := range named {
+		if idx >= 0 && idx < len(rims.Records) {
+			rim := rims.Records[idx]
+			groups[g].PlaneRim = &rim
+		}
+	}
 }
 
 // meshPlaneGroups assigns each triangle a source group by meshplane.Groups: triangles whose vertices lie on one

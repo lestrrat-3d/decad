@@ -552,7 +552,7 @@ func cutCrossChains(ctx context.Context, env topo.Env, hooks Hooks, body *topo.B
 			}
 		}
 		boxes[i] = box
-		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound)
+		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound, MeshRims{})
 		if err != nil {
 			return nil, used, fmt.Errorf("%w: the chain chamfer's cutter: %v", decaderr.ErrUnsupported, err)
 		}

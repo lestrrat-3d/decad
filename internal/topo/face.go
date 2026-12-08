@@ -51,13 +51,27 @@ func (r *CapRecord) Under(xform r3.Transform) *CapRecord {
 // the whole true patch (closed), or 0 when the record states no side. It is a
 // property of the true patch too, so every subset keeps it.
 //
-// Nothing reads a held edge, a neighbour or a curve bound to decide either
+// Bound is a distance in millimetres, at least zero, that loosens both circle claims: Claim P reads "every point the
+// true patch shares with P lies within Bound of the circle (C, R)", and Claim C reads "every point at depth
+// 0 <= t <= H lies within Bound, radially, of the cone rho = R + K*t". Zero is the exact claim.
+//
+// Claim C: H is a depth in millimetres and K a slope, both zero when the
+// record states none. When H > 0 and Side is not zero, every point of the true
+// patch at depth 0 <= t <= H from P on side Side, t = Side*(x - O)·N/|N|, lies
+// on the cone rho = R + K*t, rho the distance from the axis through C along N.
+// N is a unit vector exactly when a record states Claim C. It is a property of
+// the true patch too, so every subset keeps it. A record with Side 0 reads no
+// Claim C.
+//
+// Nothing reads a held edge, a neighbour or a curve bound to decide any
 // claim: they are stated by the producer and carried only by rules that keep
 // the receiving patch inside the source patch.
 type PlaneRim struct {
 	O, N, C r3.Vec
 	R       float64
 	Side    int8
+	K, H    float64
+	Bound   float64
 }
 
 // FilletCarrier bounds the distance of a retained fillet's true patch
