@@ -472,6 +472,7 @@
 14	1.54	TestUnionFaceMergeChordRoundCap
 15	1.07	TestArrangeCanceledMidwayLeavesTheDocumentUnchanged
 15	0.91	TestBooleanGroupsRecordSource
+15	0.75	TestPocketRoundedCornerCutAfterPlacement
 15	0.01	TestChamferLineRunRefusesAThinTabPastItsEnd
 15	0.01	TestCoverageTargetsRefusesAnEmptyEnumeration
 15	0.15	TestDirectLoftRuledCircleWallHasBodyNode
