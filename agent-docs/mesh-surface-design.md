@@ -311,6 +311,12 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
   `proof.DyVec`) exactly with `proof.DyMul` and `proof.DyAdd`; `gap = max(minB − maxA, minA − maxB)` with
   `proof.DySubScalar` and `proof.DyCmp`. Skip the pair when `gap > 0` and `gap² > threshold · (n·n)`, compared
   exactly as `big.Rat` (`Dyadic.Rat()`).
+- Before that exact pass, a float pass (`axisFloatSeparates`) tries every axis with float projections and a proven
+  error bound, against `thresholdUp ≥ threshold` (the search's `bestUpper`, which is `limit` or `best.distance`
+  rounded up). It returns 1 only when the bound proves `gap² > threshold · (n·n)`, so it decides nothing the exact
+  pass would not; the exact pass runs only when no axis is proven in floats. Its error term charges each float
+  projection `γ₃·(1+4u)·Σ|n_i·v_i|`, with `M·2⁻⁴⁸ + 2⁻¹⁰⁰⁰` as the gap allowance, and it refuses squares below
+  `2⁻⁹⁰⁰` so every rounding stays relative. The function comment carries the full bound.
 - Soundness: projection onto `n/|n|` is 1-Lipschitz, so the exact distance is at least `gap/|n|`; the filter only
   skips pairs whose exact squared distance exceeds the threshold, which K4/K5 pruning would also never let decide.
   Strict `>` keeps ties for G6.
