@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -22,6 +23,9 @@ type Surface struct {
 	bound     float64
 	lo, hi    r3.Vec
 	smallest  r3.Vec
+	// allUsed reports that every vertex belongs to some triangle, so a
+	// transformed surface finds its smallest vertex from the vertices alone.
+	allUsed bool
 }
 
 // SurfaceReading holds the measurements and witnesses of one surface query.
@@ -62,6 +66,7 @@ func NewSurface(ctx context.Context, verts []r3.Vec, tris [][3]int, bound float6
 		exact[i] = proof.DyVec(v)
 	}
 	s := &Surface{verts: verts, exact: exact, tris: tris, bound: bound, simplices: make([]simplex, len(tris))}
+	used := make([]bool, len(verts))
 	first := true
 	for i, tri := range tris {
 		if i%4096 == 0 {
@@ -76,6 +81,7 @@ func NewSurface(ctx context.Context, verts []r3.Vec, tris [][3]int, bound float6
 			if idx > math.MaxInt32 {
 				return nil, fmt.Errorf("%w: surface vertex index exceeds int32", decaderr.ErrUnsupported)
 			}
+			used[idx] = true
 			v := verts[idx]
 			if first {
 				s.lo, s.hi, s.smallest = v, v, v
@@ -89,6 +95,7 @@ func NewSurface(ctx context.Context, verts []r3.Vec, tris [][3]int, bound float6
 		}
 		s.simplices[i] = classify(verts, tri)
 	}
+	s.allUsed = !slices.Contains(used, false)
 	s.tree = buildBoxTree(verts, tris)
 	return s, nil
 }
