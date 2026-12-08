@@ -432,8 +432,136 @@ func (tc *TriCutter) OpenLoops() ([]*big.Rat, []ChainPath, error) {
 // BuildChains walks the contact edges into maximal chains, breaking at
 // boundary vertices; a walk that returns to its start through interior
 // vertices only is a closed loop. A branching interior vertex means the
-// intersection curves cross on this facet — a contact the predicates refuse.
+// intersection curves cross on this facet — a contact the predicates refuse —
+// except at a rim junction (rimJunctions), where the partner's coplanar rim
+// becomes one through chain and the crossing chain a spur ending on it
+// (agent-docs/coplanar-contact-design.md §3.6).
 func (tc *TriCutter) BuildChains() ([]ChainPath, []ChainPath, error) {
+	junction, err := tc.rimJunctions()
+	if err != nil {
+		return nil, nil, err
+	}
+	chains, loops, err := tc.buildChainsRaw(junction)
+	if err != nil || len(junction) == 0 {
+		return chains, loops, err
+	}
+	return tc.joinAtJunctions(junction, chains, loops)
+}
+
+// rimJunctions returns the interior vertices with exactly three chain edges: two coplanar (ViaParity) edges of one
+// partner facet, its rim turning at the vertex, and one crossing edge. Each maps to the index of its crossing edge.
+func (tc *TriCutter) rimJunctions() (map[int]int, error) {
+	at := map[int][]int{}
+	for ei, e := range tc.Edges {
+		if err := tc.Work.Step(); err != nil {
+			return nil, err
+		}
+		if !tc.Verts[e.A].Boundary {
+			at[e.A] = append(at[e.A], ei)
+		}
+		if !tc.Verts[e.B].Boundary {
+			at[e.B] = append(at[e.B], ei)
+		}
+	}
+	var out map[int]int
+	for v, list := range at {
+		if len(list) != 3 {
+			continue
+		}
+		var rim []int
+		cross := -1
+		for _, ei := range list {
+			if tc.Edges[ei].ViaParity {
+				rim = append(rim, ei)
+			} else {
+				cross = ei
+			}
+		}
+		if len(rim) != 2 || cross < 0 || tc.Edges[rim[0]].Partner != tc.Edges[rim[1]].Partner {
+			continue
+		}
+		if out == nil {
+			out = map[int]int{}
+		}
+		out[v] = cross
+	}
+	return out, nil
+}
+
+// joinAtJunctions joins the two rim chains at each junction into one through chain and keeps the crossing chain as a
+// spur, ordered after every other chain so SplitByChains meets it once its junction end lies on a region boundary.
+// A loop through a junction, a chain with both ends at junctions, or a junction that does not end exactly its three
+// chains refuses as the branch it is.
+func (tc *TriCutter) joinAtJunctions(junction map[int]int, chains, loops []ChainPath) ([]ChainPath, []ChainPath, error) {
+	branch := ErrUnclassifiableContact(`intersection curves branch on a facet`)
+	for _, l := range loops {
+		for _, v := range l.Verts {
+			if _, ok := junction[v]; ok {
+				return nil, nil, branch
+			}
+		}
+	}
+	// ends lists, per junction, the chains ending there, each turned to end at it.
+	ends := map[int][]ChainPath{}
+	keep := make([]ChainPath, 0, len(chains))
+	for _, ch := range chains {
+		if err := tc.Work.Step(); err != nil {
+			return nil, nil, err
+		}
+		head, tail := ch.Verts[0], ch.Verts[len(ch.Verts)-1]
+		_, atHead := junction[head]
+		_, atTail := junction[tail]
+		switch {
+		case atHead && atTail:
+			return nil, nil, branch
+		case atHead:
+			v := slices.Clone(ch.Verts)
+			slices.Reverse(v)
+			ends[head] = append(ends[head], ChainPath{Verts: v})
+		case atTail:
+			ends[tail] = append(ends[tail], ch)
+		default:
+			keep = append(keep, ch)
+		}
+	}
+	order := make([]int, 0, len(junction))
+	for v := range junction {
+		order = append(order, v)
+	}
+	slices.Sort(order)
+	spurs := make([]ChainPath, 0, len(order))
+	for _, j := range order {
+		list := ends[j]
+		if len(list) != 3 {
+			return nil, nil, branch
+		}
+		cross := tc.Edges[junction[j]]
+		var rim []ChainPath
+		var spur *ChainPath
+		for k := range list {
+			// A chain's last edge ends at j; it is the crossing edge exactly when its other end is the edge's.
+			prev := list[k].Verts[len(list[k].Verts)-2]
+			if (cross.A == j && cross.B == prev) || (cross.B == j && cross.A == prev) {
+				spur = &list[k]
+				continue
+			}
+			rim = append(rim, list[k])
+		}
+		if spur == nil || len(rim) != 2 {
+			return nil, nil, branch
+		}
+		back := slices.Clone(rim[1].Verts)
+		slices.Reverse(back)
+		keep = append(keep, ChainPath{Verts: append(slices.Clone(rim[0].Verts), back[1:]...)})
+		v := slices.Clone(spur.Verts)
+		slices.Reverse(v)
+		spurs = append(spurs, ChainPath{Verts: v})
+	}
+	return append(keep, spurs...), loops, nil
+}
+
+// buildChainsRaw walks the chains, ending a walk at a boundary vertex or a junction.
+func (tc *TriCutter) buildChainsRaw(junction map[int]int) ([]ChainPath, []ChainPath, error) {
 	adj := map[int][]int{} // vertex -> edge indices
 	for ei, e := range tc.Edges {
 		if err := tc.Work.Step(); err != nil {
@@ -446,7 +574,7 @@ func (tc *TriCutter) BuildChains() ([]ChainPath, []ChainPath, error) {
 		if err := tc.Work.Step(); err != nil {
 			return nil, nil, err
 		}
-		if !tc.Verts[vi].Boundary && len(list) > 2 {
+		if _, ok := junction[vi]; !tc.Verts[vi].Boundary && len(list) > 2 && !ok {
 			return nil, nil, ErrUnclassifiableContact(`intersection curves branch on a facet`)
 		}
 		if !tc.Verts[vi].Boundary && len(list) == 1 {
@@ -462,7 +590,7 @@ func (tc *TriCutter) BuildChains() ([]ChainPath, []ChainPath, error) {
 	used := make([]bool, len(tc.Edges))
 	var chains, loops []ChainPath
 	// A chain interior vertex continues the walk exactly when it is
-	// interior with degree two.
+	// interior with degree two. A junction has degree three.
 	continues := func(vi int) bool { return !tc.Verts[vi].Boundary && len(adj[vi]) == 2 }
 	nextEdge := func(vi, from int) (int, error) {
 		for _, ei := range adj[vi] {

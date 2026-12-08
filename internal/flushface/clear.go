@@ -17,11 +17,18 @@ import (
 // from A and B. Line marks an edge whose true counterpart lies on the held edge's own line (both endpoints exact, or a
 // line two exact planes fix), so only its endpoints move, along that line. Straight marks an edge whose true
 // counterpart is the segment between the true endpoints (both faces sharing it are planar).
+//
+// Monotone, when nonzero, is a direction no line parallel to which meets the edge's true counterpart twice: a
+// section of a cone whose meridian radius moves strictly one way (agent-docs/flush-contact-design.md §4.9). Such an
+// edge crosses a Straight edge whose true counterpart runs exactly along Monotone (graphCross). Ruling, when nonzero,
+// is that exact direction for a Straight edge lying on one ruling of a cylinder.
 type Edge struct {
 	A, B     r3.Vec
 	RA, RB   float64
 	Line     bool
 	Straight bool
+	Monotone r3.Vec
+	Ruling   r3.Vec
 }
 
 // Outline is one face's held outline in its plane. Axis is the coordinate dropped to project the plane: the
@@ -92,7 +99,7 @@ func clearOf(budget *proofbound.WorkBudget, x, y Outline, reachY float64) (Verdi
 			if !within(box, segBox(e.A, e.B), pad) {
 				continue
 			}
-			if seg == nil || !seg.Straight || !e.Straight {
+			if seg == nil || !crossable(*seg, *e) {
 				return false, nil
 			}
 			ok, bound := robustCross(*seg, *e, x.Axis)
@@ -142,6 +149,11 @@ func padOf(r, reach float64) float64 {
 // within RA and RB, and bounds the distance between the held and the true crossing point. Projected to the plane that
 // drops axis, the orientation of each segment's endpoints against the other must keep a strict, opposite sign: its
 // exact value must exceed the largest change the moves can make (orientation is bilinear in the points).
+//
+// Either edge may instead be a Monotone section that graphCross pairs with the other. Its true counterpart is then a
+// curve within w = max(RA, RB) of the held edge, so the other edge's endpoints must clear the strip of half-width w
+// about the section's line, on opposite sides: the other true segment then crosses that strip inside itself, and the
+// section, which runs from one side of that segment's line to the other, meets it there exactly once.
 func robustCross(s, e Edge, axis int) (bool, float64) {
 	a, b, c, d := rat2(s.A, axis), rat2(s.B, axis), rat2(e.A, axis), rat2(e.B, axis)
 	o1 := orient(c, d, a)
@@ -175,6 +187,16 @@ func robustCross(s, e Edge, axis int) (bool, float64) {
 		{o3, against(s.Line, lenAB, e.RA, s.RA, lenAC, s.RB)},
 		{o4, against(s.Line, lenAB, e.RB, s.RA, lenAD, s.RB)},
 	}
+	if !s.Straight {
+		w := max(s.RA, s.RB)
+		need[2].lim = proofbound.ProductUpper(lenAB, proofbound.AbsSumUpper(e.RA, w))
+		need[3].lim = proofbound.ProductUpper(lenAB, proofbound.AbsSumUpper(e.RB, w))
+	}
+	if !e.Straight {
+		w := max(e.RA, e.RB)
+		need[0].lim = proofbound.ProductUpper(lenCD, proofbound.AbsSumUpper(s.RA, w))
+		need[1].lim = proofbound.ProductUpper(lenCD, proofbound.AbsSumUpper(s.RB, w))
+	}
 	for _, n := range need {
 		if !finiteBound(n.lim) || new(big.Rat).Abs(n.o).Cmp(new(big.Rat).SetFloat64(n.lim)) <= 0 {
 			return false, 0
@@ -207,6 +229,46 @@ func robustCross(s, e Edge, axis int) (bool, float64) {
 		return false, 0
 	}
 	return true, bound
+}
+
+// crossable reports whether a robust crossing of held edges s and e is the only crossing of their true counterparts:
+// both are straight, or one is a cone section crossed by a straight edge along its Monotone direction.
+func crossable(s, e Edge) bool {
+	return s.Straight && e.Straight || graphCross(s, e) || graphCross(e, s)
+}
+
+// graphCross reports whether s is a Monotone section and e a Straight edge whose true counterpart runs exactly along
+// s.Monotone, so the line through it meets the section at most once: a Line edge whose held direction does, or a
+// ruling edge whose Ruling does.
+func graphCross(s, e Edge) bool {
+	if s.Straight || s.Monotone == (r3.Vec{}) || !e.Straight {
+		return false
+	}
+	var d [3]*big.Rat
+	switch {
+	case e.Ruling != (r3.Vec{}):
+		d = [3]*big.Rat{ratSub(e.Ruling.X, 0), ratSub(e.Ruling.Y, 0), ratSub(e.Ruling.Z, 0)}
+	case e.Line:
+		d = [3]*big.Rat{ratSub(e.B.X, e.A.X), ratSub(e.B.Y, e.A.Y), ratSub(e.B.Z, e.A.Z)}
+	default:
+		return false
+	}
+	m := [3]*big.Rat{new(big.Rat).SetFloat64(s.Monotone.X), new(big.Rat).SetFloat64(s.Monotone.Y),
+		new(big.Rat).SetFloat64(s.Monotone.Z)}
+	if d[0].Sign() == 0 && d[1].Sign() == 0 && d[2].Sign() == 0 {
+		return false
+	}
+	for i := range 3 {
+		j, k := (i+1)%3, (i+2)%3
+		if new(big.Rat).Mul(d[j], m[k]).Cmp(new(big.Rat).Mul(d[k], m[j])) != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func ratSub(p, q float64) *big.Rat {
+	return new(big.Rat).Sub(new(big.Rat).SetFloat64(p), new(big.Rat).SetFloat64(q))
 }
 
 type rv [2]*big.Rat

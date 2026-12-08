@@ -378,6 +378,8 @@ type outlineEdge struct {
 	g        int
 	line     bool
 	straight bool
+	monotone r3.Vec
+	ruling   r3.Vec
 }
 
 // readOutline reads carrier face f's outline (§4.3): its edges, which are straight and which line edges, and each
@@ -387,20 +389,9 @@ func (op *flushOperand) readOutline(budget *proofbound.WorkBudget, f *flushFace)
 		return nil
 	}
 	bm := op.bm
-	var edges []outlineEdge
-	for _, t := range f.facets {
-		for k := range 3 {
-			if err := budget.Step(); err != nil {
-				return err
-			}
-			twin, ok := bm.TwinFacet(t, k)
-			if !ok {
-				return fmt.Errorf(`%w: a flush face's held edge has no twin facet`, decaderr.ErrBooleanFailed)
-			}
-			if g := bm.Src[twin]; g != f.src {
-				edges = append(edges, outlineEdge{a: bm.Tris[t][k], b: bm.Tris[t][(k+1)%3], g: g})
-			}
-		}
+	edges, err := op.heldOutline(budget, f)
+	if err != nil {
+		return err
 	}
 	pl := newFacetPlane(bm, f.first)
 	n, _ := bm.Norms[f.first].Vec().Normalize()
@@ -409,8 +400,11 @@ func (op *flushOperand) readOutline(budget *proofbound.WorkBudget, f *flushFace)
 	type neighbour struct {
 		straight, off bool
 		plane         facetPlane
+		monotone      r3.Vec
+		ruling        r3.Vec
 	}
 	seen := map[int]neighbour{}
+	var normal [3]*big.Rat
 	for e := range edges {
 		g := edges[e].g
 		nb, ok := seen[g]
@@ -423,9 +417,26 @@ func (op *flushOperand) readOutline(budget *proofbound.WorkBudget, f *flushFace)
 			if nb.off {
 				nb.plane = newFacetPlane(bm, op.faces[g].first)
 			}
+			if gf := op.head(g); !nb.straight && gf != nil {
+				// A cylinder neighbour whose rulings run exactly along f's plane meets it on one ruling
+				// (agent-docs/flush-contact-design.md §4.9).
+				if axis, ok := rulingAxis(gf.source); ok {
+					if normal[0] == nil {
+						normal = planeNormal(pl)
+					}
+					nb.straight = ratDot(normal, axis).Sign() == 0
+					if nb.straight {
+						nb.ruling, _ = ratVecFloat(axis)
+					}
+				}
+				if !nb.straight {
+					nb.monotone, _ = monotoneAxis(gf.source)
+				}
+			}
 			seen[g] = nb
 		}
 		a, b := edges[e].a, edges[e].b
+		edges[e].monotone, edges[e].ruling = nb.monotone, nb.ruling
 		edges[e].straight = nb.straight
 		edges[e].line = bm.VertexBound[a] == 0 && bm.VertexBound[b] == 0
 		if !edges[e].line && nb.off {
@@ -451,10 +462,33 @@ func (op *flushOperand) readOutline(budget *proofbound.WorkBudget, f *flushFace)
 	out := flushface.Outline{Axis: axis, Edges: make([]flushface.Edge, len(edges))}
 	for e, oe := range edges {
 		out.Edges[e] = flushface.Edge{A: bm.Verts[oe.a], B: bm.Verts[oe.b], RA: rho[oe.a], RB: rho[oe.b],
-			Line: oe.line, Straight: oe.straight}
+			Line: oe.line, Straight: oe.straight, Monotone: oe.monotone,
+			Ruling: oe.ruling}
 	}
 	f.outline, f.outlineRead = out, true
 	return nil
+}
+
+// heldOutline returns face f's held outline edges: each facet edge whose twin belongs to another face, walked in its
+// facet's order.
+func (op *flushOperand) heldOutline(budget *proofbound.WorkBudget, f *flushFace) ([]outlineEdge, error) {
+	bm := op.bm
+	var edges []outlineEdge
+	for _, t := range f.facets {
+		for k := range 3 {
+			if err := budget.Step(); err != nil {
+				return nil, err
+			}
+			twin, ok := bm.TwinFacet(t, k)
+			if !ok {
+				return nil, fmt.Errorf(`%w: a flush face's held edge has no twin facet`, decaderr.ErrBooleanFailed)
+			}
+			if g := bm.Src[twin]; g != f.src {
+				edges = append(edges, outlineEdge{a: bm.Tris[t][k], b: bm.Tris[t][(k+1)%3], g: g})
+			}
+		}
+	}
+	return edges, nil
 }
 
 // neighbourOf reads neighbour face g of carrier face f, whose plane is pl with float unit normal n. straight reports

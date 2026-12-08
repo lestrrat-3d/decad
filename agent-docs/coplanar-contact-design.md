@@ -172,7 +172,7 @@ set only by the coplanar branch of `triTriSpan`, so the pass tells coplanar poin
 **Remaining refusals.** A segment set that still branches inside a facet keeps `BuildChains`' refusal, an expected
 contact (`ErrUnclassifiableContact`). That needs a crossing chain of the other operand ending on a patch-boundary edge
 at a point strictly inside the facet, which happens only where the other operand's surface passes through the plane at
-its own patch rim.
+its own patch rim. The one branch `BuildChains` takes is a rim junction (§3.6).
 
 ### 3.3 In-plane edges
 
@@ -248,6 +248,23 @@ corner nor a rim key the facet's `FacetBound`, which is 0 for an exact facet. No
 points, so `RimBound` and `MaxRim` are unchanged. A clipped endpoint of a flush pair `(ta, tb)` records
 `max(FacetBound[ta], FacetBound[tb], Cross)`, the largest over such pairs, and the side pass gives a kept corner that
 is not one of its facet's corners at least that record (flush-contact §4.8). An exact pair records nothing.
+
+### 3.6 Rim junctions
+
+A **rim junction** is an interior vertex of a facet's cut with exactly three edges: two `ViaParity` edges of one
+coplanar partner (its patch rim turning or passing through the point) and one crossing edge. It arises where the other
+operand's surface crosses the plane at its own patch rim, as a cylinder crossing a flush pair's plane along its seam
+does (flush-contact §4.11).
+
+`BuildChains` finds the junctions first (`rimJunctions`), walks the chains with the branch refusal skipped there, then
+joins (`joinAtJunctions`): the two rim chains become one through chain, and the crossing chain becomes a spur that
+ends on it, appended after every other chain in junction order. The rim chain still splits the facet as one curve; the
+spur splits the region on its side. Anchors are unchanged: the rim edges stay `ViaParity`, so only the spur's partner
+plane anchors a region.
+
+The join refuses, as an unclassifiable contact, a loop through a junction, a chain with both ends at junctions, and a
+junction with other than three chain ends or without a spur. Rim edges of two different partners, or two crossing
+edges, are not a junction and keep the branch refusal.
 
 ## 4. Composition with face bounds, `Plane` records and the `Faceted` fallback
 
