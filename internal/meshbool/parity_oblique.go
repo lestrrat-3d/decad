@@ -153,7 +153,7 @@ func rayMissesBox(p r3.Vec, d [3]float64, a, b, c r3.Vec) bool {
 	hi := [3]float64{max(a.X, b.X, c.X), max(a.Y, b.Y, c.Y), max(a.Z, b.Z, c.Z)}
 	scale := 1.0
 	for k := range 3 {
-		scale = max(scale, math.Abs(lo[k]), math.Abs(hi[k]), math.Abs(pc[k]))
+		scale = max(scale, proof.Abs(lo[k]), proof.Abs(hi[k]), proof.Abs(pc[k]))
 	}
 	return rayMissesSlabs(pc, d, lo, hi, scale)
 }

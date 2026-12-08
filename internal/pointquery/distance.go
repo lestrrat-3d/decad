@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"math"
 	"math/big"
 	"slices"
 
@@ -231,7 +230,7 @@ func normalNonzeroFloat(a, b, c r3.Vec) bool {
 	u := [3]float64{b.X - a.X, b.Y - a.Y, b.Z - a.Z}
 	v := [3]float64{c.X - a.X, c.Y - a.Y, c.Z - a.Z}
 	for _, x := range [6]float64{u[0], u[1], u[2], v[0], v[1], v[2]} {
-		x = math.Abs(x)
+		x = proof.Abs(x)
 		if x != 0 && (x < 0x1p-300 || x > 0x1p250) {
 			return false
 		}
@@ -239,7 +238,7 @@ func normalNonzeroFloat(a, b, c r3.Vec) bool {
 	for k := range 3 {
 		i, j := (k+1)%3, (k+2)%3
 		left, right := u[i]*v[j], u[j]*v[i]
-		if math.Abs(left-right) > 1e-15*(math.Abs(left)+math.Abs(right)) {
+		if proof.Abs(left-right) > 1e-15*(proof.Abs(left)+proof.Abs(right)) {
 			return true
 		}
 	}
