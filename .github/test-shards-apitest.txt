@@ -3322,6 +3322,7 @@
 15	0.03	TestFilletChordRoundsTheRimsOfARod
 15	0.59	TestFilletLoopNearTangentJoins
 15	0.41	TestFilletScaleInvariant
+15	0.00	TestFlushRimSlotCut
 15	0.01	TestFreeformAnchorSubtractsExactly
 15	0.03	TestFreeformCentroidRoundsOnce
 15	0.07	TestHoleOnACylinderRefusals
