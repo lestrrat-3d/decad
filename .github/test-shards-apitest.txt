@@ -3465,3 +3465,4 @@
 15	0.00	TestSweepAxialCutMissesTakeTheMeshPath
 15	0.00	TestEdgeWedgeRetainedRoundBossRoot
 15	0.00	TestEdgeWedgeRetainedRootLoopAfterFillet
+15	0.00	TestCutSweepNonRoundGrooveCoarsensItsOperand
