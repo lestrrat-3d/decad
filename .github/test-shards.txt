@@ -491,3 +491,5 @@
 15	0.34	TestShellWindingRefusesAnInsideOutCavity
 15	0.65	TestStepCommitPathsGate
 15	0.00	TestVerifyOpenRootFilletFlushContact
+15	0.00	TestVerifyPlacedSourcePair
+15	0.00	TestVerifyPlacedSourcePairKeepsRefusals
