@@ -483,6 +483,7 @@
 15	0.00	TestPlaneRimChamferBand
 15	0.00	TestPlaneRimCutterCells
 15	0.00	TestPlaneRimCutterCellsStayInside
+15	0.00	TestPlaneRimCutterDenotedRadiusCarriesNone
 15	0.00	TestPlaneRimCutterInexactRadiusCarriesNone
 15	0.00	TestPlaneRimCutterResultKeepsThroughUnion
 15	0.00	TestPlaneRimCutterSlopeNeedsDistanceFromNextLine

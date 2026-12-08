@@ -110,7 +110,9 @@ func (r chamferRun) newCellSource(body *topo.Body, d float64) *cellSource {
 func (r chamferRun) cellArcOf(plane capplane.Plane, normal [3]*big.Rat, seg loopSeg, e *topo.Edge, d float64) cellArc {
 	l := r.loop
 	arc, isArc := e.Curve.(surfacegeom.Arc3)
-	if !isArc || len(e.Faces) != 2 {
+	// A zero curve bound says the held circle is the denoted one: the cap arc and the wall share one held radius, while
+	// the denoted radius is published in the edge's bound.
+	if !isArc || len(e.Faces) != 2 || !e.CurveBounded || e.CurveBound != 0 {
 		return cellArc{}
 	}
 	wall := e.Faces[0]
