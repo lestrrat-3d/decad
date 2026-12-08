@@ -300,9 +300,13 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
 
 - For a triangle–triangle slot pair that survives box pruning, in both `SurfaceFartherThan` (threshold = `limit`,
   exact) and `SurfaceDistance` (threshold = the exact `best.distance`, only once `best` exists; never the float
-  `bestUpper`, which can be +Inf): axes = the two float normals `(b−a)×(c−a)` and the nine float edge crosses
-  `e_i × f_j`. Skip an axis that is zero or has a nonfinite component (`proof.DyVec` panics on a nonfinite float;
-  edge crosses overflow at coordinates near 1e154 and above).
+  `bestUpper`, which can be +Inf): axes = the two float normals `n_A = (b−a)×(c−a)` and `n_B`, the nine float edge
+  crosses `e_i × f_j`, then the six float in-plane edge normals `n_A × e_i` and `n_B × f_j`. Skip an axis that is
+  zero or has a nonfinite component (`proof.DyVec` panics on a nonfinite float; edge crosses overflow at coordinates
+  near 1e154 and above).
+- The in-plane edge normals separate parallel triangles that lie side by side with overlapping boxes. Every edge
+  cross of such a pair lies along the shared normal, so without them each pair falls through to an exact
+  `simplexPairNearest`. They come last, so a pair an earlier axis proves pays nothing for them.
 - For axis `n` (float components read exactly with `proof.DyVec`), project the six float corners (read with
   `proof.DyVec`) exactly with `proof.DyMul` and `proof.DyAdd`; `gap = max(minB − maxA, minA − maxB)` with
   `proof.DySubScalar` and `proof.DyCmp`. Skip the pair when `gap > 0` and `gap² > threshold · (n·n)`, compared
