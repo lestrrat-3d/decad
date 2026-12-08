@@ -476,6 +476,9 @@
 15	0.01	TestChamferLineRunRefusesAThinTabPastItsEnd
 15	0.01	TestCoverageTargetsRefusesAnEmptyEnumeration
 15	0.15	TestDirectLoftRuledCircleWallHasBodyNode
+15	0.00	TestFlushCircleCrossingStandIn
+15	0.00	TestFlushCircleCrossingStandInExactOnly
+15	0.00	TestFlushCircleCrossingStandInSecondPost
 15	4.37	TestFlushContactChordedLoft
 15	0.03	TestLoftFacesConeTangentEndRefuses
 15	0.80	TestLoftQuarterHeldPairRealProducerGate

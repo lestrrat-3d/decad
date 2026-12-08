@@ -34,6 +34,9 @@ type pairCutsResult struct {
 	CoplanarBounds map[string]float64
 	// BandA and BandB are coplanarPass.bandA and bandB: nil unless a separated cap pair was admitted.
 	BandA, BandB map[int][]*separatedBand
+	// Zones holds the crossing of circle intervals of every flush pair the pass admitted, nil when none
+	// (agent-docs/flush-contact-design.md §4.4.1).
+	Zones []*zoneCharge
 	// Owned holds the exact key of every point the coplanar pass accepted, and
 	// is nil unless some pair or edge was admitted.
 	Owned map[string]struct{}
@@ -507,6 +510,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		res.CoplanarA, res.CoplanarB = cp.coplanarA, cp.coplanarB
 		res.CoplanarBounds = cp.bounds
 		res.BandA, res.BandB = cp.bandA, cp.bandB
+		res.Zones = cp.zones
 	}
 	if len(cp.owned) > 0 {
 		res.Owned = cp.owned
@@ -593,6 +597,8 @@ type coplanarPass struct {
 	// the side pass keeps near it takes the pair's reach (separatedBand.raise, agent-docs/coplanar-contact-design.md
 	// §19.5).
 	bandA, bandB map[int][]*separatedBand
+	// zones holds the crossings of the admitted flush pairs once each, in admission order.
+	zones []*zoneCharge
 	// legacyGrazes and legacyPoints are the contacts the switch-off pass would
 	// have collected for what this pass accepted; the coplanar facet pairs
 	// themselves are pairCuts' own list.
@@ -615,6 +621,7 @@ func (cp *coplanarPass) admit(ma, mb *BoolMesh, i, j int, keyOf func(proof.Xpt) 
 			cp.bandA = addBand(cp.bandA, i, verdict.Band)
 			cp.bandB = addBand(cp.bandB, j, verdict.Band)
 		} else if verdict.Clear {
+			cp.addZones(verdict.Charges)
 			b := max(ma.FacetBound[i], mb.FacetBound[j], verdict.Cross)
 			record = func(seg Xseg) {
 				if cp.bounds == nil {
@@ -640,6 +647,16 @@ func (cp *coplanarPass) admit(ma, mb *BoolMesh, i, j int, keyOf func(proof.Xpt) 
 		record(seg)
 		return appendCut(1, j, seg)
 	})
+}
+
+// addZones records the zones of an admitted flush pair once: every facet pair of one face pair carries the same
+// memoised pointers.
+func (cp *coplanarPass) addZones(zones []*zoneCharge) {
+	for _, z := range zones {
+		if !slices.Contains(cp.zones, z) {
+			cp.zones = append(cp.zones, z)
+		}
+	}
 }
 
 // inPlaneEdgeAdmitted is the in-plane edge rule of agent-docs/coplanar-contact-design.md §3.3 for the edge contact of
