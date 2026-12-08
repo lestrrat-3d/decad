@@ -248,15 +248,17 @@ func stationsOf(e *topo.Edge) ([]station, bool) {
 // the axis crossed with the radius, and it departs from the true tangent by
 // at most twice the radius's displacement over its smallest length; the
 // radius moves with the vertex and with the curve's own proven displacement
-// from its held circle, which an edge without that proof does not have.
+// from its held circle (curveBound), which an edge without that proof does
+// not have.
 func circleStations(e *topo.Edge, center, axis r3.Vec, ds, de float64) ([]station, bool) {
-	if !e.CurveBounded {
+	cb, ok := curveBound(e)
+	if !ok {
 		return nil, false
 	}
 	at := func(p r3.Vec, d float64) (station, bool) {
 		radius := axis.Cross(p.Sub(center))
 		t, ok := radius.Normalize()
-		moved := d + e.CurveBound
+		moved := d + cb
 		length := radius.Len()
 		if !ok || !(length > moved) {
 			return station{}, false
