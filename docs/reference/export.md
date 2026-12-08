@@ -289,7 +289,7 @@ NOT be nil.
 <a name="NewFacetedSTEPFile"></a>
 ### func NewFacetedSTEPFile
 
-<pre>func NewFacetedSTEPFile(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, body *decad.<a href="decad.md#Body">Body</a>, tol units.Value, header step.Header) (step.File, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+<pre>func NewFacetedSTEPFile(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, body *decad.<a href="decad.md#Body">Body</a>, tol units.Value, header step.Header) (step.Document, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
 NewFacetedSTEPFile writes the verified tessellation as planar STEP faces.
 It accepts the same arguments and checks as NewSTEPFile. ctx and body must
@@ -298,7 +298,7 @@ not be nil.
 <a name="NewSTEPFile"></a>
 ### func NewSTEPFile
 
-<pre>func NewSTEPFile(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, body *decad.<a href="decad.md#Body">Body</a>, tol units.Value, header step.Header) (step.File, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+<pre>func NewSTEPFile(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, body *decad.<a href="decad.md#Body">Body</a>, tol units.Value, header step.Header) (step.Document, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
 NewSTEPFile builds an AP214 file from one boundary-verified solid or supported sheet.
 tol is Body.Tessellate's chord tolerance. The caller supplies the mandatory
@@ -577,7 +577,7 @@ STEPItem is one occurrence of a body in a STEP assembly: a body placed by a rigi
 ### type STEPItemsFile
 
 <pre>type STEPItemsFile struct {
-    File  step.File
+    File  step.Document
     Parts []<a href="#STEPPart">STEPPart</a> // one per distinct body, in first-item order
 }</pre>
 
