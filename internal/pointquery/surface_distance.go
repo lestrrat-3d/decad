@@ -215,11 +215,16 @@ func surfaceAxisCompare(av, bv []r3.Vec, a, b simplex, threshold *big.Rat) int {
 	vb := [3]r3.Vec{bv[b.v[0]], bv[b.v[1]], bv[b.v[2]]}
 	ea := [3]r3.Vec{va[1].Sub(va[0]), va[2].Sub(va[1]), va[0].Sub(va[2])}
 	eb := [3]r3.Vec{vb[1].Sub(vb[0]), vb[2].Sub(vb[1]), vb[0].Sub(vb[2])}
-	axes := [11]r3.Vec{ea[0].Cross(ea[1]), eb[0].Cross(eb[1])}
+	na, nb := ea[0].Cross(ea[1]), eb[0].Cross(eb[1])
+	axes := [17]r3.Vec{na, nb}
 	for i := range 3 {
 		for j := range 3 {
 			axes[2+3*i+j] = ea[i].Cross(eb[j])
 		}
+		// In-plane edge normals separate parallel triangles, whose edge
+		// crosses all lie along the shared normal.
+		axes[11+i] = na.Cross(ea[i])
+		axes[14+i] = nb.Cross(eb[i])
 	}
 	da, db := [3]proof.DyV3{}, [3]proof.DyV3{}
 	for i := range 3 {
