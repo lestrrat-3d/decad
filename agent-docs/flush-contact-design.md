@@ -506,8 +506,11 @@ exactly, and `readOutline` marks them from the neighbour's source face (`flush_r
 - **Ruling.** The neighbour is a cylinder of proven zero tilt: a `Denoted` revolve wall (valid, not circular, not a
   cap) whose every meridian run holds `dρ` exactly zero, with a point axis leaf, or the `Cylinder` tag of an
   unplaced analytic body (identity transform, no retained tag, zero departure, normal bound and axial delta;
-  coplanar-contact §16.1). When the plane's exact normal is orthogonal to that axis, the shared edge lies on one
-  ruling: it is `Straight`, and `Ruling` carries the exact axis.
+  coplanar-contact §16.1), or the retained `Cylinder` tag of an unplaced mesh Boolean result with zero
+  `TagDeparture`, `AxialDelta` and `ExtentDelta` and no denoted record, whose tag is its true surface
+  (faceted-source-retention E12; its `NormalBound` charges only the held facets). When the plane's exact normal is
+  orthogonal to that axis, the shared edge lies on one ruling: it is `Straight`, and `Ruling` carries the exact axis.
+  A faceted plate whose top meets a root round along its tangent line reads that edge this way.
 - **Cone section.** The neighbour is a `Denoted` wall with one meridian run whose `dρ` interval excludes zero and
   whose axis is an exact point. The plane meets it in a curve that no line along the axis meets twice; `Monotone`
   carries the axis.
@@ -528,7 +531,10 @@ the gate defer such a pair, `(F, C)` in either order, after its evidence check. 
 the gate refusing a pair the mesh pass already classifies or refuses.
 
 C must be a planar carrier face of one operand beside a planar carrier face S of the same operand (an outline
-neighbour), with S's plane P read exactly. Every true point of C must lie strictly on one side of P except C's rim:
+neighbour), with S's plane P read exactly. The gate tries every such neighbour S in turn and defers on the first that
+proves the pair: each S is a proof on its own, and C may lie on one side of several neighbours' planes (a key tool's
+end cap beside its floor and its sloping walls) while F is flush with only one of them. Every true point of C must
+lie strictly on one side of P except C's rim:
 
 - every held vertex of C lies on one side of P, or on P;
 - every outline edge of C with both ends in P is shared with S (a rim edge);
@@ -696,6 +702,11 @@ face on the flush plane with one outer loop.
 | ID | Case | Expect |
 |---|---|---|
 | A1 | R1 identity through the public API | `Faces(Facing(-y)).Exactly(1)` is a `Plane`; no operation diagnostic; volume within bound |
+
+`apitest/flush_rim_tangent_round_test.go` cuts a trapezoid key into a faceted plate with an R2 root round. The key's
+floor lies on the plate's top and crosses the round's tangent line, and its far cap stands on the plate's top. The
+cut takes no shift, verifies at 0.05 mm, and holds the closed-form volume within its bound (§4.9 retained ruling,
+§4.10 every neighbour).
 
 ### 10.4 Existing tests this changes
 

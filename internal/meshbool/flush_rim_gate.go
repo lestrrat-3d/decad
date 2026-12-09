@@ -100,7 +100,11 @@ func (ff *FlushFaces) rimDefers(bmX *BoolMesh, F faceFacets, closeF []int, bmY *
 		if !ok {
 			continue
 		}
-		return ff.contactOnRim(ox, F, closeF, oy, fs, C, closeC, rp, rims)
+		// Each neighbour S is a proof on its own: C may lie on one side of several neighbours' planes (a key tool's
+		// end cap beside its floor and its sloping walls), and F need be flush with only one of them.
+		if on, err := ff.contactOnRim(ox, F, closeF, oy, fs, C, closeC, rp, rims); err != nil || on {
+			return on, err
+		}
 	}
 	return false, nil
 }

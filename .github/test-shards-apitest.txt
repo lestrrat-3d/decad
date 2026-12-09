@@ -3466,3 +3466,4 @@
 15	0.00	TestEdgeWedgeRetainedRoundBossRoot
 15	0.00	TestEdgeWedgeRetainedRootLoopAfterFillet
 7	23.11	TestCutSweepNonRoundGrooveCoarsensItsOperand
+15	0.00	TestFlushRimTangentRound

@@ -15,7 +15,9 @@ import (
 // rulingAxis returns the exact direction every ruling of face g's true surface runs along when g is a cylinder of
 // proven zero tilt: a Denoted revolve wall whose meridian runs all hold dρ exactly zero, along its axis leaf when that
 // leaf is a point, or the Cylinder tag of an unplaced analytic body that states no retained tag, departure or
-// displacement, whose tag is its surface (agent-docs/coplanar-contact-design.md §16.1).
+// displacement, whose tag is its surface (agent-docs/coplanar-contact-design.md §16.1), or the retained Cylinder tag
+// of an unplaced mesh Boolean result that states no departure or displacement and no denoted patch, whose tag is
+// likewise its true surface (agent-docs/faceted-source-retention-design.md E12).
 func rulingAxis(g *topo.Face) ([3]*big.Rat, bool) {
 	if g == nil {
 		return [3]*big.Rat{}, false
@@ -32,10 +34,20 @@ func rulingAxis(g *topo.Face) ([3]*big.Rat, bool) {
 		return pointVec(r.Basis[2])
 	}
 	tag, ok := g.Surface.(surfacegeom.Cylinder)
-	if !ok || !analyticUnplaced(g) {
+	if !ok || !analyticUnplaced(g) && !exactRetainedUnplaced(g) {
 		return [3]*big.Rat{}, false
 	}
 	return nonZero(ratVec(tag.Axis))
+}
+
+// exactRetainedUnplaced reports whether face g is a retained face of an unplaced mesh Boolean result whose tag is its
+// true surface: no tag departure, no axial or extent displacement, no denoted record. Its NormalBound then charges
+// only the held facets' displacement, which says nothing about the true surface.
+func exactRetainedUnplaced(g *topo.Face) bool {
+	if !g.RetainedTag || g.Body == nil || g.Body.Payload == nil || g.Body.Payload.Transform() != r3.Identity() {
+		return false
+	}
+	return g.TagDeparture == 0 && g.AxialDelta == 0 && g.ExtentDelta == 0 && g.Denoted == nil
 }
 
 // monotoneAxis returns the exact axis of face g when g is a Denoted revolve wall of one straight meridian run whose
