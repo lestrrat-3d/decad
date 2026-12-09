@@ -25,6 +25,10 @@ func ConvexVertices(profile momentinput.Profile) ([]sectionrecord.Point2, bool) 
 		if !ok || !((line.TStart == 0 && line.TEnd == 1) || (line.TStart == 1 && line.TEnd == 0)) {
 			return nil, false
 		}
+		if line.TStart == 1 {
+			// A reversed walk keeps the line's own endpoints and runs End to Start.
+			line.Start, line.End = line.End, line.Start
+		}
 		lines[i] = line
 		vertices[i] = line.Start
 	}

@@ -3473,3 +3473,4 @@
 4	0.20	TestBrepPartialArcChainFlatOneCall
 4	4.73	TestBrepPartialArcChainLugUnion
 4	0.10	TestBrepPartialArcChainRefusals
+15	0.10	TestFilletObliqueCapEdgeEitherWinding
