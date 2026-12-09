@@ -77,6 +77,7 @@ func (s brepLoopSelection) edges() []*topo.Edge {
 // edges take route E. A Fillet of independent straight edges and complete
 // planar loops takes route V, which runs E then L. Shared straight edges on
 // a swept wall restate that wall before route L's partial-loop construction.
+// Partial chains on several planar loops build one band per loop in turn.
 // Other selections take L or its SL1 refusal; where that refusal names
 // complete loops of a symmetric Fillet that cannot be partitioned, the loop
 // network pre-pass runs first (networkPrePass).
@@ -141,6 +142,9 @@ func brepLoopRoute(ctx context.Context, env topo.Env, bp breprecord.Payload, cal
 		}
 		if sel, selected, ok := r.fullSelection().view.PartialSelectedLoop(); ok {
 			return brepFilletPartialLoop(ctx, env, bp, call, sel, selected)
+		}
+		if groups := r.fullSelection().view.PartialLoopGroups(); groups != nil {
+			return brepFilletPartialLoops(ctx, env, bp, call, groups)
 		}
 		// A pair of edges can share a swept wall without sharing a planar
 		// loop in the input record. Route E's preparation restates that wall;

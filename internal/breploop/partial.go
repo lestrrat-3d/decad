@@ -17,6 +17,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionaudit"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
 // This file is route L's partial-loop arm: a Fillet of a selected
@@ -197,13 +198,16 @@ func (r *State) RewritePartialFillet(sel Sel, selected []bool, blends []*breprec
 		if !on {
 			continue
 		}
+		next := (i + 1) % len(selected)
 		if cl.Walks[i].IsCircular() && !filletband.SphereWalk(cl.Walks[i], amounts[i]) {
-			return breprecord.Payload{}, r.Refuse("SL2", `a selected circular walk has no supported partial-loop patch`)
+			if !partialTorusWalk(cl.Walks, selected, fr.Loop.Corners, i, sel.Sigma) {
+				return breprecord.Payload{}, r.Refuse("SL2", `a selected circular walk has no supported partial-loop patch`)
+			}
+			continue
 		}
 		if !filletband.SphereWalk(cl.Walks[i], amounts[i]) {
 			continue
 		}
-		next := (i + 1) % len(selected)
 		if fr.Loop.Corners[i] != filletband.Tangent || fr.Loop.Corners[next] != filletband.Tangent {
 			return breprecord.Payload{}, r.Refuse("SL2", `a selected sphere walk has a corner that is not tangent`)
 		}
@@ -287,16 +291,30 @@ func (r *State) RewritePartialFillet(sel Sel, selected []bool, blends []*breprec
 		}); err != nil {
 		return breprecord.Payload{}, err
 	}
-	if err := r.rewritePartialEndFaces(faces, trims, walkOf, &band); err != nil {
+	earlier, err := r.rewritePartialEndFaces(faces, trims, walkOf, &band)
+	if err != nil {
 		return breprecord.Payload{}, err
 	}
 	if len(band.Terminals) == 0 {
 		return breprecord.Payload{}, r.Refuse("SL1", `the selected partial loop has no terminal arcs`)
 	}
-	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform,
-		LoopBands: append(slices.Clone(r.Payload.LoopBands), band)}
+	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: append(earlier, band)}
 	out.AssignRoles()
 	return out, nil
+}
+
+// partialTorusWalk reports whether selected circular walk i of a partial
+// fillet band takes an LF2 torus patch (agent-docs/modify-design.md Part V
+// §2): an open counter-clockwise arc, the material inside its circle, on a
+// band that removes material (sigma −1), whose two neighbours are selected
+// straight walks joined to it at exact G1 corners.
+func partialTorusWalk(walks []survey2d.SideWalk, selected []bool, corners []filletband.Corner, i int, sigma float64) bool {
+	n := len(walks)
+	prev, next := (i+n-1)%n, (i+1)%n
+	w := walks[i]
+	return sigma < 0 && !w.Closed && w.Th1 > w.Th0 &&
+		selected[prev] && selected[next] && walks[prev].IsLine() && walks[next].IsLine() &&
+		corners[i] == filletband.Tangent && corners[next] == filletband.Tangent
 }
 
 // partialTerminalBlend pins a chain end to the cap contour's actual foot.
@@ -488,14 +506,14 @@ func (r *State) RewritePartialChamfer(sel Sel, selected []bool,
 		}); err != nil {
 		return breprecord.Payload{}, err
 	}
-	if err := r.rewritePartialEndFaces(faces, trims, walkOf, &band); err != nil {
+	earlier, err := r.rewritePartialEndFaces(faces, trims, walkOf, &band)
+	if err != nil {
 		return breprecord.Payload{}, err
 	}
 	if len(band.Terminals) != 2 {
 		return breprecord.Payload{}, r.Refuse("SL1", `a two-edge partial chamfer has no two terminal lines`)
 	}
-	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform,
-		LoopBands: append(slices.Clone(r.Payload.LoopBands), band)}
+	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: append(earlier, band)}
 	out.AssignRoles()
 	return out, nil
 }
@@ -551,9 +569,13 @@ func (r *State) registerPartialTerminals(sel Sel, restore map[int]breprecord.Fac
 	return nil
 }
 
+// rewritePartialEndFaces rewrites each end face with its terminal blends,
+// appends band's terminals, and returns the receiver's earlier bands with
+// their terminals on a rewritten loop renumbered (shiftEarlierTerminals).
 func (r *State) rewritePartialEndFaces(faces []breprecord.Face,
 	trims map[int][]map[int]*offset2d.Blend, walkOf map[*offset2d.Blend]int, band *breprecord.LoopBand,
-) error {
+) ([]breprecord.LoopBand, error) {
+	earlier := slices.Clone(r.Payload.LoopBands)
 	var order []int
 	for fi := range trims {
 		order = append(order, fi)
@@ -563,16 +585,22 @@ func (r *State) rewritePartialEndFaces(faces []breprecord.Face,
 		old := r.Payload.Faces[fi]
 		loops, err := offset2d.ProfileCornerLoopsBudget(r.Budget, *old.Region)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		region, connectors, err := offset2d.RewriteProfileBudget(r.Budget, *old.Region, loops, trims[fi])
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := offset2d.AuditRewriteBudget(r.Budget, *old.Region, region, loops, trims[fi]); err != nil {
-			return r.WrapFace(fi, err)
+			return nil, r.WrapFace(fi, err)
 		}
 		faces[fi].Region = &region
+		for li := range loops {
+			if err := r.shiftEarlierTerminals(earlier, fi, li, old.RegionLoop(li).Segments,
+				faces[fi].RegionLoop(li).Segments, len(loops[li].Walks), trims[fi][li]); err != nil {
+				return nil, err
+			}
+		}
 		// offset2d.RewriteLoop writes corner c's connector right after the
 		// walk that ends there, so the connectors appear in corner order.
 		for li, segs := range connectors {
@@ -586,18 +614,72 @@ func (r *State) rewritePartialEndFaces(faces []breprecord.Face,
 					continue
 				}
 				if _, ok := segs[at]; !ok {
-					return r.Refuse("SL2", `a terminal connector is not where its end face's rewrite put it`)
+					return nil, r.Refuse("SL2", `a terminal connector is not where its end face's rewrite put it`)
 				}
 				walk, ok := walkOf[blend]
 				if !ok || walk < 0 {
-					return r.Refuse("SL2", `a terminal connector has no selected walk`)
+					return nil, r.Refuse("SL2", `a terminal connector has no selected walk`)
 				}
 				band.Terminals = append(band.Terminals, breprecord.BandTerminal{Face: fi, Loop: li, Seg: at, Walk: walk})
 				at++
 			}
 		}
 	}
+	return earlier, nil
+}
+
+// shiftEarlierTerminals renumbers every terminal of an earlier band on loop
+// li of end face fi after this band rewrote that loop with blends.
+// offset2d.RewriteLoop writes one segment per walk and corner c's connector
+// right after the walk that ends there, so old segment s moves past each
+// connector written at corners 1 to s. The segment at the new index must be
+// the old segment bit for bit, else the earlier terminal is lost and the call
+// refuses SL2.
+func (r *State) shiftEarlierTerminals(earlier []breprecord.LoopBand, fi, li int,
+	oldSegs, newSegs []sectionrecord.CurveSegment, walks int, blends map[int]*offset2d.Blend,
+) error {
+	for bi := range earlier {
+		var terminals []breprecord.BandTerminal
+		for k, t := range earlier[bi].Terminals {
+			if t.Face != fi || t.Loop != li {
+				continue
+			}
+			if len(oldSegs) != walks || t.Seg < 0 || t.Seg >= len(oldSegs) {
+				return r.Refuse("SL2", `an earlier band's terminal lies on an end-face loop whose segments are not its walks`)
+			}
+			at := t.Seg
+			for c := 1; c <= t.Seg; c++ {
+				if b := blends[c]; b != nil && b.Connector != nil {
+					at++
+				}
+			}
+			if at >= len(newSegs) || !sameSegment(oldSegs[t.Seg], newSegs[at]) {
+				return r.Refuse("SL2", `the end-face rewrite moved an earlier band's terminal`)
+			}
+			if terminals == nil {
+				terminals = slices.Clone(earlier[bi].Terminals)
+			}
+			terminals[k].Seg = at
+		}
+		if terminals != nil {
+			earlier[bi].Terminals = terminals
+		}
+	}
 	return nil
+}
+
+// sameSegment reports whether a and b are the same line or arc record bit for
+// bit; any other kind reports false.
+func sameSegment(a, b sectionrecord.CurveSegment) bool {
+	switch a := a.(type) {
+	case sectionrecord.LineSeg:
+		b, ok := b.(sectionrecord.LineSeg)
+		return ok && a == b
+	case sectionrecord.ArcSeg:
+		b, ok := b.(sectionrecord.ArcSeg)
+		return ok && a == b
+	}
+	return false
 }
 
 // partialTerminalChamfer places an end-face line on the selected band's two
