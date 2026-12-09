@@ -22,8 +22,9 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// attachPartialFilletBand closes a selected straight-edge chain against its
-// open cap and side contours and the terminal arcs in the record's end faces.
+// attachPartialFilletBand closes a selected chain of straight, LF2 and LF9
+// walks against its open cap and side contours and the terminal arcs in the
+// record's end faces.
 func attachPartialFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref provenance.Producer, bp Payload, bi int,
 	open openSet, e brepgeom.Embed, work *freeform.FreeformWork) ([]*topo.Face, bandMass, error) {
 	b := bp.LoopBands[bi]
@@ -176,7 +177,13 @@ func attachPartialFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.B
 		if fr.Loop.Corners[k] == filletband.Tangent {
 			j := fr.Joins[k]
 			w := fr.Walks[k]
-			trail[k] = meridian(j.M, sectionrecord.Point2{U: w.StartU, V: w.StartV}, w, capV, sideV)
+			// The meridian's axis is the straight walk's own direction, as
+			// the cylinder beside it carries; an arc's chord is not.
+			straight := w
+			if w.IsCircular() {
+				straight = fr.Walks[prev]
+			}
+			trail[k] = meridian(j.M, sectionrecord.Point2{U: w.StartU, V: w.StartV}, straight, capV, sideV)
 			lead[k] = trail[k]
 			continue
 		}
@@ -260,6 +267,25 @@ func attachPartialFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.B
 				return nil, bandMass{}, err
 			}
 			sideE.Convex = convex
+			p++
+			continue
+		}
+		if piece.Kind == filletband.InnerTorus && w.IsCircular() && capE != nil {
+			// An LF2 walk between two tangent meridians: the torus about the
+			// walk's centre at the side level, major radius R − r.
+			if !edgeConnects(start, capE.Start, sideE.Start) || !edgeConnects(end, capE.End, sideE.End) {
+				return nil, bandMass{}, fmt.Errorf(`%w: a partial fillet torus patch does not close on its contours`, decaderr.ErrUnsupported)
+			}
+			surf := surfacegeom.Torus{Center: pl.Point(w.CU, w.CV, sideZ), Axis: pl.Dir(0, 0, 1),
+				Major: units.Millimeters(w.Radius - r), Minor: units.Millimeters(r)}
+			loop := topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{{Edge: sideE, Forward: true},
+				{Edge: end, Forward: end.Start == sideE.End}, {Edge: capE, Forward: false},
+				{Edge: start, Forward: start.Start == capE.Start}},
+			})
+			if err := newPatch(surf, loop, capE.Start, piece); err != nil {
+				return nil, bandMass{}, err
+			}
+			capE.Convex, sideE.Convex = convex, convex
 			p++
 			continue
 		}

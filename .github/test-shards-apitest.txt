@@ -3466,3 +3466,10 @@
 15	0.00	TestEdgeWedgeRetainedRoundBossRoot
 15	0.00	TestEdgeWedgeRetainedRootLoopAfterFillet
 7	23.11	TestCutSweepNonRoundGrooveCoarsensItsOperand
+4	0.16	TestBrepPartialArcChainLug
+4	0.08	TestBrepPartialArcChainLugOneCap
+4	0.10	TestBrepPartialArcChainCornerBlock
+4	0.27	TestBrepPartialArcChainFlatTwoCalls
+4	0.20	TestBrepPartialArcChainFlatOneCall
+4	4.73	TestBrepPartialArcChainLugUnion
+4	0.10	TestBrepPartialArcChainRefusals

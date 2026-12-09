@@ -73,6 +73,45 @@ func brepFilletPartialLoop(ctx context.Context, env topo.Env, bp breprecord.Payl
 	return r.buildPartialFillet(ctx, env, sel, selected, blends)
 }
 
+// brepFilletPartialLoops builds one partial fillet band per group of call's
+// edge ordinals, each group a proper subset of one planar-face loop
+// (breploop.Selection.PartialLoopGroups), in order, each on the record the
+// previous group's band produced. The public edges are matched again on each
+// record; a group that no longer reads as a partial loop there refuses SL1.
+// Only the last body is returned.
+func brepFilletPartialLoops(ctx context.Context, env topo.Env, bp breprecord.Payload, call Request,
+	groups [][]int) (*topo.Body, error) {
+	var body *topo.Body
+	for _, group := range groups {
+		stepCall := call
+		stepCall.Edges = make([]*topo.Edge, len(group))
+		for i, ordinal := range group {
+			stepCall.Edges[i] = call.Edges[ordinal]
+		}
+		r, err := newBrepLoopRead(ctx, bp, stepCall)
+		if err != nil {
+			return nil, err
+		}
+		if err := r.matchEdges(); err != nil {
+			return nil, err
+		}
+		sel, selected, ok := r.fullSelection().view.PartialSelectedLoop()
+		if !ok {
+			return nil, r.state.Refuse("SL1",
+				`a selected chain does not lie on part of one planar-face loop of the record an earlier chain's band rewrote`)
+		}
+		if body, err = brepFilletPartialLoop(ctx, env, bp, stepCall, sel, selected); err != nil {
+			return nil, err
+		}
+		next, ok := body.Payload.(breprecord.Payload)
+		if !ok {
+			return nil, fmt.Errorf(`%w: a partial-loop fillet produced no brep record`, decaderr.ErrUnsupported)
+		}
+		bp = next
+	}
+	return body, nil
+}
+
 func (r *brepLoopRead) buildPartialFillet(ctx context.Context, env topo.Env, sel breploop.Sel,
 	selected []bool, blends []*breprecord.EdgeBlend) (*topo.Body, error) {
 	out, err := r.state.RewritePartialFillet(sel, selected, blends)
