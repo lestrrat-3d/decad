@@ -205,7 +205,11 @@ func buildBoxTreeSplit(boxes [][2]r3.Vec, keepSlotBoxes, byArea bool) heldBoxTre
 	tree := heldBoxTree{nodes: make([]heldBoxNode, 0, heldBoxNodeCount(len(facets))), boxes: boxes,
 		facets: make([]int, 0, len(facets))}
 	if len(facets) > 0 {
-		tree.build(boxes, facets, byArea)
+		var keys *heldBoxKeys
+		if byArea {
+			keys = newHeldBoxKeys(boxes, facets)
+		}
+		tree.build(boxes, facets, keys)
 	}
 	if keepSlotBoxes {
 		tree.slotBoxes = make([][2]r3.Vec, len(tree.facets))
@@ -318,7 +322,29 @@ func heldBoxHasNaN(box [2]r3.Vec) bool {
 	return false
 }
 
-func (tree *heldBoxTree) build(boxes [][2]r3.Vec, facets []int, byArea bool) int {
+// heldBoxKeys holds, per axis and facet, the centre order key heldBoxOrderKey(boxes[facet], axis, true). An
+// area-split build selects medians on all three axes at every level, so it reads each key many times; computing
+// each once leaves every key, and so every comparison and the tree, exactly as before.
+type heldBoxKeys [3][]float64
+
+// newHeldBoxKeys fills the keys of facets. Entries of facets left out of the tree stay zero and are never read.
+func newHeldBoxKeys(boxes [][2]r3.Vec, facets []int) *heldBoxKeys {
+	var keys heldBoxKeys
+	all := make([]float64, 3*len(boxes))
+	for axis := range keys {
+		keys[axis] = all[axis*len(boxes) : (axis+1)*len(boxes) : (axis+1)*len(boxes)]
+	}
+	for _, facet := range facets {
+		for axis := range keys {
+			keys[axis][facet] = heldBoxOrderKey(boxes[facet], axis, true)
+		}
+	}
+	return &keys
+}
+
+// build adds the node for facets and everything below it. keys is nil for a longest-axis, lower-corner split;
+// otherwise each node splits on the axis bestAreaSplitAxis picks, ordered by keys.
+func (tree *heldBoxTree) build(boxes [][2]r3.Vec, facets []int, keys *heldBoxKeys) int {
 	index := len(tree.nodes)
 	tree.nodes = append(tree.nodes, heldBoxNode{leafStart: -1})
 	box := boxes[facets[0]]
@@ -349,12 +375,14 @@ func (tree *heldBoxTree) build(boxes [][2]r3.Vec, facets []int, byArea bool) int
 		axis = 2
 	}
 	middle := len(facets) / 2
-	if byArea {
-		axis = bestAreaSplitAxis(facets, boxes, middle)
+	if keys == nil {
+		selectHeldBoxMedian(facets, boxes, axis, middle)
+	} else {
+		axis = bestAreaSplitAxis(facets, boxes, keys, middle)
+		selectHeldBoxKeyMedian(facets, keys[axis], middle)
 	}
-	selectHeldBoxMedian(facets, boxes, axis, middle, byArea)
-	tree.nodes[index].left = tree.build(boxes, facets[:middle], byArea)
-	tree.nodes[index].right = tree.build(boxes, facets[middle:], byArea)
+	tree.nodes[index].left = tree.build(boxes, facets[:middle], keys)
+	tree.nodes[index].right = tree.build(boxes, facets[middle:], keys)
 	return index
 }
 
@@ -363,10 +391,10 @@ func (tree *heldBoxTree) build(boxes [][2]r3.Vec, facets []int, byArea bool) int
 // lowest axis on a tie or a non-finite area. Any axis yields a correct tree;
 // this one only makes the scan cheaper. It leaves facets partitioned on the
 // last axis it tried.
-func bestAreaSplitAxis(facets []int, boxes [][2]r3.Vec, middle int) int {
+func bestAreaSplitAxis(facets []int, boxes [][2]r3.Vec, keys *heldBoxKeys, middle int) int {
 	best, bestCost := 0, math.Inf(1)
 	for axis := range 3 {
-		selectHeldBoxMedian(facets, boxes, axis, middle, true)
+		selectHeldBoxKeyMedian(facets, keys[axis], middle)
 		cost := heldBoxArea(boxes, facets[:middle]) + heldBoxArea(boxes, facets[middle:])
 		if cost < bestCost {
 			best, bestCost = axis, cost
@@ -388,7 +416,7 @@ func heldBoxArea(boxes [][2]r3.Vec, facets []int) float64 {
 	return float64(dx*dy) + float64(dy*dz) + float64(dz*dx)
 }
 
-// heldBoxOrderKey is the coordinate on axis that selectHeldBoxMedian orders
+// heldBoxOrderKey is the coordinate on axis that a median selection orders
 // a box by: its lower corner, or with byCentre the sum of its corners, which
 // orders as the centre does. A sum that is NaN (opposite infinities) falls
 // back to the lower corner.
@@ -403,12 +431,75 @@ func heldBoxOrderKey(box [2]r3.Vec, axis int, byCentre bool) float64 {
 	return lo
 }
 
-func selectHeldBoxMedian(facets []int, boxes [][2]r3.Vec, axis, middle int, byCentre bool) {
-	less := func(a, b int) bool {
-		x := heldBoxOrderKey(boxes[a], axis, byCentre)
-		y := heldBoxOrderKey(boxes[b], axis, byCentre)
+// selectHeldBoxMedian puts the facet of rank middle, in lower-corner order on axis with ties broken by index, at
+// facets[middle], the lower ranks before it and the higher after it.
+func selectHeldBoxMedian(facets []int, boxes [][2]r3.Vec, axis, middle int) {
+	selectHeldMedian(facets, middle, func(a, b int) bool {
+		x := heldBoxOrderKey(boxes[a], axis, false)
+		y := heldBoxOrderKey(boxes[b], axis, false)
 		return x < y || x == y && a < b
+	})
+}
+
+// selectHeldBoxKeyMedian is selectHeldMedian ordered by stored keys, key[facet], with ties broken by index. It
+// takes the same steps as selectHeldMedian with that order, comparison for comparison and swap for swap, so it
+// leaves the same permutation; it compares inline because the partition loop dominates an area-split build.
+func selectHeldBoxKeyMedian(facets []int, key []float64, middle int) {
+	maxSteps := 2 * bits.Len(uint(len(facets)))
+	for lo, hi, steps := 0, len(facets)-1, 0; lo < hi; steps++ {
+		if steps == maxSteps {
+			sort.Slice(facets[lo:hi+1], func(i, j int) bool {
+				return heldKeyLess(key, facets[lo+i], facets[lo+j])
+			})
+			return
+		}
+		mid := lo + (hi-lo)/2
+		a, b, c := facets[lo], facets[mid], facets[hi]
+		pivot := mid
+		switch {
+		case heldKeyLess(key, a, b):
+			if !heldKeyLess(key, b, c) {
+				pivot = lo
+				if heldKeyLess(key, a, c) {
+					pivot = hi
+				}
+			}
+		case heldKeyLess(key, a, c):
+			pivot = lo
+		case heldKeyLess(key, b, c):
+			pivot = hi
+		}
+		facets[pivot], facets[hi] = facets[hi], facets[pivot]
+		pf := facets[hi]
+		pk := key[pf]
+		store := lo
+		for scan := lo; scan < hi; scan++ {
+			f := facets[scan]
+			if k := key[f]; k < pk || k == pk && f < pf {
+				facets[store], facets[scan] = f, facets[store]
+				store++
+			}
+		}
+		facets[store], facets[hi] = facets[hi], facets[store]
+		switch {
+		case store == middle:
+			return
+		case store < middle:
+			lo = store + 1
+		default:
+			hi = store - 1
+		}
 	}
+}
+
+// heldKeyLess orders facets a and b by key, then by index.
+func heldKeyLess(key []float64, a, b int) bool {
+	x, y := key[a], key[b]
+	return x < y || x == y && a < b
+}
+
+// selectHeldMedian partitions facets about rank middle under the strict total order less.
+func selectHeldMedian(facets []int, middle int, less func(int, int) bool) {
 	maxSteps := 2 * bits.Len(uint(len(facets)))
 	for lo, hi, steps := 0, len(facets)-1, 0; lo < hi; steps++ {
 		if steps == maxSteps {
