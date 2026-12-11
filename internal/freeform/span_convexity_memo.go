@@ -31,7 +31,7 @@ func (memo spanMemo) prove(ctx context.Context, key [2]*RatPoint, span BezierSpa
 		return proof.sign, nil
 	}
 	counted := spanProofPolls{Context: ctx}
-	sign, err := proveSpanConvexity(&counted, span)
+	sign, err := proveSpanConvexity(&counted, span) //nolint:contextcheck // counted inherits ctx and forwards every poll.
 	if err == nil {
 		memo[key] = spanProof{sign, counted.calls}
 	}
@@ -39,8 +39,8 @@ func (memo spanMemo) prove(ctx context.Context, key [2]*RatPoint, span BezierSpa
 }
 
 type spanProofPolls struct {
-	context.Context
-	calls int
+	context.Context //nolint:containedctx // Delegate cancellation, deadlines and values to the active caller.
+	calls           int
 }
 
 func (p *spanProofPolls) Err() error {
