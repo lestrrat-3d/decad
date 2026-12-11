@@ -371,6 +371,25 @@ func BridgeHole(ctx context.Context, pts []Point2, merged, hole []int) ([]int, e
 	return out, nil
 }
 
+type earVertex struct {
+	point Point2
+	turn  float64
+	index int
+}
+
+type earSide struct {
+	origin Point2
+	du, dv float64
+}
+
+func newEarSide(a, b Point2) earSide {
+	return earSide{origin: a, du: b.U - a.U, dv: b.V - a.V}
+}
+
+func (e earSide) cross(p Point2) float64 {
+	return e.du*(p.V-e.origin.V) - e.dv*(p.U-e.origin.U)
+}
+
 // EarClip triangulates a counter-clockwise weakly-simple polygon by ear
 // clipping: a strictly convex corner whose triangle contains no reflex vertex
 // is emitted and removed. A zero-area (collinear) corner is removed WITHOUT
@@ -387,8 +406,21 @@ func BridgeHole(ctx context.Context, pts []Point2, merged, hole []int) ([]int, e
 // the pass always makes progress; a pass that clips nothing means the boundary
 // self-intersects, which is an error, never a wrong mesh.
 func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
-	idx := append([]int(nil), poly...)
-	tris := make([][3]int, 0, len(idx))
+	tris := make([][3]int, 0, len(poly))
+	if len(poly) < 3 {
+		return tris, nil
+	}
+	idx := make([]earVertex, len(poly))
+	for i, id := range poly {
+		if i%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		p := pts[id]
+		prev, next := poly[(i-1+len(poly))%len(poly)], poly[(i+1)%len(poly)]
+		idx[i] = earVertex{point: p, turn: Cross2(pts[prev], p, pts[next]), index: id}
+	}
 	for len(idx) > 2 {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -396,8 +428,9 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 		n := len(idx)
 		clipped := false
 		for i := range n {
-			ia, ib, ic := idx[(i-1+n)%n], idx[i], idx[(i+1)%n]
-			cr := Cross2(pts[ia], pts[ib], pts[ic])
+			ip, in := (i-1+n)%n, (i+1)%n
+			ia, ib, ic := idx[ip].index, idx[i].index, idx[in].index
+			cr := idx[i].turn
 			if cr < 0 {
 				continue
 			}
@@ -409,7 +442,7 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 					continue
 				}
 			} else {
-				blocked, err := earBlocked(ctx, pts, idx, i)
+				blocked, err := earBlocked(ctx, idx, ip, i, in)
 				if err != nil {
 					return nil, err
 				}
@@ -418,6 +451,9 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 				}
 				tris = append(tris, [3]int{ia, ib, ic})
 			}
+			// Only the two neighbors change their turn when this corner leaves.
+			idx[ip].turn = Cross2(idx[(ip-1+n)%n].point, idx[ip].point, idx[in].point)
+			idx[in].turn = Cross2(idx[ip].point, idx[in].point, idx[(in+1)%n].point)
 			idx = append(idx[:i], idx[i+1:]...)
 			clipped = true
 			break
@@ -446,11 +482,10 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 // span the boundary edge beside it, and the fan would then miss that edge. A
 // collinear vertex coincident with one of the ear's own corners is a hole
 // bridge's duplicate and blocks nothing.
-func earBlocked(ctx context.Context, pts []Point2, idx []int, i int) (bool, error) {
-	n := len(idx)
-	ip, in := (i-1+n)%n, (i+1)%n
-	a, b, c := pts[idx[ip]], pts[idx[i]], pts[idx[in]]
-	for j := range n {
+func earBlocked(ctx context.Context, idx []earVertex, ip, i, in int) (bool, error) {
+	a, b, c := idx[ip].point, idx[i].point, idx[in].point
+	ab, bc, ca := newEarSide(a, b), newEarSide(b, c), newEarSide(c, a)
+	for j, vertex := range idx {
 		if j%256 == 0 {
 			if err := ctx.Err(); err != nil {
 				return false, err
@@ -459,14 +494,26 @@ func earBlocked(ctx context.Context, pts []Point2, idx []int, i int) (bool, erro
 		if j == ip || j == i || j == in {
 			continue
 		}
-		p := pts[idx[j]]
-		prev, next := pts[idx[(j-1+n)%n]], pts[idx[(j+1)%n]]
-		turn := Cross2(prev, p, next)
+		p, turn := vertex.point, vertex.turn
 		if turn > 0 || (turn == 0 && (p == a || p == b || p == c)) {
 			continue
 		}
-		if pointInTri(p, a, b, c) {
-			return true, nil
+		first, second := ab.cross(p), bc.cross(p)
+		// A strict first sign only needs a search for the opposite sign.
+		// Zero and unordered first determinants keep the full predicate.
+		switch {
+		case first < 0:
+			if !(second > 0) && !(ca.cross(p) > 0) {
+				return true, nil
+			}
+		case first > 0:
+			if !(second < 0) && !(ca.cross(p) < 0) {
+				return true, nil
+			}
+		default:
+			if pointInTri(p, a, b, c) {
+				return true, nil
+			}
 		}
 	}
 	return false, nil
