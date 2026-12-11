@@ -33,7 +33,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `thread_table.go` | Public `LookupThread` and `ThreadSize`: the metric coarse and Unified pitch tables and the designation parser. See thread design §9. |
 | `thread.go` | `Thread`, `ThreadCommand` with its methods, `ThreadForm` and its constructors: face and pitch gates, the axis-plane frame, then a private `Coil` and `Cut`. `internal/threadplan/` plans the groove and its sampling density. See thread design. |
 | `path_pattern.go` | The `PathPattern` command, its `PathCount` and `PathSpacing` stations and `Follow` and `FollowAbout`: gates, path sampling through `internal/pathsample/`, then one `Copy` per instance. See path-pattern design. |
-| `prism_translation.go` | Shared source records and deferred world geometry for exact prism copies. See mirror-pattern §4.6. |
+| `prism_placement.go` | Shared source records and deferred world geometry for exact prism copies. See mirror-pattern §4.6. |
 | `pattern.go` | The `PatternCopies` and `Patterned` commands, pattern specs, admission, Copy/Union fallback and publication; `internal/patternassembly/` plans frame-keeping instances and disjoint groups. See mirror-pattern §4.3, §6. |
 | `surface.go` | The sheet refusal of Table X. See surface §2–§4, §7, §11. |
 | `feature_options.go` | Shared settings of the sketch-fed commands: `SurfaceResult`, the extrude taper, the constructor nil faults and the section operands. See command-api §4, §6 and surface §4. |

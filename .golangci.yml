@@ -204,7 +204,7 @@ linters:
       # reader builds it from the identities already reserved by the command.
       - linters:
           - contextcheck
-        text: 'Function `[^`]*completePrismTranslation->completePrismTranslation\$1` should pass the context parameter'
+        text: 'Function `[^`]*completePrismPlacement->completePrismPlacement\$1` should pass the context parameter'
       # Examples repeat setup to explain each operation in place.
       - linters:
           - dupl

@@ -244,23 +244,23 @@ func (d *Document) MintCurve(ctx context.Context) denotation.CurveToken {
 	return denotation.NewCurve(d.NextCurve)
 }
 
-// PrismTranslationIDs holds a published translation's private build cursors.
-type PrismTranslationIDs struct{ transientIDs }
+// PrismPlacementIDs holds a published placement's private build cursors.
+type PrismPlacementIDs struct{ transientIDs }
 
 // Context opens the identity source for the deferred build.
-func (ids *PrismTranslationIDs) Context() context.Context {
+func (ids *PrismPlacementIDs) Context() context.Context {
 	return context.WithValue(context.Background(), transientIDsKey{}, &ids.transientIDs)
 }
 
-// ReservePrismTranslationIDs reserves the level and curve IDs used to build a
-// translated prism. The reservation outlives the command that publishes it.
-func (d *Document) ReservePrismTranslationIDs(ctx context.Context, curves int) *PrismTranslationIDs {
+// ReservePrismPlacementIDs reserves the level and curve IDs used to build a
+// placed prism. The reservation outlives the command that publishes it.
+func (d *Document) ReservePrismPlacementIDs(ctx context.Context, curves int) *PrismPlacementIDs {
 	if d.Run.Load() != nil || transientOf(ctx, d) != nil || identityJournalOf(ctx, d) != nil {
 		return nil
 	}
 	d.CounterMu.Lock()
 	defer d.CounterMu.Unlock()
-	ids := new(PrismTranslationIDs)
+	ids := new(PrismPlacementIDs)
 	ids.doc = d
 	ids.level.Store(int64(d.NextLevel))
 	ids.curve.Store(int64(d.NextCurve))
