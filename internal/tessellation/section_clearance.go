@@ -32,10 +32,25 @@ func SectionLoopClearance(ctx context.Context, pts []SectionPoint, loopIdx [][]i
 	if err != nil {
 		return LoopClearanceFailure{}, false, err
 	}
+	var bounds []sectionLoopBox
+	if len(loopIdx) > 2 {
+		bounds = sectionLoopBoxes(pts, loopIdx)
+	}
 	for i := range loopIdx {
 		for j := i + 1; j < len(loopIdx); j++ {
 			chordGate := loopSag[i] + loopSag[j]
 			gate := chordGate + floor
+			// The extra floor covers rounding in the projected chord point
+			// and the subtraction of the box endpoints.
+			if bounds != nil && bounds[i].separated(bounds[j], gate+floor) {
+				cross, err := loopChordsCross(ctx, pts, loopIdx[i], loopIdx[j])
+				if err != nil {
+					return LoopClearanceFailure{}, false, err
+				}
+				if !cross {
+					continue
+				}
+			}
 			d, err := loopPolylineDistance(ctx, pts, loopIdx[i], loopIdx[j])
 			if err != nil {
 				return LoopClearanceFailure{}, false, err
@@ -46,6 +61,56 @@ func SectionLoopClearance(ctx context.Context, pts []SectionPoint, loopIdx [][]i
 		}
 	}
 	return LoopClearanceFailure{}, false, nil
+}
+
+type sectionLoopBox struct {
+	minU, maxU, minV, maxV float64
+}
+
+func sectionLoopBoxes(pts []SectionPoint, loopIdx [][]int) []sectionLoopBox {
+	boxes := make([]sectionLoopBox, len(loopIdx))
+	for i, idx := range loopIdx {
+		if len(idx) == 0 {
+			return nil
+		}
+		box := sectionLoopBox{math.Inf(1), math.Inf(-1), math.Inf(1), math.Inf(-1)}
+		for _, vertex := range idx {
+			p := pts[vertex]
+			// Keep differences, squared lengths and cross products finite.
+			if !(math.Abs(p.U) <= 0x1p500 && math.Abs(p.V) <= 0x1p500) {
+				return nil
+			}
+			box.minU, box.maxU = min(box.minU, p.U), max(box.maxU, p.U)
+			box.minV, box.maxV = min(box.minV, p.V), max(box.maxV, p.V)
+		}
+		boxes[i] = box
+	}
+	return boxes
+}
+
+func (a sectionLoopBox) separated(b sectionLoopBox, gate float64) bool {
+	return b.minU-a.maxU > gate || a.minU-b.maxU > gate ||
+		b.minV-a.maxV > gate || a.minV-b.maxV > gate
+}
+
+// loopChordsCross preserves the float crossing predicate even for disjoint
+// boxes. Rounding in the orientation tests can report nearly collinear
+// chords as crossing, in which case the caller runs the full distance walk.
+func loopChordsCross(ctx context.Context, pts []SectionPoint, a, b []int) (bool, error) {
+	budget := proofbound.NewWorkBudget(ctx)
+	for i, idx := range a {
+		a0, a1 := pts[idx], pts[a[(i+1)%len(a)]]
+		for j, idx := range b {
+			if err := budget.Step(); err != nil {
+				return false, err
+			}
+			b0, b1 := pts[idx], pts[b[(j+1)%len(b)]]
+			if sectionSegmentsCross(a0, a1, b0, b1) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // OutAndBack indexes an open polyline of n points starting at base as a
