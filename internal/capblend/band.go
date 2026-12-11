@@ -93,6 +93,13 @@ type BandResult struct {
 // start from. Nil mints them here, as a prism's cap blend does. A supplied
 // boundary whose shape or joined vertices are not the band's is an error.
 func BuildBand(ctx context.Context, env topo.Env, body *topo.Body, cbp Payload, li int, loop sectionrecord.LoopRecord, capZ float64, matSign float64, sideCo []topo.CoEdge, suppliedCap []topo.CoEdge, work *freeform.FreeformWork) (BandResult, error) {
+	return buildBandWithContourDelta(ctx, env, body, cbp, li, loop, capZ, matSign, sideCo, suppliedCap, work, nil)
+}
+
+// contourDelta, when present, was proved for this loop and in-plane setback by the opposite cap.
+func buildBandWithContourDelta(ctx context.Context, env topo.Env, body *topo.Body, cbp Payload, li int,
+	loop sectionrecord.LoopRecord, capZ, matSign float64, sideCo, suppliedCap []topo.CoEdge,
+	work *freeform.FreeformWork, contourDelta *float64) (BandResult, error) {
 	if err := ctx.Err(); err != nil {
 		return BandResult{}, err
 	}
@@ -288,6 +295,8 @@ func BuildBand(ctx context.Context, env topo.Env, body *topo.Body, cbp Payload, 
 	var delta float64
 	if cbp.Draft {
 		delta, err = capband.AmountsContourDisplacement(walks, capband.ContourJoins(joins), amounts, dcDelta, offset2d.ShellTol)
+	} else if contourDelta != nil {
+		delta = *contourDelta
 	} else {
 		delta, err = capband.ContourDisplacement(walks, capband.ContourJoins(joins), dc, dcDelta, offset2d.ShellTol)
 	}

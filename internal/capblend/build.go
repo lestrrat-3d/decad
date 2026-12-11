@@ -178,7 +178,15 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 		// separate onStart/onEnd branch.
 		var startBand, endBand BandResult
 		buildBand := func(z, direction float64, capCo []topo.CoEdge, key BandKey) (BandResult, error) {
-			band, err := BuildBand(ctx, env, body, cbp, li, loop, z, direction, capCo, nil, work)
+			var contourDelta *float64
+			// Both builds resolve the same loop and corner rule. The contour
+			// proof depends on the in-plane setback and its rounding bound.
+			if !key.Start && onStart &&
+				math.Float64bits(cbp.Start.Dc) == math.Float64bits(cbp.End.Dc) &&
+				math.Float64bits(cbp.Start.DcDelta) == math.Float64bits(cbp.End.DcDelta) {
+				contourDelta = &startBand.Delta
+			}
+			band, err := buildBandWithContourDelta(ctx, env, body, cbp, li, loop, z, direction, capCo, nil, work, contourDelta)
 			if err != nil {
 				return BandResult{}, err
 			}
@@ -338,7 +346,7 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 	// volume (agent-docs/modify-design.md Part R §8.4), lifted to world through the
 	// SAME frame/placement lift a prism centroid uses, backed by the
 	// geometry safety-net ceiling every analytic centroid falls back to.
-	bounds, err := bounds(ctx, cbp, work, loopDelta)
+	bounds, err := bounds(ctx, cbp, work, loopDelta, bandDeltas)
 	if err != nil {
 		return nil, err
 	}

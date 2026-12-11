@@ -92,15 +92,26 @@ func readBandMassWithSideArea(ctx context.Context, li int, loop sectionrecord.Lo
 // extentBoundedAlong keeps the two apart per candidate, so a contour that loses
 // the extremization contributes nothing here.
 func Bounds(ctx context.Context, cbp Payload, work *freeform.FreeformWork) (measurement.Box, error) {
-	return bounds(ctx, cbp, work, nil)
+	return bounds(ctx, cbp, work, nil, nil)
 }
 
 // bounds is Bounds with a displaced payload's per-loop displacement (nil for a
-// plain payload): each axis reads extentBoundedAlong's displaced reading.
-func bounds(ctx context.Context, cbp Payload, work *freeform.FreeformWork, loopDelta []float64) (measurement.Box, error) {
+// plain payload). builtDeltas holds the contour proofs from the current build.
+func bounds(ctx context.Context, cbp Payload, work *freeform.FreeformWork,
+	loopDelta []float64, builtDeltas map[BandKey]float64) (measurement.Box, error) {
 	axes := []r3.Vec{r3.NewVec(1, 0, 0), r3.NewVec(0, 1, 0), r3.NewVec(0, 0, 1)}
 	deltas := make([]float64, len(cbp.Loops()))
 	deltaReady := make([]bool, len(deltas))
+	if builtDeltas != nil && !cbp.Fillet && !cbp.Draft {
+		for li := range deltas {
+			// LoopSetback reads the start cap when present. At a positive
+			// setback, both readers use the same walks, joins and proof.
+			key := BandKey{Loop: li, Start: cbp.StartLoops[li]}
+			if delta, ok := builtDeltas[key]; ok && cbp.LoopSetback(li).Dc > 0 {
+				deltas[li], deltaReady[li] = delta, true
+			}
+		}
+	}
 	var minC, maxC [3]float64
 	bound := 0.0
 	for i, axis := range axes {
