@@ -29,6 +29,9 @@ const zoneBoxSlack = 2
 // chargeZones raises the bounds of the kept facets near each zone. The planar ones must pass the corner certificate
 // (chargeCorner), the others the band certificate (chargeBand). Both read only the exact kept corners.
 func chargeZones(zones []*zoneCharge, kept []KeptFacet) error {
+	if len(zones) == 0 {
+		return nil
+	}
 	boxes := make([][2]r3.Vec, len(kept))
 	for i := range kept {
 		boxes[i] = keptBox(kept[i])
