@@ -189,27 +189,29 @@ func RpSquareFree(p RatPoly) RatPoly {
 	if len(p) <= 2 {
 		return p
 	}
-	if len(p) == 3 {
-		// A quadratic is square-free exactly when b² != 4ac. Compare
-		// the two sides over a common denominator without reducing either.
-		c, b, a := p[0], p[1], p[2]
-		var bb, fourAC big.Int
-		bb.Mul(b.Num(), b.Num())
-		bb.Mul(&bb, a.Denom())
-		bb.Mul(&bb, c.Denom())
-		fourAC.Mul(a.Num(), c.Num())
-		fourAC.Lsh(&fourAC, 2)
-		fourAC.Mul(&fourAC, b.Denom())
-		fourAC.Mul(&fourAC, b.Denom())
-		if bb.Cmp(&fourAC) != 0 {
-			return p
-		}
+	if len(p) == 3 && quadraticDiscriminantSign(p) != 0 {
+		return p
 	}
 	g := RpGCD(p, RpDeriv(p))
 	if RpDeg(g) < 1 {
 		return p
 	}
 	return RpQuo(p, g)
+}
+
+// quadraticDiscriminantSign compares b² and 4ac over a common denominator
+// without reducing either side.
+func quadraticDiscriminantSign(p RatPoly) int {
+	c, b, a := p[0], p[1], p[2]
+	var bb, fourAC big.Int
+	bb.Mul(b.Num(), b.Num())
+	bb.Mul(&bb, a.Denom())
+	bb.Mul(&bb, c.Denom())
+	fourAC.Mul(a.Num(), c.Num())
+	fourAC.Lsh(&fourAC, 2)
+	fourAC.Mul(&fourAC, b.Denom())
+	fourAC.Mul(&fourAC, b.Denom())
+	return bb.Cmp(&fourAC)
 }
 
 // RpQuo is exact polynomial division (remainder known zero).

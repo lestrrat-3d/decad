@@ -25,6 +25,17 @@ func SturmChainContext(ctx context.Context, p RatPoly) ([]RatPoly, error) {
 		if RpDeg(last) == 0 {
 			return chain, nil
 		}
+		if len(chain) == 2 && len(chain[0]) == 3 {
+			// The negated first remainder is (b² - 4ac)/(4a).
+			// Normalizing a nonzero constant retains just its sign.
+			sign := quadraticDiscriminantSign(chain[0]) * chain[0][2].Sign()
+			var next RatPoly
+			if sign != 0 {
+				next = RatPoly{big.NewRat(int64(sign), 1)}
+			}
+			chain = append(chain, next)
+			continue
+		}
 		rem := RpRem(chain[len(chain)-2], last)
 		chain = append(chain, RpNormalize(RpNeg(rem)))
 	}
