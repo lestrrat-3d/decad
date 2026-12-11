@@ -225,11 +225,18 @@ func TurnSinCosInterval(t *big.Rat) (RatInterval, RatInterval) {
 // that assumption; nothing in the tree writes them after initialization.
 type TurnTrigMemo struct {
 	octant map[string][2]RatInterval
+	limit  int
 }
 
 // NewTurnTrigMemo returns an empty memo.
 func NewTurnTrigMemo() *TurnTrigMemo {
 	return &TurnTrigMemo{octant: map[string][2]RatInterval{}}
+}
+
+// NewBoundedTurnTrigMemo keeps up to limit distinct first-octant readings.
+// Further misses use the same series without storing the result.
+func NewBoundedTurnTrigMemo(limit int) *TurnTrigMemo {
+	return &TurnTrigMemo{octant: map[string][2]RatInterval{}, limit: limit}
 }
 
 // SinCos is TurnSinCosInterval(t), read through the memo.
@@ -240,7 +247,9 @@ func (m *TurnTrigMemo) SinCos(t *big.Rat) (RatInterval, RatInterval) {
 		if !ok {
 			s, c := TurnFirstOctantSinCos(u)
 			e = [2]RatInterval{s, c}
-			m.octant[key] = e
+			if m.limit == 0 || len(m.octant) < m.limit {
+				m.octant[key] = e
+			}
 		}
 		return copyInterval(e[0]), copyInterval(e[1])
 	})
