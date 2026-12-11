@@ -23,7 +23,7 @@ import (
 // apply, and the caller takes the receiver's own route: the receiver is not a faceted body, it
 // or holds a vertex with a bound, or a triangle is not square to an axis.
 func shellOrthogonal(ctx context.Context, d *Document, b *Body, call brepmodify.ShellCall) (result *Body, ok bool, err error) {
-	payload, isFaceted := b.n.Payload.(facetedPayload)
+	payload, isFaceted := bodyNode(b).ReadPayload().(facetedPayload)
 	if !isFaceted || len(payload.Tris) == 0 {
 		return nil, false, nil
 	}
@@ -42,7 +42,7 @@ func shellOrthogonal(ctx context.Context, d *Document, b *Body, call brepmodify.
 // shellOrthogonalCentered is shellOrthogonal for the Centered sense: the wall is half the thickness
 // either side of the surface (orthoshell.CenteredWalls). ok is false on the same terms.
 func shellOrthogonalCentered(ctx context.Context, d *Document, b *Body, call brepmodify.ShellCall) (*Body, bool, error) {
-	payload, isFaceted := b.n.Payload.(facetedPayload)
+	payload, isFaceted := bodyNode(b).ReadPayload().(facetedPayload)
 	if !isFaceted || len(payload.Tris) == 0 {
 		return nil, false, nil
 	}
@@ -118,7 +118,7 @@ func shellOrthogonalPerDirection(ctx context.Context, d *Document, b *Body, call
 			tPos[f.Axis] = mm
 		}
 	}
-	payload, isFaceted := b.n.Payload.(facetedPayload)
+	payload, isFaceted := bodyNode(b).ReadPayload().(facetedPayload)
 	if !isFaceted || len(payload.Tris) == 0 {
 		return nil, false, nil
 	}
@@ -142,7 +142,7 @@ func faceTriangles(b *Body, payload facetedPayload, faces []*topo.Face) []bool {
 		gone[f] = true
 	}
 	var all []*topo.Face
-	for _, l := range b.n.Lumps {
+	for _, l := range bodyNode(b).ReadLumps() {
 		for _, sh := range l.Shells {
 			all = append(all, sh.Faces...)
 		}

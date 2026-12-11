@@ -73,7 +73,7 @@ func (s *circleSourceSnapshot) exactAffineAllowance(ctx context.Context, b *proo
 	if err := s.circleReplayCheck(ctx, b); err != nil {
 		return 0, 0, err
 	}
-	p, ok := s.root.n.Payload.(prismrecord.Payload)
+	p, ok := bodyNode(s.root).ReadPayload().(prismrecord.Payload)
 	if !ok || len(p.Profile.Outer.Segments) != 1 {
 		return 0, 0, errCirclePlacementReplay
 	}

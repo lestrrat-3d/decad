@@ -151,7 +151,7 @@ func patternCopies(ctx context.Context, b *Body, spec PatternSpec) ([]*Body, err
 	if err != nil {
 		return nil, err
 	}
-	out, err := rp.buildInstances(ctx, d, d.producerAt(ctx), b.n.Payload, keeping)
+	out, err := rp.buildInstances(ctx, d, d.producerAt(ctx), bodyNode(b).ReadPayload(), keeping)
 	if err != nil {
 		return nil, err
 	}
@@ -180,13 +180,14 @@ func (b *Body) patternReceiver(ctx context.Context, spec PatternSpec) (*Document
 		return nil, resolvedPattern{}, false, err
 	}
 	rp := resolvedPattern{Spec: resolved}
-	if b.n.Payload == nil {
+	payload := bodyNode(b).ReadPayload()
+	if payload == nil {
 		return nil, resolvedPattern{}, false, fmt.Errorf(`%w: this evaluator cannot copy a body it did not build`, ErrUnsupported)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, resolvedPattern{}, false, err
 	}
-	keeping, err := patternassembly.KeepsFrame(proofbound.NewWorkBudget(ctx), rp.Spec, b.n.Payload)
+	keeping, err := patternassembly.KeepsFrame(proofbound.NewWorkBudget(ctx), rp.Spec, payload)
 	if err != nil {
 		return nil, resolvedPattern{}, false, err
 	}
@@ -308,7 +309,7 @@ func patterned(ctx context.Context, b *Body, spec PatternSpec) (*Body, error) {
 	}
 	base := d.producerAt(ctx)
 	if keeping && b.Kind() != BodySheet {
-		sp, ok, err := patternassembly.Group(ctx, rp.Spec, b.n.Payload)
+		sp, ok, err := patternassembly.Group(ctx, rp.Spec, bodyNode(b).ReadPayload())
 		if err != nil {
 			return nil, err
 		}
@@ -327,7 +328,7 @@ func patterned(ctx context.Context, b *Body, spec PatternSpec) (*Body, error) {
 			return body, nil
 		}
 	}
-	instances, err := rp.buildInstances(ctx, d, base, b.n.Payload, keeping)
+	instances, err := rp.buildInstances(ctx, d, base, bodyNode(b).ReadPayload(), keeping)
 	if err != nil {
 		return nil, err
 	}

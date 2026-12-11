@@ -70,8 +70,13 @@ func bodyHandle(n *topo.Body) *Body {
 	return n.Owner.(*Body) //nolint:forcetypeassert // every body node is born in its handle; a bare one must fail loudly
 }
 
-// bodyNode returns b's node, or nil for a nil b.
+// bodyNode reads the topology and payload passed to a geometry consumer.
 func bodyNode(b *Body) *topo.Body {
+	return bodyIdentityNode(b).RequireGeometry()
+}
+
+// bodyIdentityNode reads the node used for document membership and identity.
+func bodyIdentityNode(b *Body) *topo.Body {
 	if b == nil {
 		return nil
 	}
@@ -312,6 +317,13 @@ func bodyNodes(bs []*Body) []*topo.Body {
 	return out
 }
 
+// requireGeometryNodes checks a live snapshot before it enters a geometry engine.
+func requireGeometryNodes(nodes []*topo.Body) {
+	for _, node := range nodes {
+		node.RequireGeometry()
+	}
+}
+
 // bornDocument sets d's node Owner to d and returns d. Every root Document is
 // born through it, so documentHandle maps the document node a body links
 // back to the one handle that holds it.
@@ -354,7 +366,8 @@ func placePayload(ctx context.Context, p topo.Payload, d *Document, ref producer
 // placement can authenticate the published faces and their slab proofs.
 func placeBodyPayload(ctx context.Context, source *Body, d *Document, ref producerID,
 	composed r3.Transform) (*Body, error) {
-	payload := source.n.Payload
+	node := bodyNode(source)
+	payload := node.ReadPayload()
 	fp, ok := payload.(facetedPayload)
 	if !ok {
 		return placePayload(ctx, payload, d, ref, composed)
@@ -363,7 +376,7 @@ func placeBodyPayload(ctx context.Context, source *Body, d *Document, ref produc
 	if err != nil {
 		return nil, err
 	}
-	return bodyResult(fp.PlacedFrom(ctx, envOf(&d.n, ref), composed, &source.n))
+	return bodyResult(fp.PlacedFrom(ctx, envOf(&d.n, ref), composed, node))
 }
 
 // placePayloadNode is placePayload's node form, which the motion engine takes

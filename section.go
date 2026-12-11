@@ -62,7 +62,9 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 	if b.Kind() != BodySolid || !b.IsSolid() {
 		return nil, nil, fmt.Errorf(`%w: a section needs a sound solid`, ErrNotSolid)
 	}
-	if pl, ok := b.n.Payload.(loftPayload); ok {
+	node := bodyNode(b)
+	payload := node.ReadPayload()
+	if pl, ok := payload.(loftPayload); ok {
 		profile, admitted := sectionclip.LoftThroughBoreSectionRecord(pl, plane)
 		if !admitted {
 			profile, admitted = sectionclip.LoftCircleSectionRecord(pl, plane)
@@ -81,8 +83,8 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		}
 		return sectionclip.ReconstructExactSection(ctx, profile, plane)
 	}
-	if rp, ok := b.n.Payload.(revolvePayload); ok {
-		sphere, authenticated := contactround.SphereAtPose(bodyNode(b), r3.Identity())
+	if rp, ok := payload.(revolvePayload); ok {
+		sphere, authenticated := contactround.SphereAtPose(node, r3.Identity())
 		var (
 			profile  profileRecord
 			polygon  []planePoint
@@ -135,19 +137,19 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		}
 		return sectionclip.ReconstructExactSection(ctx, profile, plane)
 	}
-	if _, ok := b.n.Payload.(stackedPrismPayload); ok {
+	if _, ok := payload.(stackedPrismPayload); ok {
 		// OperandFromPayload admits every stacked prism.
-		operand, _ := stackedunion.OperandFromPayload(b.n.Payload)
+		operand, _ := stackedunion.OperandFromPayload(payload)
 		return sectionclip.SectionBrepStack(ctx, operand.Proxy, operand.Slabs, plane)
 	}
-	if _, ok := b.n.Payload.(brepPayload); ok {
-		operand, admitted := stackedunion.OperandFromPayload(b.n.Payload)
+	if _, ok := payload.(brepPayload); ok {
+		operand, admitted := stackedunion.OperandFromPayload(payload)
 		if !admitted {
 			return nil, nil, fmt.Errorf(`%w: section needs an authenticated BRep slab`, ErrUnsupported)
 		}
 		return sectionclip.SectionBrepStack(ctx, operand.Proxy, operand.Slabs, plane)
 	}
-	if fp, ok := b.n.Payload.(facetedPayload); ok {
+	if fp, ok := payload.(facetedPayload); ok {
 		profile, admitted := sectionclip.SmoothRectangularSectionRecord(fp, plane)
 		if !admitted {
 			profile, admitted = sectionclip.SmoothHomotheticSectionRecord(fp, plane)
@@ -174,7 +176,7 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		}
 		return sectionclip.ReconstructExactSection(ctx, profile, plane)
 	}
-	pp, ok := b.n.Payload.(prismPayload)
+	pp, ok := payload.(prismPayload)
 	if !ok || pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 {
 		return nil, nil, fmt.Errorf(`%w: section needs an exact straight prism`, ErrUnsupported)
 	}
@@ -216,12 +218,12 @@ func booleanHistorySection(ctx context.Context, b *Body, plane r3.Frame) (*sketc
 		return nil, nil, fmt.Errorf(`%w: section needs an original certified smooth loft or an exact two-body Boolean history`,
 			ErrUnsupported)
 	}
-	op, inputs, ok := boolchain.Expandable(historySourceIn(ctx, d), &b.n)
+	op, inputs, ok := boolchain.Expandable(historySourceIn(ctx, d), bodyNode(b))
 	if !ok || len(inputs) != 2 {
 		return nil, nil, fmt.Errorf(`%w: section needs an original certified smooth loft or an exact two-body Boolean history`,
 			ErrUnsupported)
 	}
-	return sectionhistory.Section(ctx, op, inputs[0].Payload, inputs[1].Payload, plane)
+	return sectionhistory.Section(ctx, op, inputs[0].ReadPayload(), inputs[1].ReadPayload(), plane)
 }
 
 // Section is the sketch geometry a section-fed operation consumes: a closed

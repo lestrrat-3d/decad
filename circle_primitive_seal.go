@@ -211,7 +211,7 @@ func (s *circleSourceSnapshot) circleReplayView(ctx context.Context, budget *pro
 	if err != nil {
 		return circlePrimitiveView{}, err
 	}
-	payload, ok := s.root.n.Payload.(prismrecord.Payload)
+	payload, ok := bodyNode(s.root).ReadPayload().(prismrecord.Payload)
 	if !ok || len(payload.Profile.Outer.Segments) != 1 || payload.Walks == nil || len(payload.Walks.Outer) != 1 {
 		return circlePrimitiveView{}, errCirclePlacementReplay
 	}

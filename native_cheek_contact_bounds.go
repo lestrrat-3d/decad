@@ -58,7 +58,7 @@ func (s *cheekCutSource) contactBounds(ctx context.Context, stock, tool *topo.Me
 	if proofbound.IsNonFinite(lower) {
 		return nil, false, nil
 	}
-	source, ok := s.tool.n.Payload.(loftrecord.Payload)
+	source, ok := bodyNode(s.tool).ReadPayload().(loftrecord.Payload)
 	if !ok {
 		return nil, false, nil
 	}

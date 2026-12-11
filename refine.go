@@ -86,7 +86,7 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 	if source.Kind() != BodySolid {
 		return nil, fmt.Errorf(`%w: Refine needs a solid body`, ErrNotSolid)
 	}
-	fp, ok := source.n.Payload.(facetedPayload)
+	fp, ok := bodyNode(source).ReadPayload().(facetedPayload)
 	if !ok {
 		return nil, fmt.Errorf(`%w: Refine takes a mesh Union result`, ErrUnsupported)
 	}

@@ -57,7 +57,7 @@ func upperNativeRim(ctx context.Context, d *Document, body *Body, edge *topo.Edg
 		if !ok {
 			return none, false, nil
 		}
-		if fp, yes := cur.Payload.(facetedrecord.Payload); !yes || fp.PointCone != nil {
+		if fp, yes := cur.ReadPayload().(facetedrecord.Payload); !yes || fp.PointCone != nil {
 			return none, false, nil
 		}
 		if !boolchain.WarningsMoveNoGeometry(cur) {
@@ -81,7 +81,7 @@ func upperNativeRim(ctx context.Context, d *Document, body *Body, edge *topo.Edg
 			if i == 0 && moves[inputs[1]] != (r3.Vec{}) {
 				continue
 			}
-			pp, ok := pad.Payload.(prismrecord.Payload)
+			pp, ok := pad.ReadPayload().(prismrecord.Payload)
 			if !ok || !pad.Solid || pp.SurfaceResult || pp.Xform != r3.Identity() || pp.SectionDelta != 0 || len(pp.Profile.Holes) != 0 || len(pp.Profile.Outer.Segments) != 1 {
 				continue
 			}
@@ -178,7 +178,7 @@ func upperNativeRim(ctx context.Context, d *Document, body *Body, edge *topo.Edg
 			support.Min.Z = math.Nextafter(support.Min.Z-radius/8, math.Inf(-1))
 			support.Max.X = math.Nextafter(support.Max.X+radius/8, math.Inf(1))
 			support.Max.Z = math.Nextafter(support.Max.Z+radius/8, math.Inf(1))
-			p0, yes := other.Payload.(facetedrecord.Payload)
+			p0, yes := other.ReadPayload().(facetedrecord.Payload)
 			if !yes || len(p0.Tris) > 65536 {
 				return none, false, nil
 			}
@@ -257,7 +257,7 @@ func upperRimLevel(r *topo.CapRecord) *big.Rat {
 // Vertical planes and vertical cylinders have zero projection area, so they
 // cannot enclose any stock above the certified horizontal cap in the box.
 func upperRimStock(ctx context.Context, stock *topo.Body, b measurement.Box, hinge *big.Rat) bool {
-	fp, ok := stock.Payload.(facetedrecord.Payload)
+	fp, ok := stock.ReadPayload().(facetedrecord.Payload)
 	if !ok || len(fp.Src) != len(fp.Tris) || !stock.Solid {
 		return false
 	}

@@ -65,5 +65,5 @@ func (b *Body) MassProperties(ctx context.Context, density units.Value) (MassPro
 	if b == nil {
 		return MassProperties{}, fmt.Errorf("%w: nil body", ErrDegenerate)
 	}
-	return massPropertiesFromReadings(massdispatch.Properties(ctx, verifyAllMesher{}, &b.n, density))
+	return massPropertiesFromReadings(massdispatch.Properties(ctx, verifyAllMesher{}, bodyNode(b), density))
 }

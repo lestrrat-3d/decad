@@ -261,7 +261,8 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 	if chord == 0 {
 		return nil, fmt.Errorf(`%w: a zero chord tolerance admits no chord`, ErrDegenerate)
 	}
-	if b.n.Payload == nil {
+	body := bodyNode(b)
+	if body.ReadPayload() == nil {
 		return nil, fmt.Errorf(`%w: this evaluator cannot tessellate a body it did not build`, ErrUnsupported)
 	}
 	if verify == VerifyBoundary && b.blindProof != nil {
@@ -295,7 +296,7 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 		}
 	}
 	if err == nil && !bounded {
-		node, err = tessdispatch.Body(ctx, &b.n, chord, tessdispatch.Verify(verify), tessdispatch.Options{
+		node, err = tessdispatch.Body(ctx, body, chord, tessdispatch.Verify(verify), tessdispatch.Options{
 			Surface: func(s surfacegeom.Surface) any { return publicSurface(s) },
 			Curve:   func(c surfacegeom.Curve) any { return publicCurve(c) },
 			Alloc:   handleAlloc{},
@@ -305,7 +306,7 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 				if trace != nil {
 					depth = trace.depth + 1
 				}
-				if source == nil || source == &b.n || depth > maxSourceTessellationDepth {
+				if source == nil || source == body || depth > maxSourceTessellationDepth {
 					return nil, fmt.Errorf(`%w: invalid or excessively nested source tessellation`, ErrUnsupported)
 				}
 				for p := trace; p != nil; p = p.previous {
@@ -332,7 +333,7 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 	// agent-docs/tessellation-design.md §4: every outer shell winds outward and
 	// every void shell into its cavity, at every verification level.
 	if !bounded {
-		if err := topobuild.RequireShellWinding(ctx, node, b.n.Lumps); err != nil {
+		if err := topobuild.RequireShellWinding(ctx, node, body.ReadLumps()); err != nil {
 			return nil, err
 		}
 	}
@@ -354,7 +355,7 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 	if verify < VerifyAll {
 		mesh.withholdProofs()
 	}
-	mesh.n.BoundaryOK = verify >= VerifyBoundary || !tessaudit.AuditsFacetContact(b.n.Payload)
+	mesh.n.BoundaryOK = verify >= VerifyBoundary || !tessaudit.AuditsFacetContact(body.ReadPayload())
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

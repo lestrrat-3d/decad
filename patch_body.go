@@ -83,7 +83,7 @@ const (
 // readable and unmodified for any caller still holding it.
 //
 // A nil context or a nil b is [ErrDegenerate]. A b this evaluator did not
-// build (b.n.Payload == nil) is [ErrUnsupported] (Table R row R19): a body reads
+// build is [ErrUnsupported] (Table R row R19): a body reads
 // its readable topology regardless of payload, but PatchEdges's own
 // re-evaluation contract — a placed copy replays from the recorded plane
 // rather than re-proving it — needs the same payload-carrying contract every
@@ -134,7 +134,7 @@ func patchEdges(ctx context.Context, b *Body, sel EdgeSelector) (*Body, error) {
 	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
-	if b.n.Payload == nil {
+	if bodyNode(b).ReadPayload() == nil {
 		return nil, fmt.Errorf(`%w: PatchEdges requires a body this evaluator built (%s)`, ErrUnsupported, patchRowNoPayload)
 	}
 	if err := ctx.Err(); err != nil {

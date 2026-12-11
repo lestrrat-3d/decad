@@ -43,7 +43,7 @@ func pairedCutSnapshot(h *OperationHistory, target, tool *Body) (pairedCutAncest
 	if !src.authenticated(target) || !src.authenticated(tool) {
 		return result, false
 	}
-	kind, inputs, ok := boolchain.Expandable(src, &target.n)
+	kind, inputs, ok := boolchain.Expandable(src, bodyNode(target))
 	if !ok {
 		return result, false
 	}
@@ -57,7 +57,7 @@ func pairedCutSnapshot(h *OperationHistory, target, tool *Body) (pairedCutAncest
 		if !src.authenticated(result.firstTool) {
 			return pairedCutAncestry{}, false
 		}
-		kind, inputs, ok = boolchain.Expandable(src, &unionBody.n)
+		kind, inputs, ok = boolchain.Expandable(src, bodyNode(unionBody))
 	}
 	if !ok || kind != meshbool.OpUnion || len(inputs) != 2 {
 		return pairedCutAncestry{}, false
@@ -131,7 +131,7 @@ func withJoinedLoftSource(ctx context.Context, d *Document, tool *Body) context.
 	if _, suppressed := ctx.Value(operationHistorySuppressedKey{}).(*operationHistoryCapture); suppressed || tool == nil {
 		return ctx
 	}
-	if _, ok := tool.n.Payload.(facetedrecord.Payload); !ok {
+	if _, ok := bodyNode(tool).ReadPayload().(facetedrecord.Payload); !ok {
 		return ctx
 	}
 	var op *Operation
@@ -144,10 +144,10 @@ func withJoinedLoftSource(ctx context.Context, d *Document, tool *Body) context.
 	}
 	isUnion := false
 	if op != nil && op.kind == OperationUnion && len(op.inputs) == 2 && op.inputs[0].Body != nil && op.inputs[1].Body != nil {
-		_, firstLoft := op.inputs[0].Body.n.Payload.(loftrecord.Payload)
-		_, secondLoft := op.inputs[1].Body.n.Payload.(loftrecord.Payload)
-		_, firstPrism := op.inputs[0].Body.n.Payload.(prismrecord.Payload)
-		_, secondPrism := op.inputs[1].Body.n.Payload.(prismrecord.Payload)
+		_, firstLoft := op.inputs[0].Body.n.ReadPayload().(loftrecord.Payload)
+		_, secondLoft := op.inputs[1].Body.n.ReadPayload().(loftrecord.Payload)
+		_, firstPrism := op.inputs[0].Body.n.ReadPayload().(prismrecord.Payload)
+		_, secondPrism := op.inputs[1].Body.n.ReadPayload().(prismrecord.Payload)
 		isUnion = firstLoft && secondPrism || secondLoft && firstPrism
 	}
 	if !isUnion {
@@ -157,16 +157,16 @@ func withJoinedLoftSource(ctx context.Context, d *Document, tool *Body) context.
 	if !source.authenticated(tool) {
 		return ctx
 	}
-	kind, inputs, ok := boolchain.Expandable(source, &tool.n)
+	kind, inputs, ok := boolchain.Expandable(source, bodyNode(tool))
 	if !ok || kind != meshbool.OpUnion || len(inputs) != 2 {
 		return ctx
 	}
 	for i := range 2 {
-		if _, ok := inputs[i].Payload.(loftrecord.Payload); !ok {
+		if _, ok := inputs[i].ReadPayload().(loftrecord.Payload); !ok {
 			continue
 		}
-		if _, ok := inputs[1-i].Payload.(prismrecord.Payload); ok {
-			return booleaneval.WithLoftUnionSource(ctx, &tool.n, inputs[i], inputs[1-i])
+		if _, ok := inputs[1-i].ReadPayload().(prismrecord.Payload); ok {
+			return booleaneval.WithLoftUnionSource(ctx, bodyNode(tool), inputs[i], inputs[1-i])
 		}
 	}
 	return ctx
@@ -184,14 +184,14 @@ func loftContinuationSnapshot(h *OperationHistory, target, tool *Body) (loftCont
 	if !source.authenticated(target) || !source.authenticated(tool) {
 		return loftContinuationAncestry{}, false
 	}
-	kind, inputs, ok := boolchain.Expandable(source, &target.n)
+	kind, inputs, ok := boolchain.Expandable(source, bodyNode(target))
 	if !ok || kind != meshbool.OpCut || len(inputs) != 2 {
 		return loftContinuationAncestry{}, false
 	}
-	if _, ok := inputs[1].Payload.(loftrecord.Payload); !ok {
+	if _, ok := inputs[1].ReadPayload().(loftrecord.Payload); !ok {
 		return loftContinuationAncestry{}, false
 	}
-	if _, ok := tool.n.Payload.(prismrecord.Payload); !ok {
+	if _, ok := bodyNode(tool).ReadPayload().(prismrecord.Payload); !ok {
 		return loftContinuationAncestry{}, false
 	}
 	return loftContinuationAncestry{stock: bodyHandle(inputs[0]), loft: bodyHandle(inputs[1]), prior: h.producers[target]}, true
@@ -204,10 +204,10 @@ func loftCutContinuation(ctx context.Context, d *Document, target, tool *Body, c
 	if _, suppressed := ctx.Value(operationHistorySuppressedKey{}).(*operationHistoryCapture); suppressed {
 		return nil, empty, false, nil
 	}
-	if _, ok := target.n.Payload.(facetedrecord.Payload); !ok {
+	if _, ok := bodyNode(target).ReadPayload().(facetedrecord.Payload); !ok {
 		return nil, empty, false, nil
 	}
-	if _, ok := tool.n.Payload.(prismrecord.Payload); !ok {
+	if _, ok := bodyNode(tool).ReadPayload().(prismrecord.Payload); !ok {
 		return nil, empty, false, nil
 	}
 	ancestry, ok := loftContinuationSnapshot(d.historyAt(ctx), target, tool)
@@ -223,7 +223,7 @@ func loftCutContinuation(ctx context.Context, d *Document, target, tool *Body, c
 		return nil, empty, false, err
 	}
 	n, ok, err := booleandispatch.ContinueLoftCut(evalCtx, envOf(documentNode(d), base),
-		&ancestry.stock.n, &ancestry.loft.n, &tool.n, booleanHooks(cfg), regroupSurfaces)
+		bodyNode(ancestry.stock), bodyNode(ancestry.loft), bodyNode(tool), booleanHooks(cfg), regroupSurfaces)
 	if err != nil || !ok {
 		return nil, empty, false, err
 	}
@@ -316,7 +316,7 @@ func (s pairedHistorySource) BooleanProducer(body *topo.Body) (meshbool.Operatio
 			!s.authenticated(input.Body) || !slices.Contains(s.h.consumers[input.Body], op) {
 			return 0, nil, false
 		}
-		inputs = append(inputs, &input.Body.n)
+		inputs = append(inputs, bodyNode(input.Body))
 	}
 	return kind, inputs, true
 }
@@ -386,12 +386,12 @@ func pairedCutContinuation(ctx context.Context, d *Document, target, tool *Body,
 		}
 		return n, ctx.Err()
 	}
-	sources := [2]*topo.Body{&ancestry.sources[0].n, &ancestry.sources[1].n}
+	sources := [2]*topo.Body{bodyNode(ancestry.sources[0]), bodyNode(ancestry.sources[1])}
 	var secondTool *topo.Body
 	if ancestry.firstTool != nil {
-		secondTool = &tool.n
+		secondTool = bodyNode(tool)
 	}
-	n, err := booleandispatch.RunPairedCutPlan(ctx, sources, &firstTool.n, secondTool, run)
+	n, err := booleandispatch.RunPairedCutPlan(ctx, sources, bodyNode(firstTool), secondTool, run)
 	if err != nil {
 		return pairedCutFailure(ctx, err)
 	}
@@ -399,7 +399,7 @@ func pairedCutContinuation(ctx context.Context, d *Document, target, tool *Body,
 		return nil, 0, empty, false, ErrBooleanFailed
 	}
 	body := bodyHandle(n)
-	chord, _, err := booloperand.PairChord(ctx, &target.n, &tool.n)
+	chord, _, err := booloperand.PairChord(ctx, bodyNode(target), bodyNode(tool))
 	if err != nil {
 		return pairedCutFailure(ctx, err)
 	}
@@ -453,7 +453,7 @@ func regroupBoolean(ctx context.Context, d *Document, op meshbool.OperationKind,
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
 		source = foldHistoryProducers{journal}
 	}
-	chain, ok := boolchain.Flatten(op, &a.n, &b.n, source)
+	chain, ok := boolchain.Flatten(op, bodyNode(a), bodyNode(b), source)
 	if !ok {
 		return nil, 0, false, nil
 	}
@@ -479,10 +479,10 @@ func regroupCommonStockUnion(ctx context.Context, d *Document, a, b *Body, cfg b
 		unionFoldJournalOf(ctx, d) != nil {
 		return nil, 0, false, nil
 	}
-	if _, ok := a.n.Payload.(facetedrecord.Payload); !ok {
+	if _, ok := bodyNode(a).ReadPayload().(facetedrecord.Payload); !ok {
 		return nil, 0, false, nil
 	}
-	if _, ok := b.n.Payload.(facetedrecord.Payload); !ok {
+	if _, ok := bodyNode(b).ReadPayload().(facetedrecord.Payload); !ok {
 		return nil, 0, false, nil
 	}
 	base := d.producerAt(ctx)
@@ -494,7 +494,7 @@ func regroupCommonStockUnion(ctx context.Context, d *Document, a, b *Body, cfg b
 		a, b = b, a
 	}
 	src := pairedHistorySource{h: h}
-	stock, masks, ok := boolchain.CommonStock(src, &a.n, &b.n)
+	stock, masks, ok := boolchain.CommonStock(src, bodyNode(a), bodyNode(b))
 	if !ok {
 		return nil, 0, false, nil
 	}
@@ -527,9 +527,9 @@ func rimSplitRebuild(ctx context.Context, d *Document, op meshbool.OperationKind
 	if !ok {
 		return nil, 0, false, nil
 	}
-	coarse := &a.n
+	coarse := bodyNode(a)
 	if operand == 1 {
-		coarse = &b.n
+		coarse = bodyNode(b)
 	}
 	var src boolchain.Source = historyProducers{d}
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
@@ -542,7 +542,7 @@ func rimSplitRebuild(ctx context.Context, d *Document, op meshbool.OperationKind
 	if err != nil {
 		return nil, 0, false, err
 	}
-	n, span, ok, err := booleandispatch.RebuildUnionSplit(ectx, &a.n, &b.n, src,
+	n, span, ok, err := booleandispatch.RebuildUnionSplit(ectx, bodyNode(a), bodyNode(b), src,
 		envOf(documentNode(d), d.producerAt(ctx)), booleanHooks(cfg), regroupSurfaces)
 	if err != nil || !ok {
 		return nil, 0, false, err
@@ -610,7 +610,7 @@ func booleanHistoryOperation(op *Operation) (meshbool.OperationKind, []*topo.Bod
 	var in []*topo.Body
 	for _, input := range op.inputs {
 		if input.Use == InputConsumed {
-			in = append(in, &input.Body.n)
+			in = append(in, bodyNode(input.Body))
 		}
 	}
 	if kind == meshbool.OpCut {
@@ -646,7 +646,7 @@ func (h historyProducers) SameSetProducer(n *topo.Body) (*topo.Body, bool) {
 	if in.Body == nil || in.Use != InputConsumed || in.Role != operationRoleSource || in.Body.n.Doc != n.Doc {
 		return nil, false
 	}
-	return &in.Body.n, true
+	return bodyNode(in.Body), true
 }
 
 // ExactShiftProducer reports the source of n and the exact world translation
@@ -669,13 +669,13 @@ func (h historyProducers) ExactShiftProducer(n *topo.Body) (*topo.Body, [3]*big.
 		len(n.OperationWarnings) != 0 || n.PrivateShift != nil {
 		return nil, [3]*big.Rat{}, false
 	}
-	payload, ok := n.Payload.(facetedrecord.Payload)
+	payload, ok := n.ReadPayload().(facetedrecord.Payload)
 	if !ok {
 		return nil, [3]*big.Rat{}, false
 	}
 	lineage := payload.CopyLineage
 	if lineage == nil || !lineage.Direct || lineage.Exact == nil || !lineage.Exact.IsTranslation() ||
-		lineage.Source != &in.Body.n || lineage.SourceProducer != lineage.Source.Origin.Producer {
+		lineage.Source != bodyNode(in.Body) || lineage.SourceProducer != lineage.Source.Origin.Producer {
 		return nil, [3]*big.Rat{}, false
 	}
 	return lineage.Source, lineage.Exact.Translation(), true

@@ -95,7 +95,7 @@ func (s SweptBox) Box() Box {
 // sweeps that certify clearance by a box gap all read it. It reports false
 // when b's bounds or the path's travel bound are not finite.
 func sweptBoxOf(b *Body, p affinePairPath) (SweptBox, bool) {
-	bounds, ok := sweeppath.NodeSweptBounds(&b.n, p)
+	bounds, ok := sweeppath.NodeSweptBounds(bodyNode(b), p)
 	if !ok {
 		return SweptBox{}, false
 	}

@@ -78,7 +78,7 @@ func alignedNativeRim(ctx context.Context, d *Document, b *Body, e *topo.Edge, s
 	if pad != a.wallSource.Body || a.capSource.Translation != (r3.Vec{}) || a.wallSource.Translation != (r3.Vec{}) {
 		return none, false, nil
 	}
-	p, ok := pad.Payload.(prismrecord.Payload)
+	p, ok := pad.ReadPayload().(prismrecord.Payload)
 	if !ok || p.SurfaceResult || p.Xform != r3.Identity() || p.SectionDelta != 0 || p.Frame.U() != (r3.Vec{X: 1}) || p.Frame.V() != (r3.Vec{Z: 1}) || len(p.Profile.Holes) != 0 || len(p.Profile.Outer.Segments) != 1 {
 		return none, false, nil
 	}
@@ -139,7 +139,7 @@ func alignedNativeRim(ctx context.Context, d *Document, b *Body, e *topo.Edge, s
 // wall can therefore meet this annulus. Their strict witnesses fix material
 // orientation on the two connected regions inside and outside the cylinder.
 func (a nativeAnnulus) cover(ctx context.Context, r rimFaceReader, b *Body) (*topo.Body, map[*topo.Face]*topo.Face, bool, error) {
-	p, ok := b.n.Payload.(facetedrecord.Payload)
+	p, ok := bodyNode(b).ReadPayload().(facetedrecord.Payload)
 	if !ok || !b.n.Solid || p.Xform != r3.Identity() || !p.BooleanSimilaritySource || len(p.Tris) > 65536 || len(p.Tris) != len(p.FaceOf) || len(p.VertexBound) != len(p.Verts) {
 		return nil, nil, false, nil
 	}
@@ -240,7 +240,7 @@ func (a nativeAnnulus) cover(ctx context.Context, r rimFaceReader, b *Body) (*to
 		if src.Translation != (r3.Vec{}) || cheek != nil && src.Body != cheek {
 			return nil, nil, false, nil
 		}
-		pp, ok := src.Body.Payload.(prismrecord.Payload)
+		pp, ok := src.Body.ReadPayload().(prismrecord.Payload)
 		if !ok || pp.Xform != r3.Identity() || pp.Frame.N() != (r3.Vec{Y: -1}) || pp.SectionDelta != 0 {
 			return nil, nil, false, nil
 		}

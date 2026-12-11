@@ -35,7 +35,7 @@ func (s *circleSourceSnapshot) liftRoundBound(ctx context.Context, d *Document, 
 	if err := budget.SpendWork(ctx, 4096); err != nil {
 		return 0, err
 	}
-	p, ok := s.root.n.Payload.(prismrecord.Payload)
+	p, ok := bodyNode(s.root).ReadPayload().(prismrecord.Payload)
 	if !ok || len(p.Profile.Outer.Segments) != 1 || p.Walks == nil || len(p.Walks.Outer) != 1 {
 		return 0, errCirclePlacementReplay
 	}
@@ -170,7 +170,7 @@ func (s *circleSourceSnapshot) revalidate(ctx context.Context, d *Document, budg
 	if err != nil {
 		return err
 	}
-	if s.base.n.Payload == nil || !sameCircleTransform(s.base.n.Payload.Transform(), r3.Identity()) {
+	if bodyNode(s.base).ReadPayload() == nil || !sameCircleTransform(bodyNode(s.base).ReadPayload().Transform(), r3.Identity()) {
 		return errCirclePlacementReplay
 	}
 	return nil

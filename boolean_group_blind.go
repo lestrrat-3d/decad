@@ -37,7 +37,7 @@ func groupBlindCutBodyWithBudget(ctx context.Context, target, tool *Body, ref pr
 		target.n.Owner != target || target.n.Origin.Role != provenance.RoleBody || len(target.n.OperationWarnings) != 0 {
 		return nil, false, nil
 	}
-	host, ok := target.n.Payload.(prismrecord.Payload)
+	host, ok := bodyNode(target).ReadPayload().(prismrecord.Payload)
 	if !ok {
 		return nil, false, nil
 	}
@@ -45,7 +45,7 @@ func groupBlindCutBodyWithBudget(ctx context.Context, target, tool *Body, ref pr
 	if err != nil || !direct {
 		return miss(err)
 	}
-	group, ok := tool.n.Payload.(stackedrecord.Payload)
+	group, ok := bodyNode(tool).ReadPayload().(stackedrecord.Payload)
 	if !ok || !group.IsGroup() {
 		return nil, false, nil
 	}
@@ -120,7 +120,7 @@ func groupBlindCutBodyWithBudget(ctx context.Context, target, tool *Body, ref pr
 		}
 	}
 	node, events, built, err := stackedrecord.ReplayBlindGroupBuildWithSource(ctx, envOf(target.n.Doc, ref),
-		payload, &target.n, group, cert, budget)
+		payload, bodyNode(target), group, cert, budget)
 	if err != nil || !built {
 		return miss(err)
 	}
@@ -136,10 +136,10 @@ func groupBlindCutBodyWithBudget(ctx context.Context, target, tool *Body, ref pr
 		if input == nil {
 			return nil, false, nil
 		}
-		leaves[i] = &input.n
+		leaves[i] = bodyNode(input)
 	}
 	ledgerInput := prismboolean.BlindFaceLedgerInput{
-		Output: node, Target: &target.n, Group: &tool.n,
+		Output: node, Target: bodyNode(target), Group: bodyNode(tool),
 		Leaves: leaves, Owners: source.Owners, GroupCaps: source.GroupCaps,
 		LeafCaps: source.LeafCaps, Scene: cert, Events: events,
 	}
@@ -155,7 +155,7 @@ func groupBlindCutBodyWithBudget(ctx context.Context, target, tool *Body, ref pr
 		return miss(err)
 	}
 	witness := ledger.PublishedWitness()
-	bound, err = witness.Recheck(ctx, node, &target.n, &tool.n, leaves, budget)
+	bound, err = witness.Recheck(ctx, node, bodyNode(target), bodyNode(tool), leaves, budget)
 	if err != nil || !bound {
 		return miss(err)
 	}
@@ -263,7 +263,7 @@ func commitBlindGroupCut(ctx context.Context, d *Document, target, tool, result 
 	if targetCount != 1 || toolCount != 1 {
 		return ErrRetiredBody
 	}
-	live = append(live, &result.n)
+	live = append(live, bodyIdentityNode(result))
 	operations := make([]*Operation, len(d.operations)+1)
 	copy(operations, d.operations)
 	operations[len(d.operations)] = operation

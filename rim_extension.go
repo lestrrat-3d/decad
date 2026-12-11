@@ -17,7 +17,7 @@ func extendStraightRim(ctx context.Context, d *Document, b *Body, e *topo.Edge, 
 		return none, false, nil
 	}
 	m := proofbound.NewStrictReplayBudget()
-	c, ok, err := rimextension.Identify(ctx, &b.n, e, m)
+	c, ok, err := rimextension.Identify(ctx, bodyNode(b), e, m)
 	if !ok || err != nil {
 		return none, false, err
 	}
@@ -26,7 +26,7 @@ func extendStraightRim(ctx context.Context, d *Document, b *Body, e *topo.Edge, 
 		return none, false, err
 	}
 	r := rimFaceReader{pairedHistorySource{h}, m, map[*topo.Body][]*topo.Face{}}
-	a := rimextension.Admission{Stock: &b.n, Section: c.Section, Setback: setback, Allowed: c.Allowed}
+	a := rimextension.Admission{Stock: bodyNode(b), Section: c.Section, Setback: setback, Allowed: c.Allowed}
 	for _, pair := range []struct {
 		final *topo.Face
 		bound *rimextension.BoundFace
@@ -60,7 +60,7 @@ func extendStraightRim(ctx context.Context, d *Document, b *Body, e *topo.Edge, 
 
 func publishPreparedRim(ctx context.Context, env topo.Env, b *Body, result rimextension.Prepared, m *proofbound.ReplayBudget) (brepmodify.Result, bool, error) {
 	var none brepmodify.Result
-	old, ok := b.n.Payload.(facetedrecord.Payload)
+	old, ok := bodyNode(b).ReadPayload().(facetedrecord.Payload)
 	if !ok {
 		return none, false, nil
 	}
@@ -82,7 +82,7 @@ func extendTransverseRim(ctx context.Context, d *Document, b *Body, e *topo.Edge
 		return none, false, nil
 	}
 	m := proofbound.NewStrictReplayBudget()
-	c, ok, err := rimextension.IdentifyTransverse(ctx, &b.n, e, m)
+	c, ok, err := rimextension.IdentifyTransverse(ctx, bodyNode(b), e, m)
 	if !ok || err != nil {
 		return none, false, err
 	}
@@ -91,7 +91,7 @@ func extendTransverseRim(ctx context.Context, d *Document, b *Body, e *topo.Edge
 		return none, false, err
 	}
 	r := rimFaceReader{pairedHistorySource{h}, m, map[*topo.Body][]*topo.Face{}}
-	a := rimextension.Admission{Stock: &b.n, Section: c.Section, Setback: setback, Allowed: c.Allowed}
+	a := rimextension.Admission{Stock: bodyNode(b), Section: c.Section, Setback: setback, Allowed: c.Allowed}
 	for _, p := range []struct {
 		f *topo.Face
 		v *rimextension.BoundFace

@@ -162,7 +162,7 @@ func loftFaces(ctx context.Context, sections []*Face, cfg loftFacesConfig) (*Bod
 	var limit *facetedrecord.PointConeLimit
 	if cfg.tangent != nil {
 		var ok bool
-		limit, ok = revolveplan.PointConeSource(&cfg.tangent.cone.n)
+		limit, ok = revolveplan.PointConeSource(bodyNode(cfg.tangent.cone))
 		if !ok || !limit.Axis.Canonical() {
 			return nil, fmt.Errorf("%w: LoftFacesToCone needs an unplaced full straight-meridian cone about X",
 				ErrUnsupported)
