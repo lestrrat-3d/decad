@@ -46,10 +46,11 @@ import (
 // applied to each control point — no conversion, no rounding.
 func SpanDirectionalValues(span BezierSpan, gu, gv *big.Rat) []*big.Rat {
 	out := make([]*big.Rat, len(span))
+	var vComponent big.Rat
 	for i, p := range span {
-		v := new(big.Rat).Mul(gu, p.U)
-		v.Add(v, new(big.Rat).Mul(gv, p.V))
-		out[i] = v
+		uComponent := proofarith.MulRat(new(big.Rat), gu, p.U)
+		proofarith.MulRat(&vComponent, gv, p.V)
+		out[i] = proofarith.AddRat(uComponent, uComponent, &vComponent)
 	}
 	return out
 }
