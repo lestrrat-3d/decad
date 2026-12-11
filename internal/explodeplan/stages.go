@@ -143,8 +143,9 @@ type Result struct {
 
 // Outcome is what Run returns.
 type Outcome struct {
-	Parts  []Result
-	Spread SpreadOutcome // zero when Input.Spread is nil
+	Parts    []Result
+	Overlaps [][2]int
+	Spread   SpreadOutcome // zero when Input.Spread is nil
 }
 
 // stuckAt is the distance past which a clearing is given up (S5).
@@ -188,8 +189,8 @@ func Run(ctx context.Context, in Input) (Outcome, error) {
 	if in.Spread != nil {
 		out = r.spread()
 	}
-	r.finish()
-	return Outcome{Parts: r.res, Spread: out}, nil
+	overlaps := r.finish()
+	return Outcome{Parts: r.res, Overlaps: overlaps, Spread: out}, nil
 }
 
 type runner struct {
@@ -204,7 +205,13 @@ type runner struct {
 }
 
 // setOffset moves part m to offset v.
-func (r *runner) setOffset(m int, v r3.Vec) { r.offsets[m] = v }
+func (r *runner) setOffset(m int, v r3.Vec) {
+	changed := r.offsets[m] != v
+	r.offsets[m] = v
+	if tracker, ok := r.in.Blocker.(interface{ OffsetChanged(int) }); ok && changed {
+		tracker.OffsetChanged(m)
+	}
+}
 
 func (r *runner) gapOf(si, m int) float64 {
 	if g := r.in.PartGap[m]; !math.IsNaN(g) {
@@ -707,7 +714,7 @@ func (r *runner) moveTogether(ctx context.Context, si int, ms []int) error {
 }
 
 // finish scales the offsets, then reads each part's clearance and short flag (S8, S9).
-func (r *runner) finish() {
+func (r *runner) finish() [][2]int {
 	n := len(r.in.Boxes)
 	for i := range r.res {
 		r.res[i].Offset = r.offsets[i].Scale(r.in.Scale)
@@ -718,14 +725,19 @@ func (r *runner) finish() {
 	for i := range final {
 		final[i] = shift(r.in.Boxes[i], r.res[i].Offset)
 	}
+	index := NewBoxIndex(final)
 	for i := range final {
-		best, bestJ := math.Inf(1), -1
-		for j := range final {
-			if j == i || slices.Contains(r.partners[i], j) {
-				continue
-			}
-			if d := BoxDistance(final[i], final[j]); d < best {
-				best, bestJ = d, j
+		skip := func(j int) bool { return i == j || slices.Contains(r.partners[i], j) }
+		bestJ, best := -1, math.Inf(1)
+		if index != nil {
+			bestJ, best = index.Nearest(final[i], skip)
+		} else {
+			for j := range final {
+				if !skip(j) {
+					if d := BoxDistance(final[i], final[j]); d < best {
+						best, bestJ = d, j
+					}
+				}
 			}
 		}
 		if bestJ < 0 {
@@ -739,6 +751,29 @@ func (r *runner) finish() {
 			r.res[i].Short = true
 		}
 	}
+	var overlaps [][2]int
+	var hits []int
+	for i := range final {
+		if index == nil {
+			for j := i + 1; j < n; j++ {
+				if Meet(final[i], final[j]) {
+					overlaps = append(overlaps, [2]int{i, j})
+				}
+			}
+			continue
+		}
+		hits = hits[:0]
+		index.VisitOverlaps(final[i], func(j int) {
+			if j > i {
+				hits = append(hits, j)
+			}
+		})
+		slices.Sort(hits)
+		for _, j := range hits {
+			overlaps = append(overlaps, [2]int{i, j})
+		}
+	}
+	return overlaps
 }
 
 // BoxDistance is the distance between two boxes, zero when they meet.
