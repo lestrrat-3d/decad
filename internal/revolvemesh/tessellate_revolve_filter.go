@@ -88,6 +88,10 @@ func RevIvDot(a, b RevIvVec) RevIv {
 // projection, and under the race detector each call costs more than its
 // arithmetic. When any product is NaN it makes the calls themselves.
 func revIvPointDot(p r3.Vec, g RevIvVec) RevIv {
+	return revIvPointDotRef(&p, &g)
+}
+
+func revIvPointDotRef(p *r3.Vec, g *RevIvVec) RevIv {
 	x0, x1 := float64(p.X*g[0].Lo), float64(p.X*g[0].Hi)
 	y0, y1 := float64(p.Y*g[1].Lo), float64(p.Y*g[1].Hi)
 	z0, z1 := float64(p.Z*g[2].Lo), float64(p.Z*g[2].Hi)
@@ -187,13 +191,13 @@ func revolveSeparatedFloat(a, b *RevolveAuditTri, delta float64) bool {
 		switch gi {
 		case 0:
 			aLo, aHi = a.FnProj[0], a.FnProj[1]
-			bLo, bHi = RevIvProject(b.Fp, g)
+			bLo, bHi = revIvProject(&b.Fp, &g)
 		case 1:
-			aLo, aHi = RevIvProject(a.Fp, g)
+			aLo, aHi = revIvProject(&a.Fp, &g)
 			bLo, bHi = b.FnProj[0], b.FnProj[1]
 		default:
-			aLo, aHi = RevIvProject(a.Fp, g)
-			bLo, bHi = RevIvProject(b.Fp, g)
+			aLo, aHi = revIvProject(&a.Fp, &g)
+			bLo, bHi = revIvProject(&b.Fp, &g)
 		}
 		gap := math.Max(RevDown(bLo-aHi), RevDown(aLo-bHi))
 		if !proofbound.IsNonFinite(gap) && gap > cheap {
@@ -207,9 +211,13 @@ func revolveSeparatedFloat(a, b *RevolveAuditTri, delta float64) bool {
 // greatest exact projection of a triangle's corners onto g. Every end it folds
 // is finite, so the builtin min and max give math.Min's and math.Max's bits.
 func RevIvProject(p [3]r3.Vec, g RevIvVec) (float64, float64) {
+	return revIvProject(&p, &g)
+}
+
+func revIvProject(p *[3]r3.Vec, g *RevIvVec) (float64, float64) {
 	lo, hi := math.Inf(1), math.Inf(-1)
-	for _, q := range p {
-		d := revIvPointDot(q, g)
+	for i := range p {
+		d := revIvPointDotRef(&p[i], g)
 		if !d.Finite() {
 			return math.NaN(), math.NaN()
 		}
