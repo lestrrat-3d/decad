@@ -72,27 +72,9 @@ func RpIntegral01(p polynomial.RatPoly) *big.Rat {
 // monomial form of the same polynomial. Its coefficient of tᵏ is
 // C(n,k)·Δᵏb₀, where Δ is the forward difference on the control values.
 // This is the binomial expansion of Σ bᵢ·C(n,i)·tⁱ·(1−t)ⁿ⁻ⁱ; the difference
-// table computes all coefficients with quadratic rather than cubic rational
-// work. The record's existing conservative integration charge is unchanged.
+// table works over a shared integer denominator for the control values.
 func RpFromBernstein(values []*big.Rat) polynomial.RatPoly {
-	degree := len(values) - 1
-	if degree < 0 {
-		return nil
-	}
-	differences := append([]*big.Rat(nil), values...)
-	out := make(polynomial.RatPoly, len(values))
-	choose := big.NewRat(1, 1)
-	for k := range out {
-		out[k] = new(big.Rat).Mul(choose, differences[0])
-		for i := range len(differences) - 1 {
-			differences[i] = new(big.Rat).Sub(differences[i+1], differences[i])
-		}
-		differences = differences[:len(differences)-1]
-		if k < degree {
-			choose.Mul(choose, big.NewRat(int64(degree-k), int64(k+1)))
-		}
-	}
-	return polynomial.RpTrim(out)
+	return polynomial.BernsteinToMonomial(values)
 }
 
 // BinomialRat is C(n, k) as an exact rational. n is a Bézier degree, so it is
