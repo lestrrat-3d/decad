@@ -99,7 +99,9 @@ func (m *Mesh) pointQueryData() *pointquery.PreparedMesh {
 // itself first. It stays in root because §8 reads the document's producer
 // records through historyProducers, which only root holds.
 func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (pointquery.Location, bool, error) {
-	switch b.n.Payload.(type) {
+	node := bodyNode(b)
+	payload := node.ReadPayload()
+	switch payload.(type) {
 	case prismPayload, stackedPrismPayload, brepPayload, revolvePayload, facetedPayload:
 	default:
 		return pointquery.Undecided, false, nil
@@ -111,10 +113,10 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 	if chord == 0 {
 		return pointquery.Undecided, false, fmt.Errorf(`%w: a zero chord tolerance admits no chord`, ErrDegenerate)
 	}
-	if _, faceted := b.n.Payload.(facetedPayload); faceted {
-		return pointquery.LocateBoolean(ctx, p, &b.n, historyProducers{documentHandle(b.n.Doc)})
+	if _, faceted := payload.(facetedPayload); faceted {
+		return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
 	}
-	return pointquery.LocateRecord(ctx, p, b.n.Payload)
+	return pointquery.LocateRecord(ctx, p, payload)
 }
 
 // DistanceToPoint measures the minimum distance in millimetres from p to this

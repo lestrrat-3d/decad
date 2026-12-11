@@ -365,7 +365,7 @@ func shell(ctx context.Context, b *Body, sel FaceSelector, t units.Value, o modi
 	if out, ok, err := shellOrthogonal(ctx, d, b, call); ok || err != nil {
 		return out, err
 	}
-	node, err := brepmodify.Shell(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), &b.n, call)
+	node, err := brepmodify.Shell(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), bodyNode(b), call)
 	if err != nil {
 		return nil, err
 	}

@@ -79,10 +79,10 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	fp, ok := b.n.Payload.(facetedPayload)
+	fp, ok := bodyNode(b).ReadPayload().(facetedPayload)
 	if !ok {
 		var err error
-		switch source := b.n.Payload.(type) {
+		switch source := bodyNode(b).ReadPayload().(type) {
 		case prismPayload:
 			fp, err = prismScaleSource(ctx, b, source, s)
 		case revolvePayload:
@@ -98,7 +98,7 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 			return nil, err
 		}
 	}
-	next, repair, err := facetedrecord.ScaleImageWithSummary(ctx, &b.n, fp, anchor, s)
+	next, repair, err := facetedrecord.ScaleImageWithSummary(ctx, bodyNode(b), fp, anchor, s)
 	if err != nil {
 		return nil, err
 	}

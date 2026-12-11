@@ -108,6 +108,7 @@ func (b *Body) digestMemo(ctx context.Context) (*bodyDigestMemo, error) {
 	if ctx == nil {
 		return nil, fmt.Errorf("%w: a nil context", ErrDegenerate)
 	}
+	bodyNode(b)
 	if m := b.digest.Load(); m != nil {
 		return m, nil
 	}
@@ -158,7 +159,7 @@ func appendErrText(out []byte, err error) []byte {
 // (the Owner fields) are left out by the encoder's owner rule.
 // TestDigestTypeCoverage fails on any other synchronization field in the graph.
 var digestSkipFields = map[reflect.Type][]string{
-	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii"},
+	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii", "GeometryPending"},
 	reflect.TypeFor[Body]():      {"pairReports", "digest"},
 	// step names the build step that committed the operation, which is not part of what the body is.
 	reflect.TypeFor[Operation](): {"step"},
@@ -221,6 +222,7 @@ func bodyDigestSideTables(p reflect.Value) []reflect.Value {
 		return nil
 	}
 	h := (*Body)(p.UnsafePointer()) // p may come from an unexported field, so Interface would panic
+	bodyNode(h)
 	d := documentHandle(h.n.Doc)
 	if d == nil {
 		return nil

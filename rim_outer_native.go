@@ -14,7 +14,7 @@ import (
 // the sole centered arc. The native construction seal authenticates its face.
 func (r rimFaceReader) bindAdjacentRound(ctx context.Context, a *rimextension.OuterAdmission) (bool, error) {
 	native := a.Side.Body
-	pp, yes := native.Payload.(prismrecord.Payload)
+	pp, yes := native.ReadPayload().(prismrecord.Payload)
 	if !yes || len(pp.Profile.Outer.Segments) > 64 {
 		return false, nil
 	}

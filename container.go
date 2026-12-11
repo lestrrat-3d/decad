@@ -253,7 +253,7 @@ func (d *Document) ContainerOf(b *Body) (*Container, error) {
 	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
-	return d.bodyContainerLocked(bodyNode(b)), nil
+	return d.bodyContainerLocked(bodyIdentityNode(b)), nil
 }
 
 // ContainerOfSketch returns the container holding s: the root until AddSketch.
@@ -281,7 +281,7 @@ func (c *Container) AddBody(b *Body) error {
 	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
-	d.placeLocked(bodyNode(b), c)
+	d.placeLocked(bodyIdentityNode(b), c)
 	return nil
 }
 
@@ -347,7 +347,7 @@ func extentBodies(e Extent) []*Body {
 func (d *Document) bodyContainer(b *Body) *Container {
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
-	return d.bodyContainerLocked(bodyNode(b))
+	return d.bodyContainerLocked(bodyIdentityNode(b))
 }
 
 // faceBodies returns the bodies the faces belong to, in order.
@@ -400,7 +400,7 @@ func (d *Document) requireSameContainer(bodies []*Body, sketches ...*sketch.Sket
 		if b == nil || b.n.Doc != documentNode(d) {
 			continue
 		}
-		if err := check(d.bodyContainerLocked(bodyNode(b))); err != nil {
+		if err := check(d.bodyContainerLocked(bodyIdentityNode(b))); err != nil {
 			return err
 		}
 	}

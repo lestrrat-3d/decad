@@ -318,7 +318,7 @@ type booleanConfig struct{ matchingFaces bool }
 // restates, which arms the local gate. It stays in the root because it
 // returns a root *Mesh built by the root's tessellateContext.
 func tessellateBooleanOperand(ctx context.Context, b *Body, tolMM float64) (*Mesh, bool, error) {
-	floor, restating := booloperand.HeldFloor(&b.n)
+	floor, restating := booloperand.HeldFloor(bodyNode(b))
 	m, err := tessellateContext(ctx, b, units.Millimeters(max(tolMM, floor)), VerifyAll)
 	return m, restating, err
 }
@@ -408,6 +408,8 @@ type booleanBuild struct {
 // the operation does.
 func buildBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a, b *Body,
 	cfg booleanConfig) (booleanBuild, error) {
+	bodyNode(a)
+	bodyNode(b)
 	if op == meshbool.OpCut && !cfg.matchingFaces {
 		ctx = withJoinedLoftSource(ctx, d, b)
 	}
@@ -449,7 +451,7 @@ func buildBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a
 	var loftSource loftContinuationAncestry
 	loftUsed := false
 	if op == meshbool.OpCut && !cfg.matchingFaces &&
-		(errors.Is(err, ErrUnsupported) || err == nil && body != nil && !boolchain.WarningsMoveNoGeometry(&body.n)) {
+		(errors.Is(err, ErrUnsupported) || err == nil && body != nil && !boolchain.WarningsMoveNoGeometry(bodyNode(body))) {
 		candidate, source, ok, continuationErr := loftCutContinuation(ctx, d, a, b, cfg)
 		if continuationErr != nil {
 			return booleanBuild{}, continuationErr
@@ -578,7 +580,7 @@ func operationKindForBoolean(op meshbool.OperationKind) OperationKind {
 // containedCutQuantities unwraps private Body.n fields for massdispatch's
 // quantity capture and maps its derivation failures to public BooleanError.
 func containedCutQuantities(ctx context.Context, result, target, tool *Body) error {
-	err := massdispatch.CaptureContainedCutQuantities(ctx, &result.n, &target.n, &tool.n)
+	err := massdispatch.CaptureContainedCutQuantities(ctx, bodyNode(result), bodyNode(target), bodyNode(tool))
 	if evidence, ok := errors.AsType[*massdispatch.ContainedCutEvidenceError](err); ok {
 		return newBooleanError(meshbool.OpCut, BooleanEvaluatorFailure, ErrBooleanFailed, evidence.Unwrap())
 	}
@@ -624,7 +626,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	var ceiling bool
 	hooks := booleanHooks(cfg)
 	hooks.Mesher = pairMeshes{ceiling: &ceiling}
-	result, err := bodyResult(booleandispatch.Body(ctx, op, envOf(documentNode(d), ref), &a.n, &b.n, hooks))
+	result, err := bodyResult(booleandispatch.Body(ctx, op, envOf(documentNode(d), ref), bodyNode(a), bodyNode(b), hooks))
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
@@ -640,7 +642,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	first := err
 	for rung := 1; rung <= booloperand.MaxOperandCoarsenings; rung++ {
 		hooks.Mesher = pairMeshes{rung: rung}
-		result, err = bodyResult(booleandispatch.Body(ctx, op, envOf(documentNode(d), ref), &a.n, &b.n, hooks))
+		result, err = bodyResult(booleandispatch.Body(ctx, op, envOf(documentNode(d), ref), bodyNode(a), bodyNode(b), hooks))
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
 		}

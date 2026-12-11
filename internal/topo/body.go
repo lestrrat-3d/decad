@@ -17,6 +17,10 @@ import (
 type Body struct {
 	prismConstructionState uint8
 	hasPlacedSlabs         bool
+
+	// GeometryPending marks a placement whose topology and payload have yet to
+	// be realized. Geometry readers must receive a completed node.
+	GeometryPending bool
 	// Solid reports whether the body is a valid solid, a decided answer
 	// (agent-docs/api-design.md core §6).
 	Solid bool
@@ -90,6 +94,20 @@ type Body struct {
 	// build.
 	Payload Payload
 }
+
+// RequireGeometry checks that a node can cross into a geometry reader.
+func (b *Body) RequireGeometry() *Body {
+	if b != nil && b.GeometryPending {
+		panic("decad: unrealized body reached a geometry reader")
+	}
+	return b
+}
+
+// ReadPayload returns the evaluator record after checking that the shape is ready.
+func (b *Body) ReadPayload() Payload { return b.RequireGeometry().Payload }
+
+// ReadLumps returns the topology after checking that the shape is ready.
+func (b *Body) ReadLumps() []*Lump { return b.RequireGeometry().Lumps }
 
 // BodyKind is the root BodyKind's node form, with the same constant values:
 // whether the body's boundary encloses a material region.

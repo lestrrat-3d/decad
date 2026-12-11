@@ -29,7 +29,7 @@ func rectangularSourceCut(ctx context.Context, d *Document, target, tool *Body) 
 	if err != nil {
 		return nil, false
 	}
-	source, ok := booleandispatch.RectangularCut(&target.n, &tool.n, historySourceIn(ctx, d), gaptol.Reach(ctx))
+	source, ok := booleandispatch.RectangularCut(bodyNode(target), bodyNode(tool), historySourceIn(ctx, d), gaptol.Reach(ctx))
 	if !ok {
 		return nil, false
 	}
@@ -39,12 +39,12 @@ func rectangularSourceCut(ctx context.Context, d *Document, target, tool *Body) 
 // rectangularSourceUnion unwraps Body.n and supplies the original producer
 // identity for the audited replacement of a shifted chain.
 func rectangularSourceUnion(ctx context.Context, d *Document, ref producerID, shifted *Body, operands []*Body) (*Body, bool) {
-	source, faces, ok := booleandispatch.RectangularUnion(&shifted.n, bodyNodes(operands), gaptol.Reach(ctx))
+	source, faces, ok := booleandispatch.RectangularUnion(bodyNode(shifted), bodyNodes(operands), gaptol.Reach(ctx))
 	if !ok {
 		return nil, false
 	}
 	body, ok := orthogonalSourceBody(ctx, d, ref, source, faces)
-	if !ok || len(body.n.Lumps) > len(shifted.n.Lumps) {
+	if !ok || len(bodyNode(body).ReadLumps()) > len(bodyNode(shifted).ReadLumps()) {
 		return nil, false
 	}
 	return body, true
@@ -73,7 +73,7 @@ func orthogonalSourceBody(ctx context.Context, d *Document, ref producerID,
 // builds its proved result under ref. Root owns the body handles, mesh-body
 // construction and solid proof; the internal route owns operand admission.
 func orthogonalBooleanAt(ctx context.Context, d *Document, op meshbool.OperationKind, a, b *Body, ref producerID) (*Body, bool) {
-	part, ok := booleandispatch.OrthogonalPair(ctx, op, &a.n, &b.n, verifyAllMesher{})
+	part, ok := booleandispatch.OrthogonalPair(ctx, op, bodyNode(a), bodyNode(b), verifyAllMesher{})
 	if !ok {
 		return nil, false
 	}
@@ -88,10 +88,10 @@ func orthogonalBooleanAt(ctx context.Context, d *Document, op meshbool.Operation
 	return body, true
 }
 
-// orthogonalOperand unwraps Body.n.Payload for the generic admission check in
+// orthogonalOperand reads the body payload for the generic admission check in
 // orthoshell. Root owns the Body handle; orthoshell owns the mesh invariant.
 func orthogonalOperand(b *Body) (facetedPayload, bool) {
-	payload, ok := b.n.Payload.(facetedPayload)
+	payload, ok := bodyNode(b).ReadPayload().(facetedPayload)
 	if !ok {
 		return facetedPayload{}, false
 	}
@@ -106,7 +106,7 @@ func orthogonalOperand(b *Body) (facetedPayload, bool) {
 // vertex lies on the body's boundary, and every triangle is square to an axis. It is asked only beside a faceted
 // operand; two bodies that are not faceted keep their own routes.
 func orthogonalMeshOf(ctx context.Context, b *Body) (facetedPayload, bool) {
-	if b.n.Payload == nil || b.Kind() != BodySolid {
+	if bodyNode(b).ReadPayload() == nil || b.Kind() != BodySolid {
 		return facetedPayload{}, false
 	}
 	mesh, err := tessellateContext(ctx, b, units.Millimeters(0.1), VerifyAll)

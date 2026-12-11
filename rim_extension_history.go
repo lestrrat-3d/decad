@@ -27,7 +27,7 @@ func (r rimFaceReader) faceList(ctx context.Context, b *topo.Body) ([]*topo.Face
 		return fs, nil
 	}
 	n := 0
-	for _, l := range b.Lumps {
+	for _, l := range b.ReadLumps() {
 		if l == nil {
 			return nil, nil
 		}
@@ -78,7 +78,7 @@ func (r rimFaceReader) bindSource(ctx context.Context, stock *Body, final *topo.
 					return none, false, err
 				}
 			} else {
-				p, ok := cur.n.Payload.(loftrecord.Payload)
+				p, ok := bodyNode(cur).ReadPayload().(loftrecord.Payload)
 				if !ok || !p.AuthenticatedReconstruction || p.SourceIdentity == nil || p.SourceIdentity.Origin != cur.n.Origin.Producer || !p.MatchesDirectSections(&cur.n) {
 					return none, false, nil
 				}
@@ -120,7 +120,7 @@ func (r rimFaceReader) bindSource(ctx context.Context, stock *Body, final *topo.
 				return none, false, nil
 			}
 			if carrier && op.kind == OperationFillet && !tool && cutTools == 0 {
-				if p, ok := cur.n.Payload.(breprecord.Payload); ok && p.Xform == r3.Identity() {
+				if p, ok := bodyNode(cur).ReadPayload().(breprecord.Payload); ok && p.Xform == r3.Identity() {
 					if len(f.Origins) != 1 {
 						return none, false, nil
 					}

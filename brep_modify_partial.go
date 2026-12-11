@@ -21,7 +21,7 @@ import (
 // returns the expanded set in body edge order. A faceted receiver is SX9
 // before any expansion runs: its curves and surfaces never enter the oracle.
 func expandTangentChain(ctx context.Context, b *Body, sel EdgeSelector, seeds []*Edge) ([]*Edge, error) {
-	fp, faceted := b.n.Payload.(facetedPayload)
+	fp, faceted := bodyNode(b).ReadPayload().(facetedPayload)
 	if faceted {
 		// A retained body expands when every seed is a retained line or arc between
 		// faces that carry exact tags (modify-reach-retained §5.3); the walk then
@@ -34,7 +34,7 @@ func expandTangentChain(ctx context.Context, b *Body, sel EdgeSelector, seeds []
 			g := tangentChainGraph{edges: b.Edges(), selector: sel, retained: true,
 				held:   tangentchain.HeldMesh{Verts: fp.Verts, Bounds: fp.VertexBound, Tris: fp.Tris, FaceOf: fp.FaceOf},
 				faceIx: map[*topo.Face]int{}}
-			for i, f := range topobuild.Faces(&b.n) {
+			for i, f := range topobuild.Faces(bodyNode(b)) {
 				g.faceIx[f] = i
 			}
 			return tangentchain.Expand(ctx, g, seeds)

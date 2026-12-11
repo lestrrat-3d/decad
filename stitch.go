@@ -75,7 +75,7 @@ func stitch(ctx context.Context, bodies []*Body) (*Body, error) {
 		return nil, fmt.Errorf(`%w: Stitch requires at least one body`, ErrDegenerate)
 	}
 	for _, b := range bodies {
-		if b == nil || b.n.Payload == nil {
+		if b == nil || bodyNode(b).ReadPayload() == nil {
 			return nil, fmt.Errorf(`%w: Stitch requires every operand to carry an evaluator payload`, ErrDegenerate)
 		}
 	}
@@ -99,7 +99,7 @@ func stitch(ctx context.Context, bodies []*Body) (*Body, error) {
 
 	var srcFaces []*topo.Face
 	for _, b := range bodies {
-		faces := topobuild.Faces(&b.n)
+		faces := topobuild.Faces(bodyNode(b))
 		for _, f := range faces {
 			faceHandle(f)
 		}

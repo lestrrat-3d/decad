@@ -183,6 +183,7 @@ func (d *Document) Verify(ctx context.Context, opts ...VerifyOption) (*Report, e
 	if err != nil {
 		return nil, err
 	}
+	requireGeometryNodes(live)
 	found, err := verifyrun.Run(ctx, verifyHooks(ctx, d), live, cfg)
 	if err != nil {
 		return nil, err

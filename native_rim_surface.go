@@ -53,7 +53,7 @@ func directUpperRimAt(ctx context.Context, env topo.Env, b *topo.Body, capFace, 
 		footGap = foot.gap
 	}
 	var none brepmodify.Result
-	old, ok := b.Payload.(facetedrecord.Payload)
+	old, ok := b.ReadPayload().(facetedrecord.Payload)
 	if !ok || len(old.Verts) > 65536 || len(old.Groups) > 65536 || len(old.Tris) > 65536 || len(old.Tris) != len(old.FaceOf) || len(old.Src) != len(old.Tris) || len(old.Verts) != len(old.VertexBound) || !(d > 0 && d <= radius/8) {
 		return none, false, nil
 	}

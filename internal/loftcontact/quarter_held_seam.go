@@ -250,7 +250,7 @@ func CertifyQuarterHeldSeam(ctx context.Context, budget *proofbound.WorkBudget,
 	if !live {
 		return decline("live_original")
 	}
-	pl, payloadOK := loft.Payload.(loftrecord.Payload)
+	pl, payloadOK := loft.RequireGeometry().Payload.(loftrecord.Payload)
 	if !payloadOK || pl.SourceIdentity == nil || pl.SourceIdentity.Origin != loft.Origin.Producer {
 		return decline("source_identity")
 	}

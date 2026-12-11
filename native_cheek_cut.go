@@ -70,8 +70,8 @@ func nativeCheekCutSource(ctx context.Context, target, tool *Body, m *proofbound
 			s.root = rec
 			return &s, true, nil
 		}
-		k, inputs, ok := history.BooleanProducer(&cur.n)
-		if !ok || k != meshbool.OpCut || !boolchain.WarningsMoveNoGeometry(&cur.n) {
+		k, inputs, ok := history.BooleanProducer(bodyNode(cur))
+		if !ok || k != meshbool.OpCut || !boolchain.WarningsMoveNoGeometry(bodyNode(cur)) {
 			return nil, false, nil
 		}
 		cutter := bodyHandle(inputs[1])
@@ -87,15 +87,15 @@ func directCheekLoft(b *Body) bool {
 	if b == nil {
 		return false
 	}
-	p, ok := b.n.Payload.(loftrecord.Payload)
+	p, ok := bodyNode(b).ReadPayload().(loftrecord.Payload)
 	return ok && b.n.Solid && p.SourceIdentity != nil && p.SourceIdentity.Origin == b.n.Origin.Producer && p.AuthenticatedReconstruction &&
-		!p.ThroughBoreCut && !p.SurfaceResult && p.Xform == r3.Identity() && p.ConstructionDelta == 0 && p.JoinDelta == 0 && p.JoinPlaneGap == 0 && p.MatchesDirectSections(&b.n)
+		!p.ThroughBoreCut && !p.SurfaceResult && p.Xform == r3.Identity() && p.ConstructionDelta == 0 && p.JoinDelta == 0 && p.JoinPlaneGap == 0 && p.MatchesDirectSections(bodyNode(b))
 }
 
 // The evaluator invokes this provider only after its ordinary coarse-contact
 // refusal. Successful ordinary Cuts never pay for source reconstruction.
 func withNativeCutBounds(ctx context.Context, a, b *Body) context.Context {
-	return booleaneval.WithWholeCutBounds(ctx, &a.n, &b.n, proofbound.NewStrictReplayBudget(), func(ctx context.Context, stock, tool *topo.Mesh, m *proofbound.ReplayBudget) (map[int]meshbool.CutFacetBound, bool, error) {
+	return booleaneval.WithWholeCutBounds(ctx, bodyNode(a), bodyNode(b), proofbound.NewStrictReplayBudget(), func(ctx context.Context, stock, tool *topo.Mesh, m *proofbound.ReplayBudget) (map[int]meshbool.CutFacetBound, bool, error) {
 		source, ok, err := nativeCheekCutSource(ctx, a, b, m)
 		if err != nil || !ok {
 			return nil, false, err

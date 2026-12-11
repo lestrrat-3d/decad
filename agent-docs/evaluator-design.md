@@ -869,6 +869,12 @@ increments live in `MintLevel` and `MintCurve`. That is what lets a `Remove` run
 feature's check-then-commit are still unguarded, which is why the document as a whole stays unsafe
 for concurrent mutation (core §12).
 
+The root uses `bodyIdentityNode` for registration, containers and liveness. The geometry adapter,
+`bodyNode`, checks that the instance's shape is complete before a geometry reader receives it.
+Both adapters return the same node for an eagerly built body. The root reads `Payload` and
+`Lumps` through `ReadPayload` and `ReadLumps`. `TestBodyGeometryBoundary/root_readers` checks
+those field reads in source.
+
 Every payload implements `topo.Payload`, and the body node holds it
 (`Payload`). `Placed` takes the builder environment `topo.Env` (the document
 node, which mints level and curve identities and owns the result, the

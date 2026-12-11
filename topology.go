@@ -613,12 +613,12 @@ func (b *Body) Origin() FeatureRef { return featureRefOf(b.n.Origin) }
 
 // Lumps returns the body's disjoint pieces; more than one means the body is
 // disconnected.
-func (b *Body) Lumps() []*Lump { return lumpHandles(b.n.Lumps) }
+func (b *Body) Lumps() []*Lump { return lumpHandles(bodyNode(b).ReadLumps()) }
 
 // Shells returns the body's shells across all lumps.
 func (b *Body) Shells() []*FaceShell {
 	var out []*FaceShell
-	for _, l := range b.n.Lumps {
+	for _, l := range bodyNode(b).ReadLumps() {
 		for _, s := range l.Shells {
 			out = append(out, faceShellHandle(s))
 		}
@@ -629,7 +629,7 @@ func (b *Body) Shells() []*FaceShell {
 // Faces returns the body's faces across all shells.
 func (b *Body) Faces() []*Face {
 	var out []*Face
-	for _, l := range b.n.Lumps {
+	for _, l := range bodyNode(b).ReadLumps() {
 		for _, s := range l.Shells {
 			for _, f := range s.Faces {
 				out = append(out, faceHandle(f))
@@ -641,7 +641,7 @@ func (b *Body) Faces() []*Face {
 
 // Edges returns the body's edges, deduplicated.
 func (b *Body) Edges() []*Edge {
-	nodes := topobuild.Edges(&b.n)
+	nodes := topobuild.Edges(bodyNode(b))
 	if len(nodes) == 0 {
 		return nil
 	}
@@ -654,7 +654,7 @@ func (b *Body) Edges() []*Edge {
 
 // Vertices returns the body's vertices, deduplicated.
 func (b *Body) Vertices() []*Vertex {
-	nodes := topobuild.Vertices(&b.n)
+	nodes := topobuild.Vertices(bodyNode(b))
 	if len(nodes) == 0 {
 		return nil
 	}
@@ -677,27 +677,29 @@ func (b *Body) IsSolid() bool { return b.n.Solid }
 
 // Bounds returns the body's axis-aligned bounding box, as tight as the
 // evaluator can prove, reporting its own exactness (core §6).
-func (b *Body) Bounds() (Box, error) { return b.n.Bounds, nil }
+func (b *Body) Bounds() (Box, error) { return bodyNode(b).Bounds, nil }
 
 // Volume returns the enclosed volume. A body that is not a solid encloses
 // none: ErrNotSolid, never zero (core §4/§6).
 func (b *Body) Volume() (Measurement, error) {
-	if !b.n.Solid {
+	n := bodyNode(b)
+	if !n.Solid {
 		return Measurement{}, ErrNotSolid
 	}
-	return b.n.Volume, nil
+	return n.Volume, nil
 }
 
 // Area returns the total surface area of the body's boundary.
-func (b *Body) Area() (Measurement, error) { return b.n.Area, nil }
+func (b *Body) Area() (Measurement, error) { return bodyNode(b).Area, nil }
 
 // Centroid returns the centroid of the enclosed region. A body that is not a
 // solid has none: ErrNotSolid.
 func (b *Body) Centroid() (VecMeasurement, error) {
-	if !b.n.Solid {
+	n := bodyNode(b)
+	if !n.Solid {
 		return VecMeasurement{}, ErrNotSolid
 	}
-	return b.n.Centroid, nil
+	return n.Centroid, nil
 }
 
 // originRefs returns a copy of the face's own origin roles in their internal

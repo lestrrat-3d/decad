@@ -31,7 +31,7 @@ func nativeRimFoot(ctx context.Context, b, native *topo.Body, faces map[*topo.Fa
 		proofbound.IsNonFinite(radius) || radius <= 0 {
 		return nil, false, nil
 	}
-	p, ok := native.Payload.(prismrecord.Payload)
+	p, ok := native.ReadPayload().(prismrecord.Payload)
 	if !ok || p.SurfaceResult || p.Xform != r3.Identity() || p.SectionDelta != 0 || len(p.Profile.Holes) != 0 ||
 		len(p.Profile.Outer.Segments) == 0 || len(p.Profile.Outer.Segments) > 64 || p.Frame.U() != (r3.Vec{X: 1}) || p.Frame.V() != (r3.Vec{Z: 1}) {
 		return nil, false, nil

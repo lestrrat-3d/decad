@@ -89,7 +89,7 @@ func moveFace(ctx context.Context, b *Body, sel FaceSelector, distance units.Val
 	if len(faces) != 1 {
 		return nil, fmt.Errorf(`%w: MoveFace needs exactly one face, the selector matched %d`, ErrDegenerate, len(faces))
 	}
-	payload, ok := b.n.Payload.(facetedPayload)
+	payload, ok := bodyNode(b).ReadPayload().(facetedPayload)
 	if !ok || len(payload.Tris) == 0 {
 		return nil, fmt.Errorf(`%w: MoveFace takes a faceted solid whose faces all square to an axis, such as a mesh solid`, ErrUnsupported)
 	}

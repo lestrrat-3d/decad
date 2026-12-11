@@ -486,6 +486,7 @@
 14	0.03	TestVerifyOverlappingPairsRace
 15	0.03	TestAxialLoftPrismUnionManyIndependentTabs
 15	0.01	TestAxialLoftPrismUnionTangentDoesNotAdmit
+15	0.00	TestBodyGeometryBoundary
 15	0.58	TestChamferConvexCapTwoCalls
 15	1.62	TestChamferRetainedCylinderRim
 15	0.02	TestCoplanarUnionDropsTheOccupancyRecord

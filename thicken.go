@@ -98,7 +98,7 @@ func thicken(ctx context.Context, b *Body, thickness units.Value, side ThickenSi
 	if b.Kind() != BodySheet {
 		return nil, fmt.Errorf(`%w: Thicken requires a sheet body`, ErrUnsupported)
 	}
-	node, err := thickenbuild.Thicken(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), &b.n, thickenbuild.Side(side), tmm, tDelta)
+	node, err := thickenbuild.Thicken(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), bodyNode(b), thickenbuild.Side(side), tmm, tDelta)
 	if err != nil {
 		return nil, err
 	}

@@ -43,19 +43,19 @@ func init() {
 		if !ok || b == nil {
 			return ""
 		}
-		return payloadclass.TypeName(b.n.Payload)
+		return payloadclass.TypeName(bodyNode(b).ReadPayload())
 	}
 }
 
 // init identifies held-facet payloads for the wire encoder. Root access is
-// needed for Body.n.Payload; no topology handle leaves this adapter.
+// to read the payload through the geometry adapter.
 func init() {
 	payloadclass.FacetedReader = func(body any) bool {
 		b, ok := body.(*Body)
 		if !ok || b == nil {
 			return false
 		}
-		_, ok = b.n.Payload.(facetedrecord.Payload)
+		_, ok = bodyNode(b).ReadPayload().(facetedrecord.Payload)
 		return ok
 	}
 }

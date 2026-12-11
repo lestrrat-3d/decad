@@ -71,11 +71,11 @@ func beginUnionFoldJournal(ctx context.Context, d *Document, bodies []*Body) (co
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
 	for _, body := range bodies {
-		if !slices.Contains(d.n.LiveSet, bodyNode(body)) {
+		if !slices.Contains(d.n.LiveSet, bodyIdentityNode(body)) {
 			return ctx, nil, ErrRetiredBody
 		}
 		if step != nil {
-			index, ok := d.n.StepTag[bodyNode(body)]
+			index, ok := d.n.StepTag[bodyIdentityNode(body)]
 			if !ok || index != step.Index() {
 				step.Run().Fail("a step consumed a body it did not build")
 				return ctx, nil, fmt.Errorf("%w: a step consumed a body it did not build", ErrStepScope)
@@ -252,9 +252,9 @@ func (j *unionFoldJournal) record(ctx context.Context, c *Container, kind Operat
 		delete(j.containers, body)
 	}
 	for _, body := range consumed {
-		j.order = slices.DeleteFunc(j.order, func(node *topo.Body) bool { return node == bodyNode(body) })
+		j.order = slices.DeleteFunc(j.order, func(node *topo.Body) bool { return node == bodyIdentityNode(body) })
 	}
-	j.order = append(j.order, bodyNode(produced))
+	j.order = append(j.order, bodyIdentityNode(produced))
 	j.live[produced] = struct{}{}
 	j.containers[produced] = c
 	if j.step != nil {
@@ -293,7 +293,7 @@ func (j *unionFoldJournal) remove(ctx context.Context, body *Body) error {
 	}
 	delete(j.live, body)
 	delete(j.containers, body)
-	j.order = slices.DeleteFunc(j.order, func(node *topo.Body) bool { return node == bodyNode(body) })
+	j.order = slices.DeleteFunc(j.order, func(node *topo.Body) bool { return node == bodyIdentityNode(body) })
 	j.entries = append(j.entries, unionFoldEntry{removed: body})
 	return nil
 }
@@ -347,14 +347,14 @@ func (j *unionFoldJournal) publishLocked(done <-chan struct{}) error {
 		d.operations = publication.operations
 		for _, entry := range j.entries {
 			if entry.removed != nil {
-				delete(d.groups.ofBody, bodyNode(entry.removed))
+				delete(d.groups.ofBody, bodyIdentityNode(entry.removed))
 				continue
 			}
-			d.n.TagLocked(j.step, bodyNode(entry.output))
+			d.n.TagLocked(j.step, bodyIdentityNode(entry.output))
 			for _, body := range entry.consumed {
-				delete(d.groups.ofBody, bodyNode(body))
+				delete(d.groups.ofBody, bodyIdentityNode(body))
 			}
-			d.placeLocked(bodyNode(entry.output), entry.container)
+			d.placeLocked(bodyIdentityNode(entry.output), entry.container)
 			d.producers[entry.output] = entry.operation
 		}
 		maps.Copy(d.consumers, publication.consumers)
@@ -377,13 +377,13 @@ func (j *unionFoldJournal) preparePublicationLocked() (unionFoldPublication, err
 	copy(p.operations, d.operations)
 	for _, entry := range j.entries {
 		if entry.removed != nil {
-			p.live = slices.DeleteFunc(p.live, func(node *topo.Body) bool { return node == bodyNode(entry.removed) })
+			p.live = slices.DeleteFunc(p.live, func(node *topo.Body) bool { return node == bodyIdentityNode(entry.removed) })
 			continue
 		}
 		for _, body := range entry.consumed {
-			p.live = slices.DeleteFunc(p.live, func(node *topo.Body) bool { return node == bodyNode(body) })
+			p.live = slices.DeleteFunc(p.live, func(node *topo.Body) bool { return node == bodyIdentityNode(body) })
 		}
-		p.live = append(p.live, bodyNode(entry.output))
+		p.live = append(p.live, bodyIdentityNode(entry.output))
 		p.operations = append(p.operations, entry.operation)
 		for i, input := range entry.operation.inputs {
 			if input.Use != InputConsumed {
@@ -413,14 +413,14 @@ func (j *unionFoldJournal) preparePublicationLocked() (unionFoldPublication, err
 func (j *unionFoldJournal) stepGateLocked() error {
 	d := j.doc
 	for _, body := range j.originals {
-		if !slices.Contains(d.n.LiveSet, bodyNode(body)) {
+		if !slices.Contains(d.n.LiveSet, bodyIdentityNode(body)) {
 			return ErrRetiredBody
 		}
-		if d.bodyContainerLocked(bodyNode(body)) != j.originalContainers[body] {
+		if d.bodyContainerLocked(bodyIdentityNode(body)) != j.originalContainers[body] {
 			return ErrCrossContainer
 		}
 		if j.step != nil {
-			index, ok := d.n.StepTag[bodyNode(body)]
+			index, ok := d.n.StepTag[bodyIdentityNode(body)]
 			if !ok || index != j.step.Index() {
 				j.step.Run().Fail("a step consumed a body it did not build")
 				return fmt.Errorf("%w: a step consumed a body it did not build", ErrStepScope)

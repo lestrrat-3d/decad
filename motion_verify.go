@@ -29,7 +29,7 @@ func (d *Document) resolveMovers(ctx context.Context, moving []*Body) error {
 			return fmt.Errorf(`%w: a body is listed twice in the moving set`, ErrDegenerate)
 		}
 		seen[b] = struct{}{}
-		if b.n.Payload == nil {
+		if bodyNode(b).ReadPayload() == nil {
 			return fmt.Errorf(`%w: this evaluator cannot move a body it did not build`, ErrUnsupported)
 		}
 	}
@@ -84,6 +84,7 @@ func (d *Document) VerifyMotion(ctx context.Context, moving []*Body, m Motion, o
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	requireGeometryNodes(live)
 	run := motionengine.NewRun(ctx, motionHooks(), &d.n, live, cfg)
 	run.Spec = spec
 	run.Setup(bodyNodes(moving))

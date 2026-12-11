@@ -60,7 +60,7 @@ func stretch(ctx context.Context, b *Body, anchor r3.Vec, x, y, z units.Value) (
 	if b.Kind() != BodySolid {
 		return nil, fmt.Errorf(`%w: Stretch needs a solid body`, ErrNotSolid)
 	}
-	payload, ok := b.n.Payload.(facetedPayload)
+	payload, ok := bodyNode(b).ReadPayload().(facetedPayload)
 	if !ok || len(payload.Tris) == 0 {
 		return nil, fmt.Errorf(`%w: Stretch takes a faceted solid, such as a mesh solid`, ErrUnsupported)
 	}

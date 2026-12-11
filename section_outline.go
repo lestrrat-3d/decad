@@ -172,7 +172,7 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 	o := plane.Origin()
 	scale = max(scale, o.X, o.Y, o.Z, -o.X, -o.Y, -o.Z)
 	bound := mesh.n.Bound
-	if _, faceted := b.n.Payload.(facetedrecord.Payload); faceted {
+	if _, faceted := bodyNode(b).ReadPayload().(facetedrecord.Payload); faceted {
 		// The cut's points lie on facets that meet the plane, and a reading
 		// of the true section's nearness to the loops can reach facets within
 		// the global bound of it, so the slab of that half-width about the

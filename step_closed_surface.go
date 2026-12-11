@@ -36,7 +36,7 @@ func readClosedSurface(ctx context.Context, body, face any) (closedstep.Coverage
 	if !b.IsSolid() || b.n.Kind != topo.BodySolid || len(b.Lumps()) != 1 || len(shells) != 1 || shells[0].IsVoid() || shells[0].IsOpen() || len(faces) != 1 || faces[0] != f || len(b.Edges()) != 0 || len(f.Loops()) != 0 {
 		return closedstep.Coverage{}, false, nil
 	}
-	rp, ok := b.n.Payload.(revolveplan.Payload)
+	rp, ok := bodyNode(b).ReadPayload().(revolveplan.Payload)
 	if !ok || !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.SectionWhole ||
 		!rp.Xform.IsValid() || !proofbound.FiniteVec(rp.Xform.Translation()) ||
 		rp.Xform.Basis() != r3.Identity().Basis() ||
@@ -79,7 +79,7 @@ func readClosedSurface(ctx context.Context, body, face any) (closedstep.Coverage
 		}
 		return closedstep.Coverage{Ring: true, Center: center, Axis: rec.Axis, Reference: ref, Major: major, Minor: minor}, true, nil
 	}
-	p, ok := contactround.SphereAtPose(&b.n, r3.Identity())
+	p, ok := contactround.SphereAtPose(bodyNode(b), r3.Identity())
 	if !ok || p.Face != &f.n || facedeparture.TagDeparts(&f.n) {
 		return closedstep.Coverage{}, false, nil
 	}

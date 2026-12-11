@@ -66,14 +66,14 @@ func (c *UnstitchCommand) run(ctx context.Context) ([]*Body, error) {
 // unstitch is Unstitch's implementation. ctx is not nil, and the errors it returns carry no operation tag
 // (agent-docs/command-api-design.md §11).
 func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
-	if b == nil || b.n.Doc == nil || b.n.Payload == nil {
+	if b == nil || b.n.Doc == nil || bodyNode(b).ReadPayload() == nil {
 		return nil, errUnstitchNoPayload
 	}
 	d := documentHandle(b.n.Doc)
 	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
-	if _, ok := b.n.Payload.(facetedPayload); ok {
+	if _, ok := bodyNode(b).ReadPayload().(facetedPayload); ok {
 		return nil, fmt.Errorf(`%w: Unstitch does not accept a Faceted body (agent-docs/surface-design.md Table R row R11)`, ErrUnsupported)
 	}
 	if err := ctx.Err(); err != nil {

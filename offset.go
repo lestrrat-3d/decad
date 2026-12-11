@@ -162,7 +162,7 @@ func offset(ctx context.Context, b *Body, distance units.Value, side OffsetSide,
 // each face moves along its outward normal by the distance, outward for OffsetPositive and inward for OffsetNegative, and
 // the result is a second solid, the receiver staying live as for a sheet. Any other solid is ErrUnsupported.
 func offsetSolid(ctx context.Context, d *Document, b *Body, side OffsetSide, dmm float64) (*Body, error) {
-	payload, ok := b.n.Payload.(facetedPayload)
+	payload, ok := bodyNode(b).ReadPayload().(facetedPayload)
 	if !ok || len(payload.Tris) == 0 {
 		return nil, fmt.Errorf(`%w: Offset requires a sheet body (or a faceted solid whose faces all square to an axis, such as a mesh solid)`, ErrUnsupported)
 	}
