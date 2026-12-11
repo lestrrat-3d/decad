@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/circularbounds"
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/units"
@@ -64,16 +65,27 @@ func ChordStationBoundFunc(ctx context.Context) func(sectionrecord.CurveSegment,
 			return ChordStationBound(seg, k, n, heldU, heldV)
 		}
 		underivable := proofbound.WalkEndBound{U: math.Inf(1), V: math.Inf(1)}
-		circle, ok := circularbounds.PrepareEndpoint(circularbounds.RecordSegment(seg))
-		if !ok {
-			return underivable
-		}
 		if memo == nil {
 			memo = newChordMemo()
 		}
 		key := circleStationKey{radius: record.Radius, start: record.TStart, end: record.TEnd, k: k, n: n}
-		offset, ok := memo.offsets[key]
+		offset, cached := memo.offsets[key]
+		if cached {
+			u, v := heldU-record.Center.U, heldV-record.Center.V
+			// The same rational errors can be measured from the center
+			// when the held differences are exact.
+			if proofarith.AddRoundError(heldU, -record.Center.U, u) == 0 &&
+				proofarith.AddRoundError(heldV, -record.Center.V, v) == 0 {
+				return proofbound.WalkEndBound{
+					U: proofbound.IntervalFloatError(offset[0], u), V: proofbound.IntervalFloatError(offset[1], v),
+				}
+			}
+		}
+		circle, ok := circularbounds.PrepareEndpoint(circularbounds.RecordSegment(seg))
 		if !ok {
+			return underivable
+		}
+		if !cached {
 			start, span, ok := loftmesh.CircularSegmentRange(record)
 			if !ok {
 				return underivable
