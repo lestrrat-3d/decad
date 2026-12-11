@@ -1005,13 +1005,13 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 	var copied *Body
 	faceted, isFaceted := node.ReadPayload().(facetedPayload)
 	unchanged := isFaceted && exact == nil && motion == r3.Identity()
-	if kind == OperationCopy && exact == nil && ctx.Value(operationHistorySuppressedKey{}) == nil {
-		source := prismrecord.TranslationShapeOf(node)
-		if source != nil && source.Admits(motion) && source.Admits(composed) {
+	if (kind == OperationCopy || kind == OperationMirroredCopy) && exact == nil && ctx.Value(operationHistorySuppressedKey{}) == nil {
+		source := prismrecord.PlacementShapeOf(node)
+		if source != nil && source.AdmitsCopyMotion(motion) && source.Admits(composed) {
 			if _, err := d.evalContext(ctx); err != nil {
 				return nil, err
 			}
-			copied = reservePrismTranslation(ctx, d, ref, &prismTranslation{source: source, motion: composed})
+			copied = reservePrismPlacement(ctx, d, ref, &prismPlacement{source: source, motion: composed})
 		}
 	}
 	if copied == nil {

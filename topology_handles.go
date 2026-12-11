@@ -73,7 +73,7 @@ func bodyHandle(n *topo.Body) *Body {
 // bodyNode reads the topology and payload passed to a geometry consumer.
 func bodyNode(b *Body) *topo.Body {
 	if b != nil {
-		b.completePrismTranslation()
+		b.completePrismPlacement()
 	}
 	return bodyIdentityNode(b).RequireGeometry()
 }

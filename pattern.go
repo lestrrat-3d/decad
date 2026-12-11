@@ -151,7 +151,7 @@ func patternCopies(ctx context.Context, b *Body, spec PatternSpec) ([]*Body, err
 	if err != nil {
 		return nil, err
 	}
-	out, err := sharedPatternTranslations(ctx, d, rp, b, keeping)
+	out, err := sharedPatternPlacements(ctx, d, rp, b, keeping)
 	if err != nil {
 		return nil, err
 	}

@@ -514,6 +514,9 @@
 15	0.00	TestRunStepsPanicBecomesError
 15	0.00	TestRunStepsReadWithoutStepFailsRun
 15	0.01	TestRunStepsSnapshotRestoreIsStepLocal
+15	0.00	TestSharedPrismPlacementFallback
+15	0.00	TestSharedPrismQuarterPattern
+15	0.00	TestSharedPrismRigidCopies
 15	0.09	TestSourceGridUnionKeepsFinalChainProducer
 15	0.02	TestUnionFoldJournalLaterPairIdentityExhaustion
 15	3.26	TestUnionSeatedRevolve

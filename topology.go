@@ -591,8 +591,8 @@ func (l *Lump) Shells() []*FaceShell { return faceShellHandles(l.n.Shells) }
 // input body is retired from its document (core §6).
 type Body struct {
 	// n is the node data internal packages read and build (internal/topo).
-	n           topo.Body
-	translation *prismTranslation
+	n         topo.Body
+	placement *prismPlacement
 	// blindProof binds the private blind Cut to its source history and ledger.
 	blindProof    *blindGroupProof
 	upperRimProof *upperRimProof
