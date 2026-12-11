@@ -116,6 +116,7 @@ type stepPlan struct {
 	analytic      bool
 	compactFacets bool
 	closed        *closedstep.Coverage
+	cylinders     map[*decad.Face]cylinderWallOrientation
 	vertices      []r3.Vec
 	triangles     [][3]int
 	components    []int
@@ -135,6 +136,7 @@ func planSTEPBody(ctx context.Context, body *decad.Body, tol units.Value) (stepP
 }
 
 func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, forceFaceted bool) (stepPlan, error) {
+	var cylinders map[*decad.Face]cylinderWallOrientation
 	if body.Kind() == decad.BodySheet {
 		mesh, err := body.Tessellate(ctx, tol, decad.WithVerification(decad.VerifyBoundary))
 		if err != nil {
@@ -154,12 +156,12 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 		}
 		analytic := false
 		if !forceFaceted {
-			analytic, err = supportsAnalyticSTEP(ctx, body)
+			cylinders, analytic, err = admitAnalyticSTEP(ctx, body)
 			if err != nil {
 				return stepPlan{}, err
 			}
 		}
-		return stepPlan{sheet: true, analytic: analytic, vertices: vertices, triangles: triangles,
+		return stepPlan{sheet: true, analytic: analytic, cylinders: cylinders, vertices: vertices, triangles: triangles,
 			components: groups, sheetFaces: faceGroups, sheetClosed: closed}, nil
 	}
 	if body.Kind() != decad.BodySolid || !body.IsSolid() {
@@ -207,7 +209,7 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 			}
 		}
 		if closed == nil {
-			if analytic, err = supportsAnalyticSTEP(ctx, body); err != nil {
+			if cylinders, analytic, err = admitAnalyticSTEP(ctx, body); err != nil {
 				return stepPlan{}, err
 			}
 		}
@@ -223,7 +225,7 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 		}
 	}
 	return stepPlan{
-		analytic: analytic, closed: closed, vertices: vertices, triangles: triangles,
+		analytic: analytic, closed: closed, cylinders: cylinders, vertices: vertices, triangles: triangles,
 		components: components, solids: solids, faceLabels: labels,
 	}, nil
 }
@@ -380,7 +382,7 @@ func (b *fileBuilder) addSTEPSolids(ctx context.Context, body *decad.Body, name 
 				faces = b.addClosedSphere(*plan.closed)
 			}
 		} else {
-			faces, err = b.addAnalyticFaces(ctx, body)
+			faces, err = b.addAnalyticFaces(ctx, body, plan.cylinders)
 		}
 		if err != nil {
 			return nil, err

@@ -55,8 +55,8 @@ func isWalkedPatch(face *decad.Face) bool {
 // its outward normal opposes its placement axis (addPlanarFace), a partial
 // cylinder wall by its (θ, z) area (partialWallSense), a torus patch by its
 // (θ, φ) area (torusPatchReversed), and a full wall of circles by
-// fullWallReverse.
-func ownWalkReversed(face *decad.Face) (bool, error) {
+// orientFullCylinderWall during admission.
+func ownWalkReversed(face *decad.Face, cylinder cylinderWallOrientation) (bool, error) {
 	loops := face.Loops()
 	switch surface := face.Surface().(type) {
 	case decad.Plane:
@@ -71,11 +71,7 @@ func ownWalkReversed(face *decad.Face) (bool, error) {
 		return normal.Value.Dot(axis) <= 0, nil
 	case decad.Cylinder:
 		if len(loops) != 1 {
-			reverse, ok, err := fullWallReverse(face, surface)
-			if err == nil && !ok {
-				err = fmt.Errorf("%w: cylinder wall circles do not run opposite about its axis", errPatchUnoriented)
-			}
-			return reverse, err
+			return cylinder.reverse, nil
 		}
 		reference, ok := radialAbout(surface.Origin, surface.Axis, loops[0].CoEdges()[0].Start().Position().Value)
 		if !ok {
@@ -107,7 +103,7 @@ func ownWalkReversed(face *decad.Face) (bool, error) {
 // The result maps each patch to whether its loop is written against its
 // source walk; it is empty, and no other face's walk is computed, when the
 // body has no patch.
-func patchWalks(ctx context.Context, body *decad.Body) (map[*decad.Face]bool, error) {
+func patchWalks(ctx context.Context, body *decad.Body, cylinders map[*decad.Face]cylinderWallOrientation) (map[*decad.Face]bool, error) {
 	steps := func(face *decad.Face) []walkStep[*decad.Edge] {
 		var out []walkStep[*decad.Edge]
 		for _, loop := range face.Loops() {
@@ -133,7 +129,7 @@ func patchWalks(ctx context.Context, body *decad.Body) (map[*decad.Face]bool, er
 		return map[*decad.Face]bool{}, nil
 	}
 	for i := range fixed {
-		reverse, err := ownWalkReversed(fixed[i].face)
+		reverse, err := ownWalkReversed(fixed[i].face, cylinders[fixed[i].face])
 		if err != nil {
 			return nil, err
 		}
