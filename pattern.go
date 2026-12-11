@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/patternassembly"
 	"github.com/lestrrat-3d/decad/internal/patternrecord"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -203,6 +205,14 @@ func (b *Body) patternReceiver(ctx context.Context, spec PatternSpec) (*Document
 // buildInstances builds instances 1..Count−1 under the producer identities
 // base, base+1, ..., registering none of them.
 func (rp resolvedPattern) buildInstances(ctx context.Context, d *Document, base producerID, payload topo.Payload, keeping bool) ([]*Body, error) {
+	if p, ok := payload.(prismrecord.Payload); ok && p.Walks != nil && p.Walks.Metered && p.Walks.Spent != 0 && rp.Count > 2 {
+		// Placed builds check the record match before reusing these controls.
+		spans := make([]freeform.BezierSpan, 0, 128)
+		for _, walk := range p.Walks.Outer[:min(cap(spans), len(p.Walks.Outer))] {
+			spans = append(spans, walk.Spans[:min(len(walk.Spans), cap(spans)-len(spans))]...)
+		}
+		ctx = freeform.WithSpanConvexityMemo(ctx, spans)
+	}
 	out := make([]*Body, 0, rp.Count-1)
 	for i := 1; i < rp.Count; i++ {
 		if err := ctx.Err(); err != nil {

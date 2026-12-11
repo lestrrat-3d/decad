@@ -203,6 +203,17 @@ func SpanConvexitySignContext(ctx context.Context, span BezierSpan, work *Freefo
 	if err := work.Step(FreeformConvexityCost(len(span))); err != nil {
 		return 0, err
 	}
+	if len(span) != 0 {
+		memo, _ := ctx.Value(spanMemoKey{}).(spanMemo)
+		key := [2]*RatPoint{&span[0], &span[len(span)-1]}
+		if proof, ok := memo[key]; ok {
+			return memo.prove(ctx, key, span, proof)
+		}
+	}
+	return proveSpanConvexity(ctx, span)
+}
+
+func proveSpanConvexity(ctx context.Context, span BezierSpan) (FreeformConvexitySign, error) {
 	du, dv := spanCoordinateDerivatives(span)
 	if err := requireSpeedRegular(ctx, du, dv); err != nil {
 		return 0, err
