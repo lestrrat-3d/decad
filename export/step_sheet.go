@@ -41,7 +41,7 @@ func (b *fileBuilder) addSTEPSheet(ctx context.Context, body *decad.Body, name s
 	var faces []step.Reference
 	var err error
 	if plan.analytic {
-		faces, err = b.addAnalyticFaces(ctx, body)
+		faces, err = b.addAnalyticFaces(ctx, body, plan.cylinders)
 	} else {
 		faces, err = b.addSheetFacets(ctx, plan.vertices, plan.triangles)
 	}
