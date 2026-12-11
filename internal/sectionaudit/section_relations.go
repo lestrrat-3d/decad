@@ -39,12 +39,16 @@ func Crossing(budget *proofbound.WorkBudget, segs []Entry) error {
 // CrossingWithFloor checks analytic entries against a section-scale contact
 // floor supplied by a caller that also bounds free-form segments.
 func CrossingWithFloor(budget *proofbound.WorkBudget, segs []Entry, touchFloor float64) error {
+	boxes, detFloor := crossingBoxes(segs, touchFloor)
 	for i := range segs {
 		for j := i + 1; j < len(segs); j++ {
 			if err := survey2d.WallBudgetStep(budget); err != nil {
 				return err
 			}
 			if adjacent(segs[i], segs[j]) {
+				continue
+			}
+			if boxes != nil && separatedCrossingBoxes(boxes[i], boxes[j], detFloor) {
 				continue
 			}
 			if segCross(segs[i].w, segs[j].w) {
