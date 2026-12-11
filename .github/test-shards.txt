@@ -499,6 +499,10 @@
 15	0.39	TestPlaneRimCutterInexactRadiusStatesItsRounding
 15	4.93	TestPointConeBooleanGates
 15	2.77	TestPointConeTrimRejectsRoundTrippedPointLoft
+15	0.00	TestPrismTranslationLifecycle
+15	0.00	TestPrismTranslationParity
+15	0.00	TestPrismTranslationPlacementValidation
+15	0.00	TestPrismTranslationThroughAll
 15	0.06	TestPublicCirclePrimitiveCandidate
 15	0.01	TestPublicCirclePrimitiveFaceTokenMutations
 15	0.14	TestQuarterSourceHeldPairRealProducerGate

@@ -99,7 +99,7 @@ func commitPairedCut(ctx context.Context, d *Document, target, tool, body *Body,
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if !slices.Contains(d.n.LiveSet, &target.n) || !slices.Contains(d.n.LiveSet, &tool.n) ||
+	if !slices.Contains(d.n.LiveSet, bodyIdentityNode(target)) || !slices.Contains(d.n.LiveSet, bodyIdentityNode(tool)) ||
 		d.producerAt(ctx) != base {
 		return original
 	}
@@ -112,12 +112,12 @@ func commitPairedCut(ctx context.Context, d *Document, target, tool, body *Body,
 		return err
 	}
 	operation.step = stepIndex(st)
-	d.n.TagLocked(st, &body.n)
+	d.n.TagLocked(st, bodyIdentityNode(body))
 	dest := d.destinationLocked(ctx, nil, []*Body{target, tool})
 	d.retire(target)
 	d.retire(tool)
-	d.n.LiveSet = append(d.n.LiveSet, &body.n)
-	d.placeLocked(&body.n, dest)
+	d.n.LiveSet = append(d.n.LiveSet, bodyIdentityNode(body))
+	d.placeLocked(bodyIdentityNode(body), dest)
 	stampOperationWarningKind(body, OperationCut)
 	d.appendOperationLocked(operation)
 	return nil
@@ -144,10 +144,10 @@ func withJoinedLoftSource(ctx context.Context, d *Document, tool *Body) context.
 	}
 	isUnion := false
 	if op != nil && op.kind == OperationUnion && len(op.inputs) == 2 && op.inputs[0].Body != nil && op.inputs[1].Body != nil {
-		_, firstLoft := op.inputs[0].Body.n.ReadPayload().(loftrecord.Payload)
-		_, secondLoft := op.inputs[1].Body.n.ReadPayload().(loftrecord.Payload)
-		_, firstPrism := op.inputs[0].Body.n.ReadPayload().(prismrecord.Payload)
-		_, secondPrism := op.inputs[1].Body.n.ReadPayload().(prismrecord.Payload)
+		_, firstLoft := bodyNode(op.inputs[0].Body).ReadPayload().(loftrecord.Payload)
+		_, secondLoft := bodyNode(op.inputs[1].Body).ReadPayload().(loftrecord.Payload)
+		_, firstPrism := bodyNode(op.inputs[0].Body).ReadPayload().(prismrecord.Payload)
+		_, secondPrism := bodyNode(op.inputs[1].Body).ReadPayload().(prismrecord.Payload)
 		isUnion = firstLoft && secondPrism || secondLoft && firstPrism
 	}
 	if !isUnion {
@@ -257,7 +257,7 @@ func commitLoftContinuation(ctx context.Context, d *Document, target, tool, body
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if !slices.Contains(d.n.LiveSet, &target.n) || !slices.Contains(d.n.LiveSet, &tool.n) || d.producerAt(ctx) != base {
+	if !slices.Contains(d.n.LiveSet, bodyIdentityNode(target)) || !slices.Contains(d.n.LiveSet, bodyIdentityNode(tool)) || d.producerAt(ctx) != base {
 		return ErrBooleanFailed
 	}
 	h := &OperationHistory{doc: &d.n, operations: d.operations, producers: d.producers, consumers: d.consumers}
@@ -269,12 +269,12 @@ func commitLoftContinuation(ctx context.Context, d *Document, target, tool, body
 		return err
 	}
 	operation.step = stepIndex(st)
-	d.n.TagLocked(st, &body.n)
+	d.n.TagLocked(st, bodyIdentityNode(body))
 	dest := d.destinationLocked(ctx, nil, []*Body{target, tool})
 	d.retire(target)
 	d.retire(tool)
-	d.n.LiveSet = append(d.n.LiveSet, &body.n)
-	d.placeLocked(&body.n, dest)
+	d.n.LiveSet = append(d.n.LiveSet, bodyIdentityNode(body))
+	d.placeLocked(bodyIdentityNode(body), dest)
 	stampOperationWarningKind(body, OperationCut)
 	d.appendOperationLocked(operation)
 	return nil

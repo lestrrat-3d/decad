@@ -321,6 +321,21 @@ alone, exactly as `CopyTransform` of it. An invalid lift is `ErrDegenerate`
 and a non-finite `from` or `to` is `ErrNotFinite`. Verify reads such a copy as
 its source shifted by `t` (interference §3.2).
 
+### 4.6 Shared prism translations
+
+Copy and linear PatternCopies can publish a shared source record for a solid, undisplaced prism with
+canonical XY axes and an untranslated frame. The fast path admits whole line segments and full circles
+whose coordinates and radii are integral, with at most 1,024 segments. Every held coordinate and its
+exact translated value stays within ±2²¹ mm. This keeps coordinate sums, line area products and their
+sums representable without loss and keeps the translated loop's walk and junctions intact. Whole circle
+area and rim identity are independent of its center. Other inputs use the eager builder.
+
+The command reserves the result's producer, level and curve identities before publishing it. The first
+geometry reader builds the same world record in that body using the reservation. A frame-keeping pattern
+translates the section record before building. An ordinary copy composes the world's translation.
+Geometry uses the original body node, so liveness, selectors and history keep their existing identities.
+Build steps and transient operations retain eager evaluation. See evaluator §8 for the geometry adapter.
+
 ## 5. The mirror join
 
 ### 5.1 Admission

@@ -45,7 +45,7 @@ func upperNativeRim(ctx context.Context, d *Document, body *Body, edge *topo.Edg
 	history := pairedHistorySource{h}
 	moves := map[*topo.Body]r3.Vec{}
 	var tools, targets []*topo.Body
-	cur := &body.n
+	cur := bodyNode(body)
 	for len(tools) <= 16 {
 		if err := ctx.Err(); err != nil {
 			return none, false, err
@@ -198,7 +198,7 @@ func upperNativeRim(ctx context.Context, d *Document, body *Body, edge *topo.Edg
 				continue
 			}
 			height := proofbound.RatFloatUp(new(big.Rat).Abs(rimSub(hi, lo)))
-			result, ok, err := directUpperRim(ctx, envOf(body.n.Doc, d.producerAt(ctx)), &body.n, finalCap, finalWall, center, hinge, radius, setback, height, budget)
+			result, ok, err := directUpperRim(ctx, envOf(body.n.Doc, d.producerAt(ctx)), bodyNode(body), finalCap, finalWall, center, hinge, radius, setback, height, budget)
 			if ok && err == nil {
 				target := bodyHandle(result.Body)
 				top := rimAdd(hinge, rimRat(setback))
@@ -333,7 +333,7 @@ func rimHistorySnapshot(ctx context.Context, d *Document, b *proofbound.ReplayBu
 		return nil, false, nil
 	}
 	for body, v := range d.consumers {
-		if !d.n.VisibleLocked(ctx, &body.n) {
+		if !d.n.VisibleLocked(ctx, bodyIdentityNode(body)) {
 			continue
 		}
 		if len(v) > 65536-n {

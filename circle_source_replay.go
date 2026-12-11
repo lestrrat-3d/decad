@@ -107,7 +107,7 @@ func captureCircleSource(ctx context.Context, d *Document, root *Body, budget *p
 			if len(op.inputs) != 0 {
 				return nil, errCirclePlacementReplay
 			}
-			faces, err := prismrecord.CaptureCircleBuildFaces(ctx, &current.n, d.circleBuildOf(current), budget)
+			faces, err := prismrecord.CaptureCircleBuildFaces(ctx, bodyNode(current), d.circleBuildOf(current), budget)
 			if err != nil {
 				return nil, err
 			}
@@ -166,7 +166,7 @@ func (s *circleSourceSnapshot) revalidate(ctx context.Context, d *Document, budg
 	if !valid {
 		return errCirclePlacementReplay
 	}
-	_, err := s.baseFaces.Faces(ctx, &s.base.n, budget)
+	_, err := s.baseFaces.Faces(ctx, bodyNode(s.base), budget)
 	if err != nil {
 		return err
 	}

@@ -207,7 +207,7 @@ func (s *circleSourceSnapshot) circleReplayView(ctx context.Context, budget *pro
 	if len(s.steps) != 0 {
 		faces = s.steps[0].placedFaces
 	}
-	boundFaces, err := faces.Faces(ctx, &s.root.n, budget)
+	boundFaces, err := faces.Faces(ctx, bodyNode(s.root), budget)
 	if err != nil {
 		return circlePrimitiveView{}, err
 	}
@@ -219,5 +219,5 @@ func (s *circleSourceSnapshot) circleReplayView(ctx context.Context, budget *pro
 	if !ok {
 		return circlePrimitiveView{}, errCirclePlacementReplay
 	}
-	return circlePrimitiveView{body: &s.root.n, payload: payload, segment: segment, walk: payload.Walks.Outer[0], faces: boundFaces}, nil
+	return circlePrimitiveView{body: bodyNode(s.root), payload: payload, segment: segment, walk: payload.Walks.Outer[0], faces: boundFaces}, nil
 }

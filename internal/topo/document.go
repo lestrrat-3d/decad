@@ -29,10 +29,10 @@ type Document struct {
 	// LiveMu.
 	LiveSet []*Body
 	// NextLevel is the LEVEL half of the shared-denotation certificate. It is
-	// written only by MintLevel when ctx carries no transient source.
+	// advanced by MintLevel or reserved for a deferred prism build.
 	NextLevel denotation.LevelID
 	// NextCurve is the CURVE half of the shared-denotation certificate. It is
-	// written only by MintCurve when ctx carries no transient source.
+	// advanced by MintCurve or reserved for a deferred prism build.
 	NextCurve denotation.CurveID
 	// NextProducer is the identity the next successful operation occupies. It
 	// is written only by root operation commit helpers.
@@ -242,6 +242,31 @@ func (d *Document) MintCurve(ctx context.Context) denotation.CurveToken {
 	defer d.CounterMu.Unlock()
 	d.NextCurve++
 	return denotation.NewCurve(d.NextCurve)
+}
+
+// PrismTranslationIDs holds a published translation's private build cursors.
+type PrismTranslationIDs struct{ transientIDs }
+
+// Context opens the identity source for the deferred build.
+func (ids *PrismTranslationIDs) Context() context.Context {
+	return context.WithValue(context.Background(), transientIDsKey{}, &ids.transientIDs)
+}
+
+// ReservePrismTranslationIDs reserves the level and curve IDs used to build a
+// translated prism. The reservation outlives the command that publishes it.
+func (d *Document) ReservePrismTranslationIDs(ctx context.Context, curves int) *PrismTranslationIDs {
+	if d.Run.Load() != nil || transientOf(ctx, d) != nil || identityJournalOf(ctx, d) != nil {
+		return nil
+	}
+	d.CounterMu.Lock()
+	defer d.CounterMu.Unlock()
+	ids := new(PrismTranslationIDs)
+	ids.doc = d
+	ids.level.Store(int64(d.NextLevel))
+	ids.curve.Store(int64(d.NextCurve))
+	d.NextLevel += 2
+	d.NextCurve += denotation.CurveID(curves)
+	return ids
 }
 
 // IsLive reports whether b is in the live set, read under LiveMu.
