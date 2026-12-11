@@ -20,6 +20,10 @@ type prismPlacement struct {
 	motion  r3.Transform
 	pattern *resolvedPattern
 	index   int
+
+	sectionSource *prismPlacement
+	sectionMu     sync.Mutex
+	moved         *prismrecord.Payload
 }
 
 func reservePrismPlacement(ctx context.Context, d *Document, ref producerID, p *prismPlacement) *Body {
@@ -34,6 +38,45 @@ func reservePrismPlacement(ctx context.Context, d *Document, ref producerID, p *
 	}})
 }
 
+func (p *prismPlacement) mirrorPlacement(ctx context.Context, reflection r3.Transform) *prismPlacement {
+	shape, base := p.source, p.motion
+	sectionSource := p.sectionSource
+	if p.pattern != nil {
+		// A frame-keeping pattern moves the profile itself. Preserve that
+		// record so the later reader gets the same exact section and frame.
+		p.sectionMu.Lock()
+		moved, err := p.movedProfile(ctx)
+		p.sectionMu.Unlock()
+		if err != nil {
+			return nil
+		}
+		shape, base = shape.WithMovedProfile(moved), moved.Xform
+		sectionSource = p
+	}
+	if shape == nil || !shape.AdmitsCopyMotion(reflection) {
+		return nil
+	}
+	composed, err := base.Then(reflection)
+	if err != nil || !shape.Admits(composed) {
+		return nil
+	}
+	return &prismPlacement{
+		source: shape, motion: composed, sectionSource: sectionSource,
+	}
+}
+
+// movedProfile reads or prepares the frame-keeping recipe under sectionMu.
+func (p *prismPlacement) movedProfile(ctx context.Context) (prismrecord.Payload, error) {
+	if p.moved != nil {
+		return *p.moved, nil
+	}
+	moved, err := patternassembly.MovePrismProfile(ctx, p.pattern.Spec, p.source.Payload, p.index)
+	if err == nil {
+		p.moved = &moved
+	}
+	return moved, err
+}
+
 // completePrismPlacement builds the world record into the original identity
 // node. The reserved context keeps IDs stable when reads happen out of order.
 func (b *Body) completePrismPlacement() {
@@ -46,17 +89,35 @@ func (b *Body) completePrismPlacement() {
 		env := envOf(node.Doc, node.Origin.Producer)
 		ctx := p.ids.Context()
 		payload := p.source.Payload
-		var err error
+		section := p.sectionSource
 		if p.pattern != nil {
-			err = patternassembly.CompletePrismPlacement(ctx, env, p.pattern.Spec, payload, p.index, node)
-		} else {
+			section = p
+		}
+		var err error
+		if section != nil {
+			// The first geometry read resolves the common section walks.
+			// Later builds share that record just as eager placements do.
+			section.sectionMu.Lock()
+			defer section.sectionMu.Unlock()
+			payload, err = section.movedProfile(ctx)
+		}
+		if p.pattern == nil {
 			payload.Xform = p.motion
+		}
+		if err == nil {
 			err = prismrecord.CompletePlacement(ctx, env, payload, node)
 		}
 		if err != nil {
 			panic("decad: admitted prism placement failed: " + err.Error())
 		}
 		node.GeometryPending = false
+		if section != nil && section.moved.Walks == nil {
+			built, ok := node.ReadPayload().(prismrecord.Payload)
+			if !ok {
+				panic("decad: completed prism placement lost its payload")
+			}
+			section.moved.Walks = built.Walks
+		}
 	})
 }
 
