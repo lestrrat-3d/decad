@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/units"
 )
 
 // This file owns the proven bound on ONE interior chord station of a circular
@@ -26,41 +27,65 @@ import (
 
 type chordTrigMemoKey struct{}
 
-const chordTrigMemoLimit = 16384
+const chordMemoLimit = 16384
 
-// WithChordTrigMemo starts a fresh, bounded memo for one sequential STEP export.
-func WithChordTrigMemo(ctx context.Context) context.Context {
-	return context.WithValue(ctx, chordTrigMemoKey{}, proofbound.NewBoundedTurnTrigMemo(chordTrigMemoLimit))
+// The displacement depends on the radius and exact station turn. The
+// circle's center and the held sample enter only when measuring the bound.
+type circleStationKey struct {
+	radius     units.Value
+	start, end float64
+	k, n       int
 }
 
-// ChordStationBoundFunc reuses exact circle trig intervals during one prism
-// build, sharing the caller's memo when provided. The returned function is
-// for sequential use.
+type chordMemo struct {
+	trig    *proofbound.TurnTrigMemo
+	offsets map[circleStationKey][2]proofbound.RatInterval
+}
+
+func newChordMemo() *chordMemo {
+	return &chordMemo{
+		trig:    proofbound.NewBoundedTurnTrigMemo(chordMemoLimit),
+		offsets: make(map[circleStationKey][2]proofbound.RatInterval),
+	}
+}
+
+// WithChordTrigMemo starts fresh, bounded circle station caches for one sequential STEP export.
+func WithChordTrigMemo(ctx context.Context) context.Context {
+	return context.WithValue(ctx, chordTrigMemoKey{}, newChordMemo())
+}
+
+// ChordStationBoundFunc reuses exact circle station offsets during one prism
+// build and uses the caller's cache when provided. The returned function is for sequential use.
 func ChordStationBoundFunc(ctx context.Context) func(sectionrecord.CurveSegment, int, int, float64, float64) proofbound.WalkEndBound {
-	memo, _ := ctx.Value(chordTrigMemoKey{}).(*proofbound.TurnTrigMemo)
+	memo, _ := ctx.Value(chordTrigMemoKey{}).(*chordMemo)
 	return func(seg sectionrecord.CurveSegment, k, n int, heldU, heldV float64) proofbound.WalkEndBound {
-		if _, ok := seg.(sectionrecord.CircleSeg); !ok || k <= 0 || k >= n {
+		record, ok := seg.(sectionrecord.CircleSeg)
+		if !ok || k <= 0 || k >= n {
 			return ChordStationBound(seg, k, n, heldU, heldV)
 		}
 		underivable := proofbound.WalkEndBound{U: math.Inf(1), V: math.Inf(1)}
-		seg, err := sectionrecord.NormalizeSegment(seg)
-		if err != nil {
-			return underivable
-		}
-		start, span, ok := loftmesh.CircularSegmentRange(seg)
-		if !ok {
-			return underivable
-		}
 		circle, ok := circularbounds.PrepareEndpoint(circularbounds.RecordSegment(seg))
 		if !ok {
 			return underivable
 		}
 		if memo == nil {
-			memo = proofbound.NewBoundedTurnTrigMemo(chordTrigMemoLimit)
+			memo = newChordMemo()
 		}
-		frac := new(big.Rat).SetFrac64(int64(k), int64(n))
-		turn := new(big.Rat).Add(start, new(big.Rat).Mul(frac, span))
-		u, v := circle.AtCircleTurnWithMemo(turn, memo)
+		key := circleStationKey{radius: record.Radius, start: record.TStart, end: record.TEnd, k: k, n: n}
+		offset, ok := memo.offsets[key]
+		if !ok {
+			start, span, ok := loftmesh.CircularSegmentRange(record)
+			if !ok {
+				return underivable
+			}
+			frac := new(big.Rat).SetFrac64(int64(k), int64(n))
+			turn := new(big.Rat).Add(start, new(big.Rat).Mul(frac, span))
+			offset[0], offset[1] = circle.CircleOffsetAtTurn(turn, memo.trig)
+			if len(memo.offsets) < chordMemoLimit {
+				memo.offsets[key] = offset
+			}
+		}
+		u, v := circle.CirclePointFromOffset(offset[0], offset[1])
 		return proofbound.WalkEndBound{U: proofbound.IntervalFloatError(u, heldU), V: proofbound.IntervalFloatError(v, heldV)}
 	}
 }
