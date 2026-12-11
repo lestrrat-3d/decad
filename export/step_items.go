@@ -9,6 +9,7 @@ import (
 	"math"
 
 	"github.com/lestrrat-3d/decad"
+	"github.com/lestrrat-3d/decad/internal/stationbound"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/step"
 	"github.com/lestrrat-3d/step/ap214"
@@ -77,9 +78,10 @@ func NewSTEPItemsFile(ctx context.Context, items []STEPItem, tol units.Value, he
 	absrs := make([]step.Reference, len(bodies))
 	origins := make([]step.Reference, len(bodies))
 	solids := make([][]step.Reference, len(bodies))
+	planContext := stationbound.WithChordTrigMemo(ctx)
 	for k, first := range bodies {
 		it := items[first]
-		plan, used, held, err := planSTEPItem(ctx, it, tol)
+		plan, used, held, err := planSTEPItem(planContext, it, tol)
 		if err != nil {
 			return STEPItemsFile{}, fmt.Errorf("export: STEP item %q: %w", it.Name, err)
 		}

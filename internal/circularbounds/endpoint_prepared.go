@@ -86,6 +86,16 @@ func (p PreparedEndpoint) At(t *big.Rat) (proofbound.RatInterval, proofbound.Rat
 		proofbound.IntervalAdd(proofbound.PointInterval(p.cv), proofbound.IntervalMul(p.radius, sin)), true
 }
 
+// AtCircleTurnWithMemo encloses a prepared circle at an exact turn.
+func (p PreparedEndpoint) AtCircleTurnWithMemo(t *big.Rat, memo *proofbound.TurnTrigMemo) (proofbound.RatInterval, proofbound.RatInterval) {
+	if p.radius.Lo.Sign() == 0 {
+		return proofbound.PointInterval(p.cu), proofbound.PointInterval(p.cv)
+	}
+	sin, cos := quarterTurnSinCosWithMemo(t, memo)
+	return proofbound.IntervalAdd(proofbound.PointInterval(p.cu), proofbound.IntervalScale(cos, p.radius.Lo)),
+		proofbound.IntervalAdd(proofbound.PointInterval(p.cv), proofbound.IntervalScale(sin, p.radius.Lo))
+}
+
 // CanShareCircleTurn reports whether both endpoints use the same turn-based
 // circle proof and need its trigonometric interval at interior stations.
 func (p PreparedEndpoint) CanShareCircleTurn(other PreparedEndpoint) bool {

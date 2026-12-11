@@ -1,6 +1,7 @@
 package stationbound
 
 import (
+	"context"
 	"math"
 	"math/big"
 
@@ -22,6 +23,43 @@ import (
 // rounded. None of that arithmetic is a quantity the record states, so the
 // station's held (u, v) is not a recorded coordinate and publishing it as one
 // would claim an exactness the build never proved.
+
+type chordTrigMemoKey struct{}
+
+// WithChordTrigMemo starts a fresh, bounded memo for one sequential STEP export.
+func WithChordTrigMemo(ctx context.Context) context.Context {
+	return context.WithValue(ctx, chordTrigMemoKey{}, proofbound.NewBoundedTurnTrigMemo(16384))
+}
+
+// ChordStationBoundFunc selects the memoized circle bound when an export provides a memo.
+func ChordStationBoundFunc(ctx context.Context) func(sectionrecord.CurveSegment, int, int, float64, float64) proofbound.WalkEndBound {
+	memo, ok := ctx.Value(chordTrigMemoKey{}).(*proofbound.TurnTrigMemo)
+	if !ok {
+		return ChordStationBound
+	}
+	return func(seg sectionrecord.CurveSegment, k, n int, heldU, heldV float64) proofbound.WalkEndBound {
+		if _, ok := seg.(sectionrecord.CircleSeg); !ok || k <= 0 || k >= n {
+			return ChordStationBound(seg, k, n, heldU, heldV)
+		}
+		underivable := proofbound.WalkEndBound{U: math.Inf(1), V: math.Inf(1)}
+		seg, err := sectionrecord.NormalizeSegment(seg)
+		if err != nil {
+			return underivable
+		}
+		start, span, ok := loftmesh.CircularSegmentRange(seg)
+		if !ok {
+			return underivable
+		}
+		circle, ok := circularbounds.PrepareEndpoint(circularbounds.RecordSegment(seg))
+		if !ok {
+			return underivable
+		}
+		frac := new(big.Rat).SetFrac64(int64(k), int64(n))
+		turn := new(big.Rat).Add(start, new(big.Rat).Mul(frac, span))
+		u, v := circle.AtCircleTurnWithMemo(turn, memo)
+		return proofbound.WalkEndBound{U: proofbound.IntervalFloatError(u, heldU), V: proofbound.IntervalFloatError(v, heldV)}
+	}
+}
 
 // ChordStationBound is circularWalkEndBound's interior-sample twin: the proven
 // per-component gap between a chord station's held (u, v) and the point the

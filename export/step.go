@@ -11,6 +11,7 @@ import (
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/internal/closedstep"
+	"github.com/lestrrat-3d/decad/internal/stationbound"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/step"
 	"github.com/lestrrat-3d/step/ap214"
@@ -100,7 +101,7 @@ func newSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header 
 	if body == nil {
 		return step.Document{}, fmt.Errorf("export: STEP: %w: nil body", decad.ErrDegenerate)
 	}
-	plan, err := planSTEPBodyMode(ctx, body, tol, mode == facetedSTEPRequired)
+	plan, err := planSTEPBodyMode(stationbound.WithChordTrigMemo(ctx), body, tol, mode == facetedSTEPRequired)
 	if err != nil {
 		return step.Document{}, err
 	}
