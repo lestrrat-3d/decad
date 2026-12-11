@@ -2,6 +2,8 @@ package freeform
 
 import (
 	"math/big"
+
+	"github.com/lestrrat-3d/decad/internal/proof"
 )
 
 // FitInterpolantCostPerPoint is the conservative per-fit-point charge behind
@@ -45,8 +47,30 @@ func ChargeFitInterpolant(work *FreeformWork, n int) error {
 // big.Rat, so nothing here rounds — checked against FitSpan's own independent
 // conversion as an oracle.
 func FitSpanControls(vi, vi1, mi, mi1, hSq *big.Rat) (b1, b2 *big.Rat) {
-	three := big.NewRat(3, 1)
 	eighteen := big.NewRat(18, 1)
+	var dyadic [5]proof.Dyadic
+	for i, r := range [...]*big.Rat{vi, vi1, mi, mi1, hSq} {
+		d, ok := proof.DyOfRat(r)
+		if !ok {
+			return fitSpanControlsRational(vi, vi1, mi, mi1, hSq, eighteen)
+		}
+		dyadic[i] = d
+	}
+	left, right, leftSecond, rightSecond, widthSquared := dyadic[0], dyadic[1], dyadic[2], dyadic[3], dyadic[4]
+	return fitSpanDyadicControl(left, right, leftSecond, rightSecond, widthSquared, eighteen),
+		fitSpanDyadicControl(right, left, rightSecond, leftSecond, widthSquared, eighteen)
+}
+
+func fitSpanDyadicControl(near, far, nearSecond, farSecond, widthSquared proof.Dyadic, eighteen *big.Rat) *big.Rat {
+	// Put both terms over 18 before leaving exact dyadic arithmetic.
+	points := proof.DyAdd(proof.DyAdd(near, near), far)
+	seconds := proof.DyAdd(proof.DyAdd(nearSecond, nearSecond), farSecond)
+	numerator := proof.DySubScalar(proof.DyMul(proof.DyOfFinite(6), points), proof.DyMul(widthSquared, seconds)).Rat()
+	return numerator.Quo(numerator, eighteen)
+}
+
+func fitSpanControlsRational(vi, vi1, mi, mi1, hSq, eighteen *big.Rat) (b1, b2 *big.Rat) {
+	three := big.NewRat(3, 1)
 
 	b1 = new(big.Rat).Add(new(big.Rat).Add(vi, vi), vi1)
 	b1.Quo(b1, three)
