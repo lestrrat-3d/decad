@@ -68,6 +68,27 @@ func bernsteinBinomialsFresh(n int) []*big.Int {
 	return out
 }
 
+// MonomialToBernstein writes the same rational polynomial in Bernstein form at degree n.
+func MonomialToBernstein(p RatPoly, n int) []*big.Rat {
+	out := make([]*big.Rat, n+1)
+	if len(out) == 0 {
+		return out
+	}
+	nums, den := bernsteinIntegerRow(p[:min(len(p), len(out))])
+	sums := make([]big.Int, len(out))
+	var term, scale big.Int
+	// C(i,k)/C(n,k) = C(n-k,i-k)/C(n,i). The inner sum is all integer.
+	for k, num := range nums {
+		for j, weight := range bernsteinBinomials(n - k) {
+			sums[k+j].Add(&sums[k+j], term.Mul(num, weight))
+		}
+	}
+	for i, weight := range bernsteinBinomials(n) {
+		out[i] = proofarith.RatFrac(new(big.Rat), &sums[i], scale.Mul(den, weight))
+	}
+	return out
+}
+
 // bernsteinScaledCoefficients folds the binomial weights into integer
 // numerators, so a value at p/q has numerator Σ scaled[i] p^i (q-p)^(n-i).
 func bernsteinScaledCoefficients(coeff []*big.Rat) ([]*big.Int, *big.Int) {
