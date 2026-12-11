@@ -26,17 +26,18 @@ import (
 
 type chordTrigMemoKey struct{}
 
+const chordTrigMemoLimit = 16384
+
 // WithChordTrigMemo starts a fresh, bounded memo for one sequential STEP export.
 func WithChordTrigMemo(ctx context.Context) context.Context {
-	return context.WithValue(ctx, chordTrigMemoKey{}, proofbound.NewBoundedTurnTrigMemo(16384))
+	return context.WithValue(ctx, chordTrigMemoKey{}, proofbound.NewBoundedTurnTrigMemo(chordTrigMemoLimit))
 }
 
-// ChordStationBoundFunc selects the memoized circle bound when an export provides a memo.
+// ChordStationBoundFunc reuses exact circle trig intervals during one prism
+// build, sharing the caller's memo when provided. The returned function is
+// for sequential use.
 func ChordStationBoundFunc(ctx context.Context) func(sectionrecord.CurveSegment, int, int, float64, float64) proofbound.WalkEndBound {
-	memo, ok := ctx.Value(chordTrigMemoKey{}).(*proofbound.TurnTrigMemo)
-	if !ok {
-		return ChordStationBound
-	}
+	memo, _ := ctx.Value(chordTrigMemoKey{}).(*proofbound.TurnTrigMemo)
 	return func(seg sectionrecord.CurveSegment, k, n int, heldU, heldV float64) proofbound.WalkEndBound {
 		if _, ok := seg.(sectionrecord.CircleSeg); !ok || k <= 0 || k >= n {
 			return ChordStationBound(seg, k, n, heldU, heldV)
@@ -53,6 +54,9 @@ func ChordStationBoundFunc(ctx context.Context) func(sectionrecord.CurveSegment,
 		circle, ok := circularbounds.PrepareEndpoint(circularbounds.RecordSegment(seg))
 		if !ok {
 			return underivable
+		}
+		if memo == nil {
+			memo = proofbound.NewBoundedTurnTrigMemo(chordTrigMemoLimit)
 		}
 		frac := new(big.Rat).SetFrac64(int64(k), int64(n))
 		turn := new(big.Rat).Add(start, new(big.Rat).Mul(frac, span))
