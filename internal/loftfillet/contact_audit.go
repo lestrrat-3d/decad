@@ -142,18 +142,5 @@ func fitArcOutside(span freeform.BezierSpan, arc sectionrecord.ArcSeg, lo, hi *b
 }
 
 func bernsteinNoInteriorZero(controls []*big.Rat, allowStart, allowEnd bool, depth int) bool {
-	if controls[0].Sign() == 0 && !allowStart ||
-		controls[len(controls)-1].Sign() == 0 && !allowEnd {
-		return false
-	}
-	lo, hi := freeform.BernsteinHull(controls)
-	if lo.Sign() >= 0 && hi.Sign() > 0 || hi.Sign() <= 0 && lo.Sign() < 0 {
-		return true
-	}
-	if depth >= 80 {
-		return false
-	}
-	left, right := freeform.BernsteinSplit(controls, big.NewRat(1, 2))
-	return bernsteinNoInteriorZero(left, allowStart, false, depth+1) &&
-		bernsteinNoInteriorZero(right, false, allowEnd, depth+1)
+	return polynomial.BernsteinNoInteriorZero(controls, allowStart, allowEnd, 80-depth)
 }
