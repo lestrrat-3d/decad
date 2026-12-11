@@ -2,6 +2,8 @@ module github.com/lestrrat-3d/decad
 
 go 1.27.4
 
+toolchain go1.27.5
+
 require (
 	github.com/lestrrat-3d/r3 v0.0.0-20261202061919-67b4419dffb9
 	github.com/lestrrat-3d/sketch v0.0.0-20261202065011-43b61bc18004
