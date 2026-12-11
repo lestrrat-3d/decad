@@ -63,7 +63,7 @@ func (r rimFaceReader) bindSource(ctx context.Context, stock *Body, final *topo.
 		if e := r.meter.SpendWork(ctx, uint64(8*(len(r.history.h.operations)+1))); e != nil {
 			return none, false, e
 		}
-		if f == nil || f.Body != &cur.n || !r.history.authenticated(cur) {
+		if f == nil || f.Body != bodyIdentityNode(cur) || !r.history.authenticated(cur) {
 			return none, false, nil
 		}
 		op := r.history.h.producers[cur]
@@ -73,19 +73,19 @@ func (r rimFaceReader) bindSource(ctx context.Context, stock *Body, final *topo.
 				return none, false, nil
 			}
 			if op.kind == OperationExtrude {
-				ok, err := cur.n.ReplayPrismBuiltFace(ctx, f, r.meter)
+				ok, err := bodyNode(cur).ReplayPrismBuiltFace(ctx, f, r.meter)
 				if err != nil || !ok {
 					return none, false, err
 				}
 			} else {
 				p, ok := bodyNode(cur).ReadPayload().(loftrecord.Payload)
-				if !ok || !p.AuthenticatedReconstruction || p.SourceIdentity == nil || p.SourceIdentity.Origin != cur.n.Origin.Producer || !p.MatchesDirectSections(&cur.n) {
+				if !ok || !p.AuthenticatedReconstruction || p.SourceIdentity == nil || p.SourceIdentity.Origin != cur.n.Origin.Producer || !p.MatchesDirectSections(bodyNode(cur)) {
 					return none, false, nil
 				}
 			}
-			return rimextension.BoundFace{Body: &cur.n, Native: f, Final: final}, true, nil
+			return rimextension.BoundFace{Body: bodyNode(cur), Native: f, Final: final}, true, nil
 		case OperationCut, OperationUnion:
-			_, ins, ok := r.history.BooleanProducer(&cur.n)
+			_, ins, ok := r.history.BooleanProducer(bodyIdentityNode(cur))
 			p := f.Source
 			if !ok || p == nil || p.Blend || len(p.Members) != 0 || p.Operand < 0 || p.Operand >= len(ins) {
 				return none, false, nil
@@ -96,7 +96,7 @@ func (r rimFaceReader) bindSource(ctx context.Context, stock *Body, final *topo.
 					return none, false, nil
 				}
 			}
-			if p.Operand == 1 && !boolchain.WarningsMoveNoGeometry(&cur.n) {
+			if p.Operand == 1 && !boolchain.WarningsMoveNoGeometry(bodyNode(cur)) {
 				return none, false, nil
 			}
 			b := ins[p.Operand]
@@ -129,7 +129,7 @@ func (r rimFaceReader) bindSource(ctx context.Context, stock *Body, final *topo.
 					}
 					matches := 0
 					for i, fr := range p.Faces {
-						if !breprecord.MatchRecordFace(&cur.n, f, nil, i) {
+						if !breprecord.MatchRecordFace(bodyNode(cur), f, nil, i) {
 							continue
 						}
 						_, arc := fr.Wall.(sectionrecord.ArcSeg)
@@ -140,14 +140,14 @@ func (r rimFaceReader) bindSource(ctx context.Context, stock *Body, final *topo.
 						matches++
 					}
 					if matches == 1 {
-						return rimextension.BoundFace{Body: &cur.n, Native: f, Final: final}, true, nil
+						return rimextension.BoundFace{Body: bodyNode(cur), Native: f, Final: final}, true, nil
 					}
 				}
 			}
 			if f.Source == nil {
 				return none, false, nil
 			}
-			fs, e := r.faceList(ctx, &b.n)
+			fs, e := r.faceList(ctx, bodyNode(b))
 			if e != nil {
 				return none, false, e
 			}

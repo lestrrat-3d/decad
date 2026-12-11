@@ -231,7 +231,7 @@ func commitBlindGroupCut(ctx context.Context, d *Document, target, tool, result 
 	if root == nil {
 		root = &Container{doc: d}
 	}
-	targetContainer, toolContainer := d.groups.ofBody[&target.n], d.groups.ofBody[&tool.n]
+	targetContainer, toolContainer := d.groups.ofBody[bodyIdentityNode(target)], d.groups.ofBody[bodyIdentityNode(tool)]
 	if targetContainer == nil {
 		targetContainer = root
 	}
@@ -252,9 +252,9 @@ func commitBlindGroupCut(ctx context.Context, d *Document, target, tool, result 
 			return err
 		}
 		switch node {
-		case &target.n:
+		case bodyIdentityNode(target):
 			targetCount++
-		case &tool.n:
+		case bodyIdentityNode(tool):
 			toolCount++
 		default:
 			live = append(live, node)
@@ -286,7 +286,7 @@ func commitBlindGroupCut(ctx context.Context, d *Document, target, tool, result 
 		}
 	}
 	if dest != root {
-		containers[&result.n] = dest
+		containers[bodyIdentityNode(result)] = dest
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -295,7 +295,7 @@ func commitBlindGroupCut(ctx context.Context, d *Document, target, tool, result 
 		return err
 	}
 	operation.step = stepIndex(st)
-	d.n.TagLocked(st, &result.n)
+	d.n.TagLocked(st, bodyIdentityNode(result))
 	result.blindProof.cut = operation
 	d.n.LiveSet, d.operations, d.producers, d.consumers = live, operations, producers, consumers
 	d.groups.root, d.groups.ofBody = root, containers

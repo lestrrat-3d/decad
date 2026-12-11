@@ -116,7 +116,7 @@ func alignedNativeRim(ctx context.Context, d *Document, b *Body, e *topo.Edge, s
 	if !ok || err != nil {
 		return none, false, err
 	}
-	result, ok, err := directUpperRimAligned(ctx, envOf(b.n.Doc, d.producerAt(ctx)), &b.n, a.cap, a.wall, a.center, a.hinge, a.radius, setback, proofbound.RatFloatUp(height), cheek, faces, m)
+	result, ok, err := directUpperRimAligned(ctx, envOf(b.n.Doc, d.producerAt(ctx)), bodyNode(b), a.cap, a.wall, a.center, a.hinge, a.radius, setback, proofbound.RatFloatUp(height), cheek, faces, m)
 	if !ok || err != nil {
 		return result, ok, err
 	}
@@ -143,7 +143,7 @@ func (a nativeAnnulus) cover(ctx context.Context, r rimFaceReader, b *Body) (*to
 	if !ok || !b.n.Solid || p.Xform != r3.Identity() || !p.BooleanSimilaritySource || len(p.Tris) > 65536 || len(p.Tris) != len(p.FaceOf) || len(p.VertexBound) != len(p.Verts) {
 		return nil, nil, false, nil
 	}
-	fs, err := r.faceList(ctx, &b.n)
+	fs, err := r.faceList(ctx, bodyNode(b))
 	if err != nil {
 		return nil, nil, false, err
 	}

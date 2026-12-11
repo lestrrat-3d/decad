@@ -65,6 +65,8 @@ type Config struct {
 	// node's handle), so a node and its handle are one entry. The field
 	// itself is never encoded.
 	OwnerField string
+	// Prepare completes a pointed-to value on its first visit before encoding.
+	Prepare func(reflect.Value)
 	// Extra is called with each pointer after its pointee was encoded, on its
 	// first visit only. The values it returns are encoded next. It may return
 	// nil.
@@ -531,6 +533,9 @@ func (w *walker) pointer(v reflect.Value) {
 	}
 	w.seen[k] = len(w.seen)
 	w.poll()
+	if w.e.cfg.Prepare != nil && w.err == nil {
+		w.e.cfg.Prepare(v)
+	}
 	w.tag('p')
 	w.walk(v.Elem())
 	if w.e.cfg.Extra == nil || w.err != nil {

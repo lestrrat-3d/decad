@@ -401,7 +401,7 @@ func (d *Document) viewSizesLocked(ctx context.Context) viewSizes {
 		}
 	}
 	for body := range d.consumers {
-		if d.n.VisibleLocked(ctx, &body.n) {
+		if d.n.VisibleLocked(ctx, bodyIdentityNode(body)) {
 			v.consumers++
 		}
 	}
@@ -455,17 +455,17 @@ func (d *Document) stepSnapshotLocked(s *topo.Step) *stepSnapshot {
 		}
 	}
 	for b, w := range d.circleBuilds {
-		if own(&b.n) {
+		if own(bodyIdentityNode(b)) {
 			ss.circleBuilds[b] = w
 		}
 	}
 	for b, w := range d.circlePlacements {
-		if own(&b.n) {
+		if own(bodyIdentityNode(b)) {
 			ss.placements[b] = w
 		}
 	}
 	for b := range d.identityPlacements {
-		if own(&b.n) {
+		if own(bodyIdentityNode(b)) {
 			ss.identity[b] = struct{}{}
 		}
 	}
@@ -504,7 +504,7 @@ func (d *Document) restoreStepLocked(ss *stepSnapshot) {
 	d.n.LiveSet = slices.DeleteFunc(d.n.LiveSet, own)
 	d.n.LiveSet = append(d.n.LiveSet, ss.live...)
 	d.groups.ofBody = restoreOwned(d.groups.ofBody, own, ss.ofBody)
-	ownHandle := func(b *Body) bool { return own(&b.n) }
+	ownHandle := func(b *Body) bool { return own(bodyIdentityNode(b)) }
 	d.circleBuilds = restoreOwned(d.circleBuilds, ownHandle, ss.circleBuilds)
 	d.circlePlacements = restoreOwned(d.circlePlacements, ownHandle, ss.placements)
 	d.identityPlacements = restoreOwned(d.identityPlacements, ownHandle, ss.identity)

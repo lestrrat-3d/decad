@@ -31,7 +31,7 @@ func (r rimFaceReader) outerAncestor(ctx context.Context, body *Body, final *top
 		if err := r.meter.SpendWork(ctx, uint64(len(r.history.h.operations)+1)); err != nil {
 			return nil, false, err
 		}
-		if f == nil || f.Body != &cur.n || !r.history.authenticated(cur) {
+		if f == nil || f.Body != bodyIdentityNode(cur) || !r.history.authenticated(cur) {
 			return nil, false, nil
 		}
 		op := r.history.h.producers[cur]
@@ -52,15 +52,15 @@ func (r rimFaceReader) outerAncestor(ctx context.Context, body *Body, final *top
 			return nil, false, nil
 		}
 		b := op.inputs[0].Body
-		fs, err := r.faceList(ctx, &b.n)
+		fs, err := r.faceList(ctx, bodyNode(b))
 		if err != nil {
 			return nil, false, err
 		}
 		switch op.kind {
 		case OperationCut:
-			_, ins, ok := r.history.BooleanProducer(&cur.n)
+			_, ins, ok := r.history.BooleanProducer(bodyIdentityNode(cur))
 			p := f.Source
-			if !ok || ins[0] != &b.n || p == nil || p.Blend || len(p.Members) != 0 || p.Operand != 0 || p.Producer != b.n.Origin.Producer || p.Ordinal < 0 || p.Ordinal >= len(fs) || fs[p.Ordinal].Source != p.Parent {
+			if !ok || ins[0] != bodyIdentityNode(b) || p == nil || p.Blend || len(p.Members) != 0 || p.Operand != 0 || p.Producer != b.n.Origin.Producer || p.Ordinal < 0 || p.Ordinal >= len(fs) || fs[p.Ordinal].Source != p.Parent {
 				return nil, false, nil
 			}
 			f = fs[p.Ordinal]
@@ -105,7 +105,7 @@ func extendOuterRim(ctx context.Context, d *Document, b *Body, e *topo.Edge, set
 	}
 	m := proofbound.NewStrictReplayBudget()
 	for _, wing := range []int{1, -1} {
-		c, ok, err := rimextension.IdentifyOuter(ctx, &b.n, e, wing, m)
+		c, ok, err := rimextension.IdentifyOuter(ctx, bodyNode(b), e, wing, m)
 		if err != nil {
 			return none, false, err
 		}
@@ -123,12 +123,12 @@ func extendOuterRim(ctx context.Context, d *Document, b *Body, e *topo.Edge, set
 			return none, false, err
 		}
 		a := rec.geometry
-		a.Stock = &b.n
+		a.Stock = bodyNode(b)
 		a.Wing = wing
 		a.Section = c.Section
 		a.Setback = setback
 		a.Boss = rimextension.BoundFace{Final: c.Boss, Body: rec.pad, Native: rec.wall, Translation: rec.shift}
-		fs, err := r.faceList(ctx, &b.n)
+		fs, err := r.faceList(ctx, bodyNode(b))
 		if err != nil {
 			return none, false, err
 		}

@@ -151,9 +151,15 @@ func patternCopies(ctx context.Context, b *Body, spec PatternSpec) ([]*Body, err
 	if err != nil {
 		return nil, err
 	}
-	out, err := rp.buildInstances(ctx, d, d.producerAt(ctx), bodyNode(b).ReadPayload(), keeping)
+	out, err := sharedPatternTranslations(ctx, d, rp, b, keeping)
 	if err != nil {
 		return nil, err
+	}
+	if out == nil {
+		out, err = rp.buildInstances(ctx, d, d.producerAt(ctx), bodyNode(b).ReadPayload(), keeping)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -242,15 +248,19 @@ func (rp resolvedPattern) placedInstance(ctx context.Context, d *Document, ref p
 	if err != nil {
 		return nil, fmt.Errorf(`%w: pattern instance %d has no rigid motion: %s`, ErrDegenerate, i, err)
 	}
-	if payload.Transform() == r3.Identity() {
-		// Avoid rounding the motion through an identity composition.
-		return placePayload(ctx, payload, d, ref, m)
-	}
-	composed, err := payload.Transform().Then(m)
+	composed, err := composePatternMotion(payload.Transform(), m)
 	if err != nil {
 		return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
 	}
 	return placePayload(ctx, payload, d, ref, composed)
+}
+
+// composePatternMotion preserves the world motion's bits for an unplaced source.
+func composePatternMotion(source, motion r3.Transform) (r3.Transform, error) {
+	if source == r3.Identity() {
+		return motion, nil
+	}
+	return source.Then(motion)
 }
 
 // Patterned returns the command that joins every instance of spec into one

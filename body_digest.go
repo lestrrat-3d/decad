@@ -160,7 +160,7 @@ func appendErrText(out []byte, err error) []byte {
 // TestDigestTypeCoverage fails on any other synchronization field in the graph.
 var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii", "GeometryPending"},
-	reflect.TypeFor[Body]():      {"pairReports", "digest"},
+	reflect.TypeFor[Body]():      {"pairReports", "digest", "translation"},
 	// step names the build step that committed the operation, which is not part of what the body is.
 	reflect.TypeFor[Operation](): {"step"},
 	// cache holds a tessellation bound to the body and operation that built it.
@@ -206,7 +206,12 @@ var bodyDigestEncoder = statedigest.New(statedigest.Config{
 	Opaque:       []reflect.Type{reflect.TypeFor[*topo.Document](), reflect.TypeFor[*Document]()},
 	IDs:          []reflect.Type{reflect.TypeFor[provenance.Producer](), reflect.TypeFor[denotation.LevelID](), reflect.TypeFor[denotation.CurveID]()},
 	OwnerField:   "Owner",
-	Extra:        bodyDigestSideTables,
+	Prepare: func(p reflect.Value) {
+		if p.Type() == bodyPtrType {
+			bodyNode((*Body)(p.UnsafePointer()))
+		}
+	},
+	Extra: bodyDigestSideTables,
 })
 
 var bodyPtrType = reflect.TypeFor[*Body]()
@@ -222,7 +227,6 @@ func bodyDigestSideTables(p reflect.Value) []reflect.Value {
 		return nil
 	}
 	h := (*Body)(p.UnsafePointer()) // p may come from an unexported field, so Interface would panic
-	bodyNode(h)
 	d := documentHandle(h.n.Doc)
 	if d == nil {
 		return nil
