@@ -174,6 +174,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		pw = nil
 	}
 	loops := append([]sectionrecord.LoopRecord{pp.Profile.Outer}, pp.Profile.Holes...)
+	stationBound := stationbound.ChordStationBoundFunc(ctx)
 	for li, loop := range loops {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -192,7 +193,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		} else {
 			cl, err = tessellation.ChordLoopWithCountFloor(ctx, loop, budget, pp.Z1-pp.Z0, work, pw, li, func(w survey2d.SideWalk) (*topo.Face, error) {
 				return faceOfRole(wallRole(li, w.Segs[0]))
-			}, stationbound.ChordStationBound, floor, freeformTarget)
+			}, stationBound, floor, freeformTarget)
 		}
 		if err != nil {
 			return nil, err
