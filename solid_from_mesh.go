@@ -78,7 +78,7 @@ func solidFromMesh(ctx context.Context, d *Document, m *MeshBody) (*Body, error)
 	if err != nil {
 		return nil, err
 	}
-	if err := facetedrecord.BindMeshPlaneSlabs(ctx, &body.n); err != nil {
+	if err := facetedrecord.BindMeshPlaneSlabs(ctx, bodyNode(body)); err != nil {
 		return nil, err
 	}
 	if err := d.commitOperationIn(ctx, nil, OperationSolidFromMesh, nil, body); err != nil {

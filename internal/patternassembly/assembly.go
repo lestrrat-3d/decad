@@ -87,6 +87,18 @@ func moveRegion(budget *proofbound.WorkBudget, region momentinput.Profile,
 // union-built multi-slab stack.
 func FrameKeepingInstance(ctx context.Context, env topo.Env, rp patternrecord.Spec,
 	payload topo.Payload, i int) (*topo.Body, bool, error) {
+	return frameKeepingInstance(ctx, env, rp, payload, i, nil)
+}
+
+// CompletePrismTranslation builds a frame-keeping instance into a reserved body.
+func CompletePrismTranslation(ctx context.Context, env topo.Env, rp patternrecord.Spec,
+	payload prismrecord.Payload, i int, into *topo.Body) error {
+	_, _, err := frameKeepingInstance(ctx, env, rp, payload, i, into)
+	return err
+}
+
+func frameKeepingInstance(ctx context.Context, env topo.Env, rp patternrecord.Spec,
+	payload topo.Payload, i int, into *topo.Body) (*topo.Body, bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	frame, xform, _, _ := frameOf(payload)
 	mv, err := rp.Motion(frame, xform, i)
@@ -116,6 +128,9 @@ func FrameKeepingInstance(ctx context.Context, env topo.Env, rp patternrecord.Sp
 			}
 		}
 		p.Walks = nil
+		if into != nil {
+			return into, false, prismrecord.CompleteTranslation(ctx, env, p, into)
+		}
 		if p.Carriers != nil {
 			body, err := prismrecord.BuildWithRecord(ctx, env, p, *p.Carriers)
 			return body, false, err

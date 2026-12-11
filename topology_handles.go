@@ -72,6 +72,9 @@ func bodyHandle(n *topo.Body) *Body {
 
 // bodyNode reads the topology and payload passed to a geometry consumer.
 func bodyNode(b *Body) *topo.Body {
+	if b != nil {
+		b.completePrismTranslation()
+	}
 	return bodyIdentityNode(b).RequireGeometry()
 }
 
@@ -320,7 +323,7 @@ func bodyNodes(bs []*Body) []*topo.Body {
 // requireGeometryNodes checks a live snapshot before it enters a geometry engine.
 func requireGeometryNodes(nodes []*topo.Body) {
 	for _, node := range nodes {
-		node.RequireGeometry()
+		bodyNode(bodyHandle(node))
 	}
 }
 
@@ -402,7 +405,7 @@ func placePayloadNode(ctx context.Context, p topo.Payload, d *topo.Document, ref
 type handleAlloc struct{}
 
 // NewBody returns the node of a fresh born Body handle.
-func (handleAlloc) NewBody() *topo.Body { return &bornBody(new(Body)).n }
+func (handleAlloc) NewBody() *topo.Body { return bodyIdentityNode(bornBody(new(Body))) }
 
 // NewLump returns the node of a fresh born Lump handle.
 func (handleAlloc) NewLump() *topo.Lump { return &bornLump(new(Lump)).n }

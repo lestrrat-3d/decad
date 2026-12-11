@@ -20,7 +20,7 @@ func groupBlindVerifyAllWithBudget(ctx context.Context, body *Body, chord float6
 	budget *proofbound.ReplayBudget) (*topo.Mesh, bool, error) {
 	if budget == nil || body == nil || body.n.Doc == nil || body.n.Owner != body ||
 		body.n.Origin.Role != provenance.RoleBody || len(body.n.OperationWarnings) != 0 ||
-		!body.n.HasStrictPrismBuildSeal() {
+		!bodyNode(body).HasStrictPrismBuildSeal() {
 		return nil, false, nil
 	}
 	sp, ok := bodyNode(body).ReadPayload().(stackedrecord.Payload)

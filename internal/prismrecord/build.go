@@ -42,6 +42,17 @@ const OuterFirstSideRole = "side(0,0)"
 // env.Ref. It never commits: the caller maps the result to its handle and
 // commits it.
 func Build(ctx context.Context, env topo.Env, pp Payload, work *freeform.FreeformWork) (*topo.Body, error) {
+	return build(ctx, env, pp, work, nil)
+}
+
+// CompleteTranslation fills the geometry of a reserved body. Its membership,
+// producer, kind and ownership were fixed by the operation that published it.
+func CompleteTranslation(ctx context.Context, env topo.Env, pp Payload, into *topo.Body) error {
+	_, err := build(ctx, env, pp, freeform.NewFreeformWork(), into)
+	return err
+}
+
+func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.FreeformWork, body *topo.Body) (*topo.Body, error) {
 	var witness *PrismSourceWitness
 	if capture, ok := ctx.Value(prismWitnessKey{}).(func(*PrismSourceWitness)); ok && capture != nil {
 		witness = newPrismSourceWitness(pp)
@@ -88,11 +99,13 @@ func Build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 	if pp.SurfaceResult {
 		kind = topo.BodySheet
 	}
-	body := env.Alloc.NewBody()
-	body.Solid = !pp.SurfaceResult
-	body.Origin = provenance.Ref{Producer: env.Ref, Role: provenance.RoleBody}
-	body.Kind = kind
-	body.Doc = env.Doc
+	if body == nil {
+		body = env.Alloc.NewBody()
+		body.Solid = !pp.SurfaceResult
+		body.Origin = provenance.Ref{Producer: env.Ref, Role: provenance.RoleBody}
+		body.Kind = kind
+		body.Doc = env.Doc
+	}
 	if body.BeginPrismConstruction() {
 		defer body.FinishPrismConstruction()
 	}

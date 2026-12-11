@@ -405,6 +405,7 @@ func (d *Document) resolveLinearExtent(ctx context.Context, e Extent, frame r3.F
 			return linearSweep{}, fmt.Errorf(`%w: unknown direction %d`, ErrDegenerate, int(e.Dir))
 		}
 		live := d.n.LiveIn(ctx)
+		requireGeometryNodes(live)
 		stop, delta, refs, exact, err := extent.ThroughAll(frame, travel, live)
 		if err != nil {
 			return linearSweep{}, err
@@ -468,6 +469,7 @@ func (d *Document) resolveLinearSide(ctx context.Context, s SideExtent, frame r3
 		return linearSide{z: travel * m, delta: delta, exact: exact}, nil
 	case ThroughAllSide:
 		live := d.n.LiveIn(ctx)
+		requireGeometryNodes(live)
 		stop, delta, refs, exact, err := extent.ThroughAll(frame, travel, live)
 		if err != nil {
 			return linearSide{}, err

@@ -119,7 +119,7 @@ func groupDirectPrismSource(ctx context.Context, body *Body,
 			return false, nil
 		}
 		pp, ok := bodyNode(current).ReadPayload().(prismrecord.Payload)
-		if !ok || len(pp.Upstream) != 0 || !current.n.HasStrictPrismBuildSeal() {
+		if !ok || len(pp.Upstream) != 0 || !bodyNode(current).HasStrictPrismBuildSeal() {
 			return false, nil
 		}
 		op := producers[current]

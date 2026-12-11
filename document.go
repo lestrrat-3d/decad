@@ -1005,12 +1005,24 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 	var copied *Body
 	faceted, isFaceted := node.ReadPayload().(facetedPayload)
 	unchanged := isFaceted && exact == nil && motion == r3.Identity()
-	if isFaceted && exact != nil {
-		copied, err = bodyResult(faceted.PlacedWith(ctx, envOf(documentNode(d), ref), composed, exact))
-	} else if unchanged {
-		copied, err = bodyResult(faceted.CopyUnchanged(ctx, envOf(documentNode(d), ref), node))
-	} else {
-		copied, err = placeBodyPayload(ctx, b, d, ref, composed)
+	if kind == OperationCopy && exact == nil && ctx.Value(operationHistorySuppressedKey{}) == nil {
+		source := prismrecord.TranslationShapeOf(node)
+		if source != nil && source.Admits(motion) && source.Admits(composed) {
+			if _, err := d.evalContext(ctx); err != nil {
+				return nil, err
+			}
+			copied = reservePrismTranslation(ctx, d, ref, &prismTranslation{source: source, motion: composed})
+		}
+	}
+	if copied == nil {
+		switch {
+		case isFaceted && exact != nil:
+			copied, err = bodyResult(faceted.PlacedWith(ctx, envOf(documentNode(d), ref), composed, exact))
+		case unchanged:
+			copied, err = bodyResult(faceted.CopyUnchanged(ctx, envOf(documentNode(d), ref), node))
+		default:
+			copied, err = placeBodyPayload(ctx, b, d, ref, composed)
+		}
 	}
 	if err != nil {
 		return nil, err

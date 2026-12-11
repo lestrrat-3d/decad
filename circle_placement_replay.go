@@ -40,11 +40,11 @@ func captureCirclePlacement(ctx context.Context, d *Document, placed *Body, budg
 	if w == nil || w.source == nil || w.placed != placed {
 		return nil, errCirclePlacementReplay
 	}
-	a, err := prismrecord.CaptureCircleBuildFaces(ctx, &w.source.n, d.circleBuildOf(w.source), budget)
+	a, err := prismrecord.CaptureCircleBuildFaces(ctx, bodyNode(w.source), d.circleBuildOf(w.source), budget)
 	if err != nil {
 		return nil, err
 	}
-	b, err := prismrecord.CaptureCircleBuildFaces(ctx, &placed.n, d.circleBuildOf(placed), budget)
+	b, err := prismrecord.CaptureCircleBuildFaces(ctx, bodyNode(placed), d.circleBuildOf(placed), budget)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func (s *circlePlacementSnapshot) revalidate(ctx context.Context, d *Document, b
 	if !valid {
 		return errCirclePlacementReplay
 	}
-	equal, err := prismrecord.SameCircleSource(ctx, s.sourceFaces, s.placedFaces, &s.source.n, &s.placed.n, budget)
+	equal, err := prismrecord.SameCircleSource(ctx, s.sourceFaces, s.placedFaces, bodyNode(s.source), bodyNode(s.placed), budget)
 	if err != nil {
 		return err
 	}

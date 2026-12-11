@@ -88,7 +88,7 @@ func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
 			return nil, err
 		}
 		assertUnstitchFaceOwners(faceNode(f), r3.Identity())
-		body, err := bodyResult(stitchrecord.BuildUnstitchFace(ctx, envOf(documentNode(d), base+producerID(i)), faceNode(f), b.n.Bounds, r3.Identity()))
+		body, err := bodyResult(stitchrecord.BuildUnstitchFace(ctx, envOf(documentNode(d), base+producerID(i)), faceNode(f), bodyNode(b).Bounds, r3.Identity()))
 		if err != nil {
 			return nil, err
 		}
