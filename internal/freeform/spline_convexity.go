@@ -203,10 +203,11 @@ func SpanConvexitySignContext(ctx context.Context, span BezierSpan, work *Freefo
 	if err := work.Step(FreeformConvexityCost(len(span))); err != nil {
 		return 0, err
 	}
-	if err := RequireSpanSpeedRegularContext(ctx, span); err != nil {
+	du, dv := spanCoordinateDerivatives(span)
+	if err := requireSpeedRegular(ctx, du, dv); err != nil {
 		return 0, err
 	}
-	k := polynomial.RpTrim(CurvatureNumerator(span))
+	k := polynomial.RpTrim(curvatureNumerator(du, dv))
 	if len(k) == 0 {
 		// K identically zero: C' and C" are parallel across the whole span —
 		// the precondition just proved the speed nonzero there — so the span
@@ -223,8 +224,15 @@ func SpanConvexitySignContext(ctx context.Context, span BezierSpan, work *Freefo
 // integrates through (SpanCoordinatePolys, RpFromBernstein), so nothing here
 // rounds and nothing forks a second basis conversion.
 func CurvatureNumerator(span BezierSpan) polynomial.RatPoly {
+	return curvatureNumerator(spanCoordinateDerivatives(span))
+}
+
+func spanCoordinateDerivatives(span BezierSpan) (polynomial.RatPoly, polynomial.RatPoly) {
 	u, v := SpanCoordinatePolys(span)
-	du, dv := polynomial.RpDeriv(u), polynomial.RpDeriv(v)
+	return polynomial.RpDeriv(u), polynomial.RpDeriv(v)
+}
+
+func curvatureNumerator(du, dv polynomial.RatPoly) polynomial.RatPoly {
 	ddu, ddv := polynomial.RpDeriv(du), polynomial.RpDeriv(dv)
 	return polynomial.RpSub(polynomial.RpMul(du, ddv), polynomial.RpMul(dv, ddu))
 }
@@ -363,8 +371,11 @@ var Half = big.NewRat(1, 2)
 // sitting exactly at the span's own start (a net whose first two control
 // points coincide).
 func RequireSpanSpeedRegularContext(ctx context.Context, span BezierSpan) error {
-	u, v := SpanCoordinatePolys(span)
-	du, dv := polynomial.RpDeriv(u), polynomial.RpDeriv(v)
+	du, dv := spanCoordinateDerivatives(span)
+	return requireSpeedRegular(ctx, du, dv)
+}
+
+func requireSpeedRegular(ctx context.Context, du, dv polynomial.RatPoly) error {
 	s := polynomial.RpAdd(polynomial.RpMul(du, du), polynomial.RpMul(dv, dv))
 	if polynomial.RpEval(s, new(big.Rat)).Sign() == 0 {
 		return ErrFreeformConvexitySpeedAtStart
