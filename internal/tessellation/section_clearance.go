@@ -43,7 +43,7 @@ func SectionLoopClearance(ctx context.Context, pts []SectionPoint, loopIdx [][]i
 			// The extra floor covers rounding in the projected chord point
 			// and the subtraction of the box endpoints.
 			if bounds != nil && bounds[i].separated(bounds[j], gate+floor) {
-				cross, err := loopChordsCross(ctx, pts, loopIdx[i], loopIdx[j])
+				cross, err := loopChordsCross(ctx, pts, loopIdx[i], loopIdx[j], bounds[j])
 				if err != nil {
 					return LoopClearanceFailure{}, false, err
 				}
@@ -93,13 +93,37 @@ func (a sectionLoopBox) separated(b sectionLoopBox, gate float64) bool {
 		b.minV-a.maxV > gate || a.minV-b.maxV > gate
 }
 
+// cannotStraddle reports that no two points in the box give strictly
+// opposite signs with the original floating-point determinant. For fixed
+// chord endpoints its rounded operations are monotone in each coordinate.
+// sectionLoopBoxes limits the coordinates so all intermediates stay finite.
+func (box sectionLoopBox) cannotStraddle(a, b SectionPoint) bool {
+	lowU, highU := box.maxU, box.minU
+	lowV, highV := box.minV, box.maxV
+	if b.V < a.V {
+		lowU, highU = highU, lowU
+	}
+	if b.U < a.U {
+		lowV, highV = highV, lowV
+	}
+	return sectionCross(a, b, SectionPoint{U: lowU, V: lowV}) >= 0 ||
+		sectionCross(a, b, SectionPoint{U: highU, V: highV}) <= 0
+}
+
 // loopChordsCross preserves the float crossing predicate even for disjoint
 // boxes. Rounding in the orientation tests can report nearly collinear
 // chords as crossing, in which case the caller runs the full distance walk.
-func loopChordsCross(ctx context.Context, pts []SectionPoint, a, b []int) (bool, error) {
+func loopChordsCross(ctx context.Context, pts []SectionPoint, a, b []int, bBox sectionLoopBox) (bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	for i, idx := range a {
 		a0, a1 := pts[idx], pts[a[(i+1)%len(a)]]
+		if bBox.cannotStraddle(a0, a1) {
+			// Charge every skipped pair, including the same cancellation polls.
+			if _, err := budget.StepN(uint64(len(b))); err != nil {
+				return false, err
+			}
+			continue
+		}
 		for j, idx := range b {
 			if err := budget.Step(); err != nil {
 				return false, err
