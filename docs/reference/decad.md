@@ -8457,7 +8457,7 @@ result is built by REBUILDING b from its own faces, so a retired b stays
 readable and unmodified for any caller still holding it.
 
 A nil context or a nil b is [ErrDegenerate](<#ErrDegenerate>). A b this evaluator did not
-build (b.n.Payload == nil) is [ErrUnsupported](<#ErrUnsupported>) (Table R row R19): a body reads
+build is [ErrUnsupported](<#ErrUnsupported>) (Table R row R19): a body reads
 its readable topology regardless of payload, but PatchEdges's own
 re-evaluation contract — a placed copy replays from the recorded plane
 rather than re-proving it — needs the same payload-carrying contract every
