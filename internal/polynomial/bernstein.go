@@ -89,6 +89,25 @@ func MonomialToBernstein(p RatPoly, n int) []*big.Rat {
 	return out
 }
 
+// BernsteinToMonomial converts Bernstein coefficients to their exact monomial form.
+func BernsteinToMonomial(coeff []*big.Rat) RatPoly {
+	if len(coeff) == 0 {
+		return nil
+	}
+	differences, den := bernsteinIntegerRow(coeff)
+	out := make(RatPoly, len(coeff))
+	var scaled big.Int
+	// Coefficient k is C(n,k) times the kth forward difference.
+	for k, weight := range bernsteinBinomials(len(coeff) - 1) {
+		out[k] = proofarith.RatFrac(new(big.Rat), scaled.Mul(differences[0], weight), den)
+		for i := range len(differences) - 1 {
+			differences[i].Sub(differences[i+1], differences[i])
+		}
+		differences = differences[:len(differences)-1]
+	}
+	return RpTrim(out)
+}
+
 // bernsteinScaledCoefficients folds the binomial weights into integer
 // numerators, so a value at p/q has numerator Σ scaled[i] p^i (q-p)^(n-i).
 func bernsteinScaledCoefficients(coeff []*big.Rat) ([]*big.Int, *big.Int) {
