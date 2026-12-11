@@ -11,6 +11,7 @@ import (
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/internal/closedstep"
+	"github.com/lestrrat-3d/decad/internal/edgetable"
 	"github.com/lestrrat-3d/decad/internal/stationbound"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/step"
@@ -596,12 +597,6 @@ func (b *fileBuilder) addTriangle(tri [3]int, z r3.Vec, vertices []r3.Vec, point
 	return b.Add(ap214.AdvancedFace(name, plane, true, bound))
 }
 
-type edgeUse struct {
-	face    int
-	forward bool
-	count   int
-}
-
 // checkMesh is a reject-only guard for the STEP shell's narrower topology:
 // exactly two opposite uses of each edge. It returns the connected facet
 // component of each triangle, numbered from zero in the order of their first
@@ -614,7 +609,10 @@ func checkMesh(ctx context.Context, vertices []r3.Vec, triangles [][3]int) ([]in
 	for i := range parents {
 		parents[i] = i
 	}
-	uses := make(map[edgeKey]edgeUse, len(triangles)*3/2)
+	// Store the first facet as a signed, one-based index. A present zero
+	// marks an edge already matched by an opposite use.
+	uses := edgetable.New(len(triangles) * 3 / 2)
+	openEdges := 0
 	for i, tri := range triangles {
 		if err := ctx.Err(); err != nil {
 			return nil, 0, err
@@ -630,23 +628,30 @@ func checkMesh(ctx context.Context, vertices []r3.Vec, triangles [][3]int) ([]in
 				return nil, 0, fmt.Errorf("export: STEP: %w: facet %d has a repeated vertex", decad.ErrUnsupported, i)
 			}
 			key := orderedEdge(u, v)
-			use, exists := uses[key]
+			use, exists := uses.Get(key.a, key.b)
+			forward := u == key.a
 			if !exists {
-				uses[key] = edgeUse{face: i, forward: u == key.a, count: 1}
+				use = i + 1
+				if !forward {
+					use = -use
+				}
+				uses.Set(key.a, key.b, use)
+				openEdges++
 				continue
 			}
-			if use.count != 1 || use.forward == (u == key.a) {
+			if use == 0 || (use > 0) == forward {
 				return nil, 0, fmt.Errorf("export: STEP: %w: inconsistent mesh edge", decad.ErrUnsupported)
 			}
-			parents[meshRoot(parents, i)] = meshRoot(parents, use.face)
-			use.count = 2
-			uses[key] = use
+			if use < 0 {
+				use = -use
+			}
+			parents[meshRoot(parents, i)] = meshRoot(parents, use-1)
+			uses.Set(key.a, key.b, 0)
+			openEdges--
 		}
 	}
-	for _, use := range uses {
-		if use.count != 2 {
-			return nil, 0, fmt.Errorf("export: STEP: %w: open mesh edge", decad.ErrUnsupported)
-		}
+	if openEdges != 0 {
+		return nil, 0, fmt.Errorf("export: STEP: %w: open mesh edge", decad.ErrUnsupported)
 	}
 	components := make([]int, len(triangles))
 	ids := map[int]int{}
