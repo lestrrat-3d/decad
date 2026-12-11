@@ -372,7 +372,9 @@ func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, er
 		readings = append(readings, r)
 		jointOf = append(jointOf, ji)
 	}
-	blk := &sweptBlocker{doc: s.doc, bodies: make([]*decad.Body, len(idx))}
+	blk := &sweptBlocker{
+		doc: s.doc, bodies: make([]*decad.Body, len(idx)), still: make([]stationarySweep, len(idx)),
+	}
 	for k, i := range idx {
 		blk.bodies[k] = s.parts[i].Body
 	}
@@ -557,6 +559,13 @@ func (s *Set) pickGround(name string, idx []int, plan map[int]int) (int, error) 
 type sweptBlocker struct {
 	doc    *decad.Document
 	bodies []*decad.Body
+	still  []stationarySweep
+}
+
+type stationarySweep struct {
+	offset r3.Vec
+	box    decad.SweptBox
+	valid  bool
 }
 
 func (b *sweptBlocker) at(ctx context.Context, part int, from, to r3.Vec) (decad.SweptBox, error) {
@@ -569,6 +578,19 @@ func (b *sweptBlocker) at(ctx context.Context, part int, from, to r3.Vec) (decad
 		return decad.SweptBox{}, err
 	}
 	return b.doc.SweptBox(ctx, b.bodies[part], decad.PoseSegment{From: f, To: t, Duration: units.Seconds(1)})
+}
+
+// stationary reuses exact stationary bounds while a part keeps its offset.
+func (b *sweptBlocker) stationary(ctx context.Context, part int, offset r3.Vec) (decad.SweptBox, error) {
+	entry := &b.still[part]
+	if entry.valid && entry.offset == offset {
+		return entry.box, ctx.Err()
+	}
+	box, err := b.at(ctx, part, offset, offset)
+	if err == nil {
+		*entry = stationarySweep{offset: offset, box: box, valid: true}
+	}
+	return box, err
 }
 
 func (b *sweptBlocker) Path(ctx context.Context, part int, from, to r3.Vec, offsets []r3.Vec, ignore []int) (explodeplan.PathState,
@@ -586,7 +608,7 @@ func (b *sweptBlocker) Path(ctx context.Context, part int, from, to r3.Vec, offs
 		if k == part || slices.Contains(ignore, k) {
 			continue
 		}
-		still, err := b.at(ctx, k, offsets[k], offsets[k])
+		still, err := b.stationary(ctx, k, offsets[k])
 		if err != nil {
 			return 0, -1, err
 		}
