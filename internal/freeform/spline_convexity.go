@@ -288,21 +288,10 @@ func FreeformConvexityCost(controls int) uint64 {
 //
 //	b_i = Σ_{k=0}^{i} [C(i,k)/C(degree,k)] · a_k
 //
-// closed under exact rational arithmetic, so nothing rounds. BinomialRat is
-// spline_moments.go's own binomial coefficient, reused rather than
-// reimplemented.
+// Since C(i,k)/C(degree,k) = C(degree-k,i-k)/C(degree,i), the sum can
+// use integer weights and normalize once per coefficient.
 func RpToBernstein(p polynomial.RatPoly, degree int) []*big.Rat {
-	out := make([]*big.Rat, degree+1)
-	for i := range out {
-		sum := new(big.Rat)
-		for k := 0; k <= i && k < len(p); k++ {
-			term := new(big.Rat).Quo(BinomialRat(i, k), BinomialRat(degree, k))
-			term.Mul(term, p[k])
-			sum.Add(sum, term)
-		}
-		out[i] = sum
-	}
-	return out
+	return polynomial.MonomialToBernstein(p, degree)
 }
 
 // BernsteinCurvatureSignContext reads a Bernstein coefficient set's signs
