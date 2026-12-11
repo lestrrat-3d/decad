@@ -407,7 +407,7 @@ func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, er
 	if err != nil {
 		return nil, err
 	}
-	ex, err := s.buildExploded(idx, ground, boxes, out.Parts, nodes, joints, readings, jointOf, stages.names, c.scale, math.Cos(c.axisTol), rep)
+	ex, err := s.buildExploded(idx, ground, boxes, out.Parts, out.Overlaps, nodes, joints, readings, jointOf, stages.names, c.scale, math.Cos(c.axisTol), rep)
 	if err != nil {
 		return nil, err
 	}
@@ -441,7 +441,7 @@ func applyPull(r *reading, j Joint, c config) error {
 	return nil
 }
 
-func (s *Set) buildExploded(idx []int, ground int, boxes []explodeplan.Box, res []explodeplan.Result, nodes []explodeplan.Node,
+func (s *Set) buildExploded(idx []int, ground int, boxes []explodeplan.Box, res []explodeplan.Result, overlaps [][2]int, nodes []explodeplan.Node,
 	joints []explodeplan.Joint, readings []reading, jointOf []int, stageNames []string, scale, cosTol float64, rep *derivedReport) (*Exploded, error) {
 	ex := &Exploded{Ground: s.parts[idx[ground]].Name, Stages: stageNames, Scale: units.Scalar(scale)}
 	if rep != nil {
@@ -488,12 +488,8 @@ func (s *Set) buildExploded(idx []int, ground int, boxes []explodeplan.Box, res 
 			From: readings[n].port.Add(res[j.A].Offset), To: readings[n].port.Add(res[j.B].Offset),
 			Separation: mm(explodeplan.BoxDistance(moved[j.A], moved[j.B]))})
 	}
-	for a := range moved {
-		for b := a + 1; b < len(moved); b++ {
-			if explodeplan.Meet(moved[a], moved[b]) {
-				ex.Overlaps = append(ex.Overlaps, [2]string{s.parts[idx[a]].Name, s.parts[idx[b]].Name})
-			}
-		}
+	for _, pair := range overlaps {
+		ex.Overlaps = append(ex.Overlaps, [2]string{s.parts[idx[pair[0]]].Name, s.parts[idx[pair[1]]].Name})
 	}
 	for k, i := range idx {
 		if k == ground {
@@ -557,9 +553,12 @@ func (s *Set) pickGround(name string, idx []int, plan map[int]int) (int, error) 
 
 // sweptBlocker answers explodeplan's path question with Document.SweptBox.
 type sweptBlocker struct {
-	doc    *decad.Document
-	bodies []*decad.Body
-	still  []stationarySweep
+	doc     *decad.Document
+	bodies  []*decad.Body
+	still   []stationarySweep
+	index   *explodeplan.BoxIndex
+	dirty   []int
+	noIndex bool
 }
 
 type stationarySweep struct {
@@ -593,6 +592,42 @@ func (b *sweptBlocker) stationary(ctx context.Context, part int, offset r3.Vec) 
 	return box, err
 }
 
+// OffsetChanged records a move. The next path refreshes that leaf at its new offset.
+func (b *sweptBlocker) OffsetChanged(part int) {
+	if b.index != nil {
+		b.dirty = append(b.dirty, part)
+	}
+}
+
+func (b *sweptBlocker) refreshIndex(ctx context.Context, offsets []r3.Vec) bool {
+	if b.noIndex {
+		return false
+	}
+	if b.index == nil {
+		boxes := make([]explodeplan.Box, len(offsets))
+		for part, offset := range offsets {
+			still, err := b.stationary(ctx, part, offset)
+			if err != nil {
+				b.noIndex = true
+				return false
+			}
+			boxes[part] = fromDecad(still.Box())
+		}
+		b.index = explodeplan.NewBoxIndex(boxes)
+		b.noIndex = b.index == nil
+		return !b.noIndex
+	}
+	for _, part := range b.dirty {
+		still, err := b.stationary(ctx, part, offsets[part])
+		if err != nil || !b.index.Update(part, fromDecad(still.Box())) {
+			b.index, b.noIndex = nil, true
+			return false
+		}
+	}
+	b.dirty = b.dirty[:0]
+	return true
+}
+
 func (b *sweptBlocker) Path(ctx context.Context, part int, from, to r3.Vec, offsets []r3.Vec, ignore []int) (explodeplan.PathState,
 	int, error) {
 	moving, err := b.at(ctx, part, from, to)
@@ -603,6 +638,29 @@ func (b *sweptBlocker) Path(ctx context.Context, part int, from, to r3.Vec, offs
 	if err != nil {
 		return 0, -1, err
 	}
+	if b.refreshIndex(ctx, offsets) {
+		enclosed, blocked := -1, -1
+		b.index.VisitOverlaps(fromDecad(moving.Box()), func(k int) {
+			if k == part || slices.Contains(ignore, k) {
+				return
+			}
+			still := b.still[k].box
+			if moving.StrictlyDisjoint(still) {
+				return
+			}
+			if !start.StrictlyDisjoint(still) {
+				if enclosed < 0 || k < enclosed {
+					enclosed = k
+				}
+			} else if blocked < 0 || k < blocked {
+				blocked = k
+			}
+		})
+		if ctx.Err() == nil {
+			return sweptPathResult(enclosed, blocked)
+		}
+	}
+	// If the index cannot be built, read the eligible parts in their original order.
 	enclosed, blocked := -1, -1
 	for k := range b.bodies {
 		if k == part || slices.Contains(ignore, k) {
@@ -623,6 +681,10 @@ func (b *sweptBlocker) Path(ctx context.Context, part int, from, to r3.Vec, offs
 			blocked = k
 		}
 	}
+	return sweptPathResult(enclosed, blocked)
+}
+
+func sweptPathResult(enclosed, blocked int) (explodeplan.PathState, int, error) {
 	switch {
 	case enclosed >= 0:
 		return explodeplan.PathEnclosed, enclosed, nil
