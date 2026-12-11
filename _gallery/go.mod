@@ -2,6 +2,8 @@ module github.com/lestrrat-3d/decad/_gallery
 
 go 1.27.4
 
+toolchain go1.27.5
+
 replace github.com/lestrrat-3d/decad => ..
 
 require (
