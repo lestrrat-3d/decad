@@ -990,6 +990,23 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 	if !motion.IsValid() {
 		return nil, fmt.Errorf(`%w: an invalid transform names no placement`, ErrDegenerate)
 	}
+	if kind == OperationMirroredCopy && exact == nil && b.placement != nil &&
+		ctx.Value(operationHistorySuppressedKey{}) == nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if placement := b.placement.mirrorPlacement(ctx, motion); placement != nil {
+			if _, err := d.evalContext(ctx); err != nil {
+				return nil, err
+			}
+			if reflected := reservePrismPlacement(ctx, d, d.producerAt(ctx), placement); reflected != nil {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+				return b.publishCopy(ctx, d, kind, reflected, additionalInputs)
+			}
+		}
+	}
 	node := bodyNode(b)
 	if node.ReadPayload() == nil {
 		return nil, fmt.Errorf(`%w: this evaluator cannot copy a body it did not build`, ErrUnsupported)
@@ -1051,6 +1068,11 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	return b.publishCopy(ctx, d, kind, copied, additionalInputs)
+}
+
+func (b *Body) publishCopy(ctx context.Context, d *Document, kind OperationKind, copied *Body,
+	additionalInputs []OperationInput) (*Body, error) {
 	// The source is depended on, not consumed: commit with no consumed inputs,
 	// so the retire rule never touches it.
 	inputs := append([]OperationInput{{Body: b, Role: operationRoleSource, Use: InputReferenced}}, additionalInputs...)

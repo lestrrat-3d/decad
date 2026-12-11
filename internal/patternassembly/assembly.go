@@ -81,55 +81,48 @@ func moveRegion(budget *proofbound.WorkBudget, region momentinput.Profile,
 	return momentinput.Profile{Outer: moved.Outer, Holes: moved.Holes}, delta, pointCharge, nil
 }
 
+// MovePrismProfile prepares a frame-keeping instance without building its geometry.
+func MovePrismProfile(ctx context.Context, rp patternrecord.Spec, p prismrecord.Payload, i int) (prismrecord.Payload, error) {
+	mv, err := rp.Motion(p.Frame, p.Xform, i)
+	if err != nil {
+		return prismrecord.Payload{}, err
+	}
+	budget := proofbound.NewWorkBudget(ctx)
+	moved, delta, pointCharge, err := moveRegion(budget, p.Profile, mv)
+	if err != nil {
+		return prismrecord.Payload{}, err
+	}
+	sourceExact := p.SectionDelta == 0
+	p.Profile = moved
+	p.SectionDelta = patternrecord.WithDelta(p.SectionDelta, delta)
+	// The listing and the record name the receiver's loops, not the
+	// moved ones (§3.4: every copy clears the record except a producer).
+	p.ExactCarriers = nil
+	p.Carriers = nil
+	if sourceExact && p.SectionDelta != 0 {
+		// An undisplaced source's instance denotes the source moved by the
+		// exact motion, and every datum moved by at most the motion's charge
+		// (agent-docs/prism-boolean-design.md Part K §5.1).
+		if cr, raised, ok := instanceRecord(moved, p.SectionDelta, pointCharge); ok {
+			p.SectionDelta = raised
+			p.Carriers = &cr
+		}
+	}
+	p.Walks = nil
+	return p, nil
+}
+
 // FrameKeepingInstance builds instance i on the receiver's frame and
 // placement, moving its record in the plane and charging the motion's
 // displacement. fallback asks root to use its Copy arm for a rounded
 // union-built multi-slab stack.
 func FrameKeepingInstance(ctx context.Context, env topo.Env, rp patternrecord.Spec,
 	payload topo.Payload, i int) (*topo.Body, bool, error) {
-	return frameKeepingInstance(ctx, env, rp, payload, i, nil)
-}
-
-// CompletePrismPlacement builds a frame-keeping instance into a reserved body.
-func CompletePrismPlacement(ctx context.Context, env topo.Env, rp patternrecord.Spec,
-	payload prismrecord.Payload, i int, into *topo.Body) error {
-	_, _, err := frameKeepingInstance(ctx, env, rp, payload, i, into)
-	return err
-}
-
-func frameKeepingInstance(ctx context.Context, env topo.Env, rp patternrecord.Spec,
-	payload topo.Payload, i int, into *topo.Body) (*topo.Body, bool, error) {
-	budget := proofbound.NewWorkBudget(ctx)
-	frame, xform, _, _ := frameOf(payload)
-	mv, err := rp.Motion(frame, xform, i)
-	if err != nil {
-		return nil, false, err
-	}
 	switch p := payload.(type) {
 	case prismrecord.Payload:
-		moved, delta, pointCharge, err := moveRegion(budget, p.Profile, mv)
+		p, err := MovePrismProfile(ctx, rp, p, i)
 		if err != nil {
 			return nil, false, err
-		}
-		sourceExact := p.SectionDelta == 0
-		p.Profile = moved
-		p.SectionDelta = patternrecord.WithDelta(p.SectionDelta, delta)
-		// The listing and the record name the receiver's loops, not the
-		// moved ones (§3.4: every copy clears the record except a producer).
-		p.ExactCarriers = nil
-		p.Carriers = nil
-		if sourceExact && p.SectionDelta != 0 {
-			// An undisplaced source's instance denotes the source moved by the
-			// exact motion, and every datum moved by at most the motion's charge
-			// (agent-docs/prism-boolean-design.md Part K §5.1).
-			if cr, raised, ok := instanceRecord(moved, p.SectionDelta, pointCharge); ok {
-				p.SectionDelta = raised
-				p.Carriers = &cr
-			}
-		}
-		p.Walks = nil
-		if into != nil {
-			return into, false, prismrecord.CompletePlacement(ctx, env, p, into)
 		}
 		if p.Carriers != nil {
 			body, err := prismrecord.BuildWithRecord(ctx, env, p, *p.Carriers)
@@ -138,6 +131,11 @@ func frameKeepingInstance(ctx context.Context, env topo.Env, rp patternrecord.Sp
 		body, err := prismrecord.Build(ctx, env, p, freeform.NewFreeformWork())
 		return body, false, err
 	case stackedrecord.Payload:
+		budget := proofbound.NewWorkBudget(ctx)
+		mv, err := rp.Motion(p.Frame, p.Xform, i)
+		if err != nil {
+			return nil, false, err
+		}
 		slabs := make([]stackedrecord.Slab, len(p.Slabs))
 		delta := 0.0
 		for k, slab := range p.Slabs {

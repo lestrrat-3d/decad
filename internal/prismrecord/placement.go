@@ -76,7 +76,38 @@ func PlacementGrid(v float64) bool {
 // Lines and full circles keep their walk combinatorics on this grid.
 func PlacementShapeOf(node *topo.Body) *PlacementShape {
 	p, ok := node.ReadPayload().(Payload)
-	if !ok || !node.Solid || p.Frame.Origin() != (r3.Vec{}) ||
+	if !ok || !node.Solid {
+		return nil
+	}
+	s := placementShape(p)
+	if s == nil {
+		return nil
+	}
+	for _, v := range topobuild.Vertices(node) {
+		if v.Denot.ID != 0 {
+			s.Curves++
+		}
+	}
+	for _, e := range topobuild.Edges(node) {
+		if e.Denot.ID != 0 {
+			s.Curves++
+		}
+	}
+	return s
+}
+
+// WithMovedProfile checks a frame-keeping instance against the placement grid.
+// Exact frame-keeping motion preserves the source's rim combinatorics.
+func (s *PlacementShape) WithMovedProfile(p Payload) *PlacementShape {
+	moved := placementShape(p)
+	if moved != nil {
+		moved.Curves = s.Curves
+	}
+	return moved
+}
+
+func placementShape(p Payload) *PlacementShape {
+	if p.Frame.Origin() != (r3.Vec{}) ||
 		p.Frame.U() != (r3.Vec{X: 1}) || p.Frame.V() != (r3.Vec{Y: 1}) ||
 		p.SectionDelta != 0 || p.Z0Delta != 0 || p.Z1Delta != 0 ||
 		p.BlendKind != "" || len(p.BlendSegs) != 0 || p.Carriers != nil ||
@@ -109,16 +140,6 @@ func PlacementShapeOf(node *topo.Body) *PlacementShape {
 	}
 	if segments > 1024 || !s.Admits(p.Xform) {
 		return nil
-	}
-	for _, v := range topobuild.Vertices(node) {
-		if v.Denot.ID != 0 {
-			s.Curves++
-		}
-	}
-	for _, e := range topobuild.Edges(node) {
-		if e.Denot.ID != 0 {
-			s.Curves++
-		}
 	}
 	return s
 }
