@@ -171,7 +171,7 @@ func removeConsumed(ctx context.Context, b *Body) error {
 	}
 	// A private tool never enters the live set and carries no step tag, so only a live body goes through the gate.
 	d.n.LiveMu.RLock()
-	live := slices.Contains(d.n.LiveSet, bodyNode(b))
+	live := slices.Contains(d.n.LiveSet, bodyIdentityNode(b))
 	d.n.LiveMu.RUnlock()
 	if !live {
 		return nil
@@ -188,7 +188,7 @@ func removeConsumed(ctx context.Context, b *Body) error {
 	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
-	if slices.Contains(d.n.LiveSet, bodyNode(b)) {
+	if slices.Contains(d.n.LiveSet, bodyIdentityNode(b)) {
 		d.retire(b)
 	}
 	return nil

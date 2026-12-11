@@ -337,11 +337,11 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 		if err != nil {
 			return nil, err
 		}
-		asym = &brepmodify.Asymmetric{Body: &b.n, Refs: refs, D: dmm, Other: o.asym.OtherMM,
+		asym = &brepmodify.Asymmetric{Body: bodyNode(b), Refs: refs, D: dmm, Other: o.asym.OtherMM,
 			DDelta: dDelta, OtherDelta: o.asym.OtherDelta}
 	}
 
-	res, err := brepmodify.Chamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), &b.n, brepmodify.ChamferCall{
+	res, err := brepmodify.Chamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), bodyNode(b), brepmodify.ChamferCall{
 		Sel: fmt.Sprint(sel), Edges: edgeNodes(edges), D: dmm, DDelta: dDelta, Asym: asym, Hooks: modifyHooks(),
 	})
 	if err != nil {
@@ -356,7 +356,7 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 			// Whole loops with sharp corners on a mesh Boolean result are cut by a polyhedral cutter, after the exact
 			// wedge route has declined them (agent-docs/modify-design.md Part M §15a).
 			if res, matched, lerr := brepmodify.RetainedLoopChamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), modifyHooks(),
-				&b.n, edgeNodes(edges), dmm, dDelta, nil); matched {
+				bodyNode(b), edgeNodes(edges), dmm, dDelta, nil); matched {
 				if lerr != nil {
 					return nil, lerr
 				}
@@ -367,7 +367,7 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 		// §8.3.2), is cut by one cutter per run.
 		if errors.Is(err, ErrUnsupported) && asym == nil {
 			if res, matched, perr := brepmodify.PartialLoopChamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), modifyHooks(),
-				&b.n, edgeNodes(edges), dmm, dDelta, nil); matched {
+				bodyNode(b), edgeNodes(edges), dmm, dDelta, nil); matched {
 				if perr != nil {
 					return nil, perr
 				}
@@ -378,7 +378,7 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 		// (agent-docs/modify-design.md Part M §15b).
 		if errors.Is(err, ErrUnsupported) && asym == nil {
 			if res, matched, cerr := brepmodify.ChainCutterChamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), modifyHooks(),
-				&b.n, edgeNodes(edges), dmm, dDelta, nil); matched {
+				bodyNode(b), edgeNodes(edges), dmm, dDelta, nil); matched {
 				if cerr != nil {
 					return nil, cerr
 				}

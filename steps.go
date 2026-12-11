@@ -268,7 +268,7 @@ func (d *Document) stepGate(ctx context.Context, inputs []OperationInput, consum
 		if in.Body == nil {
 			continue
 		}
-		if i, ok := d.n.StepTag[bodyNode(in.Body)]; ok && i != s.Index() {
+		if i, ok := d.n.StepTag[bodyIdentityNode(in.Body)]; ok && i != s.Index() {
 			return nil, failRun(run, "an input body was built by another step")
 		}
 	}
@@ -276,7 +276,7 @@ func (d *Document) stepGate(ctx context.Context, inputs []OperationInput, consum
 		if b == nil {
 			continue
 		}
-		i, ok := d.n.StepTag[bodyNode(b)]
+		i, ok := d.n.StepTag[bodyIdentityNode(b)]
 		if !ok {
 			return nil, failRun(run, "a step consumed a body that was live before the steps began")
 		}

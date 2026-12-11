@@ -28,7 +28,7 @@ func groupUnionInputs(ctx context.Context, budget *proofbound.WorkBudget, group 
 	if group.n.Doc == nil || group.n.Owner != group || group.n.Origin.Role != provenance.RoleBody || len(group.n.OperationWarnings) != 0 {
 		return nil, false, nil
 	}
-	payload, ok := group.n.Payload.(stackedrecord.Payload)
+	payload, ok := bodyNode(group).ReadPayload().(stackedrecord.Payload)
 	if !ok || !payload.IsGroup() || len(payload.Upstream) != 0 {
 		return nil, false, nil
 	}
@@ -71,7 +71,7 @@ func groupUnionInputs(ctx context.Context, budget *proofbound.WorkBudget, group 
 			leaf.n.Origin.Role != provenance.RoleBody || len(leaf.n.OperationWarnings) != 0 {
 			return nil, false, nil
 		}
-		if _, ok := leaf.n.Payload.(prismrecord.Payload); !ok {
+		if _, ok := bodyNode(leaf).ReadPayload().(prismrecord.Payload); !ok {
 			return nil, false, nil
 		}
 		producer := producers[leaf]
@@ -118,7 +118,7 @@ func groupDirectPrismSource(ctx context.Context, body *Body,
 			current.n.Origin.Role != provenance.RoleBody || len(current.n.OperationWarnings) != 0 {
 			return false, nil
 		}
-		pp, ok := current.n.Payload.(prismrecord.Payload)
+		pp, ok := bodyNode(current).ReadPayload().(prismrecord.Payload)
 		if !ok || len(pp.Upstream) != 0 || !current.n.HasStrictPrismBuildSeal() {
 			return false, nil
 		}
@@ -166,9 +166,9 @@ func groupUnionSourceSnapshot(ctx context.Context, group *Body, budget *proofbou
 		if err := budget.SpendWork(ctx, 1); err != nil {
 			return nil, false, err
 		}
-		nodes[i] = &input.n
+		nodes[i] = bodyNode(input)
 	}
-	replay, ok, err := prismboolean.ReplayGroupUnionSource(ctx, &group.n, nodes, budget)
+	replay, ok, err := prismboolean.ReplayGroupUnionSource(ctx, bodyNode(group), nodes, budget)
 	if err != nil || !ok {
 		return nil, false, err
 	}

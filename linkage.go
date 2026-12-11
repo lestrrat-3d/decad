@@ -97,6 +97,7 @@ func WithJointLimits(minimum, maximum units.Value) JointOption {
 
 // linkageHooks are the services a linkage check takes from d.
 func (d *Document) linkageHooks(live []*topo.Body) linkage.Hooks[*Body] {
+	requireGeometryNodes(live)
 	return linkage.Hooks[*Body]{
 		Engine: motionHooks(), Doc: &d.n, Live: live, Node: bodyNode, Handle: bodyHandle,
 	}
@@ -227,7 +228,7 @@ func (d *Document) requireLinkage(ctx context.Context, l *Linkage) error {
 			if err := d.requireLiveIn(ctx, b); err != nil {
 				return err
 			}
-			if b.n.Payload == nil {
+			if bodyNode(b).ReadPayload() == nil {
 				return fmt.Errorf(`%w: this evaluator cannot move a body it did not build`, ErrUnsupported)
 			}
 		}

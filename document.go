@@ -168,7 +168,7 @@ func remove(ctx context.Context, b *Body) error {
 	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
-	if !slices.Contains(d.n.LiveSet, bodyNode(b)) {
+	if !slices.Contains(d.n.LiveSet, bodyIdentityNode(b)) {
 		return ErrRetiredBody
 	}
 	d.retire(b)
@@ -245,7 +245,7 @@ func (d *Document) commitOperationSpanPrefixTransformIn(ctx context.Context, c *
 	operation.step = stepIndex(st)
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
-	d.n.TagLocked(st, bodyNode(produced))
+	d.n.TagLocked(st, bodyIdentityNode(produced))
 	if produced.blindProof != nil {
 		produced.blindProof.cut = operation
 	}
@@ -253,12 +253,12 @@ func (d *Document) commitOperationSpanPrefixTransformIn(ctx context.Context, c *
 	for _, gone := range consumed {
 		d.retire(gone)
 	}
-	d.n.LiveSet = append(d.n.LiveSet, bodyNode(produced))
-	d.placeLocked(bodyNode(produced), dest)
+	d.n.LiveSet = append(d.n.LiveSet, bodyIdentityNode(produced))
+	d.placeLocked(bodyIdentityNode(produced), dest)
 	stampOperationWarningKind(produced, kind)
 	d.appendOperationLocked(operation)
 	if kind == OperationExtrude || kind == OperationTransform {
-		if witness := prismrecord.SealCircleBuildWitness(&produced.n); witness != nil {
+		if witness := prismrecord.SealCircleBuildWitness(bodyNode(produced)); witness != nil {
 			if d.circleBuilds == nil {
 				d.circleBuilds = make(map[*Body]*prismrecord.CircleBuildWitness)
 			}
@@ -326,14 +326,18 @@ func (d *Document) commitOperationManyFacesIn(ctx context.Context, c *Container,
 	operation.step = stepIndex(st)
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
-	d.n.TagLocked(st, bodyNodes(produced)...)
+	nodes := make([]*topo.Body, len(produced))
+	for i, body := range produced {
+		nodes[i] = bodyIdentityNode(body)
+	}
+	d.n.TagLocked(st, nodes...)
 	dest := d.destinationLocked(ctx, c, consumed)
 	for _, gone := range consumed {
 		d.retire(gone)
 	}
-	d.n.LiveSet = append(d.n.LiveSet, bodyNodes(produced)...)
+	d.n.LiveSet = append(d.n.LiveSet, nodes...)
 	for _, body := range produced {
-		d.placeLocked(bodyNode(body), dest)
+		d.placeLocked(bodyIdentityNode(body), dest)
 		stampOperationWarningKind(body, kind)
 	}
 	d.appendOperationLocked(operation)
@@ -411,7 +415,7 @@ func (d *Document) validateOperation(operation *Operation, consumed []*Body) err
 	if len(operation.faceSuccessors) > 0 {
 		inputFaces := make(map[*topo.Face]struct{})
 		for _, input := range operation.inputs {
-			for _, lump := range input.Body.n.Lumps {
+			for _, lump := range bodyNode(input.Body).ReadLumps() {
 				for _, shell := range lump.Shells {
 					for _, face := range shell.Faces {
 						inputFaces[face] = struct{}{}
@@ -421,7 +425,7 @@ func (d *Document) validateOperation(operation *Operation, consumed []*Body) err
 		}
 		outputFaces := make(map[*topo.Face]struct{})
 		for _, output := range operation.outputs {
-			for _, lump := range output.n.Lumps {
+			for _, lump := range bodyNode(output).ReadLumps() {
 				for _, shell := range lump.Shells {
 					for _, face := range shell.Faces {
 						outputFaces[face] = struct{}{}
@@ -489,13 +493,13 @@ func (d *Document) commitIn(ctx context.Context, c *Container, produced *Body, c
 	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
-	d.n.TagLocked(st, bodyNode(produced))
+	d.n.TagLocked(st, bodyIdentityNode(produced))
 	dest := d.destinationLocked(ctx, c, consumed)
 	for _, gone := range consumed {
 		d.retire(gone)
 	}
-	d.n.LiveSet = append(d.n.LiveSet, bodyNode(produced))
-	d.placeLocked(bodyNode(produced), dest)
+	d.n.LiveSet = append(d.n.LiveSet, bodyIdentityNode(produced))
+	d.placeLocked(bodyIdentityNode(produced), dest)
 	return nil
 }
 
@@ -617,7 +621,7 @@ func (d *Document) destinationLocked(ctx context.Context, c *Container, consumed
 		return r
 	}
 	if len(consumed) > 0 && consumed[0] != nil {
-		return d.bodyContainerLocked(bodyNode(consumed[0]))
+		return d.bodyContainerLocked(bodyIdentityNode(consumed[0]))
 	}
 	return d.rootLocked()
 }
@@ -626,7 +630,7 @@ func (d *Document) destinationLocked(ctx context.Context, c *Container, consumed
 // retiring is a change of document membership, not of the body (core §6).
 // The caller holds LiveMu.
 func (d *Document) retire(b *Body) {
-	n := bodyNode(b)
+	n := bodyIdentityNode(b)
 	for i, live := range d.n.LiveSet {
 		if live != n {
 			continue
@@ -681,7 +685,7 @@ func (d *Document) requireLive(b *Body) error {
 	if b.n.Doc != documentNode(d) {
 		return ErrForeignBody
 	}
-	if !d.n.IsLive(bodyNode(b)) {
+	if !d.n.IsLive(bodyIdentityNode(b)) {
 		return ErrRetiredBody
 	}
 	return nil
@@ -746,14 +750,15 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 	if !t.IsValid() {
 		return nil, fmt.Errorf(`%w: an invalid transform names no placement`, ErrDegenerate)
 	}
-	if body.n.Payload == nil {
+	payload := bodyNode(body).ReadPayload()
+	if payload == nil {
 		return nil, fmt.Errorf(`%w: this evaluator cannot place a body it did not build`, ErrUnsupported)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 
-	composed, err := body.n.Payload.Transform().Then(t)
+	composed, err := payload.Transform().Then(t)
 	if err != nil {
 		return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
 	}
@@ -762,7 +767,7 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 	if err != nil {
 		return nil, err
 	}
-	if source, ok := body.n.Payload.(facetedPayload); ok && source.CopyLineage != nil {
+	if source, ok := payload.(facetedPayload); ok && source.CopyLineage != nil {
 		facetedrecord.BindCopyLineage(bodyNode(placed), source.CopyLineage.Source, composed, false, nil)
 	}
 	if err := ctx.Err(); err != nil {
@@ -985,24 +990,25 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 	if !motion.IsValid() {
 		return nil, fmt.Errorf(`%w: an invalid transform names no placement`, ErrDegenerate)
 	}
-	if b.n.Payload == nil {
+	node := bodyNode(b)
+	if node.ReadPayload() == nil {
 		return nil, fmt.Errorf(`%w: this evaluator cannot copy a body it did not build`, ErrUnsupported)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	composed, err := b.n.Payload.Transform().Then(motion)
+	composed, err := node.ReadPayload().Transform().Then(motion)
 	if err != nil {
 		return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
 	}
 	ref := d.producerAt(ctx)
 	var copied *Body
-	faceted, isFaceted := b.n.Payload.(facetedPayload)
+	faceted, isFaceted := node.ReadPayload().(facetedPayload)
 	unchanged := isFaceted && exact == nil && motion == r3.Identity()
 	if isFaceted && exact != nil {
 		copied, err = bodyResult(faceted.PlacedWith(ctx, envOf(documentNode(d), ref), composed, exact))
 	} else if unchanged {
-		copied, err = bodyResult(faceted.CopyUnchanged(ctx, envOf(documentNode(d), ref), &b.n))
+		copied, err = bodyResult(faceted.CopyUnchanged(ctx, envOf(documentNode(d), ref), node))
 	} else {
 		copied, err = placeBodyPayload(ctx, b, d, ref, composed)
 	}
@@ -1022,9 +1028,9 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 			return nil, err
 		}
 		if evidence != nil {
-			copiedPayload, ok := copied.n.Payload.(facetedPayload)
+			copiedPayload, ok := bodyNode(copied).ReadPayload().(facetedPayload)
 			if !ok {
-				return nil, fmt.Errorf("faceted exact-copy rebuild returned %T", copied.n.Payload)
+				return nil, fmt.Errorf("faceted exact-copy rebuild returned %T", bodyNode(copied).ReadPayload())
 			}
 			copiedPayload.ExactCopyMoments = evidence
 			copied.n.Payload = copiedPayload

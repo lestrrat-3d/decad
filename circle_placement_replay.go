@@ -76,7 +76,7 @@ func (s *circlePlacementSnapshot) revalidate(ctx context.Context, d *Document, b
 	w := s.witness
 	if d.circlePlacementOf(s.placed) != w || w.source != s.source || w.placed != s.placed ||
 		!sameCircleTransform(w.motion, s.motion) || !sameCircleTransform(w.composed, s.composed) ||
-		s.source.n.Doc != &d.n || s.placed.n.Doc != &d.n || s.source.n.Payload == nil || s.placed.n.Payload == nil {
+		s.source.n.Doc != &d.n || s.placed.n.Doc != &d.n || bodyNode(s.source).ReadPayload() == nil || bodyNode(s.placed).ReadPayload() == nil {
 		return errCirclePlacementReplay
 	}
 	d.n.LiveMu.RLock()
@@ -95,8 +95,8 @@ func (s *circlePlacementSnapshot) revalidate(ctx context.Context, d *Document, b
 	if !equal {
 		return errCirclePlacementReplay
 	}
-	composed, err := s.source.n.Payload.Transform().Then(s.motion)
-	if err != nil || !sameCircleTransform(composed, s.composed) || !sameCircleTransform(s.placed.n.Payload.Transform(), s.composed) {
+	composed, err := bodyNode(s.source).ReadPayload().Transform().Then(s.motion)
+	if err != nil || !sameCircleTransform(composed, s.composed) || !sameCircleTransform(bodyNode(s.placed).ReadPayload().Transform(), s.composed) {
 		return errCirclePlacementReplay
 	}
 	return nil
@@ -122,7 +122,7 @@ func (s *circlePlacementSnapshot) compositionBound(ctx context.Context, d *Docum
 	if err := budget.SpendWork(ctx, 4096); err != nil {
 		return 0, err
 	}
-	p, ok := s.source.n.Payload.(prismrecord.Payload)
+	p, ok := bodyNode(s.source).ReadPayload().(prismrecord.Payload)
 	if !ok || len(p.Profile.Outer.Segments) != 1 || p.Walks == nil || len(p.Walks.Outer) != 1 {
 		return 0, errCirclePlacementReplay
 	}
@@ -162,7 +162,7 @@ func (s *circlePlacementSnapshot) linearCompositionBound(ctx context.Context, d 
 	if err := budget.SpendWork(ctx, 1024); err != nil {
 		return 0, err
 	}
-	basis := s.source.n.Payload.Transform().Basis()
+	basis := bodyNode(s.source).ReadPayload().Transform().Basis()
 	input := math.Max(proofbound.VecMaxAbs(basis.EX), math.Max(proofbound.VecMaxAbs(basis.EY), proofbound.VecMaxAbs(basis.EZ)))
 	// RigidRoundAllow bounds each of the three column errors in 3D. Their
 	// sum bounds the difference matrix's Frobenius and operator norms.

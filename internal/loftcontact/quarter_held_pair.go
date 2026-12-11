@@ -48,7 +48,7 @@ func quarterPairLive(ctx context.Context, m loftHullMath, loft, prism *topo.Body
 }
 
 func quarterPairPrism(m loftHullMath, prism *topo.Body) (float64, float64, bool, error) {
-	pp, ok := prism.Payload.(prismrecord.Payload)
+	pp, ok := prism.RequireGeometry().Payload.(prismrecord.Payload)
 	if !ok || pp.Xform != r3.Identity() || pp.Frame.Origin() != (r3.Vec{}) ||
 		pp.Frame.U() != (r3.Vec{X: 1}) || pp.Frame.V() != (r3.Vec{Y: 1}) ||
 		pp.Z0 != 0 || pp.Z1 != 12 || pp.Z0Delta != 0 || pp.Z1Delta != 0 ||

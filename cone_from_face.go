@@ -101,7 +101,7 @@ func coneFromFace(ctx context.Context, body *Body, face FaceSelector, far units.
 	}
 	// RecordedSection also reads a section about a general axis, whose spans
 	// are not (x, r) about world X (agent-docs/revolve-axis-design.md §4.6).
-	rp, isRevolve := bodyNode(body).Payload.(revolveplan.Payload)
+	rp, isRevolve := bodyNode(body).ReadPayload().(revolveplan.Payload)
 	spans, _, _, ok := revolveshell.RecordedSection(bodyNode(body))
 	if !ok || !isRevolve || !coneaxis.FrameCanonical(rp.Frame, rp.Ax) {
 		return nil, fmt.Errorf(`%w: ConeFromFace needs an unplaced full Revolve of straight sides about X`,
@@ -160,7 +160,7 @@ func coneFromFace(ctx context.Context, body *Body, face FaceSelector, far units.
 // check runs before the body is registered, so a refusal leaves the document
 // and its provenance numbering untouched.
 func commitExactPointConeFrom(ctx context.Context, d *Document, source, cone *Body) error {
-	if limit, ok := revolveplan.PointConeSource(&cone.n); !ok || !limit.Axis.Canonical() {
+	if limit, ok := revolveplan.PointConeSource(bodyNode(cone)); !ok || !limit.Axis.Canonical() {
 		return fmt.Errorf(`%w: the offset cone is not an exact point cone`, ErrUnsupported)
 	}
 	if err := ctx.Err(); err != nil {
@@ -171,7 +171,7 @@ func commitExactPointConeFrom(ctx context.Context, d *Document, source, cone *Bo
 }
 
 func commitExactPointCone(ctx context.Context, d *Document, cone *Body) error {
-	if limit, ok := revolveplan.PointConeSource(&cone.n); !ok || !limit.Axis.Canonical() {
+	if limit, ok := revolveplan.PointConeSource(bodyNode(cone)); !ok || !limit.Axis.Canonical() {
 		return fmt.Errorf(`%w: the offset cone is not an exact point cone`, ErrUnsupported)
 	}
 	if err := ctx.Err(); err != nil {
