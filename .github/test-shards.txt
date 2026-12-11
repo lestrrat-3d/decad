@@ -490,6 +490,7 @@
 15	0.58	TestChamferConvexCapTwoCalls
 15	1.62	TestChamferRetainedCylinderRim
 15	0.02	TestCoplanarUnionDropsTheOccupancyRecord
+15	0.00	TestDeferredPrismMirrors
 15	0.00	TestDyadicSqrtBracketsMatchTheRationalOnes
 15	2.33	TestFacetedCopyTransferSeparation
 15	0.01	TestLocatePointRechecksSolidAfterExactQuery
