@@ -160,7 +160,7 @@ func appendErrText(out []byte, err error) []byte {
 // TestDigestTypeCoverage fails on any other synchronization field in the graph.
 var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii", "GeometryPending"},
-	reflect.TypeFor[Body]():      {"pairReports", "digest", "translation"},
+	reflect.TypeFor[Body]():      {"pairReports", "digest", "placement"},
 	// step names the build step that committed the operation, which is not part of what the body is.
 	reflect.TypeFor[Operation](): {"step"},
 	// cache holds a tessellation bound to the body and operation that built it.
