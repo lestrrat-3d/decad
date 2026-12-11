@@ -14,7 +14,7 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// supportsAnalyticSTEP selects the complete face set before writing any faces.
+// admitAnalyticSTEP selects the complete face set before writing any faces.
 // A plane's loops are a single full circle or a chain of lines and arcs; a
 // cylinder is a full wall (two one-circle loops whose starts align along its
 // axis) or a partial wall (one loop of lines along its axis closed by arcs
@@ -30,11 +30,11 @@ import (
 // stated bound (tagsUndeparted), or an unsupported edge or wall, sends the
 // entire body through the faceted writer, so one file never mixes two
 // unrelated boundary constructions.
-func supportsAnalyticSTEP(ctx context.Context, body *decad.Body) (bool, error) {
+func admitAnalyticSTEP(ctx context.Context, body *decad.Body) (map[*decad.Face]cylinderWallOrientation, bool, error) {
 	if !tagsUndeparted(body) {
-		return false, nil
+		return nil, false, nil
 	}
-	return supportsAnalyticFaces(ctx, body)
+	return admitAnalyticFaces(ctx, body)
 }
 
 // tagsUndeparted reports whether no face of body states a departure from its
@@ -51,68 +51,74 @@ func tagsUndeparted(body *decad.Body) bool {
 	return true
 }
 
-// supportsAnalyticFaces is supportsAnalyticSTEP's admission of each face's
+// admitAnalyticFaces is admitAnalyticSTEP's admission of each face's
 // surface, loops and edges and of the patch walks, without the tag gate.
-func supportsAnalyticFaces(ctx context.Context, body *decad.Body) (bool, error) {
+func admitAnalyticFaces(ctx context.Context, body *decad.Body) (map[*decad.Face]cylinderWallOrientation, bool, error) {
+	var cylinders map[*decad.Face]cylinderWallOrientation
 	for _, face := range body.Faces() {
 		if err := ctx.Err(); err != nil {
-			return false, err
+			return nil, false, err
 		}
 		loops := face.Loops()
 		switch surface := face.Surface().(type) {
 		case decad.Plane:
 			if len(loops) == 0 || !loops[0].IsOuter() {
-				return false, nil
+				return nil, false, nil
 			}
 			for i, loop := range loops {
 				if loop.IsOuter() != (i == 0) || !supportsAnalyticPlanarLoop(loop) {
-					return false, nil
+					return nil, false, nil
 				}
 			}
 		case decad.Cylinder:
 			if len(loops) == 1 {
 				if !supportsAnalyticPartialWall(loops[0], surface) {
-					return false, nil
+					return nil, false, nil
 				}
 				continue
 			}
 			if len(loops) != 2 {
-				return false, nil
+				return nil, false, nil
 			}
 			for _, loop := range loops {
 				if !supportsAnalyticCircleLoop(loop) {
-					return false, nil
+					return nil, false, nil
 				}
 			}
 			if loops[0].CoEdges()[0].Start().Position().Value == loops[1].CoEdges()[0].Start().Position().Value {
-				return false, nil
+				return nil, false, nil
 			}
-			if _, ok, err := fullWallReverse(face, surface); err != nil || !ok {
-				return false, err
+			orientation, ok, err := orientFullCylinderWall(face, surface)
+			if err != nil || !ok {
+				return nil, false, err
 			}
+			if cylinders == nil {
+				cylinders = make(map[*decad.Face]cylinderWallOrientation)
+			}
+			cylinders[face] = orientation
 		case decad.Torus:
 			if !supportsAnalyticTorus(loops, surface) {
-				return false, nil
+				return nil, false, nil
 			}
 		case decad.Cone:
 			if !supportsAnalyticCone(loops, surface) {
-				return false, nil
+				return nil, false, nil
 			}
 		case decad.Sphere:
 			if len(loops) != 1 || !supportsAnalyticSpherePatch(loops[0], surface) {
-				return false, nil
+				return nil, false, nil
 			}
 		default:
-			return false, nil
+			return nil, false, nil
 		}
 	}
-	if _, err := patchWalks(ctx, body); err != nil {
+	if _, err := patchWalks(ctx, body, cylinders); err != nil {
 		if errors.Is(err, errPatchUnoriented) {
-			return false, nil
+			return nil, false, nil
 		}
-		return false, err
+		return nil, false, err
 	}
-	return true, nil
+	return cylinders, true, nil
 }
 
 func supportsAnalyticPlanarLoop(loop *decad.Loop) bool {
@@ -197,8 +203,8 @@ type analyticSTEPBuilder struct {
 	walks    map[*decad.Face]bool
 }
 
-func (b *fileBuilder) addAnalyticFaces(ctx context.Context, body *decad.Body) ([]step.Reference, error) {
-	walks, err := patchWalks(ctx, body)
+func (b *fileBuilder) addAnalyticFaces(ctx context.Context, body *decad.Body, cylinders map[*decad.Face]cylinderWallOrientation) ([]step.Reference, error) {
+	walks, err := patchWalks(ctx, body, cylinders)
 	if err != nil {
 		return nil, fmt.Errorf("export: STEP analytic faces: %w", err)
 	}
@@ -220,7 +226,7 @@ func (b *fileBuilder) addAnalyticFaces(ctx context.Context, body *decad.Body) ([
 		case decad.Plane:
 			ref, err = a.addPlanarFace(ctx, face)
 		case decad.Cylinder:
-			ref, err = a.addCylinderFace(ctx, face, surface)
+			ref, err = a.addCylinderFace(ctx, face, surface, cylinders[face])
 		case decad.Torus:
 			ref, err = a.addTorusFace(ctx, face, surface)
 		case decad.Cone:
@@ -401,7 +407,7 @@ func (b *analyticSTEPBuilder) addPlanarFace(ctx context.Context, face *decad.Fac
 	return b.Add(ap214.AdvancedFace("", surface, sameSense, bounds...)), nil
 }
 
-func (b *analyticSTEPBuilder) addCylinderFace(ctx context.Context, face *decad.Face, cylinder decad.Cylinder) (step.Reference, error) {
+func (b *analyticSTEPBuilder) addCylinderFace(ctx context.Context, face *decad.Face, cylinder decad.Cylinder, orientation cylinderWallOrientation) (step.Reference, error) {
 	loops := face.Loops()
 	if len(loops) == 1 {
 		return b.addPartialCylinderFace(ctx, face, cylinder, loops[0])
@@ -410,30 +416,13 @@ func (b *analyticSTEPBuilder) addCylinderFace(ctx context.Context, face *decad.F
 	second := loops[1].CoEdges()[0]
 	start := first.Start().Position().Value
 	end := second.Start().Position().Value
-	radial := start.Sub(cylinder.Origin)
-	radial = radial.Sub(cylinder.Axis.Scale(radial.Dot(cylinder.Axis)))
-	reference, ok := radial.Normalize()
-	if !ok {
-		return 0, fmt.Errorf("%w: cylinder has no radial reference", decad.ErrDegenerate)
-	}
 	radius, err := cylinder.Radius.In(units.Millimeter)
 	if err != nil {
 		return 0, err
 	}
-	surface := b.Add(ap214.CylindricalSurface("", b.addPlacement(cylinder.Origin, cylinder.Axis, reference),
+	surface := b.Add(ap214.CylindricalSurface("", b.addPlacement(cylinder.Origin, cylinder.Axis, orientation.reference),
 		step.Real(radius)))
-	normal, err := face.NormalAt(start)
-	if err != nil {
-		return 0, err
-	}
-	sameSense := normal.Value.Dot(reference) > 0
-	reverse, ok, err := fullWallReverse(face, cylinder)
-	if err != nil {
-		return 0, err
-	}
-	if !ok {
-		return 0, fmt.Errorf("%w: cylinder wall circles do not run opposite about its axis", decad.ErrUnsupported)
-	}
+	sameSense, reverse := orientation.sameSense, orientation.reverse
 	firstEdge, err := b.addEdge(first.Edge())
 	if err != nil {
 		return 0, err
@@ -484,8 +473,14 @@ func (b *analyticSTEPBuilder) addCylinderFace(ctx context.Context, face *decad.F
 	return b.Add(ap214.AdvancedFace("", surface, sameSense, bound)), nil
 }
 
-// fullWallReverse reports whether a full cylinder wall of two one-circle
-// loops writes both circles against their source coedges, so that each runs
+type cylinderWallOrientation struct {
+	reference r3.Vec
+	sameSense bool
+	reverse   bool
+}
+
+// orientFullCylinderWall selects the radial reference and face sense for
+// a full cylinder wall. The reversal applies to both source coedges so each runs
 // counter-clockwise about the face's outward normal: the lower circle
 // counter-clockwise about the cylinder's Axis and the upper clockwise, the
 // other way round for a wall whose outward normal points at the axis. The
@@ -493,7 +488,7 @@ func (b *analyticSTEPBuilder) addCylinderFace(ctx context.Context, face *decad.F
 // is read against that Axis. ok is false when the two circles' source coedges
 // do not both agree or both disagree with that walk; only refusing, the body
 // then takes the faceted writer.
-func fullWallReverse(face *decad.Face, cylinder decad.Cylinder) (reverse, ok bool, err error) {
+func orientFullCylinderWall(face *decad.Face, cylinder decad.Cylinder) (cylinderWallOrientation, bool, error) {
 	loops := face.Loops()
 	coedges := [2]decad.CoEdge{loops[0].CoEdges()[0], loops[1].CoEdges()[0]}
 	start := coedges[0].Start().Position().Value
@@ -501,11 +496,11 @@ func fullWallReverse(face *decad.Face, cylinder decad.Cylinder) (reverse, ok boo
 	radial = radial.Sub(cylinder.Axis.Scale(radial.Dot(cylinder.Axis)))
 	reference, found := radial.Normalize()
 	if !found {
-		return false, false, fmt.Errorf("%w: cylinder has no radial reference", decad.ErrDegenerate)
+		return cylinderWallOrientation{}, false, fmt.Errorf("%w: cylinder has no radial reference", decad.ErrDegenerate)
 	}
 	normal, err := face.NormalAt(start)
 	if err != nil {
-		return false, false, err
+		return cylinderWallOrientation{}, false, err
 	}
 	sameSense := normal.Value.Dot(reference) > 0
 	height := func(ce decad.CoEdge) float64 {
@@ -515,14 +510,15 @@ func fullWallReverse(face *decad.Face, cylinder decad.Cylinder) (reverse, ok boo
 	for i, ce := range coedges {
 		circle, isCircle := ce.Edge().Curve().(decad.Circle3)
 		if !isCircle {
-			return false, false, nil
+			return cylinderWallOrientation{}, false, nil
 		}
 		lower := height(ce) < height(coedges[1-i])
 		wantCounterClockwise := lower == sameSense
 		forward := wantCounterClockwise == (circle.Axis.Dot(cylinder.Axis) > 0)
 		mismatch[i] = forward != ce.IsForward()
 	}
-	return mismatch[0], mismatch[0] == mismatch[1], nil
+	orientation := cylinderWallOrientation{reference: reference, sameSense: sameSense, reverse: mismatch[0]}
+	return orientation, mismatch[0] == mismatch[1], nil
 }
 
 // arcSweep is an arc edge's counter-clockwise sweep about its own Axis from
