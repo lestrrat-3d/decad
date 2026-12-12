@@ -34,7 +34,8 @@ interface and struct field, exported or not, except:
   `occupancy.Record.grid` (an index of `Sites`, built from them by every constructor);
 - back-pointers. A node struct's `Owner` field is never encoded, and a pointer to a node is encoded as its handle,
   so a node and its handle are one entry;
-- every `*topo.Document` and `*Document`, which the document settings below replace.
+- every `*topo.Document` and `*Document`, which the document settings below replace. The root document's
+  Revolve memo replays the same contact verdict and logical charges for identical audit inputs.
 
 For every body handle the walk reaches it also encodes the document records that name the handle: the producing
 `Operation` (kind, inputs with role and use, the input handles, which the walk follows, outputs, face successors

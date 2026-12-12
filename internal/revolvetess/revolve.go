@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
+	"github.com/lestrrat-3d/decad/internal/revolvecontactmemo"
 	"github.com/lestrrat-3d/decad/internal/revolvemesh"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolveproof"
@@ -518,7 +519,7 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 		if err != nil {
 			return nil, err
 		}
-		work, err := facets.AuditWithMemo(ctx, p.body.Doc.RevolveContactMemo(), p.chord, p.work.pairs)
+		work, err := facets.AuditWithMemo(ctx, revolvecontactmemo.ForDocument(ctx, p.body.Doc), p.chord, p.work.pairs)
 		p.work.pairs += work
 		if err != nil {
 			// A crossing or an undecided contact is the one failure a finer

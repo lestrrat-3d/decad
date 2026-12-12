@@ -9,6 +9,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/ringmemo"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -16,6 +17,27 @@ const (
 	entryLimit = 16
 	keyLimit   = 128 << 10
 )
+
+type documentKey struct{}
+
+type documentMemo struct {
+	doc  *topo.Document
+	memo *Memo
+}
+
+// WithDocument lends the document's memo to this tessellation call.
+func WithDocument(ctx context.Context, doc *topo.Document, memo *Memo) context.Context {
+	return context.WithValue(ctx, documentKey{}, documentMemo{doc, memo})
+}
+
+// ForDocument returns the memo only for the active, publicly owned document.
+func ForDocument(ctx context.Context, doc *topo.Document) *Memo {
+	active, _ := ctx.Value(documentKey{}).(documentMemo)
+	if doc == nil || doc.Owner == nil || active.doc != doc {
+		return nil
+	}
+	return active.memo
+}
 
 // Key compares the exact geometry, requested chord, coordinate displacement
 // and starting debit. The string is an owned encoding, including vertex count

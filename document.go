@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/parambind"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/revolvecontactmemo"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch/param"
@@ -58,6 +59,7 @@ type Document struct {
 	// identityPlacements names the Transform results whose motion was exactly
 	// the identity, so each denotes its source's own set (SameSetProducer).
 	identityPlacements map[*Body]struct{}
+	revolveContact     revolvecontactmemo.Memo // Replays the original contact verdict and charges.
 }
 
 // DocumentOption configures New. WithGapTolerance, ExactOnly,

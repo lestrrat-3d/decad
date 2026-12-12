@@ -10,7 +10,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/denotation"
 	"github.com/lestrrat-3d/decad/internal/provenance"
-	"github.com/lestrrat-3d/decad/internal/revolvecontactmemo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -52,16 +51,6 @@ type Document struct {
 	// sets it when the handle is born and maps a node back to its handle
 	// through it; nothing else writes it.
 	Owner any
-
-	revolveContact revolvecontactmemo.Memo
-}
-
-// RevolveContactMemo is available only on a document with a public owner.
-func (d *Document) RevolveContactMemo() *revolvecontactmemo.Memo {
-	if d == nil || d.Owner == nil {
-		return nil
-	}
-	return &d.revolveContact
 }
 
 // transientIDs is the private id source a ctx query (Verify and the other
