@@ -1760,15 +1760,11 @@ func CellTwistAreaProjectedAllow(vLo, vHi, wLo, wHi r3.Vec) float64 {
 	if c.Sign() <= 0 {
 		return math.Inf(1)
 	}
-	wwRat := ww.Rat()
-	wLen, ok := RatOf(RatSqrtUp(wwRat))
+	wLen, ok := proofarith.DyOf(RatSqrtUp(ww.Rat()))
 	if !ok {
 		return math.Inf(1)
 	}
-	num := numW.Rat()
-	proofarith.MulRat(num, num, wLen)
-	den := proofarith.MulRat(wwRat, wwRat, proofarith.DyShift(c, 1).Rat())
-	return RatFloatUp(proofarith.QuoRat(num, num, den))
+	return proofarith.DyQuoFloatUp(proofarith.DyMul(numW, wLen), proofarith.DyMul(ww, proofarith.DyShift(c, 1)))
 }
 
 // CellTwistAreaQuadraticAllow is the cancellation-preserving arm. Write the
