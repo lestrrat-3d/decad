@@ -403,6 +403,7 @@ func loftCrossingAuditLimitedWithStreaming(budget *proofbound.WorkBudget, verts 
 		(provenPatches == 0 || streamProjected) &&
 		parallelPairs && count > loftAuditCandidateBatchSize
 	var rowTree loftRowScan
+	var rowStore *loftRowStore
 	if streamed {
 		if provenPatches != 0 {
 			grouped, ok := order.(groupedTreeScan)
@@ -432,8 +433,9 @@ func loftCrossingAuditLimitedWithStreaming(budget *proofbound.WorkBudget, verts 
 				}
 			}
 		}
+		rowStore = newLoftRowStore(budget, rowTree, members, starts, loftRowStoreBytes)
 		data, err = prepareLoftStreamAuditData(budget, rowTree, members, starts, ceiling,
-			verts, tris, shortcuts, selectExact)
+			verts, tris, shortcuts, selectExact, rowStore)
 		if err != nil {
 			return work, err
 		}
@@ -512,7 +514,7 @@ func loftCrossingAuditLimitedWithStreaming(budget *proofbound.WorkBudget, verts 
 	if shortcuts.Sweep {
 		if streamed {
 			failI, failJ, err = streamLoftPairs(budget, rowTree, members, starts, count, ceiling,
-				loftAuditCandidateBatchSize, tris, boxes, data, shortcuts, &work, testPair)
+				loftAuditCandidateBatchSize, tris, boxes, data, shortcuts, &work, testPair, rowStore)
 		} else if !sparse {
 			cands, err = sweepCandidates(budget, order, starts, count, keepEveryPair)
 		}

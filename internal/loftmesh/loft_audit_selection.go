@@ -13,7 +13,7 @@ import (
 // have joined and the caller has replayed their original budget steps.
 func prepareLoftStreamAuditData(budget *proofbound.WorkBudget, tree loftRowScan,
 	members, starts []int, ceiling uint64, verts []r3.Vec, tris [][3]int,
-	shortcuts LoftAuditShortcuts, selectExact bool,
+	shortcuts LoftAuditShortcuts, selectExact bool, store *loftRowStore,
 ) (*LoftAuditData, error) {
 	var selected []bool
 	var observe loftRowObserver
@@ -29,7 +29,7 @@ func prepareLoftStreamAuditData(budget *proofbound.WorkBudget, tree loftRowScan,
 			observe = selector
 		}
 	}
-	if err := preflightLoftRows(budget, tree, members, starts, ceiling, observe); err != nil {
+	if err := preflightLoftRows(budget, tree, members, starts, ceiling, store, observe); err != nil {
 		return nil, err
 	}
 	if selected == nil {

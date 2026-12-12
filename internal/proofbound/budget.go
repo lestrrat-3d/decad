@@ -252,6 +252,15 @@ func (b *WorkBudget) StepN(n uint64) (uint64, error) {
 	return n, nil
 }
 
+// StepsUntilPoll includes the next step that can return an error. A custom
+// callback can refuse any step.
+func (b *WorkBudget) StepsUntilPoll() uint64 {
+	if b.StepFn == nil && b.poll != nil {
+		return WorkPollInterval - b.poll.work%WorkPollInterval
+	}
+	return 1
+}
+
 // SpendWork charges one logical proof operation atomically when the owner
 // supplies a callback. Other budgets retain StepN's per-step behavior.
 func (b *WorkBudget) SpendWork(n uint64) error {

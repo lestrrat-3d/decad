@@ -252,12 +252,44 @@ func (t treeScan) visitRow(budget *proofbound.WorkBudget, i int, limit uint64,
 	if len(t.nodes) == 0 {
 		return 0, false, nil
 	}
-	var scanned uint64
+	var scanned, pending uint64
+	batched := budget.StepFn == nil && !budget.Replay
+	untilPoll := budget.StepsUntilPoll()
+	flush := func() error {
+		if pending == 0 {
+			return nil
+		}
+		if pending == 1 {
+			pending = 0
+			if err := budget.Step(); err != nil {
+				scanned--
+				return err
+			}
+			return nil
+		}
+		done, err := budget.StepN(pending)
+		scanned -= pending - done
+		pending = 0
+		return err
+	}
 	step := func() (bool, error) {
-		if err := budget.Step(); err != nil {
-			return false, err
+		if !batched {
+			if err := budget.Step(); err != nil {
+				return false, err
+			}
+			scanned++
+			return scanned > limit, nil
 		}
 		scanned++
+		pending++
+		// Charge before the polling operation, the first over-limit
+		// operation, and any callback that could itself spend work.
+		if pending == untilPoll || scanned > limit {
+			if err := flush(); err != nil {
+				return false, err
+			}
+			untilPoll = budget.StepsUntilPoll()
+		}
 		return scanned > limit, nil
 	}
 	var walk func(node int) (bool, error)
@@ -283,12 +315,21 @@ func (t treeScan) visitRow(budget *proofbound.WorkBudget, i int, limit uint64,
 				return exceeded, err
 			}
 			if meshbool.BoxesOverlap(t.boxes[i], t.boxes[j]) {
+				if err := flush(); err != nil {
+					return false, err
+				}
 				fn(int(j))
+				if batched {
+					untilPoll = budget.StepsUntilPoll()
+				}
 			}
 		}
 		return false, nil
 	}
 	exceeded, err := walk(0)
+	if err == nil {
+		err = flush()
+	}
 	return scanned, exceeded, err
 }
 

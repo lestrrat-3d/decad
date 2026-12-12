@@ -44,6 +44,70 @@ type loftRowResult struct {
 	row      []int32 // sorted partners (stream only)
 }
 
+const loftRowStoreBytes = 16 << 20
+
+// loftRowStore belongs to one immutable, densely indexed tree and its S8
+// offsets. Each retained row owns four bytes per partner and eight for work.
+// A stream uses it only after the entire preflight succeeds.
+type loftRowStore struct {
+	tree     *flatTree
+	members  []int
+	starts   []int
+	partners []int32
+	work     []uint64
+	ready    bool
+}
+
+func newLoftRowStore(budget *proofbound.WorkBudget, scan loftRowScan,
+	members, starts []int, maxBytes int,
+) *loftRowStore {
+	tree, ok := scan.(treeScan)
+	if !ok || budget.Replay || budget.StepFn != nil ||
+		budget.ReserveFn != nil || budget.ReserveBytesFn != nil ||
+		len(members) != len(tree.boxes) || len(starts) != len(members)+1 {
+		return nil
+	}
+	end := 0
+	for i, member := range members {
+		if i != member {
+			return nil
+		}
+		if maxBytes/4-2*(i+1) >= starts[i+1] {
+			end = i + 1
+		}
+	}
+	if end == 0 {
+		return nil
+	}
+	return &loftRowStore{tree: tree.flat, members: members, starts: starts, partners: make([]int32, starts[end]),
+		work: make([]uint64, end)}
+}
+
+func (s *loftRowStore) forScan(scan loftRowScan, members, starts []int) *loftRowStore {
+	if tree, ok := scan.(treeScan); s != nil && ok && s.tree == tree.flat &&
+		len(members) == len(s.members) && &members[0] == &s.members[0] &&
+		len(starts) == len(s.starts) && &starts[0] == &s.starts[0] {
+		return s
+	}
+	return nil
+}
+
+func (s *loftRowStore) has(i int) bool {
+	return s != nil && i < len(s.work)
+}
+
+func (s *loftRowStore) row(i int) []int32 {
+	return s.partners[s.starts[i]:s.starts[i+1]:s.starts[i+1]]
+}
+
+func (s *loftRowStore) finish(budget *proofbound.WorkBudget) error {
+	err := budget.Err()
+	if s != nil {
+		s.ready = err == nil
+	}
+	return err
+}
+
 // loftRowChunkEnd returns the end of the chunk of consecutive members that
 // starts at lo. A chunk ends after loftRowChunkRows rows or once the S8 counts
 // of its rows reach loftAuditCandidateBatchSize, whichever comes first, and
@@ -65,10 +129,13 @@ func loftRowChunkEnd(members, starts []int, lo int) int {
 // limit ceiling, the largest limit any row can get, and is sorted when keep
 // is set; otherwise only its partners are counted.
 func walkLoftRows(budget *proofbound.WorkBudget, tree loftRowScan, members []int, lo, hi int,
-	ceiling uint64, keep bool, workers int, out []loftRowResult) error {
+	ceiling uint64, keep bool, workers int, out []loftRowResult, capture, reuse *loftRowStore) error {
 	if ts, ok := tree.(treeScan); ok && keep {
 		words := (len(ts.boxes) + 63) / 64
 		_, err := orderedwork.Each(hi-lo, workers, 64, budget.Err, func(k int) error {
+			if reuse.has(members[lo+k]) {
+				return nil
+			}
 			r := &out[k]
 			*r = loftRowResult{row: r.row[:0]}
 			r.row, r.work, r.exceeded = ts.walkRowAppend(members[lo+k], ceiling, r.row)
@@ -83,6 +150,16 @@ func walkLoftRows(budget *proofbound.WorkBudget, tree loftRowScan, members []int
 			r := &out[k]
 			*r = loftRowResult{row: r.row[:0]}
 			i := members[lo+k]
+			if capture.has(i) {
+				dst := capture.row(i)
+				r.work, r.exceeded = ts.walkRow(i, ceiling, func(j int) {
+					if r.count < len(dst) {
+						dst[r.count] = int32(j)
+					}
+					r.count++
+				})
+				return nil
+			}
 			r.count, r.work, r.exceeded = ts.flat.walkRowCount(ts.boxes[i], i, ceiling)
 			return nil
 		})
@@ -179,9 +256,9 @@ func replayLoftRow(budget *proofbound.WorkBudget, r *loftRowResult, limit uint64
 // It receives every candidate of a completed preflight without changing the
 // charged steps. Workers retain bounded rows only when an observer needs them.
 func preflightLoftRows(budget *proofbound.WorkBudget, tree loftRowScan, members, starts []int,
-	ceiling uint64, observer ...loftRowObserver) error {
+	ceiling uint64, store *loftRowStore, observer ...loftRowObserver) error {
 	return preflightLoftRowsWorkers(budget, tree, members, starts, ceiling,
-		orderedwork.EachWorkers(len(members), loftRowParallelMin), observer...)
+		orderedwork.EachWorkers(len(members), loftRowParallelMin), store, observer...)
 }
 
 // preflightLoftRowsWorkers is preflightLoftRows with an explicit worker count;
@@ -190,7 +267,14 @@ func preflightLoftRows(budget *proofbound.WorkBudget, tree loftRowScan, members,
 // over from the first row not yet replayed. It fails at the step a serial run
 // fails at, with that step's error, whenever the poll happens to fire.
 func preflightLoftRowsWorkers(budget *proofbound.WorkBudget, tree loftRowScan, members, starts []int,
-	ceiling uint64, workers int, observer ...loftRowObserver) error {
+	ceiling uint64, workers int, store *loftRowStore, observer ...loftRowObserver) error {
+	store = store.forScan(tree, members, starts)
+	if budget.Replay {
+		store = nil
+	}
+	if store != nil {
+		store.ready = false
+	}
 	var observe loftRowObserver
 	if len(observer) != 0 {
 		observe = observer[0]
@@ -201,9 +285,10 @@ func preflightLoftRowsWorkers(budget *proofbound.WorkBudget, tree loftRowScan, m
 		out := make([]loftRowResult, min(loftRowChunkRows, len(members)))
 		for lo := 0; lo < len(members); {
 			hi := loftRowChunkEnd(members, starts, lo)
-			if err := walkLoftRows(budget, tree, members, lo, hi, ceiling, observe != nil, workers, out); err != nil {
+			if err := walkLoftRows(budget, tree, members, lo, hi, ceiling, observe != nil, workers,
+				out, store, nil); err != nil {
 				if errors.Is(err, proofbound.ErrWallWorkBudget) {
-					return preflightLoftRowsSerial(budget, tree, members[lo:], starts, ceiling, scanned, observer...)
+					return preflightLoftRowsSerial(budget, tree, members[lo:], starts, ceiling, scanned, observe, store)
 				}
 				return err
 			}
@@ -220,6 +305,14 @@ func preflightLoftRowsWorkers(budget *proofbound.WorkBudget, tree loftRowScan, m
 				if out[k].count != starts[i+1]-starts[i] {
 					return fmt.Errorf("%w: row-ordered loft candidates differ from S8 count", decaderr.ErrUnsupported)
 				}
+				if store.has(i) {
+					store.work[i] = work
+					if observe == nil {
+						slices.Sort(store.row(i))
+					} else {
+						copy(store.row(i), out[k].row)
+					}
+				}
 			}
 			if observe != nil {
 				if err := observe.ObserveRows(budget, members[lo:hi], out[:hi-lo], workers); err != nil {
@@ -228,22 +321,25 @@ func preflightLoftRowsWorkers(budget *proofbound.WorkBudget, tree loftRowScan, m
 			}
 			lo = hi
 		}
-		return budget.Err()
+		return store.finish(budget)
 	}
-	return preflightLoftRowsSerial(budget, tree, members, starts, ceiling, scanned, observer...)
+	return preflightLoftRowsSerial(budget, tree, members, starts, ceiling, scanned, observe, store)
 }
 
 // preflightLoftRowsSerial walks members one row at a time against the budget,
 // given the work scanned by the rows before them.
 func preflightLoftRowsSerial(budget *proofbound.WorkBudget, tree loftRowScan, members, starts []int,
-	ceiling, scanned uint64, observer ...loftRowObserver) error {
-	var observe loftRowObserver
-	if len(observer) != 0 {
-		observe = observer[0]
-	}
+	ceiling, scanned uint64, observe loftRowObserver, store *loftRowStore) error {
 	for _, i := range members {
 		rowCount := 0
+		var dst []int32
+		if store.has(i) {
+			dst = store.row(i)
+		}
 		work, exceeded, err := tree.visitRow(budget, i, ceiling-scanned, func(j int) {
+			if rowCount < len(dst) {
+				dst[rowCount] = int32(j)
+			}
 			rowCount++
 			if observe != nil {
 				observe.Observe(i, j)
@@ -259,20 +355,24 @@ func preflightLoftRowsSerial(budget *proofbound.WorkBudget, tree loftRowScan, me
 		if rowCount != starts[i+1]-starts[i] {
 			return fmt.Errorf("%w: row-ordered loft candidates differ from S8 count", decaderr.ErrUnsupported)
 		}
+		if store.has(i) {
+			store.work[i] = work
+			slices.Sort(dst)
+		}
 	}
-	return budget.Err()
+	return store.finish(budget)
 }
 
-// streamLoftPairs repeats the proven row query once, retaining at most one
-// sorted row and one bounded batch. Complete rows enter the existing parallel
+// streamLoftPairs uses the preflight's saved rows where available and walks
+// the other rows in bounded chunks. Complete rows enter the existing parallel
 // classifier in ascending i order, and each row's j partners are sorted.
 // Its replay therefore returns the same first failure and work counts as a
 // complete lexicographic candidate list.
 func streamLoftPairs(budget *proofbound.WorkBudget, tree loftRowScan, members, starts []int,
 	count, ceiling uint64, batchSize int, tris [][3]int, boxes [][2]r3.Vec, data *LoftAuditData,
-	shortcuts LoftAuditShortcuts, work *LoftAuditWork, testPair func(i, j int) error) (int, int, error) {
+	shortcuts LoftAuditShortcuts, work *LoftAuditWork, testPair func(i, j int) error, store *loftRowStore) (int, int, error) {
 	return streamLoftPairsWorkers(budget, tree, members, starts, count, ceiling, batchSize, tris, boxes, data,
-		shortcuts, work, testPair, orderedwork.EachWorkers(len(members), loftRowParallelMin))
+		shortcuts, work, testPair, orderedwork.EachWorkers(len(members), loftRowParallelMin), store)
 }
 
 // streamLoftPairsWorkers is streamLoftPairs with an explicit worker count;
@@ -282,11 +382,16 @@ func streamLoftPairs(budget *proofbound.WorkBudget, tree loftRowScan, members, s
 func streamLoftPairsWorkers(budget *proofbound.WorkBudget, tree loftRowScan, members, starts []int,
 	count, ceiling uint64, batchSize int, tris [][3]int, boxes [][2]r3.Vec, data *LoftAuditData,
 	shortcuts LoftAuditShortcuts, work *LoftAuditWork, testPair func(i, j int) error,
-	workers int) (int, int, error) {
+	workers int, store *loftRowStore) (int, int, error) {
+	store = store.forScan(tree, members, starts)
+	if store != nil && !store.ready {
+		store = nil
+	}
 	rowsCap := min(len(members)+1, batchSize+1)
 	pairsCap := min(int(count), batchSize)
 	var row []int32
 	if budget.Replay {
+		store = nil
 		// Counts are already known. Fill one reusable row on the caller's
 		// goroutine so no worker can grow uncharged candidate storage.
 		workers = 1
@@ -335,7 +440,7 @@ func streamLoftPairsWorkers(budget *proofbound.WorkBudget, tree loftRowScan, mem
 		if workers >= 2 && m == chunkHi {
 			chunkLo, chunkHi = m, loftRowChunkEnd(members, starts, m)
 			if err := walkLoftRows(budget, tree, members, chunkLo, chunkHi, ceiling, true, workers,
-				out); err != nil {
+				out, nil, store); err != nil {
 				// Workers never charge the budget, so a poll that finds it
 				// exhausted hands this row and the rest to the serial walk,
 				// which fails at its own step with that step's error.
@@ -345,9 +450,15 @@ func streamLoftPairsWorkers(budget *proofbound.WorkBudget, tree loftRowScan, mem
 				workers = 1
 			}
 		}
-		if workers >= 2 {
-			r := &out[m-chunkLo]
-			rowWork, exceeded, err := replayLoftRow(budget, r, ceiling-scanned)
+		var partners []int32
+		if workers >= 2 || store.has(i) {
+			var r loftRowResult
+			if store.has(i) {
+				r = loftRowResult{work: store.work[i], row: store.row(i)}
+			} else {
+				r = out[m-chunkLo]
+			}
+			rowWork, exceeded, err := replayLoftRow(budget, &r, ceiling-scanned)
 			if err != nil {
 				return -1, -1, err
 			}
@@ -355,8 +466,8 @@ func streamLoftPairsWorkers(budget *proofbound.WorkBudget, tree loftRowScan, mem
 				return -1, -1, errLoftAuditScanLimit(scanned, rowWork, ceiling)
 			}
 			scanned += rowWork
-			row = r.row
-			if len(row) != starts[i+1]-starts[i] {
+			partners = r.row
+			if len(partners) != starts[i+1]-starts[i] {
 				return -1, -1, fmt.Errorf("%w: row-ordered loft candidates differ from S8 count", decaderr.ErrUnsupported)
 			}
 		} else {
@@ -384,8 +495,9 @@ func streamLoftPairsWorkers(budget *proofbound.WorkBudget, tree loftRowScan, mem
 				return -1, -1, fmt.Errorf("%w: row-ordered loft candidates differ from S8 count", decaderr.ErrUnsupported)
 			}
 			slices.Sort(row)
+			partners = row
 		}
-		if len(batch.js) != 0 && len(batch.js)+len(row) > batchSize {
+		if len(batch.js) != 0 && len(batch.js)+len(partners) > batchSize {
 			if failI, failJ, err := flush(); err != nil {
 				return failI, failJ, err
 			}
@@ -396,9 +508,9 @@ func streamLoftPairsWorkers(budget *proofbound.WorkBudget, tree loftRowScan, mem
 		if len(batch.starts) == 1 {
 			batch.baseRow = i
 		}
-		batch.js = append(batch.js, row...)
+		batch.js = append(batch.js, partners...)
 		batch.starts = append(batch.starts, len(batch.js))
-		emitted += uint64(len(row))
+		emitted += uint64(len(partners))
 	}
 	if emitted != count {
 		return -1, -1, fmt.Errorf("%w: row-ordered loft candidates differ from S8 count", decaderr.ErrUnsupported)

@@ -1536,6 +1536,14 @@ all workers join. Retain only bounded rows and per-facet flags, never a
 complete candidate or verdict list. S8 ceilings, S7 pair charging and
 lexicographic refusal order remain the row audit's.
 
+An ordinary streamed audit can retain a prefix of complete rows from the
+same immutable box tree and S8 offsets. The per-audit store fits at most
+16 MiB of partner IDs and work counts. After full preflight succeeds, the
+stream charges the saved work at the original row boundary and uses the
+saved sorted partners. Grouped trees, replay budgets and rows outside the
+prefix use the existing row query. Serial tree walks batch charges up to
+the next budget poll, pair observation or row limit.
+
 `Loft` threads a shared `WorkBudget` (`internal/proofbound/budget.go`) through the audit,
 polling at `WorkPollInterval` exactly as `Fillet` / `Chamfer`
 / `Shell` already do (modify §5). Cancellation returns `ctx.Err()`
