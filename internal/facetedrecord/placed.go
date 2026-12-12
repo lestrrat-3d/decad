@@ -42,13 +42,14 @@ func (fp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transfor
 // rebuilt from a later float placement.
 func (fp Payload) PlacedWith(ctx context.Context, env topo.Env, composed r3.Transform,
 	exact *exactrotation.Rotation) (*topo.Body, error) {
-	return fp.placedWithReplay(ctx, env, composed, exact, nil, false, nil)
+	return fp.placedWithReplay(ctx, env, composed, exact, nil, false, nil, false)
 }
 
 // PlacedFrom is an ordinary placement with the live source topology available
 // to authenticate retained slab carriers.
-func (fp Payload) PlacedFrom(ctx context.Context, env topo.Env, composed r3.Transform, source *topo.Body) (*topo.Body, error) {
-	return fp.placedWithReplay(ctx, env, composed, nil, nil, false, source)
+func (fp Payload) PlacedFrom(ctx context.Context, env topo.Env, composed r3.Transform,
+	source *topo.Body, reusePatches bool) (*topo.Body, error) {
+	return fp.placedWithReplay(ctx, env, composed, nil, nil, false, source, reusePatches)
 }
 
 // PlacedReplay places a bounded faceted source and rebuilds its proven body.
@@ -56,11 +57,12 @@ func (fp Payload) PlacedReplay(ctx context.Context, env topo.Env, composed r3.Tr
 	if replay == nil || fp.PointPlane != nil || fp.LoftMirrorJoin != nil || fp.LoftMirrorCopy != nil || fp.MirrorCapGroups != nil || fp.PointCone != nil {
 		return nil, fmt.Errorf("%w: bounded placement does not support this source record", decaderr.ErrUnsupported)
 	}
-	return fp.placedWithReplay(ctx, env, composed, nil, replay, false, nil)
+	return fp.placedWithReplay(ctx, env, composed, nil, replay, false, nil, false)
 }
 
 func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r3.Transform,
-	exact *exactrotation.Rotation, replay *proofbound.ReplayBudget, unchanged bool, source *topo.Body) (*topo.Body, error) {
+	exact *exactrotation.Rotation, replay *proofbound.ReplayBudget, unchanged bool, source *topo.Body,
+	reusePatches bool) (*topo.Body, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	if replay != nil {
 		if len(fp.Verts) > 65536 || len(fp.Tris) > 65536 || len(fp.Groups) > 65536 {
@@ -398,7 +400,11 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 			err = fmt.Errorf("%w: bounded placement body refused", decaderr.ErrUnsupported)
 		}
 	} else {
-		body, err = buildWithCarriers(ctx, env, next, nil, measurement.Measurement{}, nil, false, slabSources != nil)
+		var patchLabels []int
+		if reusePatches {
+			patchLabels = placedPatchLabels(source, next)
+		}
+		body, err = buildWithCarriers(ctx, env, next, nil, measurement.Measurement{}, nil, false, slabSources != nil, patchLabels)
 	}
 	if err != nil {
 		return nil, err
@@ -411,6 +417,21 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		body.OperationWarnings = append(body.OperationWarnings, placed.EmbeddingReach.Diagnostics()...)
 	}
 	return body, nil
+}
+
+// Each published face represents one connected source patch. The immutable
+// triangle and source arrays bind that partition to the placed facet ordinals.
+func placedPatchLabels(source *topo.Body, placed Payload) []int {
+	if source == nil {
+		return nil
+	}
+	p, ok := source.ReadPayload().(Payload)
+	n := len(placed.Tris)
+	if !ok || n == 0 || len(p.Tris) != n || len(p.Src) != n || len(p.FaceOf) != n || len(placed.Src) != n ||
+		&p.Tris[0] != &placed.Tris[0] || &p.Src[0] != &placed.Src[0] {
+		return nil
+	}
+	return p.FaceOf
 }
 
 // placedSurfaceBounds carries a refined payload's surface bounds σ(f) through
