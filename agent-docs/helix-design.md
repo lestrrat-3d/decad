@@ -810,14 +810,17 @@ A coil built directly (no boolean) reads Table CM: `Volume` within
 
 For coils exceeding the generic loft triangle ceiling, audit held triangles in
 consecutive blocks of 2048. Build bounding-box trees over the actual held
-triangles. Reject only strictly separated boxes; test every remaining pair
-using the generic exact contact rules. Preflight all block and tree visits
+triangles. Reject strictly separated boxes. Preflight all block and tree visits
 against one 64 million scan ceiling and all retained pairs against one eight
 million pair ceiling. Compact original vertex identities per block pair before
 exact classification. A second traversal classifies the preflighted pairs.
 Skip exact tables for block pairs with no candidates. The summed triangle
 counts of all other block-pair tables have an eight million facet ceiling,
 preflighted before any such table is built.
+For each candidate on the second traversal, charge the pair visit and apply
+the Loft float certificates to the held vertices. A certificate can prove
+separation or contact confined to the shared edge or shared vertex. If the
+certificates give no verdict, apply the generic exact contact rules.
 Finite-coordinate, index and collapsed-triangle checks precede both traversals.
 The generic loft audit and its limits remain unchanged.
 
