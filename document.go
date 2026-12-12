@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/exactrotation"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/massdispatch"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/parambind"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -60,6 +61,7 @@ type Document struct {
 	// the identity, so each denotes its source's own set (SameSetProducer).
 	identityPlacements map[*Body]struct{}
 	revolveContact     revolvecontactmemo.Memo // Replays the original contact verdict and charges.
+	heldScan           meshbool.HeldScanMemo
 }
 
 // DocumentOption configures New. WithGapTolerance, ExactOnly,

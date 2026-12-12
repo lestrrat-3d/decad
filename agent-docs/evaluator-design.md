@@ -1687,6 +1687,12 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     Both scans use exact predicates over the held binary64 values: no shared
     vertex means no contact, one shared vertex means contact only there, one
     shared edge means contact only along it.
+    Ordinary Boolean stitching can reuse a completed clean serial scan in the
+    same document. The memo compares held coordinate bits, oriented triangle
+    indices, ordered query facets and the padding used by the original tree.
+    It holds at most sixteen entries within an 8 MiB storage cap. An exact
+    match replays the scan's original step count and polls. Failed scans and
+    budgeted or replay paths use their original traversal.
     A repair pass over the facets it checks moves no vertex, and the grid lists
     each of two facets whose boxes meet among the other's candidates, so the
     pass decides a pair of two scanned facets once, from the one scanned

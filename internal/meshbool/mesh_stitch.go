@@ -2,18 +2,21 @@ package meshbool
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
 	"math/big"
 	"math/bits"
 	"slices"
+	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/edgetable"
 	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/ringmemo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -572,6 +575,7 @@ func keepRoundedEmbedded(ctx context.Context, xverts []proof.Xpt, remap []int, o
 		Movable: make([]bool, len(out.Verts)),
 		Reach:   gaptol.Reach(ctx),
 	}
+	h.stitchScan, _ = ctx.Value(heldScanMemoKey{}).(*HeldScanMemo)
 	count := make([]int, len(out.Verts))
 	for i, p := range xverts {
 		if i%256 == 0 {
@@ -634,6 +638,102 @@ func keepRoundedEmbedded(ctx context.Context, xverts []proof.Xpt, remap []int, o
 		}
 	}
 	return gaps, nil
+}
+
+const (
+	heldScanEntries = 16
+	// Leave 1 KiB per entry for map and ring storage within the 8 MiB cap.
+	heldScanKeyBytes = (8<<20)/heldScanEntries - 1<<10
+)
+
+// HeldScanMemo holds successful stitch scans and their original step counts.
+type HeldScanMemo struct {
+	recent ringmemo.Memo[string, uint64]
+}
+
+type heldScanMemoKey struct{}
+
+// WithHeldScanMemo lends a document's memo to its Boolean evaluation.
+func WithHeldScanMemo(ctx context.Context, memo *HeldScanMemo) context.Context {
+	return context.WithValue(ctx, heldScanMemoKey{}, memo)
+}
+
+func (e *heldEmbedding) serialCleanWithMemo(ctx context.Context, query []int, queryFacet []bool,
+	repairBudget *proofbound.WorkBudget) (bool, error) {
+	memo := e.h.stitchScan
+	if memo == nil || !e.useTree || repairBudget.Replay || repairBudget.SpendWorkFn != nil ||
+		repairBudget.ReserveBytesFn != nil {
+		return e.serialClean(query, queryFacet)
+	}
+	key := heldScanKey(ctx, e.h.Verts, e.h.Tris, query, e.pad)
+	if key == "" {
+		return e.serialClean(query, queryFacet)
+	}
+	if steps, ok := memo.recent.Load(key); ok {
+		_, err := e.budget.StepN(steps)
+		return err == nil, err
+	}
+	clean, err := e.serialClean(query, queryFacet)
+	if clean && err == nil {
+		if steps, ok := e.budget.CountedSteps(); ok {
+			memo.recent.Store(key, steps, heldScanEntries)
+		}
+	}
+	return clean, err
+}
+
+// heldScanKey records the exact inputs of the padded tree and its ordered
+// scan. The query mask derives from query. The proof reads the held floats
+// and indices, and the pad determines the candidate list and step count.
+func heldScanKey(ctx context.Context, verts []r3.Vec, tris [][3]int, query []int, pad float64) string {
+	const header, record, entry = 32, 24, 8
+	remaining := heldScanKeyBytes - header
+	if len(verts) > remaining/record {
+		return ""
+	}
+	remaining -= len(verts) * record
+	if len(tris) > remaining/record {
+		return ""
+	}
+	remaining -= len(tris) * record
+	if len(query) > remaining/entry || ctx.Done() != nil && heldScanKeyCanceled(ctx.Done()) {
+		return ""
+	}
+	var key strings.Builder
+	key.Grow(header + record*(len(verts)+len(tris)) + entry*len(query))
+	appendWord := func(value uint64) {
+		var word [entry]byte
+		binary.LittleEndian.PutUint64(word[:], value)
+		_, _ = key.Write(word[:])
+	}
+	appendWord(uint64(len(verts)))
+	appendWord(uint64(len(tris)))
+	appendWord(uint64(len(query)))
+	appendWord(math.Float64bits(pad))
+	for _, v := range verts {
+		appendWord(math.Float64bits(v.X))
+		appendWord(math.Float64bits(v.Y))
+		appendWord(math.Float64bits(v.Z))
+	}
+	for _, t := range tris {
+		for _, i := range t {
+			appendWord(uint64(i))
+		}
+	}
+	for _, i := range query {
+		appendWord(uint64(i))
+	}
+	return key.String()
+}
+
+// Checking Done during setup leaves Err calls on the original work schedule.
+func heldScanKeyCanceled(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
 }
 
 // RefuseWeldedAwayComponent refuses the one class of weld collapse no bound can
