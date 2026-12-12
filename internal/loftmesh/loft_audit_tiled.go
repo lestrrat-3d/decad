@@ -163,6 +163,10 @@ func loftCrossingAuditTiledLimits(budget *proofbound.WorkBudget, verts []r3.Vec,
 				contact = err
 				return
 			}
+			shortcuts := LoftAuditShortcuts{BroadPhase: true, Certificates: true}
+			if loftFloatPairProof(verts, tris, i, j, shortcuts) != loftFloatUnknown {
+				return
+			}
 			li := i - startA
 			lj := j - startA
 			if a != b {
