@@ -338,6 +338,11 @@ func (t treeScan) visitRow(budget *proofbound.WorkBudget, i int, limit uint64,
 // the audit allocates a candidate list. A node visit and a leaf pair each
 // consume one unit of the work ceiling and poll the shared budget.
 func (t treeScan) visit(budget *proofbound.WorkBudget, limit uint64, fn func(i, j int)) (uint64, bool, error) {
+	return t.visitAt(budget, limit, func(i, j int, _ uint64) { fn(i, j) })
+}
+
+// visitAt also reports the scan work charged before each overlapping pair.
+func (t treeScan) visitAt(budget *proofbound.WorkBudget, limit uint64, fn func(i, j int, at uint64)) (uint64, bool, error) {
 	if len(t.nodes) == 0 {
 		return 0, false, nil
 	}
@@ -375,7 +380,7 @@ func (t treeScan) visit(budget *proofbound.WorkBudget, limit uint64, fn func(i, 
 					if i > j {
 						i, j = j, i
 					}
-					fn(i, j)
+					fn(i, j, scanned)
 				}
 			}
 			return false, nil

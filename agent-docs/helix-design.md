@@ -816,6 +816,11 @@ million pair ceiling. A second traversal classifies the preflighted pairs.
 The potential exact tables for block pairs with candidates have a shared
 eight million facet ceiling, checked before the second traversal. The ceiling
 counts every such table.
+An ordinary same-block preflight can retain each candidate with the scan
+debit at its callback, within an 8 MiB workspace cap. The second pass
+replays the debit between the same callbacks and at the end of the tile.
+A tile whose candidates do not fit runs the original second traversal,
+as do cross-block tiles and checks with custom or replay meters.
 For each candidate on the second traversal, charge the pair visit and apply
 the Loft float certificates to the held vertices. A certificate can prove
 separation or contact confined to the shared edge or shared vertex. If the
