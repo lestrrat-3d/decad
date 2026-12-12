@@ -765,7 +765,7 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 		return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
 	}
 	ref := d.producerAt(ctx)
-	placed, err := placeBodyPayload(ctx, body, d, ref, composed)
+	placed, err := placeBodyPayload(ctx, body, d, ref, composed, kind == OperationTransform)
 	if err != nil {
 		return nil, err
 	}
@@ -1040,7 +1040,7 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 		case unchanged:
 			copied, err = bodyResult(faceted.CopyUnchanged(ctx, envOf(documentNode(d), ref), node))
 		default:
-			copied, err = placeBodyPayload(ctx, b, d, ref, composed)
+			copied, err = placeBodyPayload(ctx, b, d, ref, composed, false)
 		}
 	}
 	if err != nil {

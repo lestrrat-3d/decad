@@ -924,6 +924,14 @@ body. Every root payload name is such an alias; no payload type is declared in t
 `Transform` and `Copy` pass the caller's context through payload re-evaluation.
 Faceted placement polls that context while transforming vertices, auditing and
 rebuilding topology, and recomputing measurements.
+An ordinary `Transform` can use its source body's published facet-to-face
+map as source-patch labels when placement keeps the identical immutable
+triangle and source-group arrays. Assembly creates one face per connected
+source patch, so the map preserves patch membership at each triangle ordinal
+even when the published face numbers differ from the patch numbers. Assembly
+charges the original patch walk and constructs fresh faces and shells after
+the placed mesh's audit. Copies, reflections, and placements without matching
+arrays discover patches with the original walk.
 For a faceted payload, the stored binary64 placement basis is read as an
 exact rational map. Its certified length stretch multiplies every old vertex
 bound; its determinant charge multiplies the old occupied-volume gap. The
