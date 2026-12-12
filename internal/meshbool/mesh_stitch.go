@@ -642,8 +642,9 @@ func keepRoundedEmbedded(ctx context.Context, xverts []proof.Xpt, remap []int, o
 
 const (
 	heldScanEntries = 16
-	// Leave 1 KiB per entry for map and ring storage within the 8 MiB cap.
-	heldScanKeyBytes = (8<<20)/heldScanEntries - 1<<10
+	// Large key allocations round to 8 KiB pages. Leave one page per entry
+	// for the map and ring by setting the key limit on a lower page boundary.
+	heldScanKeyBytes = (8<<20)/heldScanEntries - (8 << 10)
 )
 
 // HeldScanMemo holds successful stitch scans and their original step counts.
