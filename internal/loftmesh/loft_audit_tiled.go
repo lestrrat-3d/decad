@@ -149,11 +149,7 @@ func loftCrossingAuditTiledLimits(budget *proofbound.WorkBudget, verts []r3.Vec,
 				global = append(global, i)
 			}
 		}
-		add(startA, endA)
-		if a != b {
-			add(startB, endB)
-		}
-		data := newCompactLoftAuditData(localVerts, localTris)
+		var data *LoftAuditData
 		var contact error
 		classify := func(i, j int) {
 			if contact != nil || (first != nil && (i > first.I || (i == first.I && j >= first.J))) {
@@ -166,6 +162,14 @@ func loftCrossingAuditTiledLimits(budget *proofbound.WorkBudget, verts []r3.Vec,
 			shortcuts := LoftAuditShortcuts{BroadPhase: true, Certificates: true}
 			if loftFloatPairProof(verts, tris, i, j, shortcuts) != loftFloatUnknown {
 				return
+			}
+			if data == nil {
+				// Preflight counted this table even if every pair certifies.
+				add(startA, endA)
+				if a != b {
+					add(startB, endB)
+				}
+				data = newCompactLoftAuditData(localVerts, localTris)
 			}
 			li := i - startA
 			lj := j - startA
