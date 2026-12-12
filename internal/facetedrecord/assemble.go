@@ -28,6 +28,7 @@ import (
 type Mesh struct {
 	transferMeshSlabs   bool
 	transferPlacedSlabs bool
+	patchLabels         []int // authenticated labels borrowed by ordinary placement
 	Verts               []r3.Vec
 	// VertexBound is β(v) per held vertex (agent-docs/faceted-vertex-bounds-design.md
 	// §2, §4.1).
@@ -164,7 +165,13 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 	// The partition is exactly edge-connectivity, so it adds no face boundary
 	// that was not already there: an edge whose two facets differ in patch also
 	// differs in source group, and was a boundary before the split.
-	patch, err := facetproof.SourcePatches(budget, len(tris), in.Src, adj)
+	patch := in.patchLabels
+	if patch == nil {
+		patch, err = facetproof.SourcePatches(budget, len(tris), in.Src, adj)
+	} else {
+		// The walk initializes, visits, and dequeues each facet once.
+		_, err = budget.StepN(3 * uint64(len(tris)))
+	}
 	if err != nil {
 		return nil, nil, 0, err
 	}

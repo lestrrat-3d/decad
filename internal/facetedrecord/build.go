@@ -32,14 +32,15 @@ func BuildWithProof(ctx context.Context, env topo.Env, pp Payload,
 // the caller has certified the output as unshifted Boolean fragments.
 func BuildWithSourcePlaneProof(ctx context.Context, env topo.Env, pp Payload,
 	audit *facetproof.MeshAudit, volume measurement.Measurement, volRat *big.Rat, transfer bool) (*topo.Body, error) {
-	return buildWithCarriers(ctx, env, pp, audit, volume, volRat, transfer, transfer)
+	return buildWithCarriers(ctx, env, pp, audit, volume, volRat, transfer, transfer, nil)
 }
 
 func buildWithCarriers(ctx context.Context, env topo.Env, pp Payload,
 	audit *facetproof.MeshAudit, volume measurement.Measurement, volRat *big.Rat,
-	meshSlabs, placedSlabs bool) (*topo.Body, error) {
+	meshSlabs, placedSlabs bool, patchLabels []int) (*topo.Body, error) {
 	in := meshOfPayload(pp)
 	in.transferMeshSlabs, in.transferPlacedSlabs = meshSlabs, placedSlabs
+	in.patchLabels = patchLabels
 	body, faceOf, diameterReading, err := AssembleBody(ctx, env, in,
 		audit, volume, volRat)
 	if err != nil {
