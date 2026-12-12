@@ -3386,6 +3386,7 @@
 15	0.01	TestRevolveAxisContactRejections
 15	0.00	TestRevolveCapNormalStartStaysExact
 15	0.14	TestRevolveCavityMeridianSplitsShells
+15	0.00	TestRevolveContactMemoKeepsFreshSourceFaces
 15	0.00	TestRevolveEdgeAxisDirectionSense
 15	0.02	TestRevolveFilletPartialTurnArc
 15	0.07	TestRevolveFittedSplineProfile

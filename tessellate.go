@@ -9,6 +9,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/pointquery"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolvecontactmemo"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/tessaudit"
@@ -224,7 +225,7 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 }
 
 // tessellateContext is the read-only evaluator's cancellable tessellation
-// entry. It builds only an unowned Mesh and never touches document state.
+// entry. It builds an unowned Mesh from the body's current geometry.
 //
 // It is also the one writer of the mesh's boundaryOK reading and the one place
 // a level below VerifyAll withholds agent-docs/tessellation-design.md §2's area and
@@ -296,6 +297,10 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 		}
 	}
 	if err == nil && !bounded {
+		if d, ok := b.n.Doc.Owner.(*Document); ok && d != nil && verify >= VerifyBoundary &&
+			tessaudit.AuditsFacetContact(body.ReadPayload()) {
+			ctx = revolvecontactmemo.WithDocument(ctx, b.n.Doc, &d.revolveContact)
+		}
 		node, err = tessdispatch.Body(ctx, body, chord, tessdispatch.Verify(verify), tessdispatch.Options{
 			Surface: func(s surfacegeom.Surface) any { return publicSurface(s) },
 			Curve:   func(c surfacegeom.Curve) any { return publicCurve(c) },
