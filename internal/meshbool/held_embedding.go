@@ -61,7 +61,8 @@ type HeldRounding struct {
 	// box-tree scan. Outward interval dot products bound every held corner;
 	// disjoint projected boxes prove separation without orthogonality.
 	// Zero axes keep world boxes. Repair always uses the original world grid.
-	ScanAxes [3]r3.Vec
+	ScanAxes   [3]r3.Vec
+	stitchScan *HeldScanMemo
 }
 
 // HeldFoldError is the refusal of a held mesh its float rounding folds through
@@ -280,7 +281,7 @@ func repairHeldEmbeddingShared(ctx context.Context, h HeldRounding, memo bool, s
 				if budget.ReserveFn == nil {
 					e.budget = proofbound.NewWorkBudget(ctx)
 				}
-				clean, err := e.serialClean(check, queryFacet)
+				clean, err := e.serialCleanWithMemo(ctx, check, queryFacet, repairBudget)
 				e.budget = repairBudget
 				if err != nil {
 					return 0, nil, err

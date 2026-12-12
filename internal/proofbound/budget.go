@@ -261,6 +261,14 @@ func (b *WorkBudget) StepsUntilPoll() uint64 {
 	return 1
 }
 
+// CountedSteps reports the debit of a budget using its own poll counter.
+func (b *WorkBudget) CountedSteps() (uint64, bool) {
+	if b.StepFn != nil || b.poll == nil {
+		return 0, false
+	}
+	return b.poll.work, true
+}
+
 // SpendWork charges one logical proof operation atomically when the owner
 // supplies a callback. Other budgets retain StepN's per-step behavior.
 func (b *WorkBudget) SpendWork(n uint64) error {
