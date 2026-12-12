@@ -82,28 +82,38 @@ func TriTriDistanceExceeds(ta, tb [3]r3.Vec, slack float64) bool {
 	if !ok || !(slack >= 0 && slack <= math.MaxFloat64) {
 		return TriTriDistance(ta, tb) > slack && triDistanceExactAbove(ta, tb, slack)
 	}
+	far, exact := triTriDistanceFloatDecision(ta, tb, m, slack)
+	return far || exact && triDistanceExactAbove(ta, tb, slack)
+}
+
+// triTriDistanceFloatDecision reports a proven far pair or a float reading
+// that still needs the exact distance test. Its inputs passed triPairScale.
+func triTriDistanceFloatDecision(ta, tb [3]r3.Vec, m, slack float64) (bool, bool) {
 	thr := slack + (slack+m)*0x1p-26 + 0x1p-199
 	na, nb := triNormal(ta), triNormal(tb)
 	clearA := axisGapExceeds(na, ta, tb, m, thr)
 	clearB := axisGapExceeds(nb, ta, tb, m, thr)
 	if !clearA && !clearB {
 		d, offset := triTriDistanceEdgeOffset(ta, tb)
-		return d > slack && (axisGapExceeds(offset, ta, tb, m, thr) ||
-			edgeAxesGapExceeds(ta, tb, na, nb, m, thr) || triDistanceExactAbove(ta, tb, slack))
+		if !(d > slack) {
+			return false, false
+		}
+		far := axisGapExceeds(offset, ta, tb, m, thr) || edgeAxesGapExceeds(ta, tb, na, nb, m, thr)
+		return far, !far
 	}
 	for i := range 3 {
 		if !clearB {
 			if d, foot := pointTriFoot(ta[i], tb, nb); foot && !distanceCandidateExceeds(d, slack) {
-				return false
+				return false, false
 			}
 		}
 		if !clearA {
 			if d, foot := pointTriFoot(tb[i], ta, na); foot && !distanceCandidateExceeds(d, slack) {
-				return false
+				return false, false
 			}
 		}
 	}
-	return true
+	return true, false
 }
 
 // edgeAxesGapExceeds reports whether one of the fifteen axes triGapAbove

@@ -3,6 +3,7 @@ package meshbool
 import (
 	"context"
 	"errors"
+	"math"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -360,14 +361,30 @@ func classifyContactPair(ma, mb *BoolMesh, pair ContactPair) ContactBatchResult 
 	return ContactBatchResult{Contact: contact, Err: err}
 }
 
-// classifyNearContactPair classifies a pair, then measures a ContactNone pair
-// against slack.
+// classifyNearContactPair measures a ContactNone pair against slack. A float
+// certificate on the exact held corners can establish both answers at once.
 func classifyNearContactPair(ma, mb *BoolMesh, pair ContactPair, slack float64) ContactBatchResult {
+	var floatDone, needsExact bool
+	if ma.heldFloatLift && mb.heldFloatLift && slack >= 0 && slack <= math.MaxFloat64 {
+		ta, tb := TriCorners(ma, pair.I), TriCorners(mb, pair.J)
+		if m, ok := triPairScale(ta, tb); ok {
+			far, exact := triTriDistanceFloatDecision(ta, tb, m, slack)
+			if far {
+				// Strict separation gives the classifier's empty contact.
+				return ContactBatchResult{Contact: TriContact{EdgeA: -1, EdgeB: -1}, Measured: true, Far: true}
+			}
+			floatDone, needsExact = true, exact
+		}
+	}
 	result := classifyContactPair(ma, mb, pair)
 	if result.Err != nil || result.Contact.Kind != ContactNone {
 		return result
 	}
 	result.Measured = true
-	result.Far = TriTriDistanceExceeds(TriCorners(ma, pair.I), TriCorners(mb, pair.J), slack)
+	if !floatDone {
+		result.Far = TriTriDistanceExceeds(TriCorners(ma, pair.I), TriCorners(mb, pair.J), slack)
+	} else if needsExact {
+		result.Far = triDistanceExactAbove(TriCorners(ma, pair.I), TriCorners(mb, pair.J), slack)
+	}
 	return result
 }

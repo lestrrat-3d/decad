@@ -63,6 +63,7 @@ func PrepContext(ctx context.Context, verts []r3.Vec, tris [][3]int, src []int) 
 	}
 	bm.setDepthNormals()
 	bm.setDepthBlocks()
+	bm.heldFloatLift = true
 	return bm, nil
 }
 
