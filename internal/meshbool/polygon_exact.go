@@ -373,6 +373,10 @@ func ratSharedPoint(p, q Xp2) bool { return p.U == q.U && p.V == q.V }
 func PointInTriX(p, a, b, c Xp2) bool {
 	d1 := Cross2xSign(a, b, p)
 	d2 := Cross2xSign(b, c, p)
+	// Opposite strict signs exclude the point regardless of the third edge.
+	if d1*d2 < 0 {
+		return false
+	}
 	d3 := Cross2xSign(c, a, p)
 	hasNeg := d1 < 0 || d2 < 0 || d3 < 0
 	hasPos := d1 > 0 || d2 > 0 || d3 > 0
