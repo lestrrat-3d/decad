@@ -518,8 +518,7 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 		if err != nil {
 			return nil, err
 		}
-		auditBudget := proofbound.NewWorkBudget(ctx)
-		work, err := facets.Audit(auditBudget, p.work.pairs)
+		work, err := facets.AuditWithMemo(ctx, p.body.Doc.RevolveContactMemo(), p.chord, p.work.pairs)
 		p.work.pairs += work
 		if err != nil {
 			// A crossing or an undecided contact is the one failure a finer

@@ -2,6 +2,7 @@ package revolvemesh
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -13,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolvecontactmemo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -78,6 +80,48 @@ func revolveFacetAreaFloat(p, q, r r3.Vec, delta float64) bool {
 // Audit charges the scan and the reserved pair tests against the same
 // cumulative ceiling. Exact triangles are needed only once the scan fits.
 func (a RevolveFacetAudit) Audit(budget *proofbound.WorkBudget, charged uint64) (uint64, error) {
+	work, err := a.audit(budget, charged)
+	return work.Total, err
+}
+
+// AuditWithMemo can reuse an ordinary context-budgeted audit. Callers with a
+// custom or replay budget use Audit.
+func (a RevolveFacetAudit) AuditWithMemo(ctx context.Context, memo *revolvecontactmemo.Memo, chord float64, charged uint64) (uint64, error) {
+	budget := proofbound.NewWorkBudget(ctx)
+	const ceiling = proofbound.MaxFacetPairTestsPerCall
+	if memo == nil || charged > ceiling {
+		return a.Audit(budget, charged)
+	}
+	key, ok := revolvecontactmemo.NewKey(ctx, a.verts, a.tris, chord, a.delta, charged)
+	if !ok {
+		return a.Audit(budget, charged)
+	}
+	if work, ok := memo.Load(key); ok && work.Total <= ceiling-charged {
+		if done, err := budget.StepN(work.Scan); err != nil {
+			return done, err
+		}
+		if work.Scan == work.Total {
+			return work.Total, budget.Err()
+		}
+		// Pair work is already reserved when exact record preparation polls.
+		for i := 0; i < len(a.tris); i += proofbound.WorkPollInterval {
+			if err := budget.Err(); err != nil {
+				return work.Total, err
+			}
+		}
+		if _, err := budget.StepN(work.Total - work.Scan); err != nil {
+			return work.Total, err
+		}
+		return work.Total, budget.Err()
+	}
+	work, err := a.audit(budget, charged)
+	if err == nil {
+		memo.Store(key, work)
+	}
+	return work.Total, err
+}
+
+func (a RevolveFacetAudit) audit(budget *proofbound.WorkBudget, charged uint64) (revolvecontactmemo.Work, error) {
 	return auditRevolveBoxes(budget, a.boxes, a.tris, a.delta, charged, func() ([]RevolveAuditTri, error) {
 		data := make([]RevolveAuditTri, len(a.tris))
 		for i, tri := range a.tris {
@@ -94,28 +138,29 @@ func (a RevolveFacetAudit) Audit(budget *proofbound.WorkBudget, charged uint64) 
 
 func auditRevolveBoxes(budget *proofbound.WorkBudget, boxes [][2]r3.Vec, tris [][3]int, delta float64, charged uint64,
 	prepare func() ([]RevolveAuditTri, error),
-) (uint64, error) {
+) (revolvecontactmemo.Work, error) {
 	margin := proofbound.ProductUpper(2, delta)
 	if !(margin >= 0) || proofbound.IsNonFinite(margin) {
-		return 0, fmt.Errorf("%w: revolve facet audit has no finite margin", decaderr.ErrUnsupported)
+		return revolvecontactmemo.Work{}, fmt.Errorf("%w: revolve facet audit has no finite margin", decaderr.ErrUnsupported)
 	}
 	ceiling := uint64(proofbound.MaxFacetPairTestsPerCall)
 	if charged > ceiling {
-		return 0, revolveFacetPairWorkLimit()
+		return revolvecontactmemo.Work{}, revolveFacetPairWorkLimit()
 	}
 	scan := revolveCandidateBudget{parent: budget, remaining: ceiling - charged}
 	rows, err := adaptiveContactCandidates(&scan, boxes, tris, margin)
+	work := revolvecontactmemo.Work{Scan: scan.used, Total: scan.used}
 	if errors.Is(err, proofbound.ErrWallWorkBudget) {
-		return scan.used, revolveFacetPairWorkLimit()
+		return work, revolveFacetPairWorkLimit()
 	}
 	if err != nil {
-		return scan.used, err
+		return work, err
 	}
 	count := revolveRowsLen(rows)
 	if uint64(count) > scan.remaining {
-		return scan.used, revolveFacetPairWorkLimit()
+		return work, revolveFacetPairWorkLimit()
 	}
-	work := scan.used + uint64(count)
+	work.Total += uint64(count)
 	if count == 0 {
 		return work, budget.Err()
 	}

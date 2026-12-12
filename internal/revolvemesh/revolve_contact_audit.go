@@ -337,9 +337,10 @@ func RevolveContactAuditBoundedWithBudget(budget *proofbound.WorkBudget, data []
 	if len(data) != len(tris) {
 		return 0, fmt.Errorf("%w: revolve facet audit input lengths differ", decaderr.ErrUnsupported)
 	}
-	return auditRevolveBoxes(budget, revolveAuditBoxes(data), tris, delta, charged, func() ([]RevolveAuditTri, error) {
+	work, err := auditRevolveBoxes(budget, revolveAuditBoxes(data), tris, delta, charged, func() ([]RevolveAuditTri, error) {
 		return data, nil
 	})
+	return work.Total, err
 }
 
 func revolveFacetPairWorkLimit() error {

@@ -340,6 +340,7 @@ Internal packages:
 - `revolveaxis/`: Axis frames
 - `revolvebore/`: Operand gates for an axial prism bore through a Revolve
 - `revolveboretess/`: Cap rim extraction and exact held-plane checks for Revolve bore meshes.
+- `revolvecontactmemo/`: Exact keys and bounded document-owned certificates for completed Revolve facet-contact audits
 - `revolveloftfaces/`: Builds LoftFaces bodies and authenticates their cap sections
 - `revolvemass/`: Revolve moments and centroid bounds.
 - `revolvemesh/`: Revolve rings

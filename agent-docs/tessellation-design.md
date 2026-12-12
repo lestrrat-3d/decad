@@ -1103,6 +1103,18 @@ largest float, compare a rounded box gap with the margin's successor.
 This is equivalent to comparing the predecessor of a positive finite gap
 with the original margin. Use the original comparison at the other margins.
 
+An owned document can reuse a completed ordinary Revolve contact audit. The
+certificate key matches every stored coordinate bit and every ordered triangle
+index, the requested chord, the coordinate displacement and the starting
+pair-work debit. The boxes are derived from those same vertices and indices.
+The memo keeps at most 16 successful keys, each at most 128 KiB, and evicts
+the oldest insertion when full. It stores scan and total charges with each key.
+A hit polls and charges the scan before replaying the reserved pair work.
+An unmatched, oversized or unowned audit takes the original path, as do
+custom and replay meters. A canceled or refused audit stores no certificate.
+Area, topology, orientation and mesh proof publication run for each mesh using
+its own source faces. The memo owns no geometry handles or document history.
+
 The revolve audit reads each exact sign and separating-axis gap through a
 float pre-test first (`internal/revolvemesh/tessellate_revolve_filter.go`). The pre-test encloses
 the same expression over the same stored floats in an interval rounded outward
