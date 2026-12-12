@@ -1572,6 +1572,12 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   replay gather and the partial-chamfer cutter clearance
   (`internal/brepmodify/partial_loop_clear.go`) all read this answer. The
   function's comment holds the error bounds.
+  In the ordinary near-contact batch, two operands prepared as exact lifts of
+  finite, noncollapsed held facets may use the same float distance proof before
+  classifying contact. With finite nonnegative slack, a proven far pair is
+  strictly disjoint and fills the usual empty contact slot. An undecided pair
+  goes through contact classification, and exact distance still requires
+  `ContactNone`. The batch consumes slots in the original order.
 - **A tighter depth check may reuse a bounded broad contact set.**
   `RefuseUndecidableProximity` derives local slack from contacts gathered at the
   face-pair slack, then gathers tight contacts when that slack is smaller.

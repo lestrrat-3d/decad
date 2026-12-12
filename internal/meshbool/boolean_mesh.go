@@ -121,6 +121,9 @@ type BoolMesh struct {
 	// cache is empty until a query sweeps an axis, and it lives exactly as long
 	// as the prepared operand does.
 	Parity *ParityMesh
+	// heldFloatLift marks ordinary preparation of the held corners and their
+	// exact lifts with nonzero normals. These fields are read-only in the batch.
+	heldFloatLift bool
 	// depthLevels are setDepthBlocks' summaries of Boxes, which let
 	// depthBeyond pass over runs of facets its prune would skip.
 	depthLevels [][][2]r3.Vec
