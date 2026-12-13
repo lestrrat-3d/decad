@@ -980,8 +980,8 @@ type heldEmbedding struct {
 	cone     [][3]heldConeBox
 	coneOK   [][3]bool
 	coneOnce [][3]sync.Once
-	// projected holds each facet's three coordinate projections and their
-	// stable directed-edge signs. Worker copies own these mutable caches.
+	// projected holds each facet's directed-edge signs and stability flags.
+	// The first scan shares these caches and the indexed vertices read-only.
 	projected   []heldProjectedFacet
 	projectedOK []bool
 	// sideSigns stores a vertex's sign against the canonical normal of an
@@ -1356,9 +1356,14 @@ func (e *heldEmbedding) pairEmbeddedExact(i, j int, sharedI, sharedJ []int) bool
 }
 
 type heldProjectedFacet struct {
-	points [3][3]float64
 	signs  [3][3]int8
 	stable [3]bool
+}
+
+func (e *heldEmbedding) heldCoordinates(i int) [3][3]float64 {
+	tri := e.h.Tris[i]
+	a, b, c := e.h.Verts[tri[0]], e.h.Verts[tri[1]], e.h.Verts[tri[2]]
+	return [3][3]float64{{a.X, a.Y, a.Z}, {b.X, b.Y, b.Z}, {c.X, c.Y, c.Z}}
 }
 
 // projection builds each directed edge sign once for this facet. A vertex
@@ -1369,15 +1374,11 @@ func (e *heldEmbedding) projection(i int) *heldProjectedFacet {
 		return &e.projected[i]
 	}
 	p := &e.projected[i]
-	tri := e.h.Tris[i]
-	for k, v := range tri {
-		point := e.h.Verts[v]
-		p.points[k] = [3]float64{point.X, point.Y, point.Z}
-	}
+	points := e.heldCoordinates(i)
 	for axis, axes := range [...][2]int{{0, 1}, {2, 0}, {1, 2}} {
 		p.stable[axis] = true
 		for k := range 3 {
-			for _, coord := range [2]float64{p.points[k][axes[0]], p.points[k][axes[1]]} {
+			for _, coord := range [2]float64{points[k][axes[0]], points[k][axes[1]]} {
 				magnitude := proof.Abs(coord)
 				if !(magnitude == 0 || magnitude >= 1e-100 && magnitude <= 1e100) {
 					p.stable[axis] = false
@@ -1390,17 +1391,14 @@ func (e *heldEmbedding) projection(i int) *heldProjectedFacet {
 			continue
 		}
 		for k := range 3 {
-			p.signs[axis][k] = int8(Orient2Float(heldProjectedPoint(p, axis, k),
-				heldProjectedPoint(p, axis, (k+1)%3), heldProjectedPoint(p, axis, (k+2)%3)))
+			u, v := axes[0], axes[1]
+			a, b, c := points[k], points[(k+1)%3], points[(k+2)%3]
+			p.signs[axis][k] = int8(Orient2Float([2]float64{a[u], a[v]},
+				[2]float64{b[u], b[v]}, [2]float64{c[u], c[v]}))
 		}
 	}
 	e.projectedOK[i] = true
 	return p
-}
-
-func heldProjectedPoint(p *heldProjectedFacet, axis, vertex int) [2]float64 {
-	u, v := heldProjectionAxes(axis)
-	return [2]float64{p.points[vertex][u], p.points[vertex][v]}
 }
 
 // heldProjectionAxes is the coordinate pair of axis's plane: (x, y), (z, x) or
@@ -1419,11 +1417,11 @@ func heldProjectionAxes(axis int) (int, int) {
 // projection has a strict separating edge. A projected contact is necessary
 // for a 3D contact, and Orient2Float abstains near rounding uncertainty.
 //
-// The two cached facets are copied to the stack once. The up to eighteen edge
-// tests then read only those copies and their own arguments, not the shared
-// caches the race detector instruments on every read.
+// Copy both certificates and read both facets' indexed corners before the edge
+// tests. The scan keeps the vertices fixed until all parallel readers join.
 func (e *heldEmbedding) projectionsSeparated(i, j int) bool {
 	a, b := *e.projection(i), *e.projection(j)
+	pointsA, pointsB := e.heldCoordinates(i), e.heldCoordinates(j)
 	for axis := range 3 {
 		if !a.stable[axis] || !b.stable[axis] {
 			continue
@@ -1431,10 +1429,10 @@ func (e *heldEmbedding) projectionsSeparated(i, j int) bool {
 		// Indexing the copies directly, not through a pointer, keeps these
 		// reads off the race detector: they are reads of this frame.
 		u, v := heldProjectionAxes(axis)
-		pa := [3][2]float64{{a.points[0][u], a.points[0][v]}, {a.points[1][u], a.points[1][v]},
-			{a.points[2][u], a.points[2][v]}}
-		pb := [3][2]float64{{b.points[0][u], b.points[0][v]}, {b.points[1][u], b.points[1][v]},
-			{b.points[2][u], b.points[2][v]}}
+		pa := [3][2]float64{{pointsA[0][u], pointsA[0][v]}, {pointsA[1][u], pointsA[1][v]},
+			{pointsA[2][u], pointsA[2][v]}}
+		pb := [3][2]float64{{pointsB[0][u], pointsB[0][v]}, {pointsB[1][u], pointsB[1][v]},
+			{pointsB[2][u], pointsB[2][v]}}
 		for k := range 3 {
 			n := (k + 1) % 3
 			if heldEdgeSeparates(a.signs[axis][k], pa[k][0], pa[k][1], pa[n][0], pa[n][1],
