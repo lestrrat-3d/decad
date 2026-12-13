@@ -13,7 +13,8 @@ import (
 )
 
 func proveSeparation(ctx context.Context, rec helicalpath.Record, wire b.RatInterval) error {
-	speedSq := b.IntervalAdd(b.IntervalSquare(rec.Radius), b.IntervalSquare(rec.Lead))
+	radiusSq := b.IntervalSquare(rec.Radius)
+	speedSq := b.IntervalAdd(radiusSq, b.IntervalSquare(rec.Lead))
 	curvature, _ := b.IntervalQuo(rec.Radius, speedSq)
 	product := b.IntervalMul(wire, curvature)
 	if proofarith.CmpRat(product.Lo, big.NewRat(1, 1)) >= 0 {
@@ -37,7 +38,7 @@ func proveSeparation(ctx context.Context, rec helicalpath.Record, wire b.RatInte
 		// Translation and rotation about the helix axis leave this distance
 		// unchanged, so the two helix parameters reduce to their difference.
 		_, cosine := coil.TurnSinCosMemo(memo, mid)
-		radial := b.IntervalMul(b.IntervalSquare(rec.Radius), b.IntervalScale(
+		radial := b.IntervalMul(radiusSq, b.IntervalScale(
 			b.IntervalSub(helicalpath.Const(1, 1), cosine), big.NewRat(2, 1)))
 		axial := b.IntervalSquare(b.IntervalScale(rec.Rise, mid))
 		return fartherThan(b.IntervalAdd(radial, axial), span, speed, diameter)
