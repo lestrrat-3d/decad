@@ -11,18 +11,17 @@ import (
 // one triangle and one of its corners: the two edge-fan axes and the chord
 // axis. They depend on nothing but the triangle, the corner and delta.
 type revolveCornerAxes struct {
-	axes  [3]RevolveSepAxis
-	ready [3]bool
+	axes [3]*RevolveSepAxis
 }
 
 // axis builds a candidate only when the contact test reaches it. The two
 // edge fans come first, followed by the chord between the opposite corners.
-func (c *revolveCornerAxes) axis(k int, off *[2]RevolveOffset, normal RevolveSepAxis, e float64) RevolveSepAxis {
-	if !c.ready[k] {
-		c.axes[k] = revolveCornerAxis(k, off, normal, e)
-		c.ready[k] = true
+func (c *revolveCornerAxes) axis(k int, off *[2]RevolveOffset, normal RevolveSepAxis, e float64,
+	cache *revolveAxisCache) RevolveSepAxis {
+	if c.axes[k] == nil {
+		c.axes[k] = cache.storeAxis(revolveCornerAxis(k, off, normal, e))
 	}
-	return c.axes[k]
+	return *c.axes[k]
 }
 
 func revolveCornerAxis(k int, off *[2]RevolveOffset, normal RevolveSepAxis, e float64) RevolveSepAxis {
@@ -41,7 +40,19 @@ type revolveAxisCache struct {
 	normalOK []bool
 	corners  [][3]*revolveCornerAxes
 	// Slabs keep returned pointers stable without allocating every corner up front.
-	spare []revolveCornerAxes
+	spare     []revolveCornerAxes
+	axisSpare []RevolveSepAxis
+}
+
+// storeAxis gives each computed corner axis a stable slot in this audit's cache.
+func (c *revolveAxisCache) storeAxis(axis RevolveSepAxis) *RevolveSepAxis {
+	if len(c.axisSpare) == 0 {
+		c.axisSpare = make([]RevolveSepAxis, 64)
+	}
+	slot := &c.axisSpare[0]
+	*slot = axis
+	c.axisSpare = c.axisSpare[1:]
+	return slot
 }
 
 func newRevolveAxisCache(n int) *revolveAxisCache {
