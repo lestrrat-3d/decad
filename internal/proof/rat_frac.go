@@ -17,3 +17,12 @@ func RatFrac(z *big.Rat, n, d *big.Int) *big.Rat {
 	}
 	return z.SetFrac(n, d)
 }
+
+// RatFloorGrid rounds x down to a multiple of 2 raised to the negative shift.
+func RatFloorGrid(x *big.Rat, shift uint) *big.Rat {
+	z := new(big.Rat)
+	num := z.Num()
+	num.Lsh(x.Num(), shift)
+	num.Div(num, x.Denom())
+	return setPowerOfTwoFrac(z, shift)
+}
