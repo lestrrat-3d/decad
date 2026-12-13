@@ -769,18 +769,26 @@ func PerturbedAreaUpperSerialWithBudget(budget *WorkBudget, verts []r3.Vec, tris
 }
 
 func perturbedAreaUpperWithWorkers(budget *WorkBudget, verts []r3.Vec, tris [][3]int, delta float64, workers int) (float64, error) {
-	terms, err := perturbedTriangleTerms(
-		budget, verts, tris, workers)
-	if err != nil {
-		return 0, err
-	}
 	total := 0.0
-	for _, term := range terms {
+	add := func(_ int, term perturbedTerm) {
 		if !term.ok {
 			total += math.Inf(1)
-			continue
+			return
 		}
 		total += AbsSumUpper(term.area, perturbedAllow(delta, term.lu, term.lv))
+	}
+	if workers < 2 && (budget == nil || !budget.Replay) {
+		if err := visitPerturbedTriangleTermsSerial(budget, verts, tris, add); err != nil {
+			return 0, err
+		}
+	} else {
+		terms, err := perturbedTriangleTerms(budget, verts, tris, workers)
+		if err != nil {
+			return 0, err
+		}
+		for i, term := range terms {
+			add(i, term)
+		}
 	}
 	if budget != nil {
 		if err := budget.Err(); err != nil {
@@ -894,20 +902,11 @@ func perturbedTriangleTerms(
 	}
 	terms := make([]perturbedTerm, len(tris))
 	if workers < 2 {
-		lifter := newVertexLifter(verts)
-		for i, t := range tris {
-			if budget != nil {
-				if err := budget.Step(); err != nil {
-					return nil, err
-				}
-			}
-			xa, xb, xc, ok := lifter.triangle(t)
-			if !ok {
-				continue
-			}
-			terms[i].area, terms[i].lu, terms[i].lv = perturbedTriangleAreaLifted(
-				verts[t[0]], verts[t[1]], verts[t[2]], xa, xb, xc)
-			terms[i].ok = true
+		err := visitPerturbedTriangleTermsSerial(budget, verts, tris, func(i int, term perturbedTerm) {
+			terms[i] = term
+		})
+		if err != nil {
+			return nil, err
 		}
 		return terms, nil
 	}
@@ -954,6 +953,28 @@ func perturbedTriangleTerms(
 		}
 	}
 	return terms, nil
+}
+
+// visitPerturbedTriangleTermsSerial charges and measures each facet in index order.
+func visitPerturbedTriangleTermsSerial(
+	budget *WorkBudget, verts []r3.Vec, tris [][3]int, visit func(int, perturbedTerm),
+) error {
+	lifter := newVertexLifter(verts)
+	for i, t := range tris {
+		if budget != nil {
+			if err := budget.Step(); err != nil {
+				return err
+			}
+		}
+		xa, xb, xc, ok := lifter.triangle(t)
+		var term perturbedTerm
+		if ok {
+			term.area, term.lu, term.lv = perturbedTriangleAreaLifted(verts[t[0]], verts[t[1]], verts[t[2]], xa, xb, xc)
+			term.ok = true
+		}
+		visit(i, term)
+	}
+	return nil
 }
 
 // SweptVolumeAllow bounds the volume between two closed meshes whose vertices
