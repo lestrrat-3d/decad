@@ -955,6 +955,23 @@ children are taken. A cubic's split costs 9 big-integer operations per
 coordinate, half what the same split over points needs, and a leaf's legs need
 no subtraction at all.
 
+At the fixed length depth, a polynomial cubic evaluates the same leaves by
+forward differences. Let `N = 2^d` and let `E0, E1, E2` be the parent leg
+numerators. The quadratic blossom of the derivative's control net has weights
+`[(N-i)(N-j), (N-i)j+i(N-j), ij]` for arguments `i/N, j/N`.
+The cubic restriction to leaf `k` has leg numerators at arguments
+`(k,k), (k,k+1), (k+1,k+1)`. The weights include the denominator factor
+`N²`, and restricting the parameter interval adds another `N` to the
+denominator. This gives the same leaf exponent `exp + 3d` and odd
+denominator as the splitting walk.
+
+Each weighted sum is quadratic in `k`, so the squared lengths of the three
+legs and their sum are quartics. Five exact integer samples seed the forward
+differences for the first leg, middle leg and chord. The last leg is the first
+leg of the next leaf. The walk uses the same outward roots, polygon addition
+order and binary reduction. The general splitter handles other degrees and
+depths. The fixed-depth cache and charge apply equally to both kernels.
+
 **A leaf comparison never materialises a shifted operand.** `f² ≥ d` is the
 integer comparison `m²·den²·2^s` against `num`, with `f = m·2^e`. The bit
 lengths of the two sides decide it whenever they differ; when they are equal
