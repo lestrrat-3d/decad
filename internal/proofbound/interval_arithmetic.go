@@ -44,16 +44,16 @@ func IntervalSquare(a RatInterval) RatInterval {
 	lo2 := proofarith.MulRat(new(big.Rat), a.Lo, a.Lo)
 	hi2 := proofarith.MulRat(new(big.Rat), a.Hi, a.Hi)
 	if a.Lo.Sign() >= 0 {
-		return Interval(lo2, hi2)
+		return IntervalOwned(lo2, hi2)
 	}
 	if a.Hi.Sign() <= 0 {
-		return Interval(hi2, lo2)
+		return IntervalOwned(hi2, lo2)
 	}
 	hi := lo2
 	if proofarith.CmpRat(hi2, hi) > 0 {
 		hi = hi2
 	}
-	return Interval(new(big.Rat), hi)
+	return IntervalOwned(new(big.Rat), hi)
 }
 
 // IntervalSqrt encloses the square root over a non-negative interval, each end
