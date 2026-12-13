@@ -328,8 +328,8 @@ func DyadicSpanOf(w *FreeformWork, span BezierSpan) (DyadicSpan, error) {
 	}
 	den := big.NewInt(1)
 	for _, point := range span {
-		den = RatLCM(den, new(big.Int).Set(point.U.Denom()))
-		den = RatLCM(den, new(big.Int).Set(point.V.Denom()))
+		den = RatLCM(den, point.U.Denom())
+		den = RatLCM(den, point.V.Denom())
 	}
 	points := make([]DyadicPoint, len(span))
 	for i, point := range span {
@@ -338,12 +338,10 @@ func DyadicSpanOf(w *FreeformWork, span BezierSpan) (DyadicSpan, error) {
 	return DyadicSpan{Points: points, Den: den}, nil
 }
 
-// RatLCM returns the least common multiple of two positive integers. A big.Rat
-// denominator is always positive, so no sign case arises.
+// RatLCM returns the least common multiple of two positive integers. The
+// result is a or a fresh integer, and neither operand is changed.
 func RatLCM(a, b *big.Int) *big.Int {
-	gcd := new(big.Int).GCD(nil, nil, a, b)
-	out := new(big.Int).Quo(a, gcd)
-	return out.Mul(out, b)
+	return proofarith.LcmInt(a, b)
 }
 
 // ScaledNumerator returns r·den as an exact integer. den is a common multiple
