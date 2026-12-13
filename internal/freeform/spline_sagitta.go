@@ -281,7 +281,7 @@ func RatRunningMax(w *FreeformWork, best, candidate *big.Rat) (*big.Rat, error) 
 	if err := w.Step(CostMul(RatCompareCost, WidthUnits(RatBitWidth(best, candidate)))); err != nil {
 		return nil, err
 	}
-	if best == nil || candidate.Cmp(best) > 0 {
+	if best == nil || proofarith.CmpRat(candidate, best) > 0 {
 		return candidate, nil
 	}
 	return best, nil
