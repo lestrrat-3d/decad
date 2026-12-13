@@ -79,7 +79,7 @@ func loftCrossingAuditTiledReplayLimits(budget *proofbound.WorkBudget, verts []r
 		for i := range members {
 			members[i] = start + i
 		}
-		blocks = append(blocks, newTreeScan(boxes, members))
+		blocks = append(blocks, buildTreeNodes(boxes, members, treeLeafSize, false))
 	}
 	var scans, pairs, tableFacets uint64
 	var live [][2]int
