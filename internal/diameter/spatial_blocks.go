@@ -203,10 +203,13 @@ func coordinate(p r3.Vec, axis int) float64 {
 	}
 }
 
+// The ordered box endpoints come from finite spatial witnesses. The two
+// directed gaps sum to the interval widths, so the larger gap also
+// bounds the magnitude of the smaller one.
 func blockPairDistanceUpperSq(a, b pointBlock) float64 {
-	dx := math.Max(math.Abs(a.min.X-b.max.X), math.Abs(a.max.X-b.min.X))
-	dy := math.Max(math.Abs(a.min.Y-b.max.Y), math.Abs(a.max.Y-b.min.Y))
-	dz := math.Max(math.Abs(a.min.Z-b.max.Z), math.Abs(a.max.Z-b.min.Z))
+	dx := max(b.max.X-a.min.X, a.max.X-b.min.X)
+	dy := max(b.max.Y-a.min.Y, a.max.Y-b.min.Y)
+	dz := max(b.max.Z-a.min.Z, a.max.Z-b.min.Z)
 	return dx*dx + dy*dy + dz*dz
 }
 
