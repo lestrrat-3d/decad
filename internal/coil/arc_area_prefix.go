@@ -15,9 +15,8 @@ type arcIntIv struct{ lo, hi big.Int }
 func arcGridInt(x Iv, shift uint, factor int64) arcIntIv {
 	var out arcIntIv
 	for i, endpoint := range [...]*big.Rat{x.Lo, x.Hi} {
-		den := endpoint.Denom()
-		power := den.TrailingZeroBits()
-		if power > shift || den.BitLen() != int(power)+1 {
+		power := endpoint.Denom().TrailingZeroBits()
+		if power > shift || endpoint.Denom().BitLen() != int(power)+1 {
 			panic("arc prefix: endpoint is outside its dyadic grid")
 		}
 		dst := [...]*big.Int{&out.lo, &out.hi}[i]
