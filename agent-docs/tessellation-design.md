@@ -1094,6 +1094,12 @@ sweep is chosen only when its estimated visits leave 600,000 of the fixed
 ceiling for shared-vertex and exact-pair work; otherwise the tree is used.
 Either search may still refuse when its complete audit exceeds the budget.
 
+The ordinary candidate builder records an incident partner once per row.
+It marks the partners already found by the spatial search and charges each
+shared-vertex visit before checking that mark. Repeated corners and pairs
+keep their original visits and charges. Both strategies sort and compact the
+completed rows before the audit. Bounded replay uses its own candidate builder.
+
 The candidate scan takes its boxes from the same final stored vertices.
 Materialize the dyadic pair records only after candidate discovery and pair
 preflight fit the budget. Caching box centers and charging consecutive
