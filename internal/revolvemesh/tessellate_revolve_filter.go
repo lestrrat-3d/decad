@@ -163,7 +163,9 @@ func revolveSeparatedFloat(a, b *RevolveAuditTri, delta float64) bool {
 	lb := [3]float64{b.Lu, b.Lv, b.Lw}
 	lnA := proofbound.ProductUpper(a.Lu, a.Lv)
 	lnB := proofbound.ProductUpper(b.Lu, b.Lv)
-	for gi := range 17 {
+	// Try the first triangle's normal-by-edge axis after the first edge pair.
+	// Either can settle the pair before the remaining cross products.
+	for _, gi := range [...]int{0, 1, 2, 11, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16} {
 		var g RevIvVec
 		var bound float64
 		switch {
