@@ -3,25 +3,28 @@ package facetproof
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 )
+
+const maxPackedFacetCount = math.MaxInt32 / 3
 
 // closedFacetEdges checks the audit's directed-edge counts and records each
 // reverse owner in its local edge slot. One undirected key replaces separate
 // count and adjacency maps. A signed edge ordinal records the first direction;
 // zero marks an already paired edge, so a third occurrence still fails.
 //
-// A mesh whose corners all lie in [0, 3·len(tris)) takes the grouped form,
-// closedFacetEdgesGrouped, which makes the same polls and returns the same
-// result; any other mesh keeps the map.
+// The grouped form requires corners in [0, 3·len(tris)) and an incidence
+// count that fits in int32. Both forms make the same polls and return the
+// same result.
 //
 //nolint:dupl // Kept beside referenceClosedFacetEdges for differential verification.
 func closedFacetEdges(ctx context.Context, tris [][3]int) ([]int, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if vertices, ok := groupedVertexRange(tris); ok {
+	if vertices, ok := groupedVertexRange(tris); ok && len(tris) <= maxPackedFacetCount {
 		return closedFacetEdgesGrouped(ctx, tris, vertices)
 	}
 	owner := make(map[[2]int]int, 3*len(tris)/2)
@@ -109,7 +112,7 @@ func groupedVertexRange(tris [][3]int) (int, bool) {
 // facet-order counting pass at the map loop's positions; the passes after it
 // are linear in the facets and vertices, as the map's final scan was.
 //
-// Every access reads or writes one int: under the race detector a whole
+// Every access reads or writes one scalar: under the race detector a whole
 // array or struct copy costs a range check, several times a word's.
 func closedFacetEdgesGrouped(ctx context.Context, tris [][3]int, vertices int) ([]int, error) {
 	// The counting sort: bound[a+2] counts group a, the prefix sums turn
@@ -132,17 +135,17 @@ func closedFacetEdgesGrouped(ctx context.Context, tris [][3]int, vertices int) (
 		bound[v+1] += bound[v]
 	}
 	n := 3 * len(tris)
-	order := make([]int, n)
+	order := make([]int32, n)
 	for i := range tris {
 		a, b, c := tris[i][0], tris[i][1], tris[i][2]
 		lo := min(a, b) + 1
-		order[bound[lo]] = 3 * i
+		order[bound[lo]] = int32(3 * i)
 		bound[lo]++
 		lo = min(b, c) + 1
-		order[bound[lo]] = 3*i + 1
+		order[bound[lo]] = int32(3*i + 1)
 		bound[lo]++
 		lo = min(c, a) + 1
-		order[bound[lo]] = 3*i + 2
+		order[bound[lo]] = int32(3*i + 2)
 		bound[lo]++
 	}
 	// owner[b] is the map entry for {a, b} while group a runs; seen[b] ==
@@ -153,7 +156,8 @@ func closedFacetEdgesGrouped(ctx context.Context, tris [][3]int, vertices int) (
 	closed := true
 	for a := range vertices {
 		group := order[bound[a]:bound[a+1]]
-		for _, ordinal := range group {
+		for _, packed := range group {
+			ordinal := int(packed)
 			i, edge := ordinal/3, ordinal%3
 			u, v := tris[i][edge], tris[i][(edge+1)%3]
 			b := u + v - a
@@ -186,7 +190,8 @@ func closedFacetEdgesGrouped(ctx context.Context, tris [][3]int, vertices int) (
 			neighbors[ordinal] = first / 3
 			owner[b] = 0
 		}
-		for _, ordinal := range group {
+		for _, packed := range group {
+			ordinal := int(packed)
 			i, edge := ordinal/3, ordinal%3
 			if owner[tris[i][edge]+tris[i][(edge+1)%3]-a] != 0 {
 				closed = false
