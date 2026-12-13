@@ -169,8 +169,8 @@ func FreeformBracketCost(controls int) uint64 {
 // (above).
 //
 // A cache hit at the production depth returns the same bounds for the exact
-// same rational controls. On a miss, the span is re-expressed once into the
-// split form below; every level under it works in that form.
+// same rational controls. On a miss, the span is re-expressed once as an
+// exact integer leg net from which the leaf bounds are computed.
 func SpanLengthBracket(span BezierSpan, depth int) (float64, float64) {
 	if depth != FreeformLengthDepth || len(span) < 4 {
 		return spanLengthBracket(span, depth)
@@ -232,6 +232,10 @@ func spanLengthBracket(span BezierSpan, depth int) (float64, float64) {
 		return s.ChordLower(), s.PolygonUpper()
 	}
 	net := lengthEdgeNetOf(s)
+	if depth == FreeformLengthDepth && len(net.Edges) == 3 {
+		leaves := cubicLengthLeavesOf(net)
+		return leaves.bracket(depth, &LengthDistanceScratch{})
+	}
 	frames := make([]LengthSplitScratch, depth)
 	for i := range frames {
 		frames[i].Init(len(net.Edges))
