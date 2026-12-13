@@ -520,15 +520,30 @@ func addIncidentCandidates(budget *revolveCandidateBudget, rows [][]int32, tris 
 			incident[v] = append(incident[v], int32(i))
 		}
 	}
+	// A row keeps only the first occurrence of a partner. The incident
+	// walk still charges every visit, including partners already stored.
+	var seen []int
+	if len(rows) == len(tris) {
+		seen = make([]int, len(rows))
+	}
 	for i, tri := range tris {
+		if seen != nil {
+			for _, j := range rows[i] {
+				seen[j] = i + 1
+			}
+		}
 		for _, v := range tri {
 			for _, j := range incident[v] {
 				if err := budget.step(); err != nil {
 					return err
 				}
-				if int(j) > i {
-					rows[i] = append(rows[i], j)
+				if int(j) <= i || (seen != nil && seen[j] == i+1) {
+					continue
 				}
+				if seen != nil {
+					seen[j] = i + 1
+				}
+				rows[i] = append(rows[i], j)
 			}
 		}
 	}
