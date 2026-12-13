@@ -65,13 +65,14 @@ func NewRevolveAuditTri(verts []r3.Vec, tri [3]int) (RevolveAuditTri, bool) {
 	out.Lw = proofbound.DvLenUpper(out.W)
 	out.Box = meshbool.TriBox(verts, tri)
 	out.Off[0] = [2]RevolveOffset{{V: out.U, F: out.Fu, Length: out.Lu}, {V: out.V, F: out.Fv, Length: out.Lv}}
+	// Reversing an edge preserves its exact squared length.
 	out.Off[1] = [2]RevolveOffset{
-		RevolveOffsetOf(proofarith.DvSub(out.P[0], out.P[1]), RevIvPointDiff(out.Fp[0], out.Fp[1])),
+		{V: proofarith.DvSub(out.P[0], out.P[1]), F: RevIvPointDiff(out.Fp[0], out.Fp[1]), Length: out.Lu},
 		{V: out.W, F: out.Fw, Length: out.Lw},
 	}
 	out.Off[2] = [2]RevolveOffset{
-		RevolveOffsetOf(proofarith.DvSub(out.P[0], out.P[2]), RevIvPointDiff(out.Fp[0], out.Fp[2])),
-		RevolveOffsetOf(proofarith.DvSub(out.P[1], out.P[2]), RevIvPointDiff(out.Fp[1], out.Fp[2])),
+		{V: proofarith.DvSub(out.P[0], out.P[2]), F: RevIvPointDiff(out.Fp[0], out.Fp[2]), Length: out.Lv},
+		{V: proofarith.DvSub(out.P[1], out.P[2]), F: RevIvPointDiff(out.Fp[1], out.Fp[2]), Length: out.Lw},
 	}
 	return out, true
 }
