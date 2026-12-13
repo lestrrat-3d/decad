@@ -41,6 +41,19 @@ type Result struct {
 	ReplayFaceLoops [][]*Loop
 }
 
+func hasAuditedTwins(twins [][]int, facets int) bool {
+	if facets == 0 || len(twins) != facets {
+		return false
+	}
+	for _, row := range twins {
+		if len(row) != 3 || uint(row[0]) >= uint(facets) || uint(row[1]) >= uint(facets) ||
+			uint(row[2]) >= uint(facets) {
+			return false
+		}
+	}
+	return true
+}
+
 // Build traces the boundary chains and loops of an audited faceted mesh.
 func Build(
 	ctx context.Context,
@@ -52,6 +65,18 @@ func Build(
 ) (Result, error) {
 	var result Result
 	err := build(ctx, proofbound.NewWorkBudget(ctx), verts, tris, facetFace, facePlanar, vertexBound, &result)
+	return result, err
+}
+
+// BuildWithAuditedTwins may use the ordered neighbors from the same mesh's
+// fresh closure audit. Its rows are indexed by the original facet and local edge.
+func BuildWithAuditedTwins(
+	ctx context.Context, verts []r3.Vec, tris [][3]int, facetFace []int,
+	facePlanar map[int]bool, vertexBound []float64, twins [][]int,
+) (Result, error) {
+	var result Result
+	err := buildWithPlanar(ctx, proofbound.NewWorkBudget(ctx), verts, tris, facetFace,
+		facePlanar, nil, vertexBound, &result, twins)
 	return result, err
 }
 
@@ -71,12 +96,12 @@ func BuildWithBudget(ctx context.Context, budget *proofbound.WorkBudget,
 // BuildWithReplay uses ordered face flags with the shared replay counter.
 func BuildWithReplay(ctx context.Context, budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, facetFace []int, facePlanar []bool, vertexBound []float64) (Result, error) {
 	var result Result
-	err := buildWithPlanar(ctx, budget, verts, tris, facetFace, nil, facePlanar, vertexBound, &result)
+	err := buildWithPlanar(ctx, budget, verts, tris, facetFace, nil, facePlanar, vertexBound, &result, nil)
 	return result, err
 }
 
 func build(ctx context.Context, budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, facetFace []int, facePlanar map[int]bool, vertexBound []float64, result *Result) error {
-	return buildWithPlanar(ctx, budget, verts, tris, facetFace, facePlanar, nil, vertexBound, result)
+	return buildWithPlanar(ctx, budget, verts, tris, facetFace, facePlanar, nil, vertexBound, result, nil)
 }
 
 func buildWithPlanar(
@@ -89,6 +114,7 @@ func buildWithPlanar(
 	replayPlanar []bool,
 	vertexBound []float64,
 	result *Result,
+	auditedTwins [][]int,
 ) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -119,6 +145,17 @@ func buildWithPlanar(
 		halfOwner, err = replayHalfedgeOwners(budget, tris)
 		if err != nil {
 			return err
+		}
+	} else if _, ordinary := budget.CountedSteps(); ordinary && budget.SpendWorkFn == nil && budget.ReserveFn == nil &&
+		budget.ReserveBytesFn == nil && hasAuditedTwins(auditedTwins, len(tris)) {
+		halfedges := 3 * len(tris)
+		if _, err := budget.StepN(uint64(halfedges)); err != nil {
+			return err
+		}
+		halfOwner.distinct = halfedges
+		halfOwner.twin = make([]int, 0, halfedges)
+		for _, row := range auditedTwins {
+			halfOwner.twin = append(halfOwner.twin, row...)
 		}
 	} else {
 		directed := newDirectedFacets(len(verts), 3*len(tris))

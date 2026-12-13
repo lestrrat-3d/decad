@@ -31,6 +31,7 @@ func buildTopologyWithBudget(
 	facePlanar map[*topo.Face]bool,
 	vertexBound []float64,
 	axialSectionJoin bool,
+	auditedTwins [][]int,
 ) error {
 	if budget != nil && budget.Replay {
 		return buildTopologyReplay(ctx, budget, alloc, verts, tris, facetFace, vertexBound, axialSectionJoin)
@@ -52,7 +53,7 @@ func buildTopologyWithBudget(
 	var plan facetedtopology.Result
 	var err error
 	if budget == nil {
-		plan, err = facetedtopology.Build(ctx, verts, tris, facetID, planarID, vertexBound)
+		plan, err = facetedtopology.BuildWithAuditedTwins(ctx, verts, tris, facetID, planarID, vertexBound, auditedTwins)
 	} else {
 		plan, err = facetedtopology.BuildWithBudget(ctx, budget, verts, tris, facetID, planarID, vertexBound)
 	}

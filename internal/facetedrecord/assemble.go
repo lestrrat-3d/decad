@@ -74,6 +74,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 	// otherwise the audit, left nil, runs again on this goroutine, which
 	// panics there as a serial call would. AuditFacetedMesh keeps every input
 	// that can panic on its calling goroutine, which is the one recovered here.
+	localAudit := shared == nil && audit == nil
 	var auditErr error
 	var auditDone sync.WaitGroup
 	if shared == nil && audit == nil {
@@ -489,8 +490,12 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 		}
 	}
 
+	var auditedTwins [][]int
+	if localAudit {
+		auditedTwins = audit.Adj
+	}
 	if err := buildTopologyWithBudget(ctx, shared, env.Alloc, verts, tris, facetFace, facePlanar,
-		in.VertexBound, in.AxialSectionJoin); err != nil {
+		in.VertexBound, in.AxialSectionJoin, auditedTwins); err != nil {
 		return nil, nil, 0, err
 	}
 	// A retained tag on a face with no loop would read as a closed analytic
