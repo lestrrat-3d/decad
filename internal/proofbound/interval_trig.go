@@ -143,8 +143,9 @@ func radSinCosKey(x *big.Rat) string {
 // radSinCosIntervalUncached is RadSinCosInterval's reading for a nonzero x
 // without the memo; RadSinCosInterval's doc comment states the argument.
 func radSinCosIntervalUncached(x *big.Rat) (RatInterval, RatInterval, bool) {
-	twoPi := TwoPiInterval()
-	turn, ok := IntervalQuo(PointInterval(x), twoPi)
+	twoPi := TwoPiIv
+	// The quotient reads its input endpoints and allocates its result.
+	turn, ok := IntervalQuo(RatInterval{Lo: x, Hi: x}, twoPi)
 	if !ok {
 		return RatInterval{}, RatInterval{}, false
 	}
