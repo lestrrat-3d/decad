@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/gaptol"
@@ -93,6 +94,9 @@ func RefuseProximityWithFaceEvidence(ctx context.Context, ma, mb *topo.Mesh, bmA
 	return refuseProximity(ctx, ma, mb, bmA, bmB, memo, capFace, coneFace, planeBudget, evidence, true)
 }
 
+// The byte limit also covers rounding the pointer-free backing array to a page.
+const reusableContactLogEntries = (64 << 10) / int(unsafe.Sizeof(gatheredPair{}))
+
 // refuseProximity is RefuseProximityWithFaceEvidence. skipEmptyMemo lets the gate's broad gathers skip memo
 // lookups when memo holds nothing on entry; false keeps every lookup (the path before the skip existed).
 //
@@ -131,6 +135,8 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 		return err
 	}
 	var separation *proofbound.ReplayBudget
+	// Only small logs keep their backing array across face pairs.
+	var logScratch []gatheredPair
 	examine := func(ga, gb faceFacets, slack float64, certified bool) error {
 		if certified {
 			return refuseFacetContact(ctx, bmA, bmB, ga.facets, gb.facets, memo)
@@ -146,9 +152,12 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 			return nil
 		}
 		broadSlack := slack * (1 + 1e-9)
-		var log []gatheredPair
+		log := logScratch[:0]
 		broad, deferred, err := gatherNearContactsLog(ctx, bmA, ga.facets, bmB, gb.facets, broadSlack, memo,
 			NearContactRunner(broadSlack), ContactBatchSize, &log, noLookup)
+		if cap(log) <= reusableContactLogEntries {
+			logScratch = log
+		}
 		if err != nil {
 			return err
 		}
