@@ -60,21 +60,20 @@ func Groups(verts []r3.Vec, tris [][3]int) ([]int, []Group) {
 		exact[i] = proof.DyVec(v)
 	}
 	src := make([]int, len(tris))
-	normals := make([]proof.DyV3, len(tris))
 	groups := make([]Group, 0, len(tris))
 	planes := make([]plane, 0, len(tris))
-	count := make([]int, 0, len(tris))
+	slot := make([]int, 0, len(tris))
+	var accs []groupSums
 	heads := make(map[planeKey]int, len(tris))
 	for ti, t := range tris {
 		a, b, c := exact[t[0]], exact[t[1]], exact[t[2]]
 		n := proof.DvCross(proof.DvSub(b, a), proof.DvSub(c, a))
-		normals[ti] = n
 		p, planar := planeOf(n, a)
 		if !planar {
 			src[ti] = len(groups)
 			groups = append(groups, Group{First: ti})
 			planes = append(planes, plane{next: -1})
-			count = append(count, 1)
+			slot = append(slot, -1)
 			continue
 		}
 		key := p.key()
@@ -93,26 +92,20 @@ func Groups(verts []r3.Vec, tris [][3]int) ([]int, []Group) {
 			heads[key] = gi
 			groups = append(groups, Group{Planar: true, First: ti, Normal: n})
 			planes = append(planes, p)
-			count = append(count, 0)
+			slot = append(slot, -1)
+			src[ti] = gi
+			continue
 		}
 		src[ti] = gi
-		count[gi]++
-	}
-	// A group of several triangles sums its weights and moments; slot maps it to its accumulator.
-	slot := make([]int, len(groups))
-	var accs []groupSums
-	for gi, g := range groups {
-		slot[gi] = -1
-		if g.Planar && count[gi] > 1 {
+		g := groups[gi]
+		// The second triangle starts the same sum with the first triangle.
+		if slot[gi] < 0 {
 			slot[gi] = len(accs)
+			first := tris[g.First]
 			accs = append(accs, groupSums{})
+			accs[slot[gi]].add(g.Normal, g.Normal, exact[first[0]], exact[first[1]], exact[first[2]])
 		}
-	}
-	for ti, gi := range src {
-		if k := slot[gi]; k >= 0 {
-			t := tris[ti]
-			accs[k].add(normals[ti], groups[gi].Normal, exact[t[0]], exact[t[1]], exact[t[2]])
-		}
+		accs[slot[gi]].add(n, g.Normal, a, b, c)
 	}
 	three := proof.DyInt(3)
 	for gi := range groups {
