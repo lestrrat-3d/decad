@@ -10,9 +10,13 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-const tiledBlockSize = 2048
+const tiledBlockBits = 11
+const tiledBlockSize = 1 << tiledBlockBits
 const tiledScanLimit = 64_000_000
 const tiledTableFacetLimit = 8_000_000
+const tiledReplayBytes = 8 << 20
+
+type tiledReplay struct{ start, end, scans uint32 }
 
 // LoftCrossingAuditTiled audits a large held shell without lifting the entire
 // shell into exact coordinates. The caller supplies its facet ceiling.
@@ -25,6 +29,11 @@ func loftCrossingAuditTiled(budget *proofbound.WorkBudget, verts []r3.Vec, tris 
 }
 
 func loftCrossingAuditTiledLimits(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, maxFacets, blockSize int, scanLimit, pairLimit, tableLimit uint64) error {
+	return loftCrossingAuditTiledReplayLimits(budget, verts, tris, maxFacets, blockSize, scanLimit, pairLimit, tableLimit, tiledReplayBytes)
+}
+
+func loftCrossingAuditTiledReplayLimits(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int,
+	maxFacets, blockSize int, scanLimit, pairLimit, tableLimit uint64, replayBytes int) error {
 	if err := budget.Err(); err != nil {
 		return err
 	}
@@ -75,6 +84,19 @@ func loftCrossingAuditTiledLimits(budget *proofbound.WorkBudget, verts []r3.Vec,
 	var scans, pairs, tableFacets uint64
 	var live [][2]int
 	var first *LoftContactError
+	var retained []tiledReplay
+	var events []uint64
+	// Reserve a page for each backing allocation's rounding and headers.
+	const allowance, tileBytes = 2 * (8 << 10), 12
+	if _, ordinary := budget.CountedSteps(); ordinary && !budget.Replay &&
+		budget.ReserveFn == nil && budget.ReserveBytesFn == nil && budget.SpendWorkFn == nil &&
+		blockSize <= tiledBlockSize && len(blocks) <= (replayBytes-allowance)/tileBytes {
+		slots := (replayBytes - allowance - tileBytes*len(blocks)) / 8
+		if slots > 0 {
+			retained = make([]tiledReplay, len(blocks))
+			events = make([]uint64, 0, min(slots, 8*min(len(tris), tiledReplayBytes/8)))
+		}
+	}
 	for a := range blocks {
 		for b := a; b < len(blocks); b++ {
 			if err := budget.Step(); err != nil {
@@ -92,7 +114,16 @@ func loftCrossingAuditTiledLimits(budget *proofbound.WorkBudget, verts []r3.Vec,
 			var n uint64
 			var exceeded bool
 			var err error
-			if a == b {
+			start := len(events)
+			if a == b && start < cap(events) {
+				base := a * blockSize
+				n, exceeded, err = blocks[a].visitAt(budget, scanLimit-scans, func(i, j int, at uint64) {
+					pairs++
+					if len(events) < cap(events) {
+						events = append(events, at<<(2*tiledBlockBits)|uint64(j-base)<<tiledBlockBits|uint64(i-base))
+					}
+				})
+			} else if a == b {
 				n, exceeded, err = blocks[a].visit(budget, scanLimit-scans, count)
 			} else {
 				n, exceeded, err = tiledCrossVisit(budget, &blocks[a], &blocks[b], scanLimit-scans, count)
@@ -114,6 +145,11 @@ func loftCrossingAuditTiledLimits(budget *proofbound.WorkBudget, verts []r3.Vec,
 				}
 				if tableFacets > tableLimit {
 					return proofbound.WithWorkLimit(errLoftAuditCeiling(), "table_facets", tableFacets, tableLimit)
+				}
+				if uint64(len(events)-start) == pairs-before {
+					retained[a] = tiledReplay{uint32(start), uint32(len(events)), uint32(n)}
+				} else {
+					events = events[:start]
 				}
 				live = append(live, [2]int{a, b})
 			}
@@ -183,7 +219,12 @@ func loftCrossingAuditTiledLimits(budget *proofbound.WorkBudget, verts []r3.Vec,
 				contact = err
 			}
 		}
-		if a == b {
+		if a == b && retained != nil && retained[a].end > retained[a].start {
+			saved := retained[a]
+			if err := replayTiledPairs(budget, events[saved.start:saved.end], startA, uint64(saved.scans), classify); err != nil {
+				return err
+			}
+		} else if a == b {
 			_, _, err := blocks[a].visit(budget, scanLimit, classify)
 			if err != nil {
 				return err
@@ -202,6 +243,23 @@ func loftCrossingAuditTiledLimits(budget *proofbound.WorkBudget, verts []r3.Vec,
 		return first
 	}
 	return budget.Err()
+}
+
+func replayTiledPairs(budget *proofbound.WorkBudget, events []uint64, base int, scans uint64, classify func(int, int)) error {
+	var last uint64
+	for _, event := range events {
+		at := event >> (2 * tiledBlockBits)
+		if _, err := budget.StepN(at - last); err != nil {
+			return err
+		}
+		const mask = tiledBlockSize - 1
+		i := base + int(event&mask)
+		j := base + int((event>>tiledBlockBits)&mask)
+		classify(i, j)
+		last = at
+	}
+	_, err := budget.StepN(scans - last)
+	return err
 }
 
 func tiledCrossVisit(budget *proofbound.WorkBudget, a, b *treeScan, limit uint64, fn func(int, int)) (uint64, bool, error) {
