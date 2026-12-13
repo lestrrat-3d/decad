@@ -43,6 +43,13 @@ func newOrderedTreeScan(boxes [][2]r3.Vec, members []int) treeScan {
 }
 
 func buildTreeScan(boxes [][2]r3.Vec, members []int, leafSize int32, keepOrder bool) treeScan {
+	t := buildTreeNodes(boxes, members, leafSize, keepOrder)
+	t.flat = newFlatTree(&t)
+	return t
+}
+
+// buildTreeNodes supplies the node and member order used by the tiled walks.
+func buildTreeNodes(boxes [][2]r3.Vec, members []int, leafSize int32, keepOrder bool) treeScan {
 	t := treeScan{boxes: boxes, order: make([]int32, len(members)), leafSize: leafSize}
 	for k, i := range members {
 		t.order[k] = int32(i)
@@ -57,7 +64,6 @@ func buildTreeScan(boxes [][2]r3.Vec, members []int, leafSize int32, keepOrder b
 			t.buildSelected(mids)
 		}
 	}
-	t.flat = newFlatTree(&t)
 	return t
 }
 
