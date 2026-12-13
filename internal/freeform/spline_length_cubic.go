@@ -25,7 +25,7 @@ type cubicLengthLeaves struct {
 func cubicLengthLeavesOf(net LengthEdgeNet) cubicLengthLeaves {
 	const n = 1 << FreeformLengthDepth
 	leaves := cubicLengthLeaves{denSq: net.DenSq, exp: net.Exp + 3*FreeformLengthDepth}
-	for k := int64(0); k < int64(len(leaves.first)); k++ {
+	for k := range int64(len(leaves.first)) {
 		// Restrict the quadratic derivative to [k/N, (k+1)/N].
 		// Its three blossom values, scaled by N², give the leg
 		// numerators at the original splitter's exponent exp + 3d.
