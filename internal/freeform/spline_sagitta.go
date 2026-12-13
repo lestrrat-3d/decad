@@ -265,8 +265,8 @@ func RatChordFrame(w *FreeformWork, a, b RatPoint) (*big.Rat, *big.Rat, *big.Rat
 	}
 	bax := proofarith.SubRat(new(big.Rat), b.U, a.U)
 	bay := proofarith.SubRat(new(big.Rat), b.V, a.V)
-	d := proofarith.AddRat(new(big.Rat),
-		proofarith.MulRat(new(big.Rat), bax, bax), proofarith.MulRat(new(big.Rat), bay, bay))
+	d := proofarith.MulRat(new(big.Rat), bax, bax)
+	proofarith.AddRat(d, d, proofarith.MulRat(new(big.Rat), bay, bay))
 	return bax, bay, d, nil
 }
 
