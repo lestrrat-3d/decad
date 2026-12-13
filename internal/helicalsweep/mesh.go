@@ -102,7 +102,15 @@ func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, 
 		helixSpan = 1
 	}
 	for i := int64(0); i <= count; i++ {
-		station := rec.At(coil.Fraction(rec.TotalTurns, i, count), memo)
+		var station helicalpath.Station
+		switch i {
+		case 0:
+			station = start
+		case count:
+			station = end
+		default:
+			station = rec.At(coil.Fraction(rec.TotalTurns, i, count), memo)
+		}
 		span := helixSpan
 		if i == 0 {
 			span = 0
