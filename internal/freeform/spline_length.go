@@ -494,11 +494,17 @@ func DyadicMidpoint(a, b DyadicPoint) DyadicPoint {
 // AlignedSum is a+b with each numerator first shifted up to the common
 // exponent. Shifting is exact, so the sum is the sum of the two values.
 func AlignedSum(a *big.Int, aShift uint, b *big.Int, bShift uint) *big.Int {
-	out := new(big.Int).Lsh(a, aShift)
-	if bShift == 0 {
-		return out.Add(out, b)
+	out := new(big.Int)
+	switch {
+	case aShift == 0 && bShift == 0:
+		return out.Add(a, b)
+	case aShift == 0:
+		return out.Add(out.Lsh(b, bShift), a)
+	case bShift == 0:
+		return out.Add(out.Lsh(a, aShift), b)
+	default:
+		return out.Add(out.Lsh(a, aShift), new(big.Int).Lsh(b, bShift))
 	}
-	return out.Add(out, new(big.Int).Lsh(b, bShift))
 }
 
 // AlignedDifference is a−b under the same alignment.
