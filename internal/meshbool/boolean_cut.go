@@ -194,6 +194,7 @@ func (tc *TriCutter) cut(ctx context.Context, xtri [3]proof.Xpt, normal proof.Xp
 	// final from here on (nothing below adds a vertex or changes a boundary
 	// flag), so each chain carries the probe found here into SplitByChains.
 	byPiece := make([][]ChainPath, len(pieces))
+	var piecePoints [16]Xp2
 	for _, ch := range chains {
 		if err := tc.Work.Step(); err != nil {
 			return nil, err
@@ -205,7 +206,7 @@ func (tc *TriCutter) cut(ctx context.Context, xtri [3]proof.Xpt, normal proof.Xp
 		ch.probe, ch.probeSteps, ch.hasProbe = probe, steps, true
 		placed := false
 		for pi, piece := range pieces {
-			pts, err := tc.PolyPoints(piece)
+			pts, err := tc.polyPointsInto(piece, piecePoints[:])
 			if err != nil {
 				return nil, err
 			}
@@ -387,7 +388,16 @@ func (tc *TriCutter) recordedChainProbe(ch ChainPath) (Xp2, error) {
 }
 
 func (tc *TriCutter) PolyPoints(poly []int) ([]Xp2, error) {
-	out := make([]Xp2, len(poly))
+	return tc.polyPointsInto(poly, nil)
+}
+
+// polyPointsInto borrows out only until its caller finishes reading the projections.
+func (tc *TriCutter) polyPointsInto(poly []int, out []Xp2) ([]Xp2, error) {
+	if out == nil || cap(out) < len(poly) {
+		out = make([]Xp2, len(poly))
+	} else {
+		out = out[:len(poly):len(poly)]
+	}
 	for i, vi := range poly {
 		if err := tc.Work.Step(); err != nil {
 			return nil, err
@@ -831,7 +841,8 @@ func (tc *TriCutter) SplitConvexByU(piece []int, c *big.Rat) ([]int, []int, erro
 		left = append(left, mid)
 		right = append(right, mid)
 	}
-	leftPts, err := tc.PolyPoints(left)
+	var halfPoints [16]Xp2
+	leftPts, err := tc.polyPointsInto(left, halfPoints[:])
 	if err != nil {
 		return nil, nil, err
 	}
@@ -842,7 +853,7 @@ func (tc *TriCutter) SplitConvexByU(piece []int, c *big.Rat) ([]int, []int, erro
 	if len(left) < 3 || leftArea <= 0 {
 		left = nil
 	}
-	rightPts, err := tc.PolyPoints(right)
+	rightPts, err := tc.polyPointsInto(right, halfPoints[:])
 	if err != nil {
 		return nil, nil, err
 	}
@@ -864,6 +875,7 @@ func (tc *TriCutter) SplitByChains(piece []int, chains []ChainPath) ([][]int, er
 		chains []ChainPath
 	}
 	stack := []work{{poly: piece, chains: chains}}
+	var childPoints [2][16]Xp2
 	var out [][]int
 	for len(stack) > 0 {
 		if err := tc.Work.Step(); err != nil {
@@ -931,7 +943,7 @@ func (tc *TriCutter) SplitByChains(piece []int, chains []ChainPath) ([][]int, er
 			}
 			polyB = append(polyB, vi)
 		}
-		ptsA, err := tc.PolyPoints(polyA)
+		ptsA, err := tc.polyPointsInto(polyA, childPoints[0][:])
 		if err != nil {
 			return nil, err
 		}
@@ -939,7 +951,7 @@ func (tc *TriCutter) SplitByChains(piece []int, chains []ChainPath) ([][]int, er
 		if err != nil {
 			return nil, err
 		}
-		ptsB, err := tc.PolyPoints(polyB)
+		ptsB, err := tc.polyPointsInto(polyB, childPoints[1][:])
 		if err != nil {
 			return nil, err
 		}
