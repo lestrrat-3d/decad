@@ -810,7 +810,9 @@ A coil built directly (no boolean) reads Table CM: `Volume` within
 
 For coils exceeding the generic loft triangle ceiling, audit held triangles in
 consecutive blocks of 2048. Build bounding-box trees over the actual held
-triangles. Reject strictly separated boxes. Preflight all block and tree visits
+triangles. Tiled walks read the tree nodes, member order and held world boxes.
+Generic row and flat pair walks use separate flat box arrays. Reject strictly separated boxes.
+Preflight all block and tree visits
 against one 64 million scan ceiling and all retained pairs against one eight
 million pair ceiling. A second traversal classifies the preflighted pairs.
 The potential exact tables for block pairs with candidates have a shared
