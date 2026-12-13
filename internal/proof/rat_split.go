@@ -72,8 +72,9 @@ func ratSplitMul(z, a, b *big.Rat) *big.Rat {
 		n2 = new(big.Int).Quo(p2, g)
 		d1 = new(big.Int).Quo(q1, g)
 	}
-	n := new(big.Int).Mul(n1, n2)
+	// Finish reading the denominators before z may overwrite either operand.
 	d := new(big.Int).Mul(d1, d2)
+	n := z.Num().Mul(n1, n2)
 	z.SetInt(n)
 	z.Denom().Set(d)
 	return z
