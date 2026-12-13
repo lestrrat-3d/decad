@@ -89,6 +89,34 @@ func TriangleApexIndex(tri [3]int, edgeA, edgeB int) int {
 // edge is matched by its reverse — refusing a mesh the cap triangulator could
 // not close.
 func RequireClosedMesh(triangles [][3]int) error {
+	for _, tri := range triangles {
+		for _, v := range tri {
+			if uint64(v) > 1<<32-1 {
+				return requireClosedMeshWide(triangles)
+			}
+		}
+	}
+
+	directed := make(map[uint64]uint8, 3*len(triangles))
+	for _, tri := range triangles {
+		for k := range 3 {
+			edge := uint64(tri[k])<<32 | uint64(tri[(k+1)%3])
+			if directed[edge] == 0 {
+				directed[edge] = 1
+			} else {
+				directed[edge] = 2
+			}
+		}
+	}
+	for e, count := range directed {
+		if count != 1 || directed[e<<32|e>>32] != 1 {
+			return degenerate(`the chorded boundary could not be triangulated into a watertight mesh`)
+		}
+	}
+	return nil
+}
+
+func requireClosedMeshWide(triangles [][3]int) error {
 	directed := make(map[[2]int]int, 3*len(triangles))
 	for _, tri := range triangles {
 		for k := range 3 {
