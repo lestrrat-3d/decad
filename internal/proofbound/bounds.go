@@ -1760,7 +1760,7 @@ func CellTwistAreaProjectedAllow(vLo, vHi, wLo, wHi r3.Vec) float64 {
 	if c.Sign() <= 0 {
 		return math.Inf(1)
 	}
-	wLen, ok := proofarith.DyOf(RatSqrtUp(ww.Rat()))
+	wLen, ok := proofarith.DyOf(proofarith.DySqrtUp(ww))
 	if !ok {
 		return math.Inf(1)
 	}
