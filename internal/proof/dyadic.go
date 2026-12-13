@@ -390,22 +390,18 @@ func addBig(a, b Dyadic, negB bool) Dyadic {
 	var ta, tb big.Int
 	var ba, bb dyBuf
 	am, bm := a.view(&ta, &ba), b.view(&tb, &bb)
-	var out *big.Int
-	exp := a.exp
-	switch {
-	case a.exp == b.exp:
-		out = new(big.Int).Set(am)
-	case a.exp > b.exp:
-		out = new(big.Int).Lsh(am, uint(a.exp-b.exp))
-		exp = b.exp
-	default:
-		out = new(big.Int).Set(am)
-		bm = new(big.Int).Lsh(bm, uint(b.exp-a.exp))
+	out := new(big.Int)
+	exp := min(a.exp, b.exp)
+	if a.exp > exp {
+		am = out.Lsh(am, uint(a.exp-exp))
+	}
+	if b.exp > exp {
+		bm = out.Lsh(bm, uint(b.exp-exp))
 	}
 	if negB {
-		out.Sub(out, bm)
+		out.Sub(am, bm)
 	} else {
-		out.Add(out, bm)
+		out.Add(am, bm)
 	}
 	return fromBig(out, exp)
 }
