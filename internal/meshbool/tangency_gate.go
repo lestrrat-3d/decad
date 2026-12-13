@@ -95,7 +95,12 @@ func RefuseProximityWithFaceEvidence(ctx context.Context, ma, mb *topo.Mesh, bmA
 }
 
 // The byte limit also covers rounding the pointer-free backing array to a page.
-const reusableContactLogEntries = (64 << 10) / int(unsafe.Sizeof(gatheredPair{}))
+const reusableContactLogBytes = 64 << 10
+
+func (log gatheredLog) reusable() bool {
+	return cap(log.packed) <= reusableContactLogBytes/8 &&
+		cap(log.native) <= reusableContactLogBytes/int(unsafe.Sizeof(gatheredPair{}))
+}
 
 // refuseProximity is RefuseProximityWithFaceEvidence. skipEmptyMemo lets the gate's broad gathers skip memo
 // lookups when memo holds nothing on entry; false keeps every lookup (the path before the skip existed).
@@ -136,7 +141,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 	}
 	var separation *proofbound.ReplayBudget
 	// Only small logs keep their backing array across face pairs.
-	var logScratch []gatheredPair
+	logScratch := newGatheredLog(len(bmA.Boxes), len(bmB.Boxes))
 	examine := func(ga, gb faceFacets, slack float64, certified bool) error {
 		if certified {
 			return refuseFacetContact(ctx, bmA, bmB, ga.facets, gb.facets, memo)
@@ -152,10 +157,10 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 			return nil
 		}
 		broadSlack := slack * (1 + 1e-9)
-		log := logScratch[:0]
+		log := gatheredLog{packed: logScratch.packed[:0], native: logScratch.native[:0]}
 		broad, deferred, err := gatherNearContactsLog(ctx, bmA, ga.facets, bmB, gb.facets, broadSlack, memo,
 			NearContactRunner(broadSlack), ContactBatchSize, &log, noLookup)
-		if cap(log) <= reusableContactLogEntries {
+		if log.reusable() {
 			logScratch = log
 		}
 		if err != nil {
@@ -380,7 +385,7 @@ func gateFacePair(ga, gb faceFacets, capFace, coneFace *topo.Face,
 // it reads it back, twice per batch it flushes, and once at the end. Nothing it reads between polls changes, so
 // narrowNearContacts makes that many polls and returns the first error. A negative or NaN slack runs the gather.
 func narrowNearContacts(ctx context.Context, bmA *BoolMesh, fis []int, bmB *BoolMesh, fjs []int, slack float64,
-	memo *ContactMemo, broad NearContacts, log []gatheredPair) (NearContacts, bool, error) {
+	memo *ContactMemo, broad NearContacts, log gatheredLog) (NearContacts, bool, error) {
 	if !(slack >= 0) {
 		return GatherNearContacts(ctx, bmA, fis, bmB, fjs, slack, memo)
 	}
@@ -388,8 +393,9 @@ func narrowNearContacts(ctx context.Context, bmA *BoolMesh, fis []int, bmB *Bool
 	var nc NearContacts
 	seenA := map[int]struct{}{}
 	seenB := map[int]struct{}{}
-	queued := 0
-	for _, p := range log {
+	queued, span := 0, 0
+	for k := range len(log.packed) + len(log.native) {
+		p := log.pair(k, &span)
 		boxA, boxB := bmA.Boxes[p.I], bmB.Boxes[p.J]
 		if useTree && !BoxesOverlap(expandBoxForSlack(boxA, slack), boxB) {
 			continue
