@@ -353,20 +353,16 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 	if err := ctx.Err(); err != nil {
 		return nil, Stats{}, err
 	}
-	keepA, err := keepSideWith(ctx, ma, mb, cuts.CutsA, cuts.BlockedA, cuts.Rims, wantA, false, keyOf,
+	kept, err := keepSideWith(ctx, nil, ma, mb, cuts.CutsA, cuts.BlockedA, cuts.Rims, wantA, false, keyOf,
 		keepOptions{Coplanar: cuts.CoplanarA, Op: op, Bounds: cuts.CoplanarBounds, Band: cuts.BandA})
 	if err != nil {
 		return nil, Stats{}, coplanarRefusal(cuts, err)
 	}
-	keepB, err := keepSideWith(ctx, mb, ma, cuts.CutsB, cuts.BlockedB, cuts.Rims, wantB, flipB, keyOf,
+	kept, err = keepSideWith(ctx, kept, mb, ma, cuts.CutsB, cuts.BlockedB, cuts.Rims, wantB, flipB, keyOf,
 		keepOptions{Coplanar: cuts.CoplanarB, Op: op, Second: true, Bounds: cuts.CoplanarBounds, Band: cuts.BandB})
 	if err != nil {
 		return nil, Stats{}, coplanarRefusal(cuts, err)
 	}
-	for i := range keepB {
-		keepB[i].Second = true
-	}
-	kept := append(keepA, keepB...)
 	// The crossings of circle intervals charge the pieces of both operands together, so after both passes.
 	if err := chargeZones(cuts.Zones, kept); err != nil {
 		return nil, Stats{}, coplanarRefusal(cuts, err)
@@ -505,7 +501,7 @@ func newKeyMemo() func(proof.Xpt) string {
 
 // keepSide is KeepSide with the exact-point key function supplied.
 func keepSide(ctx context.Context, m, other *BoolMesh, cuts map[int][]Xseg, blocked map[[2]int]struct{}, rims map[string]float64, wantInside, flip bool, keyOf func(proof.Xpt) string) ([]KeptFacet, error) {
-	return keepSideWith(ctx, m, other, cuts, blocked, rims, wantInside, flip, keyOf, keepOptions{})
+	return keepSideWith(ctx, nil, m, other, cuts, blocked, rims, wantInside, flip, keyOf, keepOptions{})
 }
 
 // keepSideWith is keepSide that also reads coplanar side evidence
@@ -513,7 +509,11 @@ func keepSide(ctx context.Context, m, other *BoolMesh, cuts map[int][]Xseg, bloc
 // partner takes the cut path, even with no surviving segment, and counts as cut
 // for the uncut-component flood fill; a region it covers by a partner is kept
 // or dropped by coplanarKeep, never by parity or anchor.
-func keepSideWith(ctx context.Context, m, other *BoolMesh, cuts map[int][]Xseg, blocked map[[2]int]struct{}, rims map[string]float64, wantInside, flip bool, keyOf func(proof.Xpt) string, opts keepOptions) ([]KeptFacet, error) {
+// It appends to kept, allocating an independent slice when kept is nil.
+func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cuts map[int][]Xseg,
+	blocked map[[2]int]struct{}, rims map[string]float64, wantInside, flip bool,
+	keyOf func(proof.Xpt) string, opts keepOptions,
+) ([]KeptFacet, error) {
 	var coverBounds roundedCoverBoundsCache
 	isCut := func(i int) bool {
 		if _, ok := cuts[i]; ok {
@@ -521,14 +521,18 @@ func keepSideWith(ctx context.Context, m, other *BoolMesh, cuts map[int][]Xseg, 
 		}
 		return len(opts.Coplanar[i]) > 0
 	}
-	kept := make([]KeptFacet, 0, len(m.Tris))
+	if kept == nil {
+		kept = make([]KeptFacet, 0, len(m.Tris))
+	}
 	emit := func(tri [3]proof.Xpt, beta [3]float64, keys [3]string, src int, facet int) {
 		if flip {
 			tri[1], tri[2] = tri[2], tri[1]
 			beta[1], beta[2] = beta[2], beta[1]
 			keys[1], keys[2] = keys[2], keys[1]
 		}
-		kept = append(kept, KeptFacet{V: tri, Src: src, Beta: beta, Keys: keys, Delta: m.FacetBound[facet], Facet: facet})
+		kept = append(kept, KeptFacet{
+			V: tri, Src: src, Beta: beta, Keys: keys, Delta: m.FacetBound[facet], Facet: facet, Second: opts.Second,
+		})
 	}
 
 	emitRegion := func(reg CutRegion, i int, cornerKeys [3]string) {
