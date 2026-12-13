@@ -777,7 +777,7 @@ func revolveVertexIsolated(a *RevolveAuditTri, triA [3]int, b *RevolveAuditTri, 
 	}
 	cornerAxis := func(k int) RevolveSepAxis {
 		if corner != nil {
-			return corner.axis(k, &aOff, normal, e)
+			return corner.axis(k, &aOff, normal, e, cache)
 		}
 		return revolveCornerAxis(k, &aOff, normal, e)
 	}
