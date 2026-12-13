@@ -89,18 +89,17 @@ func arcArea(ctx context.Context, seg Segment, axis Axis, pitch, turns *big.Rat,
 			b: gridOut(proofbound.IntervalSub(proofbound.IntervalMul(q, e[0]), proofbound.IntervalMul(p, e[1]))),
 		}
 	}
-	type primitives struct{ b3, ab, ab4 Iv }
-	endsPrimitive := make([]primitives, pieces+1)
-	for i := range endsPrimitive {
+	intEnds := make([]arcIntPrimitives, pieces+1)
+	for i := range intEnds {
 		if err := ctx.Err(); err != nil {
 			return Iv{}, false, err
 		}
 		x := at[2*i]
 		a2, b2 := proofbound.IntervalSquare(x.a), proofbound.IntervalSquare(x.b)
-		endsPrimitive[i].b3 = proofbound.IntervalMul(b2, x.b)
-		endsPrimitive[i].ab = proofbound.IntervalMul(x.a, x.b)
-		endsPrimitive[i].ab4 = proofbound.IntervalMul(endsPrimitive[i].ab,
-			proofbound.IntervalSub(a2, b2))
+		b3 := proofbound.IntervalMul(b2, x.b)
+		ab := proofbound.IntervalMul(x.a, x.b)
+		ab4 := proofbound.IntervalMul(ab, proofbound.IntervalSub(a2, b2))
+		intEnds[i] = arcLiftPrimitives(x.b, b3, ab, ab4)
 	}
 	hOf := func(x ab) Iv {
 		h := proofbound.IntervalAdd(a0, proofbound.IntervalMul(a1, x.a))
@@ -109,7 +108,6 @@ func arcArea(ctx context.Context, seg Segment, axis Axis, pitch, turns *big.Rat,
 	}
 	two := big.NewRat(2, 1)
 	half := big.NewRat(1, 2)
-	third := big.NewRat(1, 3)
 	eighth := big.NewRat(1, 8)
 	mul := proofbound.IntervalMul
 	add := proofbound.IntervalAdd
@@ -123,6 +121,18 @@ func arcArea(ctx context.Context, seg Segment, axis Axis, pitch, turns *big.Rat,
 	deltaHalf := proofbound.IntervalScale(delta, half)
 	deltaEighth := proofbound.IntervalScale(delta, eighth)
 	deltaThreeEighths := proofbound.IntervalScale(delta, big.NewRat(3, 8))
+	coef := func(x Iv) arcIntIv { return arcGridInt(x, arcCoefficientShift, 1) }
+	integral := func(x Iv) arcIntIv { return arcGridInt(x, arcIntegralShift, 3) }
+	constant := func(x Iv) arcIntIv { return arcGridInt(x, arcIntegralShift+arcCoefficientShift, 3) }
+	poly := arcIntPolynomial{
+		a1: coef(a1), a2: coef(a2), a3: coef(a3),
+		a1Sq: coef(a1Sq), a2Sq: coef(a2Sq), a3Sq: coef(a3Sq),
+		a0a1: coef(a0a1), a0a2: coef(a0a2), a0a3: coef(a0a3),
+		a1a2: coef(a1a2), a1a3: coef(a1a3), a2a3: coef(a2a3),
+		a0Delta: constant(a0Delta), a0SqDelta: constant(a0SqDelta),
+		deltaHalf: integral(deltaHalf), deltaEighth: integral(deltaEighth), deltaThreeEighths: integral(deltaThreeEighths),
+	}
+	productDen := new(big.Int).Lsh(big.NewInt(3), arcIntegralShift+arcCoefficientShift)
 	workers := 1
 	if pieces >= 128 {
 		workers = min(orderedwork.Workers(ctx, min(runtime.GOMAXPROCS(0), 4)), 4)
@@ -140,8 +150,7 @@ func arcArea(ctx context.Context, seg Segment, axis Axis, pitch, turns *big.Rat,
 			if err := ctx.Err(); err != nil {
 				return Iv{}, err
 			}
-			lo, mid, hi := at[2*i], at[2*i+1], at[2*i+2]
-			loPrimitive, hiPrimitive := endsPrimitive[i], endsPrimitive[i+1]
+			mid := at[2*i+1]
 			hMid := hOf(mid)
 			hm := MidFloat(hMid)
 			if !(hm > 0) || proofbound.IsNonFinite(hm) {
@@ -150,31 +159,8 @@ func arcArea(ctx context.Context, seg Segment, axis Axis, pitch, turns *big.Rat,
 			g := new(big.Rat).SetFloat64(math.Sqrt(hm))
 			g2 := new(big.Rat).Mul(g, g)
 
-			// Exact integrals of A, A², B², A³, A·B², A⁴, B⁴ and A²·B² over the
-			// piece, from A = cos φ, B = −sin φ.
-			diff := func(f func(x ab) Iv) Iv { return proofbound.IntervalSub(f(hi), f(lo)) }
-			bb := diff(func(x ab) Iv { return x.b })
-			b3 := proofbound.IntervalSub(hiPrimitive.b3, loPrimitive.b3)
-			abd := proofbound.IntervalSub(hiPrimitive.ab, loPrimitive.ab)
-			ab4 := proofbound.IntervalSub(hiPrimitive.ab4, loPrimitive.ab4)
-			iA := proofbound.IntervalNeg(bb)
-			abdHalf := proofbound.IntervalScale(abd, half)
-			b3Third := proofbound.IntervalScale(b3, third)
-			ab4Eighth := proofbound.IntervalScale(ab4, eighth)
-			iA2 := proofbound.IntervalSub(deltaHalf, abdHalf)
-			iB2 := proofbound.IntervalAdd(deltaHalf, abdHalf)
-			iA3 := proofbound.IntervalAdd(iA, b3Third)
-			iAB2 := proofbound.IntervalNeg(b3Third)
-			iA4 := proofbound.IntervalSub(proofbound.IntervalSub(deltaThreeEighths, abdHalf), ab4Eighth)
-			iB4 := proofbound.IntervalSub(proofbound.IntervalAdd(deltaThreeEighths, abdHalf), ab4Eighth)
-			iA2B2 := proofbound.IntervalAdd(deltaEighth, ab4Eighth)
-
-			ih := add(add(a0Delta, mul(a1, iA)), add(mul(a2, iA2), mul(a3, iB2)))
-			ih2 := add(a0SqDelta, mul(a1Sq, iA2))
-			ih2 = add(ih2, add(mul(a2Sq, iA4), mul(a3Sq, iB4)))
-			cross := add(add(mul(a0a1, iA), mul(a0a2, iA2)), add(mul(a0a3, iB2), mul(a1a2, iA3)))
-			cross = add(cross, add(mul(a1a3, iAB2), mul(a2a3, iA2B2)))
-			ih2 = add(ih2, proofbound.IntervalScale(cross, two))
+			intH, intH2 := poly.integrals(&intEnds[i], &intEnds[i+1])
+			ih, ih2 := intH.rats(productDen), intH2.rats(productDen)
 
 			// T = Δ·g + (∫h − Δ·g²)/(2g) − (∫h² − 2g²·∫h + g⁴·Δ)/(8g³)
 			lin := proofbound.IntervalScale(delta, g)

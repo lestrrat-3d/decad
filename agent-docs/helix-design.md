@@ -895,6 +895,18 @@ The 1024 independent pieces run on up to four workers. Their exact rational
 interval sums fold in piece order, so the result does not depend on the worker
 count.
 
+For a circle or arc, the eight station antiderivative intervals and their
+weighted sums share exact integer denominators. Let `S` be the exponent of
+the station grid. The antiderivatives use at most four station factors and
+divide by 2, 3 or 8, so every endpoint lifts to `3·2^(4S+3)`. The weighted
+sums multiply by coefficient intervals with at most two grid factors, so
+their denominator is `3·2^(6S+3)`. Positive scaling commutes with the
+endpoint subtraction. Otherwise the polynomial block keeps the order of
+the interval operations and selects the minimum and maximum of the same
+signed endpoint products. It converts the two integral intervals back to
+rationals before the Taylor expression. The midpoint seed, remainder,
+outward grid, worker fold and context polls keep their existing rules.
+
 ### 11.2 Files
 
 | File | Owns |
