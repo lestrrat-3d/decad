@@ -1065,7 +1065,6 @@ func newHeldEmbeddingScan(h HeldRounding, budget *proofbound.WorkBudget, memo bo
 		projected:   make([]heldProjectedFacet, len(h.Tris)),
 		projectedOK: make([]bool, len(h.Tris)),
 		planes:      map[string]int{},
-		stamp:       make([]int, len(h.Tris)),
 	}
 	for i := range e.plane {
 		e.plane[i] = -1
@@ -2411,6 +2410,9 @@ func (e *heldEmbedding) cellRange(b [2]r3.Vec) ([3]int, [3]int) {
 func (e *heldEmbedding) candidates(i int) ([]int, error) {
 	if e.rtree != nil {
 		return e.treeCandidates(i)
+	}
+	if e.stamp == nil {
+		e.stamp = make([]int, len(e.h.Tris))
 	}
 	e.stampID++
 	id := e.stampID
