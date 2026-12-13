@@ -1732,8 +1732,8 @@ func (e *heldEmbedding) planeOf(i int) int {
 		e.plane[i] = -2
 		return -2
 	}
-	g := new(big.Int).GCD(nil, nil, new(big.Int).Abs(n.X), new(big.Int).Abs(n.Y))
-	g.GCD(nil, nil, g, new(big.Int).Abs(n.Z))
+	g := new(big.Int).GCD(nil, nil, n.X, n.Y)
+	g.GCD(nil, nil, g, n.Z)
 	d := [3]*big.Int{new(big.Int).Quo(n.X, g), new(big.Int).Quo(n.Y, g), new(big.Int).Quo(n.Z, g)}
 	lead := d[0].Sign()
 	if lead == 0 {
