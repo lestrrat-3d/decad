@@ -196,11 +196,58 @@ type gatheredPair struct {
 	Span int
 }
 
+const gatheredFacetLimit = 1 << 31
+
+type gatheredLog struct {
+	packed []uint64
+	native []gatheredPair
+}
+
+func newGatheredLog(facetsA, facetsB int) gatheredLog {
+	if uint64(facetsA) <= gatheredFacetLimit && uint64(facetsB) <= gatheredFacetLimit {
+		return gatheredLog{packed: []uint64{}}
+	}
+	return gatheredLog{}
+}
+
+func (log *gatheredLog) append(p gatheredPair) {
+	if log.packed == nil {
+		log.native = append(log.native, p)
+		return
+	}
+	// The facet counts bound both indices. Region contacts defer before
+	// logging, leaving tags 0 and 1 for near and far, 2 for point, 3 for segment.
+	tag := uint64(p.Kind)
+	if p.Kind != ContactNone || p.Far {
+		tag++
+	}
+	log.packed = append(log.packed, uint64(p.I)<<33|uint64(p.J)<<2|tag)
+}
+
+func (log gatheredLog) pair(i int, span *int) gatheredPair {
+	if log.packed == nil {
+		return log.native[i]
+	}
+	word := log.packed[i]
+	p := gatheredPair{I: int(word >> 33), J: int((word >> 2) & (gatheredFacetLimit - 1)), Span: -1}
+	if tag := word & 3; tag > 1 {
+		p.Kind = ContactKind(tag - 1)
+	} else {
+		p.Far = tag == 1
+	}
+	// Count every logged segment, including any the tight scan will skip.
+	if p.Kind == ContactSegment {
+		p.Span = *span
+		*span = *span + 1
+	}
+	return p
+}
+
 // gatherNearContactsLog is gatherNearContacts, and when log is not nil it
 // also appends every pair it reads back to *log. A deferred gather's log is
 // incomplete and means nothing. noLookup skips the memo reads of its executor;
 // the caller must know none would hit (refuseProximity).
-func gatherNearContactsLog(ctx context.Context, bmA *BoolMesh, fis []int, bmB *BoolMesh, fjs []int, slack float64, memo *ContactMemo, run ContactBatchRunner, limit int, log *[]gatheredPair, noLookup bool) (NearContacts, bool, error) {
+func gatherNearContactsLog(ctx context.Context, bmA *BoolMesh, fis []int, bmB *BoolMesh, fjs []int, slack float64, memo *ContactMemo, run ContactBatchRunner, limit int, log *gatheredLog, noLookup bool) (NearContacts, bool, error) {
 	var nc NearContacts
 	seenA := map[int]bool{}
 	seenB := map[int]bool{}
@@ -221,7 +268,7 @@ func gatherNearContactsLog(ctx context.Context, bmA *BoolMesh, fis []int, bmB *B
 				far = TriTriDistanceExceeds(TriCorners(bmA, i), TriCorners(bmB, j), slack)
 			}
 			if log != nil {
-				*log = append(*log, gatheredPair{I: i, J: j, Kind: c.Kind, Far: far, Span: -1})
+				log.append(gatheredPair{I: i, J: j, Kind: c.Kind, Far: far, Span: -1})
 			}
 			if far {
 				return nil
@@ -231,7 +278,7 @@ func gatherNearContactsLog(ctx context.Context, bmA *BoolMesh, fis []int, bmB *B
 			if c.Kind == ContactSegment {
 				span = len(nc.Spans)
 			}
-			*log = append(*log, gatheredPair{I: i, J: j, Kind: c.Kind, Span: span})
+			log.append(gatheredPair{I: i, J: j, Kind: c.Kind, Span: span})
 		}
 		if c.Kind == ContactSegment {
 			nc.Spans = append(nc.Spans, ContactSpan{I: i, J: j, P0: c.P0, P1: c.P1})
