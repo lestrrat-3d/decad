@@ -110,11 +110,7 @@ func SpanHodographGapSquared(w *FreeformWork, span BezierSpan) (*big.Rat, error)
 	if err := w.Step(CostMul(CostMul(HodographGapCost, uint64(n)), WidthUnits(SpanBitWidth(span)))); err != nil {
 		return nil, err
 	}
-	den := big.NewInt(1)
-	for _, point := range span {
-		den = RatLCM(den, point.U.Denom())
-		den = RatLCM(den, point.V.Denom())
-	}
+	den := RatLCM(span)
 	u := make([]*big.Int, n)
 	v := make([]*big.Int, n)
 	for i, point := range span {
