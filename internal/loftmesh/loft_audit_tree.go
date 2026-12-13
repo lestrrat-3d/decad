@@ -50,6 +50,17 @@ func buildTreeScan(boxes [][2]r3.Vec, members []int, leafSize int32, keepOrder b
 
 // buildTreeNodes supplies the node and member order used by the tiled walks.
 func buildTreeNodes(boxes [][2]r3.Vec, members []int, leafSize int32, keepOrder bool) treeScan {
+	var scratch treeBuildScratch
+	return scratch.buildNodes(boxes, members, leafSize, keepOrder)
+}
+
+// treeBuildScratch holds temporary data that no finished tree reads.
+type treeBuildScratch struct {
+	mids []float64
+	keys []treeKey
+}
+
+func (s *treeBuildScratch) buildNodes(boxes [][2]r3.Vec, members []int, leafSize int32, keepOrder bool) treeScan {
 	t := treeScan{boxes: boxes, order: make([]int32, len(members)), leafSize: leafSize}
 	for k, i := range members {
 		t.order[k] = int32(i)
@@ -58,10 +69,14 @@ func buildTreeNodes(boxes [][2]r3.Vec, members []int, leafSize int32, keepOrder 
 		t.nodes = make([]treeNode, 0, treeNodeCount(len(members), int(leafSize)))
 		if keepOrder {
 			t.buildOrdered(0, len(members))
-		} else if mids, nan := treeMidpoints(boxes, t.order); nan {
-			t.buildSorted(0, len(members))
 		} else {
-			t.buildSelected(mids)
+			s.mids = slices.Grow(s.mids[:0], 3*len(members))[:3*len(members)]
+			if fillTreeMidpoints(boxes, t.order, s.mids) {
+				t.buildSorted(0, len(members))
+			} else {
+				s.keys = slices.Grow(s.keys[:0], len(members))[:len(members)]
+				t.buildSelected(s.mids, s.keys)
+			}
 		}
 	}
 	return t
@@ -98,6 +113,10 @@ func treeNodeCount(n, leafSize int) int {
 // coordinate or a -Inf..+Inf extent makes one.
 func treeMidpoints(boxes [][2]r3.Vec, ids []int32) ([]float64, bool) {
 	mids := make([]float64, 3*len(ids))
+	return mids, fillTreeMidpoints(boxes, ids, mids)
+}
+
+func fillTreeMidpoints(boxes [][2]r3.Vec, ids []int32, mids []float64) bool {
 	nan := false
 	for l, i := range ids {
 		b := boxes[i]
@@ -109,7 +128,7 @@ func treeMidpoints(boxes [][2]r3.Vec, ids []int32) ([]float64, bool) {
 			nan = nan || math.IsNaN(m)
 		}
 	}
-	return mids, nan
+	return nan
 }
 
 // hasNaNMidpoint reports whether a member's box has a NaN midpoint on some
@@ -211,9 +230,9 @@ type treeSelectBuild struct {
 // only the children that are leaves (sortTreeKeys), and writes the order
 // back to loc; treeKey.less is the comparator's order. It then replaces
 // t.order by the members in build order.
-func (t *treeScan) buildSelected(mids []float64) {
+func (t *treeScan) buildSelected(mids []float64, keys []treeKey) {
 	n := len(t.order)
-	b := treeSelectBuild{t: t, ids: t.order, mids: mids, loc: make([]int32, n), keys: make([]treeKey, n)}
+	b := treeSelectBuild{t: t, ids: t.order, mids: mids, loc: make([]int32, n), keys: keys}
 	for l := range b.loc {
 		b.loc[l] = int32(l)
 	}

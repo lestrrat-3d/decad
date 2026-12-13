@@ -70,16 +70,21 @@ func loftCrossingAuditTiledReplayLimits(budget *proofbound.WorkBudget, verts []r
 		boxes[i] = [2]r3.Vec{lo, hi}
 	}
 	blocks := make([]treeScan, 0, (len(tris)+blockSize-1)/blockSize)
+	var members []int
+	var treeScratch treeBuildScratch
 	for start := 0; start < len(tris); start += blockSize {
 		if err := budget.Err(); err != nil {
 			return err
 		}
 		end := min(start+blockSize, len(tris))
-		members := make([]int, end-start)
+		if members == nil {
+			members = make([]int, end-start)
+		}
+		members = members[:end-start]
 		for i := range members {
 			members[i] = start + i
 		}
-		blocks = append(blocks, buildTreeNodes(boxes, members, treeLeafSize, false))
+		blocks = append(blocks, treeScratch.buildNodes(boxes, members, treeLeafSize, false))
 	}
 	var scans, pairs, tableFacets uint64
 	var live [][2]int
