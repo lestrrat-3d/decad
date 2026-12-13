@@ -644,19 +644,16 @@ func keepSideWith(ctx context.Context, m, other *BoolMesh, cuts map[int][]Xseg, 
 		}
 		id := next
 		next++
-		queue := []int{i}
+		members := []int{i}
 		comp[i] = id
-		var members []int
-		for len(queue) > 0 {
+		for head := 0; head < len(members); head++ {
 			componentWork++
 			if componentWork%256 == 0 {
 				if err := ctx.Err(); err != nil {
 					return nil, err
 				}
 			}
-			f := queue[0]
-			queue = queue[1:]
-			members = append(members, f)
+			f := members[head]
 			for _, nb := range adj[f] {
 				if isCut(nb) || comp[nb] != -1 {
 					continue
@@ -665,7 +662,7 @@ func keepSideWith(ctx context.Context, m, other *BoolMesh, cuts map[int][]Xseg, 
 					continue
 				}
 				comp[nb] = id
-				queue = append(queue, nb)
+				members = append(members, nb)
 			}
 		}
 		// Every facet has a real interior to probe: prepBoolMesh refused the
