@@ -1640,6 +1640,13 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     same embedding and closure audits and charges each actual displacement to
     the vertex, area and volume bounds. If it still fails, the stitch refuses.
     This applies to exact stitched meshes independently of their source solids.
+  - The first ordinary rounding can reuse the exact directed-edge audit of the
+    same triangle list after needle flips. Equal vertex counts prove that the
+    ordered remap assigned a fresh index to every exact vertex. Equal triangle
+    counts prove that the rounding kept every oriented triangle in order.
+    Embedding repair changes coordinates only, so the directed edges remain the
+    same. Welds, dropped triangles, rounding retries and bounded replay run the
+    rounded directed-edge audit.
 - **The final rounding to float64 keeps the held mesh EMBEDDED.** The exact
   stitched mesh is embedded: its operands are, and exact subdivision and
   stitching meet facets only along shared exact vertices and edges. Rounding

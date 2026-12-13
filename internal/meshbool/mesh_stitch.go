@@ -237,12 +237,12 @@ func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbet
 	if len(tris) > 4096 {
 		edges = nil
 	}
-	out, err := roundStitched(ctx, xverts, approx, xbeta, tris, src, edges)
+	out, err := roundStitched(ctx, xverts, approx, xbeta, tris, src, edges, true)
 	if err == errRoundedBoundary {
 		var alternate []r3.Vec
 		alternate, err = separateRoundedVertices(ctx, xverts, approx)
 		if err == nil {
-			out, err = roundStitched(ctx, xverts, alternate, xbeta, tris, src, edges)
+			out, err = roundStitched(ctx, xverts, alternate, xbeta, tris, src, edges, false)
 		}
 	}
 	// A fold the float-box search leaves is retried after exact Delaunay flips
@@ -259,7 +259,7 @@ func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbet
 		if flips == 0 {
 			break
 		}
-		out, err = roundStitched(ctx, xverts, approx, xbeta, tris, src, edges)
+		out, err = roundStitched(ctx, xverts, approx, xbeta, tris, src, edges, false)
 	}
 	if err != nil {
 		return nil, err
@@ -269,9 +269,10 @@ func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbet
 
 // roundStitched rounds the exact stitched mesh to float64 and proves the
 // held mesh embedded and closed. edges is a table the rounded audit may
-// clear and reuse, or nil.
+// clear and reuse, or nil. exactClosed certifies tris after the current
+// finishStitch call's needle flips and before any rounding retry.
 func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
-	tris [][3]int, src []int, edges *edgetable.Table) (*StitchedMesh, error) {
+	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool) (*StitchedMesh, error) {
 	// Round to float64, welding vertices whose roundings coincide — two exact
 	// points closer than an ulp become one held vertex — and drop the facets
 	// that collapse under the weld: a collapsed facet's two real directed
@@ -376,6 +377,11 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 	}
 	out.DropArea = proofbound.PerturbedAreaUpper(out.Verts, droppedTris, out.Round)
 
+	// Every exact vertex kept its index and every triangle survived in order.
+	// Embedding repair changes coordinates only, so the exact census still holds.
+	if exactClosed && len(out.Verts) == len(xverts) && len(out.Tris) == len(tris) {
+		return out, nil
+	}
 	if edges == nil {
 		edges = edgetable.New(len(out.Tris) + len(out.Tris)/2)
 	} else {
