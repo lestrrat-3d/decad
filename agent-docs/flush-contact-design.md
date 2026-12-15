@@ -317,7 +317,8 @@ about `N`.
 triangle from it exactly (the box axes, its normal, and its sides crossed with the box axes). The zone's box holds every
 point whose place the held outlines leave open, so a triangle proven apart from it needs no charge. A zone with no
 charged triangle refuses, and two zones may not charge one triangle. The corner certificate below charges the planar
-triangles (`zone_corner.go`, `zone_window.go`), and the band certificate the others (`zone_band.go`, `zone_chart.go`).
+triangles (`zone_corner.go`, `zone_window.go`), and the band certificate the others (`zone_band.go`, `zone_chart.go`,
+`zone_interval.go`).
 Both work on held mesh points and their bounds, which no `sketch` scene records, so they run on exact rationals and
 outward-rounded intervals in decad, as the rest of §4.4 does. Neither has a fixed slack.
 
@@ -382,6 +383,12 @@ meridian and unrolls the cone: `F(x) = ℓ·e(s·θ)`, with `ℓ` the slant dist
 and `θ` the angle about the axis from `e1`. Face 0's `e1` runs from `C_0` to `C_1`, face 1's back, and `e2 = n × e1`
 with `n` the record's normal turned to its side. Unrolling keeps lengths, so a chart distance is a distance on the cone.
 
+- **Interval ends.** Every chart operation's result has the tightest float ends that enclose its exact rational result,
+  and no end is `-0`. Sums, products, quotients and square roots of float ends take the nearest float and step it by the
+  exact sign of its error: Knuth's two-sum for a sum, one `math.FMA` residual for the others. An operand with an end
+  that is no float, a magnitude whose error a float may not hold exactly, and a divisor that reaches zero take the
+  rational path, which rounds the exact result to the same ends. The chart's trigonometric readings round rational enclosures. Readings of `γ` and of
+  sine and cosine are kept by their interval for one certificate only.
 - **Cones and rim.** Both bands must lie on one side of the plane. The true rim between them is `γ`: at depth `t` the
   meeting point near `p` of the circles about `C_0` and `C_1` with radii `r_i = R_i + K_i·t`. Its distance `a` along
   `C_1 − C_0`, its height `h` across it, and its frame angles and their derivatives are closed forms in `t` whose
