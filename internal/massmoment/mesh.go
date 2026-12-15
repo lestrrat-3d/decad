@@ -38,8 +38,8 @@ type MeshIntervals struct {
 // 6V = det, 24P_i = det·s_i and 120Q_ij = det·(s_i s_j + Σ_v v_i v_j).
 // With D_v the sum of det over the tetrahedra that use vertex v, the sums
 // regroup to 24P_i = Σ_v D_v v_i and
-// 120Q_ij = Σ (det·s_i) s_j + Σ_v (D_v v_i) v_j, which add computes per
-// triangle and addVertex folds per vertex.
+// 120Q_ij = Σ (det·s_i) s_j + Σ_v (D_v v_i) v_j. add accumulates the parts
+// per triangle and folds each vertex at the last triangle that uses it.
 // Coordinates share one power-of-two denominator. Accumulating their integer
 // numerators avoids normalizing a rational after every triangle; the sums
 // round nothing.
@@ -48,6 +48,7 @@ type tetraMoments struct {
 	first    [3]big.Int
 	second   [3][3]big.Int // upper triangle, i <= j
 	incident []big.Int     // D_v
+	pending  []int         // corners of vertex v that add has not seen yet
 	sum      [3]big.Int
 	det      big.Int
 	cross    big.Int
@@ -55,13 +56,23 @@ type tetraMoments struct {
 	weighted big.Int
 }
 
-func newTetraMoments(vertices int) *tetraMoments {
-	return &tetraMoments{incident: make([]big.Int, vertices)}
+// newTetraMoments counts each vertex's corners in tris. That pass only
+// increments integers, so it debits no step and polls nothing.
+func newTetraMoments(vertices int, tris [][3]int) *tetraMoments {
+	m := &tetraMoments{incident: make([]big.Int, vertices), pending: make([]int, vertices)}
+	for _, tri := range tris {
+		for _, v := range tri {
+			m.pending[v]++
+		}
+	}
+	return m
 }
 
 // add folds one triangle's determinant into the volume, into its corners' D_v
 // and into the Σ (det·s_i) s_j part of the second moments. A repeated corner
-// index counts once per occurrence.
+// index counts once per occurrence. A corner no later triangle uses is folded
+// into the first and second moments, and its D_v and its entry in vertices
+// are dropped.
 func (m *tetraMoments) add(vertices [][3]*big.Int, tri [3]int) {
 	a, b, c := vertices[tri[0]], vertices[tri[1]], vertices[tri[2]]
 	m.det.SetInt64(0)
@@ -88,10 +99,17 @@ func (m *tetraMoments) add(vertices [][3]*big.Int, tri [3]int) {
 			m.second[i][j].Add(&m.second[i][j], &m.term)
 		}
 	}
+	for _, v := range tri {
+		if m.pending[v]--; m.pending[v] == 0 {
+			m.addVertex(v, vertices[v])
+			m.incident[v] = big.Int{}
+			vertices[v] = [3]*big.Int{}
+		}
+	}
 }
 
-// addVertex folds vertex v, after every triangle, into the first moments and
-// into the Σ_v (D_v v_i) v_j part of the second moments.
+// addVertex folds vertex v into the first moments and into the
+// Σ_v (D_v v_i) v_j part of the second moments.
 func (m *tetraMoments) addVertex(v int, point [3]*big.Int) {
 	for i := range 3 {
 		m.weighted.Mul(&m.incident[v], point[i])
@@ -169,21 +187,12 @@ func HeldMeshIntervals(ctx context.Context, bounds MeshBounds, anchor r3.Vec, ve
 	for axis := range maxMesh {
 		maxMesh[axis] = new(big.Rat).SetFrac(&maxMeshNum[axis], scale)
 	}
-	sums := newTetraMoments(len(vertices))
+	sums := newTetraMoments(len(vertices), tris)
 	for _, tri := range tris {
 		if err := budget.Step(); err != nil {
 			return MeshIntervals{}, err
 		}
 		sums.add(vertices, tri)
-	}
-	// The vertex pass debits no step; it still polls for cancellation.
-	for v, point := range vertices {
-		if (v+1)%proofbound.WorkPollInterval == 0 {
-			if err := budget.Err(); err != nil {
-				return MeshIntervals{}, err
-			}
-		}
-		sums.addVertex(v, point)
 	}
 	if err := budget.Err(); err != nil {
 		return MeshIntervals{}, err
