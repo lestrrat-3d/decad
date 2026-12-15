@@ -1112,8 +1112,17 @@ func (bc *bandCert) nearPiece(bm *BoolMesh, t int, g float64) bool {
 
 // trisApart reports whether an axis proves the triangles a and b more than m apart. The axes are the directions in which
 // two closest features can lie apart: the normals of both, the cross products of their sides, the differences of their
-// corners, and the line from each corner across each side of the other.
+// corners, and the line from each corner across each side of the other. Float intervals answer where they prove the
+// answer; exactTrisApart answers the rest.
 func trisApart(a, b [3][3]*big.Rat, m float64) bool {
+	if apart, decided := ivTrisApart(a, b, m); decided {
+		return apart
+	}
+	return exactTrisApart(a, b, m)
+}
+
+// exactTrisApart is trisApart read in exact rationals.
+func exactTrisApart(a, b [3][3]*big.Rat, m float64) bool {
 	side := func(t [3][3]*big.Rat, i int) [3]*big.Rat { return ratSub(t[(i+1)%3], t[i]) }
 	axes := [][3]*big.Rat{ratCross(side(a, 0), side(a, 1)), ratCross(side(b, 0), side(b, 1))}
 	// perp is the part of v − o across the side e, scaled by |e|².
@@ -1157,6 +1166,86 @@ func trisApart(a, b [3][3]*big.Rat, m float64) bool {
 		}
 	}
 	return false
+}
+
+// ivTrisApart reads trisApart's axes on outward-rounded float intervals. Its first result is apart, its second
+// whether that is proven.
+//
+// Each interval axis is built by the same operations as the exact one, from intervals holding the exact corners, so it
+// holds the exact axis, and gap and need hold that axis's exact gap and m²·|axis|². An axis separates exactly when its
+// gap is positive and its square exceeds m²·|axis|². Apart is proven when one gap's lower bound does both. Not apart
+// is proven only when every one of the axes has its gap's upper bound at most zero, or that bound's square at most
+// need's lower bound: then no axis separates, a zero axis included, and the exact loop would find none. An overflow or
+// a nonfinite m leaves the answer unproven.
+func ivTrisApart(a, b [3][3]*big.Rat, m float64) (bool, bool) {
+	if proofbound.IsNonFinite(m) {
+		return false, false
+	}
+	var fa, fb [3]FivVec
+	for i := range 3 {
+		fa[i] = FivVec{fivRat(a[i][0]), fivRat(a[i][1]), fivRat(a[i][2])}
+		fb[i] = FivVec{fivRat(b[i][0]), fivRat(b[i][1]), fivRat(b[i][2])}
+	}
+	side := func(t *[3]FivVec, i int) FivVec { return FivSub(t[(i+1)%3], t[i]) }
+	// perp is the part of v − o across the side e, scaled by |e|².
+	perp := func(v, o, e FivVec) FivVec {
+		d := FivSub(v, o)
+		ee, de := FivDot(e, e), FivDot(d, e)
+		return FivSub(FivVec{d.X.Mul(ee), d.Y.Mul(ee), d.Z.Mul(ee)}, FivVec{e.X.Mul(de), e.Y.Mul(de), e.Z.Mul(de)})
+	}
+	mm := FivPoint(m).Mul(FivPoint(m))
+	decided := true
+	// separates reports whether ax is proven to separate, and clears decided when neither answer is proven for it.
+	separates := func(ax FivVec) bool {
+		alo, ahi := ivSpan(&fa, ax)
+		blo, bhi := ivSpan(&fb, ax)
+		g, h := blo.Sub(ahi), alo.Sub(bhi)
+		gapLo, gapHi := max(g.Lo, h.Lo), max(g.Hi, h.Hi)
+		if gapHi <= 0 {
+			return false
+		}
+		need := mm.Mul(FivDot(ax, ax))
+		if gapLo > 0 && FivPoint(gapLo).Mul(FivPoint(gapLo)).Lo > need.Hi {
+			return true
+		}
+		if !(FivPoint(gapHi).Mul(FivPoint(gapHi)).Hi <= need.Lo) {
+			decided = false
+		}
+		return false
+	}
+	if separates(FivCross(side(&fa, 0), side(&fa, 1))) || separates(FivCross(side(&fb, 0), side(&fb, 1))) {
+		return true, true
+	}
+	for i := range 3 {
+		for j := range 3 {
+			if separates(FivCross(side(&fa, i), side(&fb, j))) || separates(FivSub(fb[j], fa[i])) ||
+				separates(perp(fb[j], fa[i], side(&fa, i))) || separates(perp(fa[i], fb[j], side(&fb, j))) {
+				return true, true
+			}
+		}
+	}
+	return false, decided
+}
+
+// ivSpan encloses the least and the greatest dot product of t's corners with ax.
+func ivSpan(t *[3]FivVec, ax FivVec) (FloatInterval, FloatInterval) {
+	lo := FivDot(t[0], ax)
+	hi := lo
+	for _, v := range t[1:] {
+		p := FivDot(v, ax)
+		lo = FloatInterval{Lo: min(lo.Lo, p.Lo), Hi: min(lo.Hi, p.Hi)}
+		hi = FloatInterval{Lo: max(hi.Lo, p.Lo), Hi: max(hi.Hi, p.Hi)}
+	}
+	return lo, hi
+}
+
+// fivRat encloses r.
+func fivRat(r *big.Rat) FloatInterval {
+	f, exact := r.Float64()
+	if exact {
+		return FivPoint(f)
+	}
+	return FivRounded(f)
 }
 
 // facetDepth is the depth below the plane on band f's side of facet t of bm's deepest corner, plus g.

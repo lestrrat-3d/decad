@@ -425,6 +425,15 @@ with `n` the record's normal turned to its side. Unrolling keeps lengths, so a c
   exceed the charged facets'. The charged facets of one band must share one slope too. Inside that region each true operand is the wedge between the plane and its cone, and
   the true rim is `γ`.
 
+**Separating axes.** A pair of held triangles is farther than `m` apart when some listed axis `n` has a gap `g` between
+their projections with `g > 0` and `g² > m²·|n|²`: both normals, and for each pair of sides their cross product, the
+difference of their corners and the line from each corner across the other side. The axes are read first on outward-rounded
+float intervals. Each interval axis is built by the same operations from intervals holding the exact corners, so
+it holds the exact axis, `g` and `m²·|n|²`. The pair is apart when one gap's lower bound proves the test. It is not apart
+when every axis has its gap's upper bound at most zero, or that bound's square at most the lower bound of `m²·|n|²`: no
+axis then passes the test, a zero axis included. Every other pair, an overflow or a nonfinite `m` among them, is decided
+by the same axes in exact rationals.
+
 **The band charge.** A charged band facet takes `δ = d_f + e_f + D + L + λ + drift` at every corner and in its facet
 bound. `d_f` is its largest distance from its cone: the largest corner distance plus the sagitta `c·w²/(8 ρ_min)`.
 `e_f = (s·w²·d_f + 2s·w·D_f·d_f + 2c·ρ_max·w·D_f·sin ψ_f)/(2ρ_min²)` bounds how far the chart bends the facet, with
