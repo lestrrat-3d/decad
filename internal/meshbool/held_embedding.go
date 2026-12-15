@@ -458,16 +458,20 @@ func scanHeldFoldsShared(ctx context.Context, h HeldRounding, firstOnly bool, bu
 	if err := e.buildGrid(); err != nil {
 		return nil, false, err
 	}
-	pairCapacity := 32 * len(query)
-	if firstOnly {
-		pairCapacity = 16 * len(query)
-	}
-	if !bounded {
-		e.pairs = make(map[uint64]uint64, pairCapacity)
+	// A first-fold scan goes on only past a facet with no failing pair, so done
+	// answers for the pair memo: a pair met again from its other facet was
+	// embedded, and the skip follows the candidate's Step. The skip also passes
+	// over that pair's Reserve calls, so a budget with a record limit keeps the
+	// full scan.
+	var done []bool
+	if firstOnly && !bounded && budget.ReserveFn == nil {
+		done = make([]bool, len(h.Tris))
+	} else if !bounded {
+		e.pairs = make(map[uint64]uint64, 32*len(query))
 	}
 	var out [][2]int
 	for _, f := range query {
-		bad, collapsed, found, err := e.scanFacetFailures(f, nil, nil, firstOnly)
+		bad, collapsed, found, err := e.scanFacetFailures(f, done, nil, firstOnly)
 		if err != nil {
 			return nil, false, err
 		}
@@ -492,6 +496,9 @@ func scanHeldFoldsShared(ctx context.Context, h HeldRounding, firstOnly bool, bu
 		}
 		if firstOnly && found {
 			return out, true, nil
+		}
+		if done != nil {
+			done[f] = true
 		}
 	}
 	return out, false, nil
@@ -1108,7 +1115,8 @@ func (e *heldEmbedding) triBox(i int) [2]r3.Vec {
 
 // pairOK is pairEmbedded, replayed from the pair memo when neither facet has
 // changed since the pair was last decided. A pair it decides is stored when
-// the exact predicates decided it, or when keepFloat is set.
+// the exact predicates decided it, or when keepFloat is set. A nil memo stores
+// nothing.
 func (e *heldEmbedding) pairOK(i, j int, keepFloat bool) bool {
 	if !e.memoOn {
 		return e.pairEmbedded(i, j)
@@ -1129,7 +1137,7 @@ func (e *heldEmbedding) pairOK(i, j int, keepFloat bool) bool {
 		}
 	}
 	ok, exact := e.pairEmbeddedPath(i, j)
-	if !exact && !keepFloat {
+	if e.pairs == nil || !exact && !keepFloat {
 		return ok
 	}
 	if ok {
