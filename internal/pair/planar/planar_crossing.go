@@ -7,9 +7,10 @@ import (
 
 // crossings records every certified transversal crossing in both directions
 // and every matching coplanar facet overlap in k.crossed, and every coplanar
-// edge-in-facet chord and opposed coplanar facet pair as a contact site. Any
-// recorded crossing proves an overlap. A float box pair apart skips a pair
-// as its exact boxes would (planar_prune.go).
+// edge-in-facet chord and opposed coplanar facet pair as a contact site, until
+// no later step reads one (sitesUnread). Any recorded crossing proves an
+// overlap. A float box pair apart skips a pair as its exact boxes would
+// (planar_prune.go).
 func (k *planarKernel) crossings() error {
 	k.a.floatBoxes()
 	k.b.floatBoxes()
@@ -40,7 +41,7 @@ func (k *planarKernel) crossings() error {
 					k.crossed = append(k.crossed, crossing)
 					continue
 				}
-				if sp == 0 && sq == 0 && !sidePlanesRejectEdge(edges, e, tris, t) {
+				if sp == 0 && sq == 0 && !k.sitesUnread() && !sidePlanesRejectEdge(edges, e, tris, t) {
 					k.edgeInFacet(edges, edge, tris, t)
 				}
 			}
@@ -66,10 +67,14 @@ func (k *planarKernel) crossings() error {
 					break
 				}
 			}
-			if !coplanar || !coplanarAreaOverlap(k.a, ta, k.b, tb) {
+			if !coplanar {
 				continue
 			}
-			if proof.DvDot(k.a.normal[ta], k.b.normal[tb]).Sign() > 0 {
+			matching := proof.DvDot(k.a.normal[ta], k.b.normal[tb]).Sign() > 0
+			if (!matching && k.sitesUnread()) || !coplanarAreaOverlap(k.a, ta, k.b, tb) {
+				continue
+			}
+			if matching {
 				k.crossed = append(k.crossed, PlanarCrossing{
 					A: CrossingPart{Facets: [2]int{ta, ta}},
 					B: CrossingPart{Facets: [2]int{tb, tb}},
@@ -86,6 +91,11 @@ func (k *planarKernel) crossings() error {
 	}
 	return nil
 }
+
+// sitesUnread reports that classify returns before it reads any contact site:
+// a recorded crossing already proves Overlapping, and under stopAtCap the
+// distance scan alone decides. The crossing scan then adds no more sites.
+func (k *planarKernel) sitesUnread() bool { return k.stopAtCap || len(k.crossed) > 0 }
 
 // crossingPlaneSign returns the exact sign of the vertex against the facet
 // plane. The adaptive orientation uses exact float coordinates when available.
