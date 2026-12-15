@@ -512,7 +512,10 @@ type planarKernel struct {
 	// the candidate pair being offered, and nearest the one that set best.
 	hint, cur, nearest PlanarHint
 	// noSeed switches seedCap off.
-	noSeed  bool
+	noSeed bool
+	// sites is the whole contact set only when no crossing is recorded and
+	// stopAtCap is off; otherwise the crossing scan leaves sites out
+	// (sitesUnread), so classify reads it only after both early returns.
 	sites   []contactSite
 	seen    map[PlanarContact]struct{}
 	crossed []PlanarCrossing
