@@ -1186,7 +1186,9 @@ the same with or without the cache (`internal/pair/planar/planar_prune.go`).
 Neither the crossing scan nor the distance scan tests every pair of boxes. Each asks a bounding-volume
 tree over the other body's facet (or edge) float boxes for the boxes the float pre-test keeps, in index
 order, so the pairs visited and the order of the sites are those of the full scan
-(`internal/pair/planar/planar_boxtree.go`). The scans charge one poll per query and one per box kept;
+(`internal/pair/planar/planar_boxtree.go`). The crossing scan adds contact sites only while a later step can
+read them: a recorded crossing proves `Overlapping` without them, and `ClassifyPlanarWithin` at a positive
+margin answers from the distance scan alone (`internal/pair/planar/planar_crossing.go`). The scans charge one poll per query and one per box kept;
 a call that charges more than `stepLimit` polls (2^29, `internal/pair/planar/planar.go`) fails with `planar.ErrWorkLimit`. `planarpose.ClassifyExactPair` reports that as a body
 pair the exact kernel does not admit, so `ContactPair` goes on to its other routes and ends `Undecided`
 or unsupported instead of running unbounded.
