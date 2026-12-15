@@ -36,42 +36,69 @@ type MeshIntervals struct {
 // anchor, six times the volume, 24 times each first moment and 120 times each
 // second moment: for one tetrahedron with det = a·(b×c) and s = a+b+c,
 // 6V = det, 24P_i = det·s_i and 120Q_ij = det·(s_i s_j + Σ_v v_i v_j).
+// With D_v the sum of det over the tetrahedra that use vertex v, the sums
+// regroup to 24P_i = Σ_v D_v v_i and
+// 120Q_ij = Σ (det·s_i) s_j + Σ_v (D_v v_i) v_j, which add computes per
+// triangle and addVertex folds per vertex.
 // Coordinates share one power-of-two denominator. Accumulating their integer
 // numerators avoids normalizing a rational after every triangle; the sums
 // round nothing.
 type tetraMoments struct {
-	volume6 big.Int
-	first   [3]big.Int
-	second  [3][3]big.Int // upper triangle, i <= j
-	sum     [3]big.Int
-	term    big.Int
-	paired  big.Int
+	volume6  big.Int
+	first    [3]big.Int
+	second   [3][3]big.Int // upper triangle, i <= j
+	incident []big.Int     // D_v
+	sum      [3]big.Int
+	det      big.Int
+	cross    big.Int
+	term     big.Int
+	weighted big.Int
 }
 
-func newTetraMoments() *tetraMoments {
-	return new(tetraMoments)
+func newTetraMoments(vertices int) *tetraMoments {
+	return &tetraMoments{incident: make([]big.Int, vertices)}
 }
 
-// add folds one tetrahedron given its three anchored vertices and their exact
-// determinant.
-func (m *tetraMoments) add(a, b, c [3]*big.Int, det *big.Int) {
-	m.volume6.Add(&m.volume6, det)
-	sum, term, paired := &m.sum, &m.term, &m.paired
+// add folds one triangle's determinant into the volume, into its corners' D_v
+// and into the Σ (det·s_i) s_j part of the second moments. A repeated corner
+// index counts once per occurrence.
+func (m *tetraMoments) add(vertices [][3]*big.Int, tri [3]int) {
+	a, b, c := vertices[tri[0]], vertices[tri[1]], vertices[tri[2]]
+	m.det.SetInt64(0)
 	for i := range 3 {
-		sum[i].Add(a[i], b[i])
-		sum[i].Add(&sum[i], c[i])
-		term.Mul(det, &sum[i])
-		m.first[i].Add(&m.first[i], term)
+		j, k := (i+1)%3, (i+2)%3
+		m.cross.Mul(b[j], c[k])
+		m.term.Mul(b[k], c[j])
+		m.cross.Sub(&m.cross, &m.term)
+		m.term.Mul(a[i], &m.cross)
+		m.det.Add(&m.det, &m.term)
+	}
+	m.volume6.Add(&m.volume6, &m.det)
+	for _, v := range tri {
+		m.incident[v].Add(&m.incident[v], &m.det)
 	}
 	for i := range 3 {
+		m.sum[i].Add(a[i], b[i])
+		m.sum[i].Add(&m.sum[i], c[i])
+	}
+	for i := range 3 {
+		m.weighted.Mul(&m.det, &m.sum[i])
 		for j := i; j < 3; j++ {
-			paired.Mul(&sum[i], &sum[j])
-			for _, v := range [][3]*big.Int{a, b, c} {
-				term.Mul(v[i], v[j])
-				paired.Add(paired, term)
-			}
-			term.Mul(det, paired)
-			m.second[i][j].Add(&m.second[i][j], term)
+			m.term.Mul(&m.weighted, &m.sum[j])
+			m.second[i][j].Add(&m.second[i][j], &m.term)
+		}
+	}
+}
+
+// addVertex folds vertex v, after every triangle, into the first moments and
+// into the Σ_v (D_v v_i) v_j part of the second moments.
+func (m *tetraMoments) addVertex(v int, point [3]*big.Int) {
+	for i := range 3 {
+		m.weighted.Mul(&m.incident[v], point[i])
+		m.first[i].Add(&m.first[i], &m.weighted)
+		for j := i; j < 3; j++ {
+			m.term.Mul(&m.weighted, point[j])
+			m.second[i][j].Add(&m.second[i][j], &m.term)
 		}
 	}
 }
@@ -94,19 +121,6 @@ func (m *tetraMoments) moments(scale *big.Int) (*big.Rat, [3]*big.Rat, [3][3]*bi
 		}
 	}
 	return volume, first, second
-}
-
-func tetraDet(a, b, c [3]*big.Int) *big.Int {
-	var det, cross, term big.Int
-	for i := range 3 {
-		j, k := (i+1)%3, (i+2)%3
-		cross.Mul(b[j], c[k])
-		term.Mul(b[k], c[j])
-		cross.Sub(&cross, &term)
-		term.Mul(a[i], &cross)
-		det.Add(&det, &term)
-	}
-	return &det
 }
 
 // HeldMeshIntervals integrates an audited triangle set about anchor and
@@ -155,13 +169,21 @@ func HeldMeshIntervals(ctx context.Context, bounds MeshBounds, anchor r3.Vec, ve
 	for axis := range maxMesh {
 		maxMesh[axis] = new(big.Rat).SetFrac(&maxMeshNum[axis], scale)
 	}
-	sums := newTetraMoments()
+	sums := newTetraMoments(len(vertices))
 	for _, tri := range tris {
 		if err := budget.Step(); err != nil {
 			return MeshIntervals{}, err
 		}
-		det := tetraDet(vertices[tri[0]], vertices[tri[1]], vertices[tri[2]])
-		sums.add(vertices[tri[0]], vertices[tri[1]], vertices[tri[2]], det)
+		sums.add(vertices, tri)
+	}
+	// The vertex pass debits no step; it still polls for cancellation.
+	for v, point := range vertices {
+		if (v+1)%proofbound.WorkPollInterval == 0 {
+			if err := budget.Err(); err != nil {
+				return MeshIntervals{}, err
+			}
+		}
+		sums.addVertex(v, point)
 	}
 	if err := budget.Err(); err != nil {
 		return MeshIntervals{}, err
