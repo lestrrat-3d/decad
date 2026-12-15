@@ -1175,8 +1175,11 @@ func exactTrisApart(a, b [3][3]*big.Rat, m float64) bool {
 // holds the exact axis, and gap and need hold that axis's exact gap and m²·|axis|². An axis separates exactly when its
 // gap is positive and its square exceeds m²·|axis|². Apart is proven when one gap's lower bound does both. Not apart
 // is proven only when every one of the axes has its gap's upper bound at most zero, or that bound's square at most
-// need's lower bound: then no axis separates, a zero axis included, and the exact loop would find none. An overflow or
-// a nonfinite m leaves the answer unproven.
+// need's lower bound: then no axis separates, a zero axis included, and the exact loop would find none.
+//
+// Saturation ends the read unproven at once: a corner, axis component, projection, gap, need or square with a nonfinite
+// end leaves every axis, later ones included, to the exact loop. A nonfinite m is declined the same way, and
+// exactTrisApart then panics on the nil rational it makes of m.
 func ivTrisApart(a, b [3][3]*big.Rat, m float64) (bool, bool) {
 	if proofbound.IsNonFinite(m) {
 		return false, false
@@ -1185,6 +1188,9 @@ func ivTrisApart(a, b [3][3]*big.Rat, m float64) (bool, bool) {
 	for i := range 3 {
 		fa[i] = FivVec{fivRat(a[i][0]), fivRat(a[i][1]), fivRat(a[i][2])}
 		fb[i] = FivVec{fivRat(b[i][0]), fivRat(b[i][1]), fivRat(b[i][2])}
+		if !ivFinite(fa[i].X, fa[i].Y, fa[i].Z, fb[i].X, fb[i].Y, fb[i].Z) {
+			return false, false
+		}
 	}
 	side := func(t *[3]FivVec, i int) FivVec { return FivSub(t[(i+1)%3], t[i]) }
 	// perp is the part of v − o across the side e, scaled by |e|².
@@ -1194,49 +1200,72 @@ func ivTrisApart(a, b [3][3]*big.Rat, m float64) (bool, bool) {
 		return FivSub(FivVec{d.X.Mul(ee), d.Y.Mul(ee), d.Z.Mul(ee)}, FivVec{e.X.Mul(de), e.Y.Mul(de), e.Z.Mul(de)})
 	}
 	mm := FivPoint(m).Mul(FivPoint(m))
-	decided := true
-	// separates reports whether ax is proven to separate, and clears decided when neither answer is proven for it.
-	separates := func(ax FivVec) bool {
-		alo, ahi := ivSpan(&fa, ax)
-		blo, bhi := ivSpan(&fb, ax)
+	decided, saturated := true, false
+	// stops reports whether the read ends at ax: ax is proven to separate, or it saturated. It clears decided when
+	// neither answer is proven for ax.
+	stops := func(ax FivVec) bool {
+		alo, ahi, aok := ivSpan(&fa, ax)
+		blo, bhi, bok := ivSpan(&fb, ax)
 		g, h := blo.Sub(ahi), alo.Sub(bhi)
+		if !aok || !bok || !ivFinite(ax.X, ax.Y, ax.Z, g, h) {
+			saturated = true
+			return true
+		}
 		gapLo, gapHi := max(g.Lo, h.Lo), max(g.Hi, h.Hi)
 		if gapHi <= 0 {
 			return false
 		}
 		need := mm.Mul(FivDot(ax, ax))
-		if gapLo > 0 && FivPoint(gapLo).Mul(FivPoint(gapLo)).Lo > need.Hi {
+		least, most := FivPoint(gapLo).Mul(FivPoint(gapLo)), FivPoint(gapHi).Mul(FivPoint(gapHi))
+		if !ivFinite(need, least, most) {
+			saturated = true
 			return true
 		}
-		if !(FivPoint(gapHi).Mul(FivPoint(gapHi)).Hi <= need.Lo) {
+		if gapLo > 0 && least.Lo > need.Hi {
+			return true
+		}
+		if !(most.Hi <= need.Lo) {
 			decided = false
 		}
 		return false
 	}
-	if separates(FivCross(side(&fa, 0), side(&fa, 1))) || separates(FivCross(side(&fb, 0), side(&fb, 1))) {
-		return true, true
+	if stops(FivCross(side(&fa, 0), side(&fa, 1))) || stops(FivCross(side(&fb, 0), side(&fb, 1))) {
+		return !saturated, !saturated
 	}
 	for i := range 3 {
 		for j := range 3 {
-			if separates(FivCross(side(&fa, i), side(&fb, j))) || separates(FivSub(fb[j], fa[i])) ||
-				separates(perp(fb[j], fa[i], side(&fa, i))) || separates(perp(fa[i], fb[j], side(&fb, j))) {
-				return true, true
+			if stops(FivCross(side(&fa, i), side(&fb, j))) || stops(FivSub(fb[j], fa[i])) ||
+				stops(perp(fb[j], fa[i], side(&fa, i))) || stops(perp(fa[i], fb[j], side(&fb, j))) {
+				return !saturated, !saturated
 			}
 		}
 	}
 	return false, decided
 }
 
-// ivSpan encloses the least and the greatest dot product of t's corners with ax.
-func ivSpan(t *[3]FivVec, ax FivVec) (FloatInterval, FloatInterval) {
+// ivSpan encloses the least and the greatest dot product of t's corners with ax, and reports whether every one of the
+// dot products is finite.
+func ivSpan(t *[3]FivVec, ax FivVec) (FloatInterval, FloatInterval, bool) {
 	lo := FivDot(t[0], ax)
 	hi := lo
+	finite := ivFinite(lo)
 	for _, v := range t[1:] {
 		p := FivDot(v, ax)
+		finite = finite && ivFinite(p)
 		lo = FloatInterval{Lo: min(lo.Lo, p.Lo), Hi: min(lo.Hi, p.Hi)}
 		hi = FloatInterval{Lo: max(hi.Lo, p.Lo), Hi: max(hi.Hi, p.Hi)}
 	}
-	return lo, hi
+	return lo, hi, finite
+}
+
+// ivFinite reports whether both ends of every interval are finite.
+func ivFinite(ivs ...FloatInterval) bool {
+	for _, iv := range ivs {
+		if proofbound.IsNonFinite(iv.Lo) || proofbound.IsNonFinite(iv.Hi) {
+			return false
+		}
+	}
+	return true
 }
 
 // fivRat encloses r.
