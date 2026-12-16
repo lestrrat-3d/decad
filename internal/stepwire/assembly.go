@@ -106,11 +106,18 @@ func ReadSTEPAssembly(ctx context.Context, r io.Reader, opts ...decad.MeshImport
 		return nil, wireError(err)
 	}
 	out := &Assembly{Name: s.Name, Products: make([]*Product, len(s.Products))}
+	var scale stepbrep.ModelScale
 	for i, p := range s.Products {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		body, err := readProduct(ctx, m, p)
+		// The unit is the file's, so it is read once, where the first product's errors are reported.
+		if i == 0 {
+			if scale, err = stepbrep.ReadModelScale(m); err != nil {
+				return nil, fmt.Errorf("STEP product %q: %w", p.Name, wireError(err))
+			}
+		}
+		body, err := readProduct(ctx, m, p, scale)
 		if err != nil {
 			// A canceled context is the caller's own, not the product's fault.
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -129,9 +136,9 @@ func ReadSTEPAssembly(ctx context.Context, r io.Reader, opts ...decad.MeshImport
 	return out, nil
 }
 
-func readProduct(ctx context.Context, m *stepread.Model, p stepasm.Product) (*Body, error) {
+func readProduct(ctx context.Context, m *stepread.Model, p stepasm.Product, scale stepbrep.ModelScale) (*Body, error) {
 	faceted := p.Description == "faceted decad solid" || p.Description == "faceted decad sheet"
-	t, err := stepbrep.ReadItemTopology(m, p.Items, maxTriangles, p.Description == "faceted decad solid")
+	t, err := stepbrep.ReadItemTopologyScaled(m, scale, p.Items, maxTriangles, p.Description == "faceted decad solid")
 	if err != nil {
 		return nil, wireError(err)
 	}
@@ -141,7 +148,7 @@ func readProduct(ctx context.Context, m *stepread.Model, p stepasm.Product) (*Bo
 			sheet = false
 		}
 	}
-	b := &Body{model: m, items: p.Items, sheet: sheet}
+	b := &Body{model: m, items: p.Items, scale: scale.Millimeters(), sheet: sheet}
 	switch {
 	case t.Labeled:
 		if err := b.readFacetGroups(ctx, t, facetChord); err != nil {

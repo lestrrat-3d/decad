@@ -318,13 +318,44 @@ func lengthScale(m *stepread.Model, ids []int) (float64, error) {
 	return scale, nil
 }
 
-// lengthScaleRat is LengthScale as an exact rational: the same unit, read by the same rules, with an inch exactly
-// 127/5 mm and a foot exactly 1524/5 mm.
+// ModelScale is a model's length unit in millimetres, as a float and exactly. ReadModelScale reads it once for a
+// caller that walks several item sets of one model. The zero value is no scale, and ReadItemTopologyScaled refuses it.
+type ModelScale struct {
+	mm    float64
+	exact *big.Rat
+}
+
+// ReadModelScale reads LengthScale of m, which MUST NOT be nil, and its exact value. A scale with no exact value is
+// ErrMalformed.
+func ReadModelScale(m *stepread.Model) (ModelScale, error) {
+	mm, err := LengthScale(m)
+	if err != nil {
+		return ModelScale{}, err
+	}
+	exact, err := exactScale(mm)
+	if err != nil {
+		return ModelScale{}, err
+	}
+	return ModelScale{mm: mm, exact: exact}, nil
+}
+
+// Millimeters is the length of the model's unit in millimetres.
+func (s ModelScale) Millimeters() float64 {
+	return s.mm
+}
+
+// lengthScaleRat is LengthScale as an exact rational.
 func lengthScaleRat(m *stepread.Model) (*big.Rat, error) {
 	scale, err := LengthScale(m)
 	if err != nil {
 		return nil, err
 	}
+	return exactScale(scale)
+}
+
+// exactScale is the exact value of a scale LengthScale gives, with an inch exactly 127/5 mm and a foot exactly
+// 1524/5 mm.
+func exactScale(scale float64) (*big.Rat, error) {
 	exact := map[float64]*big.Rat{
 		1e-3: big.NewRat(1, 1000), 1: big.NewRat(1, 1), 10: big.NewRat(10, 1), 100: big.NewRat(100, 1),
 		1000: big.NewRat(1000, 1), 1e4: big.NewRat(10000, 1), 1e5: big.NewRat(100000, 1), 1e6: big.NewRat(1000000, 1),
