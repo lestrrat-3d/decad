@@ -19,6 +19,7 @@ const remeshSmooth = 0.5
 // of it, flip edges to bring every vertex's valence toward six, and slide each vertex toward its neighbours' centroid
 // along the surface. Every step keeps the surface closed and wound as it was. The vertices do not return to the
 // input surface, so a convex surface shrinks a little in each pass, which the smoothing step's share keeps small.
+// The same input gives the same result: a vertex's triangles are taken in ascending number.
 func Remesh(ctx context.Context, vertices []r3.Vec, triangles [][3]int, edge float64) (CollapseResult, error) {
 	if err := requireClosed(triangles, len(vertices)); err != nil {
 		return CollapseResult{}, err
@@ -68,7 +69,8 @@ func (c *collapser) edges() [][2]int {
 	return c.edgeList
 }
 
-// shared returns the two triangles around the edge ab, and false when there are not exactly two.
+// shared returns the two triangles around the edge ab, the lower number first, and false when there are not exactly
+// two.
 func (c *collapser) shared(a, b int) ([2]int, bool) {
 	var out [2]int
 	n := 0
@@ -80,6 +82,9 @@ func (c *collapser) shared(a, b int) ([2]int, bool) {
 			out[n] = t
 			n++
 		}
+	}
+	if out[0] > out[1] {
+		out[0], out[1] = out[1], out[0]
 	}
 	return out, n == 2
 }
@@ -257,7 +262,13 @@ func (c *collapser) smooth() {
 			centre = centre.Add(c.pos[w])
 		}
 		centre = centre.Scale(1 / float64(len(ids)))
+		// A sum of floats depends on its order, so the triangles are taken by number.
+		around := make([]int, 0, len(c.vtris[v]))
 		for t := range c.vtris[v] {
+			around = append(around, t)
+		}
+		sort.Ints(around)
+		for _, t := range around {
 			tr := c.tris[t]
 			normal = normal.Add(c.pos[tr[1]].Sub(c.pos[tr[0]]).Cross(c.pos[tr[2]].Sub(c.pos[tr[0]])))
 		}
