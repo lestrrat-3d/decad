@@ -1604,8 +1604,8 @@ input error at both entry points. The chord is the caller's, as `SupportBand` is
 and with it which residual admits the body, and a zero chord leaves a curved body `Undecided` rather than
 chording it at a width the caller never stated. The held snapshot is computed once per body and chord
 and cached on the body beside its §9.2 certificate; the cache changes no outcome. A placement at the identity pose
-can reuse the cached identity placement while a sweep or kept proof holds that placement. The entry refers to it weakly, and a reuse
-charges the steps of a new placement. A held mesh moves
+can reuse the cached identity placement while any caller still holds it, a sweep or kept proof among them. The entry refers to it
+weakly, and a reuse charges the steps of a new placement. A held mesh moves
 through the exact float query pose, whose linear part is orthonormal only to rounding, so `δ` at a pose is
 the body's figure times `s = max(1, (1 + g)/2)`, `g` the largest absolute row sum of the basis's exact
 Gram matrix, an upper bound on the pose's stretch. A held vertex is a point of the held mesh and nothing
