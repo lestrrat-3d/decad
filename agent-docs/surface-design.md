@@ -1799,7 +1799,8 @@ The result's faces take the operand faces' provenance. Its producer is the `Stit
 
 **Every other closed set** holding a marked face is `ErrUnsupported`. The refusal follows the orientation, closure
 and vertex-link checks, so their errors keep their place. A moved piece keeps a rounding bound on its corners and
-welds nothing, so moved pieces stay an open sheet.
+welds nothing, so moved pieces stay an open sheet. The same holds for the pieces of a moved rejoin, or of a moved `Loft`:
+their `Stitch` succeeds and returns a sheet with free edges, not a solid.
 
 Neither Boolean gate reads a marked face as an exact polygon.
 
