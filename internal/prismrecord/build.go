@@ -1019,6 +1019,15 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 			},
 			})}
 		}
+		if budget != nil && pp.wallPlaneAsked(face) {
+			if err := budget.SpendWork(ctx, wallPlaneWork*uint64(len(w.Segs))); err != nil {
+				return nil, nil, nil, proofbound.BoundedScalar{}, err
+			}
+			if err := budget.ReserveArray(ctx, 1, uint64(unsafe.Sizeof(topo.TruePlane{}))); err != nil {
+				return nil, nil, nil, proofbound.BoundedScalar{}, err
+			}
+		}
+		pp.StateWallPlane(face, loop.Segments, w.Segs)
 
 		bottomEdge.Faces = append(bottomEdge.Faces, face)
 		topEdge.Faces = append(topEdge.Faces, face)

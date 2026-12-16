@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -139,6 +140,9 @@ func Build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 				l.CoEdges = append(l.CoEdges, coedgeOf(ui))
 			}
 			face.Loops = []*topo.Loop{l}
+		}
+		if !f.Planar() {
+			f.View(bp.Xform).StateWallPlane(face, []sectionrecord.CurveSegment{f.Wall}, []int{0})
 		}
 		faces[fi] = face
 	}

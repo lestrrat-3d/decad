@@ -359,8 +359,16 @@ reads `topo.TruePlane`, carried by `Group.TruePlane` and `topo.Face.TruePlane`.
 A statement for another tag than the face's own says nothing. A `TruePlane` is never changed, so any number of groups and
 faces hold one. `NoTruePlane` is a statement with infinite bounds, and every reader refuses it.
 
-**Producer.** `facetedrecord.SourceTruePlane` writes it when a mesh Boolean copies a retained `Plane` tag from an operand
-face (§3.1). The first row that fits decides.
+**Producer.** `prismrecord.Payload.StateWallPlane` writes Exact on a straight wall with a rounded corner when the wall's tag
+holds the recorded plane exactly (`HoldsWall`): the plane through the images of both ends of the recorded line, along the image of
+the frame's normal, with frame and placement read as exact numbers. Every piece of a wall over several recorded lines must pass. A
+section displacement above 0 states nothing. The prism and stacked builders, the builders that use their walls, and
+`breprecord` call it. A wall at `x = 0.1` whose corners are rounded along the wall and in height keeps its exact plane this way.
+So does a block 8.1 high on the plane `z = 10`, whose upper corners are rounded since `10 + 8.1` is no float: when a slope cuts its
+top off and it joins the block below, its walls merge by their tag alone, and only this statement proves them.
+
+`facetedrecord.SourceTruePlane` writes the rest when a mesh Boolean copies a retained `Plane` tag from an operand face
+(§3.1). The first row that fits decides.
 
 | Operand face | Statement |
 |---|---|
