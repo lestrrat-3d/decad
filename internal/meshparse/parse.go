@@ -70,11 +70,11 @@ type welder struct {
 
 func newWelder() *welder { return &welder{index: make(map[[3]float64]int)} }
 
-// reserve sizes an empty welder for n vertices. It is a hint: the map and the slice grow past it as usual.
-func (w *welder) reserve(n int) {
-	if n > 0 {
-		w.index = make(map[[3]float64]int, n)
-		w.vertices = make([]r3.Vec, 0, n)
+// reserve sizes an empty welder: the map for entries vertices and the slice for capacity. Both are hints.
+func (w *welder) reserve(entries, capacity int) {
+	if capacity > 0 {
+		w.index = make(map[[3]float64]int, entries)
+		w.vertices = make([]r3.Vec, 0, capacity)
 	}
 }
 
