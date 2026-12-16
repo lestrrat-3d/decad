@@ -1290,8 +1290,10 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   It does not remove every slow input, and there is no bound on the slots a
   call visits. One multiplication alone is not enough: an ordinary mesh has
   many edges in equal steps, and some numbers then pile them up.
-  Results, errors, polls and charged steps never depend on the number, because
-  a table has no iteration and no caller charges for the slots a call visits.
+  For the same answers of the context, the results, errors, cancellation checks
+  and charged steps are the same in every run, because a table has no iteration
+  and no caller checks or charges for the slots a call visits. Only the time
+  between two checks can differ, so a deadline can fall at another check.
   The replay tables charge every slot they visit, so they keep a fixed
   hash and the same charge on every run: `replayEdgeTable` and
   `replayHalfedgeOwners` in `internal/facetedtopology`, `replayEdgeTable` in
