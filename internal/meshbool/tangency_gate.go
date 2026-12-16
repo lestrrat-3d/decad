@@ -142,6 +142,8 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 	var separation *proofbound.ReplayBudget
 	// Only small logs keep their backing array across face pairs.
 	logScratch := newGatheredLog(len(bmA.Boxes), len(bmB.Boxes))
+	// Face pairs share vertices, edges and facets, so their depth searches ask about the same points again.
+	var aInB, bInA provenDepths
 	examine := func(ga, gb faceFacets, slack float64, certified bool) error {
 		if certified {
 			return refuseFacetContact(ctx, bmA, bmB, ga.facets, gb.facets, memo)
@@ -183,7 +185,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 		}
 		reuseDepth := depthWitnessFits(broad)
 		if !reuseDepth {
-			deep, err := ProvenDepthExceeds(ctx, bmA, broad.CloseA, bmB, broad.CloseB, broad.Spans, broadSlack)
+			deep, err := provenDepthExceeds(ctx, bmA, broad.CloseA, bmB, broad.CloseB, broad.Spans, broadSlack, &aInB, &bInA)
 			if err != nil {
 				return err
 			}
@@ -217,7 +219,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 		// contacts and can safely supply a witness at the tighter threshold.
 		// Larger sets keep the original two-stage depth search.
 		if reuseDepth {
-			deep, err := ProvenDepthExceeds(ctx, bmA, broad.CloseA, bmB, broad.CloseB, broad.Spans, tightSlack)
+			deep, err := provenDepthExceeds(ctx, bmA, broad.CloseA, bmB, broad.CloseB, broad.Spans, tightSlack, &aInB, &bInA)
 			if err != nil {
 				return err
 			}
@@ -228,7 +230,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 			if err := refuseCoarseNearContacts(bmA, bmB, contacts); err != nil {
 				return err
 			}
-			deep, err := ProvenDepthExceeds(ctx, bmA, contacts.CloseA, bmB, contacts.CloseB, contacts.Spans, tightSlack)
+			deep, err := provenDepthExceeds(ctx, bmA, contacts.CloseA, bmB, contacts.CloseB, contacts.Spans, tightSlack, &aInB, &bInA)
 			if err != nil {
 				return err
 			}

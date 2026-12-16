@@ -30,6 +30,9 @@ type Result struct {
 
 type cell [3]int64
 
+// pollEvery is how many vertices or triangles pass between two context checks.
+const pollEvery = 65536
+
 // Reduce snaps the vertices of each cubic cell of side cellSize, cells aligned
 // to the origin, to one vertex at their mean, and rebuilds the triangles over
 // those. A triangle whose corners fall in fewer than three cells, or that
@@ -38,14 +41,30 @@ type cell [3]int64
 // their cells' first vertices, so the result is deterministic. cellSize is
 // positive and finite.
 func Reduce(ctx context.Context, vertices []r3.Vec, triangles [][3]int, cellSize float64) (Result, error) {
+	c, err := cluster(ctx, vertices, cellSize)
+	if err != nil {
+		return Result{}, err
+	}
+	return c.rebuild(ctx, triangles, math.MaxInt)
+}
+
+// clusters is the vertex half of a reduction: the cell of each input vertex, the
+// vertex each cell becomes and the greatest distance a vertex moves to it.
+type clusters struct {
+	cellOf  []int
+	means   []r3.Vec
+	maxMove float64
+}
+
+func cluster(ctx context.Context, vertices []r3.Vec, cellSize float64) (clusters, error) {
 	cellOf := make([]int, len(vertices))
 	ids := map[cell]int{}
 	var sums []r3.Vec
 	var counts []int
 	for i, v := range vertices {
-		if i%65536 == 0 {
+		if i%pollEvery == 0 {
 			if err := ctx.Err(); err != nil {
-				return Result{}, err
+				return clusters{}, err
 			}
 		}
 		c := cell{int64(math.Floor(v.X / cellSize)), int64(math.Floor(v.Y / cellSize)), int64(math.Floor(v.Z / cellSize))}
@@ -68,13 +87,20 @@ func Reduce(ctx context.Context, vertices []r3.Vec, triangles [][3]int, cellSize
 	for i, v := range vertices {
 		maxMove = math.Max(maxMove, v.Sub(means[cellOf[i]]).Len())
 	}
+	return clusters{cellOf: cellOf, means: means, maxMove: maxMove}, nil
+}
 
+// rebuild is the triangle half of a reduction. One that keeps most triangles or
+// more is left unfinished, with Covered false and no vertices: the caller has a
+// reduction at least as small.
+func (c clusters) rebuild(ctx context.Context, triangles [][3]int, most int) (Result, error) {
+	cellOf, means := c.cellOf, c.means
 	seen := map[[3]int]bool{}
 	var kept [][3]int
 	var collapsed [][3]int
 	dropped := 0
 	for i, t := range triangles {
-		if i%65536 == 0 {
+		if i%pollEvery == 0 {
 			if err := ctx.Err(); err != nil {
 				return Result{}, err
 			}
@@ -94,36 +120,10 @@ func Reduce(ctx context.Context, vertices []r3.Vec, triangles [][3]int, cellSize
 		kept = append(kept, [3]int{a, b, c})
 	}
 
-	// A collapsed triangle's image is a segment or a point, and the surface is still covered where
-	// that segment is an edge of a kept triangle, or the point one of its corners.
-	edges := map[[2]int]bool{}
-	corners := map[int]bool{}
-	for _, t := range kept {
-		for k := range 3 {
-			x, y := t[k], t[(k+1)%3]
-			if x > y {
-				x, y = y, x
-			}
-			edges[[2]int{x, y}] = true
-			corners[x] = true
-		}
+	if len(kept) >= most {
+		return Result{Triangles: kept, MaxMove: c.maxMove}, nil
 	}
-	covered := true
-	for _, t := range collapsed {
-		switch {
-		case t[0] == t[1] && t[1] == t[2]:
-			covered = covered && corners[t[0]]
-		default:
-			x, y := t[0], t[1]
-			if x == y {
-				y = t[2]
-			}
-			if x > y {
-				x, y = y, x
-			}
-			covered = covered && edges[[2]int{x, y}]
-		}
-	}
+	covered := covers(kept, collapsed, len(means))
 	// Renumber the cells in the order the kept triangles first use them.
 	index := make([]int, len(means))
 	for i := range index {
@@ -139,8 +139,60 @@ func Reduce(ctx context.Context, vertices []r3.Vec, triangles [][3]int, cellSize
 			kept[i][k] = index[c]
 		}
 	}
-	return Result{Vertices: out, Triangles: kept, MergedVertices: len(vertices) - len(means),
-		DroppedTriangles: dropped, MaxMove: maxMove, Covered: covered}, nil
+	return Result{Vertices: out, Triangles: kept, MergedVertices: len(cellOf) - len(means),
+		DroppedTriangles: dropped, MaxMove: c.maxMove, Covered: covered}, nil
+}
+
+// covers reports whether every collapsed triangle, as the segment or point it
+// became, lies on an edge or a corner of a kept one. Both list cells.
+func covers(kept, collapsed [][3]int, cells int) bool {
+	if len(collapsed) == 0 {
+		return true
+	}
+	// Only the edges the collapsed segments need are looked for: false until a
+	// kept triangle has the edge.
+	edges := map[[2]int]bool{}
+	for _, t := range collapsed {
+		if t[0] != t[1] || t[1] != t[2] {
+			edges[segment(t)] = false
+		}
+	}
+	corners := make([]bool, cells)
+	for _, t := range kept {
+		for k := range 3 {
+			x, y := t[k], t[(k+1)%3]
+			if x > y {
+				x, y = y, x
+			}
+			if _, ok := edges[[2]int{x, y}]; ok {
+				edges[[2]int{x, y}] = true
+			}
+			corners[x], corners[y] = true, true
+		}
+	}
+	for _, t := range collapsed {
+		if t[0] == t[1] && t[1] == t[2] {
+			if !corners[t[0]] {
+				return false
+			}
+		} else if !edges[segment(t)] {
+			return false
+		}
+	}
+	return true
+}
+
+// segment is the edge a triangle with two distinct cells collapsed to, smaller
+// cell first.
+func segment(t [3]int) [2]int {
+	x, y := t[0], t[1]
+	if x == y {
+		y = t[2]
+	}
+	if x > y {
+		x, y = y, x
+	}
+	return [2]int{x, y}
 }
 
 // SurfaceBound returns an upper bound, in millimetres, on how far a reduction that moved its
@@ -155,33 +207,59 @@ func SurfaceBound(r Result, vertices []r3.Vec) (float64, bool) {
 	if !r.Covered || len(r.Triangles) == 0 {
 		return 0, false
 	}
+	return raised(r.MaxMove, largestUlp(vertices)), true
+}
+
+// largestUlp is the spacing of floats at the largest coordinate.
+func largestUlp(vertices []r3.Vec) float64 {
 	largest := 0.0
 	for _, v := range vertices {
 		largest = math.Max(largest, math.Max(math.Abs(v.X), math.Max(math.Abs(v.Y), math.Abs(v.Z))))
 	}
-	ulp := math.Nextafter(largest, math.Inf(1)) - largest
-	return r.MaxMove*(1+1e-12) + 8*ulp, true
+	return math.Nextafter(largest, math.Inf(1)) - largest
+}
+
+// raised is maxMove above the rounding of the distances it was measured with.
+func raised(maxMove, ulp float64) float64 {
+	return maxMove*(1+1e-12) + 8*ulp
 }
 
 // ReduceWithin reduces the mesh by the coarsest cell it can prove stays within distance of the
-// input surface (SurfaceBound): it tries the cell 0.9·distance/√3, whose every vertex moves less than
-// distance, then coarser cells in steps of 1.25, and keeps the proven reduction with the fewest
-// triangles. ok is false when no cell can be proven, and the bound of the kept reduction is
-// returned with it.
+// input surface (SurfaceBound): it tries the cell 0.9·distance/√3, whose diagonal is 0.9·distance, then
+// coarser cells in steps of 1.25, and keeps the proven reduction with the fewest triangles. The measured
+// greatest move, not the cell, decides whether a round is used. ok is false when no cell can be proven, and the bound of the kept reduction is
+// returned with it. The caller must not change vertices or triangles during the call, from ctx included.
 func ReduceWithin(ctx context.Context, vertices []r3.Vec, triangles [][3]int, distance float64) (Result, float64, bool, error) {
 	var best Result
 	bestBound := 0.0
 	found := false
+	most := math.MaxInt
+	ulp := largestUlp(vertices)
 	size := 0.9 * distance / math.Sqrt(3)
 	for range 25 {
-		r, err := Reduce(ctx, vertices, triangles, size)
+		c, err := cluster(ctx, vertices, size)
 		if err != nil {
 			return Result{}, 0, false, err
 		}
-		if bound, ok := SurfaceBound(r, vertices); ok && bound <= distance && (!found || len(r.Triangles) < len(best.Triangles)) {
-			best, bestBound, found = r, bound, true
-		}
 		size *= 1.25
+		// The bound is known before the triangles are read. A round that fails
+		// it asks the context as often as reading them would.
+		bound := raised(c.maxMove, ulp)
+		if !(bound <= distance) {
+			for i := 0; i < len(triangles); i += pollEvery {
+				if err := ctx.Err(); err != nil {
+					return Result{}, 0, false, err
+				}
+			}
+			continue
+		}
+		r, err := c.rebuild(ctx, triangles, most)
+		if err != nil {
+			return Result{}, 0, false, err
+		}
+		if r.Covered && len(r.Triangles) > 0 && len(r.Triangles) < most {
+			best, bestBound, found, most = r, bound, true, len(r.Triangles)
+		}
 	}
 	return best, bestBound, found, nil
 }

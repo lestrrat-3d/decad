@@ -3,7 +3,7 @@ package meshreduce
 import (
 	"context"
 	"math"
-	"sort"
+	"slices"
 
 	"github.com/lestrrat-3d/r3"
 )
@@ -19,6 +19,7 @@ const remeshSmooth = 0.5
 // of it, flip edges to bring every vertex's valence toward six, and slide each vertex toward its neighbours' centroid
 // along the surface. Every step keeps the surface closed and wound as it was. The vertices do not return to the
 // input surface, so a convex surface shrinks a little in each pass, which the smoothing step's share keeps small.
+// The same input gives the same result: a vertex's triangles are taken in ascending number.
 func Remesh(ctx context.Context, vertices []r3.Vec, triangles [][3]int, edge float64) (CollapseResult, error) {
 	if err := requireClosed(triangles, len(vertices)); err != nil {
 		return CollapseResult{}, err
@@ -39,41 +40,30 @@ func Remesh(ctx context.Context, vertices []r3.Vec, triangles [][3]int, edge flo
 // edges rebuilds the live-edge snapshot, each edge once as (low, high), in order. Its slice stays valid only until the
 // next call; each pass must finish ranging it before collecting edges again.
 func (c *collapser) edges() [][2]int {
-	if c.edgeSet == nil {
-		c.edgeSet = make(map[[2]int]struct{})
-	}
-	clear(c.edgeSet)
-	for ti, t := range c.tris {
-		if !c.alive[ti] {
-			continue
-		}
-		for i := range t {
-			a, b := t[i], t[(i+1)%3]
-			if a > b {
-				a, b = b, a
-			}
-			c.edgeSet[[2]int{a, b}] = struct{}{}
-		}
-	}
 	c.edgeList = c.edgeList[:0]
-	for e := range c.edgeSet {
-		c.edgeList = append(c.edgeList, e)
-	}
-	sort.Slice(c.edgeList, func(i, j int) bool {
-		if c.edgeList[i][0] != c.edgeList[j][0] {
-			return c.edgeList[i][0] < c.edgeList[j][0]
+	for a := range c.vtris {
+		c.nearA = c.around(a, c.nearA)
+		for _, b := range c.nearA {
+			if b > a {
+				c.edgeList = append(c.edgeList, [2]int{a, b})
+			}
 		}
-		return c.edgeList[i][1] < c.edgeList[j][1]
-	})
+	}
 	return c.edgeList
 }
 
-// shared returns the two triangles around the edge ab, and false when there are not exactly two.
+// shared returns the two triangles around the edge ab, the lower number first, and false when there are not exactly
+// two.
 func (c *collapser) shared(a, b int) ([2]int, bool) {
 	var out [2]int
 	n := 0
-	for t := range c.vtris[a] {
-		if _, ok := c.vtris[b][t]; ok {
+	// The shorter list is walked, so a vertex with many triangles costs little.
+	x, y := c.vtris[a], c.vtris[b]
+	if len(y) < len(x) {
+		x, y = y, x
+	}
+	for _, t := range x {
+		if _, ok := slices.BinarySearch(y, t); ok {
 			if n == 2 {
 				return out, false
 			}
@@ -101,7 +91,7 @@ func (c *collapser) splitLong(limit float64) {
 func (c *collapser) split(a, b int, tris [2]int) {
 	m := len(c.pos)
 	c.pos = append(c.pos, c.pos[a].Add(c.pos[b]).Scale(0.5))
-	c.vtris = append(c.vtris, map[int]struct{}{})
+	c.vtris = append(c.vtris, make([]int, 0, 6))
 	c.into = append(c.into, m)
 	c.stamp = append(c.stamp, 0)
 	for _, t := range tris {
@@ -115,13 +105,13 @@ func (c *collapser) split(a, b int, tris [2]int) {
 			}
 		}
 		c.tris[t] = kept
-		delete(c.vtris[b], t)
-		c.vtris[m][t] = struct{}{}
+		c.vtris[b] = remove(c.vtris[b], t)
+		c.vtris[m] = insert(c.vtris[m], t)
 		id := len(c.tris)
 		c.tris = append(c.tris, added)
 		c.alive = append(c.alive, true)
 		for _, w := range added {
-			c.vtris[w][id] = struct{}{}
+			c.vtris[w] = append(c.vtris[w], id) // id is the highest number yet
 		}
 		c.live++
 	}
@@ -146,9 +136,11 @@ func (c *collapser) collapseShort(floor, ceil float64) {
 
 // reaches reports whether placing v's partner at p would leave an edge from p to a neighbour of v longer than limit.
 func (c *collapser) reaches(v, other int, p r3.Vec, limit float64) bool {
-	for w := range c.neighbours(v) {
-		if w != other && c.pos[w].Sub(p).Len() > limit {
-			return true
+	for _, t := range c.vtris[v] {
+		for _, w := range c.tris[t] {
+			if w != v && w != other && c.pos[w].Sub(p).Len() > limit {
+				return true
+			}
 		}
 	}
 	return false
@@ -185,8 +177,10 @@ func (c *collapser) flip(a, b int, tris [2]int) {
 	if !c.runs(t1, a, b) || !c.runs(t2, b, a) {
 		return
 	}
-	if _, joined := c.neighbours(o1)[o2]; joined {
-		return
+	for _, t := range c.vtris[o1] {
+		if tr := c.tris[t]; tr[0] == o2 || tr[1] == o2 || tr[2] == o2 {
+			return
+		}
 	}
 	dev := func(v, delta int) int {
 		d := len(c.vtris[v]) + delta - 6
@@ -202,10 +196,10 @@ func (c *collapser) flip(a, b int, tris [2]int) {
 		return
 	}
 	c.tris[t1], c.tris[t2] = n1, n2
-	delete(c.vtris[a], t2)
-	delete(c.vtris[b], t1)
-	c.vtris[o1][t2] = struct{}{}
-	c.vtris[o2][t1] = struct{}{}
+	c.vtris[a] = remove(c.vtris[a], t2)
+	c.vtris[b] = remove(c.vtris[b], t1)
+	c.vtris[o1] = insert(c.vtris[o1], t2)
+	c.vtris[o2] = insert(c.vtris[o2], t1)
 }
 
 // opposite returns the corner of triangle t that is neither a nor b.
@@ -247,17 +241,13 @@ func (c *collapser) smooth() {
 			continue
 		}
 		var normal, centre r3.Vec
-		near := c.neighbours(v)
-		ids := make([]int, 0, len(near))
-		for w := range near {
-			ids = append(ids, w)
-		}
-		sort.Ints(ids)
-		for _, w := range ids {
+		c.nearA = c.around(v, c.nearA)
+		for _, w := range c.nearA {
 			centre = centre.Add(c.pos[w])
 		}
-		centre = centre.Scale(1 / float64(len(ids)))
-		for t := range c.vtris[v] {
+		centre = centre.Scale(1 / float64(len(c.nearA)))
+		// A sum of floats depends on its order, so the triangles are taken by number.
+		for _, t := range c.vtris[v] {
 			tr := c.tris[t]
 			normal = normal.Add(c.pos[tr[1]].Sub(c.pos[tr[0]]).Cross(c.pos[tr[2]].Sub(c.pos[tr[0]])))
 		}
@@ -269,7 +259,7 @@ func (c *collapser) smooth() {
 		move = move.Sub(normal.Scale(move.Dot(normal))).Scale(remeshSmooth)
 		target := c.pos[v].Add(move)
 		fine := true
-		for t := range c.vtris[v] {
+		for _, t := range c.vtris[v] {
 			fine = fine && c.keepsShape(t, v, target)
 		}
 		if fine && !math.IsNaN(target.X+target.Y+target.Z) {
