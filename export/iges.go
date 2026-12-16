@@ -222,30 +222,30 @@ func assembleIGES(ctx context.Context, vertices []r3.Vec, triangles [][3]int, co
 // of 1 in millimetres, a resolution of a micron and IGES 5.3.
 const igesGlobal = "1H,,1H;,5Hdecad,8Hbody.igs,5Hdecad,3H1.0,32,38,6,308,15,5Hdecad,1.0,2,2HMM,1,0.01,,1.0E-06,,,,11,0,;"
 
+// The data columns of a global and of a parameter data record, and the bytes of a record with its newline.
+const (
+	igesGlobalColumns    = 72
+	igesParameterColumns = 64
+	igesRecordBytes      = 81
+)
+
 // encode writes the file's five sections: the start, global and directory entry and parameter data records of 80
 // columns, and the terminate record.
 func (f *igesFile) encode() []byte {
-	var out bytes.Buffer
-	record := func(text string, section byte, seq int) {
-		fmt.Fprintf(&out, "%-72s%c%7d\n", text, section, seq)
+	global := wrapFields(igesGlobal, igesGlobalColumns)
+	// The directory names each entity's first parameter record and how many it has, so they are counted first.
+	// Entity i's records are starts[i] up to starts[i+1].
+	starts := make([]int, len(f.entities)+1)
+	starts[0] = 1
+	for i := range f.entities {
+		starts[i+1] = starts[i] + f.entities[i].records()
 	}
-	record("decad IGES export: the planar faces of a verified tessellation", 'S', 1)
-	global := wrapFields(igesGlobal, 72)
+	parameters := starts[len(f.entities)] - 1
+	// A number over its field's width widens its record, so the size is a hint.
+	out := make([]byte, 0, igesRecordBytes*(2+len(global)+2*len(f.entities)+parameters))
+	out = appendIGESRecord(out, "decad IGES export: the planar faces of a verified tessellation", 'S', 1)
 	for i, line := range global {
-		record(line, 'G', i+1)
-	}
-	// Parameter data first, to learn each entity's records.
-	type placed struct {
-		start int
-		lines []string
-	}
-	pieces := make([]placed, len(f.entities))
-	next := 1
-	for i, e := range f.entities {
-		fields := append([]string{igesInt(e.typ)}, e.params...)
-		lines := wrapFields(strings.Join(fields, ",")+";", 64)
-		pieces[i] = placed{start: next, lines: lines}
-		next += len(lines)
+		out = appendIGESRecord(out, line, 'G', i+1)
 	}
 	for i, e := range f.entities {
 		status := "00000000"
@@ -253,16 +253,92 @@ func (f *igesFile) encode() []byte {
 			status = "00010000"
 		}
 		seq := 2*i + 1
-		fmt.Fprintf(&out, "%8d%8d%8d%8d%8d%8d%8d%8d%s%c%7d\n", e.typ, pieces[i].start, 0, 0, 0, 0, 0, 0, status, 'D', seq)
-		fmt.Fprintf(&out, "%8d%8d%8d%8d%8d%8s%8s%8s%8s%c%7d\n", e.typ, 0, 0, len(pieces[i].lines), e.form, "", "", "", "", 'D', seq+1)
+		for _, n := range [...]int{e.typ, starts[i], 0, 0, 0, 0, 0, 0} {
+			out = appendIGESInt(out, n, 8)
+		}
+		out = append(append(out, status...), 'D')
+		out = append(appendIGESInt(out, seq, 7), '\n')
+		for _, n := range [...]int{e.typ, 0, 0, starts[i+1] - starts[i], e.form} {
+			out = appendIGESInt(out, n, 8)
+		}
+		out = append(appendSpaces(out, 4*8), 'D') // the reserved fields, the label and the subscript are blank
+		out = append(appendIGESInt(out, seq+1, 7), '\n')
 	}
-	for i, p := range pieces {
-		for k, line := range p.lines {
-			fmt.Fprintf(&out, "%-64s%8d%c%7d\n", line, 2*i+1, 'P', p.start+k)
+	var text []byte // one entity's parameter text, reused
+	for i, e := range f.entities {
+		text = strconv.AppendInt(text[:0], int64(e.typ), 10)
+		for _, param := range e.params {
+			text = append(append(text, ','), param...)
+		}
+		text = append(text, ';')
+		rest, seq := text, starts[i]
+		for {
+			line := rest
+			if len(rest) > igesParameterColumns {
+				cut := bytes.LastIndexAny(rest[:igesParameterColumns], ",;")
+				if cut < 0 {
+					cut = igesParameterColumns - 1 // a parameter longer than a line, which no entity here has
+				}
+				line = rest[:cut+1]
+			}
+			out = appendSpaces(append(out, line...), igesParameterColumns-len(line))
+			out = append(appendIGESInt(out, 2*i+1, 8), 'P')
+			out = append(appendIGESInt(out, seq, 7), '\n')
+			rest, seq = rest[len(line):], seq+1
+			if len(rest) == 0 {
+				break
+			}
 		}
 	}
-	fmt.Fprintf(&out, "S%7dG%7dD%7dP%7d%sT%7d\n", 1, len(global), 2*len(f.entities), next-1, strings.Repeat(" ", 40), 1)
-	return out.Bytes()
+	out = appendIGESInt(append(out, 'S'), 1, 7)
+	out = appendIGESInt(append(out, 'G'), len(global), 7)
+	out = appendIGESInt(append(out, 'D'), 2*len(f.entities), 7)
+	out = appendIGESInt(append(out, 'P'), parameters, 7)
+	out = append(appendSpaces(out, 40), 'T')
+	return append(appendIGESInt(out, 1, 7), '\n')
+}
+
+// records is the number of parameter data records encode cuts the entity into, from the lengths of its fields alone:
+// each field and the delimiter after it fill a record as far as they fit.
+func (e *igesEntity) records() int {
+	var digits [20]byte
+	n, used := 1, 0
+	add := func(width int) {
+		for used+width > igesParameterColumns {
+			if used > 0 {
+				n, used = n+1, 0
+				continue
+			}
+			n, width = n+1, width-igesParameterColumns
+		}
+		used += width
+	}
+	add(len(strconv.AppendInt(digits[:0], int64(e.typ), 10)) + 1)
+	for _, param := range e.params {
+		add(len(param) + 1)
+	}
+	return n
+}
+
+// appendIGESRecord appends a start or global record: the text in 72 columns, the section letter and the sequence number.
+func appendIGESRecord(dst []byte, text string, section byte, seq int) []byte {
+	dst = appendSpaces(append(dst, text...), igesGlobalColumns-len(text))
+	return append(appendIGESInt(append(dst, section), seq, 7), '\n')
+}
+
+// appendIGESInt appends n right aligned in width columns. A longer number takes the columns it needs.
+func appendIGESInt(dst []byte, n, width int) []byte {
+	var digits [20]byte
+	text := strconv.AppendInt(digits[:0], int64(n), 10)
+	return append(appendSpaces(dst, width-len(text)), text...)
+}
+
+// appendSpaces appends n spaces, none when n is not positive.
+func appendSpaces(dst []byte, n int) []byte {
+	for range n {
+		dst = append(dst, ' ')
+	}
+	return dst
 }
 
 // wrapFields cuts a comma and semicolon delimited record into lines of at most width columns, each ending after a
