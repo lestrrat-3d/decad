@@ -160,6 +160,8 @@ func (s Screen) DepthBufferAt(ctx context.Context, tris [][3]int, at *PixelSet) 
 // must stay so, down to the order of the terms: arm64 rounds a product and the
 // sum it goes into once, and the compiler chooses which product from the
 // expression.
+//
+//nolint:dupl // Kept apart from markWide so that narrow triangles keep their short loop.
 func fillMarked(depths []float64, at *PixelSet, a, b, c screenVertex) {
 	area := (b.x-a.x)*(c.y-a.y) - (b.y-a.y)*(c.x-a.x)
 	if area == 0 {
@@ -206,6 +208,8 @@ func fillMarked(depths []float64, at *PixelSet, a, b, c screenVertex) {
 
 // markWide is the loop of fillMarked over the box x0 to x1 and y0 to y1 of a
 // triangle wide enough for a [rowCut], as fillWide is that of fillTriangle.
+//
+//nolint:dupl // Kept apart from fillMarked so that narrow triangles keep their short loop.
 func markWide(depths []float64, at *PixelSet, a, b, c screenVertex, area float64, x0, x1, y0, y1 int) {
 	cut := newRowCut(a, b, c, area, x0, x1, y0, y1)
 	for y := y0; y <= y1; y++ {

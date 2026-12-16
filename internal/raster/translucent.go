@@ -94,6 +94,8 @@ func RenderTranslucent(ctx context.Context, verts []r3.Vec, tris [][3]int, tints
 
 // blendTriangle mixes fill into every pixel whose centre lies in the triangle and that is nearer than the opaque
 // surface drawn there: alpha of the fill and the rest of what is already in the pixel.
+//
+//nolint:dupl // Kept apart from blendWide so that narrow triangles keep their short loop.
 func blendTriangle(img *image.RGBA, depths []float64, width int, a, b, c screenVertex, fill color.RGBA, alpha float64) {
 	area := (b.x-a.x)*(c.y-a.y) - (b.y-a.y)*(c.x-a.x)
 	if area == 0 {
@@ -144,6 +146,8 @@ func blendTriangle(img *image.RGBA, depths []float64, width int, a, b, c screenV
 
 // blendWide is the loop of blendTriangle over the box x0 to x1 and y0 to y1 of a triangle wide enough for a [rowCut],
 // as fillWide is that of fillTriangle. ownA, ownB and ownC say whether the edges opposite to a, b and c are its own.
+//
+//nolint:dupl // Kept apart from blendTriangle so that narrow triangles keep their short loop.
 func blendWide(img *image.RGBA, depths []float64, width int, a, b, c screenVertex, area float64, fill color.RGBA, alpha float64,
 	ownA, ownB, ownC bool, x0, x1, y0, y1 int) {
 	mix := func(over, under uint8) uint8 {

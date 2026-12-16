@@ -437,6 +437,8 @@ func drawScreen(ctx context.Context, verts []r3.Vec, screen []screenVertex, tris
 
 // fillTriangle records every pixel whose centre lies in the triangle and that
 // is nearer than what is drawn there, colouring img when it is not nil.
+//
+//nolint:dupl // Kept apart from fillWide so that narrow triangles keep their short loop.
 func fillTriangle(img *image.RGBA, depths []float64, ids []int32, id int32, width int, a, b, c screenVertex, fill color.RGBA) {
 	area := (b.x-a.x)*(c.y-a.y) - (b.y-a.y)*(c.x-a.x)
 	if area == 0 {
@@ -485,6 +487,8 @@ func fillTriangle(img *image.RGBA, depths []float64, ids []int32, id int32, widt
 // triangle wide enough for a [rowCut]. The pixel test is written twice, so that
 // the many narrow triangles of a fine mesh do not pay for the cut. The two must
 // stay the same, down to the order of the terms, as fillMarked says.
+//
+//nolint:dupl // Kept apart from fillTriangle so that narrow triangles keep their short loop.
 func fillWide(img *image.RGBA, depths []float64, ids []int32, id int32, width int, a, b, c screenVertex, area float64, fill color.RGBA, x0, x1, y0, y1 int) {
 	cut := newRowCut(a, b, c, area, x0, x1, y0, y1)
 	for y := y0; y <= y1; y++ {
