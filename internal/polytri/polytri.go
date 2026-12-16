@@ -30,10 +30,10 @@ type Point [2]float64
 // the holes' is refused. Before that, rings that are exactly well formed are cut
 // once more with exact signs, within limits on size and work, and that answer is
 // given when it covers no more than the limit allows. The second cutting polls
-// ctx and returns its error unchanged; nothing else here looks at ctx. This is not a complete test for a boundary that
-// crosses or touches itself: it finds only one that leaves a clockwise last
-// triangle above that limit. A contour that goes round twice, among others, is
-// still accepted.
+// ctx and returns its error unchanged; nothing else here looks at ctx. This is
+// not a complete test for a boundary that crosses or touches itself: it finds
+// only one that leaves a clockwise last triangle above that limit. A contour that
+// goes round twice, among others, is still accepted.
 func Triangulate(ctx context.Context, outer []Point, holes [][]Point) (points []Point, tris [][3]int, err error) {
 	for _, ring := range append([][]Point{outer}, holes...) {
 		if len(ring) < 3 {
