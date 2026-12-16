@@ -94,15 +94,15 @@ func GapHighUp(a, b Box) float64 {
 }
 
 // GapLowDown is GapLow for two boxes with bounds ba and bb, every step rounded
-// down; a step that is exact keeps its value. It is 0 where a separation does
-// not fit a float.
+// down; a step that is exact keeps its value. It is 0 where computing a
+// separation overflows a float.
 func GapLowDown(a, b Box, ba, bb float64) float64 {
 	apart := func(x, y float64) float64 { return -addUp(y, -x) } // x - y, rounded down
 	sep := math.Max(
 		math.Max(apart(a.Min.X, b.Max.X), apart(b.Min.X, a.Max.X)),
 		math.Max(math.Max(apart(a.Min.Y, b.Max.Y), apart(b.Min.Y, a.Max.Y)),
 			math.Max(apart(a.Min.Z, b.Max.Z), apart(b.Min.Z, a.Max.Z))))
-	// A difference past the float range leaves no rounding to read, so it proves nothing.
+	// A difference that overflows leaves no rounding to read, so it proves nothing.
 	if math.IsInf(sep, 1) {
 		return 0
 	}

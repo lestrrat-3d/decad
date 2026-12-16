@@ -100,7 +100,7 @@ type JointResult struct {
 	AxisFrom AxisSource         // faces, declared or none
 	Measured *decad.Measurement // PinInBore: R − r; PinInSlot: width − 2r; FaceContact: the planes' distance
 	Engaged  *decad.Measurement // PinInBore, PinInSlot: axial overlap of the matched faces
-	Gap      *decad.Measurement // Contact, Keepout: the interval the box gap and any witness prove; nil if it does not fit a float
+	Gap      *decad.Measurement // Contact, Keepout: the interval the box gap and any witness prove; nil if computing it overflows a float
 	Witness  *r3.Vec            // a point the contact or face overlap claim was read at
 	FacesA   []*decad.Face      // the faces of A the rule read
 	FacesB   []*decad.Face
