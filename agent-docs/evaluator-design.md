@@ -1711,6 +1711,9 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     shared corners or a certain float sign decide the rest in about the time
     a memo lookup takes.
     The search for a vertex's next position stores every pair it decides.
+    The check of a moved operand (`meshbool.HasHeldFold`) stops at its first
+    fold, so every pair of a facet it has finished is embedded. It skips such
+    a pair after counting its step and keeps no pair memo.
   - **Move a failing vertex within its float box.** Each movable vertex of a
     failing pair — one that stands for exactly one exact vertex — may take
     another corner of its exact point's float box: per coordinate the float at
