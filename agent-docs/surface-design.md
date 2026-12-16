@@ -1783,11 +1783,17 @@ evaluator.
 ### 6.6 Faces whose denoted surface may differ
 
 A wall triangle of a curved `Loft` or of a twisted `Sweep`, and each cap of a `Loft` with such a wall, denotes a
-surface that may differ from the polygon it holds, whatever departure is stored. So does every wall and band of a cap
-`Chamfer` of a `Loft` with such a wall: the chamfer keeps only the held corners, and a gentle curve's held rim can be
-exactly a straight one. The build that makes the face marks it, and every face copy
-keeps the mark. Only that build bounds the difference, so welding never closes a set
-holding a marked face.
+surface that may differ from the polygon it holds, whatever departure is stored. The build that makes the face marks it,
+and every face copy keeps the mark. Only that build bounds the difference, so welding never closes a set holding a
+marked face.
+
+A cap `Chamfer` of a `Loft` with a curved side is a different case. The chamfer denotes the offset of the held polygon,
+and states the source's bow as an allowance against that `Loft` (`loft-design.md` §18). `Stitch` of its flat pieces
+would drop that allowance, so the chamfer marks its walls and bands, and no welded set holding them closes. This is a
+restriction on `Stitch`, not a statement about what those faces denote. The two caps stay unmarked, as the flat polygons
+they are: every closing of the chamfer's own pieces holds walls or bands. The mark follows the source's marked walls, not
+every positive allowance: a line-to-line wall whose chord does not leave its curve carries none, whatever its stations
+carry.
 
 **The full set.** `Stitch` returns the source `Loft` built again at its own placement, as `Copy` builds it, when:
 
@@ -1796,8 +1802,9 @@ holding a marked face.
 - the weld plan merges no corner, its vertex classes are the source's vertices one to one, and its welded edge groups
   are the two copies of each edge the source shares between two faces.
 
-The rebuilt faces must then agree with the source's: role, walk, both ends of every edge bit for bit, and edges and
-corner nodes shared the same way.
+The `Loft` must then build again, with faces that agree with the source's: role, walk, both ends of every edge bit for
+bit, and edges and corner nodes shared the same way. A build that fails returns its own error, and faces that do not
+agree are `ErrUnsupported`.
 
 The result's faces take the operand faces' provenance. Its producer is the `Stitch`, so a route that needs the
 `Loft`'s own producer declines it. `Stitch` publishes no face successor map.

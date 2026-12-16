@@ -51,13 +51,13 @@ import (
 // call leaves the document and every operand unchanged. The bodies are copied at
 // the call, and a nil ctx given to Do is [ErrDegenerate].
 //
-// A wall or cap of a curved [Loft], a wall of a twisted [Sweep], and a wall or
-// band of a cap [Chamfer] of a curved Loft stand for a surface their flat polygon
-// does not state. A Stitch holding every face of one Loft, each an unmoved
-// [Unstitch] piece or a [Copy] of one, returns that Loft built again, with its own
-// readings, when no corner is merged and the weld gives the Loft's own edges and
-// corners. Any other set holding such a face that would close is [ErrUnsupported]
-// (agent-docs/surface-design.md §6.6).
+// A wall or cap of a curved [Loft] and a wall of a twisted [Sweep] stand for a surface their flat polygon does not
+// state. A cap [Chamfer] of a curved Loft denotes the offset of the held polygon and states the Loft's bow as an
+// allowance; Stitch does not drop that allowance, so it holds the chamfer's walls and bands to the same rule, while its
+// flat caps are free of it. A Stitch holding every face of one Loft, each an unmoved [Unstitch] piece or a [Copy] of
+// one, returns that Loft built again, with its own readings, when no corner is merged, the weld gives the Loft's own
+// edges and corners, and the Loft builds again with faces that agree. Any other set holding such a face that would
+// close is [ErrUnsupported] (agent-docs/surface-design.md §6.6).
 func Stitch(bodies ...*Body) *StitchCommand {
 	return &StitchCommand{bodies: slices.Clone(bodies)}
 }

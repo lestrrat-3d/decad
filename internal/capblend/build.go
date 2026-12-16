@@ -321,7 +321,8 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 		}
 		setPlaneRim(capFace, rb)
 	}
-	// The faces built so far are the walls and bands. Over a Loft whose side faces stand for a curve they do too.
+	// The faces built so far are the walls and bands. Over a chorded Loft they are marked so that Stitch does not drop
+	// the source's allowance (agent-docs/surface-design.md §6.6).
 	if cbp.LoftSource != nil && cbp.LoftSource.Chorded {
 		budget := proofbound.NewWorkBudget(ctx)
 		for _, face := range faces {
