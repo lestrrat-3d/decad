@@ -1,6 +1,10 @@
 package planar
 
-import "github.com/lestrrat-3d/decad/internal/proof"
+import (
+	"weak"
+
+	"github.com/lestrrat-3d/decad/internal/proof"
+)
 
 // This file splits a planar snapshot's audit and derived data into the half
 // that reads only its triangle indices and the half that reads its vertex
@@ -122,6 +126,34 @@ type planarPose struct {
 	normal         []proof.DyV3
 	triLo, triHi   [][3]proof.Dyadic
 	edgeLo, edgeHi [][3]proof.Dyadic
+}
+
+// HeldPose refers to the pose data CheckPlanarPose attached to a solid, its
+// vertices included, without keeping it alive: it lasts exactly as long as some
+// copy of the solid does.
+type HeldPose struct {
+	pose weak.Pointer[planarPose]
+}
+
+// HoldPose refers to s's pose data. ok is false when s carries none that was
+// built over topo and serves it.
+func HoldPose(s *PlanarSolid, topo *PlanarTopology) (HeldPose, bool) {
+	d := s.pose
+	if d == nil || d.topo != topo || !d.serves(s) {
+		return HeldPose{}, false
+	}
+	return HeldPose{pose: weak.Make(d)}, true
+}
+
+// Solid puts the audited solid back together over tris and faces, which the
+// held pose data does not replace. ok is false once the data has been
+// collected, or when tris is not the slice it was read off.
+func (h HeldPose) Solid(tris [][3]int, faces []int) (PlanarSolid, bool) {
+	d := h.pose.Value()
+	if d == nil || !sameSlice(d.topo.tris, tris) {
+		return PlanarSolid{}, false
+	}
+	return PlanarSolid{Verts: d.verts, Tris: tris, Faces: faces, pose: d}, true
 }
 
 func sameSlice[T any](a, b []T) bool {

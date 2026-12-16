@@ -1,6 +1,8 @@
 package planarsnapshot
 
 import (
+	"sync/atomic"
+
 	"github.com/lestrrat-3d/decad/internal/pair/planar"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 )
@@ -15,7 +17,8 @@ type ConvexityEntry struct {
 
 // SnapshotEntry is a body's cached exact held snapshot at its identity query
 // pose, or its refusal when OK is false. ChordFree snapshots serve every chord.
-// Its slices are shared by readers and never written after the entry is stored.
+// Its slices are shared by readers and never written after the entry is stored;
+// identity is the one field set later.
 type SnapshotEntry struct {
 	ChordBits uint64
 	ChordFree bool
@@ -23,6 +26,8 @@ type SnapshotEntry struct {
 	Solid     planar.PlanarSolid
 	Delta     proofarith.Dyadic
 	Topology  *planar.PlanarTopology
+	// identity refers weakly to the last identity placement PlaceIdentity made.
+	identity atomic.Pointer[planar.HeldPose]
 }
 
 // ServesChord reports whether the entry stands for the requested chord.
