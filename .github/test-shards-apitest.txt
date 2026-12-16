@@ -3521,3 +3521,4 @@
 15	0.00	TestStitchFlatSourcesStayExact
 15	0.00	TestFaceSizeIsUnchanged
 15	0.00	TestStitchCurvedLoftCancellationKeepsThePieces
+15	0.00	TestStitchUnmarkedPollCount
