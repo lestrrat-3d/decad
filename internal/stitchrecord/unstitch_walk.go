@@ -3,13 +3,16 @@ package stitchrecord
 import (
 	"context"
 	"math"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/capblend"
+	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -38,6 +41,8 @@ const (
 	// walkSlack bounds, as a share of the sum of its terms' magnitudes, what a
 	// float sum of at most maxWalkUses areas or volumes loses to rounding.
 	walkSlack = 1e-9
+	// walkTiny is the smallest six-volume read exactly that still compares.
+	walkTiny = 0x1p-900
 )
 
 // walkPoll asks ctx at every walkPollUses-th use it is told of.
@@ -53,14 +58,15 @@ func (p *walkPoll) use(ctx context.Context) error {
 
 // admit reports whether the body's record comes from a builder whose topology
 // meets the premise above and states corners and levels that meet it too
-// (agent-docs/surface-design.md §6.5).
+// (agent-docs/surface-design.md §6.5). It reads at most w.limit slabs, regions,
+// loops and segments.
 func (w *walkProof) admit(ctx context.Context, payload topo.Payload) (bool, error) {
 	switch p := payload.(type) {
 	case prismrecord.Payload:
 		return w.cornersHold(ctx, p.Profile)
 	case stackedrecord.Payload:
 		for k, slab := range p.Slabs {
-			if err := w.spend(ctx); err != nil {
+			if ok, err := w.record(ctx); err != nil || !ok {
 				return false, err
 			}
 			// Walls on both sides of a joined level share its corners, so both
@@ -72,6 +78,9 @@ func (w *walkProof) admit(ctx context.Context, payload topo.Payload) (bool, erro
 				}
 			}
 			for _, region := range slab.Regions {
+				if ok, err := w.record(ctx); err != nil || !ok {
+					return false, err
+				}
 				ok, err := w.cornersHold(ctx, region)
 				if err != nil || !ok {
 					return false, err
@@ -90,24 +99,75 @@ func (w *walkProof) admit(ctx context.Context, payload topo.Payload) (bool, erro
 	return false, nil
 }
 
-// cornersHold asks, at every junction of the section's loops, that the two
-// recorded lines share one denoted corner.
+// record charges one read of the body's record and reports whether the record
+// still fits the limit.
+func (w *walkProof) record(ctx context.Context) (bool, error) {
+	if w.records >= w.limit {
+		return false, nil
+	}
+	w.records++
+	return true, w.spend(ctx)
+}
+
+// cornersHold asks, at every junction of the section's loops, for the one point
+// both recorded sides run to, and keeps how far the furthest one lies from the
+// corner the builder holds there.
 func (w *walkProof) cornersHold(ctx context.Context, section momentinput.Profile) (bool, error) {
 	for i := -1; i < len(section.Holes); i++ {
 		loop := section.Outer.Segments
 		if i >= 0 {
 			loop = section.Holes[i].Segments
 		}
+		if ok, err := w.record(ctx); err != nil || !ok {
+			return false, err
+		}
 		for k, seg := range loop {
-			if err := w.spend(ctx); err != nil {
+			if ok, err := w.record(ctx); err != nil || !ok {
 				return false, err
 			}
-			if !boundarywalk.LineCornerHolds(loop[(k+len(loop)-1)%len(loop)], seg) {
+			gap, ok := cornerGap(loop[(k+len(loop)-1)%len(loop)], seg)
+			if !ok {
 				return false, nil
 			}
+			w.gap = max(w.gap, gap)
 		}
 	}
 	return true, nil
+}
+
+// cornerGap is how far the point both sides of a junction of two lines run to
+// (momentinput.LineJunction) lies from the point the builder lifts there
+// (boundarywalk.JunctionVertex), in the section's plane. It reports false where
+// there is no such point.
+func cornerGap(prevSeg, nextSeg sectionrecord.CurveSegment) (float64, bool) {
+	a, okA := prevSeg.(sectionrecord.LineSeg)
+	b, okB := nextSeg.(sectionrecord.LineSeg)
+	if !okA || !okB || a.Start == a.End || b.Start == b.End {
+		return 0, false
+	}
+	// Two sides recorded from one point, the second from its start: the builder
+	// holds that very point.
+	if b.TStart == 0 && (a.TEnd == 1 && a.End == b.Start || a.TEnd == 0 && a.Start == b.Start) &&
+		!proofbound.IsNonFinite(b.Start.U) && !proofbound.IsNonFinite(b.Start.V) {
+		return 0, true
+	}
+	corner, ok := momentinput.LineJunction(a, b)
+	if !ok {
+		return 0, false
+	}
+	prev, errPrev := boundarywalk.WalkOf(a, nil)
+	next, errNext := boundarywalk.WalkOf(b, nil)
+	if errPrev != nil || errNext != nil {
+		return 0, false
+	}
+	u, v, _ := boundarywalk.JunctionVertex(a, prev, b, next)
+	held := freeform.RatPoint{U: proofarith.FloatRat(u), V: proofarith.FloatRat(v)}
+	if held.U == nil || held.V == nil {
+		return 0, false
+	}
+	du, dv := new(big.Rat).Sub(corner.U, held.U), new(big.Rat).Sub(corner.V, held.V)
+	gap := proofbound.RatSqrtUp(new(big.Rat).Add(du.Mul(du, du), dv.Mul(dv, dv)))
+	return gap, !proofbound.IsNonFinite(gap)
 }
 
 // walkLoop is one loop: its corners, its face, and its place in the groups of
@@ -136,10 +196,14 @@ type walkSurface struct {
 	rough, flip     bool
 }
 
-// walkProof is one proof under way. delta is the largest corner bound.
+// walkProof is one proof under way. records counts the reads of the body's
+// record, gap is the furthest a denoted corner lies from the held one in the
+// section's plane and delta bounds how far any corner of the body may move.
 type walkProof struct {
 	poll    walkPoll
 	limit   int
+	records int
+	gap     float64
 	delta   float64
 	corners []r3.Vec
 	loops   []walkLoop
@@ -149,15 +213,16 @@ type walkProof struct {
 func (w *walkProof) spend(ctx context.Context) error { return w.poll.use(ctx) }
 
 // ProveBodyWalk returns, for each face of one solid, the loops that run against
-// the body's outside, which its sheet runs back. faces lists all of the body's
-// faces and is asked only for an admitted body. It answers only where the body's builder is admitted, every face is
-// flat with straight edges and every sign is proven; otherwise it reports
-// false, with no error, and every face keeps its walk.
-func ProveBodyWalk(ctx context.Context, body *topo.Body, faces func() []*topo.Face) (map[*topo.Face][]int, bool, error) {
-	return proveBodyWalk(ctx, body, faces, maxWalkUses)
+// the body's outside, which its sheet runs back. face answers each of the
+// body's count faces and is asked only for an admitted body. It answers only
+// where the body's builder is admitted, every face is flat with straight edges
+// and every sign is proven; otherwise it reports false, with no error, and
+// every face keeps its walk.
+func ProveBodyWalk(ctx context.Context, body *topo.Body, count int, face func(int) *topo.Face) (map[*topo.Face][]int, bool, error) {
+	return proveBodyWalk(ctx, body, count, face, maxWalkUses)
 }
 
-func proveBodyWalk(ctx context.Context, body *topo.Body, list func() []*topo.Face, limit int) (map[*topo.Face][]int, bool, error) {
+func proveBodyWalk(ctx context.Context, body *topo.Body, count int, face func(int) *topo.Face, limit int) (map[*topo.Face][]int, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
@@ -169,10 +234,24 @@ func proveBodyWalk(ctx context.Context, body *topo.Body, list func() []*topo.Fac
 	if err != nil || !ok {
 		return nil, false, err
 	}
-	faces := list()
+	if count < 0 || count > w.limit {
+		return nil, false, nil
+	}
+	faces := make([]*topo.Face, count)
+	for i := range faces {
+		if err := w.spend(ctx); err != nil {
+			return nil, false, err
+		}
+		faces[i] = face(i)
+	}
 	ok, err = w.read(ctx, faces)
 	if err != nil || !ok {
 		return nil, false, err
+	}
+	// A plane offset lifts to at most one plus the held basis's defect times its
+	// own length, plus rounding, and that is below two.
+	if w.gap > 0 {
+		w.delta = proofbound.AbsSumUpper(w.delta, proofbound.ProductUpper(2, w.gap))
 	}
 	ok, err = w.linkHoles(ctx, faces)
 	if err != nil || !ok {
@@ -579,6 +658,11 @@ func (w *walkProof) orient(ctx context.Context, surfaces []walkSurface, volume, 
 		}
 		s.flip = exact.Sign() < 0
 		low, high := proofarith.DyFloatDown(size), proofarith.DyFloatUp(size)
+		// Below this a sixth of the sum may round to another float, which the
+		// comparison below does not cover.
+		if low < walkTiny {
+			return false, nil
+		}
 		total += high / 6
 		slack = proofbound.AbsSumUpper(slack, charge, (high-low)/6)
 	}

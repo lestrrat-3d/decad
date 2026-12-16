@@ -250,12 +250,16 @@ func copyFaceUnder(ctx context.Context, alloc topo.Alloc, srcFace *topo.Face, xf
 		Origins:       append([]provenance.Ref(nil), srcFace.Origins...),
 		Upstream:      slices.Clone(srcFace.Upstream),
 	})
+	poll := &walkPoll{}
 	for _, l := range srcFace.Loops {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		coedges := make([]topo.CoEdge, len(l.CoEdges))
 		for i, ce := range l.CoEdges {
+			if err := poll.use(ctx); err != nil {
+				return nil, err
+			}
 			ne, err := edgeFor(ce.Edge)
 			if err != nil {
 				return nil, err

@@ -1549,14 +1549,16 @@ these builders.
 
 **Every record is asked for one corner at each junction.** A recorded junction
 may name two points: two segments cut short of, or past, their crossing hold
-separate ends, and the corner vertex then stands for neither. The proof takes
-only line segments and asks each adjacent pair
-(`boundarywalk.LineCornerHolds`) for one of three things: both record one
-natural end; both lie on one line; or the exact crossing of their two lines lies
-within the reach `JunctionVertex` states from the held corner. decad computes
-this crossing itself, and not through `sketch`, because it asks about two lines
-of its own record, exactly, and only to withdraw an admission. A stacked
-prism's slabs and a cap blend's section are asked the same.
+separate ends. The proof takes only line segments and asks each adjacent pair
+for the point the region evaluator closes the junction through
+(`momentinput.LineJunction`): the common denoted end, or the crossing it takes.
+Where the evaluator closes with the straight chord, the body has a side the
+topology does not, so the pair is admitted only where the chord stays on the one
+line both record. A stacked prism's slabs and a cap blend's section are asked
+the same. The builder holds `JunctionVertex`'s point, so the denoted corner may
+lie off it in the plane; twice the largest such distance joins the corner bound
+the proof charges everywhere. Twice covers the lift: a plane offset lifts to at
+most one plus the held basis's defect times its length, plus rounding.
 
 A stitched, patched, gap-welded, faceted, draft, coil, sweep, loft or boundary
 record is not admitted, and neither is a displaced cap blend or one over a loft
@@ -1586,15 +1588,17 @@ A float sum decides a sign where it clears its own rounding and the charge, and
 exact dyadic arithmetic otherwise. A sign left open turns nothing. A float
 decides only where every component of the difference vectors is zero or between
 2^-300 and 2^300, so that no product of two or three of them leaves the normal
-range. A surface read exactly enters the volume comparison by its exact value,
-rounded outward, and a difference or allowance that is not finite admits
-nothing.
+range. A surface read exactly enters the volume comparison by its exact value
+rounded up, the gap to the value rounded down added to the slack, and admits
+nothing where six times its volume is below 2^-900. A difference or allowance
+that is not finite admits nothing.
 
-The proof reads at most 2^20 loop uses and 2^20 pairs of surfaces, and past that
-nothing turns; the pairs are counted before any surface is read exactly. Its work
-is linear in the uses apart from the pairs, each group of tied loops being climbed
-in a number of hops logarithmic in its size. The faces are listed only for an
-admitted record. The context
+The proof reads at most 2^20 slabs, regions, loops and segments of the record,
+2^20 loop uses and 2^20 pairs of surfaces, and past any of these nothing turns;
+the pairs are counted before any surface is read exactly. Its work is linear in
+the record's reads and the uses, apart from the pairs and the hops up a group of
+tied loops, which are logarithmic in its size. The faces are copied into the
+proof only for an admitted record. The context
 is asked when the proof begins and ends and after every 256 charged steps, and
 after every 256 uses swapped or turned in a sheet. Each sheet's payload carries
 the loops it turned, and a replay under a placement runs them back without a
