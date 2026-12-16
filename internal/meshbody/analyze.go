@@ -54,7 +54,9 @@ type edgeUse struct {
 }
 
 // Analyze reads the mesh. Every vertex must be finite and every triangle index
-// in range; anything else is ErrUnsupported.
+// in range; anything else is ErrUnsupported. Neither slice may change before
+// Analyze returns, not by a call of ctx either: the vertices are checked first and
+// read again with each triangle.
 func Analyze(ctx context.Context, verts []r3.Vec, tris [][3]int) (Analysis, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	out := Analysis{Vertices: len(verts), Triangles: len(tris), SignedVolume: new(big.Rat),

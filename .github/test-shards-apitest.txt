@@ -3368,6 +3368,7 @@
 15	0.01	TestMeshReadersShortReads
 15	0.00	TestMirrorFrameGates
 15	0.28	TestModifyRefusalLeadsWithItsReason
+15	0.00	TestNewMeshBodyKeepsTheMeshItWasGiven
 15	0.00	TestNewPathUsesExactArcCollinearity
 15	0.01	TestOffsetPairCannotDoubleCount
 15	0.03	TestOrthogonalBooleanResultTakesAShell

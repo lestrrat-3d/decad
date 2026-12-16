@@ -39,7 +39,7 @@ The readers live in the root package because a separate public package would nee
 | Decision | Rule |
 |---|---|
 | M1 | A `MeshBody` holds the vertices and triangles it was built from, copied, and nothing derived from a tolerance. Coordinates are millimetres. |
-| M2 | `NewMeshBody` repairs nothing and welds nothing. A nil context or a mesh with no triangle is `ErrDegenerate`. A vertex that is not finite or an index outside the vertices is `ErrUnsupported`. |
+| M2 | `NewMeshBody` repairs nothing and welds nothing. A nil context or a mesh with no triangle is `ErrDegenerate`. A vertex that is not finite or an index outside the vertices is `ErrUnsupported`. Both slices are copied before the context is first asked, so the body holds, bounds and reports the mesh as it was given, also when the context changes the caller's slices. |
 | M3 | `MeshReport` counts vertices, triangles, zero-area triangles, boundary edges (used by one triangle), non-manifold edges (used by three or more), misoriented edges (used by two triangles in the same direction) and shells (groups of triangles joined across shared edges). `Closed` means every edge is used by exactly two triangles in opposite directions. `Inverted` means closed with a negative signed volume. A zero-area triangle joins no edge and no shell. |
 | M4 | `Bounds` is the box of the vertices and is `Exact`. A vertex no triangle uses still counts. |
 | M5 | `Area` is the sum of triangle areas. Each is half a square root of an exact rational, so the reading encloses the sum between a directed-rounded lower and upper sum and is `Approximate` unless every root is exact. |
