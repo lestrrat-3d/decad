@@ -366,6 +366,9 @@ func onSegment2(x, u, w Point2) bool {
 
 // segmentsMeet reports whether the closed segments pq and uw share a point.
 func segmentsMeet(p, q, u, w Point2) bool {
+	if segmentsApart(p, q, u, w) {
+		return false
+	}
 	d1 := cross2(sub2(q, p), sub2(u, p)).Sign()
 	d2 := cross2(sub2(q, p), sub2(w, p)).Sign()
 	d3 := cross2(sub2(w, u), sub2(p, u)).Sign()
@@ -374,6 +377,25 @@ func segmentsMeet(p, q, u, w Point2) bool {
 		return true
 	}
 	return onSegment2(u, p, q) || onSegment2(w, p, q) || onSegment2(p, u, w) || onSegment2(q, u, w)
+}
+
+// segmentsApart reports that the coordinate ranges of pq and uw are strictly
+// apart on X or on Y, so the segments share no point. It only compares, which
+// reduces no fraction.
+func segmentsApart(p, q, u, w Point2) bool {
+	return rangesApart(p.X, q.X, u.X, w.X) || rangesApart(p.Y, q.Y, u.Y, w.Y)
+}
+
+// rangesApart reports whether the closed ranges between a and b and between c
+// and d share no value.
+func rangesApart(a, b, c, d *big.Rat) bool {
+	if proof.CmpRat(a, b) > 0 {
+		a, b = b, a
+	}
+	if proof.CmpRat(c, d) > 0 {
+		c, d = d, c
+	}
+	return proof.CmpRat(b, c) < 0 || proof.CmpRat(d, a) < 0
 }
 
 // vertexBox is the exact coordinate box of the vertices.
