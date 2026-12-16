@@ -1451,11 +1451,12 @@ lies inside the other farther than the summed deviations from its boundary (`int
 `PlanarDeepVertex`): the ball of that radius stays inside the moved body, so the moved vertex does too. A
 touch cannot survive a nonzero deviation and stays `Undecided`, so a first impact brackets onto an
 overlapping right sample. The clear certificate is §4.3's `g_l + g_r > T` or the strict separation of the
-coordinate hulls of every vertex's ideal path over the interval. Those path hulls are not built when the
-staged vertices of one end sample, taken within their deviation, already lie within the two held
-displacements of each other on every axis, since no such separation can then exist. An initial
-touch continues by §10.2 or §10.3; two source boxes whose box proofs (contact-sweep §5.1) leave a touch
-`Undecided` rerun as §9 bodies on this path.
+coordinate hulls of every vertex's ideal path over the interval. Those path hulls are not built when the staged
+vertices of one end sample, taken within their deviation, already lie within the two held displacements of each
+other on every axis, since no such separation can then exist. A pair with a screw path always builds them: its path
+hull grows by the speed of the rounded angular rate while its samples turn at the exact one, so a sample can lie
+outside the hull. An initial touch continues by §10.2 or §10.3; two source boxes whose box proofs (contact-sweep
+§5.1) leave a touch `Undecided` rerun as §9 bodies on this path.
 
 The report keeps a replay proof that never reruns §9.1's relation, because replay has no context to
 poll and a relation costs work quadratic in the triangle counts. It holds both prepared paths with their

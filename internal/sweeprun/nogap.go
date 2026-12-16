@@ -34,10 +34,22 @@ func newStagedHull(verts []proofarith.DyV3, eta float64) (stagedHull, bool) {
 	return h, true
 }
 
+// samplesInsideSpans reports that both exact path spans hold the ideal
+// positions PointDeviation measures a sample against, which provenNoGap
+// needs. A screw path does not promise it: its span grows by the speed of the
+// rounded angular rate while its samples turn at the exact quotient
+// (sweeppath.PrepareMotion), so a span can miss a sample's ideal position.
+func (r *rotationalPairSweep) samplesInsideSpans() bool {
+	return r.planar && r.a.Path.Screw == nil && r.b.Path.Screw == nil
+}
+
 // storeStagedHulls records the two staged vertex sets of the sample at the
 // exact fraction f, as PointDeviation returned them with their bounds.
 func (r *rotationalPairSweep) storeStagedHulls(f *big.Rat, a []proofarith.DyV3, etaA float64,
 	b []proofarith.DyV3, etaB float64) {
+	if !r.samplesInsideSpans() {
+		return
+	}
 	hullA, okA := newStagedHull(a, etaA)
 	hullB, okB := newStagedHull(b, etaB)
 	if !okA || !okB {
@@ -54,10 +66,10 @@ func (r *rotationalPairSweep) storeStagedHulls(f *big.Rat, a []proofarith.DyV3, 
 // every vertex's ideal position at every instant of the span, so the staged
 // hulls of a sample at either end bound the enclosure's hull ends from the
 // inside. False means only that the samples do not show it: a non-planar
-// pair, an end with no sample at exactly that fraction, or hulls too far
-// apart there.
+// pair, a screw path, an end with no sample at exactly that fraction, or
+// hulls too far apart there.
 func (r *rotationalPairSweep) provenNoGap(from, to *big.Rat) bool {
-	if !r.planar || len(r.hulls) == 0 {
+	if !r.samplesInsideSpans() || len(r.hulls) == 0 {
 		return false
 	}
 	disp := proofarith.DyAdd(r.a.HeldDelta, r.b.HeldDelta)
