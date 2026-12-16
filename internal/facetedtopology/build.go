@@ -202,7 +202,7 @@ func buildWithPlanar(
 			return err
 		}
 	} else if !numbered {
-		hingeTab = newEdgeTable(0)
+		hingeTab = edgetable.New(0)
 	}
 	getHinge := func(key [2]int, n int32) (hingeInfo, error) {
 		if numbered {
@@ -486,7 +486,7 @@ func buildWithPlanar(
 	} else if numbered {
 		edgeVals = make([]edgeState, len(boundaryEdges))
 	} else {
-		edgeTab = newEdgeTable(len(boundaryEdges))
+		edgeTab = edgetable.New(len(boundaryEdges))
 		edgeVals = make([]edgeState, 0, len(boundaryEdges))
 	}
 	getEdge := func(key [2]int, n int32) (edgeState, error) {
@@ -806,7 +806,7 @@ func buildWithPlanar(
 	} else if numbered {
 		sideVisited = make([]bool, 3*len(tris))
 	} else {
-		visited = newEdgeTable(2 * len(boundaryEdges))
+		visited = edgetable.New(2 * len(boundaryEdges))
 	}
 	wasVisited := func(k [2]int, side int) (bool, error) {
 		if numbered {

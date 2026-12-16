@@ -1,10 +1,6 @@
 package facetedtopology
 
-import (
-	"math"
-
-	"github.com/lestrrat-3d/decad/internal/edgetable"
-)
+import "math"
 
 // Outside replay, when no directed edge occurs twice, the builder looks a
 // boundary edge up by the number of the side it is walking and builds no edge
@@ -19,10 +15,6 @@ import (
 // corners outside [0, 2^32), where two directed pairs can share a key. No
 // side has the edge (u, v) then either, and the number 0 reads as a missing
 // key does: a zero hinge and a zero edge state.
-
-// newEdgeTable makes the tables of the keyed way. Tests replace it to count
-// the tables a build makes.
-var newEdgeTable = edgetable.New
 
 // numberedSides reports that the sides of a mesh of triangles facets with
 // distinct directed edges can be looked up by number.
