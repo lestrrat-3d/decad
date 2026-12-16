@@ -12,13 +12,16 @@ import (
 
 // MaxArrangementSegments bounds the private sketch arrangement before
 // Profiles starts. The pinned arranger densifies each line to one tiny
-// segment and each admitted circle or arc to no more than 256. It compares
-// every tiny-segment pair in one quadratic pass. Profiles has no context, so
-// this cap bounds the longest stretch a cancelled caller must wait through.
-// The pass costs about 8.3e-5 ms per segment squared, so this cap bounds
-// one arrangement at roughly 1.4 seconds and peak memory at twice the cap
-// under 16 MB. It admits a rectangular plate with fourteen circular holes
-// and one circular tool (agent-docs/prism-boolean-design.md §10).
+// segment and each admitted circle or arc to no more than 256. Profiles has no
+// context, so a cancelled caller waits for one whole arrangement, and the cap
+// bounds it: n segments make at most n(n-1)/2 pairs. The arranger lists the
+// pairs whose boxes overlap, up to 8 bytes for each, so at the cap that list
+// alone can reach 64 MiB, in a section whose long edges' boxes all overlap.
+// The figure of about 8.3e-5 ms per segment squared, roughly 1.4 seconds at
+// the cap, was measured when the cap was set, on an arranger that kept no such
+// list; it was not measured on a section whose boxes all overlap. The cap
+// admits a rectangular plate with fourteen circular holes and one circular
+// tool (agent-docs/prism-boolean-design.md §10).
 const MaxArrangementSegments = 4096
 
 // RegionsWithinWorkCap counts the densified segments over every region a

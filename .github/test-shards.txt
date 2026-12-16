@@ -522,3 +522,4 @@
 15	0.02	TestUnionFoldJournalLaterPairIdentityExhaustion
 15	3.26	TestUnionSeatedRevolve
 15	0.08	TestUnionSeparatedByGapSkipsRetainedSideProof
+15	0.12	TestUnionOfSectionsPastThePairLimit
