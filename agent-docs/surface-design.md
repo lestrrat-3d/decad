@@ -602,7 +602,7 @@ Four gates, in this order, and each is reject-only:
    generally do not land on bit-identical planes even though their true
    (unrounded) positions do — trivially zero for an axis-aligned sketch
    plane, where every cross term is an exact multiplication by 0 or 1, but
-   not in general. A normal FITTED to that data (`OrientedNormal`'s
+   not in general. A normal FITTED to that data (`orientedNormal`'s
    Newell sum, which the exact arm's own admitted chains use safely, because
    gate 3 there already proved those SAME coordinates bit-for-bit coplanar)
    would tilt the published plane away from the true one by that same
@@ -613,7 +613,7 @@ Four gates, in this order, and each is reject-only:
    `normal`, transformed by this evaluation's own placement) — the same
    frame-derived construction `prismrecord.Payload.CapFrame` already uses
    for a solid prism's caps, needing no fitting argument at all.
-   `OrientedNormal`'s fit still runs for such a chain, but only to
+   `orientedNormal`'s fit still runs for such a chain, but only to
    settle which of the token's two normal directions matches the chain's own
    walk sense (`LevelNormal`): its magnitude, and any tilt fitting
    approximately-coplanar data would carry, are discarded, never published.
@@ -639,15 +639,19 @@ adjacent face in some sense, and the patch traverses it in the opposite
 sense. That is a combinatorial choice with one answer, and it needs no
 geometry beyond deciding which of the two possible plane frames makes the
 resulting loop read as its own outer (counter-clockwise) boundary
-(`patchchain.OrientedNormal`, `internal/patchchain/orientation.go`). The whole
+(`patchchain.orientedNormal`, `internal/patchchain/orientation.go`). The whole
 walk decides that: a straight rim's Newell sum states the side itself, and a rim
 with a circular edge takes that edge's axis on the side of the area vector of
 all its edges (`walkSide`). An axis alone does not state the side, because an
 arc that cuts into the rim turns the other way than the rim does. That area is a
-float sum, so it turns the axis only where it stands clear of an allowance for
-its rounding. An arc whose ends lie in one direction from its centre to within
+float sum over held geometry, so it turns the axis only where it stands clear of
+an allowance (`walkArea`) for its rounding and for the bounds of the vertices and
+curves. An arc whose ends lie in one direction from its centre to within
 that allowance can be a point or a whole turn, and adds a whole turn to the
-allowance. Where the area does not decide, the axis stays as it is. The walk is
+allowance. The allowance holds where no product overflows or loses digits below
+the normal range, so a rim with a coordinate past 2⁴⁰⁰ or an edge below 2⁻⁴⁰⁰
+decides nothing, and neither does one with a circular edge that states no curve
+bound. Where the area does not decide, the axis stays as it is. The walk is
 never turned round to fit, so a dropped reversal gives the opposite normal and
 stays visible. Where a
 chain's own adjacent faces do not agree among themselves on that sense — an

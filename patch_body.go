@@ -60,7 +60,7 @@ import (
 // discarded once the proof passes — the payload carries only the chain's own
 // edges, never a plane value — because the new face's actual plane is
 // derived fresh, every evaluation, from that chain's own (placed) oriented
-// geometry (patchchain.OrientedNormal). Gate 4's crossing audit and the
+// geometry (patchchain.orientedNormal). Gate 4's crossing audit and the
 // orientation derivation are NOT replayed from a stored answer either: they
 // run again on every placement, exactly as Stitch re-runs its own crossing
 // audit after a placement, because rounding can bring two placed points into

@@ -3588,3 +3588,4 @@
 15	0.00	TestUnstitchLeavesTheLoopsOfAMirroredFullTurn
 15	0.00	TestStitchKeepsTheSideOfItsFirstFace
 15	0.00	TestPatchEdgesOnAFullTurnOfAnOpenRun
+15	0.00	TestPatchEdgesOnATiltedRimWithABitePointsOutward

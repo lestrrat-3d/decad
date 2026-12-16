@@ -43,7 +43,7 @@ import "github.com/lestrrat-3d/r3"
 // differently for each distinct (u, v), so two vertices sharing one level
 // generally do NOT land on bit-identical planes, even though their true
 // (unrounded) positions do. Fitting a normal to that approximately-coplanar
-// data (Newell's method, patchchain.OrientedNormal) would publish a plane
+// data (Newell's method, patchchain.orientedNormal) would publish a plane
 // tilted from the true one by that same float rounding, with no term in
 // axialDelta to cover it — axialDelta only ever states the OFFSET
 // displacement along an already-exact normal, on the same terms
