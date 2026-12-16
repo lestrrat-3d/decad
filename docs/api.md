@@ -687,6 +687,12 @@ as it found it.
 `decad.Body`: no feature or Boolean takes it. `decad.SolidFromMesh(d, m)` builds a command whose `Do` turns a closed one into a solid body that does take part, after proving the mesh does not cross itself. It reports whether its triangles close into a surface, and its bounds,
 area and enclosed volume.
 
+`decad.ReadSTEP`, `decad.ReadSTEPAssembly` and `decad.ReadIGES` cut each planar face on their own. A face with a
+corner on a straight side can give a triangle of no area there, which leaves the mesh open. Where the triangles read do
+not close and some have no area, the readers split the triangle beside each such one at its middle corner and drop the
+flat one, as `decad.WithMeshSplitFlat` does. They use the result only if it closes, is not inverted and has as many
+triangles; otherwise the mesh is as read.
+
 `decad.ReadThreeMF` reads the package's model part. A component or build item of it may name an object of another model
 part by a 3MF production extension path, as slicer project files do; that part is read when the build first follows such
 a reference, with its own object ids. A part in another unit than the model part is `decad.ErrUnsupported`, a path on a

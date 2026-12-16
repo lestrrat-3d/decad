@@ -216,8 +216,9 @@ func ReadThreeMF(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*M
 // entry in a loop, an entity placed by a transformation matrix, a scaled model space, and a file that holds
 // only surfaces and curves with no B-rep, are [ErrUnsupported]. A file that is not well-formed IGES, or whose
 // entities do not make the B-rep they name (a loop that does not close, a shell whose faces are not
-// two-sided), is [ErrMalformed], and input past a limit is [ErrMeshTooLarge]. The mesh is only the file's
-// own faces: nothing is repaired, so [SolidFromMesh] decides whether it is a solid.
+// two-sided), is [ErrMalformed], and input past a limit is [ErrMeshTooLarge]. The mesh is the file's own
+// faces: where its triangles do not close and some have no area, the triangle beside each such one is split
+// as [ReadSTEP] splits it, and nothing else is repaired, so [SolidFromMesh] decides whether it is a solid.
 //
 // ctx and r MUST NOT be nil, each otherwise ErrDegenerate. A canceled context returns its error.
 func ReadIGES(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*MeshBody, error) {
@@ -257,7 +258,7 @@ func ReadIGES(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return NewMeshBody(ctx, mesh.Vertices, mesh.Triangles)
+	return newReadMeshBody(ctx, mesh.Vertices, mesh.Triangles)
 }
 
 // ReadSTEP reads supported solids and shell-based surface models of a STEP file into a [MeshBody]
@@ -280,6 +281,11 @@ func ReadIGES(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 // not well-formed STEP, or whose entities do not make the B-rep they name, is
 // [ErrMalformedMesh], and input past a limit is [ErrMeshTooLarge].
 //
+// Where the triangles read do not close and some of them have no area, the
+// triangle beside each such one is split at its middle corner and the flat one
+// is dropped, as [WithMeshSplitFlat] does. The result is used only if it closes,
+// is not inverted and has as many triangles; otherwise the mesh is as read.
+//
 // ctx and r MUST NOT be nil, each otherwise ErrDegenerate. A canceled context
 // returns its error.
 func ReadSTEP(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*MeshBody, error) {
@@ -301,7 +307,7 @@ func ReadSTEP(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return NewMeshBody(ctx, mesh.Vertices, mesh.Triangles)
+	return newReadMeshBody(ctx, mesh.Vertices, mesh.Triangles)
 }
 
 // readSTEPModel reads and parses a STEP file under the byte limit, checking ctx

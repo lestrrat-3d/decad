@@ -52,7 +52,8 @@ type STEPOccurrence struct {
 // one product per distinct part definition with its mesh and colour, and one
 // placed occurrence per usage of a geometry-bearing part. It reads every file
 // export.STEPItems writes whose parts [ReadSTEP] reads alone. Each product's solids and surface models
-// are read once, as [ReadSTEP] reads them, however many occurrences it has. A
+// are read once, as [ReadSTEP] reads them, the split beside flat triangles included, however many
+// occurrences it has. A
 // file with no assembly structure gives one product with ReadSTEP's mesh and
 // one occurrence at the identity.
 //
@@ -114,7 +115,7 @@ func ReadSTEPAssembly(ctx context.Context, r io.Reader, opts ...MeshImportOption
 			}
 			return nil, fmt.Errorf("STEP product %q: %w", p.Name, stepReadError(err))
 		}
-		body, err := NewMeshBody(ctx, mesh.Vertices, mesh.Triangles)
+		body, err := newReadMeshBody(ctx, mesh.Vertices, mesh.Triangles)
 		if err != nil {
 			return nil, err
 		}
@@ -169,7 +170,7 @@ func readSTEPSingle(ctx context.Context, model *stepread.Model, limit int, chord
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	body, err := NewMeshBody(ctx, mesh.Vertices, mesh.Triangles)
+	body, err := newReadMeshBody(ctx, mesh.Vertices, mesh.Triangles)
 	if err != nil {
 		return nil, err
 	}

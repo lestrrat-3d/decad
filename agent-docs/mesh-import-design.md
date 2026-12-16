@@ -150,6 +150,10 @@ result, report, errors and context checks. With it the input requirements are th
 nothing is split: the exact test can drop a triangle the float test keeps, and keep one the float test drops. A mesh
 left with no triangle is `ErrDegenerate` (§7 M7), so a mesh that repairs without the option can be refused with it.
 
+The STEP and IGES readers run this step alone on a reading that does not close and holds a triangle of no area
+(`agent-docs/format-io-design.md`, STEP import I21), through `meshrepair.SplitFlatOnly`, which takes no option of
+`RepairMesh`. A change to which meshes the step closes changes what those readers return.
+
 **Which triangles are flat.** The test is exact over the vertices' coordinates (`meshbody.IsDegenerate`), for every
 triangle of the mesh after welding, in place of the float test of the drop step. A triangle that names a vertex twice
 is dropped. A **line flat** has three distinct positions on one line. A triangle with two different vertices at one
