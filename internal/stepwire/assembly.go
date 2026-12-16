@@ -34,8 +34,6 @@ type Occurrence struct {
 }
 
 // ReadSTEPAssembly retains each product's geometry and topology in local coordinates.
-//
-//nolint:dupl // Kept beside formerReadSTEPAssembly for differential verification.
 func ReadSTEPAssembly(ctx context.Context, r io.Reader, opts ...decad.MeshImportOption) (*Assembly, error) {
 	if ctx == nil || r == nil {
 		return nil, fmt.Errorf("stepwire: %w: nil argument", decad.ErrDegenerate)
