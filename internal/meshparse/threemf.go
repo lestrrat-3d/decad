@@ -89,12 +89,13 @@ func ThreeMF(ctx context.Context, r io.Reader, l Limits) (Mesh, error) {
 		return Mesh{}, fmt.Errorf("3MF: %w: the build holds no item", ErrMalformed)
 	}
 	w := newWelder()
+	known := emptyWalks{}
 	var triangles [][3]int
 	for _, item := range items {
 		if err := ctx.Err(); err != nil {
 			return Mesh{}, err
 		}
-		if err := emit(ctx, objects, model, item.object, item.part, item.transform, scale, 0, w, &triangles, l); err != nil {
+		if err := emit(ctx, objects, model, known, item.object, item.part, item.transform, scale, 0, w, &triangles, l); err != nil {
 			return Mesh{}, err
 		}
 	}
@@ -108,7 +109,8 @@ func ThreeMF(ctx context.Context, r io.Reader, l Limits) (Mesh, error) {
 // parent's frame. parent maps the object's frame to the item's. path is the
 // production path of the reference to the object, and model the part that
 // objects was read from.
-func emit(ctx context.Context, objects map[string]*threeMFObject, model modelPart, id, path string, parent r3.Transform,
+func emit(ctx context.Context, objects map[string]*threeMFObject, model modelPart, known emptyWalks,
+	id, path string, parent r3.Transform,
 	scale float64, depth int, w *welder, triangles *[][3]int, l Limits) error {
 	if depth > maxComponentDepth {
 		return fmt.Errorf("3MF: %w: components nest deeper than %d", ErrMalformed, maxComponentDepth)
@@ -123,7 +125,12 @@ func emit(ctx context.Context, objects map[string]*threeMFObject, model modelPar
 	if !ok {
 		return fmt.Errorf("3MF: %w: object %q is not defined", ErrMalformed, id)
 	}
-	if obj.typ == "support" || obj.typ == "solidsupport" {
+	if isSupport(obj) {
+		return nil
+	}
+	// A walk that adds nothing is not made: the instances under one object can
+	// number its fan-out to the power of the depth.
+	if walk := known.of(objects, model, id); walk.empty && depth+walk.height <= maxComponentDepth {
 		return nil
 	}
 	if obj.hasMesh {
@@ -151,7 +158,7 @@ func emit(ctx context.Context, objects map[string]*threeMFObject, model modelPar
 		if err != nil {
 			return fmt.Errorf("3MF: %w: a component transform is not finite", ErrMalformed)
 		}
-		if err := emit(ctx, objects, model, c.object, c.part, next, scale, depth+1, w, triangles, l); err != nil {
+		if err := emit(ctx, objects, model, known, c.object, c.part, next, scale, depth+1, w, triangles, l); err != nil {
 			return err
 		}
 	}
@@ -190,6 +197,72 @@ func lowerASCII(c byte) byte {
 		return c + 'a' - 'A'
 	}
 	return c
+}
+
+func isSupport(obj *threeMFObject) bool { return obj.typ == "support" || obj.typ == "solidsupport" }
+
+// emptyWalk is what is known of walking one object: whether the walk can add no
+// vertex and meets no missing object and no reference to another part, and if
+// so how many levels of components it goes down.
+type emptyWalk struct {
+	empty  bool
+	height int
+}
+
+// emptyWalks holds the emptyWalk of each object looked at, by id.
+type emptyWalks map[string]emptyWalk
+
+// of gives the emptyWalk of the defined object id. Over all calls it reads each
+// object's components once, on a stack of its own, so neither a long chain of
+// objects nor a cycle makes it recurse.
+func (known emptyWalks) of(objects map[string]*threeMFObject, model modelPart, id string) emptyWalk {
+	if walk, ok := known[id]; ok {
+		return walk
+	}
+	type open struct {
+		id   string
+		obj  *threeMFObject
+		next int
+		walk emptyWalk
+	}
+	var stack []open
+	begin := func(id string, obj *threeMFObject) {
+		// An object reads as not empty while it is on the stack, so one that
+		// lies on a cycle stays not empty.
+		known[id] = emptyWalk{}
+		switch {
+		case isSupport(obj):
+			known[id] = emptyWalk{empty: true}
+		case len(obj.vertices) == 0:
+			stack = append(stack, open{id: id, obj: obj, walk: emptyWalk{empty: true}})
+		}
+	}
+	begin(id, objects[id])
+	for len(stack) > 0 {
+		top := &stack[len(stack)-1]
+		if !top.walk.empty || top.next == len(top.obj.components) {
+			known[top.id] = top.walk
+			stack = stack[:len(stack)-1]
+			continue
+		}
+		c := top.obj.components[top.next]
+		child := c.object
+		obj, defined := objects[child]
+		// emit refuses a reference to another part, so it must get there.
+		if !defined || c.part != "" && !model.named(c.part) {
+			top.walk.empty = false
+			continue
+		}
+		walk, seen := known[child]
+		if !seen {
+			begin(child, obj) // the same component is read again once the child is done
+			continue
+		}
+		top.walk.empty = walk.empty
+		top.walk.height = max(top.walk.height, walk.height+1)
+		top.next++
+	}
+	return known[id]
 }
 
 // readModelPart opens the package's model part: the target of the 3D model
