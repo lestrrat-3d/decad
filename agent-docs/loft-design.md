@@ -1818,7 +1818,16 @@ both.
   denotes differs from it by at most `capAreaAllow` — the per-cell tube over
   that cap's charged cells (§5.2). The two caps' `capAreaAllow`s enter `Area`'s bound
   directly, with no plane-offset division of any kind: a cap's area gap is an
-  area gap whether or not its own plane passes through the anchor.
+  area gap whether or not its own plane passes through the anchor. Each cap
+  face's own `Area` takes its own `capAreaAllow` the same way, times `1 + e` of
+  that cap's section map. A cap takes none where every pairing of its loops is
+  line to line; a straight side paired with a curved one takes the pairing's
+  term at its own length, which covers that cap and is loose. A hole whose area
+  is read from its recorded circle takes none either. With this term a cap's
+  bound can stop being finite, and `Unstitch` and `Stitch` then refuse the
+  derived body; a finite bound can lie beyond a `Verify` tolerance. A chorded
+  side's wall faces and rims stay the straight pieces the build made: their
+  `Face.Area` and `Edge.Length` carry no curve term.
 - **The wall term is the SUM of two independent residual legs beside the
   chorded wall reading's own bound.** `CellBilinearArea` publishes the
   bilinear patch directly, so no held-to-bilinear twist allowance remains.

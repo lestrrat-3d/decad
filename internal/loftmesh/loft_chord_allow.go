@@ -71,7 +71,8 @@ import (
 // the union of the charged cells' lenses, which lie inside that tube; the
 // held vertices' own displacement is the accumulator's perturbAreaSum. Area()
 // charges it beside the wall term; omitting it understates Area on every curved
-// pairing.
+// pairing. CapShares holds the same tube per loop and per cap for the two cap
+// faces.
 //
 // areaExcess is the two residual legs of the wall's own per-cell gap after
 // proofbound.CellBilinearArea has moved the nominal reading from held facets to the
@@ -126,6 +127,7 @@ func computeLoftChordedAllow(
 	}
 	areaCorrection := new(big.Rat)
 
+	capShares := make([][2]float64, len(pairs))
 	cell := 0
 	for i, p := range pairs {
 		n := len(p.V)
@@ -188,6 +190,16 @@ func computeLoftChordedAllow(
 				proofbound.ProductUpper(twice, p.ArcUpperV[j]), joint,
 				proofbound.ProductUpper(twice, p.ArcUpperW[j]), joint,
 			)
+			// A cell with a zero tube term adds nothing, so a share stays
+			// zero where every cell of the loop has one: a faceted cell, or one
+			// with no matched or station departure. A straight side paired
+			// with a curved one takes the cell's term too, which covers its
+			// cap and is loose there.
+			for end, arc := range [2]float64{p.ArcUpperV[j], p.ArcUpperW[j]} {
+				if lens := proofbound.ProductUpper(twice, arc); lens > 0 || joint > 0 {
+					capShares[i][end] = proofbound.AbsSumUpper(capShares[i][end], lens, joint)
+				}
+			}
 			twistVolumeUpper = proofbound.AbsSumUpper(twistVolumeUpper, allows.TwistVolumeAllow)
 			cellTwist := proofbound.CellTwistVolume(vLo, vHi, wLo, wHi)
 			// A zero volume correction also has zero moment corrections.
@@ -253,5 +265,6 @@ func computeLoftChordedAllow(
 		AreaExcess:            areaExcess,
 		TwistAreaAllow:        twistAreaAllow,
 		CapAreaExcess:         capTube,
+		CapShares:             capShares,
 	}
 }
