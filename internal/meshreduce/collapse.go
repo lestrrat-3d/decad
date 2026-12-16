@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/r3"
 )
@@ -37,6 +38,7 @@ func Collapse(ctx context.Context, vertices []r3.Vec, triangles [][3]int, target
 		return CollapseResult{}, err
 	}
 	c := newCollapser(vertices, triangles)
+	c.queueEdges(triangles)
 	if err := c.run(ctx, target); err != nil {
 		return CollapseResult{}, err
 	}
@@ -64,18 +66,20 @@ func requireClosed(triangles [][3]int, n int) error {
 }
 
 type collapser struct {
-	pos    []r3.Vec
-	tris   [][3]int
-	alive  []bool
-	vtris  []map[int]struct{}
+	pos   []r3.Vec
+	tris  [][3]int
+	alive []bool
+	// vtris lists each vertex's live triangles in ascending number.
+	vtris  [][]int
 	into   []int
 	stamp  []int
 	live   int
 	merged int
 	queue  edgeQueue
-	// edgeSet and edgeList hold one pass's edge snapshot; callers finish ranging it before rebuilding it.
-	edgeSet  map[[2]int]struct{}
+	// edgeList holds one pass's edge snapshot; callers finish ranging it before rebuilding it.
 	edgeList [][2]int
+	// nearA and nearB are around's buffers, and joined is a merge's.
+	nearA, nearB, joined []int
 }
 
 func newCollapser(vertices []r3.Vec, triangles [][3]int) *collapser {
@@ -83,20 +87,39 @@ func newCollapser(vertices []r3.Vec, triangles [][3]int) *collapser {
 		pos:   append([]r3.Vec(nil), vertices...),
 		tris:  append([][3]int(nil), triangles...),
 		alive: make([]bool, len(triangles)),
-		vtris: make([]map[int]struct{}, len(vertices)),
+		vtris: make([][]int, len(vertices)),
 		into:  make([]int, len(vertices)),
 		stamp: make([]int, len(vertices)),
 		live:  len(triangles),
 	}
+	degree := make([]int, len(vertices))
+	for _, t := range triangles {
+		for _, v := range t {
+			degree[v]++
+		}
+	}
+	// One array holds every list; a list that outgrows its part moves out.
+	all := make([]int, 3*len(triangles))
+	at := 0
 	for i := range c.vtris {
-		c.vtris[i] = map[int]struct{}{}
+		c.vtris[i] = all[at : at : at+degree[i]]
+		at += degree[i]
 		c.into[i] = i
 	}
-	seen := map[[2]int]struct{}{}
 	for ti, t := range triangles {
 		c.alive[ti] = true
+		for _, v := range t {
+			c.vtris[v] = append(c.vtris[v], ti)
+		}
+	}
+	return c
+}
+
+// queueEdges puts each edge of the input in the merge queue, in the order the triangles first use them.
+func (c *collapser) queueEdges(triangles [][3]int) {
+	seen := map[[2]int]struct{}{}
+	for _, t := range triangles {
 		for i := range t {
-			c.vtris[t[i]][ti] = struct{}{}
 			a, b := t[i], t[(i+1)%3]
 			if a > b {
 				a, b = b, a
@@ -108,7 +131,36 @@ func newCollapser(vertices []r3.Vec, triangles [][3]int) *collapser {
 		}
 	}
 	heap.Init(&c.queue)
-	return c
+}
+
+// join appends to dst the numbers of two ascending lists that share none, in ascending order.
+func join(dst, x, y []int) []int {
+	for len(x) > 0 && len(y) > 0 {
+		if x[0] < y[0] {
+			dst, x = append(dst, x[0]), x[1:]
+		} else {
+			dst, y = append(dst, y[0]), y[1:]
+		}
+	}
+	return append(append(dst, x...), y...)
+}
+
+// insert puts t into the ascending list s.
+func insert(s []int, t int) []int {
+	i, found := slices.BinarySearch(s, t)
+	if found {
+		return s
+	}
+	return slices.Insert(s, i, t)
+}
+
+// remove takes t out of the ascending list s.
+func remove(s []int, t int) []int {
+	i, found := slices.BinarySearch(s, t)
+	if !found {
+		return s
+	}
+	return slices.Delete(s, i, i+1)
 }
 
 func (c *collapser) edge(a, b int) edgeItem {
@@ -132,7 +184,7 @@ func (c *collapser) run(ctx context.Context, target int) error {
 		if c.tryCollapse(e.a, e.b) {
 			c.live -= 2
 			c.merged++
-			for t := range c.vtris[e.a] {
+			for _, t := range c.vtris[e.a] {
 				for _, w := range c.tris[t] {
 					if w != e.a {
 						heap.Push(&c.queue, c.edge(e.a, w))
@@ -147,31 +199,34 @@ func (c *collapser) run(ctx context.Context, target int) error {
 // tryCollapse merges b into a at their midpoint when the link condition holds and no neighbouring triangle turns
 // too far, and reports whether it did.
 func (c *collapser) tryCollapse(a, b int) bool {
-	var shared []int
-	for t := range c.vtris[a] {
-		if _, ok := c.vtris[b][t]; ok {
-			shared = append(shared, t)
-		}
-	}
-	if len(shared) != 2 {
+	shared, ok := c.shared(a, b)
+	if !ok {
 		return false
 	}
-	opposite := map[int]struct{}{}
-	for _, t := range shared {
+	var opposite [2]int
+	for i, t := range shared {
 		for _, w := range c.tris[t] {
 			if w != a && w != b {
-				opposite[w] = struct{}{}
+				opposite[i] = w
 			}
 		}
 	}
-	nearA := c.neighbours(a)
+	c.nearA = c.around(a, c.nearA)
+	c.nearB = c.around(b, c.nearB)
 	common := 0
-	for w := range c.neighbours(b) {
-		if _, ok := nearA[w]; ok {
-			if _, ok := opposite[w]; !ok {
+	for i, j := 0, 0; i < len(c.nearA) && j < len(c.nearB); {
+		switch x, y := c.nearA[i], c.nearB[j]; {
+		case x < y:
+			i++
+		case x > y:
+			j++
+		default:
+			if x != opposite[0] && x != opposite[1] {
 				return false
 			}
 			common++
+			i++
+			j++
 		}
 	}
 	if common != 2 {
@@ -179,7 +234,7 @@ func (c *collapser) tryCollapse(a, b int) bool {
 	}
 	mid := c.pos[a].Add(c.pos[b]).Scale(0.5)
 	for _, v := range [2]int{a, b} {
-		for t := range c.vtris[v] {
+		for _, t := range c.vtris[v] {
 			if t == shared[0] || t == shared[1] {
 				continue
 			}
@@ -195,31 +250,34 @@ func (c *collapser) tryCollapse(a, b int) bool {
 	for _, t := range shared {
 		c.alive[t] = false
 		for _, w := range c.tris[t] {
-			delete(c.vtris[w], t)
+			c.vtris[w] = remove(c.vtris[w], t)
 		}
 	}
-	for t := range c.vtris[b] {
+	for _, t := range c.vtris[b] {
 		for i, w := range c.tris[t] {
 			if w == b {
 				c.tris[t][i] = a
 			}
 		}
-		c.vtris[a][t] = struct{}{}
 	}
+	c.joined = join(c.joined[:0], c.vtris[a], c.vtris[b])
+	c.vtris[a] = append(c.vtris[a][:0], c.joined...)
 	c.vtris[b] = nil
 	return true
 }
 
-func (c *collapser) neighbours(v int) map[int]struct{} {
-	out := map[int]struct{}{}
-	for t := range c.vtris[v] {
+// around fills buf with the other corners of v's triangles, each once, in ascending order.
+func (c *collapser) around(v int, buf []int) []int {
+	buf = buf[:0]
+	for _, t := range c.vtris[v] {
 		for _, w := range c.tris[t] {
 			if w != v {
-				out[w] = struct{}{}
+				buf = append(buf, w)
 			}
 		}
 	}
-	return out
+	slices.Sort(buf)
+	return slices.Compact(buf)
 }
 
 // keepsShape reports whether triangle t, with its corner v moved to p, still faces within collapseMinCosine of
