@@ -62,7 +62,10 @@ func Parse(ctx context.Context, data []byte) (*Model, error) {
 // records of an entity, or of the parameters split. A look comes at the first
 // batch that completes a stride: one pass of the strings package over the text,
 // one record, the tally and joining of one entity's records, or one parameter.
-// None of these is interrupted.
+// None of these is interrupted, nor is the count of the delimiters in one entity's
+// text or in the global section, which comes before its first parameter.
+//
+//nolint:dupl // The test file keeps the former form beside it for comparison.
 func parse(ctx context.Context, data []byte, every int) (*Model, error) {
 	poll := ctxpoll.New(ctx, every)
 	text := strings.ReplaceAll(string(data), "\r\n", "\n")
@@ -86,7 +89,9 @@ func parse(ctx context.Context, data []byte, every int) (*Model, error) {
 		return nil, err
 	}
 	var global strings.Builder
-	var dir []string
+	// dir takes the place of lines: a directory record is written at or before the line just read, so no line still to
+	// be read is written over.
+	dir := lines[:0]
 	params := map[int][]string{}
 	sawTerminate := false
 	for n, line := range lines {
@@ -117,13 +122,16 @@ func parse(ctx context.Context, data []byte, every int) (*Model, error) {
 	if !sawTerminate {
 		return nil, fmt.Errorf("%w: the file has no terminate record", ErrMalformed)
 	}
-	m := &Model{Entities: map[int]*Entity{}}
+	m := &Model{}
 	if err := m.global(global.String(), poll); err != nil {
 		return nil, err
 	}
 	if len(dir)%2 != 0 {
 		return nil, fmt.Errorf("%w: the directory holds an odd number of records", ErrMalformed)
 	}
+	// The model's entities share one slice, one for each pair of directory records. None is kept past the model.
+	entities := make([]Entity, len(dir)/2)
+	m.Entities = make(map[int]*Entity, len(entities))
 	pd, rd := m.pdelim, m.rdelim
 	for i := 0; i < len(dir); i += 2 {
 		a, b := dir[i], dir[i+1]
@@ -177,7 +185,9 @@ func parse(ctx context.Context, data []byte, every int) (*Model, error) {
 			return nil, fmt.Errorf("%w: entity at directory line %d names type %d in its parameters and %d in the directory",
 				ErrMalformed, seq, t, typ)
 		}
-		m.Entities[seq] = &Entity{Seq: seq, Type: typ, Form: form, Transform: xform, Params: fields[1:]}
+		e := &entities[i/2]
+		*e = Entity{Seq: seq, Type: typ, Form: form, Transform: xform, Params: fields[1:]}
+		m.Entities[seq] = e
 	}
 	return m, nil
 }
@@ -224,8 +234,18 @@ func Int(p string) (int, error) {
 // splitParams splits a record's text at the parameter delimiter up to the record delimiter, taking a Hollerith
 // string (nHtext) whole and trimming spaces from every other parameter. A record delimiter ends the list. poll
 // counts each parameter's bytes after it is read; its error is returned as it is.
+//
+//nolint:dupl // The test file keeps the former form beside it for comparison.
 func splitParams(s string, pd, rd byte, poll *ctxpoll.Counter) ([]string, error) {
-	var out []string
+	// The capacity is one more than the parameter delimiters before the first record delimiter. A Hollerith string
+	// that holds delimiters makes it too large or too small, which changes no parameter.
+	n := 1
+	for k := 0; k < len(s) && s[k] != rd; k++ {
+		if s[k] == pd {
+			n++
+		}
+	}
+	out := make([]string, 0, n)
 	i := 0
 	for i <= len(s) {
 		// One parameter starts at i.
@@ -277,6 +297,8 @@ func splitParams(s string, pd, rd byte, poll *ctxpoll.Counter) ([]string, error)
 }
 
 // global reads the global section: the delimiters, the scale and the unit.
+//
+//nolint:dupl // The test file keeps the former form beside it for comparison.
 func (m *Model) global(s string, poll *ctxpoll.Counter) error {
 	pd, rd := byte(','), byte(';')
 	// The first two parameters are the delimiters: spelled out as Hollerith strings (1H,,1H;) or left empty for the
@@ -327,6 +349,8 @@ func (m *Model) global(s string, poll *ctxpoll.Counter) error {
 }
 
 // globalFields splits the global section, whose first two parameters may be left out.
+//
+//nolint:dupl // The test file keeps the former form beside it for comparison.
 func globalFields(s string, pd, rd byte, poll *ctxpoll.Counter) ([]string, error) {
 	// The first two parameters are the delimiters themselves; a file that leaves a delimiter out starts that
 	// parameter empty. Parse them by hand and give the rest to splitParams.
