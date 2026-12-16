@@ -45,7 +45,8 @@ type Body struct {
 	groups         *facetgroup.Groups
 	facetGroup     []int
 	view           *Topology
-	items          []int // nil means the whole unplaced model
+	items          []int   // nil means the whole unplaced model
+	scale          float64 // the model's unit in millimetres, set with items
 }
 
 // Write emits one frame, preferring analytic STEP and marking faceted output.
@@ -307,11 +308,7 @@ func (b *Body) Tessellate(ctx context.Context, tolerance units.Value, opts ...de
 	if b.items == nil {
 		mesh, err = stepbrep.ReadWithLimits(ctx, b.model, limits.Triangles, limits.Bytes, chord)
 	} else {
-		scale, scaleErr := stepbrep.LengthScale(b.model)
-		if scaleErr != nil {
-			return stepbrep.Mesh{}, wireError(scaleErr)
-		}
-		mesh, err = stepbrep.ReadItems(ctx, b.model, scale, b.items, limits.Triangles, limits.Bytes, chord)
+		mesh, err = stepbrep.ReadItems(ctx, b.model, b.scale, b.items, limits.Triangles, limits.Bytes, chord)
 	}
 	if err != nil {
 		return stepbrep.Mesh{}, wireError(err)
