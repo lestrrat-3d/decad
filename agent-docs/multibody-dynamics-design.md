@@ -1603,8 +1603,8 @@ HeldChord units.Value // nonnegative Length; zero admits no body with a curved f
 input error at both entry points. The chord is the caller's, as `SupportBand` is (§10.5): it fixes `δ`,
 and with it which residual admits the body, and a zero chord leaves a curved body `Undecided` rather than
 chording it at a width the caller never stated. The held snapshot is computed once per body and chord
-and cached on the body beside its §9.2 certificate; the cache changes no outcome. Sweeps can reuse the cached
-identity placement while a sweep or kept proof holds that placement. The entry refers to it weakly, and a reuse
+and cached on the body beside its §9.2 certificate; the cache changes no outcome. A placement at the identity pose
+can reuse the cached identity placement while a sweep or kept proof holds that placement. The entry refers to it weakly, and a reuse
 charges the steps of a new placement. A held mesh moves
 through the exact float query pose, whose linear part is orthonormal only to rounding, so `δ` at a pose is
 the body's figure times `s = max(1, (1 + g)/2)`, `g` the largest absolute row sum of the basis's exact
@@ -2904,7 +2904,7 @@ PRs 14b, 14c and 14e touch disjoint files and may land in any order; PR 14d foll
 - Every reader of the chord goes through `ContactRequest.HeldChord` (`internal/planarpose/pose.go`). The
   snapshot at the identity pose is cached on the body (`planarpose.snapshotOf`, `topology.go`), keyed by the
   chord only for a curved held mesh, and the §9.2 certificate shares that key; each query still maps the
-  snapshot through its pose and audits it, except that a sweep reuses a held identity placement (above). `TestHeldMeshAdmitsEveryPayload` also reads the bottle at a
+  snapshot through its pose and audits it, except that a query at the identity pose reuses a held placement (above). `TestHeldMeshAdmitsEveryPayload` also reads the bottle at a
   coarser chord between two fine ones (leg shown to fail: the chord key deleted, the coarse query
   publishes the fine bound). `TestHeldChordValidation` and `dynamics/world_test.go`'s
   `TestNewWorldRejectsHeldChord` hold the refusals.

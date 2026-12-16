@@ -66,7 +66,7 @@ func sweepRollingPair(ctx context.Context, h Hooks, a, b *topo.Body,
 	if pathM.Drift == nil || pathM.Screw != nil || pathS.Drift != nil || pathS.Screw != nil {
 		return nil, false, nil
 	}
-	solid, delta, ok, err := planarpose.IdentitySolid(ctx, proofbound.NewWorkBudget(ctx), h.Mesher, bodyS, req.HeldChord.Base())
+	solid, delta, ok, err := planarpose.SolidAtPose(ctx, proofbound.NewWorkBudget(ctx), h.Mesher, bodyS, r3.Identity(), req.HeldChord.Base())
 	if err != nil {
 		return nil, true, err
 	}
