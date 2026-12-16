@@ -365,6 +365,20 @@ func IGES(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value) e
 - Assemblies, colours, layers, names and the other entity types, and a transformation matrix.
 - A reader other than `ReadIGES`: the file follows the specification's layout and has not been opened by another CAD system.
 
+## STL and OBJ export
+
+`export.STL`, `export.OBJ`, `export.MeshSTL` and `export.MeshOBJ` write their lines through one block writer
+(`export/block_writer.go`).
+
+| Rule | Behaviour |
+|---|---|
+| Blocks | The writer gets blocks of 32 KiB and one shorter last one, none where the file is an exact multiple. A line can be split across two. |
+| One behaviour | Every destination is treated alike. A `bufio.Writer` of the caller's is written to and never flushed. |
+| Write error | The first error is returned wrapped with the format's name, and the writer is not called again. The rows are still formatted, so a later context check can return the context's error first. |
+| Short write | Fewer bytes taken without an error is `io.ErrShortWrite`. |
+| Cancellation | STL checks the context at the start and before each triangle, OBJ also before each vertex. Once a check returns the context's error the writer is not called again, so it holds the whole blocks already sent. A cancellation after the last check is not seen. |
+| STL refusal | A mesh with no normal for some triangle is refused with the writer untouched. |
+
 ## glTF export
 
 `export.GLTF(ctx, w, body, tol, opts...)` writes one body's tessellation as a glTF 2.0 file. It takes the chord
