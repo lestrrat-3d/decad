@@ -598,19 +598,20 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 			axialDelta = proofbound.AbsSumUpper(axialDelta, delta)
 		}
 		nf := topobuild.NewFace(alloc, topo.Face{
-			Area:          f.Area,
-			AreaBound:     mergedAreaBound(plan, f),
-			Reversed:      f.Reversed,
-			HeldPlanar:    f.HeldPlanar,
-			AxialDelta:    axialDelta,
-			HasAxialDelta: f.HasAxialDelta,
-			NormalBound:   f.NormalBound,
-			Denoted:       f.DenotedUnder(xform),
-			Surface:       transformed,
-			CapRecord:     f.CapRecord.Under(xform),
-			TruePlane:     f.TruePlane.Untagged(),
-			Origins:       append([]provenance.Ref(nil), f.Origins...),
-			Upstream:      slices.Clone(f.Upstream),
+			Area:                f.Area,
+			AreaBound:           mergedAreaBound(plan, f),
+			Reversed:            f.Reversed,
+			HeldPlanar:          f.HeldPlanar,
+			DenotationMayDiffer: f.DenotationMayDiffer,
+			AxialDelta:          axialDelta,
+			HasAxialDelta:       f.HasAxialDelta,
+			NormalBound:         f.NormalBound,
+			Denoted:             f.DenotedUnder(xform),
+			Surface:             transformed,
+			CapRecord:           f.CapRecord.Under(xform),
+			TruePlane:           f.TruePlane.Untagged(),
+			Origins:             append([]provenance.Ref(nil), f.Origins...),
+			Upstream:            slices.Clone(f.Upstream),
 		})
 		for _, l := range f.Loops {
 			coedges := make([]topo.CoEdge, len(l.CoEdges))
