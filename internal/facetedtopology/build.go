@@ -109,6 +109,7 @@ func build(ctx context.Context, budget *proofbound.WorkBudget, verts []r3.Vec, t
 	return buildWithPlanar(ctx, budget, verts, tris, facetFace, facePlanar, nil, vertexBound, result, nil)
 }
 
+//nolint:dupl // Kept beside keptBuildWithPlanar for differential verification.
 func buildWithPlanar(
 	ctx context.Context,
 	budget *proofbound.WorkBudget,
@@ -412,8 +413,8 @@ func buildWithPlanar(
 			start[v] += start[v-1]
 		}
 		flat := make([]int32, 2*len(boundaryEdges))
-		for n := len(boundaryEdges) - 1; n >= 0; n-- {
-			for _, v := range boundaryEdges[n] {
+		for n, e := range slices.Backward(boundaryEdges) {
+			for _, v := range e {
 				start[v]--
 				flat[start[v]] = int32(n + 1)
 			}
