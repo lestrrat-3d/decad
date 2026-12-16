@@ -367,8 +367,7 @@ func (p *planarPrep) computeSidePlanes(t int, planes *[3]proof.DyV3, boxes *[3]f
 		plane := proof.DvCross(p.normal[t], proof.DvSub(w, u))
 		planes[i] = plane
 		for axis := range 3 {
-			// A named copy, never plane[axis] as the call's argument
-			// (proof/dyadic.go, "Indexed reads").
+			// The local keeps the component alive across the call (golang/go#83201).
 			c := plane[axis]
 			boxes[i].lo[axis], boxes[i].hi[axis] = proof.FloatBounds(c)
 		}
