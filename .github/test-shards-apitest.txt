@@ -3500,3 +3500,4 @@
 15	0.00	TestRemeshMeshKeepsTetrahedronParts
 15	0.00	TestReduceMeshWithinReducesASphereToACube
 15	0.00	TestFacetedRetainedCornerFilletRepeats
+15	0.00	TestCutByFlushPinsReadsTheSameBoundsEveryBuild
