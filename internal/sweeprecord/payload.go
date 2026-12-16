@@ -127,12 +127,15 @@ func (sp Payload) SheetRunsAgainst() bool {
 	case !sp.SurfaceResult:
 		return false
 	case len(sp.Spans) != 0:
+		if !sp.Transform().IsReflection() {
+			return false
+		}
 		for i := range sp.Spans {
 			if sp.Spans[i].Axial || sp.Spans[i].Arc && sp.Spans[i].Revolve.Full {
 				return false
 			}
 		}
-		return sp.Transform().IsReflection()
+		return true
 	case sp.Arc:
 		return sp.Revolve.SheetRunsAgainst()
 	}

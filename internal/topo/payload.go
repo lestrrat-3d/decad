@@ -78,3 +78,17 @@ func RunsAgainst(b *Body) bool {
 	w, ok := b.ReadPayload().(SheetWalker)
 	return ok && w.SheetRunsAgainst()
 }
+
+// SheetWalks holds RunsAgainst of the bodies one operation has asked for, so that a
+// question per face or per edge reads each body's record once.
+type SheetWalks map[*Body]bool
+
+// Against is RunsAgainst of b.
+func (w SheetWalks) Against(b *Body) bool {
+	against, known := w[b]
+	if !known {
+		against = RunsAgainst(b)
+		w[b] = against
+	}
+	return against
+}

@@ -519,6 +519,8 @@ func walkedBothWays(tris [][3]int) bool {
 //
 // The loops of a mirrored sheet's faces are run back (topo.RunsAgainst), so a face of
 // another operand that DeriveOrientation fits to them points the mirrored way too.
+// The first face of a connected set is the one the others are fitted to, so this says
+// nothing about a set whose first face points the other way.
 func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3.Transform, charge massmoment.MapCharge, verts []r3.Vec, delta float64, srcFaces []*topo.Face) ([]*topo.Face, map[*topo.Vertex]int, map[*topo.Edge]struct{}, bool, error) {
 	if xform != r3.Identity() {
 		for _, f := range srcFaces {
@@ -612,7 +614,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 		return eb, nil
 	}
 
-	mirrored := xform.IsReflection()
+	mirrored, walks := xform.IsReflection(), topo.SheetWalks{}
 	newFaces := make([]*topo.Face, len(srcFaces))
 	marked := false
 	for i, f := range srcFaces {
@@ -645,7 +647,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 			Origins:             append([]provenance.Ref(nil), f.Origins...),
 			Upstream:            slices.Clone(f.Upstream),
 		})
-		against := topo.RunsAgainst(f.Body)
+		against := walks.Against(f.Body)
 		for _, l := range f.Loops {
 			coedges := make([]topo.CoEdge, len(l.CoEdges))
 			for j, ce := range l.CoEdges {

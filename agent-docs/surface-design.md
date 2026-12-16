@@ -642,8 +642,12 @@ resulting loop read as its own outer (counter-clockwise) boundary
 (`patchchain.OrientedNormal`, `internal/patchchain/orientation.go`). The whole
 walk decides that: a straight rim's Newell sum states the side itself, and a rim
 with a circular edge takes that edge's axis on the side of the area vector of
-all its edges (`walkArea`). An axis alone does not state the side, because an
-arc that cuts into the rim turns the other way than the rim does. The walk is
+all its edges (`walkSide`). An axis alone does not state the side, because an
+arc that cuts into the rim turns the other way than the rim does. That area is a
+float sum, so it turns the axis only where it stands clear of an allowance for
+its rounding. An arc whose ends lie in one direction from its centre to within
+that allowance can be a point or a whole turn, and adds a whole turn to the
+allowance. Where the area does not decide, the axis stays as it is. The walk is
 never turned round to fit, so a dropped reversal gives the opposite normal and
 stays visible. Where a
 chain's own adjacent faces do not agree among themselves on that sense — an
@@ -653,7 +657,7 @@ can hand `PatchEdges` — that disagreement is `ErrDegenerate` (R18).
 
 The faces of a sheet whose own placement reflects can run against their normals
 (§6.7), all of them or none. `PatchEdges` runs the loops of their
-copies back (`runSheetBack`, `internal/patchchain/body.go`) and reads each chain
+copies back (`copyFacesUnder`, `internal/patchchain/body.go`) and reads each chain
 edge from the walk run back, so the new face points outward. A replay under a
 placement does the same from the same source faces.
 
@@ -1965,7 +1969,8 @@ geometry:
 A new patch face is fitted and given its origin from its source's walk, so a
 mirrored replay picks the edge and the point the source's build picks. Its
 finished walk is then placed by the same rule (`mirrorChain`,
-`internal/patchchain/body.go`), which asks the context at every 256th use.
+`internal/patchchain/body.go`). In `PatchEdges` a loop placed under a mirror or
+run back asks the context at every 256th use.
 The copy is the mirror image of what the same build gives in place, faults
 included: a face whose loops run against its normal there still does, and a new
 patch face fitted to such a rim points inward.
@@ -1985,13 +1990,30 @@ normal. The record says so itself (`topo.SheetWalker`, read through
 | `PatchProfile`, whose loops follow the profile about the plane's normal | yes |
 | `Revolve` through less than a full turn, of a profile or an open run | yes |
 | `Revolve` through a full turn | no: its walls have only their two circles, which run the other way, against the normal as built and with it once mirrored |
-| `Sweep` of a profile or an open run | as the prism or `Revolve` it is built from; a path of several spans answers yes |
+| `Sweep` of a profile or an open run, along one line or arc | as the prism or `Revolve` it is built from |
+| `Sweep` of a profile along several spans | yes; no where a span is a full turn, or was rebuilt as one by a coaxial `Cut` |
+| `Sweep` of an open run along several spans | no claim, and it has no placement |
 | Any other sheet | no claim |
 
 All faces of a sheet turn or none, so neighbours still use a shared edge in
 opposite senses. `Stitch` needs the same answer from every builder: it turns a
 face until it fits its neighbour, so one sheet run back beside one left as it was
-would put one of the two faces on the wrong side. A free-form wall states no
+would put one of the two faces on the wrong side.
+
+**Which side an open result shows is the first face's.** `Stitch` keeps the first
+face of each connected set of the result, in the order of its operands, and turns
+the others to fit it (`internal/stitchweld/topology.go` `Orientation`). So the
+repair above holds for a tube given before its ends. An end that points into the
+tube and is given first turns the walls inward, mirrored or not. A closed set of
+flat faces takes its side from its exact signed volume instead (§6.4), and the
+order does not matter there.
+
+**A full turn keeps the sense of its circles.** As built they run against the
+wall's normal, so `PatchEdges` on the free circles of a full turn of an open run
+gives ends that lie on the other side than the wall. On its mirrored copy the
+ends lie on the wall's side.
+
+A free-form wall states no
 normal. It turns with its neighbours, `NormalAt` still refuses on it, and
 `PatchEdges` still refuses its rim curve.
 

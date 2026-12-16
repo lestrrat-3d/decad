@@ -3586,3 +3586,5 @@
 15	0.00	TestStitchJoinsAMirroredWallToAMirroredPartRevolve
 15	0.00	TestStitchedPiecesOfAMirroredPartRevolveTessellate
 15	0.00	TestUnstitchLeavesTheLoopsOfAMirroredFullTurn
+15	0.00	TestStitchKeepsTheSideOfItsFirstFace
+15	0.00	TestPatchEdgesOnAFullTurnOfAnOpenRun
