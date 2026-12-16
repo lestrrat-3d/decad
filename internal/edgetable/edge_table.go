@@ -2,7 +2,10 @@
 // It imports nothing from decad, so geometry packages at any level can share it.
 package edgetable
 
-import "math"
+import (
+	"math"
+	"math/rand/v2"
+)
 
 // edgeEmpty marks a free slot. Each packed key is (a<<32 | b) + 1; both
 // indices are below 2^31, so the encoded value cannot wrap to zero.
@@ -21,12 +24,22 @@ const edgeEmpty = uint64(0)
 // The table exposes no iteration, so nothing can depend on its layout. A nil
 // *Table is an empty table for Get and Len. It is not safe for concurrent
 // writes; concurrent reads of a table nobody writes are safe.
+//
+// New gives each table a random hash, so vertex numbers fixed in a file are
+// unlikely to put many edges into the same slots in a given run. Slow inputs
+// still exist: this is no bound on the slots a call visits. Never charge a
+// budget step for each visited slot of a Table, because the count differs from
+// run to run; the replay tables, which do charge, keep a fixed hash of their
+// own (agent-docs/evaluator-design.md §9).
 type Table struct {
 	keys  []uint64
 	vals  []int32
 	mask  uint64
 	shift uint
 	flat  int
+	// seed is New's random odd number. It stays the same for the table's life,
+	// through growth and Clear.
+	seed uint64
 	// side holds the edges the flat arrays cannot represent.
 	side map[[2]int]int
 	// tris names the triangle slice the table was built from, so a consumer
@@ -36,7 +49,7 @@ type Table struct {
 
 // New returns an empty table sized for n edges without growth.
 func New(n int) *Table {
-	t := &Table{}
+	t := &Table{seed: rand.Uint64() | 1}
 	t.alloc(edgeCapacity(n))
 	return t
 }
@@ -71,9 +84,13 @@ func pack(a, b int) (uint64, bool) {
 	return (uint64(a)<<32 | uint64(b)) + 1, true
 }
 
+// slot returns the slot where the search for key starts. Every step before the
+// final shift is reversible: seed and the constant are odd. One multiplication
+// alone keeps equal steps between keys equal, and for some seeds such keys pile
+// up, so the high half is folded into the low one before a second one.
 func (t *Table) slot(key uint64) uint64 {
-	// Hash the original packed key so its probe sequence is unchanged.
-	return ((key - 1) * 0x9E3779B97F4A7C15) >> t.shift
+	k := (key - 1) * t.seed
+	return ((k ^ k>>32) * 0x9E3779B97F4A7C15) >> t.shift
 }
 
 // Len returns the number of distinct edges stored.
