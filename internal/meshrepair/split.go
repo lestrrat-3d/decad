@@ -75,7 +75,7 @@ type splitter struct {
 // of line flats at the patch's points where the patch fits. It returns the
 // triangles with area, cut, and fills in the drop and split counts of st.
 func splitFlat(ctx context.Context, verts []r3.Vec, tris [][3]int, st *Stats) ([][3]int, error) {
-	s := &splitter{poller: poller{ctx: ctx}, patchOf: map[edge]int{}}
+	s := &splitter{ctx: ctx, patchOf: map[edge]int{}}
 	exact := make([]proofarith.DyV3, len(verts))
 	for i, v := range verts {
 		if err := s.step(); err != nil {
