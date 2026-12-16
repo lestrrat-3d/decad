@@ -109,7 +109,9 @@ func cross(o, a, b Point) float64 {
 
 // bridge splices the hole into the outline at a visible outline point: the hole
 // is entered at its rightmost point and walked once round, and the bridge runs
-// both ways between the two points.
+// both ways between the two points. An outline point that an earlier hole was
+// joined at stands in the ring at more than one place, so the join is made at a
+// place whose inside angle holds the hole point (facesPoint).
 func bridge(points []Point, ring, hole []int, right int) ([]int, error) {
 	hp := points[hole[right]]
 	// Cast a ray to the right from the hole point and take the nearest crossing
@@ -135,25 +137,41 @@ func bridge(points []Point, ring, hole []int, right int) ([]int, error) {
 		candidate = b
 	}
 	// Any outline point inside the triangle (hole point, crossing, candidate)
-	// would block the bridge: take the one that makes the smallest angle.
+	// would block the bridge: take the one that makes the smallest angle with
+	// the ray, the nearest of those that make the same. The candidate takes part
+	// with its own angle and distance: where the crossing is an outline point on
+	// the ray, the triangle is flat, and a point beyond the candidate is in it
+	// but blocks nothing. Angles whose slope overflows to infinity are not told
+	// apart, so none of them displaces another.
 	cx := Point{bestX, hp[1]}
-	bestPos := -1
-	for i, idx := range ring {
-		if idx == candidate {
-			bestPos = i
-		}
+	rank := func(p Point) (tan, run float64) {
+		run = p[0] - hp[0]
+		return math.Abs(p[1]-hp[1]) / (run + 1e-300), run
 	}
-	bestTan := math.Inf(1)
+	// Where no place of the candidate faces the hole point, the last one stands:
+	// the outline is broken there, and clip decides.
+	bestPos, bestTan, bestRun := -1, math.Inf(1), math.Inf(1)
+	for i, idx := range ring {
+		if idx != candidate {
+			continue
+		}
+		if facesPoint(points, ring, i, hp) {
+			bestPos = i
+			bestTan, bestRun = rank(points[candidate])
+			break
+		}
+		bestPos = i
+	}
 	for i, idx := range ring {
 		p := points[idx]
 		if p[0] < hp[0] || idx == candidate {
 			continue
 		}
-		if inTriangle(hp, cx, points[candidate], p) {
-			tan := math.Abs(p[1]-hp[1]) / (p[0] - hp[0] + 1e-300)
-			if tan < bestTan {
-				bestTan, bestPos = tan, i
-			}
+		if !inTriangle(hp, cx, points[candidate], p) || !facesPoint(points, ring, i, hp) {
+			continue
+		}
+		if tan, run := rank(p); tan < bestTan || tan == bestTan && !math.IsInf(tan, 1) && run < bestRun {
+			bestTan, bestRun, bestPos = tan, run, i
 		}
 	}
 	out := make([]int, 0, len(ring)+len(hole)+2)
@@ -164,6 +182,31 @@ func bridge(points []Point, ring, hole []int, right int) ([]int, error) {
 	out = append(out, hole[right], ring[bestPos])
 	out = append(out, ring[bestPos+1:]...)
 	return out, nil
+}
+
+// facesPoint reports whether p lies strictly inside the ring's angle at
+// position i. The ring runs counter-clockwise, so its inside is to the left of
+// each edge. Where the ring turns left (a positive cross product, an angle under
+// 180 degrees) p must be left of both the edge into the place and the edge out of
+// it. Otherwise (180 degrees or more) left of either is enough: on a straight
+// place the two edges have the same left side. Two edges folded back onto each
+// other (0 or 360 degrees) also take the second rule; joins made under these
+// rules to an outline that does not touch itself make no such place.
+//
+// A p on an edge's line is not left of it. The cross products are float: each can
+// round to zero, lose its sign by cancellation or overflow. A wrong sign of the
+// turn also swaps the both-edges and either-edge rules, so the join can move to
+// another place. clip is no proof that the ring is then sound: it refuses a ring
+// it finds no ear in, but it drops a last triangle that runs clockwise.
+func facesPoint(points []Point, ring []int, i int, p Point) bool {
+	prev := points[ring[(i+len(ring)-1)%len(ring)]]
+	at := points[ring[i]]
+	next := points[ring[(i+1)%len(ring)]]
+	leftIn, leftOut := cross(prev, at, p) > 0, cross(at, next, p) > 0
+	if cross(prev, at, next) > 0 {
+		return leftIn && leftOut
+	}
+	return leftIn || leftOut
 }
 
 func inTriangle(a, b, c, p Point) bool {
