@@ -87,7 +87,8 @@ func gcodeLayerCount(height, bound, layer float64) float64 {
 // layer left unprinted. zmin and zmax are those of the body's Bounds box, and s is twice the box's Bound, at
 // most a quarter of LayerHeight. This is a capped round-up, since the box only places the body's height within
 // twice its Bound of zmax − zmin: where that cannot tell whether a last layer is needed, the layer may be added,
-// and its top can then stand up to s plus the Bound above the body's true top. A Bound above an eighth of
+// and its nominal top, before the file's coordinates round, can then stand up to s plus the Bound above the body's
+// true top. A Bound above an eighth of
 // LayerHeight can still lose a layer the body holds. Each loop of the section is a
 // travel move to its first point at the layer's height, then extruding moves round it and back to the start.
 // The extrusion for a move is its length times the line's cross-section, LayerHeight·LineWidth, divided by the
@@ -96,8 +97,9 @@ func gcodeLayerCount(height, bound, layer float64) float64 {
 //
 // ctx, w and body MUST NOT be nil, each otherwise decad.ErrDegenerate. A length of the spec MUST be
 // positive (zero is decad.ErrDegenerate, a negative value decad.ErrNegativeMagnitude, a wrong kind
-// decad.ErrUnitKind), as the feed rate (a velocity); a body lower than one layer, or one needing over
-// 100000 layers, is decad.ErrDegenerate. Every failure writes nothing.
+// decad.ErrUnitKind), as the feed rate (a velocity); a computed layer count below one, or over 100000, is
+// decad.ErrDegenerate, so a layer the box cannot rule out can take a body just under the limit past it. Every
+// failure writes nothing.
 func GCodePerimeters(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value, spec GCodeSpec) error {
 	if ctx == nil {
 		return fmt.Errorf("export: G-code: %w: nil context", decad.ErrDegenerate)

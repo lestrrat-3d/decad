@@ -25,8 +25,10 @@ type ArrangeBed struct {
 	// layers above one another: each layer rests Gap above the tallest body of
 	// the one below, higher by the largest Bound of its own bodies, and all of
 	// them stay within Height of the surface. The heights and bounds are those of
-	// the bodies as packed: what a turn or angle applied afterwards and the
-	// rounding of the move add is not charged (agent-docs/arrange-design.md §7).
+	// the bodies as packed, and are the inputs to the planner's separation and
+	// height calculations, whose own sums round to nearest: what a turn or angle
+	// applied afterwards and the rounding of the move add is not charged either
+	// (agent-docs/arrange-design.md §7).
 	// The zero Value is a single layer.
 	Height units.Value
 }
