@@ -178,16 +178,16 @@ func (sw *stickyWriter) printf(format string, args ...any) {
 	_, sw.err = fmt.Fprintf(sw.w, format, args...)
 }
 
+func (sw *stickyWriter) write(p []byte) {
+	if sw.err != nil {
+		return
+	}
+	_, sw.err = sw.w.Write(p)
+}
+
 func appendCoord(dst []byte, x float64) []byte {
 	if x == 0 {
 		x = 0
 	}
 	return strconv.AppendFloat(dst, x, 'g', -1, 64)
-}
-
-func fmtCoord(x float64) string {
-	if x == 0 {
-		x = 0
-	}
-	return strconv.FormatFloat(x, 'g', -1, 64)
 }
