@@ -36,6 +36,10 @@ type Payload struct {
 	// world coordinates — the gate diameter's stitch arm reads it back,
 	// modelled on loftPayload's identical field.
 	Verts []r3.Vec
+	// CornerBound bounds how far any of Verts lies from a corner it stands for (millimetres): the placement's Delta and the
+	// widest class bound of the weld plan, a gap tolerance's merges included, as the placement's held basis can stretch
+	// it. Unlike VertBound every build records it.
+	CornerBound float64
 	// VertBound is Verts' own per-vertex proven bound (millimetres), the
 	// same widened class bound rebuildTopology's vertexForClass
 	// stamps onto the live Vertex it builds for that class — read back here

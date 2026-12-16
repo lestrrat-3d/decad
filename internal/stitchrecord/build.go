@@ -8,6 +8,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -86,6 +87,10 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	massDelta := delta
 	if maxClassBound > 0 {
 		massDelta = proofbound.AbsSumUpper(delta, maxClassBound)
+	}
+	cornerBound, err := placedCornerBound(xform, delta, maxClassBound)
+	if err != nil {
+		return nil, err
 	}
 
 	newFaces, classOf, welded, err := rebuildTopology(ctx, env.Alloc, plan, xform, verts, delta, srcFaces)
@@ -350,16 +355,17 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		payloadTris, payloadTriFaces, payloadVertBound = nil, nil, nil
 	}
 	body.Payload = Payload{
-		Xform:      xform,
-		Delta:      delta,
-		Faces:      srcFaces,
-		Plan:       plan,
-		LiveFaces:  newFaces,
-		Verts:      verts,
-		VertBound:  payloadVertBound,
-		Tris:       payloadTris,
-		TriFaces:   payloadTriFaces,
-		AuditClean: auditClean,
+		Xform:       xform,
+		Delta:       delta,
+		Faces:       srcFaces,
+		Plan:        plan,
+		LiveFaces:   newFaces,
+		Verts:       verts,
+		CornerBound: cornerBound,
+		VertBound:   payloadVertBound,
+		Tris:        payloadTris,
+		TriFaces:    payloadTriFaces,
+		AuditClean:  auditClean,
 	}
 	return body, nil
 }
@@ -804,6 +810,27 @@ func fixWeldedEdgeConvexity(welded map[*topo.Edge]struct{}) {
 		d := e.End.Position.Sub(e.Start.Position)
 		e.Convex = na.Cross(nb).Dot(d) > 0
 	}
+}
+
+// placedCornerBound bounds how far a placed held corner lies from the image of any corner its class stands for. A corner up to
+// classBound away keeps that distance only up to the stretch of the held basis, which is orthonormal to rounding, and delta
+// is the rounding of the held corner's own placement.
+func placedCornerBound(xform r3.Transform, delta, classBound float64) (float64, error) {
+	if classBound == 0 {
+		return delta, nil
+	}
+	if xform == r3.Identity() {
+		return proofbound.AbsSumUpper(delta, classBound), nil
+	}
+	basis, err := massmoment.PlacementRotation(xform)
+	if err != nil {
+		return 0, err
+	}
+	charge, err := massmoment.MapChargeOf(basis)
+	if err != nil {
+		return 0, err
+	}
+	return proofbound.AbsSumUpper(delta, massmoment.PlacedBound(classBound, charge)), nil
 }
 
 // bounds publishes the assembled body's box as the union of every

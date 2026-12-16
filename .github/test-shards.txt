@@ -543,3 +543,4 @@
 15	0.00	TestCutLostPointEmpty
 15	0.00	TestCutLostPointKeeps
 15	0.00	TestCutLostPointMoved
+15	0.00	TestStitchGapDiameter
