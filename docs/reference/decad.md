@@ -777,6 +777,7 @@ package.
 - [type MeshRepairOption](<#MeshRepairOption>)
   - [func WithMeshFillHoles](<#WithMeshFillHoles>)
   - [func WithMeshOrient](<#WithMeshOrient>)
+  - [func WithMeshSplitFlat](<#WithMeshSplitFlat>)
   - [func WithMeshWeld](<#WithMeshWeld>)
 - [type MeshRepairReport](<#MeshRepairReport>)
 - [type MeshReport](<#MeshReport>)
@@ -1612,12 +1613,17 @@ RepairMesh mends m and returns the result as a new [MeshBody](<#MeshBody>) with 
 what changed (agent-docs/mesh-import-design.md §7). m is not changed.
 
 It always drops triangles that carry no surface: those that name a vertex
-twice, have zero area, or repeat an earlier triangle's vertices. Then, in this
-order, [WithMeshWeld](<#WithMeshWeld>) merges close vertices, [WithMeshOrient](<#WithMeshOrient>) winds shells
-consistently and [WithMeshFillHoles](<#WithMeshFillHoles>) closes simple holes. Nothing else is
+twice, have zero area, or repeat an earlier triangle's vertices. The options
+apply in this order: [WithMeshWeld](<#WithMeshWeld>) merges close vertices, before the drop;
+[WithMeshSplitFlat](<#WithMeshSplitFlat>) splits beside flat triangles as they are dropped;
+[WithMeshOrient](<#WithMeshOrient>) winds shells consistently and [WithMeshFillHoles](<#WithMeshFillHoles>) closes
+simple holes. Nothing else is
 repaired: self-intersections, edges three triangles use, and sliver triangles
-stay as they are. The result reports its own state through
-[MeshBody.Report](<#MeshBody.Report>), which is what says whether the repair closed the mesh.
+stay as they are. [WithMeshSplitFlat](<#WithMeshSplitFlat>) tests for zero area exactly, so with it
+a sliver of very small but real area is kept where the default test drops it,
+and is cut when it lies beside a flat triangle. The result reports its own
+state through [MeshBody.Report](<#MeshBody.Report>), which is what says whether the repair closed
+the mesh.
 
 ctx and m MUST NOT be nil, each otherwise ErrDegenerate. A weld distance that
 is negative is ErrNegativeMagnitude, one that is not a length is ErrUnitKind,
@@ -6938,7 +6944,8 @@ that the field runs from −13 to 13 and Level lies strictly between 0 and 13.
 
 NewMeshBody builds a mesh body from vertices in millimetres and triangles as
 index triples into them. The triangles wind counter-clockwise seen from
-outside the body they enclose. vertices and triangles are copied.
+outside the body they enclose. vertices and triangles are copied before ctx
+is first asked, so a later change of either does not reach the body.
 
 A nil context is ErrDegenerate. A mesh with no triangle is ErrDegenerate. A
 vertex that is not finite, or a triangle index outside vertices, is
@@ -6962,8 +6969,9 @@ Only planes with straight line edges (110) are read. A face on any other surface
 entry in a loop, an entity placed by a transformation matrix, a scaled model space, and a file that holds
 only surfaces and curves with no B-rep, are [ErrUnsupported](<#ErrUnsupported>). A file that is not well-formed IGES, or whose
 entities do not make the B-rep they name (a loop that does not close, a shell whose faces are not
-two-sided), is \[ErrMalformed\], and input past a limit is [ErrMeshTooLarge](<#ErrMeshTooLarge>). The mesh is only the file's
-own faces: nothing is repaired, so [SolidFromMesh](<#SolidFromMesh>) decides whether it is a solid.
+two-sided), is \[ErrMalformed\], and input past a limit is [ErrMeshTooLarge](<#ErrMeshTooLarge>). The mesh is the file's own
+faces: where its triangles do not close and some have no area, the triangles beside such a one are split
+as [ReadSTEP](<#ReadSTEP>) splits them, and nothing else is repaired, so [SolidFromMesh](<#SolidFromMesh>) decides whether it is a solid.
 
 ctx and r MUST NOT be nil, each otherwise ErrDegenerate. A canceled context returns its error.
 
@@ -7009,6 +7017,13 @@ holes or an oblique boundary, or an edge that is an ellipse or a curve, is
 not well-formed STEP, or whose entities do not make the B-rep they name, is
 [ErrMalformedMesh](<#ErrMalformedMesh>), and input past a limit is [ErrMeshTooLarge](<#ErrMeshTooLarge>).
 
+Where the triangles read do not close and some of them have no area, the
+triangles beside such a one are split at its middle corner and the flat one
+is dropped, as [WithMeshSplitFlat](<#WithMeshSplitFlat>) does. The result is used only if no
+triangle with area is dropped, the number of triangles is the same, it closes
+and its signed volume is positive; otherwise the mesh is as read. Closed is a
+statement about edges, so [SolidFromMesh](<#SolidFromMesh>) still decides whether it is a solid.
+
 ctx and r MUST NOT be nil, each otherwise ErrDegenerate. A canceled context
 returns its error.
 
@@ -7042,6 +7057,23 @@ Materials, colours, textures and other extensions are ignored.
 
 A transform must be rigid: a rotation, a translation or a reflection. A
 transform that scales or shears is [ErrUnsupported](<#ErrUnsupported>).
+
+A component or build item of the model part may name an object of another
+model part of the package by a production extension path, as slicer project
+files do. Such a part is read when the walk first follows a reference to it,
+its build places nothing, and its objects have their own ids. A part in
+another unit than the model part is [ErrUnsupported](<#ErrUnsupported>), and a path on a
+component of such a part is [ErrMalformedMesh](<#ErrMalformedMesh>). A package read this way is
+reported as it is, like any other: the mesh need not be closed. The byte and
+triangle limits are over all the parts read together, and more than 4096
+other parts are [ErrMeshTooLarge](<#ErrMeshTooLarge>).
+
+An object is placed once for every build item and component that leads to it,
+and each placement places all its vertices, used by a triangle or not. A build
+that places more than three times the triangle limit plus the vertices the
+parts read declare is [ErrMeshTooLarge](<#ErrMeshTooLarge>). This bounds the work of a small file that
+repeats a long vertex list; it is not a promise of a safe peak memory. The
+context is checked after every 4096 vertices placed, over the whole build.
 
 ctx and r MUST NOT be nil, each otherwise ErrDegenerate. A package that is
 not a well-formed 3MF model is [ErrMalformedMesh](<#ErrMalformedMesh>) and input past a limit,
@@ -7393,6 +7425,9 @@ A longer input is [ErrMeshTooLarge](<#ErrMeshTooLarge>), and n MUST be positive.
 
 WithMaxMeshTriangles sets the most triangles an import accepts. The default
 is 5,000,000. A file with more is [ErrMeshTooLarge](<#ErrMeshTooLarge>), and n MUST be positive.
+[ReadThreeMF](<#ReadThreeMF>) also bounds the vertices its build places, by three times n plus
+the vertices the file declares. Neither limit promises a peak memory that is
+safe on a given machine.
 
 <a name="MeshReduceReport"></a>
 ### type MeshReduceReport
@@ -7446,6 +7481,21 @@ is inside out right way out. Shells are the groups of triangles that meet
 along edges which exactly two triangles use; an edge that three or more
 triangles use joins nothing.
 
+<a name="WithMeshSplitFlat"></a>
+#### func WithMeshSplitFlat
+
+<pre>func WithMeshSplitFlat() <a href="#MeshRepairOption">MeshRepairOption</a></pre>
+
+WithMeshSplitFlat splits the triangle beside a triangle of no area at that
+triangle's middle corner, so that removing the flat one opens no gap. The
+split moves no vertex and does not change the signed volume of the triangles.
+Where the triangles around do not fit, they are left as they are and counted
+in [MeshRepairReport](<#MeshRepairReport>).SkippedPatches; a neighbour wound the wrong way is one
+such case, also with [WithMeshOrient](<#WithMeshOrient>). [MeshBody.Report](<#MeshBody.Report>) says whether the mesh
+closed. With this option the zero-area test is exact for the whole mesh, so it
+can drop a triangle the default test keeps; a mesh left with no triangle is
+ErrDegenerate.
+
 <a name="WithMeshWeld"></a>
 #### func WithMeshWeld
 
@@ -7473,6 +7523,10 @@ joined too: pick a distance well below the mesh's finest detail.
     FilledLoops, SkippedLoops <a href="https://pkg.go.dev/builtin#int">int</a>
     // AddedTriangles counts the triangles the fills added.
     AddedTriangles <a href="https://pkg.go.dev/builtin#int">int</a>
+    // SplitPatches counts the groups of flat triangles beside which
+    // [WithMeshSplitFlat] split a triangle, SkippedPatches the groups it left
+    // unsplit, and SplitTriangles the triangles the splits added.
+    SplitPatches, SkippedPatches, SplitTriangles <a href="https://pkg.go.dev/builtin#int">int</a>
 }</pre>
 
 MeshRepairReport counts what [RepairMesh](<#RepairMesh>) changed.
@@ -9229,7 +9283,8 @@ ReadSTEPAssembly reads a STEP file's single-level AP214 product structure
 one product per distinct part definition with its mesh and colour, and one
 placed occurrence per usage of a geometry-bearing part. It reads every file
 export.STEPItems writes whose parts [ReadSTEP](<#ReadSTEP>) reads alone. Each product's solids and surface models
-are read once, as [ReadSTEP](<#ReadSTEP>) reads them, however many occurrences it has. A
+are read once, as [ReadSTEP](<#ReadSTEP>) reads them, the split beside flat triangles included, however many
+occurrences it has. A
 file with no assembly structure gives one product with ReadSTEP's mesh and
 one occurrence at the identity.
 
