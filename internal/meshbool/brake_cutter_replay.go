@@ -685,9 +685,12 @@ func (tc *brakeTriCutter) BuildChains() ([]ChainPath, []ChainPath, error) {
 			}
 		}
 	} else {
-		for vi, list := range adj {
-			if err := check(vi, list); err != nil {
-				return nil, nil, err
+		// The vertices are read in the order of their numbers, as buildChainsRaw reads them.
+		for vi := range len(tc.Verts) {
+			if list, ok := adj[vi]; ok {
+				if err := check(vi, list); err != nil {
+					return nil, nil, err
+				}
 			}
 		}
 	}
