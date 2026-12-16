@@ -13,6 +13,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/ctxpoll"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/edgetable"
 	"github.com/lestrrat-3d/decad/internal/igesread"
 	"github.com/lestrrat-3d/decad/internal/polytri"
 	"github.com/lestrrat-3d/r3"
@@ -72,14 +73,6 @@ func read(ctx context.Context, m *igesread.Model, limit, every int) (Mesh, error
 	if m.ModelScale != 1 {
 		return Mesh{}, fmt.Errorf("%w: the model space scale is %g, and a scaled model space is not read", decaderr.ErrUnsupported, m.ModelScale)
 	}
-	for _, e := range m.Entities {
-		if err := r.poll.Add(1); err != nil {
-			return Mesh{}, err
-		}
-		if e.Transform != 0 {
-			return Mesh{}, fmt.Errorf("%w: entity %d is placed by a transformation matrix, and placements are not read", decaderr.ErrUnsupported, e.Seq)
-		}
-	}
 	seqs := make([]int, 0, len(m.Entities))
 	for seq := range m.Entities {
 		if err := r.poll.Add(1); err != nil {
@@ -88,6 +81,15 @@ func read(ctx context.Context, m *igesread.Model, limit, every int) (Mesh, error
 		seqs = append(seqs, seq)
 	}
 	sort.Ints(seqs)
+	// In sequence order, so that the entity an error names is a fixed one.
+	for _, seq := range seqs {
+		if err := r.poll.Add(1); err != nil {
+			return Mesh{}, err
+		}
+		if e := m.Entities[seq]; e.Transform != 0 {
+			return Mesh{}, fmt.Errorf("%w: entity %d is placed by a transformation matrix, and placements are not read", decaderr.ErrUnsupported, e.Seq)
+		}
+	}
 	solids := 0
 	for _, seq := range seqs {
 		if err := r.poll.Add(1); err != nil {
@@ -578,8 +580,11 @@ func perpendicular(n r3.Vec) r3.Vec {
 // and negative for a void's: shells are told apart by connectivity, the first piece being the solid.
 func (r *reader) orient(start, shells int) error {
 	tris := r.tris[start:]
-	type edge struct{ a, b int }
-	owner := map[edge][]int{}
+	// use is one edge: how many triangle sides lie on it, and the triangles of the first two.
+	type use struct{ n, f0, f1 int }
+	// The edges are numbered in the order the triangles first use them, so that the edge an error names is a fixed one.
+	number := edgetable.New(len(tris) * 3 / 2)
+	uses := make([]use, 0, len(tris)*3/2)
 	for i, t := range tris {
 		if err := r.poll.Add(1); err != nil {
 			return err
@@ -589,15 +594,29 @@ func (r *reader) orient(start, shells int) error {
 			if a > b {
 				a, b = b, a
 			}
-			owner[edge{a, b}] = append(owner[edge{a, b}], i)
+			e, ok := number.Get(a, b)
+			if !ok {
+				e = len(uses)
+				number.Set(a, b, e)
+				uses = append(uses, use{})
+			}
+			switch u := &uses[e]; u.n {
+			case 0:
+				u.f0, u.n = i, 1
+			case 1:
+				u.f1, u.n = i, 2
+			default:
+				u.n++
+			}
 		}
 	}
-	for e, o := range owner {
+	for e, u := range uses {
 		if err := r.poll.Add(1); err != nil {
 			return err
 		}
-		if len(o) != 2 {
-			return fmt.Errorf("%w: an edge between vertices %d and %d is used by %d faces, not two", ErrMalformed, e.a, e.b, len(o))
+		if u.n != 2 {
+			a, b := endsOf(tris[u.f0], number, e)
+			return fmt.Errorf("%w: an edge between vertices %d and %d is used by %d faces, not two", ErrMalformed, a, b, u.n)
 		}
 	}
 	piece := make([]int, len(tris))
@@ -642,20 +661,21 @@ func (r *reader) orient(start, shells int) error {
 				if lo > hi {
 					lo, hi = hi, lo
 				}
-				for _, j := range owner[edge{lo, hi}] {
-					if j == i {
-						continue
+				// Two sides lie on the edge and one is t's. Both are t's where its corners repeat.
+				e, _ := number.Get(lo, hi)
+				j := uses[e].f0 + uses[e].f1 - i
+				if j == i {
+					continue
+				}
+				// Two triangles sharing an edge are wound alike when they run it in opposite senses.
+				if piece[j] < 0 {
+					if directed(tris[j], a, b) == 1 {
+						tris[j][1], tris[j][2] = tris[j][2], tris[j][1]
 					}
-					// Two triangles sharing an edge are wound alike when they run it in opposite senses.
-					if piece[j] < 0 {
-						if directed(tris[j], a, b) == 1 {
-							tris[j][1], tris[j][2] = tris[j][2], tris[j][1]
-						}
-						piece[j] = pieces
-						queue = append(queue, j)
-					} else if directed(tris[j], a, b) == 1 {
-						return fmt.Errorf("%w: the faces cannot be wound consistently, so the shell is not orientable", ErrMalformed)
-					}
+					piece[j] = pieces
+					queue = append(queue, j)
+				} else if directed(tris[j], a, b) == 1 {
+					return fmt.Errorf("%w: the faces cannot be wound consistently, so the shell is not orientable", ErrMalformed)
 				}
 			}
 		}
@@ -686,4 +706,18 @@ func (r *reader) orient(start, shells int) error {
 		}
 	}
 	return nil
+}
+
+// endsOf returns the two vertices, the lower first, of the side of t that lies on the edge numbered e. t has one.
+func endsOf(t [3]int, number *edgetable.Table, e int) (int, int) {
+	for k := range 3 {
+		a, b := t[k], t[(k+1)%3]
+		if a > b {
+			a, b = b, a
+		}
+		if n, ok := number.Get(a, b); ok && n == e {
+			return a, b
+		}
+	}
+	return 0, 0
 }
