@@ -69,10 +69,7 @@ func (m *MeshBody) Section(ctx context.Context, plane r3.Frame) (MeshSection, er
 	case err != nil:
 		return MeshSection{}, err
 	}
-	scale := meshslice.MaxAbs(cut.Outlines)
-	for _, v := range m.vertices {
-		scale = max(scale, v.X, v.Y, v.Z, -v.X, -v.Y, -v.Z)
-	}
+	scale := max(meshslice.MaxAbs(cut.Outlines), meshslice.VertexMaxAbs(m.vertices))
 	o := plane.Origin()
 	scale = max(scale, o.X, o.Y, o.Z, -o.X, -o.Y, -o.Z)
 	// The mesh bound is zero, so only the rounding of each point remains. The

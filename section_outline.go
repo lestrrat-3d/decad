@@ -158,17 +158,14 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 	if !mesh.n.BoundaryOK || proofbound.IsNonFinite(mesh.n.Bound) || mesh.n.Bound < 0 {
 		return SectionOutline{}, fmt.Errorf(`%w: a section outline needs a verified finite mesh boundary bound`, ErrUnsupported)
 	}
-	outlines, err := meshslice.Slice(ctx, mesh.n.Vertices, mesh.n.Triangles, plane.Origin(), plane.N())
+	outlines, dist, err := meshslice.Slice(ctx, mesh.n.Vertices, mesh.n.Triangles, plane.Origin(), plane.N())
 	if errors.Is(err, meshslice.ErrOpen) {
 		return SectionOutline{}, fmt.Errorf(`%w: %s`, ErrUnsupported, err)
 	}
 	if err != nil {
 		return SectionOutline{}, err
 	}
-	scale := meshslice.MaxAbs(outlines)
-	for _, v := range mesh.n.Vertices {
-		scale = max(scale, v.X, v.Y, v.Z, -v.X, -v.Y, -v.Z)
-	}
+	scale := max(meshslice.MaxAbs(outlines), mesh.vertexScale())
 	o := plane.Origin()
 	scale = max(scale, o.X, o.Y, o.Z, -o.X, -o.Y, -o.Z)
 	bound := mesh.n.Bound
@@ -179,7 +176,7 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 		// plane holds every facet the bound must cover. Its largest facet
 		// bound replaces the whole mesh's.
 		halfWidth := sectionRoundingUp(mesh.n.Bound, scale)
-		if local, ok := facetedrecord.SlabFacetBound(mesh.n.Vertices, mesh.n.Triangles, mesh.n.VertexBound, o, plane.N(), halfWidth); ok {
+		if local, ok := facetedrecord.SlabFacetBound(dist, mesh.n.Triangles, mesh.n.VertexBound, halfWidth); ok {
 			bound = min(bound, local)
 		} else if floorErr != nil {
 			return SectionOutline{}, floorErr
@@ -195,6 +192,14 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 		out.Loops = append(out.Loops, outline.Points)
 	}
 	return out, nil
+}
+
+// vertexScale is the largest absolute coordinate of the mesh's vertices. A mesh
+// is immutable, so the first call reads them (meshslice.VertexMaxAbs) and the
+// handle keeps the answer in scale. It is in root because it owns that field.
+func (m *Mesh) vertexScale() float64 {
+	m.scaleOnce.Do(func() { m.scale = meshslice.VertexMaxAbs(m.n.Vertices) })
+	return m.scale
 }
 
 // sectionRoundingUp returns a float no less than bound plus eight units of

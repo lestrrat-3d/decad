@@ -524,6 +524,9 @@
 15	0.00	TestRunStepsPanicBecomesError
 15	0.00	TestRunStepsReadWithoutStepFailsRun
 15	0.01	TestRunStepsSnapshotRestoreIsStepLocal
+15	0.00	TestSectionOutlineReadsTheVerticesOnce
+15	0.00	TestSectionOutlineScaleForgetsEarlierPlanes
+15	0.00	TestSectionOutlineScaleIsTheMeshsOwn
 15	0.00	TestSharedPrismPlacementFallback
 15	0.00	TestSharedPrismQuarterPattern
 15	0.00	TestSharedPrismRigidCopies

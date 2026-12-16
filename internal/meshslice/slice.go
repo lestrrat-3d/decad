@@ -45,9 +45,12 @@ type Outline struct {
 // triangles wind counter-clockwise seen from outside the material: an outer
 // outline is counter-clockwise and the outline of a hole clockwise.
 //
+// It also returns the distance normal·(v − origin) it read for every vertex, in
+// vertex order, for a caller that measures the same mesh from the same plane.
+//
 // A mesh whose cut leaves a loose end is ErrOpen. verts must be finite and
 // every triangle index in range, which Slice does not recheck.
-func Slice(ctx context.Context, verts []r3.Vec, tris [][3]int, origin, normal r3.Vec) ([]Outline, error) {
+func Slice(ctx context.Context, verts []r3.Vec, tris [][3]int, origin, normal r3.Vec) ([]Outline, []float64, error) {
 	above := make([]bool, len(verts))
 	dist := make([]float64, len(verts))
 	for i, v := range verts {
@@ -63,7 +66,7 @@ func Slice(ctx context.Context, verts []r3.Vec, tris [][3]int, origin, normal r3
 	for ti, tri := range tris {
 		if ti%4096 == 0 {
 			if err := ctx.Err(); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 		// The plane crosses a triangle on two edges or none. Walking the triangle
@@ -89,13 +92,13 @@ func Slice(ctx context.Context, verts []r3.Vec, tris [][3]int, origin, normal r3
 			continue
 		}
 		if _, dup := segments[down]; dup {
-			return nil, fmt.Errorf("%w: an edge starts two segments", ErrOpen)
+			return nil, nil, fmt.Errorf("%w: an edge starts two segments", ErrOpen)
 		}
 		segments[down] = segment{from: down, to: up}
 	}
 	chains, err := chain(ctx, segments)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var outlines []Outline
 	for _, keys := range chains {
@@ -105,7 +108,7 @@ func Slice(ctx context.Context, verts []r3.Vec, tris [][3]int, origin, normal r3
 		}
 		outlines = append(outlines, Outline{Points: points})
 	}
-	return outlines, nil
+	return outlines, dist, nil
 }
 
 // chain joins the segments, keyed by the edge each starts on, into closed
@@ -165,6 +168,16 @@ func (o Outline) Area(normal r3.Vec) float64 {
 		twice = twice.Add(p.Cross(q))
 	}
 	return twice.Dot(normal) / 2
+}
+
+// VertexMaxAbs returns the largest absolute coordinate among verts, or 0 for
+// none.
+func VertexMaxAbs(verts []r3.Vec) float64 {
+	m := 0.0
+	for _, v := range verts {
+		m = max(m, v.X, v.Y, v.Z, -v.X, -v.Y, -v.Z)
+	}
+	return m
 }
 
 // MaxAbs returns the largest absolute coordinate among the points of the
