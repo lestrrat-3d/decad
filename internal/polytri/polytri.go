@@ -160,7 +160,7 @@ func cutFacing(ctx context.Context, points []Point, outline, refused []int, pend
 		}
 		var err error
 		if ring, err = bridge(points, ring, h.indices, h.right, true); err != nil {
-			return nil, nil
+			return nil, nil //nolint:nilerr // a hole that cannot be joined keeps the refusal
 		}
 	}
 	if slices.Equal(ring, refused) {
