@@ -560,7 +560,8 @@ func readEntry(f *zip.File, room int64, pkg int) ([]byte, bool, error) {
 type parseState struct {
 	// triangles counts the triangles parsed over all parts, against the limit.
 	triangles int
-	// child says the part is not the model part: its build is read as XML only.
+	// child says the part is not the model part: its build, with everything in
+	// it, is read as XML only.
 	child bool
 	// path reports that a component of a child part has a production path.
 	path bool
@@ -577,6 +578,8 @@ func parseModel(ctx context.Context, data []byte, l Limits, read *parseState) (f
 	var items []threeMFItem
 	var current *threeMFObject
 	inMesh := false
+	// ignored is how many elements deep the read is in the build of a child part.
+	ignored := 0
 	attr := func(se xml.StartElement, name string) string {
 		for _, a := range se.Attr {
 			if a.Name.Local == name {
@@ -628,6 +631,10 @@ func parseModel(ctx context.Context, data []byte, l Limits, read *parseState) (f
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
+			if ignored > 0 || read.child && t.Name.Local == "build" {
+				ignored++
+				continue
+			}
 			switch t.Name.Local {
 			case "model":
 				if u := attr(t, "unit"); u != "" {
@@ -692,9 +699,6 @@ func parseModel(ctx context.Context, data []byte, l Limits, read *parseState) (f
 					object: attr(t, "objectid"), part: productionPath(t), transform: tr,
 				})
 			case "item":
-				if read.child {
-					break
-				}
 				tr, err := parseTransform(attr(t, "transform"))
 				if err != nil {
 					return 0, nil, nil, err
@@ -702,6 +706,10 @@ func parseModel(ctx context.Context, data []byte, l Limits, read *parseState) (f
 				items = append(items, threeMFItem{object: attr(t, "objectid"), part: productionPath(t), transform: tr})
 			}
 		case xml.EndElement:
+			if ignored > 0 {
+				ignored--
+				continue
+			}
 			switch t.Name.Local {
 			case "object":
 				current = nil
