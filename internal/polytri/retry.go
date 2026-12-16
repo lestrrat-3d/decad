@@ -22,24 +22,37 @@ const (
 // trusts their float difference: underflow costs far less than the margin.
 const turnFloor = 0x1p-900
 
+// ringForm says what is known of whether a face's rings are exactly well formed.
+type ringForm int
+
+const (
+	formUnknown ringForm = iota
+	formSound
+	formBroken
+)
+
 // retry cuts the joined ring of a refused face a second time with exact signs.
 // It does so only where outer and holes are exactly well formed, the ring has
 // at most maxRing places, and within the lesser of twice the first cutting's
 // units and maxWork. Nil triangles with a nil error keep the refusal; the only
-// error is the context's.
+// error is the context's. The second result says what it found of the rings.
 func retry(ctx context.Context, points []Point, ring []int, outer []Point, holes [][]Point,
-	first uint64, maxRing int, maxWork uint64) ([][3]int, error) {
+	first uint64, maxRing int, maxWork uint64) ([][3]int, ringForm, error) {
 	if len(ring) > maxRing {
-		return nil, nil
+		return nil, formUnknown, nil
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, formUnknown, err
 	}
 	ok, err := wellFormed(ctx, outer, holes)
-	if !ok || err != nil {
-		return nil, err
+	if err != nil {
+		return nil, formUnknown, err
 	}
-	return clipExact(points, ring, &meter{poll: ctx.Err, limit: min(2*first, maxWork)})
+	if !ok {
+		return nil, formBroken, nil
+	}
+	tris, err := clipExact(points, ring, &meter{poll: ctx.Err, limit: min(2*first, maxWork)})
+	return tris, formSound, err
 }
 
 // wellFormed reports whether every ring is simple with no point repeated in a
