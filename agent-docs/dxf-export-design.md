@@ -136,6 +136,10 @@ where the drawing sees it as a circle and sees it whole. `MeshDXF` has no edges 
 | X3 | The test only chooses between two drawings of edges the body states: whether the polygon is the circle is the body's, not a residual. A near circle in the mesh with no `Circle3` edge is never replaced. |
 | X4 | A `CIRCLE` has layer, centre and radius, `10`, `20`, `30` and `40` as the file's group codes. `DXFViews` moves each by its view's offset, `DXFSheet` moves and scales it with the view, and both count its extent with the segments' so a view is placed by its whole drawing. The circles come before the lines in the file, visible then hidden, and are ordered as the body's edges are. |
 
+`Lines.Circulate` and `Lines.CirculateArcs` remove the taken segments in place, so the visible and the hidden list must not
+share memory. Those of `drawing.Project` never do: each starts nil in a new `Lines` and grows only by appending copied
+segments to itself, in the serial loop and where the workers' parts are joined, so each has arrays of its own.
+
 ### Arcs
 
 | Decision | Rule |

@@ -92,14 +92,22 @@ const circleOnTolerance = 1e-7
 // are not all there, is left as the segments it is. A segment lying on a taken
 // circle is removed from its list only; a candidate that coincides with another
 // circle's segments takes its own.
+//
+// Visible and Hidden are changed in place: the segments that stay move down over
+// the removed ones in the list's own array, in their order. So the two must not
+// overlap in memory, or closing up one changes the other. Both arrays belong to
+// the call: a slice of one taken before it holds segments moved or left behind,
+// and only l's own lists are valid afterwards.
 func (l *Lines) Circulate(candidates []Circle) {
+	var chords []int // of the candidate at hand
+	var covered bool
 	for _, c := range candidates {
-		if rest, ok := coverCircle(l.Visible, c); ok {
-			l.Visible = rest
+		if chords, covered = coverCircle(l.Visible, c, chords[:0]); covered {
+			l.Visible = without(l.Visible, chords)
 			l.VisibleCircles = append(l.VisibleCircles, c)
 		}
-		if rest, ok := coverCircle(l.Hidden, c); ok {
-			l.Hidden = rest
+		if chords, covered = coverCircle(l.Hidden, c, chords[:0]); covered {
+			l.Hidden = without(l.Hidden, chords)
 			l.HiddenCircles = append(l.HiddenCircles, c)
 		}
 	}
@@ -108,39 +116,69 @@ func (l *Lines) Circulate(candidates []Circle) {
 // CirculateArcs is Circulate for arcs: an arc is taken when the visible segments
 // with both ends on its circle and inside its sweep together run all the way along
 // it, each a whole chord, and then those segments are removed and the arc joins
-// VisibleArcs; otherwise the hidden segments are tried for HiddenArcs.
+// VisibleArcs; otherwise the hidden segments are tried for HiddenArcs. It changes
+// the lists in place, as Circulate does: Visible and Hidden must not overlap in
+// memory, and a slice of either taken before the call is not valid after it.
 func (l *Lines) CirculateArcs(candidates []Arc) {
+	var chords []int // of the candidate at hand
+	var covered bool
 	for _, a := range candidates {
-		if rest, ok := coverArc(l.Visible, a); ok {
-			l.Visible = rest
+		if chords, covered = coverArc(l.Visible, a, chords[:0]); covered {
+			l.Visible = without(l.Visible, chords)
 			l.VisibleArcs = append(l.VisibleArcs, a)
 		}
-		if rest, ok := coverArc(l.Hidden, a); ok {
-			l.Hidden = rest
+		if chords, covered = coverArc(l.Hidden, a, chords[:0]); covered {
+			l.Hidden = without(l.Hidden, chords)
 			l.HiddenArcs = append(l.HiddenArcs, a)
 		}
 	}
 }
 
-// coverArc splits segments into the chords of arc a and the rest, and reports
-// whether the chords run the whole sweep.
-func coverArc(segments []Segment, a Arc) (rest []Segment, covered bool) {
+// without removes the segments at the rising positions gone by moving the others
+// down in the same array, and returns them, nil when none is left. An append to
+// the result does not write into that array.
+func without(segments []Segment, gone []int) []Segment {
+	to, from := 0, 0
+	for _, at := range gone {
+		to += copy(segments[to:], segments[from:at])
+		from = at + 1
+	}
+	to += copy(segments[to:], segments[from:])
+	if to == 0 {
+		return nil
+	}
+	return segments[:to:to]
+}
+
+// beyondCircle reports that a point at (dx, dy) from a circle's centre lies more
+// than eps outside the circle because one of the two alone is that long. Most
+// points of a drawing are far from a given circle, so this saves them the root:
+// math.Hypot is the longer of the two times a root of at least 1, so after
+// rounding too it is no shorter, and a point named here fails the test against
+// Hypot as well. Any other point needs that test.
+func beyondCircle(dx, dy, radius, eps float64) bool {
+	return math.Abs(dx)-radius > eps || math.Abs(dy)-radius > eps
+}
+
+// coverArc appends the positions of the chords of arc a in segments to chords, and
+// reports whether these chords run the whole sweep.
+func coverArc(segments []Segment, a Arc, chords []int) (_ []int, covered bool) {
 	eps := circleOnTolerance * math.Max(1, a.Radius)
 	sweep := a.End - a.Start
 	// into is how far past Start, counter-clockwise, the point lies on the circle, or false
 	// when the point is off the circle or outside the sweep. A point just before Start
 	// counts as zero.
 	into := func(p [2]float64) (float64, bool) {
-		if math.Abs(math.Hypot(p[0]-a.Centre[0], p[1]-a.Centre[1])-a.Radius) > eps {
+		dx, dy := p[0]-a.Centre[0], p[1]-a.Centre[1]
+		if beyondCircle(dx, dy, a.Radius, eps) || math.Abs(math.Hypot(dx, dy)-a.Radius) > eps {
 			return 0, false
 		}
-		d := math.Mod(math.Atan2(p[1]-a.Centre[1], p[0]-a.Centre[0])-a.Start+4*math.Pi, 2*math.Pi)
+		d := math.Mod(math.Atan2(dy, dx)-a.Start+4*math.Pi, 2*math.Pi)
 		if d > 2*math.Pi-1e-9 {
 			d = 0
 		}
 		return d, d <= sweep+1e-9
 	}
-	mine := make([]bool, len(segments))
 	span := 0.0
 	for i, s := range segments {
 		da, okA := into(s.A)
@@ -148,48 +186,32 @@ func coverArc(segments []Segment, a Arc) (rest []Segment, covered bool) {
 		if !okA || !okB {
 			continue
 		}
-		mine[i] = true
+		chords = append(chords, i)
 		span += math.Abs(db - da)
 	}
-	if span < sweep-1e-6 {
-		return segments, false
-	}
-	for i, s := range segments {
-		if !mine[i] {
-			rest = append(rest, s)
-		}
-	}
-	return rest, true
+	return chords, !(span < sweep-1e-6)
 }
 
-// coverCircle splits segments into those on circle c and the rest, and reports
-// whether those on c go all the way round it.
-func coverCircle(segments []Segment, c Circle) (rest []Segment, covered bool) {
+// coverCircle appends the positions of the segments on circle c to chords, and
+// reports whether these segments go all the way round it.
+func coverCircle(segments []Segment, c Circle, chords []int) (_ []int, covered bool) {
 	eps := circleOnTolerance * math.Max(1, c.Radius)
 	on := func(p [2]float64) bool {
-		return math.Abs(math.Hypot(p[0]-c.Centre[0], p[1]-c.Centre[1])-c.Radius) <= eps
+		dx, dy := p[0]-c.Centre[0], p[1]-c.Centre[1]
+		return !beyondCircle(dx, dy, c.Radius, eps) && math.Abs(math.Hypot(dx, dy)-c.Radius) <= eps
 	}
 	span := 0.0
-	mine := make([]bool, len(segments))
 	for i, s := range segments {
 		if !on(s.A) || !on(s.B) {
 			continue
 		}
-		mine[i] = true
+		chords = append(chords, i)
 		a := math.Atan2(s.A[1]-c.Centre[1], s.A[0]-c.Centre[0])
 		b := math.Atan2(s.B[1]-c.Centre[1], s.B[0]-c.Centre[0])
 		d := math.Mod(b-a+3*math.Pi, 2*math.Pi) - math.Pi
 		span += math.Abs(d)
 	}
-	if span < 2*math.Pi-1e-6 {
-		return segments, false
-	}
-	for i, s := range segments {
-		if !mine[i] {
-			rest = append(rest, s)
-		}
-	}
-	return rest, true
+	return chords, !(span < 2*math.Pi-1e-6)
 }
 
 type edgeKey [2]int
