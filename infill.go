@@ -9,7 +9,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/lattice"
 	"github.com/lestrrat-3d/decad/internal/modifyoption"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
-	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -228,10 +227,10 @@ func infillInterior(ctx context.Context, b *Body, spec infillSpec) (*Body, error
 	if err != nil {
 		return nil, err
 	}
-	margin := cell / 4
+	low, high := lattice.Domain(box.Min, box.Max, box.Bound.Base(), cell/4)
 	ls := LatticeSpec{
-		Min:  box.Min.Sub(r3.NewVec(margin, margin, margin)),
-		Max:  box.Max.Add(r3.NewVec(margin, margin, margin)),
+		Min:  low,
+		Max:  high,
 		Cell: spec.cell, Level: spec.level, Resolution: spec.resolution,
 	}
 	var build func(context.Context, LatticeSpec) (*MeshBody, error)

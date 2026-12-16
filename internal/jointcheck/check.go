@@ -63,11 +63,62 @@ func GapLow(a, b Box, slack float64) float64 {
 
 // GapHigh is the largest distance between any point of box a and any point of
 // box b: an upper end of the gap between two bodies only when their points are
-// unknown.
+// unknown. It rounds to nearest; GapHighUp is the reading for boxes with a bound.
 func GapHigh(a, b Box) float64 {
 	far := func(lo1, hi1, lo2, hi2 float64) float64 { return math.Max(math.Abs(hi1-lo2), math.Abs(hi2-lo1)) }
 	return math.Sqrt(math.Pow(far(a.Min.X, a.Max.X, b.Min.X, b.Max.X), 2) +
 		math.Pow(far(a.Min.Y, a.Max.Y, b.Min.Y, b.Max.Y), 2) + math.Pow(far(a.Min.Z, a.Max.Z, b.Min.Z, b.Max.Z), 2))
+}
+
+// GapHighUp is GapHigh with every step rounded up; a step that is exact keeps
+// its value.
+func GapHighUp(a, b Box) float64 {
+	far := func(lo1, hi1, lo2, hi2 float64) float64 { return math.Max(addUp(hi1, -lo2), addUp(hi2, -lo1)) }
+	square := func(x float64) float64 {
+		p := float64(x * x)
+		if p == 0 && x != 0 {
+			return math.SmallestNonzeroFloat64
+		}
+		return up(p, math.FMA(x, x, -p))
+	}
+	sum := addUp(addUp(square(far(a.Min.X, a.Max.X, b.Min.X, b.Max.X)), square(far(a.Min.Y, a.Max.Y, b.Min.Y, b.Max.Y))),
+		square(far(a.Min.Z, a.Max.Z, b.Min.Z, b.Max.Z)))
+	root := math.Sqrt(sum)
+	return up(root, -math.FMA(root, root, -sum))
+}
+
+// GapLowDown is GapLow for two boxes with bounds ba and bb, every step rounded
+// down; a step that is exact keeps its value.
+func GapLowDown(a, b Box, ba, bb float64) float64 {
+	apart := func(x, y float64) float64 { return -addUp(y, -x) } // x - y, rounded down
+	sep := math.Max(
+		math.Max(apart(a.Min.X, b.Max.X), apart(b.Min.X, a.Max.X)),
+		math.Max(math.Max(apart(a.Min.Y, b.Max.Y), apart(b.Min.Y, a.Max.Y)),
+			math.Max(apart(a.Min.Z, b.Max.Z), apart(b.Min.Z, a.Max.Z))))
+	return math.Max(0, apart(math.Max(0, sep), addUp(ba, bb)))
+}
+
+// HalfWidth is the half-width that puts both lo and hi within it of mid. It is
+// (hi-lo)/2 where that already does.
+func HalfWidth(lo, mid, hi float64) float64 {
+	return math.Max((hi-lo)/2, math.Max(addUp(mid, -lo), addUp(hi, -mid)))
+}
+
+// up is the float at or above the value whose nearest float is s and whose
+// rounding left err of it out.
+func up(s, err float64) float64 {
+	if err > 0 {
+		return math.Nextafter(s, math.Inf(1))
+	}
+	return s
+}
+
+// addUp is a+b rounded up, the exact sum's error read by the two-sum.
+func addUp(a, b float64) float64 {
+	s := a + b
+	bv := s - a
+	av := s - bv
+	return up(s, (a-av)+(b-bv))
 }
 
 // PointDistance is the distance from p to the box: zero inside it.

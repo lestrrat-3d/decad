@@ -1313,7 +1313,7 @@ and plane records that `parts` reads through `Face.Surface`, `Face.NormalAt`, `M
 
 | Rule | Decision |
 |---|---|
-| M1 | Candidate pairs are parts whose boxes, grown by `MaxFit`, meet. |
+| M1 | Candidate pairs are parts whose boxes, each grown by its own `Bound` and one by `MaxFit`, meet; every growth is rounded outward. |
 | M2 | A cylindrical face is convex when its outward normal at one of its mesh vertices points away from its axis, concave when toward. `Face.NormalAt` answers for a `Cylinder` tag, retained ones included. |
 | M3 | `PinInBore`: a convex cylinder of A and a concave one of B whose axes are parallel within `AxisTolerance`, whose axis distance is within `FitTolerance`, whose radii satisfy `R − r ≤ MaxFit`, and whose axial extents overlap by a positive length. `Measured` is `R − r`, its bound the radius bounds and the axis distance. |
 | M4 | `PinInSlot`: a convex cylinder of A and two planar faces of B parallel to its axis within `AxisTolerance`, with normals opposed and pointing at the axis, at distances whose sum less `2r` is at most `MaxFit`. `Measured` is that sum less `2r`. |
@@ -1357,7 +1357,7 @@ check built on the pair proof would leave most joints `Undecided`.
 | J6 | `Tie` | — | — | — (`NotChecked`) |
 
 `Gap` reports the interval G1 and G2 prove for `Contact` and `Keepout`: `[box gap, witness]`, with `Value` its
-midpoint and `Bound` its half width; with no witness its upper end is the largest distance between the two boxes.
+midpoint and `Bound` its half width; with no witness its upper end is the largest distance between the two boxes, each grown by its own `Bound`. Where either box carries a bound, every step of a gap reading is rounded outward; two exact boxes read to nearest.
 
 J3's overlap witness replaces M7's box-rectangle overlap for confirming: two L-shaped faces whose vertex boxes overlap
 but whose faces do not would pass M7 and must not be confirmed. Its points are mesh triangles of the two faces, read

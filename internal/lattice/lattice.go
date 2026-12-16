@@ -316,3 +316,23 @@ func (b *builder) tet(ids [4]int, pos func(int) r3.Vec) {
 		emit(v0, v2, v3)
 	}
 }
+
+// Domain is the box a lattice is built over to fill a body whose bounding box is
+// min to max, each end off by at most bound. The ends are margin clear of the
+// box, and where the box may fall short of the body by margin or more they are
+// margin clear of everything the body can reach.
+func Domain(minimum, maximum r3.Vec, bound, margin float64) (r3.Vec, r3.Vec) {
+	low := func(v float64) float64 {
+		held, need := v-margin, v
+		if bound > 0 {
+			need = math.Nextafter(v-bound, math.Inf(-1))
+		}
+		if held < need {
+			return held
+		}
+		return math.Nextafter(need-margin, math.Inf(-1))
+	}
+	high := func(v float64) float64 { return -low(-v) }
+	return r3.NewVec(low(minimum.X), low(minimum.Y), low(minimum.Z)),
+		r3.NewVec(high(maximum.X), high(maximum.Y), high(maximum.Z))
+}
