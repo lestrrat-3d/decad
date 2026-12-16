@@ -129,8 +129,9 @@ func parse(ctx context.Context, data []byte, every int) (*Model, error) {
 	if len(dir)%2 != 0 {
 		return nil, fmt.Errorf("%w: the directory holds an odd number of records", ErrMalformed)
 	}
-	// The model's entities share one slice, one for each pair of directory records. None is kept past the model.
-	entities := make([]Entity, len(dir)/2)
+	// The model's entities share one slice; none is kept past the model. Each stored entity has parameter records
+	// under its own key of params, and the loop below stops at the first pair without any, so i/2 stays inside.
+	entities := make([]Entity, min(len(dir)/2, len(params)))
 	m.Entities = make(map[int]*Entity, len(entities))
 	pd, rd := m.pdelim, m.rdelim
 	for i := 0; i < len(dir); i += 2 {
@@ -233,19 +234,24 @@ func Int(p string) (int, error) {
 
 // splitParams splits a record's text at the parameter delimiter up to the record delimiter, taking a Hollerith
 // string (nHtext) whole and trimming spaces from every other parameter. A record delimiter ends the list. poll
-// counts each parameter's bytes after it is read; its error is returned as it is.
+// counts each parameter's bytes after it is read; its error is returned as it is. The list is reserved at its
+// length where the delimiters give it, and otherwise grows as it is filled.
 //
 //nolint:dupl // The test file keeps the former form beside it for comparison.
 func splitParams(s string, pd, rd byte, poll *ctxpoll.Counter) ([]string, error) {
-	// The capacity is one more than the parameter delimiters before the first record delimiter. A Hollerith string
-	// that holds delimiters makes it too large or too small, which changes no parameter.
-	n := 1
-	for k := 0; k < len(s) && s[k] != rd; k++ {
+	// Without an 'H' ahead of the first record delimiter no parameter there is a Hollerith string, so each parameter
+	// delimiter ends one and the list is reserved at its length. With one, delimiters may be a string's text and are
+	// not counted. Nor are spaces that delimit, since those ahead of a parameter are skipped.
+	var out []string
+	n, k := 1, 0
+	for ; k < len(s) && s[k] != rd && s[k] != 'H'; k++ {
 		if s[k] == pd {
 			n++
 		}
 	}
-	out := make([]string, 0, n)
+	if pd != ' ' && (k == len(s) || s[k] == rd) {
+		out = make([]string, 0, n)
+	}
 	i := 0
 	for i <= len(s) {
 		// One parameter starts at i.
