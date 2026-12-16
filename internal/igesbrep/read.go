@@ -49,11 +49,13 @@ type reader struct {
 	verts []r3.Vec
 	index map[[3]float64]int
 	tris  [][3]int
+	// loops holds the vertices of each loop read so far, by its directory line. Nothing writes to them.
+	loops map[int][]r3.Vec
 }
 
 // Read triangulates every manifold solid B-rep of the model. limit is the most triangles it accepts.
 func Read(ctx context.Context, m *igesread.Model, limit int) (Mesh, error) {
-	r := &reader{m: m, limit: limit, index: map[[3]float64]int{}}
+	r := &reader{m: m, limit: limit, index: map[[3]float64]int{}, loops: map[int][]r3.Vec{}}
 	if m.ModelScale != 1 {
 		return Mesh{}, fmt.Errorf("%w: the model space scale is %g, and a scaled model space is not read", decaderr.ErrUnsupported, m.ModelScale)
 	}
@@ -295,6 +297,23 @@ func (r *reader) loop(seq int) ([]r3.Vec, error) {
 	return verts, nil
 }
 
+// ring is loop(seq), read once: a loop's vertices depend on the model alone, and a face may name one loop many times.
+func (r *reader) ring(seq int) ([]r3.Vec, error) {
+	if verts, ok := r.loops[seq]; ok {
+		return verts, nil
+	}
+	verts, err := r.loop(seq)
+	if err != nil {
+		return nil, err
+	}
+	r.loops[seq] = verts
+	return verts, nil
+}
+
+func (r *reader) tooLarge() error {
+	return fmt.Errorf("%w: more than %d triangles", ErrTooLarge, r.limit)
+}
+
 // shell triangulates the faces of the shell at seq.
 func (r *reader) shell(ctx context.Context, seq int) error {
 	e, err := r.entity(seq, typeShell, "a solid")
@@ -348,17 +367,45 @@ func (r *reader) face(ctx context.Context, seq int) error {
 	if outerFlag != 1 {
 		return fmt.Errorf("%w: face %d has no outer loop first, and a face without an outer boundary is not read", decaderr.ErrUnsupported, seq)
 	}
+	// A face over the limit is refused before it is cut. A face that is cut
+	// gives at least as many triangles as its rings' shares add up to: len - 3
+	// for the outer ring and len + 2 for each hole. That holds for every ring
+	// loop returns, each of three points or more, repeated points included:
+	// polytri joins the rings into one of n places, a hole adding its own and
+	// the two places of its join, and every cutting attempt removes one place
+	// for each triangle until three are left, of which it may drop the
+	// triangle. So a face that is cut gives n - 3 triangles or n - 2, and one
+	// that is not gives an error. The mesh is within the limit after every
+	// face, so room starts at zero or more and only a share that fits is taken
+	// from it: nothing here overflows.
 	var rings [][]r3.Vec
+	room, over := r.limit-len(r.tris), false
 	for k := range nl {
 		lp, err := ptr(e.Params[3+k])
 		if err != nil {
 			return err
 		}
-		ring, err := r.loop(lp)
+		ring, err := r.ring(lp)
 		if err != nil {
 			return err
 		}
+		if over {
+			// The remaining loops are only read, for their errors.
+			continue
+		}
+		share := len(ring) + 2
+		if k == 0 {
+			share = len(ring) - 3
+		}
+		if over = share > room; over {
+			rings = nil
+			continue
+		}
+		room -= share
 		rings = append(rings, ring)
+	}
+	if over {
+		return r.tooLarge()
 	}
 	return r.triangulate(ctx, seq, rings)
 }
@@ -439,7 +486,7 @@ func (r *reader) triangulate(ctx context.Context, face int, rings [][]r3.Vec) er
 		r.tris = append(r.tris, [3]int{r.vertex(all[t[0]]), r.vertex(all[t[1]]), r.vertex(all[t[2]])})
 	}
 	if len(r.tris) > r.limit {
-		return fmt.Errorf("%w: more than %d triangles", ErrTooLarge, r.limit)
+		return r.tooLarge()
 	}
 	return nil
 }
