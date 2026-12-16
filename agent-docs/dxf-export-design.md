@@ -53,7 +53,8 @@ determinism of the bytes. A crease rule that marks every edge, or no absorption 
 each sample, since `nearest` goes one pixel to the smallest depth and reads one pixel around it. `Screen.DepthBufferAt`
 then draws every triangle in order, but tests only marked pixels, so a marked pixel holds what `raster.DepthBuffer` gives it.
 Marks and visibility test take the samples from one function, `edgeSamples.project`. PNG images, their outlines' picture
-and their shadows read the whole buffer and keep `DepthBuffer`.
+and their shadows read the whole buffer and keep `DepthBuffer`. In rows with many marked pixels the test covers only
+those that can lie in the triangle (png-export design, "Rows cut to the triangle").
 
 Marking costs time for each sample, and what it saves is the test of pixels in the triangles' boxes. `depthsAlong`
 therefore adds up the samples first, then the boxes' pixels until they reach 32 for each sample; if they do not, it draws

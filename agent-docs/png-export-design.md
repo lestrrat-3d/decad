@@ -42,6 +42,24 @@ The shade and the pixel coverage use float64 arithmetic and a fused multiply-add
 equal input gives equal bytes on one platform. The tests compare pixels away from triangle edges and compare rendered
 colours against `raster.Shaded`, never against a literal colour.
 
+### Rows cut to the triangle
+
+A triangle is drawn by testing the pixels of its box, and a long or slanted one covers few of them. In a box of 33 or
+more columns (`minCutPixels`) `rowCut` first finds, for each row, the columns whose pixels can lie in the triangle. It
+leaves out only pixels that the test would reject: along a row each of the test's three weights is a straight line up to
+a proven rounding error, and a pixel is left out where one of them lies below zero by more than that error, so is
+negative in the test too. `internal/raster/row_cut.go` states the bound. The pixels that stay are tested as before, in the same
+order. A row is not cut where a value is not finite, could overflow, or belongs to a triangle of almost no area.
+
+The end of a cut is guessed from the weight at the row's two ends and then tested at the column before it. The distance
+is held to the row's length while it is still a float: where the two ends are nearly equal and both below zero, the line
+crosses zero farther away than an int can hold. The bound is proven only for columns of the row, so no other is asked.
+
+`fillWide`, `markWide` and `blendWide` hold the loops with the cut, apart from those of `fillTriangle`, `fillMarked` and
+`blendTriangle`. The pixel test is therefore written twice, so that the many narrow triangles of a fine mesh keep their short
+loop. The copies MUST stay the same down to the order of the terms. `markWide` cuts a row only where at least 33 of its
+marked pixels lie in the box.
+
 ## 3. Verification
 
 The raster tests draw squares and triangles whose image positions are computed by hand: they check the margin, the

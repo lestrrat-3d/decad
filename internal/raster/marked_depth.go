@@ -59,6 +59,15 @@ func wordSpan(i, x0, x1 int) uint64 {
 	return mask
 }
 
+// holdsPixels reports whether a row's words hold at least count pixels in the
+// columns x0 to x1.
+func holdsPixels(words []uint64, x0, x1, count int) bool {
+	for i := x0 / wordPixels; i <= x1/wordPixels && count > 0; i++ {
+		count -= bits.OnesCount64(words[i] & wordSpan(i, x0, x1))
+	}
+	return count <= 0
+}
+
 // CheckMesh refuses an empty mesh or a triangle naming a missing vertex, as
 // every function that draws one does first.
 func CheckMesh(verts []r3.Vec, tris [][3]int) error { return checkMesh(verts, tris) }
@@ -163,6 +172,10 @@ func fillMarked(depths []float64, at *PixelSet, a, b, c screenVertex) {
 	if x0 > x1 {
 		return
 	}
+	if x1-x0 >= minCutPixels-1 {
+		markWide(depths, at, a, b, c, area, x0, x1, y0, y1)
+		return
+	}
 	for y := y0; y <= y1; y++ {
 		py := float64(y) + 0.5
 		words := at.words[y*at.stride : (y+1)*at.stride]
@@ -171,6 +184,44 @@ func fillMarked(depths []float64, at *PixelSet, a, b, c screenVertex) {
 				continue
 			}
 			for word := words[i] & wordSpan(i, x0, x1); word != 0; word &= word - 1 {
+				x := i*wordPixels + bits.TrailingZeros64(word)
+				px := float64(x) + 0.5
+				wa := ((b.x-px)*(c.y-py) - (b.y-py)*(c.x-px)) / area
+				if wa < 0 {
+					continue
+				}
+				wb := ((c.x-px)*(a.y-py) - (c.y-py)*(a.x-px)) / area
+				wc := 1 - wa - wb
+				if wa < 0 || wb < 0 || wc < 0 {
+					continue
+				}
+				depth := wa*a.depth + wb*b.depth + wc*c.depth
+				if pixel := y*at.width + x; !(depth >= depths[pixel]) {
+					depths[pixel] = depth
+				}
+			}
+		}
+	}
+}
+
+// markWide is the loop of fillMarked over the box x0 to x1 and y0 to y1 of a
+// triangle wide enough for a [rowCut], as fillWide is that of fillTriangle.
+func markWide(depths []float64, at *PixelSet, a, b, c screenVertex, area float64, x0, x1, y0, y1 int) {
+	cut := newRowCut(a, b, c, area, x0, x1, y0, y1)
+	for y := y0; y <= y1; y++ {
+		py := float64(y) + 0.5
+		words := at.words[y*at.stride : (y+1)*at.stride]
+		first, last := x0, x1
+		if cut.usable && holdsPixels(words, x0, x1, minCutPixels) {
+			if first, last = cut.row(y); first > last {
+				continue
+			}
+		}
+		for i := first / wordPixels; i <= last/wordPixels; i++ {
+			if words[i] == 0 {
+				continue
+			}
+			for word := words[i] & wordSpan(i, first, last); word != 0; word &= word - 1 {
 				x := i*wordPixels + bits.TrailingZeros64(word)
 				px := float64(x) + 0.5
 				wa := ((b.x-px)*(c.y-py) - (b.y-py)*(c.x-px)) / area

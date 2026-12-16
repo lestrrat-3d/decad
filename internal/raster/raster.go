@@ -447,9 +447,53 @@ func fillTriangle(img *image.RGBA, depths []float64, ids []int32, id int32, widt
 	x1 := min(width-1, int(math.Ceil(max(a.x, b.x, c.x))))
 	y0 := max(0, int(math.Floor(min(a.y, b.y, c.y))))
 	y1 := min(height-1, int(math.Ceil(max(a.y, b.y, c.y))))
+	if x0 <= x1 && x1-x0 >= minCutPixels-1 {
+		fillWide(img, depths, ids, id, width, a, b, c, area, fill, x0, x1, y0, y1)
+		return
+	}
 	for y := y0; y <= y1; y++ {
 		py := float64(y) + 0.5
 		for x := x0; x <= x1; x++ {
+			px := float64(x) + 0.5
+			// Barycentric weights from the signed areas of the sub-triangles.
+			wa := ((b.x-px)*(c.y-py) - (b.y-py)*(c.x-px)) / area
+			if wa < 0 {
+				continue
+			}
+			wb := ((c.x-px)*(a.y-py) - (c.y-py)*(a.x-px)) / area
+			wc := 1 - wa - wb
+			if wa < 0 || wb < 0 || wc < 0 {
+				continue
+			}
+			depth := wa*a.depth + wb*b.depth + wc*c.depth
+			at := y*width + x
+			if depth >= depths[at] {
+				continue
+			}
+			depths[at] = depth
+			if ids != nil {
+				ids[at] = id
+			}
+			if img != nil {
+				img.SetRGBA(x, y, fill)
+			}
+		}
+	}
+}
+
+// fillWide is the loop of fillTriangle over the box x0 to x1 and y0 to y1 of a
+// triangle wide enough for a [rowCut]. The pixel test is written twice, so that
+// the many narrow triangles of a fine mesh do not pay for the cut. The two must
+// stay the same, down to the order of the terms, as fillMarked says.
+func fillWide(img *image.RGBA, depths []float64, ids []int32, id int32, width int, a, b, c screenVertex, area float64, fill color.RGBA, x0, x1, y0, y1 int) {
+	cut := newRowCut(a, b, c, area, x0, x1, y0, y1)
+	for y := y0; y <= y1; y++ {
+		py := float64(y) + 0.5
+		first, last := x0, x1
+		if cut.usable {
+			first, last = cut.row(y)
+		}
+		for x := first; x <= last; x++ {
 			px := float64(x) + 0.5
 			// Barycentric weights from the signed areas of the sub-triangles.
 			wa := ((b.x-px)*(c.y-py) - (b.y-py)*(c.x-px)) / area
