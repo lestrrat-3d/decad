@@ -70,20 +70,26 @@ func GapHigh(a, b Box) float64 {
 		math.Pow(far(a.Min.Y, a.Max.Y, b.Min.Y, b.Max.Y), 2) + math.Pow(far(a.Min.Z, a.Max.Z, b.Min.Z, b.Max.Z), 2))
 }
 
+// residualFloor keeps math.FMA's residual trustworthy: the error of a product under it can itself round to zero.
+const residualFloor = 0x1p-960
+
 // GapHighUp is GapHigh with every step rounded up; a step that is exact keeps
-// its value.
+// its value, except a square or root too small to tell, which takes the next float up.
 func GapHighUp(a, b Box) float64 {
 	far := func(lo1, hi1, lo2, hi2 float64) float64 { return math.Max(addUp(hi1, -lo2), addUp(hi2, -lo1)) }
 	square := func(x float64) float64 {
 		p := float64(x * x)
-		if p == 0 && x != 0 {
-			return math.SmallestNonzeroFloat64
+		if x != 0 && p < residualFloor {
+			return math.Nextafter(p, math.Inf(1))
 		}
 		return up(p, math.FMA(x, x, -p))
 	}
 	sum := addUp(addUp(square(far(a.Min.X, a.Max.X, b.Min.X, b.Max.X)), square(far(a.Min.Y, a.Max.Y, b.Min.Y, b.Max.Y))),
 		square(far(a.Min.Z, a.Max.Z, b.Min.Z, b.Max.Z)))
 	root := math.Sqrt(sum)
+	if sum != 0 && sum < residualFloor {
+		return math.Nextafter(root, math.Inf(1))
+	}
 	return up(root, -math.FMA(root, root, -sum))
 }
 
