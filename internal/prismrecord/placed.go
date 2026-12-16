@@ -46,9 +46,9 @@ func (pp Payload) ProvesSimple(context.Context) bool {
 // here exactly as it did on the way in (agent-docs/spline-design.md §5.2).
 func (pp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	pp.Xform = composed
-	up := pp.Upstream
+	up, sketched := pp.Upstream, pp.SketchSection
 	body, err := Build(ctx, env, pp, freeform.NewFreeformWork())
-	if err != nil || len(up) == 0 {
+	if err != nil || (len(up) == 0 && !sketched) {
 		return body, err
 	}
 	built, ok := body.Payload.(Payload)
@@ -56,6 +56,7 @@ func (pp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transfor
 		return nil, fmt.Errorf("%w: the prism build did not retain its payload", decaderr.ErrUnsupported)
 	}
 	built.Upstream = up
+	built.SketchSection = sketched
 	body.Payload = built
 	up.Apply(body)
 	return body, nil

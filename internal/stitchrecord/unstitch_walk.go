@@ -2,7 +2,6 @@ package stitchrecord
 
 import (
 	"context"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -23,8 +22,8 @@ const (
 	// maxWalkUses is the most segments of a section the proof reads; a
 	// record holding more proves nothing.
 	maxWalkUses = 1 << 20
-	// walkPollUses is how many segments or uses are read or turned between
-	// two polls.
+	// walkPollUses is how many loop headers, segments, corners or uses are
+	// read, swapped or turned between two polls.
 	walkPollUses = 256
 )
 
@@ -42,6 +41,13 @@ func (p *walkPoll) use(ctx context.Context) error {
 // SectionWalk is what a prism record proves about its section: every loop is
 // a polygon of whole line segments, the outer one counter-clockwise and each
 // hole clockwise, with the placed position of every corner on both levels.
+//
+// The turn of a loop says which side the material lies on only for a section
+// whose loops are simple, apart from each other and the holes inside the outer
+// one. The proof does not check that. It takes it from the maker: it reads only
+// a section Extrude recorded from a sketch profile (prismrecord.Payload's
+// SketchSection), which sketch arranges that way and Extrude refuses otherwise
+// (ErrInvalidProfile).
 type SectionWalk struct {
 	pp    prismrecord.Payload
 	loops []provenLoop
@@ -56,11 +62,16 @@ type provenLoop struct {
 }
 
 // nativeSection reports whether pp is a prism record whose section and levels
-// are the ones it denotes: no section displacement, no carrier record, and two
-// denoted levels in order.
+// are the ones it denotes: a section recorded from a sketch profile, no section
+// displacement, no carrier record, and two levels in order, both as held and as
+// denoted.
 func nativeSection(pp *prismrecord.Payload) bool {
-	return pp != nil && pp.SectionDelta == 0 && pp.Carriers == nil && pp.ExactCarriers == nil &&
-		pp.DenotedZ0() != nil && pp.DenotedZ1() != nil && pp.Z0 < pp.Z1
+	if pp == nil || !pp.SketchSection || pp.SectionDelta != 0 || pp.Carriers != nil || pp.ExactCarriers != nil ||
+		!(pp.Z0 < pp.Z1) {
+		return false
+	}
+	z0, z1 := pp.DenotedZ0(), pp.DenotedZ1()
+	return z0 != nil && z1 != nil && z0.Cmp(z1) < 0
 }
 
 // ProveSectionWalk proves pp's section, reading each segment a fixed number of
@@ -73,24 +84,40 @@ func proveSectionWalk(ctx context.Context, pp *prismrecord.Payload, limit int) (
 	if !nativeSection(pp) {
 		return nil, nil
 	}
-	records := append([]sectionrecord.LoopRecord{pp.Profile.Outer}, pp.Profile.Holes...)
+	// A loop holds three segments at least, so more loops than this are over
+	// the limit before any of them is read.
+	count := len(pp.Profile.Holes) + 1
+	if count > limit/3 {
+		return nil, nil
+	}
+	loop := func(i int) sectionrecord.LoopRecord {
+		if i == 0 {
+			return pp.Profile.Outer
+		}
+		return pp.Profile.Holes[i-1]
+	}
+	walk := &SectionWalk{pp: *pp}
 	total := 0
-	for _, record := range records {
-		if len(record.Segments) < 3 || len(record.Segments) > limit-total {
+	for i := range count {
+		if err := walk.poll.use(ctx); err != nil {
+			return nil, err
+		}
+		n := len(loop(i).Segments)
+		if n < 3 || n > limit-total {
 			return nil, nil
 		}
-		total += len(record.Segments)
+		total += n
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	walk := &SectionWalk{pp: *pp, loops: make([]provenLoop, len(records))}
-	for i, record := range records {
+	walk.loops = make([]provenLoop, count)
+	for i := range count {
 		role := -1
 		if i == 0 {
 			role = 1
 		}
-		proven, ok, err := walk.proveLoop(ctx, record, role)
+		proven, ok, err := walk.proveLoop(ctx, loop(i), role)
 		if err != nil || !ok {
 			return nil, err
 		}
@@ -100,8 +127,8 @@ func proveSectionWalk(ctx context.Context, pp *prismrecord.Payload, limit int) (
 }
 
 // proveLoop proves one recorded loop: whole line segments that close exactly,
-// none continuing the one before it in a straight line, whose exact area has
-// the sign role.
+// no two neighbours in one straight line, whether the second runs on or back,
+// whose exact area has the sign role.
 func (w *SectionWalk) proveLoop(ctx context.Context, record sectionrecord.LoopRecord, role int) (provenLoop, bool, error) {
 	n := len(record.Segments)
 	from := make([]sectionrecord.Point2, n)
@@ -142,8 +169,7 @@ func (w *SectionWalk) proveLoop(ctx context.Context, record sectionrecord.LoopRe
 		du, dv := direction(from[k], to[k])
 		eu, ev := direction(from[next], to[next])
 		turn := proofarith.DySubScalar(proofarith.DyMul(du, ev), proofarith.DyMul(dv, eu))
-		ahead := proofarith.DyAdd(proofarith.DyMul(du, eu), proofarith.DyMul(dv, ev))
-		if turn.Sign() == 0 && ahead.Sign() >= 0 {
+		if turn.Sign() == 0 {
 			return provenLoop{}, false, nil
 		}
 		area = proofarith.DyAdd(area, proofarith.DySubScalar(
@@ -198,12 +224,10 @@ func (w *SectionWalk) Against(ctx context.Context, f *topo.Face) ([]int, error) 
 	}
 }
 
-// holds reports whether held lies in the open half space of the placed image
-// of the section's own direction outward, which the placement's linear part
-// carries, a reflection's included.
-func (w *SectionWalk) holds(held r3.Vec, outward proofarith.DyV3) bool {
-	placed := proofarith.DvSub(proofarith.DvTransform(w.pp.Xform, outward), proofarith.DyVec(w.pp.Xform.Translation()))
-	return proofbound.FiniteVec(held) && proofarith.DvDot(proofarith.DyVec(held), placed).Sign() > 0
+// holds reports whether held lies in the open half space of outward, the
+// direction the record itself gives the face (prismrecord's ExactFaceNormal).
+func holds(held r3.Vec, outward proofarith.DyV3) bool {
+	return proofbound.FiniteVec(held) && proofarith.DvDot(proofarith.DyVec(held), outward).Sign() > 0
 }
 
 // capAgainst returns the loops of a cap that run against its outward normal.
@@ -212,16 +236,15 @@ func (w *SectionWalk) holds(held r3.Vec, outward proofarith.DyV3) bool {
 // in the record's order, the start cap's the other way, and a reflection turns
 // both over.
 func (w *SectionWalk) capAgainst(ctx context.Context, loops []*topo.Loop, end bool, held r3.Vec) ([]int, error) {
-	section := proofarith.DvCross(proofarith.DyVec(w.pp.Frame.U()), proofarith.DyVec(w.pp.Frame.V()))
-	seen := 1
-	if !end {
-		section = proofarith.DvScale(section, proofarith.MustDyOf(-1))
-		seen = -seen
+	kind, seen := topo.PrismFaceCapStart, -1
+	if end {
+		kind, seen = topo.PrismFaceCapEnd, 1
 	}
 	if w.pp.Reflected() {
 		seen = -seen
 	}
-	if len(loops) != len(w.loops) || !w.holds(held, section) {
+	outward, ok := w.pp.ExactFaceNormal(kind, 0, 0)
+	if !ok || len(loops) != len(w.loops) || !holds(held, outward) {
 		return nil, nil
 	}
 	var against []int
@@ -261,13 +284,11 @@ func (w *SectionWalk) wallAgainst(ctx context.Context, loops []*topo.Loop, loop,
 		return nil, nil
 	}
 	next := (segment + 1) % n
-	du, dv := direction(proven.at[segment], proven.at[next])
-	u, v := proofarith.DyVec(w.pp.Frame.U()), proofarith.DyVec(w.pp.Frame.V())
 	// The outer loop runs counter-clockwise and a hole clockwise, so the
-	// segment's direction crossed with the sweep points out of the material.
-	outward := proofarith.DvCross(proofarith.DvAdd(proofarith.DvScale(u, du), proofarith.DvScale(v, dv)),
-		proofarith.DvCross(u, v))
-	if !w.holds(held, outward) {
+	// recorded line crossed with the frame's held N, which the section is swept
+	// along, points out of the material.
+	outward, ok := w.pp.ExactFaceNormal(topo.PrismFaceWall, loop, segment)
+	if !ok || !holds(held, outward) {
 		return nil, nil
 	}
 	corners := []r3.Vec{proven.bottom[segment], proven.bottom[next], proven.top[next], proven.top[segment]}
@@ -294,7 +315,16 @@ func walkOrder(ctx context.Context, poll *walkPoll, l *topo.Loop, corners []r3.V
 	if first == nil || second == nil {
 		return 0, nil
 	}
-	at := slices.Index(corners, first.Position)
+	at := -1
+	for i, c := range corners {
+		if err := poll.use(ctx); err != nil {
+			return 0, err
+		}
+		if c == first.Position {
+			at = i
+			break
+		}
+	}
 	if at < 0 {
 		return 0, nil
 	}
@@ -323,11 +353,19 @@ func walkOrder(ctx context.Context, poll *walkPoll, l *topo.Loop, corners []r3.V
 // runBack reverses the loops of f that loops names, each from the same first
 // use: the uses are taken in the opposite order and every one changes its
 // direction. The face's surface, side, curves and vertices stay.
+//
+// It polls at every walkPollUses-th swap or turn. The last poll covers the ones
+// since; where loops is empty it is the one poll of the call.
 func runBack(ctx context.Context, f *topo.Face, loops []int) error {
 	poll := &walkPoll{}
 	for _, i := range loops {
 		walk := f.Loops[i].CoEdges
-		slices.Reverse(walk[1:])
+		for a, b := 1, len(walk)-1; a < b; a, b = a+1, b-1 {
+			if err := poll.use(ctx); err != nil {
+				return err
+			}
+			walk[a], walk[b] = walk[b], walk[a]
+		}
 		for j := range walk {
 			if err := poll.use(ctx); err != nil {
 				return err

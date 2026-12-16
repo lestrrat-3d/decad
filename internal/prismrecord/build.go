@@ -343,6 +343,7 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 	}
 	pp.Walks = pw
 	pp.Upstream = nil
+	pp.SketchSection = false
 	witnessBudget := proofbound.NewReplayTrialBudget()
 	if sealed, _ := body.SealPrismBuildFacesReplay(ctx, faces, witnessBudget); sealed {
 		if sealed, _ := body.SealPrismBuildPayloadReplay(ctx, pp.Frame, pp.Xform,

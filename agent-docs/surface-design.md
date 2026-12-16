@@ -1511,30 +1511,41 @@ the result.** An outer loop runs counter-clockwise seen from outside and a
 hole clockwise. In the source, a start cap runs the other way, and so do the
 walls and the end cap of a reflected prism, since the build does not turn its
 walks over under a reflection. The proof reads the record, never held areas
-(`internal/stitchrecord/unstitch_walk.go`). The payload is a prism with no
-section displacement, no carrier record and two denoted levels. Every recorded
-loop is whole `LineSeg`s closed exactly, none continuing the one before it in a
-straight line, the outer loop of positive exact area and each hole of negative.
-A face then qualifies where it holds the build's token and its loops visit the
-placed corners of its recorded loop, or for a wall of its recorded segment, in
-order, and its held normal lies in the open half space of the true outward
-normal. A cap with one loop that fails keeps every loop.
+(`internal/stitchrecord/unstitch_walk.go`). The payload is a prism whose section
+`Extrude` recorded from a sketch profile (moved and mirrored copies included),
+with no section displacement, no carrier record and two levels in order, both as
+held and as denoted. Every recorded loop is whole `LineSeg`s closed exactly, no
+two neighbours in one straight line, whether the second runs on or back, the
+outer loop of positive exact area and each hole of negative. A face then
+qualifies where it holds the build's token and its loops visit the placed
+corners of its recorded loop, or for a wall of its recorded segment, in order,
+and its held normal lies in the open half space of the direction the record
+gives the face (`prismrecord.Payload.ExactFaceNormal`: the mapped recorded line
+crossed with the mapped held N, or the mapped in-plane axes for a cap). A cap
+with one loop that fails keeps every loop.
+
+The turn of a loop names the material's side only where the loops are simple,
+apart from each other and the holes inside the outer one. The proof does not
+check that: sketch arranges a profile's loops that way, and `Extrude` refuses any
+other profile (`ErrInvalidProfile`). A section from any other builder proves
+nothing.
 
 `Unstitch` proves the section once per call, reading each segment a fixed
 number of times, and each face then reads its own uses only, so the work is
 linear in the section. A section of more than 2^20 segments proves nothing. The
-call asks the context when the proof begins and ends, every 256 segments or
-uses, and after each face it decides; the proof can so report a cancellation
-before the first copy's own checks run. Each sheet's payload carries the loops
-it turned, and a replay under a placement runs them back without a proof,
-reading those uses once. A turned copy lists its edges and vertices in another
-order, and its mesh and STEP bytes can differ from the source face's.
+call asks the context when the proof begins and ends, after every 256 loop
+headers, segments, corners or uses that are read, swapped or turned, and after
+each face it decides or turns; the proof can so report a cancellation before the
+first copy's own checks run. Each sheet's payload carries the loops it turned,
+and a replay under a placement runs them back without a proof, polling the same
+way. A turned copy lists its edges and vertices in another order, and its mesh
+and STEP bytes can differ from the source face's.
 
 Every other face keeps its source's walk: every face of a prism whose section
-holds a curve, and of every body that is not such a prism (a Boolean result of
-another kind, a shell, a pocket or boss, a chamfer, a draft). Where such a
-source holds two faces that use a shared edge in the same sense, `Stitch` of
-its `Unstitch` pieces refuses with R48.
+holds a curve, of a prism whose section `Extrude` did not record from a sketch
+profile (a Boolean or modify result), and of every body that is not a prism.
+Where such a source holds two faces that use a shared edge in the same sense,
+`Stitch` of its `Unstitch` pieces refuses with R48.
 
 It admits an analytic body, solid or sheet — the asymmetry with `Stitch`, which
 takes sheets only (R17), is deliberate: `Unstitch` is how a caller gets sheets
