@@ -82,23 +82,70 @@ func TriTriDistanceExceeds(ta, tb [3]r3.Vec, slack float64) bool {
 	if !ok || !(slack >= 0 && slack <= math.MaxFloat64) {
 		return TriTriDistance(ta, tb) > slack && triDistanceExactAbove(ta, tb, slack)
 	}
-	far, exact := triTriDistanceFloatDecision(ta, tb, m, slack)
+	far, exact := triTriDistanceFloatDecision(ta, tb, m, slack, nil)
+	return far || exact && triDistanceExactAbove(ta, tb, slack)
+}
+
+// separatingAxis holds the direction that last separated a pair with no
+// separating facet normal. Pairs classified one after another are usually
+// separated by the same direction. The zero value holds none, since
+// axisGapExceeds refuses a zero vector. It belongs to one loop on one
+// goroutine.
+type separatingAxis struct{ n r3.Vec }
+
+// triTriDistanceExceedsFrom is TriTriDistanceExceeds for a caller that tests
+// many pairs in turn and keeps axis between them. The answer is the same.
+func triTriDistanceExceedsFrom(ta, tb [3]r3.Vec, slack float64, axis *separatingAxis) bool {
+	m, ok := triPairScale(ta, tb)
+	if !ok || !(slack >= 0 && slack <= math.MaxFloat64) {
+		return TriTriDistanceExceeds(ta, tb, slack)
+	}
+	far, exact := triTriDistanceFloatDecision(ta, tb, m, slack, axis)
 	return far || exact && triDistanceExactAbove(ta, tb, slack)
 }
 
 // triTriDistanceFloatDecision reports a proven far pair or a float reading
 // that still needs the exact distance test. Its inputs passed triPairScale.
-func triTriDistanceFloatDecision(ta, tb [3]r3.Vec, m, slack float64) (bool, bool) {
+//
+// With a nil last, or when a normal axis clears, or when either facet's area is
+// not proven (areaProven), it works as TriTriDistanceExceeds documents.
+// Otherwise it tries last's direction and then the edge axes before it
+// computes the float distance. A direction that clears thr needs no exactness
+// and no margin beyond axisGapExceeds's own, whichever pair it came from: the
+// projection argument bounds the distance between the two triangles below for
+// any finite n, so every segment candidate exceeds slack, and only the six
+// foot candidates remain to be read. The answer for the float distance is then
+// the one computed in full. An edge axis of this pair is one the full path
+// also tries. A carried direction may not be: the full path could instead
+// reach far through triDistanceExactAbove, which answers true for two facets
+// of nonzero area that far apart and false for a facet of zero area. Hence the
+// area condition. On success last holds the direction that cleared.
+func triTriDistanceFloatDecision(ta, tb [3]r3.Vec, m, slack float64, last *separatingAxis) (bool, bool) {
 	thr := slack + (slack+m)*0x1p-26 + 0x1p-199
 	na, nb := triNormal(ta), triNormal(tb)
 	clearA := axisGapExceeds(na, ta, tb, m, thr)
 	clearB := axisGapExceeds(nb, ta, tb, m, thr)
 	if !clearA && !clearB {
+		edgesFailed := false
+		if last != nil && areaProven(na, m) && areaProven(nb, m) {
+			if axisGapExceeds(last.n, ta, tb, m, thr) {
+				return feetExceed(ta, tb, na, nb, slack), false
+			}
+			if n, ok := edgeAxisAbove(ta, tb, na, nb, m, thr); ok {
+				last.n = n
+				return feetExceed(ta, tb, na, nb, slack), false
+			}
+			edgesFailed = true
+		}
 		d, offset := triTriDistanceEdgeOffset(ta, tb)
 		if !(d > slack) {
 			return false, false
 		}
-		far := axisGapExceeds(offset, ta, tb, m, thr) || edgeAxesGapExceeds(ta, tb, na, nb, m, thr)
+		far := axisGapExceeds(offset, ta, tb, m, thr)
+		if far && last != nil {
+			last.n = offset
+		}
+		far = far || !edgesFailed && edgeAxesGapExceeds(ta, tb, na, nb, m, thr)
 		return far, !far
 	}
 	for i := range 3 {
@@ -116,24 +163,62 @@ func triTriDistanceFloatDecision(ta, tb [3]r3.Vec, m, slack float64) (bool, bool
 	return true, false
 }
 
+// feetExceed reports whether all six foot candidates of TriTriDistance that
+// have a foot exceed slack: each corner against the other facet's plane.
+func feetExceed(ta, tb [3]r3.Vec, na, nb r3.Vec, slack float64) bool {
+	for i := range 3 {
+		if d, foot := pointTriFoot(ta[i], tb, nb); foot && !distanceCandidateExceeds(d, slack) {
+			return false
+		}
+		if d, foot := pointTriFoot(tb[i], ta, na); foot && !distanceCandidateExceeds(d, slack) {
+			return false
+		}
+	}
+	return true
+}
+
+// areaProven reports whether the float normal n = triNormal(t) of a facet
+// whose coordinates have magnitude at most m <= 2^200 proves the exact normal
+// nonzero. Let eps = 2^-53. Each edge component is a difference of two
+// coordinates, so its exact value E is at most 2m and its float value is
+// E(1+d), |d| <= eps. A component of n is the rounded difference of two
+// rounded products of such values, so it is within gamma4 (just over 4*eps)
+// of the exact component relative to |E1*F1| + |E2*F2| <= 8*m^2, plus 2^-1073
+// for products that underflow: within 2^-47.9*m^2 + 2^-1073. A component
+// above 2^-46*m^2 + 2^-1000 therefore has a nonzero exact value. A facet of
+// zero area never passes.
+func areaProven(n r3.Vec, m float64) bool {
+	bound := float64(m*m)*0x1p-46 + 0x1p-1000
+	return absFloat(n.X) > bound || absFloat(n.Y) > bound || absFloat(n.Z) > bound
+}
+
 // edgeAxesGapExceeds reports whether one of the fifteen axes triGapAbove
 // tries after the facet normals na and nb proves a gap over thr: each edge
 // crossed with its own facet's normal, and the nine edge-edge cross products.
 // m and thr are as axisGapExceeds takes them.
 func edgeAxesGapExceeds(ta, tb [3]r3.Vec, na, nb r3.Vec, m, thr float64) bool {
+	_, ok := edgeAxisAbove(ta, tb, na, nb, m, thr)
+	return ok
+}
+
+// edgeAxisAbove is the first of edgeAxesGapExceeds's axes that proves the gap.
+func edgeAxisAbove(ta, tb [3]r3.Vec, na, nb r3.Vec, m, thr float64) (r3.Vec, bool) {
 	for i := range 3 {
 		ea, eb := ta[(i+1)%3].Sub(ta[i]), tb[(i+1)%3].Sub(tb[i])
-		if axisGapExceeds(ea.Cross(na), ta, tb, m, thr) || axisGapExceeds(eb.Cross(nb), ta, tb, m, thr) {
-			return true
+		if n := ea.Cross(na); axisGapExceeds(n, ta, tb, m, thr) {
+			return n, true
+		}
+		if n := eb.Cross(nb); axisGapExceeds(n, ta, tb, m, thr) {
+			return n, true
 		}
 		for j := range 3 {
 			ej := tb[(j+1)%3].Sub(tb[j])
-			if axisGapExceeds(ea.Cross(ej), ta, tb, m, thr) {
-				return true
+			if n := ea.Cross(ej); axisGapExceeds(n, ta, tb, m, thr) {
+				return n, true
 			}
 		}
 	}
-	return false
+	return r3.Vec{}, false
 }
 
 // triDistanceExactAbove reports whether the exact distance between the closed

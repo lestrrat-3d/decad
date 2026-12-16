@@ -256,7 +256,10 @@ func DefaultContactWorkers() int {
 // second batch until this function returns, and each worker writes only its
 // indexed result slot. The caller merges those slots in input order.
 func RunContactBatch(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair, results []ContactBatchResult, workers int) error {
-	return runContactBatch(ctx, ma, mb, pairs, results, workers, classifyContactPair)
+	classify := func(ma, mb *BoolMesh, pair ContactPair, _ *separatingAxis) ContactBatchResult {
+		return classifyContactPair(ma, mb, pair)
+	}
+	return runContactBatch(ctx, ma, mb, pairs, results, workers, classify)
 }
 
 // NearContactRunner is RunContactBatch, except a worker that classifies a
@@ -266,8 +269,8 @@ func RunContactBatch(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair,
 // function of the same facet corners and slack the producer would pass, and
 // the slots are still read in order.
 func NearContactRunner(slack float64) ContactBatchRunner {
-	classify := func(ma, mb *BoolMesh, pair ContactPair) ContactBatchResult {
-		return classifyNearContactPair(ma, mb, pair, slack)
+	classify := func(ma, mb *BoolMesh, pair ContactPair, axis *separatingAxis) ContactBatchResult {
+		return classifyNearContactPair(ma, mb, pair, slack, axis)
 	}
 	return func(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair, results []ContactBatchResult, workers int) error {
 		return runContactBatch(ctx, ma, mb, pairs, results, workers, classify)
@@ -275,7 +278,8 @@ func NearContactRunner(slack float64) ContactBatchRunner {
 }
 
 // contactClassifier fills one pair's slot from prepared, read-only meshes.
-type contactClassifier func(ma, mb *BoolMesh, pair ContactPair) ContactBatchResult
+// axis is the calling goroutine's own, carried from its previous pair.
+type contactClassifier func(ma, mb *BoolMesh, pair ContactPair, axis *separatingAxis) ContactBatchResult
 
 func runContactBatch(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair, results []ContactBatchResult, workers int, classify contactClassifier) error {
 	if len(pairs) == 0 {
@@ -311,6 +315,7 @@ func runContactBatch(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair,
 	for range workers {
 		go func() {
 			defer wg.Done()
+			var axis separatingAxis
 			for {
 				start := int(next.Add(chunkSize)) - chunkSize
 				if start >= len(pairs) {
@@ -320,7 +325,7 @@ func runContactBatch(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair,
 					if err := ctx.Err(); err != nil {
 						return
 					}
-					results[slot] = classify(ma, mb, pairs[slot])
+					results[slot] = classify(ma, mb, pairs[slot], &axis)
 				}
 			}
 		}()
@@ -335,13 +340,14 @@ func runContactBatch(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair,
 // runContactBatchSerial is RunContactBatch on the calling goroutine alone,
 // filling the same slots with the same classifications.
 func runContactBatchSerial(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair, results []ContactBatchResult, classify contactClassifier) error {
+	var axis separatingAxis
 	for slot, pair := range pairs {
 		if slot%64 == 0 {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
 		}
-		results[slot] = classify(ma, mb, pair)
+		results[slot] = classify(ma, mb, pair, &axis)
 	}
 	return ctx.Err()
 }
@@ -363,12 +369,13 @@ func classifyContactPair(ma, mb *BoolMesh, pair ContactPair) ContactBatchResult 
 
 // classifyNearContactPair measures a ContactNone pair against slack. A float
 // certificate on the exact held corners can establish both answers at once.
-func classifyNearContactPair(ma, mb *BoolMesh, pair ContactPair, slack float64) ContactBatchResult {
+// axis is triTriDistanceFloatDecision's carried direction; nil carries none.
+func classifyNearContactPair(ma, mb *BoolMesh, pair ContactPair, slack float64, axis *separatingAxis) ContactBatchResult {
 	var floatDone, needsExact bool
 	if ma.heldFloatLift && mb.heldFloatLift && slack >= 0 && slack <= math.MaxFloat64 {
 		ta, tb := TriCorners(ma, pair.I), TriCorners(mb, pair.J)
 		if m, ok := triPairScale(ta, tb); ok {
-			far, exact := triTriDistanceFloatDecision(ta, tb, m, slack)
+			far, exact := triTriDistanceFloatDecision(ta, tb, m, slack, axis)
 			if far {
 				// Strict separation gives the classifier's empty contact.
 				return ContactBatchResult{Contact: TriContact{EdgeA: -1, EdgeB: -1}, Measured: true, Far: true}

@@ -1584,7 +1584,15 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   its length, so an axis needs no exactness of its own; the nearest-edge
   offset and the facet normals are the separating directions of a pair whose
   nearest points lie on edges or inside a facet, which keeps the exact path
-  to pairs near the slack or with poorly placed float closest points. A gap
+  to pairs near the slack or with poorly placed float closest points. A caller
+  testing pairs in turn makes one more attempt, and only after both facet
+  normals fail: it tries the hint, the last direction that succeeded in its
+  loop, then the fifteen edge axes (the edge-edge and edge-normal ones),
+  before the full distance. When one clears, the foot candidates that apply
+  still decide the float reading. The attempt needs both float normals to
+  prove nonzero facet area, and the answer is the same as without it. A pair
+  cleared by a facet normal leaves the hint in place. Bounded replay makes no
+  such attempt and keeps its own charged path. A gap
   along a facet normal also lets the float reading skip the candidates it
   bounds. The answer never turns from false to true as the slack grows,
   which `meshbool.narrowNearContacts` relies on. The tangency gate, the bounded
