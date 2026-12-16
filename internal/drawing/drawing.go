@@ -358,13 +358,50 @@ func absorbShortRuns(runs []run) []run {
 // its own pixel. Both are +Inf and 0 outside the buffer or over bare background.
 // It reads no pixel more than nearestReach rows or columns from that of (x, y).
 func nearest(depths []float64, proj *raster.Projection, x, y float64) (depth, slope float64) {
+	cx, cy := int(math.Floor(x)), int(math.Floor(y))
+	if cx >= nearestReach && cx < proj.Width-nearestReach && cy >= nearestReach && cy < proj.Height-nearestReach {
+		if depth, slope = nearestInside(depths, proj.Width, cx, cy); !math.IsNaN(slope) {
+			return depth, slope
+		}
+	}
+	return nearestAnywhere(depths, proj, cx, cy)
+}
+
+// nearestInside is nearestAnywhere for a pixel at least nearestReach rows and
+// columns from the first and the last ones, where every pixel read lies in the
+// buffer. It reads the pixels in the same order, so that of equal depths the same
+// one counts. A slope of NaN is no answer: max keeps a NaN where math.Max can give
+// +Inf instead.
+func nearestInside(depths []float64, width, cx, cy int) (depth, slope float64) {
+	depth = math.Inf(1)
+	at := cy*width + cx
+	best := at
+	for row := at - 1 - width; row < at+width; row += width {
+		for i, d := range depths[row : row+3] {
+			if d < depth {
+				depth, best = d, row+i
+			}
+		}
+	}
+	for row := best - 1 - width; row < best+width; row += width {
+		for _, d := range depths[row : row+3] {
+			if !math.IsInf(d, 1) {
+				slope = max(slope, math.Abs(d-depth))
+			}
+		}
+	}
+	return depth, slope
+}
+
+// nearestAnywhere is nearest for the pixel in column cx and row cy, which can
+// lie at the buffer's border or outside.
+func nearestAnywhere(depths []float64, proj *raster.Projection, cx, cy int) (depth, slope float64) {
 	at := func(ix, iy int) float64 {
 		if ix < 0 || iy < 0 || ix >= proj.Width || iy >= proj.Height {
 			return math.Inf(1)
 		}
 		return depths[iy*proj.Width+ix]
 	}
-	cx, cy := int(math.Floor(x)), int(math.Floor(y))
 	depth = math.Inf(1)
 	bx, by := cx, cy
 	for dy := -1; dy <= 1; dy++ {

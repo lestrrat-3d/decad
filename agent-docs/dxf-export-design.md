@@ -62,6 +62,11 @@ view; both ways ask the context before the same triangles. `raster.Screen` holds
 drawing that follows read them from there, so a vertex is projected once for both. Every depth pass that draws opaque
 triangles gets its positions from one function that is not inlined, `screenVertices`.
 
+`nearest` reads both squares row by row without a border test where the sample's pixel lies two or more from the image's
+border (`nearestInside`). In an export that is every sample, since `raster.NewProjection` leaves 5 % of the image free on each
+side. `nearestAnywhere` tests each pixel against the border; it also decides where a depth is not a finite number and the
+slope would come out NaN.
+
 The context is asked once for each 1,024 triangles and each 256 edges. The search for the edges and the marking come before
 the first of these and ask nothing, so a cancelled call does that work before it returns.
 
