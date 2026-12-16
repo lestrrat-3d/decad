@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 
 	"github.com/lestrrat-3d/r3"
 )
@@ -48,9 +49,24 @@ type Mesh struct {
 	Triangles [][3]int
 }
 
+// ProbeLimit is how many bytes to read to see whether an input passes limit: one
+// more than limit, or limit itself where no byte is past it.
+func ProbeLimit(limit int64) int64 {
+	if limit < math.MaxInt64 {
+		return limit + 1
+	}
+	return limit
+}
+
+// ProbeReader reads r up to [ProbeLimit] of limit, so that a longer input shows
+// in the length read.
+func ProbeReader(r io.Reader, limit int64) io.Reader {
+	return io.LimitReader(r, ProbeLimit(limit))
+}
+
 // readAll reads r in full, refusing input past the byte limit.
 func readAll(r io.Reader, l Limits) ([]byte, error) {
-	data, err := ReadBounded(r, l.Bytes+1)
+	data, err := ReadBounded(r, ProbeLimit(l.Bytes))
 	if err != nil {
 		return nil, fmt.Errorf("mesh read failed: %w", err)
 	}
@@ -69,6 +85,14 @@ type welder struct {
 }
 
 func newWelder() *welder { return &welder{index: make(map[[3]float64]int)} }
+
+// reserve sizes an empty welder: the map for entries vertices and the slice for capacity. Both are hints.
+func (w *welder) reserve(entries, capacity int) {
+	if capacity > 0 {
+		w.index = make(map[[3]float64]int, entries)
+		w.vertices = make([]r3.Vec, 0, capacity)
+	}
+}
 
 func (w *welder) add(v r3.Vec) int {
 	// A map key already treats -0 and +0 as one; adding zero stores +0 whichever came first.

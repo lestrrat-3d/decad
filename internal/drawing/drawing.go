@@ -194,13 +194,6 @@ func coverCircle(segments []Segment, c Circle) (rest []Segment, covered bool) {
 
 type edgeKey [2]int
 
-func keyOf(a, b int) edgeKey {
-	if a > b {
-		a, b = b, a
-	}
-	return edgeKey{a, b}
-}
-
 // Project finds the feature edges of the mesh and projects them under cam. An
 // edge is a feature when exactly one triangle uses it or three or more do, when
 // its two triangles turn by more than CreaseCosine, or when one of them looks
@@ -211,8 +204,8 @@ func keyOf(a, b int) edgeKey {
 // depth buffer: a sample is hidden when a triangle in front of it covers its
 // pixel or a neighbouring one. The result is exact to a pixel of that buffer, so
 // an edge that passes behind a surface by less than two pixels of its size plus
-// twice the surface's depth change per pixel reads as visible. The segments are ordered by edge, then along the edge, so the
-// result does not depend on map order.
+// twice the surface's depth change per pixel reads as visible. The segments are
+// ordered by edge, lower vertex first, then along the edge.
 func Project(ctx context.Context, verts []r3.Vec, tris [][3]int, cam raster.Camera) (Lines, error) {
 	proj, err := raster.NewProjection(verts, cam, visibilityPixels, visibilityPixels)
 	if err != nil {
@@ -227,32 +220,7 @@ func Project(ctx context.Context, verts []r3.Vec, tris [][3]int, cam raster.Came
 		n, _ := verts[t[1]].Sub(verts[t[0]]).Cross(verts[t[2]].Sub(verts[t[0]])).Normalize()
 		normals[i] = n // the zero vector for a triangle of no area
 	}
-	centres := make([]r3.Vec, len(tris))
-	for i, t := range tris {
-		centres[i] = verts[t[0]].Add(verts[t[1]]).Add(verts[t[2]]).Scale(1.0 / 3)
-	}
-	incident := make(map[edgeKey][]int, 3*len(tris))
-	for ti, t := range tris {
-		if normals[ti] == (r3.Vec{}) {
-			continue
-		}
-		for k := range t {
-			e := keyOf(t[k], t[(k+1)%3])
-			incident[e] = append(incident[e], ti)
-		}
-	}
-	edges := make([]edgeKey, 0, len(incident))
-	for e, owners := range incident {
-		if isFeature(owners, normals, centres, proj) {
-			edges = append(edges, e)
-		}
-	}
-	slices.SortFunc(edges, func(a, b edgeKey) int {
-		if a[0] != b[0] {
-			return a[0] - b[0]
-		}
-		return a[1] - b[1]
-	})
+	edges := featureEdges(verts, tris, normals, proj)
 	if len(edges) >= minParallelEdges {
 		workers := min(orderedwork.Workers(ctx, orderedwork.EachWorkers(len(edges), minParallelEdges)), orderedwork.MaxEachWorkers)
 		if workers > 1 {
@@ -269,17 +237,6 @@ func Project(ctx context.Context, verts []r3.Vec, tris [][3]int, cam raster.Came
 		splitEdge(verts[e[0]], verts[e[1]], proj, depths, &lines)
 	}
 	return lines, nil
-}
-
-func isFeature(owners []int, normals, centres []r3.Vec, proj raster.Projection) bool {
-	if len(owners) != 2 {
-		return true
-	}
-	a, b := normals[owners[0]], normals[owners[1]]
-	if a.Dot(b) < CreaseCosine {
-		return true
-	}
-	return proj.FacingAt(a, centres[owners[0]])*proj.FacingAt(b, centres[owners[1]]) < 0
 }
 
 // splitEdge cuts the edge from p to q into visible and hidden runs and appends

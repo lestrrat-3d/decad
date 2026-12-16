@@ -30,6 +30,7 @@ func OBJ(ctx context.Context, r io.Reader, l Limits) (Mesh, error) {
 	w := newWelder()
 	var fileVertices []int // each "v" line's welded index, in file order
 	var triangles [][3]int
+	var fields [][]byte // the current line's fields, reused from line to line
 	line := 0
 	for len(data) > 0 {
 		var text []byte
@@ -40,7 +41,10 @@ func OBJ(ctx context.Context, r io.Reader, l Limits) (Mesh, error) {
 				return Mesh{}, err
 			}
 		}
-		fields := bytes.Fields(text)
+		fields = fields[:0]
+		for field := range bytes.FieldsSeq(text) {
+			fields = append(fields, field)
+		}
 		if len(fields) == 0 {
 			continue
 		}

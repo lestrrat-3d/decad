@@ -3486,3 +3486,7 @@
 15	0.00	TestVertexAxisAlignedUnplacedBoundStaysZero
 15	0.01	TestWebPathOfOneLineIsARib
 15	0.01	TestReadIGESCutsAFaceWithTwoHoles
+15	0.00	TestRepairMeshSplitFlatStopsWhenCanceled
+15	0.00	TestRepairMeshSplitFlatTestsForZeroAreaExactly
+15	0.00	TestRepairMeshSplitFlatWithTheOtherRepairs
+15	0.00	TestRepairMeshSplitsBesideAFlatTriangle

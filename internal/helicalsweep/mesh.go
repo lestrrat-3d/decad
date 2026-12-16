@@ -58,6 +58,7 @@ func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, 
 		s, c := coil.TurnSinCosMemo(memo, big.NewRat(int64(j), ringSize))
 		sine[j], cosine[j] = b.IntervalMul(wire, s), b.IntervalMul(wire, c)
 	}
+	sines, cosines := newRingTable(sine), newRingTable(cosine)
 	addPoint := func(v b.IvVec3) error {
 		p, errBound, ok := helicalpath.Held(place.point(v))
 		if !ok {
@@ -72,10 +73,9 @@ func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, 
 			return err
 		}
 		i := len(out.Vertices)
+		radial, across := cosines.products(s.Radial), sines.products(s.Across)
 		for j := range ringSize {
-			r := b.IvVec3Mul(s.Radial, cosine[j])
-			q := b.IvVec3Mul(s.Across, sine[j])
-			if err := addPoint(b.IvVec3Add3(s.Center, r, q)); err != nil {
+			if err := addPoint(b.IvVec3Add3(s.Center, radial[j], across[j])); err != nil {
 				return err
 			}
 		}

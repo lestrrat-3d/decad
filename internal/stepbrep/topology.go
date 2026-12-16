@@ -125,13 +125,21 @@ func ReadItemTopology(m *stepread.Model, items []int, maxFaces int, faceted bool
 	if m == nil || maxFaces <= 0 {
 		return Topology{}, fmt.Errorf("%w: invalid model or face limit", decaderr.ErrDegenerate)
 	}
-	scale, err := LengthScale(m)
+	scale, err := ReadModelScale(m)
 	if err != nil {
 		return Topology{}, err
 	}
-	exact, err := lengthScaleRat(m)
-	if err != nil {
-		return Topology{}, err
+	return ReadItemTopologyScaled(m, scale, items, maxFaces, faceted)
+}
+
+// ReadItemTopologyScaled is ReadItemTopology with scale already read from m by ReadModelScale. The zero ModelScale
+// is decaderr.ErrDegenerate.
+func ReadItemTopologyScaled(m *stepread.Model, scale ModelScale, items []int, maxFaces int, faceted bool) (Topology, error) {
+	if m == nil || maxFaces <= 0 {
+		return Topology{}, fmt.Errorf("%w: invalid model or face limit", decaderr.ErrDegenerate)
+	}
+	if scale.exact == nil {
+		return Topology{}, fmt.Errorf("%w: no model scale was read", decaderr.ErrDegenerate)
 	}
 	w := &topologyWalk{m: m, maxFaces: maxFaces, facetWork: maxFaces, edges: map[int]int{}}
 	for _, id := range items {
@@ -150,7 +158,7 @@ func ReadItemTopology(m *stepread.Model, items []int, maxFaces int, faceted bool
 		w.t.Faces[i].Group = -1
 	}
 	applyItemLabels(m, &w.t, faceted)
-	w.t.scale, w.t.exactScale, w.t.positions = scale, exact, w.edges
+	w.t.scale, w.t.exactScale, w.t.positions = scale.mm, scale.exact, w.edges
 	return w.t, nil
 }
 
