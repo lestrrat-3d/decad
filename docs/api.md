@@ -687,6 +687,9 @@ as it found it.
 `decad.Body`: no feature or Boolean takes it. `decad.SolidFromMesh(d, m)` builds a command whose `Do` turns a closed one into a solid body that does take part, after proving the mesh does not cross itself. It reports whether its triangles close into a surface, and its bounds,
 area and enclosed volume.
 
+`decad.ReadThreeMF` reads one model part of a package. A component or build item that names an object in another part,
+as the 3MF production extension does, is `decad.ErrUnsupported`.
+
 `decad.ReadSTEPAssembly` reads a single-level STEP assembly, such as one `export.STEPItems` writes, into a
 `decad.STEPAssembly`: the assembly's name, one `decad.STEPProduct` per distinct part and one `decad.STEPOccurrence` per
 placed use. A product holds its name, its colour when the file states one colour for it through the style chain
