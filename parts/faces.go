@@ -160,9 +160,12 @@ func (bf *bodyFaces) addCylinder(f *decad.Face, s decad.Cylinder, verts []r3.Vec
 	bf.cylFaces = append(bf.cylFaces, f)
 }
 
-// markUnread records a face the matching cannot read, by its vertex box.
+// markUnread records a face the matching cannot read, by its vertex box grown by
+// the mesh's bound: a curved face reaches that far past its mesh vertices.
 func (bf *bodyFaces) markUnread(verts []r3.Vec, idx []int) {
 	lo, hi := boxOf(verts, idx)
+	grow := r3.Vec{X: bf.meshBound, Y: bf.meshBound, Z: bf.meshBound}
+	lo, hi = lo.Sub(grow), hi.Add(grow)
 	bf.unread = append(bf.unread, explodeplan.Box{Min: lo, Max: hi})
 }
 
