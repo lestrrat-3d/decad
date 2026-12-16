@@ -88,7 +88,7 @@ func Read(ctx context.Context, m *igesread.Model, limit int) (Mesh, error) {
 		}
 		shells = append(shells, [2]int{first, flag})
 		voids, err := igesread.Int(e.Params[2])
-		if err != nil || voids < 0 || 3+2*voids > len(e.Params) {
+		if err != nil || voids < 0 || voids > (len(e.Params)-3)/2 {
 			return Mesh{}, fmt.Errorf("%w: solid %d names %d voids and holds the parameters for fewer", ErrMalformed, seq, voids)
 		}
 		for k := range voids {
@@ -160,7 +160,7 @@ func (r *reader) vertexAt(seq, k int) (r3.Vec, error) {
 		return r3.Vec{}, err
 	}
 	n, err := igesread.Int(first(e.Params))
-	if err != nil || n < 0 || 1+3*n > len(e.Params) {
+	if err != nil || n < 0 || n > (len(e.Params)-1)/3 {
 		return r3.Vec{}, fmt.Errorf("%w: vertex list %d is malformed", ErrMalformed, seq)
 	}
 	if k < 1 || k > n {
@@ -193,7 +193,7 @@ func (r *reader) edge(list, k int) ([2]r3.Vec, error) {
 		return [2]r3.Vec{}, err
 	}
 	n, err := igesread.Int(first(e.Params))
-	if err != nil || n < 0 || 1+5*n > len(e.Params) {
+	if err != nil || n < 0 || n > (len(e.Params)-1)/5 {
 		return [2]r3.Vec{}, fmt.Errorf("%w: edge list %d is malformed", ErrMalformed, list)
 	}
 	if k < 1 || k > n {
@@ -269,7 +269,8 @@ func (r *reader) loop(seq int) ([]r3.Vec, error) {
 		if err != nil || iso < 0 {
 			return nil, fmt.Errorf("%w: loop %d has a bad parameter-space curve count", ErrMalformed, seq)
 		}
-		at += 5 + 2*iso
+		// Capped so that a huge count cannot overflow; past the end it is cut short at the next edge either way.
+		at += 5 + 2*min(iso, len(e.Params))
 		ends, err := r.edge(list, idx)
 		if err != nil {
 			return nil, err
@@ -301,7 +302,7 @@ func (r *reader) shell(ctx context.Context, seq int) error {
 		return err
 	}
 	n, err := igesread.Int(first(e.Params))
-	if err != nil || n < 4 || 1+2*n > len(e.Params) {
+	if err != nil || n < 4 || n > (len(e.Params)-1)/2 {
 		return fmt.Errorf("%w: shell %d has fewer than four faces or too few parameters", ErrMalformed, seq)
 	}
 	for k := range n {
@@ -337,7 +338,7 @@ func (r *reader) face(ctx context.Context, seq int) error {
 		return fmt.Errorf("%w: face %d lies on a surface of type %d, and only planes (108, 190) are read", decaderr.ErrUnsupported, seq, kind)
 	}
 	nl, err := igesread.Int(e.Params[1])
-	if err != nil || nl < 1 || 3+nl > len(e.Params) {
+	if err != nil || nl < 1 || nl > len(e.Params)-3 {
 		return fmt.Errorf("%w: face %d has a bad loop count", ErrMalformed, seq)
 	}
 	outerFlag, err := igesread.Int(e.Params[2])
