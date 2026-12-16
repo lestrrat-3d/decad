@@ -341,10 +341,11 @@ func rewriteCorners(ctx context.Context, env topo.Env, fp facetedrecord.Payload,
 	}
 	rowCount := len(geoms[0].rowsAt) - 1
 
-	// The faces at the corners, and the loop of each rebuilt with the corner's points.
 	// The corners in the order of their vertex ids. The loops below append faces, vertices and groups as they go, so
 	// the body's order follows this one.
 	ids := slices.Sorted(maps.Keys(plan.corners))
+
+	// The faces at the corners, and the loop of each rebuilt with the corner's points.
 	type faceState struct {
 		fl    faceLoops
 		pl    plane
