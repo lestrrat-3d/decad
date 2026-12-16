@@ -53,6 +53,10 @@ func binarySTL(ctx context.Context, data []byte, l Limits) (Mesh, error) {
 		return Mesh{}, fmt.Errorf("STL: %w: %d triangles, limit %d", ErrTooLarge, count, l.Triangles)
 	}
 	w := newWelder()
+	// A closed shell of T triangles without handles has T/2 + 2 vertices, and one with handles has fewer. The
+	// reserve over count/2 covers the extra ones of several shells, so the map and the slice need not grow for a
+	// few vertices. Three corners a triangle is the most a file can hold. A file of many small shells grows past it.
+	w.reserve(min(count/2+count/16+8, 3*count))
 	triangles := make([][3]int, 0, count)
 	record := data[stlHeaderBytes+4:]
 	for i := range count {
@@ -84,6 +88,7 @@ func asciiSTL(ctx context.Context, data []byte, l Limits) (Mesh, error) {
 	w := newWelder()
 	var triangles [][3]int
 	var pending []int
+	var fields [][]byte // the current line's fields, reused from line to line
 	line := 0
 	for len(data) > 0 {
 		var text []byte
@@ -94,7 +99,10 @@ func asciiSTL(ctx context.Context, data []byte, l Limits) (Mesh, error) {
 				return Mesh{}, err
 			}
 		}
-		fields := bytes.Fields(text)
+		fields = fields[:0]
+		for field := range bytes.FieldsSeq(text) {
+			fields = append(fields, field)
+		}
 		if len(fields) == 0 || !bytes.EqualFold(fields[0], []byte("vertex")) {
 			continue
 		}
