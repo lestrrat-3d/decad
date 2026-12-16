@@ -820,7 +820,12 @@ perimeter `P` and `n` vertices, the body box, and the volume and centroid
 replayed by every placement.
 `Body.Area` of a sheet of `Loft` pieces is the sum of the retained faces' own
 areas, with multiplicity; a merge widens their bounds and keeps their values
-(`loft-design.md` §8). This is not the area of a union of surfaces.
+(`loft-design.md` §8). This is not the area of a union of surfaces. An all-planar `Stitch` meshes through
+`stitchtess.Restate`, whose area allowance under full verification is the larger
+of the vertex allowance and the distance from the triangles' certified area to
+`Body.Area`'s interval, so it covers a cap's curve where the triangles chord it.
+Full verification therefore takes one more budget step per triangle there, before
+the topology checks.
 
 **A face that chords a curve states how far it may lie from the true face.** A
 curved `Loft` records on each such face the departure its wall mesh is proved to
@@ -869,12 +874,7 @@ one refuses every reading of its true faces with `ErrUnsupported`: `Bounds`,
 and body file. `Verify` separates no pair of it on boxes. The chamfered solid
 itself is unchanged: it charges the curve to its body readings. Faces of a
 twisted `Sweep` carry nothing, and box and distance readings of its pieces read
-the held geometry. An all-planar `Stitch` meshes through
-`stitchtess.Restate`, whose area allowance under full verification is the larger
-of the vertex allowance and the distance from the triangles' certified area to
-`Body.Area`'s interval, so it covers a cap's curve where the triangles chord it.
-Full verification therefore takes one more budget step per triangle there, before
-the topology checks.
+the held geometry.
 
 **A weld key claimed by three or more free edges joins none of them.** Table
 J's admission is pairwise, but a caller can hand `Stitch` more than two
