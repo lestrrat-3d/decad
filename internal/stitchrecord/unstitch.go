@@ -34,7 +34,8 @@ import (
 // by the initial split and every later placement: it places the face's own
 // held vertices exactly once, deep-copies fresh topology under the motion so
 // nothing aliases the source body, and publishes the result's measurements.
-func BuildUnstitchFace(ctx context.Context, env topo.Env, srcFace *topo.Face, srcBounds measurement.Box, xform r3.Transform) (*topo.Body, error) {
+func BuildUnstitchFace(ctx context.Context, env topo.Env, srcFace *topo.Face, srcBounds measurement.Box, xform r3.Transform,
+	section *prismrecord.Payload) (*topo.Body, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -95,15 +96,17 @@ func BuildUnstitchFace(ctx context.Context, env topo.Env, srcFace *topo.Face, sr
 		return nil, err
 	}
 
-	// A loop of the source face proven to run against its normal runs back in
-	// the copy.
-	against, err := surfaceplace.FaceOutward(ctx, srcFace)
+	// A cap loop the source's prism record proves to run against the normal
+	// runs back in the copy.
+	against, err := loopsAgainstNormal(ctx, section, srcFace)
 	if err != nil {
 		return nil, err
 	}
-	surfaceplace.RunBack(nf, against)
+	if err := runBack(ctx, nf, against); err != nil {
+		return nil, err
+	}
 
-	body.Payload = UnstitchPayload{Xform: xform, Delta: delta, Face: srcFace, Bounds: srcBounds}
+	body.Payload = UnstitchPayload{Xform: xform, Delta: delta, Face: srcFace, Bounds: srcBounds, Prism: section}
 	return body, nil
 }
 

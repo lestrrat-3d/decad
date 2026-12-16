@@ -7,6 +7,7 @@ import (
 	"context"
 
 	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
@@ -114,6 +115,9 @@ type UnstitchPayload struct {
 	// straight-edged planar face never reads this field: faceBounds computes
 	// its own tight box off the placed face's held vertices instead.
 	Bounds measurement.Box
+	// Prism is the retired receiver's own prism record, nil for every other
+	// receiver. A replay proves the cap's walk from it again.
+	Prism *prismrecord.Payload
 }
 
 func (up UnstitchPayload) Transform() r3.Transform { return up.Xform }
@@ -125,7 +129,7 @@ func (up UnstitchPayload) Transform() r3.Transform { return up.Xform }
 func (up UnstitchPayload) AxialDelta() float64 { return up.Face.AxialDelta }
 
 func (up UnstitchPayload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
-	return BuildUnstitchFace(ctx, env, up.Face, up.Bounds, composed)
+	return BuildUnstitchFace(ctx, env, up.Face, up.Bounds, composed, up.Prism)
 }
 
 // SurveyClass names the payload class a staged survey diagnostic reports

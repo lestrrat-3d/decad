@@ -3504,3 +3504,4 @@
 15	0.01	TestWithChordToleranceRefusesBadTolerances
 15	0.00	TestUnstitchRunsFlatLoopsWithTheNormal
 15	0.00	TestStitchRefusesChamferPiecesThatShareAnEdgeSense
+15	0.00	TestUnstitchKeepsTheWalksOfARoundedLoft

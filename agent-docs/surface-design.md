@@ -1506,24 +1506,32 @@ answer.
 `b.Faces()` order, retiring `b`. Each result carries that face's own surface,
 loops and readings; every edge of every result is free.
 
-**A straight-edged planar face of a prism runs its loops with its outward
-normal in the result.** An outer loop runs counter-clockwise seen from outside
-and a hole clockwise. A prism's source loop may run the other way, so
-`surfaceplace.FaceOutward` takes the loop's vector area exactly over its held
-vertices, asks its sign about the face's normal, and the copy runs a loop
-proven wrong back from the same first use. The order of such a copy's edges
-and vertices, and of its mesh and STEP bytes, can differ from the source
-face's. It answers only for a face of a prism build
-(`topo.Face.PrismConstruction`) whose edges are all `Line3`. Every other face,
-a face holding more than 2^20 uses, and a loop whose area does not exceed what
-its vertex bounds can move it by keep the source's direction. A replay under a
-placement decides from the same source face.
+**A straight-edged cap of a prism runs its loops with its outward normal in
+the result, where the prism's record proves every loop.** An outer loop runs
+counter-clockwise seen from outside and a hole clockwise. A start cap's source
+loop runs the other way. The proof reads the record, never held areas
+(`internal/stitchrecord/unstitch_walk.go`): the payload is a prism with no
+section displacement, no carrier record and two denoted levels; the face holds
+the build's cap token; every recorded loop is whole `LineSeg`s closed exactly;
+the face's loop visits the placed corners of its recorded loop in order, so it
+is simple because the record's loop is. The loop's sense is the sign of the
+recorded loop's exact area, turned over on the start cap and again under a
+reflection, and the face's held normal must lie in the open half space of the
+true outward normal. One loop that fails keeps every loop of the face.
 
-A flat face of a body that the prism builder did not build keeps its source's
-walk: a Boolean result that is not itself a prism, a shell, a stacked pocket or
-boss, a chamfer and a draft. Where such a source holds two faces that use a
-shared edge in the same sense, `Stitch` of its `Unstitch` pieces refuses with
-R48.
+The pass counts a face's uses before it reads any, leaves a face of more than
+2^20 as it is, and asks the context when it begins, every 256 uses while it
+reads or turns, and when it ends. It runs after the copy's own checks, so their
+errors come first; a later face's error can lose to a cancellation here. A
+replay under a placement proves the walk again from the same record, unmetered
+like the copy itself. A turned copy lists its edges and vertices in another
+order, and its mesh and STEP bytes can differ from the source face's.
+
+Every other face keeps its source's walk: a wall, which the prism build already
+runs with its normal, and every face of a body that is not such a prism (a
+Boolean result of another kind, a shell, a pocket or boss, a chamfer, a
+draft). Where such a source holds two faces that use a shared edge in the same
+sense, `Stitch` of its `Unstitch` pieces refuses with R48.
 
 It admits an analytic body, solid or sheet — the asymmetry with `Stitch`, which
 takes sheets only (R17), is deliberate: `Unstitch` is how a caller gets sheets
