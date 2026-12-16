@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 
 	"github.com/lestrrat-3d/r3"
 )
@@ -48,9 +49,18 @@ type Mesh struct {
 	Triangles [][3]int
 }
 
+// ProbeReader reads r up to one byte past limit, so that a longer input shows in
+// the length read. The largest limit has no byte past it.
+func ProbeReader(r io.Reader, limit int64) io.Reader {
+	if limit < math.MaxInt64 {
+		limit++
+	}
+	return io.LimitReader(r, limit)
+}
+
 // readAll reads r in full, refusing input past the byte limit.
 func readAll(r io.Reader, l Limits) ([]byte, error) {
-	data, err := io.ReadAll(io.LimitReader(r, l.Bytes+1))
+	data, err := io.ReadAll(ProbeReader(r, l.Bytes))
 	if err != nil {
 		return nil, fmt.Errorf("mesh read failed: %w", err)
 	}
