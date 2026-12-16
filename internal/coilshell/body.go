@@ -31,7 +31,24 @@ func BuildBody(ctx context.Context, env topo.Env, cp Payload) (*topo.Body, error
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	rec, err := cp.Record()
+	prof, err := cp.Loops()
+	if err != nil {
+		return nil, err
+	}
+	return buildBody(ctx, env, cp, prof)
+}
+
+// BuildBodyLoops is BuildBody over the station chain cp.Loops returned, for a
+// caller that already read it. It does not change loops.
+func BuildBodyLoops(ctx context.Context, env topo.Env, cp Payload, loops coil.Profile) (*topo.Body, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return buildBody(ctx, env, cp, loops)
+}
+
+func buildBody(ctx context.Context, env topo.Env, cp Payload, loops coil.Profile) (*topo.Body, error) {
+	rec, err := readLoops(cp.input(), loops)
 	if err != nil {
 		return nil, err
 	}
