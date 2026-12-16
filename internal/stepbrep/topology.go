@@ -1,6 +1,7 @@
 package stepbrep
 
 import (
+	"context"
 	"fmt"
 	"math/big"
 	"slices"
@@ -486,8 +487,8 @@ func (w *topologyWalk) placement(v stepread.Value) error {
 // ReadWithTopology is ReadWithLimits plus FaceOf and EdgeVertices for t, which ReadTopology returned for m. Vertices
 // and Triangles are identical to ReadWithLimits's, and so are its errors. A walk whose faces do not match t, or an
 // edge point the mesh does not hold, is ErrMalformed.
-func ReadWithTopology(m *stepread.Model, t Topology, limit int, maxBytes int64, chord float64) (Mesh, error) {
-	r, err := readModel(m, limit, maxBytes, chord, true)
+func ReadWithTopology(ctx context.Context, m *stepread.Model, t Topology, limit int, maxBytes int64, chord float64) (Mesh, error) {
+	r, err := readModel(ctx, m, limit, maxBytes, chord, true)
 	if err != nil {
 		return Mesh{}, err
 	}
@@ -495,8 +496,8 @@ func ReadWithTopology(m *stepread.Model, t Topology, limit int, maxBytes int64, 
 }
 
 // ReadItemsWithTopology tessellates the selected items with their topology.
-func ReadItemsWithTopology(m *stepread.Model, items []int, t Topology, limit int, maxBytes int64, chord float64) (Mesh, error) {
-	r, err := readItems(m, t.scale, items, limit, maxBytes, chord, true)
+func ReadItemsWithTopology(ctx context.Context, m *stepread.Model, items []int, t Topology, limit int, maxBytes int64, chord float64) (Mesh, error) {
+	r, err := readItems(ctx, m, t.scale, items, limit, maxBytes, chord, true)
 	if err != nil {
 		return Mesh{}, err
 	}

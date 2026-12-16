@@ -222,7 +222,7 @@ func ReadIGES(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrMalformedMesh, err)
 	}
-	mesh, err := igesbrep.Read(model, l.Triangles)
+	mesh, err := igesbrep.Read(ctx, model, l.Triangles)
 	switch {
 	case errors.Is(err, igesbrep.ErrTooLarge):
 		return nil, fmt.Errorf("%w: %s", ErrMeshTooLarge, err)
@@ -271,7 +271,7 @@ func ReadSTEP(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 	if err != nil {
 		return nil, err
 	}
-	mesh, err := stepbrep.ReadAtTolerance(model, l.Triangles, stepChord(l))
+	mesh, err := stepbrep.ReadAtTolerance(ctx, model, l.Triangles, stepChord(l))
 	if err != nil {
 		return nil, stepReadError(err)
 	}

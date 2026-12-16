@@ -5,6 +5,7 @@
 package stepbrep
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -84,13 +85,13 @@ func (r *reader) charge(n int) error {
 
 // Read triangulates every solid of the model. limit is the most triangles it
 // accepts.
-func Read(m *stepread.Model, limit int) (Mesh, error) {
-	return ReadAtTolerance(m, limit, DefaultChord)
+func Read(ctx context.Context, m *stepread.Model, limit int) (Mesh, error) {
+	return ReadAtTolerance(ctx, m, limit, DefaultChord)
 }
 
 // ReadAtTolerance triangulates the model with a circular-edge chord in mm.
-func ReadAtTolerance(m *stepread.Model, limit int, chord float64) (Mesh, error) {
-	return ReadWithLimits(m, limit, math.MaxInt64, chord)
+func ReadAtTolerance(ctx context.Context, m *stepread.Model, limit int, chord float64) (Mesh, error) {
+	return ReadWithLimits(ctx, m, limit, math.MaxInt64, chord)
 }
 
 // BytesPerTriangle is the memory the limit charges for each triangle: one
@@ -106,8 +107,8 @@ const BytesPerElement = 24
 // checked against it before the samples are allocated. It refuses an assembly
 // ([AssemblyEntity]) and reads every solid and surface model, in ascending
 // entity number, through [ReadItems].
-func ReadWithLimits(m *stepread.Model, limit int, maxBytes int64, chord float64) (Mesh, error) {
-	r, err := readModel(m, limit, maxBytes, chord, false)
+func ReadWithLimits(ctx context.Context, m *stepread.Model, limit int, maxBytes int64, chord float64) (Mesh, error) {
+	r, err := readModel(ctx, m, limit, maxBytes, chord, false)
 	if err != nil {
 		return Mesh{}, err
 	}
@@ -115,7 +116,7 @@ func ReadWithLimits(m *stepread.Model, limit int, maxBytes int64, chord float64)
 }
 
 // readModel is ReadWithLimits returning its reader, which records each triangle's face when record is set.
-func readModel(m *stepread.Model, limit int, maxBytes int64, chord float64, record bool) (*reader, error) {
+func readModel(ctx context.Context, m *stepread.Model, limit int, maxBytes int64, chord float64, record bool) (*reader, error) {
 	// The argument checks come first: LengthScale would panic on a nil model.
 	if _, err := triangleLimit(m, 1, limit, maxBytes, chord); err != nil {
 		return nil, err
@@ -137,7 +138,7 @@ func readModel(m *stepread.Model, limit int, maxBytes int64, chord float64, reco
 	if len(items) == 0 {
 		return nil, fmt.Errorf("%w: the model holds no solid or surface model", ErrMalformed)
 	}
-	return readItems(m, scale, items, limit, maxBytes, chord, record)
+	return readItems(ctx, m, scale, items, limit, maxBytes, chord, record)
 }
 
 // isItem reports whether an entity name is one ReadItems reads.
@@ -170,8 +171,8 @@ func triangleLimit(m *stepread.Model, scale float64, limit int, maxBytes int64, 
 // MANIFOLD_SOLID_BREP, FACETED_BREP, BREP_WITH_VOIDS or SHELL_BASED_SURFACE_MODEL,
 // else ErrMalformed. Each call welds and samples afresh, and runs no assembly check.
 // The arguments are checked as ReadWithLimits checks them.
-func ReadItems(m *stepread.Model, scale float64, items []int, limit int, maxBytes int64, chord float64) (Mesh, error) {
-	r, err := readItems(m, scale, items, limit, maxBytes, chord, false)
+func ReadItems(ctx context.Context, m *stepread.Model, scale float64, items []int, limit int, maxBytes int64, chord float64) (Mesh, error) {
+	r, err := readItems(ctx, m, scale, items, limit, maxBytes, chord, false)
 	if err != nil {
 		return Mesh{}, err
 	}
@@ -179,7 +180,7 @@ func ReadItems(m *stepread.Model, scale float64, items []int, limit int, maxByte
 }
 
 // readItems is ReadItems returning its reader, which records each triangle's face when record is set.
-func readItems(m *stepread.Model, scale float64, items []int, limit int, maxBytes int64, chord float64,
+func readItems(ctx context.Context, m *stepread.Model, scale float64, items []int, limit int, maxBytes int64, chord float64,
 	record bool) (*reader, error) {
 	limit, err := triangleLimit(m, scale, limit, maxBytes, chord)
 	if err != nil {
@@ -190,7 +191,7 @@ func readItems(m *stepread.Model, scale float64, items []int, limit int, maxByte
 		r.faceOf = []int{}
 	}
 	for _, id := range items {
-		if err := r.item(id); err != nil {
+		if err := r.item(ctx, id); err != nil {
 			return nil, err
 		}
 	}
@@ -198,7 +199,7 @@ func readItems(m *stepread.Model, scale float64, items []int, limit int, maxByte
 }
 
 // item reads the shells of one solid or surface model.
-func (r *reader) item(id int) error {
+func (r *reader) item(ctx context.Context, id int) error {
 	e, ok := r.m.Entities[id]
 	if !ok {
 		return fmt.Errorf("%w: item #%d is not defined", ErrMalformed, id)
@@ -213,28 +214,30 @@ func (r *reader) item(id int) error {
 			return fmt.Errorf("%w: #%d has no shells", ErrMalformed, id)
 		}
 		for _, shell := range shells {
-			if err := r.shell(shell, false); err != nil {
+			if err := r.shell(ctx, shell, false); err != nil {
 				return err
 			}
 		}
 		return nil
 	case entityFacetedBrep:
-		return walkFacetedShell(r.m, e, &r.facetWork, r.visitFace)
+		return walkFacetedShell(r.m, e, &r.facetWork, func(v stepread.Value, flipped bool) error {
+			return r.visitFace(ctx, v, flipped)
+		})
 	case "MANIFOLD_SOLID_BREP":
 		if len(e.Params) < 2 {
 			return fmt.Errorf("%w: #%d has no shell", ErrMalformed, id)
 		}
-		return r.shell(e.Params[1], false)
+		return r.shell(ctx, e.Params[1], false)
 	case "BREP_WITH_VOIDS":
 		if len(e.Params) < 3 {
 			return fmt.Errorf("%w: #%d has no shells", ErrMalformed, id)
 		}
-		if err := r.shell(e.Params[1], false); err != nil {
+		if err := r.shell(ctx, e.Params[1], false); err != nil {
 			return err
 		}
 		voids, _ := e.Params[2].(stepread.List)
 		for _, v := range voids {
-			if err := r.shell(v, false); err != nil {
+			if err := r.shell(ctx, v, false); err != nil {
 				return err
 			}
 		}
@@ -437,7 +440,7 @@ func lengthUnitScale(e stepread.Entity) (scale float64, kind string, ok bool, er
 
 // shell reads the closed shell a reference names, or an oriented closed shell
 // that names one.
-func (r *reader) shell(v stepread.Value, flipped bool) error {
+func (r *reader) shell(ctx context.Context, v stepread.Value, flipped bool) error {
 	id, ok := v.(stepread.Ref)
 	if !ok {
 		return fmt.Errorf("%w: a shell is not a reference", ErrMalformed)
@@ -457,14 +460,14 @@ func (r *reader) shell(v stepread.Value, flipped bool) error {
 			return fmt.Errorf("%w: oriented closed shell #%d orients another oriented closed shell", ErrMalformed, id)
 		}
 		orientation, _ := e.Params[3].(stepread.Enum)
-		return r.shell(e.Params[2], flipped != (orientation == "F"))
+		return r.shell(ctx, e.Params[2], flipped != (orientation == "F"))
 	case "CLOSED_SHELL", "OPEN_SHELL":
 		if len(e.Params) < 2 {
 			return fmt.Errorf("%w: #%d has no faces", ErrMalformed, id)
 		}
 		faces, _ := e.Params[1].(stepread.List)
 		for _, f := range faces {
-			if err := r.visitFace(f, flipped); err != nil {
+			if err := r.visitFace(ctx, f, flipped); err != nil {
 				return err
 			}
 		}
@@ -474,9 +477,9 @@ func (r *reader) shell(v stepread.Value, flipped bool) error {
 	}
 }
 
-func (r *reader) visitFace(value stepread.Value, flipped bool) error {
+func (r *reader) visitFace(ctx context.Context, value stepread.Value, flipped bool) error {
 	before := len(r.tris)
-	if err := r.face(value, flipped); err != nil {
+	if err := r.face(ctx, value, flipped); err != nil {
 		return err
 	}
 	if r.faceOf != nil {
@@ -661,7 +664,7 @@ func (r *reader) orientedEdgePoints(v stepread.Value) ([]r3.Vec, error) {
 
 // face triangulates one ADVANCED_FACE (or FACE_SURFACE) and adds it, flipped
 // when the shell it belongs to is.
-func (r *reader) face(v stepread.Value, flipped bool) error {
+func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error {
 	r.facePoints = 0
 	f, err := r.entity(v, "face")
 	if err != nil {
@@ -764,8 +767,12 @@ func (r *reader) face(v stepread.Value, flipped bool) error {
 	for i := range holeRings {
 		holes2[i] = project(holeRings[i], false)
 	}
-	_, tris, err := polytri.Triangulate(outer2, holes2)
+	_, tris, err := polytri.Triangulate(ctx, outer2, holes2)
 	if err != nil {
+		// Any other error is the caller's context's, and is returned as it is.
+		if !errors.Is(err, polytri.ErrDegenerate) {
+			return err
+		}
 		return fmt.Errorf("%w: face #%d: %s", ErrMalformed, f.ID, err)
 	}
 	positions := append([]r3.Vec(nil), outerRing...)
