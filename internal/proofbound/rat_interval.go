@@ -180,11 +180,26 @@ func AtanSmallInterval(x *big.Rat) RatInterval {
 	if x.Sign() < 0 {
 		return IntervalNeg(AtanSmallInterval(new(big.Rat).Neg(x)))
 	}
-	xLo, xHi := FixedFloor(x), FixedCeil(x)
+	lo, hi := atanSums(FixedFloor(x), FixedCeil(x))
+	return Interval(FixedToRat(lo), FixedToRat(hi))
+}
+
+// atanSums runs AtanSmallInterval's series from the enclosure of x*2^P: on fixed words when xHi is below one, which
+// every |x| <= 1/2 is, and on big.Int otherwise.
+func atanSums(xLo, xHi *big.Int) (lo, hi *big.Int) {
+	if xHi.BitLen() <= TrigFixedBits {
+		l, h := atanWordSums(fixedWordsOf(xLo), fixedWordsOf(xHi))
+		return l.bigInt(), h.bigInt()
+	}
+	return atanBigSums(xLo, xHi)
+}
+
+// atanBigSums is the series on big.Int.
+func atanBigSums(xLo, xHi *big.Int) (lo, hi *big.Int) {
 	x2Lo := FixedMulDown(xLo, xLo)
 	x2Hi := FixedMulUp(xHi, xHi)
 	powerLo, powerHi := new(big.Int).Set(xLo), new(big.Int).Set(xHi)
-	lo, hi := new(big.Int), new(big.Int)
+	lo, hi = new(big.Int), new(big.Int)
 	for n := range 64 {
 		d := int64(2*n + 1)
 		tLo := FixedDivDown(powerLo, d)
@@ -200,7 +215,7 @@ func AtanSmallInterval(x *big.Rat) RatInterval {
 		powerHi = FixedMulUp(powerHi, x2Hi)
 	}
 	hi.Add(hi, FixedDivUp(powerHi, 129))
-	return Interval(FixedToRat(lo), FixedToRat(hi))
+	return lo, hi
 }
 
 func AtanPositiveInterval(x *big.Rat) RatInterval {
