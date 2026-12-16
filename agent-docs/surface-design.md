@@ -163,7 +163,8 @@ the side as an argument:
   end to extend through the edge-selector vocabulary; `Split` returns every
   piece and reads no side at all (`agent-docs/surface-intersection-design.md` §8).
 - `Stitch` derives orientation combinatorially across welded edges and then
-  fixes the global sign from the assembly's own signed volume or flux, so it
+  fixes the sign of each connected piece from its own signed volume, or of a
+  curved assembly from its flux, so it
   accepts no side and needs none (§6.3, §6.4). `Unstitch` carries each face's
   orientation forward unchanged (§6.5).
 - `Union`, `Cut` and `Intersect` refuse a sheet because it claims no material
@@ -921,7 +922,8 @@ result.
 | every edge welded, some face curved, and the set above does not admit | `ErrUnsupported` (R8) | closure is proven but this evaluator has no closed-form flux integral for the boundary as given — the surface kind, the face's own trim, or the construction proof is outside what has landed |
 | the welded set cannot be consistently oriented | `ErrDegenerate` (R7) | a non-orientable assembly bounds nothing; no later proof makes it a solid |
 | the crossing audit proves a self-contact or self-intersection | `ErrDegenerate` (R9) | the faces overlap, so the assembly is no solid's boundary |
-| every edge welded, all faces planar and straight-edged, and the kept triangles enclose a negative volume after every face was turned | `ErrUnsupported` (R47) | the orientation sum cannot tell the inside from the outside; the audit has passed by then (§6.4) |
+| every edge welded, all faces planar and straight-edged, and the kept triangles of some piece enclose a negative volume after its faces were turned | `ErrUnsupported` (R47) | the orientation sum cannot tell the inside from the outside; the audit has passed by then (§6.4) |
+| every edge welded, all faces planar and straight-edged, and some directed edge of the kept triangles has no reverse | `ErrUnsupported` (R48) | the triangles of a face do not follow its boundary walk, so their sum is no enclosed volume; the audit has passed by then (§6.4) |
 | the crossing audit exhausts its facet-pair ceiling | `ErrUnsupported` (R10) | undecided, not disproven; `agent-docs/loft-design.md` §6's own S8 outcome |
 
 **A residual free edge is never an error.** A caller who expected a solid
@@ -998,17 +1000,51 @@ body a third of a millimetre wide, whose exact volume is rarely
 representable in cubic millimetres to the last bit).
 
 **The side is chosen before the crossing audit, and the audit reads the
-triangles the body keeps.** A negative sum says that every face looks inwards.
-`stitchrecord.Build` then turns every face and triangulates again, and a face
-walked backwards may take other diagonals. A vertex merged within the gap
+triangles the body keeps.** Welded edges tie the faces of one connected piece
+together and say nothing about another piece, whose sense follows from its own
+first sheet. So `stitchrecord.Build` sums every piece on its own, exactly. A negative sum
+says that the faces of that piece look inwards. Build turns those faces and
+triangulates again, and a face walked backwards may take other diagonals, while a
+face that was not turned keeps its triangles. A vertex merged within the gap
 tolerance can leave its face's plane, and on such a face two diagonals are two
 different surfaces, so a verdict on the first set says nothing about the second.
-One audit therefore runs, on the kept set, and the volume is summed over that set.
+One audit therefore runs, on the kept triangles of all pieces, and the volume is summed over them.
 A set past the audit's triangle ceiling is not summed, since the audit refuses
-it. The sum over the kept set may still be negative: two faces over the same bent
+it. A turned piece's sum over the kept set may still be negative: two faces over the same bent
 corners can enclose a negative volume in both orientations, and then no side is proven
 to be the outward one (`ErrUnsupported`, R47). An open sheet has no side to choose,
-and its audit reads the only set there is.
+and its audit reads the only set there is. The first sum runs without a poll, between
+the last poll of the triangulation and the audit's entry poll, over at most
+`loftmesh.MaxLoftAuditTriangles` triangles.
+
+**The kept triangles must use every directed edge as often as its reverse before a
+sum over them is believed.** `CheckClosure` proves that of the faces' boundary walks. The
+triangles of a face follow its polygon as the face's own plane shows it, and a
+corner that a join moves across a thin face turns that polygon round, while the
+face's walk stays. Those triangles then meet their neighbours in the same
+direction, they enclose nothing, and their sum depends on the anchor. So after
+the audit every directed edge must be met by its reverse, the same number of
+times, or `Stitch` refuses (`ErrUnsupported`, R48). The test compares use counts. It is
+no proof of a manifold: two triangles may use an edge each way, and no triangle edge is
+matched to its face's own walk. It can refuse and change nothing else, so a body
+whose counts match keeps its triangles, their order and its readings. The order of the sheets
+can decide between the two. The corner of the first sheet stays and later ones
+move to it, so a thin facet given first keeps its drawn shape, its neighbours
+move, and the body answers. Pieces share no corner (R20), so one count serves them all.
+Equal counts make a piece's sum independent of the anchor. With the link audit passed and no
+crossing found, that sum is the volume the piece encloses. The pieces are asked in their order: a negative
+sum is R47, and a zero sum beside other pieces is refused like a whole body that sums to
+zero (`ErrDegenerate`).
+
+The counts and the last sums run without a poll after the
+audit, over at most the ceiling's triangles. `Stitch` asks the context once more
+before it returns the body.
+
+**The curved arm turns all its faces by one flux sum.** Its gate, Rule S, proves
+that the boundary of the one source body is simple. It proves nothing about the sides
+of separate pieces. That these agree rests on the builders, which give every face of
+a body its side from one walked section (§2.3). No second body can join them in that
+arm, so `Stitch` adds no disagreement of its own.
 
 **A weld the certificate admits changes what the triangle set's own vertices
 are held to be, and `Volume`/`Centroid` charge exactly that.** A welded class
@@ -1415,8 +1451,8 @@ only when the transform is the identity, an exact struct comparison. Two
 things ARE re-decided fresh on every placement, never replayed, because a
 rigid motion can change either one: the crossing audit runs again on the
 placed table, since rounding can bring two placed triangles into contact
-that the unplaced ones were proven clear of; and the whole-assembly
-orientation sign is re-decided from the placed triangle set's own signed
+that the unplaced ones were proven clear of; and the orientation sign of
+each connected piece is re-decided from the placed triangles' own signed
 volume, since an improper motion (a reflection) flips it. A placed stitched
 solid therefore publishes `Approximate` — `Volume`, `Area`, `Bounds` and
 `Centroid` all carry `delta`, on the same terms `agent-docs/loft-design.md` §8
@@ -1608,6 +1644,7 @@ geometry, `ErrUnsupported` is this evaluator's reach.
 | R45 | A chain prism ribbon requests a chord tolerance at or below its own section displacement | `ErrUnsupported` |
 | R46 | `PatchEdges` chain holding a circular edge whose curve bound could not be proven (a cap copy at a sweep end with no denotation, a bound not below half the radius), so the new face has no proven area (§5.2) | `ErrUnsupported` |
 | R47 | `Stitch`'s closed, all-planar boundary whose triangles enclose a negative volume in both orientations (§6.4) | `ErrUnsupported` |
+| R48 | `Stitch`'s closed, all-planar boundary whose triangles do not walk every edge both ways, since a joined corner turned a face's polygon round in its plane (§6.4) | `ErrUnsupported` |
 
 R6, R8, R10 and R20 are `ErrUnsupported` rather than `ErrDegenerate` on
 `agent-docs/api-design.md` §8's own distinction: the input names real geometry and
@@ -3035,6 +3072,8 @@ The copy and revolve-tag obligations are:
 | T214 | one real Sketch line swept through a half-circle, then thickened 1 mm | the solid measures 12π mm³ and 30π+8 mm², keeps start/end cap roles in path order, passes 0.1 mm `VerifyAll`, and replays under placement; negative and centered sides retain the same volume and move the Y interval |
 | T215 | a 100 mm box of eleven flat sheets with a pocket whose ceiling lies 1/1024 mm under the top, one top corner of two walls drawn 1/256 mm low, each corner in turn, with the bottom first and with a wall first (`TestStitchChecksTheSolidItKeeps`) | corners 1 and 3 refuse R9 in both orders, corners 0 and 2 answer in both, and an answered mesh keeps the pocket below the top in exact arithmetic |
 | T216 | hand-built faces over the same shape, looking out and looking in (`TestBuildChecksTheTrianglesItKeeps`, internal) | the audit of the recorded triangles is clean, their exact sum is positive and is the published volume; two faces over four bent corners refuse R47 |
+| T217 | two and three separate boxes in one `Stitch`, each with its walls first or its bottom first, equal and unequal (`TestStitchTurnsEachPieceByItself`; internally `TestBuildTurnsEachPieceByItself`) | the volume is the sum of the boxes and `Exact`, every normal looks out, `Verify` is `Sound`, the mesh of each box holds its volume before and after a `Cut`, and a `Copy` and a `Transform` read the same |
+| T218 | a box of eight flat sheets with a thin facet whose corner the join moves across it, the facet given last or first, alone and beside a cube (`TestStitchRefusesAFaceTurnedRound`); internally a bipyramid whose upper planes point down, with apexes of equal and unequal height, alone and beside a cube (`TestBuildRefusesTrianglesThatDoNotClose`) | the facet given last refuses R48 and leaves its sheets alone, given first it answers and its mesh walks every edge both ways; every bipyramid refuses R48, and with the upper planes pointing up its volume is the drawn one |
 
 `.github/test-shards.txt` gains a row for every root-package test each
 increment adds, and `.github/test-shards-apitest.txt` one for every `apitest/` test, and

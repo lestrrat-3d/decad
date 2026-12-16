@@ -45,8 +45,9 @@ import (
 // own [ErrDegenerate]/[ErrUnsupported] (R9/R10) unchanged. That audit reads
 // the triangles the result keeps. A boundary whose triangles enclose a
 // negative volume whichever side is taken as the outer one is
-// [ErrUnsupported] (R47). A failed call
-// leaves the document and every operand unchanged. The bodies are copied at
+// [ErrUnsupported] (R47), and so is one whose triangles do not walk every edge
+// both ways, where a joined corner turned a thin face round (R48). A failed
+// call leaves the document and every operand unchanged. The bodies are copied at
 // the call, and a nil ctx given to Do is [ErrDegenerate].
 func Stitch(bodies ...*Body) *StitchCommand {
 	return &StitchCommand{bodies: slices.Clone(bodies)}

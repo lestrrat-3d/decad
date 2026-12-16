@@ -141,8 +141,8 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	// for a nested or interlocking pair of components to double-count. This
 	// evaluator cannot express a cavity at all — FaceShell.void is hardcoded
 	// false and topobuild.SheetLumps builds one shell per lump, so admitting a nested
-	// pair would need a new recorded fact, a new shell-assembly rule and a
-	// per-component orientation derivation this increment does not add —
+	// pair would need a new recorded fact, a new shell-assembly rule and
+	// an orientation that looks into the void —
 	// and a refusal needs none of that. Strict axis-aligned bounding-box
 	// separation on the held (placed) vertex coordinates, each widened on
 	// both sides by that vertex's OWN proven class bound, is the one
@@ -156,8 +156,10 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	// refuse here: for axis-aligned boxes that shape cannot arise, no
 	// fixture in this tree builds it, and a refusal is the sound answer
 	// until this evaluator can decide the case on its own terms.
+	var pieces [][]*topo.Face
 	if !open {
-		if components := topobuild.SplitConnectedFaces(newFaces); len(components) > 1 && !FaceLumpsProvenSeparate(components) {
+		pieces = topobuild.SplitConnectedFaces(newFaces)
+		if len(pieces) > 1 && !FaceLumpsProvenSeparate(pieces) {
 			return nil, fmt.Errorf(`%w: Stitch refuses a multi-lump assembly whose lumps are not proven mutually separate (agent-docs/surface-design.md Table R row R20)`, decaderr.ErrUnsupported)
 		}
 	}
@@ -166,6 +168,7 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	auditClean := false
 	var tris [][3]int
 	var triFaces []*topo.Face
+	var sums []*loftmesh.MassAccumulator // each piece's sum over the kept triangles
 	var acc *loftmesh.MassAccumulator
 	var curvedVolume measurement.Measurement
 	var curvedCentroid measurement.VecMeasurement
@@ -181,19 +184,26 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 			return nil, err
 		}
 
-		// §5's whole-shell orientation step, re-decided fresh from this placed triangle set every time: the derived combinatorial
-		// orientation is consistent either way it lands, so a negative signed volume means the whole assembly is the globally
-		// reversed (inward) choice, fixed by reversing every face and triangulating again. The second set may take other diagonals
-		// than the first, so the choice is made BEFORE the crossing audit, which then reads the set the body keeps. A set past the
-		// audit's own triangle ceiling is not summed: the audit refuses it.
-		turned := false
+		// §5's orientation step, re-decided fresh from this placed triangle set every time: the derived combinatorial orientation is
+		// consistent within each connected piece either way it lands, and nothing ties one piece's choice to another's. So a piece
+		// whose own signed volume is negative is the reversed (inward) choice, fixed by reversing that piece's faces. The set is then
+		// triangulated again: a reversed face may take other diagonals, a kept face gets the same triangles. The choice is made BEFORE
+		// the crossing audit, which then reads the set the body keeps. A set past the audit's own triangle ceiling is not summed: the
+		// audit refuses it.
 		if !open && len(tris) <= loftmesh.MaxLoftAuditTriangles {
-			acc = sumTetrahedra(verts, tris, massDelta)
-			if acc.Vol6.Sign() < 0 {
+			sums = sumPieces(verts, tris, triFaces, pieces, massDelta)
+			turned := false
+			for i, sum := range sums {
+				if sum.Vol6.Sign() >= 0 {
+					continue
+				}
 				turned = true
-				for _, f := range newFaces {
+				for _, f := range pieces[i] {
 					ReverseFaceOrientation(f)
 				}
+			}
+			if turned {
+				sums = nil
 				tris, triFaces, err = TriangulateFaces(ctx, newFaces, classOf)
 				if err != nil {
 					return nil, err
@@ -215,12 +225,32 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		// raised — the open-case decision preserving §6.3's rule that a
 		// residual free edge is never an error.
 
-		if turned {
-			// The volume is summed over the kept set. On faces whose corners leave their plane the other diagonals can move it across
-			// zero, and then neither orientation is shown to be the outward one.
-			acc = sumTetrahedra(verts, tris, massDelta)
-			if acc.Vol6.Sign() < 0 {
-				return nil, fmt.Errorf(`%w: Stitch cannot tell the inside of a closed boundary whose triangles enclose a negative volume in both orientations (agent-docs/surface-design.md Table R row R47)`, decaderr.ErrUnsupported)
+		if !open {
+			// A sum over triangles does not depend on its anchor only when every directed edge is used as often as its reverse. CheckClosure
+			// proved that of the faces' own walks. A face's triangles follow its polygon as its plane shows it, and a joined corner can
+			// turn that polygon round, so the kept triangles are asked too. The answer can only refuse: it compares counts and proves no
+			// manifold.
+			if !walkedBothWays(tris) {
+				return nil, fmt.Errorf(`%w: the triangles of a stitched face do not follow its boundary walk, so the closed boundary encloses no volume they can state (agent-docs/surface-design.md Table R row R48)`, decaderr.ErrUnsupported)
+			}
+			// Each piece states its own volume over the kept set. On faces whose corners leave their plane the other diagonals can move a
+			// piece's volume across zero, and then neither orientation is shown to be the outward one. A piece without a volume is refused
+			// as a whole body without one is.
+			if sums == nil {
+				sums = sumPieces(verts, tris, triFaces, pieces, massDelta)
+			}
+			for _, sum := range sums {
+				switch sign := sum.Vol6.Sign(); {
+				case sign < 0:
+					return nil, fmt.Errorf(`%w: Stitch cannot tell the inside of a closed boundary whose triangles enclose a negative volume in both orientations (agent-docs/surface-design.md Table R row R47)`, decaderr.ErrUnsupported)
+				case sign == 0 && len(sums) > 1:
+					_, _, err := sum.Centroid(verts, tris)
+					return nil, err
+				}
+			}
+			acc = sums[0]
+			if len(sums) > 1 {
+				acc = sumTetrahedra(verts, tris, massDelta)
 			}
 		}
 		if !open {
@@ -238,7 +268,7 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		// The welded edges' own convexity is a genuine dihedral-angle
 		// question once two faces from different operands share a seam
 		// (topology.go's Edge.IsConvex doc: "a JUNCTION edge... is also the
-		// material angle"), computed here — AFTER any global sign fix above
+		// material angle"), computed here — AFTER any sign fix above
 		// — from the two adjacent faces' own outward normals rather than
 		// carried over from either original operand's now-meaningless walk.
 		fixWeldedEdgeConvexity(welded)
@@ -380,6 +410,47 @@ func sumTetrahedra(verts []r3.Vec, tris [][3]int, charge float64) *loftmesh.Mass
 		acc.Add(verts[t[0]], verts[t[1]], verts[t[2]], false)
 	}
 	return acc
+}
+
+// sumPieces sums each connected piece's triangles on their own. Every piece is closed, so its signed volume does not depend on the common
+// anchor. One piece is the whole set, and its sum is sumTetrahedra's.
+func sumPieces(verts []r3.Vec, tris [][3]int, triFaces []*topo.Face, pieces [][]*topo.Face, charge float64) []*loftmesh.MassAccumulator {
+	if len(pieces) == 1 {
+		return []*loftmesh.MassAccumulator{sumTetrahedra(verts, tris, charge)}
+	}
+	sums := make([]*loftmesh.MassAccumulator, len(pieces))
+	pieceOf := map[*topo.Face]int{}
+	for i, piece := range pieces {
+		sums[i] = loftmesh.NewMassAccumulator(verts[0], charge, 0, 0)
+		for _, f := range piece {
+			pieceOf[f] = i
+		}
+	}
+	for k, t := range tris {
+		sums[pieceOf[triFaces[k]]].Add(verts[t[0]], verts[t[1]], verts[t[2]], false)
+	}
+	return sums
+}
+
+// walkedBothWays reports whether every directed edge of the triangles is met by its reverse, the same number of times.
+func walkedBothWays(tris [][3]int) bool {
+	open := make(map[[2]int]int, 3*len(tris)/2) // walks from the lower corner to the higher one, less the walks back
+	for _, t := range tris {
+		for i := range 3 {
+			a, b := t[i], t[(i+1)%3]
+			if a < b {
+				open[[2]int{a, b}]++
+			} else {
+				open[[2]int{b, a}]--
+			}
+		}
+	}
+	for _, n := range open {
+		if n != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // rebuildTopology deep-copies every operand face's surface, origins,
