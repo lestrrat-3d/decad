@@ -65,6 +65,8 @@ type Payload struct {
 	// non-planar body (no audit runs at all) and for an open sheet whose
 	// audit declined without erroring.
 	AuditClean bool
+	// rest is the volume and centroid of a curved solid at rest, nil for every other body.
+	rest *restMass
 }
 
 func (sp Payload) Transform() r3.Transform { return sp.Xform }
@@ -78,7 +80,7 @@ func (sp Payload) Transform() r3.Transform { return sp.Xform }
 func (sp Payload) ProvesSimple(context.Context) bool { return sp.AuditClean }
 
 func (sp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
-	return Build(ctx, env, sp.Faces, sp.Plan, composed)
+	return build(ctx, env, sp.Faces, sp.Plan, composed, sp.rest)
 }
 
 // SurveyClass names the payload class a staged survey diagnostic reports

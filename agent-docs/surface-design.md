@@ -1085,7 +1085,8 @@ a PLACEMENT's own rounding already widens (`delta`) rather than a second,
 parallel proof: `massDelta` is `delta` further widened by the largest bound
 any vertex class in the shared table carries
 (the per-class `Bounds` of `internal/stitchweld/weld.go`'s `Table`), zero exactly when every class is, which
-recovers the unwidened case unchanged. `Area` needs no equivalent charge — it
+recovers the unwidened case unchanged. A placement first widens that class
+bound by the stretch of its held basis (below). `Area` needs no equivalent charge — it
 sums each already-built face's own `area`/`areaBound` through `boundedAdd`
 (this section, above), and each face's own bound already covers a bounded
 weld on its own boundary. `Centroid` and `Bounds` follow the identical rule
@@ -1465,7 +1466,8 @@ reused audit's own sentinel for the closed case: R9 and R10 are its
 it.** `stitchPayload` records the operand faces and Table J's own admission
 (`internal/stitchrecord/plan.go`'s `Plan`) — never a built topology — and
 `Transform`/`Copy` re-evaluate from those same two values
-under the composed transform. A rigid motion rounds every coordinate, so
+under the composed transform; a curved solid also records its volume and
+centroid at rest (below). A rigid motion rounds every coordinate, so
 re-running Table J against the PLACED, rounded values would admit nothing —
 a placed box would come back a sheet with 24 free edges, since no two placed
 corners are bit-identical any more. So the motion is applied ONCE, to the
@@ -1484,6 +1486,30 @@ volume, since an improper motion (a reflection) flips it. A placed stitched
 solid therefore publishes `Approximate` — `Volume`, `Area`, `Bounds` and
 `Centroid` all carry `delta`, on the same terms `agent-docs/loft-design.md` §8
 states for a placed loft.
+
+**A placed body also charges the stretch of the held basis, which is
+orthonormal only to rounding.** The body denotes the exact image of the body
+at rest under the held numbers (`agent-docs/evaluator-design.md` §5.1), while
+the faces and edges keep the areas and lengths they have at rest.
+`stitchrecord.Build` therefore widens these bounds by the basis'
+`massmoment.MapCharge`:
+
+| Reading | Charge |
+|---|---|
+| each face's area, each edge's length, the body's area | `prismrecord.ChargeBodyAreas`, as a turned prism |
+| each vertex, `massDelta`, the part of a curve bound that a merge added | the class bound times one plus the stretch |
+| volume and centroid of a curved solid | the distance to the image of the reading at rest, below |
+
+An all-planar volume is summed over the placed corners, so `massDelta` covers
+it. The flux integral of a curved solid mixes placed axis points with radii at
+rest, and its value has taken a part of the stretch that the determinant does
+not tell: a basis can stretch a cylinder along its axis, shrink it across and
+keep its volume, while the integral grows. So the payload keeps the volume
+`V0 ± b0` and the centroid `c0 ± r0` of the build at rest. With the placement
+`x ↦ L·x + t`, the volume bound is at least `|V − |det L|·V0| + |det L|·b0` and
+the centroid bound at least `|c − (L·c0 + t)| + (1 + e)·r0`, with `e` the
+stretch, each computed in rationals and rounded up. No published value changes. A
+basis that is exactly orthonormal, such as a translation's, adds nothing.
 
 **The clearance kernel's own carrier model (`agent-docs/clearance-design.md` §2)
 admits a stitched body only when the recorded triangle set exists — every
