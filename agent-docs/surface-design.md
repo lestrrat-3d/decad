@@ -1783,8 +1783,9 @@ evaluator.
 ### 6.6 Faces whose denoted surface may differ
 
 A wall triangle of a curved `Loft` or of a twisted `Sweep`, and each cap of a `Loft` with such a wall, denotes a
-surface that may differ from the polygon it holds, whatever departure is stored. The build that makes the face marks
-it, and every face copy keeps the mark. Only that build bounds the difference, so welding never closes a set
+surface that may differ from the polygon it holds, whatever departure is stored. So does every face of a cap `Chamfer`
+whose source `Loft` holds its section off the curve. The build that makes the face marks it, and every face copy
+keeps the mark. Only that build bounds the difference, so welding never closes a set
 holding a marked face.
 
 **The full set.** `Stitch` returns the source `Loft` built again at its own placement, as `Copy` builds it, when:
@@ -1794,6 +1795,9 @@ holding a marked face.
 - the weld plan merges no corner, its vertex classes are the source's vertices one to one, and its welded edge groups
   are the two copies of each edge the source shares between two faces.
 
+The rebuilt faces must then agree with the source's: role, walk, both ends of every edge bit for bit, and edges and
+corner nodes shared the same way.
+
 The result's faces take the operand faces' provenance. Its producer is the `Stitch`, so a route that needs the
 `Loft`'s own producer declines it. `Stitch` publishes no face successor map.
 
@@ -1802,7 +1806,7 @@ and vertex-link checks, so their errors keep their place. A moved piece keeps a 
 welds nothing, so moved pieces stay an open sheet. The same holds for the pieces of a moved rejoin, or of a moved `Loft`:
 their `Stitch` succeeds and returns a sheet with free edges, not a solid.
 
-Neither Boolean gate reads a marked face as an exact polygon.
+Neither Boolean gate takes the stitched mesh of a marked face as a proof of exact volume.
 
 ## 7. Table R — refusals and their sentinels
 

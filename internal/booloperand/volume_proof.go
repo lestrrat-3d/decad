@@ -146,7 +146,11 @@ func RequireVolumeProof(ctx context.Context, b *topo.Body, index int) error {
 			return nil
 		}
 	case stitchrecord.Payload:
-		if pl.Tris != nil && !stitchrecord.AnyDenotationMayDiffer(topobuild.Faces(b)) {
+		marked, mErr := stitchrecord.AnyDenotationMayDiffer(proofbound.NewWorkBudget(ctx), topobuild.Faces(b))
+		if mErr != nil {
+			return mErr
+		}
+		if pl.Tris != nil && !marked {
 			zeroBound, zErr := stitchbounds.ZeroBound(proofbound.NewWorkBudget(ctx), stitchtess.VertexBounds(b))
 			if zErr != nil {
 				return zErr

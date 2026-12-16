@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -126,14 +127,19 @@ func stitch(ctx context.Context, bodies []*Body) (*Body, error) {
 	env := envOf(documentNode(d), ref)
 	var full stitchrecord.FullSet
 	isFull := false
-	if stitchrecord.AnyDenotationMayDiffer(srcFaces) {
-		if full, isFull, err = stitchrecord.FindFullSet(ctx, srcFaces, plan); err != nil {
+	budget := proofbound.NewWorkBudget(ctx)
+	marked, err := stitchrecord.AnyDenotationMayDiffer(budget, srcFaces)
+	if err != nil {
+		return nil, err
+	}
+	if marked {
+		if full, isFull, err = stitchrecord.FindFullSet(budget, srcFaces, plan); err != nil {
 			return nil, err
 		}
 	}
 	var body *Body
 	if isFull {
-		body, err = bodyResult(full.Rebuild(ctx, env, srcFaces))
+		body, err = bodyResult(full.Rebuild(ctx, budget, env, srcFaces))
 	} else {
 		body, err = bodyResult(stitchrecord.Build(ctx, env, srcFaces, plan, r3.Identity()))
 	}
