@@ -224,7 +224,7 @@ func (bc *bandCert) build(recs [2]*topo.PlaneRim) error {
 		return bandRefusal(`has its crossing in line with the centres`)
 	}
 	for f := range bc.rims {
-		bc.rims[f] = rimCurve{f: f, cn: bc.cones, d: d, d2: rpt(d2), sgn: sgn, memo: map[[2]string]rimPolar{}}
+		bc.rims[f] = rimCurve{f: f, cn: bc.cones, d: d, d2: rpt(d2), sgn: sgn, memo: map[rimKey]rimPolar{}}
 		_, _, theta, ok := bc.cones[f].polar(bc.fr.p)
 		if !ok {
 			return bandRefusal(`has a crossing the chart cannot read`)
@@ -276,7 +276,7 @@ func (bc *bandCert) rimDrift() error {
 		if i == rimPieces-1 {
 			next = h
 		}
-		r, a, _, hh, ok := bc.rims[0].meet(proofbound.Interval(at, next))
+		r, a, _, hh, ok := bc.rims[0].meet(rspan(at, next))
 		if !ok {
 			return bandRefusal(`has a rim whose circles may not cross`)
 		}
@@ -389,7 +389,8 @@ func (bc *bandCert) vertex(f int, key string, at proof.Xpt) (bandVertex, error) 
 				theta = rhull(theta, th)
 			}
 		}
-		v.kind, v.lo, v.hi = 'k', theta.Lo, theta.Hi
+		window := theta.iv()
+		v.kind, v.lo, v.hi = 'k', window.Lo, window.Hi
 		return v, nil
 	}
 	if idx, ok := bc.rimAt[key]; ok {
@@ -417,27 +418,28 @@ func (bc *bandCert) rimWindow(f int, x [3]*big.Rat, beta float64) (*big.Rat, *bi
 		return nil, nil, bandRefusal(`has a rim vertex the chart cannot read`)
 	}
 	b := floatRat(beta)
-	lo := new(big.Rat).Sub(t.Lo, b)
+	depth := t.iv()
+	lo := new(big.Rat).Sub(depth.Lo, b)
 	if lo.Sign() < 0 {
 		lo = new(big.Rat)
 	}
-	hi := new(big.Rat).Add(t.Hi, b)
+	hi := new(big.Rat).Add(depth.Hi, b)
 	b2 := rmul(rpt(b), rpt(b))
 	half := big.NewRat(1, 2)
 	// near reports whether γ may come within beta of x at some depth in [a, c], and whether the chart read it.
 	near := func(a, c *big.Rat) (bool, bool) {
-		tau := proofbound.Interval(a, c)
+		tau := rspan(a, c)
 		r, th, _, ok := bc.rims[f].polar(tau)
 		if !ok {
 			return false, false
 		}
-		sn, _, ok := rsincos(proofbound.IntervalScale(rsub(th, theta), half))
+		sn, _, ok := bc.cones[f].trig.rsincos(rhalf(rsub(th, theta)))
 		if !ok {
 			return false, false
 		}
 		dt, dr := rsub(tau, t), rsub(r, rho)
 		d2 := radd(radd(rmul(dt, dt), rmul(dr, dr)), rmul(rint(4), rmul(rmul(r, rho), rmul(sn, sn))))
-		return d2.Lo.Cmp(b2.Hi) <= 0, true
+		return d2.lo <= b2.hi, true
 	}
 	var wlo, whi *big.Rat
 	// split visits the pieces of [a, c], a span of n pieces, in order.
@@ -483,11 +485,11 @@ func (bc *bandCert) pinned(f int, x [3]*big.Rat) error {
 	cn := bc.cones[f]
 	xb := pointIv(x)
 	rho, t, ok := cn.radial(xb)
-	if !ok || rho.Lo.Sign() <= 0 {
+	if !ok || rho.lo <= 0 {
 		return bandRefusal(`has an interior vertex the chart cannot read`)
 	}
 	u := rmul(radd(rmul(rpt(cn.k), rsub(rho, rpt(cn.r))), t), rmul(cn.cs, cn.cs))
-	if u.Lo.Sign() <= 0 || !ratLess(u.Hi, bc.hmin) {
+	if u.lo <= 0 || !(u.hi < bc.hmin) {
 		return bandRefusal(`has an interior vertex whose cone point leaves the band's depth`)
 	}
 	// The vertex is kept, so it lies outside the other operand's held solid. Its cone point lies |x − π(x)| from it,
@@ -537,9 +539,9 @@ func (bc *bandCert) set(f int, v bandVertex, onRim bool) (chartCurve, rival, cha
 		}
 		return kCurve{cn}, bc.thetaP[f], chartPt{}, true
 	case 'k':
-		return kCurve{cn}, proofbound.Interval(v.lo, v.hi), chartPt{}, true
+		return kCurve{cn}, rspan(v.lo, v.hi), chartPt{}, true
 	case 'g':
-		return bc.rims[f], proofbound.Interval(v.lo, v.hi), chartPt{}, true
+		return bc.rims[f], rspan(v.lo, v.hi), chartPt{}, true
 	}
 	box, ok := cn.chart(pointIv(v.at))
 	return nil, rint(0), box, ok
@@ -564,24 +566,26 @@ func prove(dims []rival, val func([]rival) (rival, bool), budget *int) bool {
 	if *budget < 0 {
 		return false
 	}
-	if v, ok := val(dims); ok && v.Lo.Sign() > 0 {
+	if v, ok := val(dims); ok && v.lo > 0 {
 		return true
 	}
 	best, width := -1, new(big.Rat)
+	var widest proofbound.RatInterval
 	for i, d := range dims {
-		if w := new(big.Rat).Sub(d.Hi, d.Lo); w.Cmp(width) > 0 {
-			best, width = i, w
+		iv := d.iv()
+		if w := new(big.Rat).Sub(iv.Hi, iv.Lo); w.Cmp(width) > 0 {
+			best, width, widest = i, w, iv
 		}
 	}
 	if best < 0 || width.Cmp(big.NewRat(1, 1e12)) < 0 {
 		return false
 	}
-	mid := new(big.Rat).Quo(new(big.Rat).Add(dims[best].Lo, dims[best].Hi), big.NewRat(2, 1))
+	mid := new(big.Rat).Quo(new(big.Rat).Add(widest.Lo, widest.Hi), big.NewRat(2, 1))
 	mid = floatRat(proofbound.RatFloatDown(mid))
-	if mid.Cmp(dims[best].Lo) <= 0 || mid.Cmp(dims[best].Hi) >= 0 {
+	if mid.Cmp(widest.Lo) <= 0 || mid.Cmp(widest.Hi) >= 0 {
 		return false
 	}
-	for _, half := range [2]rival{proofbound.Interval(dims[best].Lo, mid), proofbound.Interval(mid, dims[best].Hi)} {
+	for _, half := range [2]rival{rspan(widest.Lo, mid), rspan(mid, widest.Hi)} {
 		next := append([]rival(nil), dims...)
 		next[best] = half
 		if !prove(next, val, budget) {
@@ -593,7 +597,7 @@ func prove(dims []rival, val func([]rival) (rival, bool), budget *int) bool {
 
 func scaleSign(v rival, s int) rival {
 	if s < 0 {
-		return proofbound.IntervalNeg(v)
+		return rneg(v)
 	}
 	return v
 }
@@ -622,9 +626,9 @@ func (bc *bandCert) certify(t KeptFacet, verts *zoneVerts) (float64, error) {
 	o := orient2(held[0], held[1], held[2])
 	sign := 0
 	switch {
-	case o.Lo.Sign() > 0:
+	case o.lo > 0:
 		sign = 1
-	case o.Hi.Sign() < 0:
+	case o.hi < 0:
 		sign = -1
 	default:
 		return 0, bandRefusal(`has a facet whose chart orientation is not decided`)
@@ -715,11 +719,10 @@ func (bc *bandCert) sideHolds(f, sign int, q, a, b bandVertex, along byte) bool 
 		if !ok {
 			return false
 		}
-		half := big.NewRat(1, 2)
 		return prove([]rival{qp, ap, bp}, func(d []rival) (rival, bool) {
 			qq, ok1 := pos(qc, d[0], qb)
-			_, cHalf, ok2 := rsincos(rmul(cn.s, proofbound.IntervalScale(rsub(d[2], d[1]), half)))
-			un, uc, ok3 := rsincos(rmul(cn.s, proofbound.IntervalScale(radd(d[1], d[2]), half)))
+			_, cHalf, ok2 := cn.trig.rsincos(rmul(cn.s, rhalf(rsub(d[2], d[1]))))
+			un, uc, ok3 := cn.trig.rsincos(rmul(cn.s, rhalf(radd(d[1], d[2]))))
 			if !ok1 || !ok2 || !ok3 {
 				return rival{}, false
 			}
@@ -808,7 +811,7 @@ func (bc *bandCert) charge(f int, t KeptFacet, vs [3]bandVertex, held [3]chartPt
 	for k, v := range vs {
 		b := proofbound.AbsSumUpper(max(t.Beta[k], bc.beta[v.key]), delta)
 		_, depth, ok := cn.radial(pointIv(v.at))
-		deep := new(big.Rat).Add(depth.Hi, floatRat(b))
+		deep := new(big.Rat).Add(depth.iv().Hi, floatRat(b))
 		if !ok || !ratLess(deep, bc.hmin) {
 			return 0, bandRefusal(`has a facet corner deeper than its cones' depth`)
 		}
@@ -829,14 +832,15 @@ func farthest(from chartPt, c chartCurve, p rival, box chartPt) (float64, bool) 
 	}
 	const pieces = 64
 	far := 0.0
-	step := new(big.Rat).Quo(new(big.Rat).Sub(p.Hi, p.Lo), big.NewRat(pieces, 1))
-	lo := p.Lo
+	window := p.iv()
+	step := new(big.Rat).Quo(new(big.Rat).Sub(window.Hi, window.Lo), big.NewRat(pieces, 1))
+	lo := window.Lo
 	for i := range pieces {
 		hi := new(big.Rat).Add(lo, step)
 		if i == pieces-1 {
-			hi = p.Hi
+			hi = window.Hi
 		}
-		at, _, ok := c.at(proofbound.Interval(lo, hi))
+		at, _, ok := c.at(rspan(lo, hi))
 		if !ok {
 			return 0, false
 		}
@@ -852,21 +856,22 @@ func farthest(from chartPt, c chartCurve, p rival, box chartPt) (float64, bool) 
 // spread of the tangent directions, both read on 64 pieces against the tangent at the span's middle.
 func lensOf(c chartCurve, span rival) (float64, bool) {
 	const pieces = 64
-	mid := new(big.Rat).Quo(new(big.Rat).Add(span.Lo, span.Hi), big.NewRat(2, 1))
+	window := span.iv()
+	mid := new(big.Rat).Quo(new(big.Rat).Add(window.Lo, window.Hi), big.NewRat(2, 1))
 	_, ref, ok := c.at(rpt(mid))
 	if !ok {
 		return 0, false
 	}
 	var angles rival
 	length := 0.0
-	step := new(big.Rat).Quo(new(big.Rat).Sub(span.Hi, span.Lo), big.NewRat(pieces, 1))
-	lo := span.Lo
+	step := new(big.Rat).Quo(new(big.Rat).Sub(window.Hi, window.Lo), big.NewRat(pieces, 1))
+	lo := window.Lo
 	for i := range pieces {
 		hi := new(big.Rat).Add(lo, step)
 		if i == pieces-1 {
-			hi = span.Hi
+			hi = window.Hi
 		}
-		_, der, ok := c.at(proofbound.Interval(lo, hi))
+		_, der, ok := c.at(rspan(lo, hi))
 		if !ok {
 			return 0, false
 		}
@@ -883,7 +888,7 @@ func lensOf(c chartCurve, span rival) (float64, bool) {
 			proofbound.ProductUpper(lenUp2(der), proofbound.RatFloatUp(new(big.Rat).Sub(hi, lo))))
 		lo = hi
 	}
-	spread := rup(rsub(rpt(angles.Hi), rpt(angles.Lo)))
+	spread := rup(rsub(rfloat(angles.hi), rfloat(angles.lo)))
 	return proofbound.ProductUpper(proofbound.ProductUpper(length, spread), 0.5), true
 }
 
@@ -908,12 +913,12 @@ func (cn *cone) distortion(t KeptFacet) (float64, float64, bool) {
 	th := rhull(rhull(theta[0], theta[1]), theta[2])
 	rmin := rsub(rhull(rhull(rho[0], rho[1]), rho[2]), rpt(floatRat(diam)))
 	rmax := radd(rhull(rhull(rho[0], rho[1]), rho[2]), rpt(floatRat(diam)))
-	lo, hi := rpt(rmin.Lo), rpt(rmax.Hi)
-	if lo.Lo.Sign() <= 0 {
+	lo, hi := rfloat(rmin.lo), rfloat(rmax.hi)
+	if lo.lo <= 0 {
 		return 0, 0, false
 	}
 	dD := rpt(floatRat(diam))
-	w := rmul(radd(hi, dD), rsub(rpt(th.Hi), rpt(th.Lo)))
+	w := rmul(radd(hi, dD), rsub(rfloat(th.hi), rfloat(th.lo)))
 	sag, ok := rquo(rmul(cn.cs, rmul(w, w)), rmul(rint(8), lo))
 	if !ok {
 		return 0, 0, false
@@ -938,14 +943,14 @@ func (cn *cone) tilt(t KeptFacet, th rival) (rival, bool) {
 	a, b, c := xptRat(t.V[0]), xptRat(t.V[1]), xptRat(t.V[2])
 	nf := ratCross(ratSub(b, a), ratSub(c, a))
 	nfl, ok := rsqrt(rpt(ratDot(nf, nf)))
-	if !ok || nfl.Lo.Sign() <= 0 {
+	if !ok || nfl.lo <= 0 {
 		return rival{}, false
 	}
 	e1l, ok := rsqrt(rpt(ratDot(cn.e1, cn.e1)))
 	if !ok {
 		return rival{}, false
 	}
-	sn, cs, ok := rsincos(th)
+	sn, cs, ok := cn.trig.rsincos(th)
 	if !ok {
 		return rival{}, false
 	}
@@ -953,13 +958,13 @@ func (cn *cone) tilt(t KeptFacet, th rival) (rival, bool) {
 	c2, ok2 := rquo(rmul(rmul(cn.cs, sn), cn.nInv), e1l)
 	c3 := rmul(cn.s, cn.nInv)
 	if cn.k.Sign() > 0 {
-		c3 = proofbound.IntervalNeg(c3)
+		c3 = rneg(c3)
 	}
 	if !ok1 || !ok2 {
 		return rival{}, false
 	}
-	nc := proofbound.IvVec3Add(proofbound.IvVec3Add(proofbound.IvVec3Mul(pointIv(cn.e1), c1),
-		proofbound.IvVec3Mul(pointIv(cn.e2), c2)), proofbound.IvVec3Mul(pointIv(cn.n), c3))
+	nc := proofbound.IvVec3Add(proofbound.IvVec3Add(proofbound.IvVec3Mul(pointIv(cn.e1), c1.iv()),
+		proofbound.IvVec3Mul(pointIv(cn.e2), c2.iv())), proofbound.IvVec3Mul(pointIv(cn.n), c3.iv()))
 	x := proofbound.IvVec3Cross(pointIv(nf), nc)
 	l, ok := rsqrt(rround(proofbound.IvVec3NormSq(x)))
 	if !ok {
@@ -969,7 +974,7 @@ func (cn *cone) tilt(t KeptFacet, th rival) (rival, bool) {
 	if !ok {
 		return rival{}, false
 	}
-	if s.Hi.Cmp(big.NewRat(1, 1)) > 0 {
+	if s.hi > 1 {
 		s = rint(1)
 	}
 	return s, true
@@ -1036,16 +1041,16 @@ func (bc *bandCert) lensAtP() error {
 			ac, ap, _, _ := bc.set(f, a, false)
 			// The apex's side of the chord from a to p, read at the held points.
 			at, _, ok1 := ac.at(rpt(a.lo))
-			pt, _, ok2 := pc.at(rpt(pp.Lo))
+			pt, _, ok2 := pc.at(rpt(pp.iv().Lo))
 			if !ok1 || !ok2 {
 				return bandRefusal(`has a lens at the crossing the chart cannot read`)
 			}
 			o := chartCross(pt.sub(at), chartPt{rint(0), rint(0)}.sub(at))
 			side := 1
 			switch {
-			case o.Hi.Sign() < 0:
+			case o.hi < 0:
 				side = -1
-			case o.Lo.Sign() <= 0:
+			case o.lo <= 0:
 				return bandRefusal(`has a chord at the crossing through its apex`)
 			}
 			for _, s := range bc.sideAtP[f] {
@@ -1053,7 +1058,7 @@ func (bc *bandCert) lensAtP() error {
 				var held bool
 				if s.along == 'g' {
 					_, bp, _, _ := bc.set(f, s.to, true)
-					span := proofbound.Interval(new(big.Rat), bp.Hi)
+					span := rspan(new(big.Rat), bp.iv().Hi)
 					held = prove([]rival{ap, pp, span}, func(d []rival) (rival, bool) {
 						aa, _, ok1 := ac.at(d[0])
 						p, _, ok2 := pc.at(d[1])
