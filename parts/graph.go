@@ -168,4 +168,7 @@ func mermaidID(name string) string {
 	return id
 }
 
-func mermaidText(s string) string { return strings.NewReplacer(`"`, "#quot;", "\n", " ").Replace(s) }
+// mermaidEscapes is built once for every label; a Replacer is safe for concurrent use.
+var mermaidEscapes = strings.NewReplacer(`"`, "#quot;", "\n", " ")
+
+func mermaidText(s string) string { return mermaidEscapes.Replace(s) }
