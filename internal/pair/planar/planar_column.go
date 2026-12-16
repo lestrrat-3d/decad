@@ -123,8 +123,9 @@ func (b columnBox) project(x, y *big.Int) (*big.Int, *big.Int) {
 // triangle and a projected box, over the box's two axes and the triangle's
 // edge normals, each gap over an upper bound on its axis's length. ok is false
 // when no axis separates them strictly. The gaps compare in the
-// common-denominator form, and only a positive one becomes a big.Rat. When
-// needClearance is false, it stops at the first positive gap and returns nil.
+// common-denominator form, positive ones compare by cross-multiplying, and only
+// the returned one is reduced to a big.Rat. When needClearance is false, it
+// stops at the first positive gap and returns nil.
 func columnTriangleGap(tri [3][2]proof.Dyadic, box columnBox, needClearance bool) (*big.Rat, bool) {
 	one := proof.DyInt(1)
 	axes := [][2]proof.Dyadic{{one, proof.DyZero()}, {proof.DyZero(), one}}
@@ -136,7 +137,9 @@ func columnTriangleGap(tri [3][2]proof.Dyadic, box columnBox, needClearance bool
 		}
 		axes = append(axes, axis)
 	}
-	var best *big.Rat
+	// The largest gap so far is best/bestDen, bestDen positive.
+	var best, bestDen *big.Int
+	left, right := new(big.Int), new(big.Int)
 	for slot, axis := range axes {
 		var triLo, triHi proof.Dyadic
 		for k, corner := range tri {
@@ -179,13 +182,18 @@ func columnTriangleGap(tri [3][2]proof.Dyadic, box columnBox, needClearance bool
 		if !needClearance {
 			return nil, true
 		}
-		separation := new(big.Rat).SetFrac(gap, den)
 		if slot >= 2 {
-			separation.Quo(separation, proof.FloatRat(length))
+			// gap/den over the length, the positive float's exact fraction.
+			exact := proof.FloatRat(length)
+			gap.Mul(gap, exact.Denom())
+			den = new(big.Int).Mul(den, exact.Num())
 		}
-		if best == nil || separation.Cmp(best) > 0 {
-			best = separation
+		if best == nil || left.Mul(gap, bestDen).Cmp(right.Mul(best, den)) > 0 {
+			best, bestDen = gap, den
 		}
 	}
-	return best, best != nil
+	if best == nil {
+		return nil, false
+	}
+	return new(big.Rat).SetFrac(best, bestDen), true
 }
