@@ -9,8 +9,8 @@ import "math"
 // the cells outside the mesh's shadow cost nothing.
 type grid struct {
 	cell float64
-	// x0, y0 are the cell numbers of the first stored column and row, floors kept as floats so
-	// that a mesh may lie at any finite distance. Only differences from them are converted to
+	// x0, y0 are the cell numbers of the first stored column and row, floors kept as floats, as
+	// they need not fit int32 or int. Only differences from them are converted to
 	// int, and those are exact: either both numbers are small, or they are within a factor of
 	// two of each other. So x0 + (nx-1) is the highest stored column even past 2^53.
 	x0, y0 float64

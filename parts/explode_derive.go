@@ -1,6 +1,7 @@
 package parts
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -247,6 +248,7 @@ func (s *Set) deriveStages(ctx context.Context, c config, in derivedInput) (deri
 	workers := runtime.GOMAXPROCS(0)
 	tables := make([]*explodeblock.Table, len(dirs))
 	blockers := make([][][]int, len(dirs))
+	along := make([]float64, len(dirs)) // the origin's reading along each direction's projections
 	for di, d := range dirs {
 		if err := ctx.Err(); err != nil {
 			return out, err
@@ -257,14 +259,12 @@ func (s *Set) deriveStages(ctx context.Context, c config, in derivedInput) (deri
 		}
 		insts := make([]explodeblock.Instance, len(items))
 		sc.trail[di] = make([]float64, n)
-		// The search sorts a round by these positions across directions, so they are the true ones. The
-		// origin's reading along d is rounded once and added to every part's, so parts of one direction keep
-		// their order.
-		along := origin.Dot(d)
 		for i, k := range items {
 			insts[i] = explodeblock.Instance{P: projs[shares[i].Class], Offset: shares[i].Offset}
 			lo, _ := insts[i].Span()
-			sc.trail[di][k] = lo.Base() + along
+			sc.trail[di][k] = lo.Base()
+			// The projection's own direction, which Span read lo along.
+			along[di] = origin.Dot(insts[i].P.Dir())
 		}
 		tab := explodeblock.BuildTable(insts, workers)
 		tables[di] = tab
@@ -277,6 +277,11 @@ func (s *Set) deriveStages(ctx context.Context, c config, in derivedInput) (deri
 				blockers[di][k] = append(blockers[di][k], items[b])
 			}
 		}
+	}
+	// The search sorts a round by these positions across directions, so a set tested near another origin
+	// needs the true ones.
+	if origin != (r3.Vec{}) {
+		rankTrueTrails(sc.trail, along, items)
 	}
 	rounds, err := explodeorder.Search(explodeorder.Input{N: n, Ground: in.ground, Gone: gone, Blockers: blockers,
 		Group: cons.group, After: cons.after, Fixed: cons.fixed, Score: sc})
@@ -507,7 +512,7 @@ type layoutScorer struct {
 	boxes        []explodeplan.Box
 	zero         []r3.Vec
 	groundCentre r3.Vec
-	trail        [][]float64 // per direction, per plan index: the lowest position along it
+	trail        [][]float64 // per direction, per plan index: the lowest position along it, or its rank among the true ones
 }
 
 func (l *layoutScorer) Joint(d int) bool    { return l.joint[d] }
@@ -542,6 +547,40 @@ func (l *layoutScorer) Trailing(ms []int, d int) float64 {
 		lo = math.Min(lo, l.trail[d][m])
 	}
 	return lo
+}
+
+// rankTrueTrails replaces each trailing position, read near the origin, by its rank among the true
+// ones. A true position is the local one plus the origin's reading along the same direction, and two of
+// them are compared as exact sums: positions along one direction keep their order, and no two tie only
+// because a rounded sum is the same for both.
+func rankTrueTrails(trail [][]float64, along []float64, items []int) {
+	type key struct {
+		sum, rest float64
+		d, k      int
+	}
+	keys := make([]key, 0, len(trail)*len(items))
+	for d := range trail {
+		for _, k := range items {
+			sum, rest := twoSum(trail[d][k], along[d])
+			keys = append(keys, key{sum: sum, rest: rest, d: d, k: k})
+		}
+	}
+	compare := func(a, b key) int { return cmp.Or(cmp.Compare(a.sum, b.sum), cmp.Compare(a.rest, b.rest)) }
+	slices.SortFunc(keys, compare)
+	rank := 0.0
+	for i, x := range keys {
+		if i > 0 && compare(keys[i-1], x) != 0 {
+			rank++
+		}
+		trail[x.d][x.k] = rank
+	}
+}
+
+// twoSum returns a + b rounded and what the rounding left out, so that the two add up to a + b exactly.
+func twoSum(a, b float64) (float64, float64) {
+	s := a + b
+	bv := s - a
+	return s, (a - (s - bv)) + (b - bv)
 }
 
 // projectClasses projects every class mesh along d with at most workers goroutines. Each projection
