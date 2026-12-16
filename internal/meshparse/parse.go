@@ -50,7 +50,7 @@ type Mesh struct {
 
 // readAll reads r in full, refusing input past the byte limit.
 func readAll(r io.Reader, l Limits) ([]byte, error) {
-	data, err := io.ReadAll(io.LimitReader(r, l.Bytes+1))
+	data, err := ReadBounded(r, l.Bytes+1)
 	if err != nil {
 		return nil, fmt.Errorf("mesh read failed: %w", err)
 	}

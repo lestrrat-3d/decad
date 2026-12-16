@@ -210,7 +210,7 @@ func ReadIGES(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 	if err != nil {
 		return nil, err
 	}
-	data, err := io.ReadAll(io.LimitReader(r, l.Bytes+1))
+	data, err := meshparse.ReadBounded(r, l.Bytes+1)
 	if err != nil {
 		return nil, fmt.Errorf("IGES read failed: %w", err)
 	}
@@ -287,7 +287,7 @@ func ReadSTEP(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 // once the bytes are in. It is root-side because it turns meshLimits output and
 // parse errors into the root's sentinels (ErrMeshTooLarge, ErrMalformedMesh).
 func readSTEPModel(ctx context.Context, r io.Reader, l meshparse.Limits) (*stepread.Model, error) {
-	data, err := io.ReadAll(io.LimitReader(r, l.Bytes+1))
+	data, err := meshparse.ReadBounded(r, l.Bytes+1)
 	if err != nil {
 		return nil, fmt.Errorf("STEP read failed: %w", err)
 	}
