@@ -69,6 +69,9 @@ func Slice(ctx context.Context, verts []r3.Vec, tris [][3]int, origin, normal r3
 				return nil, nil, err
 			}
 		}
+		if a := above[tri[0]]; a == above[tri[1]] && a == above[tri[2]] {
+			continue // all corners on one side: no edge crosses
+		}
 		// The plane crosses a triangle on two edges or none. Walking the triangle
 		// counter-clockwise seen from outside, one crossing goes from the far side
 		// of the plane to the normal's side (up) and the other comes back (down).
