@@ -15,6 +15,9 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
+// pollEvery is the number of tokens between two polls of the context.
+const pollEvery = 4096
+
 // maxPlainValue bounds a value readPlainRun takes. A longer one is left to the
 // decoder.
 const maxPlainValue = 32
@@ -65,10 +68,17 @@ func (r *plainReader) Read(p []byte) (int, error) {
 // position. The reader is left at the '<' of the first element it does not
 // take, or at white space that no '<' follows. White space before a '<' is one
 // token to the decoder, and it is counted and consumed here, whether or not the
-// element after it is taken; an element is two tokens. tick counts a token as
-// the caller's loop does, and its error ends the run.
-func readPlainRun(r *plainReader, obj *threeMFObject, triangles *int, l Limits, tick func() error) error {
+// element after it is taken; an element is two tokens.
+//
+// step is the number of the next token. The run never polls, because a poll
+// must come before the token is scanned or its element appended: it stops before
+// white space whose token a poll precedes, and before an element when a poll
+// precedes its start or its end, and the decoder's loop polls and reads those.
+func readPlainRun(r *plainReader, obj *threeMFObject, triangles *int, l Limits, step *int) {
 	for {
+		if *step%pollEvery == 0 {
+			return
+		}
 		at, newlines := r.pos, 0
 		for at < len(r.data) && isXMLSpace(r.data[at]) {
 			if r.data[at] == '\n' {
@@ -77,23 +87,23 @@ func readPlainRun(r *plainReader, obj *threeMFObject, triangles *int, l Limits, 
 			at++
 		}
 		if at >= len(r.data) || r.data[at] != '<' {
-			return nil
+			return
 		}
 		if at > r.pos {
-			if err := tick(); err != nil {
-				return err
-			}
+			*step++
 			r.pos, r.newlines = at, r.newlines+newlines
+		}
+		if *step%pollEvery == 0 {
+			return
+		}
+		if (*step+1)%pollEvery == 0 {
+			return
 		}
 		end, ok := takePlain(r.data, at, obj, triangles, l)
 		if !ok {
-			return nil
+			return
 		}
-		for range 2 {
-			if err := tick(); err != nil {
-				return err
-			}
-		}
+		*step += 2
 		r.pos, r.newlines = end, r.newlines+bytes.Count(r.data[at:end], []byte{'\n'})
 	}
 }
@@ -204,7 +214,7 @@ func matchPlain(data []byte, i int, number func([]byte) int, values *[3][]byte) 
 		quote := data[i+1]
 		i += 2
 		value := i
-		for i < len(data) && isPlainValueByte(data[i]) {
+		for i < len(data) && i-value <= maxPlainValue && isPlainValueByte(data[i]) {
 			i++
 		}
 		if i >= len(data) || data[i] != quote || i-value > maxPlainValue {

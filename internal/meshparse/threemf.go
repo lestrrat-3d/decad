@@ -212,10 +212,11 @@ func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string
 		}
 		return f, nil
 	}
-	// tick polls ctx before every 4096th token, whichever path reads it.
+	// tick polls ctx before every pollEvery-th token. readPlainRun counts its
+	// tokens in step and stops short of the next poll.
 	step := 0
 	tick := func() error {
-		if step%4096 == 0 {
+		if step%pollEvery == 0 {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -314,9 +315,7 @@ func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string
 				if current == nil || !inMesh || dec.InputOffset() != source.served {
 					break
 				}
-				if err := readPlainRun(source, current, &triangleCount, l, tick); err != nil {
-					return 0, nil, nil, err
-				}
+				readPlainRun(source, current, &triangleCount, l, &step)
 				// The line breaks of the run reach the decoder as one token of
 				// their own when a '<' or the end follows, which is not counted;
 				// otherwise they join the text that follows.
