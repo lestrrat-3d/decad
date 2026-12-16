@@ -1532,9 +1532,12 @@ these builders.
 - A stacked prism (`stackedrecord.Payload`; `internal/stackedrecord/build.go`).
   Each wall column is one prism loop built by `BuildLoopSidesAs` from its first
   level to its last, so its corners and edges are as above. An end cap and a
-  level patch take the columns' own `Bottom` and `Top` uses, and both sides of an
-  interface hold one denoted level (`Falsify`), so each is flat. The columns'
-  walls, the two end caps and the exposed patches are the boundary.
+  level patch take the columns' own `Bottom` and `Top` uses. The record holds the
+  two sides of an interface at equal held levels and bounds, and that alone is
+  no one level: two displaced levels can share both. The proof therefore asks
+  that both sides record a known and equal denoted level
+  (`Slab.DenotedZ0`/`DenotedZ1`); a group of separate prisms has no interface.
+  The columns' walls, the two end caps and the exposed patches are the boundary.
 - A cap blend (`capblend.Payload` without `LoftSource`;
   `internal/capblend/build.go`, `band.go`). Its walls are prism loops between the
   two set-back levels. `capVertexAt` makes one vertex per cap corner, bounded by
@@ -1543,6 +1546,17 @@ these builders.
   wall's rim and the parallel offset line, so it is flat, and the cap face takes
   the bevels' own cap edges. A corner that mints a cone patch has an arc edge and
   declines.
+
+**Every record is asked for one corner at each junction.** A recorded junction
+may name two points: two segments cut short of, or past, their crossing hold
+separate ends, and the corner vertex then stands for neither. The proof takes
+only line segments and asks each adjacent pair
+(`boundarywalk.LineCornerHolds`) for one of three things: both record one
+natural end; both lie on one line; or the exact crossing of their two lines lies
+within the reach `JunctionVertex` states from the held corner. decad computes
+this crossing itself, and not through `sketch`, because it asks about two lines
+of its own record, exactly, and only to withdraw an admission. A stacked
+prism's slabs and a cap blend's section are asked the same.
 
 A stitched, patched, gap-welded, faceted, draft, coil, sweep, loft or boundary
 record is not admitted, and neither is a displaced cap blend or one over a loft
@@ -1569,10 +1583,18 @@ no face for flatness, and decides the whole body once, or nothing.
 - The surfaces' volumes must also be able to add up to the body's published one.
 
 A float sum decides a sign where it clears its own rounding and the charge, and
-exact dyadic arithmetic otherwise. A sign left open turns nothing.
+exact dyadic arithmetic otherwise. A sign left open turns nothing. A float
+decides only where every component of the difference vectors is zero or between
+2^-300 and 2^300, so that no product of two or three of them leaves the normal
+range. A surface read exactly enters the volume comparison by its exact value,
+rounded outward, and a difference or allowance that is not finite admits
+nothing.
 
 The proof reads at most 2^20 loop uses and 2^20 pairs of surfaces, and past that
-nothing turns. Its work is linear in the uses, apart from the pairs. The context
+nothing turns; the pairs are counted before any surface is read exactly. Its work
+is linear in the uses apart from the pairs, each group of tied loops being climbed
+in a number of hops logarithmic in its size. The faces are listed only for an
+admitted record. The context
 is asked when the proof begins and ends and after every 256 charged steps, and
 after every 256 uses swapped or turned in a sheet. Each sheet's payload carries
 the loops it turned, and a replay under a placement runs them back without a

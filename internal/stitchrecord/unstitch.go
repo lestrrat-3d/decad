@@ -40,11 +40,9 @@ func BuildUnstitchFace(ctx context.Context, env topo.Env, srcFace *topo.Face, sr
 		return nil, err
 	}
 
-	maxInputAbs := 0.0
-	for _, l := range srcFace.Loops {
-		for _, ce := range l.CoEdges {
-			maxInputAbs = max(maxInputAbs, proofbound.VecMaxAbs(ce.Edge.Start.Position), proofbound.VecMaxAbs(ce.Edge.End.Position))
-		}
+	maxInputAbs, err := faceMaxAbs(ctx, srcFace)
+	if err != nil {
+		return nil, err
 	}
 	delta := 0.0
 	if xform != r3.Identity() {
@@ -104,6 +102,20 @@ func BuildUnstitchFace(ctx context.Context, env topo.Env, srcFace *topo.Face, sr
 
 	body.Payload = UnstitchPayload{Xform: xform, Delta: delta, Face: srcFace, Bounds: srcBounds, Against: against}
 	return body, nil
+}
+
+// faceMaxAbs is the largest coordinate magnitude of the face's corners.
+func faceMaxAbs(ctx context.Context, f *topo.Face) (float64, error) {
+	poll, largest := &walkPoll{}, 0.0
+	for _, l := range f.Loops {
+		for _, ce := range l.CoEdges {
+			if err := poll.use(ctx); err != nil {
+				return 0, err
+			}
+			largest = max(largest, proofbound.VecMaxAbs(ce.Edge.Start.Position), proofbound.VecMaxAbs(ce.Edge.End.Position))
+		}
+	}
+	return largest, nil
 }
 
 // copyFaceUnder deep-copies srcFace's surface, loops, edges and

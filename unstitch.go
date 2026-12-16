@@ -91,11 +91,13 @@ func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
 	// sheets run back.
 	var turns map[*topo.Face][]int
 	if bodyNode(b).Solid {
-		nodes := make([]*topo.Face, len(faces))
-		for i, f := range faces {
-			nodes[i] = faceNode(f)
-		}
-		proven, _, err := stitchrecord.ProveBodyWalk(ctx, bodyNode(b), nodes)
+		proven, _, err := stitchrecord.ProveBodyWalk(ctx, bodyNode(b), func() []*topo.Face {
+			nodes := make([]*topo.Face, len(faces))
+			for i, f := range faces {
+				nodes[i] = faceNode(f)
+			}
+			return nodes
+		})
 		if err != nil {
 			return nil, err
 		}
