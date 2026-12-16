@@ -68,7 +68,7 @@ func DXF(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value, vi
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	lines, err := projectBodyDrawing(ctx, body, mesh, view)
+	lines, err := projectBodyDrawing(ctx, body, mesh, view, nil)
 	if err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func writeDXFDrawing(ctx context.Context, w io.Writer, mesh meshSource, view Dra
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	lines, err := projectDrawing(ctx, mesh, view)
+	lines, err := projectDrawing(ctx, mesh, view, nil)
 	if err != nil {
 		return err
 	}
@@ -91,8 +91,8 @@ func writeDXFDrawing(ctx context.Context, w io.Writer, mesh meshSource, view Dra
 // the view drawn as circles: a circular edge whose axis lies along the view
 // direction is a true circle in the drawing, and where every chord of its polygon
 // is a whole visible (or hidden) segment, those chords are replaced by the circle.
-func projectBodyDrawing(ctx context.Context, body *decad.Body, mesh meshSource, view DrawingView) (drawing.Lines, error) {
-	lines, err := projectDrawing(ctx, mesh, view)
+func projectBodyDrawing(ctx context.Context, body *decad.Body, mesh meshSource, view DrawingView, kept *raster.KeptDepths) (drawing.Lines, error) {
+	lines, err := projectDrawing(ctx, mesh, view, kept)
 	if err != nil {
 		return drawing.Lines{}, err
 	}
@@ -147,9 +147,11 @@ func projectBodyDrawing(ctx context.Context, body *decad.Body, mesh meshSource, 
 	return lines, nil
 }
 
-// projectDrawing projects the feature edges of mesh along view.
-func projectDrawing(ctx context.Context, mesh meshSource, view DrawingView) (drawing.Lines, error) {
-	lines, err := drawing.Project(ctx, mesh.Vertices(), mesh.Triangles(), raster.Camera{Direction: view.Direction, Up: view.Up})
+// projectDrawing projects the feature edges of mesh along view. An export of several
+// views gives the same kept for each, so that they share one depth buffer; nil makes
+// one for this view.
+func projectDrawing(ctx context.Context, mesh meshSource, view DrawingView, kept *raster.KeptDepths) (drawing.Lines, error) {
+	lines, err := drawing.ProjectKeeping(ctx, mesh.Vertices(), mesh.Triangles(), raster.Camera{Direction: view.Direction, Up: view.Up}, kept)
 	if errors.Is(err, raster.ErrDegenerate) {
 		return drawing.Lines{}, fmt.Errorf("export: DXF: %w: %s", decad.ErrDegenerate, err)
 	}

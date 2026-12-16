@@ -47,6 +47,16 @@ meeting at the far corner and the total projected length matching the analytic o
 sections, the layers, the full-scale coordinates of the far corner and a cylinder's width and height, and the
 determinism of the bytes. A crease rule that marks every edge, or no absorption of corner noise, turns them red.
 
+### One depth buffer for all views
+
+`DXFViews` and `DXFSheet` draw their views one after the other and keep the memory of one depth buffer for all of them,
+a `raster.KeptDepths`. It belongs to the one call, is never shared between calls and is released after the last view,
+before the file is built. A drawing sets every depth before it draws, so nothing of an earlier view is read. A buffer of
+another size gets new memory. `DXF`, `MeshDXF` and the outlines of a picture draw one view and keep nothing.
+
+The tests fill the kept memory with depths that are too near, too far and not numbers before each view, and require the
+lines of a drawing with its own buffer, also after a view that was cancelled.
+
 ### Edge visibility workers
 
 `drawing.Project` splits at least 128 feature edges with up to four workers, subject to the shared `orderedwork`

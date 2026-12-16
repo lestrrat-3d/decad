@@ -52,7 +52,7 @@ func RenderTranslucent(ctx context.Context, verts []r3.Vec, tris [][3]int, tints
 	for i := range img.Pix {
 		img.Pix[i] = 0xff // opaque white
 	}
-	depths, err := draw(ctx, verts, opaque, opaqueTints, back, proj, img, nil)
+	depths, err := draw(ctx, verts, opaque, opaqueTints, back, proj, img, nil, nil)
 	if err != nil {
 		return nil, err
 	}

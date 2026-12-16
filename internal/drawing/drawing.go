@@ -207,11 +207,18 @@ type edgeKey [2]int
 // twice the surface's depth change per pixel reads as visible. The segments are
 // ordered by edge, lower vertex first, then along the edge.
 func Project(ctx context.Context, verts []r3.Vec, tris [][3]int, cam raster.Camera) (Lines, error) {
+	return ProjectKeeping(ctx, verts, tris, cam, nil)
+}
+
+// ProjectKeeping is [Project] with its depth buffer in the memory of kept, for a
+// caller that draws several views one after the other. The lines do not refer to
+// that memory.
+func ProjectKeeping(ctx context.Context, verts []r3.Vec, tris [][3]int, cam raster.Camera, kept *raster.KeptDepths) (Lines, error) {
 	proj, err := raster.NewProjection(verts, cam, visibilityPixels, visibilityPixels)
 	if err != nil {
 		return Lines{}, err
 	}
-	depths, err := raster.DepthBuffer(ctx, verts, tris, proj)
+	depths, err := kept.DepthBuffer(ctx, verts, tris, proj)
 	if err != nil {
 		return Lines{}, err
 	}
