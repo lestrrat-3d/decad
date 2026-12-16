@@ -105,7 +105,7 @@ type derivedReport struct {
 // report reads the pairs that forced the order and the pairs read as free off the tables, for the
 // direction each unit left by.
 func (s *Set) report(in derivedInput, items []int, tables []*explodeblock.Table, blockers [][][]int, rounds [][]explodeorder.Unit,
-	cons constraints, axisSrc []PullSource, dirs []r3.Vec) derivedReport {
+	cons constraints, axisSrc []PullSource, dirs []r3.Vec, origin r3.Vec) derivedReport {
 	n := len(in.idx)
 	rep := derivedReport{order: make([]int, n), round: make([]int, n), src: make([]PullSource, n), dir: make([]r3.Vec, n),
 		grouped: make([]bool, n)}
@@ -147,7 +147,11 @@ func (s *Set) report(in derivedInput, items []int, tables []*explodeblock.Table,
 				continue
 			}
 			w := tab.At(pos[m], pos[b]).Witness
-			rep.blocked = append(rep.blocked, BlockedPair{Mover: name(m), Blocker: name(b), Dir: dirs[d], Point: w.Point,
+			point := w.Point
+			if origin != (r3.Vec{}) {
+				point = point.Add(origin) // the table read the shifted meshes
+			}
+			rep.blocked = append(rep.blocked, BlockedPair{Mover: name(m), Blocker: name(b), Dir: dirs[d], Point: point,
 				Height: w.Height})
 		}
 		for _, bi := range tab.Uncertain(pos[m]) {
@@ -228,7 +232,9 @@ func (s *Set) deriveStages(ctx context.Context, c config, in derivedInput) (deri
 		}
 		meshes[i] = m
 	}
-	shares, classes := explodeblock.Group(meshes)
+	// A set that lies far from the origin is tested near it: see explodeblock.Origin.
+	origin := explodeblock.Origin(meshes)
+	shares, classes := explodeblock.Group(explodeblock.Shifted(meshes, origin))
 	out.copies = make([]int, n)
 	for k := range n {
 		out.copies[k] = -1
@@ -251,10 +257,14 @@ func (s *Set) deriveStages(ctx context.Context, c config, in derivedInput) (deri
 		}
 		insts := make([]explodeblock.Instance, len(items))
 		sc.trail[di] = make([]float64, n)
+		// The search sorts a round by these positions across directions, so they are the true ones. The
+		// origin's reading along d is rounded once and added to every part's, so parts of one direction keep
+		// their order.
+		along := origin.Dot(d)
 		for i, k := range items {
 			insts[i] = explodeblock.Instance{P: projs[shares[i].Class], Offset: shares[i].Offset}
 			lo, _ := insts[i].Span()
-			sc.trail[di][k] = lo.Base()
+			sc.trail[di][k] = lo.Base() + along
 		}
 		tab := explodeblock.BuildTable(insts, workers)
 		tables[di] = tab
@@ -273,7 +283,7 @@ func (s *Set) deriveStages(ctx context.Context, c config, in derivedInput) (deri
 	if err != nil {
 		return out, s.orderError(err, dirs, in)
 	}
-	out.report = s.report(in, items, tables, blockers, rounds, cons, axisSrc, dirs)
+	out.report = s.report(in, items, tables, blockers, rounds, cons, axisSrc, dirs, origin)
 	out.stages, out.names = slices.Clone(in.stages.stages), slices.Clone(in.stages.names)
 	for _, p := range in.walk {
 		if named[p] {
