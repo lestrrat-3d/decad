@@ -548,3 +548,6 @@
 15	0.00	TestStitchChecksTheSolidItKeeps
 15	0.00	TestStitchTurnsEachPieceByItself
 15	0.00	TestStitchRefusesAFaceTurnedRound
+15	0.00	TestStitchReadsAPocketConcave
+15	0.00	TestOpenStitchReadsItsOwnSide
+15	0.00	TestStitchKeepsTheFlagOfASmoothJoint

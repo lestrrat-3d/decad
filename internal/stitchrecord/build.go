@@ -325,6 +325,7 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	for _, f := range newFaces {
 		f.Body = body
 	}
+	settleConvexity(srcFaces, newFaces, welded, xform, allTetra)
 	body.Lumps = topobuild.SheetLumps(env.Alloc, newFaces)
 
 	// Area is the sum of the constituent faces' own area/areaBound through

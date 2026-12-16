@@ -294,7 +294,8 @@ it (Table C, §6.4).
 exactly the rim edges `agent-docs/evaluator-design.md` §3 already decides — a wall's
 own copy in the plane the omitted cap would have occupied — and they keep the
 sense that rule gives them. A patch's free edges are its own boundary walk,
-read the same way.
+read the same way. An edge between two faces of a stitched body follows §6.4: one that
+`Stitch` welded, or whose sheet it turned, reads the material angle where that is decided.
 
 ### 2.3 Orientation — which side is positive
 
@@ -1036,8 +1037,9 @@ crossing found, that sum is the volume the piece encloses. The pieces are asked 
 sum is R47, and a zero sum beside other pieces is refused like a whole body that sums to
 zero (`ErrDegenerate`).
 
-The counts and the last sums run without a poll after the
-audit, over at most the ceiling's triangles. `Stitch` asks the context once more
+The counts, the last sums and the flags that `settleConvexity` reads run without a poll after the
+audit. The triangle ceiling bounds the first two; the flags cost one walk of each
+planar face that is asked and a fixed amount for each edge, on an open curved sheet without a ceiling. `Stitch` asks the context once more
 before it returns the body.
 
 **The curved arm turns all its faces by one flux sum.** Its gate, Rule S, proves
@@ -1045,6 +1047,25 @@ that the boundary of the one source body is simple. It proves nothing about the 
 of separate pieces. That these agree rests on the builders, which give every face of
 a body its side from one walked section (§2.3). No second body can join them in that
 arm, so `Stitch` adds no disagreement of its own.
+
+**`IsConvex` follows the side the body keeps.** The flag of an edge between two
+faces is copied from its source, and the source's flag speaks of the source's side.
+Two kinds of edges are read anew, after the last face has its side
+(`settleConvexity`): an edge `Stitch` welded, whose copied flag is the first sheet's
+rim flag, and an edge a source sheet already held between two faces when that sheet
+came out with its other side outwards. A side is compared through the two outward
+normals under the placement, so a mirrored copy is asked the same question.
+A body of planar, straight-edged faces reads its welded edges from the sign of the two held normals'
+turn along the edge, with no bound on it (`fixWeldedEdgeConvexity`). Every other edge
+read anew takes `internal/edgewedge`'s reading of the material angle, which answers only past its bounds.
+One `edgewedge.Reader` serves the body, so each planar face is walked and each loop measured once.
+Where that decides nothing, a welded edge keeps its copied flag, so a smooth
+joint can keep the rim flag of the first sheet. A line whose sheet turned is convex
+only if it was concave before and the two normals are proven not parallel; a curved edge keeps its
+flag. Every other edge keeps its flag too: an edge of a sheet that kept its side, with a smooth
+joint inside that sheet, and a free edge. So a pocket lined with one sheet of
+walls has concave corners, whichever sheet came first, and an open tray
+reads the side its first sheet gave it.
 
 **A weld the certificate admits changes what the triangle set's own vertices
 are held to be, and `Volume`/`Centroid` charge exactly that.** A welded class
@@ -3074,6 +3095,7 @@ The copy and revolve-tag obligations are:
 | T216 | hand-built faces over the same shape, looking out and looking in (`TestBuildChecksTheTrianglesItKeeps`, internal) | the audit of the recorded triangles is clean, their exact sum is positive and is the published volume; two faces over four bent corners refuse R47 |
 | T217 | two and three separate boxes in one `Stitch`, each with its walls first or its bottom first, equal and unequal (`TestStitchTurnsEachPieceByItself`; internally `TestBuildTurnsEachPieceByItself`) | the volume is the sum of the boxes and `Exact`, every normal looks out, `Verify` is `Sound`, the mesh of each box holds its volume before and after a `Cut`, and a `Copy` and a `Transform` read the same |
 | T218 | a box of eight flat sheets with a thin facet whose corner the join moves across it, the facet given last or first, alone and beside a cube (`TestStitchRefusesAFaceTurnedRound`); internally a bipyramid whose upper planes point down, with apexes of equal and unequal height, alone and beside a cube (`TestBuildRefusesTrianglesThatDoNotClose`) | the facet given last refuses R48 and leaves its sheets alone, given first it answers and its mesh walks every edge both ways; every bipyramid refuses R48, and with the upper planes pointing up its volume is the drawn one |
+| T219 | a box with a blind pocket whose four walls are one sheet, in four orders of the sheets, with a copy, a moved and a mirrored body (`TestStitchReadsAPocketConcave`); a flat and a curved open tray, floor first and walls first (`TestOpenStitchReadsItsOwnSide`); a flat patch welded to a round wall where they are tangent, in both orders (`TestStitchKeepsTheFlagOfASmoothJoint`); a wrong flag planted in a source sheet (`TestBuildKeepsTheFlagOfAnUntouchedEdge`, internal) | the 8 inside edges are concave, the other 16 convex, and `Convex()`/`Concave()` each select 4 upright edges; every inside edge of a tray agrees with the side of its floor, a smooth joint inside the walls keeps their flag while they keep their side and is not convex once they turn, and free edges keep the walls' flags; the welded smooth joint has no decided angle and keeps the first sheet's flag; the planted flag stays while its sheet keeps its side and goes when the side turns |
 
 `.github/test-shards.txt` gains a row for every root-package test each
 increment adds, and `.github/test-shards-apitest.txt` one for every `apitest/` test, and
