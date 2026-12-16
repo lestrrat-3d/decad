@@ -689,6 +689,8 @@ area and enclosed volume.
 
 `decad.ReadThreeMF` reads one model part of a package. A component or build item that names an object in another part,
 as the 3MF production extension does, is `decad.ErrUnsupported`.
+Its build may place at most three times the triangle limit plus the vertices the file declares, counting an object's
+vertices each time it is placed; more is `decad.ErrMeshTooLarge`. The limits do not promise a safe peak memory.
 
 `decad.ReadSTEPAssembly` reads a single-level STEP assembly, such as one `export.STEPItems` writes, into a
 `decad.STEPAssembly`: the assembly's name, one `decad.STEPProduct` per distinct part and one `decad.STEPOccurrence` per

@@ -45,6 +45,9 @@ type identChordTolerance struct{}
 
 // WithMaxMeshTriangles sets the most triangles an import accepts. The default
 // is 5,000,000. A file with more is [ErrMeshTooLarge], and n MUST be positive.
+// [ReadThreeMF] also bounds the vertices its build places, by three times n plus
+// the vertices the file declares. Neither limit promises a peak memory that is
+// safe on a given machine.
 func WithMaxMeshTriangles(n int) MeshImportOption {
 	return meshImportOption{option.New(identMaxMeshTriangles{}, n)}
 }
@@ -167,6 +170,12 @@ func ReadOBJ(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*MeshB
 // transform that scales or shears is [ErrUnsupported]. One model part is read:
 // a component or build item that the read follows and whose production
 // extension path names another part of the package is [ErrUnsupported].
+//
+// An object is placed once for every build item and component that leads to it,
+// and each placement places all its vertices, used by a triangle or not. A build
+// that places more than three times the triangle limit plus the vertices the
+// file declares is [ErrMeshTooLarge]. This bounds the work of a small file that
+// repeats a long vertex list; it is not a promise of a safe peak memory.
 //
 // ctx and r MUST NOT be nil, each otherwise ErrDegenerate. A package that is
 // not a well-formed 3MF model is [ErrMalformedMesh] and input past a limit,

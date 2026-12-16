@@ -91,11 +91,15 @@ func ThreeMF(ctx context.Context, r io.Reader, l Limits) (Mesh, error) {
 	w := newWelder()
 	known := &emptyWalks{}
 	var triangles [][3]int
+	// left is how many more vertices the walk may place (design row T11).
+	left := vertexLimit(l.Triangles, objects)
 	for _, item := range items {
 		if err := ctx.Err(); err != nil {
 			return Mesh{}, err
 		}
-		if err := emit(ctx, objects, model, known, item.object, item.part, item.transform, scale, 0, w, &triangles, l); err != nil {
+		err := emit(ctx, objects, model, known, item.object, item.part, item.transform, scale, 0, w, &triangles,
+			&left, l)
+		if err != nil {
 			return Mesh{}, err
 		}
 	}
@@ -105,13 +109,27 @@ func ThreeMF(ctx context.Context, r io.Reader, l Limits) (Mesh, error) {
 	return w.mesh(triangles), nil
 }
 
+// vertexLimit is three vertices for each triangle of the limit plus every vertex
+// the objects declare, or the largest int where that does not fit. A walk that
+// places each object with an unused vertex at most once stays within it.
+func vertexLimit(triangles int, objects map[string]*threeMFObject) int {
+	declared := 0
+	for _, obj := range objects {
+		declared += len(obj.vertices)
+	}
+	if triangles > (math.MaxInt-declared)/3 {
+		return math.MaxInt
+	}
+	return 3*triangles + declared
+}
+
 // emit adds the triangles of the object id, moved by the transform to its
 // parent's frame. parent maps the object's frame to the item's. path is the
 // production path of the reference to the object, and model the part that
-// objects was read from.
+// objects was read from. left is how many more vertices may be placed.
 func emit(ctx context.Context, objects map[string]*threeMFObject, model modelPart, known *emptyWalks,
 	id, path string, parent r3.Transform,
-	scale float64, depth int, w *welder, triangles *[][3]int, l Limits) error {
+	scale float64, depth int, w *welder, triangles *[][3]int, left *int, l Limits) error {
 	if depth > maxComponentDepth {
 		return fmt.Errorf("3MF: %w: components nest deeper than %d", ErrMalformed, maxComponentDepth)
 	}
@@ -138,15 +156,22 @@ func emit(ctx context.Context, objects map[string]*threeMFObject, model modelPar
 		return nil
 	}
 	if obj.hasMesh {
+		// Both limits are asked before anything of the instance is placed, the
+		// triangles first.
+		if len(obj.triangles) > l.Triangles-len(*triangles) {
+			return fmt.Errorf("3MF: %w: more than %d triangles", ErrTooLarge, l.Triangles)
+		}
+		if len(obj.vertices) > *left {
+			return fmt.Errorf("3MF: %w: the build places more than %d vertices", ErrTooLarge,
+				vertexLimit(l.Triangles, objects))
+		}
+		*left -= len(obj.vertices)
 		index := make([]int, len(obj.vertices))
 		for i, v := range obj.vertices {
 			p := parent.Apply(v)
 			index[i] = w.add(r3.Vec{X: p.X * scale, Y: p.Y * scale, Z: p.Z * scale})
 		}
 		for _, t := range obj.triangles {
-			if len(*triangles) >= l.Triangles {
-				return fmt.Errorf("3MF: %w: more than %d triangles", ErrTooLarge, l.Triangles)
-			}
 			tri := [3]int{index[t[0]], index[t[1]], index[t[2]]}
 			if parent.IsReflection() {
 				tri[1], tri[2] = tri[2], tri[1]
@@ -162,7 +187,8 @@ func emit(ctx context.Context, objects map[string]*threeMFObject, model modelPar
 		if err != nil {
 			return fmt.Errorf("3MF: %w: a component transform is not finite", ErrMalformed)
 		}
-		if err := emit(ctx, objects, model, known, c.object, c.part, next, scale, depth+1, w, triangles, l); err != nil {
+		err = emit(ctx, objects, model, known, c.object, c.part, next, scale, depth+1, w, triangles, left, l)
+		if err != nil {
 			return err
 		}
 	}
