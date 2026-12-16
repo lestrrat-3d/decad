@@ -195,13 +195,16 @@ func Reals(params []string) ([]float64, error) {
 	return out, nil
 }
 
+// fortranExponent rewrites the Fortran D exponent. A text without D or d comes back as it is, without an allocation.
+var fortranExponent = strings.NewReplacer("D", "E", "d", "e")
+
 // Real reads one parameter as a number, accepting the D exponent and an empty text as zero.
 func Real(p string) (float64, error) {
 	p = strings.TrimSpace(p)
 	if p == "" {
 		return 0, nil
 	}
-	p = strings.NewReplacer("D", "E", "d", "e").Replace(p)
+	p = fortranExponent.Replace(p)
 	v, err := strconv.ParseFloat(p, 64)
 	if err != nil {
 		return 0, fmt.Errorf("%w: %q is not a number", ErrMalformed, p)
