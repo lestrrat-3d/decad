@@ -1566,8 +1566,25 @@ topology does not, so the pair is admitted only where the chord stays on the one
 line both record. A stacked prism's slabs and a cap blend's section are asked
 the same. The builder holds `JunctionVertex`'s point, so the denoted corner may
 lie off it in the plane; twice the largest such distance joins the corner bound
-the proof charges everywhere. Twice covers the lift: a plane offset lifts to at
-most one plus the held basis's defect times its length, plus rounding.
+the proof charges everywhere. Twice covers the lift of that offset.
+
+**A merged wall records one line.** A builder gives collinear adjacent sides one
+flat wall and keeps no corner where they join (`boundarywalk.CoalesceWalks*`,
+judged on held points). A junction the record denotes off that wall would leave a
+strip no charge covers. For every loop of a prism, stacked or cap-blend section
+the proof therefore asks that both recorded ends of every side of a merged wall
+lie exactly on the line of its first side (`momentinput.OneLine`), with no
+tolerance. Every corner above lies on both its sides' recorded lines, so the
+wall's kept corners lie on that line too. A chamfered loop asks whole lines
+besides.
+
+**The builder's corner bounds are read in the world.** Each sums plane-local
+displacements (section, level, offset enclosure) with the rounding of the lifted
+point, and the held frame and placement may stretch a displacement. The proof
+multiplies the largest bound by the record's lift factor (`Payload.LiftFactor`:
+one plus the orthonormality defect of the held map, exactly one for an exactly
+orthonormal map), and admits nothing where the factor has no bound. No published
+bound changes.
 
 A stitched, patched, gap-welded, faceted, draft, coil, sweep, loft or boundary
 record is not admitted, and neither is a displaced cap blend or one over a loft

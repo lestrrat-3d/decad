@@ -65,8 +65,14 @@ func (p *walkPoll) use(ctx context.Context) error {
 func (w *walkProof) admit(ctx context.Context, payload topo.Payload) (bool, error) {
 	switch p := payload.(type) {
 	case prismrecord.Payload:
+		if !w.lifts(p.Frame, p.Xform) {
+			return false, nil
+		}
 		return w.cornersHold(ctx, p.Profile)
 	case stackedrecord.Payload:
+		if !w.lifts(p.Frame, p.Xform) {
+			return false, nil
+		}
 		for k, slab := range p.Slabs {
 			if ok, err := w.record(ctx); err != nil || !ok {
 				return false, err
@@ -94,7 +100,7 @@ func (w *walkProof) admit(ctx context.Context, payload topo.Payload) (bool, erro
 		// A loft section's cap blend charges the loft's departure to the body's
 		// readings and not to its corners. A draft or fillet view is no body's
 		// chamfer.
-		if p.LoftSource != nil || p.Draft || p.Fillet {
+		if p.LoftSource != nil || p.Draft || p.Fillet || !w.lifts(p.Frame, p.Xform) {
 			return false, nil
 		}
 		ok, err := w.cornersHold(ctx, p.Profile)
@@ -104,6 +110,13 @@ func (w *walkProof) admit(ctx context.Context, payload topo.Payload) (bool, erro
 		return w.bevelsFlat(ctx, p)
 	}
 	return false, nil
+}
+
+// lifts keeps how far the record's held frame and placement stretch a
+// plane-local displacement, and reports false where that has no bound.
+func (w *walkProof) lifts(frame r3.Frame, xform r3.Transform) bool {
+	w.stretch = prismrecord.Payload{Frame: frame, Xform: xform}.LiftFactor()
+	return !proofbound.IsNonFinite(w.stretch)
 }
 
 // bevelsFlat asks that each cap side of a chamfered loop stay parallel to its
@@ -242,6 +255,42 @@ func (w *walkProof) cornersHold(ctx context.Context, section momentinput.Profile
 			}
 			w.gap = max(w.gap, gap)
 		}
+		if ok, err := w.mergedStraight(ctx, sectionrecord.LoopRecord{Segments: loop}); err != nil || !ok {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// mergedStraight asks that every side the builder merges into one flat wall
+// record one line. The builder keeps no corner where two such sides join, so a
+// junction off the wall's line would leave a strip whose volume no charge
+// covers. Every corner cornersHold takes lies on the recorded lines of both its
+// sides, a closing chord's included, so the wall's own two corners lie on that
+// line too. Sides that run back over each other stay on it and enclose nothing.
+func (w *walkProof) mergedStraight(ctx context.Context, loop sectionrecord.LoopRecord) (bool, error) {
+	steps := &proofbound.WorkBudget{StepFn: func() error { return w.spend(ctx) }, ErrFn: ctx.Err}
+	walks, err := capband.LoopWalks(steps, loop, freeform.NewFreeformWork())
+	if err != nil {
+		return false, err
+	}
+	for _, side := range walks {
+		if len(side.Segs) < 2 {
+			continue
+		}
+		first, ok := loop.Segments[side.Segs[0]].(sectionrecord.LineSeg)
+		if !ok {
+			return false, nil
+		}
+		for _, s := range side.Segs[1:] {
+			if err := w.spend(ctx); err != nil {
+				return false, err
+			}
+			line, ok := loop.Segments[s].(sectionrecord.LineSeg)
+			if !ok || !momentinput.OneLine(first, line) {
+				return false, nil
+			}
+		}
 	}
 	return true, nil
 }
@@ -308,12 +357,14 @@ type walkSurface struct {
 }
 
 // walkProof is one proof under way. records counts the reads of the body's
-// record, gap is the furthest a denoted corner lies from the held one in the
-// section's plane and delta bounds how far any corner of the body may move.
+// record, stretch is the most the record's lift stretches a plane-local
+// displacement, gap is the furthest a denoted corner lies from the held one in
+// the section's plane and delta bounds how far any corner of the body may move.
 type walkProof struct {
 	poll    walkPoll
 	limit   int
 	records int
+	stretch float64
 	gap     float64
 	delta   float64
 	corners []r3.Vec
@@ -364,9 +415,14 @@ func (w *walkProof) prove(ctx context.Context, body *topo.Body, count int, face 
 	if err != nil || !ok {
 		return nil, false, err
 	}
-	// The builder's corner bound already holds the rounding of the point it
-	// held. A plane offset from that point lifts to at most its length times one
-	// plus the held basis's defect, which is below two.
+	// A builder's corner bound sums displacements stated in the section's plane
+	// and levels with the rounding of the lifted point. The terms are
+	// nonnegative, so stretching the whole sum covers each displacement's image.
+	if w.stretch > 1 {
+		w.delta = proofbound.ProductUpper(w.stretch, w.delta)
+	}
+	// The held corner's distance from the region's corner is in the plane too:
+	// it lifts to at most its length times stretch, which is below two.
 	if w.gap > 0 {
 		w.delta = proofbound.AbsSumUpper(w.delta, proofbound.ProductUpper(2, w.gap))
 	}

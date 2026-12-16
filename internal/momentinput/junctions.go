@@ -75,6 +75,14 @@ func LineJunction(prev, next LineSeg) (freeform.RatPoint, bool) {
 	return freeform.RatPoint{}, false
 }
 
+// OneLine reports whether both recorded ends of b lie on the line through a's
+// two recorded ends, exactly. It reports false where a states no line or a
+// coordinate is not finite.
+func OneLine(a, b LineSeg) bool {
+	u, v := proofarith.FloatRat(b.Start.U), proofarith.FloatRat(b.Start.V)
+	return u != nil && v != nil && a.Start != a.End && oneSupport(a, b, freeform.RatPoint{U: u, V: v})
+}
+
 // sameExactPoint reports whether p and q are one point.
 func sameExactPoint(p, q freeform.RatPoint) bool {
 	return p.U.Cmp(q.U) == 0 && p.V.Cmp(q.V) == 0
