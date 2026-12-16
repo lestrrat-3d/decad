@@ -239,18 +239,20 @@ func Int(p string) (int, error) {
 //
 //nolint:dupl // The test file keeps the former form beside it for comparison.
 func splitParams(s string, pd, rd byte, poll *ctxpoll.Counter) ([]string, error) {
-	// Without an 'H' ahead of the first record delimiter no parameter there is a Hollerith string, so each parameter
-	// delimiter ends one and the list is reserved at its length. With one, delimiters may be a string's text and are
-	// not counted. Nor are spaces that delimit, since those ahead of a parameter are skipped.
+	// The list is reserved only under the format's default delimiters, ',' and ';', and only with no 'H' ahead of the
+	// first ';'. There each scan of digits ends at that ';' at the latest and every ',' ends one parameter, so the
+	// count is exact. Every other list grows as it is filled.
 	var out []string
-	n, k := 1, 0
-	for ; k < len(s) && s[k] != rd && s[k] != 'H'; k++ {
-		if s[k] == pd {
-			n++
+	if pd == ',' && rd == ';' {
+		n, k := 1, 0
+		for ; k < len(s) && s[k] != rd && s[k] != 'H'; k++ {
+			if s[k] == pd {
+				n++
+			}
 		}
-	}
-	if pd != ' ' && (k == len(s) || s[k] == rd) {
-		out = make([]string, 0, n)
+		if k == len(s) || s[k] == rd {
+			out = make([]string, 0, n)
+		}
 	}
 	i := 0
 	for i <= len(s) {
