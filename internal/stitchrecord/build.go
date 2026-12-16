@@ -616,6 +616,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 			Reversed:            f.Reversed,
 			HeldPlanar:          f.HeldPlanar,
 			DenotationMayDiffer: f.DenotationMayDiffer,
+			ChordAllow:          topo.ChordAllowUnder(f.ChordAllow, xform),
 			AxialDelta:          axialDelta,
 			HasAxialDelta:       f.HasAxialDelta,
 			NormalBound:         f.NormalBound,
@@ -943,11 +944,18 @@ func bounds(srcFaces []*topo.Face, xform r3.Transform, delta, merged float64) (m
 	if len(bodies) == 0 {
 		return measurement.Box{}, fmt.Errorf(`%w: Stitch has no operand geometry to bound`, decaderr.ErrDegenerate)
 	}
+	// A face that chords a curve has its allowance in its operand's Bound. Added to a large end it can round away, so
+	// then the ends stay where they are and the widest operand bound goes into the published Bound.
+	chorded := slices.ContainsFunc(srcFaces, func(f *topo.Face) bool { return f.ChordAllow != 0 })
+	widest := 0.0
 	have := false
 	var lo, hi r3.Vec
 	for _, b := range bodies {
 		box := b.Bounds
 		inflate := proofbound.AbsSumUpper(box.Bound.Base(), merged)
+		if chorded {
+			widest, inflate = math.Max(widest, inflate), 0
+		}
 		for _, c := range stitchbounds.BoxCorners(box.Min, box.Max, inflate) {
 			p := xform.Apply(c)
 			if !proofbound.FiniteVec(p) {
@@ -963,5 +971,11 @@ func bounds(srcFaces []*topo.Face, xform r3.Transform, delta, merged float64) (m
 		}
 	}
 	total := proofbound.AbsSumUpper(delta, merged)
+	if chorded {
+		total = proofbound.AbsSumUpper(delta, stitchbounds.TurnedWidening(widest, xform))
+		if proofbound.IsNonFinite(total) {
+			return measurement.Box{}, fmt.Errorf(`%w: a chorded face has no finite box bound`, decaderr.ErrUnsupported)
+		}
+	}
 	return measurement.Box{Min: lo, Max: hi, Exactness: measurement.ExactnessOf(total), Bound: units.Millimeters(total)}, nil
 }

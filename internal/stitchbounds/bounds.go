@@ -95,6 +95,17 @@ func BoxCorners(boxMin, boxMax r3.Vec, inflate float64) [8]r3.Vec {
 	}
 }
 
+// TurnedWidening is a box bound carried through xform with the box's ends left where they are: a turned cube of
+// half-width w reaches sqrt(3) times as far along an axis, and r3 admits a basis only within 1e-9 of orthonormal, which
+// one float32 step covers. Under an identity basis it is w.
+func TurnedWidening(w float64, xform r3.Transform) float64 {
+	if xform.Basis() == r3.Identity().Basis() {
+		return w
+	}
+	turned := proofbound.Radius3D(w)
+	return proofbound.AbsSumUpper(turned, turned*0x1p-23)
+}
+
 // ZeroBound reports whether every magnitude in mags is exactly zero. budget
 // charges one step per magnitude visited, before the magnitude is read, and
 // its error is returned as is. An empty sequence is vacuously zero.

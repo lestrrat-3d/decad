@@ -327,12 +327,16 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 	// the source's allowance (agent-docs/surface-design.md §6.6).
 	if cbp.LoftSource != nil && cbp.LoftSource.Chorded {
 		budget := proofbound.NewWorkBudget(ctx)
+		// The same departure this body's own mesh adds to every face. The flat caps have chorded rims too.
+		allow := topo.ChordAllowUpper(cbp.LoftSource.Proof.FacetDeparture)
 		for _, face := range faces {
 			if err := budget.Step(); err != nil {
 				return nil, err
 			}
 			face.DenotationMayDiffer = true
+			face.ChordAllow = allow
 		}
+		capStart.ChordAllow, capEnd.ChordAllow = allow, allow
 	}
 	faces = append(faces, capStart, capEnd)
 	shell := env.Alloc.NewFaceShell()

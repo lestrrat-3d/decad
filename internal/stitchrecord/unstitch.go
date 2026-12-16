@@ -241,6 +241,7 @@ func copyFaceUnder(ctx context.Context, alloc topo.Alloc, srcFace *topo.Face, xf
 		Reversed:            srcFace.Reversed,
 		HeldPlanar:          srcFace.HeldPlanar,
 		DenotationMayDiffer: srcFace.DenotationMayDiffer,
+		ChordAllow:          topo.ChordAllowUnder(srcFace.ChordAllow, xform),
 		AxialDelta:          axialDelta,
 		HasAxialDelta:       srcFace.HasAxialDelta,
 		NormalBound:         srcFace.NormalBound,
@@ -355,6 +356,13 @@ func facePolygonBounds(nf *topo.Face) (measurement.Box, error) {
 	}
 	if !have {
 		return measurement.Box{}, fmt.Errorf(`%w: a straight-edged face has no vertex to bound`, decaderr.ErrDegenerate)
+	}
+	// A face that chords a curve reaches past its vertices. The ends stay; the allowance goes into Bound.
+	if nf.ChordAllow != 0 {
+		maxBound = proofbound.AbsSumUpper(maxBound, float64(nf.ChordAllow))
+		if proofbound.IsNonFinite(maxBound) {
+			return measurement.Box{}, fmt.Errorf(`%w: a chorded face has no finite box bound`, decaderr.ErrUnsupported)
+		}
 	}
 	return measurement.Box{Min: lo, Max: hi, Exactness: measurement.ExactnessOf(maxBound), Bound: units.Millimeters(maxBound)}, nil
 }

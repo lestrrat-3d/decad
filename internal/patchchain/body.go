@@ -143,9 +143,23 @@ func BuildBody(ctx context.Context, env topo.Env, srcFaces []*topo.Face, srcBoun
 	// lies inside its own boundary's box, so stitchbounds.UnstitchBounds's own
 	// reasoning — reuse the operand's own extent rather than re-deriving a
 	// tighter one — carries unchanged from one face to a whole rebuilt face set.
-	bounds, err := stitchbounds.UnstitchBounds(srcBounds, xform, delta)
+	// A face that chords a curve has its allowance in srcBounds.Bound. Added to a large end it can round away, so then
+	// the ends stay where they are and that bound is published on top of the placement's.
+	held := srcBounds
+	chorded := slices.ContainsFunc(srcFaces, func(f *topo.Face) bool { return f.ChordAllow != 0 })
+	if chorded {
+		held.Bound = units.Millimeters(0)
+	}
+	bounds, err := stitchbounds.UnstitchBounds(held, xform, delta)
 	if err != nil {
 		return nil, err
+	}
+	if chorded {
+		total := proofbound.AbsSumUpper(delta, stitchbounds.TurnedWidening(srcBounds.Bound.Base(), xform))
+		if proofbound.IsNonFinite(total) {
+			return nil, fmt.Errorf(`%w: a chorded face has no finite box bound`, decaderr.ErrUnsupported)
+		}
+		bounds.Exactness, bounds.Bound = measurement.ExactnessOf(total), units.Millimeters(total)
 	}
 	body.Bounds = bounds
 
@@ -280,6 +294,7 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 			Reversed:            f.Reversed,
 			HeldPlanar:          f.HeldPlanar,
 			DenotationMayDiffer: f.DenotationMayDiffer,
+			ChordAllow:          topo.ChordAllowUnder(f.ChordAllow, xform),
 			AxialDelta:          axialDelta,
 			HasAxialDelta:       f.HasAxialDelta,
 			NormalBound:         f.NormalBound,

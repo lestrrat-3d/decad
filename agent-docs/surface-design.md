@@ -820,8 +820,21 @@ perimeter `P` and `n` vertices, the body box, and the volume and centroid
 replayed by every placement.
 `Body.Area` of a sheet of `Loft` pieces is the sum of the retained faces' own
 areas, with multiplicity; a merge widens their bounds and keeps their values
-(`loft-design.md` §8). This states areas only, not a box, a distance or the area
-of a union of surfaces. An all-planar `Stitch` meshes through
+(`loft-design.md` §8). This is not the area of a union of surfaces.
+
+**A face that chords a curve states how far it may lie from the true face.** A
+curved `Loft`, and a cap `Chamfer` of one, record on each such face the
+departure the body's own mesh states (`topo.Face.ChordAllow`, millimetres,
+rounded up; past `math.MaxFloat32` it is infinite and every reader refuses).
+Every point of the held face is within it of the true face and the reverse, and
+vertex bounds come on top. `Unstitch`, `Stitch` and `PatchEdges` copy it, one
+float step up under a placement. A piece's box keeps its vertex ends and adds it
+to `Bound`; a stitched or patched box holding such a face keeps its ends too and
+publishes its widest operand bound, so no allowance rounds away against a large
+coordinate. Both planar mesh routes add it to the face's bound. A sheet-to-solid
+check calls no crossing of such a sheet proven and widens the gap by it: the
+distance from the true sheet to the solid differs from the held one by at most
+that much. Faces of a twisted `Sweep` state none. An all-planar `Stitch` meshes through
 `stitchtess.Restate`, whose area allowance under full verification is the larger
 of the vertex allowance and the distance from the triangles' certified area to
 `Body.Area`'s interval, so it covers a cap's curve where the triangles chord it.

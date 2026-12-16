@@ -245,7 +245,11 @@ func Restate(ctx context.Context, b *topo.Body, sp stitchrecord.Payload, areaPro
 		for _, v := range tri {
 			delta = max(delta, sp.VertBound[v])
 		}
-		topobuild.SetFaceBound(mesh, mesh.Source[i], delta)
+		bound := delta
+		if f := mesh.Source[i]; f.ChordAllow != 0 {
+			bound = proofbound.AbsSumUpper(bound, float64(f.ChordAllow))
+		}
+		topobuild.SetFaceBound(mesh, mesh.Source[i], bound)
 		if delta > 0 {
 			a, bb, c := mesh.Vertices[tri[0]], mesh.Vertices[tri[1]], mesh.Vertices[tri[2]]
 			slack = proofbound.AbsSumUpper(slack, proofbound.PerturbedTriangleAreaAllow(a, bb, c, delta))

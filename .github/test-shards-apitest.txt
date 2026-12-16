@@ -3543,3 +3543,6 @@
 15	0.05	TestTrimSeesAnAxialRaiseBelowTheOriginSpacing
 15	0.05	TestPrismBooleanWithAnArcRecordsThePositionShortfall
 15	0.05	TestSteppedBoreOffTheExactMapIsNotAnalytic
+15	0.00	TestLoftPieceBoundsReachTheCurve
+15	0.00	TestLoftPieceDistanceReachesTheCurve
+15	0.00	TestLoftPieceReadingsOfAStraightSideStayExact

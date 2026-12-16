@@ -264,6 +264,22 @@ func DeltaWiden(lo, hi float64, exact bool, deltaA, deltaB float64) (float64, fl
 	return lo, hi, false
 }
 
+// chordAllow is the largest allowance a face of b states for the curve it chords.
+func chordAllow(budget *proofbound.WorkBudget, b *topo.Body) (float64, error) {
+	widest := 0.0
+	for _, lump := range b.Lumps {
+		for _, shell := range lump.Shells {
+			for _, face := range shell.Faces {
+				if err := budget.Step(); err != nil {
+					return 0, err
+				}
+				widest = max(widest, float64(face.ChordAllow))
+			}
+		}
+	}
+	return widest, nil
+}
+
 // newPairKernel builds one pair's working state over two carrier models. Its
 // scale is the largest coordinate magnitude of either body's bounds, at least
 // 1, and the tolerance and slack are 1e-9 of it.
@@ -622,8 +638,18 @@ func SheetSolid(ctx context.Context, sheet, solid *topo.Body, boxDisjoint bool, 
 	if err != nil {
 		return boundaryaudit.SheetSolidResult{}, err
 	}
+	// A sheet face that chords a curve lies within its allowance of the true face, so a crossing of the held faces
+	// proves none, and the gap widens by that allowance.
+	chord, err := chordAllow(budget, sheet)
+	if err != nil {
+		return boundaryaudit.SheetSolidResult{}, err
+	}
 	if sink.Overlap {
-		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidCrossing, Diam: diam}, nil
+		verdict := boundaryaudit.SheetSolidCrossing
+		if chord != 0 {
+			verdict = boundaryaudit.SheetSolidUndecided
+		}
+		return boundaryaudit.SheetSolidResult{Verdict: verdict, Diam: diam}, nil
 	}
 	if sink.Unsure {
 		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidUndecided, Diam: diam}, nil
@@ -632,7 +658,7 @@ func SheetSolid(ctx context.Context, sheet, solid *topo.Body, boxDisjoint bool, 
 	if !ok {
 		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidUndecided, Diam: diam}, nil
 	}
-	lo, hi, exact = DeltaWiden(lo, hi, exact, gs.widenDelta(), gb.widenDelta())
+	lo, hi, exact = DeltaWiden(lo, hi, exact, proofbound.AbsSumUpper(gs.widenDelta(), chord), gb.widenDelta())
 	if lo <= k.tol {
 		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidUndecided, Diam: diam}, nil
 	}
