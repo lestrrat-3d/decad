@@ -368,9 +368,13 @@ Table J) is built first. With a positive reach, `mergeNear` then clusters the ve
 The bounds that follow from a bounded class are the ones the shared-denotation weld already charges
 (`agent-docs/surface-design.md` Table J amendment J4′): every vertex bound, the volume and centroid through
 `massDelta`, and the box. A moved edge's length bound grows by the distances at its two ends. A moved face's area
-bound grows by `d·P + n·d²` for its perimeter `P` and `n` vertices. The volume is never `Exact`. A face that no merge
-touched keeps its own bounds. A stitch with no vertex within reach of another, and an `ExactOnly` stitch, are the
-exact stitch.
+bound grows by `d·P + n·d²` for its perimeter `P` and `n` vertices. `Verify`'s reference diameter is the largest
+distance between held corners less twice the widest corner bound (`stitchrecord.Payload.CornerBound`), rounded down. It
+is a lower bound on the true body's diameter. It is unavailable where that difference is not above zero or a value is
+not finite, and no relative tolerance is judged against it then. The corner bound takes the widest class bound times one
+plus the orthonormality defect of the placement's held basis, and adds the placement's rounding. The volume is never
+`Exact`. A face that no merge touched keeps its own bounds. A stitch with no vertex within reach of another, and an
+`ExactOnly` stitch, are the exact stitch.
 
 ### 5.4 Chamfer corner relief
 

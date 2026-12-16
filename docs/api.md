@@ -403,6 +403,11 @@ faceted result that meshes. A tool through the whole target takes the faceted pa
 contact with a `BooleanError` of code `BooleanUnsupportedContact`, as for a round tool tangent to a box's side, or
 build a faceted result, as for one tangent inside a cylinder's wall.
 
+A flat side of the tool can pass a round wall of the target by less than the facets of that wall resolve, and leave a
+sliver of the target too thin for them. Where a `Cut` takes the faceted path and moves no operand, it can return a
+`BooleanError` of code `BooleanUnsupportedContact`: it does so when it proves that its facets miss a point of the true
+boundary, at the tip of an extruded target's round wall. A result that comes back is no proof that no such sliver is missing.
+
 A tapered `decad.Extrude` (`ExtrudeCommand.Taper`) is an operand when every corner where a circular wall meets its
 neighbour is tangent. A line and an arc, or two arcs, that meet tangent up to rounding, turning by an angle whose sine
 is at most 2⁻³², count as tangent, and the sliver between them is charged into the result's volume bound. A larger

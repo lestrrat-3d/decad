@@ -243,8 +243,9 @@ func brepGatePoints(budget *proofbound.WorkBudget, body *topo.Body, bp breprecor
 
 // BodyGatePoints lists non-faceted points the body proves lie on it for the pair
 // diameter. Root handles the faceted vertex table first. Each payload reads
-// the points its own gate diameter arm reads: a loft, mitred
-// sweep or stitched body's held vertex table with its published delta, a
+// the points its own gate diameter arm reads: a loft or mitred
+// sweep body's held vertex table with its published delta, a stitched
+// body's with its corner bound, a
 // coil's held station table with its largest station rounding, an
 // chain Extrude body's vertices and stations, a brep's vertices and face
 // stations, a draft body's stations on both caps, a cap-loop chamfer's side
@@ -273,7 +274,7 @@ func BodyGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body *to
 		points, round := pl.Witnesses()
 		return diameter.GatePoints{Points: points, Allow: round}, true, nil
 	case stitchrecord.Payload:
-		return diameter.GatePoints{Points: pl.Verts, Allow: pl.Delta}, true, nil
+		return diameter.GatePoints{Points: pl.Verts, Allow: pl.CornerBound}, true, nil
 	case chainrecord.Payload:
 		return chainGatePoints(ctx, budget, body, pl)
 	case breprecord.Payload:
