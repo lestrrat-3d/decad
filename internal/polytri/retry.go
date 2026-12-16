@@ -13,8 +13,8 @@ import (
 // The limits of the second cutting, and how often it looks at the context. A
 // unit of work is an ear tip looked at or a place of the ring read for it.
 const (
-	maxRetryRing = 1 << 14 // places of the joined ring
-	maxRetryWork = 1 << 30 // units
+	maxRetryRing = 1 << 12 // places of the joined ring
+	maxRetryWork = 1 << 27 // units
 	retryPoll    = 1 << 12 // units between two Err calls
 )
 
@@ -73,7 +73,10 @@ func wellFormed(ctx context.Context, outer []Point, holes [][]Point) (bool, erro
 }
 
 // meter counts the units of a cutting against its limit and polls the context
-// before the first unit and before the unit after every retryPoll of them.
+// before the first unit and before the unit after every retryPoll of them. It
+// polls only when a further unit is asked for, so a cutting or a pass that ends
+// on such a unit makes no poll there. Where the limit falls on that unit too and
+// more work is asked for, it polls once and then stops.
 type meter struct {
 	poll        func() error
 	used, limit uint64

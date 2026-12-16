@@ -277,12 +277,17 @@ product in `Products` order, wrapped with its name. When only the sum fails, it 
   points. The ring point charge bounds n by the remaining triangle budget plus two, so `WithMaxMeshTriangles` bounds
   the cost, but at the default 5,000,000 one crafted face can still take hours. No cancellation happens inside this
   first cutting of a face.
-- The second cutting of a refused face (STEP import I6) takes a joined ring of at most 2^14 places, and at most the
-  lesser of twice the first cutting's work and 2^30 units, a unit being an ear tip looked at or a ring place read for
-  it. Its check of the rings has no work limit of its own; only the ring limit bounds it.
+- The second cutting of a refused face (STEP import I6) takes a joined ring of at most 2^12 places, and at most the
+  lesser of twice the first cutting's work and 2^27 units, a unit being an ear tip looked at or a ring place read for
+  it. Its check of the rings has no work limit of its own; only the ring limit bounds it. A longer ring keeps its
+  refusal. On one processor of an amd64 machine the dearest face built took 45 ns a unit and 1.07 s to check 4096
+  places, so the check and the limit together come to about 7.1 s; that is a rate times a limit, not a proven bound.
+  The longest measured stretch between two context checks of a second cutting was 17.2 ms, and the peak memory of the
+  measuring process at 4096 places was 15.8 MiB.
 - Cancellation: the context is checked after reading, after parsing, before each product and at the end. A second
-  cutting also checks it at its start, in the check of the rings and every 4096 units, and returns the context's error
-  unwrapped and without a product name, so a canceled context replaces the malformed error such a face would give.
+  cutting also checks it at its start, in the check of the rings and, while more work remains, after every 4096 units.
+  A cancel one of these checks sees returns the context's error unwrapped and without a product name, in place of the
+  malformed error such a face would give. A cancel none of them sees is left to the reader's next check.
 
 ### 6. Not covered
 
