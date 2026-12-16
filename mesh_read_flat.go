@@ -39,7 +39,7 @@ func newReadMeshBody(ctx context.Context, vertices []r3.Vec, triangles [][3]int)
 	case canceled(err):
 		return nil, err
 	case err != nil:
-		return body, nil
+		return body, nil //nolint:nilerr // a split mesh that NewMeshBody refuses leaves the reading as it is
 	}
 	if report := other.Report(); !report.Closed || report.Inverted {
 		return body, nil
