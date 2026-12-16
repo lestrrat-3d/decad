@@ -366,7 +366,9 @@ func onSegment2(x, u, w Point2) bool {
 
 // segmentsMeet reports whether the closed segments pq and uw share a point.
 func segmentsMeet(p, q, u, w Point2) bool {
-	if segmentsApart(p, q, u, w) {
+	// The tests below answer true for a segment with equal ends wherever it
+	// lies, so only two proper segments may stop at their ranges.
+	if segmentsApart(p, q, u, w) && !equal2(p, q) && !equal2(u, w) {
 		return false
 	}
 	d1 := cross2(sub2(q, p), sub2(u, p)).Sign()
