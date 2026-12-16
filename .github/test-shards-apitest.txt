@@ -3475,3 +3475,12 @@
 15	0.01	TestVerifyTouchingAndDisjointPairsEmitNoInterference
 15	0.00	TestVertexAxisAlignedUnplacedBoundStaysZero
 15	0.01	TestWebPathOfOneLineIsARib
+15	0.01	TestMeshReadersIgnoreAFalseSize
+15	0.01	TestMeshReadersShortReads
+15	0.01	TestMeshReadersReadErrors
+15	0.01	TestMeshReadersFileThatChanges
+15	0.01	TestMeshReadersFileAtAnOffset
+15	0.01	TestMeshReadersLimits
+15	0.01	TestMeshReadersCancellation
+15	0.01	TestMeshReadersFalseSizeAllocation
+15	0.01	TestMeshReadersFalseZipSizeAllocation

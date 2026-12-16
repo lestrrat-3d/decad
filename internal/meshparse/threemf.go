@@ -77,7 +77,7 @@ func ThreeMF(ctx context.Context, r io.Reader, l Limits) (Mesh, error) {
 	if err != nil {
 		return Mesh{}, fmt.Errorf("3MF: %w: not a zip package: %s", ErrMalformed, err)
 	}
-	model, modelXML, err := readModelPart(zr, l)
+	model, modelXML, err := readModelPart(zr, l, len(data))
 	if err != nil {
 		return Mesh{}, err
 	}
@@ -194,15 +194,15 @@ func lowerASCII(c byte) byte {
 
 // readModelPart opens the package's model part: the target of the 3D model
 // relationship in _rels/.rels, or 3D/3dmodel.model when there is none. It
-// returns that part and its bytes.
-func readModelPart(zr *zip.Reader, l Limits) (modelPart, []byte, error) {
+// returns that part and its bytes; pkg is the package's size in bytes.
+func readModelPart(zr *zip.Reader, l Limits, pkg int) (modelPart, []byte, error) {
 	files := map[string]*zip.File{}
 	for _, f := range zr.File {
 		files[strings.TrimPrefix(f.Name, "/")] = f
 	}
 	name := "3D/3dmodel.model"
 	if rels, ok := files["_rels/.rels"]; ok {
-		raw, err := readPart(rels, l)
+		raw, err := readPart(rels, l, pkg)
 		if err != nil {
 			return modelPart{}, nil, err
 		}
@@ -225,18 +225,18 @@ func readModelPart(zr *zip.Reader, l Limits) (modelPart, []byte, error) {
 	if !ok {
 		return modelPart{}, nil, fmt.Errorf("3MF: %w: the package has no model part %q", ErrMalformed, name)
 	}
-	data, err := readPart(part, l)
+	data, err := readPart(part, l, pkg)
 	return modelPart{name: name, entries: files}, data, err
 }
 
 // readPart reads one zip entry, refusing a part that expands past the byte limit.
-func readPart(f *zip.File, l Limits) ([]byte, error) {
+func readPart(f *zip.File, l Limits, pkg int) ([]byte, error) {
 	rc, err := f.Open()
 	if err != nil {
 		return nil, fmt.Errorf("3MF: %w: %s: %s", ErrMalformed, f.Name, err)
 	}
 	defer func() { _ = rc.Close() }()
-	data, err := io.ReadAll(io.LimitReader(rc, l.Bytes+1))
+	data, err := readSized(io.LimitReader(rc, l.Bytes+1), min(entrySize(f, pkg), l.Bytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("3MF: %w: %s: %s", ErrMalformed, f.Name, err)
 	}
