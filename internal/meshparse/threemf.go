@@ -32,6 +32,9 @@ type threeMFObject struct {
 	triangles  [][3]int
 	components []threeMFComponent
 	hasMesh    bool
+	// refused counts the elements readPlainRun failed to take since the last one
+	// it took.
+	refused int
 }
 
 type threeMFComponent struct {
@@ -190,7 +193,8 @@ func readPart(f *zip.File, l Limits) ([]byte, error) {
 
 // parseModel reads the model part's unit scale, objects and build items.
 func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string]*threeMFObject, []threeMFItem, error) {
-	dec := xml.NewDecoder(bytes.NewReader(data))
+	source := &plainReader{data: data}
+	dec := xml.NewDecoder(source)
 	scale := 1.0
 	objects := map[string]*threeMFObject{}
 	var items []threeMFItem
@@ -211,18 +215,31 @@ func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string
 		}
 		return f, nil
 	}
-	for step := 0; ; step++ {
-		if step%4096 == 0 {
+	// tick polls ctx before every pollEvery-th token. readPlainRun counts its
+	// tokens in step and stops short of the next poll.
+	step := 0
+	tick := func() error {
+		if step%pollEvery == 0 {
 			if err := ctx.Err(); err != nil {
-				return 0, nil, nil, err
+				return err
 			}
+		}
+		step++
+		return nil
+	}
+	malformed := func(err error) error {
+		return fmt.Errorf("3MF: %w: the model is not well-formed XML: %s", ErrMalformed, err)
+	}
+	for {
+		if err := tick(); err != nil {
+			return 0, nil, nil, err
 		}
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return 0, nil, nil, fmt.Errorf("3MF: %w: the model is not well-formed XML: %s", ErrMalformed, err)
+			return 0, nil, nil, malformed(err)
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
@@ -297,6 +314,19 @@ func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string
 				current = nil
 			case "mesh":
 				inMesh = false
+			case "vertex", "triangle":
+				if current == nil || !inMesh || current.refused >= maxRefused || dec.InputOffset() != source.served {
+					break
+				}
+				readPlainRun(source, current, &triangleCount, l, &step)
+				// The line breaks of the run reach the decoder as one token of
+				// their own when a '<' or the end follows, which is not counted;
+				// otherwise they join the text that follows.
+				if source.newlines > 0 && (source.pos >= len(data) || data[source.pos] == '<') {
+					if _, err := dec.Token(); err != nil {
+						return 0, nil, nil, malformed(err)
+					}
+				}
 			}
 		}
 	}
