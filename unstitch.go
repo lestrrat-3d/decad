@@ -24,10 +24,10 @@ import (
 // reusing b's own topology, so the retired b stays
 // readable and unmodified for any caller still holding it.
 //
-// A straight-edged cap of an extruded prism comes out with its outer loop
+// A flat face of an extruded prism comes out with its outer loop
 // counter-clockwise seen from outside and its holes clockwise, whichever way
-// b's loop ran, where the prism's record proves every loop of the cap. Every
-// other face keeps b's direction.
+// b's loop ran, where the prism's record proves its whole section to be
+// polygons. Every other face keeps b's direction.
 //
 // It admits an analytic body, solid or sheet — the asymmetry with [Stitch],
 // which takes sheets only (Table R row R17), is deliberate: Unstitch is how
@@ -86,9 +86,14 @@ func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
 	}
 
 	faces := b.Faces()
-	var section *prismPayload
+	// A prism's section is proven once, and each face is read against it.
+	var walk *stitchrecord.SectionWalk
 	if pp, ok := bodyNode(b).ReadPayload().(prismPayload); ok {
-		section = &pp
+		proven, err := stitchrecord.ProveSectionWalk(ctx, &pp)
+		if err != nil {
+			return nil, err
+		}
+		walk = proven
 	}
 	base := d.producerAt(ctx)
 	results := make([]*Body, len(faces))
@@ -97,7 +102,11 @@ func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
 			return nil, err
 		}
 		assertUnstitchFaceOwners(faceNode(f), r3.Identity())
-		body, err := bodyResult(stitchrecord.BuildUnstitchFace(ctx, envOf(documentNode(d), base+producerID(i)), faceNode(f), bodyNode(b).Bounds, r3.Identity(), section))
+		against, err := walk.Against(ctx, faceNode(f))
+		if err != nil {
+			return nil, err
+		}
+		body, err := bodyResult(stitchrecord.BuildUnstitchFace(ctx, envOf(documentNode(d), base+producerID(i)), faceNode(f), bodyNode(b).Bounds, r3.Identity(), against))
 		if err != nil {
 			return nil, err
 		}

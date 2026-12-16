@@ -1506,32 +1506,35 @@ answer.
 `b.Faces()` order, retiring `b`. Each result carries that face's own surface,
 loops and readings; every edge of every result is free.
 
-**A straight-edged cap of a prism runs its loops with its outward normal in
-the result, where the prism's record proves every loop.** An outer loop runs
-counter-clockwise seen from outside and a hole clockwise. A start cap's source
-loop runs the other way. The proof reads the record, never held areas
-(`internal/stitchrecord/unstitch_walk.go`): the payload is a prism with no
-section displacement, no carrier record and two denoted levels; the face holds
-the build's cap token; every recorded loop is whole `LineSeg`s closed exactly;
-the face's loop visits the placed corners of its recorded loop in order, so it
-is simple because the record's loop is. The loop's sense is the sign of the
-recorded loop's exact area, turned over on the start cap and again under a
-reflection, and the face's held normal must lie in the open half space of the
-true outward normal. One loop that fails keeps every loop of the face.
+**A flat face of a polygon prism runs its loops with its outward normal in
+the result.** An outer loop runs counter-clockwise seen from outside and a
+hole clockwise. In the source, a start cap runs the other way, and so do the
+walls and the end cap of a reflected prism, since the build does not turn its
+walks over under a reflection. The proof reads the record, never held areas
+(`internal/stitchrecord/unstitch_walk.go`). The payload is a prism with no
+section displacement, no carrier record and two denoted levels. Every recorded
+loop is whole `LineSeg`s closed exactly, none continuing the one before it in a
+straight line, the outer loop of positive exact area and each hole of negative.
+A face then qualifies where it holds the build's token and its loops visit the
+placed corners of its recorded loop, or for a wall of its recorded segment, in
+order, and its held normal lies in the open half space of the true outward
+normal. A cap with one loop that fails keeps every loop.
 
-The pass counts a face's uses before it reads any, leaves a face of more than
-2^20 as it is, and asks the context when it begins, every 256 uses while it
-reads or turns, and when it ends. It runs after the copy's own checks, so their
-errors come first; a later face's error can lose to a cancellation here. A
-replay under a placement proves the walk again from the same record, unmetered
-like the copy itself. A turned copy lists its edges and vertices in another
+`Unstitch` proves the section once per call, reading each segment a fixed
+number of times, and each face then reads its own uses only, so the work is
+linear in the section. A section of more than 2^20 segments proves nothing. The
+call asks the context when the proof begins and ends, every 256 segments or
+uses, and after each face it decides; the proof can so report a cancellation
+before the first copy's own checks run. Each sheet's payload carries the loops
+it turned, and a replay under a placement runs them back without a proof,
+reading those uses once. A turned copy lists its edges and vertices in another
 order, and its mesh and STEP bytes can differ from the source face's.
 
-Every other face keeps its source's walk: a wall, which the prism build already
-runs with its normal, and every face of a body that is not such a prism (a
-Boolean result of another kind, a shell, a pocket or boss, a chamfer, a
-draft). Where such a source holds two faces that use a shared edge in the same
-sense, `Stitch` of its `Unstitch` pieces refuses with R48.
+Every other face keeps its source's walk: every face of a prism whose section
+holds a curve, and of every body that is not such a prism (a Boolean result of
+another kind, a shell, a pocket or boss, a chamfer, a draft). Where such a
+source holds two faces that use a shared edge in the same sense, `Stitch` of
+its `Unstitch` pieces refuses with R48.
 
 It admits an analytic body, solid or sheet — the asymmetry with `Stitch`, which
 takes sheets only (R17), is deliberate: `Unstitch` is how a caller gets sheets
