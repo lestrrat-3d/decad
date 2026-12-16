@@ -256,6 +256,7 @@ func gatherNearContactsLog(ctx context.Context, bmA *BoolMesh, fis []int, bmB *B
 	contacts.Run = run
 	contacts.Limit = limit
 	contacts.NoMemoLookup = noLookup
+	var hitAxis separatingAxis // for the memo hits measured below
 	contacts.ConsumeResult = func(pair ContactPair, r ContactBatchResult) error {
 		i, j := pair.I, pair.J
 		c := r.Contact
@@ -265,7 +266,7 @@ func gatherNearContactsLog(ctx context.Context, bmA *BoolMesh, fis []int, bmB *B
 		if c.Kind == ContactNone {
 			far := r.Far
 			if !r.Measured { // a memo hit: no worker measured it
-				far = TriTriDistanceExceeds(TriCorners(bmA, i), TriCorners(bmB, j), slack)
+				far = triTriDistanceExceedsFrom(TriCorners(bmA, i), TriCorners(bmB, j), slack, &hitAxis)
 			}
 			if log != nil {
 				log.append(gatheredPair{I: i, J: j, Kind: c.Kind, Far: far, Span: -1})

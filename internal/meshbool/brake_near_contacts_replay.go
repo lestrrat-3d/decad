@@ -69,6 +69,7 @@ func gatherNearContactsSharedReplay(ctx context.Context, bmA *BoolMesh, fis []in
 	}
 	contacts.Run = run
 	contacts.Limit = limit
+	var hitAxis separatingAxis // for the memo hits measured below
 	contacts.ConsumeResult = func(pair ContactPair, r ContactBatchResult) error {
 		i, j := pair.I, pair.J
 		c := r.Contact
@@ -78,7 +79,7 @@ func gatherNearContactsSharedReplay(ctx context.Context, bmA *BoolMesh, fis []in
 		if c.Kind == ContactNone {
 			far := r.Far
 			if !r.Measured { // a memo hit: no worker measured it
-				far = TriTriDistanceExceeds(TriCorners(bmA, i), TriCorners(bmB, j), slack)
+				far = triTriDistanceExceedsFrom(TriCorners(bmA, i), TriCorners(bmB, j), slack, &hitAxis)
 			}
 			if far {
 				return nil
