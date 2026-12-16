@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"strconv"
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/r3"
@@ -116,6 +117,7 @@ func writeThreeMFPart(zw *zip.Writer, name, content string) error {
 
 func writeThreeMFModel(ctx context.Context, w io.Writer, objects []threeMFObject) error {
 	sw := stickyWriter{w: w}
+	line := make([]byte, 0, 128)
 	sw.printf("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
 	sw.printf("<model unit=\"millimeter\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n")
 	sw.printf("<resources>")
@@ -137,7 +139,10 @@ func writeThreeMFModel(ctx context.Context, w io.Writer, objects []threeMFObject
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			sw.printf("<vertex x=\"%s\" y=\"%s\" z=\"%s\"/>\n", fmtCoord(v.X), fmtCoord(v.Y), fmtCoord(v.Z))
+			line = appendCoord(append(line[:0], `<vertex x="`...), v.X)
+			line = appendCoord(append(line, `" y="`...), v.Y)
+			line = appendCoord(append(line, `" z="`...), v.Z)
+			sw.write(append(line, "\"/>\n"...))
 			if sw.err != nil {
 				return fmt.Errorf("export: 3MF model part: %w", sw.err)
 			}
@@ -147,7 +152,10 @@ func writeThreeMFModel(ctx context.Context, w io.Writer, objects []threeMFObject
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			sw.printf("<triangle v1=\"%d\" v2=\"%d\" v3=\"%d\"/>\n", tri[0], tri[1], tri[2])
+			line = strconv.AppendInt(append(line[:0], `<triangle v1="`...), int64(tri[0]), 10)
+			line = strconv.AppendInt(append(line, `" v2="`...), int64(tri[1]), 10)
+			line = strconv.AppendInt(append(line, `" v3="`...), int64(tri[2]), 10)
+			sw.write(append(line, "\"/>\n"...))
 			if sw.err != nil {
 				return fmt.Errorf("export: 3MF model part: %w", sw.err)
 			}

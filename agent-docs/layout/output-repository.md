@@ -22,7 +22,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `mesh_section.go` | Public `MeshSection` and `MeshBody.Section`: gates on the private triangles and report, then `meshslice.SliceExact` cuts and the readings are published. See section-outline design §7. |
 | `solid_from_mesh.go` | `SolidFromMeshCommand` over `solidFromMesh`, and the unregistered `solidFromMeshBody`: gates, the exact crossing audit and mesh audit, plane groups by `internal/meshplane/` tagged when square to an axis, then `facetedrecord.BuildWithProof` and one commit. See mesh-solid design. |
 | `internal/meshplane/` | Exact dyadic plane groups of a mesh's triangles and each group's exact area centroid. See mesh-solid design M4, §7. |
-| `mesh_import.go` | Public `ReadSTL`, `ReadOBJ`, `ReadThreeMF`, `ReadSTEP`, their options and `ErrMalformedMesh`, `ErrMeshTooLarge`: limits, then `internal/meshparse/` parses and `NewMeshBody` reads the result. See mesh-import design. |
+| `mesh_import.go` | Public `ReadSTL`, `ReadOBJ`, `ReadThreeMF`, `ReadSTEP`, their options and `ErrMalformedMesh`, `ErrMeshTooLarge`: limits, then `internal/meshparse/` parses and `newOwnedMeshBody` reads the result. See mesh-import design. |
 | `mesh_read_flat.go` | The STEP and IGES readers' split beside flat triangles: a thin root adapter over `internal/meshrepair/`, in root because it builds the mesh body. See format-io design, STEP import I21. |
 | `step_assembly.go` | Public `ReadSTEPAssembly`, `STEPAssembly`, `STEPProduct` and `STEPOccurrence`: a thin adapter over `internal/stepasm/` and `stepbrep.ReadItems`. See format-io design, STEP assembly import. |
 | `mesh_repair.go` | Public `RepairMesh`, its options and `MeshRepairReport`: option gates, then `internal/meshrepair/` mends and `NewMeshBody` reads the result. See mesh-import design §7. |
@@ -39,8 +39,9 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/meshreduce/` | Vertex-clustering reduction of an indexed triangle mesh. See mesh-import design §9. |
 | `internal/meshrepair/` | Weld, degenerate-triangle drop, the split beside flat triangles, shell orientation and boundary-loop fill of an indexed triangle mesh. See mesh-import design §7. |
 | `internal/meshparse/` | STL, OBJ and 3MF parsing into welded vertices and triangles, with size limits. See mesh-import design. |
-| `internal/meshbody/` | Exact edge classification, shell count and shell representatives, signed volume and area interval of an imported mesh. See mesh-import design. |
+| `internal/meshbody/` | Exact edge classification, shell count and shell representatives, signed volume and area interval of an imported mesh, and the slices a read mesh keeps. See mesh-import design. |
 | `export/` | STL, OBJ, 3MF, glTF, PNG, DXF and AP214 writers, and mesh writers for a `MeshBody`. See `agent-docs/step-export-design.md`, `agent-docs/format-io-design.md`, `agent-docs/format-io-design.md`, `agent-docs/png-export-design.md`, `agent-docs/dxf-export-design.md`. |
+| `export/block_writer.go` | Gathers the STL, OBJ and glTF writers' output into 32 KiB blocks and keeps the caller writer's first error. See format-io design, STL and OBJ export. |
 | `internal/meshslice/` | Cuts a triangle mesh into closed outlines, computes exact cut readings and rational frame cuts, and groups loops into regions. See section-outline design §7, §8. |
 | `internal/outlineclear/` | Least distance between the material regions of two sets of closed plane polylines: bounding-box trees, crossing and containment tests. See section-outline design §5. |
 | `internal/drawing/` | Feature-edge projection of a mesh with depth-buffer hidden-line runs, and the even-odd hatch of a section, for `export.DXF` and `export.DXFSection`; plain millimetre data. See dxf-export design. |

@@ -15,6 +15,13 @@ import (
 // The mesh defaults to decad.VerifyNone; pass decad.WithVerification to demand
 // stronger proofs. A sheet produces an open STL file even though STL uses the
 // words "solid" and "endsolid". ctx, w, and body must not be nil.
+//
+// The file reaches w in blocks of 32 KiB and one shorter last one. The first
+// error of w is returned wrapped, and w is not called after it; a write that
+// takes fewer bytes without an error is [io.ErrShortWrite]. Once the export
+// sees ctx canceled it returns ctx.Err() and calls w no more, so w then holds
+// only the whole blocks already sent. A cancellation after the last check is not
+// seen. A mesh with no normal for some triangle leaves w untouched.
 func STL(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value, opts ...decad.TessellateOption) error {
 	if ctx == nil {
 		return fmt.Errorf("export: STL: %w: nil context", decad.ErrDegenerate)
@@ -42,10 +49,10 @@ func writeSTL(ctx context.Context, w io.Writer, mesh meshSource) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	sw := stickyWriter{w: w}
+	out := newBlockWriter(w)
 	line := make([]byte, 0, 128)
 	line = append(line, "solid decad\n"...)
-	sw.write(line)
+	_, _ = out.Write(line)
 	normals, err := triangleNormals(vertices, triangles)
 	if err != nil {
 		return fmt.Errorf("export: STL: %w", err)
@@ -62,9 +69,9 @@ func writeSTL(ctx context.Context, w io.Writer, mesh meshSource) error {
 		line = append(line, ' ')
 		line = appendCoord(line, normal.Z)
 		line = append(line, '\n')
-		sw.write(line)
+		_, _ = out.Write(line)
 		line = append(line[:0], "    outer loop\n"...)
-		sw.write(line)
+		_, _ = out.Write(line)
 		for _, index := range tri {
 			v := vertices[index]
 			line = append(line[:0], "      vertex "...)
@@ -74,17 +81,17 @@ func writeSTL(ctx context.Context, w io.Writer, mesh meshSource) error {
 			line = append(line, ' ')
 			line = appendCoord(line, v.Z)
 			line = append(line, '\n')
-			sw.write(line)
+			_, _ = out.Write(line)
 		}
 		line = append(line[:0], "    endloop\n"...)
-		sw.write(line)
+		_, _ = out.Write(line)
 		line = append(line[:0], "  endfacet\n"...)
-		sw.write(line)
+		_, _ = out.Write(line)
 	}
 	line = append(line[:0], "endsolid decad\n"...)
-	sw.write(line)
-	if sw.err != nil {
-		return fmt.Errorf("export: STL write failed: %w", sw.err)
+	_, _ = out.Write(line)
+	if err := out.Flush(); err != nil {
+		return fmt.Errorf("export: STL write failed: %w", err)
 	}
 	return nil
 }
@@ -93,6 +100,9 @@ func writeSTL(ctx context.Context, w io.Writer, mesh meshSource) error {
 // tolerance. The mesh defaults to decad.VerifyNone; pass
 // decad.WithVerification to demand stronger proofs. ctx, w, and body must not
 // be nil.
+//
+// The file reaches w as [STL] sends it: in blocks, with the same errors and the
+// same cancellation.
 func OBJ(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value, opts ...decad.TessellateOption) error {
 	if ctx == nil {
 		return fmt.Errorf("export: OBJ: %w: nil context", decad.ErrDegenerate)
@@ -112,7 +122,7 @@ func writeOBJ(ctx context.Context, w io.Writer, mesh meshSource) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	sw := stickyWriter{w: w}
+	out := newBlockWriter(w)
 	line := make([]byte, 0, 128)
 	for _, v := range mesh.Vertices() {
 		if err := ctx.Err(); err != nil {
@@ -125,7 +135,7 @@ func writeOBJ(ctx context.Context, w io.Writer, mesh meshSource) error {
 		line = append(line, ' ')
 		line = appendCoord(line, v.Z)
 		line = append(line, '\n')
-		sw.write(line)
+		_, _ = out.Write(line)
 	}
 	for _, tri := range mesh.Triangles() {
 		if err := ctx.Err(); err != nil {
@@ -138,10 +148,10 @@ func writeOBJ(ctx context.Context, w io.Writer, mesh meshSource) error {
 		line = append(line, ' ')
 		line = strconv.AppendInt(line, int64(tri[2]+1), 10)
 		line = append(line, '\n')
-		sw.write(line)
+		_, _ = out.Write(line)
 	}
-	if sw.err != nil {
-		return fmt.Errorf("export: OBJ write failed: %w", sw.err)
+	if err := out.Flush(); err != nil {
+		return fmt.Errorf("export: OBJ write failed: %w", err)
 	}
 	return nil
 }
@@ -180,11 +190,4 @@ func appendCoord(dst []byte, x float64) []byte {
 		x = 0
 	}
 	return strconv.AppendFloat(dst, x, 'g', -1, 64)
-}
-
-func fmtCoord(x float64) string {
-	if x == 0 {
-		x = 0
-	}
-	return strconv.FormatFloat(x, 'g', -1, 64)
 }

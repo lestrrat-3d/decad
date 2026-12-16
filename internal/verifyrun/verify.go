@@ -103,7 +103,9 @@ func Run(ctx context.Context, h Hooks, bodies []*topo.Body, cfg verifyConfig) (*
 	if err != nil {
 		return nil, err
 	}
-	var geomCache *pairkernel.Cache
+	// Each body's carrier model is kept for the call. Without clearances a
+	// pair still polls and counts the steps of a build for a kept model.
+	geomCache := pairkernel.NewModelCache()
 	if cfg.Clearances {
 		geomCache = &pairkernel.Cache{}
 	}

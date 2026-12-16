@@ -41,6 +41,7 @@ func (s *Set) Check(ctx context.Context, opts ...CheckOption) (*JointReport, err
 		}
 	}
 	fc := newFaceCache(true)
+	fc.contact = true
 	faces := map[string]*bodyFaces{}
 	rep := &JointReport{Request: CheckRequest{
 		FitTolerance: units.Millimeters(c.fitTol), ContactTolerance: units.Millimeters(c.contactTol),

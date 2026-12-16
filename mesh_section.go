@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbody"
@@ -69,10 +70,7 @@ func (m *MeshBody) Section(ctx context.Context, plane r3.Frame) (MeshSection, er
 	case err != nil:
 		return MeshSection{}, err
 	}
-	scale := meshslice.MaxAbs(cut.Outlines)
-	for _, v := range m.vertices {
-		scale = max(scale, v.X, v.Y, v.Z, -v.X, -v.Y, -v.Z)
-	}
+	scale := max(meshslice.MaxAbs(cut.Outlines), meshslice.VertexMaxAbs(m.vertices))
 	o := plane.Origin()
 	scale = max(scale, o.X, o.Y, o.Z, -o.X, -o.Y, -o.Z)
 	// The mesh bound is zero, so only the rounding of each point remains. The
@@ -80,6 +78,7 @@ func (m *MeshBody) Section(ctx context.Context, plane r3.Frame) (MeshSection, er
 	// allowance at their scale.
 	out := MeshSection{Outline: SectionOutline{Plane: plane,
 		OffSurface: units.Millimeters(max(sectionRoundingUp(0, scale), math.SmallestNonzeroFloat64))}}
+	out.Outline.Loops = slices.Grow(out.Outline.Loops, len(cut.Outlines))
 	for _, outline := range cut.Outlines {
 		out.Outline.Loops = append(out.Outline.Loops, outline.Points)
 	}

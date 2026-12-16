@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/lestrrat-3d/decad"
@@ -205,11 +206,11 @@ func GCodePerimeters(ctx context.Context, w io.Writer, body *decad.Body, tol uni
 	printed := false // an extruding move has been written, so a travel after it retracts
 	travel := func(x, y, z float64) {
 		if retract > 0 && printed {
-			fmt.Fprintf(&out, "G1 E%.5f F%.1f\n", extruded-retract, feed*60)
+			writeFilament(&out, extruded-retract, feed*60)
 		}
-		fmt.Fprintf(&out, "G0 X%.4f Y%.4f Z%.4f\n", x, y, z)
+		writeTravel(&out, x, y, z)
 		if retract > 0 && printed {
-			fmt.Fprintf(&out, "G1 E%.5f F%.1f\n", extruded, feed*60)
+			writeFilament(&out, extruded, feed*60)
 		}
 	}
 	for i := range layers {
@@ -243,7 +244,7 @@ func GCodePerimeters(ctx context.Context, w io.Writer, body *decad.Body, tol uni
 				for k := 1; k <= len(loop); k++ {
 					from, to := loop[k-1], loop[k%len(loop)]
 					extruded += to.Sub(from).Len() * perMillimetre
-					fmt.Fprintf(&out, "G1 X%.4f Y%.4f E%.5f F%.1f\n", to.X, to.Y, extruded, feed*60)
+					writeExtrude(&out, to.X, to.Y, extruded, feed*60)
 					printed = true
 				}
 			}
@@ -266,7 +267,7 @@ func GCodePerimeters(ctx context.Context, w io.Writer, body *decad.Body, tol uni
 		for _, seg := range rectilinearInfill(outline.Loops, i%2 == 0, gap, line) {
 			travel(seg.a.X, seg.a.Y, top)
 			extruded += seg.b.Sub(seg.a).Len() * perMillimetre
-			fmt.Fprintf(&out, "G1 X%.4f Y%.4f E%.5f F%.1f\n", seg.b.X, seg.b.Y, extruded, feed*60)
+			writeExtrude(&out, seg.b.X, seg.b.Y, extruded, feed*60)
 			printed = true
 		}
 	}
@@ -288,6 +289,40 @@ func GCodePerimeters(ctx context.Context, w io.Writer, body *decad.Body, tol uni
 		return fmt.Errorf("export: G-code write failed: %w", io.ErrShortWrite)
 	}
 	return nil
+}
+
+// The moves are most of a file's lines, so each is built in the buffer's free space: a number passed to fmt is
+// an allocation each. The bytes are those of the verbs %.4f, %.5f and %.1f.
+
+// writeExtrude writes an extruding move to (x, y), with the absolute extrusion e, at feed rate f.
+func writeExtrude(out *bytes.Buffer, x, y, e, f float64) {
+	line := appendWord(out.AvailableBuffer(), "G1 X", x, 4)
+	line = appendWord(line, " Y", y, 4)
+	line = appendWord(line, " E", e, 5)
+	writeLine(out, appendWord(line, " F", f, 1))
+}
+
+// writeTravel writes a travel move to (x, y, z).
+func writeTravel(out *bytes.Buffer, x, y, z float64) {
+	line := appendWord(out.AvailableBuffer(), "G0 X", x, 4)
+	line = appendWord(line, " Y", y, 4)
+	writeLine(out, appendWord(line, " Z", z, 4))
+}
+
+// writeFilament writes a move of the filament alone, to the absolute extrusion e at feed rate f.
+func writeFilament(out *bytes.Buffer, e, f float64) {
+	line := appendWord(out.AvailableBuffer(), "G1 E", e, 5)
+	writeLine(out, appendWord(line, " F", f, 1))
+}
+
+// appendWord appends one word of a move: its letter and the number with places decimals.
+func appendWord(line []byte, letter string, v float64, places int) []byte {
+	return strconv.AppendFloat(append(line, letter...), v, 'f', places, 64)
+}
+
+// writeLine ends a line built by appendWord and writes it.
+func writeLine(out *bytes.Buffer, line []byte) {
+	out.Write(append(line, '\n'))
 }
 
 // celsius is a temperature in degrees Celsius, zero for the unset value. A temperature of another kind is

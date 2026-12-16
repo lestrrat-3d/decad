@@ -1282,8 +1282,8 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   `internal/meshbool/cut_vertex_index.go` owns both tables.
 - **Hash edges with a random number, except where slots are charged.**
   `internal/edgetable` maps a directed edge to an `int` for operand
-  preparation, stitching, planar simplification, the faceted topology builder
-  and STEP export. Each table draws one odd number when it is made. Its hash
+  preparation, stitching, planar simplification, the faceted topology builder,
+  the cuts of `internal/meshslice` and STEP export. Each table draws one odd number when it is made. Its hash
   multiplies the packed edge by that number, folds the high half into the low
   half and multiplies by a fixed odd constant. The random number makes the
   vertex numbers of a fixed file unlikely to hit the slow case in a given run.
