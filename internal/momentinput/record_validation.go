@@ -54,24 +54,30 @@ func (p FieldPreflight) PlanAt(loopIndex, segmentIndex int) Plan {
 	return p.Plans[[2]int{loopIndex, segmentIndex}]
 }
 
+// matchesSketch reports whether sketch, given only the record's own curves,
+// finds a region that records as record does and whose snapshot occurs exactly
+// once in the scene's list. It stops at the first such region. The scene is
+// private and does not change, so one arrangement serves the list and every
+// lookup in it. Each valid region is charged one arrangement before it is
+// compared.
 func (p FieldPreflight) matchesSketch(record Profile) (bool, error) {
 	record = normalizeReconstructionWeights(record)
 	s, built := momentRecordScene(record)
 	if !built {
 		return false, nil
 	}
-	for _, profile := range s.Profiles() {
+	profiles := s.Profiles()
+	for _, profile := range profiles {
 		if !profile.Valid {
 			continue
 		}
 		if err := p.Work.ReconstructionStep(p.Arrangement); err != nil {
 			return false, err
 		}
-		trusted, err := sketchrecord.AdmitProfile(s, profile)
-		if err != nil {
+		if !sketchrecord.ListedOnce(profiles, profile) {
 			continue
 		}
-		outer, holes, err := sketchrecord.RecordProfileLoops(trusted)
+		outer, holes, err := sketchrecord.RecordProfileLoops(profile)
 		if err == nil && momentRecordsEqual(record, Profile{Outer: outer, Holes: holes}) {
 			return true, nil
 		}

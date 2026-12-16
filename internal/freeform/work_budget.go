@@ -207,8 +207,12 @@ func (w *FreeformWork) Step(n uint64) error {
 	return nil
 }
 
-// ReconstructionStep spends the record's sketch reconstruction counter before
-// sketch arranges the scene.
+// ReconstructionStep spends n units of the record's sketch reconstruction
+// counter. A call need not be followed by an arrangement. It stands for an
+// arrangement of the scene about to be made, for the comparison of one
+// candidate region, which costs the same units although nothing is arranged
+// for it (FreeformReconstruction), or for what a kept result cost when it was
+// made.
 func (w *FreeformWork) ReconstructionStep(n uint64) error {
 	if w == nil {
 		return nil
@@ -300,19 +304,15 @@ const (
 // that skips the lines, arcs and circles beside a spline bounds nothing about
 // the pass those sources are arranged in.
 //
-// The pass also runs the arrangement MORE THAN ONCE. It arranges the scene to
-// list the candidate profiles, RecordProfile arranges it again for each
-// candidate it authenticates (Sketch.Profiles rebuilds the arrangement on every
-// call), and momentinput.validateRecord repeats the whole pass on a rescaled record.
-// The cost is therefore one arrangement's quadratic times the number of
-// arrangements, which is what makes an uncharged record CUBIC in its source
-// count rather than quadratic.
+// The pass arranges the scene once to list the candidate profiles, and
+// momentinput.validateRecord repeats the whole pass on a rescaled record when
+// the first one matches nothing. Both arrangements are levied once, at the
+// record-level preflight, ahead of the first reconstruction.
 //
-// The charge is split so that every arrangement is paid for before it happens:
-// the two whole-scene arrangements the validation always runs are levied once,
-// at the record-level preflight, ahead of the first reconstruction, and each
-// candidate profile's own re-arrangement is charged on the same record counter
-// immediately before it runs.
+// Each candidate profile is charged one further arrangement on the same record
+// counter before it is compared. The comparison arranges nothing, so that
+// charge is above its cost. It fixes how many candidates a record may try and
+// so which records this budget admits.
 type FreeformReconstruction struct {
 	// chords is the record-wide chord total the arrangement will hold. Once it
 	// crosses ReconstructionChordCeiling the charge refuses whatever the rest of
