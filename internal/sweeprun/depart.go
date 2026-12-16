@@ -383,8 +383,12 @@ func (r *rotationalPairSweep) intervalClear(left, right *sweepSample, lf, rf *bi
 // intervalAxisGap encloses every ideal source-point path over the fraction
 // span and returns sweepmemo.HullGap of the two hulls less both held
 // displacements (§10.4): a lower bound on the pair's separation throughout
-// the span, or nil when no such gap stays positive.
+// the span, or nil when no such gap stays positive. An end sample's staged
+// hulls answer most nil cases without building the paths (provenNoGap).
 func (r *rotationalPairSweep) intervalAxisGap(from, to *big.Rat) *big.Rat {
+	if r.provenNoGap(from, to) {
+		return nil
+	}
 	return sweepmemo.HullGap(r.a.CornerSpan(from, to), r.b.CornerSpan(from, to),
 		proofarith.DyAdd(r.a.HeldDelta, r.b.HeldDelta).Rat())
 }
