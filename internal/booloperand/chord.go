@@ -81,18 +81,21 @@ func PairChord(ctx context.Context, a, b *topo.Body) (float64, float64, error) {
 // actually took, and the reserved figure already dominates the bound it
 // publishes.
 func ChordShare(ctx context.Context, b *topo.Body) meshbool.ChordOperand {
+	share := Extent(b)
+	share.Floor = max(
+		proofbound.ProductUpper(2, sectionDisplacement(b.Payload)),
+		proofbound.ProductUpper(2, coordDisplacement(ctx, b.Payload)),
+		heldPrimitiveFloor(b.Payload),
+	)
+	return share
+}
+
+// Extent is b's bounds box inflated by the box's own proven bound, without a floor. It reads nothing of the payload.
+func Extent(b *topo.Body) meshbool.ChordOperand {
 	box := b.Bounds
 	inf := box.Bound.Base()
 	pad := r3.NewVec(inf, inf, inf)
-	return meshbool.ChordOperand{
-		Lo: box.Min.Sub(pad),
-		Hi: box.Max.Add(pad),
-		Floor: max(
-			proofbound.ProductUpper(2, sectionDisplacement(b.Payload)),
-			proofbound.ProductUpper(2, coordDisplacement(ctx, b.Payload)),
-			heldPrimitiveFloor(b.Payload),
-		),
-	}
+	return meshbool.ChordOperand{Lo: box.Min.Sub(pad), Hi: box.Max.Add(pad)}
 }
 
 // sectionDisplacement is the proven displacement between a body's recorded

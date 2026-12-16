@@ -468,6 +468,11 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	}
 	eval, err := booleaneval.Evaluate(ctx, op, a, b, hooks.Mesher, scale, nil, nil)
 	if err != nil {
+		if op == meshbool.OpCut && unmovedEmpty(err) {
+			if lost := booleaneval.LostCutPoint(ctx, a, b, nil); lost != nil {
+				err = lost
+			}
+		}
 		return nil, hooks.AsBooleanError(op, err)
 	}
 	if seated {
@@ -532,7 +537,19 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	// Every older refusal has had its say. A moved operand gives another true result, which the check does not know.
+	if final, ok := body.Payload.(facetedrecord.Payload); ok && op == meshbool.OpCut && eval.Shift == nil {
+		if err := booleaneval.LostCutPoint(ctx, a, b, &final); err != nil {
+			return nil, hooks.AsBooleanError(op, err)
+		}
+	}
 	return body, nil
+}
+
+// unmovedEmpty reports whether err says that an attempt on the operands' own places kept no facet.
+func unmovedEmpty(err error) bool {
+	expected, ok := errors.AsType[*meshbool.BooleanExpectedError](err)
+	return ok && expected.Kind == meshbool.BooleanExpectedEmpty && expected.AppliedShift == nil
 }
 
 // refuseSheetOperand reports ErrUnsupported when b is a sheet, for an operation

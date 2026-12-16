@@ -29,14 +29,8 @@ import (
 // A sheet result has no solid to bound.
 func capSides(owner *topo.Body) []meshbool.CapSide {
 	switch p := owner.Payload.(type) {
-	case prismrecord.Payload:
-		if p.SurfaceResult {
-			return nil
-		}
-		return meshbool.SlabCapSides(recordCaps(owner))
-	case loftrecord.Payload:
-		if p.SurfaceResult || len(p.BlendSegs) > 0 || p.ThroughBoreCut || p.AnalyticBore || p.ConstructionDelta != 0 ||
-			p.JoinDelta != 0 || p.JoinPlaneGap != 0 {
+	case prismrecord.Payload, loftrecord.Payload:
+		if !isSlab(p) {
 			return nil
 		}
 		return meshbool.SlabCapSides(recordCaps(owner))
@@ -55,6 +49,19 @@ func capSides(owner *topo.Body) []meshbool.CapSide {
 	return nil
 }
 
+// isSlab reports whether p is a solid whose walls run between its two caps: a straight prism, or a loft with neither a
+// fillet, a bore, a join gap nor a construction displacement.
+func isSlab(p topo.Payload) bool {
+	switch p := p.(type) {
+	case prismrecord.Payload:
+		return !p.SurfaceResult
+	case loftrecord.Payload:
+		return !p.SurfaceResult && len(p.BlendSegs) == 0 && !p.ThroughBoreCut && !p.AnalyticBore && p.ConstructionDelta == 0 &&
+			p.JoinDelta == 0 && p.JoinPlaneGap == 0
+	}
+	return false
+}
+
 func retainedCapSides(owner *topo.Body, observe func()) []meshbool.CapSide {
 	if p, ok := owner.Payload.(facetedrecord.Payload); ok {
 		return facetedCapSides(owner, p, observe)
@@ -65,15 +72,9 @@ func retainedCapSides(owner *topo.Body, observe func()) []meshbool.CapSide {
 // facetedCapSides reads global sides (§20.1), or the retained local sides (§28) when observe is set.
 // Each global side names a source group whose facets must all belong to one face of owner.
 func facetedCapSides(owner *topo.Body, p facetedrecord.Payload, observe func()) []meshbool.CapSide {
-	records := p.CapSideRecords()
-	if len(records) == 0 || len(p.FaceOf) != len(p.Tris) || len(p.Src) != len(p.Tris) {
-		return nil
-	}
-	global := len(records) - len(p.CapSideLocals)
-	if observe == nil {
-		records = records[:global]
-	} else {
-		records = records[global:]
+	records := globalCapRecords(p)
+	if observe != nil {
+		records = localCapRecords(p)
 	}
 	if len(records) == 0 {
 		return nil
@@ -86,23 +87,54 @@ func facetedCapSides(owner *topo.Body, p facetedrecord.Payload, observe func()) 
 			out = append(out, locallyCarriedSides(p, faces, r)...)
 			continue
 		}
-		face := -1
-		for t, g := range p.Src {
-			if g != r.Group {
-				continue
-			}
-			if face >= 0 && p.FaceOf[t] != face {
-				face = -2
-				break
-			}
-			face = p.FaceOf[t]
+		if side, ok, _ := carriedSide(p, faces, r, nil); ok {
+			out = append(out, side)
 		}
-		if face < 0 || face >= len(faces) {
-			continue
-		}
-		out = append(out, meshbool.CapSide{Face: faces[face], O: r.O, N: r.N, KeptOutline: r.KeptOutline})
 	}
 	return out
+}
+
+// capRecords returns p's cap side records and how many of them, the first ones, speak of the whole body.
+func capRecords(p facetedrecord.Payload) ([]facetedrecord.CapSideRecord, int) {
+	records := p.CapSideRecords()
+	if len(records) == 0 || len(p.FaceOf) != len(p.Tris) || len(p.Src) != len(p.Tris) {
+		return nil, 0
+	}
+	return records, len(records) - len(p.CapSideLocals)
+}
+
+func globalCapRecords(p facetedrecord.Payload) []facetedrecord.CapSideRecord {
+	records, global := capRecords(p)
+	return records[:global]
+}
+
+func localCapRecords(p facetedrecord.Payload) []facetedrecord.CapSideRecord {
+	records, global := capRecords(p)
+	return records[global:]
+}
+
+// carriedSide reads the global record r, whose group's facets must all belong to one face. It goes over every facet, and
+// asks step before each where step is given.
+func carriedSide(p facetedrecord.Payload, faces []*topo.Face, r facetedrecord.CapSideRecord, step func() error) (meshbool.CapSide, bool, error) {
+	face := -1
+	for t, g := range p.Src {
+		if step != nil {
+			if err := step(); err != nil {
+				return meshbool.CapSide{}, false, err
+			}
+		}
+		if g != r.Group {
+			continue
+		}
+		if face >= 0 && p.FaceOf[t] != face {
+			return meshbool.CapSide{}, false, nil
+		}
+		face = p.FaceOf[t]
+	}
+	if face < 0 || face >= len(faces) {
+		return meshbool.CapSide{}, false, nil
+	}
+	return meshbool.CapSide{Face: faces[face], O: r.O, N: r.N, KeptOutline: r.KeptOutline}, true, nil
 }
 
 // unionCapSides returns the cap sides a mesh Union of a and b carries to its result (§20.1), as records against the

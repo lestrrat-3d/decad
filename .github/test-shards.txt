@@ -539,3 +539,7 @@
 15	0.00	TestShellClosedReadsTheWallASeatPassed
 15	0.00	TestVerifyKeptModelsAcrossWorkers
 15	0.00	TestVerifyBuildsEachModelOnce
+15	0.00	TestCutLostPoint
+15	0.00	TestCutLostPointEmpty
+15	0.00	TestCutLostPointKeeps
+15	0.00	TestCutLostPointMoved
