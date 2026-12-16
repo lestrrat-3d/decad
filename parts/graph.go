@@ -86,13 +86,20 @@ func (s *Set) Graph(r *JointReport) Graph {
 func (g Graph) WriteMermaid(w io.Writer) error {
 	ids := map[string]string{}
 	used := map[string]struct{}{}
+	// next holds, for a base id, the first suffix not yet tried. used only grows, so no smaller one can come free.
+	next := map[string]int{}
 	for _, n := range g.Nodes {
-		id := mermaidID(n.Part)
-		for k := 2; ; k++ {
-			if _, dup := used[id]; !dup {
-				break
+		base := mermaidID(n.Part)
+		id := base
+		if _, dup := used[id]; dup {
+			k := max(next[base], 2)
+			for ; ; k++ {
+				id = fmt.Sprintf("%s_%d", base, k)
+				if _, taken := used[id]; !taken {
+					break
+				}
 			}
-			id = fmt.Sprintf("%s_%d", mermaidID(n.Part), k)
+			next[base] = k + 1
 		}
 		used[id] = struct{}{}
 		ids[n.Part] = id

@@ -188,12 +188,17 @@ func appendNew(s []int, v int) []int {
 // engagement first, then smallest clearance, then input order.
 func MatchSlot(pins []Cylinder, walls []Plane, p Params) []SlotMatch {
 	var out []SlotMatch
+	limit := opposedLimit(pins, walls, p)
 	for i, a := range pins {
 		if !a.Convex {
 			continue
 		}
 		for j := range walls {
 			for k := j + 1; k < len(walls); k++ {
+				n := walls[j].Normal.Add(walls[k].Normal)
+				if math.Abs(n.X) > limit || math.Abs(n.Y) > limit || math.Abs(n.Z) > limit {
+					continue
+				}
 				if m, ok := slotMatch(a, walls[j], walls[k], p); ok {
 					m.Pin, m.Walls = i, [2]int{j, k}
 					out = append(out, m)
@@ -209,6 +214,30 @@ func MatchSlot(pins []Cylinder, walls []Plane, p Params) []SlotMatch {
 	})
 	return out
 }
+
+// opposedLimit is what a component of two wall normals' sum exceeds only when slotMatch's opposed test rejects the
+// pair, whichever pin of the call it is tried with: that test's limit at the largest pin and wall bounds, with a margin
+// for the sine's last bit, and a component is never longer than its vector. It is +Inf, which skips no pair, when a
+// wall normal has a NaN or infinite component or a bound is NaN: the test passes a NaN length however large the other
+// components are.
+func opposedLimit(pins []Cylinder, walls []Plane, p Params) float64 {
+	var pin, wall float64
+	for _, a := range pins {
+		pin = max(pin, math.Abs(a.Bound))
+	}
+	for _, w := range walls {
+		if !finite(w.Normal.X) || !finite(w.Normal.Y) || !finite(w.Normal.Z) {
+			return math.Inf(1)
+		}
+		wall = max(wall, math.Abs(w.Bound))
+	}
+	if math.IsNaN(pin + wall) {
+		return math.Inf(1)
+	}
+	return 2 * p.sinTol(pin+wall+wall) * (1 + 1e-9)
+}
+
+func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 
 func slotMatch(a Cylinder, w1, w2 Plane, p Params) (SlotMatch, bool) {
 	bound := a.Bound + w1.Bound + w2.Bound
