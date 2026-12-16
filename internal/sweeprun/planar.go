@@ -45,11 +45,11 @@ func sweepPlanarPair(ctx context.Context, h Hooks, a, b *topo.Body,
 	report *sweepReport) (*sweepReport, bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	chord := req.HeldChord.Base()
-	solidA, deltaA, okA, err := planarpose.IdentitySolid(ctx, budget, h.Mesher, a, chord)
+	solidA, deltaA, okA, err := planarpose.SolidAtPose(ctx, budget, h.Mesher, a, r3.Identity(), chord)
 	if err != nil {
 		return nil, true, err
 	}
-	solidB, deltaB, okB, err := planarpose.IdentitySolid(ctx, budget, h.Mesher, b, chord)
+	solidB, deltaB, okB, err := planarpose.SolidAtPose(ctx, budget, h.Mesher, b, r3.Identity(), chord)
 	if err != nil {
 		return nil, true, err
 	}
