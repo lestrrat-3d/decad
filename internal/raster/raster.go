@@ -99,6 +99,20 @@ func (c Camera) axes() (dir, right, up r3.Vec, err error) {
 
 type screenVertex struct{ x, y, depth float64 }
 
+// screenVertices projects the vertices. Every pass that fills a depth buffer takes its positions from here.
+// It is kept out of line because copies inlined elsewhere could be compiled to other roundings where the
+// machine fuses a product and a sum.
+//
+//go:noinline
+func screenVertices(verts []r3.Vec, proj Projection) []screenVertex {
+	screen := make([]screenVertex, len(verts))
+	for i, v := range verts {
+		x, y, depth := proj.Project(v)
+		screen[i] = screenVertex{x: x, y: y, depth: depth}
+	}
+	return screen
+}
+
 // Shaded returns the colour a face with the given outward normal takes under
 // the camera's light: the Front colour for a face looking toward the camera and
 // the Back colour for one looking away, scaled between ambient and full by the
@@ -364,7 +378,7 @@ func RenderBacked(ctx context.Context, verts []r3.Vec, tris [][3]int, tints []co
 	for i := range img.Pix {
 		img.Pix[i] = 0xff // opaque white
 	}
-	if _, err := draw(ctx, verts, tris, tints, back, proj, img, nil, nil); err != nil {
+	if _, err := draw(ctx, verts, tris, tints, back, proj, img, nil); err != nil {
 		return nil, err
 	}
 	return img, nil
@@ -374,17 +388,21 @@ func RenderBacked(ctx context.Context, verts []r3.Vec, tris [][3]int, tints []co
 // row from the top of the image: the depth of the nearest triangle at each
 // pixel, or +Inf where none covers it.
 func DepthBuffer(ctx context.Context, verts []r3.Vec, tris [][3]int, proj Projection) ([]float64, error) {
-	return (*KeptDepths)(nil).DepthBuffer(ctx, verts, tris, proj)
+	if err := checkMesh(verts, tris); err != nil {
+		return nil, err
+	}
+	return draw(ctx, verts, tris, nil, Back, proj, nil, nil)
 }
 
 // draw rasterizes the triangles, colouring img when it is not nil, and returns
 // the depth buffer.
-func draw(ctx context.Context, verts []r3.Vec, tris [][3]int, tints []color.RGBA, back color.RGBA, proj Projection, img *image.RGBA, ids []int32, kept *KeptDepths) ([]float64, error) {
-	screen := make([]screenVertex, len(verts))
-	for i, v := range verts {
-		x, y, depth := proj.Project(v)
-		screen[i] = screenVertex{x: x, y: y, depth: depth}
-	}
+func draw(ctx context.Context, verts []r3.Vec, tris [][3]int, tints []color.RGBA, back color.RGBA, proj Projection, img *image.RGBA, ids []int32) ([]float64, error) {
+	return drawScreen(ctx, verts, screenVertices(verts, proj), tris, tints, back, proj, img, ids, nil)
+}
+
+// drawScreen is draw with the vertices' positions, as screenVertices gives them, and
+// with the depth buffer in the memory of kept.
+func drawScreen(ctx context.Context, verts []r3.Vec, screen []screenVertex, tris [][3]int, tints []color.RGBA, back color.RGBA, proj Projection, img *image.RGBA, ids []int32, kept *KeptDepths) ([]float64, error) {
 	depths := kept.buffer(proj.Width * proj.Height)
 	for i := range depths {
 		depths[i] = math.Inf(1)
@@ -548,7 +566,7 @@ func RenderSoftShadowed(ctx context.Context, verts []r3.Vec, tris [][3]int, tint
 	for i := range ids {
 		ids[i] = -1
 	}
-	depths, err := draw(ctx, verts, tris, tints, back, proj, img, ids, nil)
+	depths, err := draw(ctx, verts, tris, tints, back, proj, img, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -581,7 +599,7 @@ func RenderSoftShadowed(ctx context.Context, verts []r3.Vec, tris [][3]int, tint
 		if err != nil {
 			return nil, err
 		}
-		shadowMap, err := kept.DepthBuffer(ctx, verts, tris, lproj)
+		shadowMap, err := NewScreen(verts, lproj).Keeping(&kept).DepthBuffer(ctx, tris)
 		if err != nil {
 			return nil, err
 		}

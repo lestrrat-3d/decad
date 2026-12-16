@@ -228,6 +228,10 @@ type edgeKey [2]int
 // an edge that passes behind a surface by less than two pixels of its size plus
 // twice the surface's depth change per pixel reads as visible. The segments are
 // ordered by edge, lower vertex first, then along the edge.
+//
+// The edges are found first, and unless their samples are many the buffer holds
+// depths only at the pixels these read (depthsAlong). The context is first asked
+// when the triangles are drawn, after the search for the edges.
 func Project(ctx context.Context, verts []r3.Vec, tris [][3]int, cam raster.Camera) (Lines, error) {
 	return ProjectKeeping(ctx, verts, tris, cam, nil)
 }
@@ -240,8 +244,7 @@ func ProjectKeeping(ctx context.Context, verts []r3.Vec, tris [][3]int, cam rast
 	if err != nil {
 		return Lines{}, err
 	}
-	depths, err := kept.DepthBuffer(ctx, verts, tris, proj)
-	if err != nil {
+	if err := raster.CheckMesh(verts, tris); err != nil {
 		return Lines{}, err
 	}
 	normals := make([]r3.Vec, len(tris))
@@ -250,6 +253,10 @@ func ProjectKeeping(ctx context.Context, verts []r3.Vec, tris [][3]int, cam rast
 		normals[i] = n // the zero vector for a triangle of no area
 	}
 	edges := featureEdges(verts, tris, normals, proj)
+	depths, err := depthsAlong(ctx, verts, tris, edges, proj, kept)
+	if err != nil {
+		return Lines{}, err
+	}
 	if len(edges) >= minParallelEdges {
 		workers := min(orderedwork.Workers(ctx, orderedwork.EachWorkers(len(edges), minParallelEdges)), orderedwork.MaxEachWorkers)
 		if workers > 1 {
@@ -271,17 +278,16 @@ func ProjectKeeping(ctx context.Context, verts []r3.Vec, tris [][3]int, cam rast
 // splitEdge cuts the edge from p to q into visible and hidden runs and appends
 // them to lines.
 func splitEdge(p, q r3.Vec, proj raster.Projection, depths []float64, lines *Lines) {
-	px, py, _ := proj.Project(p)
-	qx, qy, _ := proj.Project(q)
-	samples := min(max(int(math.Ceil(math.Hypot(qx-px, qy-py))), 1), 8192)
-	visibleAt := func(t float64) bool {
-		x, y, depth := proj.Project(p.Add(q.Sub(p).Scale(t)))
-		near, slope := nearest(depths, proj, x, y)
+	at := samplesOf(p, q, proj)
+	samples := at.count
+	visibleAt := func(k int) bool {
+		x, y, depth := at.project(k, &proj)
+		near, slope := nearest(depths, &proj, x, y)
 		return depth <= near+proj.DepthTolerance(depth)+2*slope
 	}
-	runs := []run{{first: 0, visible: visibleAt(0.5 / float64(samples))}}
+	runs := []run{{first: 0, visible: visibleAt(0)}}
 	for k := 1; k < samples; k++ {
-		v := visibleAt((float64(k) + 0.5) / float64(samples))
+		v := visibleAt(k)
 		if v == runs[len(runs)-1].visible {
 			continue
 		}
@@ -350,7 +356,8 @@ func absorbShortRuns(runs []run) []run {
 // much the depth changes between that pixel and the covered pixels around it,
 // which is how far a point on that surface can lie from the buffer's value at
 // its own pixel. Both are +Inf and 0 outside the buffer or over bare background.
-func nearest(depths []float64, proj raster.Projection, x, y float64) (depth, slope float64) {
+// It reads no pixel more than nearestReach rows or columns from that of (x, y).
+func nearest(depths []float64, proj *raster.Projection, x, y float64) (depth, slope float64) {
 	at := func(ix, iy int) float64 {
 		if ix < 0 || iy < 0 || ix >= proj.Width || iy >= proj.Height {
 			return math.Inf(1)

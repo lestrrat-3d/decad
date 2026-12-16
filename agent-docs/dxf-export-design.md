@@ -47,15 +47,34 @@ meeting at the far corner and the total projected length matching the analytic o
 sections, the layers, the full-scale coordinates of the far corner and a cylinder's width and height, and the
 determinism of the bytes. A crease rule that marks every edge, or no absorption of corner noise, turns them red.
 
+### Depths only where they are read
+
+`drawing.Project` checks the mesh's indices, finds the feature edges and marks the pixels their samples read: 5 x 5 around
+each sample, since `nearest` goes one pixel to the smallest depth and reads one pixel around it. `Screen.DepthBufferAt`
+then draws every triangle in order, but tests only marked pixels, so a marked pixel holds what `raster.DepthBuffer` gives it.
+Marks and visibility test take the samples from one function, `edgeSamples.project`. PNG images, their outlines' picture
+and their shadows read the whole buffer and keep `DepthBuffer`.
+
+Marking costs time for each sample, and what it saves is the test of pixels in the triangles' boxes. `depthsAlong`
+therefore adds up the samples first, then the boxes' pixels until they reach 32 for each sample; if they do not, it draws
+the whole `DepthBuffer` without marks. The two ways cost the same at about 27. The choice depends only on the mesh and the
+view; both ways ask the context before the same triangles. `raster.Screen` holds the vertices' positions: the choice and the
+drawing that follows read them from there, so a vertex is projected once for both. Every depth pass that draws opaque
+triangles gets its positions from one function that is not inlined, `screenVertices`.
+
+The context is asked once for each 1,024 triangles and each 256 edges. The search for the edges and the marking come before
+the first of these and ask nothing, so a cancelled call does that work before it returns.
+
 ### One depth buffer for all views
 
 `DXFViews` and `DXFSheet` draw their views one after the other and keep the memory of one depth buffer for all of them,
 a `raster.KeptDepths`. It belongs to the one call, is never shared between calls and is released after the last view,
-before the file is built. A drawing sets every depth before it draws, so nothing of an earlier view is read. A buffer of
-another size gets new memory. `DXF`, `MeshDXF` and the outlines of a picture draw one view and keep nothing.
+before the file is built. A drawing sets each depth it or its reader uses before it draws: the whole buffer, or the
+marked pixels. What an earlier view left elsewhere is never read. A buffer of another size gets new memory. `DXF`,
+`MeshDXF` and the outlines of a picture draw one view and keep nothing.
 
 The tests fill the kept memory with depths that are too near, too far and not numbers before each view, and require the
-lines of a drawing with its own buffer, also after a view that was cancelled.
+lines of a drawing with its own buffer, for the marked and for the whole buffer, also after a view that was cancelled.
 
 ### Edge visibility workers
 
