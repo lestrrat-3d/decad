@@ -1041,10 +1041,11 @@ zero (`ErrDegenerate`).
 
 The counts, the last sums and the edge flags run without a poll after the audit. The triangle ceiling bounds the
 counts and the sums. `settleConvexity` costs one walk of each planar face that is asked and a fixed amount for each
-edge. `fixWeldedEdgeConvexity` looks each welded edge up from the start of both its faces, so its work on a flat face with n
-welded edges grows with n². A closed body of flat faces has passed the ceiling before either runs. An open one has not: the
-audit's refusal there is no error, so above the ceiling it still pays these squares. A body with a curved face meets no
-such ceiling, open or closed. `Stitch` asks the context once more before it returns the body.
+edge. `fixWeldedEdgeConvexity` looks each welded edge up from the first coedge of both its faces. On a flat face with W
+welded edges and N coedges that is O(W×N) work at worst, so one weld alone can scan a long outline, and the worst case
+grows with the square of the outline. A closed body of flat faces has passed the ceiling before either runs. An open one
+has not: the audit's refusal there is no error, so above the ceiling it still pays this work. A body with a curved face
+meets no such ceiling, open or closed. `Stitch` asks the context once more before it returns the body.
 
 **The curved arm turns all its faces by one flux sum.** Its gate, Rule S, proves
 that the boundary of the one source body is simple. It proves nothing about the sides

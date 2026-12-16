@@ -372,9 +372,10 @@ func (e *Edge) Faces() []*Face { return faceHandles(e.n.Faces) }
 // keeps, is under a half turn. Where they do not, as at a smooth joint, a
 // welded edge can keep the rim flag of its first sheet, and a straight edge of
 // a turned sheet is convex only if it was concave before and its faces are
-// proven to meet at an angle. On a body of flat faces alone the two held
-// normals decide a welded edge without that proof, and two equal ones make it
-// concave.
+// proven to meet at an angle. On a body whose every face is a [Plane] with
+// straight edges and a normal bound of zero, the two held normals decide a
+// welded edge that its two faces walk in opposite directions. They do so
+// without that proof, and two equal ones make the edge concave.
 //
 // So a HOLE's rim edges are CONCAVE, and so are the rim edges of a concave
 // round bitten out of the outer boundary — even though the material across
