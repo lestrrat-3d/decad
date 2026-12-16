@@ -115,8 +115,8 @@ func (s pairSkips) inOrder(bodies []*topo.Body) []vocab.DiagnosticPairOf[*topo.B
 // proveVerifyPair runs agent-docs/interference-design.md §2's walk over one pair:
 // a pair holding a sheet operand takes agent-docs/surface-design.md §9.3's
 // procedure; a solid pair takes the analytic pair kernel, then containment,
-// equality and read-only intersection measurement. geomCache is nil unless
-// clearances were asked; it and meshes must be safe for concurrent use.
+// equality and read-only intersection measurement. geomCache and meshes must be
+// safe for concurrent use.
 func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, geomCache *pairkernel.Cache, meshes booleaneval.OperandMesher, mesher verifiedmesh.Mesher, alloc topo.Alloc, history boolchain.Source) (verifyPairOutcome, error) {
 	var out verifyPairOutcome
 	a, b, boxProven := job.a, job.b, job.boxProven

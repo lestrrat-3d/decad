@@ -22,7 +22,9 @@ contracts.
 The kernel is `internal/clearance/pairkernel/`: `Pair` for a solid pair,
 `SheetSolid` for a sheet against a solid, `AxisBoxes` for two unplaced
 axis-aligned box prisms, and the carrier `Cache` that one `Verify`,
-`VerifyMotion` or linkage run keeps across its pairs. It reads the
+`VerifyMotion` or linkage run keeps across its pairs. A `Verify` without
+clearances keeps finished carrier models only (`NewModelCache`): a hit polls
+the context and counts work steps as the model's build did. It reads the
 bodies' topology nodes (`internal/topo`), never the root handles. It sits in
 its own package because the cell packages it drives (`facepair`,
 `curvecells`, `tier`) import `internal/clearance` themselves.
