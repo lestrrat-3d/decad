@@ -2349,8 +2349,9 @@ binary record are specified in `agent-docs/body-wire-design.md`.
 scans, cap triangulation, mesh audits, and faceted restatement. Cancellation
 returns `ctx.Err()` unchanged.
 
-`STL` and `OBJ` send their file in blocks, so a write can fail after later rows were formatted, and a cancelled
-export leaves only the whole blocks already sent (`agent-docs/format-io-design.md`, STL and OBJ export).
+`STL`, `OBJ` and `GLTF` send their file in blocks. In `STL` and `OBJ` a write can fail after later rows were
+formatted, and a cancelled export leaves only the whole blocks already sent (`agent-docs/format-io-design.md`,
+STL and OBJ export).
 
 `export.STEP` writes a boundary-verified AP214 B-rep. It uses analytic planes,
 cylinders, lines, and circles when the body's whole boundary fits that set;

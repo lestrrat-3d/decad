@@ -5,7 +5,7 @@ import (
 	"io"
 )
 
-// blockSize is the size of the blocks in which the line writers send their file.
+// blockSize is the size of the blocks in which the STL, OBJ and glTF writers send their file.
 const blockSize = 32 << 10
 
 // blockWriter gathers a file into blocks of blockSize for the caller's writer. It keeps the writer's first error and

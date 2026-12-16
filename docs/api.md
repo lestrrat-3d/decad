@@ -781,7 +781,7 @@ separation even when `MeshBody.Clearance` reads zero for the enclosed regions.
 
 `export.STEP`, `export.IGES`, `export.STL`, `export.OBJ`, `export.ThreeMF` and `export.GLTF` write a body to an `io.Writer` at a chord tolerance. `export.IGES` writes the body's tessellation as planar-faced solid B-reps of an IGES 5.3 file, a solid for each lump with a void shell for each cavity, which `decad.ReadIGES` reads back to the same vertices.
 `export.GLTF` writes a glTF 2.0 JSON file with its mesh embedded, in metres.
-`export.STL` and `export.OBJ` send their file in blocks of 32 KiB. A write error, a short write included, is
+`export.STL`, `export.OBJ` and `export.GLTF` send their file in blocks of 32 KiB. A write error, a short write included, is
 returned, and the writer is not called after it. Once the export sees its context cancelled it calls the writer no
 more, so the writer holds only the whole blocks already sent.
 `export.NewFacetedSTEPFile` writes the verified tessellation as planar STEP faces. Each faceted solid face is named

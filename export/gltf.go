@@ -1,6 +1,7 @@
 package export
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
@@ -10,6 +11,7 @@ import (
 	"math"
 
 	"github.com/lestrrat-3d/decad"
+	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -20,6 +22,12 @@ const (
 	gltfElementBuffer = 34963 // ELEMENT_ARRAY_BUFFER buffer view target
 	gltfTriangles     = 4     // TRIANGLES primitive mode
 	gltfMetersPerMM   = 1e-3
+
+	gltfDataURI = "data:application/octet-stream;base64,"
+	// gltfTail closes the buffer's URI, the buffer, the buffer list and the document.
+	gltfTail = `"}]}`
+	// gltfEnd is how a document with an empty data URI ends.
+	gltfEnd = `"uri":"` + gltfDataURI + gltfTail
 )
 
 // GLTF writes body as a deterministic glTF 2.0 file at the requested chord
@@ -33,6 +41,10 @@ const (
 // The mesh defaults to decad.VerifyNone; pass decad.WithVerification to demand
 // stronger proofs. A sheet writes an open mesh. ctx, w and body MUST NOT be
 // nil, and tol is a positive length.
+//
+// The file reaches w as [STL] sends it: in blocks, with the same errors. A
+// cancellation the export sees before writing leaves w untouched; one it does
+// not see returns ctx.Err() with the file whole.
 func GLTF(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value, opts ...decad.TessellateOption) error {
 	if ctx == nil {
 		return fmt.Errorf("export: glTF: %w: nil context", decad.ErrDegenerate)
@@ -47,12 +59,15 @@ func GLTF(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value, o
 	return writeGLTF(ctx, w, mesh)
 }
 
-// writeGLTF writes the mesh as a deterministic glTF 2.0 file.
+// writeGLTF writes the mesh as a deterministic glTF 2.0 file. The buffer is
+// never held: the document is marshalled around an empty data URI, and the
+// positions and indices are encoded into the file between its two parts.
 func writeGLTF(ctx context.Context, w io.Writer, mesh meshSource) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	doc, err := buildGLTF(ctx, mesh)
+	vertices, triangles := mesh.Vertices(), mesh.Triangles()
+	doc, err := buildGLTF(ctx, vertices, len(triangles))
 	if err != nil {
 		return err
 	}
@@ -60,13 +75,56 @@ func writeGLTF(ctx context.Context, w io.Writer, mesh meshSource) error {
 	if err != nil {
 		return fmt.Errorf("export: glTF encoding failed: %w", err)
 	}
-	data = append(data, '\n')
-	if n, err := w.Write(data); err != nil {
+	if !bytes.HasSuffix(data, []byte(gltfEnd)) {
+		return fmt.Errorf("export: glTF encoding failed: the document does not end in its buffer URI")
+	}
+
+	out := newBlockWriter(w)
+	_, _ = out.Write(data[:len(data)-len(gltfTail)])
+	writeGLTFBuffer(out, vertices, triangles)
+	_, _ = out.Write([]byte(gltfTail + "\n"))
+	if err := out.Flush(); err != nil {
 		return fmt.Errorf("export: glTF write failed: %w", err)
-	} else if n != len(data) {
-		return fmt.Errorf("export: glTF write failed: %w", io.ErrShortWrite)
 	}
 	return ctx.Err()
+}
+
+// writeGLTFBuffer writes the base64 text of the buffer: the positions, then the
+// indices, little-endian. w keeps its first error, so none is handled here.
+func writeGLTFBuffer(w io.Writer, vertices []r3.Vec, triangles [][3]int) {
+	enc := base64.NewEncoder(base64.StdEncoding, w)
+	chunk := make([]byte, 0, 3<<10)
+	add := func(v uint32) {
+		chunk = binary.LittleEndian.AppendUint32(chunk, v)
+		if len(chunk) == cap(chunk) {
+			_, _ = enc.Write(chunk)
+			chunk = chunk[:0]
+		}
+	}
+	for _, v := range vertices {
+		for _, f := range gltfPosition(v) {
+			add(math.Float32bits(f))
+		}
+	}
+	for _, tri := range triangles {
+		for _, index := range tri {
+			add(uint32(index))
+		}
+	}
+	_, _ = enc.Write(chunk)
+	_ = enc.Close()
+}
+
+// gltfPosition is v as the buffer stores it: in metres, with negative zero as
+// zero.
+func gltfPosition(v r3.Vec) [3]float32 {
+	var out [3]float32
+	for k, c := range [3]float64{v.X, v.Y, v.Z} {
+		if f := float32(c * gltfMetersPerMM); f != 0 {
+			out[k] = f
+		}
+	}
+	return out
 }
 
 type gltfDocument struct {
@@ -124,14 +182,14 @@ type gltfBuffer struct {
 	URI        string `json:"uri"`
 }
 
-func buildGLTF(ctx context.Context, mesh meshSource) (gltfDocument, error) {
-	vertices, triangles := mesh.Vertices(), mesh.Triangles()
-	if len(vertices) == 0 || len(triangles) == 0 {
+// buildGLTF returns the document of a mesh of these vertices and this many
+// triangles, with an empty data URI for its buffer.
+func buildGLTF(ctx context.Context, vertices []r3.Vec, triangles int) (gltfDocument, error) {
+	if len(vertices) == 0 || triangles == 0 {
 		return gltfDocument{}, fmt.Errorf("export: glTF: %w: the mesh is empty", decad.ErrDegenerate)
 	}
 	positionBytes := 12 * len(vertices)
-	indexBytes := 12 * len(triangles)
-	buf := make([]byte, 0, positionBytes+indexBytes)
+	indexBytes := 12 * triangles
 	lo := [3]float64{math.Inf(1), math.Inf(1), math.Inf(1)}
 	hi := [3]float64{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
 	for i, v := range vertices {
@@ -140,19 +198,9 @@ func buildGLTF(ctx context.Context, mesh meshSource) (gltfDocument, error) {
 				return gltfDocument{}, err
 			}
 		}
-		for k, c := range [3]float64{v.X, v.Y, v.Z} {
-			f := float32(c * gltfMetersPerMM)
-			if f == 0 {
-				f = 0 // normalize -0
-			}
-			buf = binary.LittleEndian.AppendUint32(buf, math.Float32bits(f))
+		for k, f := range gltfPosition(v) {
 			lo[k] = min(lo[k], float64(f))
 			hi[k] = max(hi[k], float64(f))
-		}
-	}
-	for _, tri := range triangles {
-		for _, index := range tri {
-			buf = binary.LittleEndian.AppendUint32(buf, uint32(index))
 		}
 	}
 	return gltfDocument{
@@ -163,15 +211,12 @@ func buildGLTF(ctx context.Context, mesh meshSource) (gltfDocument, error) {
 		Meshes: []gltfMesh{{Primitives: []gltfPrimitive{{Attributes: map[string]int{"POSITION": 0}, Indices: 1, Mode: gltfTriangles}}}},
 		Accessors: []gltfAccessor{
 			{BufferView: 0, ComponentType: gltfFloat, Count: len(vertices), Type: "VEC3", Min: lo[:], Max: hi[:]},
-			{BufferView: 1, ComponentType: gltfUnsignedInt, Count: 3 * len(triangles), Type: "SCALAR"},
+			{BufferView: 1, ComponentType: gltfUnsignedInt, Count: 3 * triangles, Type: "SCALAR"},
 		},
 		BufferViews: []gltfBufferView{
 			{Buffer: 0, ByteOffset: 0, ByteLength: positionBytes, Target: gltfArrayBuffer},
 			{Buffer: 0, ByteOffset: positionBytes, ByteLength: indexBytes, Target: gltfElementBuffer},
 		},
-		Buffers: []gltfBuffer{{
-			ByteLength: len(buf),
-			URI:        "data:application/octet-stream;base64," + base64.StdEncoding.EncodeToString(buf),
-		}},
+		Buffers: []gltfBuffer{{ByteLength: positionBytes + indexBytes, URI: gltfDataURI}},
 	}, nil
 }

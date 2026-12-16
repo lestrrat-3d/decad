@@ -368,7 +368,7 @@ func IGES(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value) e
 ## STL and OBJ export
 
 `export.STL`, `export.OBJ`, `export.MeshSTL` and `export.MeshOBJ` write their lines through one block writer
-(`export/block_writer.go`).
+(`export/block_writer.go`), which the glTF writer uses too.
 
 | Rule | Behaviour |
 |---|---|
@@ -402,8 +402,11 @@ tolerance and `decad.TessellateOption` values of STL, OBJ and 3MF, and defaults 
 
 - A nil context, writer or body is `ErrDegenerate`. A mesh with no vertex or triangle is `ErrDegenerate`.
 - Tessellation errors, including a wrong unit kind for `tol` and cancellation, propagate unchanged.
-- The document is built before the first write, so a failure in tessellation, encoding or cancellation leaves the
-  writer untouched. An I/O error during the single write may leave a partial file.
+- A failure in tessellation or encoding, and a cancellation that a check sees before writing, leave the writer
+  untouched. A cancellation not seen before writing returns the context's error with the file whole. An I/O error,
+  which wins over the context's error, may leave a partial file.
+- The file reaches the writer through the block writer of STL and OBJ: the document around an empty data URI, with
+  the buffer encoded into it, so neither the buffer nor its base64 text is held.
 
 ### Not covered
 
