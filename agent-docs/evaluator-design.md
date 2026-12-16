@@ -1280,6 +1280,25 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   buckets promote to canonical integer hashes. Manual non-reduced rational
   inputs keep their distinct textual identities.
   `internal/meshbool/cut_vertex_index.go` owns both tables.
+- **Hash edges with a random number, except where slots are charged.**
+  `internal/edgetable` maps a directed edge to an `int` for operand
+  preparation, stitching, planar simplification, the faceted topology builder
+  and STEP export. Each table draws one odd number when it is made. Its hash
+  multiplies the packed edge by that number, folds the high half into the low
+  half and multiplies by a fixed odd constant. The random number makes the
+  vertex numbers of a fixed file unlikely to hit the slow case in a given run.
+  It does not remove every slow input, and there is no bound on the slots a
+  call visits. One multiplication alone is not enough: an ordinary mesh has
+  many edges in equal steps, and some numbers then pile them up.
+  For the same answers of the context, the results, errors, cancellation checks
+  and charged steps are the same in every run, because a table has no iteration
+  and no caller checks or charges for the slots a call visits. Only the time
+  between two checks can differ, so a deadline can fall at another check.
+  The replay tables charge every slot they visit, so they keep a fixed
+  hash and the same charge on every run: `replayEdgeTable` and
+  `replayHalfedgeOwners` in `internal/facetedtopology`, `replayEdgeTable` in
+  `internal/facetproof` and `replayTable` in `internal/meshbool`. Their budget
+  bounds the work. NEVER give one of them a random hash.
 - **Derive contact boundary records from exact span comparisons.** The
   non-coplanar classifier intersects each triangle with the other plane and
   overlaps the two exact intervals. Read each endpoint's membership in both
