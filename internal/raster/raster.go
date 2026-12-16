@@ -256,6 +256,10 @@ func (p Projection) Plane(x, y float64) (px, py float64) {
 // PixelSize is the length in millimetres one pixel spans in the image plane.
 func (p Projection) PixelSize() float64 { return 1 / p.scale }
 
+// Perspective reports whether the camera sees from an eye point, so that the
+// line of sight differs from place to place.
+func (p Projection) Perspective() bool { return p.perspective }
+
 // Facing is positive for a triangle with unit normal n that looks toward the
 // camera, negative for one that looks away and zero for one seen edge on. It
 // reads the camera's axis, so it is the orthographic camera's answer; a
