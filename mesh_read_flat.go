@@ -43,7 +43,8 @@ func newReadMeshBody(ctx context.Context, vertices []r3.Vec, triangles [][3]int)
 	case err != nil:
 		return body, nil //nolint:nilerr // a split mesh that NewMeshBody refuses leaves the reading as it is
 	}
-	// A volume of zero is a sheet lying on itself.
+	// A sum of zero can be a sheet lying on itself, or shells of equal and
+	// opposite volume.
 	if !other.report.Closed || other.signed.Sign() <= 0 {
 		return body, nil
 	}
