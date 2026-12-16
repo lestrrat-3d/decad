@@ -42,6 +42,24 @@ The shade and the pixel coverage use float64 arithmetic and a fused multiply-add
 equal input gives equal bytes on one platform. The tests compare pixels away from triangle edges and compare rendered
 colours against `raster.Shaded`, never against a literal colour.
 
+### Rows cut to the triangle
+
+A triangle is drawn by testing the pixels of its box, and a long or slanted one covers few of them. In a box of 33 or
+more columns (`minCutPixels`) `rowCut` first finds, for each row, the columns whose pixels can lie in the triangle. It
+leaves out only pixels that the test would reject: along a row each of the test's three weights is a straight line up to
+a proven rounding error, and a pixel is left out where one of them lies below zero by more than that error, so is
+negative in the test too. `internal/raster/row_cut.go` states the bound. The pixels that stay are tested as before, in the same
+order. A row is not cut where a value is not finite, could overflow, or belongs to a triangle of almost no area.
+
+The end of a cut is guessed from the weight at the row's two ends and then tested at the column before it. The distance
+is held to the row's length while it is still a float: where the two ends are nearly equal and both below zero, the line
+crosses zero farther away than an int can hold. The bound is proven only for columns of the row, so no other is asked.
+
+`fillWide`, `markWide` and `blendWide` hold the loops with the cut, apart from those of `fillTriangle`, `fillMarked` and
+`blendTriangle`. The pixel test is therefore written twice, so that the many narrow triangles of a fine mesh keep their short
+loop. The copies MUST stay the same down to the order of the terms. `markWide` cuts a row only where at least 33 of its
+marked pixels lie in the box.
+
 ## 3. Verification
 
 The raster tests draw squares and triangles whose image positions are computed by hand: they check the margin, the
@@ -174,7 +192,7 @@ finds behind a surface (`agent-docs/dxf-export-design.md` D5, D6).
 | Decision | Rule |
 |---|---|
 | F1 | The value is the angular radius of the light. It needs `Shadows` (otherwise `ErrDegenerate`), is a positive angle of at most 45 degrees (`ErrUnitKind` for another kind, `ErrDegenerate` beyond the bound), and the zero `units.Value` is the point light of §10, whose bytes are unchanged. |
-| F2 | The light is sampled in 32 directions over a disc of radius `tan(softness)` about the key direction, placed on a Vogel spiral so they fill the disc evenly. Each direction has its own shadow map, 2048 pixels at most, built one at a time so only one is held. |
+| F2 | The light is sampled in 32 directions over a disc of radius `tan(softness)` about the key direction, placed on a Vogel spiral so they fill the disc evenly. Each direction has its own shadow map, 2048 pixels at most, built one at a time in the same memory, so only one is held. |
 | F3 | A pixel counts the samples whose light a nearer triangle blocks, with §10's bias. A pixel blocked in every sample takes the ambient shade of §10 exactly, one blocked in none keeps its lit shade, and any other takes the lit and ambient shades mixed in the blocked fraction. A face turned from the key light is at the ambient level as before. |
 | F4 | A shadow so grades from dark to light across a penumbra whose width grows with the distance from the occluder, about twice that distance times `tan(softness)`. The tests count the pixels strictly between the lit and shadowed plate levels: a hard shadow has a handful at its edge, a 5 degree one hundreds, and a 12 degree one more; the pillar's top and the far plate are unchanged. A render that mixes by a fixed fraction fails them. |
 

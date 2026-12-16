@@ -17,11 +17,11 @@ import (
 // bounds it: n segments make at most n(n-1)/2 pairs. The arranger lists the
 // pairs whose boxes overlap, up to 8 bytes for each, so at the cap that list
 // alone can reach 64 MiB, in a section whose long edges' boxes all overlap.
-// The figure of about 8.3e-5 ms per segment squared, roughly 1.4 seconds at
-// the cap, was measured when the cap was set, on an arranger that kept no such
-// list; it was not measured on a section whose boxes all overlap. The cap
-// admits a rectangular plate with fourteen circular holes and one circular
-// tool (agent-docs/prism-boolean-design.md §10).
+// Measured on sketch's Profiles alone, on one CPU, for a ring of 4,095
+// segments whose long edges' boxes all overlap and no two edges cross: 1.22 s
+// of CPU and a peak of 85 MiB for the process. The cap admits a rectangular
+// plate with fourteen circular holes and one circular tool
+// (agent-docs/prism-boolean-design.md §10).
 const MaxArrangementSegments = 4096
 
 // RegionsWithinWorkCap counts the densified segments over every region a

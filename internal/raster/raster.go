@@ -99,6 +99,20 @@ func (c Camera) axes() (dir, right, up r3.Vec, err error) {
 
 type screenVertex struct{ x, y, depth float64 }
 
+// screenVertices projects the vertices. Every pass that fills a depth buffer takes its positions from here.
+// It is kept out of line because copies inlined elsewhere could be compiled to other roundings where the
+// machine fuses a product and a sum.
+//
+//go:noinline
+func screenVertices(verts []r3.Vec, proj Projection) []screenVertex {
+	screen := make([]screenVertex, len(verts))
+	for i, v := range verts {
+		x, y, depth := proj.Project(v)
+		screen[i] = screenVertex{x: x, y: y, depth: depth}
+	}
+	return screen
+}
+
 // Shaded returns the colour a face with the given outward normal takes under
 // the camera's light: the Front colour for a face looking toward the camera and
 // the Back colour for one looking away, scaled between ambient and full by the
@@ -383,12 +397,13 @@ func DepthBuffer(ctx context.Context, verts []r3.Vec, tris [][3]int, proj Projec
 // draw rasterizes the triangles, colouring img when it is not nil, and returns
 // the depth buffer.
 func draw(ctx context.Context, verts []r3.Vec, tris [][3]int, tints []color.RGBA, back color.RGBA, proj Projection, img *image.RGBA, ids []int32) ([]float64, error) {
-	screen := make([]screenVertex, len(verts))
-	for i, v := range verts {
-		x, y, depth := proj.Project(v)
-		screen[i] = screenVertex{x: x, y: y, depth: depth}
-	}
-	depths := make([]float64, proj.Width*proj.Height)
+	return drawScreen(ctx, verts, screenVertices(verts, proj), tris, tints, back, proj, img, ids, nil)
+}
+
+// drawScreen is draw with the vertices' positions, as screenVertices gives them, and
+// with the depth buffer in the memory of kept.
+func drawScreen(ctx context.Context, verts []r3.Vec, screen []screenVertex, tris [][3]int, tints []color.RGBA, back color.RGBA, proj Projection, img *image.RGBA, ids []int32, kept *KeptDepths) ([]float64, error) {
+	depths := kept.buffer(proj.Width * proj.Height)
 	for i := range depths {
 		depths[i] = math.Inf(1)
 	}
@@ -422,6 +437,8 @@ func draw(ctx context.Context, verts []r3.Vec, tris [][3]int, tints []color.RGBA
 
 // fillTriangle records every pixel whose centre lies in the triangle and that
 // is nearer than what is drawn there, colouring img when it is not nil.
+//
+//nolint:dupl // Kept apart from fillWide so that narrow triangles keep their short loop.
 func fillTriangle(img *image.RGBA, depths []float64, ids []int32, id int32, width int, a, b, c screenVertex, fill color.RGBA) {
 	area := (b.x-a.x)*(c.y-a.y) - (b.y-a.y)*(c.x-a.x)
 	if area == 0 {
@@ -432,9 +449,55 @@ func fillTriangle(img *image.RGBA, depths []float64, ids []int32, id int32, widt
 	x1 := min(width-1, int(math.Ceil(max(a.x, b.x, c.x))))
 	y0 := max(0, int(math.Floor(min(a.y, b.y, c.y))))
 	y1 := min(height-1, int(math.Ceil(max(a.y, b.y, c.y))))
+	if x0 <= x1 && x1-x0 >= minCutPixels-1 {
+		fillWide(img, depths, ids, id, width, a, b, c, area, fill, x0, x1, y0, y1)
+		return
+	}
 	for y := y0; y <= y1; y++ {
 		py := float64(y) + 0.5
 		for x := x0; x <= x1; x++ {
+			px := float64(x) + 0.5
+			// Barycentric weights from the signed areas of the sub-triangles.
+			wa := ((b.x-px)*(c.y-py) - (b.y-py)*(c.x-px)) / area
+			if wa < 0 {
+				continue
+			}
+			wb := ((c.x-px)*(a.y-py) - (c.y-py)*(a.x-px)) / area
+			wc := 1 - wa - wb
+			if wa < 0 || wb < 0 || wc < 0 {
+				continue
+			}
+			depth := wa*a.depth + wb*b.depth + wc*c.depth
+			at := y*width + x
+			if depth >= depths[at] {
+				continue
+			}
+			depths[at] = depth
+			if ids != nil {
+				ids[at] = id
+			}
+			if img != nil {
+				img.SetRGBA(x, y, fill)
+			}
+		}
+	}
+}
+
+// fillWide is the loop of fillTriangle over the box x0 to x1 and y0 to y1 of a
+// triangle wide enough for a [rowCut]. The pixel test is written twice, so that
+// the many narrow triangles of a fine mesh do not pay for the cut. The two must
+// stay the same, down to the order of the terms, as fillMarked says.
+//
+//nolint:dupl // Kept apart from fillTriangle so that narrow triangles keep their short loop.
+func fillWide(img *image.RGBA, depths []float64, ids []int32, id int32, width int, a, b, c screenVertex, area float64, fill color.RGBA, x0, x1, y0, y1 int) {
+	cut := newRowCut(a, b, c, area, x0, x1, y0, y1)
+	for y := y0; y <= y1; y++ {
+		py := float64(y) + 0.5
+		first, last := x0, x1
+		if cut.usable {
+			first, last = cut.row(y)
+		}
+		for x := first; x <= last; x++ {
 			px := float64(x) + 0.5
 			// Barycentric weights from the signed areas of the sub-triangles.
 			wa := ((b.x-px)*(c.y-py) - (b.y-py)*(c.x-px)) / area
@@ -568,6 +631,7 @@ func RenderSoftShadowed(ctx context.Context, verts []r3.Vec, tris [][3]int, tint
 	if width*height >= minShadowPixels {
 		workers = min(orderedwork.Workers(ctx, orderedwork.EachWorkers(width*height, minShadowPixels)), orderedwork.MaxEachWorkers)
 	}
+	var kept KeptDepths // for the shadow maps, which are read one after the other
 	for k := range samples {
 		toLight := key
 		if samples > 1 && spread > 0 {
@@ -583,7 +647,7 @@ func RenderSoftShadowed(ctx context.Context, verts []r3.Vec, tris [][3]int, tint
 		if err != nil {
 			return nil, err
 		}
-		shadowMap, err := DepthBuffer(ctx, verts, tris, lproj)
+		shadowMap, err := NewScreen(verts, lproj).Keeping(&kept).DepthBuffer(ctx, tris)
 		if err != nil {
 			return nil, err
 		}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/internal/drawing"
+	"github.com/lestrrat-3d/decad/internal/raster"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/units"
 )
@@ -162,11 +163,12 @@ func DXFSheet(ctx context.Context, w io.Writer, body *decad.Body, tol units.Valu
 	}
 	views := make([]placed, len(paper.Views))
 	rowW, rowH := gap*float64(len(views)-1), 0.0
+	var kept raster.KeptDepths // the views are drawn one after the other
 	for i, view := range paper.Views {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		lines, err := projectBodyDrawing(ctx, body, mesh, view)
+		lines, err := projectBodyDrawing(ctx, body, mesh, view, &kept)
 		if err != nil {
 			return err
 		}
@@ -194,6 +196,7 @@ func DXFSheet(ctx context.Context, w io.Writer, body *decad.Body, tol units.Valu
 		rowW += p.paperW
 		rowH = math.Max(rowH, p.paperH)
 	}
+	kept.Release()
 	dimLeft, dimBelow := 0.0, 0.0
 	if paper.Dimensions {
 		dimLeft, dimBelow = paperDimRoom, paperDimRoom

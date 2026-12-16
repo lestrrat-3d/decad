@@ -92,14 +92,22 @@ const circleOnTolerance = 1e-7
 // are not all there, is left as the segments it is. A segment lying on a taken
 // circle is removed from its list only; a candidate that coincides with another
 // circle's segments takes its own.
+//
+// Visible and Hidden are changed in place: the segments that stay move down over
+// the removed ones in the list's own array, in their order. So the two must not
+// overlap in memory, or closing up one changes the other. Both arrays belong to
+// the call: a slice of one taken before it holds segments moved or left behind,
+// and only l's own lists are valid afterwards.
 func (l *Lines) Circulate(candidates []Circle) {
+	var chords []int // of the candidate at hand
+	var covered bool
 	for _, c := range candidates {
-		if rest, ok := coverCircle(l.Visible, c); ok {
-			l.Visible = rest
+		if chords, covered = coverCircle(l.Visible, c, chords[:0]); covered {
+			l.Visible = without(l.Visible, chords)
 			l.VisibleCircles = append(l.VisibleCircles, c)
 		}
-		if rest, ok := coverCircle(l.Hidden, c); ok {
-			l.Hidden = rest
+		if chords, covered = coverCircle(l.Hidden, c, chords[:0]); covered {
+			l.Hidden = without(l.Hidden, chords)
 			l.HiddenCircles = append(l.HiddenCircles, c)
 		}
 	}
@@ -108,39 +116,69 @@ func (l *Lines) Circulate(candidates []Circle) {
 // CirculateArcs is Circulate for arcs: an arc is taken when the visible segments
 // with both ends on its circle and inside its sweep together run all the way along
 // it, each a whole chord, and then those segments are removed and the arc joins
-// VisibleArcs; otherwise the hidden segments are tried for HiddenArcs.
+// VisibleArcs; otherwise the hidden segments are tried for HiddenArcs. It changes
+// the lists in place, as Circulate does: Visible and Hidden must not overlap in
+// memory, and a slice of either taken before the call is not valid after it.
 func (l *Lines) CirculateArcs(candidates []Arc) {
+	var chords []int // of the candidate at hand
+	var covered bool
 	for _, a := range candidates {
-		if rest, ok := coverArc(l.Visible, a); ok {
-			l.Visible = rest
+		if chords, covered = coverArc(l.Visible, a, chords[:0]); covered {
+			l.Visible = without(l.Visible, chords)
 			l.VisibleArcs = append(l.VisibleArcs, a)
 		}
-		if rest, ok := coverArc(l.Hidden, a); ok {
-			l.Hidden = rest
+		if chords, covered = coverArc(l.Hidden, a, chords[:0]); covered {
+			l.Hidden = without(l.Hidden, chords)
 			l.HiddenArcs = append(l.HiddenArcs, a)
 		}
 	}
 }
 
-// coverArc splits segments into the chords of arc a and the rest, and reports
-// whether the chords run the whole sweep.
-func coverArc(segments []Segment, a Arc) (rest []Segment, covered bool) {
+// without removes the segments at the rising positions gone by moving the others
+// down in the same array, and returns them, nil when none is left. An append to
+// the result does not write into that array.
+func without(segments []Segment, gone []int) []Segment {
+	to, from := 0, 0
+	for _, at := range gone {
+		to += copy(segments[to:], segments[from:at])
+		from = at + 1
+	}
+	to += copy(segments[to:], segments[from:])
+	if to == 0 {
+		return nil
+	}
+	return segments[:to:to]
+}
+
+// beyondCircle reports that a point at (dx, dy) from a circle's centre lies more
+// than eps outside the circle because one of the two alone is that long. Most
+// points of a drawing are far from a given circle, so this saves them the root:
+// math.Hypot is the longer of the two times a root of at least 1, so after
+// rounding too it is no shorter, and a point named here fails the test against
+// Hypot as well. Any other point needs that test.
+func beyondCircle(dx, dy, radius, eps float64) bool {
+	return math.Abs(dx)-radius > eps || math.Abs(dy)-radius > eps
+}
+
+// coverArc appends the positions of the chords of arc a in segments to chords, and
+// reports whether these chords run the whole sweep.
+func coverArc(segments []Segment, a Arc, chords []int) (_ []int, covered bool) {
 	eps := circleOnTolerance * math.Max(1, a.Radius)
 	sweep := a.End - a.Start
 	// into is how far past Start, counter-clockwise, the point lies on the circle, or false
 	// when the point is off the circle or outside the sweep. A point just before Start
 	// counts as zero.
 	into := func(p [2]float64) (float64, bool) {
-		if math.Abs(math.Hypot(p[0]-a.Centre[0], p[1]-a.Centre[1])-a.Radius) > eps {
+		dx, dy := p[0]-a.Centre[0], p[1]-a.Centre[1]
+		if beyondCircle(dx, dy, a.Radius, eps) || math.Abs(math.Hypot(dx, dy)-a.Radius) > eps {
 			return 0, false
 		}
-		d := math.Mod(math.Atan2(p[1]-a.Centre[1], p[0]-a.Centre[0])-a.Start+4*math.Pi, 2*math.Pi)
+		d := math.Mod(math.Atan2(dy, dx)-a.Start+4*math.Pi, 2*math.Pi)
 		if d > 2*math.Pi-1e-9 {
 			d = 0
 		}
 		return d, d <= sweep+1e-9
 	}
-	mine := make([]bool, len(segments))
 	span := 0.0
 	for i, s := range segments {
 		da, okA := into(s.A)
@@ -148,48 +186,32 @@ func coverArc(segments []Segment, a Arc) (rest []Segment, covered bool) {
 		if !okA || !okB {
 			continue
 		}
-		mine[i] = true
+		chords = append(chords, i)
 		span += math.Abs(db - da)
 	}
-	if span < sweep-1e-6 {
-		return segments, false
-	}
-	for i, s := range segments {
-		if !mine[i] {
-			rest = append(rest, s)
-		}
-	}
-	return rest, true
+	return chords, !(span < sweep-1e-6)
 }
 
-// coverCircle splits segments into those on circle c and the rest, and reports
-// whether those on c go all the way round it.
-func coverCircle(segments []Segment, c Circle) (rest []Segment, covered bool) {
+// coverCircle appends the positions of the segments on circle c to chords, and
+// reports whether these segments go all the way round it.
+func coverCircle(segments []Segment, c Circle, chords []int) (_ []int, covered bool) {
 	eps := circleOnTolerance * math.Max(1, c.Radius)
 	on := func(p [2]float64) bool {
-		return math.Abs(math.Hypot(p[0]-c.Centre[0], p[1]-c.Centre[1])-c.Radius) <= eps
+		dx, dy := p[0]-c.Centre[0], p[1]-c.Centre[1]
+		return !beyondCircle(dx, dy, c.Radius, eps) && math.Abs(math.Hypot(dx, dy)-c.Radius) <= eps
 	}
 	span := 0.0
-	mine := make([]bool, len(segments))
 	for i, s := range segments {
 		if !on(s.A) || !on(s.B) {
 			continue
 		}
-		mine[i] = true
+		chords = append(chords, i)
 		a := math.Atan2(s.A[1]-c.Centre[1], s.A[0]-c.Centre[0])
 		b := math.Atan2(s.B[1]-c.Centre[1], s.B[0]-c.Centre[0])
 		d := math.Mod(b-a+3*math.Pi, 2*math.Pi) - math.Pi
 		span += math.Abs(d)
 	}
-	if span < 2*math.Pi-1e-6 {
-		return segments, false
-	}
-	for i, s := range segments {
-		if !mine[i] {
-			rest = append(rest, s)
-		}
-	}
-	return rest, true
+	return chords, !(span < 2*math.Pi-1e-6)
 }
 
 type edgeKey [2]int
@@ -206,13 +228,23 @@ type edgeKey [2]int
 // an edge that passes behind a surface by less than two pixels of its size plus
 // twice the surface's depth change per pixel reads as visible. The segments are
 // ordered by edge, lower vertex first, then along the edge.
+//
+// The edges are found first, and unless their samples are many the buffer holds
+// depths only at the pixels these read (depthsAlong). The context is first asked
+// when the triangles are drawn, after the search for the edges.
 func Project(ctx context.Context, verts []r3.Vec, tris [][3]int, cam raster.Camera) (Lines, error) {
+	return ProjectKeeping(ctx, verts, tris, cam, nil)
+}
+
+// ProjectKeeping is [Project] with its depth buffer in the memory of kept, for a
+// caller that draws several views one after the other. The lines do not refer to
+// that memory.
+func ProjectKeeping(ctx context.Context, verts []r3.Vec, tris [][3]int, cam raster.Camera, kept *raster.KeptDepths) (Lines, error) {
 	proj, err := raster.NewProjection(verts, cam, visibilityPixels, visibilityPixels)
 	if err != nil {
 		return Lines{}, err
 	}
-	depths, err := raster.DepthBuffer(ctx, verts, tris, proj)
-	if err != nil {
+	if err := raster.CheckMesh(verts, tris); err != nil {
 		return Lines{}, err
 	}
 	normals := make([]r3.Vec, len(tris))
@@ -221,6 +253,10 @@ func Project(ctx context.Context, verts []r3.Vec, tris [][3]int, cam raster.Came
 		normals[i] = n // the zero vector for a triangle of no area
 	}
 	edges := featureEdges(verts, tris, normals, proj)
+	depths, err := depthsAlong(ctx, verts, tris, edges, proj, kept)
+	if err != nil {
+		return Lines{}, err
+	}
 	if len(edges) >= minParallelEdges {
 		workers := min(orderedwork.Workers(ctx, orderedwork.EachWorkers(len(edges), minParallelEdges)), orderedwork.MaxEachWorkers)
 		if workers > 1 {
@@ -242,17 +278,16 @@ func Project(ctx context.Context, verts []r3.Vec, tris [][3]int, cam raster.Came
 // splitEdge cuts the edge from p to q into visible and hidden runs and appends
 // them to lines.
 func splitEdge(p, q r3.Vec, proj raster.Projection, depths []float64, lines *Lines) {
-	px, py, _ := proj.Project(p)
-	qx, qy, _ := proj.Project(q)
-	samples := min(max(int(math.Ceil(math.Hypot(qx-px, qy-py))), 1), 8192)
-	visibleAt := func(t float64) bool {
-		x, y, depth := proj.Project(p.Add(q.Sub(p).Scale(t)))
-		near, slope := nearest(depths, proj, x, y)
+	at := samplesOf(p, q, proj)
+	samples := at.count
+	visibleAt := func(k int) bool {
+		x, y, depth := at.project(k, &proj)
+		near, slope := nearest(depths, &proj, x, y)
 		return depth <= near+proj.DepthTolerance(depth)+2*slope
 	}
-	runs := []run{{first: 0, visible: visibleAt(0.5 / float64(samples))}}
+	runs := []run{{first: 0, visible: visibleAt(0)}}
 	for k := 1; k < samples; k++ {
-		v := visibleAt((float64(k) + 0.5) / float64(samples))
+		v := visibleAt(k)
 		if v == runs[len(runs)-1].visible {
 			continue
 		}
@@ -321,14 +356,52 @@ func absorbShortRuns(runs []run) []run {
 // much the depth changes between that pixel and the covered pixels around it,
 // which is how far a point on that surface can lie from the buffer's value at
 // its own pixel. Both are +Inf and 0 outside the buffer or over bare background.
-func nearest(depths []float64, proj raster.Projection, x, y float64) (depth, slope float64) {
+// It reads no pixel more than nearestReach rows or columns from that of (x, y).
+func nearest(depths []float64, proj *raster.Projection, x, y float64) (depth, slope float64) {
+	cx, cy := int(math.Floor(x)), int(math.Floor(y))
+	if cx >= nearestReach && cx < proj.Width-nearestReach && cy >= nearestReach && cy < proj.Height-nearestReach {
+		if depth, slope = nearestInside(depths, proj.Width, cx, cy); !math.IsNaN(slope) {
+			return depth, slope
+		}
+	}
+	return nearestAnywhere(depths, proj, cx, cy)
+}
+
+// nearestInside is nearestAnywhere for a pixel at least nearestReach rows and
+// columns from the first and the last ones, where every pixel read lies in the
+// buffer. It reads the pixels in the same order, so that of equal depths the same
+// one counts. A slope of NaN is no answer: max keeps a NaN where math.Max can give
+// +Inf instead.
+func nearestInside(depths []float64, width, cx, cy int) (depth, slope float64) {
+	depth = math.Inf(1)
+	at := cy*width + cx
+	best := at
+	for row := at - 1 - width; row < at+width; row += width {
+		for i, d := range depths[row : row+3] {
+			if d < depth {
+				depth, best = d, row+i
+			}
+		}
+	}
+	for row := best - 1 - width; row < best+width; row += width {
+		for _, d := range depths[row : row+3] {
+			if !math.IsInf(d, 1) {
+				slope = max(slope, math.Abs(d-depth))
+			}
+		}
+	}
+	return depth, slope
+}
+
+// nearestAnywhere is nearest for the pixel in column cx and row cy, which can
+// lie at the buffer's border or outside.
+func nearestAnywhere(depths []float64, proj *raster.Projection, cx, cy int) (depth, slope float64) {
 	at := func(ix, iy int) float64 {
 		if ix < 0 || iy < 0 || ix >= proj.Width || iy >= proj.Height {
 			return math.Inf(1)
 		}
 		return depths[iy*proj.Width+ix]
 	}
-	cx, cy := int(math.Floor(x)), int(math.Floor(y))
 	depth = math.Inf(1)
 	bx, by := cx, cy
 	for dy := -1; dy <= 1; dy++ {

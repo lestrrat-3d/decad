@@ -271,6 +271,7 @@ Internal packages:
 - `arrangeplan/`: Shelf packing of rectangular footprints onto a bed with a gap
 - `axialsection/`: Reads prisms and matching axial lofts as axial extrusions
 - `brepmodify/`: Fillet
+- `ctxpoll/`: One look at a context for each stride of work
 - `cupwall/`: The cup record and view with denoted levels
 - `displacedface/`: Identifies displaced walls
 - `explodeblock/`: Projection of a tessellation along a direction

@@ -5,10 +5,13 @@
 package igesread
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/lestrrat-3d/decad/internal/ctxpoll"
 )
 
 // ErrMalformed marks a file that is not well-formed IGES.
@@ -47,19 +50,49 @@ var units = map[int]float64{
 // MaxLines bounds the records Parse reads.
 const MaxLines = 4_000_000
 
-// Parse reads an IGES file.
-func Parse(data []byte) (*Model, error) {
+// Parse reads an IGES file. It looks at ctx as it goes and returns ctx's error,
+// unwrapped, when ctx is done; every other error wraps ErrMalformed. ctx MUST
+// NOT be nil.
+func Parse(ctx context.Context, data []byte) (*Model, error) {
+	return parse(ctx, data, ctxpoll.Stride)
+}
+
+// parse is Parse with the units of work between two looks at ctx. A unit is one
+// byte: of the text a whole pass has read, of a record, of the joined parameter
+// records of an entity, or of the parameters split. A look comes at the first
+// batch that completes a stride: one pass of the strings package over the text,
+// one record, the tally and joining of one entity's records, or one parameter.
+// None of these is interrupted.
+func parse(ctx context.Context, data []byte, every int) (*Model, error) {
+	poll := ctxpoll.New(ctx, every)
 	text := strings.ReplaceAll(string(data), "\r\n", "\n")
+	if err := poll.Add(len(data)); err != nil {
+		return nil, err
+	}
 	text = strings.ReplaceAll(text, "\r", "\n")
-	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
-	if len(lines) > MaxLines {
+	if err := poll.Add(len(text)); err != nil {
+		return nil, err
+	}
+	text = strings.TrimRight(text, "\n")
+	// Counted before the split, which would first make a header for each line.
+	if strings.Count(text, "\n") >= MaxLines {
 		return nil, fmt.Errorf("%w: more than %d records", ErrMalformed, MaxLines)
+	}
+	if err := poll.Add(len(text)); err != nil {
+		return nil, err
+	}
+	lines := strings.Split(text, "\n")
+	if err := poll.Add(len(text)); err != nil {
+		return nil, err
 	}
 	var global strings.Builder
 	var dir []string
 	params := map[int][]string{}
 	sawTerminate := false
 	for n, line := range lines {
+		if err := poll.Add(len(line) + 1); err != nil {
+			return nil, err
+		}
 		if len(line) < 73 {
 			line += strings.Repeat(" ", 80-len(line))
 		}
@@ -85,7 +118,7 @@ func Parse(data []byte) (*Model, error) {
 		return nil, fmt.Errorf("%w: the file has no terminate record", ErrMalformed)
 	}
 	m := &Model{Entities: map[int]*Entity{}}
-	if err := m.global(global.String()); err != nil {
+	if err := m.global(global.String(), poll); err != nil {
 		return nil, err
 	}
 	if len(dir)%2 != 0 {
@@ -123,8 +156,18 @@ func Parse(data []byte) (*Model, error) {
 		if lines == nil {
 			return nil, fmt.Errorf("%w: entity at directory line %d has no parameter records", ErrMalformed, seq)
 		}
-		fields, err := splitParams(strings.Join(lines, ""), pd, rd)
+		joined := 0
+		for _, l := range lines {
+			joined += len(l)
+		}
+		if err := poll.Add(joined); err != nil {
+			return nil, err
+		}
+		fields, err := splitParams(strings.Join(lines, ""), pd, rd, poll)
 		if err != nil {
+			if stop := poll.Stopped(); stop != nil {
+				return nil, stop
+			}
 			return nil, fmt.Errorf("%w: entity at directory line %d: %s", ErrMalformed, seq, err)
 		}
 		if len(fields) == 0 {
@@ -152,13 +195,16 @@ func Reals(params []string) ([]float64, error) {
 	return out, nil
 }
 
+// fortranExponent rewrites the Fortran D exponent. A text without D or d comes back as it is, without an allocation.
+var fortranExponent = strings.NewReplacer("D", "E", "d", "e")
+
 // Real reads one parameter as a number, accepting the D exponent and an empty text as zero.
 func Real(p string) (float64, error) {
 	p = strings.TrimSpace(p)
 	if p == "" {
 		return 0, nil
 	}
-	p = strings.NewReplacer("D", "E", "d", "e").Replace(p)
+	p = fortranExponent.Replace(p)
 	v, err := strconv.ParseFloat(p, 64)
 	if err != nil {
 		return 0, fmt.Errorf("%w: %q is not a number", ErrMalformed, p)
@@ -176,12 +222,14 @@ func Int(p string) (int, error) {
 }
 
 // splitParams splits a record's text at the parameter delimiter up to the record delimiter, taking a Hollerith
-// string (nHtext) whole and trimming spaces from every other parameter. A record delimiter ends the list.
-func splitParams(s string, pd, rd byte) ([]string, error) {
+// string (nHtext) whole and trimming spaces from every other parameter. A record delimiter ends the list. poll
+// counts each parameter's bytes after it is read; its error is returned as it is.
+func splitParams(s string, pd, rd byte, poll *ctxpoll.Counter) ([]string, error) {
 	var out []string
 	i := 0
 	for i <= len(s) {
 		// One parameter starts at i.
+		at := i
 		start := i
 		for start < len(s) && s[start] == ' ' {
 			start++
@@ -210,6 +258,9 @@ func splitParams(s string, pd, rd byte) ([]string, error) {
 			out = append(out, strings.TrimSpace(s[start:end]))
 			i = end
 		}
+		if err := poll.Add(i - at + 1); err != nil {
+			return nil, err
+		}
 		if i >= len(s) {
 			return out, fmt.Errorf("the record has no record delimiter")
 		}
@@ -226,7 +277,7 @@ func splitParams(s string, pd, rd byte) ([]string, error) {
 }
 
 // global reads the global section: the delimiters, the scale and the unit.
-func (m *Model) global(s string) error {
+func (m *Model) global(s string, poll *ctxpoll.Counter) error {
 	pd, rd := byte(','), byte(';')
 	// The first two parameters are the delimiters: spelled out as Hollerith strings (1H,,1H;) or left empty for the
 	// defaults (,,).
@@ -238,8 +289,11 @@ func (m *Model) global(s string) error {
 	}
 	body := s
 	m.pdelim, m.rdelim = pd, rd
-	fields, err := globalFields(body, pd, rd)
+	fields, err := globalFields(body, pd, rd, poll)
 	if err != nil {
+		if stop := poll.Stopped(); stop != nil {
+			return stop
+		}
 		return fmt.Errorf("%w: global section: %s", ErrMalformed, err)
 	}
 	get := func(k int) string {
@@ -273,7 +327,7 @@ func (m *Model) global(s string) error {
 }
 
 // globalFields splits the global section, whose first two parameters may be left out.
-func globalFields(s string, pd, rd byte) ([]string, error) {
+func globalFields(s string, pd, rd byte, poll *ctxpoll.Counter) ([]string, error) {
 	// The first two parameters are the delimiters themselves; a file that leaves a delimiter out starts that
 	// parameter empty. Parse them by hand and give the rest to splitParams.
 	var out []string
@@ -297,7 +351,7 @@ func globalFields(s string, pd, rd byte) ([]string, error) {
 		}
 		rest = rest[1:]
 	}
-	more, err := splitParams(rest, pd, rd)
+	more, err := splitParams(rest, pd, rd, poll)
 	if err != nil {
 		return nil, err
 	}

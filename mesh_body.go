@@ -66,7 +66,8 @@ type MeshBody struct {
 
 // NewMeshBody builds a mesh body from vertices in millimetres and triangles as
 // index triples into them. The triangles wind counter-clockwise seen from
-// outside the body they enclose. vertices and triangles are copied.
+// outside the body they enclose. vertices and triangles are copied before ctx
+// is first asked, so a later change of either does not reach the body.
 //
 // A nil context is ErrDegenerate. A mesh with no triangle is ErrDegenerate. A
 // vertex that is not finite, or a triangle index outside vertices, is
@@ -78,7 +79,8 @@ func NewMeshBody(ctx context.Context, vertices []r3.Vec, triangles [][3]int) (*M
 }
 
 // newMeshBody reads the mesh once and either copies its input slices or takes
-// ownership of them, as selected by copySlices.
+// ownership of them, as selected by copySlices. The copy comes first, so that a
+// caller whose context changes its slices cannot reach the mesh being read.
 func newMeshBody(ctx context.Context, vertices []r3.Vec, triangles [][3]int, copySlices bool) (*MeshBody, error) {
 	if ctx == nil {
 		return nil, fmt.Errorf(`%w: a nil context cannot control a mesh read`, ErrDegenerate)
@@ -86,18 +88,17 @@ func newMeshBody(ctx context.Context, vertices []r3.Vec, triangles [][3]int, cop
 	if len(triangles) == 0 {
 		return nil, fmt.Errorf(`%w: a mesh body needs at least one triangle`, ErrDegenerate)
 	}
+	if copySlices {
+		vertices = append([]r3.Vec(nil), vertices...)
+		triangles = append([][3]int(nil), triangles...)
+	}
 	a, err := meshbody.Analyze(ctx, vertices, triangles)
 	if err != nil {
 		return nil, err
 	}
-	storedVertices, storedTriangles := vertices, triangles
-	if copySlices {
-		storedVertices = append([]r3.Vec(nil), vertices...)
-		storedTriangles = append([][3]int(nil), triangles...)
-	}
 	m := &MeshBody{
-		vertices:  storedVertices,
-		triangles: storedTriangles,
+		vertices:  vertices,
+		triangles: triangles,
 		signed:    a.SignedVolume,
 		areaLow:   a.AreaLow,
 		areaHigh:  a.AreaHigh,

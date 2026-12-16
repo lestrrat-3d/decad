@@ -8,6 +8,7 @@ import (
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/internal/drawing"
+	"github.com/lestrrat-3d/decad/internal/raster"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/units"
 )
@@ -47,8 +48,9 @@ func DXFViews(ctx context.Context, w io.Writer, body *decad.Body, tol units.Valu
 	}
 	var sheet drawing.Lines
 	x := 0.0
+	var kept raster.KeptDepths // the views are drawn one after the other
 	for _, view := range views {
-		lines, err := projectBodyDrawing(ctx, body, mesh, view)
+		lines, err := projectBodyDrawing(ctx, body, mesh, view, &kept)
 		if err != nil {
 			return err
 		}
@@ -81,6 +83,7 @@ func DXFViews(ctx context.Context, w io.Writer, body *decad.Body, tol units.Valu
 		}
 		x += maxX - minX + space
 	}
+	kept.Release()
 	return writeDXFFile(ctx, w, sheet)
 }
 

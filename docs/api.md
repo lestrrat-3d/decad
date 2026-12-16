@@ -687,8 +687,20 @@ as it found it.
 `decad.Body`: no feature or Boolean takes it. `decad.SolidFromMesh(d, m)` builds a command whose `Do` turns a closed one into a solid body that does take part, after proving the mesh does not cross itself. It reports whether its triangles close into a surface, and its bounds,
 area and enclosed volume.
 
-`decad.ReadThreeMF` reads one model part of a package. A component or build item that names an object in another part,
-as the 3MF production extension does, is `decad.ErrUnsupported`.
+`decad.ReadSTEP`, `decad.ReadSTEPAssembly` and `decad.ReadIGES` cut each planar face on their own. A face with a
+corner on a straight side can give a triangle of no area there, which leaves the mesh open. Where the triangles read do
+not close and some have no area, the readers split the triangles beside such a one at its middle corner and drop the
+flat one, as `decad.WithMeshSplitFlat` does. They use the result only if no triangle with area is dropped, the number
+of triangles is the same, it closes and its signed volume is positive; otherwise the mesh is as read. A closed mesh is
+not proven to be a solid: `decad.SolidFromMesh` decides that.
+
+`decad.ReadThreeMF` reads the package's model part. A component or build item of it may name an object of another model
+part by a 3MF production extension path, as slicer project files do; that part is read when the build first follows such
+a reference, with its own object ids. A part in another unit than the model part is `decad.ErrUnsupported`, a path on a
+component of such a part is `decad.ErrMalformedMesh`, and the byte and triangle limits are over all the parts read
+together. A package read this way need not give a closed mesh.
+Its build may place at most three times the triangle limit plus the vertices the parts read declare, counting an object's
+vertices each time it is placed; more is `decad.ErrMeshTooLarge`. The limits do not promise a safe peak memory.
 
 `decad.ReadSTEPAssembly` reads a single-level STEP assembly, such as one `export.STEPItems` writes, into a
 `decad.STEPAssembly`: the assembly's name, one `decad.STEPProduct` per distinct part and one `decad.STEPOccurrence` per
