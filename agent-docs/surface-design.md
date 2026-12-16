@@ -1810,9 +1810,9 @@ The result's faces take the operand faces' provenance. Its producer is the `Stit
 `Loft`'s own producer declines it. `Stitch` publishes no face successor map.
 
 **Every other closed set** holding a marked face is `ErrUnsupported`. The refusal follows the orientation, closure
-and vertex-link checks, so their errors keep their place. A moved piece keeps a rounding bound on its corners and
-welds nothing, so moved pieces stay an open sheet. The same holds for the pieces of a moved rejoin, or of a moved `Loft`:
-their `Stitch` succeeds and returns a sheet with free edges, not a solid.
+and vertex-link checks, so their errors keep their place. A moved piece keeps a rounding bound on its corners. Where
+the weld plan finds no eligible weld, `Stitch` succeeds and returns a sheet with free edges, not a solid. The tested
+moved pieces of a curved `Loft`, of a moved rejoin and of a moved `Loft` do so.
 
 Neither Boolean gate takes the stitched mesh of a marked face as a proof of exact volume.
 
