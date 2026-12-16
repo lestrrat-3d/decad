@@ -1,6 +1,7 @@
 // Package meshrepair mends an indexed triangle mesh: it welds close vertices,
-// drops triangles that carry no surface, winds shells consistently and closes
-// simple holes (agent-docs/mesh-import-design.md §7). It works on plain
+// drops triangles that carry no surface, splits beside flat ones on request, winds
+// shells consistently and closes simple holes (agent-docs/mesh-import-design.md
+// §7). It works on plain
 // millimetre data and touches no body or document.
 package meshrepair
 
@@ -24,6 +25,9 @@ type Options struct {
 	Orient bool
 	// FillHoles closes each simple boundary loop.
 	FillHoles bool
+	// SplitFlat splits the triangle beside a flat one at its middle corner
+	// before the flat one is dropped, and tests for zero area exactly.
+	SplitFlat bool
 }
 
 // Stats counts what Repair changed.
@@ -40,6 +44,10 @@ type Stats struct {
 	FilledLoops, SkippedLoops int
 	// AddedTriangles counts the triangles the fills added.
 	AddedTriangles int
+	// SplitPatches counts the patches of flat triangles that cut a triangle,
+	// SkippedPatches those left unsplit, and SplitTriangles the triangles the
+	// splits added.
+	SplitPatches, SkippedPatches, SplitTriangles int
 }
 
 // Result is a repaired mesh.
@@ -68,7 +76,14 @@ func Repair(ctx context.Context, vertices []r3.Vec, triangles [][3]int, opts Opt
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
-	tris, st.DroppedTriangles = dropUseless(verts, tris)
+	if opts.SplitFlat {
+		var err error
+		if tris, err = splitFlat(ctx, verts, tris, &st); err != nil {
+			return Result{}, err
+		}
+	} else {
+		tris, st.DroppedTriangles = dropUseless(verts, tris)
+	}
 	if opts.Orient {
 		st.FlippedTriangles = orient(tris, verts)
 	}

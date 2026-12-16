@@ -116,18 +116,82 @@ func RepairMesh(ctx context.Context, m *MeshBody, opts ...MeshRepairOption) (*Me
 func WithMeshWeld(distance units.Value) MeshRepairOption
 func WithMeshOrient() MeshRepairOption
 func WithMeshFillHoles() MeshRepairOption
+func WithMeshSplitFlat() MeshRepairOption
 ```
 
 | Decision | Rule |
 |---|---|
 | M1 | `m` is unchanged. The result is built with `NewMeshBody`, so its `Report` says what the repair achieved and whether the mesh closed. A repair never claims a mesh sound. |
 | M2 | Triangles that name a vertex twice, have zero area or repeat an earlier triangle's vertex set are always dropped. Vertices no triangle uses are dropped with them. |
-| M3 | The steps run in this order: weld, drop, orient, fill. |
+| M3 | The steps run in this order: weld, drop, split (§7.1, only with `WithMeshSplitFlat`), orient, fill. |
 | M4 | `WithMeshWeld` merges each vertex into the first earlier vertex within the distance, found by a grid of that cell size. Zero merges only equal coordinates. The merge is greedy and by input order, so it is deterministic and not transitive. |
 | M5 | `WithMeshOrient` flips triangles so that every edge two triangles share runs both ways, shell by shell over edges that exactly two triangles use, and flips a closed shell whose volume is negative. A shell holds the triangles joined by such edges, and an edge that three or more triangles use joins nothing. |
 | M6 | `WithMeshFillHoles` closes each boundary loop in which every vertex has one way onward: one triangle for a loop of three, otherwise a fan from a new vertex at the loop's centroid. The fan is flat only when the loop is, so a bent loop closes to a surface that need not match the source. A boundary that branches stays open and counts once in `SkippedLoops`. |
-| M7 | A weld distance that is negative is `ErrNegativeMagnitude`, not a length `ErrUnitKind`. An option given twice, a nil option, a nil context and a nil mesh are `ErrDegenerate`, as is a result with no triangle. |
-| M8 | The float arithmetic here decides only which triangles to flip and drop. It claims nothing about the result: every reading of the new mesh body is exact over its own triangles, as §2 says. |
+| M7 | A weld distance that is negative is `ErrNegativeMagnitude`, not a length `ErrUnitKind`. An option given twice (`WithMeshSplitFlat` included), a nil option, a nil context and a nil mesh are `ErrDegenerate`, as is a result with no triangle. |
+| M8 | The float arithmetic here decides only which triangles to flip and drop; with `WithMeshSplitFlat` the zero-area test is exact instead (§7.1). It claims nothing about the result: every reading of the new mesh body is exact over its own triangles, as §2 says. |
+
+### 7.1 Splitting beside flat triangles
+
+A triangle `a, c, b` with `c` on the segment `ab` has no area. A file can be closed by its indices only because such a
+triangle stands between a real triangle over `ab` and real triangles over `ac` and `cb`. `MeshReport` lets a triangle
+of no area join no edge (§1 M3), and dropping it leaves a gap. `WithMeshSplitFlat` splits the real triangle over `ab` at
+`c` and then drops the flat one. It is off by default, and without it `RepairMesh` is as the rules above say: the same
+result, report, errors and context checks. With it the input requirements are the same, but the result can differ where
+nothing is split: the exact test can drop a triangle the float test keeps, and keep one the float test drops. A mesh
+left with no triangle is `ErrDegenerate` (§7 M7), so a mesh that repairs without the option can be refused with it.
+
+**Which triangles are flat.** The test is exact over the vertices' coordinates (`meshbody.IsDegenerate`), for every
+triangle of the mesh after welding, in place of the float test of the drop step. A triangle that names a vertex twice
+is dropped. A **line flat** has three distinct positions on one line. A triangle with two different vertices at one
+position is flat but not a line flat, and is dropped; `WithMeshWeld(0)` joins the two vertices first.
+
+**Patches.** Line flats that share an edge by vertex index are one patch, so a patch lies on one line. Its points are
+its vertices in order along that line, and its pieces are the segments between consecutive points. A patch's boundary
+edges are the edges of its flats that a real triangle also uses; a real edge is such an edge of at most one patch.
+
+**Screen.** Before any cut, each patch counts the real triangles' uses of its boundary edges over each of its pieces,
+by direction. A patch with two uses of one piece in one direction, or with two points at one position, is skipped.
+
+**Rounds.** Every other patch starts as accepted. In a round, each real triangle of the input is cut at the points of
+its edges that accepted patches hold, then every edge use of the cut mesh is counted by direction. A patch is skipped
+if one of its pieces that a real triangle uses, or a new edge a cut drew in a triangle that patch cut, is not used
+exactly once in each direction. All skips of a round take effect together, and the next round cuts the input's
+triangles again. Rounds repeat until none is skipped. There are at most 16 rounds that skip a patch; if the 16th still
+skips one, every patch is skipped. A chain of patches, each of which fits only while the one before it is accepted,
+reaches that limit.
+
+**One triangle beside several patches** is cut once, its edges taken in the order of their vertex index pairs and each
+edge's points from its smaller index. The result depends only on the indices, the coordinates and which patches are
+accepted, so no patch order changes it. Two patches that cut one triangle can draw an edge the mesh already uses, and
+both are then skipped, though one alone might have fitted.
+
+**Why this place in the order.** A weld makes shared indices and moves corners, so flats are found after it. Repeats of
+a real triangle are dropped first, so each edge use is counted once; two flats with the same vertices are not repeats
+here, since both belong to their patch. Orient and fill work on edges used twice, so the splits must be done: fill
+would otherwise cap the gaps the flats leave. The counts read the winding the input has, so a neighbour wound the wrong
+way leaves its patch skipped, also when `WithMeshOrient` then turns it.
+
+**What it keeps.** No vertex is added or moved. A piece of a triangle with area has area. Across the split and the drop
+of the flats, the signed volume of the triangles is equal as a rational number, and the area as a real number (`Area`
+sums rounded roots, so its reading may differ in the last bits). Nothing is promised across weld, the drop of repeats,
+orient or fill. A closed report does not say the mesh does not cross itself.
+
+**Size and time.** A patch of `m` flats has at most `m + 1` pieces, each used at most twice after the screen, so cutting
+beside it adds at most `2m` triangles in every round. With `T` triangles of which `F` are line flats, a round and the
+result of the split and the drop hold at most `T + F`. A round is linear in that, and there are at most 17 rounds.
+`RepairMesh` has no triangle limit; its memory and time are bounded by the mesh it is given. The step checks `ctx.Err`
+every 4096 units of work, in every round, and returns the context's error as it is. A unit is one item a loop visits: a
+vertex, triangle, flat, patch (skipped ones too), point, piece or drawn edge, a hop in joining flats into patches, a
+split, or a piece passed in the search for the one that holds a side. The sorts, of one patch's vertices and points and
+of one triangle's sides, and the removal of repeated vertices that follows the first of them, are the only work not
+interrupted.
+
+**Report.** `SplitPatches` counts the patches that cut a triangle, `SkippedPatches` the patches left unsplit by the
+screen or a round, and `SplitTriangles` the triangles the splits added. A patch with no real triangle beside it is in
+neither patch count. A call that reaches the round limit counts every patch with a real triangle beside it in
+`SkippedPatches`, those that fitted too.
+`DroppedTriangles` counts every flat removed, split or not. `MeshBody.Report` on the result says
+whether the mesh closed.
 
 ## 8. 3MF
 

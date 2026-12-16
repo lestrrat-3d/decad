@@ -36,7 +36,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/lattice/` | Gyroid field sampled on a grid and cut by marching tetrahedra into a closed triangle mesh. See lattice design. |
 | `mesh_reduce.go` | Public `ReduceMesh`, `ReduceMeshWithin`, `CollapseMesh`, `RemeshMesh` and `MeshReduceReport`: gates, then `internal/meshreduce/` clusters vertices, collapses edges or remeshes and `NewMeshBody` reads the result. See mesh-import design §9, §12, §13 and §14. |
 | `internal/meshreduce/` | Vertex-clustering reduction of an indexed triangle mesh. See mesh-import design §9. |
-| `internal/meshrepair/` | Weld, degenerate-triangle drop, shell orientation and boundary-loop fill of an indexed triangle mesh. See mesh-import design §7. |
+| `internal/meshrepair/` | Weld, degenerate-triangle drop, the split beside flat triangles, shell orientation and boundary-loop fill of an indexed triangle mesh. See mesh-import design §7. |
 | `internal/meshparse/` | STL, OBJ and 3MF parsing into welded vertices and triangles, with size limits. See mesh-import design. |
 | `internal/meshbody/` | Exact edge classification, shell count and shell representatives, signed volume and area interval of an imported mesh. See mesh-import design. |
 | `export/` | STL, OBJ, 3MF, glTF, PNG, DXF and AP214 writers, and mesh writers for a `MeshBody`. See `agent-docs/step-export-design.md`, `agent-docs/format-io-design.md`, `agent-docs/format-io-design.md`, `agent-docs/png-export-design.md`, `agent-docs/dxf-export-design.md`. |
