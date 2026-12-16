@@ -950,12 +950,13 @@ residual over B's points; it is dropped whole if any segment leaves the class or
 the combined allowance is not finite. A zero residual adds nothing. The solve and
 each segment take one step of the attempt's budget. The charge states where the section lies; contacts are still decided on
 the held points. It applies to the analytic Union and Cut, to Intersect (with and
-without holes) and to Verify's overlap-volume reading. A section holding an arc,
-operands turned within their planes, a pair whose exact offset off the plane
-passes G3's rounded level comparison, and the other routes that re-express a
-section through the composed map carry only the application rounding, so they
-can publish a short bound. The `CutTranslation` route charges its own
-translation.
+without holes) and to Verify's overlap-volume reading. An arc in B, operands
+turned within their planes, and a pair whose exact offset off the plane passes
+G3's rounded level comparison are outside the class. The stacked, grouped and
+BRep routes use the composed map without this charge. Where either applies, only
+the application rounding is charged, so the result can publish a short bound.
+The `CutTranslation` route charges its own translation. Surface, trim, extend,
+split, bore and revolve routes admit only an identity or exact map.
 
 **An input's own prior displacement, `δ_A` or `δ_B`.** Either input can already
 carry one from an earlier analytic union. A's passes through unchanged; B's

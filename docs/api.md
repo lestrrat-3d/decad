@@ -306,12 +306,12 @@ exactly. Tessellation carries bounds for rounding at the two cap rims.
 
 An analytic `Union`, `Cut` or `Intersect` of two prisms places the second operand's section in the first's frame with
 rounding. The published bound covers where that puts the section when the two have equal section axes and placement
-bases, their offset lies exactly in the section plane, and the second section is made of lines and whole circles. With
-different frame origins outside that class, the result can return a bound that is too small: with an arc in the second
-section, with operands turned against each other, or with an offset whose exact part off the plane the level check
-rounds to zero. Stacked, grouped and surface routes can do the same. A `Cut` of operands with one stored frame and basis
-charges its own translation. The missed position error grows with the distance from the world origin; 1e-10 mm at
-1e6 mm is an observed example.
+bases, their offset lies exactly in the section plane, and the second section is made of lines and whole circles.
+Outside that class, a result built on the rounded placement can return a bound that is too small, even where the two
+frames share one origin: with an arc in the second section, with operands turned against each other, or with an offset
+whose exact part off the plane the level check rounds to zero. Stacked and grouped routes can do the same. The
+translated blind-`Cut` route, for operands with one stored frame and basis, charges its own translation. The missed
+position error grows with the distance from the world origin; 1e-10 mm at 1e6 mm is an observed example.
 
 A chain of mesh `decad.Union` calls over wire-like solids (extruded cylinders, revolved rings, swept round cords, coils)
 publishes a held bound well above its chording where two walls meet nearly tangent, as they do at every bend of a
