@@ -277,7 +277,7 @@ func (c rimCurve) readPolar(t rival) (rf, theta, dtheta rival, ok bool) {
 	if !ok {
 		return rival{}, rival{}, rival{}, false
 	}
-	sg := rint(c.sgn)
+	sg := rint(int32(c.sgn))
 	if c.f == 0 {
 		// θ_0' = sgn·(a·k_0 − r_0·a')/(h·r_0).
 		if theta, ok = ratan2(rmul(sg, h), a); !ok {

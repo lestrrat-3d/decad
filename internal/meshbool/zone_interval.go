@@ -37,7 +37,7 @@ func rpt(r *big.Rat) rival { return rspan(r, r) }
 
 func rfloat(f float64) rival { return rival{lo: f, hi: f} }
 
-func rint(n int64) rival { return rfloat(float64(n)) }
+func rint(n int32) rival { return rfloat(float64(n)) }
 
 // iv is the interval with rational ends, which the caller must not change.
 func (a rival) iv() proofbound.RatInterval {
