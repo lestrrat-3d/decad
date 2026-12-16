@@ -1506,46 +1506,83 @@ answer.
 `b.Faces()` order, retiring `b`. Each result carries that face's own surface,
 loops and readings; every edge of every result is free.
 
-**A flat face of a polygon prism runs its loops with its outward normal in
-the result.** An outer loop runs counter-clockwise seen from outside and a
-hole clockwise. In the source, a start cap runs the other way, and so do the
-walls and the end cap of a reflected prism, since the build does not turn its
-walks over under a reflection. The proof reads the record, never held areas
-(`internal/stitchrecord/unstitch_walk.go`). The payload is a prism whose section
-`Extrude` recorded from a sketch profile (moved and mirrored copies included),
-with no section displacement, no carrier record and two levels in order, both as
-held and as denoted. Every recorded loop is whole `LineSeg`s closed exactly, no
-two neighbours in one straight line, whether the second runs on or back, the
-outer loop of positive exact area and each hole of negative. A face then
-qualifies where it holds the build's token and its loops visit the placed
-corners of its recorded loop, or for a wall of its recorded segment, in order,
-and its held normal lies in the open half space of the direction the record
-gives the face (`prismrecord.Payload.ExactFaceNormal`: the mapped recorded line
-crossed with the mapped held N, or the mapped in-plane axes for a cap). A cap
-with one loop that fails keeps every loop.
+**The flat faces of an admitted solid run their loops with its outside in the
+results.** An outer loop runs counter-clockwise seen from outside and a hole
+clockwise. A builder may walk a loop the other way: a prism's start cap does, and
+a Boolean or modify result carries such faces too. `Stitch` turns a whole face
+over to make walks agree, so a sheet with a wrong walk gives a wrong volume.
 
-The turn of a loop names the material's side only where the loops are simple,
-apart from each other and the holes inside the outer one. The proof does not
-check that: sketch arranges a profile's loops that way, and `Extrude` refuses any
-other profile (`ErrInvalidProfile`). A section from any other builder proves
-nothing.
+**Admission is by builder** (`internal/stitchrecord/unstitch_walk.go`). The proof
+needs this premise: each vertex node is the lift of one denoted corner, within
+its `Bound` of the held position; each straight edge joins exactly those two
+corners; each face is the flat polygon of its loops; and the faces are the
+body's boundary once. `Solid` and `Vertex.Bound` do not give it (a tolerance
+weld keeps two points under one vertex), so the body's record must name one of
+these builders.
 
-`Unstitch` proves the section once per call, reading each segment a fixed
-number of times, and each face then reads its own uses only, so the work is
-linear in the section. A section of more than 2^20 segments proves nothing. The
-call asks the context when the proof begins and ends, after every 256 loop
-headers, segments, corners or uses that are read, swapped or turned, and after
-each face it decides or turns; the proof can so report a cancellation before the
-first copy's own checks run. Each sheet's payload carries the loops it turned,
-and a replay under a placement runs them back without a proof, polling the same
-way. A turned copy lists its edges and vertices in another order, and its mesh
-and STEP bytes can differ from the source face's.
+- A straight prism (`prismrecord.Payload`; `internal/prismrecord/build.go`), by
+  extrude, placement, copy, mirror, pattern, Boolean or modify.
+  `buildLoopSidesAs` makes one vertex per junction and level, and its bound
+  takes the section's displacement, the level's and the lift's (`rimVertex`).
+  The vertical edge joins a junction's two vertices, and each wall's rim edges
+  join neighbouring junctions (`buildWallGeometry`). A wall is the quad over
+  those four, flat because its rims are parallel, and each cap's loops are the
+  walls' own rim edges at one level (`build`). The walls and the two caps are the
+  whole shell.
+- A stacked prism (`stackedrecord.Payload`; `internal/stackedrecord/build.go`).
+  Each wall column is one prism loop built by `BuildLoopSidesAs` from its first
+  level to its last, so its corners and edges are as above. An end cap and a
+  level patch take the columns' own `Bottom` and `Top` uses, and both sides of an
+  interface hold one denoted level (`Falsify`), so each is flat. The columns'
+  walls, the two end caps and the exposed patches are the boundary.
+- A cap blend (`capblend.Payload` without `LoftSource`;
+  `internal/capblend/build.go`, `band.go`). Its walls are prism loops between the
+  two set-back levels. `capVertexAt` makes one vertex per cap corner, bounded by
+  the contour's displacement, the cap level's and the lift's, and `SlantEdge`
+  joins it to the wall's own junction. A straight wall's bevel lies between the
+  wall's rim and the parallel offset line, so it is flat, and the cap face takes
+  the bevels' own cap edges. A corner that mints a cone patch has an arc edge and
+  declines.
 
-Every other face keeps its source's walk: every face of a prism whose section
-holds a curve, of a prism whose section `Extrude` did not record from a sketch
-profile (a Boolean or modify result), and of every body that is not a prism.
-Where such a source holds two faces that use a shared edge in the same sense,
-`Stitch` of its `Unstitch` pieces refuses with R48.
+A stitched, patched, gap-welded, faceted, draft, coil, sweep, loft or boundary
+record is not admitted, and neither is a displaced cap blend or one over a loft
+section.
+
+The proof then applies where the body is solid, every face is a plane with one
+outer loop, and every edge is a line of nonzero held length with two faces, used
+once by a loop of each. It reads no face normal, tests no loop for simplicity and
+no face for flatness, and decides the whole body once, or nothing.
+
+- **Shared edges.** After turning, the two uses of an edge run opposite ways.
+- **Holes.** A face's outer loop and each hole run opposite ways: each loop's
+  area about the axis the outer loop's is largest on has a proven sign, the
+  corners' motion charged (`proofbound.PerturbedTriangleAreaAllow`).
+- A connected surface then has exactly two solutions, mutual opposites. **The
+  sign of the volume it encloses picks the outward one.** The volume is that of
+  a fan from each loop's first corner. Over the denoted corners those fans give
+  the denoted volume exactly, so a held face's warp needs no term of its own;
+  held and denoted differ by at most `SweptVolumeAllow(d, area)`, with `d` the
+  largest corner bound. The volume must be further from zero than that.
+- **Several surfaces** must have boxes, widened by `d`, strictly apart. None
+  then lies inside another. A cavity's box lies inside its outer box, so it
+  turns nothing.
+- The surfaces' volumes must also be able to add up to the body's published one.
+
+A float sum decides a sign where it clears its own rounding and the charge, and
+exact dyadic arithmetic otherwise. A sign left open turns nothing.
+
+The proof reads at most 2^20 loop uses and 2^20 pairs of surfaces, and past that
+nothing turns. Its work is linear in the uses, apart from the pairs. The context
+is asked when the proof begins and ends and after every 256 charged steps, and
+after every 256 uses swapped or turned in a sheet. Each sheet's payload carries
+the loops it turned, and a replay under a placement runs them back without a
+proof, polling the same way. A turned copy lists its edges and vertices in
+another order, and its mesh and STEP bytes can differ from the source face's.
+
+Every other face keeps its source's walk: every face of a body with a curved
+face or edge, of a sheet, and of a body the proof does not carry. Where such a
+source holds two faces that use a shared edge in the same sense, `Stitch` of its
+`Unstitch` pieces refuses with R48.
 
 It admits an analytic body, solid or sheet — the asymmetry with `Stitch`, which
 takes sheets only (R17), is deliberate: `Unstitch` is how a caller gets sheets

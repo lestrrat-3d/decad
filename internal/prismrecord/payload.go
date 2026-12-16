@@ -110,13 +110,6 @@ type Payload struct {
 	// it, so a record derived from this one by copying it carries none; only
 	// the Boolean's own attach and Placed set it on a body.
 	Upstream topo.UpstreamRoles
-	// SketchSection is true where Profile is the one Extrude recorded from a
-	// sketch profile, so that its loops are simple, apart and nested as the
-	// roles say. Unstitch's walk proof reads it
-	// (internal/stitchrecord/unstitch_walk.go). Build stores the payload
-	// without it; only Extrude, Placed and CompletePlacement set it on a body,
-	// and a frame-keeping pattern move, which rewrites Profile, clears it.
-	SketchSection bool
 }
 
 // SurveyClass names the payload class a staged survey diagnostic reports

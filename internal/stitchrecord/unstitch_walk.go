@@ -2,29 +2,40 @@ package stitchrecord
 
 import (
 	"context"
+	"math"
 
+	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 )
 
-// This file settles which way the loops of a prism's flat faces run in its
-// Unstitch sheets (agent-docs/surface-design.md §6.5). Every fact comes from
-// the prism record. The section is proven once, and each face is then read
-// against the proof.
+// This file settles which way the loops of a solid's flat faces run in its
+// Unstitch sheets (agent-docs/surface-design.md §6.5).
+//
+// The body's builder gives the premise: each vertex node stands for one point of
+// the denoted body, within its Bound of the held position; each straight edge is
+// the segment between its own two points; each face is the flat polygon of its
+// loops; and the faces are the body's boundary once. Under it the proof reads no
+// face normal. Each edge is used once each way, which leaves two directions for
+// all the loops of one connected surface, and the sign of the volume that
+// surface encloses picks the outward one.
 
 const (
-	// maxWalkUses is the most segments of a section the proof reads; a
-	// record holding more proves nothing.
+	// maxWalkUses is the most loop uses, and the most pairs of surfaces, one
+	// proof reads; a body that needs more proves nothing.
 	maxWalkUses = 1 << 20
-	// walkPollUses is how many loop headers, segments, corners or uses are
-	// read, swapped or turned between two polls.
+	// walkPollUses is how many charged steps, or uses runBack swaps or turns,
+	// pass between two polls.
 	walkPollUses = 256
+	// walkSlack bounds, as a share of the sum of its terms' magnitudes, what a
+	// float sum of at most maxWalkUses areas or volumes loses to rounding.
+	walkSlack = 1e-9
 )
 
 // walkPoll asks ctx at every walkPollUses-th use it is told of.
@@ -38,320 +49,509 @@ func (p *walkPoll) use(ctx context.Context) error {
 	return ctx.Err()
 }
 
-// SectionWalk is what a prism record proves about its section: every loop is
-// a polygon of whole line segments, the outer one counter-clockwise and each
-// hole clockwise, with the placed position of every corner on both levels.
-//
-// The turn of a loop says which side the material lies on only for a section
-// whose loops are simple, apart from each other and the holes inside the outer
-// one. The proof does not check that. It takes it from the maker: it reads only
-// a section Extrude recorded from a sketch profile (prismrecord.Payload's
-// SketchSection), which sketch arranges that way and Extrude refuses otherwise
-// (ErrInvalidProfile).
-type SectionWalk struct {
-	pp    prismrecord.Payload
-	loops []provenLoop
-	poll  walkPoll
-}
-
-// provenLoop is one recorded loop: where each segment's walk starts, in the
-// section and placed on each level.
-type provenLoop struct {
-	at          []sectionrecord.Point2
-	bottom, top []r3.Vec
-}
-
-// nativeSection reports whether pp is a prism record whose section and levels
-// are the ones it denotes: a section recorded from a sketch profile, no section
-// displacement, no carrier record, and two levels in order, both as held and as
-// denoted.
-func nativeSection(pp *prismrecord.Payload) bool {
-	if pp == nil || !pp.SketchSection || pp.SectionDelta != 0 || pp.Carriers != nil || pp.ExactCarriers != nil ||
-		!(pp.Z0 < pp.Z1) {
-		return false
+// walkAdmits reports whether the body's record comes from a builder whose
+// topology meets the premise above (agent-docs/surface-design.md §6.5).
+func walkAdmits(p topo.Payload) bool {
+	switch p := p.(type) {
+	case prismrecord.Payload, stackedrecord.Payload:
+		return true
+	case capblend.Payload:
+		// A loft section's cap blend charges the loft's departure to the body's
+		// readings and not to its corners.
+		return p.LoftSource == nil
 	}
-	z0, z1 := pp.DenotedZ0(), pp.DenotedZ1()
-	return z0 != nil && z1 != nil && z0.Cmp(z1) < 0
+	return false
 }
 
-// ProveSectionWalk proves pp's section, reading each segment a fixed number of
-// times. It reports false, with a nil walk and no error, for a record that
-// proves none.
-func ProveSectionWalk(ctx context.Context, pp *prismrecord.Payload) (*SectionWalk, bool, error) {
-	return proveSectionWalk(ctx, pp, maxWalkUses)
+// walkLoop is one loop: its corners, its face, and its place in the groups of
+// loops whose directions are tied together. flip says that the loop's direction
+// is turned relative to the loop up names; a loop that names itself heads its
+// group.
+type walkLoop struct {
+	from, to int
+	face     int
+	up       int
+	flip     bool
+	outer    bool
 }
 
-func proveSectionWalk(ctx context.Context, pp *prismrecord.Payload, limit int) (*SectionWalk, bool, error) {
-	if !nativeSection(pp) {
+// walkSurface is one connected surface: the sum of six times the volume of its
+// fans, the sum of the terms' magnitudes, a bound on the fans' area, its first
+// corner and the box of its corners.
+type walkSurface struct {
+	sum, size, area float64
+	anchor, lo, hi  r3.Vec
+	flip            bool
+}
+
+// walkProof is one proof under way. delta is the largest corner bound.
+type walkProof struct {
+	poll    walkPoll
+	limit   int
+	delta   float64
+	corners []r3.Vec
+	loops   []walkLoop
+}
+
+// spend charges one step.
+func (w *walkProof) spend(ctx context.Context) error { return w.poll.use(ctx) }
+
+// ProveBodyWalk returns, for each face of one solid, the loops that run against
+// the body's outside, which its sheet runs back. faces are all of the body's
+// faces. It answers only where the body's builder is admitted, every face is
+// flat with straight edges and every sign is proven; otherwise it reports
+// false, with no error, and every face keeps its walk.
+func ProveBodyWalk(ctx context.Context, body *topo.Body, faces []*topo.Face) (map[*topo.Face][]int, bool, error) {
+	return proveBodyWalk(ctx, body, faces, maxWalkUses)
+}
+
+func proveBodyWalk(ctx context.Context, body *topo.Body, faces []*topo.Face, limit int) (map[*topo.Face][]int, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	if body == nil || !body.Solid || !walkAdmits(body.ReadPayload()) {
 		return nil, false, nil
 	}
-	// A loop holds three segments at least, so more loops than this are over
-	// the limit before any of them is read.
-	count := len(pp.Profile.Holes) + 1
-	if count > limit/3 {
-		return nil, false, nil
+	w := &walkProof{limit: limit}
+	ok, err := w.read(ctx, faces)
+	if err != nil || !ok {
+		return nil, false, err
 	}
-	loop := func(i int) sectionrecord.LoopRecord {
-		if i == 0 {
-			return pp.Profile.Outer
-		}
-		return pp.Profile.Holes[i-1]
+	ok, err = w.linkHoles(ctx, faces)
+	if err != nil || !ok {
+		return nil, false, err
 	}
-	walk := &SectionWalk{pp: *pp}
-	total := 0
-	for i := range count {
-		if err := walk.poll.use(ctx); err != nil {
-			return nil, false, err
-		}
-		n := len(loop(i).Segments)
-		if n < 3 || n > limit-total {
-			return nil, false, nil
-		}
-		total += n
+	of, surfaces, err := w.fans(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	ok, err = w.orient(ctx, of, surfaces, body.Volume.Value.Base(), body.Volume.Bound.Base())
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	turns, err := w.turns(ctx, faces, of, surfaces)
+	if err != nil {
+		return nil, false, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
-	walk.loops = make([]provenLoop, count)
-	for i := range count {
-		role := -1
-		if i == 0 {
-			role = 1
-		}
-		proven, ok, err := walk.proveLoop(ctx, loop(i), role)
-		if err != nil || !ok {
-			return nil, false, err
-		}
-		walk.loops[i] = proven
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, false, err
-	}
-	return walk, true, nil
+	return turns, true, nil
 }
 
-// proveLoop proves one recorded loop: whole line segments that close exactly,
-// no two neighbours in one straight line, whether the second runs on or back,
-// whose exact area has the sign role.
-func (w *SectionWalk) proveLoop(ctx context.Context, record sectionrecord.LoopRecord, role int) (provenLoop, bool, error) {
-	n := len(record.Segments)
-	from := make([]sectionrecord.Point2, n)
-	to := make([]sectionrecord.Point2, n)
-	for k, segment := range record.Segments {
-		if err := w.poll.use(ctx); err != nil {
-			return provenLoop{}, false, err
+// read admits every face, gathers the corners and ties the two loops of each
+// edge: after turning, their two uses of it run opposite ways.
+func (w *walkProof) read(ctx context.Context, faces []*topo.Face) (bool, error) {
+	uses, loops := 0, 0
+	for _, f := range faces {
+		if err := w.spend(ctx); err != nil {
+			return false, err
 		}
-		normalized, err := sectionrecord.NormalizeSegment(segment)
-		line, ok := normalized.(sectionrecord.LineSeg)
-		if err != nil || !ok {
-			return provenLoop{}, false, nil //nolint:nilerr // a loop that is not all lines proves nothing.
+		if f == nil || len(f.Loops) == 0 {
+			return false, nil
 		}
-		switch {
-		case line.TStart == 0 && line.TEnd == 1:
-			from[k], to[k] = line.Start, line.End
-		case line.TStart == 1 && line.TEnd == 0:
-			from[k], to[k] = line.End, line.Start
-		default:
-			return provenLoop{}, false, nil
+		if _, flat := f.Surface.(surfacegeom.Plane); !flat {
+			return false, nil
 		}
-		for _, x := range [4]float64{from[k].U, from[k].V, to[k].U, to[k].V} {
-			if proofbound.IsNonFinite(x) {
-				return provenLoop{}, false, nil
+		outers := 0
+		for _, l := range f.Loops {
+			if err := w.spend(ctx); err != nil {
+				return false, err
+			}
+			if l == nil || len(l.CoEdges) < 3 || len(l.CoEdges) > w.limit-uses {
+				return false, nil
+			}
+			uses += len(l.CoEdges)
+			loops++
+			if l.Outer {
+				outers++
+			}
+		}
+		if outers != 1 {
+			return false, nil
+		}
+	}
+	w.corners = make([]r3.Vec, 0, uses)
+	w.loops = make([]walkLoop, 0, loops)
+	type first struct {
+		loop            int
+		forward, paired bool
+	}
+	edges := make(map[*topo.Edge]first, uses/2)
+	open := 0
+	for i, f := range faces {
+		for _, l := range f.Loops {
+			li := len(w.loops)
+			w.loops = append(w.loops, walkLoop{from: len(w.corners), face: i, up: li, outer: l.Outer})
+			for k, ce := range l.CoEdges {
+				if err := w.spend(ctx); err != nil {
+					return false, err
+				}
+				e := ce.Edge
+				if e == nil || len(e.Faces) != 2 || e.Start == nil || e.End == nil || e.Start.Position == e.End.Position {
+					return false, nil
+				}
+				if _, straight := e.Curve.(surfacegeom.Line3); !straight {
+					return false, nil
+				}
+				next := l.CoEdges[(k+1)%len(l.CoEdges)]
+				if next.Edge == nil || next.Edge.Start == nil || next.Edge.End == nil {
+					return false, nil
+				}
+				start := topobuild.CoEdgeStart(ce)
+				if topobuild.CoEdgeEnd(ce) != topobuild.CoEdgeStart(next) || !proofbound.FiniteVec(start.Position) {
+					return false, nil
+				}
+				bound := start.Bound.Base()
+				if proofbound.IsNonFinite(bound) || bound < 0 {
+					return false, nil
+				}
+				w.delta = max(w.delta, bound)
+				w.corners = append(w.corners, start.Position)
+				u, seen := edges[e]
+				if !seen {
+					edges[e] = first{loop: li, forward: ce.Forward}
+					open++
+					continue
+				}
+				if u.paired || w.loops[u.loop].face == i || !w.tie(u.loop, li, u.forward == ce.Forward) {
+					return false, nil
+				}
+				u.paired = true
+				edges[e] = u
+				open--
+			}
+			w.loops[li].to = len(w.corners)
+		}
+	}
+	return open == 0, nil
+}
+
+// head returns the loop heading i's group and whether i is turned relative to
+// it.
+func (w *walkProof) head(i int) (int, bool) {
+	turned := false
+	for w.loops[i].up != i {
+		up := w.loops[i].up
+		if above := w.loops[up].up; above != up {
+			w.loops[i].flip = w.loops[i].flip != w.loops[up].flip
+			w.loops[i].up = above
+		}
+		turned = turned != w.loops[i].flip
+		i = w.loops[i].up
+	}
+	return i, turned
+}
+
+// tie records that exactly one of the loops a and b is turned where differ is
+// true, and both or neither where it is false. It reports false where that
+// contradicts what the two groups already hold.
+func (w *walkProof) tie(a, b int, differ bool) bool {
+	ha, ta := w.head(a)
+	hb, tb := w.head(b)
+	if ha == hb {
+		return (ta != tb) == differ
+	}
+	w.loops[hb].up = ha
+	w.loops[hb].flip = (ta != tb) != differ
+	return true
+}
+
+// walkArea is twice a loop's area vector as a float sum, the sums of its terms'
+// magnitudes, and half the most any component of the vector can change when its
+// corners move by up to delta.
+type walkArea struct {
+	sum, size [3]float64
+	allow     float64
+}
+
+func (w *walkProof) loopArea(ctx context.Context, l walkLoop) (walkArea, error) {
+	var out walkArea
+	a := w.corners[l.from]
+	for k := l.from + 1; k+1 < l.to; k++ {
+		if err := w.spend(ctx); err != nil {
+			return out, err
+		}
+		u, v := w.corners[k].Sub(a), w.corners[k+1].Sub(a)
+		cross := u.Cross(v)
+		out.sum[0] += cross.X
+		out.sum[1] += cross.Y
+		out.sum[2] += cross.Z
+		out.size[0] += math.Abs(u.Y*v.Z) + math.Abs(u.Z*v.Y)
+		out.size[1] += math.Abs(u.Z*v.X) + math.Abs(u.X*v.Z)
+		out.size[2] += math.Abs(u.X*v.Y) + math.Abs(u.Y*v.X)
+		out.allow = proofbound.AbsSumUpper(out.allow,
+			proofbound.PerturbedTriangleAreaAllow(a, w.corners[k], w.corners[k+1], w.delta))
+	}
+	return out, nil
+}
+
+// areaSign is the proven sign of the denoted loop's area about one axis, or 0.
+// A float sum decides where it clears its own rounding and the corners' motion,
+// else exact arithmetic.
+func (w *walkProof) areaSign(ctx context.Context, l walkLoop, area walkArea, axis int) (int, error) {
+	need := proofbound.ProductUpper(2, area.allow)
+	if proofbound.IsNonFinite(need) {
+		return 0, nil
+	}
+	sum, size := area.sum[axis], area.size[axis]
+	if walkClears(sum, size, need) {
+		if sum > 0 {
+			return 1, nil
+		}
+		return -1, nil
+	}
+	var exact proofarith.Dyadic
+	a := proofarith.DyVec(w.corners[l.from])
+	for k := l.from + 1; k+1 < l.to; k++ {
+		if err := w.spend(ctx); err != nil {
+			return 0, err
+		}
+		cross := proofarith.DvCross(proofarith.DvSub(proofarith.DyVec(w.corners[k]), a),
+			proofarith.DvSub(proofarith.DyVec(w.corners[k+1]), a))
+		exact = proofarith.DyAdd(exact, cross[axis])
+	}
+	if proofarith.DyCmp(proofarith.DyAbs(exact), proofarith.DyOfFinite(need)) <= 0 {
+		return 0, nil
+	}
+	return exact.Sign(), nil
+}
+
+// walkClears reports whether a float sum of terms of total magnitude size is
+// further from zero than its rounding and need together.
+func walkClears(sum, size, need float64) bool {
+	return size > 1e-200 && !math.IsInf(size, 0) && math.Abs(sum) > proofbound.AbsSumUpper(walkSlack*size, need)
+}
+
+// linkHoles ties each hole to its face's outer loop: after turning, the two run
+// opposite ways about the axis the outer loop's area is largest on.
+func (w *walkProof) linkHoles(ctx context.Context, faces []*topo.Face) (bool, error) {
+	from := 0
+	for _, f := range faces {
+		n := len(f.Loops)
+		group := w.loops[from : from+n]
+		base := from
+		from += n
+		if n == 1 {
+			continue
+		}
+		outer := 0
+		for i, l := range group {
+			if l.outer {
+				outer = i
+			}
+		}
+		area, err := w.loopArea(ctx, group[outer])
+		if err != nil {
+			return false, err
+		}
+		axis := 0
+		for k := 1; k < 3; k++ {
+			if math.Abs(area.sum[k]) > math.Abs(area.sum[axis]) {
+				axis = k
+			}
+		}
+		sign, err := w.areaSign(ctx, group[outer], area, axis)
+		if err != nil || sign == 0 {
+			return false, err
+		}
+		for i, l := range group {
+			if i == outer {
+				continue
+			}
+			hole, err := w.loopArea(ctx, l)
+			if err != nil {
+				return false, err
+			}
+			own, err := w.areaSign(ctx, l, hole, axis)
+			if err != nil || own == 0 {
+				return false, err
+			}
+			if !w.tie(base+outer, base+i, own == sign) {
+				return false, nil
 			}
 		}
 	}
-	var area proofarith.Dyadic
-	proven := provenLoop{at: from, bottom: make([]r3.Vec, n), top: make([]r3.Vec, n)}
-	for k := range n {
-		if err := w.poll.use(ctx); err != nil {
-			return provenLoop{}, false, err
-		}
-		next := (k + 1) % n
-		if to[k] != from[next] {
-			return provenLoop{}, false, nil
-		}
-		du, dv := direction(from[k], to[k])
-		eu, ev := direction(from[next], to[next])
-		turn := proofarith.DySubScalar(proofarith.DyMul(du, ev), proofarith.DyMul(dv, eu))
-		if turn.Sign() == 0 {
-			return provenLoop{}, false, nil
-		}
-		area = proofarith.DyAdd(area, proofarith.DySubScalar(
-			proofarith.DyMul(proofarith.MustDyOf(from[k].U), proofarith.MustDyOf(to[k].V)),
-			proofarith.DyMul(proofarith.MustDyOf(to[k].U), proofarith.MustDyOf(from[k].V))))
-		proven.bottom[k], _ = w.pp.LiftedVertex(from[k].U, from[k].V, w.pp.Z0)
-		proven.top[k], _ = w.pp.LiftedVertex(from[k].U, from[k].V, w.pp.Z1)
-	}
-	return proven, area.Sign() == role, nil
+	return true, nil
 }
 
-// direction is b − a, exactly.
-func direction(a, b sectionrecord.Point2) (proofarith.Dyadic, proofarith.Dyadic) {
-	return proofarith.DySubScalar(proofarith.MustDyOf(b.U), proofarith.MustDyOf(a.U)),
-		proofarith.DySubScalar(proofarith.MustDyOf(b.V), proofarith.MustDyOf(a.V))
+// fans groups the loops into surfaces and adds up, for each, the volume of one
+// fixed triangulation, a fan from each loop's first corner, its turned loops
+// turned. It returns each loop's surface.
+func (w *walkProof) fans(ctx context.Context) ([]int, []walkSurface, error) {
+	of := make([]int, len(w.loops))
+	count := 0
+	for i := range w.loops {
+		if err := w.spend(ctx); err != nil {
+			return nil, nil, err
+		}
+		if h, _ := w.head(i); h == i {
+			of[i] = count
+			count++
+		}
+	}
+	surfaces := make([]walkSurface, count)
+	started := make([]bool, count)
+	for i, l := range w.loops {
+		h, turned := w.head(i)
+		of[i] = of[h]
+		s := &surfaces[of[i]]
+		if !started[of[i]] {
+			started[of[i]] = true
+			s.anchor, s.lo, s.hi = w.corners[l.from], w.corners[l.from], w.corners[l.from]
+		}
+		sign := 1.0
+		if turned {
+			sign = -1
+		}
+		for k := l.from; k < l.to; k++ {
+			if err := w.spend(ctx); err != nil {
+				return nil, nil, err
+			}
+			c := w.corners[k]
+			s.lo = r3.NewVec(math.Min(s.lo.X, c.X), math.Min(s.lo.Y, c.Y), math.Min(s.lo.Z, c.Z))
+			s.hi = r3.NewVec(math.Max(s.hi.X, c.X), math.Max(s.hi.Y, c.Y), math.Max(s.hi.Z, c.Z))
+		}
+		a := w.corners[l.from]
+		x := a.Sub(s.anchor)
+		for k := l.from + 1; k+1 < l.to; k++ {
+			if err := w.spend(ctx); err != nil {
+				return nil, nil, err
+			}
+			b, c := w.corners[k], w.corners[k+1]
+			y, z := b.Sub(s.anchor), c.Sub(s.anchor)
+			s.sum += sign * x.Dot(y.Cross(z))
+			s.size += math.Abs(x.X)*(math.Abs(y.Y*z.Z)+math.Abs(y.Z*z.Y)) +
+				math.Abs(x.Y)*(math.Abs(y.Z*z.X)+math.Abs(y.X*z.Z)) +
+				math.Abs(x.Z)*(math.Abs(y.X*z.Y)+math.Abs(y.Y*z.X))
+			if w.delta > 0 {
+				// The product of the two sides' L1 lengths is at least twice the
+				// held triangle's area.
+				u, v := b.Sub(a), c.Sub(a)
+				s.area = proofbound.AbsSumUpper(s.area,
+					proofbound.ProductUpper(math.Abs(u.X)+math.Abs(u.Y)+math.Abs(u.Z), math.Abs(v.X)+math.Abs(v.Y)+math.Abs(v.Z)),
+					proofbound.PerturbedTriangleAreaAllow(a, b, c, w.delta))
+			}
+		}
+	}
+	return of, surfaces, nil
 }
 
-// Against returns the loops of face f that run against its outward normal,
-// which its sheet runs back. It answers for a cap or a wall that carries the
-// token of a prism build and whose loops visit the proven corners; every
-// other face, and a nil w, keeps its walk. It reads f's own uses only.
-func (w *SectionWalk) Against(ctx context.Context, f *topo.Face) ([]int, error) {
-	if w == nil {
-		return nil, nil
+// orient picks each surface's outward direction by the sign of its volume,
+// charged for the corners' motion, proves the surfaces apart, and refuses where
+// their volumes cannot add up to the body's own.
+func (w *walkProof) orient(ctx context.Context, of []int, surfaces []walkSurface, volume, volumeBound float64) (bool, error) {
+	total, slack := 0.0, 0.0
+	for i := range surfaces {
+		s := &surfaces[i]
+		charge := 0.0
+		if w.delta > 0 {
+			charge = proofbound.SweptVolumeAllow(w.delta, s.area)
+		}
+		need := proofbound.ProductUpper(6, charge)
+		if proofbound.IsNonFinite(need) {
+			return false, nil
+		}
+		if walkClears(s.sum, s.size, need) {
+			s.flip = s.sum < 0
+		} else {
+			exact, err := w.exactVolume(ctx, of, i, s.anchor)
+			if err != nil {
+				return false, err
+			}
+			if proofarith.DyCmp(proofarith.DyAbs(exact), proofarith.DyOfFinite(need)) <= 0 {
+				return false, nil
+			}
+			s.flip = exact.Sign() < 0
+		}
+		total += math.Abs(s.sum) / 6
+		slack = proofbound.AbsSumUpper(slack, charge, walkSlack*s.size/6)
 	}
-	token, ok := f.PrismConstruction()
-	if !ok {
-		return nil, nil
+	// Reject only: the outward volumes must be able to add up to the volume the
+	// builder published.
+	if !(math.Abs(total-volume) <= proofbound.AbsSumUpper(slack, volumeBound, walkSlack*total)) {
+		return false, nil
 	}
-	kind, loop, segment := token.Place()
-	if !token.Matches(f, f.Body, f.Body.Origin.Producer, kind, loop, segment) {
-		return nil, nil
+	pairs := w.limit
+	for i := range surfaces {
+		for j := range i {
+			if pairs == 0 {
+				return false, nil
+			}
+			pairs--
+			if err := w.spend(ctx); err != nil {
+				return false, err
+			}
+			if !w.apart(surfaces[i], surfaces[j]) {
+				return false, nil
+			}
+		}
 	}
-	if _, plane := f.Surface.(surfacegeom.Plane); !plane || len(f.Loops) == 0 || len(f.Loops[0].CoEdges) == 0 {
-		return nil, nil
-	}
-	first := topobuild.CoEdgeStart(f.Loops[0].CoEdges[0])
-	if first == nil || !proofbound.FiniteVec(first.Position) {
-		return nil, nil
-	}
-	normal, err := topobuild.NormalAt(f, first.Position)
-	if err != nil {
-		return nil, nil //nolint:nilerr // a face with no normal here keeps its walk.
-	}
-	switch kind {
-	case topo.PrismFaceCapStart, topo.PrismFaceCapEnd:
-		return w.capAgainst(ctx, f.Loops, kind == topo.PrismFaceCapEnd, normal.Value)
-	case topo.PrismFaceWall:
-		return w.wallAgainst(ctx, f.Loops, loop, segment, normal.Value)
-	default:
-		return nil, nil
-	}
+	return true, nil
 }
 
-// holds reports whether held lies in the open half space of outward, the
-// direction the record itself gives the face (prismrecord's ExactFaceNormal).
-func holds(held r3.Vec, outward proofarith.DyV3) bool {
-	return proofbound.FiniteVec(held) && proofarith.DvDot(proofarith.DyVec(held), outward).Sign() > 0
+// apart reports whether the two surfaces' boxes, each widened by delta, are
+// strictly apart on one axis.
+func (w *walkProof) apart(a, b walkSurface) bool {
+	below := func(hi, lo float64) bool {
+		return math.Nextafter(hi+w.delta, math.Inf(1)) < math.Nextafter(lo-w.delta, math.Inf(-1))
+	}
+	return below(a.hi.X, b.lo.X) || below(b.hi.X, a.lo.X) ||
+		below(a.hi.Y, b.lo.Y) || below(b.hi.Y, a.lo.Y) ||
+		below(a.hi.Z, b.lo.Z) || below(b.hi.Z, a.lo.Z)
 }
 
-// capAgainst returns the loops of a cap that run against its outward normal.
-// end names the cap and held is the normal the face states. It decides every
-// loop or none. Seen from outside, the end cap's loops run with their normal
-// in the record's order, the start cap's the other way, and a reflection turns
-// both over.
-func (w *SectionWalk) capAgainst(ctx context.Context, loops []*topo.Loop, end bool, held r3.Vec) ([]int, error) {
-	kind, seen := topo.PrismFaceCapStart, -1
-	if end {
-		kind, seen = topo.PrismFaceCapEnd, 1
-	}
-	if w.pp.Reflected() {
-		seen = -seen
-	}
-	outward, ok := w.pp.ExactFaceNormal(kind, 0, 0)
-	if !ok || len(loops) != len(w.loops) || !holds(held, outward) {
-		return nil, nil
-	}
-	var against []int
-	for i, l := range loops {
-		corners := w.loops[i].bottom
-		if end {
-			corners = w.loops[i].top
+// exactVolume is six times the signed volume of surface want's fans, exactly.
+func (w *walkProof) exactVolume(ctx context.Context, of []int, want int, anchor r3.Vec) (proofarith.Dyadic, error) {
+	var sum proofarith.Dyadic
+	o := proofarith.DyVec(anchor)
+	for i, l := range w.loops {
+		if err := w.spend(ctx); err != nil {
+			return sum, err
 		}
-		if len(l.CoEdges) != len(corners) || l.Outer != (i == 0) {
-			return nil, nil
+		if of[i] != want {
+			continue
 		}
-		order, err := walkOrder(ctx, &w.poll, l, corners)
-		if err != nil {
-			return nil, err
-		}
-		if order == 0 {
-			return nil, nil
-		}
-		if seen*order < 0 {
-			against = append(against, i)
+		_, turned := w.head(i)
+		x := proofarith.DvSub(proofarith.DyVec(w.corners[l.from]), o)
+		for k := l.from + 1; k+1 < l.to; k++ {
+			if err := w.spend(ctx); err != nil {
+				return sum, err
+			}
+			term := proofarith.DvDot(x, proofarith.DvCross(
+				proofarith.DvSub(proofarith.DyVec(w.corners[k]), o),
+				proofarith.DvSub(proofarith.DyVec(w.corners[k+1]), o)))
+			if turned {
+				sum = proofarith.DySubScalar(sum, term)
+			} else {
+				sum = proofarith.DyAdd(sum, term)
+			}
 		}
 	}
-	return against, ctx.Err()
+	return sum, nil
 }
 
-// wallAgainst returns the one loop of the wall swept from a recorded segment
-// where it runs against the wall's outward normal. The builder walks a wall
-// along the segment, up, back and down, which runs with that normal unless
-// the placement reflects.
-func (w *SectionWalk) wallAgainst(ctx context.Context, loops []*topo.Loop, loop, segment int, held r3.Vec) ([]int, error) {
-	if len(loops) != 1 || loop < 0 || loop >= len(w.loops) {
-		return nil, nil
-	}
-	proven := w.loops[loop]
-	n := len(proven.at)
-	if segment < 0 || segment >= n || len(loops[0].CoEdges) != 4 {
-		return nil, nil
-	}
-	next := (segment + 1) % n
-	// The outer loop runs counter-clockwise and a hole clockwise, so the
-	// recorded line crossed with the frame's held N, which the section is swept
-	// along, points out of the material.
-	outward, ok := w.pp.ExactFaceNormal(topo.PrismFaceWall, loop, segment)
-	if !ok || !holds(held, outward) {
-		return nil, nil
-	}
-	corners := []r3.Vec{proven.bottom[segment], proven.bottom[next], proven.top[next], proven.top[segment]}
-	order, err := walkOrder(ctx, &w.poll, loops[0], corners)
-	if err != nil || order == 0 {
-		return nil, err
-	}
-	if w.pp.Reflected() {
-		order = -order
-	}
-	if order > 0 {
-		return nil, ctx.Err()
-	}
-	return []int{0}, ctx.Err()
-}
-
-// walkOrder reports whether loop l visits corners in their order (+1) or the
-// opposite one (-1), each use ending on the vertex the next starts on. It is 0
-// when l does neither.
-func walkOrder(ctx context.Context, poll *walkPoll, l *topo.Loop, corners []r3.Vec) (int, error) {
-	n := len(corners)
-	first := topobuild.CoEdgeStart(l.CoEdges[0])
-	second := topobuild.CoEdgeStart(l.CoEdges[1])
-	if first == nil || second == nil {
-		return 0, nil
-	}
-	at := -1
-	for i, c := range corners {
-		if err := poll.use(ctx); err != nil {
-			return 0, err
+// turns lists each face's loops that the proof turns, in one block.
+func (w *walkProof) turns(ctx context.Context, faces []*topo.Face, of []int, surfaces []walkSurface) (map[*topo.Face][]int, error) {
+	out := make(map[*topo.Face][]int)
+	block := make([]int, 0, len(w.loops))
+	i := 0
+	for _, f := range faces {
+		from := len(block)
+		for l := range f.Loops {
+			if err := w.spend(ctx); err != nil {
+				return nil, err
+			}
+			if _, turned := w.head(i); turned != surfaces[of[i]].flip {
+				block = append(block, l)
+			}
+			i++
 		}
-		if c == first.Position {
-			at = i
-			break
+		if len(block) > from {
+			out[f] = block[from:len(block):len(block)]
 		}
 	}
-	if at < 0 {
-		return 0, nil
-	}
-	order := 0
-	switch second.Position {
-	case corners[(at+1)%n]:
-		order = 1
-	case corners[(at+n-1)%n]:
-		order = -1
-	default:
-		return 0, nil
-	}
-	for i, ce := range l.CoEdges {
-		if err := poll.use(ctx); err != nil {
-			return 0, err
-		}
-		start := topobuild.CoEdgeStart(ce)
-		if start == nil || start.Position != corners[((at+order*i)%n+n)%n] ||
-			topobuild.CoEdgeEnd(ce) != topobuild.CoEdgeStart(l.CoEdges[(i+1)%n]) {
-			return 0, nil
-		}
-	}
-	return order, nil
+	return out, nil
 }
 
 // runBack reverses the loops of f that loops names, each from the same first

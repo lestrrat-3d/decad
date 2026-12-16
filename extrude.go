@@ -299,10 +299,6 @@ func extrudeProfile(ctx context.Context, d *Document, s *sketch.Sketch, p *sketc
 	if err != nil {
 		return nil, err
 	}
-	if built, ok := bodyNode(body).Payload.(prismPayload); ok {
-		built.SketchSection = true
-		bodyNode(body).Payload = built
-	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

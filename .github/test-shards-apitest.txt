@@ -3503,8 +3503,9 @@
 15	0.06	TestWallReflexSweep
 15	0.01	TestWithChordToleranceRefusesBadTolerances
 15	0.00	TestUnstitchRunsFlatLoopsWithTheNormal
-15	0.00	TestStitchRefusesChamferPiecesThatShareAnEdgeSense
+15	0.00	TestUnstitchRoundTripsBooleanAndModifyResults
 15	0.00	TestUnstitchKeepsTheWalksOfARoundedLoft
 15	0.01	TestArrangeLayersClearBodiesTheirBoxesFallShortOf
 15	0.01	TestNormalAtFollowsThePrismRecord
 15	0.00	TestUnstitchRunsDeferredCopiesWithTheNormal
+15	0.00	TestUnstitchRunsATurnedUnionWithTheNormal

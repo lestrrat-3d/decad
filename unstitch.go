@@ -24,11 +24,11 @@ import (
 // reusing b's own topology, so the retired b stays
 // readable and unmodified for any caller still holding it.
 //
-// A flat face of a body Extrude built from a sketch profile, moved and mirrored
-// copies included, comes out with its outer loop counter-clockwise seen from
-// outside and its holes clockwise, whichever way b's loop ran, where every loop
-// of that profile is a polygon with no two neighbouring sides in one line.
-// Every other face keeps b's direction.
+// Where b is a solid built as a straight prism, a stacked prism or a cap blend,
+// with flat faces and straight edges, each sheet comes out with its outer loop
+// counter-clockwise seen from outside b and its holes clockwise, whichever way
+// b's loop ran. The proof answers for the whole body or for none of it. Every
+// other body's faces keep their direction.
 //
 // It admits an analytic body, solid or sheet — the asymmetry with [Stitch],
 // which takes sheets only (Table R row R17), is deliberate: Unstitch is how
@@ -87,14 +87,19 @@ func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
 	}
 
 	faces := b.Faces()
-	// A prism's section is proven once, and each face is read against it.
-	var walk *stitchrecord.SectionWalk
-	if pp, ok := bodyNode(b).ReadPayload().(prismPayload); ok {
-		proven, _, err := stitchrecord.ProveSectionWalk(ctx, &pp)
+	// A solid's flat faces are proven once, together: which of their loops the
+	// sheets run back.
+	var turns map[*topo.Face][]int
+	if bodyNode(b).Solid {
+		nodes := make([]*topo.Face, len(faces))
+		for i, f := range faces {
+			nodes[i] = faceNode(f)
+		}
+		proven, _, err := stitchrecord.ProveBodyWalk(ctx, bodyNode(b), nodes)
 		if err != nil {
 			return nil, err
 		}
-		walk = proven
+		turns = proven
 	}
 	base := d.producerAt(ctx)
 	results := make([]*Body, len(faces))
@@ -103,11 +108,7 @@ func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
 			return nil, err
 		}
 		assertUnstitchFaceOwners(faceNode(f), r3.Identity())
-		against, err := walk.Against(ctx, faceNode(f))
-		if err != nil {
-			return nil, err
-		}
-		body, err := bodyResult(stitchrecord.BuildUnstitchFace(ctx, envOf(documentNode(d), base+producerID(i)), faceNode(f), bodyNode(b).Bounds, r3.Identity(), against))
+		body, err := bodyResult(stitchrecord.BuildUnstitchFace(ctx, envOf(documentNode(d), base+producerID(i)), faceNode(f), bodyNode(b).Bounds, r3.Identity(), turns[faceNode(f)]))
 		if err != nil {
 			return nil, err
 		}
