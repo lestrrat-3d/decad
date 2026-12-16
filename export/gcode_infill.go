@@ -2,6 +2,7 @@ package export
 
 import (
 	"math"
+	"slices"
 	"sort"
 
 	"github.com/lestrrat-3d/r3"
@@ -32,13 +33,14 @@ func rectilinearInfill(loops [][]r3.Vec, alongX bool, spacing, inset float64) []
 		}
 	}
 	var out []infillSegment
+	var crossings []float64 // of the line being read, reused for the next
 	flip := false
 	for k := 0; ; k++ {
 		c := lo + (float64(k)+0.5)*spacing
 		if !(c < hi) {
 			break
 		}
-		var crossings []float64
+		crossings = crossings[:0]
 		for _, loop := range loops {
 			for i := range loop {
 				ax, ay := scan(loop[i])
@@ -53,7 +55,7 @@ func rectilinearInfill(loops [][]r3.Vec, alongX bool, spacing, inset float64) []
 			continue // an open or self-crossing outline has no material to read here
 		}
 		sort.Float64s(crossings)
-		var row []infillSegment
+		start := len(out)
 		for i := 0; i+1 < len(crossings); i += 2 {
 			x0, x1 := crossings[i]+inset, crossings[i+1]-inset
 			if !(x1 > x0) {
@@ -63,17 +65,15 @@ func rectilinearInfill(loops [][]r3.Vec, alongX bool, spacing, inset float64) []
 			if !alongX {
 				seg = infillSegment{a: r3.Vec{X: c, Y: x0}, b: r3.Vec{X: c, Y: x1}}
 			}
-			row = append(row, seg)
+			out = append(out, seg)
 		}
 		if flip {
-			for i, j := 0, len(row)-1; i < j; i, j = i+1, j-1 {
-				row[i], row[j] = row[j], row[i]
-			}
+			row := out[start:]
+			slices.Reverse(row)
 			for i := range row {
 				row[i].a, row[i].b = row[i].b, row[i].a
 			}
 		}
-		out = append(out, row...)
 		flip = !flip
 	}
 	return out
