@@ -100,9 +100,10 @@ type Group struct {
 	// while Surface equals it: every path that moves the tag without proving the image again voids it, and only a
 	// placement sets it.
 	PlacedPlane *surfacegeom.Plane
-	// TruePlane states the plane the true patch of a retained Plane group lies in, for a tag that states no departure
-	// (topo.TruePlane; agent-docs/faceted-source-retention-design.md §3.7). A mesh Boolean notes it from the operand
-	// face, and a placement and a similarity map it. nil states nothing. It speaks only for the Surface it names.
+	// TruePlane states the one plane the true patch of a retained Plane group lies in, for a tag that states no departure,
+	// or that none is proven (topo.TruePlane; agent-docs/faceted-source-retention-design.md §3.7). A mesh Boolean notes it
+	// from the operand face, and a placement and a similarity map it. nil states nothing. A plane it states belongs to the
+	// Surface it names alone.
 	TruePlane *topo.TruePlane
 	// FilletCarrier is the positional evidence of the source fillet.
 	FilletCarrier *topo.FilletCarrier

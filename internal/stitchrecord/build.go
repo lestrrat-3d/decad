@@ -501,6 +501,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 			Denoted:       f.DenotedUnder(xform),
 			Surface:       transformed,
 			CapRecord:     f.CapRecord.Under(xform),
+			TruePlane:     f.TruePlane.Untagged(),
 			Origins:       append([]provenance.Ref(nil), f.Origins...),
 			Upstream:      slices.Clone(f.Upstream),
 		})

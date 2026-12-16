@@ -33,6 +33,9 @@ func truePlanesOf(g trimgraph.Graph, tags []anasurf.Plane) (truePlanes, error) {
 			return truePlanes{}, refuse("face %d is not a plane (trim TG3)", i)
 		}
 		truth := f.Node.TruePlane
+		if truth.Unproven() {
+			return truePlanes{}, refuse("the parts of face %d are not proven to share one plane (trim TG3)", i)
+		}
 		if !truth.Names(tag) {
 			truth = facetedrecord.FaceTruePlane(tag, f.Node)
 		}

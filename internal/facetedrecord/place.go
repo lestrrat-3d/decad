@@ -78,7 +78,7 @@ func ExactGroupPlaced(g *Group, q *exactrotation.Rotation, delta r3.Transform, v
 		g.Centroid = reading
 	}
 	before := *g
-	g.TruePlane = nil
+	g.TruePlane = g.TruePlane.Untagged()
 	source, sourceBound, denoted := g.Surface, g.NormalBound, g.Denoted != nil
 	record, axial, hasAxial := g.CapRecord, g.AxialDelta, g.HasAxialDelta
 	g.Surface, g.Denoted, g.NormalBound = nil, nil, 0

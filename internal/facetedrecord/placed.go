@@ -200,7 +200,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		if delta != r3.Identity() {
 			next.Groups[i].PlacedPlane = nil
 			if exact == nil {
-				next.Groups[i].TruePlane = nil
+				next.Groups[i].TruePlane = next.Groups[i].TruePlane.Untagged()
 			}
 		}
 		// A placement moves the true patch by the exact map while the record states the unplaced circle and
@@ -269,12 +269,6 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 				next.Groups[i].ExtentDelta = 0
 				if next.Groups[i].Retained && replay != nil {
 					next.Groups[i].NormalBound = min(2, proofbound.AbsSumUpper(fp.Groups[i].NormalBound, replayDeparture))
-					if before := fp.Groups[i].TruePlane; before != nil {
-						if err := replay.ReserveArray(ctx, 1, uint64(unsafe.Sizeof(topo.TruePlane{}))); err != nil {
-							return nil, err
-						}
-						next.Groups[i].TruePlane = unknownAfter(before, moved)
-					}
 				} else if next.Groups[i].Retained {
 					next.Groups[i].PlacedPlane = placedPlane(fp.Groups[i], moved, delta)
 					next.Groups[i].TruePlane = PlacedTruePlane(fp.Groups[i], moved, delta)

@@ -496,7 +496,8 @@ Construction:
 **Walls whose tag is rounded.** Steps 3 to 7 read the planes of the tags. A slanted wall's tag is the float image of the
 plane its feature recorded, and the bound of a cavity corner must reach the corner of the recorded planes. After step 5
 `truePlanesOf` reads the true plane of each face: its `TruePlane` (retention §3.7), or `facetedrecord.FaceTruePlane` of the
-face when it carries none: its `CapRecord`, else its own corners and their bounds. When every one is exact, steps 4 to 7 stand as written. Otherwise
+face when it carries none: its `CapRecord`, else its own corners and their bounds. A face whose parts are not proven to
+share one plane (`NoTruePlane`) is TG3, since the claims below need one true plane for each face. When every one is exact, steps 4 to 7 stand as written. Otherwise
 `anasurf.Enclosed` holds each plane in outward-rounded rational intervals, and for what a rounded plane takes part in:
 
 - **Corners.** The held corner stays the one of step 4. Its bound is `√(r² + s²)`, with `r` step 4's bound and `s` the largest
@@ -518,7 +519,8 @@ states no true plane, so its own corners speak, and they lie 2.8 mm apart across
 Published coordinates, area and volume do not change; the bounds of corners, edges, area, volume and normals grow. The
 order is fixed: a receiver that steps 1 to 5 refuse gets the refusal it gets without rounded walls.
 
-**Claim C1.** Let the receiver's true solid be `K`. If every graph edge is convex (L6), `K` is convex (a connected,
+**Claim C1.** Let the receiver's true solid be `K`, and let each face of the graph have one true plane, which its statement
+proves (`truePlanesOf`). If every graph edge is convex (L6), `K` is convex (a connected,
 closed, locally convex set is convex; at an edge local convexity is the edge's convexity, and at a valence-3 vertex
 whose three edges are convex the vertex cone is a spherical triangle with every angle below π, so it is convex
 too), and `K = ∩ H_i` with `H_i = {N_i·x ≤ c_i}` over its faces. Its erosion by a
@@ -536,7 +538,7 @@ union of components of `C`'s 1-skeleton, which is connected (Balinski), so it is
 Strictness is proven over the whole enclosure of each `w_v` against the lower end of each `c'_j`, so it holds for the
 true values. The held cavity then follows Component 4's margin and Component 5's embedding gate.
 
-**Claim C2.** Let the planes be rounded, let the corner steps and gate C1 pass for the true planes, and let every facet of the
+**Claim C2.** Let each face of the graph have one true plane, which its statement proves. Let the planes be rounded, let the corner steps and gate C1 pass for the true planes, and let every facet of the
 cavity pass TG5. Then every edge of `K` that L6 finds convex on the tags is convex on the true planes, so no test of its own
 is needed.
 
@@ -547,7 +549,7 @@ gate C1, so it holds for the true planes: `C` has the graph of the receiver.
 
 1. `|E − Ē| ≤ s_u + s_w` and `|E° − Ē| ≤ r_u + r_w`, and with `β_v = √(r_v² + s_v²)` the squares of the two right sides add up to
    at most `(β_u + β_w)²`. Let `β` be the largest corner bound of the facet on `a` that has the edge as a side, and `h` its height
-   over that side. Each of its two other sides is at least `h` long, so TG5 asks `|Ē|·h > 2β·h`. Hence `|Ē| > β_u + β_w`, the
+   over that side. Each of its two other sides is at least `h` long, so TG5 implies `|Ē|·h > 2β·h`. Hence `|Ē| > β_u + β_w`, the
    angles of `E` and of `E°` to `Ē` have squared sines that add up to less than 1, and `E·E° > 0`.
 2. TG5 keeps that facet, `(u, w, x)` with its true corners, turned as on the tag. Its true plane's normal lies on the side of the
    tag's (`anasurf.Through`), so `x` lies to the left of `E` about `N_a`. `x` lies strictly inside `b`, so `N_b·(N_a × E) < 0`,
@@ -622,7 +624,7 @@ Each message ends with its code in parentheses, so a test asserts its own gate f
 |---|---|---|
 | TG1 | receiver does not lift, or selection outside the increment | none: the route declines |
 | TG2 | a vertex outside the erosion-piece table (valence above 3, two concave edges and one convex) | `ErrUnsupported`: "a trim-graph shell has no piece for the vertex at %v (trim TG2)" |
-| TG3 | three tags with no single common point (`ErrSingular`), or an enclosure too wide to decide a sign | `ErrUnsupported`: "the offset faces at %v do not meet in one point (trim TG3)"; for a rounded wall "the corners of face %d do not fix its plane", "the recorded planes at %v are not proven to meet in one point" |
+| TG3 | three tags with no single common point (`ErrSingular`), or an enclosure too wide to decide a sign | `ErrUnsupported`: "the offset faces at %v do not meet in one point (trim TG3)"; for a rounded wall "the corners of face %d do not fix its plane", "the parts of face %d are not proven to share one plane", "the recorded planes at %v are not proven to meet in one point" |
 | TG4 | an offset removes a feature: radius `≤ 0`, a cavity face's loop orientation flips | `ErrUnsupported` (modify S11a's meaning): "the shell offset drops face %d of the receiver (trim TG4)" |
 | TG5 | a new facet fails its orientation margin, or the held mesh folds | `ErrUnsupported`: "a rebuilt facet of face %d fails its orientation margin (trim TG5)" / "the rebuilt held mesh folds at facets %d and %d (trim TG5)" |
 | TG6 | gate C1 or a Claim T gate fails | `ErrUnsupported`: "the cavity vertex at %v leaves the offset half-space of face %d (trim TG6)"; for a rounded wall "the cavity vertex at %v is not proven inside the offset of the recorded plane of face %d (trim TG6)"; Claim T gates name the gate: "… fails T-far (trim TG6)" |

@@ -1595,7 +1595,18 @@ mesh Union runs on the prism and that record. The prism's cap and the clip's cap
 diameter take the overhang, and the mesh bound is read again from the vertex bounds. The volume bound and the
 symmetric difference take `Seat.VolumeCharge`, and the area slack takes `Seat.AreaCharge`. The result drops its
 exact volume, its source-plane bounds, its similarity claim and its cap sides, and skips the floor support, oblique
-boss and prism-fillet records, since each was proved for the clipped operands only. No seat leaves the operands and the Union's path
+boss and prism-fillet records, since each was proved for the clipped operands only.
+
+Beside a prism wall the removed part passes, the true boundary follows the Revolve and not the plane of the wall. `Seat.Past` lists
+those segments of the prism's loop: the lines that come strictly inside the band circle, decided exactly, and each arc that does not clear it.
+A prism whose normal runs against the axis is read with its loop walked backwards, so `revolvebore.AxialPrism.SourceSegment` gives each
+segment the number it has in the prism's own record, which is the number its wall is named by.
+A line that only touches the circle has nothing of the Revolve beyond it. The Union marks the planar groups of the listed walls
+as having no proven plane (`topo.NoTruePlane`, faceted-source-retention §3.7). When a wall is listed, it marks the cap that closes the clip too, since outside
+that wall the Revolve's own side stands in its place. The mark is set before the face merge, so a face merged from a marked group is
+marked. The other planar faces keep their planes: the removed part's own flat end lies beyond a wall in its own plane.
+
+No seat leaves the operands and the Union's path
 unchanged, refusals included.
 
 ### 29.5 Tests
@@ -1609,4 +1620,7 @@ unchanged, refusals included.
 | `TestRevolveSeatRefusesUncontainedShaft` | collar past the plate edge or below it, plate clear of the shaft, level crossing a wall, section origin off the axis, plate across the axis | no seat |
 | `TestUnionSeatedRevolve` | the collared shaft seated in a lug flange whose hub arcs lie on the collar circle, in both operand orders | the flange and the part above in volume, within a bound under 0.01 mm³, with no diagnostics |
 | `TestUnionSeatedRevolveKeepsNoClippedProof` | the collar starting at the plate floor, a plate edge one unit in the last place inside the collar | no floor support or cap sides on the result, and the volume within its bound |
-| `TestSeatClearanceAndWinding` | lines, centred and offset arcs, reversed arcs, circles | exact clearance at and inside the radius; winding inside and outside; walls facing out or in |
+| `TestUnionSeatedRevolveWallsWithoutOnePlane` | the same plate, its edge one unit in the last place inside the collar or touching it, in both operand orders, with the plate's normal along the axis and against it | the passed wall has no proven plane on the result and after a further Cut; every other plate face, and the touched wall, keeps its own |
+| `TestShellClosedReadsTheWallASeatPassed` | the same Union, its shaft cut off and one half cut away, with both normals and in both operand orders | `ShellClosed` refuses while the passed wall is left, and answers when the cut has taken it away |
+| `TestAxialPrismNamesSourceSegments` | a mapped four-sided prism, its normal along the axis and against it, its section turned by quarters | each mapped segment is the image of the source segment it names |
+| `TestSeatClearanceAndWinding` | lines, centred and offset arcs, reversed arcs, circles | exact clearance at and inside the radius; which carriers come strictly inside; winding inside and outside; walls facing out or in |

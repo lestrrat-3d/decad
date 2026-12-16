@@ -418,6 +418,10 @@ func mergedGroup(budget *proofbound.WorkBudget, in Input, byTag []bool, facets [
 		if donor < 0 && group.Retained && isPlane(group) {
 			donor = g
 		}
+		// Without a donor there is no tag to state a plane for, but the mark of an unproven member stays.
+		if group.TruePlane.Unproven() {
+			merged.TruePlane = group.TruePlane
+		}
 	}
 	if len(sources) > 0 {
 		first := sources[0]
@@ -430,7 +434,7 @@ func mergedGroup(budget *proofbound.WorkBudget, in Input, byTag []bool, facets [
 		merged.Surface, merged.Retained, merged.CapRecord = d.Surface, d.Retained, d.CapRecord
 		merged.AxialDelta, merged.HasAxialDelta = d.AxialDelta, d.HasAxialDelta
 		merged.NormalBound, merged.Reversed = d.NormalBound, d.Reversed
-		merged.TruePlane = mergedTruePlane(in, byTag, members, facets, d)
+		merged.TruePlane = mergedTruePlane(in, byTag, members, facets, donor)
 	}
 	return merged, nil
 }

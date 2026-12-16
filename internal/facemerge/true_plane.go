@@ -1,38 +1,95 @@
 package facemerge
 
 import (
-	"github.com/lestrrat-3d/decad/internal/anasurf"
+	"github.com/lestrrat-3d/decad/internal/capplane"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
-	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
-// mergedTruePlane states where the true planes of every member of a merged face lie, for the tag of the donor
-// (agent-docs/faceted-source-retention-design.md §3.7). The held facets lie in one plane exactly. A member that a
-// zero-bound facet anchors has that plane as its true one. A member that only its tag anchors (byTag) has another true
-// plane when the tag is rounded, so the merged face need not have one plane: each of the three corners then states the
-// distance that reaches the planes of all members. A departure the donor states speaks of the tag alone and covers no
-// other member's plane, so the corners are stated beside it.
-func mergedTruePlane(in Input, byTag []bool, members, facets []int, donor facetedrecord.Group) *topo.TruePlane {
-	tag, ok := donor.Surface.(surfacegeom.Plane)
+// mergedTruePlane states the one true plane of a merged face for the tag of the donor, and topo.NoTruePlane when the members
+// are not proven to share one (agent-docs/faceted-source-retention-design.md §3.7). Equal floats prove nothing: a move that
+// is too small for them leaves every tag, corner and bound as it was. Three things do. Either every member's true plane is
+// the plane the held facets lie in (onHeldPlane), or the members hand on one and the same statement, or their cap records
+// denote one plane in exact arithmetic.
+func mergedTruePlane(in Input, byTag []bool, members, facets []int, donor int) *topo.TruePlane {
+	tag, ok := in.Groups[donor].Surface.(surfacegeom.Plane)
 	if !ok {
 		return nil
 	}
-	var rounded []int
-	exact := true
-	for _, g := range members {
-		group := in.Groups[g]
-		if group.TruePlane.Exact() && group.TruePlane.Names(group.Surface) {
-			continue
-		}
-		exact = false
-		if byTag[g] {
-			rounded = append(rounded, g)
+	rounded := make(map[int]struct{})
+	for _, t := range facets {
+		for _, v := range in.Tris[t] {
+			if in.VertexBound[v] != 0 {
+				rounded[in.Src[t]] = struct{}{}
+			}
 		}
 	}
-	if exact && donor.TruePlane.Names(tag) {
-		return donor.TruePlane
+	onHeld, handedOn, recorded := true, true, true
+	for _, g := range members {
+		_, some := rounded[g]
+		onHeld = onHeld && onHeldPlane(in.Groups[g], byTag[g], !some)
+		handedOn = handedOn && sameStatement(in.Groups[donor], in.Groups[g])
+	}
+	switch {
+	case onHeld:
+		return heldPlane(in, facets, tag, in.Groups[donor].TruePlane)
+	case handedOn:
+		return in.Groups[donor].TruePlane
+	}
+	for _, g := range members {
+		recorded = recorded && sameCapPlane(in.Groups[donor], in.Groups[g])
+	}
+	if recorded && in.Groups[donor].TruePlane.Names(tag) {
+		return in.Groups[donor].TruePlane
+	}
+	return topo.NoTruePlane(tag)
+}
+
+// onHeldPlane reports whether the true plane of a member is the plane its held facets lie in. allExact says that every
+// corner of its merged facets is exact, and each facet then shows the plane for itself. A member with a plane tag has one
+// true plane, so one facet with three exact corners shows it. A member that only its tag anchors has every vertex in the
+// plane of that tag exactly, so a tag that is the true plane shows it too. One facet does not speak for all of a member
+// without a tag, which may be joined from several faces, nor for one that was merged without proof.
+func onHeldPlane(g facetedrecord.Group, byTag, allExact bool) bool {
+	switch {
+	case g.TruePlane.Unproven():
+		return false
+	case allExact:
+		return true
+	case !g.Retained || !isPlane(g):
+		return false
+	}
+	return !byTag || g.TruePlane.Exact() && g.TruePlane.Names(g.Surface)
+}
+
+// sameStatement reports whether a and b carry the very same TruePlane for their tags. It is written once for one operand face
+// and handed on by what keeps the face in place, and every move writes a new one. So one record means one face, and one plane.
+func sameStatement(a, b facetedrecord.Group) bool {
+	return a.TruePlane != nil && a.TruePlane == b.TruePlane && a.TruePlane.Names(a.Surface) && b.TruePlane.Names(b.Surface)
+}
+
+// sameCapPlane reports whether the cap records of a and b denote one plane, decided in exact arithmetic.
+func sameCapPlane(a, b facetedrecord.Group) bool {
+	p, okP := capPlane(a)
+	q, okQ := capPlane(b)
+	return okP && okQ && p.Same(q)
+}
+
+// capPlane reads the plane the cap record of g denotes. The record of a member that was merged without proof speaks for one of
+// its parts only.
+func capPlane(g facetedrecord.Group) (capplane.Plane, bool) {
+	if g.CapRecord == nil || g.TruePlane.Unproven() {
+		return capplane.Plane{}, false
+	}
+	return capplane.OfFace(&topo.Face{CapRecord: g.CapRecord, AxialDelta: g.AxialDelta, HasAxialDelta: g.HasAxialDelta})
+}
+
+// heldPlane states the plane the held facets lie in as the true one: the tag when it is that plane, and otherwise three held
+// corners with bound 0.
+func heldPlane(in Input, facets []int, tag surfacegeom.Plane, stated *topo.TruePlane) *topo.TruePlane {
+	if stated.Exact() && stated.Names(tag) {
+		return stated
 	}
 	var held []topo.TrueCorner
 	for _, t := range facets {
@@ -40,53 +97,8 @@ func mergedTruePlane(in Input, byTag []bool, members, facets []int, donor facete
 			held = append(held, topo.TrueCorner{At: in.Verts[v]})
 		}
 	}
-	corners, ok := facetedrecord.CornersApart(held)
-	if !ok {
-		return topo.NoTruePlane(tag)
+	if p := facetedrecord.CornersTruePlane(tag, held); p != nil {
+		return p
 	}
-	for _, g := range rounded {
-		plane, ok := memberPlane(in, g)
-		if !ok {
-			return topo.NoTruePlane(tag)
-		}
-		for k := range corners {
-			off, ok := plane.Off(corners[k].At)
-			if !ok || proofbound.IsNonFinite(off) {
-				return topo.NoTruePlane(tag)
-			}
-			corners[k].Bound = max(corners[k].Bound, off)
-		}
-	}
-	return facetedrecord.CornersTruePlane(tag, corners[:])
-}
-
-// memberPlane encloses the true plane of group g, from the TruePlane it carries and otherwise from its own vertices and
-// their bounds.
-func memberPlane(in Input, g int) (anasurf.Enclosed, bool) {
-	group := in.Groups[g]
-	tag, ok := group.Surface.(surfacegeom.Plane)
-	if !ok {
-		return anasurf.Enclosed{}, false
-	}
-	corners, noted := group.TruePlane.Corners()
-	if !noted || !group.TruePlane.Names(tag) {
-		var own []topo.TrueCorner
-		for t, tri := range in.Tris {
-			if in.Src[t] != g {
-				continue
-			}
-			for _, v := range tri {
-				own = append(own, topo.TrueCorner{At: in.Verts[v], Bound: in.VertexBound[v]})
-			}
-		}
-		if corners, ok = facetedrecord.CornersApart(own); !ok {
-			return anasurf.Enclosed{}, false
-		}
-	}
-	side, err := anasurf.PlaneOf(tag, false)
-	if err != nil {
-		return anasurf.Enclosed{}, false
-	}
-	plane, err := anasurf.Through(corners, side.N)
-	return plane, err == nil
+	return topo.NoTruePlane(tag)
 }

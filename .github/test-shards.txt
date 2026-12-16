@@ -535,5 +535,7 @@
 15	3.26	TestUnionSeatedRevolve
 15	0.08	TestUnionSeparatedByGapSkipsRetainedSideProof
 15	0.12	TestUnionOfSectionsPastThePairLimit
+15	0.00	TestUnionSeatedRevolveWallsWithoutOnePlane
+15	0.00	TestShellClosedReadsTheWallASeatPassed
 15	0.00	TestVerifyKeptModelsAcrossWorkers
 15	0.00	TestVerifyBuildsEachModelOnce

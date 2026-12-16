@@ -16,8 +16,11 @@ import (
 // (agent-docs/faceted-source-retention-design.md §3.7). A face that carries one for its tag hands it on, whatever
 // departure the group states. A face its feature built speaks by FaceTruePlane, unless the group states a departure. It is
 // nil for a group that is no retained plane, for a face whose corners fix no plane, and for a retained face that carries
-// none: what its corners reach is for the reader to say.
+// none: what its corners reach is for the reader to say. A NoTruePlane goes on whatever the group is.
 func SourceTruePlane(g Group, f *topo.Face) *topo.TruePlane {
+	if f.TruePlane.Unproven() {
+		return f.TruePlane
+	}
 	tag, ok := g.Surface.(surfacegeom.Plane)
 	if !ok || !g.Retained {
 		return nil
@@ -177,35 +180,34 @@ func CornersApart(corners []topo.TrueCorner) ([3]topo.TrueCorner, bool) {
 // PlacedTruePlane returns what a placement by delta leaves of g's TruePlane, g the group before the move and moved its tag
 // after it.
 func PlacedTruePlane(g Group, moved surfacegeom.Surface, delta r3.Transform) *topo.TruePlane {
-	next, ok := moved.(surfacegeom.Plane)
-	if !ok || !g.TruePlane.Names(g.Surface) {
-		return nil
+	if _, ok := moved.(surfacegeom.Plane); !ok || g.TruePlane.Unproven() || !g.TruePlane.Names(g.Surface) {
+		return g.TruePlane.Untagged()
 	}
 	linear, err := massmoment.PlacementRotation(delta)
 	if err != nil {
-		return topo.NoTruePlane(next)
+		return nil
 	}
 	charge, err := massmoment.MapChargeOf(linear)
 	if err != nil {
-		return topo.NoTruePlane(next)
+		return nil
 	}
 	shift, ok := massmoment.ExactVec(delta.Translation())
 	if !ok {
-		return topo.NoTruePlane(next)
+		return nil
 	}
 	return mappedTruePlane(g, moved, linear, shift, proofbound.AbsSumUpper(1, charge.Stretch))
 }
 
 // mappedTruePlane returns what the exact affine map x -> linear*x + shift, which lengthens no distance by more than the
 // factor grow, leaves of g's TruePlane. The corners take the same map and state the rounding of their new coordinates. A
-// tag that is the true plane stays so only when the map carries it exactly onto moved, and otherwise leaves nothing: the
-// corners of the moved face still fix its one plane. Corners that get no finite image leave NoTruePlane, since those of a
-// merged face may stand for several planes. The result is a new statement, and g keeps its own.
+// tag that is the true plane stays so only when the map carries it exactly onto moved. Where either fails nothing is left:
+// the corners of the moved face still fix its one plane. NoTruePlane stays what it is under every map. The result is a new
+// statement, and g keeps its own.
 func mappedTruePlane(g Group, moved surfacegeom.Surface, linear [3][3]*big.Rat, shift [3]*big.Rat, grow float64) *topo.TruePlane {
 	tag, ok := g.Surface.(surfacegeom.Plane)
 	next, okNext := moved.(surfacegeom.Plane)
-	if !ok || !okNext || !g.TruePlane.Names(tag) {
-		return nil
+	if !ok || !okNext || g.TruePlane.Unproven() || !g.TruePlane.Names(tag) {
+		return g.TruePlane.Untagged()
 	}
 	corners, through := g.TruePlane.Corners()
 	if !through {
@@ -217,15 +219,15 @@ func mappedTruePlane(g Group, moved surfacegeom.Surface, linear [3][3]*big.Rat, 
 	for i, c := range corners {
 		at, ok := massmoment.ExactVec(c.At)
 		if !ok {
-			return topo.NoTruePlane(next)
+			return nil
 		}
 		held, gap, err := PointPlaneRound(exactImage(linear, shift, at))
 		if err != nil {
-			return topo.NoTruePlane(next)
+			return nil
 		}
 		corners[i] = topo.TrueCorner{At: held, Bound: proofbound.AbsSumUpper(proofbound.ProductUpper(c.Bound, grow), gap)}
 		if proofbound.IsNonFinite(corners[i].Bound) {
-			return topo.NoTruePlane(next)
+			return nil
 		}
 	}
 	return topo.TruePlaneThrough(next, corners)
@@ -239,7 +241,7 @@ func scaledTruePlane(g Group, moved surfacegeom.Surface, anchor r3.Vec, s float6
 		return nil
 	}
 	if !ok || !finite {
-		return unknownAfter(g.TruePlane, moved)
+		return g.TruePlane.Untagged()
 	}
 	linear := identityRat()
 	var shift [3]*big.Rat
@@ -249,17 +251,6 @@ func scaledTruePlane(g Group, moved surfacegeom.Surface, anchor r3.Vec, s float6
 		shift[i] = new(big.Rat).Mul(about[i], rest)
 	}
 	return mappedTruePlane(g, moved, linear, shift, math.Abs(s))
-}
-
-// unknownAfter returns what a map that cannot be followed leaves of before, the statement of a tag that became moved.
-// Corners may stand for several planes, so they leave NoTruePlane. An exact statement leaves nothing: the corners of the
-// moved face still fix its one plane.
-func unknownAfter(before *topo.TruePlane, moved surfacegeom.Surface) *topo.TruePlane {
-	tag, ok := moved.(surfacegeom.Plane)
-	if _, through := before.Corners(); !ok || !through {
-		return nil
-	}
-	return topo.NoTruePlane(tag)
 }
 
 // exactImage is linear*x + shift.

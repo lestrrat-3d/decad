@@ -86,11 +86,6 @@ func (p Enclosed) Beyond(t *big.Rat, x proofbound.IvVec3) proofbound.RatInterval
 	return proofbound.IntervalAdd(proofbound.IvVec3Dot(p.N, proofbound.IvVec3Sub(x, p.At)), proofbound.IntervalScale(p.Len, t))
 }
 
-// Off bounds the distance of x from the plane. It is false for a point that is not finite.
-func (p Enclosed) Off(x r3.Vec) (float64, bool) {
-	return p.offMoved(new(big.Rat), x)
-}
-
 // offMoved bounds the distance of x from the plane moved t into its material.
 func (p Enclosed) offMoved(t *big.Rat, x r3.Vec) (float64, bool) {
 	at, ok := proofbound.IvVec3Of(x)

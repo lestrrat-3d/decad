@@ -453,6 +453,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			// bounded replay's groups carry none.
 			f.PlaneRim = group.PlaneRim
 		}
+		f.TruePlane = group.TruePlane.Untagged()
 		if group.Retained {
 			rho := 0.0
 			if cone, isCone := group.Surface.(surfacegeom.Cone); isCone {
@@ -513,7 +514,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			f.CapRecord, f.AxialDelta, f.HasAxialDelta, f.ViewCharge = nil, 0, false, false
 			f.ExtentDelta = 0
 			f.PlacedPlane = nil
-			f.TruePlane = nil
+			f.TruePlane = f.TruePlane.Untagged()
 			f.FilletCarrier = nil
 		}
 		if in.transferPlacedSlabs && f.RetainedTag {

@@ -151,7 +151,7 @@ func ScaleImageWithSummary(ctx context.Context, body *topo.Body, fp Payload, anc
 				return Payload{}, nil, fmt.Errorf("%w: a scaled cap frame is not representable: %s", decaderr.ErrUnsupported, frameErr)
 			}
 			scaled := surfacegeom.Plane{Frame: frame}
-			group.TruePlane = unknownAfter(group.TruePlane, scaled)
+			group.TruePlane = group.TruePlane.Untagged()
 			group.Surface = scaled
 			// NewFrame may round the held axes again. The exact similar plane
 			// keeps its old normal; two unit normals differ by at most 2.
