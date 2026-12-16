@@ -23,10 +23,13 @@ func Partition[E comparable, V comparable](edges []EdgeRef[E, V], render func(V)
 		degree[e.Start]++
 		degree[e.End]++
 	}
-	for v, n := range degree {
-		if n != 2 {
-			return nil, fmt.Errorf(`%w: PatchEdges selection is not exactly closed chains — a vertex at %s has degree %d over the selection, not 2 (agent-docs/surface-design.md Table R row R5)`,
-				decaderr.ErrDegenerate, render(v), n)
+	// Walk the edges, not the map, so the refusal names the same vertex on every call.
+	for _, e := range edges {
+		for _, v := range []V{e.Start, e.End} {
+			if n := degree[v]; n != 2 {
+				return nil, fmt.Errorf(`%w: PatchEdges selection is not exactly closed chains — a vertex at %s has degree %d over the selection, not 2 (agent-docs/surface-design.md Table R row R5)`,
+					decaderr.ErrDegenerate, render(v), n)
+			}
 		}
 	}
 
