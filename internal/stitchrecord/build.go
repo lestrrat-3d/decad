@@ -138,7 +138,7 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	// A welded closure would publish a volume from flat triangles that stand for curved sides. Only the source
 	// Loft's own rebuild (FullSet) closes such faces.
 	if !open && marked {
-		return nil, fmt.Errorf(`%w: a face from a curved Loft or twisted Sweep does not close by welding; only every unmoved Unstitch piece of one curved Loft, stitched in one call, closes`, decaderr.ErrUnsupported)
+		return nil, fmt.Errorf(`%w: a face from a curved Loft or twisted Sweep does not close by welding; only every unmoved Unstitch piece of one curved Loft closes, stitched in one call, when no corner moves and the weld gives the Loft's own edges and corners`, decaderr.ErrUnsupported)
 	}
 	allTetra := AllTetrahedronEligible(newFaces)
 

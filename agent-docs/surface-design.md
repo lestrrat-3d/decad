@@ -1783,7 +1783,9 @@ evaluator.
 ### 6.6 Faces whose denoted surface may differ
 
 A wall triangle of a curved `Loft` or of a twisted `Sweep`, and each cap of a `Loft` with such a wall, denotes a
-surface that may differ from the polygon it holds, whatever departure is stored. The build that makes the face marks it, and every face copy
+surface that may differ from the polygon it holds, whatever departure is stored. So does every wall and band of a cap
+`Chamfer` of a `Loft` with such a wall: the chamfer keeps only the held corners, and a gentle curve's held rim can be
+exactly a straight one. The build that makes the face marks it, and every face copy
 keeps the mark. Only that build bounds the difference, so welding never closes a set
 holding a marked face.
 

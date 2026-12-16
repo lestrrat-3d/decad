@@ -567,4 +567,7 @@ func (cbp Payload) ContourOf(ctx context.Context, li int, loop sectionrecord.Loo
 type LoftSource struct {
 	Profile momentinput.Profile
 	Proof   loftmesh.MeshProof
+	// Chorded says a side face of the Loft carries DenotationMayDiffer: the chamfer keeps only the held corners, so
+	// its walls and bands stand for the Loft's curve as that face did.
+	Chorded bool
 }
