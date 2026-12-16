@@ -1357,7 +1357,9 @@ check built on the pair proof would leave most joints `Undecided`.
 | J6 | `Tie` | — | — | — (`NotChecked`) |
 
 `Gap` reports the interval G1 and G2 prove for `Contact` and `Keepout`: `[box gap, witness]`, with `Value` its
-midpoint and `Bound` its half width; with no witness its upper end is the largest distance between the two boxes, each grown by its own `Bound`. Where either box carries a bound, every step of a gap reading is rounded outward; two exact boxes read to nearest.
+midpoint and `Bound` its half width; with no witness its upper end is the largest distance between the two boxes, each grown by its own `Bound`. Where either box carries a bound, the two ends read from the
+boxes are rounded outward; a witness's upper end is a sum of point distances rounded to nearest, and two exact boxes
+read to nearest. `Gap` is absent where an end or the midpoint does not fit a float.
 
 J3's overlap witness replaces M7's box-rectangle overlap for confirming: two L-shaped faces whose vertex boxes overlap
 but whose faces do not would pass M7 and must not be confirmed. Its points are mesh triangles of the two faces, read

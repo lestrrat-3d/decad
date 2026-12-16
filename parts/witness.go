@@ -91,11 +91,14 @@ func nearestVertices(verts []r3.Vec, box jointcheck.Box) []r3.Vec {
 }
 
 // interval is the measurement of the gap interval [lo, hi]: its midpoint and
-// half width.
+// half width. It is nil where an end or the midpoint does not fit a float.
 func interval(lo, hi float64, outward bool) *decad.Measurement {
 	mid, half := (lo+hi)/2, (hi-lo)/2
 	if outward {
 		half = jointcheck.HalfWidth(lo, mid, hi)
+	}
+	if math.IsInf(mid, 0) || math.IsInf(half, 0) {
+		return nil
 	}
 	return &decad.Measurement{Value: units.Millimeters(mid), Exactness: decad.Approximate,
 		Bound: units.Millimeters(half)}

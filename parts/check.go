@@ -144,7 +144,8 @@ func candidatePair(a, b *bodyFaces, maxFit float64) bool {
 }
 
 // bounded reports whether either part's box carries a bound. Readings of two
-// exact boxes round to nearest; readings with a bound round outward.
+// exact boxes round to nearest; the ends read from boxes with a bound round
+// outward.
 func bounded(a, b *bodyFaces) bool { return a.box.Bound.Base()+b.box.Bound.Base() > 0 }
 
 // gapHigh is the upper end of the gap read from the boxes alone.
