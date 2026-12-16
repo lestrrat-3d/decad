@@ -237,7 +237,7 @@ func ReduceMesh(ctx context.Context, m *MeshBody, cell units.Value) (*MeshBody, 
 
 | Decision | Rule |
 |---|---|
-| R1 | Space is cut into cubic cells of side `cell`, aligned to the origin. The vertices of a cell become one vertex at their mean, and each triangle is rebuilt over the replacements. |
+| R1 | Space is cut into cubic cells of side `cell`, aligned to the origin. The vertices of a cell become one vertex at their mean, and each triangle is rebuilt over the replacements. A coordinate that is 2^63 cells or more from the origin has no integer index, and that axis is keyed on the coordinate itself (`internal/cellkey`). |
 | R2 | A triangle whose corners share a cell, or that repeats another triangle's three cells in any order, is dropped. The first of a repeated set is kept. Vertices no kept triangle uses are dropped, and the rest are numbered in the order the kept triangles first use them. |
 | R3 | `MaxVertexMove` is the greatest distance from an original vertex to its replacement. It bounds how far the vertices moved, never how far the surface moved: nothing here claims the result is close to the source, closed, manifold or free of self-intersection. `MeshBody.Report` on the result says what it is. |
 | R4 | The mean lies inside its cell, so a convex corner is pulled in. A cell smaller than the vertex spacing changes nothing, and one larger than the mesh drops every triangle. |

@@ -569,6 +569,8 @@
 2	0.01	TestReadSTEPReadsAnInsideOutSphericalCap
 2	0.00	TestRecordChainGates
 2	0.00	TestReduceMeshRefusals
+2	0.00	TestReduceMeshTinyCellKeepsTheMesh
+2	0.00	TestReduceMeshWithinRefusesBelowRounding
 2	0.32	TestRefineDrilledBar
 2	0.21	TestRefinePolygonCutChain
 2	13.44	TestRefineSectorJoinKeepsLaterOperations
