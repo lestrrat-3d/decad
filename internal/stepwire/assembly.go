@@ -46,7 +46,7 @@ func ReadSTEPAssembly(ctx context.Context, r io.Reader, opts ...decad.MeshImport
 		return nil, fmt.Errorf("stepwire: %w: chord belongs to tessellation", decad.ErrDegenerate)
 	}
 	var held bytes.Buffer
-	if _, err := io.Copy(&held, io.LimitReader(r, limits.Bytes+1)); err != nil {
+	if _, err := io.Copy(&held, meshparse.ProbeReader(r, limits.Bytes)); err != nil {
 		return nil, fmt.Errorf("stepwire: STEP read failed: %w", err)
 	}
 	if int64(held.Len()) > limits.Bytes {
@@ -73,25 +73,17 @@ func ReadSTEPAssembly(ctx context.Context, r io.Reader, opts ...decad.MeshImport
 		if err != nil {
 			return nil, err
 		}
-		// ReadSTEP reads at most again.Bytes+1 bytes, and none when that sum overflows.
-		read := max(min(int64(held.Len()), again.Bytes+1), 0)
-		if read > again.Bytes {
+		if int64(held.Len()) > again.Bytes {
 			return nil, fmt.Errorf("stepwire: %w: more than %d bytes", decad.ErrMeshTooLarge, again.Bytes)
 		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		model := m
-		if read != int64(held.Len()) {
-			if model, err = stepread.Parse(held.Bytes()[:read]); err != nil {
-				return nil, fmt.Errorf("stepwire: %w: %s", decad.ErrMalformedMesh, err)
-			}
-		}
-		body, err := stepModelBody(ctx, model)
+		body, err := stepModelBody(ctx, m)
 		if err != nil {
 			return nil, err
 		}
-		name, err := singleProductName(model)
+		name, err := singleProductName(m)
 		if err != nil {
 			return nil, wireError(err)
 		}

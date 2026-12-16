@@ -27,7 +27,7 @@ func ReadSTEP(ctx context.Context, r io.Reader, opts ...decad.MeshImportOption) 
 		return nil, err
 	}
 	var held bytes.Buffer
-	if _, err := io.Copy(&held, io.LimitReader(r, limits.Bytes+1)); err != nil {
+	if _, err := io.Copy(&held, meshparse.ProbeReader(r, limits.Bytes)); err != nil {
 		return nil, fmt.Errorf("stepwire: STEP read failed: %w", err)
 	}
 	if int64(held.Len()) > limits.Bytes {

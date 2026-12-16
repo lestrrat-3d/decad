@@ -343,7 +343,7 @@ func readPart(f *zip.File, l Limits, pkg int) ([]byte, error) {
 		return nil, fmt.Errorf("3MF: %w: %s: %s", ErrMalformed, f.Name, err)
 	}
 	defer func() { _ = rc.Close() }()
-	data, err := readSized(io.LimitReader(rc, l.Bytes+1), min(entrySize(f, pkg), l.Bytes+1))
+	data, err := readSized(ProbeReader(rc, l.Bytes), min(entrySize(f, pkg), ProbeLimit(l.Bytes)))
 	if err != nil {
 		return nil, fmt.Errorf("3MF: %w: %s: %s", ErrMalformed, f.Name, err)
 	}
