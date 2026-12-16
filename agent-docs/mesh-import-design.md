@@ -143,6 +143,7 @@ func WithMeshFillHoles() MeshRepairOption
 | T6 | A reflection reverses the winding of the triangles it moves, so a mirrored body stays outward. |
 | T7 | A triangle index outside its object's vertices, a vertex that is not finite, a malformed transform and XML that does not parse are `ErrMalformedMesh`. A part that expands past the byte limit, as well as input past either limit, is `ErrMeshTooLarge`. |
 | T8 | Materials, colours, textures, slices and beam lattices are ignored. |
+| T9 | The XML decoder reads the model part. Between two of its tokens, runs of plain `<vertex/>` and `<triangle/>` elements are matched in the bytes (`threemf_plain.go`): bare names, known attributes once each, decimal values. The matcher reports no error and stops before anything else, so the values read, the error texts with their lines, the limits and the places where the context is polled are the decoder's. The matcher never polls, so that nothing of a token is scanned or appended before the poll that precedes it: white space a poll precedes, and an element whose start or end a poll precedes, are left to the decoder. After four elements of one object that are not plain, with no element taken between them, it is not tried again for that object. |
 
 ## 9. Reduction
 
