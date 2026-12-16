@@ -274,9 +274,9 @@ func (b *threeMFBuild) part(ctx context.Context, path string) (*part, error) {
 	return p, nil
 }
 
-// partRead is the part a production path names, if it is the model part or has
-// been read.
-func (b *threeMFBuild) partRead(path string) (*part, bool) {
+// partNamed is the part a production path names. ok is false where the path
+// names no one entry, and p is nil where it names an entry that is not read yet.
+func (b *threeMFBuild) partNamed(path string) (p *part, ok bool) {
 	if b.model.named(path) {
 		return b.root, true
 	}
@@ -284,8 +284,7 @@ func (b *threeMFBuild) partRead(path string) (*part, bool) {
 	if !ok {
 		return nil, false
 	}
-	p, ok := b.opened[name]
-	return p, ok
+	return b.opened[name], true
 }
 
 // entryOf is the one entry a production path names, other than by the model
@@ -406,15 +405,16 @@ type emptyWalk struct {
 // keeps at most maxComponentDepth+1 objects open, on a stack of its own, and
 // calls ctx.Err after every pollEvery components taken over the read; that error
 // is returned as it is. It reads no part: a reference to a part that is not read
-// yet makes the walk that holds it not empty, so emit reads the part, or refuses
-// it, where it always did.
+// yet makes the walk that holds it not empty, so emit reads the part where it
+// always did. A path that names no one entry makes the walk not empty too, as an
+// object that is not defined does: emit refuses there.
 //
 // An object's finding is kept with its part, so its components are taken once,
 // except in two cases, which keep nothing for the objects still open. One is a
-// reference to an unread part: the walk that follows reads the part or fails. The
-// other is more objects open than the limit: the object asked about then lies
-// over a chain too long for any depth, or over something not empty, so walking it
-// ends the read with an error.
+// reference to a part not read yet: the walk that follows reads the part or
+// fails. The other is more objects open than the limit: the object asked about
+// then lies over a chain too long for any depth, or over something not empty, so
+// walking it ends the read with an error.
 func (b *threeMFBuild) emptyWalkOf(ctx context.Context, p *part, id string) (emptyWalk, error) {
 	if walk, ok := p.found[id]; ok {
 		return walk, nil
@@ -452,8 +452,12 @@ func (b *threeMFBuild) emptyWalkOf(ctx context.Context, p *part, id string) (emp
 		c := top.obj.components[top.next]
 		in := top.p
 		if c.part != "" {
-			read, ok := b.partRead(c.part)
+			read, ok := b.partNamed(c.part)
 			if !ok {
+				top.walk.empty = false
+				continue
+			}
+			if read == nil {
 				for _, o := range stack {
 					delete(o.p.found, o.id)
 				}
