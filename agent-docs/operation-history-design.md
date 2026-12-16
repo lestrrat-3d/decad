@@ -866,7 +866,7 @@ section maps require actual arrangement spans; compound maps require every priva
   root/apitest test names go in shard 10 under `testing.md`, then `go test . ./apitest/ -run '^TestCI'` runs for
   manifest changes, with the affected documentation/layout guards and changed executable examples. Configured
   CI runs the full suite.
-- Go lint: After the last Go edit and before the first push or PR creation, run `golangci-lint run --timeout=5m`
+- Go lint: After the last Go edit and before the first push or PR creation, run `golangci-lint run --timeout=10m`
   with CI's v2.15.0 and `go vet ./...`. Store expensive output in `.tmp/`. Fix changed-code failures and rerun
   the failed checks; stop if lint cannot run or unrelated errors block it. `~/.claude/docs/git-operations.md`
   governs later pushes and PR CI Watch.
