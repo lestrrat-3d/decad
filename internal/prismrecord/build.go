@@ -47,9 +47,20 @@ func Build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 
 // CompletePlacement fills the geometry of a reserved body. Its membership,
 // producer, kind and ownership were fixed by the operation that published it.
+// It builds pp's record as it stands, so the body keeps pp's SketchSection.
 func CompletePlacement(ctx context.Context, env topo.Env, pp Payload, into *topo.Body) error {
-	_, err := build(ctx, env, pp, freeform.NewFreeformWork(), into)
-	return err
+	sketched := pp.SketchSection
+	body, err := build(ctx, env, pp, freeform.NewFreeformWork(), into)
+	if err != nil || !sketched {
+		return err
+	}
+	built, ok := body.Payload.(Payload)
+	if !ok {
+		return fmt.Errorf("%w: the prism build did not retain its payload", decaderr.ErrUnsupported)
+	}
+	built.SketchSection = true
+	body.Payload = built
+	return nil
 }
 
 func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.FreeformWork, body *topo.Body) (*topo.Body, error) {

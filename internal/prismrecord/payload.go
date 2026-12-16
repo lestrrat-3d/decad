@@ -114,8 +114,8 @@ type Payload struct {
 	// sketch profile, so that its loops are simple, apart and nested as the
 	// roles say. Unstitch's walk proof reads it
 	// (internal/stitchrecord/unstitch_walk.go). Build stores the payload
-	// without it, so a record derived from this one carries none; only
-	// Extrude and Placed set it on a body.
+	// without it; only Extrude, Placed and CompletePlacement set it on a body,
+	// and a frame-keeping pattern move, which rewrites Profile, clears it.
 	SketchSection bool
 }
 

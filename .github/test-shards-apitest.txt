@@ -3507,3 +3507,4 @@
 15	0.00	TestUnstitchKeepsTheWalksOfARoundedLoft
 15	0.01	TestArrangeLayersClearBodiesTheirBoxesFallShortOf
 15	0.01	TestNormalAtFollowsThePrismRecord
+15	0.00	TestUnstitchRunsDeferredCopiesWithTheNormal

@@ -94,6 +94,8 @@ func MovePrismProfile(ctx context.Context, rp patternrecord.Spec, p prismrecord.
 	}
 	sourceExact := p.SectionDelta == 0
 	p.Profile = moved
+	// The loops are no longer the ones Extrude recorded from a sketch.
+	p.SketchSection = false
 	p.SectionDelta = patternrecord.WithDelta(p.SectionDelta, delta)
 	// The listing and the record name the receiver's loops, not the
 	// moved ones (§3.4: every copy clears the record except a producer).
