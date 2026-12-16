@@ -6,6 +6,7 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
+	"github.com/lestrrat-3d/decad/internal/capband"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
@@ -15,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
@@ -90,13 +92,104 @@ func (w *walkProof) admit(ctx context.Context, payload topo.Payload) (bool, erro
 		return true, nil
 	case capblend.Payload:
 		// A loft section's cap blend charges the loft's departure to the body's
-		// readings and not to its corners.
-		if p.LoftSource != nil {
+		// readings and not to its corners. A draft or fillet view is no body's
+		// chamfer.
+		if p.LoftSource != nil || p.Draft || p.Fillet {
 			return false, nil
 		}
-		return w.cornersHold(ctx, p.Profile)
+		ok, err := w.cornersHold(ctx, p.Profile)
+		if err != nil || !ok {
+			return false, err
+		}
+		return w.bevelsFlat(ctx, p)
 	}
 	return false, nil
+}
+
+// bevelsFlat asks, at every corner of a chamfered loop, that the cap contour's
+// sides stay parallel to the walls, which keeps each straight bevel flat. It
+// asks the builder's own joins at the builder's own setback: a miter lies on
+// both offset lines, and a G1 join lies on the leaving one alone, so its two
+// walls must run in one exact direction.
+func (w *walkProof) bevelsFlat(ctx context.Context, p capblend.Payload) (bool, error) {
+	budget := proofbound.NewWorkBudget(ctx)
+	work := freeform.NewFreeformWork()
+	for li := range 1 + len(p.Profile.Holes) {
+		if !p.StartLoops[li] && !p.EndLoops[li] {
+			continue
+		}
+		loop := p.Profile.Outer
+		if li > 0 {
+			loop = p.Profile.Holes[li-1]
+		}
+		walks, err := capband.LoopWalks(budget, loop, work)
+		if err != nil {
+			return false, err
+		}
+		for _, side := range walks {
+			if err := w.spend(ctx); err != nil {
+				return false, err
+			}
+			if !side.IsLine() {
+				return false, nil
+			}
+		}
+		for _, end := range [...]struct {
+			chamfered bool
+			setback   float64
+		}{{p.StartLoops[li], p.Start.Dc}, {p.EndLoops[li], p.End.Dc}} {
+			if !end.chamfered {
+				continue
+			}
+			joins, err := p.OffsetJoins(budget, li, survey2d.CornerLoop{Walks: walks}, end.setback)
+			if err != nil {
+				return false, err
+			}
+			for i, join := range joins {
+				if err := w.spend(ctx); err != nil {
+					return false, err
+				}
+				if join.Arc {
+					return false, nil
+				}
+				arriving := walks[(i+len(walks)-1)%len(walks)].Segs
+				if join.G1 && !sameDirection(loop.Segments[arriving[len(arriving)-1]], loop.Segments[walks[i].Segs[0]]) {
+					return false, nil
+				}
+			}
+		}
+	}
+	return true, nil
+}
+
+// sameDirection reports whether two recorded line segments are walked in one
+// exact direction.
+func sameDirection(a, b sectionrecord.CurveSegment) bool {
+	walked := func(seg sectionrecord.CurveSegment) (u, v *big.Rat) {
+		line, ok := seg.(sectionrecord.LineSeg)
+		if !ok {
+			return nil, nil
+		}
+		su, sv := proofarith.FloatRat(line.Start.U), proofarith.FloatRat(line.Start.V)
+		eu, ev := proofarith.FloatRat(line.End.U), proofarith.FloatRat(line.End.V)
+		if su == nil || sv == nil || eu == nil || ev == nil {
+			return nil, nil
+		}
+		u, v = eu.Sub(eu, su), ev.Sub(ev, sv)
+		if line.TEnd < line.TStart {
+			u.Neg(u)
+			v.Neg(v)
+		}
+		return u, v
+	}
+	au, av := walked(a)
+	bu, bv := walked(b)
+	if au == nil || bu == nil {
+		return false
+	}
+	cross := new(big.Rat).Sub(new(big.Rat).Mul(au, bv), new(big.Rat).Mul(av, bu))
+	dot := new(big.Rat).Add(new(big.Rat).Mul(au, bu), new(big.Rat).Mul(av, bv))
+	return cross.Sign() == 0 && dot.Sign() > 0
 }
 
 // record charges one read of the body's record and reports whether the record
@@ -230,6 +323,11 @@ func proveBodyWalk(ctx context.Context, body *topo.Body, count int, face func(in
 		return nil, false, nil
 	}
 	w := &walkProof{limit: limit}
+	return w.prove(ctx, body, count, face)
+}
+
+// prove is the proof of one solid body.
+func (w *walkProof) prove(ctx context.Context, body *topo.Body, count int, face func(int) *topo.Face) (map[*topo.Face][]int, bool, error) {
 	ok, err := w.admit(ctx, body.ReadPayload())
 	if err != nil || !ok {
 		return nil, false, err
@@ -248,8 +346,9 @@ func proveBodyWalk(ctx context.Context, body *topo.Body, count int, face func(in
 	if err != nil || !ok {
 		return nil, false, err
 	}
-	// A plane offset lifts to at most one plus the held basis's defect times its
-	// own length, plus rounding, and that is below two.
+	// The builder's corner bound already holds the rounding of the point it
+	// held. A plane offset from that point lifts to at most its length times one
+	// plus the held basis's defect, which is below two.
 	if w.gap > 0 {
 		w.delta = proofbound.AbsSumUpper(w.delta, proofbound.ProductUpper(2, w.gap))
 	}
@@ -658,8 +757,9 @@ func (w *walkProof) orient(ctx context.Context, surfaces []walkSurface, volume, 
 		}
 		s.flip = exact.Sign() < 0
 		low, high := proofarith.DyFloatDown(size), proofarith.DyFloatUp(size)
-		// Below this a sixth of the sum may round to another float, which the
-		// comparison below does not cover.
+		// Above this the sixths below stay in the floats' normal range, where the
+		// comparison's slack covers their rounding. Nearer zero a sixth rounds
+		// by a subnormal step, which it does not.
 		if low < walkTiny {
 			return false, nil
 		}

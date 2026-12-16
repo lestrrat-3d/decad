@@ -1542,9 +1542,13 @@ these builders.
   `internal/capblend/build.go`, `band.go`). Its walls are prism loops between the
   two set-back levels. `capVertexAt` makes one vertex per cap corner, bounded by
   the contour's displacement, the cap level's and the lift's, and `SlantEdge`
-  joins it to the wall's own junction. A straight wall's bevel lies between the
-  wall's rim and the parallel offset line, so it is flat, and the cap face takes
-  the bevels' own cap edges. A corner that mints a cone patch has an arc edge and
+  joins it to the wall's own junction. A straight wall's bevel is flat where
+  its cap side stays parallel to the wall. The corner rule alone does not give
+  that: two walls that turn by less than its tolerance take the G1 join, whose
+  point lies on the leaving wall's offset only. The proof therefore asks the
+  builder's joins at the builder's setback (`Payload.OffsetJoins`): each corner
+  of a chamfered loop must be a miter, or a G1 join of two walls of one exact
+  direction. The cap face takes the bevels' own cap edges. A corner that mints a cone patch has an arc edge and
   declines.
 
 **Every record is asked for one corner at each junction.** A recorded junction
