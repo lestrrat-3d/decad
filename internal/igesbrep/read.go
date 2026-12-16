@@ -193,9 +193,11 @@ func (r *reader) vertexAt(seq, k int) (r3.Vec, error) {
 	if k < 1 || k > n {
 		return r3.Vec{}, fmt.Errorf("%w: vertex %d is not in the list of %d at %d", ErrMalformed, k, n, seq)
 	}
-	xyz, err := igesread.Reals(e.Params[1+3*(k-1) : 1+3*k])
-	if err != nil {
-		return r3.Vec{}, err
+	var xyz [3]float64
+	for i := range xyz {
+		if xyz[i], err = igesread.Real(e.Params[1+3*(k-1)+i]); err != nil {
+			return r3.Vec{}, err
+		}
 	}
 	s := r.m.Scale
 	for _, c := range xyz {
@@ -266,9 +268,9 @@ func (r *reader) loop(seq int) ([]r3.Vec, error) {
 		return nil, fmt.Errorf("%w: loop %d has fewer than three edges", ErrMalformed, seq)
 	}
 	at := 1
-	var verts []r3.Vec
-	var prevEnd *r3.Vec
-	var firstStart r3.Vec
+	// An edge entry takes five parameters or more, so a count the loop cannot hold sizes nothing.
+	verts := make([]r3.Vec, 0, min(n, (len(e.Params)-1)/5))
+	var prevEnd, firstStart r3.Vec
 	for k := range n {
 		if err := r.poll.Add(1); err != nil {
 			return nil, err
@@ -309,17 +311,16 @@ func (r *reader) loop(seq int) ([]r3.Vec, error) {
 		if orient == 0 {
 			start, end = end, start
 		}
-		if prevEnd != nil && *prevEnd != start {
+		if k > 0 && prevEnd != start {
 			return nil, fmt.Errorf("%w: edge %d of loop %d does not start where the one before it ends", ErrMalformed, k+1, seq)
 		}
 		if k == 0 {
 			firstStart = start
 		}
 		verts = append(verts, start)
-		e := end
-		prevEnd = &e
+		prevEnd = end
 	}
-	if *prevEnd != firstStart {
+	if prevEnd != firstStart {
 		return nil, fmt.Errorf("%w: loop %d does not close", ErrMalformed, seq)
 	}
 	return verts, nil
