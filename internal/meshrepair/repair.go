@@ -97,8 +97,9 @@ func Repair(ctx context.Context, vertices []r3.Vec, triangles [][3]int, opts Opt
 	return Result{Vertices: verts, Triangles: tris, Stats: st}, nil
 }
 
-// weld maps each vertex to the first earlier vertex within distance of it, or
-// to itself, and returns the map and how many vertices were merged away.
+// weld maps each vertex to the earliest kept vertex within distance of it, or
+// to itself, and returns the map and how many vertices were merged away. A kept
+// vertex is one that was not merged into another.
 func weld(verts []r3.Vec, distance float64) ([]int, int) {
 	remap := make([]int, len(verts))
 	cell := math.Max(distance, 1e-12)
@@ -111,14 +112,18 @@ func weld(verts []r3.Vec, distance float64) ([]int, int) {
 	for i, v := range verts {
 		k := at(v)
 		rep := -1
-	search:
 		for dx := int64(-1); dx <= 1; dx++ {
 			for dy := int64(-1); dy <= 1; dy++ {
 				for dz := int64(-1); dz <= 1; dz++ {
+					// A cell lists its vertices in input order, so only those
+					// before the best so far can replace it.
 					for _, j := range grid[key{k[0] + dx, k[1] + dy, k[2] + dz}] {
+						if rep >= 0 && j >= rep {
+							break
+						}
 						if verts[j].Sub(v).Len() <= distance {
 							rep = j
-							break search
+							break
 						}
 					}
 				}
