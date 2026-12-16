@@ -10,16 +10,19 @@ import (
 )
 
 // triangleNormals returns each triangle's unit normal. A nonzero exact cross product supplies the direction
-// when the float cross product is too small or points against the exact cross product. An exactly collinear
-// triangle takes the normal of a neighbour across its longest edge that has one.
+// when the float cross product is too small or points against the exact cross product; a float bound that
+// proves the two agree skips the exact one. An exactly collinear triangle takes the normal of a neighbour
+// across its longest edge that has one.
 func triangleNormals(vertices []r3.Vec, triangles [][3]int) ([]r3.Vec, error) {
 	normals := make([]r3.Vec, len(triangles))
 	known := make([]bool, len(triangles))
-	byEdge := make(map[edgeKey][]int, len(triangles)*3/2)
 	pending := 0
 	for i, t := range triangles {
 		a, c, d := vertices[t[0]], vertices[t[1]], vertices[t[2]]
 		normals[i], known[i] = c.Sub(a).Cross(d.Sub(a)).Normalize()
+		if known[i] && proof.CrossDotPositive(normals[i], a, c, d) {
+			continue
+		}
 		origin := proof.DyVec(a)
 		cross := proof.DvCross(proof.DvSub(proof.DyVec(c), origin), proof.DvSub(proof.DyVec(d), origin))
 		if !known[i] || proof.DvDot(cross, proof.DyVec(normals[i])).Sign() <= 0 {
@@ -28,11 +31,11 @@ func triangleNormals(vertices []r3.Vec, triangles [][3]int) ([]r3.Vec, error) {
 		if !known[i] {
 			pending++
 		}
-		for j := range 3 {
-			k := orderedEdge(t[j], t[(j+1)%3])
-			byEdge[k] = append(byEdge[k], i)
-		}
 	}
+	if pending == 0 {
+		return normals, nil
+	}
+	byEdge := trianglesByEdge(triangles)
 	for pending > 0 {
 		progress := false
 		for i, t := range triangles {
@@ -64,6 +67,18 @@ func triangleNormals(vertices []r3.Vec, triangles [][3]int) ([]r3.Vec, error) {
 		}
 	}
 	return normals, nil
+}
+
+// trianglesByEdge lists for every edge the triangles that use it, in triangle order.
+func trianglesByEdge(triangles [][3]int) map[edgeKey][]int {
+	byEdge := make(map[edgeKey][]int, len(triangles)*3/2)
+	for i, t := range triangles {
+		for j := range 3 {
+			k := orderedEdge(t[j], t[(j+1)%3])
+			byEdge[k] = append(byEdge[k], i)
+		}
+	}
+	return byEdge
 }
 
 // exactTriangleNormal scales the exact cross product before converting it to

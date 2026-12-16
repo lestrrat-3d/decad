@@ -95,6 +95,29 @@ func OrientSignFloat(a, b, c, d r3.Vec) (int, bool) {
 	return OrientSignExpansion(a, b, c, d)
 }
 
+// CrossDotPositive reports that n · ((c−a) × (d−a)) is proven positive by a float evaluation, with all four
+// inputs taken as exact values, so any rounding that produced n plays no part. false means undecided: the
+// caller must decide the sign exactly. A difference or a component of n that is nonzero with absolute value
+// outside [2^-300, 2^250], or not finite, leaves it undecided.
+func CrossDotPositive(n, a, c, d r3.Vec) bool {
+	ux, uy, uz := c.X-a.X, c.Y-a.Y, c.Z-a.Z
+	vx, vy, vz := d.X-a.X, d.Y-a.Y, d.Z-a.Z
+	for _, v := range [...]float64{n.X, n.Y, n.Z, ux, uy, uz, vx, vy, vz} {
+		x := Abs(v)
+		if !(x == 0 || (x >= 0x1p-300 && x <= 0x1p250)) {
+			return false
+		}
+	}
+	det := n.X*(uy*vz-uz*vy) + n.Y*(uz*vx-ux*vz) + n.Z*(ux*vy-uy*vx)
+	perm := Abs(n.X)*(Abs(uy)*Abs(vz)+Abs(uz)*Abs(vy)) +
+		Abs(n.Y)*(Abs(uz)*Abs(vx)+Abs(ux)*Abs(vz)) +
+		Abs(n.Z)*(Abs(ux)*Abs(vy)+Abs(uy)*Abs(vx))
+	// The argument is OrientSignFloat's, with n exact in place of its first difference: each signed triple
+	// product has at most seven roundings, so |Dhat-D| < 9e-16*Phat, and a fused multiply-add only removes
+	// one on the same grid.
+	return det > 2e-15*perm
+}
+
 // OrientSignMixed is the exact plane-side sign of a homogeneous probe against
 // a float triangle: positive on the triangle's counter-clockwise-normal side.
 func OrientSignMixed(a, b, c r3.Vec, d Xpt) int {
