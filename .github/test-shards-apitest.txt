@@ -3358,6 +3358,7 @@
 15	0.00	TestMeshImportASCIISTLWeldsRepeatedCornersAndStoresPositiveZero
 15	0.01	TestMeshReadersCancellation
 15	0.01	TestMeshReadersCustomReadersUnchanged
+15	0.01	TestMeshReadersCustomZipMethod
 15	0.01	TestMeshReadersFalseSizeAllocation
 15	0.01	TestMeshReadersFalseZipSizes
 15	0.01	TestMeshReadersFileAtAnOffset

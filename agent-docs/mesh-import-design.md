@@ -50,11 +50,13 @@ The readers live in the root package because a separate public package would nee
 | M10 | Input past `WithMaxMeshTriangles` (default 5,000,000) or `WithMaxMeshBytes` (default 512 MiB) is `ErrMeshTooLarge`. Malformed input is `ErrMalformedMesh`. A non-positive limit and a nil context or reader are `ErrDegenerate`. |
 
 The readers read their input whole, at most `WithMaxMeshBytes`. A `*bytes.Reader`, `*bytes.Buffer`,
-`*strings.Reader` or regular `*os.File`, and a zip entry, state a size, and one buffer of that size is read into
-(`internal/meshparse/read.go`). The size is only a hint: what is read, the errors and their order are those of
-`io.ReadAll` over the limit. The size decides only the first buffer, which is at most 64 MiB; everything after it is
-read as `io.ReadAll` reads it. A size whose buffer would pass 64 MiB is not used. Any other reader is read by `io.ReadAll` itself and is never
-asked for a size, because its `Read` may depend on the buffer's length.
+`*strings.Reader` or regular `*os.File`, and a zip entry stored by Store or Deflate, state a size, and one buffer of
+that size is read into (`internal/meshparse/read.go`). The size is only a hint: what is read, the errors and their
+order are those of `io.ReadAll` over the limit. The size decides only the first buffer, which is at most 64 MiB;
+everything after it is read as `io.ReadAll` reads it. A size whose buffer would pass 64 MiB is not used. Any other
+reader is read by `io.ReadAll` itself and is never asked for a size, because its `Read` may depend on the buffer's
+length. A zip entry of any other method is read by `io.ReadAll` itself for the same reason: a program may register
+the method.
 
 ## 2. Why the reading is exact
 

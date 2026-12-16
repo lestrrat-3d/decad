@@ -58,7 +58,14 @@ func statedSize(r io.Reader) int64 {
 // entrySize is the size hint for a zip entry of a package of pkg bytes: what the
 // entry declares, at most entryExpansion times its compressed bytes. The header
 // fields are uint64 and compared as such before any conversion.
+//
+// Only Store and Deflate give a hint. A program may register any other method
+// ([zip.RegisterDecompressor]), and its reader may depend on the buffer's
+// length, so such an entry is read by io.ReadAll itself.
 func entrySize(f *zip.File, pkg int) int64 {
+	if f.Method != zip.Store && f.Method != zip.Deflate {
+		return 0
+	}
 	compressed := min(f.CompressedSize64, uint64(max(pkg, 0)))
 	n := f.UncompressedSize64
 	if compressed <= maxFirstBuffer/entryExpansion {
