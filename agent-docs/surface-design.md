@@ -902,6 +902,21 @@ A twisted `Sweep` adds its proven departure to every vertex bound, so its faces
 state no allowance, and its pieces' box and distance readings cover the wall
 through those bounds.
 
+**An unstitched piece's reference diameter comes from its own vertices** where
+every corner of the face it was split from is exact and no `Stitch` built that
+face: the widest distance between two held vertices less twice the largest
+vertex bound, a lower bound on the piece's diameter. A placed copy states a
+source corner's bound plus its own rounding without the stretch of the
+placement, so a rounded source corner gives no proven bound on the copy, and a
+`Stitch`'s corner table can carry an earlier placement's missing stretch. Such a
+piece, and one with fewer than two distinct vertices, has no diameter: a charged
+reading of it is `DiagToleranceReferenceUnavailable`. An all-planar `Stitch` meshes through
+`stitchtess.Restate`, whose area allowance under full verification is the larger
+of the vertex allowance and the distance from the triangles' certified area to
+`Body.Area`'s interval, so it covers a cap's curve where the triangles chord it.
+Full verification therefore takes one more budget step per triangle there, before
+the topology checks.
+
 **A weld key claimed by three or more free edges joins none of them.** Table
 J's admission is pairwise, but a caller can hand `Stitch` more than two
 sheets whose free edges share one weld key (the same unordered pair of

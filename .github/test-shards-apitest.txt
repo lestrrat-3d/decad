@@ -3560,3 +3560,6 @@
 15	0.00	TestLoftPieceStitchedCapGapIsUndecided
 15	0.00	TestLoftPieceOfAChamferBoxExcludesNothingMoving
 15	0.00	TestLoftPieceOfATwistedSweepCoversItsWall
+15	0.00	TestUnstitchPieceWithExactCornersIsJudged
+15	0.00	TestUnstitchPieceWithARoundedCornerHasNoDiameter
+15	0.00	TestUnstitchPieceOfAStitchHasNoDiameter

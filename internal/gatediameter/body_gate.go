@@ -222,6 +222,10 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 		d, ok = diameter.LowerForDisplacement(d, payload.CornerBound)
 		return handledGate(d, ok, nil)
 	}
+	if payload, ok := body.Payload.(stitchrecord.UnstitchPayload); ok && exactCornerSource(payload) {
+		// Each vertex bound of this piece is then its copy's rounding alone.
+		return handledGate(chainVertexGateDiameter(ctx, body, 0))
+	}
 	if payload, ok := body.Payload.(chainrecord.Payload); ok {
 		budget := proofbound.NewWorkBudget(ctx)
 		g, ok, err := chainGatePoints(ctx, budget, body, payload)
@@ -314,6 +318,31 @@ func CarrierOrFallbackGateDiameter(ctx context.Context, budget *proofbound.WorkB
 		}
 	}
 	return FallbackGateDiameter(budget, body)
+}
+
+// exactCornerSource reports whether every corner of the face a piece was split from is exact and no Stitch built that
+// face. A placed copy states a source corner's bound plus its own rounding, without the stretch of the placement, so
+// only an exact source corner has a proven bound on its copy; a Stitch's corner table can carry an earlier placement's
+// missing stretch at any stated size (agent-docs/surface-design.md §6.2).
+func exactCornerSource(payload stitchrecord.UnstitchPayload) bool {
+	for face := payload.Face; face.Body != nil; {
+		switch source := face.Body.Payload.(type) {
+		case stitchrecord.Payload:
+			return false
+		case stitchrecord.UnstitchPayload:
+			face = source.Face
+			continue
+		}
+		for _, loop := range payload.Face.Loops {
+			for _, coedge := range loop.CoEdges {
+				if coedge.Edge.Start.Bound.Base() != 0 || coedge.Edge.End.Bound.Base() != 0 {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // chainVertexGateDiameter reads only actual boundary vertices. Each builder
