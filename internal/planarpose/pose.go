@@ -168,7 +168,9 @@ func (c Convexity) Convex(ctx context.Context, budget *proofbound.WorkBudget, b 
 // The snapshot at the identity pose is built once per body and chord and
 // cached on the body with its triangles' combinatorial audit
 // (snapshotOf); each call maps its vertices through the pose and audits
-// the coordinate half (placePlanarSnapshot), so the cache changes no outcome.
+// the coordinate half (placeSnapshot), except that a call at the identity
+// pose reuses a held placement at the same charge, so the cache changes no
+// outcome.
 func SolidAtPose(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body,
 	pose r3.Transform, chord float64) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
 	none := proofarith.DyZero()
@@ -236,10 +238,19 @@ func HasCurvedFace(b *topo.Body) bool {
 }
 
 // placeSnapshot maps an admitted snapshot through pose, scaling its
-// displacement by the pose's stretch.
+// displacement by the pose's stretch. At the identity pose callers share the
+// copy an earlier one still holds (planarsnapshot.PlaceIdentity), so a solid
+// read here must not be written.
 func placeSnapshot(budget *proofbound.WorkBudget, snapshot *planarsnapshot.SnapshotEntry,
 	pose r3.Transform) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
-	solid, ok, err := planarsnapshot.Place(budget, snapshot, pose)
+	var solid planar.PlanarSolid
+	var ok bool
+	var err error
+	if pose == r3.Identity() {
+		solid, ok, err = planarsnapshot.PlaceIdentity(budget, snapshot)
+	} else {
+		solid, ok, err = planarsnapshot.Place(budget, snapshot, pose)
+	}
 	if err != nil || !ok {
 		return planar.PlanarSolid{}, proofarith.DyZero(), false, err
 	}
