@@ -43,6 +43,11 @@ func ReadSTEP(ctx context.Context, r io.Reader, opts ...decad.MeshImportOption) 
 	if err != nil {
 		return nil, fmt.Errorf("stepwire: %w: %s", decad.ErrMalformedMesh, err)
 	}
+	return stepModelBody(ctx, model)
+}
+
+// stepModelBody builds the body of a parsed file that holds no assembly.
+func stepModelBody(ctx context.Context, model *stepread.Model) (*Body, error) {
 	topology, err := readTopology(model)
 	if err != nil {
 		return nil, err

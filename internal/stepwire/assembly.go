@@ -67,7 +67,10 @@ func ReadSTEPAssembly(ctx context.Context, r io.Reader, opts ...decad.MeshImport
 		}
 	}
 	if !hasUsage {
-		body, err := ReadSTEP(ctx, bytes.NewReader(held.Bytes()), opts...)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		body, err := stepModelBody(ctx, m)
 		if err != nil {
 			return nil, err
 		}
