@@ -40,9 +40,10 @@ of the true section's area. A caller that needs a certified section uses `Body.S
 ## 3. Verification
 
 The slicer tests cut a cube at mid-height, through a coplanar face, obliquely and past it, with two shells and with a
-cavity wound inward, and cut a mesh missing a triangle. The API tests cut a block, a drilled plate whose hole is
-faceted, a cube by a plane square to its diagonal and a plane lying in a face. Reversing the segment direction or
-counting an on-plane vertex as below turns them red.
+cavity wound inward, and cut a mesh missing a triangle. Random cuts, closed and broken, are compared with a second
+slicer built on Go maps: every point, every error and the number of context checks, canceled at each of them. The API
+tests cut a block, a drilled plate whose hole is faceted, a cube by a plane square to its diagonal and a plane lying in
+a face. Reversing the segment direction or counting an on-plane vertex as below turns them red.
 
 The exact slicer of §7 is tested on the cube at mid-height, on coplanar faces with material behind and in front, with a non-unit
 normal, with a zero-area triangle crossing the plane, and on a tetrahedron whose vertex lies below the plane by less

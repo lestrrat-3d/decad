@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbody"
@@ -77,6 +78,7 @@ func (m *MeshBody) Section(ctx context.Context, plane r3.Frame) (MeshSection, er
 	// allowance at their scale.
 	out := MeshSection{Outline: SectionOutline{Plane: plane,
 		OffSurface: units.Millimeters(max(sectionRoundingUp(0, scale), math.SmallestNonzeroFloat64))}}
+	out.Outline.Loops = slices.Grow(out.Outline.Loops, len(cut.Outlines))
 	for _, outline := range cut.Outlines {
 		out.Outline.Loops = append(out.Outline.Loops, outline.Points)
 	}

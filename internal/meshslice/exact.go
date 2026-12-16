@@ -3,8 +3,8 @@ package meshslice
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/meshbody"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -71,9 +71,12 @@ func SliceExact(ctx context.Context, verts []r3.Vec, tris [][3]int, origin, norm
 	if err != nil {
 		return Exact{}, err
 	}
-	segments := make(map[edgeKey]segment)
+	var links chainer
 	for ti, tri := range tris {
 		if ti%4096 == 0 {
+			if err := links.settle(); err != nil {
+				return Exact{}, err
+			}
 			if err := ctx.Err(); err != nil {
 				return Exact{}, err
 			}
@@ -101,16 +104,16 @@ func SliceExact(ctx context.Context, verts []r3.Vec, tris [][3]int, origin, norm
 		if meshbody.IsDegenerate(tri, proofarith.DvCross(proofarith.DvSub(b, a), proofarith.DvSub(c, a))) {
 			continue
 		}
-		if _, dup := segments[down]; dup {
-			return Exact{}, fmt.Errorf("%w: an edge starts two segments", ErrOpen)
-		}
-		segments[down] = segment{from: down, to: up}
+		links.segments = append(links.segments, segment{from: down, to: up})
 	}
-	chains, err := chain(ctx, segments)
+	if err := links.settle(); err != nil {
+		return Exact{}, err
+	}
+	loops, err := links.chain(ctx)
 	if err != nil {
 		return Exact{}, err
 	}
-	return s.readings(ctx, chains)
+	return s.readings(ctx, links.keys(loops))
 }
 
 // sides reports, for every vertex, whether it lies on the normal's side of
@@ -187,6 +190,7 @@ func (s *exactSlicer) readings(ctx context.Context, chains [][]edgeKey) (Exact, 
 	var out Exact
 	var areaLow, areaHigh, perimeterLow, perimeterHigh proofarith.DyAcc
 	steps := 0
+	out.Outlines = slices.Grow(out.Outlines, len(chains))
 	for _, keys := range chains {
 		points := make([]r3.Vec, len(keys))
 		var from exactCut

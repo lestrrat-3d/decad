@@ -2,7 +2,6 @@ package meshslice
 
 import (
 	"context"
-	"fmt"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/meshbody"
@@ -30,9 +29,12 @@ func FrameCuts(ctx context.Context, verts []r3.Vec, tris [][3]int, frame r3.Fram
 		}
 		above[i] = side > 0
 	}
-	segments := make(map[edgeKey]segment)
+	var links chainer
 	for ti, tri := range tris {
 		if ti%4096 == 0 {
+			if err := links.settle(); err != nil {
+				return nil, false, err
+			}
 			if err := ctx.Err(); err != nil {
 				return nil, false, err
 			}
@@ -58,27 +60,20 @@ func FrameCuts(ctx context.Context, verts []r3.Vec, tris [][3]int, frame r3.Fram
 		if meshbody.IsDegenerate(tri, proofarith.DvCross(proofarith.DvSub(b, a), proofarith.DvSub(c, a))) {
 			continue
 		}
-		if _, dup := segments[down]; dup {
-			return nil, false, fmt.Errorf("%w: an edge starts two segments", ErrOpen)
-		}
-		segments[down] = segment{from: down, to: up}
+		links.segments = append(links.segments, segment{from: down, to: up})
 	}
-	chains, err := chain(ctx, segments)
+	if err := links.settle(); err != nil {
+		return nil, false, err
+	}
+	closed, err := links.chain(ctx)
 	if err != nil {
 		return nil, false, err
 	}
-	if len(chains) > 64 {
+	if len(closed) > 64 || len(links.segments) > 2048 {
 		return nil, false, nil
 	}
-	count := 0
-	for _, keys := range chains {
-		count += len(keys)
-		if count > 2048 {
-			return nil, false, nil
-		}
-	}
-	loops := make([][][3]*big.Rat, len(chains))
-	for i, keys := range chains {
+	loops := make([][][3]*big.Rat, len(closed))
+	for i, keys := range links.keys(closed) {
 		loops[i] = make([][3]*big.Rat, len(keys))
 		for j, key := range keys {
 			if j%256 == 0 {

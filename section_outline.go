@@ -188,6 +188,7 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 		return SectionOutline{}, decaderr.NewMeshBoundError(tol.Base(), bound)
 	}
 	out := SectionOutline{Plane: plane, OffSurface: units.Millimeters(sectionRoundingUp(bound, scale))}
+	out.Loops = slices.Grow(out.Loops, len(outlines))
 	for _, outline := range outlines {
 		out.Loops = append(out.Loops, outline.Points)
 	}
