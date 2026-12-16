@@ -143,9 +143,11 @@ func ChamferTriangleGapSplit(a, b [3]proofarith.Xpt,
 		}
 	}
 	i, j, k := longest, (longest+1)%3, (longest+2)%3
-	mid := proofarith.Xlerp(a[i], a[j], big.NewInt(1), big.NewInt(2))
-	return ChamferTriangleGapSplit([3]proofarith.Xpt{a[i], mid, a[k]}, b,
+	// The locals keep the vertices alive across the first recursive call (golang/go#83201).
+	vi, vj, vk := a[i], a[j], a[k]
+	mid := proofarith.Xlerp(vi, vj, big.NewInt(1), big.NewInt(2))
+	return ChamferTriangleGapSplit([3]proofarith.Xpt{vi, mid, vk}, b,
 		sourceBound, depth-1) &&
-		ChamferTriangleGapSplit([3]proofarith.Xpt{mid, a[j], a[k]}, b,
+		ChamferTriangleGapSplit([3]proofarith.Xpt{mid, vj, vk}, b,
 			sourceBound, depth-1)
 }

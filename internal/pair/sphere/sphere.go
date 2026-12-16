@@ -79,8 +79,10 @@ func Classify(a, b Ball, pointResolutionMM, normalResolutionRad float64) Result 
 			pointResolutionMM, normalResolutionRad)
 		return result
 	}
+	// The local keeps the component alive across the calls before its last use (golang/go#83201).
+	along := delta[axis]
 	sign := 1.0
-	if delta[axis].Sign() < 0 {
+	if along.Sign() < 0 {
 		sign = -1
 	}
 	normal := r3.Vec{}
@@ -101,7 +103,7 @@ func Classify(a, b Ball, pointResolutionMM, normalResolutionRad float64) Result 
 		result.Reason = pair.PointTooCoarse
 		return result
 	}
-	distance := proof.DyAbs(delta[axis])
+	distance := proof.DyAbs(along)
 	sep, ok := box.SignedReading(proof.DySubScalar(distance, radius))
 	if !ok {
 		result.Reason = pair.PointTooCoarse
