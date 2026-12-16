@@ -1231,10 +1231,10 @@ charge per created entity), the §4.2 selection/merge walk (one charge per
 candidate edge or cell touched), and §6's audit (its budget parameter). It is
 polled at phase boundaries and at least every 256 candidates. `prismcells.MaxArrangementSegments` is the
 single code-owned pre-`Profiles` cap: it bounds the private arrangers'
-tiny-segment pair work for the pinned line/circle/arc density. That pair work
-is one `O(n^2)` pass with no broadphase, so the cap bounds a single
-uninterruptible arrangement; the value in `internal/prismcells/work_cap.go` states what it
-costs and what it admits. The screen `prismcells.RegionsWithinWorkCap` counts a
+tiny-segment pairs for the pinned line/circle/arc density, at most `n(n-1)/2`
+of them. The arranger lists the pairs whose boxes overlap, up to 8 bytes each,
+so the cap bounds a single uninterruptible arrangement and that list; the value in
+`internal/prismcells/work_cap.go` states what it costs and what it admits. The screen `prismcells.RegionsWithinWorkCap` counts a
 line as 1 and a circular segment as `prismcells.CircularSegmentCount`: 257 for
 a whole circle, and for an arc `min(257, max(2, ⌈256·(turn + 2⁻⁴⁰)⌉ + 1))`
 with `turn` the sweep as sketch's `wrapSweep` reads it (`math.Mod`), times a
