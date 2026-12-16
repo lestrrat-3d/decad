@@ -1,5 +1,5 @@
 // Package polytri triangulates a planar polygon with holes by ear clipping
-// (agent-docs/format-io-design.md). It works on plain two-dimensional data.
+// (agent-docs/format-io-design.md). It takes plain two-dimensional data.
 package polytri
 
 import (
@@ -27,7 +27,10 @@ type Point [2]float64
 // rings do not repeat their first point.
 //
 // An answer whose triangles cover over 1e-6 more than the outline's area less
-// the holes' is refused. This is not a complete test for a boundary that
+// the holes' is refused. Before that, rings that are exactly well formed are cut
+// once more with exact signs, within limits on size and work, and that answer is
+// given when it covers no more than the limit allows. The second cutting polls
+// ctx and returns its error unchanged; nothing else here looks at ctx. This is not a complete test for a boundary that
 // crosses or touches itself: it finds only one that leaves a clockwise last
 // triangle above that limit. A contour that goes round twice, among others, is
 // still accepted.
@@ -78,7 +81,16 @@ func Triangulate(ctx context.Context, outer []Point, holes [][]Point) (points []
 			return nil, nil, err
 		}
 	}
-	tris, err = clip(points, ring)
+	tris, work, excess, err := clip(points, ring)
+	if excess {
+		again, stop := retry(ctx, points, ring, outer, holes, work, maxRetryRing, maxRetryWork)
+		if stop != nil {
+			return points, nil, stop
+		}
+		if again != nil {
+			return points, again, nil
+		}
+	}
 	return points, tris, err
 }
 
@@ -161,29 +173,32 @@ func inTriangle(a, b, c, p Point) bool {
 
 // clip cuts ears off the ring until a triangle is left. A ring point is an ear
 // tip when it turns left and no other point of the ring lies inside its triangle.
-func clip(points []Point, ring []int) ([][3]int, error) {
+// work counts its units, as the second cutting counts them. excess marks the
+// refusal of an answer that covers too much.
+func clip(points []Point, ring []int) (tris [][3]int, work uint64, excess bool, err error) {
 	joined := ring
 	ring = append([]int(nil), ring...)
-	var tris [][3]int
 	for len(ring) > 3 {
 		found := false
 		for i := range ring {
 			prev, cur, next := ring[(i+len(ring)-1)%len(ring)], ring[i], ring[(i+1)%len(ring)]
 			a, b, c := points[prev], points[cur], points[next]
 			if cross(a, b, c) <= 0 {
+				work++
 				continue
 			}
-			blocked := false
-			for _, other := range ring {
+			blocked, read := false, len(ring)
+			for j, other := range ring {
 				p := points[other]
 				if other == prev || other == cur || other == next || p == a || p == b || p == c {
 					continue
 				}
 				if inTriangle(a, b, c, p) {
-					blocked = true
+					blocked, read = true, j+1
 					break
 				}
 			}
+			work += uint64(read) + 1
 			if blocked {
 				continue
 			}
@@ -194,17 +209,17 @@ func clip(points []Point, ring []int) ([][3]int, error) {
 		}
 		if !found {
 			// A ring that is all collinear points, or crosses itself, has no ear.
-			return nil, fmt.Errorf("%w: the boundary has no ear to cut", ErrDegenerate)
+			return nil, work, false, fmt.Errorf("%w: the boundary has no ear to cut", ErrDegenerate)
 		}
 	}
 	a, b, c := ring[0], ring[1], ring[2]
 	if cross(points[a], points[b], points[c]) > 0 {
 		tris = append(tris, [3]int{a, b, c})
 	} else if overcovers(points, joined, [3]int{a, b, c}) {
-		return nil, fmt.Errorf("%w: the last three points run clockwise, so the triangles cover more than the boundary",
+		return nil, work, true, fmt.Errorf("%w: the last three points run clockwise, so the triangles cover more than the boundary",
 			ErrDegenerate)
 	}
-	return tris, nil
+	return tris, work, false, nil
 }
 
 // overcovers reports whether the triangles cut before last cover over 1e-6
