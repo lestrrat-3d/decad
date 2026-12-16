@@ -59,7 +59,6 @@ func Analyze(ctx context.Context, verts []r3.Vec, tris [][3]int) (Analysis, erro
 	budget := proofbound.NewWorkBudget(ctx)
 	out := Analysis{Vertices: len(verts), Triangles: len(tris), SignedVolume: new(big.Rat),
 		AreaLow: new(big.Rat), AreaHigh: new(big.Rat)}
-	exact := make([]proofarith.DyV3, len(verts))
 	for i, v := range verts {
 		if err := budget.Step(); err != nil {
 			return Analysis{}, err
@@ -67,7 +66,6 @@ func Analyze(ctx context.Context, verts []r3.Vec, tris [][3]int) (Analysis, erro
 		if !proofbound.FiniteVec(v) {
 			return Analysis{}, fmt.Errorf(`%w: vertex %d is not finite`, decaderr.ErrUnsupported, i)
 		}
-		exact[i] = proofarith.DyVec(v)
 	}
 	// A closed mesh uses an edge twice. This is only a capacity hint;
 	// open or non-manifold inputs grow the same table as needed.
@@ -92,11 +90,13 @@ func Analyze(ctx context.Context, verts []r3.Vec, tris [][3]int) (Analysis, erro
 					decaderr.ErrUnsupported, ti, index, len(verts))
 			}
 		}
-		a, b, c := exact[tri[0]], exact[tri[1]], exact[tri[2]]
+		a, b, c := verts[tri[0]], verts[tri[1]], verts[tri[2]]
 		// Finite float coordinates and their products are exact dyadics.
 		// Keep intermediate vectors there instead of reducing a rational
-		// after every scalar operation.
-		normal := proofarith.DvCross(proofarith.DvSub(b, a), proofarith.DvSub(c, a))
+		// after every scalar operation. Each triangle lifts its own corners, so
+		// that nothing is held for each vertex.
+		xa, xb, xc := proofarith.DyVec(a), proofarith.DyVec(b), proofarith.DyVec(c)
+		normal := proofarith.DvCross(proofarith.DvSubHeld(b, a, xb, xa), proofarith.DvSubHeld(c, a, xc, xa))
 		if IsDegenerate(tri, normal) {
 			out.DegenerateTriangles++
 			continue
@@ -132,7 +132,7 @@ func Analyze(ctx context.Context, verts []r3.Vec, tris [][3]int) (Analysis, erro
 		// a·((b-a)×(c-a)) = a·(b×c), so the area normal also gives
 		// the signed tetrahedron numerator. Sum the dyadics exactly before
 		// dividing once, instead of reducing one rational per triangle.
-		volume.AddDot(a, normal)
+		volume.AddDot(xa, normal)
 		lowFloat, highFloat := proofarith.DvNormBounds(normal)
 		if math.IsNaN(lowFloat) || math.IsInf(lowFloat, 0) ||
 			math.IsNaN(highFloat) || math.IsInf(highFloat, 0) {
