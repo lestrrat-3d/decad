@@ -282,8 +282,8 @@ product in `Products` order, wrapped with its name. When only the sum fails, it 
   it. Its check of the rings has no work limit of its own; only the ring limit bounds it. A longer ring keeps its
   refusal. On one processor of an amd64 machine the dearest face built took 45 ns a unit and 1.07 s to check 4096
   places, so the check and the limit together come to about 7.1 s; that is a rate times a limit, not a proven bound.
-  The longest measured stretch between two context checks of a second cutting was 17.2 ms, and the peak memory of the
-  measuring process at 4096 places was 15.8 MiB.
+  At rings up to 4096 places the longest measured stretch between two context checks of a second cutting was 8.2 ms,
+  and the peak memory of the measuring process at 4096 places was 15.8 MiB.
 - Cancellation: the context is checked after reading, after parsing, before each product and at the end. A second
   cutting also checks it at its start, in the check of the rings and, while more work remains, after every 4096 units.
   A cancel one of these checks sees returns the context's error unwrapped and without a product name, in place of the
