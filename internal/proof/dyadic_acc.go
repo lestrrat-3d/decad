@@ -13,6 +13,15 @@ type DyAcc struct {
 	x, y big.Int // owned input mantissas reused across additions and products
 }
 
+// Reset empties the sum and keeps the accumulator's storage.
+func (a *DyAcc) Reset() {
+	a.mant.SetInt64(0)
+	a.exp = 0
+}
+
+// Sign is the sum's sign: -1, 0 or 1.
+func (a *DyAcc) Sign() int { return a.mant.Sign() }
+
 // Add adds x to the sum.
 func (a *DyAcc) Add(x Dyadic) {
 	if x.IsZero() {

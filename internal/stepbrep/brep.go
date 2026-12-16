@@ -63,6 +63,8 @@ type reader struct {
 	// (ReadWithTopology).
 	faceOf []int
 	faces  int
+	// sense is the face-sense sum, one for every face to reuse its storage.
+	sense proof.DyAcc
 }
 
 // room is the most points a face can place whose triangles still fit the
@@ -121,16 +123,17 @@ func readModel(ctx context.Context, m *stepread.Model, limit int, maxBytes int64
 	if _, err := triangleLimit(m, 1, limit, maxBytes, chord); err != nil {
 		return nil, err
 	}
-	scale, err := LengthScale(m)
+	ids := sortedIDs(m) // one sort for the unit, assembly and item passes
+	scale, err := lengthScale(m, ids)
 	if err != nil {
 		return nil, err
 	}
-	if name := AssemblyEntity(m); name != "" {
+	if name := assemblyEntity(m, ids); name != "" {
 		return nil, fmt.Errorf("%w: the file places its shapes as an assembly (%s), and placements are not read, so the parts would sit at their own origins",
 			decaderr.ErrUnsupported, name)
 	}
 	var items []int
-	for _, id := range sortedIDs(m) {
+	for _, id := range ids {
 		if isItem(m.Entities[id].Name) {
 			items = append(items, id)
 		}
@@ -253,20 +256,32 @@ func (r *reader) item(ctx context.Context, id int) error {
 // empty when the file has none. The reader places no shape, so it refuses these
 // rather than overlay parts that the file puts apart.
 func AssemblyEntity(m *stepread.Model) string {
-	for _, id := range sortedIDs(m) {
+	return assemblyEntity(m, sortedIDs(m))
+}
+
+// assemblyEntity is AssemblyEntity over the model's ids in ascending order.
+func assemblyEntity(m *stepread.Model, ids []int) string {
+	for _, id := range ids {
 		e := m.Entities[id]
-		names := []string{e.Name}
-		for _, p := range e.Parts {
-			names = append(names, p.Name)
+		if isAssemblyName(e.Name) {
+			return e.Name
 		}
-		for _, n := range names {
-			switch n {
-			case "NEXT_ASSEMBLY_USAGE_OCCURRENCE", "ITEM_DEFINED_TRANSFORMATION", "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION":
-				return n
+		for _, p := range e.Parts {
+			if isAssemblyName(p.Name) {
+				return p.Name
 			}
 		}
 	}
 	return ""
+}
+
+// isAssemblyName reports whether an entity or part name makes the file an assembly.
+func isAssemblyName(name string) bool {
+	switch name {
+	case "NEXT_ASSEMBLY_USAGE_OCCURRENCE", "ITEM_DEFINED_TRANSFORMATION", "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION":
+		return true
+	}
+	return false
 }
 
 func sortedIDs(m *stepread.Model) []int {
@@ -283,7 +298,11 @@ func sortedIDs(m *stepread.Model) []int {
 // context uses its conversion-based INCH or FOOT if it names one, else its SI
 // length unit, and millimetres when it names none.
 func LengthScale(m *stepread.Model) (float64, error) {
-	ids := sortedIDs(m)
+	return lengthScale(m, sortedIDs(m))
+}
+
+// lengthScale is LengthScale over the model's ids in ascending order.
+func lengthScale(m *stepread.Model, ids []int) (float64, error) {
 	var global []int
 	for _, id := range ids {
 		global = append(global, contextUnits(m.Entities[id])...)
@@ -299,13 +318,44 @@ func LengthScale(m *stepread.Model) (float64, error) {
 	return scale, nil
 }
 
-// lengthScaleRat is LengthScale as an exact rational: the same unit, read by the same rules, with an inch exactly
-// 127/5 mm and a foot exactly 1524/5 mm.
+// ModelScale is a model's length unit in millimetres, as a float and exactly. ReadModelScale reads it once for a
+// caller that walks several item sets of one model. The zero value is no scale, and ReadItemTopologyScaled refuses it.
+type ModelScale struct {
+	mm    float64
+	exact *big.Rat
+}
+
+// ReadModelScale reads LengthScale of m, which MUST NOT be nil, and its exact value. A scale with no exact value is
+// ErrMalformed.
+func ReadModelScale(m *stepread.Model) (ModelScale, error) {
+	mm, err := LengthScale(m)
+	if err != nil {
+		return ModelScale{}, err
+	}
+	exact, err := exactScale(mm)
+	if err != nil {
+		return ModelScale{}, err
+	}
+	return ModelScale{mm: mm, exact: exact}, nil
+}
+
+// Millimeters is the length of the model's unit in millimetres.
+func (s ModelScale) Millimeters() float64 {
+	return s.mm
+}
+
+// lengthScaleRat is LengthScale as an exact rational.
 func lengthScaleRat(m *stepread.Model) (*big.Rat, error) {
 	scale, err := LengthScale(m)
 	if err != nil {
 		return nil, err
 	}
+	return exactScale(scale)
+}
+
+// exactScale is the exact value of a scale LengthScale gives, with an inch exactly 127/5 mm and a foot exactly
+// 1524/5 mm.
+func exactScale(scale float64) (*big.Rat, error) {
 	exact := map[float64]*big.Rat{
 		1e-3: big.NewRat(1, 1000), 1: big.NewRat(1, 1), 10: big.NewRat(10, 1), 100: big.NewRat(100, 1),
 		1000: big.NewRat(1000, 1), 1e4: big.NewRat(10000, 1), 1e5: big.NewRat(100000, 1), 1e6: big.NewRat(1000000, 1),
@@ -609,6 +659,9 @@ func (r *reader) ring(boundValue stepread.Value) (ring []r3.Vec, outer bool, err
 		if err := r.charge(len(points)); err != nil {
 			return nil, false, err
 		}
+		if len(points) > 0 {
+			ring = make([]r3.Vec, 0, len(points))
+		}
 		for _, pv := range points {
 			p, err := r.point(pv)
 			if err != nil {
@@ -729,7 +782,9 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 		origin := proof.DyVec(a)
 		ab := proof.DvSub(proof.DyVec(b), origin)
 		ac := proof.DvSub(proof.DyVec(c), origin)
-		sense := proof.DvDot(proof.DvCross(ab, ac), proof.DyVec(normal)).Sign()
+		r.sense.Reset()
+		r.sense.AddDot(proof.DvCross(ab, ac), proof.DyVec(normal))
+		sense := r.sense.Sign()
 		if sense == 0 {
 			return fmt.Errorf("%w: face #%d: %s: the outer boundary has no counter-clockwise area",
 				ErrMalformed, f.ID, polytri.ErrDegenerate)
