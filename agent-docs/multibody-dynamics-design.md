@@ -1603,9 +1603,9 @@ HeldChord units.Value // nonnegative Length; zero admits no body with a curved f
 input error at both entry points. The chord is the caller's, as `SupportBand` is (§10.5): it fixes `δ`,
 and with it which residual admits the body, and a zero chord leaves a curved body `Undecided` rather than
 chording it at a width the caller never stated. The held snapshot is computed once per body and chord
-and cached on the body beside its §9.2 certificate; the cache changes no outcome. Sweeps also share one
-placement of the snapshot at the identity pose while a running sweep or a kept proof holds it: the cached entry
-refers to it weakly, and a reuse charges the steps of a new placement. A held mesh moves
+and cached on the body beside its §9.2 certificate; the cache changes no outcome. The entry also refers
+weakly to one placement of the snapshot at the identity pose: a later sweep reuses it while a running sweep or a
+kept proof holds it, and charges the steps of a new placement. First callers that race each keep their own. A held mesh moves
 through the exact float query pose, whose linear part is orthonormal only to rounding, so `δ` at a pose is
 the body's figure times `s = max(1, (1 + g)/2)`, `g` the largest absolute row sum of the basis's exact
 Gram matrix, an upper bound on the pose's stretch. A held vertex is a point of the held mesh and nothing
