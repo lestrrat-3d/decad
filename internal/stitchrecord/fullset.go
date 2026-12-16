@@ -147,17 +147,8 @@ func (full FullSet) Rebuild(ctx context.Context, env topo.Env, faces []*topo.Fac
 	}
 	built, source := topobuild.Faces(body), topobuild.Faces(full.source)
 	budget := proofbound.NewWorkBudget(ctx)
-	mismatch := fmt.Errorf(`%w: Stitch cannot rebuild the Loft its operands were taken from`, decaderr.ErrUnsupported)
-	if len(built) != len(source) {
-		return nil, mismatch
-	}
-	for k, f := range built {
-		if err := sameFace(budget, f, source[k]); err != nil {
-			return nil, err
-		}
-		if len(f.Origins) == 0 || len(source[k].Origins) == 0 || f.Origins[0].Role != source[k].Origins[0].Role {
-			return nil, mismatch
-		}
+	if err := sameFaces(budget, built, source); err != nil {
+		return nil, err
 	}
 	for i, piece := range faces {
 		f := built[full.index[i]]
@@ -167,27 +158,45 @@ func (full FullSet) Rebuild(ctx context.Context, env topo.Env, faces []*topo.Fac
 	return body, nil
 }
 
-// sameFace refuses unless a and b walk the same corners, bit for bit.
-func sameFace(budget *proofbound.WorkBudget, a, b *topo.Face) error {
+// sameFaces refuses unless built and source hold the same faces in the same order: each with the same role, walking
+// the same corners bit for bit and sharing its edges the same way, so two corners at one position cannot stand for
+// each other.
+func sameFaces(budget *proofbound.WorkBudget, built, source []*topo.Face) error {
 	mismatch := fmt.Errorf(`%w: Stitch cannot rebuild the Loft its operands were taken from`, decaderr.ErrUnsupported)
-	if len(a.Loops) != len(b.Loops) {
+	if len(built) != len(source) {
 		return mismatch
 	}
-	for j, loop := range a.Loops {
-		if err := budget.Step(); err != nil {
-			return err
-		}
-		other := b.Loops[j]
-		if loop.Outer != other.Outer || len(loop.CoEdges) != len(other.CoEdges) {
+	edgeSource, sourceEdge := map[*topo.Edge]*topo.Edge{}, map[*topo.Edge]*topo.Edge{}
+	for k, a := range built {
+		b := source[k]
+		if len(a.Origins) == 0 || len(b.Origins) == 0 || a.Origins[0].Role != b.Origins[0].Role ||
+			len(a.Loops) != len(b.Loops) {
 			return mismatch
 		}
-		for m, use := range loop.CoEdges {
+		for j, loop := range a.Loops {
 			if err := budget.Step(); err != nil {
 				return err
 			}
-			if use.Forward != other.CoEdges[m].Forward ||
-				topobuild.CoEdgeStart(use).Position != topobuild.CoEdgeStart(other.CoEdges[m]).Position {
+			other := b.Loops[j]
+			if loop.Outer != other.Outer || len(loop.CoEdges) != len(other.CoEdges) {
 				return mismatch
+			}
+			for m, use := range loop.CoEdges {
+				if err := budget.Step(); err != nil {
+					return err
+				}
+				original := other.CoEdges[m]
+				if use.Forward != original.Forward ||
+					topobuild.CoEdgeStart(use).Position != topobuild.CoEdgeStart(original).Position {
+					return mismatch
+				}
+				if e, seen := edgeSource[use.Edge]; seen && e != original.Edge {
+					return mismatch
+				}
+				if e, seen := sourceEdge[original.Edge]; seen && e != use.Edge {
+					return mismatch
+				}
+				edgeSource[use.Edge], sourceEdge[original.Edge] = original.Edge, use.Edge
 			}
 		}
 	}
