@@ -2,6 +2,7 @@ package decad
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
 	"io"
@@ -105,8 +106,12 @@ func ReadSTEPAssembly(ctx context.Context, r io.Reader, opts ...MeshImportOption
 		if remaining <= 0 {
 			return nil, fmt.Errorf("%w: STEP product %q: the products before it spent the %d triangle limit", ErrMeshTooLarge, p.Name, l.Triangles)
 		}
-		mesh, err := stepbrep.ReadItems(model, scale, p.Items, remaining, math.MaxInt64, chord)
+		mesh, err := stepbrep.ReadItems(ctx, model, scale, p.Items, remaining, math.MaxInt64, chord)
 		if err != nil {
+			// A canceled context is the caller's own, not the product's fault.
+			if canceled(err) {
+				return nil, err
+			}
 			return nil, fmt.Errorf("STEP product %q: %w", p.Name, stepReadError(err))
 		}
 		body, err := NewMeshBody(ctx, mesh.Vertices, mesh.Triangles)
@@ -141,6 +146,11 @@ func hasUsage(m *stepread.Model) bool {
 	return false
 }
 
+// canceled reports the only errors a context's Err may return.
+func canceled(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
 // readSTEPSingle reads a file with no assembly structure as one product, as
 // ReadSTEP reads it (SA0). Placement entities without a usage, or a usage
 // inside a complex instance, are ErrUnsupported.
@@ -152,7 +162,7 @@ func readSTEPSingle(ctx context.Context, model *stepread.Model, limit int, chord
 	if err != nil {
 		return nil, stepReadError(err)
 	}
-	mesh, err := stepbrep.ReadAtTolerance(model, limit, chord)
+	mesh, err := stepbrep.ReadAtTolerance(ctx, model, limit, chord)
 	if err != nil {
 		return nil, stepReadError(err)
 	}

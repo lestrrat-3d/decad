@@ -5,6 +5,7 @@
 package igesbrep
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -51,7 +52,7 @@ type reader struct {
 }
 
 // Read triangulates every manifold solid B-rep of the model. limit is the most triangles it accepts.
-func Read(m *igesread.Model, limit int) (Mesh, error) {
+func Read(ctx context.Context, m *igesread.Model, limit int) (Mesh, error) {
 	r := &reader{m: m, limit: limit, index: map[[3]float64]int{}}
 	if m.ModelScale != 1 {
 		return Mesh{}, fmt.Errorf("%w: the model space scale is %g, and a scaled model space is not read", decaderr.ErrUnsupported, m.ModelScale)
@@ -102,7 +103,7 @@ func Read(m *igesread.Model, limit int) (Mesh, error) {
 			shells = append(shells, [2]int{p, f})
 		}
 		for _, sh := range shells {
-			if err := r.shell(sh[0]); err != nil {
+			if err := r.shell(ctx, sh[0]); err != nil {
 				return Mesh{}, err
 			}
 		}
@@ -294,7 +295,7 @@ func (r *reader) loop(seq int) ([]r3.Vec, error) {
 }
 
 // shell triangulates the faces of the shell at seq.
-func (r *reader) shell(seq int) error {
+func (r *reader) shell(ctx context.Context, seq int) error {
 	e, err := r.entity(seq, typeShell, "a solid")
 	if err != nil {
 		return err
@@ -308,7 +309,7 @@ func (r *reader) shell(seq int) error {
 		if err != nil {
 			return err
 		}
-		if err := r.face(fp); err != nil {
+		if err := r.face(ctx, fp); err != nil {
 			return err
 		}
 	}
@@ -316,7 +317,7 @@ func (r *reader) shell(seq int) error {
 }
 
 // face triangulates one planar face.
-func (r *reader) face(seq int) error {
+func (r *reader) face(ctx context.Context, seq int) error {
 	e, err := r.entity(seq, typeFace, "a shell")
 	if err != nil {
 		return err
@@ -358,11 +359,11 @@ func (r *reader) face(seq int) error {
 		}
 		rings = append(rings, ring)
 	}
-	return r.triangulate(seq, rings)
+	return r.triangulate(ctx, seq, rings)
 }
 
 // triangulate cuts a planar polygon with holes into triangles in the plane of its outer loop, wound as that loop runs.
-func (r *reader) triangulate(face int, rings [][]r3.Vec) error {
+func (r *reader) triangulate(ctx context.Context, face int, rings [][]r3.Vec) error {
 	outer := rings[0]
 	// The outer loop's Newell normal gives the plane and the winding.
 	var nx, ny, nz float64
@@ -421,8 +422,12 @@ func (r *reader) triangulate(face int, rings [][]r3.Vec) error {
 		holes = append(holes, h)
 		holeVerts = append(holeVerts, ring)
 	}
-	_, tris, err := polytri.Triangulate(outer2, holes)
+	_, tris, err := polytri.Triangulate(ctx, outer2, holes)
 	if err != nil {
+		// Any other error is the caller's context's, and is returned as it is.
+		if !errors.Is(err, polytri.ErrDegenerate) {
+			return err
+		}
 		return fmt.Errorf("%w: face %d: %s", ErrMalformed, face, err)
 	}
 	all := append([]r3.Vec(nil), outer...)

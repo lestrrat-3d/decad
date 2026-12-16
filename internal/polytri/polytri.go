@@ -3,6 +3,7 @@
 package polytri
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -30,7 +31,7 @@ type Point [2]float64
 // crosses or touches itself: it finds only one that leaves a clockwise last
 // triangle above that limit. A contour that goes round twice, among others, is
 // still accepted.
-func Triangulate(outer []Point, holes [][]Point) (points []Point, tris [][3]int, err error) {
+func Triangulate(ctx context.Context, outer []Point, holes [][]Point) (points []Point, tris [][3]int, err error) {
 	for _, ring := range append([][]Point{outer}, holes...) {
 		if len(ring) < 3 {
 			return nil, nil, fmt.Errorf("%w: a ring of %d points", ErrDegenerate, len(ring))
