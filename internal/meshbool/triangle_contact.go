@@ -267,9 +267,12 @@ func triTriSpan(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.Xpt, pa, p
 			return span, false, nil
 		}
 		overlap := false
-		if pa != nil && pb != nil {
+		switch {
+		case useFilter && CoplanarFloatOverlaps(ta, tb, na):
+			overlap = true
+		case pa != nil && pb != nil:
 			overlap = CoplanarOverlapProjected(*pa, *pb)
-		} else {
+		default:
 			overlap = CoplanarOverlap(xta, xtb, na)
 		}
 		if overlap {
@@ -461,6 +464,58 @@ func CoplanarFloatSeparated(a, b [3]r3.Vec, n proof.Xpt) bool {
 	return false
 }
 
+// CoplanarFloatOverlaps reports true only when float signs prove that two
+// coplanar triangles share an area, where [CoplanarOverlap] answers true as
+// well. Any other pair, overlapping or not, gets false and needs the exact test.
+// The corners must be the exact corners the caller holds, as for
+// [CoplanarFloatSeparated], and n a normal of their plane.
+//
+// Dropping the coordinate ProjAxes leaves out is exact and maps the plane one to
+// one, so the triangles are compared in two dimensions. Every sign used here is
+// certain ([Orient2Float]), and both triangles have an area. Two cases prove a
+// shared area:
+//   - A corner of one lies strictly inside the other. Each edge that starts there
+//     has a first piece of positive length inside the other triangle.
+//   - An edge of one and an edge of the other each have their ends strictly on
+//     both sides of the other's line. They then cross in one point inside both.
+//     Beside an inner point of a triangle's edge the triangle fills one side of
+//     the edge, and the crossing edge leaves the point to both sides, so a piece
+//     of positive length lies inside the triangle.
+//
+// Either piece is what CoplanarOverlap looks for.
+func CoplanarFloatOverlaps(a, b [3]r3.Vec, n proof.Xpt) bool {
+	u, v := ProjAxes(n)
+	var pa, pb [3][2]float64
+	for i := range 3 {
+		pa[i] = [2]float64{AxisCoord(a[i], u), AxisCoord(a[i], v)}
+		pb[i] = [2]float64{AxisCoord(b[i], u), AxisCoord(b[i], v)}
+	}
+	windA, windB := Orient2Float(pa[0], pa[1], pa[2]), Orient2Float(pb[0], pb[1], pb[2])
+	if windA == 0 || windB == 0 {
+		return false
+	}
+	// inB[j][i] tells on which side of b's edge j corner i of a lies: 1 is the
+	// side of b, -1 the other one, 0 is not proven. inA is the same for a's edges.
+	var inA, inB [3][3]int
+	for i := range 3 {
+		for j := range 3 {
+			inA[i][j] = windA * Orient2Float(pa[i], pa[(i+1)%3], pb[j])
+			inB[j][i] = windB * Orient2Float(pb[j], pb[(j+1)%3], pa[i])
+		}
+	}
+	for i := range 3 {
+		if inA[0][i] > 0 && inA[1][i] > 0 && inA[2][i] > 0 || inB[0][i] > 0 && inB[1][i] > 0 && inB[2][i] > 0 {
+			return true
+		}
+		for j := range 3 {
+			if inA[i][j]*inA[i][(j+1)%3] < 0 && inB[j][i]*inB[j][(i+1)%3] < 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func FloatEdgeSeparates(a, b, inside [2]float64, tri [3][2]float64) bool {
 	insideSign := Orient2Float(a, b, inside)
 	if insideSign == 0 {
@@ -474,6 +529,8 @@ func FloatEdgeSeparates(a, b, inside [2]float64, tri [3][2]float64) bool {
 	return true
 }
 
+// Orient2Float returns the side of the line from a to b on which c lies, 1 for
+// the left, -1 for the right, or 0 where float arithmetic cannot prove one.
 func Orient2Float(a, b, c [2]float64) int {
 	bx, by := b[0]-a[0], b[1]-a[1]
 	cx, cy := c[0]-a[0], c[1]-a[1]
@@ -487,7 +544,9 @@ func Orient2Float(a, b, c [2]float64) int {
 	// gamma4 times the exact permanent. The rounded permanent bounds that
 	// permanent from below by (1-u)^4. If nonzero, it is at least 2^-600,
 	// so 1e-12 times it stays normal and exceeds the error bound. A zero
-	// rounded difference means equal finite operands, hence exact zero.
+	// rounded difference means equal finite operands, hence exact zero. A
+	// machine that joins a product and a sum rounds once less in det and in
+	// perm, so both bounds hold there too.
 	for _, v := range [...]float64{bx, by, cx, cy} {
 		m := proof.Abs(v)
 		if !(v == 0 || m >= 0x1p-300 && m <= 0x1p250) {

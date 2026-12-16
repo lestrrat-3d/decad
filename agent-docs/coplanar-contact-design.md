@@ -152,6 +152,13 @@ whose twin is coplanar is internal to the operand's planar patch (a triangulatio
 Inserting internal edges would give a partner corner inside a facet three incident segments, which `BuildChains`
 (`internal/meshbool/boolean_cut.go`) refuses as a branch.
 
+`triTriSpan` asks two float filters before it calls `CoplanarOverlap`, unless its caller switches them off:
+`CoplanarFloatSeparated` proves that the triangles are apart, `CoplanarFloatOverlaps` that they share an area. The second
+answers only where float signs prove a corner of one strictly inside the other, or an edge of one properly crossing an
+edge of the other. Both give what the exact test gives; a pair neither settles goes to it. `CoplanarOverlap` returns one
+bit, refuses nothing and asks no context, so skipping it changes no refusal, charge or poll. The bounded replay has its
+own exact test (`internal/meshbool/contact_replay_coplanar.go`) and charges for it as before.
+
 For each admitted pair `(i, j)` with `CoplanarOverlap` true:
 
 1. Clip every patch-boundary edge of `tb` to closed `ta`, exactly, in the dominant-axis projection of `na`
