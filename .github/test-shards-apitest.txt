@@ -3503,3 +3503,4 @@
 15	0.06	TestWallReflexSweep
 15	0.01	TestWithChordToleranceRefusesBadTolerances
 15	0.00	TestUnstitchRunsFlatLoopsWithTheNormal
+15	0.00	TestStitchRefusesChamferPiecesThatShareAnEdgeSense

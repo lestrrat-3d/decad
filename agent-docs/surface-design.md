@@ -1519,6 +1519,12 @@ a face holding more than 2^20 uses, and a loop whose area does not exceed what
 its vertex bounds can move it by keep the source's direction. A replay under a
 placement decides from the same source face.
 
+A flat face of a body that the prism builder did not build keeps its source's
+walk: a Boolean result that is not itself a prism, a shell, a stacked pocket or
+boss, a chamfer and a draft. Where such a source holds two faces that use a
+shared edge in the same sense, `Stitch` of its `Unstitch` pieces refuses with
+R48.
+
 It admits an analytic body, solid or sheet — the asymmetry with `Stitch`, which
 takes sheets only (R17), is deliberate: `Unstitch` is how a caller gets sheets
 to work with in the first place. A `Faceted` body — a mesh

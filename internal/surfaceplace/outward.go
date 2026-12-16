@@ -2,7 +2,6 @@ package surfaceplace
 
 import (
 	"context"
-	"math"
 	"slices"
 
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -108,14 +107,16 @@ func polygonTurn(ctx context.Context, f *topo.Face, l *topo.Loop) (counter, know
 		displacement = max(displacement, a.Bound.Base())
 	}
 	signed := proofarith.DvDot(area, proofarith.DyVec(normal.Value))
-	// Moving every vertex by at most d moves twice the area by at most
-	// 4·perimeter·d + 8π·d², and a normal within nb of the true one reads it
-	// within |area|·nb.
+	// With every vertex q_i = p_i + d_i and |d_i| ≤ d, twice the area of the n
+	// corners moves by Σ d_i×(p_{i+1} − p_{i−1}) + Σ d_i×d_{i+1}, at most
+	// 2·perimeter·d + n·d². Offsets that turn a quarter from corner to corner
+	// reach n·d². A normal within nb of the true one reads the area within
+	// |area|·nb.
 	held := proofarith.DySqrtUp(proofarith.DvDot(area, area))
 	charge := proofbound.AbsSumUpper(
 		proofbound.ProductUpper(held, normal.Bound.Base()),
-		proofbound.ProductUpper(4, proofbound.ProductUpper(perimeter, displacement)),
-		proofbound.ProductUpper(math.Nextafter(8*math.Pi, math.Inf(1)), proofbound.ProductUpper(displacement, displacement)),
+		proofbound.ProductUpper(2, proofbound.ProductUpper(perimeter, displacement)),
+		proofbound.ProductUpper(float64(n), proofbound.ProductUpper(displacement, displacement)),
 	)
 	limit, ok := proofarith.DyOf(charge)
 	if !ok || proofarith.DyCmp(proofarith.DyAbs(signed), limit) <= 0 {
