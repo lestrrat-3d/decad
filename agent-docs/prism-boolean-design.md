@@ -951,9 +951,11 @@ the combined allowance is not finite. A zero residual adds nothing. The solve an
 each segment take one step of the attempt's budget. The charge states where the section lies; contacts are still decided on
 the held points. It applies to the analytic Union and Cut, to Intersect (with and
 without holes) and to Verify's overlap-volume reading. A section holding an arc,
-operands turned within their planes, and every other route that re-expresses a
-section carry only the application rounding, which does not cover the map's own
-error.
+operands turned within their planes, a pair whose exact offset off the plane
+passes G3's rounded level comparison, and the other routes that re-express a
+section through the composed map carry only the application rounding, so they
+can publish a short bound. The `CutTranslation` route charges its own
+translation.
 
 **An input's own prior displacement, `δ_A` or `δ_B`.** Either input can already
 carry one from an earlier analytic union. A's passes through unchanged; B's
