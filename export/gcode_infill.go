@@ -87,17 +87,14 @@ func rectilinearInfill(loops [][]r3.Vec, alongX bool, spacing, inset float64) []
 // repeated point or a loop of fewer than three points is left as it is.
 func insetLoops(loops [][]r3.Vec, d float64) [][]r3.Vec {
 	out := make([][]r3.Vec, len(loops))
+	spans := loopSpans(loops)
+	var normal []r3.Vec // of the loop being moved, reused for the next
 	for i, loop := range loops {
 		if len(loop) < 3 {
 			out[i] = loop
 			continue
 		}
-		depth := 0
-		for j, other := range loops {
-			if j != i && pointInLoop(loop[0], other) {
-				depth++
-			}
-		}
+		depth := enclosures(loops, spans, i)
 		wound := loop
 		if ccw := signedArea(loop) > 0; ccw != (depth%2 == 0) {
 			wound = make([]r3.Vec, len(loop))
@@ -105,7 +102,8 @@ func insetLoops(loops [][]r3.Vec, d float64) [][]r3.Vec {
 				wound[len(loop)-1-k] = p
 			}
 		}
-		out[i] = insetWound(wound, d)
+		normal = slices.Grow(normal[:0], len(wound))[:len(wound)]
+		out[i] = insetWound(wound, d, normal)
 	}
 	return out
 }
@@ -114,21 +112,49 @@ func insetLoops(loops [][]r3.Vec, d float64) [][]r3.Vec {
 // of the material and not of its holes, or of an island inside a hole, which is material again and kept.
 func outerLoops(loops [][]r3.Vec) [][]r3.Vec {
 	var out [][]r3.Vec
+	spans := loopSpans(loops)
 	for i, loop := range loops {
 		if len(loop) < 3 {
 			continue
 		}
-		depth := 0
-		for j, other := range loops {
-			if j != i && pointInLoop(loop[0], other) {
-				depth++
-			}
-		}
-		if depth%2 == 0 {
+		if enclosures(loops, spans, i)%2 == 0 {
 			out = append(out, loop)
 		}
 	}
 	return out
+}
+
+// loopSpan is the smallest and the largest Y of a loop's points, both NaN when a point's Y is.
+type loopSpan struct{ lo, hi float64 }
+
+// loopSpans returns the span of each loop.
+func loopSpans(loops [][]r3.Vec) []loopSpan {
+	spans := make([]loopSpan, len(loops))
+	for i, loop := range loops {
+		span := loopSpan{lo: math.Inf(1), hi: math.Inf(-1)}
+		for _, p := range loop {
+			span.lo, span.hi = min(span.lo, p.Y), max(span.hi, p.Y)
+		}
+		spans[i] = span
+	}
+	return spans
+}
+
+// enclosures counts the other loops that hold the first point of loops[i]. A loop is not read when the point's Y lies
+// below its span, or at or above the span's top: all its points then lie on one side of that Y, so none of its sides
+// crosses it and pointInLoop would answer false. A NaN span matches neither comparison, so its loop is read.
+func enclosures(loops [][]r3.Vec, spans []loopSpan, i int) int {
+	p := loops[i][0]
+	count := 0
+	for j, other := range loops {
+		if j == i || p.Y < spans[j].lo || p.Y >= spans[j].hi {
+			continue
+		}
+		if pointInLoop(p, other) {
+			count++
+		}
+	}
+	return count
 }
 
 // signedArea is the shoelace area of a loop in the XY plane, positive when it runs counter-clockwise.
@@ -153,12 +179,13 @@ func pointInLoop(p r3.Vec, loop []r3.Vec) bool {
 	return inside
 }
 
-// insetWound moves a loop with its material on its left d to the left.
-func insetWound(loop []r3.Vec, d float64) []r3.Vec {
+// insetWound moves a loop with its material on its left d to the left. It writes over normal, which is as long as
+// the loop.
+func insetWound(loop []r3.Vec, d float64, normal []r3.Vec) []r3.Vec {
 	n := len(loop)
 	// The unit left normal of the side from loop[i] to loop[i+1], zero for a repeated point.
-	normal := make([]r3.Vec, n)
 	for i := range loop {
+		normal[i] = r3.Vec{}
 		side := loop[(i+1)%n].Sub(loop[i])
 		if length := math.Hypot(side.X, side.Y); length > 0 {
 			normal[i] = r3.Vec{X: -side.Y / length, Y: side.X / length}
