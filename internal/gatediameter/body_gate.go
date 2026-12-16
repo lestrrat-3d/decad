@@ -209,16 +209,17 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 		// Modelled on the loft arm immediately above: a stitched body's
 		// boundary is a polyhedron over its own shared vertex table exactly
 		// as a loft's is, so the same held-vertex-set diameter is a
-		// certified LOWER bound on the body's true diameter, tightened by
-		// the placement's own proven displacement.
+		// LOWER bound on the body's true diameter once each corner may lie
+		// off the one it stands for by the widest corner bound: the
+		// placement's displacement and what the weld merged.
 		d, ok, err := diameter.PointsContext(ctx, payload.Verts)
 		if err != nil || !ok {
 			return handledGate(d, ok, err)
 		}
-		if payload.Delta == 0 {
+		if payload.CornerBound == 0 {
 			return handledGate(d, true, nil)
 		}
-		d, ok = diameter.LowerForDisplacement(d, payload.Delta)
+		d, ok = diameter.LowerForDisplacement(d, payload.CornerBound)
 		return handledGate(d, ok, nil)
 	}
 	if payload, ok := body.Payload.(chainrecord.Payload); ok {

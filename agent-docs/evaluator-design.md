@@ -1935,6 +1935,63 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   exact vertex, and the displacement it causes is measured and charged like any
   other rounding.
 
+### 9.1 A `Cut` that lost a point of its true boundary
+
+`facetedrecord.Payload.MeshBound` states that every point of the true boundary lies within it of a facet. A flat side of one
+operand can pass between the tip of the other's round wall and the held chord there: the arrangement then keeps no facet near
+a part of the solid that is there. `booleaneval.LostCutPoint` refuses such a result. It proves one point `p` of the true
+boundary of `Cut(R, F)` and refuses when every facet is proven farther from `p` than `MeshBound`. An attempt on the operands'
+own places that kept no facet at all is refused in place of the empty result once `p` is proven.
+
+**It may only refuse.** Where it proves no such point, the `Cut` keeps the answer it had, and that says nothing about other
+slivers. A part of the true result can still be missing where
+
+- the operation is a `Union` or an `Intersect`, or the round body is the tool of the `Cut`;
+- an operand was moved, grown or seated, or the result comes from a replay or another route;
+- `R` is no straight prism, its section is displaced or holds a curve other than a whole line, arc or circle, or a level of it
+  has no known denoted value;
+- the side of `F` is not exactly parallel to `R`'s axis, or it is neither a wall of a straight prism that the whole section lies
+  behind, nor a cap of a straight prism, of a plain loft or of a mesh result that carries one for its whole body. The caps of a
+  revolve are not asked, since their reading (`meshbool.RevolveCapSides`) has no work limit;
+- the tip lies past the side by eight chord tolerances of the pair or more;
+- the tip is not proven to stand alone between the ends of its arc, two neighbouring segments record different points where
+  they meet, or the work ends.
+
+**When.** `booleandispatch.meshBody` asks at its end, after the merge, the build and the last context check, so every older
+refusal comes first, and only for a `Cut` without `Evaluation.Shift`. An empty result leaves `meshBody` before that: there it
+asks on a `BooleanExpectedEmpty` without `AppliedShift`, and keeps that error unless the point is proven or the context ends.
+`BodyScaled` treats the refusal as any other of `meshBody`: an attempt at a preferred chord is followed by one at the pair's,
+and the side notch may still build the result exactly.
+
+**The point.** All steps are exact rationals but two square roots, which are outward intervals.
+
+1. `F` lies in a half-space `n·(x − o) <= 0`. Either it is a cap side that speaks of the whole body, or it is a wall: the wall's
+   line gives the linear function, the inverse transpose of the map of §5.1 carries it to the world, `supportedSection`
+   proves the outer loop behind the line and MUST return that very segment among its supporting walls, and the construction
+   token binds the segment to the built face. A wall is proven last.
+2. `sectionSupport` pulls the plane back to `f = u·x + v·y + d` on `R`'s section. The tip is
+   `p = c ± (u, v)·sqrt(r² / (u² + v²))` with `r² = |Start − c|²`, or the circle's radius. Its ray lies strictly inside the open
+   natural counterclockwise span from Start to End, a span past a half turn included; an arc whose end rays coincide is left out.
+3. `f(p) > 0`, so `p` is strictly outside `F`, and `p` is off every other segment of every loop and off every junction path of
+   §4. Consecutive segments must share one recorded point `J`. The path there is the chord between the two denoted ends, so it
+   lies within `||End − c| − r|` of `J`, and `p` must be farther from `J` than that. Near `p` the true result is then bounded
+   by this one wall.
+4. The height is one half, one quarter or three quarters of the way between `R`'s denoted levels, tried one after another. The
+   exact map gives a box. `q` is its rounded middle; `ρ` takes the distance from `q` to the farther end on each axis and adds
+   them up outward as a root of squares, since `q` need not lie in the middle.
+
+**The distance.** The limit is `MeshBound + ρ`, rounded up. A facet is far when its largest gap to `q` along one axis, rounded
+down, passes the limit, or else when the exact squared distance to the closed triangle passes the limit's exact square.
+Equality, a facet that cannot be read and an unusable bound all keep the result.
+
+**Work.** A search filter in floats, with slack for its own rounding, leaves over the tips past the side by less than eight
+chord tolerances of the pair, which it reads from the two bounds boxes alone. It proves nothing. One work budget polls the
+context every 256 steps and is charged at each face, carried cap side and facet that the reading of the cap sides visits, and
+before each side, arc, tip, height, loop, segment, junction, supporting wall and facet of the result. A loop is charged at every
+visit, also where it is one whole circle and has no junction. Its own limit ends in the `Cut`'s answer. A cancelled context that a poll, or
+the one check at the end, sees returns its error. The refusal is `BooleanExpectedContact` without contact data, so no move
+follows it.
+
 ## 10. Verify — how each answer is computed
 
 - **Feature-built bodies** are valid **by construction, and the proof is the
