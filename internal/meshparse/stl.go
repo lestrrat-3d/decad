@@ -53,10 +53,11 @@ func binarySTL(ctx context.Context, data []byte, l Limits) (Mesh, error) {
 		return Mesh{}, fmt.Errorf("STL: %w: %d triangles, limit %d", ErrTooLarge, count, l.Triangles)
 	}
 	w := newWelder()
-	// A closed shell of T triangles without handles has T/2 + 2 vertices, and one with handles has fewer. The
-	// reserve over count/2 covers the extra ones of several shells, so the map and the slice need not grow for a
-	// few vertices. Three corners a triangle is the most a file can hold. A file of many small shells grows past it.
-	w.reserve(min(count/2+count/16+8, 3*count))
+	// A closed shell of T triangles without handles has T/2 + 2 vertices, and one with handles has fewer. The map
+	// is hinted at T/2: a map rounds its hint up to a power of two, and one that runs past it splits single tables.
+	// A slice that runs past its capacity is copied whole, so the slice holds a reserve for the extra vertices of
+	// several shells. A file holds at most three corners a triangle. A file of many small shells grows past both.
+	w.reserve(count/2, min(count/2+count/16+8, 3*count))
 	triangles := make([][3]int, 0, count)
 	record := data[stlHeaderBytes+4:]
 	for i := range count {
