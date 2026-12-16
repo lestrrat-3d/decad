@@ -226,10 +226,10 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		// residual free edge is never an error.
 
 		if !open {
-			// A sum over triangles does not depend on its anchor only when every directed edge is used as often as its reverse. CheckClosure
-			// proved that of the faces' own walks. A face's triangles follow its polygon as its plane shows it, and a joined corner can
-			// turn that polygon round, so the kept triangles are asked too. The answer can only refuse: it compares counts and proves no
-			// manifold.
+			// Where every directed edge is used as often as its reverse, a sum over the triangles does not depend on its anchor. That is
+			// enough, not necessary. CheckClosure proved it of the faces' own walks. A face's triangles follow its polygon as its plane
+			// shows it, and a joined corner can turn that polygon round, so the kept triangles are asked too. The answer can only refuse:
+			// it compares counts and proves no manifold.
 			if !walkedBothWays(tris) {
 				return nil, fmt.Errorf(`%w: the triangles of a stitched face do not follow its boundary walk, so the closed boundary encloses no volume they can state (agent-docs/surface-design.md Table R row R48)`, decaderr.ErrUnsupported)
 			}

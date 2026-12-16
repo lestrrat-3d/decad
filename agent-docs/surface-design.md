@@ -1023,7 +1023,7 @@ sum over them is believed.** `CheckClosure` proves that of the faces' boundary w
 triangles of a face follow its polygon as the face's own plane shows it, and a
 corner that a join moves across a thin face turns that polygon round, while the
 face's walk stays. Those triangles then meet their neighbours in the same
-direction, they enclose nothing, and their sum depends on the anchor. So after
+direction, they bound no solid, and nothing makes their sum independent of the anchor. So after
 the audit every directed edge must be met by its reverse, the same number of
 times, or `Stitch` refuses (`ErrUnsupported`, R48). The test compares use counts. It is
 no proof of a manifold: two triangles may use an edge each way, and no triangle edge is
@@ -1032,15 +1032,19 @@ whose counts match keeps its triangles, their order and its readings. The order 
 can decide between the two. The corner of the first sheet stays and later ones
 move to it, so a thin facet given first keeps its drawn shape, its neighbours
 move, and the body answers. Pieces share no corner (R20), so one count serves them all.
-Equal counts make a piece's sum independent of the anchor. With the link audit passed and no
-crossing found, that sum is the volume the piece encloses. The pieces are asked in their order: a negative
+Equal counts are enough to make a piece's sum independent of the anchor. The sum is the enclosed volume where
+the kept triangles form the oriented boundary of the piece: no crossing, each edge used once each way, and one fan at
+each corner. The link audit here reads the faces, and the crossing audit lets two triangles touch along an edge they share, so
+the last two are asked of the triangles only by the mesh's own audit. The pieces are asked in their order: a negative
 sum is R47, and a zero sum beside other pieces is refused like a whole body that sums to
 zero (`ErrDegenerate`).
 
-The counts, the last sums and the flags that `settleConvexity` reads run without a poll after the
-audit. The triangle ceiling bounds the first two; the flags cost one walk of each
-planar face that is asked and a fixed amount for each edge, on an open curved sheet without a ceiling. `Stitch` asks the context once more
-before it returns the body.
+The counts, the last sums and the edge flags run without a poll after the audit. The triangle ceiling bounds the
+counts and the sums. `settleConvexity` costs one walk of each planar face that is asked and a fixed amount for each
+edge. `fixWeldedEdgeConvexity` looks each welded edge up from the start of both its faces, so its work on a flat face with n
+welded edges grows with n². A closed body of flat faces has passed the ceiling before either runs. An open one has not: the
+audit's refusal there is no error, so above the ceiling it still pays these squares. A body with a curved face meets no
+such ceiling, open or closed. `Stitch` asks the context once more before it returns the body.
 
 **The curved arm turns all its faces by one flux sum.** Its gate, Rule S, proves
 that the boundary of the one source body is simple. It proves nothing about the sides
@@ -1055,11 +1059,12 @@ Two kinds of edges are read anew, after the last face has its side
 rim flag, and an edge a source sheet already held between two faces when that sheet
 came out with its other side outwards. A side is compared through the two outward
 normals under the placement, so a mirrored copy is asked the same question.
-A body of planar, straight-edged faces reads its welded edges from the sign of the two held normals'
-turn along the edge, with no bound on it (`fixWeldedEdgeConvexity`). Every other edge
+A body whose every face is a straight-edged plane with `NormalBound == 0` reads its welded edges from the sign of the two held
+normals' turn along the edge, with no bound on it (`fixWeldedEdgeConvexity`). There a turn of zero, as between two
+equal held normals, makes the edge concave, whatever its rim flag was. Every other edge
 read anew takes `internal/edgewedge`'s reading of the material angle, which answers only past its bounds.
-One `edgewedge.Reader` serves the body, so each planar face is walked and each loop measured once.
-Where that decides nothing, a welded edge keeps its copied flag, so a smooth
+One `edgewedge.Reader` serves these edges, so each planar face is walked and each loop measured once for them.
+Where that reading decides nothing, a welded edge keeps its copied flag, so a smooth
 joint can keep the rim flag of the first sheet. A line whose sheet turned is convex
 only if it was concave before and the two normals are proven not parallel; a curved edge keeps its
 flag. Every other edge keeps its flag too: an edge of a sheet that kept its side, with a smooth
