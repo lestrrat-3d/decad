@@ -236,7 +236,7 @@ func HasCurvedFace(b *topo.Body) bool {
 }
 
 // IdentitySolid is SolidAtPose at the identity pose, for a caller that only
-// reads the solid: callers share one placement while any of them holds it
+// reads the solid: a later caller reuses a placement an earlier one still holds
 // (planarsnapshot.PlaceIdentity). The identity stretches nothing, so δ is the
 // snapshot's.
 func IdentitySolid(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body,
