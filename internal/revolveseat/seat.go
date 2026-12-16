@@ -34,10 +34,17 @@ const (
 // a whole cap segment at Level. The removed part lies inside the prism except for at most Overhang, so the Union of
 // the prism and Clipped stays within Overhang of the Union of the prism and the Revolve. VolumeCharge and AreaCharge
 // bound how far that difference moves the Union's volume and boundary area; all three are zero without an overhang.
+// Past lists the segments of the prism's outer loop that the removed part may reach beyond, by their index in the prism's
+// own record. Beside such a wall the boundary of the Union follows the Revolve. A line the removed part only touches is not
+// listed.
 type Seat struct {
 	Clipped                                   revolveplan.Payload
 	Level, Overhang, VolumeCharge, AreaCharge float64
+	Past                                      []int
 }
+
+// CapSegment is the outer segment of Clipped that closes it at Level.
+func (s Seat) CapSegment() int { return len(s.Clipped.Profile.Outer.Segments) - 1 }
 
 // Prepare clips host at a cap level of prism. ok is false when either record is outside the input class or the
 // containment is not proven; the caller then keeps its own path.
@@ -91,6 +98,11 @@ func Prepare(ctx context.Context, host, prism *topo.Body) (Seat, bool, error) {
 		seat := Seat{Clipped: clipped, Level: levelF, Overhang: overhang}
 		if overhang != 0 {
 			seat.VolumeCharge, seat.AreaCharge = charges(walls, clip, new(big.Rat).Neg(clip.depth), overhang)
+			for i, k := range walls {
+				if k.entered(clip.band) {
+					seat.Past = append(seat.Past, mapped.SourceSegment(i))
+				}
+			}
 		}
 		return seat, true, nil
 	}

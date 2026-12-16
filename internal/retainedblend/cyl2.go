@@ -449,8 +449,14 @@ func (w *work) cutWall(fp facetedrecord.Payload, f faceLoops, run edgeRun, c cyl
 	for _, id := range w.cuts {
 		out.cols = append(out.cols, id)
 	}
+	// Equal places are ordered by vertex id, not by the map they were read from. No public case with equal places is
+	// known.
 	sort.Slice(out.cols, func(a, b int) bool {
-		return w.verts[out.cols[a]].Sub(k0).Dot(axis) < w.verts[out.cols[b]].Sub(k0).Dot(axis)
+		sa, sb := w.verts[out.cols[a]].Sub(k0).Dot(axis), w.verts[out.cols[b]].Sub(k0).Dot(axis)
+		if sa != sb {
+			return sa < sb
+		}
+		return out.cols[a] < out.cols[b]
 	})
 	if len(out.cols) < 2 || out.cols[0] != pEnd[0] || out.cols[len(out.cols)-1] != pEnd[1] {
 		return wallCut{}, fmt.Errorf("%w: the wall's cut does not run from one end to the other", decaderr.ErrUnsupported)

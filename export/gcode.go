@@ -127,13 +127,16 @@ func GCodePerimeters(ctx context.Context, w io.Writer, body *decad.Body, tol uni
 	if err != nil {
 		return err
 	}
-	layers := int(math.Floor((box.Max.Z - box.Min.Z) / layer))
-	if layers < 1 {
+	// The count stays a float until it is within the limit: an int cannot hold the quotient of a very thin layer, and
+	// what the conversion then gives differs from one machine to another.
+	count := math.Floor((box.Max.Z - box.Min.Z) / layer)
+	if count < 1 {
 		return fmt.Errorf("export: G-code: %w: the body is lower than one layer", decad.ErrDegenerate)
 	}
-	if layers > maxGCodeLayers {
-		return fmt.Errorf("export: G-code: %w: %d layers is more than %d", decad.ErrDegenerate, layers, maxGCodeLayers)
+	if count > maxGCodeLayers {
+		return fmt.Errorf("export: G-code: %w: %.0f layers is more than %d", decad.ErrDegenerate, count, maxGCodeLayers)
 	}
+	layers := int(count)
 	var spacing float64
 	if spec.InfillSpacing != (units.Value{}) {
 		if spacing, err = positive(spec.InfillSpacing, units.Length, units.Millimeter, "the infill spacing"); err != nil {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/cellkey"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -59,6 +60,12 @@ type clusters struct {
 func cluster(ctx context.Context, vertices []r3.Vec, cellSize float64) (clusters, error) {
 	cellOf := make([]int, len(vertices))
 	ids := map[cell]int{}
+	// Where some coordinate over the cell does not fit an int64, every vertex
+	// takes the wider key instead.
+	var wide map[cellkey.Key]int
+	if !cellkey.Fits(vertices, cellSize) {
+		wide = map[cellkey.Key]int{}
+	}
 	var sums []r3.Vec
 	var counts []int
 	for i, v := range vertices {
@@ -67,11 +74,21 @@ func cluster(ctx context.Context, vertices []r3.Vec, cellSize float64) (clusters
 				return clusters{}, err
 			}
 		}
-		c := cell{int64(math.Floor(v.X / cellSize)), int64(math.Floor(v.Y / cellSize)), int64(math.Floor(v.Z / cellSize))}
-		id, ok := ids[c]
+		var id int
+		var ok bool
+		if wide == nil {
+			c := cell{int64(math.Floor(v.X / cellSize)), int64(math.Floor(v.Y / cellSize)), int64(math.Floor(v.Z / cellSize))}
+			if id, ok = ids[c]; !ok {
+				ids[c] = len(sums)
+			}
+		} else {
+			k := cellkey.Of(v, cellSize)
+			if id, ok = wide[k]; !ok {
+				wide[k] = len(sums)
+			}
+		}
 		if !ok {
 			id = len(sums)
-			ids[c] = id
 			sums = append(sums, r3.Vec{})
 			counts = append(counts, 0)
 		}

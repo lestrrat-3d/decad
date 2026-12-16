@@ -109,18 +109,27 @@ func closed(ctx context.Context, env topo.Env, g trimgraph.Graph, fp facetedreco
 			}
 		}
 	}
+	held := make([]r3.Vec, len(meets))
+	bounds := make([]float64, len(meets))
+	for vi, pt := range meets {
+		held[vi], bounds[vi] = pt.Held()
+	}
+	recorded, err := truePlanesOf(g, outer)
+	if err != nil {
+		return nil, err
+	}
+	if recorded.anyRounded {
+		if bounds, err = recorded.check(ctx, g, meets, held, bounds, t); err != nil {
+			return nil, err
+		}
+	}
 	// Step 6 and 7.
-	s := trimrebuild.Splice{Keep: make([]int, len(fp.Tris))}
+	s := trimrebuild.Splice{Keep: make([]int, len(fp.Tris)), Verts: held, Bounds: bounds}
 	for k := range s.Keep {
 		s.Keep[k] = k
 	}
-	for _, pt := range meets {
-		held, bound := pt.Held()
-		s.Verts = append(s.Verts, held)
-		s.Bounds = append(s.Bounds, bound)
-	}
 	for i, f := range g.Faces {
-		nf, err := cavityFace(ctx, env, g, fp, i, f, outer[i], inner[i], s, t)
+		nf, err := cavityFace(ctx, env, g, fp, i, f, outer[i], inner[i], recorded.rounded(i), s, t)
 		if err != nil {
 			return nil, err
 		}
@@ -139,9 +148,9 @@ func startOf(g trimgraph.Graph, u trimgraph.Use) int {
 }
 
 // cavityFace builds cavity face i: the outer loop's vertex cycle over the meets, reversed, meshed on the offset
-// plane.
+// plane. wall is the plane face i really has, nil where its tag holds that plane exactly.
 func cavityFace(ctx context.Context, env topo.Env, g trimgraph.Graph, fp facetedrecord.Payload, i int,
-	f trimgraph.Face, p, q anasurf.Plane, s trimrebuild.Splice, t *big.Rat) (trimrebuild.NewFace, error) {
+	f trimgraph.Face, p, q anasurf.Plane, wall *anasurf.Enclosed, s trimrebuild.Splice, t *big.Rat) (trimrebuild.NewFace, error) {
 	walk := f.Loops[0]
 	cycle := make([]int, len(walk))
 	for k, u := range walk {
@@ -178,7 +187,7 @@ func cavityFace(ctx context.Context, env topo.Env, g trimgraph.Graph, fp faceted
 			tris[k][c] = len(fp.Verts) + cycle[li]
 		}
 	}
-	group, err := cavityGroup(env, i, f, p, q, t)
+	group, err := cavityGroup(env, i, f, p, q, wall, t)
 	if err != nil {
 		return trimrebuild.NewFace{}, err
 	}
@@ -232,7 +241,7 @@ func checkOrientation(face int, n [3]*big.Rat, loop facemesh.Loop) error {
 }
 
 // cavityGroup is step 7: the group of cavity face i on the offset plane, stating its departure from the true plane.
-func cavityGroup(env topo.Env, i int, f trimgraph.Face, p, q anasurf.Plane, t *big.Rat) (facetedrecord.Group, error) {
+func cavityGroup(env topo.Env, i int, f trimgraph.Face, p, q anasurf.Plane, wall *anasurf.Enclosed, t *big.Rat) (facetedrecord.Group, error) {
 	tag, ok := f.PlaneTag()
 	if !ok {
 		return facetedrecord.Group{}, refuse("face %d is not a plane (trim TG3)", i)
@@ -265,13 +274,24 @@ func cavityGroup(env topo.Env, i int, f trimgraph.Face, p, q anasurf.Plane, t *b
 		return facetedrecord.Group{}, refuse("the offset frame of face %d is degenerate (trim TG3): %w", i, err)
 	}
 	departure, err := departureOf(p, q, tag, frame, newOrigin, norm.Lo)
+	if err == nil && wall != nil {
+		var off float64
+		off, err = roundedDeparture(*wall, frame, f.Reversed, newOrigin, t)
+		departure = max(departure, off)
+	}
 	if err != nil {
 		return facetedrecord.Group{}, refuse("the offset plane of face %d has no departure bound (trim TG3): %w", i, err)
+	}
+	plane := surfacegeom.Plane{Frame: frame}
+	var truth *topo.TruePlane
+	if wall == nil && departure == 0 {
+		truth = topo.ExactTruePlane(plane)
 	}
 	return facetedrecord.Group{
 		Origins:     []provenance.Ref{{Producer: env.Ref, Role: fmt.Sprintf("cavity(%d)", i)}},
 		Source:      facetedrecord.FaceSource(env.Ref, 0, i, f.Node),
-		Surface:     surfacegeom.Plane{Frame: frame},
+		Surface:     plane,
+		TruePlane:   truth,
 		Retained:    true,
 		Reversed:    !f.Reversed,
 		Planar:      true,

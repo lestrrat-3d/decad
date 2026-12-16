@@ -199,6 +199,9 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		// the true plane.
 		if delta != r3.Identity() {
 			next.Groups[i].PlacedPlane = nil
+			if exact == nil {
+				next.Groups[i].TruePlane = next.Groups[i].TruePlane.Untagged()
+			}
 		}
 		// A placement moves the true patch by the exact map while the record states the unplaced circle and
 		// plane (agent-docs/faceted-source-retention-design.md §3.6): it carries nothing.
@@ -268,6 +271,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 					next.Groups[i].NormalBound = min(2, proofbound.AbsSumUpper(fp.Groups[i].NormalBound, replayDeparture))
 				} else if next.Groups[i].Retained {
 					next.Groups[i].PlacedPlane = placedPlane(fp.Groups[i], moved, delta)
+					next.Groups[i].TruePlane = PlacedTruePlane(fp.Groups[i], moved, delta)
 					add, stated := PlacedTagDeparture(tag, moved, delta, fp.Verts, reach)
 					if stated {
 						next.Groups[i].NormalBound = min(2, proofbound.AbsSumUpper(fp.Groups[i].NormalBound, add))

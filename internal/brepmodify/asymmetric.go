@@ -2,6 +2,8 @@ package brepmodify
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -86,8 +88,8 @@ func (a *Asymmetric) CapSetbacks(caps PrismCaps, edges []*topo.Edge, startLoops,
 		seen[c], capRef[c] = true, ref
 	}
 	if seen[0] && seen[1] && capRef[0] != capRef[1] {
-		for li, on := range startLoops {
-			if on && endLoops[li] {
+		for _, li := range slices.Sorted(maps.Keys(startLoops)) {
+			if startLoops[li] && endLoops[li] {
 				return capblend.Setback{}, capblend.Setback{}, fmt.Errorf(`%w: the asymmetric chamfer's reference names the cap face on one cap of loop %d and its side walls on the other; one loop takes one assignment (modify-reach SX4)`, decaderr.ErrUnsupported, li)
 			}
 		}

@@ -9,6 +9,7 @@ import (
 	"context"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/cellkey"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -101,8 +102,11 @@ func Repair(ctx context.Context, vertices []r3.Vec, triangles [][3]int, opts Opt
 // to itself, and returns the map and how many vertices were merged away. A kept
 // vertex is one that was not merged into another.
 func weld(verts []r3.Vec, distance float64) ([]int, int) {
-	remap := make([]int, len(verts))
 	cell := math.Max(distance, 1e-12)
+	if !cellkey.Fits(verts, cell) {
+		return weldWide(verts, distance, cell)
+	}
+	remap := make([]int, len(verts))
 	type key [3]int64
 	at := func(v r3.Vec) key {
 		return key{int64(math.Floor(v.X / cell)), int64(math.Floor(v.Y / cell)), int64(math.Floor(v.Z / cell))}
@@ -126,6 +130,41 @@ func weld(verts []r3.Vec, distance float64) ([]int, int) {
 							break
 						}
 					}
+				}
+			}
+		}
+		if rep >= 0 {
+			remap[i] = rep
+			merged++
+			continue
+		}
+		remap[i] = i
+		grid[k] = append(grid[k], i)
+	}
+	return remap, merged
+}
+
+// weldWide is weld for a mesh with a coordinate too far out for an int64 cell
+// index.
+func weldWide(verts []r3.Vec, distance, cell float64) ([]int, int) {
+	remap := make([]int, len(verts))
+	grid := map[cellkey.Key][]int{}
+	merged := 0
+	for i, v := range verts {
+		k := cellkey.Of(v, cell)
+		rep := -1
+		for n := range 27 {
+			near, ok := k.Neighbor([3]int64{int64(n/9 - 1), int64(n/3%3 - 1), int64(n%3 - 1)})
+			if !ok {
+				continue
+			}
+			for _, j := range grid[near] {
+				if rep >= 0 && j >= rep {
+					break
+				}
+				if verts[j].Sub(v).Len() <= distance {
+					rep = j
+					break
 				}
 			}
 		}

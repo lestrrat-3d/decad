@@ -477,7 +477,7 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 			eval.Payload.Groups[i].PlaneRim = nil
 		}
 	}
-	chargeSeat(&eval, seat)
+	chargeSeat(&eval, seat, a, b)
 	if op == meshbool.OpUnion && seat.Overhang == 0 {
 		eval.Payload.ObliqueBoss = obliqueboss.Recognize(a, b)
 		eval.Payload.PrismUnionFillet = facetedrecord.RecognizePrismUnionFillet(a, b)
