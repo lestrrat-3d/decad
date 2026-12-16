@@ -568,6 +568,7 @@
 2	0.00	TestReadSTEPReadsAWallBetweenTwoCircularLoops
 2	0.01	TestReadSTEPReadsAnInsideOutSphericalCap
 2	0.00	TestRecordChainGates
+2	0.00	TestDerivedExplodeFarOutKeepsOrder
 2	0.00	TestReduceMeshRefusals
 2	0.00	TestReduceMeshTinyCellKeepsTheMesh
 2	0.00	TestReduceMeshWithinRefusesBelowRounding

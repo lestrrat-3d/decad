@@ -8,8 +8,12 @@ import "math"
 // cell any triangle touches are stored, densely: a query clamps to them, so
 // the cells outside the mesh's shadow cost nothing.
 type grid struct {
-	cell   float64
-	x0, y0 int32 // the cell numbers of the first stored column and row
+	cell float64
+	// x0, y0 are the cell numbers of the first stored column and row, floors kept as floats so
+	// that a mesh may lie at any finite distance. Only differences from them are converted to
+	// int, and those are exact: either both numbers are small, or they are within a factor of
+	// two of each other. So x0 + (nx-1) is the highest stored column even past 2^53.
+	x0, y0 float64
 	nx, ny int
 	// start[k]..start[k+1] is the run of items of stored cell k = (x-x0)*ny + (y-y0).
 	start []int32
@@ -42,7 +46,7 @@ func newGrid(tris []tri, minU, maxU, minV, maxV float64) grid {
 		fx0, fx1 := math.Floor(loX/g.cell), math.Floor(hiX/g.cell)
 		fy0, fy1 := math.Floor(loY/g.cell), math.Floor(hiY/g.cell)
 		if (fx1-fx0+1)*(fy1-fy0+1) <= limit {
-			g.x0, g.y0 = int32(fx0), int32(fy0)
+			g.x0, g.y0 = fx0, fy0
 			g.nx, g.ny = int(fx1-fx0)+1, int(fy1-fy0)+1
 			break
 		}
@@ -86,13 +90,13 @@ func (g *grid) cells(lx, hx, ly, hy float64) (int, int, int, int, bool) {
 	return x0, x1, y0, y1, okX && okY
 }
 
-func (g *grid) axis(lo, hi float64, first int32, n int) (int, int, bool) {
+func (g *grid) axis(lo, hi, first float64, n int) (int, int, bool) {
 	a, b := math.Floor(lo/g.cell), math.Floor(hi/g.cell)
-	f, l := float64(first), float64(first)+float64(n-1)
-	if !(b >= f) || !(a <= l) {
+	l := first + float64(n-1)
+	if !(b >= first) || !(a <= l) {
 		return 0, 0, false
 	}
-	return int(math.Max(a, f) - f), int(math.Min(b, l) - f), true
+	return int(math.Max(a, first) - first), int(math.Min(b, l) - first), true
 }
 
 // at returns the triangles bucketed in stored cell (x, y), ascending.

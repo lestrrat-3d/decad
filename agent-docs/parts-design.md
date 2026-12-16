@@ -828,7 +828,8 @@ untested pair and reuse one set of clipping buffers for every pair they test; th
 `Directions` lists candidate directions: given axes in both senses, then the six world axes.
 
 A projection indexes its triangles in a grid of square cells, about two cells across per triangle on average, stored
-densely between the lowest and highest cell any triangle touches. The cell grows only when a long thin shadow would need
+densely between the lowest and highest cell any triangle touches. The first of those cell numbers is held as a float, so
+the grid works at any finite distance from the projection origin. The cell grows only when a long thin shadow would need
 more than 16 cells per triangle. For each mover triangle, the pair test:
 
 - skips the triangle when no triangle of the other mesh reaches above its lowest corner by more than the epsilon;
