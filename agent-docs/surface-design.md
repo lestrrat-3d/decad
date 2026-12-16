@@ -1780,6 +1780,29 @@ statement of "sound but not tight" would need a new `Box` field. This is the one
 does not imply tight, and it is a limit of `Box`'s own shape, not of this
 evaluator.
 
+### 6.6 Faces whose denoted surface may differ
+
+A wall triangle of a curved `Loft` or of a twisted `Sweep`, and each cap of a `Loft` with such a wall, denotes a
+surface that may differ from the polygon it holds, whatever departure is stored. The build that makes the face marks
+it, and every face copy keeps the mark. Only that build bounds the difference, so welding never closes a set
+holding a marked face.
+
+**The full set.** `Stitch` returns the source `Loft` built again at its own placement, as `Copy` builds it, when:
+
+- every operand is `Unstitch`'s own unmoved copy of one face of that body, or a `Copy` of one;
+- every face of the body is named exactly once;
+- the weld plan merges no corner, its vertex classes are the source's vertices one to one, and its welded edge groups
+  are the two copies of each edge the source shares between two faces.
+
+The result's faces take the operand faces' provenance. Its producer is the `Stitch`, so a route that needs the
+`Loft`'s own producer declines it. `Stitch` publishes no face successor map.
+
+**Every other closed set** holding a marked face is `ErrUnsupported`. The refusal follows the orientation, closure
+and vertex-link checks, so their errors keep their place. A moved piece keeps a rounding bound on its corners and
+welds nothing, so moved pieces stay an open sheet.
+
+Neither Boolean gate reads a marked face as an exact polygon.
+
 ## 7. Table R — refusals and their sentinels
 
 Every refusal is at the call, before any commit; the document and every

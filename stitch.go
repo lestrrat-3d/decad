@@ -49,6 +49,12 @@ import (
 // both ways, where a joined corner turned a thin face round (R48). A failed
 // call leaves the document and every operand unchanged. The bodies are copied at
 // the call, and a nil ctx given to Do is [ErrDegenerate].
+//
+// A wall or cap of a curved [Loft], or a wall of a twisted [Sweep], stands for a
+// surface its flat polygon does not state. A Stitch holding every face of one
+// Loft, each an unmoved [Unstitch] piece or a [Copy] of one, returns that Loft
+// built again, with its own readings. Any other set holding such a face that
+// would close is [ErrUnsupported] (agent-docs/surface-design.md §6.6).
 func Stitch(bodies ...*Body) *StitchCommand {
 	return &StitchCommand{bodies: slices.Clone(bodies)}
 }
@@ -117,7 +123,20 @@ func stitch(ctx context.Context, bodies []*Body) (*Body, error) {
 	plan := stitchrecord.BuildTolerantPlan(srcFaces, gaptol.Reach(ctx))
 
 	ref := d.producerAt(ctx)
-	body, err := bodyResult(stitchrecord.Build(ctx, envOf(documentNode(d), ref), srcFaces, plan, r3.Identity()))
+	env := envOf(documentNode(d), ref)
+	var full stitchrecord.FullSet
+	isFull := false
+	if stitchrecord.AnyDenotationMayDiffer(srcFaces) {
+		if full, isFull, err = stitchrecord.FindFullSet(ctx, srcFaces, plan); err != nil {
+			return nil, err
+		}
+	}
+	var body *Body
+	if isFull {
+		body, err = bodyResult(full.Rebuild(ctx, env, srcFaces))
+	} else {
+		body, err = bodyResult(stitchrecord.Build(ctx, env, srcFaces, plan, r3.Identity()))
+	}
 	if err != nil {
 		return nil, err
 	}
