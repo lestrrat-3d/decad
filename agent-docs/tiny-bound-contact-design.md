@@ -258,7 +258,7 @@ such read on the live path falls in one class:
 | Class | Use | Required change |
 |---|---|---|
 | E | an exact coordinate (`proof.XptOf`, `proof.OrientSign` or `proof.DyVec` over floats) | read `Xverts` (or the `Xpt` form of the predicate) when any involved vertex is snapped |
-| F | a reject-only float filter (`TriTriMissesFilter`, `TriTriDistanceExceeds`, `SegFilter`, box tests) | abstain (take the exact path) when any involved vertex is snapped |
+| F | a float filter (`TriTriMissesFilter`, `TriTriDistanceExceeds`, `SegFilter`, `CoplanarFloatOverlaps`, box tests) | abstain (take the exact path) when any involved vertex is snapped |
 | A | an approximation with a stated error (reach, diagnostics, boxes) | recompute from `Xverts` when any involved vertex is snapped |
 
 Audit scope: every hit of
