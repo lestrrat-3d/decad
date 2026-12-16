@@ -349,7 +349,10 @@ func buildWithPlanar(
 	// Chain the boundary edges: a vertex continues a chain when exactly two
 	// boundary edges meet there with the same face pair and hinge sign.
 	var incidentFixed [][][2]int
-	var incidentNumber [][]int32 // the numbers beside incidentFixed's edges
+	// The edge of number n is boundaryEdges[n-1], so on the numbered way a
+	// vertex's list holds numbers only: vertex v's are
+	// incidentNumber[incidentStart[v]:incidentStart[v+1]].
+	var incidentStart, incidentNumber []int32
 	if budget.Replay {
 		count := len(verts)
 		edges := len(boundaryEdges)
@@ -390,6 +393,32 @@ func buildWithPlanar(
 			incidentFixed[e[0]] = append(incidentFixed[e[0]], e)
 			incidentFixed[e[1]] = append(incidentFixed[e[1]], e)
 		}
+	} else if numbered {
+		// counts is cut to the vertices, so that a corner outside them fails
+		// in this loop. Summed, start[v] is where v's numbers end. Filling
+		// from the last edge back leaves it where they begin, with each
+		// vertex's numbers in boundaryEdges order. Each edge takes two of the
+		// sides, so no sum passes 3*len(tris).
+		start := make([]int32, len(verts)+1)
+		counts := start[:len(verts)]
+		for _, e := range boundaryEdges {
+			if err := budget.Step(); err != nil {
+				return err
+			}
+			counts[e[0]]++
+			counts[e[1]]++
+		}
+		for v := 1; v < len(start); v++ {
+			start[v] += start[v-1]
+		}
+		flat := make([]int32, 2*len(boundaryEdges))
+		for n := len(boundaryEdges) - 1; n >= 0; n-- {
+			for _, v := range boundaryEdges[n] {
+				start[v]--
+				flat[start[v]] = int32(n + 1)
+			}
+		}
+		incidentStart, incidentNumber = start, flat
 	} else {
 		// Every boundary edge's endpoints index verts: the hinge pass above
 		// read verts at all three corners of the facet owning each one, so a
@@ -415,30 +444,20 @@ func buildWithPlanar(
 			incidentFixed[e[0]] = append(incidentFixed[e[0]], e)
 			incidentFixed[e[1]] = append(incidentFixed[e[1]], e)
 		}
+	}
+	incidentCount := func(v int) int {
 		if numbered {
-			incidentNumber = make([][]int32, len(verts))
-			flatNumber := make([]int32, 2*len(boundaryEdges))
-			at := 0
-			for v, n := range counts {
-				incidentNumber[v] = flatNumber[at : at : at+n]
-				at += n
-			}
-			for n, e := range boundaryEdges {
-				id := int32(n + 1)
-				incidentNumber[e[0]] = append(incidentNumber[e[0]], id)
-				incidentNumber[e[1]] = append(incidentNumber[e[1]], id)
-			}
+			return int(incidentStart[v+1] - incidentStart[v])
 		}
+		return len(incidentFixed[v])
 	}
-	// incidentNumbers is nil on the keyed way, as numberAt expects.
-	incidentNumbers := func(v int) []int32 {
-		if !numbered {
-			return nil
+	// incidentAt returns v's i-th edge and, on the numbered way, its number.
+	incidentAt := func(v, i int) ([2]int, int32) {
+		if numbered {
+			n := incidentNumber[int(incidentStart[v])+i]
+			return boundaryEdges[n-1], n
 		}
-		return incidentNumber[v]
-	}
-	incidentOf := func(v int) [][2]int {
-		return incidentFixed[v]
+		return incidentFixed[v][i], 0
 	}
 	samePair := func(a, b hingeInfo) bool {
 		return a.sign == b.sign &&
@@ -447,18 +466,18 @@ func buildWithPlanar(
 	// A chain breaks at any vertex that does not join exactly two boundary
 	// edges of the same face pair and hinge sign.
 	breakAt := func(v int) (bool, error) {
-		list := incidentOf(v)
-		if len(list) != 2 {
+		if incidentCount(v) != 2 {
 			return true, nil
 		}
-		ka := [2]int{min(list[0][0], list[0][1]), max(list[0][0], list[0][1])}
-		kb := [2]int{min(list[1][0], list[1][1]), max(list[1][0], list[1][1])}
-		nums := incidentNumbers(v)
-		a, err := getHinge(ka, numberAt(nums, 0))
+		ea, na := incidentAt(v, 0)
+		eb, nb := incidentAt(v, 1)
+		ka := [2]int{min(ea[0], ea[1]), max(ea[0], ea[1])}
+		kb := [2]int{min(eb[0], eb[1]), max(eb[0], eb[1])}
+		a, err := getHinge(ka, na)
 		if err != nil {
 			return false, err
 		}
-		b, err := getHinge(kb, numberAt(nums, 1))
+		b, err := getHinge(kb, nb)
 		if err != nil {
 			return false, err
 		}
@@ -525,9 +544,9 @@ func buildWithPlanar(
 	}
 	var chains []chainRec
 	otherAt := func(v int, notKey [2]int) ([2]int, int32) {
-		for i, e := range incidentOf(v) {
-			if ukey(e) != notKey {
-				return e, numberAt(incidentNumbers(v), i)
+		for i := range incidentCount(v) {
+			if e, n := incidentAt(v, i); ukey(e) != notKey {
+				return e, n
 			}
 		}
 		return notKey, 0
