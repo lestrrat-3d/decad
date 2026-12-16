@@ -160,11 +160,7 @@ func CapExtension(ctx context.Context, held HeldMesh, capFace int, plane Tangent
 	if ringEdges < 3 {
 		return refuse("has no closed boundary")
 	}
-	var start int
-	for a := range next {
-		start = a
-		break
-	}
+	start := slices.Min(slices.Collect(maps.Keys(next)))
 	ring := make([]int, 0, ringEdges)
 	for a, steps := start, 0; ; steps++ {
 		if steps > ringEdges {
