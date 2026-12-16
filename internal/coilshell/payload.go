@@ -3,6 +3,7 @@ package coilshell
 import (
 	"context"
 
+	"github.com/lestrrat-3d/decad/internal/coil"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -70,11 +71,21 @@ func (cp Payload) ProvesSimple(context.Context) bool { return true }
 
 // Record supplies the resolved axis and recorded sweep to the shell builder.
 func (cp Payload) Record() (Record, error) {
+	return Read(cp.input())
+}
+
+// Loops reads the recorded profile's station chain, which Record and BuildBody
+// read too. A caller that checks its size first hands it on to BuildBodyLoops.
+func (cp Payload) Loops() (coil.Profile, error) {
+	return cp.input().loops()
+}
+
+func (cp Payload) input() Input {
 	stationsPerTurn := cp.StationsPerTurn
 	if stationsPerTurn == 0 {
 		stationsPerTurn = StationsPerTurn
 	}
-	return Read(Input{
+	return Input{
 		Profile: cp.Profile, Frame: cp.Frame, Transform: cp.Xform,
 		Axis: AxisInput{
 			AU: cp.Line.AU, AV: cp.Line.AV, AUBound: cp.Line.AUBound, AVBound: cp.Line.AVBound,
@@ -84,7 +95,7 @@ func (cp Payload) Record() (Record, error) {
 		Pitch: cp.Pitch, Turns: cp.Turns, LeftHand: cp.LeftHand,
 		StationsPerTurn: stationsPerTurn, MaxStations: MaxStations,
 		ArcChordsPerTurn: ArcChordsPerTurn, WholeLines: cp.WholeLines,
-	})
+	}
 }
 
 // Placed re-runs §5 from the record under the composed motion (§5.6, Table CD

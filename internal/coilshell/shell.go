@@ -225,10 +225,20 @@ func Loops(profile momentinput.Profile, axis AxisInput, pitch, turns float64, st
 
 // Read resolves the recorded coil into exact section and placement inputs.
 func Read(in Input) (Record, error) {
-	prof, err := Loops(in.Profile, in.Axis, in.Pitch, in.Turns, in.StationsPerTurn, in.ArcChordsPerTurn, in.WholeLines)
+	prof, err := in.loops()
 	if err != nil {
 		return Record{}, err
 	}
+	return readLoops(in, prof)
+}
+
+// loops reads the station chain of in's profile.
+func (in Input) loops() (coil.Profile, error) {
+	return Loops(in.Profile, in.Axis, in.Pitch, in.Turns, in.StationsPerTurn, in.ArcChordsPerTurn, in.WholeLines)
+}
+
+// readLoops is Read over the station chain prof that in.loops returned.
+func readLoops(in Input, prof coil.Profile) (Record, error) {
 	pts, loopIdx := prof.Pts, prof.LoopIdx
 	axis, err := axisOf(in.Axis)
 	if err != nil {
@@ -276,15 +286,13 @@ func Read(in Input) (Record, error) {
 // Shell is §5's held shell: the vertex table, each vertex's β and the
 // largest station rounding, the oriented triangle set and the bookkeeping
 // Table CB's topology reads. Vertex v of station j is index j·stride + v.
-// Wall triangles come first, two per cell in (station, loop, segment) order;
-// wallOf[k] is the profile vertex starting wall triangle k's segment.
+// Wall triangles come first, two per cell in (station, loop, segment) order.
 type Shell struct {
 	Verts         []r3.Vec
 	VertexBound   []float64
 	MaxRound      float64
 	Delta         float64
 	Tris          [][3]int
-	WallOf        []int
 	Walls         int
 	CapStartCount int
 	Reversed      bool
@@ -293,6 +301,26 @@ type Shell struct {
 
 // At returns vertex v at station j in the held vertex table.
 func (s Shell) At(j int64, v int) int { return int(j)*s.Stride + v }
+
+// maxSizedTriangles is the largest triangle list Build sizes ahead: Table CS
+// row CS8's facet ceiling, which every coil of the public calls has passed.
+const maxSizedTriangles = 1 << 20
+
+// triangleList returns an empty list with room for the walls of n stations and
+// for both caps over stride points in loops loops. A cap over p points with h
+// holes takes at most p + 2h - 2 triangles. It returns nil, which grows as it
+// is filled, when a count is not positive or the list would pass
+// maxSizedTriangles.
+func triangleList(n int64, stride, loops int) [][3]int {
+	if n <= 0 || stride <= 0 || loops <= 0 || stride > maxSizedTriangles || loops > maxSizedTriangles {
+		return nil
+	}
+	caps := 2 * max(stride+2*(loops-1)-2, 0)
+	if n > int64((maxSizedTriangles-caps)/(2*stride)) {
+		return nil
+	}
+	return make([][3]int, 0, 2*int(n)*stride+caps)
+}
 
 // Build is §5.2–§5.5: stations, held vertices, triangles, the one
 // orientation decision, β and δ, and the crossing audit.
@@ -402,6 +430,7 @@ func Build(ctx context.Context, rec Record) (Shell, error) {
 	// Walls, ring by ring, in the prism's lateral order; then the caps from
 	// one triangulation of the recorded region, capStart reversed and capEnd
 	// retained (agent-docs/loft-design.md §5's cap seeding).
+	sh.Tris = triangleList(n, stride, len(rec.LoopIdx))
 	for j := range n {
 		for _, idx := range rec.LoopIdx {
 			m := len(idx)
@@ -410,7 +439,6 @@ func Build(ctx context.Context, rec Record) (Shell, error) {
 				b0, b1 := sh.At(j, v), sh.At(j, w)
 				t0, t1 := sh.At(j+1, v), sh.At(j+1, w)
 				sh.Tris = append(sh.Tris, [3]int{b0, b1, t1}, [3]int{b0, t1, t0})
-				sh.WallOf = append(sh.WallOf, v, v)
 			}
 		}
 	}

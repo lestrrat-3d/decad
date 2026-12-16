@@ -1494,6 +1494,19 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   error only when its inherited boundary certificate proves that its true patch
   equals the held polygons (`agent-docs/tessellation-design.md` §2/§7, payload
   verification §5).
+- **A depth proven once is not scanned for again.** One run of the tangency gate
+  asks `depthBeyond` about the same facet sample point many times: a corner
+  comes back with every near facet around it, a midpoint with both facets of
+  its edge, and each face pair and slack asks again. `meshbool.provenDepths`
+  (`internal/meshbool/depth_proven.go`) keeps the largest bound each point was
+  proven deeper than, named by its vertex, edge or facet. `depthBeyond`
+  answers `!(D <= b)`, where `D` is fixed by the exact point and the other
+  mesh, so an answer at one bound holds at every bound no larger. The bounds
+  are compared as the floats `depthBeyond` received, with no arithmetic on
+  them. Only "deeper" answers are kept: they leave the hint alone, and
+  `depthBeyond` makes no context poll or work charge. Exact parity still runs for
+  every such point. The record is local to one `refuseProximity` call, which
+  changes neither mesh, with one map for each direction of the pair.
 - **The witness depth scan passes over blocks that cannot settle a
   candidate.** `meshbool.depthBeyond` runs the block scan with a threshold
   prune (`internal/meshbool/depth_prune.go`, which derives each constant

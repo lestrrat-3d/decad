@@ -62,13 +62,27 @@ type Form struct {
 	BackSlope float64
 }
 
+type magnitude struct {
+	name  string
+	value float64
+}
+
+// requirePositive refuses the first of values that is not positive and finite.
+// With several bad values the error names the one listed first.
+func requirePositive(values ...magnitude) error {
+	for _, m := range values {
+		if !(m.value > 0) || math.IsInf(m.value, 0) {
+			return fmt.Errorf(`%w: the thread %s must be positive and finite`, decaderr.ErrDegenerate, m.name)
+		}
+	}
+	return nil
+}
+
 // ComputeForm is [Compute] for a groove of the given form. A zero form is the
 // ISO profile; any other must hold a positive finite slope, depth and flat.
 func ComputeForm(radius, pitch, length float64, external, partial bool, form Form) (Plan, error) {
-	for name, v := range map[string]float64{"radius": radius, "pitch": pitch, "length": length} {
-		if !(v > 0) || math.IsInf(v, 0) {
-			return Plan{}, fmt.Errorf(`%w: the thread %s must be positive and finite`, decaderr.ErrDegenerate, name)
-		}
+	if err := requirePositive(magnitude{"radius", radius}, magnitude{"pitch", pitch}, magnitude{"length", length}); err != nil {
+		return Plan{}, err
 	}
 	slope := flankSlope
 	backSlope := 0.0
@@ -77,10 +91,9 @@ func ComputeForm(radius, pitch, length float64, external, partial bool, form For
 		depth, flat = internalDepth*pitch, internalFlat*pitch
 	}
 	if form != (Form{}) {
-		for name, v := range map[string]float64{"flank slope": form.Slope, "depth": form.Depth, "root flat": form.Flat} {
-			if !(v > 0) || math.IsInf(v, 0) {
-				return Plan{}, fmt.Errorf(`%w: the thread %s must be positive and finite`, decaderr.ErrDegenerate, name)
-			}
+		err := requirePositive(magnitude{"flank slope", form.Slope}, magnitude{"depth", form.Depth}, magnitude{"root flat", form.Flat})
+		if err != nil {
+			return Plan{}, err
 		}
 		slope, depth, flat = form.Slope, form.Depth, form.Flat
 		if form.BackSlope != 0 {

@@ -522,6 +522,12 @@ func deepWitnessAt(ctx context.Context, p proof.Xpt, other *BoolMesh, b float64,
 	if !depthBeyond(p, other, b, hint) {
 		return false, nil
 	}
+	return strictlyInside(ctx, p, other)
+}
+
+// strictlyInside reports whether the exact ray parity places p strictly inside
+// other's solid.
+func strictlyInside(ctx context.Context, p proof.Xpt, other *BoolMesh) (bool, error) {
 	inside, onBoundary, err := MeshParityAllContext(ctx, p, other.Parity)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {

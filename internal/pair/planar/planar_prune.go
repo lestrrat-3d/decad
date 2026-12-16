@@ -98,6 +98,15 @@ func (p *planarPrep) floatBoxes() {
 	if p.vertBox != nil {
 		return
 	}
+	if p.shared != nil {
+		p.sharedFloatBoxes()
+		return
+	}
+	p.buildFloatBoxes()
+}
+
+// buildFloatBoxes computes floatBoxes' boxes into p.
+func (p *planarPrep) buildFloatBoxes() {
 	p.vertBox = make([]floatBox, len(p.s.Verts))
 	for v, point := range p.s.Verts {
 		p.vertBox[v] = pointFloatBox(point)
@@ -118,7 +127,11 @@ func (p *planarPrep) floatBoxes() {
 // floatBoxes must have run.
 func (p *planarPrep) boxTree() *boxTree {
 	if p.triTree == nil {
-		p.triTree = newBoxTree(p.triBox)
+		if p.shared != nil {
+			p.triTree = sharedTree(&p.shared.triTree, p.triBox)
+		} else {
+			p.triTree = newBoxTree(p.triBox)
+		}
 	}
 	return p.triTree
 }
@@ -127,7 +140,11 @@ func (p *planarPrep) boxTree() *boxTree {
 // floatBoxes must have run.
 func (p *planarPrep) edgeBoxTree() *boxTree {
 	if p.edgeTree == nil {
-		p.edgeTree = newBoxTree(p.edgeBox)
+		if p.shared != nil {
+			p.edgeTree = sharedTree(&p.shared.edgeTree, p.edgeBox)
+		} else {
+			p.edgeTree = newBoxTree(p.edgeBox)
+		}
 	}
 	return p.edgeTree
 }
@@ -324,26 +341,37 @@ func gapSquaredAbove(a, b floatBox) float64 {
 
 // sidePlanes returns the three side planes n×(w−u) of triangle t, one per
 // directed edge u->w in winding order, and their outward float boxes,
-// computing both on first use.
+// computing both on first use. Callers only read them: over a shared record
+// they are other callers' too.
 func (p *planarPrep) sidePlanes(t int) (*[3]proof.DyV3, *[3]floatBox) {
+	if p.shared != nil {
+		return p.sharedSidePlanes(t)
+	}
 	if p.sides == nil {
 		p.sides = make([][3]proof.DyV3, len(p.s.Tris))
 		p.sideBoxes = make([][3]floatBox, len(p.s.Tris))
 		p.sidesSet = make([]bool, len(p.s.Tris))
 	}
 	if !p.sidesSet[t] {
-		tri := p.s.Tris[t]
-		for i := range 3 {
-			u, w := p.s.Verts[tri[i]], p.s.Verts[tri[(i+1)%3]]
-			plane := proof.DvCross(p.normal[t], proof.DvSub(w, u))
-			p.sides[t][i] = plane
-			for axis := range 3 {
-				p.sideBoxes[t][i].lo[axis], p.sideBoxes[t][i].hi[axis] = proof.FloatBounds(plane[axis])
-			}
-		}
+		p.computeSidePlanes(t, &p.sides[t], &p.sideBoxes[t])
 		p.sidesSet[t] = true
 	}
 	return &p.sides[t], &p.sideBoxes[t]
+}
+
+// computeSidePlanes writes triangle t's side planes and their float boxes.
+func (p *planarPrep) computeSidePlanes(t int, planes *[3]proof.DyV3, boxes *[3]floatBox) {
+	tri := p.s.Tris[t]
+	for i := range 3 {
+		u, w := p.s.Verts[tri[i]], p.s.Verts[tri[(i+1)%3]]
+		plane := proof.DvCross(p.normal[t], proof.DvSub(w, u))
+		planes[i] = plane
+		for axis := range 3 {
+			// The local keeps the component alive across the call (golang/go#83201).
+			c := plane[axis]
+			boxes[i].lo[axis], boxes[i].hi[axis] = proof.FloatBounds(c)
+		}
+	}
 }
 
 // mulEnclosure encloses every product of a value in [a, b] and one in [c, d]:

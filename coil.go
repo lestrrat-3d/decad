@@ -169,19 +169,7 @@ func coilBody(ctx context.Context, d *Document, s *sketch.Sketch, p *sketch.Prof
 	}
 
 	// CS7 and CS8.
-	prof, err := coilshell.Loops(profile, coilshell.AxisInput{
-		AU: line.AU, AV: line.AV, AUBound: line.AUBound, AVBound: line.AVBound,
-		DU: line.DU, DV: line.DV, DUBound: line.DUBound, DVBound: line.DVBound,
-		Side: side,
-	}, pitchMM, turnCount, cfg.stationsPerTurn, coilshell.ArcChordsPerTurn, cfg.wholeLines)
-	if err != nil {
-		return nil, err
-	}
-	if err := coil.Preflight(turnCount, len(prof.Pts), len(prof.LoopIdx)-1, cfg.stationsPerTurn, coilshell.MaxStations, maxCoilFacets); err != nil {
-		return nil, err
-	}
-
-	body, err := bodyResult(coilshell.BuildBody(ctx, envOf(documentNode(d), d.producerAt(ctx)), coilPayload{
+	payload := coilPayload{
 		Profile:         profile,
 		Frame:           frame,
 		Line:            line,
@@ -192,7 +180,16 @@ func coilBody(ctx context.Context, d *Document, s *sketch.Sketch, p *sketch.Prof
 		StationsPerTurn: cfg.stationsPerTurn,
 		WholeLines:      cfg.wholeLines,
 		Xform:           r3.Identity(),
-	}))
+	}
+	prof, err := payload.Loops()
+	if err != nil {
+		return nil, err
+	}
+	if err := coil.Preflight(turnCount, len(prof.Pts), len(prof.LoopIdx)-1, cfg.stationsPerTurn, coilshell.MaxStations, maxCoilFacets); err != nil {
+		return nil, err
+	}
+
+	body, err := bodyResult(coilshell.BuildBodyLoops(ctx, envOf(documentNode(d), d.producerAt(ctx)), payload, prof))
 	if err != nil {
 		return nil, err
 	}

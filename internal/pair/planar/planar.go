@@ -347,6 +347,10 @@ type planarPrep struct {
 	// axisCasts are the axis-ray cast indexes (castIndexed), built on first
 	// use.
 	axisCasts [3]*axisCastIndex
+	// shared is the pose record's kept data when several callers reach the
+	// record, else nil. Float boxes, box trees and side planes then come from
+	// it.
+	shared *sharedPrep
 }
 
 type facetOffset struct {

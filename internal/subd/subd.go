@@ -37,9 +37,38 @@ type Cage struct {
 	Faces    [][]int
 }
 
+// firstCrowdedEdge names the first edge, in face order, that more than two faces
+// use. The cage holds one.
+func (c Cage) firstCrowdedEdge(uses map[edgeKey]int) error {
+	for _, f := range c.Faces {
+		for i, v := range f {
+			e := keyOf(v, f[(i+1)%len(f)])
+			if n := uses[e]; n > 2 {
+				return fmt.Errorf("%w: edge %d-%d is used by %d faces", ErrDegenerate, e[0], e[1], n)
+			}
+		}
+	}
+	return nil
+}
+
+// firstTwiceWalkedEdge names the first edge, in face order, that two faces walk
+// the same way. The cage holds one.
+func (c Cage) firstTwiceWalkedEdge(directed map[[2]int]int) error {
+	for _, f := range c.Faces {
+		for i, v := range f {
+			w := f[(i+1)%len(f)]
+			if directed[[2]int{v, w}] > 1 {
+				return fmt.Errorf("%w: two faces walk edge %d-%d the same way, so they disagree about which side is outside", ErrDegenerate, v, w)
+			}
+		}
+	}
+	return nil
+}
+
 // Check refuses a cage that is not a manifold: a face of fewer than three distinct vertices
 // or naming a missing vertex, an edge used by more than two faces, and an edge two faces walk
-// the same way (they disagree on which side is outside).
+// the same way (they disagree on which side is outside). A crowded edge is reported before a
+// twice-walked one, and of each kind the first in face order.
 func (c Cage) Check() error {
 	if len(c.Vertices) == 0 || len(c.Faces) == 0 {
 		return fmt.Errorf("%w: the cage has no faces", ErrDegenerate)
@@ -67,14 +96,14 @@ func (c Cage) Check() error {
 			uses[keyOf(v, w)]++
 		}
 	}
-	for e, n := range uses {
+	for _, n := range uses {
 		if n > 2 {
-			return fmt.Errorf("%w: edge %d-%d is used by %d faces", ErrDegenerate, e[0], e[1], n)
+			return c.firstCrowdedEdge(uses)
 		}
 	}
-	for d, n := range directed {
+	for _, n := range directed {
 		if n > 1 {
-			return fmt.Errorf("%w: two faces walk edge %d-%d the same way, so they disagree about which side is outside", ErrDegenerate, d[0], d[1])
+			return c.firstTwiceWalkedEdge(directed)
 		}
 	}
 	return nil
