@@ -164,7 +164,9 @@ func ReadOBJ(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*MeshB
 // Materials, colours, textures and other extensions are ignored.
 //
 // A transform must be rigid: a rotation, a translation or a reflection. A
-// transform that scales or shears is [ErrUnsupported].
+// transform that scales or shears is [ErrUnsupported]. One model part is read:
+// a component or build item that the read follows and whose production
+// extension path names another part of the package is [ErrUnsupported].
 //
 // ctx and r MUST NOT be nil, each otherwise ErrDegenerate. A package that is
 // not a well-formed 3MF model is [ErrMalformedMesh] and input past a limit,
