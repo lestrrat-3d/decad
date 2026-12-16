@@ -217,27 +217,36 @@ func MatchSlot(pins []Cylinder, walls []Plane, p Params) []SlotMatch {
 
 // opposedLimit is what a component of two wall normals' sum exceeds only when slotMatch's opposed test rejects the
 // pair, whichever pin of the call it is tried with: that test's limit at the largest pin and wall bounds, with a margin
-// for the sine's last bit, and a component is never longer than its vector. It is +Inf, which skips no pair, when a
-// wall normal has a NaN or infinite component or a bound is NaN: the test passes a NaN length however large the other
-// components are.
+// for the sine's last bit, and a component is never longer than its vector. The limit grows with the bounds only while
+// the sine's argument starts at 0 or above, so it is +Inf, which skips no pair, for a tolerance that is negative or NaN,
+// for a bound that is negative or not finite, and for a wall normal that is not finite: the test passes a NaN limit or
+// length however large the components are.
 func opposedLimit(pins []Cylinder, walls []Plane, p Params) float64 {
+	if math.IsNaN(p.AxisTol) || p.AxisTol < 0 {
+		return math.Inf(1)
+	}
 	var pin, wall float64
 	for _, a := range pins {
-		pin = max(pin, math.Abs(a.Bound))
+		if !usableBound(a.Bound) {
+			return math.Inf(1)
+		}
+		pin = max(pin, a.Bound)
 	}
 	for _, w := range walls {
+		if !usableBound(w.Bound) {
+			return math.Inf(1)
+		}
 		if !finite(w.Normal.X) || !finite(w.Normal.Y) || !finite(w.Normal.Z) {
 			return math.Inf(1)
 		}
-		wall = max(wall, math.Abs(w.Bound))
-	}
-	if math.IsNaN(pin + wall) {
-		return math.Inf(1)
+		wall = max(wall, w.Bound)
 	}
 	return 2 * p.sinTol(pin+wall+wall) * (1 + 1e-9)
 }
 
 func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+
+func usableBound(v float64) bool { return finite(v) && v >= 0 }
 
 func slotMatch(a Cylinder, w1, w2 Plane, p Params) (SlotMatch, bool) {
 	bound := a.Bound + w1.Bound + w2.Bound
