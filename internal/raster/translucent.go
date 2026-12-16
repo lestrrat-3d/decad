@@ -94,6 +94,8 @@ func RenderTranslucent(ctx context.Context, verts []r3.Vec, tris [][3]int, tints
 
 // blendTriangle mixes fill into every pixel whose centre lies in the triangle and that is nearer than the opaque
 // surface drawn there: alpha of the fill and the rest of what is already in the pixel.
+//
+//nolint:dupl // Kept apart from blendWide so that narrow triangles keep their short loop.
 func blendTriangle(img *image.RGBA, depths []float64, width int, a, b, c screenVertex, fill color.RGBA, alpha float64) {
 	area := (b.x-a.x)*(c.y-a.y) - (b.y-a.y)*(c.x-a.x)
 	if area == 0 {
@@ -118,9 +120,47 @@ func blendTriangle(img *image.RGBA, depths []float64, width int, a, b, c screenV
 		return dy < 0 || (dy == 0 && dx > 0)
 	}
 	ownA, ownB, ownC := owns(b, c), owns(c, a), owns(a, b)
+	if x0 <= x1 && x1-x0 >= minCutPixels-1 {
+		blendWide(img, depths, width, a, b, c, area, fill, alpha, ownA, ownB, ownC, x0, x1, y0, y1)
+		return
+	}
 	for y := y0; y <= y1; y++ {
 		py := float64(y) + 0.5
 		for x := x0; x <= x1; x++ {
+			px := float64(x) + 0.5
+			wa := ((b.x-px)*(c.y-py) - (b.y-py)*(c.x-px)) / area
+			wb := ((c.x-px)*(a.y-py) - (c.y-py)*(a.x-px)) / area
+			wc := 1 - wa - wb
+			if wa < 0 || wb < 0 || wc < 0 || (wa == 0 && !ownA) || (wb == 0 && !ownB) || (wc == 0 && !ownC) {
+				continue
+			}
+			depth := wa*a.depth + wb*b.depth + wc*c.depth
+			if depth >= depths[y*width+x] {
+				continue
+			}
+			under := img.RGBAAt(x, y)
+			img.SetRGBA(x, y, color.RGBA{R: mix(fill.R, under.R), G: mix(fill.G, under.G), B: mix(fill.B, under.B), A: 255})
+		}
+	}
+}
+
+// blendWide is the loop of blendTriangle over the box x0 to x1 and y0 to y1 of a triangle wide enough for a [rowCut],
+// as fillWide is that of fillTriangle. ownA, ownB and ownC say whether the edges opposite to a, b and c are its own.
+//
+//nolint:dupl // Kept apart from blendTriangle so that narrow triangles keep their short loop.
+func blendWide(img *image.RGBA, depths []float64, width int, a, b, c screenVertex, area float64, fill color.RGBA, alpha float64,
+	ownA, ownB, ownC bool, x0, x1, y0, y1 int) {
+	mix := func(over, under uint8) uint8 {
+		return uint8(math.Round(alpha*float64(over) + (1-alpha)*float64(under)))
+	}
+	cut := newRowCut(a, b, c, area, x0, x1, y0, y1)
+	for y := y0; y <= y1; y++ {
+		py := float64(y) + 0.5
+		first, last := x0, x1
+		if cut.usable {
+			first, last = cut.row(y)
+		}
+		for x := first; x <= last; x++ {
 			px := float64(x) + 0.5
 			wa := ((b.x-px)*(c.y-py) - (b.y-py)*(c.x-px)) / area
 			wb := ((c.x-px)*(a.y-py) - (c.y-py)*(a.x-px)) / area

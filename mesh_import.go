@@ -45,6 +45,9 @@ type identChordTolerance struct{}
 
 // WithMaxMeshTriangles sets the most triangles an import accepts. The default
 // is 5,000,000. A file with more is [ErrMeshTooLarge], and n MUST be positive.
+// [ReadThreeMF] also bounds the vertices its build places, by three times n plus
+// the vertices the file declares. Neither limit promises a peak memory that is
+// safe on a given machine.
 func WithMaxMeshTriangles(n int) MeshImportOption {
 	return meshImportOption{option.New(identMaxMeshTriangles{}, n)}
 }
@@ -164,9 +167,24 @@ func ReadOBJ(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*MeshB
 // Materials, colours, textures and other extensions are ignored.
 //
 // A transform must be rigid: a rotation, a translation or a reflection. A
-// transform that scales or shears is [ErrUnsupported]. One model part is read:
-// a component or build item that the read follows and whose production
-// extension path names another part of the package is [ErrUnsupported].
+// transform that scales or shears is [ErrUnsupported].
+//
+// A component or build item of the model part may name an object of another
+// model part of the package by a production extension path, as slicer project
+// files do. Such a part is read when the walk first follows a reference to it,
+// its build places nothing, and its objects have their own ids. A part in
+// another unit than the model part is [ErrUnsupported], and a path on a
+// component of such a part is [ErrMalformedMesh]. A package read this way is
+// reported as it is, like any other: the mesh need not be closed. The byte and
+// triangle limits are over all the parts read together, and more than 4096
+// other parts are [ErrMeshTooLarge].
+//
+// An object is placed once for every build item and component that leads to it,
+// and each placement places all its vertices, used by a triangle or not. A build
+// that places more than three times the triangle limit plus the vertices the
+// parts read declare is [ErrMeshTooLarge]. This bounds the work of a small file that
+// repeats a long vertex list; it is not a promise of a safe peak memory. The
+// context is checked after every 4096 vertices placed, over the whole build.
 //
 // ctx and r MUST NOT be nil, each otherwise ErrDegenerate. A package that is
 // not a well-formed 3MF model is [ErrMalformedMesh] and input past a limit,
@@ -198,8 +216,9 @@ func ReadThreeMF(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*M
 // entry in a loop, an entity placed by a transformation matrix, a scaled model space, and a file that holds
 // only surfaces and curves with no B-rep, are [ErrUnsupported]. A file that is not well-formed IGES, or whose
 // entities do not make the B-rep they name (a loop that does not close, a shell whose faces are not
-// two-sided), is [ErrMalformed], and input past a limit is [ErrMeshTooLarge]. The mesh is only the file's
-// own faces: nothing is repaired, so [SolidFromMesh] decides whether it is a solid.
+// two-sided), is [ErrMalformed], and input past a limit is [ErrMeshTooLarge]. The mesh is the file's own
+// faces: where its triangles do not close and some have no area, the triangles beside such a one are split
+// as [ReadSTEP] splits them, and nothing else is repaired, so [SolidFromMesh] decides whether it is a solid.
 //
 // ctx and r MUST NOT be nil, each otherwise ErrDegenerate. A canceled context returns its error.
 func ReadIGES(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*MeshBody, error) {
@@ -220,9 +239,12 @@ func ReadIGES(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	model, err := igesread.Parse(data)
-	if err != nil {
+	model, err := igesread.Parse(ctx, data)
+	switch {
+	case errors.Is(err, igesread.ErrMalformed):
 		return nil, fmt.Errorf("%w: %s", ErrMalformedMesh, err)
+	case err != nil:
+		return nil, err
 	}
 	mesh, err := igesbrep.Read(ctx, model, l.Triangles)
 	switch {
@@ -236,7 +258,7 @@ func ReadIGES(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return NewMeshBody(ctx, mesh.Vertices, mesh.Triangles)
+	return newReadMeshBody(ctx, mesh.Vertices, mesh.Triangles)
 }
 
 // ReadSTEP reads supported solids and shell-based surface models of a STEP file into a [MeshBody]
@@ -259,6 +281,13 @@ func ReadIGES(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 // not well-formed STEP, or whose entities do not make the B-rep they name, is
 // [ErrMalformedMesh], and input past a limit is [ErrMeshTooLarge].
 //
+// Where the triangles read do not close and some of them have no area, the
+// triangles beside such a one are split at its middle corner and the flat one
+// is dropped, as [WithMeshSplitFlat] does. The result is used only if no
+// triangle with area is dropped, the number of triangles is the same, it closes
+// and its signed volume is positive; otherwise the mesh is as read. Closed is a
+// statement about edges, so [SolidFromMesh] still decides whether it is a solid.
+//
 // ctx and r MUST NOT be nil, each otherwise ErrDegenerate. A canceled context
 // returns its error.
 func ReadSTEP(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*MeshBody, error) {
@@ -280,7 +309,7 @@ func ReadSTEP(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return NewMeshBody(ctx, mesh.Vertices, mesh.Triangles)
+	return newReadMeshBody(ctx, mesh.Vertices, mesh.Triangles)
 }
 
 // readSTEPModel reads and parses a STEP file under the byte limit, checking ctx

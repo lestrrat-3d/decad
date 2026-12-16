@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -23,6 +24,9 @@ var threeMFUnits = map[string]float64{
 
 // maxComponentDepth bounds how deep components may nest.
 const maxComponentDepth = 16
+
+// maxOpenedParts bounds how many parts besides the model part one read opens.
+const maxOpenedParts = 4096
 
 // threeMFObject is one <object> of the model: a mesh, or components that place
 // other objects.
@@ -62,10 +66,11 @@ type threeMFItem struct {
 // millimetres. Vertices with identical coordinates are welded, as [STL] does.
 //
 // A transform must be rigid: a rotation, a translation, or a reflection. One
-// that scales or shears is [decaderr.ErrUnsupported]. Only the model part is
-// read: a followed component or build item whose production path names another
-// part is [decaderr.ErrUnsupported]. Materials, colours, textures, slices, beam
-// lattices and other extensions are ignored. ctx and r MUST NOT be nil. A
+// that scales or shears is [decaderr.ErrUnsupported]. A component or build item
+// of the model part may name another model part of the package by a production
+// extension path; that part is opened when the walk first follows such a
+// reference. Materials, colours, textures, slices, beam lattices and other
+// extensions are ignored. ctx and r MUST NOT be nil. A
 // package that is not a well-formed 3MF model is [ErrMalformed] and one past a
 // limit is [ErrTooLarge].
 func ThreeMF(ctx context.Context, r io.Reader, l Limits) (Mesh, error) {
@@ -81,48 +86,110 @@ func ThreeMF(ctx context.Context, r io.Reader, l Limits) (Mesh, error) {
 	if err != nil {
 		return Mesh{}, err
 	}
-	scale, objects, items, err := parseModel(ctx, modelXML, l)
+	read := &parseState{}
+	scale, objects, items, err := parseModel(ctx, modelXML, l, read)
 	if err != nil {
 		return Mesh{}, err
 	}
 	if len(items) == 0 {
 		return Mesh{}, fmt.Errorf("3MF: %w: the build holds no item", ErrMalformed)
 	}
-	w := newWelder()
-	known := &emptyWalks{}
-	var triangles [][3]int
+	root := &part{name: model.name, objects: objects}
+	b := &threeMFBuild{
+		model: model, root: root, scale: scale, limits: l, read: read,
+		room: l.Bytes - int64(len(modelXML)), declared: declaredVertices(objects), w: newWelder(), pkg: len(data),
+	}
 	for _, item := range items {
 		if err := ctx.Err(); err != nil {
 			return Mesh{}, err
 		}
-		if err := emit(ctx, objects, model, known, item.object, item.part, item.transform, scale, 0, w, &triangles, l); err != nil {
+		if err := b.emit(ctx, root, item.object, item.part, item.transform, 0); err != nil {
 			return Mesh{}, err
 		}
 	}
-	if len(triangles) == 0 {
+	if len(b.triangles) == 0 {
 		return Mesh{}, fmt.Errorf("3MF: %w: the build holds no triangle", ErrMalformed)
 	}
-	return w.mesh(triangles), nil
+	return b.w.mesh(b.triangles), nil
+}
+
+// part is one model part of a package and the objects it defines. Ids are
+// unique within a part only.
+type part struct {
+	// name is the entry's name, without a leading slash.
+	name    string
+	objects map[string]*threeMFObject
+	// found holds what emptyWalkOf knows of the objects.
+	found map[string]emptyWalk
+}
+
+// threeMFBuild is the walk of one package's build items.
+type threeMFBuild struct {
+	model modelPart
+	root  *part
+	// opened holds the other parts read so far, by entry name.
+	opened map[string]*part
+	// folded holds the entry names by their lower-case spelling, built when a
+	// path first names no entry exactly.
+	folded map[string][]string
+	// scale is the model part's unit in millimetres.
+	scale  float64
+	limits Limits
+	read   *parseState
+	// room is how many more bytes the parts may expand to.
+	room int64
+	// declared counts the vertices of every object of the parts read.
+	declared  int
+	w         *welder
+	triangles [][3]int
+	// placed counts the vertices placed over the read.
+	placed int
+	// looked counts the components the finding of empty walks took, over the
+	// read, for the context polls.
+	looked int
+	// pkg is the package's size in bytes.
+	pkg int
+}
+
+func declaredVertices(objects map[string]*threeMFObject) int {
+	n := 0
+	for _, obj := range objects {
+		n += len(obj.vertices)
+	}
+	return n
+}
+
+// vertexLimit is three vertices for each triangle of the limit plus every vertex
+// the parts read so far declare, or the largest int where that does not fit. A
+// walk that places each object with an unused vertex at most once stays within
+// it.
+func vertexLimit(triangles, declared int) int {
+	if triangles > (math.MaxInt-declared)/3 {
+		return math.MaxInt
+	}
+	return 3*triangles + declared
 }
 
 // emit adds the triangles of the object id, moved by the transform to its
-// parent's frame. parent maps the object's frame to the item's. path is the
-// production path of the reference to the object, and model the part that
-// objects was read from.
-func emit(ctx context.Context, objects map[string]*threeMFObject, model modelPart, known *emptyWalks,
-	id, path string, parent r3.Transform,
-	scale float64, depth int, w *welder, triangles *[][3]int, l Limits) error {
+// parent's frame. parent maps the object's frame to the item's. from is the part
+// that holds the reference to the object, and path the reference's production
+// path, empty for an object of that part.
+func (b *threeMFBuild) emit(ctx context.Context, from *part, id, path string, parent r3.Transform, depth int) error {
 	if depth > maxComponentDepth {
 		return fmt.Errorf("3MF: %w: components nest deeper than %d", ErrMalformed, maxComponentDepth)
 	}
-	// Ids are unique within a part only, so the root's object of the same id is
-	// not the one meant.
-	if path != "" && !model.named(path) {
-		return fmt.Errorf("3MF: %w: object %q is in package part %q, which is not read",
-			decaderr.ErrUnsupported, id, path)
+	p := from
+	if path != "" {
+		var err error
+		if p, err = b.part(ctx, path); err != nil {
+			return err
+		}
 	}
-	obj, ok := objects[id]
+	obj, ok := p.objects[id]
 	if !ok {
+		if p != b.root {
+			return fmt.Errorf("3MF: %w: object %q of part %q is not defined", ErrMalformed, id, "/"+p.name)
+		}
 		return fmt.Errorf("3MF: %w: object %q is not defined", ErrMalformed, id)
 	}
 	if isSupport(obj) {
@@ -130,7 +197,7 @@ func emit(ctx context.Context, objects map[string]*threeMFObject, model modelPar
 	}
 	// A walk that adds nothing is not made: the instances under one object can
 	// number its fan-out to the power of the depth.
-	walk, err := known.of(ctx, objects, model, id)
+	walk, err := b.emptyWalkOf(ctx, p, id)
 	if err != nil {
 		return err
 	}
@@ -138,20 +205,33 @@ func emit(ctx context.Context, objects map[string]*threeMFObject, model modelPar
 		return nil
 	}
 	if obj.hasMesh {
+		// Both limits are asked before anything of the instance is placed, the
+		// triangles first.
+		if len(obj.triangles) > b.limits.Triangles-len(b.triangles) {
+			return fmt.Errorf("3MF: %w: more than %d triangles", ErrTooLarge, b.limits.Triangles)
+		}
+		// The bound grows as parts are read, so the room is what it leaves over
+		// the vertices placed, never a count kept and added to.
+		if bound := vertexLimit(b.limits.Triangles, b.declared); len(obj.vertices) > bound-b.placed {
+			return fmt.Errorf("3MF: %w: the build places more than %d vertices", ErrTooLarge, bound)
+		}
 		index := make([]int, len(obj.vertices))
 		for i, v := range obj.vertices {
-			p := parent.Apply(v)
-			index[i] = w.add(r3.Vec{X: p.X * scale, Y: p.Y * scale, Z: p.Z * scale})
+			at := parent.Apply(v)
+			index[i] = b.w.add(r3.Vec{X: at.X * b.scale, Y: at.Y * b.scale, Z: at.Z * b.scale})
+			b.placed++
+			if b.placed%pollEvery == 0 {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+			}
 		}
 		for _, t := range obj.triangles {
-			if len(*triangles) >= l.Triangles {
-				return fmt.Errorf("3MF: %w: more than %d triangles", ErrTooLarge, l.Triangles)
-			}
 			tri := [3]int{index[t[0]], index[t[1]], index[t[2]]}
 			if parent.IsReflection() {
 				tri[1], tri[2] = tri[2], tri[1]
 			}
-			*triangles = append(*triangles, tri)
+			b.triangles = append(b.triangles, tri)
 		}
 	}
 	for _, c := range obj.components {
@@ -162,11 +242,109 @@ func emit(ctx context.Context, objects map[string]*threeMFObject, model modelPar
 		if err != nil {
 			return fmt.Errorf("3MF: %w: a component transform is not finite", ErrMalformed)
 		}
-		if err := emit(ctx, objects, model, known, c.object, c.part, next, scale, depth+1, w, triangles, l); err != nil {
+		if err := b.emit(ctx, p, c.object, c.part, next, depth+1); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// part is the part a production path of the model part names, read on its first
+// use: the model part itself, else the entry spelled exactly so, else the one
+// entry that differs from it only in ASCII case.
+func (b *threeMFBuild) part(ctx context.Context, path string) (*part, error) {
+	if b.model.named(path) {
+		return b.root, nil
+	}
+	name, entry, ok := b.entryOf(path)
+	if !ok {
+		return nil, fmt.Errorf("3MF: %w: the package has no one part %q", ErrMalformed, path)
+	}
+	if p, ok := b.opened[name]; ok {
+		return p, nil
+	}
+	p, err := b.open(ctx, name, entry)
+	if err != nil {
+		return nil, err
+	}
+	if b.opened == nil {
+		b.opened = map[string]*part{}
+	}
+	b.opened[name] = p
+	return p, nil
+}
+
+// partNamed is the part a production path names. ok is false where the path
+// names no one entry, and p is nil where it names an entry that is not read yet.
+func (b *threeMFBuild) partNamed(path string) (p *part, ok bool) {
+	if b.model.named(path) {
+		return b.root, true
+	}
+	name, _, ok := b.entryOf(path)
+	if !ok {
+		return nil, false
+	}
+	return b.opened[name], true
+}
+
+// entryOf is the one entry a production path names, other than by the model
+// part's own name.
+func (b *threeMFBuild) entryOf(path string) (string, *zip.File, bool) {
+	name := strings.TrimPrefix(path, "/")
+	if entry, ok := b.model.entries[name]; ok {
+		return name, entry, true
+	}
+	if b.folded == nil {
+		b.folded = map[string][]string{}
+		for n := range b.model.entries {
+			key := lowerName(n)
+			b.folded[key] = append(b.folded[key], n)
+		}
+	}
+	same := b.folded[lowerName(name)]
+	if len(same) != 1 {
+		return "", nil, false
+	}
+	return same[0], b.model.entries[same[0]], true
+}
+
+// open reads and parses a part other than the model part. Its build places
+// nothing, its unit must be the model part's and no component of it may have a
+// production path.
+func (b *threeMFBuild) open(ctx context.Context, name string, entry *zip.File) (*part, error) {
+	if len(b.opened) >= maxOpenedParts {
+		return nil, fmt.Errorf("3MF: %w: the build follows more than %d parts besides the model part",
+			ErrTooLarge, maxOpenedParts)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	data, over, err := readEntry(entry, b.room, b.pkg)
+	if err != nil {
+		return nil, err
+	}
+	if over {
+		return nil, fmt.Errorf("3MF: %w: the model parts together expand past %d bytes", ErrTooLarge, b.limits.Bytes)
+	}
+	b.room -= int64(len(data))
+	b.read.child, b.read.path = true, false
+	scale, objects, _, err := parseModel(ctx, data, b.limits, b.read)
+	if err != nil {
+		if errors.Is(err, ErrMalformed) || errors.Is(err, ErrTooLarge) || errors.Is(err, decaderr.ErrUnsupported) {
+			return nil, fmt.Errorf("part %q: %w", "/"+name, err)
+		}
+		return nil, err
+	}
+	if scale != b.scale {
+		return nil, fmt.Errorf("3MF: %w: part %q has another unit than the model part",
+			decaderr.ErrUnsupported, "/"+name)
+	}
+	if b.read.path {
+		return nil, fmt.Errorf("3MF: %w: a component of part %q, which is not the model part, has a path",
+			ErrMalformed, "/"+name)
+	}
+	b.declared += declaredVertices(objects)
+	return &part{name: name, objects: objects}, nil
 }
 
 // modelPart is the part a package's objects were read from.
@@ -196,6 +374,15 @@ func (m modelPart) named(path string) bool {
 	return true
 }
 
+// lowerName is name with its ASCII capitals in lower case.
+func lowerName(name string) string {
+	b := []byte(name)
+	for i := range b {
+		b[i] = lowerASCII(b[i])
+	}
+	return string(b)
+}
+
 func lowerASCII(c byte) byte {
 	if 'A' <= c && c <= 'Z' {
 		return c + 'a' - 'A'
@@ -206,7 +393,7 @@ func lowerASCII(c byte) byte {
 func isSupport(obj *threeMFObject) bool { return obj.typ == "support" || obj.typ == "solidsupport" }
 
 // emptyWalk is what is known of walking one object: whether the walk can add no
-// vertex and meets no missing object and no reference to another part, and if
+// vertex, meets no missing object and needs no part that is not read yet, and if
 // so how many levels of components it goes down. An object that is not empty is
 // never skipped.
 type emptyWalk struct {
@@ -214,89 +401,99 @@ type emptyWalk struct {
 	height int
 }
 
-// emptyWalks finds the emptyWalk of the objects of one read.
-type emptyWalks struct {
-	found map[string]emptyWalk
-	// looked counts the components taken, over the read, for the context polls.
-	looked int
-}
-
-// of gives the emptyWalk of the defined object id. It keeps at most
-// maxComponentDepth+1 objects open, on a stack of its own, and calls ctx.Err
-// after every pollEvery components taken; that error is returned as it is.
+// emptyWalkOf gives the emptyWalk of the defined object id of the part p. It
+// keeps at most maxComponentDepth+1 objects open, on a stack of its own, and
+// calls ctx.Err after every pollEvery components taken over the read; that error
+// is returned as it is. It reads no part: a reference to a part that is not read
+// yet makes the walk that holds it not empty, so emit reads the part where it
+// always did. A path that names no one entry makes the walk not empty too, as an
+// object that is not defined does: emit refuses there.
 //
-// The work over one read is linear in the objects and components. An object's
-// finding is kept, so its components are taken once, except when more objects
-// would be open than the limit: then the object asked about lies over a chain
-// too long for any depth, or over something not empty, so walking it ends the
-// read with an error. Each later such stop is inside that walk, at a deeper
-// level, so there are at most maxComponentDepth+1 of them.
-func (w *emptyWalks) of(ctx context.Context, objects map[string]*threeMFObject, model modelPart,
-	id string) (emptyWalk, error) {
-	if walk, ok := w.found[id]; ok {
+// An object's finding is kept with its part, so its components are taken once,
+// except in two cases, which keep nothing for the objects still open. One is a
+// reference to a part not read yet: the walk that follows reads the part or
+// fails. The other is more objects open than the limit: the object asked about
+// then lies over a chain too long for any depth, or over something not empty, so
+// walking it ends the read with an error.
+func (b *threeMFBuild) emptyWalkOf(ctx context.Context, p *part, id string) (emptyWalk, error) {
+	if walk, ok := p.found[id]; ok {
 		return walk, nil
 	}
-	if w.found == nil {
-		w.found = map[string]emptyWalk{}
-	}
 	type open struct {
+		p    *part
 		id   string
 		obj  *threeMFObject
 		next int
 		walk emptyWalk
 	}
 	var stack []open
-	begin := func(id string, obj *threeMFObject) {
+	begin := func(p *part, id string, obj *threeMFObject) {
+		if p.found == nil {
+			p.found = map[string]emptyWalk{}
+		}
 		// An object reads as not empty while it is on the stack, so one that
 		// lies on a cycle stays not empty.
-		w.found[id] = emptyWalk{}
+		p.found[id] = emptyWalk{}
 		switch {
 		case isSupport(obj):
-			w.found[id] = emptyWalk{empty: true}
+			p.found[id] = emptyWalk{empty: true}
 		case len(obj.vertices) == 0:
-			stack = append(stack, open{id: id, obj: obj, walk: emptyWalk{empty: true}})
+			stack = append(stack, open{p: p, id: id, obj: obj, walk: emptyWalk{empty: true}})
 		}
 	}
-	begin(id, objects[id])
+	begin(p, id, p.objects[id])
 	for len(stack) > 0 {
 		top := &stack[len(stack)-1]
 		if !top.walk.empty || top.next == len(top.obj.components) {
-			w.found[top.id] = top.walk
+			top.p.found[top.id] = top.walk
 			stack = stack[:len(stack)-1]
 			continue
 		}
 		c := top.obj.components[top.next]
-		child := c.object
-		obj, defined := objects[child]
-		// emit refuses a reference to another part, so it must get there.
-		if !defined || c.part != "" && !model.named(c.part) {
+		in := top.p
+		if c.part != "" {
+			read, ok := b.partNamed(c.part)
+			if !ok {
+				top.walk.empty = false
+				continue
+			}
+			if read == nil {
+				for _, o := range stack {
+					delete(o.p.found, o.id)
+				}
+				return emptyWalk{}, nil
+			}
+			in = read
+		}
+		obj, defined := in.objects[c.object]
+		if !defined {
 			top.walk.empty = false
 			continue
 		}
-		walk, seen := w.found[child]
+		walk, seen := in.found[c.object]
 		if !seen {
 			if len(stack) > maxComponentDepth && !isSupport(obj) && len(obj.vertices) == 0 {
 				// Only the object asked about keeps "not empty": the others
 				// that are open are unknown, and are looked at again if asked.
 				for _, o := range stack[1:] {
-					delete(w.found, o.id)
+					delete(o.p.found, o.id)
 				}
 				break
 			}
-			begin(child, obj) // the same component is read again once the child is done
+			begin(in, c.object, obj) // the same component is read again once the child is done
 			continue
 		}
 		top.walk.empty = walk.empty
 		top.walk.height = max(top.walk.height, walk.height+1)
 		top.next++
-		w.looked++
-		if w.looked%pollEvery == 0 {
+		b.looked++
+		if b.looked%pollEvery == 0 {
 			if err := ctx.Err(); err != nil {
 				return emptyWalk{}, err
 			}
 		}
 	}
-	return w.found[id], nil
+	return p.found[id], nil
 }
 
 // readModelPart opens the package's model part: the target of the 3D model
@@ -338,30 +535,55 @@ func readModelPart(zr *zip.Reader, l Limits, pkg int) (modelPart, []byte, error)
 
 // readPart reads one zip entry, refusing a part that expands past the byte limit.
 func readPart(f *zip.File, l Limits, pkg int) ([]byte, error) {
-	rc, err := f.Open()
+	data, over, err := readEntry(f, l.Bytes, pkg)
 	if err != nil {
-		return nil, fmt.Errorf("3MF: %w: %s: %s", ErrMalformed, f.Name, err)
+		return nil, err
 	}
-	defer func() { _ = rc.Close() }()
-	data, err := readSized(ProbeReader(rc, l.Bytes), min(entrySize(f, pkg), ProbeLimit(l.Bytes)))
-	if err != nil {
-		return nil, fmt.Errorf("3MF: %w: %s: %s", ErrMalformed, f.Name, err)
-	}
-	if int64(len(data)) > l.Bytes {
+	if over {
 		return nil, fmt.Errorf("3MF: %w: part %s expands past %d bytes", ErrTooLarge, f.Name, l.Bytes)
 	}
 	return data, nil
 }
 
-// parseModel reads the model part's unit scale, objects and build items.
-func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string]*threeMFObject, []threeMFItem, error) {
+// readEntry reads at most room bytes of a zip entry, and reports whether the
+// entry holds more. pkg is the package's size in bytes.
+func readEntry(f *zip.File, room int64, pkg int) ([]byte, bool, error) {
+	rc, err := f.Open()
+	if err != nil {
+		return nil, false, fmt.Errorf("3MF: %w: %s: %s", ErrMalformed, f.Name, err)
+	}
+	defer func() { _ = rc.Close() }()
+	data, err := readSized(ProbeReader(rc, room), min(entrySize(f, pkg), ProbeLimit(room)))
+	if err != nil {
+		return nil, false, fmt.Errorf("3MF: %w: %s: %s", ErrMalformed, f.Name, err)
+	}
+	return data, int64(len(data)) > room, nil
+}
+
+// parseState is what the parses of one read's parts share and report.
+type parseState struct {
+	// triangles counts the triangles parsed over all parts, against the limit.
+	triangles int
+	// child says the part is not the model part: its build, with everything in
+	// it, is read as XML only.
+	child bool
+	// path reports that a component of a child part has a production path.
+	path bool
+}
+
+// parseModel reads a model part's unit scale, objects and build items. read
+// carries the triangle count across parts.
+func parseModel(ctx context.Context, data []byte, l Limits, read *parseState) (float64, map[string]*threeMFObject,
+	[]threeMFItem, error) {
 	source := &plainReader{data: data}
 	dec := xml.NewDecoder(source)
 	scale := 1.0
 	objects := map[string]*threeMFObject{}
 	var items []threeMFItem
 	var current *threeMFObject
-	inMesh, triangleCount := false, 0
+	inMesh := false
+	// ignored is how many elements deep the read is in the build of a child part.
+	ignored := 0
 	attr := func(se xml.StartElement, name string) string {
 		for _, a := range se.Attr {
 			if a.Name.Local == name {
@@ -372,7 +594,7 @@ func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string
 	}
 	productionPath := func(se xml.StartElement) string {
 		for _, a := range se.Attr {
-			if a.Name.Space == productionNamespace && a.Name.Local == "path" && a.Value != "" {
+			if isProductionPath(a) && a.Value != "" {
 				return a.Value
 			}
 		}
@@ -413,6 +635,10 @@ func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
+			if ignored > 0 || read.child && t.Name.Local == "build" {
+				ignored++
+				continue
+			}
 			switch t.Name.Local {
 			case "model":
 				if u := attr(t, "unit"); u != "" {
@@ -449,8 +675,8 @@ func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string
 				if current == nil || !inMesh {
 					return 0, nil, nil, fmt.Errorf("3MF: %w: a triangle outside a mesh", ErrMalformed)
 				}
-				triangleCount++
-				if triangleCount > l.Triangles {
+				read.triangles++
+				if read.triangles > l.Triangles {
 					return 0, nil, nil, fmt.Errorf("3MF: %w: more than %d triangles", ErrTooLarge, l.Triangles)
 				}
 				var tri [3]int
@@ -470,6 +696,9 @@ func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string
 				if err != nil {
 					return 0, nil, nil, err
 				}
+				if read.child && slices.ContainsFunc(t.Attr, isProductionPath) {
+					read.path = true
+				}
 				current.components = append(current.components, threeMFComponent{
 					object: attr(t, "objectid"), part: productionPath(t), transform: tr,
 				})
@@ -481,6 +710,10 @@ func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string
 				items = append(items, threeMFItem{object: attr(t, "objectid"), part: productionPath(t), transform: tr})
 			}
 		case xml.EndElement:
+			if ignored > 0 {
+				ignored--
+				continue
+			}
 			switch t.Name.Local {
 			case "object":
 				current = nil
@@ -490,7 +723,7 @@ func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string
 				if current == nil || !inMesh || current.refused >= maxRefused || dec.InputOffset() != source.served {
 					break
 				}
-				readPlainRun(source, current, &triangleCount, l, &step)
+				readPlainRun(source, current, &read.triangles, l, &step)
 				// The line breaks of the run reach the decoder as one token of
 				// their own when a '<' or the end follows, which is not counted;
 				// otherwise they join the text that follows.
@@ -503,6 +736,10 @@ func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string
 		}
 	}
 	return scale, objects, items, nil
+}
+
+func isProductionPath(a xml.Attr) bool {
+	return a.Name.Space == productionNamespace && a.Name.Local == "path"
 }
 
 // parseTransform reads a 3MF transform attribute: twelve numbers, the rows of a

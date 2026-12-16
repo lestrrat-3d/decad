@@ -47,6 +47,41 @@ meeting at the far corner and the total projected length matching the analytic o
 sections, the layers, the full-scale coordinates of the far corner and a cylinder's width and height, and the
 determinism of the bytes. A crease rule that marks every edge, or no absorption of corner noise, turns them red.
 
+### Depths only where they are read
+
+`drawing.Project` checks the mesh's indices, finds the feature edges and marks the pixels their samples read: 5 x 5 around
+each sample, since `nearest` goes one pixel to the smallest depth and reads one pixel around it. `Screen.DepthBufferAt`
+then draws every triangle in order, but tests only marked pixels, so a marked pixel holds what `raster.DepthBuffer` gives it.
+Marks and visibility test take the samples from one function, `edgeSamples.project`. PNG images, their outlines' picture
+and their shadows read the whole buffer and keep `DepthBuffer`. In rows with many marked pixels the test covers only
+those that can lie in the triangle (png-export design, "Rows cut to the triangle").
+
+Marking costs time for each sample, and what it saves is the test of pixels in the triangles' boxes. `depthsAlong`
+therefore adds up the samples first, then the boxes' pixels until they reach 32 for each sample; if they do not, it draws
+the whole `DepthBuffer` without marks. The two ways cost the same at about 27. The choice depends only on the mesh and the
+view; both ways ask the context before the same triangles. `raster.Screen` holds the vertices' positions: the choice and the
+drawing that follows read them from there, so a vertex is projected once for both. Every depth pass that draws opaque
+triangles gets its positions from one function that is not inlined, `screenVertices`.
+
+`nearest` reads both squares row by row without a border test where the sample's pixel lies two or more from the image's
+border (`nearestInside`). In an export that is every sample, since `raster.NewProjection` leaves 5 % of the image free on each
+side. `nearestAnywhere` tests each pixel against the border; it also decides where a depth is not a finite number and the
+slope would come out NaN.
+
+The context is asked once for each 1,024 triangles and each 256 edges. The search for the edges and the marking come before
+the first of these and ask nothing, so a cancelled call does that work before it returns.
+
+### One depth buffer for all views
+
+`DXFViews` and `DXFSheet` draw their views one after the other and keep the memory of one depth buffer for all of them,
+a `raster.KeptDepths`. It belongs to the one call, is never shared between calls and is released after the last view,
+before the file is built. A drawing sets each depth it or its reader uses before it draws: the whole buffer, or the
+marked pixels. What an earlier view left elsewhere is never read. A buffer of another size gets new memory. `DXF`,
+`MeshDXF` and the outlines of a picture draw one view and keep nothing.
+
+The tests fill the kept memory with depths that are too near, too far and not numbers before each view, and require the
+lines of a drawing with its own buffer, for the marked and for the whole buffer, also after a view that was cancelled.
+
 ### Edge visibility workers
 
 `drawing.Project` splits at least 128 feature edges with up to four workers, subject to the shared `orderedwork`
@@ -125,6 +160,10 @@ where the drawing sees it as a circle and sees it whole. `MeshDXF` has no edges 
 | X2 | A candidate is taken when the visible segments with both ends on the circle, within `1e-7` of its radius (at least 1 mm), together run all the way round it: the sum of the angles they span reaches 2π less 1e-6. Every chord is then a whole visible segment, and those segments are removed and a `CIRCLE` on `VISIBLE` written. The same test is made on the hidden segments for a `CIRCLE` on `HIDDEN`. A candidate that is cut by a surface in part, so that a chord's run ends inside it, fails the test and stays as its segments. |
 | X3 | The test only chooses between two drawings of edges the body states: whether the polygon is the circle is the body's, not a residual. A near circle in the mesh with no `Circle3` edge is never replaced. |
 | X4 | A `CIRCLE` has layer, centre and radius, `10`, `20`, `30` and `40` as the file's group codes. `DXFViews` moves each by its view's offset, `DXFSheet` moves and scales it with the view, and both count its extent with the segments' so a view is placed by its whole drawing. The circles come before the lines in the file, visible then hidden, and are ordered as the body's edges are. |
+
+`Lines.Circulate` and `Lines.CirculateArcs` remove the taken segments in place, so the visible and the hidden list must not
+share memory. Those of `drawing.Project` never do: each starts nil in a new `Lines` and grows only by appending copied
+segments to itself, in the serial loop and where the workers' parts are joined, so each has arrays of its own.
 
 ### Arcs
 
