@@ -8,8 +8,9 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// limit is 2^63. The floor of a quotient of coordinate over cell that is smaller
-// than this in size fits an int64.
+// limit is 2^63. It applies to the quotient of coordinate over cell as float64
+// rounds it: the floor of a smaller magnitude fits an int64, and one at the
+// limit or past it is keyed wide.
 const limit = 1 << 63
 
 // Key is the cell of a point whose quotients need not all fit an int64.
@@ -22,7 +23,7 @@ type Key struct {
 }
 
 // Fits reports whether, for every vertex and axis, the floor of the coordinate
-// over cell fits an int64. cell is positive.
+// over cell fits an int64. cell is finite and positive.
 func Fits(vertices []r3.Vec, cell float64) bool {
 	for _, v := range vertices {
 		if !fits(v.X/cell) || !fits(v.Y/cell) || !fits(v.Z/cell) {
@@ -38,7 +39,8 @@ func fits(q float64) bool {
 
 // Of returns the cell of v. An axis whose quotient does not fit is keyed on the
 // coordinate itself: two different coordinates that far out are at least 512
-// cells apart, so such an axis has no neighbouring cells.
+// cells apart, so such an axis has no neighbouring cells. cell is finite and
+// positive.
 func Of(v r3.Vec, cell float64) Key {
 	var k Key
 	for i, c := range [3]float64{v.X, v.Y, v.Z} {
@@ -52,7 +54,8 @@ func Of(v r3.Vec, cell float64) Key {
 }
 
 // Neighbor returns the cell d cells from k along each axis, and false where k
-// has no such cell.
+// has no such cell. It is for offsets of -1, 0 and 1: a larger one can overflow
+// an index.
 func (k Key) Neighbor(d [3]int64) (Key, bool) {
 	for i := range d {
 		if d[i] == 0 {
