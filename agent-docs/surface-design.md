@@ -1568,8 +1568,10 @@ these builders.
   that both sides record a known and equal denoted level
   (`Slab.DenotedZ0`/`DenotedZ1`); a group of separate prisms has no interface.
   The columns' walls, the two end caps and the exposed patches are the boundary.
-- A cap blend (`capblend.Payload` without `LoftSource`;
-  `internal/capblend/build.go`, `band.go`). Its walls are prism loops between the
+- A cap blend (`capblend.Payload`; `internal/capblend/build.go`, `band.go`), of a prism section or of a loft
+  section whose `LoftSource` states no departure: `FacetDeparture`, `AreaSlack` and `VolSymDiff` are each exactly
+  zero. A loft's departure is charged to the body's readings and not to its corners, so a source that states one is
+  not admitted. Its walls are prism loops between the
   two set-back levels. `capVertexAt` makes one vertex per cap corner, bounded by
   the contour's displacement, the cap level's and the lift's, and `SlantEdge`
   joins it to the wall's own junction. A straight wall's bevel is flat where
@@ -1619,7 +1621,7 @@ bound changes.
 
 A stitched, patched, gap-welded, faceted, draft, coil, sweep, loft or boundary
 record is not admitted, and neither is a displaced cap blend or one over a loft
-section.
+section that states a departure.
 
 The proof then applies where the body is solid, every face is a plane with one
 outer loop, and every edge is a line of nonzero held length with two faces, used

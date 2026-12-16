@@ -3510,3 +3510,4 @@
 15	0.00	TestUnstitchRunsDeferredCopiesWithTheNormal
 15	0.00	TestUnstitchRunsATurnedUnionWithTheNormal
 15	0.00	TestUnstitchRoundTripsMergedWalls
+15	0.00	TestUnstitchTurnsAStraightLoftChamfer

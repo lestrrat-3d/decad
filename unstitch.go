@@ -27,8 +27,9 @@ import (
 // Where b is a solid built as a straight prism, a stacked prism or a cap blend,
 // with flat faces and straight edges, each sheet comes out with its outer loop
 // counter-clockwise seen from outside b and its holes clockwise, whichever way
-// b's loop ran. The proof answers for the whole body or for none of it. Every
-// other body's faces keep their direction.
+// b's loop ran. The proof answers for the whole body or for none of it. A cap
+// blend of a Loft is one of these only where the Loft states no departure from
+// its held faces. Every other body's faces keep their direction.
 //
 // It admits an analytic body, solid or sheet — the asymmetry with [Stitch],
 // which takes sheets only (Table R row R17), is deliberate: Unstitch is how
