@@ -685,6 +685,16 @@ carriers (`clearance.RevolveCarrierResult`'s `AxisGap`,
 the float evaluation of the centre. STEP export,
 `internal/extent/angular_stop.go`'s boundary probes and `internal/stitchrecord/flux.go`'s
 circle rims read the held curves as they stand.
+A planar wall or cap of a straight prism's own build is proven against its record the same way
+(`prismrecord.Payload.ExactFaceNormal`), since its tag frame is rounded from that record: the recorded line, exactly,
+mapped through the frame and the placement and crossed with the frame's held N, and for a cap the cross of the two
+mapped in-plane axes. An axis direction is read as that axis, so ordinary axis walls stay `Exact`; a frame can round a
+tilted record to an exact axis, and that wall is `Approximate`. The face is found by its `PrismConstruction` token.
+Every other planar face is judged by its tag alone, and its bound does not cover the step from a record to the tag: a
+displaced section, a wall of merged segments, a chain's wall, a face copy (`Stitch`, `Unstitch`, `PatchEdges`), a
+Boolean's retained face and a replaced payload. A native face whose recorded direction has no provable length is
+judged by its tag too.
+
 A wall's `Face.NormalAt` bound is proven against the surface its record
 DENOTES, never against its `Surface` tag. The tag is a float re-expression:
 its origin and centre are placed from the walk's (z, ρ), a centre within the

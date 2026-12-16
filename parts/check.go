@@ -122,7 +122,7 @@ func (s *Set) searchUnexplained(ctx context.Context, pairs []PairFinding, faces 
 			return err
 		}
 		if w.ok && w.upper <= c.contactTol {
-			p.Near = interval(0, w.upper)
+			p.Near = interval(0, w.upper, bounded(a, b))
 		}
 		return nil
 	})
@@ -132,26 +132,55 @@ func partBox(bf *bodyFaces) jointcheck.Box {
 	return jointcheck.Box{Min: bf.box.Min, Max: bf.box.Max}
 }
 
+// reachBox is the part's box grown by the box's own Bound, outward: the part can
+// reach that far past the box.
+func reachBox(bf *bodyFaces) jointcheck.Box {
+	return partBox(bf).Enclose(bf.box.Bound.Base())
+}
+
+// candidatePair is M1: the two parts, one of them grown by maxFit, may meet.
+func candidatePair(a, b *bodyFaces, maxFit float64) bool {
+	return reachBox(a).Enclose(maxFit).Meets(reachBox(b))
+}
+
+// bounded reports whether either part's box carries a bound. Readings of two
+// exact boxes round to nearest; the ends read from boxes with a bound round
+// outward.
+func bounded(a, b *bodyFaces) bool { return a.box.Bound.Base()+b.box.Bound.Base() > 0 }
+
+// gapHigh is the upper end of the gap read from the boxes alone.
+func gapHigh(a, b *bodyFaces) float64 {
+	if !bounded(a, b) {
+		return jointcheck.GapHigh(partBox(a), partBox(b))
+	}
+	return jointcheck.GapHighUp(reachBox(a), reachBox(b))
+}
+
 // boxGapLow is G1: the lower end of the gap between the two parts.
 func boxGapLow(a, b *bodyFaces) float64 {
-	return jointcheck.GapLow(partBox(a), partBox(b), a.box.Bound.Base()+b.box.Bound.Base())
+	if !bounded(a, b) {
+		return jointcheck.GapLow(partBox(a), partBox(b), 0)
+	}
+	return jointcheck.GapLowDown(partBox(a), partBox(b), a.box.Bound.Base(), b.box.Bound.Base())
 }
 
 // unreadNear reports whether a face that reads as neither a plane nor a
-// cylinder lies near the other part (G3), or a body would not mesh.
+// cylinder lies near the other part (G3), or a body would not mesh. The other
+// part's box is grown by its own Bound, since the part can reach that far past it.
 func unreadNear(a, b *bodyFaces, maxFit float64) bool {
 	if a.unmeshed || b.unmeshed {
 		return true
 	}
-	near := func(faces []explodeplan.Box, other jointcheck.Box) bool {
+	near := func(faces []explodeplan.Box, other *bodyFaces) bool {
+		reach := reachBox(other)
 		for _, f := range faces {
-			if (jointcheck.Box{Min: f.Min, Max: f.Max}).Grow(maxFit).Meets(other) {
+			if (jointcheck.Box{Min: f.Min, Max: f.Max}).Enclose(maxFit).Meets(reach) {
 				return true
 			}
 		}
 		return false
 	}
-	return near(a.unread, partBox(b)) || near(b.unread, partBox(a))
+	return near(a.unread, b) || near(b.unread, a)
 }
 
 func measurement(v, bound float64) *decad.Measurement {

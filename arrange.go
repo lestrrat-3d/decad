@@ -23,20 +23,23 @@ type ArrangeBed struct {
 	Gap          units.Value
 	// Height, when set, lets bodies that do not fit the bed's surface stack in
 	// layers above one another: each layer rests Gap above the tallest body of
-	// the one below, and all of them stay within Height of the surface
-	// (agent-docs/arrange-design.md §7). The zero Value is a single layer.
+	// the one below, higher by the largest Bound of its own bodies, and all of
+	// them stay within Height of the surface. The heights and bounds are those of
+	// the bodies as packed, and are the inputs to the planner's separation and
+	// height calculations, whose own sums round to nearest: what a turn or angle
+	// applied afterwards and the rounding of the move add is not charged either
+	// (agent-docs/arrange-design.md §7).
+	// The zero Value is a single layer.
 	Height units.Value
 }
 
-// Arrange returns the command that lays bodies side by side on bed. Do moves
-// bodies by translation so they lie side by side on bed, and returns the moved
-// bodies in the order given, retiring the inputs (agent-docs/arrange-design.md). Each body's bounding box, grown on every side
-// by the box's own error bound, rests on the bed's surface (its minimum Z is
-// Origin.Z) and keeps Gap from the others and from the bed's edge. Bodies are
-// placed deepest first in shelves along X. Arrange turns nothing unless
-// [ArrangeCommand.Turns] or [ArrangeCommand.Angle] is called, so a body keeps
-// its orientation. Arrange copies bodies when it is called, so a later write to
-// the caller's slice changes nothing.
+// Arrange returns the command that lays bodies side by side on bed. Do moves bodies by translation so they lie side by
+// side on bed, and returns the moved bodies in the order given, retiring the inputs (agent-docs/arrange-design.md).
+// Each body's bounding box rests on the bed's surface (its minimum Z is Origin.Z), so a body whose box carries an error
+// bound can reach that far below the bed. Along X and Y the box, grown on every side by that bound, keeps Gap from the
+// others and from the bed's edge. Bodies are placed deepest first in shelves along X. Arrange turns nothing unless
+// [ArrangeCommand.Turns] or [ArrangeCommand.Angle] is called, so a body keeps its orientation. Arrange copies bodies
+// when it is called, so a later write to the caller's slice changes nothing.
 //
 // bodies MUST be live, distinct and belong to one document, and must not be
 // empty or hold a nil first body. A violation is ErrDegenerate, ErrForeignBody
@@ -170,7 +173,7 @@ func arrange(ctx context.Context, bodies []*Body, bed ArrangeBed, turns bool, an
 			if angles[i], w, dp, margins[i], err = footprintTurned(ctx, b, angleStep); err != nil {
 				return nil, err
 			}
-			items[i] = arrangeplan.Item{Width: w, Depth: dp}
+			items[i] = arrangeplan.Item{Width: w, Depth: dp, Under: margins[i]}
 			heights[i] = zExtent(b, margins[i])
 			continue
 		}
@@ -186,6 +189,7 @@ func arrange(ctx context.Context, bodies []*Body, bed ArrangeBed, turns bool, an
 		items[i] = arrangeplan.Item{
 			Width: box.Max.X - box.Min.X + 2*margin,
 			Depth: box.Max.Y - box.Min.Y + 2*margin,
+			Under: margin,
 		}
 		heights[i] = box.Max.Z - box.Min.Z + margin
 	}

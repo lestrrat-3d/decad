@@ -366,6 +366,17 @@ func (e *Edge) Faces() []*Face { return faceHandles(e.n.Faces) }
 //     the sweep is less than a half turn: there the two caps ARE the adjacent
 //     faces, and the sweep is the angle between them.
 //
+// [Stitch] reads two kinds of edge anew: an edge it welded, and an edge
+// between two faces of a sheet it turned over. Where the faces decide the
+// material angle, such an edge is convex when that angle, on the side the body
+// keeps, is under a half turn. Where they do not, as at a smooth joint, a
+// welded edge can keep the rim flag of its first sheet, and a straight edge of
+// a turned sheet is convex only if it was concave before and its faces are
+// proven to meet at an angle. On a body whose every face is a [Plane] with
+// straight edges and a normal bound of zero, the two held normals decide a
+// welded edge that its two faces walk in opposite directions. They do so
+// without that proof, and two equal ones make the edge concave.
+//
 // So a HOLE's rim edges are CONCAVE, and so are the rim edges of a concave
 // round bitten out of the outer boundary — even though the material across
 // such a rim is a plain quarter-turn wedge a chamfer could take. Convexity
@@ -480,7 +491,10 @@ type Face struct {
 	n topo.Face
 }
 
-// NormalAt returns the face's outward normal at p. Its bound combines the
+// NormalAt returns the face's outward normal at p. A planar wall or cap of a
+// straight prism's own build has its bound proven against the direction the
+// prism's record gives it. Where that record's direction has no provable
+// length, and for every other face unless said below, the bound combines the
 // arithmetic proof for the normal of the face's tagged surface
 // (normal_bound.go) and any proven departure of the surface actually carried
 // from that tag (normalBound). A revolve wall's or cap's bound is instead

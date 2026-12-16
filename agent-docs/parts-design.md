@@ -1313,7 +1313,7 @@ and plane records that `parts` reads through `Face.Surface`, `Face.NormalAt`, `M
 
 | Rule | Decision |
 |---|---|
-| M1 | Candidate pairs are parts whose boxes, grown by `MaxFit`, meet. |
+| M1 | Candidate pairs are parts whose boxes, each grown by its own `Bound` and one by `MaxFit`, meet; every growth is rounded outward. |
 | M2 | A cylindrical face is convex when its outward normal at one of its mesh vertices points away from its axis, concave when toward. `Face.NormalAt` answers for a `Cylinder` tag, retained ones included. |
 | M3 | `PinInBore`: a convex cylinder of A and a concave one of B whose axes are parallel within `AxisTolerance`, whose axis distance is within `FitTolerance`, whose radii satisfy `R − r ≤ MaxFit`, and whose axial extents overlap by a positive length. `Measured` is `R − r`, its bound the radius bounds and the axis distance. |
 | M4 | `PinInSlot`: a convex cylinder of A and two planar faces of B parallel to its axis within `AxisTolerance`, with normals opposed and pointing at the axis, at distances whose sum less `2r` is at most `MaxFit`. `Measured` is that sum less `2r`. |
@@ -1342,7 +1342,7 @@ check built on the pair proof would leave most joints `Undecided`.
 | G1 | **Box gap.** The lower end of a pair's gap is the separation of the two `Body.Bounds` boxes along the axis that separates them most, less both boxes' `Bound`s, and zero when the boxes meet. It is sound: the bodies lie inside their boxes. |
 | G2 | **Witness.** An upper end of a pair's gap comes from points. For any point `p`, the gap between A and B is at most `A.DistanceToPoint(p)` plus `B.DistanceToPoint(p)`, each taken at its upper end (the triangle inequality; a distance is zero for a point inside or on the solid). `p` runs over up to 64 mesh vertices of A nearest B's box, then up to 64 of B nearest A's box, at G0's tolerance. The least sum is the witness and its point `Witness`. The search finds a witness when one exists among the sampled points; finding none proves nothing. A search stops at the first point whose sum is already below the threshold it serves (`ContactTolerance`, or `MinGap` for a keepout), so `Gap` then reports that point's sum, not the least of all 128. Joints and unexplained pairs are searched on up to `GOMAXPROCS` goroutines. |
 | G5 | **Resolution.** A witness cannot prove a gap smaller than the two distance readings' own widths, which grow with the meshes' bounds (about the chord tolerance G0 settled on, 0.1 mm for a body that refuses 0.05 mm). `JointReport.Request` records each part's tolerance and mesh bound. A `Contact` whose two parts' bounds together exceed `ContactTolerance` is `Undecided` (`CauseNoWitness`, `Reason` "below resolution") without a search. The default `ContactTolerance` of 0.25 mm leaves room for two parts meshed at 0.1 mm; a caller who needs a finer contact claim states a smaller tolerance and accepts more `Undecided` contacts. |
-| G3 | **Faces near a pair.** A face is near the pair when its vertex box, grown by `MaxFit`, meets the other part's box. A rule that needs a cylinder or plane and finds none among the near faces reports `CauseNoMatch` only when every near face of both parts was read (tagged `Plane` or `Cylinder` and answered `Face.NormalAt`); one near face that reads `Faceted`, or a body that would not mesh, makes it `CauseUnreadFace` and the joint `Undecided`. |
+| G3 | **Faces near a pair.** A face is near the pair when its vertex box, grown by the mesh's bound and by `MaxFit`, meets the other part's box grown by that box's `Bound`, every growth rounded outward. The mesh's bound covers the face because no `sourceBound(face)` (`agent-docs/tessellation-design.md` §2) exceeds it. A rule that needs a cylinder or plane and finds none among the near faces reports `CauseNoMatch` only when every near face of both parts was read (tagged `Plane` or `Cylinder` and answered `Face.NormalAt`); one near face that reads `Faceted`, or a body that would not mesh, makes it `CauseUnreadFace` and the joint `Undecided`. |
 | G4 | Interval tests read both ends: a reading `[m − b, m + b]` inside the allowed interval confirms, one outside it contradicts, and one that straddles its edge is `Undecided` with the cause of the test it failed to settle. |
 
 #### 7.2.2 Per kind
@@ -1357,7 +1357,10 @@ check built on the pair proof would leave most joints `Undecided`.
 | J6 | `Tie` | — | — | — (`NotChecked`) |
 
 `Gap` reports the interval G1 and G2 prove for `Contact` and `Keepout`: `[box gap, witness]`, with `Value` its
-midpoint and `Bound` its half width; with no witness its upper end is the largest distance between the two boxes.
+midpoint and `Bound` its half width; with no witness its upper end is the largest distance between the two boxes, each grown by its own `Bound`. Where either box carries a bound, the two ends read from the
+boxes are rounded outward; a witness's upper end is a sum of point distances rounded to nearest, and two exact boxes
+read to nearest. `Gap` is absent where computing an end or the midpoint overflows a float, for exact
+boxes too.
 
 J3's overlap witness replaces M7's box-rectangle overlap for confirming: two L-shaped faces whose vertex boxes overlap
 but whose faces do not would pass M7 and must not be confirmed. Its points are mesh triangles of the two faces, read

@@ -24,6 +24,12 @@ import (
 // reusing b's own topology, so the retired b stays
 // readable and unmodified for any caller still holding it.
 //
+// Where b is a solid built as a straight prism, a stacked prism or a cap blend,
+// with flat faces and straight edges, each sheet comes out with its outer loop
+// counter-clockwise seen from outside b and its holes clockwise, whichever way
+// b's loop ran. The proof answers for the whole body or for none of it. Every
+// other body's faces keep their direction.
+//
 // It admits an analytic body, solid or sheet — the asymmetry with [Stitch],
 // which takes sheets only (Table R row R17), is deliberate: Unstitch is how
 // a caller gets sheets to work with in the first place. A Faceted body — a
@@ -81,6 +87,18 @@ func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
 	}
 
 	faces := b.Faces()
+	// A solid's flat faces are proven once, together: which of their loops the
+	// sheets run back.
+	var turns map[*topo.Face][]int
+	if bodyNode(b).Solid {
+		proven, _, err := stitchrecord.ProveBodyWalk(ctx, bodyNode(b), len(faces), func(i int) *topo.Face {
+			return faceNode(faces[i])
+		})
+		if err != nil {
+			return nil, err
+		}
+		turns = proven
+	}
 	base := d.producerAt(ctx)
 	results := make([]*Body, len(faces))
 	for i, f := range faces {
@@ -88,7 +106,7 @@ func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
 			return nil, err
 		}
 		assertUnstitchFaceOwners(faceNode(f), r3.Identity())
-		body, err := bodyResult(stitchrecord.BuildUnstitchFace(ctx, envOf(documentNode(d), base+producerID(i)), faceNode(f), bodyNode(b).Bounds, r3.Identity()))
+		body, err := bodyResult(stitchrecord.BuildUnstitchFace(ctx, envOf(documentNode(d), base+producerID(i)), faceNode(f), bodyNode(b).Bounds, r3.Identity(), turns[faceNode(f)]))
 		if err != nil {
 			return nil, err
 		}

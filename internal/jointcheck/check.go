@@ -19,6 +19,20 @@ func (b Box) Grow(g float64) Box {
 	return Box{Min: b.Min.Sub(d), Max: b.Max.Add(d)}
 }
 
+// Enclose is b grown by g on every side with each end rounded outward, so it
+// holds every point within g of b. A g that is not positive leaves b as it is.
+func (b Box) Enclose(g float64) Box {
+	if !(g > 0) {
+		return b
+	}
+	down := func(v float64) float64 { return math.Nextafter(v-g, math.Inf(-1)) }
+	up := func(v float64) float64 { return math.Nextafter(v+g, math.Inf(1)) }
+	return Box{
+		Min: r3.Vec{X: down(b.Min.X), Y: down(b.Min.Y), Z: down(b.Min.Z)},
+		Max: r3.Vec{X: up(b.Max.X), Y: up(b.Max.Y), Z: up(b.Max.Z)},
+	}
+}
+
 // Meets reports whether two boxes touch or overlap.
 func (b Box) Meets(o Box) bool {
 	return b.Min.X <= o.Max.X && o.Min.X <= b.Max.X &&
@@ -49,11 +63,73 @@ func GapLow(a, b Box, slack float64) float64 {
 
 // GapHigh is the largest distance between any point of box a and any point of
 // box b: an upper end of the gap between two bodies only when their points are
-// unknown.
+// unknown. It rounds to nearest; GapHighUp is the reading for boxes with a bound.
 func GapHigh(a, b Box) float64 {
 	far := func(lo1, hi1, lo2, hi2 float64) float64 { return math.Max(math.Abs(hi1-lo2), math.Abs(hi2-lo1)) }
 	return math.Sqrt(math.Pow(far(a.Min.X, a.Max.X, b.Min.X, b.Max.X), 2) +
 		math.Pow(far(a.Min.Y, a.Max.Y, b.Min.Y, b.Max.Y), 2) + math.Pow(far(a.Min.Z, a.Max.Z, b.Min.Z, b.Max.Z), 2))
+}
+
+// residualFloor keeps math.FMA's residual trustworthy: the error of a product under it can itself round to zero.
+const residualFloor = 0x1p-960
+
+// GapHighUp is GapHigh with every step rounded up; a step that is exact keeps
+// its value, except a square or root too small to tell, which takes the next float up.
+func GapHighUp(a, b Box) float64 {
+	far := func(lo1, hi1, lo2, hi2 float64) float64 { return math.Max(addUp(hi1, -lo2), addUp(hi2, -lo1)) }
+	square := func(x float64) float64 {
+		p := float64(x * x)
+		if x != 0 && p < residualFloor {
+			return math.Nextafter(p, math.Inf(1))
+		}
+		return up(p, math.FMA(x, x, -p))
+	}
+	sum := addUp(addUp(square(far(a.Min.X, a.Max.X, b.Min.X, b.Max.X)), square(far(a.Min.Y, a.Max.Y, b.Min.Y, b.Max.Y))),
+		square(far(a.Min.Z, a.Max.Z, b.Min.Z, b.Max.Z)))
+	root := math.Sqrt(sum)
+	if sum != 0 && sum < residualFloor {
+		return math.Nextafter(root, math.Inf(1))
+	}
+	return up(root, -math.FMA(root, root, -sum))
+}
+
+// GapLowDown is GapLow for two boxes with bounds ba and bb, every step rounded
+// down; a step that is exact keeps its value. It is 0 where computing a
+// separation overflows a float.
+func GapLowDown(a, b Box, ba, bb float64) float64 {
+	apart := func(x, y float64) float64 { return -addUp(y, -x) } // x - y, rounded down
+	sep := math.Max(
+		math.Max(apart(a.Min.X, b.Max.X), apart(b.Min.X, a.Max.X)),
+		math.Max(math.Max(apart(a.Min.Y, b.Max.Y), apart(b.Min.Y, a.Max.Y)),
+			math.Max(apart(a.Min.Z, b.Max.Z), apart(b.Min.Z, a.Max.Z))))
+	// A difference that overflows leaves no rounding to read, so it proves nothing.
+	if math.IsInf(sep, 1) {
+		return 0
+	}
+	return math.Max(0, apart(math.Max(0, sep), addUp(ba, bb)))
+}
+
+// HalfWidth is the half-width that puts both lo and hi within it of mid. It is
+// (hi-lo)/2 where that already does.
+func HalfWidth(lo, mid, hi float64) float64 {
+	return math.Max((hi-lo)/2, math.Max(addUp(mid, -lo), addUp(hi, -mid)))
+}
+
+// up is the float at or above the value whose nearest float is s and whose
+// rounding left err of it out.
+func up(s, err float64) float64 {
+	if err > 0 {
+		return math.Nextafter(s, math.Inf(1))
+	}
+	return s
+}
+
+// addUp is a+b rounded up, the exact sum's error read by the two-sum.
+func addUp(a, b float64) float64 {
+	s := a + b
+	bv := s - a
+	av := s - bv
+	return up(s, (a-av)+(b-bv))
 }
 
 // PointDistance is the distance from p to the box: zero inside it.

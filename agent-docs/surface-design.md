@@ -163,7 +163,8 @@ the side as an argument:
   end to extend through the edge-selector vocabulary; `Split` returns every
   piece and reads no side at all (`agent-docs/surface-intersection-design.md` §8).
 - `Stitch` derives orientation combinatorially across welded edges and then
-  fixes the global sign from the assembly's own signed volume or flux, so it
+  fixes the sign of each connected piece from its own signed volume, or of a
+  curved assembly from its flux, so it
   accepts no side and needs none (§6.3, §6.4). `Unstitch` carries each face's
   orientation forward unchanged (§6.5).
 - `Union`, `Cut` and `Intersect` refuse a sheet because it claims no material
@@ -293,7 +294,8 @@ it (Table C, §6.4).
 exactly the rim edges `agent-docs/evaluator-design.md` §3 already decides — a wall's
 own copy in the plane the omitted cap would have occupied — and they keep the
 sense that rule gives them. A patch's free edges are its own boundary walk,
-read the same way.
+read the same way. An edge between two faces of a stitched body follows §6.4: one that
+`Stitch` welded, or whose sheet it turned, reads the material angle where that is decided.
 
 ### 2.3 Orientation — which side is positive
 
@@ -921,6 +923,8 @@ result.
 | every edge welded, some face curved, and the set above does not admit | `ErrUnsupported` (R8) | closure is proven but this evaluator has no closed-form flux integral for the boundary as given — the surface kind, the face's own trim, or the construction proof is outside what has landed |
 | the welded set cannot be consistently oriented | `ErrDegenerate` (R7) | a non-orientable assembly bounds nothing; no later proof makes it a solid |
 | the crossing audit proves a self-contact or self-intersection | `ErrDegenerate` (R9) | the faces overlap, so the assembly is no solid's boundary |
+| every edge welded, all faces planar and straight-edged, and the kept triangles of some piece enclose a negative volume after its faces were turned | `ErrUnsupported` (R47) | the orientation sum cannot tell the inside from the outside; the audit has passed by then (§6.4) |
+| every edge welded, all faces planar and straight-edged, and some directed edge of the kept triangles has no reverse | `ErrUnsupported` (R48) | the triangles of a face do not follow its boundary walk, so their sum is no enclosed volume; the audit has passed by then (§6.4) |
 | the crossing audit exhausts its facet-pair ceiling | `ErrUnsupported` (R10) | undecided, not disproven; `agent-docs/loft-design.md` §6's own S8 outcome |
 
 **A residual free edge is never an error.** A caller who expected a solid
@@ -995,6 +999,79 @@ one rounding `Volume` then ever carries is the single publication step,
 small integer, always is), `Approximate` with a proven bound otherwise (a
 body a third of a millimetre wide, whose exact volume is rarely
 representable in cubic millimetres to the last bit).
+
+**The side is chosen before the crossing audit, and the audit reads the
+triangles the body keeps.** Welded edges tie the faces of one connected piece
+together and say nothing about another piece, whose sense follows from its own
+first sheet. So `stitchrecord.Build` sums every piece on its own, exactly. A negative sum
+says that the faces of that piece look inwards. Build turns those faces and
+triangulates again, and a face walked backwards may take other diagonals, while a
+face that was not turned keeps its triangles. A vertex merged within the gap
+tolerance can leave its face's plane, and on such a face two diagonals are two
+different surfaces, so a verdict on the first set says nothing about the second.
+One audit therefore runs, on the kept triangles of all pieces, and the volume is summed over them.
+A set past the audit's triangle ceiling is not summed, since the audit refuses
+it. A turned piece's sum over the kept set may still be negative: two faces over the same bent
+corners can enclose a negative volume in both orientations, and then no side is proven
+to be the outward one (`ErrUnsupported`, R47). An open sheet has no side to choose,
+and its audit reads the only set there is. The first sum runs without a poll, between
+the last poll of the triangulation and the audit's entry poll, over at most
+`loftmesh.MaxLoftAuditTriangles` triangles.
+
+**The kept triangles must use every directed edge as often as its reverse before a
+sum over them is believed.** `CheckClosure` proves that of the faces' boundary walks. The
+triangles of a face follow its polygon as the face's own plane shows it, and a
+corner that a join moves across a thin face turns that polygon round, while the
+face's walk stays. Those triangles then meet their neighbours in the same
+direction, they bound no solid, and nothing makes their sum independent of the anchor. So after
+the audit every directed edge must be met by its reverse, the same number of
+times, or `Stitch` refuses (`ErrUnsupported`, R48). The test compares use counts. It is
+no proof of a manifold: two triangles may use an edge each way, and no triangle edge is
+matched to its face's own walk. It can refuse and change nothing else, so a body
+whose counts match keeps its triangles, their order and its readings. The order of the sheets
+can decide between the two. The corner of the first sheet stays and later ones
+move to it, so a thin facet given first keeps its drawn shape, its neighbours
+move, and the body answers. Pieces share no corner (R20), so one count serves them all.
+Equal counts are enough to make a piece's sum independent of the anchor. The sum is the enclosed volume where
+the kept triangles form the oriented boundary of the piece: no crossing, each edge used once each way, and one fan at
+each corner. The link audit here reads the faces, and the crossing audit lets two triangles touch along an edge they share, so
+the last two are asked of the triangles only by the mesh's own audit. The pieces are asked in their order: a negative
+sum is R47, and a zero sum beside other pieces is refused like a whole body that sums to
+zero (`ErrDegenerate`).
+
+The counts, the last sums and the edge flags run without a poll after the audit. The triangle ceiling bounds the
+counts and the sums. `settleConvexity` costs one walk of each planar face that is asked and a fixed amount for each
+edge. `fixWeldedEdgeConvexity` looks each welded edge up from the first coedge of both its faces. On a flat face with W
+welded edges and N coedges that is O(W×N) work at worst, so one weld alone can scan a long outline, and the worst case
+grows with the square of the outline. A closed body of flat faces has passed the ceiling before either runs. An open one
+has not: the audit's refusal there is no error, so above the ceiling it still pays this work. A body with a curved face
+meets no such ceiling, open or closed. `Stitch` asks the context once more before it returns the body.
+
+**The curved arm turns all its faces by one flux sum.** Its gate, Rule S, proves
+that the boundary of the one source body is simple. It proves nothing about the sides
+of separate pieces. That these agree rests on the builders, which give every face of
+a body its side from one walked section (§2.3). No second body can join them in that
+arm, so `Stitch` adds no disagreement of its own.
+
+**`IsConvex` follows the side the body keeps.** The flag of an edge between two
+faces is copied from its source, and the source's flag speaks of the source's side.
+Two kinds of edges are read anew, after the last face has its side
+(`settleConvexity`): an edge `Stitch` welded, whose copied flag is the first sheet's
+rim flag, and an edge a source sheet already held between two faces when that sheet
+came out with its other side outwards. A side is compared through the two outward
+normals under the placement, so a mirrored copy is asked the same question.
+A body whose every face is a straight-edged plane with `NormalBound == 0` reads its welded edges from the sign of the two held
+normals' turn along the edge, with no bound on it (`fixWeldedEdgeConvexity`). There a turn of zero, as between two
+equal held normals, makes the edge concave, whatever its rim flag was. Every other edge
+read anew takes `internal/edgewedge`'s reading of the material angle, which answers only past its bounds.
+One `edgewedge.Reader` serves these edges, so each planar face is walked and each loop measured once for them.
+Where that reading decides nothing, a welded edge keeps its copied flag, so a smooth
+joint can keep the rim flag of the first sheet. A line whose sheet turned is convex
+only if it was concave before and the two normals are proven not parallel; a curved edge keeps its
+flag. Every other edge keeps its flag too: an edge of a sheet that kept its side, with a smooth
+joint inside that sheet, and a free edge. So a pocket lined with one sheet of
+walls has concave corners, whichever sheet came first, and an open tray
+reads the side its first sheet gave it.
 
 **A weld the certificate admits changes what the triangle set's own vertices
 are held to be, and `Volume`/`Centroid` charge exactly that.** A welded class
@@ -1401,8 +1478,8 @@ only when the transform is the identity, an exact struct comparison. Two
 things ARE re-decided fresh on every placement, never replayed, because a
 rigid motion can change either one: the crossing audit runs again on the
 placed table, since rounding can bring two placed triangles into contact
-that the unplaced ones were proven clear of; and the whole-assembly
-orientation sign is re-decided from the placed triangle set's own signed
+that the unplaced ones were proven clear of; and the orientation sign of
+each connected piece is re-decided from the placed triangles' own signed
 volume, since an improper motion (a reflection) flips it. A placed stitched
 solid therefore publishes `Approximate` — `Volume`, `Area`, `Bounds` and
 `Centroid` all carry `delta`, on the same terms `agent-docs/loft-design.md` §8
@@ -1428,6 +1505,137 @@ answer.
 `Unstitch(b).Do(ctx)` returns one single-face sheet body per face of `b`, in
 `b.Faces()` order, retiring `b`. Each result carries that face's own surface,
 loops and readings; every edge of every result is free.
+
+**The flat faces of an admitted solid run their loops with its outside in the
+results.** An outer loop runs counter-clockwise seen from outside and a hole
+clockwise. A builder may walk a loop the other way: a prism's start cap does, and
+a Boolean or modify result carries such faces too. `Stitch` turns a whole face
+over to make walks agree, so a sheet with a wrong walk gives a wrong volume.
+
+**Admission is by builder** (`internal/stitchrecord/unstitch_walk.go`). The proof
+needs this premise: each vertex node is the lift of one denoted corner, within
+its `Bound` of the held position; each straight edge joins exactly those two
+corners; each face is the flat polygon of its loops; and the faces are the
+body's boundary once. `Solid` and `Vertex.Bound` do not give it (a tolerance
+weld keeps two points under one vertex), so the body's record must name one of
+these builders.
+
+- A straight prism (`prismrecord.Payload`; `internal/prismrecord/build.go`), by
+  extrude, placement, copy, mirror, pattern, Boolean or modify.
+  `buildLoopSidesAs` makes one vertex per junction and level, and its bound
+  takes the section's displacement, the level's and the lift's (`rimVertex`).
+  The vertical edge joins a junction's two vertices, and each wall's rim edges
+  join neighbouring junctions (`buildWallGeometry`). A wall is the quad over
+  those four, flat because its rims are parallel, and each cap's loops are the
+  walls' own rim edges at one level (`build`). The walls and the two caps are the
+  whole shell.
+- A stacked prism (`stackedrecord.Payload`; `internal/stackedrecord/build.go`).
+  Each wall column is one prism loop built by `BuildLoopSidesAs` from its first
+  level to its last, so its corners and edges are as above. An end cap and a
+  level patch take the columns' own `Bottom` and `Top` uses. The record holds the
+  two sides of an interface at equal held levels and bounds, and that alone is
+  no one level: two displaced levels can share both. The proof therefore asks
+  that both sides record a known and equal denoted level
+  (`Slab.DenotedZ0`/`DenotedZ1`); a group of separate prisms has no interface.
+  The columns' walls, the two end caps and the exposed patches are the boundary.
+- A cap blend (`capblend.Payload` without `LoftSource`;
+  `internal/capblend/build.go`, `band.go`). Its walls are prism loops between the
+  two set-back levels. `capVertexAt` makes one vertex per cap corner, bounded by
+  the contour's displacement, the cap level's and the lift's, and `SlantEdge`
+  joins it to the wall's own junction. A straight wall's bevel is flat where
+  its cap side stays parallel to the wall. The builder offsets one carrier per
+  coalesced walk, read between the walk's two ends, and a trimmed end can tilt
+  it off the recorded segments. Every segment of a chamfered loop must therefore
+  be a whole line record (parameters 0 and 1, either way round), and the
+  segments of one walk must run in one exact direction. A trimmed side on a loop
+  selected for a chamfer leaves the whole body as it walked. The corner rule alone does not keep two walks
+  parallel either: walls that turn by less than its tolerance take the G1 join,
+  whose point lies on the leaving wall's offset only. The proof asks the
+  builder's joins at the builder's setback (`Payload.OffsetJoins`): each corner
+  of a chamfered loop must be a miter, or a G1 join of two walls of one exact
+  direction. The cap face takes the bevels' own cap edges. A corner that mints a cone patch has an arc edge and
+  declines.
+
+**Every record is asked for one corner at each junction.** A recorded junction
+may name two points: two segments cut short of, or past, their crossing hold
+separate ends. The proof takes only line segments and asks each adjacent pair
+for the point the region evaluator closes the junction through
+(`momentinput.LineJunction`): the common denoted end, or the crossing it takes.
+Where the evaluator closes with the straight chord, the body has a side the
+topology does not, so the pair is admitted only where the chord stays on the one
+line both record. A stacked prism's slabs and a cap blend's section are asked
+the same. The builder holds `JunctionVertex`'s point, so the denoted corner may
+lie off it in the plane; twice the largest such distance joins the corner bound
+the proof charges everywhere. Twice covers the lift of that offset.
+
+**A merged wall records one line.** A builder gives collinear adjacent sides one
+flat wall and keeps no corner where they join (`boundarywalk.CoalesceWalks*`,
+judged on held points). A junction the record denotes off that wall would leave a
+strip no charge covers. For every loop of a prism, stacked or cap-blend section
+the proof therefore asks that both recorded ends of every side of a merged wall
+lie exactly on the line of its first side (`momentinput.OneLine`), with no
+tolerance. Every corner above lies on both its sides' recorded lines, so the
+denoted endpoints of the wall's retained chord lie on that line too. The held
+points may be off it within their charged bounds. A chamfered loop asks whole lines
+besides.
+
+**The builder's corner bounds are read in the world.** Each sums plane-local
+displacements (section, level, offset enclosure) with the rounding of the lifted
+point, and the held frame and placement may stretch a displacement. The proof
+multiplies the largest bound by the record's lift factor (`Payload.LiftFactor`:
+one plus the orthonormality defect of the held map, exactly one for an exactly
+orthonormal map), and admits nothing where the factor has no bound. No published
+bound changes.
+
+A stitched, patched, gap-welded, faceted, draft, coil, sweep, loft or boundary
+record is not admitted, and neither is a displaced cap blend or one over a loft
+section.
+
+The proof then applies where the body is solid, every face is a plane with one
+outer loop, and every edge is a line of nonzero held length with two faces, used
+once by a loop of each. It reads no face normal, tests no loop for simplicity and
+no face for flatness, and decides the whole body once, or nothing.
+
+- **Shared edges.** After turning, the two uses of an edge run opposite ways.
+- **Holes.** A face's outer loop and each hole run opposite ways: each loop's
+  area about the axis the outer loop's is largest on has a proven sign, the
+  corners' motion charged (`proofbound.PerturbedTriangleAreaAllow`).
+- A connected surface then has exactly two solutions, mutual opposites. **The
+  sign of the volume it encloses picks the outward one.** The volume is that of
+  a fan from each loop's first corner. Over the denoted corners those fans give
+  the denoted volume exactly, so a held face's warp needs no term of its own;
+  held and denoted differ by at most `SweptVolumeAllow(d, area)`, with `d` the
+  largest corner bound. The volume must be further from zero than that.
+- **Several surfaces** must have boxes, widened by `d`, strictly apart. None
+  then lies inside another. A cavity's box lies inside its outer box, so it
+  turns nothing.
+- The surfaces' volumes must also be able to add up to the body's published one.
+
+A float sum decides a sign where it clears its own rounding and the charge, and
+exact dyadic arithmetic otherwise. A sign left open turns nothing. A float
+decides only where every component of the difference vectors is zero or between
+2^-300 and 2^300, so that no product of two or three of them leaves the normal
+range. A surface read exactly enters the volume comparison by its exact value
+rounded up, the gap to the value rounded down added to the slack, and admits
+nothing where six times its volume is below 2^-900. A difference or allowance
+that is not finite admits nothing.
+
+The proof reads at most 2^20 slabs, regions, loops and segments of the record,
+2^20 loop uses and 2^20 pairs of surfaces, and past any of these nothing turns;
+the pairs are counted before any surface is read exactly. Its work is linear in
+the record's reads and the uses, apart from the pairs and the hops up a group of
+tied loops, which are logarithmic in its size. The faces are copied into the
+proof only for an admitted record. The context
+is asked when the proof begins and ends and after every 256 charged steps, and
+after every 256 uses swapped or turned in a sheet. Each sheet's payload carries
+the loops it turned, and a replay under a placement runs them back without a
+proof, polling the same way. A turned copy lists its edges and vertices in
+another order, and its mesh and STEP bytes can differ from the source face's.
+
+Every other face keeps its source's walk: every face of a body with a curved
+face or edge, of a sheet, and of a body the proof does not carry. Where such a
+source holds two faces that use a shared edge in the same sense, `Stitch` of its
+`Unstitch` pieces refuses with R48.
 
 It admits an analytic body, solid or sheet — the asymmetry with `Stitch`, which
 takes sheets only (R17), is deliberate: `Unstitch` is how a caller gets sheets
@@ -1593,6 +1801,8 @@ geometry, `ErrUnsupported` is this evaluator's reach.
 | R44 | `Thicken` on a chain-fed sheet holding more than one recorded walk, carrying a nonzero section displacement, or holding a walk outside §16.6's axis-parallel right-angle class | `ErrUnsupported` |
 | R45 | A chain prism ribbon requests a chord tolerance at or below its own section displacement | `ErrUnsupported` |
 | R46 | `PatchEdges` chain holding a circular edge whose curve bound could not be proven (a cap copy at a sweep end with no denotation, a bound not below half the radius), so the new face has no proven area (§5.2) | `ErrUnsupported` |
+| R47 | `Stitch`'s closed, all-planar boundary whose triangles enclose a negative volume in both orientations (§6.4) | `ErrUnsupported` |
+| R48 | `Stitch`'s closed, all-planar boundary whose triangles do not walk every edge both ways, since a joined corner turned a face's polygon round in its plane (§6.4) | `ErrUnsupported` |
 
 R6, R8, R10 and R20 are `ErrUnsupported` rather than `ErrDegenerate` on
 `agent-docs/api-design.md` §8's own distinction: the input names real geometry and
@@ -3018,6 +3228,11 @@ The copy and revolve-tag obligations are:
 | T212 | a decimal trapezoid's full-turn sheet (two `Cylinder`, two `Cone` walls), stitched; and, internally, T46-style cone wall whose tag apex is moved 1e-6 mm along the axis with its record unchanged | the stitched volume and centroid enclose the record's exact Pappus readings; the moved apex's flux and moment bounds enclose the exact-apex readings. Shown-to-fail: dropping `ConeInput.ApexBound`'s widening left the moved flux far outside its published bound |
 | T213 | one-span straight and quarter-arc sweep sheets thickened on their admitted sides | the solid keeps `side(0,i,j)` roles and path-order caps, measures the reduced annulus's volume, verifies Sound, tessellates with a volume proof, and replays under placement; a composite sheet is T157b |
 | T214 | one real Sketch line swept through a half-circle, then thickened 1 mm | the solid measures 12π mm³ and 30π+8 mm², keeps start/end cap roles in path order, passes 0.1 mm `VerifyAll`, and replays under placement; negative and centered sides retain the same volume and move the Y interval |
+| T215 | a 100 mm box of eleven flat sheets with a pocket whose ceiling lies 1/1024 mm under the top, one top corner of two walls drawn 1/256 mm low, each corner in turn, with the bottom first and with a wall first (`TestStitchChecksTheSolidItKeeps`) | corners 1 and 3 refuse R9 in both orders, corners 0 and 2 answer in both, and an answered mesh keeps the pocket below the top in exact arithmetic |
+| T216 | hand-built faces over the same shape, looking out and looking in (`TestBuildChecksTheTrianglesItKeeps`, internal) | the audit of the recorded triangles is clean, their exact sum is positive and is the published volume; two faces over four bent corners refuse R47 |
+| T217 | two and three separate boxes in one `Stitch`, each with its walls first or its bottom first, equal and unequal (`TestStitchTurnsEachPieceByItself`; internally `TestBuildTurnsEachPieceByItself`) | the volume is the sum of the boxes and `Exact`, every normal looks out, `Verify` is `Sound`, the mesh of each box holds its volume before and after a `Cut`, and a `Copy` and a `Transform` read the same |
+| T218 | a box of eight flat sheets with a thin facet whose corner the join moves across it, the facet given last or first, alone and beside a cube (`TestStitchRefusesAFaceTurnedRound`); internally a bipyramid whose upper planes point down, with apexes of equal and unequal height, alone and beside a cube (`TestBuildRefusesTrianglesThatDoNotClose`) | the facet given last refuses R48 and leaves its sheets alone, given first it answers and its mesh walks every edge both ways; every bipyramid refuses R48, and with the upper planes pointing up its volume is the drawn one |
+| T219 | a box with a blind pocket whose four walls are one sheet, in four orders of the sheets, with a copy, a moved and a mirrored body (`TestStitchReadsAPocketConcave`); a flat and a curved open tray, floor first and walls first (`TestOpenStitchReadsItsOwnSide`); a flat patch welded to a round wall where they are tangent, in both orders (`TestStitchKeepsTheFlagOfASmoothJoint`); a wrong flag planted in a source sheet (`TestBuildKeepsTheFlagOfAnUntouchedEdge`, internal) | the 8 inside edges are concave, the other 16 convex, and `Convex()`/`Concave()` each select 4 upright edges; every inside edge of a tray agrees with the side of its floor, a smooth joint inside the walls keeps their flag while they keep their side and is not convex once they turn, and free edges keep the walls' flags; the welded smooth joint has no decided angle and keeps the first sheet's flag; the planted flag stays while its sheet keeps its side and goes when the side turns |
 
 `.github/test-shards.txt` gains a row for every root-package test each
 increment adds, and `.github/test-shards-apitest.txt` one for every `apitest/` test, and

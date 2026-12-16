@@ -2,6 +2,7 @@ package surfacenormal
 
 import (
 	"math"
+	"math/big"
 
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -19,7 +20,9 @@ import (
 // prismPayload's sectionDelta states for a section
 // (agent-docs/prism-boolean-design.md §7). A revolve wall is the exception: its tag
 // is a float re-expression of its recorded meridian, so its reading is
-// judged against the surface the record denotes instead (revolved.go).
+// judged against the surface the record denotes instead (revolved.go). So is a
+// planar wall or cap of a prism's own build, whose tag frame is rounded from
+// its record: its exact direction comes from the record (DirectionAllow).
 //
 // Two independent things separate that exact direction from the float triple
 // an arm hands back, and the bound below covers both:
@@ -93,6 +96,30 @@ func UnitVec3(a proofbound.IvVec3) (proofbound.IvVec3, Status) {
 		out[i] = q
 	}
 	return out, Proven
+}
+
+// DirectionAllow bounds the distance from held to the unit vector along dir, a nonzero direction known exactly. An
+// axis direction is read as that unit axis, so that a held axis equal to it has bound 0 whatever the length of dir,
+// a length no float holds included. A status other than Proven gives no bound: the float bracket of the length does not
+// separate it from zero, or does not reach it.
+func DirectionAllow(dir proofarith.DyV3, held r3.Vec) (float64, Status) {
+	zeros, along := 0, 0
+	for i, c := range dir {
+		if c.IsZero() {
+			zeros++
+		} else {
+			along = i
+		}
+	}
+	var exact proofbound.IvVec3
+	for i, c := range dir {
+		q := c.Rat()
+		if zeros == 2 && i == along {
+			q = big.NewRat(int64(c.Sign()), 1)
+		}
+		exact[i] = proofbound.PointInterval(q)
+	}
+	return unitDirAllow(exact, held)
 }
 
 // unitDirAllow is the whole file's answer: an upper bound on the distance
