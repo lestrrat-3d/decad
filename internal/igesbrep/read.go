@@ -268,7 +268,8 @@ func (r *reader) loop(seq int) ([]r3.Vec, error) {
 		return nil, fmt.Errorf("%w: loop %d has fewer than three edges", ErrMalformed, seq)
 	}
 	at := 1
-	// An edge entry takes five parameters or more, so a count the loop cannot hold sizes nothing.
+	// An edge entry takes five parameters or more: the slice is reserved at the smaller of the stated count and the
+	// parameters left over five, so what a count reserves is bounded by the file.
 	verts := make([]r3.Vec, 0, min(n, (len(e.Params)-1)/5))
 	var prevEnd, firstStart r3.Vec
 	for k := range n {
