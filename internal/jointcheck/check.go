@@ -19,6 +19,20 @@ func (b Box) Grow(g float64) Box {
 	return Box{Min: b.Min.Sub(d), Max: b.Max.Add(d)}
 }
 
+// Enclose is b grown by g on every side with each end rounded outward, so it
+// holds every point within g of b. A g that is not positive leaves b as it is.
+func (b Box) Enclose(g float64) Box {
+	if !(g > 0) {
+		return b
+	}
+	down := func(v float64) float64 { return math.Nextafter(v-g, math.Inf(-1)) }
+	up := func(v float64) float64 { return math.Nextafter(v+g, math.Inf(1)) }
+	return Box{
+		Min: r3.Vec{X: down(b.Min.X), Y: down(b.Min.Y), Z: down(b.Min.Z)},
+		Max: r3.Vec{X: up(b.Max.X), Y: up(b.Max.Y), Z: up(b.Max.Z)},
+	}
+}
+
 // Meets reports whether two boxes touch or overlap.
 func (b Box) Meets(o Box) bool {
 	return b.Min.X <= o.Max.X && o.Min.X <= b.Max.X &&

@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/internal/explodeplan"
 	"github.com/lestrrat-3d/decad/internal/facedeparture"
+	"github.com/lestrrat-3d/decad/internal/jointcheck"
 	"github.com/lestrrat-3d/decad/internal/jointinfer"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
@@ -161,12 +162,14 @@ func (bf *bodyFaces) addCylinder(f *decad.Face, s decad.Cylinder, verts []r3.Vec
 }
 
 // markUnread records a face the matching cannot read, by its vertex box grown by
-// the mesh's bound: a curved face reaches that far past its mesh vertices.
+// the mesh's bound, outward: a curved face reaches that far past its mesh
+// vertices. Every point of the face is within the bound of its own facets, as
+// agent-docs/tessellation-design.md §2's sourceBound(face) states, and the
+// mesh's bound is the largest of those.
 func (bf *bodyFaces) markUnread(verts []r3.Vec, idx []int) {
 	lo, hi := boxOf(verts, idx)
-	grow := r3.Vec{X: bf.meshBound, Y: bf.meshBound, Z: bf.meshBound}
-	lo, hi = lo.Sub(grow), hi.Add(grow)
-	bf.unread = append(bf.unread, explodeplan.Box{Min: lo, Max: hi})
+	box := jointcheck.Box{Min: lo, Max: hi}.Enclose(bf.meshBound)
+	bf.unread = append(bf.unread, explodeplan.Box{Min: box.Min, Max: box.Max})
 }
 
 func boxOf(verts []r3.Vec, idx []int) (r3.Vec, r3.Vec) {

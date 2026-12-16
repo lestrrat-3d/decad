@@ -66,6 +66,13 @@ type GCodeSpec struct {
 	SkirtDistance units.Value
 }
 
+// gcodeLayerCount is how many layers of height layer are printed for a box of
+// that height whose ends may each be off by bound: the box's height and at most
+// a quarter layer of its doubt, so the last layer's cut stays inside the box.
+func gcodeLayerCount(height, bound, layer float64) float64 {
+	return math.Floor((height + min(2*bound, layer/4)) / layer)
+}
+
 // GCodePerimeters writes the toolpath that prints body's outline layer by layer as G-code
 // (agent-docs/format-io-design.md): the perimeter of each layer, traced once along the body's section at the
 // middle of the layer, a hole traced as well, and, when the spec sets InfillSpacing, rectilinear infill
@@ -78,8 +85,10 @@ type GCodeSpec struct {
 // z = 0 of the world and the print starts at the body's lowest point, so layer i is printed at z = zmin +
 // (i+1)·LayerHeight, and there are floor((zmax − zmin + s)/LayerHeight) layers, the part above the last whole
 // layer left unprinted. zmin and zmax are those of the body's Bounds box, and s is twice the box's Bound, at
-// most a quarter of LayerHeight: a box can fall that far short of its body, so a layer the body may hold is
-// printed, and the last layer can stand up to s above a body just short of it. Each loop of the section is a
+// most a quarter of LayerHeight. This is a capped round-up, since the box only places the body's height within
+// twice its Bound of zmax − zmin: where that cannot tell whether a last layer is needed, the layer may be added,
+// and its top can then stand up to s plus the Bound above the body's true top. A Bound above an eighth of
+// LayerHeight can still lose a layer the body holds. Each loop of the section is a
 // travel move to its first point at the layer's height, then extruding moves round it and back to the start.
 // The extrusion for a move is its length times the line's cross-section, LayerHeight·LineWidth, divided by the
 // filament's cross-section. The outline is the cut of the body's tessellation at tol, a reading of the mesh as
@@ -131,11 +140,7 @@ func GCodePerimeters(ctx context.Context, w io.Writer, body *decad.Body, tol uni
 	}
 	// The count stays a float until it is within the limit: an int cannot hold the quotient of a very thin layer, and
 	// what the conversion then gives differs from one machine to another.
-	// Each end of the box may be off by its bound, so a body a whole number of
-	// layers high can hold a box a little lower; that layer is counted. A quarter
-	// of a layer is the most added, so the last layer's cut stays inside the box.
-	slack := min(2*box.Bound.Base(), layer/4)
-	count := math.Floor((box.Max.Z - box.Min.Z + slack) / layer)
+	count := gcodeLayerCount(box.Max.Z-box.Min.Z, box.Bound.Base(), layer)
 	if count < 1 {
 		return fmt.Errorf("export: G-code: %w: the body is lower than one layer", decad.ErrDegenerate)
 	}

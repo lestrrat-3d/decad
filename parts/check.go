@@ -138,20 +138,22 @@ func boxGapLow(a, b *bodyFaces) float64 {
 }
 
 // unreadNear reports whether a face that reads as neither a plane nor a
-// cylinder lies near the other part (G3), or a body would not mesh.
+// cylinder lies near the other part (G3), or a body would not mesh. The other
+// part's box is grown by its own Bound, since the part can reach that far past it.
 func unreadNear(a, b *bodyFaces, maxFit float64) bool {
 	if a.unmeshed || b.unmeshed {
 		return true
 	}
-	near := func(faces []explodeplan.Box, other jointcheck.Box) bool {
+	near := func(faces []explodeplan.Box, other *bodyFaces) bool {
+		reach := partBox(other).Enclose(other.box.Bound.Base())
 		for _, f := range faces {
-			if (jointcheck.Box{Min: f.Min, Max: f.Max}).Grow(maxFit).Meets(other) {
+			if (jointcheck.Box{Min: f.Min, Max: f.Max}).Enclose(maxFit).Meets(reach) {
 				return true
 			}
 		}
 		return false
 	}
-	return near(a.unread, partBox(b)) || near(b.unread, partBox(a))
+	return near(a.unread, b) || near(b.unread, a)
 }
 
 func measurement(v, bound float64) *decad.Measurement {
