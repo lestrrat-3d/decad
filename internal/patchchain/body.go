@@ -146,7 +146,7 @@ func BuildBody(ctx context.Context, env topo.Env, srcFaces []*topo.Face, srcBoun
 	// A face that chords a curve has its allowance in srcBounds.Bound. Added to a large end it can round away, so then
 	// the ends stay where they are and that bound is published on top of the placement's.
 	held := srcBounds
-	chorded := slices.ContainsFunc(srcFaces, func(f *topo.Face) bool { return f.ChordAllow != 0 })
+	chorded := slices.ContainsFunc(srcFaces, func(f *topo.Face) bool { return f.ChordAllow > 0 })
 	if chorded {
 		held.Bound = units.Millimeters(0)
 	}

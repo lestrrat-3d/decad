@@ -24,6 +24,18 @@ func Stated(face any) bool {
 	return Reader(face)
 }
 
+// ChordedReader reports whether a *decad.Face chords a curve (a nonzero ChordAllow on the node it holds). Any other
+// value, which it cannot read, reports true. The root package sets it once at load time.
+var ChordedReader func(face any) bool
+
+// Chorded reports whether face chords a curve. Before the root package has installed ChordedReader it reports true.
+func Chorded(face any) bool {
+	if ChordedReader == nil {
+		return true
+	}
+	return ChordedReader(face)
+}
+
 // ChargedReader reports whether a *decad.Face holds a charged wall (ChargedTag
 // on the node it holds). Any other value, which it cannot read, reports true.
 // The root package sets it once at load time.

@@ -246,7 +246,7 @@ func Restate(ctx context.Context, b *topo.Body, sp stitchrecord.Payload, areaPro
 			delta = max(delta, sp.VertBound[v])
 		}
 		bound := delta
-		if f := mesh.Source[i]; f.ChordAllow != 0 {
+		if f := mesh.Source[i]; f.ChordAllow > 0 {
 			bound = proofbound.AbsSumUpper(bound, float64(f.ChordAllow))
 		}
 		topobuild.SetFaceBound(mesh, mesh.Source[i], bound)

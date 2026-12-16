@@ -264,20 +264,22 @@ func DeltaWiden(lo, hi float64, exact bool, deltaA, deltaB float64) (float64, fl
 	return lo, hi, false
 }
 
-// chordAllow is the largest allowance a face of b states for the curve it chords.
-func chordAllow(budget *proofbound.WorkBudget, b *topo.Body) (float64, error) {
-	widest := 0.0
+// chordAllow is the largest allowance a face of b states for the curve it chords, and whether any face chords one with
+// no proven allowance.
+func chordAllow(budget *proofbound.WorkBudget, b *topo.Body) (float64, bool, error) {
+	widest, unproven := 0.0, false
 	for _, lump := range b.Lumps {
 		for _, shell := range lump.Shells {
 			for _, face := range shell.Faces {
 				if err := budget.Step(); err != nil {
-					return 0, err
+					return 0, false, err
 				}
 				widest = max(widest, float64(face.ChordAllow))
+				unproven = unproven || face.ChordAllow < 0
 			}
 		}
 	}
-	return widest, nil
+	return widest, unproven, nil
 }
 
 // newPairKernel builds one pair's working state over two carrier models. Its
@@ -632,24 +634,24 @@ func SheetSolid(ctx context.Context, sheet, solid *topo.Body, boxDisjoint bool, 
 	if err != nil {
 		return boundaryaudit.SheetSolidResult{}, err
 	}
+	// A sheet face that chords a curve lies within its allowance of the true face. Neither a crossing of the held faces
+	// nor one side witness then proves anything about the true sheet, so only boxes already apart settle the pair, and
+	// the gap widens by the allowance.
+	chord, unproven, err := chordAllow(budget, sheet)
+	if err != nil {
+		return boundaryaudit.SheetSolidResult{}, err
+	}
+	if unproven || (chord != 0 && !boxDisjoint) {
+		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidUndecided, Diam: diam}, nil
+	}
 
 	// No coplanarContactCertified call here — see the doc comment above.
 	sink, err := k.enumerate()
 	if err != nil {
 		return boundaryaudit.SheetSolidResult{}, err
 	}
-	// A sheet face that chords a curve lies within its allowance of the true face, so a crossing of the held faces
-	// proves none, and the gap widens by that allowance.
-	chord, err := chordAllow(budget, sheet)
-	if err != nil {
-		return boundaryaudit.SheetSolidResult{}, err
-	}
 	if sink.Overlap {
-		verdict := boundaryaudit.SheetSolidCrossing
-		if chord != 0 {
-			verdict = boundaryaudit.SheetSolidUndecided
-		}
-		return boundaryaudit.SheetSolidResult{Verdict: verdict, Diam: diam}, nil
+		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidCrossing, Diam: diam}, nil
 	}
 	if sink.Unsure {
 		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidUndecided, Diam: diam}, nil

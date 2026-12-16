@@ -358,7 +358,7 @@ func facePolygonBounds(nf *topo.Face) (measurement.Box, error) {
 		return measurement.Box{}, fmt.Errorf(`%w: a straight-edged face has no vertex to bound`, decaderr.ErrDegenerate)
 	}
 	// A face that chords a curve reaches past its vertices. The ends stay; the allowance goes into Bound.
-	if nf.ChordAllow != 0 {
+	if nf.ChordAllow > 0 {
 		maxBound = proofbound.AbsSumUpper(maxBound, float64(nf.ChordAllow))
 		if proofbound.IsNonFinite(maxBound) {
 			return measurement.Box{}, fmt.Errorf(`%w: a chorded face has no finite box bound`, decaderr.ErrUnsupported)

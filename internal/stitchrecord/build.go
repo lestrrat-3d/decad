@@ -946,7 +946,7 @@ func bounds(srcFaces []*topo.Face, xform r3.Transform, delta, merged float64) (m
 	}
 	// A face that chords a curve has its allowance in its operand's Bound. Added to a large end it can round away, so
 	// then the ends stay where they are and the widest operand bound goes into the published Bound.
-	chorded := slices.ContainsFunc(srcFaces, func(f *topo.Face) bool { return f.ChordAllow != 0 })
+	chorded := slices.ContainsFunc(srcFaces, func(f *topo.Face) bool { return f.ChordAllow > 0 })
 	widest := 0.0
 	have := false
 	var lo, hi r3.Vec
