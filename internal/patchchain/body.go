@@ -280,6 +280,7 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 		})
 		ne.CurveBound, ne.CurveBounded = surfaceplace.PlacedCurveBound(
 			old.Curve, old.CurveBound, old.CurveBounded, curve, xform)
+		ne.CurveDirected = ne.CurveBounded && old.CurveDirected
 		newEdgeByOld[old] = ne
 		return ne, nil
 	}
@@ -578,7 +579,8 @@ func frameAndSegments(ordered []orientedEdge, edgeCopy map[*topo.Edge]*topo.Edge
 }
 
 // geometryEdges adapts the rebuilt topology to the ordered geometry read. An edge's
-// Bound is its ends' and its curve's, and infinite where a circular edge states none.
+// Bound is its ends' and its curve's, and infinite where a circular edge states none
+// or does not prove which way round it runs (topo.Edge CurveDirected).
 func geometryEdges(ordered []orientedEdge, edgeCopy map[*topo.Edge]*topo.Edge) []GeometryEdge {
 	out := make([]GeometryEdge, len(ordered))
 	for i, oe := range ordered {
@@ -597,7 +599,7 @@ func geometryEdges(ordered []orientedEdge, edgeCopy map[*topo.Edge]*topo.Edge) [
 		}
 		if g.Kind != Line {
 			g.Bound = max(g.Bound, ne.CurveBound)
-			if !ne.CurveBounded {
+			if !ne.CurveBounded || !ne.CurveDirected {
 				g.Bound = math.Inf(1)
 			}
 		}

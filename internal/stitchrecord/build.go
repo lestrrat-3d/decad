@@ -601,6 +601,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 		})
 		ne.CurveBound, ne.CurveBounded = surfaceplace.PlacedCurveBound(
 			old.Curve, old.CurveBound, old.CurveBounded, curve, xform)
+		ne.CurveDirected = ne.CurveBounded && old.CurveDirected && !(moved > 0)
 		if moved > 0 {
 			ne.CurveBound = proofbound.AbsSumUpper(ne.CurveBound, stretchedBound(moved, charge))
 			ne.CurveBounded = true

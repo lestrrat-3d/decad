@@ -455,6 +455,12 @@ func buildWallGeometry(alloc topo.Alloc, pp Payload, w survey2d.SideWalk, convex
 				return nil, nil, nil, false, err
 			}
 		}
+		// edgeAxis is the side from which the recorded walk runs counter-clockwise
+		// from its start to its end, and an undisplaced section denotes that walk.
+		// CircleCurveBound counts the whole shift of the centre.
+		if pp.SectionDelta == 0 {
+			bottomEdge.CurveDirected, topEdge.CurveDirected = bottomEdge.CurveBounded, topEdge.CurveBounded
+		}
 		surf := surfacegeom.Cylinder{Origin: center0, Axis: axis, Radius: radius}
 		// A clockwise-walked wall has its material OUTSIDE the cylinder,
 		// so its outward normal is the radial direction negated.

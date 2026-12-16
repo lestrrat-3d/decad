@@ -82,7 +82,9 @@ type GeometryEdge struct {
 	Kind         CurveKind
 	CurveName    string
 	Forward      bool
-	// Bound is how far the denoted edge can lie from the held one.
+	// Bound is how far the denoted edge can lie from the held one that runs the same
+	// way: its ends, its centre and every point between. It is infinite where the
+	// builder does not prove it.
 	Bound float64
 }
 
@@ -138,14 +140,20 @@ func orientedNormal(ctx context.Context, p *placing, edges []GeometryEdge) (r3.V
 // A full circle has no chord, and its part is 2π|s|².
 //
 // The second result is how far that sum can be from the denoted rim's. Each edge adds
-// a share for the float steps, its size times its size and largest coordinate together
-// times 2⁻⁴⁶ for every edge of the walk and eight more, and a share for its Bound d,
-// 256·d times its size and d together: moving a closed walk by a few d changes twice
-// its area by less. An arc whose ends lie in one direction from its centre to within
-// both shares can be a point or a whole turn, so it adds the whole turn. The shares
-// hold where no product overflows or falls below the normal range. An edge whose size
-// is below 2⁻⁴⁰⁰, or whose size, coordinates or Bound are past 2⁴⁰⁰, makes the result
-// infinite.
+// three shares.
+//   - For the float steps: its size times its size and largest coordinate together,
+//     times 2⁻⁴⁶ for every edge of the walk and eight more.
+//   - For its Bound d: 256·d times its size and d together. Both walks are read from
+//     the same point. A chord whose ends move by d changes its cross product by at most
+//     d(|a| + |b|) + d². An arc that runs the same way round, its ends and its centre
+//     off by at most d and its radius r by 2d, turns by at most about 7d/r more or less,
+//     so its part changes by less than a hundred times d(r + d).
+//   - For products below the normal range: 2⁻¹⁰⁶⁰, where each of them is off by at most
+//     2⁻¹⁰⁷⁵.
+//
+// An arc whose ends lie in one direction from its centre to within its shares can be a
+// point or a whole turn, so it adds the whole turn. An edge whose size, coordinates or
+// Bound are past 2⁴⁰⁰ makes the result infinite: no product below that overflows.
 func walkArea(ctx context.Context, p *placing, edges []GeometryEdge) (r3.Vec, float64, error) {
 	from := edges[0].Start
 	var sum r3.Vec
@@ -160,11 +168,11 @@ func walkArea(ctx context.Context, p *placing, edges []GeometryEdge) (r3.Vec, fl
 		if edge.Kind != Line {
 			size, far = size+s.Len()+e.Len(), max(far, vecReach(edge.Center))
 		}
-		if !(size >= 0x1p-400 && max(size, far, edge.Bound) <= 0x1p400) {
+		if !(max(size, far, edge.Bound) <= 0x1p400) {
 			return r3.Vec{}, math.Inf(1), nil
 		}
 		area := a.Cross(b)
-		off := unit*size*(size+far) + 256*edge.Bound*(size+edge.Bound)
+		off := unit*size*(size+far) + 256*edge.Bound*(size+edge.Bound) + 0x1p-1060
 		switch edge.Kind {
 		case Circle:
 			area = edge.Axis.Scale(2 * math.Pi * s.Dot(s))

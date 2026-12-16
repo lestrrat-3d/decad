@@ -648,10 +648,21 @@ float sum over held geometry, so it turns the axis only where it stands clear of
 an allowance (`walkArea`) for its rounding and for the bounds of the vertices and
 curves. An arc whose ends lie in one direction from its centre to within
 that allowance can be a point or a whole turn, and adds a whole turn to the
-allowance. The allowance holds where no product overflows or loses digits below
-the normal range, so a rim with a coordinate past 2⁴⁰⁰ or an edge below 2⁻⁴⁰⁰
-decides nothing, and neither does one with a circular edge that states no curve
-bound. Where the area does not decide, the axis stays as it is. The walk is
+allowance. A rim with a coordinate past 2⁴⁰⁰ decides nothing.
+
+A curve bound does not say which way round an arc runs: the rest of its circle is
+as near and has the same ends. So the area counts only where every circular edge
+of the rim carries `topo.Edge.CurveDirected`. One builder sets it: that of a
+straight wall (`prismrecord.BuildWallGeometry`), where the section is recorded without
+a displacement. Its record states the centre, the ends and the sense, the held
+axis is the side that sense gives, and its curve bound covers the shift of the
+centre. `Unstitch`, `PatchEdges` and `Stitch` carry the mark, except where a weld
+moves the edge. A rim with any other circular edge keeps the axis of its first
+one: the arcs of a `Revolve` (its latitudes and its cap sections), of a `Coil`, of
+a chamfer's or fillet's band, of `PatchProfile` and of a prism that a Boolean
+re-expressed, and every circular edge without a curve bound.
+
+Where the area does not decide, the axis stays as it is. The walk is
 never turned round to fit, so a dropped reversal gives the opposite normal and
 stays visible. Where a
 chain's own adjacent faces do not agree among themselves on that sense — an
