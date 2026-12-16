@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismextent"
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -55,11 +56,15 @@ import (
 // it labels, so a result's roles are minted from the result's own record,
 // never inherited).
 type Payload struct {
-	Profile    momentinput.Profile
-	Frame      r3.Frame
-	Z0, Z1     float64
-	Z0Delta    float64
-	Z1Delta    float64
+	Profile momentinput.Profile
+	Frame   r3.Frame
+	Z0, Z1  float64
+	Z0Delta float64
+	Z1Delta float64
+	// Z1Denoted is the exact level Z1 denotes, where the producer's Z1 is a
+	// rounded one (a loft's height). The upper cap states it, so the cap keeps
+	// its exact plane beside its axial displacement.
+	Z1Denoted  prismplacement.LevelDenotation
 	Xform      r3.Transform
 	Start, End Setback      // the z0 and z1 caps' own setbacks
 	StartLoops map[int]bool // loop index -> chamfered on the z0 cap

@@ -3157,6 +3157,13 @@ so both bore rims stay sharp. The source record, including each spline flank,
 is stored with the result for its displacement proof. The chamfer offsets
 the held polygon's edges; it does not denote a smooth-spline offset.
 
+The height and the upper cap's corners are read from the second section's frame in the first one's, which rounds.
+Where the loft states no departure, is drawn on the X and Y directions and has both section origins on the Z axis,
+the held corners are the recorded ones and only the height can round. There the upper level carries the difference
+between the held height and the exact difference of the two origins, rounded up, and the upper cap records the exact
+height. An exact height adds nothing. On every other frame the projected upper corners are not proven against the
+drawn section.
+
 The cap-band surface and area proofs apply to that polygonal band.
 `Volume`, `Area`, `Bounds`, `Centroid`, and tessellation also add the source
 loft's certified displacement, area, or occupied-volume allowance as

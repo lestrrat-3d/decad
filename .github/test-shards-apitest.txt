@@ -3525,3 +3525,5 @@
 15	0.00	TestStitchBowedLoftCapChamfer
 15	0.00	TestStitchedCircularPrismBoundsCoverRecord
 15	0.00	TestStitchedRevolveCentroidCoversAnchorSum
+15	0.00	TestLoftChamferCoversARoundedHeight
+15	0.00	TestLoftChamferOfAnExactHeightStatesNoCornerBound
