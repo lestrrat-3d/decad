@@ -1,6 +1,7 @@
 package planar
 
 import (
+	"sync/atomic"
 	"weak"
 
 	"github.com/lestrrat-3d/decad/internal/proof"
@@ -126,6 +127,8 @@ type planarPose struct {
 	normal         []proof.DyV3
 	triLo, triHi   [][3]proof.Dyadic
 	edgeLo, edgeHi [][3]proof.Dyadic
+	// shared is set by HoldPose, before the record reaches a second caller.
+	shared *sharedPrep
 }
 
 // HeldPose refers to the pose data CheckPlanarPose attached to a solid, its
@@ -136,11 +139,16 @@ type HeldPose struct {
 }
 
 // HoldPose refers to s's pose data. ok is false when s carries none that was
-// built over topo and serves it.
+// built over topo and serves it. It marks the data as reached by several
+// callers, whose derived data is then kept on it, so it must be called before s
+// is handed to another goroutine.
 func HoldPose(s *PlanarSolid, topo *PlanarTopology) (HeldPose, bool) {
 	d := s.pose
 	if d == nil || d.topo != topo || !d.serves(s) {
 		return HeldPose{}, false
+	}
+	if d.shared == nil {
+		d.shared = &sharedPrep{sides: make([]atomic.Pointer[facetSides], len(d.topo.tris))}
 	}
 	return HeldPose{pose: weak.Make(d)}, true
 }
@@ -247,5 +255,5 @@ func newPlanarPose(s *PlanarSolid, topo *PlanarTopology, normal []proof.DyV3) *p
 func (d *planarPose) prep(s *PlanarSolid) *planarPrep {
 	return &planarPrep{s: s, normal: d.normal, triLo: d.triLo, triHi: d.triHi,
 		edges: d.topo.edges, edgeFacets: d.topo.edgeFacets, edgeLo: d.edgeLo, edgeHi: d.edgeHi,
-		shellOf: d.topo.shellOf, shells: d.topo.shells}
+		shellOf: d.topo.shellOf, shells: d.topo.shells, shared: d.shared}
 }
