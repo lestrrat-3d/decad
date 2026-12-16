@@ -12,78 +12,7 @@ import (
 // the record's side of the carrier plane, ρ the distance from the axis through the circle's centre. The chart F
 // projects a point onto the cone along its meridian and unrolls the cone onto a plane, F = ℓ·e(s·θ), with ℓ the slant
 // distance from the apex, s = sin α and tan α = |k|. Unrolling keeps lengths, so a chart distance bounds the distance
-// of the two cone points. Every quantity is an interval of rationals rounded outward to floats.
-
-type rival = proofbound.RatInterval
-
-func rpt(r *big.Rat) rival { return proofbound.PointInterval(r) }
-
-func rint(n int64) rival { return rpt(big.NewRat(n, 1)) }
-
-// rround widens an interval outward to float endpoints, which keeps the rationals short.
-func rround(a rival) rival {
-	return proofbound.Interval(floatRat(proofbound.RatFloatDown(a.Lo)), floatRat(proofbound.RatFloatUp(a.Hi)))
-}
-
-func rmul(a, b rival) rival { return rround(proofbound.IntervalMul(a, b)) }
-
-func radd(a, b rival) rival { return rround(proofbound.IntervalAdd(a, b)) }
-
-func rsub(a, b rival) rival { return rround(proofbound.IntervalSub(a, b)) }
-
-func rquo(a, b rival) (rival, bool) {
-	q, ok := proofbound.IntervalQuo(a, b)
-	return rround(q), ok
-}
-
-func rsqrt(a rival) (rival, bool) {
-	if a.Lo.Sign() < 0 {
-		return rival{}, false
-	}
-	q, ok := proofbound.IntervalSqrt(a)
-	return rround(q), ok
-}
-
-func rhull(a, b rival) rival {
-	lo, hi := a.Lo, a.Hi
-	if b.Lo.Cmp(lo) < 0 {
-		lo = b.Lo
-	}
-	if b.Hi.Cmp(hi) > 0 {
-		hi = b.Hi
-	}
-	return proofbound.Interval(lo, hi)
-}
-
-// ratan2 encloses atan2(y, x) over a box with x > 0, where the angle is continuous: its extremes lie at the corners.
-func ratan2(y, x rival) (rival, bool) {
-	if x.Lo.Sign() <= 0 {
-		return rival{}, false
-	}
-	var out rival
-	for i, yy := range [2]*big.Rat{y.Lo, y.Hi} {
-		for j, xx := range [2]*big.Rat{x.Lo, x.Hi} {
-			a := proofbound.Atan2Interval(yy, xx, false)
-			if i == 0 && j == 0 {
-				out = a
-				continue
-			}
-			out = rhull(out, a)
-		}
-	}
-	return rround(out), true
-}
-
-// rsincos encloses sin and cos over an interval.
-func rsincos(a rival) (rival, rival, bool) {
-	s, c, ok := proofbound.RadSinCosSpan(a)
-	return rround(s), rround(c), ok
-}
-
-func rup(a rival) float64 { return proofbound.RatFloatUp(a.Hi) }
-
-// rabsUp bounds |a| from above.
-func rabsUp(a rival) float64 { return proofbound.RatFloatUp(proofbound.IntervalAbsUpper(a)) }
+// of the two cone points. Every quantity is an interval of zone_interval.go, rounded outward to floats.
 
 // chartPt is a box of the chart plane.
 type chartPt [2]rival
@@ -96,7 +25,7 @@ func orient2(q, a, b chartPt) rival { return chartCross(a.sub(q), b.sub(q)) }
 
 // lenUp2 bounds |p| from above.
 func lenUp2(p chartPt) float64 {
-	return proofbound.RatSqrtUp(proofbound.IntervalAdd(proofbound.IntervalSquare(p[0]), proofbound.IntervalSquare(p[1])).Hi)
+	return proofbound.RatSqrtUp(proofbound.IntervalAdd(proofbound.IntervalSquare(p[0].iv()), proofbound.IntervalSquare(p[1].iv())).Hi)
 }
 
 // cone is one band's cone in exact terms: the carrier plane point o, the depth direction n (the record's normal
@@ -109,13 +38,14 @@ type cone struct {
 	r, k            *big.Rat
 	s, cs           rival
 	h               float64
+	trig            sinCosMemo
 }
 
 func newCone(o, c [3]*big.Rat, rec *topo.PlaneRim, e1 [3]*big.Rat) (*cone, bool) {
 	n := ratScale(ratVec(rec.N), big.NewRat(int64(rec.Side), 1))
 	nn := ratDot(n, n)
 	nl, ok := rsqrt(rpt(nn))
-	if !ok || nl.Lo.Sign() <= 0 {
+	if !ok || nl.lo <= 0 {
 		return nil, false
 	}
 	nInv, ok := rquo(rint(1), nl)
@@ -133,7 +63,7 @@ func newCone(o, c [3]*big.Rat, rec *topo.PlaneRim, e1 [3]*big.Rat) (*cone, bool)
 		return nil, false
 	}
 	return &cone{o: o, n: n, c: c, e1: e1, e2: ratCross(n, e1), nInv: nInv, nn: nn, r: floatRat(rec.R), k: k,
-		s: s, cs: cs, h: rec.H}, true
+		s: s, cs: cs, h: rec.H, trig: sinCosMemo{}}, true
 }
 
 // polar encloses the radius ρ about the axis, the depth t and the chart frame angle θ of a box, which must lie on the
@@ -157,9 +87,7 @@ func (cn *cone) radial(x proofbound.IvVec3) (rho, t rival, ok bool) {
 		return rival{}, rival{}, false
 	}
 	rho2 := rsub(rround(proofbound.IvVec3NormSq(d)), q)
-	if rho2.Lo.Sign() < 0 {
-		rho2 = proofbound.Interval(new(big.Rat), rho2.Hi)
-	}
+	rho2.lo = max(rho2.lo, 0)
 	if rho, ok = rsqrt(rho2); !ok {
 		return rival{}, rival{}, false
 	}
@@ -188,7 +116,7 @@ func (cn *cone) chart(x proofbound.IvVec3) (chartPt, bool) {
 }
 
 func (cn *cone) polarPt(l, phi rival) (chartPt, bool) {
-	sn, c, ok := rsincos(phi)
+	sn, c, ok := cn.trig.rsincos(phi)
 	return chartPt{rmul(l, c), rmul(l, sn)}, ok
 }
 
@@ -205,12 +133,12 @@ func (c kCurve) at(theta rival) (chartPt, chartPt, bool) {
 	if !ok {
 		return chartPt{}, chartPt{}, false
 	}
-	sn, cs, ok := rsincos(rmul(c.cn.s, theta))
+	sn, cs, ok := c.cn.trig.rsincos(rmul(c.cn.s, theta))
 	if !ok {
 		return chartPt{}, chartPt{}, false
 	}
 	r := rpt(c.cn.r)
-	return chartPt{rmul(l, cs), rmul(l, sn)}, chartPt{rmul(r, proofbound.IntervalNeg(sn)), rmul(r, cs)}, true
+	return chartPt{rmul(l, cs), rmul(l, sn)}, chartPt{rmul(r, rneg(sn)), rmul(r, cs)}, true
 }
 
 // rimCurve is the true rim γ of a crossing in the chart of band f, by depth t: in the plane at depth t, γ(t) is the
@@ -224,7 +152,13 @@ type rimCurve struct {
 	sgn   int64
 	// memo holds polar's readings by depth interval: the certificate reads one rim vertex's window from every facet
 	// and test that meets it. Nil reads nothing back.
-	memo map[[2]string]rimPolar
+	memo map[rimKey]rimPolar
+}
+
+// rimKey is a depth interval by its float ends, or by its rational ends' text where one is no float.
+type rimKey struct {
+	lo, hi float64
+	exact  [2]string
 }
 
 // rimPolar is one reading of rimCurve.polar.
@@ -239,7 +173,7 @@ func (c rimCurve) at(t rival) (chartPt, chartPt, bool) {
 		return chartPt{}, chartPt{}, false
 	}
 	cn := c.cn[c.f]
-	sn, cs, ok := rsincos(rmul(cn.s, theta))
+	sn, cs, ok := cn.trig.rsincos(rmul(cn.s, theta))
 	if !ok {
 		return chartPt{}, chartPt{}, false
 	}
@@ -284,7 +218,7 @@ func (c rimCurve) meet(t rival) (r [2]rival, a, da1, h rival, ok bool) {
 	if !ok {
 		return r, rival{}, rival{}, rival{}, false
 	}
-	da1, ok = rquo(radd(rmul(proofbound.IntervalNeg(diff), plus), c.d2), rmul(two, d))
+	da1, ok = rquo(radd(rmul(rneg(diff), plus), c.d2), rmul(two, d))
 	if !ok {
 		return r, rival{}, rival{}, rival{}, false
 	}
@@ -294,7 +228,7 @@ func (c rimCurve) meet(t rival) (r [2]rival, a, da1, h rival, ok bool) {
 		return r, rival{}, rival{}, rival{}, false
 	}
 	h, ok = rsqrt(h2)
-	if !ok || h.Lo.Sign() <= 0 {
+	if !ok || h.lo <= 0 {
 		return r, rival{}, rival{}, rival{}, false
 	}
 	return r, a, da1, h, true
@@ -305,7 +239,10 @@ func (c rimCurve) polar(t rival) (rf, theta, dtheta rival, ok bool) {
 	if c.memo == nil {
 		return c.readPolar(t)
 	}
-	key := [2]string{t.Lo.RatString(), t.Hi.RatString()}
+	key := rimKey{lo: t.lo, hi: t.hi}
+	if t.exact != nil {
+		key = rimKey{exact: [2]string{t.exact.Lo.RatString(), t.exact.Hi.RatString()}}
+	}
 	if got, hit := c.memo[key]; hit {
 		return got.rf, got.theta, got.dtheta, got.ok
 	}
@@ -340,7 +277,7 @@ func (c rimCurve) readPolar(t rival) (rf, theta, dtheta rival, ok bool) {
 	if !ok {
 		return rival{}, rival{}, rival{}, false
 	}
-	sg := rint(c.sgn)
+	sg := rint(int32(c.sgn))
 	if c.f == 0 {
 		// θ_0' = sgn·(a·k_0 − r_0·a')/(h·r_0).
 		if theta, ok = ratan2(rmul(sg, h), a); !ok {
@@ -349,11 +286,11 @@ func (c rimCurve) readPolar(t rival) (rf, theta, dtheta rival, ok bool) {
 		dtheta, ok = rquo(rmul(sg, rsub(rmul(a, k[0]), rmul(r[0], da))), rmul(h, r[0]))
 	} else {
 		// θ_1' = −sgn·((D − a)·r_0·k_0 + (r_0² − a·D)·a')/(h·r_1²).
-		if theta, ok = ratan2(rmul(proofbound.IntervalNeg(sg), h), da1); !ok {
+		if theta, ok = ratan2(rmul(rneg(sg), h), da1); !ok {
 			return rival{}, rival{}, rival{}, false
 		}
 		num := radd(rmul(da1, rmul(r[0], k[0])), rmul(rsub(rmul(r[0], r[0]), rmul(a, d)), da))
-		dtheta, ok = rquo(rmul(proofbound.IntervalNeg(sg), num), rmul(h, rmul(r[1], r[1])))
+		dtheta, ok = rquo(rmul(rneg(sg), num), rmul(h, rmul(r[1], r[1])))
 	}
 	return r[c.f], theta, dtheta, ok
 }
@@ -365,21 +302,21 @@ func (c rimCurve) readPolar(t rival) (rf, theta, dtheta rival, ok bool) {
 // moved circles cross, which the caller shows, so |h' − h| ≤ (b_0(2r_0 + b_0) + A(2|a| + A))/h. The point moves at
 // most A plus that.
 func crossMove(r [2]rival, a, h, d rival, b [2]float64) (float64, bool) {
-	if h.Lo.Sign() <= 0 || d.Lo.Sign() <= 0 {
+	if h.lo <= 0 || d.lo <= 0 {
 		return 0, false
 	}
 	two := big.NewRat(2, 1)
 	var grow [2]*big.Rat
 	for i := range r {
 		bi := floatRat(b[i])
-		g := new(big.Rat).Mul(two, proofbound.IntervalAbsUpper(r[i]))
+		g := new(big.Rat).Mul(two, proofbound.IntervalAbsUpper(r[i].iv()))
 		grow[i] = g.Mul(g.Add(g, bi), bi)
 	}
 	move := new(big.Rat).Add(grow[0], grow[1])
-	move.Quo(move, new(big.Rat).Mul(two, d.Lo))
-	across := new(big.Rat).Mul(two, proofbound.IntervalAbsUpper(a))
+	move.Quo(move, new(big.Rat).Mul(two, floatRat(d.lo)))
+	across := new(big.Rat).Mul(two, proofbound.IntervalAbsUpper(a.iv()))
 	across.Mul(across.Add(across, move), move)
 	across.Add(across, grow[0])
-	across.Quo(across, h.Lo)
+	across.Quo(across, floatRat(h.lo))
 	return proofbound.RatFloatUp(move.Add(move, across)), true
 }
