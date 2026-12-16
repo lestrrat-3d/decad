@@ -1570,8 +1570,9 @@ these builders.
   The columns' walls, the two end caps and the exposed patches are the boundary.
 - A cap blend (`capblend.Payload`; `internal/capblend/build.go`, `band.go`), of a prism section or of a loft
   section whose `LoftSource` states no departure: `FacetDeparture`, `AreaSlack` and `VolSymDiff` are each exactly
-  zero. A loft's departure is charged to the body's readings and not to its corners, so a source that states one is
-  not admitted. Its walls are prism loops between the
+  zero. That holds only for straight sides whose two sections are drawn on the X and Y directions about an origin on
+  the Z axis (`loftmesh.FrameLiftRoundAllow`); any other frame states a lift allowance. A loft's departure is charged
+  to the body's readings and not to its corners, so a source that states one is not admitted. Its walls are prism loops between the
   two set-back levels. `capVertexAt` makes one vertex per cap corner, bounded by
   the contour's displacement, the cap level's and the lift's, and `SlantEdge`
   joins it to the wall's own junction. A straight wall's bevel is flat where
