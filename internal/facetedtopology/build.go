@@ -70,6 +70,11 @@ func Build(
 
 // BuildWithAuditedTwins may use the ordered neighbors from the same mesh's
 // fresh closure audit. Its rows are indexed by the original facet and local edge.
+//
+// The twins MUST come from the closure audit of the same tris
+// (facetproof.AuditFacetedMesh): it accepts only a list in which every pair of
+// vertices has two sides in opposite directions, which the builder relies on
+// and does not check again.
 func BuildWithAuditedTwins(
 	ctx context.Context, verts []r3.Vec, tris [][3]int, facetFace []int,
 	facePlanar map[int]bool, vertexBound []float64, twins [][]int,
@@ -177,6 +182,11 @@ func buildWithPlanar(
 		return facetFace[halfOwner.owner(o)] != facetFace[twin]
 	}
 
+	// Where the sides have numbers, the lookups below use them (side_numbers.go).
+	numbered := numberedSides(budget.Replay, halfOwner.distinct, len(tris))
+	// Each side's edge number plus one, made with the first boundary edge.
+	var sideNumber []int32
+
 	// Undirected boundary edges with their face pair and exact hinge sign.
 	type hingeInfo struct {
 		fa, fb int
@@ -191,10 +201,16 @@ func buildWithPlanar(
 		if err != nil {
 			return err
 		}
-	} else {
-		hingeTab = edgetable.New(0)
+	} else if !numbered {
+		hingeTab = newEdgeTable(0)
 	}
-	getHinge := func(key [2]int) (hingeInfo, error) {
+	getHinge := func(key [2]int, n int32) (hingeInfo, error) {
+		if numbered {
+			if n == 0 {
+				return hingeInfo{}, nil
+			}
+			return hingeVals[n-1], nil
+		}
 		if !budget.Replay {
 			// A missing key reads the zero value, as a map does.
 			if i, ok := hingeTab.Get(key[0], key[1]); ok {
@@ -239,11 +255,24 @@ func buildWithPlanar(
 			}
 			key := [2]int{u, v}
 			info := hingeInfo{fa: facetFace[mine], fb: facetFace[twin], sign: s}
-			if budget.Replay {
+			switch {
+			case budget.Replay:
 				if err := fixedHinges.set(key, info); err != nil {
 					return err
 				}
-			} else {
+			case numbered:
+				// The opposite side is looked for only after the sign test has
+				// read this facet's corners and the opposite one.
+				if sideNumber == nil {
+					sideNumber = make([]int32, 3*len(tris))
+				}
+				id := int32(len(boundaryEdges) + 1)
+				sideNumber[3*i+k] = id
+				if j := sideFrom(tw, v, u); j >= 0 {
+					sideNumber[3*twin+j] = id
+				}
+				hingeVals = append(hingeVals, info)
+			default:
 				// The table maps the key to its latest info, so a repeated
 				// key keeps the last write, as a map does.
 				hingeTab.Set(key[0], key[1], len(hingeVals))
@@ -320,6 +349,7 @@ func buildWithPlanar(
 	// Chain the boundary edges: a vertex continues a chain when exactly two
 	// boundary edges meet there with the same face pair and hinge sign.
 	var incidentFixed [][][2]int
+	var incidentNumber [][]int32 // the numbers beside incidentFixed's edges
 	if budget.Replay {
 		count := len(verts)
 		edges := len(boundaryEdges)
@@ -385,6 +415,27 @@ func buildWithPlanar(
 			incidentFixed[e[0]] = append(incidentFixed[e[0]], e)
 			incidentFixed[e[1]] = append(incidentFixed[e[1]], e)
 		}
+		if numbered {
+			incidentNumber = make([][]int32, len(verts))
+			flatNumber := make([]int32, 2*len(boundaryEdges))
+			at := 0
+			for v, n := range counts {
+				incidentNumber[v] = flatNumber[at : at : at+n]
+				at += n
+			}
+			for n, e := range boundaryEdges {
+				id := int32(n + 1)
+				incidentNumber[e[0]] = append(incidentNumber[e[0]], id)
+				incidentNumber[e[1]] = append(incidentNumber[e[1]], id)
+			}
+		}
+	}
+	// incidentNumbers is nil on the keyed way, as numberAt expects.
+	incidentNumbers := func(v int) []int32 {
+		if !numbered {
+			return nil
+		}
+		return incidentNumber[v]
 	}
 	incidentOf := func(v int) [][2]int {
 		return incidentFixed[v]
@@ -402,11 +453,12 @@ func buildWithPlanar(
 		}
 		ka := [2]int{min(list[0][0], list[0][1]), max(list[0][0], list[0][1])}
 		kb := [2]int{min(list[1][0], list[1][1]), max(list[1][0], list[1][1])}
-		a, err := getHinge(ka)
+		nums := incidentNumbers(v)
+		a, err := getHinge(ka, numberAt(nums, 0))
 		if err != nil {
 			return false, err
 		}
-		b, err := getHinge(kb)
+		b, err := getHinge(kb, numberAt(nums, 1))
 		if err != nil {
 			return false, err
 		}
@@ -431,11 +483,19 @@ func buildWithPlanar(
 		if err != nil {
 			return err
 		}
+	} else if numbered {
+		edgeVals = make([]edgeState, len(boundaryEdges))
 	} else {
-		edgeTab = edgetable.New(len(boundaryEdges))
+		edgeTab = newEdgeTable(len(boundaryEdges))
 		edgeVals = make([]edgeState, 0, len(boundaryEdges))
 	}
-	getEdge := func(key [2]int) (edgeState, error) {
+	getEdge := func(key [2]int, n int32) (edgeState, error) {
+		if numbered {
+			if n == 0 {
+				return edgeState{}, nil
+			}
+			return edgeVals[n-1], nil
+		}
 		if budget.Replay {
 			v, _, err := fixedEdges.get(key)
 			return v, err
@@ -446,7 +506,12 @@ func buildWithPlanar(
 		}
 		return edgeState{}, nil
 	}
-	setEdge := func(key [2]int, v edgeState) error {
+	// setEdge is only given the edges of walked chains, which all have numbers.
+	setEdge := func(key [2]int, n int32, v edgeState) error {
+		if numbered {
+			edgeVals[n-1] = v
+			return nil
+		}
 		if budget.Replay {
 			return fixedEdges.set(key, v)
 		}
@@ -459,16 +524,17 @@ func buildWithPlanar(
 		return nil
 	}
 	var chains []chainRec
-	otherAt := func(v int, notKey [2]int) [2]int {
-		for _, e := range incidentOf(v) {
+	otherAt := func(v int, notKey [2]int) ([2]int, int32) {
+		for i, e := range incidentOf(v) {
 			if ukey(e) != notKey {
-				return e
+				return e, numberAt(incidentNumbers(v), i)
 			}
 		}
-		return notKey
+		return notKey, 0
 	}
-	commitChain := func(path []int) error {
-		info, err := getHinge(ukey([2]int{path[0], path[1]}))
+	// numbers[k] is the number of the edge from path[k] to path[k+1].
+	commitChain := func(path []int, numbers []int32) error {
+		info, err := getHinge(ukey([2]int{path[0], path[1]}), numberAt(numbers, 0))
 		if err != nil {
 			return err
 		}
@@ -480,12 +546,12 @@ func buildWithPlanar(
 				return err
 			}
 			key := ukey([2]int{path[k], path[k+1]})
-			state, err := getEdge(key)
+			state, err := getEdge(key, numberAt(numbers, k))
 			if err != nil {
 				return err
 			}
 			state.chain, state.pos, state.hasChain = len(chains), k, true
-			if err := setEdge(key, state); err != nil {
+			if err := setEdge(key, numberAt(numbers, k), state); err != nil {
 				return err
 			}
 			length += verts[path[k+1]].Sub(verts[path[k]]).Len()
@@ -520,57 +586,70 @@ func buildWithPlanar(
 		chains, err = replayAppend(budget, chains, chainRec{verts: path, edge: e})
 		return err
 	}
-	walkFrom := func(v int, e [2]int) ([]int, error) {
+	// walkFrom returns the chain's vertices and, on the numbered way, the
+	// numbers of its edges.
+	walkFrom := func(v int, e [2]int, n int32) ([]int, []int32, error) {
 		var path []int
+		var numbers []int32
 		path, err := replayAppend(budget, path, v)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		cur, curEdge := v, e
+		cur, curEdge, curNumber := v, e, n
 		for {
 			if err := budget.Step(); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			key := ukey(curEdge)
-			state, err := getEdge(key)
+			state, err := getEdge(key, curNumber)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			state.used = true
-			if err := setEdge(key, state); err != nil {
-				return nil, err
+			if err := setEdge(key, curNumber, state); err != nil {
+				return nil, nil, err
 			}
 			nxt := curEdge[0] + curEdge[1] - cur
 			path, err = replayAppend(budget, path, nxt)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
+			}
+			if numbered {
+				numbers = append(numbers, curNumber)
 			}
 			if nxt == path[0] {
-				return path, nil
+				return path, numbers, nil
 			}
 			br, err := breakAt(nxt)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if br {
-				return path, nil
+				return path, numbers, nil
 			}
-			nextEdge := otherAt(nxt, ukey(curEdge))
+			nextEdge, nextNumber := otherAt(nxt, ukey(curEdge))
 			if ukey(nextEdge) == ukey(curEdge) {
-				return path, nil
+				return path, numbers, nil
 			}
-			state, err = getEdge(ukey(nextEdge))
+			state, err = getEdge(ukey(nextEdge), nextNumber)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if state.used {
-				return path, nil
+				return path, numbers, nil
 			}
-			cur, curEdge = nxt, nextEdge
+			cur, curEdge, curNumber = nxt, nextEdge, nextNumber
 		}
 	}
+	// boundaryNumber is the number of boundaryEdges[n].
+	boundaryNumber := func(n int) int32 {
+		if !numbered {
+			return 0
+		}
+		return int32(n + 1)
+	}
 	// Open chains first: start at every break vertex, in edge order.
-	for _, e := range boundaryEdges {
+	for n, e := range boundaryEdges {
 		for _, v := range []int{e[0], e[1]} {
 			if err := budget.Step(); err != nil {
 				return err
@@ -582,18 +661,18 @@ func buildWithPlanar(
 			if !br {
 				continue
 			}
-			state, err := getEdge(ukey(e))
+			state, err := getEdge(ukey(e), boundaryNumber(n))
 			if err != nil {
 				return err
 			}
 			if state.used {
 				break
 			}
-			path, err := walkFrom(v, e)
+			path, numbers, err := walkFrom(v, e, boundaryNumber(n))
 			if err != nil {
 				return err
 			}
-			if err := commitChain(path); err != nil {
+			if err := commitChain(path, numbers); err != nil {
 				return err
 			}
 			break
@@ -601,18 +680,18 @@ func buildWithPlanar(
 	}
 	// The rest are closed uniform cycles: anchor each at its smallest
 	// vertex, deterministically.
-	for _, e := range boundaryEdges {
+	for n, e := range boundaryEdges {
 		if err := budget.Step(); err != nil {
 			return err
 		}
-		state, err := getEdge(ukey(e))
+		state, err := getEdge(ukey(e), boundaryNumber(n))
 		if err != nil {
 			return err
 		}
 		if state.used {
 			continue
 		}
-		cycle, err := walkFrom(e[0], e)
+		cycle, numbers, err := walkFrom(e[0], e, boundaryNumber(n))
 		if err != nil {
 			return err
 		}
@@ -642,9 +721,14 @@ func buildWithPlanar(
 			rotated = append(rotated, ring[(anchor+i)%len(ring)])
 		}
 		rotated = append(rotated, ring[anchor])
+		// The edges' numbers turn with the vertices.
+		var turned []int32
+		if numbered {
+			turned = append(append(make([]int32, 0, len(numbers)), numbers[anchor:]...), numbers[:anchor]...)
+		}
 		// Re-commit with the rotated ordering (walkFrom already marked the
 		// edges used).
-		if err := commitChain(rotated); err != nil {
+		if err := commitChain(rotated, turned); err != nil {
 			return err
 		}
 	}
@@ -710,6 +794,8 @@ func buildWithPlanar(
 		return faceLoops[id]
 	}
 	var visited *edgetable.Table
+	// One flag for each side: two faces walk an edge in opposite directions.
+	var sideVisited []bool
 	var fixedVisited *replayEdgeTable[bool]
 	if budget.Replay {
 		var err error
@@ -717,10 +803,15 @@ func buildWithPlanar(
 		if err != nil {
 			return err
 		}
+	} else if numbered {
+		sideVisited = make([]bool, 3*len(tris))
 	} else {
-		visited = edgetable.New(2 * len(boundaryEdges))
+		visited = newEdgeTable(2 * len(boundaryEdges))
 	}
-	wasVisited := func(k [2]int) (bool, error) {
+	wasVisited := func(k [2]int, side int) (bool, error) {
+		if numbered {
+			return sideVisited[side], nil
+		}
 		if budget.Replay {
 			v, ok, err := fixedVisited.get(k)
 			return ok && v, err
@@ -728,7 +819,11 @@ func buildWithPlanar(
 		_, ok := visited.Get(k[0], k[1])
 		return ok, nil
 	}
-	markVisited := func(k [2]int) error {
+	markVisited := func(k [2]int, side int) error {
+		if numbered {
+			sideVisited[side] = true
+			return nil
+		}
 		if budget.Replay {
 			return fixedVisited.set(k, true)
 		}
@@ -775,7 +870,7 @@ func buildWithPlanar(
 			if !isBoundary(3*i + k) {
 				continue
 			}
-			seen, err := wasVisited(h)
+			seen, err := wasVisited(h, 3*i+k)
 			if err != nil {
 				return err
 			}
@@ -784,6 +879,7 @@ func buildWithPlanar(
 			}
 			face := facetFace[i]
 			var cycle [][2]int
+			var cycleNumber []int32 // the numbers of cycle's edges, on the numbered way
 			cur, co := h, 3*i+k
 			// A boundary walk must consume each boundary halfedge at most once.
 			// Keep the walk bounded even if malformed adjacency causes nextBoundary
@@ -795,12 +891,15 @@ func buildWithPlanar(
 				if steps >= len(tris)*3+1 {
 					return fmt.Errorf(`%w: a face boundary walk exceeded its halfedges`, decaderr.ErrBooleanFailed)
 				}
-				if err := markVisited(cur); err != nil {
+				if err := markVisited(cur, co); err != nil {
 					return err
 				}
 				cycle, err = replayAppend(budget, cycle, cur)
 				if err != nil {
 					return err
+				}
+				if numbered {
+					cycleNumber = append(cycleNumber, sideNumber[co])
 				}
 				nxt, no, err := nextBoundary(cur, co)
 				if err != nil {
@@ -818,12 +917,12 @@ func buildWithPlanar(
 			}
 			loop := &Loop{}
 			firstChain, lastChain := -1, -1
-			for _, he := range cycle {
+			for c, he := range cycle {
 				if err := budget.Step(); err != nil {
 					return err
 				}
 				key := [2]int{min(he[0], he[1]), max(he[0], he[1])}
-				state, err := getEdge(key)
+				state, err := getEdge(key, numberAt(cycleNumber, c))
 				if err != nil {
 					return err
 				}
