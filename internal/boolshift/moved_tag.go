@@ -96,6 +96,7 @@ func MovedGroupWithShift(g facetedrecord.Group, piece int, ok bool, sh PieceShif
 	}
 	placedPlane := facetedrecord.PlacedPlane(g, tag, delta)
 	g.FilletCarrier = nil
+	g.TruePlane = facetedrecord.PlacedTruePlane(g, tag, delta)
 	g.Surface = tag
 	g.PlacedPlane = placedPlane
 	g.NormalBound = min(2, proofbound.AbsSumUpper(g.NormalBound, add))

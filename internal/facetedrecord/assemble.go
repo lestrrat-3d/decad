@@ -465,6 +465,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 				f.ViewCharge = group.ViewCharge
 				f.ExtentDelta = group.ExtentDelta
 				f.PlacedPlane = group.PlacedPlane
+				f.TruePlane = group.TruePlane
 				f.FilletCarrier = group.FilletCarrier
 				if group.Denoted != nil {
 					// The denoted proof replaces the tag's departure; the held
@@ -512,6 +513,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			f.CapRecord, f.AxialDelta, f.HasAxialDelta, f.ViewCharge = nil, 0, false, false
 			f.ExtentDelta = 0
 			f.PlacedPlane = nil
+			f.TruePlane = nil
 			f.FilletCarrier = nil
 		}
 		if in.transferPlacedSlabs && f.RetainedTag {

@@ -201,6 +201,7 @@ Members are the distinct groups of the component, in increasing index.
 | `topo.Face.Upstream` | union of the members' `Upstream`; `Origins()` appends it as today |
 | `topo.Face.Source` (`provenance.SourcePatch`) | merged record with `Members`. No production reader of `Face.Source` exists today besides the shift-certificate seals (they walk `Members`). When operation history implements "Face correspondence" (`operation-history-design.md`), it must expand `Members`, which keeps every incoming relationship as that doc requires. |
 | retained `Plane` tag, `CapRecord` | the donor's; valid for the whole merged face because every member lies on the donor's true plane (§8 step 4). Sketch-on-face (reading `Face.Surface().(Plane).Frame`) and `ToFace` read it. |
+| `TruePlane` | the donor's when every member states an exact one, else three held corners whose bounds reach every member's true plane (faceted-source-retention §3.7) |
 | `facetedrecord.SourceTag` in a later Boolean | reads the merged face's tag and `Source` as for any face; the merged face becomes one source group of the next result |
 | `boolchain.Expandable`, regroup, Section from history | unchanged: the merge adds no `OperationWarnings` entry and keeps the payload type |
 | placement, `Copy`, `Transform`, `ScaledAt`, `Refine` | copy `Src` and `Groups`; the face set is preserved |
@@ -242,7 +243,8 @@ true union is one planar face of the solid.
    (`faceted-vertex-bounds-design.md` §2). The facet has positive area (rule 4 rejects a zero-area facet), so the true
    face lies in the anchor's plane, and rule 4 puts every facet of the group in that same held plane. A tag anchor is
    the true plane itself (`retainedPlaneOf`; faceted-source-retention Claim R) and holds every held vertex exactly,
-   which gives the same conclusion. A vertex with
+   which gives the same conclusion up to the rounding of the tag; the merged face's `TruePlane` states that rounding
+   (faceted-source-retention §3.7). A vertex with
    `β > 0` moves its true point only within that plane: it changes where the face's boundary runs, never which plane
    the face lies in.
 2. **Exact identity.** `meshplane.Groups` decides plane identity by exact dyadic arithmetic over the held floats, with

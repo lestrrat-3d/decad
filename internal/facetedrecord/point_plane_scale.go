@@ -132,6 +132,7 @@ func ScaleImageWithSummary(ctx context.Context, body *topo.Body, fp Payload, anc
 			// The group's own departure carries over (an angle survives the
 			// scale) and the image adds only its rounding.
 			if moved, add, stated := ScaleTag(group.Surface, anchor, s); stated {
+				group.TruePlane = scaledTruePlane(*group, moved, anchor, s)
 				group.Surface = moved
 				group.NormalBound = min(2, proofbound.AbsSumUpper(group.NormalBound, add))
 				scaleDisplacement(group, s)
@@ -149,7 +150,9 @@ func ScaleImageWithSummary(ctx context.Context, body *topo.Body, fp Payload, anc
 			if frameErr != nil {
 				return Payload{}, nil, fmt.Errorf("%w: a scaled cap frame is not representable: %s", decaderr.ErrUnsupported, frameErr)
 			}
-			group.Surface = surfacegeom.Plane{Frame: frame}
+			scaled := surfacegeom.Plane{Frame: frame}
+			group.TruePlane = unknownAfter(group.TruePlane, scaled)
+			group.Surface = scaled
 			// NewFrame may round the held axes again. The exact similar plane
 			// keeps its old normal; two unit normals differ by at most 2.
 			group.NormalBound = 2
