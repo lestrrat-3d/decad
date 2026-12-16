@@ -22,12 +22,9 @@ func ReadSTEP(ctx context.Context, r io.Reader, opts ...decad.MeshImportOption) 
 	if ctx == nil || r == nil {
 		return nil, fmt.Errorf("stepwire: %w: nil argument", decad.ErrDegenerate)
 	}
-	limits, err := meshparse.OptionLimits(opts)
+	limits, err := stepLimits(opts)
 	if err != nil {
 		return nil, err
-	}
-	if limits.Chord != 0 {
-		return nil, fmt.Errorf("stepwire: %w: the chord is Tessellate's tolerance argument", decad.ErrDegenerate)
 	}
 	var held bytes.Buffer
 	if _, err := io.Copy(&held, io.LimitReader(r, limits.Bytes+1)); err != nil {
@@ -43,6 +40,23 @@ func ReadSTEP(ctx context.Context, r io.Reader, opts ...decad.MeshImportOption) 
 	if err != nil {
 		return nil, fmt.Errorf("stepwire: %w: %s", decad.ErrMalformedMesh, err)
 	}
+	return stepModelBody(ctx, model)
+}
+
+// stepLimits resolves the options of a read that ends in one body.
+func stepLimits(opts []decad.MeshImportOption) (meshparse.Limits, error) {
+	limits, err := meshparse.OptionLimits(opts)
+	if err != nil {
+		return limits, err
+	}
+	if limits.Chord != 0 {
+		return limits, fmt.Errorf("stepwire: %w: the chord is Tessellate's tolerance argument", decad.ErrDegenerate)
+	}
+	return limits, nil
+}
+
+// stepModelBody builds the body of a parsed file that holds no assembly.
+func stepModelBody(ctx context.Context, model *stepread.Model) (*Body, error) {
 	topology, err := readTopology(model)
 	if err != nil {
 		return nil, err
