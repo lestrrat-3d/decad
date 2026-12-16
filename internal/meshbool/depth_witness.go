@@ -70,11 +70,18 @@ func facesNearMissFromContacts(ctx context.Context, bmA, bmB *BoolMesh, nc NearC
 // (NearestWitness). All three only nominate candidates; DeepWitnessAt alone
 // certifies one.
 func ProvenDepthExceeds(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *BoolMesh, closeB []int, spans []ContactSpan, b float64) (bool, error) {
-	deep, err := DeepWitnessInside(ctx, bmA, closeA, bmB, b)
+	return provenDepthExceeds(ctx, bmA, closeA, bmB, closeB, spans, b, nil, nil)
+}
+
+// provenDepthExceeds is ProvenDepthExceeds with the depths earlier calls over
+// the same two meshes, in the same roles, have proven: aInB for bmA's points
+// against bmB, bInA for the reverse. A nil one keeps none.
+func provenDepthExceeds(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *BoolMesh, closeB []int, spans []ContactSpan, b float64, aInB, bInA *provenDepths) (bool, error) {
+	deep, err := deepWitnessInside(ctx, bmA, closeA, bmB, b, aInB)
 	if err != nil || deep {
 		return deep, err
 	}
-	deep, err = DeepWitnessInside(ctx, bmB, closeB, bmA, b)
+	deep, err = deepWitnessInside(ctx, bmB, closeB, bmA, b, bInA)
 	if err != nil || deep {
 		return deep, err
 	}
@@ -240,6 +247,12 @@ func nearestTriBarycentric(q r3.Vec, t [3]r3.Vec) (float64, float64) {
 // centroid are sampled too. Reject-only: sampling and the facet cap can only
 // miss a witness and refuse, never admit a shallow meet.
 func DeepWitnessInside(ctx context.Context, m *BoolMesh, closeFacets []int, other *BoolMesh, b float64) (bool, error) {
+	return deepWitnessInside(ctx, m, closeFacets, other, b, nil)
+}
+
+// deepWitnessInside is DeepWitnessInside with the depths already proven for
+// m's sample points against other. A nil proven keeps none.
+func deepWitnessInside(ctx context.Context, m *BoolMesh, closeFacets []int, other *BoolMesh, b float64, proven *provenDepths) (bool, error) {
 	// Neighbouring sample points tend to sit within b of the same facet of
 	// other, so the facet that dismissed one is tried first on the next.
 	hint := -1
@@ -251,8 +264,16 @@ func DeepWitnessInside(ctx context.Context, m *BoolMesh, closeFacets []int, othe
 			return false, err
 		}
 		tri := m.Tris[i]
-		for _, p := range facetSamplePoints(m.Xverts[tri[0]], m.Xverts[tri[1]], m.Xverts[tri[2]]) {
-			deep, err := deepWitnessAt(ctx, p, other, b, &hint)
+		for k, p := range facetSamplePoints(m.Xverts[tri[0]], m.Xverts[tri[1]], m.Xverts[tri[2]]) {
+			// A deeper answer leaves the hint alone, so reading it from proven
+			// changes nothing a later point sees.
+			if at := facetSampleAt(tri, i, k); !proven.beyond(at, b) {
+				if !depthBeyond(p, other, b, &hint) {
+					continue
+				}
+				proven.add(at, b)
+			}
+			deep, err := strictlyInside(ctx, p, other)
 			if err != nil || deep {
 				return deep, err
 			}
