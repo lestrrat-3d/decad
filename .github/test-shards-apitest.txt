@@ -3506,3 +3506,4 @@
 15	0.00	TestStitchRefusesChamferPiecesThatShareAnEdgeSense
 15	0.00	TestUnstitchKeepsTheWalksOfARoundedLoft
 15	0.01	TestArrangeLayersClearBodiesTheirBoxesFallShortOf
+15	0.01	TestNormalAtFollowsThePrismRecord

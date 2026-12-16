@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/measurement"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/surfacenormal"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -19,7 +20,8 @@ import (
 
 // NormalAt returns the face's outward normal at p. Its bound combines the
 // arithmetic proof for the normal of the face's tagged surface
-// (surfacenormal) and any proven departure of the surface actually carried
+// (surfacenormal; a plane of a prism's own build is judged against its record,
+// recordedPlaneAllow) and any proven departure of the surface actually carried
 // from that tag (topo.Face.NormalBound). A revolve wall's or cap's bound is
 // instead proven against the surface its record denotes (topo.Face.Denoted),
 // which covers its tag's departure and the arm's arithmetic at once. It is
@@ -38,6 +40,9 @@ func NormalAt(f *topo.Face, p r3.Vec) (measurement.VecMeasurement, error) {
 	case surfacegeom.Plane:
 		n := s.Frame.N()
 		return normalMeasurement(f, p, n, func() (float64, surfacenormal.Status) {
+			if allow, ok := recordedPlaneAllow(f, n); ok {
+				return allow, surfacenormal.Proven
+			}
 			return surfacenormal.PlaneAllow(s.Frame, n)
 		}, "the frame of this plane names no direction")
 	case surfacegeom.Cylinder:
@@ -97,6 +102,29 @@ func NormalAt(f *topo.Face, p r3.Vec) (measurement.VecMeasurement, error) {
 	default:
 		return measurement.VecMeasurement{}, fmt.Errorf(`%w: this evaluator computes normals for its own analytic faces only`, decaderr.ErrUnsupported)
 	}
+}
+
+// recordedPlaneAllow bounds how far held, the normal of f's plane tag, is from the normal f's own record gives it. The
+// tag's frame is rounded from that record, so PlaneAllow, which reads the frame alone, can answer 0 for a normal the
+// record does not have. It answers for a face its payload's own build stamped (PrismConstruction) whose tag states no
+// departure, and reports false for every other face: a copy, a merged wall, a chain's wall, a replaced payload.
+func recordedPlaneAllow(f *topo.Face, held r3.Vec) (float64, bool) {
+	token, ok := f.PrismConstruction()
+	if !ok || f.NormalBound != 0 || f.RetainedTag {
+		return 0, false
+	}
+	record, ok := f.Body.Payload.(interface {
+		ExactFaceNormal(topo.PrismFaceKind, int, int) (proofarith.DyV3, bool)
+	})
+	if !ok {
+		return 0, false
+	}
+	dir, ok := record.ExactFaceNormal(token.Place())
+	if !ok {
+		return 0, false
+	}
+	allow, st := surfacenormal.DirectionAllow(dir, held)
+	return allow, st == surfacenormal.Proven
 }
 
 // normalMeasurement publishes one arm's computed geometric direction under
