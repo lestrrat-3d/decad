@@ -59,6 +59,7 @@ type rotationalPairSweep struct {
 	planar     bool                        // both paths carry exact planar vertex sets (internal/sweeprun/planar.go)
 	departure  *planarsweep.DepartureProof // a planar pair's §10.2 departure, when proved
 	supports   planarSupportCache          // support search results stay within this sweep attempt
+	hulls      map[string][2]stagedHull    // planar samples' staged vertex hulls by exact fraction (nogap.go)
 }
 
 func sweepRotatingPair(ctx context.Context, h Hooks, a, b *topo.Body,

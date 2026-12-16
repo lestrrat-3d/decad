@@ -69,6 +69,9 @@ func sweepPlanarPair(ctx context.Context, h Hooks, a, b *topo.Body,
 	defer planarsweep.CloseMemos(&aPath.BodyPath, &bPath.BodyPath)
 	run := rotationalPairSweep{hooks: h, a: aPath, b: bPath, req: req,
 		resolution: resolution, report: report, planar: true}
+	// A departure or track proof in the report points into run, which would
+	// keep the sweep's staged hulls alive as long as the report.
+	defer func() { run.hulls = nil }()
 	result, err := run.execute(ctx)
 	if err != nil || result == nil {
 		return result, true, err
@@ -210,6 +213,7 @@ func (r *rotationalPairSweep) planarIdealEvent(ctx context.Context, f *big.Rat, 
 	if !okA || !okB {
 		return event, nil
 	}
+	r.storeStagedHulls(f, vertsA, etaA, vertsB, etaB)
 	if etaA == 0 && etaB == 0 && (contact.Relation == vocab.ContactTouching ||
 		contact.Relation == vocab.ContactOverlapping || contact.Relation == vocab.ContactBand) {
 		event.Relation, event.Gap, event.Overlap = contact.Relation, contact.Gap, contact.Overlap
