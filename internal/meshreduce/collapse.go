@@ -28,11 +28,12 @@ type CollapseResult struct {
 // of its corners; a collapse that turns a neighbouring triangle more than that is refused.
 const collapseMinCosine = 0.2
 
-// Collapse merges the shortest edges of a closed manifold mesh, one after another, each at its midpoint, until the
-// mesh has at most target triangles or no edge can be merged. An edge is merged only when its two ends share exactly
-// the two vertices opposite it (so the surface stays a closed manifold, with no pinched vertex or doubled triangle),
-// the mesh keeps at least four triangles, and no triangle around the edge turns more than the cosine
-// collapseMinCosine allows. The result is wound as the input is. It says nothing of self-intersection.
+// Collapse merges the shortest edges of a closed manifold mesh, one after another, each at its midpoint, until the mesh
+// has at most target triangles or no edge can be merged. An edge is merged only when its two ends share exactly the two
+// vertices opposite it and those two do not form a triangle with each end (so the surface stays a closed manifold, with
+// no pinched vertex or doubled triangle, and no part falls below a tetrahedron), the mesh keeps at least four
+// triangles, and no triangle around the edge turns more than the cosine collapseMinCosine allows. The result is wound
+// as the input is. It says nothing of self-intersection.
 func Collapse(ctx context.Context, vertices []r3.Vec, triangles [][3]int, target int) (CollapseResult, error) {
 	if err := requireClosed(triangles, len(vertices)); err != nil {
 		return CollapseResult{}, err
@@ -232,6 +233,11 @@ func (c *collapser) tryCollapse(a, b int) bool {
 	if common != 2 {
 		return false
 	}
+	// Triangles of both ends with the two opposite vertices close a tetrahedron with the two shared ones; merging
+	// would leave two triangles back to back.
+	if c.hasTriangle(a, opposite[0], opposite[1]) && c.hasTriangle(b, opposite[0], opposite[1]) {
+		return false
+	}
 	mid := c.pos[a].Add(c.pos[b]).Scale(0.5)
 	for _, v := range [2]int{a, b} {
 		for _, t := range c.vtris[v] {
@@ -264,6 +270,17 @@ func (c *collapser) tryCollapse(a, b int) bool {
 	c.vtris[a] = append(c.vtris[a][:0], c.joined...)
 	c.vtris[b] = nil
 	return true
+}
+
+// hasTriangle reports whether one of v's triangles has both x and y as corners.
+func (c *collapser) hasTriangle(v, x, y int) bool {
+	for _, t := range c.vtris[v] {
+		corners := c.tris[t]
+		if slices.Contains(corners[:], x) && slices.Contains(corners[:], y) {
+			return true
+		}
+	}
+	return false
 }
 
 // around fills buf with the other corners of v's triangles, each once, in ascending order.
