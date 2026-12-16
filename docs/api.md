@@ -687,9 +687,12 @@ as it found it.
 `decad.Body`: no feature or Boolean takes it. `decad.SolidFromMesh(d, m)` builds a command whose `Do` turns a closed one into a solid body that does take part, after proving the mesh does not cross itself. It reports whether its triangles close into a surface, and its bounds,
 area and enclosed volume.
 
-`decad.ReadThreeMF` reads one model part of a package. A component or build item that names an object in another part,
-as the 3MF production extension does, is `decad.ErrUnsupported`.
-Its build may place at most three times the triangle limit plus the vertices the file declares, counting an object's
+`decad.ReadThreeMF` reads the package's model part. A component or build item of it may name an object of another model
+part by a 3MF production extension path, as slicer project files do; that part is read when the build first follows such
+a reference, with its own object ids. A part in another unit than the model part is `decad.ErrUnsupported`, a path on a
+component of such a part is `decad.ErrMalformedMesh`, and the byte and triangle limits are over all the parts read
+together. A package read this way need not give a closed mesh.
+Its build may place at most three times the triangle limit plus the vertices the parts read declare, counting an object's
 vertices each time it is placed; more is `decad.ErrMeshTooLarge`. The limits do not promise a safe peak memory.
 
 `decad.ReadSTEPAssembly` reads a single-level STEP assembly, such as one `export.STEPItems` writes, into a

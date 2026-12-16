@@ -167,14 +167,22 @@ func ReadOBJ(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*MeshB
 // Materials, colours, textures and other extensions are ignored.
 //
 // A transform must be rigid: a rotation, a translation or a reflection. A
-// transform that scales or shears is [ErrUnsupported]. One model part is read:
-// a component or build item that the read follows and whose production
-// extension path names another part of the package is [ErrUnsupported].
+// transform that scales or shears is [ErrUnsupported].
+//
+// A component or build item of the model part may name an object of another
+// model part of the package by a production extension path, as slicer project
+// files do. Such a part is read when the walk first follows a reference to it,
+// its build places nothing, and its objects have their own ids. A part in
+// another unit than the model part is [ErrUnsupported], and a path on a
+// component of such a part is [ErrMalformedMesh]. A package read this way is
+// reported as it is, like any other: the mesh need not be closed. The byte and
+// triangle limits are over all the parts read together, and more than 4096
+// other parts are [ErrMeshTooLarge].
 //
 // An object is placed once for every build item and component that leads to it,
 // and each placement places all its vertices, used by a triangle or not. A build
 // that places more than three times the triangle limit plus the vertices the
-// file declares is [ErrMeshTooLarge]. This bounds the work of a small file that
+// parts read declare is [ErrMeshTooLarge]. This bounds the work of a small file that
 // repeats a long vertex list; it is not a promise of a safe peak memory. The
 // context is checked after every 4096 vertices placed, over the whole build.
 //
