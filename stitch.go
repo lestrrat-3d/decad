@@ -42,7 +42,10 @@ import (
 // boundary holding a curved face is [ErrUnsupported] (R8); a welded set
 // with no consistent orientation is [ErrDegenerate] (R7); and a proven
 // self-contact or an exhausted audit budget surfaces the crossing audit's
-// own [ErrDegenerate]/[ErrUnsupported] (R9/R10) unchanged. A failed call
+// own [ErrDegenerate]/[ErrUnsupported] (R9/R10) unchanged. That audit reads
+// the triangles the result keeps. A boundary whose triangles enclose a
+// negative volume whichever side is taken as the outer one is
+// [ErrUnsupported] (R47). A failed call
 // leaves the document and every operand unchanged. The bodies are copied at
 // the call, and a nil ctx given to Do is [ErrDegenerate].
 func Stitch(bodies ...*Body) *StitchCommand {

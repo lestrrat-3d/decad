@@ -181,6 +181,26 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 			return nil, err
 		}
 
+		// §5's whole-shell orientation step, re-decided fresh from this placed triangle set every time: the derived combinatorial
+		// orientation is consistent either way it lands, so a negative signed volume means the whole assembly is the globally
+		// reversed (inward) choice, fixed by reversing every face and triangulating again. The second set may take other diagonals
+		// than the first, so the choice is made BEFORE the crossing audit, which then reads the set the body keeps. A set past the
+		// audit's own triangle ceiling is not summed: the audit refuses it.
+		turned := false
+		if !open && len(tris) <= loftmesh.MaxLoftAuditTriangles {
+			acc = sumTetrahedra(verts, tris, massDelta)
+			if acc.Vol6.Sign() < 0 {
+				turned = true
+				for _, f := range newFaces {
+					ReverseFaceOrientation(f)
+				}
+				tris, triFaces, err = TriangulateFaces(ctx, newFaces, classOf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+
 		budget := proofbound.NewWorkBudget(ctx)
 		auditErr := loftmesh.LoftCrossingAudit(budget, verts, tris)
 		switch {
@@ -195,30 +215,15 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		// raised — the open-case decision preserving §6.3's rule that a
 		// residual free edge is never an error.
 
-		if !open {
-			acc = loftmesh.NewMassAccumulator(verts[0], massDelta, 0, 0)
-			for _, t := range tris {
-				acc.Add(verts[t[0]], verts[t[1]], verts[t[2]], false)
-			}
+		if turned {
+			// The volume is summed over the kept set. On faces whose corners leave their plane the other diagonals can move it across
+			// zero, and then neither orientation is shown to be the outward one.
+			acc = sumTetrahedra(verts, tris, massDelta)
 			if acc.Vol6.Sign() < 0 {
-				// §5's whole-shell orientation step, re-decided fresh from
-				// this placed triangle set every time: the derived
-				// combinatorial orientation is consistent either way it
-				// lands, so a negative signed volume means the whole
-				// assembly is the globally reversed (inward) choice, fixed
-				// by reversing every face and re-triangulating.
-				for _, f := range newFaces {
-					ReverseFaceOrientation(f)
-				}
-				tris, triFaces, err = TriangulateFaces(ctx, newFaces, classOf)
-				if err != nil {
-					return nil, err
-				}
-				acc = loftmesh.NewMassAccumulator(verts[0], massDelta, 0, 0)
-				for _, t := range tris {
-					acc.Add(verts[t[0]], verts[t[1]], verts[t[2]], false)
-				}
+				return nil, fmt.Errorf(`%w: Stitch cannot tell the inside of a closed boundary whose triangles enclose a negative volume in both orientations (agent-docs/surface-design.md Table R row R47)`, decaderr.ErrUnsupported)
 			}
+		}
+		if !open {
 			solid, kind = true, topo.BodySolid
 		} else if delta > 0 {
 			// This accumulator instance only ever feeds perturbAreaSum below
@@ -227,10 +232,7 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 			// face's own areaBound already covers a bounded weld
 			// (agent-docs/surface-design.md §6.4's amendment) — so this stays the
 			// placement's own delta, unwidened.
-			acc = loftmesh.NewMassAccumulator(verts[0], delta, 0, 0)
-			for _, t := range tris {
-				acc.Add(verts[t[0]], verts[t[1]], verts[t[2]], false)
-			}
+			acc = sumTetrahedra(verts, tris, delta)
 		}
 
 		// The welded edges' own convexity is a genuine dihedral-angle
@@ -368,6 +370,16 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		AuditClean:  auditClean,
 	}
 	return body, nil
+}
+
+// sumTetrahedra sums the triangle set's signed volume and moments about its first vertex, with charge as the distance each held vertex may
+// be off.
+func sumTetrahedra(verts []r3.Vec, tris [][3]int, charge float64) *loftmesh.MassAccumulator {
+	acc := loftmesh.NewMassAccumulator(verts[0], charge, 0, 0)
+	for _, t := range tris {
+		acc.Add(verts[t[0]], verts[t[1]], verts[t[2]], false)
+	}
+	return acc
 }
 
 // rebuildTopology deep-copies every operand face's surface, origins,

@@ -921,6 +921,7 @@ result.
 | every edge welded, some face curved, and the set above does not admit | `ErrUnsupported` (R8) | closure is proven but this evaluator has no closed-form flux integral for the boundary as given — the surface kind, the face's own trim, or the construction proof is outside what has landed |
 | the welded set cannot be consistently oriented | `ErrDegenerate` (R7) | a non-orientable assembly bounds nothing; no later proof makes it a solid |
 | the crossing audit proves a self-contact or self-intersection | `ErrDegenerate` (R9) | the faces overlap, so the assembly is no solid's boundary |
+| every edge welded, all faces planar and straight-edged, and the kept triangles enclose a negative volume after every face was turned | `ErrUnsupported` (R47) | the orientation sum cannot tell the inside from the outside; the audit has passed by then (§6.4) |
 | the crossing audit exhausts its facet-pair ceiling | `ErrUnsupported` (R10) | undecided, not disproven; `agent-docs/loft-design.md` §6's own S8 outcome |
 
 **A residual free edge is never an error.** A caller who expected a solid
@@ -995,6 +996,19 @@ one rounding `Volume` then ever carries is the single publication step,
 small integer, always is), `Approximate` with a proven bound otherwise (a
 body a third of a millimetre wide, whose exact volume is rarely
 representable in cubic millimetres to the last bit).
+
+**The side is chosen before the crossing audit, and the audit reads the
+triangles the body keeps.** A negative sum says that every face looks inwards.
+`stitchrecord.Build` then turns every face and triangulates again, and a face
+walked backwards may take other diagonals. A vertex merged within the gap
+tolerance can leave its face's plane, and on such a face two diagonals are two
+different surfaces, so a verdict on the first set says nothing about the second.
+One audit therefore runs, on the kept set, and the volume is summed over that set.
+A set past the audit's triangle ceiling is not summed, since the audit refuses
+it. The sum over the kept set may still be negative: two faces over the same bent
+corners can enclose a negative volume in both orientations, and then no side is proven
+to be the outward one (`ErrUnsupported`, R47). An open sheet has no side to choose,
+and its audit reads the only set there is.
 
 **A weld the certificate admits changes what the triangle set's own vertices
 are held to be, and `Volume`/`Centroid` charge exactly that.** A welded class
@@ -1593,6 +1607,7 @@ geometry, `ErrUnsupported` is this evaluator's reach.
 | R44 | `Thicken` on a chain-fed sheet holding more than one recorded walk, carrying a nonzero section displacement, or holding a walk outside §16.6's axis-parallel right-angle class | `ErrUnsupported` |
 | R45 | A chain prism ribbon requests a chord tolerance at or below its own section displacement | `ErrUnsupported` |
 | R46 | `PatchEdges` chain holding a circular edge whose curve bound could not be proven (a cap copy at a sweep end with no denotation, a bound not below half the radius), so the new face has no proven area (§5.2) | `ErrUnsupported` |
+| R47 | `Stitch`'s closed, all-planar boundary whose triangles enclose a negative volume in both orientations (§6.4) | `ErrUnsupported` |
 
 R6, R8, R10 and R20 are `ErrUnsupported` rather than `ErrDegenerate` on
 `agent-docs/api-design.md` §8's own distinction: the input names real geometry and
@@ -3018,6 +3033,8 @@ The copy and revolve-tag obligations are:
 | T212 | a decimal trapezoid's full-turn sheet (two `Cylinder`, two `Cone` walls), stitched; and, internally, T46-style cone wall whose tag apex is moved 1e-6 mm along the axis with its record unchanged | the stitched volume and centroid enclose the record's exact Pappus readings; the moved apex's flux and moment bounds enclose the exact-apex readings. Shown-to-fail: dropping `ConeInput.ApexBound`'s widening left the moved flux far outside its published bound |
 | T213 | one-span straight and quarter-arc sweep sheets thickened on their admitted sides | the solid keeps `side(0,i,j)` roles and path-order caps, measures the reduced annulus's volume, verifies Sound, tessellates with a volume proof, and replays under placement; a composite sheet is T157b |
 | T214 | one real Sketch line swept through a half-circle, then thickened 1 mm | the solid measures 12π mm³ and 30π+8 mm², keeps start/end cap roles in path order, passes 0.1 mm `VerifyAll`, and replays under placement; negative and centered sides retain the same volume and move the Y interval |
+| T215 | a 100 mm box of eleven flat sheets with a pocket whose ceiling lies 1/1024 mm under the top, one top corner of two walls drawn 1/256 mm low, each corner in turn, with the bottom first and with a wall first (`TestStitchChecksTheSolidItKeeps`) | corners 1 and 3 refuse R9 in both orders, corners 0 and 2 answer in both, and an answered mesh keeps the pocket below the top in exact arithmetic |
+| T216 | hand-built faces over the same shape, looking out and looking in (`TestBuildChecksTheTrianglesItKeeps`, internal) | the audit of the recorded triangles is clean, their exact sum is positive and is the published volume; two faces over four bent corners refuse R47 |
 
 `.github/test-shards.txt` gains a row for every root-package test each
 increment adds, and `.github/test-shards-apitest.txt` one for every `apitest/` test, and

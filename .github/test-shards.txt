@@ -545,3 +545,4 @@
 15	8.44	TestUnionFlushCapTangentBossRefused
 15	0.07	TestUnionFoldJournalStepScopes
 15	6.17	TestUnionSharedCapCylinderAndCone
+15	0.00	TestStitchChecksTheSolidItKeeps
