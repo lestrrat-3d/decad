@@ -46,7 +46,7 @@ type Body struct {
 	facetGroup     []int
 	view           *Topology
 	items          []int   // nil means the whole unplaced model
-	scale          float64 // the model's unit in millimetres, set with items
+	scale          float64 // the model's unit in mm; a body with items MUST carry it
 }
 
 // Write emits one frame, preferring analytic STEP and marking faceted output.
