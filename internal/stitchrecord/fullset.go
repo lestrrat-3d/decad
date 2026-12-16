@@ -15,21 +15,6 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// AnyDenotationMayDiffer reports whether any of faces denotes a surface that may differ from the one it holds. Only
-// the build that made such a face bounds that difference, so no set holding one closes by welding. Each face read is
-// one step of budget.
-func AnyDenotationMayDiffer(budget *proofbound.WorkBudget, faces []*topo.Face) (bool, error) {
-	for _, f := range faces {
-		if err := budget.Step(); err != nil {
-			return false, err
-		}
-		if f.DenotationMayDiffer {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
 // facesOf is topobuild.Faces with one step of budget for each face it lists.
 func facesOf(budget *proofbound.WorkBudget, body *topo.Body) ([]*topo.Face, error) {
 	var out []*topo.Face

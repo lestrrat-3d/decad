@@ -370,12 +370,6 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 		if err := widenLoftMeasurements(body, cbp.LoftSource.Proof); err != nil {
 			return nil, err
 		}
-		// A held section off the Loft's curve makes every face here stand for that curve, as the Loft's own faces do.
-		if cbp.LoftSource.Proof.FacetDeparture > 0 {
-			for _, face := range topobuild.Faces(body) {
-				face.DenotationMayDiffer = true
-			}
-		}
 	}
 	if err := topobuild.ValidateAnalyticMeasurements(body); err != nil {
 		return nil, err

@@ -15,7 +15,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/stitchtess"
 	"github.com/lestrrat-3d/decad/internal/topo"
-	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
 
 // RequireVolumeProof refuses an operand whose payload class publishes no
@@ -146,11 +145,7 @@ func RequireVolumeProof(ctx context.Context, b *topo.Body, index int) error {
 			return nil
 		}
 	case stitchrecord.Payload:
-		marked, mErr := stitchrecord.AnyDenotationMayDiffer(proofbound.NewWorkBudget(ctx), topobuild.Faces(b))
-		if mErr != nil {
-			return mErr
-		}
-		if pl.Tris != nil && !marked {
+		if pl.Tris != nil && !pl.DenotationMayDiffer {
 			zeroBound, zErr := stitchbounds.ZeroBound(proofbound.NewWorkBudget(ctx), stitchtess.VertexBounds(b))
 			if zErr != nil {
 				return zErr

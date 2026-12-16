@@ -109,10 +109,12 @@ func stitch(ctx context.Context, bodies []*Body) (*Body, error) {
 	}
 
 	var srcFaces []*topo.Face
+	marked := false
 	for _, b := range bodies {
 		faces := topobuild.Faces(bodyNode(b))
 		for _, f := range faces {
 			faceHandle(f)
+			marked = marked || f.DenotationMayDiffer
 		}
 		srcFaces = append(srcFaces, faces...)
 	}
@@ -127,12 +129,9 @@ func stitch(ctx context.Context, bodies []*Body) (*Body, error) {
 	env := envOf(documentNode(d), ref)
 	var full stitchrecord.FullSet
 	isFull := false
-	budget := proofbound.NewWorkBudget(ctx)
-	marked, err := stitchrecord.AnyDenotationMayDiffer(budget, srcFaces)
-	if err != nil {
-		return nil, err
-	}
+	var budget *proofbound.WorkBudget
 	if marked {
+		budget = proofbound.NewWorkBudget(ctx)
 		if full, isFull, err = stitchrecord.FindFullSet(budget, srcFaces, plan); err != nil {
 			return nil, err
 		}

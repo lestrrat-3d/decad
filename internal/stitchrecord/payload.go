@@ -27,8 +27,11 @@ type Payload struct {
 	// transform, an exact struct comparison (agent-docs/loft-design.md §5's
 	// identical fast path).
 	Delta float64
-	Faces []*topo.Face
-	Plan  *Plan
+	// DenotationMayDiffer says one of Faces stands for a surface that may differ from the one it holds, so the
+	// triangle set proves no exact volume.
+	DenotationMayDiffer bool
+	Faces               []*topo.Face
+	Plan                *Plan
 	// LiveFaces parallels Faces after the orientation and global sign passes.
 	// A curved source mesh uses this pairing without looking up copied roles.
 	LiveFaces []*topo.Face

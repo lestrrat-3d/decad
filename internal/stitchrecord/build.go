@@ -100,7 +100,7 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	}
 	massDelta := placedCornerBound(placed.charge, delta, maxClassBound)
 
-	newFaces, classOf, welded, err := rebuildTopology(ctx, env.Alloc, plan, xform, placed.charge, verts, delta, srcFaces)
+	newFaces, classOf, welded, marked, err := rebuildTopology(ctx, env.Alloc, plan, xform, placed.charge, verts, delta, srcFaces)
 	if err != nil {
 		return nil, err
 	}
@@ -137,14 +137,8 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	open := hasFreeEdge(newFaces)
 	// A welded closure would publish a volume from flat triangles that stand for curved sides. Only the source
 	// Loft's own rebuild (FullSet) closes such faces.
-	marked := false
-	if !open {
-		if marked, err = AnyDenotationMayDiffer(proofbound.NewWorkBudget(ctx), srcFaces); err != nil {
-			return nil, err
-		}
-	}
-	if marked {
-		return nil, fmt.Errorf(`%w: a face from a curved Loft or twisted Sweep closes only with every face of its own Unstitch result; Stitch them all in one call, then move the result`, decaderr.ErrUnsupported)
+	if !open && marked {
+		return nil, fmt.Errorf(`%w: a face from a curved Loft or twisted Sweep does not close by welding; only every unmoved Unstitch piece of one curved Loft, stitched in one call, closes`, decaderr.ErrUnsupported)
 	}
 	allTetra := AllTetrahedronEligible(newFaces)
 
@@ -415,18 +409,19 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		payloadTris, payloadTriFaces, payloadVertBound = nil, nil, nil
 	}
 	body.Payload = Payload{
-		Xform:       xform,
-		Delta:       delta,
-		Faces:       srcFaces,
-		Plan:        plan,
-		LiveFaces:   newFaces,
-		Verts:       verts,
-		CornerBound: massDelta,
-		VertBound:   payloadVertBound,
-		Tris:        payloadTris,
-		TriFaces:    payloadTriFaces,
-		AuditClean:  auditClean,
-		rest:        rest,
+		DenotationMayDiffer: marked,
+		Xform:               xform,
+		Delta:               delta,
+		Faces:               srcFaces,
+		Plan:                plan,
+		LiveFaces:           newFaces,
+		Verts:               verts,
+		CornerBound:         massDelta,
+		VertBound:           payloadVertBound,
+		Tris:                payloadTris,
+		TriFaces:            payloadTriFaces,
+		AuditClean:          auditClean,
+		rest:                rest,
 	}
 	return body, nil
 }
@@ -502,11 +497,11 @@ func walkedBothWays(tris [][3]int) bool {
 // rather than invent the dimensionless term a sound composition would need
 // (unstitch.go's copyFaceUnder doc comment). A revolve face's denoted
 // surface (topo.Face.Denoted) carries over as its exact image under xform.
-func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3.Transform, charge massmoment.MapCharge, verts []r3.Vec, delta float64, srcFaces []*topo.Face) ([]*topo.Face, map[*topo.Vertex]int, map[*topo.Edge]struct{}, error) {
+func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3.Transform, charge massmoment.MapCharge, verts []r3.Vec, delta float64, srcFaces []*topo.Face) ([]*topo.Face, map[*topo.Vertex]int, map[*topo.Edge]struct{}, bool, error) {
 	if xform != r3.Identity() {
 		for _, f := range srcFaces {
 			if f.NormalBound != 0 {
-				return nil, nil, nil, fmt.Errorf(`%w: a placed copy of a face whose normalBound is nonzero has no dimensionless term to bound the placement's own rotation of the tag frame off the true rotation, so this evaluator refuses rather than guess one`, decaderr.ErrUnsupported)
+				return nil, nil, nil, false, fmt.Errorf(`%w: a placed copy of a face whose normalBound is nonzero has no dimensionless term to bound the placement's own rotation of the tag frame off the true rotation, so this evaluator refuses rather than guess one`, decaderr.ErrUnsupported)
 			}
 		}
 	}
@@ -596,13 +591,15 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 	}
 
 	newFaces := make([]*topo.Face, len(srcFaces))
+	marked := false
 	for i, f := range srcFaces {
 		if err := ctx.Err(); err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, false, err
 		}
+		marked = marked || f.DenotationMayDiffer
 		transformed, err := surfaceplace.TransformSurface(f.Surface, xform)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, false, err
 		}
 		axialDelta := f.AxialDelta
 		if delta > 0 {
@@ -629,7 +626,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 			for j, ce := range l.CoEdges {
 				eb, err := edgeFor(ce.Edge)
 				if err != nil {
-					return nil, nil, nil, err
+					return nil, nil, nil, false, err
 				}
 				// The old edge's own (start, end) may run either the same
 				// way as the canonical build's or opposite to it — a weld
@@ -648,7 +645,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 		}
 		newFaces[i] = nf
 	}
-	return newFaces, classOf, welded, nil
+	return newFaces, classOf, welded, marked, nil
 }
 
 // mergedAreaBound is f's area bound widened by what a tolerance merge does to
