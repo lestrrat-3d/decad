@@ -638,18 +638,16 @@ its degree) with a FLOOR of 64, a circle 256 times, an arc 256 times its share
 of a turn, a line once. The floor is what makes a record of many tiny curves
 expensive, and a charge reading the control count alone misses it entirely.
 
-The pass runs the arrangement more than ONCE, so the charge is one
-arrangement's quadratic times the number of arrangements — which is what makes
-an uncharged record cubic in its source count rather than quadratic. Validation
-arranges the scene to list its candidate profiles, `RecordProfile` arranges it
-again for each candidate it authenticates (`Sketch.Profiles` rebuilds the
-arrangement on every call), and the whole pass repeats on the rescaled record.
-The two whole-scene arrangements validation always runs are levied ONCE, at the
-record-level preflight, before sketch is asked anything; each candidate's own
-re-arrangement is charged on the same record's reconstruction counter immediately
-before it runs.
-Every arrangement is therefore paid for before it happens, and a record may
-clear the preflight and still be refused inside the pass.
+The charge is one arrangement's quadratic times a count. Validation arranges its
+private scene once to list the candidate profiles, and repeats the whole pass on
+the rescaled record when nothing matches. Both arrangements are levied ONCE, at
+the record-level preflight, before sketch is asked anything. Each candidate is
+then charged one further arrangement on the same record's reconstruction counter
+before it is compared. The comparison looks the candidate up in the list the
+scene already gave (`sketchrecord.ListedOnce`) and arranges nothing, so that
+charge is above its cost: it fixes how many candidates a record may try, and so
+which records the budget admits. Every arrangement is paid for before it happens,
+and a record may clear the preflight and still be refused inside the pass.
 
 A record naming no free-form source is levied that same once at the
 reconstruction's own entry rather than at the preflight, on the same

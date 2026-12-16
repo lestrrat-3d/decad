@@ -69,6 +69,25 @@ func AuthenticateProfile(s *sketch.Sketch, p *sketch.Profile) (*sketch.Profile, 
 	return trusted, nil
 }
 
+// ListedOnce reports whether profiles holds p's snapshot exactly once, p itself
+// counted. profiles is one Sketch.Profiles list of an unchanged sketch that the
+// caller owns, and p is an element of it, so a match answers what
+// AuthenticateProfile would for p without arranging the sketch again. A NaN
+// area differs from itself: such a region matches nothing and is refused.
+func ListedOnce(profiles []*sketch.Profile, p *sketch.Profile) bool {
+	found := false
+	for _, candidate := range profiles {
+		if !sameProfileSnapshot(p, candidate) {
+			continue
+		}
+		if found {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
 func authenticateBoundaryLoop(owned map[sketch.Entity]struct{}, edges []sketch.BoundaryEdge) error {
 	for _, edge := range edges {
 		if isNilSketchEntity(edge.Entity) {
