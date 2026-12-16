@@ -227,6 +227,7 @@ func copyFaceUnder(ctx context.Context, alloc topo.Alloc, srcFace *topo.Face, xf
 		Denoted:       srcFace.DenotedUnder(xform),
 		Surface:       transformed,
 		CapRecord:     srcFace.CapRecord.Under(xform),
+		TruePlane:     srcFace.TruePlane.Untagged(),
 		Origins:       append([]provenance.Ref(nil), srcFace.Origins...),
 		Upstream:      slices.Clone(srcFace.Upstream),
 	})

@@ -45,7 +45,7 @@ func Merge(ctx context.Context, in Input) (src []int, groups []facetedrecord.Gro
 		return nil, nil, false, err
 	}
 	budget := proofbound.NewWorkBudget(ctx)
-	candidate, err := candidateGroups(budget, in)
+	candidate, byTag, err := candidateGroups(budget, in)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -71,7 +71,7 @@ func Merge(ctx context.Context, in Input) (src []int, groups []facetedrecord.Gro
 	groups = slices.Clone(in.Groups)
 	for _, facets := range comps {
 		id := len(groups)
-		g, err := mergedGroup(budget, in, facets)
+		g, err := mergedGroup(budget, in, byTag, facets)
 		if err != nil {
 			return nil, nil, false, err
 		}
@@ -118,23 +118,24 @@ func validate(in Input) error {
 // is a candidate when it owns a facet, is planar, has a tag that depends on no extent, every vertex of every facet
 // has a finite coordinate and a finite non-negative bound, and at least one facet has bound zero at all three
 // corners, or its retained plane tag is exact and holds every vertex (tagAnchored). That facet or tag fixes the true
-// face's plane; rule 4 (facetPlanes) then requires every facet of the group to lie in one plane.
-func candidateGroups(budget *proofbound.WorkBudget, in Input) ([]bool, error) {
+// face's plane; rule 4 (facetPlanes) then requires every facet of the group to lie in one plane. byTag marks the groups no
+// zero-bound facet anchors.
+func candidateGroups(budget *proofbound.WorkBudget, in Input) (candidate, byTag []bool, err error) {
 	owns := make([]bool, len(in.Groups))
 	for _, g := range in.Src {
 		owns[g] = true
 	}
-	candidate := make([]bool, len(in.Groups))
+	candidate = make([]bool, len(in.Groups))
 	for g, group := range in.Groups {
 		if err := budget.Step(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		candidate[g] = owns[g] && group.Planar && tagIsExtentFree(group)
 	}
 	anchored := make([]bool, len(in.Groups))
 	for t, tri := range in.Tris {
 		if err := budget.Step(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		g := in.Src[t]
 		if !candidate[g] {
@@ -156,7 +157,7 @@ func candidateGroups(budget *proofbound.WorkBudget, in Input) ([]bool, error) {
 	}
 	// A group no zero-bound facet anchors may be anchored by its tag: a retained plane that is the true plane itself,
 	// with every vertex lying in it exactly (agent-docs/flush-contact-design.md §5).
-	byTag := make([]bool, len(in.Groups))
+	byTag = make([]bool, len(in.Groups))
 	for g := range candidate {
 		if candidate[g] && !anchored[g] && tagAnchored(in.Groups[g]) {
 			byTag[g], anchored[g] = true, true
@@ -164,7 +165,7 @@ func candidateGroups(budget *proofbound.WorkBudget, in Input) ([]bool, error) {
 	}
 	for t, tri := range in.Tris {
 		if err := budget.Step(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		g := in.Src[t]
 		if !byTag[g] || !anchored[g] {
@@ -188,7 +189,7 @@ func candidateGroups(budget *proofbound.WorkBudget, in Input) ([]bool, error) {
 	for g := range candidate {
 		candidate[g] = candidate[g] && anchored[g]
 	}
-	return candidate, nil
+	return candidate, byTag, nil
 }
 
 // tagAnchored reports the record half of the tag anchor (agent-docs/flush-contact-design.md §5): a retained plane tag
@@ -387,7 +388,7 @@ func (u unionFind) union(a, b int) {
 }
 
 // mergedGroup builds the group of one admitted component (design §4.6) from the distinct groups of its facets.
-func mergedGroup(budget *proofbound.WorkBudget, in Input, facets []int) (facetedrecord.Group, error) {
+func mergedGroup(budget *proofbound.WorkBudget, in Input, byTag []bool, facets []int) (facetedrecord.Group, error) {
 	seen := make(map[int]struct{})
 	var members []int
 	for _, t := range facets {
@@ -417,6 +418,10 @@ func mergedGroup(budget *proofbound.WorkBudget, in Input, facets []int) (faceted
 		if donor < 0 && group.Retained && isPlane(group) {
 			donor = g
 		}
+		// Without a donor there is no tag to state a plane for, but the mark of an unproven member stays.
+		if group.TruePlane.Unproven() {
+			merged.TruePlane = group.TruePlane
+		}
 	}
 	if len(sources) > 0 {
 		first := sources[0]
@@ -429,6 +434,7 @@ func mergedGroup(budget *proofbound.WorkBudget, in Input, facets []int) (faceted
 		merged.Surface, merged.Retained, merged.CapRecord = d.Surface, d.Retained, d.CapRecord
 		merged.AxialDelta, merged.HasAxialDelta = d.AxialDelta, d.HasAxialDelta
 		merged.NormalBound, merged.Reversed = d.NormalBound, d.Reversed
+		merged.TruePlane = mergedTruePlane(in, byTag, members, facets, donor)
 	}
 	return merged, nil
 }

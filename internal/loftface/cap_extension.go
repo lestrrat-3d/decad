@@ -139,7 +139,8 @@ func CapExtension(ctx context.Context, held HeldMesh, capFace int, plane Tangent
 	next := map[int]int{}
 	wallOf := map[int]int{} // ring vertex a -> face id of the wall on edge a->b
 	ringEdges := 0
-	for edge := range capEdge {
+	// In the order of the edges, so that the same mesh is refused for the same reason.
+	for _, edge := range slices.SortedFunc(maps.Keys(capEdge), func(a, b [2]int) int { return slices.Compare(a[:], b[:]) }) {
 		if capEdge[[2]int{edge[1], edge[0]}] {
 			continue
 		}
@@ -160,11 +161,7 @@ func CapExtension(ctx context.Context, held HeldMesh, capFace int, plane Tangent
 	if ringEdges < 3 {
 		return refuse("has no closed boundary")
 	}
-	var start int
-	for a := range next {
-		start = a
-		break
-	}
+	start := slices.Min(slices.Collect(maps.Keys(next)))
 	ring := make([]int, 0, ringEdges)
 	for a, steps := start, 0; ; steps++ {
 		if steps > ringEdges {

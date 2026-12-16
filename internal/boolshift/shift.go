@@ -3,7 +3,9 @@ package boolshift
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"unsafe"
 
 	"github.com/lestrrat-3d/r3"
@@ -436,8 +438,9 @@ func shiftOperandMeshCore(ctx context.Context, m *topo.Mesh, pc Pieces, shifts m
 			return nil, nil, 0, err
 		}
 	} else {
-		for c, tris := range trisOf {
-			if err := applyPiece(c, tris); err != nil {
+		// Both sums round, so the pieces are walked in the order of their numbers.
+		for _, c := range slices.Sorted(maps.Keys(trisOf)) {
+			if err := applyPiece(c, trisOf[c]); err != nil {
 				return nil, nil, 0, err
 			}
 		}

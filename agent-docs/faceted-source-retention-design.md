@@ -343,6 +343,112 @@ the Cut result lies in the closure of an analytic prism at the identity placemen
 | the other rewrites of a faceted payload | `native_rim_surface`, `rimextension`, `trimrebuild` and the prism boss shell drop every record |
 | placement, exact rotation, similarity | Drop. The record states the unplaced circle and plane |
 
+### 3.7 The true plane of a rounded tag
+
+A tag's frame is a float frame. A wall of a prism along the direction `(1, 3)` gets the rounded unit vector, so the
+plane of the tag is turned from the plane the sketch records by a rounding, and `NormalBound` is zero all the same: it
+states departures from the tag, and the tag states none from the record. A reader that measures from the plane itself
+reads `topo.TruePlane`, carried by `Group.TruePlane` and `topo.Face.TruePlane`.
+
+**Statement.** A `TruePlane` says one of three things:
+
+- **Exact.** The plane of the tag is the true plane.
+- **Through three corners.** Three held points with bounds. The one true plane passes through a point of each ball.
+- **Unproven** (`NoTruePlane`). The face is merged from parts that are not proven to share one true plane, or its true boundary may leave its
+  plane beside a seated Revolve. Every reader refuses it.
+
+The first two name one tag and say nothing of another one. The third holds for the face whatever tag it has. A `TruePlane` is
+never changed, so any number of groups and faces hold one.
+
+**Producer.** `prismrecord.Payload.StateWallPlane` writes Exact on a straight wall with a rounded corner when the wall's tag
+holds the recorded plane exactly (`HoldsWall`): the plane through the images of both ends of the recorded line, along the image of
+the frame's normal, with frame and placement read as exact numbers. Every piece of a wall over several recorded lines must pass. A
+section displacement above 0 states nothing. The prism and stacked builders, the builders that use their walls, and
+`breprecord` call it. A wall at `x = 0.1` whose corners are rounded along the wall and in height keeps its exact plane this way.
+So does a block 8.1 high on the plane `z = 10`, whose upper corners are rounded since `10 + 8.1` is no float: when a slope cuts its
+top off and it joins the block below, its walls merge by their tag alone, and only this statement proves them.
+
+`facetedrecord.SourceTruePlane` writes the rest when a mesh Boolean copies a retained `Plane` tag from an operand face
+(§3.1). The first row that fits decides.
+
+| Operand face | Statement |
+|---|---|
+| It carries one for its tag, or is unproven | handed on |
+| The group states a departure from its tag | none |
+| Its feature built it, and its `CapRecord` denotes the plane of the tag exactly | Exact, whatever corners the cap has |
+| Its feature built it | Exact when the corners fix a plane, every one has bound 0 and every one lies in the tag's plane, all in exact arithmetic; else three of its corners |
+| It is retained and carries none, as a retained chamfer's plane does | none; a reader reads the face's own corners (`facetedrecord.FaceTruePlane`) |
+
+A corner near the tag proves nothing: a corner with a bound of its own never gives an exact statement. Corners fix a plane
+when three of them lie on no common line. The one corner of a disk or the two of a half disk fix none, so without a
+`CapRecord` such a face states nothing.
+
+**Choice of the corners.** `facetedrecord.CornersApart` takes the first corner of the face's walk, the one farthest from
+it and the one farthest from the line through both, and the earlier of equals. The order of the walk is part of the body,
+so one body gives one choice. Corners that all lie on one line give no statement, and a reader refuses the face. Corners
+nearly on one line give a wide enclosure; when the bounds leave the normal or its side open, the reader refuses.
+
+**One plane for each face.** Three corners fix the plane only of a face whose true piece is planar.
+
+| Maker of the tag | Why its face has one plane |
+|---|---|
+| Prism, draft, sweep and stacked walls over a line | the wall is ruled from one line along one direction |
+| Caps, patches and section caps | the face lies in the plane of one section |
+| A loft triangle, a band's flat patch | three corners; a patch that leaves its plane states a departure and gives no statement |
+| An all-edge chamfer, a retained chamfer | the chamfer plane holds both trim lines |
+| A shell's cavity face | the offset of one plane; it gives a statement only when its tag holds that plane exactly. With a departure above 0 it carries none, and a reader that asks gets the corners |
+| A merged face | only when its members are proven to share one: see below |
+
+**Merged faces.** `facemerge` joins faces whose held facets lie in one exact plane `H`. A member with a zero-bound facet has `H` as
+its true plane. A member that only its tag anchors may have another: cut points with bounds can lie on a rounded tag exactly, and a
+move too small for the floats leaves every tag, corner and bound as it was. Equal floats therefore prove nothing.
+`facemerge.mergedTruePlane` takes the first row that fits.
+
+| Proof that the members share one true plane | Statement of the merged face |
+|---|---|
+| Each member has a plane tag and a zero-bound facet, or no rounded corner at all, or states its tag, which holds all its vertices, as Exact. Then `H` is the true plane of each | Exact when the donor's tag is `H`, else three held corners with bound 0 |
+| All members carry the same `TruePlane` record, so they descend from one operand face that no move parted | that record |
+| The `CapRecord`s of all members denote one plane in rational arithmetic (`capplane`), at the denoted level | the donor's |
+| None of these | `NoTruePlane` |
+
+An unproven member leaves the merged face unproven, since its facet or its `CapRecord` speaks for one of its parts. Every merged
+face with a plane tag carries a statement, beside a departure too, and the next Boolean hands it on. A merge whose members have no
+plane tag has no tag to state a plane for: it keeps the mark of an unproven member, and else it states nothing.
+
+Why one exact facet speaks for all of a member with a plane tag: a member is what is left of one operand face, and a maker tags a face
+only when its true piece lies in one plane. Two makers tag a face joined from several. `loftcylinder.TagCaps` does it for caps whose prisms have
+equal levels and no displacement, and a bridged cap loses its tag. `facemerge` does it, and each such merge states one proven plane or
+`NoTruePlane`. That mark outlives every move, scale, lost tag, stitched copy and further merge. So a tagged member without
+the mark has one true plane, also when an earlier Boolean made it, and three of its points with bound 0 fix it.
+
+A member without a tag may be joined from several faces: `loftdirect` puts both triangles of a flat wall
+into one group, and `facemerge` joins faces without a tag. It needs bound 0 at every corner of its facets, which then show the plane one by one.
+
+Why one record means one plane: a `TruePlane` is made for one face. The assembly of a Boolean and the rewrites that keep a face in place
+copy the pointer with the tag. Every map other than the identity writes a new statement or none, however small it is, and the mark, which does
+pass through a move, proves nothing.
+
+**Merges that stay unproven.** No public body is known that reaches one. A Union without a shift needs exact planes on every side of the
+contact, and a Union with a shift merges nothing. A rounded tag alone does not leave a merge unproven, since a shared record or equal exact
+caps speak for it. By reading, no such row may fit, and a member would have to be held by its tag alone and be one of: a wall
+whose tag is not the recorded plane, such as one along `(1, 3)`, with every vertex on the tag exactly; a chamfer, a draft wall or a band patch with
+rounded corners; a cap whose denoted level is not that of the other cap, as `0.1 + 10` is not `10.1`; a wall of a displaced section. Or it has no tag and some rounded corner.
+
+**Carries.**
+
+| Site | Rule |
+|---|---|
+| `facetedrecord` assembly | copies the group's statement to the face |
+| a bounded replay, a scale without a stated tag image, a lost tag | nothing stays, and the moved corners speak for the one plane |
+| every carry of `NoTruePlane`, also where the face loses its tag | it stays (`TruePlane.Untagged`) |
+| placement, exact rotation, similarity, the shifted retry | Exact stays when the map carries the plane of the tag exactly onto the new tag, else nothing stays and the moved corners speak. Corners take the exact map; their bounds take its stretch and the rounding of the new coordinates. Each move writes a new statement, so faces moved apart never share one |
+| `retainedblend`, `trimrebuild` and the other rewrites | an untouched group keeps its statement with its tag |
+| `stitchrecord` and `patchchain` copies | only `NoTruePlane` stays: the copy has no retained tag |
+| a Union on a seated Revolve's clipped record (coplanar-contact §29.4) | `NoTruePlane` on each prism wall the removed part passes and on the cap that closes the clip. Every other group keeps its statement |
+
+**Reader.** The closed shell (trim-graph Component 6) reads it. `NormalAt`, §11's slab bound and `MirrorFace` read the
+tag and do not read it.
+
 ## 4. Readers
 
 The existing readers fall into three groups. Each row says what the reader

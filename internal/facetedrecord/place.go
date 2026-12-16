@@ -77,6 +77,8 @@ func ExactGroupPlaced(g *Group, q *exactrotation.Rotation, delta r3.Transform, v
 		}
 		g.Centroid = reading
 	}
+	before := *g
+	g.TruePlane = g.TruePlane.Untagged()
 	source, sourceBound, denoted := g.Surface, g.NormalBound, g.Denoted != nil
 	record, axial, hasAxial := g.CapRecord, g.AxialDelta, g.HasAxialDelta
 	g.Surface, g.Denoted, g.NormalBound = nil, nil, 0
@@ -90,6 +92,7 @@ func ExactGroupPlaced(g *Group, q *exactrotation.Rotation, delta r3.Transform, v
 	if plane, ok := source.(surfacegeom.Plane); ok && g.Retained && !denoted && sourceBound == 0 &&
 		planeGroupFixedBy(plane, record, q.Linear(), q.Translation()) {
 		g.Surface, g.CapRecord, g.AxialDelta, g.HasAxialDelta = source, record, axial, hasAxial
+		g.TruePlane = mappedTruePlane(before, source, q.Linear(), q.Translation(), 1)
 		return nil
 	}
 	if !g.Retained || source == nil || denoted {
@@ -117,6 +120,7 @@ func ExactGroupPlaced(g *Group, q *exactrotation.Rotation, delta r3.Transform, v
 		return err
 	}
 	g.Surface, g.NormalBound = moved, 2
+	g.TruePlane = mappedTruePlane(before, moved, q.Linear(), q.Translation(), 1)
 	if add, stated := PlacedTagDepartureBy(source, moved, q.Linear(), q.Translation(), 0, verts, reach); stated {
 		g.NormalBound = min(2, proofbound.AbsSumUpper(sourceBound, add))
 	}

@@ -150,11 +150,13 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 	// The nodes lie at lo + (i − 1/2)·h, so the first is half a step outside the box and the
 	// box's own face is the zero of d between it and the next, a half step from either; the
 	// last node lies beyond the far face the same way.
-	count := func(extent float64) int { return int(math.Floor(extent/h+0.5)) + 3 }
-	n := [3]int{count(size.X), count(size.Y), count(size.Z)}
-	if float64(n[0])*float64(n[1])*float64(n[2]) > maxNodes {
+	// The counts are bounded as floats: one past the range of an int converts to a negative number.
+	count := func(extent float64) float64 { return math.Floor(extent/h+0.5) + 3 }
+	m := [3]float64{count(size.X), count(size.Y), count(size.Z)}
+	if m[0] > maxNodes || m[1] > maxNodes || m[2] > maxNodes || m[0]*m[1]*m[2] > maxNodes {
 		return nil, nil, fmt.Errorf("%w: more than %d samples; use a coarser resolution or a smaller box", ErrDegenerate, maxNodes)
 	}
+	n := [3]int{int(m[0]), int(m[1]), int(m[2])}
 	k := 2 * math.Pi / cell
 	at := func(i, j, l int) r3.Vec {
 		return r3.Vec{X: lo.X + (float64(i)-0.5)*h, Y: lo.Y + (float64(j)-0.5)*h, Z: lo.Z + (float64(l)-0.5)*h}

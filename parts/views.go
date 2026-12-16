@@ -3,7 +3,9 @@ package parts
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/r3"
@@ -50,7 +52,8 @@ func (s *Set) Views(ctx context.Context, opts ...ViewOption) (*Views, error) {
 	if ctx == nil || s == nil || s.doc == nil {
 		return nil, fmt.Errorf("parts: %w: nil context or set", decad.ErrDegenerate)
 	}
-	for name := range c.poses {
+	// Of two bad names the error gives the first by name.
+	for _, name := range slices.Sorted(maps.Keys(c.poses)) {
 		if p, ok := s.index[name]; !ok || s.parts[p].Body == nil {
 			return nil, fmt.Errorf("parts: %w: pose names %q, which is unknown or has no body", decad.ErrDegenerate, name)
 		}

@@ -804,8 +804,14 @@ func (w *work) clipArcWall(f faceLoops, a arcRim, tb float64, generator map[int]
 		ids = append(ids, id)
 	}
 	mid := a.theta0 + a.span/2
+	// Equal places are ordered by vertex id, not by the map they were read from. No public case with equal places is
+	// known.
 	sort.Slice(ids, func(x, y int) bool {
-		return a.theta(w.verts[ids[x]], mid) < a.theta(w.verts[ids[y]], mid)
+		tx, ty := a.theta(w.verts[ids[x]], mid), a.theta(w.verts[ids[y]], mid)
+		if tx != ty {
+			return tx < ty
+		}
+		return ids[x] < ids[y]
 	})
 	if len(ids) < 2 || ids[0] != pb[0] || ids[len(ids)-1] != pb[1] {
 		return nil, rem, pb, fmt.Errorf("%w: the wall's cut does not run from one end face to the other", decaderr.ErrUnsupported)

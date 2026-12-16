@@ -49,19 +49,33 @@ func readCarrier(seg sectionrecord.CurveSegment) (carrier, bool) {
 func (k carrier) clears(rho *big.Rat) bool {
 	rho2 := new(big.Rat).Mul(rho, rho)
 	if !k.arc {
-		d := k.b.sub(k.a)
-		dd := d.norm2()
-		t := new(big.Rat).Neg(k.a.dot(d))
-		if dd.Sign() == 0 || t.Sign() <= 0 || t.Cmp(dd) >= 0 {
-			return k.a.norm2().Cmp(rho2) > 0 && k.b.norm2().Cmp(rho2) > 0
-		}
-		cross := k.a.cross(k.b)
-		return new(big.Rat).Mul(cross, cross).Cmp(new(big.Rat).Mul(rho2, dd)) > 0
+		return k.lineGap(rho2) > 0
 	}
 	c2 := k.c.norm2()
 	// |c| > rMax + rho, or |c| < rMin - rho: the circle stays on one side of the disk.
 	return farApart(new(big.Rat).Sub(new(big.Rat).Sub(c2, k.rMax2), rho2), rho2, k.rMax2) ||
 		farApart(new(big.Rat).Sub(new(big.Rat).Sub(k.rMin2, rho2), c2), rho2, c2)
+}
+
+// lineGap is the sign of the squared distance of the line segment k from the origin less rho2.
+func (k carrier) lineGap(rho2 *big.Rat) int {
+	d := k.b.sub(k.a)
+	dd := d.norm2()
+	t := new(big.Rat).Neg(k.a.dot(d))
+	if dd.Sign() == 0 || t.Sign() <= 0 || t.Cmp(dd) >= 0 {
+		return min(k.a.norm2().Cmp(rho2), k.b.norm2().Cmp(rho2))
+	}
+	cross := k.a.cross(k.b)
+	return new(big.Rat).Mul(cross, cross).Cmp(new(big.Rat).Mul(rho2, dd))
+}
+
+// entered reports whether k may come strictly inside the circle of radius rho about the origin. A line is decided
+// exactly, so one that touches the circle does not. An arc that does not clear the circle counts as inside.
+func (k carrier) entered(rho *big.Rat) bool {
+	if k.arc {
+		return !k.clears(rho)
+	}
+	return k.lineGap(new(big.Rat).Mul(rho, rho)) < 0
 }
 
 // farApart reads √x > √y + ρ for x = m + y + ρ², as m > 0 and m² > 4ρ²y.

@@ -21,6 +21,11 @@ func PlaneImageIsTag(tag, moved surfacegeom.Plane, delta r3.Transform) bool {
 	if !ok {
 		return false
 	}
+	return planeImageIsTag(tag, moved, linear, t)
+}
+
+// planeImageIsTag is PlaneImageIsTag for the exact affine map x -> linear*x + t.
+func planeImageIsTag(tag, moved surfacegeom.Plane, linear [3][3]*big.Rat, t [3]*big.Rat) bool {
 	vec := func(v r3.Vec) ([3]*big.Rat, bool) { return massmoment.ExactVec(v) }
 	o, ok1 := vec(tag.Frame.Origin())
 	u, ok2 := vec(tag.Frame.U())

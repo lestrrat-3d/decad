@@ -580,7 +580,13 @@ func (tc *TriCutter) buildChainsRaw(junction map[int]int) ([]ChainPath, []ChainP
 		adj[e.A] = append(adj[e.A], ei)
 		adj[e.B] = append(adj[e.B], ei)
 	}
-	for vi, list := range adj {
+	// The two refusals below carry different errors, so the vertices are read in the order of their numbers. Every
+	// edge end is a vertex number.
+	for vi := range len(tc.Verts) {
+		list, ok := adj[vi]
+		if !ok {
+			continue
+		}
 		if err := tc.Work.Step(); err != nil {
 			return nil, nil, err
 		}

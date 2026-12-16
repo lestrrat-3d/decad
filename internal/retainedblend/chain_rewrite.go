@@ -667,7 +667,15 @@ func rewriteChain(ctx context.Context, env topo.Env, fp facetedrecord.Payload, c
 			}
 		}
 		param := func(c int) float64 { return en.param(w.verts[c]) }
-		sort.Slice(mid, func(a, b int) bool { return param(mid[a]) < param(mid[b]) })
+		// Equal places are ordered by vertex id, not by the map they were read from. No public case with equal places is
+		// known.
+		sort.Slice(mid, func(a, b int) bool {
+			pa, pb := param(mid[a]), param(mid[b])
+			if pa != pb {
+				return pa < pb
+			}
+			return mid[a] < mid[b]
+		})
 		ringB[t] = append(append([]int{first}, mid...), last)
 	}
 

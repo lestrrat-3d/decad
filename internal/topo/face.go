@@ -128,6 +128,9 @@ type Face struct {
 	// PlacedPlane is facetedrecord.Group.PlacedPlane on a retained Plane face: the face's true piece lies in it
 	// exactly while Surface equals it (agent-docs/coplanar-contact-design.md §17). nil for every other face.
 	PlacedPlane *surfacegeom.Plane
+	// TruePlane is facetedrecord.Group.TruePlane on a face of a mesh Boolean. A prism's straight wall carries the exact
+	// statement when its recorded line proves it (prismrecord.Payload.StateWallPlane). It is nil for every other face.
+	TruePlane *TruePlane
 	// FilletCarrier applies only to this retained torus surface.
 	FilletCarrier *FilletCarrier
 	// FlatPatch marks a built Plane face whose true patch is a planar region

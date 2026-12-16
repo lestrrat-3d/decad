@@ -2,6 +2,7 @@ package parts
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -133,7 +134,8 @@ func (s *Set) resolveStages(c config, ground int, idx []int, plan map[int]int) (
 	for i := range out.partGap {
 		out.partGap[i] = math.NaN()
 	}
-	for name, g := range c.partGaps {
+	for _, name := range slices.Sorted(maps.Keys(c.partGaps)) {
+		g := c.partGaps[name]
 		i, ok := s.index[name]
 		k, bodied := plan[i]
 		if !ok || !bodied {

@@ -493,7 +493,34 @@ Construction:
    normal bound by `d`, which is sound.
 8. `trimrebuild.Build` with `Keep` = every receiver facet.
 
-**Claim C1.** Let the receiver's true solid be `K`. If every graph edge is convex (L6), `K` is convex (a connected,
+**Walls whose tag is rounded.** Steps 3 to 7 read the planes of the tags. A slanted wall's tag is the float image of the
+plane its feature recorded, and the bound of a cavity corner must reach the corner of the recorded planes. After step 5
+`truePlanesOf` reads the true plane of each face: its `TruePlane` (retention §3.7), or `facetedrecord.FaceTruePlane` of the
+face when it carries none: its `CapRecord`, else its own corners and their bounds. A face whose parts are not proven to
+share one plane (`NoTruePlane`) is TG3, since the claims below need one true plane for each face. When every one is exact, steps 4 to 7 stand as written. Otherwise
+`anasurf.Enclosed` holds each plane in outward-rounded rational intervals, and for what a rounded plane takes part in:
+
+- **Corners.** The held corner stays the one of step 4. Its bound is `√(r² + s²)`, with `r` step 4's bound and `s` the largest
+  distance from it to the meet of the three offset true planes. `anasurf.MeetNear` solves for that difference, so a flat corner
+  enlarges the bound as it enlarges the difference, and the distance from the origin does not. An open determinant is TG3.
+- **Gate C1.** The enclosure of the true corner must lie strictly inside the offset true half-space of every other face,
+  else TG6. Claim C1 then holds for the true planes, whose edges Claim C2 proves convex.
+- **Cavity face.** The origin, the frame and the facets stay those of step 7. `NormalBound` is the distance of the origin
+  from the true offset plane plus the distance of the unit normals, and never less than step 7's departure from the tag.
+
+Neither bound falls below the one from the tags, because a later operation may read the tag for the plane, and no reading may
+get tighter where only its reference changed.
+
+Sizes on linux/amd64, shelled by 1 mm. The largest corner bound goes from 2.4e-15 to 3.8e-15 mm over a 31.6 mm wall along
+`(1, 3)` and from 1.4e-14 to 1.6e-14 mm over a 500 mm wall along `(3, 4)`. A 2 mm chamfer at 45 degrees between two axis walls
+keeps all its bounds. One on the foot of a 316 mm wall along `(1, 3)` takes its own corners from 2.5e-15 to 2.5e-12 mm: a chamfer
+states no true plane, so its own corners speak, and they lie 2.8 mm apart across it.
+
+Published coordinates, area and volume do not change; the bounds of corners, edges, area, volume and normals grow. The
+order is fixed: a receiver that steps 1 to 5 refuse gets the refusal it gets without rounded walls.
+
+**Claim C1.** Let the receiver's true solid be `K`, and let each face of the graph have one true plane, which its statement
+proves (`truePlanesOf`). If every graph edge is convex (L6), `K` is convex (a connected,
 closed, locally convex set is convex; at an edge local convexity is the edge's convexity, and at a valence-3 vertex
 whose three edges are convex the vertex cone is a spherical triangle with every angle below π, so it is convex
 too), and `K = ∩ H_i` with `H_i = {N_i·x ≤ c_i}` over its faces. Its erosion by a
@@ -510,6 +537,26 @@ union of components of `C`'s 1-skeleton, which is connected (Balinski), so it is
 
 Strictness is proven over the whole enclosure of each `w_v` against the lower end of each `c'_j`, so it holds for the
 true values. The held cavity then follows Component 4's margin and Component 5's embedding gate.
+
+**Claim C2.** Let each face of the graph have one true plane, which its statement proves. Let the planes be rounded, let the corner steps and gate C1 pass for the true planes, and let every facet of the
+cavity pass TG5. Then every edge of `K` that L6 finds convex on the tags is convex on the true planes, so no test of its own
+is needed.
+
+*Proof.* An edge between two exact planes is L6's. Let faces `a, b` with true outward normals `N_a, N_b`, one plane rounded,
+meet in the edge. Call its true ends `p, q`, and the ends of the cavity edge `u, w` on the true planes, `u°, w°` on the tags and
+`ū, w̄` as held. Put `E = w − u`, `E° = w° − u°` and `Ē = w̄ − ū`. The proof of Claim C1 up to the graph of `C` uses only
+gate C1, so it holds for the true planes: `C` has the graph of the receiver.
+
+1. `|E − Ē| ≤ s_u + s_w` and `|E° − Ē| ≤ r_u + r_w`, and with `β_v = √(r_v² + s_v²)` the squares of the two right sides add up to
+   at most `(β_u + β_w)²`. Let `β` be the largest corner bound of the facet on `a` that has the edge as a side, and `h` its height
+   over that side. Each of its two other sides is at least `h` long, so TG5 implies `|Ē|·h > 2β·h`. Hence `|Ē| > β_u + β_w`, the
+   angles of `E` and of `E°` to `Ē` have squared sines that add up to less than 1, and `E·E° > 0`.
+2. TG5 keeps that facet, `(u, w, x)` with its true corners, turned as on the tag. Its true plane's normal lies on the side of the
+   tag's (`anasurf.Through`), so `x` lies to the left of `E` about `N_a`. `x` lies strictly inside `b`, so `N_b·(N_a × E) < 0`,
+   that is `(N_a × N_b)·E > 0`. The same holds on the tags for `E°`.
+3. L6 asks `(q̄ − p̄)·(N_a × N_b)°` of the tags to be above the length of that product times the sum of both end bounds, so
+   `(q − p)·E° > 0`. `q − p` and `E` both run along the line of the two true planes, so by 1 they run the same way, and by 2
+   `(N_a × N_b)·(q − p) > 0`. ∎
 
 #### Increment 2: inward shell with openings, convex planar receiver
 
@@ -577,10 +624,10 @@ Each message ends with its code in parentheses, so a test asserts its own gate f
 |---|---|---|
 | TG1 | receiver does not lift, or selection outside the increment | none: the route declines |
 | TG2 | a vertex outside the erosion-piece table (valence above 3, two concave edges and one convex) | `ErrUnsupported`: "a trim-graph shell has no piece for the vertex at %v (trim TG2)" |
-| TG3 | three tags with no single common point (`ErrSingular`), or an enclosure too wide to decide a sign | `ErrUnsupported`: "the offset faces at %v do not meet in one point (trim TG3)" |
+| TG3 | three tags with no single common point (`ErrSingular`), or an enclosure too wide to decide a sign | `ErrUnsupported`: "the offset faces at %v do not meet in one point (trim TG3)"; for a rounded wall "the corners of face %d do not fix its plane", "the parts of face %d are not proven to share one plane", "the recorded planes at %v are not proven to meet in one point" |
 | TG4 | an offset removes a feature: radius `≤ 0`, a cavity face's loop orientation flips | `ErrUnsupported` (modify S11a's meaning): "the shell offset drops face %d of the receiver (trim TG4)" |
 | TG5 | a new facet fails its orientation margin, or the held mesh folds | `ErrUnsupported`: "a rebuilt facet of face %d fails its orientation margin (trim TG5)" / "the rebuilt held mesh folds at facets %d and %d (trim TG5)" |
-| TG6 | gate C1 or a Claim T gate fails | `ErrUnsupported`: "the cavity vertex at %v leaves the offset half-space of face %d (trim TG6)"; Claim T gates name the gate: "… fails T-far (trim TG6)" |
+| TG6 | gate C1 or a Claim T gate fails | `ErrUnsupported`: "the cavity vertex at %v leaves the offset half-space of face %d (trim TG6)"; for a rounded wall "the cavity vertex at %v is not proven inside the offset of the recorded plane of face %d (trim TG6)"; Claim T gates name the gate: "… fails T-far (trim TG6)" |
 | TG7 | a size that does not convert exactly to millimetres | `ErrUnsupported`: "a trim-graph shell needs a thickness that converts exactly to millimetres (trim TG7)" |
 | TG8 | `facetedrecord.Build`'s held audit fails | `ErrUnsupported`: "the rebuilt mesh fails its held audit (trim TG8): %w" |
 | TG9 | reserved | — |

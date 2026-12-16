@@ -72,7 +72,8 @@ func MovedGroup(g facetedrecord.Group, piece int, ok bool, shifts map[int]PieceS
 	return MovedGroupWithShift(g, piece, ok, sh, moved, verts, reach)
 }
 func MovedGroupWithShift(g facetedrecord.Group, piece int, ok bool, sh PieceShift, moved bool, verts []r3.Vec, reach float64) facetedrecord.Group {
-	bare := facetedrecord.Group{Origins: g.Origins, Upstream: g.Upstream, Source: g.Source}
+	bare := facetedrecord.Group{Origins: g.Origins, Upstream: g.Upstream, Source: g.Source,
+		TruePlane: g.TruePlane.Untagged()}
 	if !ok || piece == SpanningPieces {
 		return bare
 	}
@@ -96,6 +97,7 @@ func MovedGroupWithShift(g facetedrecord.Group, piece int, ok bool, sh PieceShif
 	}
 	placedPlane := facetedrecord.PlacedPlane(g, tag, delta)
 	g.FilletCarrier = nil
+	g.TruePlane = facetedrecord.PlacedTruePlane(g, tag, delta)
 	g.Surface = tag
 	g.PlacedPlane = placedPlane
 	g.NormalBound = min(2, proofbound.AbsSumUpper(g.NormalBound, add))

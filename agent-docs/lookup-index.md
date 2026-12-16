@@ -387,6 +387,7 @@ Section, Skin, SliceExact, SolidFromMesh, SolidFromMeshCommand, SplitPLattice, S
 Surface, Tessellate, Verification, WithVerification
 
 Internal packages:
+- `cellkey/`: Index of the cubic cell that holds a point
 - `closedstep/`: Bridges authenticated complete-surface data to the STEP writer.
 - `drawing/`: Feature-edge projection of a mesh with depth-buffer hidden-line runs
 - `facedeparture/`: The hook through which `export`'s STEP writer reads whether a face's tag is not proven to be its surface
