@@ -3505,3 +3505,4 @@
 15	0.00	TestUnstitchRunsFlatLoopsWithTheNormal
 15	0.00	TestStitchRefusesChamferPiecesThatShareAnEdgeSense
 15	0.00	TestUnstitchKeepsTheWalksOfARoundedLoft
+15	0.01	TestArrangeLayersClearBodiesTheirBoxesFallShortOf

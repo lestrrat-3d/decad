@@ -74,14 +74,16 @@ type GCodeSpec struct {
 // each perimeter half a line width into the material. It is the first stage of a slicer, with no skin found
 // from what lies above or below, or support, and it answers whether a print would stand: each layer's line is where the part's outline is.
 //
-// The file uses millimetres, absolute positioning and absolute extrusion (G21, G90, M82). The bed is
-// the plane z = 0 of the world and the print starts at the body's lowest point, so layer i is
-// printed at z = zmin + (i+1)·LayerHeight, and there are floor((zmax − zmin)/LayerHeight) layers, the
-// part above the last whole layer left unprinted. Each loop of the section is a travel move to its
-// first point at the layer's height, then extruding moves round it and back to the start. The
-// extrusion for a move is its length times the line's cross-section, LayerHeight·LineWidth, divided
-// by the filament's cross-section. The outline is the cut of the body's tessellation at tol, a reading of
-// the mesh as [decad.Body.SectionOutline] says, so a curved wall is printed as chords.
+// The file uses millimetres, absolute positioning and absolute extrusion (G21, G90, M82). The bed is the plane
+// z = 0 of the world and the print starts at the body's lowest point, so layer i is printed at z = zmin +
+// (i+1)·LayerHeight, and there are floor((zmax − zmin + s)/LayerHeight) layers, the part above the last whole
+// layer left unprinted. zmin and zmax are those of the body's Bounds box, and s is twice the box's Bound, at
+// most a quarter of LayerHeight: a box can fall that far short of its body, so a layer the body may hold is
+// printed, and the last layer can stand up to s above a body just short of it. Each loop of the section is a
+// travel move to its first point at the layer's height, then extruding moves round it and back to the start.
+// The extrusion for a move is its length times the line's cross-section, LayerHeight·LineWidth, divided by the
+// filament's cross-section. The outline is the cut of the body's tessellation at tol, a reading of the mesh as
+// [decad.Body.SectionOutline] says, so a curved wall is printed as chords.
 //
 // ctx, w and body MUST NOT be nil, each otherwise decad.ErrDegenerate. A length of the spec MUST be
 // positive (zero is decad.ErrDegenerate, a negative value decad.ErrNegativeMagnitude, a wrong kind
@@ -129,7 +131,11 @@ func GCodePerimeters(ctx context.Context, w io.Writer, body *decad.Body, tol uni
 	}
 	// The count stays a float until it is within the limit: an int cannot hold the quotient of a very thin layer, and
 	// what the conversion then gives differs from one machine to another.
-	count := math.Floor((box.Max.Z - box.Min.Z) / layer)
+	// Each end of the box may be off by its bound, so a body a whole number of
+	// layers high can hold a box a little lower; that layer is counted. A quarter
+	// of a layer is the most added, so the last layer's cut stays inside the box.
+	slack := min(2*box.Bound.Base(), layer/4)
+	count := math.Floor((box.Max.Z - box.Min.Z + slack) / layer)
 	if count < 1 {
 		return fmt.Errorf("export: G-code: %w: the body is lower than one layer", decad.ErrDegenerate)
 	}
