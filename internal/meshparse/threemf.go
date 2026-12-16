@@ -37,13 +37,22 @@ type threeMFObject struct {
 	refused int
 }
 
+// productionNamespace is the namespace of the 3MF production extension. Its
+// path attribute on a component or build item names the package part that holds
+// the object.
+const productionNamespace = "http://schemas.microsoft.com/3dmanufacturing/production/2015/06"
+
 type threeMFComponent struct {
-	object    string
+	object string
+	// part is the production path as written, empty when there is none.
+	part      string
 	transform r3.Transform
 }
 
 type threeMFItem struct {
-	object    string
+	object string
+	// part is the production path as written, empty when there is none.
+	part      string
 	transform r3.Transform
 }
 
@@ -53,10 +62,12 @@ type threeMFItem struct {
 // millimetres. Vertices with identical coordinates are welded, as [STL] does.
 //
 // A transform must be rigid: a rotation, a translation, or a reflection. One
-// that scales or shears is [decaderr.ErrUnsupported]. Materials, colours,
-// textures, slices, beam lattices and other extensions are ignored. ctx and r
-// MUST NOT be nil. A package that is not a well-formed 3MF model is
-// [ErrMalformed] and one past a limit is [ErrTooLarge].
+// that scales or shears is [decaderr.ErrUnsupported]. Only the model part is
+// read: a followed component or build item whose production path names another
+// part is [decaderr.ErrUnsupported]. Materials, colours, textures, slices, beam
+// lattices and other extensions are ignored. ctx and r MUST NOT be nil. A
+// package that is not a well-formed 3MF model is [ErrMalformed] and one past a
+// limit is [ErrTooLarge].
 func ThreeMF(ctx context.Context, r io.Reader, l Limits) (Mesh, error) {
 	data, err := readAll(r, l)
 	if err != nil {
@@ -66,11 +77,11 @@ func ThreeMF(ctx context.Context, r io.Reader, l Limits) (Mesh, error) {
 	if err != nil {
 		return Mesh{}, fmt.Errorf("3MF: %w: not a zip package: %s", ErrMalformed, err)
 	}
-	model, err := readModelPart(zr, l)
+	model, modelXML, err := readModelPart(zr, l)
 	if err != nil {
 		return Mesh{}, err
 	}
-	scale, objects, items, err := parseModel(ctx, model, l)
+	scale, objects, items, err := parseModel(ctx, modelXML, l)
 	if err != nil {
 		return Mesh{}, err
 	}
@@ -83,7 +94,7 @@ func ThreeMF(ctx context.Context, r io.Reader, l Limits) (Mesh, error) {
 		if err := ctx.Err(); err != nil {
 			return Mesh{}, err
 		}
-		if err := emit(ctx, objects, item.object, item.transform, scale, 0, w, &triangles, l); err != nil {
+		if err := emit(ctx, objects, model, item.object, item.part, item.transform, scale, 0, w, &triangles, l); err != nil {
 			return Mesh{}, err
 		}
 	}
@@ -94,11 +105,19 @@ func ThreeMF(ctx context.Context, r io.Reader, l Limits) (Mesh, error) {
 }
 
 // emit adds the triangles of the object id, moved by the transform to its
-// parent's frame. parent maps the object's frame to the item's.
-func emit(ctx context.Context, objects map[string]*threeMFObject, id string, parent r3.Transform, scale float64,
-	depth int, w *welder, triangles *[][3]int, l Limits) error {
+// parent's frame. parent maps the object's frame to the item's. path is the
+// production path of the reference to the object, and model the part that
+// objects was read from.
+func emit(ctx context.Context, objects map[string]*threeMFObject, model modelPart, id, path string, parent r3.Transform,
+	scale float64, depth int, w *welder, triangles *[][3]int, l Limits) error {
 	if depth > maxComponentDepth {
 		return fmt.Errorf("3MF: %w: components nest deeper than %d", ErrMalformed, maxComponentDepth)
+	}
+	// Ids are unique within a part only, so the root's object of the same id is
+	// not the one meant.
+	if path != "" && !model.named(path) {
+		return fmt.Errorf("3MF: %w: object %q is in package part %q, which is not read",
+			decaderr.ErrUnsupported, id, path)
 	}
 	obj, ok := objects[id]
 	if !ok {
@@ -132,16 +151,51 @@ func emit(ctx context.Context, objects map[string]*threeMFObject, id string, par
 		if err != nil {
 			return fmt.Errorf("3MF: %w: a component transform is not finite", ErrMalformed)
 		}
-		if err := emit(ctx, objects, c.object, next, scale, depth+1, w, triangles, l); err != nil {
+		if err := emit(ctx, objects, model, c.object, c.part, next, scale, depth+1, w, triangles, l); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// modelPart is the part a package's objects were read from.
+type modelPart struct {
+	// name is the entry's name, without a leading slash.
+	name string
+	// entries holds the package's entries by name, without a leading slash.
+	entries map[string]*zip.File
+}
+
+// named reports whether a production path names the model part. Part names are
+// the same without regard to ASCII case, but a path that spells another entry of
+// the package exactly names that entry.
+func (m modelPart) named(path string) bool {
+	path = strings.TrimPrefix(path, "/")
+	if path == m.name {
+		return true
+	}
+	if _, other := m.entries[path]; other || len(path) != len(m.name) {
+		return false
+	}
+	for i := range len(path) {
+		if lowerASCII(path[i]) != lowerASCII(m.name[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func lowerASCII(c byte) byte {
+	if 'A' <= c && c <= 'Z' {
+		return c + 'a' - 'A'
+	}
+	return c
+}
+
 // readModelPart opens the package's model part: the target of the 3D model
-// relationship in _rels/.rels, or 3D/3dmodel.model when there is none.
-func readModelPart(zr *zip.Reader, l Limits) ([]byte, error) {
+// relationship in _rels/.rels, or 3D/3dmodel.model when there is none. It
+// returns that part and its bytes.
+func readModelPart(zr *zip.Reader, l Limits) (modelPart, []byte, error) {
 	files := map[string]*zip.File{}
 	for _, f := range zr.File {
 		files[strings.TrimPrefix(f.Name, "/")] = f
@@ -150,7 +204,7 @@ func readModelPart(zr *zip.Reader, l Limits) ([]byte, error) {
 	if rels, ok := files["_rels/.rels"]; ok {
 		raw, err := readPart(rels, l)
 		if err != nil {
-			return nil, err
+			return modelPart{}, nil, err
 		}
 		var parsed struct {
 			Relationships []struct {
@@ -159,7 +213,7 @@ func readModelPart(zr *zip.Reader, l Limits) ([]byte, error) {
 			} `xml:"Relationship"`
 		}
 		if err := xml.Unmarshal(raw, &parsed); err != nil {
-			return nil, fmt.Errorf("3MF: %w: _rels/.rels: %s", ErrMalformed, err)
+			return modelPart{}, nil, fmt.Errorf("3MF: %w: _rels/.rels: %s", ErrMalformed, err)
 		}
 		for _, rel := range parsed.Relationships {
 			if strings.HasSuffix(rel.Type, "/3dmodel") {
@@ -169,9 +223,10 @@ func readModelPart(zr *zip.Reader, l Limits) ([]byte, error) {
 	}
 	part, ok := files[name]
 	if !ok {
-		return nil, fmt.Errorf("3MF: %w: the package has no model part %q", ErrMalformed, name)
+		return modelPart{}, nil, fmt.Errorf("3MF: %w: the package has no model part %q", ErrMalformed, name)
 	}
-	return readPart(part, l)
+	data, err := readPart(part, l)
+	return modelPart{name: name, entries: files}, data, err
 }
 
 // readPart reads one zip entry, refusing a part that expands past the byte limit.
@@ -203,6 +258,14 @@ func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string
 	attr := func(se xml.StartElement, name string) string {
 		for _, a := range se.Attr {
 			if a.Name.Local == name {
+				return a.Value
+			}
+		}
+		return ""
+	}
+	productionPath := func(se xml.StartElement) string {
+		for _, a := range se.Attr {
+			if a.Name.Space == productionNamespace && a.Name.Local == "path" && a.Value != "" {
 				return a.Value
 			}
 		}
@@ -300,13 +363,15 @@ func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string
 				if err != nil {
 					return 0, nil, nil, err
 				}
-				current.components = append(current.components, threeMFComponent{object: attr(t, "objectid"), transform: tr})
+				current.components = append(current.components, threeMFComponent{
+					object: attr(t, "objectid"), part: productionPath(t), transform: tr,
+				})
 			case "item":
 				tr, err := parseTransform(attr(t, "transform"))
 				if err != nil {
 					return 0, nil, nil, err
 				}
-				items = append(items, threeMFItem{object: attr(t, "objectid"), transform: tr})
+				items = append(items, threeMFItem{object: attr(t, "objectid"), part: productionPath(t), transform: tr})
 			}
 		case xml.EndElement:
 			switch t.Name.Local {
