@@ -64,8 +64,6 @@ func Parse(ctx context.Context, data []byte) (*Model, error) {
 // one record, the tally and joining of one entity's records, or one parameter.
 // None of these is interrupted, nor is the count of the delimiters in one entity's
 // text or in the global section, which comes before its first parameter.
-//
-//nolint:dupl // The test file keeps the former form beside it for comparison.
 func parse(ctx context.Context, data []byte, every int) (*Model, error) {
 	poll := ctxpoll.New(ctx, every)
 	text := strings.ReplaceAll(string(data), "\r\n", "\n")
@@ -305,8 +303,6 @@ func splitParams(s string, pd, rd byte, poll *ctxpoll.Counter) ([]string, error)
 }
 
 // global reads the global section: the delimiters, the scale and the unit.
-//
-//nolint:dupl // The test file keeps the former form beside it for comparison.
 func (m *Model) global(s string, poll *ctxpoll.Counter) error {
 	pd, rd := byte(','), byte(';')
 	// The first two parameters are the delimiters: spelled out as Hollerith strings (1H,,1H;) or left empty for the
