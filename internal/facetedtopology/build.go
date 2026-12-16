@@ -586,11 +586,15 @@ func buildWithPlanar(
 		chains, err = replayAppend(budget, chains, chainRec{verts: path, edge: e})
 		return err
 	}
+	// numberBuf holds the edge numbers of one walk or one loop at a time. None
+	// of them is kept in the result.
+	var numberBuf []int32
 	// walkFrom returns the chain's vertices and, on the numbered way, the
-	// numbers of its edges.
+	// numbers of its edges. The numbers are in numberBuf: they are valid only
+	// until the next walk.
 	walkFrom := func(v int, e [2]int, n int32) ([]int, []int32, error) {
 		var path []int
-		var numbers []int32
+		numbers := numberBuf[:0]
 		path, err := replayAppend(budget, path, v)
 		if err != nil {
 			return nil, nil, err
@@ -618,6 +622,7 @@ func buildWithPlanar(
 				numbers = append(numbers, curNumber)
 			}
 			if nxt == path[0] {
+				numberBuf = numbers
 				return path, numbers, nil
 			}
 			br, err := breakAt(nxt)
@@ -625,10 +630,12 @@ func buildWithPlanar(
 				return nil, nil, err
 			}
 			if br {
+				numberBuf = numbers
 				return path, numbers, nil
 			}
 			nextEdge, nextNumber := otherAt(nxt, ukey(curEdge))
 			if ukey(nextEdge) == ukey(curEdge) {
+				numberBuf = numbers
 				return path, numbers, nil
 			}
 			state, err = getEdge(ukey(nextEdge), nextNumber)
@@ -636,6 +643,7 @@ func buildWithPlanar(
 				return nil, nil, err
 			}
 			if state.used {
+				numberBuf = numbers
 				return path, numbers, nil
 			}
 			cur, curEdge, curNumber = nxt, nextEdge, nextNumber
@@ -722,13 +730,14 @@ func buildWithPlanar(
 		}
 		rotated = append(rotated, ring[anchor])
 		// The edges' numbers turn with the vertices.
-		var turned []int32
 		if numbered {
-			turned = append(append(make([]int32, 0, len(numbers)), numbers[anchor:]...), numbers[:anchor]...)
+			slices.Reverse(numbers[:anchor])
+			slices.Reverse(numbers[anchor:])
+			slices.Reverse(numbers)
 		}
 		// Re-commit with the rotated ordering (walkFrom already marked the
 		// edges used).
-		if err := commitChain(rotated, turned); err != nil {
+		if err := commitChain(rotated, numbers); err != nil {
 			return err
 		}
 	}
@@ -879,7 +888,7 @@ func buildWithPlanar(
 			}
 			face := facetFace[i]
 			var cycle [][2]int
-			var cycleNumber []int32 // the numbers of cycle's edges, on the numbered way
+			cycleNumber := numberBuf[:0] // the numbers of cycle's edges, on the numbered way
 			cur, co := h, 3*i+k
 			// A boundary walk must consume each boundary halfedge at most once.
 			// Keep the walk bounded even if malformed adjacency causes nextBoundary
@@ -910,6 +919,7 @@ func buildWithPlanar(
 				}
 				cur, co = nxt, no
 			}
+			numberBuf = cycleNumber
 			if budget.Replay {
 				if err := budget.ReserveBytesMul(1, uint64(unsafe.Sizeof(Loop{}))); err != nil {
 					return err
