@@ -387,8 +387,14 @@ func rewriteCylLine(ctx context.Context, env topo.Env, fp facetedrecord.Payload,
 			cols = append(cols, cuts.corner[i])
 		}
 	}
+	// Equal places are ordered by vertex id, not by the map they were read from. No public case with equal places is
+	// known.
 	sort.Slice(cols, func(a, b int) bool {
-		return w.verts[cols[a]].Sub(k0).Dot(axis) < w.verts[cols[b]].Sub(k0).Dot(axis)
+		sa, sb := w.verts[cols[a]].Sub(k0).Dot(axis), w.verts[cols[b]].Sub(k0).Dot(axis)
+		if sa != sb {
+			return sa < sb
+		}
+		return cols[a] < cols[b]
 	})
 	if len(cols) < 2 || cols[0] != pB[0] || cols[len(cols)-1] != pB[1] {
 		return nil, fmt.Errorf("%w: the wall's cut does not run from one end to the other", decaderr.ErrUnsupported)
