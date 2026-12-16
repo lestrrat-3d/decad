@@ -304,6 +304,11 @@ exactly. Tessellation carries bounds for rounding at the two cap rims.
 | `decad.Split(target, tool)` | One solid per arranged target cell. `Do` retires both operands. |
 | `decad.Refine(source, maxBound)` | The same held mesh with a tighter proven surface bound, for mesh Unions of extruded, revolved, swept or coiled circles, then Cuts by extruded circles. A straight-bevel join of a revolved blank and point-Loft teeth is rebuilt with finer cone caps instead. |
 
+An analytic `Union`, `Cut` or `Intersect` of two prisms whose frames do not share one origin can publish a bound that is
+too small when the second operand's section holds an arc, or when the two operands are turned against each other within
+their plane. The bound then misses the error of composing the two placements, which grows with the distance from the
+world origin: about 1e-10 mm at 1e6 mm.
+
 A chain of mesh `decad.Union` calls over wire-like solids (extruded cylinders, revolved rings, swept round cords, coils)
 publishes a held bound well above its chording where two walls meet nearly tangent, as they do at every bend of a
 tube built from straight spans, and `Body.Tessellate` then refuses any tolerance below it. `decad.Cut` by extruded

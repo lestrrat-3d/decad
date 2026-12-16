@@ -935,7 +935,25 @@ Four separate things can displace the rebuilt section, and the result carries
 all four.
 
 **The re-expression, `δ_reexpress`.** Operand B's re-expressed coordinates carry
-it; operand A's are unchanged and carry nothing.
+it; operand A's are unchanged and carry nothing. It charges the rounding of
+applying the composed float map (`prismplacement.Point`).
+
+The composed map is itself rounded, so for one class of pair `δ_reexpress` also
+charges, per mapped point, the distance from the held point to the exact `p + t`
+(`prismcells.NewChargedReexpression`). The class is: equal frame `U` and `V`,
+equal placement bases, every stored float finite, a map that is not singular, an
+exact axial coefficient of zero, and a B record, holes included, of lines and
+whole circles whose lines keep distinct mapped ends.
+`t` is solved exactly from the difference of the two composed origins against the
+map's three columns (`prismplacement.ExactInPlane`). The charge is the largest
+residual over B's points; it is dropped whole if any segment leaves the class or
+the combined allowance is not finite. A zero residual adds nothing. The solve and
+each segment take one step of the attempt's budget. The charge states where the section lies; contacts are still decided on
+the held points. It applies to the analytic Union and Cut, to Intersect (with and
+without holes) and to Verify's overlap-volume reading. A section holding an arc,
+operands turned within their planes, and every other route that re-expresses a
+section carry only the application rounding, which does not cover the map's own
+error.
 
 **An input's own prior displacement, `δ_A` or `δ_B`.** Either input can already
 carry one from an earlier analytic union. A's passes through unchanged; B's

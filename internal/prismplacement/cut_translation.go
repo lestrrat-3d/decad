@@ -21,19 +21,11 @@ func CutTranslation(a, b Operand) (Relative, *big.Rat, bool) {
 			return Relative{}, nil, false
 		}
 	}
-	axis := func(v r3.Vec) proofarith.DyV3 {
-		return proofarith.DvSub(proofarith.DvTransform(a.Xform, proofarith.DyVec(v)),
-			proofarith.DyVec(a.Xform.Translation()))
-	}
-	u, v, n := axis(a.Frame.U()), axis(a.Frame.V()), axis(a.Frame.N())
 	d := proofarith.DvSub(proofarith.DyVec(b.Xform.Translation()), proofarith.DyVec(a.Xform.Translation()))
-	det := proofarith.DvDot(u, proofarith.DvCross(v, n)).Rat()
-	if det.Sign() == 0 {
+	ru, rv, rz := solveAxes(a, d)
+	if ru == nil {
 		return Relative{}, nil, false
 	}
-	ru := new(big.Rat).Quo(proofarith.DvDot(d, proofarith.DvCross(v, n)).Rat(), det)
-	rv := new(big.Rat).Quo(proofarith.DvDot(u, proofarith.DvCross(d, n)).Rat(), det)
-	rz := new(big.Rat).Quo(proofarith.DvDot(u, proofarith.DvCross(v, d)).Rat(), det)
 	fu, _ := ru.Float64()
 	fv, _ := rv.Float64()
 	if math.IsInf(fu, 0) || math.IsInf(fv, 0) {

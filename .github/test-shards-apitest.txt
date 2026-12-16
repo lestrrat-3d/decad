@@ -3536,3 +3536,9 @@
 15	0.00	TestLoftCapAreaOfAStraightCapPairedWithACurve
 15	0.00	TestLoftCapAreaUnderAStretchedPlacement
 15	0.00	TestLoftCapAreaOnStitchedOpenSheets
+15	0.05	TestPrismBooleanBoundReachesFarOperandPosition
+15	0.05	TestPrismInterferenceBoundReachesFarOperandPosition
+15	0.05	TestPrismHoledIntersectBoundReachesFarOperandPosition
+15	0.05	TestPrismBooleanExactMapChargesNothingFarAway
+15	0.05	TestTrimSeesAnAxialRaiseBelowTheOriginSpacing
+15	0.05	TestPrismBooleanWithAnArcRecordsThePositionShortfall

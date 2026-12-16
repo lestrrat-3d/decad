@@ -87,7 +87,7 @@ func tryHoledIntersect(ctx context.Context, a, b topo.Payload) (prismrecord.Payl
 			`%w: the analytic %s scene charges at least %d arranger segments against this evaluator's cap of %d`,
 			decaderr.ErrUnsupported, meshbool.OpIntersect, segments, prismcells.MaxArrangementSegments), segments)
 	}
-	reexpress, err := prismcells.NewReexpression(pa.PlacementOperand(), pb.PlacementOperand())
+	reexpress, err := prismcells.NewChargedReexpression(budget, pa, pb)
 	if err != nil {
 		return prismrecord.Payload{}, false, err
 	}
