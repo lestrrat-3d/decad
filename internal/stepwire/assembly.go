@@ -67,11 +67,31 @@ func ReadSTEPAssembly(ctx context.Context, r io.Reader, opts ...decad.MeshImport
 		}
 	}
 	if !hasUsage {
-		body, err := ReadSTEP(ctx, bytes.NewReader(held.Bytes()), opts...)
+		// The body is ReadSTEP's for the held bytes, from the model already parsed. ReadSTEP's look at the options and
+		// its byte limit stay, ahead of its Err call: the caller's first Err may have changed the options.
+		again, err := stepLimits(opts)
 		if err != nil {
 			return nil, err
 		}
-		name, err := singleProductName(m)
+		// ReadSTEP reads at most again.Bytes+1 bytes, and none when that sum overflows.
+		read := max(min(int64(held.Len()), again.Bytes+1), 0)
+		if read > again.Bytes {
+			return nil, fmt.Errorf("stepwire: %w: more than %d bytes", decad.ErrMeshTooLarge, again.Bytes)
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		model := m
+		if read != int64(held.Len()) {
+			if model, err = stepread.Parse(held.Bytes()[:read]); err != nil {
+				return nil, fmt.Errorf("stepwire: %w: %s", decad.ErrMalformedMesh, err)
+			}
+		}
+		body, err := stepModelBody(ctx, model)
+		if err != nil {
+			return nil, err
+		}
+		name, err := singleProductName(model)
 		if err != nil {
 			return nil, wireError(err)
 		}
