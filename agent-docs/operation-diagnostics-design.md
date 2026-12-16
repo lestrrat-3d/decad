@@ -405,7 +405,7 @@ No warning-as-error mode, report verdict field, or warning on Mesh, export, moti
 
 New test names belong in the shard manifest `.github/test-shards.txt`; unmeasured tests go in the last numbered shard and shards
 are rebalanced only from measured `_shardgen` input (see [Test guidance](testing.md)). `.github/workflows/ci.yml`
-runs `golangci-lint` v2.15.0 with `--timeout=5m` and `go vet ./...`, and the full suite runs in remote CI.
+runs `golangci-lint` v2.15.0 with `--timeout=10m` and `go vet ./...`, and the full suite runs in remote CI.
 Focused local runs of the touched package or named fixtures stand in for the suite only before CI reports.
 
 ## Behavioral reference boundary
