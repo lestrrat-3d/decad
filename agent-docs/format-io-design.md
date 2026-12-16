@@ -280,7 +280,7 @@ product in `Products` order, wrapped with its name. When only the sum fails, it 
 - The second cutting of a refused face (STEP import I6) takes a joined ring of at most 2^12 places, and at most the
   lesser of twice the first cutting's work and 2^27 units, a unit being an ear tip looked at or a ring place read for
   it. Its check of the rings has no work limit of its own; only the ring limit bounds it. A longer ring keeps its
-  refusal. On one processor of an amd64 machine the dearest face built took 45 ns a unit and 1.07 s to check 4096
+  refusal. On one processor of an amd64 machine the dearest large face took 45 ns a unit and 1.07 s to check 4096
   places, so the check and the limit together come to about 7.1 s; that is a rate times a limit, not a proven bound.
   At rings up to 4096 places the longest measured stretch between two context checks of a second cutting was 8.2 ms,
   and the peak memory of the measuring process at 4096 places was 15.8 MiB.
