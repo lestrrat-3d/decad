@@ -12,6 +12,16 @@ import (
 	b "github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
+// separation holds what the proof of one path shares between its parts.
+type separation struct {
+	rec helicalpath.Record
+	// limit is the arc length the local proof covers, speed the upper arc
+	// length per turn and diameter the wire's upper diameter.
+	limit, speed, diameter *big.Rat
+	memo                   *b.TurnTrigMemo
+	budget                 int
+}
+
 func proveSeparation(ctx context.Context, rec helicalpath.Record, wire b.RatInterval) error {
 	radiusSq := b.IntervalSquare(rec.Radius)
 	speedSq := b.IntervalAdd(radiusSq, b.IntervalSquare(rec.Lead))
@@ -28,9 +38,9 @@ func proveSeparation(ctx context.Context, rec helicalpath.Record, wire b.RatInte
 	speed := b.IntervalMul(rec.Speed, b.TwoPiIv).Hi
 	memo := b.NewTurnTrigMemo()
 	start, end := rec.At(new(big.Rat), memo), rec.At(rec.TotalTurns, memo)
-	budget := 16384
+	s := &separation{rec: rec, limit: limit, speed: speed, diameter: diameter, memo: memo, budget: 16384}
 	theta := b.Interval(new(big.Rat), rec.TotalTurns)
-	if err := refineIntervals(ctx, theta, &budget, func(span b.RatInterval) bool {
+	if err := refineIntervals(ctx, theta, &s.budget, func(span b.RatInterval) bool {
 		if proofarith.CmpRat(b.RatMul(speed, span.Hi), limit) <= 0 {
 			return true
 		}
@@ -46,50 +56,11 @@ func proveSeparation(ctx context.Context, rec helicalpath.Record, wire b.RatInte
 		return fmt.Errorf("helix turns: %w", err)
 	}
 
-	for _, leg := range []struct {
-		endpoint helicalpath.Station
-		length   float64
-		incoming bool
-	}{{start, rec.Before, true}, {end, rec.After, false}} {
-		if leg.length == 0 {
-			continue
-		}
-		length := proofarith.FloatRat(leg.length)
-		direction := leg.endpoint.Tangent
-		if leg.incoming {
-			direction = b.IvVec3Mul(direction, helicalpath.Const(-1, 1))
-		}
-		if err := refineIntervals(ctx, theta, &budget, func(span b.RatInterval) bool {
-			advance := span.Hi
-			if !leg.incoming {
-				advance = proofarith.SubRat(new(big.Rat), rec.TotalTurns, span.Lo)
-			}
-			advance = b.RatMul(advance, speed)
-			// Points closer than this along the leg use the local proof.
-			minLeg := proofarith.SubRat(new(big.Rat), limit, advance)
-			if proofarith.CmpRat(minLeg, length) >= 0 {
-				return true
-			}
-			if minLeg.Sign() < 0 {
-				minLeg.SetInt64(0)
-			}
-			mid := rec.At(coil.Mid(span), memo)
-			offset := b.IvVec3Sub(mid.Center, leg.endpoint.Center)
-			proj := b.IvVec3Dot(offset, direction)
-			clamp := func(v *big.Rat) *big.Rat {
-				if proofarith.CmpRat(v, minLeg) < 0 {
-					return minLeg
-				}
-				if proofarith.CmpRat(v, length) > 0 {
-					return length
-				}
-				return v
-			}
-			closest := b.IvVec3Mul(direction, b.Interval(clamp(proj.Lo), clamp(proj.Hi)))
-			return fartherThan(b.IvVec3NormSq(b.IvVec3Sub(offset, closest)), span, speed, diameter)
-		}); err != nil {
-			return fmt.Errorf("helix and tangent extension: %w", err)
-		}
+	if err := s.proveLeg(ctx, start, rec.Before, true); err != nil {
+		return err
+	}
+	if err := s.proveLeg(ctx, end, rec.After, false); err != nil {
+		return err
 	}
 	if rec.Before == 0 || rec.After == 0 {
 		return nil
@@ -98,7 +69,59 @@ func proveSeparation(ctx context.Context, rec helicalpath.Record, wire b.RatInte
 	if proofarith.CmpRat(b.IntervalScale(rec.Rise, rec.TotalTurns).Lo, diameter) > 0 {
 		return nil
 	}
-	return proveLegPair(ctx, rec, start, end, limit, diameter, &budget)
+	return proveLegPair(ctx, rec, start, end, limit, diameter, &s.budget)
+}
+
+// proveLeg proves the helix clear of the straight leg that ends or starts at
+// endpoint. A zero length names no leg.
+func (s *separation) proveLeg(ctx context.Context, endpoint helicalpath.Station, legLength float64, incoming bool) error {
+	if legLength == 0 {
+		return nil
+	}
+	length := proofarith.FloatRat(legLength)
+	direction := endpoint.Tangent
+	if incoming {
+		direction = b.IvVec3Mul(direction, helicalpath.Const(-1, 1))
+	}
+	filter := newLegFilter(s, endpoint.Center, direction, legLength)
+	theta := b.Interval(new(big.Rat), s.rec.TotalTurns)
+	if err := refineIntervals(ctx, theta, &s.budget, func(span b.RatInterval) bool {
+		advance := span.Hi
+		if !incoming {
+			advance = proofarith.SubRat(new(big.Rat), s.rec.TotalTurns, span.Lo)
+		}
+		advance = b.RatMul(advance, s.speed)
+		// Points closer than this along the leg use the local proof.
+		minLeg := proofarith.SubRat(new(big.Rat), s.limit, advance)
+		if proofarith.CmpRat(minLeg, length) >= 0 {
+			return true
+		}
+		if minLeg.Sign() < 0 {
+			minLeg.SetInt64(0)
+		}
+		turn := coil.Mid(span)
+		width := proofarith.SubRat(new(big.Rat), span.Hi, span.Lo)
+		if farther, decided := filter.farther(s.memo, turn, minLeg, width); decided {
+			return farther
+		}
+		mid := s.rec.At(turn, s.memo)
+		offset := b.IvVec3Sub(mid.Center, endpoint.Center)
+		proj := b.IvVec3Dot(offset, direction)
+		clamp := func(v *big.Rat) *big.Rat {
+			if proofarith.CmpRat(v, minLeg) < 0 {
+				return minLeg
+			}
+			if proofarith.CmpRat(v, length) > 0 {
+				return length
+			}
+			return v
+		}
+		closest := b.IvVec3Mul(direction, b.Interval(clamp(proj.Lo), clamp(proj.Hi)))
+		return fartherThan(b.IvVec3NormSq(b.IvVec3Sub(offset, closest)), span, s.speed, s.diameter)
+	}); err != nil {
+		return fmt.Errorf("helix and tangent extension: %w", err)
+	}
+	return nil
 }
 
 func fartherThan(squared b.RatInterval, span b.RatInterval, speed, diameter *big.Rat) bool {
