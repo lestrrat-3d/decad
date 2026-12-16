@@ -100,7 +100,7 @@ func Triangulate(ctx context.Context, outer []Point, holes [][]Point) (points []
 		if excess {
 			var again [][3]int
 			var stop error
-			again, form, stop = retryForm(ctx, points, ring, outer, holes, work, maxRetryRing, maxRetryWork)
+			again, form, stop = retry(ctx, points, ring, outer, holes, work, maxRetryRing, maxRetryWork)
 			if stop != nil {
 				return points, nil, stop
 			}

@@ -22,17 +22,6 @@ const (
 // trusts their float difference: underflow costs far less than the margin.
 const turnFloor = 0x1p-900
 
-// retry cuts the joined ring of a refused face a second time with exact signs.
-// It does so only where outer and holes are exactly well formed, the ring has
-// at most maxRing places, and within the lesser of twice the first cutting's
-// units and maxWork. Nil triangles with a nil error keep the refusal; the only
-// error is the context's.
-func retry(ctx context.Context, points []Point, ring []int, outer []Point, holes [][]Point,
-	first uint64, maxRing int, maxWork uint64) ([][3]int, error) {
-	tris, _, err := retryForm(ctx, points, ring, outer, holes, first, maxRing, maxWork)
-	return tris, err
-}
-
 // ringForm says what is known of whether a face's rings are exactly well formed.
 type ringForm int
 
@@ -42,8 +31,12 @@ const (
 	formBroken
 )
 
-// retryForm is retry, and says what it found of the rings.
-func retryForm(ctx context.Context, points []Point, ring []int, outer []Point, holes [][]Point,
+// retry cuts the joined ring of a refused face a second time with exact signs.
+// It does so only where outer and holes are exactly well formed, the ring has
+// at most maxRing places, and within the lesser of twice the first cutting's
+// units and maxWork. Nil triangles with a nil error keep the refusal; the only
+// error is the context's. The second result says what it found of the rings.
+func retry(ctx context.Context, points []Point, ring []int, outer []Point, holes [][]Point,
 	first uint64, maxRing int, maxWork uint64) ([][3]int, ringForm, error) {
 	if len(ring) > maxRing {
 		return nil, formUnknown, nil
