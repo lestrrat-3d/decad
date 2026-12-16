@@ -1,6 +1,7 @@
 package export
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"sort"
@@ -10,6 +11,10 @@ import (
 
 // infillSegment is one extruding line of a layer's infill, from a to b.
 type infillSegment struct{ a, b r3.Vec }
+
+// scanSide is a side of a loop that scan lines can cross: its ends in the scan's coordinates, from a to b as the loop
+// runs, and the smaller and larger of their positions across the lines.
+type scanSide struct{ ax, ay, bx, by, low, high float64 }
 
 // rectilinearInfill returns the lines that fill the region the loops of a layer's outline enclose
 // (agent-docs/format-io-design.md G7): parallel to the X axis when alongX, else to the Y axis, a line every spacing
@@ -26,12 +31,38 @@ func rectilinearInfill(loops [][]r3.Vec, alongX bool, spacing, inset float64) []
 		return p.Y, p.X
 	}
 	lo, hi := math.Inf(1), math.Inf(-1)
+	points := 0
 	for _, loop := range loops {
+		points += len(loop)
 		for _, p := range loop {
 			_, across := scan(p)
 			lo, hi = math.Min(lo, across), math.Max(hi, across)
 		}
 	}
+	// The sides a line can cross, in the loops' order. A side that runs along the lines, or has a NaN end, is left
+	// out: no c lies at or above one of its ends and below the other.
+	sides := make([]scanSide, 0, points)
+	for _, loop := range loops {
+		for i := range loop {
+			ax, ay := scan(loop[i])
+			bx, by := scan(loop[(i+1)%len(loop)])
+			switch {
+			case ay < by:
+				sides = append(sides, scanSide{ax: ax, ay: ay, bx: bx, by: by, low: ay, high: by})
+			case by < ay:
+				sides = append(sides, scanSide{ax: ax, ay: ay, bx: bx, by: by, low: by, high: ay})
+			}
+		}
+	}
+	// The lines reach the sides in the order of byLow. active holds, in the order of sides, those that the line being
+	// read crosses, so that its crossings are collected in the loops' order.
+	byLow := make([]int, len(sides))
+	for i := range byLow {
+		byLow[i] = i
+	}
+	slices.SortFunc(byLow, func(i, j int) int { return cmp.Compare(sides[i].low, sides[j].low) })
+	active := make([]int, 0, len(sides))
+	next := 0 // the first side of byLow no line has reached
 	var out []infillSegment
 	var crossings []float64 // of the line being read, reused for the next
 	flip := false
@@ -40,16 +71,21 @@ func rectilinearInfill(loops [][]r3.Vec, alongX bool, spacing, inset float64) []
 		if !(c < hi) {
 			break
 		}
-		crossings = crossings[:0]
-		for _, loop := range loops {
-			for i := range loop {
-				ax, ay := scan(loop[i])
-				bx, by := scan(loop[(i+1)%len(loop)])
-				// A half-open interval counts a vertex on the line once on the side it continues to.
-				if (ay <= c && c < by) || (by <= c && c < ay) {
-					crossings = append(crossings, ax+(c-ay)/(by-ay)*(bx-ax))
-				}
+		// A line crosses a side when low <= c < high: the half-open interval counts a vertex on the line once, on the
+		// side it continues to. c never falls from one line to the next, so a side once passed is done with.
+		active = slices.DeleteFunc(active, func(i int) bool { return sides[i].high <= c })
+		for ; next < len(byLow) && sides[byLow[next]].low <= c; next++ {
+			i := byLow[next]
+			if sides[i].high <= c {
+				continue // it lies between two lines
 			}
+			at, _ := slices.BinarySearch(active, i)
+			active = slices.Insert(active, at, i)
+		}
+		crossings = crossings[:0]
+		for _, i := range active {
+			side := &sides[i]
+			crossings = append(crossings, side.ax+(c-side.ay)/(side.by-side.ay)*(side.bx-side.ax))
 		}
 		if len(crossings)%2 != 0 {
 			continue // an open or self-crossing outline has no material to read here
