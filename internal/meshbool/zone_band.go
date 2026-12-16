@@ -1177,9 +1177,11 @@ func exactTrisApart(a, b [3][3]*big.Rat, m float64) bool {
 // is proven only when every one of the axes has its gap's upper bound at most zero, or that bound's square at most
 // need's lower bound: then no axis separates, a zero axis included, and the exact loop would find none.
 //
-// Saturation ends the read unproven at once: a corner, axis component, projection, gap, need or square with a nonfinite
-// end leaves every axis, later ones included, to the exact loop. A nonfinite m is declined the same way, and
-// exactTrisApart then panics on the nil rational it makes of m.
+// m² is checked once, before any axis. need, m²·|axis|², and the gap squares are read, and checked, only on an axis
+// whose upper gap is positive: any other axis separates nothing whatever m is. Saturation ends the read unproven at
+// once: a corner, m², axis component, projection, gap, need or gap square with a nonfinite end leaves every axis, later
+// ones included, to the exact loop. A nonfinite m is declined the same way, and exactTrisApart then panics on the nil
+// rational it makes of m.
 func ivTrisApart(a, b [3][3]*big.Rat, m float64) (bool, bool) {
 	if proofbound.IsNonFinite(m) {
 		return false, false
@@ -1200,6 +1202,9 @@ func ivTrisApart(a, b [3][3]*big.Rat, m float64) (bool, bool) {
 		return FivSub(FivVec{d.X.Mul(ee), d.Y.Mul(ee), d.Z.Mul(ee)}, FivVec{e.X.Mul(de), e.Y.Mul(de), e.Z.Mul(de)})
 	}
 	mm := FivPoint(m).Mul(FivPoint(m))
+	if !ivFinite(mm) {
+		return false, false
+	}
 	decided, saturated := true, false
 	// stops reports whether the read ends at ax: ax is proven to separate, or it saturated. It clears decided when
 	// neither answer is proven for ax.

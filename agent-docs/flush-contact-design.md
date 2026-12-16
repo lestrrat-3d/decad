@@ -432,9 +432,10 @@ float intervals. Each interval axis is built by the same operations from interva
 it holds the exact axis, `g` and `m²·|n|²`. The pair is apart when one gap's lower bound proves the test. It is not apart
 when every axis has its gap's upper bound at most zero, or that bound's square at most the lower bound of `m²·|n|²`: no
 axis then passes the test, a zero axis included. Every other pair is decided by the same axes in exact rationals.
-The first corner, axis component, projection, gap, `m²·|n|²` or gap square with a nonfinite end stops the interval
-read and sends the whole pair to the exact axes, whatever a later axis would show. A nonfinite `m` is declined the same
-way; the exact read then panics on the nil rational it makes of `m`.
+`m²` is checked once, before any axis. `m²·|n|²` and the gap squares are read, and checked, only on an axis whose upper
+gap is positive. The first corner, `m²`, axis component, projection, gap, `m²·|n|²` or gap square with a nonfinite end
+stops the interval read and sends the whole pair to the exact axes, whatever a later axis would show. A nonfinite `m`
+is declined the same way; the exact read then panics on the nil rational it makes of `m`.
 
 **The band charge.** A charged band facet takes `δ = d_f + e_f + D + L + λ + drift` at every corner and in its facet
 bound. `d_f` is its largest distance from its cone: the largest corner distance plus the sagitta `c·w²/(8 ρ_min)`.
