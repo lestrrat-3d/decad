@@ -280,7 +280,8 @@ product in `Products` order, wrapped with its name. When only the sum fails, it 
 - The second joining of a refused face (STEP import I6) takes the same ring limit and at most 2^27 units; the first
   cutting's work is no measure for it, since a join can fail before any. The context is checked at its start, in the
   check of the rings, before each hole's join and, while more work remains, after every 4096 units of its cutting.
-  One hole's join and the comparison of its ring with the refused one are not checked inside.
+  One hole's join and the comparison of its ring with the refused one are not checked inside. A refused face with
+  holes can therefore take longer before its error than its first joins and cutting take.
 - The second cutting of a refused face (STEP import I6) takes a joined ring of at most 2^12 places, and at most the
   lesser of twice the first cutting's work and 2^27 units, a unit being an ear tip looked at or a ring place read for
   it. Its check of the rings has no work limit of its own; only the ring limit bounds it. A longer ring keeps its
