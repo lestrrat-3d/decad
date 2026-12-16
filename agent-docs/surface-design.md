@@ -1508,8 +1508,12 @@ keep its volume, while the integral grows. So the payload keeps the volume
 `V0 ± b0` and the centroid `c0 ± r0` of the build at rest. With the placement
 `x ↦ L·x + t`, the volume bound is at least `|V − |det L|·V0| + |det L|·b0` and
 the centroid bound at least `|c − (L·c0 + t)| + (1 + e)·r0`, with `e` the
-stretch, each computed in rationals and rounded up. No published value changes. A
-basis that is exactly orthonormal, such as a translation's, adds nothing.
+stretch. The first is computed in rationals and rounded up once. Of the second,
+the distance is computed in rationals and its root rounded up, while the radius
+and the sum are float operations rounded outward. No published value changes.
+A translation and an exact turn add nothing. A mirror is compared even where its
+basis is exact, since nothing else ties the flux of a mirrored solid, whose
+planes are given right-handed frames again, to the image.
 
 **The clearance kernel's own carrier model (`agent-docs/clearance-design.md` §2)
 admits a stitched body only when the recorded triangle set exists — every

@@ -555,3 +555,5 @@
 15	0.00	TestStitchPlacedJoinedCorners
 15	0.00	TestStitchPlacedTubeMass
 15	0.00	TestStitchPlacedWithoutStretch
+15	0.00	TestStitchPlacedTubeAgain
+15	0.00	TestStitchPlacedTubeMirrored
