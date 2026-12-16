@@ -90,7 +90,7 @@ func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
 	// A prism's section is proven once, and each face is read against it.
 	var walk *stitchrecord.SectionWalk
 	if pp, ok := bodyNode(b).ReadPayload().(prismPayload); ok {
-		proven, err := stitchrecord.ProveSectionWalk(ctx, &pp)
+		proven, _, err := stitchrecord.ProveSectionWalk(ctx, &pp)
 		if err != nil {
 			return nil, err
 		}

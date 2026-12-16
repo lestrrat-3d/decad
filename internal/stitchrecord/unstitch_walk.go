@@ -75,20 +75,21 @@ func nativeSection(pp *prismrecord.Payload) bool {
 }
 
 // ProveSectionWalk proves pp's section, reading each segment a fixed number of
-// times. It returns nil, and no error, for a record that proves none.
-func ProveSectionWalk(ctx context.Context, pp *prismrecord.Payload) (*SectionWalk, error) {
+// times. It reports false, with a nil walk and no error, for a record that
+// proves none.
+func ProveSectionWalk(ctx context.Context, pp *prismrecord.Payload) (*SectionWalk, bool, error) {
 	return proveSectionWalk(ctx, pp, maxWalkUses)
 }
 
-func proveSectionWalk(ctx context.Context, pp *prismrecord.Payload, limit int) (*SectionWalk, error) {
+func proveSectionWalk(ctx context.Context, pp *prismrecord.Payload, limit int) (*SectionWalk, bool, error) {
 	if !nativeSection(pp) {
-		return nil, nil
+		return nil, false, nil
 	}
 	// A loop holds three segments at least, so more loops than this are over
 	// the limit before any of them is read.
 	count := len(pp.Profile.Holes) + 1
 	if count > limit/3 {
-		return nil, nil
+		return nil, false, nil
 	}
 	loop := func(i int) sectionrecord.LoopRecord {
 		if i == 0 {
@@ -100,16 +101,16 @@ func proveSectionWalk(ctx context.Context, pp *prismrecord.Payload, limit int) (
 	total := 0
 	for i := range count {
 		if err := walk.poll.use(ctx); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		n := len(loop(i).Segments)
 		if n < 3 || n > limit-total {
-			return nil, nil
+			return nil, false, nil
 		}
 		total += n
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	walk.loops = make([]provenLoop, count)
 	for i := range count {
@@ -119,11 +120,14 @@ func proveSectionWalk(ctx context.Context, pp *prismrecord.Payload, limit int) (
 		}
 		proven, ok, err := walk.proveLoop(ctx, loop(i), role)
 		if err != nil || !ok {
-			return nil, err
+			return nil, false, err
 		}
 		walk.loops[i] = proven
 	}
-	return walk, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	return walk, true, nil
 }
 
 // proveLoop proves one recorded loop: whole line segments that close exactly,
