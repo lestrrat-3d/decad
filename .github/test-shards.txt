@@ -557,3 +557,4 @@
 15	0.00	TestStitchPlacedWithoutStretch
 15	0.00	TestStitchPlacedTubeAgain
 15	0.00	TestStitchPlacedTubeMirrored
+15	0.00	TestLoftChamferMarksWallsAndBands
