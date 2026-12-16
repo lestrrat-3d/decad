@@ -95,6 +95,14 @@ func BuildUnstitchFace(ctx context.Context, env topo.Env, srcFace *topo.Face, sr
 		return nil, err
 	}
 
+	// The copy's edges are registered in the source's order above; only then
+	// does a loop proven to run against the normal run back.
+	against, err := surfaceplace.FaceOutward(ctx, srcFace)
+	if err != nil {
+		return nil, err
+	}
+	surfaceplace.RunBack(nf, against)
+
 	body.Payload = UnstitchPayload{Xform: xform, Delta: delta, Face: srcFace, Bounds: srcBounds}
 	return body, nil
 }

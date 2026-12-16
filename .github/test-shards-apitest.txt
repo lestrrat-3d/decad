@@ -3502,3 +3502,4 @@
 15	0.01	TestVertexPlacedPrismBoundEnclosesDisplacement
 15	0.06	TestWallReflexSweep
 15	0.01	TestWithChordToleranceRefusesBadTolerances
+15	0.00	TestUnstitchRunsFlatLoopsWithTheNormal

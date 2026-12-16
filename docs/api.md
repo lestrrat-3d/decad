@@ -493,7 +493,7 @@ A sheet encloses no material, so `Body.Volume` and `Body.Centroid` return `decad
 | `decad.PatchProfile` | Builds a one-face sheet from a profile. |
 | `decad.PatchEdges(b, sel)` | Fills closed chains of free edges. |
 | `decad.Stitch(bodies...)` | Welds matching free edges across bodies. Stitching a closed sheet yields a solid. The bodies are copied when the command is built. |
-| `decad.Unstitch(b)` | Splits a body into one single-face sheet per face. |
+| `decad.Unstitch(b)` | Splits a body into one single-face sheet per face. A straight-edged flat face of an extruded solid comes out with its loops running outer counter-clockwise and holes clockwise about its normal. |
 | `decad.Trim(b, tool, side)` | Cuts a sheet where it meets a tool and keeps `decad.KeepInside` or `decad.KeepOutside`. |
 | `decad.Extend(b, edges, tool)` | Lengthens a sheet's chosen edges until they meet a tool. |
 

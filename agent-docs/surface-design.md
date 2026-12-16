@@ -1506,6 +1506,19 @@ answer.
 `b.Faces()` order, retiring `b`. Each result carries that face's own surface,
 loops and readings; every edge of every result is free.
 
+**A straight-edged planar face of a prism runs its loops with its outward
+normal in the result.** An outer loop runs counter-clockwise seen from outside
+and a hole clockwise. A prism's source loop may run the other way, so
+`surfaceplace.FaceOutward` takes the loop's vector area exactly over its held
+vertices, asks its sign about the face's normal, and the copy runs a loop
+proven wrong back from the same first use. The order of such a copy's edges
+and vertices, and of its mesh and STEP bytes, can differ from the source
+face's. It answers only for a face of a prism build
+(`topo.Face.PrismConstruction`) whose edges are all `Line3`. Every other face,
+a face holding more than 2^20 uses, and a loop whose area does not exceed what
+its vertex bounds can move it by keep the source's direction. A replay under a
+placement decides from the same source face.
+
 It admits an analytic body, solid or sheet — the asymmetry with `Stitch`, which
 takes sheets only (R17), is deliberate: `Unstitch` is how a caller gets sheets
 to work with in the first place. A `Faceted` body — a mesh

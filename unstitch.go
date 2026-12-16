@@ -24,6 +24,10 @@ import (
 // reusing b's own topology, so the retired b stays
 // readable and unmodified for any caller still holding it.
 //
+// A straight-edged planar face of an extruded prism comes out with its outer
+// loop counter-clockwise seen from outside and its holes clockwise, whichever
+// way b's loop ran. Every other face keeps b's direction.
+//
 // It admits an analytic body, solid or sheet — the asymmetry with [Stitch],
 // which takes sheets only (Table R row R17), is deliberate: Unstitch is how
 // a caller gets sheets to work with in the first place. A Faceted body — a
