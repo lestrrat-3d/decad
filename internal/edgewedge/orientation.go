@@ -19,26 +19,16 @@ import (
 // inside an outer loop and outside a hole. A loop whose area the proven
 // bounds do not separate from zero, an edge f holds other than once, and a
 // loop holding a curve other than a line, circle or arc give no walk.
-func materialWalk(f *topo.Face, e *topo.Edge) (float64, bool) {
-	var loop *topo.Loop
-	forward := false
-	uses := 0
-	for _, l := range f.Loops {
-		for _, ce := range l.CoEdges {
-			if ce.Edge == e {
-				loop, forward = l, ce.Forward
-				uses++
-			}
-		}
-	}
-	if uses != 1 {
+func materialWalk(r *Reader, f *topo.Face, e *topo.Edge) (float64, bool) {
+	use := r.use(f, e)
+	if use.uses != 1 {
 		return 0, false
 	}
 	normal, err := topobuild.NormalAt(f, e.Start.Position)
 	if err != nil {
 		return 0, false
 	}
-	area, bound, ok := loopArea(loop)
+	area, bound, ok := r.area(use.loop)
 	if !ok {
 		return 0, false
 	}
@@ -51,10 +41,10 @@ func materialWalk(f *topo.Face, e *topo.Edge) (float64, bool) {
 		return 0, false
 	}
 	walk := 1.0
-	if (signed > 0) != loop.Outer {
+	if (signed > 0) != use.loop.Outer {
 		walk = -1
 	}
-	if !forward {
+	if !use.forward {
 		walk = -walk
 	}
 	return walk, true

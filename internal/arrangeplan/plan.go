@@ -10,6 +10,8 @@ import (
 // Item is the footprint of one body: its extent along X and along Y.
 type Item struct {
 	Width, Depth float64
+	// Under is how far the body may reach below the Z it lands on. Only PackLayers reads it.
+	Under float64
 }
 
 // Bed is the rectangle the items go on, in millimetres, and the clear gap kept
@@ -131,6 +133,15 @@ func PackLayers(items []Item, heights []float64, bed Bed, maxHeight float64, tur
 			return Layout{}, false
 		}
 		positions, turned, _ := pack(layer)
+		// A body lands on its layer's base by its box's minimum and may reach
+		// Under below it, so a layer above another rises by the most any of its own do.
+		if layout.Layers > 0 {
+			under := 0.0
+			for _, i := range layer {
+				under = max(under, items[i].Under)
+			}
+			base += under
+		}
 		tallest := 0.0
 		for k, i := range layer {
 			layout.Positions[i], layout.Turned[i], layout.ZBase[i] = positions[k], turned[k], base

@@ -74,7 +74,10 @@ type station struct {
 // edge without exactly two distinct faces, a face whose normal NormalAt
 // refuses (a Faceted or free-form face), and a loop holding a curve this
 // package cannot integrate are Undecided.
-func Of(e *topo.Edge) Wedge {
+func Of(e *topo.Edge) Wedge { return wedgeOf(nil, e) }
+
+// wedgeOf is Of, with each planar face and loop read through r.
+func wedgeOf(r *Reader, e *topo.Edge) Wedge {
 	if len(e.Faces) != 2 || e.Faces[0] == e.Faces[1] || e.Start == nil || e.End == nil {
 		return Undecided
 	}
@@ -99,7 +102,7 @@ func Of(e *topo.Edge) Wedge {
 			continue
 		}
 		other := e.Faces[1-i]
-		walk, ok := materialWalk(f, e)
+		walk, ok := materialWalk(r, f, e)
 		if !ok {
 			return Undecided
 		}

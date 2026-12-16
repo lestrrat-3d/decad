@@ -51,6 +51,59 @@ func JunctionCorner(prev, next CurveSegment, p, q *freeform.RatPoint) (freeform.
 	return lineCorner(prev, next, p, q)
 }
 
+// LineJunction is the one point the walls of two adjacent line fragments run
+// to, as chargeLoopJunctions closes their junction: their common denoted end,
+// or the crossing lineCorner takes. Where the junction closes with the straight
+// chord instead, it answers next's start if both supports are one line, so the
+// chord stays on it, and reports false otherwise. It reports false too for a
+// segment without two distinct finite recorded ends.
+func LineJunction(prev, next LineSeg) (freeform.RatPoint, bool) {
+	_, p := lineExactEnds(prev)
+	q, _ := lineExactEnds(next)
+	if p == nil || q == nil || prev.Start == prev.End || next.Start == next.End {
+		return freeform.RatPoint{}, false
+	}
+	if sameExactPoint(*p, *q) {
+		return *p, true
+	}
+	if corner, ok := lineCorner(prev, next, p, q); ok {
+		return corner, true
+	}
+	if oneSupport(prev, next, *q) {
+		return *q, true
+	}
+	return freeform.RatPoint{}, false
+}
+
+// OneLine reports whether both recorded ends of b lie on the line through a's
+// two recorded ends, exactly. It reports false where a states no line or a
+// coordinate is not finite.
+func OneLine(a, b LineSeg) bool {
+	u, v := proofarith.FloatRat(b.Start.U), proofarith.FloatRat(b.Start.V)
+	return u != nil && v != nil && a.Start != a.End && oneSupport(a, b, freeform.RatPoint{U: u, V: v})
+}
+
+// sameExactPoint reports whether p and q are one point.
+func sameExactPoint(p, q freeform.RatPoint) bool {
+	return p.U.Cmp(q.U) == 0 && p.V.Cmp(q.V) == 0
+}
+
+// oneSupport reports whether the supports of a and b are parallel and q, a
+// point of b's, lies on a's.
+func oneSupport(a, b LineSeg, q freeform.RatPoint) bool {
+	rats := make([]*big.Rat, 8)
+	for i, x := range []float64{a.Start.U, a.Start.V, a.End.U, a.End.V, b.Start.U, b.Start.V, b.End.U, b.End.V} {
+		if rats[i] = proofarith.FloatRat(x); rats[i] == nil {
+			return false
+		}
+	}
+	du, dv := new(big.Rat).Sub(rats[2], rats[0]), new(big.Rat).Sub(rats[3], rats[1])
+	eu, ev := new(big.Rat).Sub(rats[6], rats[4]), new(big.Rat).Sub(rats[7], rats[5])
+	wu, wv := new(big.Rat).Sub(q.U, rats[0]), new(big.Rat).Sub(q.V, rats[1])
+	return new(big.Rat).Mul(du, ev).Cmp(new(big.Rat).Mul(dv, eu)) == 0 &&
+		new(big.Rat).Mul(wu, dv).Cmp(new(big.Rat).Mul(wv, du)) == 0
+}
+
 // copyRatPoint detaches a converted chain's control point from the chain,
 // which the moments pass later shifts in place.
 func copyRatPoint(p freeform.RatPoint) *freeform.RatPoint {
@@ -128,7 +181,7 @@ func sameDenotedJunction(prev, next CurveSegment, prevEnds, nextEnds segmentEnds
 		return true
 	}
 	if p, q := prevEnds.exactEnd, nextEnds.exactStart; p != nil && q != nil {
-		return p.U.Cmp(q.U) == 0 && p.V.Cmp(q.V) == 0
+		return sameExactPoint(*p, *q)
 	}
 	return boundarywalk.SameCircleSeam(prev, next)
 }

@@ -71,7 +71,7 @@ func (s *Set) infer(faces map[string]*bodyFaces, c config) []InferredJoint {
 			if !ok {
 				continue
 			}
-			if !partBox(a).Grow(c.maxFit).Meets(partBox(b)) { // M1
+			if !candidatePair(a, b, c.maxFit) { // M1
 				continue
 			}
 			var pair []InferredJoint

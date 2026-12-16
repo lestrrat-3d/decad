@@ -91,17 +91,25 @@ func nearestVertices(verts []r3.Vec, box jointcheck.Box) []r3.Vec {
 }
 
 // interval is the measurement of the gap interval [lo, hi]: its midpoint and
-// half width.
-func interval(lo, hi float64) *decad.Measurement {
-	return &decad.Measurement{Value: units.Millimeters((lo + hi) / 2), Exactness: decad.Approximate,
-		Bound: units.Millimeters((hi - lo) / 2)}
+// half width. It is nil where computing an end or the midpoint overflows a float,
+// for exact boxes too.
+func interval(lo, hi float64, outward bool) *decad.Measurement {
+	mid, half := (lo+hi)/2, (hi-lo)/2
+	if outward {
+		half = jointcheck.HalfWidth(lo, mid, hi)
+	}
+	if math.IsInf(mid, 0) || math.IsInf(half, 0) {
+		return nil
+	}
+	return &decad.Measurement{Value: units.Millimeters(mid), Exactness: decad.Approximate,
+		Bound: units.Millimeters(half)}
 }
 
 // checkContact is J4.
 func checkContact(ctx context.Context, r *JointResult, a, b *bodyFaces, ba, bb *decad.Body, c config) error {
 	low := boxGapLow(a, b)
-	high := jointcheck.GapHigh(partBox(a), partBox(b))
-	r.Gap = interval(low, high)
+	high := gapHigh(a, b)
+	r.Gap = interval(low, high, bounded(a, b))
 	switch {
 	case low > c.contactTol:
 		r.settlef(Contradicted, CauseApart, "the parts' boxes are at least %.3g mm apart, more than the %.3g mm contact tolerance",
@@ -121,7 +129,7 @@ func checkContact(ctx context.Context, r *JointResult, a, b *bodyFaces, ba, bb *
 	}
 	if w.ok && w.upper <= c.contactTol {
 		pt := w.point
-		r.Witness, r.Gap = &pt, interval(low, math.Max(low, w.upper))
+		r.Witness, r.Gap = &pt, interval(low, math.Max(low, w.upper), bounded(a, b))
 		r.Status, r.Cause, r.Reason = Confirmed, CauseNone, ""
 		return nil
 	}
@@ -134,8 +142,8 @@ func checkContact(ctx context.Context, r *JointResult, a, b *bodyFaces, ba, bb *
 func checkKeepout(ctx context.Context, r *JointResult, a, b *bodyFaces, ba, bb *decad.Body) error {
 	minGap := r.Joint.MinGap.Base()
 	low := boxGapLow(a, b)
-	high := jointcheck.GapHigh(partBox(a), partBox(b))
-	r.Gap = interval(low, high)
+	high := gapHigh(a, b)
+	r.Gap = interval(low, high, bounded(a, b))
 	if low >= minGap {
 		r.Status, r.Cause, r.Reason = Confirmed, CauseNone, ""
 		return nil
@@ -147,7 +155,7 @@ func checkKeepout(ctx context.Context, r *JointResult, a, b *bodyFaces, ba, bb *
 		}
 		if w.ok && w.upper < minGap {
 			pt := w.point
-			r.Witness, r.Gap = &pt, interval(low, math.Max(low, w.upper))
+			r.Witness, r.Gap = &pt, interval(low, math.Max(low, w.upper), bounded(a, b))
 			r.settlef(Contradicted, CauseTooClose, "the parts are within %.3g mm of each other, closer than the %.3g mm minimum", w.upper, minGap)
 			return nil
 		}

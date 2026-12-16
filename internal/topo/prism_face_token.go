@@ -181,3 +181,6 @@ func samePrismTransform(a, b r3.Transform) bool {
 func samePrismCentroid(a, b measurement.VecMeasurement) bool {
 	return a == b && samePrismVec(a.Value, b.Value) && math.Float64bits(a.Bound.Base()) == math.Float64bits(b.Bound.Base())
 }
+
+// Place returns the kind of face the token was stamped on and, for a wall, its record loop and segment.
+func (t PrismFaceToken) Place() (PrismFaceKind, int, int) { return t.kind, t.loop, t.segment }

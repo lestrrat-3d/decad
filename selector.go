@@ -280,13 +280,14 @@ type FacePredicate struct {
 }
 
 // Convex matches edges Edge.IsConvex reports convex — the walked-boundary
-// convention, not the 3D material angle across the edge. Read Edge.IsConvex
-// before selecting on it: a hole's rim edges are CONCAVE, so this predicate
+// convention, not the 3D material angle across the edge, but for the edges a
+// Stitch read anew. Read Edge.IsConvex before selecting on it: a hole's rim edges are CONCAVE, so this predicate
 // never picks them.
 func Convex() EdgePredicate { return EdgePredicate{kind: selectorquery.ConvexKind} }
 
 // Concave matches edges Edge.IsConvex reports concave — the walked-boundary
-// convention, not the 3D material angle across the edge. This is the predicate
+// convention, not the 3D material angle across the edge, but for the edges a
+// Stitch read anew. This is the predicate
 // that picks a hole's rim edges, and the rim of a concave round bitten out of
 // the outer boundary.
 func Concave() EdgePredicate { return EdgePredicate{kind: selectorquery.ConcaveKind} }
