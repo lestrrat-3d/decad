@@ -68,6 +68,8 @@ type splitter struct {
 	patches []flatPatch
 	// patchOf is the patch of every edge of a line flat.
 	patchOf map[edge]int
+	// repeats counts the triangles with area that classify left out of real.
+	repeats int
 }
 
 // splitFlat drops the triangles that carry no surface, as dropUseless does but
@@ -76,17 +78,32 @@ type splitter struct {
 // triangles with area, cut, and fills in the drop and split counts of st.
 func splitFlat(ctx context.Context, verts []r3.Vec, tris [][3]int, st *Stats) ([][3]int, error) {
 	s := &splitter{ctx: ctx, patchOf: map[edge]int{}}
+	exact, line, err := s.prepare(verts, tris, st)
+	if err != nil {
+		return nil, err
+	}
+	return s.split(exact, line, st)
+}
+
+// prepare converts the vertices and classifies the triangles.
+func (s *splitter) prepare(verts []r3.Vec, tris [][3]int, st *Stats) ([]proofarith.DyV3, [][3]int, error) {
 	exact := make([]proofarith.DyV3, len(verts))
 	for i, v := range verts {
 		if err := s.step(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		exact[i] = proofarith.DyVec(v)
 	}
 	line, err := s.classify(exact, tris, st)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	return exact, line, nil
+}
+
+// split cuts the triangles beside the patches of the line flats and returns the
+// triangles with area.
+func (s *splitter) split(exact []proofarith.DyV3, line [][3]int, st *Stats) ([][3]int, error) {
 	if len(line) == 0 {
 		return s.real, nil
 	}
@@ -137,6 +154,7 @@ func (s *splitter) classify(exact []proofarith.DyV3, tris [][3]int, st *Stats) (
 		key := sorted3(t)
 		if seen[key] {
 			st.DroppedTriangles++
+			s.repeats++
 			continue
 		}
 		seen[key] = true

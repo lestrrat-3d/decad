@@ -689,9 +689,10 @@ area and enclosed volume.
 
 `decad.ReadSTEP`, `decad.ReadSTEPAssembly` and `decad.ReadIGES` cut each planar face on their own. A face with a
 corner on a straight side can give a triangle of no area there, which leaves the mesh open. Where the triangles read do
-not close and some have no area, the readers split the triangle beside each such one at its middle corner and drop the
-flat one, as `decad.WithMeshSplitFlat` does. They use the result only if it closes, is not inverted and has as many
-triangles; otherwise the mesh is as read.
+not close and some have no area, the readers split the triangles beside such a one at its middle corner and drop the
+flat one, as `decad.WithMeshSplitFlat` does. They use the result only if no triangle with area is dropped, the number
+of triangles is the same, it closes and its signed volume is positive; otherwise the mesh is as read. A closed mesh is
+not proven to be a solid: `decad.SolidFromMesh` decides that.
 
 `decad.ReadThreeMF` reads the package's model part. A component or build item of it may name an object of another model
 part by a 3MF production extension path, as slicer project files do; that part is read when the build first follows such

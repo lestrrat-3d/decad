@@ -217,8 +217,8 @@ func ReadThreeMF(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*M
 // only surfaces and curves with no B-rep, are [ErrUnsupported]. A file that is not well-formed IGES, or whose
 // entities do not make the B-rep they name (a loop that does not close, a shell whose faces are not
 // two-sided), is [ErrMalformed], and input past a limit is [ErrMeshTooLarge]. The mesh is the file's own
-// faces: where its triangles do not close and some have no area, the triangle beside each such one is split
-// as [ReadSTEP] splits it, and nothing else is repaired, so [SolidFromMesh] decides whether it is a solid.
+// faces: where its triangles do not close and some have no area, the triangles beside such a one are split
+// as [ReadSTEP] splits them, and nothing else is repaired, so [SolidFromMesh] decides whether it is a solid.
 //
 // ctx and r MUST NOT be nil, each otherwise ErrDegenerate. A canceled context returns its error.
 func ReadIGES(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*MeshBody, error) {
@@ -282,9 +282,11 @@ func ReadIGES(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 // [ErrMalformedMesh], and input past a limit is [ErrMeshTooLarge].
 //
 // Where the triangles read do not close and some of them have no area, the
-// triangle beside each such one is split at its middle corner and the flat one
-// is dropped, as [WithMeshSplitFlat] does. The result is used only if it closes,
-// is not inverted and has as many triangles; otherwise the mesh is as read.
+// triangles beside such a one are split at its middle corner and the flat one
+// is dropped, as [WithMeshSplitFlat] does. The result is used only if no
+// triangle with area is dropped, the number of triangles is the same, it closes
+// and its signed volume is positive; otherwise the mesh is as read. Closed is a
+// statement about edges, so [SolidFromMesh] still decides whether it is a solid.
 //
 // ctx and r MUST NOT be nil, each otherwise ErrDegenerate. A canceled context
 // returns its error.

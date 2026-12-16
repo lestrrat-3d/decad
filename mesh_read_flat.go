@@ -9,13 +9,15 @@ import (
 
 // newReadMeshBody builds the mesh body of a STEP or IGES reading
 // (agent-docs/format-io-design.md, STEP import I21). It is in root because it
-// builds with NewMeshBody, which an internal package cannot call.
+// builds with NewMeshBody, which an internal package cannot call, and reads the
+// mesh body's exact signed volume.
 //
 // A body that reads open and holds a triangle of no area has the split beside
-// flat triangles run on it. That mesh is used only if it has as many triangles
-// as the reading, NewMeshBody takes it, and it is closed and not inverted; in
-// every other case the body of the reading is returned. The only errors it adds
-// to NewMeshBody's are the context's.
+// flat triangles run on it. That mesh is used only if no triangle with area was
+// dropped, it has as many triangles as the reading, NewMeshBody takes it, and it
+// is closed with a positive signed volume; in every other case the body of the
+// reading is returned. The only errors it adds to NewMeshBody's are the
+// context's.
 func newReadMeshBody(ctx context.Context, vertices []r3.Vec, triangles [][3]int) (*MeshBody, error) {
 	body, err := NewMeshBody(ctx, vertices, triangles)
 	if err != nil {
@@ -24,14 +26,14 @@ func newReadMeshBody(ctx context.Context, vertices []r3.Vec, triangles [][3]int)
 	if report := body.Report(); report.Closed || report.DegenerateTriangles == 0 {
 		return body, nil
 	}
-	split, err := meshrepair.SplitFlatOnly(ctx, vertices, triangles)
+	split, kept, err := meshrepair.SplitFlatOnly(ctx, vertices, triangles)
 	if err != nil {
 		return nil, err
 	}
-	// Every flat dropped is replaced by one split. Another count means repeats
-	// were dropped or a flat had no triangle to split, and it would change what
-	// an assembly's triangle limit has been charged.
-	if len(split) != len(triangles) {
+	// One flat can cut two triangles, so the count does not say that nothing was
+	// lost; kept does. The count holds an assembly's triangle limit, which was
+	// charged with the reading's.
+	if !kept || len(split) != len(triangles) {
 		return body, nil
 	}
 	other, err := NewMeshBody(ctx, vertices, split)
@@ -41,7 +43,8 @@ func newReadMeshBody(ctx context.Context, vertices []r3.Vec, triangles [][3]int)
 	case err != nil:
 		return body, nil //nolint:nilerr // a split mesh that NewMeshBody refuses leaves the reading as it is
 	}
-	if report := other.Report(); !report.Closed || report.Inverted {
+	// A volume of zero is a sheet lying on itself.
+	if !other.report.Closed || other.signed.Sign() <= 0 {
 		return body, nil
 	}
 	return other, nil
