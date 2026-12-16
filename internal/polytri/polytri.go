@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/lestrrat-3d/decad/internal/ctxpoll"
 	"github.com/lestrrat-3d/decad/internal/proof"
 )
 
@@ -39,12 +40,26 @@ type Point [2]float64
 // An answer whose triangles cover over 1e-6 more than the outline's area less
 // the holes' is refused. Before that, rings that are exactly well formed are cut
 // once more with exact signs, within limits on size and work, and that answer is
-// given when it covers no more than the limit allows. The second cutting and the
-// second joining poll ctx and return its error unchanged; nothing else here looks
-// at ctx. This is not a complete test for a boundary that crosses or touches
-// itself: it finds only one that leaves a clockwise last triangle above that
-// limit. A contour that goes round twice, among others, is still accepted.
+// given when it covers no more than the limit allows. The joining and both
+// cuttings look at ctx and return its error unchanged; the sorting of the holes
+// is not interrupted. A face of very many holes can take impractically long, and
+// then ends only when the caller cancels ctx. This is not a complete test for a
+// boundary that crosses or touches itself: it finds only one that leaves a
+// clockwise last triangle above that limit. A contour that goes round twice,
+// among others, is still accepted.
 func Triangulate(ctx context.Context, outer []Point, holes [][]Point) (points []Point, tris [][3]int, err error) {
+	return TriangulateCounted(ctx, ctxpoll.New(ctx, ctxpoll.Stride), outer, holes)
+}
+
+// TriangulateCounted is Triangulate counting its work in poll, so that a caller
+// cutting many faces counts them all toward the same looks at ctx. poll MUST
+// count down to looks at ctx. A unit is one point of a ring taken in, one place
+// of a join (the ring so far and the hole it takes in), or one unit of the first
+// cutting (an ear tip looked at, or a place read for it). A look comes at the
+// first batch that completes a stride: one ring, one join, or one blocker scan
+// with the tips passed before it. The lengths of all the rings are checked before any is counted.
+func TriangulateCounted(ctx context.Context, poll *ctxpoll.Counter, outer []Point,
+	holes [][]Point) (points []Point, tris [][3]int, err error) {
 	for _, ring := range append([][]Point{outer}, holes...) {
 		if len(ring) < 3 {
 			return nil, nil, fmt.Errorf("%w: a ring of %d points", ErrDegenerate, len(ring))
@@ -54,6 +69,9 @@ func Triangulate(ctx context.Context, outer []Point, holes [][]Point) (points []
 	ring := make([]int, len(outer))
 	for i := range ring {
 		ring[i] = i
+	}
+	if err := poll.Add(len(outer)); err != nil {
+		return nil, nil, err
 	}
 	if signedArea(points, ring) <= 0 {
 		return nil, nil, fmt.Errorf("%w: the outer boundary has no counter-clockwise area", ErrDegenerate)
@@ -67,6 +85,9 @@ func Triangulate(ctx context.Context, outer []Point, holes [][]Point) (points []
 		indices := make([]int, len(h))
 		for i := range indices {
 			indices[i] = first + i
+		}
+		if err := poll.Add(len(h)); err != nil {
+			return nil, nil, err
 		}
 		if signedArea(points, indices) >= 0 {
 			return nil, nil, fmt.Errorf("%w: a hole is not clockwise", ErrDegenerate)
@@ -84,6 +105,10 @@ func Triangulate(ctx context.Context, outer []Point, holes [][]Point) (points []
 	})
 	outline := ring
 	for _, h := range pending {
+		// The join reads and copies the ring and the hole it takes in.
+		if err := poll.Add(len(ring) + len(h.indices)); err != nil {
+			return nil, nil, err
+		}
 		if ring, err = bridge(points, ring, h.indices, h.right, false); err != nil {
 			ring = nil
 			break
@@ -96,7 +121,11 @@ func Triangulate(ctx context.Context, outer []Point, holes [][]Point) (points []
 	} else {
 		var work uint64
 		var excess bool
-		tris, work, excess, err = clip(points, ring)
+		var stopped error
+		tris, work, excess, stopped, err = clip(points, ring, poll)
+		if stopped != nil {
+			return nil, nil, stopped
+		}
 		if excess {
 			var again [][3]int
 			var stop error
@@ -332,10 +361,18 @@ func inTriangle(a, b, c, p Point) bool {
 // clip cuts ears off the ring until a triangle is left. A ring point is an ear
 // tip when it turns left and no other point of the ring lies inside its triangle.
 // work counts its units, as the second cutting counts them. excess marks the
-// refusal of an answer that covers too much.
-func clip(points []Point, ring []int) (tris [][3]int, work uint64, excess bool, err error) {
+// refusal of an answer that covers too much. The units are added to poll too:
+// after each blocker scan, those of the scan and of the right-turning tips passed
+// since the one before. A pass over the ring that cuts an ear ends in a scan, and
+// one that cuts none refuses the ring at once, so at most one ring of cross
+// products lies between two Adds. Those passed before such a refusal are not
+// added, and it can come without a look. stopped is poll's error, which ends the
+// cutting.
+func clip(points []Point, ring []int,
+	poll *ctxpoll.Counter) (tris [][3]int, work uint64, excess bool, stopped, err error) {
 	joined := ring
 	ring = append([]int(nil), ring...)
+	var counted uint64 // units of work added to poll
 	for len(ring) > 3 {
 		found := false
 		for i := range ring {
@@ -357,6 +394,10 @@ func clip(points []Point, ring []int) (tris [][3]int, work uint64, excess bool, 
 				}
 			}
 			work += uint64(read) + 1
+			if stop := poll.Add(int(work - counted)); stop != nil {
+				return nil, work, false, stop, nil
+			}
+			counted = work
 			if blocked {
 				continue
 			}
@@ -367,17 +408,17 @@ func clip(points []Point, ring []int) (tris [][3]int, work uint64, excess bool, 
 		}
 		if !found {
 			// A ring that is all collinear points, or crosses itself, has no ear.
-			return nil, work, false, fmt.Errorf("%w: the boundary has no ear to cut", ErrDegenerate)
+			return nil, work, false, nil, fmt.Errorf("%w: the boundary has no ear to cut", ErrDegenerate)
 		}
 	}
 	a, b, c := ring[0], ring[1], ring[2]
 	if cross(points[a], points[b], points[c]) > 0 {
 		tris = append(tris, [3]int{a, b, c})
 	} else if overcovers(points, joined, [3]int{a, b, c}) {
-		return nil, work, true, fmt.Errorf("%w: the last three points run clockwise, so the triangles cover more than the boundary",
+		return nil, work, true, nil, fmt.Errorf("%w: the last three points run clockwise, so the triangles cover more than the boundary",
 			ErrDegenerate)
 	}
-	return tris, work, false, nil
+	return tris, work, false, nil, nil
 }
 
 // overcovers reports whether the triangles cut before last cover over 1e-6

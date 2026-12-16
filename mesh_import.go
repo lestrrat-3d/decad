@@ -238,9 +238,12 @@ func ReadIGES(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*Mesh
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	model, err := igesread.Parse(data)
-	if err != nil {
+	model, err := igesread.Parse(ctx, data)
+	switch {
+	case errors.Is(err, igesread.ErrMalformed):
 		return nil, fmt.Errorf("%w: %s", ErrMalformedMesh, err)
+	case err != nil:
+		return nil, err
 	}
 	mesh, err := igesbrep.Read(ctx, model, l.Triangles)
 	switch {
