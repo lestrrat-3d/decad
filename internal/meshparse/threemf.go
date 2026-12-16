@@ -93,12 +93,14 @@ func ThreeMF(ctx context.Context, r io.Reader, l Limits) (Mesh, error) {
 	var triangles [][3]int
 	// left is how many more vertices the walk may place (design row T11).
 	left := vertexLimit(l.Triangles, objects)
+	// placed counts the vertices welded over the read, for the context polls.
+	placed := 0
 	for _, item := range items {
 		if err := ctx.Err(); err != nil {
 			return Mesh{}, err
 		}
 		err := emit(ctx, objects, model, known, item.object, item.part, item.transform, scale, 0, w, &triangles,
-			&left, l)
+			&left, &placed, l)
 		if err != nil {
 			return Mesh{}, err
 		}
@@ -126,10 +128,11 @@ func vertexLimit(triangles int, objects map[string]*threeMFObject) int {
 // emit adds the triangles of the object id, moved by the transform to its
 // parent's frame. parent maps the object's frame to the item's. path is the
 // production path of the reference to the object, and model the part that
-// objects was read from. left is how many more vertices may be placed.
+// objects was read from. left is how many more vertices may be placed, and
+// placed how many have been: ctx.Err is called after every pollEvery of them.
 func emit(ctx context.Context, objects map[string]*threeMFObject, model modelPart, known *emptyWalks,
 	id, path string, parent r3.Transform,
-	scale float64, depth int, w *welder, triangles *[][3]int, left *int, l Limits) error {
+	scale float64, depth int, w *welder, triangles *[][3]int, left, placed *int, l Limits) error {
 	if depth > maxComponentDepth {
 		return fmt.Errorf("3MF: %w: components nest deeper than %d", ErrMalformed, maxComponentDepth)
 	}
@@ -170,6 +173,12 @@ func emit(ctx context.Context, objects map[string]*threeMFObject, model modelPar
 		for i, v := range obj.vertices {
 			p := parent.Apply(v)
 			index[i] = w.add(r3.Vec{X: p.X * scale, Y: p.Y * scale, Z: p.Z * scale})
+			*placed++
+			if *placed%pollEvery == 0 {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+			}
 		}
 		for _, t := range obj.triangles {
 			tri := [3]int{index[t[0]], index[t[1]], index[t[2]]}
@@ -187,7 +196,7 @@ func emit(ctx context.Context, objects map[string]*threeMFObject, model modelPar
 		if err != nil {
 			return fmt.Errorf("3MF: %w: a component transform is not finite", ErrMalformed)
 		}
-		err = emit(ctx, objects, model, known, c.object, c.part, next, scale, depth+1, w, triangles, left, l)
+		err = emit(ctx, objects, model, known, c.object, c.part, next, scale, depth+1, w, triangles, left, placed, l)
 		if err != nil {
 			return err
 		}

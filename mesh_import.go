@@ -175,7 +175,8 @@ func ReadOBJ(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*MeshB
 // and each placement places all its vertices, used by a triangle or not. A build
 // that places more than three times the triangle limit plus the vertices the
 // file declares is [ErrMeshTooLarge]. This bounds the work of a small file that
-// repeats a long vertex list; it is not a promise of a safe peak memory.
+// repeats a long vertex list; it is not a promise of a safe peak memory. The
+// context is checked after every 4096 vertices placed, over the whole build.
 //
 // ctx and r MUST NOT be nil, each otherwise ErrDegenerate. A package that is
 // not a well-formed 3MF model is [ErrMalformedMesh] and input past a limit,
