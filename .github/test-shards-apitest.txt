@@ -3552,3 +3552,4 @@
 15	0.00	TestLoftPieceHoleDistanceReachesTheCircle
 15	0.00	TestLoftPieceDistanceAfterAToleranceWeld
 15	0.00	TestLoftPieceOfAChamferIsUndecidedApart
+15	0.00	TestLoftPieceOfAChamferBoxIsNotStatedAsBounded

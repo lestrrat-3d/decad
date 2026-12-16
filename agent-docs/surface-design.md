@@ -871,7 +871,10 @@ writes such a sheet as facets.
 held polygon, and its faces carry `topo.ChordAllowUnproven`. A sheet holding
 one refuses every reading of its true faces with `ErrUnsupported`: `Bounds`,
 `Tessellate`, `DistanceToPoint` and `ClosestPoint`, and with them every export
-and body file. `Verify` separates no pair of it on boxes. The chamfered solid
+and body file. `Verify` separates no pair of it on boxes, and its body report
+states the held box with an unbounded `Bound`: `Suspect` with
+`DiagMeasurementBeyondTolerance` on the box, or
+`DiagToleranceReferenceUnavailable` where the sheet has no diameter. The chamfered solid
 itself is unchanged: it charges the curve to its body readings. Faces of a
 twisted `Sweep` carry nothing, and box and distance readings of its pieces read
 the held geometry.
