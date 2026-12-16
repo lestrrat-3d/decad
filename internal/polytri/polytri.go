@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 
 	"github.com/lestrrat-3d/decad/internal/proof"
@@ -23,14 +24,23 @@ type Point [2]float64
 // Triangulate cuts the polygon whose outer boundary is outer, counter-clockwise,
 // and whose holes are clockwise rings, into triangles. It returns the triangles
 // as index triples into the points: those of outer first, then each hole's in
-// order, the same order Points returns. Every triangle is counter-clockwise. The
-// rings do not repeat their first point.
+// order, the same order Points returns. Every triangle is counter-clockwise by the
+// float turn, which can round a nearly flat one the wrong way. The rings do not
+// repeat their first point.
+//
+// Each hole is joined at the last place in the ring of the outline point its ray
+// finds, or at a place of a point that blocks the way there. Where the face is
+// refused so,
+// each hole is joined instead at a place whose inside angle holds it, and every
+// triangle of that answer is counter-clockwise exactly. A face refused both ways
+// keeps the error of the first.
 //
 // An answer whose triangles cover over 1e-6 more than the outline's area less
 // the holes' is refused. Before that, rings that are exactly well formed are cut
 // once more with exact signs, within limits on size and work, and that answer is
-// given when it covers no more than the limit allows. The second cutting polls
-// ctx and returns its error unchanged; nothing else here looks at ctx. This is
+// given when it covers no more than the limit allows. The second cutting and the
+// second joining poll ctx and return its error unchanged; nothing else here looks
+// at ctx. This is
 // not a complete test for a boundary that crosses or touches itself: it finds
 // only one that leaves a clockwise last triangle above that limit. A contour that
 // goes round twice, among others, is still accepted.
@@ -50,10 +60,6 @@ func Triangulate(ctx context.Context, outer []Point, holes [][]Point) (points []
 	}
 	// Bridge the holes in, the one with the rightmost point first, so each
 	// bridge sees the outline built so far.
-	type hole struct {
-		indices []int
-		right   int
-	}
 	var pending []hole
 	for _, h := range holes {
 		first := len(points)
@@ -76,22 +82,107 @@ func Triangulate(ctx context.Context, outer []Point, holes [][]Point) (points []
 	sort.SliceStable(pending, func(a, b int) bool {
 		return points[pending[a].indices[pending[a].right]][0] > points[pending[b].indices[pending[b].right]][0]
 	})
+	outline := ring
 	for _, h := range pending {
-		if ring, err = bridge(points, ring, h.indices, h.right); err != nil {
-			return nil, nil, err
+		if ring, err = bridge(points, ring, h.indices, h.right, false); err != nil {
+			ring = nil
+			break
 		}
 	}
-	tris, work, excess, err := clip(points, ring)
-	if excess {
-		again, stop := retry(ctx, points, ring, outer, holes, work, maxRetryRing, maxRetryWork)
+	refused := points // a refused join gives no points, a refused cutting gives them
+	if err != nil {
+		refused = nil
+	} else {
+		var work uint64
+		var excess bool
+		tris, work, excess, err = clip(points, ring, nil)
+		if excess {
+			again, stop := retry(ctx, points, ring, outer, holes, work, maxRetryRing, maxRetryWork)
+			if stop != nil {
+				return points, nil, stop
+			}
+			if again != nil {
+				return points, again, nil
+			}
+		}
+		if err == nil {
+			return points, tris, nil
+		}
+	}
+	again, stop := cutFacing(ctx, points, outline, ring, pending, outer, holes)
+	if stop != nil {
+		return points, nil, stop
+	}
+	if again != nil {
+		return points, again, nil
+	}
+	return refused, nil, err
+}
+
+// hole is one hole's places among the points, and which of them lies farthest right.
+type hole struct {
+	indices []int
+	right   int
+}
+
+// cutFacing cuts a face that is refused with its holes joined in the ring refused
+// (nil where a hole could not be joined at all), joining each at a place that
+// faces it. Every triangle it gives is counter-clockwise exactly: a first cutting
+// with a triangle that is not, or that leaves one out, is cut again by retry. Nil
+// triangles with a nil error keep the refusal; the only error is the context's.
+func cutFacing(ctx context.Context, points []Point, outline, refused []int, pending []hole,
+	outer []Point, holes [][]Point) ([][3]int, error) {
+	for _, p := range points {
+		if math.IsNaN(p[0]) || math.IsNaN(p[1]) || math.IsInf(p[0], 0) || math.IsInf(p[1], 0) {
+			return nil, nil
+		}
+	}
+	ring := outline
+	for _, h := range pending {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		var err error
+		if ring, err = bridge(points, ring, h.indices, h.right, true); err != nil {
+			return nil, nil
+		}
+	}
+	if slices.Equal(ring, refused) {
+		return nil, nil
+	}
+	tris, work, excess, err := clip(points, ring, ctx.Err)
+	if err != nil && !excess {
+		if errors.Is(err, ErrDegenerate) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if err == nil && len(tris) == len(ring)-2 {
+		ok, stop := everyTurn(points, tris, &meter{poll: ctx.Err, limit: uint64(len(tris))})
 		if stop != nil {
-			return points, nil, stop
+			return nil, stop
 		}
-		if again != nil {
-			return points, again, nil
+		if ok {
+			return tris, nil
 		}
 	}
-	return points, tris, err
+	return retry(ctx, points, ring, outer, holes, work, maxRetryRing, maxRetryWork)
+}
+
+// everyTurn reports whether every triangle is counter-clockwise exactly, one unit
+// of m for each. The only error is m.poll's.
+func everyTurn(points []Point, tris [][3]int, m *meter) (bool, error) {
+	for _, t := range tris {
+		n, err := m.grant()
+		if n == 0 {
+			return false, err
+		}
+		m.used++
+		if turn(points[t[0]], points[t[1]], points[t[2]]) <= 0 {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func signedArea(points []Point, ring []int) float64 {
@@ -110,9 +201,10 @@ func cross(o, a, b Point) float64 {
 // bridge splices the hole into the outline at a visible outline point: the hole
 // is entered at its rightmost point and walked once round, and the bridge runs
 // both ways between the two points. An outline point that an earlier hole was
-// joined at stands in the ring at more than one place, so the join is made at a
-// place whose inside angle holds the hole point (facesPoint).
-func bridge(points []Point, ring, hole []int, right int) ([]int, error) {
+// joined at stands in the ring at more than one place: with facing the join is
+// made at a place whose inside angle holds the hole point (facesPoint), else at
+// the last place of the point, or at the place of a point that blocks the way.
+func bridge(points []Point, ring, hole []int, right int, facing bool) ([]int, error) {
 	hp := points[hole[right]]
 	// Cast a ray to the right from the hole point and take the nearest crossing
 	// outline edge, then the outline point of that edge that lies farther right.
@@ -136,6 +228,53 @@ func bridge(points []Point, ring, hole []int, right int) ([]int, error) {
 	if points[b][0] > points[a][0] {
 		candidate = b
 	}
+	cx := Point{bestX, hp[1]}
+	var bestPos int
+	if facing {
+		bestPos = facingPlace(points, ring, candidate, hp, cx)
+	} else {
+		bestPos = lastPlace(points, ring, candidate, hp, cx)
+	}
+	out := make([]int, 0, len(ring)+len(hole)+2)
+	out = append(out, ring[:bestPos+1]...)
+	for k := range hole {
+		out = append(out, hole[(right+k)%len(hole)])
+	}
+	out = append(out, hole[right], ring[bestPos])
+	out = append(out, ring[bestPos+1:]...)
+	return out, nil
+}
+
+// lastPlace takes the candidate's last place, or the place of the outline point
+// that blocks the way to it at the smallest angle with the ray.
+func lastPlace(points []Point, ring []int, candidate int, hp, cx Point) int {
+	// Any outline point inside the triangle (hole point, crossing, candidate)
+	// would block the bridge: take the one that makes the smallest angle.
+	bestPos := -1
+	for i, idx := range ring {
+		if idx == candidate {
+			bestPos = i
+		}
+	}
+	bestTan := math.Inf(1)
+	for i, idx := range ring {
+		p := points[idx]
+		if p[0] < hp[0] || idx == candidate {
+			continue
+		}
+		if inTriangle(hp, cx, points[candidate], p) {
+			tan := math.Abs(p[1]-hp[1]) / (p[0] - hp[0] + 1e-300)
+			if tan < bestTan {
+				bestTan, bestPos = tan, i
+			}
+		}
+	}
+	return bestPos
+}
+
+// facingPlace takes a place that faces the hole point: the candidate's, or that
+// of the outline point that blocks the way to it.
+func facingPlace(points []Point, ring []int, candidate int, hp, cx Point) int {
 	// Any outline point inside the triangle (hole point, crossing, candidate)
 	// would block the bridge: take the one that makes the smallest angle with
 	// the ray, the nearest of those that make the same. The candidate takes part
@@ -143,7 +282,6 @@ func bridge(points []Point, ring, hole []int, right int) ([]int, error) {
 	// the ray, the triangle is flat, and a point beyond the candidate is in it
 	// but blocks nothing. Angles whose slope overflows to infinity are not told
 	// apart, so none of them displaces another.
-	cx := Point{bestX, hp[1]}
 	rank := func(p Point) (tan, run float64) {
 		run = p[0] - hp[0]
 		return math.Abs(p[1]-hp[1]) / (run + 1e-300), run
@@ -174,14 +312,7 @@ func bridge(points []Point, ring, hole []int, right int) ([]int, error) {
 			bestTan, bestRun, bestPos = tan, run, i
 		}
 	}
-	out := make([]int, 0, len(ring)+len(hole)+2)
-	out = append(out, ring[:bestPos+1]...)
-	for k := range hole {
-		out = append(out, hole[(right+k)%len(hole)])
-	}
-	out = append(out, hole[right], ring[bestPos])
-	out = append(out, ring[bestPos+1:]...)
-	return out, nil
+	return bestPos
 }
 
 // facesPoint reports whether p lies strictly inside the ring's angle at
@@ -217,12 +348,21 @@ func inTriangle(a, b, c, p Point) bool {
 // clip cuts ears off the ring until a triangle is left. A ring point is an ear
 // tip when it turns left and no other point of the ring lies inside its triangle.
 // work counts its units, as the second cutting counts them. excess marks the
-// refusal of an answer that covers too much.
-func clip(points []Point, ring []int) (tris [][3]int, work uint64, excess bool, err error) {
+// refusal of an answer that covers too much. A poll that is not nil is called
+// before the first ear and then after every retryPoll units, and its error ends
+// the cutting.
+func clip(points []Point, ring []int, poll func() error) (tris [][3]int, work uint64, excess bool, err error) {
 	joined := ring
 	ring = append([]int(nil), ring...)
+	next := uint64(0)
 	for len(ring) > 3 {
 		found := false
+		if poll != nil && work >= next {
+			if err := poll(); err != nil {
+				return nil, work, false, err
+			}
+			next = work + retryPoll
+		}
 		for i := range ring {
 			prev, cur, next := ring[(i+len(ring)-1)%len(ring)], ring[i], ring[(i+1)%len(ring)]
 			a, b, c := points[prev], points[cur], points[next]
