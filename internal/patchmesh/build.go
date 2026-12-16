@@ -115,9 +115,7 @@ func Planar(ctx context.Context, b *topo.Body, pp patchchain.BodyPayload, verify
 	}
 	for f, bound := range bounds {
 		// A face that chords a curve may lie that much farther from its triangles.
-		if f.ChordAllow > 0 {
-			bound = proofbound.AbsSumUpper(bound, float64(f.ChordAllow))
-		}
+		bound = topo.ChordedFaceBound(bound, f.ChordAllow)
 		topobuild.SetFaceBound(mesh, f, bound)
 	}
 	if verify < VerifyAll {

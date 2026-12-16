@@ -434,7 +434,7 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 	pl.Delta = a.Delta
 	// A marked face may lie as far from its true piece as the mesh of this Loft says, and a piece taken from it keeps
 	// that (agent-docs/surface-design.md §6.2).
-	allow := topo.ChordAllowUpper(pl.Proof.FacetDeparture)
+	allow := topo.ChordAllowFor(pl.Proof.FacetDeparture)
 	for _, faces := range [][]*topo.Face{walls, {capStart, capEnd}} {
 		for _, face := range faces {
 			if face.DenotationMayDiffer {

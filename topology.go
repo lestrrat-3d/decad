@@ -695,7 +695,13 @@ func (b *Body) IsSolid() bool { return b.n.Solid }
 
 // Bounds returns the body's axis-aligned bounding box, as tight as the
 // evaluator can prove, reporting its own exactness (core §6).
-func (b *Body) Bounds() (Box, error) { return bodyNode(b).Bounds, nil }
+func (b *Body) Bounds() (Box, error) {
+	n := bodyNode(b)
+	if topo.UnprovenSheet(n) {
+		return Box{}, fmt.Errorf(`%w: a face of this sheet chords a curve with no proven allowance`, ErrUnsupported)
+	}
+	return n.Bounds, nil
+}
 
 // Volume returns the enclosed volume. A body that is not a solid encloses
 // none: ErrNotSolid, never zero (core §4/§6).

@@ -828,33 +828,48 @@ curved `Loft` records on each such face the departure its wall mesh is proved to
 infinite and every reader refuses). Every point of the held face is within it of
 the true face and the reverse, and vertex bounds come on top.
 
-For a wall triangle that is `loftmesh.MeshProof.FacetDeparture` itself. For a
-cap it follows from the same number. Each held cap loop, outer or hole, takes
-its stations from the matched cells of the true loop, so after projection onto
-the exact cap plane each true rim point is within the matched departure `d` of
-its held chord point. Move every held loop to its true loop along straight
-segments. A point farther than `d` from every such segment keeps its winding
-number, so it lies in the true cap exactly when it lies in the projected held
-polygon; a point on the swept strip is within `d` of both rims. So each region
-is within `d` of the other. The held cap triangles fill the held polygon, and
-they sit within the station displacement of the plane, which
-`FacetDeparture` adds to `d`. A tolerance weld moves held vertices by at most
-what their bounds then carry, and the same argument from the old held loops to
-the new ones covers a cap triangulated again.
+For a wall triangle that is `loftmesh.MeshProof.FacetDeparture`, stepped one
+float32 up for the stretch of the frames and placement
+(`topo.ChordAllowFor`). For a cap it follows from the same number. The cap is
+triangulated in section coordinates on the station points, loop by loop, outer
+and holes. That fill, lifted exactly, is an ideal cap in the cap plane, and each
+held triangle is the same triangle with its vertices moved by the frame and
+placement rounding `r`; so each of the two is within `r` of the other, point for
+point in barycentric coordinates. Each loop of the ideal cap takes its stations
+from the matched cells of the true loop: a true rim point is within the chord
+sagitta plus the station rounding of its chord point. Move every ideal loop to
+its true loop along straight segments. A point farther than that from every
+segment keeps its winding number, so it lies in both regions or in neither; a
+point on the swept strip is within that distance of both rims. So the ideal and
+true caps are within sagitta plus station rounding of each other, and held and
+true within that plus `r`. `FacetDeparture` is the sagitta plus the station
+rounding and `r` together, so it covers the sum.
+
+A tolerance weld moves held vertices, by at most the bound `d` each then
+carries, and the stitch mesher triangulates the face again in the face's own
+plane. That fill is valid for the projected vertices, which lie within `2d` of
+the moved ones and `3d` of the ideal loop. The winding argument puts the two
+projected regions within `3d`, so held and true are within `5d` plus the
+allowance. Every planar mesh route states `allowance + 6d` for such a face
+(`topo.ChordedFaceBound`).
 
 `Unstitch`, `Stitch` and `PatchEdges` copy the allowance, one float step up
-under a placement. A piece's box keeps its vertex ends and adds it to `Bound`;
-a stitched or patched box holding such a face keeps its ends too and publishes
-its widest operand bound, so no allowance rounds away against a large
-coordinate. Every planar mesh route adds it to the face's bound. A
+under a placement. A piece's box keeps its vertex ends and adds it to `Bound`:
+its extrema lie on rims or rulings within the allowance of the held vertices. A
+stitched or patched box holding such a face keeps its ends too and publishes its
+widest operand bound, so no allowance rounds away against a large coordinate. A
 sheet-to-solid check of such a sheet claims nothing from the held faces: only
 boxes already apart settle it, with the gap widened by the allowance. STEP
 writes such a sheet as facets.
 
-A cap `Chamfer` of a curved `Loft` offsets the held polygon, and no allowance
-is proven for that: its faces carry `topo.ChordAllowUnproven`. Faces of a
-twisted `Sweep` carry nothing. Box and distance readings of pieces of either
-read the held geometry. An all-planar `Stitch` meshes through
+**A cap `Chamfer` of a curved `Loft` has no proven allowance.** It offsets the
+held polygon, and its faces carry `topo.ChordAllowUnproven`. A sheet holding
+one refuses every reading of its true faces with `ErrUnsupported`: `Bounds`,
+`Tessellate`, `DistanceToPoint` and `ClosestPoint`, and with them every export
+and body file. `Verify` separates no pair of it on boxes. The chamfered solid
+itself is unchanged: it charges the curve to its body readings. Faces of a
+twisted `Sweep` carry nothing, and box and distance readings of its pieces read
+the held geometry. An all-planar `Stitch` meshes through
 `stitchtess.Restate`, whose area allowance under full verification is the larger
 of the vertex allowance and the distance from the triangles' certified area to
 `Body.Area`'s interval, so it covers a cap's curve where the triangles chord it.

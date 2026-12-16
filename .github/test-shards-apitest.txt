@@ -3548,6 +3548,7 @@
 15	0.00	TestLoftPieceReadingsOfAStraightSideStayExact
 15	0.00	TestLoftPieceGapToASolidCoversTheCurve
 15	0.00	TestLoftPieceSolidWhoseBoxMeetsIsUndecided
-15	0.00	TestLoftPieceOfAChamferLeavesTheGapUnmeasured
+15	0.00	TestLoftPieceOfAChamferRefusesItsFaces
 15	0.00	TestLoftPieceHoleDistanceReachesTheCircle
 15	0.00	TestLoftPieceDistanceAfterAToleranceWeld
+15	0.00	TestLoftPieceOfAChamferIsUndecidedApart

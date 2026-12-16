@@ -61,7 +61,9 @@ func verifyPairJobs(ctx context.Context, bodies []*BodyReport, cfg verifyConfig,
 			if skip.has(a, b) {
 				continue
 			}
-			boxProven := measurement.BoxesDisjoint(bodies[i].Bounds.Box, bodies[j].Bounds.Box)
+			// The box of a sheet with an unproven face does not cover its true faces, so it separates nothing.
+			boxProven := !topo.UnprovenSheet(a) && !topo.UnprovenSheet(b) &&
+				measurement.BoxesDisjoint(bodies[i].Bounds.Box, bodies[j].Bounds.Box)
 			if boxProven {
 				sheetPair := a.Kind == topo.BodySheet && b.Kind == topo.BodySheet
 				if sheetPair || !cfg.Clearances {
