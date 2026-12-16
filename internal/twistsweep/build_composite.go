@@ -371,6 +371,7 @@ func evalComposite(ctx context.Context, env topo.Env,
 	for _, face := range topobuild.Faces(body) {
 		if face.Origins[0].Role != provenance.RoleCapStart && face.Origins[0].Role != provenance.RoleCapEnd {
 			face.Surface = surfacegeom.Faceted{Bound: units.Millimeters(delta)}
+			face.DenotationMayDiffer = true
 		}
 		face.AreaBound = proofbound.AbsSumUpper(face.AreaBound, face.Area, area, areaBound)
 		face.AxialDelta, face.HasAxialDelta = delta, true

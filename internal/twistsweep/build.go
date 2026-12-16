@@ -332,6 +332,7 @@ func Eval(ctx context.Context, env topo.Env, profile profileRecord,
 	for _, face := range topobuild.Faces(heldBody) {
 		if face.Origins[0].Role != provenance.RoleCapStart && face.Origins[0].Role != provenance.RoleCapEnd {
 			face.Surface = surfacegeom.Faceted{Bound: units.Millimeters(delta)}
+			face.DenotationMayDiffer = true
 		}
 		// Each triangular parameter patch is a subset of a wall whose area
 		// is at most the body's total area upper bound. The wide face bound
