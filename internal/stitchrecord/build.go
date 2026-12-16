@@ -516,6 +516,9 @@ func walkedBothWays(tris [][3]int) bool {
 // rather than invent the dimensionless term a sound composition would need
 // (unstitch.go's copyFaceUnder doc comment). A revolve face's denoted
 // surface (topo.Face.Denoted) carries over as its exact image under xform.
+//
+// The loops of a mirrored sheet's faces are run back (topo.RunsAgainst), so a face of
+// another operand that DeriveOrientation fits to them points the mirrored way too.
 func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3.Transform, charge massmoment.MapCharge, verts []r3.Vec, delta float64, srcFaces []*topo.Face) ([]*topo.Face, map[*topo.Vertex]int, map[*topo.Edge]struct{}, bool, error) {
 	if xform != r3.Identity() {
 		for _, f := range srcFaces {
@@ -609,6 +612,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 		return eb, nil
 	}
 
+	mirrored := xform.IsReflection()
 	newFaces := make([]*topo.Face, len(srcFaces))
 	marked := false
 	for i, f := range srcFaces {
@@ -641,6 +645,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 			Origins:             append([]provenance.Ref(nil), f.Origins...),
 			Upstream:            slices.Clone(f.Upstream),
 		})
+		against := topo.RunsAgainst(f.Body)
 		for _, l := range f.Loops {
 			coedges := make([]topo.CoEdge, len(l.CoEdges))
 			for j, ce := range l.CoEdges {
@@ -659,10 +664,15 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 				if oldStartClass != eb.startClass {
 					forward = !forward
 				}
-				coedges[j] = topo.CoEdge{Edge: eb.edge, Forward: forward}
+				at, forward := surfaceplace.MirrorUse(j, len(coedges), forward, eb.edge.Curve, mirrored)
+				if against {
+					at, forward = surfaceplace.BackUse(at, len(coedges), forward)
+				}
+				coedges[at] = topo.CoEdge{Edge: eb.edge, Forward: forward}
 			}
 			nf.Loops = append(nf.Loops, topobuild.NewLoop(alloc, topo.Loop{Outer: l.Outer, CoEdges: coedges}))
 		}
+		surfaceplace.MirrorSide(nf, xform)
 		newFaces[i] = nf
 	}
 	return newFaces, classOf, welded, marked, nil

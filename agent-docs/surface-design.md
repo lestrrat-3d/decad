@@ -639,13 +639,23 @@ adjacent face in some sense, and the patch traverses it in the opposite
 sense. That is a combinatorial choice with one answer, and it needs no
 geometry beyond deciding which of the two possible plane frames makes the
 resulting loop read as its own outer (counter-clockwise) boundary
-(`patchchain.OrientedNormal`, `internal/patchchain/orientation.go`) — never by trying a candidate
-frame and correcting its sign from a computed area, which would silently
-accept either sign and could never surface a dropped reversal. Where a
+(`patchchain.OrientedNormal`, `internal/patchchain/orientation.go`). The whole
+walk decides that: a straight rim's Newell sum states the side itself, and a rim
+with a circular edge takes that edge's axis on the side of the area vector of
+all its edges (`walkArea`). An axis alone does not state the side, because an
+arc that cuts into the rim turns the other way than the rim does. The walk is
+never turned round to fit, so a dropped reversal gives the opposite normal and
+stays visible. Where a
 chain's own adjacent faces do not agree among themselves on that sense — an
 assembly `Stitch`'s own orientation derivation refuses as non-orientable
 before it is ever assembled (R7), and so a shape no builder in this package
 can hand `PatchEdges` — that disagreement is `ErrDegenerate` (R18).
+
+The faces of a sheet whose own placement reflects can run against their normals
+(§6.7), all of them or none. `PatchEdges` runs the loops of their
+copies back (`runSheetBack`, `internal/patchchain/body.go`) and reads each chain
+edge from the walk run back, so the new face points outward. A replay under a
+placement does the same from the same source faces.
 
 **The new face's area is bounded against the rim it denotes.** The moments
 engine integrates the chain re-expressed into the fitted frame by float
@@ -1782,8 +1792,12 @@ the loops it turned, and a replay under a placement runs them back without a
 proof, polling the same way. A turned copy lists its edges and vertices in
 another order, and its mesh and STEP bytes can differ from the source face's.
 
-Every other face keeps its source's walk: every face of a body with a curved
-face or edge, of a sheet, and of a body the proof does not carry. Where such a
+**Every face of a mirrored sheet that runs against its normal (§6.7) runs its
+loops with it in the results**, flat or round (`MirroredWalls`, same file). The
+builder fixes the answer, so the section needs no proof.
+
+Every other face keeps its source's walk: every face of a solid with a curved
+face or edge, of any other sheet, and of a body the proof does not carry. Where such a
 source holds two faces that use a shared edge in the same sense, `Stitch` of its
 `Unstitch` pieces refuses with R48.
 
@@ -1932,6 +1946,60 @@ the weld plan finds no eligible weld, `Stitch` succeeds and returns a sheet with
 moved pieces of a curved `Loft`, of a moved rejoin and of a moved `Loft` do so.
 
 Neither Boolean gate takes the stitched mesh of a marked face as a proof of exact volume.
+
+### 6.7 Mirrored copies
+
+`Unstitch`, `PatchEdges` and `Stitch` copy their source faces under their own
+placement. A reflecting placement applies one rule to each copy
+(`surfaceplace.MirrorSide` for the face, `surfaceplace.MirrorUse` for each use
+as the copy takes it over), reading nothing about the source face but its
+geometry:
+
+- The copy states the mirrored outward normal. A mirrored plane frame's U × V is
+  the negation of that normal, so a plane takes the opposite `Reversed`, its
+  denoted cap direction with it. A round surface keeps both.
+- Every loop keeps the way it runs about that normal. It is run back from the
+  same first use, except that a full circle keeps its direction and its axis,
+  which already traverse the image the other way. An arc takes the negated axis.
+
+A new patch face is fitted and given its origin from its source's walk, so a
+mirrored replay picks the edge and the point the source's build picks. Its
+finished walk is then placed by the same rule (`mirrorChain`,
+`internal/patchchain/body.go`), which asks the context at every 256th use.
+The copy is the mirror image of what the same build gives in place, faults
+included: a face whose loops run against its normal there still does, and a new
+patch face fitted to such a rim points inward.
+
+**A sheet whose own placement reflects** is built anew from its record and not
+copied. Its builder walks each face along the recorded curve, round or up with
+the sweep, back and down, and states the normal that the curve's direction
+crossed with the sweep's gives. A reflection changes the side of that product, so
+the builder negates it and keeps the walk: every loop then runs against its
+normal. The record says so itself (`topo.SheetWalker`, read through
+`topo.RunsAgainst`), without reading geometry, and `Unstitch` (§6.5),
+`PatchEdges` (§5.2) and `Stitch` run the loops of their copies back.
+
+| Sheet | Its record answers for a reflected placement |
+|---|---|
+| surface `Extrude`, and `Extrude` of an open run | yes |
+| `PatchProfile`, whose loops follow the profile about the plane's normal | yes |
+| `Revolve` through less than a full turn, of a profile or an open run | yes |
+| `Revolve` through a full turn | no: its walls have only their two circles, which run the other way, against the normal as built and with it once mirrored |
+| `Sweep` of a profile or an open run | as the prism or `Revolve` it is built from; a path of several spans answers yes |
+| Any other sheet | no claim |
+
+All faces of a sheet turn or none, so neighbours still use a shared edge in
+opposite senses. `Stitch` needs the same answer from every builder: it turns a
+face until it fits its neighbour, so one sheet run back beside one left as it was
+would put one of the two faces on the wrong side. A free-form wall states no
+normal. It turns with its neighbours, `NormalAt` still refuses on it, and
+`PatchEdges` still refuses its rim curve.
+
+A mirrored copy agrees with the build in place mirrored within the stated bounds, not bit for bit. Running its
+loops back can change the order of `Vertices()`, a flat face's diagonals, the STEP records and the number of
+context polls. A closed flat-faced `Stitch` of mirrored pieces can still need the second orientation pass. An arc
+of a copy takes the negated axis, so it can weld to an arc of a records-built body where it did not before, or the
+reverse. The full-circle rule holds for each edge use, also inside a loop of several edges.
 
 ## 7. Table R — refusals and their sentinels
 

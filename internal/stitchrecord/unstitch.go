@@ -258,6 +258,8 @@ func copyFaceUnder(ctx context.Context, alloc topo.Alloc, srcFace *topo.Face, xf
 		Origins:             append([]provenance.Ref(nil), srcFace.Origins...),
 		Upstream:            slices.Clone(srcFace.Upstream),
 	})
+	surfaceplace.MirrorSide(nf, xform)
+	mirrored := xform.IsReflection()
 	poll := &walkPoll{}
 	for _, l := range srcFace.Loops {
 		if err := ctx.Err(); err != nil {
@@ -272,7 +274,8 @@ func copyFaceUnder(ctx context.Context, alloc topo.Alloc, srcFace *topo.Face, xf
 			if err != nil {
 				return nil, err
 			}
-			coedges[i] = topo.CoEdge{Edge: ne, Forward: ce.Forward}
+			at, forward := surfaceplace.MirrorUse(i, len(coedges), ce.Forward, ne.Curve, mirrored)
+			coedges[at] = topo.CoEdge{Edge: ne, Forward: forward}
 		}
 		nf.Loops = append(nf.Loops, topobuild.NewLoop(alloc, topo.Loop{Outer: l.Outer, CoEdges: coedges}))
 	}

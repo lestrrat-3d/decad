@@ -83,14 +83,17 @@ type GeometryEdge struct {
 	Forward      bool
 }
 
-// OrientedNormal reads a curved carrier axis first, then uses the straight
-// chain's Newell sum. Reversing a curved edge negates its effective axis.
-// For a straight closed chain, Σ Pi × Pi+1 in walk order is twice its signed
-// area vector, independent of the origin; reversing the walk negates it.
-// No candidate frame sign is corrected from a computed area, since that
-// would conceal a wrong edge-sense decision. An exact-arm patch publishes
-// this normal; a level-arm patch uses it only to choose the level normal's
-// sign (agent-docs/surface-design.md §5.2). Float operations retain their order.
+// OrientedNormal returns a normal of the chain's plane, on the side from which the
+// whole walk runs counter-clockwise. Reversing the walk negates it.
+//
+// The direction is the axis of the first circular edge, or a straight chain's
+// Newell sum: Σ Pi × Pi+1 in walk order is twice its signed area vector,
+// independent of the origin. The sum states the side as well. An axis does not: an
+// arc that cuts into the rim turns the other way than the walk does. So the side
+// comes from the area vector of the whole walk (walkArea), whichever edge is first.
+// The walk itself is never changed here. An exact-arm patch publishes this normal; a
+// level-arm patch uses it only to choose the level normal's sign
+// (agent-docs/surface-design.md §5.2). Float operations retain their order.
 func OrientedNormal(edges []GeometryEdge) (r3.Vec, error) {
 	for _, edge := range edges {
 		if edge.Kind != Circle && edge.Kind != Arc {
@@ -98,6 +101,9 @@ func OrientedNormal(edges []GeometryEdge) (r3.Vec, error) {
 		}
 		axis := edge.Axis
 		if !edge.Forward {
+			axis = axis.Scale(-1)
+		}
+		if walkArea(edges).Dot(axis) < 0 {
 			axis = axis.Scale(-1)
 		}
 		return axis, nil
@@ -115,6 +121,36 @@ func OrientedNormal(edges []GeometryEdge) (r3.Vec, error) {
 		return r3.Vec{}, fmt.Errorf(`%w: a PatchEdges chain's orientation is degenerate`, decaderr.ErrDegenerate)
 	}
 	return sum, nil
+}
+
+// walkArea is twice the area vector of a closed walk: that of the polygon through its
+// corners, and for each circular edge the part between the edge and its chord. An
+// arc runs counter-clockwise about its axis from Start to End. With s and e the
+// corners read from its centre and θ the sweep, that part is |s||e|·θ − axis·(s × e).
+// A full circle has no chord, and its part is 2π|s|².
+func walkArea(edges []GeometryEdge) r3.Vec {
+	from := edges[0].Start
+	var sum r3.Vec
+	for _, edge := range edges {
+		area := edge.Start.Sub(from).Cross(edge.End.Sub(from))
+		s, e := edge.Start.Sub(edge.Center), edge.End.Sub(edge.Center)
+		switch edge.Kind {
+		case Circle:
+			area = edge.Axis.Scale(2 * math.Pi * s.Dot(s))
+		case Arc:
+			sin, cos := edge.Axis.Dot(s.Cross(e)), s.Dot(e)
+			sweep := math.Atan2(sin, cos)
+			if sweep <= 0 {
+				sweep += 2 * math.Pi
+			}
+			area = area.Add(edge.Axis.Scale(float64(math.Hypot(sin, cos)*sweep) - sin))
+		}
+		if !edge.Forward {
+			area = area.Scale(-1)
+		}
+		sum = sum.Add(area)
+	}
+	return sum
 }
 
 // LevelNormal uses the fitted normal only to choose the recorded normal's sign.

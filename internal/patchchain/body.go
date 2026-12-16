@@ -37,7 +37,8 @@ type orientedEdge struct {
 }
 
 // orientChain reads each edge's adjacent face and delegates the cycle
-// walk to Orient. See agent-docs/surface-design.md §5.2.
+// walk to Orient. A face that runs against its normal is read run back, as its copy
+// is (runSheetBack). See agent-docs/surface-design.md §5.2.
 func orientChain(chain Chain) ([]orientedEdge, error) {
 	oriented := make([]OrientedEdge[*topo.Edge, *topo.Vertex], len(chain.Edges))
 	for i, e := range chain.Edges {
@@ -47,6 +48,9 @@ func orientChain(chain Chain) ([]orientedEdge, error) {
 		dir, ok := e.Faces[0].CoEdgeDirection(e)
 		if !ok {
 			return nil, fmt.Errorf(`%w: a PatchEdges chain edge's adjacent face does not use it (%s)`, decaderr.ErrDegenerate, RowFacesDisagree)
+		}
+		if topo.RunsAgainst(e.Faces[0].Body) {
+			dir = !dir
 		}
 		oriented[i] = OrientedEdge[*topo.Edge, *topo.Vertex]{Edge: e, Start: e.Start, End: e.End, Forward: !dir}
 	}
@@ -59,6 +63,27 @@ func orientChain(chain Chain) ([]orientedEdge, error) {
 		order[i] = orientedEdge{old: oe.Edge, forward: oe.Forward}
 	}
 	return order, nil
+}
+
+// runSheetBack reverses every loop of each copy whose source runs against its
+// normal, from the same first use. All faces of such a receiver turn or none, so
+// neighbours still use a shared edge in opposite senses.
+func runSheetBack(ctx context.Context, copies, srcFaces []*topo.Face) error {
+	for i, f := range copies {
+		if !topo.RunsAgainst(srcFaces[i].Body) {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		for _, l := range f.Loops {
+			slices.Reverse(l.CoEdges[1:])
+			for j := range l.CoEdges {
+				l.CoEdges[j].Forward = !l.CoEdges[j].Forward
+			}
+		}
+	}
+	return nil
 }
 
 // BuildBody is PatchEdges's whole evaluator, shared by the initial build and
@@ -86,6 +111,9 @@ func BuildBody(ctx context.Context, env topo.Env, srcFaces []*topo.Face, srcBoun
 
 	newFaces, edgeCopy, err := copyFacesUnder(ctx, env.Alloc, srcFaces, xform, delta)
 	if err != nil {
+		return nil, err
+	}
+	if err := runSheetBack(ctx, newFaces, srcFaces); err != nil {
 		return nil, err
 	}
 
@@ -279,6 +307,7 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 		return ne, nil
 	}
 
+	mirrored := xform.IsReflection()
 	newFaces := make([]*topo.Face, len(srcFaces))
 	for i, f := range srcFaces {
 		if err := ctx.Err(); err != nil {
@@ -316,13 +345,34 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 				if err != nil {
 					return nil, nil, err
 				}
-				coedges[j] = topo.CoEdge{Edge: ne, Forward: ce.Forward}
+				at, forward := surfaceplace.MirrorUse(j, len(coedges), ce.Forward, ne.Curve, mirrored)
+				coedges[at] = topo.CoEdge{Edge: ne, Forward: forward}
 			}
 			nf.Loops = append(nf.Loops, topobuild.NewLoop(alloc, topo.Loop{Outer: l.Outer, CoEdges: coedges}))
 		}
+		surfaceplace.MirrorSide(nf, xform)
 		newFaces[i] = nf
 	}
 	return newFaces, newEdgeByOld, nil
+}
+
+// mirrorPollUses is how many uses mirrorChain places between two context polls.
+const mirrorPollUses = 256
+
+// mirrorChain places a chain's finished walk under a reflection, as copyFacesUnder
+// places a copied loop.
+func mirrorChain(ctx context.Context, ordered []orientedEdge, edgeCopy map[*topo.Edge]*topo.Edge) ([]orientedEdge, error) {
+	placed := make([]orientedEdge, len(ordered))
+	for i, oe := range ordered {
+		if i%mirrorPollUses == mirrorPollUses-1 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		at, forward := surfaceplace.MirrorUse(i, len(ordered), oe.forward, edgeCopy[oe.old].Curve, true)
+		placed[at] = orientedEdge{old: oe.old, forward: forward}
+	}
+	return placed, nil
 }
 
 // buildFace builds one chain's new face: it derives the chain's
@@ -330,9 +380,9 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 //
 // A chain the EXACT arm admitted derives the plane frame's normal and origin
 // DETERMINISTICALLY from that same oriented, placed geometry
-// (OrientedNormal, walkOrigin) — never by trying a
-// candidate and correcting its sign from a computed area, which would
-// silently absorb a wrong orientation instead of surfacing it. This is
+// (OrientedNormal, walkOrigin). The walk alone fixes the normal's side:
+// nothing here turns the walk round, so a walk in the wrong sense gives the
+// opposite normal and is not hidden. The fit is
 // sound because gate 3's exact arm already proved these SAME held vertex
 // coordinates bit-for-bit coplanar (dyadic.go's exact rational lift), so
 // fitting a normal to them fits one to data that genuinely, exactly, is
@@ -361,11 +411,21 @@ func buildFace(ctx context.Context, alloc topo.Alloc, ref provenance.Producer, c
 		return nil, err
 	}
 
-	normal := fitted
+	// The fit and the origin are read from the source's walk, so a mirrored
+	// replay picks the edge and the point the source's fit picks. The finished
+	// walk is then placed as every copied loop is.
+	first := edgeCopy[ordered[0].old].Curve
+	normal := surfaceplace.MirrorFit(fitted, first, xform)
 	origin := walkOrigin(ordered, edgeCopy)
+	if xform.IsReflection() {
+		ordered, err = mirrorChain(ctx, ordered, edgeCopy)
+		if err != nil {
+			return nil, err
+		}
+	}
 	axialDelta := chain.AxialBound
 	if chain.HasAxialBound {
-		normal, err = LevelNormal(fitted, xform.ApplyDir(chain.Level.Normal))
+		normal, err = LevelNormal(normal, xform.ApplyDir(chain.Level.Normal))
 		if err != nil {
 			return nil, err
 		}

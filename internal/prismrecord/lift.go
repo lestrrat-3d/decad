@@ -192,6 +192,19 @@ func (pp Payload) Dir(du, dv, dz float64) r3.Vec {
 // orientation decision below corrects for it.
 func (pp Payload) Reflected() bool { return pp.Xform.IsReflection() }
 
+// SheetRunsAgainst implements topo.SheetWalker: it reports whether the record is a
+// reflected surface result, whose walls' loops all run against the stated normals.
+//
+// It reads no geometry, because the builder fixes the answer. It walks every wall
+// along its segment, up, back and down. A flat or round wall states the normal that
+// the segment's direction crossed with the sweep's gives (buildWallGeometry). A
+// reflected placement turns that cross product over: the builder then negates it, so
+// the normal stays on the mirrored side, and keeps the walk.
+//
+// A free-form wall states no normal, so the answer means less there: its loops run
+// the way its neighbours' do, and use each shared edge in the opposite sense.
+func (pp Payload) SheetRunsAgainst() bool { return pp.SurfaceResult && pp.Reflected() }
+
 // PlacementOperand is the record's frame, placement and sweep levels, with
 // each level's displacement and denotation, as the prismplacement operand the
 // analytic prism gates compare.

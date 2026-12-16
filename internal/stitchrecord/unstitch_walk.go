@@ -22,14 +22,15 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// This file settles which way the loops of a solid's flat faces run in its
-// Unstitch sheets (agent-docs/surface-design.md §6.5).
+// This file settles which way the loops of a solid's flat faces, and of a mirrored
+// sheet's faces, run in the Unstitch sheets
+// (agent-docs/surface-design.md §6.5).
 //
-// The body's builder gives the premise: each vertex node stands for one point of
-// the denoted body, within its Bound of the held position; each straight edge is
-// the segment between its own two points; each face is the flat polygon of its
-// loops; and the faces are the body's boundary once. Under it the proof reads no
-// face normal. Each edge is used once each way, which leaves two directions for
+// For a solid, the body's builder gives the premise of the proof: each vertex node
+// stands for one point of the denoted body, within its Bound of the held position;
+// each straight edge is the segment between its own two points; each face is the
+// flat polygon of its loops; and the faces are the body's boundary once. Under it
+// the proof reads no face normal. Each edge is used once each way, which leaves two directions for
 // all the loops of one connected surface, and the sign of the volume that
 // surface encloses picks the outward one.
 
@@ -383,6 +384,31 @@ type walkProof struct {
 
 // spend charges one step.
 func (w *walkProof) spend(ctx context.Context) error { return w.poll.use(ctx) }
+
+// MirroredWalls returns the loops that run against their face's normal where body
+// is a mirrored sheet whose builder fixes the answer: every loop of every face
+// (topo.RunsAgainst). Each Unstitch sheet runs them back. face
+// answers each of the body's count faces and is asked only for such a body. Any
+// other body reports false.
+func MirroredWalls(ctx context.Context, body *topo.Body, count int, face func(int) *topo.Face) (map[*topo.Face][]int, bool, error) {
+	if !topo.RunsAgainst(body) {
+		return nil, false, nil
+	}
+	poll := &walkPoll{}
+	turns := make(map[*topo.Face][]int, count)
+	for i := range count {
+		f := face(i)
+		loops := make([]int, len(f.Loops))
+		for k := range loops {
+			if err := poll.use(ctx); err != nil {
+				return nil, false, err
+			}
+			loops[k] = k
+		}
+		turns[f] = loops
+	}
+	return turns, true, ctx.Err()
+}
 
 // ProveBodyWalk returns, for each face of one solid, the loops that run against
 // the body's outside, which its sheet runs back. face answers each of the
