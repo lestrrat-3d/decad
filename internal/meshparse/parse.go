@@ -70,6 +70,14 @@ type welder struct {
 
 func newWelder() *welder { return &welder{index: make(map[[3]float64]int)} }
 
+// reserve sizes an empty welder for n vertices. It is a hint: the map and the slice grow past it as usual.
+func (w *welder) reserve(n int) {
+	if n > 0 {
+		w.index = make(map[[3]float64]int, n)
+		w.vertices = make([]r3.Vec, 0, n)
+	}
+}
+
 func (w *welder) add(v r3.Vec) int {
 	// A map key already treats -0 and +0 as one; adding zero stores +0 whichever came first.
 	key := [3]float64{v.X + 0, v.Y + 0, v.Z + 0}
