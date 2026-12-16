@@ -157,9 +157,6 @@ func covers(kept, collapsed [][3]int, cells int) bool {
 			edges[segment(t)] = false
 		}
 	}
-	// A corner is marked as the smaller cell of a kept edge. The largest cell of
-	// a kept triangle is marked by none of its own edges, so a point there can
-	// read as uncovered; that only refuses a reduction.
 	corners := make([]bool, cells)
 	for _, t := range kept {
 		for k := range 3 {
@@ -170,7 +167,7 @@ func covers(kept, collapsed [][3]int, cells int) bool {
 			if _, ok := edges[[2]int{x, y}]; ok {
 				edges[[2]int{x, y}] = true
 			}
-			corners[x] = true
+			corners[x], corners[y] = true, true
 		}
 	}
 	for _, t := range collapsed {
@@ -228,9 +225,9 @@ func raised(maxMove, ulp float64) float64 {
 }
 
 // ReduceWithin reduces the mesh by the coarsest cell it can prove stays within distance of the
-// input surface (SurfaceBound): it tries the cell 0.9·distance/√3, whose every vertex moves less than
-// distance, then coarser cells in steps of 1.25, and keeps the proven reduction with the fewest
-// triangles. ok is false when no cell can be proven, and the bound of the kept reduction is
+// input surface (SurfaceBound): it tries the cell 0.9·distance/√3, whose diagonal is 0.9·distance, then
+// coarser cells in steps of 1.25, and keeps the proven reduction with the fewest triangles. The measured
+// greatest move, not the cell, decides whether a round is used. ok is false when no cell can be proven, and the bound of the kept reduction is
 // returned with it. The caller must not change vertices or triangles during the call, from ctx included.
 func ReduceWithin(ctx context.Context, vertices []r3.Vec, triangles [][3]int, distance float64) (Result, float64, bool, error) {
 	var best Result
