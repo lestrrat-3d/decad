@@ -139,7 +139,8 @@ func CapExtension(ctx context.Context, held HeldMesh, capFace int, plane Tangent
 	next := map[int]int{}
 	wallOf := map[int]int{} // ring vertex a -> face id of the wall on edge a->b
 	ringEdges := 0
-	for edge := range capEdge {
+	// In the order of the edges, so that the same mesh is refused for the same reason.
+	for _, edge := range slices.SortedFunc(maps.Keys(capEdge), func(a, b [2]int) int { return slices.Compare(a[:], b[:]) }) {
 		if capEdge[[2]int{edge[1], edge[0]}] {
 			continue
 		}
