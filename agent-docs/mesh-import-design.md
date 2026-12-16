@@ -49,10 +49,12 @@ The readers live in the root package because a separate public package would nee
 | M9 | `ReadSTL` and `ReadOBJ` weld vertices with identical coordinates, and only identical ones. A repeated corner joins the triangles that share it, and two corners that differ in any bit stay separate. A stored `-0` is `+0`. |
 | M10 | Input past `WithMaxMeshTriangles` (default 5,000,000) or `WithMaxMeshBytes` (default 512 MiB) is `ErrMeshTooLarge`. Malformed input is `ErrMalformedMesh`. A non-positive limit and a nil context or reader are `ErrDegenerate`. |
 
-The readers read their input whole, at most `WithMaxMeshBytes`. A reader with `Len() int`, or `Stat()` for a regular
-file, and a zip entry state a size, and one buffer of that size is read into (`internal/meshparse/read.go`). The size
-is only a hint: what is read, the errors and their order are those of `io.ReadAll` over the limit, and a false size
-allocates at most 64 MiB more than the bytes read.
+The readers read their input whole, at most `WithMaxMeshBytes`. A `*bytes.Reader`, `*bytes.Buffer`,
+`*strings.Reader` or regular `*os.File`, and a zip entry, state a size, and one buffer of that size is read into
+(`internal/meshparse/read.go`). The size is only a hint: what is read, the errors and their order are those of
+`io.ReadAll` over the limit. The size decides only the first buffer, which is at most 64 MiB; everything after it is
+read as `io.ReadAll` reads it. A size whose buffer would pass 64 MiB is not used. Any other reader is read by `io.ReadAll` itself and is never
+asked for a size, because its `Read` may depend on the buffer's length.
 
 ## 2. Why the reading is exact
 
