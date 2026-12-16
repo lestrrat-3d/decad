@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"math"
 	"sort"
+
+	"github.com/lestrrat-3d/decad/internal/proof"
 )
 
 // ErrDegenerate marks a polygon that cannot be triangulated: fewer than three
 // points, no area, a hole that touches or crosses the outline, or a boundary
-// that crosses itself.
+// that crosses itself. Not every such polygon is found: see Triangulate.
 var ErrDegenerate = errors.New("polytri: degenerate polygon")
 
 // Point is a position in the plane.
@@ -22,6 +24,12 @@ type Point [2]float64
 // as index triples into the points: those of outer first, then each hole's in
 // order, the same order Points returns. Every triangle is counter-clockwise. The
 // rings do not repeat their first point.
+//
+// An answer whose triangles cover over 1e-6 more than the outline's area less
+// the holes' is refused. This is not a complete test for a boundary that
+// crosses or touches itself: it finds only one that leaves a clockwise last
+// triangle above that limit. A contour that goes round twice, among others, is
+// still accepted.
 func Triangulate(outer []Point, holes [][]Point) (points []Point, tris [][3]int, err error) {
 	for _, ring := range append([][]Point{outer}, holes...) {
 		if len(ring) < 3 {
@@ -153,6 +161,7 @@ func inTriangle(a, b, c, p Point) bool {
 // clip cuts ears off the ring until a triangle is left. A ring point is an ear
 // tip when it turns left and no other point of the ring lies inside its triangle.
 func clip(points []Point, ring []int) ([][3]int, error) {
+	joined := ring
 	ring = append([]int(nil), ring...)
 	var tris [][3]int
 	for len(ring) > 3 {
@@ -190,6 +199,48 @@ func clip(points []Point, ring []int) ([][3]int, error) {
 	a, b, c := ring[0], ring[1], ring[2]
 	if cross(points[a], points[b], points[c]) > 0 {
 		tris = append(tris, [3]int{a, b, c})
+	} else if overcovers(points, joined, [3]int{a, b, c}) {
+		return nil, fmt.Errorf("%w: the last three points run clockwise, so the triangles cover more than the boundary",
+			ErrDegenerate)
 	}
 	return tris, nil
+}
+
+// overcovers reports whether the triangles cut before last cover over 1e-6
+// more than the ring encloses. Cutting an ear from a ring takes exactly that
+// triangle's signed area off the ring's, so the excess is minus the area of
+// last. With D twice that excess and S twice the ring's signed area (a bridge
+// is walked once each way, so this is the outline's less the holes'), it is
+// D * 1000000 > S in exact arithmetic. A ring with a coordinate that is not
+// finite has no exact value and reports false.
+func overcovers(points []Point, ring []int, last [3]int) bool {
+	lift := func(i int) (x, y proof.Dyadic, ok bool) {
+		x, okx := proof.DyOf(points[i][0])
+		y, oky := proof.DyOf(points[i][1])
+		return x, y, okx && oky
+	}
+	ax, ay, oka := lift(last[0])
+	bx, by, okb := lift(last[1])
+	cx, cy, okc := lift(last[2])
+	if !oka || !okb || !okc {
+		return false
+	}
+	// d is minus the cross product: positive where last runs clockwise.
+	d := proof.DySubScalar(
+		proof.DyMul(proof.DySubScalar(by, ay), proof.DySubScalar(cx, ax)),
+		proof.DyMul(proof.DySubScalar(bx, ax), proof.DySubScalar(cy, ay)))
+	if d.Sign() <= 0 {
+		return false
+	}
+	var s proof.DyAcc
+	for i, from := range ring {
+		px, py, okp := lift(from)
+		qx, qy, okq := lift(ring[(i+1)%len(ring)])
+		if !okp || !okq {
+			return false
+		}
+		s.AddProduct(px, qy)
+		s.AddProduct(proof.DyNeg(qx), py)
+	}
+	return proof.DyCmp(proof.DyMul(d, proof.DyInt(1000000)), s.Dyadic()) > 0
 }
