@@ -818,6 +818,13 @@ endpoints' distances, each moved face's area bound by `d·P + n·d²` for its
 perimeter `P` and `n` vertices, the body box, and the volume and centroid
 (`massDelta`), which is never `Exact`. The merge is recorded in the plan and
 replayed by every placement.
+`Body.Area` of a sheet of `Loft` pieces is the sum of the retained faces' own
+areas, with multiplicity; a merge widens their bounds and keeps their values
+(`loft-design.md` §8). This states areas only, not a box, a distance or the area
+of a union of surfaces. Open: an open planar `Stitch` of a curved cap and a flat
+neighbour meshes through `stitchtess.Restate`, which does not compare the
+triangles' area with `Body.Area`, so that mesh's area proof claims more than is
+shown.
 
 **A weld key claimed by three or more free edges joins none of them.** Table
 J's admission is pairwise, but a caller can hand `Stitch` more than two
