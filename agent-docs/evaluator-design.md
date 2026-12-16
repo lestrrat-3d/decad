@@ -691,8 +691,9 @@ mapped through the frame and the placement and crossed with the frame's held N, 
 mapped in-plane axes. An axis direction is read as that axis, so ordinary axis walls stay `Exact`; a frame can round a
 tilted record to an exact axis, and that wall is `Approximate`. The face is found by its `PrismConstruction` token.
 Every other planar face is judged by its tag alone, and its bound does not cover the step from a record to the tag: a
-displaced section, a wall of merged segments, a chain's wall, a copy (`Stitch`, `Unstitch`, `PatchEdges`), a Boolean's
-retained face and a replaced payload.
+displaced section, a wall of merged segments, a chain's wall, a face copy (`Stitch`, `Unstitch`, `PatchEdges`), a
+Boolean's retained face and a replaced payload. A native face whose recorded direction has no provable length is
+judged by its tag too.
 
 A wall's `Face.NormalAt` bound is proven against the surface its record
 DENOTES, never against its `Surface` tag. The tag is a float re-expression:

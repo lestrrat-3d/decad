@@ -491,7 +491,10 @@ type Face struct {
 	n topo.Face
 }
 
-// NormalAt returns the face's outward normal at p. Its bound combines the
+// NormalAt returns the face's outward normal at p. A planar wall or cap of a
+// straight prism's own build has its bound proven against the direction the
+// prism's record gives it. Where that record's direction has no provable
+// length, and for every other face unless said below, the bound combines the
 // arithmetic proof for the normal of the face's tagged surface
 // (normal_bound.go) and any proven departure of the surface actually carried
 // from that tag (normalBound). A revolve wall's or cap's bound is instead
