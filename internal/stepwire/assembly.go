@@ -92,6 +92,10 @@ func ReadSTEPAssembly(ctx context.Context, r io.Reader, opts ...decad.MeshImport
 		}
 		body, err := readProduct(ctx, m, p)
 		if err != nil {
+			// A canceled context is the caller's own, not the product's fault.
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				return nil, err
+			}
 			return nil, fmt.Errorf("STEP product %q: %w", p.Name, err)
 		}
 		out.Products[i] = &Product{Name: p.Name, Body: body, Color: p.Color}

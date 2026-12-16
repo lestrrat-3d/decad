@@ -101,9 +101,9 @@ func (b *Body) readFacetGroups(ctx context.Context, t stepbrep.Topology, chord f
 	var mesh stepbrep.Mesh
 	var err error
 	if b.items == nil {
-		mesh, err = stepbrep.ReadWithTopology(b.model, t, maxTriangles, math.MaxInt64, chord)
+		mesh, err = stepbrep.ReadWithTopology(ctx, b.model, t, maxTriangles, math.MaxInt64, chord)
 	} else {
-		mesh, err = stepbrep.ReadItemsWithTopology(b.model, b.items, t, maxTriangles, math.MaxInt64, chord)
+		mesh, err = stepbrep.ReadItemsWithTopology(ctx, b.model, b.items, t, maxTriangles, math.MaxInt64, chord)
 	}
 	if err != nil {
 		return wireError(err)
@@ -236,9 +236,9 @@ func (b *Body) TessellateTopology(ctx context.Context, tolerance units.Value, op
 	}
 	var mesh stepbrep.Mesh
 	if b.items == nil {
-		mesh, err = stepbrep.ReadWithTopology(b.model, b.entities, limits.Triangles, limits.Bytes, chord)
+		mesh, err = stepbrep.ReadWithTopology(ctx, b.model, b.entities, limits.Triangles, limits.Bytes, chord)
 	} else {
-		mesh, err = stepbrep.ReadItemsWithTopology(b.model, b.items, b.entities, limits.Triangles, limits.Bytes, chord)
+		mesh, err = stepbrep.ReadItemsWithTopology(ctx, b.model, b.items, b.entities, limits.Triangles, limits.Bytes, chord)
 	}
 	if err != nil {
 		return stepbrep.Mesh{}, wireError(err)

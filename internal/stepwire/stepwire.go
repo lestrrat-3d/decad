@@ -86,7 +86,7 @@ func Write(ctx context.Context, w io.Writer, body *decad.Body, verificationToler
 	if product != "analytic decad solid" && !faceted {
 		return fmt.Errorf("stepwire: %w: unsupported STEP product", decad.ErrUnsupported)
 	}
-	data, err := receiveSTEP(file, chord)
+	data, err := receiveSTEP(ctx, file, chord)
 	if err != nil && !faceted && errors.Is(err, decad.ErrUnsupported) {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -96,7 +96,7 @@ func Write(ctx context.Context, w io.Writer, body *decad.Body, verificationToler
 			return err
 		}
 		faceted = true
-		data, err = receiveSTEP(file, chord)
+		data, err = receiveSTEP(ctx, file, chord)
 	}
 	if err != nil {
 		return err
@@ -118,7 +118,7 @@ func Write(ctx context.Context, w io.Writer, body *decad.Body, verificationToler
 }
 
 // receiveSTEP checks the real receiver before a STEP frame is sent.
-func receiveSTEP(file step.Document, chord float64) ([]byte, error) {
+func receiveSTEP(ctx context.Context, file step.Document, chord float64) ([]byte, error) {
 	data, err := file.Marshal()
 	if err != nil {
 		return nil, err
@@ -130,7 +130,7 @@ func receiveSTEP(file step.Document, chord float64) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("stepwire: %w: %s", decad.ErrMalformedMesh, err)
 	}
-	if _, err := stepbrep.ReadAtTolerance(model, maxTriangles, chord); err != nil {
+	if _, err := stepbrep.ReadAtTolerance(ctx, model, maxTriangles, chord); err != nil {
 		return nil, err
 	}
 	return data, nil
@@ -305,13 +305,13 @@ func (b *Body) Tessellate(ctx context.Context, tolerance units.Value, opts ...de
 	}
 	var mesh stepbrep.Mesh
 	if b.items == nil {
-		mesh, err = stepbrep.ReadWithLimits(b.model, limits.Triangles, limits.Bytes, chord)
+		mesh, err = stepbrep.ReadWithLimits(ctx, b.model, limits.Triangles, limits.Bytes, chord)
 	} else {
 		scale, scaleErr := stepbrep.LengthScale(b.model)
 		if scaleErr != nil {
 			return stepbrep.Mesh{}, wireError(scaleErr)
 		}
-		mesh, err = stepbrep.ReadItems(b.model, scale, b.items, limits.Triangles, limits.Bytes, chord)
+		mesh, err = stepbrep.ReadItems(ctx, b.model, scale, b.items, limits.Triangles, limits.Bytes, chord)
 	}
 	if err != nil {
 		return stepbrep.Mesh{}, wireError(err)
