@@ -106,13 +106,16 @@ func (w *walkProof) admit(ctx context.Context, payload topo.Payload) (bool, erro
 	return false, nil
 }
 
-// bevelsFlat asks, at every corner of a chamfered loop, that the cap contour's
-// sides stay parallel to the walls, which keeps each straight bevel flat. It
-// asks the builder's own joins at the builder's own setback: a miter lies on
-// both offset lines, and a G1 join lies on the leaving one alone, so its two
-// walls must run in one exact direction.
+// bevelsFlat asks that each cap side of a chamfered loop stay parallel to its
+// wall, which keeps each straight bevel flat. The builder offsets one carrier
+// per coalesced walk, so every segment there must be a whole line record and
+// run in the walk's one exact direction: the carrier then is the recorded line.
+// The corners are asked of the builder's own joins at the builder's own
+// setback: a miter lies on both offset lines, and a G1 join lies on the leaving
+// one alone, so its two walls must run in one exact direction.
 func (w *walkProof) bevelsFlat(ctx context.Context, p capblend.Payload) (bool, error) {
-	budget := proofbound.NewWorkBudget(ctx)
+	// The builder's steps are charged and polled as the proof's own.
+	budget := &proofbound.WorkBudget{StepFn: func() error { return w.spend(ctx) }, ErrFn: ctx.Err}
 	work := freeform.NewFreeformWork()
 	for li := range 1 + len(p.Profile.Holes) {
 		if !p.StartLoops[li] && !p.EndLoops[li] {
@@ -132,6 +135,14 @@ func (w *walkProof) bevelsFlat(ctx context.Context, p capblend.Payload) (bool, e
 			}
 			if !side.IsLine() {
 				return false, nil
+			}
+			for _, s := range side.Segs {
+				if err := w.spend(ctx); err != nil {
+					return false, err
+				}
+				if !wholeLine(loop.Segments[s]) || !sameDirection(loop.Segments[side.Segs[0]], loop.Segments[s]) {
+					return false, nil
+				}
 			}
 		}
 		for _, end := range [...]struct {
@@ -160,6 +171,13 @@ func (w *walkProof) bevelsFlat(ctx context.Context, p capblend.Payload) (bool, e
 		}
 	}
 	return true, nil
+}
+
+// wholeLine reports whether seg is a line record walked from one of its recorded
+// ends to the other.
+func wholeLine(seg sectionrecord.CurveSegment) bool {
+	line, ok := seg.(sectionrecord.LineSeg)
+	return ok && (line.TStart == 0 && line.TEnd == 1 || line.TStart == 1 && line.TEnd == 0)
 }
 
 // sameDirection reports whether two recorded line segments are walked in one
