@@ -1,0 +1,195 @@
+package stitchrecord
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/loftrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
+	"github.com/lestrrat-3d/r3"
+)
+
+// AnyDenotationMayDiffer reports whether any of faces denotes a surface that may differ from the one it holds. Only
+// the build that made such a face bounds that difference, so no set holding one closes by welding.
+func AnyDenotationMayDiffer(faces []*topo.Face) bool {
+	return slices.ContainsFunc(faces, func(f *topo.Face) bool { return f.DenotationMayDiffer })
+}
+
+// FullSet is a Stitch operand set that holds every face of one Loft.
+type FullSet struct {
+	source  *topo.Body
+	payload loftrecord.Payload
+	// index[i] is the source face, in topobuild.Faces order, that operand face i is.
+	index []int
+}
+
+// FindFullSet reports whether faces are every face of one Loft, each once: every operand is Unstitch's own unmoved
+// copy of a face of that body (or a Copy of one), and plan welds exactly the edges the body shares between two faces,
+// merging no corner. Any piece that moved, or went through another operation, makes the set not full.
+func FindFullSet(ctx context.Context, faces []*topo.Face, plan *Plan) (FullSet, bool, error) {
+	if len(faces) == 0 || plan.MaxMerged() != 0 {
+		return FullSet{}, false, ctx.Err()
+	}
+	budget := proofbound.NewWorkBudget(ctx)
+	full := FullSet{index: make([]int, len(faces))}
+	// unnamed holds the source faces no operand has named yet.
+	unnamed := map[*topo.Face]int{}
+	classVertex := map[int]*topo.Vertex{}
+	vertexClass := map[*topo.Vertex]int{}
+	pieceEdges := map[*topo.Edge][]*topo.Edge{}
+	var sourceEdges []*topo.Edge
+	for i, f := range faces {
+		if f.Body == nil {
+			return FullSet{}, false, nil
+		}
+		up, ok := f.Body.Payload.(UnstitchPayload)
+		if !ok || up.Xform != r3.Identity() || up.Face == nil || up.Face.Body == nil {
+			return FullSet{}, false, nil
+		}
+		if full.source == nil {
+			full.source = up.Face.Body
+			if full.payload, ok = full.source.Payload.(loftrecord.Payload); !ok {
+				return FullSet{}, false, nil
+			}
+			sourceFaces := topobuild.Faces(full.source)
+			if len(sourceFaces) != len(faces) {
+				return FullSet{}, false, nil
+			}
+			for k, s := range sourceFaces {
+				if err := budget.Step(); err != nil {
+					return FullSet{}, false, err
+				}
+				unnamed[s] = k
+			}
+		}
+		k, ok := unnamed[up.Face]
+		if !ok || up.Face.Body != full.source || len(f.Loops) != len(up.Face.Loops) {
+			return FullSet{}, false, nil
+		}
+		delete(unnamed, up.Face)
+		full.index[i] = k
+		for j, loop := range f.Loops {
+			if err := budget.Step(); err != nil {
+				return FullSet{}, false, err
+			}
+			from := up.Face.Loops[j]
+			if loop.Outer != from.Outer || len(loop.CoEdges) != len(from.CoEdges) {
+				return FullSet{}, false, nil
+			}
+			// Unstitch copies a walk in its own order and direction.
+			for m, use := range loop.CoEdges {
+				if err := budget.Step(); err != nil {
+					return FullSet{}, false, err
+				}
+				original := from.CoEdges[m]
+				if use.Forward != original.Forward {
+					return FullSet{}, false, nil
+				}
+				ends := [2][2]*topo.Vertex{
+					{topobuild.CoEdgeStart(use), topobuild.CoEdgeStart(original)},
+					{topobuild.CoEdgeEnd(use), topobuild.CoEdgeEnd(original)},
+				}
+				for _, end := range ends {
+					class, ok := plan.Table.Classes[end[0]]
+					if !ok {
+						return FullSet{}, false, nil
+					}
+					if v, seen := classVertex[class]; seen && v != end[1] {
+						return FullSet{}, false, nil
+					}
+					if c, seen := vertexClass[end[1]]; seen && c != class {
+						return FullSet{}, false, nil
+					}
+					classVertex[class], vertexClass[end[1]] = end[1], class
+				}
+				if _, seen := pieceEdges[original.Edge]; !seen {
+					sourceEdges = append(sourceEdges, original.Edge)
+				}
+				pieceEdges[original.Edge] = append(pieceEdges[original.Edge], use.Edge)
+			}
+		}
+	}
+	taken := map[int]bool{}
+	for _, edge := range sourceEdges {
+		if err := budget.Step(); err != nil {
+			return FullSet{}, false, err
+		}
+		own := pieceEdges[edge]
+		group, welded := plan.Group[own[0]]
+		switch len(own) {
+		case 1:
+			if welded {
+				return FullSet{}, false, nil
+			}
+		case 2:
+			other, ok := plan.Group[own[1]]
+			if !welded || !ok || group != other || taken[group] {
+				return FullSet{}, false, nil
+			}
+			taken[group] = true
+		default:
+			return FullSet{}, false, nil
+		}
+	}
+	return full, true, nil
+}
+
+// Rebuild returns the source Loft built again at its own placement under env, as Copy builds it, with each face's
+// provenance taken from the operand face that names it. faces are the set FindFullSet accepted.
+func (full FullSet) Rebuild(ctx context.Context, env topo.Env, faces []*topo.Face) (*topo.Body, error) {
+	body, err := full.payload.Placed(ctx, env, full.payload.Xform)
+	if err != nil {
+		return nil, err
+	}
+	built, source := topobuild.Faces(body), topobuild.Faces(full.source)
+	budget := proofbound.NewWorkBudget(ctx)
+	mismatch := fmt.Errorf(`%w: Stitch cannot rebuild the Loft its operands were taken from`, decaderr.ErrUnsupported)
+	if len(built) != len(source) {
+		return nil, mismatch
+	}
+	for k, f := range built {
+		if err := sameFace(budget, f, source[k]); err != nil {
+			return nil, err
+		}
+		if len(f.Origins) == 0 || len(source[k].Origins) == 0 || f.Origins[0].Role != source[k].Origins[0].Role {
+			return nil, mismatch
+		}
+	}
+	for i, piece := range faces {
+		f := built[full.index[i]]
+		f.Origins = slices.Clone(piece.Origins)
+		f.Upstream = slices.Clone(piece.Upstream)
+	}
+	return body, nil
+}
+
+// sameFace refuses unless a and b walk the same corners, bit for bit.
+func sameFace(budget *proofbound.WorkBudget, a, b *topo.Face) error {
+	mismatch := fmt.Errorf(`%w: Stitch cannot rebuild the Loft its operands were taken from`, decaderr.ErrUnsupported)
+	if len(a.Loops) != len(b.Loops) {
+		return mismatch
+	}
+	for j, loop := range a.Loops {
+		if err := budget.Step(); err != nil {
+			return err
+		}
+		other := b.Loops[j]
+		if loop.Outer != other.Outer || len(loop.CoEdges) != len(other.CoEdges) {
+			return mismatch
+		}
+		for m, use := range loop.CoEdges {
+			if err := budget.Step(); err != nil {
+				return err
+			}
+			if use.Forward != other.CoEdges[m].Forward ||
+				topobuild.CoEdgeStart(use).Position != topobuild.CoEdgeStart(other.CoEdges[m]).Position {
+				return mismatch
+			}
+		}
+	}
+	return nil
+}

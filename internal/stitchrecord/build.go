@@ -135,6 +135,11 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	}
 
 	open := hasFreeEdge(newFaces)
+	// A welded closure would publish a volume from flat triangles that stand for curved sides. Only the source
+	// Loft's own rebuild (FullSet) closes such faces.
+	if !open && AnyDenotationMayDiffer(srcFaces) {
+		return nil, fmt.Errorf(`%w: a face from a curved Loft or twisted Sweep closes only with every face of its own Unstitch result; Stitch them all in one call, then move the result`, decaderr.ErrUnsupported)
+	}
 	allTetra := AllTetrahedronEligible(newFaces)
 
 	// A fully welded multi-lump assembly whose components are not PROVEN
