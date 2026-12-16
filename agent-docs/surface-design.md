@@ -1547,8 +1547,8 @@ these builders.
   coalesced walk, read between the walk's two ends, and a trimmed end can tilt
   it off the recorded segments. Every segment of a chamfered loop must therefore
   be a whole line record (parameters 0 and 1, either way round), and the
-  segments of one walk must run in one exact direction. A chamfered body with a
-  trimmed side keeps its walk. The corner rule alone does not keep two walks
+  segments of one walk must run in one exact direction. A trimmed side on a loop
+  selected for a chamfer leaves the whole body as it walked. The corner rule alone does not keep two walks
   parallel either: walls that turn by less than its tolerance take the G1 join,
   whose point lies on the leaving wall's offset only. The proof asks the
   builder's joins at the builder's setback (`Payload.OffsetJoins`): each corner
@@ -1575,7 +1575,8 @@ strip no charge covers. For every loop of a prism, stacked or cap-blend section
 the proof therefore asks that both recorded ends of every side of a merged wall
 lie exactly on the line of its first side (`momentinput.OneLine`), with no
 tolerance. Every corner above lies on both its sides' recorded lines, so the
-wall's kept corners lie on that line too. A chamfered loop asks whole lines
+denoted endpoints of the wall's retained chord lie on that line too. The held
+points may be off it within their charged bounds. A chamfered loop asks whole lines
 besides.
 
 **The builder's corner bounds are read in the world.** Each sums plane-local

@@ -275,6 +275,9 @@ func (w *walkProof) mergedStraight(ctx context.Context, loop sectionrecord.LoopR
 		return false, err
 	}
 	for _, side := range walks {
+		if err := w.spend(ctx); err != nil {
+			return false, err
+		}
 		if len(side.Segs) < 2 {
 			continue
 		}
