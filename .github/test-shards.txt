@@ -560,3 +560,4 @@
 15	0.00	TestLoftChamferMarksWallsAndBands
 15	0.00	TestStitchedCircularPrismAdmission
 15	0.00	TestLoftChamferRecordsTheExactUpperLevel
+15	0.00	TestStitchRestatedMeshAreaCoversACurvedCap
