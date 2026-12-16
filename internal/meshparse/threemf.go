@@ -32,6 +32,8 @@ type threeMFObject struct {
 	triangles  [][3]int
 	components []threeMFComponent
 	hasMesh    bool
+	// refused counts the elements in a row that readPlainRun did not take.
+	refused int
 }
 
 type threeMFComponent struct {
@@ -312,7 +314,7 @@ func parseModel(ctx context.Context, data []byte, l Limits) (float64, map[string
 			case "mesh":
 				inMesh = false
 			case "vertex", "triangle":
-				if current == nil || !inMesh || dec.InputOffset() != source.served {
+				if current == nil || !inMesh || current.refused >= maxRefused || dec.InputOffset() != source.served {
 					break
 				}
 				readPlainRun(source, current, &triangleCount, l, &step)

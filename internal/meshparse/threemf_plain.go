@@ -22,6 +22,11 @@ const pollEvery = 4096
 // decoder.
 const maxPlainValue = 32
 
+// maxRefused is how many elements in a row readPlainRun may fail to take before
+// it is no longer called for their object. A writer that spells one element so
+// spells them all, and each try reads an element the decoder then reads again.
+const maxRefused = 4
+
 // plainReader serves a model part to the decoder one byte at a time, so the
 // decoder buffers nothing of its own and pos is where it stands.
 type plainReader struct {
@@ -99,52 +104,60 @@ func readPlainRun(r *plainReader, obj *threeMFObject, triangles *int, l Limits, 
 		if (*step+1)%pollEvery == 0 {
 			return
 		}
-		end, ok := takePlain(r.data, at, obj, triangles, l)
-		if !ok {
+		end, refused := takePlain(r.data, at, obj, triangles, l)
+		if refused {
+			obj.refused++
+		}
+		if end == 0 {
 			return
 		}
+		obj.refused = 0
 		*step += 2
 		r.pos, r.newlines = end, r.newlines+bytes.Count(r.data[at:end], []byte{'\n'})
 	}
 }
 
-// takePlain appends the element at data[at:] to obj and returns where it ends.
-// It takes nothing the decoder's path would refuse.
-func takePlain(data []byte, at int, obj *threeMFObject, triangles *int, l Limits) (int, bool) {
+// takePlain appends the element at data[at:] to obj and returns where it ends,
+// or 0 where it takes nothing. refused reports a vertex or triangle element that
+// is not a plain one. It takes nothing the decoder's path would refuse.
+func takePlain(data []byte, at int, obj *threeMFObject, triangles *int, l Limits) (end int, refused bool) {
 	switch {
 	case bytes.HasPrefix(data[at:], []byte("<vertex")):
 		var v [3][]byte
-		end, ok := matchPlain(data, at+len("<vertex"), vertexAttribute, &v)
+		after, ok := matchPlain(data, at+len("<vertex"), vertexAttribute, &v)
 		if !ok {
-			return 0, false
+			return 0, true
 		}
 		var c [3]float64
 		for k := range c {
 			f, err := strconv.ParseFloat(string(v[k]), 64)
 			if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-				return 0, false
+				return 0, true
 			}
 			c[k] = f
 		}
 		obj.vertices = append(obj.vertices, r3.Vec{X: c[0], Y: c[1], Z: c[2]})
-		return end, true
+		return after, false
 	case bytes.HasPrefix(data[at:], []byte("<triangle")):
 		var v [3][]byte
-		end, ok := matchPlain(data, at+len("<triangle"), triangleAttribute, &v)
-		if !ok || *triangles >= l.Triangles {
+		after, ok := matchPlain(data, at+len("<triangle"), triangleAttribute, &v)
+		if !ok {
+			return 0, true
+		}
+		if *triangles >= l.Triangles {
 			return 0, false
 		}
 		var tri [3]int
 		for k := range tri {
 			i, err := strconv.Atoi(string(v[k]))
 			if err != nil || i < 0 || i >= len(obj.vertices) {
-				return 0, false
+				return 0, true
 			}
 			tri[k] = i
 		}
 		*triangles++
 		obj.triangles = append(obj.triangles, tri)
-		return end, true
+		return after, false
 	}
 	return 0, false
 }
