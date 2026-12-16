@@ -387,8 +387,12 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		case haveCurved:
 			body.Volume = curvedVolume
 			body.Centroid = curvedCentroid
+			// Before the rest record, so every later placement reads the covered bound.
+			if err := coverPrismCentroid(body, srcFaces, xform); err != nil {
+				return nil, err
+			}
 			if xform == r3.Identity() {
-				rest = &restMass{volume: curvedVolume, centroid: curvedCentroid}
+				rest = &restMass{volume: curvedVolume, centroid: body.Centroid}
 			} else if err := placed.chargeCurvedMass(body, rest); err != nil {
 				return nil, err
 			}

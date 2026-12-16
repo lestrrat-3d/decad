@@ -1515,6 +1515,30 @@ A translation and an exact turn add nothing. A mirror is compared even where its
 basis is exact, since nothing else ties the flux of a mirrored solid, whose
 planes are given right-handed frames again, to the image.
 
+**A stitched circular prism also compares its centroid with its record.** The
+flux integral reads the held faces, whose rim centres are rounded world points,
+and its bound does not cover that rounding. The comparison runs in every build,
+at rest and placed, where all of these hold: every face of one `PatchEdges`
+body is an operand exactly once; that body's receiver is a surface-result prism
+with zero section displacement; and the section is one whole circle with no
+hole. Rule P then puts both level caps in the set, so the set bounds that prism.
+Its centre is the circle's centre at the middle level, carried through the
+record's, the patch's and the stitch's placements over the held numbers in
+rationals. A level that is only bounded adds half the two level displacements
+along the image of the frame's `N`. The centroid bound is the larger of the
+published bound and the outward distance from the published centroid to that
+enclosure, so it can grow where the true centre already lay inside but the
+enclosure reaches beyond. No value changes. The rest record takes the covered
+bound.
+
+The comparison says nothing about any other source. A revolve keeps only its
+exact-rim-centre gate, a straight sweep gets no new certificate, and a section
+with a hole never closes through `PatchEdges` (R8): each of its caps is two
+one-edge chains, which Rule P does not admit. The volume is not compared; the
+recorded radius feeds it directly. The flux centroid also adds its anchor
+vertex to the offset from it, and that addition's rounding is in the bound for
+every curved stitched solid, so a bound outside this comparison can grow too.
+
 **The clearance kernel's own carrier model (`agent-docs/clearance-design.md` §2)
 admits a stitched body only when the recorded triangle set exists — every
 face tetrahedron-eligible, this section's own closed, all-planar case — AND

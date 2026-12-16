@@ -3523,3 +3523,5 @@
 15	0.00	TestStitchCurvedLoftCancellationKeepsThePieces
 15	0.00	TestStitchUnmarkedPollCount
 15	0.00	TestStitchBowedLoftCapChamfer
+15	0.00	TestStitchedCircularPrismBoundsCoverRecord
+15	0.00	TestStitchedRevolveCentroidCoversAnchorSum
