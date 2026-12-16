@@ -194,7 +194,7 @@ func splitParams(s string, pd, rd byte) ([]string, error) {
 		}
 		if digits > 0 && j < len(s) && s[j] == 'H' {
 			n, _ := strconv.Atoi(s[start:j])
-			if j+1+n > len(s) {
+			if n > len(s)-j-1 {
 				return nil, fmt.Errorf("a Hollerith string runs past the record")
 			}
 			out = append(out, s[j+1:j+1+n])
