@@ -511,6 +511,8 @@
 15	0.01	TestReadMeshBodyKeepsACountPastTheReading
 15	0.01	TestReadMeshBodyKeepsARepeatedFace
 15	0.01	TestReadMeshBodyKeepsASheetOnItself
+15	0.01	TestReadMeshBodyKeepsAnOpenSplit
+15	0.01	TestReadMeshBodyKeepsAClosedReading
 15	1.30	TestRetainedBlendKeywayCuspBounds
 15	1.04	TestRetainedBlendStripPatchCovered
 15	0.24	TestRetainedOpenRootFilletExactTangentEnds
