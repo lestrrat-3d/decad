@@ -20,7 +20,8 @@ type bodyFaces struct {
 	cylFaces   []*decad.Face
 	planes     []jointinfer.Plane
 	planeFaces []*decad.Face
-	planeTris  [][][3]r3.Vec     // parallel to planes: the mesh triangles of each plane face
+	planeTris  [][][3]r3.Vec     // parallel to planes: each plane face's mesh triangles, when contact
+	contact    bool              // keep planeTris, which only Check reads
 	unread     []explodeplan.Box // vertex boxes of the faces whose tag is neither a plane nor an uncharged cylinder
 	unmeshed   bool              // the body would not tessellate, so no face could be read
 	box        decad.Box
@@ -38,12 +39,12 @@ var faceTolerances = []float64{0.05, 0.1, 0.2, 0.5, 5}
 
 // readFaces reads the cylinder and plane faces of b. A face whose Surface is
 // neither a Plane nor a Cylinder is counted and never asked for a normal.
-func readFaces(ctx context.Context, b *decad.Body, verified bool) (*bodyFaces, error) {
+func readFaces(ctx context.Context, b *decad.Body, verified, contact bool) (*bodyFaces, error) {
 	box, err := b.Bounds()
 	if err != nil {
 		return nil, err
 	}
-	bf := &bodyFaces{box: box}
+	bf := &bodyFaces{box: box, contact: contact}
 	mesh, tol, ver, err := meshOf(ctx, b, verified)
 	if err != nil {
 		if errors.Is(err, decad.ErrUnsupported) {
@@ -121,11 +122,13 @@ func (bf *bodyFaces) addPlane(f *decad.Face, verts []r3.Vec, idx []int) {
 		return
 	}
 	lo, hi := boxOf(verts, idx)
-	tris := make([][3]r3.Vec, 0, len(idx)/3)
-	for k := 0; k+2 < len(idx); k += 3 {
-		tris = append(tris, [3]r3.Vec{verts[idx[k]], verts[idx[k+1]], verts[idx[k+2]]})
+	if bf.contact {
+		tris := make([][3]r3.Vec, 0, len(idx)/3)
+		for k := 0; k+2 < len(idx); k += 3 {
+			tris = append(tris, [3]r3.Vec{verts[idx[k]], verts[idx[k+1]], verts[idx[k+2]]})
+		}
+		bf.planeTris = append(bf.planeTris, tris)
 	}
-	bf.planeTris = append(bf.planeTris, tris)
 	bf.planes = append(bf.planes, jointinfer.Plane{Normal: u, Offset: u.Dot(v0), Min: lo, Max: hi,
 		Bound: n.Bound.Base()})
 	bf.planeFaces = append(bf.planeFaces, f)
@@ -178,6 +181,7 @@ func boxOf(verts []r3.Vec, idx []int) (r3.Vec, r3.Vec) {
 type faceCache struct {
 	byID     map[*decad.Body]*bodyFaces
 	verified bool
+	contact  bool // keep the plane faces' triangles
 }
 
 // newFaceCache returns a cache that meshes bodies at VerifyNone, or at VerifyAll
@@ -190,7 +194,7 @@ func (c *faceCache) get(ctx context.Context, b *decad.Body) (*bodyFaces, error) 
 	if bf, ok := c.byID[b]; ok {
 		return bf, nil
 	}
-	bf, err := readFaces(ctx, b, c.verified)
+	bf, err := readFaces(ctx, b, c.verified, c.contact)
 	if err != nil {
 		return nil, err
 	}

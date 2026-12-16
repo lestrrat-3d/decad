@@ -49,6 +49,9 @@ type Mesh struct {
 	n         topo.Mesh
 	queryOnce sync.Once
 	queryData *pointquery.PreparedMesh
+	// scale is the largest absolute vertex coordinate, kept by vertexScale.
+	scaleOnce sync.Once
+	scale     float64
 }
 
 // Vertices returns the mesh vertex positions in millimetres (core §5.2).

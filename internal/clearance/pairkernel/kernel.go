@@ -84,10 +84,13 @@ type pairKernel struct {
 // proves several pairs at once. A body's model is built outside the lock, so
 // two pairs asking for the same body at once may both build it; the build is
 // deterministic, and the first stored model is the one every later call
-// reads. The zero value is ready to use.
+// reads. The zero value is ready to use. A hit of the zero value spends none
+// of the build's work steps; NewModelCache makes the Cache whose hits do.
 type Cache struct {
 	mu      sync.Mutex
 	entries map[*topo.Body]cacheEntry
+	// replay is set by NewModelCache.
+	replay bool
 	// stations keeps the section stations of the profiles this call reads
 	// (diameter.StationMemo). It lives and dies with the cache.
 	stations diameter.StationMemo
@@ -99,7 +102,20 @@ type cacheEntry struct {
 	// gate is the body's gate points once read (gatePoints). It sits in the
 	// entry so evicting the body's entry drops it with the carrier model.
 	gate *gateReading
+	// steps is the work steps the model's build counted, kept by a
+	// NewModelCache entry alone.
+	steps uint64
 }
+
+// NewModelCache returns a Cache that keeps finished carrier models and nothing
+// else: a hit polls the context and counts work steps as the model's build
+// did, at the same places, so a pair reads as with a nil Cache. A refused or
+// failed build is not kept, and gate points are read afresh.
+//
+// A caller's context whose Err gives neither context.Canceled nor
+// context.DeadlineExceeded can read as a refusal of the body during a prism or
+// brep build, and reads as that error on a hit.
+func NewModelCache() *Cache { return &Cache{replay: true} }
 
 // gateReading is one body's bodyGatePoints answer.
 type gateReading struct {
@@ -125,7 +141,7 @@ func (cache *Cache) Evict(body *topo.Body) {
 // modified.
 func (cache *Cache) gatePoints(ctx context.Context, budget *proofbound.WorkBudget,
 	body *topo.Body) (diameter.GatePoints, bool, error) {
-	if cache == nil {
+	if cache == nil || cache.replay {
 		return bodyGatePoints(ctx, budget, body, nil)
 	}
 	cache.mu.Lock()
@@ -164,6 +180,9 @@ func (cache *Cache) get(budget *proofbound.WorkBudget, body *topo.Body) (*bodyGe
 	if cache == nil {
 		return newBodyGeomBudget(budget, body)
 	}
+	if cache.replay {
+		return cache.replayed(budget, body)
+	}
 	if err := budget.Err(); err != nil {
 		return nil, false, err
 	}
@@ -187,6 +206,42 @@ func (cache *Cache) get(budget *proofbound.WorkBudget, body *topo.Body) (*bodyGe
 	}
 	cache.entries[body] = cacheEntry{geom: geom, ok: ok}
 	return geom, ok, nil
+}
+
+// replayed is get for a NewModelCache. A miss is a build as with a nil Cache.
+// A hit repeats what that build asked of the budget: its one poll, then its
+// work steps. A build takes the context through nothing else and returns a
+// failed step's error bare, so a hit fails where and how the build would.
+// Two callers may build one body at once; each counts its own steps, neither
+// waits, and the first stored model stays.
+func (cache *Cache) replayed(budget *proofbound.WorkBudget, body *topo.Body) (*bodyGeom, bool, error) {
+	cache.mu.Lock()
+	entry, found := cache.entries[body]
+	cache.mu.Unlock()
+	if found {
+		if err := budget.Err(); err != nil {
+			return nil, false, err
+		}
+		if _, err := budget.StepN(entry.steps); err != nil {
+			return nil, false, err
+		}
+		return entry.geom, true, nil
+	}
+	before, counted := budget.CountedSteps()
+	geom, ok, err := newBodyGeomBudget(budget, body)
+	if err != nil || !ok || !counted {
+		return geom, ok, err
+	}
+	after, _ := budget.CountedSteps()
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if _, found := cache.entries[body]; !found {
+		if cache.entries == nil {
+			cache.entries = make(map[*topo.Body]cacheEntry)
+		}
+		cache.entries[body] = cacheEntry{geom: geom, ok: true, steps: after - before}
+	}
+	return geom, true, nil
 }
 
 // DeltaWiden widens a held-candidate interval [lo, hi] by the two bodies'

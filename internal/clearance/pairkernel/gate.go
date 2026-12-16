@@ -59,7 +59,8 @@ func bodyGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body *to
 // Each body's points come through Cache.gatePoints, so a body read in an
 // earlier pair of the same call is not read again. The joined set g starts
 // empty and Join only appends into it, so a stored reading's slice is never
-// appended to; keep it that way. A nil cache reads every body fresh.
+// appended to; keep it that way. A nil cache reads every body fresh, and so does a
+// NewModelCache.
 func PairGateDiameter(ctx context.Context, a, b *topo.Body, cache *Cache) (float64, error) {
 	// The gate readers use this budget only through Step, StepN and Err. It
 	// calls ctx.Err at each multiple of WorkPollInterval steps, and its StepN

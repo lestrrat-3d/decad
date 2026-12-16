@@ -78,6 +78,14 @@ func NewMeshBody(ctx context.Context, vertices []r3.Vec, triangles [][3]int) (*M
 	return newMeshBody(ctx, vertices, triangles, true)
 }
 
+// newOwnedMeshBody is NewMeshBody for slices that a reader made for this body
+// alone: it copies only a slice with spare capacity ([meshbody.Fitted]). It is in
+// root because it makes a MeshBody, whose fields are private.
+func newOwnedMeshBody(ctx context.Context, vertices []r3.Vec, triangles [][3]int) (*MeshBody, error) {
+	vertices, triangles = meshbody.Fitted(vertices, triangles)
+	return newMeshBody(ctx, vertices, triangles, false)
+}
+
 // newMeshBody reads the mesh once and either copies its input slices or takes
 // ownership of them, as selected by copySlices. The copy comes first, so that a
 // caller whose context changes its slices cannot reach the mesh being read.

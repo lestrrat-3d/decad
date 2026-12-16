@@ -130,7 +130,7 @@ func ReadSTL(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*MeshB
 	if err != nil {
 		return nil, err
 	}
-	return NewMeshBody(ctx, mesh.Vertices, mesh.Triangles)
+	return newOwnedMeshBody(ctx, mesh.Vertices, mesh.Triangles)
 }
 
 // ReadOBJ reads a Wavefront OBJ file into a [MeshBody]
@@ -156,7 +156,7 @@ func ReadOBJ(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*MeshB
 	if err != nil {
 		return nil, err
 	}
-	return NewMeshBody(ctx, mesh.Vertices, mesh.Triangles)
+	return newOwnedMeshBody(ctx, mesh.Vertices, mesh.Triangles)
 }
 
 // ReadThreeMF reads a 3MF package into a [MeshBody]
@@ -202,7 +202,7 @@ func ReadThreeMF(ctx context.Context, r io.Reader, opts ...MeshImportOption) (*M
 	if err != nil {
 		return nil, err
 	}
-	return NewMeshBody(ctx, mesh.Vertices, mesh.Triangles)
+	return newOwnedMeshBody(ctx, mesh.Vertices, mesh.Triangles)
 }
 
 // ReadIGES reads the planar-faced solids of an IGES file into a [MeshBody]

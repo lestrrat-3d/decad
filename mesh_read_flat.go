@@ -9,8 +9,10 @@ import (
 
 // newReadMeshBody builds the mesh body of a STEP or IGES reading
 // (agent-docs/format-io-design.md, STEP import I21). It is in root because it
-// builds with NewMeshBody, which an internal package cannot call, and reads the
-// mesh body's exact signed volume.
+// builds with newOwnedMeshBody, which an internal package cannot call, and reads
+// the mesh body's exact signed volume. The reading must have made both slices for
+// this call. The two bodies built here can hold the same vertices, which neither
+// changes, and only one of them is returned.
 //
 // A body that reads open and holds a triangle of no area has the split beside
 // flat triangles run on it. That mesh is used only if no triangle with area was
@@ -19,7 +21,7 @@ import (
 // reading is returned. The only errors it adds to NewMeshBody's are the
 // context's.
 func newReadMeshBody(ctx context.Context, vertices []r3.Vec, triangles [][3]int) (*MeshBody, error) {
-	body, err := NewMeshBody(ctx, vertices, triangles)
+	body, err := newOwnedMeshBody(ctx, vertices, triangles)
 	if err != nil {
 		return nil, err
 	}
@@ -36,7 +38,7 @@ func newReadMeshBody(ctx context.Context, vertices []r3.Vec, triangles [][3]int)
 	if !kept || len(split) != len(triangles) {
 		return body, nil
 	}
-	other, err := NewMeshBody(ctx, vertices, split)
+	other, err := newOwnedMeshBody(ctx, vertices, split)
 	switch {
 	case canceled(err):
 		return nil, err

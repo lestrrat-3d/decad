@@ -130,12 +130,15 @@ func evidence(r JointResult) string {
 	return strings.Join(parts, "; ")
 }
 
+// cellEscapes is built once for every cell; a Replacer is safe for concurrent use.
+var cellEscapes = strings.NewReplacer("|", "\\|", "\n", " ")
+
 // cell makes text safe inside a table cell.
 func cell(s string) string {
 	if s == "" {
 		return "-"
 	}
-	return strings.NewReplacer("|", "\\|", "\n", " ").Replace(s)
+	return cellEscapes.Replace(s)
 }
 
 // measure prints a reading in the unit u with its bound when it has one, or "-"
