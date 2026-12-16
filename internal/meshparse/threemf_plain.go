@@ -22,9 +22,10 @@ const pollEvery = 4096
 // decoder.
 const maxPlainValue = 32
 
-// maxRefused is how many elements in a row readPlainRun may fail to take before
-// it is no longer called for their object. A writer that spells one element so
-// spells them all, and each try reads an element the decoder then reads again.
+// maxRefused is how many tries of readPlainRun may fail, with no element taken
+// between them, before it is no longer called for their object. A writer that
+// spells one element so spells them all, and each try reads an element the
+// decoder then reads again.
 const maxRefused = 4
 
 // plainReader serves a model part to the decoder one byte at a time, so the

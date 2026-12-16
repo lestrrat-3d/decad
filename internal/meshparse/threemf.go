@@ -32,7 +32,8 @@ type threeMFObject struct {
 	triangles  [][3]int
 	components []threeMFComponent
 	hasMesh    bool
-	// refused counts the elements in a row that readPlainRun did not take.
+	// refused counts the elements readPlainRun failed to take since the last one
+	// it took.
 	refused int
 }
 
