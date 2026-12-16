@@ -85,7 +85,9 @@ func BuildSupportFace(solid *PlanarSolid, points []proofarith.DyV3,
 	}
 	project := func(v proofarith.DyV3) [2]*big.Rat {
 		i, j := (drop+1)%3, (drop+2)%3
-		return [2]*big.Rat{v[i].Rat(), v[j].Rat()}
+		// The locals keep both components alive across the first Rat (golang/go#83201).
+		vi, vj := v[i], v[j]
+		return [2]*big.Rat{vi.Rat(), vj.Rat()}
 	}
 	face := SupportFace{ID: -1, Drop: drop}
 	directed := make(map[[2]int]struct{})

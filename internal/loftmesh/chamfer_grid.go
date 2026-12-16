@@ -245,10 +245,12 @@ func ChamferNearCovered(ctx context.Context, tri [3]proofarith.Xpt,
 		}
 	}
 	i, j, k := longest, (longest+1)%3, (longest+2)%3
-	mid := proofarith.Xlerp(tri[i], tri[j], big.NewInt(1), big.NewInt(2))
-	return ChamferNearCovered(ctx, [3]proofarith.Xpt{tri[i], mid, tri[k]},
+	// The locals keep the vertices alive across the first recursive call (golang/go#83201).
+	vi, vj, vk := tri[i], tri[j], tri[k]
+	mid := proofarith.Xlerp(vi, vj, big.NewInt(1), big.NewInt(2))
+	return ChamferNearCovered(ctx, [3]proofarith.Xpt{vi, mid, vk},
 		grid, reach2, depth-1, steps, maxSteps) &&
-		ChamferNearCovered(ctx, [3]proofarith.Xpt{mid, tri[j], tri[k]},
+		ChamferNearCovered(ctx, [3]proofarith.Xpt{mid, vj, vk},
 			grid, reach2, depth-1, steps, maxSteps)
 }
 

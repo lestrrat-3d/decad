@@ -62,10 +62,12 @@ func SharedAxisOf(pa, pb Operand) SharedAxis {
 			i = j
 		}
 	}
-	if nd[i].Sign() == 0 {
+	// The locals keep both components alive across the allocations below (golang/go#83201).
+	shift, along := d[i], nd[i]
+	if along.Sign() == 0 {
 		return SharedAxis{}
 	}
-	return SharedAxis{OK: true, Shift: new(big.Rat).Quo(d[i].Rat(), nd[i].Rat())}
+	return SharedAxis{OK: true, Shift: new(big.Rat).Quo(shift.Rat(), along.Rat())}
 }
 
 // ZShift is G5's exact shift, or zero for G3's coplanar arm.

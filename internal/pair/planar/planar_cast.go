@@ -370,7 +370,9 @@ func (p *planarPrep) planeSign(t int, x hpoint) int {
 	}
 	if axis >= 0 {
 		v0 := p.s.Verts[p.s.Tris[t][0]]
-		sign := proof.DyCmp(x.x[axis], proof.DyMul(x.w, v0[axis]))
+		// The locals keep both components alive across DyMul (golang/go#83201).
+		xa, va := x.x[axis], v0[axis]
+		sign := proof.DyCmp(xa, proof.DyMul(x.w, va))
 		if normal[axis].Sign() < 0 {
 			return -sign
 		}
