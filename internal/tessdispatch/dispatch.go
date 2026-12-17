@@ -185,7 +185,7 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 			return stitchtess.Curved(ctx, b, sp, chord, revolvetess.Level(verify), formatSurface)
 		}
 		// The all-planar stitch restatement takes no chord tolerance.
-		return stitchtess.Restate(ctx, b, sp, formatSurface)
+		return stitchtess.Restate(ctx, b, sp, verify >= All, formatSurface)
 	}
 	if pp, ok := b.Payload.(patchchain.BodyPayload); ok {
 		return bodyPatchMesh(ctx, b, pp, chord, verify, opts)

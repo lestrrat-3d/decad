@@ -453,7 +453,8 @@ func (e *Edge) IsFree() bool { return len(e.n.Faces) == 1 }
 // chord understates the curved locus the exact offset family denotes
 // (agent-docs/modify-design.md Part R §8.3), and a corner whose locus enclosure this
 // evaluator cannot build refuses the same way rather than publish an
-// understated Bound.
+// understated Bound. A rim of a Loft that was built from straight chords is
+// that chord, and reads its length.
 func (e *Edge) Length() (Measurement, error) {
 	if e.n.LengthUnbounded {
 		return Measurement{}, fmt.Errorf(`%w: this edge's true length has no proven bound this evaluator can publish`, ErrUnsupported)
@@ -532,7 +533,9 @@ func (f *Face) Edges() []*Edge {
 
 // Area returns the face's area: Exact only when the result is proved exactly
 // representable. Analytic float evaluation and boolean-built Faceted faces
-// return Approximate with their proven bounds.
+// return Approximate with their proven bounds. A wall face of a Loft that was
+// built from straight chords reads that straight piece; a Loft's cap bound
+// covers the curve its profile records.
 func (f *Face) Area() (Measurement, error) {
 	return Measurement{
 		Value:     units.SquareMillimeters(f.n.Area),

@@ -1818,7 +1818,16 @@ both.
   denotes differs from it by at most `capAreaAllow` — the per-cell tube over
   that cap's charged cells (§5.2). The two caps' `capAreaAllow`s enter `Area`'s bound
   directly, with no plane-offset division of any kind: a cap's area gap is an
-  area gap whether or not its own plane passes through the anchor.
+  area gap whether or not its own plane passes through the anchor. Each cap
+  face's own `Area` takes its own `capAreaAllow` the same way, times `1 + e` of
+  that cap's section map. A cap takes none where every pairing of its loops is
+  line to line; a straight side paired with a curved one takes the pairing's
+  term at its own length, which covers that cap and is loose. A hole whose area
+  is read from its recorded circle takes none either. With this term a cap's
+  bound can stop being finite, and `Unstitch` and `Stitch` then refuse the
+  derived body; a finite bound can lie beyond a `Verify` tolerance. A chorded
+  side's wall faces and rims stay the straight pieces the build made: their
+  `Face.Area` and `Edge.Length` carry no curve term.
 - **The wall term is the SUM of two independent residual legs beside the
   chorded wall reading's own bound.** `CellBilinearArea` publishes the
   bilinear patch directly, so no held-to-bilinear twist allowance remains.
@@ -3156,6 +3165,13 @@ held cap polygon. When present, its bore remains the original full circle,
 so both bore rims stay sharp. The source record, including each spline flank,
 is stored with the result for its displacement proof. The chamfer offsets
 the held polygon's edges; it does not denote a smooth-spline offset.
+
+The height and the upper cap's corners are read from the second section's frame in the first one's, which rounds.
+Where the loft states no departure, is drawn on the X and Y directions and has both section origins on the Z axis,
+the held corners are the recorded ones and only the height can round. There the upper level carries the difference
+between the held height and the exact difference of the two origins, rounded up, and the upper cap records the exact
+height. An exact height adds nothing. On every other frame the projected upper corners are not proven against the
+drawn section.
 
 The cap-band surface and area proofs apply to that polygonal band.
 `Volume`, `Area`, `Bounds`, `Centroid`, and tessellation also add the source

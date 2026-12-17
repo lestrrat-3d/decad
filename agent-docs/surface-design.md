@@ -818,6 +818,15 @@ endpoints' distances, each moved face's area bound by `d·P + n·d²` for its
 perimeter `P` and `n` vertices, the body box, and the volume and centroid
 (`massDelta`), which is never `Exact`. The merge is recorded in the plan and
 replayed by every placement.
+`Body.Area` of a sheet of `Loft` pieces is the sum of the retained faces' own
+areas, with multiplicity; a merge widens their bounds and keeps their values
+(`loft-design.md` §8). This states areas only, not a box, a distance or the area
+of a union of surfaces. An all-planar `Stitch` meshes through
+`stitchtess.Restate`, whose area allowance under full verification is the larger
+of the vertex allowance and the distance from the triangles' certified area to
+`Body.Area`'s interval, so it covers a cap's curve where the triangles chord it.
+Full verification therefore takes one more budget step per triangle there, before
+the topology checks.
 
 **A weld key claimed by three or more free edges joins none of them.** Table
 J's admission is pairwise, but a caller can hand `Stitch` more than two
