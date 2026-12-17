@@ -327,12 +327,15 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 	// the source's allowance (agent-docs/surface-design.md §6.6).
 	if cbp.LoftSource != nil && cbp.LoftSource.Chorded {
 		budget := proofbound.NewWorkBudget(ctx)
+		// The Loft's departure is not proven for the offset this body denotes, caps included.
 		for _, face := range faces {
 			if err := budget.Step(); err != nil {
 				return nil, err
 			}
 			face.DenotationMayDiffer = true
+			face.ChordAllow = topo.ChordAllowUnproven
 		}
+		capStart.ChordAllow, capEnd.ChordAllow = topo.ChordAllowUnproven, topo.ChordAllowUnproven
 	}
 	faces = append(faces, capStart, capEnd)
 	shell := env.Alloc.NewFaceShell()

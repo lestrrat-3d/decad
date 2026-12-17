@@ -79,6 +79,10 @@ type Options struct {
 // tessellateContext withholds them afterwards.
 func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts Options) (*topo.Mesh, error) {
 	formatSurface := opts.Surface
+	// Every face distance, export and body file reads this mesh and its bound, which would not cover the true faces.
+	if topo.UnprovenSheet(b) {
+		return nil, fmt.Errorf(`%w: a face of this sheet chords a curve with no proven allowance`, decaderr.ErrUnsupported)
+	}
 	if p, ok := b.Payload.(revolvebore.Payload); ok {
 		sources, err := revolveboretess.BuildSources(ctx, b, p, chord)
 		if err != nil {

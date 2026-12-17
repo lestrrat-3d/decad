@@ -1,6 +1,7 @@
 package patchchain
 
 import (
+	"context"
 	"fmt"
 	"math"
 
@@ -81,23 +82,27 @@ type GeometryEdge struct {
 	Kind         CurveKind
 	CurveName    string
 	Forward      bool
+	// Bound is how far the ends, the centre and every point of the denoted edge can lie
+	// from the held edge. It is infinite for a circular edge whose builder does not
+	// prove that the denoted one runs the same way round.
+	Bound float64
 }
 
-// OrientedNormal reads a curved carrier axis first, then uses the straight
-// chain's Newell sum. Reversing a curved edge negates its effective axis.
-// For a straight closed chain, Σ Pi × Pi+1 in walk order is twice its signed
-// area vector, independent of the origin; reversing the walk negates it.
-// No candidate frame sign is corrected from a computed area, since that
-// would conceal a wrong edge-sense decision. An exact-arm patch publishes
-// this normal; a level-arm patch uses it only to choose the level normal's
-// sign (agent-docs/surface-design.md §5.2). Float operations retain their order.
-func OrientedNormal(edges []GeometryEdge) (r3.Vec, error) {
-	for _, edge := range edges {
-		if edge.Kind != Circle && edge.Kind != Arc {
-			continue
-		}
-		axis := edge.Axis
-		if !edge.Forward {
+// orientedNormal returns a normal of the chain's plane, on the side from which the
+// whole walk runs counter-clockwise. Reversing the walk negates it.
+//
+// The direction is the axis of the first circular edge, or a straight chain's
+// Newell sum: Σ Pi × Pi+1 in walk order is twice its signed area vector,
+// independent of the origin. The sum states the side as well. An axis does not: an
+// arc that cuts into the rim turns the other way than the walk does. So side says
+// whether the walk runs counter-clockwise (1) or clockwise (-1) seen from that axis,
+// as walkSide reads it, whichever edge is first. Where side is 0 the axis stays as it is.
+// The walk itself is never changed here. An exact-arm patch publishes this normal; a
+// level-arm patch uses it only to choose the level normal's sign
+// (agent-docs/surface-design.md §5.2). Float operations retain their order.
+func orientedNormal(edges []GeometryEdge, side int) (r3.Vec, error) {
+	if axis, ok := firstAxis(edges); ok {
+		if side < 0 {
 			axis = axis.Scale(-1)
 		}
 		return axis, nil
@@ -116,6 +121,127 @@ func OrientedNormal(edges []GeometryEdge) (r3.Vec, error) {
 	}
 	return sum, nil
 }
+
+// firstAxis is the axis about which the walk runs along its first circular edge
+// counter-clockwise.
+func firstAxis(edges []GeometryEdge) (r3.Vec, bool) {
+	for _, edge := range edges {
+		if edge.Kind != Circle && edge.Kind != Arc {
+			continue
+		}
+		if !edge.Forward {
+			return edge.Axis.Scale(-1), true
+		}
+		return edge.Axis, true
+	}
+	return r3.Vec{}, false
+}
+
+// walkSide is 1 where the denoted rim runs counter-clockwise seen from firstAxis's side,
+// -1 where it runs clockwise, and 0 where walkArea does not decide it.
+func walkSide(ctx context.Context, p *placing, edges []GeometryEdge) (int, error) {
+	area, slack, err := walkArea(ctx, p, edges)
+	switch {
+	case err != nil:
+		return 0, err
+	case area > slack:
+		return 1, nil
+	case area < -slack:
+		return -1, nil
+	}
+	return 0, nil
+}
+
+// walkArea is twice the area the closed walk encloses, seen from firstAxis's side and
+// positive where the walk runs counter-clockwise. A line from a to b, read from the walk's
+// first point, gives axis · a × b. An arc about c, from s to e read from c, gives |s||e|θ
+// for its sweep θ, and axis · c × (e − s).
+//
+// The second result is how far that sum can be from the denoted rim's. Each edge adds
+// three shares.
+//   - For the float steps: its size times its size and largest coordinate together,
+//     times 2⁻⁴⁶ for every edge of the walk and eight more.
+//   - For its Bound d: 64·d times its size and d together. A line's ends move by d each,
+//     and where the denoted ends of two edges at a corner differ, both are within d of
+//     the corner. For an arc, every point of the denoted curve lies within d of the held circle of
+//     radius r, so its distance ρ from the held centre, seen along the axis, stays
+//     within d of r, also where the curve is an ellipse. The curve is convex and its own
+//     centre lies within d, so the angle about the held centre only grows along it, and
+//     its area part is ρ² integrated over its sweep. Here d is at most r/30. The held
+//     |s| and |e| are within 2d of r, so ρ² and |s||e| differ by at most 6.1·r·d, over at
+//     most one turn. The two ends turn by at most asin(d/(r − d)) each, which is less than
+//     1.04·d/r. The heights of s and e over the plane, at most 2d each, add less than r·d.
+//     All of it is below 43·r·d, and the size is at least 1.8·r.
+//   - For products below the normal range: 2⁻¹⁰⁶⁰. Each of the 32 or fewer is off by at most
+//     2⁻¹⁰⁷⁵. A change of h in the sine and cosine terms changes |s||e|θ by at most 3π·h,
+//     since the angle turns by at most π·h/|s||e|.
+//
+// An arc whose ends lie in one direction from its centre to within its shares can be a
+// point or a whole turn, so it adds the whole turn.
+//
+// The second result is infinite for a straight rim, for a rim of one edge, whose axis
+// already states the side, and from the first edge that cannot be read: a full circle among
+// others, an arc about another axis, a Bound of more than a 32nd of |s| or |e|, or any
+// figure past 2⁴⁰⁰. No product below that overflows.
+func walkArea(ctx context.Context, p *placing, edges []GeometryEdge) (float64, float64, error) {
+	open := math.Inf(1)
+	first, ok := firstAxis(edges)
+	if !ok || len(edges) == 1 {
+		return 0, open, nil
+	}
+	axis, ok := first.Normalize()
+	if !ok {
+		return 0, open, nil
+	}
+	from := edges[0].Start
+	sum, slack, unit := 0.0, 0.0, 0x1p-46*float64(len(edges)+8)
+	for _, edge := range edges {
+		if err := p.step(ctx); err != nil {
+			return 0, 0, err
+		}
+		a, b := edge.Start.Sub(from), edge.End.Sub(from)
+		size, far := a.Len()+b.Len(), max(vecReach(edge.Start), vecReach(edge.End), vecReach(from))
+		var c, s, e r3.Vec
+		if edge.Kind != Line {
+			c, s, e = edge.Center.Sub(from), edge.Start.Sub(edge.Center), edge.End.Sub(edge.Center)
+			size, far = c.Len()+s.Len()+e.Len(), max(far, vecReach(edge.Center))
+		}
+		if !(max(size, far, edge.Bound) <= 0x1p400) {
+			return 0, open, nil
+		}
+		off := unit*size*(size+far) + 64*edge.Bound*(size+edge.Bound) + 0x1p-1060
+		area := axis.Dot(a.Cross(b))
+		if edge.Kind != Line {
+			turn := 1.0
+			if edge.Axis == first.Scale(-1) {
+				turn = -1
+			} else if edge.Axis != first {
+				return 0, open, nil
+			}
+			if edge.Kind != Arc || !(32*edge.Bound <= min(s.Len(), e.Len())) {
+				return 0, open, nil
+			}
+			sin, cos := turn*axis.Dot(s.Cross(e)), s.Dot(e)
+			sweep, both := math.Atan2(sin, cos), math.Hypot(sin, cos)
+			if sweep <= 0 {
+				sweep += 2 * math.Pi
+			}
+			area = turn*both*sweep + axis.Dot(c.Cross(edge.End.Sub(edge.Start)))
+			if math.Abs(sin) <= off && cos >= -off {
+				off += 2 * math.Pi * (both + off)
+			}
+		}
+		if !edge.Forward {
+			area = -area
+		}
+		sum += area
+		slack += off
+	}
+	return sum, slack, nil
+}
+
+// vecReach is the largest coordinate of v in size.
+func vecReach(v r3.Vec) float64 { return max(math.Abs(v.X), math.Abs(v.Y), math.Abs(v.Z)) }
 
 // LevelNormal uses the fitted normal only to choose the recorded normal's sign.
 // The published direction is the token's frame-derived normal or its exact

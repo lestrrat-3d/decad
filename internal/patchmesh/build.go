@@ -79,17 +79,12 @@ func Planar(ctx context.Context, b *topo.Body, pp patchchain.BodyPayload, verify
 		return nil, err
 	}
 	var err error
-	mesh.Triangles, mesh.Source, err = stitchrecord.TriangulateFaces(ctx, faces, classOf)
+	mesh.Triangles, mesh.Source, err = stitchrecord.TriangulateFaces(ctx, faces, classOf, nil)
 	if err != nil {
 		return nil, err
 	}
 	if err := patchchain.OrientBodyPatchFilledFaces(mesh, b, classOf, budget); err != nil {
 		return nil, err
-	}
-	if pp.Xform.IsReflection() {
-		for i := range mesh.Triangles {
-			mesh.Triangles[i][1], mesh.Triangles[i][2] = mesh.Triangles[i][2], mesh.Triangles[i][1]
-		}
 	}
 	if err := tessellation.RequireCapBlendFacetAreas(mesh.Vertices, mesh.Triangles, "PatchEdges sheet"); err != nil {
 		return nil, err
@@ -114,6 +109,8 @@ func Planar(ctx context.Context, b *topo.Body, pp patchchain.BodyPayload, verify
 		return nil, err
 	}
 	for f, bound := range bounds {
+		// A face that chords a curve may lie that much farther from its triangles.
+		bound = topo.ChordedFaceBound(bound, f.ChordAllow)
 		topobuild.SetFaceBound(mesh, f, bound)
 	}
 	if verify < VerifyAll {

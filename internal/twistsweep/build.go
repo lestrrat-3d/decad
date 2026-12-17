@@ -339,6 +339,7 @@ func Eval(ctx context.Context, env topo.Env, profile profileRecord,
 		// is intentional until a triangular-domain quadrature is added.
 		face.AreaBound = proofbound.AbsSumUpper(face.AreaBound, face.Area, trueArea, trueAreaBound)
 		face.AxialDelta, face.HasAxialDelta = delta, true
+		face.ChordAllow = 0 // delta is in every vertex bound
 	}
 	if err := topobuild.ValidateLoftBodyMeasurements(heldBody); err != nil {
 		return nil, err

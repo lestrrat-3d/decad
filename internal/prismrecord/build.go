@@ -367,6 +367,40 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 	return body, nil
 }
 
+// markDirectedArcs sets CurveDirected on the two rim edges of the wall that segment sweeps.
+// The order of a segment's recorded parameters states the sense of the denoted arc, so the
+// mark is set only where the held axis has that sense, and never from the angles a walk
+// rounds. The corners' bounds cover the ends that the segments on both sides denote
+// (boundarywalk.JunctionVertexAt), and CircleCurveBound counts the whole shift of the
+// centre. A displaced section need not keep the recorded sense.
+func markDirectedArcs(pp Payload, segment sectionrecord.CurveSegment, rims ...*topo.Edge) {
+	if pp.SectionDelta != 0 {
+		return
+	}
+	segment, err := sectionrecord.NormalizeSegment(segment)
+	if err != nil {
+		return
+	}
+	var from, to float64
+	switch s := segment.(type) {
+	case sectionrecord.ArcSeg:
+		from, to = s.TStart, s.TEnd
+	case sectionrecord.CircleSeg:
+		from, to = s.TStart, s.TEnd
+	}
+	if from == to || !(min(from, to) >= 0 && max(from, to) <= 1) {
+		return
+	}
+	axis := pp.Dir(0, 0, 1)
+	if (to < from) != pp.Reflected() {
+		axis = axis.Scale(-1)
+	}
+	for _, rim := range rims {
+		arc, ok := rim.Curve.(surfacegeom.Arc3)
+		rim.CurveDirected = ok && rim.CurveBounded && arc.Axis == axis
+	}
+}
+
 // BuildWallGeometry builds one wall's two rim curves and the surface it
 // sweeps, from its walk alone, allocating both edges through alloc: convex is boundarywalk.RimConvexity's own answer for this
 // walk, and closed marks a single whole closed walk sharing one seam vertex
@@ -1002,6 +1036,11 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 		})
 		if recordPrismFace && len(w.Segs) == 1 {
 			face.RecordPrismFace(topo.PrismFaceWall, roleLoop, w.Segs[0])
+			// A rim that joins segments elsewhere drops the bounds of the points where they
+			// meet, so none of its arcs is marked.
+			if w.Kind == survey2d.WalkCircular && n == len(loop.Segments) {
+				markDirectedArcs(pp, loop.Segments[w.Segs[0]], bottomEdge, topEdge)
+			}
 		}
 		if singleClosed {
 			// A closed cylindrical band has TWO boundary loops — one circle

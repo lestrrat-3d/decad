@@ -83,16 +83,56 @@ func LumpsProvenSeparate[F any, V comparable](components [][]F, walk func(F, fun
 	return true
 }
 
-// BoxCorners expands a box before enumerating its corners in stitch order.
-func BoxCorners(boxMin, boxMax r3.Vec, inflate float64) [8]r3.Vec {
-	lo := r3.Vec{X: boxMin.X - inflate, Y: boxMin.Y - inflate, Z: boxMin.Z - inflate}
-	hi := r3.Vec{X: boxMax.X + inflate, Y: boxMax.Y + inflate, Z: boxMax.Z + inflate}
+// addOutward is a + w, one float further toward side where rounding left it short of the exact sum on that side, and a
+// bound on how far that lies from the exact sum.
+func addOutward(a, w, side float64) (float64, float64) {
+	s := a + w
+	part := s - a
+	lost := (a - (s - part)) + (w - part)
+	if lost*side > 0 {
+		out := math.Nextafter(s, math.Inf(int(side)))
+		return out, math.Abs(out - s)
+	}
+	return s, math.Abs(lost)
+}
+
+// BoxCorners expands a box before enumerating its corners in stitch order. The expanded ends are rounded outward, and
+// the second result bounds how far that moved any of them; it is zero where nothing rounded. WithEndRounding charges it.
+func BoxCorners(boxMin, boxMax r3.Vec, inflate float64) ([8]r3.Vec, float64) {
+	moved := 0.0
+	end := func(a, w, side float64) float64 {
+		out, by := addOutward(a, w, side)
+		moved = math.Max(moved, by)
+		return out
+	}
+	lo := r3.Vec{X: end(boxMin.X, -inflate, -1), Y: end(boxMin.Y, -inflate, -1), Z: end(boxMin.Z, -inflate, -1)}
+	hi := r3.Vec{X: end(boxMax.X, inflate, 1), Y: end(boxMax.Y, inflate, 1), Z: end(boxMax.Z, inflate, 1)}
 	return [8]r3.Vec{
 		{X: lo.X, Y: lo.Y, Z: lo.Z}, {X: hi.X, Y: lo.Y, Z: lo.Z},
 		{X: lo.X, Y: hi.Y, Z: lo.Z}, {X: lo.X, Y: lo.Y, Z: hi.Z},
 		{X: hi.X, Y: hi.Y, Z: lo.Z}, {X: hi.X, Y: lo.Y, Z: hi.Z},
 		{X: lo.X, Y: hi.Y, Z: hi.Z}, {X: hi.X, Y: hi.Y, Z: hi.Z},
+	}, moved
+}
+
+// WithEndRounding is bound plus what BoxCorners' rounding moved an end, carried through xform. Where nothing rounded it
+// is bound itself.
+func WithEndRounding(bound, moved float64, xform r3.Transform) float64 {
+	if moved == 0 {
+		return bound
 	}
+	return proofbound.AbsSumUpper(bound, TurnedWidening(moved, xform))
+}
+
+// TurnedWidening is a box bound carried through xform with the box's ends left where they are: a turned cube of
+// half-width w reaches sqrt(3) times as far along an axis, and r3 admits a basis only within 1e-9 of orthonormal, which
+// one float32 step covers. Under an identity basis it is w.
+func TurnedWidening(w float64, xform r3.Transform) float64 {
+	if xform.Basis() == r3.Identity().Basis() {
+		return w
+	}
+	turned := proofbound.Radius3D(w)
+	return proofbound.AbsSumUpper(turned, turned*0x1p-23)
 }
 
 // ZeroBound reports whether every magnitude in mags is exactly zero. budget
@@ -137,7 +177,8 @@ func UnstitchBounds(srcBounds measurement.Box, xform r3.Transform, delta float64
 	inflate := srcBounds.Bound.Base()
 	have := false
 	var lo, hi r3.Vec
-	for _, c := range BoxCorners(srcBounds.Min, srcBounds.Max, inflate) {
+	corners, moved := BoxCorners(srcBounds.Min, srcBounds.Max, inflate)
+	for _, c := range corners {
 		p := xform.Apply(c)
 		if !proofbound.FiniteVec(p) {
 			return measurement.Box{}, fmt.Errorf(`%w: a placed unstitch bound is not representable`, decaderr.ErrUnsupported)
@@ -150,5 +191,6 @@ func UnstitchBounds(srcBounds measurement.Box, xform r3.Transform, delta float64
 		lo = r3.Vec{X: math.Min(lo.X, p.X), Y: math.Min(lo.Y, p.Y), Z: math.Min(lo.Z, p.Z)}
 		hi = r3.Vec{X: math.Max(hi.X, p.X), Y: math.Max(hi.Y, p.Y), Z: math.Max(hi.Z, p.Z)}
 	}
-	return measurement.Box{Min: lo, Max: hi, Exactness: measurement.ExactnessOf(delta), Bound: units.Millimeters(delta)}, nil
+	total := WithEndRounding(delta, moved, xform)
+	return measurement.Box{Min: lo, Max: hi, Exactness: measurement.ExactnessOf(total), Bound: units.Millimeters(total)}, nil
 }

@@ -602,7 +602,7 @@ Four gates, in this order, and each is reject-only:
    generally do not land on bit-identical planes even though their true
    (unrounded) positions do — trivially zero for an axis-aligned sketch
    plane, where every cross term is an exact multiplication by 0 or 1, but
-   not in general. A normal FITTED to that data (`OrientedNormal`'s
+   not in general. A normal FITTED to that data (`orientedNormal`'s
    Newell sum, which the exact arm's own admitted chains use safely, because
    gate 3 there already proved those SAME coordinates bit-for-bit coplanar)
    would tilt the published plane away from the true one by that same
@@ -613,7 +613,7 @@ Four gates, in this order, and each is reject-only:
    `normal`, transformed by this evaluation's own placement) — the same
    frame-derived construction `prismrecord.Payload.CapFrame` already uses
    for a solid prism's caps, needing no fitting argument at all.
-   `OrientedNormal`'s fit still runs for such a chain, but only to
+   `orientedNormal`'s fit still runs for such a chain, but only to
    settle which of the token's two normal directions matches the chain's own
    walk sense (`LevelNormal`): its magnitude, and any tilt fitting
    approximately-coplanar data would carry, are discarded, never published.
@@ -639,13 +639,58 @@ adjacent face in some sense, and the patch traverses it in the opposite
 sense. That is a combinatorial choice with one answer, and it needs no
 geometry beyond deciding which of the two possible plane frames makes the
 resulting loop read as its own outer (counter-clockwise) boundary
-(`patchchain.OrientedNormal`, `internal/patchchain/orientation.go`) — never by trying a candidate
-frame and correcting its sign from a computed area, which would silently
-accept either sign and could never surface a dropped reversal. Where a
+(`patchchain.orientedNormal`, `internal/patchchain/orientation.go`). The whole
+walk decides that: a straight rim's Newell sum states the side itself, and a rim
+with a circular edge takes that edge's axis on the side of the area vector of
+all its edges (`walkSide`). An axis alone does not state the side, because an
+arc that cuts into the rim turns the other way than the rim does. That area is a
+float sum over held geometry, so it turns the axis only where it stands clear of
+an allowance (`walkArea`) for its rounding and for the bounds of the vertices and
+curves. An arc whose ends lie in one direction from its centre to within
+that allowance can be a point or a whole turn, and adds a whole turn to the
+allowance. A rim with a coordinate past 2⁴⁰⁰ decides nothing, and neither does
+one with an edge bound above a 32nd of an arc's radius, with a full circle among
+other edges, or with arcs about different axes. The scan stops at the first such
+edge, so the axis can be kept before all edges are read. Any circular edge in a
+chain of several edges starts the scan, whether or not a placement reflects. A rim
+of one full circle starts none, because its axis states the side. The edges it reads
+count towards the polls of `PatchEdges` (§6.7). Listing the rim's edges, once from the
+source and once from the copy, and looking for the first circular edge do not.
+
+A curve bound does not say which way round an arc runs: the rest of its circle is
+as near and has the same ends. So the area counts only where every circular edge
+of the rim carries `topo.Edge.CurveDirected`. One builder sets it: that of a whole
+straight prism (`prismrecord.Build`), on the arcs of its cap rims, where the
+section is recorded without a displacement and the held axis has the sense that
+the order of the segment's recorded parameters states (`markDirectedArcs`, called for
+each wall as it is built). A rim that joins several segments into one edge gets no
+mark. The
+corners' bounds cover both neighbours' recorded ends, and the curve bound covers
+the shift of the centre. `Unstitch`, `PatchEdges` and `Stitch` carry the mark,
+except where a weld moves the edge, and a placement stretches the corners' bounds
+with its own charge.
+
+No other builder sets the mark, so a rim with one of its circular edges keeps the
+axis of its first one. These are the walls of a re-expressed prism (`breprecord`,
+its bands included), of a draft (`draftrecord`), of an open profile's sheet
+(`chainrecord`), under a cap's chamfer or fillet (`capblend`), of a stacked prism
+(`stackedrecord`) and of a bore (`revolvebore`, `loftrecord`), every arc of a
+`Revolve`, a `Coil` or `PatchProfile`, and every circular edge without a curve
+bound.
+
+Where the area does not decide, the axis stays as it is. The walk is
+never turned round to fit, so a dropped reversal gives the opposite normal and
+stays visible. Where a
 chain's own adjacent faces do not agree among themselves on that sense — an
 assembly `Stitch`'s own orientation derivation refuses as non-orientable
 before it is ever assembled (R7), and so a shape no builder in this package
 can hand `PatchEdges` — that disagreement is `ErrDegenerate` (R18).
+
+The faces of a sheet whose own placement reflects can run against their normals
+(§6.7), all of them or none. `PatchEdges` runs the loops of their
+copies back (`copyFacesUnder`, `internal/patchchain/body.go`) and reads each chain
+edge from the walk run back, so the new face points outward. A replay under a
+placement does the same from the same source faces.
 
 **The new face's area is bounded against the rim it denotes.** The moments
 engine integrates the chain re-expressed into the fitted frame by float
@@ -820,13 +865,97 @@ perimeter `P` and `n` vertices, the body box, and the volume and centroid
 replayed by every placement.
 `Body.Area` of a sheet of `Loft` pieces is the sum of the retained faces' own
 areas, with multiplicity; a merge widens their bounds and keeps their values
-(`loft-design.md` §8). This states areas only, not a box, a distance or the area
-of a union of surfaces. An all-planar `Stitch` meshes through
+(`loft-design.md` §8). This is not the area of a union of surfaces. An all-planar `Stitch` meshes through
 `stitchtess.Restate`, whose area allowance under full verification is the larger
 of the vertex allowance and the distance from the triangles' certified area to
 `Body.Area`'s interval, so it covers a cap's curve where the triangles chord it.
 Full verification therefore takes one more budget step per triangle there, before
 the topology checks.
+
+**A face that chords a curve states how far it may lie from the true face.** A
+curved `Loft` records on each such face the departure its wall mesh is proved to
+(`topo.Face.ChordAllow`, millimetres, rounded up; past `math.MaxFloat32` it is
+infinite and every reader refuses). Every point of the held face is within it of
+the true face and the reverse, and vertex bounds come on top.
+
+For a wall triangle that is `loftmesh.MeshProof.FacetDeparture`, stepped one
+float32 up for the stretch of the frames and placement
+(`topo.ChordAllowFor`). For a cap it follows from the same number. The cap is
+triangulated in section coordinates on the station points, loop by loop, outer
+and holes. That fill, lifted exactly, is an ideal cap in the cap plane, and each
+held triangle is the same triangle with its vertices moved by the frame and
+placement rounding `r`; so each of the two is within `r` of the other, point for
+point in barycentric coordinates. Each loop of the ideal cap takes its stations
+from the matched cells of the true loop: a true rim point is within the chord
+sagitta plus the station rounding of its chord point. Move every ideal loop to
+its true loop along straight segments. A point farther than that from every
+segment keeps its winding number, so it lies in both regions or in neither; a
+point on the swept strip is within that distance of both rims. So the ideal and
+true caps are within sagitta plus station rounding of each other, and held and
+true within that plus `r`. `FacetDeparture` is the sagitta plus the station
+rounding and `r` together, so it covers the sum.
+
+**The allowance holds for the source's own triangles, moved.** A face with three
+corners is its one triangle in any mesh. A weld moves its corners, by at most the
+bound `d` each then carries, point for point in barycentric coordinates, so its
+mesh states the allowance plus `d` (`topo.ChordedFaceBound`). An unstitched cap
+of a `Loft` takes the `Loft`'s own triangles, moved by the piece's placement
+(`stitchtess.UnstitchPlanar`), and states the same. A `Stitch` of planar faces
+keeps them too, for a cap piece that is a direct operand and no corner of which
+the weld moves. Both match the triangles to the face by its directed boundary
+edges (`stitchrecord.LoftTriangles`) and wind them along the face's live walk,
+as the clipper's triangles run; two corners at one position match nothing. A
+mirrored piece runs its loops back (§6.7), so its corners are followed by the same
+rule and its triangles wind with its outward normal. A
+placed `Stitch` follows each corner by its weld class. The
+mesh's area allowance reaches from the kept triangles' area to the recorded area
+on both routes. Every other face of more than
+three corners has new triangles, chosen in the plane of its tag, which one held
+triangle can tilt by any amount, and no proof covers them: in a `Stitch` whose
+weld moves a corner, a `Stitch` of an earlier `Stitch`, a `PatchEdges`, or an
+`Unstitch` of any body that is not the `Loft`. It carries
+`topo.ChordAllowUnproven`.
+
+`Unstitch`, `Stitch` and `PatchEdges` copy the allowance, one float step up
+under a placement. A piece's box keeps its vertex ends and adds it to `Bound`:
+its extrema lie on rims or rulings within the allowance of the held vertices. A
+stitched or patched box holding such a face keeps its ends too and publishes its
+widest operand bound, so no allowance rounds away against a large coordinate.
+STEP writes such a sheet as facets.
+
+A sheet-to-solid check widens the gap by the allowance. The sheet is one lump and
+one shell, connected through its held vertices. Where the gap, less the allowance
+and the vertex bounds, is above the tolerance, the tube of that radius round the
+held sheet misses the solid's boundary, so the whole true sheet lies on the side
+of the one held witness, whether or not the boxes meet. Held faces that cross
+prove nothing about the true ones: the pair is undecided, never a crossing.
+The check reads each face as a region of its tag's plane, which is not the
+surface of the triangles of a chorded face with more than three corners, so a
+sheet holding one is undecided too.
+
+**An unproven face** is one of a cap `Chamfer` of a curved `Loft`, which offsets
+the held polygon, or one triangulated again as above. A sheet holding one refuses
+`Bounds`, `Tessellate`, `DistanceToPoint` and `ClosestPoint` with
+`ErrUnsupported`, and with them every export and body file. The document gives
+its box an infinite `Bound` when it publishes it (`topo.UnboundUnprovenBox`), so
+no box proof separates it from anything: not `Verify`, `SweptBox`, motion or
+linkage. `Verify`'s body report is `Suspect`, with
+`DiagMeasurementBeyondTolerance` on that box, or
+`DiagToleranceReferenceUnavailable` where the sheet has no diameter. `Area` and
+the faces' tag normals still read the held faces. The chamfered solid itself is
+unchanged: it charges the curve to its body readings.
+
+A twisted `Sweep` adds its proven departure to every vertex bound, so its faces
+state no allowance, and its pieces' box and distance readings cover the wall
+through those bounds.
+
+**An unstitched piece's reference diameter comes from its own vertices** where
+every corner of the face it was split from is exact and no `Stitch` built that
+face: the widest distance between two held vertices less twice the largest
+vertex bound, a lower bound on the piece's diameter. Each of those bounds is then
+the copy's own rounding. No diameter is claimed for a piece of a face with a rounded
+corner or of a face that `Stitch` built, nor for one with fewer than two distinct
+vertices: a charged reading of it is `DiagToleranceReferenceUnavailable`.
 
 **A weld key claimed by three or more free edges joins none of them.** Table
 J's admission is pairwise, but a caller can hand `Stitch` more than two
@@ -1698,10 +1827,17 @@ the loops it turned, and a replay under a placement runs them back without a
 proof, polling the same way. A turned copy lists its edges and vertices in
 another order, and its mesh and STEP bytes can differ from the source face's.
 
-Every other face keeps its source's walk: every face of a body with a curved
-face or edge, of a sheet, and of a body the proof does not carry. Where such a
-source holds two faces that use a shared edge in the same sense, `Stitch` of its
-`Unstitch` pieces refuses with R48.
+**Every face of a mirrored sheet that runs against its normal (§6.7) runs its
+loops with it in the results**, flat or round (`MirroredWalls`, same file). The
+builder fixes the answer, so the section needs no proof.
+
+Every other face keeps its source's walk: every face of a solid with a curved
+face or edge, of any other sheet, and of a body the proof does not carry. Where such a
+source holds two faces that use a shared edge in the same sense, a closed `Stitch`
+of its `Unstitch` pieces refuses with R48. An open one keeps its first face and
+turns the others to fit it. The start cap of an `Extrude` is such a face. In an
+open `Stitch` of the pieces of a drilled block the bottom points into the block
+where a wall comes first, and the walls do where the bottom comes first.
 
 It admits an analytic body, solid or sheet — the asymmetry with `Stitch`, which
 takes sheets only (R17), is deliberate: `Unstitch` is how a caller gets sheets
@@ -1809,6 +1945,9 @@ tightest one this evaluator could in principle prove. So an unplaced curved
 face's box still reads `Exact` with a zero bound whenever the unplaced
 receiver's own box did: that claims no further widening is needed to stay
 sound, never that the box is this one face's tightest possible reading. A
+receiver's box with a bound is widened by it and each end rounded outward.
+`Stitch`, `Unstitch` and `PatchEdges` charge that rounding to the published
+`Bound`, carried through the placement (`stitchbounds.WithEndRounding`). A
 statement of "sound but not tight" would need a new `Box` field. This is the one place in this design where `Exact`
 does not imply tight, and it is a limit of `Box`'s own shape, not of this
 evaluator.
@@ -1848,6 +1987,87 @@ the weld plan finds no eligible weld, `Stitch` succeeds and returns a sheet with
 moved pieces of a curved `Loft`, of a moved rejoin and of a moved `Loft` do so.
 
 Neither Boolean gate takes the stitched mesh of a marked face as a proof of exact volume.
+
+### 6.7 Mirrored copies
+
+`Unstitch`, `PatchEdges` and `Stitch` copy their source faces under their own
+placement. A reflecting placement applies one rule to each copy
+(`surfaceplace.MirrorSide` for the face, `surfaceplace.MirrorUse` for each use
+as the copy takes it over), reading nothing about the source face but its
+geometry:
+
+- The copy states the mirrored outward normal. A mirrored plane frame's U × V is
+  the negation of that normal, so a plane takes the opposite `Reversed`, its
+  denoted cap direction with it. A round surface keeps both.
+- Every loop keeps the way it runs about that normal. It is run back from the
+  same first use, except that a full circle keeps its direction and its axis,
+  which already traverse the image the other way. An arc takes the negated axis.
+
+A new patch face is fitted and given its origin from its source's walk, so a
+mirrored replay picks the edge and the point the source's build picks. Its
+finished walk is then placed by the same rule (`mirrorChain`,
+`internal/patchchain/body.go`). In `PatchEdges` a loop placed under a mirror or
+run back asks the context at every 256th use.
+
+The full-circle rule reads the held carrier, not the record. `boundarywalk.WalkOf`
+closes a circle whose recorded sweep is within 1e-12 of a whole turn, so a record that
+stops a last digit short of its seam is held as a `Circle3` too. A copy then treats it
+as a full circle, and so does a new patch face. No proof covers the missing piece.
+
+The copy is the mirror image of what the same build gives in place, faults
+included: a face whose loops run against its normal there still does, and a new
+patch face fitted to such a rim points inward.
+
+**A sheet whose own placement reflects** is built anew from its record and not
+copied. Its builder walks each face along the recorded curve, round or up with
+the sweep, back and down, and states the normal that the curve's direction
+crossed with the sweep's gives. A reflection changes the side of that product, so
+the builder negates it and keeps the walk: every loop then runs against its
+normal. The record says so itself (`topo.SheetWalker`, read through
+`topo.RunsAgainst`), without reading geometry, and `Unstitch` (§6.5),
+`PatchEdges` (§5.2) and `Stitch` run the loops of their copies back.
+
+| Sheet | Its record answers for a reflected placement |
+|---|---|
+| surface `Extrude`, and `Extrude` of an open run | yes |
+| `PatchProfile`, whose loops follow the profile about the plane's normal | yes |
+| `Revolve` through less than a full turn, of a profile or an open run | yes |
+| `Revolve` through a full turn | no: its walls have only their two circles, which run the other way, against the normal as built and with it once mirrored |
+| `Sweep` of a profile or an open run, along one line or arc | as the prism or `Revolve` it is built from |
+| `Sweep` of a profile along several spans | yes; no where a span is a full turn, or was rebuilt as one by a coaxial `Cut` |
+| `Sweep` of an open run along several spans | no claim, and it has no placement |
+| Any other sheet | no claim |
+
+All faces of a sheet turn or none, so neighbours still use a shared edge in
+opposite senses. `Stitch` needs the same answer from every builder: it turns a
+face until it fits its neighbour, so one sheet run back beside one left as it was
+would put one of the two faces on the wrong side.
+
+**Which side an open result shows is the first face's.** `Stitch` keeps the first
+face of each connected set of the result, in the order of its operands, and turns
+the others to fit it (`internal/stitchweld/topology.go` `Orientation`). So the
+repair above holds for a tube given before its ends. An end that points into the
+tube and is given first turns the walls inward, mirrored or not. A closed set of
+flat faces takes its side from its exact signed volume instead (§6.4), and the
+order does not matter there.
+
+**A full turn keeps the sense of its circles.** As built they run against the
+wall's normal, so `PatchEdges` on the free circles of a full turn of an open run
+gives ends that lie on the other side than the wall. On its mirrored copy the
+ends lie on the wall's side. `PatchEdges` takes such circles only where their
+corner is exact. It is not where the run lies to the right of the axis, seen along
+it in the sketch plane: the turn then starts at the rounded -2π, whose sine is not
+zero, and Table R row R6 refuses.
+
+A free-form wall states no
+normal. It turns with its neighbours, `NormalAt` still refuses on it, and
+`PatchEdges` still refuses its rim curve.
+
+A mirrored copy agrees with the build in place mirrored within the stated bounds, not bit for bit. Running its
+loops back can change the order of `Vertices()`, a flat face's diagonals, the STEP records and the number of
+context polls. A closed flat-faced `Stitch` of mirrored pieces can still need the second orientation pass. An arc
+of a copy takes the negated axis, so it can weld to an arc of a records-built body where it did not before, or the
+reverse. The full-circle rule holds for each edge use, also inside a loop of several edges.
 
 ## 7. Table R — refusals and their sentinels
 
@@ -2259,6 +2479,8 @@ skipped as an optimization: it has nothing left to prove.
 `Reading` `ReadingNone`, every `Observed*` and `Required` nil, `Pair` set,
 contributing `Suspect`. `DiagSheetSolidCrossing` is its sibling code for the
 decision procedure's crossing outcome. §12 records both.
+
+A sheet face that chords a curve widens the gap, and turns a crossing of the held faces into undecided (§6.2).
 
 ## 10. Tessellation and export
 

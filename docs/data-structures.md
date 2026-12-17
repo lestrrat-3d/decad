@@ -439,8 +439,9 @@ A curved side of a `decad.Loft` may be built from straight chords. Each of those
 straight piece, and `Face.Area` and `Edge.Length` read it. A cap face's area bound covers the recorded curve, and so do
 the body's readings. A cap `Chamfer` of such a loft offsets the straight polygon and charges the curve to the body only.
 The curve term widens a cap's area bound: a finite one can exceed a `Verify` tolerance, and where it is no longer finite
-`Unstitch` and `Stitch` refuse the derived body. An unstitched piece has no reference diameter, so `Verify` reports
-its charged area as `DiagToleranceReferenceUnavailable`.
+`Unstitch` and `Stitch` refuse the derived body. `Verify` judges an unstitched piece's readings where every corner of
+the face it was split from is exact and no `Stitch` built it; any other piece reports a charged reading as
+`DiagToleranceReferenceUnavailable`.
 
 `Edge.Wedge` returns a `decad.EdgeWedge`: `decad.WedgeReflex` where the material angle across the edge is over a half
 turn, as at a boss root or an inside corner, and `decad.WedgeSalient` where it is under a half turn, as at a box's

@@ -119,6 +119,9 @@ func boxesDisjoint(a, b walkBody) bool {
 // exactly in rationals.
 func boxesDisjointShifted(a measurement.Box, sa shift, b measurement.Box, sb shift) bool {
 	ia, ib := ratOf(a.Bound.Base()), ratOf(b.Bound.Base())
+	if ia == nil || ib == nil {
+		return false // an unbounded box separates nothing
+	}
 	amax, amin := [3]float64{a.Max.X, a.Max.Y, a.Max.Z}, [3]float64{a.Min.X, a.Min.Y, a.Min.Z}
 	bmax, bmin := [3]float64{b.Max.X, b.Max.Y, b.Max.Z}, [3]float64{b.Min.X, b.Min.Y, b.Min.Z}
 	upper := func(top float64, bound *big.Rat, s shift, axis int) *big.Rat {

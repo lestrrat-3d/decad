@@ -222,6 +222,16 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 		d, ok = diameter.LowerForDisplacement(d, payload.CornerBound)
 		return handledGate(d, ok, nil)
 	}
+	if payload, ok := body.Payload.(stitchrecord.UnstitchPayload); ok {
+		exact, err := exactCornerSource(ctx, payload)
+		if err != nil {
+			return handledGate(0, false, err)
+		}
+		if exact {
+			// Each vertex bound of this piece is then its copy's rounding alone.
+			return handledGate(cornerGateDiameter(ctx, body))
+		}
+	}
 	if payload, ok := body.Payload.(chainrecord.Payload); ok {
 		budget := proofbound.NewWorkBudget(ctx)
 		g, ok, err := chainGatePoints(ctx, budget, body, payload)
@@ -314,6 +324,53 @@ func CarrierOrFallbackGateDiameter(ctx context.Context, budget *proofbound.WorkB
 		}
 	}
 	return FallbackGateDiameter(budget, body)
+}
+
+// exactCornerSource reports whether every corner of the face a piece was split from is exact and no Stitch built that
+// face. Each vertex bound of a copy is then that copy's own rounding. No diameter is claimed for a copy of a rounded
+// corner, or of one from a Stitch's corner table (agent-docs/surface-design.md §6.2). The error is the context's.
+func exactCornerSource(ctx context.Context, payload stitchrecord.UnstitchPayload) (bool, error) {
+	for face := payload.Face; face.Body != nil; {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		switch source := face.Body.Payload.(type) {
+		case stitchrecord.Payload:
+			return false, nil
+		case stitchrecord.UnstitchPayload:
+			face = source.Face
+			continue
+		}
+		for _, loop := range payload.Face.Loops {
+			for _, coedge := range loop.CoEdges {
+				if err := ctx.Err(); err != nil {
+					return false, err
+				}
+				if coedge.Edge.Start.Bound.Base() != 0 || coedge.Edge.End.Bound.Base() != 0 {
+					return false, nil
+				}
+			}
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
+// cornerGateDiameter is chainVertexGateDiameter's reading over the corners of a body's faces, walked one coedge at a
+// time so that a face of many corners stays cancellable. A corner is read once for each loop that passes it.
+func cornerGateDiameter(ctx context.Context, body *topo.Body) (float64, bool, error) {
+	return diameter.HeldPoints(ctx, func(yield func(diameter.HeldPoint) bool) {
+		for _, face := range topobuild.Faces(body) {
+			for _, loop := range face.Loops {
+				for _, coedge := range loop.CoEdges {
+					vertex := topobuild.CoEdgeStart(coedge)
+					if !yield(diameter.HeldPoint{Value: vertex.Position, Bound: vertex.Bound.Base()}) {
+						return
+					}
+				}
+			}
+		}
+	}, 0)
 }
 
 // chainVertexGateDiameter reads only actual boundary vertices. Each builder

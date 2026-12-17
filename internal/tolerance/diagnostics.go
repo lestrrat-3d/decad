@@ -2,6 +2,7 @@ package tolerance
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad/report"
 
@@ -67,6 +68,10 @@ func BoundsVerdict[BodyT comparable, CellT any](body BodyT, box measurement.Box,
 	rel float64, reference func() (float64, bool),
 ) (report.ToleranceResult, *report.DiagnosticOf[BodyT, CellT]) {
 	pass, ref, haveRef := Bounded(box.Bound.Base(), rel, reference)
+	// An unbounded box exceeds the limit of any reference; Bounded loads none for it.
+	if math.IsInf(box.Bound.Base(), 1) {
+		ref, haveRef = reference()
+	}
 	tr := Judge(pass, haveRef, rel, ref, box.Bound)
 	if pass {
 		return tr, nil

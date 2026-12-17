@@ -43,6 +43,11 @@ func (pp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transfor
 	return Build(ctx, env, pp, freeform.NewFreeformWork())
 }
 
+// SheetRunsAgainst implements topo.SheetWalker. The loops follow the recorded profile,
+// counter-clockwise about the sketch plane's normal and clockwise round a hole, and
+// CapFrame states the mirrored normal under a reflection.
+func (pp Payload) SheetRunsAgainst() bool { return pp.Xform.IsReflection() }
+
 // Prism is a *view* of pp as a zero-height prismrecord.Payload — never a body
 // this evaluator builds — used only to feed Payload.CapFrame, Payload.Point
 // and prismrecord.Bounds, each of which reads a section and a placement and is

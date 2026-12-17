@@ -264,6 +264,25 @@ func DeltaWiden(lo, hi float64, exact bool, deltaA, deltaB float64) (float64, fl
 	return lo, hi, false
 }
 
+// chordAllow is the largest allowance a face of b states for the curve it chords, and whether no allowance covers the
+// carrier of some face: it has no proven allowance, or it has more than three corners, so that its carrier, a region of
+// the plane of its tag, is not the surface of its triangles.
+func chordAllow(budget *proofbound.WorkBudget, b *topo.Body) (float64, bool, error) {
+	widest, unproven := 0.0, false
+	for _, lump := range b.Lumps {
+		for _, shell := range lump.Shells {
+			for _, face := range shell.Faces {
+				if err := budget.Step(); err != nil {
+					return 0, false, err
+				}
+				widest = max(widest, float64(face.ChordAllow))
+				unproven = unproven || face.ChordAllow < 0 || face.ChordAllow > 0 && topo.MoreThanATriangle(face)
+			}
+		}
+	}
+	return widest, unproven, nil
+}
+
 // newPairKernel builds one pair's working state over two carrier models. Its
 // scale is the largest coordinate magnitude of either body's bounds, at least
 // 1, and the tolerance and slack are 1e-9 of it.
@@ -616,6 +635,17 @@ func SheetSolid(ctx context.Context, sheet, solid *topo.Body, boxDisjoint bool, 
 	if err != nil {
 		return boundaryaudit.SheetSolidResult{}, err
 	}
+	// A sheet face that chords a curve lies within its allowance of the true face, so the gap widens by it. The sheet
+	// is one lump and one shell, connected through its held vertices: where the widened gap is above the tolerance, the
+	// tube of that radius round the held sheet misses the solid's boundary, so the true sheet lies on the side of the
+	// one held witness.
+	chord, unproven, err := chordAllow(budget, sheet)
+	if err != nil {
+		return boundaryaudit.SheetSolidResult{}, err
+	}
+	if unproven {
+		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidUndecided, Diam: diam}, nil
+	}
 
 	// No coplanarContactCertified call here — see the doc comment above.
 	sink, err := k.enumerate()
@@ -623,6 +653,10 @@ func SheetSolid(ctx context.Context, sheet, solid *topo.Body, boxDisjoint bool, 
 		return boundaryaudit.SheetSolidResult{}, err
 	}
 	if sink.Overlap {
+		// Held faces that cross prove nothing about the true faces they chord.
+		if chord != 0 {
+			return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidUndecided, Diam: diam}, nil
+		}
 		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidCrossing, Diam: diam}, nil
 	}
 	if sink.Unsure {
@@ -632,7 +666,7 @@ func SheetSolid(ctx context.Context, sheet, solid *topo.Body, boxDisjoint bool, 
 	if !ok {
 		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidUndecided, Diam: diam}, nil
 	}
-	lo, hi, exact = DeltaWiden(lo, hi, exact, gs.widenDelta(), gb.widenDelta())
+	lo, hi, exact = DeltaWiden(lo, hi, exact, proofbound.AbsSumUpper(gs.widenDelta(), chord), gb.widenDelta())
 	if lo <= k.tol {
 		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidUndecided, Diam: diam}, nil
 	}

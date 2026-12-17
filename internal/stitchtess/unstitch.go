@@ -37,7 +37,20 @@ func UnstitchPlanar(ctx context.Context, body *topo.Body, verify bool, areaProof
 		return nil, err
 	}
 	mesh.CoordBound = coord
-	mesh.Triangles, mesh.Source, err = stitchrecord.TriangulateFaces(ctx, faces, indices)
+	// A chorded Loft face takes its source Loft's triangles, for which its allowance is proven
+	// (agent-docs/surface-design.md §6.2).
+	var kept map[*topo.Face][][3]*topo.Vertex
+	if faces[0].ChordAllow > 0 && topo.MoreThanATriangle(faces[0]) {
+		own, ok, err := stitchrecord.LoftTriangles(ctx, faces[0])
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, fmt.Errorf("%w: an unstitched face has lost its source triangles", decaderr.ErrUnsupported)
+		}
+		kept = map[*topo.Face][][3]*topo.Vertex{faces[0]: own}
+	}
+	mesh.Triangles, mesh.Source, err = stitchrecord.TriangulateFaces(ctx, faces, indices, kept)
 	if err != nil {
 		return nil, err
 	}
@@ -58,6 +71,8 @@ func UnstitchPlanar(ctx context.Context, body *topo.Body, verify bool, areaProof
 		return nil, err
 	}
 	for f, bound := range bounds {
+		// A face that chords a curve may lie that much farther from its triangles.
+		bound = topo.ChordedFaceBound(bound, f.ChordAllow)
 		topobuild.SetFaceBound(mesh, f, bound)
 	}
 	if areaProof {
@@ -71,7 +86,13 @@ func UnstitchPlanar(ctx context.Context, body *topo.Body, verify bool, areaProof
 					proofbound.PerturbedTriangleAreaAllow(mesh.Vertices[tri[0]], mesh.Vertices[tri[1]], mesh.Vertices[tri[2]], delta))
 			}
 		}
-		if proofbound.IsNonFinite(mesh.AreaSlack) {
+		// The mesh's area may also lie off the face's recorded area: a kept chorded cap does.
+		recorded, certified, err := recordedAreaSlack(budget, body, mesh)
+		if err != nil {
+			return nil, err
+		}
+		mesh.AreaSlack = max(mesh.AreaSlack, recorded)
+		if !certified || proofbound.IsNonFinite(mesh.AreaSlack) {
 			return nil, fmt.Errorf("%w: an unstitched face has no finite area bound", decaderr.ErrUnsupported)
 		}
 	}

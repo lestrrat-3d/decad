@@ -142,6 +142,20 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		return nil, fmt.Errorf(`%w: a face from a curved Loft or twisted Sweep, or a wall or band of a cap Chamfer of a curved Loft, does not close by welding; only every unmoved Unstitch piece of one curved Loft closes, stitched in one call, when no corner moves and the weld gives the Loft's own edges and corners`, decaderr.ErrUnsupported)
 	}
 	allTetra := AllTetrahedronEligible(newFaces)
+	// The welded set is triangulated in each face's own plane (TriangulateFaces), which no allowance covers. A chorded
+	// cap piece that no weld moved keeps its source Loft's triangles instead.
+	var kept map[*topo.Face][][3]*topo.Vertex
+	if allTetra {
+		kept, err = keptLoftTriangles(ctx, plan, classOf, srcFaces, newFaces)
+		if err != nil {
+			return nil, err
+		}
+	}
+	for _, f := range newFaces {
+		if _, ok := kept[f]; !ok {
+			topo.UnprovenOnNewTriangles([]*topo.Face{f})
+		}
+	}
 
 	// A fully welded multi-lump assembly whose components are not PROVEN
 	// mutually separate is refused outright, on both remaining Table C arms
@@ -192,7 +206,7 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		tris, triFaces, err = TriangulateFaces(ctx, newFaces, classOf)
+		tris, triFaces, err = TriangulateFaces(ctx, newFaces, classOf, kept)
 		if err != nil {
 			return nil, err
 		}
@@ -217,7 +231,7 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 			}
 			if turned {
 				sums = nil
-				tris, triFaces, err = TriangulateFaces(ctx, newFaces, classOf)
+				tris, triFaces, err = TriangulateFaces(ctx, newFaces, classOf, kept)
 				if err != nil {
 					return nil, err
 				}
@@ -502,6 +516,11 @@ func walkedBothWays(tris [][3]int) bool {
 // rather than invent the dimensionless term a sound composition would need
 // (unstitch.go's copyFaceUnder doc comment). A revolve face's denoted
 // surface (topo.Face.Denoted) carries over as its exact image under xform.
+//
+// The loops of a mirrored sheet's faces are run back (topo.RunsAgainst), so a face of
+// another operand that DeriveOrientation fits to them points the mirrored way too.
+// The first face of a connected set is the one the others are fitted to, so this says
+// nothing about a set whose first face points the other way.
 func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3.Transform, charge massmoment.MapCharge, verts []r3.Vec, delta float64, srcFaces []*topo.Face) ([]*topo.Face, map[*topo.Vertex]int, map[*topo.Edge]struct{}, bool, error) {
 	if xform != r3.Identity() {
 		for _, f := range srcFaces {
@@ -582,6 +601,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 		})
 		ne.CurveBound, ne.CurveBounded = surfaceplace.PlacedCurveBound(
 			old.Curve, old.CurveBound, old.CurveBounded, curve, xform)
+		ne.CurveDirected = ne.CurveBounded && old.CurveDirected && !(moved > 0)
 		if moved > 0 {
 			ne.CurveBound = proofbound.AbsSumUpper(ne.CurveBound, stretchedBound(moved, charge))
 			ne.CurveBounded = true
@@ -595,6 +615,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 		return eb, nil
 	}
 
+	mirrored, walks := xform.IsReflection(), topo.SheetWalks{}
 	newFaces := make([]*topo.Face, len(srcFaces))
 	marked := false
 	for i, f := range srcFaces {
@@ -616,6 +637,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 			Reversed:            f.Reversed,
 			HeldPlanar:          f.HeldPlanar,
 			DenotationMayDiffer: f.DenotationMayDiffer,
+			ChordAllow:          topo.ChordAllowUnder(f.ChordAllow, xform),
 			AxialDelta:          axialDelta,
 			HasAxialDelta:       f.HasAxialDelta,
 			NormalBound:         f.NormalBound,
@@ -626,6 +648,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 			Origins:             append([]provenance.Ref(nil), f.Origins...),
 			Upstream:            slices.Clone(f.Upstream),
 		})
+		against := walks.Against(f.Body)
 		for _, l := range f.Loops {
 			coedges := make([]topo.CoEdge, len(l.CoEdges))
 			for j, ce := range l.CoEdges {
@@ -644,10 +667,15 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 				if oldStartClass != eb.startClass {
 					forward = !forward
 				}
-				coedges[j] = topo.CoEdge{Edge: eb.edge, Forward: forward}
+				at, forward := surfaceplace.MirrorUse(j, len(coedges), forward, eb.edge.Curve, mirrored)
+				if against {
+					at, forward = surfaceplace.BackUse(at, len(coedges), forward)
+				}
+				coedges[at] = topo.CoEdge{Edge: eb.edge, Forward: forward}
 			}
 			nf.Loops = append(nf.Loops, topobuild.NewLoop(alloc, topo.Loop{Outer: l.Outer, CoEdges: coedges}))
 		}
+		surfaceplace.MirrorSide(nf, xform)
 		newFaces[i] = nf
 	}
 	return newFaces, classOf, welded, marked, nil
@@ -810,12 +838,34 @@ func FaceLumpsProvenSeparate(components [][]*topo.Face) bool {
 // the mapping afterward — Payload.Faces holds only the retired
 // operand faces, and a stitched body's faces carry no per-body-unique role
 // to recover it from either (agent-docs/tessellation-design.md §4).
-func TriangulateFaces(ctx context.Context, faces []*topo.Face, classOf map[*topo.Vertex]int) ([][3]int, []*topo.Face, error) {
+//
+// A face in kept takes those triangles, wound along its walk, and is not clipped. kept may be nil.
+func TriangulateFaces(ctx context.Context, faces []*topo.Face, classOf map[*topo.Vertex]int,
+	kept map[*topo.Face][][3]*topo.Vertex) ([][3]int, []*topo.Face, error) {
 	var tris [][3]int
 	var triFaces []*topo.Face
+	budget := proofbound.NewWorkBudget(ctx)
 	for _, f := range faces {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
+		}
+		if own, ok := kept[f]; ok {
+			turned, err := againstWalk(budget, own, f)
+			if err != nil {
+				return nil, nil, err
+			}
+			for _, t := range own {
+				if err := budget.Step(); err != nil {
+					return nil, nil, err
+				}
+				a, b, c := classOf[t[0]], classOf[t[1]], classOf[t[2]]
+				if turned {
+					b, c = c, b
+				}
+				tris = append(tris, [3]int{a, b, c})
+				triFaces = append(triFaces, f)
+			}
+			continue
 		}
 		pl, ok := f.Surface.(surfacegeom.Plane)
 		if !ok {
@@ -936,19 +986,29 @@ func fixWeldedEdgeConvexity(welded map[*topo.Edge]struct{}) {
 // operand exactly as it is for a planar one, because it reuses each
 // operand's OWN extent proof rather than re-deriving one from vertices alone,
 // which would understate a curved wall's true box. The published Bound is
-// exactly delta: every corner is exact once inflated and transformed, so the
-// only remaining uncertainty is the placement's own rounding.
+// delta, the placement's own rounding, plus the weld's largest move and the
+// step by which an inflated end was rounded outward. It is exactly delta where
+// no weld moved a corner and no end rounded.
 func bounds(srcFaces []*topo.Face, xform r3.Transform, delta, merged float64) (measurement.Box, error) {
 	bodies := topobuild.OperandBodies(srcFaces)
 	if len(bodies) == 0 {
 		return measurement.Box{}, fmt.Errorf(`%w: Stitch has no operand geometry to bound`, decaderr.ErrDegenerate)
 	}
+	// A face that chords a curve has its allowance in its operand's Bound. Added to a large end it can round away, so
+	// then the ends stay where they are and the widest operand bound goes into the published Bound.
+	chorded := slices.ContainsFunc(srcFaces, func(f *topo.Face) bool { return f.ChordAllow > 0 })
+	widest, rounded := 0.0, 0.0
 	have := false
 	var lo, hi r3.Vec
 	for _, b := range bodies {
-		box := b.Bounds
+		box := topo.HeldBox(b.Bounds)
 		inflate := proofbound.AbsSumUpper(box.Bound.Base(), merged)
-		for _, c := range stitchbounds.BoxCorners(box.Min, box.Max, inflate) {
+		if chorded {
+			widest, inflate = math.Max(widest, inflate), 0
+		}
+		corners, moved := stitchbounds.BoxCorners(box.Min, box.Max, inflate)
+		rounded = math.Max(rounded, moved)
+		for _, c := range corners {
 			p := xform.Apply(c)
 			if !proofbound.FiniteVec(p) {
 				return measurement.Box{}, fmt.Errorf(`%w: a placed stitch bound is not representable`, decaderr.ErrUnsupported)
@@ -962,6 +1022,12 @@ func bounds(srcFaces []*topo.Face, xform r3.Transform, delta, merged float64) (m
 			hi = r3.Vec{X: math.Max(hi.X, p.X), Y: math.Max(hi.Y, p.Y), Z: math.Max(hi.Z, p.Z)}
 		}
 	}
-	total := proofbound.AbsSumUpper(delta, merged)
+	total := stitchbounds.WithEndRounding(proofbound.AbsSumUpper(delta, merged), rounded, xform)
+	if chorded {
+		total = proofbound.AbsSumUpper(delta, stitchbounds.TurnedWidening(widest, xform))
+		if proofbound.IsNonFinite(total) {
+			return measurement.Box{}, fmt.Errorf(`%w: a chorded face has no finite box bound`, decaderr.ErrUnsupported)
+		}
+	}
 	return measurement.Box{Min: lo, Max: hi, Exactness: measurement.ExactnessOf(total), Bound: units.Millimeters(total)}, nil
 }

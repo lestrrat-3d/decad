@@ -8,6 +8,7 @@ import (
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -43,7 +44,11 @@ func TransformSurface(s surfacegeom.Surface, xf r3.Transform) (surfacegeom.Surfa
 	}
 }
 
-// TransformCurve carries an edge's geometry through a rigid placement.
+// TransformCurve carries an edge's geometry through a rigid placement. A
+// reflection reverses the sense of rotation, so an arc of a circle or of an
+// ellipse takes the negated axis and stays counter-clockwise about it from its
+// start to its end. A full circle keeps its axis: MirrorUse reads that as its
+// use already run back.
 func TransformCurve(c surfacegeom.Curve, xf r3.Transform) (surfacegeom.Curve, error) {
 	switch v := c.(type) {
 	case surfacegeom.Line3:
@@ -51,16 +56,10 @@ func TransformCurve(c surfacegeom.Curve, xf r3.Transform) (surfacegeom.Curve, er
 	case surfacegeom.Circle3:
 		return surfacegeom.Circle3{Center: xf.Apply(v.Center), Axis: xf.ApplyDir(v.Axis), Radius: v.Radius}, nil
 	case surfacegeom.Arc3:
-		return surfacegeom.Arc3{Center: xf.Apply(v.Center), Axis: xf.ApplyDir(v.Axis), Radius: v.Radius}, nil
+		return surfacegeom.Arc3{Center: xf.Apply(v.Center), Axis: turnedAxis(v.Axis, xf), Radius: v.Radius}, nil
 	case surfacegeom.Ellipse3:
-		// A reflection reverses the sense of rotation, so the placed arc stays
-		// counter-clockwise from its start to its end about the negated axis.
-		axis := xf.ApplyDir(v.Axis)
-		if xf.IsReflection() {
-			axis = axis.Scale(-1)
-		}
 		return surfacegeom.Ellipse3{
-			Center: xf.Apply(v.Center), Axis: axis, Major: xf.ApplyDir(v.Major),
+			Center: xf.Apply(v.Center), Axis: turnedAxis(v.Axis, xf), Major: xf.ApplyDir(v.Major),
 			SemiMajor: v.SemiMajor, SemiMinor: v.SemiMinor,
 		}, nil
 	case surfacegeom.FilletMiter3:
@@ -72,6 +71,82 @@ func TransformCurve(c surfacegeom.Curve, xf r3.Transform) (surfacegeom.Curve, er
 	default:
 		return nil, fmt.Errorf(`%w: Stitch cannot transform curve kind %T`, decaderr.ErrUnsupported, c)
 	}
+}
+
+// turnedAxis is the axis of a placed arc that runs the image of the source's own
+// way from start to end.
+func turnedAxis(axis r3.Vec, xf r3.Transform) r3.Vec {
+	placed := xf.ApplyDir(axis)
+	if xf.IsReflection() {
+		return placed.Scale(-1)
+	}
+	return placed
+}
+
+// CarriedReversed is the Reversed a copy under xf of a face of surface s takes. A
+// reflected plane frame's U × V is the negation of the mirrored normal, so a
+// plane takes the opposite side. A round surface's normal points from its axis
+// or centre and takes none.
+func CarriedReversed(s surfacegeom.Surface, reversed bool, xf r3.Transform) bool {
+	if _, plane := s.(surfacegeom.Plane); plane && xf.IsReflection() {
+		return !reversed
+	}
+	return reversed
+}
+
+// MirrorSide gives a face copied under a reflecting xf the mirrored outward
+// normal, its surface already carried by TransformSurface: a plane takes the
+// opposite side, its denoted cap direction with it. Any other placement leaves it
+// alone. The copier places the uses of the loops by MirrorUse, so they keep the way
+// the source's run about that normal, whichever way that is.
+func MirrorSide(f *topo.Face, xf r3.Transform) {
+	if !xf.IsReflection() {
+		return
+	}
+	f.Reversed = CarriedReversed(f.Surface, f.Reversed, xf)
+	if f.Denoted != nil && f.Denoted.Cap {
+		denoted := *f.Denoted
+		for i, c := range denoted.CapDir {
+			denoted.CapDir[i] = proofbound.IntervalNeg(c)
+		}
+		f.Denoted = &denoted
+	}
+}
+
+// MirrorUse places use i of a source loop of n uses in its copy, where mirrored
+// tells that the placement reflects: it returns the use's place and its direction. A
+// mirrored loop runs back from the same first use, so it keeps its sense about the
+// mirrored normal. A full circle's use keeps its direction, wherever it stands: its
+// axis is kept, so it already traverses the image backwards.
+func MirrorUse(i, n int, forward bool, curve surfacegeom.Curve, mirrored bool) (int, bool) {
+	if !mirrored {
+		return i, forward
+	}
+	at, back := BackUse(i, n, forward)
+	if _, circle := curve.(surfacegeom.Circle3); circle {
+		return at, forward
+	}
+	return at, back
+}
+
+// BackUse places use i of a loop of n uses where the loop is run back from the same
+// first use over the same edges, so every use changes direction, a full circle's too.
+func BackUse(i, n int, forward bool) (int, bool) {
+	if i > 0 {
+		i = n - i
+	}
+	return i, !forward
+}
+
+// MirrorFit is the normal of a new face fitted from a walk that still runs in
+// its source's sense over the placed edges, before MirrorUse: what that walk
+// gives under a reflecting xf is the negated mirrored normal, except from a
+// full circle's kept axis, where first is that circle.
+func MirrorFit(fitted r3.Vec, first surfacegeom.Curve, xf r3.Transform) r3.Vec {
+	if _, circle := first.(surfacegeom.Circle3); circle || !xf.IsReflection() {
+		return fitted
+	}
+	return fitted.Scale(-1)
 }
 
 // PlacedCurveBound carries oldBound through xf onto the placed held circle.
@@ -95,6 +170,11 @@ func PlacedCurveBound(old surfacegeom.Curve, oldBound float64, bounded bool, pla
 		oldCenter, oldAxis, radius = c.Center, c.Axis, c.Radius.Base()
 	case surfacegeom.Arc3:
 		oldCenter, oldAxis, radius = c.Center, c.Axis, c.Radius.Base()
+		// The placed arc's axis is the image of the negated one under a
+		// reflection (turnedAxis), so the tilt is read against that.
+		if xf.IsReflection() {
+			oldAxis = oldAxis.Scale(-1)
+		}
 	default:
 		return 0, false
 	}

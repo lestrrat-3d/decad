@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/internal/closedstep"
 	"github.com/lestrrat-3d/decad/internal/edgetable"
+	"github.com/lestrrat-3d/decad/internal/facedeparture"
 	"github.com/lestrrat-3d/decad/internal/stationbound"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/step"
@@ -156,8 +158,9 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 		if err != nil {
 			return stepPlan{}, err
 		}
+		// A face that chords a curve is not proven to lie on its analytic loops, so such a sheet is written as facets.
 		analytic := false
-		if !forceFaceted {
+		if !forceFaceted && !slices.ContainsFunc(body.Faces(), func(f *decad.Face) bool { return facedeparture.Chorded(f) }) {
 			cylinders, analytic, err = admitAnalyticSTEP(ctx, body)
 			if err != nil {
 				return stepPlan{}, err

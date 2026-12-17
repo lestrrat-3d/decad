@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolvemesh"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
+	"github.com/lestrrat-3d/decad/internal/surfaceplace"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -97,7 +98,10 @@ func SourceSheet(ctx context.Context, body *topo.Body, sp stitchrecord.Payload, 
 			return nil, false, nil
 		}
 		mesh.Source[i] = live
-		if (old.Reversed != live.Reversed) != sp.Xform.IsReflection() {
+		// The placed source triangles wind inward under a reflection, unless
+		// the stitch has turned this face over against its plain copy.
+		turned := surfaceplace.CarriedReversed(live.Surface, old.Reversed, sp.Xform) != live.Reversed
+		if turned != sp.Xform.IsReflection() {
 			mesh.Triangles[i][1], mesh.Triangles[i][2] = mesh.Triangles[i][2], mesh.Triangles[i][1]
 		}
 	}

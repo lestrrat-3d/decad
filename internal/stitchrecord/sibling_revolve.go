@@ -2,8 +2,10 @@ package stitchrecord
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/surfaceplace"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
@@ -50,8 +52,13 @@ func SiblingRevolveSource(b *topo.Body, sp Payload) (*topo.Body, map[*topo.Face]
 			if len(loop.CoEdges) != len(oldLoop.CoEdges) || loop.Outer != oldLoop.Outer {
 				return nil, nil, "an unstitched face changed its coedge layout"
 			}
+			back := slices.Contains(up.Against, li)
 			for ci, ce := range loop.CoEdges {
 				old := oldLoop.CoEdges[ci]
+				if back {
+					at, forward := surfaceplace.BackUse(ci, len(oldLoop.CoEdges), ce.Forward)
+					old, ce.Forward = oldLoop.CoEdges[at], forward
+				}
 				if ce.Forward != old.Forward {
 					return nil, nil, "an unstitched coedge changed direction"
 				}

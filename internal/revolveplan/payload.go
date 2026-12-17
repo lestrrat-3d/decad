@@ -166,6 +166,14 @@ func (rp Payload) ProvesSimple(ctx context.Context) bool {
 		rp.SectionDelta, prismextent.ProfileBoundaryExtremes)
 }
 
+// SheetRunsAgainst implements topo.SheetWalker for a partial turn. Its walls go along
+// the meridian walk, round with the sweep, back and down, and the meridian's direction
+// crossed with the sweep's is the outward normal WallSurface states.
+//
+// A full turn answers false. Its walls have only the two circles of fullRevLoops, which
+// run the other way: against the normal as built and with it once mirrored.
+func (rp Payload) SheetRunsAgainst() bool { return rp.SurfaceResult && !rp.Full && rp.Reflected() }
+
 // Placed re-evaluates the same record under the composed motion.
 func (rp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	rp.Xform = composed
@@ -555,6 +563,9 @@ func (rp ChainPayload) Transform() r3.Transform { return rp.Xform }
 func (rp ChainPayload) ProvesSimple(ctx context.Context) bool {
 	return rp.Revolve().ProvesSimple(ctx)
 }
+
+// SheetRunsAgainst implements topo.SheetWalker on Payload's own terms.
+func (rp ChainPayload) SheetRunsAgainst() bool { return !rp.Full && rp.Xform.IsReflection() }
 
 // Placed re-evaluates the same record under the composed motion (core §8). A
 // re-evaluation path: no preflight has run on this record within the call, so
