@@ -101,16 +101,20 @@ func (r CoincidentReading) JoinedAt(a, b sketch.Entity, p [2]float64) bool {
 	return false
 }
 
-// oneCarrier reports whether a and b share a span on one exact carrier
-// (exactSpan). Two such entities cross nowhere: they can only share further
-// spans or end at one point.
-func (r CoincidentReading) oneCarrier(a, b sketch.Entity) bool {
+// oneCarrier is the pairs of entities, named first, that share a span on one
+// exact carrier (exactSpan). Two such entities cross nowhere: they can only
+// share further spans or end at one point. It spends one step per span.
+func (r CoincidentReading) oneCarrier(budget *proofbound.WorkBudget) (map[[2]sketch.Entity]struct{}, error) {
+	pairs := map[[2]sketch.Entity]struct{}{}
 	for _, sp := range r.Spans {
-		if sp.of(a, b) && exactSpan(sp) {
-			return true
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
+		if exactSpan(sp) {
+			pairs[[2]sketch.Entity{sp.Named, sp.Losing}] = struct{}{}
 		}
 	}
-	return false
+	return pairs, nil
 }
 
 // of reports whether a and b are the span's two entities.

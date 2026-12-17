@@ -2305,12 +2305,22 @@ Each consumer reads the span as a boundary of both operands:
   carriers, the centres' distance plus the radii's difference, an arc's
   radius read at both recorded endpoints — plus both incoming displacements,
   every square root rounded outward. It enters `crossing` in §7's formula
-  and covers a span the result keeps as boundary. `sketch`'s identity gate
-  decides the two recorded entities are one carrier (prism-boolean §4.1), so
-  a span inside or outside the result leaves nothing between two walls. An
-  incoming displacement does: the true walls can part by up to the width,
-  leaving a sliver no recorded edge bounds. A displaced pair with any span
-  that is not exactly one selected cell's boundary takes the mesh path.
+  and covers a span the result keeps as boundary. An incoming displacement
+  can part the true walls by up to the width, leaving a sliver no recorded
+  edge bounds: a displaced pair with any span that is not exactly one selected
+  cell's boundary takes the mesh path.
+- **Open: a span with a gap that the result does not keep.** `sketch`'s
+  identity gate (prism-boolean §4.1) names two walls as one where their
+  records differ within its band, such as a tooth's root arc that ends a
+  rounding off the hub's circle. The `Union` takes such a span as joined, and
+  nothing proves that no slit as wide as the gap stays between the two walls,
+  nor charges what one would change. `Union`s of teeth and hubs meet this all
+  the time: of 632 calls over one-tooth and whole-gear pairs, 436 hold such a
+  span on this path. No volume among them lies past its bound, but a slit adds two
+  walls, which no volume shows. A closing proof needs the root strip covered
+  over its whole directed span, the two exposed flank junctions, and the
+  centroid. Refusing the span sends nearly all of those calls to the mesh path
+  or to a refusal, so the pair is admitted.
 
 A union of two boxes sharing a wall whole, drawn on one carrier, cuts nothing
 and is `Exact`. A partial shared wall keeps the cut charge unless A1's entire

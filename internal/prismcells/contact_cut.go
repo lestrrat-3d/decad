@@ -55,6 +55,10 @@ func ContactsCut(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin,
 			}
 		}
 	}
+	one, err := coincident.oneCarrier(budget)
+	if err != nil {
+		return false, err
+	}
 	entities := make([]sketch.Entity, 0, len(tags))
 	for e := range tags {
 		entities = append(entities, e)
@@ -64,7 +68,11 @@ func ContactsCut(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin,
 			if err := budget.Step(); err != nil {
 				return false, err
 			}
-			if tags[a].IsB == tags[b].IsB || coincident.oneCarrier(a, b) {
+			if tags[a].IsB == tags[b].IsB {
+				continue
+			}
+			_, named := one[[2]sketch.Entity{a, b}]
+			if _, losing := one[[2]sketch.Entity{b, a}]; named || losing {
 				continue
 			}
 			points, tangent, covered := contactPoints(a, b)
