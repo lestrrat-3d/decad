@@ -837,7 +837,10 @@ func TriangulateFaces(ctx context.Context, faces []*topo.Face, classOf map[*topo
 			return nil, nil, err
 		}
 		if own, ok := kept[f]; ok {
-			turned := againstWalk(own, f)
+			turned, err := againstWalk(budget, own, f)
+			if err != nil {
+				return nil, nil, err
+			}
 			for _, t := range own {
 				if err := budget.Step(); err != nil {
 					return nil, nil, err

@@ -180,16 +180,20 @@ func keptLoftTriangles(ctx context.Context, plan *Plan, classOf map[*topo.Vertex
 	return kept, nil
 }
 
-// againstWalk reports whether tris, wound one way and matched to f's boundary, run against f's walk.
-func againstWalk(tris [][3]*topo.Vertex, f *topo.Face) bool {
+// againstWalk reports whether tris, wound one way and matched to f's boundary, run against f's walk. It steps budget
+// once per triangle it reads.
+func againstWalk(budget *proofbound.WorkBudget, tris [][3]*topo.Vertex, f *topo.Face) (bool, error) {
 	walk := f.Loops[0].CoEdges
 	a, b := topobuild.CoEdgeStart(walk[0]), topobuild.CoEdgeStart(walk[1])
 	for _, t := range tris {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
 		for k := range t {
 			if t[k] == b && t[(k+1)%3] == a {
-				return true
+				return true, nil
 			}
 		}
 	}
-	return false
+	return false, nil
 }
