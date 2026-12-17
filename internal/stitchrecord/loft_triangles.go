@@ -138,10 +138,14 @@ func keptLoftTriangles(ctx context.Context, plan *Plan, classOf map[*topo.Vertex
 	kept := map[*topo.Face][][3]*topo.Vertex{}
 	budget := proofbound.NewWorkBudget(ctx)
 	for i, src := range srcFaces {
+		// A face that chords nothing is passed over without a step, so a Stitch of such faces asks the context no more often.
+		if src.ChordAllow <= 0 {
+			continue
+		}
 		if err := budget.Step(); err != nil {
 			return nil, err
 		}
-		if src.ChordAllow <= 0 || !topo.MoreThanATriangle(src) {
+		if !topo.MoreThanATriangle(src) {
 			continue
 		}
 		own, ok, err := LoftTriangles(ctx, src)
