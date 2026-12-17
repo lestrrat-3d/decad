@@ -943,26 +943,32 @@ charges, per mapped point, the distance from the held point to the exact `p + t`
 (`prismcells.NewChargedReexpression`). The class is: equal frame `U` and `V`,
 equal placement bases, every stored float finite, a map that is not singular, an
 exact axial coefficient of zero, and a B record, holes included, of lines and
-whole circles whose lines keep distinct mapped ends.
-`t` is solved exactly from the difference of the two composed origins against the
-map's three columns (`prismplacement.ExactInPlane`). The charge is the largest
-residual over B's points; it is dropped whole if any segment leaves the class or
-the combined allowance is not finite. A zero residual adds nothing. The solve and
-each segment take one step of the attempt's budget. The charge states where the section lies; contacts are still decided on
-the held points. It applies on the routes that build one prism from two plain
-prisms: the analytic Union and Cut, Intersect (with and without holes) and
-Verify's overlap-volume reading. An arc in B, operands turned within their planes,
-and a pair whose exact offset off the plane passes G3's rounded level comparison
-are outside the class. The stacked, grouped and BRep routes use the composed map
-without this charge, even for a pair inside the class. So does the stepped
-through-bore (`classbgeom.cutSteppedBore`): `ReexpressAxialBoreTool` checks exact
-arithmetic on the already rounded translation, so it can write the bore wall where
-that translation puts it. In all of these only the application rounding, if any, is
-charged, and the result can publish a short bound. The `CutTranslation` route
-charges its own translation. Surface, trim, extend and split routes and the
-common-axis Revolve Boolean require an identity map. The through-bore of a full
-Revolve with a straight-sided meridian and at least one sloped wall
-(`revolvebore.MapAxial`) compares the held map with the exact lifts.
+whole circles whose lines keep distinct mapped ends. `t` is solved exactly from
+the difference of the two composed origins against the map's three columns
+(`prismplacement.ExactInPlane`). The charge is the largest residual over B's
+points; it is dropped whole if any segment leaves the class or the combined
+allowance is not finite. A zero residual adds nothing. The solve and each
+segment take one step of the attempt's budget. The charge states where the
+section lies; contacts are still decided on the held points. It applies on the
+routes that build one prism from two plain prisms: the analytic Union and Cut,
+Intersect (with and without holes) and Verify's overlap-volume reading. An arc
+in B, operands turned within their planes, and a pair whose exact offset off the
+plane passes G3's rounded level comparison are outside the class. The stacked,
+grouped and BRep routes use the composed map without this charge, even for a
+pair inside the class. In these only the application rounding, if any, is
+charged, and the result can publish a short bound. The stepped through-bore
+(`classbgeom.cutSteppedBore`) takes its analytic route only where the composed
+translation and all three columns equal the exact map between the two placements
+(`prismplacement.ComposeExact`, which first drops a placement the two share);
+otherwise the pair takes the mesh path. The exact map is solved against the axes
+the record denotes, whose third is the held value of `Frame.N()`
+(`prismrecord.Payload.Point`). With the map exact, the held outline and tool
+levels are the exact ones, so the span and clearance checks read true positions
+and nothing is charged. The `CutTranslation` route charges its own translation.
+Surface, trim, extend and split routes and the common-axis Revolve Boolean
+require an identity map. The through-bore of a full Revolve with a
+straight-sided meridian and at least one sloped wall (`revolvebore.MapAxial`)
+compares the held map with the exact lifts.
 
 **An input's own prior displacement, `δ_A` or `δ_B`.** Either input can already
 carry one from an earlier analytic union. A's passes through unchanged; B's
@@ -3075,9 +3081,10 @@ falsification, edge pairing and volume check run on it.
 `CutSteppedView` also admits a prism tool whose extrusion runs along the
 stepped shaft's axis and spans the shaft's full interval. The tool and shaft
 must have zero displacement and a relative rigid map whose axes match by
-signed permutation. That map must re-express every outline coordinate and
-both axial levels exactly, including when the tool extrudes opposite the shaft
-axis. The tool must have one natural, closed line/arc/circle outline and no
+signed permutation. The held map must be the exact one, offset and all three
+columns (`prismplacement.ComposeExact`, §7), and must re-express every outline
+coordinate and both axial levels exactly, including when the tool extrudes
+opposite the shaft axis. The tool must have one natural, closed line/arc/circle outline and no
 holes. Every segment's conservative exact box must fit strictly inside the
 smallest step circle, so the bore cannot touch an outer cylinder or a
 shoulder.

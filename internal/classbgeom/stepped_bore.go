@@ -42,8 +42,8 @@ func cutSteppedBore(ctx context.Context, steps []prismrecord.Payload, payload to
 
 	first := steps[0]
 	last := steps[len(steps)-1]
-	relative, err := prismplacement.Compose(first.PlacementOperand(), tool.PlacementOperand())
-	if err != nil {
+	relative, stated, err := prismplacement.ComposeExact(first.PlacementOperand(), tool.PlacementOperand())
+	if err != nil || !stated {
 		return nil, false, err
 	}
 	loop, z0, z1, exact, err := ReexpressAxialBoreTool(ctx, tool.Profile.Outer, relative,
