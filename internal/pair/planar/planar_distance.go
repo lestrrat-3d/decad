@@ -58,16 +58,27 @@ func (k *planarKernel) endpointOfferPruned(point, segment *floatBox) bool {
 // an exact test (planar_prune.go): that bound is at least zero, so a float gap
 // past it also proves the boxes apart.
 func (k *planarKernel) pruned(alo, ahi, blo, bhi [3]proof.Dyadic, fa, fb floatBox) bool {
+	if result, decided := k.prunedFloat(fa, fb); decided {
+		return result
+	}
+	return k.prunedExact(alo, ahi, blo, bhi)
+}
+
+func (k *planarKernel) prunedFloat(fa, fb floatBox) (bool, bool) {
 	up, bounded := k.boundUp()
 	if !bounded {
-		return false
+		return false, true
 	}
 	if gapSquaredBelowLimit(fa, fb, up) > up {
-		return true
+		return true, true
 	}
 	if fa.tight && fb.tight && k.clearlyWithin(fa, fb) {
-		return false
+		return false, true
 	}
+	return false, false
+}
+
+func (k *planarKernel) prunedExact(alo, ahi, blo, bhi [3]proof.Dyadic) bool {
 	if !boxesApart(alo, ahi, blo, bhi) {
 		return false
 	}
@@ -136,7 +147,12 @@ func (k *planarKernel) scan() error {
 				if err := k.poll(); err != nil {
 					return err
 				}
-				if k.pruned(point, point, tris.triLo[t], tris.triHi[t], verts.vertBox[v], tris.triBox[t]) {
+				prune, decided := k.prunedFloat(verts.vertBox[v], tris.triBox[t])
+				if !decided {
+					lo, hi := tris.triangleBounds(t)
+					prune = k.prunedExact(point, point, lo, hi)
+				}
+				if prune {
 					continue
 				}
 				k.cur = vertexFacetHint(verts == k.b, v, t)
@@ -158,7 +174,13 @@ func (k *planarKernel) scan() error {
 			if err := k.poll(); err != nil {
 				return err
 			}
-			if k.pruned(k.a.edgeLo[ea], k.a.edgeHi[ea], k.b.edgeLo[eb], k.b.edgeHi[eb], k.a.edgeBox[ea], k.b.edgeBox[eb]) {
+			prune, decided := k.prunedFloat(k.a.edgeBox[ea], k.b.edgeBox[eb])
+			if !decided {
+				alo, ahi := k.a.edgeBounds(ea)
+				blo, bhi := k.b.edgeBounds(eb)
+				prune = k.prunedExact(alo, ahi, blo, bhi)
+			}
+			if prune {
 				continue
 			}
 			k.cur = PlanarHint{kind: hintEdgeEdge, i: ea, j: eb}

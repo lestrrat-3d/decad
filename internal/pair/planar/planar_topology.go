@@ -125,8 +125,8 @@ type planarPose struct {
 	topo           *PlanarTopology
 	verts          []proof.DyV3
 	normal         []proof.DyV3
-	triLo, triHi   [][3]proof.Dyadic
-	edgeLo, edgeHi [][3]proof.Dyadic
+	triLo, triHi   [][3]uint8
+	edgeLo, edgeHi [][3]uint8
 	// shared is set by HoldPose, before the record reaches a second caller.
 	shared *sharedPrep
 }
@@ -240,13 +240,13 @@ func planarNormals(s *PlanarSolid) []proof.DyV3 {
 // newPlanarPose reads the triangle and edge boxes of s under topo.
 func newPlanarPose(s *PlanarSolid, topo *PlanarTopology, normal []proof.DyV3) *planarPose {
 	d := &planarPose{topo: topo, verts: s.Verts, normal: normal,
-		triLo: make([][3]proof.Dyadic, len(s.Tris)), triHi: make([][3]proof.Dyadic, len(s.Tris)),
-		edgeLo: make([][3]proof.Dyadic, len(topo.edges)), edgeHi: make([][3]proof.Dyadic, len(topo.edges))}
+		triLo: make([][3]uint8, len(s.Tris)), triHi: make([][3]uint8, len(s.Tris)),
+		edgeLo: make([][3]uint8, len(topo.edges)), edgeHi: make([][3]uint8, len(topo.edges))}
 	for t, tri := range s.Tris {
-		d.triLo[t], d.triHi[t] = pointBox(s.Verts, tri[:])
+		d.triLo[t], d.triHi[t] = pointBoxSlots(s.Verts, tri[:])
 	}
 	for e, edge := range topo.edges {
-		d.edgeLo[e], d.edgeHi[e] = pointBox(s.Verts, edge[:])
+		d.edgeLo[e], d.edgeHi[e] = pointBoxSlots(s.Verts, edge[:])
 	}
 	return d
 }

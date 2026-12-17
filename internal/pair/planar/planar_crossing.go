@@ -27,7 +27,9 @@ func (k *planarKernel) crossings() error {
 				if err := k.poll(); err != nil {
 					return err
 				}
-				if boxesApart(edges.edgeLo[e], edges.edgeHi[e], tris.triLo[t], tris.triHi[t]) {
+				elo, ehi := edges.edgeBounds(e)
+				tlo, thi := tris.triangleBounds(t)
+				if boxesApart(elo, ehi, tlo, thi) {
 					continue
 				}
 				sp, sq := crossingPlaneSign(tris, t, edges, edge[0]), crossingPlaneSign(tris, t, edges, edge[1])
@@ -57,7 +59,9 @@ func (k *planarKernel) crossings() error {
 			if err := k.poll(); err != nil {
 				return err
 			}
-			if boxesApart(k.a.triLo[ta], k.a.triHi[ta], k.b.triLo[tb], k.b.triHi[tb]) {
+			alo, ahi := k.a.triangleBounds(ta)
+			blo, bhi := k.b.triangleBounds(tb)
+			if boxesApart(alo, ahi, blo, bhi) {
 				continue
 			}
 			coplanar := true
