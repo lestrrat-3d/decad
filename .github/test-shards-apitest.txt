@@ -3557,5 +3557,7 @@
 15	0.00	TestLoftPieceHeldCrossingStaysUndecided
 15	0.00	TestLoftPieceStitchedCapKeepsItsTriangles
 15	0.00	TestLoftPieceStitchedCapRefusals
+15	0.00	TestLoftPieceCapMeshesAsTheLoft
+15	0.00	TestLoftPieceStitchedCapGapIsUndecided
 15	0.00	TestLoftPieceOfAChamferBoxExcludesNothingMoving
 15	0.00	TestLoftPieceOfATwistedSweepCoversItsWall
