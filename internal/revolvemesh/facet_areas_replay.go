@@ -23,7 +23,13 @@ func FacetAreasReplay(ctx context.Context, verts []r3.Vec, tris [][3]int, delta 
 	if err := budget.ReserveRecords(ctx, uint64(len(tris))); err != nil {
 		return nil, err
 	}
-	if err := budget.ReserveArray(ctx, uint64(len(tris)), uint64(unsafe.Sizeof(RevolveAuditTri{}))); err != nil {
+	// Preserve the previous replay reservation even though three redundant
+	// offsets are no longer stored in each triangle.
+	reservationSize := unsafe.Sizeof(struct {
+		RevolveAuditTri
+		PreviousOffsets [3]RevolveOffset
+	}{})
+	if err := budget.ReserveArray(ctx, uint64(len(tris)), uint64(reservationSize)); err != nil {
 		return nil, err
 	}
 	out := make([]RevolveAuditTri, len(tris))

@@ -37,9 +37,8 @@ type RevolveAuditTri struct {
 	Fp             [3]r3.Vec
 	Fu, Fv, Fw, Fn RevIvVec
 	FnProj         [2]float64
-	// off[k] holds the two corner offsets measured from corner k, in
-	// increasing corner order, each with its proven length bound.
-	Off [3][2]RevolveOffset
+	// Reverse holds 1→0, 2→0 and 2→1. The other offsets reuse U, V and W.
+	Reverse [3]RevolveOffset
 }
 
 func NewRevolveAuditTri(verts []r3.Vec, tri [3]int) (RevolveAuditTri, bool) {
@@ -64,13 +63,9 @@ func NewRevolveAuditTri(verts []r3.Vec, tri [3]int) (RevolveAuditTri, bool) {
 	out.Lv = proofbound.DvLenUpper(out.V)
 	out.Lw = proofbound.DvLenUpper(out.W)
 	out.Box = meshbool.TriBox(verts, tri)
-	out.Off[0] = [2]RevolveOffset{{V: out.U, F: out.Fu, Length: out.Lu}, {V: out.V, F: out.Fv, Length: out.Lv}}
 	// Reversing an edge preserves its exact squared length.
-	out.Off[1] = [2]RevolveOffset{
+	out.Reverse = [3]RevolveOffset{
 		{V: proofarith.DvSub(out.P[0], out.P[1]), F: RevIvPointDiff(out.Fp[0], out.Fp[1]), Length: out.Lu},
-		{V: out.W, F: out.Fw, Length: out.Lw},
-	}
-	out.Off[2] = [2]RevolveOffset{
 		{V: proofarith.DvSub(out.P[0], out.P[2]), F: RevIvPointDiff(out.Fp[0], out.Fp[2]), Length: out.Lv},
 		{V: proofarith.DvSub(out.P[1], out.P[2]), F: RevIvPointDiff(out.Fp[1], out.Fp[2]), Length: out.Lw},
 	}
@@ -731,8 +726,8 @@ func revolveVertexIsolated(a *RevolveAuditTri, triA [3]int, b *RevolveAuditTri, 
 	if ai < 0 || bi < 0 {
 		return false
 	}
-	aOff := a.Off[ai]
-	bOff := b.Off[bi]
+	aOff := cornerOffsets(a, ai)
+	bOff := cornerOffsets(b, bi)
 
 	// signed reads the common sign of the listed offsets, or reports that this
 	// candidate cannot sign them all.
@@ -846,7 +841,21 @@ func RevolveOffsetOf(v proofarith.DyV3, f RevIvVec) RevolveOffset {
 // RevolveCornerOffsets is a triangle's two corners other than the one at slot
 // at, measured from that one.
 func RevolveCornerOffsets(t RevolveAuditTri, at int) [2]RevolveOffset {
-	return t.Off[at]
+	return cornerOffsets(&t, at)
+}
+
+func cornerOffsets(t *RevolveAuditTri, at int) [2]RevolveOffset {
+	switch at {
+	case 0:
+		return [2]RevolveOffset{{V: t.U, F: t.Fu, Length: t.Lu}, {V: t.V, F: t.Fv, Length: t.Lv}}
+	case 1:
+		return [2]RevolveOffset{t.Reverse[0], {V: t.W, F: t.Fw, Length: t.Lw}}
+	case 2:
+		return [2]RevolveOffset{t.Reverse[1], t.Reverse[2]}
+	default:
+		_ = t.Reverse[at]
+		return [2]RevolveOffset{}
+	}
 }
 
 // RevolveEdgeIsolated proves the pair meets only along the edge they share,
