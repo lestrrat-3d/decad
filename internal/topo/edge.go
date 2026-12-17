@@ -42,13 +42,12 @@ type Edge struct {
 	// leaves CurveBounded false, and a reading that needs the bound refuses.
 	CurveBound   float64
 	CurveBounded bool
-	// CurveDirected marks a Circle3 or Arc3 edge whose builder proves which way round
-	// the denoted curve runs: from the denoted Start to the denoted End about the held
-	// Axis, as the held curve does, on a circle whose centre lies within CurveBound of
-	// the held one. CurveBound alone does not say it: the rest of the circle is as near
-	// to the held circle and has the same ends. Only the builder of a straight
-	// wall sets it (prismrecord.BuildWallGeometry), for a section recorded without a
-	// displacement.
+	// CurveDirected marks an Arc3 edge whose builder proves which way round the denoted
+	// curve runs: from the denoted Start to the denoted End about the held Axis, as the
+	// held arc does, at most once round, on a circle or ellipse whose centre lies within
+	// CurveBound of the held one. CurveBound alone does not say it: the rest of the
+	// circle is as near to the held circle and has the same ends. Only prismrecord.Build
+	// sets it, for the arcs of a section recorded without a displacement.
 	// A copier carries it with CurveBounded.
 	CurveDirected bool
 	// RetainedCurve marks an edge of a mesh Boolean result whose Curve is the

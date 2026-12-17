@@ -648,19 +648,30 @@ float sum over held geometry, so it turns the axis only where it stands clear of
 an allowance (`walkArea`) for its rounding and for the bounds of the vertices and
 curves. An arc whose ends lie in one direction from its centre to within
 that allowance can be a point or a whole turn, and adds a whole turn to the
-allowance. A rim with a coordinate past 2⁴⁰⁰ decides nothing.
+allowance. A rim with a coordinate past 2⁴⁰⁰ decides nothing, and neither does
+one with an edge bound above a 32nd of an arc's radius, with a full circle among
+other edges, or with arcs about different axes. The scan stops at the first such
+edge, so the axis can be kept before all edges are read. Any circular edge in the
+chain starts the scan, whether or not a placement reflects.
 
 A curve bound does not say which way round an arc runs: the rest of its circle is
 as near and has the same ends. So the area counts only where every circular edge
-of the rim carries `topo.Edge.CurveDirected`. One builder sets it: that of a
-straight wall (`prismrecord.BuildWallGeometry`), where the section is recorded without
-a displacement. Its record states the centre, the ends and the sense, the held
-axis is the side that sense gives, and its curve bound covers the shift of the
-centre. `Unstitch`, `PatchEdges` and `Stitch` carry the mark, except where a weld
-moves the edge. A rim with any other circular edge keeps the axis of its first
-one: the arcs of a `Revolve` (its latitudes and its cap sections), of a `Coil`, of
-a chamfer's or fillet's band, of `PatchProfile` and of a prism that a Boolean
-re-expressed, and every circular edge without a curve bound.
+of the rim carries `topo.Edge.CurveDirected`. One builder sets it: that of a whole
+straight prism (`prismrecord.Build`), on the arcs of its cap rims, where the
+section is recorded without a displacement and the held axis has the sense that
+the order of the segment's recorded parameters states (`markDirectedArcs`). The
+corners' bounds cover both neighbours' recorded ends, and the curve bound covers
+the shift of the centre. `Unstitch`, `PatchEdges` and `Stitch` carry the mark,
+except where a weld moves the edge, and a placement stretches the corners' bounds
+with its own charge.
+
+No other builder sets the mark, so a rim with one of its circular edges keeps the
+axis of its first one. These are the walls of a re-expressed prism (`breprecord`,
+its bands included), of a draft (`draftrecord`), of an open profile's sheet
+(`chainrecord`), under a cap's chamfer or fillet (`capblend`), of a stacked prism
+(`stackedrecord`) and of a bore (`revolvebore`, `loftrecord`), every arc of a
+`Revolve`, a `Coil` or `PatchProfile`, and every circular edge without a curve
+bound.
 
 Where the area does not decide, the axis stays as it is. The walk is
 never turned round to fit, so a dropped reversal gives the opposite normal and

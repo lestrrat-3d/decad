@@ -236,6 +236,9 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 			return nil, fmt.Errorf(`%w: a placed patch vertex is not representable`, decaderr.ErrUnsupported)
 		}
 		bound := old.Bound.Base()
+		if place.Stretch != 0 && bound != 0 {
+			bound = massmoment.PlacedBound(bound, place)
+		}
 		if delta > 0 {
 			bound = proofbound.AbsSumUpper(bound, delta)
 		}
@@ -412,7 +415,13 @@ func buildFace(ctx context.Context, alloc topo.Alloc, ref provenance.Producer, c
 		return nil, err
 	}
 
-	fitted, err := orientedNormal(ctx, p, geometryEdges(ordered, edgeCopy))
+	// The side is read from the source's own edges, so every placement of the body
+	// decides it as the first build does.
+	side, err := walkSide(ctx, p, geometryEdges(ordered, nil))
+	if err != nil {
+		return nil, err
+	}
+	fitted, err := orientedNormal(geometryEdges(ordered, edgeCopy), side)
 	if err != nil {
 		return nil, err
 	}
@@ -579,15 +588,21 @@ func frameAndSegments(ordered []orientedEdge, edgeCopy map[*topo.Edge]*topo.Edge
 	return frame, segs, nil
 }
 
-// geometryEdges adapts the rebuilt topology to the ordered geometry read. An edge's
-// Bound is its ends' and its curve's, and infinite where a circular edge states none
-// or does not prove which way round it runs (topo.Edge CurveDirected).
+// geometryEdges adapts the rebuilt topology to the ordered geometry read, or the
+// receiver's own edges where edgeCopy is nil. An edge's Bound is its curve's or twice its
+// ends', and infinite where a circular edge states none or does not prove which way round
+// it runs (topo.Edge CurveDirected). A corner's bound can be read in the section's plane,
+// before the build's map stretches it. Every build refuses a map that stretches by a
+// half (massmoment.MapChargeOf), so twice the bound covers it.
 func geometryEdges(ordered []orientedEdge, edgeCopy map[*topo.Edge]*topo.Edge) []GeometryEdge {
 	out := make([]GeometryEdge, len(ordered))
 	for i, oe := range ordered {
-		ne := edgeCopy[oe.old]
+		ne := oe.old
+		if edgeCopy != nil {
+			ne = edgeCopy[oe.old]
+		}
 		g := GeometryEdge{Start: ne.Start.Position, End: ne.End.Position, Forward: oe.forward,
-			Bound: max(ne.Start.Bound.Base(), ne.End.Bound.Base())}
+			Bound: 2 * max(ne.Start.Bound.Base(), ne.End.Bound.Base())}
 		switch c := ne.Curve.(type) {
 		case surfacegeom.Line3:
 			g.Kind = Line

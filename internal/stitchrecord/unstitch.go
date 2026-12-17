@@ -50,7 +50,10 @@ func BuildUnstitchFace(ctx context.Context, env topo.Env, srcFace *topo.Face, sr
 		delta = proofbound.RigidRoundAllow(maxInputAbs, proofbound.VecMaxAbs(xform.Translation()))
 	}
 
-	nf, err := copyFaceUnder(ctx, env.Alloc, srcFace, xform, delta)
+	// A placement that cannot be charged is refused with the measurements below,
+	// after the refusals of the copy itself.
+	charge, chargeErr := placementCharge(xform)
+	nf, err := copyFaceUnder(ctx, env.Alloc, srcFace, xform, delta, charge)
 	if err != nil {
 		return nil, err
 	}
@@ -80,15 +83,16 @@ func BuildUnstitchFace(ctx context.Context, env topo.Env, srcFace *topo.Face, sr
 	// never recomputes area from placed coordinates — it copies the analytic
 	// value the source face already carried (copyFaceUnder). The
 	// placement's held basis is orthonormal only to rounding, so
-	// chargePlacement widens the copied area and lengths for it.
+	// ChargeBodyMap widens the copied area and lengths for it.
 	body.Area = measurement.Measurement{
 		Value:     units.SquareMillimeters(nf.Area),
 		Exactness: measurement.ExactnessOf(nf.AreaBound),
 		Bound:     units.SquareMillimeters(nf.AreaBound),
 	}
-	if err := chargePlacement(body, xform); err != nil {
-		return nil, err
+	if chargeErr != nil {
+		return nil, chargeErr
 	}
+	prismrecord.ChargeBodyMap(body, charge)
 
 	box, err := faceBounds(srcFace, nf, topo.HeldBox(srcBounds), xform, delta)
 	if err != nil {
@@ -142,7 +146,8 @@ func faceMaxAbs(ctx context.Context, f *topo.Face) (float64, error) {
 // verbatim except the surface, curve and vertex position (transformed by
 // xform through internal/surfacegeom's placement transforms), the
 // vertex bound / edge lengthBound (widened by delta under a non-identity
-// placement, exactly as rebuildTopology widens them), the CURVE
+// placement, exactly as rebuildTopology widens them, after the placement's held
+// basis has stretched a nonzero vertex bound by its charge), the CURVE
 // half of the shared-denotation certificate (restated under xform by
 // CurveToken.Compose, internal/denotation/token.go, rather than overwritten — this is one
 // of the copiers that lets a later Stitch prove an unstitched-and-restitched
@@ -169,7 +174,8 @@ func faceMaxAbs(ctx context.Context, f *topo.Face) (float64, error) {
 // under the identity placement, and none under any other, since a held
 // composition of the record with the placement is not the exact image of its
 // plane; a copy without a record is not a ToFace stop.
-func copyFaceUnder(ctx context.Context, alloc topo.Alloc, srcFace *topo.Face, xform r3.Transform, delta float64) (*topo.Face, error) {
+func copyFaceUnder(ctx context.Context, alloc topo.Alloc, srcFace *topo.Face, xform r3.Transform, delta float64,
+	charge massmoment.MapCharge) (*topo.Face, error) {
 	if xform != r3.Identity() && srcFace.NormalBound != 0 {
 		return nil, fmt.Errorf(`%w: a placed copy of a face whose normalBound is nonzero has no dimensionless term to bound the placement's own rotation of the tag frame off the true rotation, so this evaluator refuses rather than guess one`, decaderr.ErrUnsupported)
 	}
@@ -184,6 +190,9 @@ func copyFaceUnder(ctx context.Context, alloc topo.Alloc, srcFace *topo.Face, xf
 			return nil, fmt.Errorf(`%w: a placed unstitch vertex is not representable`, decaderr.ErrUnsupported)
 		}
 		bound := old.Bound.Base()
+		if charge.Stretch != 0 && bound != 0 {
+			bound = massmoment.PlacedBound(bound, charge)
+		}
 		if delta > 0 {
 			bound = proofbound.AbsSumUpper(bound, delta)
 		}
@@ -391,19 +400,14 @@ func unstitchBounds(srcBounds measurement.Box, xform r3.Transform, delta float64
 	return stitchbounds.UnstitchBounds(srcBounds, xform, delta)
 }
 
-// chargePlacement widens a face-copy body's readings for its placement's own
-// departure from orthonormal: the copy denotes the source face carried
-// through the placement's held basis read exactly, and its area and lengths
-// are the source's.
-func chargePlacement(body *topo.Body, xform r3.Transform) error {
+// placementCharge is what a placement's own departure from orthonormal adds to
+// the readings of a face copy: the copy denotes the source face carried through
+// the placement's held basis read exactly, and its area, lengths and corner
+// bounds are the source's.
+func placementCharge(xform r3.Transform) (massmoment.MapCharge, error) {
 	l, err := massmoment.PlacementRotation(xform)
 	if err != nil {
-		return err
+		return massmoment.MapCharge{}, err
 	}
-	c, err := massmoment.MapChargeOf(l)
-	if err != nil {
-		return err
-	}
-	prismrecord.ChargeBodyMap(body, c)
-	return nil
+	return massmoment.MapChargeOf(l)
 }

@@ -207,6 +207,7 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 		if err != nil {
 			return nil, err
 		}
+		markDirectedArcs(pp, loop, bottom, top)
 		faces = append(faces, sideFaces...)
 		perimeter = proofbound.BoundedAdd(perimeter, loopLen)
 		capStart.Loops = append(capStart.Loops, topobuild.NewLoop(env.Alloc, topo.Loop{Outer: li == 0, CoEdges: bottom}))
@@ -367,6 +368,50 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 	return body, nil
 }
 
+// markDirectedArcs sets CurveDirected on the arcs of one loop's two rims. The order of a
+// segment's recorded parameters states the sense of the denoted arc, so the mark is set
+// only where the held axis has that sense, and never from the angles a walk rounds. The
+// corners' bounds cover the ends that the segments on both sides denote
+// (boundarywalk.JunctionVertexAt), and CircleCurveBound counts the whole shift of the
+// centre. A displaced section need not keep the recorded sense. A rim with fewer edges than
+// segments has edges that join several, and none of it is marked.
+func markDirectedArcs(pp Payload, loop sectionrecord.LoopRecord, rims ...[]topo.CoEdge) {
+	if pp.SectionDelta != 0 {
+		return
+	}
+	up := pp.Dir(0, 0, 1)
+	for _, rim := range rims {
+		if len(rim) != len(loop.Segments) {
+			continue
+		}
+		for i, segment := range loop.Segments {
+			arc, ok := rim[i].Edge.Curve.(surfacegeom.Arc3)
+			if !ok || !rim[i].Edge.CurveBounded {
+				continue
+			}
+			segment, err := sectionrecord.NormalizeSegment(segment)
+			if err != nil {
+				continue
+			}
+			var from, to float64
+			switch s := segment.(type) {
+			case sectionrecord.ArcSeg:
+				from, to = s.TStart, s.TEnd
+			case sectionrecord.CircleSeg:
+				from, to = s.TStart, s.TEnd
+			}
+			if from == to || !(min(from, to) >= 0 && max(from, to) <= 1) {
+				continue
+			}
+			axis := up
+			if (to < from) != pp.Reflected() {
+				axis = up.Scale(-1)
+			}
+			rim[i].Edge.CurveDirected = arc.Axis == axis
+		}
+	}
+}
+
 // BuildWallGeometry builds one wall's two rim curves and the surface it
 // sweeps, from its walk alone, allocating both edges through alloc: convex is boundarywalk.RimConvexity's own answer for this
 // walk, and closed marks a single whole closed walk sharing one seam vertex
@@ -454,12 +499,6 @@ func buildWallGeometry(alloc topo.Alloc, pp Payload, w survey2d.SideWalk, convex
 			if err != nil {
 				return nil, nil, nil, false, err
 			}
-		}
-		// edgeAxis is the side from which the recorded walk runs counter-clockwise
-		// from its start to its end, and an undisplaced section denotes that walk.
-		// CircleCurveBound counts the whole shift of the centre.
-		if pp.SectionDelta == 0 {
-			bottomEdge.CurveDirected, topEdge.CurveDirected = bottomEdge.CurveBounded, topEdge.CurveBounded
 		}
 		surf := surfacegeom.Cylinder{Origin: center0, Axis: axis, Radius: radius}
 		// A clockwise-walked wall has its material OUTSIDE the cylinder,
