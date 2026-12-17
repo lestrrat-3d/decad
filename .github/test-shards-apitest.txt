@@ -3563,3 +3563,5 @@
 15	0.00	TestUnstitchPieceWithExactCornersIsJudged
 15	0.00	TestUnstitchPieceWithARoundedCornerHasNoDiameter
 15	0.00	TestUnstitchPieceOfAStitchHasNoDiameter
+15	0.00	TestUnstitchPieceOfAPlacedPieceHasNoDiameter
+15	0.00	TestUnstitchDiskPieceHasNoDiameter
