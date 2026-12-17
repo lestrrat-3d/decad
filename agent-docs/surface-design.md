@@ -919,8 +919,8 @@ weld moves a corner, a `Stitch` of an earlier `Stitch`, a `PatchEdges`, or an
 `Unstitch`, `Stitch` and `PatchEdges` copy the allowance, one float step up
 under a placement. A piece's box keeps its vertex ends and adds it to `Bound`:
 its extrema lie on rims or rulings within the allowance of the held vertices. A
-stitched or patched box holding such a face keeps its ends too and publishes its
-widest operand bound, so no allowance rounds away against a large coordinate.
+stitched or patched box keeps its ends too (§6.5), so no allowance rounds away
+against a large coordinate.
 STEP writes such a sheet as facets.
 
 A sheet-to-solid check widens the gap by the allowance. The sheet is one lump and
@@ -937,7 +937,9 @@ sheet holding one is undecided too.
 the held polygon, or one triangulated again as above. A sheet holding one refuses
 `Bounds`, `Tessellate`, `DistanceToPoint` and `ClosestPoint` with
 `ErrUnsupported`, and with them every export and body file. The document gives
-its box an infinite `Bound` when it publishes it (`topo.UnboundUnprovenBox`), so
+its box an infinite `Bound` when it publishes it (`topo.UnboundUnprovenBox`), and
+the payload keeps the finite one (`topo.BoxBoundHolder`), which a proven face split
+out of the sheet takes over with the box (`topo.HeldBox`). So
 no box proof separates it from anything: not `Verify`, `SweptBox`, motion or
 linkage. `Verify`'s body report is `Suspect`, with
 `DiagMeasurementBeyondTolerance` on that box, or
@@ -1229,7 +1231,7 @@ sums each already-built face's own `area`/`areaBound` through `boundedAdd`
 (this section, above), and each face's own bound already covers a bounded
 weld on its own boundary. `Centroid` and `Bounds` follow the identical rule
 over their own publication rounding, `Bounds` needing nothing further since
-`stitchrecord`'s `bounds` already inflates each operand's own box by its own `Bound`.
+`stitchrecord`'s `bounds` already adds the widest operand's own `Bound` and the weld's largest move.
 
 **A curved face's flux term is not a tetrahedron sum**, and a per-surface
 closed-form flux integral over an arbitrary trimmed analytic patch exists only for
@@ -1945,9 +1947,13 @@ tightest one this evaluator could in principle prove. So an unplaced curved
 face's box still reads `Exact` with a zero bound whenever the unplaced
 receiver's own box did: that claims no further widening is needed to stay
 sound, never that the box is this one face's tightest possible reading. A
-receiver's box with a bound is widened by it and each end rounded outward.
-`Stitch`, `Unstitch` and `PatchEdges` charge that rounding to the published
-`Bound`, carried through the placement (`stitchbounds.WithEndRounding`). A
+receiver's box with a bound keeps its ends. `Stitch`, `Unstitch` and
+`PatchEdges` publish the placed corners of their operands' boxes as they are
+(`stitchbounds.PlacedBox`) and add to `Bound` the widest operand bound and the
+weld's largest move, carried through the placement: a turned corner reaches up to
+√3 times as far along an axis (`stitchbounds.TurnedWidening`). The rounding of
+the placement itself is read at the box's corners, which can lie far past every
+vertex of a curved face. A
 statement of "sound but not tight" would need a new `Box` field. This is the one place in this design where `Exact`
 does not imply tight, and it is a limit of `Box`'s own shape, not of this
 evaluator.

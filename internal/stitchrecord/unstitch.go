@@ -35,6 +35,7 @@ import (
 // by the initial split and every later placement: it places the face's own
 // held vertices exactly once, deep-copies fresh topology under the motion so
 // nothing aliases the source body, and publishes the result's measurements.
+// srcBounds is the source body's held box (topo.HeldBox).
 func BuildUnstitchFace(ctx context.Context, env topo.Env, srcFace *topo.Face, srcBounds measurement.Box, xform r3.Transform,
 	against []int) (*topo.Body, error) {
 	if err := ctx.Err(); err != nil {
@@ -94,7 +95,7 @@ func BuildUnstitchFace(ctx context.Context, env topo.Env, srcFace *topo.Face, sr
 	}
 	prismrecord.ChargeBodyMap(body, charge)
 
-	box, err := faceBounds(srcFace, nf, topo.HeldBox(srcBounds), xform, delta)
+	box, err := faceBounds(srcFace, nf, srcBounds, xform, delta)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +111,7 @@ func BuildUnstitchFace(ctx context.Context, env topo.Env, srcFace *topo.Face, sr
 		return nil, err
 	}
 
-	body.Payload = UnstitchPayload{Xform: xform, Delta: delta, Face: srcFace, Bounds: srcBounds, Against: against}
+	body.Payload = UnstitchPayload{Xform: xform, Delta: delta, Face: srcFace, Bounds: srcBounds, BoxBound: box.Bound.Base(), Against: against}
 	return body, nil
 }
 
@@ -387,13 +388,12 @@ func facePolygonBounds(nf *topo.Face) (measurement.Box, error) {
 }
 
 // unstitchBounds publishes one unstitched face's box as the retiring
-// receiver's own already-proven Bounds, inflated by its own Bound and then
-// carried through xform by its 8 corners (stitchbounds.BoxCorners) —
-// the same reasoning bounds already states for a curved Stitch
-// operand, applied here to a single face of the body being split rather
-// than to a whole operand body. The published Bound is delta plus the step
-// by which an inflated end was rounded outward, on the same terms bounds
-// publishes for a placed stitched body. It is
+// receiver's own already-proven box, its 8 corners carried through xform
+// (stitchbounds.UnstitchBounds) — the same reasoning bounds already states
+// for a curved Stitch operand, applied here to a single face of the body
+// being split rather than to a whole operand body. The published Bound is
+// the placement's rounding plus the receiver's own Bound carried through xform,
+// on the same terms bounds publishes for a placed stitched body. It is
 // faceBounds's fallback for every face that is not straight-edged and
 // planar (see faceBounds's own doc comment for why the box it returns is
 // sound but not necessarily tight).

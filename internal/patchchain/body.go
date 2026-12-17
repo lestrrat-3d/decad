@@ -151,25 +151,10 @@ func BuildBody(ctx context.Context, env topo.Env, srcFaces []*topo.Face, srcBoun
 	// lies inside its own boundary's box, so stitchbounds.UnstitchBounds's own
 	// reasoning — reuse the operand's own extent rather than re-deriving a
 	// tighter one — carries unchanged from one face to a whole rebuilt face set.
-	// A face that chords a curve has its allowance in srcBounds.Bound. Added to a large end it can round away, so then
-	// the ends stay where they are and that bound is published on top of the placement's.
-	operandBounds := srcBounds
-	srcBounds = topo.HeldBox(srcBounds)
-	held := srcBounds
-	chorded := slices.ContainsFunc(srcFaces, func(f *topo.Face) bool { return f.ChordAllow > 0 })
-	if chorded {
-		held.Bound = units.Millimeters(0)
-	}
-	bounds, err := stitchbounds.UnstitchBounds(held, xform, delta)
+	// An unproven face's infinite bound is stated again on the result, so srcBounds is the held box (topo.HeldBox).
+	bounds, err := stitchbounds.UnstitchBounds(srcBounds, xform, delta)
 	if err != nil {
 		return nil, err
-	}
-	if chorded {
-		total := proofbound.AbsSumUpper(delta, stitchbounds.TurnedWidening(srcBounds.Bound.Base(), xform))
-		if proofbound.IsNonFinite(total) {
-			return nil, fmt.Errorf(`%w: a chorded face has no finite box bound`, decaderr.ErrUnsupported)
-		}
-		bounds.Exactness, bounds.Bound = measurement.ExactnessOf(total), units.Millimeters(total)
 	}
 	body.Bounds = bounds
 
@@ -177,7 +162,7 @@ func BuildBody(ctx context.Context, env topo.Env, srcFaces []*topo.Face, srcBoun
 		return nil, err
 	}
 
-	body.Payload = BodyPayload{Xform: xform, Delta: delta, Faces: srcFaces, Bounds: operandBounds, Chains: chains}
+	body.Payload = BodyPayload{Xform: xform, Delta: delta, Faces: srcFaces, Bounds: srcBounds, BoxBound: bounds.Bound.Base(), Chains: chains}
 	return body, nil
 }
 

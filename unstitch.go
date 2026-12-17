@@ -101,13 +101,14 @@ func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
 		return nil, err
 	}
 	base := d.producerAt(ctx)
+	held := topo.HeldBox(bodyNode(b))
 	results := make([]*Body, len(faces))
 	for i, f := range faces {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		assertUnstitchFaceOwners(faceNode(f), r3.Identity())
-		body, err := bodyResult(stitchrecord.BuildUnstitchFace(ctx, envOf(documentNode(d), base+producerID(i)), faceNode(f), bodyNode(b).Bounds, r3.Identity(), turns[faceNode(f)]))
+		body, err := bodyResult(stitchrecord.BuildUnstitchFace(ctx, envOf(documentNode(d), base+producerID(i)), faceNode(f), held, r3.Identity(), turns[faceNode(f)]))
 		if err != nil {
 			return nil, err
 		}

@@ -436,6 +436,7 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		LiveFaces:           newFaces,
 		Verts:               verts,
 		CornerBound:         massDelta,
+		BoxBound:            box.Bound.Base(),
 		VertBound:           payloadVertBound,
 		Tris:                payloadTris,
 		TriFaces:            payloadTriFaces,
@@ -977,57 +978,29 @@ func fixWeldedEdgeConvexity(welded map[*topo.Edge]struct{}) {
 	}
 }
 
-// bounds publishes the assembled body's box as the union of every
-// operand's own already-proven Bounds, each inflated by its own Bound before
-// the union so no per-operand slack has to be tracked separately, then
-// carried through xform by its 8 corners — a valid enclosing box under any
-// rigid motion, since the image of a box's convex hull under an affine map is
-// the convex hull of the transformed corners. This is sound for a curved
-// operand exactly as it is for a planar one, because it reuses each
-// operand's OWN extent proof rather than re-deriving one from vertices alone,
-// which would understate a curved wall's true box. The published Bound is
-// delta, the placement's own rounding, plus the weld's largest move and the
-// step by which an inflated end was rounded outward. It is exactly delta where
-// no weld moved a corner and no end rounded.
+// bounds publishes the assembled body's box as the union of every operand's own
+// already-proven box, carried through xform by its 8 corners — a valid
+// enclosing box under any rigid motion, since the image of a box's convex hull
+// under an affine map is the convex hull of the transformed corners. This is
+// sound for a curved operand exactly as it is for a planar one, because it
+// reuses each operand's OWN extent proof rather than re-deriving one from
+// vertices alone, which would understate a curved wall's true box. The ends stay
+// the operands' own. The published Bound is the placement's own rounding, of the
+// vertices (delta) or of the box's corners, plus what can part an end from the
+// true one before the placement — the widest operand bound and the weld's
+// largest move — carried through xform.
 func bounds(srcFaces []*topo.Face, xform r3.Transform, delta, merged float64) (measurement.Box, error) {
 	bodies := topobuild.OperandBodies(srcFaces)
 	if len(bodies) == 0 {
 		return measurement.Box{}, fmt.Errorf(`%w: Stitch has no operand geometry to bound`, decaderr.ErrDegenerate)
 	}
-	// A face that chords a curve has its allowance in its operand's Bound. Added to a large end it can round away, so
-	// then the ends stay where they are and the widest operand bound goes into the published Bound.
-	chorded := slices.ContainsFunc(srcFaces, func(f *topo.Face) bool { return f.ChordAllow > 0 })
-	widest, rounded := 0.0, 0.0
-	have := false
-	var lo, hi r3.Vec
-	for _, b := range bodies {
-		box := topo.HeldBox(b.Bounds)
-		inflate := proofbound.AbsSumUpper(box.Bound.Base(), merged)
-		if chorded {
-			widest, inflate = math.Max(widest, inflate), 0
-		}
-		corners, moved := stitchbounds.BoxCorners(box.Min, box.Max, inflate)
-		rounded = math.Max(rounded, moved)
-		for _, c := range corners {
-			p := xform.Apply(c)
-			if !proofbound.FiniteVec(p) {
-				return measurement.Box{}, fmt.Errorf(`%w: a placed stitch bound is not representable`, decaderr.ErrUnsupported)
-			}
-			if !have {
-				lo, hi = p, p
-				have = true
-				continue
-			}
-			lo = r3.Vec{X: math.Min(lo.X, p.X), Y: math.Min(lo.Y, p.Y), Z: math.Min(lo.Z, p.Z)}
-			hi = r3.Vec{X: math.Max(hi.X, p.X), Y: math.Max(hi.Y, p.Y), Z: math.Max(hi.Z, p.Z)}
-		}
+	boxes := make([]measurement.Box, len(bodies))
+	for i, b := range bodies {
+		boxes[i] = topo.HeldBox(b)
 	}
-	total := stitchbounds.WithEndRounding(proofbound.AbsSumUpper(delta, merged), rounded, xform)
-	if chorded {
-		total = proofbound.AbsSumUpper(delta, stitchbounds.TurnedWidening(widest, xform))
-		if proofbound.IsNonFinite(total) {
-			return measurement.Box{}, fmt.Errorf(`%w: a chorded face has no finite box bound`, decaderr.ErrUnsupported)
-		}
+	box, ok := stitchbounds.PlacedBox(xform, boxes, merged, delta)
+	if !ok {
+		return measurement.Box{}, fmt.Errorf(`%w: a placed stitch bound is not representable`, decaderr.ErrUnsupported)
 	}
-	return measurement.Box{Min: lo, Max: hi, Exactness: measurement.ExactnessOf(total), Bound: units.Millimeters(total)}, nil
+	return box, nil
 }
