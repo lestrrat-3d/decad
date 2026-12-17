@@ -310,8 +310,16 @@ func pointInFacetBoxed(p *planarPrep, t int, x hpoint, xb floatBox, boxed bool) 
 // edges is non-nil, returns each directed edge plane's exact sign. A zero sign
 // identifies an edge containing x when the triangle has a nonzero normal.
 func pointInFacetBoxedEdges(p *planarPrep, t int, x hpoint, xb floatBox, boxed bool, edges *[3]int) bool {
-	if !proof.DvIsZero(p.normal[t]) && ((boxed && floatApart(xb, p.triBox[t])) || (!boxed && !x.inBox(p.triLo[t], p.triHi[t]))) {
-		return false
+	if !proof.DvIsZero(p.normal[t]) {
+		if boxed && floatApart(xb, p.triBox[t]) {
+			return false
+		}
+		if !boxed {
+			lo, hi := p.triangleBounds(t)
+			if !x.inBox(lo, hi) {
+				return false
+			}
+		}
 	}
 	tri := p.s.Tris[t]
 	planes, boxes := p.sidePlanes(t)

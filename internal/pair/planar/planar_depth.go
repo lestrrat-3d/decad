@@ -137,7 +137,8 @@ func withinMargin(p proof.DyV3, solid *planarPrep, t int, expanded floatBox, mar
 	if solid.triBox != nil && floatApart(expanded, solid.triBox[t]) {
 		return false
 	}
-	if proof.DyCmp(boxGapSquared(p, p, solid.triLo[t], solid.triHi[t]), marginSquared) > 0 {
+	lo, hi := solid.triangleBounds(t)
+	if proof.DyCmp(boxGapSquared(p, p, lo, hi), marginSquared) > 0 {
 		return false
 	}
 	d := pointTriangle(solid, t, p)

@@ -326,10 +326,10 @@ func (k *planarKernel) classify() (PlanarResult, error) {
 type planarPrep struct {
 	s              *PlanarSolid
 	normal         []proof.DyV3
-	triLo, triHi   [][3]proof.Dyadic
+	triLo, triHi   [][3]uint8
 	edges          [][2]int
 	edgeFacets     [][2]int
-	edgeLo, edgeHi [][3]proof.Dyadic
+	edgeLo, edgeHi [][3]uint8
 	shellOf        []int
 	shells         int
 
@@ -380,6 +380,40 @@ func pointBox(verts []proof.DyV3, indices []int) ([3]proof.Dyadic, [3]proof.Dyad
 		}
 	}
 	return lo, hi
+}
+
+func pointBoxSlots(verts []proof.DyV3, indices []int) ([3]uint8, [3]uint8) {
+	var lo, hi [3]uint8
+	for i, v := range indices {
+		for axis := range 3 {
+			if i == 0 || proof.DyCmp(verts[v][axis], verts[indices[lo[axis]]][axis]) < 0 {
+				lo[axis] = uint8(i)
+			}
+			if i == 0 || proof.DyCmp(verts[v][axis], verts[indices[hi[axis]]][axis]) > 0 {
+				hi[axis] = uint8(i)
+			}
+		}
+	}
+	return lo, hi
+}
+
+func indexedBox(verts []proof.DyV3, indices []int, low, high [3]uint8) ([3]proof.Dyadic, [3]proof.Dyadic) {
+	var lo, hi [3]proof.Dyadic
+	for axis := range 3 {
+		lo[axis] = verts[indices[low[axis]]][axis]
+		hi[axis] = verts[indices[high[axis]]][axis]
+	}
+	return lo, hi
+}
+
+func (p *planarPrep) triangleBounds(i int) ([3]proof.Dyadic, [3]proof.Dyadic) {
+	tri := p.s.Tris[i]
+	return indexedBox(p.s.Verts, tri[:], p.triLo[i], p.triHi[i])
+}
+
+func (p *planarPrep) edgeBounds(i int) ([3]proof.Dyadic, [3]proof.Dyadic) {
+	edge := p.edges[i]
+	return indexedBox(p.s.Verts, edge[:], p.edgeLo[i], p.edgeHi[i])
 }
 
 // boxGapSquared is the exact squared distance between two closed boxes.
