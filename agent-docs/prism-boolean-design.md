@@ -2262,15 +2262,18 @@ of their own:
   target's side alone;
 - the crossing charge (A6) skips a span that two records of one operand
   share, such as the wall of a plate and of the boss flush with it in an
-  interface scene. The other record must match the window exactly, as
-  `prismcells.CoincidentEdgesRegions` matches it. The two operands do not
-  meet there, and the classification of that scene reads both records'
-  sides from the span.
+  interface scene, where both records hold one exact carrier over the whole
+  window (the test of `ExactCarriers`). Every point of the withdrawn wall is
+  then on the wall the scene publishes, so what the other operand brings near
+  the one is charged against the other. Two records that agree only to a
+  rounding leave the scene unresolved: an edge of the other operand can lie
+  between them, and no published edge shows it. The classification of that
+  scene reads both records' sides from the span.
 
 A
-circle withdrawn whole takes the other operand's circle with the same
-recorded centre and radius bit for bit, or the scene is unresolved. Nothing
-is decided from geometry.
+circle withdrawn whole takes the one circle of the other operand with the same
+recorded centre and radius bit for bit; none, or two of them, leave the scene
+unresolved. Nothing is decided from geometry.
 
 Each consumer reads the span as a boundary of both operands:
 
@@ -2292,8 +2295,10 @@ Each consumer reads the span as a boundary of both operands:
   separates; a piece is `TExact` only where both of its bounds were. A
   circular run, which would need its own densified `Polyline`, leaves the
   scene unresolved.
-- **Crossing charge.** The two entities of a span do not cross, so A6 skips
-  that pair at its end vertices and charges every other pair there.
+- **Crossing charge.** The two entities of a span do not cross there, so A6
+  skips that pair at the two ends of the span and charges every other pair
+  there. The same two entities meeting at any other vertex are charged like any
+  pair.
 - **Displacement.** The result records the span on the named entity. The
   span's width bound is the gap between the two recorded entities — at the
   span's two ends, each end vertex's distance from both lines; for circular
@@ -3226,16 +3231,12 @@ from the other's centre, or one whose endpoint is a cos/sin rounding off the
 radius) continue to the mesh path. Two equal whole circles are not reached:
 Sketch publishes no cell for the pair, and the scene misses. An arc withdrawn
 into a window whose ends meet no partner's fragment ends (radii one ulp apart)
-is not a shared span, and the exact-carrier reading never sees it. The cells
-Sketch publishes without that arc are classified as in any other scene, and
-the outcome depends on which operand holds which arc. A dome of radius 10
-`Intersect` a ball one ulp larger, and a ball of radius 10 `Union` or `Cut` by
-a dome one ulp larger, build a body whose published volume bound contains the
-true volume. A ball one ulp larger than a radius-10 dome, under any of the
-three operations, and a dome one ulp larger `Intersect` a radius-10 ball miss
-and continue to the mesh path
+leaves the scene unresolved (A3): nothing states which wall stands for it, or on
+which side of that wall the operand lies. Such a pair misses for all three
+operations, whichever operand holds which arc, and continues to the mesh path
 (`apitest/revolve_boolean_shared_arc_test.go`,
-`TestCommonAxisRevolveSharedArcSpanUlpRadii`).
+`TestCommonAxisRevolveSharedArcSpanUlpRadii`). Two meridians whose facing walls
+lie less than Sketch's identity band apart miss the same way.
 
 An arc cut parameter is certified by Sketch (`TExact`) and its rounding is charged
 through `CutDelta` in `MergeWithChain`. A cut arc keeps its source

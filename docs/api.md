@@ -459,7 +459,8 @@ Two prisms can share a wall whose corners agree only to a rounding, such as bloc
 the world. Such a pair takes the faceted path. `Union` can return both blocks with the wider bound of that path, or refuse.
 `Intersect` of blocks that only touch there is empty or refused with a `BooleanError` of code `BooleanUnsupportedContact`,
 and `Document.Verify` may leave the pair undecided. The same refusal can meet two blocks that coincide but for that
-rounding.
+rounding. Two full revolutions about one axis, such as a ball and a dome whose radii differ in the last digit, take the
+faceted path too and can be refused there. Draw such walls from the same values to keep the exact answer.
 
 A boolean never takes a result parameter and never changes an operand. It retires its operands and returns the
 result. A geometric failure is a `*decad.BooleanError`; read its `Code` with `errors.As`. Booleans that cannot be

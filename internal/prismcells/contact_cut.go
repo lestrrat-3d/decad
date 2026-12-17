@@ -28,9 +28,11 @@ import (
 // lineCurvePoints, geom.CircleCircleIntersections), each kept within its
 // band of both entities. A span two entities share is emitted under one of
 // them, so its partner counts as ending wherever an edge of the span ends
-// (CoincidentReading.Lookup), and the two entities of one span are not put to
-// the queries. A curve kind the queries do not cover refuses. The check only
-// refuses: a matched vertex admits nothing.
+// (CoincidentReading.Lookup). The two entities of one span are not put to the
+// queries where they hold one exact carrier, since they meet nowhere else; two
+// that agree only to a rounding are read like any other pair. A curve kind the
+// queries do not cover refuses. The check only refuses: a matched vertex admits
+// nothing.
 func ContactsCut(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin,
 	profiles []*sketch.Profile, coincident CoincidentReading) (bool, error) {
 	at, ok, err := arrangedVertexEntities(budget, profiles)
@@ -62,7 +64,7 @@ func ContactsCut(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin,
 			if err := budget.Step(); err != nil {
 				return false, err
 			}
-			if tags[a].IsB == tags[b].IsB || coincident.Partners(a, b) {
+			if tags[a].IsB == tags[b].IsB || coincident.oneCarrier(a, b) {
 				continue
 			}
 			points, tangent, covered := contactPoints(a, b)

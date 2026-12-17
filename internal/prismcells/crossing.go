@@ -118,7 +118,7 @@ func CrossingCharge(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin
 		}
 	}
 	charge := 0.0
-	for _, ends := range vertices {
+	for at, ends := range vertices {
 		cut := false
 		for _, end := range ends {
 			cut = cut || cutAt(end.edge, end.seg, end.t)
@@ -131,7 +131,7 @@ func CrossingCharge(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin
 				if err := budget.Step(); err != nil {
 					return 0, false, err
 				}
-				if ends[i].edge.Entity == ends[j].edge.Entity || coincident.Partners(ends[i].edge.Entity, ends[j].edge.Entity) {
+				if ends[i].edge.Entity == ends[j].edge.Entity || coincident.JoinedAt(ends[i].edge.Entity, ends[j].edge.Entity, at) {
 					continue
 				}
 				c, ok := junctionCharge(tags, ends[i], ends[j], deltaA, deltaB)

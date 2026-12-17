@@ -44,8 +44,8 @@ import (
 // Two readings skip a window that has no partner, each by its own rule.
 // Split's tool may be an open walk, whose loose ends bound no cell
 // (CoincidentEdgesOpenTool). The crossing charge skips a span that two records
-// of one operand share, because that span is no meeting of the two operands
-// (crossOperandEdges).
+// of one operand share on one exact carrier, because the edge the scene
+// publishes there is then the withdrawn one too (crossOperandEdges).
 
 // Coincidence is what one coincident edge carries for its partner: the
 // losing entity it shares its span with, and whether the losing entity's
@@ -89,14 +89,33 @@ type CoincidentReading struct {
 	Spans []CoincidentSpan
 }
 
-// Partners reports whether a and b are the two entities of one span.
-func (r CoincidentReading) Partners(a, b sketch.Entity) bool {
+// JoinedAt reports whether the vertex p is an end of a span that a and b share.
+// Elsewhere the same two entities may meet or cross like any others, so a pair
+// is exempt at the ends of its own spans alone.
+func (r CoincidentReading) JoinedAt(a, b sketch.Entity, p [2]float64) bool {
 	for _, sp := range r.Spans {
-		if (sp.Named == a && sp.Losing == b) || (sp.Named == b && sp.Losing == a) {
+		if sp.of(a, b) && !sp.Whole && (sp.A == p || sp.B == p) {
 			return true
 		}
 	}
 	return false
+}
+
+// oneCarrier reports whether a and b share a span on one exact carrier
+// (exactSpan). Two such entities cross nowhere: they can only share further
+// spans or end at one point.
+func (r CoincidentReading) oneCarrier(a, b sketch.Entity) bool {
+	for _, sp := range r.Spans {
+		if sp.of(a, b) && exactSpan(sp) {
+			return true
+		}
+	}
+	return false
+}
+
+// of reports whether a and b are the span's two entities.
+func (sp CoincidentSpan) of(a, b sketch.Entity) bool {
+	return (sp.Named == a && sp.Losing == b) || (sp.Named == b && sp.Losing == a)
 }
 
 // Lookup returns the coincidence an edge of entity over [t0, t1] carries.
@@ -134,17 +153,20 @@ func (r CoincidentReading) exactSpans(budget *proofbound.WorkBudget, circular bo
 		if err := budget.Step(); err != nil {
 			return false, err
 		}
-		if _, ok := span.Losing.(*sketch.Line); ok {
-			if !exactLineSpan(span) {
-				return false, nil
-			}
-			continue
-		}
-		if !circular || !exactCircleSpan(span) {
+		if _, line := span.Losing.(*sketch.Line); (!line && !circular) || !exactSpan(span) {
 			return false, nil
 		}
 	}
 	return true, nil
+}
+
+// exactSpan reports whether both recorded entities of span hold one exact
+// carrier over it.
+func exactSpan(span CoincidentSpan) bool {
+	if _, ok := span.Losing.(*sketch.Line); ok {
+		return exactLineSpan(span)
+	}
+	return exactCircleSpan(span)
 }
 
 // exactLineSpan reports whether both recorded lines of span lie on precisely
@@ -363,11 +385,14 @@ func CoincidentEdgesRegions(budget *proofbound.WorkBudget, tags map[sketch.Entit
 // crossOperandEdges is CoincidentEdges for the crossing charge. An interface
 // scene holds several records of one operand, such as a plate and the boss
 // standing flush on its edge. A span two of them share has no partner in the
-// other operand, and no point of it is a meeting of the two operands. It is
-// skipped where CoincidentEdgesRegions would name its partner, by the same
-// exact match, and it is in no span of the reading. A window no record
-// partners stays unresolved. Only the charge may read a scene so: a
-// classification must take both records' sides from such a span.
+// other operand. It is skipped, and in no span of the reading, only where the
+// two records hold one exact carrier over it (exactSpan): every point of the
+// withdrawn wall is then on the wall the scene publishes, so whatever the
+// other operand brings near the one, the charge reads against the other. Two
+// records that agree only to a rounding can have the other operand's edge
+// between them, which no published edge shows, so their window stays
+// unresolved, as does one no record partners. Only the charge may read a scene
+// so: a classification must take both records' sides from such a span.
 func crossOperandEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles []*sketch.Profile) (CoincidentReading, bool, error) {
 	return coincidentEdges(budget, tags, profiles, spanRule{partner: otherOperand, ownRecords: true})
 }
@@ -379,7 +404,7 @@ type spanRule struct {
 	// openB skips a window of the second operand that has no partner.
 	openB bool
 	// ownRecords skips a window whose one partner is another record of the
-	// losing entity's own operand.
+	// losing entity's own operand, on one exact carrier with it.
 	ownRecords bool
 }
 
@@ -449,7 +474,7 @@ func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 			if partner == nil {
 				if rule.ownRecords {
 					own, ok := sameCircle(tags, origin, otherRecord, frags, circle)
-					return ok && own != nil
+					return ok && own != nil // equal records, so one exact carrier
 				}
 				return rule.openB && origin.IsB
 			}
@@ -480,7 +505,8 @@ func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 					return false
 				}
 				own, ok := spanPartner(tags, origin, otherRecord, ent, frags, w.pLo, w.pHi)
-				if !ok || own.partner == nil {
+				if !ok || own.partner == nil || !exactSpan(CoincidentSpan{Named: own.partner, Losing: ent, A: w.pLo, B: w.pHi,
+					LosingT: [2]float64{w.lo, w.hi}, NamedT: own.params}) {
 					return false
 				}
 				continue // a wall of two records of one operand
@@ -713,29 +739,34 @@ func fragParamAt(fs []lineFrag, p [2]float64, asEnd bool) (float64, bool) {
 	return t, found
 }
 
-// sameCircle finds the circle of the other operand whose recorded centre and
+// sameCircle finds the one circle other admits whose recorded centre and
 // radius equal circle's bit for bit. partner=nil with ok=true means none;
-// ok=false means one exists but its fragments do not cover it whole.
+// ok=false means two of them, or one whose fragments do not cover it whole.
 func sameCircle(tags map[sketch.Entity]Origin, losingOrigin Origin, other func(losing, candidate Origin) bool, frags map[sketch.Entity][]lineFrag, circle *sketch.Circle) (sketch.Entity, bool) {
 	g := circle.Geometry()
+	var partner sketch.Entity
 	for ent, origin := range tags {
 		if !other(losingOrigin, origin) {
 			continue
 		}
-		other, ok := ent.(*sketch.Circle)
+		candidate, ok := ent.(*sketch.Circle)
 		if !ok {
 			continue
 		}
-		og := other.Geometry()
+		og := candidate.Geometry()
 		if og.Center.X != g.Center.X || og.Center.Y != g.Center.Y || og.Radius != g.Radius {
 			continue
 		}
-		if _, ok := coveringFrags(ent, frags[ent], 0, 1); !ok {
+		if partner != nil {
 			return nil, false
 		}
-		return ent, true
+		partner = ent
 	}
-	return nil, true
+	if partner == nil {
+		return nil, true
+	}
+	_, ok := coveringFrags(partner, frags[partner], 0, 1)
+	return partner, ok
 }
 
 // linesOpposed reports whether two lines' natural directions oppose, by the
