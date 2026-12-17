@@ -303,6 +303,10 @@ func HomCross2Frac(e0 Xp2, baU, baV *big.Int, p Xp2) ClipFrac {
 // selected path reads (Hu, Hv, Hw, or U and V) is set on all three points; a
 // point missing one still reaches the path that panics on it.
 func Cross2xSign(a, b, c Xp2) int {
+	return cross2xSign(a, b, c, nil)
+}
+
+func cross2xSign(a, b, c Xp2, reuse **earCrossScratch) int {
 	au, av, bu, bv, cu, cv := a.Fu, a.Fv, b.Fu, b.Fv, c.Fu, c.Fv
 	if a.FloatFinite && b.FloatFinite && c.FloatFinite {
 		det := (bu-au)*(cv-av) - (bv-av)*(cu-au)
@@ -324,6 +328,12 @@ func Cross2xSign(a, b, c Xp2) int {
 		if homComplete(a) && homComplete(b) && homComplete(c) &&
 			(homSharedPoint(a, b) || homSharedPoint(a, c) || homSharedPoint(b, c)) {
 			return 0
+		}
+		if reuse != nil {
+			if *reuse == nil {
+				*reuse = new(earCrossScratch)
+			}
+			return (*reuse).sign(a, b, c)
 		}
 		return cross2xHomNumerator(a, b, c).Sign()
 	}
@@ -371,13 +381,17 @@ func ratSharedPoint(p, q Xp2) bool { return p.U == q.U && p.V == q.V }
 // PointInTriX reports whether p lies inside or on the closed triangle a, b,
 // c, whichever way it is wound — the exact analog of pointInTri.
 func PointInTriX(p, a, b, c Xp2) bool {
-	d1 := Cross2xSign(a, b, p)
-	d2 := Cross2xSign(b, c, p)
+	return pointInTriX(p, a, b, c, nil)
+}
+
+func pointInTriX(p, a, b, c Xp2, reuse **earCrossScratch) bool {
+	d1 := cross2xSign(a, b, p, reuse)
+	d2 := cross2xSign(b, c, p, reuse)
 	// Opposite strict signs exclude the point regardless of the third edge.
 	if d1*d2 < 0 {
 		return false
 	}
-	d3 := Cross2xSign(c, a, p)
+	d3 := cross2xSign(c, a, p, reuse)
 	hasNeg := d1 < 0 || d2 < 0 || d3 < 0
 	hasPos := d1 > 0 || d2 > 0 || d3 > 0
 	return !hasNeg || !hasPos
@@ -527,6 +541,11 @@ func PolyArea2Sign(budget *proofbound.WorkBudget, poly []Xp2) (int, error) {
 // strictly convex, unblocked ears are clipped. A stall means the polygon is
 // not weakly simple, which is an internal error, never a wrong mesh.
 func EarClipX(budget *proofbound.WorkBudget, pts []Xp2, poly []int) ([][3]int, error) {
+	var scratch *earCrossScratch
+	var reuse **earCrossScratch
+	if budget != nil && !budget.Replay {
+		reuse = &scratch
+	}
 	idx := make([]int, len(poly))
 	for i, vi := range poly {
 		if err := budget.Step(); err != nil {
@@ -546,10 +565,10 @@ func EarClipX(budget *proofbound.WorkBudget, pts []Xp2, poly []int) ([][3]int, e
 				return nil, err
 			}
 			ia, ib, ic := idx[(i-1+n)%n], idx[i], idx[(i+1)%n]
-			if Cross2xSign(pts[ia], pts[ib], pts[ic]) <= 0 {
+			if cross2xSign(pts[ia], pts[ib], pts[ic], reuse) <= 0 {
 				continue
 			}
-			blocked, err := EarBlockedX(budget, pts, idx, i)
+			blocked, err := earBlockedX(budget, pts, idx, i, reuse)
 			if err != nil {
 				return nil, err
 			}
@@ -571,9 +590,9 @@ func EarClipX(budget *proofbound.WorkBudget, pts []Xp2, poly []int) ([][3]int, e
 			return nil, fmt.Errorf(`%w: exact ear clipping stalled on a boolean subdivision polygon`, decaderr.ErrBooleanFailed)
 		}
 	}
-	if Cross2xSign(pts[idx[0]], pts[idx[1]], pts[idx[2]]) > 0 {
+	if cross2xSign(pts[idx[0]], pts[idx[1]], pts[idx[2]], reuse) > 0 {
 		tris = append(tris, [3]int{idx[0], idx[1], idx[2]})
-	} else if Cross2xSign(pts[idx[0]], pts[idx[1]], pts[idx[2]]) < 0 {
+	} else if cross2xSign(pts[idx[0]], pts[idx[1]], pts[idx[2]], reuse) < 0 {
 		return nil, fmt.Errorf(`%w: a boolean subdivision polygon closed clockwise`, decaderr.ErrBooleanFailed)
 	}
 	return tris, nil
@@ -590,6 +609,10 @@ func finiteRoundedCache(p Xp2) bool {
 // vertex can block (collinear duplicates included), which is the conservative
 // direction.
 func EarBlockedX(budget *proofbound.WorkBudget, pts []Xp2, idx []int, i int) (bool, error) {
+	return earBlockedX(budget, pts, idx, i, nil)
+}
+
+func earBlockedX(budget *proofbound.WorkBudget, pts []Xp2, idx []int, i int, reuse **earCrossScratch) (bool, error) {
 	n := len(idx)
 	ip, in := (i-1+n)%n, (i+1)%n
 	a, b, c := pts[idx[ip]], pts[idx[i]], pts[idx[in]]
@@ -625,7 +648,7 @@ func EarBlockedX(budget *proofbound.WorkBudget, pts []Xp2, idx []int, i int) (bo
 			compareXP2Coordinate(p, c, 0) == 0 && compareXP2Coordinate(p, c, 1) == 0 {
 			continue
 		}
-		if PointInTriX(p, a, b, c) {
+		if pointInTriX(p, a, b, c, reuse) {
 			return true, nil
 		}
 	}
@@ -699,4 +722,27 @@ func deferredMidpointXP2(a, b Xp2) Xp2 {
 	w := new(big.Int).Mul(a.Hw, b.Hw)
 	w.Lsh(w, 1)
 	return newDeferredXP2(u, v, w, new(big.Rat), new(big.Rat))
+}
+
+// earCrossScratch is local to one ordinary ear clip and retains no input words.
+type earCrossScratch struct {
+	baU, baV, caU, caV, product, num big.Int
+}
+
+func (s *earCrossScratch) sign(a, b, c Xp2) int {
+	s.baU.Mul(b.Hu, a.Hw)
+	s.product.Mul(a.Hu, b.Hw)
+	s.baU.Sub(&s.baU, &s.product)
+	s.baV.Mul(b.Hv, a.Hw)
+	s.product.Mul(a.Hv, b.Hw)
+	s.baV.Sub(&s.baV, &s.product)
+	s.caU.Mul(c.Hu, a.Hw)
+	s.product.Mul(a.Hu, c.Hw)
+	s.caU.Sub(&s.caU, &s.product)
+	s.caV.Mul(c.Hv, a.Hw)
+	s.product.Mul(a.Hv, c.Hw)
+	s.caV.Sub(&s.caV, &s.product)
+	s.num.Mul(&s.baU, &s.caV)
+	s.product.Mul(&s.baV, &s.caU)
+	return s.num.Sub(&s.num, &s.product).Sign()
 }
