@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -25,7 +24,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/verifyoption"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/units"
 )
 
 // Run verifies bodies, which the caller lists in document order, and returns
@@ -257,11 +255,6 @@ func UndecidedPairDiag[B comparable](a, b B, nodeA, nodeB *topo.Body, verdict bo
 func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, b *topo.Body, cfg verifyConfig, req vocab.VerifyRequest) (*BodyReport, error) {
 	area := b.Area
 	bounds := b.Bounds
-	if topo.UnprovenSheet(b) {
-		// No bound is proven for the true faces, so the report states the held box with an unbounded one.
-		bounds.Bound = units.Millimeters(math.Inf(1))
-		bounds.Exactness = vocab.Approximate
-	}
 
 	// The held topology's lump and void counts (proposal §9): descriptive
 	// data every body carries, using the current count definitions,

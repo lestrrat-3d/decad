@@ -850,34 +850,46 @@ true caps are within sagitta plus station rounding of each other, and held and
 true within that plus `r`. `FacetDeparture` is the sagitta plus the station
 rounding and `r` together, so it covers the sum.
 
-A tolerance weld moves held vertices, by at most the bound `d` each then
-carries, and the stitch mesher triangulates the face again in the face's own
-plane. That fill is valid for the projected vertices, which lie within `2d` of
-the moved ones and `3d` of the ideal loop. The winding argument puts the two
-projected regions within `3d`, so held and true are within `5d` plus the
-allowance. Every planar mesh route states `allowance + 6d` for such a face
-(`topo.ChordedFaceBound`).
+**The allowance holds for the source's own triangles, moved.** A face with three
+corners is its one triangle in any mesh. A weld moves its corners, by at most the
+bound `d` each then carries, point for point in barycentric coordinates, so its
+mesh states the allowance plus `d` (`topo.ChordedFaceBound`). An unstitched cap
+of a `Loft` takes the `Loft`'s own triangles, moved by the piece's placement
+(`stitchtess.UnstitchPlanar`), and states the same. A face of more than three
+corners that is triangulated again (in a `Stitch`, a `PatchEdges`, or an
+`Unstitch` of any body that is not the `Loft`) has no proof for its new
+triangles: they are chosen in the plane of its tag, which one held triangle can
+tilt by any amount. It carries `topo.ChordAllowUnproven`.
 
 `Unstitch`, `Stitch` and `PatchEdges` copy the allowance, one float step up
 under a placement. A piece's box keeps its vertex ends and adds it to `Bound`:
 its extrema lie on rims or rulings within the allowance of the held vertices. A
 stitched or patched box holding such a face keeps its ends too and publishes its
-widest operand bound, so no allowance rounds away against a large coordinate. A
-sheet-to-solid check of such a sheet claims nothing from the held faces: only
-boxes already apart settle it, with the gap widened by the allowance. STEP
-writes such a sheet as facets.
+widest operand bound, so no allowance rounds away against a large coordinate.
+STEP writes such a sheet as facets.
 
-**A cap `Chamfer` of a curved `Loft` has no proven allowance.** It offsets the
-held polygon, and its faces carry `topo.ChordAllowUnproven`. A sheet holding
-one refuses every reading of its true faces with `ErrUnsupported`: `Bounds`,
-`Tessellate`, `DistanceToPoint` and `ClosestPoint`, and with them every export
-and body file. `Verify` separates no pair of it on boxes, and its body report
-states the held box with an unbounded `Bound`: `Suspect` with
-`DiagMeasurementBeyondTolerance` on the box, or
-`DiagToleranceReferenceUnavailable` where the sheet has no diameter. The chamfered solid
-itself is unchanged: it charges the curve to its body readings. Faces of a
-twisted `Sweep` carry nothing, and box and distance readings of its pieces read
-the held geometry.
+A sheet-to-solid check widens the gap by the allowance. The sheet is one lump and
+one shell, connected through its held vertices. Where the gap, less the allowance
+and the vertex bounds, is above the tolerance, the tube of that radius round the
+held sheet misses the solid's boundary, so the whole true sheet lies on the side
+of the one held witness, whether or not the boxes meet. Held faces that cross
+prove nothing about the true ones: the pair is undecided, never a crossing.
+
+**An unproven face** is one of a cap `Chamfer` of a curved `Loft`, which offsets
+the held polygon, or one triangulated again as above. A sheet holding one refuses
+`Bounds`, `Tessellate`, `DistanceToPoint` and `ClosestPoint` with
+`ErrUnsupported`, and with them every export and body file. The document gives
+its box an infinite `Bound` when it publishes it (`topo.UnboundUnprovenBox`), so
+no box proof separates it from anything: not `Verify`, `SweptBox`, motion or
+linkage. `Verify`'s body report is `Suspect`, with
+`DiagMeasurementBeyondTolerance` on that box, or
+`DiagToleranceReferenceUnavailable` where the sheet has no diameter. `Area` and
+the faces' tag normals still read the held faces. The chamfered solid itself is
+unchanged: it charges the curve to its body readings.
+
+A twisted `Sweep` adds its proven departure to every vertex bound, so its faces
+state no allowance, and its pieces' box and distance readings cover the wall
+through those bounds.
 
 **A weld key claimed by three or more free edges joins none of them.** Table
 J's admission is pairwise, but a caller can hand `Stitch` more than two
@@ -2310,6 +2322,8 @@ skipped as an optimization: it has nothing left to prove.
 `Reading` `ReadingNone`, every `Observed*` and `Required` nil, `Pair` set,
 contributing `Suspect`. `DiagSheetSolidCrossing` is its sibling code for the
 decision procedure's crossing outcome. §12 records both.
+
+A sheet face that chords a curve widens the gap, and turns a crossing of the held faces into undecided (§6.2).
 
 ## 10. Tessellation and export
 

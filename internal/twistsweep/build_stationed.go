@@ -351,6 +351,7 @@ func finishStationedCells(ctx context.Context, env topo.Env,
 		}
 		face.AreaBound = proofbound.AbsSumUpper(face.AreaBound, face.Area, area, areaBound)
 		face.AxialDelta, face.HasAxialDelta = delta, true
+		face.ChordAllow = 0 // delta is in every vertex bound
 	}
 	if err := topobuild.ValidateAnalyticMeasurements(body); err != nil {
 		return nil, err

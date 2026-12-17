@@ -634,14 +634,15 @@ func SheetSolid(ctx context.Context, sheet, solid *topo.Body, boxDisjoint bool, 
 	if err != nil {
 		return boundaryaudit.SheetSolidResult{}, err
 	}
-	// A sheet face that chords a curve lies within its allowance of the true face. Neither a crossing of the held faces
-	// nor one side witness then proves anything about the true sheet, so only boxes already apart settle the pair, and
-	// the gap widens by the allowance.
+	// A sheet face that chords a curve lies within its allowance of the true face, so the gap widens by it. The sheet
+	// is one lump and one shell, connected through its held vertices: where the widened gap is above the tolerance, the
+	// tube of that radius round the held sheet misses the solid's boundary, so the true sheet lies on the side of the
+	// one held witness.
 	chord, unproven, err := chordAllow(budget, sheet)
 	if err != nil {
 		return boundaryaudit.SheetSolidResult{}, err
 	}
-	if unproven || (chord != 0 && !boxDisjoint) {
+	if unproven {
 		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidUndecided, Diam: diam}, nil
 	}
 
@@ -651,6 +652,10 @@ func SheetSolid(ctx context.Context, sheet, solid *topo.Body, boxDisjoint bool, 
 		return boundaryaudit.SheetSolidResult{}, err
 	}
 	if sink.Overlap {
+		// Held faces that cross prove nothing about the true faces they chord.
+		if chord != 0 {
+			return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidUndecided, Diam: diam}, nil
+		}
 		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidCrossing, Diam: diam}, nil
 	}
 	if sink.Unsure {

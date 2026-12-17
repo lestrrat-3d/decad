@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -54,6 +55,11 @@ func BuildUnstitchFace(ctx context.Context, env topo.Env, srcFace *topo.Face, sr
 		return nil, err
 	}
 
+	// A Loft's face keeps its own triangles (stitchtess.UnstitchPlanar); a face copied from any other body does not.
+	if _, ok := srcFace.Body.Payload.(loftrecord.Payload); !ok {
+		topo.UnprovenOnNewTriangles([]*topo.Face{nf})
+	}
+
 	body := env.Alloc.NewBody()
 	body.Solid = false
 	body.Origin = provenance.Ref{Producer: env.Ref, Role: provenance.RoleBody}
@@ -84,7 +90,7 @@ func BuildUnstitchFace(ctx context.Context, env topo.Env, srcFace *topo.Face, sr
 		return nil, err
 	}
 
-	box, err := faceBounds(srcFace, nf, srcBounds, xform, delta)
+	box, err := faceBounds(srcFace, nf, topo.HeldBox(srcBounds), xform, delta)
 	if err != nil {
 		return nil, err
 	}

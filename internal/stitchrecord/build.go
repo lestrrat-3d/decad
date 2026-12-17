@@ -117,6 +117,8 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	if err := topobuild.AttachFaceLoops(ctx, newFaces); err != nil {
 		return nil, err
 	}
+	// The welded set is triangulated in each face's own plane (TriangulateFaces).
+	topo.UnprovenOnNewTriangles(newFaces)
 	if err := DeriveOrientation(newFaces); err != nil {
 		return nil, err
 	}
@@ -951,7 +953,7 @@ func bounds(srcFaces []*topo.Face, xform r3.Transform, delta, merged float64) (m
 	have := false
 	var lo, hi r3.Vec
 	for _, b := range bodies {
-		box := b.Bounds
+		box := topo.HeldBox(b.Bounds)
 		inflate := proofbound.AbsSumUpper(box.Bound.Base(), merged)
 		if chorded {
 			widest, inflate = math.Max(widest, inflate), 0

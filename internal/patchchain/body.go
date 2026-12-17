@@ -107,6 +107,8 @@ func BuildBody(ctx context.Context, env topo.Env, srcFaces []*topo.Face, srcBoun
 	if err := topobuild.AttachFaceLoops(ctx, allFaces); err != nil {
 		return nil, err
 	}
+	// A copied face is triangulated again here.
+	topo.UnprovenOnNewTriangles(newFaces)
 
 	// Kind and lumps/shells come from topobuild.SheetLumps, run only AFTER
 	// every face is attached (its own contract). PatchEdges never publishes a
@@ -145,6 +147,8 @@ func BuildBody(ctx context.Context, env topo.Env, srcFaces []*topo.Face, srcBoun
 	// tighter one — carries unchanged from one face to a whole rebuilt face set.
 	// A face that chords a curve has its allowance in srcBounds.Bound. Added to a large end it can round away, so then
 	// the ends stay where they are and that bound is published on top of the placement's.
+	operandBounds := srcBounds
+	srcBounds = topo.HeldBox(srcBounds)
 	held := srcBounds
 	chorded := slices.ContainsFunc(srcFaces, func(f *topo.Face) bool { return f.ChordAllow > 0 })
 	if chorded {
@@ -167,7 +171,7 @@ func BuildBody(ctx context.Context, env topo.Env, srcFaces []*topo.Face, srcBoun
 		return nil, err
 	}
 
-	body.Payload = BodyPayload{Xform: xform, Delta: delta, Faces: srcFaces, Bounds: srcBounds, Chains: chains}
+	body.Payload = BodyPayload{Xform: xform, Delta: delta, Faces: srcFaces, Bounds: operandBounds, Chains: chains}
 	return body, nil
 }
 
