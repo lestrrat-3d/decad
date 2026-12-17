@@ -633,7 +633,7 @@ JointReport is what Check found.
     AxisFrom <a href="#AxisSource">AxisSource</a>         // faces, declared or none
     Measured *decad.<a href="decad.md#Measurement">Measurement</a> // PinInBore: R − r; PinInSlot: width − 2r; FaceContact: the planes&#39; distance
     Engaged  *decad.<a href="decad.md#Measurement">Measurement</a> // PinInBore, PinInSlot: axial overlap of the matched faces
-    Gap      *decad.<a href="decad.md#Measurement">Measurement</a> // Contact, Keepout: the interval the box gap and any witness prove
+    Gap      *decad.<a href="decad.md#Measurement">Measurement</a> // Contact, Keepout: the interval the box gap and any witness prove; nil if computing it overflows a float
     Witness  *r3.Vec            // a point the contact or face overlap claim was read at
     FacesA   []*decad.<a href="decad.md#Face">Face</a>      // the faces of A the rule read
     FacesB   []*decad.<a href="decad.md#Face">Face</a>

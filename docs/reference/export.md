@@ -198,19 +198,25 @@ first and last SolidLayers layers are filled solid, their lines a line width apa
 each perimeter half a line width into the material. It is the first stage of a slicer, with no skin found
 from what lies above or below, or support, and it answers whether a print would stand: each layer's line is where the part's outline is.
 
-The file uses millimetres, absolute positioning and absolute extrusion (G21, G90, M82). The bed is
-the plane z = 0 of the world and the print starts at the body's lowest point, so layer i is
-printed at z = zmin + (i+1)·LayerHeight, and there are floor((zmax − zmin)/LayerHeight) layers, the
-part above the last whole layer left unprinted. Each loop of the section is a travel move to its
-first point at the layer's height, then extruding moves round it and back to the start. The
-extrusion for a move is its length times the line's cross-section, LayerHeight·LineWidth, divided
-by the filament's cross-section. The outline is the cut of the body's tessellation at tol, a reading of
-the mesh as [decad.Body.SectionOutline](<decad.md#Body.SectionOutline>) says, so a curved wall is printed as chords.
+The file uses millimetres, absolute positioning and absolute extrusion (G21, G90, M82). The bed is the plane
+z = 0 of the world and the print starts at the body's lowest point, so layer i is printed at z = zmin +
+(i+1)·LayerHeight, and there are floor((zmax − zmin + s)/LayerHeight) layers, the part above the last whole
+layer left unprinted. zmin and zmax are those of the body's Bounds box, and s is twice the box's Bound, at
+most a quarter of LayerHeight. This is a capped round-up, since the box only places the body's height within
+twice its Bound of zmax − zmin: where that cannot tell whether a last layer is needed, the layer may be added,
+and its nominal top, before the file's coordinates round, can then stand up to s plus the Bound above the body's
+true top. A Bound above an eighth of
+LayerHeight can still lose a layer the body holds. Each loop of the section is a
+travel move to its first point at the layer's height, then extruding moves round it and back to the start.
+The extrusion for a move is its length times the line's cross-section, LayerHeight·LineWidth, divided by the
+filament's cross-section. The outline is the cut of the body's tessellation at tol, a reading of the mesh as
+[decad.Body.SectionOutline](<decad.md#Body.SectionOutline>) says, so a curved wall is printed as chords.
 
 ctx, w and body MUST NOT be nil, each otherwise decad.ErrDegenerate. A length of the spec MUST be
 positive (zero is decad.ErrDegenerate, a negative value decad.ErrNegativeMagnitude, a wrong kind
-decad.ErrUnitKind), as the feed rate (a velocity); a body lower than one layer, or one needing over
-100000 layers, is decad.ErrDegenerate. Every failure writes nothing.
+decad.ErrUnitKind), as the feed rate (a velocity); a computed layer count below one, or over 100000, is
+decad.ErrDegenerate, so a layer the box cannot rule out can take a body just under the limit past it. Every
+failure writes nothing.
 
 <a name="GLTF"></a>
 ### func GLTF
@@ -228,6 +234,10 @@ a 32-bit float, and no axis is exchanged: decad's +Z stays +Z.
 The mesh defaults to decad.VerifyNone; pass decad.WithVerification to demand
 stronger proofs. A sheet writes an open mesh. ctx, w and body MUST NOT be
 nil, and tol is a positive length.
+
+The file reaches w as [STL](<#STL>) sends it: in blocks, with the same errors. A
+cancellation the export sees before writing leaves w untouched; one it does
+not see returns ctx.Err() with the file whole.
 
 <a name="IGES"></a>
 ### func IGES
@@ -321,6 +331,9 @@ tolerance. The mesh defaults to decad.VerifyNone; pass
 decad.WithVerification to demand stronger proofs. ctx, w, and body must not
 be nil.
 
+The file reaches w as [STL](<#STL>) sends it: in blocks, with the same errors and the
+same cancellation.
+
 <a name="PNG"></a>
 ### func PNG
 
@@ -393,6 +406,13 @@ STL writes body as deterministic ASCII STL at the requested chord tolerance.
 The mesh defaults to decad.VerifyNone; pass decad.WithVerification to demand
 stronger proofs. A sheet produces an open STL file even though STL uses the
 words "solid" and "endsolid". ctx, w, and body must not be nil.
+
+The file reaches w in blocks of 32 KiB and one shorter last one. The first
+error of w is returned wrapped, and w is not called after it; a write that
+takes fewer bytes without an error is [io.ErrShortWrite](<https://pkg.go.dev/io#ErrShortWrite>). Once the export
+sees ctx canceled it returns ctx.Err() and calls w no more, so w then holds
+only the whole blocks already sent. A cancellation after the last check is not
+seen. A mesh with no normal for some triangle leaves w untouched.
 
 <a name="ThreeMF"></a>
 ### func ThreeMF
