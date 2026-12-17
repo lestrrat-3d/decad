@@ -31,15 +31,21 @@ import (
 // the named entity at both window ends (its certifySuppression step), so the
 // true partner is always such an entity. Two of them make the reading
 // unresolved, and so does none. An operand's boundary is made of closed loops,
-// so every part of it bounds its material, and a part no reported edge covers
-// is a shared span this reading could not name: the fragment ends are held
-// floats, and two corners sketch joins into one vertex can differ in their
-// last digits. Skipping it would let a membership propagate across the other
-// operand's edge into a cell that only touches. Only Split's tool may be an
-// open walk, whose loose ends bound no cell (CoincidentEdgesOpenTool). A
-// circle withdrawn whole has no window end to read: its partner is the other
-// operand's circle with the same recorded centre and radius bit for bit, and
-// anything else is unresolved.
+// so every part of it bounds its material, and a part no cell accounts for
+// leaves the reading without proof. It can be a shared span this reading could
+// not name: the fragment ends are held floats, and two corners sketch joins
+// into one vertex can differ in their last digits. Skipping that one would let
+// a membership propagate across the other operand's edge into a cell that only
+// touches. It can also belong to a closed loop sketch left out below its area
+// floor (LoopEntitiesWalked). A circle withdrawn whole has no window end to
+// read: its partner is the other operand's circle with the same recorded
+// centre and radius bit for bit, and anything else is unresolved.
+//
+// Two readings skip a window that has no partner, each by its own rule.
+// Split's tool may be an open walk, whose loose ends bound no cell
+// (CoincidentEdgesOpenTool). The crossing charge skips a span that two records
+// of one operand share, because that span is no meeting of the two operands
+// (crossOperandEdges).
 
 // Coincidence is what one coincident edge carries for its partner: the
 // losing entity it shares its span with, and whether the losing entity's
@@ -325,12 +331,12 @@ type window struct {
 }
 
 // CoincidentEdges reads every span sketch resolved between two operands'
-// coincident entities. resolved=false (err always nil then) means a window
-// this reading cannot attribute to one partner; callers treat the scene as
+// coincident entities. resolved=false (err always nil then) means a boundary
+// part this reading cannot attribute to one partner; callers treat the scene as
 // unresolved. Every operand's boundary must be closed loops. An empty reading
 // is the ordinary scene with no shared span.
 func CoincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles []*sketch.Profile) (CoincidentReading, bool, error) {
-	return coincidentEdges(budget, tags, profiles, otherOperand, false)
+	return coincidentEdges(budget, tags, profiles, spanRule{partner: otherOperand})
 }
 
 // CoincidentEdgesOpenTool is CoincidentEdges for a scene whose second operand
@@ -342,7 +348,7 @@ func CoincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 // missed span named under the second operand's leaves a window of the first,
 // which stays unresolved.
 func CoincidentEdgesOpenTool(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles []*sketch.Profile) (CoincidentReading, bool, error) {
-	return coincidentEdges(budget, tags, profiles, otherOperand, true)
+	return coincidentEdges(budget, tags, profiles, spanRule{partner: otherOperand, openB: true})
 }
 
 // CoincidentEdgesRegions is CoincidentEdges with a span's partner taken from
@@ -351,7 +357,30 @@ func CoincidentEdgesOpenTool(budget *proofbound.WorkBudget, tags map[sketch.Enti
 // brep") — so two records of one operand sharing a wall read as A3 reads
 // two operands sharing one.
 func CoincidentEdgesRegions(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles []*sketch.Profile) (CoincidentReading, bool, error) {
-	return coincidentEdges(budget, tags, profiles, otherRecord, false)
+	return coincidentEdges(budget, tags, profiles, spanRule{partner: otherRecord})
+}
+
+// crossOperandEdges is CoincidentEdges for the crossing charge. An interface
+// scene holds several records of one operand, such as a plate and the boss
+// standing flush on its edge. A span two of them share has no partner in the
+// other operand, and no point of it is a meeting of the two operands. It is
+// skipped where CoincidentEdgesRegions would name its partner, by the same
+// exact match, and it is in no span of the reading. A window no record
+// partners stays unresolved. Only the charge may read a scene so: a
+// classification must take both records' sides from such a span.
+func crossOperandEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles []*sketch.Profile) (CoincidentReading, bool, error) {
+	return coincidentEdges(budget, tags, profiles, spanRule{partner: otherOperand, ownRecords: true})
+}
+
+// spanRule says how a reading treats the windows of a losing entity.
+type spanRule struct {
+	// partner reports whether candidate's entity may partner losing's window.
+	partner func(losing, candidate Origin) bool
+	// openB skips a window of the second operand that has no partner.
+	openB bool
+	// ownRecords skips a window whose one partner is another record of the
+	// losing entity's own operand.
+	ownRecords bool
 }
 
 // otherOperand admits a partner of the other operand.
@@ -363,10 +392,10 @@ func otherRecord(losing, candidate Origin) bool {
 	return losing.IsB != candidate.IsB || losing.Region != candidate.Region
 }
 
-// coincidentEdges is CoincidentEdges with other deciding which entities may
-// partner a losing entity's window, and openB telling whether the second
-// operand may be an open walk.
-func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles []*sketch.Profile, other func(losing, candidate Origin) bool, openB bool) (CoincidentReading, bool, error) {
+// coincidentEdges is CoincidentEdges under rule. It spends one step on every
+// tagged entity even after one of them has left the reading unresolved, so the
+// work spent does not depend on the map's order.
+func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles []*sketch.Profile, rule spanRule) (CoincidentReading, bool, error) {
 	frags := map[sketch.Entity][]lineFrag{}
 	seen := map[edgeSpan]struct{}{}
 	for _, p := range profiles {
@@ -408,64 +437,81 @@ func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 		}
 		return true
 	}
-	for ent, origin := range tags {
-		if err := budget.Step(); err != nil {
-			return CoincidentReading{}, false, err
-		}
+	// read adds ent's spans, and reports whether all of ent is accounted for.
+	read := func(ent sketch.Entity, origin Origin) bool {
 		fs := frags[ent]
 		if circle, ok := ent.(*sketch.Circle); ok && len(fs) == 0 {
 			// Withdrawn whole: the other operand holds the same circle.
-			partner, ok := sameCircle(tags, origin, other, frags, circle)
+			partner, ok := sameCircle(tags, origin, rule.partner, frags, circle)
 			if !ok {
-				return CoincidentReading{}, false, nil
+				return false
 			}
 			if partner == nil {
-				if openB && origin.IsB {
-					continue
+				if rule.ownRecords {
+					own, ok := sameCircle(tags, origin, otherRecord, frags, circle)
+					return ok && own != nil
 				}
-				return CoincidentReading{}, false, nil
+				return rule.openB && origin.IsB
 			}
 			var edges []edgeSpan
 			for _, f := range frags[partner] {
 				edges = append(edges, edgeSpan{entity: partner, t0: f.t0, t1: f.t1})
 			}
 			if !claim(edges, Coincidence{Partner: ent}) {
-				return CoincidentReading{}, false, nil
+				return false
 			}
 			out.Spans = append(out.Spans, CoincidentSpan{Named: partner, Losing: ent, Whole: true})
-			continue
+			return true
 		}
 		windows, ok := entityWindows(ent, fs)
 		if !ok {
-			return CoincidentReading{}, false, nil
+			return false
 		}
 		for _, w := range windows {
-			partner, edges, namedT, found, ok := spanPartner(tags, origin, other, ent, frags, w.pLo, w.pHi)
+			match, ok := spanPartner(tags, origin, rule.partner, ent, frags, w.pLo, w.pHi)
 			if !ok {
-				return CoincidentReading{}, false, nil
+				return false
 			}
-			if !found {
-				if openB && origin.IsB {
+			if match.partner == nil {
+				if rule.openB && origin.IsB {
 					continue // perhaps a loose end no bounded cell uses
 				}
-				return CoincidentReading{}, false, nil
+				if !rule.ownRecords {
+					return false
+				}
+				own, ok := spanPartner(tags, origin, otherRecord, ent, frags, w.pLo, w.pHi)
+				if !ok || own.partner == nil {
+					return false
+				}
+				continue // a wall of two records of one operand
 			}
 			opposite := false
 			if line, isLine := ent.(*sketch.Line); isLine {
-				partnerLine, isLine := partner.(*sketch.Line)
+				partnerLine, isLine := match.partner.(*sketch.Line)
 				if !isLine {
-					return CoincidentReading{}, false, nil
+					return false
 				}
 				if opposite, ok = linesOpposed(line, partnerLine); !ok {
-					return CoincidentReading{}, false, nil
+					return false
 				}
 			}
-			if !claim(edges, Coincidence{Partner: ent, Opposite: opposite}) {
-				return CoincidentReading{}, false, nil
+			if !claim(match.edges, Coincidence{Partner: ent, Opposite: opposite}) {
+				return false
 			}
-			out.Spans = append(out.Spans, CoincidentSpan{Named: partner, Losing: ent, A: w.pLo, B: w.pHi,
-				LosingT: [2]float64{w.lo, w.hi}, NamedT: namedT})
+			out.Spans = append(out.Spans, CoincidentSpan{Named: match.partner, Losing: ent, A: w.pLo, B: w.pHi,
+				LosingT: [2]float64{w.lo, w.hi}, NamedT: match.params})
 		}
+		return true
+	}
+	resolved := true
+	for ent, origin := range tags {
+		if err := budget.Step(); err != nil {
+			return CoincidentReading{}, false, err
+		}
+		resolved = resolved && read(ent, origin)
+	}
+	if !resolved {
+		return CoincidentReading{}, false, nil
 	}
 	return out, true, nil
 }
@@ -555,21 +601,26 @@ func entityEnds(windows []window, start, end [2]float64) ([]window, bool) {
 	return windows, true
 }
 
+// spanMatch is the entity that partners a window: its fragments over the
+// window and its parameters at the window's two ends. A nil partner is none.
+type spanMatch struct {
+	partner sketch.Entity
+	edges   []edgeSpan
+	params  [2]float64
+}
+
 // spanPartner finds the one entity other admits for losing's origin, on the
 // same kind of carrier as losing, with fragment ends exactly at both a and b,
 // and returns its fragments between them, which must cover that range
 // without a gap. On a line the span runs between the two parameters in
 // either order; on an arc or a circle it runs counter-clockwise from a to b,
 // as the losing entity's window does, across a circle's seam if it must.
-// It also returns the partner's parameters at a and at b. found=false with
-// ok=true means no such entity, which coincidentEdges leaves unresolved for a
-// closed operand; ok=false means two of them, or one whose fragments leave a
-// gap.
-func spanPartner(tags map[sketch.Entity]Origin, losingOrigin Origin, other func(losing, candidate Origin) bool, losing sketch.Entity, frags map[sketch.Entity][]lineFrag, a, b [2]float64) (sketch.Entity, []edgeSpan, [2]float64, bool, bool) {
+// A nil partner with ok=true means no such entity, which coincidentEdges
+// leaves unresolved for a closed operand; ok=false means two of them, or one
+// whose fragments leave a gap.
+func spanPartner(tags map[sketch.Entity]Origin, losingOrigin Origin, other func(losing, candidate Origin) bool, losing sketch.Entity, frags map[sketch.Entity][]lineFrag, a, b [2]float64) (spanMatch, bool) {
 	_, losingLine := losing.(*sketch.Line)
-	var partner sketch.Entity
-	var edges []edgeSpan
-	var params [2]float64
+	var match spanMatch
 	for ent, origin := range tags {
 		if !other(losingOrigin, origin) {
 			continue
@@ -604,20 +655,19 @@ func spanPartner(tags map[sketch.Entity]Origin, losingOrigin Origin, other func(
 		default:
 			continue
 		}
-		if partner != nil {
-			return nil, nil, [2]float64{}, false, false
+		if match.partner != nil {
+			return spanMatch{}, false
 		}
-		partner, params = ent, [2]float64{tA, tB}
-		edges = edges[:0]
+		match.partner, match.params = ent, [2]float64{tA, tB}
 		for _, r := range ranges {
 			covered, ok := coveringFrags(ent, fs, r[0], r[1])
 			if !ok {
-				return nil, nil, [2]float64{}, false, false
+				return spanMatch{}, false
 			}
-			edges = append(edges, covered...)
+			match.edges = append(match.edges, covered...)
 		}
 	}
-	return partner, edges, params, partner != nil, true
+	return match, true
 }
 
 // coveringFrags returns ent's sorted fragments inside [lo, hi], which must

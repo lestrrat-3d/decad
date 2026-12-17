@@ -72,11 +72,11 @@ func CrossingCharge(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin
 	if deltaA == 0 && deltaB == 0 {
 		return 0, true, nil
 	}
-	// Two operands' coincident lines sharing a span (CoincidentEdges) do not
+	// Two operands' coincident lines sharing a span (crossOperandEdges) do not
 	// cross: sketch resolved them as one line at round-off. Where the span
 	// ends, a third line meets them — the corner of the operand whose line
 	// ends there — and its pair with the other operand's line is charged.
-	coincident, ok, err := CoincidentEdges(budget, tags, profiles)
+	coincident, ok, err := crossOperandEdges(budget, tags, profiles)
 	if err != nil || !ok {
 		return 0, false, err
 	}

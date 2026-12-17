@@ -35,7 +35,7 @@ func (d SceneDelta) Incoming(sectionA, sectionB, reexpression float64) (float64,
 func (d *SceneDelta) ChargeCrossings(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin,
 	profiles []*sketch.Profile, sectionA, sectionB, reexpression float64) (bool, error) {
 	inA, inB := d.Incoming(sectionA, sectionB, reexpression)
-	coincident, ok, err := CoincidentEdges(budget, tags, profiles)
+	coincident, ok, err := crossOperandEdges(budget, tags, profiles)
 	if err != nil || !ok {
 		return false, err
 	}

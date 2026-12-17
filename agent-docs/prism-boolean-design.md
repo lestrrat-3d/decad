@@ -2248,13 +2248,26 @@ from that report alone: the windows are the gaps in the losing entity's own
 fragments, a window's ends are vertices `sketch` split both entities at, and
 the partner is the one entity of the other operand, on the same kind of
 carrier, with fragment ends at both. Two candidates make the scene
-unresolved, and so does none: an operand's boundary is closed loops, every
-part of which bounds its material, so a window without a partner is a shared
-span the reading could not name. That happens where `sketch` joins two
-corners that differ in their last digits, such as two blocks side by side on
-a turned plane. Only `Split`'s tool may be an open walk with loose ends; its
-windows are skipped (`prismcells.CoincidentEdgesOpenTool`), since
-`ClassifySplit` reads the target's side alone. A
+unresolved, and so does none. An operand's boundary is closed loops, every
+part of which bounds its material, and a window without a partner is a
+boundary part no cell accounts for. It can be a shared span the reading
+could not name, where `sketch` joins two corners that differ in their last
+digits, such as two blocks side by side on a turned plane. It can also be
+part of a closed loop `sketch` left out below its area floor
+(`prismcells.LoopEntitiesWalked`). Two readings skip such a window by a rule
+of their own:
+
+- `Split`'s tool may be an open walk with loose ends, so its windows are
+  skipped (`prismcells.CoincidentEdgesOpenTool`); `ClassifySplit` reads the
+  target's side alone;
+- the crossing charge (A6) skips a span that two records of one operand
+  share, such as the wall of a plate and of the boss flush with it in an
+  interface scene. The other record must match the window exactly, as
+  `prismcells.CoincidentEdgesRegions` matches it. The two operands do not
+  meet there, and the classification of that scene reads both records'
+  sides from the span.
+
+A
 circle withdrawn whole takes the other operand's circle with the same
 recorded centre and radius bit for bit, or the scene is unresolved. Nothing
 is decided from geometry.
