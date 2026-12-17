@@ -264,8 +264,9 @@ func DeltaWiden(lo, hi float64, exact bool, deltaA, deltaB float64) (float64, fl
 	return lo, hi, false
 }
 
-// chordAllow is the largest allowance a face of b states for the curve it chords, and whether any face chords one with
-// no proven allowance.
+// chordAllow is the largest allowance a face of b states for the curve it chords, and whether no allowance covers the
+// carrier of some face: it has no proven allowance, or it has more than three corners, so that its carrier, a region of
+// the plane of its tag, is not the surface of its triangles.
 func chordAllow(budget *proofbound.WorkBudget, b *topo.Body) (float64, bool, error) {
 	widest, unproven := 0.0, false
 	for _, lump := range b.Lumps {
@@ -275,7 +276,7 @@ func chordAllow(budget *proofbound.WorkBudget, b *topo.Body) (float64, bool, err
 					return 0, false, err
 				}
 				widest = max(widest, float64(face.ChordAllow))
-				unproven = unproven || face.ChordAllow < 0
+				unproven = unproven || face.ChordAllow < 0 || face.ChordAllow > 0 && topo.MoreThanATriangle(face)
 			}
 		}
 	}

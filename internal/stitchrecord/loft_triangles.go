@@ -1,93 +1,185 @@
 package stitchrecord
 
 import (
+	"context"
+
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 )
 
-// LoftTriangles is the source Loft's own triangles of a face that Unstitch split from it, at the corners the piece
-// holds: a face's allowance is proven for these (agent-docs/surface-design.md §6.2). piece is a face of the Unstitch
-// result, placed or not. ok is false where it is no such piece.
-func LoftTriangles(piece *topo.Face) ([][3]r3.Vec, bool) {
+// SourceTriangles is a face's triangles as its source Loft holds them, over the face's own vertices and wound outward
+// while the face's Reversed equals Reversed.
+type SourceTriangles struct {
+	Tris     [][3]*topo.Vertex
+	Reversed bool
+}
+
+// LoftTriangles is the source Loft's own triangles of a face that Unstitch split from it: a face's allowance is proven
+// for these (agent-docs/surface-design.md §6.2). piece is a face of the Unstitch result, placed or not. The triangles
+// are matched to the face by its directed boundary edges. ok is false where piece is no such face, where two corners or
+// two source vertices share a position, or where the edges do not match.
+func LoftTriangles(ctx context.Context, piece *topo.Face) (SourceTriangles, bool, error) {
+	none := SourceTriangles{}
 	if piece.Body == nil {
-		return nil, false
+		return none, false, nil
 	}
 	up, ok := piece.Body.Payload.(UnstitchPayload)
-	if !ok || up.Face.Body == nil {
-		return nil, false
+	if !ok || up.Face.Body == nil || len(piece.Loops) != len(up.Face.Loops) {
+		return none, false, nil
 	}
 	lp, ok := up.Face.Body.Payload.(loftrecord.Payload)
 	if !ok {
-		return nil, false
+		return none, false, nil
 	}
-	at := make(map[r3.Vec]int, len(lp.Verts))
-	for i, p := range lp.Verts {
-		at[p] = i
-	}
-	held := map[int]r3.Vec{}
-	corners := 0
-	for _, loop := range up.Face.Loops {
-		for _, ce := range loop.CoEdges {
-			p := topobuild.CoEdgeStart(ce).Position
-			i, found := at[p]
-			if !found {
-				return nil, false
+	budget := proofbound.NewWorkBudget(ctx)
+	// The piece copies the source face coedge by coedge, so a corner's slot names a vertex of each.
+	var held []*topo.Vertex
+	corner := map[r3.Vec]int{}
+	boundary := map[[2]int]struct{}{}
+	for l, loop := range up.Face.Loops {
+		first, n := len(held), len(loop.CoEdges)
+		if len(piece.Loops[l].CoEdges) != n {
+			return none, false, nil
+		}
+		for j, ce := range loop.CoEdges {
+			if err := budget.Step(); err != nil {
+				return none, false, err
 			}
-			held[i] = up.Xform.Apply(p)
-			corners++
+			p := topobuild.CoEdgeStart(ce).Position
+			if _, dup := corner[p]; dup {
+				return none, false, nil
+			}
+			corner[p] = len(held)
+			boundary[[2]int{first + j, first + (j+1)%n}] = struct{}{}
+			held = append(held, topobuild.CoEdgeStart(piece.Loops[l].CoEdges[j]))
 		}
 	}
-	var tris [][3]r3.Vec
+	slot := map[int]int{}
+	taken := make([]bool, len(held))
+	for i, p := range lp.Verts {
+		if err := budget.Step(); err != nil {
+			return none, false, err
+		}
+		if s, ok := corner[p]; ok {
+			if taken[s] {
+				return none, false, nil
+			}
+			slot[i], taken[s] = s, true
+		}
+	}
+	var tris [][3]int
+	uses := map[[2]int]int{}
 	for _, tri := range lp.Tris[lp.Walls:] {
-		a, okA := held[tri[0]]
-		b, okB := held[tri[1]]
-		c, okC := held[tri[2]]
+		if err := budget.Step(); err != nil {
+			return none, false, err
+		}
+		a, okA := slot[tri[0]]
+		b, okB := slot[tri[1]]
+		c, okC := slot[tri[2]]
 		if okA && okB && okC {
-			tris = append(tris, [3]r3.Vec{a, b, c})
+			tris = append(tris, [3]int{a, b, c})
+			uses[[2]int{a, b}]++
+			uses[[2]int{b, c}]++
+			uses[[2]int{c, a}]++
 		}
 	}
-	// n corners and h holes take n + 2h - 2 triangles.
-	if len(held) != corners || len(tris) != corners+2*(len(up.Face.Loops)-1)-2 {
-		return nil, false
+	// n corners and h holes take n + 2h - 2 triangles. Each boundary edge is used once, all in one sense, and each
+	// other edge once in each sense.
+	if len(slot) != len(held) || len(tris) != len(held)+2*(len(up.Face.Loops)-1)-2 {
+		return none, false, nil
 	}
-	return tris, true
+	along, against := 0, 0
+	for edge := range boundary {
+		if err := budget.Step(); err != nil {
+			return none, false, err
+		}
+		f, r := uses[edge], uses[[2]int{edge[1], edge[0]}]
+		if f+r != 1 {
+			return none, false, nil
+		}
+		along, against = along+f, against+r
+	}
+	if along != 0 && against != 0 {
+		return none, false, nil
+	}
+	for edge, n := range uses {
+		if err := budget.Step(); err != nil {
+			return none, false, err
+		}
+		reverse := [2]int{edge[1], edge[0]}
+		_, on := boundary[edge]
+		_, back := boundary[reverse]
+		if !on && !back && (n != 1 || uses[reverse] != 1) {
+			return none, false, nil
+		}
+	}
+	out := SourceTriangles{Tris: make([][3]*topo.Vertex, len(tris)), Reversed: piece.Reversed}
+	for k, t := range tris {
+		if err := budget.Step(); err != nil {
+			return none, false, err
+		}
+		if up.Xform.IsReflection() {
+			t[1], t[2] = t[2], t[1]
+		}
+		out.Tris[k] = [3]*topo.Vertex{held[t[0]], held[t[1]], held[t[2]]}
+	}
+	return out, true, nil
 }
 
 // keptLoftTriangles is, for each face of a Stitch that keeps its source Loft's triangles, those triangles over the
 // face's own vertices. A face keeps them where it has more than three corners, its source is a direct Unstitch piece of
-// a Loft and no weld moved a corner of it. newFaces[i] is the copy of srcFaces[i], coedge by coedge.
-func keptLoftTriangles(plan *Plan, srcFaces, newFaces []*topo.Face) map[*topo.Face][][3]*topo.Vertex {
-	kept := map[*topo.Face][][3]*topo.Vertex{}
+// a Loft and no weld moved a corner of it. newFaces[i] is the copy of srcFaces[i].
+func keptLoftTriangles(ctx context.Context, plan *Plan, srcFaces, newFaces []*topo.Face) (map[*topo.Face]SourceTriangles, error) {
+	kept := map[*topo.Face]SourceTriangles{}
+	budget := proofbound.NewWorkBudget(ctx)
 	for i, src := range srcFaces {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
 		if src.ChordAllow <= 0 || !topo.MoreThanATriangle(src) {
 			continue
 		}
-		tris, ok := LoftTriangles(src)
+		own, ok, err := LoftTriangles(ctx, src)
+		if err != nil {
+			return nil, err
+		}
 		if !ok {
 			continue
 		}
+		// An unmoved corner is found by its position: the copy's walk may run the other way round.
 		at := map[r3.Vec]*topo.Vertex{}
-		unmoved := true
-		for l, loop := range src.Loops {
-			for j, ce := range loop.CoEdges {
+		for _, loop := range newFaces[i].Loops {
+			for _, ce := range loop.CoEdges {
+				if err := budget.Step(); err != nil {
+					return nil, err
+				}
 				v := topobuild.CoEdgeStart(ce)
-				unmoved = unmoved && plan.Table.Vertices[plan.Table.Classes[v]] == v.Position
-				at[v.Position] = topobuild.CoEdgeStart(newFaces[i].Loops[l].CoEdges[j])
+				at[v.Position] = v
+			}
+		}
+		unmoved := true
+		for _, loop := range src.Loops {
+			for _, ce := range loop.CoEdges {
+				if err := budget.Step(); err != nil {
+					return nil, err
+				}
+				v := topobuild.CoEdgeStart(ce)
+				unmoved = unmoved && plan.Table.Vertices[plan.Table.Classes[v]] == v.Position && at[v.Position] != nil
 			}
 		}
 		if !unmoved {
 			continue
 		}
-		out := make([][3]*topo.Vertex, len(tris))
-		for k, tri := range tris {
-			out[k] = [3]*topo.Vertex{at[tri[0]], at[tri[1]], at[tri[2]]}
-			unmoved = unmoved && out[k][0] != nil && out[k][1] != nil && out[k][2] != nil
+		for k, tri := range own.Tris {
+			if err := budget.Step(); err != nil {
+				return nil, err
+			}
+			own.Tris[k] = [3]*topo.Vertex{at[tri[0].Position], at[tri[1].Position], at[tri[2].Position]}
 		}
-		if unmoved {
-			kept[newFaces[i]] = out
-		}
+		kept[newFaces[i]] = own
 	}
-	return kept
+	return kept, nil
 }

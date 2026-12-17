@@ -857,7 +857,11 @@ mesh states the allowance plus `d` (`topo.ChordedFaceBound`). An unstitched cap
 of a `Loft` takes the `Loft`'s own triangles, moved by the piece's placement
 (`stitchtess.UnstitchPlanar`), and states the same. A `Stitch` of planar faces
 keeps them too, for a cap piece that is a direct operand and no corner of which
-the weld moves (`stitchrecord.LoftTriangles`). Every other face of more than
+the weld moves. Both match the triangles to the face by its directed boundary
+edges and wind them by the placement's reflection and the face's turn
+(`stitchrecord.LoftTriangles`); two corners at one position match nothing. The
+mesh's area allowance reaches from the kept triangles' area to the recorded area
+on both routes. Every other face of more than
 three corners has new triangles, chosen in the plane of its tag, which one held
 triangle can tilt by any amount, and no proof covers them: in a `Stitch` whose
 weld moves a corner, a `Stitch` of an earlier `Stitch`, a `PatchEdges`, or an
@@ -877,6 +881,9 @@ and the vertex bounds, is above the tolerance, the tube of that radius round the
 held sheet misses the solid's boundary, so the whole true sheet lies on the side
 of the one held witness, whether or not the boxes meet. Held faces that cross
 prove nothing about the true ones: the pair is undecided, never a crossing.
+The check reads each face as a region of its tag's plane, which is not the
+surface of the triangles of a chorded face with more than three corners, so a
+sheet holding one is undecided too.
 
 **An unproven face** is one of a cap `Chamfer` of a curved `Loft`, which offsets
 the held polygon, or one triangulated again as above. A sheet holding one refuses

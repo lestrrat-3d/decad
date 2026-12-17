@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
@@ -38,14 +37,22 @@ func UnstitchPlanar(ctx context.Context, body *topo.Body, verify bool, areaProof
 		return nil, err
 	}
 	mesh.CoordBound = coord
-	mesh.Triangles, mesh.Source, err = stitchrecord.TriangulateFaces(ctx, faces, indices, nil)
-	if err != nil {
-		return nil, err
-	}
+	// A chorded Loft face takes its source Loft's triangles, for which its allowance is proven
+	// (agent-docs/surface-design.md §6.2).
+	var kept map[*topo.Face]stitchrecord.SourceTriangles
 	if faces[0].ChordAllow > 0 && topo.MoreThanATriangle(faces[0]) {
-		if err := keepLoftTriangles(body, mesh); err != nil {
+		own, ok, err := stitchrecord.LoftTriangles(ctx, faces[0])
+		if err != nil {
 			return nil, err
 		}
+		if !ok {
+			return nil, fmt.Errorf("%w: an unstitched face has lost its source triangles", decaderr.ErrUnsupported)
+		}
+		kept = map[*topo.Face]stitchrecord.SourceTriangles{faces[0]: own}
+	}
+	mesh.Triangles, mesh.Source, err = stitchrecord.TriangulateFaces(ctx, faces, indices, kept)
+	if err != nil {
+		return nil, err
 	}
 	if err := tessellation.RequireCapBlendFacetAreas(mesh.Vertices, mesh.Triangles, "unstitch sheet"); err != nil {
 		return nil, err
@@ -79,49 +86,15 @@ func UnstitchPlanar(ctx context.Context, body *topo.Body, verify bool, areaProof
 					proofbound.PerturbedTriangleAreaAllow(mesh.Vertices[tri[0]], mesh.Vertices[tri[1]], mesh.Vertices[tri[2]], delta))
 			}
 		}
-		if proofbound.IsNonFinite(mesh.AreaSlack) {
+		// The mesh's area may also lie off the face's recorded area: a kept chorded cap does.
+		recorded, certified, err := recordedAreaSlack(budget, body, mesh)
+		if err != nil {
+			return nil, err
+		}
+		mesh.AreaSlack = max(mesh.AreaSlack, recorded)
+		if !certified || proofbound.IsNonFinite(mesh.AreaSlack) {
 			return nil, fmt.Errorf("%w: an unstitched face has no finite area bound", decaderr.ErrUnsupported)
 		}
 	}
 	return mesh, nil
-}
-
-// keepLoftTriangles replaces a chorded Loft face's triangles with the source Loft's own, moved by the piece's
-// placement: the face's allowance is proven for those (agent-docs/surface-design.md §6.2).
-func keepLoftTriangles(body *topo.Body, mesh *topo.Mesh) error {
-	face := topobuild.Faces(body)[0]
-	missing := fmt.Errorf("%w: an unstitched face has lost its source triangles", decaderr.ErrUnsupported)
-	own, ok := stitchrecord.LoftTriangles(face)
-	if !ok {
-		return missing
-	}
-	at := make(map[r3.Vec]int, len(mesh.Vertices))
-	for i, p := range mesh.Vertices {
-		at[p] = i
-	}
-	tris := make([][3]int, len(own))
-	for i, tri := range own {
-		a, okA := at[tri[0]]
-		b, okB := at[tri[1]]
-		c, okC := at[tri[2]]
-		if !okA || !okB || !okC {
-			return missing
-		}
-		tris[i] = [3]int{a, b, c}
-	}
-	areaVector := func(set [][3]int) r3.Vec {
-		var sum r3.Vec
-		for _, t := range set {
-			sum = sum.Add(mesh.Vertices[t[1]].Sub(mesh.Vertices[t[0]]).Cross(mesh.Vertices[t[2]].Sub(mesh.Vertices[t[0]])))
-		}
-		return sum
-	}
-	if areaVector(tris).Dot(areaVector(mesh.Triangles)) < 0 {
-		for i, t := range tris {
-			tris[i] = [3]int{t[0], t[2], t[1]}
-		}
-	}
-	mesh.Triangles = tris
-	mesh.Source = slices.Repeat([]*topo.Face{face}, len(tris))
-	return nil
 }

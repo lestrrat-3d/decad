@@ -83,10 +83,21 @@ func LumpsProvenSeparate[F any, V comparable](components [][]F, walk func(F, fun
 	return true
 }
 
-// BoxCorners expands a box before enumerating its corners in stitch order.
+// addOutward is a + w, one float further toward side where rounding left it short of the exact sum on that side.
+func addOutward(a, w, side float64) float64 {
+	s := a + w
+	part := s - a
+	lost := (a - (s - part)) + (w - part)
+	if lost*side > 0 {
+		return math.Nextafter(s, math.Inf(int(side)))
+	}
+	return s
+}
+
+// BoxCorners expands a box before enumerating its corners in stitch order. The expanded ends are rounded outward.
 func BoxCorners(boxMin, boxMax r3.Vec, inflate float64) [8]r3.Vec {
-	lo := r3.Vec{X: boxMin.X - inflate, Y: boxMin.Y - inflate, Z: boxMin.Z - inflate}
-	hi := r3.Vec{X: boxMax.X + inflate, Y: boxMax.Y + inflate, Z: boxMax.Z + inflate}
+	lo := r3.Vec{X: addOutward(boxMin.X, -inflate, -1), Y: addOutward(boxMin.Y, -inflate, -1), Z: addOutward(boxMin.Z, -inflate, -1)}
+	hi := r3.Vec{X: addOutward(boxMax.X, inflate, 1), Y: addOutward(boxMax.Y, inflate, 1), Z: addOutward(boxMax.Z, inflate, 1)}
 	return [8]r3.Vec{
 		{X: lo.X, Y: lo.Y, Z: lo.Z}, {X: hi.X, Y: lo.Y, Z: lo.Z},
 		{X: lo.X, Y: hi.Y, Z: lo.Z}, {X: lo.X, Y: lo.Y, Z: hi.Z},

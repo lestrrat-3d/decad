@@ -144,9 +144,12 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	allTetra := AllTetrahedronEligible(newFaces)
 	// The welded set is triangulated in each face's own plane (TriangulateFaces), which no allowance covers. A chorded
 	// cap piece that no weld moved keeps its source Loft's triangles instead.
-	var kept map[*topo.Face][][3]*topo.Vertex
+	var kept map[*topo.Face]SourceTriangles
 	if allTetra {
-		kept = keptLoftTriangles(plan, srcFaces, newFaces)
+		kept, err = keptLoftTriangles(ctx, plan, srcFaces, newFaces)
+		if err != nil {
+			return nil, err
+		}
 	}
 	for _, f := range newFaces {
 		if _, ok := kept[f]; !ok {
@@ -823,14 +826,29 @@ func FaceLumpsProvenSeparate(components [][]*topo.Face) bool {
 // operand faces, and a stitched body's faces carry no per-body-unique role
 // to recover it from either (agent-docs/tessellation-design.md §4).
 //
-// A face in kept takes those triangles, wound as the face is, and is not clipped. kept may be nil.
+// A face in kept takes those triangles, turned where the face has been since, and is not clipped. kept may be nil.
 func TriangulateFaces(ctx context.Context, faces []*topo.Face, classOf map[*topo.Vertex]int,
-	kept map[*topo.Face][][3]*topo.Vertex) ([][3]int, []*topo.Face, error) {
+	kept map[*topo.Face]SourceTriangles) ([][3]int, []*topo.Face, error) {
 	var tris [][3]int
 	var triFaces []*topo.Face
+	budget := proofbound.NewWorkBudget(ctx)
 	for _, f := range faces {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
+		}
+		if own, ok := kept[f]; ok {
+			for _, t := range own.Tris {
+				if err := budget.Step(); err != nil {
+					return nil, nil, err
+				}
+				a, b, c := classOf[t[0]], classOf[t[1]], classOf[t[2]]
+				if f.Reversed != own.Reversed {
+					b, c = c, b
+				}
+				tris = append(tris, [3]int{a, b, c})
+				triFaces = append(triFaces, f)
+			}
+			continue
 		}
 		pl, ok := f.Surface.(surfacegeom.Plane)
 		if !ok {
@@ -858,14 +876,9 @@ func TriangulateFaces(ctx context.Context, faces []*topo.Face, classOf map[*topo
 				reverseIntSlice(loopIdx[li])
 			}
 		}
-		var tris2D [][3]int
-		if own, ok := kept[f]; ok {
-			tris2D = windKept(own, verts, pts)
-		} else {
-			var err error
-			if tris2D, err = triangulation.Triangulate(ctx, slices.Clone(pts), loopIdx); err != nil {
-				return nil, nil, err
-			}
+		tris2D, err := triangulation.Triangulate(ctx, slices.Clone(pts), loopIdx)
+		if err != nil {
+			return nil, nil, err
 		}
 		for _, t := range tris2D {
 			a, b, c := classOf[verts[t[0]]], classOf[verts[t[1]]], classOf[verts[t[2]]]
@@ -877,27 +890,6 @@ func TriangulateFaces(ctx context.Context, faces []*topo.Face, classOf map[*topo
 		}
 	}
 	return tris, triFaces, nil
-}
-
-// windKept indexes kept into the face's corner list and winds it as the clipper does: counter-clockwise in the plane.
-func windKept(kept [][3]*topo.Vertex, verts []*topo.Vertex, pts []sectionrecord.Point2) [][3]int {
-	at := make(map[*topo.Vertex]int, len(verts))
-	for i, v := range verts {
-		at[v] = i
-	}
-	out := make([][3]int, len(kept))
-	area := 0.0
-	for k, tri := range kept {
-		a, b, c := at[tri[0]], at[tri[1]], at[tri[2]]
-		out[k] = [3]int{a, b, c}
-		area += (pts[b].U-pts[a].U)*(pts[c].V-pts[a].V) - (pts[b].V-pts[a].V)*(pts[c].U-pts[a].U)
-	}
-	if area < 0 {
-		for k, t := range out {
-			out[k] = [3]int{t[0], t[2], t[1]}
-		}
-	}
-	return out
 }
 
 // shoelace returns twice the signed area of the polygon idx walks over pts —
