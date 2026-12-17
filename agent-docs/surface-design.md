@@ -1835,9 +1835,9 @@ Every other face keeps its source's walk: every face of a solid with a curved
 face or edge, of any other sheet, and of a body the proof does not carry. Where such a
 source holds two faces that use a shared edge in the same sense, a closed `Stitch`
 of its `Unstitch` pieces refuses with R48. An open one keeps its first face and
-turns the others to fit it. The start cap of an `Extrude` is such a face, so in an
-open `Stitch` of the pieces of a drilled block, a wall first, the bottom points
-into the block.
+turns the others to fit it. The start cap of an `Extrude` is such a face. In an
+open `Stitch` of the pieces of a drilled block the bottom points into the block
+where a wall comes first, and the walls do where the bottom comes first.
 
 It admits an analytic body, solid or sheet — the asymmetry with `Stitch`, which
 takes sheets only (R17), is deliberate: `Unstitch` is how a caller gets sheets
