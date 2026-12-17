@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -49,6 +50,14 @@ import (
 // both ways, where a joined corner turned a thin face round (R48). A failed
 // call leaves the document and every operand unchanged. The bodies are copied at
 // the call, and a nil ctx given to Do is [ErrDegenerate].
+//
+// A wall or cap of a curved [Loft] and a wall of a twisted [Sweep] stand for a surface their flat polygon does not
+// state. A cap [Chamfer] of a curved Loft denotes the offset of the held polygon and states the Loft's bow as an
+// allowance; Stitch does not drop that allowance, so it holds the chamfer's walls and bands to the same rule, while its
+// flat caps are free of it. A Stitch holding every face of one Loft, each an unmoved [Unstitch] piece or a [Copy] of
+// one, returns that Loft built again, with its own readings, when no corner is merged, the weld gives the Loft's own
+// edges and corners, and the Loft builds again with faces that agree. Any other set holding such a face that would
+// close is [ErrUnsupported] (agent-docs/surface-design.md §6.6).
 func Stitch(bodies ...*Body) *StitchCommand {
 	return &StitchCommand{bodies: slices.Clone(bodies)}
 }
@@ -102,10 +111,12 @@ func stitch(ctx context.Context, bodies []*Body) (*Body, error) {
 	}
 
 	var srcFaces []*topo.Face
+	marked := false
 	for _, b := range bodies {
 		faces := topobuild.Faces(bodyNode(b))
 		for _, f := range faces {
 			faceHandle(f)
+			marked = marked || f.DenotationMayDiffer
 		}
 		srcFaces = append(srcFaces, faces...)
 	}
@@ -117,7 +128,22 @@ func stitch(ctx context.Context, bodies []*Body) (*Body, error) {
 	plan := stitchrecord.BuildTolerantPlan(srcFaces, gaptol.Reach(ctx))
 
 	ref := d.producerAt(ctx)
-	body, err := bodyResult(stitchrecord.Build(ctx, envOf(documentNode(d), ref), srcFaces, plan, r3.Identity()))
+	env := envOf(documentNode(d), ref)
+	var full stitchrecord.FullSet
+	isFull := false
+	var budget *proofbound.WorkBudget
+	if marked {
+		budget = proofbound.NewWorkBudget(ctx)
+		if full, isFull, err = stitchrecord.FindFullSet(budget, srcFaces, plan); err != nil {
+			return nil, err
+		}
+	}
+	var body *Body
+	if isFull {
+		body, err = bodyResult(full.Rebuild(ctx, budget, env, srcFaces))
+	} else {
+		body, err = bodyResult(stitchrecord.Build(ctx, env, srcFaces, plan, r3.Identity()))
+	}
 	if err != nil {
 		return nil, err
 	}

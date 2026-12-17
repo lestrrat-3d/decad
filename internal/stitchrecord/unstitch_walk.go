@@ -98,9 +98,9 @@ func (w *walkProof) admit(ctx context.Context, payload topo.Payload) (bool, erro
 		return true, nil
 	case capblend.Payload:
 		// A loft section's cap blend charges the loft's departure to the body's
-		// readings and not to its corners. A draft or fillet view is no body's
-		// chamfer.
-		if p.LoftSource != nil || p.Draft || p.Fillet || !w.lifts(p.Frame, p.Xform) {
+		// readings and not to its corners, so only a source that states none is
+		// read. A draft or fillet view is no body's chamfer.
+		if departs(p.LoftSource) || p.Draft || p.Fillet || !w.lifts(p.Frame, p.Xform) {
 			return false, nil
 		}
 		ok, err := w.cornersHold(ctx, p.Profile)
@@ -110,6 +110,13 @@ func (w *walkProof) admit(ctx context.Context, payload topo.Payload) (bool, erro
 		return w.bevelsFlat(ctx, p)
 	}
 	return false, nil
+}
+
+// departs reports whether a cap blend's loft source states a departure: any of
+// its three proven allowances other than an exact zero. A blend with no loft
+// source departs from nothing.
+func departs(source *capblend.LoftSource) bool {
+	return source != nil && (source.Proof.FacetDeparture != 0 || source.Proof.AreaSlack != 0 || source.Proof.VolSymDiff != 0)
 }
 
 // lifts keeps how far the record's held frame and placement stretch a

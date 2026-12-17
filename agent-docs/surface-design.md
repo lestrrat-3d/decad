@@ -1085,7 +1085,8 @@ a PLACEMENT's own rounding already widens (`delta`) rather than a second,
 parallel proof: `massDelta` is `delta` further widened by the largest bound
 any vertex class in the shared table carries
 (the per-class `Bounds` of `internal/stitchweld/weld.go`'s `Table`), zero exactly when every class is, which
-recovers the unwidened case unchanged. `Area` needs no equivalent charge — it
+recovers the unwidened case unchanged. A placement first widens that class
+bound by the stretch of its held basis (below). `Area` needs no equivalent charge — it
 sums each already-built face's own `area`/`areaBound` through `boundedAdd`
 (this section, above), and each face's own bound already covers a bounded
 weld on its own boundary. `Centroid` and `Bounds` follow the identical rule
@@ -1465,7 +1466,8 @@ reused audit's own sentinel for the closed case: R9 and R10 are its
 it.** `stitchPayload` records the operand faces and Table J's own admission
 (`internal/stitchrecord/plan.go`'s `Plan`) — never a built topology — and
 `Transform`/`Copy` re-evaluate from those same two values
-under the composed transform. A rigid motion rounds every coordinate, so
+under the composed transform; a curved solid also records its volume and
+centroid at rest (below). A rigid motion rounds every coordinate, so
 re-running Table J against the PLACED, rounded values would admit nothing —
 a placed box would come back a sheet with 24 free edges, since no two placed
 corners are bit-identical any more. So the motion is applied ONCE, to the
@@ -1484,6 +1486,58 @@ volume, since an improper motion (a reflection) flips it. A placed stitched
 solid therefore publishes `Approximate` — `Volume`, `Area`, `Bounds` and
 `Centroid` all carry `delta`, on the same terms `agent-docs/loft-design.md` §8
 states for a placed loft.
+
+**A placed body also charges the stretch of the held basis, which is
+orthonormal only to rounding.** The body denotes the exact image of the body
+at rest under the held numbers (`agent-docs/evaluator-design.md` §5.1), while
+the faces and edges keep the areas and lengths they have at rest.
+`stitchrecord.Build` therefore widens these bounds by the basis'
+`massmoment.MapCharge`:
+
+| Reading | Charge |
+|---|---|
+| each face's area, each edge's length, the body's area | `prismrecord.ChargeBodyAreas`, as a turned prism |
+| each vertex, `massDelta`, the part of a curve bound that a merge added | the class bound times one plus the stretch |
+| volume and centroid of a curved solid | the distance to the image of the reading at rest, below |
+
+An all-planar volume is summed over the placed corners, so `massDelta` covers
+it. The flux integral of a curved solid mixes placed axis points with radii at
+rest, and its value has taken a part of the stretch that the determinant does
+not tell: a basis can stretch a cylinder along its axis, shrink it across and
+keep its volume, while the integral grows. So the payload keeps the volume
+`V0 ± b0` and the centroid `c0 ± r0` of the build at rest. With the placement
+`x ↦ L·x + t`, the volume bound is at least `|V − |det L|·V0| + |det L|·b0` and
+the centroid bound at least `|c − (L·c0 + t)| + (1 + e)·r0`, with `e` the
+stretch. The first is computed in rationals and rounded up once. Of the second,
+the distance is computed in rationals and its root rounded up, while the radius
+and the sum are float operations rounded outward. No published value changes.
+A translation and an exact turn add nothing. A mirror is compared even where its
+basis is exact, since nothing else ties the flux of a mirrored solid, whose
+planes are given right-handed frames again, to the image.
+
+**A stitched circular prism also compares its centroid with its record.** The
+flux integral reads the held faces, whose rim centres are rounded world points,
+and its bound does not cover that rounding. The comparison runs in every build,
+at rest and placed, where all of these hold: every face of one `PatchEdges`
+body is an operand exactly once; that body's receiver is a surface-result prism
+with zero section displacement; and the section is one whole circle with no
+hole. Rule P then puts both level caps in the set, so the set bounds that prism.
+Its centre is the circle's centre at the middle level, carried through the
+record's, the patch's and the stitch's placements over the held numbers in
+rationals. A level that is only bounded adds half the two level displacements
+along the image of the frame's `N`. The centroid bound is the larger of the
+published bound and the outward distance from the published centroid to that
+enclosure, so it can grow where the true centre already lay inside but the
+enclosure reaches beyond. No value changes. The rest record takes the covered
+bound.
+
+The comparison says nothing about any other source. A revolve keeps only its
+exact-rim-centre gate, a straight sweep gets no new certificate, and a section
+with a hole never closes through `PatchEdges` (R8): each of its caps is two
+one-edge chains, which Rule P does not admit. The volume is not compared; the
+recorded radius feeds it directly. The flux centroid also adds its anchor
+vertex to the offset from it, and that addition's rounding is in the bound for
+every curved stitched solid, so a bound outside this comparison can grow too.
 
 **The clearance kernel's own carrier model (`agent-docs/clearance-design.md` §2)
 admits a stitched body only when the recorded triangle set exists — every
@@ -1538,8 +1592,11 @@ these builders.
   that both sides record a known and equal denoted level
   (`Slab.DenotedZ0`/`DenotedZ1`); a group of separate prisms has no interface.
   The columns' walls, the two end caps and the exposed patches are the boundary.
-- A cap blend (`capblend.Payload` without `LoftSource`;
-  `internal/capblend/build.go`, `band.go`). Its walls are prism loops between the
+- A cap blend (`capblend.Payload`; `internal/capblend/build.go`, `band.go`), of a prism section or of a loft
+  section whose `LoftSource` states no departure: `FacetDeparture`, `AreaSlack` and `VolSymDiff` are each exactly
+  zero. That holds only for straight sides whose two sections are drawn on the X and Y directions about an origin on
+  the Z axis (`loftmesh.FrameLiftRoundAllow`); any other frame states a lift allowance. A loft's departure is charged
+  to the body's readings and not to its corners, so a source that states one is not admitted. Its walls are prism loops between the
   two set-back levels. `capVertexAt` makes one vertex per cap corner, bounded by
   the contour's displacement, the cap level's and the lift's, and `SlantEdge`
   joins it to the wall's own junction. A straight wall's bevel is flat where
@@ -1589,7 +1646,7 @@ bound changes.
 
 A stitched, patched, gap-welded, faceted, draft, coil, sweep, loft or boundary
 record is not admitted, and neither is a displaced cap blend or one over a loft
-section.
+section that states a departure.
 
 The proof then applies where the body is solid, every face is a plane with one
 outer loop, and every edge is a line of nonzero held length with two faces, used
@@ -1746,6 +1803,42 @@ sound, never that the box is this one face's tightest possible reading. A
 statement of "sound but not tight" would need a new `Box` field. This is the one place in this design where `Exact`
 does not imply tight, and it is a limit of `Box`'s own shape, not of this
 evaluator.
+
+### 6.6 Faces whose denoted surface may differ
+
+A wall triangle of a curved `Loft` or of a twisted `Sweep`, and each cap of a `Loft` with such a wall, denotes a
+surface that may differ from the polygon it holds, whatever departure is stored. The build that makes the face marks it,
+and every face copy keeps the mark. Only that build bounds the difference, so welding never closes a set holding a
+marked face.
+
+A cap `Chamfer` of a `Loft` with a curved side is a different case. The chamfer denotes the offset of the held polygon,
+and states the source's bow as an allowance against that `Loft` (`loft-design.md` §18). `Stitch` of its flat pieces
+would drop that allowance, so the chamfer marks its walls and bands, and no welded set holding them closes. This is a
+restriction on `Stitch`, not a statement about what those faces denote. The two caps stay unmarked, as the flat polygons
+they are: every closing of the chamfer's own pieces holds walls or bands. The mark follows the source's marked walls, not
+every positive allowance: a line-to-line wall whose chord does not leave its curve carries none, whatever its stations
+carry.
+
+**The full set.** `Stitch` returns the source `Loft` built again at its own placement, as `Copy` builds it, when:
+
+- every operand is `Unstitch`'s own unmoved copy of one face of that body, or a `Copy` of one;
+- every face of the body is named exactly once;
+- the weld plan merges no corner, its vertex classes are the source's vertices one to one, and its welded edge groups
+  are the two copies of each edge the source shares between two faces.
+
+The `Loft` must then build again, with faces that agree with the source's: role, walk, both ends of every edge bit for
+bit, and edges and corner nodes shared the same way. A build that fails returns its own error, and faces that do not
+agree are `ErrUnsupported`.
+
+The result's faces take the operand faces' provenance. Its producer is the `Stitch`, so a route that needs the
+`Loft`'s own producer declines it. `Stitch` publishes no face successor map.
+
+**Every other closed set** holding a marked face is `ErrUnsupported`. The refusal follows the orientation, closure
+and vertex-link checks, so their errors keep their place. A moved piece keeps a rounding bound on its corners. Where
+the weld plan finds no eligible weld, `Stitch` succeeds and returns a sheet with free edges, not a solid. The tested
+moved pieces of a curved `Loft`, of a moved rejoin and of a moved `Loft` do so.
+
+Neither Boolean gate takes the stitched mesh of a marked face as a proof of exact volume.
 
 ## 7. Table R — refusals and their sentinels
 

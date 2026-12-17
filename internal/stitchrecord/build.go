@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -45,7 +46,14 @@ import (
 // (never per operand), rebuilds fresh topology over the weld plan, derives
 // one consistent orientation, checks closure and manifoldness, decides
 // Table C, and publishes the resulting body's measurements.
+//
+// The first build of a curved solid is at rest, which every public Stitch is:
+// a later placement reads its volume and centroid from that build (restMass).
 func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan, xform r3.Transform) (*topo.Body, error) {
+	return build(ctx, env, srcFaces, plan, xform, nil)
+}
+
+func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan, xform r3.Transform, rest *restMass) (*topo.Body, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -80,20 +88,19 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	// volume is never Exact). It stays equal to delta whenever every welded
 	// class is zero-bound, which is every case this evaluator admitted
 	// before this increment.
+	// A placement carries that bound through its held basis, which can stretch
+	// it (placedCornerBound).
 	maxClassBound := 0.0
 	for _, b := range plan.Table.Bounds {
 		maxClassBound = max(maxClassBound, b)
 	}
-	massDelta := delta
-	if maxClassBound > 0 {
-		massDelta = proofbound.AbsSumUpper(delta, maxClassBound)
-	}
-	cornerBound, err := placedCornerBound(xform, delta, maxClassBound)
+	placed, err := readPlacement(xform)
 	if err != nil {
 		return nil, err
 	}
+	massDelta := placedCornerBound(placed.charge, delta, maxClassBound)
 
-	newFaces, classOf, welded, err := rebuildTopology(ctx, env.Alloc, plan, xform, verts, delta, srcFaces)
+	newFaces, classOf, welded, marked, err := rebuildTopology(ctx, env.Alloc, plan, xform, placed.charge, verts, delta, srcFaces)
 	if err != nil {
 		return nil, err
 	}
@@ -128,6 +135,12 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	}
 
 	open := hasFreeEdge(newFaces)
+	// A welded closure would publish a volume from flat triangles that stand for curved sides, or that drop the
+	// allowance a cap Chamfer of a curved Loft states for its walls and bands. Only the source Loft's own rebuild
+	// (FullSet) closes marked faces.
+	if !open && marked {
+		return nil, fmt.Errorf(`%w: a face from a curved Loft or twisted Sweep, or a wall or band of a cap Chamfer of a curved Loft, does not close by welding; only every unmoved Unstitch piece of one curved Loft closes, stitched in one call, when no corner moves and the weld gives the Loft's own edges and corners`, decaderr.ErrUnsupported)
+	}
 	allTetra := AllTetrahedronEligible(newFaces)
 
 	// A fully welded multi-lump assembly whose components are not PROVEN
@@ -345,6 +358,10 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		Exactness: measurement.ExactnessOf(areaAcc.Bound),
 		Bound:     units.SquareMillimeters(areaAcc.Bound),
 	}
+	// Every area and length above is that of the faces at rest, while the body
+	// denotes their image under the held basis, so each takes the basis' stretch.
+	// The flux integral has read the uncharged ones: restMass covers it.
+	prismrecord.ChargeBodyAreas(body, placed.charge)
 
 	box, err := bounds(srcFaces, xform, delta, plan.MaxMerged())
 	if err != nil {
@@ -370,6 +387,15 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		case haveCurved:
 			body.Volume = curvedVolume
 			body.Centroid = curvedCentroid
+			// Before the rest record, so every later placement reads the covered bound.
+			if err := coverPrismCentroid(body, srcFaces, xform); err != nil {
+				return nil, err
+			}
+			if xform == r3.Identity() {
+				rest = &restMass{volume: curvedVolume, centroid: body.Centroid}
+			} else if err := placed.chargeCurvedMass(body, rest); err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -388,17 +414,19 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		payloadTris, payloadTriFaces, payloadVertBound = nil, nil, nil
 	}
 	body.Payload = Payload{
-		Xform:       xform,
-		Delta:       delta,
-		Faces:       srcFaces,
-		Plan:        plan,
-		LiveFaces:   newFaces,
-		Verts:       verts,
-		CornerBound: cornerBound,
-		VertBound:   payloadVertBound,
-		Tris:        payloadTris,
-		TriFaces:    payloadTriFaces,
-		AuditClean:  auditClean,
+		DenotationMayDiffer: marked,
+		Xform:               xform,
+		Delta:               delta,
+		Faces:               srcFaces,
+		Plan:                plan,
+		LiveFaces:           newFaces,
+		Verts:               verts,
+		CornerBound:         massDelta,
+		VertBound:           payloadVertBound,
+		Tris:                payloadTris,
+		TriFaces:            payloadTriFaces,
+		AuditClean:          auditClean,
+		rest:                rest,
 	}
 	return body, nil
 }
@@ -474,11 +502,11 @@ func walkedBothWays(tris [][3]int) bool {
 // rather than invent the dimensionless term a sound composition would need
 // (unstitch.go's copyFaceUnder doc comment). A revolve face's denoted
 // surface (topo.Face.Denoted) carries over as its exact image under xform.
-func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3.Transform, verts []r3.Vec, delta float64, srcFaces []*topo.Face) ([]*topo.Face, map[*topo.Vertex]int, map[*topo.Edge]struct{}, error) {
+func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3.Transform, charge massmoment.MapCharge, verts []r3.Vec, delta float64, srcFaces []*topo.Face) ([]*topo.Face, map[*topo.Vertex]int, map[*topo.Edge]struct{}, bool, error) {
 	if xform != r3.Identity() {
 		for _, f := range srcFaces {
 			if f.NormalBound != 0 {
-				return nil, nil, nil, fmt.Errorf(`%w: a placed copy of a face whose normalBound is nonzero has no dimensionless term to bound the placement's own rotation of the tag frame off the true rotation, so this evaluator refuses rather than guess one`, decaderr.ErrUnsupported)
+				return nil, nil, nil, false, fmt.Errorf(`%w: a placed copy of a face whose normalBound is nonzero has no dimensionless term to bound the placement's own rotation of the tag frame off the true rotation, so this evaluator refuses rather than guess one`, decaderr.ErrUnsupported)
 			}
 		}
 	}
@@ -493,7 +521,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 		if nv, ok := newVertByClass[class]; ok {
 			return nv
 		}
-		bound := plan.Table.Bounds[class]
+		bound := stretchedBound(plan.Table.Bounds[class], charge)
 		if delta > 0 {
 			bound = proofbound.AbsSumUpper(bound, delta)
 		}
@@ -555,7 +583,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 		ne.CurveBound, ne.CurveBounded = surfaceplace.PlacedCurveBound(
 			old.Curve, old.CurveBound, old.CurveBounded, curve, xform)
 		if moved > 0 {
-			ne.CurveBound = proofbound.AbsSumUpper(ne.CurveBound, moved)
+			ne.CurveBound = proofbound.AbsSumUpper(ne.CurveBound, stretchedBound(moved, charge))
 			ne.CurveBounded = true
 		}
 		eb := &edgeBuild{edge: ne, startClass: startClass, endClass: endClass}
@@ -568,39 +596,42 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 	}
 
 	newFaces := make([]*topo.Face, len(srcFaces))
+	marked := false
 	for i, f := range srcFaces {
 		if err := ctx.Err(); err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, false, err
 		}
+		marked = marked || f.DenotationMayDiffer
 		transformed, err := surfaceplace.TransformSurface(f.Surface, xform)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, false, err
 		}
 		axialDelta := f.AxialDelta
 		if delta > 0 {
 			axialDelta = proofbound.AbsSumUpper(axialDelta, delta)
 		}
 		nf := topobuild.NewFace(alloc, topo.Face{
-			Area:          f.Area,
-			AreaBound:     mergedAreaBound(plan, f),
-			Reversed:      f.Reversed,
-			HeldPlanar:    f.HeldPlanar,
-			AxialDelta:    axialDelta,
-			HasAxialDelta: f.HasAxialDelta,
-			NormalBound:   f.NormalBound,
-			Denoted:       f.DenotedUnder(xform),
-			Surface:       transformed,
-			CapRecord:     f.CapRecord.Under(xform),
-			TruePlane:     f.TruePlane.Untagged(),
-			Origins:       append([]provenance.Ref(nil), f.Origins...),
-			Upstream:      slices.Clone(f.Upstream),
+			Area:                f.Area,
+			AreaBound:           mergedAreaBound(plan, f),
+			Reversed:            f.Reversed,
+			HeldPlanar:          f.HeldPlanar,
+			DenotationMayDiffer: f.DenotationMayDiffer,
+			AxialDelta:          axialDelta,
+			HasAxialDelta:       f.HasAxialDelta,
+			NormalBound:         f.NormalBound,
+			Denoted:             f.DenotedUnder(xform),
+			Surface:             transformed,
+			CapRecord:           f.CapRecord.Under(xform),
+			TruePlane:           f.TruePlane.Untagged(),
+			Origins:             append([]provenance.Ref(nil), f.Origins...),
+			Upstream:            slices.Clone(f.Upstream),
 		})
 		for _, l := range f.Loops {
 			coedges := make([]topo.CoEdge, len(l.CoEdges))
 			for j, ce := range l.CoEdges {
 				eb, err := edgeFor(ce.Edge)
 				if err != nil {
-					return nil, nil, nil, err
+					return nil, nil, nil, false, err
 				}
 				// The old edge's own (start, end) may run either the same
 				// way as the canonical build's or opposite to it — a weld
@@ -619,7 +650,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 		}
 		newFaces[i] = nf
 	}
-	return newFaces, classOf, welded, nil
+	return newFaces, classOf, welded, marked, nil
 }
 
 // mergedAreaBound is f's area bound widened by what a tolerance merge does to
@@ -894,27 +925,6 @@ func fixWeldedEdgeConvexity(welded map[*topo.Edge]struct{}) {
 		d := e.End.Position.Sub(e.Start.Position)
 		e.Convex = na.Cross(nb).Dot(d) > 0
 	}
-}
-
-// placedCornerBound bounds how far a placed held corner lies from the image of any corner its class stands for. A corner up to
-// classBound away keeps that distance only up to the stretch of the held basis, which is orthonormal to rounding, and delta
-// is the rounding of the held corner's own placement.
-func placedCornerBound(xform r3.Transform, delta, classBound float64) (float64, error) {
-	if classBound == 0 {
-		return delta, nil
-	}
-	if xform == r3.Identity() {
-		return proofbound.AbsSumUpper(delta, classBound), nil
-	}
-	basis, err := massmoment.PlacementRotation(xform)
-	if err != nil {
-		return 0, err
-	}
-	charge, err := massmoment.MapChargeOf(basis)
-	if err != nil {
-		return 0, err
-	}
-	return proofbound.AbsSumUpper(delta, massmoment.PlacedBound(classBound, charge)), nil
 }
 
 // bounds publishes the assembled body's box as the union of every

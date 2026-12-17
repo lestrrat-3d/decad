@@ -310,7 +310,8 @@ func Restate(ctx context.Context, b *topo.Body, sp stitchrecord.Payload,
 		// identical axis-aligned box question directly against b's own
 		// Lumps, so the zero claim stays sound on its own terms even if
 		// stitchrecord.Build's gate were ever loosened or bypassed.
-		mesh.SymDiffOK = zeroBound && stitchrecord.FaceLumpsProvenSeparate(lumpFaceGroups(b))
+		// Step 2 also needs every face to denote the polygon it holds.
+		mesh.SymDiffOK = zeroBound && !sp.DenotationMayDiffer && stitchrecord.FaceLumpsProvenSeparate(lumpFaceGroups(b))
 	}
 
 	// Every audit below restates the payload's own invariants over the
