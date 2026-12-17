@@ -2248,7 +2248,13 @@ from that report alone: the windows are the gaps in the losing entity's own
 fragments, a window's ends are vertices `sketch` split both entities at, and
 the partner is the one entity of the other operand, on the same kind of
 carrier, with fragment ends at both. Two candidates make the scene
-unresolved; none means the window is an open part no bounded cell uses. A
+unresolved, and so does none: an operand's boundary is closed loops, every
+part of which bounds its material, so a window without a partner is a shared
+span the reading could not name. That happens where `sketch` joins two
+corners that differ in their last digits, such as two blocks side by side on
+a turned plane. Only `Split`'s tool may be an open walk with loose ends; its
+windows are skipped (`prismcells.CoincidentEdgesOpenTool`), since
+`ClassifySplit` reads the target's side alone. A
 circle withdrawn whole takes the other operand's circle with the same
 recorded centre and radius bit for bit, or the scene is unresolved. Nothing
 is decided from geometry.

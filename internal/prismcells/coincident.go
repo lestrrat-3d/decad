@@ -30,11 +30,16 @@ import (
 // carrier, that has fragment ends at both of those vertices. sketch splits
 // the named entity at both window ends (its certifySuppression step), so the
 // true partner is always such an entity. Two of them make the reading
-// unresolved; none means the window is no shared span at all — a part of an
-// open chain no bounded cell uses — and it is skipped. A circle withdrawn
-// whole has no window end to read: its partner is the other operand's circle
-// with the same recorded centre and radius bit for bit, and anything else is
-// unresolved.
+// unresolved, and so does none. An operand's boundary is made of closed loops,
+// so every part of it bounds its material, and a part no reported edge covers
+// is a shared span this reading could not name: the fragment ends are held
+// floats, and two corners sketch joins into one vertex can differ in their
+// last digits. Skipping it would let a membership propagate across the other
+// operand's edge into a cell that only touches. Only Split's tool may be an
+// open walk, whose loose ends bound no cell (CoincidentEdgesOpenTool). A
+// circle withdrawn whole has no window end to read: its partner is the other
+// operand's circle with the same recorded centre and radius bit for bit, and
+// anything else is unresolved.
 
 // Coincidence is what one coincident edge carries for its partner: the
 // losing entity it shares its span with, and whether the losing entity's
@@ -322,9 +327,22 @@ type window struct {
 // CoincidentEdges reads every span sketch resolved between two operands'
 // coincident entities. resolved=false (err always nil then) means a window
 // this reading cannot attribute to one partner; callers treat the scene as
-// unresolved. An empty reading is the ordinary scene with no shared span.
+// unresolved. Every operand's boundary must be closed loops. An empty reading
+// is the ordinary scene with no shared span.
 func CoincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles []*sketch.Profile) (CoincidentReading, bool, error) {
-	return coincidentEdges(budget, tags, profiles, otherOperand)
+	return coincidentEdges(budget, tags, profiles, otherOperand, false)
+}
+
+// CoincidentEdgesOpenTool is CoincidentEdges for a scene whose second operand
+// may be an open walk. A window of that operand without a partner can be a
+// loose end no bounded cell uses, so it is skipped and reported by nobody. It
+// may therefore be used only where the reader takes nothing from the second
+// operand's own side: a missed span named under the first operand's entity
+// then changes no membership, since none propagates across that entity, and a
+// missed span named under the second operand's leaves a window of the first,
+// which stays unresolved.
+func CoincidentEdgesOpenTool(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles []*sketch.Profile) (CoincidentReading, bool, error) {
+	return coincidentEdges(budget, tags, profiles, otherOperand, true)
 }
 
 // CoincidentEdgesRegions is CoincidentEdges with a span's partner taken from
@@ -333,7 +351,7 @@ func CoincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 // brep") — so two records of one operand sharing a wall read as A3 reads
 // two operands sharing one.
 func CoincidentEdgesRegions(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles []*sketch.Profile) (CoincidentReading, bool, error) {
-	return coincidentEdges(budget, tags, profiles, otherRecord)
+	return coincidentEdges(budget, tags, profiles, otherRecord, false)
 }
 
 // otherOperand admits a partner of the other operand.
@@ -346,8 +364,9 @@ func otherRecord(losing, candidate Origin) bool {
 }
 
 // coincidentEdges is CoincidentEdges with other deciding which entities may
-// partner a losing entity's window.
-func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles []*sketch.Profile, other func(losing, candidate Origin) bool) (CoincidentReading, bool, error) {
+// partner a losing entity's window, and openB telling whether the second
+// operand may be an open walk.
+func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles []*sketch.Profile, other func(losing, candidate Origin) bool, openB bool) (CoincidentReading, bool, error) {
 	frags := map[sketch.Entity][]lineFrag{}
 	seen := map[edgeSpan]struct{}{}
 	for _, p := range profiles {
@@ -395,14 +414,16 @@ func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 		}
 		fs := frags[ent]
 		if circle, ok := ent.(*sketch.Circle); ok && len(fs) == 0 {
-			// Withdrawn whole: either no bounded cell uses this circle at
-			// all, or the other operand holds the same circle.
+			// Withdrawn whole: the other operand holds the same circle.
 			partner, ok := sameCircle(tags, origin, other, frags, circle)
 			if !ok {
 				return CoincidentReading{}, false, nil
 			}
 			if partner == nil {
-				continue
+				if openB && origin.IsB {
+					continue
+				}
+				return CoincidentReading{}, false, nil
 			}
 			var edges []edgeSpan
 			for _, f := range frags[partner] {
@@ -424,7 +445,10 @@ func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 				return CoincidentReading{}, false, nil
 			}
 			if !found {
-				continue // no shared span: an open part no bounded cell uses
+				if openB && origin.IsB {
+					continue // perhaps a loose end no bounded cell uses
+				}
+				return CoincidentReading{}, false, nil
 			}
 			opposite := false
 			if line, isLine := ent.(*sketch.Line); isLine {
@@ -538,8 +562,9 @@ func entityEnds(windows []window, start, end [2]float64) ([]window, bool) {
 // either order; on an arc or a circle it runs counter-clockwise from a to b,
 // as the losing entity's window does, across a circle's seam if it must.
 // It also returns the partner's parameters at a and at b. found=false with
-// ok=true means no such entity; ok=false means two of them, or one whose
-// fragments leave a gap.
+// ok=true means no such entity, which coincidentEdges leaves unresolved for a
+// closed operand; ok=false means two of them, or one whose fragments leave a
+// gap.
 func spanPartner(tags map[sketch.Entity]Origin, losingOrigin Origin, other func(losing, candidate Origin) bool, losing sketch.Entity, frags map[sketch.Entity][]lineFrag, a, b [2]float64) (sketch.Entity, []edgeSpan, [2]float64, bool, bool) {
 	_, losingLine := losing.(*sketch.Line)
 	var partner sketch.Entity
