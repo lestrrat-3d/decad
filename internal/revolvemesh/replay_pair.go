@@ -38,7 +38,7 @@ func replayVertexIsolated(ctx context.Context, meter *proofbound.ReplayBudget,
 	if ai < 0 || bi < 0 {
 		return false, nil
 	}
-	ao, bo := a.Off[ai], b.Off[bi]
+	ao, bo := cornerOffsets(&a, ai), cornerOffsets(&b, bi)
 	e := proofbound.ProductUpper(2, d)
 	signed := func(ax replayFloatAxis, offs []RevolveOffset) (int, bool) {
 		side := 0
@@ -124,7 +124,7 @@ func replayEdgeIsolated(ctx context.Context, meter *proofbound.ReplayBudget,
 				continue
 			}
 			if k == to {
-				return t.Off[from][j]
+				return cornerOffsets(&t, from)[j]
 			}
 			j++
 		}

@@ -133,9 +133,7 @@ func newRevolveAuditTriReplay(ctx context.Context, verts []r3.Vec, tri [3]int, b
 		return out, err
 	}
 	out.Box = meshbool.TriBox(verts, tri)
-	out.Off[0] = [2]RevolveOffset{{V: out.U, F: out.Fu, Length: out.Lu}, {V: out.V, F: out.Fv, Length: out.Lv}}
 	for i := 1; i < 3; i++ {
-		j := 0
 		for k := range 3 {
 			if k == i {
 				continue
@@ -154,8 +152,10 @@ func newRevolveAuditTriReplay(ctx context.Context, verts []r3.Vec, tri [3]int, b
 			default:
 				length = out.Lw
 			}
-			out.Off[i][j] = RevolveOffset{V: v, F: RevIvPointDiff(out.Fp[k], out.Fp[i]), Length: length}
-			j++
+			if k < i {
+				index := i - 1 + k
+				out.Reverse[index] = RevolveOffset{V: v, F: RevIvPointDiff(out.Fp[k], out.Fp[i]), Length: length}
+			}
 		}
 	}
 	return out, nil
