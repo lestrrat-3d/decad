@@ -1945,6 +1945,9 @@ tightest one this evaluator could in principle prove. So an unplaced curved
 face's box still reads `Exact` with a zero bound whenever the unplaced
 receiver's own box did: that claims no further widening is needed to stay
 sound, never that the box is this one face's tightest possible reading. A
+receiver's box with a bound is widened by it and each end rounded outward.
+`Stitch`, `Unstitch` and `PatchEdges` charge that rounding to the published
+`Bound`, carried through the placement (`stitchbounds.WithEndRounding`). A
 statement of "sound but not tight" would need a new `Box` field. This is the one place in this design where `Exact`
 does not imply tight, and it is a limit of `Box`'s own shape, not of this
 evaluator.

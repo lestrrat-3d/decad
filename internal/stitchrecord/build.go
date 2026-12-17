@@ -986,8 +986,9 @@ func fixWeldedEdgeConvexity(welded map[*topo.Edge]struct{}) {
 // operand exactly as it is for a planar one, because it reuses each
 // operand's OWN extent proof rather than re-deriving one from vertices alone,
 // which would understate a curved wall's true box. The published Bound is
-// exactly delta: every corner is exact once inflated and transformed, so the
-// only remaining uncertainty is the placement's own rounding.
+// delta, the placement's own rounding, plus the weld's largest move and the
+// step by which an inflated end was rounded outward. It is exactly delta where
+// no weld moved a corner and no end rounded.
 func bounds(srcFaces []*topo.Face, xform r3.Transform, delta, merged float64) (measurement.Box, error) {
 	bodies := topobuild.OperandBodies(srcFaces)
 	if len(bodies) == 0 {
@@ -996,7 +997,7 @@ func bounds(srcFaces []*topo.Face, xform r3.Transform, delta, merged float64) (m
 	// A face that chords a curve has its allowance in its operand's Bound. Added to a large end it can round away, so
 	// then the ends stay where they are and the widest operand bound goes into the published Bound.
 	chorded := slices.ContainsFunc(srcFaces, func(f *topo.Face) bool { return f.ChordAllow > 0 })
-	widest := 0.0
+	widest, rounded := 0.0, 0.0
 	have := false
 	var lo, hi r3.Vec
 	for _, b := range bodies {
@@ -1005,7 +1006,9 @@ func bounds(srcFaces []*topo.Face, xform r3.Transform, delta, merged float64) (m
 		if chorded {
 			widest, inflate = math.Max(widest, inflate), 0
 		}
-		for _, c := range stitchbounds.BoxCorners(box.Min, box.Max, inflate) {
+		corners, moved := stitchbounds.BoxCorners(box.Min, box.Max, inflate)
+		rounded = math.Max(rounded, moved)
+		for _, c := range corners {
 			p := xform.Apply(c)
 			if !proofbound.FiniteVec(p) {
 				return measurement.Box{}, fmt.Errorf(`%w: a placed stitch bound is not representable`, decaderr.ErrUnsupported)
@@ -1019,7 +1022,7 @@ func bounds(srcFaces []*topo.Face, xform r3.Transform, delta, merged float64) (m
 			hi = r3.Vec{X: math.Max(hi.X, p.X), Y: math.Max(hi.Y, p.Y), Z: math.Max(hi.Z, p.Z)}
 		}
 	}
-	total := proofbound.AbsSumUpper(delta, merged)
+	total := stitchbounds.WithEndRounding(proofbound.AbsSumUpper(delta, merged), rounded, xform)
 	if chorded {
 		total = proofbound.AbsSumUpper(delta, stitchbounds.TurnedWidening(widest, xform))
 		if proofbound.IsNonFinite(total) {

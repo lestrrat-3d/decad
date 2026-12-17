@@ -391,8 +391,9 @@ func facePolygonBounds(nf *topo.Face) (measurement.Box, error) {
 // carried through xform by its 8 corners (stitchbounds.BoxCorners) —
 // the same reasoning bounds already states for a curved Stitch
 // operand, applied here to a single face of the body being split rather
-// than to a whole operand body. The published Bound is exactly delta, on
-// the same terms bounds publishes for a placed stitched body. It is
+// than to a whole operand body. The published Bound is delta plus the step
+// by which an inflated end was rounded outward, on the same terms bounds
+// publishes for a placed stitched body. It is
 // faceBounds's fallback for every face that is not straight-edged and
 // planar (see faceBounds's own doc comment for why the box it returns is
 // sound but not necessarily tight).
