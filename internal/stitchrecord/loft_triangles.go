@@ -31,7 +31,8 @@ func LoftTriangles(ctx context.Context, piece *topo.Face) ([][3]*topo.Vertex, bo
 	}
 	budget := proofbound.NewWorkBudget(ctx)
 	// The piece copies the source face coedge by coedge, so a corner's slot names a vertex of each. A placement that
-	// reflects runs each loop back.
+	// reflects runs each loop back. A record whose loops Against names is declined above: no Loft piece carries one
+	// today.
 	mirrored := up.Xform.IsReflection()
 	var held []*topo.Vertex
 	corner := map[r3.Vec]int{}
