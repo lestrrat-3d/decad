@@ -812,10 +812,13 @@ func XCentroid(a, b, c proof.Xpt) proof.Xpt {
 	bwcw := new(big.Int).Mul(b.W, c.W)
 	awcw := new(big.Int).Mul(a.W, c.W)
 	awbw := new(big.Int).Mul(a.W, b.W)
+	var scratch big.Int
 	axis := func(ax, bx, cx *big.Int) *big.Int {
 		s := new(big.Int).Mul(ax, bwcw)
-		s.Add(s, new(big.Int).Mul(bx, awcw))
-		s.Add(s, new(big.Int).Mul(cx, awbw))
+		scratch.Mul(bx, awcw)
+		s.Add(s, &scratch)
+		scratch.Mul(cx, awbw)
+		s.Add(s, &scratch)
 		return s
 	}
 	w := new(big.Int).Mul(awbw, c.W)
