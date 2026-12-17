@@ -783,6 +783,27 @@ func PlaneSide(a, b, p, n proof.Xpt) int {
 		(xptShared(p, a) || xptShared(p, b)) {
 		return 0
 	}
+	if xptComplete(a) && xptComplete(b) && xptComplete(p) && xptComplete(n) &&
+		a.W.Sign() > 0 && b.W.Sign() > 0 && p.W.Sign() > 0 && n.W.Sign() > 0 {
+		// Cross-product normalization only removes a positive power of two,
+		// so its unnormalized numerator has the same dot-product sign.
+		u, v := proof.Xsub(b, a), proof.Xsub(p, a)
+		var x, y, term, sum big.Int
+		x.Mul(u.Y, v.Z)
+		y.Mul(u.Z, v.Y)
+		x.Sub(&x, &y)
+		sum.Mul(&x, n.X)
+		x.Mul(u.Z, v.X)
+		y.Mul(u.X, v.Z)
+		x.Sub(&x, &y)
+		term.Mul(&x, n.Y)
+		sum.Add(&sum, &term)
+		x.Mul(u.X, v.Y)
+		y.Mul(u.Y, v.X)
+		x.Sub(&x, &y)
+		term.Mul(&x, n.Z)
+		return sum.Add(&sum, &term).Sign()
+	}
 	return proof.XdotSign(proof.Xcross(proof.Xsub(b, a), proof.Xsub(p, a)), n)
 }
 
