@@ -2254,8 +2254,19 @@ boundary part no cell accounts for. It can be a shared span the reading
 could not name, where `sketch` joins two corners that differ in their last
 digits, such as two blocks side by side on a turned plane. It can also be
 part of a closed loop `sketch` left out below its area floor
-(`prismcells.LoopEntitiesWalked`). Two readings skip such a window by a rule
-of their own:
+(`prismcells.LoopEntitiesWalked`). The rule reads no difference between a
+wrong answer and a right one, so it costs right answers too. Over 6048
+Booleans of two blocks that touch, coincide or overlap, read with and without
+it:
+
+| Result | Without the rule | With it |
+|---|---|---|
+| `Intersect` of touching blocks answers one whole block | 112 | 0: 108 refuse, 4 are empty |
+| `Union` of touching (112) or coincident (31) blocks refuses a section it cannot record or finds invalid | 143 | 0: all 143 answer within their bound |
+| Right `Intersect` of coincident blocks | 144 | 128, and 16 refuse |
+| Right `Union` of coincident blocks with a volume bound of 8e-12 to 3e-8 mm³ | 111 | the same 111 volumes with a bound of 5.9e-4 mm³ |
+
+Two readings skip such a window by a rule of their own:
 
 - `Split`'s tool may be an open walk with loose ends, so its windows are
   skipped (`prismcells.CoincidentEdgesOpenTool`); `ClassifySplit` reads the
@@ -2298,7 +2309,10 @@ Each consumer reads the span as a boundary of both operands:
 - **Crossing charge.** The two entities of a span do not cross there, so A6
   skips that pair at the two ends of the span and charges every other pair
   there. The same two entities meeting at any other vertex are charged like any
-  pair.
+  pair. This covers a third edge at a span's end only as far as `sketch`
+  reports it there: a vertex where every incident edge ends naturally is not
+  charged, and the charge of a third edge does not contain the span's own gap
+  (see the open point below).
 - **Displacement.** The result records the span on the named entity. The
   span's width bound is the gap between the two recorded entities — at the
   span's two ends, each end vertex's distance from both lines; for circular
@@ -2317,10 +2331,14 @@ Each consumer reads the span as a boundary of both operands:
   nor charges what one would change. `Union`s of teeth and hubs meet this all
   the time: of 632 calls over one-tooth and whole-gear pairs, 436 hold such a
   span on this path. No volume among them lies past its bound, but a slit adds two
-  walls, which no volume shows. A closing proof needs the root strip covered
-  over its whole directed span, the two exposed flank junctions, and the
-  centroid. Refusing the span sends nearly all of those calls to the mesh path
-  or to a refusal, so the pair is admitted.
+  walls, which no volume shows. The junction at the span's end is open too.
+  Two parallel walls a gap `g` apart meet a flank at angle `θ` in two points
+  `g/sin θ` apart along the flank, which is more than the charged gap. A
+  closing proof needs the root strip covered over its whole directed span, the
+  movement of the two flank junctions, and the centroid. Refusing the span
+  would change 418 of the 425 such calls that were run with that refusal: 170
+  refuse, 248 lose round walls to facets, and 7 stay as they are. The pair is
+  therefore admitted.
 
 A union of two boxes sharing a wall whole, drawn on one carrier, cuts nothing
 and is `Exact`. A partial shared wall keeps the cut charge unless A1's entire
@@ -3243,9 +3261,12 @@ Sketch publishes no cell for the pair, and the scene misses. An arc withdrawn
 into a window whose ends meet no partner's fragment ends (radii one ulp apart)
 leaves the scene unresolved (A3): nothing states which wall stands for it, or on
 which side of that wall the operand lies. Such a pair misses for all three
-operations, whichever operand holds which arc, and continues to the mesh path
+operations, whichever operand holds which arc, and continues to the mesh path,
+which refuses a ball and a dome of radius 10 in all seven tested rows
 (`apitest/revolve_boolean_shared_arc_test.go`,
-`TestCommonAxisRevolveSharedArcSpanUlpRadii`). Two meridians whose facing walls
+`TestCommonAxisRevolveSharedArcSpanUlpRadii`). The rule gives up right answers
+here: without it three of the seven rows build a body whose volume bound holds
+the true volume. Two meridians whose facing walls
 lie less than Sketch's identity band apart miss the same way.
 
 An arc cut parameter is certified by Sketch (`TExact`) and its rounding is charged

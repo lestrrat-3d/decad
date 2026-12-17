@@ -844,6 +844,8 @@ func (b *ubBuild) interfaceManifold(sc *ubScene, sides [2][]ifaceSide, exposed [
 	if !ok {
 		return errUBMiss
 	}
+	// Each ContactsCut builds the table of the spans on one exact carrier
+	// itself, so this scene builds it twice, one step per span each time.
 	for _, bothBelow := range []bool{true, false} {
 		tags := map[sketch.Entity]prismcells.Origin{}
 		for e := range sc.tags {

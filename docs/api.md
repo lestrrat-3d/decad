@@ -456,11 +456,13 @@ match you intended and charged into the result's error bounds; a larger miss is 
 `Example_intersect_matching_faces`.
 
 Two prisms can share a wall whose corners agree only to a rounding, such as blocks drawn on two parallel planes turned in
-the world. Such a pair takes the faceted path. `Union` can return both blocks with the wider bound of that path, or refuse.
-`Intersect` of blocks that only touch there is empty or refused with a `BooleanError` of code `BooleanUnsupportedContact`,
-and `Document.Verify` may leave the pair undecided. The same refusal can meet two blocks that coincide but for that
-rounding. Two full revolutions about one axis, such as a ball and a dome whose radii differ in the last digit, take the
-faceted path too and can be refused there. Draw such walls from the same values to keep the exact answer.
+the world. `sketch` draws such a wall once. Where the ends of the wall still tell which two records it stands for, the
+pair stays on the exact path. Where they do not, the shared wall is unnamed and the pair takes the faceted path. There
+`Union` can return both blocks with the wider bound of that path, or refuse. `Intersect` of blocks that only touch at an
+unnamed wall is empty or refused with a `BooleanError` of code `BooleanUnsupportedContact`, and `Document.Verify` may
+leave the pair undecided. The same refusal can meet two blocks that coincide but for that rounding. Two full revolutions
+about one axis, such as a ball and a dome whose radii differ in the last digit, take the faceted path too and can be
+refused there. Draw such walls from the same values to keep the exact answer.
 
 A boolean never takes a result parameter and never changes an operand. It retires its operands and returns the
 result. A geometric failure is a `*decad.BooleanError`; read its `Code` with `errors.As`. Booleans that cannot be
