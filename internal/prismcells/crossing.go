@@ -72,11 +72,13 @@ func CrossingCharge(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin
 	if deltaA == 0 && deltaB == 0 {
 		return 0, true, nil
 	}
-	// Two operands' coincident lines sharing a span (CoincidentEdges) do not
+	// Two operands' coincident lines sharing a span (crossOperandEdges) do not
 	// cross: sketch resolved them as one line at round-off. Where the span
-	// ends, a third line meets them — the corner of the operand whose line
-	// ends there — and its pair with the other operand's line is charged.
-	coincident, ok, err := CoincidentEdges(budget, tags, profiles)
+	// ends, a third line can meet them — the corner of the operand whose line
+	// ends there — and its pair with the other operand's line is charged where
+	// sketch reports both at that vertex and states a computed cut there. The
+	// charge does not contain the gap between the two joined lines.
+	coincident, ok, err := crossOperandEdges(budget, tags, profiles)
 	if err != nil || !ok {
 		return 0, false, err
 	}
@@ -118,7 +120,7 @@ func CrossingCharge(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin
 		}
 	}
 	charge := 0.0
-	for _, ends := range vertices {
+	for at, ends := range vertices {
 		cut := false
 		for _, end := range ends {
 			cut = cut || cutAt(end.edge, end.seg, end.t)
@@ -131,7 +133,7 @@ func CrossingCharge(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin
 				if err := budget.Step(); err != nil {
 					return 0, false, err
 				}
-				if ends[i].edge.Entity == ends[j].edge.Entity || coincident.Partners(ends[i].edge.Entity, ends[j].edge.Entity) {
+				if ends[i].edge.Entity == ends[j].edge.Entity || coincident.JoinedAt(ends[i].edge.Entity, ends[j].edge.Entity, at) {
 					continue
 				}
 				c, ok := junctionCharge(tags, ends[i], ends[j], deltaA, deltaB)

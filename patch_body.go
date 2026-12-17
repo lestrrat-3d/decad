@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/patchchain"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -155,7 +156,7 @@ func patchEdges(ctx context.Context, b *Body, sel EdgeSelector) (*Body, error) {
 		return nil, err
 	}
 	ref := d.producerAt(ctx)
-	body, err := bodyResult(patchchain.BuildBody(ctx, envOf(&d.n, ref), faceNodes(b.Faces()), bodyNode(b).Bounds, chains, r3.Identity()))
+	body, err := bodyResult(patchchain.BuildBody(ctx, envOf(&d.n, ref), faceNodes(b.Faces()), topo.HeldBox(bodyNode(b)), chains, r3.Identity()))
 	if err != nil {
 		return nil, err
 	}

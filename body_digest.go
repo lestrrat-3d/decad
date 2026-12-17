@@ -12,9 +12,11 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/denotation"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
+	"github.com/lestrrat-3d/decad/internal/patchchain"
 	"github.com/lestrrat-3d/decad/internal/prooflineage"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/statedigest"
+	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/sketch"
 )
@@ -167,6 +169,10 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[blindGroupProof](): {"cache"},
 	// grid indexes Sites, and every constructor builds it from them.
 	reflect.TypeFor[occupancy.Record](): {"grid"},
+	// BoxBound is worked out from the other fields by the one builder of each payload.
+	reflect.TypeFor[stitchrecord.Payload]():         {"BoxBound"},
+	reflect.TypeFor[stitchrecord.UnstitchPayload](): {"BoxBound"},
+	reflect.TypeFor[patchchain.BodyPayload]():       {"BoxBound"},
 }
 
 // digestRefuseTypes lists the types whose values Digest refuses with ErrUnsupported: live state the digest cannot

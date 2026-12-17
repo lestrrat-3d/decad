@@ -159,7 +159,10 @@ func ResolveTrimWalks(budget *proofbound.WorkBudget, tags map[sketch.Entity]Orig
 	if err != nil {
 		return nil, err
 	}
-	if !readable || len(coincident.Spans) > 0 {
+	if !readable {
+		return nil, fmt.Errorf(`%w: a boundary part of the receiver or the tool cannot be attributed to either one`, decaderr.ErrUnsupported)
+	}
+	if len(coincident.Spans) > 0 {
 		return nil, fmt.Errorf(`%w: a receiver boundary fragment coincides with the tool's own boundary`, decaderr.ErrUnsupported)
 	}
 

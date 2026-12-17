@@ -107,13 +107,16 @@ type BodyPayload struct {
 	// and never mutated or aliased into a live body's topology (the copy
 	// always mints a fresh one from it).
 	Faces []*topo.Face
-	// Bounds is the retiring receiver's own proven, UNPLACED Bounds — reused
+	// Bounds is the retiring receiver's own proven, UNPLACED box as a builder
+	// reads it (topo.HeldBox) — reused
 	// rather than re-derived, on the same reasoning the unstitch bounds state:
 	// every new face's boundary is already receiver geometry, and a bounded
 	// planar region lies inside its own boundary's box, so the receiver's own
 	// box already bounds the patched result too.
 	Bounds measurement.Box
-	Chains []Chain
+	// BoxBound is the bound of the placed body's own box as it was built (topo.BoxBoundHolder).
+	BoxBound float64
+	Chains   []Chain
 }
 
 // Transform is the accumulated rigid placement.
@@ -258,3 +261,6 @@ func edgeSetsEqual(a, b []*topo.Edge) bool {
 // SurveyClass names the payload class a staged survey diagnostic reports
 // (internal/verifypublish): the root type name this payload had before it moved.
 func (BodyPayload) SurveyClass() string { return "bodyPatchPayload" }
+
+// HeldBoxBound is the bound of the body's box as it was built.
+func (pp BodyPayload) HeldBoxBound() float64 { return pp.BoxBound }
