@@ -144,7 +144,7 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	allTetra := AllTetrahedronEligible(newFaces)
 	// The welded set is triangulated in each face's own plane (TriangulateFaces), which no allowance covers. A chorded
 	// cap piece that no weld moved keeps its source Loft's triangles instead.
-	var kept map[*topo.Face]SourceTriangles
+	var kept map[*topo.Face][][3]*topo.Vertex
 	if allTetra {
 		kept, err = keptLoftTriangles(ctx, plan, classOf, srcFaces, newFaces)
 		if err != nil {
@@ -826,9 +826,9 @@ func FaceLumpsProvenSeparate(components [][]*topo.Face) bool {
 // operand faces, and a stitched body's faces carry no per-body-unique role
 // to recover it from either (agent-docs/tessellation-design.md §4).
 //
-// A face in kept takes those triangles, turned where the face has been since, and is not clipped. kept may be nil.
+// A face in kept takes those triangles, wound along its walk, and is not clipped. kept may be nil.
 func TriangulateFaces(ctx context.Context, faces []*topo.Face, classOf map[*topo.Vertex]int,
-	kept map[*topo.Face]SourceTriangles) ([][3]int, []*topo.Face, error) {
+	kept map[*topo.Face][][3]*topo.Vertex) ([][3]int, []*topo.Face, error) {
 	var tris [][3]int
 	var triFaces []*topo.Face
 	budget := proofbound.NewWorkBudget(ctx)
@@ -837,12 +837,16 @@ func TriangulateFaces(ctx context.Context, faces []*topo.Face, classOf map[*topo
 			return nil, nil, err
 		}
 		if own, ok := kept[f]; ok {
-			for _, t := range own.Tris {
+			turned, err := againstWalk(budget, own, f)
+			if err != nil {
+				return nil, nil, err
+			}
+			for _, t := range own {
 				if err := budget.Step(); err != nil {
 					return nil, nil, err
 				}
 				a, b, c := classOf[t[0]], classOf[t[1]], classOf[t[2]]
-				if f.Reversed != own.Reversed {
+				if turned {
 					b, c = c, b
 				}
 				tris = append(tris, [3]int{a, b, c})
