@@ -142,6 +142,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 	var separation *proofbound.ReplayBudget
 	// Only small logs keep their backing array across face pairs.
 	logScratch := newGatheredLog(len(bmA.Boxes), len(bmB.Boxes))
+	var contactScratch contactGatherScratch
 	// Face pairs share vertices, edges and facets, so their depth searches ask about the same points again.
 	var aInB, bInA provenDepths
 	examine := func(ga, gb faceFacets, slack float64, certified bool) error {
@@ -160,8 +161,8 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 		}
 		broadSlack := slack * (1 + 1e-9)
 		log := gatheredLog{packed: logScratch.packed[:0], native: logScratch.native[:0]}
-		broad, deferred, err := gatherNearContactsLog(ctx, bmA, ga.facets, bmB, gb.facets, broadSlack, memo,
-			NearContactRunner(broadSlack), ContactBatchSize, &log, noLookup)
+		broad, deferred, err := gatherNearContactsLogScratch(ctx, bmA, ga.facets, bmB, gb.facets, broadSlack, memo,
+			NearContactRunner(broadSlack), ContactBatchSize, &log, noLookup, &contactScratch)
 		if log.reusable() {
 			logScratch = log
 		}

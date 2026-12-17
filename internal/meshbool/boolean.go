@@ -247,12 +247,35 @@ func (log gatheredLog) pair(i int, span *int) gatheredPair {
 // also appends every pair it reads back to *log. A deferred gather's log is
 // incomplete and means nothing. noLookup skips the memo reads of its executor;
 // the caller must know none would hit (refuseProximity).
+type contactGatherScratch struct {
+	batch   []ContactBatchEntry
+	misses  []ContactPair
+	results []ContactBatchResult
+	hits    []TriContact
+}
+
 func gatherNearContactsLog(ctx context.Context, bmA *BoolMesh, fis []int, bmB *BoolMesh, fjs []int, slack float64, memo *ContactMemo, run ContactBatchRunner, limit int, log *gatheredLog, noLookup bool) (NearContacts, bool, error) {
+	return gatherNearContactsLogScratch(ctx, bmA, fis, bmB, fjs, slack, memo, run, limit, log, noLookup, nil)
+}
+
+func gatherNearContactsLogScratch(ctx context.Context, bmA *BoolMesh, fis []int, bmB *BoolMesh, fjs []int, slack float64, memo *ContactMemo, run ContactBatchRunner, limit int, log *gatheredLog, noLookup bool, scratch *contactGatherScratch) (NearContacts, bool, error) {
 	var nc NearContacts
 	seenA := map[int]bool{}
 	seenB := map[int]bool{}
 	work := 0
 	contacts := NewContactBatchExecutor(ctx, bmA, bmB, memo, ContactWorkers(ctx), nil)
+	if scratch != nil {
+		// The caller reuses this scratch only across sequential face pairs.
+		contacts.Batch, contacts.Misses = scratch.batch[:0], scratch.misses[:0]
+		contacts.Results, contacts.memoHits = scratch.results[:0], scratch.hits[:0]
+		defer func() {
+			// Contacts can hold exact-point and error references after a failed batch.
+			clear(contacts.Results[:cap(contacts.Results)])
+			clear(contacts.memoHits[:cap(contacts.memoHits)])
+			scratch.batch, scratch.misses = contacts.Batch[:0], contacts.Misses[:0]
+			scratch.results, scratch.hits = contacts.Results[:0], contacts.memoHits[:0]
+		}()
+	}
 	contacts.Run = run
 	contacts.Limit = limit
 	contacts.NoMemoLookup = noLookup
