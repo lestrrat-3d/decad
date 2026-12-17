@@ -475,11 +475,17 @@ func CurvedMass(ctx context.Context, faces []*topo.Face, anchor r3.Vec, delta fl
 		Exactness: measurement.ExactnessOf(vol.Bound),
 		Bound:     units.CubicMillimeters(vol.Bound),
 	}
-	fx, fy, fz := anchor.X+centre[0].Value, anchor.Y+centre[1].Value, anchor.Z+centre[2].Value
+	// The offsets are taken from anchor, so each published coordinate is one
+	// more float sum; BoundedAdd charges what that sum rounds off, at most half
+	// the spacing at the sum. An exact sum rounds off nothing, though adding its
+	// zero to a positive bound can still move the bound outward by one step.
+	x := proofbound.BoundedAdd(proofbound.ExactScalar(anchor.X), centre[0])
+	y := proofbound.BoundedAdd(proofbound.ExactScalar(anchor.Y), centre[1])
+	z := proofbound.BoundedAdd(proofbound.ExactScalar(anchor.Z), centre[2])
 
-	bound := proofbound.Radius3D(math.Max(centre[0].Bound, math.Max(centre[1].Bound, centre[2].Bound)))
+	bound := proofbound.Radius3D(math.Max(x.Bound, math.Max(y.Bound, z.Bound)))
 	centroidMeasurement := measurement.VecMeasurement{
-		Value:     r3.NewVec(fx, fy, fz),
+		Value:     r3.NewVec(x.Value, y.Value, z.Value),
 		Exactness: measurement.ExactnessOf(bound),
 		Bound:     units.Millimeters(bound),
 	}

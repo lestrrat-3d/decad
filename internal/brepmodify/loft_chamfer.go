@@ -50,15 +50,18 @@ func LoftCapChamfer(ctx context.Context, env topo.Env, b *topo.Body, pl loftreco
 		return nil, false, nil
 	}
 	var caps [2]*topo.Face
+	chorded := false
 	for _, face := range topobuild.Faces(b) {
+		side := true
 		for _, origin := range face.Origins {
 			if origin == capRef(b, provenance.RoleCapStart) {
-				caps[0] = face
+				caps[0], side = face, false
 			}
 			if origin == capRef(b, provenance.RoleCapEnd) {
-				caps[1] = face
+				caps[1], side = face, false
 			}
 		}
+		chorded = chorded || side && face.DenotationMayDiffer
 	}
 	if caps[0] == nil || caps[1] == nil {
 		return nil, false, nil
@@ -101,7 +104,7 @@ func LoftCapChamfer(ctx context.Context, env topo.Env, b *topo.Body, pl loftreco
 	}
 	pp := prismrecord.Payload{Profile: profile, Frame: pl.Frame0, Z0: 0, Z1: end.Z, Xform: r3.Identity()}
 	setback := capblend.Setback{Dc: d, DcDelta: dDelta, Ds: d, DsDelta: dDelta}
-	source := &capblend.LoftSource{Profile: pl.Profile0, Proof: pl.Proof}
+	source := &capblend.LoftSource{Profile: pl.Profile0, Proof: pl.Proof, Chorded: chorded}
 	result, err := capblend.BuildChecked(ctx, env, pp, setback, setback,
 		map[int]bool{0: true}, map[int]bool{0: true}, source)
 	if err != nil {

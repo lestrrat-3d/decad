@@ -220,6 +220,7 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 	// (loftmesh.Assemble), so each cap denotes its own section plane.
 	capStart.CapRecord = &topo.CapRecord{Frame: pl.Frame0, Xform: pl.Xform}
 	capEnd.CapRecord = &topo.CapRecord{Frame: pl.Frame1, Xform: pl.Xform}
+	markChordedFaces(a.Cell, pairs, walls, capStart, capEnd)
 	for k, wall := range walls {
 		li, cell := a.Cell[k][0], a.Cell[k][1]
 		if li >= len(pl.BlendSegs) {
@@ -525,4 +526,19 @@ func massArea(m *loftmesh.MassAccumulator, capAreas ...*big.Rat) measurement.Mea
 // measurementScalar reads a measurement as a value and its proven bound.
 func measurementScalar(m measurement.Measurement) proofbound.BoundedScalar {
 	return proofbound.MeasuredScalar(m.Value.Base(), m.Bound.Base())
+}
+
+// markChordedFaces sets DenotationMayDiffer on every wall triangle that stands for a curved or ruled cell, and on both
+// caps when any wall is one. Only a line-to-line cell whose chord does not leave its curve is exempt, the cell the
+// chorded allowances leave uncharged.
+func markChordedFaces(cells [][2]int, pairs []loftmesh.LoopPair, walls []*topo.Face, capStart, capEnd *topo.Face) {
+	chorded := false
+	for k, wall := range walls {
+		li, cell := cells[k][0], cells[k][1]
+		if pairs[li].Faceted[cell] && pairs[li].MatchedDelta[cell] <= 0 {
+			continue
+		}
+		wall.DenotationMayDiffer, chorded = true, true
+	}
+	capStart.DenotationMayDiffer, capEnd.DenotationMayDiffer = chorded, chorded
 }

@@ -551,3 +551,11 @@
 15	0.00	TestStitchReadsAPocketConcave
 15	0.00	TestOpenStitchReadsItsOwnSide
 15	0.00	TestStitchKeepsTheFlagOfASmoothJoint
+15	0.00	TestStitchPlacedBoxBounds
+15	0.00	TestStitchPlacedJoinedCorners
+15	0.00	TestStitchPlacedTubeMass
+15	0.00	TestStitchPlacedWithoutStretch
+15	0.00	TestStitchPlacedTubeAgain
+15	0.00	TestStitchPlacedTubeMirrored
+15	0.00	TestLoftChamferMarksWallsAndBands
+15	0.00	TestStitchedCircularPrismAdmission

@@ -44,6 +44,16 @@ func ChargeBodyMap(body *topo.Body, c massmoment.MapCharge) {
 		body.Volume.Bound = units.CubicMillimeters(v.Bound)
 		body.Volume.Exactness = measurement.ExactnessOf(v.Bound)
 	}
+	ChargeBodyAreas(body, c)
+}
+
+// ChargeBodyAreas is ChargeBodyMap for a body whose volume reading already
+// covers the map: it widens the body's area and its faces' areas and edges'
+// lengths.
+func ChargeBodyAreas(body *topo.Body, c massmoment.MapCharge) {
+	if c == (massmoment.MapCharge{}) {
+		return
+	}
 	a := c.AreaOf(proofbound.MeasuredScalar(body.Area.Value.Base(), body.Area.Bound.Base()))
 	body.Area.Bound = units.SquareMillimeters(a.Bound)
 	body.Area.Exactness = measurement.ExactnessOf(a.Bound)

@@ -153,6 +153,10 @@ type Face struct {
 	// surface's geometric normal negated — a hole's cylinder wall, whose
 	// material lies outside the cylinder.
 	Reversed bool
+	// DenotationMayDiffer is true when the surface this face denotes may differ
+	// from the surface it holds, as a flat triangle of a curved Loft wall does,
+	// whatever departure is stored. A copy of the face keeps it.
+	DenotationMayDiffer bool
 	// NormalBound is the proven DIMENSIONLESS bound on NormalAt's own answer:
 	// how far the surface this face really carries can tilt away from the
 	// tagged variant the normal is computed from. It is zero for every face

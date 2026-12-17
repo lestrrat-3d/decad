@@ -236,19 +236,20 @@ func copyFaceUnder(ctx context.Context, alloc topo.Alloc, srcFace *topo.Face, xf
 		axialDelta = proofbound.AbsSumUpper(axialDelta, delta)
 	}
 	nf := topobuild.NewFace(alloc, topo.Face{
-		Area:          srcFace.Area,
-		AreaBound:     srcFace.AreaBound,
-		Reversed:      srcFace.Reversed,
-		HeldPlanar:    srcFace.HeldPlanar,
-		AxialDelta:    axialDelta,
-		HasAxialDelta: srcFace.HasAxialDelta,
-		NormalBound:   srcFace.NormalBound,
-		Denoted:       srcFace.DenotedUnder(xform),
-		Surface:       transformed,
-		CapRecord:     srcFace.CapRecord.Under(xform),
-		TruePlane:     srcFace.TruePlane.Untagged(),
-		Origins:       append([]provenance.Ref(nil), srcFace.Origins...),
-		Upstream:      slices.Clone(srcFace.Upstream),
+		Area:                srcFace.Area,
+		AreaBound:           srcFace.AreaBound,
+		Reversed:            srcFace.Reversed,
+		HeldPlanar:          srcFace.HeldPlanar,
+		DenotationMayDiffer: srcFace.DenotationMayDiffer,
+		AxialDelta:          axialDelta,
+		HasAxialDelta:       srcFace.HasAxialDelta,
+		NormalBound:         srcFace.NormalBound,
+		Denoted:             srcFace.DenotedUnder(xform),
+		Surface:             transformed,
+		CapRecord:           srcFace.CapRecord.Under(xform),
+		TruePlane:           srcFace.TruePlane.Untagged(),
+		Origins:             append([]provenance.Ref(nil), srcFace.Origins...),
+		Upstream:            slices.Clone(srcFace.Upstream),
 	})
 	poll := &walkPoll{}
 	for _, l := range srcFace.Loops {
