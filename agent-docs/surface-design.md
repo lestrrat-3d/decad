@@ -855,11 +855,14 @@ corners is its one triangle in any mesh. A weld moves its corners, by at most th
 bound `d` each then carries, point for point in barycentric coordinates, so its
 mesh states the allowance plus `d` (`topo.ChordedFaceBound`). An unstitched cap
 of a `Loft` takes the `Loft`'s own triangles, moved by the piece's placement
-(`stitchtess.UnstitchPlanar`), and states the same. A face of more than three
-corners that is triangulated again (in a `Stitch`, a `PatchEdges`, or an
-`Unstitch` of any body that is not the `Loft`) has no proof for its new
-triangles: they are chosen in the plane of its tag, which one held triangle can
-tilt by any amount. It carries `topo.ChordAllowUnproven`.
+(`stitchtess.UnstitchPlanar`), and states the same. A `Stitch` of planar faces
+keeps them too, for a cap piece that is a direct operand and no corner of which
+the weld moves (`stitchrecord.LoftTriangles`). Every other face of more than
+three corners has new triangles, chosen in the plane of its tag, which one held
+triangle can tilt by any amount, and no proof covers them: in a `Stitch` whose
+weld moves a corner, a `Stitch` of an earlier `Stitch`, a `PatchEdges`, or an
+`Unstitch` of any body that is not the `Loft`. It carries
+`topo.ChordAllowUnproven`.
 
 `Unstitch`, `Stitch` and `PatchEdges` copy the allowance, one float step up
 under a placement. A piece's box keeps its vertex ends and adds it to `Bound`:

@@ -117,8 +117,6 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	if err := topobuild.AttachFaceLoops(ctx, newFaces); err != nil {
 		return nil, err
 	}
-	// The welded set is triangulated in each face's own plane (TriangulateFaces).
-	topo.UnprovenOnNewTriangles(newFaces)
 	if err := DeriveOrientation(newFaces); err != nil {
 		return nil, err
 	}
@@ -144,6 +142,17 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		return nil, fmt.Errorf(`%w: a face from a curved Loft or twisted Sweep, or a wall or band of a cap Chamfer of a curved Loft, does not close by welding; only every unmoved Unstitch piece of one curved Loft closes, stitched in one call, when no corner moves and the weld gives the Loft's own edges and corners`, decaderr.ErrUnsupported)
 	}
 	allTetra := AllTetrahedronEligible(newFaces)
+	// The welded set is triangulated in each face's own plane (TriangulateFaces), which no allowance covers. A chorded
+	// cap piece that no weld moved keeps its source Loft's triangles instead.
+	var kept map[*topo.Face][][3]*topo.Vertex
+	if allTetra {
+		kept = keptLoftTriangles(plan, srcFaces, newFaces)
+	}
+	for _, f := range newFaces {
+		if _, ok := kept[f]; !ok {
+			topo.UnprovenOnNewTriangles([]*topo.Face{f})
+		}
+	}
 
 	// A fully welded multi-lump assembly whose components are not PROVEN
 	// mutually separate is refused outright, on both remaining Table C arms
@@ -194,7 +203,7 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		tris, triFaces, err = TriangulateFaces(ctx, newFaces, classOf)
+		tris, triFaces, err = TriangulateFaces(ctx, newFaces, classOf, kept)
 		if err != nil {
 			return nil, err
 		}
@@ -219,7 +228,7 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 			}
 			if turned {
 				sums = nil
-				tris, triFaces, err = TriangulateFaces(ctx, newFaces, classOf)
+				tris, triFaces, err = TriangulateFaces(ctx, newFaces, classOf, kept)
 				if err != nil {
 					return nil, err
 				}
@@ -813,7 +822,10 @@ func FaceLumpsProvenSeparate(components [][]*topo.Face) bool {
 // the mapping afterward — Payload.Faces holds only the retired
 // operand faces, and a stitched body's faces carry no per-body-unique role
 // to recover it from either (agent-docs/tessellation-design.md §4).
-func TriangulateFaces(ctx context.Context, faces []*topo.Face, classOf map[*topo.Vertex]int) ([][3]int, []*topo.Face, error) {
+//
+// A face in kept takes those triangles, wound as the face is, and is not clipped. kept may be nil.
+func TriangulateFaces(ctx context.Context, faces []*topo.Face, classOf map[*topo.Vertex]int,
+	kept map[*topo.Face][][3]*topo.Vertex) ([][3]int, []*topo.Face, error) {
 	var tris [][3]int
 	var triFaces []*topo.Face
 	for _, f := range faces {
@@ -846,9 +858,14 @@ func TriangulateFaces(ctx context.Context, faces []*topo.Face, classOf map[*topo
 				reverseIntSlice(loopIdx[li])
 			}
 		}
-		tris2D, err := triangulation.Triangulate(ctx, slices.Clone(pts), loopIdx)
-		if err != nil {
-			return nil, nil, err
+		var tris2D [][3]int
+		if own, ok := kept[f]; ok {
+			tris2D = windKept(own, verts, pts)
+		} else {
+			var err error
+			if tris2D, err = triangulation.Triangulate(ctx, slices.Clone(pts), loopIdx); err != nil {
+				return nil, nil, err
+			}
 		}
 		for _, t := range tris2D {
 			a, b, c := classOf[verts[t[0]]], classOf[verts[t[1]]], classOf[verts[t[2]]]
@@ -860,6 +877,27 @@ func TriangulateFaces(ctx context.Context, faces []*topo.Face, classOf map[*topo
 		}
 	}
 	return tris, triFaces, nil
+}
+
+// windKept indexes kept into the face's corner list and winds it as the clipper does: counter-clockwise in the plane.
+func windKept(kept [][3]*topo.Vertex, verts []*topo.Vertex, pts []sectionrecord.Point2) [][3]int {
+	at := make(map[*topo.Vertex]int, len(verts))
+	for i, v := range verts {
+		at[v] = i
+	}
+	out := make([][3]int, len(kept))
+	area := 0.0
+	for k, tri := range kept {
+		a, b, c := at[tri[0]], at[tri[1]], at[tri[2]]
+		out[k] = [3]int{a, b, c}
+		area += (pts[b].U-pts[a].U)*(pts[c].V-pts[a].V) - (pts[b].V-pts[a].V)*(pts[c].U-pts[a].U)
+	}
+	if area < 0 {
+		for k, t := range out {
+			out[k] = [3]int{t[0], t[2], t[1]}
+		}
+	}
+	return out
 }
 
 // shoelace returns twice the signed area of the polygon idx walks over pts —

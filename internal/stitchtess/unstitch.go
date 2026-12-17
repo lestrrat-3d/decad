@@ -8,7 +8,6 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
-	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
@@ -39,7 +38,7 @@ func UnstitchPlanar(ctx context.Context, body *topo.Body, verify bool, areaProof
 		return nil, err
 	}
 	mesh.CoordBound = coord
-	mesh.Triangles, mesh.Source, err = stitchrecord.TriangulateFaces(ctx, faces, indices)
+	mesh.Triangles, mesh.Source, err = stitchrecord.TriangulateFaces(ctx, faces, indices, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -90,14 +89,9 @@ func UnstitchPlanar(ctx context.Context, body *topo.Body, verify bool, areaProof
 // keepLoftTriangles replaces a chorded Loft face's triangles with the source Loft's own, moved by the piece's
 // placement: the face's allowance is proven for those (agent-docs/surface-design.md §6.2).
 func keepLoftTriangles(body *topo.Body, mesh *topo.Mesh) error {
-	up, isPiece := body.Payload.(stitchrecord.UnstitchPayload)
-	var lp loftrecord.Payload
-	ok := isPiece
-	if ok {
-		lp, ok = up.Face.Body.Payload.(loftrecord.Payload)
-	}
 	face := topobuild.Faces(body)[0]
 	missing := fmt.Errorf("%w: an unstitched face has lost its source triangles", decaderr.ErrUnsupported)
+	own, ok := stitchrecord.LoftTriangles(face)
 	if !ok {
 		return missing
 	}
@@ -105,29 +99,15 @@ func keepLoftTriangles(body *topo.Body, mesh *topo.Mesh) error {
 	for i, p := range mesh.Vertices {
 		at[p] = i
 	}
-	from := map[r3.Vec]int{}
-	corners := 0
-	for _, loop := range up.Face.Loops {
-		for _, ce := range loop.CoEdges {
-			p := topobuild.CoEdgeStart(ce).Position
-			if i, found := at[up.Xform.Apply(p)]; found {
-				from[p] = i
-				corners++
-			}
+	tris := make([][3]int, len(own))
+	for i, tri := range own {
+		a, okA := at[tri[0]]
+		b, okB := at[tri[1]]
+		c, okC := at[tri[2]]
+		if !okA || !okB || !okC {
+			return missing
 		}
-	}
-	var tris [][3]int
-	for _, tri := range lp.Tris[lp.Walls:] {
-		a, okA := from[lp.Verts[tri[0]]]
-		b, okB := from[lp.Verts[tri[1]]]
-		c, okC := from[lp.Verts[tri[2]]]
-		if okA && okB && okC {
-			tris = append(tris, [3]int{a, b, c})
-		}
-	}
-	// n corners and h holes take n + 2h - 2 triangles.
-	if corners != len(mesh.Vertices) || len(tris) != corners+2*(len(face.Loops)-1)-2 {
-		return missing
+		tris[i] = [3]int{a, b, c}
 	}
 	areaVector := func(set [][3]int) r3.Vec {
 		var sum r3.Vec

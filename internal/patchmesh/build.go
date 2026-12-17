@@ -79,7 +79,7 @@ func Planar(ctx context.Context, b *topo.Body, pp patchchain.BodyPayload, verify
 		return nil, err
 	}
 	var err error
-	mesh.Triangles, mesh.Source, err = stitchrecord.TriangulateFaces(ctx, faces, classOf)
+	mesh.Triangles, mesh.Source, err = stitchrecord.TriangulateFaces(ctx, faces, classOf, nil)
 	if err != nil {
 		return nil, err
 	}
