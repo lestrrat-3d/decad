@@ -56,7 +56,8 @@ type ContactMemo struct {
 	Ma, Mb *BoolMesh
 	Cols   int
 	Dense  []uint32
-	Values []TriContact
+	// values keeps contacts in insertion order without copying large slices.
+	values [][]TriContact
 	Sparse map[[2]int32]uint64
 
 	BlockIndex  []uint32
@@ -101,16 +102,35 @@ func NewContactMemo(ma, mb *BoolMesh) *ContactMemo {
 }
 
 // HasHeldContact reports whether classification has recorded an actual
-// facet contact. ContactNone entries do not enter Values.
-func (c *ContactMemo) HasHeldContact() bool { return len(c.Values) != 0 }
+// facet contact. ContactNone entries are not stored in values.
+func (c *ContactMemo) HasHeldContact() bool { return len(c.values) != 0 }
+
+func (c *ContactMemo) valueCount() int {
+	n := len(c.values)
+	if n == 0 {
+		return 0
+	}
+	if n == 1 {
+		return len(c.values[0])
+	}
+	return 64 + 256*(n-2) + len(c.values[n-1])
+}
+
+func (c *ContactMemo) valueAt(index int) TriContact {
+	if index < 64 {
+		return c.values[0][index]
+	}
+	index -= 64
+	return c.values[1+index/256][index%256]
+}
 
 // untouched reports whether nothing was ever stored: every Lookup then misses.
 // Every Store lands in Dense, Sparse, the block index (promoted only from a
-// non-empty Sparse), Far or Values, and nothing is ever removed, so all of
+// non-empty Sparse), Far or values, and nothing is ever removed, so all of
 // them empty and Dense and BlockIndex absent means no Store has happened.
 func (c *ContactMemo) untouched() bool {
 	return c != nil && c.Dense == nil && c.BlockIndex == nil && len(c.Sparse) == 0 && len(c.Far) == 0 &&
-		len(c.Values) == 0
+		len(c.values) == 0
 }
 
 func (c *ContactMemo) Lookup(i, j int) (TriContact, bool) {
@@ -132,14 +152,27 @@ func (c *ContactMemo) Lookup(i, j int) (TriContact, bool) {
 	if status == 1 {
 		return TriContact{EdgeA: -1, EdgeB: -1}, true
 	}
-	return c.Values[status-2], true
+	return c.valueAt(int(status - 2)), true
 }
 
 func (c *ContactMemo) Store(i, j int, v TriContact) {
 	status := uint64(1)
 	if v.Kind != ContactNone {
-		c.Values = append(c.Values, v)
-		status = uint64(len(c.Values) + 1)
+		count := c.valueCount()
+		if count < 64 {
+			if count == 0 {
+				c.values = append(c.values, nil)
+			}
+			c.values[0] = append(c.values[0], v)
+		} else {
+			index := count - 64
+			if index%256 == 0 {
+				c.values = append(c.values, make([]TriContact, 0, 256))
+			}
+			chunk := 1 + index/256
+			c.values[chunk] = append(c.values[chunk], v)
+		}
+		status = uint64(count + 2)
 	}
 	if !c.inRange(i, j) {
 		if c.Far == nil {
