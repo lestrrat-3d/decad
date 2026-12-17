@@ -122,16 +122,21 @@ func SpanHodographGapSquared(w *FreeformWork, span BezierSpan) (*big.Rat, error)
 	p := big.NewInt(int64(n - 1))
 
 	var maxSq *big.Int
+	var hu, hv, sq, squareU big.Int
 	for i := 0; i+1 < n; i++ {
-		hu := new(big.Int).Sub(u[i+1], u[i])
-		hu.Mul(hu, p)
-		hu.Sub(hu, dxU)
-		hv := new(big.Int).Sub(v[i+1], v[i])
-		hv.Mul(hv, p)
-		hv.Sub(hv, dxV)
-		sq := new(big.Int).Add(new(big.Int).Mul(hu, hu), new(big.Int).Mul(hv, hv))
-		if maxSq == nil || sq.Cmp(maxSq) > 0 {
-			maxSq = sq
+		hu.Sub(u[i+1], u[i])
+		hu.Mul(&hu, p)
+		hu.Sub(&hu, dxU)
+		hv.Sub(v[i+1], v[i])
+		hv.Mul(&hv, p)
+		hv.Sub(&hv, dxV)
+		squareU.Mul(&hu, &hu)
+		sq.Mul(&hv, &hv)
+		sq.Add(&sq, &squareU)
+		if maxSq == nil {
+			maxSq = new(big.Int).Set(&sq)
+		} else if sq.Cmp(maxSq) > 0 {
+			maxSq.Set(&sq)
 		}
 	}
 	return new(big.Rat).SetFrac(maxSq, new(big.Int).Mul(den, den)), nil
