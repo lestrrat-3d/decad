@@ -1833,8 +1833,11 @@ builder fixes the answer, so the section needs no proof.
 
 Every other face keeps its source's walk: every face of a solid with a curved
 face or edge, of any other sheet, and of a body the proof does not carry. Where such a
-source holds two faces that use a shared edge in the same sense, `Stitch` of its
-`Unstitch` pieces refuses with R48.
+source holds two faces that use a shared edge in the same sense, a closed `Stitch`
+of its `Unstitch` pieces refuses with R48. An open one keeps its first face and
+turns the others to fit it. The start cap of an `Extrude` is such a face, so in an
+open `Stitch` of the pieces of a drilled block, a wall first, the bottom points
+into the block.
 
 It admits an analytic body, solid or sheet — the asymmetry with `Stitch`, which
 takes sheets only (R17), is deliberate: `Unstitch` is how a caller gets sheets
@@ -2048,7 +2051,10 @@ order does not matter there.
 **A full turn keeps the sense of its circles.** As built they run against the
 wall's normal, so `PatchEdges` on the free circles of a full turn of an open run
 gives ends that lie on the other side than the wall. On its mirrored copy the
-ends lie on the wall's side.
+ends lie on the wall's side. `PatchEdges` takes such circles only where their
+corner is exact. It is not where the run lies to the right of the axis, seen along
+it in the sketch plane: the turn then starts at the rounded -2π, whose sine is not
+zero, and Table R row R6 refuses.
 
 A free-form wall states no
 normal. It turns with its neighbours, `NormalAt` still refuses on it, and
