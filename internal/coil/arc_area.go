@@ -257,5 +257,5 @@ func arcStations(seg Segment, n int) ([][2]Iv, Iv, bool) {
 func gridOut(x Iv) Iv {
 	lo := proofbound.RatFloorGrid(x.Lo, arcGridShift)
 	hi := new(big.Rat).Neg(proofbound.RatFloorGrid(new(big.Rat).Neg(x.Hi), arcGridShift))
-	return proofbound.Interval(lo, hi)
+	return proofbound.IntervalOwned(lo, hi)
 }
