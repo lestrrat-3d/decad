@@ -651,15 +651,20 @@ that allowance can be a point or a whole turn, and adds a whole turn to the
 allowance. A rim with a coordinate past 2⁴⁰⁰ decides nothing, and neither does
 one with an edge bound above a 32nd of an arc's radius, with a full circle among
 other edges, or with arcs about different axes. The scan stops at the first such
-edge, so the axis can be kept before all edges are read. Any circular edge in the
-chain starts the scan, whether or not a placement reflects.
+edge, so the axis can be kept before all edges are read. Any circular edge in a
+chain of several edges starts the scan, whether or not a placement reflects. A rim
+of one full circle starts none, because its axis states the side. The edges it reads
+count towards the polls of `PatchEdges` (§6.7). Listing the rim's edges, once from the
+source and once from the copy, and looking for the first circular edge do not.
 
 A curve bound does not say which way round an arc runs: the rest of its circle is
 as near and has the same ends. So the area counts only where every circular edge
 of the rim carries `topo.Edge.CurveDirected`. One builder sets it: that of a whole
 straight prism (`prismrecord.Build`), on the arcs of its cap rims, where the
 section is recorded without a displacement and the held axis has the sense that
-the order of the segment's recorded parameters states (`markDirectedArcs`). The
+the order of the segment's recorded parameters states (`markDirectedArcs`, called for
+each wall as it is built). A rim that joins several segments into one edge gets no
+mark. The
 corners' bounds cover both neighbours' recorded ends, and the curve bound covers
 the shift of the centre. `Unstitch`, `PatchEdges` and `Stitch` carry the mark,
 except where a weld moves the edge, and a placement stretches the corners' bounds
@@ -1997,6 +2002,12 @@ mirrored replay picks the edge and the point the source's build picks. Its
 finished walk is then placed by the same rule (`mirrorChain`,
 `internal/patchchain/body.go`). In `PatchEdges` a loop placed under a mirror or
 run back asks the context at every 256th use.
+
+The full-circle rule reads the held carrier, not the record. `boundarywalk.WalkOf`
+closes a circle whose recorded sweep is within 1e-12 of a whole turn, so a record that
+stops a last digit short of its seam is held as a `Circle3` too. A copy then treats it
+as a full circle, and so does a new patch face. No proof covers the missing piece.
+
 The copy is the mirror image of what the same build gives in place, faults
 included: a face whose loops run against its normal there still does, and a new
 patch face fitted to such a rim points inward.

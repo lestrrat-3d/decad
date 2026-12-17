@@ -207,7 +207,6 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 		if err != nil {
 			return nil, err
 		}
-		markDirectedArcs(pp, loop, bottom, top)
 		faces = append(faces, sideFaces...)
 		perimeter = proofbound.BoundedAdd(perimeter, loopLen)
 		capStart.Loops = append(capStart.Loops, topobuild.NewLoop(env.Alloc, topo.Loop{Outer: li == 0, CoEdges: bottom}))
@@ -368,47 +367,37 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 	return body, nil
 }
 
-// markDirectedArcs sets CurveDirected on the arcs of one loop's two rims. The order of a
-// segment's recorded parameters states the sense of the denoted arc, so the mark is set
-// only where the held axis has that sense, and never from the angles a walk rounds. The
-// corners' bounds cover the ends that the segments on both sides denote
+// markDirectedArcs sets CurveDirected on the two rim edges of the wall that segment sweeps.
+// The order of a segment's recorded parameters states the sense of the denoted arc, so the
+// mark is set only where the held axis has that sense, and never from the angles a walk
+// rounds. The corners' bounds cover the ends that the segments on both sides denote
 // (boundarywalk.JunctionVertexAt), and CircleCurveBound counts the whole shift of the
-// centre. A displaced section need not keep the recorded sense. A rim with fewer edges than
-// segments has edges that join several, and none of it is marked.
-func markDirectedArcs(pp Payload, loop sectionrecord.LoopRecord, rims ...[]topo.CoEdge) {
+// centre. A displaced section need not keep the recorded sense.
+func markDirectedArcs(pp Payload, segment sectionrecord.CurveSegment, rims ...*topo.Edge) {
 	if pp.SectionDelta != 0 {
 		return
 	}
-	up := pp.Dir(0, 0, 1)
+	segment, err := sectionrecord.NormalizeSegment(segment)
+	if err != nil {
+		return
+	}
+	var from, to float64
+	switch s := segment.(type) {
+	case sectionrecord.ArcSeg:
+		from, to = s.TStart, s.TEnd
+	case sectionrecord.CircleSeg:
+		from, to = s.TStart, s.TEnd
+	}
+	if from == to || !(min(from, to) >= 0 && max(from, to) <= 1) {
+		return
+	}
+	axis := pp.Dir(0, 0, 1)
+	if (to < from) != pp.Reflected() {
+		axis = axis.Scale(-1)
+	}
 	for _, rim := range rims {
-		if len(rim) != len(loop.Segments) {
-			continue
-		}
-		for i, segment := range loop.Segments {
-			arc, ok := rim[i].Edge.Curve.(surfacegeom.Arc3)
-			if !ok || !rim[i].Edge.CurveBounded {
-				continue
-			}
-			segment, err := sectionrecord.NormalizeSegment(segment)
-			if err != nil {
-				continue
-			}
-			var from, to float64
-			switch s := segment.(type) {
-			case sectionrecord.ArcSeg:
-				from, to = s.TStart, s.TEnd
-			case sectionrecord.CircleSeg:
-				from, to = s.TStart, s.TEnd
-			}
-			if from == to || !(min(from, to) >= 0 && max(from, to) <= 1) {
-				continue
-			}
-			axis := up
-			if (to < from) != pp.Reflected() {
-				axis = up.Scale(-1)
-			}
-			rim[i].Edge.CurveDirected = arc.Axis == axis
-		}
+		arc, ok := rim.Curve.(surfacegeom.Arc3)
+		rim.CurveDirected = ok && rim.CurveBounded && arc.Axis == axis
 	}
 }
 
@@ -1047,6 +1036,11 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 		})
 		if recordPrismFace && len(w.Segs) == 1 {
 			face.RecordPrismFace(topo.PrismFaceWall, roleLoop, w.Segs[0])
+			// A rim that joins segments elsewhere drops the bounds of the points where they
+			// meet, so none of its arcs is marked.
+			if w.Kind == survey2d.WalkCircular && n == len(loop.Segments) {
+				markDirectedArcs(pp, loop.Segments[w.Segs[0]], bottomEdge, topEdge)
+			}
 		}
 		if singleClosed {
 			// A closed cylindrical band has TWO boundary loops — one circle
