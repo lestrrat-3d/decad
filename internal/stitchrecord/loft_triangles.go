@@ -10,19 +10,13 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// SourceTriangles is a face's triangles as its source Loft holds them, over the face's own vertices and wound outward
-// while the face's Reversed equals Reversed.
-type SourceTriangles struct {
-	Tris     [][3]*topo.Vertex
-	Reversed bool
-}
-
 // LoftTriangles is the source Loft's own triangles of a face that Unstitch split from it: a face's allowance is proven
 // for these (agent-docs/surface-design.md §6.2). piece is a face of the Unstitch result, placed or not. The triangles
-// are matched to the face by its directed boundary edges. ok is false where piece is no such face, where two corners or
-// two source vertices share a position, or where the edges do not match.
-func LoftTriangles(ctx context.Context, piece *topo.Face) (SourceTriangles, bool, error) {
-	none := SourceTriangles{}
+// are over piece's own vertices and matched to the face by its directed boundary edges, all in one winding, which the
+// caller turns to the face's walk. ok is false where piece is no such face, where two corners or two source vertices
+// share a position, or where the edges do not match.
+func LoftTriangles(ctx context.Context, piece *topo.Face) ([][3]*topo.Vertex, bool, error) {
+	var none [][3]*topo.Vertex
 	if piece.Body == nil {
 		return none, false, nil
 	}
@@ -116,24 +110,23 @@ func LoftTriangles(ctx context.Context, piece *topo.Face) (SourceTriangles, bool
 			return none, false, nil
 		}
 	}
-	out := SourceTriangles{Tris: make([][3]*topo.Vertex, len(tris)), Reversed: piece.Reversed}
+	out := make([][3]*topo.Vertex, len(tris))
 	for k, t := range tris {
 		if err := budget.Step(); err != nil {
 			return none, false, err
 		}
-		if up.Xform.IsReflection() {
-			t[1], t[2] = t[2], t[1]
-		}
-		out.Tris[k] = [3]*topo.Vertex{held[t[0]], held[t[1]], held[t[2]]}
+		out[k] = [3]*topo.Vertex{held[t[0]], held[t[1]], held[t[2]]}
 	}
 	return out, true, nil
 }
 
 // keptLoftTriangles is, for each face of a Stitch that keeps its source Loft's triangles, those triangles over the
 // face's own vertices. A face keeps them where it has more than three corners, its source is a direct Unstitch piece of
-// a Loft and no weld moved a corner of it. newFaces[i] is the copy of srcFaces[i].
-func keptLoftTriangles(ctx context.Context, plan *Plan, srcFaces, newFaces []*topo.Face) (map[*topo.Face]SourceTriangles, error) {
-	kept := map[*topo.Face]SourceTriangles{}
+// a Loft and no weld moved a corner of it. newFaces[i] is the copy of srcFaces[i], and classOf names the class of each
+// of its vertices. A corner is followed by its class: the copy may be placed, and its walk may run the other way round.
+func keptLoftTriangles(ctx context.Context, plan *Plan, classOf map[*topo.Vertex]int,
+	srcFaces, newFaces []*topo.Face) (map[*topo.Face][][3]*topo.Vertex, error) {
+	kept := map[*topo.Face][][3]*topo.Vertex{}
 	budget := proofbound.NewWorkBudget(ctx)
 	for i, src := range srcFaces {
 		if err := budget.Step(); err != nil {
@@ -149,37 +142,54 @@ func keptLoftTriangles(ctx context.Context, plan *Plan, srcFaces, newFaces []*to
 		if !ok {
 			continue
 		}
-		// An unmoved corner is found by its position: the copy's walk may run the other way round.
-		at := map[r3.Vec]*topo.Vertex{}
+		live := map[int]*topo.Vertex{}
 		for _, loop := range newFaces[i].Loops {
 			for _, ce := range loop.CoEdges {
 				if err := budget.Step(); err != nil {
 					return nil, err
 				}
 				v := topobuild.CoEdgeStart(ce)
-				at[v.Position] = v
+				live[classOf[v]] = v
 			}
 		}
+		// The weld's own motion is read before any placement: the table holds the operands' positions.
 		unmoved := true
+		at := map[*topo.Vertex]*topo.Vertex{}
 		for _, loop := range src.Loops {
 			for _, ce := range loop.CoEdges {
 				if err := budget.Step(); err != nil {
 					return nil, err
 				}
 				v := topobuild.CoEdgeStart(ce)
-				unmoved = unmoved && plan.Table.Vertices[plan.Table.Classes[v]] == v.Position && at[v.Position] != nil
+				class := plan.Table.classOf(v)
+				at[v] = live[class]
+				unmoved = unmoved && plan.Table.Vertices[class] == v.Position && at[v] != nil
 			}
 		}
 		if !unmoved {
 			continue
 		}
-		for k, tri := range own.Tris {
+		for k, tri := range own {
 			if err := budget.Step(); err != nil {
 				return nil, err
 			}
-			own.Tris[k] = [3]*topo.Vertex{at[tri[0].Position], at[tri[1].Position], at[tri[2].Position]}
+			own[k] = [3]*topo.Vertex{at[tri[0]], at[tri[1]], at[tri[2]]}
 		}
 		kept[newFaces[i]] = own
 	}
 	return kept, nil
+}
+
+// againstWalk reports whether tris, wound one way and matched to f's boundary, run against f's walk.
+func againstWalk(tris [][3]*topo.Vertex, f *topo.Face) bool {
+	walk := f.Loops[0].CoEdges
+	a, b := topobuild.CoEdgeStart(walk[0]), topobuild.CoEdgeStart(walk[1])
+	for _, t := range tris {
+		for k := range t {
+			if t[k] == b && t[(k+1)%3] == a {
+				return true
+			}
+		}
+	}
+	return false
 }

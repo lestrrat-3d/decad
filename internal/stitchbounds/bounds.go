@@ -83,12 +83,13 @@ func LumpsProvenSeparate[F any, V comparable](components [][]F, walk func(F, fun
 	return true
 }
 
-// addOutward is a + w, one float further toward side where rounding left it short of the exact sum on that side.
+// addOutward is a + w, one float further toward side where rounding left it short of the exact sum on that side, or
+// where the rounding error cannot be measured: an intermediate of it overflows at the end of the float range.
 func addOutward(a, w, side float64) float64 {
 	s := a + w
 	part := s - a
 	lost := (a - (s - part)) + (w - part)
-	if lost*side > 0 {
+	if proofbound.IsNonFinite(lost) || lost*side > 0 {
 		return math.Nextafter(s, math.Inf(int(side)))
 	}
 	return s

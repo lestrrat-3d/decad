@@ -858,8 +858,9 @@ of a `Loft` takes the `Loft`'s own triangles, moved by the piece's placement
 (`stitchtess.UnstitchPlanar`), and states the same. A `Stitch` of planar faces
 keeps them too, for a cap piece that is a direct operand and no corner of which
 the weld moves. Both match the triangles to the face by its directed boundary
-edges and wind them by the placement's reflection and the face's turn
-(`stitchrecord.LoftTriangles`); two corners at one position match nothing. The
+edges (`stitchrecord.LoftTriangles`) and wind them along the face's live walk,
+as the clipper's triangles run; two corners at one position match nothing. A
+placed `Stitch` follows each corner by its weld class. The
 mesh's area allowance reaches from the kept triangles' area to the recorded area
 on both routes. Every other face of more than
 three corners has new triangles, chosen in the plane of its tag, which one held
