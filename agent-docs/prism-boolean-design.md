@@ -2264,7 +2264,7 @@ it:
 | `Intersect` of touching blocks answers one whole block | 112 | 0: 108 refuse, 4 are empty |
 | `Union` of touching (112) or coincident (31) blocks refuses a section it cannot record or finds invalid | 143 | 0: all 143 answer within their bound |
 | Right `Intersect` of coincident blocks | 144 | 128, and 16 refuse |
-| Right `Union` of coincident blocks with a volume bound of 8e-12 to 3e-8 mm³ | 111 | the same 111 volumes with a bound of 5.9e-4 mm³ |
+| Right `Union` of coincident blocks with a volume bound of 8e-12 to 3e-8 mm³ | 111 | the same 111 calls answer, with volumes up to 2.1e-4 mm³ off and a bound of 5.9e-4 mm³ |
 
 Two readings skip such a window by a rule of their own:
 
@@ -2330,10 +2330,12 @@ Each consumer reads the span as a boundary of both operands:
   nothing proves that no slit as wide as the gap stays between the two walls,
   nor charges what one would change. `Union`s of teeth and hubs meet this all
   the time: of 632 calls over one-tooth and whole-gear pairs, 436 hold such a
-  span on this path. No volume among them lies past its bound, but a slit adds two
-  walls, which no volume shows. The junction at the span's end is open too.
+  span on this path. Each volume was compared with a float value of the nominal
+  shape, and none misses it by more than its bound and that value's own rounding.
+  That does not prove the bounds, and a slit adds two walls, which no volume shows. The junction at the span's end is open too.
   Two parallel walls a gap `g` apart meet a flank at angle `θ` in two points
-  `g/sin θ` apart along the flank, which is more than the charged gap. A
+  `g/sin θ` apart along the flank. That equals the charged gap at a right angle
+  and is more at any other. A
   closing proof needs the root strip covered over its whole directed span, the
   movement of the two flank junctions, and the centroid. Refusing the span
   would change 418 of the 425 such calls that were run with that refusal: 170

@@ -76,8 +76,8 @@ func CrossingCharge(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin
 	// cross: sketch resolved them as one line at round-off. Where the span
 	// ends, a third line can meet them — the corner of the operand whose line
 	// ends there — and its pair with the other operand's line is charged where
-	// sketch reports both at that vertex. The charge does not contain the gap
-	// between the two joined lines.
+	// sketch reports both at that vertex and states a computed cut there. The
+	// charge does not contain the gap between the two joined lines.
 	coincident, ok, err := crossOperandEdges(budget, tags, profiles)
 	if err != nil || !ok {
 		return 0, false, err

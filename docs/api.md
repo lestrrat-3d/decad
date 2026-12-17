@@ -457,8 +457,8 @@ match you intended and charged into the result's error bounds; a larger miss is 
 
 Two prisms can share a wall whose corners agree only to a rounding, such as blocks drawn on two parallel planes turned in
 the world. `sketch` draws such a wall once. Where the ends of the wall still tell which two records it stands for, the
-pair stays on the exact path. Where they do not, the shared wall is unnamed and the pair takes the faceted path. There
-`Union` can return both blocks with the wider bound of that path, or refuse. `Intersect` of blocks that only touch at an
+pair can stay on the exact path if its other checks pass. Where they do not, the shared wall is unnamed and the pair
+takes the faceted path. There `Union` can return both blocks with the wider bound of that path, or refuse. `Intersect` of blocks that only touch at an
 unnamed wall is empty or refused with a `BooleanError` of code `BooleanUnsupportedContact`, and `Document.Verify` may
 leave the pair undecided. The same refusal can meet two blocks that coincide but for that rounding. Two full revolutions
 about one axis, such as a ball and a dome whose radii differ in the last digit, take the faceted path too and can be
