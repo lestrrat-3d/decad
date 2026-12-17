@@ -97,19 +97,30 @@ func RequireClosedMesh(triangles [][3]int) error {
 		}
 	}
 
-	directed := make(map[uint64]uint8, 3*len(triangles))
+	// Each unordered edge stores two saturated two-bit directed counts.
+	edges := make(map[uint64]uint8, 3*len(triangles)/2)
 	for _, tri := range triangles {
 		for k := range 3 {
-			edge := uint64(tri[k])<<32 | uint64(tri[(k+1)%3])
-			if directed[edge] == 0 {
-				directed[edge] = 1
-			} else {
-				directed[edge] = 2
+			a, b := tri[k], tri[(k+1)%3]
+			shift := uint(0)
+			if a > b {
+				a, b = b, a
+				shift = 2
+			}
+			edge := uint64(a)<<32 | uint64(b)
+			count := edges[edge]
+			if count>>shift&3 < 2 {
+				edges[edge] = count + (1 << shift)
 			}
 		}
 	}
-	for e, count := range directed {
-		if count != 1 || directed[e<<32|e>>32] != 1 {
+	for e, count := range edges {
+		valid := count == 5
+		if e>>32 == e&0xffffffff {
+			// A self-edge is its own reverse in the original directed check.
+			valid = count == 1
+		}
+		if !valid {
 			return degenerate(`the chorded boundary could not be triangulated into a watertight mesh`)
 		}
 	}
