@@ -5,6 +5,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/surfaceplace"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
@@ -21,7 +22,7 @@ func LoftTriangles(ctx context.Context, piece *topo.Face) ([][3]*topo.Vertex, bo
 		return none, false, nil
 	}
 	up, ok := piece.Body.Payload.(UnstitchPayload)
-	if !ok || up.Face.Body == nil || len(piece.Loops) != len(up.Face.Loops) {
+	if !ok || up.Face.Body == nil || len(up.Against) != 0 || len(piece.Loops) != len(up.Face.Loops) {
 		return none, false, nil
 	}
 	lp, ok := up.Face.Body.Payload.(loftrecord.Payload)
@@ -29,7 +30,9 @@ func LoftTriangles(ctx context.Context, piece *topo.Face) ([][3]*topo.Vertex, bo
 		return none, false, nil
 	}
 	budget := proofbound.NewWorkBudget(ctx)
-	// The piece copies the source face coedge by coedge, so a corner's slot names a vertex of each.
+	// The piece copies the source face coedge by coedge, so a corner's slot names a vertex of each. A placement that
+	// reflects runs each loop back.
+	mirrored := up.Xform.IsReflection()
 	var held []*topo.Vertex
 	corner := map[r3.Vec]int{}
 	boundary := map[[2]int]struct{}{}
@@ -48,7 +51,12 @@ func LoftTriangles(ctx context.Context, piece *topo.Face) ([][3]*topo.Vertex, bo
 			}
 			corner[p] = len(held)
 			boundary[[2]int{first + j, first + (j+1)%n}] = struct{}{}
-			held = append(held, topobuild.CoEdgeStart(piece.Loops[l].CoEdges[j]))
+			at, forward := surfaceplace.MirrorUse(j, n, ce.Forward, ce.Edge.Curve, mirrored)
+			use := piece.Loops[l].CoEdges[at]
+			if use.Forward != forward {
+				return none, false, nil
+			}
+			held = append(held, topobuild.CoEdgeStart(topo.CoEdge{Edge: use.Edge, Forward: ce.Forward}))
 		}
 	}
 	slot := map[int]int{}

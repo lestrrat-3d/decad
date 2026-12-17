@@ -327,9 +327,8 @@ func CarrierOrFallbackGateDiameter(ctx context.Context, budget *proofbound.WorkB
 }
 
 // exactCornerSource reports whether every corner of the face a piece was split from is exact and no Stitch built that
-// face. A placed copy states a source corner's bound plus its own rounding, without the stretch of the placement, so
-// only an exact source corner has a proven bound on its copy; a Stitch's corner table can carry an earlier placement's
-// missing stretch at any stated size (agent-docs/surface-design.md §6.2). The error is the context's.
+// face. Each vertex bound of a copy is then that copy's own rounding. No diameter is claimed for a copy of a rounded
+// corner, or of one from a Stitch's corner table (agent-docs/surface-design.md §6.2). The error is the context's.
 func exactCornerSource(ctx context.Context, payload stitchrecord.UnstitchPayload) (bool, error) {
 	for face := payload.Face; face.Body != nil; {
 		if err := ctx.Err(); err != nil {

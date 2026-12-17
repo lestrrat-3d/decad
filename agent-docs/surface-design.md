@@ -905,6 +905,8 @@ keeps them too, for a cap piece that is a direct operand and no corner of which
 the weld moves. Both match the triangles to the face by its directed boundary
 edges (`stitchrecord.LoftTriangles`) and wind them along the face's live walk,
 as the clipper's triangles run; two corners at one position match nothing. A
+mirrored piece runs its loops back (§6.7), so its corners are followed by the same
+rule and its triangles wind with its outward normal. A
 placed `Stitch` follows each corner by its weld class. The
 mesh's area allowance reaches from the kept triangles' area to the recorded area
 on both routes. Every other face of more than
@@ -950,12 +952,10 @@ through those bounds.
 **An unstitched piece's reference diameter comes from its own vertices** where
 every corner of the face it was split from is exact and no `Stitch` built that
 face: the widest distance between two held vertices less twice the largest
-vertex bound, a lower bound on the piece's diameter. A placed copy states a
-source corner's bound plus its own rounding without the stretch of the
-placement, so a rounded source corner gives no proven bound on the copy, and a
-`Stitch`'s corner table can carry an earlier placement's missing stretch. Such a
-piece, and one with fewer than two distinct vertices, has no diameter: a charged
-reading of it is `DiagToleranceReferenceUnavailable`.
+vertex bound, a lower bound on the piece's diameter. Each of those bounds is then
+the copy's own rounding. No diameter is claimed for a piece of a face with a rounded
+corner or of a face that `Stitch` built, nor for one with fewer than two distinct
+vertices: a charged reading of it is `DiagToleranceReferenceUnavailable`.
 
 **A weld key claimed by three or more free edges joins none of them.** Table
 J's admission is pairwise, but a caller can hand `Stitch` more than two

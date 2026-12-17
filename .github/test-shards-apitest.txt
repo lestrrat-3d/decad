@@ -3589,3 +3589,4 @@
 15	0.00	TestStitchKeepsTheSideOfItsFirstFace
 15	0.00	TestPatchEdgesOnAFullTurnOfAnOpenRun
 15	0.00	TestPatchEdgesOnATiltedRimWithABitePointsOutward
+15	0.00	TestMirroredLoftCapKeepsTheLoftsTriangles
