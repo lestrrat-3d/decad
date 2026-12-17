@@ -1543,13 +1543,15 @@ CollapseMesh thins the closed mesh m by edge collapse until it has at most trian
 result as a new [MeshBody](<#MeshBody>) with a report (agent-docs/mesh-import-design.md §13). m is not changed.
 
 The shortest edge is merged first, at its midpoint, then the next shortest, and so on. An edge is merged only when
-the surface stays a closed manifold (its two ends share just the two vertices opposite it), no triangle around it
-turns more than about 78 degrees, and at least four triangles remain, so the result is closed and wound as m is.
-Each merge removes two triangles, so the result has triangles or one fewer, or more when no remaining edge can be
-merged. The report's MergedVertices counts the merges, DroppedTriangles is twice that and MaxVertexMove is the
-greatest distance from a vertex of m to the vertex it ended at. SurfaceBound stays the zero Value: a collapse
-moves the surface by a distance the evaluator does not prove, and the result can pass through itself where a
-coarse mesh pinches a thin feature.
+the surface stays a closed manifold (its two ends share just the two vertices opposite it, and the edge is not one of
+a tetrahedron), no triangle around it turns more than about 78 degrees, and at least four triangles remain, so the
+result is closed and wound as m is. Each merge removes two triangles, so the result has triangles or one fewer, or
+more when no remaining edge can be merged: a part that has come down to a tetrahedron stays, so a mesh of several
+parts stops at four or more triangles for each closed part that has no two triangles back to back, with no error. The
+report's MergedVertices counts the merges, DroppedTriangles is twice that and MaxVertexMove is the greatest distance
+from a vertex of m to the vertex it ended at. SurfaceBound stays the zero Value: a collapse moves the surface by a
+distance the evaluator does not prove, and the result can pass through itself where a coarse mesh pinches a thin
+feature.
 
 ctx and m MUST NOT be nil, each otherwise ErrDegenerate, and triangles is at least 4 or ErrDegenerate. A mesh that
 is not closed, consistently wound and manifold is ErrUnsupported. A canceled context returns its error.
@@ -1760,8 +1762,13 @@ through Through. Start, Through, and End must be distinct and non-collinear.
     Gap          units.Value
     // Height, when set, lets bodies that do not fit the bed&#39;s surface stack in
     // layers above one another: each layer rests Gap above the tallest body of
-    // the one below, and all of them stay within Height of the surface
-    // (agent-docs/arrange-design.md §7). The zero Value is a single layer.
+    // the one below, higher by the largest Bound of its own bodies, and all of
+    // them stay within Height of the surface. The heights and bounds are those of
+    // the bodies as packed, and are the inputs to the planner&#39;s separation and
+    // height calculations, whose own sums round to nearest: what a turn or angle
+    // applied afterwards and the rounding of the move add is not charged either
+    // (agent-docs/arrange-design.md §7).
+    // The zero Value is a single layer.
     Height units.Value
 }</pre>
 
@@ -1785,15 +1792,13 @@ ArrangeCommand lays bodies side by side on a bed. Build it with [Arrange](<#Arra
 
 <pre>func Arrange(bodies []*<a href="#Body">Body</a>, bed <a href="#ArrangeBed">ArrangeBed</a>) *<a href="#ArrangeCommand">ArrangeCommand</a></pre>
 
-Arrange returns the command that lays bodies side by side on bed. Do moves
-bodies by translation so they lie side by side on bed, and returns the moved
-bodies in the order given, retiring the inputs (agent-docs/arrange-design.md). Each body's bounding box, grown on every side
-by the box's own error bound, rests on the bed's surface (its minimum Z is
-Origin.Z) and keeps Gap from the others and from the bed's edge. Bodies are
-placed deepest first in shelves along X. Arrange turns nothing unless
-[ArrangeCommand.Turns](<#ArrangeCommand.Turns>) or [ArrangeCommand.Angle](<#ArrangeCommand.Angle>) is called, so a body keeps
-its orientation. Arrange copies bodies when it is called, so a later write to
-the caller's slice changes nothing.
+Arrange returns the command that lays bodies side by side on bed. Do moves bodies by translation so they lie side by
+side on bed, and returns the moved bodies in the order given, retiring the inputs (agent-docs/arrange-design.md).
+Each body's bounding box rests on the bed's surface (its minimum Z is Origin.Z), so a body whose box carries an error
+bound can reach that far below the bed. Along X and Y the box, grown on every side by that bound, keeps Gap from the
+others and from the bed's edge. Bodies are placed deepest first in shelves along X. Arrange turns nothing unless
+[ArrangeCommand.Turns](<#ArrangeCommand.Turns>) or [ArrangeCommand.Angle](<#ArrangeCommand.Angle>) is called, so a body keeps its orientation. Arrange copies bodies
+when it is called, so a later write to the caller's slice changes nothing.
 
 bodies MUST be live, distinct and belong to one document, and must not be
 empty or hold a nil first body. A violation is ErrDegenerate, ErrForeignBody
@@ -4426,6 +4431,17 @@ read that walk:
   the sweep is less than a half turn: there the two caps ARE the adjacent
   faces, and the sweep is the angle between them.
 
+[Stitch](<#Stitch>) reads two kinds of edge anew: an edge it welded, and an edge
+between two faces of a sheet it turned over. Where the faces decide the
+material angle, such an edge is convex when that angle, on the side the body
+keeps, is under a half turn. Where they do not, as at a smooth joint, a
+welded edge can keep the rim flag of its first sheet, and a straight edge of
+a turned sheet is convex only if it was concave before and its faces are
+proven to meet at an angle. On a body whose every face is a [Plane](<#Plane>) with
+straight edges and a normal bound of zero, the two held normals decide a
+welded edge that its two faces walk in opposite directions. They do so
+without that proof, and two equal ones make the edge concave.
+
 So a HOLE's rim edges are CONCAVE, and so are the rim edges of a concave
 round bitten out of the outer boundary — even though the material across
 such a rim is a plain quarter-turn wedge a chamfer could take. Convexity
@@ -4459,7 +4475,8 @@ where either carrier meeting at the corner is circular, the ruling's tagged
 chord understates the curved locus the exact offset family denotes
 (agent-docs/modify-design.md Part R §8.3), and a corner whose locus enclosure this
 evaluator cannot build refuses the same way rather than publish an
-understated Bound.
+understated Bound. A rim of a Loft that was built from straight chords is
+that chord, and reads its length.
 
 <a name="Edge.Start"></a>
 #### func (\*Edge) Start
@@ -4531,7 +4548,8 @@ Circular matches edges whose curve is a full circle or a circular arc.
 <pre>func Concave() <a href="#EdgePredicate">EdgePredicate</a></pre>
 
 Concave matches edges [Edge](<#Edge>).IsConvex reports concave — the walked-boundary
-convention, not the 3D material angle across the edge. This is the predicate
+convention, not the 3D material angle across the edge, but for the edges a
+Stitch read anew. This is the predicate
 that picks a hole's rim edges, and the rim of a concave round bitten out of
 the outer boundary.
 
@@ -4541,8 +4559,8 @@ the outer boundary.
 <pre>func Convex() <a href="#EdgePredicate">EdgePredicate</a></pre>
 
 Convex matches edges [Edge](<#Edge>).IsConvex reports convex — the walked-boundary
-convention, not the 3D material angle across the edge. Read [Edge](<#Edge>).IsConvex
-before selecting on it: a hole's rim edges are CONCAVE, so this predicate
+convention, not the 3D material angle across the edge, but for the edges a
+Stitch read anew. Read [Edge](<#Edge>).IsConvex before selecting on it: a hole's rim edges are CONCAVE, so this predicate
 never picks them.
 
 <a name="CreatedBy"></a>
@@ -5020,7 +5038,9 @@ Face is a topological face: a tagged surface bounded by loops.
 
 Area returns the face's area: Exact only when the result is proved exactly
 representable. Analytic float evaluation and boolean-built [Faceted](<#Faceted>) faces
-return Approximate with their proven bounds.
+return Approximate with their proven bounds. A wall face of a Loft that was
+built from straight chords reads that straight piece; a Loft's cap bound
+covers the curve its profile records.
 
 <a name="Face.Centroid"></a>
 #### func (\*Face) Centroid
@@ -5071,7 +5091,10 @@ Loops returns the face's boundary loops, the outer loop first.
 
 <pre>func (f *<a href="#Face">Face</a>) NormalAt(p r3.Vec) (<a href="#VecMeasurement">VecMeasurement</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
-NormalAt returns the face's outward normal at p. Its bound combines the
+NormalAt returns the face's outward normal at p. A planar wall or cap of a
+straight prism's own build has its bound proven against the direction the
+prism's record gives it. Where that record's direction has no provable
+length, and for every other face unless said below, the bound combines the
 arithmetic proof for the normal of the face's tagged surface
 (normal\_bound.go) and any proven departure of the surface actually carried
 from that tag (normalBound). A revolve wall's or cap's bound is instead
@@ -10106,9 +10129,21 @@ all-planar, non-crossing boundary is a [BodySolid](<#BodySolid>); a fully welded
 boundary holding a curved face is [ErrUnsupported](<#ErrUnsupported>) (R8); a welded set
 with no consistent orientation is [ErrDegenerate](<#ErrDegenerate>) (R7); and a proven
 self-contact or an exhausted audit budget surfaces the crossing audit's
-own [ErrDegenerate](<#ErrDegenerate>)/[ErrUnsupported](<#ErrUnsupported>) (R9/R10) unchanged. A failed call
-leaves the document and every operand unchanged. The bodies are copied at
+own [ErrDegenerate](<#ErrDegenerate>)/[ErrUnsupported](<#ErrUnsupported>) (R9/R10) unchanged. That audit reads
+the triangles the result keeps. A boundary whose triangles enclose a
+negative volume whichever side is taken as the outer one is
+[ErrUnsupported](<#ErrUnsupported>) (R47), and so is one whose triangles do not walk every edge
+both ways, where a joined corner turned a thin face round (R48). A failed
+call leaves the document and every operand unchanged. The bodies are copied at
 the call, and a nil ctx given to Do is [ErrDegenerate](<#ErrDegenerate>).
+
+A wall or cap of a curved [Loft](<#Loft>) and a wall of a twisted [Sweep](<#Sweep>) stand for a surface their flat polygon does not
+state. A cap [Chamfer](<#Chamfer>) of a curved Loft denotes the offset of the held polygon and states the Loft's bow as an
+allowance; Stitch does not drop that allowance, so it holds the chamfer's walls and bands to the same rule, while its
+flat caps are free of it. A Stitch holding every face of one Loft, each an unmoved [Unstitch](<#Unstitch>) piece or a [Copy](<#Copy>) of
+one, returns that Loft built again, with its own readings, when no corner is merged, the weld gives the Loft's own
+edges and corners, and the Loft builds again with faces that agree. Any other set holding such a face that would
+close is [ErrUnsupported](<#ErrUnsupported>) (agent-docs/surface-design.md §6.6).
 
 <a name="StitchCommand.Do"></a>
 #### func (\*StitchCommand) Do
@@ -11188,6 +11223,15 @@ surface, loops and readings, and every edge of every result is free: a
 fresh [Face](<#Face>), [Edge](<#Edge>) and [Vertex](<#Vertex>) set is minted for each result rather than
 reusing b's own topology, so the retired b stays
 readable and unmodified for any caller still holding it.
+
+Where b is a solid built as a straight prism, a stacked prism or a cap blend,
+with flat faces and straight edges, each sheet comes out with its outer loop
+counter-clockwise seen from outside b and its holes clockwise, whichever way
+b's loop ran. The proof answers for the whole body or for none of it. A cap
+blend of a Loft is one of these only where the Loft states no departure from
+its held faces: its sides are straight and both sections are drawn on the X
+and Y directions about an origin on the Z axis. Every other body's faces keep
+their direction.
 
 It admits an analytic body, solid or sheet — the asymmetry with [Stitch](<#Stitch>),
 which takes sheets only (Table R row R17), is deliberate: Unstitch is how
