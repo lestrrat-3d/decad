@@ -39,7 +39,7 @@ func UnstitchPlanar(ctx context.Context, body *topo.Body, verify bool, areaProof
 	mesh.CoordBound = coord
 	// A chorded Loft face takes its source Loft's triangles, for which its allowance is proven
 	// (agent-docs/surface-design.md §6.2).
-	var kept map[*topo.Face][][3]*topo.Vertex
+	var kept map[*topo.Face]stitchrecord.SourceTriangles
 	if faces[0].ChordAllow > 0 && topo.MoreThanATriangle(faces[0]) {
 		own, ok, err := stitchrecord.LoftTriangles(ctx, faces[0])
 		if err != nil {
@@ -48,7 +48,7 @@ func UnstitchPlanar(ctx context.Context, body *topo.Body, verify bool, areaProof
 		if !ok {
 			return nil, fmt.Errorf("%w: an unstitched face has lost its source triangles", decaderr.ErrUnsupported)
 		}
-		kept = map[*topo.Face][][3]*topo.Vertex{faces[0]: own}
+		kept = map[*topo.Face]stitchrecord.SourceTriangles{faces[0]: own}
 	}
 	mesh.Triangles, mesh.Source, err = stitchrecord.TriangulateFaces(ctx, faces, indices, kept)
 	if err != nil {
