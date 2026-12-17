@@ -2257,7 +2257,16 @@ state different vertices for one Point state nothing. The lookup only finds a
 candidate. It becomes the partner where both records prove the window
 (`recordedLineSpan`): one exact line, each end on both segments, read at the
 recorded corner where the end is one, two recorded corners at one end equal, and
-both lines running through the ends as their parameters say. Two coaxial
+both lines running through the ends as their parameters say. `sketch` joins cuts
+within 1e-7 of the scene's extent, so the published edge could start at another
+cut beside that corner. Where the corner stands in for the vertex, every entity
+of the scene must therefore be farther from it than 1e-6 of the scene's largest
+coordinate, or be a straight line through it whose own ends are the corner or
+that far from it (`cutAtCorner`). An arc near the corner, or a free-form entity
+anywhere, leaves the window without a partner. Only a span proven this way is
+read at its corners when a caller asks for an exact carrier. The second lookup
+spends its own steps, one per entity and one more per entity at each such
+corner; a window the first lookup settles spends none of them. Two coaxial
 meridians on one axis need this where the crossing with the second one's wall
 rounds. Arcs and circles have no second lookup. Two candidates make the scene
 unresolved, and so does none. An operand's boundary is closed loops, every
@@ -3245,7 +3254,7 @@ alone cannot join a positive gap, so the reading only refuses:
 
 - A span of two lines lies on precisely one line, with both ends inside both
   finite segments. The ends are Sketch's reported vertices, or the recorded
-  corners where a vertex is a computed point beside one (A3).
+  corners where A3 proved a computed vertex to stand for one.
 - A span of two arcs or circles (a dome on a ball of its radius, a ball on an
   equal ball, a half-torus on its torus) lies on one circle: both entities
   record the same centre, and every recorded value that defines either (a
