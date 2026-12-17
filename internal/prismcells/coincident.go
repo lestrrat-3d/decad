@@ -49,8 +49,8 @@ import (
 // looked up once more at those vertices. This finds a candidate and proves
 // nothing: two corners that differ can share a vertex. The candidate becomes a
 // partner only where both records prove the window (recordedLineSpan): one
-// exact line, each end on both segments, and one order. Where a recorded corner
-// stands in for the vertex, no other cut may lie so near that Sketch could have
+// exact line, each end on both segments, and one order. Each end must be a
+// recorded corner, and no other cut may lie so near that Sketch could have
 // joined it there (cutAtCorner): the edge it publishes could then start beside
 // the corner. The vertices stay the span's ends for matching, the recorded
 // corners are read for the geometry. Two candidates leave the reading

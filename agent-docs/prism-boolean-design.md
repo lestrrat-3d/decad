@@ -2259,14 +2259,17 @@ candidate. It becomes the partner where both records prove the window
 recorded corner where the end is one, two recorded corners at one end equal, and
 both lines running through the ends as their parameters say. `sketch` joins cuts
 within 1e-7 of the scene's extent, so the published edge could start at another
-cut beside that corner. Where the corner stands in for the vertex, every entity
-of the scene must therefore be farther from it than 1e-6 of the scene's largest
-coordinate, or be a straight line through it whose own ends are the corner or
-that far from it (`cutAtCorner`). An arc near the corner, or a free-form entity
-anywhere, leaves the window without a partner. Only a span proven this way is
+cut beside that corner, and that cut can round to the corner's own floats. Each
+end of the window must therefore be a recorded corner of one of the two lines,
+and every entity of the scene must be farther from it than 1e-6 of the scene's
+largest coordinate, or be a straight line through it whose own ends are the
+corner or that far from it (`cutAtCorner`). A circle or an arc must leave another
+thousandth of its radius on both sides, because `sketch` can cut two curves at
+their chords. One near the corner, or a free-form entity anywhere, leaves the
+window without a partner. Only a span proven this way is
 read at its corners when a caller asks for an exact carrier. The second lookup
-spends its own steps, one per entity and one more per entity at each such
-corner; a window the first lookup settles spends none of them. Two coaxial
+spends its own steps, one per entity and one more per entity at each corner it
+reads; a window the first lookup settles spends none of them. Two coaxial
 meridians on one axis need this where the crossing with the second one's wall
 rounds. Arcs and circles have no second lookup. Two candidates make the scene
 unresolved, and so does none. An operand's boundary is closed loops, every

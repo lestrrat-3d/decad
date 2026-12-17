@@ -9,10 +9,11 @@ import (
 )
 
 // cornersProven reports whether the scene proves a straight span that was found
-// at stated vertices (lineCorners). Both records must hold it (recordedLineSpan),
-// and at each end where a recorded corner stands in for the reported vertex,
-// the cut Sketch made there must be that corner (cutAtCorner). It only takes a
-// found partner back.
+// at stated vertices (lineCorners). Both records must hold it (recordedLineSpan).
+// Each end must be a recorded corner of one of the two lines, and the cut Sketch
+// made there must be that corner (cutAtCorner). That holds for a vertex equal to
+// the corner too, because another cut can round to the same floats. It only
+// takes a found partner back.
 func cornersProven(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, span CoincidentSpan) (bool, error) {
 	named, okNamed := span.Named.(*sketch.Line)
 	losing, okLosing := span.Losing.(*sketch.Line)
@@ -20,16 +21,19 @@ func cornersProven(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin,
 		return false, nil
 	}
 	a, b, _ := recordedEnds(named, losing, span)
-	for _, end := range [2]struct{ corner, vertex [2]float64 }{{a, span.A}, {b, span.B}} {
-		if end.corner == end.vertex {
-			continue
+	for i, corner := range [2][2]float64{a, b} {
+		if !naturalEnd(span.NamedT[i]) && !naturalEnd(span.LosingT[i]) {
+			return false, nil
 		}
-		if ok, err := cutAtCorner(budget, tags, end.corner); err != nil || !ok {
+		if ok, err := cutAtCorner(budget, tags, corner); err != nil || !ok {
 			return false, err
 		}
 	}
 	return true, nil
 }
+
+// naturalEnd reports whether a line's parameter t is one of its own ends.
+func naturalEnd(t float64) bool { return t == 0 || t == 1 }
 
 // cutAtCorner reports whether every cut that Sketch can have joined with the
 // recorded corner p lies at p. A vertex is one point for all cuts within
@@ -125,7 +129,13 @@ func clearOfCorner(ent sketch.Entity, p []*big.Rat, reach *big.Rat) bool {
 }
 
 // circleClearOf reports whether the whole circle that carries an arc or a circle
-// is farther than reach from p. An arc's radius is read at both of its ends.
+// is farther than reach from p, and so is every chord Sketch can put in its
+// place. Where Sketch cannot certify a crossing of two curves, it cuts them at
+// the crossings of their chords. It draws at least 256 chords to a turn
+// (geom/arrange.go, sampleParams), and the middle of such a chord lies 7.6e-5 of
+// the radius inside the circle. A thousandth of the radius is left on both
+// sides, which covers 71 chords to a turn or more. An arc's radius is read at
+// both of its ends.
 func circleClearOf(ent sketch.Entity, p []*big.Rat, reach *big.Rat) bool {
 	cx, cy, radii, ok := circleCarrier(ent)
 	if !ok {
@@ -138,7 +148,9 @@ func circleClearOf(ent sketch.Entity, p []*big.Rat, reach *big.Rat) bool {
 		if !okLo || !okHi {
 			return false
 		}
+		chord := new(big.Rat).Mul(hi[0], big.NewRat(1, 1000))
 		outer, inner := hi[0].Add(hi[0], reach), lo[0].Sub(lo[0], reach)
+		outer, inner = outer.Add(outer, chord), inner.Sub(inner, chord)
 		outside := gap.Cmp(outer.Mul(outer, outer)) > 0
 		inside := inner.Sign() > 0 && gap.Cmp(inner.Mul(inner, inner)) < 0
 		if !outside && !inside {
