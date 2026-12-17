@@ -2281,8 +2281,7 @@ Two readings skip such a window by a rule of their own:
   between them, and no published edge shows it. The classification of that
   scene reads both records' sides from the span.
 
-A
-circle withdrawn whole takes the one circle of the other operand with the same
+A circle withdrawn whole takes the one circle of the other operand with the same
 recorded centre and radius bit for bit; none, or two of them, leave the scene
 unresolved. Nothing is decided from geometry.
 
@@ -2331,10 +2330,12 @@ Each consumer reads the span as a boundary of both operands:
   nor charges what one would change. `Union`s of teeth and hubs meet this all
   the time: of 632 calls over one-tooth and whole-gear pairs, 436 hold such a
   span on this path. Each volume was compared with a float value of the nominal
-  shape, and none misses it by more than its bound and that value's own rounding.
-  That does not prove the bounds, and a slit adds two walls, which no volume shows. The junction at the span's end is open too.
+  shape, and none misses it by more than its bound and a comparison slack of
+  1e-9 mm³ plus 1e-9 of that bound. That does not prove the bounds, and a slit
+  adds two walls, which no volume shows. The junction at the span's end is open
+  too.
   Two parallel walls a gap `g` apart meet a flank at angle `θ` in two points
-  `g/sin θ` apart along the flank. That equals the charged gap at a right angle
+  `g/sin θ` apart along the flank. That equals the carrier gap at a right angle
   and is more at any other. A
   closing proof needs the root strip covered over its whole directed span, the
   movement of the two flank junctions, and the centroid. Refusing the span
