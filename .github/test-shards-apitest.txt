@@ -3549,11 +3549,10 @@
 15	0.00	TestLoftPieceGapToASolidCoversTheCurve
 15	0.00	TestLoftPieceOfAChamferRefusesItsFaces
 15	0.00	TestLoftPieceHoleDistanceReachesTheCircle
-15	0.00	TestLoftPieceDistanceAfterAToleranceWeld
+15	0.00	TestLoftPieceToleranceWeldLeavesRoundedCorners
 15	0.00	TestLoftPieceOfAChamferIsUndecidedApart
 15	0.00	TestLoftPieceOfAChamferBoxIsNotStatedAsBounded
-15	0.00	TestLoftPieceGapWhereBoxesMeet
-15	0.00	TestLoftPieceSheetInsideASolidHasAGap
+15	0.00	TestLoftPieceStitchedPiecesStayUndecided
 15	0.00	TestLoftPieceHeldCrossingStaysUndecided
 15	0.00	TestLoftPieceStitchedCapKeepsItsTriangles
 15	0.00	TestLoftPieceStitchedCapRefusals
