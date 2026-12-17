@@ -118,6 +118,30 @@ func (sp Payload) ProvesSimple(context.Context) bool {
 	return len(sp.Spans) == 0 && !sp.Arc && sp.Prism.SurfaceResult && sp.Prism.SectionDelta == 0
 }
 
+// SheetRunsAgainst implements topo.SheetWalker through the reductions: a one-span sweep
+// is its prism or its revolve, and a composite's walls are its spans' own, which
+// compositesweep.Assemble joins without turning a face. A span that is a full turn
+// answers false for the whole body, as revolveplan.Payload does.
+func (sp Payload) SheetRunsAgainst() bool {
+	switch {
+	case !sp.SurfaceResult:
+		return false
+	case len(sp.Spans) != 0:
+		if !sp.Transform().IsReflection() {
+			return false
+		}
+		for i := range sp.Spans {
+			if sp.Spans[i].Axial || sp.Spans[i].Arc && sp.Spans[i].Revolve.Full {
+				return false
+			}
+		}
+		return true
+	case sp.Arc:
+		return sp.Revolve.SheetRunsAgainst()
+	}
+	return sp.Prism.SheetRunsAgainst()
+}
+
 // SurveyClass names the payload class a staged survey diagnostic reports
 // (agent-docs/evaluator-design.md §8): the root type this payload replaced.
 func (Payload) SurveyClass() string { return "sweepPayload" }
@@ -186,6 +210,18 @@ func (sp ChainPayload) ProvesSimple(context.Context) bool {
 		return false
 	}
 	return sp.Chain.SectionDelta == 0
+}
+
+// SheetRunsAgainst implements topo.SheetWalker through the one-span reductions. A
+// composite has no placement, so it is never mirrored.
+func (sp ChainPayload) SheetRunsAgainst() bool {
+	switch {
+	case len(sp.Spans) != 0:
+		return false
+	case sp.Arc:
+		return sp.Revolve.SheetRunsAgainst()
+	}
+	return sp.Chain.SheetRunsAgainst()
 }
 
 // SurveyClass names the payload class a staged survey diagnostic reports

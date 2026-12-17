@@ -24,6 +24,10 @@ func init() {
 // init installs the reader parts' joint inference calls to read a charged
 // wall as an unread face (agent-docs/modify-design.md Part E §6.1).
 func init() {
+	facedeparture.ChordedReader = func(face any) bool {
+		f, ok := face.(*Face)
+		return !ok || f == nil || f.n.ChordAllow != 0
+	}
 	facedeparture.ChargedReader = func(face any) bool {
 		f, ok := face.(*Face)
 		if !ok || f == nil {

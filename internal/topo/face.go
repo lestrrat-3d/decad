@@ -157,6 +157,10 @@ type Face struct {
 	// from the surface it holds, as a flat triangle of a curved Loft wall does,
 	// whatever departure is stored. A copy of the face keeps it.
 	DenotationMayDiffer bool
+	// ChordAllow is how far the true face may lie from the held one, in millimetres, for a face that chords a curve
+	// of its Loft: every point of either is within it of the other. Its vertices' own bounds come on top. Zero for a
+	// face that states no such allowance, ChordAllowUnproven for one that chords a curve with no proof. It fills the padding the four bools above leave.
+	ChordAllow float32
 	// NormalBound is the proven DIMENSIONLESS bound on NormalAt's own answer:
 	// how far the surface this face really carries can tilt away from the
 	// tagged variant the normal is computed from. It is zero for every face

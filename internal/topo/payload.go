@@ -56,3 +56,39 @@ func ProvesSimple(ctx context.Context, p Payload) bool {
 	sp, ok := p.(SimpleProver)
 	return ok && sp.ProvesSimple(ctx)
 }
+
+// SheetWalker is implemented by a payload whose builder fixes which way the loops of
+// its sheet run: every face is walked along its recorded curve as in the unplaced
+// body, and states the mirrored outward normal under a reflection. The mirror turns
+// a walk's sense over and the builder does not turn it back, so every loop of a
+// reflected sheet runs against its face's normal.
+type SheetWalker interface {
+	// SheetRunsAgainst reports whether the record's placement reflects such a sheet. It
+	// reads no geometry, and false makes no claim.
+	SheetRunsAgainst() bool
+}
+
+// RunsAgainst reports whether b is a mirrored sheet whose loops all run against their
+// faces' normals. An operation that copies its faces runs them back
+// (agent-docs/surface-design.md §6.7).
+func RunsAgainst(b *Body) bool {
+	if b == nil || b.Solid {
+		return false
+	}
+	w, ok := b.ReadPayload().(SheetWalker)
+	return ok && w.SheetRunsAgainst()
+}
+
+// SheetWalks holds RunsAgainst of the bodies one operation has asked for, so that a
+// question per face or per edge reads each body's record once.
+type SheetWalks map[*Body]bool
+
+// Against is RunsAgainst of b.
+func (w SheetWalks) Against(b *Body) bool {
+	against, known := w[b]
+	if !known {
+		against = RunsAgainst(b)
+		w[b] = against
+	}
+	return against
+}

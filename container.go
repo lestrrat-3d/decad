@@ -301,6 +301,8 @@ func (d *Document) sketchContainerLocked(s *sketch.Sketch) *Container {
 
 // placeLocked records that b lives in c. The caller holds LiveMu for writing.
 func (d *Document) placeLocked(b *topo.Body, c *Container) {
+	// Every published body passes here.
+	topo.UnboundUnprovenBox(b)
 	if c == d.rootLocked() {
 		delete(d.groups.ofBody, b)
 		return

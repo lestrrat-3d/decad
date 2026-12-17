@@ -3,9 +3,13 @@ package prismcells
 import (
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/boundarywalk"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/r3"
 )
 
 // Reexpression maps operand B's recorded section into operand A's frame.
@@ -36,6 +40,74 @@ func NewReexpression(a, b prismplacement.Operand) (*Reexpression, error) {
 		Identity:  relative.Identity,
 		Reflected: relative.Reflection,
 	}, nil
+}
+
+// NewChargedReexpression is NewReexpression that also charges how far the
+// composed map puts b's points from their exact positions, for a pair
+// ExactInPlane admits whose whole B record is lines and whole circles
+// (agent-docs/prism-boolean-design.md §7). The charge is the largest such
+// distance over b's mapped points, carried as the map's TransError. Every other
+// pair is returned as NewReexpression maps it: one with an arc, whose sweep its
+// mapped points do not bound, one with a line whose mapped ends coincide or a
+// point or charge that is not finite, and one whose map is already exact. The
+// solve and each segment take one budget step.
+func NewChargedReexpression(budget *proofbound.WorkBudget, a, b prismrecord.Payload) (*Reexpression, error) {
+	re, err := NewReexpression(a.PlacementOperand(), b.PlacementOperand())
+	if err != nil || re.Identity {
+		return re, err
+	}
+	if err := budget.Step(); err != nil {
+		return nil, err
+	}
+	exact, ok := prismplacement.ExactInPlane(a.PlacementOperand(), b.PlacementOperand())
+	if !ok {
+		return re, nil
+	}
+	off, err := positionCharge(budget, re.relative, exact, b.Profile)
+	if err != nil {
+		return nil, err
+	}
+	re.relative.TransError = off
+	return re, nil
+}
+
+// positionCharge is the largest distance of profile's mapped points from their
+// exact positions, or zero where the record is outside the charged class.
+func positionCharge(budget *proofbound.WorkBudget, relative prismplacement.Relative,
+	exact *prismplacement.InPlaneShift, profile momentinput.Profile) (float64, error) {
+	off, rounding := 0.0, 0.0
+	// image maps one point and adds its distance to off.
+	image := func(u, v float64) sectionrecord.Point2 {
+		p := sectionrecord.Point2{U: u, V: v}
+		held := prismplacement.Point(relative, &rounding, p)
+		off = math.Max(off, exact.Residual(p, held))
+		return held
+	}
+	for _, loop := range append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...) {
+		for _, segment := range loop.Segments {
+			if err := budget.Step(); err != nil {
+				return 0, err
+			}
+			w, err := boundarywalk.WalkOf(segment, nil)
+			if err != nil {
+				return 0, nil //nolint:nilerr // a segment with no walk is not charged; the scene build reports it
+			}
+			switch {
+			case w.IsLine():
+				if image(w.StartU, w.StartV) == image(w.EndU, w.EndV) {
+					return 0, nil
+				}
+			case w.IsCircular() && w.Closed:
+				image(w.CU, w.CV)
+			default:
+				return 0, nil
+			}
+		}
+	}
+	if !proofbound.FiniteVec(r3.NewVec(off, proofbound.AbsSumUpper(rounding, off), 0)) {
+		return 0, nil
+	}
+	return off, nil
 }
 
 // Reflection reports whether the relative map reverses loop winding.

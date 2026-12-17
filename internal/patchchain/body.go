@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -37,8 +38,9 @@ type orientedEdge struct {
 }
 
 // orientChain reads each edge's adjacent face and delegates the cycle
-// walk to Orient. See agent-docs/surface-design.md §5.2.
-func orientChain(chain Chain) ([]orientedEdge, error) {
+// walk to Orient. A face that runs against its normal is read run back, as its copy
+// is (copyFacesUnder). See agent-docs/surface-design.md §5.2.
+func orientChain(chain Chain, p *placing) ([]orientedEdge, error) {
 	oriented := make([]OrientedEdge[*topo.Edge, *topo.Vertex], len(chain.Edges))
 	for i, e := range chain.Edges {
 		if len(e.Faces) != 1 {
@@ -47,6 +49,9 @@ func orientChain(chain Chain) ([]orientedEdge, error) {
 		dir, ok := e.Faces[0].CoEdgeDirection(e)
 		if !ok {
 			return nil, fmt.Errorf(`%w: a PatchEdges chain edge's adjacent face does not use it (%s)`, decaderr.ErrDegenerate, RowFacesDisagree)
+		}
+		if p.walks.Against(e.Faces[0].Body) {
+			dir = !dir
 		}
 		oriented[i] = OrientedEdge[*topo.Edge, *topo.Vertex]{Edge: e, Start: e.Start, End: e.End, Forward: !dir}
 	}
@@ -84,7 +89,8 @@ func BuildBody(ctx context.Context, env topo.Env, srcFaces []*topo.Face, srcBoun
 		delta = proofbound.RigidRoundAllow(maxInputAbs, proofbound.VecMaxAbs(xform.Translation()))
 	}
 
-	newFaces, edgeCopy, err := copyFacesUnder(ctx, env.Alloc, srcFaces, xform, delta)
+	p := newPlacing()
+	newFaces, edgeCopy, err := copyFacesUnder(ctx, env.Alloc, srcFaces, p, xform, delta)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +100,7 @@ func BuildBody(ctx context.Context, env topo.Env, srcFaces []*topo.Face, srcBoun
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		pf, err := buildFace(ctx, env.Alloc, env.Ref, chain, edgeCopy, xform, delta)
+		pf, err := buildFace(ctx, env.Alloc, env.Ref, chain, p, edgeCopy, xform, delta)
 		if err != nil {
 			return nil, err
 		}
@@ -107,6 +113,8 @@ func BuildBody(ctx context.Context, env topo.Env, srcFaces []*topo.Face, srcBoun
 	if err := topobuild.AttachFaceLoops(ctx, allFaces); err != nil {
 		return nil, err
 	}
+	// A copied face is triangulated again here.
+	topo.UnprovenOnNewTriangles(newFaces)
 
 	// Kind and lumps/shells come from topobuild.SheetLumps, run only AFTER
 	// every face is attached (its own contract). PatchEdges never publishes a
@@ -143,9 +151,25 @@ func BuildBody(ctx context.Context, env topo.Env, srcFaces []*topo.Face, srcBoun
 	// lies inside its own boundary's box, so stitchbounds.UnstitchBounds's own
 	// reasoning — reuse the operand's own extent rather than re-deriving a
 	// tighter one — carries unchanged from one face to a whole rebuilt face set.
-	bounds, err := stitchbounds.UnstitchBounds(srcBounds, xform, delta)
+	// A face that chords a curve has its allowance in srcBounds.Bound. Added to a large end it can round away, so then
+	// the ends stay where they are and that bound is published on top of the placement's.
+	operandBounds := srcBounds
+	srcBounds = topo.HeldBox(srcBounds)
+	held := srcBounds
+	chorded := slices.ContainsFunc(srcFaces, func(f *topo.Face) bool { return f.ChordAllow > 0 })
+	if chorded {
+		held.Bound = units.Millimeters(0)
+	}
+	bounds, err := stitchbounds.UnstitchBounds(held, xform, delta)
 	if err != nil {
 		return nil, err
+	}
+	if chorded {
+		total := proofbound.AbsSumUpper(delta, stitchbounds.TurnedWidening(srcBounds.Bound.Base(), xform))
+		if proofbound.IsNonFinite(total) {
+			return nil, fmt.Errorf(`%w: a chorded face has no finite box bound`, decaderr.ErrUnsupported)
+		}
+		bounds.Exactness, bounds.Bound = measurement.ExactnessOf(total), units.Millimeters(total)
 	}
 	body.Bounds = bounds
 
@@ -153,7 +177,7 @@ func BuildBody(ctx context.Context, env topo.Env, srcFaces []*topo.Face, srcBoun
 		return nil, err
 	}
 
-	body.Payload = BodyPayload{Xform: xform, Delta: delta, Faces: srcFaces, Bounds: srcBounds, Chains: chains}
+	body.Payload = BodyPayload{Xform: xform, Delta: delta, Faces: srcFaces, Bounds: operandBounds, Chains: chains}
 	return body, nil
 }
 
@@ -183,7 +207,7 @@ func BuildBody(ctx context.Context, env topo.Env, srcFaces []*topo.Face, srcBoun
 // [decaderr.ErrUnsupported], since no dimensionless term bounds the placement's own
 // rotation of the tag frame. A revolve face's denoted surface (topo.Face.Denoted)
 // carries over as its exact image under xform.
-func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face, xform r3.Transform, delta float64) ([]*topo.Face, map[*topo.Edge]*topo.Edge, error) {
+func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face, p *placing, xform r3.Transform, delta float64) ([]*topo.Face, map[*topo.Edge]*topo.Edge, error) {
 	if xform != r3.Identity() {
 		for _, f := range srcFaces {
 			if f.NormalBound != 0 {
@@ -207,18 +231,21 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 		if nv, ok := newVertByOld[old]; ok {
 			return nv, nil
 		}
-		p := xform.Apply(old.Position)
-		if !proofbound.FiniteVec(p) {
+		at := xform.Apply(old.Position)
+		if !proofbound.FiniteVec(at) {
 			return nil, fmt.Errorf(`%w: a placed patch vertex is not representable`, decaderr.ErrUnsupported)
 		}
 		bound := old.Bound.Base()
+		if place.Stretch != 0 && bound != 0 {
+			bound = massmoment.PlacedBound(bound, place)
+		}
 		if delta > 0 {
 			bound = proofbound.AbsSumUpper(bound, delta)
 		}
 		// The CURVE half of the shared-denotation certificate (internal/denotation)
 		// restates under xform, composing rather than overwriting, exactly
 		// as the unstitch face copy does.
-		nv := topobuild.NewVertex(alloc, topo.Vertex{Position: p, Bound: units.Millimeters(bound), Denot: old.Denot.Compose(xform)})
+		nv := topobuild.NewVertex(alloc, topo.Vertex{Position: at, Bound: units.Millimeters(bound), Denot: old.Denot.Compose(xform)})
 		newVertByOld[old] = nv
 		return nv, nil
 	}
@@ -257,10 +284,12 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 		})
 		ne.CurveBound, ne.CurveBounded = surfaceplace.PlacedCurveBound(
 			old.Curve, old.CurveBound, old.CurveBounded, curve, xform)
+		ne.CurveDirected = ne.CurveBounded && old.CurveDirected
 		newEdgeByOld[old] = ne
 		return ne, nil
 	}
 
+	mirrored := xform.IsReflection()
 	newFaces := make([]*topo.Face, len(srcFaces))
 	for i, f := range srcFaces {
 		if err := ctx.Err(); err != nil {
@@ -280,6 +309,7 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 			Reversed:            f.Reversed,
 			HeldPlanar:          f.HeldPlanar,
 			DenotationMayDiffer: f.DenotationMayDiffer,
+			ChordAllow:          topo.ChordAllowUnder(f.ChordAllow, xform),
 			AxialDelta:          axialDelta,
 			HasAxialDelta:       f.HasAxialDelta,
 			NormalBound:         f.NormalBound,
@@ -290,20 +320,68 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 			Origins:             append([]provenance.Ref(nil), f.Origins...),
 			Upstream:            slices.Clone(f.Upstream),
 		})
+		against := p.walks.Against(f.Body)
+		turned := mirrored || against
 		for _, l := range f.Loops {
 			coedges := make([]topo.CoEdge, len(l.CoEdges))
 			for j, ce := range l.CoEdges {
+				if turned {
+					if err := p.step(ctx); err != nil {
+						return nil, nil, err
+					}
+				}
 				ne, err := edgeFor(ce.Edge)
 				if err != nil {
 					return nil, nil, err
 				}
-				coedges[j] = topo.CoEdge{Edge: ne, Forward: ce.Forward}
+				at, forward := surfaceplace.MirrorUse(j, len(coedges), ce.Forward, ne.Curve, mirrored)
+				if against {
+					at, forward = surfaceplace.BackUse(at, len(coedges), forward)
+				}
+				coedges[at] = topo.CoEdge{Edge: ne, Forward: forward}
 			}
 			nf.Loops = append(nf.Loops, topobuild.NewLoop(alloc, topo.Loop{Outer: l.Outer, CoEdges: coedges}))
 		}
+		surfaceplace.MirrorSide(nf, xform)
 		newFaces[i] = nf
 	}
 	return newFaces, newEdgeByOld, nil
+}
+
+// placing is what one PatchEdges evaluation keeps while it places its loops: which
+// sheets run against their normals, and how many edge uses it has turned or measured.
+type placing struct {
+	walks topo.SheetWalks
+	uses  int
+}
+
+func newPlacing() *placing { return &placing{walks: topo.SheetWalks{}} }
+
+// placingPollUses is how many uses step counts between two context polls.
+const placingPollUses = 256
+
+// step counts one use placed under a mirror, run back, or read for a rim's side. The
+// count runs on from loop to loop, so many short loops are polled as one long one is.
+func (p *placing) step(ctx context.Context) error {
+	p.uses++
+	if p.uses%placingPollUses == 0 {
+		return ctx.Err()
+	}
+	return nil
+}
+
+// mirrorChain places a chain's finished walk under a reflection, as copyFacesUnder
+// places a copied loop.
+func mirrorChain(ctx context.Context, p *placing, ordered []orientedEdge, edgeCopy map[*topo.Edge]*topo.Edge) ([]orientedEdge, error) {
+	placed := make([]orientedEdge, len(ordered))
+	for i, oe := range ordered {
+		if err := p.step(ctx); err != nil {
+			return nil, err
+		}
+		at, forward := surfaceplace.MirrorUse(i, len(ordered), oe.forward, edgeCopy[oe.old].Curve, true)
+		placed[at] = orientedEdge{old: oe.old, forward: forward}
+	}
+	return placed, nil
 }
 
 // buildFace builds one chain's new face: it derives the chain's
@@ -311,9 +389,9 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 //
 // A chain the EXACT arm admitted derives the plane frame's normal and origin
 // DETERMINISTICALLY from that same oriented, placed geometry
-// (OrientedNormal, walkOrigin) — never by trying a
-// candidate and correcting its sign from a computed area, which would
-// silently absorb a wrong orientation instead of surfacing it. This is
+// (orientedNormal, walkOrigin). The walk alone fixes the normal's side:
+// nothing here turns the walk round, so a walk in the wrong sense gives the
+// opposite normal and is not hidden. The fit is
 // sound because gate 3's exact arm already proved these SAME held vertex
 // coordinates bit-for-bit coplanar (dyadic.go's exact rational lift), so
 // fitting a normal to them fits one to data that genuinely, exactly, is
@@ -323,7 +401,7 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 // origin from the chain's own level token, transformed by this evaluation's
 // own placement (xform) — never fitted to held vertex coordinates, which
 // gate 3's level arm never proved exactly coplanar (internal/denotation's own doc
-// comment states why a fit would be unsound here). OrientedNormal
+// comment states why a fit would be unsound here). orientedNormal
 // still runs for such a chain, but only to settle which of the token's two
 // normal directions (±) matches the chain's own walk sense
 // (LevelNormal) — its MAGNITUDE, and any tilt a fit to
@@ -331,22 +409,38 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 //
 // Either way this re-runs gate 4's crossing audit, and reads the face's area
 // from the same moments engine PatchProfile's own single planar face uses.
-func buildFace(ctx context.Context, alloc topo.Alloc, ref provenance.Producer, chain Chain, edgeCopy map[*topo.Edge]*topo.Edge, xform r3.Transform, delta float64) (*topo.Face, error) {
-	ordered, err := orientChain(chain)
+func buildFace(ctx context.Context, alloc topo.Alloc, ref provenance.Producer, chain Chain, p *placing, edgeCopy map[*topo.Edge]*topo.Edge, xform r3.Transform, delta float64) (*topo.Face, error) {
+	ordered, err := orientChain(chain, p)
 	if err != nil {
 		return nil, err
 	}
 
-	fitted, err := OrientedNormal(geometryEdges(ordered, edgeCopy))
+	// The side is read from the source's own edges, so every placement of the body
+	// decides it as the first build does.
+	side, err := walkSide(ctx, p, geometryEdges(ordered, nil))
+	if err != nil {
+		return nil, err
+	}
+	fitted, err := orientedNormal(geometryEdges(ordered, edgeCopy), side)
 	if err != nil {
 		return nil, err
 	}
 
-	normal := fitted
+	// The fit and the origin are read from the source's walk, so a mirrored
+	// replay picks the edge and the point the source's fit picks. The finished
+	// walk is then placed as every copied loop is.
+	first := edgeCopy[ordered[0].old].Curve
+	normal := surfaceplace.MirrorFit(fitted, first, xform)
 	origin := walkOrigin(ordered, edgeCopy)
+	if xform.IsReflection() {
+		ordered, err = mirrorChain(ctx, p, ordered, edgeCopy)
+		if err != nil {
+			return nil, err
+		}
+	}
 	axialDelta := chain.AxialBound
 	if chain.HasAxialBound {
-		normal, err = LevelNormal(fitted, xform.ApplyDir(chain.Level.Normal))
+		normal, err = LevelNormal(normal, xform.ApplyDir(chain.Level.Normal))
 		if err != nil {
 			return nil, err
 		}
@@ -494,12 +588,21 @@ func frameAndSegments(ordered []orientedEdge, edgeCopy map[*topo.Edge]*topo.Edge
 	return frame, segs, nil
 }
 
-// geometryEdges adapts the rebuilt topology to the ordered geometry read.
+// geometryEdges adapts the rebuilt topology to the ordered geometry read, or the
+// receiver's own edges where edgeCopy is nil. An edge's Bound is its curve's or twice its
+// ends', and infinite where a circular edge states none or does not prove which way round
+// it runs (topo.Edge CurveDirected). A corner's bound can be read in the section's plane,
+// before the build's map stretches it. Every build refuses a map that stretches by a
+// half (massmoment.MapChargeOf), so twice the bound covers it.
 func geometryEdges(ordered []orientedEdge, edgeCopy map[*topo.Edge]*topo.Edge) []GeometryEdge {
 	out := make([]GeometryEdge, len(ordered))
 	for i, oe := range ordered {
-		ne := edgeCopy[oe.old]
-		g := GeometryEdge{Start: ne.Start.Position, End: ne.End.Position, Forward: oe.forward}
+		ne := oe.old
+		if edgeCopy != nil {
+			ne = edgeCopy[oe.old]
+		}
+		g := GeometryEdge{Start: ne.Start.Position, End: ne.End.Position, Forward: oe.forward,
+			Bound: 2 * max(ne.Start.Bound.Base(), ne.End.Bound.Base())}
 		switch c := ne.Curve.(type) {
 		case surfacegeom.Line3:
 			g.Kind = Line
@@ -509,6 +612,12 @@ func geometryEdges(ordered []orientedEdge, edgeCopy map[*topo.Edge]*topo.Edge) [
 			g.Kind, g.Center, g.Axis = Arc, c.Center, c.Axis
 		default:
 			g.Kind, g.CurveName = Unsupported, publicCurveName(c)
+		}
+		if g.Kind != Line {
+			g.Bound = max(g.Bound, ne.CurveBound)
+			if !ne.CurveBounded || !ne.CurveDirected {
+				g.Bound = math.Inf(1)
+			}
 		}
 		out[i] = g
 	}

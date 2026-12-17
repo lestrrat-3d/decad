@@ -90,17 +90,15 @@ func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
 	}
 
 	faces := b.Faces()
-	// A solid's flat faces are proven once, together: which of their loops the
-	// sheets run back.
-	var turns map[*topo.Face][]int
+	// The loops the sheets run back are settled once, for all faces together: by
+	// proof for a solid's flat faces, by construction for a mirrored sheet.
+	settle := stitchrecord.MirroredWalls
 	if bodyNode(b).Solid {
-		proven, _, err := stitchrecord.ProveBodyWalk(ctx, bodyNode(b), len(faces), func(i int) *topo.Face {
-			return faceNode(faces[i])
-		})
-		if err != nil {
-			return nil, err
-		}
-		turns = proven
+		settle = stitchrecord.ProveBodyWalk
+	}
+	turns, _, err := settle(ctx, bodyNode(b), len(faces), func(i int) *topo.Face { return faceNode(faces[i]) })
+	if err != nil {
+		return nil, err
 	}
 	base := d.producerAt(ctx)
 	results := make([]*Body, len(faces))

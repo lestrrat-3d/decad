@@ -93,6 +93,10 @@ func (pp Payload) Transform() r3.Transform { return pp.Xform }
 // identical prism reading.
 func (pp Payload) ProvesSimple(context.Context) bool { return pp.SectionDelta == 0 }
 
+// SheetRunsAgainst implements topo.SheetWalker: the walls are prismrecord.Payload's
+// own, built by the same BuildWallGeometry and walked the same way.
+func (pp Payload) SheetRunsAgainst() bool { return pp.Xform.IsReflection() }
+
 // Placed re-evaluates the same record under the composed motion (core §8). A
 // re-evaluation path: no moments preflight has run on this record within the
 // call, so the build opens the record's one free-form work counter itself

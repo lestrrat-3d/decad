@@ -164,7 +164,7 @@ func tryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Paylo
 			decaderr.ErrUnsupported, op, segments, MaxArrangementSegments), segments)
 	}
 
-	reexpress, err := NewReexpression(pa.PlacementOperand(), pb.PlacementOperand())
+	reexpress, err := NewChargedReexpression(budget, pa, pb)
 	if err != nil {
 		return prismrecord.Payload{}, false, err
 	}
@@ -239,7 +239,7 @@ func AdmitIntersectPair(ctx context.Context, a, b topo.Payload) (budget *proofbo
 			decaderr.ErrUnsupported, meshbool.OpIntersect, segments, MaxArrangementSegments), segments)
 	}
 
-	reexpress, err = NewReexpression(pa.PlacementOperand(), pb.PlacementOperand())
+	reexpress, err = NewChargedReexpression(budget, pa, pb)
 	if err != nil {
 		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, false, err
 	}
