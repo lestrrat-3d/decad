@@ -59,7 +59,7 @@ func buildWallFace(env topo.Env, body *topo.Body, verts []r3.Vec, tri [3]int, i,
 }
 
 // chargeCapMaps widens each cap's area bound by its section's map charge and
-// returns the larger of the two stretches. A cap reads its area from the
+// returns the two stretches, section 0's first. A cap reads its area from the
 // plane-local shoelace polygon, while the cap the record denotes is that
 // polygon's image under B·[U V], the section frame's held U and V and the
 // placement's held basis read as exact rationals (massmoment.PlaneMap). r3
@@ -68,24 +68,47 @@ func buildWallFace(env topo.Env, body *topo.Body, verts []r3.Vec, tri [3]int, i,
 // times a factor within the map's Stretch of 1 (agent-docs/loft-design.md §8).
 // The wall triangles read their areas from the placed vertices and need no
 // such charge. An exactly orthonormal map leaves both caps unchanged.
-func chargeCapMaps(pl Payload, capStart, capEnd *topo.Face) (float64, error) {
-	stretch := 0.0
-	for _, end := range []struct {
+func chargeCapMaps(pl Payload, capStart, capEnd *topo.Face) ([2]float64, error) {
+	var stretch [2]float64
+	for i, end := range []struct {
 		face  *topo.Face
 		frame r3.Frame
 	}{{capStart, pl.Frame0}, {capEnd, pl.Frame1}} {
 		l, err := massmoment.PlaneMap(end.frame, pl.Xform)
 		if err != nil {
-			return 0, err
+			return stretch, err
 		}
 		c, err := massmoment.MapChargeOf(l)
 		if err != nil {
-			return 0, err
+			return stretch, err
 		}
 		end.face.AreaBound = c.AreaOf(proofbound.MeasuredScalar(end.face.Area, end.face.AreaBound)).Bound
-		stretch = max(stretch, c.Stretch)
+		stretch[i] = c.Stretch
 	}
 	return stretch, nil
+}
+
+// chargeCapCurves widens each cap's area bound by how far the area its held
+// chords enclose can lie from the area its recorded curves enclose: that cap's
+// own shares of the chord tube (loftmesh.LoftChordedAllow.CapShares), scaled by
+// the cap's section map (agent-docs/loft-design.md §8). holesExact says the hole
+// loops' areas were already read from their recorded circles.
+func chargeCapCurves(caps [2]*topo.Face, shares [][2]float64, stretch [2]float64, holesExact bool) {
+	for end, face := range caps {
+		tube := 0.0
+		for loop, share := range shares {
+			if holesExact && loop > 0 {
+				break
+			}
+			if share[end] > 0 {
+				tube = proofbound.AbsSumUpper(tube, share[end])
+			}
+		}
+		if tube > 0 {
+			face.AreaBound = proofbound.AbsSumUpper(face.AreaBound,
+				proofbound.ProductUpper(proofbound.AbsSumUpper(1, stretch[end]), tube))
+		}
+	}
 }
 
 // BuildTopology builds the B-rep topology from the assembled, globally

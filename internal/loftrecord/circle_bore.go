@@ -464,21 +464,21 @@ func boreTopologyCircles(pl Payload, a loftmesh.Assembly, start, end *topo.Face,
 // The cylinder carries BoreCylinderNormalBound for the payload's own frame
 // and placement. A placement whose bound fails keeps the faceted walls.
 func buildAnalyticBoreTopology(ctx context.Context, env topo.Env, body *topo.Body, pl Payload,
-	a loftmesh.Assembly, start, end *topo.Face, walls []*topo.Face) ([]*topo.Face, error) {
+	a loftmesh.Assembly, start, end *topo.Face, walls []*topo.Face) ([]*topo.Face, bool, error) {
 	circles, ok := boreTopologyCircles(pl, a, start, end, walls)
 	if !ok {
-		return nil, fmt.Errorf("%w: a through-bore loft lost its certified hole", decaderr.ErrUnsupported)
+		return nil, false, fmt.Errorf("%w: a through-bore loft lost its certified hole", decaderr.ErrUnsupported)
 	}
 	level := pl.Frame0.ToLocal(pl.Frame1.Origin())
 	normalBounds := make([]float64, len(circles))
 	for i, circle := range circles {
 		if !BoreHasExactAxis(pl.Frame0, pl.Frame1, circle.Center.U, circle.Center.V, level.Z) {
-			return nil, fmt.Errorf("%w: a through-bore loft has no common circle axis", decaderr.ErrUnsupported)
+			return nil, false, fmt.Errorf("%w: a through-bore loft has no common circle axis", decaderr.ErrUnsupported)
 		}
 		normalBounds[i], ok = BoreCylinderNormalBound(pl.Frame0, pl.Xform, circle.Center.U, circle.Center.V,
 			level.Z, circle.Radius.Base())
 		if !ok {
-			return walls, nil
+			return walls, false, nil
 		}
 	}
 	pp := prismrecord.Payload{
@@ -490,7 +490,7 @@ func buildAnalyticBoreTopology(ctx context.Context, env topo.Env, body *topo.Bod
 		loop := i + 1
 		wall, err := replaceBoreRims(ctx, env, body, pp, loop, hole, a.Reversed, start, end)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		wall.NormalBound = normalBounds[i]
 		cylinders[i] = wall
@@ -498,7 +498,7 @@ func buildAnalyticBoreTopology(ctx context.Context, env topo.Env, body *topo.Bod
 	filtered := make([]*topo.Face, 0, len(walls))
 	for k, face := range walls {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		loop := a.Cell[k][0]
 		if loop == 0 {
@@ -510,13 +510,13 @@ func buildAnalyticBoreTopology(ctx context.Context, env topo.Env, body *topo.Bod
 	}
 	for _, wall := range cylinders {
 		if len(wall.Origins) < 2 {
-			return nil, fmt.Errorf("%w: a through-bore has no source wall cells", decaderr.ErrUnsupported)
+			return nil, false, fmt.Errorf("%w: a through-bore has no source wall cells", decaderr.ErrUnsupported)
 		}
 	}
 	if err := circleCapAreas(ctx, pl, a, start, end); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return append(filtered, cylinders...), nil
+	return append(filtered, cylinders...), true, nil
 }
 
 func replaceBoreRims(ctx context.Context, env topo.Env, body *topo.Body, pp prismrecord.Payload,

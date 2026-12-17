@@ -58,6 +58,10 @@ func buildChecked(ctx context.Context, env topo.Env, pp prismrecord.Payload,
 		EndLoops:   endLoops,
 		LoftSource: source,
 	}
+	// A loft's cap blend keeps the exact level its rounded height denotes.
+	if source != nil {
+		cbp.Z1Denoted = pp.Z1Denoted
+	}
 
 	// SX6 + SX7/SX12: build the "mixed" profile — every selected loop offset
 	// its own dc into the material (the cap contour at whichever cap it is

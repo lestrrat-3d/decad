@@ -4,15 +4,12 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
-	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolvemesh"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
-	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
@@ -117,22 +114,14 @@ func UnstitchSource(ctx context.Context, body *topo.Body, up stitchrecord.Unstit
 		}
 	}
 	if areaProof {
-		area := proofbound.RatInterval{Lo: new(big.Rat), Hi: new(big.Rat)}
-		for _, tri := range mesh.Triangles {
-			if err := budget.Step(); err != nil {
-				return nil, err
-			}
-			lo, hi, ok := tessellation.ChainSweepTriangleArea(mesh.Vertices, tri)
-			if !ok {
-				return bad()
-			}
-			area.Lo.Add(area.Lo, proofarith.FloatRat(lo))
-			area.Hi.Add(area.Hi, proofarith.FloatRat(hi))
-		}
-		mesh.AreaSlack, err = tessellation.ChainSweepFaceAreaSlack(body.Area.Value.Base(), body.Area.Bound.Base(), area)
+		slack, certified, err := recordedAreaSlack(budget, body, mesh)
 		if err != nil {
 			return nil, err
 		}
+		if !certified {
+			return bad()
+		}
+		mesh.AreaSlack = slack
 	}
 	return mesh, nil
 }

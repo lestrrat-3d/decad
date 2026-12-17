@@ -89,6 +89,10 @@ type LoftChordedAllow struct {
 	// polygon can differ in AREA from the region its recorded boundary
 	// denotes, Area()'s own cap term.
 	CapAreaExcess float64
+	// CapShares is that tube read per loop and per cap: CapShares[i][0] is loop
+	// i's share on section 0's cap and CapShares[i][1] on section 1's. Each
+	// cap face charges its own shares on its own area.
+	CapShares [][2]float64
 }
 
 // ChordCellDeltaUpper is agent-docs/loft-design.md §5.2's matchedDelta row: it

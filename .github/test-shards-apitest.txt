@@ -3525,3 +3525,14 @@
 15	0.00	TestStitchBowedLoftCapChamfer
 15	0.00	TestStitchedCircularPrismBoundsCoverRecord
 15	0.00	TestStitchedRevolveCentroidCoversAnchorSum
+15	0.00	TestLoftChamferCoversARoundedHeight
+15	0.00	TestLoftChamferOfAnExactHeightStatesNoCornerBound
+15	0.00	TestLoftCapAreaBoundsCoverTheCurve
+15	0.00	TestLoftCapAreaOfStraightSidesStaysExact
+15	0.00	TestLoftCapAreaOfASurfaceResultLeavesTheCapsOut
+15	0.00	TestLoftCapAreaOnUnstitchedSheets
+15	0.00	TestLoftCapAreaOfACircularHoleStaysTight
+15	0.00	TestLoftCapAreaVerifyJudgesTheChargedBound
+15	0.00	TestLoftCapAreaOfAStraightCapPairedWithACurve
+15	0.00	TestLoftCapAreaUnderAStretchedPlacement
+15	0.00	TestLoftCapAreaOnStitchedOpenSheets

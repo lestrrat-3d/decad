@@ -3,6 +3,7 @@ package brepmodify
 import (
 	"context"
 	"fmt"
+	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/booloperand"
@@ -13,7 +14,10 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftcylinder"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -103,6 +107,9 @@ func LoftCapChamfer(ctx context.Context, env topo.Env, b *topo.Body, pl loftreco
 		Holes: pl.Profile0.Holes,
 	}
 	pp := prismrecord.Payload{Profile: profile, Frame: pl.Frame0, Z0: 0, Z1: end.Z, Xform: r3.Identity()}
+	if exactLevelClass(pl) {
+		chargeLoftHeight(&pp, pl)
+	}
 	setback := capblend.Setback{Dc: d, DcDelta: dDelta, Ds: d, DsDelta: dDelta}
 	source := &capblend.LoftSource{Profile: pl.Profile0, Proof: pl.Proof, Chorded: chorded}
 	result, err := capblend.BuildChecked(ctx, env, pp, setback, setback,
@@ -111,6 +118,30 @@ func LoftCapChamfer(ctx context.Context, env topo.Env, b *topo.Body, pl loftreco
 		return nil, true, fmt.Errorf("loft cap chamfer: %w", err)
 	}
 	return result, true, nil
+}
+
+// exactLevelClass reports whether pl is a straight Loft, one whose proof states
+// no departure, drawn on the X and Y directions with both section origins on
+// the Z axis. There the held upper cap corners are the recorded section's own,
+// and only the height, a difference of the two origins, can round.
+func exactLevelClass(pl loftrecord.Payload) bool {
+	o0, o1 := pl.Frame0.Origin(), pl.Frame1.Origin()
+	return pl.Frame0.U() == (r3.Vec{X: 1}) && pl.Frame0.V() == (r3.Vec{Y: 1}) &&
+		o0.X == 0 && o0.Y == 0 && o1.X == 0 && o1.Y == 0 &&
+		pl.Proof.FacetDeparture == 0 && pl.Proof.AreaSlack == 0 && pl.Proof.VolSymDiff == 0
+}
+
+// chargeLoftHeight charges pp's upper level with the rounding of the height
+// between the two section origins, and records the exact height the upper cap
+// lies at. An exact height leaves pp as it is.
+func chargeLoftHeight(pp *prismrecord.Payload, pl loftrecord.Payload) {
+	exact := new(big.Rat).Sub(proofarith.FloatRat(pl.Frame1.Origin().Z), proofarith.FloatRat(pl.Frame0.Origin().Z))
+	gap := new(big.Rat).Sub(proofarith.FloatRat(pp.Z1), exact)
+	if gap.Sign() == 0 {
+		return
+	}
+	pp.Z1Delta = proofbound.RatFloatUp(gap.Abs(gap))
+	pp.Z1Denoted = prismplacement.DenoteLevel(exact, pp.Z1, pp.Z1Delta)
 }
 
 func capRef(b *topo.Body, role string) provenance.Ref {

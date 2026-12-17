@@ -5,9 +5,11 @@ import (
 	"context"
 	"fmt"
 	"iter"
+	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolvetess"
@@ -205,8 +207,11 @@ func Curved(ctx context.Context, b *topo.Body, sp stitchrecord.Payload, chord fl
 	return mesh, nil
 }
 
-// Restate copies and audits the held triangles of an all-planar Stitch body.
-func Restate(ctx context.Context, b *topo.Body, sp stitchrecord.Payload,
+// Restate copies and audits the held triangles of an all-planar Stitch body. With
+// areaProof the mesh's area allowance also reaches from the triangles' certified
+// area to the body's recorded one: a face's area bound may cover a curve its held
+// triangles only chord.
+func Restate(ctx context.Context, b *topo.Body, sp stitchrecord.Payload, areaProof bool,
 	publicSurface func(surfacegeom.Surface) any) (*topo.Mesh, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -245,6 +250,16 @@ func Restate(ctx context.Context, b *topo.Body, sp stitchrecord.Payload,
 			a, bb, c := mesh.Vertices[tri[0]], mesh.Vertices[tri[1]], mesh.Vertices[tri[2]]
 			slack = proofbound.AbsSumUpper(slack, proofbound.PerturbedTriangleAreaAllow(a, bb, c, delta))
 		}
+	}
+	if areaProof {
+		recorded, certified, err := recordedAreaSlack(budget, b, mesh)
+		if err != nil {
+			return nil, err
+		}
+		if !certified {
+			return nil, fmt.Errorf(`%w: a stitched mesh triangle has no certified area`, decaderr.ErrUnsupported)
+		}
+		slack = max(slack, recorded)
 	}
 	if err := budget.Err(); err != nil {
 		return nil, err
@@ -351,4 +366,24 @@ func Restate(ctx context.Context, b *topo.Body, sp stitchrecord.Payload,
 		return nil, err
 	}
 	return mesh, nil
+}
+
+// recordedAreaSlack is how far mesh's certified area may lie from b's recorded area
+// reading. certified is false where a triangle has no certified area, which each
+// caller words.
+func recordedAreaSlack(budget *proofbound.WorkBudget, b *topo.Body, mesh *topo.Mesh) (slack float64, certified bool, err error) {
+	area := proofbound.RatInterval{Lo: new(big.Rat), Hi: new(big.Rat)}
+	for _, tri := range mesh.Triangles {
+		if err := budget.Step(); err != nil {
+			return 0, false, err
+		}
+		lo, hi, ok := tessellation.ChainSweepTriangleArea(mesh.Vertices, tri)
+		if !ok {
+			return 0, false, nil
+		}
+		area.Lo.Add(area.Lo, proofarith.FloatRat(lo))
+		area.Hi.Add(area.Hi, proofarith.FloatRat(hi))
+	}
+	slack, err = tessellation.ChainSweepFaceAreaSlack(b.Area.Value.Base(), b.Area.Bound.Base(), area)
+	return slack, true, err
 }

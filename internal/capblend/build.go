@@ -3,6 +3,7 @@ package capblend
 import (
 	"context"
 	"math"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/capband"
 	"github.com/lestrrat-3d/decad/internal/denotation"
@@ -10,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -306,7 +308,7 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 		AxialDelta:    cbp.Z1Delta,
 		HasAxialDelta: true,
 		Surface:       surfacegeom.Plane{Frame: endFrame},
-		CapRecord:     &topo.CapRecord{Frame: cbp.Frame, Xform: cbp.Xform, Z: cbp.Z1},
+		CapRecord:     &topo.CapRecord{Frame: cbp.Frame, Xform: cbp.Xform, Z: cbp.Z1, ZDenoted: cbp.upperDenoted()},
 		Origins:       []provenance.Ref{{Producer: ref, Role: provenance.RoleCapEnd}},
 		Body:          body,
 		Loops:         endLoopObjs,
@@ -411,4 +413,13 @@ func ContourPerimeterUpper(capCo []topo.CoEdge) float64 {
 		total = proofbound.BoundedAdd(total, proofbound.MeasuredScalar(ce.Edge.Length, ce.Edge.LengthBound))
 	}
 	return proofbound.AbsSumUpper(total.Value, total.Bound)
+}
+
+// upperDenoted is the exact level a displaced Z1 denotes, or nil where the
+// record proves none. An exact Z1 records nothing: a reader takes Z itself.
+func (cbp Payload) upperDenoted() *big.Rat {
+	if cbp.Z1Delta == 0 {
+		return nil
+	}
+	return prismplacement.DenotedLevel(cbp.Z1, cbp.Z1Delta, cbp.Z1Denoted)
 }

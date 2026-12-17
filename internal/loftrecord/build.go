@@ -236,8 +236,10 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 	}
 	directCircle := DirectCircularHole(pl)
 	var circularWall *topo.Face
+	// holesExact says both caps' hole areas now come from the recorded circles.
+	holesExact := false
 	if pl.AnalyticBore || directCircle == WallCylinder {
-		walls, err = buildAnalyticBoreTopology(ctx, env, body, pl, a, capStart, capEnd, walls)
+		walls, holesExact, err = buildAnalyticBoreTopology(ctx, env, body, pl, a, capStart, capEnd, walls)
 		if err != nil {
 			return nil, err
 		}
@@ -247,6 +249,7 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 		if err != nil {
 			return nil, err
 		}
+		holesExact = circularWall != nil
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -306,7 +309,7 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 	body.Area = massArea(mass, cap0Rat, cap1Rat)
 	// Both caps sit inside the body's area, so the larger cap stretch over the
 	// whole nonnegative total covers both cap charges.
-	bodyArea := massmoment.MapCharge{Stretch: capStretch}.AreaOf(measurementScalar(body.Area))
+	bodyArea := massmoment.MapCharge{Stretch: max(capStretch[0], capStretch[1])}.AreaOf(measurementScalar(body.Area))
 	body.Area.Bound = units.SquareMillimeters(bodyArea.Bound)
 	if circularWall != nil {
 		var wallArea proofbound.BoundedScalar
@@ -380,6 +383,13 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 			Exactness: measurement.Approximate,
 			Bound:     units.SquareMillimeters(areaScalar.Bound),
 		}
+	}
+
+	// A cap's own area is read from its chord polygon, so it takes its curves'
+	// charge. This runs after every reading above that subtracts a cap's area
+	// from the body's: the body area already carries the whole chord tube.
+	if !pl.SurfaceResult {
+		chargeCapCurves([2]*topo.Face{capStart, capEnd}, mass.Chorded.CapShares, capStretch, holesExact)
 	}
 
 	if err := topobuild.ValidateLoftBodyMeasurements(body); err != nil {
