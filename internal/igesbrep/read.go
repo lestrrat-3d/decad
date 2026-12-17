@@ -53,8 +53,20 @@ type reader struct {
 	tris  [][3]int
 	// loops holds the vertices of each loop read so far, by its directory line. Nothing writes to them.
 	loops map[int][]r3.Vec
+	// points holds the vertices read so far of each vertex list, by the list's directory line, in blocks of
+	// blockVertices. A block is nil until a vertex of it is read, so a long list of which little is used costs little.
+	points map[int][][]listed
 	// poll counts the work of the read, the cutting of its faces included.
 	poll *ctxpoll.Counter
+}
+
+// blockVertices is the number of vertices in a block. The last block of a list holds only the rest.
+const blockVertices = 256
+
+// listed is one place of a vertex list. at is the vertex in millimetres where read is true.
+type listed struct {
+	at   r3.Vec
+	read bool
 }
 
 // Read triangulates every manifold solid B-rep of the model. limit is the most triangles it accepts. It looks
@@ -210,6 +222,35 @@ func (r *reader) vertexAt(seq, k int) (r3.Vec, error) {
 	return r3.Vec{X: xyz[0] * s, Y: xyz[1] * s, Z: xyz[2] * s}, nil
 }
 
+// point is vertexAt(seq, k), read once: a vertex depends on the model alone, which does not change during a read, and the
+// edges that meet at it all name it. An error is not kept, so a bad vertex gives its error each time.
+func (r *reader) point(seq, k int) (r3.Vec, error) {
+	blocks := r.points[seq]
+	b, i := (k-1)/blockVertices, (k-1)%blockVertices
+	if k >= 1 && b < len(blocks) && i < len(blocks[b]) && blocks[b][i].read {
+		return blocks[b][i].at, nil
+	}
+	p, err := r.vertexAt(seq, k)
+	if err != nil {
+		return r3.Vec{}, err
+	}
+	// One place for every three parameters the list holds, whatever count it states: vertexAt has checked that k is
+	// among them.
+	held := (len(r.m.Entities[seq].Params) - 1) / 3
+	if blocks == nil {
+		blocks = make([][]listed, (held+blockVertices-1)/blockVertices)
+		if r.points == nil {
+			r.points = map[int][][]listed{}
+		}
+		r.points[seq] = blocks
+	}
+	if blocks[b] == nil {
+		blocks[b] = make([]listed, min(blockVertices, held-b*blockVertices))
+	}
+	blocks[b][i] = listed{at: p, read: true}
+	return p, nil
+}
+
 func first(p []string) string {
 	if len(p) == 0 {
 		return ""
@@ -252,7 +293,7 @@ func (r *reader) edge(list, k int) ([2]r3.Vec, error) {
 		if err != nil {
 			return [2]r3.Vec{}, err
 		}
-		if ends[i], err = r.vertexAt(lp, vi); err != nil {
+		if ends[i], err = r.point(lp, vi); err != nil {
 			return [2]r3.Vec{}, err
 		}
 	}
