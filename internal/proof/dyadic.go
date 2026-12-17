@@ -227,6 +227,20 @@ func bigOfWords(words []uint64, neg bool) *big.Int {
 	for n > 0 && words[n-1] == 0 {
 		n--
 	}
+	if bits.UintSize == 64 && n == 3 {
+		storage := new(struct {
+			value big.Int
+			words [3]big.Word
+		})
+		for i := range 3 {
+			storage.words[i] = big.Word(words[i])
+		}
+		z := storage.value.SetBits(storage.words[:])
+		if neg {
+			z.Neg(z)
+		}
+		return z
+	}
 	out := make([]big.Word, 0, n*64/bits.UintSize)
 	if bits.UintSize == 64 {
 		for _, w := range words[:n] {
