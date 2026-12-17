@@ -305,13 +305,17 @@ exactly. Tessellation carries bounds for rounding at the two cap rims.
 | `decad.Refine(source, maxBound)` | The same held mesh with a tighter proven surface bound, for mesh Unions of extruded, revolved, swept or coiled circles, then Cuts by extruded circles. A straight-bevel join of a revolved blank and point-Loft teeth is rebuilt with finer cone caps instead. |
 
 An analytic `Union`, `Cut` or `Intersect` of two prisms places the second operand's section in the first's frame with
-rounding. The published bound covers where that puts the section when the two have equal section axes and placement
-bases, their offset lies exactly in the section plane, and the second section is made of lines and whole circles.
-Outside that class, a result built on the rounded placement can return a bound that is too small, even where the two
-frames share one origin: with an arc in the second section, with operands turned against each other, or with an offset
-whose exact part off the plane the level check rounds to zero. Stacked and grouped routes can do the same. The
-translated blind-`Cut` route, for operands with one stored frame and basis, charges its own translation. The missed
-position error grows with the distance from the world origin; 1e-10 mm at 1e6 mm is an observed example.
+rounding. The published bound covers where that puts the section on the routes that build one prism from two plain
+prisms, and in `Verify`'s overlap reading, when the two have equal section axes and placement bases, their offset lies
+exactly in the section plane, and the second section is made of lines and whole circles. Outside those cases, a result
+built on the rounded placement can return a bound that is too small or record geometry in the wrong place, even where
+the two frames share one origin: with an arc in the second section, with operands turned against each other, with an
+offset whose exact part off the plane the level check rounds to zero, or on a stacked, grouped or face-by-face route. A
+`Cut` that bores a stepped Revolve through with a prism tool is one of these: it can write the bore wall where the
+rounded placement puts it (1 mm off by reading, for frames 2^53 mm from the origin). The translated blind-`Cut` route,
+for operands with one stored frame and basis, charges its own translation, and the `Cut` that bores a Revolve along its
+axis checks its placement exactly. The missed position error grows with the distance from the world origin; 1e-10 mm at
+1e6 mm is an observed example.
 
 A chain of mesh `decad.Union` calls over wire-like solids (extruded cylinders, revolved rings, swept round cords, coils)
 publishes a held bound well above its chording where two walls meet nearly tangent, as they do at every bend of a

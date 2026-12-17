@@ -949,14 +949,19 @@ map's three columns (`prismplacement.ExactInPlane`). The charge is the largest
 residual over B's points; it is dropped whole if any segment leaves the class or
 the combined allowance is not finite. A zero residual adds nothing. The solve and
 each segment take one step of the attempt's budget. The charge states where the section lies; contacts are still decided on
-the held points. It applies to the analytic Union and Cut, to Intersect (with and
-without holes) and to Verify's overlap-volume reading. An arc in B, operands
-turned within their planes, and a pair whose exact offset off the plane passes
-G3's rounded level comparison are outside the class. The stacked, grouped and
-BRep routes use the composed map without this charge. Where either applies, only
-the application rounding is charged, so the result can publish a short bound.
-The `CutTranslation` route charges its own translation. Surface, trim, extend,
-split, bore and revolve routes admit only an identity or exact map.
+the held points. It applies on the routes that build one prism from two plain
+prisms: the analytic Union and Cut, Intersect (with and without holes) and
+Verify's overlap-volume reading. An arc in B, operands turned within their planes,
+and a pair whose exact offset off the plane passes G3's rounded level comparison
+are outside the class. The stacked, grouped and BRep routes use the composed map
+without this charge, even for a pair inside the class. So does the stepped
+through-bore (`classbgeom.cutSteppedBore`): `ReexpressAxialBoreTool` checks exact
+arithmetic on the already rounded translation, so it can write the bore wall where
+that translation puts it. In all of these only the application rounding, if any, is
+charged, and the result can publish a short bound. The `CutTranslation` route
+charges its own translation. Surface, trim, extend and split routes and the
+common-axis Revolve Boolean require an identity map, and the axial Revolve bore
+(`revolvebore.MapAxial`) compares the held map with the exact lifts.
 
 **An input's own prior displacement, `δ_A` or `δ_B`.** Either input can already
 carry one from an earlier analytic union. A's passes through unchanged; B's
