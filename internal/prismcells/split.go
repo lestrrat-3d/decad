@@ -13,7 +13,7 @@ import (
 // its edges only divide cells. In particular a circular tool may leave a
 // holed target cell, so every published loop participates in the link map.
 // A span sketch resolved between a tool entity and a target entity on one
-// carrier (CoincidentEdges) is the target's boundary even where it is named
+// carrier (CoincidentEdgesOpenTool) is the target's boundary even where it is named
 // under the tool's entity: the cell walking it takes its target side directly
 // from the target entity it shares, and nothing propagates across it.
 func ClassifySplit(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles []*sketch.Profile) ([]bool, error) {
@@ -28,7 +28,7 @@ func ClassifySplit(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin,
 	}
 	member := make([]membership, len(profiles))
 	occ := map[edgeKey][]occurrence{}
-	coincident, ok, err := CoincidentEdges(budget, tags, profiles)
+	coincident, ok, err := CoincidentEdgesOpenTool(budget, tags, profiles)
 	if err != nil {
 		return nil, err
 	}

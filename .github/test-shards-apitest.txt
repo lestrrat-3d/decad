@@ -3590,4 +3590,12 @@
 15	0.00	TestPatchEdgesOnAFullTurnOfAnOpenRun
 15	0.00	TestPatchEdgesOnATiltedRimWithABitePointsOutward
 15	0.00	TestMirroredLoftCapKeepsTheLoftsTriangles
-15	0.00	TestSheetBoxStatesItsRounding
+15	0.00	TestWeldedBoxCoversTheDrawnCorners
+15	0.00	TestSheetKeepsItsSourcesBox
+15	0.00	TestWeldedBoxCoversABoundedOperand
+15	0.00	TestPlacedRoundBoxCoversItsFarEnd
+15	0.00	TestProvenWallKeepsTheBoundOfAMixedSheet
+15	0.00	TestCoincidentBlocksAreNeverCalledApart
+15	0.00	TestOverlappingBlocksKeepTheirSharedVolume
+15	0.00	TestTouchingBlocksShareNoVolume
+15	0.00	TestTouchingRingsShareNoVolume

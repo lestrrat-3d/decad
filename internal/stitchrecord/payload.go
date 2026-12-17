@@ -43,6 +43,8 @@ type Payload struct {
 	// widest class bound of the weld plan, a gap tolerance's merges included, as the placement's held basis can stretch
 	// it. Unlike VertBound every build records it.
 	CornerBound float64
+	// BoxBound is the bound of the body's box as it was built (topo.BoxBoundHolder).
+	BoxBound float64
 	// VertBound is Verts' own per-vertex proven bound (millimetres), the
 	// same widened class bound rebuildTopology's vertexForClass
 	// stamps onto the live Vertex it builds for that class — read back here
@@ -90,6 +92,9 @@ func (sp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transfor
 // (agent-docs/evaluator-design.md §8): the root type this payload replaced.
 func (Payload) SurveyClass() string { return "stitchPayload" }
 
+// HeldBoxBound is the bound of the body's box as it was built.
+func (sp Payload) HeldBoxBound() float64 { return sp.BoxBound }
+
 // UnstitchPayload is Unstitch's own record: one face read straight off the
 // retired receiver's own B-rep (never a previously built topology of its
 // own), the rigid placement accumulated so far, and the receiver's own
@@ -108,7 +113,8 @@ type UnstitchPayload struct {
 	// never mutated or aliased into a live body's topology (BuildUnstitchFace
 	// always mints a fresh copy from it).
 	Face *topo.Face
-	// Bounds is the retired receiver's own proven, UNPLACED Bounds, read by
+	// Bounds is the retired receiver's own proven, UNPLACED box as a builder
+	// reads it (topo.HeldBox), read by
 	// unstitchBounds (faceBounds's fallback) for every face that is not
 	// straight-edged and planar — reused rather than re-derived into a
 	// tighter per-face box, which would understate a curved face's true
@@ -119,6 +125,8 @@ type UnstitchPayload struct {
 	// straight-edged planar face never reads this field: faceBounds computes
 	// its own tight box off the placed face's held vertices instead.
 	Bounds measurement.Box
+	// BoxBound is the bound of the placed body's own box as it was built (topo.BoxBoundHolder).
+	BoxBound float64
 	// Against names the loops of Face that the Unstitch call proved to run
 	// against its normal. A replay runs them back without a proof.
 	Against []int
@@ -139,3 +147,6 @@ func (up UnstitchPayload) Placed(ctx context.Context, env topo.Env, composed r3.
 // SurveyClass names the payload class a staged survey diagnostic reports
 // (agent-docs/evaluator-design.md §8): the root type this payload replaced.
 func (UnstitchPayload) SurveyClass() string { return "unstitchPayload" }
+
+// HeldBoxBound is the bound of the body's box as it was built.
+func (up UnstitchPayload) HeldBoxBound() float64 { return up.BoxBound }

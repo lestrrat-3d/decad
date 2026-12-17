@@ -2247,11 +2247,67 @@ fragments do not cover. `prismcells.CoincidentEdges` reads every such span
 from that report alone: the windows are the gaps in the losing entity's own
 fragments, a window's ends are vertices `sketch` split both entities at, and
 the partner is the one entity of the other operand, on the same kind of
-carrier, with fragment ends at both. Two candidates make the scene
-unresolved; none means the window is an open part no bounded cell uses. A
-circle withdrawn whole takes the other operand's circle with the same
-recorded centre and radius bit for bit, or the scene is unresolved. Nothing
-is decided from geometry.
+carrier, with fragment ends at both. A window end that is the losing entity's
+own corner is read at the recorded corner. `sketch` can publish a cut it
+computed on another edge for that vertex, a last digit beside the corner. So a
+straight window without a partner is looked up once more: a published line that
+reaches a `sketch` Point at its own natural end states the vertex of that Point,
+and the losing line's own Points are read there (`lineCorners`). Two edges that
+state different vertices for one Point state nothing. The lookup only finds a
+candidate. It becomes the partner where both records prove the window
+(`recordedLineSpan`): one exact line, each end on both segments, read at the
+recorded corner where the end is one, two recorded corners at one end equal, and
+both lines running through the ends as their parameters say. `sketch` joins cuts
+within 1e-7 of the scene's extent, so the published edge could start at another
+cut beside that corner, and that cut can round to the corner's own floats. Each
+end of the window must therefore be a recorded corner of one of the two lines,
+and every entity of the scene must be farther from it than 1e-6 of the scene's
+largest coordinate, or be a straight line through it whose own ends are the
+corner or that far from it (`cutAtCorner`). A circle or an arc must leave another
+thousandth of its radius on both sides, because `sketch` can cut two curves at
+their chords. One near the corner, or a free-form entity anywhere, leaves the
+window without a partner. Only a span proven this way is
+read at its corners when a caller asks for an exact carrier. The second lookup
+spends its own steps, one per entity and one more per entity at each corner it
+reads; a window the first lookup settles spends none of them. Two coaxial
+meridians on one axis need this where the crossing with the second one's wall
+rounds. Arcs and circles have no second lookup. Two candidates make the scene
+unresolved, and so does none. An operand's boundary is closed loops, every
+part of which bounds its material, and a window without a partner is a
+boundary part no cell accounts for. It can be a shared span the reading
+could not name, where `sketch` joins two corners that differ in their last
+digits, such as two blocks side by side on a turned plane. It can also be
+part of a closed loop `sketch` left out below its area floor
+(`prismcells.LoopEntitiesWalked`). The rule reads no difference between a
+wrong answer and a right one, so it costs right answers too. Over 6048
+Booleans of two blocks that touch, coincide or overlap, read with and without
+it:
+
+| Result | Without the rule | With it |
+|---|---|---|
+| `Intersect` of touching blocks answers one whole block | 112 | 0: 108 refuse, 4 are empty |
+| `Union` of touching (112) or coincident (31) blocks refuses a section it cannot record or finds invalid | 143 | 0: all 143 answer within their bound |
+| Right `Intersect` of coincident blocks | 144 | 128, and 16 refuse |
+| Right `Union` of coincident blocks with a volume bound of 8e-12 to 3e-8 mm³ | 111 | the same 111 calls answer, with volumes up to 2.1e-4 mm³ off and a bound of 5.9e-4 mm³ |
+
+Two readings skip such a window by a rule of their own:
+
+- `Split`'s tool may be an open walk with loose ends, so its windows are
+  skipped (`prismcells.CoincidentEdgesOpenTool`); `ClassifySplit` reads the
+  target's side alone;
+- the crossing charge (A6) skips a span that two records of one operand
+  share, such as the wall of a plate and of the boss flush with it in an
+  interface scene, where both records hold one exact carrier over the whole
+  window (the test of `ExactCarriers`). Every point of the withdrawn wall is
+  then on the wall the scene publishes, so what the other operand brings near
+  the one is charged against the other. Two records that agree only to a
+  rounding leave the scene unresolved: an edge of the other operand can lie
+  between them, and no published edge shows it. The classification of that
+  scene reads both records' sides from the span.
+
+A circle withdrawn whole takes the one circle of the other operand with the same
+recorded centre and radius bit for bit; none, or two of them, leave the scene
+unresolved. Nothing is decided from geometry.
 
 Each consumer reads the span as a boundary of both operands:
 
@@ -2273,20 +2329,43 @@ Each consumer reads the span as a boundary of both operands:
   separates; a piece is `TExact` only where both of its bounds were. A
   circular run, which would need its own densified `Polyline`, leaves the
   scene unresolved.
-- **Crossing charge.** The two entities of a span do not cross, so A6 skips
-  that pair at its end vertices and charges every other pair there.
+- **Crossing charge.** The two entities of a span do not cross there, so A6
+  skips that pair at the two ends of the span and charges every other pair
+  there. The same two entities meeting at any other vertex are charged like any
+  pair. This covers a third edge at a span's end only as far as `sketch`
+  reports it there: a vertex where every incident edge ends naturally is not
+  charged, and the charge of a third edge does not contain the span's own gap
+  (see the open point below).
 - **Displacement.** The result records the span on the named entity. The
   span's width bound is the gap between the two recorded entities — at the
   span's two ends, each end vertex's distance from both lines; for circular
   carriers, the centres' distance plus the radii's difference, an arc's
   radius read at both recorded endpoints — plus both incoming displacements,
   every square root rounded outward. It enters `crossing` in §7's formula
-  and covers a span the result keeps as boundary. `sketch`'s identity gate
-  decides the two recorded entities are one carrier (prism-boolean §4.1), so
-  a span inside or outside the result leaves nothing between two walls. An
-  incoming displacement does: the true walls can part by up to the width,
-  leaving a sliver no recorded edge bounds. A displaced pair with any span
-  that is not exactly one selected cell's boundary takes the mesh path.
+  and covers a span the result keeps as boundary. An incoming displacement
+  can part the true walls by up to the width, leaving a sliver no recorded
+  edge bounds: a displaced pair with any span that is not exactly one selected
+  cell's boundary takes the mesh path.
+- **Open: a span with a gap that the result does not keep.** `sketch`'s
+  identity gate (prism-boolean §4.1) names two walls as one where their
+  records differ within its band, such as a tooth's root arc that ends a
+  rounding off the hub's circle. The `Union` takes such a span as joined, and
+  nothing proves that no slit as wide as the gap stays between the two walls,
+  nor charges what one would change. `Union`s of teeth and hubs meet this all
+  the time: of 632 calls over one-tooth and whole-gear pairs, 436 hold such a
+  span on this path. Each volume was compared with a float value of the nominal
+  shape, and none misses it by more than its bound and a comparison slack of
+  1e-9 mm³ plus 1e-9 of that bound. That does not prove the bounds, and a slit
+  adds two walls, which no volume shows. The junction at the span's end is open
+  too.
+  Two parallel walls a gap `g` apart meet a flank at angle `θ` in two points
+  `g/sin θ` apart along the flank. That equals the carrier gap at a right angle
+  and is more at any other. A
+  closing proof needs the root strip covered over its whole directed span, the
+  movement of the two flank junctions, and the centroid. Refusing the span
+  would change 418 of the 425 such calls that were run with that refusal: 170
+  refuse, 248 lose round walls to facets, and 7 stay as they are. The pair is
+  therefore admitted.
 
 A union of two boxes sharing a wall whole, drawn on one carrier, cuts nothing
 and is `Exact`. A partial shared wall keeps the cut charge unless A1's entire
@@ -3177,7 +3256,8 @@ carrier (`prismcells.CoincidentReading.ExactCarriers`). Sketch's identity band
 alone cannot join a positive gap, so the reading only refuses:
 
 - A span of two lines lies on precisely one line, with both ends inside both
-  finite segments.
+  finite segments. The ends are Sketch's reported vertices, or the recorded
+  corners where A3 proved a computed vertex to stand for one.
 - A span of two arcs or circles (a dome on a ball of its radius, a ball on an
   equal ball, a half-torus on its torus) lies on one circle: both entities
   record the same centre, and every recorded value that defines either (a
@@ -3207,16 +3287,15 @@ from the other's centre, or one whose endpoint is a cos/sin rounding off the
 radius) continue to the mesh path. Two equal whole circles are not reached:
 Sketch publishes no cell for the pair, and the scene misses. An arc withdrawn
 into a window whose ends meet no partner's fragment ends (radii one ulp apart)
-is not a shared span, and the exact-carrier reading never sees it. The cells
-Sketch publishes without that arc are classified as in any other scene, and
-the outcome depends on which operand holds which arc. A dome of radius 10
-`Intersect` a ball one ulp larger, and a ball of radius 10 `Union` or `Cut` by
-a dome one ulp larger, build a body whose published volume bound contains the
-true volume. A ball one ulp larger than a radius-10 dome, under any of the
-three operations, and a dome one ulp larger `Intersect` a radius-10 ball miss
-and continue to the mesh path
+leaves the scene unresolved (A3): nothing states which wall stands for it, or on
+which side of that wall the operand lies. Such a pair misses for all three
+operations, whichever operand holds which arc, and continues to the mesh path,
+which refuses a ball and a dome of radius 10 in all seven tested rows
 (`apitest/revolve_boolean_shared_arc_test.go`,
-`TestCommonAxisRevolveSharedArcSpanUlpRadii`).
+`TestCommonAxisRevolveSharedArcSpanUlpRadii`). The rule gives up right answers
+here: without it three of the seven rows build a body whose volume bound holds
+the true volume. Two meridians whose facing walls
+lie less than Sketch's identity band apart miss the same way.
 
 An arc cut parameter is certified by Sketch (`TExact`) and its rounding is charged
 through `CutDelta` in `MergeWithChain`. A cut arc keeps its source

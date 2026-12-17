@@ -75,7 +75,8 @@ func UnprovenOnNewTriangles(faces []*Face) {
 }
 
 // UnboundUnprovenBox states an infinite bound on the box of a sheet with an unproven face, so that every proof that
-// reads the box to separate two bodies decides nothing. A document calls it on every body it places.
+// reads the box to separate two bodies decides nothing. The payload keeps the finite bound (BoxBoundHolder). A document
+// calls it on every body it places.
 func UnboundUnprovenBox(b *Body) {
 	if !UnprovenSheet(b) || math.IsInf(b.Bounds.Bound.Base(), 1) {
 		return
@@ -84,11 +85,23 @@ func UnboundUnprovenBox(b *Body) {
 	b.Bounds.Exactness = measurement.Approximate
 }
 
-// HeldBox is an operand's box as a sheet builder computes with it: an infinite bound, which the document states again
-// on the result where it has an unproven face, reads as zero.
-func HeldBox(box measurement.Box) measurement.Box {
-	if math.IsInf(box.Bound.Base(), 1) {
-		box.Bound = units.Millimeters(0)
+// BoxBoundHolder is the payload of a sheet that can hold an unproven face: one of Stitch, Unstitch or PatchEdges.
+// HeldBoxBound is the bound of the body's box in millimetres as it was built. It covers the faces that are proven.
+type BoxBoundHolder interface {
+	HeldBoxBound() float64
+}
+
+// HeldBox is b's box as a sheet builder computes with it. Where publication stated an infinite bound it has the finite
+// one of b's payload: the document states the infinite one again on a result that has an unproven face, and a proven face
+// split out of b needs the finite one. Without such a payload the bound stays infinite, which every builder refuses.
+func HeldBox(b *Body) measurement.Box {
+	box := b.Bounds
+	if !math.IsInf(box.Bound.Base(), 1) {
+		return box
+	}
+	if p, ok := b.ReadPayload().(BoxBoundHolder); ok {
+		held := p.HeldBoxBound()
+		box.Exactness, box.Bound = measurement.ExactnessOf(held), units.Millimeters(held)
 	}
 	return box
 }

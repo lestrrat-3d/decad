@@ -83,45 +83,48 @@ func LumpsProvenSeparate[F any, V comparable](components [][]F, walk func(F, fun
 	return true
 }
 
-// addOutward is a + w, one float further toward side where rounding left it short of the exact sum on that side, and a
-// bound on how far that lies from the exact sum.
-func addOutward(a, w, side float64) (float64, float64) {
-	s := a + w
-	part := s - a
-	lost := (a - (s - part)) + (w - part)
-	if lost*side > 0 {
-		out := math.Nextafter(s, math.Inf(int(side)))
-		return out, math.Abs(out - s)
+// PlacedBox is the box under xform of bodies whose own boxes are boxes, where a weld moved no corner by more than moved.
+// Its ends are the extremes of the placed box corners. They are not widened: an allowance added to a large end can round
+// away, and an end moved by it lies that much further from the true one. What can part an end from the true one goes into
+// Bound: the widest bound of boxes and moved, carried through xform (TurnedWidening), and the rounding of the placed
+// corners. delta is the rounding of the placed vertices. It does not stand for that of the corners, which can lie far
+// past every vertex: a circle has its one vertex at its seam. ok is false where an end or the bound is not finite.
+func PlacedBox(xform r3.Transform, boxes []measurement.Box, moved, delta float64) (measurement.Box, bool) {
+	widest, farthest := 0.0, 0.0
+	have := false
+	var lo, hi r3.Vec
+	for _, box := range boxes {
+		widest = math.Max(widest, box.Bound.Base())
+		farthest = max(farthest, proofbound.VecMaxAbs(box.Min), proofbound.VecMaxAbs(box.Max))
+		for _, x := range [2]float64{box.Min.X, box.Max.X} {
+			for _, y := range [2]float64{box.Min.Y, box.Max.Y} {
+				for _, z := range [2]float64{box.Min.Z, box.Max.Z} {
+					p := xform.Apply(r3.Vec{X: x, Y: y, Z: z})
+					if !proofbound.FiniteVec(p) {
+						return measurement.Box{}, false
+					}
+					if !have {
+						lo, hi = p, p
+						have = true
+						continue
+					}
+					lo = r3.Vec{X: math.Min(lo.X, p.X), Y: math.Min(lo.Y, p.Y), Z: math.Min(lo.Z, p.Z)}
+					hi = r3.Vec{X: math.Max(hi.X, p.X), Y: math.Max(hi.Y, p.Y), Z: math.Max(hi.Z, p.Z)}
+				}
+			}
+		}
 	}
-	return s, math.Abs(lost)
-}
-
-// BoxCorners expands a box before enumerating its corners in stitch order. The expanded ends are rounded outward, and
-// the second result bounds how far that moved any of them; it is zero where nothing rounded. WithEndRounding charges it.
-func BoxCorners(boxMin, boxMax r3.Vec, inflate float64) ([8]r3.Vec, float64) {
-	moved := 0.0
-	end := func(a, w, side float64) float64 {
-		out, by := addOutward(a, w, side)
-		moved = math.Max(moved, by)
-		return out
+	total := delta
+	if xform != r3.Identity() {
+		total = math.Max(total, proofbound.RigidRoundAllow(farthest, proofbound.VecMaxAbs(xform.Translation())))
 	}
-	lo := r3.Vec{X: end(boxMin.X, -inflate, -1), Y: end(boxMin.Y, -inflate, -1), Z: end(boxMin.Z, -inflate, -1)}
-	hi := r3.Vec{X: end(boxMax.X, inflate, 1), Y: end(boxMax.Y, inflate, 1), Z: end(boxMax.Z, inflate, 1)}
-	return [8]r3.Vec{
-		{X: lo.X, Y: lo.Y, Z: lo.Z}, {X: hi.X, Y: lo.Y, Z: lo.Z},
-		{X: lo.X, Y: hi.Y, Z: lo.Z}, {X: lo.X, Y: lo.Y, Z: hi.Z},
-		{X: hi.X, Y: hi.Y, Z: lo.Z}, {X: hi.X, Y: lo.Y, Z: hi.Z},
-		{X: lo.X, Y: hi.Y, Z: hi.Z}, {X: hi.X, Y: hi.Y, Z: hi.Z},
-	}, moved
-}
-
-// WithEndRounding is bound plus what BoxCorners' rounding moved an end, carried through xform. Where nothing rounded it
-// is bound itself.
-func WithEndRounding(bound, moved float64, xform r3.Transform) float64 {
-	if moved == 0 {
-		return bound
+	if widest > 0 || moved > 0 {
+		total = proofbound.AbsSumUpper(total, TurnedWidening(proofbound.AbsSumUpper(widest, moved), xform))
 	}
-	return proofbound.AbsSumUpper(bound, TurnedWidening(moved, xform))
+	if proofbound.IsNonFinite(total) {
+		return measurement.Box{}, false
+	}
+	return measurement.Box{Min: lo, Max: hi, Exactness: measurement.ExactnessOf(total), Bound: units.Millimeters(total)}, true
 }
 
 // TurnedWidening is a box bound carried through xform with the box's ends left where they are: a turned cube of
@@ -167,30 +170,17 @@ func MaxBound(budget *proofbound.WorkBudget, mags iter.Seq[float64]) (float64, e
 }
 
 // UnstitchBounds publishes one unstitched face's box as the retiring
-// receiver's own already-proven Bounds, inflated by its own Bound and then
-// carried through xform by its 8 corners (BoxCorners) — the reasoning
-// stitchrecord's bounds states for a curved Stitch operand, applied to a single face of
-// the body being split rather than a whole operand body. The published Bound
-// is exactly delta, on the terms stitchrecord's bounds publishes for a placed stitched
-// body. It is also the box PatchEdges reuses for its rebuilt face set.
+// receiver's own already-proven box, its corners carried through xform
+// (PlacedBox) — the reasoning stitchrecord's bounds states for a curved Stitch
+// operand, applied to a single face of the body being split rather than a whole
+// operand body. The published Bound is the placement's own rounding, of the
+// vertices (delta) or of the box's corners, plus the receiver's own Bound
+// carried through xform. It is also the box PatchEdges reuses for its rebuilt
+// face set.
 func UnstitchBounds(srcBounds measurement.Box, xform r3.Transform, delta float64) (measurement.Box, error) {
-	inflate := srcBounds.Bound.Base()
-	have := false
-	var lo, hi r3.Vec
-	corners, moved := BoxCorners(srcBounds.Min, srcBounds.Max, inflate)
-	for _, c := range corners {
-		p := xform.Apply(c)
-		if !proofbound.FiniteVec(p) {
-			return measurement.Box{}, fmt.Errorf(`%w: a placed unstitch bound is not representable`, decaderr.ErrUnsupported)
-		}
-		if !have {
-			lo, hi = p, p
-			have = true
-			continue
-		}
-		lo = r3.Vec{X: math.Min(lo.X, p.X), Y: math.Min(lo.Y, p.Y), Z: math.Min(lo.Z, p.Z)}
-		hi = r3.Vec{X: math.Max(hi.X, p.X), Y: math.Max(hi.Y, p.Y), Z: math.Max(hi.Z, p.Z)}
+	box, ok := PlacedBox(xform, []measurement.Box{srcBounds}, 0, delta)
+	if !ok {
+		return measurement.Box{}, fmt.Errorf(`%w: a placed unstitch bound is not representable`, decaderr.ErrUnsupported)
 	}
-	total := WithEndRounding(delta, moved, xform)
-	return measurement.Box{Min: lo, Max: hi, Exactness: measurement.ExactnessOf(total), Bound: units.Millimeters(total)}, nil
+	return box, nil
 }
