@@ -5,14 +5,22 @@ import "math/big"
 // RatFrac sets z = n/d in lowest terms, as z.SetFrac(n, d) does, and returns
 // z. A positive power-of-two d cancels against n by a shift of n's trailing
 // zero bits instead of a GCD: gcd(n, 2^k) = 2^min(tz(n), k), so the shifted
-// pair is big.Rat's lowest terms. Any other d takes z.SetFrac. z must not
-// alias n or d; n and d are not modified.
+// pair is big.Rat's lowest terms. For another positive d, a shared factor of
+// at least 2^64 is removed before SetFrac; SetFrac normalizes the remainder.
+// z must not alias n or d; n and d are not modified.
 func RatFrac(z *big.Rat, n, d *big.Int) *big.Rat {
 	if d.Sign() > 0 {
 		k := d.TrailingZeroBits()
 		if uint(d.BitLen()) == k+1 {
 			z.Num().Set(n)
 			return setPowerOfTwoFrac(z, k)
+		}
+		// Only pay for temporary integers when a full 64-bit factor is removed.
+		if k >= 64 && n.Sign() != 0 {
+			shift := min(k, n.TrailingZeroBits())
+			if shift >= 64 {
+				return z.SetFrac(new(big.Int).Rsh(n, shift), new(big.Int).Rsh(d, shift))
+			}
 		}
 	}
 	return z.SetFrac(n, d)
