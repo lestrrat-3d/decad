@@ -313,9 +313,9 @@ the two frames share one origin: with an arc in the second section, with operand
 offset whose exact part off the plane the level check rounds to zero, or on a stacked, grouped or face-by-face route. A
 `Cut` that bores a stepped Revolve through with a prism tool is one of these: it can write the bore wall where the
 rounded placement puts it (1 mm off by reading, for frames 2^53 mm from the origin). The translated blind-`Cut` route,
-for operands with one stored frame and basis, charges its own translation, and the `Cut` that bores a Revolve along its
-axis checks its placement exactly. The missed position error grows with the distance from the world origin; 1e-10 mm at
-1e6 mm is an observed example.
+for operands with one stored frame and basis, charges its own translation. The through-bore `Cut` of a full Revolve whose
+straight-sided meridian has at least one sloped wall checks its placement exactly. The missed position error grows with
+the distance from the world origin; 1e-10 mm at 1e6 mm is an observed example.
 
 A chain of mesh `decad.Union` calls over wire-like solids (extruded cylinders, revolved rings, swept round cords, coils)
 publishes a held bound well above its chording where two walls meet nearly tangent, as they do at every bend of a

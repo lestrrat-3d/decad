@@ -960,7 +960,8 @@ arithmetic on the already rounded translation, so it can write the bore wall whe
 that translation puts it. In all of these only the application rounding, if any, is
 charged, and the result can publish a short bound. The `CutTranslation` route
 charges its own translation. Surface, trim, extend and split routes and the
-common-axis Revolve Boolean require an identity map, and the axial Revolve bore
+common-axis Revolve Boolean require an identity map. The through-bore of a full
+Revolve with a straight-sided meridian and at least one sloped wall
 (`revolvebore.MapAxial`) compares the held map with the exact lifts.
 
 **An input's own prior displacement, `δ_A` or `δ_B`.** Either input can already
