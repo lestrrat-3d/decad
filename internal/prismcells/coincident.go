@@ -41,6 +41,18 @@ import (
 // read: its partner is the other operand's circle with the same recorded
 // centre and radius bit for bit, and anything else is unresolved.
 //
+// A straight window has a second way to its partner. Sketch publishes one float
+// point for a vertex, and that can be the cut it computed on another edge
+// there, a last digit away from the recorded corner. A published line that
+// reaches its own Point at its own natural end states the vertex of that Point
+// (lineCorners). A line window without a partner at its recorded corners is
+// looked up once more at those vertices. This finds a candidate and proves
+// nothing: two corners that differ can share a vertex. The candidate becomes a
+// partner only where both records prove the window, by recordedLineSpan: one
+// exact line, each end on both segments, and one order. The vertices stay the
+// span's ends for matching, the recorded corners are read for the geometry.
+// Arcs and circles have no second way.
+//
 // Two readings skip a window that has no partner, each by its own rule.
 // Split's tool may be an open walk, whose loose ends bound no cell
 // (CoincidentEdgesOpenTool). The crossing charge skips a span that two records
@@ -174,39 +186,91 @@ func exactSpan(span CoincidentSpan) bool {
 }
 
 // exactLineSpan reports whether both recorded lines of span lie on precisely
-// one line and cover the reported span.
+// one line and cover the span, read at the reported vertices or, where one of
+// them is a computed point beside a recorded corner, at the recorded corners.
 func exactLineSpan(span CoincidentSpan) bool {
-	losing, ok := span.Losing.(*sketch.Line)
-	if !ok || span.A == span.B {
+	named, okNamed := span.Named.(*sketch.Line)
+	losing, okLosing := span.Losing.(*sketch.Line)
+	return okNamed && okLosing &&
+		(linesHold(named, losing, span.A, span.B) || recordedLineSpan(named, losing, span))
+}
+
+// recordedLineSpan reports whether the records of both lines prove the span. An
+// end of it that is a line's own endpoint is that line's recorded point, and
+// two such points must be equal. An end that is neither line's own is the
+// reported vertex. Both ends must lie on both segments, on one exact line, and
+// follow each other along each line as the line's parameters say.
+func recordedLineSpan(named, losing *sketch.Line, span CoincidentSpan) bool {
+	a, okA := lineSpanEnd(span.A, named, span.NamedT[0], losing, span.LosingT[0])
+	b, okB := lineSpanEnd(span.B, named, span.NamedT[1], losing, span.LosingT[1])
+	return okA && okB && linesHold(named, losing, a, b) &&
+		runsAlong(named, span.NamedT, a, b) && runsAlong(losing, span.LosingT, a, b)
+}
+
+// linesHold reports whether the points a and b are two, and both lie on each of
+// the two recorded segments exactly.
+func linesHold(named, losing *sketch.Line, a, b [2]float64) bool {
+	if a == b {
 		return false
 	}
 	g := losing.Geometry()
 	for _, p := range [][2]float64{{g.Start.X, g.Start.Y}, {g.End.X, g.End.Y}} {
-		if pointLineDistanceUpper(p, span.Named) != 0 {
+		if pointLineDistanceUpper(p, named) != 0 {
 			return false
 		}
 	}
-	for _, entity := range []sketch.Entity{span.Named, span.Losing} {
-		line, ok := entity.(*sketch.Line)
-		if !ok {
-			return false
-		}
-		g := line.Geometry()
-		axis := 0
-		if g.Start.X == g.End.X {
-			axis = 1
-		}
-		lo, hi := [2]float64{g.Start.X, g.Start.Y}[axis], [2]float64{g.End.X, g.End.Y}[axis]
-		if lo > hi {
-			lo, hi = hi, lo
-		}
-		for _, p := range [][2]float64{span.A, span.B} {
-			if pointLineDistanceUpper(p, entity) != 0 || p[axis] < lo || p[axis] > hi {
+	for _, line := range []*sketch.Line{named, losing} {
+		lo, hi, axis := lineRange(line)
+		for _, p := range [][2]float64{a, b} {
+			if pointLineDistanceUpper(p, line) != 0 || p[axis] < min(lo, hi) || p[axis] > max(lo, hi) {
 				return false
 			}
 		}
 	}
 	return true
+}
+
+// lineRange is the coordinates of a line's start and end on an axis along which
+// they differ: the first, or the second for a line parallel to it.
+func lineRange(line *sketch.Line) (start, end float64, axis int) {
+	g := line.Geometry()
+	if g.Start.X == g.End.X {
+		return g.Start.Y, g.End.Y, 1
+	}
+	return g.Start.X, g.End.X, 0
+}
+
+// runsAlong reports whether line runs from a to b where its parameters t at the
+// two rise, and from b to a where they fall. Both points lie on the line.
+func runsAlong(line *sketch.Line, t [2]float64, a, b [2]float64) bool {
+	start, end, axis := lineRange(line)
+	return t[0] != t[1] && a[axis] != b[axis] && (t[0] < t[1]) == ((a[axis] < b[axis]) == (start < end))
+}
+
+// lineSpanEnd is one end of a line span: the recorded endpoint of each line
+// that ends there, at its parameter 0 or 1, else the reported vertex. It
+// reports false where both lines end there in different recorded points.
+func lineSpanEnd(reported [2]float64, named *sketch.Line, namedT float64, losing *sketch.Line, losingT float64) ([2]float64, bool) {
+	end, have := reported, false
+	for _, own := range []struct {
+		line *sketch.Line
+		t    float64
+	}{{named, namedT}, {losing, losingT}} {
+		g := own.line.Geometry()
+		p := [2]float64{g.Start.X, g.Start.Y}
+		switch own.t {
+		case 0:
+		case 1:
+			p = [2]float64{g.End.X, g.End.Y}
+		default:
+			continue
+		}
+		if have && p != end {
+			return [2]float64{}, false
+		}
+		end, have = p, true
+	}
+	return end, true
 }
 
 // exactCircleSpan reports whether span's two circular entities hold one exact
@@ -427,6 +491,7 @@ func otherRecord(losing, candidate Origin) bool {
 func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles []*sketch.Profile, rule spanRule) (CoincidentReading, bool, error) {
 	frags := map[sketch.Entity][]lineFrag{}
 	seen := map[edgeSpan]struct{}{}
+	corners := lineCorners{}
 	for _, p := range profiles {
 		for _, loop := range append([][]sketch.BoundaryEdge{p.Outer}, p.Holes...) {
 			for _, e := range loop {
@@ -434,18 +499,24 @@ func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 					return CoincidentReading{}, false, err
 				}
 				k := edgeSpan{entity: e.Entity, t0: e.TStart, t1: e.TEnd}
-				if _, dup := seen[k]; dup {
-					continue
-				}
-				seen[k] = struct{}{}
+				_, dup := seen[k]
 				if len(e.Polyline) < 2 {
+					if dup {
+						continue
+					}
 					return CoincidentReading{}, false, nil
 				}
 				first, last := e.Polyline[0], e.Polyline[len(e.Polyline)-1]
 				if e.Reversed {
 					first, last = last, first
 				}
-				frags[e.Entity] = append(frags[e.Entity], lineFrag{t0: e.TStart, t1: e.TEnd, p0: first, p1: last})
+				f := lineFrag{t0: e.TStart, t1: e.TEnd, p0: first, p1: last}
+				corners.read(e.Entity, f)
+				if dup {
+					continue
+				}
+				seen[k] = struct{}{}
+				frags[e.Entity] = append(frags[e.Entity], f)
 			}
 		}
 	}
@@ -465,6 +536,33 @@ func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 			out.Edges[e] = c
 		}
 		return true
+	}
+	// partnerAt finds the partner of ent's window among the entities other
+	// admits, and the span the two share. A nil partner is none; ok=false is
+	// spanPartner's. A line's window that has none at ent's recorded corners is
+	// looked up at their vertices. What that finds must be one line and prove
+	// the window, or the window has no partner, as without the second lookup.
+	partnerAt := func(ent sketch.Entity, origin Origin, w window, other func(losing, candidate Origin) bool) (spanMatch, CoincidentSpan, bool) {
+		span := func(match spanMatch, a, b [2]float64) CoincidentSpan {
+			return CoincidentSpan{Named: match.partner, Losing: ent, A: a, B: b,
+				LosingT: [2]float64{w.lo, w.hi}, NamedT: match.params}
+		}
+		match, ok := spanPartner(tags, origin, other, ent, frags, w.pLo, w.pHi)
+		if !ok || match.partner != nil {
+			return match, span(match, w.pLo, w.pHi), ok
+		}
+		a, b, moved := corners.ends(ent, w)
+		if !moved {
+			return spanMatch{}, CoincidentSpan{}, true
+		}
+		match, ok = spanPartner(tags, origin, other, ent, frags, a, b)
+		losing, okLosing := ent.(*sketch.Line)
+		named, okNamed := match.partner.(*sketch.Line)
+		found := span(match, a, b)
+		if !ok || !okLosing || !okNamed || !recordedLineSpan(named, losing, found) {
+			return spanMatch{}, CoincidentSpan{}, true
+		}
+		return match, found, true
 	}
 	// read adds ent's spans, and reports whether all of ent is accounted for.
 	read := func(ent sketch.Entity, origin Origin) bool {
@@ -497,7 +595,7 @@ func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 			return false
 		}
 		for _, w := range windows {
-			match, ok := spanPartner(tags, origin, rule.partner, ent, frags, w.pLo, w.pHi)
+			match, span, ok := partnerAt(ent, origin, w, rule.partner)
 			if !ok {
 				return false
 			}
@@ -508,9 +606,8 @@ func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 				if !rule.ownRecords {
 					return false
 				}
-				own, ok := spanPartner(tags, origin, otherRecord, ent, frags, w.pLo, w.pHi)
-				if !ok || own.partner == nil || !exactSpan(CoincidentSpan{Named: own.partner, Losing: ent, A: w.pLo, B: w.pHi,
-					LosingT: [2]float64{w.lo, w.hi}, NamedT: own.params}) {
+				own, span, ok := partnerAt(ent, origin, w, otherRecord)
+				if !ok || own.partner == nil || !exactSpan(span) {
 					return false
 				}
 				continue // a wall of two records of one operand
@@ -528,8 +625,7 @@ func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 			if !claim(match.edges, Coincidence{Partner: ent, Opposite: opposite}) {
 				return false
 			}
-			out.Spans = append(out.Spans, CoincidentSpan{Named: match.partner, Losing: ent, A: w.pLo, B: w.pHi,
-				LosingT: [2]float64{w.lo, w.hi}, NamedT: match.params})
+			out.Spans = append(out.Spans, span)
 		}
 		return true
 	}
@@ -544,6 +640,53 @@ func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 		return CoincidentReading{}, false, nil
 	}
 	return out, true, nil
+}
+
+// lineCorners is the vertex sketch publishes at each Point in which a published
+// line ends, as far as the published edges state it. A cut states nothing about
+// a Point. A Point stated at two different vertices is torn and has none.
+type lineCorners map[*sketch.Point]lineCorner
+
+type lineCorner struct {
+	at   [2]float64
+	torn bool
+}
+
+// read takes what the fragment f of ent states: the vertex of each Point in
+// which the line reaches its own natural end.
+func (c lineCorners) read(ent sketch.Entity, f lineFrag) {
+	line, ok := ent.(*sketch.Line)
+	if !ok {
+		return
+	}
+	state := func(p *sketch.Point, at [2]float64) {
+		old, ok := c[p]
+		c[p] = lineCorner{at: at, torn: ok && (old.torn || old.at != at)}
+	}
+	if f.t0 == 0 {
+		state(line.Start, f.p0)
+	}
+	if f.t1 == 1 {
+		state(line.End, f.p1)
+	}
+}
+
+// ends is the two ends of a line's window w with each of the line's own corners
+// at its stated vertex. It reports false where that changes neither end, where
+// both ends are one vertex, and for any other entity.
+func (c lineCorners) ends(ent sketch.Entity, w window) (a, b [2]float64, moved bool) {
+	line, ok := ent.(*sketch.Line)
+	if !ok {
+		return a, b, false
+	}
+	a, b = w.pLo, w.pHi
+	if v, ok := c[line.Start]; ok && !v.torn && w.lo == 0 {
+		a = v.at
+	}
+	if v, ok := c[line.End]; ok && !v.torn && w.hi == 1 {
+		b = v.at
+	}
+	return a, b, a != b && (a != w.pLo || b != w.pHi)
 }
 
 // entityWindows is every parameter range of ent its sorted fragments fs do

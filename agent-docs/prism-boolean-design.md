@@ -2247,7 +2247,19 @@ fragments do not cover. `prismcells.CoincidentEdges` reads every such span
 from that report alone: the windows are the gaps in the losing entity's own
 fragments, a window's ends are vertices `sketch` split both entities at, and
 the partner is the one entity of the other operand, on the same kind of
-carrier, with fragment ends at both. Two candidates make the scene
+carrier, with fragment ends at both. A window end that is the losing entity's
+own corner is read at the recorded corner. `sketch` can publish a cut it
+computed on another edge for that vertex, a last digit beside the corner. So a
+straight window without a partner is looked up once more: a published line that
+reaches a `sketch` Point at its own natural end states the vertex of that Point,
+and the losing line's own Points are read there (`lineCorners`). Two edges that
+state different vertices for one Point state nothing. The lookup only finds a
+candidate. It becomes the partner where both records prove the window
+(`recordedLineSpan`): one exact line, each end on both segments, read at the
+recorded corner where the end is one, two recorded corners at one end equal, and
+both lines running through the ends as their parameters say. Two coaxial
+meridians on one axis need this where the crossing with the second one's wall
+rounds. Arcs and circles have no second lookup. Two candidates make the scene
 unresolved, and so does none. An operand's boundary is closed loops, every
 part of which bounds its material, and a window without a partner is a
 boundary part no cell accounts for. It can be a shared span the reading
@@ -3232,7 +3244,8 @@ carrier (`prismcells.CoincidentReading.ExactCarriers`). Sketch's identity band
 alone cannot join a positive gap, so the reading only refuses:
 
 - A span of two lines lies on precisely one line, with both ends inside both
-  finite segments.
+  finite segments. The ends are Sketch's reported vertices, or the recorded
+  corners where a vertex is a computed point beside one (A3).
 - A span of two arcs or circles (a dome on a ball of its radius, a ball on an
   equal ball, a half-torus on its torus) lies on one circle: both entities
   record the same centre, and every recorded value that defines either (a

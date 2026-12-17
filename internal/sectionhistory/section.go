@@ -76,6 +76,23 @@ func keeper(op meshbool.OperationKind) (func(a, b bool) bool, error) {
 	return nil, fmt.Errorf(`%w: section history reads only Union, Cut and Intersect`, decaderr.ErrUnsupported)
 }
 
+// sceneRefusal is the refusal of a scene whose boundary is not accounted for,
+// nil for one that is: contained where Sketch proves each cell's containment,
+// walked where its cells walk every recorded loop, read where every span two
+// loops share was attributed. The most telling reason comes first, and a scene
+// that was not read refuses whatever the other two say.
+func sceneRefusal(contained, walked, read bool) error {
+	switch {
+	case !contained:
+		return fmt.Errorf(`%w: %s: Sketch does not prove each cell's containment`, decaderr.ErrUnsupported, msgRegion)
+	case !walked:
+		return fmt.Errorf(`%w: %s: Sketch publishes no cell along part of a recorded loop`, decaderr.ErrUnsupported, msgRegion)
+	case !read:
+		return fmt.Errorf(`%w: %s`, decaderr.ErrUnsupported, msgRegion)
+	}
+	return nil
+}
+
 // combine arranges the two exact sections, each a list of regions, in one
 // private Sketch scene and keeps the cells keep selects
 // (agent-docs/prism-boolean-design.md §4.1-§4.2, agent-docs/section-design.md
@@ -116,36 +133,40 @@ func combine(ctx context.Context, pa, pb []momentinput.Profile, keep func(a, b b
 		return nil, err
 	}
 	// Both inputs are exact, so the only charge left is the gap across a span
-	// two near-coincident carriers share. An exact section allows none.
-	if ok, err := delta.ChargeCrossings(budget, tags, profiles, 0, 0, 0); err != nil || !ok || delta.Crossing != 0 {
-		if err != nil {
-			return nil, err
-		}
-		return nil, fmt.Errorf(`%w: %s`, decaderr.ErrUnsupported, msgRegion)
-	}
-	matterA, matterB, resolved, err := prismcells.ContainedMembership(budget, profiles, loops)
+	// two near-coincident carriers share. An exact section allows none. The
+	// charge is not read where a part of a recorded loop has no cell and no
+	// partner. That refuses below in any case, and the two checks before it say
+	// why where they can.
+	read, err := delta.ChargeCrossings(budget, tags, profiles, 0, 0, 0)
 	if err != nil {
 		return nil, err
 	}
-	if !resolved {
-		return nil, fmt.Errorf(`%w: %s: Sketch does not prove each cell's containment`, decaderr.ErrUnsupported, msgRegion)
+	if read && delta.Crossing != 0 {
+		return nil, fmt.Errorf(`%w: %s`, decaderr.ErrUnsupported, msgRegion)
+	}
+	matterA, matterB, contained, err := prismcells.ContainedMembership(budget, profiles, loops)
+	if err != nil {
+		return nil, err
 	}
 	// A recorded loop Sketch dropped below its area floor has edges no cell
 	// walks, while its verdicts still read as proven.
-	if walked, err := prismcells.LoopEntitiesWalked(budget, tags, profiles); err != nil || !walked {
-		if err != nil {
+	walked := false
+	if contained {
+		if walked, err = prismcells.LoopEntitiesWalked(budget, tags, profiles); err != nil {
 			return nil, err
 		}
-		return nil, fmt.Errorf(`%w: %s: Sketch publishes no cell along part of a recorded loop`, decaderr.ErrUnsupported, msgRegion)
 	}
-	reading, read, err := prismcells.ClassifyNested(budget, tags, profiles)
+	if err := sceneRefusal(contained, walked, read); err != nil {
+		return nil, err
+	}
+	reading, classified, err := prismcells.ClassifyNested(budget, tags, profiles)
 	if err != nil {
 		return nil, err
 	}
 	// Sketch's verdicts and the edge directions describe one arrangement, so no
 	// consistent arrangement reaches a disagreement and no fixture does; the
 	// check keeps the verdicts falsifiable rather than trusted.
-	if !read || !agrees(reading, matterA, matterB) {
+	if !classified || !agrees(reading, matterA, matterB) {
 		return nil, fmt.Errorf(`%w: %s`, decaderr.ErrUnsupported, msgRegion)
 	}
 	selected := make([]bool, len(profiles))
