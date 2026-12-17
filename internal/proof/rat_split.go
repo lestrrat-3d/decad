@@ -171,6 +171,9 @@ func CmpRat(a, b *big.Rat) int {
 	if !aInt && !bInt && a.Denom().Cmp(b.Denom()) == 0 {
 		return an.Cmp(bn)
 	}
+	if result, ok := cmpRatFixed256(an, bn, a, b, aInt, bInt, sa); ok {
+		return result
+	}
 	var x, y big.Int
 	return mulDenom(&x, an, b).Cmp(mulDenom(&y, bn, a))
 }
