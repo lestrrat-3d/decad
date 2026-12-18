@@ -160,7 +160,18 @@ func Shell(ctx context.Context, env topo.Env, b *topo.Body, call ShellCall) (*to
 		return nil, fmt.Errorf(`%w: this evaluator shells a straight prism or its one-line Sweep reduction only`, decaderr.ErrUnsupported)
 	}
 	if err := pp.RequireExactSection("shells"); err != nil {
-		return nil, err
+		start, end, capErr := classifyRemovedCaps(caps, removed)
+		if !call.Inward || route.Prism != nil || sweepStraight || len(removed) != 2 ||
+			capErr != nil || !start || !end || !pp.OwnsInset(b) {
+			return nil, err
+		}
+		inset, checkErr := pp.InsetSection(proofbound.NewWorkBudget(ctx))
+		if checkErr != nil {
+			return nil, checkErr
+		}
+		if inset == nil {
+			return nil, err
+		}
 	}
 	var removedStart, removedEnd bool
 	var sides map[int]struct{}

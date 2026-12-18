@@ -198,6 +198,21 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 		}
 		pw = resolved
 	}
+	if pp.tube != nil {
+		// Eight edges validate the snapshot. Four point lifts and two
+		// exact directions per wall use a fresh counter on deferred builds.
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if err := work.Step(8); err != nil {
+			return nil, err
+		}
+		if key, ok := pp.tubeKey(); !ok || key != pp.tube.key {
+			pp.tube = nil
+		} else if err := work.Step(4 + 9*wallPlaneWork); err != nil {
+			return nil, err
+		}
+	}
 	for li, loop := range loops {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -250,22 +265,13 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 		ig.AreaBound,
 		proofbound.SectionDisplacementArea(delta, walks, proofbound.AbsSumUpper(perimeter.Value, perimeter.Bound)),
 	))
+
+	if pp.tube != nil && pp.tube.allowance != 0 {
+		regionArea.Bound = proofbound.AbsSumUpper(regionArea.Bound, pp.tube.allowance)
+	}
 	capStart.AreaBound = regionArea.Bound
 	capEnd.AreaBound = regionArea.Bound
-	volumeArea := regionArea
-	if pp.tube != nil {
-		// A deferred placement starts with a fresh counter and these
-		// eight whole lines incur no free-form integration charges.
-		if err := work.Step(8); err != nil {
-			return nil, err
-		}
-		if key, ok := pp.tubeKey(); ok && key == pp.tube.key {
-			volumeArea.Bound = proofbound.AbsSumUpper(regionArea.Bound, pp.tube.allowance)
-		} else {
-			pp.tube = nil
-		}
-	}
-	volume := proofbound.BoundedMul(volumeArea, height)
+	volume := proofbound.BoundedMul(regionArea, height)
 	caps := proofbound.BoundedMul(proofbound.ExactScalar(2), regionArea)
 	sides := proofbound.BoundedMul(perimeter, height)
 	area := proofbound.BoundedAdd(caps, sides)
@@ -306,6 +312,20 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 	// figure proven only for the recorded section.
 	cu.Bound = proofbound.AbsSumUpper(cu.Bound, delta)
 	cv.Bound = proofbound.AbsSumUpper(cv.Bound, delta)
+	if pp.tube != nil {
+		// Both rectangles have the same exact center even when the
+		// rounded cavity shifts the integral over the recorded annulus.
+		gap := func(held, a, b float64) float64 {
+			half := func(x float64) proofbound.BoundedScalar {
+				return proofbound.BoundedMul(proofbound.ExactScalar(x), proofbound.ExactScalar(0.5))
+			}
+			d := proofbound.BoundedSub(proofbound.ExactScalar(held), proofbound.BoundedAdd(half(a), half(b)))
+			return proofbound.AbsSumUpper(math.Abs(d.Value), d.Bound)
+		}
+		a, c := pp.tube.key.outer[0], pp.tube.key.outer[2]
+		cu.Bound = max(cu.Bound, gap(cu.Value, a.U, c.U))
+		cv.Bound = max(cv.Bound, gap(cv.Value, a.V, c.V))
+	}
 	centroidBound := pp.PointBound(cu, cv, zc)
 	geometryBound, err := pp.CentroidGeometryBound(pp.Profile, centroidValue, work, pw)
 	if err != nil {
@@ -373,6 +393,10 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 	// A record never survives a Build: only BuildWithRecord binds one to the
 	// body it mints (agent-docs/prism-boolean-design.md Part K §3.4).
 	pp.Carriers = nil
+	pp.tubeOwner = nil
+	if pp.tube != nil {
+		pp.tubeOwner = body
+	}
 	body.Payload = pp
 	if witness != nil && witness.valid && len(witness.Walls) == len(pp.Profile.Outer.Segments) {
 		witness.Body, witness.CapStart, witness.CapEnd = body, capStart, capEnd
@@ -731,6 +755,10 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 			}
 		}
 		w.LengthBound = proofbound.AbsSumUpper(w.LengthBound, walkLenAllow)
+		if recordPrismFace && roleLoop == 1 && pp.tube != nil {
+			c := pp.tube.corners
+			w.LengthBound = proofbound.AbsSumUpper(w.LengthBound, c[i], c[(i+1)%4])
+		}
 		if budget != nil {
 			if err := budget.ReserveRecords(ctx, 1); err != nil {
 				return nil, nil, nil, proofbound.BoundedScalar{}, err
@@ -760,6 +788,11 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 		return nil, nil, nil, proofbound.BoundedScalar{}, err
 	}
 	n := len(walks)
+	inset := recordPrismFace && roleLoop == 1 && pp.tube != nil && n == 4
+	var factor float64
+	if inset {
+		factor = pp.LiftFactor()
+	}
 
 	// Junction vertices, shared between neighbors: junction i sits at walk
 	// i's start (== walk i−1's end). A single whole closed curve has none.
@@ -860,6 +893,10 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 			u, v, extra, err := junction(prev, w)
 			if err != nil {
 				return nil, nil, nil, proofbound.BoundedScalar{}, err
+			}
+			if inset {
+				local := pp.tube.corners[w.Segs[0]]
+				extra = proofbound.AbsSumUpper(extra, proofbound.ProductUpper(factor, local))
 			}
 			bottomV[i], err = rimVertex(u, v, pp.Z0, pp.Z0Delta, extra, levelZ0)
 			if err != nil {
@@ -1079,7 +1116,18 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 				return nil, nil, nil, proofbound.BoundedScalar{}, err
 			}
 		}
-		pp.StateWallPlane(face, loop.Segments, w.Segs)
+		if pp.InsetBlend {
+			// All unit normals differ by at most two. The rewritten
+			// carrier proves position only, so withhold directional
+			// readings and exact mesh tags even after placement.
+			face.InsetPlane = true
+			face.NormalBound = 2
+		} else if inset && (pp.tube.corners[i] != 0 || pp.tube.corners[(i+1)%4] != 0) {
+			face.InsetPlane = true
+			pp.boundInsetNormal(face, i)
+		} else {
+			pp.StateWallPlane(face, loop.Segments, w.Segs)
+		}
 
 		bottomEdge.Faces = append(bottomEdge.Faces, face)
 		topEdge.Faces = append(topEdge.Faces, face)

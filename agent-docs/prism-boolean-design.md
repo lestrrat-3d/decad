@@ -118,6 +118,13 @@ not stack, and a topology the region resolution does not cover (§4.4).
 
 ## 3. The admitted class
 
+A prism with a rectangular inset witness carries rounded cavity walls
+even when `SectionDelta` is zero. The analytic pair routes cannot transport
+that witness to a different arrangement. Use the bounded operand mesh for
+these pairs. Skip the analytic side-notch fallback for the same reason.
+The extended multi-body Union also skips such operands before reading
+their carrier records because those records omit the inset.
+
 ### 3.1 Entry gate (silent fallback, never an error)
 
 Checked before any `sketch` call, on the two operands' *current* payloads
@@ -5906,9 +5913,25 @@ A valid record proves, for the payload's recorded section `S` and the section
   read.
 
 With every entry zero the claim says `S*` is `S` as evaluator §4 denotes it,
-closing paths included. So a payload with `SectionDelta == 0`, and a loop a
+closing paths included. So a payload with `SectionDelta == 0` and no inset witness, and a loop a
 producer copies from such a payload unchanged, has a true zero record whatever
 its arcs' radial residuals.
+
+For an inward rectangular tube with an inset witness, the generic zero
+record and exact-carrier gates decline. A blend can derive a temporary
+record after checking the live body owner and the inset's two ordered
+rings, frame and levels. Each build binds its own owner. The outer loop
+is unchanged. Each cavity line must advance along its corresponding
+rectangle side in the reversed walk (modify-design §10). Its two endpoint
+errors bound CR2 even if their rounding tilts the held line. Use their
+maximum for the line and the ending corner error for CR3. Each junction
+is a single point. Bound CR4 by the maximum entry and loop bound.
+Require a unique edge match across both loops before a lateral blend.
+The rewritten prism receives its own record through `BuildWithRecord`.
+
+A grouped blind Cut cannot replay the rounded cavity as an exact hole
+even if the operand is a direct Extrude of a bounded Section. Decline
+that replay before reading its source history.
 
 #### 3.3 Lemma H — the pointwise segment bound
 
@@ -5975,10 +5998,14 @@ and true only when:
 - the payload's profile equals the record's copy loop for loop and segment for
   segment (`momentinput.ExactProfileEqual`).
 
-A payload with `SectionDelta == 0` answers a record of zeros whatever body holds
-it: it denotes its own record. Anything else answers false, which keeps today's
-refusals. Every reader (§5.3's operands, §5.4's target, §7's receiver, §8's
-receiver) reads through `CarrierRecordOf` on the body it was handed.
+A payload with `SectionDelta == 0` and no inset witness answers a record
+of zeros because it denotes its recorded section. An inset witness rules
+out that inference. The ordinary record readers (§§5.3–5.4, 7–8) call
+`CarrierRecordOf` on the live body. The blend readers in §§7–8 use
+`BlendCarrierRecordOf` to check a rectangular inset against its owner
+and derive the temporary bounds in §3.2. That function delegates to
+`CarrierRecordOf` for the other receivers. A failed check declines the
+record.
 
 So no pass-through can carry a record. A construction that copies a payload into
 its result (`prismcells.MatchCutNoOp` returning the target for a tool inside a

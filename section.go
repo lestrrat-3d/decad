@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/contactround"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectioncert"
 	"github.com/lestrrat-3d/decad/internal/sectionclip"
 	"github.com/lestrrat-3d/decad/internal/sectionhistory"
@@ -46,6 +47,10 @@ import (
 // proves which operand each cell lies in, and every line junction Sketch
 // certifies exact; a gap-shifted result is refused. The
 // bounded result enters only straight solid Extrude with an independent Distance.
+// An inward rectangular tube with rounded inset corners returns its
+// recorded outer and inner polygons on a plane preserving its own axes.
+// Only a straight solid Extrude with an independent Distance accepts
+// this bounded profile. The Sketch reports the recorded coordinates.
 // An original SolidFromMesh body also admits a plane that misses every mesh
 // vertex and cuts at most 64 loops and 2048 edges. Its rounded profiles are
 // bounded and enter only that Extrude path.
@@ -179,6 +184,17 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 	pp, ok := payload.(prismPayload)
 	if !ok || pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 {
 		return nil, nil, fmt.Errorf(`%w: section needs an exact straight prism`, ErrUnsupported)
+	}
+	inset, err := pp.InsetSection(proofbound.NewWorkBudget(ctx))
+	if err != nil {
+		return nil, nil, err
+	}
+	if inset != nil {
+		polygons, err := sectionclip.DisplacedPrismLoops(ctx, pp, plane)
+		if err != nil {
+			return nil, nil, err
+		}
+		return sectioncert.ReconstructBoundedLoops(ctx, polygons, plane, inset)
 	}
 	profile := pp.Profile
 	if !pp.SectionPlaneInside(plane) {

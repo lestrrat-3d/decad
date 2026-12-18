@@ -3600,3 +3600,4 @@
 15	0.00	TestTouchingBlocksShareNoVolume
 15	0.00	TestTouchingRingsShareNoVolume
 15	0.00	TestDisjointCutRetainsTargetPrismRecordNormalBound
+15	0.02	TestSectionOfADisplacedTubeCarriesTheDisplacement

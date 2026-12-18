@@ -265,10 +265,11 @@ func AllTetrahedronEligible(faces []*topo.Face) bool {
 // mismatch a second caller, so the tighter check closes it here rather than
 // leave two admission rules that can disagree.
 func FaceIsTetrahedronEligible(f *topo.Face) bool {
+	return f.NormalBound == 0 && straightPlane(f)
+}
+
+func straightPlane(f *topo.Face) bool {
 	if _, ok := f.Surface.(surfacegeom.Plane); !ok {
-		return false
-	}
-	if f.NormalBound != 0 {
 		return false
 	}
 	for _, l := range f.Loops {

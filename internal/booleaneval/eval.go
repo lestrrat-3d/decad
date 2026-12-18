@@ -19,16 +19,19 @@ import (
 	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/displacedface"
+	"github.com/lestrrat-3d/decad/internal/draftrecord"
 
 	"github.com/lestrrat-3d/r3"
 
 	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/boolshift"
+	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/chaintol"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/gaptol"
+	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/occupancyleaf"
@@ -36,10 +39,12 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/rimsplit"
+	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
+	"github.com/lestrrat-3d/units"
 )
 
 // OperandMesher supplies the VerifyAll mesh the evaluation composes for one
@@ -371,6 +376,14 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	if err := ctx.Err(); err != nil {
 		return Evaluation{}, err
+	}
+
+	// Area slack covers a corresponding set of patches. It cannot
+	// bound how far a shallow crossing moves the trim on either body.
+	insetRim := HasInsetRim(a) || HasInsetRim(b)
+	if insetRim && (hasShifts || fixed != nil || targetAllowance != 0 || !insetRimSeparated(a, b, ma, mb)) {
+		return Evaluation{}, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported,
+			fmt.Errorf(`%w: cannot bound the trimmed area of an inset rim Boolean`, decaderr.ErrUnsupported))
 	}
 
 	// Global source-face ids: the operands' faces in order, so the payload
@@ -1025,6 +1038,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 	}
 	payload := facetedrecord.Payload{
+		InsetRim:    insetRim,
 		Verts:       stitched.Verts,
 		VertexBound: stitched.VertexBound,
 		Tris:        stitched.Tris,
@@ -1318,4 +1332,34 @@ func hasFilletTorus(body *topo.Body) bool {
 		}
 	}
 	return false
+}
+
+// HasInsetRim reports whether trimming this body needs an independent
+// area proof, including a faceted view or a disjoint Boolean result.
+func HasInsetRim(b *topo.Body) bool {
+	if dp, ok := b.Payload.(draftrecord.Payload); ok {
+		return dp.HasInset()
+	}
+	switch pl := b.Payload.(type) {
+	case stackedrecord.Payload:
+		return pl.RepeatInsetLocal > 0
+	case breprecord.Payload:
+		return pl.InsetRim
+	case facetedrecord.Payload:
+		return pl.InsetRim
+	}
+	return false
+}
+
+func insetRimSeparated(a, b *topo.Body, ma, mb *topo.Mesh) bool {
+	// Include both held meshes. Round the inflation strictly upward
+	// because BoxesDisjoint would also admit touching boxes.
+	x, y := a.Bounds, b.Bounds
+	dx := math.Nextafter(proofbound.AbsSumUpper(x.Bound.Base(), ma.Bound), math.Inf(1))
+	dy := math.Nextafter(proofbound.AbsSumUpper(y.Bound.Base(), mb.Bound), math.Inf(1))
+	if proofbound.IsNonFinite(dx) || proofbound.IsNonFinite(dy) {
+		return false
+	}
+	x.Bound, y.Bound = units.Millimeters(dx), units.Millimeters(dy)
+	return measurement.BoxesDisjoint(x, y)
 }

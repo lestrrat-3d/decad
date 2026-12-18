@@ -23,6 +23,10 @@ func MatchCorner(budget *proofbound.WorkBudget, pp prismrecord.Payload, loops []
 		return 0, 0, false, nil
 	}
 	const tol = 1e-6
+	// A thin cavity edge can also be within tolerance of the outer
+	// corner. Inset rewrites need a unique match across both loops.
+	inset := prismrecord.HasInset(pp)
+	matchedLoop, matchedCorner := -1, -1
 	for li, loop := range loops {
 		if err := survey2d.WallBudgetStep(budget); err != nil {
 			return 0, 0, false, err
@@ -38,9 +42,18 @@ func MatchCorner(budget *proofbound.WorkBudget, pp prismrecord.Payload, loops []
 			j0 := pp.Point(w.StartU, w.StartV, pp.Z0)
 			j1 := pp.Point(w.StartU, w.StartV, pp.Z1)
 			if brepgeom.MatchEndpoints(e.Start.Position, e.End.Position, j0, j1, tol) {
-				return li, ci, true, nil
+				if !inset {
+					return li, ci, true, nil
+				}
+				if matchedLoop >= 0 {
+					return 0, 0, false, nil
+				}
+				matchedLoop, matchedCorner = li, ci
 			}
 		}
+	}
+	if matchedLoop >= 0 {
+		return matchedLoop, matchedCorner, true, nil
 	}
 	return 0, 0, false, nil
 }

@@ -8,7 +8,9 @@ package prismrecord
 
 import (
 	"math/big"
+	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/momentline"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
@@ -113,8 +115,12 @@ type Payload struct {
 	// result's faces (topo.UpstreamRoles). Build stores the payload without
 	// it, so a record derived from this one by copying it carries none; only
 	// the Boolean's own attach and Placed set it on a body.
-	Upstream topo.UpstreamRoles
-	tube     *tubeVolume
+	Upstream  topo.UpstreamRoles
+	tube      *tubeVolume
+	tubeOwner *topo.Body
+	// InsetBlend marks a carrier rewrite whose walls lack a direction
+	// certificate. A placement rebuilds them under the same restriction.
+	InsetBlend bool
 }
 
 // SurveyClass names the payload class a staged survey diagnostic reports
@@ -140,6 +146,7 @@ func (pp Payload) DenotedCapLevels() (r3.Frame, r3.Transform, float64, float64, 
 
 // The two ordered loops are values. A profile rewrite can mutate a shared slice.
 type tubeVolume struct {
+	corners   [4]float64
 	key       insetKey
 	allowance float64
 }
@@ -204,14 +211,14 @@ func (k insetKey) nested() bool {
 
 // RecordInsetVolume records the local area difference after the inward
 // offset audit and reversal. Its input thickness is in millimetres.
-func (pp *Payload) RecordInsetVolume(t *big.Rat) {
+func (pp *Payload) RecordInsetVolume(budget *proofbound.WorkBudget, t *big.Rat) error {
 	pp.tube = nil
 	if t == nil || t.Sign() <= 0 {
-		return
+		return nil
 	}
 	key, ok := pp.tubeKey()
 	if !ok || !key.nested() {
-		return
+		return nil
 	}
 	span := func(a, b float64) *big.Rat {
 		x := new(big.Rat).Sub(proofarith.FloatRat(a), proofarith.FloatRat(b))
@@ -221,7 +228,7 @@ func (pp *Payload) RecordInsetVolume(t *big.Rat) {
 	w, d := span(a.U, c.U), span(a.V, c.V)
 	twice := new(big.Rat).Add(t, t)
 	if w.Sub(w, twice).Sign() <= 0 || d.Sub(d, twice).Sign() <= 0 {
-		return
+		return nil
 	}
 	area := new(big.Rat)
 	for i, a := range key.inner {
@@ -230,10 +237,122 @@ func (pp *Payload) RecordInsetVolume(t *big.Rat) {
 		area.Add(area, momentline.ExactLineArea(line, momentline.Point{}))
 	}
 	if area.Sign() >= 0 {
-		return
+		return nil
 	}
 	diff := new(big.Rat).Add(w.Mul(w, d), area)
-	if diff.Sign() != 0 {
-		pp.tube = &tubeVolume{key, proofbound.RatFloatUp(diff.Abs(diff))}
+	record := tubeVolume{key: key, allowance: proofbound.RatFloatUp(diff.Abs(diff))}
+	if err := budget.Err(); err != nil {
+		return err
 	}
+	if err := budget.SpendWork(8); err != nil {
+		return err
+	}
+	// BuildLoop emits the four miters in source order. Reversing the
+	// loop keeps corner zero and walks the other three backwards.
+	coordinate := func(from, opposite, held float64) float64 {
+		q := proofarith.FloatRat(from)
+		if from < opposite {
+			q.Add(q, t)
+		} else {
+			q.Sub(q, t)
+		}
+		return proofarith.RationalFloatError(q, held)
+	}
+	for i, p := range key.inner {
+		from, opposite := key.outer[(4-i)%4], key.outer[(6-i)%4]
+		record.corners[i] = proofbound.AbsSumUpper(coordinate(from.U, opposite.U, p.U), coordinate(from.V, opposite.V, p.V))
+	}
+	if record.allowance != 0 || record.corners != [4]float64{} {
+		pp.tube = &record
+	}
+	return nil
+}
+
+// OwnsInset reports whether the original builder bound this inset to body.
+func (pp Payload) OwnsInset(body *topo.Body) bool {
+	return pp.tube != nil && body != nil && pp.tubeOwner == body
+}
+
+// InsetSection keeps the immutable local correspondence behind a
+// rectangular tube. No edge or vertex slice of the source is retained.
+type InsetSection struct {
+	record *tubeVolume
+}
+
+// InsetSection returns a witness only for a matching recorded tube.
+func (pp Payload) InsetSection(budget *proofbound.WorkBudget) (*InsetSection, error) {
+	if pp.tube == nil {
+		return nil, nil //nolint:nilnil // No inset is an expected absence, not an error.
+	}
+	if err := budget.Err(); err != nil {
+		return nil, err
+	}
+	if err := budget.SpendWork(8); err != nil {
+		return nil, err
+	}
+	if key, ok := pp.tubeKey(); !ok || key != pp.tube.key {
+		return nil, nil //nolint:nilnil // A stale witness is an expected absence, not an error.
+	}
+	return &InsetSection{record: pp.tube}, nil
+}
+
+// LocalBound bounds every corner of the cavity in section coordinates.
+func (s *InsetSection) LocalBound() float64 {
+	c := s.record.corners
+	return max(c[0], c[1], c[2], c[3])
+}
+
+// Matches checks both ordered rings before the sketch receives this witness.
+func (s *InsetSection) Matches(rings [][]sectionrecord.Point2) bool {
+	return s != nil && s.record != nil && len(rings) == 2 &&
+		slices.Equal(rings[0], s.record.key.outer[:]) && slices.Equal(rings[1], s.record.key.inner[:])
+}
+
+// Bind restores the source ring order after the certificate authenticates
+// both rings. Sketch can rotate a walk or reverse a whole line. Only the
+// original order pairs a cavity vertex with its opposite source corner.
+func (s *InsetSection) Bind(pp *Payload, work *freeform.FreeformWork) (bool, error) {
+	if pp.Z0Delta != 0 || pp.Z1Delta != 0 || pp.SurfaceResult || pp.Xform != r3.Identity() {
+		return false, nil
+	}
+	if err := work.Step(8); err != nil {
+		return false, err
+	}
+	ring := func(points [4]sectionrecord.Point2) sectionrecord.LoopRecord {
+		loop := sectionrecord.LoopRecord{Segments: make([]sectionrecord.CurveSegment, 4)}
+		for i, a := range points {
+			loop.Segments[i] = sectionrecord.LineSeg{Start: a, End: points[(i+1)%4], TEnd: 1}
+		}
+		return loop
+	}
+	record := *s.record
+	pp.Profile = momentinput.Profile{Outer: ring(record.key.outer), Holes: []sectionrecord.LoopRecord{ring(record.key.inner)}}
+	record.key.frame = pp.Frame
+	record.key.start, record.key.end = pp.Z0, pp.Z1
+	record.key.z0, record.key.z1 = pp.Z0Denoted, pp.Z1Denoted
+	pp.tube = &record
+	return true, nil
+}
+
+// InsetSampleBound covers all samples on the four straight cavity edges.
+// The error along an edge interpolates between its two endpoint errors.
+func (pp Payload) InsetSampleBound(budget *proofbound.WorkBudget) (float64, error) {
+	inset, err := pp.InsetSection(budget)
+	if err != nil || inset == nil {
+		return 0, err
+	}
+	if err := budget.Err(); err != nil {
+		return 0, err
+	}
+	if err := budget.SpendWork(wallPlaneWork); err != nil {
+		return 0, err
+	}
+	return proofbound.ProductUpper(pp.LiftFactor(), inset.LocalBound()), nil
+}
+
+// HasInset marks operands whose held cavity can differ from the exact
+// inset. An exact-only consumer must decline even at zero SectionDelta.
+func HasInset(p topo.Payload) bool {
+	pp, ok := p.(Payload)
+	return ok && pp.tube != nil
 }

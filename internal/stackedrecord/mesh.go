@@ -37,9 +37,17 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 	if err != nil {
 		return nil, err
 	}
+	base := sp.OuterPrism()
+	lift := 1.0
+	if sp.RepeatInsetLocal > 0 {
+		lift = base.LiftFactor()
+	}
 	budget := chord
 	if sp.SectionDelta > 0 {
 		budget = freeform.DownRound(freeform.DownRound(chord - sp.SectionDelta))
+		if lift > 1 {
+			budget = freeform.DownRound(budget / lift)
+		}
 		if budget <= 0 {
 			return nil, fmt.Errorf(`%w: requested tolerance %s leaves no chord budget above the body's own section displacement %s`,
 				decaderr.ErrUnsupported, units.Millimeters(chord), units.Millimeters(sp.SectionDelta))
@@ -59,7 +67,6 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 		return face, nil
 	}
 	mesh := new(topo.Mesh)
-	base := sp.OuterPrism()
 	work := freeform.NewFreeformWork()
 	var vertexStore []float64
 	faceTrim := map[*topo.Face]float64{}
@@ -67,7 +74,11 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 	addVertex := func(p sectionrecord.Point2, z float64, source proofbound.WalkEndBound) int {
 		v := base.Point(p.U, p.V, z)
 		mesh.Vertices = append(mesh.Vertices, v)
-		vertexStore = append(vertexStore, proofbound.AbsSumUpper(proofbound.WalkEndBoundAllow(source),
+		sample := proofbound.WalkEndBoundAllow(source)
+		if lift > 1 {
+			sample = proofbound.ProductUpper(lift, sample)
+		}
+		vertexStore = append(vertexStore, proofbound.AbsSumUpper(sample,
 			base.PointRound(p.U, p.V, z, v)))
 		return len(mesh.Vertices) - 1
 	}
@@ -191,12 +202,20 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 	if err := topobuild.LiftAuditError(tessellation.RequireClosedMesh(mesh.Triangles)); err != nil {
 		return nil, err
 	}
+	if lift > 1 {
+		for face, sag := range faceTrim {
+			faceTrim[face] = proofbound.ProductUpper(lift, sag)
+		}
+	}
 	bounds, err := tessellation.FaceBounds(mesh.Triangles, mesh.Source, faceTrim, faceAxial, vertexStore, sp.SectionDelta)
 	if err != nil {
 		return nil, err
 	}
 	for face, bound := range bounds {
 		topobuild.SetFaceBound(mesh, face, bound)
+	}
+	if sp.RepeatInsetLocal > 0 && mesh.Bound > chord {
+		return nil, fmt.Errorf("%w: placed tube lining exceeds the requested mesh tolerance", decaderr.ErrUnsupported)
 	}
 	if !proveVolume {
 		return mesh, nil
@@ -223,6 +242,26 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 		Store: vertexStore, StoreMax: storeMax, AreaSlack: mesh.AreaSlack,
 	})
 	mesh.AreaSlack = proof.AreaSlack
+	if lift > 1 {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		// The local arc and its chord need not stretch by the same
+		// factor. Bound their area changes separately (modify §8).
+		areaScale := proofbound.ProductUpper(lift, lift)
+		volumeScale := proofbound.ProductUpper(areaScale, lift)
+		areas := proofbound.AbsSumUpper(body.Area.Value.Base(), body.Area.Bound.Base(), proof.PerturbedAreaUpper)
+		mesh.AreaSlack = proofbound.AbsSumUpper(proofbound.ProductUpper(areaScale, mesh.AreaSlack),
+			proofbound.ProductUpper(2*(lift-1), areas))
+		if proofbound.IsNonFinite(mesh.AreaSlack) {
+			return nil, fmt.Errorf("%w: unbounded placed lining mesh area", decaderr.ErrUnsupported)
+		}
+		// Store and section terms already include world-space charges.
+		// Scaling them too is conservative because lift is at least one.
+		for i, term := range proof.Terms {
+			proof.Terms[i] = proofbound.ProductUpper(volumeScale, term)
+		}
+	}
 	total, err := tessellation.SymDiff(proof.Terms)
 	if err != nil {
 		return nil, err

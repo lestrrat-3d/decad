@@ -41,6 +41,13 @@ func BuildPrismBodyCarriers(budget *proofbound.WorkBudget, pp prismrecord.Payloa
 	pointTerm := CarrierLiftRound(built.Faces)
 	delta := proofbound.AbsSumUpper(pointTerm, pp.AxialDelta(),
 		BodyFaceTiltDelta(built.Faces, pp.Frame, pp.Xform))
+	if prismrecord.HasInset(pp) {
+		inset, err := pp.InsetSampleBound(budget)
+		if err != nil || !(inset > 0) {
+			return no, false, err
+		}
+		delta = proofbound.AbsSumUpper(delta, inset)
+	}
 	return BodyCarriers{Faces: built.Faces, Delta: delta}, true, nil
 }
 

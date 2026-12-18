@@ -293,6 +293,10 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 	if err != nil {
 		return nil, err
 	}
+	// Native rim and cutter routes run outside brepmodify.Chamfer.
+	if err := brepmodify.RequireRimBlendProof(bodyNode(b)); err != nil {
+		return nil, err
+	}
 	// A tangent edge on an overlapping cylinder ends the exposed run at its
 	// support. Establish this from both original solids before growing a chain.
 	if !o.tangentChain && o.asym == nil && len(edges) == 1 && dDelta == 0 {

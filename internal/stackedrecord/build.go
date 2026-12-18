@@ -476,6 +476,15 @@ func build(ctx context.Context, env topo.Env, sp Payload, plan Plan, budget *pro
 	body.Doc = env.Doc
 	work := freeform.NewFreeformWork()
 	base := sp.OuterPrism()
+	if sp.RepeatInsetLocal != 0 {
+		// Start from the same local bound on each placement, including
+		// copies of a previously rotated lining.
+		sp.SectionDelta = proofbound.ProductUpper(sp.RepeatInsetLocal, base.LiftFactor())
+		if !(sp.SectionDelta > 0) || proofbound.IsNonFinite(sp.SectionDelta) {
+			return nil, fmt.Errorf("%w: cannot bound the placed tube lining", decaderr.ErrUnsupported)
+		}
+		base.SectionDelta = sp.SectionDelta
+	}
 	colDelta := make([]float64, len(columns))
 	maxColDelta := 0.0
 	var faces []*topo.Face
@@ -490,6 +499,9 @@ func build(ctx context.Context, env topo.Env, sp Payload, plan Plan, budget *pro
 		maxColDelta = max(maxColDelta, colDelta[ci])
 		first, last := sp.Slabs[col.Start], sp.Slabs[col.End]
 		pp := base
+		// The first band's outside is the only original, exact wall.
+		// The other three loops have position bounds but no normal proof.
+		pp.InsetBlend = sp.RepeatInsetLocal > 0 && (col.Region != 0 || col.LoopIndex != 0)
 		pp.Z0, pp.Z0Delta = first.Z0, first.Z0Delta
 		pp.Z1, pp.Z1Delta = last.Z1, last.Z1Delta
 		if colDelta[ci] > 0 {

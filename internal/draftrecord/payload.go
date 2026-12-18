@@ -33,6 +33,7 @@ import (
 // span, and the far section Q = P offset sharply by d with the displacement
 // its built contour carries (agent-docs/modify-design.md Part D §2, §8.1).
 type Payload struct {
+	inset   *prismrecord.Payload
 	Profile momentinput.Profile
 	Frame   r3.Frame
 	Z0, Z1  float64
@@ -70,6 +71,9 @@ type Payload struct {
 	BandDelta map[capblend.BandKey]float64
 }
 
+// HasInset marks a draft whose cavity edges carry position error.
+func (dp Payload) HasInset() bool { return dp.inset != nil }
+
 // Transform is the accumulated rigid placement.
 func (dp Payload) Transform() r3.Transform { return dp.Xform }
 
@@ -85,6 +89,12 @@ func (dp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transfor
 // (agent-docs/evaluator-design.md §8): the root type this payload replaced.
 func (Payload) SurveyClass() string { return "draftPayload" }
 
+// height includes subtraction rounding even for two exact axial levels.
+// The band reconstructs its side level by adding this signed span to a cap.
+func (dp Payload) height() proofbound.BoundedScalar {
+	return proofbound.BoundedSub(proofbound.MeasuredScalar(dp.Z1, dp.Z1Delta), proofbound.MeasuredScalar(dp.Z0, dp.Z0Delta))
+}
+
 // Band is the capblend.Payload view the draft's walls are built through: every
 // loop chamfered on the far cap, with the cap setback dc = d across the cap
 // and the side setback ds = h down the whole sweep, so the band's side level
@@ -93,7 +103,8 @@ func (Payload) SurveyClass() string { return "draftPayload" }
 // draftKept the walls a subset draft leaves in place (agent-docs/modify-design.md Part D §1,
 // §7, §10.2).
 func (dp Payload) Band() capblend.Payload {
-	setback := capblend.Setback{Dc: dp.D, DcDelta: dp.DDelta, Ds: dp.Z1 - dp.Z0}
+	height := dp.height()
+	setback := capblend.Setback{Dc: dp.D, DcDelta: dp.DDelta, Ds: height.Value, DsDelta: height.Bound}
 	every := map[int]bool{}
 	for li := range len(dp.Profile.Holes) + 1 {
 		every[li] = true

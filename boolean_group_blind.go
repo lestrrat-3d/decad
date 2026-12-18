@@ -38,7 +38,9 @@ func groupBlindCutBodyWithBudget(ctx context.Context, target, tool *Body, ref pr
 		return nil, false, nil
 	}
 	host, ok := bodyNode(target).ReadPayload().(prismrecord.Payload)
-	if !ok {
+	// A direct Extrude can carry a bounded inset from Section. The
+	// grouped stack replays the held profile alone.
+	if !ok || prismrecord.HasInset(host) {
 		return nil, false, nil
 	}
 	direct, err := groupDirectPrismSource(ctx, target, budget)
@@ -46,7 +48,7 @@ func groupBlindCutBodyWithBudget(ctx context.Context, target, tool *Body, ref pr
 		return miss(err)
 	}
 	group, ok := bodyNode(tool).ReadPayload().(stackedrecord.Payload)
-	if !ok || !group.IsGroup() {
+	if !ok || !group.IsGroup() || group.RepeatInsetLocal > 0 {
 		return nil, false, nil
 	}
 	isometric, err := prismplacement.ReplayWorldIsometry(ctx, host.PlacementOperand(), budget)

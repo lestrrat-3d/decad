@@ -18,6 +18,9 @@ import (
 // ctx, a, b and meshes must not be nil.
 func OrthogonalPair(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	meshes verifiedmesh.Mesher) (orthoshell.Part, bool) {
+	if needsInsetMesh(a, b) {
+		return orthoshell.Part{}, false
+	}
 	var mode orthoshell.Op
 	switch op {
 	case meshbool.OpUnion:

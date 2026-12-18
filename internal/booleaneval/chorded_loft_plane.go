@@ -73,7 +73,7 @@ func flushPlanar(owner *topo.Body) func(*topo.Face) bool {
 		if _, plane := f.Surface.(surfacegeom.Plane); !plane && !f.HeldPlanar {
 			return false
 		}
-		if !f.FlatPatch && (f.AxialDelta != 0 || f.ExtentDelta != 0) {
+		if !f.FlatPatch && (f.InsetPlane || f.AxialDelta != 0 || f.ExtentDelta != 0) {
 			return false
 		}
 		return !chordedLoftWall(owner, f)

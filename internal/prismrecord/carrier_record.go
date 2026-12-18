@@ -56,6 +56,9 @@ type CircleSeam struct {
 // the payload's loop for loop, and its entries match the profile's shape and
 // are finite, non-negative and at most SectionDelta.
 func (pp Payload) CarrierRecord(budget *proofbound.WorkBudget) (CarrierRecord, bool, error) {
+	if pp.tube != nil {
+		return CarrierRecord{}, false, nil
+	}
 	if pp.SectionDelta == 0 {
 		return ZeroCarrierRecord(pp.Profile), true, nil
 	}
@@ -239,4 +242,51 @@ func CarrierRecordOf(budget *proofbound.WorkBudget, body *topo.Body) (CarrierRec
 		return CarrierRecord{}, false, nil
 	}
 	return pp.CarrierRecord(budget)
+}
+
+// BlendCarrierRecordOf gives the lateral blend evaluator the measured
+// line and junction errors of an inward rectangle, after checking the
+// current payload against the eight ordered corners of its inset proof.
+// Other receivers keep their ordinary carrier admission.
+func BlendCarrierRecordOf(budget *proofbound.WorkBudget, body *topo.Body) (CarrierRecord, bool, error) {
+	pp, ok := body.Payload.(Payload)
+	if !ok || pp.tube == nil {
+		return CarrierRecordOf(budget, body)
+	}
+	if pp.tubeOwner != body {
+		return CarrierRecord{}, false, nil
+	}
+	inset, err := pp.InsetSection(budget)
+	if err != nil || inset == nil {
+		return CarrierRecord{}, false, err
+	}
+	if err := budget.Err(); err != nil {
+		return CarrierRecord{}, false, err
+	}
+	if err := budget.SpendWork(8); err != nil {
+		return CarrierRecord{}, false, err
+	}
+	key := inset.record.key
+	corners := inset.record.corners
+	cr := ZeroCarrierRecord(pp.Profile)
+	for i, p := range key.inner {
+		j := (i + 1) % 4
+		q := key.inner[j]
+		// Inset reversal fixes corner zero. Each held line must
+		// advance along the corresponding exact rectangle edge.
+		// CR2 bounds the two endpoints separately, so rounding
+		// may tilt the line. CR3 uses its ending corner.
+		a, b := key.outer[(4-i)%4], key.outer[(4-j)%4]
+		if a.U < b.U && !(p.U < q.U) || a.U > b.U && !(p.U > q.U) ||
+			a.V < b.V && !(p.V < q.V) || a.V > b.V && !(p.V > q.V) {
+			return CarrierRecord{}, false, nil
+		}
+		cr.Segment[1][i] = max(corners[i], corners[j])
+		cr.Junction[1][i] = corners[j]
+	}
+	cr.SectionDelta = max(cr.Max(), cr.HMax())
+	if proofbound.IsNonFinite(cr.SectionDelta) || cr.SectionDelta <= 0 {
+		return CarrierRecord{}, false, nil
+	}
+	return cr, true, nil
 }

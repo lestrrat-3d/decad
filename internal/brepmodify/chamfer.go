@@ -44,6 +44,12 @@ type ChamferCall struct {
 // not yet committed.
 func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) (Result, error) {
 	sel, edges, dmm, dDelta, asym, hooks := call.Sel, call.Edges, call.D, call.DDelta, call.Asym, call.Hooks
+	if err := RequireRimBlendProof(b); err != nil {
+		return Result{}, err
+	}
+	if pp, ok := b.Payload.(prismrecord.Payload); ok && pp.InsetBlend {
+		return Result{}, fmt.Errorf(`%w: a second blend on a rounded inset needs a new corner proof`, decaderr.ErrUnsupported)
+	}
 	// SX10: a capBlendPayload receiver is staged before the generic
 	// "not a prism" refusal, so the more specific reason leads.
 	if err := capblend.RequireNotReceiver(b.Payload, "chamfers"); err != nil {
@@ -232,8 +238,8 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	// corners from the recorded carriers (agent-docs/prism-boolean-design.md Part K
 	// §7), or chamfers complete cap loops that are exact on the section it
 	// denotes (§8.1). The record is read once for both routes.
-	if pp.SectionDelta != 0 && route.Prism == nil && !sweepStraight {
-		cr, valid, err := prismrecord.CarrierRecordOf(proofbound.NewWorkBudget(ctx), b)
+	if (pp.SectionDelta != 0 || prismrecord.HasInset(pp) && dDelta == 0 && asym == nil) && route.Prism == nil && !sweepStraight {
+		cr, valid, err := prismrecord.BlendCarrierRecordOf(proofbound.NewWorkBudget(ctx), b)
 		// An asymmetric chamfer read no record before the cap-loop route, so
 		// only a cancellation ends it; any other error falls through to the
 		// route it took then (§8.1).
