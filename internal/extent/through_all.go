@@ -31,6 +31,10 @@ type axialDisplacement interface {
 // payload that states none. The figure a linear stop publishes composes this
 // term with its own arithmetic.
 func payloadAxialDelta(b *topo.Body) float64 {
+	// A projected cap error already contributes to the directional interval.
+	if _, included := b.Payload.(interface{ ExtentIncludesAxialDelta() }); included {
+		return 0
+	}
 	ad, ok := b.Payload.(axialDisplacement)
 	if !ok {
 		return 0
@@ -87,6 +91,18 @@ func farCapDenotation(b *topo.Body, sweep r3.Frame, travel float64) *big.Rat {
 	return c
 }
 
+// dualSweepAxis checks that dotting the held basis with N extracts the local
+// sweep coordinate exactly. Even a small scale error grows with stop distance.
+func dualSweepAxis(frame r3.Frame) bool {
+	u, v, n := ratVec(frame.U()), ratVec(frame.V()), ratVec(frame.N())
+	for i := range n {
+		if u[i] == nil || v[i] == nil || n[i] == nil {
+			return false
+		}
+	}
+	return ratDot(n, u).Sign() == 0 && ratDot(n, v).Sign() == 0 && ratDot(n, n).Cmp(big.NewRat(1, 1)) == 0
+}
+
 // ThroughAll resolves a through-all stop over the live bodies: the sweep runs
 // from the sketch plane frame in the travel sense through the far side of
 // every body it meets (agent-docs/evaluator-design.md §5). It returns the signed
@@ -97,6 +113,7 @@ func farCapDenotation(b *topo.Body, sweep r3.Frame, travel float64) *big.Rat {
 func ThroughAll(frame r3.Frame, travel float64, live []*topo.Body) (float64, float64, []provenance.Producer, *big.Rat, error) {
 	dir := frame.N().Scale(travel)
 	stops := NewThroughStops[provenance.Producer](frame.Origin(), dir, travel)
+	axisChecked := false
 	for _, b := range live {
 		// A sheet encloses no material to stop a sweep.
 		if b.Kind == topo.BodySheet {
@@ -105,6 +122,12 @@ func ThroughAll(frame r3.Frame, travel float64, live []*topo.Body) (float64, flo
 		ext, ok := b.Payload.(directionalExtent)
 		if !ok {
 			return 0, 0, nil, nil, fmt.Errorf(`%w: a through-all stop needs every live body's directional extent, and this evaluator did not build one of them`, decaderr.ErrUnsupported)
+		}
+		if displaced, ok := ext.(interface{ RequiresDualSweepAxis() bool }); ok && displaced.RequiresDualSweepAxis() && !axisChecked {
+			if (travel != 1 && travel != -1) || !dualSweepAxis(frame) {
+				return 0, 0, nil, nil, fmt.Errorf("%w: a displaced prism needs an exact dual sweep axis", decaderr.ErrUnsupported)
+			}
+			axisChecked = true
 		}
 		_, hi, bound, err := ext.ExtentAlong(dir)
 		if err != nil {

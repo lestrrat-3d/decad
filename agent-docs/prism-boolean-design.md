@@ -1375,7 +1375,7 @@ face this rule leaves unnamed selects by geometric predicate (`Facing`,
 | Consumer | Effect |
 |---|---|
 | Tessellation | The result is an ordinary `prismPayload` and `agent-docs/tessellation-design.md` §5's prism contract applies, with §7's section displacement as a term of its own there: it displaces the analytic boundary a mesh approximates, so it does not ride in that contract's stored-coordinate rounding term, while the per-end axial displacement still does. Tessellation §5 reserves the section displacement from the requested tolerance before chording, refuses a tolerance it exhausts, and charges it to every face bound and to `areaSlack`, so chording plus that displacement stays within `tol`. The reservation covers no other term: the per-end axial displacement rides on top of it and can lift the published `Bound` above `tol`, which tessellation §1's Tolerance row allows. A mesh of an assembled body is `Exact`-trimmed only where every one of those displacements is zero. |
-| `ThroughAll` / `ThroughAllSide` | The extent reading states its interval over the RECORDED section and does not carry §7's section displacement, so at `δ > 0` the stop returns `ErrUnsupported`: it has no stated displacement to charge to the level it resolves. At `δ == 0` it reads the extent as before, beside whatever displacement that reading publishes on its own account. |
+| `ThroughAll` / `ThroughAllSide` | The stop adds the section's reach along the sweep direction to the recorded extent bound. See the projection rule below. |
 | Clearance kernel | Unchanged where `δ == 0` — dispatches on payload class; `prismPayload` already has full analytic support (`internal/clearance/pairkernel`'s coplanar `Plane`×`Plane` certificate, `offsetPair`, etc.). Where `δ > 0` the kernel builds no model for the body and the pair reads `Suspect`: every certificate it emits is an exact statement about the carriers it read, and a carrier the payload holds only within `δ` of the one it denotes cannot support one. Widening the kernel's own candidate intervals by `δ` is a separate piece of work, not this design's. |
 | Interference (`Verify`) | **Reads the analytic path through two read-only entry points, tried in order.** After its containment and represented-set-equality certificates, `internal/verifyrun/interference.go`'s `MeasuredInterference` calls `booleandispatch.AnalyticIntersect` (`boolean.go`) — a read-only twin of `performBoolean`'s analytic dispatch that runs `prismboolean.Try`/`prismrecord.Build` under a temporary producer identity and never commits, so it consumes neither operand — and publishes the built payload's own volume. A pair that twin does not admit (`ok == false`) next reaches §4.5's overlap-area reading, which measures a selection covering any number of disjoint regions and publishes a volume with no body at all; the two-stage order keeps every pair the twin already answers byte-identical. A pair neither admits falls back unchanged to `evaluateBoolean`'s read-only mesh intersection. Both analytic answers are still subject to §6's positive-volume gate (`agent-docs/interference-design.md` §6). "Admitted" covers `Union`'s select-all path, `Cut`/`Intersect`'s clean-nesting sub-case, the crossing sub-case, and a multi-region coplanar overlap. `agent-docs/interference-design.md` §5.2 records the boundary this closes. |
 | Surveys (wall/undercut/min-radius) | No new code — they dispatch on payload class, and support is immediate where `δ == 0`. The undercut reading is a normal-direction membership and is unaffected at any `δ`. The wall and min-radius readings publish the bound their own arithmetic proves at `δ == 0` — a candidate's own division or square root, never the section displacement — and are staged at `δ > 0`, answering undecided (`Suspect`, never a silent pass): `δ` is not a term either reading may absorb into that bound, because the wall reading is not a quantity a displacement widens by a fixed amount — its allowance-angle contact families (verification §6) can change membership under a boundary perturbation, so a proven displaced reading needs the survey's own theory extended, not a term added to a bound. |
@@ -1383,6 +1383,28 @@ face this rule leaves unnamed selects by geometric predicate (`Facing`,
 | `Fillet` / `Chamfer` | A result with `δ > 0` and no valid carrier record keeps `prismrecord.Payload.RequireExactSection`'s refusal (brep-modify RB6). A result with a valid record (Part K §3; the record is bound to the body that `prismrecord.BuildWithRecord` minted it for, `prismrecord.Build` and `Placed` drop it, and readers use `prismrecord.CarrierRecordOf`) takes the lateral carrier route for lateral edges (§7): a `Fillet` refusal of Table CB is `ErrUnsupported`, and a `Chamfer` refusal falls through to RB6's route. A cap-loop `Chamfer` whose selected loops are all exact in the record builds a `capblend.DisplacedPayload` (Part K §8); any other cap-loop `Chamfer` keeps RB6. |
 | Export (STL/OBJ) | Reads `Tessellate`'s output. Its size-derived default tolerance is raised past `δ`, which tessellation reserves from the tolerance before chording, so a default export of an assembled body still writes its mesh rather than refusing. |
 | Immediate calls | Public `Union`/`Cut`/`Intersect` signatures and consuming behavior stay unchanged. Qualified pairs use the analytic path internally; other pairs keep the mesh path. |
+
+For sweep direction `g` and placed section axes `U'` and `V'`, an in-plane
+displacement of length at most `δ` changes either extreme by at most
+`δ·|(g·U', g·V')|`. `ExtentAlong` bounds both dot products including placement
+rounding, then rounds the norm and product outward. The cap levels contribute
+`max(δ₀, δ₁)·|g·N'|` with the same placement check. Each endpoint includes
+the rounding of its products and sum. Prism and stacked prism stops already
+include the projected cap term, so `ThroughAll` skips their separate local
+allowance. `ExtentAlongWork` refuses a nonzero total bound because its caller
+requires exact endpoints. The box scales both local displacements by
+`LiftFactor()` once across all three axes.
+
+For a displaced prism section, including a stacked run, the stop requires
+`N·U = N·V = 0` and `N·N = 1` exactly in the sweep frame. Otherwise the
+support along the normal need not equal the local extrusion level, so the
+stop returns `ErrUnsupported`. A nonfinite prism extent or bound also refuses.
+
+`ThroughStops` compares each projected interval with the sketch plane and
+orders the held endpoints in world coordinates. A distant origin can make
+distinct endpoints round to the same local level. The stop therefore checks
+competing upper endpoints before subtracting the shared origin and charges
+the rounding of the final conversion to the local level.
 
 ## 13. Decisions the user may want to overturn
 
@@ -5523,7 +5545,7 @@ reads its `sectionDelta` through `booloperand.sectionDisplacement`, as it reads 
 | `Cut` by a prism-group tool | Part G §3 A5 on a prism target: one arrangement for every lump |
 | `Intersect` with a stacked operand | mesh path, over this payload's own tessellation |
 | `Tessellate`, `export.STL` / `OBJ` / `STEP` | §5; a body with one shell meets STEP's one-shell rule, and a closed shell's void shell is STEP's refusal |
-| `ThroughAll` / `ThroughAllSide` stops | `ExtentAlong` (§4), `ErrUnsupported` at `sectionDelta > 0` as for a prism |
+| `ThroughAll` / `ThroughAllSide` stops | `ExtentAlong` (§4) takes the largest bound from the outer runs, including each run's in-plane displacement. |
 | `ToFace` stops | read the selected face's own `AxialDelta` and cap record |
 | `Verify` structural audit | every edge bounds two faces by construction (§3) |
 | `Verify` tolerance gate | `gatewitness.Prisms` reads every outer run's prism over its own interval, whose wall stations are all points of the body, and shrinks their maximum by `sectionDelta + axialDelta` plus the widest station gap (`agent-docs/verification-design.md` §3) |
@@ -7224,10 +7246,9 @@ to a contour's displacement. Contour candidates belong to selected loops and
 take nothing. The `coordUpper` that the reading hands
 `prismrecord.PlacementCoeffAllow` is widened by `max_l LoopDelta[l]`, since a
 denoted coordinate can exceed the recorded envelope by that much.
-`DisplacedPayload.ExtentAlong` refuses with `ErrUnsupported`, as
-`prismrecord.Payload.ExtentAlong` refuses a nonzero `SectionDelta`, so a
-through-all stop with this body live refuses as it does for a displaced prism
-(prism-boolean §12). `capblend.Bounds` reads the displaced reading on each axis,
+`DisplacedPayload.ExtentAlong` still returns `ErrUnsupported` for a through-all
+stop on a displaced cap blend. The prism rule in §12 applies to prism sections.
+`capblend.Bounds` reads the displaced reading on each axis,
 so each displaced loop's candidates carry their own `LoopDelta[l]` into the box
 bound.
 

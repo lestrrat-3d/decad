@@ -100,9 +100,7 @@ func (dp DisplacedPayload) Placed(ctx context.Context, env topo.Env, composed r3
 // SurveyClass names the payload class a staged survey diagnostic reports.
 func (DisplacedPayload) SurveyClass() string { return "displacedCapBlendPayload" }
 
-// ExtentAlong refuses, as prismrecord.Payload.ExtentAlong refuses a nonzero
-// SectionDelta, so a through-all stop with this body live refuses as it does
-// for a displaced prism (§8.6).
+// ExtentAlong refuses a through-all stop on a displaced cap blend (§8.6).
 func (dp DisplacedPayload) ExtentAlong(r3.Vec) (float64, float64, float64, error) {
 	return 0, 0, 0, fmt.Errorf(`%w: a through-all stop cannot read the extent of a cap-loop chamfer whose recorded section is displaced from the section it denotes`, decaderr.ErrUnsupported)
 }

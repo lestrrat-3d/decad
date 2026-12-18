@@ -8,16 +8,15 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
-	"github.com/lestrrat-3d/decad/internal/freeform"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
 
 type throughStop[T any] struct {
-	far, hi, delta float64
-	denoted        *big.Rat
-	ref            T
+	hi, delta float64
+	denoted   *big.Rat
+	ref       T
 }
 
 // ThroughStops resolves the far side of each occupied body against one sweep
@@ -26,12 +25,17 @@ type throughStop[T any] struct {
 type ThroughStops[T any] struct {
 	origin, dir  r3.Vec
 	travel, base float64
+	exactBase    *big.Rat
 	stops        []throughStop[T]
 }
 
 // NewThroughStops starts a body-relative stop reading in the travel direction.
 func NewThroughStops[T any](origin, dir r3.Vec, travel float64) *ThroughStops[T] {
-	return &ThroughStops[T]{origin: origin, dir: dir, travel: travel, base: origin.Dot(dir)}
+	s := &ThroughStops[T]{origin: origin, dir: dir, travel: travel, base: origin.Dot(dir)}
+	if !proofbound.IsNonFinite(s.base) {
+		s.exactBase = ratDot(ratVec(origin), ratVec(dir))
+	}
+	return s
 }
 
 // Add examines a body's held far endpoint and both of its proven endpoint
@@ -46,17 +50,23 @@ func (s *ThroughStops[T]) Add(hi, bound, axial float64, ref T, denoted *big.Rat)
 			delta = proofbound.AbsSumUpper(bound, axial)
 		}
 	}
-	far := hi - s.base
+	if s.exactBase == nil || proofbound.IsNonFinite(hi) || proofbound.IsNonFinite(delta) || delta < 0 {
+		return fmt.Errorf("%w: invalid through-all interval", decaderr.ErrUnsupported)
+	}
+	// Compare in world coordinates. Subtracting a distant origin can
+	// round distinct far sides to the same local coordinate.
 	tol := RelativeStopTolerance(math.Max(math.Abs(hi), math.Abs(s.base)))
+	threshold := new(big.Rat).Add(s.exactBase, proofarith.FloatRat(tol))
+	h, d := proofarith.FloatRat(hi), proofarith.FloatRat(delta)
 	switch {
-	case freeform.DownRound(far-delta) > tol:
+	case new(big.Rat).Sub(h, d).Cmp(threshold) > 0:
 		// Material lies beyond the plane outside its displacement.
-	case proofbound.UpRound(far+delta) <= tol:
+	case new(big.Rat).Add(h, d).Cmp(threshold) <= 0:
 		return nil
 	default:
-		return fmt.Errorf(`%w: a through-all sweep cannot decide whether a body is in its path: its far side sits %v mm beyond the sketch plane, known only to a displacement of %v mm`, decaderr.ErrUnsupported, far, delta)
+		return fmt.Errorf(`%w: a through-all sweep cannot decide whether a body is in its path: its far side sits %v mm beyond the sketch plane, known only to a displacement of %v mm`, decaderr.ErrUnsupported, hi-s.base, delta)
 	}
-	s.stops = append(s.stops, throughStop[T]{far: far, hi: hi, delta: delta, denoted: denoted, ref: ref})
+	s.stops = append(s.stops, throughStop[T]{hi: hi, delta: delta, denoted: denoted, ref: ref})
 	return nil
 }
 
@@ -70,47 +80,34 @@ func (s *ThroughStops[T]) Finish() (float64, float64, []T, *big.Rat, error) {
 	if len(s.stops) == 0 {
 		return 0, 0, nil, nil, fmt.Errorf(`%w: a through-all sweep found no live body in its path`, decaderr.ErrDegenerate)
 	}
-	slices.SortStableFunc(s.stops, func(a, b throughStop[T]) int { return cmp.Compare(a.far, b.far) })
+	slices.SortStableFunc(s.stops, func(a, b throughStop[T]) int { return cmp.Compare(a.hi, b.hi) })
 	refs := make([]T, len(s.stops))
 	for i, stop := range s.stops {
 		refs[i] = stop.ref
 	}
 	last := s.stops[len(s.stops)-1]
-	farDelta := last.delta
-	for _, candidate := range s.stops {
-		if proofbound.IsNonFinite(candidate.far) || proofbound.IsNonFinite(candidate.delta) {
-			return 0, 0, nil, nil, fmt.Errorf(`%w: a through-all far-end uncertainty is not finite`, decaderr.ErrUnsupported)
-		}
-		upper := candidate.far
-		if candidate.delta != 0 {
-			upper = proofbound.UpRound(candidate.far + candidate.delta)
-		}
-		if proofbound.IsNonFinite(upper) {
-			return 0, 0, nil, nil, fmt.Errorf(`%w: a through-all far-end uncertainty cannot be represented`, decaderr.ErrUnsupported)
-		}
-		if upper > last.far {
-			farDelta = math.Max(farDelta, proofbound.UpRound(upper-last.far))
-		}
-	}
-	stop := s.travel * last.far
-	delta := proofbound.AbsSumUpper(throughStopRound(s.origin, s.dir, last.hi, s.travel, stop), farDelta)
-	return stop, delta, refs, s.uniqueDenoted(), nil
-}
-
-// uniqueDenoted is the farthest stop's denoted level when every other stop's
-// far-end interval ends at or below the farthest one's lower end, else nil.
-func (s *ThroughStops[T]) uniqueDenoted() *big.Rat {
-	last := s.stops[len(s.stops)-1]
-	far, delta := proofarith.FloatRat(last.far), proofarith.FloatRat(last.delta)
-	if last.denoted == nil || far == nil || delta == nil {
-		return nil
-	}
-	lower := new(big.Rat).Sub(far, delta)
+	// The last interval bounds the maximum from below. Every other
+	// upper endpoint can widen it or invalidate the unique denotation.
+	hi, reach := proofarith.FloatRat(last.hi), proofarith.FloatRat(last.delta)
+	lower := new(big.Rat).Sub(hi, reach)
+	denoted := last.denoted
 	for _, other := range s.stops[:len(s.stops)-1] {
-		of, od := proofarith.FloatRat(other.far), proofarith.FloatRat(other.delta)
-		if of == nil || od == nil || new(big.Rat).Add(of, od).Cmp(lower) > 0 {
-			return nil
+		upper := new(big.Rat).Add(proofarith.FloatRat(other.hi), proofarith.FloatRat(other.delta))
+		if upper.Cmp(lower) > 0 {
+			denoted = nil
+		}
+		if excess := upper.Sub(upper, hi); excess.Cmp(reach) > 0 {
+			reach = excess
 		}
 	}
-	return new(big.Rat).Set(last.denoted)
+	stop := s.travel * (last.hi - s.base)
+	round := throughStopRound(s.origin, s.dir, last.hi, s.travel, stop)
+	delta := proofbound.AbsSumUpper(round, proofbound.RatFloatUp(reach))
+	if proofbound.IsNonFinite(stop) || proofbound.IsNonFinite(delta) {
+		return 0, 0, nil, nil, fmt.Errorf("%w: through-all level or bound is not finite", decaderr.ErrUnsupported)
+	}
+	if denoted != nil {
+		denoted = new(big.Rat).Set(denoted)
+	}
+	return stop, delta, refs, denoted, nil
 }

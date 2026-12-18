@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismextent"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
@@ -33,20 +34,40 @@ import (
 // own in-path test outside it, so a boundary extreme held by a bracket
 // (agent-docs/spline-design.md §6.2) still answers rather than refusing.
 //
-// The section displacement is NOT one of the terms this reading carries — it
-// moves a coordinate IN the plane, and the interval is stated over the
-// recorded section — so a prism holding one refuses instead
-// (agent-docs/prism-boolean-design.md §12). Bounds reads
-// ExtentBoundedAlong directly and composes both terms into its own outward
-// bound.
+// Moving a boundary point by at most d in section coordinates changes g·x
+// by at most d·|(g·U', g·V')|. The same bound holds for both extrema.
+// Exactly zero projections preserve the original interval and bound.
+// A cap displacement e contributes at most e·|g·N'|.
 // The stop and clearance callers hold no preflight counter for this record, so
 // the interface forms open the record's own — one per extent reading, never one
 // per segment.
 func (pp Payload) ExtentAlong(g r3.Vec) (float64, float64, float64, error) {
-	if pp.SectionDelta != 0 {
-		return 0, 0, 0, fmt.Errorf(`%w: a through-all stop cannot use a prism with a proven section displacement`, decaderr.ErrUnsupported)
-	}
 	return pp.ExtentBoundedAlong(context.Background(), g, freeform.NewFreeformWork(), nil)
+}
+
+// ExtentIncludesAxialDelta tells ThroughAll that ExtentAlong projects both cap errors.
+func (Payload) ExtentIncludesAxialDelta() {}
+
+// RequiresDualSweepAxis limits displaced sections to certified stop coordinates.
+func (pp Payload) RequiresDualSweepAxis() bool { return pp.SectionDelta != 0 }
+
+// sectionExtentTerm is the proven reach of the section displacement along g:
+// SectionDelta times an upper bound of |(g·U', g·V')|, the length of g's part in
+// the placed section plane. Each held projection carries the exact rational
+// error of the placement and dot-product chain before the norm is bounded.
+func (pp Payload) sectionExtentTerm(g r3.Vec) float64 {
+	gu := pp.Dir(1, 0, 0).Dot(g)
+	gv := pp.Dir(0, 1, 0).Dot(g)
+	guError := proofbound.ExactIsometryDotRound(pp.Xform, pp.Frame.U(), g, false, gu)
+	gvError := proofbound.ExactIsometryDotRound(pp.Xform, pp.Frame.V(), g, false, gv)
+	// The bounded norm's square-root interval keeps a positive projection
+	// when its square underflows, and composes the exact coefficient errors.
+	norm := proofbound.BoundedNorm2(
+		proofbound.MeasuredScalar(gu, guError),
+		proofbound.MeasuredScalar(gv, gvError),
+	)
+	_, in := proofbound.BoundedEnds(norm)
+	return proofbound.ProductUpper(pp.SectionDelta, in)
 }
 
 // ExtentAlongContext is ExtentAlongWork with a fresh free-form counter.
@@ -54,8 +75,7 @@ func (pp Payload) ExtentAlongContext(ctx context.Context, g r3.Vec) (float64, fl
 	return pp.ExtentAlongWork(ctx, g, freeform.NewFreeformWork())
 }
 
-// ExtentAlongWork is ExtentBoundedAlong's refusing wrapper, mirroring
-// revolvePayload.ExtentAlongWork word for word: the reading for a consumer that
+// ExtentAlongWork checks the projected displacement for a consumer that
 // takes the interval as an exact one and has nowhere to put a displacement.
 // pairkernel's payloadExtent is that consumer — its separating-plane
 // short-circuit compares two bodies' intervals and simply loses the
@@ -78,11 +98,32 @@ func (pp Payload) ExtentAlongWork(ctx context.Context, g r3.Vec, work *freeform.
 	return lo, hi, nil
 }
 
-// ExtentBoundedAlong passes the payload's placement coefficients to
-// prismextent.ExtentAlong. Its bound covers the section candidates, frame
-// and placement rounding, and the final endpoint sums. A non-nil walks
-// reuses the profile's resolved segments across all three box axes.
+// ExtentBoundedAlong projects both displacements through the current placement.
 func (pp Payload) ExtentBoundedAlong(ctx context.Context, g r3.Vec, work *freeform.FreeformWork, walks *momentinput.ProfileWalks) (float64, float64, float64, error) {
+	lo, hi, bound, err := pp.recordedExtent(ctx, g, work, walks)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	if pp.SectionDelta != 0 {
+		if term := pp.sectionExtentTerm(g); term != 0 {
+			bound = proofbound.AbsSumUpper(bound, term)
+		}
+	}
+	if d := pp.AxialDelta(); d != 0 {
+		gz := pp.Dir(0, 0, 1).Dot(g)
+		round := proofbound.ExactIsometryDotRound(pp.Xform, pp.Frame.N(), g, false, gz)
+		if term := proofbound.ProductUpper(d, proofbound.AbsSumUpper(gz, round)); term != 0 {
+			bound = proofbound.AbsSumUpper(bound, term)
+		}
+	}
+	if proofbound.IsNonFinite(bound) {
+		return 0, 0, 0, fmt.Errorf("%w: prism displacement exceeds the finite extent range", decaderr.ErrUnsupported)
+	}
+	return lo, hi, bound, nil
+}
+
+// recordedExtent reads the held profile and cap levels including arithmetic error.
+func (pp Payload) recordedExtent(ctx context.Context, g r3.Vec, work *freeform.FreeformWork, walks *momentinput.ProfileWalks) (float64, float64, float64, error) {
 	base := pp.Xform.Apply(pp.Frame.Origin()).Dot(g)
 	gu := pp.Dir(1, 0, 0).Dot(g)
 	gv := pp.Dir(0, 1, 0).Dot(g)
@@ -102,9 +143,19 @@ func PlacementCoeffAllow(pp Payload, g r3.Vec, base, gu, gv, gz, coordUpper, zUp
 // Bounds adapts the three-axis reading to a measurement.Box. A cached
 // walk set is reused across axes; nil resolves each axis as before.
 func Bounds(ctx context.Context, pp Payload, work *freeform.FreeformWork, walks *momentinput.ProfileWalks) (measurement.Box, error) {
-	low, high, bound, err := prismextent.Bounds(ctx, work, walks, pp.SectionDelta, pp.AxialDelta(), pp.ExtentBoundedAlong)
+	section, axial := pp.SectionDelta, pp.AxialDelta()
+	if section != 0 || axial != 0 {
+		if lift := pp.LiftFactor(); lift != 1 {
+			section = proofbound.ProductUpper(lift, section)
+			axial = proofbound.ProductUpper(lift, axial)
+		}
+	}
+	low, high, bound, err := prismextent.Bounds(ctx, work, walks, section, axial, pp.recordedExtent)
 	if err != nil {
 		return measurement.Box{}, err
+	}
+	if proofbound.IsNonFinite(bound) {
+		return measurement.Box{}, fmt.Errorf("%w: prism box displacement is not finite", decaderr.ErrUnsupported)
 	}
 	return measurement.Box{
 		Min:       low,
