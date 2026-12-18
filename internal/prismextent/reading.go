@@ -2,8 +2,10 @@ package prismextent
 
 import (
 	"context"
+	"fmt"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -86,8 +88,10 @@ func ExtentAlong(ctx context.Context, in ExtentInput, work *freeform.FreeformWor
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	zlo := math.Min(in.Z0*in.GZ, in.Z1*in.GZ)
-	zhi := math.Max(in.Z0*in.GZ, in.Z1*in.GZ)
+	gz := proofbound.ExactScalar(in.GZ)
+	z0 := proofbound.BoundedMul(proofbound.ExactScalar(in.Z0), gz)
+	z1 := proofbound.BoundedMul(proofbound.ExactScalar(in.Z1), gz)
+	zlo, zhi := math.Min(z0.Value, z1.Value), math.Max(z0.Value, z1.Value)
 	coordUpper, err := momentinput.CoordinateEnvelope(in.Profile, work, walks)
 	if err != nil {
 		return 0, 0, 0, err
@@ -102,6 +106,10 @@ func ExtentAlong(ctx context.Context, in ExtentInput, work *freeform.FreeformWor
 		proofbound.ExactSumRound(loEnd, in.Base, lo, zlo),
 		proofbound.ExactSumRound(hiEnd, in.Base, hi, zhi),
 	)
-	bound = proofbound.AbsSumUpper(bound, placeAllow, sumAllow)
+	// Either cap can win after rounding. ExactSumRound sees only the held products.
+	bound = proofbound.AbsSumUpper(bound, placeAllow, sumAllow, math.Max(z0.Bound, z1.Bound))
+	if proofbound.IsNonFinite(loEnd) || proofbound.IsNonFinite(hiEnd) || proofbound.IsNonFinite(bound) {
+		return 0, 0, 0, fmt.Errorf("%w: prism extent or its allowance is not finite", decaderr.ErrUnsupported)
+	}
 	return loEnd, hiEnd, bound, nil
 }
