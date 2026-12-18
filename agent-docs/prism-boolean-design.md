@@ -146,9 +146,9 @@ of four whole, connected lines without blends. Solve for the difference of frame
 the common [U,V,N] basis over exact rationals. A strict gap in U or V separates the entire
 sweeps because travel along N changes neither coordinate. Touching intervals do not prove a gap.
 
-Use this proof only after a finite nonzero G3 coplanarity dot misses both axis arms,
-after unresolved cell classification, or after a successful crossing audit.
-The first two cases assemble no new section. The G3 miss needs no G5 through-span relation.
+Use this proof only after a finite nonzero G3 coplanarity dot misses both axis arms
+or after a successful crossing audit. Unresolved classification keeps the mesh fallback.
+The G3 miss assembles no new section and needs no G5 through-span relation.
 Keep shared admission unchanged. Charge 48 steps before exact arithmetic and skip the proof
 in replay. A miss or optional work limit preserves the prior result or fallback.
 Propagate cancellation and other errors. On success rebuild the target from its own lines

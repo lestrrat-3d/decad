@@ -33,8 +33,8 @@ func retainCertifiedDisjointCut(ctx context.Context, budget *proofbound.WorkBudg
 	return existing, nil
 }
 
-// optionalCertifiedDisjointCut checks separation after a coplanarity or
-// classification miss. A proof-budget miss keeps the existing fallback.
+// optionalCertifiedDisjointCut checks separation after a coplanarity miss.
+// A proof-budget miss keeps the existing fallback.
 // Cancellation and other errors propagate.
 func optionalCertifiedDisjointCut(ctx context.Context, budget *proofbound.WorkBudget,
 	target, tool prismrecord.Payload) (bool, error) {

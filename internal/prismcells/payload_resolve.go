@@ -157,22 +157,13 @@ func ResolveAndBuildCutCrossing(ctx context.Context, budget *proofbound.WorkBudg
 		return prismrecord.Payload{}, false, nil
 	}
 
-	merged, sceneDelta, cutDelta, resolved, classificationMiss, err := ResolveCrossing(ctx, budget, target.Profile, tool.Profile,
+	merged, sceneDelta, cutDelta, resolved, err := ResolveCrossing(ctx, budget, target.Profile, tool.Profile,
 		target.SectionDelta, tool.SectionDelta, reexpress,
 		func(a, b bool) bool { return a && !b }, "cut")
 	if err != nil {
 		return prismrecord.Payload{}, false, err
 	}
 	if !resolved {
-		if classificationMiss {
-			unchanged, err := optionalCertifiedDisjointCut(ctx, budget, target, tool)
-			if err != nil {
-				return prismrecord.Payload{}, false, err
-			}
-			if unchanged {
-				return unchangedCutPayload(target), true, nil
-			}
-		}
 		return prismrecord.Payload{}, false, nil
 	}
 
@@ -213,7 +204,7 @@ func ResolveAndBuildIntersectCrossing(ctx context.Context, budget *proofbound.Wo
 		return prismrecord.Payload{}, false, nil
 	}
 
-	merged, sceneDelta, cutDelta, resolved, _, err := ResolveCrossing(ctx, budget, pa.Profile, pb.Profile,
+	merged, sceneDelta, cutDelta, resolved, err := ResolveCrossing(ctx, budget, pa.Profile, pb.Profile,
 		pa.SectionDelta, pb.SectionDelta, reexpress,
 		func(a, b bool) bool { return a && b }, "intersect")
 	if err != nil {

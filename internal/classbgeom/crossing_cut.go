@@ -483,7 +483,7 @@ func (b *cbBuild) decide(ctx context.Context, f cbCarrier, frame cbFrame, level 
 	if !cut {
 		keep = func(inA, inB bool) bool { return inA && inB }
 	}
-	selected, _, resolved, _, err := prismcells.ResolveCrossingCells(ctx, b.budget, target.Profile, toolP.Profile,
+	selected, _, resolved, err := prismcells.ResolveCrossingCells(ctx, b.budget, target.Profile, toolP.Profile,
 		target.SectionDelta, toolP.SectionDelta, reexpress, keep)
 	if err != nil {
 		return err
