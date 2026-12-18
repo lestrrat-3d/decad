@@ -57,6 +57,7 @@ func buildChecked(ctx context.Context, env topo.Env, pp prismrecord.Payload,
 		StartLoops: startLoops,
 		EndLoops:   endLoops,
 		LoftSource: source,
+		insetBlend: prismrecord.HasInset(pp),
 	}
 	// A loft's cap blend keeps the exact level its rounded height denotes.
 	if source != nil {

@@ -22,6 +22,9 @@ import (
 // side(loop, segment) for a wall; a missing role leaves Faces unset.
 func PrismSolid(ctx context.Context, budget *proofbound.WorkBudget,
 	pp prismrecord.Payload, faceIndex map[string]int) (planar.PlanarSolid, bool, error) {
+	if prismrecord.HasInset(pp) {
+		return planar.PlanarSolid{}, false, nil
+	}
 	return planarsnapshot.PrismSolid(ctx, budget, planarsnapshot.PrismInput{
 		Outer: pp.Profile.Outer, Holes: pp.Profile.Holes,
 		Frame: pp.Frame, Transform: pp.Xform, Z0: pp.Z0, Z1: pp.Z1,

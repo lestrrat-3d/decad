@@ -16,6 +16,9 @@ import (
 // existence test). Zero for every payload a caller draws, so this changes
 // nothing for a drawn, placed or already-modified prism.
 func (pp Payload) RequireExactSection(op string) error {
+	if pp.tube != nil {
+		return fmt.Errorf(`%w: this evaluator %s only exact sections, but this cavity carries an inset displacement`, decaderr.ErrUnsupported, op)
+	}
 	if pp.SectionDelta == 0 {
 		return nil
 	}

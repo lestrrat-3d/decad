@@ -43,6 +43,12 @@ type FilletCall struct {
 // yet committed.
 func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (Result, error) {
 	sel, edges, rmm, rDelta, hooks := call.Sel, call.Edges, call.R, call.RDelta, call.Hooks
+	if err := RequireRimBlendProof(b); err != nil {
+		return Result{}, err
+	}
+	if pp, ok := b.Payload.(prismrecord.Payload); ok && pp.InsetBlend {
+		return Result{}, fmt.Errorf(`%w: a second blend on a rounded inset needs a new corner proof`, decaderr.ErrUnsupported)
+	}
 	// SX10: a capBlendPayload receiver is staged before the generic "not a
 	// prism" refusal, so the more specific reason leads.
 	if err := capblend.RequireNotReceiver(b.Payload, "fillets"); err != nil {
@@ -204,12 +210,15 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 	// A displaced receiver whose carrier record is valid fillets its lateral
 	// corners from the recorded carriers (agent-docs/prism-boolean-design.md Part K
 	// §5); any other displaced receiver keeps the refusal.
-	if pp.SectionDelta != 0 && route.Prism == nil && !sweepReduction {
-		cr, valid, err := prismrecord.CarrierRecordOf(proofbound.NewWorkBudget(ctx), b)
+	if (pp.SectionDelta != 0 || prismrecord.HasInset(pp) && rDelta == 0) && route.Prism == nil && !sweepReduction {
+		cr, valid, err := prismrecord.BlendCarrierRecordOf(proofbound.NewWorkBudget(ctx), b)
 		if err != nil {
 			return Result{}, err
 		}
 		if valid {
+			if prismrecord.HasInset(pp) && insetEndRim(b, edges) {
+				return insetRimFillet(ctx, env, pp, cr, loopCall)
+			}
 			out, matched, err := CarrierLateralBlend(ctx, env, pp, cr, sel, edges, rmm, true)
 			if matched || err != nil {
 				return out, err

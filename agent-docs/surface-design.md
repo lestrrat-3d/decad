@@ -1058,7 +1058,7 @@ result.
 | some vertex's meeting faces do not form one connected fan (interior) or path (rim), open or closed alike | `ErrDegenerate` (R7) | the vertex-link audit runs before any row below is even considered; a pinch is proven at build time regardless of whether the boundary would otherwise close (§6.4) |
 | at least one free edge remains | a `BodySheet`, open | the boundary is not closed; the residual free edges name exactly what did not join; an open multi-component assembly earns no lump-separation check either — it publishes no volume for a nested or interlocking pair of components to double-count |
 | every edge welded, more than one connected component, and some pair's own axis-aligned bounding box (held vertex coordinates, each widened on both sides by that vertex's own proven bound) is not proven separate in any axis | `ErrUnsupported` (R20) | runs right after the vertex-link audit and the open check, before the two remaining rows below: a nested or interlocking pair of lumps would otherwise double-count, since neither the tetrahedron sum nor the per-surface flux integral carries any notion of which lump a triangle or face belongs to (§6.4) |
-| every edge welded, all faces planar and straight-edged | a `BodySolid` | closure, manifoldness and non-self-intersection are proven, and the volume is exact (§6.4) |
+| every edge welded, all faces planar and straight-edged under §6.4 | a `BodySolid` | the audited triangles give volume and centroid within their bounds |
 | every edge welded, some face not planar-and-straight-edged, every face admits a landed flux arm (`Plane`/`Cylinder`/`Cone`/`Sphere`, zero `normalBound`, a revolve face's tag exactly its record, §6.4) and the single source body proves the boundary simple by construction | a `BodySolid` | closure and the per-surface flux integral together prove volume and centroid; manifoldness rests on the vertex-link audit alone, since the reused crossing audit has no triangle set to run on (§6.4) |
 | every edge welded, some face curved, and the set above does not admit | `ErrUnsupported` (R8) | closure is proven but this evaluator has no closed-form flux integral for the boundary as given — the surface kind, the face's own trim, or the construction proof is outside what has landed |
 | the welded set cannot be consistently oriented | `ErrDegenerate` (R7) | a non-orientable assembly bounds nothing; no later proof makes it a solid |
@@ -1401,12 +1401,10 @@ full-circumference argument shows for two equal-radius circles — the face's
 own vector area is the zero vector, and `flux_F` is exactly `K_F` for every
 anchor.
 
-**`topo.Face.NormalBound` is nonzero exactly for a cap-blend band patch**
-(`topo.Face.NormalBound`'s own field doc, `internal/topo/face.go`): the face is a ruled surface and the `Cone` or
-`Plane` it publishes is that surface only to within a measured departure.
-Integrating a closed form over the tag would be unsound for such a face, so
-every admitting arm, the tetrahedron path included, requires a zero `normalBound`. An `Unstitch`ed fillet or chamfer face
-re-stitched into a closed set refuses on this gate alone (§15's T38).
+Require zero `NormalBound` for flux and for the ordinary tetrahedron sum.
+See “Closed rectangular tube after Unstitch” for the sole exception to the sum.
+A cap-blend band's ruled patch can depart from its tag. Closing that patch
+after `Unstitch` returns `ErrUnsupported` (§15, T38).
 
 **A revolve face is admitted only where its tag IS the surface its record
 denotes, decided exactly; the Cone arm's apex is the one departure it charges
@@ -1680,8 +1678,7 @@ vertex to the offset from it, and that addition's rounding is in the bound for
 every curved stitched solid, so a bound outside this comparison can grow too.
 
 **The clearance kernel's own carrier model (`agent-docs/clearance-design.md` §2)
-admits a stitched body only when the recorded triangle set exists — every
-face tetrahedron-eligible, this section's own closed, all-planar case — AND
+admits a stitched body only when the recorded triangle set exists AND
 every vertex of the body carries a proven bound of exactly zero**, on
 `clearance.BuildPrismBodyCarriers`' own `SectionDelta != 0` reasoning
 (`internal/clearance/body_carriers.go`): the
@@ -1693,6 +1690,28 @@ certificate's own class bound (this section's own `massDelta` paragraph
 above). A pair holding a body the gate refuses reads undecided rather than a
 falsely precise gap — reject-only, never an approximation dressed as an
 answer.
+
+#### Closed rectangular tube after Unstitch
+
+Require this proof whenever a closed `Stitch` includes an inset wall, even
+when the angular error is zero. Copy its tag unchanged at identity. Apply the ordinary
+face rule to individual sheets and patches.
+
+- Require all ten unmoved faces of one inward rectangular tube at its recorded
+  placement. Check the source inset against its snapshot in `prismrecord`.
+  Only marked cavity walls may have a nonzero normal bound.
+- Match every source face once, every pair of edge uses to its own weld and
+  each of the sixteen corners to one unchanged class. Require the class
+  bound to cover the source vertex bound.
+- Keep the orientation, crossing and winding audits. Check the directed
+  triangle boundary against each face's walk, including both cap holes.
+- Reject a volume interval that reaches zero.
+
+Moving each class to its exact corner preserves the shared edges. At those
+corners each wall and cap is planar, so its signed sum depends only on its
+boundary. The existing `massDelta` sweep covers the movement of the triangles
+in both volume and first moment. Use the bounded turn test in `settleConvexity`
+for welded edges. A displaced wall still cannot supply an exact plane.
 
 ### 6.5 `Unstitch`
 
@@ -1881,28 +1900,18 @@ composed transform every time, exactly as `stitchPayload.Placed` replays
 `*Face`, `*Edge` or `*Vertex`, so a retired receiver stays readable and
 unmodified for any caller still holding it.
 
-**Every result carries its source face's own `AxialDelta`, `hasAxialDelta`
-and `normalBound`, never their zero value.** The copy shares the source
-face's identical surface and identical tag — `Unstitch` mints no new
-geometry of its own — so `normalBound` (how far that surface departs from
-that tag) and `AxialDelta` (that same tag's own displacement along that same
-normal) stay exactly as true of the copy as they were of the source.
-`hasAxialDelta` and `normalBound` copy verbatim; `Unstitch`'s public
-call always places under the identity transform, so a
-verbatim copy is correct for every public call.
-`unstitchPayload.Placed`'s own replay under a composed, non-identity
-transform additionally widens `AxialDelta` by `absSumUpper` against the
-placement's own proven displacement, the same treatment the vertex bound and
-edge `lengthBound` already receive. `normalBound` is dimensionless while
-that displacement is a length, so no such composition covers it, and this
-package carries no separate term bounding how far a placement's own rounding
-rotates the tag frame off the true rotation — so a placed copy of a face
-whose `normalBound` is nonzero is `ErrUnsupported` rather than an invented
-bound. `internal/stitchrecord/build.go`'s `rebuildTopology` and `PatchEdges`'s
-`copyFacesUnder` (`internal/patchchain/body.go`) carry the same three fields the same
-way, refusals included, so neither a stitched nor a patched body's own later
-placement reopens this gap, and neither publishes a reading tighter than its
-source face's (§15's T209, T210).
+Copy `AxialDelta`, `HasAxialDelta` and `NormalBound` at identity (§15, T209 and T210).
+On a later placement, add the placement displacement to `AxialDelta` with
+`AbsSumUpper`. Refuse a nonidentity placement with `ErrUnsupported` when
+the source already has nonzero `NormalBound`. The displacement bounds a
+length and cannot bound an angle.
+
+For an inset plane with zero angular error, use `surfaceplace.CopySurface`
+in `Unstitch`, `Stitch` and `PatchEdges`. Keep the original frame at identity.
+Under a placement multiply its exact unit normal by the cofactor of the
+held basis. Bound the rebuilt tag against that direction with
+`surfacenormal.DirectionAllow`. A reflection flips the outward sign of both
+directions through `MirrorSide`.
 
 **A revolve wall's or cap's copy also carries the surface its record
 denotes** (`topo.Face.Denoted`, `agent-docs/evaluator-design.md` §6), which `NormalAt`
@@ -2559,9 +2568,8 @@ occupied-volume proof.
 **A stitched `BodySolid` is a different case from every sheet above, and its
 own mesh follows §14 Table D row 5.** A
 stitched solid is not a sheet — Table X's whole subject — so nothing above
-governs it. A CLOSED, all-planar stitched body (`stitchrecord.AllTetrahedronEligible`,
-§6.4: every face a `Plane` bounded entirely by `Line3` edges, zero
-`normalBound`) restates the triangle set `Stitch`'s own build already
+governs it. A closed stitched body with recorded triangles (including
+“Closed rectangular tube after Unstitch”) restates the triangle set `Stitch` already
 assembled and audited (`internal/stitchtess/stitch.go`), the same shape
 `agent-docs/tessellation-design.md` §2's `loftPayload` row restates a loft's: no
 chording, no retriangulation, no moved coordinate, and so no chord tolerance

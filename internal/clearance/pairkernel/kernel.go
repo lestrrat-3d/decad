@@ -181,6 +181,11 @@ func (cache *Cache) get(budget *proofbound.WorkBudget, body *topo.Body) (*bodyGe
 		return newBodyGeomBudget(budget, body)
 	}
 	if cache.replay {
+		// A single step count cannot replay the inset's two independent
+		// cancellation checks and atomic work charges in order.
+		if prismrecord.HasInset(body.Payload) {
+			return newBodyGeomBudget(budget, body)
+		}
 		return cache.replayed(budget, body)
 	}
 	if err := budget.Err(); err != nil {
@@ -380,6 +385,11 @@ func Pair(ctx context.Context, a, b *topo.Body, nestingExcluded bool, cache *Cac
 		return Result{}, err
 	}
 	if sink.Overlap {
+		// The length of a crossing gives no lower bound on how far
+		// a parallel inset wall can move before losing that crossing.
+		if prismrecord.HasInset(a.Payload) || prismrecord.HasInset(b.Payload) {
+			return Result{Verdict: boundaryaudit.PairUndecided, Diam: diam}, nil
+		}
 		return Result{Verdict: boundaryaudit.PairOverlapping, Diam: diam}, nil
 	}
 	if sink.Unsure {
@@ -654,7 +664,7 @@ func SheetSolid(ctx context.Context, sheet, solid *topo.Body, boxDisjoint bool, 
 	}
 	if sink.Overlap {
 		// Held faces that cross prove nothing about the true faces they chord.
-		if chord != 0 {
+		if chord != 0 || prismrecord.HasInset(solid.Payload) || prismrecord.HasInset(sheet.Payload) {
 			return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidUndecided, Diam: diam}, nil
 		}
 		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidCrossing, Diam: diam}, nil

@@ -8,6 +8,7 @@ import (
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
+	"github.com/lestrrat-3d/decad/internal/surfacenormal"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
@@ -229,4 +230,43 @@ func PlacedCurveBound(old surfacegeom.Curve, oldBound float64, bounded bool, pla
 		return 0, false
 	}
 	return bound, true
+}
+
+// CopySurface preserves an inset plane at identity, since NewFrame can
+// round its normal again. Callers reject nonidentity copies of a face
+// with a nonzero source normal bound before copying any topology.
+func CopySurface(f *topo.Face, xf r3.Transform) (surfacegeom.Surface, float64, error) {
+	if f.InsetPlane && xf == r3.Identity() {
+		return f.Surface, f.NormalBound, nil
+	}
+	tag, err := TransformSurface(f.Surface, xf)
+	if err != nil || !f.InsetPlane {
+		return tag, f.NormalBound, err
+	}
+	from, sourcePlane := f.Surface.(surfacegeom.Plane)
+	to, placedPlane := tag.(surfacegeom.Plane)
+	if !sourcePlane || !placedPlane || f.NormalBound != 0 {
+		return nil, 0, fmt.Errorf(`%w: the inset wall has no exact source direction`, decaderr.ErrUnsupported)
+	}
+	b := xf.Basis()
+	for _, v := range [...]r3.Vec{b.EX, b.EY, b.EZ, from.Frame.N(), to.Frame.N()} {
+		if !proofbound.FiniteVec(v) {
+			return nil, 0, fmt.Errorf(`%w: a placed inset direction is not finite`, decaderr.ErrUnsupported)
+		}
+	}
+	// A zero source allowance makes N the exact unit direction.
+	// The cofactor maps oriented normals under the held linear map.
+	// MirrorSide flips both outward signs on a reflection.
+	n := proofarith.DyVec(from.Frame.N())
+	cols := [3]proofarith.DyV3{proofarith.DyVec(b.EX), proofarith.DyVec(b.EY), proofarith.DyVec(b.EZ)}
+	var dir proofarith.DyV3
+	for i := range cols {
+		cross := proofarith.DvCross(cols[(i+1)%3], cols[(i+2)%3])
+		dir = proofarith.DvAdd(dir, proofarith.DvScale(cross, n[i]))
+	}
+	allow, status := surfacenormal.DirectionAllow(dir, to.Frame.N())
+	if status != surfacenormal.Proven {
+		return nil, 0, fmt.Errorf(`%w: cannot bound the placed inset normal`, decaderr.ErrUnsupported)
+	}
+	return tag, allow, nil
 }

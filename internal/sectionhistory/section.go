@@ -251,7 +251,7 @@ func exactRecords(ctx context.Context, p topo.Payload, frame r3.Frame) ([]moment
 		return records, exact, nil
 	}
 	pp, isPrism := p.(prismrecord.Payload)
-	if isPrism && (pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0) {
+	if isPrism && (pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 || prismrecord.HasInset(p)) {
 		return nil, false, nil
 	}
 	if operand, ok := stackedunion.OperandFromPayload(p); ok {

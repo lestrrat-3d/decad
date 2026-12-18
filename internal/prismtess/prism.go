@@ -246,6 +246,10 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	if replay != nil {
 		vertexBudget = replay.WorkBudget(ctx)
 	}
+	insetBound, err := pp.InsetSampleBound(vertexBudget)
+	if err != nil {
+		return nil, err
+	}
 	for j, p := range pts2 {
 		if err := vertexBudget.Step(); err != nil {
 			return nil, err
@@ -254,6 +258,9 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		hi := pp.Point(p.U, p.V, pp.Z1)
 		mesh.Vertices = append(mesh.Vertices, lo, hi)
 		plane := proofbound.WalkEndBoundAllow(sampleBound[j])
+		if insetBound > 0 && j >= len(chorded[0].Samples) {
+			plane = proofbound.AbsSumUpper(plane, insetBound)
+		}
 		loRound, hiRound := pp.PointRound(p.U, p.V, pp.Z0, lo), pp.PointRound(p.U, p.V, pp.Z1, hi)
 		vertexStore = append(vertexStore, proofbound.AbsSumUpper(plane, loRound), proofbound.AbsSumUpper(plane, hiRound))
 	}

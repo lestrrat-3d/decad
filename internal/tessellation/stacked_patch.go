@@ -146,6 +146,9 @@ type StackedProofInput[F comparable] struct {
 type StackedProof struct {
 	AreaSlack float64
 	Terms     []float64
+	// PerturbedAreaUpper bounds the facet area under StoreMax motion,
+	// even when zero motion makes the swept-volume term vanish.
+	PerturbedAreaUpper float64
 }
 
 // ProveStacked composes the column, slab, level and stored-coordinate terms.
@@ -194,7 +197,7 @@ func ProveStacked[F comparable](in StackedProofInput[F]) StackedProof {
 			out.Terms = append(out.Terms, proofbound.ProductUpper(axial, areaUpper[face]))
 		}
 	}
-	out.Terms = append(out.Terms, proofbound.SweptVolumeAllow(in.StoreMax,
-		proofbound.PerturbedAreaUpper(in.Vertices, in.Triangles, in.StoreMax)))
+	out.PerturbedAreaUpper = proofbound.PerturbedAreaUpper(in.Vertices, in.Triangles, in.StoreMax)
+	out.Terms = append(out.Terms, proofbound.SweptVolumeAllow(in.StoreMax, out.PerturbedAreaUpper))
 	return out
 }

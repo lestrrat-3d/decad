@@ -36,7 +36,7 @@ type PrismFaceToken struct {
 	capValue      CapRecord
 	capLevel      *big.Rat
 	scalars       [6]uint64
-	flags         [5]bool
+	flags         [6]bool
 	centroid      measurement.VecMeasurement
 }
 
@@ -117,8 +117,8 @@ func (f *Face) SealPrismFace() bool {
 func prismFaceScalars(f *Face) [6]uint64 {
 	return [6]uint64{math.Float64bits(f.Area), math.Float64bits(f.AreaBound), math.Float64bits(f.AxialDelta), math.Float64bits(f.NormalBound), math.Float64bits(f.HeldNormalBound), math.Float64bits(f.TagDeparture)}
 }
-func prismFaceFlags(f *Face) [5]bool {
-	return [5]bool{f.HasCentroid, f.HasAxialDelta, f.HeldPlanar, f.Reversed, f.RetainedTag}
+func prismFaceFlags(f *Face) [6]bool {
+	return [6]bool{f.HasCentroid, f.HasAxialDelta, f.HeldPlanar, f.Reversed, f.RetainedTag, f.InsetPlane}
 }
 
 // PrismConstruction returns a token only for the exact face and body stamped at Build.

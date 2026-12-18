@@ -155,6 +155,11 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	if err := refuseSheetOperand(b, op.String()); err != nil {
 		return nil, false, err
 	}
+	// A rebuild from the held loops would drop the cavity displacement.
+	// Keep the sheet refusals above and use the bounded mesh for solid pairs.
+	if needsInsetMesh(a, b) {
+		return nil, false, ctx.Err()
+	}
 	// agent-docs/prism-boolean-design.md Part A: a Union of axial extrusions
 	// between the same two planes is the extrusion of the 2D union of their
 	// sections, when some section holds a free-form segment the analytic prism
@@ -424,9 +429,19 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 	return nil, err
 }
 
+// needsInsetMesh keeps the trim restriction through group operations,
+// faceted restatements and the side-notch fallback.
+func needsInsetMesh(a, b *topo.Body) bool {
+	return prismrecord.HasInset(a.Payload) || prismrecord.HasInset(b.Payload) ||
+		booleaneval.HasInsetRim(a) || booleaneval.HasInsetRim(b)
+}
+
 // sideNotch builds general-boolean §3 A9's BRep for a Cut, with the planar
 // faces' operand roles Analytic attaches to every analytic hit.
 func sideNotch(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
+	if needsInsetMesh(a, b) {
+		return nil, false, ctx.Err()
+	}
 	bp, ok, err := prismboolean.TrySideNotchCut(ctx, a.Payload, b.Payload)
 	if err != nil || !ok {
 		return nil, false, err
@@ -613,6 +628,9 @@ func commonAxisRevolve(ctx context.Context, op meshbool.OperationKind, env topo.
 // returned as a *meshbool.BooleanExpectedError so the caller can share the mesh
 // path's expected-outcome classification.
 func AnalyticIntersect(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
+	if needsInsetMesh(a, b) {
+		return nil, false, ctx.Err()
+	}
 	pp, ok, err := prismboolean.Try(ctx, meshbool.OpIntersect, prismrecord.OwnedPayload(a), prismrecord.OwnedPayload(b))
 	if err != nil {
 		if errors.Is(err, decaderr.ErrUnsupported) {

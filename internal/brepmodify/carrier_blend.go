@@ -312,6 +312,7 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 		BlendSegs:    blendSegs,
 		BlendKind:    kind,
 		SectionDelta: record.SectionDelta,
+		InsetBlend:   pp.InsetBlend || prismrecord.HasInset(pp),
 	}
 	if record.SectionDelta != 0 {
 		out.Carriers = &record

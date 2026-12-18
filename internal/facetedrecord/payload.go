@@ -21,6 +21,9 @@ import (
 // measurements compose from. It is what Transform re-evaluates under a composed
 // motion (agent-docs/evaluator-design.md §8).
 type Payload struct {
+	// InsetRim retains the trim restriction of a rectangular tube fillet
+	// through a faceted view or a disjoint mesh Boolean.
+	InsetRim bool
 	// SmoothRectSection is the immutable exact height curve of an original
 	// rectangular LoftSections result. Placement and similarity drop it.
 	SmoothRectSection *smoothloft.RectangularSection

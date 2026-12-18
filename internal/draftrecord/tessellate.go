@@ -59,6 +59,11 @@ func Tessellate(ctx context.Context, body *topo.Body, dp Payload, chord float64,
 	if _, _, err := capblend.TessellateMesh(ctx, body, dp.Band(), chord, verifyAll, mesh); err != nil {
 		return nil, err
 	}
+	if dp.HasInset() {
+		if err := dp.certifyMesh(ctx, body, mesh, chord); err != nil {
+			return nil, err
+		}
+	}
 	return mesh, nil
 }
 

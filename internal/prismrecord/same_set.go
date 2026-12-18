@@ -18,7 +18,7 @@ func (pp Payload) SameSet(budget *proofbound.WorkBudget, other Payload) (bool, e
 	if pp.Frame != other.Frame || pp.Z0 != other.Z0 || pp.Z1 != other.Z1 || pp.Xform != other.Xform {
 		return false, nil
 	}
-	if pp.SectionDelta != 0 || other.SectionDelta != 0 {
+	if pp.SectionDelta != 0 || other.SectionDelta != 0 || pp.tube != nil || other.tube != nil {
 		return false, nil
 	}
 	if !prismplacement.SameDenotedLevel(pp.Z0, pp.Z0Delta, pp.Z0Denoted, other.Z0, other.Z0Delta, other.Z0Denoted) ||

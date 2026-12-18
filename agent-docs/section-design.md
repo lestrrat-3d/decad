@@ -113,6 +113,10 @@ profile consumers. A tessellated BRep face is never a source profile.
 
 ## Mesh Boolean result read through its operation history
 
+Decline an operand with a rectangular inset witness. Its exact cavity
+corners can differ from the recorded polygon even at zero `SectionDelta`.
+An exact history section cannot express that allowance.
+
 A mesh `Union`, `Cut` or `Intersect` result holds a mesh and keeps no section
 record. `Body.Section` reads its section from the two operands its public
 operation record names, when that record proves the result denotes the
@@ -923,6 +927,27 @@ decad's certificate, while the reference-source marker makes loss of the
 attachment a refusal rather than an exact source claim. The certificate's
 revision and profile comparison prevent a stale or caller-edited snapshot from
 reusing its bound.
+
+## Inward rectangular tube on its own axes
+
+Require a matching inset record, exact cap levels and a plane that
+`SectionPlaneInside` accepts. Keep the existing rejection for any nonzero
+`SectionDelta`. A scalar bound alone cannot identify corresponding corners,
+holes or winding.
+
+Use the largest local corner error. The error on each whole line interpolates
+between the errors on its ends. Rebuild one polygon with its hole through
+the bounded Section certificate. Only a straight solid `Extrude` with an
+independent `Distance` and exact levels may consume it. The Sketch reports
+recorded points.
+
+Keep the immutable inset record with the authenticated polygon. Match both
+ordered rings before reconstruction, then check the Sketch edges and hole
+against them. Once the owner, revision, profile and frame checks pass, restore
+the original loop order for the new sweep. Bind a fresh copy of the inset
+to the new frame and levels. This preserves the exact center, corner and
+wall evidence from modify-design §10. Leave `SectionDelta` zero so the build
+charges the inset once and uses its held lift for world-space readings.
 
 ## Verification
 

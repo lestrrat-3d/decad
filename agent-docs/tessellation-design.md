@@ -662,6 +662,12 @@ body" presupposes an embedding, so §1's Embedding row is what carries that word
 
 ## 5. Prism
 
+For the inward rectangular tube of modify §10, straight interpolation
+between matched endpoints keeps every cavity sample within the larger
+endpoint error. Include the maximum stretched corner error in the cavity
+samples' store bounds. The face, facet, area and swept-volume calculations
+read these bounds once.
+
 Chord each section loop once. For every 2D sample allocate one vertex at `z0`
 and one at `z1`. One section chord sweeps to a planar quad; split it along the
 fixed `(bottom-start, top-end)` diagonal into two outward triangles. Both caps

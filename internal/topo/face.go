@@ -108,6 +108,9 @@ type Face struct {
 	AxialDelta float64
 	// HasAxialDelta reports whether the face's payload states an axial bound.
 	HasAxialDelta bool
+	// InsetPlane marks a cavity wall whose held plane can differ in
+	// position even when its normal is exact. Copies keep the marker.
+	InsetPlane bool
 	// ViewCharge marks a charged Cylinder wall that the stacked brep's faceted
 	// view set. Only that view's charge loop sets it. An edge curve beside a
 	// marked wall admits any finite AxialDelta (facetedrecord.RetainedEdgeCurve);
