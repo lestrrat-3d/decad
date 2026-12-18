@@ -44,10 +44,13 @@ jobs:
         env:
           EXPECTED_PRODUCT: ${{ github.event.pull_request.head.sha }}
         run: |
-          test "$(git rev-parse HEAD)" = "$EXPECTED_PRODUCT"
+          product_sha="$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)"
+          test "$product_sha" = "$EXPECTED_PRODUCT"
           test_sha="$(cat .github/private-tests-ref)"
           [[ "$test_sha" =~ ^[0-9a-f]{40}$ ]]
-          test "$(git -C .private-tests rev-parse HEAD)" = "$test_sha"
+          checked_out_test_sha="$(git -c safe.directory="$GITHUB_WORKSPACE/.private-tests" \
+            -C .private-tests rev-parse HEAD)"
+          test "$checked_out_test_sha" = "$test_sha"
           echo "Verified private-test commit $test_sha"
 
       - name: Check out the exact r3 reproducer

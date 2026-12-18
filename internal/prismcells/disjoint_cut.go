@@ -118,7 +118,10 @@ type exactPoint2 struct{ u, v *big.Rat }
 func exactRectangle(loop sectionrecord.LoopRecord) ([4]exactPoint2, bool) {
 	var points [4]exactPoint2
 	for i, segment := range loop.Segments {
-		line := segment.(sectionrecord.LineSeg)
+		line, ok := segment.(sectionrecord.LineSeg)
+		if !ok {
+			return points, false
+		}
 		u, v := proofarith.FloatRat(line.Start.U), proofarith.FloatRat(line.Start.V)
 		if u == nil || v == nil {
 			return points, false
