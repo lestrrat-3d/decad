@@ -252,7 +252,20 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 	))
 	capStart.AreaBound = regionArea.Bound
 	capEnd.AreaBound = regionArea.Bound
-	volume := proofbound.BoundedMul(regionArea, height)
+	volumeArea := regionArea
+	if pp.tube != nil {
+		// A deferred placement starts with a fresh counter and these
+		// eight whole lines incur no free-form integration charges.
+		if err := work.Step(8); err != nil {
+			return nil, err
+		}
+		if key, ok := pp.tubeKey(); ok && key == pp.tube.key {
+			volumeArea.Bound = proofbound.AbsSumUpper(regionArea.Bound, pp.tube.allowance)
+		} else {
+			pp.tube = nil
+		}
+	}
+	volume := proofbound.BoundedMul(volumeArea, height)
 	caps := proofbound.BoundedMul(proofbound.ExactScalar(2), regionArea)
 	sides := proofbound.BoundedMul(perimeter, height)
 	area := proofbound.BoundedAdd(caps, sides)
