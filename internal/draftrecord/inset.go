@@ -66,11 +66,26 @@ func (dp Payload) insetProof(ctx context.Context, faces []*topo.Face) (*insetPro
 	exact, add, sub, mul := pb.ExactScalar, pb.BoundedAdd, pb.BoundedSub, pb.BoundedMul
 	span := func(a, b float64) pb.BoundedScalar { return pb.BoundedAbs(sub(exact(a), exact(b))) }
 	outer := dp.Profile.Outer.Segments
-	a, c := outer[0].(sectionrecord.LineSeg).Start, outer[2].(sectionrecord.LineSeg).Start
+	var corners [4]sectionrecord.Point2
+	if len(outer) != len(corners) || len(dp.Profile.Holes) != 1 || len(dp.Profile.Holes[0].Segments) != 4 {
+		return nil, errInset
+	}
+	for i, segment := range outer {
+		line, ok := segment.(sectionrecord.LineSeg)
+		if !ok {
+			return nil, errInset
+		}
+		corners[i] = line.Start
+	}
+	innerLine, ok := dp.Profile.Holes[0].Segments[0].(sectionrecord.LineSeg)
+	if !ok {
+		return nil, errInset
+	}
+	a, c := corners[0], corners[2]
 	w, d := span(c.U, a.U), span(c.V, a.V)
 	h := dp.height()
 	q := pb.MeasuredScalar(dp.D, dp.DDelta)
-	t := span(dp.Profile.Holes[0].Segments[0].(sectionrecord.LineSeg).Start.U, a.U)
+	t := span(innerLine.Start.U, a.U)
 	t.Bound = pb.AbsSumUpper(t.Bound, witness.LocalBound())
 	twice := add(t, t)
 	clearance := sub(t, add(q, q))
@@ -112,8 +127,8 @@ func (dp Payload) insetProof(ctx context.Context, faces []*topo.Face) (*insetPro
 		next := i - j + (j+1)%4
 		mask := uint16(1<<i | 1<<next)
 		p.masks[faces[i]] = mask | mask<<8
-		corner := outer[k].(sectionrecord.LineSeg).Start
-		opposite := outer[(k+2)%4].(sectionrecord.LineSeg).Start
+		corner := corners[k]
+		opposite := corners[(k+2)%4]
 		shift := func(x, y float64, r pb.BoundedScalar) pb.BoundedScalar {
 			if x < y {
 				return add(exact(x), r)
@@ -129,7 +144,7 @@ func (dp Payload) insetProof(ctx context.Context, faces []*topo.Face) (*insetPro
 		if i >= 4 {
 			adjacent = (k + 3) % 4
 		}
-		if corner.U == outer[adjacent].(sectionrecord.LineSeg).Start.U {
+		if corner.U == corners[adjacent].U {
 			length = d
 		}
 		p.areas[i] = mul(slant, sub(length, add(near, far)))

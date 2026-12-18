@@ -282,7 +282,7 @@ type InsetSection struct {
 // InsetSection returns a witness only for a matching recorded tube.
 func (pp Payload) InsetSection(budget *proofbound.WorkBudget) (*InsetSection, error) {
 	if pp.tube == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // No inset is an expected absence, not an error.
 	}
 	if err := budget.Err(); err != nil {
 		return nil, err
@@ -291,7 +291,7 @@ func (pp Payload) InsetSection(budget *proofbound.WorkBudget) (*InsetSection, er
 		return nil, err
 	}
 	if key, ok := pp.tubeKey(); !ok || key != pp.tube.key {
-		return nil, nil
+		return nil, nil //nolint:nilnil // A stale witness is an expected absence, not an error.
 	}
 	return &InsetSection{record: pp.tube}, nil
 }
@@ -325,12 +325,12 @@ func (s *InsetSection) Bind(pp *Payload, work *freeform.FreeformWork) (bool, err
 		}
 		return loop
 	}
-	copy := *s.record
-	pp.Profile = momentinput.Profile{Outer: ring(copy.key.outer), Holes: []sectionrecord.LoopRecord{ring(copy.key.inner)}}
-	copy.key.frame = pp.Frame
-	copy.key.start, copy.key.end = pp.Z0, pp.Z1
-	copy.key.z0, copy.key.z1 = pp.Z0Denoted, pp.Z1Denoted
-	pp.tube = &copy
+	record := *s.record
+	pp.Profile = momentinput.Profile{Outer: ring(record.key.outer), Holes: []sectionrecord.LoopRecord{ring(record.key.inner)}}
+	record.key.frame = pp.Frame
+	record.key.start, record.key.end = pp.Z0, pp.Z1
+	record.key.z0, record.key.z1 = pp.Z0Denoted, pp.Z1Denoted
+	pp.tube = &record
 	return true, nil
 }
 

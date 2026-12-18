@@ -32,8 +32,8 @@ func insetEndRim(b *topo.Body, edges []*topo.Edge) bool {
 	if len(edges) != 4 {
 		return false
 	}
-	cap := CapsOf(b).End
-	if cap == nil || cap.Body != b || len(cap.Loops) != 2 || !cap.Loops[0].Outer || len(cap.Loops[0].CoEdges) != 4 {
+	endCap := CapsOf(b).End
+	if endCap == nil || endCap.Body != b || len(endCap.Loops) != 2 || !endCap.Loops[0].Outer || len(endCap.Loops[0].CoEdges) != 4 {
 		return false
 	}
 	roles := topobuild.FacesByRole(b)
@@ -45,9 +45,9 @@ func insetEndRim(b *topo.Body, edges []*topo.Edge) bool {
 		}
 		seen[wall] = true
 		found := false
-		for _, ce := range cap.Loops[0].CoEdges {
+		for _, ce := range endCap.Loops[0].CoEdges {
 			e := ce.Edge
-			if e == nil || len(e.Faces) != 2 || !slices.Contains(e.Faces, cap) || !slices.Contains(e.Faces, wall) {
+			if e == nil || len(e.Faces) != 2 || !slices.Contains(e.Faces, endCap) || !slices.Contains(e.Faces, wall) {
 				continue
 			}
 			if found || !slices.Contains(edges, e) {
