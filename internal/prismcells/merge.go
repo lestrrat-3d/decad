@@ -43,7 +43,7 @@ func Merge(budget *proofbound.WorkBudget, selected []*sketch.Profile, opName str
 // A caller can read their scene entity tags to retain source-face origins.
 func MergeWithChain(budget *proofbound.WorkBudget, selected []*sketch.Profile,
 	opName string) (momentinput.Profile, float64, []sketch.BoundaryEdge, bool, error) {
-	return mergeWithChain(budget, nil, selected, opName)
+	return mergeWithChain(budget, nil, selected, opName, nil)
 }
 
 // MergeWithChainExactLineCuts is MergeWithChain for a common-axis
@@ -54,11 +54,11 @@ func MergeWithChain(budget *proofbound.WorkBudget, selected []*sketch.Profile,
 // charge. The chain is returned unchanged either way.
 func MergeWithChainExactLineCuts(budget *proofbound.WorkBudget, scene *sketch.Sketch, selected []*sketch.Profile,
 	opName string) (momentinput.Profile, float64, []sketch.BoundaryEdge, bool, error) {
-	return mergeWithChain(budget, scene, selected, opName)
+	return mergeWithChain(budget, scene, selected, opName, nil)
 }
 
 func mergeWithChain(budget *proofbound.WorkBudget, scene *sketch.Sketch, selected []*sketch.Profile,
-	opName string) (momentinput.Profile, float64, []sketch.BoundaryEdge, bool, error) {
+	opName string, candidate *unionCandidate) (momentinput.Profile, float64, []sketch.BoundaryEdge, bool, error) {
 	survivors, resolved, err := mergeSurvivors(budget, selected, opName)
 	if err != nil || !resolved {
 		return momentinput.Profile{}, 0, nil, false, err
@@ -70,7 +70,7 @@ func mergeWithChain(budget *proofbound.WorkBudget, scene *sketch.Sketch, selecte
 	if !resolved {
 		return momentinput.Profile{}, 0, nil, false, nil // §4.4: the survivors do not close into one simple loop
 	}
-	loop, cutDelta, err := recordChain(budget, chain, scene)
+	loop, cutDelta, err := classifyChain(budget, chain, scene, candidate)
 	if err != nil {
 		return momentinput.Profile{}, 0, nil, false, err
 	}
@@ -181,6 +181,15 @@ func mergeSurvivors(budget *proofbound.WorkBudget, selected []*sketch.Profile, o
 // genuine: a rejected TExact fragment (§9's RB8) or a non-closing loop (RB9).
 func recordChain(budget *proofbound.WorkBudget, chain []sketch.BoundaryEdge,
 	scene *sketch.Sketch) (sectionrecord.LoopRecord, float64, error) {
+	return classifyChain(budget, chain, scene, nil)
+}
+
+// Classify surviving curves in the existing charged pass. Even a loop
+// with curved operands can have an entirely straight exterior.
+type unionCandidate struct{ arc, excluded bool }
+
+func classifyChain(budget *proofbound.WorkBudget, chain []sketch.BoundaryEdge, scene *sketch.Sketch,
+	candidate *unionCandidate) (sectionrecord.LoopRecord, float64, error) {
 	segs := make([]sectionrecord.CurveSegment, len(chain))
 	joins := make([]sketchrecord.LoopJoin, len(chain))
 	for i, e := range chain {
@@ -192,6 +201,17 @@ func recordChain(budget *proofbound.WorkBudget, chain []sketch.BoundaryEdge,
 			return sectionrecord.LoopRecord{}, 0, err
 		}
 		segs[i] = seg
+		if candidate != nil {
+			switch seg.(type) {
+			case sectionrecord.LineSeg:
+				candidate.excluded = candidate.excluded || (e.Partial && len(e.Polyline) != 2)
+			case sectionrecord.ArcSeg:
+				candidate.arc = true
+				candidate.excluded = candidate.excluded || e.Partial
+			default:
+				candidate.excluded = true
+			}
+		}
 		join, err := sketchrecord.EdgeJoin(e, seg)
 		if err != nil {
 			return sectionrecord.LoopRecord{}, 0, err
