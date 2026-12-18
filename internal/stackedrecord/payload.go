@@ -113,6 +113,12 @@ func (sp Payload) OuterRuns() []prismrecord.Payload {
 	return runs
 }
 
+// ExtentIncludesAxialDelta reports that each outer run projects its cap errors.
+func (Payload) ExtentIncludesAxialDelta() {}
+
+// RequiresDualSweepAxis applies the prism stop rule to every outer run.
+func (sp Payload) RequiresDualSweepAxis() bool { return sp.SectionDelta != 0 }
+
 // ExtentAlong is the union of every outer run's extent along g, with the
 // largest run bound.
 func (sp Payload) ExtentAlong(g r3.Vec) (float64, float64, float64, error) {

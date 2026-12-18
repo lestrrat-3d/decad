@@ -481,10 +481,12 @@ itself as the level it denotes. The in-path
 test is decided OUTSIDE that displacement: material beyond the sketch plane by
 more than it is met, material short of the plane by more than it is not, and an
 interval the displacement straddles the plane with is `ErrUnsupported` rather
-than a guessed dependency (`agent-docs/spline-design.md` §6.4). A prism with a nonzero
-section displacement still returns `ErrUnsupported`: that term moves a
-coordinate IN the plane and the extent reading does not carry it, so the stop
-has no stated displacement to charge. A through-all
+than a guessed dependency (`agent-docs/spline-design.md` §6.4). For a prism
+or stacked prism with a nonzero section displacement, the stop requires an
+exact dual sweep axis. The held sweep frame must satisfy `N·U = N·V = 0`
+and `N·N = 1` exactly, or the stop returns `ErrUnsupported`. The extent
+projects the section and cap displacements along the sweep direction
+(`agent-docs/prism-boolean-design.md` §12). A through-all
 dependency is ambient at the CALL but never in the RECORD: core §6.2's depends-on rule covers this
 case explicitly — the feature call resolves which live bodies actually bound
 the stops from live bodies without consuming them. (`ToFaceAngular` is the

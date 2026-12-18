@@ -158,22 +158,16 @@ func circularExtremeInterval(w survey2d.SegmentWalk, gu, gv float64) (proofbound
 // the recorded region's boundary, AND the proven half-width every CANDIDATE's
 // own position contributes to that interval.
 //
-// That half-width is the candidates' POSITIONAL displacement alone. The scan
-// evaluates each candidate as the float gu·u + gv·v, and the rounding of that
-// multiply-and-sum is the CALLER's to charge, at the coordinate envelope the
-// caller's own geometry states: a prism reads it through
-// DecompositionRoundAllow, a revolve through
-// proofbound.PlaneDotDecompositionRoundAllow (internal/proofbound/bounds.go), and a caller that charges
-// neither publishes a candidate the record states verbatim — a zero-width one,
-// on which this scan reports zero — as if the arithmetic reading it had
-// committed nothing.
+// Each endpoint carries the rounding of both products and their sum, even
+// when the two direction coefficients are exactly ±1. The caller still
+// accounts for the frame and placement used to obtain those coefficients.
 //
 // An ENDPOINT candidate is the walk's own endpoint read through the direction
 // the caller holds, which this evaluator reads as an exact leaf throughout (the
 // convention internal/survey2d/wall_kernel.go's own file comment states). The endpoint itself is an
 // exact leaf only where the record STATES it — a line's or an arc's natural
-// bounds — and there the candidate has zero width, so an all-straight section's
-// reading stays exact. Every other endpoint is one this evaluator computed, and
+// bounds — and there only the dot product can round.
+// Every other endpoint is one this evaluator computed, and
 // the walk states what it is worth (survey2d.SegmentWalk.startBound/endBound);
 // proofbound.PointPerturbationAllow carries that displacement through the functional so
 // the candidate enters at the width its own construction owes, never at zero.
@@ -247,7 +241,16 @@ func BoundaryExtremesBoundedContext(ctx context.Context, gu, gv float64, work *f
 		takeHi(lo, hi)
 	}
 	takeVertex := func(u, v float64, bound proofbound.WalkEndBound) {
-		take(gu*u+gv*v, proofbound.PointPerturbationAllow(bound, gu, gv))
+		allow := proofbound.PointPerturbationAllow(bound, gu, gv)
+		if (gu == 0 && math.Abs(gv) == 1) || (gv == 0 && math.Abs(gu) == 1) {
+			take(gu*u+gv*v, allow)
+			return
+		}
+		dot := proofbound.BoundedAdd(
+			proofbound.BoundedMul(proofbound.ExactScalar(gu), proofbound.ExactScalar(u)),
+			proofbound.BoundedMul(proofbound.ExactScalar(gv), proofbound.ExactScalar(v)),
+		)
+		take(dot.Value, proofbound.AbsSumUpper(allow, dot.Bound))
 	}
 	// Every span enclosure enters the fold through freeform.FreeformExtremeFloats
 	// (internal/freeform/spline_extreme.go), which rounds outward through proofbound.RatFloatDown/proofbound.RatFloatUp

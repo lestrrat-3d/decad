@@ -1616,7 +1616,7 @@
 7	0.00	TestExtrudeChainRectangleMinusOneSideBuildsThreeWalls
 7	0.01	TestExtrudeChainRefusesProfileOnlyOptions
 7	0.00	TestExtrudeThroughAll
-7	0.01	TestExtrudeThroughAllRefusesDisplacedPrismExtentOnYZPlane
+7	0.01	TestExtrudeThroughAllChargesDisplacedPrismExtentOnYZPlane
 7	0.02	TestExtrudeToFaceInheritsPlacedLoftBound
 7	0.01	TestFaceLoopsKeepTheirIdentity
 7	0.04	TestFacetedEdgeLengthNeverClaimsExact
@@ -3601,3 +3601,4 @@
 15	0.00	TestTouchingRingsShareNoVolume
 15	0.00	TestDisjointCutRetainsTargetPrismRecordNormalBound
 15	0.02	TestSectionOfADisplacedTubeCarriesTheDisplacement
+15	0.02	TestThroughAllOverARoundedTubeStatesTheUndisplacedStop
