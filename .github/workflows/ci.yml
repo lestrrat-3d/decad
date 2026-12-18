@@ -18,6 +18,146 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  boolean-normal-regression:
+    name: Boolean normal regression (PR #3833)
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 3833
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: golang:1.27.4-bookworm
+      options: --memory=4g --memory-swap=4g
+    steps:
+      - name: Check out the exact Decad PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Check out the pinned private tests
+        uses: ./.github/actions/private-tests
+        with:
+          app-id: ${{ vars.DECAD_TEST_APP_ID }}
+          private-key: ${{ secrets.DECAD_TEST_APP_PRIVATE_KEY }}
+
+      - name: Verify exact source pins
+        shell: bash
+        env:
+          EXPECTED_PRODUCT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          product_sha="$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)"
+          test "$product_sha" = "$EXPECTED_PRODUCT"
+          test_sha="$(cat .github/private-tests-ref)"
+          [[ "$test_sha" =~ ^[0-9a-f]{40}$ ]]
+          checked_out_test_sha="$(git -c safe.directory="$GITHUB_WORKSPACE/.private-tests" \
+            -C .private-tests rev-parse HEAD)"
+          test "$checked_out_test_sha" = "$test_sha"
+          echo "Verified private-test commit $test_sha"
+
+      - name: Check out the exact r3 reproducer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: lestrrat-3d/r3
+          ref: ce032d8befd095263f349ddc2a474dbf99f637ae
+          path: r3-ce032d8
+          persist-credentials: false
+
+      - name: Install the repository Go toolchain
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Create a temporary exact-r3 modfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp go.mod "$RUNNER_TEMP/ce032d8.mod"
+          cp go.sum "$RUNNER_TEMP/ce032d8.sum"
+          go mod edit -modfile="$RUNNER_TEMP/ce032d8.mod" \
+            -replace="github.com/lestrrat-3d/r3=$GITHUB_WORKSPACE/r3-ce032d8"
+
+      - name: Require the certified real Cut to pass on r3 ce032d8
+        shell: bash
+        env:
+          DECAD_REQUIRE_DISJOINT_CUT_SUCCESS: "1"
+          GOWORK: "off"
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/disjoint-cut-positive.log"
+          go test -mod=readonly -modfile="$RUNNER_TEMP/ce032d8.mod" -count=1 \
+            -run '^Test(CertifiedDisjointRectangleCutUsesExactSavedWitness|CutAfterCoplanarityMissRequiresStrictSeparation)$' \
+            -v ./internal/prismcells
+          if go test -mod=readonly -modfile="$RUNNER_TEMP/ce032d8.mod" \
+            -count=1 -run '^TestDisjointCutRetainsTargetPrismRecordNormalBound$' \
+            -v apitest/prism_record_normal_test.go >"$log" 2>&1; then
+            tail -40 "$log"
+          else
+            tail -100 "$log"
+            exit 1
+          fi
+
+      - name: Require the disabled shortcut to expose the saved wall-bound miss
+        shell: bash
+        env:
+          DECAD_REQUIRE_DISJOINT_CUT_SUCCESS: "1"
+          GOWORK: "off"
+        run: |
+          set -euo pipefail
+          source_file=internal/prismcells/analytic_entry.go
+          overlay_source="$RUNNER_TEMP/analytic_entry.disabled.go"
+          overlay_json="$RUNNER_TEMP/disjoint-cut-disabled-overlay.json"
+          python3 - "$source_file" "$overlay_source" "$overlay_json" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          source = pathlib.Path(sys.argv[1]).resolve()
+          disabled = pathlib.Path(sys.argv[2]).resolve()
+          overlay = pathlib.Path(sys.argv[3])
+          text = source.read_text()
+          call = "unchanged, err := optionalCertifiedDisjointCut(ctx, budget, pa, pb)"
+          if text.count(call) != 1:
+              raise SystemExit("expected exactly one certified-Cut call to disable")
+          disabled.write_text(text.replace(call, "unchanged, err := false, error(nil)", 1))
+          overlay.write_text(json.dumps({"Replace": {str(source): str(disabled)}}))
+          PY
+          log="$RUNNER_TEMP/disjoint-cut-negative.log"
+          set +e
+          go test -mod=readonly -modfile="$RUNNER_TEMP/ce032d8.mod" \
+            -overlay="$overlay_json" -count=1 \
+            -run '^TestDisjointCutRetainsTargetPrismRecordNormalBound$' \
+            -v apitest/prism_record_normal_test.go >"$log" 2>&1
+          status=$?
+          set -e
+          if grep -Fq 'typed proximity refusal before reading the Cut wall' "$log"; then
+            tail -40 "$log"
+            echo "disabled control stopped at proximity refusal before reading the wall" >&2
+            exit 1
+          fi
+          if [ "$status" -eq 0 ] || ! grep -Fq \
+            'result wall 0 reports a bound covering its exact signed normal' "$log"; then
+            tail -100 "$log"
+            echo "disabled-control failed without the expected exact wall-bound assertion" >&2
+            exit 1
+          fi
+          echo "The disabled control failed on the expected saved wall-bound assertion."
+
+      - name: Check the unchanged production r3 pin and refusal path
+        shell: bash
+        env:
+          GOWORK: "off"
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/disjoint-cut-production-pin.log"
+          if go test -mod=readonly -count=1 \
+            -run '^TestDisjointCutRetainsTargetPrismRecordNormalBound$' \
+            -v apitest/prism_record_normal_test.go >"$log" 2>&1; then
+            tail -40 "$log"
+          else
+            tail -100 "$log"
+            exit 1
+          fi
+
   # The binary builder supplies root/API shards and tiny dependent packages.
   # Examples, internal packages, dynamics, lint and verification start independently.
   # Linux compile jobs use separate build-cache entries per workload.

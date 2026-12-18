@@ -16,8 +16,8 @@ import (
 // Union/Cut/Intersect over co-directional straight prisms on one plane or on
 // shared-axis offset planes, routed entirely through sketch (§4) rather than
 // through the mesh boolean (evaluator-design §9). The entry gate (§3) is reject-only and never
-// surfaces an error on a miss — the caller falls back to the unchanged mesh
-// path exactly as it did before this file existed. Where either input
+// surfaces an error on a miss. A Cut can still prove its sections disjoint
+// after a coplanarity miss (§3.1). Where either input
 // carries a section displacement, a consumed source segment's own walk
 // computed a coordinate (§7's δ_walk, WalkChargeOf), or B's re-expression is
 // nonidentity, every crossing the arrangement cuts can amplify that
@@ -105,11 +105,22 @@ func tryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Paylo
 	if err := budget.Err(); err != nil {
 		return prismrecord.Payload{}, false, err
 	}
-	pa, pb, ok, err := AdmitPairBudget(budget, op, a, b) // G1-G4
+	pa, pb, admission, err := admitPair(budget, op, a, b) // G1-G4
 	if err != nil {
 		return prismrecord.Payload{}, false, err
 	}
-	if !ok {
+	if admission != pairAdmitted {
+		// A strict transverse gap separates the full sweeps at any
+		// axial offset. No scene or assembled boundary is involved.
+		if op == meshbool.OpCut && admission == pairCoplanarityMiss {
+			unchanged, err := optionalCertifiedDisjointCut(ctx, budget, pa, pb)
+			if err != nil {
+				return prismrecord.Payload{}, false, err
+			}
+			if unchanged {
+				return unchangedCutPayload(pa), true, nil
+			}
+		}
 		return prismrecord.Payload{}, false, nil
 	}
 
@@ -270,41 +281,61 @@ func AdmitIntersectPair(ctx context.Context, a, b topo.Payload) (budget *proofbo
 // G4 scan shares the operation budget because a large rejected profile must
 // remain cancelable too.
 // AdmitPairBudget checks G1, G4, and G3 using the caller-owned work budget.
-func AdmitPairBudget(budget *proofbound.WorkBudget, op meshbool.OperationKind, a, b topo.Payload) (pa, pb prismrecord.Payload, ok bool, err error) {
+func AdmitPairBudget(budget *proofbound.WorkBudget, op meshbool.OperationKind, a, b topo.Payload) (prismrecord.Payload, prismrecord.Payload, bool, error) {
+	pa, pb, admission, err := admitPair(budget, op, a, b)
+	if admission != pairAdmitted {
+		return prismrecord.Payload{}, prismrecord.Payload{}, false, err
+	}
+	return pa, pb, true, nil
+}
+
+type pairAdmission uint8
+
+const (
+	pairRejected pairAdmission = iota
+	pairCoplanarityMiss
+	pairAdmitted
+)
+
+func admitPair(budget *proofbound.WorkBudget, op meshbool.OperationKind, a, b topo.Payload) (prismrecord.Payload, prismrecord.Payload, pairAdmission, error) {
 	pa, aok := a.(prismrecord.Payload) // G1
 	pb, bok := b.(prismrecord.Payload)
 	if !aok || !bok {
-		return prismrecord.Payload{}, prismrecord.Payload{}, false, nil
+		return prismrecord.Payload{}, prismrecord.Payload{}, pairRejected, nil
 	}
 	aAnalytic, err := ProfileAnalytic(budget, pa.Profile)
 	if err != nil {
-		return prismrecord.Payload{}, prismrecord.Payload{}, false, err
+		return prismrecord.Payload{}, prismrecord.Payload{}, pairRejected, err
 	}
 	bAnalytic, err := ProfileAnalytic(budget, pb.Profile)
 	if err != nil {
-		return prismrecord.Payload{}, prismrecord.Payload{}, false, err
+		return prismrecord.Payload{}, prismrecord.Payload{}, pairRejected, err
 	}
 	if !aAnalytic || !bAnalytic { // G4
-		return prismrecord.Payload{}, prismrecord.Payload{}, false, nil
+		return prismrecord.Payload{}, prismrecord.Payload{}, pairRejected, nil
 	}
 	worldNormalA := pa.Xform.ApplyDir(pa.Frame.N())
 	worldNormalB := pb.Xform.ApplyDir(pb.Frame.N())
 	if worldNormalA != worldNormalB { // G3: co-directional, bit-identical
-		return prismrecord.Payload{}, prismrecord.Payload{}, false, nil
+		return prismrecord.Payload{}, prismrecord.Payload{}, pairRejected, nil
 	}
 	shared := prismplacement.SharedAxisOf(pa.PlacementOperand(), pb.PlacementOperand())
 	if shared.OK && pa.Xform != pb.Xform {
 		admitted, err := PlacedAxisProfileAdmitted(budget, op, pa, pb)
 		if err != nil || !admitted {
-			return prismrecord.Payload{}, prismrecord.Payload{}, false, err
+			return prismrecord.Payload{}, prismrecord.Payload{}, pairRejected, err
 		}
 	}
 	if !shared.OK { // G3
 		worldOriginA := pa.Xform.Apply(pa.Frame.Origin())
 		worldOriginB := pb.Xform.Apply(pb.Frame.Origin())
-		if worldOriginB.Sub(worldOriginA).Dot(worldNormalA) != 0.0 { // G3's coplanar arm, unchanged
-			return prismrecord.Payload{}, prismrecord.Payload{}, false, nil
+		dot := worldOriginB.Sub(worldOriginA).Dot(worldNormalA)
+		if !finiteFloat(dot) {
+			return prismrecord.Payload{}, prismrecord.Payload{}, pairRejected, nil
+		}
+		if dot != 0 {
+			return pa, pb, pairCoplanarityMiss, nil
 		}
 	}
-	return pa, pb, true, nil
+	return pa, pb, pairAdmitted, nil
 }
