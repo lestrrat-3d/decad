@@ -10,7 +10,11 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/momentline"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
@@ -110,6 +114,7 @@ type Payload struct {
 	// it, so a record derived from this one by copying it carries none; only
 	// the Boolean's own attach and Placed set it on a body.
 	Upstream topo.UpstreamRoles
+	tube     *tubeVolume
 }
 
 // SurveyClass names the payload class a staged survey diagnostic reports
@@ -131,4 +136,104 @@ func (pp Payload) DenotedZ1() *big.Rat {
 // where no record proves one (extent.ThroughAll).
 func (pp Payload) DenotedCapLevels() (r3.Frame, r3.Transform, float64, float64, *big.Rat, *big.Rat) {
 	return pp.Frame, pp.Xform, pp.Z0, pp.Z1, pp.DenotedZ0(), pp.DenotedZ1()
+}
+
+// The two ordered loops are values. A profile rewrite can mutate a shared slice.
+type tubeVolume struct {
+	key       insetKey
+	allowance float64
+}
+
+type insetKey struct {
+	outer, inner [4]sectionrecord.Point2
+	frame        r3.Frame
+	start, end   float64
+	z0, z1       prismplacement.LevelDenotation
+}
+
+func (pp Payload) tubeKey() (insetKey, bool) {
+	if pp.SurfaceResult || pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 ||
+		len(pp.Profile.Holes) != 1 || pp.Carriers != nil || pp.ExactCarriers != nil {
+		return insetKey{}, false
+	}
+	a, ok := wholeCorners(pp.Profile.Outer, true)
+	if !ok {
+		return insetKey{}, false
+	}
+	b, ok := wholeCorners(pp.Profile.Holes[0], false)
+	return insetKey{a, b, pp.Frame, pp.Z0, pp.Z1, pp.Z0Denoted, pp.Z1Denoted}, ok
+}
+
+// Four joined nonzero edges alternating axes close only as a rectangle.
+func wholeCorners(loop sectionrecord.LoopRecord, rectangle bool) ([4]sectionrecord.Point2, bool) {
+	var p [4]sectionrecord.Point2
+	if len(loop.Segments) != 4 {
+		return p, false
+	}
+	for i, seg := range loop.Segments {
+		l, ok := seg.(sectionrecord.LineSeg)
+		if !ok || l.TStart != 0 || l.TEnd != 1 || l.Start == l.End ||
+			proofbound.IsNonFinite(l.Start.U) || proofbound.IsNonFinite(l.Start.V) ||
+			rectangle && (l.Start.U == l.End.U) == (l.Start.V == l.End.V) {
+			return p, false
+		}
+		p[i] = l.Start
+	}
+	for i, seg := range loop.Segments {
+		line, ok := seg.(sectionrecord.LineSeg)
+		if !ok || line.End != p[(i+1)%4] ||
+			rectangle && (p[i].U == p[(i+1)%4].U) == (p[(i+1)%4].U == p[(i+2)%4].U) {
+			return p, false
+		}
+	}
+	return p, true
+}
+
+func (k insetKey) nested() bool {
+	a, c := k.outer[0], k.outer[2]
+	for _, p := range k.inner {
+		if !(min(a.U, c.U) < p.U && p.U < max(a.U, c.U) && min(a.V, c.V) < p.V && p.V < max(a.V, c.V)) {
+			return false
+		}
+	}
+	separated := func(a, b, c, d float64) bool { return max(a, b) < min(c, d) || max(c, d) < min(a, b) }
+	a, b, c, d := k.inner[0], k.inner[1], k.inner[2], k.inner[3]
+	return separated(a.U, b.U, c.U, d.U) && separated(b.V, c.V, d.V, a.V) ||
+		separated(a.V, b.V, c.V, d.V) && separated(b.U, c.U, d.U, a.U)
+}
+
+// RecordInsetVolume records the local area difference after the inward
+// offset audit and reversal. Its input thickness is in millimetres.
+func (pp *Payload) RecordInsetVolume(t *big.Rat) {
+	pp.tube = nil
+	if t == nil || t.Sign() <= 0 {
+		return
+	}
+	key, ok := pp.tubeKey()
+	if !ok || !key.nested() {
+		return
+	}
+	span := func(a, b float64) *big.Rat {
+		x := new(big.Rat).Sub(proofarith.FloatRat(a), proofarith.FloatRat(b))
+		return x.Abs(x)
+	}
+	a, c := key.outer[0], key.outer[2]
+	w, d := span(a.U, c.U), span(a.V, c.V)
+	twice := new(big.Rat).Add(t, t)
+	if w.Sub(w, twice).Sign() <= 0 || d.Sub(d, twice).Sign() <= 0 {
+		return
+	}
+	area := new(big.Rat)
+	for i, a := range key.inner {
+		b := key.inner[(i+1)%4]
+		line := momentline.Line{Start: momentline.Point(a), End: momentline.Point(b), TEnd: 1}
+		area.Add(area, momentline.ExactLineArea(line, momentline.Point{}))
+	}
+	if area.Sign() >= 0 {
+		return
+	}
+	diff := new(big.Rat).Add(w.Mul(w, d), area)
+	if diff.Sign() != 0 {
+		pp.tube = &tubeVolume{key, proofbound.RatFloatUp(diff.Abs(diff))}
+	}
 }

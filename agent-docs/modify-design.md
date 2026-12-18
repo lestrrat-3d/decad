@@ -823,6 +823,20 @@ none is sampled, and none is fitted. The modify op propagates both source and
 arithmetic bounds through those formulas; a cup's offset region adds its
 offset displacement (§9) as one more source bound.
 
+For B2 with a whole axis-aligned source rectangle and exact source levels,
+the audited outer rectangle has sides w and d. The exact inset has sides
+w−2t and d−2t for the exact unit conversion t. Both must be positive.
+The four rounded cavity corners can form a nonrectangular quadrilateral.
+Each lies inside the outer rectangle. Opposite edges occupy disjoint coordinate
+intervals on alternating axes. The cavity is therefore simple and nested.
+Integrate its reversed lines exactly. The outer area cancels between annuli.
+Add the absolute difference of the two cavity areas, rounded upward, only
+to the section interval used by Volume. The existing height product and
+placement charge then cover the world volume. This calculation compares
+areas after the section audit and makes no admission decision.
+A rebuild checks both ordered loops, frame, levels and solid semantics
+against the producer's snapshot. Only the placement can change freely.
+
 **A fillet's or chamfer's rewritten section is the body's truth, in exactly the
 sense a recorded one is.** A tangent foot is the root of a closed-form equation, computed once, in
 floating point — as is every coordinate the seam records and every vertex an
