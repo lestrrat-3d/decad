@@ -497,6 +497,26 @@ close into exactly one simple loop — a disjoint pair of footprints producing
 two separate lumps, which the single-outer-loop `ProfileRecord` cannot
 represent — is not resolved (§4.4).
 
+For a merged loop containing arcs and trimmed lines, preserve exact line junctions
+before a later operation walks the trimmed lines independently. Require a common
+section frame, zero input, walk and crossing displacement, and no shared spans.
+Require whole arcs with distinct endpoints at exactly equal positive squared
+radii from the recorded center. A mismatch retains the original charge.
+The private scene has at most 12 tagged curves, and the loop at most 32 edges.
+Reserve the loop arrays and arithmetic workspace before certification. Charge all
+three passes and each Sketch revision and snapshot comparison. Only two-point
+line snapshots qualify. Poll cancellation around each crossing. Larger cases
+keep the original charge. The existing metered edge walk excludes all-line
+loops and cut arcs before any optional debit. For eligible mixed loops,
+the radius and crossing checks consume budget even when geometry later
+fails certification. Exhaustion propagates as an error. Never discard
+a charged failure or certify the candidate after cancellation.
+Sketch must certify every cut as a paired line crossing at one binary64 point.
+Check exact source membership, traversal order and closure around the entire loop.
+On success, store whole lines between those endpoints and drop only the cut charge.
+Otherwise retain the original fragments and charge. All-line loops keep §7's
+ordinary displacement accounting.
+
 **`Cut`/`Intersect`, "clean" sub-case: structural whole-loop match, no
 per-cell classification at all.** When operand B's boundary does not touch
 operand A's anywhere (`Cut`'s bore-through-a-solid-hub shape; a fully nested

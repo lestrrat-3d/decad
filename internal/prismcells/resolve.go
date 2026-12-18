@@ -6,7 +6,9 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/sketch"
 )
 
@@ -143,12 +145,26 @@ func resolveUnion(ctx context.Context, budget *proofbound.WorkBudget, pa, pb mom
 	if ok, err := sceneDelta.SharedSpansBounded(budget, profiles); err != nil || !ok {
 		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
 	}
-	merged, cutDelta, chain, resolved, err := MergeWithChain(budget, profiles, "union")
+	var candidate unionCandidate
+	merged, cutDelta, chain, resolved, err := mergeWithChain(budget, nil, profiles, "union", &candidate)
 	if fallBack, err := AmplifiedFallback(sceneDelta.Amplified, err); fallBack || err != nil {
 		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
 	}
 	if !resolved {
 		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, nil // §4.4: not a shape this increment covers
+	}
+	// §4.2: retain the certified line junctions of a mixed loop. A later
+	// Cut otherwise walks two rounded parameters into distinct endpoints.
+	// All-line merges keep their ordinary §7 displacement accounting.
+	if candidate.arc && !candidate.excluded && cutDelta != 0 && reexpress.Identity && !sceneDelta.HasSharedSpans() &&
+		sceneDelta.Merged(deltaA, deltaB, reexpress.Delta, 0) == 0 {
+		exact, ok, err := exactUnionLoop(budget, s, len(tags), chain, merged.Outer.Segments)
+		if err != nil {
+			return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
+		}
+		if ok {
+			merged.Outer.Segments, cutDelta = exact, 0
+		}
 	}
 	return merged, sceneDelta, cutDelta, chain, true, nil
 }
@@ -357,4 +373,63 @@ func RequireRegionsWithinCap(budget *proofbound.WorkBudget, pa, pb momentinput.P
 			decaderr.ErrUnsupported, segments, MaxArrangementSegments), segments)
 	}
 	return nil
+}
+
+// exactUnionLoop uses only BuildScene's private sketch. Each tagged curve
+// contributes at most three points and six scalar variables. Keep the three
+// passes and each individual Sketch revision below one polling interval.
+func exactUnionLoop(b *proofbound.WorkBudget, s *sketch.Sketch, curves int, chain []sketch.BoundaryEdge,
+	segments []sectionrecord.CurveSegment) ([]sectionrecord.CurveSegment, bool, error) {
+	n := uint64(len(chain))
+	if s == nil || curves < 1 || curves > 12 || n > 32 || len(chain) != len(segments) {
+		return nil, false, nil
+	}
+	for _, segment := range segments {
+		if err := b.Step(); err != nil {
+			return nil, false, err
+		}
+		a, ok := segment.(sectionrecord.ArcSeg)
+		if !ok {
+			continue
+		}
+		if err := b.ReserveBytes(64 << 10); err != nil {
+			return nil, false, err
+		}
+		c := a.Center
+		r, first := proof.DySquaredDistance3(a.Start.U, a.Start.V, 0, c.U, c.V, 0)
+		q, last := proof.DySquaredDistance3(a.End.U, a.End.V, 0, c.U, c.V, 0)
+		if !first || !last || a.TStart == a.TEnd || a.Start == a.End || r.Sign() <= 0 || proof.DyCmp(r, q) != 0 {
+			return nil, false, nil
+		}
+	}
+	// ends, nodes, certified, output interfaces and their boxed line records.
+	if err := b.ReserveMul(n, 5); err != nil {
+		return nil, false, err
+	}
+	// Include rational line membership and crossing scratch for binary64 inputs.
+	if err := b.ReserveBytesMul(n, 512<<10); err != nil {
+		return nil, false, err
+	}
+	if err := b.SpendWork(3 * n); err != nil {
+		return nil, false, err
+	}
+	var stop error
+	certify := func(left, right sketch.BoundaryEdge) ([2]float64, bool) {
+		// Revision scans variables, points, entities and defining points.
+		// Include the origin and both two-point snapshot comparisons.
+		if stop = b.SpendWork(16*uint64(curves) + 16); stop != nil {
+			return [2]float64{}, false
+		}
+		if stop = b.Err(); stop != nil {
+			return [2]float64{}, false
+		}
+		point, ok := s.CertifyLineLineJunction(left, right)
+		stop = b.Err()
+		return point, ok && stop == nil
+	}
+	out, ok := reparameterizeExactCurveLoop(certify, chain, segments)
+	if stop == nil {
+		stop = b.Err()
+	}
+	return out, ok && stop == nil, stop
 }

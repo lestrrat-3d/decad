@@ -135,8 +135,8 @@ func MergeRegionsExact(ctx context.Context, budget *proofbound.WorkBudget, scene
 		if err != nil {
 			return ExactRegions{}, false, err
 		}
-		if delta != 0 {
-			if exact, ok := reparameterizeExactCurveLoop(scene, chain, loop.Segments); ok {
+		if delta != 0 && scene != nil {
+			if exact, ok := reparameterizeExactCurveLoop(scene.CertifyLineLineJunction, chain, loop.Segments); ok {
 				loop, delta = sectionrecord.LoopRecord{Segments: exact}, 0
 			}
 		}
@@ -256,10 +256,11 @@ func sameCell(budget *proofbound.WorkBudget, a, b *sketch.Profile) (bool, error)
 // and its walked ends must meet its neighbours' ends exactly. Sketch has no
 // certificate that names a line-arc or arc-arc crossing as a binary64 point,
 // so a loop with a cut arc or circle keeps its fragments and its cut charge.
-func reparameterizeExactCurveLoop(scene *sketch.Sketch, chain []sketch.BoundaryEdge,
+func reparameterizeExactCurveLoop(certify func(sketch.BoundaryEdge, sketch.BoundaryEdge) ([2]float64, bool),
+	chain []sketch.BoundaryEdge,
 	segments []sectionrecord.CurveSegment) ([]sectionrecord.CurveSegment, bool) {
 	n := len(chain)
-	if scene == nil || n < 2 || len(segments) != n {
+	if certify == nil || n < 2 || len(segments) != n {
 		return nil, false
 	}
 	type end struct {
@@ -294,7 +295,7 @@ func reparameterizeExactCurveLoop(scene *sketch.Sketch, chain []sketch.BoundaryE
 		if !leftCut || !rightCut || !chain[i].TExact || !chain[j].TExact {
 			return nil, false
 		}
-		cross, ok := scene.CertifyLineLineJunction(chain[i], chain[j])
+		cross, ok := certify(chain[i], chain[j])
 		if !ok {
 			return nil, false
 		}
