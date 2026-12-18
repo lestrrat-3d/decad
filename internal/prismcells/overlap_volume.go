@@ -65,7 +65,7 @@ func OverlapVolume(ctx context.Context, a, b topo.Payload, newEnv func() topo.En
 	// Selected cells: Task 1's first half of the crossing resolution, under
 	// Intersect's own keep — the arrangement's own cells that Classify puts on
 	// BOTH operands' material sides.
-	selected, sceneDelta, resolved, err := ResolveCrossingCells(ctx, budget, pa.Profile, pb.Profile,
+	selected, sceneDelta, resolved, _, err := ResolveCrossingCells(ctx, budget, pa.Profile, pb.Profile,
 		pa.SectionDelta, pb.SectionDelta, reexpress,
 		func(a, b bool) bool { return a && b })
 	if err != nil {

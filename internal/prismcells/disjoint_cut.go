@@ -33,6 +33,25 @@ func retainCertifiedDisjointCut(ctx context.Context, budget *proofbound.WorkBudg
 	return existing, nil
 }
 
+// optionalCertifiedDisjointCut uses the narrow no-op proof only when Classify
+// could not resolve the arranged cells. A proof-budget miss keeps the existing
+// mesh fallback; cancellation and other errors retain their existing meaning.
+func optionalCertifiedDisjointCut(ctx context.Context, budget *proofbound.WorkBudget,
+	target, tool prismrecord.Payload) (bool, error) {
+	unchanged, err := certifiedDisjointRectangleCut(ctx, budget, target, tool)
+	if err == nil {
+		return unchanged, nil
+	}
+	if ctx.Err() != nil {
+		return false, ctx.Err()
+	}
+	var limit *proofbound.WorkLimitError
+	if errors.As(err, &limit) || errors.Is(err, proofbound.ErrWallWorkBudget) {
+		return false, nil
+	}
+	return false, err
+}
+
 // certifiedDisjointRectangleCut proves that two undisplaced rectangular
 // sections are strictly apart in one shared frame coordinate. It returns
 // false for every shape or placement outside that narrow proof.

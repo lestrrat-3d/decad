@@ -156,27 +156,26 @@ func resolveUnion(ctx context.Context, budget *proofbound.WorkBudget, pa, pb mom
 // ResolveCrossing is the shared resolution shape behind both builders
 // above: ResolveCrossingCells's selection (scene, classification,
 // per-op keep, crossing charge), then Merge's assembly.
-// resolved=false (err always nil in that case) is silent
-// fallback, which includes a near-tangent crossing A6's charge cannot bound
-// and a merge failure on cuts that carry an amplified displacement. opName
-// feeds Merge's own RB1 message.
-func ResolveCrossing(ctx context.Context, budget *proofbound.WorkBudget, pa, pb momentinput.Profile, deltaA, deltaB float64, reexpress *Reexpression, keep func(a, b bool) bool, opName string) (momentinput.Profile, SceneDelta, float64, bool, error) {
-	selected, sceneDelta, resolved, err := ResolveCrossingCells(ctx, budget, pa, pb, deltaA, deltaB, reexpress, keep)
+// resolved=false (err always nil in that case) is silent fallback.
+// classificationMiss is true only when Classify itself returned unresolved;
+// other unresolved exits leave it false. opName feeds Merge's own RB1 message.
+func ResolveCrossing(ctx context.Context, budget *proofbound.WorkBudget, pa, pb momentinput.Profile, deltaA, deltaB float64, reexpress *Reexpression, keep func(a, b bool) bool, opName string) (momentinput.Profile, SceneDelta, float64, bool, bool, error) {
+	selected, sceneDelta, resolved, classificationMiss, err := ResolveCrossingCells(ctx, budget, pa, pb, deltaA, deltaB, reexpress, keep)
 	if err != nil {
-		return momentinput.Profile{}, SceneDelta{}, 0, false, err
+		return momentinput.Profile{}, SceneDelta{}, 0, false, false, err
 	}
 	if !resolved {
-		return momentinput.Profile{}, SceneDelta{}, 0, false, nil
+		return momentinput.Profile{}, SceneDelta{}, 0, false, classificationMiss, nil
 	}
 
 	merged, cutDelta, mergedResolved, err := Merge(budget, selected, opName)
 	if fallBack, err := AmplifiedFallback(sceneDelta.Amplified, err); fallBack || err != nil {
-		return momentinput.Profile{}, SceneDelta{}, 0, false, err
+		return momentinput.Profile{}, SceneDelta{}, 0, false, false, err
 	}
 	if !mergedResolved {
-		return momentinput.Profile{}, SceneDelta{}, 0, false, nil
+		return momentinput.Profile{}, SceneDelta{}, 0, false, false, nil
 	}
-	return merged, sceneDelta, cutDelta, true, nil
+	return merged, sceneDelta, cutDelta, true, false, nil
 }
 
 // ResolveCrossingCells is §4.2's crossing sub-case selection alone, the
@@ -191,48 +190,49 @@ func ResolveCrossing(ctx context.Context, budget *proofbound.WorkBudget, pa, pb 
 // (prismcells.OverlapVolume) is the second, sharing this exact
 // selection so it never re-derives §4.2's classification.
 //
-// resolved=false (err always nil in that case) is silent fallback (§4.4),
-// including a crossing too close to tangent for A6's charge.
-func ResolveCrossingCells(ctx context.Context, budget *proofbound.WorkBudget, pa, pb momentinput.Profile, deltaA, deltaB float64, reexpress *Reexpression, keep func(a, b bool) bool) (selected []*sketch.Profile, sceneDelta SceneDelta, resolved bool, err error) {
+// resolved=false (err always nil in that case) is silent fallback (§4.4).
+// classificationMiss is true only when Classify itself returned unresolved;
+// an empty scene or a later charge refusal leaves it false.
+func ResolveCrossingCells(ctx context.Context, budget *proofbound.WorkBudget, pa, pb momentinput.Profile, deltaA, deltaB float64, reexpress *Reexpression, keep func(a, b bool) bool) (selected []*sketch.Profile, sceneDelta SceneDelta, resolved bool, classificationMiss bool, err error) {
 	s, tags, sceneDelta, err := BuildScene(budget, pa, pb, reexpress)
 	if err != nil {
-		return nil, SceneDelta{}, false, err
+		return nil, SceneDelta{}, false, false, err
 	}
 	if err := budget.Err(); err != nil {
-		return nil, SceneDelta{}, false, err
+		return nil, SceneDelta{}, false, false, err
 	}
 	profiles, err := CellProfiles(ctx, budget, s)
 	if err != nil {
-		return nil, SceneDelta{}, false, err
+		return nil, SceneDelta{}, false, false, err
 	}
 	if err := budget.Err(); err != nil {
-		return nil, SceneDelta{}, false, err
+		return nil, SceneDelta{}, false, false, err
 	}
 	if len(profiles) == 0 {
-		return nil, SceneDelta{}, false, nil // §4.4: the scene holds no bounded cell at all
+		return nil, SceneDelta{}, false, false, nil // §4.4: the scene holds no bounded cell at all
 	}
 	matterA, matterB, resolved, err := Classify(budget, tags, profiles)
 	if err != nil {
-		return nil, SceneDelta{}, false, err
+		return nil, SceneDelta{}, false, false, err
 	}
 	if !resolved {
-		return nil, SceneDelta{}, false, nil
+		return nil, SceneDelta{}, false, true, nil
 	}
 
 	selected, err = Select(budget, profiles, matterA, matterB, keep)
 	if err != nil {
-		return nil, SceneDelta{}, false, err
+		return nil, SceneDelta{}, false, false, err
 	}
 	// agent-docs/prism-boolean-design.md Part G §3 A6, Union's own charge: every cut the
 	// operands' incoming displacement can move is charged, and a crossing too
 	// close to tangent for that charge sends the pair to the mesh path.
 	if ok, err := sceneDelta.ChargeCrossings(budget, tags, profiles, deltaA, deltaB, reexpress.Delta); err != nil || !ok {
-		return nil, SceneDelta{}, false, err
+		return nil, SceneDelta{}, false, false, err
 	}
 	if ok, err := sceneDelta.SharedSpansBounded(budget, selected); err != nil || !ok {
-		return nil, SceneDelta{}, false, err
+		return nil, SceneDelta{}, false, false, err
 	}
-	return selected, sceneDelta, true, nil
+	return selected, sceneDelta, true, false, nil
 }
 
 // ResolveCut is §4.2's clean-nesting match for Cut(target, tool): when
