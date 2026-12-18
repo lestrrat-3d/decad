@@ -280,10 +280,10 @@ func extrudeProfile(ctx context.Context, d *Document, s *sketch.Sketch, p *sketc
 
 	ref := d.producerID(ctx)
 	var sectionDelta float64
-	if certificate != nil {
+	if certificate != nil && certificate.Inset == nil {
 		sectionDelta = certificate.Delta
 	}
-	body, err := bodyResult(prismrecord.Build(ctx, envOf(documentNode(d), ref), prismrecord.Payload{
+	payload := prismrecord.Payload{
 		Profile:       profile,
 		Frame:         frame,
 		SectionDelta:  sectionDelta,
@@ -295,7 +295,17 @@ func extrudeProfile(ctx context.Context, d *Document, s *sketch.Sketch, p *sketc
 		Z1Denoted:     prismplacement.DenoteLevel(sweep.z1Exact, sweep.z1, sweep.z1Delta),
 		Xform:         r3.Identity(),
 		SurfaceResult: surfaceResult,
-	}, work))
+	}
+	if certificate != nil && certificate.Inset != nil {
+		ok, err := certificate.Inset.Bind(&payload, work)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, fmt.Errorf(`%w: an inset Section needs exact sweep levels`, ErrUnsupported)
+		}
+	}
+	body, err := bodyResult(prismrecord.Build(ctx, envOf(documentNode(d), ref), payload, work))
 	if err != nil {
 		return nil, err
 	}

@@ -46,7 +46,7 @@ func Build(ctx context.Context, env topo.Env, dp Payload) (*topo.Body, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	height := proofbound.BoundedSub(proofbound.MeasuredScalar(dp.Z1, dp.Z1Delta), proofbound.MeasuredScalar(dp.Z0, dp.Z0Delta))
+	height := dp.height()
 	if !(height.Value > 0) {
 		return nil, fmt.Errorf(`%w: the sweep interval is empty`, decaderr.ErrDegenerate)
 	}
@@ -206,6 +206,11 @@ func buildBody(ctx context.Context, env topo.Env, dp Payload, work *freeform.Fre
 	}
 	if err := measureBody(ctx, body, dp, cbp, bands, nearCap, farCap, work); err != nil {
 		return nil, err
+	}
+	if dp.HasInset() {
+		if err := dp.certifyInset(ctx, body, faces); err != nil {
+			return nil, err
+		}
 	}
 	body.Payload = dp
 	return body, nil

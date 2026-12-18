@@ -236,9 +236,16 @@ func BuildBands(ctx context.Context, env topo.Env, in CapShellInput, offset mome
 		return nil, err
 	}
 	pp := in.Prism
+	var repeatLocal float64
+	if prismrecord.HasInset(pp) {
+		repeatLocal, err = in.repeatDelta(ctx, bands, offsetDelta)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return stackedrecord.Build(ctx, env, stackedrecord.Payload{
 		Slabs: []stackedrecord.Slab{{Regions: bands, Z0: pp.Z0, Z1: pp.Z1, Z0Delta: pp.Z0Delta, Z1Delta: pp.Z1Delta}},
-		Frame: pp.Frame, Xform: pp.Xform, SectionDelta: offsetDelta,
+		Frame: pp.Frame, Xform: pp.Xform, SectionDelta: offsetDelta, RepeatInsetLocal: repeatLocal,
 	}, stackedrecord.OwnPlan{})
 }
 

@@ -563,3 +563,12 @@
 15	0.00	TestStitchRestatedMeshAreaCoversACurvedCap
 15	0.00	TestStitchCurvedCapKeepsItsTrianglesPlaced
 15	0.00	TestStitchMirroredCurvedCapWeldsToItsWall
+15	0.00	TestInsetDeclinesGroupedBlindReplay
+15	0.00	TestInsetCarrierControls
+15	0.00	TestInsetLateralAndRim
+15	0.00	TestInsetTopFillet
+15	0.00	TestInsetTopFilletControls
+15	0.00	TestInsetPublicMarkedFacetedBlend
+15	0.00	TestRepeatInsetShell
+15	0.00	TestInsetDraftAllWalls
+15	0.00	TestInsetDraftControls

@@ -57,6 +57,8 @@ import (
 // within delta. It is zero on every other face, and only route P's displaced
 // reading reads it (agent-docs/modify-design.md Part B §4.4).
 type Face struct {
+	// InsetWall identifies an untouched displaced wall below a rim fillet.
+	InsetWall        bool
 	Frame            r3.Frame
 	Region           *momentinput.Profile
 	Outward          bool
@@ -100,9 +102,11 @@ type CutOperands struct {
 // the body build attaches them (band.go, fillet.go). It
 // is nil for every record route L did not build.
 type Payload struct {
-	Faces []Face
-	Xform r3.Transform
-	Stack *Stack
+	// InsetRim requires world-space displacement charges after each placement.
+	InsetRim bool
+	Faces    []Face
+	Xform    r3.Transform
+	Stack    *Stack
 	// PointQueryCut keeps the exact source prisms of a line-only crossing blind
 	// cut for point queries. Generic rebuilds drop it.
 	PointQueryCut *CutOperands

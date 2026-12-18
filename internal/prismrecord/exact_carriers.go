@@ -39,7 +39,7 @@ type ExactCarriers struct {
 // loop its ExactCarriers lists, bit for bit, made at its current displacement.
 func (pp Payload) CarrierExact(budget *proofbound.WorkBudget, li int) (bool, error) {
 	loops := pp.sectionLoops()
-	if li < 0 || li >= len(loops) {
+	if pp.tube != nil || li < 0 || li >= len(loops) {
 		return false, nil
 	}
 	if pp.SectionDelta == 0 {

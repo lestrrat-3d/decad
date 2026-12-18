@@ -131,7 +131,8 @@ func ReplayProveStackedConservative[F comparable](ctx context.Context,
 			out.Terms = append(out.Terms, proofbound.ProductUpper(axial, faceArea[j]))
 		}
 	}
-	out.Terms = append(out.Terms, proofbound.SweptVolumeAllow(in.StoreMax, totalArea))
+	out.PerturbedAreaUpper = totalArea
+	out.Terms = append(out.Terms, proofbound.SweptVolumeAllow(in.StoreMax, out.PerturbedAreaUpper))
 	if proofbound.IsNonFinite(out.AreaSlack) || proofbound.IsNonFinite(totalArea) {
 		return StackedProof{}, decaderr.ErrUnsupported
 	}

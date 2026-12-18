@@ -36,6 +36,9 @@ import (
 // because its answer waits on the faceted certificate stage
 // (agent-docs/payload-verification-design.md §5.4, §13). f must not be nil.
 func NormalAt(f *topo.Face, p r3.Vec) (measurement.VecMeasurement, error) {
+	if f.InsetPlane && f.NormalBound >= 2 {
+		return measurement.VecMeasurement{}, fmt.Errorf(`%w: the inset wall has no certified normal direction`, decaderr.ErrUnsupported)
+	}
 	switch s := f.Surface.(type) {
 	case surfacegeom.Plane:
 		n := s.Frame.N()

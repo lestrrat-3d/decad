@@ -79,6 +79,7 @@ func View(ctx context.Context, a *topo.Body, meshes OperandMesher) (facetedrecor
 	// The payload owns its slices: the mesher may hand the same mesh to a
 	// later caller.
 	payload := facetedrecord.Payload{
+		InsetRim:    HasInsetRim(a),
 		Verts:       slices.Clone(m.Vertices),
 		VertexBound: vertexBound,
 		Tris:        slices.Clone(m.Triangles),

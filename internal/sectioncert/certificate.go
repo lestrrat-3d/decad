@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
@@ -86,6 +87,7 @@ type obliqueSectionCertificate struct {
 	Frame    r3.Frame
 	profiles []profileRecord
 	Delta    float64
+	Inset    *prismrecord.InsetSection
 	points   []*sketch.Point
 	lines    []*sketch.Line
 }

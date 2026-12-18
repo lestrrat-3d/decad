@@ -31,6 +31,9 @@ import (
 // oppose, and an entirely undecided survey keeps a nil listing, distinct from
 // the empty proven all-clear (agent-docs/verification-design.md §6).
 func DraftUndercuts(b *topo.Body, dp draftrecord.Payload, pull r3.Vec) verifypublish.UndercutSurvey[*topo.Face] {
+	if dp.HasInset() {
+		return undercutOutcome{}
+	}
 	p, ok := pull.Normalize()
 	if !ok {
 		return undercutOutcome{}

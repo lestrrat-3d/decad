@@ -71,7 +71,7 @@ func unionRegionsTry(ctx context.Context, env topo.Env, operands []*topo.Body) (
 	displaced := false
 	for i, operand := range operands {
 		p, ok := operand.Payload.(prismrecord.Payload)
-		if !ok || p.SurfaceResult || len(p.Profile.Outer.Segments) == 0 {
+		if !ok || p.SurfaceResult || prismrecord.HasInset(p) || len(p.Profile.Outer.Segments) == 0 {
 			return nil, false, nil
 		}
 		// U1: one frame, one placement, equal sweep intervals.

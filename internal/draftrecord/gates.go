@@ -11,10 +11,11 @@ import (
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/selectorquery"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
 
 // Receiver is the straight prism a Draft tapers: the body's payload must be a
-// prism that is not already a draft and whose section is exact
+// prism with an exact section or an inset checked again by Build
 // (agent-docs/modify-design.md Part D SD23).
 func Receiver(b *topo.Body) (prismrecord.Payload, error) {
 	if _, ok := b.Payload.(Payload); ok {
@@ -23,6 +24,9 @@ func Receiver(b *topo.Body) (prismrecord.Payload, error) {
 	pp, ok := b.Payload.(prismrecord.Payload)
 	if !ok {
 		return prismrecord.Payload{}, fmt.Errorf(`%w: this evaluator drafts a straight prism only (an extrude, its filleted or chamfered result, a tube, or any of these placed) (draft SD23)`, decaderr.ErrUnsupported)
+	}
+	if prismrecord.HasInset(pp) {
+		return pp, nil
 	}
 	if err := pp.RequireExactSection("drafts"); err != nil {
 		return prismrecord.Payload{}, err
@@ -37,6 +41,9 @@ func hasRole(f *topo.Face, producer provenance.Producer, role string) bool {
 // NeutralCap reports whether the neutral face is the receiver's capStart (true)
 // or capEnd (false); any other face is refused (draft SD20).
 func NeutralCap(f *topo.Face, b *topo.Body) (bool, error) {
+	if prismrecord.HasInset(b.Payload) && topobuild.FacesByRole(b)[provenance.RoleCapStart] != f {
+		return false, errInset
+	}
 	if f.Body != b {
 		return false, fmt.Errorf(`%w: the neutral face must be a cap of the receiver, and it belongs to another body (draft SD20)`, decaderr.ErrUnsupported)
 	}
@@ -52,6 +59,20 @@ func NeutralCap(f *topo.Face, b *topo.Body) (bool, error) {
 // KeptWalls returns the receiver walls the selection leaves untilted
 // (draft SD21, SD22). selected must be faces of b.
 func KeptWalls(b *topo.Body, producer provenance.Producer, selected []*topo.Face) (map[offset2d.DraftWall]struct{}, error) {
+	if prismrecord.HasInset(b.Payload) {
+		roles := topobuild.FacesByRole(b)
+		seen := map[*topo.Face]struct{}{}
+		for i := range 8 {
+			f := roles[fmt.Sprintf("side(%d,%d)", i/4, i%4)]
+			if f == nil || f.Body != b || !slices.Contains(selected, f) {
+				return nil, errInset
+			}
+			seen[f] = struct{}{}
+		}
+		if len(selected) != 8 || len(seen) != 8 {
+			return nil, errInset
+		}
+	}
 	for _, f := range selected {
 		if hasRole(f, producer, provenance.RoleCapStart) || hasRole(f, producer, provenance.RoleCapEnd) {
 			return nil, fmt.Errorf(`%w: the selection contains a cap of the receiver, which has no trace on the neutral plane to tilt about (draft SD22)`, decaderr.ErrDegenerate)
@@ -89,7 +110,12 @@ func KeptWalls(b *topo.Body, producer provenance.Producer, selected []*topo.Face
 // cap, tilting every wall but kept. The result is not yet committed.
 func FromPrism(ctx context.Context, env topo.Env, pp prismrecord.Payload, nearStart bool, alpha, alphaDelta float64,
 	kept map[offset2d.DraftWall]struct{}) (*topo.Body, error) {
+	var source *prismrecord.Payload
+	if prismrecord.HasInset(pp) {
+		source = &pp
+	}
 	return Build(ctx, env, Payload{
+		inset:      source,
 		Profile:    pp.Profile,
 		Frame:      pp.Frame,
 		Z0:         pp.Z0,

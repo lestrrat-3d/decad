@@ -96,6 +96,9 @@ type Payload struct {
 	// edges take the prism's convexity (agent-docs/modify-design.md Part D §2, §6). A
 	// cap-loop chamfer never sets it.
 	Draft bool
+	// insetBlend keeps an untouched cavity's angular refusal through
+	// a cap-loop chamfer and each placement of its displaced payload.
+	insetBlend bool
 	// fillet marks a route L view whose inward circular walk may collapse to
 	// one pole. A chamfer or draft never uses that contour rule.
 	Fillet bool

@@ -75,6 +75,17 @@ never relaxes.
 
 ## 2. Boundaries carry the problem — and boundary clearance alone does not decide it
 
+For a rectangular tube with an inset witness, add the lifted maximum
+corner error to the carrier displacement. The errors interpolate along
+each straight rim and through the constant-height wall. The held cavity
+therefore stays within this distance of the true cavity in both directions.
+Rebuild these models on replay-cache reads so both cancellation checks
+and both atomic work charges run in order. Exact planar snapshots, set
+equality and Boolean history separation decline the same witness because
+their held loops cannot prove the cavity position. A held crossing with
+a sheet or another solid stays undecided. The wall can move across the
+other face even when their intersection line is long.
+
 **Face-to-face suffices for the distance.** The closest points of two solids
 with disjoint interiors lie on their boundaries: an interior point sits at the
 center of an open ball of its own material, and moving within that ball toward

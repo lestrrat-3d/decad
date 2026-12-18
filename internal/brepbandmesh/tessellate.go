@@ -11,6 +11,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/brepwallmesh"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
@@ -39,10 +41,26 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	}
 	// The largest section displacement is reserved from the chord budget, as
 	// internal/prismtess reserves its own.
+	stretch, volume := 1.0, 1.0
+	if bp.InsetRim {
+		matrix, err := massmoment.PrismRotation(bp.Faces[0].Frame, bp.Xform)
+		if err != nil {
+			return nil, err
+		}
+		charge, err := massmoment.MapChargeOf(matrix)
+		if err != nil {
+			return nil, err
+		}
+		stretch = proofbound.AbsSumUpper(1, charge.Stretch)
+		volume = proofbound.AbsSumUpper(1, charge.Volume)
+	}
 	section := bp.SectionDelta()
 	budget := chord
-	if section > 0 {
-		budget = freeform.DownRound(freeform.DownRound(chord - section))
+	if stretch > 1 {
+		budget = freeform.DownRound(chord / stretch)
+	}
+	if section > 0 || stretch > 1 {
+		budget = freeform.DownRound(freeform.DownRound(budget - section))
 		if budget <= 0 {
 			return nil, fmt.Errorf(`%w: requested tolerance %s leaves no chord budget above the body's own section displacement %s`,
 				decaderr.ErrUnsupported, units.Millimeters(chord), units.Millimeters(section))
@@ -283,7 +301,13 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		return nil, err
 	}
 	for f, bound := range bounds {
+		if stretch > 1 {
+			bound = proofbound.ProductUpper(bound, stretch)
+		}
 		topobuild.SetFaceBound(mesh, f, bound)
+	}
+	if bp.InsetRim && mesh.Bound > chord {
+		return nil, fmt.Errorf(`%w: the placed inset fillet exceeds the requested chord tolerance`, decaderr.ErrUnsupported)
 	}
 	if !verifyAll {
 		return mesh, nil
@@ -335,6 +359,29 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		if err != nil {
 			return nil, err
 		}
+		if bp.InsetRim {
+			// Both planar caps have exact levels. All nonzero terms so
+			// far are section slivers times a local swept height.
+			if len(bands) != 1 || bands[0].fillet == nil || len(bp.Faces) != 10 ||
+				bp.Faces[8].Z0Delta != 0 || bp.Faces[9].Z0Delta != 0 {
+				return nil, fmt.Errorf(`%w: unexpected inset rim mesh`, decaderr.ErrUnsupported)
+			}
+			for i := range terms {
+				terms[i] = proofbound.ProductUpper(terms[i], volume)
+			}
+			// Motion includes lift rounding already expressed in world
+			// units. Scaling that summand too is conservative since
+			// stretch is at least one. The fillet distance multiplies
+			// the area of placed facets, so it too needs world units.
+			areaUpper, err = placedInsetAreas(proofbound.NewWorkBudget(ctx), mesh, motion, store, stretch)
+			if err != nil {
+				return nil, err
+			}
+			for _, face := range bands[0].fillet.PatchFaces {
+				d := bands[0].fillet.PatchEps[face]
+				bands[0].fillet.PatchEps[face] = proofbound.ProductUpper(stretch, d)
+			}
+		}
 		if storeMax, err = tessellation.StoreMax(motion); err != nil {
 			return nil, err
 		}
@@ -349,4 +396,76 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	mesh.VolSymDiff = total
 	mesh.SymDiffOK = true
 	return mesh, nil
+}
+
+// placedInsetAreas accumulates each face separately. A mesh Boolean can
+// keep one face and discard another, so their area errors cannot cancel.
+func placedInsetAreas(budget *proofbound.WorkBudget, mesh *topo.Mesh, motion, store []float64, stretch float64) (map[*topo.Face]float64, error) {
+	if err := budget.Err(); err != nil {
+		return nil, err
+	}
+	for i, d := range motion {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
+		motion[i] = proofbound.ProductUpper(stretch, max(d, store[i]))
+	}
+	if err := budget.Err(); err != nil {
+		return nil, err
+	}
+
+	// The inset rim has ten record faces and four fillet patches.
+	type interval struct{ lo, hi proofarith.DyAcc }
+	sums := map[*topo.Face]*interval{}
+	var faces []*topo.Face
+	upper := map[*topo.Face]float64{}
+	slack := proofbound.ProductUpper(stretch, mesh.AreaSlack)
+	for i, tri := range mesh.Triangles {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
+		lo, hi, ok := tessellation.ChainSweepTriangleArea(mesh.Vertices, tri)
+		if !ok {
+			return nil, fmt.Errorf(`%w: cannot enclose a placed inset rim facet area`, decaderr.ErrUnsupported)
+		}
+		f := mesh.Source[i]
+		if sums[f] == nil {
+			faces = append(faces, f)
+			sums[f] = &interval{}
+		}
+		sums[f].lo.Add(proofarith.MustDyOf(lo))
+		sums[f].hi.Add(proofarith.MustDyOf(hi))
+		a, b, c := tri[0], tri[1], tri[2]
+		d := max(motion[a], motion[b], motion[c])
+		allow := proofbound.PerturbedTriangleAreaAllow(mesh.Vertices[a], mesh.Vertices[b], mesh.Vertices[c], d)
+		upper[f] = proofbound.AbsSumUpper(upper[f], hi, allow)
+		// Bound both the comparison with the ideal polyhedron below
+		// and motion of the retained part of each triangle.
+		slack = proofbound.AbsSumUpper(slack, allow, allow)
+	}
+	if err := budget.Err(); err != nil {
+		return nil, err
+	}
+	for _, f := range faces {
+		s := sums[f]
+		delta, ok := proofbound.AreaSlack(f.Area, f.AreaBound, s.lo.Rat(), s.hi.Rat())
+		if !ok {
+			return nil, fmt.Errorf(`%w: cannot enclose the placed inset rim area difference`, decaderr.ErrUnsupported)
+		}
+		// A straight fillet strip chords a quarter cylinder. Its width
+		// varies as L−2r+2r cos(theta), so interpolating that concave
+		// width and chording the arc can only reduce local area.
+		// Placement may change the sign on part of the patch. Cover
+		// area distortion on both the whole and retained portions of
+		// each surface. The admitted map's area factor exceeds 1/2,
+		// so twice the placed upper area bounds the local one.
+		areas := proofbound.AbsSumUpper(f.Area, f.AreaBound, upper[f])
+		distortion := proofbound.ProductUpper(4*(stretch-1), areas)
+		slack = proofbound.AbsSumUpper(slack, delta, distortion)
+	}
+	if proofbound.IsNonFinite(slack) {
+		return nil, fmt.Errorf(`%w: the placed inset rim has no finite mesh area allowance`, decaderr.ErrUnsupported)
+	}
+	mesh.AreaSlack = slack
+	return upper, nil
 }

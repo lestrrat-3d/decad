@@ -393,6 +393,10 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 	// A record never survives a Build: only BuildWithRecord binds one to the
 	// body it mints (agent-docs/prism-boolean-design.md Part K §3.4).
 	pp.Carriers = nil
+	pp.tubeOwner = nil
+	if pp.tube != nil {
+		pp.tubeOwner = body
+	}
 	body.Payload = pp
 	if witness != nil && witness.valid && len(witness.Walls) == len(pp.Profile.Outer.Segments) {
 		witness.Body, witness.CapStart, witness.CapEnd = body, capStart, capEnd
@@ -1112,7 +1116,13 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 				return nil, nil, nil, proofbound.BoundedScalar{}, err
 			}
 		}
-		if inset && (pp.tube.corners[i] != 0 || pp.tube.corners[(i+1)%4] != 0) {
+		if pp.InsetBlend {
+			// All unit normals differ by at most two. The rewritten
+			// carrier proves position only, so withhold directional
+			// readings and exact mesh tags even after placement.
+			face.InsetPlane = true
+			face.NormalBound = 2
+		} else if inset && (pp.tube.corners[i] != 0 || pp.tube.corners[(i+1)%4] != 0) {
 			face.InsetPlane = true
 			pp.boundInsetNormal(face, i)
 		} else {

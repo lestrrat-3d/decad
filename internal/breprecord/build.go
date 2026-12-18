@@ -40,6 +40,13 @@ func Build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 	body.Kind = topo.BodySolid
 	body.Doc = env.Doc
 	refView := bp.RefView()
+	stretch := 1.0
+	if bp.InsetRim {
+		stretch = refView.LiftFactor()
+		if proofbound.IsNonFinite(stretch) {
+			return nil, decaderr.ErrUnsupported
+		}
+	}
 
 	// Vertices are shared by reference coordinates. Each carries the largest
 	// displacement any use placing it states — its face's section displacement,
@@ -60,6 +67,11 @@ func Build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 	// bound to cover one more use: faceDelta and levelDelta are that use's
 	// section and level displacements and endAllow its denoted-end bound.
 	placeVertex := func(c [3]float64, faceDelta, levelDelta, endAllow float64) *topo.Vertex {
+		if stretch > 1 {
+			faceDelta = proofbound.ProductUpper(faceDelta, stretch)
+			levelDelta = proofbound.ProductUpper(levelDelta, stretch)
+			endAllow = proofbound.ProductUpper(endAllow, stretch)
+		}
 		pv, ok := vertices[c]
 		if !ok {
 			held, lift := refView.LiftedVertex(c[0], c[1], c[2])
@@ -329,7 +341,12 @@ func faceBody(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topology
 		return nil, err
 	}
 	area := brepgeom.WallArea(f.Delta, f.Z0, f.Z1, f.Z0Delta, f.Z1Delta, w)
+	normalBound := 0.0
+	if f.InsetWall {
+		normalBound = 2
+	}
 	return topobuild.NewFace(alloc, topo.Face{
+		InsetPlane: f.InsetWall, NormalBound: normalBound,
 		Area:      area.Value,
 		AreaBound: area.Bound,
 		Reversed:  reversed,

@@ -435,6 +435,11 @@ func buildBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a
 		}
 	}
 	body, err := booleanBodyWith(ctx, op, a, b, d.producerAt(ctx), cfg)
+	// A history regrouping can discard the lining or rim marker. Keep
+	// its mesh refusal instead of replaying a different trim.
+	if err != nil && (booleaneval.HasInsetRim(bodyNode(a)) || booleaneval.HasInsetRim(bodyNode(b))) {
+		return booleanBuild{}, err
+	}
 	span := producerID(1)
 	if op == meshbool.OpUnion && err == nil && body != nil && !cfg.matchingFaces &&
 		slices.ContainsFunc(body.n.OperationWarnings, func(w opdiagnostic.Record) bool {

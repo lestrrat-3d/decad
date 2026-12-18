@@ -311,7 +311,7 @@ func liftOffset(a, b prismrecord.Payload) (prismOffset, bool) {
 // liftOffsetBy is liftOffset with the exact world vectors sa and sb added to
 // the prisms' lift translations: it reads the prisms as moved by them.
 func liftOffsetBy(a prismrecord.Payload, sa [3]*big.Rat, b prismrecord.Payload, sb [3]*big.Rat) (prismOffset, bool) {
-	if a.SurfaceResult || b.SurfaceResult {
+	if a.SurfaceResult || b.SurfaceResult || prismrecord.HasInset(a) || prismrecord.HasInset(b) {
 		return prismOffset{}, false
 	}
 	for _, d := range []float64{a.SectionDelta, b.SectionDelta, a.Z0Delta, a.Z1Delta, b.Z0Delta, b.Z1Delta} {

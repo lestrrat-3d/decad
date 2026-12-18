@@ -853,12 +853,79 @@ area difference enters both cap areas as well as the volume product.
 The exact annulus is symmetric about the outer rectangle's center. Bound
 the held centroid against that midpoint before lifting it into space.
 
-**A fillet's or chamfer's rewritten section is the body's truth, in exactly the
-sense a recorded one is.** A tangent foot is the root of a closed-form equation, computed once, in
-floating point — as is every coordinate the seam records and every vertex an
-extrude places. The represented *shape* remains analytic. Measurement `Exact`
-means the reported binary number is proved exactly representable; otherwise its
-floating-point evaluation is `Approximate` with a proven outward bound.
+The inset witness also rules out exact rewrites of a rounded cavity.
+Draft uses Part D §10.1.1. A second inward Shell may
+remove both caps of an authenticated rectangular tube. Its first wall must
+exceed twice the upper thickness of the second shell. The result has two
+disjoint bands. The outer band uses the ordinary rectangle offset proof.
+The inner band lines the original cavity and dilates it by a disk.
+Require four whole lines alternating with four clockwise minor arcs.
+Compare each recorded arc center to the corresponding inset corner and
+each end radius vector to its signed axis times the new thickness.
+For vector error E below one eighth of the least radius r, the normalized
+chord error is at most 2E/r. The angle error is at most πE/r, so the
+quarter turns stay minor. Interpolating the endpoint angles bounds the
+whole arc. Since the true radius is also the length of each ideal vector,
+the displacement relative to the center is at most (1+π)E. Add the
+center error and interpolate the adjacent straight segments. Both bands
+have the outer rectangle's exact midpoint as centroid. Include each held
+band's centroid error in the slab displacement. Store that local figure
+and charge the current lift's stretch on every rebuild. Only the original
+outer rectangle has unchanged walls. Withhold normal readings and mesh
+Boolean surface tags on the three other wall loops, including their arcs.
+The lining uses the same strict separation check as a rounded inset rim.
+Its two regions do not admit prism-group replay. A disjoint mesh result
+or faceted view carries the restriction into later operations.
+
+For a placed lining let L be one plus the lift's orthonormality defect.
+Reserve the section bound before dividing the chord budget by L.
+Lift local sample errors and sag by L. Multiply the stacked volume
+allowance by L³ and the area allowance by L². This also widens rounding
+terms already measured in world space. The area factor varies with the
+surface normal by at most L−1 from unity. Charge that defect against
+both the local surface and its chordal approximation. Each local area
+is at most twice the corresponding placed area since the defect is
+below one half. Use the perturbed facet area to include store rounding.
+
+A lateral
+Fillet or Chamfer and a Chamfer of a complete exact cap
+loop can use the carrier proofs in prism-boolean-design Part K §§7–8
+with an exactly converted radius or equal setback. Decline an ambiguous
+corner, an asymmetric inset chamfer, and a second blend on the resulting
+prism. A displaced wall's position bound does not certify its normal.
+Withhold directional readings and Boolean tags on the rewritten prism's
+walls and on the cap chamfer's displaced cavity, including after placement.
+
+For the rectangular tube, a Fillet of the entire outer end rim can
+leave the cavity unchanged. Check the four distinct live edges against
+the end cap and its outer walls. Match that same loop in the face view.
+The radius must convert exactly and be smaller than the height. Each
+held cavity corner must clear every outer support line by more than the
+radius plus both the cavity displacement and the final band trim error.
+Signed distance varies linearly along each straight side, so the whole
+cavity clears the band. The ordinary band reach and trim checks still apply.
+
+Check that both cap holes and all four cavity walls survive the rewrite
+at the original levels. Charge their local displacement to each affected
+face and keep the band's own trim and level errors. Scale the positional
+bounds by the map stretch, area allowances by its area bound and occupied
+volume by its determinant bound. Withhold cavity wall normals and retained
+Boolean tags after rebuilding or placing the body. Decline a second blend.
+The placed mesh carries separate area allowances for each source patch.
+A shallow crossing can move a trim by much more than the wall displacement.
+Decline mesh Booleans unless the operand boxes, expanded by each mesh's
+own displacement, prove strict separation. Keep that restriction on a
+faceted view and on a separated result. Decline another Fillet or Chamfer
+even on a distant component of that result, since a retained rewrite can
+discard the restriction while preserving the entire rim.
+
+For a Fillet or Chamfer on exact carriers, the rewritten section defines
+the analytic body. The evaluator computes each tangent foot once in
+floating point from its closed-form equation. For a displaced receiver,
+the blend denotes the rewrite of the true section. The carrier proof
+bounds the distance from that result to the stored rewrite. A measurement
+is `Exact` only when its value is provably representable. An `Approximate`
+measurement includes an outward bound.
 
 ## 11. Commit and provenance
 
@@ -13680,7 +13747,7 @@ file is written.
 | RD | Entry point | Admits | Result |
 |---|---|---|---|
 | **RD1** | `Extrude` with nonzero `Taper` | analytic walks with G1 circular joins; `Distance`, `ToFace`, `ThroughAll`, `Symmetric` or `TwoSided`; `|α| < 90°`; no `SurfaceResult` | a one- or two-slab draft solid (Table BD) |
-| **RD2** | `Draft` | a live `prismPayload` operand (an extrude, a filleted or chamfered body, a tube, or any of these after `Transform`) whose section carries no displacement; a `NeutralFace` naming one cap of the operand; a selection resolving to exactly the operand's complete wall set; `0 < |α| < 90°` | a `draftPayload` solid over the operand's section, the operand retired |
+| **RD2** | `Draft` | a live `prismPayload` operand (an extrude, a filleted or chamfered body, a tube, or any of these after `Transform`) whose section carries no displacement except under §10.1.1; a `NeutralFace` naming one cap of the operand; a selection resolving to exactly the operand's complete wall set; `0 < |α| < 90°` | a `draftPayload` solid over the operand's section, the operand retired |
 | **RD3** | `Draft` | as RD2 with a selection naming a **subset** of the walls, where every corner between a selected and an unselected wall is a line–line corner | a `draftPayload` whose far section moves the selected walls only (§10.2) |
 
 Everything else is Table SD.
@@ -13714,7 +13781,7 @@ any evaluator?) and the sentinel that follows from it.
 | **SD20** | a `NeutralFrame`, or a `NeutralFace` that is not a cap of the operand | yes | `ErrUnsupported` (staged, §14) |
 | **SD21** | a selected face that is no wall of the operand, or a selection that splits the recorded segments of one coalesced walk; an empty selection | yes | `ErrUnsupported`; `ErrNoMatch`/`ErrCardinality` as core §9 |
 | **SD22** | a selected face parallel to the neutral plane — the other cap — or the neutral face itself | no — a face with no trace on the neutral plane has no line to tilt about | `ErrDegenerate` |
-| **SD23** | `Draft` of an operand that is not a `prismPayload`, or whose section carries a displacement (`prismrecord.Payload.RequireExactSection`), or that is itself a draft body | yes | `ErrUnsupported` (modify S3; a second draft is SX10's composition rule) |
+| **SD23** | `Draft` of an operand that is not a `prismPayload`, or whose section carries a displacement outside §10.1.1, or that is itself a draft body | yes | `ErrUnsupported` (modify S3; a second draft is SX10's composition rule) |
 
 The sharp offset of a convex section past its collapse is the section
 point-reflected through a centre, which keeps its walk sense, so S8 never sees
@@ -14330,6 +14397,23 @@ chamfer rounds included.
 The body `Draft` builds equals the body `Extrude` would build from the same
 sketch with `Taper(angle)` and a `Distance` extent toward the far end,
 bit for bit when the operand is unplaced. §11 asserts it.
+
+#### 10.1.1 Inward rectangular tube
+
+Accept an authenticated rectangular inset on the world XY frame without placement,
+with exact axial levels, all eight walls, start cap neutral and positive taper.
+Check the ordered rings and levels on rebuild. For width w, depth d, height h,
+thickness t and far setback q, require min(w,d) > 2t and t > 2q throughout
+the input intervals. At fraction u the annular area is 2(w+d−2t)(t−2uq).
+Integrate this linear function and its first moment. Each wall is a trapezoid
+with slant height hypot(h,q). Compare both ends of each straight ruling to
+the corresponding ideal corners. Their maximum error bounds every interpolant.
+Withhold wall normal claims and use the inset rim Boolean restrictions.
+Require matching mesh corners and faces and preserved cap triangle orientations.
+Subtract the two bounded levels to obtain the side setback. Include subtraction
+rounding when reconstructing the neutral level from the far cap. Sum each
+triangle's area perturbation allowance separately so gains and losses cannot
+cancel. Bound swept volume from the sum of perturbed triangle area bounds.
 
 #### 10.2 The subset case (RD3)
 
