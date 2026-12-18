@@ -180,7 +180,8 @@ func wholeCorners(loop sectionrecord.LoopRecord, rectangle bool) ([4]sectionreco
 		p[i] = l.Start
 	}
 	for i, seg := range loop.Segments {
-		if seg.(sectionrecord.LineSeg).End != p[(i+1)%4] ||
+		line, ok := seg.(sectionrecord.LineSeg)
+		if !ok || line.End != p[(i+1)%4] ||
 			rectangle && (p[i].U == p[(i+1)%4].U) == (p[(i+1)%4].U == p[(i+2)%4].U) {
 			return p, false
 		}
