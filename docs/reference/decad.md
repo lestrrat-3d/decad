@@ -2147,6 +2147,10 @@ segment is a whole line, arc or circle, no arc or circle is cut, Sketch
 proves which operand each cell lies in, and every line junction Sketch
 certifies exact; a gap-shifted result is refused. The
 bounded result enters only straight solid Extrude with an independent [Distance](<#Distance>).
+An inward rectangular tube with rounded inset corners returns its
+recorded outer and inner polygons on a plane preserving its own axes.
+Only a straight solid Extrude with an independent [Distance](<#Distance>) accepts
+this bounded profile. The Sketch reports the recorded coordinates.
 An original SolidFromMesh body also admits a plane that misses every mesh
 vertex and cuts at most 64 loops and 2048 edges. Its rounded profiles are
 bounded and enter only that Extrude path.
