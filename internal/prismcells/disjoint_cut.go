@@ -33,9 +33,9 @@ func retainCertifiedDisjointCut(ctx context.Context, budget *proofbound.WorkBudg
 	return existing, nil
 }
 
-// optionalCertifiedDisjointCut uses the narrow no-op proof only when Classify
-// could not resolve the arranged cells. A proof-budget miss keeps the existing
-// mesh fallback; cancellation and other errors retain their existing meaning.
+// optionalCertifiedDisjointCut checks separation after a coplanarity or
+// classification miss. A proof-budget miss keeps the existing fallback.
+// Cancellation and other errors propagate.
 func optionalCertifiedDisjointCut(ctx context.Context, budget *proofbound.WorkBudget,
 	target, tool prismrecord.Payload) (bool, error) {
 	unchanged, err := certifiedDisjointRectangleCut(ctx, budget, target, tool)
