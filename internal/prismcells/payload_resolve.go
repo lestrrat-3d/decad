@@ -172,7 +172,6 @@ func ResolveAndBuildCutCrossing(ctx context.Context, budget *proofbound.WorkBudg
 	if fallBack, err := AmplifiedFallback(sceneDelta.Amplified, AuditMergeSection(budget, target, merged)); fallBack || err != nil {
 		return prismrecord.Payload{}, false, err
 	}
-
 	result := prismrecord.Payload{
 		Profile: merged,
 		Frame:   target.Frame,
@@ -188,6 +187,10 @@ func ResolveAndBuildCutCrossing(ctx context.Context, budget *proofbound.WorkBudg
 		// assembles a merged loop exactly like Union's, so it carries the
 		// same displacement terms, cutDelta and the crossing charge included.
 		SectionDelta: sceneDelta.Merged(target.SectionDelta, tool.SectionDelta, reexpress.Delta, cutDelta),
+	}
+	result, err = retainCertifiedDisjointCut(ctx, budget, target, tool, result)
+	if err != nil {
+		return prismrecord.Payload{}, false, err
 	}
 	return result, true, nil
 }

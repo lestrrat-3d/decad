@@ -138,6 +138,22 @@ that pair.
 G1–G6 are the only conditions checked before touching `sketch`. **Passing
 them is not admission** — see §3.4.
 
+#### Disjoint rectangular Cut
+
+Cut may keep the target unchanged when both solid prisms have undisplaced levels and sections,
+identical transforms and identical U, V and N columns. Each section must be a single rectangle
+of four whole, connected lines without blends. Solve for the difference of frame origins in
+the common [U,V,N] basis over exact rationals. A strict gap in U or V separates the entire
+sweeps because travel along N changes neither coordinate. Touching intervals do not prove a gap.
+
+Use this proof only after a finite nonzero G3 coplanarity dot misses both axis arms
+or after a successful crossing audit. Unresolved classification keeps the mesh fallback.
+The G3 miss assembles no new section and needs no G5 through-span relation.
+Keep shared admission unchanged. Charge 48 steps before exact arithmetic and skip the proof
+in replay. A miss or optional work limit preserves the prior result or fallback.
+Propagate cancellation and other errors. On success rebuild the target from its own lines
+as a fresh Boolean payload without operand-owned witnesses.
+
 #### G3 — exact sweep-axis arms
 
 Read each composed world normal as `xform.ApplyDir(frame.N())`. Require Go
