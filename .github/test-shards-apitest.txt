@@ -3602,3 +3602,4 @@
 15	0.00	TestDisjointCutRetainsTargetPrismRecordNormalBound
 15	0.02	TestSectionOfADisplacedTubeCarriesTheDisplacement
 15	0.02	TestThroughAllOverARoundedTubeStatesTheUndisplacedStop
+15	0.00	TestPrismUnionLineJunctionThroughCut
