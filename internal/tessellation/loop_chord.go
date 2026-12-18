@@ -36,6 +36,15 @@ func ChordLoopWithCountFloor[F any](ctx context.Context, loop sectionrecord.Loop
 	countFloor func(survey2d.SideWalk) int,
 	freeformTarget float64,
 ) (ChordSamples[F], error) {
+	return ChordObserved(ctx, loop, chord, height, work, resolved, roleLoop, wallFace, stationBound, countFloor, freeformTarget, nil)
+}
+
+// ChordObserved exposes the actual coalesced walk at emission to a private STL proof.
+func ChordObserved[F any](ctx context.Context, loop sectionrecord.LoopRecord, chord, height float64,
+	work *freeform.FreeformWork, resolved *momentinput.ProfileWalks, roleLoop int,
+	wallFace func(survey2d.SideWalk) (F, error),
+	stationBound func(sectionrecord.CurveSegment, int, int, float64, float64) proofbound.WalkEndBound,
+	countFloor func(survey2d.SideWalk) int, freeformTarget float64, observe Emission[F]) (ChordSamples[F], error) {
 	if len(loop.Segments) == 0 {
 		return ChordSamples[F]{}, fmt.Errorf(`%w: a recorded loop holds no segments`, decaderr.ErrDegenerate)
 	}
@@ -71,8 +80,8 @@ func ChordLoopWithCountFloor[F any](ctx context.Context, loop sectionrecord.Loop
 	if err != nil {
 		return ChordSamples[F]{}, err
 	}
-	sampled, err := SampleLoopWithCountFloor(walks, loop.Segments, chord, height, work, budget,
-		wallFace, stationBound, countFloor, freeformTarget)
+	sampled, err := sampleObserved(walks, loop.Segments, chord, height, work, budget,
+		wallFace, stationBound, countFloor, freeformTarget, observe)
 	if err != nil {
 		return ChordSamples[F]{}, err
 	}

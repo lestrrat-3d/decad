@@ -31,7 +31,7 @@ import (
 func Build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	wallRole func(loop, seg int) string, chord float64, verifyAll bool,
 	countFloor func(loop, seg int) int, freeformTarget float64) (*topo.Mesh, error) {
-	return build(ctx, b, pp, wallRole, chord, verifyAll, countFloor, freeformTarget, nil)
+	return build(ctx, b, pp, wallRole, chord, verifyAll, countFloor, freeformTarget, nil, nil)
 }
 
 // BuildRectangleReplay builds a recorded rectangular solid under one replay budget.
@@ -40,12 +40,12 @@ func BuildRectangleReplay(ctx context.Context, b *topo.Body, pp prismrecord.Payl
 	if budget == nil {
 		return nil, fmt.Errorf("%w: bounded prism requires a budget", decaderr.ErrUnsupported)
 	}
-	return build(ctx, b, pp, nil, chord, true, nil, 0, budget)
+	return build(ctx, b, pp, nil, chord, true, nil, 0, budget, nil)
 }
 
 func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	wallRole func(loop, seg int) string, chord float64, verifyAll bool,
-	countFloor func(loop, seg int) int, freeformTarget float64, replay *proofbound.ReplayBudget) (*topo.Mesh, error) {
+	countFloor func(loop, seg int) int, freeformTarget float64, replay *proofbound.ReplayBudget, obs *Observation) (*topo.Mesh, error) {
 	if replay != nil {
 		if err := rectanglePlanReplay(ctx, pp, verifyAll, countFloor, freeformTarget, replay); err != nil {
 			return nil, err
@@ -134,6 +134,9 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		}
 	}
 
+	if obs != nil {
+		obs.bottom, obs.top = capStart, capEnd
+	}
 	// One boundary polyline per loop: sample j is walk j's own start (the
 	// junction shared with the previous walk) plus, for a circular walk, its
 	// interior chord samples. Each 2D sample owns one bottom and one top mesh
@@ -191,12 +194,15 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 					return faceOfRole(fmt.Sprintf("side(0,%d)", w.Segs[0]))
 				}, replay)
 		} else {
-			cl, err = tessellation.ChordLoopWithCountFloor(ctx, loop, budget, pp.Z1-pp.Z0, work, pw, li, func(w survey2d.SideWalk) (*topo.Face, error) {
+			cl, err = tessellation.ChordObserved(ctx, loop, budget, pp.Z1-pp.Z0, work, pw, li, func(w survey2d.SideWalk) (*topo.Face, error) {
 				return faceOfRole(wallRole(li, w.Segs[0]))
-			}, stationBound, floor, freeformTarget)
+			}, stationBound, floor, freeformTarget, obs.loop(li, loop))
 		}
 		if err != nil {
 			return nil, err
+		}
+		if obs != nil {
+			obs.finish(cl)
 		}
 		chorded = append(chorded, tessellation.PrismLoop[*topo.Face]{Samples: cl.Samples, FaceOf: cl.FaceOf,
 			SagOf: cl.SagOf, BoundOf: cl.BoundOf, MaxSag: cl.MaxSag,
@@ -212,6 +218,9 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		}
 	} else {
 		topology = tessellation.PrismWalls(chorded, sheet, pp.AxialDelta())
+		if obs != nil {
+			obs.indices(topology.LoopIdx)
+		}
 	}
 	mesh.AreaSlack = topology.AreaSlack
 	pts2, sampleBound := topology.Points, topology.Bounds
@@ -263,6 +272,9 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		}
 		loRound, hiRound := pp.PointRound(p.U, p.V, pp.Z0, lo), pp.PointRound(p.U, p.V, pp.Z1, hi)
 		vertexStore = append(vertexStore, proofbound.AbsSumUpper(plane, loRound), proofbound.AbsSumUpper(plane, hiRound))
+		if obs != nil {
+			obs.lift(j, p, sampleBound[j], lo, hi, vertexStore[2*j], vertexStore[2*j+1])
+		}
 	}
 	storeMax, err := tessellation.StoreMax(vertexStore)
 	if err != nil {

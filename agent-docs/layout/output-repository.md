@@ -10,6 +10,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | Path | Responsibility |
 |---|---|
 | `tessellate.go` | `Mesh`, `Body.Tessellate`, its mesh cache and proof withholding, and the call into `internal/tessdispatch/`. See tessellation design, surface §10.1. |
+| `stl_alignment.go` | Captures live prism identity for export.STLAlignedCircles and caches only the ordinary verified mesh. |
 | `facet_print.go` | `FacetPrintRequest`, `FacetPrintReading`, `FacetPrintLimitError` and the adapter to `internal/printfacet/`. See facet-print design. |
 | `internal/printfacet/` | Exact stored-facet print readings. See facet-print design. |
 | `tessellate_verification.go` | `Verification`, `WithVerification` and mesh proof publication. See tessellation §1, §4. |

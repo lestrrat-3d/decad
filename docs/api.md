@@ -808,6 +808,11 @@ separation even when `MeshBody.Clearance` reads zero for the enclosed regions.
 
 `export.STEP`, `export.IGES`, `export.STL`, `export.OBJ`, `export.ThreeMF` and `export.GLTF` write a body to an `io.Writer` at a chord tolerance. `export.IGES` writes the body's tessellation as planar-faced solid B-reps of an IGES 5.3 file, a solid for each lump with a void shell for each cavity, which `decad.ReadIGES` reads back to the same vertices.
 `export.GLTF` writes a glTF 2.0 JSON file with its mesh embedded, in metres.
+`export.STLAlignedCircles` requests forward circle sampling for whole reversed holes in an eager XY extrusion
+or its single eager axis mirror. It checks liveness at capture and rejects unsupported history or deferred placement.
+Use millimetres and a fresh body. A matching VerifyAll cache entry or a failed optional proof writes ordinary STL.
+The result is true only after a complete aligned write. Only the ordinary mesh enters the cache.
+
 `export.STL`, `export.OBJ` and `export.GLTF` send their file in blocks of 32 KiB. The first write error, a short write
 included, ends the writing: the writer is not called after it, and the export returns that error. For `export.STL` and
 `export.OBJ` a cancellation seen after it is returned instead. A cancellation the export sees before writing leaves
