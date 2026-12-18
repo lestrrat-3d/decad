@@ -189,7 +189,7 @@ func thickenPrism(ctx context.Context, env topo.Env, pp prismrecord.Payload, sid
 	if side != Centered {
 		negative := side == Negative
 		return prismshell.BuildTube(ctx, env,
-			prismshell.CapShellInput{Prism: pp, Sense: sec.Sense(negative)}, sec.Generated(negative))
+			prismshell.CapShellInput{Prism: pp, Sense: sec.Sense(negative)}, sec.Generated(negative), budget)
 	}
 	annulus, err := sec.Annulus(ctx)
 	if err != nil {

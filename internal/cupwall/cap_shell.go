@@ -44,7 +44,7 @@ func PlanCapShell(ctx context.Context, in prismshell.CapShellInput, removedEnd b
 func (c *CapShell) Build(ctx context.Context, env topo.Env) (*topo.Body, error) {
 	bothCaps := c.in.KeptCaps == 0
 	if bothCaps && len(c.in.Prism.Profile.Holes) == 0 {
-		return prismshell.BuildTube(ctx, env, c.in, c.offset)
+		return prismshell.BuildTube(ctx, env, c.in, c.offset, c.budget)
 	}
 	offsetDelta, err := c.in.SectionDelta(c.budget)
 	if err != nil {

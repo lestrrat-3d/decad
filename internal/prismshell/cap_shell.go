@@ -169,7 +169,7 @@ func (in CapShellInput) wallRegions(offset momentinput.Profile) (momentinput.Pro
 // a receiver (R1) and first-class downstream (§12). The inner loop is walked
 // as a hole (reversed sense), which is what makes its wall's material lie
 // outside it.
-func BuildTube(ctx context.Context, env topo.Env, in CapShellInput, offset momentinput.Profile) (*topo.Body, error) {
+func BuildTube(ctx context.Context, env topo.Env, in CapShellInput, offset momentinput.Profile, budget *proofbound.WorkBudget) (*topo.Body, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -182,7 +182,7 @@ func BuildTube(ctx context.Context, env topo.Env, in CapShellInput, offset momen
 	// The annular section is a NEW record no preflight has seen, so the build
 	// opens its one counter here (agent-docs/spline-design.md §5.2). A tube keeps
 	// the receiver's sweep, so each end keeps its own axial displacement too.
-	return prismrecord.Build(ctx, env, prismrecord.Payload{
+	tube := prismrecord.Payload{
 		Profile:   momentinput.Profile{Outer: outer.Outer, Holes: []sectionrecord.LoopRecord{holeLoop}},
 		Frame:     pp.Frame,
 		Z0:        pp.Z0,
@@ -192,7 +192,31 @@ func BuildTube(ctx context.Context, env topo.Env, in CapShellInput, offset momen
 		Z0Denoted: pp.Z0Denoted,
 		Z1Denoted: pp.Z1Denoted,
 		Xform:     pp.Xform,
-	}, freeform.NewFreeformWork())
+	}
+	if in.Sense == 1 && !pp.SurfaceResult && pp.SectionDelta == 0 && len(pp.Profile.Holes) == 0 && in.Thickness != (units.Value{}) {
+		if err := budget.Err(); err != nil {
+			return nil, err
+		}
+		// Charge conversion, eight edges, four opposing ranges, four
+		// line integrals, two spans, two insets, product and difference.
+		if err := budget.SpendWork(23); err != nil {
+			return nil, err
+		}
+		// At denominator 2^1074 a float needs 2098 numerator bits.
+		// The unit ratio adds at most three such factors. Two inset
+		// dimensions multiplied and aligned to the line area fit
+		// 32768 bits even before reduction. Allow 256 such integers
+		// (32 per line, 128 for conversion, products and rounding),
+		// double backing capacity and 1 KiB for the retained record.
+		if err := budget.ReserveBytes(256*(2*4096+128) + 1024); err != nil {
+			return nil, err
+		}
+		tube.RecordInsetVolume(extent.ExactConversion(in.Thickness, units.Millimeter))
+		if err := budget.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return prismrecord.Build(ctx, env, tube, freeform.NewFreeformWork())
 }
 
 // BuildBands builds reach BX8: the both-caps shell of a section with k >= 1
