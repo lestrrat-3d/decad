@@ -280,7 +280,7 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
 		}
-		transformed, err := surfaceplace.TransformSurface(f.Surface, xform)
+		transformed, normalBound, err := surfaceplace.CopySurface(f, xform)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -294,10 +294,11 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 			Reversed:            f.Reversed,
 			HeldPlanar:          f.HeldPlanar,
 			DenotationMayDiffer: f.DenotationMayDiffer,
+			InsetPlane:          f.InsetPlane,
 			ChordAllow:          topo.ChordAllowUnder(f.ChordAllow, xform),
 			AxialDelta:          axialDelta,
 			HasAxialDelta:       f.HasAxialDelta,
-			NormalBound:         f.NormalBound,
+			NormalBound:         normalBound,
 			Denoted:             f.DenotedUnder(xform),
 			Surface:             transformed,
 			CapRecord:           f.CapRecord.Under(xform),

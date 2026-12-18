@@ -211,7 +211,9 @@ func BuildTube(ctx context.Context, env topo.Env, in CapShellInput, offset momen
 		if err := budget.ReserveBytes(256*(2*4096+128) + 1024); err != nil {
 			return nil, err
 		}
-		tube.RecordInsetVolume(extent.ExactConversion(in.Thickness, units.Millimeter))
+		if err := tube.RecordInsetVolume(budget, extent.ExactConversion(in.Thickness, units.Millimeter)); err != nil {
+			return nil, err
+		}
 		if err := budget.Err(); err != nil {
 			return nil, err
 		}

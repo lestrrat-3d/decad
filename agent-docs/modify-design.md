@@ -837,6 +837,22 @@ areas after the section audit and makes no admission decision.
 A rebuild checks both ordered loops, frame, levels and solid semantics
 against the producer's snapshot. Only the placement can change freely.
 
+For the same inward rectangle, the four original walks alternate axes and
+cannot coalesce. The offset builder emits one line per walk in source order.
+After reversal, cavity start i corresponds to source start (4−i) mod 4.
+Each coordinate moves inward by the exact thickness. The sum of its two
+coordinate errors bounds the corner displacement. Multiply by the held
+lift's stretch bound and add the vertex's own lift rounding at each level.
+A rounded cavity wall cannot claim its tag as an exact plane. Its normal
+bound covers the emitted line and the parallel inset of the source line.
+A parallel wall can have zero angular error despite an inexact position.
+Mark the displaced wall independently so a Boolean cannot claim its tag
+as an exact plane. Each rim length can change by at most the sum of its
+endpoint errors. Use that interval for wall and body area. The exact cavity
+area difference enters both cap areas as well as the volume product.
+The exact annulus is symmetric about the outer rectangle's center. Bound
+the held centroid against that midpoint before lifting it into space.
+
 **A fillet's or chamfer's rewritten section is the body's truth, in exactly the
 sense a recorded one is.** A tangent foot is the root of a closed-form equation, computed once, in
 floating point — as is every coordinate the seam records and every vertex an

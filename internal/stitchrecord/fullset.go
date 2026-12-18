@@ -8,6 +8,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -86,6 +87,12 @@ type FullSet struct {
 // copy of a face of that body (or a Copy of one), and plan welds exactly the edges the body shares between two faces,
 // merging no corner. Any piece that moved, or went through another operation, makes the set not full.
 func FindFullSet(budget *proofbound.WorkBudget, faces []*topo.Face, plan *Plan) (FullSet, bool, error) {
+	return matchFullSet(budget, faces, plan, false)
+}
+
+// matchFullSet also checks an inset prism's unchanged class coordinates and
+// radii. Only a Loft caller can use the returned FullSet for a rebuild.
+func matchFullSet(budget *proofbound.WorkBudget, faces []*topo.Face, plan *Plan, inset bool) (FullSet, bool, error) {
 	if len(faces) == 0 {
 		return FullSet{}, false, budget.Err()
 	}
@@ -109,7 +116,15 @@ func FindFullSet(budget *proofbound.WorkBudget, faces []*topo.Face, plan *Plan) 
 		}
 		if full.source == nil {
 			full.source = up.Face.Body
-			if full.payload, ok = full.source.Payload.(loftrecord.Payload); !ok {
+			if inset {
+				pp, ok := full.source.Payload.(prismrecord.Payload)
+				if !ok || !full.source.Solid {
+					return FullSet{}, false, nil
+				}
+				if width, err := pp.InsetSampleBound(budget); err != nil || !(width > 0) {
+					return FullSet{}, false, err
+				}
+			} else if full.payload, ok = full.source.Payload.(loftrecord.Payload); !ok {
 				return FullSet{}, false, nil
 			}
 			sourceFaces, err := facesOf(budget, full.source)
@@ -130,6 +145,10 @@ func FindFullSet(budget *proofbound.WorkBudget, faces []*topo.Face, plan *Plan) 
 		if !ok || up.Face.Body != full.source || len(f.Loops) != len(up.Face.Loops) {
 			return FullSet{}, false, nil
 		}
+		if inset && (f.InsetPlane != up.Face.InsetPlane || f.NormalBound != up.Face.NormalBound ||
+			f.NormalBound != 0 && !f.InsetPlane || !straightPlane(f)) {
+			return FullSet{}, false, nil
+		}
 		delete(unnamed, up.Face)
 		full.index[i] = k
 		for j, loop := range f.Loops {
@@ -145,7 +164,15 @@ func FindFullSet(budget *proofbound.WorkBudget, faces []*topo.Face, plan *Plan) 
 				if err := budget.Step(); err != nil {
 					return FullSet{}, false, err
 				}
-				original := from.CoEdges[m]
+				at := m
+				back := inset && slices.Contains(up.Against, j)
+				if back && m > 0 {
+					at = len(from.CoEdges) - m
+				}
+				original := from.CoEdges[at]
+				if back {
+					original.Forward = !original.Forward
+				}
 				if use.Forward != original.Forward {
 					return FullSet{}, false, nil
 				}
@@ -156,6 +183,10 @@ func FindFullSet(budget *proofbound.WorkBudget, faces []*topo.Face, plan *Plan) 
 				for _, end := range ends {
 					class, ok := plan.Table.Classes[end[0]]
 					if !ok {
+						return FullSet{}, false, nil
+					}
+					if inset && (plan.Table.Vertices[class] != end[1].Position ||
+						!(plan.Table.Bounds[class] >= end[1].Bound.Base())) {
 						return FullSet{}, false, nil
 					}
 					if v, seen := classVertex[class]; seen && v != end[1] {

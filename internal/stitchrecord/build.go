@@ -134,18 +134,36 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		return nil, err
 	}
 
-	open := hasFreeEdge(newFaces)
+	open, inset := closureFlags(newFaces)
 	// A welded closure would publish a volume from flat triangles that stand for curved sides, or that drop the
 	// allowance a cap Chamfer of a curved Loft states for its walls and bands. Only the source Loft's own rebuild
 	// (FullSet) closes marked faces.
 	if !open && marked {
 		return nil, fmt.Errorf(`%w: a face from a curved Loft or twisted Sweep, or a wall or band of a cap Chamfer of a curved Loft, does not close by welding; only every unmoved Unstitch piece of one curved Loft closes, stitched in one call, when no corner moves and the weld gives the Loft's own edges and corners`, decaderr.ErrUnsupported)
 	}
-	allTetra := AllTetrahedronEligible(newFaces)
+	allTetra := !inset && AllTetrahedronEligible(newFaces)
+	if inset {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		matched := false
+		if xform == r3.Identity() && len(srcFaces) == 10 && len(verts) == 16 {
+			_, matched, err = matchFullSet(proofbound.NewWorkBudget(ctx), srcFaces, plan, true)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if !matched {
+			return nil, fmt.Errorf(`%w: an inset wall closes only with the unmoved faces of its source tube`, decaderr.ErrUnsupported)
+		}
+	}
 	// The welded set is triangulated in each face's own plane (TriangulateFaces), which no allowance covers. A chorded
 	// cap piece that no weld moved keeps its source Loft's triangles instead.
 	var kept map[*topo.Face][][3]*topo.Vertex
-	if allTetra {
+	if allTetra || inset {
 		kept, err = keptLoftTriangles(ctx, plan, classOf, srcFaces, newFaces)
 		if err != nil {
 			return nil, err
@@ -202,7 +220,7 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	haveCurved := false
 
 	switch {
-	case allTetra:
+	case allTetra || inset:
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -257,6 +275,11 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 			// enough, not necessary. CheckClosure proved it of the faces' own walks. A face's triangles follow its polygon as its plane
 			// shows it, and a joined corner can turn that polygon round, so the kept triangles are asked too. The answer can only refuse:
 			// it compares counts and proves no manifold.
+			if inset {
+				if err := insetBoundaries(budget, newFaces, tris, triFaces, classOf); err != nil {
+					return nil, err
+				}
+			}
 			if !walkedBothWays(tris) {
 				return nil, fmt.Errorf(`%w: the triangles of a stitched face do not follow its boundary walk, so the closed boundary encloses no volume they can state (agent-docs/surface-design.md Table R row R48)`, decaderr.ErrUnsupported)
 			}
@@ -298,7 +321,11 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		// material angle"), computed here — AFTER any sign fix above
 		// — from the two adjacent faces' own outward normals rather than
 		// carried over from either original operand's now-meaningless walk.
-		fixWeldedEdgeConvexity(welded)
+		// An inset proves mass through its corners. Its tag normals still
+		// need the bounded turn test in settleConvexity.
+		if allTetra {
+			fixWeldedEdgeConvexity(welded)
+		}
 
 	case !open:
 		// Table C's curved-closure arm (agent-docs/surface-design.md §6.4): every
@@ -387,6 +414,9 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		switch {
 		case acc != nil:
 			value, bound := acc.Volume(verts, tris)
+			if inset && !(value > bound) {
+				return nil, fmt.Errorf(`%w: the stitched tube's volume bound reaches zero`, decaderr.ErrUnsupported)
+			}
 			body.Volume = measurement.Measurement{
 				Value: units.CubicMillimeters(value), Exactness: measurement.ExactnessOf(bound),
 				Bound: units.CubicMillimeters(bound),
@@ -424,7 +454,7 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	// already built (and audited via its own perturbed area sum) above, so
 	// it is recorded rather than discarded.
 	payloadTris, payloadTriFaces, payloadVertBound := tris, triFaces, vertBound
-	if !allTetra {
+	if !allTetra && !inset {
 		payloadTris, payloadTriFaces, payloadVertBound = nil, nil, nil
 	}
 	body.Payload = Payload{
@@ -624,7 +654,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 			return nil, nil, nil, false, err
 		}
 		marked = marked || f.DenotationMayDiffer
-		transformed, err := surfaceplace.TransformSurface(f.Surface, xform)
+		transformed, normalBound, err := surfaceplace.CopySurface(f, xform)
 		if err != nil {
 			return nil, nil, nil, false, err
 		}
@@ -638,10 +668,11 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 			Reversed:            f.Reversed,
 			HeldPlanar:          f.HeldPlanar,
 			DenotationMayDiffer: f.DenotationMayDiffer,
+			InsetPlane:          f.InsetPlane,
 			ChordAllow:          topo.ChordAllowUnder(f.ChordAllow, xform),
 			AxialDelta:          axialDelta,
 			HasAxialDelta:       f.HasAxialDelta,
-			NormalBound:         f.NormalBound,
+			NormalBound:         normalBound,
 			Denoted:             f.DenotedUnder(xform),
 			Surface:             transformed,
 			CapRecord:           f.CapRecord.Under(xform),
@@ -790,17 +821,19 @@ func CheckClosure(faces []*topo.Face) error {
 	return nil
 }
 
-func hasFreeEdge(faces []*topo.Face) bool {
+// Only closed assemblies need the complete inset proof.
+func closureFlags(faces []*topo.Face) (open, inset bool) {
 	for _, f := range faces {
+		inset = inset || f.InsetPlane
 		for _, l := range f.Loops {
 			for _, ce := range l.CoEdges {
 				if len(ce.Edge.Faces) == 1 {
-					return true
+					return true, false
 				}
 			}
 		}
 	}
-	return false
+	return false, inset
 }
 
 // FaceLumpsProvenSeparate compares connected-face components using each
@@ -1003,4 +1036,50 @@ func bounds(srcFaces []*topo.Face, xform r3.Transform, delta, merged float64) (m
 		return measurement.Box{}, fmt.Errorf(`%w: a placed stitch bound is not representable`, decaderr.ErrUnsupported)
 	}
 	return box, nil
+}
+
+// insetBoundaries compares each face's signed triangle boundary to its own
+// walk, including the caps' holes. The matched corners move together, so
+// every interior edge still cancels at the exact corners. There each wall
+// and cap is planar and the signed sum depends only on that boundary.
+// The accumulator charges the motion of every triangle by massDelta.
+func insetBoundaries(budget *proofbound.WorkBudget, faces []*topo.Face, tris [][3]int, owners []*topo.Face, classes map[*topo.Vertex]int) error {
+	if err := budget.Err(); err != nil {
+		return err
+	}
+	// Three sides per triangle, 48 coedges in ten tube faces. Charge
+	// each insertion and both directed entries the final scan can read.
+	if err := budget.SpendWork(3 * (3*uint64(len(tris)) + 48)); err != nil {
+		return err
+	}
+	type side struct {
+		face *topo.Face
+		a, b int
+	}
+	net := map[side]int{}
+	add := func(f *topo.Face, a, b int) {
+		net[side{f, a, b}]++
+		net[side{f, b, a}]--
+	}
+	for i, t := range tris {
+		for j := range t {
+			add(owners[i], t[j], t[(j+1)%3])
+		}
+	}
+	for _, f := range faces {
+		for _, l := range f.Loops {
+			for _, use := range l.CoEdges {
+				add(f, classes[topobuild.CoEdgeEnd(use)], classes[topobuild.CoEdgeStart(use)])
+			}
+		}
+	}
+	for _, n := range net {
+		if n != 0 {
+			if err := budget.Err(); err != nil {
+				return err
+			}
+			return fmt.Errorf(`%w: the triangles do not follow the inset tube's face boundaries`, decaderr.ErrUnsupported)
+		}
+	}
+	return budget.Err()
 }

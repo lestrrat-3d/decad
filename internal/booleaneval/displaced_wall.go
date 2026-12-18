@@ -13,7 +13,7 @@ import (
 // face keeps no surface, as brep-modify §2.2's faceted view keeps none. Every
 // other face keeps its tag.
 func displacedWall(group facetedrecord.Group, f *topo.Face, walls map[*topo.Face]struct{}) facetedrecord.Group {
-	if _, ok := walls[f]; !ok {
+	if _, ok := walls[f]; !ok && (f == nil || !f.InsetPlane) {
 		return group
 	}
 	group.Surface, group.Retained, group.Reversed, group.NormalBound = nil, false, false, 0

@@ -93,7 +93,7 @@ func placedCarriers(ctx context.Context, body *topo.Body, m *topo.Mesh) ([]bool,
 // departure, no displacement and no denoted patch, which for an analytic face is its own surface and for a retained
 // one the retained-plane reading (retainedPlaneOf) at a zero displacement.
 func identityPlane(f *topo.Face) (ratPlane, bool) {
-	if f == nil || f.NormalBound != 0 || f.TagDeparture != 0 || f.AxialDelta != 0 || f.Denoted != nil {
+	if f == nil || f.InsetPlane || f.NormalBound != 0 || f.TagDeparture != 0 || f.AxialDelta != 0 || f.Denoted != nil {
 		return ratPlane{}, false
 	}
 	pl, ok := f.Surface.(surfacegeom.Plane)

@@ -5,6 +5,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
+	"github.com/lestrrat-3d/decad/internal/surfacenormal"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
@@ -89,4 +90,28 @@ func (pp Payload) HoldsWall(tag r3.Frame, line sectionrecord.LineSeg) bool {
 	at := proofarith.DyVec(tag.Origin())
 	return proofarith.DvDot(normal, proofarith.DvSub(start, at)).IsZero() &&
 		proofarith.DvDot(normal, proofarith.DvSub(end, at)).IsZero()
+}
+
+// The inset is parallel to the source wall and has the opposite
+// orientation. Cover both directions without certifying the held plane.
+func (pp Payload) boundInsetNormal(face *topo.Face, i int) {
+	tag, ok := face.Surface.(surfacegeom.Plane)
+	if !ok {
+		return
+	}
+	n := tag.Frame.N()
+	for loop, index := range [2]int{3 - i, i} {
+		exact, ok := pp.ExactFaceNormal(topo.PrismFaceWall, loop, index)
+		if loop == 0 {
+			n = n.Scale(-1)
+		} else {
+			n = tag.Frame.N()
+		}
+		allow, status := surfacenormal.DirectionAllow(exact, n)
+		if !ok || status != surfacenormal.Proven {
+			face.NormalBound = 3
+			return
+		}
+		face.NormalBound = max(face.NormalBound, allow)
+	}
 }

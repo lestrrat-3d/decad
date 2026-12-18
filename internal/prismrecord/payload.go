@@ -140,6 +140,7 @@ func (pp Payload) DenotedCapLevels() (r3.Frame, r3.Transform, float64, float64, 
 
 // The two ordered loops are values. A profile rewrite can mutate a shared slice.
 type tubeVolume struct {
+	corners   [4]float64
 	key       insetKey
 	allowance float64
 }
@@ -204,14 +205,14 @@ func (k insetKey) nested() bool {
 
 // RecordInsetVolume records the local area difference after the inward
 // offset audit and reversal. Its input thickness is in millimetres.
-func (pp *Payload) RecordInsetVolume(t *big.Rat) {
+func (pp *Payload) RecordInsetVolume(budget *proofbound.WorkBudget, t *big.Rat) error {
 	pp.tube = nil
 	if t == nil || t.Sign() <= 0 {
-		return
+		return nil
 	}
 	key, ok := pp.tubeKey()
 	if !ok || !key.nested() {
-		return
+		return nil
 	}
 	span := func(a, b float64) *big.Rat {
 		x := new(big.Rat).Sub(proofarith.FloatRat(a), proofarith.FloatRat(b))
@@ -221,7 +222,7 @@ func (pp *Payload) RecordInsetVolume(t *big.Rat) {
 	w, d := span(a.U, c.U), span(a.V, c.V)
 	twice := new(big.Rat).Add(t, t)
 	if w.Sub(w, twice).Sign() <= 0 || d.Sub(d, twice).Sign() <= 0 {
-		return
+		return nil
 	}
 	area := new(big.Rat)
 	for i, a := range key.inner {
@@ -230,10 +231,58 @@ func (pp *Payload) RecordInsetVolume(t *big.Rat) {
 		area.Add(area, momentline.ExactLineArea(line, momentline.Point{}))
 	}
 	if area.Sign() >= 0 {
-		return
+		return nil
 	}
 	diff := new(big.Rat).Add(w.Mul(w, d), area)
-	if diff.Sign() != 0 {
-		pp.tube = &tubeVolume{key, proofbound.RatFloatUp(diff.Abs(diff))}
+	record := tubeVolume{key: key, allowance: proofbound.RatFloatUp(diff.Abs(diff))}
+	if err := budget.Err(); err != nil {
+		return err
 	}
+	if err := budget.SpendWork(8); err != nil {
+		return err
+	}
+	// BuildLoop emits the four miters in source order. Reversing the
+	// loop keeps corner zero and walks the other three backwards.
+	coordinate := func(from, opposite, held float64) float64 {
+		q := proofarith.FloatRat(from)
+		if from < opposite {
+			q.Add(q, t)
+		} else {
+			q.Sub(q, t)
+		}
+		return proofarith.RationalFloatError(q, held)
+	}
+	for i, p := range key.inner {
+		from, opposite := key.outer[(4-i)%4], key.outer[(6-i)%4]
+		record.corners[i] = proofbound.AbsSumUpper(coordinate(from.U, opposite.U, p.U), coordinate(from.V, opposite.V, p.V))
+	}
+	if record.allowance != 0 || record.corners != [4]float64{} {
+		pp.tube = &record
+	}
+	return nil
+}
+
+// InsetSampleBound covers all samples on the four straight cavity edges.
+// The error along an edge interpolates between its two endpoint errors.
+func (pp Payload) InsetSampleBound(budget *proofbound.WorkBudget) (float64, error) {
+	if pp.tube == nil {
+		return 0, nil
+	}
+	if err := budget.Err(); err != nil {
+		return 0, err
+	}
+	if err := budget.SpendWork(8); err != nil {
+		return 0, err
+	}
+	if key, ok := pp.tubeKey(); !ok || key != pp.tube.key {
+		return 0, nil
+	}
+	if err := budget.Err(); err != nil {
+		return 0, err
+	}
+	if err := budget.SpendWork(wallPlaneWork); err != nil {
+		return 0, err
+	}
+	c := pp.tube.corners
+	return proofbound.ProductUpper(pp.LiftFactor(), max(c[0], c[1], c[2], c[3])), nil
 }
