@@ -115,7 +115,7 @@ jobs:
           call = "unchanged, err := optionalCertifiedDisjointCut(ctx, budget, target, tool)"
           if text.count(call) != 1:
               raise SystemExit("expected exactly one certified-Cut call to disable")
-          disabled.write_text(text.replace(call, "unchanged, err := false, nil", 1))
+          disabled.write_text(text.replace(call, "unchanged, err := false, error(nil)", 1))
           overlay.write_text(json.dumps({"Replace": {str(source): str(disabled)}}))
           PY
           log="$RUNNER_TEMP/disjoint-cut-negative.log"
