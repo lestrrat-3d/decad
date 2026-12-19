@@ -35,6 +35,7 @@ Package export writes decad bodies as STL, OBJ, 3MF, and AP214 STEP files.
 - [func STEP](<#STEP>)
 - [func STEPItems](<#STEPItems>)
 - [func STL](<#STL>)
+- [func STLAlignedCircles](<#STLAlignedCircles>)
 - [func ThreeMF](<#ThreeMF>)
 - [func ThreeMFItems](<#ThreeMFItems>)
 - [type DXFField](<#DXFField>)
@@ -413,6 +414,18 @@ takes fewer bytes without an error is [io.ErrShortWrite](<https://pkg.go.dev/io#
 sees ctx canceled it returns ctx.Err() and calls w no more, so w then holds
 only the whole blocks already sent. A cancellation after the last check is not
 seen. A mesh with no normal for some triangle leaves w untouched.
+
+<a name="STLAlignedCircles"></a>
+### func STLAlignedCircles
+
+<pre>func STLAlignedCircles(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, w io.<a href="https://pkg.go.dev/io#Writer">Writer</a>, body *decad.<a href="decad.md#Body">Body</a>, tol units.Value) (<a href="https://pkg.go.dev/builtin#bool">bool</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+STLAlignedCircles writes a verified native prism, optionally matching
+reversed circular hole stations to a forward circle. It returns true only
+after writing the complete alternative. A matching cache hit or missing
+geometric proof writes the ordinary VerifyAll mesh and returns false.
+Deferred placements and unsupported history return an error before writing.
+A writer failure can leave a prefix. No write is retried.
 
 <a name="ThreeMF"></a>
 ### func ThreeMF
