@@ -15,6 +15,9 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
+// PrepareAlignedSTL is installed by the root package for the explicit writer.
+var PrepareAlignedSTL func(context.Context, any, units.Value, *STLResult) error
+
 // STLResult is private to the explicit writer. No mesh proof is published.
 type STLResult struct {
 	Mesh interface {
@@ -54,7 +57,6 @@ func (p *privateMesh) Triangles() [][3]int { return p.triangles[:p.nt:p.nt] }
 // Observation owns a single fixed workspace. All optional loops share
 // the same sticky counter. Refusal never aborts the baseline build.
 type Observation struct {
-	ctx                   context.Context
 	pp                    prismrecord.Payload
 	bottom, top           *topo.Face
 	node                  *topo.Mesh
@@ -67,8 +69,8 @@ type Observation struct {
 	audit                 capAudit
 }
 
-func (o *Observation) take(n int) bool {
-	if o.off || n < 0 || n > o.left || (o.left>>7 != (o.left-n)>>7 && o.ctx.Err() != nil) {
+func (o *Observation) take(ctx context.Context, n int) bool {
+	if o.off || n < 0 || n > o.left || (o.left>>7 != (o.left-n)>>7 && ctx.Err() != nil) {
 		o.off = true
 		return false
 	}
@@ -97,7 +99,7 @@ func NewObservation(ctx context.Context, p prismrecord.Payload, mirror bool, tol
 	} else if p.Xform != r3.Identity() {
 		return nil
 	}
-	return &Observation{ctx: ctx, pp: p, flip: mirror, tol: tol.Base(), left: 2000000 - 256}
+	return &Observation{pp: p, flip: mirror, tol: tol.Base(), left: 2000000 - 256}
 }
 
 // BuildObserved uses the normal native builder. The observer is not a
@@ -110,8 +112,8 @@ func BuildObserved(ctx context.Context, b *topo.Body, p prismrecord.Payload, rol
 	return m, e
 }
 
-func (o *Observation) loop(li int, l sectionrecord.LoopRecord) tessellation.Emission[*topo.Face] {
-	if o == nil || !o.take(1) {
+func (o *Observation) loop(ctx context.Context, li int, l sectionrecord.LoopRecord) tessellation.Emission[*topo.Face] {
+	if o == nil || !o.take(ctx, 1) {
 		return nil
 	}
 	if li != o.loops || li >= len(o.rims) || len(l.Segments) > maxStations {
@@ -122,7 +124,7 @@ func (o *Observation) loop(li int, l sectionrecord.LoopRecord) tessellation.Emis
 	o.loops++
 	r.first = o.n
 	return func(i, first, prev int, w survey2d.SideWalk, start proofbound.WalkEndBound, c tessellation.ChordSamples[*topo.Face]) {
-		if !o.take(1) {
+		if !o.take(ctx, 1) {
 			return
 		}
 		n := len(c.Samples)
@@ -134,7 +136,7 @@ func (o *Observation) loop(li int, l sectionrecord.LoopRecord) tessellation.Emis
 		}
 		r.walks++
 		for _, j := range w.Segs {
-			if !o.take(1) || j < 0 || j >= len(l.Segments) {
+			if !o.take(ctx, 1) || j < 0 || j >= len(l.Segments) {
 				o.off = true
 				return
 			}
@@ -158,7 +160,7 @@ func (o *Observation) loop(li int, l sectionrecord.LoopRecord) tessellation.Emis
 			r.forward = survey2d.SegmentWalk{CU: w.CU, CV: w.CV, Radius: w.Radius, Th1: 2 * math.Pi}
 		}
 		for k, p := range c.Samples {
-			if !o.take(1) {
+			if !o.take(ctx, 1) {
 				return
 			}
 			b, sag := c.BoundOf[k], c.SagOf[k]
@@ -173,8 +175,8 @@ func (o *Observation) loop(li int, l sectionrecord.LoopRecord) tessellation.Emis
 	}
 }
 
-func (o *Observation) finish(c tessellation.ChordSamples[*topo.Face]) {
-	if !o.take(1) {
+func (o *Observation) finish(ctx context.Context, c tessellation.ChordSamples[*topo.Face]) {
+	if !o.take(ctx, 1) {
 		return
 	}
 	r := &o.rims[o.loops-1]
@@ -185,7 +187,7 @@ func (o *Observation) finish(c tessellation.ChordSamples[*topo.Face]) {
 	}
 	o.samples[r.end-1].next = r.first
 	for i, p := range c.Samples {
-		if !o.take(1) {
+		if !o.take(ctx, 1) {
 			return
 		}
 		s := &o.samples[r.first+i]
@@ -196,8 +198,8 @@ func (o *Observation) finish(c tessellation.ChordSamples[*topo.Face]) {
 	}
 }
 
-func (o *Observation) lift(j int, p sectionrecord.Point2, b proofbound.WalkEndBound, lo, hi r3.Vec, x, y float64) {
-	if !o.take(1) {
+func (o *Observation) lift(ctx context.Context, j int, p sectionrecord.Point2, b proofbound.WalkEndBound, lo, hi r3.Vec, x, y float64) {
+	if !o.take(ctx, 1) {
 		return
 	}
 	if j != o.lifts || j >= o.n || o.samples[j].p != p || o.samples[j].bound != b ||
@@ -210,7 +212,7 @@ func (o *Observation) lift(j int, p sectionrecord.Point2, b proofbound.WalkEndBo
 	s.lo, s.hi = lo, hi
 	o.lifts++
 	for i := range o.loops {
-		if !o.take(1) {
+		if !o.take(ctx, 1) {
 			return
 		}
 		r := &o.rims[i]
@@ -222,13 +224,13 @@ func (o *Observation) lift(j int, p sectionrecord.Point2, b proofbound.WalkEndBo
 	o.off = true
 }
 
-func (o *Observation) indices(loops [][]int) {
+func (o *Observation) indices(ctx context.Context, loops [][]int) {
 	if o.off || len(loops) != o.loops {
 		o.off = true
 		return
 	}
 	for i, idx := range loops {
-		if !o.take(1) {
+		if !o.take(ctx, 1) {
 			return
 		}
 		r := &o.rims[i]
@@ -237,7 +239,7 @@ func (o *Observation) indices(loops [][]int) {
 			return
 		}
 		for k, g := range idx {
-			if !o.take(1) || g != r.first+k {
+			if !o.take(ctx, 1) || g != r.first+k {
 				o.off = true
 				return
 			}

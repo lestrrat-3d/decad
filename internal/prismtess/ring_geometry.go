@@ -1,6 +1,7 @@
 package prismtess
 
 import (
+	"context"
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/tessellation"
@@ -47,7 +48,7 @@ func sign(a, b, c xy, e float64) int {
 	return 0
 }
 
-func (o *Observation) propose(r *rim) bool {
+func (o *Observation) propose(ctx context.Context, r *rim) bool {
 	w := r.forward
 	f, t := o.pp.Frame.Origin(), o.pp.Xform.Translation()
 	b := o.pp.Xform.Basis()
@@ -61,7 +62,7 @@ func (o *Observation) propose(r *rim) bool {
 	r.center = o.project(center)
 	n := r.end - r.first
 	for k := range n {
-		if !o.take(8) {
+		if !o.take(ctx, 8) {
 			return false
 		}
 		i := r.first + k
@@ -103,7 +104,7 @@ func beyond(a, b, c xy, r float64) bool {
 	return positive(a) && positive(b)
 }
 
-func (o *Observation) disks() bool {
+func (o *Observation) disks(ctx context.Context) bool {
 	// Every held coordinate is bounded by 1024. Thus 1e-5 exceeds the
 	// clearance floor (1e-9 times the diagonal plus four ulps).
 	for i := range o.loops {
@@ -113,11 +114,11 @@ func (o *Observation) disks() bool {
 		}
 		for j := r.first; j < r.end; j++ {
 			a, b := o.edge(j)
-			if !o.take(1) || sign(a, b, r.center, r.reach) != -1 {
+			if !o.take(ctx, 1) || sign(a, b, r.center, r.reach) != -1 {
 				return false
 			}
 			for k := r.first; k < r.end; k++ {
-				if !o.take(2) {
+				if !o.take(ctx, 2) {
 					return false
 				}
 				if k != j && k != o.samples[j].next && sign(a, b, o.at(k), r.reach) != -1 {
@@ -126,7 +127,7 @@ func (o *Observation) disks() bool {
 			}
 		}
 		for h := range o.loops {
-			if !o.take(1) {
+			if !o.take(ctx, 1) {
 				return false
 			}
 			if h == i {
@@ -142,7 +143,7 @@ func (o *Observation) disks() bool {
 				continue
 			}
 			for k := other.first; k < other.end; k++ {
-				if !o.take(3) {
+				if !o.take(ctx, 3) {
 					return false
 				}
 				a, b := o.edge(k)
@@ -157,8 +158,8 @@ func (o *Observation) disks() bool {
 
 // Select never edits the baseline. Corresponding triangle points move
 // by at most the largest displacement of their three corners.
-func (o *Observation) Select(m *topo.Mesh, out *STLResult) {
-	if !o.take(1) || o.ctx.Err() != nil || o.node == nil || o.n == 0 || o.lifts != o.n || o.loops != 1+len(o.pp.Profile.Holes) ||
+func (o *Observation) Select(ctx context.Context, m *topo.Mesh, out *STLResult) {
+	if !o.take(ctx, 1) || ctx.Err() != nil || o.node == nil || o.n == 0 || o.lifts != o.n || o.loops != 1+len(o.pp.Profile.Holes) ||
 		!m.BoundaryOK || !m.SymDiffOK || len(m.Vertices) != 2*o.n || len(m.Triangles) > maxFacets || len(m.Triangles) < 2*o.n ||
 		len(m.Source) != len(m.Triangles) || &m.Vertices[0] != &o.node.Vertices[0] || &m.Triangles[0] != &o.node.Triangles[0] {
 		return
@@ -166,7 +167,7 @@ func (o *Observation) Select(m *topo.Mesh, out *STLResult) {
 	p := &o.output
 	p.nv, p.nt = len(m.Vertices), len(m.Triangles)
 	for i := range o.n {
-		if !o.take(2) {
+		if !o.take(ctx, 2) {
 			return
 		}
 		a, b := m.Vertices[2*i], m.Vertices[2*i+1]
@@ -177,12 +178,12 @@ func (o *Observation) Select(m *topo.Mesh, out *STLResult) {
 	}
 	changed := false
 	for i := range o.loops {
-		if !o.take(1) {
+		if !o.take(ctx, 1) {
 			return
 		}
 		r := &o.rims[i]
 		if r.circle {
-			if !o.propose(r) {
+			if !o.propose(ctx, r) {
 				return
 			}
 			changed = true
@@ -192,7 +193,7 @@ func (o *Observation) Select(m *topo.Mesh, out *STLResult) {
 		return
 	}
 	for i := range o.loops {
-		if !o.take(1) {
+		if !o.take(ctx, 1) {
 			return
 		}
 		r := &o.rims[i]
@@ -201,7 +202,7 @@ func (o *Observation) Select(m *topo.Mesh, out *STLResult) {
 			return
 		}
 	}
-	if !o.disks() || !o.simple() || !o.caps(m) || o.off || o.ctx.Err() != nil {
+	if !o.disks(ctx) || !o.simple(ctx) || !o.caps(ctx, m) || o.off || ctx.Err() != nil {
 		return
 	}
 	out.Mesh, out.Aligned = p, true

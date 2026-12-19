@@ -196,13 +196,13 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		} else {
 			cl, err = tessellation.ChordObserved(ctx, loop, budget, pp.Z1-pp.Z0, work, pw, li, func(w survey2d.SideWalk) (*topo.Face, error) {
 				return faceOfRole(wallRole(li, w.Segs[0]))
-			}, stationBound, floor, freeformTarget, obs.loop(li, loop))
+			}, stationBound, floor, freeformTarget, obs.loop(ctx, li, loop))
 		}
 		if err != nil {
 			return nil, err
 		}
 		if obs != nil {
-			obs.finish(cl)
+			obs.finish(ctx, cl)
 		}
 		chorded = append(chorded, tessellation.PrismLoop[*topo.Face]{Samples: cl.Samples, FaceOf: cl.FaceOf,
 			SagOf: cl.SagOf, BoundOf: cl.BoundOf, MaxSag: cl.MaxSag,
@@ -219,7 +219,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	} else {
 		topology = tessellation.PrismWalls(chorded, sheet, pp.AxialDelta())
 		if obs != nil {
-			obs.indices(topology.LoopIdx)
+			obs.indices(ctx, topology.LoopIdx)
 		}
 	}
 	mesh.AreaSlack = topology.AreaSlack
@@ -273,7 +273,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		loRound, hiRound := pp.PointRound(p.U, p.V, pp.Z0, lo), pp.PointRound(p.U, p.V, pp.Z1, hi)
 		vertexStore = append(vertexStore, proofbound.AbsSumUpper(plane, loRound), proofbound.AbsSumUpper(plane, hiRound))
 		if obs != nil {
-			obs.lift(j, p, sampleBound[j], lo, hi, vertexStore[2*j], vertexStore[2*j+1])
+			obs.lift(ctx, j, p, sampleBound[j], lo, hi, vertexStore[2*j], vertexStore[2*j+1])
 		}
 	}
 	storeMax, err := tessellation.StoreMax(vertexStore)

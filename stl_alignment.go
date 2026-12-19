@@ -2,6 +2,7 @@ package decad
 
 import (
 	"context"
+	"iter"
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -12,23 +13,19 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// captureSTL reads root identity seals and the live index in one short read
-// interval. Geometry is immutable after eager publication. Never realize a
-// deferred handle here, including through a fallback tessellation.
-func (d *Document) captureSTL(b *Body) (prismrecord.Payload, bool, error) {
-	d.n.LiveMu.RLock()
-	defer d.n.LiveMu.RUnlock()
+// captureSTL reads root identity seals while WithBoundedIdleLive holds the
+// document read lock. Geometry is immutable after eager publication.
+func (d *Document) captureSTL(b *Body, liveNodes iter.Seq[*topo.Body]) (prismrecord.Payload, bool, error) {
 	var zero prismrecord.Payload
-	if len(d.n.LiveSet) > 128 || d.n.ActiveRun() != nil {
-		return zero, false, ErrUnsupported
-	}
-	var source *Body
+	node := bodyIdentityNode(b)
+	var source *topo.Body
 	for cur := b; ; {
-		if cur == nil || cur.placement != nil || cur.blindProof != nil || cur.n.Doc != &d.n || cur.n.Owner != cur ||
-			cur.n.GeometryPending || !cur.n.Solid || cur.n.Kind != topo.BodySolid {
+		id := bodyIdentityNode(cur)
+		if id == nil || cur.placement != nil || cur.blindProof != nil || id.Doc != &d.n || id.Owner != cur ||
+			id.GeometryPending || !id.Solid || id.Kind != topo.BodySolid {
 			return zero, false, ErrUnsupported
 		}
-		if _, found := d.n.StepTag[&cur.n]; found {
+		if _, found := d.n.StepTag[id]; found {
 			return zero, false, ErrUnsupported
 		}
 		op := d.producers[cur]
@@ -47,36 +44,45 @@ func (d *Document) captureSTL(b *Body) (prismrecord.Payload, bool, error) {
 			!op.matchesIdentitySeal() {
 			return zero, false, ErrUnsupported
 		}
-		source = op.inputs[0].Body
-		cur = source
+		cur = op.inputs[0].Body
+		source = bodyIdentityNode(cur)
 	}
 	live, ancestor := false, source == nil
-	for _, v := range d.n.LiveSet {
-		live = live || v == &b.n
-		ancestor = ancestor || v == &source.n
+	for v := range liveNodes {
+		live = live || v == node
+		ancestor = ancestor || v == source
 	}
 	if !live || !ancestor {
 		return zero, false, ErrRetiredBody
 	}
-	pp, ok := b.n.Payload.(prismrecord.Payload)
+	pp, ok := node.ReadPayload().(prismrecord.Payload)
 	if !ok {
 		return zero, false, ErrUnsupported
 	}
 	if source != nil {
-		if _, ok := source.n.Payload.(prismrecord.Payload); !ok {
+		if _, ok := source.ReadPayload().(prismrecord.Payload); !ok {
 			return zero, false, ErrUnsupported
 		}
 	}
 	return pp, source != nil, nil
 }
 
-// PrepareAlignedSTL is the internal capability bridge for export.STLAlignedCircles.
-// Only the ordinary verified baseline is eligible for the body cache.
-func PrepareAlignedSTL(ctx context.Context, b *Body, tol units.Value, out *prismtess.STLResult) error {
+// Install the private export reader here because it reads root Body and Document
+// identity, history, and tessellation cache state.
+func init() {
+	prismtess.PrepareAlignedSTL = func(ctx context.Context, body any, tol units.Value, out *prismtess.STLResult) error {
+		b, _ := body.(*Body)
+		return prepareAlignedSTL(ctx, b, tol, out)
+	}
+}
+
+// prepareAlignedSTL publishes only the verified baseline to the body cache.
+func prepareAlignedSTL(ctx context.Context, b *Body, tol units.Value, out *prismtess.STLResult) error {
 	if out != nil {
 		*out = prismtess.STLResult{}
 	}
-	if ctx == nil || b == nil || out == nil || b.n.Doc == nil {
+	id := bodyIdentityNode(b)
+	if ctx == nil || id == nil || out == nil || id.Doc == nil {
 		return ErrDegenerate
 	}
 	if err := ctx.Err(); err != nil {
@@ -89,14 +95,20 @@ func PrepareAlignedSTL(ctx context.Context, b *Body, tol units.Value, out *prism
 	if !(chord > 0) {
 		return ErrDegenerate
 	}
-	d := documentHandle(b.n.Doc)
+	d := documentHandle(id.Doc)
 	if d == nil || ctx.Value(operationHistorySuppressedKey{}) != nil || unionFoldJournalOf(ctx, d) != nil || d.n.StepOf(ctx) != nil {
 		return ErrUnsupported
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	pp, mirror, err := d.captureSTL(b)
+	var pp prismrecord.Payload
+	var mirror bool
+	err = d.n.WithBoundedIdleLive(128, func(liveNodes iter.Seq[*topo.Body]) error {
+		var captureErr error
+		pp, mirror, captureErr = d.captureSTL(b, liveNodes)
+		return captureErr
+	})
 	if cancel := ctx.Err(); cancel != nil {
 		return cancel
 	}
@@ -104,7 +116,7 @@ func PrepareAlignedSTL(ctx context.Context, b *Body, tol units.Value, out *prism
 		return err
 	}
 	key := math.Float64bits(chord)
-	if entry := b.n.Tess.Load(); entry != nil && entry.ChordBits == key && entry.Verify == int(VerifyAll) {
+	if entry := id.Tess.Load(); entry != nil && entry.ChordBits == key && entry.Verify == int(VerifyAll) {
 		if entry.Blind || entry.Mesh == nil {
 			return ErrUnsupported
 		}
@@ -112,17 +124,17 @@ func PrepareAlignedSTL(ctx context.Context, b *Body, tol units.Value, out *prism
 		return ctx.Err()
 	}
 	obs := prismtess.NewObservation(ctx, pp, mirror, tol)
-	node, err := prismtess.BuildObserved(ctx, &b.n, pp, tessdispatch.PrismWallRole, chord, obs)
+	node, err := prismtess.BuildObserved(ctx, id, pp, tessdispatch.PrismWallRole, chord, obs)
 	if err != nil {
 		return err
 	}
-	baseline, err := finishTessellation(ctx, b, &b.n, node, key, VerifyAll, false, nil)
+	baseline, err := finishTessellation(ctx, b, id, node, key, VerifyAll, false, nil)
 	if err != nil {
 		return err
 	}
 	out.Mesh = baseline
 	if obs != nil {
-		obs.Select(&baseline.n, out)
+		obs.Select(ctx, &baseline.n, out)
 	}
 	return ctx.Err()
 }

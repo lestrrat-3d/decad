@@ -20,7 +20,7 @@ func STLAlignedCircles(ctx context.Context, w io.Writer, body *decad.Body, tol u
 		return false, decad.ErrDegenerate
 	}
 	var result prismtess.STLResult
-	if err := decad.PrepareAlignedSTL(ctx, body, tol, &result); err != nil {
+	if err := prismtess.PrepareAlignedSTL(ctx, body, tol, &result); err != nil {
 		return false, err
 	}
 	if err := ctx.Err(); err != nil {

@@ -1,6 +1,10 @@
 package prismtess
 
-import "github.com/lestrrat-3d/decad/internal/topo"
+import (
+	"context"
+
+	"github.com/lestrrat-3d/decad/internal/topo"
+)
 
 type capEdge struct{ from, to, third int }
 type capAudit struct {
@@ -27,23 +31,23 @@ func (o *Observation) leftX(i int) float64 {
 }
 
 // Sort boundary segments by left endpoint with a metered bottom-up merge.
-func (o *Observation) simple() bool {
+func (o *Observation) simple(ctx context.Context) bool {
 	src, dst := o.audit.order[:o.n], o.audit.tmp[:o.n]
 	for i := range src {
-		if !o.take(1) {
+		if !o.take(ctx, 1) {
 			return false
 		}
 		src[i] = i
 	}
 	for width := 1; width < o.n; width *= 2 {
 		for start := 0; start < o.n; start += 2 * width {
-			if !o.take(1) {
+			if !o.take(ctx, 1) {
 				return false
 			}
 			middle, end := min(o.n, start+width), min(o.n, start+2*width)
 			i, j := start, middle
 			for k := start; k < end; k++ {
-				if !o.take(2) {
+				if !o.take(ctx, 2) {
 					return false
 				}
 				if j == end || i < middle && o.leftX(src[i]) <= o.leftX(src[j]) {
@@ -58,7 +62,7 @@ func (o *Observation) simple() bool {
 		src, dst = dst, src
 	}
 	for k, i := range src {
-		if !o.take(2) {
+		if !o.take(ctx, 2) {
 			return false
 		}
 		a, b := o.edge(i)
@@ -67,7 +71,7 @@ func (o *Observation) simple() bool {
 			return false
 		}
 		for _, j := range src[k+1:] {
-			if !o.take(1) {
+			if !o.take(ctx, 1) {
 				return false
 			}
 			if o.leftX(j) > max(a.x, b.x) {
@@ -77,19 +81,19 @@ func (o *Observation) simple() bool {
 				continue
 			}
 			u, v := o.edge(j)
-			if !o.take(5) || !separate(a, b, u, v) {
+			if !o.take(ctx, 5) || !separate(a, b, u, v) {
 				return false
 			}
 		}
 	}
 	for i := range o.loops {
-		if !o.take(1) {
+		if !o.take(ctx, 1) {
 			return false
 		}
 		r := &o.rims[i]
 		extreme := r.first
 		for j := r.first + 1; j < r.end; j++ {
-			if !o.take(1) {
+			if !o.take(ctx, 1) {
 				return false
 			}
 			a, b := o.at(j), o.at(extreme)
@@ -110,7 +114,7 @@ func (o *Observation) simple() bool {
 			return false
 		}
 		for j := range o.loops {
-			if !o.take(1) {
+			if !o.take(ctx, 1) {
 				return false
 			}
 			if j == i {
@@ -119,7 +123,7 @@ func (o *Observation) simple() bool {
 			inside := false
 			s := &o.rims[j]
 			for k := s.first; k < s.end; k++ {
-				if !o.take(2) {
+				if !o.take(ctx, 2) {
 					return false
 				}
 				u, v := o.edge(k)
@@ -144,9 +148,9 @@ func (o *Observation) simple() bool {
 
 // Index the positive triangle on the left of a directed edge. Probing
 // stops at the shared work ceiling, including on adversarial collisions.
-func (o *Observation) slot(a, b int) *capEdge {
+func (o *Observation) slot(ctx context.Context, a, b int) *capEdge {
 	for k := uint64(a*8192+b) * 2654435761; ; k++ {
-		if !o.take(1) {
+		if !o.take(ctx, 1) {
 			return nil
 		}
 		e := &o.audit.edges[(k^(k>>16))&32767]
@@ -156,13 +160,13 @@ func (o *Observation) slot(a, b int) *capEdge {
 	}
 }
 
-func (o *Observation) caps(m *topo.Mesh) bool {
+func (o *Observation) caps(ctx context.Context, m *topo.Mesh) bool {
 	p := &o.output
 	if p.nt != 2*o.n+2*(o.n+2*(o.loops-1)-2) || o.bottom == nil || o.top == nil || o.bottom == o.top {
 		return false
 	}
 	for i, t := range m.Triangles {
-		if !o.take(2) {
+		if !o.take(ctx, 2) {
 			return false
 		}
 		p.triangles[i] = t
@@ -200,13 +204,13 @@ func (o *Observation) caps(m *topo.Mesh) bool {
 			t[j] = q / 2
 		}
 		a, b, c := t[0], t[1], t[2]
-		if !o.take(5) || sign(o.at(a), o.at(b), o.at(c), 0) != 1 ||
+		if !o.take(ctx, 5) || sign(o.at(a), o.at(b), o.at(c), 0) != 1 ||
 			sign(o.project(p.vertices[2*a]), o.project(p.vertices[2*b]), o.project(p.vertices[2*c]), 0) != 1 {
 			return false
 		}
 		for j, u := range t {
 			v := t[(j+1)%3]
-			e := o.slot(u, v)
+			e := o.slot(ctx, u, v)
 			if e == nil || e.from != e.to {
 				return false
 			}
@@ -217,19 +221,19 @@ func (o *Observation) caps(m *topo.Mesh) bool {
 	// Walk each vertex fan from its outgoing boundary edge to its
 	// incoming boundary edge. All other incidences must pair in reverse.
 	for a := range o.n {
-		if !o.take(1) {
+		if !o.take(ctx, 1) {
 			return false
 		}
 		b := o.samples[a].next
-		reverse := o.slot(b, a)
+		reverse := o.slot(ctx, b, a)
 		if reverse == nil || reverse.from != reverse.to || o.audit.degree[a] == 0 {
 			return false
 		}
 		for k := range o.audit.degree[a] {
-			if !o.take(1) {
+			if !o.take(ctx, 1) {
 				return false
 			}
-			e := o.slot(a, b)
+			e := o.slot(ctx, a, b)
 			if e == nil || e.from == e.to {
 				return false
 			}
