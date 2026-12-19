@@ -3,6 +3,7 @@ package topo
 import (
 	"context"
 	"fmt"
+	"iter"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -20,9 +21,8 @@ import (
 // MintCurve; only root writes LiveSet and NextProducer
 // (TestTopoDocumentWriteGuard).
 type Document struct {
-	// LiveMu guards LiveSet alone. Root operation commit helpers and Remove take it to write; every reader takes it to read and works on a
-	// copy, so a Remove racing a Verify never shifts the slice a reader is
-	// walking. Internal code never takes the write lock.
+	// LiveMu guards LiveSet. Root operation commit helpers and Remove take it
+	// to write. Readers copy the set or walk it within the read lock.
 	LiveMu sync.RWMutex
 	// LiveSet holds the nodes of the live bodies in commit order. It is
 	// written only by root operation commit helpers and retire, under
@@ -274,6 +274,18 @@ func (d *Document) IsLive(b *Body) bool {
 	d.LiveMu.RLock()
 	defer d.LiveMu.RUnlock()
 	return slices.Contains(d.LiveSet, b)
+}
+
+// WithBoundedIdleLive reads live nodes with the document idle and at most limit
+// live bodies. The iterator is valid only inside read, which must not acquire
+// LiveMu directly or through another document operation.
+func (d *Document) WithBoundedIdleLive(limit int, read func(iter.Seq[*Body]) error) error {
+	d.LiveMu.RLock()
+	defer d.LiveMu.RUnlock()
+	if len(d.LiveSet) > limit || d.ActiveRun() != nil {
+		return decaderr.ErrUnsupported
+	}
+	return read(slices.Values(d.LiveSet))
 }
 
 // Live returns a copy of the live set, read under LiveMu, or nil when no body

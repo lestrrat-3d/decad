@@ -1760,3 +1760,35 @@ sum is an upper bound at any depth. `Mmeridian` is closed form beside it: the
 sliver between each meridian arc and its chord is charged its own proven total
 area times a proven upper bound on `rho` over it, and `revolvemesh.ChordSegmentArea` already
 states the first without a trig call.
+
+### Explicit aligned-circle STL
+
+Only export.STLAlignedCircles may select a private alternative to a fresh VerifyAll mesh.
+Capture live eager native XY extrusions and single eager axis mirrors under the document lock.
+Reject step and union journal contexts for the captured document, and active runs.
+Reject deferred placements before reading geometry. Require sealed bounded history and one immutable
+source at capture time. A matching cached baseline carries no sample trace and stays unchanged.
+The candidate never enters ordinary dispatch, the body cache, measurement or Boolean consumers.
+
+For whole reversed circular holes only, pair turn 1-k/n with (n-k) mod n in the forward walk.
+Require the actual joined start bound, exact parameter range, unchanged indexing and exact vertical
+correspondence. Use the original vertex reach plus twice the maximum held world move as a common
+endpoint envelope. Require strict supporting half-planes throughout this envelope. Separate each
+expanded disk from the other loops including both sagittae, reaches and a clearance floor.
+The requested tolerance must cover the baseline bound plus the maximum vertex movement.
+The same convex coefficients in corresponding triangles prove this distance in both directions.
+
+Decad checks its own held mesh here because Sketch does not own the triangulation or rounded vertices.
+Require simple disjoint oriented projected loops with exactly one exterior. Both caps must use only
+their rim vertices and match under vertical projection with opposite winding. Check positive projected
+triangles, exact directed edge cancellation and a single fan at every rim vertex. The winding sum
+then equals one in material and zero outside. Overlapping interiors would give at least two.
+At any interior point of a paired edge the two triangles fill a neighborhood on opposite sides.
+An additional edge or vertex touching that open edge would put a third triangle into this neighborhood.
+Paired vertical quads close the shell. This certificate applies separately to both endpoint meshes.
+
+One bounded observer owns all optional storage and work including both geometry audits. Exhaustion
+disables the candidate permanently without affecting the verified baseline. Cancellation and baseline
+errors propagate. Select once before the first write. Never retry partial output.
+The optional budget covers proof visits and storage. After exhaustion the ordinary builder may still
+invoke constant-time inactive callbacks. The ordinary builder retains its own limits.

@@ -338,6 +338,11 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 	if err != nil {
 		return nil, err
 	}
+	return finishTessellation(ctx, b, body, node, key, verify, bounded, blindBudget)
+}
+
+// finishTessellation owns winding, root mesh handles and the body cache.
+func finishTessellation(ctx context.Context, b *Body, body *topo.Body, node *topo.Mesh, key uint64, verify Verification, bounded bool, blindBudget *proofbound.ReplayBudget) (*Mesh, error) {
 	// agent-docs/tessellation-design.md §4: every outer shell winds outward and
 	// every void shell into its cavity, at every verification level.
 	if !bounded {
