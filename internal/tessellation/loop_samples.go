@@ -65,12 +65,23 @@ func SampleLoopWithCountFloor[F any](walks []survey2d.SideWalk, segments []secti
 	countFloor func(survey2d.SideWalk) int,
 	freeformTarget float64,
 ) (ChordSamples[F], error) {
+	return sampleObserved(walks, segments, chord, height, work, budget, wallFace, stationBound, countFloor, freeformTarget, nil)
+}
+
+// Emission borrows the actual walk and contiguous output stations only during the call.
+type Emission[F any] func(int, int, int, survey2d.SideWalk, proofbound.WalkEndBound, ChordSamples[F])
+
+func sampleObserved[F any](walks []survey2d.SideWalk, segments []sectionrecord.CurveSegment, chord, height float64,
+	work *freeform.FreeformWork, budget *proofbound.WorkBudget, wallFace func(survey2d.SideWalk) (F, error),
+	stationBound func(sectionrecord.CurveSegment, int, int, float64, float64) proofbound.WalkEndBound,
+	countFloor func(survey2d.SideWalk) int, freeformTarget float64, observe Emission[F]) (ChordSamples[F], error) {
 	var samples []sectionrecord.Point2
 	var faceOf []F
 	var sagOf []float64
 	var boundOf []proofbound.WalkEndBound
 	var maxSag, wallSlack, capSlack, segmentArea float64
 	for i, w := range walks {
+		first := len(samples)
 		if err := budget.Step(); err != nil {
 			return ChordSamples[F]{}, err
 		}
@@ -156,6 +167,10 @@ func SampleLoopWithCountFloor[F any](walks []survey2d.SideWalk, segments []secti
 			}
 		default:
 			return ChordSamples[F]{}, fmt.Errorf(`%w: chording a boundary loop does not support walk kind %d`, decaderr.ErrUnsupported, w.Kind)
+		}
+		if observe != nil {
+			prev := walks[(i+len(walks)-1)%len(walks)]
+			observe(i, first, prev.Segs[len(prev.Segs)-1], w, start, ChordSamples[F]{Samples: samples[first:], FaceOf: faceOf[first:], SagOf: sagOf[first:], BoundOf: boundOf[first:]})
 		}
 	}
 	return ChordSamples[F]{

@@ -3603,3 +3603,9 @@
 15	0.02	TestSectionOfADisplacedTubeCarriesTheDisplacement
 15	0.02	TestThroughAllOverARoundedTubeStatesTheUndisplacedStop
 15	0.00	TestPrismUnionLineJunctionThroughCut
+15	0.00	TestSTLAlignedTwoRings
+15	0.00	TestSTLAlignedExplicitWriter
+15	0.00	TestSTLAlignedUnprovedFallback
+15	0.00	TestSTLAlignedObserverExhaustion
+15	0.00	TestSTLAlignedCaptureLifetime
+15	0.00	TestSTLAlignedMirror
