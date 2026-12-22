@@ -2,11 +2,14 @@ package booleaneval
 
 import (
 	"context"
+	"math/big"
+	"sync"
 
 	"github.com/lestrrat-3d/r3"
 
 	"github.com/lestrrat-3d/decad/internal/boolshift"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -106,13 +109,21 @@ func placedOperandDepartures(body *topo.Body, twin operandTwin, m *topo.Mesh) (p
 		return out, nil
 	}
 	composed := body.Payload.Transform()
+	// Every face shares composed, so the first face that needs its map charge reads it for all.
+	var charge massmoment.MapCharge
+	var chargeErr error
+	var once sync.Once
+	chargeOf := func(linear [3][3]*big.Rat) (massmoment.MapCharge, error) {
+		once.Do(func() { charge, chargeErr = massmoment.MapChargeOf(linear) })
+		return charge, chargeErr
+	}
 	for i, f := range faces {
 		u := twin.tags[i]
 		if f.Surface == nil || u == nil || f.Surface.Kind() != u.Kind() {
 			continue
 		}
-		out.departure[i], out.stated[i] = facetedrecord.PlacedBuiltDeparture(u, f.Surface, composed,
-			m.Vertices, reach)
+		out.departure[i], out.stated[i] = facetedrecord.PlacedBuiltDepartureWith(u, f.Surface, composed,
+			chargeOf, m.Vertices, reach)
 	}
 	return out, nil
 }
