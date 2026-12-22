@@ -320,9 +320,17 @@ func momentTermsZ[T any](r ring[T], R0, R1, H, z0, dS, dC T) []momentTerm[T] {
 // patch, which share their phases; a nil map computes every phase afresh.
 // The cache is a speed measure only: a hit returns exactly what a miss
 // computes.
-func phaseSumInterval(terms []PhaseTerm, thS0, thS1, thC0, thC1 *big.Rat, phases map[[2]int][2]proofbound.RatInterval) (proofbound.RatInterval, bool) {
+//
+// wide is the same template's terms over boxed parameters. A term whose exact
+// coefficients and boxed coefficients are all zero adds nothing to either
+// reading, so its phase is not integrated; a term zero only at the held values
+// is, since the boxed reading reads its phase from phases.
+func phaseSumInterval(terms []PhaseTerm, wide []momentTerm[proofbound.RatInterval], thS0, thS1, thC0, thC1 *big.Rat, phases map[[2]int][2]proofbound.RatInterval) (proofbound.RatInterval, bool) {
 	total := proofbound.PointInterval(new(big.Rat))
-	for _, t := range terms {
+	for i, t := range terms {
+		if t.ac.Sign() == 0 && t.as.Sign() == 0 && i < len(wide) && zeroCoefficients(wide[i]) {
+			continue
+		}
 		key := [2]int{t.k, t.m}
 		enclosure, hit := phases[key]
 		if !hit {
@@ -346,6 +354,12 @@ func phaseSumInterval(terms []PhaseTerm, thS0, thS1, thC0, thC1 *big.Rat, phases
 		}
 	}
 	return total, true
+}
+
+// zeroCoefficients reports that both of a boxed term's coefficients are exactly
+// zero at every parameter value its boxes hold.
+func zeroCoefficients(t momentTerm[proofbound.RatInterval]) bool {
+	return t.ac.Lo.Sign() == 0 && t.ac.Hi.Sign() == 0 && t.as.Lo.Sign() == 0 && t.as.Hi.Sign() == 0
 }
 
 // wholeTurnPhaseSum is the structural reduction for a whole-turn patch
@@ -423,7 +437,7 @@ func conePatchMoment(g Patch) (mu, mv, mz proofbound.BoundedScalar) {
 			held, _ := exact.Float64()
 			return proofbound.MeasuredScalar(held, proofbound.IntervalFloatError(wholeTurnPhaseSumInterval(wide), held))
 		}
-		iv, ok := phaseSumInterval(terms, thS0, thS1, thC0, thC1, phases)
+		iv, ok := phaseSumInterval(terms, wide, thS0, thS1, thC0, thC1, phases)
 		if !ok {
 			return unproven
 		}
