@@ -51,7 +51,12 @@ func SectionLoopClearance(ctx context.Context, pts []SectionPoint, loopIdx [][]i
 					continue
 				}
 			}
-			d, err := loopPolylineDistance(ctx, pts, loopIdx[i], loopIdx[j])
+			// The floor bounds rounding only while squares of these sizes stay finite and normal.
+			reach := math.Inf(1)
+			if floor > 0x1p-440 && floor < 0x1p440 {
+				reach = gate + floor
+			}
+			d, err := loopPolylineDistance(ctx, pts, loopIdx[i], loopIdx[j], reach)
 			if err != nil {
 				return LoopClearanceFailure{}, false, err
 			}
@@ -210,8 +215,11 @@ func SectionWalkClearance(ctx context.Context, pts []SectionPoint, loopIdx [][]i
 }
 
 // loopPolylineDistance is the minimum distance between two closed sample
-// polylines, charged to a fresh budget for each loop pair.
-func loopPolylineDistance(ctx context.Context, pts []SectionPoint, a, b []int) (float64, error) {
+// polylines, charged to a fresh budget for each loop pair. A chord pair whose
+// boxes are more than reach apart is only tested for crossing. reach is at
+// least the caller's gate: a result at or below that gate is the true minimum,
+// and a result above the caller's gate may exceed the true minimum.
+func loopPolylineDistance(ctx context.Context, pts []SectionPoint, a, b []int, reach float64) (float64, error) {
 	best := math.Inf(1)
 	budget := proofbound.NewWorkBudget(ctx)
 	for i := range a {
@@ -221,6 +229,13 @@ func loopPolylineDistance(ctx context.Context, pts []SectionPoint, a, b []int) (
 				return 0, err
 			}
 			b0, b1 := pts[b[j]], pts[b[(j+1)%len(b)]]
+			if min(b0.U, b1.U)-max(a0.U, a1.U) > reach || min(a0.U, a1.U)-max(b0.U, b1.U) > reach ||
+				min(b0.V, b1.V)-max(a0.V, a1.V) > reach || min(a0.V, a1.V)-max(b0.V, b1.V) > reach {
+				if sectionSegmentsCross(a0, a1, b0, b1) {
+					best = 0
+				}
+				continue
+			}
 			best = math.Min(best, sectionSegmentDistance(a0, a1, b0, b1))
 		}
 	}
