@@ -226,6 +226,12 @@ func requireRevolveFacetAreas(budget *proofbound.WorkBudget,
 		if err := budget.Step(); err != nil {
 			return nil, err
 		}
+		if !retain {
+			if err := checkRevolveFacetArea(verts, tri, i, delta); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		t, ok := NewRevolveAuditTri(verts, tri)
 		if !ok {
 			return nil, revolveFacetNonFinite(i)
@@ -238,6 +244,19 @@ func requireRevolveFacetAreas(budget *proofbound.WorkBudget,
 		}
 	}
 	return data, budget.Err()
+}
+
+func checkRevolveFacetArea(verts []r3.Vec, tri [3]int, i int, delta float64) error {
+	var points [3]proofarith.DyV3
+	for k, vi := range tri {
+		if !proofbound.FiniteVec(verts[vi]) {
+			return revolveFacetNonFinite(i)
+		}
+		points[k] = proofarith.DyVec(verts[vi])
+	}
+	u := proofarith.DvSub(points[1], points[0])
+	v := proofarith.DvSub(points[2], points[0])
+	return requireRevolveFacetArea(proofarith.DvCross(u, v), proofbound.DvLenUpper(u), proofbound.DvLenUpper(v), i, delta)
 }
 
 func checkRevolveFacetDisplacement(delta float64) error {
@@ -522,8 +541,12 @@ func ContactCandidates(budget *proofbound.WorkBudget, data []RevolveAuditTri, tr
 // (agent-docs/tessellation-design.md §5's own per-triangle area allowance, read here
 // as a gate rather than as a slack term).
 func RequireRevolveFacetArea(t RevolveAuditTri, i int, delta float64) error {
-	held := proofarith.DySqrtDown(proofarith.DvDot(t.N, t.N))
-	allow := revolveFacetAreaAllowance(t.Lu, t.Lv, delta)
+	return requireRevolveFacetArea(t.N, t.Lu, t.Lv, i, delta)
+}
+
+func requireRevolveFacetArea(normal proofarith.DyV3, lu, lv float64, i int, delta float64) error {
+	held := proofarith.DySqrtDown(proofarith.DvDot(normal, normal))
+	allow := revolveFacetAreaAllowance(lu, lv, delta)
 	if proofbound.IsNonFinite(held) || proofbound.IsNonFinite(allow) || held <= allow {
 		return fmt.Errorf(`%w: revolve facet %d does not keep a positive area under the coordinate displacement this mesh carries`, decaderr.ErrUnsupported, i)
 	}
