@@ -142,20 +142,24 @@ func (kept *placementPairing) lookup(pl Payload, work0, work1 *freeform.Freeform
 	return kept.records.lookup(pl.Profile0, pl.Profile1, pl.RecordArea[0], pl.RecordArea[1], pl.Alignment)
 }
 
-// counterSensitivePairing reports a pair of identical free-form segments.
-// PairRecords takes its one-side shortcut for such a pair only while the two
-// counters are equal, so its charges depend on what was spent before.
-func counterSensitivePairing(p0, p1 momentinput.Profile, offsets []int, walks0, walks1 [][]survey2d.SegmentWalk) bool {
+// placementWorthKeeping reports a pairing that has free-form stations and whose
+// charges do not depend on the counters. A line/arc loft's stations are not
+// kept. PairRecords takes its one-side shortcut for a pair of identical
+// free-form segments only while the two counters are equal, so what such a
+// pairing charges depends on what was spent before, and it is not kept either.
+func placementWorthKeeping(p0, p1 momentinput.Profile, offsets []int, walks0, walks1 [][]survey2d.SegmentWalk) bool {
 	loops0 := append([]sectionrecord.LoopRecord{p0.Outer}, p0.Holes...)
 	loops1 := append([]sectionrecord.LoopRecord{p1.Outer}, p1.Holes...)
+	freeForm := false
 	for i, loop := range loops0 {
 		for j, seg0 := range loop.Segments {
 			k := (j + offsets[i]) % len(loop.Segments)
-			if walks0[i][j].Kind == survey2d.WalkFreeform && walks1[i][k].Kind == survey2d.WalkFreeform &&
-				sectionrecord.IdenticalRecord(seg0, loops1[i].Segments[k]) {
-				return true
+			free0, free1 := walks0[i][j].Kind == survey2d.WalkFreeform, walks1[i][k].Kind == survey2d.WalkFreeform
+			if free0 && free1 && sectionrecord.IdenticalRecord(seg0, loops1[i].Segments[k]) {
+				return false
 			}
+			freeForm = freeForm || free0 || free1
 		}
 	}
-	return false
+	return freeForm
 }

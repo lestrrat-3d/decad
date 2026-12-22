@@ -295,8 +295,8 @@ func (pl Payload) AxialDelta() float64 { return pl.Delta }
 // needed here. next := pl carries surfaceResult over unchanged — only the
 // triangle set and the proof composed from it are cleared below — so a
 // placed, duplicated or placed-copied sheet reproduces the sheet with no
-// further code (agent-docs/surface-design.md §4.2). A filleted loft's station
-// pairing is read from the source body where placementPairing serves it
+// further code (agent-docs/surface-design.md §4.2). A filleted free-form loft's
+// station pairing is read from the source body where placementPairing serves it
 // (agent-docs/loft-design.md §7); validation, assembly and proofs run again.
 func (pl Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	next := pl

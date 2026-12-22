@@ -79,7 +79,7 @@ type recordPairing struct {
 // two profile records, the alignment, RecordArea and the two work counters.
 // Nothing after it in Build reads work0 or work1.
 //
-// It leaves a filleted loft's station pairing on pl. With placement it takes
+// It leaves a filleted free-form loft's station pairing on pl. With placement it takes
 // the one pl already holds where that one serves these inputs and counters.
 func pairPayload(pl *Payload, work0, work1 *freeform.FreeformWork, placement bool) (recordPairing, error) {
 	pl.RaiseReconstructionLimit(work0, work1)
@@ -110,7 +110,7 @@ func pairPayload(pl *Payload, work0, work1 *freeform.FreeformWork, placement boo
 	paired := recordPairing{pairs: pairs, sectionDelta: sectionDelta,
 		sectionMatchedDelta: sectionMatchedDelta, stationRound: stationRound}
 	pl.placementPairing = nil
-	if track && !counterSensitivePairing(pl.Profile0, pl.Profile1, offsets, walks0, walks1) {
+	if track && placementWorthKeeping(pl.Profile0, pl.Profile1, offsets, walks0, walks1) {
 		pl.placementPairing = keepPlacementPairing(*pl, paired, before0, before1, work0, work1)
 	}
 	return paired, nil
