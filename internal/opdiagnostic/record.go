@@ -35,5 +35,4 @@ type Record struct {
 	PairChordLimit     float64
 	ChainAllowance     *float64
 	AutomaticAllowance bool
-	EarlierShift       bool // DisplacementBound includes shifts of earlier Unions the result was rebuilt past
 }

@@ -100,3 +100,34 @@ func (bm *BoolMesh) planeSlab(i int, frame r3.Frame) (float64, bool) {
 	}
 	return slab, true
 }
+
+// SetPlanarSlab lowers SlabBound for facet i of a planar face whose corners lie
+// within own of the face's true plane T. The distance to T is affine on the
+// facet, so it spans at most 2·own over a width no smaller than the facet's
+// shortest altitude, its doubled area over its longest edge L. The two planes
+// therefore meet at sin φ ≤ 2·own·L/|N|, and planeSlab's bound reads
+// own + FacetBound[i]·sin φ.
+func (bm *BoolMesh) SetPlanarSlab(i int, own float64) {
+	if !(own < bm.SlabBound[i]) {
+		return
+	}
+	tri := bm.Tris[i]
+	a, b, c := proof.DyVec(bm.Verts[tri[0]]), proof.DyVec(bm.Verts[tri[1]]), proof.DyVec(bm.Verts[tri[2]])
+	ab, bc, ca := proof.DvSub(b, a), proof.DvSub(c, b), proof.DvSub(a, c)
+	n := proof.DvCross(ab, ca)
+	nn := proof.DvDot(n, n)
+	if nn.IsZero() {
+		return
+	}
+	longest := proof.DvDot(ab, ab)
+	for _, e := range [2]proof.DyV3{bc, ca} {
+		if s := proof.DvDot(e, e); proof.DyCmp(s, longest) > 0 {
+			longest = s
+		}
+	}
+	slope := proofbound.ProductUpper(2*own, proofbound.RatSqrtUp(proof.QuoRat(new(big.Rat), longest.Rat(), nn.Rat())))
+	slab := proofbound.AbsSumUpper(own, proofbound.ProductUpper(bm.FacetBound[i], slope))
+	if !proofbound.IsNonFinite(slab) {
+		bm.SlabBound[i] = min(bm.SlabBound[i], slab)
+	}
+}

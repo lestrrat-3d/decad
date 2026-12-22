@@ -141,7 +141,7 @@ examined pair for no gain in exactness. The reason is coplanar-contact §3's, wh
 - *Forbid every crossing of a moving part (clearance only).* Rejected: the foot-top edges of §6 step 2 run from an
   exact end to an end that reads the far cap's sagitta, and they cross the block's outline. The crossing is robust by
   millimetres; §4.4 admits it with its bound.
-- *A planar record for the BRep tessellator.* Not needed: line edges cover straight rims between carrier faces (§13 Q1).
+- *Read the BRep mesh's planar record here.* Not needed: line edges cover straight rims between carrier faces (§13 Q1).
 - *Prefer an unshifted result at another chord before a shifted one.* Not needed once the Cut's flush pair is admitted.
 
 ## 4. The rule
@@ -751,9 +751,9 @@ Cut or the tongue Union, and their stem chamfers build.
 
 ## 13. Open questions
 
-- **Q1. Planar record for the BRep tessellator?** A (chosen): no; line edges cover straight rims. B: record it as
-  `prismtess` does; gains tighter vertex bounds next to fillets; costs a `brepbandmesh` change and its replay.
-  Recommendation: A until a case needs it.
+- **Q1. Read the planar record of a BRep mesh?** `brepbandmesh` records one, and the operand preparation reads it for
+  vertex, facet and slab bounds (faceted-vertex-bounds §2.1). A (chosen): this rule does not read it; line edges cover
+  straight rims. B: read it here too, which needs a case that line edges do not cover.
 - **Q2. Read placed analytic bodies (`placedCarriers`) for flush pairs?** A (chosen): no; it runs only for a live
   `Intersect` and has no bounded reading. B: yes; gains quarter-turned analytic bodies; costs the replay reading.
   Recommendation: A.

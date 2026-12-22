@@ -65,7 +65,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/booloperand/` | Per-operand mesh boolean readings from the topology node: the pair chord tolerance and each operand's share of it, the restating held floor, and the payload-class occupied-volume precheck. See evaluator §9. |
 | `internal/booleandispatch/` | Boolean route order, orthogonal pair admission, mesh pipeline, seated Revolve Union, chain regroup, rim-split rebuild, paired Cut trigger and plans, and read-only analytic Intersect over nodes. See evaluator §9, prism-boolean §14, orthogonal-boolean and boolean-chain-regroup designs. |
 | `internal/booleaneval/` | The mesh-boolean pipeline: operand meshes, contact gates, exact stitch, proof bounds, faceted payload, volume, `LostCutPoint`, `View`. See evaluator §9, brep-modify §2.1. |
-| `internal/boolshift/` | Labels mesh pieces, builds moved meshes and source tags, and meters replay movement. See gap-tolerance §5.2. |
+| `internal/boolshift/` | Labels mesh pieces, builds moved meshes with their source tags and planar record, and meters replay movement. See gap-tolerance §5.2. |
 | `internal/pointquery/` | Exact point-to-mesh distance and nearest point, body and face distance and closest-point readings, the occupied-volume transfer proof, exact mesh clearance and mesh-surface distance, exact prism and line-only A7 Cut classifiers, and their Boolean-history combination. See point-containment design. |
 | `internal/facetedtopology/` | Chains audited mesh face boundaries, proves axial chain directions, selects loops, resolves source-group faces and matches cap patches. See evaluator §9. |
 | `internal/stitchflux/` | Stitch exact revolve tag admission, face flux and mass proofs. See surface §6.4. |

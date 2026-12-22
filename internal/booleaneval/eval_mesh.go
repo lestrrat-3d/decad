@@ -2,6 +2,7 @@ package booleaneval
 
 import (
 	"context"
+	"math"
 	"slices"
 
 	"github.com/lestrrat-3d/r3"
@@ -98,11 +99,16 @@ func prepBoolMesh(ctx context.Context, m *topo.Mesh, src []int, retained bool) (
 	if err != nil {
 		return nil, err
 	}
-	bm.SetVertexBounds(beta)
 	// A mesh whose planar facets carry a bound apart from their face's trim
-	// chording (topo.Mesh.Planar) lowers each facet clear of every chord to
-	// it, and hands the gate the rest for contacts that stay clear.
-	if rec := m.Planar(); rec != nil {
+	// chording (topo.Mesh.Planar) lowers each corner off a curved trim and each
+	// facet clear of every chord to it, and hands the gate the rest for
+	// contacts that stay clear.
+	rec := m.Planar()
+	if rec != nil {
+		beta = planarVertexBounds(m, bm.Boxes, rec)
+	}
+	bm.SetVertexBounds(beta)
+	if rec != nil {
 		setPlanarBounds(bm, m, rec)
 	}
 	if retained {
@@ -238,8 +244,41 @@ func hasCurvedFace(b *topo.Body) bool {
 	return false
 }
 
-// setPlanarBounds attaches rec to bm and lowers every facet whose own box is
-// clear of its face's chords to its planar bound.
+// planarVertexBounds is topobuild.VertexBounds for a mesh with a planar record
+// (agent-docs/faceted-vertex-bounds-design.md §2.1): a corner on a curved face
+// keeps the largest face bound there. A planar facet needs its face's bound
+// only where the region between a chord and its arc can reach it, and a corner
+// it has on a curved face already carries that, so its other corners take rec's.
+func planarVertexBounds(m *topo.Mesh, boxes [][2]r3.Vec, rec *topo.PlanarRecord) []float64 {
+	curved := make([]bool, len(m.Vertices))
+	for t, tri := range m.Triangles {
+		if math.IsInf(rec.Own[t], 1) {
+			curved[tri[0]], curved[tri[1]], curved[tri[2]] = true, true, true
+		}
+	}
+	beta := make([]float64, len(m.Vertices))
+	for t, tri := range m.Triangles {
+		f := m.Source[t]
+		full := m.FaceBound[f]
+		own := min(rec.Own[t], full)
+		onArc := curved[tri[0]] || curved[tri[1]] || curved[tri[2]]
+		if !onArc && !meshbool.FacetChordClear(m.Vertices, tri, boxes[t], rec.Chords[f], rec.Reach[f]) {
+			own = full
+		}
+		for _, v := range tri {
+			if curved[v] {
+				beta[v] = max(beta[v], full)
+			} else {
+				beta[v] = max(beta[v], own)
+			}
+		}
+	}
+	return beta
+}
+
+// setPlanarBounds attaches rec to bm, reads each planar facet's slab from its
+// planar bound, and lowers every facet whose own box is clear of its face's
+// chords to that bound.
 func setPlanarBounds(bm *meshbool.BoolMesh, m *topo.Mesh, rec *topo.PlanarRecord) {
 	n := len(m.Triangles)
 	bm.PlanarOwn = rec.Own
@@ -249,6 +288,7 @@ func setPlanarBounds(bm *meshbool.BoolMesh, m *topo.Mesh, rec *topo.PlanarRecord
 		f := m.Source[t]
 		bm.PlanarChords[t] = rec.Chords[f]
 		bm.PlanarReach[t] = rec.Reach[f]
+		bm.SetPlanarSlab(t, rec.Own[t])
 		if rec.Own[t] < bm.FacetBound[t] && meshbool.ChordClear(bm.Boxes[t][0], bm.Boxes[t][1], rec.Chords[f], rec.Reach[f]) {
 			bm.FacetBound[t] = rec.Own[t]
 			bm.SlabBound[t] = min(bm.SlabBound[t], rec.Own[t])

@@ -4361,7 +4361,7 @@ these rules, and point location reads the same function (`agent-docs/point-conta
   `CodeChainAllowanceApplied` with `Change == opdiagnostic.ChangeUnknown`: it relaxes a gate and moves nothing. Any
   other record makes `n` a leaf, including a code added later. A gap shift or embedding reach moved accepted geometry
   (`internal/booleaneval/eval.go` `Diagnostics`, `internal/meshbool/held_embedding_diagnostics.go`), so `n` does not
-  denote the operation over its inputs. Shifted-Union rebuild expands a gap-shifted Union under its own rules.
+  denote the operation over its inputs.
 
 A body whose producer is `Transform`, `Copy`, a modify operation, `Hole`/`WebPath`/`Emboss`/`Boss`, `Patterned`
 or any non-Boolean kind is a leaf. An analytic (non-faceted) Boolean result is a leaf: it is already exact.
@@ -4465,62 +4465,6 @@ positive side, or a `Cut`/`Intersect` result inside a disjunction or a negative 
 - Publish one Union using the caller's original input order and the two
   private producer identities. A declined plan falls through to the
   existing refusal handling. Surface cancellation and evaluator failures.
-
-#### Shifted-Union rebuild
-
-A two-body Union that is refused after a gap-shifted Union in its history is rebuilt from the recorded sources. The
-rim the earlier Union left on a chorded wall can hold a bound so coarse that the next contact needs a shift past the
-document's reach, although the sources themselves meet cleanly.
-
-**Accepted class.** `regroupBoolean` tries this after the ordinary regroup declines, for a two-body `Union` that meets
-Trigger. `boolchain.FlattenShiftedUnion` expands each operand through:
-
-- every Union that `boolchain.Expandable` admits;
-- a faceted Union of exactly two recorded inputs, without a point-cone trim, whose one warning is a gap shift that
-  `booleaneval.TranslatedUnion` proves to be a translation of the whole second input. The proof is the Union's sealed
-  shift certificate: its identities and warning must match, and replaying the shift must give the saved meshes;
-- an analytic Union, which is exact over its inputs.
-
-Everything else is a leaf, including `Cut`, `Intersect`, `Copy` and `Transform` results. At least one shifted Union
-must expand, and `MaxLiterals` applies.
-
-A shift that grew or shrank its operand is a leaf. Its displacement bound reads the farthest held vertex, and a point
-of the true curved surface can lie farther from the centre and so move farther than the bound says. A translation
-moves every point of the operand by one vector. A shift of several pieces and a Union that was itself rebuilt here
-have no such certificate, so they are leaves too.
-
-**Plan** (`booleandispatch.RegroupShiftedUnion`):
-
-1. Union every source but the first by `Exact` steps only. The sources must join into one body, or the rebuild
-   declines.
-2. Join that body to the first source by one mesh Union. Analytic routes are skipped, because only the mesh pipeline
-   charges the earlier shifts.
-
-**Earlier shifts.** The rebuilt body starts from the sources, while the caller passed bodies that earlier retries
-shifted. The result's bounds and warning MUST cover that difference:
-
-- The retry moves only the second operand (gap-tolerance §5.2). In a chain of two-input Unions the leftmost source
-  therefore never moved. Every other source moved by at most `D`, the sum of `DisplacementBound` over the shifted
-  Unions expanded.
-- `boolshift.EarlierMove` carries `D` and the volume the move swept: `D` times the boundary area of each moved source,
-  summed over the sources. The area of their exact Union would miss a slit that opens between two touching sources.
-- The final step charges both to its second operand, as gap-tolerance §5.2 charges a shift: vertex, face, mesh and
-  coordinate bounds grow by `D`, so the rim amplification reads `D` too, and the symmetric-difference volume grows by
-  the swept volume. The contact gate still reads the uncharged operand.
-- The final step may take a shift `d` of its own. The published warning is `CodeGapShiftApplied` with
-  `DisplacementBound = d + D`, and the rebuild declines when `d + D` passes the document's reach. The warning is
-  published when `d = 0` too. It names no operand, because an earlier shift moved a source inside either of the
-  caller's operands, and its message says that the bound includes the gap shifts of earlier Unions.
-- An attempt that charges `D` counts as shifted. It reads no exact, flush or cap-side contact admission, records no
-  cap sides and captures no private shift certificate. The retained-disk, matched-prism and radial-inset Union routes
-  are skipped, because they do not read the charge.
-- Retained surfaces and edge curves describe the rebuilt Union of the sources, as they do after any shift.
-
-`ExactOnly` documents never reach this route, because they publish no shifted Union.
-
-Tests: `TestUnionRebuildsPastShiftedHistory` (`apitest/union_shifted_history_test.go`),
-`TestRegroupShiftedUnionChargesTheEarlierMove` (`boolean_regroup_test.go`) and `TestFlattenShiftedUnion`
-(`internal/boolchain/chain_test.go`).
 
 #### Plan
 
@@ -4708,8 +4652,7 @@ rescued body denotes `a − b` (Admitted identities).
   (evaluator §9). A face §11 leaves unattributed, such as one two sources share, names no source feature, so a
   selector naming a source feature's origin can match fewer faces than it would on a sequential result. Select
   such a face by geometric predicate.
-- Diagnostics: the result carries no `OperationWarnings` (Execution in booleandispatch rejects any), except the one
-  gap-shift warning a Shifted-Union rebuild publishes.
+- Diagnostics: the result carries no `OperationWarnings` (Execution in booleandispatch rejects any).
 - Recognizers in the mesh tail (`obliqueboss.Recognize`, `facetedrecord.RecognizePrismUnionFillet`,
   `crossbore.RecognizeBore`, `loftfacestrim.RecordConeToe`) read the final step's operands. Their records are claims
   about the body built from those operands, so they hold.

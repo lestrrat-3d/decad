@@ -788,6 +788,13 @@ does not lengthen distances, so `|x − y_T| ≤ β`. The distance to `P` is aff
 on `T` with slope `sin φ`, and `dist(y_T, P) ≤ |y_T − y| ≤ h`. So
 `dist(x, P) ≤ h + β·sin φ`. ∎
 
+**A planar face of an operand mesh.** A facet the planar record (tessellation §2) covers has its true piece in the
+face's true plane `T`, and its corners lie within the record's own bound `e` of `T`, so `h ≤ e`. The distance to `T`
+is affine on the facet and spans at most `2e` over a width no smaller than the facet's shortest altitude `w`, so
+`sin φ ≤ 2e/w`. `meshbool.BoolMesh.SetPlanarSlab` therefore bounds the slab by `e + β·2e/w`, with `w` computed exactly
+from the held corners. The face needs no retained tag. A flat wall beside an arc, or a cap facet with a corner on one,
+then adds only `e` and that tilt to the rims it makes.
+
 **Displaced plane.** A retained `Plane` that states `AxialDelta` δ (a source
 whose level does not convert exactly) may lie δ off its tag along the normal.
 Then `|x_T − y| ≤ β + δ` for the foot `x_T` of the true point on `T`, and the
