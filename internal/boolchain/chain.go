@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
@@ -64,7 +65,18 @@ func Flatten(op meshbool.OperationKind, a, b *topo.Body, src Source) (Chain, boo
 	return Chain{Disjunction: w.disjunction, Literals: w.out}, true
 }
 
+// FlattenShiftedUnion expands Union(a, b) to its recorded sources, past the analytic Unions and the two-body Unions
+// the gap retry shifted. The retry moves only the second operand, so the first source never moved and every other one
+// moved by at most the returned distance. ok is false when no shifted Union expands. a, b and src must not be nil.
+func FlattenShiftedUnion(a, b *topo.Body, src Source) (Chain, float64, bool) {
+	w := walker{src: src, disjunction: true, pastShift: true}
+	ok := w.walk(Literal{Body: a}) && w.walk(Literal{Body: b}) && w.distance > 0 && !proofbound.IsNonFinite(w.distance)
+	return Chain{Disjunction: true, Literals: w.out}, w.distance, ok
+}
+
 type walker struct {
+	pastShift   bool
+	distance    float64 // the summed displacements of the shifted Unions expanded
 	src         Source
 	disjunction bool
 	expanded    bool
@@ -91,6 +103,9 @@ func (w *walker) walk(l Literal) bool {
 // replacement returns the expansion of l, or nil when l stays a leaf.
 func (w *walker) replacement(l Literal) []Literal {
 	kind, in, ok := Expandable(w.src, l.Body)
+	if !ok && w.pastShift {
+		kind, in, ok = w.shiftedUnion(l.Body)
+	}
 	if !ok {
 		return nil
 	}
@@ -111,6 +126,25 @@ func (w *walker) replacement(l Literal) []Literal {
 		return literals(in, true)
 	}
 	return nil
+}
+
+// shiftedUnion reads a Union Expandable refuses: an analytic one, or a two-body one that only gap shifts moved.
+func (w *walker) shiftedUnion(n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool) {
+	kind, in, ok := w.src.BooleanProducer(n)
+	p, faceted := n.Payload.(facetedrecord.Payload)
+	if !ok || kind != meshbool.OpUnion || faceted && (p.PointCone != nil || len(in) != 2) {
+		return 0, nil, false
+	}
+	distance := w.distance
+	for _, r := range n.OperationWarnings {
+		if r.Code == opdiagnostic.CodeGapShiftApplied && faceted {
+			distance = proofbound.AbsSumUpper(distance, r.DisplacementBound)
+		} else if !movesNoGeometry(r) {
+			return 0, nil, false
+		}
+	}
+	w.distance = distance
+	return kind, in, true
 }
 
 func literals(bodies []*topo.Body, negated bool) []Literal {

@@ -453,16 +453,26 @@ func regroupBoolean(ctx context.Context, d *Document, op meshbool.OperationKind,
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
 		source = foldHistoryProducers{journal}
 	}
-	chain, ok := boolchain.Flatten(op, bodyNode(a), bodyNode(b), source)
-	if !ok {
-		return nil, 0, false, nil
-	}
 	ectx, err := d.evalContext(ctx)
 	if err != nil {
 		return nil, 0, false, err
 	}
-	n, span, ok, err := booleandispatch.Regroup(ectx, chain, envOf(documentNode(d), d.producerAt(ctx)),
-		booleanHooks(cfg), regroupSurfaces)
+	env := envOf(documentNode(d), d.producerAt(ctx))
+	if chain, ok := boolchain.Flatten(op, bodyNode(a), bodyNode(b), source); ok {
+		n, span, ok, err := booleandispatch.Regroup(ectx, chain, env, booleanHooks(cfg), regroupSurfaces)
+		if err != nil {
+			return nil, 0, false, err
+		}
+		if ok {
+			return bodyHandle(n), span, true, nil
+		}
+	}
+	chain, distance, ok := boolchain.FlattenShiftedUnion(bodyNode(a), bodyNode(b), source)
+	if op != meshbool.OpUnion || !ok {
+		return nil, 0, false, nil
+	}
+	n, span, ok, err := booleandispatch.RegroupShiftedUnion(ectx, chain, distance, env, booleanHooks(cfg),
+		regroupSurfaces)
 	if err != nil || !ok {
 		return nil, 0, false, err
 	}
