@@ -132,10 +132,31 @@ func PatchEdgeSense(triangles [][3]int, tris []int, a, b int) int {
 func PlanarFacetRecord(vertices []r3.Vec, triangles [][3]int, source []*topo.Face,
 	planar func(*topo.Face) bool, trim, axial map[*topo.Face]float64, store []float64, section float64) *topo.PlanarRecord {
 	rec := &topo.PlanarRecord{Own: make([]float64, len(triangles)), Chords: map[*topo.Face][][2]r3.Vec{}, Reach: map[*topo.Face]float64{}}
-	owner := make(map[[2]int]int, 3*len(triangles))
+	// Edge k of facet t is slot 3t+k in the list of its start vertex a: head[a]
+	// is one past the newest slot, next[slot] is the one before it, and zero ends
+	// a list. A planar facet's edge is listed only where it repeats a listed one,
+	// so the first match for an edge is the last facet that has it.
+	head := make([]int, max(len(vertices), len(store)))
+	next := make([]int, 3*len(triangles))
+	last := func(a, b int) int {
+		if a < 0 || a >= len(head) {
+			return -1
+		}
+		for s := head[a]; s != 0; s = next[s-1] {
+			// s-1 is 3t+k, so the edge ends at corner s%3 of facet t.
+			if triangles[(s-1)/3][s%3] == b {
+				return (s - 1) / 3
+			}
+		}
+		return -1
+	}
 	for t, tri := range triangles {
-		for k := range 3 {
-			owner[[2]int{tri[k], tri[(k+1)%3]}] = t
+		flat := planar(source[t])
+		for k, a := range tri {
+			if a < 0 || a >= len(head) || flat && last(a, tri[(k+1)%3]) < 0 {
+				continue
+			}
+			next[3*t+k], head[a] = head[a], 3*t+k+1
 		}
 	}
 	for t, tri := range triangles {
@@ -148,7 +169,7 @@ func PlanarFacetRecord(vertices []r3.Vec, triangles [][3]int, source []*topo.Fac
 		rec.Reach[f] = proofbound.AbsSumUpper(proofbound.ProductUpper(trim[f], 1+1e-6), 1e-9)
 		for k := range 3 {
 			a, b := tri[k], tri[(k+1)%3]
-			if o, ok := owner[[2]int{b, a}]; ok && !planar(source[o]) {
+			if o := last(b, a); o >= 0 && !planar(source[o]) {
 				rec.Chords[f] = append(rec.Chords[f], [2]r3.Vec{vertices[a], vertices[b]})
 			}
 		}
