@@ -858,7 +858,21 @@ func (op *flushOperand) srcOf(f *topo.Face) (int, bool) {
 
 // sideOf is the exact sign of N·(v − O): negative inside side's half-space, zero on its plane.
 func sideOf(side CapSide, v r3.Vec) int {
-	return ratDot(side.N, ratSub(ratVec(v), side.O)).Sign()
+	// Only the sign is wanted, so the sum is held as num/den with den positive and never reduced.
+	var num, den, term, part big.Int
+	den.SetInt64(1)
+	for k, p := range ratVec(v) {
+		n, o := side.N[k], side.O[k]
+		term.Mul(p.Num(), o.Denom())
+		term.Sub(&term, part.Mul(o.Num(), p.Denom()))
+		term.Mul(&term, n.Num())
+		part.Mul(n.Denom(), p.Denom())
+		part.Mul(&part, o.Denom())
+		num.Mul(&num, &part)
+		num.Add(&num, term.Mul(&term, &den))
+		den.Mul(&den, &part)
+	}
+	return num.Sign()
 }
 
 func ratDot(a, b [3]*big.Rat) *big.Rat {
