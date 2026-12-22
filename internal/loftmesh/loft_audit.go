@@ -984,9 +984,9 @@ func auditLoftPairDataExactSigned(data *LoftAuditData, tris [][3]int, i, j int, 
 	// The audit reads only the contact's kind and end points, so it asks for
 	// the span alone: the same classification without the boundary, edge and
 	// angle records of a full TriContact, which nothing below reads.
-	span, err := meshbool.TriTriContactSpanCore(ta, tb, xta, xtb, na, nb,
+	span, err := meshbool.TriTriContactSpanAxisCore(ta, tb, xta, xtb, na, nb,
 		projA, projB, &signsA, &signsB, !data.exactLifts && !shortcuts.ExactInput,
-		data.floatNorms[i], data.floatNorms[j], true)
+		data.floatNorms[i], data.floatNorms[j])
 	if err != nil {
 		return LoftPairClassified, err
 	}
