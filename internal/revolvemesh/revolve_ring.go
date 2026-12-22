@@ -44,9 +44,12 @@ func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis
 			axial := proofbound.IvVec3Add(idealBasis.A3, proofbound.IvVec3Mul(idealBasis.W, s.ZIv))
 			localAxial := basis.A3.Add(basis.W.Scale(s.Z))
 			var axisGap [3]float64
+			var zeroAxial [3]bool
 			for i, stationary := range fixed {
 				if stationary {
 					axisGap[i] = proofbound.IntervalFloatError(axial[i], VecComponent(localAxial, i))
+				} else {
+					zeroAxial[i] = axial[i].Lo.Sign() == 0 && axial[i].Hi.Sign() == 0
 				}
 			}
 			// agent-docs/tessellation-design.md §9's ring-collapse detection, run
@@ -75,7 +78,8 @@ func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis
 				gaps := axisGap
 				for i, stationary := range fixed {
 					if !stationary {
-						ideal := proofbound.IntervalAdd(axial[i], proofbound.IntervalMul(radial[i], s.RhoIv))
+						product := proofbound.IntervalMul(radial[i], s.RhoIv)
+						ideal := ringAxialSum(axial[i], product, zeroAxial[i])
 						gaps[i] = proofbound.IntervalFloatError(ideal, VecComponent(local, i))
 					}
 				}
@@ -106,6 +110,15 @@ func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis
 		}
 	}
 	return vertices, deltaC, deltaR, nil
+}
+
+// ringAxialSum can return the owned product directly because its only
+// caller reads the endpoints for IntervalFloatError.
+func ringAxialSum(axial, product proofbound.RatInterval, zeroAxial bool) proofbound.RatInterval {
+	if zeroAxial {
+		return product
+	}
+	return proofbound.IntervalAdd(axial, product)
 }
 
 func oneRat() *big.Rat      { return big.NewRat(1, 1) }
