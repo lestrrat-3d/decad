@@ -86,7 +86,7 @@ func PointPlaneCapCentroid(ctx context.Context, base Payload,
 		twiceArea.Add(twiceArea, cross)
 		for _, k := range [2]int{u, v} {
 			three := pointPlaneAdd(pointPlaneAdd(anchor[k], a[k]), b[k])
-			moments[k].Add(moments[k], pointPlaneMul(three, cross))
+			proofarith.AddRat(moments[k], moments[k], pointPlaneMul(three, cross))
 		}
 	}
 	if twiceArea.Sign() == 0 || proofbound.IsNonFinite(perimeter) {
@@ -96,7 +96,7 @@ func PointPlaneCapCentroid(ctx context.Context, base Payload,
 	var center [3]*big.Rat
 	for _, k := range [2]int{u, v} {
 		// Lowest-terms operands: moments and den are results of the
-		// pointPlane helpers and raw Add (see pointPlaneAdd).
+		// pointPlane helpers, AddRat and the raw area Add (see pointPlaneAdd).
 		center[k] = proofarith.QuoRat(new(big.Rat), moments[k], den)
 	}
 	center[1-u] = PointPlaneCapDroppedCoordinate(center, anchor, plane, u)
