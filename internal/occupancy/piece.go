@@ -188,8 +188,8 @@ type side struct {
 // greatest common divisor is taken.
 func (s side) beyond(x *[3]unreduced) bool {
 	var sum fracSum
-	sum.zero()
-	sum.addScaled(s.ux, &x[0].n, &x[0].d)
+	sum.n.Mul(s.ux.Num(), &x[0].n)
+	sum.d.Mul(s.ux.Denom(), &x[0].d)
 	sum.addScaled(s.uy, &x[1].n, &x[1].d)
 	return sum.cmpRat(s.c) > 0
 }
