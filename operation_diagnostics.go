@@ -463,6 +463,10 @@ func (b *Body) OperationDiagnostics() []OperationDiagnostic {
 			name, ordinal := booleanOperandLocation(kind, record.Operand)
 			subject = OperationSubject{Name: name, Ordinal: ordinal}
 		}
+		message := "The accepted Boolean retry shifted an operand within the configured gap tolerance."
+		if record.EarlierShift {
+			message = "The result was rebuilt from its source bodies. Its displacement bound includes the gap shifts of earlier Unions."
+		}
 		out = append(out, OperationDiagnostic{
 			Code:      OpDiagGapShiftApplied,
 			Severity:  OperationDiagnosticWarning,
@@ -474,7 +478,7 @@ func (b *Body) OperationDiagnostics() []OperationDiagnostic {
 				DisplacementBound: units.Millimeters(record.DisplacementBound),
 				AllowedReach:      units.Millimeters(record.AllowedReach),
 			},
-			Message: "The accepted Boolean retry shifted an operand within the configured gap tolerance.",
+			Message: message,
 		})
 	}
 	return cloneOperationDiagnostics(out)

@@ -316,7 +316,8 @@ coordinate generally rounds.
 The chain-depth gate (`RefuseCoarseHeldContact`) admits a mesh bound coarser than the chord tolerance by the shift
 the retry applied (the charged copy's mesh bound less the unmoved operand's), because the result's bounds already
 carry it. The composition of the result's bounds reads a copy that is wider by the shift
-(`boolshift.ShiftOperandMesh`):
+(`boolshift.ShiftOperandMesh`). A Union rebuilt from the sources of earlier shifted Unions adds their displacement to
+the same copy and to the warning (`agent-docs/prism-boolean-design.md` Part R, "Shifted-Union rebuild"):
 
 - The vertex and face bounds of a moved piece grow by its displacement, and the mesh bound by the largest.
 - The symmetric-difference volume grows by what each move sweeps over its piece's boundary.
