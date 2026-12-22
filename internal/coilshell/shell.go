@@ -16,7 +16,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/sweeparc"
-	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/triangulation"
 	"github.com/lestrrat-3d/r3"
 )
@@ -457,7 +456,7 @@ func Build(ctx context.Context, rec Record) (Shell, error) {
 
 	// One orientation decision for the whole shell: the exact signed
 	// tetrahedron sum over the held floats.
-	switch tessellation.OrientationSign(sh.Verts, sh.Tris, sh.Verts[0]) {
+	switch coilOrientation(sh.Verts, sh.Tris, stride, rec.LoopIdx, capTris) {
 	case 0:
 		return Shell{}, fmt.Errorf(`%w: the coil's held shell encloses no signed volume`, decaderr.ErrUnsupported)
 	case -1:
