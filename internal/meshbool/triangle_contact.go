@@ -203,6 +203,16 @@ func TriTriContactSpanCore(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof
 	return span.TriContactSpan, err
 }
 
+// TriTriContactSpanAxisCore tries the coordinate filter for the loft audit's
+// prepared exact signs and normals. Uncertain axis spans use the usual filter
+// and exact classifier in their original order.
+func TriTriContactSpanAxisCore(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.Xpt, pa, pb *[3]Xp2, sa, sb *[3]int,
+	useFilter bool, fna, fnb r3.Vec,
+) (TriContactSpan, error) {
+	span, _, err := triTriSpanWithFilter(ta, tb, xta, xtb, na, nb, pa, pb, sa, sb, useFilter, fna, fnb, true, true)
+	return span.TriContactSpan, err
+}
+
 // contactSpanBoundary records OnTriBoundary and SegAlongEdge's answers from
 // the exact intersection intervals. For two distinct nonparallel facet planes,
 // their common line meets each nondegenerate triangle in a closed interval.
@@ -234,6 +244,12 @@ type classifiedContactSpan struct {
 // produced a point or a segment.
 func triTriSpan(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.Xpt, pa, pb *[3]Xp2, sa, sb *[3]int,
 	useFilter bool, fna, fnb r3.Vec, normalsPrepared bool,
+) (classifiedContactSpan, bool, error) {
+	return triTriSpanWithFilter(ta, tb, xta, xtb, na, nb, pa, pb, sa, sb, useFilter, fna, fnb, normalsPrepared, false)
+}
+
+func triTriSpanWithFilter(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.Xpt, pa, pb *[3]Xp2, sa, sb *[3]int,
+	useFilter bool, fna, fnb r3.Vec, normalsPrepared, useAxisFilter bool,
 ) (classifiedContactSpan, bool, error) {
 	var span classifiedContactSpan
 	var signsB, signsA [3]int
@@ -291,6 +307,9 @@ func triTriSpan(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.Xpt, pa, p
 	if useFilter {
 		if !normalsPrepared {
 			fna, fnb = na.Vec(), nb.Vec()
+		}
+		if useAxisFilter && axisSpanMissesFilter(ta, tb, fna, fnb, signsA, signsB) {
+			return span, false, nil
 		}
 		if TriTriMissesFilter(ta, tb, fna, fnb, signsA, signsB) {
 			return span, false, nil

@@ -343,3 +343,73 @@ func TriTriMissesFilter(ta, tb [3]r3.Vec, na, nb r3.Vec, sa, sb [3]int) bool {
 	}
 	return spanA.Disjoint(spanB)
 }
+
+// A strictly nonzero component of the common line permits ordering the two
+// closed intersection spans by that coordinate. No comparison near a zero
+// axis or within overlapping outward intervals can prove separation.
+func axisSpanMissesFilter(ta, tb [3]r3.Vec, na, nb r3.Vec, sa, sb [3]int) bool {
+	a := [3]FivVec{FivVecOf(ta[0]), FivVecOf(ta[1]), FivVecOf(ta[2])}
+	b := [3]FivVec{FivVecOf(tb[0]), FivVecOf(tb[1]), FivVecOf(tb[2])}
+	normalA := FivVec{FivRounded(na.X), FivRounded(na.Y), FivRounded(na.Z)}
+	normalB := FivVec{FivRounded(nb.X), FivRounded(nb.Y), FivRounded(nb.Z)}
+	dir := FivCross(normalA, normalB)
+	axis, margin := -1, 0.0
+	for i, iv := range [...]FloatInterval{dir.X, dir.Y, dir.Z} {
+		if iv.Abstains() {
+			continue
+		}
+		clearance := max(iv.Lo, -iv.Hi)
+		if clearance > margin {
+			axis, margin = i, clearance
+		}
+	}
+	if axis < 0 {
+		return false
+	}
+	spanA, ok := axisSpanOnLine(a, b[0], sa, axis, normalB)
+	if !ok {
+		return false
+	}
+	spanB, ok := axisSpanOnLine(b, a[0], sb, axis, normalA)
+	return ok && spanA.Disjoint(spanB)
+}
+
+func axisSpanOnLine(t [3]FivVec, origin FivVec, signs [3]int, axis int, normal FivVec) (FloatInterval, bool) {
+	var coords [3]FloatInterval
+	for i, p := range t {
+		coords[i] = [...]FloatInterval{p.X, p.Y, p.Z}[axis]
+	}
+	lo, hi := math.Inf(1), math.Inf(-1)
+	var values [3]FloatInterval
+	var ready [3]bool
+	for i := range t {
+		j := (i + 1) % 3
+		if signs[i] == 0 {
+			if coords[i].Abstains() {
+				return FloatInterval{}, false
+			}
+			lo, hi = min(lo, coords[i].Lo), max(hi, coords[i].Hi)
+		}
+		if signs[i]*signs[j] >= 0 {
+			continue
+		}
+		if !ready[i] {
+			values[i] = FivDot(normal, FivSub(t[i], origin))
+			ready[i] = true
+		}
+		if !ready[j] {
+			values[j] = FivDot(normal, FivSub(t[j], origin))
+			ready[j] = true
+		}
+		fraction := values[i].Div(values[i].Sub(values[j]))
+		if fraction.Abstains() {
+			return FloatInterval{}, false
+		}
+		point := coords[i].Add(fraction.Mul(coords[j].Sub(coords[i])))
+		if point.Abstains() {
+			return FloatInterval{}, false
+		}
+		lo, hi = min(lo, point.Lo), max(hi, point.Hi)
+	}
+	return FloatInterval{Lo: lo, Hi: hi}, lo <= hi
+}
