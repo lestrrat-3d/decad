@@ -142,10 +142,10 @@ func carriedSide(p facetedrecord.Payload, faces []*topo.Face, r facetedrecord.Ca
 // copy them, ma and mb the operands' tessellations, bmA and bmB their prepared meshes and st the stitched result. A
 // side of one operand carries when a side of the other operand faces the same way from a plane strictly inside the
 // first side's half-space, so the other operand's true solid lies in that half-space and misses its plane. The result
-// then lies in the half-space and meets the plane only where the first operand does, in the side's face.
-func unionCapSides(a, b *topo.Body, facesA, facesB []*topo.Face, ma, mb *topo.Mesh, bmA, bmB *meshbool.BoolMesh,
+// then lies in the half-space and meets the plane only where the first operand does, in the side's face. sa and sb
+// are the sides capSides read from a and b.
+func unionCapSides(sa, sb []meshbool.CapSide, facesA, facesB []*topo.Face, ma, mb *topo.Mesh, bmA, bmB *meshbool.BoolMesh,
 	st *meshbool.StitchedMesh) []facetedrecord.CapSideRecord {
-	sa, sb := capSides(a), capSides(b)
 	if len(sa) == 0 || len(sb) == 0 {
 		return nil
 	}
