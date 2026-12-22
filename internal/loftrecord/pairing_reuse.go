@@ -4,9 +4,11 @@ import (
 	"math"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
 // PairingReuse carries the record-only work of one FromProfilesReusing build
@@ -105,4 +107,55 @@ func (p recordPairing) clone() recordPairing {
 		}
 	}
 	return out
+}
+
+// placementPairing is the station pairing a filleted loft keeps for
+// Payload.Placed, with what it charged each work counter. loftmesh.PairRecords
+// charges no reconstruction work: validation does, and it runs on every build.
+// It is never written after it is made.
+type placementPairing struct {
+	records PairingReuse // its two area slots hold RecordArea
+	spent   [2]uint64
+}
+
+func keepPlacementPairing(pl Payload, paired recordPairing,
+	before0, before1 uint64, work0, work1 *freeform.FreeformWork) *placementPairing {
+	kept := &placementPairing{spent: [2]uint64{work0.Spent - before0, work1.Spent - before1}}
+	kept.records.hold(&heldPairing{paired: paired.clone()}, pl.Profile0, pl.Profile1,
+		pl.RecordArea[0], pl.RecordArea[1], pl.Alignment)
+	return kept
+}
+
+// lookup returns the held pairing where pl's records, alignment and area are
+// identical to the held ones and the held charges fit what both counters have
+// left. Otherwise it returns nil and the caller pairs in full, which refuses
+// where and how an unkept build does.
+func (kept *placementPairing) lookup(pl Payload, work0, work1 *freeform.FreeformWork) *heldPairing {
+	if kept == nil {
+		return nil
+	}
+	for i, work := range [2]*freeform.FreeformWork{work0, work1} {
+		if limit := work.WorkLimit(); work.Spent > limit || kept.spent[i] > limit-work.Spent {
+			return nil
+		}
+	}
+	return kept.records.lookup(pl.Profile0, pl.Profile1, pl.RecordArea[0], pl.RecordArea[1], pl.Alignment)
+}
+
+// counterSensitivePairing reports a pair of identical free-form segments.
+// PairRecords takes its one-side shortcut for such a pair only while the two
+// counters are equal, so its charges depend on what was spent before.
+func counterSensitivePairing(p0, p1 momentinput.Profile, offsets []int, walks0, walks1 [][]survey2d.SegmentWalk) bool {
+	loops0 := append([]sectionrecord.LoopRecord{p0.Outer}, p0.Holes...)
+	loops1 := append([]sectionrecord.LoopRecord{p1.Outer}, p1.Holes...)
+	for i, loop := range loops0 {
+		for j, seg0 := range loop.Segments {
+			k := (j + offsets[i]) % len(loop.Segments)
+			if walks0[i][j].Kind == survey2d.WalkFreeform && walks1[i][k].Kind == survey2d.WalkFreeform &&
+				sectionrecord.IdenticalRecord(seg0, loops1[i].Segments[k]) {
+				return true
+			}
+		}
+	}
+	return false
 }

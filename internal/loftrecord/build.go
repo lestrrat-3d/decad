@@ -60,7 +60,7 @@ func Build(ctx context.Context, env topo.Env, pl Payload, budget *proofbound.Wor
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	paired, err := pairPayload(pl, work0, work1)
+	paired, err := pairPayload(&pl, work0, work1, false)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,10 @@ type recordPairing struct {
 // Of everything it reads, only the S5 gate reads the planes; the rest reads the
 // two profile records, the alignment, RecordArea and the two work counters.
 // Nothing after it in Build reads work0 or work1.
-func pairPayload(pl Payload, work0, work1 *freeform.FreeformWork) (recordPairing, error) {
+//
+// It leaves a filleted loft's station pairing on pl. With placement it takes
+// the one pl already holds where that one serves these inputs and counters.
+func pairPayload(pl *Payload, work0, work1 *freeform.FreeformWork, placement bool) (recordPairing, error) {
 	pl.RaiseReconstructionLimit(work0, work1)
 
 	offsets, walks0, walks1, target, err := loftmesh.ValidateLoftRecords(pl.Profile0, pl.Profile1, pl.Plane0, pl.Plane1, pl.Alignment, pl.RecordArea, work0, work1)
@@ -86,12 +89,31 @@ func pairPayload(pl Payload, work0, work1 *freeform.FreeformWork) (recordPairing
 		return recordPairing{}, err
 	}
 
+	track := work0 != nil && work1 != nil && work0 != work1 &&
+		pl.AuthenticatedReconstruction && len(pl.BlendSegs) != 0
+	if track && placement {
+		if held := pl.placementPairing.lookup(*pl, work0, work1); held != nil {
+			work0.Spent += pl.placementPairing.spent[0]
+			work1.Spent += pl.placementPairing.spent[1]
+			return held.paired.clone(), nil
+		}
+	}
+
+	var before0, before1 uint64
+	if track {
+		before0, before1 = work0.Spent, work1.Spent
+	}
 	pairs, sectionDelta, sectionMatchedDelta, stationRound, err := loftmesh.PairRecords(pl.Profile0, pl.Profile1, offsets, walks0, walks1, target, work0, work1)
 	if err != nil {
 		return recordPairing{}, err
 	}
-	return recordPairing{pairs: pairs, sectionDelta: sectionDelta,
-		sectionMatchedDelta: sectionMatchedDelta, stationRound: stationRound}, nil
+	paired := recordPairing{pairs: pairs, sectionDelta: sectionDelta,
+		sectionMatchedDelta: sectionMatchedDelta, stationRound: stationRound}
+	pl.placementPairing = nil
+	if track && !counterSensitivePairing(pl.Profile0, pl.Profile1, offsets, walks0, walks1) {
+		pl.placementPairing = keepPlacementPairing(*pl, paired, before0, before1, work0, work1)
+	}
+	return paired, nil
 }
 
 // buildPaired is the rest of Build after pairPayload. It may write to
