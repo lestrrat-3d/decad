@@ -472,6 +472,8 @@ func RequireVertexLinks(ctx context.Context, vertexCount int, triangles [][3]int
 	for i := range heads {
 		heads[i] = -1
 	}
+	const indexedVertexLimit = 1 << 16
+	useIndexed := vertexCount <= indexedVertexLimit
 	next := make([][3]int, len(triangles))
 	for i, tri := range triangles {
 		if err := budget.Step(); err != nil {
@@ -479,6 +481,7 @@ func RequireVertexLinks(ctx context.Context, vertexCount int, triangles [][3]int
 		}
 		for k, center := range tri {
 			if center < 0 || center >= vertexCount {
+				useIndexed = false
 				continue
 			}
 			next[i][k], heads[center] = heads[center], 3*i+k
@@ -487,6 +490,52 @@ func RequireVertexLinks(ctx context.Context, vertexCount int, triangles [][3]int
 	type neighbours struct {
 		vertices [2]int
 		count    int
+	}
+	type indexedNeighbour struct {
+		neighbours
+		seen bool
+	}
+	var indexed []indexedNeighbour
+	var touched []int
+	if useIndexed {
+		indexed = make([]indexedNeighbour, vertexCount)
+	}
+	addIndexed := func(from, to int) {
+		n := &indexed[from]
+		if n.count == 0 {
+			touched = append(touched, from)
+		}
+		if n.count < len(n.vertices) {
+			n.vertices[n.count] = to
+		}
+		n.count++
+	}
+	indexedCycle := func() bool {
+		start := vertexCount
+		for _, vertex := range touched {
+			if indexed[vertex].count != 2 {
+				return false
+			}
+			start = min(start, vertex)
+		}
+		prev, cur, visited := -1, start, 1
+		indexed[start].seen = true
+		for {
+			nbrs := indexed[cur].vertices
+			next := nbrs[0]
+			if next == prev {
+				next = nbrs[1]
+			}
+			if next == start {
+				return visited == len(touched)
+			}
+			if indexed[next].seen {
+				return false
+			}
+			indexed[next].seen = true
+			visited++
+			prev, cur = cur, next
+		}
 	}
 	const maxRetainedLinkVertices = 256
 	link := make(map[int]neighbours)
@@ -526,9 +575,32 @@ func RequireVertexLinks(ctx context.Context, vertexCount int, triangles [][3]int
 			i, k := corner/3, corner%3
 			tri := triangles[i]
 			a, b := tri[(k+1)%3], tri[(k+2)%3]
-			add(a, b)
-			add(b, a)
+			if useIndexed {
+				addIndexed(a, b)
+				addIndexed(b, a)
+			} else {
+				add(a, b)
+				add(b, a)
+			}
 			corner = next[i][k]
+		}
+		if useIndexed {
+			if indexedCycle() {
+				for _, vertex := range touched {
+					indexed[vertex] = indexedNeighbour{}
+				}
+				touched = touched[:0]
+				continue
+			}
+			// Reconstruct the old diagnostic without repeating its polling.
+			for corner := heads[center]; corner >= 0; {
+				i, k := corner/3, corner%3
+				tri := triangles[i]
+				a, b := tri[(k+1)%3], tri[(k+2)%3]
+				add(a, b)
+				add(b, a)
+				corner = next[i][k]
+			}
 		}
 		start := -1
 		for v, nbrs := range link {
