@@ -434,9 +434,10 @@ ordinary Boolean routes; two remaining cut tools may first be united. The result
 history records one call. A face made by the analytic steps names a source body's role only where it lies inside
 exactly one source face, so select other faces by geometry.
 
-A refused two-body `Union` is also rebuilt from the source bodies when an earlier `Union` of its chain took a gap
-shift. Its volume, bounds and `OpDiagGapShiftApplied` warning cover the earlier shifts as well as its own. The rebuild
-declines when those displacements together pass the gap tolerance.
+A refused two-body `Union` is also rebuilt from the source bodies when a gap shift moved the whole second body of an
+earlier `Union` in its chain. Its volume, bounds and `OpDiagGapShiftApplied` warning cover the earlier shifts as well as
+its own, and that warning has an empty `Subject`. The rebuild declines when those displacements together pass the gap
+tolerance, and when an earlier shift grew or shrank a body.
 
 A two-body `Union` that is still refused because a facet it touches holds an earlier rim's bound is rebuilt: every
 `Union` in its operands' history is repeated, in the recorded order and grouping, with rim splitting on

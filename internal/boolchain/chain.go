@@ -66,17 +66,19 @@ func Flatten(op meshbool.OperationKind, a, b *topo.Body, src Source) (Chain, boo
 }
 
 // FlattenShiftedUnion expands Union(a, b) to its recorded sources, past the analytic Unions and the two-body Unions
-// the gap retry shifted. The retry moves only the second operand, so the first source never moved and every other one
-// moved by at most the returned distance. ok is false when no shifted Union expands. a, b and src must not be nil.
-func FlattenShiftedUnion(a, b *topo.Body, src Source) (Chain, float64, bool) {
-	w := walker{src: src, disjunction: true, pastShift: true}
+// the gap retry shifted, where translated proves that the shift translated the second input as a whole. A growth moves
+// a true curved surface farther than the held vertices its bound reads, so it stays a leaf. The first source never
+// moved and every other one moved by at most the returned distance. ok is false when no shifted Union expands. No
+// argument may be nil.
+func FlattenShiftedUnion(a, b *topo.Body, src Source, translated func(result, a, b *topo.Body) bool) (Chain, float64, bool) {
+	w := walker{src: src, disjunction: true, translated: translated}
 	ok := w.walk(Literal{Body: a}) && w.walk(Literal{Body: b}) && w.distance > 0 && !proofbound.IsNonFinite(w.distance)
 	return Chain{Disjunction: true, Literals: w.out}, w.distance, ok
 }
 
 type walker struct {
-	pastShift   bool
-	distance    float64 // the summed displacements of the shifted Unions expanded
+	translated  func(result, a, b *topo.Body) bool // set to expand past shifted Unions
+	distance    float64                            // the summed displacements of the shifted Unions expanded
 	src         Source
 	disjunction bool
 	expanded    bool
@@ -103,7 +105,7 @@ func (w *walker) walk(l Literal) bool {
 // replacement returns the expansion of l, or nil when l stays a leaf.
 func (w *walker) replacement(l Literal) []Literal {
 	kind, in, ok := Expandable(w.src, l.Body)
-	if !ok && w.pastShift {
+	if !ok && w.translated != nil {
 		kind, in, ok = w.shiftedUnion(l.Body)
 	}
 	if !ok {
@@ -128,7 +130,7 @@ func (w *walker) replacement(l Literal) []Literal {
 	return nil
 }
 
-// shiftedUnion reads a Union Expandable refuses: an analytic one, or a two-body one that only gap shifts moved.
+// shiftedUnion reads a Union Expandable refuses: an analytic one, or a two-body one that only a translation moved.
 func (w *walker) shiftedUnion(n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool) {
 	kind, in, ok := w.src.BooleanProducer(n)
 	p, faceted := n.Payload.(facetedrecord.Payload)
@@ -142,6 +144,9 @@ func (w *walker) shiftedUnion(n *topo.Body) (meshbool.OperationKind, []*topo.Bod
 		} else if !movesNoGeometry(r) {
 			return 0, nil, false
 		}
+	}
+	if distance > w.distance && !w.translated(n, in[0], in[1]) {
+		return 0, nil, false
 	}
 	w.distance = distance
 	return kind, in, true

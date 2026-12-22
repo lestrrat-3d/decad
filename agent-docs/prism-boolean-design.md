@@ -4476,12 +4476,18 @@ document's reach, although the sources themselves meet cleanly.
 Trigger. `boolchain.FlattenShiftedUnion` expands each operand through:
 
 - every Union that `boolchain.Expandable` admits;
-- a faceted Union of exactly two recorded inputs, without a point-cone trim, whose only geometry-moving warnings are
-  `CodeGapShiftApplied`;
+- a faceted Union of exactly two recorded inputs, without a point-cone trim, whose one warning is a gap shift that
+  `booleaneval.TranslatedUnion` proves to be a translation of the whole second input. The proof is the Union's sealed
+  shift certificate: its identities and warning must match, and replaying the shift must give the saved meshes;
 - an analytic Union, which is exact over its inputs.
 
 Everything else is a leaf, including `Cut`, `Intersect`, `Copy` and `Transform` results. At least one shifted Union
 must expand, and `MaxLiterals` applies.
+
+A shift that grew or shrank its operand is a leaf. Its displacement bound reads the farthest held vertex, and a point
+of the true curved surface can lie farther from the centre and so move farther than the bound says. A translation
+moves every point of the operand by one vector. A shift of several pieces and a Union that was itself rebuilt here
+have no such certificate, so they are leaves too.
 
 **Plan** (`booleandispatch.RegroupShiftedUnion`):
 
@@ -4503,7 +4509,8 @@ shifted. The result's bounds and warning MUST cover that difference:
   the swept volume. The contact gate still reads the uncharged operand.
 - The final step may take a shift `d` of its own. The published warning is `CodeGapShiftApplied` with
   `DisplacementBound = d + D`, and the rebuild declines when `d + D` passes the document's reach. The warning is
-  published when `d = 0` too.
+  published when `d = 0` too. It names no operand, because an earlier shift moved a source inside either of the
+  caller's operands, and its message says that the bound includes the gap shifts of earlier Unions.
 - An attempt that charges `D` counts as shifted. It reads no exact, flush or cap-side contact admission, records no
   cap sides and captures no private shift certificate. The retained-disk, matched-prism and radial-inset Union routes
   are skipped, because they do not read the charge.

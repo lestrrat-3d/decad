@@ -467,9 +467,13 @@ func regroupBoolean(ctx context.Context, d *Document, op meshbool.OperationKind,
 			return bodyHandle(n), span, true, nil
 		}
 	}
-	chain, distance, ok := boolchain.FlattenShiftedUnion(bodyNode(a), bodyNode(b), source)
-	if op != meshbool.OpUnion || !ok {
+	if op != meshbool.OpUnion {
 		return nil, 0, false, nil
+	}
+	chain, distance, ok := boolchain.FlattenShiftedUnion(bodyNode(a), bodyNode(b), source,
+		func(result, a, b *topo.Body) bool { return booleaneval.TranslatedUnion(ectx, result, a, b) })
+	if !ok {
+		return nil, 0, false, ctx.Err()
 	}
 	n, span, ok, err := booleandispatch.RegroupShiftedUnion(ectx, chain, distance, env, booleanHooks(cfg),
 		regroupSurfaces)

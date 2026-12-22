@@ -95,6 +95,7 @@ type ChainAllowanceSummary struct {
 type ShiftSummary struct {
 	DisplacementBound float64
 	AllowedReach      float64
+	Earlier           bool // the bound includes a boolshift.EarlierMove
 }
 
 // Diagnostics returns copied summaries from this accepted evaluation. Callers
@@ -108,7 +109,11 @@ func (e Evaluation) Diagnostics(op meshbool.OperationKind) []opdiagnostic.Record
 			Change:            opdiagnostic.ChangeGapShift,
 			DisplacementBound: e.Shift.DisplacementBound,
 			AllowedReach:      e.Shift.AllowedReach,
+			EarlierShift:      e.Shift.Earlier,
 		})
+		if e.Shift.Earlier {
+			records[0].Operand = -1 // an earlier shift moved a source inside either operand
+		}
 	}
 	chains := e.Chains
 	if chains == nil && e.Chain != nil {
@@ -1127,7 +1132,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 				return Evaluation{}, err
 			}
 		}
-		ev.Shift = &ShiftSummary{DisplacementBound: shiftDisplacement, AllowedReach: gaptol.Reach(ctx)}
+		ev.Shift = &ShiftSummary{DisplacementBound: shiftDisplacement, AllowedReach: gaptol.Reach(ctx), Earlier: earlier.Distance > 0}
 		if replay != nil {
 			ev.ShiftCertificate, err = captureReplayShift(ctx, a, b, unmoved, mbDecide, mb, piecesB, groups[targetFaces:], ordered, tolMM, chordScale, shiftDisplacement, replay)
 			if err != nil {
