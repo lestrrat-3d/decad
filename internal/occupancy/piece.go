@@ -142,12 +142,6 @@ func (f *fracSum) addTerm() {
 	f.d.Mul(&f.d, &f.td)
 }
 
-// zero sets the sum to 0.
-func (f *fracSum) zero() {
-	f.n.SetInt64(0)
-	f.d.SetInt64(1)
-}
-
 // cmpRat compares the sum with c by cross-multiplying, without reducing
 // either: both denominators are positive, so the order is the rationals'.
 func (f *fracSum) cmpRat(c *big.Rat) int {
