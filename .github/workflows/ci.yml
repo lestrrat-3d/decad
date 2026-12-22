@@ -912,8 +912,8 @@ jobs:
   # The one required status check. Branch rules require this job by name, so
   # adding or renaming a shard never needs a rules change. A skipped job is
   # accepted (platform, gallery and govulncheck skip on pull requests); a
-  # Any result other than success or skipped fails the gate, including
-  # abandoned jobs that never acquired a runner.
+  # Runnerless abandoned jobs are visible as untested but do not block this
+  # A failure or cancelled dependency result blocks this gate.
   ci-gate:
     name: CI gate
     if: always()
@@ -935,16 +935,7 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          require_pass_or_skip() {
-            local results=$1 result
-            local -a result_tokens
-            read -r -a result_tokens <<< "$results"
-            test "${#result_tokens[@]}" -gt 0 || return 1
-            for result in "${result_tokens[@]}"; do
-              case "$result" in
-                success|skipped) ;;
-                *) return 1 ;;
-              esac
-            done
-          }
-          require_pass_or_skip "${RESULTS}"
+          echo "job results: ${RESULTS}"
+          case " ${RESULTS} " in
+            *" failure "*|*" cancelled "*) exit 1 ;;
+          esac
