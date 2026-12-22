@@ -146,11 +146,17 @@ func PlacedTagDepartureBy(tag, moved surfacegeom.Surface, linear [3][3]*big.Rat,
 // placement PlacedTagDeparture declines keep no bound.
 func PlacedBuiltDeparture(unplaced, placed surfacegeom.Surface, composed r3.Transform, verts []r3.Vec,
 	reach float64) (float64, bool) {
+	return PlacedBuiltDepartureWith(unplaced, placed, composed, massmoment.MapChargeOf, verts, reach)
+}
+
+// PlacedBuiltDepartureWith is PlacedBuiltDeparture reading the map charge of composed's linear part through chargeOf.
+func PlacedBuiltDepartureWith(unplaced, placed surfacegeom.Surface, composed r3.Transform,
+	chargeOf func([3][3]*big.Rat) (massmoment.MapCharge, error), verts []r3.Vec, reach float64) (float64, bool) {
 	linear, err := massmoment.PlacementRotation(composed)
 	if err != nil {
 		return 0, false
 	}
-	charge, err := massmoment.MapChargeOf(linear)
+	charge, err := chargeOf(linear)
 	if err != nil {
 		return 0, false
 	}
