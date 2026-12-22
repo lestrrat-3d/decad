@@ -912,7 +912,8 @@ jobs:
   # The one required status check. Branch rules require this job by name, so
   # adding or renaming a shard never needs a rules change. A skipped job is
   # accepted (platform, gallery and govulncheck skip on pull requests); a
-  # failed or cancelled one fails the gate.
+  # Runnerless abandoned jobs are visible as untested but do not block this
+  # A failure or cancelled dependency result blocks this gate.
   ci-gate:
     name: CI gate
     if: always()
