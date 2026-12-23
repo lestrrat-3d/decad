@@ -106,8 +106,10 @@ command's unexported implementation owns steps 4–6.
 
 ### 3.1 Verification belongs in Verify
 
-**An operation builds its result and computes the result's bounds. Only `Document.Verify` verifies.** The rule covers
-every modeling operation: Booleans, extrude, revolve, loft, sweep, fillet, chamfer and the rest.
+**An operation builds its result and computes the result's bounds. Only the `Verify` family verifies:
+`Document.Verify`, `VerifyMotion`, `VerifyLinkage` and `VerifyJointBox`.** They are explicit requests for
+verification. The rule covers every modeling operation: Booleans, extrude, revolve, loft, sweep, fillet, chamfer and
+the rest. Below, `Verify` stands for the family.
 
 - **Verification** is any test of whether built geometry is sound: a mesh that crosses or touches itself, a cut that
   runs too close to another face, an open or badly linked boundary.
