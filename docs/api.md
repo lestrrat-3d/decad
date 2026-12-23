@@ -229,14 +229,22 @@ A wire that reaches the center of curvature returns `ErrDegenerate`. The interva
 or crossing tangent extensions.
 
 `Coil`, a helical `Sweep` and a mitred or scaled `Sweep` do not check that the built mesh is free of contact with
-itself, and neither does an operation that takes such a body. `Document.Verify` runs that check. It reports a mitred
-or scaled sweep whose faces cross as invalid, and every other failure as validity undecided.
+itself, and neither does an operation that takes such a body. The check runs only in the `Verify` family:
+`Document.Verify`, `Document.VerifyMotion`, `Document.VerifyLinkage` and `Document.VerifyJointBox`. `Document.Verify`
+reports a mitred or scaled sweep whose faces cross as invalid, and every other failure as validity undecided. The
+other three judge each body the same way.
 
-`VerifyMotion`, `VerifyLinkage` and `VerifyJointBox` judge each body the same way. No other call runs the check. Until
-one of these has run it, `Body.Volume`, `Body.MassProperties`, `Document.ContactPair`, sections and point queries
-describe the body as its operations built it, and `Body.Tessellate` returns a mesh whose `BoundaryVerified` and
-`VolumeVerified` are false. STEP and IGES write that mesh. After a failed check, `Body.Tessellate` at
-`VerifyBoundary` or above, STEP, IGES, `MassProperties` and the contact queries return the failure as an error.
+Until one of these has run the check, other calls answer as follows:
+
+- `Body.Volume`, `Body.MassProperties` and `Document.ContactPair` describe the body as its operations built it.
+- `Body.Tessellate` returns a mesh whose `BoundaryVerified` and `VolumeVerified` are false. STEP and IGES write that
+  mesh.
+- `Body.SectionOutline`, `DistanceToPoint` and `ClosestPoint` return `ErrUnsupported`, and `Body.LocatePoint` returns
+  `PointUndecided` for a point that needs the mesh. They need a verified mesh, so call `Verify` first.
+
+After a failed check, `Body.Tessellate` at `VerifyBoundary` or above, the section and point queries that read the
+mesh, STEP, IGES, `MassProperties` and the contact queries return the check's error. That error is `ErrDegenerate`
+for a proven contact of the body with itself, and `ErrUnsupported` otherwise.
 
 A helical sweep admits up to 10.625 turns within its fixed station count. Separation work can
 limit it further. `Tessellate` and STEP refuse a chord finer than the held mesh bound. For example, a 5 mm

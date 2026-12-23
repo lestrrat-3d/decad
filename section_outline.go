@@ -128,7 +128,9 @@ func (s SectionOutline) Regions(ctx context.Context) ([]SectionRegion, error) {
 // remain readable. A nil body or context, or an invalid plane, is ErrDegenerate.
 // A sheet or unsound solid is ErrNotSolid, a mesh whose boundary is not verified
 // or whose cut does not close is ErrUnsupported, and a canceled context returns
-// its error.
+// its error. The boundary counts as not verified while a check left to
+// [Document.Verify] is unrun, so call Verify first on such a body
+// ([Mesh.BoundaryVerified]).
 func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Value) (SectionOutline, error) {
 	if b == nil || b.n.Doc == nil || ctx == nil || !plane.IsValid() {
 		return SectionOutline{}, fmt.Errorf(`%w: a section outline needs a body, context and valid plane`, ErrDegenerate)
@@ -139,13 +141,13 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 	if b.Kind() != BodySolid || !b.IsSolid() {
 		return SectionOutline{}, fmt.Errorf(`%w: a section outline needs a sound solid`, ErrNotSolid)
 	}
-	mesh, err := tessellateContext(ctx, b, tol, VerifyBoundary)
+	mesh, err := readerMesh(ctx, b, tol, VerifyBoundary)
 	var floorErr *MeshBoundError
 	if errors.As(err, &floorErr) {
 		// A faceted body refuses a tolerance below its mesh bound, but the
 		// section may touch only facets that carry less. Read the held
 		// mesh at its floor and judge the tolerance against the slab below.
-		mesh, err = tessellateContext(ctx, b, floorErr.Floor(), VerifyBoundary)
+		mesh, err = readerMesh(ctx, b, floorErr.Floor(), VerifyBoundary)
 		if err != nil {
 			return SectionOutline{}, errors.Join(floorErr, err)
 		}

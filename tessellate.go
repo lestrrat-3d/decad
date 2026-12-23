@@ -224,9 +224,16 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 	if err != nil {
 		return nil, err
 	}
+	return readerMesh(ctx, b, tol, verify)
+}
+
+// readerMesh is tessellateContext for a reader outside a modeling operation
+// that rests on the mesh's proofs: they stay withheld while a check that they
+// assume is unrun (topo.HeldChecksPending).
+func readerMesh(ctx context.Context, b *Body, tol units.Value, verify Verification) (*Mesh, error) {
 	// Read before the build, so a verification that ends meanwhile only leaves
 	// the proofs withheld.
-	pending := verify >= VerifyBoundary && b != nil && topo.HeldChecksPending(ctx, bodyNode(b))
+	pending := ctx != nil && verify >= VerifyBoundary && b != nil && topo.HeldChecksPending(ctx, bodyNode(b))
 	mesh, err := tessellateContext(ctx, b, tol, verify)
 	if err != nil || !pending {
 		return mesh, err

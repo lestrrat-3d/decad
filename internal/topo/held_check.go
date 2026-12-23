@@ -148,9 +148,10 @@ func SettleMeshChecks(ctx context.Context, checks []*HeldCheck) error {
 
 // HeldChecksPending reports whether a reader outside a modeling operation reads
 // b before verification answered all its checks. Such a reader states no proof
-// that rests on them.
+// that rests on them. A verification runs the checks itself, so none is pending
+// for it.
 func HeldChecksPending(ctx context.Context, b *Body) bool {
-	if _, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
+	if _, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok || ctx.Value(verifyingKey{}) != nil {
 		return false
 	}
 	return slices.ContainsFunc(b.UnrunChecks(), func(c *HeldCheck) bool {

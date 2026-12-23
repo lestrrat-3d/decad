@@ -62,7 +62,9 @@ func massPropertiesFromReadings(readings massmoment.MassReadings, err error) (Ma
 // mass-property tuple. Otherwise the verified-mesh reading is returned.
 // It returns ErrUnsupported for other solids rather than estimating their inertia.
 // The answer describes the body as its operations built it. It runs no check left
-// to [Document.Verify], and is ErrUnsupported once Verify has found one failing.
+// to [Document.Verify]. Once Verify has found one failing, it returns that
+// check's error: [ErrUnsupported], or [ErrDegenerate] for a proven contact of
+// the body with itself.
 // The receiver and context must not be nil.
 func (b *Body) MassProperties(ctx context.Context, density units.Value) (MassProperties, error) {
 	if b == nil {

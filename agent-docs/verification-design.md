@@ -1805,8 +1805,11 @@ verification results.
   `Verify`, `VerifyMotion`, `VerifyLinkage` and `VerifyJointBox` read under
   `topo.WithVerifying`, where `topo.SettleHeldChecks` runs the checks of a
   transient placed body too. Any other reader runs none. It returns a refusal
-  already found, and otherwise answers for the body as built. Only the mesh
-  proof readings claim a passed check, so they stay false until one has run.
+  already found, and otherwise answers for the body as built. The mesh proof
+  readings claim passed checks, so root `readerMesh` withholds them until the
+  checks have run. `Body.Tessellate`, `SectionOutline` and the point queries
+  read through it. The last two need the proofs, so they refuse or stay
+  undecided until then.
   A mesh that a query itself builds at its caller's tolerance is no body's, so
   no later `Verify` could check it. `topo.SettleMeshChecks` runs its checks when
   the caller asked for the proof, and records them inside an operation.

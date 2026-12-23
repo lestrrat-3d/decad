@@ -188,7 +188,7 @@ The existence rule applies: a requested solid that does not exist is
 | **CS6** | `turns ≥ 1` and the upper bound of the profile's axial extent `H` is at or above `pitch` | `ErrUnsupported`: CP5 proves the solid simple only below one pitch; the refusal names `H`, `pitch` and the turn count |
 | **CS7** | a profile segment, on any loop, that is not a `LineSeg`, `ArcSeg` or `CircleSeg`; a trimmed segment of any kind, a whole circle sharing its loop, or a loop whose recorded segment ends do not meet exactly, none of which has an exact recorded vertex for station 0 to hold at the junction (none is admitted) | `ErrUnsupported` |
 | **CS8** | the station count `N = ⌈turns · coilshell.StationsPerTurn⌉` exceeds `coilshell.MaxStations`, or the wall and cap triangle count exceeds `maxCoilFacets = 1 << 20` | `ErrUnsupported` (a resource ceiling) |
-| **CS9** | (`Verify` only; no operation or other reader runs it, command-api §3.1) the held crossing audit proves two non-adjacent held triangles meet; or its pair budget runs out | `ErrUnsupported` in both arms, which `Verify` reads as validity undecided: CP5 has already proven the TRUE solid simple, so a held crossing is a station artefact (two true turns closer than twice the chord departure), never a defect of the solid |
+| **CS9** | (run only by the `Verify` family; no operation or other reader runs it, command-api §3.1) the held crossing audit proves two non-adjacent held triangles meet; or its pair budget runs out | `ErrUnsupported` in both arms, which `Verify` reads as validity undecided: CP5 has already proven the TRUE solid simple, so a held crossing is a station artefact (two true turns closer than twice the chord departure), never a defect of the solid |
 | **CS10** | a computed station, vertex, reading or bound is non-finite, a held triangle collapses from rounding, or the denoted map's orthonormality defect (§5.3) is at or above `1/2` | `ErrUnsupported` |
 | **CS11** | `SurfaceResult` — `CoilCommand` has no such method (command-api-design M11), so this is a compile-time refusal | — |
 
@@ -504,7 +504,7 @@ at `C`; a negative sum reverses every triangle. A collapsed held triangle
 is CS10.
 
 The build does not audit the held shell. `Payload.HeldMeshCheck` holds the
-audit, and only `Verify` runs it, once
+audit, and only the `Verify` family runs it, once
 (`agent-docs/verification-design.md`, "Unrun held checks").
 `loftmesh.LoftCrossingAudit` runs over the complete held set with
 `proofbound.MaxFacetPairTestsPerCall` as its pair ceiling (CS9). No

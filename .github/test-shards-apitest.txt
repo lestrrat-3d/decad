@@ -3617,4 +3617,6 @@
 15	0.00	TestVerifyPassesHeldCheckOfClearCoil
 15	0.00	TestVerifyReportsHeldCrossingOfPlacedCoil
 15	0.00	TestReadersRunNoHeldCheck
+15	0.00	TestVerifiedReadersNeedVerifyOnCrossingSweep
+15	0.00	TestVerifiedReadersAnswerAfterVerify
 15	0.00	TestVerifyRunsHeldCheckOfHelicalSweep
