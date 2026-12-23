@@ -61,9 +61,10 @@ func massPropertiesFromReadings(readings massmoment.MassReadings, err error) (Ma
 // moments when they agree with the audited mesh readings and improve the full
 // mass-property tuple. Otherwise the verified-mesh reading is returned.
 // It returns ErrUnsupported for other solids rather than estimating their inertia.
-// The answer describes the body as its operations built it. It runs no check left
-// to [Document.Verify]. Once Verify has found one failing, it returns that
-// check's own error unchanged.
+// It runs no check left to [Document.Verify]. An answer integrated over the
+// body's mesh needs those checks passed, so it is ErrUnsupported until Verify
+// has run them; an answer from the body's own record does not wait. Once Verify
+// has found a check failing, every answer is that check's own error unchanged.
 // The receiver and context must not be nil.
 func (b *Body) MassProperties(ctx context.Context, density units.Value) (MassProperties, error) {
 	if b == nil {

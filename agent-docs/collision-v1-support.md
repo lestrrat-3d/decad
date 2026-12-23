@@ -388,15 +388,15 @@ impact and the refusal.
 
 | Call | Result when the request exceeds its certified path |
 |---|---|
-| `ContactPair` | `ContactUndecided`, or a proved relation with no manifold and a reason such as `ContactNoNormalProof` |
-| `SweepPair` | `SweepUndecided` with a cause and unresolved interval |
-| `SweptBox` | `decad.ErrUnsupported` when the body's bounds or the path's travel bound are not finite |
+| `ContactPair` | `ContactUndecided`, or a proved relation with no manifold and a reason such as `ContactNoNormalProof`; `decad.ErrUnsupported` while a body has a check that only `Document.Verify` runs |
+| `SweepPair` | `SweepUndecided` with a cause and unresolved interval; `decad.ErrUnsupported` as `ContactPair` |
+| `SweptBox` | `decad.ErrUnsupported` when the body's bounds or the path's travel bound are not finite, or as `ContactPair` |
 | `Body.MassProperties` | `decad.ErrUnsupported` when density-derived bounded mass or inertia is unavailable |
-| `NewWorld` | `dynamics.ErrUnsupported` for fewer than two bodies, positive friction on a pair with a kinematic body, or an effective friction outside the finite range |
+| `NewWorld` | `dynamics.ErrUnsupported` for fewer than two bodies, positive friction on a pair with a kinematic body, or an effective friction outside the finite range; `decad.ErrUnsupported` for a body with a `Density` while it has a check that only `Document.Verify` runs |
 | `World.Step` | `dynamics.Undecided` with `Next == nil` when contact, response, or replay lacks proof, and for an island gate beyond its limit, an uncorrectable overlap, events reaching `MaxEvents` with time remaining, calls beyond `MaxPairSweeps`, or a rounded pose a box exclusion no longer covers |
-| `Trace.Sample` | `dynamics.ErrUnsupported` if a rounded pose loses its cached proof or a box exclusion; `dynamics.ErrInvalidInput` for time outside the step or its certified prefix |
+| `Trace.Sample` | `dynamics.ErrUnsupported` if a rounded pose loses its cached proof or a box exclusion, or the step stopped before it certified its input state; `dynamics.ErrInvalidInput` for time outside the step or its certified prefix |
 | `Timeline.Advance` | `dynamics.ErrTimelineStopped` after an `Undecided` step stopped the timeline |
-| `Timeline.Sample` | `dynamics.ErrUnsupported` for a time below zero or beyond `End()` |
+| `Timeline.Sample` | `dynamics.ErrUnsupported` for a time below zero or beyond `End()`, and at time zero with no advanced step while a body has a check that `Document.Verify` has not passed or after a first step that certified no state |
 
 A generic positive-bound faceted body can prove strict clearance above a
 floor without proving a touching support face. Sphere contacts at box edges,

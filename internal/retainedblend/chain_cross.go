@@ -218,9 +218,7 @@ func rewriteCrossChain(ctx context.Context, env topo.Env, fp facetedrecord.Paylo
 		all[g].Centroid = measurement.VecMeasurement{}
 	}
 	w.removedTrue = removed
-	if err := w.checkStripClear(ctx, stripFrom, nil); err != nil {
-		return nil, err
-	}
+	w.checkStripClear(stripFrom, nil)
 	return w.build(ctx, env, all, stripFrom, blendTag{trueArea: blendArea}, faceIndex)
 }
 

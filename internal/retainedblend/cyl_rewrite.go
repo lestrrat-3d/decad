@@ -586,9 +586,7 @@ func rewriteCylLine(ctx context.Context, env topo.Env, fp facetedrecord.Payload,
 		groups[f.group].HasCentroid = false
 		groups[f.group].Centroid = measurement.VecMeasurement{}
 	}
-	if err := w.checkStripClear(ctx, stripFrom, taken); err != nil {
-		return nil, err
-	}
+	w.checkStripClear(stripFrom, taken)
 	return w.build(ctx, env, groups, stripFrom, tag, faceIndex)
 }
 

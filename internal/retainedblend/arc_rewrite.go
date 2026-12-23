@@ -605,9 +605,7 @@ func rewriteArc(ctx context.Context, env topo.Env, fp facetedrecord.Payload, a a
 		groups[f.group].HasCentroid = false
 		groups[f.group].Centroid = measurement.VecMeasurement{}
 	}
-	if err := w.checkStripClear(ctx, stripFrom, taken); err != nil {
-		return nil, err
-	}
+	w.checkStripClear(stripFrom, taken)
 	return w.build(ctx, env, groups, stripFrom, tag, faceIndex)
 }
 
@@ -725,7 +723,7 @@ func (w *work) clipArcWall(f faceLoops, a arcRim, tb float64, generator map[int]
 				g[v] = gv
 				continue
 			}
-			if err := clearance(gv, w.beta[v]+slack+w.tau, "the wall"); err != nil {
+			if err := w.fits(gv, w.beta[v]+slack+w.tau, "the wall"); err != nil {
 				return nil, [2][]int{}, [2]int{}, err
 			}
 			g[v] = gv

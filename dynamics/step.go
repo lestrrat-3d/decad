@@ -202,7 +202,11 @@ func setVelocityComponent(v *QuantityVec, axis int, value units.Value) {
 // at each event time it solves the touching and impacting pairs as certified
 // Coulomb islands and continues (agent-docs/multibody-dynamics-design.md §5,
 // §6). Its Undecided report carries typed diagnostics and the certified prefix
-// in its Trace.
+// in its Trace. While any body of the world carries a check that Document.Verify
+// has not run, the report is Undecided with StepTravelUnbounded and nothing
+// advances. It is the same, with the check's own refusal as the reason, once
+// Verify has found the check failing. A check that proves a self-contact is
+// Step's error.
 func (w *World) Step(ctx context.Context, from State, input StepInput, dt units.Value) (*StepReport, error) {
 	if w == nil || ctx == nil || from.world != w || !validQuantity(dt, units.Time, true) {
 		return nil, fmt.Errorf("%w: invalid context, world, state, or duration", ErrInvalidInput)

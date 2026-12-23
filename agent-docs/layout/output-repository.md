@@ -49,6 +49,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/drawing/` | Feature-edge projection of a mesh with depth-buffer hidden-line runs, and the even-odd hatch of a section, for `export.DXF` and `export.DXFSection`; plain millimetre data. See dxf-export design. |
 | `internal/closedstep/` | Bridges authenticated complete-surface data to the STEP writer. |
 | `internal/facedeparture/` | The hook through which `export`'s STEP writer reads whether a face's tag is not proven to be its surface: a stated bound, or a revolve record the tag is not exactly. See step-export design. |
+| `internal/heldproof/` | Hook through which `parts` and `dynamics` ask whether a body's held checks have passed. See verification design. |
 | `internal/raster/` | Orthographic flat-shaded triangle rasterizer, projection and depth buffer, for `export.PNG` and `export.DXF`; plain millimetre data. See png-export design. |
 | `linkage/` | The generic linkage model, its loop and drive solver, and the linkage and joint-box checks over the motion engine. `decad` aliases it. See `agent-docs/linkage-check-design.md`. |
 | `report/` | Result vocabulary generic over body, face, edge and vertex references: measurements, outcome enums, contact, sweep and Verify records. `decad` aliases it. See api-design §6.4. |
@@ -65,7 +66,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `decadtest/` | Test helpers for body readings and verification. See `decadtest/doc.go`. |
 | `_lookup/` | Generates the layout lookup index. See `agent-docs/lookup-index.md`. |
 | `step_closed_surface.go` | Authenticates complete Revolve surfaces for the STEP writer through the internal bridge. |
-| `reader_install.go` | Installs internal readers for face departure and body payload class. See STEP export and body wire designs. |
+| `reader_install.go` | Installs internal readers for face departure, body payload class and held-check answers. See STEP export, body wire and verification designs. |
 | `_gallery/` | Nested module for README images, landing and linkage clips, dynamics scenes; excludes SolidLens. See `main.go`. |
 | `_shardgen/` | Nested module packing root and `apitest` tests into race shards. See `main.go`. |
 | `_proofs/` | Nested Lake project and Go module: Lean proofs, `trace.json`, trace checker. See `agent-docs/proofs-design.md`. |

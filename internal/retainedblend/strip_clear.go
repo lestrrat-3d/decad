@@ -24,7 +24,8 @@ import (
 // meshbool's exact triangle/triangle classification on the held floats. A
 // pair that shares a vertex is the construction's own seam, along the base's
 // setback contour, a wall's cut or an end face's trim, and is not tested. The
-// test only refuses. An end face that gains the blend's end cap closes the
+// test only refuses, and Document.Verify runs it (work.heldChecks): the rewrite
+// builds without it. An end face that gains the blend's end cap closes the
 // region K on that side: a chain's reflex or base-wrap end, a convex straight
 // edge's reflex end, a plane-cylinder end whose wall runs past the corner, and
 // every end of a concave single edge. Its rebuilt facets are new surface too,
@@ -67,35 +68,71 @@ type exactFacet struct {
 
 // buildClear is build after checkStripClear, for the routes that blend one
 // edge or a mitre run and take no cap. A chain, and a straight edge, run the
-// check themselves before their build.
+// call it themselves before their build.
 func (w *work) buildClear(ctx context.Context, env topo.Env, groups []facetedrecord.Group, stripFrom int,
 	tag blendTag, faceIndex map[*topo.Face]int) (*topo.Body, error) {
-	if err := w.checkStripClear(ctx, stripFrom, nil); err != nil {
-		return nil, err
-	}
+	w.checkStripClear(stripFrom, nil)
 	return w.build(ctx, env, groups, stripFrom, tag, faceIndex)
 }
 
-// checkStripClear refuses the rewrite when a facet the result keeps outside
-// the strip w.out[stripFrom:] meets a strip facet it shares no vertex with,
-// and when a facet the result keeps outside an end face that takes a cap,
-// whose rebuilt facets fill the range taken of w.out, meets one of them.
-func (w *work) checkStripClear(ctx context.Context, stripFrom int, taken [][2]int) error {
-	gone := make(map[int]struct{}, len(w.removed))
-	for _, f := range w.removed {
+// stripAudit holds what the finished mesh's facet-contact tests read: the
+// rewrite's vertices and facets, and the ranges of new surface among them.
+// Verification runs it, and it alone builds the facet sets the tests compare.
+// Nothing writes the data after checkStripClear records it.
+type stripAudit struct {
+	verts   []r3.Vec
+	held    [][3]int // the source mesh's facets
+	removed []int    // the facets of held the rewrite replaced
+	out     [][3]int // the facets the rewrite emitted
+	seam    map[[2]int][]int
+	// heldVerts counts the vertices of the source mesh, which come first in verts.
+	heldVerts int
+	// stripFrom is where the strip starts in out, and taken are the ranges of
+	// out that hold the rebuilt end faces.
+	stripFrom int
+	taken     [][2]int
+	// self also tests the strip's facets against each other.
+	self bool
+}
+
+// checkStripClear leaves to verification the tests that no facet the result
+// keeps outside the strip w.out[stripFrom:] meets a strip facet it shares no
+// vertex with, and that no facet the result keeps outside an end face that takes a cap,
+// whose rebuilt facets fill the range taken of w.out, meets one of them. The
+// caller emits no facet and moves no vertex after the call.
+func (w *work) checkStripClear(stripFrom int, taken [][2]int) {
+	w.audit = &stripAudit{
+		verts: w.verts, held: w.fp.Tris, removed: w.removed, out: w.out, seam: w.seam,
+		heldVerts: len(w.fp.Verts), stripFrom: stripFrom, taken: taken,
+	}
+}
+
+// run runs the tests in order and returns the first refusal.
+func (a *stripAudit) run(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	gone := make(map[int]struct{}, len(a.removed))
+	for _, f := range a.removed {
 		gone[f] = struct{}{}
 	}
-	held := make([][3]int, 0, len(w.fp.Tris)-len(gone))
-	for i, t := range w.fp.Tris {
+	held := make([][3]int, 0, len(a.held)-len(gone))
+	for i, t := range a.held {
 		if _, ok := gone[i]; !ok {
 			held = append(held, t)
 		}
 	}
 	// A facet that keeps a held edge a band cut a vertex on meets the strip at
 	// that vertex until it is split (splitSeams), as build splits it.
-	rest := append(append(make([][3]int, 0, len(held)+stripFrom), held...), w.out[:stripFrom]...)
-	rest, _ = w.splitSeams(rest, nil)
-	if err := w.clearOf(ctx, w.out[stripFrom:], rest, "the blend", "the blend's", nil); err != nil {
+	held, _ = splitSeams(a.verts, a.seam, held, nil)
+	// rest is every facet the result keeps outside the emitted range r and the strip.
+	rest := func(r [2]int) [][3]int {
+		before, _ := splitSeams(a.verts, a.seam, a.out[:r[0]], nil)
+		after, _ := splitSeams(a.verts, a.seam, a.out[r[1]:a.stripFrom], nil)
+		return slices.Concat(held, before, after)
+	}
+	strip := a.out[a.stripFrom:]
+	if err := a.meetsNone(ctx, strip, rest([2]int{a.stripFrom, a.stripFrom}), "the blend", "the blend's", nil); err != nil {
 		return err
 	}
 	// A rebuilt end face keeps its held boundary vertices, and ear clipping
@@ -104,40 +141,38 @@ func (w *work) checkStripClear(ctx context.Context, stripFrom int, taken [][2]in
 	// across the cap. A vertex the construction made (the end column, a
 	// setback point, a wall's cut) is shared only with the strip and with the
 	// rebuilt base and walls, whose planes meet G's along the cap's own edges.
-	made := func(v int) bool { return v >= len(w.fp.Verts) }
-	for _, r := range taken {
-		rest := append(append(append(make([][3]int, 0, len(held)+stripFrom), held...), w.out[:r[0]]...),
-			w.out[r[1]:stripFrom]...)
-		rest, _ = w.splitSeams(rest, nil)
-		if err := w.clearOf(ctx, w.out[r[0]:r[1]], rest, "the cap an end face takes", "the taken cap's",
-			made); err != nil {
+	made := func(v int) bool { return v >= a.heldVerts }
+	for _, r := range a.taken {
+		if err := a.meetsNone(ctx, a.out[r[0]:r[1]], rest(r), "the cap an end face takes", "the taken cap's", made); err != nil {
 			return err
 		}
 	}
-	return nil
+	if !a.self {
+		return nil
+	}
+	return a.meetsNone(ctx, strip, strip, "the fillet", "the fillet's", nil)
 }
 
-// clearOf refuses when a facet of rest meets a facet of strip. A pair that
+// meetsNone refuses when a facet of rest meets a facet of strip. A pair that
 // shares a vertex is not tested when seam is nil or seam holds for a shared
 // vertex; any other pair that shares vertices must meet only at a shared
 // vertex or along the edge between two. what and whose name strip in the
 // refusal.
-func (w *work) clearOf(ctx context.Context, strip, rest [][3]int, what, whose string, seam func(int) bool) error {
+func (a *stripAudit) meetsNone(ctx context.Context, strip, rest [][3]int, what, whose string, seam func(int) bool) error {
 	if len(strip) == 0 {
 		return nil
 	}
-
 	boxes := make([]facetBox, len(strip))
 	for i, t := range strip {
-		boxes[i] = boxOf(w.verts, t)
+		boxes[i] = boxOf(a.verts, t)
 	}
 	grid := newBoxGrid(boxes)
 	exact := make([]exactFacet, len(strip))
 	lift := func(t [3]int) exactFacet {
 		var e exactFacet
 		for k, v := range t {
-			e.f[k] = w.verts[v]
-			e.x[k] = proof.XptOf(w.verts[v])
+			e.f[k] = a.verts[v]
+			e.x[k] = proof.XptOf(a.verts[v])
 		}
 		e.n = proof.XtriangleNormal(e.x[0], e.x[1], e.x[2])
 		e.ok = true
@@ -147,7 +182,7 @@ func (w *work) clearOf(ctx context.Context, strip, rest [][3]int, what, whose st
 	budget := proofbound.NewWorkBudget(ctx)
 	var near []int
 	for _, r := range rest {
-		rb := boxOf(w.verts, r)
+		rb := boxOf(a.verts, r)
 		near = grid.near(rb, near[:0])
 		var re exactFacet
 		for _, i := range near {
@@ -177,7 +212,7 @@ func (w *work) clearOf(ctx context.Context, strip, rest [][3]int, what, whose st
 				return fmt.Errorf("%w: %s clearance from the rest of the body is undecided: %w",
 					decaderr.ErrUnsupported, whose, err)
 			}
-			if contact.Kind != meshbool.ContactNone && !w.atShared(contact, shared) {
+			if contact.Kind != meshbool.ContactNone && !a.atShared(contact, shared) {
 				return fmt.Errorf("%w: %s meets another facet of the body at %v", decaderr.ErrUnsupported, what,
 					contactAt(contact, re.f))
 			}
@@ -290,10 +325,10 @@ func sharedVerts(a, b [3]int) []int {
 // atShared reports whether a contact lies wholly where its two facets share:
 // a point at a shared vertex, or a segment between two shared vertices,
 // decided on exact points.
-func (w *work) atShared(c meshbool.TriContact, shared []int) bool {
+func (a *stripAudit) atShared(c meshbool.TriContact, shared []int) bool {
 	at := func(p proof.Xpt) bool {
 		k := p.Key()
-		return slices.ContainsFunc(shared, func(v int) bool { return proof.XptOf(w.verts[v]).Key() == k })
+		return slices.ContainsFunc(shared, func(v int) bool { return proof.XptOf(a.verts[v]).Key() == k })
 	}
 	switch c.Kind {
 	case meshbool.ContactPoint:

@@ -1,10 +1,15 @@
 package decad
 
 import (
+	"context"
+	"fmt"
+
 	"github.com/lestrrat-3d/decad/internal/facedeparture"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/heldproof"
 	"github.com/lestrrat-3d/decad/internal/meshparse"
 	"github.com/lestrrat-3d/decad/internal/payloadclass"
+	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
 // init installs the reader export's STEP writer calls to keep a face whose
@@ -34,6 +39,30 @@ func init() {
 			return true
 		}
 		return facedeparture.ChargedTag(&f.n)
+	}
+}
+
+// init installs the gates parts and dynamics ask before they state a proof about a body
+// (agent-docs/verification-design.md "Unrun held checks"). Root access is to
+// read the node a Body handle holds.
+func init() {
+	heldproof.Reader = func(ctx context.Context, body any) (bool, error) {
+		b, ok := body.(*Body)
+		if !ok || b == nil {
+			return false, nil
+		}
+		return topo.HeldChecksPassed(ctx, bodyNode(b))
+	}
+	heldproof.Gate = func(ctx context.Context, bodies ...any) error {
+		nodes := make([]*topo.Body, len(bodies))
+		for i, body := range bodies {
+			b, ok := body.(*Body)
+			if !ok || b == nil {
+				return fmt.Errorf("%w: the held-check gate needs bodies", ErrUnsupported)
+			}
+			nodes[i] = bodyNode(b)
+		}
+		return topo.RequireHeldChecksPassed(ctx, nodes...)
 	}
 }
 

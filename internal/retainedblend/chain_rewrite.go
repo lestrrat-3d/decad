@@ -796,9 +796,7 @@ func rewriteChain(ctx context.Context, env topo.Env, fp facetedrecord.Payload, c
 	} else {
 		w.chainPlanePieces(entries, tP, tW, spec, open)
 	}
-	if err := w.checkStripClear(ctx, stripFrom, taken); err != nil {
-		return nil, err
-	}
+	w.checkStripClear(stripFrom, taken)
 	return w.build(ctx, env, groups, stripFrom, blendTag{trueArea: blendTrue}, faceIndex)
 }
 
@@ -1013,7 +1011,7 @@ func (w *work) checkBaseClear(fl faceLoops, li int, path []int, entries []chainE
 				c, d := path[j], path[(j+1)%len(path)]
 				gap = math.Min(gap, segmentDistance(w.verts[a], w.verts[b], w.verts[c], w.verts[d]))
 			}
-			if err := clearance(gap-tP, max(w.beta[a], w.beta[b])+margin+allow, "the base face"); err != nil {
+			if err := w.fits(gap-tP, max(w.beta[a], w.beta[b])+margin+allow, "the base face"); err != nil {
 				return err
 			}
 		}
@@ -1078,7 +1076,7 @@ func (w *work) clipChainWall(en chainEntry, up, oP r3.Vec, tW float64, topSet, n
 				g[v] = gv
 				continue
 			}
-			if err := clearance(gv, b+w.tau, "the wall"); err != nil {
+			if err := w.fits(gv, b+w.tau, "the wall"); err != nil {
 				return nil, 0, err
 			}
 		}

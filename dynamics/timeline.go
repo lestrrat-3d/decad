@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/heldproof"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -103,6 +104,12 @@ func (tl *Timeline) Stopped() *StepReport { return tl.stop }
 // last advanced step's end state. A t below zero or beyond End is
 // ErrUnsupported.
 //
+// Before the first advanced step only time zero can be sampled. It is the start
+// state as the caller gave it, whose contacts no step has examined, and it is
+// ErrUnsupported while a body of the world carries a check that Document.Verify
+// has not run, once Verify has found one failing, and after a first step that
+// stopped before it certified that state.
+//
 // The local time is t less the step's exact start. When that difference is
 // not a float, the nearest float inside the step labels it; the pose
 // returned is the certified pose at that label.
@@ -115,7 +122,7 @@ func (tl *Timeline) Sample(t units.Value) (State, error) {
 		return State{}, fmt.Errorf("%w: timeline sample time is outside [0, End()]", ErrUnsupported)
 	}
 	if len(tl.steps) == 0 {
-		return tl.start, nil
+		return tl.sampleStart()
 	}
 	last := tl.steps[len(tl.steps)-1]
 	if at.Cmp(last.end) >= 0 {
@@ -134,4 +141,19 @@ func (tl *Timeline) Sample(t units.Value) (State, error) {
 		return step.report.Trace.Sample(units.Seconds(seconds))
 	}
 	return *last.report.Next, nil
+}
+
+// sampleStart is Sample at time zero of a timeline with no advanced step.
+func (tl *Timeline) sampleStart() (State, error) {
+	for i, body := range tl.world.bodies {
+		if err := heldproof.Require(context.Background(), body.definition.Body); err != nil {
+			return State{}, fmt.Errorf("%w: start state of body %d: %w", ErrUnsupported, i, err)
+		}
+	}
+	if tl.stop != nil {
+		if _, err := tl.stop.Trace.Sample(units.Seconds(0)); err != nil {
+			return State{}, err
+		}
+	}
+	return tl.start, nil
 }

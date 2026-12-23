@@ -466,7 +466,7 @@ func (cx *crossChain) gateChord(a, b int, pg facePoly, to2 func(r3.Vec) pt2) err
 		}
 		gap = math.Min(gap, segmentDistance(pa, pb, pg.pts[i], pg.pts[j]))
 	}
-	return clearance(gap, tol, "a face beside the chain")
+	return w.fits(gap, tol, "a face beside the chain")
 }
 
 // leavesOutward refuses a direction from polygon vertex i toward q that is not clearly outside the polygon's
@@ -576,7 +576,7 @@ func (cx *crossChain) clipCylinderFace(f *topo.Face) (int, map[int]map[int]bool,
 						continue
 					}
 				}
-				if err := clearance(gv, b+w.tau, "the wall"); err != nil {
+				if err := w.fits(gv, b+w.tau, "the wall"); err != nil {
 					return 0, nil, err
 				}
 			}

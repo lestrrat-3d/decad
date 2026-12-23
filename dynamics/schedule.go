@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad"
+	"github.com/lestrrat-3d/decad/internal/heldproof"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
@@ -44,6 +45,7 @@ type scheduleRun struct {
 	at       units.Value // held start of the current slice, from the step start
 	state    State       // the certified state at the slice start
 	policies map[int]decad.SweepStartPolicy
+	started  bool      // the first slice's sweeps certified the input state (startCertified)
 	stalled  int       // consecutive event times that did not advance the clock
 	work     *stepWork // the step's SweptBox and SweepPair calls, reuse and budget
 
@@ -86,6 +88,16 @@ func (w *World) stepScheduled(ctx context.Context, from State, input StepInput,
 	run := &scheduleRun{w: w, from: from, dt: dt, drivers: drivers, scheduled: w.pairSchedule(),
 		gravity: input.Gravity, loads: loads, at: units.Seconds(0), policies: map[int]decad.SweepStartPolicy{},
 		prefixAt: units.Seconds(0), prefixEnd: from, work: newStepWork(w, from)}
+	// The step reads every body, whatever its role, so it states nothing until each one's checks have passed.
+	for i, body := range w.bodies {
+		err := heldproof.Require(ctx, body.definition.Body)
+		if errors.Is(err, decad.ErrUnsupported) {
+			return run.undecided(run.diagnostic(StepTravelUnbounded, BodyPair{}, noSweptBox(i, err))), nil
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 	kicked, ok := w.kickByLoads(from, input.Gravity, loads, dt)
 	if !ok {
 		return run.undecided(run.diagnostic(StepKickUnbounded, BodyPair{},
@@ -152,6 +164,7 @@ func (r *scheduleRun) execute(ctx context.Context) (*StepReport, error) {
 		if len(diagnostics) != 0 {
 			return r.undecided(diagnostics...), nil
 		}
+		r.started = r.started || startCertified(sweeps)
 		if plan.cut == nil {
 			return r.finish(ctx, sweeps, plan)
 		}
@@ -163,6 +176,26 @@ func (r *scheduleRun) execute(ctx context.Context) (*StepReport, error) {
 			return r.undecided(diagnostics...), nil
 		}
 	}
+}
+
+// startCertified reports whether a slice's settled sweeps show every candidate
+// pair apart or touching at the slice start. A pair that starts overlapping, or
+// in a band no gap reading separates, does not: only its solved event publishes a
+// certified state there (§7.1).
+func startCertified(sweeps sliceSweeps) bool {
+	for _, sweep := range sweeps.swept {
+		if sweep.Outcome != decad.SweepInitiallyTouching && sweep.Outcome != decad.SweepInitiallyOverlapping {
+			continue
+		}
+		event := sweep.InitialEvent
+		if event == nil {
+			event = sweep.Event
+		}
+		if event == nil || event.Relation != decad.ContactTouching {
+			return false
+		}
+	}
+	return true
 }
 
 // remaining is the held span of the next slice, from its start to the end of
@@ -522,12 +555,14 @@ func (r *scheduleRun) timed(diagnostics []StepDiagnostic) []StepDiagnostic {
 }
 
 // undecided stops the step. The report carries every diagnostic and, in its
-// Trace, the certified prefix up to the last certified time (§12).
+// Trace, the certified prefix up to the last certified time (§12). A step that
+// recorded no slice or event and whose first sweeps did not certify the input
+// state certified no state at all, so its Trace holds none.
 func (r *scheduleRun) undecided(diagnostics ...StepDiagnostic) *StepReport {
 	return &StepReport{Status: Undecided, Excluded: r.w.Excluded(), Diagnostics: diagnostics,
 		Events: r.published, Islands: r.islands,
 		Trace: Trace{start: r.from, end: r.prefixEnd, duration: r.prefixAt, slices: r.slices, events: r.events,
-			scheduled: true, pairCalls: r.work.calls}}
+			scheduled: r.started || len(r.slices)+len(r.events) != 0, pairCalls: r.work.calls}}
 }
 
 // publish attaches the conservation readings of an advanced step.
@@ -556,6 +591,11 @@ func (r *scheduleRun) publish(end State, trace Trace) *StepReport {
 			TorqueImpulse: torqueImpulse, KinematicWork: kinematicWork, DriftChange: driftChange}}
 }
 
+// noSweptBox is the reason of a StepTravelUnbounded diagnostic.
+func noSweptBox(body int, err error) string {
+	return fmt.Sprintf("body %d has no swept box: %v", body, err)
+}
+
 // sweepSlice runs §4.3's broad phase over every body's slice path and sweeps
 // each candidate pair under its start policy: the contact-set policy in
 // policies, or StopAtInitialContact. Every swept box and sweep goes through
@@ -570,7 +610,7 @@ func (w *World) sweepSlice(ctx context.Context, work *stepWork, paths []decad.Pa
 		box, err := work.sweptBox(ctx, i, paths[i])
 		if errors.Is(err, decad.ErrUnsupported) {
 			return sliceSweeps{}, []StepDiagnostic{scheduleDiagnostic(StepTravelUnbounded, BodyPair{},
-				fmt.Sprintf("swept box of body %d is unbounded: %v", i, err))}, nil
+				noSweptBox(i, err))}, nil
 		}
 		if err != nil {
 			return sliceSweeps{}, nil, err
