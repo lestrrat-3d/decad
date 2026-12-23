@@ -211,6 +211,7 @@ func BuildFourRounded(ctx context.Context, profiles [4]momentinput.Profile,
 			proofbound.PerturbedTriangleAreaUpper(vertices[tri[0]], vertices[tri[1]], vertices[tri[2]], 0))
 	}
 	result := Build{Vertices: vertices, Triangles: triangles, Sources: sources, EdgeCount: 8,
+		Held:      heldAudit(vertices, triangles),
 		MeshBound: proofbound.RatFloatUp(meshGap), VolSymDiff: proofbound.RatFloatUp(volGap),
 		AreaSlack: proofbound.AbsSumUpper(proofbound.RatFloatUp(add(wallArea, capArea)), heldArea),
 		Diameter:  proofbound.RatFloatUp(add(mul(rint(2), add(wMax, h)), mul(rint(3), step)))}

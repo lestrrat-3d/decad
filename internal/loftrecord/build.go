@@ -42,8 +42,9 @@ import (
 // measurement §8 already derives.
 
 // Build builds the lofted body from the payload's own records
-// (agent-docs/loft-design.md §5-§8): pairing, assembly, the §6 audit, topology, and
-// the four measurements — all four published at build, never staged (§12).
+// (agent-docs/loft-design.md §5-§8): pairing, assembly, topology, and
+// the four measurements — all four published at build, never staged (§12). The
+// §6 audit is left unrun on the payload (Payload.Held).
 // budget is shared with the rest of the pre-commit cancellation path exactly
 // as modify §5's audits already share one; the caller (Loft, PR 1b)
 // mints it once for the whole build.
@@ -208,9 +209,6 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 		return nil, err
 	}
 
-	if err := loftmesh.LoftCrossingAuditStructured(budget, a.Verts, a.Tris, a.Walls, a.CapStartCount, a.VIdx, a.WIdx); err != nil {
-		return nil, err
-	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -477,8 +475,18 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 			return nil, err
 		}
 	}
+	pl.Held = heldAudit(a)
 	body.Payload = pl
 	return body, nil
+}
+
+// heldAudit is the §6 crossing audit of the assembled shell, which the build
+// leaves unrun (topo.HeldCheck).
+func heldAudit(a loftmesh.Assembly) *topo.HeldCheck {
+	verts, tris, walls, capStart, vIdx, wIdx := a.Verts, a.Tris, a.Walls, a.CapStartCount, a.VIdx, a.WIdx
+	return topo.NewHeldCheck(func(ctx context.Context) error {
+		return loftmesh.LoftCrossingAuditStructured(proofbound.NewWorkBudget(ctx), verts, tris, walls, capStart, vIdx, wIdx)
+	})
 }
 
 // BuildMass folds the assembled triangle set into the mass accumulator

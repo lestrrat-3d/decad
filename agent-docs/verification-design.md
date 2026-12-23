@@ -1823,6 +1823,13 @@ verification results.
   mouth chamfer, exterior collar fillet, native rim chamfer). A route with
   cutters puts their checks on its result's `HeldChecks`.
 
+  Lofts and twisted sweeps leave their audits unrun too. `loftrecord.Payload`,
+  `loftrecord.ChainPayload`, `twistsweep.Payload` and
+  `twistsweep.CompositePayload` each supply their own check. A smooth,
+  point-fed or face-fed loft and a shelled twisted sweep are faceted bodies,
+  which have no check of their own: the builder puts it in
+  `topo.Body.HeldChecks`, so a crossing reads undecided, not invalid.
+
   In the design, every predicate and both counts read the same instrument — the held
   boundary's own feature scale against its own proven bound — so one survey
   decides them together, and `Solid` is decided as their conjunction. An

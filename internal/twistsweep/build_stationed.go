@@ -281,7 +281,7 @@ func finishStationedCells(ctx context.Context, env topo.Env,
 		return nil, fmt.Errorf(`%w: stationed twist boundary tube exceeds the true occupied volume`, decaderr.ErrUnsupported)
 	}
 	pathSpanOfCell := make([]int, cells)
-	mesh, heldAreaIv, heldByFace, err := CompositeTwistMesh(ctx, body, held, len(poly.Points),
+	mesh, heldAreaIv, heldByFace, check, err := CompositeTwistMesh(ctx, body, held, len(poly.Points),
 		pathSpanOfCell, delta, volSymDiff)
 	if err != nil {
 		return nil, err
@@ -359,7 +359,7 @@ func finishStationedCells(ctx context.Context, env topo.Env,
 	body.Payload = Payload{
 		Profile: profile, Plane: plane, Path: path, Angle: angle,
 		RecordArea: recordArea, Xform: xform, Mesh: mesh,
-		Delta: delta, AreaSlack: mesh.AreaSlack, VolSymDiff: volSymDiff,
+		Delta: delta, AreaSlack: mesh.AreaSlack, VolSymDiff: volSymDiff, Check: check,
 	}
 	return body, nil
 }

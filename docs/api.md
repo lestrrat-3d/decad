@@ -251,6 +251,11 @@ follow the same rule. None of them checks the built mesh for contact with itself
 failure as validity undecided, and `Body.Tessellate` at `VerifyBoundary` or above returns it as an error. A
 result that passes through its own faces therefore builds and reports success.
 
+`Loft`, `LoftChain`, `LoftSections`, `LoftFromPoint`, `LoftFaces`, a twisted `Sweep` and the `Shell` of one follow the
+same rule. A crossing loft correspondence or a folded twisted wall therefore builds. `Verify` reports it as invalid for
+`Loft`, `LoftChain` and a twisted `Sweep`, and as validity undecided for the others. A twisted `Sweep` of a wide, thin
+section holds one ruled cell up to one radian, and that cell folds through itself over part of the range.
+
 A helical sweep admits up to 10.625 turns within its fixed station count. Separation work can
 limit it further. `Tessellate` and STEP refuse a chord finer than the held mesh bound. For example, a 5 mm
 helix radius and 1 mm wire radius with 3 mm pitch, a half turn, and two 5 mm tangent extensions give a

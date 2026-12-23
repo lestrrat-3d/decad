@@ -78,12 +78,12 @@ func compositeTwistCellProof(poly TwistPolygon, geometry TwistCardinalPath,
 // interval of each live face. A later Boolean reads those per-face intervals.
 func CompositeTwistMesh(ctx context.Context, body *topo.Body, cells []loftrecord.Payload,
 	profileEdges int, pathSpanOfCell []int, delta, volSymDiff float64) (*topo.Mesh, proofbound.RatInterval,
-	map[*topo.Face]proofbound.RatInterval, error) {
+	map[*topo.Face]proofbound.RatInterval, *topo.HeldCheck, error) {
 	if len(cells) < 2 {
-		return nil, proofbound.RatInterval{}, nil, fmt.Errorf(`%w: composite twist has too few held cells`, decaderr.ErrDegenerate)
+		return nil, proofbound.RatInterval{}, nil, nil, fmt.Errorf(`%w: composite twist has too few held cells`, decaderr.ErrDegenerate)
 	}
 	if len(pathSpanOfCell) != len(cells) {
-		return nil, proofbound.RatInterval{}, nil, fmt.Errorf(`%w: twisted Loft cells have no path-span map`, decaderr.ErrDegenerate)
+		return nil, proofbound.RatInterval{}, nil, nil, fmt.Errorf(`%w: twisted Loft cells have no path-span map`, decaderr.ErrDegenerate)
 	}
 	byRole := map[string]*topo.Face{}
 	for _, face := range topobuild.Faces(body) {
@@ -94,24 +94,24 @@ func CompositeTwistMesh(ctx context.Context, body *topo.Body, cells []loftrecord
 	mesh := &topo.Mesh{Bound: delta, VolSymDiff: volSymDiff, SymDiffOK: true}
 	stationPoints := len(cells[0].Verts) / 2
 	if stationPoints < profileEdges || len(cells[0].Verts) != 2*stationPoints {
-		return nil, proofbound.RatInterval{}, nil, fmt.Errorf(`%w: twisted Loft has no complete station table`, decaderr.ErrUnsupported)
+		return nil, proofbound.RatInterval{}, nil, nil, fmt.Errorf(`%w: twisted Loft has no complete station table`, decaderr.ErrUnsupported)
 	}
 	spanOf := make([]int, 0, len(cells)*(2*stationPoints+4))
 	for cell, held := range cells {
 		if err := ctx.Err(); err != nil {
-			return nil, proofbound.RatInterval{}, nil, err
+			return nil, proofbound.RatInterval{}, nil, nil, err
 		}
 		if len(held.Verts) != 2*stationPoints || held.Walls != 2*stationPoints ||
 			len(held.Segment) != 1 || len(held.Segment[0]) != stationPoints ||
 			len(held.Tris) <= held.Walls+held.CapStartCount {
-			return nil, proofbound.RatInterval{}, nil, fmt.Errorf(`%w: twisted Loft has an unexpected station table`, decaderr.ErrUnsupported)
+			return nil, proofbound.RatInterval{}, nil, nil, fmt.Errorf(`%w: twisted Loft has an unexpected station table`, decaderr.ErrUnsupported)
 		}
 		if cell == 0 {
 			mesh.Vertices = append(mesh.Vertices, held.Verts[:stationPoints]...)
 		} else {
 			for j := range stationPoints {
 				if mesh.Vertices[cell*stationPoints+j] != held.Verts[j] {
-					return nil, proofbound.RatInterval{}, nil, fmt.Errorf(`%w: twisted Loft cells disagree at a shared station`, decaderr.ErrUnsupported)
+					return nil, proofbound.RatInterval{}, nil, nil, fmt.Errorf(`%w: twisted Loft cells disagree at a shared station`, decaderr.ErrUnsupported)
 				}
 			}
 		}
@@ -120,7 +120,7 @@ func CompositeTwistMesh(ctx context.Context, body *topo.Body, cells []loftrecord
 		for t, triangle := range held.Tris {
 			if t < held.Walls && (t >= len(held.Cell) ||
 				held.Cell[t][0] != 0 || held.Cell[t][1] != t/2) {
-				return nil, proofbound.RatInterval{}, nil, fmt.Errorf(`%w: twisted Loft wall order lost its profile provenance`, decaderr.ErrUnsupported)
+				return nil, proofbound.RatInterval{}, nil, nil, fmt.Errorf(`%w: twisted Loft wall order lost its profile provenance`, decaderr.ErrUnsupported)
 			}
 			if t >= held.Walls && t < held.Walls+held.CapStartCount && cell != 0 ||
 				t >= held.Walls+held.CapStartCount && cell != len(cells)-1 {
@@ -130,7 +130,7 @@ func CompositeTwistMesh(ctx context.Context, body *topo.Body, cells []loftrecord
 			if t < held.Walls {
 				segment := held.Segment[0][t/2]
 				if segment < 0 || segment >= profileEdges {
-					return nil, proofbound.RatInterval{}, nil, fmt.Errorf(`%w: twisted Loft lost its source segment`, decaderr.ErrUnsupported)
+					return nil, proofbound.RatInterval{}, nil, nil, fmt.Errorf(`%w: twisted Loft lost its source segment`, decaderr.ErrUnsupported)
 				}
 				role = fmt.Sprintf("side(%d,0,%d)", pathSpanOfCell[cell], segment)
 			} else if t >= held.Walls+held.CapStartCount {
@@ -138,12 +138,12 @@ func CompositeTwistMesh(ctx context.Context, body *topo.Body, cells []loftrecord
 			}
 			face := byRole[role]
 			if face == nil {
-				return nil, proofbound.RatInterval{}, nil, fmt.Errorf(`%w: twisted Loft mesh has no live face for %s`, decaderr.ErrDegenerate, role)
+				return nil, proofbound.RatInterval{}, nil, nil, fmt.Errorf(`%w: twisted Loft mesh has no live face for %s`, decaderr.ErrDegenerate, role)
 			}
 			mapped := [3]int{}
 			for i, local := range triangle {
 				if local < 0 || local >= 2*stationPoints {
-					return nil, proofbound.RatInterval{}, nil, fmt.Errorf(`%w: twisted Loft triangle has an invalid station`, decaderr.ErrDegenerate)
+					return nil, proofbound.RatInterval{}, nil, nil, fmt.Errorf(`%w: twisted Loft triangle has an invalid station`, decaderr.ErrDegenerate)
 				}
 				mapped[i] = cell*stationPoints + local
 			}
@@ -152,22 +152,8 @@ func CompositeTwistMesh(ctx context.Context, body *topo.Body, cells []loftrecord
 			spanOf = append(spanOf, cell)
 		}
 	}
-	if err := topobuild.RequireClosedMesh(mesh); err != nil {
-		return nil, proofbound.RatInterval{}, nil, err
-	}
-	if err := topobuild.LiftAuditError(tessellation.RequireVertexLinks(ctx, len(mesh.Vertices), mesh.Triangles)); err != nil {
-		return nil, proofbound.RatInterval{}, nil, err
-	}
-	budget := proofbound.NewWorkBudget(ctx)
-	auditTris, err := revolvemesh.RequireRevolveFacetAreas(budget, mesh.Vertices, mesh.Triangles, mesh.CoordBound)
-	if err != nil {
-		return nil, proofbound.RatInterval{}, nil, err
-	}
-	if err := compositesweep.CrossSpanContactAudit(budget, auditTris, mesh.Triangles, spanOf, mesh.CoordBound); err != nil {
-		return nil, proofbound.RatInterval{}, nil, err
-	}
 	if tessellation.OrientationSign(mesh.Vertices, mesh.Triangles, r3.Vec{}) <= 0 {
-		return nil, proofbound.RatInterval{}, nil, fmt.Errorf(`%w: twisted Loft mesh has nonpositive orientation`, decaderr.ErrUnsupported)
+		return nil, proofbound.RatInterval{}, nil, nil, fmt.Errorf(`%w: twisted Loft mesh has nonpositive orientation`, decaderr.ErrUnsupported)
 	}
 	area := proofbound.PointInterval(new(big.Rat))
 	byFace := make(map[*topo.Face]proofbound.RatInterval, len(topobuild.Faces(body)))
@@ -179,7 +165,7 @@ func CompositeTwistMesh(ctx context.Context, body *topo.Body, cells []loftrecord
 			if !vertexIntervalsInitialized[vertexIndex] {
 				iv, ok := proofbound.IvVec3Of(mesh.Vertices[vertexIndex])
 				if !ok {
-					return nil, proofbound.RatInterval{}, nil, fmt.Errorf(`%w: twisted Loft facet has no area enclosure`, decaderr.ErrUnsupported)
+					return nil, proofbound.RatInterval{}, nil, nil, fmt.Errorf(`%w: twisted Loft facet has no area enclosure`, decaderr.ErrUnsupported)
 				}
 				vertexIntervals[vertexIndex] = iv
 				vertexIntervalsInitialized[vertexIndex] = true
@@ -188,7 +174,7 @@ func CompositeTwistMesh(ctx context.Context, body *topo.Body, cells []loftrecord
 		}
 		twice, ok := revolvemesh.IvTwoTriangleArea(points[0], points[1], points[2])
 		if !ok {
-			return nil, proofbound.RatInterval{}, nil, fmt.Errorf(`%w: twisted Loft facet has no area enclosure`, decaderr.ErrUnsupported)
+			return nil, proofbound.RatInterval{}, nil, nil, fmt.Errorf(`%w: twisted Loft facet has no area enclosure`, decaderr.ErrUnsupported)
 		}
 		facet := proofbound.IntervalScale(twice, big.NewRat(1, 2))
 		area = proofbound.IntervalAdd(area, facet)
@@ -199,7 +185,36 @@ func CompositeTwistMesh(ctx context.Context, body *topo.Body, cells []loftrecord
 			byFace[face] = facet
 		}
 	}
-	return mesh, area, byFace, nil
+	return mesh, area, byFace, twistMeshCheck(cells, mesh, spanOf), nil
+}
+
+// twistMeshCheck is what CompositeTwistMesh leaves unrun: each cell's own
+// crossing audit, then the sewn mesh's closure, vertex links, facet areas and
+// cross-span contact.
+func twistMeshCheck(cells []loftrecord.Payload, mesh *topo.Mesh, spanOf []int) *topo.HeldCheck {
+	own := make([]*topo.HeldCheck, len(cells))
+	for i, cell := range cells {
+		own[i] = cell.Held
+	}
+	return topo.NewHeldCheck(func(ctx context.Context) error {
+		for i, check := range own {
+			if err := check.Run(ctx); err != nil {
+				return fmt.Errorf("twisted sweep cell %d: %w", i, err)
+			}
+		}
+		if err := topobuild.RequireClosedMesh(mesh); err != nil {
+			return err
+		}
+		if err := topobuild.LiftAuditError(tessellation.RequireVertexLinks(ctx, len(mesh.Vertices), mesh.Triangles)); err != nil {
+			return err
+		}
+		budget := proofbound.NewWorkBudget(ctx)
+		auditTris, err := revolvemesh.RequireRevolveFacetAreas(budget, mesh.Vertices, mesh.Triangles, mesh.CoordBound)
+		if err != nil {
+			return err
+		}
+		return compositesweep.CrossSpanContactAudit(budget, auditTris, mesh.Triangles, spanOf, mesh.CoordBound)
+	})
 }
 
 func evalComposite(ctx context.Context, env topo.Env,
@@ -328,7 +343,7 @@ func evalComposite(ctx context.Context, env topo.Env,
 	for i := 1; i < len(pathSpanOfCell); i++ {
 		pathSpanOfCell[i] = 1
 	}
-	mesh, heldAreaIv, _, err := CompositeTwistMesh(ctx, body, held, len(poly.Points),
+	mesh, heldAreaIv, _, check, err := CompositeTwistMesh(ctx, body, held, len(poly.Points),
 		pathSpanOfCell, delta, volSymDiff)
 	if err != nil {
 		return nil, err
@@ -383,6 +398,7 @@ func evalComposite(ctx context.Context, env topo.Env,
 	body.Payload = CompositePayload{
 		Profile: profile, Plane: plane, Path: path, Angle: angle,
 		RecordArea: recordArea, Xform: xform, Mesh: mesh, Delta: delta,
+		Check: check,
 	}
 	return body, nil
 }

@@ -27,7 +27,12 @@ type ChainPayload struct {
 	Plane0, Plane1 sectionrecord.PlaneRecord
 	Frame0, Frame1 r3.Frame
 	Xform          r3.Transform
+	// Held is the crossing audit of the held ribbon, which the build leaves unrun.
+	Held *topo.HeldCheck
 }
+
+// HeldMeshCheck implements topo.HeldChecker.
+func (lp ChainPayload) HeldMeshCheck() *topo.HeldCheck { return lp.Held }
 
 // SurveyClass names the payload class a staged survey diagnostic reports
 // (internal/verifypublish), the name the evaluator has always published for it.
@@ -37,10 +42,10 @@ func (ChainPayload) SurveyClass() string { return "chainLoftPayload" }
 func (lp ChainPayload) Transform() r3.Transform { return lp.Xform }
 
 // ProvesSimple implements topo.SimpleProver. A chain loft records only the
-// held flat ribbon triangles. Its build runs the complete crossing audit
-// before committing a body, and placement rebuilds and audits that triangle
-// set again. A committed chain loft thus already proves leg 4 over the exact
-// sheet Verify reads.
+// held flat ribbon triangles. Its build leaves the complete crossing audit on
+// Held, and placement rebuilds that triangle set with its own check. Verify
+// runs Held before it reads leg 4, so leg 4 holds over the exact sheet it
+// reads only when that check passes.
 func (lp ChainPayload) ProvesSimple(context.Context) bool { return true }
 
 // Placed re-evaluates the same two records under the composed motion (core
@@ -48,11 +53,11 @@ func (lp ChainPayload) ProvesSimple(context.Context) bool { return true }
 // scratch, exactly as agent-docs/loft-design.md §4 states a loft placement does.
 func (lp ChainPayload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	lp.Xform = composed
-	return BuildChain(ctx, env, lp, proofbound.NewWorkBudget(ctx), freeform.NewFreeformWork(), freeform.NewFreeformWork())
+	return BuildChain(ctx, env, lp, freeform.NewFreeformWork(), freeform.NewFreeformWork())
 }
 
 // BuildChain builds the ribbon body: the two station chains, the two
-// wall triangles per chord cell, the crossing audit over that set, the B-rep
+// wall triangles per chord cell, the B-rep
 // topology with no cap, and the two readings a sheet publishes
 // (agent-docs/loft-design.md §16.5).
 //
@@ -61,7 +66,7 @@ func (lp ChainPayload) Placed(ctx context.Context, env topo.Env, composed r3.Tra
 // assemble; loftmesh.ChainLoftPlaneSideGate is what states the side instead, and the
 // local winding below is emitted unflipped because that gate has already
 // proven it correct.
-func BuildChain(ctx context.Context, env topo.Env, lp ChainPayload, budget *proofbound.WorkBudget, work0, work1 *freeform.FreeformWork) (*topo.Body, error) {
+func BuildChain(ctx context.Context, env topo.Env, lp ChainPayload, work0, work1 *freeform.FreeformWork) (*topo.Body, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -128,9 +133,6 @@ func BuildChain(ctx context.Context, env topo.Env, lp ChainPayload, budget *proo
 		)
 	}
 
-	if err := loftmesh.LoftCrossingAudit(budget, verts, tris); err != nil {
-		return nil, err
-	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -168,6 +170,9 @@ func BuildChain(ctx context.Context, env topo.Env, lp ChainPayload, budget *proo
 	if err := topobuild.ValidateAnalyticMeasurements(body); err != nil {
 		return nil, err
 	}
+	lp.Held = topo.NewHeldCheck(func(ctx context.Context) error {
+		return loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), verts, tris)
+	})
 	body.Payload = lp
 	return body, nil
 }

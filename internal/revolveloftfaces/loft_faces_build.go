@@ -57,15 +57,6 @@ func BuildLoftFaces(ctx context.Context, env topo.Env, sections []LoftFacesSecti
 		return nil, err
 	}
 	base := sections[0].Slice.Base
-	if layout, ok := loftmesh.LoftFacesCapLayout(base.Tris[:len(sections[0].Ring)],
-		len(sections)-1, len(mesh.Tris)); ok {
-		err = loftmesh.LoftCrossingAuditWithCaps(ctx, mesh.Verts, mesh.Tris, layout)
-	} else {
-		err = loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), mesh.Verts, mesh.Tris)
-	}
-	if err != nil {
-		return nil, err
-	}
 	if err := Orient(&mesh, base, source, embedding.Sign); err != nil {
 		return nil, err
 	}
@@ -111,7 +102,23 @@ func BuildLoftFaces(ctx context.Context, env topo.Env, sections []LoftFacesSecti
 		StationGroup: append([]int(nil), base.Src[:len(source.SourceStation)]...),
 		Final:        embedding.Maps[len(embedding.Maps)-1], Group: len(mesh.Groups) - 1,
 		Tangent: tangent}
-	return facetedrecord.BuildWithProof(ctx, env, mesh, audit, measurement.Measurement{}, nil)
+	body, err := facetedrecord.BuildWithProof(ctx, env, mesh, audit, measurement.Measurement{}, nil)
+	if err != nil {
+		return nil, err
+	}
+	body.HeldChecks = []*topo.HeldCheck{heldAudit(mesh.Verts, mesh.Tris, base.Tris[:len(sections[0].Ring)], len(sections)-1)}
+	return body, nil
+}
+
+// heldAudit is the crossing audit of the assembled shell, which the build
+// leaves unrun (topo.HeldCheck).
+func heldAudit(verts []r3.Vec, tris, base [][3]int, bands int) *topo.HeldCheck {
+	return topo.NewHeldCheck(func(ctx context.Context) error {
+		if layout, ok := loftmesh.LoftFacesCapLayout(base, bands, len(tris)); ok {
+			return loftmesh.LoftCrossingAuditWithCaps(ctx, verts, tris, layout)
+		}
+		return loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), verts, tris)
+	})
 }
 
 func assembleLoftFaces(ctx context.Context, ref provenance.Producer,

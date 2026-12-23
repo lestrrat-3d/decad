@@ -1151,8 +1151,13 @@ reads. The `stationRound` row owns the free-form station's mechanism.
 
 **A ruled wall can cross another wall the two 2D profiles alone would never
 reveal** — extreme twist between the two sections is exactly the shape the
-target case (a helical tooth) invites. decad never builds an unproven
-solid (modify §1), so this is a build-time gate, not a `Verify` question.
+target case (a helical tooth) invites. The operation does not run this audit:
+`Loft` and `LoftChain` record it on the payload (`topo.HeldCheck`), and
+`Document.Verify`, a mesh at `VerifyBoundary` or above, and a contact or mass
+query run it (`agent-docs/verification-design.md`, "Unrun held checks"). The
+bounds of §8 assume it passes. Where this document says the audit refuses a
+loft, or that S7's audit arm or S8 stops a build, those callers get the refusal
+and the build succeeds.
 
 The audit decides every pair among the assembled triangle set — the wall
 triangles §5.1's Table C gives every cell of every loop, plus the two

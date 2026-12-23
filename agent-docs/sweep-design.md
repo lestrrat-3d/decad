@@ -1387,10 +1387,9 @@ still needs exact central symmetry (§17.4), and a line-and-arc path still
 needs its centroid on the axis (§17.2). The path is one positive-Z `LineTo` from the
 origin, and the absolute denoted angle is at most one radian. One Loft cell
 builds it. A wide thin section can fold the long walls of one flat cell
-through each other (a 15.4 × 4.75 mm rectangle does at 35°–55°); Loft's facet
-audit then refuses with `ErrDegenerate`, and the build retries with §17.3's
-stationed cells. Any other refusal stands. A one-cell build that succeeds is
-unchanged. Sheets, mitred joins, section scale, other paths and other profiles
+through each other (a 15.4 × 4.75 mm rectangle does at 35°–55°). The build
+does not test for that: the body commits, and `Verify` reports it invalid from
+Loft's facet audit, which the payload holds unrun. Sheets, mitred joins, section scale, other paths and other profiles
 are S11 refusals. The preflight uses exact rational coordinates and commits no
 body on refusal. The twist must start on the origin XY sketch; a consumer needing
 another axis builds at the origin and moves the body with `Transform`, which
@@ -1499,8 +1498,9 @@ volume is at most its maximum departure times the product of proven bounds
 on its profile-edge and path-parameter derivatives. Both cap homotopies
 are charged by their perturbed triangle areas. The eight nonnegative cell
 allowances add to §17.1's line allowance and each Loft's own
-ideal-to-held allowance. The build also audits exact held-facet contact
-across cells, watertight edges, vertex links and positive orientation.
+ideal-to-held allowance. The build checks positive orientation. It leaves the
+audits of each cell's facet contact, contact across cells, watertight edges,
+vertex links and facet areas unrun on the payload, for `Verify`.
 It refuses a total allowance as large as the true body volume; the
 `VerifyAll` certificate cannot permit the entire body to disappear.
 

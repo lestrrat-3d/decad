@@ -45,6 +45,8 @@ type Payload struct {
 	wallPlanes map[*topo.Face]wallPlaneBound
 	// placementPairing is a cache for Placed; Body.Digest leaves it out.
 	placementPairing *placementPairing
+	// Held is the crossing audit of the held shell, which the build leaves unrun.
+	Held *topo.HeldCheck
 	// SourceIdentity is shared only by the original Loft and its own placed
 	// copies. It lets a structural consumer require one authenticated source.
 	SourceIdentity     *SourceIdentity
@@ -256,11 +258,14 @@ func (Payload) SurveyClass() string { return "loftPayload" }
 // Transform is the accumulated rigid placement.
 func (pl Payload) Transform() r3.Transform { return pl.Xform }
 
+// HeldMeshCheck implements topo.HeldChecker.
+func (pl Payload) HeldMeshCheck() *topo.HeldCheck { return pl.Held }
+
 // ProvesSimple implements topo.SimpleProver. A payload with SurfaceResult true
 // and SectionDelta zero admits leg 4 on an argument STRONGER than the prism's:
-// the evaluator cannot return a loft body at ALL unless agent-docs/loft-design.md
-// §6's crossing audit already passed over the complete held triangle set —
-// walls and both caps together — and non-self-intersection of a SUBSET (the
+// Verify runs Held, agent-docs/loft-design.md §6's crossing audit over the
+// complete held triangle set — walls and both caps together — and answers
+// Valid only when it passes. Non-self-intersection of a SUBSET (the
 // walls alone, once the caps are omitted) follows from non-self-intersection
 // of that superset with no further proof needed. A positive SectionDelta means
 // the body denotes a curved surface the held chords are only WITHIN that
