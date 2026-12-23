@@ -379,7 +379,7 @@ func (w *topologyWalk) orientedEdge(v stepread.Value) (int, error) {
 			return 0, err
 		}
 	}
-	curve, err := w.entity(edge.Params[3], "curve")
+	curve, err := edgeCurve(w.m, edge.Params[3])
 	if err != nil {
 		return 0, err
 	}

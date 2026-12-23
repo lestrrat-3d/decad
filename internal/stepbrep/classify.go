@@ -213,7 +213,7 @@ func (r *reader) edgeEnds(edge stepread.Entity) (walkedEdge, error) {
 		return walkedEdge{}, err
 	}
 	w := walkedEdge{id: edge.ID, points: []r3.Vec{start, end}}
-	curve, err := r.entity(edge.Params[3], "curve")
+	curve, err := edgeCurve(r.m, edge.Params[3])
 	if err != nil {
 		return walkedEdge{}, err
 	}
@@ -649,7 +649,7 @@ func (c *classifier) exactPlacementAxis(v stepread.Value) (ratVec3, error) {
 // circleOf is the CIRCLE entity an EDGE_CURVE runs along.
 func (c *classifier) circleOf(edge int) (stepread.Entity, error) {
 	e := c.r.m.Entities[edge]
-	curve, err := c.r.entity(e.Params[3], "curve")
+	curve, err := edgeCurve(c.r.m, e.Params[3])
 	if err != nil {
 		return stepread.Entity{}, err
 	}

@@ -92,6 +92,30 @@ type circleGeom struct {
 	radius float64
 }
 
+// edgeCurve is the 3D curve an EDGE_CURVE's edge_geometry names. A SURFACE_CURVE or SEAM_CURVE stands for its curve_3d;
+// its pcurves are not read.
+func edgeCurve(m *stepread.Model, v stepread.Value) (stepread.Entity, error) {
+	lookup := func(v stepread.Value) (stepread.Entity, error) {
+		ref, ok := v.(stepread.Ref)
+		if !ok {
+			return stepread.Entity{}, fmt.Errorf("%w: a curve is not a reference", ErrMalformed)
+		}
+		e, ok := m.Entities[int(ref)]
+		if !ok {
+			return stepread.Entity{}, fmt.Errorf("%w: curve #%d is not defined", ErrMalformed, ref)
+		}
+		return e, nil
+	}
+	curve, err := lookup(v)
+	if err != nil || (curve.Name != "SURFACE_CURVE" && curve.Name != "SEAM_CURVE") {
+		return curve, err
+	}
+	if len(curve.Params) < 2 {
+		return stepread.Entity{}, fmt.Errorf("%w: #%d is not a %s", ErrMalformed, curve.ID, curve.Name)
+	}
+	return lookup(curve.Params[1])
+}
+
 // edgeSampling is an EDGE_CURVE's points from its start vertex to its end vertex,
 // both included. A circular edge carries its circle and its signed sweep about
 // circle.f.z from start to end; a line has a nil circle and no sweep.
@@ -135,7 +159,7 @@ func (r *reader) edgeSampling(edge stepread.Entity) (edgeSampling, error) {
 	if err != nil {
 		return edgeSampling{}, err
 	}
-	curve, err := r.entity(edge.Params[3], "curve")
+	curve, err := edgeCurve(r.m, edge.Params[3])
 	if err != nil {
 		return edgeSampling{}, err
 	}
