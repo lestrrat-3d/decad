@@ -196,13 +196,15 @@ func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, po
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	if err := settleHeldChecks(ctx, a, b); err != nil {
-		return false, err
-	}
 	// The proof reads each held mesh as the solid's own boundary, which an
 	// unanswered check has not established.
-	if topo.HeldChecksPending(ctx, bodyNode(a)) || topo.HeldChecksPending(ctx, bodyNode(b)) {
-		return false, nil
+	passedA, err := topo.HeldChecksPassed(ctx, bodyNode(a))
+	if err != nil {
+		return false, err
+	}
+	passedB, err := topo.HeldChecksPassed(ctx, bodyNode(b))
+	if err != nil || !passedA || !passedB {
+		return false, err
 	}
 	return contactpair.ProveSeparated(ctx, verifyAllMesher{}, bodyNode(a), bodyNode(b), poseA, poseB, req)
 }

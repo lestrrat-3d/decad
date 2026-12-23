@@ -1810,7 +1810,8 @@ verification results.
   checks have run. `Body.Tessellate`, `SectionOutline` and the point queries
   read through it. The last two need the proofs, so they refuse or stay
   undecided until then. `ProvePairSeparated` returns false while either body
-  has an unrun check of any kind (`topo.HeldChecksPending`).
+  has an unrun check of any kind, and reads each check's answer and refusal
+  together (`topo.HeldChecksPassed`).
   A mesh that a query itself builds at its caller's tolerance is no body's, so
   no later `Verify` could check it. `topo.SettleMeshChecks` runs its checks when
   the caller asked for the proof, and records them inside an operation.

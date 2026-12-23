@@ -576,3 +576,4 @@
 15	0.00	TestSTLAlignedCacheResult
 15	0.00	TestRegroupShiftedUnionChargesTheEarlierMove
 15	0.00	TestExactUnionMeshHasPlanarRecord
+15	0.03	TestProvePairSeparatedReadsEachCheckOnce

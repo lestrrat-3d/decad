@@ -96,12 +96,35 @@ func (m *StitchedMesh) collapsed(tri [3]int) bool {
 	return zeroXpt(proof.XtriangleNormal(proof.XptOf(m.Verts[tri[0]]), proof.XptOf(m.Verts[tri[1]]), proof.XptOf(m.Verts[tri[2]])))
 }
 
+// middleCorner returns the index of the corner of the collapsed facet tri that
+// lies between the other two. The corners are distinct points of one line, so
+// their coordinates differ pairwise on every axis the line is not normal to, and
+// comparing the held floats there is exact. Edge lengths would not do: two can
+// round to one float.
+func (m *StitchedMesh) middleCorner(tri [3]int) int {
+	at := func(axis, k int) float64 {
+		v := m.Verts[tri[k]]
+		return [3]float64{v.X, v.Y, v.Z}[axis]
+	}
+	axis := 0
+	for axis < 2 && at(axis, 0) == at(axis, 1) {
+		axis++
+	}
+	for k := range 2 {
+		p, q, r := at(axis, k), at(axis, k+1), at(axis, (k+2)%3)
+		if (q < p) != (r < p) {
+			return k
+		}
+	}
+	return 2
+}
+
 // splitNeighbour replaces the collapsed facet t and the facet across its
 // longest edge by the two halves of that facet.
 func (m *StitchedMesh) splitNeighbour(t int, edges *edgetable.Table) (facetSplit, bool) {
 	tri := m.Tris[t]
-	k, _ := needleEdge(m.Verts, tri)
-	u, w, b := tri[k], tri[(k+1)%3], tri[(k+2)%3]
+	k := m.middleCorner(tri)
+	b, u, w := tri[k], tri[(k+1)%3], tri[(k+2)%3]
 	o, ok := edges.Get(w, u)
 	if !ok || o == t {
 		return facetSplit{}, false

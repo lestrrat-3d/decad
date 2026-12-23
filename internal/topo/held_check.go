@@ -167,6 +167,29 @@ func HeldChecksPending(ctx context.Context, b *Body) bool {
 	})
 }
 
+// HeldChecksPassed reports whether every check b's geometry rests on has
+// passed, and returns the first refusal. It reads each check's answer and error
+// together, so a verification that ends meanwhile cannot hide a refusal. A
+// caller that states a proof of its own reads this in place of SettleHeldChecks.
+// Inside a modeling operation the checks count as passed and are recorded; a
+// verification runs them.
+func HeldChecksPassed(ctx context.Context, b *Body) (bool, error) {
+	if AssumesChecks(ctx) || ctx.Value(verifyingKey{}) != nil {
+		err := SettleHeldChecks(ctx, b)
+		return err == nil, err
+	}
+	passed := true
+	var refusal error
+	for _, c := range b.UnrunChecks() {
+		answered, err := c.Answer()
+		passed = passed && answered && err == nil
+		if refusal == nil {
+			refusal = err
+		}
+	}
+	return passed, refusal
+}
+
 // InheritHeldChecks gives produced every check its operation assumed and every
 // check its sources rest on, except those already answered with a pass. A
 // payload rebuilt from its record keeps its source's checks beside its own: its
