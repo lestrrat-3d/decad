@@ -3476,6 +3476,8 @@
 15	0.00	TestHoleRefusesAFaceThatIsNeitherPlaneNorCylinder
 15	3.30	TestHoleThreadBlindStopsAtTheLength
 15	6.40	TestHoleThreadStartsAtTheFloorOfACounterbore
+15	0.00	TestIntersectCentroidBoundCoversLostLump
+15	0.00	TestIntersectCylinderAtBoxCorner
 15	0.00	TestIntersectOverlappingCubes
 15	31.60	TestIntersectPlacedSeat
 15	0.00	TestLoftCapChamferTurnedSquare
