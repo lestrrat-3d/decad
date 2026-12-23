@@ -246,7 +246,7 @@ func CertifyRoot(ctx context.Context, fit sectionrecord.FitSplineSeg, circle sec
 		return RootCertificate{}, err
 	}
 	cert.SpeedUpper = speedUpper
-	if _, _, err := ArcDeparture(cert, arc, fitArrives, radius); err != nil {
+	if _, _, _, err := ArcDeparture(cert, arc, fitArrives, radius); err != nil {
 		return RootCertificate{}, err
 	}
 	if err := idealFitArcSeparation(ctx, spans, params, total, fit, fitArrives,
