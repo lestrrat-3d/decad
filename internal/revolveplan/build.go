@@ -442,7 +442,7 @@ func buildRevolveLoop(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 					// shared, by construction, between side faces i-1 and i
 					// of THIS build alone (fullRevLoops below), exactly the
 					// role a prism's own rim edge plays for its two caps.
-					Denot: body.Doc.MintCurve(ctx),
+					Denot: body.Doc.MintCurve(ctx).Ref(),
 					Curve: surfacegeom.Circle3{Center: center, Axis: jAxis, Radius: jRadius},
 					Start: seam,
 					End:   seam,
@@ -471,7 +471,7 @@ func buildRevolveLoop(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 						// (internal/denotation): this junction arc is shared, by
 						// construction, between side faces i-1 and i of THIS
 						// build alone.
-						Denot: body.Doc.MintCurve(ctx),
+						Denot: body.Doc.MintCurve(ctx).Ref(),
 						Curve: surfacegeom.Arc3{Center: center, Axis: jAxis, Radius: jRadius},
 						Start: j.v0,
 						End:   j.v1,
@@ -957,7 +957,7 @@ func buildChainRevolveWalls(ctx context.Context, alloc topo.Alloc, body *topo.Bo
 				Convex:      turn > 0,
 				Length:      latitudeLength,
 				LengthBound: frame.LengthBound(latitudeLength, latitudeBound),
-				Denot:       body.Doc.MintCurve(ctx),
+				Denot:       body.Doc.MintCurve(ctx).Ref(),
 				Curve:       surfacegeom.Circle3{Center: center, Axis: wDir.Scale(sweepSign), Radius: units.Millimeters(j.rho)},
 				Start:       seam,
 				End:         seam,
@@ -982,7 +982,7 @@ func buildChainRevolveWalls(ctx context.Context, alloc topo.Alloc, body *topo.Bo
 					Convex:      turn > 0,
 					Length:      arcLength,
 					LengthBound: frame.LengthBound(arcLength, arcBound),
-					Denot:       body.Doc.MintCurve(ctx),
+					Denot:       body.Doc.MintCurve(ctx).Ref(),
 					Curve:       surfacegeom.Arc3{Center: center, Axis: wDir.Scale(sweepSign), Radius: units.Millimeters(j.rho)},
 					Start:       j.v0,
 					End:         j.v1,

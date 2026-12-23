@@ -28,7 +28,7 @@ func NewVertexTable() *VertexTable {
 }
 
 func (t *VertexTable) classOf(v *topo.Vertex) int {
-	return t.ClassOf(v, v.Position, v.Bound.Base(), v.Denot, v.Denot.ID != 0)
+	return t.ClassOf(v, v.Position, v.Bound.Base(), v.CurveToken(), v.CurveToken().ID != 0)
 }
 
 // Plan records the admitted free-edge pairs over one Stitch call.
@@ -209,7 +209,7 @@ func buildPlan(faces []*topo.Face, merged map[*topo.Vertex]mergedVertex) *Plan {
 			table.classOf(v)
 			return
 		}
-		class := table.ClassOf(v, m.at, 0, v.Denot, false)
+		class := table.ClassOf(v, m.at, 0, v.CurveToken(), false)
 		mergedBound[class] = max(mergedBound[class], m.dist)
 	}
 	for _, f := range faces {
@@ -238,7 +238,7 @@ func buildPlan(faces []*topo.Face, merged map[*topo.Vertex]mergedVertex) *Plan {
 					continue
 				}
 				_, isLine := e.Curve.(surfacegeom.Line3)
-				if !isLine && e.Denot.ID == 0 && !zeroBoundCircular(e) { // J2, then J5, or the certificate
+				if !isLine && e.CurveToken().ID == 0 && !zeroBoundCircular(e) { // J2, then J5, or the certificate
 					continue
 				}
 				c := stitchweld.Candidate[*topo.Edge]{
@@ -276,7 +276,7 @@ func edgesJoin(a, b *topo.Edge) bool {
 	if aLine && bLine {
 		return true
 	}
-	if denotation.SameCurve(a.Denot, b.Denot) && sameCurveVariant(a.Curve, b.Curve) {
+	if denotation.SameCurve(a.CurveToken(), b.CurveToken()) && sameCurveVariant(a.Curve, b.Curve) {
 		return true
 	}
 	return zeroBoundCircular(a) && zeroBoundCircular(b) && sameZeroBoundCircle(a, b)

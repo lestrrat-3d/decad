@@ -319,7 +319,7 @@ func (rp Payload) sweptVertex(alloc topo.Alloc, b revolvemesh.RevolveBasis, z, r
 	for _, end := range ends {
 		gap = math.Max(gap, rp.sweptGap(held, at, end))
 	}
-	return topobuild.NewVertex(alloc, topo.Vertex{Position: held, Bound: units.Millimeters(gap), Denot: denot})
+	return topobuild.NewVertex(alloc, topo.Vertex{Position: held, Bound: units.Millimeters(gap), Denot: denot.Ref()})
 }
 
 // frameCharge is massmoment.MapCharge over the map the record denotes

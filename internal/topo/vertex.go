@@ -17,7 +17,7 @@ type Vertex struct {
 	// (internal/denotation): non-zero only for a vertex a builder stamped at one
 	// denoted sweep level, and zero ("no certificate") for every vertex no
 	// builder in this package mints one for.
-	Level denotation.LevelToken
+	Level *denotation.LevelToken
 	// Denot is the CURVE half of the shared-denotation certificate
 	// (internal/denotation): non-zero only for a vertex a builder minted one for —
 	// today a straight prism's rim corner (internal/prismrecord/build.go) and a revolve's
@@ -28,9 +28,25 @@ type Vertex struct {
 	// (stitchrecord's rebuildTopology, stitchrecord's
 	// copyFaceUnder, patchchain's copyFacesUnder). Zero ("no
 	// certificate") for every vertex no builder or copier stamps.
-	Denot denotation.CurveToken
+	Denot *denotation.CurveToken
 	// Owner is the root Vertex handle that holds this node by value. Root
 	// sets it when the handle is born and maps a node back to its handle
 	// through it; nothing else writes it.
 	Owner any
+}
+
+// LevelToken is the level certificate, the zero token where none is stamped.
+func (v *Vertex) LevelToken() denotation.LevelToken {
+	if v.Level == nil {
+		return denotation.LevelToken{}
+	}
+	return *v.Level
+}
+
+// CurveToken is the curve certificate, the zero token where none is stamped.
+func (v *Vertex) CurveToken() denotation.CurveToken {
+	if v.Denot == nil {
+		return denotation.CurveToken{}
+	}
+	return *v.Denot
 }

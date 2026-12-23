@@ -436,6 +436,15 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 	if !budget.Replay {
 		coneAxial = coneAxialMin(in.Groups, faceGroup, verts, tris, facetFace)
 	}
+	// Every face with the same bound shares one boxed Faceted surface: a mesh can hold hundreds of thousands.
+	var boxed surfacegeom.Surface
+	var boxedBits uint64
+	faceted := func(delta float64) surfacegeom.Surface {
+		if bits := math.Float64bits(delta); boxed == nil || bits != boxedBits {
+			boxed, boxedBits = surfacegeom.Faceted{Bound: units.Millimeters(delta)}, bits
+		}
+		return boxed
+	}
 	for _, f := range proofFaces {
 		delta, _, err := readProof(f)
 		if err != nil {
@@ -490,13 +499,13 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 				continue
 			}
 			f.NormalBound, f.Reversed, f.Denoted = 0, false, nil
-			f.Surface = surfacegeom.Faceted{Bound: units.Millimeters(delta)}
+			f.Surface = faceted(delta)
 			continue
 		}
 		if group.Surface != nil {
 			f.Surface = group.Surface
 		} else {
-			f.Surface = surfacegeom.Faceted{Bound: units.Millimeters(delta)}
+			f.Surface = faceted(delta)
 		}
 	}
 

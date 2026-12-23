@@ -201,7 +201,7 @@ func copyFaceUnder(ctx context.Context, alloc topo.Alloc, srcFace *topo.Face, xf
 		// restates under xform, composing rather than overwriting, so a
 		// vertex unstitched and later placed still carries the true
 		// accumulated motion.
-		nv := topobuild.NewVertex(alloc, topo.Vertex{Position: p, Bound: units.Millimeters(bound), Denot: old.Denot.Compose(xform)})
+		nv := topobuild.NewVertex(alloc, topo.Vertex{Position: p, Bound: units.Millimeters(bound), Denot: old.CurveToken().Compose(xform).Ref()})
 		newVertByOld[old] = nv
 		return nv, nil
 	}
@@ -232,7 +232,7 @@ func copyFaceUnder(ctx context.Context, alloc topo.Alloc, srcFace *topo.Face, xf
 			Length:          old.Length,
 			LengthBound:     lengthBound,
 			LengthUnbounded: old.LengthUnbounded,
-			Denot:           old.Denot.Compose(xform),
+			Denot:           old.CurveToken().Compose(xform).Ref(),
 			Curve:           curve,
 			Start:           start,
 			End:             end,

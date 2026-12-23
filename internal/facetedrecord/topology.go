@@ -3,6 +3,7 @@ package facetedrecord
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 
@@ -70,9 +71,14 @@ func buildTopologyWithBudget(
 		return v
 	}
 	edgeObj := map[*facetedtopology.Edge]*topo.Edge{}
+	// Chains with the same bound share one boxed FacetedCurve.
+	var shared surfacegeom.Curve
+	var sharedBits uint64
 	for _, chain := range plan.Edges {
-		var curve surfacegeom.Curve = surfacegeom.FacetedCurve{Bound: units.Millimeters(chain.Bound)}
-		retained := false
+		if bits := math.Float64bits(chain.Bound); shared == nil || bits != sharedBits {
+			shared, sharedBits = surfacegeom.FacetedCurve{Bound: units.Millimeters(chain.Bound)}, bits
+		}
+		curve, retained := shared, false
 		if analytic, ok := retainedRimCurve(chain, faces, verts, vertexBound); ok {
 			curve, retained = analytic, true
 		} else if budget == nil {

@@ -62,7 +62,7 @@ type Edge struct {
 	// (internal/denotation): non-zero only for a rim edge a builder stamped at one
 	// denoted sweep level, and zero ("no certificate") for every edge no
 	// builder in this package mints one for.
-	Level denotation.LevelToken
+	Level *denotation.LevelToken
 	// Denot is the CURVE half of the shared-denotation certificate
 	// (internal/denotation): non-zero only for an edge a builder minted one for —
 	// today a straight prism's rim edge (internal/prismrecord/build.go) and a revolve's
@@ -72,7 +72,7 @@ type Edge struct {
 	// patchchain's copyFacesUnder). It is what internal/stitchrecord/plan.go's
 	// BuildPlan reads to lift Table J's J5 for a bounded pair. Zero
 	// ("no certificate") for every edge no builder or copier stamps.
-	Denot denotation.CurveToken
+	Denot *denotation.CurveToken
 	// Curve is the edge's tagged geometry in its internal variant. Root
 	// Edge.Curve converts it to the public variant with publicCurve.
 	Curve surfacegeom.Curve
@@ -87,4 +87,20 @@ type Edge struct {
 	// sets it when the handle is born and maps a node back to its handle
 	// through it; nothing else writes it.
 	Owner any
+}
+
+// LevelToken is the level certificate, the zero token where none is stamped.
+func (e *Edge) LevelToken() denotation.LevelToken {
+	if e.Level == nil {
+		return denotation.LevelToken{}
+	}
+	return *e.Level
+}
+
+// CurveToken is the curve certificate, the zero token where none is stamped.
+func (e *Edge) CurveToken() denotation.CurveToken {
+	if e.Denot == nil {
+		return denotation.CurveToken{}
+	}
+	return *e.Denot
 }

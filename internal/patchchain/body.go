@@ -230,7 +230,7 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 		// The CURVE half of the shared-denotation certificate (internal/denotation)
 		// restates under xform, composing rather than overwriting, exactly
 		// as the unstitch face copy does.
-		nv := topobuild.NewVertex(alloc, topo.Vertex{Position: at, Bound: units.Millimeters(bound), Denot: old.Denot.Compose(xform)})
+		nv := topobuild.NewVertex(alloc, topo.Vertex{Position: at, Bound: units.Millimeters(bound), Denot: old.CurveToken().Compose(xform).Ref()})
 		newVertByOld[old] = nv
 		return nv, nil
 	}
@@ -262,7 +262,7 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 			Length:          old.Length,
 			LengthBound:     lengthBound,
 			LengthUnbounded: old.LengthUnbounded,
-			Denot:           old.Denot.Compose(xform),
+			Denot:           old.CurveToken().Compose(xform).Ref(),
 			Curve:           curve,
 			Start:           start,
 			End:             end,

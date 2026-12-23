@@ -838,12 +838,12 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 			if err := budget.ReserveRecords(ctx, 1); err != nil {
 				return nil, err
 			}
-			if err := budget.ReserveArray(ctx, 1, uint64(unsafe.Sizeof(topo.Vertex{}))+128); err != nil {
+			if err := budget.ReserveArray(ctx, 1, topo.VertexReplayBytes+128); err != nil {
 				return nil, err
 			}
 		}
 		base := proofbound.AbsSumUpper(delta, zDelta, lift)
-		return topobuild.NewVertex(env.Alloc, topo.Vertex{Position: held, Bound: units.Millimeters(proofbound.AbsSumUpper(base, extra)), Level: level, Denot: mintCurve()}), nil
+		return topobuild.NewVertex(env.Alloc, topo.Vertex{Position: held, Bound: units.Millimeters(proofbound.AbsSumUpper(base, extra)), Level: level.Ref(), Denot: mintCurve().Ref()}), nil
 	}
 	var bottomV, topV []*topo.Vertex
 	// seamBottom/seamTop are the SINGLE seam vertex a lone closed walk's rim
@@ -940,7 +940,7 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 				if err := budget.ReserveRecords(ctx, 1); err != nil {
 					return nil, nil, nil, proofbound.BoundedScalar{}, err
 				}
-				if err := budget.ReserveArray(ctx, 1, uint64(unsafe.Sizeof(topo.Edge{}))); err != nil {
+				if err := budget.ReserveArray(ctx, 1, topo.EdgeReplayBytes); err != nil {
 					return nil, nil, nil, proofbound.BoundedScalar{}, err
 				}
 			}
@@ -992,7 +992,7 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 			if err := budget.ReserveRecords(ctx, 2); err != nil {
 				return nil, nil, nil, proofbound.BoundedScalar{}, err
 			}
-			if err := budget.ReserveArray(ctx, 2, uint64(unsafe.Sizeof(topo.Edge{}))); err != nil {
+			if err := budget.ReserveArray(ctx, 2, topo.EdgeReplayBytes); err != nil {
 				return nil, nil, nil, proofbound.BoundedScalar{}, err
 			}
 			if err := budget.ReserveBytes(ctx, 1024); err != nil {
@@ -1017,13 +1017,13 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 		// The LEVEL certificate travels uniformly, whatever curve kind this
 		// rim edge carries: every rim edge at one end is stamped by the SAME
 		// Build call over the SAME recorded frame and level.
-		bottomEdge.Level = levelZ0
-		topEdge.Level = levelZ1
+		bottomEdge.Level = levelZ0.Ref()
+		topEdge.Level = levelZ1.Ref()
 		// The CURVE certificate is minted fresh per rim edge, never shared:
 		// each rim edge denotes its OWN curve (a different wall's own top or
 		// bottom boundary), unlike the level, which many rim edges share.
-		bottomEdge.Denot = mintCurve()
-		topEdge.Denot = mintCurve()
+		bottomEdge.Denot = mintCurve().Ref()
+		topEdge.Denot = mintCurve().Ref()
 
 		if budget != nil {
 			if err := budget.ReserveRecords(ctx, uint64(len(w.Segs))); err != nil {
@@ -1063,7 +1063,7 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 			if err := budget.ReserveRecords(ctx, 1+loops+coedges); err != nil {
 				return nil, nil, nil, proofbound.BoundedScalar{}, err
 			}
-			if err := budget.ReserveArray(ctx, 1, uint64(unsafe.Sizeof(topo.Face{}))); err != nil {
+			if err := budget.ReserveArray(ctx, 1, topo.FaceReplayBytes); err != nil {
 				return nil, nil, nil, proofbound.BoundedScalar{}, err
 			}
 			if err := budget.ReserveArray(ctx, loops, uint64(unsafe.Sizeof(topo.Loop{}))+uint64(unsafe.Sizeof((*topo.Loop)(nil)))); err != nil {
