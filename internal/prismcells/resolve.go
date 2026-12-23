@@ -155,7 +155,6 @@ func resolveUnion(ctx context.Context, budget *proofbound.WorkBudget, pa, pb mom
 	}
 	// §4.2: retain the certified line junctions of a mixed loop. A later
 	// Cut otherwise walks two rounded parameters into distinct endpoints.
-	// All-line merges keep their ordinary §7 displacement accounting.
 	if candidate.arc && !candidate.excluded && cutDelta != 0 && reexpress.Identity && !sceneDelta.HasSharedSpans() &&
 		sceneDelta.Merged(deltaA, deltaB, reexpress.Delta, 0) == 0 {
 		exact, ok, err := exactUnionLoop(budget, s, len(tags), chain, merged.Outer.Segments)
@@ -166,14 +165,16 @@ func resolveUnion(ctx context.Context, budget *proofbound.WorkBudget, pa, pb mom
 			merged.Outer.Segments, cutDelta = exact, 0
 		}
 	}
-	// §4.2: a line loop over shared walls is restated at the recorded corners
-	// its cuts stand for, so a chain of flush operands gains no displacement.
+	// §4.2: a line loop is restated at the points its cuts stand for, so
+	// crossing or flush operands gain no displacement. A loop with neither a cut
+	// nor a shared wall keeps its record and charge.
 	// The map's rounding allowance is dropped with the cut charge where every
 	// mapped point is proven exact.
-	if !candidate.arc && !candidate.excluded && sceneDelta.HasSharedSpans() &&
-		(cutDelta != 0 || reexpress.Delta != 0) && (reexpress.Delta == 0 || reexpress.exact) &&
+	if !candidate.arc && !candidate.excluded &&
+		(cutDelta != 0 || sceneDelta.HasSharedSpans() && reexpress.Delta != 0) &&
+		(reexpress.Delta == 0 || reexpress.exact) &&
 		proofbound.AbsSumUpper(deltaA, deltaB, sceneDelta.A, sceneDelta.B) == 0 {
-		exact, ok, err := exactSharedWallLoop(budget, s, tags, sceneDelta.shared, chain, merged.Outer.Segments)
+		exact, ok, err := exactLineLoop(budget, s, tags, sceneDelta.shared, chain, merged.Outer.Segments)
 		if err != nil {
 			return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
 		}

@@ -538,14 +538,13 @@ a charged failure or certify the candidate after cancellation.
 Sketch must certify every cut as a paired line crossing at one binary64 point.
 Check exact source membership, traversal order and closure around the entire loop.
 On success, store whole lines between those endpoints and drop only the cut charge.
-Otherwise retain the original fragments and charge. An all-line loop without a
-shared span keeps §7's ordinary displacement accounting.
+Otherwise retain the original fragments and charge.
 
-**An all-line loop over shared walls** (two flush boxes, a row of them) is
-restated the same way (`prismcells.exactSharedWallLoop`), so a chain of such
-`Union`s gains no displacement from step to step. It requires zero input and walk
-displacement, and every shared span on one exact line
-(`CoincidentReading.ExactLineCarriers`). Operand B's re-expression is either the
+**An all-line loop** (two boxes that cross, two flush boxes, a row of them) is
+restated the same way (`prismcells.exactLineLoop`), so a chain of such `Union`s
+gains no displacement from step to step, and `Shell`, `Draft` and `Split` take the
+result. It requires zero input and walk displacement, and every shared span, if
+there is one, on one exact line (`CoincidentReading.ExactLineCarriers`). Operand B's re-expression is either the
 identity or proven to put every mapped point at its exact position
 (`NewChargedReexpression`). Pieces of one line that run straight on are joined
 first. Each junction left must be one of:
@@ -559,8 +558,10 @@ At each recorded corner `cutAtCorner` (Part G §3 A3) must also hold: no other c
 lies near enough for Sketch to have joined it with that corner. Traversal order
 and closure are checked as above. On success the loop is whole lines between those
 points, with no cut, gap or re-expression charge. Any failure retains the original
-fragments and every charge. The equal-interval group `Union` (Part G §3 A5) applies
-the same rule to all of its loops or to none, under the identity re-expression.
+fragments and every charge, as where two slanted walls cross at a point no binary64
+pair holds. The equal-interval group `Union` (Part G §3 A5) and the line class of
+the one-scene `Union` (§4.6) apply the same rule to all of their loops or to none,
+under the identity re-expression.
 
 **`Cut`/`Intersect`, "clean" sub-case: structural whole-loop match, no
 per-cell classification at all.** When operand B's boundary does not touch
@@ -874,7 +875,8 @@ operand live.
 Every source region enters `BuildSceneRegions` once, in the same plane. The
 work cap applies to the sum of all input segments. `SplitRuns` resolves
 shared stations, `CellsHaveNoVoid` refuses an enclosed void, and
-`MergeLoops` keeps the exterior boundary; a boundary that does not chain into
+`MergeLoopsExactCorners` keeps the exterior boundary and restates its loops at
+exact points (§4.2); a boundary that does not chain into
 closed loops, as where two loops meet at a shared corner, is a miss, and the
 bodies join two at a time. Each resulting loop passes
 `prismcells.AuditMergeSection`; multiple loops also pass
@@ -884,8 +886,8 @@ bodies join two at a time. Each resulting loop passes
 apex on a square's side, which the arrangement leaves uncut, are no group:
 the evaluator misses, and the bodies join two at a time, where the
 touching pair takes the mesh path. The result carries
-the maximum of the inputs' axial endpoint bounds and one cut-parameter
-section charge. A group also carries its disjointness walk charge. One
+the maximum of the inputs' axial endpoint bounds and, unless its loops are
+restated, one cut-parameter section charge. A group also carries its disjointness walk charge. One
 document commit retires every input after result evaluation succeeds and
 the context remains live.
 
@@ -1200,10 +1202,11 @@ no placement between them meet the first two conditions; they meet the third
 and fourth only where the merge cut nothing — one profile strictly containing
 the other, or two footprints meeting along complete shared walls, drawn (not
 inherited from an earlier trim) so every one of their own segments spans its
-entity's full domain. A partial overlap, which splits at least two walls,
-never reaches the zero case, and neither does a union whose result the caller
-would call "obviously exact": the recorded walk closes only to within
-`δ_cut`, and a zero bound over it would be a claim the evaluator cannot make.
+entity's full domain. A `Union` that splits walls reaches zero only where §4.2
+restates its loop at exact points, since the result then records whole lines and no
+cut parameter. Any other partial overlap keeps `δ_cut`: the recorded walk closes
+only to within it, and a zero bound over that walk would be a claim the evaluator
+cannot make.
 The zero case requires every CONSUMED segment whole, not only every SURVIVING edge, because an OPERAND can
 carry a segment recorded over a range narrower than its own entity's full
 domain — the entity's own `sketch` arrangement trimmed it there, at THAT
@@ -1318,15 +1321,14 @@ terms added:
   `δ == 0` and both axial end bounds are zero — `internal/momentregion`'s region-level
   exact rational accumulator with its single final rounding, over a section and
   sweep interval no coordinate of which was recomputed.
-  `δ == 0` requires every survivor to be a WHOLE edge, so this arm is reached
-  by a merge that cut nothing: a contained footprint, or footprints meeting
-  along complete shared walls. It is deliberately narrow — the alternative is a
-  zero bound over a walk that closes only to within `δ_cut`.
+  `δ == 0` requires every recorded segment to be a WHOLE edge, so this arm is
+  reached by a merge that cut nothing (a contained footprint, or footprints meeting
+  along complete shared walls) or by a `Union` loop §4.2 restates at exact points.
 - **`Approximate` otherwise**, carrying the same per-mechanism proven bounds an
   ordinary prism already reports plus the displacement terms: the accumulator
   retires the moment any `CircleSeg`/`ArcSeg` survives (no `π` is ever exact),
   and a nonzero section or axial displacement remains approximate, whatever the
-  segment kinds are. Every partially overlapping pair lands here.
+  segment kinds are. Every other partially overlapping pair lands here.
 
 Volume, Centroid and `Box` all read that same accumulator and that same
 displacement term (evaluator §4, `internal/momentregion`), so no separate derivation is
