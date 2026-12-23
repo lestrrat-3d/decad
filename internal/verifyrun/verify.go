@@ -507,10 +507,11 @@ func BodyValidityEvidence(ctx context.Context, b *topo.Body) (ValidityEvidence, 
 	if c, ok := b.Payload.(topo.HeldChecker); ok {
 		own = c.HeldMeshCheck()
 	}
-	for _, c := range b.UnrunChecks() {
+	checks := b.UnrunChecks()
+	for _, c := range checks {
 		// A chain of Booleans hands its result one check per step, each as costly as
 		// the step, and a step's check is moot once an earlier step's refused.
-		if c != own && c.Moot() {
+		if c != own && c.Moot(checks) {
 			continue
 		}
 		err := c.Run(ctx)

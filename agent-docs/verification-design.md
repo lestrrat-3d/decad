@@ -1824,12 +1824,13 @@ verification results.
   ahead of an inherited refusal.
   A chain of Booleans carries one check per step, each as costly as the step.
   `topo.InheritHeldChecks` therefore records, on each check an operation makes,
-  the checks its result inherited. Every body that holds the new check inherits
-  those too, ahead of it, so once one of them refuses the new check is moot
-  (`topo.HeldCheck.Moot`): its answer could change no body's reading, and
-  verification leaves it unrun. A check that another body holds without that
-  refusal always runs, whichever body `Verify` reads first, so a retired operand
-  keeps its own answer.
+  the checks its result inherited. A body an operation builds from that result
+  inherits those too, ahead of the new check. Once one of them refuses, the new
+  check is moot for a body that holds both (`topo.HeldCheck.Moot`), and
+  verification leaves it unrun. A body that holds a check without the refusal
+  still has it run, whichever body `Verify` reads first: a retired operand keeps
+  its own answer, and so does a transient placement, which carries only its
+  payload's checks.
   `Verify`, `VerifyMotion`, `VerifyLinkage` and `VerifyJointBox` read under
   `topo.WithVerifying`, where `topo.SettleHeldChecks` runs the checks of a
   transient placed body too. Any other reader runs none. It returns a refusal

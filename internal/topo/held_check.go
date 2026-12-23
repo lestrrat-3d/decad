@@ -18,8 +18,9 @@ type HeldCheck struct {
 	run    func(context.Context) error // nil once the answer is kept
 	answer atomic.Pointer[heldAnswer]
 	// before lists the checks the first body to hold this one had inherited, nil
-	// until InheritHeldChecks sees the check and never changed after. Every later
-	// holder inherits them too, ahead of this check.
+	// until InheritHeldChecks sees the check and never changed after. A body an
+	// operation builds from that one inherits them too, ahead of this check. A
+	// transient placement of its payload carries only the payload's own checks.
 	before atomic.Pointer[[]*HeldCheck]
 }
 
@@ -59,14 +60,15 @@ func (c *HeldCheck) Answer() (answered bool, err error) {
 	return true, kept.err
 }
 
-// Moot reports whether a check that every holder of c reads ahead of c has
-// refused. That refusal answers for each of those bodies, so c's own answer
-// could change none of their readings and verification leaves c unrun.
-func (c *HeldCheck) Moot() bool {
+// Moot reports whether verification leaves c unrun for the body whose checks
+// are held: c's first holder inherited a check that held also lists, and that
+// check has refused. The refusal answers for the body ahead of c, and for every
+// other body an operation gave c to.
+func (c *HeldCheck) Moot(held []*HeldCheck) bool {
 	before := c.before.Load()
 	return before != nil && slices.ContainsFunc(*before, func(b *HeldCheck) bool {
 		_, err := b.Answer()
-		return err != nil
+		return err != nil && slices.Contains(held, b)
 	})
 }
 
@@ -164,7 +166,7 @@ func SettleHeldChecks(ctx context.Context, b *Body) error {
 	var refusal error
 	for _, c := range checks {
 		var err error
-		if verifying && !c.Moot() {
+		if verifying && !c.Moot(checks) {
 			err = c.Run(ctx)
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr
@@ -208,9 +210,10 @@ func HeldChecksPending(ctx context.Context, b *Body) bool {
 	if _, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok || ctx.Value(verifyingKey{}) != nil {
 		return false
 	}
-	return slices.ContainsFunc(b.UnrunChecks(), func(c *HeldCheck) bool {
+	checks := b.UnrunChecks()
+	return slices.ContainsFunc(checks, func(c *HeldCheck) bool {
 		answered, _ := c.Answer()
-		return !answered && !c.Moot()
+		return !answered && !c.Moot(checks)
 	})
 }
 
