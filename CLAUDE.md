@@ -4,7 +4,7 @@ Read `agent-docs/lookup-index.md` before grepping. It routes code, design and te
 
 # CLAUDE.md
 
-Guidance for working in this repository. Read before making structural changes.
+Read before making structural changes.
 Update when a design variable gets resolved.
 
 ## What this is
@@ -101,9 +101,9 @@ APIs are design-only.**
   the **coordinate** — an `r3.Vec`, or a plane-local `Point2` — which is a length in
   millimetres by convention; and the **curve parameter** — a spline's degree, knots
   and weights, a recorded segment's parameter range (`TStart`/`TEnd`), a conic's
-  fullness `Rho` — which is a dimensionless index into a parameterisation, not a
-  measurement of anything.
+  fullness `Rho` — which is a dimensionless index into a parameterisation.
   Neither is a licence for a bare float anywhere else.
+- **Operations build; only `Document.Verify` verifies** (`agent-docs/command-api-design.md` §3.1).
 - **NEVER add a `go.mod` module without recording the decision in
   `agent-docs/modules.md`.**
 - **Tooling lives in its own nested module.** `_gallery/` renders the README

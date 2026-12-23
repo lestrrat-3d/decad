@@ -104,6 +104,23 @@ command's unexported implementation owns steps 4–6.
   composite that maps that call's error adds the same guard first.
 - **Every other error carries the command's `OperationKind`** (§7).
 
+### 3.1 Verification belongs in Verify
+
+**An operation builds its result and computes the result's bounds. Only `Document.Verify` verifies.** The rule covers
+every modeling operation: Booleans, extrude, revolve, loft, sweep, fillet, chamfer and the rest.
+
+- **Verification** is any test of whether built geometry is sound: a mesh that crosses or touches itself, a cut that
+  runs too close to another face, an open or badly linked boundary.
+- A test is still verification when its failure starts a repair, a retry, a finer mesh or another route. The operation
+  drops the test and the path it starts. `Verify` reports the defect and changes nothing.
+- An operation keeps the computation that constructs the geometry and its bounds, and the input gates of step 4. It
+  returns an error when it cannot construct a result.
+- A bound may assume that an unrun test passes. The result then carries that test, every body built from it inherits
+  the test, and `Verify` runs it. No reading says the test passed before it has run.
+- Move a test in one change: `Verify` runs it on the same stored geometry, a repository test fails when `Verify`
+  misses what the operation refused or repaired, and the operation's contract says that `Verify` reports the defect.
+  A test stays in its operation until that change lands, so none is lost.
+
 ## 4. Arguments — copy, store, record
 
 | Rule | Statement |
