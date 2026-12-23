@@ -210,7 +210,8 @@ func GroupCutCells(budget *proofbound.WorkBudget, scene GroupScene) ([]*sketch.P
 
 // GroupUnionLoops keeps every bounded cell after rejecting a void or an
 // displaced shared span outside the selected boundary, then chains the
-// surviving boundary into closed loops.
+// surviving boundary into closed loops. Undisplaced loops of lines over shared
+// walls are restated at exact points (exactSharedWallLoop), all of them or none.
 func GroupUnionLoops(budget *proofbound.WorkBudget, scene GroupScene) ([]sectionrecord.LoopRecord, float64, bool, error) {
 	voidFree, err := CellsHaveNoVoid(budget, scene.Tags, scene.Profiles)
 	if err != nil || !voidFree {
@@ -219,7 +220,23 @@ func GroupUnionLoops(budget *proofbound.WorkBudget, scene GroupScene) ([]section
 	if ok, err := scene.Delta.SharedSpansBounded(budget, scene.Profiles); err != nil || !ok {
 		return nil, 0, false, err
 	}
-	return MergeLoops(budget, scene.Profiles)
+	loops, chains, cutDelta, resolved, err := MergeLoopsWithChains(budget, scene.Profiles)
+	if err != nil || !resolved || cutDelta == 0 ||
+		!scene.Delta.HasSharedSpans() || scene.Delta.sharedDisplaced || scene.Delta.Crossing != 0 {
+		return loops, cutDelta, resolved, err
+	}
+	exact := make([]sectionrecord.LoopRecord, len(loops))
+	for i, loop := range loops {
+		segments, ok, err := exactSharedWallLoop(budget, scene.Sketch, scene.Tags, scene.Delta.shared, chains[i], loop.Segments)
+		if err != nil {
+			return nil, 0, false, err
+		}
+		if !ok {
+			return loops, cutDelta, true, nil
+		}
+		exact[i] = sectionrecord.LoopRecord{Segments: segments}
+	}
+	return exact, 0, true, nil
 }
 
 // GroupUnionLoopsWithOrigins retains whole-edge source identities beside

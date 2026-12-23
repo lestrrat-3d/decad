@@ -136,7 +136,9 @@ func MergeRegionsExact(ctx context.Context, budget *proofbound.WorkBudget, scene
 			return ExactRegions{}, false, err
 		}
 		if delta != 0 && scene != nil {
-			if exact, ok := reparameterizeExactCurveLoop(scene.CertifyLineLineJunction, chain, loop.Segments); ok {
+			if exact, ok := reparameterizeExactCurveLoop(func(i, j int) ([2]float64, bool) {
+				return scene.CertifyLineLineJunction(chain[i], chain[j])
+			}, nil, chain, loop.Segments); ok {
 				loop, delta = sectionrecord.LoopRecord{Segments: exact}, 0
 			}
 		}
@@ -256,7 +258,14 @@ func sameCell(budget *proofbound.WorkBudget, a, b *sketch.Profile) (bool, error)
 // and its walked ends must meet its neighbours' ends exactly. Sketch has no
 // certificate that names a line-arc or arc-arc crossing as a binary64 point,
 // so a loop with a cut arc or circle keeps its fragments and its cut charge.
-func reparameterizeExactCurveLoop(certify func(sketch.BoundaryEdge, sketch.BoundaryEdge) ([2]float64, bool),
+//
+// certify reads the crossing where chain edge left ends and right starts.
+// corner, when not nil, additionally admits a cut end that meets a line's whole
+// end: it reports whether every cut the scene can have joined with a recorded
+// corner lies at that corner, and it must hold at every whole line end of the
+// loop. Without it such a loop keeps its fragments.
+func reparameterizeExactCurveLoop(certify func(left, right int) ([2]float64, bool),
+	corner func(sectionrecord.Point2) bool,
 	chain []sketch.BoundaryEdge,
 	segments []sectionrecord.CurveSegment) ([]sectionrecord.CurveSegment, bool) {
 	n := len(chain)
@@ -288,6 +297,24 @@ func reparameterizeExactCurveLoop(certify func(sketch.BoundaryEdge, sketch.Bound
 		left, right := ends[i], ends[j]
 		leftCut := left.isLine && chain[i].Partial && left.line.TEnd != 0 && left.line.TEnd != 1
 		rightCut := right.isLine && chain[j].Partial && right.line.TStart != 0 && right.line.TStart != 1
+		if corner != nil && (!leftCut || !rightCut) {
+			if !left.isLine || !right.isLine {
+				return nil, false
+			}
+			p, ok := exactLineEnd(left.line, left.line.TEnd, sectionrecord.Point2{}, false)
+			if !ok {
+				p, ok = exactLineEnd(right.line, right.line.TStart, sectionrecord.Point2{}, false)
+			}
+			if !ok || !corner(p) {
+				return nil, false
+			}
+			if leftCut || rightCut {
+				cutCount++
+				// The order check below refuses a corner off the cut line.
+				nodes[i], certified[i] = p, true
+			}
+			continue
+		}
 		if !leftCut && !rightCut {
 			continue
 		}
@@ -295,7 +322,7 @@ func reparameterizeExactCurveLoop(certify func(sketch.BoundaryEdge, sketch.Bound
 		if !leftCut || !rightCut || !chain[i].TExact || !chain[j].TExact {
 			return nil, false
 		}
-		cross, ok := certify(chain[i], chain[j])
+		cross, ok := certify(i, j)
 		if !ok {
 			return nil, false
 		}
@@ -308,7 +335,7 @@ func reparameterizeExactCurveLoop(certify func(sketch.BoundaryEdge, sketch.Bound
 		}
 		nodes[i], certified[i] = p, true
 	}
-	if cutCount == 0 {
+	if cutCount == 0 && corner == nil {
 		return nil, false
 	}
 	exact := make([]sectionrecord.CurveSegment, n)

@@ -1932,7 +1932,6 @@
 8	0.00	TestUndercutNearAntiparallelPull
 8	0.10	TestUnionChainKeepsRolesThroughBrepOperands
 8	0.00	TestUnionCupOperand
-8	0.00	TestUnionManyRefusesSharedLineCarrier
 8	0.00	TestUnionRejectsVertexTangentContact
 8	17.70	TestUnionTaperedHubRadialLugRefusals
 8	0.00	TestUnstitchRestitchRoundTripMatchesOriginal
@@ -3647,3 +3646,5 @@
 15	0.50	TestPrismUnionCylinderNearWall
 15	0.50	TestPrismUnionNearFaces
 15	0.05	TestUnionNearStraightVertexTakesMeshPath
+15	0.00	TestUnionAlignedBoxRowStaysExact
+15	0.00	TestUnionManyJoinsSharedLineCarrier

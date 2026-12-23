@@ -1,12 +1,115 @@
 package prismcells
 
 import (
+	"errors"
 	"math"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/sketch"
+	"github.com/lestrrat-3d/sketch/geom"
 )
+
+// exactSharedWallLoop restates a merged loop of lines over a scene with shared
+// walls as whole lines between exact points (agent-docs/prism-boolean-design.md
+// §4.2). It needs every shared span on one exact line and every operand
+// undisplaced. Each junction of the loop is then one of three kinds:
+//
+//   - Two whole ends: one recorded corner of both lines, where no other cut can
+//     have been joined (cutAtCorner).
+//   - A cut end and a whole end: the recorded corner of the whole one, exactly
+//     on the cut line, where no other cut can have been joined. The cut Sketch
+//     certified there is that corner.
+//   - Two cut ends of two lines: a line crossing Sketch certifies at one binary64 point.
+//
+// A cut inside one line, where the loop runs straight on, is no junction:
+// joinLinePieces takes it out first.
+//
+// ok=false (err nil) leaves the caller its fragments and their cut charge.
+// tags must hold every entity of scene.
+func exactSharedWallLoop(budget *proofbound.WorkBudget, scene *sketch.Sketch, tags map[sketch.Entity]Origin,
+	shared CoincidentReading, chain []sketch.BoundaryEdge,
+	segments []sectionrecord.CurveSegment) ([]sectionrecord.CurveSegment, bool, error) {
+	if ok, err := shared.ExactLineCarriers(budget); err != nil || !ok {
+		return nil, false, err
+	}
+	runs, joined, err := joinLinePieces(budget, chain, segments)
+	if err != nil {
+		return nil, false, err
+	}
+	edges := make([]sketch.BoundaryEdge, len(runs))
+	for i, r := range runs {
+		edges[i] = r.edge
+	}
+	var stop error
+	certify := func(left, right int) ([2]float64, bool) {
+		// One step per entity covers the certificate's revision scan.
+		if _, stop = budget.StepN(uint64(len(tags))); stop != nil {
+			return [2]float64{}, false
+		}
+		return scene.CertifyLineLineJunction(chain[runs[left].last], chain[runs[right].first])
+	}
+	corner := func(p sectionrecord.Point2) bool {
+		var ok bool
+		ok, stop = cutAtCorner(budget, tags, [2]float64{p.U, p.V})
+		return ok && stop == nil
+	}
+	exact, ok := reparameterizeExactCurveLoop(certify, corner, edges, joined)
+	return exact, ok && stop == nil, stop
+}
+
+// linePiecesRun is consecutive chain edges of one line, from chain index first
+// to last, as one edge.
+type linePiecesRun struct {
+	edge        sketch.BoundaryEdge
+	first, last int
+}
+
+// joinLinePieces joins each run of consecutive pieces of one line that meet at
+// one parameter, and returns the runs beside their joined segments. The loop is
+// the same point set either way. It starts at a junction, so no run crosses the
+// end of the slices; a loop with no junction is returned as given.
+func joinLinePieces(budget *proofbound.WorkBudget, chain []sketch.BoundaryEdge,
+	segments []sectionrecord.CurveSegment) ([]linePiecesRun, []sectionrecord.CurveSegment, error) {
+	n := len(chain)
+	// continues reports whether edge j runs straight on from edge i.
+	continues := func(i, j int) bool {
+		a, okA := segments[i].(sectionrecord.LineSeg)
+		b, okB := segments[j].(sectionrecord.LineSeg)
+		return okA && okB && chain[i].Entity == chain[j].Entity && a.TEnd == b.TStart &&
+			(a.TStart < a.TEnd) == (b.TStart < b.TEnd)
+	}
+	start := 0
+	for start < n && continues((start+n-1)%n, start) {
+		start++
+	}
+	start %= n
+	var runs []linePiecesRun
+	var joined []sectionrecord.CurveSegment
+	for k := range n {
+		if err := budget.Step(); err != nil {
+			return nil, nil, err
+		}
+		i := (start + k) % n
+		if k == 0 || !continues((i+n-1)%n, i) {
+			runs = append(runs, linePiecesRun{edge: chain[i], first: i, last: i})
+			joined = append(joined, segments[i])
+			continue
+		}
+		r := &runs[len(runs)-1]
+		r.last = i
+		r.edge.Partial, r.edge.TExact = true, r.edge.TExact && chain[i].TExact
+		line, isLine := joined[len(joined)-1].(sectionrecord.LineSeg)
+		piece, isPiece := segments[i].(sectionrecord.LineSeg)
+		if !isLine || !isPiece {
+			return nil, nil, errors.New("prismcells: a joined run of one line holds another kind of segment")
+		}
+		line.TEnd = piece.TEnd
+		joined[len(joined)-1] = line
+	}
+	return runs, joined, nil
+}
 
 // cornersProven reports whether the scene proves a straight span that was found
 // at stated vertices (lineCorners). Both records must hold it (recordedLineSpan).
@@ -53,8 +156,9 @@ func cutAtCorner(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, p
 	if !ok || !okCorner {
 		return false, nil
 	}
+	reachUp := proofbound.RatFloatUp(reach)
 	for ent := range tags {
-		if !clearOfCorner(ent, corner, reach) {
+		if !clearOfCorner(ent, p, corner, reach, reachUp) {
 			return false, nil
 		}
 	}
@@ -94,13 +198,17 @@ func weldReach(tags map[sketch.Entity]Origin) (*big.Rat, bool) {
 }
 
 // clearOfCorner is cutAtCorner's rule for one entity: it is farther than reach
-// from p, or a line through p with each end at p or farther than reach.
-func clearOfCorner(ent sketch.Entity, p []*big.Rat, reach *big.Rat) bool {
+// from p, or a line through p with each end at p or farther than reach. at holds
+// p as floats, and reachUp is a float no smaller than reach.
+func clearOfCorner(ent sketch.Entity, at [2]float64, p []*big.Rat, reach *big.Rat, reachUp float64) bool {
 	line, ok := ent.(*sketch.Line)
 	if !ok {
 		return circleClearOf(ent, p, reach)
 	}
 	g := line.Geometry()
+	if boxClearOf(g, at, reachUp) {
+		return true
+	}
 	ends, ok := floatRats(g.Start.X, g.Start.Y, g.End.X, g.End.Y)
 	if !ok {
 		return false
@@ -126,6 +234,16 @@ func clearOfCorner(ent sketch.Entity, p []*big.Rat, reach *big.Rat) bool {
 		return endClear(toA) && endClear(toB)
 	}
 	return across.Mul(across, across).Cmp(far.Mul(far, length)) > 0
+}
+
+// boxClearOf reports whether the box around a line is farther than reach from p
+// along one axis. It settles most lines without exact arithmetic. A float
+// difference is within a factor of two of the exact one, so a difference above
+// twice the reach is above the reach.
+func boxClearOf(g *geom.Line, p [2]float64, reach float64) bool {
+	gap := max(min(g.Start.X, g.End.X)-p[0], p[0]-max(g.Start.X, g.End.X),
+		min(g.Start.Y, g.End.Y)-p[1], p[1]-max(g.Start.Y, g.End.Y))
+	return gap > 2*reach
 }
 
 // circleClearOf reports whether the whole circle that carries an arc or a circle
