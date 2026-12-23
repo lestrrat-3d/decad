@@ -234,7 +234,9 @@ The check runs only in the `Verify` family: `Document.Verify`, `Document.VerifyM
 reports a mitred or scaled sweep whose faces cross as invalid, and every other failure as validity undecided. The
 other three judge each body the same way.
 
-Until one of these has run the check, other calls answer as follows:
+Until one of these has run the check, other calls answer as follows. For `parts` there is one rule: a result whose
+`Unproven` list is not empty describes the bodies as built, and none of its fields is a finding. Run `Document.Verify`
+and ask again. `BOM`, `JointReport`, `Exploded` and `Views` have that list.
 
 - `Body.Volume`, `Body.Bounds` and `Document.IntersectionVolume` describe a body as its operations built it.
 - `Document.ContactPair`, `Document.SweepPair` and `Document.SweptBox` return `ErrUnsupported`, because each answer is a
@@ -251,6 +253,8 @@ Until one of these has run the check, other calls answer as follows:
   `Exploded.Hidden` returns `ErrUnsupported`, because an empty list would say that no part hides another.
 - `parts.Set.BOM` leaves `Volume` and `Mass` nil in the body's row and names the part in `BOM.Unproven`, and
   `parts.Set.Infer` gives `Measured` an infinite `Bound`.
+- `parts.Set.Views` names the part in `Views.Unproven`. `PartView.Bounds` is then the box of the body as built, also when
+  it reads `Exact`.
 - `parts.Set.Linkage` returns `ErrUnsupported` when it needs an axis or slot direction read from the body's faces. A
   joint's declared `Axis` or `Direction` does not wait.
 - `parts.Summary.WriteMarkdown` names these parts under the bill of materials, the joints and the exploded view.
@@ -772,6 +776,8 @@ as it found it.
   for `Linkage.Close` or for repair, and `Document.VerifyLinkage` checks the result.
 - `Set.Graph` returns the connection diagram as nodes and edges, and `Graph.WriteMermaid` writes it as a Mermaid
   flowchart.
+- A `JointReport` or `Exploded` belongs to the `Set` that returned it. `Set.Linkage` and `Summary.WriteMarkdown` return
+  `ErrDegenerate` for one of another `Set`, and `Set.Graph` leaves every edge `NotEvaluated`.
 
 ## Import
 
