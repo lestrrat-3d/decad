@@ -703,37 +703,6 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 		Bound:     units.SquareMillimeters(areaBound),
 	}
 
-	// Centroid: the exact first moment over the exact volume; the bound is
-	// the symmetric-difference mass displaced to the pair's own diameter,
-	// with the diameter itself as the honest ceiling.
-	var centroid r3.Vec
-	var centroidBound float64
-	if budget.Replay {
-		centroid, centroidBound, err = replayCentroid(ctx, budget, moments, volRat, in.VolSymDiff, in.DPair)
-		if err != nil {
-			return nil, nil, 0, err
-		}
-	} else {
-		tf := big.NewRat(1, 24)
-		cx := centroidCoord(moments[0], tf, volRat)
-		cy := centroidCoord(moments[1], tf, volRat)
-		cz := centroidCoord(moments[2], tf, volRat)
-		cenBound := facetproof.FacetedCentroidAllowance(in.VolSymDiff, in.DPair, VolFloor(volRat, in.VolSymDiff))
-		centroid.X, _ = cx.Float64()
-		centroid.Y, _ = cy.Float64()
-		centroid.Z, _ = cz.Float64()
-		cenRound := proofbound.Radius3D(math.Max(proofbound.RatAbsDiff(cx, centroid.X), math.Max(proofbound.RatAbsDiff(cy, centroid.Y), proofbound.RatAbsDiff(cz, centroid.Z))))
-		centroidBound = proofbound.AbsSumUpper(cenBound, cenRound)
-	}
-	if shared != nil && !proofbound.FiniteVec(centroid) {
-		return nil, nil, 0, errBoundedArithmetic
-	}
-	body.Centroid = measurement.VecMeasurement{
-		Value:     centroid,
-		Exactness: measurement.ExactnessOf(centroidBound),
-		Bound:     units.Millimeters(centroidBound),
-	}
-
 	lo, hi := verts[0], verts[0]
 	for _, v := range verts[1:] {
 		if err := budget.Step(); err != nil {
@@ -768,6 +737,41 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 		Min: lo, Max: hi,
 		Exactness: measurement.ExactnessOf(boxBound),
 		Bound:     units.Millimeters(boxBound),
+	}
+
+	// Centroid: the exact first moment over the exact volume; the bound is
+	// the symmetric-difference mass displaced to the farthest point of the
+	// result's box, with that distance itself as the honest ceiling. DPair
+	// caps the distance.
+	var centroid r3.Vec
+	var centroidBound float64
+	if budget.Replay {
+		centroid, centroidBound, err = replayCentroid(ctx, budget, moments, volRat, in.VolSymDiff, in.DPair,
+			lo, hi, extremeErr)
+		if err != nil {
+			return nil, nil, 0, err
+		}
+	} else {
+		tf := big.NewRat(1, 24)
+		cx := centroidCoord(moments[0], tf, volRat)
+		cy := centroidCoord(moments[1], tf, volRat)
+		cz := centroidCoord(moments[2], tf, volRat)
+		centroid.X, _ = cx.Float64()
+		centroid.Y, _ = cy.Float64()
+		centroid.Z, _ = cz.Float64()
+		round := [3]float64{proofbound.RatAbsDiff(cx, centroid.X), proofbound.RatAbsDiff(cy, centroid.Y), proofbound.RatAbsDiff(cz, centroid.Z)}
+		reach := facetproof.CentroidReach([3]float64{centroid.X, centroid.Y, centroid.Z}, round, lo, hi, extremeErr)
+		cenBound := facetproof.FacetedCentroidAllowance(in.VolSymDiff, math.Min(in.DPair, reach), VolFloor(volRat, in.VolSymDiff))
+		cenRound := proofbound.Radius3D(math.Max(round[0], math.Max(round[1], round[2])))
+		centroidBound = proofbound.AbsSumUpper(cenBound, cenRound)
+	}
+	if shared != nil && !proofbound.FiniteVec(centroid) {
+		return nil, nil, 0, errBoundedArithmetic
+	}
+	body.Centroid = measurement.VecMeasurement{
+		Value:     centroid,
+		Exactness: measurement.ExactnessOf(centroidBound),
+		Bound:     units.Millimeters(centroidBound),
 	}
 
 	// The facet → face mapping, in the body's Faces() order, for Tessellate.

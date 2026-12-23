@@ -347,8 +347,13 @@ always writes it.
 | face area bound | `MeshBound × perimeterUpper + AreaSlack + SumSlop + Σ_t FacetAreaTermSlop(t)` | `min(δ_f × perimeterUpper, Σ_t PerturbedTriangleAreaAllow(t, δ(t))) + AreaSlack + SumSlop + Σ_t FacetAreaTermSlop(t)`, with `δ_f` the face's own `Faceted.Bound` and the sum the `stitchPayload` row's term over the face's facets, through `AbsSumUpper` |
 | body area bound | the same with the summed face perimeters | the sum of every face's geometric term, plus `AreaSlack + SumSlop + Σ_t FacetAreaTermSlop(t)` over every facet |
 | `Volume` | `symA + symB + SweptVolumeAllow(round, preArea)` | `symA + symB + StitchedMesh.RoundingVolumeBound()` (§3.4) |
-| `Centroid` | from `VolSymDiff` and `DPair` | unchanged |
+| `Centroid` | from `VolSymDiff` and `min(DPair, reach)` | unchanged; `reach` is below |
 | `Box.Bound` | `Radius3D(MeshBound)` | `Radius3D(e)`, with `e` the largest, over the six extremes, of `max(max_v (v.x + B(v)) − m, m − max_v (v.x − β(v)))` for a held maximum `m` (the minimum mirrored), where `B(v)` is the largest `δ(t)` over the facets touching `v`, formed exactly and rounded up |
+
+`reach` is the farthest the result's box can be from the held centroid `c`: `√3` times the largest, over the three
+axes, of `max(c − lo, hi − c) + e` plus the rounding error of `c`, with `lo`, `hi` and `e` the `Box` row's held
+extremes and their error. The held first moment about `c` is zero, so the true centroid is off by at most
+`VolSymDiff × reach / trueVolume`. `DPair` alone spans both operands and is often several times `reach`.
 
 Both area terms are proven upper bounds on the same displacement, so the
 smaller is one too: the perimeter term is at most the global one because
