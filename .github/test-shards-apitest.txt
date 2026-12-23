@@ -1022,7 +1022,7 @@
 5	0.01	TestContactPairRotatedBoxRefusesAManifoldFinerThanItsReadings
 5	0.00	TestContactPairSupportSetPastRim
 5	0.01	TestCopyPlacementVariants
-5	1.69	TestCopyReportsAcceptedEmbeddingReach
+5	1.69	TestVerifyReportsFoldOfCopiedMesh
 5	0.06	TestCrossingBlindPocketDenotedCapDeclines
 5	0.02	TestCutBlindTrenchSplitsCapIntoTwoFaces
 5	0.00	TestCutSpanDisplacedLevelSurfaceTrim
@@ -1409,7 +1409,7 @@
 6	0.01	TestStitchClosesABoundedPatchedWallWithChargedVolumeBound
 6	0.00	TestStitchNonzeroBoundRimStaysFreeAgainstExactPatch
 6	0.03	TestStitchOverlappingSolidReportsRealInterference
-6	0.01	TestStitchRefusesNestedBoxes
+6	0.01	TestVerifyReportsNestedStitchedBoxes
 6	0.11	TestStitchTakesMirroredPieces
 6	0.01	TestStitchedRevolveCentroidCoversAnchorSum
 6	0.02	TestSurfaceCommandsCopyTheirArguments
@@ -1635,13 +1635,13 @@
 7	0.12	TestShellStackedBossConcaveRadius
 7	25.69	TestShellThenFilletOtherStackedShells
 7	0.97	TestShellTubeInwardBox
-7	7.76	TestSolidFromMeshLargeCrossingRefused
+7	7.76	TestVerifyReportsLargeCrossingMesh
 7	0.60	TestSphereChainOracleRingSector
 7	0.02	TestStackBrepScaledAtRefusesCurvedStack
 7	0.24	TestStackedOpposedOverlapPockets
 7	0.01	TestStitchClosesBoxFromThreeSheets
 7	0.00	TestStitchRefusesIdenticalBoundedRimsWithNoSharedDenotation
-7	0.01	TestStitchRefusesOpenAssemblyPinchedAtOneVertex
+7	0.01	TestVerifyReportsOpenAssemblyPinchedAtOneVertex
 7	0.01	TestStraightPrismScaledAtAcceptsPlacedSource
 7	0.02	TestSurfaceCommandsRefuseNilContext
 7	0.04	TestSurfaceCommandsRunOnceAndConsume
@@ -1886,7 +1886,7 @@
 8	1.88	TestStackedUnionTouchingBosses
 8	0.01	TestStitchConicalSolidMatchesTheRevolveEngine
 8	0.50	TestStitchCurvedSolidMeshPreservesAnalyticMass
-8	0.01	TestStitchRefusesTwoBoxesPinchedAtOneVertex
+8	0.01	TestVerifyReportsStitchedBoxesPinchedAtOneVertex
 8	0.00	TestStitchTableR
 8	0.02	TestStitchTwoDisjointBoxesFormATwoLumpSolid
 8	0.01	TestStraightSweepChamferOneEdgeAndPlacedReplay
@@ -3073,7 +3073,7 @@
 13	0.27	TestSteppedShaftClassBBlendsRefuse
 13	0.01	TestStitchAnnularSolidMatchesTheRevolveEngine
 13	0.01	TestStitchPlacedBoxIsApproximateSolid
-13	0.02	TestStitchRefusesNestedBoxesWithAGap
+13	0.02	TestVerifyReportsNestedStitchedBoxesWithAGap
 13	0.01	TestStitchTorusSolidMatchesTheRevolveEngine
 13	0.03	TestStitchTorusVolumeBoundEncloses
 13	0.00	TestStretchAboutAnAnchorAndOfAnLShape
@@ -3630,3 +3630,4 @@
 15	0.50	TestSweepTwistWideThinOtherSenseKeepsOneCell
 15	0.50	TestVerifyPassesVeryThinTwist
 15	0.50	TestSweepTwistRefusesSectionNeedingTooManyCells
+15	0.05	TestVerifyReportsCopyThatPinchesTwoShells

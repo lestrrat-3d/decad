@@ -33,23 +33,23 @@ import (
 // [ErrForeignBody] (R13), a retired operand is [ErrRetiredBody] (R14), and a
 // [BodySolid] operand is [ErrUnsupported] (R17) — it has no free edge, so
 // stitching cannot change it, and a caller combining two solids means
-// [Union]. Before Table C decides anything, every vertex's own link across
-// the welded set must be a manifold — one connected fan (interior) or path
-// (rim) — open or closed, all-planar or curved alike; a pinch there is
-// [ErrDegenerate] (R7), the identical sentinel a non-orientable assembly
-// gets, even when free edges also remain. Table C then decides the rest: a
-// residual free edge is a [BodySheet] and never an error; a fully welded,
-// all-planar, non-crossing boundary is a [BodySolid]; a fully welded
-// boundary holding a curved face is [ErrUnsupported] (R8); a welded set
-// with no consistent orientation is [ErrDegenerate] (R7); and a proven
-// self-contact or an exhausted audit budget surfaces the crossing audit's
-// own [ErrDegenerate]/[ErrUnsupported] (R9/R10) unchanged. That audit reads
-// the triangles the result keeps. A boundary whose triangles enclose a
-// negative volume whichever side is taken as the outer one is
+// [Union]. A residual free edge is a [BodySheet] and never an error, a fully
+// welded all-planar boundary is a [BodySolid], and a welded set with no
+// consistent orientation is [ErrDegenerate] (R7). A closed boundary whose
+// triangles enclose a negative volume whichever side is taken as the outer one is
 // [ErrUnsupported] (R47), and so is one whose triangles do not walk every edge
 // both ways, where a joined corner turned a thin face round (R48). A failed
-// call leaves the document and every operand unchanged. The bodies are copied at
-// the call, and a nil ctx given to Do is [ErrDegenerate].
+// call leaves the document and every operand unchanged.
+//
+// Stitch builds the body and leaves these checks to Verify, which reports the
+// result's validity undecided until they pass: every vertex's link is one
+// connected fan (interior) or path (rim), open or closed, all-planar or curved
+// (R7); the lumps are mutually separate (R20); a closed boundary holding a
+// curved face is simple by construction (R8); and a closed all-planar boundary
+// does not touch itself (R9/R10, the crossing audit over the triangles the
+// result keeps). A proven self-contact reads invalid.
+//
+// The bodies are copied at the call, and a nil ctx given to Do is [ErrDegenerate].
 //
 // A wall or cap of a curved [Loft] and a wall of a twisted [Sweep] stand for a surface their flat polygon does not
 // state. A cap [Chamfer] of a curved Loft denotes the offset of the held polygon and states the Loft's bow as an

@@ -29,12 +29,9 @@ A `Document` carries one gap tolerance, a length in millimetres. `decad.New` tak
 - With no option the tolerance is `gaptol.Default`, 0.01 mm (§2).
 - Several gap options in one `New` call: the last one wins.
 
-The tolerance is the **reach** of two repairs, each run only after the exact path has refused, and the budget of
+The tolerance is the **reach** of one repair, run only after the exact path has refused, and the budget of
 one construction choice made up front, the partial chamfer's corner relief (§5.4):
 
-- The held-mesh embedding repair (§5.1): a placement whose rounded vertices fold facets through each other is first
-  repaired among the float-box corners of each exact point (`agent-docs/evaluator-design.md` §9). A second stage
-  lets each movable vertex of a failing pair also sit up to the reach from its exact point.
 - The shifted Boolean retry (§5.2): the second operand is moved or grown by up to the reach.
 - The partial chamfer's corner relief (§5.4): a chamfer run on a prism or a faceted receiver that ends at a concave
   corner stops 0.004 mm short of it when the reach is at least that.
@@ -111,58 +108,13 @@ These evaluator sites read it:
 
 | Site | Operations that reach it |
 |---|---|
-| `facetproof.KeepPlacedEmbedded`, a rigid placement of a faceted mesh | `Transform`, `Copy`, `PatternCopies`, `Patterned`, `MirroredCopy` |
-| `facetproof` similarity image | `ScaledAt` |
 | `booleaneval.Evaluate`'s shifted retry | `Union`, `Cut`, `Intersect`, the same inner booleans, and the pair readings of `Verify` |
 | `orthoshell` source grid publication | Rectangular source-grid Cuts and Unions (orthogonal-design, Boolean §2–3) |
 
-The first two rows are the embedding repair, a stage of `meshbool.RepairHeldEmbedding`: `HeldRounding.Reach` is the
-reach, and zero keeps the float-box search alone.
-
 ### 5.1 The search
 
-1. The float-box stage runs to the end exactly as it does with no reach. A mesh it clears is not touched again,
-   and its grid, pad and moves are those of the reach-free search.
-2. A mesh it leaves folded gets stage 2. The grid is rebuilt with a pad of twice the largest distance a vertex can
-   lie from its first rounding, counting the reach: `2·(maxDev + Reach)` plus rounding slack, so no move
-   leaves a facet's cells.
-3. Each offending movable vertex tries positions at `step·Reach` from its exact point for step in 1/64, 1/16, 1/4
-   and 1, nearest first. For each step it tries both senses of the unit normal of every incident facet and of every
-   facet they fail against, then both senses of the coordinate axes. A collapsed facet has no normal, so the axes
-   always apply. Within each step, a vertex on a flat region tries the moves that stay in it first (step 3a).
-3a. A facet incident to the vertex lies in a flat region when another facet sharing one of its corners (not
-   necessarily the vertex) lies in its plane, tested exactly on the exact corners; a facet whose exact corners are
-   collinear has no plane. A float unit direction `u` lies in a plane with float unit normal `n` (of the facet's
-   exact corners) when `|u·n| ≤ 1e-12`, so both senses of the normal leave it. The in-region directions are those of
-   step 3 that lie in every distinct region plane at the vertex. Where two or more distinct region planes meet, the
-   crossing line of the first two with independent normals joins them, both senses, when it lies in every other
-   region plane: three planes through one line keep that line, and three independent planes keep no direction. A
-   region facet too thin for its normal to round to a unit vector limits nothing, as without step 3a.
-   A vertex with a region plane lists the in-region directions before the other directions of step 3 and runs one
-   ladder, so at each step the in-region moves are tried first and step 4's tie rule prefers them. The nearest step
-   that clears still wins: an in-region move never outranks a move off the region at a nearer step, so step 3a
-   never delays a repair to a farther step. Within one step it may pick a different direction, and the charge is
-   measured from the position taken, so it can differ a little from the charge without step 3a. Running the in-region ladder to its end first gave one planet of the gallery's
-   planetary gearbox a larger in-region move than the nearer normal move it took before, and moved that planet's
-   exploded-view offset 0.027 mm off its twins'. Every candidate, the crossing line included, goes through the same
-   embedding checks and the same displacement charge as before, so no bound changes meaning.
-   A move off a flat region leaves a facet standing almost square to the region, as tall as the move. A later cut
-   whose flat side crosses the region square then meets that facet at a shallow angle, and the rim bound divides by
-   its sine (faceted-vertex-bounds §3.2). In the gallery's seven-segment cradle plate, a 0.000156 mm drop off the
-   plate's top face in one bore cut raised the plate's bound from 0.0126 mm to 0.0318 mm at a later pocket cut,
-   where a 0.000156 mm move along the face also cleared the fold. A fold that only a move off the region clears,
-   such as an exact coplanar overlap inside one face, still takes that move. A chain of vertices that nearest rounding
-   merges on the ridge of two flat faces now clears in this search, so step 6 no longer runs for it; that test drives
-   step 6 directly (`facetproof.TestPlaceMeshOrdersAMergedChain`).
-4. A candidate is taken when it leaves fewer failing pairs among the vertex's facets than where the vertex sits.
-   A step that clears every pair ends the vertex's search, so the nearest clean position wins and the charge is the
-   smallest this search can give. Ties go to the earlier candidate.
-5. Passes repeat as in the float-box stage. Each move strictly lowers the mesh's failing-pair count, so the search
-   cannot cycle, and its order is fixed, so equal inputs give equal held meshes.
-6. A rigid placement that is still folded rounds its exact images again, keeping the order of the exact coordinates
-   on each axis, and runs stages 1 to 5 again from there (`agent-docs/evaluator-design.md` §9). It runs only when
-   every vertex it moves stays within the reach of its exact image. It reports the largest distance of a moved
-   vertex as a reach move, with `EmbeddingReachApplied`.
+A placement of a faceted mesh reads no tolerance: it rounds to nearest and leaves the fold check to `Verify`
+(`agent-docs/evaluator-design.md` §9).
 
 The orthogonal source grid also preserves the order of exact coordinates. If a held level exceeds the upper
 float enclosing its source level, the grid checks its complete boundary displacement bound against the reach.
@@ -425,13 +377,9 @@ shift where the tolerance allows it.
 
 ## 6. What stays refused
 
-The tolerance repairs one refusal class: a held mesh whose float rounding folds it through itself. Everything else
-keeps its refusal:
+The tolerance repairs a Boolean whose stitched result folds and a shift of the second operand clears (§5.2).
+Everything else keeps its refusal:
 
-- A mesh the second stage leaves folded, because a welded vertex has no float in its exact points' float boxes that
-  clears it, no candidate within the reach clears it, or
-  the reach is too small, unless it is a Boolean's stitched result that a growth of the second operand clears
-  (§5.2 item 7). A placement or similarity image that stays folded is refused.
 - `Stitch` of a curved edge, of a vertex that carries a bound, and of any pair under `ExactOnly`: the edges stay free
   (§5.3).
 - Branching intersection curves, and a facet or subdivision region that touches the other operand's boundary. They
@@ -456,7 +404,6 @@ owns that refusal in the same change.
 | `meshbool.TestFlatRegionDirs` | Which directions step 3a keeps: none limited at a lone facet, the in-plane ones for one plane, the crossing line for two planes and for three planes through one line, none for three independent planes, and no limit from a region of facets too thin for a float unit normal, alone or beside a plane. |
 | `meshbool.TestEnforceHeldEmbeddingReachKeepsBoreVertexOnPlate` | 56 held facets of a real bore cut in the gallery's seven-segment cradle plate, cropped around the vertex where the bore, a passage wall and the top face meet: with no reach the fold is refused, and with the cut's reach the vertex moves along the face and the wall and keeps z = 124 exactly. Red leg: drop step 3a and the vertex drops below the face. |
 | `meshbool.TestEnforceHeldEmbeddingReachKeepsTheNearestStep` | A tip 2^-15 deep in a coplanar facet, which backing off along the region clears only at the 1/16 step and the region normal clears at 1/64, takes the 1/64 normal move and charges less than the 1/16 move. Red leg: run the in-region ladder to its end first and the vertex takes the 1/16 in-region move. |
-| `facetproof.TestKeepPlacedEmbeddedReach` | A 118-facet crop of a restored spiral cap refuses with no reach, clears at a reach of 1e-3 mm, and charges every moved vertex at least the distance it moved. |
 | `apitest.TestDocumentGapToleranceOptions` | The option set, its last-wins rule and each invalid value's error. |
 | `booleaneval.TestShiftNeed` | The least shift that clears a contact's Slack, along a normal and along a slanted direction. |
 | `booleaneval.TestShiftPiecesChargeEachPieceOnItsOwn` | Two separate pieces: only the moved piece moves and is charged. |

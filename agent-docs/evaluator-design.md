@@ -1712,8 +1712,7 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     same triangle list after needle flips. Equal vertex counts prove that the
     ordered remap assigned a fresh index to every exact vertex. Equal triangle
     counts prove that the rounding kept every oriented triangle in order.
-    Embedding repair changes coordinates only, so the directed edges remain the
-    same. Welds, dropped triangles, rounding retries and bounded replay run the
+    Welds, dropped triangles, rounding retries and bounded replay run the
     rounded directed-edge audit.
 - **The final rounding to float64 can fold the held mesh, and `Verify` checks it.** The exact
   stitched mesh is embedded: its operands are, and exact subdivision and
@@ -1750,7 +1749,15 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   and does not test whether the held mesh folds.
 
   A rigid or uniform placement of a held mesh (`Transform`, `Copy`, `ScaledAt`)
-  runs the scan and a repair in these steps
+  rounds each exact image to its nearest float and records the same scan as one
+  unrun held check (`internal/facetproof/faceted.go`). `Verify` runs it and
+  reports a fold as validity undecided; the placement moves no vertex to clear
+  one. A facet the rounding collapses would leave a mesh no later Boolean can
+  read, so the placement welds vertices rounded onto one position, drops the
+  facets left with a repeated corner and splits a facet whose three corners
+  round onto one line, charging the moved corners as above
+  (`meshbool.RebuildRounded`). Where that would leave an edge unpaired, join two
+  fans of facets at one vertex or drop a whole component, the rounded mesh is kept as it is. The scan reads as follows
   (`internal/meshbool/held_embedding.go`):
   - **Round to nearest, then check.** Each exact vertex rounds to its nearest
     float, and coincident roundings weld as above. A held vertex is MOVED when
@@ -1758,9 +1765,8 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     moved vertex can meet anything differently from the exact mesh. Each such
     facet is checked against every held facet whose box overlaps it. For at
     least 4096 query facets, the read-only first scan uses a tree of unchanged
-    facet boxes; repair uses a uniform grid whose padded cells still cover
-    each permitted vertex move. Smaller checks scan that grid once on the calling
-    goroutine without the pair memo, which only repair replays.
+    facet boxes. Smaller checks scan a uniform grid once on the calling
+    goroutine.
     The first scan fills each facet's projections, box and openness, and for
     a scan of every facet its corner cones, on several goroutines before its
     workers share them read-only, while a tree on alternate axes builds
@@ -1780,95 +1786,19 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     Both scans use exact predicates over the held binary64 values: no shared
     vertex means no contact, one shared vertex means contact only there, one
     shared edge means contact only along it.
-    A repair pass over the facets it checks moves no vertex, and the grid lists
-    each of two facets whose boxes meet among the other's candidates, so the
-    pass decides a pair of two scanned facets once, from the one scanned
-    first, and the other reads that answer. The pair memo replays an answer
-    only while both facets carry the stamps they had when it was decided, and
-    a move gives each facet around the vertex a new stamp. The answer depends
-    only on the facets' six vertex positions, so a replayed answer is the
-    answer. A pass stores only the pairs the exact predicates decided: the
-    shared corners or a certain float sign decide the rest in about the time
-    a memo lookup takes.
-    The search for a vertex's next position stores every pair it decides.
     The check of a moved operand (`meshbool.HasHeldFold`) stops at its first
     fold, so every pair of a facet it has finished is embedded. It skips such
     a pair after counting its step and keeps no pair memo.
-  - **Move a failing vertex within its float box.** Each movable vertex of a
-    failing pair — one that stands for exactly one exact vertex — may take
-    another corner of its exact point's float box: per coordinate the float at
-    or below the exact value and the float at or above it, so every corner is
-    within an ulp of the exact point per coordinate. The search visits the
-    movable vertices of failing pairs in ascending held index; each vertex
-    tries its corners in fixed order (x before y before z, the lower float
-    before the upper) and moves to the one that leaves the fewest failing
-    pairs among its own facets, when that is fewer than where it sits; ties go
-    to the earlier corner. A corner another held vertex occupies is skipped,
-    so the search never welds. Passes repeat, over the facets that failed or
-    that a move touched, until a pass moves nothing. Every move strictly
-    lowers the mesh's count of failing pairs, so the search cannot cycle, and
-    its order is fixed, so equal inputs give equal held meshes. A welded
-    vertex stands for several exact points, so no single float box belongs to
-    it, and this stage does not move it.
-  - **Move a failing welded vertex within its exact points' float boxes.** When
-    the float-box search leaves a fold, a welded vertex of a failing
-    pair may also move, by the same rule, to any float that lies in the float
-    box of one of its exact points (per coordinate every float some point's
-    bracket holds). Its exact points round to one float, so each stays within
-    two ulps per coordinate. This clears the needle a weld leaves when two exact
-    points an ulp apart weld at one end of a sliver and stay apart at the other.
-    A mesh the first stage clears never reaches this stage, so its result does
-    not change. A welded vertex never takes a gap-tolerance move: no single
-    exact point measures it.
-  - **Move a failing vertex within the gap tolerance.** When the document's
-    gap tolerance is positive and the float-box searches leave a fold, the
-    same vertices may also sit up to that far from their exact points, along
-    the normals of their facets and the coordinate axes, nearest first
-    (`agent-docs/gap-tolerance-design.md` §5.1). A mesh the float box clears
-    never reaches this stage.
-  - **Refuse what the bounded search does not clear.** A mesh still failing
-    the exact held-facet checks is refused (`ErrUnsupported`,
-    `BooleanExpectedUnsupported`, typed `meshbool.HeldFoldError`). The
-    evaluator cannot certify an embedded held mesh from the candidates this
-    bounded search checked.
-
-  `HeldFolds` runs the same exact check without the repair and returns the
-  folded facet pairs, and `RepairHeldEmbedding` runs the repair and returns the
-  facets still folded instead of refusing, for a caller that rewrites a held
-  mesh and must know what still meets or folds.
-
   The bounds stay honest without new terms, because the rounding displacement
   is MEASURED: the per-coordinate distance from every exact vertex to the float
   that finally holds it is taken exactly, and that maximum is the rounding bound
   every consumer composes (`StitchedMesh.Round`, then the swept-volume and
-  perturbed-area terms above). In a placement, a vertex the search moved is
-  charged where it sits. The float-box stage moves no vertex farther than an
-  ulp per coordinate from its exact point, and the gap-tolerance stage none
-  farther than the document's gap tolerance.
+  perturbed-area terms above).
 
   A rigid placement of a faceted body (`Transform`) rounds the same way. The exact
   image of an embedded mesh under the motion's float matrix and translation is
-  embedded, and each held vertex starts at the nearest float to its exact
-  image. The same check runs over the vertices that differ from their exact
-  images, a failing vertex may take a corner of its exact image's float box,
-  and the measured displacement of every vertex the check moved joins the
-  motion's own rounding allowance.
-
-  A placement has one more stage, because its source is itself a rounded mesh.
-  A float-box move spreads exact points that round together over neighbouring
-  floats, which leaves a chain of held vertices an ulp or a few apart. A motion
-  to coordinates with a coarser ulp rounds the chain together again, and no
-  float box can hold its vertices apart. When the nearest rounding stays folded
-  after the float-box and gap-tolerance searches, the placement rounds every
-  exact image again so that each axis keeps the order of the exact
-  coordinates: equal coordinates stay equal, and a coordinate that nearest
-  rounding merges with a smaller one steps to the float after it
-  (`internal/facetproof/placement_order.go`). Then the same check and
-  searches run again. The stage needs a positive gap tolerance, and it runs
-  only when every vertex it moves stays within that reach of its exact image.
-  A moved vertex pays its measured distance, and the placement reports the
-  move as the gap-tolerance search does (`agent-docs/gap-tolerance-design.md`
-  §5.1). The bounded replay placement does not run this stage.
+  embedded, each held vertex is the nearest float to its exact image, and the
+  measured displacement joins the motion's own rounding allowance.
 - **Ordinary mesh output**: faces are `Faceted`, one per CONNECTED PATCH of a current operand
   face, except that a patch joins the patches of the other operand that are adjacent, exactly coplanar and
   same-facing (`agent-docs/union-face-merge-design.md`). Each patch keeps that face's origins, and its inherited Boolean roles
@@ -1945,10 +1875,10 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
 - Rejected alternatives: a third-party kernel (dependency rule; also the
   supply-chain surface); float-only BSP classification (the flipped-sign
   nonsense solid of core §2.1); snapping/welding heuristics that move geometry
-  by distance and charge nothing for it (decad never repairs). The embedding
-  search above is not one: it chooses only among the floats bracketing each
-  exact vertex, and the displacement it causes is measured and charged like any
-  other rounding.
+  by distance and charge nothing for it (decad never repairs). A placement's
+  weld above is not one: it joins only corners the rounding put at one
+  position, and the displacement is measured and charged like any other
+  rounding.
 
 ### 9.1 A `Cut` that lost a point of its true boundary
 

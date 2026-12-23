@@ -2,18 +2,17 @@ package facetproof
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"sync"
 	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
-	"github.com/lestrrat-3d/decad/internal/exactrotation"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/orderedwork"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -25,17 +24,42 @@ type PlacedMesh struct {
 	MeshBound   float64
 	VolSymDiff  float64
 	AreaSlack   float64
-	// EmbeddingReach records only a new accepted positive-reach repair.
-	EmbeddingReach *meshbool.EmbeddingReach
+	// Held checks that the rounding folded no facet through another. It is nil
+	// when every vertex is its exact image. The placement leaves it unrun.
+	Held *topo.HeldCheck
+	// moved and axes are what Held scans, kept so SplitCollapsed can restate it.
+	moved []bool
+	axes  [3]r3.Vec
+}
+
+// Rebuild gives every facet a plane again where rounding took it away
+// (meshbool.RebuildRounded), since such a facet refuses every later Boolean.
+// src is the source group of each facet. It returns the facets' groups after
+// the rebuild and whether anything changed. A rebuild replaces Verts, Tris and
+// VertexBound and restates Held over them. The held surface stays the same
+// point set, so the other bounds still cover it.
+func (p *PlacedMesh) Rebuild(ctx context.Context, src []int) ([]int, bool, error) {
+	if p.Held == nil {
+		return src, false, nil
+	}
+	m, changed, err := meshbool.RebuildRounded(ctx, meshbool.RoundedMesh{
+		Verts: p.Verts, Tris: p.Tris, Src: src, VertexBound: p.VertexBound, Moved: p.moved})
+	if err != nil || !changed {
+		return src, false, err
+	}
+	p.Verts, p.Tris, p.VertexBound, p.moved = m.Verts, m.Tris, m.VertexBound, m.Moved
+	p.MeshBound = FacetBoundMax(p.Tris, p.VertexBound)
+	p.Held = heldScan(p.Verts, p.Tris, p.moved, p.axes)
+	return m.Src, true, nil
 }
 
 // placeParallelMin is the vertex count from which PlaceMesh computes its exact
 // images on several goroutines.
 const placeParallelMin = 1024
 
-// PlaceMesh rounds each exact affine image to its nearest float, keeps its
-// held facets embedded, and charges the stored basis's exact stretch and
-// determinant before each vertex's own rounding and embedding correction.
+// PlaceMesh rounds each exact affine image to its nearest float, records the
+// check that the held facets stay embedded, and charges the stored basis's
+// exact stretch and determinant before each vertex's own rounding.
 // Large meshes compute the vertex images on several goroutines; the budget
 // steps and the first non-representable vertex are read in vertex order on the
 // calling goroutine.
@@ -70,7 +94,7 @@ func PlaceMeshReplay(ctx context.Context, budget *proofbound.WorkBudget, verts [
 // stretch and determinant charges are zero. Each vertex instead pays
 // linearGap * max|v_j| + translationGap, because a true point within beta of
 // the held source vertex v lies within |p - v| + |(Q - D)v| + |t - tD| of D v
-// + tD before the vertex's own rounding and embedding correction.
+// + tD before the vertex's own rounding.
 //
 // linearGap and translationGap must be finite and non-negative.
 func PlaceMeshDenoting(ctx context.Context, budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int,
@@ -88,8 +112,6 @@ func PlaceMeshDenoting(ctx context.Context, budget *proofbound.WorkBudget, verts
 // orthogonal map the placed mesh denotes.
 type denotingGap struct {
 	linear, translation float64
-	// rotation supplies the denoted image directly on a held-fold retry.
-	rotation *exactrotation.Rotation
 }
 
 func placeMeshGap(ctx context.Context, budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int,
@@ -132,8 +154,7 @@ func placeMeshGapBudget(ctx context.Context, budget *proofbound.WorkBudget, vert
 	extra := make([]float64, len(verts))
 	exact := make([]proof.Xpt, len(verts))
 	// denotes[i] records that the placed vertex is its exact image. The
-	// embedding check below reads the same predicate on the same two values
-	// for its Moved marks, so it takes this answer instead of deciding it again.
+	// recorded check scans the facets around every other vertex.
 	denotes := make([]bool, len(verts))
 	basis := delta.Basis()
 	// An image panics on a non-finite coordinate, so such a placement takes
@@ -149,14 +170,7 @@ func placeMeshGapBudget(ctx context.Context, budget *proofbound.WorkBudget, vert
 		if gap != nil {
 			extra[i] = proofbound.AbsSumUpper(proofbound.ProductUpper(gap.linear, maxAbs), gap.translation)
 		}
-		if gap != nil && gap.rotation != nil {
-			exact[i] = gap.rotation.Image(v)
-			next.Verts[i] = exact[i].Vec()
-			if proofbound.FiniteVec(next.Verts[i]) {
-				d, _ := meshbool.CoordDistance(exact[i], next.Verts[i]).Float64()
-				vertexAllow[i] = proofbound.Radius3D(proofbound.ProvenUpRound(d))
-			}
-		} else if replay {
+		if replay {
 			var err error
 			exact[i], err = proof.ReplayExactAffineImage(ctx, basis.EX, basis.EY, basis.EZ, tr, v, replayExactMeter{budget})
 			if err != nil {
@@ -235,31 +249,18 @@ func placeMeshGapBudget(ctx context.Context, budget *proofbound.WorkBudget, vert
 	} else {
 		areaDone.Go(func() { heldArea = MeshAreaUpper(verts, tris) })
 	}
-	var moved []float64
-	var repair *meshbool.EmbeddingReach
 	var err error
-	if replay {
-		moved, repair, err = keepPlacedEmbeddedWithAxesReplay(ctx, exact, next.Verts, next.Tris, [3]r3.Vec{basis.EX, basis.EY, basis.EZ}, denotes, budget)
-	} else {
-		axes := [3]r3.Vec{basis.EX, basis.EY, basis.EZ}
-		moved, repair, err = keepPlacedEmbeddedWithAxes(ctx, exact, next.Verts, next.Tris, axes, denotes)
-		if fold := (*meshbool.HeldFoldError)(nil); errors.As(err, &fold) {
-			moved, repair, err = placeOrdered(ctx, exact, next.Verts, next.Tris, axes, denotes, vertexAllow, err)
-		}
+	moved := make([]bool, len(denotes))
+	for i, same := range denotes {
+		moved[i] = !same
 	}
-	if err != nil {
-		areaDone.Wait()
-		return PlacedMesh{}, err
-	}
-	next.EmbeddingReach = repair
+	next.moved, next.axes = moved, [3]r3.Vec{basis.EX, basis.EY, basis.EZ}
+	next.Held = heldScan(next.Verts, next.Tris, next.moved, next.axes)
 	allow := 0.0
 	next.VertexBound = make([]float64, len(vertexBound))
 	lengthStretch := proofbound.AbsSumUpper(1, stretch)
 	for i, beta := range vertexBound {
 		a := vertexAllow[i]
-		if moved != nil {
-			a = math.Max(a, moved[i])
-		}
 		if gap != nil {
 			a = proofbound.AbsSumUpper(a, extra[i])
 		}

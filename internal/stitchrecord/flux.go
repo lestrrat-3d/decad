@@ -204,8 +204,8 @@ import (
 // origin, so no public fixture reaches the gate's refusal for an off-axis
 // Torus.
 //
-// RULE S — the construction-proof gate. Before this file's dispatch ever
-// runs, Build requires every operand face to descend from ONE
+// RULE S — the construction-proof gate. Verification of a
+// curved closed set requires every operand face to descend from ONE
 // source body whose payload passes topo.ProvesSimple —
 // RuleSAdmits below. The reused crossing audit (agent-docs/loft-design.md
 // §6) consumes triangles, and a curved face has none to chord into it
@@ -213,11 +213,11 @@ import (
 // (verify.go's own reject-only rule for exactly this). So a curved closed
 // set's only available proof of non-self-intersection is the one its SOURCE
 // feature already carries — a full-turn revolve's own axis argument, a
-// surface-result prism or loft's own — and Rule S is what makes sure this
-// file never publishes Volume/Centroid without it. A stitch of curved sheets
+// surface-result prism or loft's own — and Rule S is what keeps
+// the body undecided without it. A stitch of curved sheets
 // from two different features, or a stitch downstream of PatchEdges (whose
 // own payload carries no such proof — agent-docs/surface-design.md §5.2), stays
-// refused on this gate alone.
+// undecided on this gate alone.
 
 // RuleSAdmits is Rule S: every operand face must descend from exactly
 // one source body, and that body's own evaluator payload must prove its
@@ -295,9 +295,9 @@ func straightPlane(f *topo.Face) bool {
 // isolated point could open, or two otherwise-unconnected stitched bodies
 // sharing exactly one welded vertex-table entry with no edge joining them
 // (agent-docs/surface-design.md's own record of both shapes). This is a
-// reject-only gate, called unconditionally on every build arm
-// (agent-docs/surface-design.md §6.4): it can only narrow what Build
-// admits, never bless anything CheckClosure did not already allow
+// reject-only gate, left to verification on every build arm
+// (agent-docs/surface-design.md §6.4): it can only narrow what verification
+// passes, never bless anything CheckClosure did not already allow
 // through.
 //
 // compositesweep.AuditVertexLinks itself is worded for its OTHER caller, the composite
