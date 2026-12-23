@@ -524,22 +524,25 @@ func Build(ctx context.Context, rec Record) (Shell, error) {
 	if err := ctx.Err(); err != nil {
 		return Shell{}, err
 	}
+	return sh, nil
+}
+
+// checkHeld is Table CS row CS9: the crossing audit of the held shell. CP5
+// already proved the true solid simple, so a held crossing is a station
+// artefact, never a defect of the solid.
+func checkHeld(ctx context.Context, verts []r3.Vec, tris [][3]int, stationsPerTurn int64) error {
 	audit := loftmesh.LoftCrossingAudit
-	if len(sh.Tris) > loftmesh.MaxLoftAuditTriangles {
+	if len(tris) > loftmesh.MaxLoftAuditTriangles {
 		audit = func(b *proofbound.WorkBudget, v []r3.Vec, t [][3]int) error {
 			return loftmesh.LoftCrossingAuditTiled(b, v, t, 1<<20)
 		}
 	}
-	if err := audit(proofbound.NewWorkBudget(ctx), sh.Verts, sh.Tris); err != nil {
-		if contact, ok := errors.AsType[*loftmesh.LoftContactError](err); ok {
-			// CS9: CP5 already proved the true solid simple, so a held
-			// crossing is a station artefact, never a defect of the solid.
-			return Shell{}, fmt.Errorf(`%w: the coil's held triangles %d and %d %s; two turns pass closer than its %d stations per turn resolve`,
-				decaderr.ErrUnsupported, contact.I, contact.J, contact.Reason, rec.StationsPerTurn)
-		}
-		return Shell{}, err
+	err := audit(proofbound.NewWorkBudget(ctx), verts, tris)
+	if contact, ok := errors.AsType[*loftmesh.LoftContactError](err); ok {
+		return fmt.Errorf(`%w: the coil's held triangles %d and %d %s; two turns pass closer than its %d stations per turn resolve`,
+			decaderr.ErrUnsupported, contact.I, contact.J, contact.Reason, stationsPerTurn)
 	}
-	return sh, nil
+	return err
 }
 
 // triangleOpen is a float certificate that a held triangle is NOT

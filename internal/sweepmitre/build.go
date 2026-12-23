@@ -108,17 +108,6 @@ func Build(ctx context.Context, env topo.Env, mp Payload) (*topo.Body, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), verts, a.Tris); err != nil {
-		if contact, ok := errors.AsType[*loftmesh.LoftContactError](err); ok {
-			return nil, fmt.Errorf(`%w: mitred sweep faces %s and %s %s`, decaderr.ErrDegenerate,
-				a.Roles[a.TriFace[contact.I]], a.Roles[a.TriFace[contact.J]], contact.Reason)
-		}
-		return nil, err
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-
 	areas, err := TriangleAreas(ctx, exact, a.Tris)
 	if err != nil {
 		return nil, err
@@ -169,6 +158,20 @@ func Build(ctx context.Context, env topo.Env, mp Payload) (*topo.Body, error) {
 	mp.Exact, mp.Verts, mp.Tris, mp.TriFace, mp.FaceRoles, mp.Delta = exact, verts, a.Tris, a.TriFace, a.Roles, delta
 	mp.VertexBound = vertexBound
 	mp.LocalVol6, mp.LocalMoments = localVol6, localMoments
+	mp.Held = topo.NewHeldCheck(func(ctx context.Context) error {
+		return checkHeld(ctx, verts, a.Tris, a.TriFace, a.Roles)
+	})
 	body.Payload = mp
 	return body, nil
+}
+
+// checkHeld is the crossing audit of the held shell. A contact it proves is a
+// contact of the sweep's own faces, so it is ErrDegenerate.
+func checkHeld(ctx context.Context, verts []r3.Vec, tris [][3]int, triFace []int, roles []string) error {
+	err := loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), verts, tris)
+	if contact, ok := errors.AsType[*loftmesh.LoftContactError](err); ok {
+		return fmt.Errorf(`%w: mitred sweep faces %s and %s %s`, decaderr.ErrDegenerate,
+			roles[triFace[contact.I]], roles[triFace[contact.J]], contact.Reason)
+	}
+	return err
 }

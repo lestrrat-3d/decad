@@ -126,6 +126,10 @@ type ValidityEvidence struct {
 	Built bool
 	Solid bool
 	Sheet boundaryaudit.SheetAuditOutcome
+	// HeldRefusal is the refusal of the check the builder left to Verify, or empty.
+	HeldRefusal string
+	// HeldDisproved says HeldRefusal proves a contact of the body's own faces.
+	HeldDisproved bool
 }
 
 // PublishValidityResult adapts the body kind and sheet audit to the shared verdict.
@@ -137,5 +141,7 @@ func PublishValidityResult[B comparable](body B, ev ValidityEvidence) vocab.Vali
 		Clean:         ev.Clean,
 		Built:         ev.Built,
 		Solid:         ev.Solid,
+		HeldRefusal:   ev.HeldRefusal,
+		HeldDisproved: ev.HeldDisproved,
 	})
 }

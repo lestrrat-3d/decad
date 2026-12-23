@@ -457,7 +457,10 @@ implementation has to guess where it falls:
   bare bools. `Body.Kind` joins them as a bare enum on the same terms: it is
   decided by the operation that built the body, and it measures nothing.
 
-**`Body.Kind` says what the body IS; `IsSolid` says whether it is sound.** A
+**`Body.Kind` says what the body IS; `IsSolid` says whether its operation built
+a closed solid.** Whether that boundary is valid is `Document.Verify`'s answer:
+`IsSolid`, `Volume` and `Centroid` do not claim that a check the operation left
+to `Verify` passed (`agent-docs/command-api-design.md` §3.1). A
 `BodySheet` encloses no material region — it is a boundary on its own — so
 `Volume` and `Centroid` are `ErrNotSolid` for every sheet, sound or not, and
 that refusal reports a CATEGORY. The same error on a `BodySolid` body reports a

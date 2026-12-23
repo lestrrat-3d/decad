@@ -85,8 +85,10 @@ func WithVerification(v Verification) TessellateOption {
 // facet-contact audit that proves the facet set embedded and free of
 // non-adjacent contact (agent-docs/tessellation-design.md §1's Embedding row).
 //
-// It is false exactly when [VerifyNone] was asked of a payload whose boundary
-// proof includes that audit. Every other boundary audit — directed-edge
+// It is false when [VerifyNone] was asked of a payload whose boundary proof
+// includes that audit, or of a body built from one whose audit its operation left
+// to [Document.Verify]. It is also false at every level until Verify has run each
+// audit an operation left to it. Every other boundary audit — directed-edge
 // closure or the manifold-with-boundary audit, vertex links, per-facet
 // positive area, signed-volume orientation — runs at every level, so no other
 // payload's reading moves with the level.
@@ -96,7 +98,8 @@ func (m *Mesh) BoundaryVerified() bool { return m.n.BoundaryOK }
 // and the body it stands for differ by (agent-docs/tessellation-design.md §2's
 // volSymDiff). It is what admits the mesh to [Union], [Cut] and [Intersect].
 //
-// It is false below [VerifyAll], where that proof never ran, and false at
+// It is false below [VerifyAll], where that proof never ran, false until
+// [Document.Verify] has run each audit an operation left to it, and false at
 // [VerifyAll] too for a body whose payload class publishes no occupied-volume
 // proof at all — a cap-loop chamfer whose band has a mitered circular wall or
 // a reflex corner, a sheet, or a stitched body whose vertices are not proven

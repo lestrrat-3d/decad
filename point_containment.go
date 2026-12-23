@@ -48,8 +48,9 @@ func (l PointLocation) String() string {
 // body and point reads the verified mesh. tol is the positive tessellation
 // chord tolerance.
 // An approximate boundary can leave points near it undecided; a finer
-// tolerance may decide them. Retired bodies remain readable. A sheet or
-// unsound solid is ErrNotSolid.
+// tolerance may decide them. A point that needs the mesh is PointUndecided
+// while a check left to [Document.Verify] is unrun on b. Retired bodies remain
+// readable. A sheet or unsound solid is ErrNotSolid.
 func (b *Body) LocatePoint(ctx context.Context, p r3.Vec, tol units.Value) (PointLocation, error) {
 	if ctx == nil || b == nil || b.n.Doc == nil {
 		return PointUndecided, fmt.Errorf(`%w: point location requires a body and context`, ErrDegenerate)
@@ -73,7 +74,7 @@ func (b *Body) LocatePoint(ctx context.Context, p r3.Vec, tol units.Value) (Poin
 	if decided {
 		return PointLocation(result), nil
 	}
-	mesh, err := tessellateContext(ctx, b, tol, VerifyAll)
+	mesh, err := readerMesh(ctx, b, tol, VerifyAll)
 	if err != nil {
 		return PointUndecided, err
 	}
@@ -123,7 +124,8 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 // solid. An interior or boundary point has distance zero. The result encloses
 // the true distance using a verified mesh boundary; when membership cannot be
 // proved, its lower bound is zero. tol is the positive tessellation chord
-// tolerance. Retired bodies remain readable; sheets return ErrNotSolid.
+// tolerance. A body with an unrun check left to [Document.Verify] is
+// ErrUnsupported. Retired bodies remain readable; sheets return ErrNotSolid.
 func (b *Body) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (Measurement, error) {
 	if ctx == nil || b == nil || b.n.Doc == nil {
 		return Measurement{}, fmt.Errorf(`%w: point distance requires a body and context`, ErrDegenerate)
@@ -137,7 +139,7 @@ func (b *Body) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (
 	if !b.n.Solid {
 		return Measurement{}, ErrNotSolid
 	}
-	mesh, err := tessellateContext(ctx, b, tol, VerifyAll)
+	mesh, err := readerMesh(ctx, b, tol, VerifyAll)
 	if err != nil {
 		return Measurement{}, err
 	}
@@ -147,7 +149,8 @@ func (b *Body) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (
 // DistanceToPoint measures the minimum distance in millimetres from p to this
 // face's trimmed patch. The face may belong to a solid or sheet, including a
 // retired body. tol is the positive tessellation chord tolerance. A verified
-// two-sided face displacement bounds the returned measurement.
+// two-sided face displacement bounds the returned measurement. A body with an
+// unrun check left to [Document.Verify] is ErrUnsupported.
 func (f *Face) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (Measurement, error) {
 	if ctx == nil || f == nil || f.n.Body == nil || f.n.Body.Doc == nil {
 		return Measurement{}, fmt.Errorf(`%w: face distance requires a face and context`, ErrDegenerate)
@@ -158,7 +161,7 @@ func (f *Face) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (
 	if !proofbound.FiniteVec(p) {
 		return Measurement{}, fmt.Errorf(`%w: the query point must be finite`, ErrNotFinite)
 	}
-	mesh, err := tessellateContext(ctx, bodyHandle(f.n.Body), tol, VerifyBoundary)
+	mesh, err := readerMesh(ctx, bodyHandle(f.n.Body), tol, VerifyBoundary)
 	if err != nil {
 		return Measurement{}, err
 	}
@@ -182,8 +185,9 @@ type ClosestPoint struct {
 // mesh point is found in exact rational arithmetic and rounded to floats, and
 // the result states how far that point can lie from the true boundary. When
 // p is inside or on the solid, p is returned. tol is the positive
-// tessellation chord tolerance. Retired bodies remain readable; sheets return
-// ErrNotSolid.
+// tessellation chord tolerance. A body with an unrun check left to
+// [Document.Verify] is ErrUnsupported. Retired bodies remain readable; sheets
+// return ErrNotSolid.
 func (b *Body) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (ClosestPoint, error) {
 	if ctx == nil || b == nil || b.n.Doc == nil {
 		return ClosestPoint{}, fmt.Errorf(`%w: closest point requires a body and context`, ErrDegenerate)
@@ -197,7 +201,7 @@ func (b *Body) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (Clo
 	if !b.n.Solid {
 		return ClosestPoint{}, ErrNotSolid
 	}
-	mesh, err := tessellateContext(ctx, b, tol, VerifyAll)
+	mesh, err := readerMesh(ctx, b, tol, VerifyAll)
 	if err != nil {
 		return ClosestPoint{}, err
 	}
@@ -208,7 +212,8 @@ func (b *Body) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (Clo
 // reads the triangles a verified mesh attributes to the face, as
 // Face.DistanceToPoint does, so Point lies within OffSurface of the patch.
 // The face may belong to a solid or sheet, including a retired body. tol is
-// the positive tessellation chord tolerance.
+// the positive tessellation chord tolerance. A body with an unrun check left to
+// [Document.Verify] is ErrUnsupported.
 func (f *Face) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (ClosestPoint, error) {
 	if ctx == nil || f == nil || f.n.Body == nil || f.n.Body.Doc == nil {
 		return ClosestPoint{}, fmt.Errorf(`%w: closest point requires a face and context`, ErrDegenerate)
@@ -219,7 +224,7 @@ func (f *Face) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (Clo
 	if !proofbound.FiniteVec(p) {
 		return ClosestPoint{}, fmt.Errorf(`%w: the query point must be finite`, ErrNotFinite)
 	}
-	mesh, err := tessellateContext(ctx, bodyHandle(f.n.Body), tol, VerifyBoundary)
+	mesh, err := readerMesh(ctx, bodyHandle(f.n.Body), tol, VerifyBoundary)
 	if err != nil {
 		return ClosestPoint{}, err
 	}

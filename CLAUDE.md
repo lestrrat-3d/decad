@@ -103,7 +103,7 @@ APIs are design-only.**
   and weights, a recorded segment's parameter range (`TStart`/`TEnd`), a conic's
   fullness `Rho` — which is a dimensionless index into a parameterisation.
   Neither is a licence for a bare float anywhere else.
-- **Operations build; only `Document.Verify` verifies** (`agent-docs/command-api-design.md` §3.1).
+- **Operations build; only the `Verify` calls verify** (`agent-docs/command-api-design.md` §3.1).
 - **NEVER add a `go.mod` module without recording the decision in
   `agent-docs/modules.md`.**
 - **Tooling lives in its own nested module.** `_gallery/` renders the README

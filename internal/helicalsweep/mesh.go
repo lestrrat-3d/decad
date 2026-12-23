@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	b "github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -151,9 +152,6 @@ func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, 
 			out.Triangles[i][1], out.Triangles[i][2] = out.Triangles[i][2], out.Triangles[i][1]
 		}
 	}
-	if err := auditHeldMesh(ctx, out); err != nil {
-		return heldMesh{}, err
-	}
 	out.proveMesh(rec, wire, count, place)
 	if b.IsNonFinite(out.Delta) || b.IsNonFinite(out.AreaSlack) || b.IsNonFinite(out.VolSymDiff) {
 		return heldMesh{}, fmt.Errorf("%w: unrepresentable helical sweep mesh proof", decaderr.ErrUnsupported)
@@ -161,7 +159,10 @@ func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, 
 	return out, nil
 }
 
-func auditHeldMesh(ctx context.Context, mesh heldMesh) error {
+// checkHeld proves the held shell one closed outward shell, free of contact with
+// itself. The separation proof already proved the true solid simple, so a held
+// crossing is a chording artefact.
+func checkHeld(ctx context.Context, mesh *topo.Mesh) error {
 	audit, err := facetproof.AuditFacetedMesh(ctx, mesh.Vertices, mesh.Triangles)
 	if err != nil {
 		return err

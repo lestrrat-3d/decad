@@ -1,0 +1,192 @@
+package topo
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"sync/atomic"
+)
+
+// HeldCheck is a check of a held mesh that its builder left unrun, because its
+// failure can only refuse the mesh (agent-docs/command-api-design.md §3.1).
+// Verification runs it, and the answer is kept. It is safe for concurrent use.
+type HeldCheck struct {
+	mu     sync.Mutex
+	run    func(context.Context) error // nil once the answer is kept
+	answer atomic.Pointer[heldAnswer]
+}
+
+type heldAnswer struct{ err error }
+
+// NewHeldCheck returns a check that run answers. run MUST read only immutable
+// data and MUST return ctx.Err() when ctx is canceled.
+func NewHeldCheck(run func(context.Context) error) *HeldCheck { return &HeldCheck{run: run} }
+
+// Run returns the kept answer, or runs the check and keeps its answer. An
+// answer reached under a canceled ctx is not kept.
+func (c *HeldCheck) Run(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if answered, err := c.Answer(); answered {
+		return err
+	}
+	err := c.run(ctx)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	c.answer.Store(&heldAnswer{err: err})
+	c.run = nil
+	return err
+}
+
+// Answer returns the kept answer without running the check. answered is false
+// while no run has completed.
+func (c *HeldCheck) Answer() (answered bool, err error) {
+	kept := c.answer.Load()
+	if kept == nil {
+		return false, nil
+	}
+	return true, kept.err
+}
+
+// HeldChecker is implemented by a payload whose builder leaves a check of its
+// own held mesh unrun.
+type HeldChecker interface {
+	// HeldMeshCheck is that check. It is never nil on a built payload.
+	HeldMeshCheck() *HeldCheck
+}
+
+// UnrunChecks lists the checks b's geometry rests on that no operation ran: the
+// ones it inherited, then its own payload's. A listed check may have been
+// answered since.
+func (b *Body) UnrunChecks() []*HeldCheck {
+	checks := slices.Clip(b.HeldChecks)
+	if c, ok := b.Payload.(HeldChecker); ok {
+		checks = append(checks, c.HeldMeshCheck())
+	}
+	return checks
+}
+
+// AssumedChecks collects the checks one modeling operation assumed to pass.
+type AssumedChecks struct {
+	mu     sync.Mutex
+	checks []*HeldCheck
+}
+
+func (a *AssumedChecks) add(checks []*HeldCheck) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.checks = appendNewChecks(a.checks, checks)
+}
+
+type assumedChecksKey struct{}
+
+type verifyingKey struct{}
+
+// WithAssumedChecks returns the context a modeling operation builds under:
+// SettleHeldChecks then records the checks for the operation's result.
+func WithAssumedChecks(ctx context.Context) context.Context {
+	return context.WithValue(ctx, assumedChecksKey{}, new(AssumedChecks))
+}
+
+// WithVerifying returns the context a verification reads under:
+// SettleHeldChecks then runs the checks.
+func WithVerifying(ctx context.Context) context.Context {
+	return context.WithValue(ctx, verifyingKey{}, true)
+}
+
+// SettleHeldChecks is called before b's held mesh is read as embedded.
+//
+//   - A modeling operation records b's checks for its result to inherit.
+//   - A verification runs all of them and returns the first refusal.
+//   - Any other reader runs none. It returns the first refusal a verification
+//     has already found, and otherwise reads b as its operations built it.
+func SettleHeldChecks(ctx context.Context, b *Body) error {
+	checks := b.UnrunChecks()
+	if a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
+		a.add(checks)
+		return nil
+	}
+	verifying := ctx.Value(verifyingKey{}) != nil
+	var refusal error
+	for _, c := range checks {
+		var err error
+		if verifying {
+			err = c.Run(ctx)
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr
+			}
+		} else {
+			_, err = c.Answer()
+		}
+		if refusal == nil {
+			refusal = err
+		}
+	}
+	return refusal
+}
+
+// SettleMeshChecks settles the checks of a mesh the caller is building now, which
+// no body holds. A modeling operation records them for its result to inherit.
+// Every other caller runs them, because no later verification could: the mesh
+// states a proof that its caller asked for.
+func SettleMeshChecks(ctx context.Context, checks []*HeldCheck) error {
+	if a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
+		a.add(checks)
+		return nil
+	}
+	for _, c := range checks {
+		if err := c.Run(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// HeldChecksPending reports whether a reader outside a modeling operation reads
+// b before verification answered all its checks. Such a reader states no proof
+// that rests on them. A verification runs the checks itself, so none is pending
+// for it.
+func HeldChecksPending(ctx context.Context, b *Body) bool {
+	if _, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok || ctx.Value(verifyingKey{}) != nil {
+		return false
+	}
+	return slices.ContainsFunc(b.UnrunChecks(), func(c *HeldCheck) bool {
+		answered, _ := c.Answer()
+		return !answered
+	})
+}
+
+// InheritHeldChecks gives produced every check its operation assumed and every
+// check its sources rest on, except those already answered with a pass. A
+// payload rebuilt from its record keeps its source's checks beside its own: its
+// own check reads other triangles and does not answer them.
+func InheritHeldChecks(ctx context.Context, produced *Body, sources []*Body) {
+	var checks []*HeldCheck
+	if a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
+		a.mu.Lock()
+		checks = slices.Clone(a.checks)
+		a.mu.Unlock()
+	}
+	for _, source := range sources {
+		checks = appendNewChecks(checks, source.UnrunChecks())
+	}
+	own, _ := produced.Payload.(HeldChecker)
+	checks = slices.DeleteFunc(checks, func(c *HeldCheck) bool {
+		answered, err := c.Answer()
+		return answered && err == nil || own != nil && c == own.HeldMeshCheck()
+	})
+	produced.HeldChecks = appendNewChecks(slices.Clip(produced.HeldChecks), checks)
+}
+
+func appendNewChecks(to, checks []*HeldCheck) []*HeldCheck {
+	for _, c := range checks {
+		if !slices.Contains(to, c) {
+			to = append(to, c)
+		}
+	}
+	return to
+}

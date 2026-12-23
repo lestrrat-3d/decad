@@ -395,6 +395,9 @@ func coilSolid(ctx context.Context, budget *proofbound.WorkBudget, b *topo.Body,
 		return planar.PlanarSolid{}, none, false, nil
 	}
 	mesh, err := coilshell.Tessellate(ctx, b, cp, cp.Delta, false)
+	if err == nil {
+		err = topo.SettleHeldChecks(ctx, b)
+	}
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return planar.PlanarSolid{}, none, false, ctxErr

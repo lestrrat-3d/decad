@@ -188,7 +188,7 @@ The existence rule applies: a requested solid that does not exist is
 | **CS6** | `turns ≥ 1` and the upper bound of the profile's axial extent `H` is at or above `pitch` | `ErrUnsupported`: CP5 proves the solid simple only below one pitch; the refusal names `H`, `pitch` and the turn count |
 | **CS7** | a profile segment, on any loop, that is not a `LineSeg`, `ArcSeg` or `CircleSeg`; a trimmed segment of any kind, a whole circle sharing its loop, or a loop whose recorded segment ends do not meet exactly, none of which has an exact recorded vertex for station 0 to hold at the junction (none is admitted) | `ErrUnsupported` |
 | **CS8** | the station count `N = ⌈turns · coilshell.StationsPerTurn⌉` exceeds `coilshell.MaxStations`, or the wall and cap triangle count exceeds `maxCoilFacets = 1 << 20` | `ErrUnsupported` (a resource ceiling) |
-| **CS9** | the held crossing audit proves two non-adjacent held triangles meet; or its pair budget runs out | `ErrUnsupported` in both arms: CP5 has already proven the TRUE solid simple, so a held crossing is a station artefact (two true turns closer than twice the chord departure), never a defect of the solid |
+| **CS9** | (run only by the `Verify` family; no operation or other reader runs it, command-api §3.1) the held crossing audit proves two non-adjacent held triangles meet; or its pair budget runs out | `ErrUnsupported` in both arms, which `Verify` reads as validity undecided: CP5 has already proven the TRUE solid simple, so a held crossing is a station artefact (two true turns closer than twice the chord departure), never a defect of the solid |
 | **CS10** | a computed station, vertex, reading or bound is non-finite, a held triangle collapses from rounding, or the denoted map's orthonormality defect (§5.3) is at or above `1/2` | `ErrUnsupported` |
 | **CS11** | `SurfaceResult` — `CoilCommand` has no such method (command-api-design M11), so this is a compile-time refusal | — |
 
@@ -201,8 +201,8 @@ Gate order is normative:
    axial extremes, decide the side (CS5) and the pitch clearance (CS6).
 5. Check every profile segment's kind (CS7) and preflight the station and
    facet counts (CS8).
-6. Build the held shell, round once, orient once, run the crossing audit
-   (CS9, CS10).
+6. Build the held shell, round once, orient once (CS10), and record the
+   crossing audit (CS9) on the payload, unrun.
 7. Compute the four readings and their bounds (Table CM).
 8. Commit once.
 
@@ -503,6 +503,9 @@ whole shell is then oriented once by the sign of the exact tetrahedron sum over 
 at `C`; a negative sum reverses every triangle. A collapsed held triangle
 is CS10.
 
+The build does not audit the held shell. `Payload.HeldMeshCheck` holds the
+audit, and only the `Verify` family runs it, once
+(`agent-docs/verification-design.md`, "Unrun held checks").
 `loftmesh.LoftCrossingAudit` runs over the complete held set with
 `proofbound.MaxFacetPairTestsPerCall` as its pair ceiling (CS9). No
 `F·(F−1)/2` preflight runs: the audit's sweep-and-prune charges candidate
@@ -515,7 +518,7 @@ mesh consumer (`BoundaryVerified`, the boolean) reads.
 A placement re-runs §5.1–§5.5 from the record under the composed map
 `L = B·[U V N]` with the composed translation, both read exactly (§5.3):
 the stations and trig are recomputed, and the held table, `β`, `δ`,
-orientation and audit are rebuilt. `δ` never accumulates across placements.
+orientation are rebuilt, with a new unrun audit. `δ` never accumulates across placements.
 The four readings are re-derived from the closed forms under the composed
 map: `Volume` is the plane-coordinate closed form times the composed
 `|det L|`, and `Area` the plane-coordinate closed forms widened by the
@@ -628,8 +631,8 @@ the held constant, random rationals against `math.Log`/`math.Asinh`
 
 | CD | Consumer | Status |
 |---|---|---|
-| **CD1** | structural `Verify` + tolerance gate | Validity is proven by construction: CP5 over CS5/CS6 proves the true solid simple, and the held audit proves the shell embedded, so `Payload.ProvesSimple` (`topo.SimpleProver`) answers true for a `coilPayload`. All four readings are judged. The gate diameter is §7's |
-| **CD2** | `Tessellate` / STL / OBJ / 3MF / faceted STEP | `coilshell.Tessellate`: an exact restatement of the held triangles at any tolerance at or above `δ` (below it `ErrUnsupported`, `agent-docs/tessellation-design.md` §7's rule): each vertex's `β` as its `vertexBound`, `sourceBound(face)` the largest corner `β` over that face's triangles, `Bound` `δ`, `areaSlack` §8.1's term, `volSymDiff` §8.2's with `symDiffOK == true`, and the boundary proof the build's own audit. `agent-docs/tessellation-design.md` §2's table carries the `coilPayload` row |
+| **CD1** | structural `Verify` + tolerance gate | Validity is proven by construction: CP5 over CS5/CS6 proves the true solid simple, and `Verify` runs the held audit (CS9), which proves the shell embedded. `Payload.ProvesSimple` (`topo.SimpleProver`) states the first half and answers true for a `coilPayload`. All four readings are judged. The gate diameter is §7's |
+| **CD2** | `Tessellate` / STL / OBJ / 3MF / faceted STEP | `coilshell.Tessellate`: an exact restatement of the held triangles at any tolerance at or above `δ` (below it `ErrUnsupported`, `agent-docs/tessellation-design.md` §7's rule): each vertex's `β` as its `vertexBound`, `sourceBound(face)` the largest corner `β` over that face's triangles, `Bound` `δ`, `areaSlack` §8.1's term, `volSymDiff` §8.2's with `symDiffOK == true`, and the boundary proof CS9's audit. `agent-docs/tessellation-design.md` §2's table carries the `coilPayload` row |
 | **CD3** | mesh booleans | an operand on `agent-docs/tessellation-design.md` §11's terms, through CD2's proof. A coil raises the pair's chord tolerance to its `δ` (`booloperand.heldPrimitiveFloor`, `agent-docs/faceted-vertex-bounds-design.md` §5), so every facet it touches the partner with holds `β ≤ δ ≤ tol` and the chain-depth gate admits it; the partner is meshed at that tolerance, more coarsely than the pair's size alone would ask, with its own bounds proven. §9 is the use case |
 | **CD4** | interference | through `Verify`'s read-only mesh intersection (`agent-docs/interference-design.md` §5) for every partner the mesh boolean admits; a partner the chain-depth gate refuses reads the pair as unsupported |
 | **CD5** | clearance | `WithClearances` reads the exact planar arm (`internal/verifyrun/clearance.go`; `planarpose.coilSolid` in `internal/planarpose/pose.go` lifts the held shell with `δ` the payload's) against a prism or a stitched solid, the held gap widened by `δ` outward; a held touch or a gap or overlap within `δ` stays undecided. `Suspect` against every other payload, a mitred sweep, a faceted result and another coil included |

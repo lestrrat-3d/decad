@@ -43,7 +43,13 @@ type Payload struct {
 	// Placements reuse them before deciding the new shell orientation.
 	LocalVol6    *big.Rat
 	LocalMoments [3]*big.Rat
+
+	// Held is the crossing audit of the held shell, which the build leaves unrun.
+	Held *topo.HeldCheck
 }
+
+// HeldMeshCheck implements topo.HeldChecker.
+func (mp Payload) HeldMeshCheck() *topo.HeldCheck { return mp.Held }
 
 // Transform is the accumulated rigid placement.
 func (mp Payload) Transform() r3.Transform { return mp.Xform }

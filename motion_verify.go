@@ -51,6 +51,8 @@ func (d *Document) resolveMovers(ctx context.Context, moving []*Body) error {
 // reads Suspect, never Sound. A pose publishes a Collision only for an overlap
 // that survives the pose's own deviation from the ideal motion (§5.1).
 //
+// It runs the body checks that modeling operations leave to [Document.Verify].
+//
 // moving MUST be non-empty, hold live bodies of d, and list no body twice.
 // A nil context returns ErrDegenerate before validation. Other validation
 // errors precede cancellation; after validation a canceled context returns
@@ -66,6 +68,7 @@ func (d *Document) VerifyMotion(ctx context.Context, moving []*Body, m Motion, o
 	if release != nil {
 		defer release()
 	}
+	ctx = topo.WithVerifying(ctx)
 	if err := d.resolveMovers(ctx, moving); err != nil {
 		return nil, err
 	}

@@ -1786,6 +1786,34 @@ verification results.
     answer: the reported `int` is the held boundary's, and the part's is
     the claim.
 
+  **Unrun held checks.** An operation leaves each audit of its held mesh unrun
+  (`agent-docs/command-api-design.md` §3.1). `topo.HeldCheck` holds one audit
+  and keeps its first answer. A payload supplies its own through
+  `topo.HeldChecker`, and `topo.Body.HeldChecks` lists the ones the body
+  inherited. `runCommand` builds under `topo.WithAssumedChecks`, so meshing a
+  body there records its checks instead of running them
+  (`topo.SettleHeldChecks`). Each commit then gives the result those checks and
+  the ones its source, target, tool and operand bodies carry. A payload rebuilt
+  from its record keeps its source's checks beside its own, because its own
+  check reads other triangles.
+  `verifyrun.BodyValidityEvidence` runs them all. A refusal leaves validity
+  undecided, because the check judged a held mesh. A contact that the body's
+  own check proves of its own faces (`ErrDegenerate`) is proven invalid; an
+  inherited one is not, because a later operation may have cut the fault away.
+  Every check runs, and a proven contact of the body's own faces supplies the
+  verdict and its message ahead of an inherited refusal.
+  `Verify`, `VerifyMotion`, `VerifyLinkage` and `VerifyJointBox` read under
+  `topo.WithVerifying`, where `topo.SettleHeldChecks` runs the checks of a
+  transient placed body too. Any other reader runs none. It returns a refusal
+  already found, and otherwise answers for the body as built. The mesh proof
+  readings claim passed checks, so root `readerMesh` withholds them until the
+  checks have run. `Body.Tessellate`, `SectionOutline` and the point queries
+  read through it. The last two need the proofs, so they refuse or stay
+  undecided until then.
+  A mesh that a query itself builds at its caller's tolerance is no body's, so
+  no later `Verify` could check it. `topo.SettleMeshChecks` runs its checks when
+  the caller asked for the proof, and records them inside an operation.
+
   In the design, every predicate and both counts read the same instrument — the held
   boundary's own feature scale against its own proven bound — so one survey
   decides them together, and `Solid` is decided as their conjunction. An

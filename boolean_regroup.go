@@ -77,6 +77,7 @@ func pairedCutSnapshot(h *OperationHistory, target, tool *Body) (pairedCutAncest
 func commitPairedCut(ctx context.Context, d *Document, target, tool, body *Body, span, base producerID,
 	ancestry pairedCutAncestry, original error) error {
 	inputs := operationInputsForBoolean(meshbool.OpCut, target, tool)
+	inheritHeldChecks(ctx, inputs, body)
 	operation := d.operation(OperationCut, inputs, body)
 	if err := d.validateOperation(operation, []*Body{target, tool}); err != nil {
 		return err
@@ -235,6 +236,7 @@ func loftCutContinuation(ctx context.Context, d *Document, target, tool *Body, c
 func commitLoftContinuation(ctx context.Context, d *Document, target, tool, body *Body, base producerID,
 	ancestry loftContinuationAncestry) error {
 	inputs := operationInputsForBoolean(meshbool.OpCut, target, tool)
+	inheritHeldChecks(ctx, inputs, body)
 	operation := d.operation(OperationCut, inputs, body)
 	if err := d.validateOperation(operation, []*Body{target, tool}); err != nil {
 		return err

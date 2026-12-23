@@ -127,6 +127,8 @@ func (d *Document) linkageHooks(live []*topo.Body) linkage.Hooks[*Body] {
 // proven overlap at every pose but enter no interval certificate; the report
 // lists them in JointContacts.
 //
+// It runs the body checks that modeling operations leave to [Document.Verify].
+//
 // Every body of every link, and every body a declared joint contact names,
 // MUST be a live body of d. A nil context, document or linkage, a linkage
 // with no link, a drive in which every sweep holds, a drive whose sweeps carry
@@ -144,6 +146,7 @@ func (d *Document) VerifyLinkage(ctx context.Context, l *Linkage, drive Drive, o
 	if release != nil {
 		defer release()
 	}
+	ctx = topo.WithVerifying(ctx)
 	if err := d.requireLinkage(ctx, l); err != nil {
 		return nil, err
 	}
@@ -181,6 +184,8 @@ func (d *Document) VerifyLinkage(ctx context.Context, l *Linkage, drive Drive, o
 // the far end of their hull over the cell into τ_half. A cell sketch cannot
 // enclose is never CellClear or CellBlocked.
 //
+// It runs the body checks that modeling operations leave to [Document.Verify].
+//
 // The options are VerifyLinkage's (WithMotionTolerance, WithResolution,
 // WithMinClearance) plus WithCellBudget. Every body of every link, and every
 // body a declared joint contact names, MUST be a live body of d. A nil
@@ -203,6 +208,7 @@ func (d *Document) VerifyJointBox(ctx context.Context, l *Linkage, box JointBox,
 	if release != nil {
 		defer release()
 	}
+	ctx = topo.WithVerifying(ctx)
 	if err := d.requireLinkage(ctx, l); err != nil {
 		return nil, err
 	}
