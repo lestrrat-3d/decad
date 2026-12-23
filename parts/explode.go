@@ -296,6 +296,10 @@ func fromDecad(b decad.Box) explodeplan.Box {
 // thin assembly whose layers are not coaxial it also lays the layers out compactly: rigid groups stacked
 // along their shaft, a layer stepped sideways where a part joined to it would be covered, and the layers
 // settled along their axis (§5.9). Guides gives each moved part a line to its joint partner (§5.10).
+//
+// Explode runs no check. While a body has a check that Document.Verify has not run, a
+// path read against it is PathUnproven in place of PathClear. Once Verify has found one
+// failing, Explode returns that check's error.
 func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, error) {
 	c, err := foldOptions(opts)
 	if err != nil {
@@ -341,7 +345,7 @@ func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, er
 	for k, i := range idx {
 		bf, err := fc.get(ctx, s.parts[i].Body)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("parts: part %q: %w", s.parts[i].Name, err)
 		}
 		boxes[k] = fromDecad(bf.box)
 	}
@@ -378,12 +382,13 @@ func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, er
 	}
 	for k, i := range idx {
 		blk.bodies[k] = s.parts[i].Body
-		if blk.unproven[k], err = unproven(ctx, blk.bodies[k]); err != nil {
+		bf, err := fc.get(ctx, blk.bodies[k])
+		if err != nil {
 			return nil, err
 		}
 		// A box that is not finite places nothing, so Document.SweptBox reports it.
 		span := boxes[k].Max.Sub(boxes[k].Min).Len()
-		blk.unproven[k] = blk.unproven[k] && !math.IsInf(span, 0) && !math.IsNaN(span)
+		blk.unproven[k] = bf.unproven && !math.IsInf(span, 0) && !math.IsNaN(span)
 	}
 	order, nodes := explodeplan.Walk(len(idx), joints, ground)
 	runNodes := nodes
@@ -559,7 +564,7 @@ func (s *Set) pickGround(name string, idx []int, plan map[int]int) (int, error) 
 }
 
 // sweptBlocker answers explodeplan's path question with Document.SweptBox. A
-// body that Document.SweptBox refuses for a check Document.Verify has not passed
+// body with a check that Document.Verify has not run, which Document.SweptBox refuses,
 // is placed by its box as built, and no path read against it is PathClear.
 type sweptBlocker struct {
 	doc      *decad.Document

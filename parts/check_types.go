@@ -17,7 +17,7 @@ const (
 	CauseInterference         // a pin larger than its bore with no declared press fit
 	CauseApart                // the parts are proven farther apart than the joint allows
 	CauseTooClose             // a keepout pair is proven closer than its minimum gap
-	CauseUnreadFace           // a face near the pair reads Faceted or is a charged cylinder, or the body would not mesh
+	CauseUnreadFace           // a face near the pair reads Faceted or is a charged cylinder, the body would not mesh, or it has a check that Document.Verify has not run
 	CauseNoWitness            // no point proves the contact or the face overlap
 	CauseNeedsPairProof       // only a pair proof could decide it
 )
@@ -98,9 +98,9 @@ type JointResult struct {
 	Cause    Cause              // why it is not Confirmed; CauseNone when it is
 	Axis     *Axis              // PinInBore, PinInSlot: the axis used
 	AxisFrom AxisSource         // faces, declared or none
-	Measured *decad.Measurement // PinInBore: R − r; PinInSlot: width − 2r; FaceContact: the planes' distance
-	Engaged  *decad.Measurement // PinInBore, PinInSlot: axial overlap of the matched faces
-	Gap      *decad.Measurement // Contact, Keepout: the interval the box gap and any witness prove; nil if computing it overflows a float or a body has a check that Verify has not passed
+	Measured *decad.Measurement // PinInBore: R − r; PinInSlot: width − 2r; FaceContact: the planes' distance; nil while a body has a check that Verify has not run
+	Engaged  *decad.Measurement // PinInBore, PinInSlot: axial overlap of the matched faces; nil as Measured is
+	Gap      *decad.Measurement // Contact, Keepout: the interval the box gap and any witness prove; nil if computing it overflows a float or a body has a check that Verify has not run
 	Witness  *r3.Vec            // a point the contact or face overlap claim was read at
 	FacesA   []*decad.Face      // the faces of A the rule read
 	FacesB   []*decad.Face

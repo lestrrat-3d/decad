@@ -116,7 +116,7 @@ func checkContact(ctx context.Context, r *JointResult, a, b *bodyFaces, ba, bb *
 			low, c.contactTol)
 		return nil
 	case !distancesReadable(a, b):
-		r.settlef(Undecided, CauseUnreadFace, "point distances are unavailable: a body would not mesh at VerifyAll, or has a check that Document.Verify has not passed")
+		r.settlef(Undecided, CauseUnreadFace, "point distances are unavailable: a body would not mesh at VerifyAll, or has a check that Document.Verify has not run")
 		return nil
 	case a.meshBound+b.meshBound > c.contactTol:
 		r.settlef(Undecided, CauseNoWitness, "below resolution: the parts' mesh bounds of %.3g mm exceed the %.3g mm contact tolerance",
@@ -161,7 +161,7 @@ func checkKeepout(ctx context.Context, r *JointResult, a, b *bodyFaces, ba, bb *
 		}
 	}
 	if a.unproven || b.unproven {
-		r.settlef(Undecided, CauseUnreadFace, "the gap is unavailable: a body has a check that Document.Verify has not passed")
+		r.settlef(Undecided, CauseUnreadFace, "the gap is unavailable: a body has a check that Document.Verify has not run")
 		return nil
 	}
 	r.settlef(Undecided, CauseNeedsPairProof, "the boxes come within %.3g mm and no sampled point shows the parts closer; only a pair proof decides it",

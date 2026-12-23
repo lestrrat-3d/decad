@@ -65,7 +65,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `decadtest/` | Test helpers for body readings and verification. See `decadtest/doc.go`. |
 | `_lookup/` | Generates the layout lookup index. See `agent-docs/lookup-index.md`. |
 | `step_closed_surface.go` | Authenticates complete Revolve surfaces for the STEP writer through the internal bridge. |
-| `reader_install.go` | Installs internal readers for face departure and body payload class. See STEP export and body wire designs. |
+| `reader_install.go` | Installs internal readers for face departure, body payload class and held-check answers. See STEP export, body wire and verification designs. |
 | `_gallery/` | Nested module for README images, landing and linkage clips, dynamics scenes; excludes SolidLens. See `main.go`. |
 | `_shardgen/` | Nested module packing root and `apitest` tests into race shards. See `main.go`. |
 | `_proofs/` | Nested Lake project and Go module: Lean proofs, `trace.json`, trace checker. See `agent-docs/proofs-design.md`. |

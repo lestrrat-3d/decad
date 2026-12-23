@@ -1819,8 +1819,12 @@ verification results.
   once `Verify` has found it failing. `SweptBox` waits because a bound may
   assume that an unrun check passes. A section read from a record or from a
   Boolean's operands does not wait. `dynamics` asks through these calls.
-  `parts` asks through `SweptBox`: `Check` leaves a `Contact` or `Keepout`
-  joint undecided, and `Explode` publishes `PathUnproven` for `PathClear`.
+  `parts` asks once per body, where it reads the body's faces, through
+  `internal/heldproof`, which reads `topo.HeldChecksPassed` as that gate does.
+  A refusal already found is the error of `Check`, `Explode`, `Infer` and
+  `Views`. While a check is unrun, `Check` leaves every joint it judges
+  undecided and states no measurement, gap or witness, and `Explode` publishes
+  `PathUnproven` for `PathClear`. `Infer` and `Views` describe the body as built.
   `ProvePairSeparated` returns false while either body has an unrun check of
   any kind, and reads each check's answer and refusal together
   (`topo.HeldChecksPassed`).

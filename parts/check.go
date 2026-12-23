@@ -17,8 +17,9 @@ import (
 // them (agent-docs/parts-design.md §7.2). It is a structural check: it never
 // calls Document.Verify, and it does not prove that two parts' interiors are
 // disjoint. A Contradicted joint is a finding, not an error. While a part's body
-// carries a check that Document.Verify has not run, or found failing, its box and
-// point distances prove nothing: a Contact or Keepout joint of it is Undecided.
+// carries a check that Document.Verify has not run, its box and mesh prove nothing:
+// every joint of it that Check judges is Undecided. Once Verify has found a check
+// failing, Check returns that check's error.
 //
 // Contact and Keepout joints are read from box gaps and point witnesses; a Tie is
 // NotChecked. A report from a Verify the caller already ran can settle what the
@@ -98,8 +99,10 @@ func (s *Set) checkJoint(ctx context.Context, j Joint, a, b *bodyFaces, c config
 	switch j.Kind {
 	case PinInBore, PinInSlot:
 		s.checkPin(&r, a, b, c)
+		r.withholdFaceProof(a, b)
 	case FaceContact:
 		checkFace(&r, a, b, c)
+		r.withholdFaceProof(a, b)
 	case Contact:
 		err = checkContact(ctx, &r, a, b, s.parts[s.index[j.A]].Body, s.parts[s.index[j.B]].Body, c)
 	case Keepout:
@@ -204,6 +207,18 @@ func measurement(v, bound float64) *decad.Measurement {
 func (r *JointResult) settlef(status JointStatus, cause Cause, format string, args ...any) {
 	r.Status, r.Cause = status, cause
 	r.Reason = fmt.Sprintf(format, args...)
+}
+
+// withholdFaceProof is G0's gate on the face rules, which read the parts' mesh
+// vertices and triangles: while a body is unproven the joint is Undecided and
+// states no measurement and no witness. The matched faces and axis stay, for a
+// caller that places parts by them.
+func (r *JointResult) withholdFaceProof(a, b *bodyFaces) {
+	if !a.unproven && !b.unproven {
+		return
+	}
+	r.Measured, r.Engaged, r.Witness = nil, nil, nil
+	r.settlef(Undecided, CauseUnreadFace, "the faces prove nothing yet: a body has a check that Document.Verify has not run")
 }
 
 // checkPin is J1 and J2.

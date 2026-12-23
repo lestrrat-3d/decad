@@ -242,8 +242,9 @@ Until one of these has run the check, other calls answer as follows:
   `StepTravelUnbounded`.
 - `Body.Section` returns `ErrUnsupported` for a section it cuts from the mesh, such as that of a `SolidFromMesh` body. A
   section that follows from a record, such as a prism's or a Boolean's operands, answers without `Verify`.
-- `parts.Set.Check` leaves a `Contact` or `Keepout` joint `Undecided`, and `parts.Set.Explode` reports `PathUnproven` for a
-  path it would call `PathClear`.
+- `parts.Set.Check` leaves every joint it judges `Undecided`, without a measurement or a witness, and
+  `parts.Set.Explode` reports `PathUnproven` for a path it would call `PathClear`. Once `Verify` has found a check
+  failing, `Check`, `Explode`, `Infer` and `Views` return that check's error.
 - `Body.Tessellate` returns a mesh whose `BoundaryVerified` and `VolumeVerified` are false. STEP and IGES write that
   mesh.
 - `Body.SectionOutline`, `DistanceToPoint` and `ClosestPoint` return `ErrUnsupported`, and `Body.LocatePoint` returns

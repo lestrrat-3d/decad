@@ -1,10 +1,14 @@
 package decad
 
 import (
+	"context"
+
 	"github.com/lestrrat-3d/decad/internal/facedeparture"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/heldproof"
 	"github.com/lestrrat-3d/decad/internal/meshparse"
 	"github.com/lestrrat-3d/decad/internal/payloadclass"
+	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
 // init installs the reader export's STEP writer calls to keep a face whose
@@ -34,6 +38,19 @@ func init() {
 			return true
 		}
 		return facedeparture.ChargedTag(&f.n)
+	}
+}
+
+// init installs the gate parts asks before it states a proof about a body
+// (agent-docs/verification-design.md "Unrun held checks"). Root access is to
+// read the node a Body handle holds.
+func init() {
+	heldproof.Reader = func(ctx context.Context, body any) (bool, error) {
+		b, ok := body.(*Body)
+		if !ok || b == nil {
+			return false, nil
+		}
+		return topo.HeldChecksPassed(ctx, bodyNode(b))
 	}
 }
 
