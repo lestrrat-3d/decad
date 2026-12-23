@@ -2405,7 +2405,11 @@ in `topo.Body.UnionSources`), and a later Boolean arranges those.
   prisms" admits it as a prism. A `Cut` or an `Intersect` records them only
   when an operand remembers its own, so one of two plain prisms records none.
   At most 4,096 prisms are kept. A mesh result has none, and neither does the
-  result of any operation that is not a Boolean.
+  result of any operation that is not a Boolean. A result that is an admitted
+  prism itself, such as the union of nested cylinders, stands for itself.
+- **Memory.** Sources form a tree. A result holds one node for its Boolean and
+  shares its operands' nodes, so `n` joins whose results all stay in the
+  document's history hold about `2n` nodes.
 - **Placement.** The prisms are in the payload's unplaced frame. A placed copy
   that carries the same record carries its sources, and two operands moved
   apart no longer share a placement and miss.

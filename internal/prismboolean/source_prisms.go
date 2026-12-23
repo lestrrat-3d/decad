@@ -25,13 +25,58 @@ const maxSourcePrisms = 4096
 // Booleans that combine them. A joined body's own section is cut and rounded,
 // so a later Boolean arranges these instead. topo.Body.UnionSources holds it,
 // and it never changes once made. Its placement is the body's.
+//
+// It is one node of a tree: a prism, or the Boolean of two operands' nodes. A
+// result shares its operands' nodes, so each Boolean of a chain adds its own
+// node and its new prism alone, however many results stay alive.
 type SourcePrisms struct {
-	frame  r3.Frame
+	frame r3.Frame
+	// prism is a leaf's slab, nil for a Boolean of left and right by mark.
+	prism       *stackedrecord.Slab
+	mark        int
+	left, right *SourcePrisms
+	count       int  // leaves below, itself included
+	curved      bool // a leaf has a circular wall
+}
+
+// combined is the Boolean of two nodes in one frame.
+func combined(left, right *SourcePrisms, mark int) *SourcePrisms {
+	return &SourcePrisms{frame: left.frame, mark: mark, left: left, right: right,
+		count: left.count + right.count, curved: left.curved || right.curved}
+}
+
+// sourceList is a SourcePrisms read out for one build.
+type sourceList struct {
 	prisms []stackedrecord.Slab
 	// expr combines the prisms in postfix order: a prism's index, or one of
 	// the exprUnion, exprCut and exprIntersect marks over the two results
 	// before it.
 	expr []int
+}
+
+// list reads the tree out, left operands first.
+func (s *SourcePrisms) list(budget *proofbound.WorkBudget) (sourceList, error) {
+	out := sourceList{prisms: make([]stackedrecord.Slab, 0, s.count), expr: make([]int, 0, 2*s.count-1)}
+	var walk func(n *SourcePrisms) error
+	walk = func(n *SourcePrisms) error {
+		if err := budget.Step(); err != nil {
+			return err
+		}
+		if n.prism != nil {
+			out.expr = append(out.expr, len(out.prisms))
+			out.prisms = append(out.prisms, *n.prism)
+			return nil
+		}
+		if err := walk(n.left); err != nil {
+			return err
+		}
+		if err := walk(n.right); err != nil {
+			return err
+		}
+		out.expr = append(out.expr, n.mark)
+		return nil
+	}
+	return out, walk(s)
 }
 
 const (
@@ -53,12 +98,12 @@ func exprMark(op meshbool.OperationKind) (int, bool) {
 }
 
 // unionOnly reports whether the body is the plain union of its prisms.
-func (s *SourcePrisms) unionOnly() bool {
+func (s sourceList) unionOnly() bool {
 	return !slices.ContainsFunc(s.expr, func(t int) bool { return t == exprCut || t == exprIntersect })
 }
 
 // holds reports whether a point is in the body, given the prisms it is in.
-func (s *SourcePrisms) holds(in func(prism int) bool) bool {
+func (s sourceList) holds(in func(prism int) bool) bool {
 	stack := make([]bool, 0, 8)
 	for _, t := range s.expr {
 		if t >= 0 {
@@ -80,33 +125,6 @@ func (s *SourcePrisms) holds(in func(prism int) bool) bool {
 	return stack[0]
 }
 
-// add appends src combined by mark. The first body takes no mark.
-func (s *SourcePrisms) add(src *SourcePrisms, mark int) {
-	shift, first := len(s.prisms), len(s.prisms) == 0
-	s.prisms = append(s.prisms, src.prisms...)
-	for _, t := range src.expr {
-		if t >= 0 {
-			t += shift
-		}
-		s.expr = append(s.expr, t)
-	}
-	if !first {
-		s.expr = append(s.expr, mark)
-	}
-}
-
-// curved reports whether any source prism has a circular wall.
-func (s *SourcePrisms) curved() bool {
-	for _, prism := range s.prisms {
-		for _, segment := range prism.Regions[0].Outer.Segments {
-			if _, line := segment.(momentinput.LineSeg); !line {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // sourcePrismsOf is the prisms body was built from: those it remembers, or
 // itself when it is an admitted prism. remembered tells the two apart.
 func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body) (src *SourcePrisms, remembered bool, err error) {
@@ -118,6 +136,7 @@ func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body) (src *Source
 		len(p.Profile.Holes) != 0 || len(p.Profile.Outer.Segments) == 0 {
 		return nil, false, nil
 	}
+	curved := false
 	for _, segment := range p.Profile.Outer.Segments {
 		if err := budget.Step(); err != nil {
 			return nil, false, err
@@ -125,19 +144,22 @@ func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body) (src *Source
 		if !wholeAnalytic(segment) {
 			return nil, false, nil
 		}
+		if _, line := segment.(momentinput.LineSeg); !line {
+			curved = true
+		}
 	}
-	return &SourcePrisms{frame: p.Frame, expr: []int{0}, prisms: []stackedrecord.Slab{{
+	return &SourcePrisms{frame: p.Frame, count: 1, curved: curved, prism: &stackedrecord.Slab{
 		Regions: []momentinput.Profile{{Outer: p.Profile.Outer}},
 		Z0:      p.Z0, Z1: p.Z1, Z0Delta: p.Z0Delta, Z1Delta: p.Z1Delta,
 		Z0Denoted: p.Z0Denoted, Z1Denoted: p.Z1Denoted,
-	}}}, false, nil
+	}}, false, nil
 }
 
 // AnyCurvedJoin reports whether an operand remembers the prisms it was joined
 // from, one with a circular wall among them.
 func AnyCurvedJoin(operands []*topo.Body) bool {
 	for _, operand := range operands {
-		if src, ok := operand.UnionSources.(*SourcePrisms); ok && src.curved() {
+		if src, ok := operand.UnionSources.(*SourcePrisms); ok && src.curved {
 			return true
 		}
 	}
@@ -145,33 +167,33 @@ func AnyCurvedJoin(operands []*topo.Body) bool {
 }
 
 // gatherSources combines every operand's source prisms by mark, in operand
-// order, with their one frame and placement. remembered reports whether any operand is a
-// joined body. ok=false means an operand has none, or stands elsewhere.
-func gatherSources(budget *proofbound.WorkBudget, operands []*topo.Body, mark int) (all SourcePrisms, xform r3.Transform, remembered, ok bool, err error) {
+// order, with their one placement. remembered reports whether any operand is a
+// joined body. A nil result means an operand has none, or stands elsewhere.
+func gatherSources(budget *proofbound.WorkBudget, operands []*topo.Body, mark int) (all *SourcePrisms, xform r3.Transform, remembered bool, err error) {
 	for i, operand := range operands {
 		src, joined, err := sourcePrismsOf(budget, operand)
 		if err != nil || src == nil {
-			return SourcePrisms{}, r3.Transform{}, false, false, err
+			return nil, r3.Transform{}, false, err
 		}
-		if i == 0 {
-			all.frame, xform = src.frame, operand.Payload.Transform()
-		} else if src.frame != all.frame || operand.Payload.Transform() != xform {
-			return SourcePrisms{}, r3.Transform{}, false, false, nil
-		}
-		if len(all.prisms)+len(src.prisms) > maxSourcePrisms {
-			return SourcePrisms{}, r3.Transform{}, false, false, nil
-		}
-		all.add(src, mark)
 		remembered = remembered || joined
+		if i == 0 {
+			all, xform = src, operand.Payload.Transform()
+			continue
+		}
+		if src.frame != all.frame || operand.Payload.Transform() != xform || all.count+src.count > maxSourcePrisms {
+			return nil, r3.Transform{}, false, nil
+		}
+		all = combined(all, src, mark)
 	}
-	return all, xform, remembered, true, nil
+	return all, xform, remembered, nil
 }
 
 // RememberSources records on an analytic result of op the prisms it was built
 // from, when every operand has them in one frame and placement. A Cut or an
 // Intersect records them when an operand remembers its own, so one of two plain
-// prisms records none. Any other result is left as it is. Only cancellation
-// returns an error.
+// prisms records none. A result that is an admitted prism itself stands for
+// itself and records none either. Any other result is left as it is. Only
+// cancellation returns an error.
 func RememberSources(ctx context.Context, op meshbool.OperationKind, result *topo.Body, operands []*topo.Body) error {
 	mark, ok := exprMark(op)
 	if !ok {
@@ -182,15 +204,26 @@ func RememberSources(ctx context.Context, op meshbool.OperationKind, result *top
 	default:
 		return nil
 	}
-	all, xform, remembered, ok, err := gatherSources(proofbound.NewWorkBudget(ctx), operands, mark)
-	if err != nil {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	result.UnionSources = nil
+	err := func() error {
+		budget := proofbound.NewWorkBudget(ctx)
+		if own, _, err := sourcePrismsOf(budget, result); err != nil || own != nil {
 			return err
 		}
-		return ctx.Err()
+		all, xform, remembered, err := gatherSources(budget, operands, mark)
+		if err != nil {
+			return err
+		}
+		if all != nil && (remembered || op == meshbool.OpUnion) && result.Payload.Transform() == xform {
+			result.UnionSources = all
+		}
+		return nil
+	}()
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
 	}
-	if ok && (remembered || op == meshbool.OpUnion) && result.Payload.Transform() == xform {
-		result.UnionSources = &all
+	if err != nil {
+		return ctx.Err()
 	}
 	return nil
 }

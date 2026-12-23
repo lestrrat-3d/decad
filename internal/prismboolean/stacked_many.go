@@ -67,8 +67,12 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 	if err := budget.Err(); err != nil {
 		return nil, false, err
 	}
-	all, xform, remembered, ok, err := gatherSources(budget, operands, mark)
-	if err != nil || !ok || len(all.prisms) < 3 || joinedOnly && (!remembered || !all.curved()) {
+	sources, xform, remembered, err := gatherSources(budget, operands, mark)
+	if err != nil || sources == nil || sources.count < 3 || joinedOnly && (!remembered || !sources.curved) {
+		return nil, false, err
+	}
+	all, err := sources.list(budget)
+	if err != nil {
 		return nil, false, err
 	}
 	slabs := all.prisms
@@ -132,7 +136,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 			return all.holds(func(prism int) bool { return covers[k][prism] && in(of[prism]) })
 		}
 	}
-	payload, ok, err := stackedunion.Many(ctx, budget, prismrecord.Payload{Frame: all.frame, Xform: xform}, sections, levels, reach, solid)
+	payload, ok, err := stackedunion.Many(ctx, budget, prismrecord.Payload{Frame: sources.frame, Xform: xform}, sections, levels, reach, solid)
 	if err != nil || !ok {
 		return nil, false, err
 	}
