@@ -491,6 +491,13 @@ const (
 	// ReadingNone; Message names the budget and the cells it held.
 	// Contributes Suspect.
 	DiagJointBoxBudgetExhausted
+	// DiagUnprovenConnection — a faceted solid meets itself along an edge or at
+	// a point once vertices closer than their own position bounds are read as
+	// one: the held boundary is closed, but parts of the body are not proven
+	// joined over an area, as two bodies touching at an edge or a corner and
+	// joined by the gap tolerance are not. Reading ReadingNone. Contributes
+	// Suspect.
+	DiagUnprovenConnection
 )
 
 // String renders the pinned lower-snake token — the identity a caller branches
@@ -548,6 +555,8 @@ func (c DiagnosticCode) String() string {
 		return "motion_undecided_clearance"
 	case DiagJointBoxBudgetExhausted:
 		return "joint_box_budget_exhausted"
+	case DiagUnprovenConnection:
+		return "unproven_connection"
 	default:
 		return fmt.Sprintf("diagnostic(%d)", int(c))
 	}

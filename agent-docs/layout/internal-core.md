@@ -39,7 +39,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/surfaceplace/` | Rigid placement of face surfaces and edge curves, and the placed circle bound. See surface §6. |
 | `internal/verifypublish/` | Verify report publication: body, validity, wall, undercut and radius rows, survey diagnostics, and the survey reading helpers. See verification §1, §6. |
 | `internal/motionconclude/` | The motion conclusion: a pose's findings folded into span outcomes and one worst-wins status. See motion-check §4. |
-| `internal/boundaryaudit/` | Solid and sheet boundary audits, and the pair, interference and sheet-solid outcomes that name an undecided pair's reason. See interference §2, verification §3. |
+| `internal/boundaryaudit/` | Solid and sheet boundary audits, the faceted pinch reading, and the pair, interference and sheet-solid outcomes that name an undecided pair's reason. See interference §2, verification §3. |
 | `internal/planarfeaturemap/` | The map from a planar patch feature to the face, edge and vertex it names on a body, and its ordering. See contact-geometry §6. |
 | `internal/extent/` | Unit bounds, `ToFace`, `ToFaceAngular` and through-all stops for extents. See API §8.1, evaluator §5/§6. |
 | `internal/patchchain/` | Patch payloads and node builders; `ChainsFromEdges`, chain partition, exact and shared-level plane proofs, orientation, segment records, area bounds, Rule P and circular-prism admission. See surface §5.1-§5.2 and §10. |

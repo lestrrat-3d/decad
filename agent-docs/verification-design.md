@@ -439,6 +439,11 @@ const (
     // usable tolerance reference, so the gate could not judge it. Reading
     // names the quantity; Required nil. Contributes Suspect.
     DiagToleranceReferenceUnavailable
+    // DiagMotion* and DiagJointBoxBudgetExhausted follow (agent-docs/linkage-check-design.md).
+    // DiagUnprovenConnection — a faceted solid meets itself along an edge or at
+    // a point once vertices closer than their position bounds are read as one.
+    // Reading ReadingNone. Contributes Suspect.
+    DiagUnprovenConnection
 )
 ```
 
@@ -493,6 +498,7 @@ renders `"reading(<n>)"` with `<n>` the integer, never a panic.
 - `DiagUnsupportedSurveyPayload` → `"unsupported_survey_payload"`
 - `DiagSurveyPrerequisite` → `"survey_prerequisite"`
 - `DiagToleranceReferenceUnavailable` → `"tolerance_reference_unavailable"`
+- `DiagUnprovenConnection` → `"unproven_connection"`
 
 The zero value is `DiagMeasurementBeyondTolerance`, so it renders
 `"measurement_beyond_tolerance"`; an out-of-range value renders
@@ -514,7 +520,7 @@ region quantity to gate.
 
 **Each body's own contribution to the slice is itself ordered and complete.**
 Within `Report.Diagnostics`, one body's reasons stay together and appear in a
-fixed order: its validity finding first, then its boundary/region reading
+fixed order: its validity finding first, then its `DiagUnprovenConnection`, then its boundary/region reading
 findings (`Area`, `Bounds`, `Volume`, `Centroid`), then its wall findings,
 then its undercut findings, then its concave-radius findings — each finding
 appearing exactly once even though a survey's own violation and its
@@ -525,6 +531,16 @@ order, and the pair diagnostics that follow every body's segment keep their
 own stable pair order (§1, interference design §2).
 
 For a staged pair cause, the slice carries only the cause-specific entry.
+
+**A join no wider than the vertex bounds is not proven.** The gap-tolerance
+shift (`agent-docs/gap-tolerance-design.md` §5.2) joins two bodies that touch
+along an edge or at a corner into one closed mesh whose join is thinner than its
+own vertex bounds. For a proven-valid faceted solid, `Verify` reads every two
+vertices no farther apart than the sum of their bounds as one point
+(`boundaryaudit.MeshPinched`). An edge then held by more than two facets, or a
+point whose facets form more than one fan, is `DiagUnprovenConnection`. The body
+stays `ValidityValid` and reads `Suspect`. The reading only withholds `Sound`: it
+never proves a body invalid or a join sound, and no operation runs it.
 
 Every shipped payload class forms its tolerance reference, so `Suspect` from
 `DiagToleranceReferenceUnavailable` — a reading with no usable reference,

@@ -73,6 +73,7 @@ const (
 	DiagMotionUndecidedInterval       = report.DiagMotionUndecidedInterval
 	DiagMotionUndecidedClearance      = report.DiagMotionUndecidedClearance
 	DiagJointBoxBudgetExhausted       = report.DiagJointBoxBudgetExhausted
+	DiagUnprovenConnection            = report.DiagUnprovenConnection
 )
 
 // DiagnosticPair names two bodies in a pair finding.

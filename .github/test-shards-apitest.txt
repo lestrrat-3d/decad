@@ -3672,3 +3672,6 @@
 15	0.00	TestIntersectionVolumeUncrossedBalls
 15	0.00	TestIntersectionVolumeCrossingBallsGates
 15	0.00	TestIntersectionVolumeSnappedSweep
+15	0.00	TestVerifyReportsEdgeAndCornerJoins
+15	0.00	TestVerifyReportsPlacedEdgeJoin
+15	0.00	TestVerifyKeepsOverlappingFacetedUnionSound

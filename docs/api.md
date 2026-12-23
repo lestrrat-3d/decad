@@ -702,6 +702,10 @@ report has an undecided-clearance diagnostic and no clearance row.
 `Report.Passed` is true only for `decad.Sound`. `Report.ForBody` returns one body's `*decad.BodyReport`.
 A `decad.Diagnostic` states each reason a report is not sound, with its `decad.DiagnosticCode`.
 
+`decad.Union` can join bodies that touch only along an edge or at a corner into one body, by moving one within the
+gap tolerance. `Verify` reads such a body as `decad.Suspect` with `decad.DiagUnprovenConnection`: parts of it may only
+touch there. Overlap them by a real depth, or keep them as separate bodies.
+
 ## Motion, linkages and contact
 
 - `Document.VerifyMotion` sweeps moving bodies along a `decad.Motion` and reports collisions. Tune it with
