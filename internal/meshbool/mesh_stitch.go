@@ -242,7 +242,7 @@ func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbet
 	if !stitchEdgesPaired(tris, edges) {
 		// Two facets on one set of corners with opposite windings enclose
 		// nothing, yet put four uses on an edge (cancelOpposedFacets).
-		tris, src, facetBound = cancelOpposedFacets(tris, src, facetBound)
+		tris, src, _ = cancelOpposedFacets(tris, src, facetBound)
 		edges = edgetable.New(len(tris) + len(tris)/2)
 		if len(tris) == 0 || !stitchEdgesPaired(tris, edges) {
 			return nil, fmt.Errorf(`%w: the stitched boundary does not close`, decaderr.ErrBooleanFailed)
