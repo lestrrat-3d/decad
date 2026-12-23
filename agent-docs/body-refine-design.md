@@ -121,9 +121,17 @@ trigonometry, widened by a relative `1e-12` of their magnitude plus the record's
 exceeds float evaluation by four orders of magnitude, but it is a charged allowance, not an exact proof. The
 cylinder reading is exact.
 
+### Holed prisms
+
+A straight solid prism whose section has at least one hole holds no mesh: each `Tessellate` chords its record at the
+requested tolerance. It is what a `Cut` that drills a prism through returns when `agent-docs/prism-boolean-design.md`
+§3.1 builds it without a mesh, where another placement of the same tool gives a held mesh, so `Refine` takes both.
+`Refine` checks that the prism tessellates at `maxBound`, which charges the record's displacements, and returns the
+same record under fresh face identities. A hole-free prism is no `Cut` result of this kind and is refused.
+
 ### Sector joins
 
-A second input class is outside the occupancy certificate: a straight-bevel sector join, the `Union` of a revolve
+Another input class is outside the occupancy certificate: a straight-bevel sector join, the `Union` of a revolve
 blank and copies of one point-Loft tooth trimmed by cones (`agent-docs/revolve-loft-design.md`). The join writes one
 uniform bound to every vertex, and its cone-cap term dominates. The join stops refining its cone caps once its bound
 fits a ceiling, 0.1 mm for an ordinary `Union`, so a join can hold 0.08 to 0.1 mm.
@@ -235,7 +243,7 @@ func (c *RefineCommand) Do(ctx context.Context) (*Body, error)
 - `maxBound` is a length magnitude: wrong kind → `ErrUnitKind`; non-finite → `ErrNotFinite`; negative →
   `ErrNegativeMagnitude`; zero → `ErrDegenerate`. A nil or retired `source` is refused.
 - `source` must be a live `BodySolid` whose payload carries an occupancy record: mesh Unions of extruded, revolved
-  or swept circles, then Cuts by extruded circles. Anything else, or a certificate
+  or swept circles, then Cuts by extruded circles, or a holed prism (§4). Anything else, or a certificate
   above `maxBound` within the ceilings, returns `ErrUnsupported` naming the facet bound reached.
 - On success the result belongs to `source`'s document, has fresh face identities and the same held vertices,
   triangles, topology, `Volume`, `Area`, vertex and edge readings. A sector join (§4, Sector joins) is the one

@@ -211,11 +211,18 @@ This arm does not change `Union`, `Intersect`, or the other Cut routes.
 **Moved hole tool.** A `Cut` on the placed-axis arm whose sections hold no
 certificate above, such as a plate and a cylinder a `Transform` moved along the
 sweep, still builds one prism when the tool leaves a whole hole
-(`prismcells.movedHoleCut`). It requires zero section displacement on both
-operands, a hole-free tool, no trimmed circular carrier, G5's `Cut` relation over
-the exact shift, and §4.2's clean-nesting match. The arm proves the section map is
-the identity, so the result is the one the shared-frame-axis arm builds and adds
-no displacement. Everything else is a silent miss that keeps the mesh path: a tool
+(`prismcells.movedHoleCut`). It requires a tool whose section is one whole
+circle, zero section displacement on both operands and on the result, no trimmed
+circular carrier in the target, G5's `Cut` relation over the exact shift, and
+§4.2's clean-nesting match. The arm proves the section map is the identity, so the
+result is the one the shared-frame-axis arm builds. A target with a trimmed
+segment, such as one half of a rectangle a sketch line divides, charges its walk
+(§7's `δ_walk`) and misses: `Fillet` and `ScaledAt` refuse a charged section and
+accept the mesh result. A polygon or slot tool misses too. A polygon hole is no
+occupancy leaf (`agent-docs/body-refine-design.md` §4), so `Refine` would refuse a
+later mesh `Cut` of the prism, and route E's edge blends refuse some of its mouth
+edges. `Refine` accepts the prism this arm builds (body-refine §4, Holed prisms).
+Everything else is a silent miss that keeps the mesh path: a tool
 that crosses or touches a target wall (a crossing charges the section, and
 `Fillet` and `Chamfer` refuse a charged section where the mesh result's retained
 edge blend builds), a scene over the arrangement cap, and any `ErrUnsupported`

@@ -209,22 +209,24 @@ func tryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Paylo
 	return result, err == nil, err
 }
 
-// movedHoleCut cuts a tool that a translation along the sweep placed, where the
-// tool leaves one whole hole through the target
+// movedHoleCut cuts a round tool that a translation along the sweep placed, where
+// the tool leaves one whole hole through the target
 // (agent-docs/prism-boolean-design.md §3.1, "Moved hole tool"). G3's placed axis
 // makes the section map the identity, so an undisplaced pair records an
-// undisplaced section. A tool that crosses or touches a target wall misses, and
-// so does every refusal: the mesh path can build those pairs.
+// undisplaced section unless a trimmed source segment charges its walk; that
+// charge misses, because Fillet and ScaledAt refuse a displaced section where
+// they accept the mesh result. A tool of any other section, or one that crosses
+// or touches a target wall, misses too, and so does every refusal: the mesh path
+// can build those pairs.
 func movedHoleCut(ctx context.Context, budget *proofbound.WorkBudget, target, tool prismrecord.Payload) (prismrecord.Payload, bool, error) {
-	if target.SectionDelta != 0 || tool.SectionDelta != 0 || len(tool.Profile.Holes) != 0 ||
+	if _, round := wholeCircleLoop(tool.Profile.Outer); !round || len(tool.Profile.Holes) != 0 ||
+		target.SectionDelta != 0 || tool.SectionDelta != 0 ||
 		!prismplacement.CutZIntervalSpans(target.PlacementOperand(), tool.PlacementOperand()) {
 		return prismrecord.Payload{}, false, nil
 	}
-	for _, p := range []prismrecord.Payload{target, tool} {
-		trimmed, err := ProfileHasTrimmedCircularSource(budget, p.Profile.Outer, p.Profile.Holes)
-		if err != nil || trimmed {
-			return prismrecord.Payload{}, false, err
-		}
+	trimmed, err := ProfileHasTrimmedCircularSource(budget, target.Profile.Outer, target.Profile.Holes)
+	if err != nil || trimmed {
+		return prismrecord.Payload{}, false, err
 	}
 	reexpress := &Reexpression{Identity: true}
 	near, far, _, ok, err := NearCutTarget(budget, target, tool, reexpress)
@@ -238,7 +240,10 @@ func movedHoleCut(ctx context.Context, budget *proofbound.WorkBudget, target, to
 	if errors.Is(err, decaderr.ErrUnsupported) {
 		return prismrecord.Payload{}, false, ctx.Err()
 	}
-	return result, ok && err == nil, err
+	if err != nil || !ok || result.SectionDelta != 0 {
+		return prismrecord.Payload{}, false, err
+	}
+	return result, true, nil
 }
 
 // AdmitIntersectPair runs Intersect's own per-op preamble from
