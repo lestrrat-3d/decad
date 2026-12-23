@@ -1940,8 +1940,8 @@ evaluator can prove, reporting its own exactness (core §6).
 
 <pre>func (b *<a href="#Body">Body</a>) Centroid() (<a href="#VecMeasurement">VecMeasurement</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
-Centroid returns the centroid of the enclosed region. A body that is not a
-solid has none: ErrNotSolid.
+Centroid returns the centroid of the region [Body.Volume](<#Body.Volume>) measures, on the
+same condition. A body that is not a solid has none: ErrNotSolid.
 
 <a name="Body.ClosestPoint"></a>
 #### func (\*Body) ClosestPoint
@@ -1953,8 +1953,9 @@ It reads the verified mesh boundary DistanceToPoint measures: the nearest
 mesh point is found in exact rational arithmetic and rounded to floats, and
 the result states how far that point can lie from the true boundary. When
 p is inside or on the solid, p is returned. tol is the positive
-tessellation chord tolerance. Retired bodies remain readable; sheets return
-ErrNotSolid.
+tessellation chord tolerance. A body with an unrun check left to
+[Document.Verify](<#Document.Verify>) is ErrUnsupported. Retired bodies remain readable; sheets
+return ErrNotSolid.
 
 <a name="Body.Digest"></a>
 #### func (\*Body) Digest
@@ -1991,7 +1992,8 @@ DistanceToPoint measures the minimum distance in millimetres from p to this
 solid. An interior or boundary point has distance zero. The result encloses
 the true distance using a verified mesh boundary; when membership cannot be
 proved, its lower bound is zero. tol is the positive tessellation chord
-tolerance. Retired bodies remain readable; sheets return ErrNotSolid.
+tolerance. A body with an unrun check left to [Document.Verify](<#Document.Verify>) is
+ErrUnsupported. Retired bodies remain readable; sheets return ErrNotSolid.
 
 <a name="Body.Document"></a>
 #### func (\*Body) Document
@@ -2032,8 +2034,10 @@ Faces returns the body's faces across all shells.
 
 <pre>func (b *<a href="#Body">Body</a>) IsSolid() <a href="https://pkg.go.dev/builtin#bool">bool</a></pre>
 
-IsSolid reports whether the body is a valid solid — a decided answer
-(core §6).
+IsSolid reports whether the body's operation built a closed solid (core §6).
+It does not claim the boundary is free of contact with itself.
+[Document.Verify](<#Document.Verify>) judges that and reports a body that fails as invalid or
+undecided, while IsSolid stays true.
 
 <a name="Body.Kind"></a>
 #### func (\*Body) Kind
@@ -2042,7 +2046,7 @@ IsSolid reports whether the body is a valid solid — a decided answer
 
 Kind reports what the body IS: BodySolid or BodySheet
 (agent-docs/surface-design.md §2.1). Kind says what the body is; IsSolid says
-whether it is sound. A BodySheet with IsSolid() == true is never produced —
+whether its operation built a closed solid. A BodySheet with IsSolid() == true is never produced —
 a sheet encloses no material region, so no evaluator may prove one a solid.
 
 <a name="Body.LocatePoint"></a>
@@ -2060,8 +2064,9 @@ operands' exact answers through the operation history (§8); every other
 body and point reads the verified mesh. tol is the positive tessellation
 chord tolerance.
 An approximate boundary can leave points near it undecided; a finer
-tolerance may decide them. Retired bodies remain readable. A sheet or
-unsound solid is ErrNotSolid.
+tolerance may decide them. A point that needs the mesh is PointUndecided
+while a check left to [Document.Verify](<#Document.Verify>) is unrun on b. Retired bodies remain
+readable. A sheet or unsound solid is ErrNotSolid.
 
 <a name="Body.Lumps"></a>
 #### func (\*Body) Lumps
@@ -2095,6 +2100,10 @@ A faceted result of a strictly contained Cut may use immutable source V/P/Q
 moments when they agree with the audited mesh readings and improve the full
 mass-property tuple. Otherwise the verified-mesh reading is returned.
 It returns ErrUnsupported for other solids rather than estimating their inertia.
+It runs no check left to [Document.Verify](<#Document.Verify>). An answer integrated over the
+body's mesh needs those checks passed, so it is ErrUnsupported until Verify
+has run them; an answer from the body's own record does not wait. Once Verify
+has found a check failing, every answer is that check's own error unchanged.
 The receiver and context must not be nil.
 
 <a name="Body.OperationDiagnostics"></a>
@@ -2154,6 +2163,10 @@ this bounded profile. The Sketch reports the recorded coordinates.
 An original SolidFromMesh body also admits a plane that misses every mesh
 vertex and cuts at most 64 loops and 2048 edges. Its rounded profiles are
 bounded and enter only that Extrude path.
+A section cut from the body's own mesh, as of a SolidFromMesh body or a mesh
+solid square to the axes, is ErrUnsupported while a check left to
+[Document.Verify](<#Document.Verify>) is unrun, and that check's error once Verify has found it
+failing. A section read from a record does not wait.
 Other body or plane classes return [ErrUnsupported](<#ErrUnsupported>). A nil body or context,
 or an invalid plane, returns [ErrDegenerate](<#ErrDegenerate>). A sheet or unsound solid returns
 [ErrNotSolid](<#ErrNotSolid>). See agent-docs/section-design.md.
@@ -2176,7 +2189,9 @@ normal. tol is the positive tessellation chord tolerance. Retired bodies
 remain readable. A nil body or context, or an invalid plane, is ErrDegenerate.
 A sheet or unsound solid is ErrNotSolid, a mesh whose boundary is not verified
 or whose cut does not close is ErrUnsupported, and a canceled context returns
-its error.
+its error. The boundary counts as not verified while a check left to
+[Document.Verify](<#Document.Verify>) is unrun, so call Verify first on such a body
+([Mesh.BoundaryVerified](<#Mesh.BoundaryVerified>)).
 
 <a name="Body.Shells"></a>
 #### func (\*Body) Shells
@@ -2319,8 +2334,10 @@ Vertices returns the body's vertices, deduplicated.
 
 <pre>func (b *<a href="#Body">Body</a>) Volume() (<a href="#Measurement">Measurement</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
-Volume returns the enclosed volume. A body that is not a solid encloses
-none: ErrNotSolid, never zero (core §4/§6).
+Volume returns the volume its operation built the body to enclose. A body that
+is not a solid encloses none: ErrNotSolid, never zero (core §4/§6). The value
+and its bound describe an enclosed region only when [Document.Verify](<#Document.Verify>) reports
+the body valid.
 
 <a name="BodyKind"></a>
 ### type BodyKind
@@ -2901,6 +2918,11 @@ oblique, split or on both sides of the loop's face is SL2, and a band
 reaching a far face end is SX7 (each ErrUnsupported); a setback that
 empties a loop's offset is SX6 (ErrDegenerate).
 
+The routes that cut with a mesh cutter, and the blends built directly as a
+mesh, leave their checks to [Document.Verify](<#Document.Verify>): a cutter whose faces cross or
+that reaches another face of the body, and a Cut that removed nothing, all
+build, and Verify reports the result's validity undecided.
+
 <a name="ChamferCommand.Asymmetric"></a>
 #### func (\*ChamferCommand) Asymmetric
 
@@ -3081,9 +3103,13 @@ radius (a long radial run on a steep screw), as up to 256 chords graded by
 radius, each holding within 0.002 mm where the station step allows
 (agent-docs/helix-design.md §5.3). A coil needing more than
 32768 stations at 256 per turn, or
-more than 1048576 triangles, is ErrUnsupported, as is one whose held shell
-crosses itself where two turns pass closer than the station chords
-resolve, or whose crossing audit passes its triangle or pair ceiling.
+more than 1048576 triangles, is ErrUnsupported.
+
+Coil does not check that the held shell is free of contact with itself.
+Where two turns pass closer than the station chords resolve, or the audit
+passes its triangle or pair ceiling, [Document.Verify](<#Document.Verify>) reports the validity
+undecided. After that report [Body.Tessellate](<#Body.Tessellate>) at [VerifyBoundary](<#VerifyBoundary>) or above
+returns ErrUnsupported; before it, the mesh states no boundary proof.
 
 The result is a solid: two planar caps, one faceted wall per profile
 segment spanning every turn, read through Table CM's closed forms and, on
@@ -3905,6 +3931,9 @@ At other poses a full source cylinder lying along a signed-axis face of an
 exact planar body proves a touch or gap at a signed-axis pose, and at any
 other pose a gap, or a ContactBand whose width charges the pose basis's
 rounding, each with the two lowest rim points as its manifold.
+ContactPair runs no check left to [Document.Verify](<#Document.Verify>). While either body carries
+one that Verify has not run, it proves no relation and returns ErrUnsupported.
+Once Verify has found one failing, it returns that check's own error unchanged.
 Both bodies must be non-nil, distinct, live members of d.
 
 <a name="Document.ContainerOf"></a>
@@ -4015,7 +4044,9 @@ table and running the builder again is how a model is edited.
 
 ProvePairSeparated reports whether an exact planar proof certifies a
 strictly positive gap between two posed solids. False means that the caller
-must use ContactPair or another complete relation check. Both bodies must be
+must use ContactPair or another complete relation check. It is also the
+answer while a body carries a check that no [Document.Verify](<#Document.Verify>) call has
+answered. Both bodies must be
 non-nil, distinct, live members of d.
 
 <a name="Document.Root"></a>
@@ -4052,7 +4083,9 @@ vertices reaches the plane, and an exact pair that starts inside the band
 may depart. A full source cylinder whose
 ruling touches a face of an exact planar body that only translates may,
 under a spinning drift, carry §10.4's rolling touch or band track.
-Unsupported paths return SweepUndecided.
+Unsupported paths return SweepUndecided. While either body carries a check
+that [Document.Verify](<#Document.Verify>) has not run, SweepPair returns ErrUnsupported and runs
+none. Once Verify has found one failing, it returns that check's own error.
 Both body pointers, both paths, and ctx must be non-nil.
 
 <a name="Document.SweptBox"></a>
@@ -4062,7 +4095,9 @@ Both body pointers, both paths, and ctx must be non-nil.
 
 [SweptBox](<#SweptBox>) returns the box b sweeps along path. It validates b and path as
 SweepPair does, and returns ErrUnsupported when b's bounds or the path's
-travel bound are not finite. It changes neither b nor the document.
+travel bound are not finite, or while b carries a check that
+[Document.Verify](<#Document.Verify>) has not run. Once Verify has found one failing, it returns
+that check's own error. It runs no check, and changes neither b nor the document.
 b, path and ctx must be non-nil.
 
 <a name="Document.Verify"></a>
@@ -4135,6 +4170,8 @@ the centre is charged into the pose deviation, and the distance from it to
 the far end of their hull over the cell into τ\_half. A cell sketch cannot
 enclose is never CellClear or CellBlocked.
 
+It runs the body checks that modeling operations leave to [Document.Verify](<#Document.Verify>).
+
 The options are VerifyLinkage's (WithMotionTolerance, WithResolution,
 WithMinClearance) plus WithCellBudget. Every body of every link, and every
 body a declared joint contact names, MUST be a live body of d. A nil
@@ -4176,6 +4213,8 @@ Declared joint contacts ([Linkage](<#Linkage>).DeclareJointContact) are checked 
 proven overlap at every pose but enter no interval certificate; the report
 lists them in JointContacts.
 
+It runs the body checks that modeling operations leave to [Document.Verify](<#Document.Verify>).
+
 Every body of every link, and every body a declared joint contact names,
 MUST be a live body of d. A nil context, document or linkage, a linkage
 with no link, a drive in which every sweep holds, a drive whose sweeps carry
@@ -4202,6 +4241,8 @@ the farthest any mover point can travel across the interval; an interval it
 cannot certify down to the resolution is IntervalUndecided and the report
 reads Suspect, never Sound. A pose publishes a [Collision](<#Collision>) only for an overlap
 that survives the pose's own deviation from the ideal motion (§5.1).
+
+It runs the body checks that modeling operations leave to [Document.Verify](<#Document.Verify>).
 
 moving MUST be non-empty, hold live bodies of d, and list no body twice.
 A nil context returns ErrDegenerate before validation. Other validation
@@ -4235,10 +4276,10 @@ needs, and refuses a result that only such a move would keep embedded.
 
 WithChainTolerance sets the coarsest bound a held facet may carry where a
 boolean's two operands meet. The default is the pair's own chord tolerance,
-so a Cut, Union or Intersect whose contact touches facets that an earlier
-boolean left coarser than that is refused with a message naming the facet's
-bound and the tolerance. A document that sets this admits a contact whose
-touched facets are within tol. Every bound the result carries is still
+so [Document.Verify](<#Document.Verify>) reports the result of a Cut, Union or Intersect whose
+contact touches facets that an earlier boolean left coarser than that, with a
+message naming the facet's bound and the tolerance. A document that sets this
+admits a contact whose touched facets are within tol. Every bound the result carries is still
 proven; a larger tol lets a chain of booleans over curved solids reach a
 larger bound, and the result reads Approximate with a Bound that covers it.
 A value that is not a length is ErrUnitKind, a non-finite one ErrNotFinite
@@ -5064,7 +5105,8 @@ SolidFromMesh body provide one; other faces currently return ErrUnsupported.
 reads the triangles a verified mesh attributes to the face, as
 [Face](<#Face>).DistanceToPoint does, so Point lies within OffSurface of the patch.
 The face may belong to a solid or sheet, including a retired body. tol is
-the positive tessellation chord tolerance.
+the positive tessellation chord tolerance. A body with an unrun check left to
+[Document.Verify](<#Document.Verify>) is ErrUnsupported.
 
 <a name="Face.DistanceToPoint"></a>
 #### func (\*Face) DistanceToPoint
@@ -5074,7 +5116,8 @@ the positive tessellation chord tolerance.
 DistanceToPoint measures the minimum distance in millimetres from p to this
 face's trimmed patch. The face may belong to a solid or sheet, including a
 retired body. tol is the positive tessellation chord tolerance. A verified
-two-sided face displacement bounds the returned measurement.
+two-sided face displacement bounds the returned measurement. A body with an
+unrun check left to [Document.Verify](<#Document.Verify>) is ErrUnsupported.
 
 <a name="Face.Edges"></a>
 #### func (\*Face) Edges
@@ -5613,6 +5656,10 @@ through-all extent, and passes Verify; it meshes with an occupied-volume
 proof, exports to STEP, takes part in a mesh boolean, is surveyed for
 undercuts and concave radii, and is placed, mirrored and patterned like any
 brep body (agent-docs/modify-design.md Part L Table DF).
+
+The fillets built directly as a mesh (an oblique boss junction, an exterior
+collar) leave their crossing audit to [Document.Verify](<#Document.Verify>), which reports the
+result's validity undecided when it fails.
 
 <a name="FilletCommand.Do"></a>
 #### func (\*FilletCommand) Do
@@ -6338,10 +6385,11 @@ mixed-kind pairing and a same-kind circular pairing are each ErrUnsupported
 (agent-docs/loft-design.md Table SL rows SL4 and SL7). The two recorded planes
 MUST be exactly parallel with the to-plane strictly on the from-plane's
 positive side, which is what states the ribbon's positive side
-(ErrUnsupported, SL5); coplanar sections are ErrDegenerate (S5). A build-time
-audit proves the ruled walls cross nowhere but their own shared edges and
-vertices, and a proven crossing is ErrDegenerate (S7) — which is what
-refuses a pair whose two published walks run opposite ways.
+(ErrUnsupported, SL5); coplanar sections are ErrDegenerate (S5). LoftChain
+does not check that the ruled walls cross nowhere but at their own shared
+edges and vertices: [Document.Verify](<#Document.Verify>) runs that audit and reports a proven
+crossing, which a pair whose two published walks run opposite ways can make,
+as invalid.
 
 The result is always a sheet — Kind() == BodySheet — two flat triangles per
 chord cell with no cap and no closing face, so SurfaceResult does not
@@ -6395,19 +6443,21 @@ The two profiles must lie on distinct geometric planes;
 coplanar sections are [ErrDegenerate](<#ErrDegenerate>) (§4, S5), since every wall vertex
 would then lie in one plane and the solid has zero volume by construction.
 A hole-count or per-loop segment-count mismatch has no positional or
-one-to-one pairing and is [ErrUnsupported](<#ErrUnsupported>) (S1/S2). A build-time audit
-proves the ruled walls do not cross or self-touch anywhere but their
-recorded shared edges and vertices (§6); a proven crossing is
-[ErrDegenerate](<#ErrDegenerate>) (S7's audit arm). A circular pair whose two sides walk in
+one-to-one pairing and is [ErrUnsupported](<#ErrUnsupported>) (S1/S2). A circular pair whose two sides walk in
 opposite senses is that same crossing — the correspondence walls each side
 against the other's reversed walk — and is the same [ErrDegenerate](<#ErrDegenerate>) (S7's
 structural arm), decided from the two records before any triangle is built.
-Exhausting the audit's fixed pair-test budget is
-[ErrUnsupported](<#ErrUnsupported>) (S8). A section point whose world coordinate runs past the
+A section point whose world coordinate runs past the
 representable float64 range is [ErrUnsupported](<#ErrUnsupported>) (S13) — the body exists,
 and this evaluator cannot hold its vertex table. SurfaceResult omits
 both section caps and publishes a sheet body instead of a solid
 (agent-docs/surface-design.md §4).
+
+Loft does not check that the ruled walls cross or self-touch nowhere but at
+their recorded shared edges and vertices. [Document.Verify](<#Document.Verify>) runs that audit
+(§6) and reports a proven crossing as invalid; one that passes its fixed
+pair-test budget leaves the validity undecided. [Body.Tessellate](<#Body.Tessellate>) at
+[VerifyBoundary](<#VerifyBoundary>) or above returns [ErrDegenerate](<#ErrDegenerate>) or [ErrUnsupported](<#ErrUnsupported>).
 
 A failed call leaves the document untouched.
 
@@ -6452,8 +6502,8 @@ A second call replaces the first. A split index outside its loop, a fraction
 outside (0, 1) or not increasing, a segment split twice, and a fraction that
 rounds onto its neighbour are [ErrDegenerate](<#ErrDegenerate>). Loops still holding different
 segment counts, or a pair still of different kinds, after the splits are
-[ErrUnsupported](<#ErrUnsupported>) as without the method, and a correspondence that twists is
-refused by the crossing audit.
+[ErrUnsupported](<#ErrUnsupported>) as without the method, and the crossing of a correspondence
+that twists is reported by [Document.Verify](<#Document.Verify>).
 
 <a name="LoftCommand.SurfaceResult"></a>
 #### func (\*LoftCommand) SurfaceResult
@@ -6494,6 +6544,10 @@ of another document is ErrForeignBody and a retired one ErrRetiredBody.
 Selection failures are those of the section source. A canceled ctx returns
 ctx.Err() before the document changes.
 
+LoftFaces does not check that the held mesh is free of contact with itself.
+[Document.Verify](<#Document.Verify>) runs that audit, and a failure leaves the validity
+undecided.
+
 <a name="LoftFacesToCone"></a>
 #### func LoftFacesToCone
 
@@ -6517,6 +6571,9 @@ tag. Cut and Intersect continue from the result as they do for [LoftFaces](<#Lof
 It takes 1 to 31 cap faces, which [LoftFaces](<#LoftFaces>) takes 2 to 32 of. A nil cone
 is [ErrDegenerate](<#ErrDegenerate>). The cone must be live in the document of the first
 section's body.
+
+Like [LoftFaces](<#LoftFaces>), it leaves the contact audit of the held mesh to
+[Document.Verify](<#Document.Verify>).
 
 <a name="LoftFacesCommand.Do"></a>
 #### func (\*LoftFacesCommand) Do
@@ -6546,6 +6603,10 @@ LoftFromPoint builds a solid from one exact world point to a closed Sketch
 profile. The apex is in millimetres. This operation accepts one outer loop
 and no holes; every fitted flank remains the recorded Sketch curve. The
 boundary is a certified chorded fan and a cap (agent-docs/loft-design.md §20).
+
+LoftFromPoint does not check that the far chords cannot meet their source
+curves or that the held mesh is free of contact with itself.
+[Document.Verify](<#Document.Verify>) runs both, and a failure leaves the validity undecided.
 
 <a name="LoftFromPointCommand.Do"></a>
 #### func (\*LoftFromPointCommand) Do
@@ -6595,6 +6656,10 @@ about the plane origin on strictly ascending world-XY planes (agent-docs/loft-se
 A four-quarter-arc circle may also transition to four-edge sections of one
 fitted edge and three lines, with a certified rational wall.
 Other shapes refuse.
+
+LoftSections does not check that the held mesh is free of contact with
+itself. [Document.Verify](<#Document.Verify>) runs that audit, and a failure leaves the validity
+undecided.
 
 <a name="LoftSectionsCommand.CircularCorrespondence"></a>
 #### func (\*LoftSectionsCommand) CircularCorrespondence
@@ -6788,8 +6853,10 @@ supports ran and passed — including, on a payload that carries one, the
 facet-contact audit that proves the facet set embedded and free of
 non-adjacent contact (agent-docs/tessellation-design.md §1's Embedding row).
 
-It is false exactly when [VerifyNone](<#VerifyNone>) was asked of a payload whose boundary
-proof includes that audit. Every other boundary audit — directed-edge
+It is false when [VerifyNone](<#VerifyNone>) was asked of a payload whose boundary proof
+includes that audit, or of a body built from one whose audit its operation left
+to [Document.Verify](<#Document.Verify>). It is also false at every level until Verify has run each
+audit an operation left to it. Every other boundary audit — directed-edge
 closure or the manifold-with-boundary audit, vertex links, per-facet
 positive area, signed-volume orientation — runs at every level, so no other
 payload's reading moves with the level.
@@ -6864,7 +6931,8 @@ VolumeVerified reports whether this mesh carries the proof of the volume it
 and the body it stands for differ by (agent-docs/tessellation-design.md §2's
 volSymDiff). It is what admits the mesh to [Union](<#Union>), [Cut](<#Cut>) and [Intersect](<#Intersect>).
 
-It is false below [VerifyAll](<#VerifyAll>), where that proof never ran, and false at
+It is false below [VerifyAll](<#VerifyAll>), where that proof never ran, false until
+[Document.Verify](<#Document.Verify>) has run each audit an operation left to it, and false at
 [VerifyAll](<#VerifyAll>) too for a body whose payload class publishes no occupied-volume
 proof at all — a cap-loop chamfer whose band has a mitered circular wall or
 a reflex corner, a sheet, or a stitched body whose vertices are not proven
@@ -9395,8 +9463,9 @@ ScaledAt returns the command that scales b uniformly about anchor. Do
 returns the positive uniform image of an authenticated point-loft
 Split slab, exact line/circular solid prism, line-only stack or stack-backed
 BRep, solid Revolve (complete or partial), audited faceted Boolean result,
-or other faceted solid whose held mesh passes its shell and crossing audit
-about anchor, then retires b. A nil context or a nil b is ErrDegenerate.
+or other faceted solid about anchor, then retires b. A nil context or a nil b
+is ErrDegenerate. For a faceted result, Verify runs the crossing audit of the
+scaled held mesh.
 Source roles and certified boundary and occupied-volume bounds follow the
 image. A faceted Boolean result keeps the retained [Plane](<#Plane>), [Cylinder](<#Cylinder>), [Sphere](<#Sphere>)
 and [Torus](<#Torus>) surfaces of its faces, scaled with the body; a retained [Cone](<#Cone>) or
@@ -10013,13 +10082,16 @@ mesh's exact volume, read from the exact signed volume of its triangles. The bod
 [Faceted](<#Faceted>): coplanar triangles that share an exact plane through their vertices, found
 in rational arithmetic, form one face, so a block read from STL has six faces.
 
-m MUST be closed (every edge in two triangles), wound outward, and free of
-self-crossing, which the exact contact audit of the lofted bodies proves: a mesh with
-a crossing the audit finds, or one the audit cannot decide, is refused. A mesh that is
-open, non-manifold or wound inward is ErrNotSolid, one with no positive volume is
-ErrNotSolid, one with a crossing is ErrDegenerate, and one of more than 500,000
-triangles, or whose audit exceeds its work ceiling, is ErrUnsupported. A nil
-context given to Do, a nil document or a nil mesh is ErrDegenerate. A failure leaves d unchanged.
+m MUST be closed (every edge in two triangles) and wound outward. A mesh that
+is open, non-manifold or wound inward is ErrNotSolid, and so is one with no
+positive volume. A nil context given to Do, a nil document or a nil mesh is
+ErrDegenerate. A failure leaves d unchanged.
+
+Do does not prove the mesh free of self-crossing. Verify runs the exact
+contact audit of the lofted bodies and reports the body's validity undecided
+when the mesh crosses itself, when the audit cannot decide it, when the mesh
+has more than 500,000 triangles, or when the audit exceeds its work ceiling.
+Readers that need a verified mesh state no proof until Verify has passed it.
 
 <a name="SolidFromMeshCommand.Do"></a>
 #### func (\*SolidFromMeshCommand) Do
@@ -10123,23 +10195,23 @@ this call's document: a nil or payload-less operand is [ErrDegenerate](<#ErrDege
 [ErrForeignBody](<#ErrForeignBody>) (R13), a retired operand is [ErrRetiredBody](<#ErrRetiredBody>) (R14), and a
 [BodySolid](<#BodySolid>) operand is [ErrUnsupported](<#ErrUnsupported>) (R17) — it has no free edge, so
 stitching cannot change it, and a caller combining two solids means
-[Union](<#Union>). Before Table C decides anything, every vertex's own link across
-the welded set must be a manifold — one connected fan (interior) or path
-(rim) — open or closed, all-planar or curved alike; a pinch there is
-[ErrDegenerate](<#ErrDegenerate>) (R7), the identical sentinel a non-orientable assembly
-gets, even when free edges also remain. Table C then decides the rest: a
-residual free edge is a [BodySheet](<#BodySheet>) and never an error; a fully welded,
-all-planar, non-crossing boundary is a [BodySolid](<#BodySolid>); a fully welded
-boundary holding a curved face is [ErrUnsupported](<#ErrUnsupported>) (R8); a welded set
-with no consistent orientation is [ErrDegenerate](<#ErrDegenerate>) (R7); and a proven
-self-contact or an exhausted audit budget surfaces the crossing audit's
-own [ErrDegenerate](<#ErrDegenerate>)/[ErrUnsupported](<#ErrUnsupported>) (R9/R10) unchanged. That audit reads
-the triangles the result keeps. A boundary whose triangles enclose a
-negative volume whichever side is taken as the outer one is
+[Union](<#Union>). A residual free edge is a [BodySheet](<#BodySheet>) and never an error, a fully
+welded all-planar boundary is a [BodySolid](<#BodySolid>), and a welded set with no
+consistent orientation is [ErrDegenerate](<#ErrDegenerate>) (R7). A closed boundary whose
+triangles enclose a negative volume whichever side is taken as the outer one is
 [ErrUnsupported](<#ErrUnsupported>) (R47), and so is one whose triangles do not walk every edge
 both ways, where a joined corner turned a thin face round (R48). A failed
-call leaves the document and every operand unchanged. The bodies are copied at
-the call, and a nil ctx given to Do is [ErrDegenerate](<#ErrDegenerate>).
+call leaves the document and every operand unchanged.
+
+Stitch builds the body and leaves these checks to Verify, which reports the
+result's validity undecided until they pass: every vertex's link is one
+connected fan (interior) or path (rim), open or closed, all-planar or curved
+(R7); the lumps are mutually separate (R20); a closed boundary holding a
+curved face is simple by construction (R8); and a closed all-planar boundary
+does not touch itself (R9/R10, the crossing audit over the triangles the
+result keeps). A proven self-contact reads invalid.
+
+The bodies are copied at the call, and a nil ctx given to Do is [ErrDegenerate](<#ErrDegenerate>).
 
 A wall or cap of a curved [Loft](<#Loft>) and a wall of a twisted [Sweep](<#Sweep>) stand for a surface their flat polygon does not
 state. A cap [Chamfer](<#Chamfer>) of a curved Loft denotes the offset of the held polygon and states the Loft's bow as an
@@ -10356,6 +10428,13 @@ profile centred on the axis. [Section](<#Section>) 17 admits a positive-Z straig
 and a bounded line followed by a cardinal XZ quarter arc. Other cases
 return ErrUnsupported without changing the document. A second call replaces
 the first.
+
+A twisted sweep does not check that its held mesh is free of contact with
+itself: [Document.Verify](<#Document.Verify>) runs that audit. Along one straight line the
+section and the angle set the number of ruled cells so that no cell's faces
+cross, and a section needing more than 64 cells returns ErrUnsupported. On a
+line-and-arc path the straight span is one cell, and a wide, thin section
+can cross itself there.
 
 <a name="SweepContactTrack"></a>
 ### type SweepContactTrack
@@ -10940,7 +11019,9 @@ Transform returns the command that places body under the rigid motion t.
 Do returns a new body carrying body's geometry under t and retires body
 (core §8). body MUST NOT be nil. The zero transform is invalid and is
 ErrDegenerate. A canceled context stops the rebuild before the document
-changes. The motion composes onto the placement body already carries, and it
+changes. Rounding a faceted body's placed vertices can fold its held mesh
+through itself; Transform leaves that check to Verify, as [Copy](<#Copy>) does.
+The motion composes onto the placement body already carries, and it
 is that ACCUMULATED placement, never t alone, that the analytic booleans and
 interference reading compare against a coplanar partner's: where the two
 differ, the partner's coordinates are re-expressed and every crossing they
@@ -11100,8 +11181,7 @@ Two exact rectangular prisms with perpendicular sweeps can also join across
 a positive-area planar face patch as one analytic body. Operands from
 different documents are ErrForeignBody; retired operands ErrRetiredBody. A boolean
 that fails on the geometry returns a typed [BooleanError](<#BooleanError>) wrapping the §12
-sentinel: a valid but unclassifiable contact — a curved-surface tangency or
-near-contact whose chord facets never provably interpenetrate, an exact
+sentinel: a valid but unclassifiable contact — an exact
 coplanar / face-on-face overlap, a grazing edge, an isolated-point pinch, or
 an analytic prism-arrangement refusal wrapping ErrUnsupported —
 is BooleanUnsupportedContact, never ErrDegenerate;
@@ -11115,10 +11195,7 @@ cannot prove a line-line miter or an exactly tangent join, or a reflex
 corner, so its mesh carries no proof of the volume it and the body it stands
 for differ by (agent-docs/tessellation-reach-design.md §7) — surfaces a plain
 ErrUnsupported before any contact is examined: a capability limit, not a
-[BooleanError](<#BooleanError>). So does an operand restating a held mesh (a [Faceted](<#Faceted>) boolean
-result or a mitred sweep) whose facets where the pair meets carry bounds
-coarser than that pair tolerance, refused after the contacts are classified
-and before any facet is cut. A cap-loop chamfer whose
+[BooleanError](<#BooleanError>). A cap-loop chamfer whose
 every band is a whole turn or joins only line-line miters and exactly tangent
 corners — a filleted plate with drilled holes among them — is an ordinary
 operand, as is a tapered extrude whose line–arc and arc–arc joins turn by
@@ -11130,21 +11207,15 @@ cannot be chorded finely enough to tessellate surfaces the retryable
 coarse-chording ErrDegenerate on that operand — a finer chord tolerance may
 clear it — not a [BooleanError](<#BooleanError>).
 
-The held-mesh half of that limit is what bounds how far booleans CHAIN, and
-it binds LOCALLY (agent-docs/api-design.md §8 "The chain depth"): a result's bound
-is composed per vertex from the operation that made it, and feeding that
-result back in as an operand refuses exactly when a facet the new pair
-meets, or comes within the tangency gate's slack of, carries a bound above
-the chord tolerance that pair derives from its own diameter. Geometry the
-pair does not touch never causes the refusal, so a result whose Bound
-exceeds that tolerance in untouched regions is an ordinary operand and
-chains. There is no caller-side tolerance to raise — §9 keeps the booleans
-free of a tolerance parameter on purpose — so where the comparison does
-refuse, it is geometry rather than an argument the caller got wrong. The
-bounds are readable, not only printed in that refusal: each [Vertex](<#Vertex>), edge
-and face of a [Faceted](<#Faceted>) body reports its own, and [Body.Tessellate](<#Body.Tessellate>) at any
-tolerance the faceted body already meets returns a [Mesh](<#Mesh>) whose Bound is the
-largest of them.
+A mesh result is not checked. [Document.Verify](<#Document.Verify>) leaves its validity undecided
+in three cases: its rounded facets pass through each other; the operands'
+curved faces come so close that their facets cannot tell a touch from a gap or
+a crossing; or the pair meets a held mesh (a [Faceted](<#Faceted>) boolean result or a
+mitred sweep) on facets whose bounds are coarser than the pair's chord
+tolerance. That last comparison limits how far booleans chain, and it reads
+only the facets that the pair touches (agent-docs/api-design.md §8 "The chain
+depth"). [WithChainTolerance](<#WithChainTolerance>) raises its limit. Each [Vertex](<#Vertex>), edge and face of
+a [Faceted](<#Faceted>) body reports its own bound.
 
 A two-body call refused with ErrUnsupported on a mesh result of earlier Union
 calls is retried from the source bodies of that chain
