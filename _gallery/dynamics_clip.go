@@ -513,8 +513,9 @@ var tumbleHexagon = [][2]float64{{0, 0}, {5.75, -10}, {17.25, -10}, {23, 0}, {17
 var tumbleWedge = [][2]float64{{0, 0}, {16, 0}, {4, 12}}
 
 // checkBodies runs the checks that doc's operations left to Verify, which the
-// mass of a stitched body needs, and refuses a body that fails one. It skips
-// every pair, because the scene poses bodies that are modelled in one place.
+// mass of a stitched or lofted body needs, and refuses a body that fails one.
+// It skips every pair, because the scene poses bodies that are modelled in one
+// place.
 func checkBodies(ctx context.Context, doc *decad.Document) error {
 	bodies := doc.Bodies()
 	var skip []decad.VerifyOption
@@ -870,6 +871,9 @@ func partsBinScene(ctx context.Context) (*dynamicsScene, error) {
 		return nil, err
 	}
 
+	if err := checkBodies(ctx, scene.doc); err != nil {
+		return nil, err
+	}
 	scene.config.Step = sceneStepConfig()
 	scene.config.Step.PenetrationResidual = units.Millimeters(0.125)
 	scene.config.Step.Contact.SupportBand = units.Millimeters(0.05)
