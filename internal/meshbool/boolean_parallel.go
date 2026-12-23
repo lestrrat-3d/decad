@@ -256,7 +256,10 @@ func DefaultContactWorkers() int {
 // second batch until this function returns, and each worker writes only its
 // indexed result slot. The caller merges those slots in input order.
 func RunContactBatch(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair, results []ContactBatchResult, workers int) error {
-	classify := func(ma, mb *BoolMesh, pair ContactPair, _ *separatingAxis) ContactBatchResult {
+	classify := func(ma, mb *BoolMesh, pair ContactPair, axis *separatingAxis) ContactBatchResult {
+		if contactPairSeparated(ma, mb, pair, axis) {
+			return ContactBatchResult{Contact: TriContact{EdgeA: -1, EdgeB: -1}}
+		}
 		return classifyContactPair(ma, mb, pair)
 	}
 	return runContactBatch(ctx, ma, mb, pairs, results, workers, classify)
@@ -350,6 +353,38 @@ func runContactBatchSerial(ctx context.Context, ma, mb *BoolMesh, pairs []Contac
 		results[slot] = classify(ma, mb, pair, &axis)
 	}
 	return ctx.Err()
+}
+
+// contactPairSeparated reports whether float axes prove that a prepared facet
+// pair does not touch. A true answer means the pair is ContactNone: a prepared
+// operand holds only facets of nonzero area at their exact float corners
+// (heldFloatLift), and axisGapExceeds proves a gap between the projections of
+// the two closed facets for any finite direction, whichever pair it came from.
+// A false answer decides nothing. last carries the edge axis that separated an
+// earlier pair, since pairs classified in turn are usually separated by the
+// same one.
+func contactPairSeparated(ma, mb *BoolMesh, pair ContactPair, last *separatingAxis) bool {
+	if !ma.heldFloatLift || !mb.heldFloatLift {
+		return false
+	}
+	ta, tb := TriCorners(ma, pair.I), TriCorners(mb, pair.J)
+	m, ok := triPairScale(ta, tb)
+	if !ok {
+		return false
+	}
+	thr := m*0x1p-26 + 0x1p-199 // triTriDistanceFloatDecision's threshold at slack zero
+	if axisGapExceeds(last.n, ta, tb, m, thr) {
+		return true
+	}
+	na, nb := triNormal(ta), triNormal(tb)
+	if axisGapExceeds(na, ta, tb, m, thr) || axisGapExceeds(nb, ta, tb, m, thr) {
+		return true
+	}
+	n, ok := edgeAxisAbove(ta, tb, na, nb, m, thr)
+	if ok {
+		last.n = n
+	}
+	return ok
 }
 
 // classifyContactPair classifies one prepared facet pair, as
