@@ -10,9 +10,8 @@ import (
 
 // MergeLoopsWithChains is MergeLoops, also returning each loop's edges in
 // record order.
-func MergeLoopsWithChains(budget *proofbound.WorkBudget, selected []*sketch.Profile,
-	opName string) ([]sectionrecord.LoopRecord, [][]sketch.BoundaryEdge, float64, bool, error) {
-	survivors, resolved, err := mergeSurvivors(budget, selected, opName)
+func MergeLoopsWithChains(budget *proofbound.WorkBudget, selected []*sketch.Profile) ([]sectionrecord.LoopRecord, [][]sketch.BoundaryEdge, float64, bool, error) {
+	survivors, resolved, err := mergeSurvivors(budget, selected)
 	if err != nil || !resolved {
 		return nil, nil, 0, false, err
 	}

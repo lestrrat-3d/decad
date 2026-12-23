@@ -46,7 +46,7 @@ func GroupWholeCircleOrigins(budget *proofbound.WorkBudget, scene GroupScene) ([
 	if ok, err := CellsHaveNoVoid(budget, scene.Tags, scene.Profiles); err != nil || !ok {
 		return nil, nil, 0, false, err
 	}
-	survivors, ok, err := mergeSurvivors(budget, scene.Profiles, "union")
+	survivors, ok, err := mergeSurvivors(budget, scene.Profiles)
 	if err != nil || !ok {
 		return nil, nil, 0, false, err
 	}

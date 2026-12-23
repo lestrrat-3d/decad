@@ -146,7 +146,7 @@ func resolveUnion(ctx context.Context, budget *proofbound.WorkBudget, pa, pb mom
 		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
 	}
 	var candidate unionCandidate
-	merged, cutDelta, chain, resolved, err := mergeWithChain(budget, nil, profiles, "union", &candidate)
+	merged, cutDelta, chain, resolved, err := mergeWithChain(budget, nil, profiles, &candidate)
 	if fallBack, err := AmplifiedFallback(sceneDelta.Amplified, err); fallBack || err != nil {
 		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
 	}
@@ -174,9 +174,8 @@ func resolveUnion(ctx context.Context, budget *proofbound.WorkBudget, pa, pb mom
 // per-op keep, crossing charge), then Merge's assembly.
 // resolved=false (err always nil in that case) is silent
 // fallback, which includes a near-tangent crossing A6's charge cannot bound
-// and a merge failure on cuts that carry an amplified displacement. opName
-// feeds Merge's own RB1 message.
-func ResolveCrossing(ctx context.Context, budget *proofbound.WorkBudget, pa, pb momentinput.Profile, deltaA, deltaB float64, reexpress *Reexpression, keep func(a, b bool) bool, opName string) (momentinput.Profile, SceneDelta, float64, bool, error) {
+// and a merge failure on cuts that carry an amplified displacement.
+func ResolveCrossing(ctx context.Context, budget *proofbound.WorkBudget, pa, pb momentinput.Profile, deltaA, deltaB float64, reexpress *Reexpression, keep func(a, b bool) bool) (momentinput.Profile, SceneDelta, float64, bool, error) {
 	selected, sceneDelta, resolved, err := ResolveCrossingCells(ctx, budget, pa, pb, deltaA, deltaB, reexpress, keep)
 	if err != nil {
 		return momentinput.Profile{}, SceneDelta{}, 0, false, err
@@ -185,7 +184,7 @@ func ResolveCrossing(ctx context.Context, budget *proofbound.WorkBudget, pa, pb 
 		return momentinput.Profile{}, SceneDelta{}, 0, false, nil
 	}
 
-	merged, cutDelta, mergedResolved, err := Merge(budget, selected, opName)
+	merged, cutDelta, mergedResolved, err := Merge(budget, selected)
 	if fallBack, err := AmplifiedFallback(sceneDelta.Amplified, err); fallBack || err != nil {
 		return momentinput.Profile{}, SceneDelta{}, 0, false, err
 	}

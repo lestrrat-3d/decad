@@ -1120,7 +1120,6 @@
 5	0.00	TestPointLocationOffRadiusArcFallsBackToMesh
 5	0.00	TestPrismCutG5BuildsAnalyticBlindPocket
 5	0.10	TestPrismGroupUnionMergesOneLump
-5	0.00	TestPrismUnionAdmittedThenInvalidRegionRefuses
 5	0.00	TestPrismUnionRoundedReExpressionStaysWithinItsBound
 5	2.30	TestProvenWallKeepsTheBoundOfAMixedSheet
 5	0.00	TestQueryStringNegativeZeroNormalized
@@ -2173,7 +2172,6 @@
 9	0.00	TestToFaceRefusesFacetedLoftCap
 9	0.00	TestUndercutNearTangentPullDecidedAtRecordedStart
 9	0.00	TestUnionDisjointCubes
-9	0.00	TestUnionNearStraightVertexRefuses
 9	0.10	TestUnionOfTiltedPrismsCrossingMidWall
 9	1.80	TestUnionSlopedHubCapAndRadialLug
 9	0.00	TestUnionTranslatedEqualCirclePrisms
@@ -3646,3 +3644,6 @@
 15	0.35	TestNearFlushUnionVerifies
 15	0.00	TestVerifyReportsASpikeAPlacementDrops
 15	0.00	TestVerifyReportsASpikeAUnionDrops
+15	0.50	TestPrismUnionCylinderNearWall
+15	0.50	TestPrismUnionNearFaces
+15	0.05	TestUnionNearStraightVertexTakesMeshPath

@@ -24,8 +24,8 @@ import (
 // Admission is prism-boolean's G1-G4 read on each operand's frame, placement
 // and interval, with G4, G6 and the trimmed-circular refusal on every region.
 // A miss is silent. Past the first private scene an unresolved topology is
-// silent too (prism-boolean §4.4); only an invalid cell the result depends on
-// (RB1), the arrangement cap (RB7) and the recording and audit refusals
+// silent too (prism-boolean §4.4); only an invalid matched cell (RB1), the
+// arrangement cap (RB7) and the recording and audit refusals
 // (RB2-RB9) are errors. A scene whose cuts carry a displaced operand's
 // displacement charges every crossing (agent-docs/prism-boolean-design.md Part G §3
 // A6, prismSceneDelta.ChargeCrossings) and never refuses: a crossing with no
@@ -141,7 +141,7 @@ func TryGroupCut(ctx context.Context, a, b topo.Payload) (prismrecord.Payload, b
 	if err != nil || !resolved {
 		return prismrecord.Payload{}, false, err
 	}
-	merged, cutDelta, resolved, err := prismcells.Merge(budget, selected, "cut")
+	merged, cutDelta, resolved, err := prismcells.Merge(budget, selected)
 	if fallBack, err := prismcells.AmplifiedFallback(sceneDelta.Amplified, err); fallBack || err != nil || !resolved {
 		return prismrecord.Payload{}, false, err
 	}

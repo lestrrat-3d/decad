@@ -158,7 +158,7 @@ func capBoundary(budget *proofbound.WorkBudget, selected []*sketch.Profile,
 	source SourcePartition, cut, carrierCut [2]*big.Rat, capIndex int,
 	arithmetic ...*Arithmetic) (bool, error) {
 	c := ReplayArithmetic(arithmetic)
-	_, _, chain, closed, err := prismcells.MergeWithChain(budget, selected, "Loft output cap")
+	_, _, chain, closed, err := prismcells.MergeWithChain(budget, selected)
 	if err != nil || !closed {
 		return false, err
 	}

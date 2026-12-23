@@ -168,7 +168,7 @@ func unionRegionsTry(ctx context.Context, env topo.Env, operands []*topo.Body) (
 			return nil, false, err
 		}
 	}
-	loops, chains, cutDelta, resolved, err := prismcells.MergeLoopsWithChains(budget, selected, "union")
+	loops, chains, cutDelta, resolved, err := prismcells.MergeLoopsWithChains(budget, selected)
 	if err != nil || !resolved || len(loops) == 0 {
 		return nil, false, err
 	}

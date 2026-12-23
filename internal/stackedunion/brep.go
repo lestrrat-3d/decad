@@ -494,7 +494,7 @@ func (b *ubBuild) slabRegions(ctx context.Context, k int) ([]profileRecord, erro
 		}
 		return nil, errUBMiss
 	}
-	loops, cutDelta, resolved, err := prismcells.MergeLoopsExactLineCuts(b.st.budget, sc.sketch, sc.profiles, "union")
+	loops, cutDelta, resolved, err := prismcells.MergeLoopsExactLineCuts(b.st.budget, sc.sketch, sc.profiles)
 	if err != nil {
 		return nil, err
 	}
@@ -595,7 +595,7 @@ func (b *ubBuild) cutSlabRegion(sc *ubScene) ([]profileRecord, error) {
 			return nil, errUBMiss
 		}
 	}
-	loops, cutDelta, resolved, err := prismcells.MergeLoops(b.st.budget, selected, "cut")
+	loops, cutDelta, resolved, err := prismcells.MergeLoops(b.st.budget, selected)
 	if err != nil {
 		return nil, err
 	}
