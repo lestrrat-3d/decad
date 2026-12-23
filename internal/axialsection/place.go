@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/patternrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 )
 
 // Place brings every placed operand onto the frame of the reference operand, the
@@ -42,6 +43,7 @@ func Place(ctx context.Context, ops []Operand) ([]Operand, bool, error) {
 	}
 	r := ops[ref]
 	budget := proofbound.NewWorkBudget(ctx)
+	prepared := make(preparedSections)
 	out := make([]Operand, len(ops))
 	for i, op := range ops {
 		if i == ref {
@@ -50,25 +52,19 @@ func Place(ctx context.Context, ops []Operand) ([]Operand, bool, error) {
 		}
 		onRef := op.Xform == r3.Identity() && sameFrame(op.Frame0, r.Frame0)
 		var pm patternrecord.PlaneMap
-		var region patternrecord.Region
-		scale := 1.0
+		var region patternrecord.PreparedRegion
+		scale, normal := 1.0, 0.0
 		if !onRef {
 			var ok bool
 			if pm, ok = patternrecord.NewPlaneMap(op.Frame0, op.Xform, r.Frame0, r.Xform); !ok {
 				return nil, false, nil
 			}
-			region = patternrecord.Region{Outer: op.Section.Outer, Holes: op.Section.Holes}
 			var err error
-			if scale, err = patternrecord.PlacementScale(region, pm); err != nil {
+			if region, err = prepared.of(op.Section); err != nil {
 				return nil, false, nil //nolint:nilerr // a section with no exact image is a miss, not a failure
 			}
-		}
-		normal := 0.0
-		if !onRef {
-			var err error
-			if normal, err = patternrecord.RegionNormalCharge(region, pm, op.Delta); err != nil {
-				return nil, false, nil //nolint:nilerr // a section with no exact image is a miss, not a failure
-			}
+			scale = region.PlacementScale(pm)
+			normal = region.NormalCharge(pm, op.Delta)
 		}
 		var gaps [2]float64
 		for k, levels := range [2][2]*big.Rat{{op.Level0, r.Level0}, {op.Level1, r.Level1}} {
@@ -85,7 +81,7 @@ func Place(ctx context.Context, ops []Operand) ([]Operand, bool, error) {
 		}
 		delta := 0.0
 		if !onRef {
-			moved, d, err := patternrecord.MovePlaneRegion(budget, region, pm)
+			moved, d, err := region.Move(budget, pm)
 			if err != nil {
 				if cerr := ctx.Err(); cerr != nil {
 					return nil, false, cerr
@@ -103,6 +99,36 @@ func Place(ctx context.Context, ops []Operand) ([]Operand, bool, error) {
 		out[i] = op
 	}
 	return out, true, nil
+}
+
+// preparedSections holds each distinct section's PreparedRegion for one Place
+// call. Pattern copies hold the same segment storage as their source, so the
+// storage of a hole-free section names it: equal keys mean the same segments.
+type preparedSections map[sectionKey]patternrecord.PreparedRegion
+
+type sectionKey struct {
+	first *sectionrecord.CurveSegment
+	count int
+}
+
+// of returns section's PreparedRegion, computing it the first time. A section
+// with a hole or no segment is not kept.
+func (ps preparedSections) of(section momentinput.Profile) (patternrecord.PreparedRegion, error) {
+	region := patternrecord.Region{Outer: section.Outer, Holes: section.Holes}
+	segs := section.Outer.Segments
+	if len(section.Holes) != 0 || len(segs) == 0 {
+		return patternrecord.PrepareRegion(region)
+	}
+	key := sectionKey{first: &segs[0], count: len(segs)}
+	if known, ok := ps[key]; ok {
+		return known, nil
+	}
+	fresh, err := patternrecord.PrepareRegion(region)
+	if err != nil {
+		return patternrecord.PreparedRegion{}, err
+	}
+	ps[key] = fresh
+	return fresh, nil
 }
 
 // sameFrame reports whether two frames have the same origin and axes bit for bit.
