@@ -41,7 +41,9 @@ import (
 // edges adjacent around a vertex only through the unbounded face would never
 // be walked consecutively by any returned loop. Every pair of distinct
 // entities incident at a cut vertex is charged instead, whichever face walks
-// them.
+// them. The one exception is a recorded corner of one operand (recordedCorner),
+// which another operand's cut only shares a vertex with: the arrangement did
+// not compute it, and the operand's own displacement already bounds it.
 //
 // A touch from outside has no vertex at all. When B's apex touches A's wall
 // from outside, or B's edge passes exactly through A's corner from outside,
@@ -57,7 +59,8 @@ import (
 
 // CrossingCharge is the largest crossing displacement over every arranged
 // vertex where the arrangement cut a carrier, taken over every pair of
-// distinct entities incident there. Vertices are the walk ends sketch
+// distinct entities incident there but the two sides of a recorded corner
+// (recordedCorner). Vertices are the walk ends sketch
 // reports in each edge's Polyline, matched by exact equality, the same
 // vertex identity ChainClosedSurvivors reads. deltaA and deltaB are each
 // operand's incoming coordinate displacement (§7's δ_A + δ_walkA and
@@ -133,7 +136,8 @@ func CrossingCharge(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin
 				if err := budget.Step(); err != nil {
 					return 0, false, err
 				}
-				if ends[i].edge.Entity == ends[j].edge.Entity || coincident.JoinedAt(ends[i].edge.Entity, ends[j].edge.Entity, at) {
+				if ends[i].edge.Entity == ends[j].edge.Entity || coincident.JoinedAt(ends[i].edge.Entity, ends[j].edge.Entity, at) ||
+					recordedCorner(tags, ends[i], ends[j]) {
 					continue
 				}
 				c, ok := junctionCharge(tags, ends[i], ends[j], deltaA, deltaB)
@@ -238,6 +242,42 @@ func cutAt(e sketch.BoundaryEdge, seg CurveSegment, t float64) bool {
 		return true
 	}
 	return t != 0 && t != 1
+}
+
+// recordedCorner reports whether a and b are the two sides of a corner that one
+// loop of one operand records: both entities end at one Point of the scene,
+// each at its own natural end. A section displacement bounds every recorded
+// boundary coordinate (agent-docs/prism-boolean-design.md §7), so the corner
+// lies within the operand's incoming displacement of the one it denotes, whether
+// or not another operand is cut there. Charging the pair as a crossing would
+// charge at least three times that displacement, again at every join of a chain.
+func recordedCorner(tags map[sketch.Entity]Origin, a, b vertexEnd) bool {
+	o1, ok1 := tags[a.edge.Entity]
+	o2, ok2 := tags[b.edge.Entity]
+	if !ok1 || !ok2 || o1.IsB != o2.IsB || o1.Region != o2.Region || o1.Hole != o2.Hole {
+		return false
+	}
+	p := naturalEndPoint(a)
+	return p != nil && p == naturalEndPoint(b)
+}
+
+// naturalEndPoint is the scene Point at which a line or an arc has its own end
+// at the walk end's parameter, or nil for a cut and for a circle.
+func naturalEndPoint(end vertexEnd) *sketch.Point {
+	var ends [2]*sketch.Point
+	switch e := end.edge.Entity.(type) {
+	case *sketch.Line:
+		ends = [2]*sketch.Point{e.Start, e.End}
+	case *sketch.Arc:
+		ends = [2]*sketch.Point{e.Start, e.End}
+	}
+	switch end.t {
+	case 0:
+		return ends[0]
+	case 1:
+		return ends[1]
+	}
+	return nil
 }
 
 // junctionPoint is a point P̂ held exactly with a proven bound on its
