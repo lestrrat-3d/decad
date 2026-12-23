@@ -493,6 +493,12 @@ func buildBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a
 		}
 		body, span = rescued, used
 	}
+	// A rectangular cut rebuilt from its sources moves no operand, so it goes before a result that moved one.
+	if op == meshbool.OpCut && !privateHistory && !pairedUsed && !loftUsed && !boolchain.WarningsMoveNoGeometry(bodyNode(body)) {
+		if rebuilt, built := rectangularSourceCut(ctx, d, a, b); built {
+			return booleanBuild{ctx: ctx, route: routeOrthogonal, body: rebuilt}, nil
+		}
+	}
 	if op == meshbool.OpCut {
 		if err := containedCutQuantities(ctx, body, a, b); err != nil {
 			return booleanBuild{}, err

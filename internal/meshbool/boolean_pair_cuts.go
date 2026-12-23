@@ -288,7 +288,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 			}
 			if ok {
 				if len(grazes) < maxTouchContacts {
-					grazes = append(grazes, touchOf(ma, p.I, p.J))
+					grazes = append(grazes, touchOf(ma, mb, p.I, p.J))
 				}
 				return true, nil
 			}
@@ -346,13 +346,13 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 					continue
 				}
 				if len(grazes) < maxTouchContacts {
-					grazes = append(grazes, touchOf(ma, p.I, p.J))
+					grazes = append(grazes, touchOf(ma, mb, p.I, p.J))
 				}
 				realGraze = true
 				continue
 			} else if side != EdgeCrossing {
 				if len(grazes) < maxTouchContacts {
-					grazes = append(grazes, touchOf(ma, p.I, p.J))
+					grazes = append(grazes, touchOf(ma, mb, p.I, p.J))
 				}
 				realGraze = true
 				continue
@@ -390,13 +390,13 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 					continue
 				}
 				if len(grazes) < maxTouchContacts {
-					grazes = append(grazes, touchOf(ma, p.I, p.J))
+					grazes = append(grazes, touchOf(ma, mb, p.I, p.J))
 				}
 				realGraze = true
 				continue
 			} else if side != EdgeCrossing {
 				if len(grazes) < maxTouchContacts {
-					grazes = append(grazes, touchOf(ma, p.I, p.J))
+					grazes = append(grazes, touchOf(ma, mb, p.I, p.J))
 				}
 				realGraze = true
 				continue
@@ -407,7 +407,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		if grazed && len(grazes) < maxTouchContacts {
 			// The refusal the pair gives with no accepted edge records one
 			// graze per contact, however many of its edges graze.
-			grazes = append(grazes, touchOf(ma, p.I, p.J))
+			grazes = append(grazes, touchOf(ma, mb, p.I, p.J))
 		}
 		if skipCut {
 			continue
@@ -475,7 +475,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 				continue
 			}
 			if len(every) < maxTouchContacts {
-				every = append(every, touchOf(ma, pointFacets[k][0], pointFacets[k][1]))
+				every = append(every, touchOf(ma, mb, pointFacets[k][0], pointFacets[k][1]))
 			}
 			// A point in the plane that separates the operands is where the two caps' outlines touch
 			// (agent-docs/coplanar-contact-design.md §19.6).

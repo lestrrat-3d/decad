@@ -386,6 +386,17 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 	} else if ok {
 		return n, nil
 	}
+	// agent-docs/prism-boolean-design.md Part G §3 A9: a notch whose outline is tangent to the target's at a recorded
+	// vertex of both has an exact build, which the mesh path can only chord.
+	if op == meshbool.OpCut && prismboolean.TangentNotch(a.Payload, b.Payload) {
+		notched, ok, err := sideNotch(ctx, env, a, b)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		if err == nil && ok {
+			return notched, nil
+		}
+	}
 
 	// A small overlap and a protruding cylindrical tool can each justify
 	// a finer chord. Preserve the existing small-overlap fallback. For the
@@ -414,7 +425,7 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 	}
 	// agent-docs/prism-boolean-design.md Part G §3 A9: a blind side notch, or a
 	// blind pocket across holes of a target with any number of them, the mesh
-	// path refused (a tool tangent to the outline at recorded vertices). It
+	// path refused. It
 	// runs after the mesh path, so a pair the mesh path builds keeps that
 	// result and the readings that depend on it (Section from history, the
 	// retained edge blend). A miss, or any refusal of its own, returns the mesh

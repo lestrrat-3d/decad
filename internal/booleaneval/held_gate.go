@@ -41,8 +41,8 @@ type gateAttempt struct {
 // attemptContext reads values from the operation and cancellation from the
 // verification that runs the gate.
 type attemptContext struct {
-	context.Context
-	values context.Context
+	context.Context                 //nolint:containedctx // it is a context itself
+	values          context.Context //nolint:containedctx // it answers Value for the attempt
 }
 
 func (c attemptContext) Value(key any) any { return c.values.Value(key) }
@@ -64,12 +64,12 @@ func (g gateAttempt) run(ctx context.Context) error {
 		}
 		return err
 	}
-	if err := attempt(ctx, true); err != nil || g.chain == nil {
+	if err := attempt(ctx, true); err != nil || g.chain == nil { //nolint:contextcheck // ctx joins the operation's values to the verification
 		return err
 	}
 	// A source record may prove a tighter bound where the pair meets.
 	if trial := coarseTrial(ctx, g.op, g.a, g.b); trial != nil {
-		return attempt(trial, false)
+		return attempt(trial, false) //nolint:contextcheck // trial derives from ctx
 	}
 	return g.chain
 }

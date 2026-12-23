@@ -321,15 +321,34 @@ func coplanarContactOf(ma, mb *BoolMesh, i, j int) TouchContact {
 	mb.PrepareFloatNormal(j)
 	na, _ := ma.Fnorms[i].Normalize()
 	nb, _ := mb.Fnorms[j].Normalize()
-	return TouchContact{NormalA: na, Decisive: na.Dot(nb) < 0, FacetsB: []int{j}}
+	return TouchContact{NormalA: na, Decisive: na.Dot(nb) < 0, FacetsB: []int{j}, Slack: leftSlack(ma, mb, i, j)}
 }
 
 // touchOf is the always-decisive contact at facet i of the first operand: an
 // edge grazing along a facet, or a point touch.
-func touchOf(ma *BoolMesh, i, j int) TouchContact {
+func touchOf(ma, mb *BoolMesh, i, j int) TouchContact {
+	c := contactAt(ma, i, j)
+	c.Slack = leftSlack(ma, mb, i, j)
+	return c
+}
+
+// contactAt is a decisive contact at facet i of the first operand that names
+// facet j of the second and no slack.
+func contactAt(ma *BoolMesh, i, j int) TouchContact {
 	ma.PrepareFloatNormal(i)
 	na, _ := ma.Fnorms[i].Normalize()
 	return TouchContact{NormalA: na, Decisive: true, FacetsB: []int{j}}
+}
+
+// leftSlack is the chord slack of a contact between facet i of ma and facet j of
+// mb that the exact predicates found in a modeling operation. No gate has read
+// that pair, so its two true pieces may still lie as far apart as their distances
+// from the facets' planes add up to. It is zero everywhere else.
+func leftSlack(ma, mb *BoolMesh, i, j int) float64 {
+	if !ma.LeaveChainGate {
+		return 0
+	}
+	return proofbound.AbsSumUpper(ma.Slab(i), mb.Slab(j))
 }
 
 // meshBoolean is MeshBoolean with the exact-point key function supplied, so a
@@ -838,4 +857,27 @@ func XCentroid(a, b, c proof.Xpt) proof.Xpt {
 		Z: axis(a.Z, b.Z, c.Z),
 		W: w,
 	}))
+}
+
+// errBoxesMeet stops FacetBoxesMeet's search at the first pair.
+var errBoxesMeet = errors.New("facet boxes meet")
+
+// FacetBoxesMeet reports whether some facet box of ma meets one of mb. Operands
+// without such a pair have no contact to explain.
+func FacetBoxesMeet(ctx context.Context, ma, mb *BoolMesh) (bool, error) {
+	if len(ma.Boxes) < len(mb.Boxes) {
+		ma, mb = mb, ma
+	}
+	tree := newQueryBoxTree(mb.Boxes)
+	for i, box := range ma.Boxes {
+		if i%proofbound.WorkPollInterval == 0 {
+			if err := ctx.Err(); err != nil {
+				return false, err
+			}
+		}
+		if err := tree.visitOverlaps(box, nil, func(int) error { return errBoxesMeet }); err != nil {
+			return true, nil
+		}
+	}
+	return false, nil
 }

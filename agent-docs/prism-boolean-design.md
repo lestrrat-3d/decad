@@ -674,7 +674,7 @@ regardless of who authored the input curves it was cut from.
 | A parallel-offset pair whose frames' `U`/`V` bits differ or whose transform bases differ | G3, mesh path; the blind-Cut translation arm requires identical frames and bases |
 | A tool plane whose normal is genuinely reversed (a frame built with `V` flipped, so `N` opposes the target's), whichever way the tool is extruded | G3's co-directional requirement, mesh path. Admitting it needs a reflection of B's section (`V` reversed, arcs re-sensed) that §4's selection does not carry. A tool sketched on a same-normal offset plane above the target and extruded `Against` is not this case: `Extrude` keeps the sketch frame and records the negative interval `[−D, 0]`, so the shared-axis arm admits it with the exact shift (G3, G5) |
 | `Union` with unequal z-intervals | overlapping or touching: a `stackedPrismPayload` (Part G §3 A1); disjoint: G5, mesh path |
-| `Cut` whose tool ends inside the target and whose boundary crosses the target's (a side notch) | mesh path; where the mesh path refuses (a tool tangent to the outline at recorded vertices), general-boolean §3 A9's BRep |
+| `Cut` whose tool ends inside the target and whose boundary crosses the target's (a side notch) | mesh path; where the tool is tangent to the outline at a recorded vertex or the mesh path refuses, general-boolean §3 A9's BRep |
 | `Cut` whose tool lies strictly inside both target ends (an enclosed void) | G5, mesh path; a void shell is not a stage this design admits |
 | Interface-aligned blind `Cut` whose displaced tool end or interface has no recorded denoted level, whose denoted levels differ, touching opposed holes, or section displacement | Equal denoted levels with monotone holes and proved separate opposed holes build, and overlapping opposed holes of axis-aligned lines, circles and arcs at an undisplaced level build general-boolean §3 A8's BRep; these cases take the mesh path (stacked §2.1, §7 stage 3) |
 | `Cut` whose tool crosses an existing hole's boundary instead of enclosing it whole | no whole-loop match; a blind tool takes general-boolean §3 A7 (one hole), else the mesh path, and A9 where the mesh path refuses |
@@ -1881,7 +1881,7 @@ admits takes it unchanged.
 | A6 | a split boundary under a non-identity re-expression, a prior section displacement or a walk charge | S9 (45° in plane), rotated and translated overlaps; not P1 (A6 below) | `prismPayload` carrying a certified crossing-sensitivity charge |
 | A7 | one blind pocket crossing one through hole, opening at either cap, clipped to the target, every loop of axis-aligned lines, circles and arcs | a pocket that partly overlaps a through opening: a rectangle across a round hole or a slot, a round pocket across a square hole | `brepPayload` with split hole walls and a partial floor |
 | A8 | a blind pocket ending exactly at an interface of a stack, overlapping in plan an opposed pocket that ends there, every exclusive hole a loop of axis-aligned lines, circles and arcs | pockets from opposite faces that meet at one level: rectangles, a round pocket across a rectangle, a slot, a counterbore drilled from both faces | `brepPayload` with a partial floor and ceiling |
-| A9 | after the mesh path refuses: a blind tool crossing or touching the target's outer wall (a side notch), or crossing holes of a target with any number of them; loops of lines, circles and arcs, an oblique line only where no scene cuts it | a side notch tangent to the outline at recorded vertices (a watch lever's fork) | `brepPayload` from A7's build |
+| A9 | before the mesh path for a tangent notch, otherwise after it refuses: a blind tool crossing or touching the target's outer wall (a side notch), or crossing holes of a target with any number of them; loops of lines, circles and arcs, an oblique line only where no scene cuts it | a side notch tangent to the outline at recorded vertices (a watch lever's fork) | `brepPayload` from A7's build |
 
 ##### A1 — stacked union
 
@@ -2755,19 +2755,18 @@ circles and arcs (`momentinput.LineArcLoops`), and runs A7's admission and
 build otherwise unchanged: zero section displacement, the identity relative
 map, and one of A7's two arms read by `stackedrecord.CrossingBlindLevels`.
 
-**A9 runs after the mesh path.** `booleandispatch.BodyScaled` tries it only
-when the mesh path has refused the `Cut` with `ErrUnsupported`, and returns the
-mesh path's refusal when A9 misses or refuses on its own (a cancelled context
-excepted). A pair any route builds today keeps that
-result: an ordinary side notch stays a mesh result, whose `Body.Section` from
+**A9 runs before the mesh path for a tangent notch.**
+`prismboolean.TangentNotch` names that pair from the two outlines alone: they
+meet at a vertex both record and share a tangent there, with an arc on at least
+one side. The mesh path would build the pair from chords and leave its contact
+to `Verify`. For any other pair `booleandispatch.BodyScaled` tries A9 only when
+the mesh path has refused the `Cut` with `ErrUnsupported`. When A9 misses or
+refuses on its own (a cancelled context excepted), the pair keeps the mesh
+path's answer: an ordinary side notch stays a mesh result, whose `Body.Section` from
 history and retained edge blends (a `Chamfer` of its `Reflex` edges) read it,
-where the BRep's consumers do not yet. What A9 takes is the side notch the
-mesh path cannot decide: a tool tangent to the outline at recorded vertices
-(below), whose contact the proximity gate refuses. Its body takes the operand
-roles `boolupstream.Attach` gives every analytic hit. Which payload such a
-notch gets therefore follows the mesh path's contact gate: a change there (a
-gap tolerance that opens the contact) moves the pair off A9, and
-`TestSideNotchCutTangentFork` pins today's route.
+where the BRep's consumers do not yet. Its body takes the operand
+roles `boolupstream.Attach` gives every analytic hit.
+`TestSideNotchCutTangentFork` pins the tangent route.
 
 A9 lifts A7's scope gates, not its soundness. A7's engine already states a
 wall split at an interface on the outer ring as on a hole ring, and every

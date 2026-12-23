@@ -224,15 +224,13 @@ func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	attempt := func(shifts map[int]pieceShift) (Evaluation, error) {
 		return evaluate(ctx, op, a, b, meshes, chordScale, capFace, coneFace, twins, shifts, nil, nil, nil, 0)
 	}
-	floor := 0.0
+	retry := retryShifted
 	if leavesGates(ctx, nil, nil) {
-		if ma, _, terr := meshes.TessellateOperand(ctx, a, operandChord(ctx, a, tolMM*chordScale, chordDiameter(ctx, op, a, b, dPair), chordScale)); terr == nil {
-			floor = proofbound.AbsSumUpper(ma.Bound, mb.Bound)
-		}
+		retry = retryLeft
 	}
-	ev, rerr := retryShifted(ctx, err, op, boolshift.PiecesOf(mb), floor, attempt)
+	ev, rerr := retry(ctx, err, op, boolshift.PiecesOf(mb), attempt)
 	if rerr != nil && op == meshbool.OpIntersect && capFace == nil && coneFace == nil && errors.As(rerr, &touch) {
-		if empty := swappedEmpty(ctx, a, b, meshes, chordScale, tolMM, dPair, floor); empty != nil {
+		if empty := swappedEmpty(ctx, a, b, meshes, chordScale, tolMM, dPair, retry); empty != nil {
 			return Evaluation{}, empty
 		}
 	}
@@ -245,7 +243,7 @@ func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 // the opposite way is the same relative move. Intersect is commutative, so the swapped pair's empty result is this
 // pair's, within the same reach; any other swapped outcome is dropped, so a result body never comes from the swap and
 // keeps this call's operand roles.
-func swappedEmpty(ctx context.Context, a, b *topo.Body, meshes OperandMesher, chordScale, tolMM, dPair, floor float64) error {
+func swappedEmpty(ctx context.Context, a, b *topo.Body, meshes OperandMesher, chordScale, tolMM, dPair float64, retry shiftRetry) error {
 	twins := &operandTwins{}
 	_, err := evaluate(ctx, meshbool.OpIntersect, b, a, meshes, chordScale, nil, nil, twins, nil, nil, nil, nil, 0)
 	if err == nil {
@@ -264,7 +262,7 @@ func swappedEmpty(ctx context.Context, a, b *topo.Body, meshes OperandMesher, ch
 			ev, err := evaluate(ctx, meshbool.OpIntersect, b, a, meshes, chordScale, nil, nil, twins, shifts, nil, nil, nil, 0)
 			return ev, err
 		}
-		_, err = retryShifted(ctx, err, meshbool.OpIntersect, boolshift.PiecesOf(ma), floor, attempt)
+		_, err = retry(ctx, err, meshbool.OpIntersect, boolshift.PiecesOf(ma), attempt)
 	}
 	if isEmptyResult(err) {
 		return err
@@ -878,9 +876,15 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	var contact *meshbool.TouchContactError
 	if !separated && op == meshbool.OpUnion && replay == nil && fixed == nil && !hasShifts &&
-		capFace == nil && coneFace == nil && (leaveGates || memo.HasHeldContact()) &&
+		capFace == nil && coneFace == nil &&
 		(proximityErr == nil || errors.As(proximityErr, &contact)) {
-		separated, err = separatedPrismWallContact(ctx, a, b, bmA, bmB, sidesA, sidesB)
+		near := memo.HasHeldContact()
+		if leaveGates {
+			near, err = meshbool.FacetBoxesMeet(ctx, bmA, bmB)
+		}
+		if err == nil && near {
+			separated, err = separatedPrismWallContact(ctx, a, b, bmA, bmB, sidesA, sidesB)
+		}
 		if err != nil {
 			return Evaluation{}, err
 		}

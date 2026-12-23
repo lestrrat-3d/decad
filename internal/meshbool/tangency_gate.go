@@ -570,7 +570,7 @@ func nearContactNormalsFromContacts(bmA *BoolMesh, nc NearContacts, slack float6
 	seen := map[key]struct{}{}
 	var out []TouchContact
 	for _, i := range nc.CloseA {
-		c := touchOf(bmA, i, otherFacet)
+		c := contactAt(bmA, i, otherFacet)
 		c.Slack, c.Decisive = slack, decisive
 		if across != (r3.Vec{}) {
 			c.NormalA = across

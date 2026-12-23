@@ -197,13 +197,14 @@ at the contact, whether it is Decisive, a Slack, and the second operand's facet 
   operand's face runs through its plane on both sides, is read along the second face's outward normal
   (`meshbool` `endAcross`). A wall whose end is flush with a plate's side meets the plate's top this way, and a move
   along the top's own normal would slide the two past each other without opening the contact.
-- Any other contact has Slack zero.
+- Any other contact has Slack zero in the pair readings of `Verify`.
 
-An operation meets only the first three: it leaves the proximity gate to `Verify`
-(`agent-docs/evaluator-design.md` §9, "Who runs the pre-pass"). It checks no shifted attempt either, so its search
-starts at the smallest step that is at least the two meshes' summed bounds (`shiftStepsFrom`), and at the smallest
-step when none is. A chord error cannot undo such a shift. The pair readings of `Verify` meet all four and try every
-step.
+An operation meets only the first two: it leaves the proximity gate to `Verify`
+(`agent-docs/evaluator-design.md` §9, "Who runs the pre-pass"), so no gate has read the contact's chord error. The
+Slack of such a contact is the sum of its two facets' own slab distances (`meshbool` `leftSlack`), which is zero
+between exact planes. The shift then clears the chord error of the facets it moves apart and no other facet's bound.
+When no shift within the reach clears that Slack, `booleaneval.retryLeft` searches once more without it, and the check
+that the result carries decides whether the shift was long enough. The pair readings of `Verify` meet all four.
 
 `booleaneval.Evaluate` reads the error and runs the Boolean again with the second operand moved:
 

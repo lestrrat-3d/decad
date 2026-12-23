@@ -657,7 +657,8 @@ A `decad.Diagnostic` states each reason a report is not sound, with its `decad.D
   `Document.VerifyLinkage` checks a `decad.Drive`, and `Document.VerifyJointBox` checks a whole box of joint values.
 - `Document.ContactPair` classifies how two posed bodies touch, and `Document.SweepPair` finds first contact along
   two paths. `Document.ProvePairSeparated` returns whether an exact planar proof certifies a strict gap between two
-  posed bodies; false means the caller must use its existing contact check.
+  posed bodies; false means the caller must use its existing contact check. It returns false for a body whose checks
+  `Verify` has not run, and the refusal once `Verify` has found one.
 - `Body.Digest` and `Document.PairDigest` return a `decad.Digest`, an identity of everything the evaluator reads from
   a body or an ordered pair of bodies. When both bodies are live and in one container, equal pair digests mean
   `Intersect` gives the same answer, so a caller can prove one pair once. A body that keeps live sketch entities has no digest and returns

@@ -13,10 +13,10 @@ import (
 )
 
 // A faceted payload is absent because its embedding is proven when the body is
-// created, not when it is restated: the boolean's stitch and a faceted
-// placement both check every facet their float rounding moved and refuse a
-// held mesh they cannot keep embedded (meshbool.EnforceHeldEmbedding,
-// agent-docs/evaluator-design.md §9). Restatement moves no coordinate, so there is
+// created, not when it is restated: a faceted
+// placement checks every facet its float rounding moved and refuses a held mesh
+// it cannot keep embedded, and a boolean leaves that check on its result
+// (agent-docs/evaluator-design.md §9). Restatement moves no coordinate, so there is
 // no audit for a lower level to decline.
 //
 // A body that rests on an unrun held check, its payload's own or an inherited

@@ -663,7 +663,7 @@
 2	0.00	TestUnionProfileRejectsStaleSelection
 2	0.06	TestUnionRefineToBoundFaults
 2	33.46	TestUnionRefinedEqualsUnionThenRefineWhenTheAuditForcesARetry
-2	0.46	TestUnionThreeRegroupsCoarseHeldContact
+2	0.46	TestUnionThreeLeavesCoarseHeldContact
 2	0.01	TestUnstitchVoidRevolveMakesNonVoidSheets
 2	1.43	TestVerifyAxialSectionShoulderAtLevel
 2	0.91	TestVerifyCutAgainstCopiedTool
@@ -1166,7 +1166,7 @@
 5	0.01	TestCutSpanDisplacedLevelDenotedSpan
 5	0.21	TestCutSpanDisplacedLevelGroupCut
 5	0.05	TestCutSpanDisplacedLevelIntersect
-5	1.19	TestCutTangentThroughToolRefuses
+5	1.19	TestCutTangentThroughToolShifts
 5	0.00	TestDocumentGapToleranceOptions
 5	0.12	TestDraftHoleAlone
 5	3.70	TestDraftSubsetVerify
@@ -3609,7 +3609,7 @@
 15	0.00	TestSTLAlignedObserverExhaustion
 15	0.00	TestSTLAlignedCaptureLifetime
 15	0.00	TestSTLAlignedMirror
-15	0.00	TestUnionRebuildsPastShiftedHistory
+15	0.00	TestUnionPastShiftedHistoryLeavesItsRims
 15	0.00	TestUnionOfRoundedWallsKeepsExactFacesExact
 15	0.00	TestUnionJoinsLobesRestingOnTheBase
 15	0.00	TestVerifyReportsHeldCrossingOfCoil
@@ -3620,3 +3620,4 @@
 15	0.00	TestVerifiedReadersNeedVerifyOnCrossingSweep
 15	0.00	TestVerifiedReadersAnswerAfterVerify
 15	0.00	TestVerifyRunsHeldCheckOfHelicalSweep
+15	0.00	TestProvePairSeparatedWaitsForVerify
