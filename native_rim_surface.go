@@ -404,9 +404,6 @@ func publishRim(ctx context.Context, env topo.Env, p facetedrecord.Payload, loca
 		return none, false, nil
 	}
 	work := budget.WorkBudget(ctx)
-	if err := loftmesh.LoftCrossingAuditBounded(work, p.Verts, local, loftmesh.MaxLoftAuditTriangles, solidFromMeshScans); err != nil {
-		return none, false, err
-	}
 	admitted, err := budget.BeginRetainedRimPublication(ctx, len(p.Verts), len(p.Tris))
 	if !admitted || err != nil {
 		return none, false, err
@@ -425,6 +422,12 @@ func publishRim(ctx context.Context, env topo.Env, p facetedrecord.Payload, loca
 	if !ok || err != nil {
 		return none, false, err
 	}
+	// The crossing audit is left to Document.Verify.
+	verts := p.Verts
+	out.HeldChecks = append(out.HeldChecks, topo.NewHeldCheck(func(ctx context.Context) error {
+		return loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), verts, local,
+			loftmesh.MaxLoftAuditTriangles, solidFromMeshScans)
+	}))
 
 	return brepmodify.Result{Body: out}, true, nil
 }

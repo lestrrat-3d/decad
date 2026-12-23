@@ -402,9 +402,38 @@ func (b *sharedToolBases) get(ctx context.Context, s saddle, d float64) (crossbo
 	return bases, nil
 }
 
-// cutSaddles chamfers the saddles: it builds and proves one ring per saddle,
-// refuses unless each ring clears everything but its wedge and the rings'
-// boxes are apart, and cuts the body by all of them at once. The tool takes
+// checkSaddleTools refuses unless each tool clears everything but its wedge,
+// is one embedded closed surface, and stays apart from the other tools.
+func checkSaddleTools(ctx context.Context, fp facetedrecord.Payload, faceIndex map[*topo.Face]int,
+	saddles []saddle, tools []*saddleTool) error {
+	for i, s := range saddles {
+		t := tools[i]
+		if err := checkSaddleClear(fp, faceIndex, s, t); err != nil {
+			return err
+		}
+		if err := checkOutside(t, s); err != nil {
+			return err
+		}
+		// The ring must be one embedded closed surface for its true solid to
+		// be the ring the proof describes: the exact crossing audit refuses any
+		// two facets that meet away from their shared vertices and edges.
+		if err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), t.verts, t.tris,
+			loftmesh.MaxLoftAuditTriangles, crossbore.AuditScans); err != nil {
+			return fmt.Errorf("%w: the saddle chamfer's tool is not one embedded surface: %w",
+				decaderr.ErrUnsupported, err)
+		}
+		for _, earlier := range tools[:i] {
+			if earlier.box().meets(t.box()) {
+				return fmt.Errorf("%w: two selected saddles' chamfers come within each other's reach",
+					decaderr.ErrUnsupported)
+			}
+		}
+	}
+	return nil
+}
+
+// cutSaddles chamfers the saddles: it builds and proves one ring per saddle
+// and cuts the body by all of them at once. The tool takes
 // env's producer identity and the cut the next.
 func cutSaddles(ctx context.Context, env topo.Env, mesher booleaneval.OperandMesher,
 	body *topo.Body, fp facetedrecord.Payload, saddles []saddle, d float64,
@@ -417,34 +446,12 @@ func cutSaddles(ctx context.Context, env topo.Env, mesher booleaneval.OperandMes
 		if err != nil {
 			return nil, err
 		}
-		// The clearance check reads only the tool's box, so it runs before
-		// the band proof, the costliest step.
-		if err := checkSaddleClear(fp, faceIndex, s, t); err != nil {
-			return nil, err
-		}
 		bases, err := shared.get(ctx, s, d)
 		if err != nil {
 			return nil, err
 		}
 		if err := proveSaddleTool(ctx, t, s, bases); err != nil {
 			return nil, err
-		}
-		if err := checkOutside(t, s); err != nil {
-			return nil, err
-		}
-		// The ring must be one embedded closed surface for its true solid to
-		// be the ring the proof describes: the exact crossing audit refuses any
-		// two facets that meet away from their shared vertices and edges.
-		if err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), t.verts, t.tris,
-			loftmesh.MaxLoftAuditTriangles, crossbore.AuditScans); err != nil {
-			return nil, fmt.Errorf("%w: the saddle chamfer's tool is not one embedded surface: %w",
-				decaderr.ErrUnsupported, err)
-		}
-		for _, earlier := range tools[:i] {
-			if earlier.box().meets(t.box()) {
-				return nil, fmt.Errorf("%w: two selected saddles' chamfers come within each other's reach",
-					decaderr.ErrUnsupported)
-			}
 		}
 		tools[i] = t
 		allow = max(allow, s.betaBig, s.betaBore, t.proof.Chord)
@@ -486,5 +493,9 @@ func cutSaddles(ctx context.Context, env topo.Env, mesher booleaneval.OperandMes
 	var warnings opdiagnostic.CompositeSummaries
 	warnings.Add(ev.Diagnostics(meshbool.OpCut), 0)
 	out.OperationWarnings = warnings.Records()
+	// Checking the tools is left to Document.Verify.
+	out.HeldChecks = append(out.HeldChecks, topo.NewHeldCheck(func(ctx context.Context) error {
+		return checkSaddleTools(ctx, fp, faceIndex, saddles, tools)
+	}))
 	return out, nil
 }

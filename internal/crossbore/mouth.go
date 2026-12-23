@@ -152,14 +152,6 @@ func MouthChamfer(ctx context.Context, env topo.Env, body *topo.Body,
 	if err != nil {
 		return nil, true, err
 	}
-	// Each cap fan is proposed as a projected XY patch. A cap whose proof
-	// fails keeps all its pairs in the exact pairwise audit, and cap-to-cap,
-	// cap-to-wall and every other pair is always classified exactly.
-	if err := loftmesh.LoftCrossingAuditBoundedProjectedPatchesStreaming(proofbound.NewWorkBudget(ctx),
-		mesh.Verts, mesh.Tris, CapPatches(mesh.Src), loftmesh.MaxLoftAuditTriangles,
-		AuditScans); err != nil {
-		return nil, true, err
-	}
 	audit, err := facetproof.AuditFacetedMesh(ctx, mesh.Verts, mesh.Tris)
 	if err != nil {
 		return nil, true, err
@@ -186,7 +178,19 @@ func MouthChamfer(ctx context.Context, env topo.Env, body *topo.Body,
 		AreaSlack: areaSlack, DPair: dPair, ContactAudited: true, Xform: r3.Identity(),
 	}, audit, measurement.Measurement{Value: units.CubicMillimeters(volume),
 		Exactness: measurement.ExactnessOf(volumeBound), Bound: units.CubicMillimeters(volumeBound)}, heldVolume)
-	return result, true, err
+	if err != nil {
+		return nil, true, err
+	}
+	// The crossing audit is left to Document.Verify. Each cap fan is proposed
+	// as a projected XY patch. A cap whose proof fails keeps all its pairs in
+	// the exact pairwise audit, and cap-to-cap, cap-to-wall and every other
+	// pair is always classified exactly.
+	verts, tris, patches := mesh.Verts, mesh.Tris, CapPatches(mesh.Src)
+	result.HeldChecks = append(result.HeldChecks, topo.NewHeldCheck(func(ctx context.Context) error {
+		return loftmesh.LoftCrossingAuditBoundedProjectedPatchesStreaming(proofbound.NewWorkBudget(ctx),
+			verts, tris, patches, loftmesh.MaxLoftAuditTriangles, AuditScans)
+	}))
+	return result, true, nil
 }
 
 // FaceGroup is the facet group of the body's face stamped with role by the

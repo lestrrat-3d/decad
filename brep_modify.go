@@ -72,10 +72,26 @@ func modifyHooks() brepmodify.Hooks {
 			if err != nil {
 				return nil, err
 			}
-			out, err := solidFromMeshBodyRimsAt(ctx, documentHandle(env.Doc), m, env.Ref, bound, rims)
-			return bodyNode(out), err
+			// The cutter's crossing audit is left to Document.Verify.
+			out, err := solidFromMeshBodyAtWithContactAudit(ctx, documentHandle(env.Doc), m, env.Ref, false, bound,
+				false, nil, rims)
+			if err != nil {
+				return nil, err
+			}
+			node := bodyNode(out)
+			held, faces := m.Vertices(), m.Triangles()
+			node.HeldChecks = append(node.HeldChecks, topo.NewHeldCheck(func(ctx context.Context) error {
+				return auditMeshContacts(ctx, held, faces)
+			}))
+			return node, nil
 		},
 		CurveName: publicCurveName,
+		ChainTol: func(env topo.Env) float64 {
+			if d := documentHandle(env.Doc); d != nil {
+				return d.chainTol
+			}
+			return 0
+		},
 		GapReach: func(env topo.Env) float64 {
 			d := documentHandle(env.Doc)
 			if d == nil || d.gapErr != nil {

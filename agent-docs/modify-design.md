@@ -2121,8 +2121,9 @@ tested exactly against the loop's boundary, read within 1e-6 mm of its arcs: no 
 it, and where none does, one point of each cell of the region must lie in void, so a feature of any thickness is
 seen), or whose margin strip beside the run (the `over` outside its wall, except within a concave end's sector and
 near a corner inside the chain) holds material of another wall of the loop outside a concave end's sector, or whose
-offset empties an arc. The overshoot list retries a smaller `over` after such a refusal, so a slot narrower than
-`over` is cut with a smaller margin when that clears it.
+offset empties an arc. Building the cutter tries `over` at 0.5, 0.35 and 0.7 of `d` (`cutterOvershoots`), so a slot
+narrower than `over` is cut with a smaller margin when that clears it. The choice is made before any Cut: a Cut's
+refusal tries no other overshoot.
 
 A hole loop of the cap is read the same way as an outer loop: its edges chain, mitre and end like any other, and a
 reflex corner of the material inside a chain (a hole's corner) mitres by removing `dc^3/3` more than the two wedges.
@@ -2138,12 +2139,13 @@ The polygon holds the face's own material, so on a faceted body it cannot see a 
 band from another face. Every held facet of a face other than the run's own faces must miss the cutter
 (`internal/brepmodify/partial_loop_clear.go`). The own faces are the loop's face, both faces of each selected edge and
 both faces of the edge beside each end, where the bevel runs out onto the next wall or stops on its plane. The test is
-exact and refuses only: no such facet may touch a facet of the cutter (the cutter after any end clip, so the sector a
+exact and refuses only. The operation leaves it unrun and `Verify` runs it
+(`agent-docs/verification-design.md`, "Unrun held checks"): no such facet may touch a facet of the cutter (the cutter after any end clip, so the sector a
 clip removes is not tested), by meshbool's exact triangle classification on the held floats; a facet within its
 vertices' bounds plus the cutter's bound of a cutter facet refuses; a facet that crosses nothing may lie wholly inside
 the cutter, so one corner of each is placed by the exact parity of a ray through the cutter's mesh, and a corner inside,
-on its boundary or undecided refuses. A facet with collinear corners near the cutter refuses. A feature of another face
-in the band is therefore `ErrUnsupported`: a pin standing in a slot beside the run, a lug through a wall, or a blind
+on its boundary or undecided refuses. A facet with collinear corners near the cutter refuses. For a feature of another
+face in the band, `Verify` therefore reports the chamfered body's validity undecided: a pin standing in a slot beside the run, a lug through a wall, or a blind
 cavity whose wall comes within the bevel's reach.
 
 The cutter is a polyhedron held exactly as a mesh solid, with arc chords within 0.0002 mm of their circle, and the
@@ -2619,10 +2621,9 @@ the material):
    bound than the first. One `Cut` meets fresh wall facets at every rim and holds the one-rim bound. The cut's
    result is held as a mesh, so its readings and bounds are the Boolean's own.
 
-Which `o` and `scale` build depends on the shape. `rimAttempts` tries `(0.5d, 1.5)`, then `(0.35d, 1.5)` for a
-Boolean that refuses a cutter close to the receiver's edges, then circles of 2 and 3 times for a loft whose
-station cap or work ceiling a tight ring exceeds; a refusal of the cutter or of the Cut tries the next, and a
-refusal of the offset does not. A larger circle holds the body coarser: a Cut's chord tolerance follows the
+The overshoot `o` is `0.5d`. Which `scale` builds depends on the shape: `rimCutterScales` tries circles of 1.5, 2 and
+3 times, because a loft's station cap or work ceiling can refuse a tight ring. Only a refusal to build a cutter tries
+the next; a refusal of the offset or of the Cut does not. A larger circle holds the body coarser: a Cut's chord tolerance follows the
 pair's diameter, and the cutter's circle sets that diameter.
 
 **Exactness.** The route proves nothing about the chamfer being the ideal one. `rimoffset.OffsetLoop` measures,
@@ -9086,11 +9087,14 @@ diagonal; the ring is wound outward by its signed volume. Its band is group
 5. Clearance: no facet of another face, and no segment of another boundary loop
    of either wall, grown by its held bounds plus slack, meets the tool's box.
    Inside the box the solid is then the region inside the shaft and outside the
-   bore. It reads only the placed tool's box, so it runs first, before the band
-   proof: a mouth that fails it and another proof refuses with its text.
+   bore. It reads only the placed tool's box.
 6. Each ring passes the exact crossing audit (`loftmesh.LoftCrossingAuditBounded`)
    and the rings' boxes are apart.
 7. The Cut passes the mesh Boolean's own audits; a shifted retry refuses.
+
+Proofs 4, 5 and 6 judge the built tool, so the operation leaves them unrun and
+`Verify` runs them (`agent-docs/verification-design.md`, "Unrun held checks").
+Claim S below assumes they pass.
 
 **Claim S.** Let `S` be the true solid and `W*` its exact chamfer wedge, the
 part of `S` on the seam's side of the exact band. Let `T*` be the held tool
@@ -10569,7 +10573,8 @@ plane with any nonzero `AxialDelta` is no wall of it, as `facedeparture.TagDepar
 Gate order: base gates of modify §4 stage 1, then SR1, SR2, SR3, SR6, SR5, SR4,
 then the construction, then SR7. R7 runs its own order (§4.9): recognition,
 the size, the seam loop, then per saddle the band proofs, the outside and
-clearance proofs and the crossing audit, then the Cut. The R7 fillet's order
+clearance proofs that bound the band, then the Cut; the tool's outside and clearance proofs and its crossing audit
+run in `Verify`. The R7 fillet's order
 (§4.10) is recognition, the size, the seam loop, then per mouth the cell
 proofs, the window and the bore cut, the clearance, the wall cuts, the bands,
 the strip, `checkStripClear`, and the build's audit.
@@ -12403,22 +12408,22 @@ retained plane"). `brepmodify.RetainedLoopChamfer` (`internal/brepmodify/retaine
   lofted cutter of two sections is not used: its twisted arc cells carry a larger facet bound, which the Boolean's rim
   rule `(δ_A + δ_B)/sin θ` turns into a larger body bound; the polyhedral cutter leaves the body's bound at the
   value its target already had.
+- The default cutter stands where the Cut's chain-depth gate admits it: its bound is within the pair's chord tolerance
+  or within the body's own mesh bound. A body held finer than that (small rounds beside a small bore) takes cutters
+  whose chord sagitta and layer departure are each within half that mesh bound, in up to 256 layers. The choice is made
+  from the cutters' meshes before any Cut. Where no such cutter can be built, the default one stands.
 - The cutter above the face and beyond the bevel's far end removes no material: it keeps the caps clear of the face
   and the walls. Moving the loop on past its narrowest feature (a dart whose width is twice the reach, a convex round
   whose radius the reach passes) crosses the moved loop over itself. Each of the two overshoots is therefore halved,
   up to ten times, until the section there is a simple ring (no two non-adjacent chords meet); the section at the face
   and at the bevel's far end must be simple, and every section between them is checked too.
-- A receiver held finer than that cutter (small rounds beside a small bore) refuses it at the Cut's chain-depth gate.
-  Every attempt with the default cutter runs first, so a chamfer that builds with it keeps its geometry; then each
-  attempt runs again with a cutter built within the receiver's own mesh bound `B` (`chaintol`, or the faceted body's
-  `MeshBound`): the chord sagitta at most `B/2`, and the layers stepped up from six, to at most 256, until the layer
-  departure is within `B/2`. A loop whose fine cutter equals its default one is cut with it, and a fine attempt whose
-  every loop's cutter does is not run again. A cutter past the loft audit's
-  triangle ceiling is refused before its rings are built.
+- The cutter takes one set of dimensions. A cutter past the loft audit's triangle ceiling is refused before its rings
+  are built.
 - The setback reaching the far end of a wall is `ErrUnsupported`, and one that empties a loop or crosses it over
   itself (a dart narrower than twice the setback) is `ErrDegenerate`.
-- The cut allows the chain-depth gate the body's own mesh bound (`chaintol` on the context, which the document's
-  tolerance never lowers). The cutter meets only the face and the walls beside the loop, so the rims it makes compose
+- The cut allows the chain-depth gate the larger of the body's own mesh bound and the cutter's bound (`chaintol` on
+  the context, which the document's tolerance never lowers): the cutter's facets enter the result's bound with their
+  own bound. The cutter meets only the face and the walls beside the loop, so the rims it makes compose
   from bounds those facets already carry. Without it the gate compares them with a chord tolerance that follows the
   pair's size and refuses a face whose facets reach a coarse circle elsewhere, such as a boss ring on the cover.
 
@@ -12429,7 +12434,7 @@ The result is a Boolean Cut: faceted, with the Cut's own readings. Tests are in 
 windows of a cover before and after a boss is joined (both faces, with the rim and bore in one call), refusals for a
 setback past the walls and for part of a loop, and measured removed volume against `L·d²/2`.
 `apitest/loop_chamfer_narrow_feature_test.go` chamfers a watch lever's fork, a mesh result, whose dart and corner rounds
-the default cutter's overshoot crossed and whose fine mesh the default cutter's bound exceeded.
+the cutter's full overshoot crosses and whose mesh is held finer than the cutter.
 
 ### 15b. Tangent chains across planes
 
@@ -12552,13 +12557,13 @@ proven junction gives both edges the same section (Claim J's chamfer row), so th
 chain's cutter closes on itself. An open end carries its section straight on past the end vertex by
 `reach + over`, `reach = d·max(0, n_G·n_A, n_G·n_B)/(n_G·t)`, so the end cap clears `G`'s plane over the whole
 wedge. The corner is convex, so the body there lies inside all three planes and the cutter takes only the wedge.
-The overshoot runs through `partialOvershoots` (0.5, 0.35, 0.7 of `d`) while the Cut refuses.
+The overshoot runs through `cutterOvershoots` (0.5, 0.35, 0.7 of `d`) while the cutter cannot be built.
 
 Gates, each `ErrUnsupported`: an open end on an arc, at a corner that is not convex or not of three faces, or on an
 end face that is not a plane there or faces the chain; two chains that meet at a vertex, or whose cutters' boxes
 meet; a held facet of any face other than the chain's faces, its end faces and their neighbours that meets or comes
-within bounds of the cutter (`checkCutterClearOf`, the partial route's test); and the Cut's own refusals. Each cutter
-is built and tested against the receiver before any Cut.
+within bounds of the cutter (`checkCutterClearOf`, the partial route's test, which `Verify` runs); and the Cut's own
+refusals. Every cutter is built before any Cut.
 
 The result is a Boolean Cut: faceted, with the Cut's own readings.
 

@@ -56,74 +56,74 @@ func FreeformRimChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *to
 	if err := ctx.Err(); err != nil {
 		return Result{}, true, err
 	}
-	span := 0
-	var last error
-	for _, attempt := range rimAttempts {
-		out, used, retry, err := cutRims(ctx, env, hooks, body, pp, rims, d, attempt, span)
-		span += used
-		if err == nil {
-			return Result{Body: out, Span: span}, true, nil
-		}
-		last = err
-		if !retry || ctx.Err() != nil || !errors.Is(err, decaderr.ErrUnsupported) {
-			break
-		}
+	out, used, err := cutRims(ctx, env, hooks, body, pp, rims, d)
+	if err != nil {
+		return Result{}, true, err
 	}
-	return Result{}, true, last
+	return Result{Body: out, Span: used}, true, nil
 }
 
-// rimAttempt is one choice of the cutter's free dimensions. Overshoot is how far, as a fraction of the setback,
-// the cutter reaches past the cap and past the bevel's far edge. Scale is how many times the farthest point of
-// the outline the cutter's outer circle lies from the middle of the section.
-type rimAttempt struct{ overshoot, scale float64 }
+// rimCutterScales are how many times the farthest point of the outline the cutter's outer circle lies from the
+// middle of the section, tried in turn while a cutter cannot be built. The Boolean meshes both operands at a chord
+// tolerance that follows the pair's size, so the smaller the circle, the finer the chamfered body is held. A circle
+// close to the outline gives the loft a thin ring whose chord target is fine and whose station cap and work ceiling a
+// long outline can exceed, so a wider circle is what makes such a cutter buildable.
+var rimCutterScales = []float64{1.5, 2, 3}
 
-// rimAttempts are the choices a chamfer tries in turn, while its cutter or its Cut is refused as unsupported.
-//
-// The Boolean meshes both operands at a chord tolerance that follows the pair's size, so the smaller the
-// cutter's circle, the finer the chamfered body is held. A circle close to the outline gives the loft a thin ring
-// whose chord target is fine and whose station cap and work ceiling a long outline can exceed. The Boolean can
-// also refuse a cutter whose crossings fall within rounding of the receiver's mesh edges, and which cutters do
-// depends on the overshoot. The first attempt holds the body finest; the last is the one most likely to build.
-var rimAttempts = []rimAttempt{{0.5, 1.5}, {0.35, 1.5}, {0.5, 2}, {0.5, 3}}
-
-// cutRims cuts every rim from body with cutters that reach factor·d past the cap and past the bevel's far
-// edge, under producer identities from env.Ref+first on. It returns the body, how many identities it used, and
-// whether an error came from the Boolean.
+// cutRims cuts every rim from body with cutters that reach cutterOvershoot·d past the cap and past the bevel's far
+// edge, under producer identities from env.Ref on. It returns the body and how many identities it used.
 func cutRims(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, pp prismrecord.Payload, rims []rim,
-	d float64, attempt rimAttempt, first int) (*topo.Body, int, bool, error) {
-	over := attempt.overshoot * d
+	d float64) (*topo.Body, int, error) {
+	over := cutterOvershoot * d
 	tol := rimoffset.MaxDeviationRatio * d
 	into, err := rimoffset.OffsetLoop(pp.Profile.Outer, d+over, tol)
 	if err != nil {
-		return nil, 0, false, rimRefusal(err)
+		return nil, 0, rimRefusal(err)
 	}
 	away, err := rimoffset.OffsetLoop(pp.Profile.Outer, -over, tol)
 	if err != nil {
-		return nil, 0, false, rimRefusal(err)
+		return nil, 0, rimRefusal(err)
 	}
-	outer := rimBoundary(pp.Profile.Outer, attempt.scale)
 	used := 0
 	next := func() topo.Env {
-		step := topo.Env{Doc: env.Doc, Ref: env.Ref + provenance.Producer(first+used), Alloc: env.Alloc}
+		step := topo.Env{Doc: env.Doc, Ref: env.Ref + provenance.Producer(used), Alloc: env.Alloc}
 		used++
 		return step
 	}
-	// Every rim's cutter lofts the same two rings, so a later rim's cutter reads
-	// the first one's record-only work (loftrecord.PairingReuse).
-	reuse := new(loftrecord.PairingReuse)
-	cutters := make([]*topo.Body, 0, len(rims))
-	for _, r := range rims {
-		// The cutter runs from the level beyond the cap, where its hole is the deepest offset, to the level
-		// beyond the bevel's far edge, where its hole is the outline pushed outward.
-		capLevel, bevelLevel := pp.Z0-over, pp.Z0+d+over
-		if !r.start {
-			capLevel, bevelLevel = pp.Z1+over, pp.Z1-d-over
+	build := func(scale float64) ([]*topo.Body, error) {
+		outer := rimBoundary(pp.Profile.Outer, scale)
+		// Every rim's cutter lofts the same two rings, so a later rim's cutter reads
+		// the first one's record-only work (loftrecord.PairingReuse).
+		reuse := new(loftrecord.PairingReuse)
+		cutters := make([]*topo.Body, 0, len(rims))
+		for _, r := range rims {
+			// The cutter runs from the level beyond the cap, where its hole is the deepest offset, to the level
+			// beyond the bevel's far edge, where its hole is the outline pushed outward.
+			capLevel, bevelLevel := pp.Z0-over, pp.Z0+d+over
+			if !r.start {
+				capLevel, bevelLevel = pp.Z1+over, pp.Z1-d-over
+			}
+			cutter, err := rimCutter(ctx, next(), pp, capLevel, bevelLevel, outer, into.Segments, away.Segments, reuse)
+			if err != nil {
+				return nil, err
+			}
+			cutters = append(cutters, cutter)
 		}
-		cutter, err := rimCutter(ctx, next(), pp, capLevel, bevelLevel, outer, into.Segments, away.Segments, reuse)
-		if err != nil {
-			return nil, used, true, err
+		return cutters, nil
+	}
+	var cutters []*topo.Body
+	for _, scale := range rimCutterScales {
+		cutters, err = build(scale)
+		if err == nil || ctx.Err() != nil || !errors.Is(err, decaderr.ErrUnsupported) {
+			break
 		}
-		cutters = append(cutters, cutter)
+	}
+	if err != nil {
+		return nil, used, err
+	}
+	var checks cutterChecks
+	for _, cutter := range cutters {
+		checks.carry(cutter)
 	}
 	// One Cut removes every rim. A Cut per rim would cross the second rim's wall facets after the first Cut left
 	// them carrying its rim bound, and each rim crosses the wall at 45°, which amplifies the bound it meets. The
@@ -132,12 +132,13 @@ func cutRims(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, pp
 	if len(cutters) > 1 {
 		var err error
 		if tool, err = hooks.Boolean(ctx, meshbool.OpUnion, next(), cutters[0], cutters[1]); err != nil {
-			return nil, used, true, err
+			return nil, used, err
 		}
 	}
+	checks.carry(tool)
 	out, err := hooks.Boolean(ctx, meshbool.OpCut, next(), body, tool)
 	if err != nil {
-		return nil, used, true, err
+		return nil, used, err
 	}
 	var warnings opdiagnostic.CompositeSummaries
 	if tool != cutters[0] {
@@ -145,7 +146,8 @@ func cutRims(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, pp
 	}
 	warnings.Add(out.OperationWarnings, 0)
 	out.OperationWarnings = warnings.Records()
-	return out, used, false, ctx.Err()
+	checks.attach(out)
+	return out, used, ctx.Err()
 }
 
 // rimRefusal words an offset refusal as the chamfer's own, keeping its sentinel.

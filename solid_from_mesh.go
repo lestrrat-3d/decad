@@ -108,14 +108,6 @@ func solidFromMeshBodyBoundedAt(ctx context.Context, d *Document, m *MeshBody, r
 	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, true, bound, false, nil, brepmodify.MeshRims{})
 }
 
-// solidFromMeshBodyRimsAt is solidFromMeshBodyBoundedAt for a cutter whose triangles state plane-and-circle records:
-// a plane group of the solid carries the record its triangles name, when they all name the same one
-// (agent-docs/faceted-source-retention-design.md §3.6).
-func solidFromMeshBodyRimsAt(ctx context.Context, d *Document, m *MeshBody, ref producerID, bound float64,
-	rims brepmodify.MeshRims) (*Body, error) {
-	return solidFromMeshBodyAtWithContactAudit(ctx, d, m, ref, true, bound, false, nil, rims)
-}
-
 // solidFromMeshSourceBoundary publishes a mesh whose vertices correspond to
 // those of a source boundary within bound. Root owns the solid conversion,
 // including the producer identity and held plane tags.
@@ -153,12 +145,8 @@ func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *Me
 			ErrUnsupported, len(tris), solidFromMeshTriangles)
 	}
 	if auditContacts {
-		if err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), verts, tris,
-			solidFromMeshTriangles, solidFromMeshScans); err != nil {
-			if errors.Is(err, ErrUnsupported) || ctx.Err() != nil {
-				return nil, err
-			}
-			return nil, fmt.Errorf("%w: the mesh crosses itself: %s", ErrDegenerate, err)
+		if err := auditMeshContacts(ctx, verts, tris); err != nil {
+			return nil, err
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -225,6 +213,19 @@ func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *Me
 		return nil, err
 	}
 	return bodyHandle(node), nil
+}
+
+// auditMeshContacts is the exact crossing audit of a closed mesh.
+func auditMeshContacts(ctx context.Context, verts []r3.Vec, tris [][3]int) error {
+	err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), verts, tris,
+		solidFromMeshTriangles, solidFromMeshScans)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrUnsupported) || ctx.Err() != nil:
+		return err
+	}
+	return fmt.Errorf("%w: the mesh crosses itself: %s", ErrDegenerate, err)
 }
 
 // stateMeshRims gives each plane group the record its triangles name: every triangle of the group must name the same

@@ -8,7 +8,7 @@ const (
 )
 
 // BeginRetainedRimPublication admits final single-shell assembly for a checked
-// local edit. All source and crossing checks have already paid the ordinary
+// local edit. All source checks have already paid the ordinary
 // strict allowance. The same counters continue through diameter, moments,
 // topology and publication. No failed or previously extended meter qualifies.
 func (b *ReplayBudget) BeginRetainedRimPublication(ctx context.Context, vertices, facets int) (bool, error) {
