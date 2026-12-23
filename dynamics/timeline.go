@@ -22,17 +22,21 @@ var ErrTimelineStopped = errors.New("dynamics: timeline stopped at an undecided 
 // Advance is the only writer: it must not run concurrently with Sample or
 // with another Advance. Sample writes nothing, so any number of Sample calls
 // may run concurrently between Advances, and each returns the same State for
-// the same time.
+// the same time. The timeline samples its own copies of each step's Trace and
+// Next, so writing to a report it returned changes no sample.
 type Timeline struct {
-	world *World
-	start State
-	steps []timelineStep
-	stop  *StepReport
+	world     *World
+	start     State
+	steps     []timelineStep
+	stop      *StepReport
+	stopTrace Trace // stop's Trace as Step returned it
 }
 
 // timelineStep is one advanced step and the exact held time it starts at.
 type timelineStep struct {
 	report *StepReport
+	trace  Trace // report's Trace as Step returned it
+	next   State // report's Next as Step returned it
 	begin  *big.Rat
 	end    *big.Rat
 }
@@ -59,18 +63,18 @@ func (tl *Timeline) Advance(ctx context.Context, input StepInput, dt units.Value
 	from := tl.start
 	begin := new(big.Rat)
 	if n := len(tl.steps); n != 0 {
-		from, begin = *tl.steps[n-1].report.Next, tl.steps[n-1].end
+		from, begin = tl.steps[n-1].next, tl.steps[n-1].end
 	}
 	report, err := tl.world.Step(ctx, from, input, dt)
 	if err != nil {
 		return nil, err
 	}
 	if report.Status != Advanced {
-		tl.stop = report
+		tl.stop, tl.stopTrace = report, report.Trace
 		return report, nil
 	}
 	end := new(big.Rat).Add(begin, exactBase(dt))
-	tl.steps = append(tl.steps, timelineStep{report: report, begin: begin, end: end})
+	tl.steps = append(tl.steps, timelineStep{report: report, trace: report.Trace, next: *report.Next, begin: begin, end: end})
 	return report, nil
 }
 
@@ -127,7 +131,7 @@ func (tl *Timeline) Sample(t units.Value) (State, error) {
 	}
 	last := tl.steps[len(tl.steps)-1]
 	if at.Cmp(last.end) >= 0 {
-		return *last.report.Next, nil
+		return last.next, nil
 	}
 	for _, step := range tl.steps {
 		if at.Cmp(step.end) >= 0 {
@@ -139,9 +143,9 @@ func (tl *Timeline) Sample(t units.Value) (State, error) {
 		if ratFloat(seconds).Cmp(duration) > 0 {
 			seconds, _ = duration.Float64()
 		}
-		return step.report.Trace.Sample(units.Seconds(seconds))
+		return step.trace.Sample(units.Seconds(seconds))
 	}
-	return *last.report.Next, nil
+	return last.next, nil
 }
 
 // sampleStart is Sample at time zero of a timeline with no advanced step.
@@ -152,7 +156,7 @@ func (tl *Timeline) sampleStart() (State, error) {
 		}
 	}
 	if tl.stop != nil {
-		return tl.stop.Trace.Sample(units.Seconds(0))
+		return tl.stopTrace.Sample(units.Seconds(0))
 	}
 	return tl.start, nil
 }
