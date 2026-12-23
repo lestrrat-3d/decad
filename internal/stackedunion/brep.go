@@ -283,6 +283,15 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 	if err != nil {
 		return brepPayload{}, err
 	}
+	if b.many != nil && b.many.solid != nil {
+		cavity, err := breprecord.HasCavity(ctx, out, b.st.va.Proxy.Frame)
+		if err != nil {
+			return brepPayload{}, err
+		}
+		if cavity {
+			return brepPayload{}, errUBMiss
+		}
+	}
 	out.SlabCut = b.cut
 	out.CarrierCharge = b.aliasCharge
 	if !b.cut {
@@ -769,7 +778,21 @@ func (b *ubBuild) interfaceFaces(ctx context.Context, k int) error {
 			exposed[i] = -1
 		}
 	}
-	if !b.cut {
+	if b.many != nil && b.many.solid != nil {
+		at := b.many.first + k
+		below, above := b.solidCells(sc, at-1), b.solidCells(sc, at)
+		for i := range exposed {
+			exposed[i] = 0
+			if below[i] && !above[i] {
+				exposed[i] = 1
+			} else if above[i] && !below[i] {
+				exposed[i] = -1
+			}
+		}
+		if err := b.solidManifold(sc, below, above); err != nil {
+			return err
+		}
+	} else if !b.cut {
 		if err := b.interfaceManifold(sc, sides, exposed); err != nil {
 			return err
 		}

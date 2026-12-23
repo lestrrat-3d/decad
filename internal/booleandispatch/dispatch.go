@@ -77,6 +77,9 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	if err := boolupstream.Attach(ctx, op, body, a, b); err != nil {
 		return nil, false, err
 	}
+	if err := prismboolean.RememberSources(ctx, op, body, []*topo.Body{a, b}); err != nil {
+		return nil, false, err
+	}
 	return body, true, nil
 }
 
@@ -360,8 +363,10 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	} else if ok {
 		return body, true, nil
 	}
-
-	return nil, false, nil
+	// agent-docs/prism-boolean-design.md Part G §3 "A1 from remembered sources":
+	// a joined body whose own section no route above takes is built again from
+	// the prisms it came from.
+	return prismboolean.RebuildStacked(ctx, op, env, a, b)
 }
 
 // found adapts a builder's (body, error) result to a route hit.

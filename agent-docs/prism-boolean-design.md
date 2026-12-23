@@ -2392,6 +2392,71 @@ end. A slab and an interface that arrange the same sections share one scene.
 other result is a `brepPayload` that keeps its `stack`. Faces inherit operand
 roles by §11.
 
+##### A1 from remembered sources
+
+A joined body's section holds trimmed arcs with rounded ends, which A1's gate
+declines as an operand. An analytic result therefore remembers the prisms it
+was built from and the Booleans that combine them (`prismboolean.SourcePrisms`
+in `topo.Body.UnionSources`), and a later Boolean arranges those.
+
+- **What remembers.** `RememberSources` records sources on a prism, stacked
+  prism or BRep result when every operand has them, on one frame and placement:
+  an operand's own remembered prisms, or the operand itself when "A1 of many
+  prisms" admits it as a prism. A `Cut` or an `Intersect` records them only
+  when an operand remembers its own, so one of two plain prisms records none.
+  At most 4,096 prisms are kept. A mesh result has none, and neither does the
+  result of any operation that is not a Boolean.
+- **Placement.** The prisms are in the payload's unplaced frame. A placed copy
+  that carries the same record carries its sources, and two operands moved
+  apart no longer share a placement and miss.
+- **Pair.** `RebuildStacked` runs after every other analytic pair route
+  misses, when an operand remembers its sources. It builds the union of all of
+  them with `stackedunion.Many`, under the same caps, so a pair costs what the
+  whole set costs in one `Union`. A set of straight-walled prisms is left to
+  the pair's own routes: the box grid route needs a faceted operand, and it
+  joins boxes exactly round an enclosed void, where a rebuilt stack misses.
+- **Many.** `unionmany.Routes` builds a set with a joined operand once by the
+  same build, before the pair chain. The chain's own intermediate results
+  remember nothing.
+- **One interval.** A set of one interval is a prism, or a prism group whose
+  regions `RegionContact` proves apart.
+
+A miss leaves the pair to the mesh path, whose result ends the chain of exact
+joins. The sources change no reading, so the body digest skips them. Role
+inheritance reads the operands as they stand (§11).
+
+##### Cut and Intersect from remembered sources
+
+`RebuildStacked` takes a `Cut`, an `Intersect` and a `Union` that holds one the
+same way. `SourcePrisms` keeps the Booleans in postfix order, and
+`stackedunion.Many` gets them as `Solid`: whether a point of slab `k` is
+material, given the sections it lies in (`expression.go`).
+
+- **Scenes.** Every section reaching a slab enters its scene, the tools'
+  included. `ClassifyRegionsApart` reads each cell's sections, `Solid` says
+  which cells are material, and `MergeRegionsExact` merges those, holes
+  included.
+- **Slabs.** Empty slabs below and above the solid are dropped. An empty slab
+  between two others, or no material at all, misses.
+- **Interfaces.** A cell exposes a face where `Solid` differs between the slab
+  below and the slab above.
+- **Vertices.** `solidManifold` reads each scene, for the slab itself and for
+  each interface. Every contact between two sections must be a vertex
+  (`RegionContactsCut`), and shared walls must agree exactly. Round each vertex
+  the material must be one part and the space round it one part, so two solids
+  that touch at a point miss. An edge with four faces fails the record's own
+  count (§4.2).
+- **Cavities.** `breprecord.HasCavity` finds a shell whose lowest horizontal
+  face looks up. The BRep build gives every shell its own lump, so a closed
+  cavity misses.
+- **Displaced sections.** A stacked record bounds its centroid by the body's
+  size once a section is displaced. `Many` states such a union, and such a
+  prism group, as a BRep.
+
+Every miss leaves the pair to the mesh path. `Section`, `Fillet`, `Chamfer` and
+`Shell` read the result's own displaced faces and are not rebuilt from the
+sources.
+
 ##### A1 face patch from perpendicular rectangular prisms
 
 Two authenticated rectangular prisms can share part of one planar face even

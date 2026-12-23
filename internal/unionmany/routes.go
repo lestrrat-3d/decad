@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/axialsection"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/loftcylinder"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismboolean"
 	"github.com/lestrrat-3d/decad/internal/prismpattern"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -46,7 +47,17 @@ func Routes(ctx context.Context, env topo.Env, ref provenance.Producer,
 		if err != nil {
 			return nil, 0, err
 		}
-		return node, 1, ctx.Err()
+		return node, 1, prismboolean.RememberSources(ctx, meshbool.OpUnion, node, operands)
+	}
+	if prismboolean.AnyCurvedJoin(operands) {
+		// The set builds once from the prisms the joined bodies came from. Two
+		// at a time it would build from all of them again at every pair.
+		if node, matched, err := prismboolean.StackedUnionMany(ctx, env, operands); matched || err != nil {
+			if err != nil {
+				return nil, 0, err
+			}
+			return node, 1, prismboolean.RememberSources(ctx, meshbool.OpUnion, node, operands)
+		}
 	}
 	if node, matched, err := axialsection.UnionMany(ctx, env, operands); matched || err != nil {
 		if err != nil {

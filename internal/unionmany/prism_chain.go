@@ -32,6 +32,18 @@ import (
 // three bodies belonging to env.Doc, and hooks must supply ordinary dispatch.
 func PrismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regroupThree bool,
 	hooks booleandispatch.Hooks, surface func(error) bool) (*topo.Body, provenance.Producer, bool, error) {
+	node, span, matched, err := prismChain(ctx, env, operands, regroupThree, hooks, surface)
+	if err != nil || !matched {
+		return nil, 0, matched, err
+	}
+	return node, span, true, prismboolean.RememberSources(ctx, meshbool.OpUnion, node, operands)
+}
+
+// prismChain is PrismChain before the result's sources. Its intermediate
+// results remember none, since a pair of joined bodies builds from every source
+// again and the chain would do that once a pair.
+func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regroupThree bool,
+	hooks booleandispatch.Hooks, surface func(error) bool) (*topo.Body, provenance.Producer, bool, error) {
 	firstPrism := false
 	for i, operand := range operands {
 		if _, ok := operand.Payload.(prismrecord.Payload); ok {
@@ -79,6 +91,7 @@ func PrismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 				return nil, 0, true, ctxErr
 			}
 			if err == nil && ok && !faceted(node) && len(node.OperationWarnings) == 0 {
+				node.UnionSources = nil
 				result = node
 				continue
 			}
@@ -112,6 +125,7 @@ func PrismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 			}
 			return nil, 0, true, err
 		}
+		result.UnionSources = nil
 		warnings.AddPair(result.OperationWarnings, i+1)
 		if meshed || !faceted(result) {
 			continue
@@ -246,6 +260,7 @@ func (h *halves) run(ctx context.Context, env topo.Env, parts []part) (part, boo
 	if !ok || (h.exact && (faceted(node) || len(node.OperationWarnings) > 0)) {
 		return part{}, false, nil
 	}
+	node.UnionSources = nil
 	if len(node.OperationWarnings) > 0 {
 		h.warned = append(h.warned, pairWarnings{records: node.OperationWarnings, first: left.operand, second: right.operand})
 	}

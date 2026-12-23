@@ -41,15 +41,17 @@ type Section = profileRecord
 
 // Many builds the union of prisms on base's frame and placement. sections are
 // their distinct hole-free sections with no displacement, levels every distinct
-// level in order, and reach[k] the indices, ascending, of the sections of the
-// prisms that cover the slab from levels[k] to levels[k+1], within
-// MaxManySegments. The payload is a
+// level in order, two or more, and reach[k] the indices, ascending, of the
+// sections of the prisms that cover the slab from levels[k] to levels[k+1],
+// within MaxManySegments. The payload is a prism, or a prism group, where there
+// is one slab, a
 // stacked prism where every slab is one region and every interface nests
-// cleanly, as for two operands (Join), and a BRep otherwise. ok=false with a
+// cleanly, as for two operands (Join), and a BRep otherwise. solid is nil for
+// a union, and otherwise says where the material is. ok=false with a
 // nil error is a silent miss, and only cancellation returns an error.
 func Many(ctx context.Context, budget *proofbound.WorkBudget, base prismPayload, sections []Section,
-	levels []stackedrecord.UnionLevel, reach [][]int) (topo.Payload, bool, error) {
-	payload, err := buildMany(ctx, budget, base, sections, levels, reach)
+	levels []stackedrecord.UnionLevel, reach [][]int, solid Solid) (topo.Payload, bool, error) {
+	payload, err := buildMany(ctx, budget, base, sections, levels, reach, solid)
 	if err == nil {
 		return payload, true, nil
 	}
@@ -65,14 +67,14 @@ func Many(ctx context.Context, budget *proofbound.WorkBudget, base prismPayload,
 }
 
 func buildMany(ctx context.Context, budget *proofbound.WorkBudget, base prismPayload, sections []Section,
-	levels []stackedrecord.UnionLevel, reach [][]int) (topo.Payload, error) {
+	levels []stackedrecord.UnionLevel, reach [][]int, solid Solid) (topo.Payload, error) {
 	held := make([]float64, len(levels))
 	for i, level := range levels {
 		held[i] = level.Held
 	}
 	pairs := make([][2]int, len(reach))
 	for k, slab := range reach {
-		if len(slab) == 0 {
+		if len(slab) == 0 && solid == nil {
 			// Nothing fills this height: the bodies are apart along the sweep.
 			return nil, errUBMiss
 		}
@@ -84,16 +86,29 @@ func buildMany(ctx context.Context, budget *proofbound.WorkBudget, base prismPay
 			reexpress: &prismReexpression{Identity: true}},
 		levels: levels, reach: pairs, scenes: map[string]*ubScene{},
 		geom: stackedbrep.NewEngine(held),
-		many: &manySections{sections: sections, slabs: reach},
+		many: &manySections{sections: sections, slabs: reach, solid: solid},
 	}
-	single := true
+	// The union's own stack form and its nesting proof take no hole.
+	single := solid == nil
 	for k := range reach {
-		regions, err := b.slabRegions(ctx, k)
+		build := b.slabRegions
+		if solid != nil {
+			build = b.solidSlabRegions
+		}
+		regions, err := build(ctx, k)
 		if err != nil {
 			return nil, err
 		}
 		b.many.merged = append(b.many.merged, regions)
 		single = single && len(regions) == 1
+	}
+	if solid != nil {
+		if err := b.trimEmpty(); err != nil {
+			return nil, err
+		}
+	}
+	if len(b.many.merged) == 1 {
+		return b.manyOneSlab(ctx)
 	}
 	if single {
 		stack, ok, err := b.manyStack(ctx)
@@ -119,6 +134,10 @@ type manySections struct {
 	slabs    [][]int
 	merged   [][]profileRecord
 	edges    int
+	// solid is nil for a union. first is the slab, as solid counts them, that
+	// slabs and merged start at.
+	solid Solid
+	first int
 }
 
 // admitCells adds a new scene's cell edges to the build's total and reports
@@ -170,8 +189,33 @@ func (m *manySections) interfaceRefs(k int) ([2][]ifaceSide, []ubRef) {
 	return sides, refs
 }
 
+// manyOneSlab states a union of prisms of one interval: a prism, or a prism
+// group whose regions the slab's build proved apart. A group with a displaced
+// section is a BRep.
+func (b *ubBuild) manyOneSlab(ctx context.Context) (topo.Payload, error) {
+	proxy, regions := b.st.va.Proxy, b.many.merged[0]
+	lo, hi := b.levels[0], b.levels[1]
+	delta := proofbound.AbsSumUpper(b.walk, b.cutDelta)
+	if len(regions) == 1 {
+		return prismPayload{Profile: regions[0], Frame: proxy.Frame, Xform: proxy.Xform,
+			Z0: lo.Held, Z1: hi.Held, Z0Delta: lo.Delta, Z1Delta: hi.Delta,
+			Z0Denoted: lo.Denotation(), Z1Denoted: hi.Denotation(), SectionDelta: delta}, nil
+	}
+	if delta > 0 {
+		return b.run(ctx) // for its centroid, as in manyStack
+	}
+	sp := stackedPrismPayload{Frame: proxy.Frame, Xform: proxy.Xform,
+		Slabs: []stackedrecord.Slab{{Regions: regions, Z0: lo.Held, Z1: hi.Held, Z0Delta: lo.Delta, Z1Delta: hi.Delta,
+			Z0Denoted: lo.Denotation(), Z1Denoted: hi.Denotation()}}}
+	if err := stackedrecord.Falsify(ctx, stackedrecord.Record{Slabs: sp.Slabs}); err != nil {
+		return nil, err
+	}
+	return sp, nil
+}
+
 // manyStack states the union as a stacked prism where interfaceOf proves every
-// interface a clean nesting. ok=false leaves the union to the BRep build.
+// interface a clean nesting and no section is displaced. ok=false leaves the
+// union to the BRep build.
 func (b *ubBuild) manyStack(ctx context.Context) (topo.Payload, bool, error) {
 	proxy := b.st.va.Proxy
 	sp := stackedPrismPayload{Frame: proxy.Frame, Xform: proxy.Xform}
@@ -189,6 +233,11 @@ func (b *ubBuild) manyStack(ctx context.Context) (topo.Payload, bool, error) {
 		sp.Interfaces = append(sp.Interfaces, boundary)
 	}
 	sp.SectionDelta = proofbound.AbsSumUpper(max(b.walk, b.st.walkInterface, b.crossing), b.cutDelta)
+	if sp.SectionDelta > 0 {
+		// A displaced stack bounds its centroid by the whole body's size, which
+		// Verify cannot call sound. The BRep build bounds it by its integrals.
+		return nil, false, nil
+	}
 	if err := stackedrecord.Falsify(ctx, stackedrecord.Record{Slabs: sp.Slabs, Interfaces: sp.Interfaces}); err != nil {
 		return nil, false, err
 	}
