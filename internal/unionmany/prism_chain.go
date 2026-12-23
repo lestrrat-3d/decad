@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
+	"github.com/lestrrat-3d/decad/internal/prismboolean"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -20,8 +21,9 @@ import (
 
 // PrismChain joins prism and exact straight-source Loft inputs through the
 // ordinary two-body Union dispatcher, in halves where every pair allows it and
-// left to right otherwise. At least one of the first two inputs must be a
-// prism. Every intermediate is transient; the caller commits the final result
+// left to right otherwise. Before the first pair that needs a mesh, it tries to
+// build the whole set as one stack (prismboolean.StackedUnionMany). At least one
+// of the first two inputs must be a prism. Every intermediate is transient; the caller commits the final result
 // and reserves the returned producer span.
 // regroupThree permits the three-source retry in prism-boolean design §4.7.
 // A miss returns matched=false; a pair refusal or cancellation returns an error.
@@ -62,7 +64,7 @@ func PrismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 	} else if ok {
 		return node, span, true, nil
 	}
-	meshed := false
+	exact, meshed := true, false
 	result := operands[0]
 	var warnings opdiagnostic.UnionSummaries
 	for i, operand := range operands[1:] {
@@ -71,6 +73,27 @@ func PrismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 		}
 		pairEnv := env
 		pairEnv.Ref += provenance.Producer(i)
+		if exact {
+			node, ok, err := booleandispatch.Analytic(ctx, meshbool.OpUnion, pairEnv, result, operand, hooks)
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return nil, 0, true, ctxErr
+			}
+			if err == nil && ok && !faceted(node) && len(node.OperationWarnings) == 0 {
+				result = node
+				continue
+			}
+			// This pair needs a mesh, warns or refuses. The whole set in one
+			// stack needs none, so it goes first; Body below states this pair's
+			// answer when the stack does not cover the set.
+			exact = false
+			stackEnv := env
+			stackEnv.Ref += span - 1
+			if node, ok, err := prismboolean.StackedUnionMany(ctx, stackEnv, operands); err != nil {
+				return nil, 0, true, err
+			} else if ok {
+				return node, span, true, nil
+			}
+		}
 		var err error
 		result, err = booleandispatch.Body(ctx, meshbool.OpUnion, pairEnv, result, operand, hooks)
 		if err != nil {

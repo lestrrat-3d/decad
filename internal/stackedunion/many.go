@@ -23,6 +23,17 @@ import (
 // one scene, and each interface arranges every section reaching either side.
 // The faces, corners and displacements are the two-operand BRep build's.
 
+// maxManySegments bounds the recorded segments of a many-prism build summed
+// over its slabs, and maxManyEdges the cell boundary edges summed over its
+// scenes. prismcells.CircleSceneLimit bounds one scene, and n bodies of n
+// heights arrange n scenes that the build keeps until it ends, so these two
+// bound the build's time and memory. A set over either is a miss
+// (agent-docs/prism-boolean-design.md §10).
+const (
+	maxManySegments = 1 << 12
+	maxManyEdges    = 1 << 17
+)
+
 // Section is one distinct section of a many-prism union. The caller lists
 // equal sections once.
 type Section = profileRecord
@@ -58,9 +69,16 @@ func buildMany(ctx context.Context, budget *proofbound.WorkBudget, base prismPay
 		held[i] = level.Held
 	}
 	pairs := make([][2]int, len(reach))
+	segments := 0
 	for k, slab := range reach {
 		if len(slab) == 0 {
 			// Nothing fills this height: the bodies are apart along the sweep.
+			return nil, errUBMiss
+		}
+		for _, s := range slab {
+			segments += len(sections[s].Outer.Segments)
+		}
+		if segments > maxManySegments {
 			return nil, errUBMiss
 		}
 		pairs[k] = [2]int{k, -1}
@@ -105,6 +123,19 @@ type manySections struct {
 	sections []Section
 	slabs    [][]int
 	merged   [][]profileRecord
+	edges    int
+}
+
+// admitCells adds a new scene's cell edges to the build's total and reports
+// whether the total stays within maxManyEdges.
+func (m *manySections) admitCells(cells []*sketch.Profile) bool {
+	for _, cell := range cells {
+		m.edges += len(cell.Outer)
+		for _, hole := range cell.Holes {
+			m.edges += len(hole)
+		}
+	}
+	return m.edges <= maxManyEdges
 }
 
 func (m *manySections) refs(slab int) []ubRef {

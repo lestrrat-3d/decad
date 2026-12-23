@@ -420,6 +420,9 @@ func (b *ubBuild) scene(ctx context.Context, refsA, refsB []ubRef) (*ubScene, er
 	if len(profiles) == 0 {
 		return nil, errUBMiss
 	}
+	if b.many != nil && !b.many.admitCells(profiles) {
+		return nil, errUBMiss
+	}
 	b.walk = math.Max(b.walk, math.Max(delta.A, delta.B))
 	sc := &ubScene{refsA: refsA, refsB: refsB, sketch: s, profiles: profiles, tags: tags, delta: delta}
 	b.scenes[key] = sc

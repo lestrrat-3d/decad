@@ -867,8 +867,9 @@ route (`unionmany.Routes`), as A6's `AmplifiedFallback` is for a pair, and
 only cancellation returns an error. `StraightLoftUnionMany` reaches it too
 when a converted set leaves the line class. A
 circular prism joined to radial copies of one fitted section has a separate
-certified path in Part P. Three or more prisms of unequal intervals build as
-one stack (Part G §3 "A1 of many prisms"). Other multi-prism
+certified path in Part P. Three or more prisms of unequal intervals that do not
+join pair by pair without a mesh build as one stack (Part G §3 "A1 of many
+prisms"). Other multi-prism
 classes enter `Union`'s certified two-body evaluator in source order after
 the specialized multi-body gates miss. A pair refusal leaves every original
 operand live.
@@ -1417,6 +1418,12 @@ the segments of two whole circles overlap only near where the circles run close
 together, so pairs of circle segments are not charged: 64 nearly concentric
 circles join in under a second. 64 whole circles fit. Every other scene keeps
 the standard cap.
+
+The scene cap bounds one scene, and `n` prisms of `n` heights arrange `n`
+scenes that the build keeps until it ends. Two totals bound the whole build:
+the recorded segments summed over the slabs, at most 4,096 and read before the
+first scene, and the cell boundary edges summed over the scenes, at most
+131,072. A set over either is a silent miss, and the pair chain takes it.
 
 A multi-tool `CutExtrude` or `CutRevolve` cuts its tools one at a time when
 they exceed the cap together, are apart from one another, and at most one of
@@ -2347,11 +2354,12 @@ walls read convex, as the stacked body's rims along a square boss do.
 
 ##### A1 of many prisms
 
-`Union` of three or more prisms of unequal intervals builds the whole stack at
-once (`prismboolean.StackedUnionMany` admits, `stackedunion.Many` builds),
-straight after the one-scene route of §4.6. Joining two at a time would put
-each joined outline's trimmed arcs into the next pair's scene, which A1's gate
-declines.
+`Union` of three or more prisms of unequal intervals can build the whole stack
+at once (`prismboolean.StackedUnionMany` admits, `stackedunion.Many` builds).
+`unionmany.PrismChain` (§4.7, §4.8) tries it when the set does not join pair by
+pair without a mesh or a warning, before the first pair that needs one. Joining
+two at a time puts each joined outline's trimmed arcs into the next pair's
+scene, which A1's gate declines.
 
 **Admission.** Every operand is a `prismPayload` on one frame and placement,
 with no section displacement, no holes and only whole line, circle and arc
