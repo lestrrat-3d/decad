@@ -57,17 +57,24 @@ type Payload struct {
 	Tris        [][3]int
 	Delta       float64
 	MaxRound    float64
+
+	// Held is the crossing audit of the held shell, which the build leaves unrun.
+	Held *topo.HeldCheck
 }
 
 // Transform is the accumulated rigid placement.
 func (cp Payload) Transform() r3.Transform { return cp.Xform }
 
 // ProvesSimple implements topo.SimpleProver. CP5 proves the true coil simple
-// from CS5 and CS6, and the build's crossing audit proves its held shell
-// embedded (agent-docs/helix-design.md Table CD row CD1). A coil is always a solid,
-// so the sheet audit never reaches this method; it states the answer for any
-// caller that asks.
+// from CS5 and CS6 (agent-docs/helix-design.md Table CD row CD1). It states
+// nothing about the held shell, which HeldMeshCheck audits. A coil is always a
+// solid, so the sheet audit never reaches this method; it states the answer for
+// any caller that asks.
 func (cp Payload) ProvesSimple(context.Context) bool { return true }
+
+// HeldMeshCheck implements topo.HeldChecker: the crossing audit that proves the
+// held shell embedded (Table CS row CS9). The build decides nothing from it.
+func (cp Payload) HeldMeshCheck() *topo.HeldCheck { return cp.Held }
 
 // Record supplies the resolved axis and recorded sweep to the shell builder.
 func (cp Payload) Record() (Record, error) {

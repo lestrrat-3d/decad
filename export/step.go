@@ -184,9 +184,6 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 	if err != nil {
 		return stepPlan{}, err
 	}
-	if !mesh.BoundaryVerified() {
-		return stepPlan{}, fmt.Errorf("export: STEP: %w: mesh boundary is not verified", decad.ErrUnsupported)
-	}
 	vertices, triangles := mesh.Vertices(), mesh.Triangles()
 	components, count, err := checkMesh(ctx, vertices, triangles)
 	if err != nil {

@@ -49,7 +49,13 @@ boolean admits.** The request is an ORDERED level because choosing how much work
 to do is a total order; what a mesh then publishes is two independent readings,
 because the proofs are not a chain. `BoundaryVerified()` reports that every
 boundary audit this payload supports ran and passed, the facet-contact audit
-included. `VolumeVerified()` reports that the occupied-volume proof holds, which
+included, and with it every held check the body carries unrun
+(`agent-docs/verification-design.md`, "Unrun held checks"). Meshing
+runs none of them. While one is unanswered, `Body.Tessellate` withholds both
+readings and returns the same triangles and `Bound`. A refusal `Verify` has
+found is returned at `VerifyBoundary` and above.
+Inside a modeling operation the operand mesh is read as if the checks pass,
+and the result inherits them. `VolumeVerified()` reports that the occupied-volume proof holds, which
 is what admits the mesh to `Union`, `Cut` and `Intersect` (§11). A payload whose
 own occupied-volume proof has not landed returns `VolumeVerified() == false` at
 every level, exactly as its `symDiffOK` is false (§2), and a stitched

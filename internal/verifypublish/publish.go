@@ -95,6 +95,11 @@ type ValidityEvidence struct {
 	Clean         bool
 	Built         bool
 	Solid         bool
+	// HeldRefusal is the refusal of a held-mesh check that leaves the true solid
+	// unjudged. It makes the validity undecided.
+	HeldRefusal string
+	// HeldDisproved makes that refusal a proof that the held boundary is invalid.
+	HeldDisproved bool
 }
 
 // PublishValidity maps the appropriate body's audit onto one verdict.
@@ -106,9 +111,23 @@ func PublishValidity[BodyT comparable, CellT any](body BodyT, ev ValidityEvidenc
 			Message: "the held boundary's validity is not decisive beyond its own proven bound",
 		}},
 	}
+	if ev.HeldDisproved {
+		kind := "solid"
+		if ev.Sheet {
+			kind = "sheet"
+		}
+		return report.ValidityResultOf[BodyT, CellT]{Outcome: report.ValidityInvalid,
+			Diagnostics: []report.DiagnosticOf[BodyT, CellT]{{
+				Code: report.DiagInvalidBody, Status: report.Unsound, Body: body, Reading: report.ReadingNone,
+				Message: "the held boundary is proven not a valid " + kind + ": " + ev.HeldRefusal,
+			}}}
+	}
+	if ev.HeldRefusal != "" {
+		undecided.Diagnostics[0].Message = "a held mesh this body is built from is not proven free of contact with itself: " + ev.HeldRefusal
+	}
 	if ev.Sheet {
 		switch {
-		case ev.SheetProven:
+		case ev.SheetProven && ev.HeldRefusal == "":
 			return report.ValidityResultOf[BodyT, CellT]{Outcome: report.ValidityValid}
 		case ev.SheetViolated:
 			return report.ValidityResultOf[BodyT, CellT]{Outcome: report.ValidityInvalid,
@@ -127,7 +146,7 @@ func PublishValidity[BodyT comparable, CellT any](body BodyT, ev ValidityEvidenc
 				Code: report.DiagInvalidBody, Status: report.Unsound, Body: body, Reading: report.ReadingNone,
 				Message: "the held boundary is proven not a valid solid",
 			}}}
-	case ev.Built && ev.Solid:
+	case ev.Built && ev.Solid && ev.HeldRefusal == "":
 		return report.ValidityResultOf[BodyT, CellT]{Outcome: report.ValidityValid}
 	default:
 		return undecided

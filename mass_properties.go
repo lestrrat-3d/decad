@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/massdispatch"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -60,10 +61,16 @@ func massPropertiesFromReadings(readings massmoment.MassReadings, err error) (Ma
 // moments when they agree with the audited mesh readings and improve the full
 // mass-property tuple. Otherwise the verified-mesh reading is returned.
 // It returns ErrUnsupported for other solids rather than estimating their inertia.
+// The answer describes the body as its operations built it. It runs no check left
+// to [Document.Verify]. Once Verify has found one failing, it returns that
+// check's own error unchanged.
 // The receiver and context must not be nil.
 func (b *Body) MassProperties(ctx context.Context, density units.Value) (MassProperties, error) {
 	if b == nil {
 		return MassProperties{}, fmt.Errorf("%w: nil body", ErrDegenerate)
+	}
+	if err := topo.SettleHeldChecks(ctx, bodyNode(b)); err != nil {
+		return MassProperties{}, err
 	}
 	return massPropertiesFromReadings(massdispatch.Properties(ctx, verifyAllMesher{}, bodyNode(b), density))
 }

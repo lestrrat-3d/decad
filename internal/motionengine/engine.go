@@ -304,6 +304,16 @@ func (r *Run) Setup(moving []*topo.Body) {
 	r.FormPairs(swept)
 }
 
+// validity is b's published validity. A context error leaves it undecided, and
+// the run's next context poll returns that error.
+func (r *Run) validity(b *topo.Body) verifyrun.ValidityResult {
+	evidence, err := verifyrun.BodyValidityEvidence(r.Ctx, b)
+	if err != nil {
+		evidence = verifyrun.ValidityEvidence{Kind: b.Kind, Clean: true, HeldRefusal: err.Error()}
+	}
+	return verifyrun.PublishValidityResult(b, evidence)
+}
+
 // readBodies reads every moving group's bodies and every static Body: the
 // transient identity counters, each body's validity, and each mover's record
 // radius, area and singular-value bound.
@@ -317,14 +327,14 @@ func (r *Run) ReadBodies(groups [][]*topo.Body) {
 	for g, bodies := range groups {
 		for _, b := range bodies {
 			isMover[b] = struct{}{}
-			r.Movers = append(r.Movers, Mover{Body: b, Group: g, Validity: verifyrun.PublishValidityResult(b, verifyrun.BodyValidityEvidence(r.Ctx, b))})
+			r.Movers = append(r.Movers, Mover{Body: b, Group: g, Validity: r.validity(b)})
 		}
 	}
 	for _, b := range live {
 		if _, ok := isMover[b]; ok {
 			continue
 		}
-		r.Statics = append(r.Statics, Static{Body: b, Validity: verifyrun.PublishValidityResult(b, verifyrun.BodyValidityEvidence(r.Ctx, b))})
+		r.Statics = append(r.Statics, Static{Body: b, Validity: r.validity(b)})
 	}
 	for i := range r.Movers {
 		mv := &r.Movers[i]

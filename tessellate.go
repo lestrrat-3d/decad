@@ -224,7 +224,25 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 	if err != nil {
 		return nil, err
 	}
-	return tessellateContext(ctx, b, tol, verify)
+	return readerMesh(ctx, b, tol, verify)
+}
+
+// readerMesh is tessellateContext for a reader outside a modeling operation
+// that rests on the mesh's proofs: they stay withheld while a check that they
+// assume is unrun (topo.HeldChecksPending).
+func readerMesh(ctx context.Context, b *Body, tol units.Value, verify Verification) (*Mesh, error) {
+	// Read before the build, so a verification that ends meanwhile only leaves
+	// the proofs withheld.
+	pending := ctx != nil && verify >= VerifyBoundary && b != nil && topo.HeldChecksPending(ctx, bodyNode(b))
+	mesh, err := tessellateContext(ctx, b, tol, verify)
+	if err != nil || !pending {
+		return mesh, err
+	}
+	// The mesh may be the body's cached one, which internal readers share.
+	draft := bornMesh(&Mesh{n: mesh.n})
+	draft.withholdProofs()
+	draft.n.BoundaryOK = false
+	return draft, nil
 }
 
 // tessellateContext is the read-only evaluator's cancellable tessellation
@@ -271,6 +289,13 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 	}
 	if verify == VerifyBoundary && b.blindProof != nil {
 		return nil, ErrUnsupported
+	}
+	if verify >= VerifyBoundary {
+		// Before the cache read: an operation that assumed the checks may have
+		// filled the entry.
+		if err := topo.SettleHeldChecks(ctx, body); err != nil {
+			return nil, err
+		}
 	}
 	key := math.Float64bits(chord)
 	if cached := b.n.Tess.Load(); cached != nil && cached.ChordBits == key && cached.Verify == int(verify) {
@@ -368,7 +393,7 @@ func finishTessellation(ctx context.Context, b *Body, body *topo.Body, node *top
 	if verify < VerifyAll {
 		mesh.withholdProofs()
 	}
-	mesh.n.BoundaryOK = verify >= VerifyBoundary || !tessaudit.AuditsFacetContact(body.ReadPayload())
+	mesh.n.BoundaryOK = verify >= VerifyBoundary || !tessaudit.BodyAuditsFacetContact(body)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

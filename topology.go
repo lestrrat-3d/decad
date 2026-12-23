@@ -685,12 +685,14 @@ func (b *Body) Vertices() []*Vertex {
 
 // Kind reports what the body IS: BodySolid or BodySheet
 // (agent-docs/surface-design.md §2.1). Kind says what the body is; IsSolid says
-// whether it is sound. A BodySheet with IsSolid() == true is never produced —
+// whether its operation built a closed solid. A BodySheet with IsSolid() == true is never produced —
 // a sheet encloses no material region, so no evaluator may prove one a solid.
 func (b *Body) Kind() BodyKind { return BodyKind(b.n.Kind) }
 
-// IsSolid reports whether the body is a valid solid — a decided answer
-// (core §6).
+// IsSolid reports whether the body's operation built a closed solid (core §6).
+// It does not claim the boundary is free of contact with itself.
+// [Document.Verify] judges that and reports a body that fails as invalid or
+// undecided, while IsSolid stays true.
 func (b *Body) IsSolid() bool { return b.n.Solid }
 
 // Bounds returns the body's axis-aligned bounding box, as tight as the
@@ -703,8 +705,10 @@ func (b *Body) Bounds() (Box, error) {
 	return n.Bounds, nil
 }
 
-// Volume returns the enclosed volume. A body that is not a solid encloses
-// none: ErrNotSolid, never zero (core §4/§6).
+// Volume returns the volume its operation built the body to enclose. A body that
+// is not a solid encloses none: ErrNotSolid, never zero (core §4/§6). The value
+// and its bound describe an enclosed region only when [Document.Verify] reports
+// the body valid.
 func (b *Body) Volume() (Measurement, error) {
 	n := bodyNode(b)
 	if !n.Solid {
@@ -716,8 +720,8 @@ func (b *Body) Volume() (Measurement, error) {
 // Area returns the total surface area of the body's boundary.
 func (b *Body) Area() (Measurement, error) { return bodyNode(b).Area, nil }
 
-// Centroid returns the centroid of the enclosed region. A body that is not a
-// solid has none: ErrNotSolid.
+// Centroid returns the centroid of the region [Body.Volume] measures, on the
+// same condition. A body that is not a solid has none: ErrNotSolid.
 func (b *Body) Centroid() (VecMeasurement, error) {
 	n := bodyNode(b)
 	if !n.Solid {

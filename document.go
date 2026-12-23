@@ -198,6 +198,25 @@ func (d *Document) commitOperationSpanPrefixIn(ctx context.Context, c *Container
 	return d.commitOperationSpanPrefixTransformIn(ctx, c, kind, inputs, produced, prefix, span, nil, consumed...)
 }
 
+// inheritHeldChecks gives each produced body the unrun held checks its
+// geometry rests on: the ones this operation assumed while it built, and those
+// of the bodies it was built from. An input that only placed or guided the
+// result passes nothing on.
+func inheritHeldChecks(ctx context.Context, inputs []OperationInput, produced ...*Body) {
+	var sources []*topo.Body
+	for _, in := range inputs {
+		switch in.Role {
+		case operationRoleSource, operationRoleTarget, operationRoleTool, operationRoleOperand:
+			if in.Body != nil {
+				sources = append(sources, bodyIdentityNode(in.Body))
+			}
+		}
+	}
+	for _, body := range produced {
+		topo.InheritHeldChecks(ctx, bodyIdentityNode(body), sources)
+	}
+}
+
 type transformPublication struct {
 	source           *Body
 	motion, composed r3.Transform
@@ -206,6 +225,7 @@ type transformPublication struct {
 func (d *Document) commitOperationSpanPrefixTransformIn(ctx context.Context, c *Container, kind OperationKind,
 	inputs []OperationInput, produced *Body, prefix, span producerID, transform *transformPublication,
 	consumed ...*Body) error {
+	inheritHeldChecks(ctx, inputs, produced)
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
 		if transform != nil {
 			return fmt.Errorf("%w: a staged transform has no publication record", ErrUnsupported)
@@ -295,6 +315,7 @@ func (d *Document) commitOperationManyIn(ctx context.Context, c *Container, kind
 
 func (d *Document) commitOperationManyFacesIn(ctx context.Context, c *Container, kind OperationKind,
 	inputs []OperationInput, produced []*Body, faceSuccessors map[*Face]FaceHistory, consumed ...*Body) error {
+	inheritHeldChecks(ctx, inputs, produced...)
 	if !operationHistoryInputs(ctx, inputs) {
 		if err := ctx.Err(); err != nil {
 			return err

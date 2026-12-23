@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
 // IntersectionVolume runs the evaluation Intersect runs on a and b, in that operand order, and returns the volume
@@ -37,6 +38,7 @@ func (d *Document) intersectionVolume(ctx context.Context, a, b *Body) (Measurem
 	if release != nil {
 		defer release()
 	}
+	ctx = topo.WithAssumedChecks(ctx) // Intersect builds under it, and this answer is Intersect's
 	if err := d.requireLiveIn(ctx, a); err != nil {
 		return Measurement{}, err
 	}
