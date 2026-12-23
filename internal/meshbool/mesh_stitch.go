@@ -681,8 +681,16 @@ func (m *StitchedMesh) recordHeldCheck(gaps []*big.Rat, remap []int, dropped [][
 		return
 	}
 	h := HeldRounding{Verts: m.Verts, Tris: m.Tris, Moved: moved, Movable: make([]bool, len(m.Verts))}
+	if len(dropped) == 0 {
+		m.Held = topo.NewHeldCheck(func(ctx context.Context) error {
+			_, err := EnforceHeldEmbedding(ctx, h)
+			return err
+		})
+		return
+	}
+	// The stitch sets m.VertexBound after this call, and the check runs later.
 	m.Held = topo.NewHeldCheck(func(ctx context.Context) error {
-		return CheckHeldRounding(ctx, h, dropped)
+		return CheckHeldRounding(ctx, h, m.VertexBound, dropped)
 	})
 }
 

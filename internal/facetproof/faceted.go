@@ -22,15 +22,22 @@ import (
 // vertex to prevent that: verification runs the check and reports the fold
 // (agent-docs/command-api-design.md §3.1). axes are the scan's projection axes,
 // or zero for world boxes. dropped holds the facets a weld of the rounded
-// vertices removed, and the check also requires tris to cover them. The check reads the slices later, so the caller MUST
-// NOT write them after the call.
-func heldScan(verts []r3.Vec, tris [][3]int, moved []bool, axes [3]r3.Vec, dropped [][3]int) *topo.HeldCheck {
+// vertices removed, and the check also requires tris to cover them within bound,
+// the held bound of each vertex. bound may be nil when dropped is empty. The check
+// reads the slices later, so the caller MUST NOT write them after the call.
+func heldScan(verts []r3.Vec, tris [][3]int, moved []bool, axes [3]r3.Vec, bound []float64, dropped [][3]int) *topo.HeldCheck {
 	if !slices.Contains(moved, true) {
 		return nil
 	}
 	h := meshbool.HeldRounding{Verts: verts, Tris: tris, Moved: moved, Movable: make([]bool, len(verts)), ScanAxes: axes}
+	if len(dropped) == 0 {
+		return topo.NewHeldCheck(func(ctx context.Context) error {
+			_, err := meshbool.EnforceHeldEmbedding(ctx, h)
+			return err
+		})
+	}
 	return topo.NewHeldCheck(func(ctx context.Context) error {
-		return meshbool.CheckHeldRounding(ctx, h, dropped)
+		return meshbool.CheckHeldRounding(ctx, h, bound, dropped)
 	})
 }
 

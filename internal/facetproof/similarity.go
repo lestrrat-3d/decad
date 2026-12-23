@@ -46,7 +46,7 @@ func ScaleMesh(ctx context.Context, budget *proofbound.WorkBudget,
 		moved[i] = meshbool.CoordDistance(exact[i], next.Verts[i]).Sign() != 0
 	}
 	next.moved, next.exact = moved, exact
-	next.Held = heldScan(next.Verts, tris, moved, next.axes, nil)
+	next.Held = heldScan(next.Verts, tris, moved, next.axes, nil, nil)
 	for i, beta := range vertexBound {
 		if err := budget.Step(); err != nil {
 			return SimilarMesh{}, err

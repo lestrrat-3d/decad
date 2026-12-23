@@ -289,7 +289,8 @@ to build, the operation still returns an error.
 
 A Boolean or a placement rounds its corners to `float64`. A spike or fin whose foot is thinner than that rounding can
 resolve is dropped from the result. The operation succeeds, and `Document.Verify` reports the body's validity as
-undecided, because the body's bounds do not reach the lost tip.
+undecided, because the body's bounds do not reach the lost tip. Every body built from that result reports the same,
+including an `Intersect` that keeps only a region away from the spike.
 
 A twisted `Sweep` along one straight line picks its number of ruled cells from the section and the angle, so that the
 faces of each cell cannot cross. A thin section or a large angle takes more cells. A section that would need more than

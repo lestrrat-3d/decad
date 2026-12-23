@@ -1755,10 +1755,12 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   a vertex. `Verify` runs it and reports a fold (`meshbool.HeldFoldError`) as
   validity undecided. The check also requires the kept facets to cover each
   dropped one (`internal/meshbool/dropped_facets.go`). A dropped facet is held as
-  a segment or a point, and every exact point of it lies within the rounding
-  bound of that. It is covered when the segment is an edge of a kept facet, or a
-  chain of edges where the split below divided it, or when the point is a corner
-  of one. `Verify` reports an uncovered facet (`meshbool.DroppedFacetError`) as
+  a segment or a point, and every exact point of it lies within its corners'
+  bounds of that. It is covered when kept facets hold the whole segment or point,
+  on their edges or across their interiors, and each states a bound no smaller
+  than those corners'. Every body built from the result inherits the check, so an
+  `Intersect` that keeps only a region away from the spike reports it too.
+  `Verify` reports an uncovered facet (`meshbool.DroppedFacetError`) as
   validity undecided. The Boolean itself succeeds, and its mesh states no
   boundary proof until the check has run (`agent-docs/command-api-design.md` §3.1).
   Before rounding, the stitch flips the longest edge of

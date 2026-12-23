@@ -1,8 +1,8 @@
 package meshbool
 
 import (
-	"cmp"
 	"context"
+	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -28,12 +28,13 @@ func (*DroppedFacetError) Unwrap() error { return decaderr.ErrUnsupported }
 // CheckHeldRounding is the check a rounding leaves to verification: that it
 // folded no facet of h through another (EnforceHeldEmbedding), and that the
 // facets it dropped are covered by the ones it kept. dropped holds each dropped
-// facet's held corners, at least two of them equal.
-func CheckHeldRounding(ctx context.Context, h HeldRounding, dropped [][3]int) error {
+// facet's held corners, at least two of them equal. bound is the held bound of
+// each vertex, read only when dropped is not empty.
+func CheckHeldRounding(ctx context.Context, h HeldRounding, bound []float64, dropped [][3]int) error {
 	if _, err := EnforceHeldEmbedding(ctx, h); err != nil {
 		return err
 	}
-	covered, err := droppedFacetsCovered(ctx, h, dropped)
+	covered, err := droppedFacetsCovered(ctx, h, bound, dropped)
 	if err != nil {
 		return err
 	}
@@ -46,11 +47,11 @@ func CheckHeldRounding(ctx context.Context, h HeldRounding, dropped [][3]int) er
 // droppedFacetsCovered reports whether the facets of h cover every dropped one.
 //
 // A dropped facet is held as the segment between its two distinct corners, or as
-// one point. Each of its exact points lies within the rounding bound of a point
-// there, so the bound covers the facet when kept facets hold that segment along
-// their edges, or that point as a corner. Otherwise the rounding flattened a
-// spike or fin, whose tip may be any distance from the surface that is left.
-func droppedFacetsCovered(ctx context.Context, h HeldRounding, dropped [][3]int) (bool, error) {
+// one point. Each of its exact points lies within the corners' bounds of a point
+// there, so the held bounds cover the facet when kept facets that state at least
+// that bound hold the whole segment. Otherwise the rounding flattened a spike or
+// fin, whose tip may be any distance from the surface that is left.
+func droppedFacetsCovered(ctx context.Context, h HeldRounding, bound []float64, dropped [][3]int) (bool, error) {
 	if len(dropped) == 0 {
 		return true, nil
 	}
@@ -59,6 +60,8 @@ func droppedFacetsCovered(ctx context.Context, h HeldRounding, dropped [][3]int)
 	for _, tri := range dropped {
 		bare[[2]int{min(tri[0], tri[1], tri[2]), max(tri[0], tri[1], tri[2])}] = struct{}{}
 	}
+	// Most segments are an edge or a corner of a kept facet, which needs no
+	// arithmetic: that facet's bound is at least its corners'.
 	for t, tri := range h.Tris {
 		if t%256 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -74,71 +77,97 @@ func droppedFacetsCovered(ctx context.Context, h HeldRounding, dropped [][3]int)
 			delete(bare, [2]int{min(a, b), max(a, b)})
 		}
 	}
-	if len(bare) == 0 {
-		return true, nil
+	for seg := range bare {
+		covered, err := facetsCoverSegment(ctx, h, bound, seg)
+		if err != nil || !covered {
+			return false, err
+		}
 	}
-	return splitEdgesCover(ctx, h, bare)
+	return true, nil
 }
 
-// splitEdgesCover reports whether each segment of bare, none of which is an edge
-// of h, is a chain of edges of h. splitCollapsed leaves such a chain where it
-// split the segment at a corner on it, and it marks every such corner moved.
-func splitEdgesCover(ctx context.Context, h HeldRounding, bare map[[2]int]struct{}) (bool, error) {
-	edges := make(map[[2]int]struct{}, 3*len(h.Tris)/2)
+// segmentSpan is the part of a segment from parameter lo to hi, 0 at its first
+// end and 1 at its second.
+type segmentSpan struct{ lo, hi *big.Rat }
+
+// facetsCoverSegment reports whether the facets of h that state at least the
+// bound of seg's ends hold every point of seg together. The ends may be one
+// vertex. Every comparison is exact.
+func facetsCoverSegment(ctx context.Context, h HeldRounding, bound []float64, seg [2]int) (bool, error) {
+	a, b := h.Verts[seg[0]], h.Verts[seg[1]]
+	need := max(bound[seg[0]], bound[seg[1]])
+	apart := func(a, b, p, q, r float64) bool { return max(p, q, r) < min(a, b) || max(a, b) < min(p, q, r) }
+	var spans []segmentSpan
 	for t, tri := range h.Tris {
 		if t%256 == 0 {
 			if err := ctx.Err(); err != nil {
 				return false, err
 			}
 		}
-		for k, a := range tri {
-			b := tri[(k+1)%3]
-			edges[[2]int{min(a, b), max(a, b)}] = struct{}{}
+		p, q, r := h.Verts[tri[0]], h.Verts[tri[1]], h.Verts[tri[2]]
+		if apart(a.X, b.X, p.X, q.X, r.X) || apart(a.Y, b.Y, p.Y, q.Y, r.Y) || apart(a.Z, b.Z, p.Z, q.Z, r.Z) ||
+			max(bound[tri[0]], bound[tri[1]], bound[tri[2]]) < need ||
+			proof.OrientSign(p, q, r, a) != 0 || proof.OrientSign(p, q, r, b) != 0 {
+			continue
+		}
+		if span, ok := spanInFacet(a, b, [3]r3.Vec{p, q, r}); ok {
+			spans = append(spans, span)
 		}
 	}
-	for seg := range bare {
-		if seg[0] == seg[1] {
+	slices.SortFunc(spans, func(x, y segmentSpan) int { return x.lo.Cmp(y.lo) })
+	if len(spans) == 0 {
+		return false, nil
+	}
+	reach := new(big.Rat)
+	for _, s := range spans {
+		if s.lo.Cmp(reach) > 0 {
 			return false, nil
 		}
-		chain := []int{seg[0], seg[1]}
-		for v, moved := range h.Moved {
-			if v%256 == 0 {
-				if err := ctx.Err(); err != nil {
-					return false, err
-				}
-			}
-			if moved && strictlyBetween(h.Verts[v], h.Verts[seg[0]], h.Verts[seg[1]]) {
-				chain = append(chain, v)
-			}
-		}
-		// Along one line the points order as their coordinates do, on every axis.
-		from, to := h.Verts[seg[0]], h.Verts[seg[1]]
-		slices.SortFunc(chain, func(a, b int) int {
-			p, q := h.Verts[a], h.Verts[b]
-			switch {
-			case from.X != to.X:
-				return cmp.Compare(p.X, q.X)
-			case from.Y != to.Y:
-				return cmp.Compare(p.Y, q.Y)
-			}
-			return cmp.Compare(p.Z, q.Z)
-		})
-		for i := range len(chain) - 1 {
-			a, b := chain[i], chain[i+1]
-			if _, ok := edges[[2]int{min(a, b), max(a, b)}]; !ok {
-				return false, nil
-			}
+		if s.hi.Cmp(reach) > 0 {
+			reach = s.hi
 		}
 	}
-	return true, nil
+	return reach.Cmp(big.NewRat(1, 1)) >= 0, nil
 }
 
-// strictlyBetween reports whether p lies on the segment from a to b, at neither
-// end. It decides collinearity exactly.
-func strictlyBetween(p, a, b r3.Vec) bool {
-	in := func(p, a, b float64) bool { return min(a, b) <= p && p <= max(a, b) }
-	if p == a || p == b || !in(p.X, a.X, b.X) || !in(p.Y, a.Y, b.Y) || !in(p.Z, a.Z, b.Z) {
-		return false
+// spanInFacet returns the part of the segment from a to b in the closed facet
+// tri, whose plane holds both ends. ok is false when there is none, or when the
+// facet has no plane.
+func spanInFacet(a, b r3.Vec, tri [3]r3.Vec) (segmentSpan, bool) {
+	var corner [3]proof.Xpt
+	for i, v := range tri {
+		corner[i] = proof.XptOf(v)
 	}
-	return zeroXpt(proof.XtriangleNormal(proof.XptOf(a), proof.XptOf(b), proof.XptOf(p)))
+	normal := proof.XtriangleNormal(corner[0], corner[1], corner[2])
+	if zeroXpt(normal) {
+		return segmentSpan{}, false
+	}
+	u, v := ProjAxes(normal)
+	var flat [3]Xp2
+	for i, p := range corner {
+		flat[i] = NewXP2FromXpt(p, u, v)
+	}
+	from, to := NewXP2FromXpt(proof.XptOf(a), u, v), NewXP2FromXpt(proof.XptOf(b), u, v)
+	inner := Cross2xSign(flat[0], flat[1], flat[2])
+	span := segmentSpan{lo: new(big.Rat), hi: big.NewRat(1, 1)}
+	for i := range 3 {
+		// The side of edge i is linear along the segment, from fa to fb.
+		fa, fb := Cross2x(flat[i], flat[(i+1)%3], from), Cross2x(flat[i], flat[(i+1)%3], to)
+		sa, sb := fa.Sign()*inner, fb.Sign()*inner
+		if sa >= 0 && sb >= 0 {
+			continue
+		}
+		if sa < 0 && sb < 0 {
+			return segmentSpan{}, false
+		}
+		at := new(big.Rat).Sub(fa, fb)
+		at.Quo(fa, at)
+		if sa < 0 && at.Cmp(span.lo) > 0 {
+			span.lo = at
+		}
+		if sb < 0 && at.Cmp(span.hi) < 0 {
+			span.hi = at
+		}
+	}
+	return span, span.lo.Cmp(span.hi) <= 0
 }
