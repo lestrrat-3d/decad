@@ -1812,7 +1812,7 @@ verification results.
   the ones its source, target, tool and operand bodies carry. A payload rebuilt
   from its record keeps its source's checks beside its own, because its own
   check reads other triangles.
-  `verifyrun.BodyValidityEvidence` runs them all. A refusal leaves validity
+  `verifyrun.BodyValidityEvidence` runs them in order. A refusal leaves validity
   undecided, because the check judged a held mesh. A contact that the body's
   own check proves of its own faces (`ErrDegenerate`) is proven invalid; an
   inherited one is not, because a later operation may have cut the fault away.
@@ -1820,8 +1820,13 @@ verification results.
   it made and their neighbours against the whole mesh, and every facet it
   rebuilt against any separate part within the bounds
   (`agent-docs/modify-design.md` Part M §5.6).
-  Every check runs, and a proven contact of the body's own faces supplies the
-  verdict and its message ahead of an inherited refusal.
+  The first refusal supplies the verdict and its message, and the inherited
+  checks after it stay unrun: their answers could not change the report, and a
+  chain of Booleans carries one check per step, each as costly as the step. The
+  body's own check always runs, because a proven contact of its own faces
+  supplies the verdict and its message ahead of an inherited refusal. A body with
+  a known refusal has no check pending (`topo.HeldChecksPending`): every reader
+  returns that refusal.
   `Verify`, `VerifyMotion`, `VerifyLinkage` and `VerifyJointBox` read under
   `topo.WithVerifying`, where `topo.SettleHeldChecks` runs the checks of a
   transient placed body too. Any other reader runs none. It returns a refusal

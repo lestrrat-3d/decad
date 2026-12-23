@@ -135,7 +135,8 @@ func WithVerifying(ctx context.Context) context.Context {
 // SettleHeldChecks is called before b's held mesh is read as embedded.
 //
 //   - A modeling operation records b's checks for its result to inherit.
-//   - A verification runs all of them and returns the first refusal.
+//   - A verification runs them in order and returns the first refusal. It leaves
+//     the checks after that one unrun, because their answers could not change it.
 //   - Any other reader runs none. It returns the first refusal a verification
 //     has already found, and otherwise reads b as its operations built it.
 func SettleHeldChecks(ctx context.Context, b *Body) error {
@@ -145,7 +146,6 @@ func SettleHeldChecks(ctx context.Context, b *Body) error {
 		return nil
 	}
 	verifying := ctx.Value(verifyingKey{}) != nil
-	var refusal error
 	for _, c := range checks {
 		var err error
 		if verifying {
@@ -156,11 +156,11 @@ func SettleHeldChecks(ctx context.Context, b *Body) error {
 		} else {
 			_, err = c.Answer()
 		}
-		if refusal == nil {
-			refusal = err
+		if err != nil {
+			return err
 		}
 	}
-	return refusal
+	return nil
 }
 
 // SettleMeshChecks settles the checks of a mesh the caller is building or reading
@@ -187,15 +187,21 @@ func SettleMeshChecks(ctx context.Context, checks []*HeldCheck) error {
 // HeldChecksPending reports whether a reader outside a modeling operation reads
 // b before verification answered all its checks. Such a reader states no proof
 // that rests on them. A verification runs the checks itself, so none is pending
-// for it.
+// for it. None is pending either once one has refused: that refusal answers for
+// b, and verification leaves the checks after it unrun.
 func HeldChecksPending(ctx context.Context, b *Body) bool {
 	if _, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok || ctx.Value(verifyingKey{}) != nil {
 		return false
 	}
-	return slices.ContainsFunc(b.UnrunChecks(), func(c *HeldCheck) bool {
-		answered, _ := c.Answer()
-		return !answered
-	})
+	pending := false
+	for _, c := range b.UnrunChecks() {
+		answered, err := c.Answer()
+		if err != nil {
+			return false
+		}
+		pending = pending || !answered
+	}
+	return pending
 }
 
 // HeldChecksPassed reports whether every check b's geometry rests on has
