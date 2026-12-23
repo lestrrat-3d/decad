@@ -41,16 +41,21 @@ import (
 // comes back unresolved, this tries internal/prismcells/payload_resolve.go's
 // edge-orientation classifier before giving up.
 func ResolveAndBuildCut(ctx context.Context, budget *proofbound.WorkBudget, target, tool prismrecord.Payload, reexpress *Reexpression) (prismrecord.Payload, bool, error) {
-	s, match, tags, sceneDelta, resolved, err := ResolveCutWithTags(ctx, budget, target.Profile, tool.Profile, reexpress)
-	if err != nil {
-		return prismrecord.Payload{}, false, err
-	}
-	if !resolved {
-		// §4.2's crossing sub-case (ResolveAndBuildCutCrossing): the tool's
-		// boundary genuinely crosses the target's, rather than leaving both
-		// operands' loops untouched.
-		result, ok, err := ResolveAndBuildCutCrossing(ctx, budget, target, tool, reexpress)
+	result, ok, err := resolveAndBuildNestedCut(ctx, budget, target, tool, reexpress)
+	if err != nil || ok {
 		return result, ok, err
+	}
+	// §4.2's crossing sub-case (ResolveAndBuildCutCrossing): the tool's
+	// boundary genuinely crosses the target's, rather than leaving both
+	// operands' loops untouched.
+	return ResolveAndBuildCutCrossing(ctx, budget, target, tool, reexpress)
+}
+
+// resolveAndBuildNestedCut is ResolveAndBuildCut without the crossing sub-case.
+func resolveAndBuildNestedCut(ctx context.Context, budget *proofbound.WorkBudget, target, tool prismrecord.Payload, reexpress *Reexpression) (prismrecord.Payload, bool, error) {
+	s, match, tags, sceneDelta, resolved, err := ResolveCutWithTags(ctx, budget, target.Profile, tool.Profile, reexpress)
+	if err != nil || !resolved {
+		return prismrecord.Payload{}, false, err
 	}
 
 	// Point of no return (§3.4): every further problem is a genuine refusal

@@ -187,7 +187,8 @@ these arms:
   certificate. `Intersect` requires identical rectangle bounds; `Cut`
   requires the tool rectangle to lie strictly inside the target rectangle.
   These are sufficient profile certificates; every other placed-axis pair falls back
-  to the mesh path. The shared-frame-axis arm has its own profile admission.
+  to the mesh path, except a `Cut` the moved hole tool rule below admits. The
+  shared-frame-axis arm has its own profile admission.
   `Verify`'s read-only Intersect twin (`booleandispatch.AnalyticIntersect`) runs the same admission, so a pair
   this arm admits is measured from the built intersection body's volume, under `Verify`'s positive-volume gate.
 
@@ -206,6 +207,27 @@ the earlier Boolean route. `prismplacement.CutTranslation` solves the three loca
 rounds the two section offsets once and charges their error to the re-expression; the exact third coefficient
 shifts the tool's held and denoted sweep levels. The blind-cut slab gates compare those shifted rational levels.
 This arm does not change `Union`, `Intersect`, or the other Cut routes.
+
+**Moved hole tool.** A `Cut` on the placed-axis arm whose sections hold no
+certificate above, such as a plate and a cylinder a `Transform` moved along the
+sweep, still builds one prism when the tool leaves a whole hole
+(`prismcells.movedHoleCut`). It requires a tool whose section is one whole
+circle, zero section displacement on both operands and on the result, no trimmed
+circular carrier in the target, G5's `Cut` relation over the exact shift, and
+§4.2's clean-nesting match. The arm proves the section map is the identity, so the
+result is the one the shared-frame-axis arm builds. A target with a trimmed
+segment, such as one half of a rectangle a sketch line divides, charges its walk
+(§7's `δ_walk`) and misses: `Fillet` and `ScaledAt` refuse a charged section and
+accept the mesh result. A polygon or slot tool misses too. A polygon hole is no
+occupancy leaf (`agent-docs/body-refine-design.md` §4), so `Refine` would refuse a
+later mesh `Cut` of the prism, and route E's edge blends refuse some of its mouth
+edges. `Refine` accepts the prism this arm builds (body-refine §4, Holed prisms).
+Everything else is a silent miss that keeps the mesh path: a tool
+that crosses or touches a target wall (a crossing charges the section, and
+`Fillet` and `Chamfer` refuse a charged section where the mesh result's retained
+edge blend builds), a scene over the arrangement cap, and any `ErrUnsupported`
+the match raises. A tool also moved across the sweep is outside the arm for the
+same reason: its re-expression charges the hole.
 
 G5 obtains `s` by dividing the largest-magnitude nonzero component of G3's
 exact composed-origin difference by the corresponding component of its exact
@@ -364,7 +386,8 @@ silent fallback stops being available:
    placement leaves that map the identity again, and the identity charges no
    re-expression term.
    A merge that needs a cell `sketch` reports invalid is an unresolved
-   topology too (§4.4). Every other capacity, arrangement,
+   topology too (§4.4). §3.1's moved hole tool never refuses either.
+   Every other capacity, arrangement,
    candidate-validity, or assembly-audit problem is a genuine refusal (§9's table), **never** a reroute to the mesh
    path. An admitted-then-failed pair
    does not silently become an `Approximate` mesh result whose exactness claim
@@ -2339,8 +2362,8 @@ exactly for a `Copy` operand. The placed-axis arm requires zero section and
 axial displacement on both operands. `Union` admits equal recorded profiles
 or the existing equal axis-aligned rectangle certificate. `Intersect`
 requires equal rectangle bounds; `Cut` requires the tool's bounds to lie
-strictly inside the target's bounds. Stacked Union still checks its own
-intervals, slabs and interfaces.
+strictly inside the target's bounds, or §3.1's moved hole tool rule. Stacked
+Union still checks its own intervals, slabs and interfaces.
 Other placed-axis pairs keep the mesh route. The same-transform shared-axis arm
 admits profiles by its own rule. `Verify` measures a pair the placed-axis arm
 admits through `booleandispatch.AnalyticIntersect`, which runs the same admission, and then its positive-volume gate.

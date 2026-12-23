@@ -30,7 +30,10 @@ const refineWorkLimit = 1 << 28
 // back to a solid of one whole circle (an extruded cylinder, a Revolve clear of
 // its axis, a Sweep along lines and arcs, or a Coil, placed or not), each Union taken
 // on its own two operands, optionally followed by Cuts whose tools are
-// extruded cylinders. Any other body, or a mesh
+// extruded cylinders. A straight prism with a hole, which is what a Cut that
+// drills a prism clean through returns when it needs no mesh, is taken too:
+// it holds no mesh, so the result is the same prism, once it tessellates
+// within maxBound. Any other body, or a mesh
 // whose bound cannot be proven within maxBound inside the fixed work ceiling,
 // is ErrUnsupported and changes nothing. A Union result that was placed after
 // its last Union is outside the class: placement drops the record Refine
@@ -86,7 +89,11 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 	if source.Kind() != BodySolid {
 		return nil, fmt.Errorf(`%w: Refine needs a solid body`, ErrNotSolid)
 	}
-	fp, ok := bodyNode(source).ReadPayload().(facetedPayload)
+	payload := bodyNode(source).ReadPayload()
+	if pp, ok := payload.(prismPayload); ok && len(pp.Profile.Holes) != 0 {
+		return refineHoledPrism(ctx, d, source, pp, maxBound)
+	}
+	fp, ok := payload.(facetedPayload)
 	if !ok {
 		return nil, fmt.Errorf(`%w: Refine takes a mesh Union result`, ErrUnsupported)
 	}
@@ -104,6 +111,22 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 		return nil, err
 	}
 	node, err := facetedrecord.Build(ectx, envOf(documentNode(d), d.producerID(ectx)), fp)
+	if err != nil {
+		return nil, err
+	}
+	return commitModifyResult(ctx, OperationRefine, source, bodyHandle(node))
+}
+
+// refineHoledPrism refines a straight prism with a hole. The prism holds no
+// mesh to certify: every Tessellate chords its record afresh, so a mesh at
+// maxBound is the whole proof, and the result is the same record under fresh
+// face identities. The root adapter owns the document environment, the
+// tessellation entry and the history commit.
+func refineHoledPrism(ctx context.Context, d *Document, source *Body, pp prismPayload, maxBound units.Value) (*Body, error) {
+	if _, err := tessellateContext(ctx, source, maxBound, VerifyNone); err != nil {
+		return nil, err
+	}
+	node, err := pp.Placed(ctx, envOf(documentNode(d), d.producerID(ctx)), pp.Xform)
 	if err != nil {
 		return nil, err
 	}

@@ -371,7 +371,7 @@ exactly. Tessellation carries bounds for rounding at the two cap rims.
 | `decad.Intersect(a, b)` | The volume common to both bodies. |
 | `Document.IntersectionVolume(ctx, a, b)` | The volume `decad.Intersect(a, b).Do(ctx)` would return, as the same `Measurement` bit for bit, with nothing committed: no body is retired or added and the history is unchanged. The operands may sit in different containers. It returns `Intersect`'s errors with the same `OperationIntersect` diagnostics, an empty result as a `*decad.BooleanError` with `BooleanEmpty` that reports any gap shift, and a retired operand as `decad.ErrRetiredBody`. Concurrent calls and calls beside `Verify` on one document are safe; a call beside an operation is not. |
 | `decad.Split(target, tool)` | One solid per arranged target cell. `Do` retires both operands. |
-| `decad.Refine(source, maxBound)` | The same held mesh with a tighter proven surface bound, for mesh Unions of extruded, revolved, swept or coiled circles, then Cuts by extruded circles. A straight-bevel join of a revolved blank and point-Loft teeth is rebuilt with finer cone caps instead. |
+| `decad.Refine(source, maxBound)` | The same held mesh with a tighter proven surface bound, for mesh Unions of extruded, revolved, swept or coiled circles, then Cuts by extruded circles. A straight extrusion with a hole, such as a plate drilled through, comes back as the same extrusion. A straight-bevel join of a revolved blank and point-Loft teeth is rebuilt with finer cone caps instead. |
 
 An analytic `Union`, `Cut` or `Intersect` of two prisms places the second operand's section in the first's frame with
 rounding. The published bound covers where that puts the section on the routes that build one prism from two plain
@@ -393,7 +393,8 @@ cylinders, such as a bore, may follow. `decad.Refine(body, maxBound).Do(ctx)` pr
 true solid those operations denote, facet by facet, and returns a new body, retiring the old one, whose `Tessellate`
 publishes that surface bound and succeeds at any tolerance at or above it. No vertex moves; volume, area, vertex and edge readings,
 and the bounds a later Boolean reads, stay as they were. A later `decad.Transform` keeps the refined bound, grown by
-its rounding, so refine a Union result before placing it. A body made any other way, an already placed Union
+its rounding, so refine a Union result before placing it. A straight extrusion with a hole keeps no held mesh, so
+`decad.Refine` returns the same extrusion once it tessellates within `maxBound`. A body made any other way, an already placed Union
 result, or a bound that cannot be proven within `maxBound` is `decad.ErrUnsupported`.
 
 A bevel gear join, a `decad.Union` of a revolved blank and copies of one `decad.LoftFromPoint` tooth trimmed by toe and

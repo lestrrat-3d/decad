@@ -1075,7 +1075,9 @@ proofs. A sheet, other curve kind, trimmed segment, displaced section or level,
 and an incomplete source proof return `ErrUnsupported`.
 
 An all-line source uses a 0.1 mm tessellation chord. A source with a circle or
-arc uses `nextafter(0.05/max(1, factor), 0)` mm. The smaller target leaves
+arc uses `nextafter(0.001/max(1, factor), 0)` mm. Where the source mesh refuses
+that chord as `ErrUnsupported`, as a body too large for the per-walk chord limit
+does, it uses `nextafter(0.05/max(1, factor), 0)` mm instead. Both targets leave
 room for source chording after scale and held-vertex rounding; an unrepresentable
 target refuses. A later scale of the faceted result does not rechord it, so a
 caller may need a tolerance above the accumulated `Mesh.Bound()`.
