@@ -515,8 +515,29 @@ a charged failure or certify the candidate after cancellation.
 Sketch must certify every cut as a paired line crossing at one binary64 point.
 Check exact source membership, traversal order and closure around the entire loop.
 On success, store whole lines between those endpoints and drop only the cut charge.
-Otherwise retain the original fragments and charge. All-line loops keep §7's
-ordinary displacement accounting.
+Otherwise retain the original fragments and charge. An all-line loop without a
+shared span keeps §7's ordinary displacement accounting.
+
+**An all-line loop over shared walls** (two flush boxes, a row of them) is
+restated the same way (`prismcells.exactSharedWallLoop`), so a chain of such
+`Union`s gains no displacement from step to step. It requires zero input and walk
+displacement, and every shared span on one exact line
+(`CoincidentReading.ExactLineCarriers`). Operand B's re-expression is either the
+identity or proven to put every mapped point at its exact position
+(`NewChargedReexpression`). Pieces of one line that run straight on are joined
+first. Each junction left must be one of:
+
+- two whole ends at one recorded corner;
+- a cut end and a whole end, where the whole end's recorded corner lies exactly on
+  the cut line (rational membership);
+- two cut ends of two lines, at a crossing Sketch certifies as above.
+
+At each recorded corner `cutAtCorner` (Part G §3 A3) must also hold: no other cut
+lies near enough for Sketch to have joined it with that corner. Traversal order
+and closure are checked as above. On success the loop is whole lines between those
+points, with no cut, gap or re-expression charge. Any failure retains the original
+fragments and every charge. The equal-interval group `Union` (Part G §3 A5) applies
+the same rule to all of its loops or to none, under the identity re-expression.
 
 **`Cut`/`Intersect`, "clean" sub-case: structural whole-loop match, no
 per-cell classification at all.** When operand B's boundary does not touch
@@ -802,9 +823,10 @@ same-frame, same-placement prisms whose sweep intervals G5 proves equal
 denoted rational at each end), and the result keeps that shared denotation.
 Every
 input section of the **line class** (`prismboolean.UnionMany`'s own gate) has
-no holes, zero section displacement, and only whole `LineSeg` edges. Two input
-edges on the same infinite line carrier are refused because this path has no
-proof for their shared source span.
+no holes, zero section displacement, and only whole `LineSeg` edges. A set with
+two operands' edges on one infinite line, such as a row of flush boxes, is a miss
+because this path has no proof for a shared source span. The bodies then join two
+at a time, where A3 reads each shared wall and §4.2 restates its corners.
 
 Every other set of prisms that meets U1 is the **extended class**
 (Part K §5.3): whole `LineSeg`, `CircleSeg` and
@@ -2457,7 +2479,9 @@ Each consumer reads the span as a boundary of both operands:
 
 A union of two boxes sharing a wall whole, drawn on one carrier, cuts nothing
 and is `Exact`. A partial shared wall keeps the cut charge unless A1's entire
-all-line loop passes the paired Sketch-event and exact crossing proof above.
+all-line loop passes the paired Sketch-event and exact crossing proof above, or
+the prism pair's or group's all-line loop passes prism-boolean §4.2's shared-wall
+restatement.
 
 ##### A5 — multi-region operands and results
 

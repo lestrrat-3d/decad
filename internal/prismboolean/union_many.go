@@ -124,8 +124,9 @@ func UnionMany(ctx context.Context, env topo.Env,
 		return nil, true, err
 	}
 	if shared {
-		return nil, true, fmt.Errorf("%w: Union's one-scene prism class needs distinct source line carriers",
-			decaderr.ErrUnsupported)
+		// Two operands hold walls on one line, as flush boxes do. A miss lets
+		// the bodies join two at a time, where A3 reads each shared wall.
+		return nil, false, nil
 	}
 	s, tags, charge, err := prismcells.BuildSceneRegions(budget, prismcells.SceneProfiles(profiles), nil,
 		&prismcells.Reexpression{Identity: true})

@@ -166,6 +166,22 @@ func resolveUnion(ctx context.Context, budget *proofbound.WorkBudget, pa, pb mom
 			merged.Outer.Segments, cutDelta = exact, 0
 		}
 	}
+	// §4.2: a line loop over shared walls is restated at the recorded corners
+	// its cuts stand for, so a chain of flush operands gains no displacement.
+	// The map's rounding allowance is dropped with the cut charge where every
+	// mapped point is proven exact.
+	if !candidate.arc && !candidate.excluded && sceneDelta.HasSharedSpans() &&
+		(cutDelta != 0 || reexpress.Delta != 0) && (reexpress.Delta == 0 || reexpress.exact) &&
+		proofbound.AbsSumUpper(deltaA, deltaB, sceneDelta.A, sceneDelta.B) == 0 {
+		exact, ok, err := exactSharedWallLoop(budget, s, tags, sceneDelta.shared, chain, merged.Outer.Segments)
+		if err != nil {
+			return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
+		}
+		if ok {
+			// Every span lies on one exact line, so no gap is left to charge.
+			merged.Outer.Segments, cutDelta, sceneDelta.Crossing, reexpress.Delta = exact, 0, 0, 0
+		}
+	}
 	return merged, sceneDelta, cutDelta, chain, true, nil
 }
 
@@ -413,7 +429,7 @@ func exactUnionLoop(b *proofbound.WorkBudget, s *sketch.Sketch, curves int, chai
 		return nil, false, err
 	}
 	var stop error
-	certify := func(left, right sketch.BoundaryEdge) ([2]float64, bool) {
+	certify := func(left, right int) ([2]float64, bool) {
 		// Revision scans variables, points, entities and defining points.
 		// Include the origin and both two-point snapshot comparisons.
 		if stop = b.SpendWork(16*uint64(curves) + 16); stop != nil {
@@ -422,11 +438,11 @@ func exactUnionLoop(b *proofbound.WorkBudget, s *sketch.Sketch, curves int, chai
 		if stop = b.Err(); stop != nil {
 			return [2]float64{}, false
 		}
-		point, ok := s.CertifyLineLineJunction(left, right)
+		point, ok := s.CertifyLineLineJunction(chain[left], chain[right])
 		stop = b.Err()
 		return point, ok && stop == nil
 	}
-	out, ok := reparameterizeExactCurveLoop(certify, chain, segments)
+	out, ok := reparameterizeExactCurveLoop(certify, nil, chain, segments)
 	if stop == nil {
 		stop = b.Err()
 	}

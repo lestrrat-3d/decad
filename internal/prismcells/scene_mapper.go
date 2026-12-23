@@ -21,6 +21,10 @@ type Reexpression struct {
 	Identity  bool
 	Reflected bool
 	Delta     float64
+	// exact states that every mapped point of B is proven its exact position
+	// (NewChargedReexpression). Delta keeps its allowance either way; only
+	// resolveUnion's shared-wall restatement drops it.
+	exact bool
 }
 
 // NewCutTranslationReexpression constructs the proven same-basis Cut map.
@@ -49,7 +53,8 @@ func NewReexpression(a, b prismplacement.Operand) (*Reexpression, error) {
 // distance over b's mapped points, carried as the map's TransError. Every other
 // pair is returned as NewReexpression maps it: one with an arc, whose sweep its
 // mapped points do not bound, one with a line whose mapped ends coincide or a
-// point or charge that is not finite, and one whose map is already exact. The
+// point or charge that is not finite, and one whose map is already exact. Where
+// every mapped point is its exact position, the result records that. The
 // solve and each segment take one budget step.
 func NewChargedReexpression(budget *proofbound.WorkBudget, a, b prismrecord.Payload) (*Reexpression, error) {
 	re, err := NewReexpression(a.PlacementOperand(), b.PlacementOperand())
@@ -63,18 +68,19 @@ func NewChargedReexpression(budget *proofbound.WorkBudget, a, b prismrecord.Payl
 	if !ok {
 		return re, nil
 	}
-	off, err := positionCharge(budget, re.relative, exact, b.Profile)
+	off, charged, err := positionCharge(budget, re.relative, exact, b.Profile)
 	if err != nil {
 		return nil, err
 	}
-	re.relative.TransError = off
+	re.relative.TransError, re.exact = off, charged && off == 0
 	return re, nil
 }
 
 // positionCharge is the largest distance of profile's mapped points from their
-// exact positions, or zero where the record is outside the charged class.
+// exact positions. It reports false, with a zero distance, where the record is
+// outside the charged class.
 func positionCharge(budget *proofbound.WorkBudget, relative prismplacement.Relative,
-	exact *prismplacement.InPlaneShift, profile momentinput.Profile) (float64, error) {
+	exact *prismplacement.InPlaneShift, profile momentinput.Profile) (float64, bool, error) {
 	off, rounding := 0.0, 0.0
 	// image maps one point and adds its distance to off.
 	image := func(u, v float64) sectionrecord.Point2 {
@@ -86,28 +92,28 @@ func positionCharge(budget *proofbound.WorkBudget, relative prismplacement.Relat
 	for _, loop := range append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...) {
 		for _, segment := range loop.Segments {
 			if err := budget.Step(); err != nil {
-				return 0, err
+				return 0, false, err
 			}
 			w, err := boundarywalk.WalkOf(segment, nil)
 			if err != nil {
-				return 0, nil //nolint:nilerr // a segment with no walk is not charged; the scene build reports it
+				return 0, false, nil //nolint:nilerr // a segment with no walk is not charged; the scene build reports it
 			}
 			switch {
 			case w.IsLine():
 				if image(w.StartU, w.StartV) == image(w.EndU, w.EndV) {
-					return 0, nil
+					return 0, false, nil
 				}
 			case w.IsCircular() && w.Closed:
 				image(w.CU, w.CV)
 			default:
-				return 0, nil
+				return 0, false, nil
 			}
 		}
 	}
 	if !proofbound.FiniteVec(r3.NewVec(off, proofbound.AbsSumUpper(rounding, off), 0)) {
-		return 0, nil
+		return 0, false, nil
 	}
-	return off, nil
+	return off, true, nil
 }
 
 // Reflection reports whether the relative map reverses loop winding.
