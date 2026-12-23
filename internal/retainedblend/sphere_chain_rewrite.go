@@ -550,7 +550,7 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 		return nil, err
 	}
 	r.checkStripClear(stripFrom, append(slices.Clone(plan.bands), plan.caps...))
-	r.clearOf(r.out[stripFrom:], r.out[stripFrom:], "the fillet", "the fillet's", nil)
+	r.audit.self = true
 	trueLo, trueHi, blendHi, err := r.areas(ctx, plan)
 	if err != nil {
 		return nil, err

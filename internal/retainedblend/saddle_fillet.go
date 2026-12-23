@@ -305,7 +305,7 @@ func filletSaddle(ctx context.Context, env topo.Env, fp facetedrecord.Payload, s
 		f.beta[v] = max(f.beta[v], eps)
 	}
 	f.checkStripClear(stripFrom, [][2]int{{band1From, band2From}, {band2From, stripFrom}})
-	f.clearOf(f.out[stripFrom:], f.out[stripFrom:], "the fillet", "the fillet's", nil)
+	f.audit.self = true
 	trueBands := proofbound.AbsSumUpper(area1.trueHi, area2.trueHi)
 	heldBands := proofbound.AbsSumUpper(area1.held, area2.held)
 	return f.buildSaddle(ctx, env, groups, stripFrom, proof, eps, heldBands, trueBands, faceIndex)

@@ -93,10 +93,10 @@ type work struct {
 	// quadArea is the error charge of the quadrature that gives the exact areas of an R6a arc
 	// (bracketIntegral); measureChange adds it to both the area bound and the exact area.
 	quadArea float64
-	// unclear is the first clearance the held bounds refuse, and meets holds the facet sets the finished mesh
-	// must keep apart. Verification runs both (heldChecks): neither shapes the rewrite.
+	// unclear is the first clearance the held bounds refuse, and audit the facet-contact tests of the finished
+	// mesh. Verification runs both (heldChecks): neither shapes the rewrite.
 	unclear error
-	meets   []func(context.Context) error
+	audit   *stripAudit
 }
 
 type ringPt struct {
@@ -231,20 +231,16 @@ func (w *work) fits(gap, margin float64, what string) error {
 // payload holds, then the rewrite's own.
 func (w *work) heldChecks() []*topo.HeldCheck {
 	checks := slices.Clone(w.fp.HeldChecks)
-	unclear, meets := w.unclear, w.meets
-	if unclear == nil && len(meets) == 0 {
+	// The check outlives the rewrite, so it captures these two and not w.
+	unclear, audit := w.unclear, w.audit
+	if unclear == nil && audit == nil {
 		return checks
 	}
 	return append(checks, topo.NewHeldCheck(func(ctx context.Context) error {
-		if unclear != nil {
+		if unclear != nil || audit == nil {
 			return unclear
 		}
-		for _, meet := range meets {
-			if err := meet(ctx); err != nil {
-				return err
-			}
-		}
-		return nil
+		return audit.run(ctx)
 	}))
 }
 

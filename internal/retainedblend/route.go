@@ -559,14 +559,19 @@ func (w *work) build(ctx context.Context, env topo.Env, groups []facetedrecord.G
 	return buildCharged(ctx, env, next, oldGeom)
 }
 
-// splitSeams (src may be nil) splits every facet that keeps a held edge a band cut made a vertex
+// splitSeams splits every facet that keeps a held edge a band cut made a vertex
 // on along an end plane (w.seam), of any face and whether the cut emitted it
 // unchanged or the mesh kept it: the facet is fanned from its opposite corner
 // through the vertices on the edge, in order along it. The vertex lies on the
 // held edge within its bound, so the facet's region and claims do not change;
 // without the split the facet meets the strip across a T-junction.
 func (w *work) splitSeams(facets [][3]int, src []int) ([][3]int, []int) {
-	if len(w.seam) == 0 {
+	return splitSeams(w.verts, w.seam, facets, src)
+}
+
+// splitSeams is work.splitSeams over the vertices and seams given. src may be nil.
+func splitSeams(verts []r3.Vec, seam map[[2]int][]int, facets [][3]int, src []int) ([][3]int, []int) {
+	if len(seam) == 0 {
 		return facets, src
 	}
 	var outF [][3]int
@@ -575,14 +580,14 @@ func (w *work) splitSeams(facets [][3]int, src []int) ([][3]int, []int) {
 	split = func(t [3]int, s int) {
 		for k := range 3 {
 			a, b, c := t[k], t[(k+1)%3], t[(k+2)%3]
-			ids := w.seam[[2]int{min(a, b), max(a, b)}]
+			ids := seam[[2]int{min(a, b), max(a, b)}]
 			if len(ids) == 0 {
 				continue
 			}
-			dir := w.verts[b].Sub(w.verts[a])
+			dir := verts[b].Sub(verts[a])
 			pts := slices.Clone(ids)
 			slices.SortFunc(pts, func(x, y int) int {
-				return cmp.Compare(w.verts[x].Sub(w.verts[a]).Dot(dir), w.verts[y].Sub(w.verts[a]).Dot(dir))
+				return cmp.Compare(verts[x].Sub(verts[a]).Dot(dir), verts[y].Sub(verts[a]).Dot(dir))
 			})
 			pts = append(append([]int{a}, pts...), b)
 			for j := range len(pts) - 1 {
