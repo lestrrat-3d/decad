@@ -242,8 +242,13 @@ private coil at 96 stations per turn, or failing that 128, when the radial
 profile step is no larger than the inner radius and the §5.4 departure
 estimate is at most the smaller of `0.003 mm` and `0.0006·ρ_max`
 (`internal/threadplan/stations.go`); otherwise they use 256. The shell records
-the selected density, and its computed `δ` remains the bound used by
+the selected density and any split steps, and its computed `δ` remains the bound used by
 downstream reads and placements.
+
+A derived coil may split some of the `N` steps into `Parts` equal steps each (`coilshell.Payload.Fine`, a list of
+`coil.StationRun`). The split stations sit at the exact fractions `turns · (j·Parts + i)/(N·Parts)`, §5.4's departure
+and §8's cell terms are read once per step length, and every rebuild and placement repeats the list. The split count
+obeys `coilshell.MaxStations`. `agent-docs/thread-design.md` T9 says which steps a thread splits. `Coil` splits none.
 
 At 256 stations per turn the helix sag (§5.4) is
 `ρ_max · π²/(2·256²) ≈ 7.5e-5 · ρ_max`. The twist term is first order in

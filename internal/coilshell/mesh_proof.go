@@ -3,7 +3,9 @@ package coilshell
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/coil"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -44,42 +46,29 @@ type MeshInput struct {
 // volume (coil.CellProof.Swept per cell, carried through the map by |det L|).
 func MeshProofs(ctx context.Context, rec Record, mesh MeshInput, walls int) (float64, float64, error) {
 	stride := len(rec.Pts)
-	n := rec.N
-	dt := new(big.Rat).Quo(rec.Turns, big.NewRat(n, 1))
-	defect := proofbound.RatFloatUp(rec.Defect)
 	det := proofbound.RatFloatUp(new(big.Rat).Abs(rec.Det))
 	r := mesh.MaxRound
-	cells := float64(n)
-	perSegment := make([]float64, stride)
-	ends := make([][2]int, stride)
-	swept := 0.0
-	pos := 0
+	ends := make([][2]int, 0, stride)
 	for _, idx := range rec.LoopIdx {
-		m := len(idx)
-		for k := range m {
-			v, w := idx[k], idx[(k+1)%m]
-			ends[pos] = [2]int{v, w}
-			proof, ok := coil.CellProofUpper(rec.Rho[v], rec.Zeta[v], rec.Rho[w], rec.Zeta[w], rec.Profile.Chord[v], rec.Pitch, dt)
-			if !ok {
-				return 0, 0, fmt.Errorf(`%w: the coil wall of profile segment %d states no mesh proof`, decaderr.ErrUnsupported, v)
-			}
-			ruling := proofbound.ProductUpper(rec.Stretch, proof.Ruling)
-			helix := proofbound.ProductUpper(rec.Stretch, proof.Helix)
-			// The bilinear patch on the held corners against the one on the
-			// true corners: each derivative moves by at most 2r, so the
-			// density moves by at most 2r·|∂s| + (|∂λ| + 2r)·2r.
-			twoR := proofbound.ProductUpper(2, r)
-			roundLeg := proofbound.AbsSumUpper(
-				proofbound.ProductUpper(twoR, helix),
-				proofbound.ProductUpper(proofbound.AbsSumUpper(ruling, twoR), twoR),
-			)
-			perSegment[pos] = proofbound.AbsSumUpper(
-				proofbound.ProductUpper(rec.Stretch, proof.Density),
-				proofbound.ProductUpper(proofbound.ProductUpper(2, defect), proofbound.ProductUpper(proof.Ruling, proof.Helix)),
-				roundLeg,
-			)
-			swept = proofbound.AbsSumUpper(swept, proofbound.ProductUpper(proof.Swept, cells))
-			pos++
+		for k := range idx {
+			ends = append(ends, [2]int{idx[k], idx[(k+1)%len(idx)]})
+		}
+	}
+	// A cell's terms depend on its chord and on its station step alone, so they are read once per step length.
+	steps := map[int64]int64{}
+	for j := range rec.N {
+		steps[rec.stepParts(j)]++
+	}
+	perSegment := map[int64][]float64{}
+	swept := 0.0
+	for _, parts := range slices.Sorted(maps.Keys(steps)) {
+		density, volume, err := cellProofs(rec, ends, rec.step(parts), r)
+		if err != nil {
+			return 0, 0, err
+		}
+		perSegment[parts] = density
+		for _, v := range volume {
+			swept = proofbound.AbsSumUpper(swept, proofbound.ProductUpper(v, float64(steps[parts])))
 		}
 	}
 
@@ -97,7 +86,7 @@ func MeshProofs(ctx context.Context, rec Record, mesh MeshInput, walls int) (flo
 		if proofbound.IsNonFinite(twist) {
 			twist = proofbound.CellTwistAreaAllow(at(j, v), at(j+1, v), at(j, w), at(j+1, w))
 		}
-		slack = proofbound.AbsSumUpper(slack, twist, perSegment[p])
+		slack = proofbound.AbsSumUpper(slack, twist, perSegment[rec.stepParts(int64(j))][p])
 	}
 	for _, t := range mesh.Tris[walls:] {
 		slack = proofbound.AbsSumUpper(slack, proofbound.PerturbedTriangleAreaAllow(mesh.Verts[t[0]], mesh.Verts[t[1]], mesh.Verts[t[2]], mesh.Delta))
@@ -125,4 +114,34 @@ func MeshProofs(ctx context.Context, rec Record, mesh MeshInput, walls int) (flo
 		return 0, 0, fmt.Errorf(`%w: the coil states no finite proof for a required mesh bound`, decaderr.ErrUnsupported)
 	}
 	return slack, volSymDiff, nil
+}
+
+// cellProofs reads, for each chord ends names, the area-density terms of one wall cell over a station step of dt turns
+// and the volume its second homotopy sweeps (MeshProofs). r is the largest station rounding.
+func cellProofs(rec Record, ends [][2]int, dt *big.Rat, r float64) (density, swept []float64, err error) {
+	defect := proofbound.RatFloatUp(rec.Defect)
+	for _, e := range ends {
+		v, w := e[0], e[1]
+		proof, ok := coil.CellProofUpper(rec.Rho[v], rec.Zeta[v], rec.Rho[w], rec.Zeta[w], rec.Profile.Chord[v], rec.Pitch, dt)
+		if !ok {
+			return nil, nil, fmt.Errorf(`%w: the coil wall of profile segment %d states no mesh proof`, decaderr.ErrUnsupported, v)
+		}
+		ruling := proofbound.ProductUpper(rec.Stretch, proof.Ruling)
+		helix := proofbound.ProductUpper(rec.Stretch, proof.Helix)
+		// The bilinear patch on the held corners against the one on the
+		// true corners: each derivative moves by at most 2r, so the
+		// density moves by at most 2r·|∂s| + (|∂λ| + 2r)·2r.
+		twoR := proofbound.ProductUpper(2, r)
+		roundLeg := proofbound.AbsSumUpper(
+			proofbound.ProductUpper(twoR, helix),
+			proofbound.ProductUpper(proofbound.AbsSumUpper(ruling, twoR), twoR),
+		)
+		density = append(density, proofbound.AbsSumUpper(
+			proofbound.ProductUpper(rec.Stretch, proof.Density),
+			proofbound.ProductUpper(proofbound.ProductUpper(2, defect), proofbound.ProductUpper(proof.Ruling, proof.Helix)),
+			roundLeg,
+		))
+		swept = append(swept, proof.Swept)
+	}
+	return density, swept, nil
 }

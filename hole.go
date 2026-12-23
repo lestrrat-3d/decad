@@ -351,11 +351,15 @@ func hole(ctx context.Context, b *Body, spec holeSpec) (*Body, error) {
 	}
 	defer func() { removeTools(ctx, tools) }()
 	if tap != nil {
-		coil, err := buildThreadCoil(toolCtx, d, tap.frame, tap.plan, tap.pitch, tap.leftHand, in.Margin == 0)
+		coil, err := buildThreadCoil(toolCtx, d, tap.frame, tap.plan, tap.pitch, tap.leftHand, in.Margin == 0,
+			tapEnds(tap, in.Diameter/2, tools, b))
 		if err != nil {
 			return nil, err
 		}
 		// The coil is cut after the bore and its head, as Thread cuts a bore that exists.
+		if ctx, err = withThreadCut(ctx, tap.plan.Chord(tap.pitch), coil); err != nil {
+			return nil, err
+		}
 		tools = append(tools, coil)
 	}
 	// A hole on a cylindrical face (in.Margin is set only for one) meets the body on
@@ -367,7 +371,7 @@ func hole(ctx context.Context, b *Body, spec holeSpec) (*Body, error) {
 
 // holeInput resolves spec into the plain-data request holeplan reads.
 func holeInput(ctx context.Context, b *Body, spec holeSpec) (holeplan.Input, error) {
-	var in holeplan.Input
+	in := holeplan.Input{Tapped: spec.thread != nil}
 	site, err := resolveHoleSite(ctx, b, spec)
 	if err != nil {
 		return in, err
@@ -795,6 +799,11 @@ type holeTap struct {
 	leftHand bool
 }
 
+// threadFloorGap is how far short of a blind bore's floor its thread ends at the least, as a fraction of the pitch. A
+// groove that ends on the floor touches it at one point, whose position no mesh Boolean can prove
+// (agent-docs/hole-design.md §8 X4).
+const threadFloorGap = 0.01
+
 // planHoleThread plans thread on the round bore of plan. Its frame has its
 // origin on the hole axis where the bore proper starts, its V axis into the body
 // and its U axis in the face plane. through is whether the hole runs through the
@@ -818,6 +827,9 @@ func planHoleThread(thread *HoleThread, through bool, in holeplan.Input, plan ho
 	} else if !through {
 		// A blind bore's thread stops at its bottom rather than running past it.
 		partial = true
+	}
+	if floor := plan.Bore.Length - plan.HeadDepth - threadFloorGap*pitch; !through && span > floor && floor > 0 {
+		span = floor
 	}
 	threadPlan, err := threadplan.Compute(in.Diameter/2, pitch, span, false, partial)
 	if err != nil {

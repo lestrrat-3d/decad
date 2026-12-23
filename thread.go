@@ -222,13 +222,17 @@ func thread(ctx context.Context, b *Body, spec threadSpec) (*Body, error) {
 	}
 	cut := func(target *Body, consumed ...OperationInput) (*Body, error) {
 		toolCtx, capture := privateConstructionContext(ctx)
-		coil, err := buildThreadCoil(toolCtx, d, frame, plan, pitch, spec.leftHand, true)
+		coil, err := buildThreadCoil(toolCtx, d, frame, plan, pitch, spec.leftHand, true, threadEnds(frame, target))
 		if err != nil {
 			return nil, err
 		}
 		tools := []*Body{coil}
 		defer removeTools(ctx, tools)
-		return combineTools(ctx, d, OperationThread, target, meshbool.OpCut, tools, false, nil, capture, consumed...)
+		fine, err := withThreadCut(ctx, plan.Chord(pitch), coil)
+		if err != nil {
+			return nil, err
+		}
+		return combineTools(fine, d, OperationThread, target, meshbool.OpCut, tools, false, nil, capture, consumed...)
 	}
 	if !spec.leadSet {
 		return cut(b)
@@ -421,9 +425,80 @@ func threadFrame(face *Face, cyl Cylinder) (frame r3.Frame, length float64, exte
 	return frame, hi - lo, external, radius, nil
 }
 
+// threadEnds lists the flat and conical faces of b about the thread axis, frame's V axis: the faces a groove runs out
+// through (threadplan.FineRuns).
+func threadEnds(frame r3.Frame, b *Body) []threadplan.End {
+	origin, axis := frame.Origin(), frame.V()
+	circle := func(e *Edge) (threadplan.Circle, bool) {
+		c, ok := e.Curve().(Circle3)
+		if !ok {
+			return threadplan.Circle{}, false
+		}
+		v := c.Center.Sub(origin)
+		at := v.Dot(axis)
+		slack := 1e-6 * (1 + v.Len())
+		if v.Sub(axis.Scale(at)).Len() > slack || c.Axis.Cross(axis).Len() > 1e-6 {
+			return threadplan.Circle{}, false
+		}
+		return threadplan.Circle{Radius: c.Radius.Base(), At: at}, true
+	}
+	var ends []threadplan.End
+	for _, f := range b.Faces() {
+		var rims []threadplan.Circle
+		for _, e := range f.Edges() {
+			if c, ok := circle(e); ok {
+				rims = append(rims, c)
+			}
+		}
+		if p, ok := f.Surface().(Plane); ok && p.Frame.N().Cross(axis).Len() <= 1e-6 {
+			for _, c := range rims {
+				ends = append(ends, planeEnds(c)...)
+			}
+			continue
+		}
+		if len(rims) == 2 && rims[0].Radius != rims[1].Radius {
+			if rims[0].Radius > rims[1].Radius {
+				rims[0], rims[1] = rims[1], rims[0]
+			}
+			ends = append(ends, threadplan.End{Inner: rims[0], Outer: rims[1]})
+		}
+	}
+	return ends
+}
+
+// planeEnds is the plane of a face square to the thread axis that has the rim c, on both sides of the rim. Only one side
+// is the face, and the other only splits a few steps more.
+func planeEnds(c threadplan.Circle) []threadplan.End {
+	return []threadplan.End{
+		{Inner: threadplan.Circle{At: c.At}, Outer: c},
+		{Inner: c, Outer: threadplan.Circle{Radius: math.Inf(1), At: c.At}},
+	}
+}
+
+// tapEnds lists the ends of a tapped bore: the faces of the bore's tools, and every flat face of b square to the axis,
+// which the bore of the given radius opens in. b is nil for a bore that opens in no face but its first.
+func tapEnds(tap *holeTap, radius float64, tools []*Body, b *Body) []threadplan.End {
+	ends := planeEnds(threadplan.Circle{Radius: radius})
+	for _, t := range tools {
+		ends = append(ends, threadEnds(tap.frame, t)...)
+	}
+	if b == nil {
+		return ends
+	}
+	for _, f := range b.Faces() {
+		p, ok := f.Surface().(Plane)
+		if ok && p.Frame.N().Cross(tap.frame.V()).Len() <= 1e-6 {
+			at := p.Frame.Origin().Sub(tap.frame.Origin()).Dot(tap.frame.V())
+			ends = append(ends, planeEnds(threadplan.Circle{Radius: radius, At: at})...)
+		}
+	}
+	return ends
+}
+
 // buildThreadCoil sketches the groove profile of plan in the axis plane frame
-// and coils it.
-func buildThreadCoil(ctx context.Context, d *Document, frame r3.Frame, plan threadplan.Plan, pitch float64, leftHand, allowReduced bool) (*Body, error) {
+// and coils it, with more stations where it crosses ends.
+func buildThreadCoil(ctx context.Context, d *Document, frame r3.Frame, plan threadplan.Plan, pitch float64, leftHand, allowReduced bool,
+	ends []threadplan.End) (*Body, error) {
 	w := sketch.NewWorld()
 	pl, err := w.CreatePlaneFromFrame(frame)
 	if err != nil {
@@ -450,5 +525,7 @@ func buildThreadCoil(ctx context.Context, d *Document, frame r3.Frame, plan thre
 	if allowReduced && stations < coilshell.StationsPerTurn {
 		cfg.stationsPerTurn = stations
 	}
+	limit := int64(min(coilshell.MaxStations, maxCoilFacets/(2*len(points))-1))
+	cfg.fine = threadplan.FineRuns(plan, pitch, ends, cfg.stationsPerTurn, limit)
 	return coilBody(ctx, d, s, s.Profiles()[0], axis, units.Millimeters(pitch), units.Scalar(plan.Turns), cfg)
 }

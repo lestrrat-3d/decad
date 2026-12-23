@@ -940,6 +940,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// Each operand also names the planes its features built, and the moved one names their images. The gate reads the
 	// moved operand against the solid the result states, so its bounds leave out the move.
 	bmA.SourcePlanes = gateOnly(ctx)
+	if walls, ok := meshbool.ChargedCorners(ctx); ok && replay == nil && fixed == nil && !hasShifts && !retainedPlaneSlabDisabled(ctx) {
+		bmA.TrueSurfaceOf = trueSurfaces(walls, groups[:targetFaces], srcA, 0)
+		bmB.TrueSurfaceOf = trueSurfaces(walls, groups[targetFaces:], srcB, targetFaces)
+	}
 	if bmA.SourcePlanes && !(earlier.Distance > 0) && !retainedPlaneSlabDisabled(ctx) {
 		bmA.SourcePlaneOf = sourcePlanes(a, ma, walls[0])
 		bmB.SourcePlaneOf = sourcePlanes(b, unmoved, walls[1])

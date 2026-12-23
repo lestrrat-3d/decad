@@ -161,6 +161,12 @@ chain vertex) takes the larger of the two values. The pair-diameter refusal
 stays per vertex: a `β_pre(r)` at or above the pair diameter `dPair`, or a
 non-finite one, refuses the operation with the same `ErrUnsupported`.
 
+**Corners.** The tube bounds movement across the crossing line only. Where the rim turns from one source face to
+another, the vertex stands for the point where an edge of one operand crosses the other operand's boundary, and that
+point also moves along the line. `β_pre` does not charge that movement, so the bound of such a corner is unproven and
+can be too small. `agent-docs/missing-features.md` "Booleans" lists the gap. The Booleans of a thread cut charge it
+(`agent-docs/thread-design.md` §1.1).
+
 Both operand facets of a contact are known exactly where the contact is
 classified, so `MeshBoolean` computes the pair's `RimBound` from its `Sin2`,
 `δ(t_A)` and `δ(t_B)` there and records it against each segment endpoint's

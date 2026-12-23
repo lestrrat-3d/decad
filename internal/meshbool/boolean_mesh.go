@@ -120,6 +120,9 @@ type BoolMesh struct {
 	// SourcePlaneOf names the plane a facet comes from where the slab planes name none: a face its feature built, and
 	// every face of an operand the gap tolerance moved. Only separatedSourcePlanes reads it.
 	SourcePlaneOf func(facet int) (SourcePlane, bool)
+	// TrueSurfaceOf names the exact surface a facet's true piece lies on, where one is known. Only a charged corner reads it
+	// (WithCornerCharge).
+	TrueSurfaceOf func(facet int) TrueSurface
 	// SourceBound bounds, for each facet, how far a point of its true piece lies from the held face. It may be smaller
 	// than FacetBound, which takes the bound of a curved face from a corner beside it, and on an operand the gap
 	// tolerance moved it leaves out the move. A nil one is not stated. Only separatedSourcePlanes calls it, so the

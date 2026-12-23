@@ -36,7 +36,47 @@ the two constructors make the others. A method value that is refused names its m
 | T6 | A groove too wide for the pitch (its axial width at or above `0.95·P`), or one whose root reaches the axis, is `ErrDegenerate`. |
 | T7 | The coil starts with its first groove wholly before the face's start plane and carries past the face's far end, so the groove runs out of both ends and every point of the face's length is cut at every angle. |
 | T8 | The coil is cut from `b` by one `Cut` with a private tool. The result is a mesh Boolean's, faceted, and the history entry is `OperationThread`. A failure leaves `b` live and the document unchanged. |
-| T9 | A private coil built by `Thread` uses 128 stations per turn when the §5.4 departure estimate is at most `min(0.003 mm, 0.0006·ρ_max)` and each radial profile step is at most the inner radius; otherwise it uses 256. `Hole` and `Boss` thread tools use 256 stations per turn for their combined bore cuts. The shell's recorded displacement remains the bound for the result. |
+| T9 | The private coil's station density is `agent-docs/helix-design.md` §5.2's, for `Thread`, `Hole` and `Boss` alike, and §1.1 splits its steps where the groove crosses an end. |
+
+### 1.1 Where the groove crosses an end
+
+A groove crosses a flat end of its face at the thread's own slope `s = P/(2π·ρ_max)`, 0.01 to 0.1. Where the held coil
+or cylinder departs from the true one by `d`, the corner made there moves along the end's rim by about `d/s`. Both
+operands are held finer there, so the slide stays small:
+
+- **The coil** (`threadplan.FineRuns`). Each end is a ring between two circles about the axis: a flat face, a lead-in's
+  cone or a countersink's cone. The station steps within 1.5 of every point where a profile corner crosses the ring, or
+  a profile side crosses one of its circles, are split. The split is the smallest that brings §5.4's departure estimate
+  to `0.002 mm · s`, between 2 and 32.
+- **The threaded cylinder** (`Plan.Chord`). The cut's fresh operands are meshed at `0.002 mm · s` when the pair's own
+  chord is coarser, but never at less than 1/32 of the pair's chord. A small thread in a large part therefore does not
+  chord the whole part at the thread's size.
+
+`Thread` reads the ends from the target's faces, `Hole` from its tools and from every flat face of the plate square to
+the axis, and `Boss` from its pilot's tools. `apitest.TestThreadsMeshFinely` holds rods, bores, partial, left-handed,
+lead-in, trapezoid and buttress threads, tapped holes and tapped bosses to a mesh bound of 0.012 to 0.015 mm.
+
+The corners at an end stay coarse in two cases:
+
+- The end is neither flat nor a cone about the axis, such as a tapped hole's mouth in a rod.
+- The threaded cylinder is already held as a mesh, as after a countersunk `Hole` followed by `Thread`. The cut cannot
+  mesh it again. `HoleCommand.Thread` cuts the same hole and thread within the bound.
+
+**The corners' bound.** A mesh Boolean elsewhere charges no slide along the rim
+(`agent-docs/faceted-vertex-bounds-design.md` §3.2, "Corners"). The Booleans of a thread cut do
+(`meshbool.WithCornerCharge`). At a rim point where two source faces of one operand meet a face of the other, the three
+true pieces lie within the slabs of their facets' planes, so they meet in the box those slabs cut out. Let `R` be how far
+that box reaches from the point. Where a true surface is known, its part within `R` lies within `K·R²/2` of its tangent
+plane there, for `K` its largest second derivative (`BoolMesh.tangentSlab`), and that slab is far thinner than the
+facet's own. The box of the thinner slabs gives a smaller `R`, and the step repeats while it gains. The corner states the
+largest `R` over its triples of facets, or its segments' own bound when that is larger.
+
+The known surfaces are the planes and cylinders a mesh Boolean retains, and the groove's walls: each is the surface a
+straight profile line sweeps along the screw motion (`surfacegeom.Screw`), found by the wall's role, which a tool made of
+several bodies keeps. A facet with no known surface keeps its plane's slab. A true
+piece also lies within its facet's own bound of the facet, so `R` never exceeds the farthest point of any of the three
+facets plus that facet's bound. That limit is what a corner states when its three planes are too close to parallel for
+floats to place their shared point.
 
 ## 2. Frame
 

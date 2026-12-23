@@ -24,7 +24,7 @@
 #   shard 12:  524.80s over 244 tests
 #   shard 13:  564.40s over 234 tests
 #   shard 14:  505.60s over 235 tests
-#   shard 15:  600.00s over 237 tests
+#   shard 15:  600.00s over 239 tests
 #
 0	618.60	TestCommonAxisRevolveSharedArcSpanUlpRadii
 1	0.90	TestAPIReferenceNamesExist
@@ -3607,6 +3607,9 @@
 15	2.40	TestTiltedBossPilotFollowsABossOffTheFaceCentre
 15	5.90	TestTiltedBossTakesAPilotAlongItsAxis
 15	0.00	TestTransformKeepsUpstreamCapRoles
+15	0.00	TestThreadEndCornersLieOnTheHelix
+15	0.00	TestTappedMouthCornersLieWithinTheirBounds
+15	0.00	TestThreadsMeshFinely
 15	0.00	TestUnderflowingLineRegionAreaPublishesBoundedZero
 15	0.00	TestUnionFaceMergeThenChamfer
 15	0.00	TestUnionRectangularFacePatchAcrossOtherAxis
