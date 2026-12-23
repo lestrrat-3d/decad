@@ -85,19 +85,19 @@ func SectorCylinderCut(ctx context.Context, op meshbool.OperationKind, env topo.
 		return nil, true, err
 	}
 	if radius < min(caps.LowRadius, caps.HighRadius) {
-		result, err := buildSectorAnnularCut(ctx, joined, caps, radius, wallGroup, xBoreAxis{})
+		result, check, err := buildSectorAnnularCut(ctx, joined, caps, radius, wallGroup, xBoreAxis{})
 		if err != nil {
 			return nil, true, err
 		}
-		body, err := facetedrecord.Build(ctx, env, result)
+		body, err := buildSectorBore(ctx, env, result, check)
 		return body, true, err
 	}
 	if radius > caps.LowRadius && radius < caps.HighRadius {
-		result, err := BuildSectorBandCut(ctx, joined, caps, radius, wallGroup, xBoreAxis{})
+		result, check, err := BuildSectorBandCut(ctx, joined, caps, radius, wallGroup, xBoreAxis{})
 		if err != nil {
 			return nil, true, err
 		}
-		body, err := facetedrecord.Build(ctx, env, result)
+		body, err := buildSectorBore(ctx, env, result, check)
 		return body, true, err
 	}
 	return nil, true, fmt.Errorf("%w: bore has no certified section crossing", decaderr.ErrUnsupported)
@@ -134,27 +134,27 @@ func sectorBoreWall(tool *topo.Body) (facetedrecord.Group, error) {
 // for a +X certificate, generalBoreAxis for one from the general record
 // branch.
 func buildSectorAnnularCut(ctx context.Context, joined facetedrecord.Payload, caps SectorBoreCaps,
-	radius float64, wallGroup facetedrecord.Group, bore sectorBoreAxis) (facetedrecord.Payload, error) {
+	radius float64, wallGroup facetedrecord.Group, bore sectorBoreAxis) (facetedrecord.Payload, func(context.Context) error, error) {
 	var empty facetedrecord.Payload
 	ring := joined.RevolveLoftJoin.CapRing
 	n := len(ring.Angles)
 	if len(joined.Tris) > SectorBoreMaxAuditTriangles-4*n ||
 		radius >= min(caps.LowRadius, caps.HighRadius) {
-		return empty, fmt.Errorf("%w: bore does not fit inside both radial caps", decaderr.ErrUnsupported)
+		return empty, nil, fmt.Errorf("%w: bore does not fit inside both radial caps", decaderr.ErrUnsupported)
 	}
 	maxStep, ok := revolvemesh.SectorRingMaxStep(ring.Angles)
 	if !ok {
-		return empty, fmt.Errorf("%w: joined section ring has no bounded station plan", decaderr.ErrUnsupported)
+		return empty, nil, fmt.Errorf("%w: joined section ring has no bounded station plan", decaderr.ErrUnsupported)
 	}
 	innerLowAt, innerHighAt, boreBound, err := bore.ring(ctx, caps, radius, ring.Angles, maxStep)
 	if err != nil {
-		return empty, err
+		return empty, nil, err
 	}
 	if proofbound.IsNonFinite(boreBound) || boreBound >= radius ||
 		max(joined.MeshBound, boreBound) > 0.1 ||
 		proofbound.AbsSumUpper(radius, joined.MeshBound, boreBound) >=
 			min(caps.LowRadius, caps.HighRadius) {
-		return empty, fmt.Errorf("%w: bore has no separate cap ring", decaderr.ErrUnsupported)
+		return empty, nil, fmt.Errorf("%w: bore has no separate cap ring", decaderr.ErrUnsupported)
 	}
 	clearance := proofbound.AbsSumUpper(radius, joined.MeshBound, boreBound)
 	section := joined.RevolveLoftJoin.Certificate.Section
@@ -163,7 +163,7 @@ func buildSectorAnnularCut(ctx context.Context, joined facetedrecord.Payload, ca
 			continue
 		}
 		if !bore.spanClear(span, clearance) {
-			return empty, fmt.Errorf("%w: section meridian may enter the bore", decaderr.ErrUnsupported)
+			return empty, nil, fmt.Errorf("%w: section meridian may enter the bore", decaderr.ErrUnsupported)
 		}
 	}
 	lowPos, highPos := make(map[int]int, n), make(map[int]int, n)
@@ -171,7 +171,7 @@ func buildSectorAnnularCut(ctx context.Context, joined facetedrecord.Payload, ca
 	for i := range n {
 		for _, v := range [...]int{caps.LowOuter[i], caps.HighOuter[i]} {
 			if v < 0 || v >= len(joined.Verts) || used[v] {
-				return empty, fmt.Errorf("%w: cap ring repeats a vertex", decaderr.ErrUnsupported)
+				return empty, nil, fmt.Errorf("%w: cap ring repeats a vertex", decaderr.ErrUnsupported)
 			}
 			used[v] = true
 		}
@@ -182,16 +182,16 @@ func buildSectorAnnularCut(ctx context.Context, joined facetedrecord.Payload, ca
 		Groups: append([]facetedrecord.Group(nil), joined.Groups...)}
 	for i, tri := range joined.Tris {
 		if err := ctx.Err(); err != nil {
-			return empty, err
+			return empty, nil, err
 		}
 		cell, fan, err := revolvemesh.SectorCapFan(tri, joined.Src[i], caps.LowAxis,
 			caps.LowGroup, lowPos, n)
 		if err != nil {
-			return empty, err
+			return empty, nil, err
 		}
 		if fan {
 			if lowSeen[cell] {
-				return empty, fmt.Errorf("%w: low cap repeats a cell", decaderr.ErrUnsupported)
+				return empty, nil, fmt.Errorf("%w: low cap repeats a cell", decaderr.ErrUnsupported)
 			}
 			lowSeen[cell] = true
 			continue
@@ -199,23 +199,23 @@ func buildSectorAnnularCut(ctx context.Context, joined facetedrecord.Payload, ca
 		cell, fan, err = revolvemesh.SectorCapFan(tri, joined.Src[i], caps.HighAxis,
 			caps.HighGroup, highPos, n)
 		if err != nil {
-			return empty, err
+			return empty, nil, err
 		}
 		if fan {
 			if highSeen[cell] {
-				return empty, fmt.Errorf("%w: high cap repeats a cell", decaderr.ErrUnsupported)
+				return empty, nil, fmt.Errorf("%w: high cap repeats a cell", decaderr.ErrUnsupported)
 			}
 			highSeen[cell] = true
 			continue
 		}
 		if !bore.triangleClear(tri, joined.Verts, clearance) {
-			return empty, fmt.Errorf("%w: untouched face may enter the bore", decaderr.ErrUnsupported)
+			return empty, nil, fmt.Errorf("%w: untouched face may enter the bore", decaderr.ErrUnsupported)
 		}
 		mesh.Add(tri, joined.Src[i])
 	}
 	for i := range n {
 		if !lowSeen[i] || !highSeen[i] {
-			return empty, fmt.Errorf("%w: cap fan misses an angular cell", decaderr.ErrUnsupported)
+			return empty, nil, fmt.Errorf("%w: cap fan misses an angular cell", decaderr.ErrUnsupported)
 		}
 	}
 	wallIndex := len(mesh.Groups)
@@ -248,28 +248,13 @@ func buildSectorAnnularCut(ctx context.Context, joined facetedrecord.Payload, ca
 		mesh.Add([3]int{innerLow[i], innerHigh[j], innerLow[j]}, wallIndex)
 	}
 	if err := tessellation.OrientJoinedMesh(mesh.Verts, mesh.Tris); err != nil {
-		return empty, err
-	}
-	if err := tessellation.RequireVertexLinks(ctx, len(mesh.Verts), mesh.Tris); err != nil {
-		return empty, err
-	}
-	if len(mesh.Tris) != len(joined.Tris)+4*n {
-		return empty, fmt.Errorf("%w: cap and wall triangle census changed", decaderr.ErrUnsupported)
+		return empty, nil, err
 	}
 	patches := revolvemesh.SectorBorePatchesOnto(mesh.Src, oldCount, n, false, caps.LowGroup, caps.HighGroup, -1,
 		wallIndex, bore.patchAxes())
-	// The audit reads ctx only through this budget: Step, StepN and Err. It
-	// calls ctx.Err at each multiple of WorkPollInterval steps, and its StepN
-	// replays the audit's bulk steps in one move per poll instead of one call
-	// per step.
-	if err := loftmesh.LoftCrossingAuditBoundedProjectedPatchesStreaming(proofbound.NewWorkBudget(ctx),
-		mesh.Verts, mesh.Tris, patches, SectorBoreMaxAuditTriangles,
-		SectorBoreMaxAuditScans); err != nil {
-		return empty, err
-	}
 	height := bore.height(caps)
 	if height <= 0 || proofbound.IsNonFinite(height) {
-		return empty, fmt.Errorf("%w: bore has no positive axial span", decaderr.ErrUnsupported)
+		return empty, nil, fmt.Errorf("%w: bore has no positive axial span", decaderr.ErrUnsupported)
 	}
 	shellArea := proofbound.ProductUpper(
 		proofbound.ProductUpper(2, proofbound.TwoPiUpper()),
@@ -279,7 +264,7 @@ func buildSectorAnnularCut(ctx context.Context, joined facetedrecord.Payload, ca
 	bound := max(joined.MeshBound, boreBound)
 	heldArea, err := proofbound.PerturbedAreaUpperContext(ctx, mesh.Verts, mesh.Tris, bound)
 	if err != nil {
-		return empty, err
+		return empty, nil, err
 	}
 	oldArea := joined.RevolveLoftJoin.Blank.Area
 	wallArea := proofbound.ProductUpper(
@@ -287,7 +272,7 @@ func buildSectorAnnularCut(ctx context.Context, joined facetedrecord.Payload, ca
 	areaSlack := proofbound.AbsSumUpper(joined.AreaSlack, heldArea,
 		oldArea.Value.Base(), oldArea.Bound.Base(), wallArea)
 	if proofbound.IsNonFinite(volumeGap) || proofbound.IsNonFinite(areaSlack) {
-		return empty, fmt.Errorf("%w: bore has no finite measure proof", decaderr.ErrUnsupported)
+		return empty, nil, fmt.Errorf("%w: bore has no finite measure proof", decaderr.ErrUnsupported)
 	}
 	result := joined
 	result.Verts, result.Tris, result.Src, result.Groups = mesh.Verts, mesh.Tris, mesh.Src, mesh.Groups
@@ -295,7 +280,9 @@ func buildSectorAnnularCut(ctx context.Context, joined facetedrecord.Payload, ca
 	result.VolSymDiff, result.AreaSlack = volumeGap, areaSlack
 	result.RevolveLoftJoin = nil
 	result.ContactAudited = true
-	return result, nil
+	return result, func(ctx context.Context) error {
+		return checkSectorBore(ctx, mesh, patches)
+	}, nil
 }
 
 // sectorJoinMixedAxis reports whether the join's tooth trim holds a limit
@@ -320,4 +307,27 @@ func sectorJoinMixedAxis(record *facetedrecord.RevolveLoftJoinRecord) bool {
 		}
 	}
 	return false
+}
+
+// checkSectorBore audits a bored sector join: its vertex links must be cycles
+// and no two facets may make contact.
+func checkSectorBore(ctx context.Context, mesh *facetedrecord.JoinedMesh, patches []loftmesh.ProjectedPatch) error {
+	if err := tessellation.RequireVertexLinks(ctx, len(mesh.Verts), mesh.Tris); err != nil {
+		return err
+	}
+	// NewWorkBudget's budget replays the audit's bulk steps in one move per
+	// poll instead of one call per step.
+	return loftmesh.LoftCrossingAuditBoundedProjectedPatchesStreaming(proofbound.NewWorkBudget(ctx),
+		mesh.Verts, mesh.Tris, patches, SectorBoreMaxAuditTriangles, SectorBoreMaxAuditScans)
+}
+
+// buildSectorBore builds the body of a bored sector join and leaves it check.
+func buildSectorBore(ctx context.Context, env topo.Env, result facetedrecord.Payload,
+	check func(context.Context) error) (*topo.Body, error) {
+	body, err := facetedrecord.Build(ctx, env, result)
+	if err != nil {
+		return nil, err
+	}
+	facetedrecord.LeaveCheck(body, check)
+	return body, nil
 }

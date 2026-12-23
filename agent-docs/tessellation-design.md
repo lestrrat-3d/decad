@@ -555,7 +555,13 @@ its sweep visits plus the cross-span candidate pairs it keeps
 Before building any slice, derive the candidate facet count from every walk's
 chord count and the global angular count with checked integer arithmetic. Refuse
 if that attempt exceeds `maxFacetsPerMesh`, or if adding it would exceed
-`maxFacetWorkPerCall`. Once the triangles exist, the revolve contact audit
+`maxFacetWorkPerCall`. The revolve contact audit is a held check of the finished mesh
+(`tessaudit.Leave`). A mesh asked for by `Body.Tessellate` at `VerifyBoundary` or above runs it at once and
+returns its refusal. A mesh built inside a modeling operation records it unrun, and the result carries it to
+`Document.Verify`. The pair ceiling is not left to the check: every build at `VerifyBoundary` or above scans for
+the candidate pairs, counts them against the ceiling and refuses past it, because that refusal is what chords a
+boolean operand coarser. A cached mesh keeps its unrun checks and settles them again on every hit. A contact never
+starts a finer attempt. The audit
 indexes their boxes in a balanced spatial tree and builds only pairs that can still touch
 under the charged displacement. Each tree-node visit and candidate pair consumes
 the cumulative `MaxFacetPairTestsPerCall` budget. The whole candidate list and

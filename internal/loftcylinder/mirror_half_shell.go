@@ -14,7 +14,7 @@ import (
 )
 
 // MirrorHalfShell is the transient held shell and cap map before root binds
-// live sources, audits the exact blank, and publishes a fresh result.
+// live sources and publishes a fresh result.
 type MirrorHalfShell struct {
 	Payload     facetedrecord.Payload
 	CapGroups   [2]int
@@ -111,13 +111,6 @@ func AssembleMirrorJoin(ctx context.Context, lower, upper facetedrecord.Payload,
 	}
 	if capGroups[0] < 0 || capGroups[1] < 0 {
 		return MirrorHalfShell{}, fmt.Errorf("%w: mirrored cylinder has no exterior cap groups", decaderr.ErrUnsupported)
-	}
-	if err := tessellation.RequireVertexLinks(ctx, len(verts), tris); err != nil {
-		return MirrorHalfShell{}, fmt.Errorf("%w: mirrored cylinder seam has an invalid vertex link: %s", decaderr.ErrUnsupported, err)
-	}
-	if err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), verts, tris,
-		loftmesh.MaxLoftAuditTriangles, AuditMaxScans); err != nil {
-		return MirrorHalfShell{}, err
 	}
 	bound := max(lower.MeshBound,
 		proofbound.AbsSumUpper(upper.MeshBound, bridgeBound))
@@ -238,13 +231,6 @@ func AssembleMirrorBore(ctx context.Context, lower, upper facetedrecord.Payload,
 	if capGroups[0] < 0 || capGroups[1] < 0 || wallGroups[0] < 0 || wallGroups[1] < 0 {
 		return MirrorHalfShell{}, fmt.Errorf("%w: reflected circular bore lost an exterior annulus", decaderr.ErrUnsupported)
 	}
-	if err := tessellation.RequireVertexLinks(ctx, len(verts), tris); err != nil {
-		return MirrorHalfShell{}, fmt.Errorf("%w: reflected circular bore has an invalid vertex link: %s", decaderr.ErrUnsupported, err)
-	}
-	if err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), verts, tris,
-		loftmesh.MaxLoftAuditTriangles, AuditMaxScans); err != nil {
-		return MirrorHalfShell{}, err
-	}
 	bound := max(lower.MeshBound,
 		proofbound.AbsSumUpper(upper.MeshBound, bridgeBound))
 	volumeGap := proofbound.AbsSumUpper(lower.VolSymDiff, upper.VolSymDiff, bridgeVolume)
@@ -288,4 +274,14 @@ func AssembleMirrorBore(ctx context.Context, lower, upper facetedrecord.Payload,
 		},
 		CapGroups: capGroups, Outer: outer, Inner: inner, WallGroups: wallGroups,
 	}, nil
+}
+
+// auditHalfShell proves a sewn mirror shell's vertex links and that no two of
+// its facets make contact.
+func auditHalfShell(ctx context.Context, verts []r3.Vec, tris [][3]int) error {
+	if err := tessellation.RequireVertexLinks(ctx, len(verts), tris); err != nil {
+		return fmt.Errorf("%w: mirrored cylinder seam has an invalid vertex link: %s", decaderr.ErrUnsupported, err)
+	}
+	return loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), verts, tris,
+		loftmesh.MaxLoftAuditTriangles, AuditMaxScans)
 }

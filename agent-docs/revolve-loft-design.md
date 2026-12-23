@@ -221,10 +221,13 @@ admitted sectors use one ring mesh.
 Serial and variadic `Union` use the same constructor; serial joins retain the
 original Revolve, source certificate, placed sources, and dynamic ring IDs.
 
-Each construction must pass connected orientation, vertex links, the exact
-triangle contact audit, a boundary bound within the join's ceiling (0.1 mm unless
+Each construction must pass connected orientation, a boundary bound within the join's ceiling (0.1 mm unless
 `Refine` set a smaller one, `agent-docs/body-refine-design.md` §4), finite area and occupied
 volume bounds, and a measured-volume increase over the original Revolve.
+The vertex-link audit and the exact triangle contact audit are not construction
+gates. The builder records them on the body unrun, `Document.Verify` runs them
+(`agent-docs/verification-design.md`, "Unrun held checks"), and a contact leaves
+validity undecided.
 For each cap whose held triangles form a single graph over the plane normal
 to the Revolve axis, the audit may omit pairs within that cap. It proves
 strict and consistent projected triangle orientation, opposite use of each
@@ -262,16 +265,15 @@ that slack it says to call `MatchingFaces` on the Cut or Intersect command that 
 the cone cut. Every sector carries the same cap, so the joined mesh grows with the sector
 count. With fewer than four sources, the first attempt subdivides each cap four
 times; with four or more sources, it subdivides each cap twice. When the
-mesh would pass the triangle ceiling or the crossing audit's scan allowance, the builder
+mesh would pass the triangle ceiling, the builder
 retries with one fewer subdivision, down to none, without using up an attempt, and cap refinement adds cells back only
 where the bound needs them. The sector count has no fixed limit of its own.
 The builder makes at most eight construction attempts. Before the next one, a cap
-bound refusal lowers the cone cap limit, a specific cap/root adjacency contact
-or a placed cap whose root contact misses the ring stations by more than the
+bound refusal lowers the cone cap limit, a placed cap whose root contact misses the ring stations by more than the
 seam allowance quarters the angular sag allowance, and an occupied-volume
 refusal scales that allowance by a factor from 0.1 to 0.5 set by its measured
-margin (`max(0.1, min(0.5, 0.5·gain/bound))`, `internal/revolveshell/sector_join_build.go`). Each new
-mesh must pass the same exact audit. Refusal leaves all operands live. The
+margin (`max(0.1, min(0.5, 0.5·gain/bound))`, `internal/revolveshell/sector_join_build.go`). No
+cap/root contact starts another attempt. Refusal leaves all operands live. The
 source class requires an unplaced, full Revolve about an axis that
 `agent-docs/revolve-axis-design.md` §3 admits. Transformed Revolves and
 other axes use the ordinary Boolean route or refuse.
@@ -312,7 +314,7 @@ those stations. Existing bore callers keep their 0.025 radian station limit (`ci
 this route supplies the certified joined ring's largest step and requires a
 0.1 mm result boundary bound. The rewrite limits stations to 4,608, audited
 triangles to 1,321,696 and audit scans to 400 million. It checks connected
-orientation, vertex links and triangle contacts before building a result.
+orientation before building a result, and records the vertex-link and contact audits unrun.
 The station limit is `revolvemesh.SectorBoreMaxStations` (4,608). Chord sag grows with the square of the angular step,
 so a fitted-route join that starts at a quarter of the plain sag halves the step and doubles the stations.
 `TestSectorRingMaxStepStationCap` accepts rings of 2,304 and 2,368 stations and refuses one past the cap.

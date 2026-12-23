@@ -589,3 +589,32 @@ func revolveSweepAxisFor(n int, boxAt func(int) [2]r3.Vec) int {
 	}
 	return best
 }
+
+// CheckWork applies Audit's fixed pair-work ceiling without running its pair
+// predicates: it scans for the candidate pairs and counts them. It returns the
+// work an audit of this mesh would charge, and Audit's work-limit refusal when
+// that passes the ceiling. A modeling operation reads it to chord an operand
+// coarser while leaving the predicates to Document.Verify.
+func (a RevolveFacetAudit) CheckWork(ctx context.Context, charged uint64) (uint64, error) {
+	ceiling := uint64(proofbound.MaxFacetPairTestsPerCall)
+	margin := proofbound.ProductUpper(2, a.delta)
+	if charged > ceiling {
+		return 0, revolveFacetPairWorkLimit()
+	}
+	if !(margin >= 0) || proofbound.IsNonFinite(margin) {
+		return 0, fmt.Errorf("%w: revolve facet audit has no finite margin", decaderr.ErrUnsupported)
+	}
+	scan := revolveCandidateBudget{parent: proofbound.NewWorkBudget(ctx), remaining: ceiling - charged}
+	rows, err := adaptiveContactCandidates(&scan, a.boxes, a.tris, margin)
+	if errors.Is(err, proofbound.ErrWallWorkBudget) {
+		return scan.used, revolveFacetPairWorkLimit()
+	}
+	if err != nil {
+		return scan.used, err
+	}
+	count := uint64(revolveRowsLen(rows))
+	if count > scan.remaining {
+		return scan.used, revolveFacetPairWorkLimit()
+	}
+	return scan.used + count, nil
+}

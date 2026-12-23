@@ -1,13 +1,11 @@
 package revolveshell
 
 import (
-	"errors"
 	"fmt"
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
-	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/pointcone"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -257,36 +255,6 @@ func AccumulateSectorJoinBounds(state *SectorJoinBounds, plan SectorJoinPlan,
 	state.SourceVolume, state.SourceArea = sourceVolume, sourceArea
 	state.RefineCapLimit, state.CapRefinePossible = refineCapLimit, capRefinePossible
 	return nil
-}
-
-// RootCapContact permits a retry only for a mapped cap contacting the Revolve face
-// adjacent to its authenticated root span. Every candidate faces the full
-// contact, topology, and measure audit again.
-func RootCapContact(src, ringGroups []int, rootSpan int, plans []SectorJoinPlan, err error) bool {
-	var contact *loftmesh.LoftContactError
-	if !errors.As(err, &contact) ||
-		contact.Reason != "share no recorded vertex, but make contact" ||
-		contact.I < 0 || contact.J < 0 ||
-		contact.I >= len(src) || contact.J >= len(src) ||
-		len(plans) == 0 || rootSpan < 0 ||
-		rootSpan >= len(ringGroups) {
-		return false
-	}
-	prev := (rootSpan + len(ringGroups) - 1) % len(ringGroups)
-	next := (rootSpan + 1) % len(ringGroups)
-	isNeighbor := func(group int) bool {
-		return group >= 0 && (group == ringGroups[prev] || group == ringGroups[next])
-	}
-	isCap := func(group int) bool {
-		for _, plan := range plans {
-			if group == plan.CapGroups[0] || group == plan.CapGroups[1] {
-				return true
-			}
-		}
-		return false
-	}
-	a, b := src[contact.I], src[contact.J]
-	return isCap(a) && isNeighbor(b) || isCap(b) && isNeighbor(a)
 }
 
 // sectorSnapError reports a placed cap whose root contact lies farther from

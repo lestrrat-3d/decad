@@ -17,8 +17,7 @@ import (
 
 // BuildMirrorJoin builds the mirrored Loft/cylinder Union from its certified
 // lower circular Join lowerHalf: it reflects the lower slab by reflection in
-// env, assembles and proves the joined shell, audits both outer cap disks on
-// blank's cap levels, gives the cap groups the blank's and every pair's cap
+// env, assembles the joined shell, leaves its audit unrun, gives the cap groups the blank's and every pair's cap
 // origins and the blank's planar cap tags, and records blank, the source
 // Join, pairs and lowerHalf for a later Union or bore. env.Ref names the
 // result's cap roles.
@@ -49,15 +48,6 @@ func BuildMirrorJoin(ctx context.Context, env topo.Env, blank *topo.Body, pairs 
 	if !ok {
 		return nil, fmt.Errorf("%w: mirrored cylinder lost its circular blank", decaderr.ErrUnsupported)
 	}
-	for endCap, outline := range shell.CapOutlines {
-		z := fullBlank.Z0
-		if endCap == 1 {
-			z = fullBlank.Z1
-		}
-		if !AuditCap(ctx, shell.Payload.Verts, shell.Payload.Tris, shell.Payload.Src, outline, shell.CapGroups[endCap], z, endCap == 0) {
-			return nil, fmt.Errorf("%w: mirrored cylinder cap does not tile its recorded outline", decaderr.ErrUnsupported)
-		}
-	}
 	fp := shell.Payload
 	fp.LoftMirrorCylinderJoin = &facetedrecord.LoftMirrorCylinderJoinRecord{
 		Blank: blank, Source: source, Pairs: append([]*topo.Body(nil), pairs...),
@@ -72,13 +62,21 @@ func BuildMirrorJoin(ctx context.Context, env topo.Env, blank *topo.Body, pairs 
 		return nil, err
 	}
 	TagBridgedTop(&fp, shell.CapGroups[1], []float64{bridgeBound})
-	return buildMirrorWithWarnings(ctx, env, fp, lowerHalf, upperHalf)
+	body, err := buildMirrorWithWarnings(ctx, env, fp, lowerHalf, upperHalf)
+	if err != nil {
+		return nil, err
+	}
+	levels := [2]float64{fullBlank.Z0, fullBlank.Z1}
+	facetedrecord.LeaveCheck(body, func(ctx context.Context) error {
+		return checkMirrorJoin(ctx, shell, levels)
+	})
+	return body, nil
 }
 
 // BuildMirrorBore builds the mirrored circular bore from the bored lower half
 // lowerBody of record's Join: it reflects the lower half through the source
-// Loft's end frame in env, assembles and proves the bored shell, audits both
-// exterior annuli on the blank's cap levels, and gives them the cap origins
+// Loft's end frame in env, assembles the bored shell, leaves its audit unrun,
+// and gives them the cap origins
 // and planar cap tags BuildMirrorJoin gives the Join's caps. env.Ref names
 // the result's cap roles.
 func BuildMirrorBore(ctx context.Context, env topo.Env, record *facetedrecord.LoftMirrorCylinderJoinRecord,
@@ -114,16 +112,6 @@ func BuildMirrorBore(ctx context.Context, env topo.Env, record *facetedrecord.Lo
 	if !ok || !MirrorBlank(fullBlank) {
 		return nil, fmt.Errorf("%w: reflected circular bore lost its exact blank", decaderr.ErrUnsupported)
 	}
-	for endCap, group := range shell.CapGroups {
-		z := fullBlank.Z0
-		if endCap == 1 {
-			z = fullBlank.Z1
-		}
-		if !AuditAnnulus(ctx, shell.Payload.Verts, shell.Payload.Tris, shell.Payload.Src,
-			shell.Outer[endCap], shell.Inner[endCap], group, z, endCap == 0) {
-			return nil, fmt.Errorf("%w: reflected circular bore cap does not tile its annulus", decaderr.ErrUnsupported)
-		}
-	}
 	fp := shell.Payload
 	fp.LoftMirrorCylinderBore = &facetedrecord.LoftMirrorCylinderBoreRecord{
 		Join: record, LowerBore: lowerBody, CapGroups: shell.CapGroups,
@@ -137,7 +125,52 @@ func BuildMirrorBore(ctx context.Context, env topo.Env, record *facetedrecord.Lo
 		return nil, err
 	}
 	TagBridgedTop(&fp, shell.CapGroups[1], []float64{record.BridgeBound})
-	return buildMirrorWithWarnings(ctx, env, fp, lowerBody, upperBody)
+	body, err := buildMirrorWithWarnings(ctx, env, fp, lowerBody, upperBody)
+	if err != nil {
+		return nil, err
+	}
+	levels := [2]float64{fullBlank.Z0, fullBlank.Z1}
+	facetedrecord.LeaveCheck(body, func(ctx context.Context) error {
+		return checkMirrorBore(ctx, shell, levels)
+	})
+	return body, nil
+}
+
+// checkMirrorJoin audits the sewn halves of a mirrored circular Join: no two
+// facets may make contact and each cap group must tile its recorded outline.
+func checkMirrorJoin(ctx context.Context, shell MirrorHalfShell, levels [2]float64) error {
+	p := shell.Payload
+	if err := auditHalfShell(ctx, p.Verts, p.Tris); err != nil {
+		return err
+	}
+	for endCap, outline := range shell.CapOutlines {
+		if !AuditCap(ctx, p.Verts, p.Tris, p.Src, outline, shell.CapGroups[endCap], levels[endCap], endCap == 0) {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return fmt.Errorf("%w: mirrored cylinder cap does not tile its recorded outline", decaderr.ErrUnsupported)
+		}
+	}
+	return nil
+}
+
+// checkMirrorBore is checkMirrorJoin for a mirrored circular bore, whose caps
+// are annuli.
+func checkMirrorBore(ctx context.Context, shell MirrorHalfShell, levels [2]float64) error {
+	p := shell.Payload
+	if err := auditHalfShell(ctx, p.Verts, p.Tris); err != nil {
+		return err
+	}
+	for endCap, group := range shell.CapGroups {
+		if !AuditAnnulus(ctx, p.Verts, p.Tris, p.Src, shell.Outer[endCap], shell.Inner[endCap], group,
+			levels[endCap], endCap == 0) {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return fmt.Errorf("%w: reflected circular bore cap does not tile its annulus", decaderr.ErrUnsupported)
+		}
+	}
+	return nil
 }
 
 // buildMirrorWithWarnings builds the final shell and merges only warnings from

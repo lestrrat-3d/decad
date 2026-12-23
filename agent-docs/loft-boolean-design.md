@@ -2,6 +2,14 @@
 
 One part per Loft Boolean route. Each part keeps its own decision IDs and `§` numbers; cite a `§` number as "Part name §N".
 
+## Audits run by Verify
+
+No route in this document audits the mesh it finishes. The vertex-link, triangle-crossing, cap tiling and root
+chord audits named below are recorded on the built body as held checks, unrun. `Document.Verify` runs them, and a
+failure leaves the body's validity undecided (`agent-docs/verification-design.md`, "Unrun held checks"). An input
+body an operation consumes passes its unrun checks to the result. Admission gates on inputs, closed-shell
+assembly, orientation and every published bound stay in the operation.
+
 ## Mirror Boolean
 
 This document owns the certified `Union` of one two-section Loft and its

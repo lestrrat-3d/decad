@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -11,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolvemesh"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
+	"github.com/lestrrat-3d/decad/internal/tessaudit"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -138,8 +140,12 @@ func TessellateChainSweep(ctx context.Context, b *topo.Body, sp chainSweepPayloa
 		if auditErr != nil {
 			return nil, topobuild.LiftAuditError(auditErr)
 		}
-		if auditErr = revolvemesh.RevolveContactAudit(budget, data, mesh.Triangles, coord); auditErr != nil {
-			return nil, topobuild.LiftAuditError(auditErr)
+		tris := slices.Clone(mesh.Triangles)
+		if err := tessaudit.Leave(ctx, func(ctx context.Context) error {
+			return topobuild.LiftAuditError(revolvemesh.RevolveContactAudit(proofbound.NewWorkBudget(ctx),
+				data, tris, coord))
+		}); err != nil {
+			return nil, err
 		}
 	}
 	if verify >= VerifyAll {
