@@ -102,18 +102,22 @@ func (bm *BoolMesh) planeSlab(i int, frame r3.Frame) (float64, bool) {
 }
 
 // trimClearRim returns rim, the bound of the segment contact c of facets i and
-// j, or the wider bound read from the faces' whole bounds where a curved trim
+// j, or the wider bound read from both faces' whole bounds where a curved trim
 // can matter. A facet's plane bounds its true piece only where the piece
-// exists. The true rim lies within rim of the held segment, so a planar facet
-// keeps its smaller slab only when every point that close to the segment is
-// clear of its face's chords (agent-docs/faceted-source-retention-design.md §11).
+// exists. The true rim lies within rim of the held segment, so the facets keep
+// their smaller slabs only when every point that close to the segment is clear
+// of both faces' chords (agent-docs/faceted-source-retention-design.md §11).
+// One failure drops both slabs, because the wider rim reaches farther than the
+// other facet was cleared for.
 func trimClearRim(ma, mb *BoolMesh, i, j int, c TriContact, rim float64) float64 {
 	if !ma.trimmed(i) && !mb.trimmed(j) {
 		return rim
 	}
 	site := segmentSite(c.P0, c.P1)
-	a, b := ma.trimSlab(i, site, rim), mb.trimSlab(j, site, rim)
-	return max(rim, RimBound(a, b, c.Sin2))
+	if ma.trimClear(i, site, rim) && mb.trimClear(j, site, rim) {
+		return rim
+	}
+	return max(rim, RimBound(ma.wholeSlab(i), mb.wholeSlab(j), c.Sin2))
 }
 
 // trimmed reports whether facet i lies on a planar face with a curved trim and
@@ -122,9 +126,14 @@ func (bm *BoolMesh) trimmed(i int) bool {
 	return bm.PlanarChords != nil && len(bm.PlanarChords[i]) > 0 && bm.contactSlab(i) < bm.PlanarFull[i]
 }
 
-func (bm *BoolMesh) trimSlab(i int, site [2]r3.Vec, rim float64) float64 {
-	if !bm.trimmed(i) || ChordClear(site[0], site[1], bm.PlanarChords[i], proofbound.AbsSumUpper(bm.PlanarReach[i], rim)) {
-		return bm.contactSlab(i)
+func (bm *BoolMesh) trimClear(i int, site [2]r3.Vec, rim float64) bool {
+	return !bm.trimmed(i) || ChordClear(site[0], site[1], bm.PlanarChords[i], proofbound.AbsSumUpper(bm.PlanarReach[i], rim))
+}
+
+// wholeSlab is the slab of facet i that holds beside a curved trim too.
+func (bm *BoolMesh) wholeSlab(i int) float64 {
+	if bm.trimmed(i) {
+		return bm.PlanarFull[i]
 	}
-	return bm.PlanarFull[i]
+	return bm.contactSlab(i)
 }

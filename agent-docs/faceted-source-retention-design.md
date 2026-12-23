@@ -796,7 +796,8 @@ the planar record (tessellation §2) covers:
   Any other facet keeps its face's bound.
 - A contact on a clear facet checks the rim it makes (`meshbool.trimClearRim`). The true rim lies within the rim bound
   of the held segment, so the box around the segment must stay farther from every chord than the chording's reach plus
-  that rim bound. A contact that fails this reads its face's whole bound.
+  that rim bound. A contact that fails this for either facet reads both faces' whole bounds, because the wider
+  rim reaches farther than the other facet was cleared for.
 
 **Displaced plane.** A retained `Plane` that states `AxialDelta` δ (a source
 whose level does not convert exactly) may lie δ off its tag along the normal.
