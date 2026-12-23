@@ -2,6 +2,7 @@ package prismcells
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -121,6 +122,9 @@ func tryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Paylo
 				return unchangedCutPayload(pa), true, nil
 			}
 		}
+		if op == meshbool.OpCut && admission == pairAxisCertificateMiss {
+			return movedHoleCut(ctx, budget, pa, pb)
+		}
 		return prismrecord.Payload{}, false, nil
 	}
 
@@ -203,6 +207,38 @@ func tryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Paylo
 	}
 	result, err = restoreFarHoles(budget, result, pa, far)
 	return result, err == nil, err
+}
+
+// movedHoleCut cuts a tool that a translation along the sweep placed, where the
+// tool leaves one whole hole through the target
+// (agent-docs/prism-boolean-design.md §3.1, "Moved hole tool"). G3's placed axis
+// makes the section map the identity, so an undisplaced pair records an
+// undisplaced section. A tool that crosses or touches a target wall misses, and
+// so does every refusal: the mesh path can build those pairs.
+func movedHoleCut(ctx context.Context, budget *proofbound.WorkBudget, target, tool prismrecord.Payload) (prismrecord.Payload, bool, error) {
+	if target.SectionDelta != 0 || tool.SectionDelta != 0 || len(tool.Profile.Holes) != 0 ||
+		!prismplacement.CutZIntervalSpans(target.PlacementOperand(), tool.PlacementOperand()) {
+		return prismrecord.Payload{}, false, nil
+	}
+	for _, p := range []prismrecord.Payload{target, tool} {
+		trimmed, err := ProfileHasTrimmedCircularSource(budget, p.Profile.Outer, p.Profile.Holes)
+		if err != nil || trimmed {
+			return prismrecord.Payload{}, false, err
+		}
+	}
+	reexpress := &Reexpression{Identity: true}
+	near, far, _, ok, err := NearCutTarget(budget, target, tool, reexpress)
+	if err != nil || !ok {
+		return prismrecord.Payload{}, false, err
+	}
+	result, ok, err := resolveAndBuildNestedCut(ctx, budget, near, tool, reexpress)
+	if err == nil && ok && len(far) != 0 {
+		result, err = restoreFarHoles(budget, result, target, far)
+	}
+	if errors.Is(err, decaderr.ErrUnsupported) {
+		return prismrecord.Payload{}, false, ctx.Err()
+	}
+	return result, ok && err == nil, err
 }
 
 // AdmitIntersectPair runs Intersect's own per-op preamble from
@@ -310,6 +346,9 @@ type pairAdmission uint8
 const (
 	pairRejected pairAdmission = iota
 	pairCoplanarityMiss
+	// pairAxisCertificateMiss is a pair on G3's placed axis whose sections
+	// PlacedAxisProfileAdmitted does not certify.
+	pairAxisCertificateMiss
 	pairAdmitted
 )
 
@@ -338,8 +377,11 @@ func admitPair(budget *proofbound.WorkBudget, op meshbool.OperationKind, a, b to
 	shared := prismplacement.SharedAxisOf(pa.PlacementOperand(), pb.PlacementOperand())
 	if shared.OK && pa.Xform != pb.Xform {
 		admitted, err := PlacedAxisProfileAdmitted(budget, op, pa, pb)
-		if err != nil || !admitted {
+		if err != nil {
 			return prismrecord.Payload{}, prismrecord.Payload{}, pairRejected, err
+		}
+		if !admitted {
+			return pa, pb, pairAxisCertificateMiss, nil
 		}
 	}
 	if !shared.OK { // G3
