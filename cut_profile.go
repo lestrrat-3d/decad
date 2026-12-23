@@ -8,6 +8,9 @@ import (
 	"github.com/lestrrat-3d/decad/internal/featureoption"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
+	"github.com/lestrrat-3d/decad/internal/prismcells"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/sketch"
 	"github.com/lestrrat-3d/units"
 )
@@ -146,5 +149,28 @@ func cutProfiles(ctx context.Context, kind OperationKind, target *Body, s *sketc
 		}
 		tools = append(tools, tool)
 	}
-	return combineTools(ctx, d, kind, target, meshbool.OpCut, tools, len(tools) > 1, nil, capture)
+	merge, err := mergeTools(ctx, tools)
+	if err != nil {
+		return nil, err
+	}
+	return combineTools(ctx, d, kind, target, meshbool.OpCut, tools, merge, nil, capture)
+}
+
+// mergeTools reports whether a profile cut unites its tools before cutting.
+// Several tools are united unless they are prisms that are certainly apart and
+// too many for one union scene (prismcells.ToolsNeedNoUnion).
+func mergeTools(ctx context.Context, tools []*Body) (bool, error) {
+	if len(tools) < 2 {
+		return false, nil
+	}
+	prisms := make([]prismrecord.Payload, len(tools))
+	for i, tool := range tools {
+		p, ok := bodyNode(tool).Payload.(prismrecord.Payload)
+		if !ok {
+			return true, nil
+		}
+		prisms[i] = p
+	}
+	apart, err := prismcells.ToolsNeedNoUnion(proofbound.NewWorkBudget(ctx), prisms)
+	return !apart, err
 }

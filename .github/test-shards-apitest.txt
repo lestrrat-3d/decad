@@ -3636,3 +3636,5 @@
 15	0.00	TestVertexFrameOriginBoundEnclosesLift
 15	0.00	TestWallNarrowConeTaperZero
 15	0.00	TestWallSphereCentreOffAxisUndecided
+15	0.00	TestCutExtrudeManyRoundHoles
+15	0.00	TestCutExtrudeAroundOneOfManyRoundHoles

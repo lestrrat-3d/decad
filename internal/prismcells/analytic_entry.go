@@ -169,10 +169,14 @@ func tryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Paylo
 	if err != nil {
 		return prismrecord.Payload{}, false, err
 	}
-	if !withinCap {
-		return prismrecord.Payload{}, false, WithWorkLimit(fmt.Errorf(
+	overCap := func() error {
+		return WithWorkLimit(fmt.Errorf(
 			`%w: the analytic %s scene charges at least %d arranger segments against this evaluator's cap of %d (each line costs 1, each circle or arc up to 256 by its turn); combine the sections into one profile instead of applying this op once per feature, or accept the mesh path by making the pair non-coplanar`,
 			decaderr.ErrUnsupported, op, segments, MaxArrangementSegments), segments)
+	}
+	// An over-cap Cut may still arrange the holes near its tool alone.
+	if !withinCap && op != meshbool.OpCut {
+		return prismrecord.Payload{}, false, overCap()
 	}
 
 	reexpress, err := NewChargedReexpression(budget, pa, pb)
@@ -180,13 +184,22 @@ func tryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Paylo
 		return prismrecord.Payload{}, false, err
 	}
 
-	switch op {
-	case meshbool.OpUnion:
-		result, ok, err := ResolveAndBuildUnion(ctx, budget, pa, pb, reexpress)
-		return result, ok, err
-	default: // meshbool.OpCut
-		return ResolveAndBuildCut(ctx, budget, pa, pb, reexpress)
+	if op == meshbool.OpUnion {
+		return ResolveAndBuildUnion(ctx, budget, pa, pb, reexpress)
 	}
+	near, far, _, ok, err := NearCutTarget(budget, pa, pb, reexpress)
+	if err != nil {
+		return prismrecord.Payload{}, false, err
+	}
+	if !ok {
+		return prismrecord.Payload{}, false, overCap()
+	}
+	result, ok, err := ResolveAndBuildCut(ctx, budget, near, pb, reexpress)
+	if err != nil || !ok || len(far) == 0 {
+		return result, ok, err
+	}
+	result, err = restoreFarHoles(budget, result, pa, far)
+	return result, err == nil, err
 }
 
 // AdmitIntersectPair runs Intersect's own per-op preamble from

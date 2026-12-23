@@ -55,7 +55,14 @@ func buildBlindCut(ctx context.Context, budget *proofbound.WorkBudget, target, t
 	}
 	openAtTop, openAtBottom := arms.openAtTop, arms.openAtBottom
 	inner, innerDenoted := toolInnerEndShift(tool, z0, z1, openAtBottom, shift)
-	segments, withinCap, err := prismcells.RegionsWithinWorkCap(budget, target.Profile, tool.Profile)
+	if reexpress == nil {
+		var err error
+		reexpress, err = prismcells.NewReexpression(target.PlacementOperand(), tool.PlacementOperand())
+		if err != nil {
+			return Payload{}, false, err
+		}
+	}
+	near, far, segments, withinCap, err := prismcells.NearCutTarget(budget, target, tool, reexpress)
 	if err != nil {
 		return Payload{}, false, err
 	}
@@ -64,23 +71,17 @@ func buildBlindCut(ctx context.Context, budget *proofbound.WorkBudget, target, t
 			`%w: the analytic cut scene charges %d arranger segments against the cap of %d`,
 			decaderr.ErrUnsupported, segments, prismcells.MaxArrangementSegments), segments)
 	}
-	if reexpress == nil {
-		reexpress, err = prismcells.NewReexpression(target.PlacementOperand(), tool.PlacementOperand())
-		if err != nil {
-			return Payload{}, false, err
-		}
-	}
-	scene, profiles, tags, sceneDelta, err := prismcells.CutCells(ctx, budget, target.Profile, tool.Profile, reexpress)
+	scene, profiles, tags, sceneDelta, err := prismcells.CutCells(ctx, budget, near.Profile, tool.Profile, reexpress)
 	if err != nil {
 		return Payload{}, false, err
 	}
-	match, resolved, err := prismcells.MatchCut(budget, tags, profiles, len(target.Profile.Holes))
+	match, resolved, err := prismcells.MatchCut(budget, tags, profiles, len(near.Profile.Holes))
 	if err != nil {
 		return Payload{}, false, err
 	}
 	var enclosing prismcells.EnclosingCutMatch
 	if !resolved {
-		enclosing, resolved, err = prismcells.MatchEnclosingCut(budget, tags, profiles, len(target.Profile.Holes))
+		enclosing, resolved, err = prismcells.MatchEnclosingCut(budget, tags, profiles, len(near.Profile.Holes))
 		if err != nil || !resolved {
 			return Payload{}, false, err
 		}
@@ -97,17 +98,18 @@ func buildBlindCut(ctx context.Context, budget *proofbound.WorkBudget, target, t
 	if err != nil {
 		return Payload{}, false, err
 	}
-	kept := target.Profile
+	kept := near.Profile
 	if len(enclosing.EnclosedHoles) != 0 {
 		kept.Holes = make([]sectionrecord.LoopRecord, 0, len(enclosing.OutsideHoles))
 		for _, i := range enclosing.OutsideHoles {
-			kept.Holes = append(kept.Holes, target.Profile.Holes[i])
+			kept.Holes = append(kept.Holes, near.Profile.Holes[i])
 		}
 	}
 	cutRegion, err = prismcells.CanonicalStackedCut(budget, kept, match, tags, cutRegion)
 	if err != nil {
 		return Payload{}, false, err
 	}
+	cutRegion = prismcells.WithFarHoles(cutRegion, far)
 	innerDelta := tool.Z0Delta
 	if openAtBottom {
 		innerDelta = tool.Z1Delta
@@ -141,7 +143,7 @@ func buildBlindCut(ctx context.Context, budget *proofbound.WorkBudget, target, t
 	if len(enclosing.EnclosedHoles) != 0 {
 		innerHoles := make([]sectionrecord.LoopRecord, 0, len(enclosing.EnclosedHoles))
 		for _, i := range enclosing.EnclosedHoles {
-			innerHoles = append(innerHoles, target.Profile.Holes[i])
+			innerHoles = append(innerHoles, near.Profile.Holes[i])
 		}
 		toolHole := cutRegion.Holes[len(cutRegion.Holes)-1]
 		exposed, err := EnclosingExposed(ctx, toolHole, innerHoles)

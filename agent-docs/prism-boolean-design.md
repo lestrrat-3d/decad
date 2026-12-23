@@ -1319,7 +1319,24 @@ narrowed range. The scene builders (`prismcells.BuildScene`,
 entity they create with sketch's own densification over the entity's floats and
 return `prismcells.WithWorkLimit` when the sum exceeds the cap. A caller whose
 over-cap answer is a silent miss maps that `*WorkLimitError` to its miss;
-every other caller returns it (Part K §4). `sketch.Sketch.Profiles` is synchronous and has no
+every other caller returns it (Part K §4).
+
+**Holes apart from a Cut's tool.** Every whole circle costs 256 segments, so a
+scene holding all of a plate's round holes passes the cap at the sixteenth. A
+`Cut` over the cap therefore leaves out of its scene each target hole whose box
+is apart from the tool's box by more than the operands' displacements plus
+1e-6 of their coordinate size, and puts that loop back into the result
+verbatim (`prismcells.NearCutTarget`). This is a 2D answer decad computes
+itself, for performance: such a hole lies inside the target's outer loop,
+meets no other loop of the target, and cannot meet or hold the tool, so the
+arrangement returns it unchanged. It applies to the through `Cut` and to both
+slab cuts. A target with a carrier record keeps every hole in its scene, since
+the record is indexed by the full loop list, and a pair within the cap is
+arranged whole. A multi-tool `CutExtrude` or `CutRevolve` whose tools exceed
+the cap together and are apart from one another cuts them one at a time
+(`prismcells.ToolsNeedNoUnion`).
+
+`sketch.Sketch.Profiles` is synchronous and has no
 context parameter, so a capped private
 scene runs in one worker while the caller selects its result against
 `ctx.Done()`. On cancellation, the caller waits for that bounded arrangement
