@@ -1421,7 +1421,7 @@ the standard cap.
 
 The scene cap bounds one scene, and `n` prisms of `n` heights arrange `n`
 scenes that the build keeps until it ends. Two totals bound the whole build:
-the recorded segments summed over the slabs, at most 4,096 and read before the
+the recorded segments summed over the slabs, at most 4,096 and counted before the
 first scene, and the cell boundary edges summed over the scenes, at most
 131,072. A set over either is a silent miss, and the pair chain takes it.
 

@@ -1894,7 +1894,7 @@
 8	1.60	TestSphereChainOracleOpenCap
 8	0.00	TestSphereChainOracleZoneArea
 8	0.20	TestStackedBlindCutPreservesCounterboreShoulder
-12	0.00	TestStackedUnionCrossingBossFarFromOrigin
+8	0.00	TestStackedUnionCrossingBossFarFromOrigin
 8	1.90	TestStackedUnionPatchRingsMustClear
 8	4.50	TestSteppedShaftClassBMisses
 8	0.00	TestStitchCertificateWeldedSolidUnionStillRefusesOnTheVolumeProof

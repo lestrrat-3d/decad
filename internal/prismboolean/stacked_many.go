@@ -44,6 +44,7 @@ func stackedUnionMany(ctx context.Context, env topo.Env, operands []*topo.Body) 
 	var first prismrecord.Payload
 	var sections []stackedunion.Section
 	of := make([]int, len(operands))
+	distinct := 0
 	slabs := make([]stackedrecord.Slab, len(operands))
 	for i, operand := range operands {
 		p, ok := operand.Payload.(prismrecord.Payload)
@@ -77,6 +78,11 @@ func stackedUnionMany(ctx context.Context, env topo.Env, operands []*topo.Body) 
 			}
 		}
 		if of[i] < 0 {
+			// Each distinct section covers a slab, so their segments alone can
+			// pass the build's total.
+			if distinct += len(p.Profile.Outer.Segments); distinct > stackedunion.MaxManySegments {
+				return nil, false, nil
+			}
 			of[i] = len(sections)
 			sections = append(sections, stackedunion.Section{Outer: p.Profile.Outer})
 		}
@@ -89,6 +95,7 @@ func stackedUnionMany(ctx context.Context, env topo.Env, operands []*topo.Body) 
 		return nil, false, nil
 	}
 	reach := make([][]int, len(levels)-1)
+	segments := 0
 	for k := range reach {
 		covered := make([]bool, len(sections))
 		for i, slab := range slabs {
@@ -101,6 +108,9 @@ func stackedUnionMany(ctx context.Context, env topo.Env, operands []*topo.Body) 
 		}
 		for s, in := range covered {
 			if in {
+				if segments += len(sections[s].Outer.Segments); segments > stackedunion.MaxManySegments {
+					return nil, false, nil
+				}
 				reach[k] = append(reach[k], s)
 			}
 		}

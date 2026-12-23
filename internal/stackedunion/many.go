@@ -23,14 +23,15 @@ import (
 // one scene, and each interface arranges every section reaching either side.
 // The faces, corners and displacements are the two-operand BRep build's.
 
-// maxManySegments bounds the recorded segments of a many-prism build summed
-// over its slabs, and maxManyEdges the cell boundary edges summed over its
+// MaxManySegments bounds the recorded segments of a many-prism build summed
+// over its slabs, which Many's caller counts while it lists them, and
+// maxManyEdges the cell boundary edges summed over its
 // scenes. prismcells.CircleSceneLimit bounds one scene, and n bodies of n
 // heights arrange n scenes that the build keeps until it ends, so these two
 // bound the build's time and memory. A set over either is a miss
 // (agent-docs/prism-boolean-design.md §10).
 const (
-	maxManySegments = 1 << 12
+	MaxManySegments = 1 << 12
 	maxManyEdges    = 1 << 17
 )
 
@@ -41,7 +42,8 @@ type Section = profileRecord
 // Many builds the union of prisms on base's frame and placement. sections are
 // their distinct hole-free sections with no displacement, levels every distinct
 // level in order, and reach[k] the indices, ascending, of the sections of the
-// prisms that cover the slab from levels[k] to levels[k+1]. The payload is a
+// prisms that cover the slab from levels[k] to levels[k+1], within
+// MaxManySegments. The payload is a
 // stacked prism where every slab is one region and every interface nests
 // cleanly, as for two operands (Join), and a BRep otherwise. ok=false with a
 // nil error is a silent miss, and only cancellation returns an error.
@@ -69,16 +71,9 @@ func buildMany(ctx context.Context, budget *proofbound.WorkBudget, base prismPay
 		held[i] = level.Held
 	}
 	pairs := make([][2]int, len(reach))
-	segments := 0
 	for k, slab := range reach {
 		if len(slab) == 0 {
 			// Nothing fills this height: the bodies are apart along the sweep.
-			return nil, errUBMiss
-		}
-		for _, s := range slab {
-			segments += len(sections[s].Outer.Segments)
-		}
-		if segments > maxManySegments {
 			return nil, errUBMiss
 		}
 		pairs[k] = [2]int{k, -1}
