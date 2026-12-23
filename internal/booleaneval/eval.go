@@ -853,6 +853,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	leaveGates := leavesGates(ctx, replay, fixed)
 	bmA.LeaveChainGate, bmB.LeaveChainGate = leaveGates, leaveGates
+	// The Boolean this gate answers for is built, so a gap between the operands' source planes decides the pair. A pair
+	// read without a built result keeps the refusal, which starts its shifted retry (agent-docs/gap-tolerance-design.md §5.2).
+	bmA.SourcePlanes = gateOnly(ctx)
 	var proximityErr error
 	if !separated && !leaveGates {
 		if replay != nil {

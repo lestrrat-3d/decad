@@ -1419,6 +1419,21 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   still refuses what the exact predicates of the mesh pass cannot classify,
   because it has no result to build.
 
+  **Source planes a small gap apart.** Two faces drawn flush in two sketches can
+  lie a rounding apart, and then the exact predicates find no contact and the
+  operation moves nothing. The pre-pass that `Verify` runs for the built result
+  reads whether the planes themselves decide such a pair
+  (`meshbool.separatedSourcePlanes`, set by `BoolMesh.SourcePlanes`). It uses the
+  plane a retained `Plane` tag names (faceted-source-retention §11), or an exact
+  facet's own plane. For a facet with bound `β` whose corners lie within `h` of
+  its plane `S`, whose true piece lies within `δ` of `S`, and `φ` the angle
+  between `S` and the other face's plane `T`, true and held points differ in
+  their distance from `T` by at most `h + δ + β·sin φ`. When every near corner of
+  one face lies on one side of `T`, farther than that plus the other face's own
+  reach from `T`, neither the true nor the held faces meet, and the pair is
+  decided. A shifted attempt names no planes, and a pair of bodies read without a
+  built result keeps the refusal, because it starts the shifted retry.
+
   Upward-round `b = δ_A + δ_B`. When `b > 0`, a held-facet meet is decidable
   exactly when the facet sets INTERPENETRATE — cross with a signed penetration
   depth strictly GREATER than `b`. Then the true patches provably cross: A's
@@ -1764,6 +1779,15 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   the change in the split one's, and the volume bound takes the volume between the
   two pairs of facets. A placement's rebuild charges its `AreaSlack` and
   `VolSymDiff` the same way.
+
+  Two corners joined by an edge and rounded at most two float steps of their
+  largest coordinate apart become one held vertex (`meshbool.roundedHosts`), as
+  corners that round to one float do. The facets between them are too thin for
+  the held floats to state a plane. A corner that takes a neighbour's position
+  is measured from there, so its bound, the rounding volume and the dropped area
+  all cover the move. A corner that takes a position hosts none. Where the weld
+  would leave an edge unpaired, join two fans of facets at one vertex or remove a
+  whole component, the stitch rounds without it.
 
   A rigid or uniform placement of a held mesh (`Transform`, `Copy`, `ScaledAt`)
   rounds each exact image to its nearest float and records the same scan as one
