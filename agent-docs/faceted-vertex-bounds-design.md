@@ -99,7 +99,7 @@ VertexBound []float64   // one entry per vertex, millimetres; nil when absent
 | `mitredSweepPayload` (sweep §16) | each vertex's own rounding gap, `Radius3D(ProvenUpRound(gap_v))`, where `gap_v` is the largest per-coordinate gap between that vertex's exact rational and its float (the per-vertex value the build already computes before taking `delta` as the maximum, `internal/sweepmitre/placement.go`) | the true faces are the exact polygons on the rationals, so every facet's true piece is the affine triangle on its corners' rationals |
 | `facetedPayload` | the payload's own per-vertex record (§3), restated unchanged | composed by §3 from operand records |
 | `stitchPayload`, `chainPayload` | every corner's `Vertex.Bound()` | those rows already state the corner-maximum model |
-| every chorded analytic payload (prism, cup, revolve, loft, cap-blend) | ABSENT (`nil`) | the facet's own sagitta is not a corner property |
+| every chorded analytic payload (prism, BRep, cup, revolve, loft, cap-blend) | ABSENT (`nil`) | the facet's own sagitta is not a corner property |
 
 **A mesh with no per-vertex record reads `β(v)` as the largest `faceBound`
 over the faces whose facets touch `v`.** That is a two-sided statement the
@@ -112,6 +112,20 @@ a coarser neighbouring face, which is the conservative direction. A curved
 payload that later wants a per-vertex record must fold its facet departure
 into every corner's `β` itself; a separate per-facet departure term is not
 part of this design.
+
+**A mesh with a planar record** (`topo.PlanarRecord`, tessellation §2) and no record of its own reads less at a
+planar face's corners when a mesh Boolean prepares it (`booleaneval.planarVertexBounds`). On such a face the chording
+moves only the region between each chord and its arc, so away from there a facet's true piece is the triangle on its
+corners' true points, within the record's own bound:
+
+- A corner on a curved face takes the largest `faceBound` over the faces that touch it, as above.
+- Any other corner takes the largest own bound over the facets that touch it.
+- A facet with no corner on a curved face that a chord's region can reach (`meshbool.FacetChordClear`) counts with its
+  `faceBound`.
+
+So `δ(t) ≥ faceBound(face(t))` holds for every facet a chord's region can reach: it has a corner on a curved face, or
+the last rule applies. Every other facet keeps its own bound, and a wall's straight corners owe nothing to the arcs
+beside them. The shifted copy's stored bounds, which a shift certificate seals, keep the coarser reading.
 
 ## 3. Composition through one boolean
 

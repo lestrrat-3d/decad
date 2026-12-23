@@ -309,6 +309,10 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	if bp.InsetRim && mesh.Bound > chord {
 		return nil, fmt.Errorf(`%w: the placed inset fillet exceeds the requested chord tolerance`, decaderr.ErrUnsupported)
 	}
+	if len(bands) == 0 && !(stretch > 1) {
+		mesh.SetPlanarRecord(tessellation.PlanarFacetRecord(mesh.Vertices, mesh.Triangles, mesh.Source, tessellation.OnPlane,
+			faceTrim, faceAxial, store, 0))
+	}
 	if !verifyAll {
 		return mesh, nil
 	}

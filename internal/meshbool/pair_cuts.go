@@ -407,7 +407,7 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 				return appendErr
 			}
 		} else {
-			rim = RimBound(ma.contactSlab(i), mb.contactSlab(j), c.Sin2)
+			rim = trimClearRim(ma, mb, i, j, c, RimBound(ma.contactSlab(i), mb.contactSlab(j), c.Sin2))
 		}
 		maxRim = max(maxRim, rim)
 		for _, p := range []proof.Xpt{c.P0, c.P1} {

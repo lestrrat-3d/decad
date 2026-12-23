@@ -191,7 +191,13 @@ at the contact, whether it is Decisive, a Slack, and the second operand's facet 
   opposite sides of the plane (a face-on-face touch).
 - A graze and a point touch are always Decisive.
 - A gate contact is Decisive when the first operand's face is curved. Its Slack is the sum of the largest facet bound
-  among the close facets of each face (never more than the faces' own bounds, which cover their worst facet).
+  among the close facets of each face (never more than the faces' own bounds, which cover their worst facet). A
+  moved operand's facet bounds carry its shift and the faces' own bounds do not, so the Slack never grows with the
+  shift that has to clear it.
+- A gate contact between two flat faces, where the first operand's face ends at the second operand's and the second
+  operand's face runs through its plane on both sides, is read along the second face's outward normal
+  (`meshbool` `endAcross`). A wall whose end is flush with a plate's side meets the plate's top this way, and a move
+  along the top's own normal would slide the two past each other without opening the contact.
 - Any other contact has Slack zero.
 
 `booleaneval.Evaluate` reads the error and runs the Boolean again with the second operand moved:
@@ -322,6 +328,11 @@ the same copy and to the warning (`agent-docs/prism-boolean-design.md` Part R, "
 - The vertex and face bounds of a moved piece grow by its displacement, and the mesh bound by the largest.
 - The symmetric-difference volume grows by what each move sweeps over its piece's boundary.
 - The area allowance grows by the rounding of the new coordinates.
+
+A shift that translates the whole second operand keeps its planar record (tessellation §2, `boolshift` `carryPlanar`):
+the chords move with it, and every bound of the record grows by the largest coordinate rounding on the copy the gate
+reads and by the largest displacement on the copy the composition reads. A growth, a shift of some pieces only, a
+bounded replay and the charged copy of a rebuilt Union carry none.
 
 The ordinary trim amplification then charges the shift at every crossing. A shifted mesh that folds, and any pair
 that uses a spiral-join certificate, is declined.

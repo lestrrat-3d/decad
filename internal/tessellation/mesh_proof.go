@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
@@ -124,6 +125,12 @@ func PatchEdgeSense(triangles [][3]int, tris []int, a, b int) int {
 	return 0
 }
 
+// OnPlane reports whether f's surface is a plane.
+func OnPlane(f *topo.Face) bool {
+	_, ok := f.Surface.(surfacegeom.Plane)
+	return ok
+}
+
 // PlanarFacetRecord builds a mesh's topo.PlanarRecord. A chord of a planar
 // face is an edge it shares with a facet of a curved face; the region between
 // a chord and its arc lies within the face's trim term of the chord, padded
@@ -167,6 +174,9 @@ func PlanarFacetRecord(vertices []r3.Vec, triangles [][3]int, source []*topo.Fac
 		}
 		rec.Own[t] = proofbound.AbsSumUpper(max(store[tri[0]], store[tri[1]], store[tri[2]]), section, axial[f])
 		rec.Reach[f] = proofbound.AbsSumUpper(proofbound.ProductUpper(trim[f], 1+1e-6), 1e-9)
+		if trim[f] == 0 {
+			continue // no trim of f is curved: the wall beyond a shared edge runs straight along it
+		}
 		for k := range 3 {
 			a, b := tri[k], tri[(k+1)%3]
 			if o := last(b, a); o >= 0 && !planar(source[o]) {
