@@ -204,7 +204,7 @@ func simplifyFallbackError(err error) bool {
 var errRoundedBoundary = fmt.Errorf(`%w: the rounded boundary does not close`, decaderr.ErrBooleanFailed)
 
 // finishStitch is the rest of the stitch for a conformed exact mesh: the needle
-// flip, the closure audit and the rounding. It edits tris,
+// flip, the collapsed-facet weld, the closure audit and the rounding. It edits tris,
 // src and facetBound in place.
 func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
 	tris [][3]int, src []int, facetBound []float64) (*StitchedMesh, error) {
@@ -212,6 +212,10 @@ func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbet
 	// move clears; flipping that edge where the exact surface allows it keeps
 	// the surface and leaves no such facet to round (mesh_needle.go).
 	if _, err := flipNeedlesHeld(ctx, xverts, approx, tris, src, facetBound); err != nil {
+		return nil, err
+	}
+	welded, err := weldCollapsed(ctx, xverts, approx, tris)
+	if err != nil {
 		return nil, err
 	}
 
@@ -227,7 +231,10 @@ func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbet
 	if len(tris) > 4096 {
 		edges = nil
 	}
-	out, err := roundStitched(ctx, xverts, approx, xbeta, tris, src, edges, true)
+	out, err := roundStitched(ctx, xverts, welded, xbeta, tris, src, edges, true)
+	if err == errRoundedBoundary && !slices.Equal(welded, approx) {
+		out, err = roundStitched(ctx, xverts, approx, xbeta, tris, src, edges, true)
+	}
 	if err == errRoundedBoundary {
 		var alternate []r3.Vec
 		alternate, err = separateRoundedVertices(ctx, xverts, approx)
