@@ -73,9 +73,11 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next.VolSymDiff, next.AreaSlack = mesh.VolSymDiff, mesh.AreaSlack
 	next.HeldChecks = withHeldCheck(fp.HeldChecks, mesh.Held)
 	// Scaling the old diameter does not include the held vertices' new
-	// rounding. The centroid's yardstick must
-	// cover both the true body and this rounded held body.
-	next.DPair = max(proofbound.ProductUpper(fp.DPair, s), SourceDiameterUpper(next.Verts, next.MeshBound))
+	// rounding, and the held box says nothing about true boundary the mesh
+	// misses. The centroid's yardstick must cover both the true body and this
+	// rounded held body; mesh.Round covers the rounding at both ends of a pair.
+	next.DPair = max(SourceDiameterUpper(next.Verts, next.MeshBound), proofbound.AbsSumUpper(
+		proofbound.ProductUpper(fp.DPair, s), proofbound.ProductUpper(2, mesh.Round)))
 	next.Xform = r3.Identity()
 	next.PointPlaneSourceEligible = false
 	next.AxialSectionJoin = false
