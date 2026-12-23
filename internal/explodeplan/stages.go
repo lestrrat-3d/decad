@@ -28,7 +28,20 @@ const (
 	PathBlocked                   // the start is clear and the sweep meets a part
 	PathEnclosed                  // the start box already meets a part's box
 	PathStuck                     // no distance clears
+	PathUnproven                  // as PathClear, from a box that is not proven
 )
+
+// worse reports whether p outranks q for a group of parts moved together.
+// PathUnproven ranks just above PathClear; the others rank in constant order.
+func worse(p, q PathState) bool {
+	rank := func(s PathState) int {
+		if s == PathUnproven {
+			return 2*int(PathClear) + 1
+		}
+		return 2 * int(s)
+	}
+	return rank(p) > rank(q)
+}
 
 // Blocker answers the path question of agent-docs/parts-design.md §5.3 S7: a
 // part swept from its assembled box moved by from to that box moved by to, against
@@ -351,7 +364,7 @@ type choice struct {
 	block  int
 }
 
-func (c choice) free() bool { return c.path == PathClear }
+func (c choice) free() bool { return c.path == PathClear || c.path == PathUnproven }
 
 // moveOne moves member m of stage si. moved holds the members of the stage already moved and notYet
 // those still to move; a derived round's member moves at least floor.
@@ -684,7 +697,7 @@ func (r *runner) moveTogether(ctx context.Context, si int, ms []int) error {
 				if err != nil {
 					return err
 				}
-				if p > c.path || (p == c.path && c.block < 0) {
+				if worse(p, c.path) || (p == c.path && c.block < 0) {
 					c.path, c.block = p, b
 				}
 			}

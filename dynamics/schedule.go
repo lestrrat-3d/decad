@@ -570,7 +570,7 @@ func (w *World) sweepSlice(ctx context.Context, work *stepWork, paths []decad.Pa
 		box, err := work.sweptBox(ctx, i, paths[i])
 		if errors.Is(err, decad.ErrUnsupported) {
 			return sliceSweeps{}, []StepDiagnostic{scheduleDiagnostic(StepTravelUnbounded, BodyPair{},
-				fmt.Sprintf("swept box of body %d is unbounded: %v", i, err))}, nil
+				fmt.Sprintf("body %d has no swept box: %v", i, err))}, nil
 		}
 		if err != nil {
 			return sliceSweeps{}, nil, err

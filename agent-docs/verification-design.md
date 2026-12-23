@@ -1812,6 +1812,15 @@ verification results.
   undecided until then. `MassProperties` certifies occupied volume, so its
   mesh arms refuse until every check has passed (`massdispatch.provenMesh`).
   Its analytic arms read the record, not the mesh, and do not wait.
+  `ContactPair`, `SweepPair`, `SweptBox` and the arms of `Body.Section` that
+  cut the held mesh state a proof and have no undecided form for this, so they
+  refuse the same way. All of them ask `topo.RequireHeldChecksPassed`: it
+  returns `ErrUnsupported` while a check is unrun and the check's own error
+  once `Verify` has found it failing. `SweptBox` waits because a bound may
+  assume that an unrun check passes. A section read from a record or from a
+  Boolean's operands does not wait. `dynamics` asks through these calls.
+  `parts` asks through `SweptBox`: `Check` leaves a `Contact` or `Keepout`
+  joint undecided, and `Explode` publishes `PathUnproven` for `PathClear`.
   `ProvePairSeparated` returns false while either body has an unrun check of
   any kind, and reads each check's answer and refusal together
   (`topo.HeldChecksPassed`).

@@ -384,7 +384,8 @@ func (s SweptBox) Box() Box // outward float conversion of the exact extremes
 ```
 
 `SweptBox` validates the body and path as `SweepPair` does and returns `ErrUnsupported` when the body's
-bounds or the travel bound are not finite (contact-sweep §4.1: an unbounded radius or velocity). A rotating
+bounds or the travel bound are not finite (contact-sweep §4.1: an unbounded radius or velocity), or while the
+body has a check that only `Document.Verify` runs. A rotating
 `PoseSegment` takes the §4.1 screw formula over its read screw, whether or not `SweepPair` admits that
 screw, and a rotating `RigidDriftSegment` takes the drift formula; both measure `ρ` from the rotation line.
 A path that only translates — a `PoseSegment` whose endpoints share a basis, or a drift with zero `ω` —

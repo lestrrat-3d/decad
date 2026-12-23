@@ -374,9 +374,16 @@ func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, er
 	}
 	blk := &sweptBlocker{
 		doc: s.doc, bodies: make([]*decad.Body, len(idx)), still: make([]stationarySweep, len(idx)),
+		built: boxes, unproven: make([]bool, len(idx)),
 	}
 	for k, i := range idx {
 		blk.bodies[k] = s.parts[i].Body
+		if blk.unproven[k], err = unproven(ctx, blk.bodies[k]); err != nil {
+			return nil, err
+		}
+		// A box that is not finite places nothing, so Document.SweptBox reports it.
+		span := boxes[k].Max.Sub(boxes[k].Min).Len()
+		blk.unproven[k] = blk.unproven[k] && !math.IsInf(span, 0) && !math.IsNaN(span)
 	}
 	order, nodes := explodeplan.Walk(len(idx), joints, ground)
 	runNodes := nodes
@@ -551,36 +558,74 @@ func (s *Set) pickGround(name string, idx []int, plan map[int]int) (int, error) 
 	return best, nil
 }
 
-// sweptBlocker answers explodeplan's path question with Document.SweptBox.
+// sweptBlocker answers explodeplan's path question with Document.SweptBox. A
+// body that Document.SweptBox refuses for a check Document.Verify has not passed
+// is placed by its box as built, and no path read against it is PathClear.
 type sweptBlocker struct {
-	doc     *decad.Document
-	bodies  []*decad.Body
-	still   []stationarySweep
-	index   *explodeplan.BoxIndex
-	dirty   []int
-	noIndex bool
+	doc      *decad.Document
+	bodies   []*decad.Body
+	built    []explodeplan.Box // the bodies' boxes as built
+	unproven []bool            // nil when every body is proven
+	still    []stationarySweep
+	index    *explodeplan.BoxIndex
+	dirty    []int
+	noIndex  bool
 }
 
 type stationarySweep struct {
 	offset r3.Vec
-	box    decad.SweptBox
+	box    pathBox
 	valid  bool
 }
 
-func (b *sweptBlocker) at(ctx context.Context, part int, from, to r3.Vec) (decad.SweptBox, error) {
+// pathBox is a body's box along a path: Document.SweptBox's, or the hull of the
+// box as built when the body is unproven.
+type pathBox struct {
+	swept   decad.SweptBox
+	built   explodeplan.Box
+	asBuilt bool
+}
+
+func (p pathBox) outer() explodeplan.Box {
+	if p.asBuilt {
+		return p.built
+	}
+	return fromDecad(p.swept.Box())
+}
+
+func (p pathBox) disjoint(o pathBox) bool {
+	if !p.asBuilt && !o.asBuilt {
+		return p.swept.StrictlyDisjoint(o.swept)
+	}
+	a, b := p.outer(), o.outer()
+	return a.Max.X < b.Min.X || b.Max.X < a.Min.X || a.Max.Y < b.Min.Y || b.Max.Y < a.Min.Y ||
+		a.Max.Z < b.Min.Z || b.Max.Z < a.Min.Z
+}
+
+func (b *sweptBlocker) isUnproven(part int) bool { return b.unproven != nil && b.unproven[part] }
+
+func (b *sweptBlocker) at(ctx context.Context, part int, from, to r3.Vec) (pathBox, error) {
 	f, err := r3.Translation(from)
 	if err != nil {
-		return decad.SweptBox{}, err
+		return pathBox{}, err
 	}
 	t, err := r3.Translation(to)
 	if err != nil {
-		return decad.SweptBox{}, err
+		return pathBox{}, err
 	}
-	return b.doc.SweptBox(ctx, b.bodies[part], decad.PoseSegment{From: f, To: t, Duration: units.Seconds(1)})
+	if b.isUnproven(part) {
+		box := b.built[part]
+		return pathBox{asBuilt: true, built: explodeplan.Box{
+			Min: r3.Vec{X: box.Min.X + min(from.X, to.X), Y: box.Min.Y + min(from.Y, to.Y), Z: box.Min.Z + min(from.Z, to.Z)},
+			Max: r3.Vec{X: box.Max.X + max(from.X, to.X), Y: box.Max.Y + max(from.Y, to.Y), Z: box.Max.Z + max(from.Z, to.Z)},
+		}}, nil
+	}
+	swept, err := b.doc.SweptBox(ctx, b.bodies[part], decad.PoseSegment{From: f, To: t, Duration: units.Seconds(1)})
+	return pathBox{swept: swept}, err
 }
 
 // stationary reuses exact stationary bounds while a part keeps its offset.
-func (b *sweptBlocker) stationary(ctx context.Context, part int, offset r3.Vec) (decad.SweptBox, error) {
+func (b *sweptBlocker) stationary(ctx context.Context, part int, offset r3.Vec) (pathBox, error) {
 	entry := &b.still[part]
 	if entry.valid && entry.offset == offset {
 		return entry.box, ctx.Err()
@@ -611,7 +656,7 @@ func (b *sweptBlocker) refreshIndex(ctx context.Context, offsets []r3.Vec) bool 
 				b.noIndex = true
 				return false
 			}
-			boxes[part] = fromDecad(still.Box())
+			boxes[part] = still.outer()
 		}
 		b.index = explodeplan.NewBoxIndex(boxes)
 		b.noIndex = b.index == nil
@@ -619,7 +664,7 @@ func (b *sweptBlocker) refreshIndex(ctx context.Context, offsets []r3.Vec) bool 
 	}
 	for _, part := range b.dirty {
 		still, err := b.stationary(ctx, part, offsets[part])
-		if err != nil || !b.index.Update(part, fromDecad(still.Box())) {
+		if err != nil || !b.index.Update(part, still.outer()) {
 			b.index, b.noIndex = nil, true
 			return false
 		}
@@ -629,6 +674,20 @@ func (b *sweptBlocker) refreshIndex(ctx context.Context, offsets []r3.Vec) bool 
 }
 
 func (b *sweptBlocker) Path(ctx context.Context, part int, from, to r3.Vec, offsets []r3.Vec, ignore []int) (explodeplan.PathState,
+	int, error) {
+	state, blocker, err := b.path(ctx, part, from, to, offsets, ignore)
+	if err != nil || state != explodeplan.PathClear {
+		return state, blocker, err
+	}
+	for k := range b.bodies {
+		if b.isUnproven(k) && (k == part || !slices.Contains(ignore, k)) {
+			return explodeplan.PathUnproven, blocker, nil
+		}
+	}
+	return state, blocker, nil
+}
+
+func (b *sweptBlocker) path(ctx context.Context, part int, from, to r3.Vec, offsets []r3.Vec, ignore []int) (explodeplan.PathState,
 	int, error) {
 	moving, err := b.at(ctx, part, from, to)
 	if err != nil {
@@ -640,15 +699,15 @@ func (b *sweptBlocker) Path(ctx context.Context, part int, from, to r3.Vec, offs
 	}
 	if b.refreshIndex(ctx, offsets) {
 		enclosed, blocked := -1, -1
-		b.index.VisitOverlaps(fromDecad(moving.Box()), func(k int) {
+		b.index.VisitOverlaps(moving.outer(), func(k int) {
 			if k == part || slices.Contains(ignore, k) {
 				return
 			}
 			still := b.still[k].box
-			if moving.StrictlyDisjoint(still) {
+			if moving.disjoint(still) {
 				return
 			}
-			if !start.StrictlyDisjoint(still) {
+			if !start.disjoint(still) {
 				if enclosed < 0 || k < enclosed {
 					enclosed = k
 				}
@@ -670,10 +729,10 @@ func (b *sweptBlocker) Path(ctx context.Context, part int, from, to r3.Vec, offs
 		if err != nil {
 			return 0, -1, err
 		}
-		if moving.StrictlyDisjoint(still) {
+		if moving.disjoint(still) {
 			continue
 		}
-		if !start.StrictlyDisjoint(still) {
+		if !start.disjoint(still) {
 			if enclosed < 0 {
 				enclosed = k
 			}

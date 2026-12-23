@@ -3631,3 +3631,8 @@
 15	0.50	TestVerifyPassesVeryThinTwist
 15	0.50	TestSweepTwistRefusesSectionNeedingTooManyCells
 15	0.05	TestVerifyReportsCopyThatPinchesTwoShells
+15	0.10	TestContactPairWaitsForVerify
+15	0.10	TestSweepPairWaitsForVerify
+15	0.10	TestSweptBoxWaitsForVerify
+15	0.10	TestSectionOfAMeshWaitsForVerify
+15	0.10	TestHistorySectionDoesNotWaitForVerify

@@ -88,7 +88,7 @@ type PartMesh struct {
 	Part      string
 	Tolerance units.Value // the chord tolerance the part was read at
 	Bound     units.Value // that mesh's bound
-	Verified  bool        // the mesh was built at VerifyAll
+	Verified  bool        // the mesh was built at VerifyAll and its boundary is proven
 }
 
 // JointResult is what Check found for one declared joint.
@@ -100,7 +100,7 @@ type JointResult struct {
 	AxisFrom AxisSource         // faces, declared or none
 	Measured *decad.Measurement // PinInBore: R − r; PinInSlot: width − 2r; FaceContact: the planes' distance
 	Engaged  *decad.Measurement // PinInBore, PinInSlot: axial overlap of the matched faces
-	Gap      *decad.Measurement // Contact, Keepout: the interval the box gap and any witness prove; nil if computing it overflows a float
+	Gap      *decad.Measurement // Contact, Keepout: the interval the box gap and any witness prove; nil if computing it overflows a float or a body has a check that Verify has not passed
 	Witness  *r3.Vec            // a point the contact or face overlap claim was read at
 	FacesA   []*decad.Face      // the faces of A the rule read
 	FacesB   []*decad.Face

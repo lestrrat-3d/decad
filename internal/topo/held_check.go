@@ -2,9 +2,12 @@ package topo
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"sync/atomic"
+
+	"github.com/lestrrat-3d/decad/internal/decaderr"
 )
 
 // HeldCheck is a check of a held mesh that its builder left unrun, because its
@@ -216,6 +219,25 @@ func HeldChecksPassed(ctx context.Context, b *Body) (bool, error) {
 		}
 	}
 	return passed, refusal
+}
+
+// RequireHeldChecksPassed is the gate of a call that certifies an answer about
+// bodies and has no undecided form to return: it returns the first refusal a
+// check has given, and ErrUnsupported while one is unrun (HeldChecksPassed).
+func RequireHeldChecksPassed(ctx context.Context, bodies ...*Body) error {
+	passed := true
+	for _, b := range bodies {
+		ok, err := HeldChecksPassed(ctx, b)
+		if err != nil {
+			return err
+		}
+		passed = passed && ok
+	}
+	if !passed {
+		return fmt.Errorf("%w: a body carries checks that only Document.Verify runs, and it has not run them",
+			decaderr.ErrUnsupported)
+	}
+	return nil
 }
 
 // InheritHeldChecks gives produced every check its operation assumed and every

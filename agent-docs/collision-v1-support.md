@@ -388,9 +388,9 @@ impact and the refusal.
 
 | Call | Result when the request exceeds its certified path |
 |---|---|
-| `ContactPair` | `ContactUndecided`, or a proved relation with no manifold and a reason such as `ContactNoNormalProof` |
-| `SweepPair` | `SweepUndecided` with a cause and unresolved interval |
-| `SweptBox` | `decad.ErrUnsupported` when the body's bounds or the path's travel bound are not finite |
+| `ContactPair` | `ContactUndecided`, or a proved relation with no manifold and a reason such as `ContactNoNormalProof`; `decad.ErrUnsupported` while a body has a check that only `Document.Verify` runs |
+| `SweepPair` | `SweepUndecided` with a cause and unresolved interval; `decad.ErrUnsupported` as `ContactPair` |
+| `SweptBox` | `decad.ErrUnsupported` when the body's bounds or the path's travel bound are not finite, or as `ContactPair` |
 | `Body.MassProperties` | `decad.ErrUnsupported` when density-derived bounded mass or inertia is unavailable |
 | `NewWorld` | `dynamics.ErrUnsupported` for fewer than two bodies, positive friction on a pair with a kinematic body, or an effective friction outside the finite range |
 | `World.Step` | `dynamics.Undecided` with `Next == nil` when contact, response, or replay lacks proof, and for an island gate beyond its limit, an uncorrectable overlap, events reaching `MaxEvents` with time remaining, calls beyond `MaxPairSweeps`, or a rounded pose a box exclusion no longer covers |

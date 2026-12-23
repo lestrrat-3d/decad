@@ -38,6 +38,7 @@ const (
 	PathBlocked                   // it starts clear and its sweep meets a part
 	PathEnclosed                  // its start box already meets a part's box, so a box test cannot decide
 	PathStuck                     // no distance clears it
+	PathUnproven                  // as PathClear, but a body read has a check that Document.Verify has not passed
 )
 
 // String returns the lower-case word for the state.
@@ -51,6 +52,8 @@ func (p PathState) String() string {
 		return "enclosed"
 	case PathStuck:
 		return "stuck"
+	case PathUnproven:
+		return "unproven"
 	}
 	return "none"
 }

@@ -142,16 +142,11 @@ var errMassIntervalUnproved = massmoment.ErrMeshIntervalUnproved
 
 // provenMesh is b's mesh at VerifyAll for a mass reading. The reading certifies
 // the occupied volume of b's held mesh, so it needs every check b rests on
-// answered with a pass (topo.HeldChecksPassed). It runs none of them: while one
+// answered with a pass (topo.RequireHeldChecksPassed). It runs none of them: while one
 // is unrun it refuses, and it returns the error of one that failed.
 func provenMesh(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, tol float64) (*topo.Mesh, error) {
-	passed, err := topo.HeldChecksPassed(ctx, b)
-	if err != nil {
+	if err := topo.RequireHeldChecksPassed(ctx, b); err != nil {
 		return nil, err
-	}
-	if !passed {
-		return nil, fmt.Errorf("%w: the body's mesh has checks that only Document.Verify runs, and it has not run them",
-			decaderr.ErrUnsupported)
 	}
 	return mesher.VerifyAll(ctx, b, tol)
 }

@@ -16,7 +16,9 @@ import (
 // parts, and lists the pairs of parts whose boxes meet with no joint naming
 // them (agent-docs/parts-design.md §7.2). It is a structural check: it never
 // calls Document.Verify, and it does not prove that two parts' interiors are
-// disjoint. A Contradicted joint is a finding, not an error.
+// disjoint. A Contradicted joint is a finding, not an error. While a part's body
+// carries a check that Document.Verify has not run, or found failing, its box and
+// point distances prove nothing: a Contact or Keepout joint of it is Undecided.
 //
 // Contact and Keepout joints are read from box gaps and point witnesses; a Tie is
 // NotChecked. A report from a Verify the caller already ran can settle what the
@@ -148,16 +150,24 @@ func candidatePair(a, b *bodyFaces, maxFit float64) bool {
 // outward.
 func bounded(a, b *bodyFaces) bool { return a.box.Bound.Base()+b.box.Bound.Base() > 0 }
 
-// gapHigh is the upper end of the gap read from the boxes alone.
+// gapHigh is the upper end of the gap read from the boxes alone, and +Inf when a
+// body is unproven.
 func gapHigh(a, b *bodyFaces) float64 {
+	if a.unproven || b.unproven {
+		return math.Inf(1)
+	}
 	if !bounded(a, b) {
 		return jointcheck.GapHigh(partBox(a), partBox(b))
 	}
 	return jointcheck.GapHighUp(reachBox(a), reachBox(b))
 }
 
-// boxGapLow is G1: the lower end of the gap between the two parts.
+// boxGapLow is G1: the lower end of the gap between the two parts, and zero when
+// a body is unproven.
 func boxGapLow(a, b *bodyFaces) float64 {
+	if a.unproven || b.unproven {
+		return 0
+	}
 	if !bounded(a, b) {
 		return jointcheck.GapLow(partBox(a), partBox(b), 0)
 	}
