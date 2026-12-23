@@ -135,6 +135,10 @@ import (
 // proof, exports to STEP, takes part in a mesh boolean, is surveyed for
 // undercuts and concave radii, and is placed, mirrored and patterned like any
 // brep body (agent-docs/modify-design.md Part L Table DF).
+//
+// The fillets built directly as a mesh (an oblique boss junction, an exterior
+// collar) leave their crossing audit to [Document.Verify], which reports the
+// result's validity undecided when it fails.
 func Fillet(b *Body, sel EdgeSelector, r units.Value) *FilletCommand {
 	c := &FilletCommand{b: b, sel: copyEdgeSelector(sel), r: r}
 	if b == nil {

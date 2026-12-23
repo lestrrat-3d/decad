@@ -1816,6 +1816,13 @@ verification results.
   no later `Verify` could check it. `topo.SettleMeshChecks` runs its checks when
   the caller asked for the proof, and records them inside an operation.
 
+  The chamfer and fillet cutter routes leave four kinds of check unrun: each
+  cutter's crossing audit, the clearance of a partial, chain or saddle cutter
+  from the rest of the body, that the Cut removed material, and the crossing
+  audit of a blend built directly as a mesh (oblique boss fillet, cross-bore
+  mouth chamfer, exterior collar fillet, native rim chamfer). A route with
+  cutters puts their checks on its result's `HeldChecks`.
+
   In the design, every predicate and both counts read the same instrument — the held
   boundary's own feature scale against its own proven bound — so one survey
   decides them together, and `Solid` is decided as their conjunction. An

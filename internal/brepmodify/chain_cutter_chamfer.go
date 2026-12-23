@@ -2,6 +2,7 @@ package brepmodify
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 
@@ -59,18 +60,21 @@ func ChainCutterChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *to
 			return Result{}, true, err
 		}
 	}
-	var last error
-	for _, over := range partialOvershoots {
-		out, used, err := cutCrossChains(ctx, env, hooks, body, chains, d, over*d)
-		if err == nil {
-			return Result{Body: out, Span: used}, true, nil
-		}
-		last = err
-		if ctx.Err() != nil || !isUnsupported(err) {
+	var meshes []cutterMesh
+	for _, over := range cutterOvershoots {
+		meshes, err = buildChainMeshes(chains, d, over*d)
+		if err == nil || ctx.Err() != nil || !errors.Is(err, decaderr.ErrUnsupported) {
 			break
 		}
 	}
-	return Result{}, true, last
+	if err != nil {
+		return Result{}, true, err
+	}
+	out, used, err := cutCrossChains(ctx, env, hooks, body, chains, meshes)
+	if err != nil {
+		return Result{}, true, err
+	}
+	return Result{Body: out, Span: used}, true, nil
 }
 
 // chainStep is one edge of a chain in walk order, from one vertex to the other.
@@ -522,8 +526,32 @@ func (c *crossChain) cutterMesh(d, over float64) (cutterMesh, error) {
 
 // cutCrossChains cuts every chain from body with a cutter that reaches over past the faces, under producer identities
 // from env.Ref on. Every cutter is built and checked against body before any Cut, and no two cutters' boxes meet.
+// buildChainMeshes builds every chain's cutter with a reach of over past the faces it cuts, and refuses two cutters
+// whose boxes meet.
+func buildChainMeshes(chains []*crossChain, d, over float64) ([]cutterMesh, error) {
+	meshes := make([]cutterMesh, len(chains))
+	boxes := make([]facetBox, len(chains))
+	for i, c := range chains {
+		mesh, err := c.cutterMesh(d, over)
+		if err != nil {
+			return nil, err
+		}
+		box := boxOfFacet(mesh.verts, mesh.tris[0])
+		for _, t := range mesh.tris[1:] {
+			box = box.join(boxOfFacet(mesh.verts, t))
+		}
+		for j := range i {
+			if box.meets(boxes[j]) {
+				return nil, fmt.Errorf("%w: two chamfered tangent chains' cutters meet", decaderr.ErrUnsupported)
+			}
+		}
+		meshes[i], boxes[i] = mesh, box
+	}
+	return meshes, nil
+}
+
 func cutCrossChains(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, chains []*crossChain,
-	d, over float64) (*topo.Body, int, error) {
+	meshes []cutterMesh) (*topo.Body, int, error) {
 	used := 0
 	next := func() topo.Env {
 		step := topo.Env{Doc: env.Doc, Ref: env.Ref + provenance.Producer(used), Alloc: env.Alloc}
@@ -536,22 +564,9 @@ func cutCrossChains(ctx context.Context, env topo.Env, hooks Hooks, body *topo.B
 		index[f] = i
 	}
 	cutters := make([]*topo.Body, len(chains))
-	boxes := make([]facetBox, len(chains))
+	var checks cutterChecks
 	for i, c := range chains {
-		mesh, err := c.cutterMesh(d, over)
-		if err != nil {
-			return nil, used, err
-		}
-		box := boxOfFacet(mesh.verts, mesh.tris[0])
-		for _, t := range mesh.tris[1:] {
-			box = box.join(boxOfFacet(mesh.verts, t))
-		}
-		for j := range i {
-			if box.meets(boxes[j]) {
-				return nil, used, fmt.Errorf("%w: two chamfered tangent chains' cutters meet", decaderr.ErrUnsupported)
-			}
-		}
-		boxes[i] = box
+		mesh := meshes[i]
 		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound, MeshRims{})
 		if err != nil {
 			return nil, used, fmt.Errorf("%w: the chain chamfer's cutter: %v", decaderr.ErrUnsupported, err)
@@ -562,10 +577,10 @@ func cutCrossChains(ctx context.Context, env topo.Env, hooks Hooks, body *topo.B
 				allowed[i] = struct{}{}
 			}
 		}
-		if err := checkCutterClearOf(ctx, body, cutter, mesh.bound, allowed, "chain chamfer"); err != nil {
-			return nil, used, err
-		}
-
+		checks.carry(cutter)
+		checks.add(func(ctx context.Context) error {
+			return checkCutterClearOf(ctx, body, cutter, mesh.bound, allowed, "chain chamfer")
+		})
 		cutters[i] = cutter
 	}
 	out := body
@@ -575,11 +590,10 @@ func cutCrossChains(ctx context.Context, env topo.Env, hooks Hooks, body *topo.B
 		if out, err = hooks.Boolean(allowCoarse(ctx, out), meshbool.OpCut, next(), out, cutter); err != nil {
 			return nil, used, err
 		}
+		checks.carry(out)
 		warnings.Add(out.OperationWarnings, 0)
 	}
-	if out.Volume.Value.Base() >= body.Volume.Value.Base() {
-		return nil, used, fmt.Errorf(`%w: the chain chamfer removed no material`, decaderr.ErrUnsupported)
-	}
+	checks.finish(out, body.Volume.Value.Base(), "chain chamfer")
 	out.OperationWarnings = warnings.Records()
 	return out, used, ctx.Err()
 }

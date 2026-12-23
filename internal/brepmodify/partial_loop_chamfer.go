@@ -97,21 +97,25 @@ func PartialLoopChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *to
 			r.loop.relief = partialCornerRelief
 		}
 	}
-	var last error
-	for _, over := range partialOvershoots {
-		out, used, err := cutRuns(ctx, env, hooks, body, runs, d, over*d)
-		if err == nil {
-			if isPrism {
-				attachPartialConvexRecord(out, body, edges, d)
-			}
-			return Result{Body: out, Span: used}, true, nil
-		}
-		last = err
-		if ctx.Err() != nil || !isUnsupported(err) {
+	var meshes []runMeshes
+	var err error
+	for _, over := range cutterOvershoots {
+		meshes, err = buildRunMeshes(ctx, body, runs, d, over*d)
+		if err == nil || ctx.Err() != nil || !errors.Is(err, decaderr.ErrUnsupported) {
 			break
 		}
 	}
-	return Result{}, true, last
+	if err != nil {
+		return Result{}, true, err
+	}
+	out, used, err := cutRuns(ctx, env, hooks, body, meshes)
+	if err != nil {
+		return Result{}, true, err
+	}
+	if isPrism {
+		attachPartialConvexRecord(out, body, edges, d)
+	}
+	return Result{Body: out, Span: used}, true, nil
 }
 
 // partialSagitta is how far a chord of a partial chamfer's cutter arc may lie inside its circle, in millimetres. It is
@@ -133,11 +137,12 @@ const partialSagitta = 0.0002
 // not cover the chamfer without the relief.
 const partialCornerRelief = 0.004
 
-// partialOvershoots are how far, in setbacks, a cutter reaches above the cap and outside the wall, tried in turn
-// while the Boolean refuses a cutter as unsupported.
-var partialOvershoots = []float64{0.5, 0.35, 0.7}
+// cutterOvershoots are how far, in setbacks, a cutter reaches past the faces it cuts, tried in turn while the
+// cutter's mesh cannot be built. The choice is made before any Cut, and no Cut's refusal changes it.
+var cutterOvershoots = []float64{cutterOvershoot, 0.35, 0.7}
 
-func isUnsupported(err error) bool { return err != nil && errors.Is(err, decaderr.ErrUnsupported) }
+// cutterOvershoot is the overshoot tried first.
+const cutterOvershoot = 0.5
 
 // chamferRun is a chain of selected segments of a loop: the loop's segments first through first+count-1, taken
 // cyclically.
@@ -992,7 +997,43 @@ func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *c
 
 // cutRuns cuts every run from body, under producer identities from env.Ref on. It returns the body and how many
 // identities it used.
-func cutRuns(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, runs []chamferRun, d, over float64) (
+// runMeshes is one run's cutter and the sectors its concave ends remove from it.
+type runMeshes struct {
+	run    chamferRun
+	cutter cutterMesh
+	clips  []cutterMesh
+}
+
+// buildRunMeshes builds every run's cutter and end clips with cutters that reach over past the faces they cut.
+func buildRunMeshes(ctx context.Context, body *topo.Body, runs []chamferRun, d, over float64) ([]runMeshes, error) {
+	out := make([]runMeshes, 0, len(runs))
+	for _, r := range runs {
+		mesh, err := r.cutterMeshCells(ctx, d, over, r.newCellSource(body, d))
+		if err != nil {
+			return nil, err
+		}
+		m := runMeshes{run: r, cutter: mesh}
+		ends, _ := r.ends()
+		for i, e := range ends {
+			if !e.concave {
+				continue
+			}
+			width := r.clipWidth(e, i == 0, d, over)
+			if err := r.checkClipLocal(e, i == 0, width, d, over); err != nil {
+				return nil, err
+			}
+			clip, err := r.loop.endClipMesh(ctx, e, width, d, over)
+			if err != nil {
+				return nil, err
+			}
+			m.clips = append(m.clips, clip)
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+func cutRuns(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, meshes []runMeshes) (
 	*topo.Body, int, error) {
 	used := 0
 	next := func() topo.Env {
@@ -1002,40 +1043,28 @@ func cutRuns(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, ru
 	}
 	out := body
 	var warnings opdiagnostic.CompositeSummaries
-	for _, r := range runs {
-		mesh, err := r.cutterMeshCells(ctx, d, over, r.newCellSource(body, d))
-		if err != nil {
-			return nil, used, err
-		}
+	var checks cutterChecks
+	for _, m := range meshes {
+		r, mesh := m.run, m.cutter
 		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound, mesh.rims)
 		if err != nil {
 			return nil, used, fmt.Errorf("%w: the partial chamfer's cutter: %v", decaderr.ErrUnsupported, err)
 		}
-		ends, _ := r.ends()
-		for i, e := range ends {
-			if !e.concave {
-				continue
-			}
-			width := r.clipWidth(e, i == 0, d, over)
-			if err := r.checkClipLocal(e, i == 0, width, d, over); err != nil {
-				return nil, used, err
-			}
-			clip, err := r.loop.endClipMesh(ctx, e, width, d, over)
-			if err != nil {
-				return nil, used, err
-			}
+		checks.carry(cutter)
+		for _, clip := range m.clips {
 			clipBody, err := hooks.MeshSolid(ctx, next(), clip.verts, clip.tris, clip.bound, MeshRims{})
 			if err != nil {
 				return nil, used, fmt.Errorf("%w: the partial chamfer's end clip: %v", decaderr.ErrUnsupported, err)
 			}
+			checks.carry(clipBody)
 			if cutter, err = hooks.Boolean(allowCoarse(ctx, cutter), meshbool.OpCut, next(), cutter, clipBody); err != nil {
 				return nil, used, fmt.Errorf("%w: clip the partial chamfer's cutter at a concave end: %v",
 					decaderr.ErrUnsupported, err)
 			}
 		}
-		if err := r.checkCutterClear(ctx, body, cutter, mesh.bound); err != nil {
-			return nil, used, err
-		}
+		checks.add(func(ctx context.Context) error {
+			return r.checkCutterClear(ctx, body, cutter, mesh.bound)
+		})
 		if out, err = hooks.Boolean(allowCoarse(ctx, out), meshbool.OpCut, next(), out, cutter); err != nil {
 			return nil, used, err
 		}
@@ -1044,11 +1073,10 @@ func cutRuns(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, ru
 			// side of the cap plane (agent-docs/faceted-source-retention-design.md §3.6).
 			stateCutSide(out, side)
 		}
+		checks.carry(out)
 		warnings.Add(out.OperationWarnings, 0)
 	}
-	if out.Volume.Value.Base() >= body.Volume.Value.Base() {
-		return nil, used, fmt.Errorf(`%w: the partial chamfer removed no material`, decaderr.ErrUnsupported)
-	}
+	checks.finish(out, body.Volume.Value.Base(), "partial chamfer")
 	out.OperationWarnings = warnings.Records()
 	return out, used, ctx.Err()
 }

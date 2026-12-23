@@ -61,10 +61,6 @@ func FilletBoss(ctx context.Context, env topo.Env, edges []*topo.Edge,
 	if err != nil {
 		return nil, err
 	}
-	if err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx),
-		mesh.Verts, mesh.Tris, loftmesh.MaxLoftAuditTriangles, AuditScans); err != nil {
-		return nil, err
-	}
 	bound, volumeGap, areaSlack, err := ProveFillet(ctx, rec, radius, mesh)
 	if err != nil {
 		return nil, err
@@ -89,10 +85,20 @@ func FilletBoss(ctx context.Context, env topo.Env, edges []*topo.Edge,
 		vertexBound[i] = bound
 	}
 	mesh.Groups[8].Origins[0].Producer = env.Ref
-	return facetedrecord.BuildWithProof(ctx, env, facetedrecord.Payload{
+	out, err := facetedrecord.BuildWithProof(ctx, env, facetedrecord.Payload{
 		Verts: mesh.Verts, Tris: mesh.Tris, Src: mesh.Src, Groups: mesh.Groups,
 		VertexBound: vertexBound, MeshBound: bound, VolSymDiff: volumeGap,
 		AreaSlack: areaSlack, DPair: dPair, ContactAudited: true, Xform: r3.Identity(),
 	}, audit, measurement.Measurement{Value: units.CubicMillimeters(volume),
 		Exactness: measurement.ExactnessOf(volumeBound), Bound: units.CubicMillimeters(volumeBound)}, heldVolume)
+	if err != nil {
+		return nil, err
+	}
+	// The crossing audit is left to Document.Verify.
+	verts, tris := mesh.Verts, mesh.Tris
+	out.HeldChecks = append(out.HeldChecks, topo.NewHeldCheck(func(ctx context.Context) error {
+		return loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx),
+			verts, tris, loftmesh.MaxLoftAuditTriangles, AuditScans)
+	}))
+	return out, nil
 }
