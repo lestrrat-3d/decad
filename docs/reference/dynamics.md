@@ -454,7 +454,8 @@ step and never advances past it.
 Advance is the only writer: it must not run concurrently with Sample or
 with another Advance. Sample writes nothing, so any number of Sample calls
 may run concurrently between Advances, and each returns the same [State](<#State>) for
-the same time.
+the same time. The timeline samples its own copies of each step's [Trace](<#Trace>) and
+Next, so writing to a report it returned changes no sample.
 
 <a name="NewTimeline"></a>
 #### func NewTimeline
@@ -496,6 +497,13 @@ step's start, which is the earlier step's end. t equal to End returns the
 last advanced step's end state. A t below zero or beyond End is
 ErrUnsupported.
 
+Before the first advanced step only time zero can be sampled. It is the start
+state as the caller gave it, whose contacts no step has examined. After a first
+step that stopped it is the state that step's [Trace](<#Trace>) holds at time zero, in which
+the step may have moved bodies apart. It is ErrUnsupported while a body of the
+world carries a check that Document.Verify has not run, once Verify has found one
+failing, and after a first step that stopped before it certified a state.
+
 The local time is t less the step's exact start. When that difference is
 not a float, the nearest float inside the step labels it; the pose
 returned is the certified pose at that label.
@@ -533,6 +541,8 @@ their rounded pair certificates, and the events between them
 Sample evaluates a recorded rounded path and its cached geometry proof.
 It performs no response solve. It also reads the bodies' bounds through Document.SweptBox to check its swept-box
 exclusions at the sampled poses (agent-docs/multibody-dynamics-design.md §7.1).
+A step that stopped before it had shown its bodies apart or touching at
+the start certified no state: Sample is then ErrUnsupported at time zero too.
 Sample writes nothing, so concurrent calls on one [Trace](<#Trace>) are safe.
 
 <a name="World"></a>
@@ -551,7 +561,10 @@ construction, and the canonical pair table with each pair's material.
 <pre>func NewWorld(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, doc *decad.<a href="decad.md#Document">Document</a>, cfg <a href="#WorldConfig">WorldConfig</a>) (*<a href="#World">World</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
 NewWorld admits two or more bodies, in any role mix, and builds the
-canonical pair table.
+canonical pair table. It reads the mass of a dynamic body that states a
+Density, and refuses with decad.ErrUnsupported while that body carries a check
+that Document.Verify has not run. Once Verify has found one failing, the
+refusal is that check's error. It runs no check.
 
 <a name="World.Bodies"></a>
 #### func (\*World) Bodies
@@ -592,7 +605,11 @@ paths whose candidate pairs the broad phase selects and SweepPair certifies;
 at each event time it solves the touching and impacting pairs as certified
 Coulomb islands and continues (agent-docs/multibody-dynamics-design.md §5,
 §6). Its Undecided report carries typed diagnostics and the certified prefix
-in its [Trace](<#Trace>).
+in its [Trace](<#Trace>). While any body of the world carries a check that Document.Verify
+has not run, the report is Undecided with StepTravelUnbounded and nothing
+advances. It is the same, with the check's own refusal as the reason, once
+Verify has found the check failing. A check that proves a self-contact is
+Step's error.
 
 <a name="WorldConfig"></a>
 ### type WorldConfig

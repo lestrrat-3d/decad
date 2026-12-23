@@ -245,14 +245,15 @@ not see returns ctx.Err() with the file whole.
 
 <pre>func IGES(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, w io.<a href="https://pkg.go.dev/io#Writer">Writer</a>, body *decad.<a href="decad.md#Body">Body</a>, tol units.Value) <a href="https://pkg.go.dev/builtin#error">error</a></pre>
 
-IGES writes body as an IGES 5.3 file of manifold solid B-reps (agent-docs/format-io-design.md): the verified
+IGES writes body as an IGES 5.3 file of manifold solid B-reps (agent-docs/format-io-design.md): the
 tessellation at tol, one planar face per triangle, so any solid the evaluator can tessellate is written as the
 planar solid ReadIGES reads, and a read back mesh has the body's own triangles. A body of several lumps writes
 one solid per lump and a cavity a void shell of its solid. The file is millimetres with a model space scale of 1.
 
 ctx, w and body MUST NOT be nil, each otherwise decad.ErrDegenerate. A body that is not a valid solid is
-decad.ErrNotSolid, a mesh whose boundary is not verified, whose edges are not each used twice or that does not map
-to the body's shells is decad.ErrUnsupported, and a failure writes nothing.
+decad.ErrNotSolid, a mesh whose edges are not each used twice or that does not map to the body's shells is
+decad.ErrUnsupported, and a failure writes nothing. IGES runs no check an operation left to Document.Verify. It
+forwards the error of such a check once Verify has found it failing.
 
 <a name="MeshDXF"></a>
 ### func MeshDXF

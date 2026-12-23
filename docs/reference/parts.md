@@ -139,7 +139,14 @@ String returns the lower-case words for the source.
 <a name="BOM"></a>
 ### type BOM
 
-<pre>type BOM struct{ Rows []<a href="#BOMRow">BOMRow</a> }</pre>
+<pre>type BOM struct {
+    Rows []<a href="#BOMRow">BOMRow</a>
+    // Unproven names, in Set order, the parts whose body carries a check that
+    // Document.Verify has not run. While it is not empty, the bill describes the bodies as
+    // built and no field is a finding. The rows that list them state no Volume and no Mass.
+    Unproven []<a href="https://pkg.go.dev/builtin#string">string</a>
+    // contains filtered or unexported fields
+}</pre>
 
 BOM is the bill of materials: manufactured rows first, then purchased ones;
 each by Spec, then name.
@@ -153,8 +160,10 @@ each by Spec, then name.
     Kind     <a href="#Kind">Kind</a>
     Quantity <a href="https://pkg.go.dev/builtin#int">int</a>
     Material <a href="#Material">Material</a>
-    Volume   *decad.<a href="decad.md#Measurement">Measurement</a> // solid volume of one part; nil for a body-less part
-    Mass     *decad.<a href="decad.md#Measurement">Measurement</a> // Volume times Density; nil without a density
+    // Volume is the solid volume of one part. It is nil for a body-less part, and
+    // while a body of the row has a check that Document.Verify has not run.
+    Volume *decad.<a href="decad.md#Measurement">Measurement</a>
+    Mass   *decad.<a href="decad.md#Measurement">Measurement</a> // Volume times Density; nil without a density or a Volume
 }</pre>
 
 BOMRow is one line of the bill of materials.
@@ -171,7 +180,8 @@ BOMRow is one line of the bill of materials.
 
 BlockedPair is one pair that forced the derived removal order: Blocker stood ahead of Mover
 along Dir, so Blocker left first. Point is a point on Mover's surface under Blocker, in
-millimetres, and Height how far Blocker's surface stands ahead of it along Dir.
+millimetres, and Height how far Blocker's surface stands ahead of it along Dir, the zero
+Value while [Exploded](<#Exploded>).Unproven names a part.
 
 <a name="Cause"></a>
 ### type Cause
@@ -190,7 +200,7 @@ Cause names why a joint is not Confirmed.
     CauseInterference         // a pin larger than its bore with no declared press fit
     CauseApart                // the parts are proven farther apart than the joint allows
     CauseTooClose             // a keepout pair is proven closer than its minimum gap
-    CauseUnreadFace           // a face near the pair reads Faceted or is a charged cylinder, or the body would not mesh
+    CauseUnreadFace           // a face near the pair reads Faceted or is a charged cylinder, the body would not mesh, or it has a check that Document.Verify has not run
     CauseNoWitness            // no point proves the contact or the face overlap
     CauseNeedsPairProof       // only a pair proof could decide it
 )</pre>
@@ -306,7 +316,7 @@ String returns the lower-case words for the clearing.
     A, B   <a href="https://pkg.go.dev/builtin#string">string</a>
     Kind   <a href="#JointKind">JointKind</a>
     Motion <a href="#Motion">Motion</a>
-    Status <a href="#JointStatus">JointStatus</a> // NotEvaluated when Graph was given no report
+    Status <a href="#JointStatus">JointStatus</a> // NotEvaluated when Graph was given no report of this Set
     Cause  <a href="#Cause">Cause</a>       // why the joint is not Confirmed; CauseNone otherwise
 }</pre>
 
@@ -432,6 +442,17 @@ axis: the layer spread of agent-docs/parts-design.md §5.9 does not run, and
     // as free: a part, a part still present when it leaves and the direction it leaves by. These are
     // the places where the layout is not certain.
     Undecided []<a href="#UndecidedPair">UndecidedPair</a>
+
+    // Unproven names, in Set order, the parts whose body carries a check that
+    // Document.Verify has not run. While it is not empty, the layout is drawn from
+    // the bodies as built and no field is a finding: every Path
+    // of a part that a stage tried to move is PathUnproven, every Blocker is empty,
+    // and every Clearance, Leader.Separation and BlockedPair.Height is the zero Value,
+    // which is not a Length. Overlaps, Short, Blocked and Undecided still say
+    // where the drawn boxes and meshes meet, and a pair missing from them proves nothing.
+    // Hidden refuses until Document.Verify has run the checks.
+    // Spread.View is then where the drawing hides least, not a proof.
+    Unproven []<a href="https://pkg.go.dev/builtin#string">string</a> `json:&#34;,omitempty&#34;`
     // contains filtered or unexported fields
 }</pre>
 
@@ -451,8 +472,12 @@ overlap with positive area for the boxes' exact projections, so two boxes that
 only meet in the corners of their bounding rectangles are not listed
 (agent-docs/parts-design.md §5.10 H1). A pair absent from
 the list cannot hide one another; a listed pair may, since a box is larger than
-its part. Hidden moves nothing. A zero view is decad.ErrDegenerate and a
-non-finite one decad.ErrNotFinite. Pairs come in Parts order.
+its part. An empty list therefore states that no part hides another, so Hidden
+is decad.ErrUnsupported while a body of the layout carries a check that
+Document.Verify has not run, and that check's error once Verify has found it
+failing. It runs no check. The layout itself stays readable for drawing.
+Hidden moves nothing. An [Exploded](<#Exploded>) that Explode did not return, or a zero view, is
+decad.ErrDegenerate and a non-finite view decad.ErrNotFinite. Pairs come in Parts order.
 
 <a name="ExplodedPart"></a>
 ### type ExplodedPart
@@ -469,7 +494,7 @@ non-finite one decad.ErrNotFinite. Pairs come in Parts order.
     Travel    units.Value // the distance that stage&#39;s clearing rule needed, before the gap and scale
     Gap       units.Value // the gap asked for there: its WithPartGap, else its stage&#39;s, else WithExplodeGap
     Moved     units.Value // the length of that move, scale included
-    Clearance units.Value // after the last stage and the scale: the least box distance to any part it is not joined to
+    Clearance units.Value // after the last stage and the scale: the least box distance to any part it is not joined to; the zero Value while Exploded.Unproven names a part
     Path      <a href="#PathState">PathState</a>
     Blocker   <a href="https://pkg.go.dev/builtin#string">string</a> // the part that blocked or enclosed the path, or that Clearance was read against
     // Order is the 1-based position in the derived removal order, and Round the 1-based round the
@@ -542,7 +567,9 @@ it left its partner by, so a caller can leave out the guides a reader does not n
 ### type InferredJoint
 
 <pre>type InferredJoint struct {
-    Joint    <a href="#Joint">Joint</a> // Kind PinInBore or PinInSlot, Motion Fixed, Axis and Clearance as matched
+    Joint <a href="#Joint">Joint</a> // Kind PinInBore or PinInSlot, Motion Fixed, Axis and Clearance as matched
+    // Measured is the clearance the faces show. Its Bound is infinite, so it
+    // proves nothing, while either body has a check that Document.Verify has not run.
     Measured decad.<a href="decad.md#Measurement">Measurement</a>
     FacesA   []*decad.<a href="decad.md#Face">Face</a>
     FacesB   []*decad.<a href="decad.md#Face">Face</a>
@@ -618,6 +645,12 @@ String returns the lower-case words for the kind.
     Joints      []<a href="#JointResult">JointResult</a>   // one per declared joint, in Join order
     Unexplained []<a href="#PairFinding">PairFinding</a>   // part pairs whose boxes meet and that no joint names
     Inferred    []<a href="#InferredJoint">InferredJoint</a> // inferred matches whose pair no declared joint names
+    // Unproven names, in Set order, the parts whose body carries a check that
+    // Document.Verify has not run. While it is not empty, the report describes the
+    // bodies as built and no field is a finding: Overlap is where two boxes meet as
+    // built, and a pair missing from Unexplained is not proven apart.
+    Unproven []<a href="https://pkg.go.dev/builtin#string">string</a>
+    // contains filtered or unexported fields
 }</pre>
 
 JointReport is what Check found.
@@ -631,9 +664,9 @@ JointReport is what Check found.
     Cause    <a href="#Cause">Cause</a>              // why it is not Confirmed; CauseNone when it is
     Axis     *<a href="#Axis">Axis</a>              // PinInBore, PinInSlot: the axis used
     AxisFrom <a href="#AxisSource">AxisSource</a>         // faces, declared or none
-    Measured *decad.<a href="decad.md#Measurement">Measurement</a> // PinInBore: R − r; PinInSlot: width − 2r; FaceContact: the planes&#39; distance
-    Engaged  *decad.<a href="decad.md#Measurement">Measurement</a> // PinInBore, PinInSlot: axial overlap of the matched faces
-    Gap      *decad.<a href="decad.md#Measurement">Measurement</a> // Contact, Keepout: the interval the box gap and any witness prove; nil if computing it overflows a float
+    Measured *decad.<a href="decad.md#Measurement">Measurement</a> // PinInBore: R − r; PinInSlot: width − 2r; FaceContact: the planes&#39; distance; nil while a body has a check that Verify has not run
+    Engaged  *decad.<a href="decad.md#Measurement">Measurement</a> // PinInBore, PinInSlot: axial overlap of the matched faces; nil as Measured is
+    Gap      *decad.<a href="decad.md#Measurement">Measurement</a> // Contact, Keepout: the interval the box gap and any witness prove; nil if computing it overflows a float or a body has a check that Verify has not run
     Witness  *r3.Vec            // a point the contact or face overlap claim was read at
     FacesA   []*decad.<a href="decad.md#Face">Face</a>      // the faces of A the rule read
     FacesB   []*decad.<a href="decad.md#Face">Face</a>
@@ -697,7 +730,7 @@ String returns the lower-case word for the kind.
     Joint    <a href="https://pkg.go.dev/builtin#string">string</a>
     From, To r3.Vec // exploded coordinates: the port on A, the port on B
     // Separation is the distance between the two parts&#39; exploded boxes, zero
-    // when they meet.
+    // when they meet. It is the zero Value while Exploded.Unproven names a part.
     Separation units.Value
 }</pre>
 
@@ -799,7 +832,7 @@ Part is one piece of the build.
     Part      <a href="https://pkg.go.dev/builtin#string">string</a>
     Tolerance units.Value // the chord tolerance the part was read at
     Bound     units.Value // that mesh&#39;s bound
-    Verified  <a href="https://pkg.go.dev/builtin#bool">bool</a>        // the mesh was built at VerifyAll
+    Verified  <a href="https://pkg.go.dev/builtin#bool">bool</a>        // the mesh was built at VerifyAll and its boundary is proven
 }</pre>
 
 PartMesh says how one part's faces were read.
@@ -824,7 +857,7 @@ PartView is one part posed for drawing.
 
 PathState says what a part's straight path met, judged by boxes alone.
 
-<a name="PathNone"></a><a name="PathClear"></a><a name="PathBlocked"></a><a name="PathEnclosed"></a><a name="PathStuck"></a>
+<a name="PathNone"></a><a name="PathClear"></a><a name="PathBlocked"></a><a name="PathEnclosed"></a><a name="PathStuck"></a><a name="PathUnproven"></a>
 
 <pre>const (
     PathNone     <a href="#PathState">PathState</a> = iota // the part did not move
@@ -832,6 +865,7 @@ PathState says what a part's straight path met, judged by boxes alone.
     PathBlocked                   // it starts clear and its sweep meets a part
     PathEnclosed                  // its start box already meets a part&#39;s box, so a box test cannot decide
     PathStuck                     // no distance clears it
+    PathUnproven                  // a part of the Set has a check that Document.Verify has not run, so no result is stated
 )</pre>
 
 <a name="PathState.String"></a>
@@ -939,6 +973,10 @@ only falsifies the caller's claim that the parts are the same. A part with a
 body counts one; a body-less part counts its Quantity. Mass is the solid
 body's mass: infill lowers it.
 
+[BOM](<#BOM>) runs no check. A row states no Volume and no Mass, and compares no
+volumes, for a body whose checks Document.Verify has not run. Once Verify has
+found a check failing, [BOM](<#BOM>) returns that check's error.
+
 <a name="Set.Check"></a>
 #### func (\*Set) Check
 
@@ -948,7 +986,10 @@ Check judges every declared joint against the faces and bounds of its two
 parts, and lists the pairs of parts whose boxes meet with no joint naming
 them (agent-docs/parts-design.md §7.2). It is a structural check: it never
 calls Document.Verify, and it does not prove that two parts' interiors are
-disjoint. A Contradicted joint is a finding, not an error.
+disjoint. A Contradicted joint is a finding, not an error. While a part's body
+carries a check that Document.Verify has not run, its box and mesh prove nothing:
+every joint of it that Check judges is Undecided ([JointReport](<#JointReport>).Unproven). Once Verify has found a check
+failing, Check returns that check's error.
 
 Contact and Keepout joints are read from box gaps and point witnesses; a Tie is
 NotChecked. A report from a Verify the caller already ran can settle what the
@@ -984,13 +1025,19 @@ thin assembly whose layers are not coaxial it also lays the layers out compactly
 along their shaft, a layer stepped sideways where a part joined to it would be covered, and the layers
 settled along their axis (§5.9). Guides gives each moved part a line to its joint partner (§5.10).
 
+Explode runs no check. The place of each part depends on the boxes of all of
+them, so while any body has a check that Document.Verify has not run, Explode draws
+the layout and states no path or distance for any part ([Exploded](<#Exploded>).Unproven). Once Verify has
+found a check failing, Explode returns that check's error.
+
 <a name="Set.Graph"></a>
 #### func (\*Set) Graph
 
 <pre>func (s *<a href="#Set">Set</a>) Graph(r *<a href="#JointReport">JointReport</a>) <a href="#Graph">Graph</a></pre>
 
 [Graph](<#Graph>) returns the connection diagram of the [Set](<#Set>). r may be nil; with one, each
-edge carries its joint's status. A part whose body a later modelling step
+edge carries its joint's status. A report that is not of this [Set](<#Set>)'s Check says
+nothing of its joints, so every edge is then NotEvaluated. A part whose body a later modelling step
 retired has an empty Group.
 
 <a name="Set.Group"></a>
@@ -1016,7 +1063,12 @@ in a coaxial concave one of the other, or between two parallel planar faces; a
 face that reads as neither a plane nor a cylinder, or a cylinder that states a
 positional charge, never matches. [Joint](<#Joint>) names
 are "A\~B", with "#2", "#3" for further matches of one pair. Infer adds nothing
-to the [Set](<#Set>). Coplanar face contacts are not inferred.
+to the [Set](<#Set>). A pair missing from the list is not proven free of a joint, whatever
+its bodies' checks say. [Joint](<#Joint>).Axis and [Joint](<#Joint>).Clearance are the readings as built: once joined,
+they are the caller's declaration, and Check judges them against the faces. Coplanar face contacts are not inferred. The matches describe the
+bodies as built, not a proof: while a body has a check that Document.Verify has
+not run, Measured has an infinite Bound. Once Document.Verify has found a check of a body
+failing, Infer returns that check's error.
 
 <a name="Set.Join"></a>
 #### func (\*Set) Join
@@ -1061,6 +1113,14 @@ slot direction it needs, or when it is a TurnsAndSlides joint: a cylindrical
 joint is a revolute and a prismatic with an intermediate link that carries a
 body, which a part joint cannot supply. r may be nil. A body-less part takes
 no part. A part no placed joint reaches belongs to no link and is static.
+A report that is not of this [Set](<#Set>)'s Check is decad.ErrDegenerate.
+
+An axis r matched on the faces, and a slot's direction, come from the geometry
+of the joint's two bodies. Linkage has no form for an unproven joint, so it is
+decad.ErrUnsupported when a joint needs such a reading while either body carries a check
+that Document.Verify has not run, and that check's error once Verify has found
+it failing. It runs no check. A declared [Axis](<#Axis>) or Direction is the caller's own
+statement and waits for nothing.
 
 <a name="Set.Part"></a>
 #### func (\*Set) Part
@@ -1093,6 +1153,10 @@ centre of the two parts' box overlap (the midpoint of the shortest segment
 between their boxes when they do not overlap), or the part's own box centre
 when the other part has no body. Dir is the axis, or the part's own face
 normal for a FaceContact; it is zero for the box fallback.
+
+[Views](<#Views>) runs no check. [Views](<#Views>).Unproven names the parts whose checks Document.Verify
+has not run; they are drawn from the bodies as built. Once Document.Verify
+has found a check of a body failing, [Views](<#Views>) returns that check's error.
 
 <a name="Spread"></a>
 ### type Spread
@@ -1177,8 +1241,12 @@ WriteMarkdown writes one page, in this order: the bill of materials table; the
 joint table with each joint's status, cause and evidence, and the unexplained
 pairs, when Joints is set; the exploded depth
 and pull table when [Exploded](<#Exploded>) is set; the Mermaid connection diagram. Numbers
-print with their bounds. A [Set](<#Set>) with a retired body is decad.ErrRetiredBody
-and a nil [Set](<#Set>) decad.ErrDegenerate.
+print with their bounds, and a number withheld because a body has a check that
+Document.Verify has not run prints as "-". Each section that read such a body
+names its part, because a pair, number or path missing there proves nothing. Once Verify has found a check
+failing, WriteMarkdown returns that check's error. A [Set](<#Set>) with a retired body is decad.ErrRetiredBody
+and a nil [Set](<#Set>) decad.ErrDegenerate, as is a Joints or [Exploded](<#Exploded>) that is not of [Set](<#Set>)'s own Check
+or Explode.
 
 <a name="UndecidedPair"></a>
 ### type UndecidedPair
@@ -1214,7 +1282,14 @@ part has is decad.ErrDegenerate at the query.
 <a name="Views"></a>
 ### type Views
 
-<pre>type Views struct{ Parts []<a href="#PartView">PartView</a> } // in Set order, body-less parts omitted
-</pre>
+<pre>type Views struct {
+    Parts []<a href="#PartView">PartView</a> // in Set order, body-less parts omitted
+    // Unproven names, in Set order, the parts whose body carries a check that
+    // Document.Verify has not run. While it is not empty, the views draw the bodies as
+    // built and no field is a finding: a PartView.Bounds that reads Exact is the exact
+    // box of the body as built.
+    Unproven []<a href="https://pkg.go.dev/builtin#string">string</a>
+    // contains filtered or unexported fields
+}</pre>
 
 Views is what a renderer needs to draw each part alone on a part sheet.
