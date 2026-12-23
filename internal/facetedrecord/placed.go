@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -24,8 +25,8 @@ import (
 
 // Placed re-evaluates the held mesh under the composed motion: the vertices
 // move through the delta motion (float rounding is folded into the proven
-// bounds — the geometry is never silently trusted), the moved mesh is kept
-// embedded (facetproof.PlaceMesh), a reflection flips the windings, and the
+// bounds — the geometry is never silently trusted), the check that the moved
+// mesh stays embedded is recorded unrun (Payload.HeldChecks), a reflection flips the windings, and the
 // topology and measurements rebuild from the moved mesh.
 func (fp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	return fp.PlacedWith(ctx, env, composed, nil)
@@ -333,7 +334,17 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	if err != nil {
 		return nil, err
 	}
+	// A bounded replay builds its body through its own audit, which refuses a
+	// collapsed facet.
+	rebuilt := false
+	if replay == nil {
+		next.Src, rebuilt, err = placed.Rebuild(ctx, next.Src)
+		if err != nil {
+			return nil, err
+		}
+	}
 	next.Verts, next.Tris = placed.Verts, placed.Tris
+	next.HeldChecks = withHeldCheck(fp.HeldChecks, placed.Held)
 	next.VertexBound, next.MeshBound, next.VolSymDiff = placed.VertexBound, placed.MeshBound, placed.VolSymDiff
 	next.SurfaceBound, next.SurfaceMesh = placedSurfaceBounds(fp, placed), occupancy.Binding{}
 	if next.SurfaceBound != nil {
@@ -348,7 +359,11 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	// delta it applied (agent-docs/interference-design.md §3.2). An exact
 	// rotation or a bounded replay denotes another map, so it records none.
 	next.PlacedSource, next.PlacedSourceMesh = nil, occupancy.Binding{}
-	if exact == nil && replay == nil {
+	// A rebuilt mesh no longer pairs facet for facet with the source.
+	if rebuilt {
+		next.ExactSourceVerts, next.ExactSourceTris = nil, nil
+	}
+	if exact == nil && replay == nil && !rebuilt {
 		if rec := placementSource(fp, source, delta); rec != nil {
 			next.PlacedSource, next.PlacedSourceMesh = rec, occupancy.Bind(next.Verts, next.Tris)
 		}
@@ -366,8 +381,8 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		return nil, fmt.Errorf("%w: the placed pair diameter has no finite proof", decaderr.ErrUnsupported)
 	}
 	if fp.PointPlane != nil && exact == nil {
-		// PlaceMesh's MeshBound includes the held-coordinate rounding and any
-		// embedding correction, but does not stretch the previous source gap.
+		// PlaceMesh's MeshBound includes the held-coordinate rounding,
+		// but does not stretch the previous source gap.
 		// Add both terms; the possible double charge is conservative.
 		next.PointPlaneCapDisplacement = proofbound.AbsSumUpper(
 			proofbound.ProductUpper(fp.PointPlaneCapDisplacement,
@@ -413,14 +428,16 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	if err != nil {
 		return nil, err
 	}
-	if replay != nil {
-		if placed.EmbeddingReach != nil {
-			return nil, fmt.Errorf("%w: bounded placement repair warning is unavailable", decaderr.ErrUnsupported)
-		}
-	} else {
-		body.OperationWarnings = append(body.OperationWarnings, placed.EmbeddingReach.Diagnostics()...)
-	}
 	return body, nil
+}
+
+// withHeldCheck returns checks with c added, sharing no storage with checks. A
+// nil c adds nothing.
+func withHeldCheck(checks []*topo.HeldCheck, c *topo.HeldCheck) []*topo.HeldCheck {
+	if c == nil {
+		return checks
+	}
+	return append(slices.Clip(checks), c)
 }
 
 // Each published face represents one connected source patch. The immutable

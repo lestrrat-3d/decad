@@ -5,6 +5,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/edgetable"
 	"github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/r3"
 )
 
 // This file removes the collapsed facets of a rounded stitched mesh
@@ -66,6 +67,91 @@ func splitCollapsed(ctx context.Context, m *StitchedMesh) ([]facetSplit, error) 
 		collapsed = left
 	}
 	return splits, nil
+}
+
+// RoundedMesh is a held mesh that a rounding, such as a placement's, moved.
+// Moved marks the vertices that differ from the exact points they stand for.
+type RoundedMesh struct {
+	Verts       []r3.Vec
+	Tris        [][3]int
+	Src         []int
+	VertexBound []float64
+	Moved       []bool
+}
+
+// RebuildRounded gives every facet of m a plane, as the stitch does for a
+// Boolean's rounding: vertices with one float position become one, the facets
+// that collapse under that weld drop, and splitCollapsed removes the rest.
+//
+// changed is false, and m is returned as it is, when every facet already has a
+// plane, and also when the weld would leave a boundary that does not close or
+// would remove a whole component. That rounding folded the mesh, which
+// verification reports, so the rebuild refuses nothing. A changed result shares
+// no slice with m.
+func RebuildRounded(ctx context.Context, m RoundedMesh) (RoundedMesh, bool, error) {
+	probe := &StitchedMesh{Verts: m.Verts}
+	found := false
+	for t, tri := range m.Tris {
+		if t%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return m, false, err
+			}
+		}
+		if probe.collapsed(tri) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return m, false, nil
+	}
+
+	var out RoundedMesh
+	at := make(map[r3.Vec]int, len(m.Verts))
+	remap := make([]int, len(m.Verts))
+	for i, v := range m.Verts {
+		j, ok := at[v]
+		if !ok {
+			j = len(out.Verts)
+			at[v] = j
+			out.Verts = append(out.Verts, v)
+			out.VertexBound = append(out.VertexBound, m.VertexBound[i])
+			out.Moved = append(out.Moved, m.Moved[i])
+		} else {
+			out.VertexBound[j] = max(out.VertexBound[j], m.VertexBound[i])
+			out.Moved[j] = true
+		}
+		remap[i] = j
+	}
+	dropped := make([]bool, len(m.Tris))
+	for t, tri := range m.Tris {
+		a, b, c := remap[tri[0]], remap[tri[1]], remap[tri[2]]
+		if a == b || b == c || c == a {
+			dropped[t] = true
+			continue
+		}
+		out.Tris = append(out.Tris, [3]int{a, b, c})
+		out.Src = append(out.Src, m.Src[t])
+	}
+	if len(out.Tris) == 0 {
+		return m, false, nil
+	}
+	if err := RefuseWeldedAwayComponent(ctx, m.Tris, dropped); err != nil {
+		return m, false, ctx.Err()
+	}
+	if !stitchEdgesPaired(out.Tris, edgetable.New(3*len(out.Tris))) {
+		return m, false, nil
+	}
+	stitched := &StitchedMesh{Verts: out.Verts, Tris: out.Tris, Src: out.Src}
+	splits, err := splitCollapsed(ctx, stitched)
+	if err != nil {
+		return m, false, err
+	}
+	chargeSplits(splits, out.VertexBound)
+	for _, s := range splits {
+		out.Moved[s.middle] = true
+	}
+	return out, true, nil
 }
 
 // facetSplit is one split: the corner both halves share, and the corners of the

@@ -6,7 +6,6 @@ import (
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
-	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -23,7 +22,7 @@ type SimilarMesh struct {
 // ScaleMesh maps every held vertex about anchor. The exact similarity
 // preserves the source mesh's embedding and scales its boundary, area and
 // occupied-volume allowances by factor, factor² and factor³. The rounded
-// image receives a separate embedding audit and swept boundary allowance.
+// image receives a recorded embedding check and a swept boundary allowance.
 func ScaleMesh(ctx context.Context, budget *proofbound.WorkBudget,
 	verts []r3.Vec, tris [][3]int, vertexBound []float64,
 	volSymDiff, areaSlack float64, anchor r3.Vec, factor float64) (SimilarMesh, error) {
@@ -35,34 +34,25 @@ func ScaleMesh(ctx context.Context, budget *proofbound.WorkBudget,
 	next := SimilarMesh{
 		Verts: make([]r3.Vec, len(verts)), Tris: tris,
 		VertexBound: make([]float64, len(vertexBound))}
-	h := meshbool.HeldRounding{
-		Verts: next.Verts, Tris: tris, Exact: make([]proof.Xpt, len(verts)),
-		Moved: make([]bool, len(verts)), Movable: make([]bool, len(verts)),
-		Reach: gaptol.Reach(ctx),
-	}
+	exact, moved := make([]proof.Xpt, len(verts)), make([]bool, len(verts))
 	for i, v := range verts {
 		if err := budget.Step(); err != nil {
 			return SimilarMesh{}, err
 		}
-		h.Exact[i] = meshbool.ExactSimilarityImage(anchor, v, factor)
+		exact[i] = meshbool.ExactSimilarityImage(anchor, v, factor)
 		next.Verts[i] = anchor.Add(v.Sub(anchor).Scale(factor))
 		if !proofbound.FiniteVec(next.Verts[i]) {
 			return SimilarMesh{}, fmt.Errorf("%w: a scaled vertex is not representable", decaderr.ErrUnsupported)
 		}
-		if meshbool.CoordDistance(h.Exact[i], next.Verts[i]).Sign() != 0 {
-			h.Moved[i], h.Movable[i] = true, true
-		}
+		moved[i] = meshbool.CoordDistance(exact[i], next.Verts[i]).Sign() != 0
 	}
-	_, repair, err := meshbool.EnforceHeldEmbeddingWithSummary(ctx, h)
-	if err != nil {
-		return SimilarMesh{}, err
-	}
-	next.EmbeddingReach = repair
+	next.moved = moved
+	next.Held = heldScan(next.Verts, tris, moved, next.axes)
 	for i, beta := range vertexBound {
 		if err := budget.Step(); err != nil {
 			return SimilarMesh{}, err
 		}
-		gap := meshbool.CoordDistance(h.Exact[i], next.Verts[i])
+		gap := meshbool.CoordDistance(exact[i], next.Verts[i])
 		w, _ := gap.Float64()
 		round := 0.0
 		if gap.Sign() > 0 {
@@ -76,6 +66,7 @@ func ScaleMesh(ctx context.Context, budget *proofbound.WorkBudget,
 	}
 	next.MeshBound = FacetBoundMax(tris, next.VertexBound)
 	var areaUpper float64
+	var err error
 	if budget.Replay {
 		areaUpper, err = proofbound.PerturbedAreaUpperReplay(ctx, budget, next.Verts, tris, next.Round)
 	} else {

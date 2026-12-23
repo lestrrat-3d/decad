@@ -12,12 +12,10 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
-// A faceted payload is absent because its embedding is proven when the body is
-// created, not when it is restated: a faceted
-// placement checks every facet its float rounding moved and refuses a held mesh
-// it cannot keep embedded, and a boolean leaves that check on its result
-// (agent-docs/evaluator-design.md §9). Restatement moves no coordinate, so there is
-// no audit for a lower level to decline.
+// A faceted payload is absent because nothing runs an audit when it is
+// restated: a placement or a boolean that rounded its held vertices leaves the
+// fold check on its result (agent-docs/evaluator-design.md §9), and restatement
+// moves no coordinate, so there is no audit for a lower level to decline.
 //
 // A body that rests on an unrun held check, its payload's own or an inherited
 // one, is present: only verification runs it (topo.SettleHeldChecks).

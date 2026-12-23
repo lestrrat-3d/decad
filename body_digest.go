@@ -182,8 +182,9 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[blindGroupProof](): {"cache"},
 	// grid indexes Sites, and every constructor builds it from them.
 	reflect.TypeFor[occupancy.Record](): {"grid"},
-	// BoxBound is worked out from the other fields by the one builder of each payload.
-	reflect.TypeFor[stitchrecord.Payload]():         {"BoxBound"},
+	// BoxBound is worked out from the other fields by the one builder of each payload. Audit is the check of those
+	// same fields that Verify runs.
+	reflect.TypeFor[stitchrecord.Payload]():         {"Audit", "BoxBound"},
 	reflect.TypeFor[stitchrecord.UnstitchPayload](): {"BoxBound"},
 	reflect.TypeFor[patchchain.BodyPayload]():       {"BoxBound"},
 }

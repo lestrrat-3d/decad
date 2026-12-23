@@ -38,13 +38,16 @@ const solidFromMeshTriangles = 500_000
 // Faceted: coplanar triangles that share an exact plane through their vertices, found
 // in rational arithmetic, form one face, so a block read from STL has six faces.
 //
-// m MUST be closed (every edge in two triangles), wound outward, and free of
-// self-crossing, which the exact contact audit of the lofted bodies proves: a mesh with
-// a crossing the audit finds, or one the audit cannot decide, is refused. A mesh that is
-// open, non-manifold or wound inward is ErrNotSolid, one with no positive volume is
-// ErrNotSolid, one with a crossing is ErrDegenerate, and one of more than 500,000
-// triangles, or whose audit exceeds its work ceiling, is ErrUnsupported. A nil
-// context given to Do, a nil document or a nil mesh is ErrDegenerate. A failure leaves d unchanged.
+// m MUST be closed (every edge in two triangles) and wound outward. A mesh that
+// is open, non-manifold or wound inward is ErrNotSolid, and so is one with no
+// positive volume. A nil context given to Do, a nil document or a nil mesh is
+// ErrDegenerate. A failure leaves d unchanged.
+//
+// Do does not prove the mesh free of self-crossing. Verify runs the exact
+// contact audit of the lofted bodies and reports the body's validity undecided
+// when the mesh crosses itself, when the audit cannot decide it, when the mesh
+// has more than 500,000 triangles, or when the audit exceeds its work ceiling.
+// Readers that need a verified mesh state no proof until Verify has passed it.
 func SolidFromMesh(d *Document, m *MeshBody) *SolidFromMeshCommand {
 	c := &SolidFromMeshCommand{d: d, m: m}
 	if d == nil {
@@ -140,14 +143,11 @@ func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *Me
 		return nil, fmt.Errorf(`%w: the mesh is wound inward`, ErrNotSolid)
 	}
 	verts, tris := m.Vertices(), m.Triangles()
-	if len(tris) > solidFromMeshTriangles {
-		return nil, fmt.Errorf(`%w: a mesh of %d triangles is past the %d the crossing audit proves`,
-			ErrUnsupported, len(tris), solidFromMeshTriangles)
-	}
+	var checks []*topo.HeldCheck
 	if auditContacts {
-		if err := auditMeshContacts(ctx, verts, tris); err != nil {
-			return nil, err
-		}
+		checks = append(checks, topo.NewHeldCheck(func(ctx context.Context) error {
+			return auditMeshContacts(ctx, verts, tris)
+		}))
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -204,7 +204,8 @@ func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *Me
 		}
 	}
 	node, err := facetedrecord.BuildWithProof(ctx, env, facetedrecord.Payload{
-		Verts: verts, Tris: tris, Src: src, Groups: groups,
+		HeldChecks: checks,
+		Verts:      verts, Tris: tris, Src: src, Groups: groups,
 		VertexBound: bounds, MeshBound: vertexBound, VolSymDiff: volSymDiff,
 		DPair: diameter, ContactAudited: true, Xform: r3.Identity(),
 	}, audit, measurement.Measurement{Value: units.CubicMillimeters(volume),

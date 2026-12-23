@@ -725,7 +725,9 @@ func (d *Document) requireLiveIn(ctx context.Context, b *Body) error {
 // Do returns a new body carrying body's geometry under t and retires body
 // (core §8). body MUST NOT be nil. The zero transform is invalid and is
 // ErrDegenerate. A canceled context stops the rebuild before the document
-// changes. The motion composes onto the placement body already carries, and it
+// changes. Rounding a faceted body's placed vertices can fold its held mesh
+// through itself; Transform leaves that check to Verify, as [Copy] does.
+// The motion composes onto the placement body already carries, and it
 // is that ACCUMULATED placement, never t alone, that the analytic booleans and
 // interference reading compare against a coplanar partner's: where the two
 // differ, the partner's coordinates are re-expressed and every crossing they

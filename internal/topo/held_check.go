@@ -55,7 +55,7 @@ func (c *HeldCheck) Answer() (answered bool, err error) {
 // HeldChecker is implemented by a payload whose builder leaves a check of its
 // own held mesh unrun.
 type HeldChecker interface {
-	// HeldMeshCheck is that check. It is never nil on a built payload.
+	// HeldMeshCheck is that check, or nil on a payload with no check of its own.
 	HeldMeshCheck() *HeldCheck
 }
 
@@ -65,7 +65,9 @@ type HeldChecker interface {
 func (b *Body) UnrunChecks() []*HeldCheck {
 	checks := slices.Clip(b.HeldChecks)
 	if c, ok := b.Payload.(HeldChecker); ok {
-		checks = append(checks, c.HeldMeshCheck())
+		if own := c.HeldMeshCheck(); own != nil {
+			checks = append(checks, own)
+		}
 	}
 	return checks
 }
@@ -221,21 +223,23 @@ func HeldChecksPassed(ctx context.Context, b *Body) (bool, error) {
 // payload rebuilt from its record keeps its source's checks beside its own: its
 // own check reads other triangles and does not answer them.
 func InheritHeldChecks(ctx context.Context, produced *Body, sources []*Body) {
+	// The sources' checks come first, ahead of the produced body's own: Verify reports the first failure, and a
+	// defect a source already holds explains one the operation assumed.
 	var checks []*HeldCheck
-	if a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
-		a.mu.Lock()
-		checks = slices.Clone(a.checks)
-		a.mu.Unlock()
-	}
 	for _, source := range sources {
 		checks = appendNewChecks(checks, source.UnrunChecks())
+	}
+	if a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
+		a.mu.Lock()
+		checks = appendNewChecks(checks, a.checks)
+		a.mu.Unlock()
 	}
 	own, _ := produced.Payload.(HeldChecker)
 	checks = slices.DeleteFunc(checks, func(c *HeldCheck) bool {
 		answered, err := c.Answer()
 		return answered && err == nil || own != nil && c == own.HeldMeshCheck()
 	})
-	produced.HeldChecks = appendNewChecks(slices.Clip(produced.HeldChecks), checks)
+	produced.HeldChecks = appendNewChecks(checks, produced.HeldChecks)
 }
 
 func appendNewChecks(to, checks []*HeldCheck) []*HeldCheck {
