@@ -144,7 +144,7 @@ func FromChains(ctx context.Context, env topo.Env, chain0 sectionrecord.ChainRec
 		Plane0: plane0, Plane1: plane1,
 		Frame0: frame0, Frame1: frame1,
 		Xform: r3.Identity(),
-	}, proofbound.NewWorkBudget(ctx), freeform.NewFreeformWork(), freeform.NewFreeformWork())
+	}, freeform.NewFreeformWork(), freeform.NewFreeformWork())
 	if err != nil {
 		return nil, err
 	}

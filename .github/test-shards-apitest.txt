@@ -336,7 +336,6 @@
 2	0.01	TestImplicitExactlyOneEdgeAxis
 2	5.45	TestInfillKeepsASkinRoundThePart
 2	0.06	TestLoftArcWedgeVerifiesSound
-2	0.01	TestLoftChainCrossingCorrespondenceIsRefused
 2	0.04	TestLoftChamferCoversARoundedHeight
 2	0.00	TestLoftCopyPlacementTranslation
 2	18.19	TestLoftCylinderChamfersBothOuterCaps
@@ -3621,3 +3620,9 @@
 15	0.06	TestVertexBlendThreeEdgeOpenChain
 15	0.15	TestVertexFrameOriginBoundEnclosesLift
 15	0.01	TestWallHeightCarriesAxialDelta
+15	0.00	TestVerifyReportsCrossingChainLoft
+15	0.00	TestVerifyRunsHeldCheckOfPointLoft
+15	0.00	TestVerifyRunsHeldCheckOfSmoothLoft
+15	0.00	TestVerifyRunsHeldCheckOfLoftFaces
+15	0.00	TestVerifyRunsHeldCheckOfTwistedShell
+15	0.00	TestProvePairSeparatedWaitsForLoftCheck

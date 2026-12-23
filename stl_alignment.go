@@ -128,7 +128,7 @@ func prepareAlignedSTL(ctx context.Context, b *Body, tol units.Value, out *prism
 	if err != nil {
 		return err
 	}
-	baseline, err := finishTessellation(ctx, b, id, node, key, nil, VerifyAll, false, nil)
+	baseline, err := finishTessellation(ctx, b, id, node, nil, key, VerifyAll, false, nil)
 	if err != nil {
 		return err
 	}

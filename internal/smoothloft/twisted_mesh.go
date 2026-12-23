@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/triangulation"
 	"github.com/lestrrat-3d/r3"
 )
@@ -385,10 +386,10 @@ func buildSectionMeshMode(ctx context.Context, patches [][]twistPatch, rational 
 			appendTri(ids[tri[0]], ids[tri[1]], ids[tri[2]], edges+capIndex)
 		}
 	}
-	if err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), verts, tris,
-		twistMaxTriangles, twistMaxScans); err != nil {
-		return Build{}, err
-	}
+	held := topo.NewHeldCheck(func(ctx context.Context) error {
+		return loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), verts, tris,
+			twistMaxTriangles, twistMaxScans)
+	})
 
 	// Certificates (§13.3, §13.4). Every term is an exact rational rounded
 	// upward once, at the end.
@@ -429,6 +430,7 @@ func buildSectionMeshMode(ctx context.Context, patches [][]twistPatch, rational 
 	}
 	height := sub(zs[len(zs)-1], zs[0])
 	result := Build{Vertices: verts, Triangles: tris, Sources: sources, EdgeCount: edges,
+		Held:      held,
 		MeshBound: proofbound.RatFloatUp(meshBound), VolSymDiff: proofbound.RatFloatUp(volume),
 		AreaSlack: proofbound.RatFloatUp(area),
 		Diameter:  proofbound.RatFloatUp(add(mul(rint(2), radius), height))}

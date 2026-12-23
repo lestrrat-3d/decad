@@ -94,6 +94,10 @@ type sweepSectionScale struct{ factors []float64 }
 // and a bounded line followed by a cardinal XZ quarter arc. Other cases
 // return ErrUnsupported without changing the document. A second call replaces
 // the first.
+//
+// A twisted sweep does not check that its held mesh is free of contact with
+// itself: [Document.Verify] runs that audit. A wide, thin section can fold
+// through itself up to one radian, and Verify then reports the body invalid.
 func (c *SweepCommand) Twist(angle units.Value) *SweepCommand {
 	c.twist.Set(angle, featureoption.ValidateTwist(angle))
 	return c

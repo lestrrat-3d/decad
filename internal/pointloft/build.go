@@ -16,37 +16,39 @@ import (
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/triangulation"
 	"github.com/lestrrat-3d/r3"
 )
 
 // Build reuses the certified two-sided station generator with
 // the same authenticated record on both sides. Only its station proof is
-// reused: this evaluator builds one apex, one far ring, and one cap.
+// reused: this evaluator builds one apex, one far ring, and one cap. The second
+// result is the source-curve clearance and crossing audits, left unrun.
 func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r3.Frame,
-	area float64, work0, work1 *freeform.FreeformWork, ref provenance.Producer) (facetedrecord.Payload, error) {
+	area float64, work0, work1 *freeform.FreeformWork, ref provenance.Producer) (facetedrecord.Payload, *topo.HeldCheck, error) {
 	walkSet, err := momentinput.ResolveProfileWalks(record.Profile, work0)
 	if err != nil {
-		return facetedrecord.Payload{}, err
+		return facetedrecord.Payload{}, nil, err
 	}
 	walks := [][]survey2d.SegmentWalk{walkSet.Outer}
 	offsets := []int{0}
 	target, err := loftmesh.StationCapGate(record.Profile, record.Profile,
 		[2]float64{area, area}, offsets, walks, walks)
 	if err != nil {
-		return facetedrecord.Payload{}, err
+		return facetedrecord.Payload{}, nil, err
 	}
 	pairs, sectionDelta, matchedDelta, stationRound, err := loftmesh.PairRecords(
 		record.Profile, record.Profile, offsets, walks, walks, target, work0, work1)
 	if err != nil {
-		return facetedrecord.Payload{}, err
+		return facetedrecord.Payload{}, nil, err
 	}
 	if len(pairs) != 1 || len(pairs[0].W) < 3 {
-		return facetedrecord.Payload{}, fmt.Errorf("%w: a point loft needs one closed ring of at least three stations", decaderr.ErrDegenerate)
+		return facetedrecord.Payload{}, nil, fmt.Errorf("%w: a point loft needs one closed ring of at least three stations", decaderr.ErrDegenerate)
 	}
 	pair := pairs[0]
 	if len(pair.W) > loftmesh.StationCapCeiling {
-		return facetedrecord.Payload{}, fmt.Errorf("%w: a point loft exceeds its station cap", decaderr.ErrUnsupported)
+		return facetedrecord.Payload{}, nil, fmt.Errorf("%w: a point loft exceeds its station cap", decaderr.ErrUnsupported)
 	}
 	idx := make([]int, len(pair.W))
 	for i := range idx {
@@ -56,28 +58,21 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 	for i, gap := range pair.MatchedDelta {
 		clearance[i] = proofbound.AbsSumUpper(gap, stationRound)
 	}
-	if failure, failed, err := tessellation.SectionWalkClearance(ctx, pair.W,
-		[][]int{idx}, [][]float64{clearance}); err != nil {
-		return facetedrecord.Payload{}, err
-	} else if failed {
-		return facetedrecord.Payload{}, fmt.Errorf("%w: point loft chords %d and %d can meet their source curves",
-			decaderr.ErrUnsupported, failure.ChordA, failure.ChordB)
-	}
 	capTriangles, err := triangulation.Triangulate(ctx, pair.W, [][]int{idx})
 	if err != nil {
-		return facetedrecord.Payload{}, triangulation.WrapLoftError(err)
+		return facetedrecord.Payload{}, nil, triangulation.WrapLoftError(err)
 	}
 	verts := make([]r3.Vec, len(pair.W)+1)
 	verts[0] = record.Apex
 	maxLocal := 0.0
 	for j, pt := range pair.W {
 		if err := ctx.Err(); err != nil {
-			return facetedrecord.Payload{}, err
+			return facetedrecord.Payload{}, nil, err
 		}
 		maxLocal = max(maxLocal, math.Abs(pt.U), math.Abs(pt.V))
 		verts[j+1] = frame.ToWorldUV(pt.U, pt.V)
 		if !proofbound.FiniteVec(verts[j+1]) {
-			return facetedrecord.Payload{}, loftmesh.ErrPointUnrepresentable("far section vertex")
+			return facetedrecord.Payload{}, nil, loftmesh.ErrPointUnrepresentable("far section vertex")
 		}
 	}
 	tris := make([][3]int, 0, len(pair.W)+len(capTriangles))
@@ -104,21 +99,14 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 	}
 	sign := tessellation.OrientationSign(verts, tris, record.Apex)
 	if sign == 0 {
-		return facetedrecord.Payload{}, fmt.Errorf("%w: the point loft encloses no volume", decaderr.ErrDegenerate)
+		return facetedrecord.Payload{}, nil, fmt.Errorf("%w: the point loft encloses no volume", decaderr.ErrDegenerate)
 	}
 	if sign < 0 {
 		for i := range tris {
 			tris[i][1], tris[i][2] = tris[i][2], tris[i][1]
 		}
 	}
-	if layout, ok := CapLayout(tris, len(pair.W)); ok {
-		err = loftmesh.LoftCrossingAuditWithCaps(ctx, verts, tris, layout)
-	} else {
-		err = loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), verts, tris)
-	}
-	if err != nil {
-		return facetedrecord.Payload{}, err
-	}
+	held := heldChecks(pair.W, idx, clearance, verts, tris)
 	// Match the far chord to its source curve in the section plane, then
 	// charge the frame lift separately. The apex is a recorded world point.
 	sectionGap := proofbound.AbsSumUpper(sectionDelta, stationRound, matchedDelta)
@@ -153,7 +141,7 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 	meshBound := proofbound.AbsSumUpper(
 		proofbound.ProductUpper(sectionGap, proofbound.AbsSumUpper(basisU, basisV)), liftGap)
 	if proofbound.IsNonFinite(meshBound) {
-		return facetedrecord.Payload{}, fmt.Errorf("%w: the point loft has no finite boundary bound", decaderr.ErrUnsupported)
+		return facetedrecord.Payload{}, nil, fmt.Errorf("%w: the point loft has no finite boundary bound", decaderr.ErrUnsupported)
 	}
 	vertexBound := make([]float64, len(verts))
 	for j := 1; j < len(vertexBound); j++ {
@@ -169,14 +157,14 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 		math.Nextafter(1.0/3.0, math.Inf(1)))
 	areaUpper, err := proofbound.PerturbedAreaUpperContext(ctx, verts, tris, liftGap)
 	if err != nil {
-		return facetedrecord.Payload{}, err
+		return facetedrecord.Payload{}, nil, err
 	}
 	volumeGap := proofbound.AbsSumUpper(conedGap, proofbound.SweptVolumeAllow(liftGap, areaUpper))
 	wallAreaGap := 0.0
 	for j := range pair.W {
 		if j%256 == 0 {
 			if err := ctx.Err(); err != nil {
-				return facetedrecord.Payload{}, err
+				return facetedrecord.Payload{}, nil, err
 			}
 		}
 		jn := (j + 1) % len(pair.W)
@@ -189,7 +177,7 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 	}
 	areaGap := proofbound.AbsSumUpper(wallAreaGap, capArea, areaUpper)
 	if proofbound.IsNonFinite(volumeGap) || proofbound.IsNonFinite(areaGap) {
-		return facetedrecord.Payload{}, fmt.Errorf("%w: the point loft has no finite volume or area proof", decaderr.ErrUnsupported)
+		return facetedrecord.Payload{}, nil, fmt.Errorf("%w: the point loft has no finite volume or area proof", decaderr.ErrUnsupported)
 	}
 	maxFar := 0.0
 	for _, v := range verts[1:] {
@@ -203,7 +191,7 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 		DPair: diameter, Xform: r3.Identity(),
 		PointSection: &record, PointPlaneSourceEligible: true,
 	}
-	return pp, nil
+	return pp, held, nil
 }
 
 // CapLayout is a point loft's wall and cap structure as
@@ -226,4 +214,24 @@ func CapLayout(tris [][3]int, sides int) (loftmesh.LoftCapLayout, bool) {
 		layout.Cap0 = append(layout.Cap0, t)
 	}
 	return layout, true
+}
+
+// heldChecks proves that the far chords cannot meet their source curves and
+// that the shell does not cross itself. The build leaves both unrun
+// (topo.HeldCheck).
+func heldChecks(far []sectionrecord.Point2, idx []int, clearance []float64,
+	verts []r3.Vec, tris [][3]int) *topo.HeldCheck {
+	return topo.NewHeldCheck(func(ctx context.Context) error {
+		if failure, failed, err := tessellation.SectionWalkClearance(ctx, far,
+			[][]int{idx}, [][]float64{clearance}); err != nil {
+			return err
+		} else if failed {
+			return fmt.Errorf("%w: point loft chords %d and %d can meet their source curves",
+				decaderr.ErrUnsupported, failure.ChordA, failure.ChordB)
+		}
+		if layout, ok := CapLayout(tris, len(far)); ok {
+			return loftmesh.LoftCrossingAuditWithCaps(ctx, verts, tris, layout)
+		}
+		return loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), verts, tris)
+	})
 }

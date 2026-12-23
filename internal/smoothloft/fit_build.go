@@ -233,10 +233,6 @@ func BuildThreeFits(ctx context.Context, profiles [3]momentinput.Profile,
 			[3]int{bands*p + tri[0], bands*p + tri[1], bands*p + tri[2]})
 		sources = append(sources, 4, 5)
 	}
-	if err := loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), verts, tris); err != nil {
-		return Build{}, err
-	}
-
 	// At each height, match every source boundary point to its held chord.
 	// The swept homotopy covers their occupied symmetric difference because
 	// both boundaries are simple and keep the same winding. Bounding the
@@ -284,6 +280,7 @@ func BuildThreeFits(ctx context.Context, profiles [3]momentinput.Profile,
 		radii[j] = part.arcR
 	}
 	result := Build{Vertices: verts, Triangles: tris, Sources: sources, EdgeCount: 4,
+		Held:      heldAudit(verts, tris),
 		MeshBound: proofbound.RatFloatUp(delta), VolSymDiff: proofbound.RatFloatUp(volumeGap),
 		AreaSlack: proofbound.AbsSumUpper(proofbound.RatFloatUp(trueArea), heldArea),
 		Diameter:  proofbound.RatFloatUp(add(mul(rint(2), radius), h)), ArcRadii: radii}

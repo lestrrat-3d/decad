@@ -131,7 +131,7 @@ func (p Payload) RefinedDelta() (float64, bool) {
 // source role. The sweep itself is untouched. It refuses when the sweep has no
 // refinement, when the refinement's proven displacement is not the one
 // RefinedDelta promised, or when a role has no live face.
-func RefinedMesh(ctx context.Context, env topo.Env, p Payload, body *topo.Body) (*topo.Mesh, error) {
+func RefinedMesh(ctx context.Context, env topo.Env, p Payload, body *topo.Body, audit bool) (*topo.Mesh, error) {
 	poly, theta, thetaIv, cells, ok := p.refinable()
 	if !ok {
 		return nil, fmt.Errorf(`%w: this twisted sweep has no finer held boundary`, decaderr.ErrUnsupported)
@@ -153,6 +153,12 @@ func RefinedMesh(ctx context.Context, env topo.Env, p Payload, body *topo.Body) 
 	if rp.Delta > promised {
 		return nil, fmt.Errorf(`%w: the refined twist proves %g mm, not the %g mm promised`,
 			decaderr.ErrUnsupported, rp.Delta, promised)
+	}
+	if audit {
+		// The refined boundary has its own audit, apart from body's.
+		if err := topo.SettleMeshChecks(ctx, refined.UnrunChecks()); err != nil {
+			return nil, err
+		}
 	}
 	live := map[string]*topo.Face{}
 	for _, face := range body.Lumps[0].Shells[0].Faces {

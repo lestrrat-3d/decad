@@ -35,6 +35,10 @@ const maxLoftFacesSections = loftfacestrim.MaxSections
 // of another document is ErrForeignBody and a retired one ErrRetiredBody.
 // Selection failures are those of the section source. A canceled ctx returns
 // ctx.Err() before the document changes.
+//
+// LoftFaces does not check that the held mesh is free of contact with itself.
+// [Document.Verify] runs that audit, and a failure leaves the validity
+// undecided.
 func LoftFaces(sections []*Face) *LoftFacesCommand {
 	c := &LoftFacesCommand{sections: slices.Clone(sections)}
 	c.recordFaults(false)
@@ -59,6 +63,9 @@ func LoftFaces(sections []*Face) *LoftFacesCommand {
 // It takes 1 to 31 cap faces, which [LoftFaces] takes 2 to 32 of. A nil cone
 // is [ErrDegenerate]. The cone must be live in the document of the first
 // section's body.
+//
+// Like [LoftFaces], it leaves the contact audit of the held mesh to
+// [Document.Verify].
 func LoftFacesToCone(sections []*Face, cone *Body, radial r3.Vec) *LoftFacesCommand {
 	c := &LoftFacesCommand{sections: slices.Clone(sections), cone: cone, radial: radial, toCone: true}
 	c.recordFaults(true)
@@ -185,7 +192,7 @@ func loftFaces(ctx context.Context, sections []*Face, cfg loftFacesConfig) (*Bod
 		return nil, err
 	}
 	ctx = d.resultIn(ctx, d.bodyContainer(bodies[0]))
-	inputs := faceInputs(sections, "section")
+	inputs := faceInputs(sections, operationRoleSection)
 	if cfg.tangent == nil {
 		return buildLoftFaces(ctx, d, inputs, selected, source, nil)
 	}

@@ -1814,7 +1814,9 @@ verification results.
   together (`topo.HeldChecksPassed`).
   A mesh that a query itself builds at its caller's tolerance is no body's, so
   no later `Verify` could check it. `topo.SettleMeshChecks` runs its checks when
-  the caller asked for the proof, and records them inside an operation.
+  the caller asked for the proof, and records them inside an operation. A body
+  keeps the last such mesh with its checks (`topo.WithMeshChecks`,
+  `topo.TessEntry.Checks`), and every cache hit settles them again.
 
   The chamfer and fillet cutter routes leave four kinds of check unrun: each
   cutter's crossing audit, the clearance of a partial, chain or saddle cutter
@@ -1822,6 +1824,13 @@ verification results.
   audit of a blend built directly as a mesh (oblique boss fillet, cross-bore
   mouth chamfer, exterior collar fillet, native rim chamfer). A route with
   cutters puts their checks on its result's `HeldChecks`.
+
+  Lofts and twisted sweeps leave their audits unrun too. `loftrecord.Payload`,
+  `loftrecord.ChainPayload`, `twistsweep.Payload` and
+  `twistsweep.CompositePayload` each supply their own check. A smooth,
+  point-fed or face-fed loft and a shelled twisted sweep are faceted bodies,
+  which have no check of their own: the builder puts it in
+  `topo.Body.HeldChecks`, so a crossing reads undecided, not invalid.
 
   In the design, every predicate and both counts read the same instrument — the held
   boundary's own feature scale against its own proven bound — so one survey

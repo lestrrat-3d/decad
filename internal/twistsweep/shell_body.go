@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
+	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -61,5 +62,15 @@ func ShellFacetedBody(ctx context.Context, env topo.Env,
 		DPair: facetedrecord.SourceDiameterUpper(held.Verts, bound), Xform: r3.Identity(),
 		ContactAudited: true,
 	}
-	return facetedrecord.BuildWithProof(ctx, env, payload, audit, measurement.Measurement{}, nil)
+	body, err := facetedrecord.BuildWithProof(ctx, env, payload, audit, measurement.Measurement{}, nil)
+	if err != nil {
+		return nil, err
+	}
+	body.HeldChecks = []*topo.HeldCheck{topo.NewHeldCheck(func(ctx context.Context) error {
+		if err := loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), held.Verts, held.Tris); err != nil {
+			return fmt.Errorf("twisted shell held boundary: %w", err)
+		}
+		return nil
+	})}
+	return body, nil
 }
