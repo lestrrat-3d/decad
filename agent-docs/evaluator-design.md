@@ -1403,6 +1403,22 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   for the pre-pass takes the maximum bound for that face. NEVER derive zero
   from `KindFaceted` alone. The pre-pass is `meshbool.RefuseUndecidableProximity`
   (`internal/meshbool/tangency_gate.go`).
+
+  **Who runs the pre-pass.** An operation does not run it or the chain-depth
+  gate (`agent-docs/command-api-design.md` §3.1). Its result keeps one unrun
+  held check (`internal/booleaneval/held_gate.go`), and every body built from it
+  inherits the check. A result whose second operand the gap tolerance moved
+  keeps the check too, because the operation does not scan the moved operand
+  for a fold (`agent-docs/gap-tolerance-design.md` §5.2). The check stores the attempt's operands, shifts and
+  tolerances, not its meshes. A `Verify` call runs the attempt again up to the
+  pre-pass, then answers with the chain-depth refusal the mesh pass kept, if
+  any. A moved operand that folds is refused there. A coarse contact first gets the source-record trials of
+  `coarseTrial`. A refusal reads as validity undecided. The pair readings of
+  `Verify` and the bounded replay have no body to carry the check, so they run
+  both gates where the text below says that a pair is refused. An operation
+  still refuses what the exact predicates of the mesh pass cannot classify,
+  because it has no result to build.
+
   Upward-round `b = δ_A + δ_B`. When `b > 0`, a held-facet meet is decidable
   exactly when the facet sets INTERPENETRATE — cross with a signed penetration
   depth strictly GREATER than `b`. Then the true patches provably cross: A's
@@ -1699,7 +1715,7 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     Embedding repair changes coordinates only, so the directed edges remain the
     same. Welds, dropped triangles, rounding retries and bounded replay run the
     rounded directed-edge audit.
-- **The final rounding to float64 keeps the held mesh EMBEDDED.** The exact
+- **The final rounding to float64 can fold the held mesh, and `Verify` checks it.** The exact
   stitched mesh is embedded: its operands are, and exact subdivision and
   stitching meet facets only along shared exact vertices and edges. Rounding
   can break that. A result vertex closer than an ulp to an edge or facet it does
@@ -1707,16 +1723,34 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   common case — can round to the far side of it, turning a sliver facet inside
   out or pushing its neighbours through another facet. The fold is ulp-sized,
   but a later boolean whose contact crosses it sees a self-crossing contact
-  chain and cannot subdivide the facet, and a held mesh that is not embedded
-  would publish `BoundaryVerified()` falsely (`agent-docs/tessellation-design.md` §1,
-  the Embedding row). Before rounding, the stitch flips the longest edge of
+  chain and cannot subdivide the facet.
+  The stitch rounds each exact vertex to its nearest float and moves none
+  afterwards. When a held vertex differs from an exact vertex it stands for, it
+  records one unrun held check (`StitchedMesh.Held`, verification-design "Unrun
+  held checks"). The check is the exact scan below over every facet around such
+  a vertex. `Verify` runs it and reports a fold (`meshbool.HeldFoldError`) as
+  validity undecided. The Boolean itself succeeds, and its mesh states no
+  boundary proof until the check has run (`agent-docs/command-api-design.md` §3.1).
+  Before rounding, the stitch flips the longest edge of
   each needle, a facet whose apex lies within 64 float steps of that edge, when
   the facet across it has the same source and the exact predicates show the
   two facets coplanar and strictly convex as a quadrilateral, and neither new
   facet is a needle (`internal/meshbool/mesh_needle.go`). The flip keeps the
   exact surface and every vertex. It removes the fold that no float-box move
   can clear, where a needle thinner than one float step lies along an edge
-  next to a fan of facets. The rounding then runs in these steps
+  next to a fan of facets.
+
+  A facet whose three distinct corners round onto one line has no plane, and a
+  later Boolean cannot read its mesh as an operand. The middle corner lies on
+  the facet's longest edge, so the stitch splits the facet across that edge
+  there and drops the flat one (`internal/meshbool/mesh_collapse.go`). The
+  held surface stays the same point set, no vertex moves, and both halves keep
+  their facet's source. The middle corner's bound rises to the largest bound of
+  the split facet's corners, so neither half reads less. The split reads one facet and its neighbour at a time
+  and does not test whether the held mesh folds.
+
+  A rigid or uniform placement of a held mesh (`Transform`, `Copy`, `ScaledAt`)
+  runs the scan and a repair in these steps
   (`internal/meshbool/held_embedding.go`):
   - **Round to nearest, then check.** Each exact vertex rounds to its nearest
     float, and coincident roundings weld as above. A held vertex is MOVED when
@@ -1746,12 +1780,6 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     Both scans use exact predicates over the held binary64 values: no shared
     vertex means no contact, one shared vertex means contact only there, one
     shared edge means contact only along it.
-    Ordinary Boolean stitching can reuse a completed clean serial scan in the
-    same document. The memo compares held coordinate bits, oriented triangle
-    indices, ordered query facets and the padding used by the original tree.
-    It holds at most sixteen entries within an 8 MiB storage cap. An exact
-    match replays the scan's original step count and polls. Failed scans and
-    budgeted or replay paths use their original traversal.
     A repair pass over the facets it checks moves no vertex, and the grid lists
     each of two facets whose boxes meet among the other's candidates, so the
     pass decides a pair of two scanned facets once, from the one scanned
@@ -1783,51 +1811,26 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     vertex stands for several exact points, so no single float box belongs to
     it, and this stage does not move it.
   - **Move a failing welded vertex within its exact points' float boxes.** When
-    the stitch's float-box search leaves a fold, a welded vertex of a failing
+    the float-box search leaves a fold, a welded vertex of a failing
     pair may also move, by the same rule, to any float that lies in the float
     box of one of its exact points (per coordinate every float some point's
     bracket holds). Its exact points round to one float, so each stays within
-    two ulps per coordinate, and the stitch measures every exact point's gap
-    again after a move. This clears the needle a weld leaves when two exact
-    points a boolean placed an ulp apart weld at one end of a sliver and stay
-    apart at the other: the gallery's pivot pocket, a tool whose two equal
-    rounds cross, cut after a placement. A mesh the first stage clears never
-    reaches this stage, so its result does not change. A welded vertex never
-    takes a gap-tolerance move: no single exact point measures it.
+    two ulps per coordinate. This clears the needle a weld leaves when two exact
+    points an ulp apart weld at one end of a sliver and stay apart at the other.
+    A mesh the first stage clears never reaches this stage, so its result does
+    not change. A welded vertex never takes a gap-tolerance move: no single
+    exact point measures it.
   - **Move a failing vertex within the gap tolerance.** When the document's
     gap tolerance is positive and the float-box searches leave a fold, the
     same vertices may also sit up to that far from their exact points, along
     the normals of their facets and the coordinate axes, nearest first
     (`agent-docs/gap-tolerance-design.md` §5.1). A mesh the float box clears
     never reaches this stage.
-  - **Flip toward Delaunay around a fold the search leaves.** A chain of
-    exact vertices within an ulp of one line on a planar face triangulates
-    into slivers whose corners all round onto that line. A cut vertex on a
-    long, nearly straight edge of an operand's own cap triangulation, beside
-    a hole's chord, is the usual case. When those corners stand for exact
-    floats or for welded points, no float-box move reaches them. The stitch
-    then reads the facets the first rounding folds and visits the shared
-    edges around them. It flips an edge when the two facets have the same
-    source, one of them is a needle, the exact predicates show them coplanar
-    and strictly convex as a quadrilateral, and the fourth corner lies
-    strictly inside the circle through the other three, read in the plane's
-    coordinate projection. That is a Delaunay flip, which never keeps a
-    sliver whose circle holds a neighbouring vertex; the needle flip above
-    refuses a flip that leaves a needle, so it cannot take the two flips a
-    chain needs. A flip queues the quadrilateral's outer edges next. The
-    flips end because each one lowers the projected Delaunay potential, and
-    a round flips at most two edges per facet. The flips keep the exact
-    surface and every vertex, and the whole rounding runs again over the new
-    facets, at most three times (`internal/meshbool/mesh_fold_flip.go`). A
-    mesh with no fold never reaches this step.
   - **Refuse what the bounded search does not clear.** A mesh still failing
     the exact held-facet checks is refused (`ErrUnsupported`,
     `BooleanExpectedUnsupported`, typed `meshbool.HeldFoldError`). The
     evaluator cannot certify an embedded held mesh from the candidates this
-    bounded search checked. A mesh Boolean whose own stitched result is
-    refused this way, under a positive gap tolerance, is run again with its
-    second operand grown about its centre (`agent-docs/gap-tolerance-design.md`
-    §5.2 item 7); a fold met while meshing an operand is not retried.
+    bounded search checked.
 
   `HeldFolds` runs the same exact check without the repair and returns the
   folded facet pairs, and `RepairHeldEmbedding` runs the repair and returns the
@@ -1836,9 +1839,9 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
 
   The bounds stay honest without new terms, because the rounding displacement
   is MEASURED: the per-coordinate distance from every exact vertex to the float
-  that finally holds it is taken exactly after the search, and that maximum is
-  the rounding bound every consumer composes (`StitchedMesh.Round`, then the
-  swept-volume and perturbed-area terms above). A vertex the search moved is
+  that finally holds it is taken exactly, and that maximum is the rounding bound
+  every consumer composes (`StitchedMesh.Round`, then the swept-volume and
+  perturbed-area terms above). In a placement, a vertex the search moved is
   charged where it sits. The float-box stage moves no vertex farther than an
   ulp per coordinate from its exact point, and the gap-tolerance stage none
   farther than the document's gap tolerance.
@@ -1849,8 +1852,7 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   image. The same check runs over the vertices that differ from their exact
   images, a failing vertex may take a corner of its exact image's float box,
   and the measured displacement of every vertex the check moved joins the
-  motion's own rounding allowance. So every `Faceted` body is embedded when it
-  is created, which is what its tessellation's `BoundaryVerified()` reports.
+  motion's own rounding allowance.
 
   A placement has one more stage, because its source is itself a rounded mesh.
   A float-box move spreads exact points that round together over neighbouring
@@ -1929,9 +1931,10 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   after the contact classification and before any facet is cut, every facet
   of a restating operand that meets the other operand, or comes within the
   hidden-tangency pre-pass's slack of it, must carry `δ(t) ≤ tol`, the pair's
-  chord tolerance; otherwise the boolean is refused with a plain
+  chord tolerance; otherwise the gate refuses with a plain
   `ErrUnsupported` (`meshbool.BooleanExpectedStaging`) naming the operand, the
-  touched bound and `tol`. So a restating operand contributes at most `tol`
+  touched bound and `tol`. A `Verify` call reports that refusal for a body an
+  operation built. So in a body that passes, a restating operand contributes at most `tol`
   to any rim, as a freshly chorded operand does, and a rim between two such
   facets carries at most `2·tol/sin θ` of its own facet pair before its weld.
   Held geometry the pair does not touch keeps whatever bound it already

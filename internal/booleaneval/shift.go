@@ -14,6 +14,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boolshift"
 	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
+	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
 // This file is the shifted retry of agent-docs/gap-tolerance-design.md §5.2: a
@@ -261,7 +263,7 @@ func retryShifted(ctx context.Context, refusal error, op meshbool.OperationKind,
 		// A Union whose contacts are all flush faces, none a touch, is best joined by shrinking the second operand
 		// strictly inside the first: the union is then the first operand's own faces with no sliver where a translation
 		// would leave a protruding rim for the next Boolean to meet (agent-docs/gap-tolerance-design.md §5.2 item 6).
-		if joined, serr := growShifted(ctx, refusal, op, initial, attempt, true); serr != refusal {
+		if joined, serr := growShifted(ctx, refusal, op, initial, attempt, true, 0); serr != refusal {
 			return joined, serr
 		}
 	}
@@ -271,7 +273,7 @@ func retryShifted(ctx context.Context, refusal error, op meshbool.OperationKind,
 		for c, contacts := range byPiece {
 			dirs[c] = shiftDirections(op, contacts)
 			if len(dirs[c]) == 0 {
-				return growShifted(ctx, refusal, op, initial, attempt, false)
+				return growShifted(ctx, refusal, op, initial, attempt, false, 0)
 			}
 			order = append(order, c)
 		}
@@ -325,15 +327,15 @@ func retryShifted(ctx context.Context, refusal error, op meshbool.OperationKind,
 			break
 		}
 	}
-	return growShifted(ctx, refusal, op, initial, attempt, false)
+	return growShifted(ctx, refusal, op, initial, attempt, false, 0)
 }
 
 // growShifted is the last try of retryShifted: every piece grown about its centre, from the least growth up, when the
 // contacts that refused the Boolean all came from the exact predicates (growOpens). It returns the first outcome that
 // is not a contact refusal, and the original refusal when none is. The least growth that opens a contact is any, so the
-// result departs from the true Boolean by a fraction of the reach.
+// result departs from the true Boolean by a fraction of the reach. A step shorter than least is not tried.
 func growShifted(ctx context.Context, refusal error, op meshbool.OperationKind, byPiece map[int][]meshbool.TouchContact,
-	attempt func(map[int]pieceShift) (Evaluation, error), shrink bool) (Evaluation, error) {
+	attempt func(map[int]pieceShift) (Evaluation, error), shrink bool, least float64) (Evaluation, error) {
 	reach := gaptol.Reach(ctx)
 	// Only a coplanar overlap is opened by growth. An edge graze or a point touch is a tangency the design leaves refused
 	// (agent-docs/gap-tolerance-design.md §5.2), and growing a tool across it would decide it by the growth's sign.
@@ -353,6 +355,9 @@ func growShifted(ctx context.Context, refusal error, op meshbool.OperationKind, 
 			return Evaluation{}, err
 		}
 		grow := step * reach
+		if grow < least {
+			continue
+		}
 		if op == meshbool.OpIntersect || shrink {
 			grow = -grow
 		}
@@ -372,48 +377,124 @@ func growShifted(ctx context.Context, refusal error, op meshbool.OperationKind, 
 	return Evaluation{}, refusal
 }
 
-// growFolded answers a result whose float rounding folds its held mesh through
-// itself after the embedding search (agent-docs/gap-tolerance-design.md §5.2
-// item 7). Such a fold comes from the operands' boundaries lying closer than
-// the rounding where they meet, as a cap a last-place step past the face it
-// was drawn on. The fold names no contact normal, so no translation is
-// chosen; every piece of the second operand is grown about its centre by the
-// steps of the reach, as a coplanar contact is (item 5): outward for a Union
-// and a Cut, inward for an Intersect, so faces that nearly coincide overlap by
-// the growth or part by it. The growth is charged as any displacement is. The
-// first outcome that is not a contact or fold refusal is the result; when
-// every step refuses, the original refusal is returned.
-func growFolded(ctx context.Context, refusal error, op meshbool.OperationKind, pc pieces,
+// shiftRetry is retryShifted or retryLeft.
+type shiftRetry func(context.Context, error, meshbool.OperationKind, pieces,
+	func(map[int]pieceShift) (Evaluation, error)) (Evaluation, error)
+
+// retryLeft is retryShifted for a modeling operation. A contact there names the
+// slack no gate has read. When no shift within the reach clears that slack, the
+// search runs once more without it, and the check the result carries decides
+// whether that shift was long enough.
+func retryLeft(ctx context.Context, refusal error, op meshbool.OperationKind, pc pieces,
 	attempt func(map[int]pieceShift) (Evaluation, error)) (Evaluation, error) {
-	reach := gaptol.Reach(ctx)
-	if !(reach > 0) || pc.Count() == 0 {
-		return Evaluation{}, refusal
-	}
-	for _, step := range shiftSteps {
-		if err := ctx.Err(); err != nil {
-			return Evaluation{}, err
-		}
-		grow := step * reach
-		if op == meshbool.OpIntersect {
-			grow = -grow
-		}
-		shifts := make(map[int]pieceShift, pc.Count())
-		for c := range pc.Count() {
-			shifts[c] = pieceShift{Grow: grow}
-		}
-		ev, err := attempt(shifts)
-		if errors.Is(err, errShiftDeclined) {
-			continue
-		}
-		if _, ok := errors.AsType[*meshbool.TouchContactError](err); ok {
-			continue
-		}
-		if _, ok := errors.AsType[*meshbool.HeldFoldError](err); ok {
-			continue
-		}
+	ev, err := retryShifted(ctx, refusal, op, pc, attempt)
+	touch, ok := errors.AsType[*meshbool.TouchContactError](err)
+	if !ok || !slices.ContainsFunc(touch.Contacts, func(c meshbool.TouchContact) bool { return c.Slack > 0 }) {
 		return ev, err
 	}
-	return Evaluation{}, refusal
+	bare := withoutSlack(touch)
+	ev, again := retryShifted(ctx, bare, op, pc, func(shifts map[int]pieceShift) (Evaluation, error) {
+		ev, err := attempt(shifts)
+		if touch, ok := errors.AsType[*meshbool.TouchContactError](err); ok {
+			err = withoutSlack(touch)
+		}
+		return ev, err
+	})
+	if again == error(bare) {
+		return Evaluation{}, err
+	}
+	return ev, again
+}
+
+// shrinkFlush is the first try of a modeling operation's Union whose contacts are all flush curved walls that carry
+// slack no gate has read: the second operand shrunk inside the first, as retryShifted does for flush faces without
+// slack, by steps long enough to move every contact facet past its slack (shrinkNeed). A translation cannot open such a
+// wall without leaving a sliver along one side of it. It returns refusal when the contacts are not of that kind or no
+// step within the reach gives another outcome.
+func shrinkFlush(ctx context.Context, refusal error, mb *topo.Mesh, pc pieces,
+	attempt func(map[int]pieceShift) (Evaluation, error)) (Evaluation, error) {
+	touch, ok := errors.AsType[*meshbool.TouchContactError](refusal)
+	if !ok || touch.What != meshbool.TouchCoplanar {
+		return Evaluation{}, refusal
+	}
+	if slices.ContainsFunc(touch.Contacts, func(c meshbool.TouchContact) bool { return c.Decisive }) ||
+		!slices.ContainsFunc(touch.Contacts, func(c meshbool.TouchContact) bool { return c.Slack > 0 }) ||
+		!curvedContacts(mb, touch.Contacts) {
+		return Evaluation{}, refusal
+	}
+	bare := withoutSlack(touch)
+	joined, err := growShifted(ctx, bare, meshbool.OpUnion, groupContacts(pc, nil, bare.Contacts), attempt, true,
+		shrinkNeed(mb, pc, touch.Contacts))
+	if err == error(bare) {
+		return Evaluation{}, refusal
+	}
+	return joined, err
+}
+
+// curvedContacts reports whether every contact facet of mb lies on a face that is not a plane.
+func curvedContacts(mb *topo.Mesh, contacts []meshbool.TouchContact) bool {
+	for _, c := range contacts {
+		for _, f := range c.FacetsB {
+			if f >= len(mb.Source) || mb.Source[f] == nil {
+				return false
+			}
+			if _, flat := mb.Source[f].Surface.(surfacegeom.Plane); flat {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// shrinkNeed is the least shrink, as the distance the farthest vertex of a piece of mb moves, that moves every contact
+// facet along its own normal past its slack, with the margin of shiftNeed. A piece is scaled about the mean of its
+// vertices (boolshift.PieceShift), so a facet moves by the shrink times its plane's distance from that centre over the
+// farthest vertex's. It is +Inf for a contact that names no facet, or one whose plane passes through the centre.
+func shrinkNeed(mb *topo.Mesh, pc pieces, contacts []meshbool.TouchContact) float64 {
+	need := 0.0
+	for _, contact := range contacts {
+		if !(contact.Slack > 0) {
+			continue
+		}
+		if len(contact.FacetsB) == 0 {
+			return math.Inf(1)
+		}
+		for _, f := range contact.FacetsB {
+			piece := pc.Facet(f)
+			var sum r3.Vec
+			n := 0
+			for i, v := range mb.Vertices {
+				if pc.Vertex(i) == piece {
+					sum, n = sum.Add(v), n+1
+				}
+			}
+			centre := sum.Scale(1 / float64(n))
+			radius := 0.0
+			for i, v := range mb.Vertices {
+				if pc.Vertex(i) == piece {
+					radius = math.Max(radius, v.Sub(centre).Len())
+				}
+			}
+			t := mb.Triangles[f]
+			a := mb.Vertices[t[0]]
+			normal, ok := mb.Vertices[t[1]].Sub(a).Cross(mb.Vertices[t[2]].Sub(a)).Normalize()
+			if !ok {
+				return math.Inf(1)
+			}
+			need = math.Max(need, shiftMargin*contact.Slack*radius/math.Abs(a.Sub(centre).Dot(normal)))
+		}
+	}
+	return need
+}
+
+// withoutSlack is e with every contact's slack dropped.
+func withoutSlack(e *meshbool.TouchContactError) *meshbool.TouchContactError {
+	bare := *e
+	bare.Contacts = slices.Clone(e.Contacts)
+	for i := range bare.Contacts {
+		bare.Contacts[i].Slack = 0
+	}
+	return &bare
 }
 
 // flushOnly reports whether no contact is Decisive and none carries slack: every one is a flush face of the second

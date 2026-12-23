@@ -67,8 +67,7 @@ import (
 // a positive-area planar face patch as one analytic body. Operands from
 // different documents are ErrForeignBody; retired operands ErrRetiredBody. A boolean
 // that fails on the geometry returns a typed [BooleanError] wrapping the §12
-// sentinel: a valid but unclassifiable contact — a curved-surface tangency or
-// near-contact whose chord facets never provably interpenetrate, an exact
+// sentinel: a valid but unclassifiable contact — an exact
 // coplanar / face-on-face overlap, a grazing edge, an isolated-point pinch, or
 // an analytic prism-arrangement refusal wrapping ErrUnsupported —
 // is BooleanUnsupportedContact, never ErrDegenerate;
@@ -82,10 +81,7 @@ import (
 // corner, so its mesh carries no proof of the volume it and the body it stands
 // for differ by (agent-docs/tessellation-reach-design.md §7) — surfaces a plain
 // ErrUnsupported before any contact is examined: a capability limit, not a
-// BooleanError. So does an operand restating a held mesh (a Faceted boolean
-// result or a mitred sweep) whose facets where the pair meets carry bounds
-// coarser than that pair tolerance, refused after the contacts are classified
-// and before any facet is cut. A cap-loop chamfer whose
+// BooleanError. A cap-loop chamfer whose
 // every band is a whole turn or joins only line-line miters and exactly tangent
 // corners — a filleted plate with drilled holes among them — is an ordinary
 // operand, as is a tapered extrude whose line–arc and arc–arc joins turn by
@@ -97,21 +93,15 @@ import (
 // coarse-chording ErrDegenerate on that operand — a finer chord tolerance may
 // clear it — not a BooleanError.
 //
-// The held-mesh half of that limit is what bounds how far booleans CHAIN, and
-// it binds LOCALLY (agent-docs/api-design.md §8 "The chain depth"): a result's bound
-// is composed per vertex from the operation that made it, and feeding that
-// result back in as an operand refuses exactly when a facet the new pair
-// meets, or comes within the tangency gate's slack of, carries a bound above
-// the chord tolerance that pair derives from its own diameter. Geometry the
-// pair does not touch never causes the refusal, so a result whose Bound
-// exceeds that tolerance in untouched regions is an ordinary operand and
-// chains. There is no caller-side tolerance to raise — §9 keeps the booleans
-// free of a tolerance parameter on purpose — so where the comparison does
-// refuse, it is geometry rather than an argument the caller got wrong. The
-// bounds are readable, not only printed in that refusal: each [Vertex], edge
-// and face of a Faceted body reports its own, and [Body.Tessellate] at any
-// tolerance the faceted body already meets returns a [Mesh] whose Bound is the
-// largest of them.
+// A mesh result is not checked. [Document.Verify] leaves its validity undecided
+// in three cases: its rounded facets pass through each other; the operands'
+// curved faces come so close that their facets cannot tell a touch from a gap or
+// a crossing; or the pair meets a held mesh (a Faceted boolean result or a
+// mitred sweep) on facets whose bounds are coarser than the pair's chord
+// tolerance. That last comparison limits how far booleans chain, and it reads
+// only the facets that the pair touches (agent-docs/api-design.md §8 "The chain
+// depth"). [WithChainTolerance] raises its limit. Each [Vertex], edge and face of
+// a Faceted body reports its own bound.
 //
 // A two-body call refused with ErrUnsupported on a mesh result of earlier Union
 // calls is retried from the source bodies of that chain
@@ -503,6 +493,12 @@ func buildBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a
 		}
 		body, span = rescued, used
 	}
+	// A rectangular cut rebuilt from its sources moves no operand, so it goes before a result that moved one.
+	if op == meshbool.OpCut && !privateHistory && !pairedUsed && !loftUsed && !boolchain.WarningsMoveNoGeometry(bodyNode(body)) {
+		if rebuilt, built := rectangularSourceCut(ctx, d, a, b); built {
+			return booleanBuild{ctx: ctx, route: routeOrthogonal, body: rebuilt}, nil
+		}
+	}
 	if op == meshbool.OpCut {
 		if err := containedCutQuantities(ctx, body, a, b); err != nil {
 			return booleanBuild{}, err
@@ -628,7 +624,6 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	if err != nil {
 		return nil, err
 	}
-	ctx = meshbool.WithHeldScanMemo(ctx, &d.heldScan)
 	var ceiling bool
 	hooks := booleanHooks(cfg)
 	hooks.Mesher = pairMeshes{ceiling: &ceiling}

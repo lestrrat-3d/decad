@@ -118,7 +118,6 @@ var (
 	errReplayTheStitchedBoundaryDoesNotClose            = fmt.Errorf(`%w: the stitched boundary does not close`, decaderr.ErrBooleanFailed)
 	errReplayNonfiniteRoundedReplayVertex               = fmt.Errorf("%w: nonfinite rounded replay vertex", decaderr.ErrUnsupported)
 	errReplayTheWholeResultCollapsedUnderRounding       = fmt.Errorf(`%w: the whole result collapsed under rounding`, decaderr.ErrBooleanFailed)
-	errReplayBoundedStitchReachRepairIsUnavailable      = fmt.Errorf("%w: bounded stitch reach repair is unavailable", decaderr.ErrUnsupported)
 	errReplayTheRoundedBoundaryDoesNotClose             = fmt.Errorf(`%w: the rounded boundary does not close`, decaderr.ErrBooleanFailed)
 	errReplayInvalidReplayDroppedFacets                 = fmt.Errorf("%w: invalid replay dropped facets", decaderr.ErrUnsupported)
 	errReplayStitchEdgeCapacityOverflow                 = fmt.Errorf("%w: stitch edge capacity overflow", decaderr.ErrUnsupported)

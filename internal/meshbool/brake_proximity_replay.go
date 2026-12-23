@@ -292,7 +292,7 @@ func brakenearContactNormalsFromContacts(bmA *BoolMesh, nc NearContacts, slack f
 		if err := budget.Step(); err != nil {
 			return nil, err
 		}
-		c := touchOf(bmA, i, otherFacet)
+		c := contactAt(bmA, i, otherFacet)
 		c.Slack, c.Decisive = slack, decisive
 		if across != (r3.Vec{}) {
 			c.NormalA = across

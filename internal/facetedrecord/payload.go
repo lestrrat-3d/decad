@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/flushface"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/smoothloft"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -114,7 +115,10 @@ type Payload struct {
 	RevolveLoftJoin *RevolveLoftJoinRecord
 	// RevolveLoftSector identifies one rigid copy of a trimmed point loft.
 	RevolveLoftSector *RevolveLoftSectorPlacement
-	Verts             []r3.Vec
+	// HeldChecks are the unrun checks of Verts and Tris (topo.HeldCheck). Every
+	// body built from this payload takes them, a placed one included.
+	HeldChecks []*topo.HeldCheck
+	Verts      []r3.Vec
 	// VertexBound is β(v) per held vertex (agent-docs/faceted-vertex-bounds-design.md
 	// §2, §4.1), composed by the boolean that built the payload (§3) and
 	// carried through every placement. The boolean always writes it; a nil

@@ -370,7 +370,7 @@ the latter has no regexp or `ParseFloat` extraction.
 
 `internal/meshbool/held_embedding_diagnostics.go` defines `EnforceHeldEmbeddingWithSummary` and
 `RepairHeldEmbeddingWithSummary`, which return an `*EmbeddingReach` describing the accepted positive-reach use.
-The summary reaches the public body through `internal/meshbool/mesh_stitch.go` and `internal/facetproof`, and `EmbeddingReachApplied` is published at the outer operation. `TestCopyReportsAcceptedEmbeddingReach`
+The summary reaches the public body through `internal/facetproof`, and `EmbeddingReachApplied` is published at the outer operation. `TestCopyReportsAcceptedEmbeddingReach`
 (`apitest/embedding_reach_test.go`) pins the public placement path. `internal/facetproof/placement_reach_test.go`
 pins the placement-reach producer.
 

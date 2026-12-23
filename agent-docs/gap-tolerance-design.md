@@ -32,7 +32,7 @@ A `Document` carries one gap tolerance, a length in millimetres. `decad.New` tak
 The tolerance is the **reach** of two repairs, each run only after the exact path has refused, and the budget of
 one construction choice made up front, the partial chamfer's corner relief (§5.4):
 
-- The held-mesh embedding repair (§5.1): a result whose rounded vertices fold facets through each other is first
+- The held-mesh embedding repair (§5.1): a placement whose rounded vertices fold facets through each other is first
   repaired among the float-box corners of each exact point (`agent-docs/evaluator-design.md` §9). A second stage
   lets each movable vertex of a failing pair also sit up to the reach from its exact point.
 - The shifted Boolean retry (§5.2): the second operand is moved or grown by up to the reach.
@@ -113,11 +113,10 @@ These evaluator sites read it:
 |---|---|
 | `facetproof.KeepPlacedEmbedded`, a rigid placement of a faceted mesh | `Transform`, `Copy`, `PatternCopies`, `Patterned`, `MirroredCopy` |
 | `facetproof` similarity image | `ScaledAt` |
-| `meshbool.keepRoundedEmbedded`, the stitched result of a mesh boolean | `Union`, `Cut`, `Intersect`, and the booleans inside `Patterned` and the tool combinations |
 | `booleaneval.Evaluate`'s shifted retry | `Union`, `Cut`, `Intersect`, the same inner booleans, and the pair readings of `Verify` |
 | `orthoshell` source grid publication | Rectangular source-grid Cuts and Unions (orthogonal-design, Boolean §2–3) |
 
-The first three rows are the embedding repair, a stage of `meshbool.RepairHeldEmbedding`: `HeldRounding.Reach` is the
+The first two rows are the embedding repair, a stage of `meshbool.RepairHeldEmbedding`: `HeldRounding.Reach` is the
 reach, and zero keeps the float-box search alone.
 
 ### 5.1 The search
@@ -198,7 +197,19 @@ at the contact, whether it is Decisive, a Slack, and the second operand's facet 
   operand's face runs through its plane on both sides, is read along the second face's outward normal
   (`meshbool` `endAcross`). A wall whose end is flush with a plate's side meets the plate's top this way, and a move
   along the top's own normal would slide the two past each other without opening the contact.
-- Any other contact has Slack zero.
+- Any other contact has Slack zero in the pair readings of `Verify`.
+
+An operation meets only the first two: it leaves the proximity gate to `Verify`
+(`agent-docs/evaluator-design.md` §9, "Who runs the pre-pass"), so no gate has read the contact's chord error. The
+Slack of such a contact is the sum of its two facets' own slab distances (`meshbool` `leftSlack`), which is zero
+between exact planes. The shift then clears the chord error of the facets it moves apart and no other facet's bound.
+When no shift within the reach clears that Slack, `booleaneval.retryLeft` searches once more without it, and the check
+that the result carries decides whether the shift was long enough. The pair readings of `Verify` meet all four.
+
+A Union whose contacts are all flush curved walls with that Slack is first shrunk (`booleaneval.shrinkFlush`, item 6), by
+steps no shorter than the shrink that moves every contact facet along its own normal past its Slack with the 5% margin
+(`shrinkNeed`). A translation there would leave a sliver along a shared bore, which a later modify operation cannot
+bevel.
 
 `booleaneval.Evaluate` reads the error and runs the Boolean again with the second operand moved:
 
@@ -277,16 +288,8 @@ at the contact, whether it is Decisive, a Slack, and the second operand's facet 
    one end. A held curved operand needs the shrink to pass its own chord bound, so the steps climb to it. When no
    shrink stands, the translations of items 1 to 4 run as before. The first step of a chain (`Union` of a mesh
    plate, a round pin and its `PatternCopies`) then keeps the plate's six faces and volume.
-7. A mesh Boolean whose own stitched result the embedding repair leaves folded (§5.1, `meshbool.HeldFoldError`) is
-   run again with every piece of the second operand grown about its centre (`growFolded`): outward for a Union and a
-   Cut, inward for an Intersect, by the steps of item 3 times the reach, smallest first. Such a fold comes from the
-   operands' boundaries lying closer than the rounding where they meet: a coil's end cap one last-place step past the
-   leg drawn from its nominal end, whose welded vertices the repair moves only within their exact points' float boxes
-   (evaluator-design §9). The fold names no contact normal,
-   so no translation is chosen; the growth makes the near-coincident faces overlap or part by the step, as item 5
-   does for a coplanar contact. A step that folds again or meets a contact refusal is passed over, and the first
-   other outcome is the result; when every step refuses, the fold is returned. The growth is charged as item 5's is.
-   A fold met while meshing an operand is not retried, and the bounded replay path keeps its refusal.
+7. A mesh Boolean whose own stitched result rounds into a fold is not retried. `Verify` reports the fold
+   (evaluator-design §9).
 8. In an Intersect, a contact the proximity gate refuses between a curved face of the first operand and a flat face of
    the second is read along the flat face's inward normal (`meshbool.flatAcross`), not the curved face's normals at
    its near facets. A bore wall whose rim meets a bolt's bearing face has near facets whose normals fan round the
@@ -296,7 +299,7 @@ at the contact, whether it is Decisive, a Slack, and the second operand's facet 
    keeps the curved face's normals: its resting and tangent contacts close along them.
 9. An Intersect the retry still refuses is tried again with the operands swapped (`swappedEmpty`), moving the first
    operand: a second operand whose held mesh would fold under any move (`meshbool.HasHeldFold`, a sliver its rounding
-   flips) declines every shift, though the opposite move of the first operand is the same relative move. Intersect is
+   flips) declines every shift of a pair that `Verify` reads, though the opposite move of the first operand is the same relative move. Intersect is
    commutative, so the swapped pair's empty result, charged as item 3's is, is this pair's within the same reach. Only
    an empty result is taken: any other swapped outcome is dropped and the first refusal returned, so no result body
    ever comes from the swap with the operand roles reversed. A pair with a cap or cone certificate is not swapped,
@@ -334,8 +337,11 @@ the chords move with it, and every bound of the record grows by the largest coor
 reads and by the largest displacement on the copy the composition reads. A growth, a shift of some pieces only, a
 bounded replay and the charged copy of a rebuilt Union carry none.
 
-The ordinary trim amplification then charges the shift at every crossing. A shifted mesh that folds, and any pair
-that uses a spiral-join certificate, is declined.
+The ordinary trim amplification then charges the shift at every crossing. Any pair that uses a spiral-join
+certificate is declined. An operation does not scan the moved mesh for a fold
+(`boolshift.ShiftOperandMeshUnscanned`): its result's held check moves the operand again with the scan, and `Verify`
+reports a fold as validity undecided. The pair readings of `Verify` and the bounded replay decline a moved mesh that
+folds.
 
 The moved operand's retained tags (`agent-docs/faceted-source-retention-design.md` §3.1) follow the move
 (`MovedGroup`, `internal/boolshift/moved_tag.go`). A face of a piece translated by `s` lies on its tag translated
@@ -452,7 +458,6 @@ owns that refusal in the same change.
 | `meshbool.TestEnforceHeldEmbeddingReachKeepsTheNearestStep` | A tip 2^-15 deep in a coplanar facet, which backing off along the region clears only at the 1/16 step and the region normal clears at 1/64, takes the 1/64 normal move and charges less than the 1/16 move. Red leg: run the in-region ladder to its end first and the vertex takes the 1/16 in-region move. |
 | `facetproof.TestKeepPlacedEmbeddedReach` | A 118-facet crop of a restored spiral cap refuses with no reach, clears at a reach of 1e-3 mm, and charges every moved vertex at least the distance it moved. |
 | `apitest.TestDocumentGapToleranceOptions` | The option set, its last-wins rule and each invalid value's error. |
-| `booleaneval.TestGrowFolded` | A folded result is retried with every piece grown by the same step, outward for a Union and a Cut and inward for an Intersect, smallest first; a fold or contact refusal moves to the next step; another outcome ends the search; no reach and no answering step keep the fold. |
 | `booleaneval.TestShiftNeed` | The least shift that clears a contact's Slack, along a normal and along a slanted direction. |
 | `booleaneval.TestShiftPiecesChargeEachPieceOnItsOwn` | Two separate pieces: only the moved piece moves and is charged. |
 | `booleaneval.TestShiftDecisionChargesRounding` | A tetrahedron at `2^30` mm moved by a snapped shift whose sums round: each decision vertex bound, its face bound and the mesh bound cover the exact distance of the stored vertex from `v + s`; a tetrahedron at 50 mm moves exactly and keeps zero bounds; a grown piece's bounds stretch by `1 + k`. Red legs: drop the addition, the face widening, the mesh-bound widening or the stretch. |

@@ -20,9 +20,6 @@ func (e Evaluation) DiagnosticsReplay(ctx context.Context, op meshbool.Operation
 	if e.Shift != nil {
 		n++
 	}
-	if e.EmbeddingReach != nil {
-		n++
-	}
 	if n == 0 {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -57,9 +54,6 @@ func (e Evaluation) DiagnosticsReplay(ctx context.Context, op meshbool.Operation
 		for _, c := range chains {
 			appendChain(c)
 		}
-	}
-	if e.EmbeddingReach != nil {
-		out = append(out, opdiagnostic.Record{Code: opdiagnostic.CodeEmbeddingReachApplied, Operand: -1, Change: opdiagnostic.ChangeEmbeddingReach, DisplacementBound: e.EmbeddingReach.DisplacementBound, AllowedReach: e.EmbeddingReach.AllowedReach})
 	}
 	return out, nil
 }

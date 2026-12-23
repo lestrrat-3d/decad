@@ -167,6 +167,7 @@ func appendErrText(out []byte, err error) []byte {
 var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[loftrecord.Payload]():   {"placementPairing"},
 	reflect.TypeFor[coilshell.Payload]():    {"Held"},
+	reflect.TypeFor[facetedPayload]():       {"HeldChecks"},
 	reflect.TypeFor[helicalsweep.Payload](): {"held"},
 	reflect.TypeFor[sweepmitre.Payload]():   {"Held"},
 	reflect.TypeFor[topo.Body]():            {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii", "GeometryPending", "HeldChecks"},

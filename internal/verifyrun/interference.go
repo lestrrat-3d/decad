@@ -191,6 +191,9 @@ type meshEvaluation struct {
 // from meshes, and states its occupied volume as a measurement. Verify passes
 // its per-call cache (verifyMeshCache), which meshes each body once at one
 // chord for every pair it takes part in (agent-docs/interference-design.md §5.3).
+// It leaves the result's own held check unrun: the volume bound charges the
+// volume the rounding sweeps, and that holds whether or not the rounded mesh
+// folds.
 func evaluateBooleanMeshes(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	meshes booleaneval.OperandMesher, chordScale float64) (meshEvaluation, error) {
 	ev, err := booleaneval.Evaluate(ctx, op, a, b, meshes, chordScale, nil, nil)

@@ -92,6 +92,13 @@ func WithAssumedChecks(ctx context.Context) context.Context {
 	return context.WithValue(ctx, assumedChecksKey{}, new(AssumedChecks))
 }
 
+// AssumesChecks reports whether ctx is a modeling operation's, which leaves the
+// checks of what it builds to verification.
+func AssumesChecks(ctx context.Context) bool {
+	_, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks)
+	return ok
+}
+
 // WithVerifying returns the context a verification reads under:
 // SettleHeldChecks then runs the checks.
 func WithVerifying(ctx context.Context) context.Context {
@@ -158,6 +165,29 @@ func HeldChecksPending(ctx context.Context, b *Body) bool {
 		answered, _ := c.Answer()
 		return !answered
 	})
+}
+
+// HeldChecksPassed reports whether every check b's geometry rests on has
+// passed, and returns the first refusal. It reads each check's answer and error
+// together, so a verification that ends meanwhile cannot hide a refusal. A
+// caller that states a proof of its own reads this in place of SettleHeldChecks.
+// Inside a modeling operation the checks count as passed and are recorded; a
+// verification runs them.
+func HeldChecksPassed(ctx context.Context, b *Body) (bool, error) {
+	if AssumesChecks(ctx) || ctx.Value(verifyingKey{}) != nil {
+		err := SettleHeldChecks(ctx, b)
+		return err == nil, err
+	}
+	passed := true
+	var refusal error
+	for _, c := range b.UnrunChecks() {
+		answered, err := c.Answer()
+		passed = passed && answered && err == nil
+		if refusal == nil {
+			refusal = err
+		}
+	}
+	return passed, refusal
 }
 
 // InheritHeldChecks gives produced every check its operation assumed and every

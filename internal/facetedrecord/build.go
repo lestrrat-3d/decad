@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
@@ -49,6 +50,7 @@ func buildWithCarriers(ctx context.Context, env topo.Env, pp Payload,
 	pp.Diameter = diameterReading
 	pp.FaceOf = faceOf
 	body.Payload = pp
+	body.HeldChecks = slices.Clone(pp.HeldChecks)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -77,6 +79,7 @@ func BuildWithProofBounded(ctx context.Context, budget *proofbound.WorkBudget, e
 	pp.Diameter = diameterReading
 	pp.FaceOf = faceOf
 	body.Payload = pp
+	body.HeldChecks = slices.Clone(pp.HeldChecks)
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
@@ -105,6 +108,7 @@ func BuildWithProofReplay(ctx context.Context, budget *proofbound.WorkBudget, en
 	pp.Diameter = diameter
 	pp.FaceOf = faceOf
 	body.Payload = pp
+	body.HeldChecks = slices.Clone(pp.HeldChecks)
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
@@ -144,6 +148,7 @@ func ChargeAreaSlack(body *topo.Body, extra float64) error {
 	body.Area.Exactness = measurement.ExactnessOf(bound)
 	pp.AreaSlack = slack
 	body.Payload = pp
+	body.HeldChecks = slices.Clone(pp.HeldChecks)
 	return nil
 }
 
