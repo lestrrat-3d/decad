@@ -17,6 +17,10 @@ type HeldCheck struct {
 	mu     sync.Mutex
 	run    func(context.Context) error // nil once the answer is kept
 	answer atomic.Pointer[heldAnswer]
+	// before lists the checks the first body to hold this one had inherited, nil
+	// until InheritHeldChecks sees the check and never changed after. Every later
+	// holder inherits them too, ahead of this check.
+	before atomic.Pointer[[]*HeldCheck]
 }
 
 type heldAnswer struct{ err error }
@@ -53,6 +57,17 @@ func (c *HeldCheck) Answer() (answered bool, err error) {
 		return false, nil
 	}
 	return true, kept.err
+}
+
+// Moot reports whether a check that every holder of c reads ahead of c has
+// refused. That refusal answers for each of those bodies, so c's own answer
+// could change none of their readings and verification leaves c unrun.
+func (c *HeldCheck) Moot() bool {
+	before := c.before.Load()
+	return before != nil && slices.ContainsFunc(*before, func(b *HeldCheck) bool {
+		_, err := b.Answer()
+		return err != nil
+	})
 }
 
 // HeldChecker is implemented by a payload whose builder leaves a check of its
@@ -135,8 +150,8 @@ func WithVerifying(ctx context.Context) context.Context {
 // SettleHeldChecks is called before b's held mesh is read as embedded.
 //
 //   - A modeling operation records b's checks for its result to inherit.
-//   - A verification runs them in order and returns the first refusal. It leaves
-//     the checks after that one unrun, because their answers could not change it.
+//   - A verification runs all of them but the moot ones (HeldCheck.Moot) and
+//     returns the first refusal.
 //   - Any other reader runs none. It returns the first refusal a verification
 //     has already found, and otherwise reads b as its operations built it.
 func SettleHeldChecks(ctx context.Context, b *Body) error {
@@ -146,9 +161,10 @@ func SettleHeldChecks(ctx context.Context, b *Body) error {
 		return nil
 	}
 	verifying := ctx.Value(verifyingKey{}) != nil
+	var refusal error
 	for _, c := range checks {
 		var err error
-		if verifying {
+		if verifying && !c.Moot() {
 			err = c.Run(ctx)
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr
@@ -156,11 +172,11 @@ func SettleHeldChecks(ctx context.Context, b *Body) error {
 		} else {
 			_, err = c.Answer()
 		}
-		if err != nil {
-			return err
+		if refusal == nil {
+			refusal = err
 		}
 	}
-	return nil
+	return refusal
 }
 
 // SettleMeshChecks settles the checks of a mesh the caller is building or reading
@@ -187,21 +203,15 @@ func SettleMeshChecks(ctx context.Context, checks []*HeldCheck) error {
 // HeldChecksPending reports whether a reader outside a modeling operation reads
 // b before verification answered all its checks. Such a reader states no proof
 // that rests on them. A verification runs the checks itself, so none is pending
-// for it. None is pending either once one has refused: that refusal answers for
-// b, and verification leaves the checks after it unrun.
+// for it. A moot check (HeldCheck.Moot) is not pending: verification never runs it.
 func HeldChecksPending(ctx context.Context, b *Body) bool {
 	if _, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok || ctx.Value(verifyingKey{}) != nil {
 		return false
 	}
-	pending := false
-	for _, c := range b.UnrunChecks() {
-		answered, err := c.Answer()
-		if err != nil {
-			return false
-		}
-		pending = pending || !answered
-	}
-	return pending
+	return slices.ContainsFunc(b.UnrunChecks(), func(c *HeldCheck) bool {
+		answered, _ := c.Answer()
+		return !answered && !c.Moot()
+	})
 }
 
 // HeldChecksPassed reports whether every check b's geometry rests on has
@@ -262,11 +272,19 @@ func InheritHeldChecks(ctx context.Context, produced *Body, sources []*Body) {
 		checks = appendNewChecks(checks, a.checks)
 		a.mu.Unlock()
 	}
+	for _, c := range checks {
+		// Another body already holds c, so what produced inherits says nothing about c's other holders.
+		c.before.CompareAndSwap(nil, new([]*HeldCheck))
+	}
 	own, _ := produced.Payload.(HeldChecker)
 	checks = slices.DeleteFunc(checks, func(c *HeldCheck) bool {
 		answered, err := c.Answer()
 		return answered && err == nil || own != nil && c == own.HeldMeshCheck()
 	})
+	inherited := slices.Clone(checks)
+	for _, c := range produced.HeldChecks {
+		c.before.CompareAndSwap(nil, &inherited)
+	}
 	produced.HeldChecks = appendNewChecks(checks, produced.HeldChecks)
 }
 
