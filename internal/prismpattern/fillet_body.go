@@ -9,7 +9,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftcylinder"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
-	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -19,7 +18,7 @@ import (
 // disks may overlap; summing their complete volumes remains an upper bound.
 // The new arc's line/circle contacts and sampling bound apply inside them;
 // every unchanged source facet keeps the Union's existing displacement bound.
-func FilletBody(ctx context.Context, env topo.Env, mesher verifiedmesh.Mesher, body *topo.Body, edges []*topo.Edge,
+func FilletBody(ctx context.Context, env topo.Env, body *topo.Body, edges []*topo.Edge,
 	radius, radiusDelta float64) (*topo.Body, error) {
 	if radiusDelta != 0 {
 		return nil, fmt.Errorf("%w: joined-prism fillet radius carries a displacement", decaderr.ErrUnsupported)
@@ -36,7 +35,7 @@ func FilletBody(ctx context.Context, env topo.Env, mesher verifiedmesh.Mesher, b
 		return nil, fmt.Errorf("%w: joined-prism fillet has no selected roots", decaderr.ErrUnsupported)
 	}
 	rec := old.PrismPatternJoin
-	mesh, _, arcBound, err := FilletShell(ctx, rec, contacts, radius, env.Ref)
+	mesh, outlines, arcBound, err := FilletShell(ctx, rec, contacts, radius, env.Ref)
 	if err != nil {
 		return nil, err
 	}
@@ -76,14 +75,8 @@ func FilletBody(ctx context.Context, env topo.Env, mesher verifiedmesh.Mesher, b
 	if err != nil {
 		return nil, err
 	}
-	// The operation is a real consumer of the newly certified body, not only
-	// a local shell probe. Keep the build detached until VerifyAll succeeds.
-	verified, err := mesher.VerifyAll(ctx, out, 0.1)
-	if err != nil {
-		return nil, err
-	}
-	if !verified.BoundaryOK || !verified.SymDiffOK {
-		return nil, fmt.Errorf("%w: joined-prism fillet lacks complete verification", decaderr.ErrUnsupported)
-	}
+	facetedrecord.LeaveCheck(out, func(ctx context.Context) error {
+		return checkFilletShell(ctx, mesh, outlines, rec)
+	})
 	return out, nil
 }

@@ -207,18 +207,22 @@ func buildUnion(ctx context.Context, env topo.Env, mesher verifiedmesh.Mesher,
 			add(triangle, item.mesh.Source[i], role, half, wallIndex)
 		}
 	}
-	if err := tessellation.RequireVertexLinks(ctx, len(verts), tris); err != nil {
-		return nil, fmt.Errorf("%w: reflected loft seam has an invalid vertex link: %s", decaderr.ErrUnsupported, err)
-	}
-	if err := auditSewnShell(ctx, verts, tris, lower, layout, upperIndex); err != nil {
-		return nil, err
-	}
 	capGroups := record.CapGroups
 	fp := facetedrecord.Payload{Verts: verts, Tris: tris, Src: src, Groups: groups,
 		VertexBound: vertexBound, MeshBound: bound, VolSymDiff: volumeGap,
 		AreaSlack: areaSlack, DPair: pairDiameter, ContactAudited: true,
 		LoftMirrorJoin: record, MirrorCapGroups: &capGroups, Xform: r3.Identity()}
-	return facetedrecord.Build(ctx, env, fp)
+	body, err := facetedrecord.Build(ctx, env, fp)
+	if err != nil {
+		return nil, err
+	}
+	facetedrecord.LeaveCheck(body, func(ctx context.Context) error {
+		if err := tessellation.RequireVertexLinks(ctx, len(verts), tris); err != nil {
+			return fmt.Errorf("%w: reflected loft seam has an invalid vertex link: %s", decaderr.ErrUnsupported, err)
+		}
+		return auditSewnShell(ctx, verts, tris, lower, layout, upperIndex)
+	})
+	return body, nil
 }
 
 // ringLayout is a Loft's held vertex layout: loftmesh.Assemble lifts each

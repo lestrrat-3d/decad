@@ -45,6 +45,13 @@ type Mesh struct {
 	DPair            float64
 }
 
+// LeaveCheck records run on body as a check of the held mesh it was built from
+// that the builder did not run. Document.Verify runs it (topo.HeldCheck). run
+// MUST read only data nothing writes after the build.
+func LeaveCheck(body *topo.Body, run func(context.Context) error) {
+	body.HeldChecks = append(body.HeldChecks, topo.NewHeldCheck(run))
+}
+
 // AssembleBody assembles the Faceted body from the held mesh: exact
 // component/void analysis, per-source-face topology, and measurements with
 // the composed proven bounds. It reuses audit, volume and volRat only for the

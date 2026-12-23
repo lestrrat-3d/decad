@@ -170,23 +170,25 @@ func Shell(ctx context.Context, blank *topo.Body, source *facetedrecord.PrismPat
 	if err := tessellation.OrientJoinedMesh(mesh.Verts, mesh.Tris); err != nil {
 		return nil, [2][]int{}, blankGroup, 0, 0, err
 	}
+	return mesh, outlines, blankGroup, maxStep, ringRound, nil
+}
+
+// checkShell audits a pattern-join shell: no two facets may make contact and
+// each cap must tile its outline and hold every omitted root chord.
+func checkShell(ctx context.Context, mesh *facetedrecord.JoinedMesh, outlines [2][]int, groups [3]int,
+	levels [2]float64, parts []facetedrecord.PrismPatternPart) error {
 	if err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), mesh.Verts, mesh.Tris,
 		loftmesh.MaxLoftAuditTriangles, loftcylinder.AuditMaxScans); err != nil {
-		return nil, [2][]int{}, blankGroup, 0, 0, err
+		return err
 	}
 	for endCap, outline := range outlines {
-		z := source.Blank.Z0
-		if endCap == 1 {
-			z = source.Blank.Z1
-		}
-		if !loftcylinder.AuditCap(ctx, mesh.Verts, mesh.Tris, mesh.Src, outline, blankGroup[endCap+1], z, endCap == 0) ||
-			!RootChordsInsideCap(ctx, mesh, outline, parts, endCap) {
+		if !loftcylinder.AuditCap(ctx, mesh.Verts, mesh.Tris, mesh.Src, outline, groups[endCap+1], levels[endCap],
+			endCap == 0) || !RootChordsInsideCap(ctx, mesh, outline, parts, endCap) {
 			if err := ctx.Err(); err != nil {
-				return nil, [2][]int{}, blankGroup, 0, 0, err
+				return err
 			}
-			return nil, [2][]int{}, blankGroup, 0, 0,
-				fmt.Errorf("%w: circular prism cap does not enclose its source roots", decaderr.ErrUnsupported)
+			return fmt.Errorf("%w: circular prism cap does not enclose its source roots", decaderr.ErrUnsupported)
 		}
 	}
-	return mesh, outlines, blankGroup, maxStep, ringRound, nil
+	return nil
 }

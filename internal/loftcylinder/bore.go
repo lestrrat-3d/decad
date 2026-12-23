@@ -65,7 +65,7 @@ func BoreThrough(originZ, z0, z1, joinZ0, joinZ1 float64) bool {
 	return start.Cmp(proofarith.FloatRat(joinZ0)) < 0 && end.Cmp(proofarith.FloatRat(joinZ1)) > 0
 }
 
-// BoreCut replaces the two planar cap disks of the audited identity-placed
+// BoreCut replaces the two planar cap disks of the identity-placed
 // loft/cylinder join joined with annuli and adds the inward cylinder wall of
 // tool, a centered axial circular prism that passes through both caps. The
 // join record makes the cap disks available without asking a new mesh
@@ -122,19 +122,6 @@ func buildBore(ctx context.Context, env topo.Env, joined facetedrecord.Payload,
 	if len(joined.Tris) != len(joined.Src) || len(joined.Verts) != len(joined.VertexBound) {
 		return nil, fmt.Errorf("%w: circular join has an incomplete mesh record", decaderr.ErrUnsupported)
 	}
-	for capIndex := range 2 {
-		z := record.Z0
-		if capIndex == 1 {
-			z = record.Z1
-		}
-		if !AuditCap(ctx, joined.Verts, joined.Tris, joined.Src, record.CapOutlines[capIndex],
-			record.CapGroups[capIndex], z, capIndex == 0) {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			return nil, fmt.Errorf("%w: circular join cap no longer matches its source ring", decaderr.ErrUnsupported)
-		}
-	}
 	if len(joined.Tris) < 4 || len(joined.Verts) == 0 ||
 		record.CapGroups[0] == record.CapGroups[1] ||
 		record.MinSideRadius <= 0 || proofbound.IsNonFinite(record.MinSideRadius) {
@@ -183,12 +170,6 @@ func buildBore(ctx context.Context, env topo.Env, joined facetedrecord.Payload,
 			mesh.Verts = append(mesh.Verts, r3.Vec{X: point.U, Y: point.V, Z: z})
 			vertexBound = append(vertexBound, boreBound)
 		}
-		if capIndex == 0 && !BoreRingSimple(ctx, mesh.Verts, inner[capIndex]) {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			return nil, fmt.Errorf("%w: circular bore ring does not enclose its axis", decaderr.ErrUnsupported)
-		}
 		outline := record.CapOutlines[capIndex]
 		points := make([]triangulation.Point2, len(outline)+boreStations)
 		outerLoop := make([]int, len(outline))
@@ -228,14 +209,6 @@ func buildBore(ctx context.Context, env topo.Env, joined facetedrecord.Payload,
 		mesh.Add([3]int{inner[0][i], inner[1][j], inner[0][j]}, wallGroup)
 	}
 	if err := tessellation.OrientJoinedMesh(mesh.Verts, mesh.Tris); err != nil {
-		return nil, err
-	}
-	if err := tessellation.RequireVertexLinks(ctx, len(mesh.Verts), mesh.Tris); err != nil {
-		return nil, err
-	}
-	if err := loftmesh.LoftCrossingAuditBounded(
-		proofbound.NewWorkBudget(ctx), mesh.Verts, mesh.Tris,
-		loftmesh.MaxLoftAuditTriangles, AuditMaxScans); err != nil {
 		return nil, err
 	}
 	height := proofbound.RatFloatUp(new(big.Rat).Sub(
@@ -288,23 +261,53 @@ func buildBore(ctx context.Context, env topo.Env, joined facetedrecord.Payload,
 		result.LoftCylinderBore.Inner[capIndex] = append([]int(nil), inner[capIndex]...)
 	}
 	result.ContactAudited = true
-	for capIndex := range 2 {
-		z := record.Z0
-		if capIndex == 1 {
-			z = record.Z1
-		}
-		if !AuditAnnulus(ctx, mesh.Verts, mesh.Tris, mesh.Src, result.LoftCylinderBore.Outer[capIndex],
-			result.LoftCylinderBore.Inner[capIndex], record.CapGroups[capIndex], z, capIndex == 0) {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			return nil, fmt.Errorf("%w: circular bore cap does not tile its annulus", decaderr.ErrUnsupported)
-		}
-	}
 	if err := TagCaps(&result, record.Blank, record.CapGroups,
 		[2]float64{record.Z0, record.Z1}, env.Ref); err != nil {
 		return nil, err
 	}
 	TagBridgedTop(&result, record.CapGroups[1], record.AxialBridge)
-	return facetedrecord.Build(ctx, env, result)
+	body, err := facetedrecord.Build(ctx, env, result)
+	if err != nil {
+		return nil, err
+	}
+	bored := *result.LoftCylinderBore
+	ring := inner[0]
+	facetedrecord.LeaveCheck(body, func(ctx context.Context) error {
+		return checkBore(ctx, mesh, bored, ring)
+	})
+	return body, nil
+}
+
+// checkBore audits the bored join: the bore ring must enclose the axis, the
+// vertex links must be cycles, no two facets may make contact and each cap
+// group must tile its annulus.
+func checkBore(ctx context.Context, mesh *facetedrecord.JoinedMesh,
+	bored facetedrecord.LoftCylinderBoreRecord, ring []int) error {
+	if !BoreRingSimple(ctx, mesh.Verts, ring) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return fmt.Errorf("%w: circular bore ring does not enclose its axis", decaderr.ErrUnsupported)
+	}
+	if err := tessellation.RequireVertexLinks(ctx, len(mesh.Verts), mesh.Tris); err != nil {
+		return err
+	}
+	if err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), mesh.Verts, mesh.Tris,
+		loftmesh.MaxLoftAuditTriangles, AuditMaxScans); err != nil {
+		return err
+	}
+	for capIndex := range 2 {
+		z := bored.Z0
+		if capIndex == 1 {
+			z = bored.Z1
+		}
+		if !AuditAnnulus(ctx, mesh.Verts, mesh.Tris, mesh.Src, bored.Outer[capIndex], bored.Inner[capIndex],
+			bored.CapGroups[capIndex], z, capIndex == 0) {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return fmt.Errorf("%w: circular bore cap does not tile its annulus", decaderr.ErrUnsupported)
+		}
+	}
+	return nil
 }

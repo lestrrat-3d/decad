@@ -161,7 +161,7 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		}
 	}
 	if fp, ok := b.Payload.(facetedrecord.Payload); ok && fp.PrismPatternJoin != nil {
-		out, err := prismpattern.FilletBody(ctx, env, hooks.Verified,
+		out, err := prismpattern.FilletBody(ctx, env,
 			b, edges, rmm, rDelta)
 		if err != nil {
 			return Result{}, err

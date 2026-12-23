@@ -24,7 +24,8 @@ import (
 
 // UnionMany admits only an authenticated circular prism and
 // rigid copies of one extruded section. Each later proof stage may refuse;
-// the public Union commits only a fully audited result.
+// the built body carries the
+// shell audit unrun.
 func UnionMany(ctx context.Context, env topo.Env, mesher verifiedmesh.Mesher,
 	operands []*topo.Body) (*topo.Body, bool, error) {
 	source, matched, err := SourceOf(ctx, operands)
@@ -208,5 +209,13 @@ func joinedBody(ctx context.Context, env topo.Env,
 		[2]float64{source.Blank.Z0, source.Blank.Z1}, env.Ref); err != nil {
 		return nil, err
 	}
-	return facetedrecord.Build(ctx, env, fp)
+	body, err := facetedrecord.Build(ctx, env, fp)
+	if err != nil {
+		return nil, err
+	}
+	levels := [2]float64{source.Blank.Z0, source.Blank.Z1}
+	facetedrecord.LeaveCheck(body, func(ctx context.Context) error {
+		return checkShell(ctx, mesh, outlines, groups, levels, parts)
+	})
+	return body, nil
 }

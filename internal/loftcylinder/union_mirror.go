@@ -130,7 +130,11 @@ func MirrorPairsWithWorkers(ctx context.Context, env topo.Env, mesher verifiedme
 	}
 	result, err := BuildMirrorJoin(ctx, env, blank,
 		pairs, record, lowerJoin, reflection, checked.BridgeBound, checked.BridgeVolume)
-	return result, true, err
+	if err != nil {
+		return nil, true, err
+	}
+	topo.InheritHeldChecks(ctx, result, []*topo.Body{lowerJoin})
+	return result, true, nil
 }
 
 // MirrorBoreCut cuts the exact centered cylinder from both
@@ -167,16 +171,6 @@ func MirrorBoreCut(ctx context.Context, op meshbool.OperationKind,
 		!MirrorLevels(blank.Z0, lower.LoftCylinderJoin.Z1, blank.Z1) {
 		return nil, true, fmt.Errorf("%w: mirrored circular Join lost its exact axial levels", decaderr.ErrUnsupported)
 	}
-	for endCap, group := range record.CapGroups {
-		level := blank.Z0
-		if endCap == 1 {
-			level = blank.Z1
-		}
-		if group < 0 || group >= len(joined.Groups) ||
-			!AuditCap(ctx, joined.Verts, joined.Tris, joined.Src, record.CapOutlines[endCap], group, level, endCap == 0) {
-			return nil, true, fmt.Errorf("%w: mirrored circular Join lost an outer cap disk", decaderr.ErrUnsupported)
-		}
-	}
 	lowerBore, matched, err := JoinBoreCut(ctx, op, env, mesher, record.LowerHalf, tool)
 	if err != nil || !matched {
 		return lowerBore, matched, err
@@ -190,5 +184,9 @@ func MirrorBoreCut(ctx context.Context, op meshbool.OperationKind,
 		return nil, true, fmt.Errorf("%w: mirrored circular bore tool ends inside the upper half", decaderr.ErrUnsupported)
 	}
 	body, err := BuildMirrorBore(ctx, env, record, lowerBore)
-	return body, true, err
+	if err != nil {
+		return nil, true, err
+	}
+	topo.InheritHeldChecks(ctx, body, []*topo.Body{record.LowerHalf, lowerBore})
+	return body, true, nil
 }

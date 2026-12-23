@@ -719,7 +719,6 @@
 2	4.01	TestUnionMirroredRadialTabsWithNearAxialCopy
 2	0.00	TestUnionProfileRejectsStaleSelection
 2	0.06	TestUnionRefineToBoundFaults
-2	33.46	TestUnionRefinedEqualsUnionThenRefineWhenTheAuditForcesARetry
 2	0.46	TestUnionThreeLeavesCoarseHeldContact
 2	0.01	TestUnstitchVoidRevolveMakesNonVoidSheets
 2	1.43	TestVerifyAxialSectionShoulderAtLevel
@@ -3621,3 +3620,5 @@
 15	0.00	TestVerifiedReadersAnswerAfterVerify
 15	0.00	TestVerifyRunsHeldCheckOfHelicalSweep
 15	0.00	TestProvePairSeparatedWaitsForVerify
+15	0.00	TestProvePairSeparatedWaitsForTheSectorJoinAudit
+15	0.00	TestVerifyRunsTheSectorJoinAudit
