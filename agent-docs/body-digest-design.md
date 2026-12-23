@@ -31,8 +31,9 @@ interface and struct field, exported or not, except:
 
 - the caches decad documents as result-neutral: `topo.Body.PlanarConvexity`, `PlanarSnapshot`, `PlanarHints`,
   `Tess` and `SweepRadii`, `Body.pairReports`, the digest's own memo `Body.digest`, `blindGroupProof.cache`,
-  `occupancy.Record.grid` (an index of `Sites`, built from them by every constructor) and the `BoxBound` of a `Stitch`,
-  `Unstitch` or `PatchEdges` payload (worked out from the payload's other fields by its one builder);
+  `occupancy.Record.grid` (an index of `Sites`, built from them by every constructor), the `BoxBound` of a `Stitch`,
+  `Unstitch` or `PatchEdges` payload (worked out from the payload's other fields by its one builder) and
+  `loftrecord.Payload.placementPairing` (a pairing a placement would compute again from the records beside it);
 - back-pointers. A node struct's `Owner` field is never encoded, and a pointer to a node is encoded as its handle,
   so a node and its handle are one entry;
 - every `*topo.Document` and `*Document`, which the document settings below replace. The root document's

@@ -110,7 +110,7 @@ func FromProfilesReusing(ctx context.Context, env topo.Env, s0 *sketch.Sketch, p
 		paired = held.paired.clone()
 		reuse.reused++
 	} else {
-		if paired, err = pairPayload(pl, work0, work1); err != nil {
+		if paired, err = pairPayload(&pl, work0, work1, false); err != nil {
 			return nil, err
 		}
 		if reuse != nil {

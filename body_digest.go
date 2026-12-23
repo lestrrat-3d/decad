@@ -11,6 +11,7 @@ import (
 	"reflect"
 
 	"github.com/lestrrat-3d/decad/internal/denotation"
+	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/patchchain"
 	"github.com/lestrrat-3d/decad/internal/prooflineage"
@@ -161,8 +162,9 @@ func appendErrText(out []byte, err error) []byte {
 // (the Owner fields) are left out by the encoder's owner rule.
 // TestDigestTypeCoverage fails on any other synchronization field in the graph.
 var digestSkipFields = map[reflect.Type][]string{
-	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii", "GeometryPending"},
-	reflect.TypeFor[Body]():      {"pairReports", "digest", "placement"},
+	reflect.TypeFor[loftrecord.Payload](): {"placementPairing"},
+	reflect.TypeFor[topo.Body]():          {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii", "GeometryPending"},
+	reflect.TypeFor[Body]():               {"pairReports", "digest", "placement"},
 	// step names the build step that committed the operation, which is not part of what the body is.
 	reflect.TypeFor[Operation](): {"step"},
 	// cache holds a tessellation bound to the body and operation that built it.
