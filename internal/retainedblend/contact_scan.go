@@ -173,13 +173,14 @@ func (s *contactScan) lift(i int) ([3]r3.Vec, [3]proof.Xpt, proof.Xpt) {
 // apart; such a pair is read from both.
 func (s *contactScan) clearance(ctx context.Context) error {
 	held := make([]facetBox, len(s.tris))
-	boxes := make([]facetBox, len(s.tris))
+	boxes := make([][2]r3.Vec, len(s.tris))
 	bound := make([]float64, len(s.tris))
 	var own []int
 	for i, t := range s.tris {
 		held[i] = boxOf(s.verts, t)
 		bound[i] = max(s.beta[t[0]], s.beta[t[1]], s.beta[t[2]])
-		boxes[i] = held[i].grown(proofbound.AbsSumUpper(bound[i], s.slack))
+		grown := held[i].grown(proofbound.AbsSumUpper(bound[i], s.slack))
+		boxes[i] = [2]r3.Vec{grown.lo, grown.hi}
 		if s.rebuilt(i) {
 			own = append(own, i)
 		}
@@ -198,24 +199,26 @@ func (s *contactScan) clearance(ctx context.Context) error {
 		return 1
 	})
 	budget := proofbound.NewWorkBudget(ctx)
-	grid := newBoxGrid(boxes)
+	tree := meshbool.NewBoxTree(boxes)
 	runs := newMeshRuns(s, held)
 	// rank[j] is one past the place of rebuilt facet j in own, zero for others.
 	rank := make([]int, len(s.tris))
 	for k, i := range own {
 		rank[i] = k + 1
 	}
-	var hits, left []int
+	var hits, left, stack []int
 	var far meshbool.DistanceRun
 	for k, i := range own {
-		hits = grid.gather(boxes[i], hits[:0])
-		hits = slices.DeleteFunc(hits, func(j int) bool {
-			if !boxes[j].meets(boxes[i]) || s.shares(i, j) {
-				return true
+		hits, stack = tree.AppendOverlaps(hits[:0], stack, boxes[i])
+		keep := hits[:0]
+		for _, j := range hits {
+			// A rebuilt j with an earlier place read the pair already. i itself has the next one, and shares its vertices.
+			read := rank[j] != 0 && rank[j] <= k && (bound[i] == bound[j] || s.pad(bound, i, j) == s.pad(bound, j, i))
+			if !read && !s.shares(i, j) {
+				keep = append(keep, j)
 			}
-			// j shares its own vertices with itself, so a ranked j here is another rebuilt facet.
-			return rank[j] != 0 && rank[j] <= k && s.pad(bound, i, j) == s.pad(bound, j, i)
-		})
+		}
+		hits = keep
 		if len(hits) == 0 {
 			continue
 		}

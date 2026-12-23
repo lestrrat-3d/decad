@@ -11973,10 +11973,10 @@ scan has two tests, and a refusal by either leaves the body's validity undecided
   of the two, so a facet around a corner or along a seam is not a near miss. A part of the body that joins the rebuilt
   facet only farther away is separate.
 
-Outward float boxes on a uniform grid skip the pairs that cannot meet. A shell wholly inside `K_k` crosses nothing, so
-the audit's one-point parity reads its nesting correctly: a concave chain's `K_k` lies in the void, and a positive shell
-inside it nests inside a positive shell and refuses; a convex chain's `K_k` lies in the material, and a cavity inside it
-ends up contained by no shell, so the audit refuses its negative sign.
+Outward float boxes in a box tree (`meshbool.BoxTree`) skip the pairs that cannot meet. A shell wholly inside `K_k`
+crosses nothing, so the audit's one-point parity reads its nesting correctly: a concave chain's `K_k` lies in the void,
+and a positive shell inside it nests inside a positive shell and refuses; a convex chain's `K_k` lies in the material,
+and a cavity inside it ends up contained by no shell, so the audit refuses its negative sign.
 
 The routes that blend one edge (blend Table RR and R5 of §8) build through the same steps and record the same scan. An
 end face gains a cap in three cases: a convex edge on a reflex `G` (R1), a convex R3 end whose wall runs past the

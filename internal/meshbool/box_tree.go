@@ -1,0 +1,45 @@
+package meshbool
+
+import "github.com/lestrrat-3d/r3"
+
+// BoxTree indexes closed boxes, each its lower and upper corner, for overlap
+// queries. It is the area-split tree the held self-pair scan reads
+// (newScanBoxTree), so boxes of long thin facets stay apart in it. It leaves
+// out a box with a NaN coordinate, which overlaps nothing. A tree does not
+// change once built. It keeps the boxes, so the caller must not write them.
+type BoxTree struct{ tree heldBoxTree }
+
+// NewBoxTree indexes boxes.
+func NewBoxTree(boxes [][2]r3.Vec) BoxTree { return BoxTree{tree: newScanBoxTree(boxes)} }
+
+// AppendOverlaps appends to dst, once each and in tree order, the index of every
+// box that overlaps box (BoxesOverlap). It returns dst and stack, which it uses as
+// scratch. A node's box contains every box below it, so a node whose own box
+// misses holds no box to report.
+func (t BoxTree) AppendOverlaps(dst, stack []int, box [2]r3.Vec) ([]int, []int) {
+	nodes := t.tree.nodes
+	if len(nodes) == 0 {
+		return dst, stack
+	}
+	stack = append(stack[:0], 0)
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		node := &nodes[stack[last]]
+		stack = stack[:last]
+		if !BoxesOverlap(box, node.box) {
+			continue
+		}
+		if node.leafStart < 0 {
+			stack = append(stack, node.right, node.left)
+			continue
+		}
+		from, to := node.leafStart, node.leafStart+node.leafCount
+		facets := t.tree.facets[from:to]
+		for k, other := range t.tree.slotBoxes[from:to] {
+			if BoxesOverlap(box, other) {
+				dst = append(dst, facets[k])
+			}
+		}
+	}
+	return dst, stack
+}
