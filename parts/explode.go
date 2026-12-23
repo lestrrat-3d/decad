@@ -298,7 +298,8 @@ func fromDecad(b decad.Box) explodeplan.Box {
 // settled along their axis (§5.9). Guides gives each moved part a line to its joint partner (§5.10).
 //
 // Explode runs no check. While a body has a check that Document.Verify has not run, a
-// path read against it is PathUnproven in place of PathClear. Once Verify has found one
+// path read against it is PathUnproven in place of PathClear, PathBlocked or
+// PathEnclosed. Once Verify has found one
 // failing, Explode returns that check's error.
 func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, error) {
 	c, err := foldOptions(opts)
@@ -490,7 +491,7 @@ func (s *Set) buildExploded(idx []int, ground int, boxes []explodeplan.Box, res 
 		ex.Parts = append(ex.Parts, ExplodedPart{Name: s.parts[i].Name, Offset: off, Placement: t,
 			Depth: nodes[k].Depth, Anchor: moved[k].Centre(), Pull: pull, Stage: stage, Dir: res[k].Dir,
 			Travel: mm(res[k].Travel), Gap: mm(res[k].Gap), Moved: mm(res[k].Moved), Clearance: mm(res[k].Clearance),
-			Path: PathState(res[k].Path), Blocker: blocker, Order: order, Round: round, Slide: res[k].Slide})
+			Path: PathState(res[k].Path.Published()), Blocker: blocker, Order: order, Round: round, Slide: res[k].Slide})
 		if res[k].Short {
 			ex.Short = append(ex.Short, s.parts[i].Name)
 		}
@@ -565,7 +566,8 @@ func (s *Set) pickGround(name string, idx []int, plan map[int]int) (int, error) 
 
 // sweptBlocker answers explodeplan's path question with Document.SweptBox. A
 // body with a check that Document.Verify has not run, which Document.SweptBox refuses,
-// is placed by its box as built, and no path read against it is PathClear.
+// is placed by its box as built, and no path read against it is PathClear,
+// PathBlocked or PathEnclosed.
 type sweptBlocker struct {
 	doc      *decad.Document
 	bodies   []*decad.Body
@@ -681,12 +683,20 @@ func (b *sweptBlocker) refreshIndex(ctx context.Context, offsets []r3.Vec) bool 
 func (b *sweptBlocker) Path(ctx context.Context, part int, from, to r3.Vec, offsets []r3.Vec, ignore []int) (explodeplan.PathState,
 	int, error) {
 	state, blocker, err := b.path(ctx, part, from, to, offsets, ignore)
-	if err != nil || state != explodeplan.PathClear {
+	if err != nil {
 		return state, blocker, err
 	}
-	for k := range b.bodies {
-		if b.isUnproven(k) && (k == part || !slices.Contains(ignore, k)) {
-			return explodeplan.PathUnproven, blocker, nil
+	// A blocked or enclosed path rests on the two boxes it names, a clear one on every box it read.
+	switch state {
+	case explodeplan.PathClear:
+		for k := range b.bodies {
+			if b.isUnproven(k) && (k == part || !slices.Contains(ignore, k)) {
+				return state.Unproven(), blocker, nil
+			}
+		}
+	case explodeplan.PathBlocked, explodeplan.PathEnclosed:
+		if b.isUnproven(part) || b.isUnproven(blocker) {
+			return state.Unproven(), -1, nil
 		}
 	}
 	return state, blocker, nil

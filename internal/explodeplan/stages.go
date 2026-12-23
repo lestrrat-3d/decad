@@ -29,16 +29,48 @@ const (
 	PathEnclosed                  // the start box already meets a part's box
 	PathStuck                     // no distance clears
 	PathUnproven                  // as PathClear, from a box that is not proven
+	// The next two are PathBlocked and PathEnclosed from a box that is not proven. The stage runner
+	// chooses as it would for the proven state, and Published states neither.
+	PathUnprovenBlocked
+	PathUnprovenEnclosed
 )
 
+// Unproven is the state of a path whose box test read a box that is not proven.
+func (s PathState) Unproven() PathState {
+	switch s {
+	case PathClear:
+		return PathUnproven
+	case PathBlocked:
+		return PathUnprovenBlocked
+	case PathEnclosed:
+		return PathUnprovenEnclosed
+	}
+	return s
+}
+
+// Published is the state a caller may state: PathUnproven for every state read
+// from a box that is not proven.
+func (s PathState) Published() PathState {
+	if s == PathUnprovenBlocked || s == PathUnprovenEnclosed {
+		return PathUnproven
+	}
+	return s
+}
+
 // worse reports whether p outranks q for a group of parts moved together.
-// PathUnproven ranks just above PathClear; the others rank in constant order.
+// PathUnproven ranks just above PathClear and each unproven blocked or enclosed state just below its
+// proven one; the others rank in constant order.
 func worse(p, q PathState) bool {
 	rank := func(s PathState) int {
-		if s == PathUnproven {
-			return 2*int(PathClear) + 1
+		switch s {
+		case PathUnproven:
+			return 4*int(PathClear) + 1
+		case PathUnprovenBlocked:
+			return 4*int(PathBlocked) - 1
+		case PathUnprovenEnclosed:
+			return 4*int(PathEnclosed) - 1
 		}
-		return 2 * int(s)
+		return 4 * int(s)
 	}
 	return rank(p) > rank(q)
 }
