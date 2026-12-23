@@ -236,7 +236,7 @@ other three judge each body the same way.
 
 Until one of these has run the check, other calls answer as follows:
 
-- `Body.Volume`, `Body.Bounds` and `Body.IntersectionVolume` describe the body as its operations built it.
+- `Body.Volume`, `Body.Bounds` and `Document.IntersectionVolume` describe a body as its operations built it.
 - `Document.ContactPair`, `Document.SweepPair` and `Document.SweptBox` return `ErrUnsupported`, because each answer is a
   proof about the body. `Document.ProvePairSeparated` returns false. `dynamics.World.Step` is `Undecided` with
   `StepTravelUnbounded`.

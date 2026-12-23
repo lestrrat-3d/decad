@@ -215,7 +215,6 @@ Internal packages:
 - `facetgroup/`: Faces and edges of a faceted body from per-triangle groups
 - `facetproof/`: Faceted shell audits
 - `gatewitness/`: Selects payload witness prisms and their displacement for Verify's fallback diameter
-- `heldproof/`: Hook through which `parts` asks whether a body's held checks have passed
 - `massdispatch/`: Mass properties and mesh ladder
 - `measurement/`: Bounded reading carriers and volumes
 - `modifyselect/`: Modify's selected-edge context and corner match
@@ -392,6 +391,7 @@ Internal packages:
 - `closedstep/`: Bridges authenticated complete-surface data to the STEP writer.
 - `drawing/`: Feature-edge projection of a mesh with depth-buffer hidden-line runs
 - `facedeparture/`: The hook through which `export`'s STEP writer reads whether a face's tag is not proven to be its surface
+- `heldproof/`: Hook through which `parts` asks whether a body's held checks have passed
 - `lattice/`: Gyroid field sampled on a grid and cut by marching tetrahedra into a closed triangle mesh
 - `meshbody/`: Exact edge classification
 - `meshparse/`: STL
