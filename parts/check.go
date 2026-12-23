@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/internal/explodeplan"
@@ -46,7 +47,7 @@ func (s *Set) Check(ctx context.Context, opts ...CheckOption) (*JointReport, err
 	fc := newFaceCache(true)
 	fc.contact = true
 	faces := map[string]*bodyFaces{}
-	rep := &JointReport{Request: CheckRequest{
+	rep := &JointReport{from: record{set: s}, Request: CheckRequest{
 		FitTolerance: units.Millimeters(c.fitTol), ContactTolerance: units.Millimeters(c.contactTol),
 		AxisTolerance: units.Radians(c.axisTol), MaxFit: units.Millimeters(c.maxFit)}}
 	for _, p := range s.parts {
@@ -58,12 +59,11 @@ func (s *Set) Check(ctx context.Context, opts ...CheckOption) (*JointReport, err
 			return nil, fmt.Errorf("parts: part %q: %w", p.Name, err)
 		}
 		faces[p.Name] = bf
-		if bf.unproven {
-			rep.Unproven = append(rep.Unproven, p.Name)
-		}
+		rep.from.read(p.Name, !bf.unproven)
 		rep.Request.Meshes = append(rep.Request.Meshes, PartMesh{Part: p.Name, Tolerance: units.Millimeters(bf.meshTol),
 			Bound: units.Millimeters(bf.meshBound), Verified: bf.verified})
 	}
+	rep.Unproven = slices.Clone(rep.from.unproven)
 	rep.Request.WitnessSearch, rep.Request.VerifyReport = c.witness, c.verify != nil
 	rep.Joints = make([]JointResult, len(s.joints))
 	err = parallel(ctx, len(s.joints), func(i int) error {

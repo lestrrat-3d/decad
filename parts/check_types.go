@@ -74,9 +74,12 @@ type JointReport struct {
 	Unexplained []PairFinding   // part pairs whose boxes meet and that no joint names
 	Inferred    []InferredJoint // inferred matches whose pair no declared joint names
 	// Unproven names, in Set order, the parts whose body carries a check that
-	// Document.Verify has not run. Unexplained reads their boxes as built, so a
-	// pair of such a part missing from it is not proven apart.
+	// Document.Verify has not run. While it is not empty, the report describes the
+	// bodies as built and no field is a finding: Overlap is where two boxes meet as
+	// built, and a pair missing from Unexplained is not proven apart.
 	Unproven []string
+
+	from record
 }
 
 // CheckRequest is the effective settings of one Check.

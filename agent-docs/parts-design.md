@@ -30,6 +30,7 @@ Navigation only; each named section owns its topic.
 | Why this package, and what it will not do | §1 Purpose and non-goals |
 | The name and the imports | §2 Package |
 | The exported types and functions | §3 Public API |
+| What a result may state while a check is unrun, and results of another `Set` | §3.5 What a result was read from |
 | Runnable usage sketches | §4 Worked examples |
 | Exploded layout | §5 Exploded view |
 | Connection diagram and part views | §6 Schematic |
@@ -400,6 +401,35 @@ The `AxisSource` values are named `AxisSourceNone`, `AxisSourceFaces` and
 `Exploded` is in §5, `Graph` and `Views` in §6, `BOM` in §8. Enumerations reserve zero as "not evaluated", as
 `report.Coverage` does, so a zero record never reads as an answer, and each has a `String` method printing the
 lower-case words the examples show.
+
+### 3.5 What a result was read from
+
+`parts/record.go` holds one private `record` per result: the `Set` that was read, and the parts whose body carried a
+check that `Document.Verify` had not run. `BOM`, `JointReport`, `Exploded` and `Views` each carry one, filled from the
+same body readings as their other fields, and publish its names as `Unproven`, in Set order.
+
+**A result whose `Unproven` list is not empty describes the bodies as built, and none of its fields is a finding.** The
+rule covers every field, also one that keeps a value: `PairFinding.Overlap`, `PartView.Bounds` or `Port.Point` can read
+`Exact` and be the exact reading of a body whose checks have not run. A caller that needs a finding runs
+`Document.Verify` and asks again. Judge a new field by this rule, not by a gate of its own.
+
+A call whose return type has no place for those names keeps the rule another way:
+
+| Call | While a check is unrun |
+|---|---|
+| `Infer` | each `Measured` of an affected pair has an infinite `Bound` (§7.3) |
+| `Exploded.Hidden` | `decad.ErrUnsupported` (S10) |
+| `Linkage` | `decad.ErrUnsupported` when a joint needs a reading of the faces (K5) |
+| `Graph` | the edge carries the report's `Undecided` |
+| `Summary.WriteMarkdown` | each section names the parts (§8.2) |
+
+Results name parts and joints, and a name says nothing about another `Set`, such as the same model rebuilt at new sizes.
+A call that takes a result therefore checks its record first. `Linkage` and `WriteMarkdown` return
+`decad.ErrDegenerate` for a result of another `Set` and for one no query returned. `Graph` has no error to return, so it
+leaves every edge `NotEvaluated`.
+
+Two tests hold the rule, `TestEveryCallWaitsForVerify` in `parts/` and in `dynamics/`. Each runs every exported call on
+a scene with one unchecked body, and fails when an exported call has no row.
 
 ## 4. Worked examples
 
@@ -1258,7 +1288,7 @@ type Edge struct {
     A, B   string
     Kind   JointKind
     Motion Motion
-    Status JointStatus // NotEvaluated when Graph was given no report
+    Status JointStatus // NotEvaluated when Graph was given no report of this Set
 }
 
 func (g Graph) WriteMermaid(w io.Writer) error
@@ -1279,7 +1309,10 @@ With a `JointReport`, an edge's label ends with its status and, when not `Confir
 `Views` returns, for each part with a body, what a renderer needs to draw that part alone on a part sheet.
 
 ```go
-type Views struct{ Parts []PartView } // in Set order, body-less parts omitted
+type Views struct {
+    Parts    []PartView // in Set order, body-less parts omitted
+    Unproven []string   // parts whose body has an unrun check, in Set order (§3.5)
+}
 
 type PartView struct {
     Part      string

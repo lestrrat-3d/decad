@@ -13,7 +13,16 @@ import (
 )
 
 // Views is what a renderer needs to draw each part alone on a part sheet.
-type Views struct{ Parts []PartView } // in Set order, body-less parts omitted
+type Views struct {
+	Parts []PartView // in Set order, body-less parts omitted
+	// Unproven names, in Set order, the parts whose body carries a check that
+	// Document.Verify has not run. While it is not empty, the views draw the bodies as
+	// built and no field is a finding: a PartView.Bounds that reads Exact is the exact
+	// box of the body as built.
+	Unproven []string
+
+	from record
+}
 
 // PartView is one part posed for drawing.
 type PartView struct {
@@ -43,7 +52,10 @@ type Port struct {
 // centre of the two parts' box overlap (the midpoint of the shortest segment
 // between their boxes when they do not overlap), or the part's own box centre
 // when the other part has no body. Dir is the axis, or the part's own face
-// normal for a FaceContact; it is zero for the box fallback. Once Document.Verify
+// normal for a FaceContact; it is zero for the box fallback.
+//
+// Views runs no check. Views.Unproven names the parts whose checks Document.Verify
+// has not run; they are drawn from the bodies as built. Once Document.Verify
 // has found a check of a body failing, Views returns that check's error.
 func (s *Set) Views(ctx context.Context, opts ...ViewOption) (*Views, error) {
 	c, err := foldOptions(opts)
@@ -66,7 +78,7 @@ func (s *Set) Views(ctx context.Context, opts ...ViewOption) (*Views, error) {
 		return nil, err
 	}
 	fc := newFaceCache(false)
-	out := &Views{}
+	out := &Views{from: record{set: s}}
 	index := map[string]int{}
 	for _, p := range s.parts {
 		if p.Body == nil {
@@ -76,6 +88,7 @@ func (s *Set) Views(ctx context.Context, opts ...ViewOption) (*Views, error) {
 		if err != nil {
 			return nil, fmt.Errorf("parts: part %q: %w", p.Name, err)
 		}
+		out.from.read(p.Name, !bf.unproven)
 		pl, ok := c.poses[p.Name]
 		if !ok {
 			ctr := bf.box.Min.Add(bf.box.Max).Scale(0.5)
@@ -91,6 +104,7 @@ func (s *Set) Views(ctx context.Context, opts ...ViewOption) (*Views, error) {
 		index[p.Name] = len(out.Parts)
 		out.Parts = append(out.Parts, PartView{Part: p.Name, Placement: pl, Bounds: bounds, Anchor: anchor})
 	}
+	out.Unproven = slices.Clone(out.from.unproven)
 	for _, j := range s.joints {
 		r, err := s.readJoint(ctx, j, fc, c)
 		if err != nil {

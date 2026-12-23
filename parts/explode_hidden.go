@@ -42,8 +42,11 @@ func (e *Exploded) Hidden(view r3.Vec) ([]Occlusion, error) {
 	if view == (r3.Vec{}) {
 		return nil, fmt.Errorf("parts: %w: the view has no direction", decad.ErrDegenerate)
 	}
+	if err := e.from.madeFrom(e.from.set, "exploded view"); err != nil {
+		return nil, err
+	}
 	if len(e.boxes) == 0 || len(e.boxes) != len(e.Parts) || len(e.bodies) != len(e.Parts) {
-		return nil, fmt.Errorf("parts: %w: the exploded view does not come from Explode", decad.ErrDegenerate)
+		return nil, fmt.Errorf("parts: %w: the parts of the exploded view are not those Explode returned", decad.ErrDegenerate)
 	}
 	for i, b := range e.bodies {
 		if err := heldproof.Require(context.Background(), b); err != nil {

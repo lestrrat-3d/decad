@@ -545,7 +545,7 @@ declared `parts.Axis`, and a declared clearance, minimum gap or direction where 
 | `parts.PullSource` | enum | Where a part's pull direction came from: faces, a declared axis, a contact normal or box centres. | `ExplodedPart.Pull` |
 | `parts.Stage`, `parts.Clearing`, `parts.PathState`, `parts.Occlusion` | struct, enum | One step of a staged explosion and what it must clear; what a part's path met; a pair where one part may hide another along a view. | The caller, `ExplodedPart.Path`, `Exploded.Hidden` |
 | `parts.Graph`, `parts.Node`, `parts.Edge` | struct | The connection diagram: parts as nodes, joints as typed edges. | `Set.Graph` |
-| `parts.Views`, `parts.PartView`, `parts.Port` | struct | Each part posed for drawing alone: a placement, bounds, label anchor and the points where its joints attach. | `Set.Views` |
+| `parts.Views`, `parts.PartView`, `parts.Port` | struct | Each part posed for drawing alone: a placement, bounds, label anchor and the points where its joints attach, and the parts whose checks have not run. | `Set.Views` |
 | `parts.BOM`, `parts.BOMRow` | struct | The bill of materials: a row per spec with its parts, quantity, material, volume and mass, and the parts whose checks have not run. | `Set.BOM` |
 | `parts.Summary` | struct | The set, and optionally a joint report and an exploded layout, to write as one Markdown page. | The caller |
 | `parts.JointStatus`, `parts.Cause`, `parts.AxisSource` | enum | Whether a joint check confirmed a joint, why not, and where its axis came from. | `JointResult` |

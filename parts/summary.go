@@ -27,10 +27,21 @@ type Summary struct {
 // Document.Verify has not run prints as "-". Each section that read such a body
 // names its part, because a pair, number or path missing there proves nothing. Once Verify has found a check
 // failing, WriteMarkdown returns that check's error. A Set with a retired body is decad.ErrRetiredBody
-// and a nil Set decad.ErrDegenerate.
+// and a nil Set decad.ErrDegenerate, as is a Joints or Exploded that is not of Set's own Check
+// or Explode.
 func (s Summary) WriteMarkdown(w io.Writer) error {
 	if s.Set == nil || s.Set.doc == nil || w == nil {
 		return fmt.Errorf("parts: %w: nil set or writer", decad.ErrDegenerate)
+	}
+	if s.Joints != nil {
+		if err := s.Joints.from.madeFrom(s.Set, "joint report"); err != nil {
+			return err
+		}
+	}
+	if s.Exploded != nil {
+		if err := s.Exploded.from.madeFrom(s.Set, "exploded view"); err != nil {
+			return err
+		}
 	}
 	bom, err := s.Set.bom(context.Background())
 	if err != nil {
@@ -45,7 +56,7 @@ func (s Summary) WriteMarkdown(w io.Writer) error {
 			cell(strings.Join(r.Parts, ", ")))
 	}
 	b.WriteString("\nVolume is that of one part. Mass is the solid body's mass: infill lowers it.\n")
-	unproven(&b, "A volume or mass of these parts is not stated until Document.Verify has run their checks", bom.Unproven)
+	unproven(&b, "A volume or mass of these parts is not stated until Document.Verify has run their checks", bom.from.unproven)
 	if s.Joints != nil {
 		b.WriteString("\n## Joints\n\n| Joint | Kind | A | B | Motion | Status | Cause | Evidence |\n|---|---|---|---|---|---|---|---|\n")
 		result := map[string]JointResult{}
@@ -62,7 +73,7 @@ func (s Summary) WriteMarkdown(w io.Writer) error {
 				jr.Status, cause, cell(evidence(jr)))
 		}
 		unproven(&b, "The joints were read from the bodies as built, and no joint or missing pair of these parts is proven until "+
-			"Document.Verify has run their checks", s.Joints.Unproven)
+			"Document.Verify has run their checks", s.Joints.from.unproven)
 		if len(s.Joints.Unexplained) > 0 {
 			b.WriteString("\n## Unexplained pairs\n\nBoxes meet and no joint names the pair; this is where to look, not a finding.\n\n")
 			b.WriteString("| A | B | Overlap min (mm) | Overlap max (mm) | Near |\n|---|---|---|---|---|\n")
@@ -94,9 +105,13 @@ func (s Summary) WriteMarkdown(w io.Writer) error {
 				cell(p.Stage), p.Offset.X, p.Offset.Y, p.Offset.Z, p.Moved.Base(), clearance, path)
 		}
 		unproven(&b, "The view is drawn from the bodies as built and proves nothing until Document.Verify has run the checks of",
-			s.Exploded.Unproven)
+			s.Exploded.from.unproven)
 		if len(s.Exploded.Short) > 0 {
-			b.WriteString("\nParts closer to a part they are not joined to than their gap:")
+			short := "Parts closer to a part they are not joined to than their gap"
+			if len(s.Exploded.from.unproven) > 0 {
+				short = "Drawn boxes closer to a part they are not joined to than the gap asked for"
+			}
+			fmt.Fprintf(&b, "\n%s:", short)
 			for _, n := range s.Exploded.Short {
 				fmt.Fprintf(&b, " %s;", n)
 			}
@@ -113,7 +128,7 @@ func (s Summary) WriteMarkdown(w io.Writer) error {
 			fmt.Fprintf(&b, "\nSpread: %d layers along (%g, %g, %g), stepped along (%g, %g, %g), %.4g x %.4g x %.4g mm",
 				sp.Layers, sp.Axis.X, sp.Axis.Y, sp.Axis.Z, sp.Shear.X, sp.Shear.Y, sp.Shear.Z,
 				sp.Width.Base(), sp.Depth.Base(), sp.Height.Base())
-			if len(s.Exploded.Unproven) == 0 {
+			if len(s.Exploded.from.unproven) == 0 {
 				fmt.Fprintf(&b, "; seen along (%g, %g, %g) no part wholly hides a part it is joined to",
 					sp.View.X, sp.View.Y, sp.View.Z)
 			}

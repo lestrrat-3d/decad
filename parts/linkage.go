@@ -28,6 +28,7 @@ import (
 // joint is a revolute and a prismatic with an intermediate link that carries a
 // body, which a part joint cannot supply. r may be nil. A body-less part takes
 // no part. A part no placed joint reaches belongs to no link and is static.
+// A report that is not of this Set's Check is decad.ErrDegenerate.
 //
 // An axis r matched on the faces, and a slot's direction, come from the geometry
 // of the joint's two bodies. Linkage has no form for an unproven joint, so it is
@@ -48,6 +49,9 @@ func (s *Set) Linkage(ground string, r *JointReport) (*decad.Linkage, []Joint, e
 	}
 	results := map[string]JointResult{}
 	if r != nil {
+		if err := r.from.madeFrom(s, "joint report"); err != nil {
+			return nil, nil, err
+		}
 		for _, jr := range r.Joints {
 			results[jr.Joint.Name] = jr
 		}
