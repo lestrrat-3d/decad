@@ -31,8 +31,37 @@ func Attach(ctx context.Context, op meshbool.OperationKind, result, a, b *topo.B
 		return nil
 	}
 	table, err := Attribute(ctx, op, result, a, b)
-	if err != nil || len(table) == 0 {
+	if err != nil {
 		return err
+	}
+	attach(result, table)
+	return nil
+}
+
+// AttachUnion is Attach for a Union built from three or more operands at once:
+// a face inherits the roles of the only face of any operand on its plane with
+// its outward side.
+func AttachUnion(ctx context.Context, result *topo.Body, operands []*topo.Body) error {
+	if !carries(result.Payload) {
+		return nil
+	}
+	read := make([]operand, len(operands))
+	for i, body := range operands {
+		read[i] = readOperand(body, false)
+	}
+	table, err := attributeAll(ctx, result, read)
+	if err != nil {
+		return err
+	}
+	attach(result, table)
+	return nil
+}
+
+// attach records a table on result's payload and faces; an empty one changes
+// nothing.
+func attach(result *topo.Body, table topo.UpstreamRoles) {
+	if len(table) == 0 {
+		return
 	}
 	switch p := result.Payload.(type) {
 	case prismrecord.Payload:
@@ -46,7 +75,6 @@ func Attach(ctx context.Context, op meshbool.OperationKind, result, a, b *topo.B
 		result.Payload = p
 	}
 	table.Apply(result)
-	return nil
 }
 
 func carries(p topo.Payload) bool {
@@ -76,13 +104,20 @@ func carries(p topo.Payload) bool {
 // inherit the same roles, or none of them does, since the table is keyed by
 // role.
 func Attribute(ctx context.Context, op meshbool.OperationKind, result, a, b *topo.Body) (topo.UpstreamRoles, error) {
-	operands := [2]operand{{body: a}, {body: b, flip: op == meshbool.OpCut}}
-	for i := range operands {
-		for _, g := range facesOf(operands[i].body) {
-			operands[i].faces = append(operands[i].faces, readFace(g))
-		}
-		operands[i].axis, operands[i].axisOK = recordAxis(operands[i].body.Payload)
+	return attributeAll(ctx, result, []operand{readOperand(a, false), readOperand(b, op == meshbool.OpCut)})
+}
+
+func readOperand(body *topo.Body, flip bool) operand {
+	out := operand{body: body, flip: flip}
+	for _, g := range facesOf(body) {
+		out.faces = append(out.faces, readFace(g))
 	}
+	out.axis, out.axisOK = recordAxis(body.Payload)
+	return out
+}
+
+// attributeAll is Attribute over any number of read operands.
+func attributeAll(ctx context.Context, result *topo.Body, operands []operand) (topo.UpstreamRoles, error) {
 	type row struct {
 		roles   []string
 		origins []provenance.Ref
@@ -160,7 +195,7 @@ func readFace(g *topo.Face) operandFace {
 }
 
 // attribute returns the roles F inherits, ok=false when it inherits none.
-func attribute(f *topo.Face, operands [2]operand) ([]provenance.Ref, bool) {
+func attribute(f *topo.Face, operands []operand) ([]provenance.Ref, bool) {
 	plane, ok := capplane.OfFace(f)
 	if !ok {
 		return nil, false

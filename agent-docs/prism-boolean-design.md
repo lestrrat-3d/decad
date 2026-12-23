@@ -867,7 +867,9 @@ route (`unionmany.Routes`), as A6's `AmplifiedFallback` is for a pair, and
 only cancellation returns an error. `StraightLoftUnionMany` reaches it too
 when a converted set leaves the line class. A
 circular prism joined to radial copies of one fitted section has a separate
-certified path in Part P. Other multi-prism
+certified path in Part P. Three or more prisms of unequal intervals that do not
+join pair by pair without a mesh build as one stack (Part G §3 "A1 of many
+prisms"). Other multi-prism
 classes enter `Union`'s certified two-body evaluator in source order after
 the specialized multi-body gates miss. A pair refusal leaves every original
 operand live.
@@ -1407,6 +1409,22 @@ slab cuts. A target with a carrier record keeps every hole in its scene, since
 the record is indexed by the full loop list, and a pair within the cap is
 arranged whole.
 
+**A wider cap for many circles.** The stacked build of many prisms (Part G §3
+"A1 of many prisms") runs under `prismcells.CircleSceneLimit`. Of `L` line and
+arc segments and `C` whole-circle segments, it admits at most
+`4·MaxArrangementSegments` segments with `L·(L−1)/2 + L·C` at most the pairs
+the standard cap admits. The arranger works on pairs whose boxes overlap, and
+the segments of two whole circles overlap only near where the circles run close
+together, so pairs of circle segments are not charged: 64 nearly concentric
+circles join in under a second. 64 whole circles fit. Every other scene keeps
+the standard cap.
+
+The scene cap bounds one scene, and `n` prisms of `n` heights arrange `n`
+scenes that the build keeps until it ends. Two totals bound the whole build:
+the recorded segments summed over the slabs, at most 4,096 and counted before the
+first scene, and the cell boundary edges summed over the scenes, at most
+131,072. A set over either is a silent miss, and the pair chain takes it.
+
 A multi-tool `CutExtrude` or `CutRevolve` cuts its tools one at a time when
 they exceed the cap together, are apart from one another, and at most one of
 them can reach a loop of the target (`prismcells.OrderApartTools`). That tool
@@ -1479,7 +1497,9 @@ oblique-boss fillet and cross-bore mouth, whose rebuilt faces copy the
 operand faces' own roles only because they are modify results, which inherit
 no Boolean roles. A many-body
 `Union` that a one-scene, pattern or Loft route takes as a set inherits
-nothing; its pair chain and the two-at-a-time fold run the pass at each step,
+nothing. The stacked build of many prisms runs the pass over the whole operand
+list (`boolupstream.AttachUnion`): a face takes the roles of the one operand
+face identity proves it lies inside, whichever operand owns it. A set's pair chain and the two-at-a-time fold run the pass at each step,
 since each step goes through `booleandispatch.Body`. A caller that needs a
 face this rule leaves unnamed selects by geometric predicate (`Facing`,
 `NormalTo`, `Circular`).
@@ -2331,6 +2351,46 @@ sweep, so two walls meeting along a vertical line form a junction that reads
 the turn: an L boss's reflex corner reads concave. A line a floor and a wall
 share reads the owner's loop role, so the floor's edges along the boss's
 walls read convex, as the stacked body's rims along a square boss do.
+
+##### A1 of many prisms
+
+`Union` of three or more prisms of unequal intervals can build the whole stack
+at once (`prismboolean.StackedUnionMany` admits, `stackedunion.Many` builds).
+`unionmany.PrismChain` (§4.7, §4.8) tries it when the set does not join pair by
+pair without a mesh or a warning, before the first pair that needs one. Joining
+two at a time puts each joined outline's trimmed arcs into the next pair's
+scene, which A1's gate declines.
+
+**Admission.** Every operand is a `prismPayload` on one frame and placement,
+with no section displacement, no holes and only whole line, circle and arc
+segments, and the distinct levels of all operands, ordered exactly, number
+three or more. Operands on parallel planes with separate frames are not
+admitted. Operands of one section enter each scene once. Every failure is a
+silent miss to the next route, and only cancellation returns an error.
+
+**Slabs.** A slab arranges the sections of the operands that cover it, all as
+A regions, under §10's wider cap. One section is kept verbatim. Otherwise:
+
+- `prismcells.ClassifyRegionsApart` reads each cell's sections, and a cell in
+  no section is an enclosed void and a miss. `CellsHaveNoVoid` is not asked: it
+  reads a cell deep inside several sections as a void.
+- the select-all merge gives the loops, and the number of loops must equal the
+  number of groups of sections whose edges bound a common cell;
+- `prismcells.RegionContact` over the original entities, tagged by group, must
+  find no two groups touching. It takes the place of `ProveGroupApart`, whose
+  second scene over the merged arcs adds a walk charge the build refuses.
+
+**Interfaces.** The scene, cell exposure and `interfaceManifold` are the
+two-operand build's, with every section on one side. Prisms that overlap and
+end at one level split their common top into cells, so exposed cells that share
+a wall merge into one face through `prismcells.MergeRegionsExact`; its cut
+charge adds nothing, since the engine's canonical vertices replace every cut
+end. A slab and an interface that arrange the same sections share one scene.
+
+**Result.** Where every slab is one region and every interface nests cleanly
+(stacked §2.2), the result is the stacked prism a chain of pairs gives. Every
+other result is a `brepPayload` that keeps its `stack`. Faces inherit operand
+roles by §11.
 
 ##### A1 face patch from perpendicular rectangular prisms
 

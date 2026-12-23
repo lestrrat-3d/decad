@@ -583,6 +583,11 @@ faceted path and gives an `Approximate` result that meshes. That path can still 
 `Patterned` copies in a row return `decad.ErrUnsupported`, because the joined mesh is held more coarsely than the next
 pair's chord tolerance. A disc tangent inside the plate at the same height adds nothing and stays exact.
 
+One `Union` of three or more extrusions of different heights from one sketch plane is exact when their outlines are
+lines, arcs and circles without holes: it takes up to 64 circles, and its volume bound stays near float64 rounding.
+Outlines that enclose an empty space between them, touch at one point, or pass three through one point take the faceted
+path, and so do more than 64 circles at one height.
+
 ## Sheets and surfaces
 
 A sheet encloses no material, so `Body.Volume` and `Body.Centroid` return `decad.ErrNotSolid` for it.

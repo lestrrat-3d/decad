@@ -486,7 +486,7 @@ func (b *Engine) CutsOnLine(u Unit, level int) []Point2 {
 	}
 	var cuts []Point2
 	for p, v := range b.verts {
-		if !slices.Contains(v.carriers, u.Carrier) || !b.HasEvent(p, level) {
+		if !b.HasEvent(p, level) || !slices.Contains(v.carriers, u.Carrier) {
 			continue
 		}
 		if f := free(p); f > lo && f < hi {

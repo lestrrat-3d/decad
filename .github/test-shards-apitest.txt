@@ -3600,7 +3600,7 @@
 15	0.00	TestThickenCompositeSweepSheetRefusesAxisContact
 15	0.00	TestThickenRevolveWasherInward
 15	15.50	TestThreadFormCutsATrapezoidalGrooveInARod
-15	24.70	TestThreadFormOfTheISOValuesIsTheISOThread
+12	24.70	TestThreadFormOfTheISOValuesIsTheISOThread
 15	10.90	TestThreadPartialLengthStopsShortOfTheFaceEnd
 15	0.00	TestThroughAllOverARoundedTubeStatesTheUndisplacedStop
 15	2.40	TestTiltedBossPilotFollowsABossOffTheFaceCentre
@@ -3668,7 +3668,7 @@
 15	0.00	TestSurfaceSplitAcrossNeedsStrictCover
 15	0.00	TestSurfaceSplitThroughAHoleLevelWithOtherHoles
 15	0.00	TestIntersectionVolumeCrossingBalls
-15	0.00	TestIntersectionVolumeTurnedBall
+12	0.00	TestIntersectionVolumeTurnedBall
 15	0.00	TestIntersectionVolumeUncrossedBalls
 15	0.00	TestIntersectionVolumeCrossingBallsGates
 15	0.00	TestIntersectionVolumeSnappedSweep
@@ -3679,3 +3679,10 @@
 12	0.00	TestStackedUnionNearlyTangentCylinders
 12	0.00	TestCrossingBlindPocketTwoCircles
 12	0.00	TestStackedUnionSliverCapTessellates
+12	0.00	TestStackedUnionManyCylinders
+12	0.00	TestStackedUnionManyMixed
+12	0.00	TestStackedUnionManyBoxesExact
+12	0.00	TestStackedUnionManyDeclined
+12	0.00	TestStackedUnionManyNested
+12	0.00	TestStackedUnionManyKeepsRoles
+12	0.00	TestStackedUnionManyWorkLimit

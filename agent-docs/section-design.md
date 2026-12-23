@@ -307,7 +307,8 @@ every merged loop is declared as a loop of spans of the scene's entities, the
 scene is published again, each republished representative cell must walk the
 same edges as before, and that cell must lie inside exactly one of its
 region's loops, the outer one, and outside the others, its holes. An unproven
-verdict refuses. No coordinate is compared to place a loop. The seam's
+verdict refuses. Where each region has one loop, that loop is its outer one and
+the scene is not published again. No coordinate is compared to place a loop. The seam's
 loop-closure check can only refuse.
 
 Each loop is then stated exactly or refused. A whole segment records from its

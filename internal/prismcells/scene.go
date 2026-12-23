@@ -36,6 +36,11 @@ type SceneWalkCharge struct{ A, B float64 }
 // and hole indices in tags follow the input order.
 func BuildSceneRegions(budget *proofbound.WorkBudget, regionsA, regionsB []SceneProfile,
 	reexpress SceneMapper) (*sketch.Sketch, map[sketch.Entity]Origin, SceneWalkCharge, error) {
+	return buildSceneRegions(budget, StandardSceneLimit, regionsA, regionsB, reexpress)
+}
+
+func buildSceneRegions(budget *proofbound.WorkBudget, limit SceneLimit, regionsA, regionsB []SceneProfile,
+	reexpress SceneMapper) (*sketch.Sketch, map[sketch.Entity]Origin, SceneWalkCharge, error) {
 	world := sketch.NewWorld()
 	s, err := world.CreateSketch(world.XY())
 	if err != nil {
@@ -157,7 +162,7 @@ func BuildSceneRegions(budget *proofbound.WorkBudget, regionsA, regionsB []Scene
 				return nil, nil, SceneWalkCharge{}, err
 			}
 		}
-		return finishScene(s, tags, sceneDelta)
+		return finishScene(s, limit, tags, sceneDelta)
 	}
 	// A reflection reverses each loop's winding. Map and rewind B's
 	// records before creating entities or recording authored direction.
@@ -171,14 +176,14 @@ func BuildSceneRegions(budget *proofbound.WorkBudget, regionsA, regionsB []Scene
 			return nil, nil, SceneWalkCharge{}, err
 		}
 	}
-	return finishScene(s, tags, sceneDelta)
+	return finishScene(s, limit, tags, sceneDelta)
 }
 
 // finishScene recounts the built scene with the arranger's own densification
 // over each entity's floats (agent-docs/prism-boolean-design.md Part K §4) and
-// refuses one over the cap with a *WorkLimitError.
-func finishScene(s *sketch.Sketch, tags map[sketch.Entity]Origin, charge SceneWalkCharge) (*sketch.Sketch, map[sketch.Entity]Origin, SceneWalkCharge, error) {
-	if err := CheckSceneWithinCap(s); err != nil {
+// refuses one over limit with a *WorkLimitError.
+func finishScene(s *sketch.Sketch, limit SceneLimit, tags map[sketch.Entity]Origin, charge SceneWalkCharge) (*sketch.Sketch, map[sketch.Entity]Origin, SceneWalkCharge, error) {
+	if err := CheckSceneWithinLimit(s, limit); err != nil {
 		return nil, nil, SceneWalkCharge{}, err
 	}
 	return s, tags, charge, nil
