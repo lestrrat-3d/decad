@@ -192,7 +192,7 @@ func loftFaces(ctx context.Context, sections []*Face, cfg loftFacesConfig) (*Bod
 		return nil, err
 	}
 	ctx = d.resultIn(ctx, d.bodyContainer(bodies[0]))
-	inputs := faceInputs(sections, "section")
+	inputs := faceInputs(sections, operationRoleSection)
 	if cfg.tangent == nil {
 		return buildLoftFaces(ctx, d, inputs, selected, source, nil)
 	}

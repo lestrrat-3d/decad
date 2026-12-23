@@ -204,7 +204,7 @@ func inheritHeldChecks(ctx context.Context, inputs []OperationInput, produced ..
 	var sources []*topo.Body
 	for _, in := range inputs {
 		switch in.Role {
-		case operationRoleSource, operationRoleTarget, operationRoleTool, operationRoleOperand:
+		case operationRoleSource, operationRoleTarget, operationRoleTool, operationRoleOperand, operationRoleSection:
 			if in.Body != nil {
 				sources = append(sources, bodyIdentityNode(in.Body))
 			}

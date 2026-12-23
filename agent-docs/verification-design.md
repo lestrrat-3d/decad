@@ -1814,7 +1814,9 @@ verification results.
   together (`topo.HeldChecksPassed`).
   A mesh that a query itself builds at its caller's tolerance is no body's, so
   no later `Verify` could check it. `topo.SettleMeshChecks` runs its checks when
-  the caller asked for the proof, and records them inside an operation.
+  the caller asked for the proof, and records them inside an operation. A body
+  keeps the last such mesh with its checks (`topo.WithMeshChecks`,
+  `topo.TessEntry.Checks`), and every cache hit settles them again.
 
   The chamfer and fillet cutter routes leave four kinds of check unrun: each
   cutter's crossing audit, the clearance of a partial, chain or saddle cutter

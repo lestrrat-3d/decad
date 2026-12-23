@@ -13,6 +13,8 @@ curve.
 crossing audit of its assembled shell instead of running it, and
 `Document.Verify` runs it (`agent-docs/verification-design.md`, "Unrun held
 checks").
+The result also inherits the unrun checks of its section bodies, whose
+point-loft clearance check the facet crossing audit does not repeat.
 
 ## Source and correspondence
 

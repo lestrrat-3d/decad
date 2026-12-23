@@ -86,6 +86,28 @@ type assumedChecksKey struct{}
 
 type verifyingKey struct{}
 
+type meshChecksKey struct{}
+
+// meshChecks records the checks of one mesh build, for the build's cache entry.
+type meshChecks struct {
+	AssumedChecks
+	outer *meshChecks
+}
+
+// WithMeshChecks returns the context one mesh is built under. taken lists the
+// checks SettleMeshChecks was given during that build, so a cache of the mesh
+// can settle them again for each later reader.
+func WithMeshChecks(ctx context.Context) (context.Context, func() []*HeldCheck) {
+	outer, _ := ctx.Value(meshChecksKey{}).(*meshChecks)
+	m := &meshChecks{outer: outer}
+	taken := func() []*HeldCheck {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return slices.Clone(m.checks)
+	}
+	return context.WithValue(ctx, meshChecksKey{}, m), taken
+}
+
 // WithAssumedChecks returns the context a modeling operation builds under:
 // SettleHeldChecks then records the checks for the operation's result.
 func WithAssumedChecks(ctx context.Context) context.Context {
@@ -136,11 +158,15 @@ func SettleHeldChecks(ctx context.Context, b *Body) error {
 	return refusal
 }
 
-// SettleMeshChecks settles the checks of a mesh the caller is building now, which
-// no body holds. A modeling operation records them for its result to inherit.
+// SettleMeshChecks settles the checks of a mesh the caller is building or reading
+// from a cache, which no body holds. A modeling operation records them for its result to inherit.
 // Every other caller runs them, because no later verification could: the mesh
 // states a proof that its caller asked for.
 func SettleMeshChecks(ctx context.Context, checks []*HeldCheck) error {
+	m, _ := ctx.Value(meshChecksKey{}).(*meshChecks)
+	for ; m != nil; m = m.outer {
+		m.add(checks)
+	}
 	if a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
 		a.add(checks)
 		return nil
