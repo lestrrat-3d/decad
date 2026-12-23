@@ -9,6 +9,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -197,4 +198,157 @@ func offWalls(walls []touchedWall, grow float64) (r3.Vec, bool) {
 		need = math.Max(need, (w.Slack+grow)/along)
 	}
 	return u.Scale(need), true
+}
+
+// growthGuard declines a shift of a Cut that grows a piece into stock the unmoved piece does not reach, such as a leg
+// under the plate a through tool is flush with, or a wall the move off another wall runs into
+// (agent-docs/gap-tolerance-design.md §5.2 item 5).
+type growthGuard struct {
+	contacts []meshbool.TouchContact
+	mb       *topo.Mesh
+	pc       pieces
+	target   func() (*topo.Mesh, error)
+	ma       *topo.Mesh
+	declined bool
+}
+
+// mesh is the target's mesh, built once.
+func (g *growthGuard) mesh() (*topo.Mesh, error) {
+	if g.ma != nil {
+		return g.ma, nil
+	}
+	ma, err := g.target()
+	if err != nil {
+		return nil, err
+	}
+	g.ma = ma
+	return ma, nil
+}
+
+// check returns errShiftDeclined when a grown piece comes within the chord error of a target facet that the piece
+// shrunk by the same length does not meet. The shrunk piece still meets every facet the piece cuts through, and none it
+// only touches. The facets on the piece's own flush faces do not count: the growth is there to pass them.
+func (g *growthGuard) check(ctx context.Context, shifts map[int]pieceShift) error {
+	for piece, sh := range shifts {
+		if sh.Grow == 0 {
+			continue
+		}
+		ma, err := g.mesh()
+		if err != nil {
+			return err
+		}
+		if err := g.checkPiece(ctx, ma, piece, sh); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (g *growthGuard) checkPiece(ctx context.Context, ma *topo.Mesh, piece int, sh pieceShift) error {
+	var flush []meshbool.TouchContact
+	for _, c := range g.contacts {
+		if !c.Decisive && len(c.FacetsB) > 0 && g.pc.Facet(c.FacetsB[0]) == piece {
+			flush = append(flush, c)
+		}
+	}
+	onFlush := func(t [3]r3.Vec) bool {
+		n, ok := t[1].Sub(t[0]).Cross(t[2].Sub(t[0])).Normalize()
+		if !ok {
+			return false
+		}
+		for _, c := range flush {
+			at := g.mb.Vertices[g.mb.Triangles[c.FacetsB[0]][0]]
+			if n.Sub(c.NormalA).Len() <= wallAcross && math.Abs(t[0].Sub(at).Dot(n)) <= c.Slack {
+				return true
+			}
+		}
+		return false
+	}
+	grown := scaledPiece(g.mb, g.pc, piece, sh.Move, sh.Grow)
+	shrunk := scaledPiece(g.mb, g.pc, piece, r3.Vec{}, -sh.Grow)
+	var facets []int
+	boxes := make([][2]r3.Vec, len(g.mb.Triangles))
+	for f, t := range g.mb.Triangles {
+		if g.pc.Facet(f) == piece {
+			facets = append(facets, f)
+			boxes[f] = widened(meshbool.TriBox(grown, t), g.mb.FaceBound[g.mb.Source[f]])
+		}
+	}
+	for i, t := range ma.Triangles {
+		if i%64 == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+		stock := corners(ma.Vertices, t)
+		if onFlush(stock) {
+			continue
+		}
+		bound := ma.FaceBound[ma.Source[i]]
+		box := widened(meshbool.TriBox(ma.Vertices, t), bound)
+		for _, f := range facets {
+			if !meshbool.BoxesOverlap(box, boxes[f]) {
+				continue
+			}
+			after := corners(grown, g.mb.Triangles[f])
+			slack := bound + g.mb.FaceBound[g.mb.Source[f]]
+			if !meets(after, stock) && meshbool.TriTriDistanceExceeds(after, stock, slack) {
+				continue
+			}
+			if !meets(corners(shrunk, g.mb.Triangles[f]), stock) {
+				g.declined = true
+				return errShiftDeclined
+			}
+		}
+	}
+	return nil
+}
+
+// scaledPiece is mb's vertices with those of piece moved by move and scaled about their mean so that the farthest moves
+// by grow, as boolshift.PieceShift states.
+func scaledPiece(mb *topo.Mesh, pc pieces, piece int, move r3.Vec, grow float64) []r3.Vec {
+	var sum r3.Vec
+	n := 0
+	for i, v := range mb.Vertices {
+		if pc.Vertex(i) == piece {
+			sum, n = sum.Add(v), n+1
+		}
+	}
+	centre := sum.Scale(1 / float64(n))
+	radius := 0.0
+	for i, v := range mb.Vertices {
+		if pc.Vertex(i) == piece {
+			radius = math.Max(radius, v.Sub(centre).Len())
+		}
+	}
+	out := make([]r3.Vec, len(mb.Vertices))
+	for i, v := range mb.Vertices {
+		out[i] = v
+		if pc.Vertex(i) == piece {
+			out[i] = v.Add(move).Add(v.Sub(centre).Scale(grow / radius))
+		}
+	}
+	return out
+}
+
+func corners(verts []r3.Vec, t [3]int) [3]r3.Vec {
+	return [3]r3.Vec{verts[t[0]], verts[t[1]], verts[t[2]]}
+}
+
+// meets reports whether two closed triangles share a point. A pair the exact classification refuses counts as sharing one.
+func meets(a, b [3]r3.Vec) bool {
+	lift := func(t [3]r3.Vec) ([3]proof.Xpt, proof.Xpt) {
+		x := [3]proof.Xpt{proof.XptOf(t[0]), proof.XptOf(t[1]), proof.XptOf(t[2])}
+		return x, proof.XtriangleNormal(x[0], x[1], x[2])
+	}
+	xa, na := lift(a)
+	xb, nb := lift(b)
+	c, err := meshbool.TriTriClassify(a, b, xa, xb, na, nb)
+	return err != nil || c.Kind != meshbool.ContactNone
+}
+
+// widened is box grown by gap on every side.
+func widened(box [2]r3.Vec, gap float64) [2]r3.Vec {
+	d := r3.Vec{X: gap, Y: gap, Z: gap}
+	return [2]r3.Vec{box[0].Sub(d), box[1].Add(d)}
 }

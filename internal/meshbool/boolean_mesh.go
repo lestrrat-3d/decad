@@ -317,6 +317,17 @@ func MeshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 // pair (coplanarFacePairs).
 const maxTouchContacts = 64
 
+// FirstContacts is e with its first maxTouchContacts contacts in scan order,
+// without the further face pairs a coplanar scan adds. It is e when e has no more.
+func (e *TouchContactError) FirstContacts() *TouchContactError {
+	if len(e.Contacts) <= maxTouchContacts {
+		return e
+	}
+	first := *e
+	first.Contacts = e.Contacts[:maxTouchContacts:maxTouchContacts]
+	return &first
+}
+
 // coplanarFacePairs holds the source-face pairs whose coplanar facets a scan
 // has recorded. A refusal must name every one of them: a caller that moves an
 // operand to open the contacts it is told of leaves a skin over a flush face it
