@@ -13,10 +13,10 @@ import (
 // of the body Intersect would build. It commits nothing: Bodies, the operation history, producer numbering,
 // containers, the level, curve and producer counters and every body are unchanged, and both operands stay live.
 //
-// Two whole balls (full Revolves of a semicircle about their diameter, placed by axis-aligned motions) whose
-// spheres cross are answered in closed form: the Measurement encloses the lens volume with a bound near the
-// rounding of float64, where Intersect would return the volume of a faceted body, and no Intersect refusal of
-// that pair applies. See agent-docs/sphere-lens-design.md.
+// Two whole balls (Revolves of exactly one turn of a semicircle about their diameter, placed by axis-aligned
+// motions) whose spheres cross are answered in closed form: the Measurement encloses the lens volume with a bound
+// near the rounding of float64, where Intersect would return the volume of a faceted body, and no Intersect refusal
+// of that pair applies. See agent-docs/sphere-lens-design.md.
 //
 // For every other pair the answer is Intersect's, bit for bit: the Measurement equals the Volume of the body
 // Intersect returns for the same operands in the same document state, and every error is the error Intersect

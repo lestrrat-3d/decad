@@ -3671,3 +3671,4 @@
 15	0.00	TestIntersectionVolumeTurnedBall
 15	0.00	TestIntersectionVolumeUncrossedBalls
 15	0.00	TestIntersectionVolumeCrossingBallsGates
+15	0.00	TestIntersectionVolumeSnappedSweep

@@ -7,7 +7,8 @@
 
 Both operands MUST pass `contactround.SphereAtPose` at the identity pose: a full solid Revolve of one semicircle and
 its on-axis diameter, on a cardinal frame and an exact axis, placed by a signed-axis motion (translations and quarter
-turns). That gives each ball an exact dyadic centre and radius. A spherical face tag alone is not enough.
+turns). The recorded sweep MUST denote exactly one turn: a sweep the resolver only snapped to one is not a ball. That
+gives each ball an exact dyadic centre and radius. A spherical face tag alone is not enough.
 
 With radii `R`, `r` and centre distance `d`, the spheres MUST cross: `(R-r)² < d² < (R+r)²`, compared exactly in
 dyadic arithmetic.
