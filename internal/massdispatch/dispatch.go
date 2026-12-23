@@ -140,6 +140,17 @@ const (
 // continues on it and on nothing else.
 var errMassIntervalUnproved = massmoment.ErrMeshIntervalUnproved
 
+// provenMesh is b's mesh at VerifyAll for a mass reading. The reading certifies
+// the occupied volume of b's held mesh, so it needs every check b rests on
+// answered with a pass (topo.RequireHeldChecksPassed). It runs none of them: while one
+// is unrun it refuses, and it returns the error of one that failed.
+func provenMesh(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, tol float64) (*topo.Mesh, error) {
+	if err := topo.RequireHeldChecksPassed(ctx, b); err != nil {
+		return nil, err
+	}
+	return mesher.VerifyAll(ctx, b, tol)
+}
+
 // verifiedMeshMassProperties is agent-docs/multibody-dynamics-design.md §8.5's
 // ladder for a solid with no analytic arm: tessellate at VerifyAll with
 // tol_k = diameter·2^-k, diameter the body box's diagonal, and return the
@@ -170,7 +181,7 @@ func verifiedMeshMassProperties(ctx context.Context, mesher verifiedmesh.Mesher,
 // audit unless the tessellation itself ran its payload's facet-contact audit
 // and reported the boundary verified.
 func meshMassPropertiesAt(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, tol float64, density units.Value) (massmoment.MassReadings, error) {
-	mesh, err := mesher.VerifyAll(ctx, b, tol)
+	mesh, err := provenMesh(ctx, mesher, b, tol)
 	if err != nil {
 		return massmoment.MassReadings{}, err
 	}
@@ -194,7 +205,7 @@ func facetedMassProperties(ctx context.Context, mesher verifiedmesh.Mesher, b *t
 		proofbound.IsNonFinite(pp.VolSymDiff) || pp.VolSymDiff < 0 {
 		return massmoment.MassReadings{}, fmt.Errorf("%w: faceted mass has no finite occupied-volume certificate", decaderr.ErrUnsupported)
 	}
-	mesh, err := mesher.VerifyAll(ctx, b, math.Max(1, pp.MeshBound))
+	mesh, err := provenMesh(ctx, mesher, b, math.Max(1, pp.MeshBound))
 	if err != nil {
 		return massmoment.MassReadings{}, err
 	}

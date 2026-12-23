@@ -43,7 +43,8 @@ type Port struct {
 // centre of the two parts' box overlap (the midpoint of the shortest segment
 // between their boxes when they do not overlap), or the part's own box centre
 // when the other part has no body. Dir is the axis, or the part's own face
-// normal for a FaceContact; it is zero for the box fallback.
+// normal for a FaceContact; it is zero for the box fallback. Once Document.Verify
+// has found a check of a body failing, Views returns that check's error.
 func (s *Set) Views(ctx context.Context, opts ...ViewOption) (*Views, error) {
 	c, err := foldOptions(opts)
 	if err != nil {
@@ -73,7 +74,7 @@ func (s *Set) Views(ctx context.Context, opts ...ViewOption) (*Views, error) {
 		}
 		bf, err := fc.get(ctx, p.Body)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("parts: part %q: %w", p.Name, err)
 		}
 		pl, ok := c.poses[p.Name]
 		if !ok {

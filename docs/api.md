@@ -236,11 +236,34 @@ other three judge each body the same way.
 
 Until one of these has run the check, other calls answer as follows:
 
-- `Body.Volume`, `Body.MassProperties` and `Document.ContactPair` describe the body as its operations built it.
+- `Body.Volume`, `Body.Bounds` and `Document.IntersectionVolume` describe a body as its operations built it.
+- `Document.ContactPair`, `Document.SweepPair` and `Document.SweptBox` return `ErrUnsupported`, because each answer is a
+  proof about the body. `Document.ProvePairSeparated` returns false. `dynamics.World.Step` is `Undecided` with
+  `StepTravelUnbounded`, and its `Trace` holds no state: `Trace.Sample` is `dynamics.ErrUnsupported` at time zero too.
+  `Timeline.Sample` refuses the start state of a timeline with no advanced step in the same way.
+- `Body.Section` returns `ErrUnsupported` for a section it cuts from the mesh, such as that of a `SolidFromMesh` body. A
+  section that follows from a record, such as a prism's or a Boolean's operands, answers without `Verify`.
+- `parts.Set.Check` leaves every joint of the body that it judges `Undecided`, without a measurement or a witness, and
+  names the part in `JointReport.Unproven`.
+- `parts.Set.Explode` draws the same layout and states no finding about any part. `Exploded.Unproven` names the parts
+  to verify. Every path is `PathUnproven`, every `Blocker` is empty, and every `Clearance`, `Leader.Separation` and
+  `BlockedPair.Height` is the zero `Value`. A pair missing from `Overlaps` is then not proven apart.
+  `Exploded.Hidden` returns `ErrUnsupported`, because an empty list would say that no part hides another.
+- `parts.Set.BOM` leaves `Volume` and `Mass` nil in the body's row and names the part in `BOM.Unproven`, and
+  `parts.Set.Infer` gives `Measured` an infinite `Bound`.
+- `parts.Set.Linkage` returns `ErrUnsupported` when it needs an axis or slot direction read from the body's faces. A
+  joint's declared `Axis` or `Direction` does not wait.
+- `parts.Summary.WriteMarkdown` names these parts under the bill of materials, the joints and the exploded view.
+- Once `Verify` has found a check failing, `Check`, `Explode`, `Exploded.Hidden`, `Infer`, `Views`, `BOM`, `Linkage`
+  (where it reads the faces), `Timeline.Sample` (at an unadvanced start) and `Summary.WriteMarkdown` return that check's
+  error.
 - `Body.Tessellate` returns a mesh whose `BoundaryVerified` and `VolumeVerified` are false. STEP and IGES write that
   mesh.
 - `Body.SectionOutline`, `DistanceToPoint` and `ClosestPoint` return `ErrUnsupported`, and `Body.LocatePoint` returns
   `PointUndecided` for a point that needs the mesh. They need a verified mesh, so call `Verify` first.
+- `Body.MassProperties` returns `ErrUnsupported` for a body it reads from its mesh, such as a mesh Boolean or a retained
+  blend. Call `Verify` first. A prism, sweep, cup or revolve that it integrates from its own record answers without
+  `Verify`. `dynamics.NewWorld` returns `ErrUnsupported` for any body with a `Density` and an unrun check.
 
 After a failed check, `Body.Tessellate` at `VerifyBoundary` or above, the section and point queries that read the
 mesh, STEP, IGES, `MassProperties` and the contact queries forward the error that the check returned.
@@ -673,7 +696,8 @@ A `decad.Diagnostic` states each reason a report is not sound, with its `decad.D
 - `Document.ContactPair` classifies how two posed bodies touch, and `Document.SweepPair` finds first contact along
   two paths. `Document.ProvePairSeparated` returns whether an exact planar proof certifies a strict gap between two
   posed bodies; false means the caller must use its existing contact check. It returns false for a body whose checks
-  `Verify` has not run, and the refusal once `Verify` has found one.
+  `Verify` has not run, and the refusal once `Verify` has found one. `ContactPair`, `SweepPair` and `Document.SweptBox`
+  return `ErrUnsupported` for such a body, so call `Verify` first.
 - `Body.Digest` and `Document.PairDigest` return a `decad.Digest`, an identity of everything the evaluator reads from
   a body or an ordered pair of bodies. When both bodies are live and in one container, equal pair digests mean
   `Intersect` gives the same answer, so a caller can prove one pair once. A body that keeps live sketch entities has no digest and returns
@@ -735,7 +759,8 @@ as it found it.
   with a renderer that draws 3D lines, for example solidlens `Scene.Lines`. `Exploded.Hidden` lists a pair only when
   the two boxes' exact projections overlap.
 - `Set.Check` judges each declared joint against the faces and bounds of its two parts and lists the pairs of parts whose
-  boxes meet with no joint naming them. It never runs `Document.Verify`. Each `parts.JointResult` is `Confirmed`,
+  boxes meet with no joint naming them. It never runs `Document.Verify`, and a `Contact` or `Keepout` joint of a body
+  whose checks `Verify` has not passed is `Undecided`. Each `parts.JointResult` is `Confirmed`,
   `Contradicted`, `Undecided` or `NotChecked`, and one that is not `Confirmed` carries a typed `parts.Cause`.
   `parts.WithContactTolerance` sets how near parts must come to be listed. A `Contact` or `Keepout` joint is read from
   box gaps and point witnesses; `parts.WithWitnessSearch` also looks for a proven contact in each listed pair, and

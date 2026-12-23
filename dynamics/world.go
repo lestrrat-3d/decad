@@ -13,6 +13,7 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad"
+	"github.com/lestrrat-3d/decad/internal/heldproof"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
@@ -98,7 +99,10 @@ type World struct {
 }
 
 // NewWorld admits two or more bodies, in any role mix, and builds the
-// canonical pair table.
+// canonical pair table. It reads the mass of a dynamic body that states a
+// Density, and refuses with decad.ErrUnsupported while that body carries a check
+// that Document.Verify has not run. Once Verify has found one failing, the
+// refusal is that check's error. It runs no check.
 func NewWorld(ctx context.Context, doc *decad.Document, cfg WorldConfig) (*World, error) {
 	if doc == nil || ctx == nil {
 		return nil, fmt.Errorf("%w: nil document or context", ErrInvalidInput)
@@ -169,7 +173,11 @@ func (w *World) admitBodies(ctx context.Context, entries []RigidBody) error {
 			if entry.Supplied != nil {
 				mass = *entry.Supplied
 			} else {
-				var err error
+				// An answer of MassProperties from the body's own record does not wait for the checks the body carries.
+				err := heldproof.Require(ctx, entry.Body)
+				if err != nil {
+					return fmt.Errorf("dynamics: mass of body %d: %w", i, err)
+				}
 				mass, err = entry.Body.MassProperties(ctx, *entry.Density)
 				if err != nil {
 					return err

@@ -18,7 +18,7 @@ type Trace struct {
 	end       State
 	slices    []traceSlice // the step's event-free intervals
 	events    []traceEvent // the events between those slices
-	scheduled bool         // slices and events hold the whole record, even when both are empty
+	scheduled bool         // the step certified at least its input state; slices and events hold the whole record, even when both are empty
 	pairCalls uint64       // SweptBox and SweepPair calls the step made, reused ones excluded
 	duration  units.Value
 }
@@ -57,6 +57,8 @@ type traceEvent struct {
 // Sample evaluates a recorded rounded path and its cached geometry proof.
 // It performs no response solve. It also reads the bodies' bounds through Document.SweptBox to check its swept-box
 // exclusions at the sampled poses (agent-docs/multibody-dynamics-design.md §7.1).
+// A step that stopped before it had shown its bodies apart or touching at
+// the start certified no state: Sample is then ErrUnsupported at time zero too.
 // Sample writes nothing, so concurrent calls on one Trace are safe.
 func (tr Trace) Sample(t units.Value) (State, error) {
 	timeValue, durationValue := exactBase(t), exactBase(tr.duration)
@@ -65,7 +67,7 @@ func (tr Trace) Sample(t units.Value) (State, error) {
 		return State{}, fmt.Errorf("%w: trace time outside step", ErrInvalidInput)
 	}
 	if !tr.scheduled {
-		return State{}, fmt.Errorf("%w: trace holds no step", ErrUnsupported)
+		return State{}, fmt.Errorf("%w: trace holds no certified state", ErrUnsupported)
 	}
 	return tr.sampleSlices(t, timeValue, durationValue)
 }

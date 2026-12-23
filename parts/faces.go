@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/internal/explodeplan"
 	"github.com/lestrrat-3d/decad/internal/facedeparture"
+	"github.com/lestrrat-3d/decad/internal/heldproof"
 	"github.com/lestrrat-3d/decad/internal/jointcheck"
 	"github.com/lestrrat-3d/decad/internal/jointinfer"
 	"github.com/lestrrat-3d/r3"
@@ -26,6 +27,7 @@ type bodyFaces struct {
 	unread     []explodeplan.Box // vertex boxes of the faces whose tag is neither a plane nor an uncharged cylinder
 	unmeshed   bool              // the body would not tessellate, so no face could be read
 	box        decad.Box
+	unproven   bool     // a check of the body is unrun, so its box and mesh prove nothing
 	meshTol    float64  // the chord tolerance the faces were read at, millimetres
 	meshBound  float64  // that mesh's bound, millimetres
 	verts      []r3.Vec // the mesh vertices, for the witness search
@@ -39,13 +41,19 @@ type bodyFaces struct {
 var faceTolerances = []float64{0.05, 0.1, 0.2, 0.5, 5}
 
 // readFaces reads the cylinder and plane faces of b. A face whose Surface is
-// neither a Plane nor a Cylinder is counted and never asked for a normal.
+// neither a Plane nor a Cylinder is counted and never asked for a normal. It runs
+// no check of b, and returns the refusal of one that Document.Verify found failing.
 func readFaces(ctx context.Context, b *decad.Body, verified, contact bool) (*bodyFaces, error) {
+	// Read before the mesh, whose own refusal would only make b unmeshed.
+	proven, err := heldproof.Passed(ctx, b)
+	if err != nil {
+		return nil, err
+	}
 	box, err := b.Bounds()
 	if err != nil {
 		return nil, err
 	}
-	bf := &bodyFaces{box: box, contact: contact}
+	bf := &bodyFaces{box: box, contact: contact, unproven: !proven}
 	mesh, tol, ver, err := meshOf(ctx, b, verified)
 	if err != nil {
 		if errors.Is(err, decad.ErrUnsupported) {
@@ -79,9 +87,10 @@ func readFaces(ctx context.Context, b *decad.Body, verified, contact bool) (*bod
 }
 
 // meshOf tessellates b at the first of faceTolerances it accepts, and says the
-// tolerance it settled on and whether the mesh is VerifyAll. With verified, every
-// rung is tried at VerifyAll first, and only a body that refuses all of them is
-// read at VerifyNone.
+// tolerance it settled on and whether the mesh is VerifyAll with its boundary
+// proven, which it is not while a check of b awaits Document.Verify. With
+// verified, every rung is tried at VerifyAll first, and only a body that refuses
+// all of them is read at VerifyNone.
 func meshOf(ctx context.Context, b *decad.Body, verified bool) (*decad.Mesh, float64, bool, error) {
 	levels := []decad.Verification{decad.VerifyNone}
 	if verified {
@@ -93,7 +102,7 @@ func meshOf(ctx context.Context, b *decad.Body, verified bool) (*decad.Mesh, flo
 			var mesh *decad.Mesh
 			mesh, err = b.Tessellate(ctx, units.Millimeters(tol), decad.WithVerification(level))
 			if err == nil {
-				return mesh, tol, level == decad.VerifyAll, nil
+				return mesh, tol, level == decad.VerifyAll && mesh.BoundaryVerified(), nil
 			}
 			if !errors.Is(err, decad.ErrUnsupported) {
 				return nil, 0, false, err

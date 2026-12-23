@@ -15,6 +15,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/sweeppath"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -138,7 +139,9 @@ type affinePairPath = sweeppath.AffinePath
 // may depart. A full source cylinder whose
 // ruling touches a face of an exact planar body that only translates may,
 // under a spinning drift, carry §10.4's rolling touch or band track.
-// Unsupported paths return SweepUndecided.
+// Unsupported paths return SweepUndecided. While either body carries a check
+// that [Document.Verify] has not run, SweepPair returns ErrUnsupported and runs
+// none. Once Verify has found one failing, it returns that check's own error.
 // Both body pointers, both paths, and ctx must be non-nil.
 func (d *Document) SweepPair(ctx context.Context, a, b *Body, pathA, pathB PairPath,
 	req SweepRequest) (*SweepReport, error) {
@@ -195,7 +198,7 @@ func (d *Document) SweepPair(ctx context.Context, a, b *Body, pathA, pathB PairP
 	if err := validateRestSpeed(req.RestSpeed); err != nil {
 		return nil, err
 	}
-	if err := settleHeldChecks(ctx, a, b); err != nil {
+	if err := topo.RequireHeldChecksPassed(ctx, bodyNode(a), bodyNode(b)); err != nil {
 		return nil, err
 	}
 	hooks := sweeprun.Hooks{

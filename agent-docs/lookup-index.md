@@ -391,6 +391,7 @@ Internal packages:
 - `closedstep/`: Bridges authenticated complete-surface data to the STEP writer.
 - `drawing/`: Feature-edge projection of a mesh with depth-buffer hidden-line runs
 - `facedeparture/`: The hook through which `export`'s STEP writer reads whether a face's tag is not proven to be its surface
+- `heldproof/`: Hook through which `parts` and `dynamics` ask whether a body's held checks have passed
 - `lattice/`: Gyroid field sampled on a grid and cut by marching tetrahedra into a closed triangle mesh
 - `meshbody/`: Exact edge classification
 - `meshparse/`: STL

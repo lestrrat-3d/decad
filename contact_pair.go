@@ -134,9 +134,9 @@ type (
 // exact planar body proves a touch or gap at a signed-axis pose, and at any
 // other pose a gap, or a ContactBand whose width charges the pose basis's
 // rounding, each with the two lowest rim points as its manifold.
-// The answer describes both bodies as their operations built them. ContactPair
-// runs no check left to [Document.Verify]. Once Verify has found such a check of
-// either body failing, it returns that check's own error unchanged.
+// ContactPair runs no check left to [Document.Verify]. While either body carries
+// one that Verify has not run, it proves no relation and returns ErrUnsupported.
+// Once Verify has found one failing, it returns that check's own error unchanged.
 // Both bodies must be non-nil, distinct, live members of d.
 func (d *Document) ContactPair(ctx context.Context, a, b *Body, poseA, poseB r3.Transform,
 	req ContactRequest) (*ContactReport, error) {
@@ -209,17 +209,6 @@ func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, po
 	return contactpair.ProveSeparated(ctx, verifyAllMesher{}, bodyNode(a), bodyNode(b), poseA, poseB, req)
 }
 
-// settleHeldChecks settles the unrun held checks a contact answer over bodies
-// rests on (topo.SettleHeldChecks).
-func settleHeldChecks(ctx context.Context, bodies ...*Body) error {
-	for _, body := range bodies {
-		if err := topo.SettleHeldChecks(ctx, bodyNode(body)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // contactNodes is ContactPair's answer in node form: the sweeps read it
 // directly, and ContactPair lifts it to the public handles. It keeps the
 // recent reports a is the first operand of, and returns a copy of each.
@@ -258,7 +247,7 @@ func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := settleHeldChecks(ctx, a, b); err != nil {
+	if err := topo.RequireHeldChecksPassed(ctx, bodyNode(a), bodyNode(b)); err != nil {
 		return nil, err
 	}
 	key := newPairReportKey(b, poseA, poseB, req)

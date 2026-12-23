@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/sectionhistory"
 	"github.com/lestrrat-3d/decad/internal/stackedunion"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
 )
@@ -54,6 +55,10 @@ import (
 // An original SolidFromMesh body also admits a plane that misses every mesh
 // vertex and cuts at most 64 loops and 2048 edges. Its rounded profiles are
 // bounded and enter only that Extrude path.
+// A section cut from the body's own mesh, as of a SolidFromMesh body or a mesh
+// solid square to the axes, is ErrUnsupported while a check left to
+// [Document.Verify] is unrun, and that check's error once Verify has found it
+// failing. A section read from a record does not wait.
 // Other body or plane classes return [ErrUnsupported]. A nil body or context,
 // or an invalid plane, returns [ErrDegenerate]. A sheet or unsound solid returns
 // [ErrNotSolid]. See agent-docs/section-design.md.
@@ -161,7 +166,15 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		}
 		if !admitted {
 			if s, ps, ok := orthogonalSection(ctx, fp, plane); ok {
-				return s, ps, nil
+				gate := topo.RequireHeldChecksPassed(ctx, node)
+				if gate == nil {
+					return s, ps, nil
+				}
+				// This section is cut from the held mesh. The operation history reads no mesh, so it may still answer.
+				if s, ps, err := booleanHistorySection(ctx, b, plane); err == nil || ctx.Err() != nil {
+					return s, ps, err
+				}
+				return nil, nil, gate
 			}
 			if d := b.Document(); d != nil {
 				d.n.LiveMu.RLock()
@@ -173,6 +186,9 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 						return nil, nil, err
 					}
 					if ok {
+						if err := topo.RequireHeldChecksPassed(ctx, node); err != nil {
+							return nil, nil, err
+						}
 						return s, profiles, nil
 					}
 				}

@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/measurement"
 
 	"github.com/lestrrat-3d/decad/internal/sweeppath"
+	"github.com/lestrrat-3d/decad/internal/topo"
 
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/r3"
@@ -31,7 +32,9 @@ type SweptBox struct {
 
 // SweptBox returns the box b sweeps along path. It validates b and path as
 // SweepPair does, and returns ErrUnsupported when b's bounds or the path's
-// travel bound are not finite. It changes neither b nor the document.
+// travel bound are not finite, or while b carries a check that
+// [Document.Verify] has not run. Once Verify has found one failing, it returns
+// that check's own error. It runs no check, and changes neither b nor the document.
 // b, path and ctx must be non-nil.
 func (d *Document) SweptBox(ctx context.Context, b *Body, path PairPath) (SweptBox, error) {
 	if d == nil || ctx == nil {
@@ -49,6 +52,10 @@ func (d *Document) SweptBox(ctx context.Context, b *Body, path PairPath) (SweptB
 		return SweptBox{}, err
 	}
 	if err := ctx.Err(); err != nil {
+		return SweptBox{}, err
+	}
+	// The box is read from b's bounds, which may assume that every check passes.
+	if err := topo.RequireHeldChecksPassed(ctx, bodyNode(b)); err != nil {
 		return SweptBox{}, err
 	}
 	swept, ok := sweptBoxOf(b, p)

@@ -99,9 +99,7 @@ func rewriteOpenRoot(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 		}
 		ranges[5+i][1] = len(w.out)
 	}
-	if err := w.checkStripClear(ctx, stripFrom, [][2]int{ranges[rootCap]}); err != nil {
-		return nil, err
-	}
+	w.checkStripClear(stripFrom, [][2]int{ranges[rootCap]})
 	area, vol, err := q.rootBounds(trims, ranges)
 	if err != nil {
 		return nil, err
@@ -281,6 +279,7 @@ func (q *rootRewrite) publishRoot(ctx context.Context, env topo.Env, groups []fa
 	}
 	return buildCharged(ctx, env, facetedrecord.Payload{
 		Verts: verts, VertexBound: beta, Tris: facets, Src: src, Groups: groups,
+		HeldChecks:  q.heldChecks(),
 		MeshBound:   bound,
 		VolSymDiff:  proofbound.AbsSumUpper(q.fp.VolSymDiff, vol),
 		AreaSlack:   proofbound.AbsSumUpper(q.fp.AreaSlack, area),
