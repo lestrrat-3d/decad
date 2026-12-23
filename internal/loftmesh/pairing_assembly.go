@@ -255,17 +255,20 @@ func selfFreeformCell(seg0, seg1 sectionrecord.CurveSegment, w0, w1 survey2d.Seg
 		}
 		return cell, true
 	}
-	if *work0 != *work1 {
-		return FreeformCell{}, false
-	}
+	// The counters need not agree: the two records cost the same, so each is
+	// charged what the one walk spent against its own ceiling.
 	trial0, trial1 := *work0, *work1
 	cell, err := FreeformCellPointsSelf(w0, target, maxCells, &trial0)
 	if err != nil {
 		return FreeformCell{}, false
 	}
-	charged := trial0.Spent - work0.Spent
-	if err := trial1.Step(charged); err != nil {
+	if err := trial1.Step(trial0.Spent - work0.Spent); err != nil {
 		return FreeformCell{}, false
+	}
+	if n := trial0.ReconstructionSpent - work0.ReconstructionSpent; n != 0 {
+		if err := trial1.ReconstructionStep(n); err != nil {
+			return FreeformCell{}, false
+		}
 	}
 	*work0, *work1 = trial0, trial1
 	return cell, true

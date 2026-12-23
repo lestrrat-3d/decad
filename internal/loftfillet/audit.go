@@ -17,7 +17,19 @@ import (
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
-type sectionBox struct{ u, v proofbound.RatInterval }
+// sectionBox is one segment's exact box. float holds the same box rounded
+// outward as uLo, uHi, vLo, vHi once [sectionBox.roundOutward] has run.
+type sectionBox struct {
+	u, v    proofbound.RatInterval
+	float   [4]float64
+	rounded bool
+}
+
+func (b *sectionBox) roundOutward() {
+	b.float = [4]float64{proofbound.RatFloatDown(b.u.Lo), proofbound.RatFloatUp(b.u.Hi),
+		proofbound.RatFloatDown(b.v.Lo), proofbound.RatFloatUp(b.v.Hi)}
+	b.rounded = true
+}
 
 func lineCoordinate(a, b, t float64) *big.Rat {
 	ra, _ := proofbound.RatOf(a)
@@ -34,9 +46,9 @@ func sectionSegmentBox(seg sectionrecord.CurveSegment, w survey2d.SegmentWalk) (
 	switch seg := seg.(type) {
 	case sectionrecord.LineSeg:
 		return sectionBox{
-			pointInterval(lineCoordinate(seg.Start.U, seg.End.U, seg.TStart),
+			u: pointInterval(lineCoordinate(seg.Start.U, seg.End.U, seg.TStart),
 				lineCoordinate(seg.Start.U, seg.End.U, seg.TEnd)),
-			pointInterval(lineCoordinate(seg.Start.V, seg.End.V, seg.TStart),
+			v: pointInterval(lineCoordinate(seg.Start.V, seg.End.V, seg.TStart),
 				lineCoordinate(seg.Start.V, seg.End.V, seg.TEnd)),
 		}, nil
 	case sectionrecord.ArcSeg:
@@ -49,7 +61,7 @@ func sectionSegmentBox(seg sectionrecord.CurveSegment, w survey2d.SegmentWalk) (
 		if !ok {
 			return sectionBox{}, fmt.Errorf(`%w: the loft fillet cannot bound an arc`, decaderr.ErrUnsupported)
 		}
-		return sectionBox{u, v}, nil
+		return sectionBox{u: u, v: v}, nil
 	case sectionrecord.CircleSeg:
 		record := circularbounds.RecordSegment(seg)
 		circle, ok := record.(circularbounds.CircleSeg)
@@ -60,7 +72,7 @@ func sectionSegmentBox(seg sectionrecord.CurveSegment, w survey2d.SegmentWalk) (
 		if !ok {
 			return sectionBox{}, fmt.Errorf(`%w: the loft fillet cannot bound a circle`, decaderr.ErrUnsupported)
 		}
-		return sectionBox{u, v}, nil
+		return sectionBox{u: u, v: v}, nil
 	default:
 		if w.Kind != survey2d.WalkFreeform || len(w.Spans) == 0 {
 			return sectionBox{}, fmt.Errorf(`%w: the loft fillet cannot bound a section segment`, decaderr.ErrUnsupported)
@@ -86,6 +98,15 @@ func sectionSegmentBox(seg sectionrecord.CurveSegment, w survey2d.SegmentWalk) (
 }
 
 func boxSeparated(a, b sectionBox, gap *big.Rat) bool {
+	// Separation of the outward-rounded boxes by more than the rounded-up
+	// gap implies the exact separation, so most pairs need no rational
+	// arithmetic. Every other pair is decided exactly.
+	g := proofbound.RatFloatUp(gap)
+	above := func(hi, lo float64) bool { return math.Nextafter(hi+g, math.Inf(1)) < lo }
+	if a.rounded && b.rounded && (above(a.float[1], b.float[0]) || above(b.float[1], a.float[0]) ||
+		above(a.float[3], b.float[2]) || above(b.float[3], a.float[2])) {
+		return true
+	}
 	separated := func(a, b proofbound.RatInterval) bool {
 		return new(big.Rat).Add(a.Hi, gap).Cmp(b.Lo) < 0 ||
 			new(big.Rat).Add(b.Hi, gap).Cmp(a.Lo) < 0
@@ -123,6 +144,7 @@ func AuditProfile(ctx context.Context, budget *proofbound.WorkBudget,
 		if err != nil {
 			return err
 		}
+		boxes[i].roundOutward()
 	}
 	minU, minV := boxes[0].u.Lo, boxes[0].v.Lo
 	maxU, maxV := boxes[0].u.Hi, boxes[0].v.Hi
