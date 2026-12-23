@@ -15,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/sectioncert"
 	"github.com/lestrrat-3d/decad/internal/smoothloft"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
 	"github.com/lestrrat-3d/units"
@@ -57,6 +58,10 @@ type CircularLoftCorrespondence struct {
 // A four-quarter-arc circle may also transition to four-edge sections of one
 // fitted edge and three lines, with a certified rational wall.
 // Other shapes refuse.
+//
+// LoftSections does not check that the held mesh is free of contact with
+// itself. [Document.Verify] runs that audit, and a failure leaves the validity
+// undecided.
 func LoftSections(d *Document, sections ...LoftSection) *LoftSectionsCommand {
 	c := &LoftSectionsCommand{d: d, sections: slices.Clone(sections)}
 	if d == nil {
@@ -470,6 +475,9 @@ func (d *Document) buildSmoothSectionBody(ctx context.Context, built smoothloft.
 	}))
 	if err != nil {
 		return nil, err
+	}
+	if built.Held != nil {
+		bodyNode(body).HeldChecks = []*topo.HeldCheck{built.Held}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

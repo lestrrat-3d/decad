@@ -7,9 +7,11 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/triangulation"
 	"github.com/lestrrat-3d/r3"
 )
@@ -32,6 +34,17 @@ type Build struct {
 	RectangularSection   *RectangularSection
 	HomotheticSection    *HomotheticSection
 	CircularFitPrimitive bool
+	// Held is the crossing audit of the mesh where the route leaves one
+	// unrun; it is nil on a route whose shell is embedded by its own proof.
+	Held *topo.HeldCheck
+}
+
+// heldAudit is the crossing audit of the finished mesh, which the builder
+// leaves unrun (topo.HeldCheck).
+func heldAudit(verts []r3.Vec, tris [][3]int) *topo.HeldCheck {
+	return topo.NewHeldCheck(func(ctx context.Context) error {
+		return loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), verts, tris)
+	})
 }
 
 func rint(n int64) *big.Rat      { return big.NewRat(n, 1) }

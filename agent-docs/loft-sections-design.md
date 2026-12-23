@@ -4,6 +4,12 @@
 `agent-docs/loft-design.md` owns the two-profile ruled `Loft`. This document owns the smooth
 constructions, their admission gates, and the proofs attached to their held meshes.
 
+**Crossing audits are left unrun.** Where a section below says a crossing or
+facet-contact audit runs before the body commits, the builder records it
+instead, and `Document.Verify` runs it
+(`agent-docs/verification-design.md`, "Unrun held checks"). The closed-shell
+audit, which computes the volume, still runs in the build.
+
 ## 1. Public operation and admitted class
 
 ```go

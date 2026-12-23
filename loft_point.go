@@ -12,6 +12,7 @@ import (
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectioncert"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
 )
@@ -20,6 +21,10 @@ import (
 // profile. The apex is in millimetres. This operation accepts one outer loop
 // and no holes; every fitted flank remains the recorded Sketch curve. The
 // boundary is a certified chorded fan and a cap (agent-docs/loft-design.md §20).
+//
+// LoftFromPoint does not check that the far chords cannot meet their source
+// curves or that the held mesh is free of contact with itself.
+// [Document.Verify] runs both, and a failure leaves the validity undecided.
 func LoftFromPoint(d *Document, apex r3.Vec, s *sketch.Sketch, p *sketch.Profile) *LoftFromPointCommand {
 	c := &LoftFromPointCommand{d: d, apex: apex, s: s, p: p}
 	recordNilFaults(&c.state, "LoftFromPoint", d, sketchArg(s), profileArg(p))
@@ -100,7 +105,7 @@ func loftFromPoint(ctx context.Context, d *Document, apex r3.Vec,
 	}
 	record := pointSectionRecord{Apex: apex, Profile: profile, Plane: plane, Source: source}
 	ref := d.producerAt(ctx)
-	payload, err := pointloft.Build(ctx, record, frame, area, work0, work1, ref)
+	payload, held, err := pointloft.Build(ctx, record, frame, area, work0, work1, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -108,6 +113,7 @@ func loftFromPoint(ctx context.Context, d *Document, apex r3.Vec,
 	if err != nil {
 		return nil, err
 	}
+	bodyNode(body).HeldChecks = []*topo.HeldCheck{held}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

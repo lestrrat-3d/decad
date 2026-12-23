@@ -32,7 +32,12 @@ type Payload struct {
 	Delta       float64
 	AreaSlack   float64
 	VolSymDiff  float64
+	// Check is the audit of the held mesh, which the build leaves unrun.
+	Check *topo.HeldCheck
 }
+
+// HeldMeshCheck implements topo.HeldChecker.
+func (p Payload) HeldMeshCheck() *topo.HeldCheck { return p.Check }
 
 // Transform is the accumulated rigid placement.
 func (p Payload) Transform() r3.Transform { return p.Xform }
@@ -58,7 +63,12 @@ type CompositePayload struct {
 	Xform      r3.Transform
 	Mesh       *topo.Mesh
 	Delta      float64
+	// Check is the audit of the held mesh, which the build leaves unrun.
+	Check *topo.HeldCheck
 }
+
+// HeldMeshCheck implements topo.HeldChecker.
+func (p CompositePayload) HeldMeshCheck() *topo.HeldCheck { return p.Check }
 
 // Transform is the accumulated rigid placement.
 func (p CompositePayload) Transform() r3.Transform { return p.Xform }

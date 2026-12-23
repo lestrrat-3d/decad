@@ -53,19 +53,21 @@ type LoftSplit struct {
 // coplanar sections are [ErrDegenerate] (§4, S5), since every wall vertex
 // would then lie in one plane and the solid has zero volume by construction.
 // A hole-count or per-loop segment-count mismatch has no positional or
-// one-to-one pairing and is [ErrUnsupported] (S1/S2). A build-time audit
-// proves the ruled walls do not cross or self-touch anywhere but their
-// recorded shared edges and vertices (§6); a proven crossing is
-// [ErrDegenerate] (S7's audit arm). A circular pair whose two sides walk in
+// one-to-one pairing and is [ErrUnsupported] (S1/S2). A circular pair whose two sides walk in
 // opposite senses is that same crossing — the correspondence walls each side
 // against the other's reversed walk — and is the same [ErrDegenerate] (S7's
 // structural arm), decided from the two records before any triangle is built.
-// Exhausting the audit's fixed pair-test budget is
-// [ErrUnsupported] (S8). A section point whose world coordinate runs past the
+// A section point whose world coordinate runs past the
 // representable float64 range is [ErrUnsupported] (S13) — the body exists,
 // and this evaluator cannot hold its vertex table. SurfaceResult omits
 // both section caps and publishes a sheet body instead of a solid
 // (agent-docs/surface-design.md §4).
+//
+// Loft does not check that the ruled walls cross or self-touch nowhere but at
+// their recorded shared edges and vertices. [Document.Verify] runs that audit
+// (§6) and reports a proven crossing as invalid; one that passes its fixed
+// pair-test budget leaves the validity undecided. [Body.Tessellate] at
+// [VerifyBoundary] or above returns [ErrDegenerate] or [ErrUnsupported].
 //
 // A failed call leaves the document untouched.
 func Loft(d *Document, s0 *sketch.Sketch, p0 *sketch.Profile, s1 *sketch.Sketch, p1 *sketch.Profile) *LoftCommand {
@@ -128,8 +130,8 @@ func (c *LoftCommand) Alignment(offsets ...int) *LoftCommand {
 // outside (0, 1) or not increasing, a segment split twice, and a fraction that
 // rounds onto its neighbour are [ErrDegenerate]. Loops still holding different
 // segment counts, or a pair still of different kinds, after the splits are
-// [ErrUnsupported] as without the method, and a correspondence that twists is
-// refused by the crossing audit.
+// [ErrUnsupported] as without the method, and the crossing of a correspondence
+// that twists is reported by [Document.Verify].
 func (c *LoftCommand) Splits(first, second []LoftSplit) *LoftCommand {
 	conv := func(in []LoftSplit) []featureoption.LoftSplit {
 		out := make([]featureoption.LoftSplit, len(in))
@@ -220,10 +222,11 @@ func loft(ctx context.Context, d *Document, s0 *sketch.Sketch, p0 *sketch.Profil
 // (agent-docs/loft-design.md Table SL rows SL4 and SL7). The two recorded planes
 // MUST be exactly parallel with the to-plane strictly on the from-plane's
 // positive side, which is what states the ribbon's positive side
-// (ErrUnsupported, SL5); coplanar sections are ErrDegenerate (S5). A build-time
-// audit proves the ruled walls cross nowhere but their own shared edges and
-// vertices, and a proven crossing is ErrDegenerate (S7) — which is what
-// refuses a pair whose two published walks run opposite ways.
+// (ErrUnsupported, SL5); coplanar sections are ErrDegenerate (S5). LoftChain
+// does not check that the ruled walls cross nowhere but at their own shared
+// edges and vertices: [Document.Verify] runs that audit and reports a proven
+// crossing, which a pair whose two published walks run opposite ways can make,
+// as invalid.
 //
 // The result is always a sheet — Kind() == BodySheet — two flat triangles per
 // chord cell with no cap and no closing face, so SurfaceResult does not

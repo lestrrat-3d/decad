@@ -7,8 +7,6 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
-	"github.com/lestrrat-3d/decad/internal/loftmesh"
-	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/triangulation"
 	"github.com/lestrrat-3d/r3"
@@ -149,9 +147,6 @@ func roundedMesh(ctx context.Context, unit []sectionrecord.Point2, b [4]*big.Rat
 		triangles = append(triangles, [3]int{tri[0], tri[2], tri[1]},
 			[3]int{bands*p + tri[0], bands*p + tri[1], bands*p + tri[2]})
 		sources = append(sources, 8, 9)
-	}
-	if err := loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), vertices, triangles); err != nil {
-		return nil, nil, nil, err
 	}
 	return vertices, triangles, sources, nil
 }

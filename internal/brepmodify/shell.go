@@ -418,6 +418,7 @@ func shellTwistedSweep(ctx context.Context, env topo.Env, b *topo.Body, p twists
 		if err != nil {
 			return nil, err
 		}
+		out.HeldChecks = append(out.HeldChecks, node.HeldChecks...)
 	}
 	return out, nil
 }

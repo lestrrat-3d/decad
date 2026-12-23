@@ -7,8 +7,6 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
-	"github.com/lestrrat-3d/decad/internal/facetproof"
-	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveangle"
@@ -232,12 +230,6 @@ func TwistShellSampledMesh(ctx context.Context, stations twistOffsetStations,
 	if proofbound.IsNonFinite(held.OuterBound) || proofbound.IsNonFinite(held.InnerBound) ||
 		proofbound.IsNonFinite(held.VolumeBound) || proofbound.IsNonFinite(held.AreaSlack) {
 		return TwistShellHeld{}, fmt.Errorf(`%w: twisted shell mesh has no finite proof`, decaderr.ErrUnsupported)
-	}
-	if err := loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), held.Verts, held.Tris); err != nil {
-		return TwistShellHeld{}, fmt.Errorf("twisted shell held boundary: %w", err)
-	}
-	if _, err := facetproof.AuditFacetedMesh(ctx, held.Verts, held.Tris); err != nil {
-		return TwistShellHeld{}, fmt.Errorf("twisted shell held topology: %w", err)
 	}
 	return held, nil
 }

@@ -16,6 +16,7 @@ const (
 	operationRoleTarget  = "target"
 	operationRoleTool    = "tool"
 	operationRoleOperand = "operand"
+	operationRoleSection = "section"
 	operationUnknownName = "unknown"
 )
 

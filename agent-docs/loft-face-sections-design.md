@@ -9,6 +9,13 @@ are the heel caps in source order. This is a separate operation from the three-S
 `LoftSections` route. No public faceted cap edge is promoted to a Sketch
 curve.
 
+**The result's crossing audit is left unrun.** `LoftFaces` records the facet
+crossing audit of its assembled shell instead of running it, and
+`Document.Verify` runs it (`agent-docs/verification-design.md`, "Unrun held
+checks").
+The result also inherits the unrun checks of its section bodies, whose
+point-loft clearance check the facet crossing audit does not repeat.
+
 ## Source and correspondence
 
 Every admitted cap retains the same immutable point-loft Sketch/profile,

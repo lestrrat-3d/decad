@@ -151,9 +151,6 @@ func (m *Mesh) Planar() *PlanarRecord {
 // at verification level Verify (root Verification's value). Root maps Mesh
 // back to its handle on a hit, so a second Tessellate returns the same *Mesh.
 type TessEntry struct {
-	// Unrun are the checks the mesh's build left to Document.Verify. A hit
-	// settles them again (tessaudit.Carry).
-	Unrun     []*HeldCheck
 	ChordBits uint64
 	// Blind marks entries that require the blind Cut source replay on every hit.
 	Blind bool
@@ -164,4 +161,7 @@ type TessEntry struct {
 	// mesh it believes was proven.
 	Verify int
 	Mesh   *Mesh
+	// Checks are the checks of this mesh apart from the body's own
+	// (WithMeshChecks). Every hit settles them.
+	Checks []*HeldCheck
 }
