@@ -951,6 +951,8 @@ When this faceted stream has one solid with one closed outer shell, `export.STEP
 `FACETED_BREP` with polygon loops that share the mesh's Cartesian points.
 A fillet's horn torus corner, which closes on its axis at a vertex, such as a pocket mouth's, is written as a torus. A
 whole sphere or ring with no edge on it, such as a revolved ball or torus, is written as one complete analytic surface. A sphere face bounded by one great circle, such as a hemisphere or a capsule end, is written analytic; a sphere face bounded by a smaller circle is written as facets.
+An edge curve wrapped in `SURFACE_CURVE` or `SEAM_CURVE` is read as its 3D curve; the pcurves' 2D geometry is ignored. A wrapper
+or `PCURVE` with a missing field or an undefined reference is `decad.ErrMalformedMesh`.
 `decad.ReadSTEP` reads sphere caps, sphere patches of great-circle arcs, whole spheres, and the ring, band, patch and
 horn patch of a torus, each cut into points on its surface at the read's chord.
 `export.STEP` writes a solid with a cavity as a `BREP_WITH_VOIDS` of its outer shell and the cavity shells, and a body of several lumps as one solid per lump.

@@ -3,6 +3,8 @@ package stepbrep
 import (
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/stepread"
@@ -92,6 +94,94 @@ type circleGeom struct {
 	radius float64
 }
 
+// edgeCurve is the 3D curve an EDGE_CURVE's edge_geometry names. A SURFACE_CURVE or SEAM_CURVE stands for its curve_3d;
+// its structure and references are checked, but the pcurves' 2D geometry is not read.
+func edgeCurve(m *stepread.Model, v stepread.Value) (stepread.Entity, error) {
+	curve, err := definedEntity(m, v, "curve")
+	if err != nil || (curve.Name != "SURFACE_CURVE" && curve.Name != "SEAM_CURVE") {
+		return curve, err
+	}
+	malformed := fmt.Errorf("%w: #%d is not a %s", ErrMalformed, curve.ID, curve.Name)
+	if len(curve.Params) != 4 {
+		return stepread.Entity{}, malformed
+	}
+	switch master, _ := curve.Params[3].(stepread.Enum); master {
+	case "CURVE_3D", "PCURVE_S1", "PCURVE_S2":
+	default:
+		return stepread.Entity{}, malformed
+	}
+	seam := curve.Name == "SEAM_CURVE"
+	geometry, ok := curve.Params[2].(stepread.List)
+	if !ok || len(geometry) < 1 || len(geometry) > 2 || (seam && len(geometry) != 2) {
+		return stepread.Entity{}, malformed
+	}
+	for _, v := range geometry {
+		e, err := definedEntity(m, v, "associated geometry")
+		if err != nil {
+			return stepread.Entity{}, err
+		}
+		switch {
+		case e.Name == "PCURVE":
+			if err := checkPcurve(m, e); err != nil {
+				return stepread.Entity{}, err
+			}
+		case seam || !isSurface(e):
+			return stepread.Entity{}, malformed
+		}
+	}
+	return definedEntity(m, curve.Params[1], "curve")
+}
+
+// checkPcurve checks that a PCURVE names a surface and a DEFINITIONAL_REPRESENTATION with its items and context.
+func checkPcurve(m *stepread.Model, pcurve stepread.Entity) error {
+	malformed := fmt.Errorf("%w: #%d is not a PCURVE", ErrMalformed, pcurve.ID)
+	if len(pcurve.Params) != 3 {
+		return malformed
+	}
+	surface, err := definedEntity(m, pcurve.Params[1], "surface")
+	if err != nil {
+		return err
+	}
+	representation, err := definedEntity(m, pcurve.Params[2], "representation")
+	if err != nil {
+		return err
+	}
+	if !isSurface(surface) || representation.Name != "DEFINITIONAL_REPRESENTATION" || len(representation.Params) != 3 {
+		return malformed
+	}
+	items, ok := representation.Params[1].(stepread.List)
+	if !ok || len(items) == 0 {
+		return malformed
+	}
+	for _, v := range items {
+		if _, err := definedEntity(m, v, "representation item"); err != nil {
+			return err
+		}
+	}
+	_, err = definedEntity(m, representation.Params[2], "representation context")
+	return err
+}
+
+// isSurface reports whether an instance's name, or a part's name of a complex instance, is a surface's.
+func isSurface(e stepread.Entity) bool {
+	surface := func(name string) bool {
+		return name == "PLANE" || strings.HasSuffix(name, "_SURFACE") || strings.HasPrefix(name, "SURFACE_OF_")
+	}
+	return surface(e.Name) || slices.ContainsFunc(e.Parts, func(p stepread.Part) bool { return surface(p.Name) })
+}
+
+func definedEntity(m *stepread.Model, v stepread.Value, role string) (stepread.Entity, error) {
+	ref, ok := v.(stepread.Ref)
+	if !ok {
+		return stepread.Entity{}, fmt.Errorf("%w: a %s is not a reference", ErrMalformed, role)
+	}
+	e, ok := m.Entities[int(ref)]
+	if !ok {
+		return stepread.Entity{}, fmt.Errorf("%w: %s #%d is not defined", ErrMalformed, role, ref)
+	}
+	return e, nil
+}
+
 // edgeSampling is an EDGE_CURVE's points from its start vertex to its end vertex,
 // both included. A circular edge carries its circle and its signed sweep about
 // circle.f.z from start to end; a line has a nil circle and no sweep.
@@ -135,7 +225,7 @@ func (r *reader) edgeSampling(edge stepread.Entity) (edgeSampling, error) {
 	if err != nil {
 		return edgeSampling{}, err
 	}
-	curve, err := r.entity(edge.Params[3], "curve")
+	curve, err := edgeCurve(r.m, edge.Params[3])
 	if err != nil {
 		return edgeSampling{}, err
 	}

@@ -262,7 +262,7 @@ func (g *measureGeometry) lineEnds(edge int) (ratVec3, ratVec3, error) {
 
 // isCircle reports whether an EDGE_CURVE runs along a CIRCLE.
 func (g *measureGeometry) isCircle(edge int) bool {
-	curve, err := g.c.r.entity(g.c.r.m.Entities[edge].Params[3], "curve")
+	curve, err := edgeCurve(g.c.r.m, g.c.r.m.Entities[edge].Params[3])
 	return err == nil && curve.Name == entityCircle
 }
 
