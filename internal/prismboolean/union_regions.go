@@ -103,21 +103,20 @@ func unionRegionsTry(ctx context.Context, env topo.Env, operands []*topo.Body) (
 	}
 	first := payloads[0]
 	// U4 (screen), U5a.
-	if _, withinCap, err := prismcells.RegionsWithinWorkCap(budget, profiles...); err != nil || !withinCap {
+	if _, withinCap, err := prismcells.RegionsWithinSceneLimit(budget, prismcells.BudgetedSceneLimit, profiles...); err != nil || !withinCap {
 		return nil, false, err
 	}
 	if err := distinctLineCarriers(budget, profiles); err != nil {
 		return nil, false, err
 	}
-	s, tags, charge, err := prismcells.BuildSceneRegions(budget, prismcells.SceneProfiles(profiles), nil,
-		&prismcells.Reexpression{Identity: true})
+	s, tags, charge, err := prismcells.BuildUnionScene(budget, profiles)
 	if err != nil {
 		return nil, false, err // a *WorkLimitError (U4's recount) is a miss in unionRegions
 	}
 	if charge.A != 0 || charge.B != 0 {
 		return nil, false, nil
 	}
-	cells, err := prismcells.ProfilesContext(ctx, s.Profiles)
+	cells, err := prismcells.NewArrangementBudget().Profiles(ctx, s)
 	if err != nil {
 		return nil, false, err
 	}

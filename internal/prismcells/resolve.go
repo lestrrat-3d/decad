@@ -71,9 +71,9 @@ func BuildProfileScene(budget *proofbound.WorkBudget, regionsA, regionsB []momen
 }
 
 // BuildUnionScene is BuildProfileScene for one operand's regions on one plane,
-// under CircleSceneLimit.
+// under BudgetedSceneLimit: arrange it with an ArrangementBudget.
 func BuildUnionScene(budget *proofbound.WorkBudget, regions []momentinput.Profile) (*sketch.Sketch, map[sketch.Entity]Origin, SceneDelta, error) {
-	s, tags, charge, err := buildSceneRegions(budget, CircleSceneLimit, SceneProfiles(regions), nil, &Reexpression{Identity: true})
+	s, tags, charge, err := buildSceneRegions(budget, BudgetedSceneLimit, SceneProfiles(regions), nil, &Reexpression{Identity: true})
 	return s, tags, SceneDelta{A: charge.A, B: charge.B}, err
 }
 
