@@ -239,6 +239,12 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 				return nil
 			}
 		}
+		if bmA.SourcePlanes {
+			apart, err := separatedSourcePlanes(budget, bmA, contacts.CloseA, bmB, contacts.CloseB)
+			if err != nil || apart {
+				return err
+			}
+		}
 		if evidence != nil {
 			matched, err := evidence(ga.source, gb.source)
 			if err != nil || matched {

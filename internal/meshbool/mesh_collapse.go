@@ -2,16 +2,23 @@ package meshbool
 
 import (
 	"context"
+	"math"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/edgetable"
 	"github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
 
 // This file removes the collapsed facets of a rounded stitched mesh
 // (mesh_stitch.go). A collapsed facet has three distinct held corners on one
-// line. It has no plane, so no later Boolean can read the mesh as an operand
-// (operand_prep.go). A sliver along an edge rounds to a row of them.
+// line, or within flatUlps float steps of one. On one line it has no plane, so
+// no later Boolean can read the mesh as an operand (operand_prep.go). Off it by
+// no more than its corners were rounded, its side of the line is the rounding's
+// choice, and it can cross the facet beside it. A facet as thin whose corners
+// the rounding did not move that far is the geometry the caller asked for, and
+// stays. A sliver along an edge rounds to a row of them.
 //
 // This is part of building a mesh whose facets have planes. It reads one facet
 // and its neighbour at a time and does not check that the held mesh is embedded
@@ -19,99 +26,288 @@ import (
 
 // splitCollapsed removes, in place, the collapsed facets of m. The middle
 // corner of such a facet lies on its longest edge, so the neighbour across that
-// edge is split there into two facets, which take the neighbour's source. The
-// held surface stays the same point set, because the collapsed facet covers
-// none of it, and no vertex moves. A facet whose split would repeat an edge or
-// make another collapsed facet stays. The caller charges the returned splits to
-// the vertex bounds (chargeSplits).
-func splitCollapsed(ctx context.Context, m *StitchedMesh) ([]facetSplit, error) {
-	var collapsed []int
-	for t, tri := range m.Tris {
-		if t%256 == 0 {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-		}
-		if m.collapsed(tri) {
-			collapsed = append(collapsed, t)
-		}
-	}
-	if len(collapsed) == 0 {
-		return nil, nil
-	}
-	edges := edgetable.New(3 * len(m.Tris))
-	for t, tri := range m.Tris {
-		for k := range 3 {
-			edges.Set(tri[k], tri[(k+1)%3], t)
-		}
-	}
-	// Each split leaves one collapsed facet fewer, so the passes end. A facet of
-	// a row may have to wait until its neighbour in the row is gone.
+// edge is split there into two facets, which take the neighbour's source. No
+// vertex moves. The held surface stays the same point set around a facet on one
+// line, and moves by at most the split's lift around one off it. A facet whose
+// split would repeat an edge or make another collapsed facet stays. The caller
+// charges the returned splits to the vertex bounds (chargeSplits) and to the
+// area and volume bounds (splitCharges).
+//
+// from gives the exact points the held vertices were rounded from. A facet off
+// one line is split only when they show that the rounding could have put it
+// there; without them no such facet is.
+func splitCollapsed(ctx context.Context, m *StitchedMesh, from roundedFrom) ([]facetSplit, error) {
+	// The facets on one line go first, so a facet just off one never blocks them.
 	var splits []facetSplit
-	for changed := true; changed; {
-		changed = false
-		left := collapsed[:0]
-		for i, t := range collapsed {
-			if i%256 == 0 {
+	var edges *edgetable.Table
+	for _, near := range []bool{false, true} {
+		var collapsed []int
+		for t, tri := range m.Tris {
+			if t%256 == 0 {
 				if err := ctx.Err(); err != nil {
 					return nil, err
 				}
 			}
-			if s, ok := m.splitNeighbour(t, edges); ok {
-				splits = append(splits, s)
-				changed = true
-				continue
+			if m.collapsed(tri, near) {
+				collapsed = append(collapsed, t)
 			}
-			left = append(left, t)
 		}
-		collapsed = left
+		if near {
+			var err error
+			if collapsed, err = m.flattenedByRounding(ctx, collapsed, from); err != nil {
+				return nil, err
+			}
+		}
+		if len(collapsed) == 0 {
+			continue
+		}
+		if edges == nil {
+			edges = edgetable.New(3 * len(m.Tris))
+			for t, tri := range m.Tris {
+				for k := range 3 {
+					edges.Set(tri[k], tri[(k+1)%3], t)
+				}
+			}
+		}
+		// Each split leaves one collapsed facet fewer, so the passes end. A facet
+		// of a row may have to wait until its neighbour in the row is gone.
+		for changed := true; changed; {
+			changed = false
+			left := collapsed[:0]
+			for i, t := range collapsed {
+				if i%256 == 0 {
+					if err := ctx.Err(); err != nil {
+						return nil, err
+					}
+				}
+				// An earlier split may have replaced the facet at t.
+				if !m.collapsed(m.Tris[t], near) {
+					continue
+				}
+				if s, ok := m.splitNeighbour(t, edges, near); ok {
+					splits = append(splits, s)
+					changed = true
+					continue
+				}
+				left = append(left, t)
+			}
+			collapsed = left
+		}
 	}
 	return splits, nil
 }
 
+// roundedFrom is what the vertices of a held mesh were rounded from: exact[i]
+// is held as vertex remap[i], or as vertex i when remap is nil.
+type roundedFrom struct {
+	exact []proof.Xpt
+	remap []int
+}
+
+// moves returns, for each vertex of the facets listed, an upper bound
+// on the distance from it to the furthest exact point it is held for.
+func (r roundedFrom) moves(ctx context.Context, m *StitchedMesh, facets []int) (map[int]float64, error) {
+	out := make(map[int]float64, 3*len(facets))
+	for _, t := range facets {
+		for _, v := range m.Tris[t] {
+			out[v] = 0
+		}
+	}
+	for i, p := range r.exact {
+		if i%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		v := i
+		if r.remap != nil {
+			v = r.remap[i]
+		}
+		d, wanted := out[v]
+		if !wanted {
+			continue
+		}
+		if gap := CoordDistance(p, m.Verts[v]); gap.Sign() > 0 {
+			g, _ := gap.Float64()
+			out[v] = max(d, proofbound.Radius3D(proofbound.ProvenUpRound(g)))
+		}
+	}
+	return out, nil
+}
+
+// flattenedByRounding returns those of the nearly flat facets that the rounding
+// may have flattened or folded: the middle corner stands no further from the
+// longest edge than that corner and the edge moved between them. A point of the
+// edge moves no further than one of its ends.
+func (m *StitchedMesh) flattenedByRounding(ctx context.Context, facets []int, from roundedFrom) ([]int, error) {
+	if len(facets) == 0 || len(from.exact) == 0 {
+		return nil, nil
+	}
+	moves, err := from.moves(ctx, m, facets)
+	if err != nil {
+		return nil, err
+	}
+	var out []int
+	for _, t := range facets {
+		tri := m.Tris[t]
+		height2, _, ok := m.flatHeight(tri)
+		if !ok {
+			continue
+		}
+		k := m.middleCorner(tri)
+		reach := proofbound.AbsSumUpper(moves[tri[k]], max(moves[tri[(k+1)%3]], moves[tri[(k+2)%3]]))
+		if proofbound.IsNonFinite(reach) || height2.Cmp(squareRat(reach)) > 0 {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+// squareRat is the exact square of the finite float f.
+func squareRat(f float64) *big.Rat {
+	r := new(big.Rat).SetFloat64(f)
+	return r.Mul(r, r)
+}
+
 // RoundedMesh is a held mesh that a rounding, such as a placement's, moved.
 // Moved marks the vertices that differ from the exact points they stand for.
+// Allow, when not nil, is the distance each vertex's bound already allows its
+// rounding to move it, zero for a vertex that did not move.
+// Exact, when not nil, is the exact point each vertex was rounded from. Without
+// it no facet counts as flattened unless its corners lie on one line.
 type RoundedMesh struct {
 	Verts       []r3.Vec
 	Tris        [][3]int
 	Src         []int
 	VertexBound []float64
 	Moved       []bool
+	Allow       []float64
+	Exact       []proof.Xpt
+	// SplitArea and SplitVolume are set on a rebuilt mesh. They bound the change
+	// in surface area and in occupied volume that the splits of nearly flat
+	// facets made, and the caller adds them to its own bounds. A weld needs
+	// neither, because it stays inside Allow.
+	SplitArea, SplitVolume float64
 }
 
 // RebuildRounded gives every facet of m a plane, as the stitch does for a
 // Boolean's rounding: vertices with one float position become one, the facets
 // that collapse under that weld drop, and splitCollapsed removes the rest.
 //
-// changed is false, and m is returned as it is, when every facet already has a
-// plane, and also when the weld would leave a boundary that does not close,
-// would join two fans of facets at one vertex or would remove a whole
-// component. That rounding folded the mesh, which verification reports from the
-// unwelded vertices, so the rebuild refuses nothing. A changed result shares no
-// slice with m.
+// It also welds an edge the rounding can no longer keep apart from its
+// neighbours: one no longer than half the Allow of the vertex it moves
+// (shortEdgeHosts). Two such corners are often one exact point a Boolean
+// rounded twice, and the sliver between them folds when a placement rounds them
+// again. The moved vertex stays within the distance its bound already allows.
+// When that weld is refused, the rebuild runs without it.
+//
+// changed is false, and m is returned as it is, when nothing is welded or split:
+// every facet already has a plane, or no split of one that lacks it is possible,
+// and no edge is that short. The same holds when the weld would leave a boundary
+// that does not close, would join two fans of facets at one vertex or would
+// remove a whole component, and a short-edge weld is refused as well where it
+// would drop a facet no kept one covers (weldUncovers). That rounding folded the mesh, which verification
+// reports from the unwelded vertices, so the rebuild refuses nothing. A changed
+// result shares no slice with m, and has no Exact.
 func RebuildRounded(ctx context.Context, m RoundedMesh) (RoundedMesh, bool, error) {
+	hosts, short, err := shortEdgeHosts(ctx, m)
+	if err != nil {
+		return m, false, err
+	}
+	if short {
+		out, changed, err := rebuildWelded(ctx, m, hosts)
+		if err != nil || changed {
+			return out, changed, err
+		}
+	}
 	probe := &StitchedMesh{Verts: m.Verts}
-	found := false
 	for t, tri := range m.Tris {
 		if t%256 == 0 {
 			if err := ctx.Err(); err != nil {
 				return m, false, err
 			}
 		}
-		if probe.collapsed(tri) {
-			found = true
-			break
+		if probe.collapsed(tri, true) {
+			return rebuildWelded(ctx, m, nil)
 		}
 	}
-	if !found {
-		return m, false, nil
-	}
+	return m, false, nil
+}
 
+// shortEdgeHosts returns, for each vertex, the vertex whose position it takes:
+// itself, or the lower end of an edge no longer than half its Allow. A vertex
+// that takes a position hosts none and the reverse, so no chain of short edges
+// moves a vertex further than its own edge. short reports whether any vertex
+// moves.
+func shortEdgeHosts(ctx context.Context, m RoundedMesh) ([]int, bool, error) {
+	if m.Allow == nil {
+		return nil, false, nil
+	}
+	var hosts []int
+	var taken []bool
+	for t, tri := range m.Tris {
+		if t%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, false, err
+			}
+		}
+		for k, a := range tri {
+			b := tri[(k+1)%3]
+			lo, hi := min(a, b), max(a, b)
+			d := m.Verts[hi].Sub(m.Verts[lo])
+			limit := m.Allow[hi] / 2
+			// The per-coordinate test skips the length of almost every edge.
+			if math.Abs(d.X) > limit || math.Abs(d.Y) > limit || math.Abs(d.Z) > limit ||
+				d.Len() > limit || limit == 0 {
+				continue
+			}
+			if hosts == nil {
+				hosts, taken = make([]int, len(m.Verts)), make([]bool, len(m.Verts))
+				for i := range hosts {
+					hosts[i] = i
+				}
+			}
+			if hosts[hi] != hi || taken[hi] || hosts[lo] != lo {
+				continue
+			}
+			hosts[hi], taken[lo] = lo, true
+		}
+	}
+	return hosts, hosts != nil, nil
+}
+
+// roundedHosts is shortEdgeHosts for the rounded corners of a stitched mesh,
+// where an edge is short at flatUlps float steps of its corner's largest
+// coordinate. short reports whether a corner takes a position other than its own.
+func roundedHosts(ctx context.Context, verts []r3.Vec, tris [][3]int) (hosts []int, short bool, err error) {
+	allow := make([]float64, len(verts))
+	for i, v := range verts {
+		allow[i] = 2 * flatUlps * proofbound.UlpOf(max(math.Abs(v.X), math.Abs(v.Y), math.Abs(v.Z)))
+	}
+	hosts, _, err = shortEdgeHosts(ctx, RoundedMesh{Verts: verts, Tris: tris, Allow: allow})
+	if err != nil {
+		return nil, false, err
+	}
+	for i, host := range hosts {
+		if verts[i] != verts[host] {
+			return hosts, true, nil
+		}
+	}
+	return nil, false, nil
+}
+
+// rebuildWelded welds m's vertices by the float position each takes, which is
+// its host's when hosts is not nil, and removes the facets that collapse.
+func rebuildWelded(ctx context.Context, m RoundedMesh, hosts []int) (RoundedMesh, bool, error) {
 	var out RoundedMesh
 	at := make(map[r3.Vec]int, len(m.Verts))
 	remap := make([]int, len(m.Verts))
 	welded := make(map[int]map[int][]int)
 	for i, v := range m.Verts {
+		if hosts != nil {
+			v = m.Verts[hosts[i]]
+		}
 		j, ok := at[v]
 		if !ok {
 			j = len(out.Verts)
@@ -119,6 +315,9 @@ func RebuildRounded(ctx context.Context, m RoundedMesh) (RoundedMesh, bool, erro
 			out.Verts = append(out.Verts, v)
 			out.VertexBound = append(out.VertexBound, m.VertexBound[i])
 			out.Moved = append(out.Moved, m.Moved[i])
+			if m.Allow != nil {
+				out.Allow = append(out.Allow, m.Allow[i])
+			}
 		} else {
 			out.VertexBound[j] = max(out.VertexBound[j], m.VertexBound[i])
 			out.Moved[j] = true
@@ -127,8 +326,10 @@ func RebuildRounded(ctx context.Context, m RoundedMesh) (RoundedMesh, bool, erro
 		remap[i] = j
 	}
 	dropped := make([]bool, len(m.Tris))
+	held := make([][3]int, len(m.Tris))
 	for t, tri := range m.Tris {
 		a, b, c := remap[tri[0]], remap[tri[1]], remap[tri[2]]
+		held[t] = [3]int{a, b, c}
 		if a == b || b == c || c == a {
 			dropped[t] = true
 			continue
@@ -142,14 +343,21 @@ func RebuildRounded(ctx context.Context, m RoundedMesh) (RoundedMesh, bool, erro
 	if err := RefuseWeldedAwayComponent(ctx, m.Tris, dropped); err != nil {
 		return m, false, ctx.Err()
 	}
+	if hosts != nil && weldUncovers(held, dropped) {
+		return m, false, nil
+	}
 	if !stitchEdgesPaired(out.Tris, edgetable.New(3*len(out.Tris))) || weldPinches(out.Tris, welded) {
 		return m, false, nil
 	}
 	stitched := &StitchedMesh{Verts: out.Verts, Tris: out.Tris, Src: out.Src}
-	splits, err := splitCollapsed(ctx, stitched)
+	splits, err := splitCollapsed(ctx, stitched, roundedFrom{exact: m.Exact, remap: remap})
 	if err != nil {
 		return m, false, err
 	}
+	if len(splits) == 0 && len(out.Verts) == len(m.Verts) && len(out.Tris) == len(m.Tris) {
+		return m, false, nil
+	}
+	out.SplitArea, out.SplitVolume = splitCharges(splits)
 	chargeSplits(splits, out.VertexBound)
 	for _, s := range splits {
 		out.Moved[s.middle] = true
@@ -157,47 +365,144 @@ func RebuildRounded(ctx context.Context, m RoundedMesh) (RoundedMesh, bool, erro
 	return out, true, nil
 }
 
-// facetSplit is one split: the corner both halves share, and the corners of the
-// facet that was split.
+// facetSplit is one split: the corner both halves share, the corners of the
+// facet that was split, how far the split moved the held surface, and bounds on
+// the surface area and the occupied volume it changed. The last three are zero
+// for a facet on one line.
 type facetSplit struct {
-	middle int
-	around [3]int
+	middle       int
+	around       [3]int
+	lift         float64
+	area, volume float64
 }
 
 // chargeSplits raises the bound of each split's middle corner to the bounds of
-// the split facet's corners. A facet's true piece lies within the largest bound
-// of its corners, and each half has lost one of the split facet's corners.
+// the split facet's corners, plus the split's lift. A facet's true piece lies
+// within the largest bound of its corners, and each half has lost one of the
+// split facet's corners.
 func chargeSplits(splits []facetSplit, vertexBound []float64) {
 	for _, s := range splits {
 		for _, v := range s.around {
 			vertexBound[s.middle] = max(vertexBound[s.middle], vertexBound[v])
 		}
+		if s.lift > 0 {
+			vertexBound[s.middle] = proofbound.AbsSumUpper(vertexBound[s.middle], s.lift)
+		}
 	}
 }
 
-// collapsed reports whether the distinct held corners of tri lie on one line.
-func (m *StitchedMesh) collapsed(tri [3]int) bool {
-	// Only a needle can lie on one line, so the float reading answers for every
-	// other facet.
-	if _, needle := needleEdge(m.Verts, tri); !needle {
-		return false
+// splitCharges bounds the change in surface area and in occupied volume that
+// all of splits made together. No split moves a vertex, so the terms add up.
+func splitCharges(splits []facetSplit) (float64, float64) {
+	area, volume := 0.0, 0.0
+	for _, s := range splits {
+		if s.lift > 0 {
+			area = proofbound.AbsSumUpper(area, s.area)
+			volume = proofbound.AbsSumUpper(volume, s.volume)
+		}
 	}
-	return zeroXpt(proof.XtriangleNormal(proof.XptOf(m.Verts[tri[0]]), proof.XptOf(m.Verts[tri[1]]), proof.XptOf(m.Verts[tri[2]])))
+	return area, volume
+}
+
+// chargeLift sets the area and volume bounds of the split s of the facet flat,
+// whose middle corner b stands s.lift or less from the edge it shares with the
+// facet around. With b on that edge the halves would cover around exactly. Each
+// half has b and one other side of around, so lifting b changes its area by at
+// most half the lift times that side, and flat's own area is gone. The four
+// facets bound the tetrahedron on the corners of both, whose volume is a third
+// of around's area times b's distance from its plane.
+func (m *StitchedMesh) chargeLift(s *facetSplit, flat [3]int) {
+	if s.lift == 0 {
+		return
+	}
+	u, w, d := m.Verts[s.around[0]], m.Verts[s.around[1]], m.Verts[s.around[2]]
+	sides := proofbound.AbsSumUpper(
+		proofbound.DvLenUpper(proofbound.HeldDelta(d, u)), proofbound.DvLenUpper(proofbound.HeldDelta(w, d)))
+	s.area = proofbound.AbsSumUpper(
+		proofbound.PerturbedTriangleAreaUpper(m.Verts[flat[0]], m.Verts[flat[1]], m.Verts[flat[2]], 0),
+		proofbound.ProductUpper(s.lift/2, sides))
+	s.volume = proofbound.SweptVolumeAllow(s.lift, proofbound.PerturbedTriangleAreaUpper(u, w, d, 0))
+}
+
+// flatUlps is how many float steps of a facet's largest coordinate its middle
+// corner may sit from its longest edge for the facet to count as collapsed.
+// Rounding three points of one line moves each by at most half a step per
+// coordinate.
+const flatUlps = 2
+
+// collapsed reports whether the distinct held corners of tri lie on one line,
+// or, when near is set, within flatUlps float steps of one.
+func (m *StitchedMesh) collapsed(tri [3]int, near bool) bool {
+	lift, ok := m.flatness(tri)
+	return ok && (near || lift == 0)
+}
+
+// flatness reports whether tri is collapsed, and a bound on the distance of its
+// middle corner from its longest edge: zero when the three lie on one line. A
+// facet off one line counts only when its middle corner stands clear of both
+// ends.
+func (m *StitchedMesh) flatness(tri [3]int) (float64, bool) {
+	_, lift, ok := m.flatHeight(tri)
+	return lift, ok
+}
+
+// flatHeight is flatness with the exact square of that distance as well.
+func (m *StitchedMesh) flatHeight(tri [3]int) (*big.Rat, float64, bool) {
+	// Only a needle can lie this close to one line, so the float reading answers
+	// for every other facet.
+	k, needle := needleEdge(m.Verts, tri)
+	if !needle {
+		return nil, 0, false
+	}
+	normal := proof.XtriangleNormal(proof.XptOf(m.Verts[tri[0]]), proof.XptOf(m.Verts[tri[1]]), proof.XptOf(m.Verts[tri[2]]))
+	if zeroXpt(normal) {
+		return new(big.Rat), 0, true
+	}
+	u, w := m.Verts[tri[k]], m.Verts[tri[(k+1)%3]]
+	scale := 0.0
+	for _, i := range tri {
+		p := m.Verts[i]
+		scale = max(scale, math.Abs(p.X), math.Abs(p.Y), math.Abs(p.Z))
+	}
+	limit := flatUlps * proofbound.UlpOf(scale)
+	// A facet with a short edge is as thin without any corner inside an edge,
+	// and no split removes it.
+	b := m.Verts[tri[(k+2)%3]]
+	if min(b.Sub(u).Len(), b.Sub(w).Len()) <= 4*limit {
+		return nil, 0, false
+	}
+	// height^2 = |normal|^2 / |w-u|^2, compared exactly against limit^2.
+	square := func(x, y, z, w *big.Int) *big.Rat {
+		sum := new(big.Int)
+		for _, c := range []*big.Int{x, y, z} {
+			sum.Add(sum, new(big.Int).Mul(c, c))
+		}
+		return new(big.Rat).SetFrac(sum, new(big.Int).Mul(w, w))
+	}
+	edge := proof.Xsub(proof.XptOf(w), proof.XptOf(u))
+	height2 := square(normal.X, normal.Y, normal.Z, normal.W)
+	height2.Quo(height2, square(edge.X, edge.Y, edge.Z, edge.W))
+	if height2.Cmp(squareRat(limit)) > 0 {
+		return nil, 0, false
+	}
+	return height2, limit, true
 }
 
 // middleCorner returns the index of the corner of the collapsed facet tri that
-// lies between the other two. The corners are distinct points of one line, so
-// their coordinates differ pairwise on every axis the line is not normal to, and
-// comparing the held floats there is exact. Edge lengths would not do: two can
-// round to one float.
+// lies between the other two, read on the axis along which the corners spread
+// the most, where comparing the held floats is exact. Edge lengths would not do:
+// two can round to one float.
 func (m *StitchedMesh) middleCorner(tri [3]int) int {
 	at := func(axis, k int) float64 {
 		v := m.Verts[tri[k]]
 		return [3]float64{v.X, v.Y, v.Z}[axis]
 	}
-	axis := 0
-	for axis < 2 && at(axis, 0) == at(axis, 1) {
-		axis++
+	axis, spread := 0, -1.0
+	for i := range 3 {
+		p, q, r := at(i, 0), at(i, 1), at(i, 2)
+		if d := max(p, q, r) - min(p, q, r); d > spread {
+			axis, spread = i, d
+		}
 	}
 	for k := range 2 {
 		p, q, r := at(axis, k), at(axis, k+1), at(axis, (k+2)%3)
@@ -210,7 +515,7 @@ func (m *StitchedMesh) middleCorner(tri [3]int) int {
 
 // splitNeighbour replaces the collapsed facet t and the facet across its
 // longest edge by the two halves of that facet.
-func (m *StitchedMesh) splitNeighbour(t int, edges *edgetable.Table) (facetSplit, bool) {
+func (m *StitchedMesh) splitNeighbour(t int, edges *edgetable.Table, near bool) (facetSplit, bool) {
 	tri := m.Tris[t]
 	k := m.middleCorner(tri)
 	b, u, w := tri[k], tri[(k+1)%3], tri[(k+2)%3]
@@ -234,9 +539,12 @@ func (m *StitchedMesh) splitNeighbour(t int, edges *edgetable.Table) (facetSplit
 		return facetSplit{}, false
 	}
 	left, right := [3]int{u, d, b}, [3]int{d, w, b}
-	if m.collapsed(left) || m.collapsed(right) {
+	if m.collapsed(left, near) || m.collapsed(right, near) {
 		return facetSplit{}, false
 	}
+	split := facetSplit{middle: b, around: [3]int{u, w, d}}
+	split.lift, _ = m.flatness(tri)
+	m.chargeLift(&split, tri)
 	for _, e := range [][2]int{{u, w}, {w, b}, {b, u}, {w, u}, {u, d}, {d, w}} {
 		edges.Delete(e[0], e[1])
 	}
@@ -246,7 +554,39 @@ func (m *StitchedMesh) splitNeighbour(t int, edges *edgetable.Table) (facetSplit
 		edges.Set(left[k], left[(k+1)%3], t)
 		edges.Set(right[k], right[(k+1)%3], o)
 	}
-	return facetSplit{middle: b, around: [3]int{u, w, d}}, true
+	return split, true
+}
+
+// weldUncovers reports whether the weld of short edges drops a facet that no
+// kept facet covers. tris are the facets on their welded corners, and dropped
+// marks those with a repeated corner. Such a facet is held as the segment
+// between its two corners, or as one point, and each of its exact points lies
+// within the rounding bound of a point there. So the bound covers the facet when
+// that segment is an edge of a kept facet, or that point a corner of one.
+// Otherwise the weld has flattened a thin spike or fin of any height, whose
+// tip may be that height away from the surface that is left.
+func weldUncovers(tris [][3]int, dropped []bool) bool {
+	// Each key holds the segment's ends, lower first, equal for a point.
+	bare := make(map[[2]int]struct{})
+	for t, tri := range tris {
+		if dropped[t] {
+			bare[[2]int{min(tri[0], tri[1], tri[2]), max(tri[0], tri[1], tri[2])}] = struct{}{}
+		}
+	}
+	for t, tri := range tris {
+		if len(bare) == 0 {
+			return false
+		}
+		if dropped[t] {
+			continue
+		}
+		for k, a := range tri {
+			b := tri[(k+1)%3]
+			delete(bare, [2]int{a, a})
+			delete(bare, [2]int{min(a, b), max(a, b)})
+		}
+	}
+	return len(bare) > 0
 }
 
 // weldPinches reports whether the facets at a welded vertex form more than one

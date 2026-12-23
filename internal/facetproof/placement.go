@@ -27,28 +27,45 @@ type PlacedMesh struct {
 	// Held checks that the rounding folded no facet through another. It is nil
 	// when every vertex is its exact image. The placement leaves it unrun.
 	Held *topo.HeldCheck
-	// moved and axes are what Held scans, kept so SplitCollapsed can restate it.
+	// moved and axes are what Held scans, kept so Rebuild can restate it.
+	// allow is each vertex's rounding allowance, zero for an exact image. exact
+	// is the image each vertex was rounded from, dropped by a rebuild.
 	moved []bool
+	exact []proof.Xpt
+	allow []float64
 	axes  [3]r3.Vec
 }
 
 // Rebuild gives every facet a plane again where rounding took it away
 // (meshbool.RebuildRounded), since such a facet refuses every later Boolean.
+// It also welds edges too short to survive the rounding.
 // src is the source group of each facet. It returns the facets' groups after
 // the rebuild and whether anything changed. A rebuild replaces Verts, Tris and
-// VertexBound and restates Held over them. The held surface stays the same
-// point set, so the other bounds still cover it.
+// VertexBound and restates Held over them. A weld stays inside the rounding
+// allowance AreaSlack and VolSymDiff already charge. A split of a nearly flat
+// facet moves the held surface past it, so both bounds take the split's charge.
 func (p *PlacedMesh) Rebuild(ctx context.Context, src []int) ([]int, bool, error) {
 	if p.Held == nil {
 		return src, false, nil
 	}
 	m, changed, err := meshbool.RebuildRounded(ctx, meshbool.RoundedMesh{
-		Verts: p.Verts, Tris: p.Tris, Src: src, VertexBound: p.VertexBound, Moved: p.moved})
+		Verts: p.Verts, Tris: p.Tris, Src: src, VertexBound: p.VertexBound, Moved: p.moved, Allow: p.allow, Exact: p.exact})
 	if err != nil || !changed {
 		return src, false, err
 	}
-	p.Verts, p.Tris, p.VertexBound, p.moved = m.Verts, m.Tris, m.VertexBound, m.Moved
+	p.Verts, p.Tris, p.VertexBound, p.moved, p.allow = m.Verts, m.Tris, m.VertexBound, m.Moved, m.Allow
+	p.exact = nil
 	p.MeshBound = FacetBoundMax(p.Tris, p.VertexBound)
+	if m.SplitArea > 0 {
+		p.AreaSlack = proofbound.AbsSumUpper(p.AreaSlack, m.SplitArea)
+	}
+	if m.SplitVolume > 0 {
+		p.VolSymDiff = proofbound.AbsSumUpper(p.VolSymDiff, m.SplitVolume)
+	}
+	if proofbound.IsNonFinite(p.MeshBound) || proofbound.IsNonFinite(p.AreaSlack) ||
+		proofbound.IsNonFinite(p.VolSymDiff) {
+		return src, false, fmt.Errorf("%w: the rebuilt placement has no finite proof", decaderr.ErrUnsupported)
+	}
 	p.Held = heldScan(p.Verts, p.Tris, p.moved, p.axes)
 	return m.Src, true, nil
 }
@@ -254,7 +271,7 @@ func placeMeshGapBudget(ctx context.Context, budget *proofbound.WorkBudget, vert
 	for i, same := range denotes {
 		moved[i] = !same
 	}
-	next.moved, next.axes = moved, [3]r3.Vec{basis.EX, basis.EY, basis.EZ}
+	next.moved, next.allow, next.exact, next.axes = moved, vertexAllow, exact, [3]r3.Vec{basis.EX, basis.EY, basis.EZ}
 	next.Held = heldScan(next.Verts, next.Tris, next.moved, next.axes)
 	allow := 0.0
 	next.VertexBound = make([]float64, len(vertexBound))

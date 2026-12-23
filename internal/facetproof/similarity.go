@@ -15,8 +15,7 @@ import (
 // SimilarMesh is a positive uniform image of one certified faceted mesh.
 type SimilarMesh struct {
 	PlacedMesh
-	AreaSlack float64
-	Round     float64
+	Round float64
 }
 
 // ScaleMesh maps every held vertex about anchor. The exact similarity
@@ -46,7 +45,7 @@ func ScaleMesh(ctx context.Context, budget *proofbound.WorkBudget,
 		}
 		moved[i] = meshbool.CoordDistance(exact[i], next.Verts[i]).Sign() != 0
 	}
-	next.moved = moved
+	next.moved, next.exact = moved, exact
 	next.Held = heldScan(next.Verts, tris, moved, next.axes)
 	for i, beta := range vertexBound {
 		if err := budget.Step(); err != nil {

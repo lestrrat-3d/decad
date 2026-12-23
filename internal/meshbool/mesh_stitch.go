@@ -43,6 +43,10 @@ type StitchedMesh struct {
 	// the held mesh no longer carries. The reported surface area is short by
 	// exactly this much, so the area bound must cover it.
 	DropArea float64
+	// SplitArea and SplitVolume bound the change in surface area and in occupied
+	// volume that splitting nearly flat facets made after the rounding
+	// (splitCollapsed). Round and PreArea do not cover them.
+	SplitArea, SplitVolume float64
 	// VertexBound is β(v) per held vertex (agent-docs/faceted-vertex-bounds-design.md
 	// §3.4): the largest, over the exact vertices the held one stands for, of
 	// that exact vertex's pre-weld bound plus its own rounding distance to the
@@ -55,9 +59,22 @@ type StitchedMesh struct {
 }
 
 // RoundingVolumeBound bounds the occupied-volume change of the final rounding,
-// including facets the weld collapsed.
+// including facets the weld collapsed and nearly flat facets split after it.
 func (m *StitchedMesh) RoundingVolumeBound() float64 {
-	return proofbound.SweptVolumeAllow(m.Round, m.PreArea)
+	swept := proofbound.SweptVolumeAllow(m.Round, m.PreArea)
+	if m.SplitVolume == 0 {
+		return swept
+	}
+	return proofbound.AbsSumUpper(swept, m.SplitVolume)
+}
+
+// RoundingAreaBound bounds the surface area the held mesh lost or gained by
+// dropping the facets the weld collapsed and splitting nearly flat ones.
+func (m *StitchedMesh) RoundingAreaBound() float64 {
+	if m.SplitArea == 0 {
+		return m.DropArea
+	}
+	return proofbound.AbsSumUpper(m.DropArea, m.SplitArea)
 }
 
 // stitchFacets welds the kept facets by shared exact vertices, makes the
@@ -223,7 +240,13 @@ func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbet
 	// Open boundaries may grow the table; this hint admits no geometry.
 	edges := edgetable.New(len(tris) + len(tris)/2)
 	if !stitchEdgesPaired(tris, edges) {
-		return nil, fmt.Errorf(`%w: the stitched boundary does not close`, decaderr.ErrBooleanFailed)
+		// Two facets on one set of corners with opposite windings enclose
+		// nothing, yet put four uses on an edge (cancelOpposedFacets).
+		tris, src, _ = cancelOpposedFacets(tris, src, facetBound)
+		edges = edgetable.New(len(tris) + len(tris)/2)
+		if len(tris) == 0 || !stitchEdgesPaired(tris, edges) {
+			return nil, fmt.Errorf(`%w: the stitched boundary does not close`, decaderr.ErrBooleanFailed)
+		}
 	}
 	// Retain only a small table for the rounded audit. Release a large one
 	// before the rounding and embedding work allocates its own geometry.
@@ -244,12 +267,84 @@ func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbet
 	return out, nil
 }
 
+// cancelOpposedFacets returns the facets without the pairs that have the same
+// three corners and opposite windings. Such a pair bounds no volume, and its
+// two uses of each directed edge cancel, so the surface around it is the same
+// solid's boundary. Conforming two operands whose corners differ by less than
+// their rounding leaves such pairs. The slices returned are new when a pair
+// goes.
+func cancelOpposedFacets(tris [][3]int, src []int, facetBound []float64) ([][3]int, []int, []float64) {
+	// canonical starts a facet at its lowest corner, which keeps the winding.
+	canonical := func(t [3]int) [3]int {
+		switch min(t[0], t[1], t[2]) {
+		case t[1]:
+			return [3]int{t[1], t[2], t[0]}
+		case t[2]:
+			return [3]int{t[2], t[0], t[1]}
+		}
+		return t
+	}
+	waiting := make(map[[3]int][]int, len(tris))
+	gone := make([]bool, len(tris))
+	found := false
+	for i, t := range tris {
+		c := canonical(t)
+		opposite := [3]int{c[0], c[2], c[1]}
+		if held := waiting[opposite]; len(held) > 0 {
+			gone[i], gone[held[len(held)-1]], found = true, true, true
+			waiting[opposite] = held[:len(held)-1]
+			continue
+		}
+		waiting[c] = append(waiting[c], i)
+	}
+	if !found {
+		return tris, src, facetBound
+	}
+	var keptTris [][3]int
+	var keptSrc []int
+	var keptBound []float64
+	for i := range tris {
+		if !gone[i] {
+			keptTris = append(keptTris, tris[i])
+			keptSrc = append(keptSrc, src[i])
+			keptBound = append(keptBound, facetBound[i])
+		}
+	}
+	return keptTris, keptSrc, keptBound
+}
+
 // roundStitched rounds the exact stitched mesh to float64 and proves the
 // held mesh closed. Whether the rounding keeps it embedded is out.Held, unrun. edges is a table the rounded audit may
 // clear and reuse, or nil. exactClosed certifies tris after the current
 // finishStitch call's needle flips and before any rounding retry.
+//
+// Corners the rounding left at most flatUlps float steps apart along an edge
+// become one vertex, as corners that round to one float do. The facets between
+// them have no plane the held floats can state. When that weld opens the
+// boundary, joins two fans of facets at one vertex, removes a component or drops
+// a facet no kept one covers (weldUncovers), the rounding runs without it.
 func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
 	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool) (*StitchedMesh, error) {
+	hosts, short, err := roundedHosts(ctx, approx, tris)
+	if err != nil {
+		return nil, err
+	}
+	if short {
+		out, err := roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, false, hosts)
+		if err == nil {
+			return out, nil
+		}
+		if ctx.Err() != nil {
+			return nil, err
+		}
+	}
+	return roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil)
+}
+
+// roundStitchedAt is roundStitched with each vertex placed at the rounding of
+// its host, or at its own when hosts is nil.
+func roundStitchedAt(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
+	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool, hosts []int) (*StitchedMesh, error) {
 	// Round to float64, welding vertices whose roundings coincide — two exact
 	// points closer than an ulp become one held vertex — and drop the facets
 	// that collapse under the weld: a collapsed facet's two real directed
@@ -278,6 +373,9 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 			}
 		}
 		v := approx[i]
+		if hosts != nil {
+			v = approx[hosts[i]]
+		}
 		fi, ok := floatIdx[v]
 		if !ok {
 			fi = len(out.Verts)
@@ -305,10 +403,25 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 	if err := RefuseWeldedAwayComponent(ctx, tris, dropped); err != nil {
 		return nil, err
 	}
-	split, err := splitCollapsed(ctx, out)
+	if hosts != nil {
+		if weldUncovers(welded, dropped) {
+			return nil, errRoundedBoundary
+		}
+		links := make(map[int]map[int][]int)
+		for i, host := range hosts {
+			if approx[i] != approx[host] {
+				links[remap[i]] = map[int][]int{}
+			}
+		}
+		if weldPinches(out.Tris, links) {
+			return nil, errRoundedBoundary
+		}
+	}
+	split, err := splitCollapsed(ctx, out, roundedFrom{exact: xverts, remap: remap})
 	if err != nil {
 		return nil, err
 	}
+	out.SplitArea, out.SplitVolume = splitCharges(split)
 	for _, s := range split {
 		out.split = append(out.split, s.middle)
 	}

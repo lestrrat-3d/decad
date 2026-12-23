@@ -114,6 +114,9 @@ type BoolMesh struct {
 	PairChordLimit    float64
 	ChainAllowance    float64
 	ChainTouchedBound float64
+	// SourcePlanes has the proximity gate read whether two faces' source planes separate them (separatedSourcePlanes).
+	// Only the gate a Verify call runs for a Boolean already built sets it, on the first operand.
+	SourcePlanes bool
 	// LeaveChainGate has the mesh pass keep the chain-depth gate's refusal in ChainRefusal and go on, for a modeling
 	// operation that leaves the gate to verification (agent-docs/command-api-design.md §3.1).
 	LeaveChainGate bool

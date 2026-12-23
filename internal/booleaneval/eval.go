@@ -853,6 +853,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	leaveGates := leavesGates(ctx, replay, fixed)
 	bmA.LeaveChainGate, bmB.LeaveChainGate = leaveGates, leaveGates
+	// The Boolean this gate answers for is built, so a gap between the operands' source planes decides the pair. A pair
+	// read without a built result keeps the refusal, which starts its shifted retry (agent-docs/gap-tolerance-design.md §5.2).
+	bmA.SourcePlanes = gateOnly(ctx)
 	var proximityErr error
 	if !separated && !leaveGates {
 		if replay != nil {
@@ -1039,11 +1042,12 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// The held mesh's area is the WRONG yardstick here: a dropped facet is
 	// missing from it, and its swept volume would go uncharged. The area the
 	// weld dropped is likewise missing from every area the result reports, so
-	// it joins the operands' own chord deficit in areaSlack.
+	// it joins the operands' own chord deficit in areaSlack, as does the area a
+	// split of a nearly flat facet changed (StitchedMesh.RoundingAreaBound).
 	roundVol := stitched.RoundingVolumeBound()
 	volSymDiff, areaSlack := booleanProofBounds(
 		symA, symB, roundVol,
-		ma.AreaSlack, mb.AreaSlack, stitched.DropArea,
+		ma.AreaSlack, mb.AreaSlack, stitched.RoundingAreaBound(),
 	)
 	if replay != nil {
 		if err := replay.SpendWork(ctx, uint64(len(stitched.Tris))); err != nil {

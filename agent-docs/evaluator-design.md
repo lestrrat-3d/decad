@@ -1419,6 +1419,21 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   still refuses what the exact predicates of the mesh pass cannot classify,
   because it has no result to build.
 
+  **Source planes a small gap apart.** Two faces drawn flush in two sketches can
+  lie a rounding apart, and then the exact predicates find no contact and the
+  operation moves nothing. The pre-pass that `Verify` runs for the built result
+  reads whether the planes themselves decide such a pair
+  (`meshbool.separatedSourcePlanes`, set by `BoolMesh.SourcePlanes`). It uses the
+  plane a retained `Plane` tag names (faceted-source-retention §11), or an exact
+  facet's own plane. For a facet with bound `β` whose corners lie within `h` of
+  its plane `S`, whose true piece lies within `δ` of `S`, and `φ` the angle
+  between `S` and the other face's plane `T`, true and held points differ in
+  their distance from `T` by at most `h + δ + β·sin φ`. When every near corner of
+  one face lies on one side of `T`, farther than that plus the other face's own
+  reach from `T`, neither the true nor the held faces meet, and the pair is
+  decided. A shifted attempt names no planes, and a pair of bodies read without a
+  built result keeps the refusal, because it starts the shifted retry.
+
   Upward-round `b = δ_A + δ_B`. When `b > 0`, a held-facet meet is decidable
   exactly when the facet sets INTERPENETRATE — cross with a signed penetration
   depth strictly GREATER than `b`. Then the true patches provably cross: A's
@@ -1708,6 +1723,11 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     same embedding and closure audits and charges each actual displacement to
     the vertex, area and volume bounds. If it still fails, the stitch refuses.
     This applies to exact stitched meshes independently of their source solids.
+  - Conforming operands whose corners differ by less than their rounding can
+    leave two facets on one set of corners with opposite windings, which puts
+    four uses on an edge. When the exact directed-edge audit fails, the stitch
+    drops every such pair and audits once more. A pair bounds no volume, so the
+    drop changes no volume and needs no charge.
   - The first ordinary rounding can reuse the exact directed-edge audit of the
     same triangle list after needle flips. Equal vertex counts prove that the
     ordered remap assigned a fresh index to every exact vertex. Equal triangle
@@ -1748,6 +1768,32 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   the split facet's corners, so neither half reads less. The split reads one facet and its neighbour at a time
   and does not test whether the held mesh folds.
 
+  A second pass treats a facet whose middle corner sits within two float steps of
+  its longest edge, clear of both ends, the same way, but only where the rounding
+  accounts for it: that distance must be no more than the corner and the edge were
+  measured to move between their exact points and their floats. The rounding then
+  chose the side of the line that corner fell on, so such a facet can cross its
+  neighbour. A facet as thin whose corners moved less is intended geometry and
+  stays. The split moves the held surface by at most those two steps, which the
+  middle corner's bound takes. The area bound takes the removed facet's area plus
+  the change in the split one's, and the volume bound takes the volume between the
+  two pairs of facets. A placement's rebuild charges its `AreaSlack` and
+  `VolSymDiff` the same way.
+
+  Two corners joined by an edge and rounded at most two float steps of their
+  largest coordinate apart become one held vertex (`meshbool.roundedHosts`), as
+  corners that round to one float do. The facets between them are too thin for
+  the held floats to state a plane. A corner that takes a neighbour's position
+  is measured from there, so its bound, the rounding volume and the dropped area
+  all cover the move. A corner that takes a position hosts none. Where the weld
+  would leave an edge unpaired, join two fans of facets at one vertex or remove a
+  whole component, the stitch rounds without it. It also rounds without it where
+  a facet the weld drops is not covered by a kept one (`meshbool.weldUncovers`).
+  A dropped facet is held as a segment or a point, and its exact points lie within
+  the rounding bound of it, so that segment must be a kept facet's edge, or that
+  point a kept facet's corner. A spike or fin two float steps thick, however tall,
+  fails this and keeps its corners.
+
   A rigid or uniform placement of a held mesh (`Transform`, `Copy`, `ScaledAt`)
   rounds each exact image to its nearest float and records the same scan as one
   unrun held check (`internal/facetproof/faceted.go`). `Verify` runs it and
@@ -1756,8 +1802,14 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   read, so the placement welds vertices rounded onto one position, drops the
   facets left with a repeated corner and splits a facet whose three corners
   round onto one line, charging the moved corners as above
-  (`meshbool.RebuildRounded`). Where that would leave an edge unpaired, join two
-  fans of facets at one vertex or drop a whole component, the rounded mesh is kept as it is. The scan reads as follows
+  (`meshbool.RebuildRounded`). It also welds a mesh edge no longer than half the
+  rounding allowance of the vertex it moves: such corners are often one exact
+  point a Boolean rounded twice, and the sliver between them folds when rounded
+  again. A moved vertex hosts no other, so no chain of short edges carries a
+  vertex further than its own edge, and the published bounds, which already
+  charge the allowance, cover the move. Where a weld would leave an edge unpaired, join two
+  fans of facets at one vertex or drop a whole component, the rounded mesh is kept as it is.
+  A short-edge weld that drops an uncovered facet is not made either. The scan reads as follows
   (`internal/meshbool/held_embedding.go`):
   - **Round to nearest, then check.** Each exact vertex rounds to its nearest
     float, and coincident roundings weld as above. A held vertex is MOVED when
@@ -1876,9 +1928,8 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   supply-chain surface); float-only BSP classification (the flipped-sign
   nonsense solid of core §2.1); snapping/welding heuristics that move geometry
   by distance and charge nothing for it (decad never repairs). A placement's
-  weld above is not one: it joins only corners the rounding put at one
-  position, and the displacement is measured and charged like any other
-  rounding.
+  welds above are not: they join corners at one position, or an edge inside the
+  rounding allowance the bounds already charge.
 
 ### 9.1 A `Cut` that lost a point of its true boundary
 
