@@ -51,7 +51,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/classbgeom/` | Class B: the entry over two payloads, stepped shaft crossing and coaxial-bore cuts, gates B1-B8, through and flush reaches, sweep walk and result records. See general-boolean §3 B, §5. |
 | `internal/crossbore/` | Recognizes the perpendicular cylinder Cut, admits the bore-mouth chamfer, builds the held mesh, proves its cells and computes boundary, volume and area bounds. See cross-cylinder-bore-chamfer design. |
 | `internal/brepgeom/` / `internal/stackedbrep/` | BRep geometry, topology and shared endpoint matching. See general-boolean §4–§5. |
-| `internal/brepwallmesh/` | Chords BRep swept walls and checks clearance between their mesh loops. See general-boolean §4.4 and tessellation §5. |
+| `internal/brepwallmesh/` | Chords BRep swept walls, keeps enough chords on thin two-edge planar loops, and checks clearance between their mesh loops. See general-boolean §4.4 and tessellation §5. |
 | `internal/brepbandmesh/` | Meshes a brep body: walls, planar faces, closure audits and the occupied-volume sum. Chords route L and shell bands, imposes their counts on the walls beside them, places and emits them, and states their motion, volume terms and admission. See general-boolean §4.4, modify-general DG3/DG4, §4.3a. |
 | `internal/brepfilletmesh/` | Places full and selected BRep fillet rings, and a boss shell's rings turned about the root edge, emits patch triangles, and computes their area and motion bounds. See loop-fillet §7.1, modify-general §3.1a. |
 | `internal/throughshell/` | Through-cut record recognition, section and cavity construction, strips, rim assembly, audits, and the shell route over them. See modify-general §3. |

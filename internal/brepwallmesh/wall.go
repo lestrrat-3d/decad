@@ -44,17 +44,18 @@ type WallMesh struct {
 // end; addVertex keeps the largest bound any use places at one vertex.
 // imposed, when non-nil, replaces the chording with the samples a route L band
 // states for this wall (tessellation.ImposeBandWall); the wall's own end is still appended.
+// countFloor is the wall's smallest chord count (CountFloors), 0 for none.
 func ChordWall[F any](ctx context.Context, f breprecord.Face, w survey2d.SegmentWalk, e brepgeom.Embed, face F, chord float64,
-	work *freeform.FreeformWork, imposed *tessellation.ChordSamples[F], addVertex func([3]float64, proofbound.WalkEndBound) int) (WallMesh, error) {
+	work *freeform.FreeformWork, imposed *tessellation.ChordSamples[F], countFloor int, addVertex func([3]float64, proofbound.WalkEndBound) int) (WallMesh, error) {
 	walk := survey2d.SideWalk{SegmentWalk: w, Segs: []int{0}}
 	var sampled tessellation.ChordSamples[F]
 	if imposed != nil {
 		sampled = *imposed
 	} else {
 		var err error
-		sampled, err = tessellation.SampleLoop[F]([]survey2d.SideWalk{walk}, []sectionrecord.CurveSegment{f.Wall}, chord,
+		sampled, err = tessellation.SampleLoopWithCountFloor[F]([]survey2d.SideWalk{walk}, []sectionrecord.CurveSegment{f.Wall}, chord,
 			f.Z1-f.Z0, work, proofbound.NewWorkBudget(ctx), func(survey2d.SideWalk) (F, error) { return face, nil },
-			stationbound.ChordStationBound)
+			stationbound.ChordStationBound, func(survey2d.SideWalk) int { return countFloor }, 0)
 		if err != nil {
 			return WallMesh{}, err
 		}

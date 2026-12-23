@@ -3683,7 +3683,12 @@ cancelling pair of faces widens the bound rather than narrowing it.
 nodes, resolving each record face to the face whose origins carry its role.
 A planar face chords its loops and triangulates them through the cap path
 (`internal/triangulation`, tessellation §5), sharing every arc's chord samples with
-the swept wall that owns the arc (tessellation §3). A swept wall is the
+the swept wall that owns the arc (tessellation §3). A planar loop of two
+edges sets a floor under its walls' chord counts
+(`internal/brepwallmesh.CountFloors`). Where the loop would have two samples,
+its arcs take two chords each. Where the two arcs bulge the same way and part
+at their corners by no more than an outer chord turns, both take the larger
+count, so the outer arc's chords stay outside the inner arc's. A swept wall is the
 prism wall path over its own segment and interval: each interior sample
 holds a vertex at every split level of either side line, and each side
 line's own column a vertex at its own splits alone, so each side piece's two

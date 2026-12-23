@@ -3678,3 +3678,4 @@
 15	0.00	TestStackedUnionCrossingCylinders
 15	0.00	TestStackedUnionNearlyTangentCylinders
 15	0.00	TestCrossingBlindPocketTwoCircles
+15	0.00	TestStackedUnionSliverCapTessellates

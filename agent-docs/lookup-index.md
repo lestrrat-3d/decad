@@ -200,7 +200,7 @@ Internal packages:
 - `brepgeom/`: BRep geometry
 - `breploop/`: Route L/V selected-edge matching
 - `breprecord/`: BRep records
-- `brepwallmesh/`: Chords BRep swept walls and checks clearance between their mesh loops
+- `brepwallmesh/`: Chords BRep swept walls
 - `capblend/`: Chamfer payload/build
 - `capedge/`: Convex cap-edge cutter admission
 - `classbgeom/`: Class B
