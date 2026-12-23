@@ -17,8 +17,11 @@ import (
 type BOM struct {
 	Rows []BOMRow
 	// Unproven names, in Set order, the parts whose body carries a check that
-	// Document.Verify has not run. The rows that list them state no Volume and no Mass.
+	// Document.Verify has not run. While it is not empty, the bill describes the bodies as
+	// built and no field is a finding. The rows that list them state no Volume and no Mass.
 	Unproven []string
+
+	from record
 }
 
 // BOMRow is one line of the bill of materials.
@@ -63,7 +66,7 @@ func (s *Set) bom(ctx context.Context) (*BOM, error) {
 	var volumes []*decad.Measurement // the first body volume of each row, parallel to rows
 	var first []string               // the part that gave it
 	var unproven []bool              // a body of the row has an unrun check
-	var names []string               // the parts of those bodies
+	from := record{set: s}
 	for _, p := range s.parts {
 		key := p.Spec
 		if key == "" {
@@ -82,10 +85,9 @@ func (s *Set) bom(ctx context.Context) (*BOM, error) {
 			if err != nil {
 				return nil, fmt.Errorf("parts: part %q: %w", p.Name, err)
 			}
+			from.read(p.Name, proven)
 			if proven {
 				vol = &v
-			} else {
-				names = append(names, p.Name)
 			}
 		}
 		i, ok := at[key]
@@ -137,7 +139,7 @@ func (s *Set) bom(ctx context.Context) (*BOM, error) {
 		}
 		return cmp.Compare(a.Spec, b.Spec)
 	})
-	return &BOM{Rows: rows, Unproven: names}, nil
+	return &BOM{Rows: rows, Unproven: slices.Clone(from.unproven), from: from}, nil
 }
 
 // massOf multiplies a volume reading by a density, carrying the bound.

@@ -51,12 +51,13 @@ type Edge struct {
 	A, B   string
 	Kind   JointKind
 	Motion Motion
-	Status JointStatus // NotEvaluated when Graph was given no report
+	Status JointStatus // NotEvaluated when Graph was given no report of this Set
 	Cause  Cause       // why the joint is not Confirmed; CauseNone otherwise
 }
 
 // Graph returns the connection diagram of the Set. r may be nil; with one, each
-// edge carries its joint's status. A part whose body a later modelling step
+// edge carries its joint's status. A report that is not of this Set's Check says
+// nothing of its joints, so every edge is then NotEvaluated. A part whose body a later modelling step
 // retired has an empty Group.
 func (s *Set) Graph(r *JointReport) Graph {
 	var g Graph
@@ -65,7 +66,7 @@ func (s *Set) Graph(r *JointReport) Graph {
 		g.Nodes = append(g.Nodes, Node{Part: p.Name, Group: grp, Kind: p.Kind})
 	}
 	result := map[string]JointResult{}
-	if r != nil {
+	if r != nil && r.from.madeFrom(s, "joint report") == nil {
 		for _, jr := range r.Joints {
 			result[jr.Joint.Name] = jr
 		}

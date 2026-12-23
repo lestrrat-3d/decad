@@ -83,8 +83,8 @@ type Exploded struct {
 	Undecided []UndecidedPair
 
 	// Unproven names, in Set order, the parts whose body carries a check that
-	// Document.Verify has not run. While there is one, the layout is drawn from
-	// the bodies as built and Explode states no finding about any part: every Path
+	// Document.Verify has not run. While it is not empty, the layout is drawn from
+	// the bodies as built and no field is a finding: every Path
 	// of a part that a stage tried to move is PathUnproven, every Blocker is empty,
 	// and every Clearance, Leader.Separation and BlockedPair.Height is the zero Value,
 	// which is not a Length. Overlaps, Short, Blocked and Undecided still say
@@ -93,6 +93,7 @@ type Exploded struct {
 	// Spread.View is then where the drawing hides least, not a proof.
 	Unproven []string `json:",omitempty"`
 
+	from   record
 	boxes  []explodeplan.Box // the exploded boxes, in Parts order, for Hidden
 	bodies []*decad.Body     // the bodies they bound, in Parts order
 }
@@ -394,7 +395,7 @@ func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, er
 		doc: s.doc, bodies: make([]*decad.Body, len(idx)), still: make([]stationarySweep, len(idx)),
 		built: boxes, unproven: make([]bool, len(idx)),
 	}
-	var unproven []string
+	from := record{set: s}
 	for k, i := range idx {
 		blk.bodies[k] = s.parts[i].Body
 		bf, err := fc.get(ctx, blk.bodies[k])
@@ -404,9 +405,7 @@ func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, er
 		// A box that is not finite places nothing, so Document.SweptBox reports it.
 		span := boxes[k].Max.Sub(boxes[k].Min).Len()
 		blk.unproven[k] = bf.unproven && !math.IsInf(span, 0) && !math.IsNaN(span)
-		if bf.unproven {
-			unproven = append(unproven, s.parts[i].Name)
-		}
+		from.read(s.parts[i].Name, !bf.unproven)
 	}
 	order, nodes := explodeplan.Walk(len(idx), joints, ground)
 	runNodes := nodes
@@ -441,8 +440,9 @@ func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, er
 	if err != nil {
 		return nil, err
 	}
-	if len(unproven) > 0 {
-		ex.withholdFindings(unproven)
+	ex.from, ex.Unproven = from, slices.Clone(from.unproven)
+	if len(from.unproven) > 0 {
+		ex.withholdFindings()
 	}
 	if spreadReq != nil {
 		ex.Spread = spreadReq.report(out.Spread, ex.boxes)
@@ -454,10 +454,9 @@ func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, er
 }
 
 // withholdFindings is S10's gate: it removes from the layout what it states as a
-// finding about the parts, because the bodies of the parts in unproven carry checks that
+// finding about the parts, because the bodies of the parts in Unproven carry checks that
 // Document.Verify has not run.
-func (e *Exploded) withholdFindings(unproven []string) {
-	e.Unproven = unproven
+func (e *Exploded) withholdFindings() {
 	for k := range e.Parts {
 		p := &e.Parts[k]
 		p.Blocker, p.Clearance = "", units.Value{}
