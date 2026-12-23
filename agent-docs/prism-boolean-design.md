@@ -8178,11 +8178,12 @@ the raised origin charged as its lateral offset, and the offset of its raised pl
    across all operands, every point fixed from the records. Only whole edges are admitted (a segment whose range is not the
    whole curve is a miss), and the kinds the scene builder creates are line, arc, circle and fit spline.
 3. Declare one loop per operand (`Sketch.DeclareLoop`) with its entities in recorded order.
-4. Read the arrangement's regions (`Sketch.Profiles`). A valid region that is `Inside` at least one loop belongs to the
-   union. A region that is not `Inside` any loop and is `Unproven` for some loop leaves the question open, which is a miss.
-5. `UnionProfiles` of the chosen regions. A union `sketch` declines to build, or one with a `Partial` edge that is not
-   `TExact`, is a miss. This is decad's reject-only rule (CLAUDE.md): sketch's own certificate decides, and decad never
-   repairs a fragment it reports inexact.
+4. Arrange the scene once (`Sketch.ProfileSet`) and read its regions. A valid region that is `Inside` at least one loop
+   belongs to the union. A region that is not `Inside` any loop and is `Unproven` for some loop leaves the question open,
+   which is a miss.
+5. Join the chosen regions of that same arrangement (`ProfileSet.Union`). A union `sketch` declines to build, or one with
+   a `Partial` edge that is not `TExact`, is a miss. This is decad's reject-only rule (CLAUDE.md): sketch's own certificate
+   decides, and decad never repairs a fragment it reports inexact.
 6. Record the union profile through the seam's record walk (`sketchrecord.RecordProfileLoops`), without arranging the
    private, unchanged scene again to authenticate it, and build the loft of two identical sections
    between the operands' end planes with `loftrecord.Build`. The result is a matching axial loft whose own bounds are
