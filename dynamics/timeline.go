@@ -105,10 +105,11 @@ func (tl *Timeline) Stopped() *StepReport { return tl.stop }
 // ErrUnsupported.
 //
 // Before the first advanced step only time zero can be sampled. It is the start
-// state as the caller gave it, whose contacts no step has examined, and it is
-// ErrUnsupported while a body of the world carries a check that Document.Verify
-// has not run, once Verify has found one failing, and after a first step that
-// stopped before it certified that state.
+// state as the caller gave it, whose contacts no step has examined. After a first
+// step that stopped it is the state that step's Trace holds at time zero, in which
+// the step may have moved bodies apart. It is ErrUnsupported while a body of the
+// world carries a check that Document.Verify has not run, once Verify has found one
+// failing, and after a first step that stopped before it certified a state.
 //
 // The local time is t less the step's exact start. When that difference is
 // not a float, the nearest float inside the step labels it; the pose
@@ -151,9 +152,7 @@ func (tl *Timeline) sampleStart() (State, error) {
 		}
 	}
 	if tl.stop != nil {
-		if _, err := tl.stop.Trace.Sample(units.Seconds(0)); err != nil {
-			return State{}, err
-		}
+		return tl.stop.Trace.Sample(units.Seconds(0))
 	}
 	return tl.start, nil
 }

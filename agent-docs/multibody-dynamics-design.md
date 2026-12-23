@@ -1019,7 +1019,9 @@ is not one. `t` equal to `End()` returns the last advanced step's `end` state,
 which that step's certificate covers. Before the first advanced step, `t` equal to zero returns `start` as
 the caller gave it; that is `ErrUnsupported` until every check the world's bodies carry has passed, and
 after a first step that stopped before it certified the input state (§7.1). `t` below zero or beyond `End()` is `ErrUnsupported`, and the
-same test, "beyond `End()`", is the one §11.2's track applies. A step boundary belongs to the later
+same test, "beyond `End()`", is the one §11.2's track applies. With no advanced step, time zero is the start
+state, or, after a first step that stopped, the state that step's `Trace.Sample` returns at zero, corrections
+included. A step boundary belongs to the later
 step's `start`, which is the earlier step's `end` by construction. The gallery reads only `Timeline`; it
 never calls `Step` itself.
 
