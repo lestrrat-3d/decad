@@ -3650,3 +3650,5 @@
 15	0.00	TestUnionManyJoinsSharedLineCarrier
 15	0.00	TestCutMovedHoleTool
 15	0.21	TestLargeCircularPrismScaledAtTakesCoarserChord
+15	0.00	TestCutExtrudeTangentThroughCircle
+15	0.00	TestCutTangentThroughKeepsStock

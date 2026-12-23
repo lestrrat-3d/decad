@@ -226,7 +226,14 @@ func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	retry := retryShifted
 	if leavesGates(ctx, nil, nil) {
-		retry = retryLeft
+		retry = func(ctx context.Context, refusal error, op meshbool.OperationKind, pc pieces,
+			attempt func(map[int]pieceShift) (Evaluation, error)) (Evaluation, error) {
+			target := func() (*topo.Mesh, error) {
+				ma, _, err := meshes.TessellateOperand(ctx, a, operandChord(ctx, a, tolMM*chordScale, chordDiameter(ctx, op, a, b, dPair), chordScale))
+				return ma, err
+			}
+			return retryLeft(ctx, refusal, op, mb, target, pc, attempt)
+		}
 		if op == meshbool.OpUnion {
 			if joined, serr := shrinkFlush(ctx, err, mb, boolshift.PiecesOf(mb), attempt); serr != err {
 				return joined, serr

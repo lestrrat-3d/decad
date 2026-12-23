@@ -312,9 +312,37 @@ func MeshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 	return meshBooleanStats(ctx, op, ma, mb, memo, newKeyMemo)
 }
 
-// maxTouchContacts is how many coplanar facet pairs a refusal records. The
-// scan stops there: a mesh that coplanar everywhere needs no more to be refused.
+// maxTouchContacts is how many facet pairs a refusal records in scan order.
+// Past it a coplanar scan records only the first pair of each further face
+// pair (coplanarFacePairs).
 const maxTouchContacts = 64
+
+// FirstContacts is e with its first maxTouchContacts contacts in scan order,
+// without the further face pairs a coplanar scan adds. It is e when e has no more.
+func (e *TouchContactError) FirstContacts() *TouchContactError {
+	if len(e.Contacts) <= maxTouchContacts {
+		return e
+	}
+	first := *e
+	first.Contacts = e.Contacts[:maxTouchContacts:maxTouchContacts]
+	return &first
+}
+
+// coplanarFacePairs holds the source-face pairs whose coplanar facets a scan
+// has recorded. A refusal must name every one of them: a caller that moves an
+// operand to open the contacts it is told of leaves a skin over a flush face it
+// never hears about, such as a through tool's second cap
+// (agent-docs/gap-tolerance-design.md §5.2).
+type coplanarFacePairs map[[2]int]struct{}
+
+func (p coplanarFacePairs) holds(ma, mb *BoolMesh, i, j int) bool {
+	_, ok := p[[2]int{ma.Src[i], mb.Src[j]}]
+	return ok
+}
+
+func (p coplanarFacePairs) add(ma, mb *BoolMesh, i, j int) {
+	p[[2]int{ma.Src[i], mb.Src[j]}] = struct{}{}
+}
 
 // coplanarContactOf reads the first operand's outward unit normal at facet i
 // and whether facet j of the second faces the other way. The exact normals are

@@ -169,7 +169,8 @@ For each admitted pair `(i, j)` with `CoplanarOverlap` true:
    partner-plane side test reads 0.
 2. Record `coplanarA[i] += j` and `coplanarB[j] += i`.
 3. Add every clipped endpoint key to the `owned` key set.
-4. Append `coplanarContactOf(ma, mb, i, j)` to `legacyCoplanar` (capped at `maxTouchContacts`). The pair pass never
+4. Append `coplanarContactOf(ma, mb, i, j)` to `legacyCoplanar` (the first `maxTouchContacts`, then one per
+   further face pair). The pair pass never
    raises it; §5 may.
 
 An admitted pair whose closed triangles share only a point (`CoplanarTouch`) adds that point to `owned`, appends
@@ -457,7 +458,7 @@ is never hidden as contact.
   (`shiftSteps`), then up to 4 rounds (`shiftRounds`) of 6 steps × 3 directions of translation, each a full re-mesh and
   boolean. With §3 it runs one pass, plus clipping (up to 6 edge clips per admitted pair), forced `CutTriangle` on
   coplanar facets, and the manifold audit (linear, only when `Stats.Coplanar != nil`).
-- **Worst case.** The legacy refusal lists stop at 64 contacts (`maxTouchContacts`), but exact classification visits
+- **Worst case.** The legacy refusal lists stop at 64 contacts (`maxTouchContacts`) plus one per further face pair, but exact classification visits
   every admitted pair, so two finely triangulated coplanar faces of `n` and `m` facets cost `O(n·m)` clips and one facet
   can collect many segments. `cutBatchSize` bounds live memory. `BenchmarkCoplanarCaps` times a `Union` of two 64-gon
   prisms stacked cap to cap (§13 D2).

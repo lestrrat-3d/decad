@@ -384,26 +384,78 @@ type shiftRetry func(context.Context, error, meshbool.OperationKind, pieces,
 // retryLeft is retryShifted for a modeling operation. A contact there names the
 // slack no gate has read. When no shift within the reach clears that slack, the
 // search runs once more without it, and the check the result carries decides
-// whether that shift was long enough.
-func retryLeft(ctx context.Context, refusal error, op meshbool.OperationKind, pc pieces,
+// whether that shift was long enough. A Cut first runs with every growth that
+// would take stock beyond the tool's flush faces declined (growthGuard). When
+// that search refuses, it runs again without the guard and on the first contacts
+// alone (TouchContactError.FirstContacts): a translation then opens the faces
+// those contacts name and may leave a skin over another.
+func retryLeft(ctx context.Context, refusal error, op meshbool.OperationKind, mb *topo.Mesh, target func() (*topo.Mesh, error), pc pieces,
 	attempt func(map[int]pieceShift) (Evaluation, error)) (Evaluation, error) {
-	ev, err := retryShifted(ctx, refusal, op, pc, attempt)
-	touch, ok := errors.AsType[*meshbool.TouchContactError](err)
-	if !ok || !slices.ContainsFunc(touch.Contacts, func(c meshbool.TouchContact) bool { return c.Slack > 0 }) {
+	touch, ok := errors.AsType[*meshbool.TouchContactError](refusal)
+	if !ok {
+		return Evaluation{}, refusal
+	}
+	guard := &growthGuard{contacts: touch.Contacts, mb: mb, pc: pc, target: target}
+	guarded := attempt
+	if op == meshbool.OpCut {
+		guarded = func(shifts map[int]pieceShift) (Evaluation, error) {
+			if err := guard.check(ctx, shifts); err != nil {
+				return Evaluation{}, err
+			}
+			return attempt(shifts)
+		}
+	}
+	ev, err := retryShifted(ctx, refusal, op, pc, guarded)
+	if err != refusal {
 		return ev, err
 	}
-	bare := withoutSlack(touch)
-	ev, again := retryShifted(ctx, bare, op, pc, func(shifts map[int]pieceShift) (Evaluation, error) {
+	if op == meshbool.OpCut {
+		if ev, err := growOffWalls(ctx, touch, mb, guard.mesh, pc, guarded); err != error(touch) {
+			return ev, err
+		}
+	}
+	if ev, err := retryBare(ctx, touch, op, pc, guarded); err != error(touch) {
+		return ev, err
+	}
+	first := touch.FirstContacts()
+	if first == touch && !guard.declined {
+		return Evaluation{}, refusal
+	}
+	narrow := func(shifts map[int]pieceShift) (Evaluation, error) {
+		ev, err := attempt(shifts)
+		if touch, ok := errors.AsType[*meshbool.TouchContactError](err); ok {
+			err = touch.FirstContacts()
+		}
+		return ev, err
+	}
+	if ev, err := retryShifted(ctx, first, op, pc, narrow); err != error(first) {
+		return ev, err
+	}
+	if ev, err := retryBare(ctx, first, op, pc, narrow); err != error(first) {
+		return ev, err
+	}
+	return Evaluation{}, refusal
+}
+
+// retryBare is retryShifted with the slack of every contact dropped. It returns refusal when no contact carries slack
+// or no shift gives another outcome.
+func retryBare(ctx context.Context, refusal *meshbool.TouchContactError, op meshbool.OperationKind, pc pieces,
+	attempt func(map[int]pieceShift) (Evaluation, error)) (Evaluation, error) {
+	if !slices.ContainsFunc(refusal.Contacts, func(c meshbool.TouchContact) bool { return c.Slack > 0 }) {
+		return Evaluation{}, refusal
+	}
+	bare := withoutSlack(refusal)
+	ev, err := retryShifted(ctx, bare, op, pc, func(shifts map[int]pieceShift) (Evaluation, error) {
 		ev, err := attempt(shifts)
 		if touch, ok := errors.AsType[*meshbool.TouchContactError](err); ok {
 			err = withoutSlack(touch)
 		}
 		return ev, err
 	})
-	if again == error(bare) {
-		return Evaluation{}, err
+	if err == error(bare) {
+		return Evaluation{}, refusal
 	}
-	return ev, again
+	return ev, err
 }
 
 // shrinkFlush is the first try of a modeling operation's Union whose contacts are all flush curved walls that carry
