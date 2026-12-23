@@ -219,7 +219,7 @@ func GroupUnionLoops(budget *proofbound.WorkBudget, scene GroupScene) ([]section
 	if ok, err := scene.Delta.SharedSpansBounded(budget, scene.Profiles); err != nil || !ok {
 		return nil, 0, false, err
 	}
-	return MergeLoops(budget, scene.Profiles, "union")
+	return MergeLoops(budget, scene.Profiles)
 }
 
 // GroupUnionLoopsWithOrigins retains whole-edge source identities beside
@@ -233,7 +233,7 @@ func GroupUnionLoopsWithOrigins(budget *proofbound.WorkBudget,
 	if ok, err := scene.Delta.SharedSpansBounded(budget, scene.Profiles); err != nil || !ok {
 		return nil, nil, 0, false, err
 	}
-	survivors, resolved, err := mergeSurvivors(budget, scene.Profiles, "union")
+	survivors, resolved, err := mergeSurvivors(budget, scene.Profiles)
 	if err != nil || !resolved {
 		return nil, nil, 0, false, err
 	}

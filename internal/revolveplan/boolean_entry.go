@@ -108,7 +108,7 @@ func PrepareCommonAxis(ctx context.Context, op meshbool.OperationKind,
 	// point (a groove's wall meeting the shaft's rim) is restated as whole
 	// lines between exact points; only a cut it cannot state that way keeps
 	// the rounded parameter's charge.
-	profile, cutDelta, chain, resolved, err := prismcells.MergeWithChainExactLineCuts(budget, s, selected, op.String())
+	profile, cutDelta, chain, resolved, err := prismcells.MergeWithChainExactLineCuts(budget, s, selected)
 	if err != nil || !resolved {
 		return Payload{}, false, false, err
 	}

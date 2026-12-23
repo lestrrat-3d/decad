@@ -100,7 +100,7 @@ func MergeRegionsExact(ctx context.Context, budget *proofbound.WorkBudget, scene
 		}
 	}
 
-	survivors, resolved, err := mergeSurvivors(budget, picked, "section")
+	survivors, resolved, err := mergeSurvivors(budget, picked)
 	if err != nil || !resolved {
 		return ExactRegions{}, false, err
 	}

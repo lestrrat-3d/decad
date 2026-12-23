@@ -286,7 +286,7 @@ func PartitionCap(ctx context.Context, budget *proofbound.WorkBudget,
 	}
 	// MergeWithChain is used as a transient Sketch closure check only. Its
 	// candidate record is discarded; no output payload or shell is constructed.
-	_, _, chain, closed, err := prismcells.MergeWithChain(budget, selected, "Loft source cap")
+	_, _, chain, closed, err := prismcells.MergeWithChain(budget, selected)
 	if err != nil || !closed {
 		return none, false, err
 	}

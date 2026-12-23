@@ -494,7 +494,7 @@ func (b *cbBuild) decide(ctx context.Context, f cbCarrier, frame cbFrame, level 
 	if len(selected) == 0 {
 		return nil
 	}
-	loops, _, merged, err := prismcells.MergeLoops(b.budget, selected, "class-B face")
+	loops, _, merged, err := prismcells.MergeLoops(b.budget, selected)
 	if err != nil {
 		return err
 	}

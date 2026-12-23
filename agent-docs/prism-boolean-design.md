@@ -363,8 +363,9 @@ silent fallback stops being available:
    it. A sequence of motions composing back to the partner's own accumulated
    placement leaves that map the identity again, and the identity charges no
    re-expression term.
-   Every other capacity, arrangement, candidate-validity, or assembly-audit
-   problem is a genuine refusal (§9's table), **never** a reroute to the mesh
+   A merge that needs a cell `sketch` reports invalid is an unresolved
+   topology too (§4.4). Every other capacity, arrangement,
+   candidate-validity, or assembly-audit problem is a genuine refusal (§9's table), **never** a reroute to the mesh
    path. An admitted-then-failed pair
    does not silently become an `Approximate` mesh result whose exactness claim
    the caller never asked to downgrade to; it becomes an explicit
@@ -678,6 +679,7 @@ regardless of who authored the input curves it was cut from.
 | `Cut` whose tool lies strictly inside both target ends (an enclosed void) | G5, mesh path; a void shell is not a stage this design admits |
 | Interface-aligned blind `Cut` whose displaced tool end or interface has no recorded denoted level, whose denoted levels differ, touching opposed holes, or section displacement | Equal denoted levels with monotone holes and proved separate opposed holes build, and overlapping opposed holes of axis-aligned lines, circles and arcs at an undisplaced level build general-boolean §3 A8's BRep; these cases take the mesh path (stacked §2.1, §7 stage 3) |
 | `Cut` whose tool crosses an existing hole's boundary instead of enclosing it whole | no whole-loop match; a blind tool takes general-boolean §3 A7 (one hole), else the mesh path, and A9 where the mesh path refuses |
+| Two carriers closer than `sketch`'s vertex-merge distance (`1e-7` of the scene's larger extent) but not one carrier at round-off, so a merged cell reports `Valid == false`: two boxes with a gap, overlap or side step of 1e-9 mm | unresolved, next route, ending at the mesh path. `sketch`'s invalid cell proves nothing about the operands, and the mesh path reads the held facets with exact predicates, so it neither closes the gap nor widens the bound to cover it (`prismcells.mergeSurvivors`). A scene that only matches whole loops keeps RB1 |
 | `Intersect` with disjoint intervals | G5, mesh path (result is empty; unchanged `BooleanEmpty`) |
 | `Union` with a holed operand | G6, mesh path; unequal intervals with a hole sharing a span with the other outline build as an A1 brep (general-boolean §3 "A1 as a brep", holed operands) |
 | A split arranged boundary with a nonzero source displacement, a nonzero walk charge, or a nonidentity re-expression — any one of the three alone | §3.4 safety routing, mesh path; a future crossing-sensitivity proof may admit it |
@@ -1282,7 +1284,7 @@ never performs.
 
 | Row | Condition | Sentinel | Permanent? |
 |---|---|---|---|
-| RB1 | A candidate region (or one the merge depends on) reports `Profile.Valid == false` — the arrangement is degenerate or self-intersecting where it reaches a needed cell | `ErrUnsupported` | No — a differently-shaped input to the same op may resolve |
+| RB1 | A cell matched whole (a nesting proof or its result) reports `Profile.Valid == false` — the arrangement is degenerate or self-intersecting where it reaches that cell. An invalid cell in a merge is unresolved instead (§4.4) | `ErrUnsupported` | No — a differently-shaped input to the same op may resolve |
 | RB2 | `Union`'s surviving edges do not chain into exactly one simple closed loop after the assembly step commits (distinct from §4.4's *unresolved*: this is a resolved-but-broken assembly) | `ErrUnsupported` | No |
 | RB3 | §6's S8-equivalent: assembled loop's signed area flips or collapses | `ErrDegenerate` | No — depends on operand geometry |
 | RB4 | §6's S7-equivalent: a non-adjacent pair crosses, or contacts within the diameter-anchored noise floor | `ErrUnsupported` | No |
@@ -3768,8 +3770,9 @@ Class A3 reads `sketch`'s resolution of coincident line carriers
 (`sketch` `docs/coincident-carrier-resolution-design.md`, "Coincident line carriers"),
 which resolves a line pair only where both lines close loops (its
 shared-wall gate) and they are the same line at round-off (its identity
-gate). A pair outside either gate stays an invalid region, and the boolean
-refuses it as RB1 or takes the mesh path, as before.
+gate). A pair outside either gate stays an invalid region: a merge that
+needs it is unresolved and takes the next route (prism-boolean §4.4), and a
+whole-loop match that needs it refuses as RB1.
 
 ### 8. Do not do this
 
@@ -5389,7 +5392,8 @@ bosses reads it per ring through `prismcells.RingContact`, and its slab loops
 through `prismcells.ProveGroupApart` (general-boolean §3 "A1 as a brep"). A vertex lying on another region's line whose two
 edges leave that line within sketch's parallel band is
 reported by neither line query; sketch's arrangement reports such a region
-invalid, and the pair is refused before any contact reading runs
+invalid, so the merge is unresolved and the pair takes the mesh path, whose
+exact predicates decide the contact or refuse it
 (`apitest/union_tangent_contact_test.go`).
 
 A mirror join (`agent-docs/mirror-pattern-design.md` §5) builds a stacked payload by

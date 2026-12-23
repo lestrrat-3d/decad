@@ -32,18 +32,17 @@ import (
 //
 // resolved=false (err always nil in that case) means the selected set's own
 // topology is unresolved (§4.4): a disjoint footprint, an internal void, an
-// edge count outside {1, 2}, or a chain that does not close into one simple
-// loop. opName names the op for RB1's message alone.
-func Merge(budget *proofbound.WorkBudget, selected []*sketch.Profile, opName string) (momentinput.Profile, float64, bool, error) {
-	profile, delta, _, ok, err := MergeWithChain(budget, selected, opName)
+// edge count outside {1, 2}, a chain that does not close into one simple loop,
+// or a cell sketch reports invalid.
+func Merge(budget *proofbound.WorkBudget, selected []*sketch.Profile) (momentinput.Profile, float64, bool, error) {
+	profile, delta, _, ok, err := MergeWithChain(budget, selected)
 	return profile, delta, ok, err
 }
 
 // MergeWithChain also returns the Sketch edges that formed the result loop.
 // A caller can read their scene entity tags to retain source-face origins.
-func MergeWithChain(budget *proofbound.WorkBudget, selected []*sketch.Profile,
-	opName string) (momentinput.Profile, float64, []sketch.BoundaryEdge, bool, error) {
-	return mergeWithChain(budget, nil, selected, opName, nil)
+func MergeWithChain(budget *proofbound.WorkBudget, selected []*sketch.Profile) (momentinput.Profile, float64, []sketch.BoundaryEdge, bool, error) {
+	return mergeWithChain(budget, nil, selected, nil)
 }
 
 // MergeWithChainExactLineCuts is MergeWithChain for a common-axis
@@ -52,14 +51,13 @@ func MergeWithChain(budget *proofbound.WorkBudget, selected []*sketch.Profile,
 // between those points and charges no cut displacement
 // (reparameterizeExactLineLoop). Any other loop keeps its fragments and cut
 // charge. The chain is returned unchanged either way.
-func MergeWithChainExactLineCuts(budget *proofbound.WorkBudget, scene *sketch.Sketch, selected []*sketch.Profile,
-	opName string) (momentinput.Profile, float64, []sketch.BoundaryEdge, bool, error) {
-	return mergeWithChain(budget, scene, selected, opName, nil)
+func MergeWithChainExactLineCuts(budget *proofbound.WorkBudget, scene *sketch.Sketch, selected []*sketch.Profile) (momentinput.Profile, float64, []sketch.BoundaryEdge, bool, error) {
+	return mergeWithChain(budget, scene, selected, nil)
 }
 
 func mergeWithChain(budget *proofbound.WorkBudget, scene *sketch.Sketch, selected []*sketch.Profile,
-	opName string, candidate *unionCandidate) (momentinput.Profile, float64, []sketch.BoundaryEdge, bool, error) {
-	survivors, resolved, err := mergeSurvivors(budget, selected, opName)
+	candidate *unionCandidate) (momentinput.Profile, float64, []sketch.BoundaryEdge, bool, error) {
+	survivors, resolved, err := mergeSurvivors(budget, selected)
 	if err != nil || !resolved {
 		return momentinput.Profile{}, 0, nil, false, err
 	}
@@ -84,8 +82,8 @@ func mergeWithChain(budget *proofbound.WorkBudget, scene *sketch.Sketch, selecte
 // its one loop. The loops are the candidate boundaries only: whether they
 // bound disjoint lumps is the caller's to prove. cutDelta is the largest
 // over every loop.
-func MergeLoops(budget *proofbound.WorkBudget, selected []*sketch.Profile, opName string) ([]sectionrecord.LoopRecord, float64, bool, error) {
-	return mergeLoops(budget, nil, selected, opName)
+func MergeLoops(budget *proofbound.WorkBudget, selected []*sketch.Profile) ([]sectionrecord.LoopRecord, float64, bool, error) {
+	return mergeLoops(budget, nil, selected)
 }
 
 // MergeLoopsExactLineCuts is reserved for an A1 BRep Union of authenticated
@@ -93,14 +91,12 @@ func MergeLoops(budget *proofbound.WorkBudget, selected []*sketch.Profile, opNam
 // uses MergeRegionsExact, and a common-axis full-Revolve Boolean uses
 // MergeWithChainExactLineCuts. Other Boolean consumers keep their original
 // cut charge.
-func MergeLoopsExactLineCuts(budget *proofbound.WorkBudget, scene *sketch.Sketch, selected []*sketch.Profile,
-	opName string) ([]sectionrecord.LoopRecord, float64, bool, error) {
-	return mergeLoops(budget, scene, selected, opName)
+func MergeLoopsExactLineCuts(budget *proofbound.WorkBudget, scene *sketch.Sketch, selected []*sketch.Profile) ([]sectionrecord.LoopRecord, float64, bool, error) {
+	return mergeLoops(budget, scene, selected)
 }
 
-func mergeLoops(budget *proofbound.WorkBudget, scene *sketch.Sketch, selected []*sketch.Profile,
-	opName string) ([]sectionrecord.LoopRecord, float64, bool, error) {
-	survivors, resolved, err := mergeSurvivors(budget, selected, opName)
+func mergeLoops(budget *proofbound.WorkBudget, scene *sketch.Sketch, selected []*sketch.Profile) ([]sectionrecord.LoopRecord, float64, bool, error) {
+	survivors, resolved, err := mergeSurvivors(budget, selected)
 	if err != nil || !resolved {
 		return nil, 0, false, err
 	}
@@ -123,9 +119,11 @@ func mergeLoops(budget *proofbound.WorkBudget, scene *sketch.Sketch, selected []
 
 // mergeSurvivors is Merge's edge count: every boundary edge of every selected
 // cell keyed by (Entity, TStart, TEnd), an edge counted twice dropped as an
-// interior wall, an edge counted once kept, any other count unresolved. An
-// invalid selected cell is RB1.
-func mergeSurvivors(budget *proofbound.WorkBudget, selected []*sketch.Profile, opName string) ([]sketch.BoundaryEdge, bool, error) {
+// interior wall, an edge counted once kept, any other count unresolved. A
+// selected cell sketch reports invalid (self-intersection or other degeneracy,
+// such as two carriers closer than its vertex-merge distance) is unresolved
+// too, and the caller's next route reads the operands themselves.
+func mergeSurvivors(budget *proofbound.WorkBudget, selected []*sketch.Profile) ([]sketch.BoundaryEdge, bool, error) {
 	type edgeKey struct {
 		entity sketch.Entity
 		t0, t1 float64
@@ -136,10 +134,7 @@ func mergeSurvivors(budget *proofbound.WorkBudget, selected []*sketch.Profile, o
 			return nil, false, err
 		}
 		if !p.Valid {
-			// RB1: a candidate region the merge depends on is invalid. Every
-			// cell in `selected` is part of this op's result, so any invalid
-			// cell among them is a genuine refusal, not an unresolved topology.
-			return nil, false, InvalidRegionError(opName)
+			return nil, false, nil
 		}
 		for _, loop := range append([][]sketch.BoundaryEdge{p.Outer}, p.Holes...) {
 			for _, e := range loop {
@@ -594,9 +589,9 @@ func Select(budget *proofbound.WorkBudget, profiles []*sketch.Profile, matterA, 
 	return selected, nil
 }
 
-// InvalidRegionError is §9's RB1: a candidate region this op's result
-// depends on reports Profile.Valid == false. It is a genuine refusal past
-// §3.4's point of no return, never a reroute to the mesh path.
+// InvalidRegionError is §9's RB1: a cell that matched an operand's whole loops
+// reports Profile.Valid == false. It is a genuine refusal past §3.4's point of
+// no return. An invalid cell in a merge is unresolved instead (mergeSurvivors).
 func InvalidRegionError(op string) error {
 	return fmt.Errorf(`%w: the %s scene's arrangement reports an invalid region`, decaderr.ErrUnsupported, op)
 }

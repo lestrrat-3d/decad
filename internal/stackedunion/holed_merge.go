@@ -71,7 +71,7 @@ func (b *ubBuild) holedSlabRegions(ctx context.Context, sc *ubScene) ([]profileR
 		}
 		return nil, errUBMiss
 	}
-	loops, cutDelta, resolved, err := prismcells.MergeLoopsExactLineCuts(b.st.budget, sc.sketch, selected, "union")
+	loops, cutDelta, resolved, err := prismcells.MergeLoopsExactLineCuts(b.st.budget, sc.sketch, selected)
 	if err != nil {
 		return nil, err
 	}

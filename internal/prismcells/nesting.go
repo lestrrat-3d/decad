@@ -37,10 +37,9 @@ func MatchCut(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, prof
 		return nil, false, nil
 	}
 	if !match.Valid {
-		// RB1, matching the Union path's own behaviour: a candidate region
-		// the result depends on reports an invalid arrangement. Cut's matched
-		// profile is both its nesting proof and its result, so this one check
-		// covers both claims.
+		// RB1: a candidate region the result depends on reports an invalid
+		// arrangement. Cut's matched profile is both its nesting proof and its
+		// result, so this one check covers both claims.
 		return nil, false, InvalidRegionError("cut")
 	}
 	if touch, err := RegionContact(budget, tags); err != nil || touch {
@@ -328,7 +327,7 @@ func MatchIntersect(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin
 		return nil, false, false, nil
 	}
 	if !result.Valid {
-		// RB1, matching the Union/Cut paths' own behaviour.
+		// RB1, matching Cut's own behaviour.
 		return nil, false, false, InvalidRegionError("intersect")
 	}
 	return result, nested, true, nil

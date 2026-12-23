@@ -273,7 +273,7 @@ func (st *stackedUnionState) slabRegion(ctx context.Context, ia, ib int) (profil
 	if ok, err := m.SceneDelta.SharedSpansBounded(st.budget, m.Profiles); err != nil || !ok {
 		return profileRecord{}, false, err
 	}
-	merged, cutDelta, resolved, err := prismcells.Merge(st.budget, m.Profiles, "union")
+	merged, cutDelta, resolved, err := prismcells.Merge(st.budget, m.Profiles)
 	if fallBack, err := prismcells.AmplifiedFallback(m.SceneDelta.Amplified, err); fallBack || err != nil || !resolved {
 		return profileRecord{}, false, err
 	}
