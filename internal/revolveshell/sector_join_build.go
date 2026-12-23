@@ -2,6 +2,7 @@ package revolveshell
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"sync/atomic"
@@ -220,6 +221,49 @@ func buildSectorsJoinRefined(ctx context.Context, env topo.Env,
 	}
 }
 
+// sectorCap triangulates one sector's cap in the source plane and splits it
+// until its cone-map departure is at most capLimit. The root arc's stations all
+// lie on the arc before the cap is triangulated: each gap of angles inside the
+// sector is halved rootSplits times. No later split adds one, so every cell stays
+// on the tooth's side of the arc the ring holds.
+func sectorCap(ctx context.Context, cert *facetedrecord.RevolveLoftSectorCertificate, path []pointcone.SectorNode,
+	angles []float64, sector [2]float64, capLimit float64, rounds, rootSplits, maxCells int) (
+	[]pointcone.SectorNode, [][3]int, []pointcone.SectorEdge, float64, error) {
+	frame := cert.Base.PointSection.Source.Frame
+	nodes, err := RevolveSectorCapBoundary(path, cert.Section, frame,
+		splitRootAngles(angles, sector, rootSplits), sector)
+	if err != nil {
+		return nil, nil, nil, 0, err
+	}
+	caps, err := pointcone.SectorTriangulate(ctx, nodes, frame)
+	if err != nil {
+		return nil, nil, nil, 0, triangulation.WrapLoftError(err)
+	}
+	nodes, caps, edges, farRound, err := pointcone.SectorSubdivide(ctx, nodes, caps, rounds)
+	if err != nil || math.IsInf(capLimit, 1) {
+		return nodes, caps, edges, farRound, err
+	}
+	for round := range 4 {
+		upper, lower, err := SectorConeCapBounds(nodes, caps, cert.Trim)
+		if err != nil {
+			return nil, nil, nil, 0, err
+		}
+		if max(upper, lower) <= capLimit {
+			return nodes, caps, edges, farRound, nil
+		}
+		if round == 3 {
+			break
+		}
+		var extraRound float64
+		nodes, caps, edges, extraRound, err = SectorRefineCap(ctx, nodes, caps, edges, cert.Trim, capLimit, maxCells)
+		if err != nil {
+			return nil, nil, nil, 0, err
+		}
+		farRound = proofbound.AbsSumUpper(farRound, extraRound)
+	}
+	return nil, nil, nil, 0, fmt.Errorf("%w: sector cap refinement is exhausted", decaderr.ErrUnsupported)
+}
+
 func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	cert *facetedrecord.RevolveLoftSectorCertificate, sources []facetedrecord.Payload,
 	sagAllowance, capLimit float64, capRounds int, ceiling float64) (*topo.Body, *facetedrecord.RevolvedSectionRing, error) {
@@ -233,40 +277,15 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 		path[i] = pointcone.SectorNode{P: node.Point, GroupToNext: node.GroupToNext,
 			Crossing: node.Crossing, RootBoundary: node.RootBoundary, Angle: node.Angle}
 	}
-	original, err := RevolveSectorCapBoundary(path, section,
-		base.PointSection.Source.Frame, regularSource, sourceSector)
+	maxCells := sectorJoinMaxAuditTriangles / (2 * len(sources))
+	original, caps, edges, farRound, err := sectorCap(ctx, cert, path, regularSource, sourceSector,
+		capLimit, capRounds, capRounds, maxCells)
+	for splits := capRounds + 1; errors.Is(err, errSectorRootStations) && splits <= capRounds+4; splits++ {
+		original, caps, edges, farRound, err = sectorCap(ctx, cert, path, regularSource, sourceSector,
+			capLimit, capRounds, splits, maxCells)
+	}
 	if err != nil {
 		return nil, nil, err
-	}
-	caps, err := pointcone.SectorTriangulate(ctx, original, base.PointSection.Source.Frame)
-	if err != nil {
-		return nil, nil, triangulation.WrapLoftError(err)
-	}
-	original, caps, edges, farRound, err := pointcone.SectorSubdivide(ctx, original, caps, capRounds)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !math.IsInf(capLimit, 1) {
-		maxCells := sectorJoinMaxAuditTriangles / (2 * len(sources))
-		for round := range 4 {
-			upper, lower, capErr := SectorConeCapBounds(original, caps, record)
-			if capErr != nil {
-				return nil, nil, capErr
-			}
-			if max(upper, lower) <= capLimit {
-				break
-			}
-			if round == 3 {
-				return nil, nil, fmt.Errorf("%w: sector cap refinement is exhausted", decaderr.ErrUnsupported)
-			}
-			var extraRound float64
-			original, caps, edges, extraRound, err = SectorRefineCap(ctx,
-				original, caps, edges, record, capLimit, maxCells)
-			if err != nil {
-				return nil, nil, err
-			}
-			farRound = proofbound.AbsSumUpper(farRound, extraRound)
-		}
 	}
 	motions := make([]r3.Transform, len(sources))
 	charges := make([]massmoment.MapCharge, len(sources))

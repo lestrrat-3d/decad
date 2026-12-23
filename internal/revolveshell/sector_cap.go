@@ -48,6 +48,26 @@ func rootGeneratorPoint(frame r3.Frame, apex, direction r3.Vec) (r3.Vec, bool) {
 	return point, proofbound.FiniteVec(point) && distance > 0
 }
 
+// splitRootAngles returns the angles strictly inside sector, with every gap
+// between them and to the sector's ends halved splits times. The angles ascend.
+func splitRootAngles(angles []float64, sector [2]float64, splits int) []float64 {
+	stations := []float64{sector[0]}
+	for _, angle := range angles {
+		if sector[0] < angle && angle < sector[1] {
+			stations = append(stations, angle)
+		}
+	}
+	stations = append(stations, sector[1])
+	for range splits {
+		next := make([]float64, 0, 2*len(stations))
+		for i, angle := range stations[1:] {
+			next = append(next, stations[i], stations[i]*0.5+angle*0.5)
+		}
+		stations = append(next, sector[1])
+	}
+	return stations[1 : len(stations)-1]
+}
+
 // RevolveSectorCapBoundary closes the certified outside route with stations
 // on the root face. Every root station has an exact matching angular index in
 // the revolved section mesh. Angles are about the section's axis, in its
