@@ -332,8 +332,10 @@ S6 do not apply to it. It admits:
   one within a level's own displacement is `ErrUnsupported`;
 - a sheet with no hole whose outline encloses the target's outline. `prismcells.SheetCovers`
   reads it from Sketch by clean nesting (prism §4.2): one cell has the sheet's untouched
-  outline as its outer loop and the target's as its only hole. A sheet drawn flush with
-  the target reads as not covering. Both outlines are whole lines, circles and arcs.
+  outline as its outer loop and the target's as its only hole. `prismcells.RegionContact`
+  then refuses any point the two outlines share, since the arrangement cuts neither a
+  tangency nor a shallow crossing of a curve. A sheet drawn flush with or touching the
+  target reads as not covering. Both outlines are whole lines, circles and arcs.
 
 Both pieces record the level as the nearest float, its rounding and the exact rational
 (`prismplacement.DenoteLevel`), so an all-line target splits into two `Exact` volumes.

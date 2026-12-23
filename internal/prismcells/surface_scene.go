@@ -117,7 +117,9 @@ func ResolveSurfaceSplit(ctx context.Context, budget *proofbound.WorkBudget,
 // outline of target, by clean nesting: Sketch returns one cell bounded by the
 // sheet's untouched outline with the target's untouched outline as its only
 // hole (agent-docs/prism-boolean-design.md §4.2). The target's holes play no part.
-// False means not proven: a shared or crossed outline reads false too. The
+// The arrangement cuts neither a tangency nor a shallow crossing of a curve, so
+// RegionContact also refuses any point the two outlines share. False means not
+// proven: a shared, touching or crossed outline reads false too. The
 // two placements must share one axis exactly.
 func SheetCovers(ctx context.Context, budget *proofbound.WorkBudget, sheet, target SurfaceOperand) (bool, error) {
 	if len(sheet.Profile.Holes) != 0 {
@@ -159,7 +161,11 @@ func SheetCovers(ctx context.Context, budget *proofbound.WorkBudget, sheet, targ
 	if !match.Valid {
 		return false, InvalidRegionError("split")
 	}
-	return true, nil
+	touch, err := RegionContact(budget, tags)
+	if err != nil {
+		return false, err
+	}
+	return !touch, nil
 }
 
 func recordSurfaceCellContext(ctx context.Context, cell *sketch.Profile) (momentinput.Profile, error) {
