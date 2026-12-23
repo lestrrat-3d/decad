@@ -1386,10 +1386,8 @@ needs the centroid, or even the origin, inside the polygon. A curved section
 still needs exact central symmetry (§17.4), and a line-and-arc path still
 needs its centroid on the axis (§17.2). The path is one positive-Z `LineTo` from the
 origin, and the absolute denoted angle is at most one radian. One Loft cell
-builds it. A wide thin section can fold the long walls of one flat cell
-through each other (a 15.4 × 4.75 mm rectangle does at 35°–55°). The build
-does not test for that: the body commits, and `Verify` reports it invalid from
-Loft's facet audit, which the payload holds unrun. Sheets, mitred joins, section scale, other paths and other profiles
+builds it when that angle is also within the section's cell-turn limit
+(§17.6); otherwise §17.3's stations do. Sheets, mitred joins, section scale, other paths and other profiles
 are S11 refusals. The preflight uses exact rational coordinates and commits no
 body on refusal. The twist must start on the origin XY sketch; a consumer needing
 another axis builds at the origin and moves the body with `Transform`, which
@@ -1515,13 +1513,13 @@ ten live Faces, source roles, placement replay, and `VerifyAll`.
 
 The same centred, strictly convex 3–256-edge polygon and positive-Z line
 admit a nonzero absolute angle at most one full turn when §17.1's one cell
-does not apply (an angle above one radian) or is refused as degenerate.
+does not apply (an angle above one radian or above the §17.6 limit).
 The denoted angle is compared with the upper rational bound on `2*pi`.
 Other path, profile, sheet, mitre and scale inputs retain §17.1's refusals.
 The build commits no body when a station or proof gate refuses.
 
 The builder chooses 2–64 equal-height cells. Each cell's angle is at most
-one radian, and §17.1's one-cell departure estimate must be at most four
+the §17.6 limit, which is at most one radian, and §17.1's one-cell departure estimate must be at most four
 percent of the profile's maximum L1 radius. Before building a cell, it
 counts `2*edges*cells + 2*(edges-2)` held triangles and refuses a count
 whose pair count exceeds the existing 8,000,000-test ceiling. An input
@@ -1709,6 +1707,43 @@ published volume meets `|det B|` times the unplaced enclosure. It checks that
 each published area, body and face, meets the unplaced enclosure scaled by
 the Gershgorin range of `cof(B)ᵀcof(B)`, which holds the squared area factor
 of every plane.
+
+### 17.6 Cell-turn limit
+
+One straight-path Loft cell holds each wall as the triangles
+`(V[j], V[j+1], W[j+1])` and `(V[j], W[j+1], W[j])`, where `V` is the chord
+polygon Loft stations and `W = R(a)V` is the same polygon turned by the cell
+angle `a`. A wide thin section turned too far in one cell folds its long walls
+through each other (a 15.4 × 4.75 mm rectangle does from about 34°, which is
+`2*atan(4.75/15.4)`). The builder picks the cell count from `V` and the angle
+so that this cannot happen. It runs no test on the result.
+
+Take `g`, the area centroid of `V`, and `p = V[j] - g`, `q = V[j+1] - g`,
+`e = q - p`. At height fraction `u` a cell's horizontal slice is the polygon
+with vertices `A_j = M V[j]` and `B_j = A_j + u(W[j+1] - W[j])`, where
+`M = (1-u)I + uR(a)`. Its edges are `u R(a)e` and `(1-u)e`. Seen from `M g`,
+every edge turns forward when `cross(p, R(a)e) > 0` and
+`cross(R(a)q, e) > 0` for a counter-clockwise `V`: each edge's cross product is
+then a non-negative mix of those with `cross(p, e) = cross(q, e) > 0`, for
+every `u`. No vertex reaches `M g`, so the winding number stays the one of
+`u = 0`, and a closed walk whose angle about a point only increases, once
+round, is simple. Slices at different heights cannot meet, and adjacent cells
+share only their station, so the whole held boundary is free of contact with
+itself. The rotation centre of the twist does not enter.
+
+With `c = cross(p, e)` and `s` the sign of `a` (mirrored for a clockwise `V`),
+the two conditions hold while `|a|` is below both `atan2(c, -s*(p·e))` and
+`atan2(c, s*(q·e))` for every edge. The limit is 15/16 of the least of these
+and at most one radian; the margin is far larger than the rounding of the held
+stations. For most sections only one twist sense is restricted.
+
+The limit is sufficient, not necessary. A rectangle's slices first meet at
+twice the limit's angle before the margin, so a cell count can be up to about
+twice the least that would stay simple. A section needing more than 64 cells,
+or more cells than the facet-pair ceiling allows, is `ErrUnsupported`.
+The line-and-arc path (§17.2) does not apply the limit: its straight span is
+one cell, and `Verify`'s facet audit reports a crossing there. A twisted
+`Shell` builds its own offset boundary and does not apply it either.
 
 ## 18. Helical path
 

@@ -253,8 +253,12 @@ result that passes through its own faces therefore builds and reports success.
 
 `Loft`, `LoftChain`, `LoftSections`, `LoftFromPoint`, `LoftFaces`, a twisted `Sweep` and the `Shell` of one follow the
 same rule. A crossing loft correspondence or a folded twisted wall therefore builds. `Verify` reports it as invalid for
-`Loft`, `LoftChain` and a twisted `Sweep`, and as validity undecided for the others. A twisted `Sweep` of a wide, thin
-section holds one ruled cell up to one radian, and that cell folds through itself over part of the range.
+`Loft`, `LoftChain` and a twisted `Sweep`, and as validity undecided for the others.
+
+A twisted `Sweep` along one straight line picks its number of ruled cells from the section and the angle, so that the
+faces of each cell cannot cross. A thin section or a large angle takes more cells. A section that would need more than
+64 cells returns `ErrUnsupported`. This rule does not cover the line-and-arc path, whose straight span is one cell:
+a wide, thin section can cross itself there, and `Verify` reports it as invalid.
 
 A helical sweep admits up to 10.625 turns within its fixed station count. Separation work can
 limit it further. `Tessellate` and STEP refuse a chord finer than the held mesh bound. For example, a 5 mm

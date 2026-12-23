@@ -89,6 +89,10 @@ func (p Payload) refinable() (poly TwistPolygon, theta float64,
 	if err != nil {
 		return poly, 0, thetaIv, 0, false
 	}
+	cellLimit, err := maxTwistCellAngle(p.Profile, p.Plane, p.RecordArea, theta)
+	if err != nil || proofbound.DivUpper(upper, float64(cells)) > cellLimit {
+		return poly, 0, thetaIv, 0, false
+	}
 	return poly, theta, thetaIv, cells, true
 }
 

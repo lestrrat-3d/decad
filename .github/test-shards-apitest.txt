@@ -3626,3 +3626,7 @@
 15	0.00	TestVerifyRunsHeldCheckOfLoftFaces
 15	0.00	TestVerifyRunsHeldCheckOfTwistedShell
 15	0.00	TestProvePairSeparatedWaitsForLoftCheck
+15	0.50	TestVerifyPassesWideThinTwist
+15	0.50	TestSweepTwistWideThinOtherSenseKeepsOneCell
+15	0.50	TestVerifyPassesVeryThinTwist
+15	0.50	TestSweepTwistRefusesSectionNeedingTooManyCells
