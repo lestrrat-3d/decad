@@ -925,6 +925,28 @@ It does not retry an error from the one-scene or specialized evaluator. Its
 output may be analytic or faceted according to the pair evaluator; every pair
 must pass its existing boundary and occupied-volume proof.
 
+### 4.8 Joining in halves
+
+A chain of n bodies puts the growing result through up to n joins. For four or
+more bodies `unionmany.PrismChain` therefore first joins the first half, then
+the second half, then the two results, each half the same way, so one body
+takes part in about log2(n) joins. Union is associative and commutative on
+regularized sets, so every grouping denotes the same set, and each pair is an
+ordinary Union with its own proofs.
+
+| Case | Rule |
+|---|---|
+| Exact bodies | The halves run first, in the order given, through `booleandispatch.Analytic` alone. A pair that needs a mesh, refuses, or warns ends the attempt before any mesh is built, and the bodies join left to right. A set that joins exactly in its own order therefore never becomes a mesh. |
+| Mesh result | Once a left-to-right result is a mesh, it and the bodies still to join are sorted by box center along the axis the centers spread over most, and joined in halves through `booleandispatch.Body`. Sorting puts neighbours together, so fewer pairs join bodies that do not meet. It chooses only the order. A refused pair ends the attempt, and the left-to-right join continues from where it was. |
+| Refusal | The left-to-right join alone states a refusal. An evaluator failure and cancellation surface from either. |
+| Identities | n bodies take n-1 producer identities in either order, and the final result takes the last. An abandoned attempt's identities are used again; nothing it built is published. |
+| Warnings | `opdiagnostic.UnionSummaries.AddJoin` names the original operand when a pair's input is one, and the whole result when it is a transient body. An abandoned attempt's warnings are dropped. |
+
+An attempt that is abandoned costs the joins it made. The mesh bound composes
+over fewer steps, and each pair meshes its curved inputs at a chord sized to that
+pair, so the bounds normally come out tighter than the chain's
+(`apitest.TestUnionManyMeshBoundTighterThanPairs`).
+
 ## 5. Authentication
 
 For a disjoint whole-circle group, the source-clearance check may use exact
