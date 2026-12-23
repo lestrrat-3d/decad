@@ -43,6 +43,7 @@ type Mesh struct {
 	VolSymDiff       float64
 	AreaSlack        float64
 	DPair            float64
+	Enclosure        *Enclosure // Payload.Enclosure
 }
 
 // LeaveCheck records run on body as a check of the held mesh it was built from
@@ -740,14 +741,14 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 	}
 
 	// Centroid: the exact first moment over the exact volume; the bound is
-	// the symmetric-difference mass displaced to the farthest point of the
-	// result's box, with that distance itself as the honest ceiling. DPair
-	// caps the distance.
+	// the symmetric-difference mass displaced to the pair's own diameter,
+	// with the diameter itself as the honest ceiling. A proven enclosure of
+	// the true result can give a shorter distance. The held box alone cannot:
+	// a true lump the held mesh lost lies outside it.
 	var centroid r3.Vec
 	var centroidBound float64
 	if budget.Replay {
-		centroid, centroidBound, err = replayCentroid(ctx, budget, moments, volRat, in.VolSymDiff, in.DPair,
-			lo, hi, extremeErr)
+		centroid, centroidBound, err = replayCentroid(ctx, budget, moments, volRat, in.VolSymDiff, in.DPair)
 		if err != nil {
 			return nil, nil, 0, err
 		}
@@ -760,8 +761,13 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 		centroid.Y, _ = cy.Float64()
 		centroid.Z, _ = cz.Float64()
 		round := [3]float64{proofbound.RatAbsDiff(cx, centroid.X), proofbound.RatAbsDiff(cy, centroid.Y), proofbound.RatAbsDiff(cz, centroid.Z)}
-		reach := facetproof.CentroidReach([3]float64{centroid.X, centroid.Y, centroid.Z}, round, lo, hi, extremeErr)
-		cenBound := facetproof.FacetedCentroidAllowance(in.VolSymDiff, math.Min(in.DPair, reach), VolFloor(volRat, in.VolSymDiff))
+		reach := in.DPair
+		if e := in.Enclosure; e != nil {
+			held := [3]float64{centroid.X, centroid.Y, centroid.Z}
+			reach = math.Min(reach, math.Max(facetproof.CentroidReach(held, round, lo, hi),
+				facetproof.CentroidReach(held, round, e.Lo, e.Hi)))
+		}
+		cenBound := facetproof.FacetedCentroidAllowance(in.VolSymDiff, reach, VolFloor(volRat, in.VolSymDiff))
 		cenRound := proofbound.Radius3D(math.Max(round[0], math.Max(round[1], round[2])))
 		centroidBound = proofbound.AbsSumUpper(cenBound, cenRound)
 	}

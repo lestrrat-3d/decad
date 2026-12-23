@@ -49,6 +49,7 @@ func buildWithCarriers(ctx context.Context, env topo.Env, pp Payload,
 	}
 	pp.Diameter = diameterReading
 	pp.FaceOf = faceOf
+	pp.Enclosure = nil
 	body.Payload = pp
 	body.HeldChecks = slices.Clone(pp.HeldChecks)
 	if err := ctx.Err(); err != nil {
@@ -78,6 +79,7 @@ func BuildWithProofBounded(ctx context.Context, budget *proofbound.WorkBudget, e
 	}
 	pp.Diameter = diameterReading
 	pp.FaceOf = faceOf
+	pp.Enclosure = nil
 	body.Payload = pp
 	body.HeldChecks = slices.Clone(pp.HeldChecks)
 	if err := ctx.Err(); err != nil {
@@ -107,6 +109,7 @@ func BuildWithProofReplay(ctx context.Context, budget *proofbound.WorkBudget, en
 	}
 	pp.Diameter = diameter
 	pp.FaceOf = faceOf
+	pp.Enclosure = nil
 	body.Payload = pp
 	body.HeldChecks = slices.Clone(pp.HeldChecks)
 	if err := ctx.Err(); err != nil {
@@ -155,6 +158,6 @@ func ChargeAreaSlack(body *topo.Body, extra float64) error {
 func meshOfPayload(pp Payload) Mesh {
 	in := Mesh{Verts: pp.Verts, VertexBound: pp.VertexBound, Tris: pp.Tris, Src: pp.Src,
 		Groups: pp.Groups, AxialSectionJoin: pp.AxialSectionJoin,
-		VolSymDiff: pp.VolSymDiff, AreaSlack: pp.AreaSlack, DPair: pp.DPair}
+		VolSymDiff: pp.VolSymDiff, AreaSlack: pp.AreaSlack, DPair: pp.DPair, Enclosure: pp.Enclosure}
 	return in
 }

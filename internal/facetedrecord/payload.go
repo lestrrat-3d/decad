@@ -157,6 +157,10 @@ type Payload struct {
 	VolSymDiff float64
 	AreaSlack  float64
 	DPair      float64
+	// Enclosure is a box proven to contain the true result without reading
+	// the held mesh, or nil. The build reads it for the centroid bound and
+	// stores the payload without it, so no derived payload carries one.
+	Enclosure *Enclosure
 
 	// Diameter is the held Faceted body's own diameter for Verify's
 	// tolerance gate. It is computed from every payload vertex, including
@@ -271,6 +275,9 @@ func (fp Payload) OccupancyRecord() *occupancy.Record {
 
 // Transform is the accumulated rigid placement.
 func (fp Payload) Transform() r3.Transform { return fp.Xform }
+
+// Enclosure is an axis-aligned box a true result lies in.
+type Enclosure struct{ Lo, Hi r3.Vec }
 
 // SurveyClass names the payload class a staged survey diagnostic and the
 // tessellate refusal report: the root type name this payload replaced.

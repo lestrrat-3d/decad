@@ -9,6 +9,7 @@ package booloperand
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
@@ -96,6 +97,44 @@ func Extent(b *topo.Body) meshbool.ChordOperand {
 	inf := box.Bound.Base()
 	pad := r3.NewVec(inf, inf, inf)
 	return meshbool.ChordOperand{Lo: box.Min.Sub(pad), Hi: box.Max.Add(pad)}
+}
+
+// IntersectionEnclosure is a box the true intersection of a and b lies in, or
+// nil when neither operand proves its own box. The intersection lies in each
+// operand, so one proven box is enough.
+func IntersectionEnclosure(a, b *topo.Body) *facetedrecord.Enclosure {
+	var out *facetedrecord.Enclosure
+	for _, operand := range [2]*topo.Body{a, b} {
+		if !provesBox(operand.Payload) {
+			continue
+		}
+		e := Extent(operand)
+		down, up := math.Inf(-1), math.Inf(1)
+		lo := r3.NewVec(math.Nextafter(e.Lo.X, down), math.Nextafter(e.Lo.Y, down), math.Nextafter(e.Lo.Z, down))
+		hi := r3.NewVec(math.Nextafter(e.Hi.X, up), math.Nextafter(e.Hi.Y, up), math.Nextafter(e.Hi.Z, up))
+		if out == nil {
+			out = &facetedrecord.Enclosure{Lo: lo, Hi: hi}
+			continue
+		}
+		out.Lo = r3.NewVec(max(out.Lo.X, lo.X), max(out.Lo.Y, lo.Y), max(out.Lo.Z, lo.Z))
+		out.Hi = r3.NewVec(min(out.Hi.X, hi.X), min(out.Hi.Y, hi.Y), min(out.Hi.Z, hi.Z))
+	}
+	return out
+}
+
+// provesBox reports whether a body's box is known to contain its true solid: a
+// prism's is read from its recorded section, and a faceted body with no error
+// is its own true solid. An approximate faceted body's box is read from the
+// held mesh, which can have lost a whole lump.
+func provesBox(payload topo.Payload) bool {
+	switch p := payload.(type) {
+	case prismrecord.Payload:
+		return true
+	case facetedrecord.Payload:
+		return p.MeshBound == 0 && p.VolSymDiff == 0
+	default:
+		return false
+	}
 }
 
 // sectionDisplacement is the proven displacement between a body's recorded

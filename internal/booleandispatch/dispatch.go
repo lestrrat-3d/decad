@@ -13,6 +13,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/axialsection"
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
+	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
 	"github.com/lestrrat-3d/decad/internal/crossbore"
@@ -515,6 +516,9 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	}
 	if op == meshbool.OpCut {
 		eval.Payload.CrossCylinderBore = crossbore.RecognizeBore(a, b)
+	}
+	if op == meshbool.OpIntersect && eval.Shift == nil {
+		eval.Payload.Enclosure = booloperand.IntersectionEnclosure(a, b)
 	}
 
 	// Adjacent exact coplanar faces of the two operands become one face (agent-docs/union-face-merge-design.md).

@@ -21,8 +21,7 @@ func (m replayCentroidMeter) SpendWork(_ context.Context, n uint64) error {
 	_, err := m.b.StepN(n)
 	return err
 }
-func replayCentroid(ctx context.Context, b *proofbound.WorkBudget, moments [3]*big.Rat, volume *big.Rat, sym, diam float64,
-	lo, hi r3.Vec, extremeErr float64) (r3.Vec, float64, error) {
+func replayCentroid(ctx context.Context, b *proofbound.WorkBudget, moments [3]*big.Rat, volume *big.Rat, sym, diam float64) (r3.Vec, float64, error) {
 	meter := replayCentroidMeter{b}
 	if err := b.ReserveBytes(256); err != nil {
 		return r3.Vec{}, 0, err
@@ -58,8 +57,7 @@ func replayCentroid(ctx context.Context, b *proofbound.WorkBudget, moments [3]*b
 	if floor <= 0 {
 		floor = 0
 	}
-	reach := facetproof.CentroidReach(values, errors, lo, hi, extremeErr)
-	allowance := facetproof.FacetedCentroidAllowance(sym, math.Min(diam, reach), floor)
+	allowance := facetproof.FacetedCentroidAllowance(sym, diam, floor)
 	round := proofbound.Radius3D(math.Max(errors[0], math.Max(errors[1], errors[2])))
 	return r3.Vec{X: values[0], Y: values[1], Z: values[2]}, proofbound.AbsSumUpper(allowance, round), nil
 }
