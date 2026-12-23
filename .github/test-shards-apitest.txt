@@ -3653,3 +3653,6 @@
 15	0.00	TestCutExtrudeTangentThroughCircle
 15	0.00	TestCutTangentThroughKeepsStock
 15	0.00	TestPatternedRowBoundStaysSmall
+15	0.00	TestUnionManySteppedBoxesStayExact
+15	0.00	TestUnionManyPinsThroughPlateStayExact
+15	0.00	TestUnionManyMeshBoundTighterThanPairs

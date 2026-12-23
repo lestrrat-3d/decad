@@ -7,7 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
-// UnionSummaries collects accepted pair-step warnings in a left-to-right Union.
+// UnionSummaries collects accepted pair-step warnings of one many-body Union.
 // Storage grows with public operands and warning mechanisms, never mesh pieces.
 // The zero value is ready to use; discard it if any later pair fails.
 type UnionSummaries struct {
@@ -23,14 +23,23 @@ type unionLocation struct {
 // After the first pair, its first input is a transient result: a warning about
 // that input has no single original argument and is recorded at the whole result.
 func (s *UnionSummaries) AddPair(records []Record, nextOperand int) {
+	first := 0
+	if nextOperand > 1 {
+		first = -1
+	}
+	s.AddJoin(records, first, nextOperand)
+}
+
+// AddJoin maps the pair's first and second inputs to first and second, each the
+// original zero-based operand index of an input body or -1 for a transient
+// result, whose warnings are recorded at the whole result.
+func (s *UnionSummaries) AddJoin(records []Record, first, second int) {
 	for _, record := range records {
 		switch record.Operand {
 		case 0:
-			if nextOperand > 1 {
-				record.Operand = -1
-			}
+			record.Operand = first
 		case 1:
-			record.Operand = nextOperand
+			record.Operand = second
 		}
 		if s.records == nil {
 			s.records = make(map[unionLocation]Record)
