@@ -7964,11 +7964,15 @@ its section's `δ` plus the off-plane distance, its two end-plane gaps and any `
 adds each operand's lateral offset and the reference's, since the result keeps the reference's end frame.
 
 An operand's `PlaneGap` bounds how far its true end planes sit from the recorded ones along the normal. `Place` adds to
-it the larger of the two end-plane height gaps and the off-plane charge (`patternrecord.RegionNormalCharge`) over the
-section's extent widened by the operand's own `Delta`, on top of any `PlaneGap` the operand inherits from a join. A prism
+it the larger of the two end-plane height gaps and the off-plane charge
+(`patternrecord.PreparedRegion.NormalCharge`) over the section's extent widened by the operand's own `Delta`, on top of any `PlaneGap` the operand inherits from a join. A prism
 reference (`Operand.AsReference`) charges the gap between each raised frame's plane and the exact level plane into its
 `PlaneGap`, not into `Delta`. The scale term of an arc is conservative: the three
 pinned points of the image arc are the exact images, so the three-times argument already covers the arc.
+
+A section's extent and its fit splines' exact spans do not depend on the placement. `Place` reads them once per distinct
+section (`patternrecord.PrepareRegion`) and every copy that holds the same segment storage shares them. The mapped
+points, the moved spans and every charge are computed per copy.
 
 #### 4. The result
 
@@ -8158,7 +8162,8 @@ the raised origin charged as its lateral offset, and the offset of its raised pl
 5. `UnionProfiles` of the chosen regions. A union `sketch` declines to build, or one with a `Partial` edge that is not
    `TExact`, is a miss. This is decad's reject-only rule (CLAUDE.md): sketch's own certificate decides, and decad never
    repairs a fragment it reports inexact.
-6. Record the union profile through the seam (`sectioncert.RecordProfile`) and build the loft of two identical sections
+6. Record the union profile through the seam's record walk (`sketchrecord.RecordProfileLoops`), without arranging the
+   private, unchanged scene again to authenticate it, and build the loft of two identical sections
    between the operands' end planes with `loftrecord.Build`. The result is a matching axial loft whose own bounds are
    computed fresh.
 

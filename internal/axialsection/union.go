@@ -12,8 +12,8 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
-	"github.com/lestrrat-3d/decad/internal/sectioncert"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/sketchrecord"
 )
 
 // Union returns the union of the hole-free sections as one recorded profile. Every
@@ -106,12 +106,16 @@ func unionArea(ctx context.Context, sections []momentinput.Profile) (momentinput
 			}
 		}
 	}
-	// The seam gate: a fragment sketch left uncertified is refused here too.
-	record, _, area, err := sectioncert.RecordProfile(s, u)
+	// The scene is private and u is sketch's own answer from its unchanged state, so
+	// no second arrangement has to authenticate it (sketchrecord.AuthenticateProfile
+	// guards against caller changes). The record walk is still the seam gate: it
+	// refuses an invalid region, a fragment sketch left uncertified, a bad range or an
+	// open loop.
+	outer, holes, err := sketchrecord.RecordProfileLoops(u)
 	if err != nil {
 		return momentinput.Profile{}, 0, false, err
 	}
-	return record, area, true, nil
+	return momentinput.Profile{Outer: outer, Holes: holes}, u.Area, true, nil
 }
 
 // whole reports whether seg is a whole edge walked either way.

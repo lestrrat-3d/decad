@@ -15,6 +15,17 @@ import (
 
 type FitSplineSeg = sectionrecord.FitSplineSeg
 
+// PreparedRegion is a region beside what placing it reads from the region alone:
+// its extent and the exact spans of its fit splines. Copies of one section share
+// it, so each placement computes only what its own map changes. It is read-only
+// after PrepareRegion, and the region must not change while it is in use.
+type PreparedRegion struct {
+	region Region
+	ext    regionBounds
+	// fits holds the exact spans of every fit spline, in segment order, the outer loop first.
+	fits [][]geom.ExactFitSpan
+}
+
 // MovePlaneRegion re-records every segment of a region through the exact
 // in-plane map pm, keeping each segment's kind, sense and range. It returns
 // the moved region beside an upper bound on how far any point of the moved
@@ -29,10 +40,16 @@ type FitSplineSeg = sectionrecord.FitSplineSeg
 // the image of a circle or arc is a circle or arc. A segment kind with no such
 // image is ErrUnsupported.
 func MovePlaneRegion(budget *proofbound.WorkBudget, region Region, pm PlaneMap) (Region, float64, error) {
-	ext, err := regionExtent(region)
+	prepared, err := PrepareRegion(region)
 	if err != nil {
 		return Region{}, 0, err
 	}
+	return prepared.Move(budget, pm)
+}
+
+// Move is MovePlaneRegion of the prepared region.
+func (p PreparedRegion) Move(budget *proofbound.WorkBudget, pm PlaneMap) (Region, float64, error) {
+	region, ext, fits := p.region, p.ext, p.fits
 	normal := pm.NormalCharge(ext.u, ext.v)
 	if limit := OffPlaneLimit * ext.scale(pm); normal > limit {
 		return Region{}, 0, fmt.Errorf(`%w: the placed section sits %g mm off the reference plane, past the %g mm a placement's rounding explains`,
@@ -47,7 +64,11 @@ func MovePlaneRegion(budget *proofbound.WorkBudget, region Region, pm PlaneMap) 
 			if err := budget.Step(); err != nil {
 				return LoopRecord{}, err
 			}
-			moved, charge, err := movePlaneSegment(seg, pm, mv, ext.defect)
+			var spans []geom.ExactFitSpan
+			if _, ok := seg.(FitSplineSeg); ok {
+				spans, fits = fits[0], fits[1:]
+			}
+			moved, charge, err := movePlaneSegment(seg, spans, pm, mv, ext.defect)
 			if err != nil {
 				return LoopRecord{}, err
 			}
@@ -70,19 +91,17 @@ func MovePlaneRegion(budget *proofbound.WorkBudget, region Region, pm PlaneMap) 
 	return out, proofbound.AbsSumUpper(delta, normal), nil
 }
 
-// RegionNormalCharge is MovePlaneRegion's off-plane term over region's extent
+// NormalCharge is Move's off-plane term over the region's extent
 // widened by margin mm on each in-plane axis: an upper bound on how far any
-// point within margin of region, placed by pm, sits off the reference plane
+// point within margin of the region, placed by pm, sits off the reference plane
 // along its normal (agent-docs/prism-boolean-design.md Part P §2).
-func RegionNormalCharge(region Region, pm PlaneMap, margin float64) (float64, error) {
-	ext, err := regionExtent(region)
-	if err != nil {
-		return 0, err
-	}
-	return pm.NormalCharge(proofbound.AbsSumUpper(ext.u, margin), proofbound.AbsSumUpper(ext.v, margin)), nil
+func (p PreparedRegion) NormalCharge(pm PlaneMap, margin float64) float64 {
+	return pm.NormalCharge(proofbound.AbsSumUpper(p.ext.u, margin), proofbound.AbsSumUpper(p.ext.v, margin))
 }
 
-func movePlaneSegment(seg CurveSegment, pm PlaneMap, mv PointMotion, defect float64) (CurveSegment, float64, error) {
+// movePlaneSegment moves one segment. spans are the exact spans of seg when it is
+// a fit spline, and are unused otherwise.
+func movePlaneSegment(seg CurveSegment, spans []geom.ExactFitSpan, pm PlaneMap, mv PointMotion, defect float64) (CurveSegment, float64, error) {
 	pts := func(in ...Point2) ([]Point2, float64, error) {
 		moved := make([]Point2, len(in))
 		worst := 0.0
@@ -132,7 +151,7 @@ func movePlaneSegment(seg CurveSegment, pm PlaneMap, mv PointMotion, defect floa
 			}
 			moved[k] = m
 		}
-		charge, err := fitMoveCharge(s.Fit, moved, pm)
+		charge, err := fitMoveCharge(spans, moved, pm)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -150,7 +169,7 @@ func dist2(a, b Point2) float64 {
 }
 
 // fitMoveCharge bounds the distance between the refit spline through moved and
-// the image under pm of the spline through src, in both directions. Both are
+// the image under pm of the spline whose exact spans are ss, in both directions. Both are
 // piecewise cubics with exact rational coefficients (geom.FitInterpolant's
 // ExactSpans), matched span for span at equal local parameter u. Every moved
 // point sits within the motion's rounding of the image of its source point, so
@@ -160,29 +179,10 @@ func dist2(a, b Point2) float64 {
 // squared coordinate coefficients. That bound is the Hausdorff distance's upper
 // bound for the pairing: it is an enclosure the caller adds to the record's
 // displacement, and it admits nothing.
-func fitMoveCharge(src, moved []Point2, pm PlaneMap) (float64, error) {
-	hold := func(in []Point2) [][2]float64 {
-		out := make([][2]float64, len(in))
-		for i, p := range in {
-			out[i] = [2]float64{p.U, p.V}
-		}
-		return out
-	}
-	fs, err := geom.NewFitInterpolant(hold(src))
+func fitMoveCharge(ss []geom.ExactFitSpan, moved []Point2, pm PlaneMap) (float64, error) {
+	qs, err := fitExactSpans(moved)
 	if err != nil {
-		return 0, fmt.Errorf(`%w: the source fit spline has no interpolant: %s`, decaderr.ErrUnsupported, err)
-	}
-	fq, err := geom.NewFitInterpolant(hold(moved))
-	if err != nil {
-		return 0, fmt.Errorf(`%w: the moved fit spline has no interpolant: %s`, decaderr.ErrUnsupported, err)
-	}
-	ss, err := fs.ExactSpans()
-	if err != nil {
-		return 0, fmt.Errorf(`%w: %s`, decaderr.ErrUnsupported, err)
-	}
-	qs, err := fq.ExactSpans()
-	if err != nil {
-		return 0, fmt.Errorf(`%w: %s`, decaderr.ErrUnsupported, err)
+		return 0, fmt.Errorf(`the moved section: %w`, err)
 	}
 	if len(ss) == 0 || len(ss) != len(qs) {
 		return 0, fmt.Errorf(`%w: the moved fit spline does not keep the source's %d spans`, decaderr.ErrUnsupported, len(ss))
@@ -206,6 +206,23 @@ func fitMoveCharge(src, moved []Point2, pm PlaneMap) (float64, error) {
 		}
 	}
 	return proofbound.RatSqrtUp(worst), nil
+}
+
+// fitExactSpans returns the exact cubic spans of the fit spline through fit.
+func fitExactSpans(fit []Point2) ([]geom.ExactFitSpan, error) {
+	held := make([][2]float64, len(fit))
+	for i, p := range fit {
+		held[i] = [2]float64{p.U, p.V}
+	}
+	fi, err := geom.NewFitInterpolant(held)
+	if err != nil {
+		return nil, fmt.Errorf(`%w: the fit spline has no interpolant: %s`, decaderr.ErrUnsupported, err)
+	}
+	spans, err := fi.ExactSpans()
+	if err != nil {
+		return nil, fmt.Errorf(`%w: %s`, decaderr.ErrUnsupported, err)
+	}
+	return spans, nil
 }
 
 // bernsteinMax is the largest absolute Bernstein coefficient of the cubic
@@ -247,13 +264,15 @@ func (e regionBounds) scale(pm PlaneMap) float64 {
 	return 1 + e.u + e.v + math.Abs(t0) + math.Abs(t1)
 }
 
-func regionExtent(region Region) (regionBounds, error) {
+// PrepareRegion reads the extent and exact fit spans of region. A segment kind
+// with no exact plane motion is ErrUnsupported.
+func PrepareRegion(region Region) (PreparedRegion, error) {
 	var e regionBounds
+	var fits [][]geom.ExactFitSpan
 	grow := func(u, v float64) {
 		e.u, e.v = math.Max(e.u, math.Abs(u)), math.Max(e.v, math.Abs(v))
 	}
-	loops := append([]LoopRecord{region.Outer}, region.Holes...)
-	for _, loop := range loops {
+	for _, loop := range append([]LoopRecord{region.Outer}, region.Holes...) {
 		for _, seg := range loop.Segments {
 			switch s := seg.(type) {
 			case LineSeg:
@@ -265,39 +284,26 @@ func regionExtent(region Region) (regionBounds, error) {
 			case CircleSeg:
 				r, err := s.Radius.In(units.Millimeter)
 				if err != nil {
-					return regionBounds{}, err
+					return PreparedRegion{}, err
 				}
 				grow(math.Abs(s.Center.U)+r, math.Abs(s.Center.V)+r)
 			case FitSplineSeg:
-				fit := make([][2]float64, len(s.Fit))
-				for i, p := range s.Fit {
-					fit[i] = [2]float64{p.U, p.V}
-				}
-				fi, err := geom.NewFitInterpolant(fit)
+				spans, err := fitExactSpans(s.Fit)
 				if err != nil {
-					return regionBounds{}, fmt.Errorf(`%w: the fit spline has no interpolant: %s`, decaderr.ErrUnsupported, err)
+					return PreparedRegion{}, err
 				}
-				spans, err := fi.ExactSpans()
-				if err != nil {
-					return regionBounds{}, fmt.Errorf(`%w: %s`, decaderr.ErrUnsupported, err)
-				}
+				fits = append(fits, spans)
 				for _, span := range spans {
 					grow(proofbound.RatFloatUp(bernsteinMax(span.X)), proofbound.RatFloatUp(bernsteinMax(span.Y)))
 				}
 			default:
-				return regionBounds{}, fmt.Errorf(`%w: a %T segment has no exact plane motion`, decaderr.ErrUnsupported, seg)
+				return PreparedRegion{}, fmt.Errorf(`%w: a %T segment has no exact plane motion`, decaderr.ErrUnsupported, seg)
 			}
 		}
 	}
-	return e, nil
+	return PreparedRegion{region: region, ext: e, fits: fits}, nil
 }
 
-// PlacementScale is the magnitude a placement's rounding grows with for a
+// PlacementScale is the magnitude a placement's rounding grows with for the
 // region under pm (see OffPlaneLimit).
-func PlacementScale(region Region, pm PlaneMap) (float64, error) {
-	e, err := regionExtent(region)
-	if err != nil {
-		return 0, err
-	}
-	return e.scale(pm), nil
-}
+func (p PreparedRegion) PlacementScale(pm PlaneMap) float64 { return p.ext.scale(pm) }
