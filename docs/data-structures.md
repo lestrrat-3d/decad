@@ -498,7 +498,9 @@ as positions and index triples. `Mesh.Bound` limits how far the mesh can sit fro
 `decad.Refine` returned, a tolerance below the held crossing bound restates the same triangles under the refined
 surface bound instead, so `Mesh.Bound` reads the smaller figure there. `decad.Refine` of a bevel gear join is the exception:
 it returns a rebuilt mesh with finer cone caps and a smaller `Mesh.Bound` at every tolerance.
-`Mesh.BoundaryVerified` and `Mesh.VolumeVerified` say which proofs the mesh carries, and `Mesh.SourceFaces` lists the
+`Mesh.BoundaryVerified` and `Mesh.VolumeVerified` say which proofs the mesh carries. `Mesh.BoundaryVerified` is false
+on a `VerifyNone` mesh of a body whose contact check only `Verify` runs, and of every body built from it.
+`Mesh.SourceFaces` lists the
 faces the triangles come from.
 
 ## Reports

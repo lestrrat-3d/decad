@@ -272,6 +272,13 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 	if verify == VerifyBoundary && b.blindProof != nil {
 		return nil, ErrUnsupported
 	}
+	if verify >= VerifyBoundary {
+		// Before the cache read: an operation that assumed the checks may have
+		// filled the entry.
+		if err := topo.SettleHeldChecks(ctx, body); err != nil {
+			return nil, err
+		}
+	}
 	key := math.Float64bits(chord)
 	if cached := b.n.Tess.Load(); cached != nil && cached.ChordBits == key && cached.Verify == int(verify) {
 		if err := ctx.Err(); err != nil {
@@ -368,7 +375,7 @@ func finishTessellation(ctx context.Context, b *Body, body *topo.Body, node *top
 	if verify < VerifyAll {
 		mesh.withholdProofs()
 	}
-	mesh.n.BoundaryOK = verify >= VerifyBoundary || !tessaudit.AuditsFacetContact(body.ReadPayload())
+	mesh.n.BoundaryOK = verify >= VerifyBoundary || !tessaudit.BodyAuditsFacetContact(body)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

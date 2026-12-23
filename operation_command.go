@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/opcommand"
+	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
 // errNilBody is the refusal of a nil body, which a constructor with a body
@@ -16,7 +17,8 @@ var errNilBody = fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate
 // (agent-docs/command-api-design.md §3). It consumes the command, refuses a
 // nil ctx, returns a fault a constructor or method recorded, and only then
 // calls run, which holds the operation's own gate order, build and commit.
-// Every error except cancellation leaves tagged with kind.
+// Every error except cancellation leaves tagged with kind. run gets a context
+// that records the held checks the build assumes, for its result to inherit.
 //
 // It is a root adapter because the tags it applies are root-owned: it calls
 // operationError for the OperationKind and OperationError, and names a
@@ -34,7 +36,7 @@ func runCommand[T any](ctx context.Context, s *opcommand.State, kind OperationKi
 	if subject, err := s.Fault(); err != nil {
 		return zero, subjectError(kind, subject, err)
 	}
-	out, err := run(ctx)
+	out, err := run(topo.WithAssumedChecks(ctx))
 	if err != nil {
 		return out, operationError(kind, err)
 	}

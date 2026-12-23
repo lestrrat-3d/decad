@@ -60,6 +60,10 @@ type Body struct {
 	// OperationWarnings are bounded summaries from the public call that built
 	// this body. Root adapts them to public diagnostic values.
 	OperationWarnings []opdiagnostic.Record
+	// HeldChecks are the unrun checks of the held meshes this body was built
+	// from. The operation that built it assumed they pass; Verify runs them
+	// (HeldCheck). The body's own payload may add one: read UnrunChecks.
+	HeldChecks []*HeldCheck
 	// PrivateShift holds evaluator-owned evidence, without inheritance through placement.
 	PrivateShift any
 	// Area is the body's total surface area. Root Body.Area converts it to

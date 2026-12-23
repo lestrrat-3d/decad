@@ -57,9 +57,13 @@ type coilConfig struct {
 // radius, each holding within 0.002 mm where the station step allows
 // (agent-docs/helix-design.md §5.3). A coil needing more than
 // 32768 stations at 256 per turn, or
-// more than 1048576 triangles, is ErrUnsupported, as is one whose held shell
-// crosses itself where two turns pass closer than the station chords
-// resolve, or whose crossing audit passes its triangle or pair ceiling.
+// more than 1048576 triangles, is ErrUnsupported.
+//
+// Coil does not check that the held shell is free of contact with itself.
+// Where two turns pass closer than the station chords resolve, or the audit
+// passes its triangle or pair ceiling, [Document.Verify] reports the validity
+// undecided, and [Body.Tessellate] at [VerifyBoundary] or above returns
+// ErrUnsupported.
 //
 // The result is a solid: two planar caps, one faceted wall per profile
 // segment spanning every turn, read through Table CM's closed forms and, on

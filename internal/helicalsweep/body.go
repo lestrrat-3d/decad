@@ -23,12 +23,14 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// Payload records the circular solid and its audited bounded tessellation.
+// Payload records the circular solid and its bounded tessellation. held is
+// that mesh's crossing audit, which the build leaves unrun.
 type Payload struct {
 	path  helicalpath.Record
 	wire  b.RatInterval
 	xform r3.Transform
 	mesh  *topo.Mesh
+	held  *topo.HeldCheck
 }
 
 // Build reads the whole centered circle from the authenticated section.
@@ -73,7 +75,7 @@ func build(ctx context.Context, env topo.Env, payload Payload) (*topo.Body, erro
 	}
 	mesh := &topo.Mesh{
 		Vertices: held.Vertices, Triangles: held.Triangles, Bound: held.Delta, CoordBound: held.MaxRound,
-		AreaSlack: held.AreaSlack, VolSymDiff: held.VolSymDiff, SymDiffOK: true, BoundaryOK: true,
+		AreaSlack: held.AreaSlack, VolSymDiff: held.VolSymDiff, SymDiffOK: true,
 		Source: make([]*topo.Face, len(held.Triangles)),
 	}
 	for i := range held.Triangles {
@@ -90,6 +92,7 @@ func build(ctx context.Context, env topo.Env, payload Payload) (*topo.Body, erro
 		topobuild.SetFaceBound(mesh, face, held.Delta)
 	}
 	payload.mesh = mesh
+	payload.held = topo.NewHeldCheck(func(ctx context.Context) error { return checkHeld(ctx, mesh) })
 	body.Payload = payload
 	return body, nil
 }
@@ -187,17 +190,21 @@ func (p Payload) Transform() r3.Transform { return p.xform }
 
 // Placed rebuilds the source solid and its held proof under the composed pose.
 func (p Payload) Placed(ctx context.Context, env topo.Env, pose r3.Transform) (*topo.Body, error) {
-	p.xform, p.mesh = pose, nil
+	p.xform, p.mesh, p.held = pose, nil, nil
 	return build(ctx, env, p)
 }
 
-// ProvesSimple reports the completed separation and held-shell audits.
+// ProvesSimple reports the completed separation proof of the true solid.
 func (p Payload) ProvesSimple(context.Context) bool { return p.mesh != nil }
+
+// HeldMeshCheck implements topo.HeldChecker: the crossing audit that proves the
+// held shell embedded. The build decides nothing from it.
+func (p Payload) HeldMeshCheck() *topo.HeldCheck { return p.held }
 
 // Witnesses gives the diameter gate held points and their coordinate error.
 func (p Payload) Witnesses() ([]r3.Vec, float64) { return p.mesh.Vertices, p.mesh.CoordBound }
 
-// Tessellate restates the audited mesh at an admitted chord.
+// Tessellate restates the held mesh at an admitted chord.
 func (p Payload) Tessellate(chord float64) (*topo.Mesh, error) {
 	if chord < p.mesh.Bound {
 		return nil, fmt.Errorf("%w: helical sweep mesh bound %g mm exceeds the requested %g mm",

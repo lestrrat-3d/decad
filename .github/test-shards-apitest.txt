@@ -3612,3 +3612,6 @@
 15	0.00	TestUnionRebuildsPastShiftedHistory
 15	0.00	TestUnionOfRoundedWallsKeepsExactFacesExact
 15	0.00	TestUnionJoinsLobesRestingOnTheBase
+15	0.00	TestVerifyReportsHeldCrossingOfCoil
+15	0.00	TestVerifyReportsHeldCrossingInheritedFromCoil
+15	0.00	TestVerifyPassesHeldCheckOfClearCoil

@@ -191,7 +191,21 @@ func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, po
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
+	if err := settleHeldChecks(ctx, a, b); err != nil {
+		return false, err
+	}
 	return contactpair.ProveSeparated(ctx, verifyAllMesher{}, bodyNode(a), bodyNode(b), poseA, poseB, req)
+}
+
+// settleHeldChecks answers the unrun held checks a contact answer over bodies
+// would rest on.
+func settleHeldChecks(ctx context.Context, bodies ...*Body) error {
+	for _, body := range bodies {
+		if err := topo.SettleHeldChecks(ctx, bodyNode(body)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // contactNodes is ContactPair's answer in node form: the sweeps read it
@@ -230,6 +244,9 @@ func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := settleHeldChecks(ctx, a, b); err != nil {
 		return nil, err
 	}
 	key := newPairReportKey(b, poseA, poseB, req)

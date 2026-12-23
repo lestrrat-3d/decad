@@ -1190,8 +1190,9 @@ regions. Every edge therefore bounds exactly two faces (Table BM), and the
 assembled shell is closed by construction. What construction does not prove
 is that no two remote faces cross — a path that bends back through its own
 earlier span, or a wide section on a tight corner, can make two walls
-intersect while every local gate passes — so SM8's crossing audit runs over
-the assembled triangle set before commit, exactly as `agent-docs/loft-design.md`
+intersect while every local gate passes — so SM8's crossing audit is recorded
+on the payload, unrun, and `Verify` runs it over the assembled triangle set
+(`agent-docs/command-api-design.md` §3.1), exactly as `agent-docs/loft-design.md`
 §6 runs it over a loft (`loftCrossingAudit`'s generic entry: sweep-and-prune
 over the triangles' boxes, every candidate tested pairwise, and S8 over the
 candidate count against `proofbound.MaxFacetPairTestsPerCall`). SM10's `F·(F−1)/2`
@@ -1229,7 +1230,7 @@ running SM8 in place of §7's separation audit.
 | **SM5** | two consecutive spans exactly reversed | `ErrDegenerate` |
 | **SM6** | a span that does not leave its start plane or reach its end plane forward; a wall line parallel to its end plane, meeting it at or behind its start, or at or past the span's apex | `ErrDegenerate` |
 | **SM7** | a wall quad whose exact area is zero, or a section with two coincident vertices | `ErrDegenerate` |
-| **SM8** | the crossing audit proves two non-adjacent faces cross; its budget runs out first | `ErrDegenerate`; `ErrUnsupported` (S9's split) |
+| **SM8** | (`Verify` and a mesh at `VerifyBoundary` or above, never the operation) the crossing audit proves two non-adjacent faces cross; its budget runs out first | `ErrDegenerate`, which `Verify` reads as invalid; `ErrUnsupported`, which it reads as undecided |
 | **SM9** | `SurfaceResult`, a nonzero `Twist`, or a closed path, with either method | `ErrUnsupported` |
 | **SM10** | `F·(F−1)/2` over Table BM's `F` exceeds `proofbound.MaxFacetPairTestsPerCall`, or the span count exceeds §11's span cap | `ErrUnsupported` (S14) |
 
@@ -1299,7 +1300,7 @@ twice `delta`, rounded down.
 
 | DM | Consumer | Status |
 |---|---|---|
-| **DM1** | structural `Verify` + tolerance gate | The construction, SM6/SM7 per span and SM8's audit prove validity, and all four readings are judged |
+| **DM1** | structural `Verify` + tolerance gate | The construction, SM6/SM7 per span and SM8's audit, which `Verify` runs, prove validity, and all four readings are judged |
 | **DM2** | `Tessellate` / STL / OBJ / 3MF / faceted STEP | an exact restatement: the held triangles of Table BM at any tolerance at or above `delta` (below it, `ErrUnsupported`, `agent-docs/tessellation-design.md` §7's rule), each vertex's own rounding gap as its `vertexBound` and `sourceBound(face)` the largest of them over that face's triangles (`agent-docs/faceted-vertex-bounds-design.md` §2.1), with `Bound` `delta`, `areaSlack` the per-triangle perturbation at `delta` (`proofbound.PerturbedTriangleAreaAllow`, the `stitchPayload` row's term), `volSymDiff = sweptVolumeAllow(delta, area upper)` with `symDiffOK == true`, and the boundary proof the build's own SM8 certificate. The `mitredSweepPayload` row is in `agent-docs/tessellation-design.md` §2's table |
 | **DM3** | mesh booleans | an operand on `agent-docs/tessellation-design.md` §11's terms. Two branches that cross carry `delta > 0` on both sides, so the hidden-tangency gate runs with slack `2·delta` and admits the pair only through a proven deep witness, which `boolean.go`'s witness search finds by sampling along each contact segment. Walls that are coplanar with the other operand's, as two branches sharing a span are, stay refused by that gate. A `Cut` whose tool is a mitred sweep wholly inside the target, such as a thinner bore through a trunk's corners that stops short of both caps, publishes the bore as a separate void shell (`agent-docs/api-design.md` §6), and a later `Union` whose operand stays clear of the bore keeps that shell whole. A holed profile's passage cannot be capped into a void by a `Union` with end plugs, because a plug flush with the tube's cap is a coplanar contact this gate refuses |
 | **DM4** | interference | the partition through the exact planar arm of `agent-docs/interference-design.md` §3.2 against a prism, a stitched solid, a faceted result or another mitred sweep, the overlap volume through DM3's mesh path |
@@ -1351,8 +1352,8 @@ deleted once and watched fail before it is trusted.
   document's live set, order and next producer identity are unchanged.
 - A sharp bend with a strong taper and a wide section reaches SM6 and the
   error names the span and the vertex.
-- A path that returns through an earlier span reaches SM8 with
-  `ErrDegenerate`, and the audit names the two faces.
+- A path that returns through an earlier span builds, and `Verify` reads the
+  body invalid with a message that names SM8's two faces.
 - M2: the union of two branches that cross is one lump whose `Volume` lies
   within its published bound of an independently computed
   `V1 + V2 − overlap`.
@@ -1826,8 +1827,9 @@ span join. `Edge.Wedge()` leaves the wedge at a tangent join undecided.
 The helical wall publishes a bounded faceted surface. The stored
 circle and plane data charge their publication error. Use one ordered ring
 per join, with identical vertex indices for both spans and no internal caps.
-Audit mesh winding, vertex links, positive volume and exact facet contact
-independently of the denoted region's separation proof.
+Audit mesh winding, vertex links and positive volume
+independently of the denoted region's separation proof. The exact facet
+contact audit is recorded unrun, and `Verify` runs it.
 
 For centerline length `L`, volume is `πa²L` and exterior area is
 `2πaL+2πa²`. The centroid is
@@ -1847,7 +1849,8 @@ vertex. The held mesh uses 32 chords around the section and at least 96
 intervals per helix turn, rounded up from the full angular extent. Plan
 counts before allocation and apply the existing crossing-audit ceilings.
 The station gate permits at most 1,020 helix intervals, which gives 10.625
-turns at that density. The crossing and separation audits can refuse sooner.
+turns at that density. The separation proof can refuse sooner, and `Verify`'s crossing audit can
+leave the validity undecided sooner.
 A fixed held mesh refuses a requested chord finer than its bound. For a
 5 mm helix radius, 1 mm wire radius, 3 mm pitch, half turn and two 5 mm
 extensions, the bound is about 0.0112 mm. STEP uses the same chord gate.

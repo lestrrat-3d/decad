@@ -86,7 +86,8 @@ func WithVerification(v Verification) TessellateOption {
 // non-adjacent contact (agent-docs/tessellation-design.md §1's Embedding row).
 //
 // It is false exactly when [VerifyNone] was asked of a payload whose boundary
-// proof includes that audit. Every other boundary audit — directed-edge
+// proof includes that audit, or of a body built from one whose audit its
+// operation left to [Document.Verify]. Every other boundary audit — directed-edge
 // closure or the manifold-with-boundary audit, vertex links, per-facet
 // positive area, signed-volume orientation — runs at every level, so no other
 // payload's reading moves with the level.

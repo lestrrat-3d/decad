@@ -228,7 +228,12 @@ A wire that reaches the center of curvature returns `ErrDegenerate`. The interva
 `ErrUnsupported` when it cannot prove a gap between distant parts of the path, including overlapping turns
 or crossing tangent extensions.
 
-A helical sweep admits up to 10.625 turns within its fixed station count. Separation or facet work can
+`Coil`, a helical `Sweep` and a mitred or scaled `Sweep` do not check that the built mesh is free of contact with
+itself, and neither does an operation that takes such a body. `Document.Verify` runs that check. It reports a mitred
+or scaled sweep whose faces cross as invalid, and every other failure as validity undecided. `Body.Tessellate` at
+`VerifyBoundary` or above returns the same failure as an error.
+
+A helical sweep admits up to 10.625 turns within its fixed station count. Separation work can
 limit it further. `Tessellate` and STEP refuse a chord finer than the held mesh bound. For example, a 5 mm
 helix radius and 1 mm wire radius with 3 mm pitch, a half turn, and two 5 mm tangent extensions give a
 bound of about 0.0112 mm. A mesh Boolean such as `Union` or `Cut` refuses when its pair chord is finer

@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	b "github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -172,6 +173,12 @@ func auditHeldMesh(ctx context.Context, mesh heldMesh) error {
 	if err := tessellation.RequireVertexLinks(ctx, len(mesh.Vertices), mesh.Triangles); err != nil {
 		return err
 	}
+	return nil
+}
+
+// checkHeld proves the held shell embedded. The separation proof already
+// proved the true solid simple, so a held crossing is a chording artefact.
+func checkHeld(ctx context.Context, mesh *topo.Mesh) error {
 	if err := loftmesh.LoftCrossingAudit(b.NewWorkBudget(ctx), mesh.Vertices, mesh.Triangles); err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr

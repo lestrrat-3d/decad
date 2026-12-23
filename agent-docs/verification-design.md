@@ -1786,6 +1786,21 @@ verification results.
     answer: the reported `int` is the held boundary's, and the part's is
     the claim.
 
+  **Unrun held checks.** An operation leaves each audit of its held mesh unrun
+  (`agent-docs/command-api-design.md` §3.1). `topo.HeldCheck` holds one audit
+  and keeps its first answer. A payload supplies its own through
+  `topo.HeldChecker`, and `topo.Body.HeldChecks` lists the ones the body
+  inherited. `runCommand` builds under `topo.WithAssumedChecks`, so meshing a
+  body there records its checks instead of running them
+  (`topo.SettleHeldChecks`). Each commit then gives the result those checks and
+  the ones its source, target, tool and operand bodies carry.
+  `verifyrun.BodyValidityEvidence` runs them all. A refusal leaves validity
+  undecided, because the check judged a held mesh. A contact that the body's
+  own check proves of its own faces (`ErrDegenerate`) is proven invalid; an
+  inherited one is not, because a later operation may have cut the fault away.
+  Every reading that needs an embedded mesh runs the checks through the same
+  call and returns the refusal.
+
   In the design, every predicate and both counts read the same instrument — the held
   boundary's own feature scale against its own proven bound — so one survey
   decides them together, and `Solid` is decided as their conjunction. An

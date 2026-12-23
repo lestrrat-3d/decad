@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	vocab "github.com/lestrrat-3d/decad/report"
@@ -276,7 +277,11 @@ func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, b *topo.Bo
 	// is proven validity. PublishValidityResult (internal/verifyrun/publish.go) maps the
 	// evidence onto ValidityResult and carries the one diagnostic that
 	// explains it (proposal §9).
-	validity := PublishValidityResult(b, BodyValidityEvidence(ctx, b))
+	evidence, err := BodyValidityEvidence(ctx, b)
+	if err != nil {
+		return nil, err
+	}
+	validity := PublishValidityResult(b, evidence)
 	if validity.Outcome == vocab.ValidityValid && b.Kind == topo.BodySolid {
 		disproved, err := shellWindingDisproved(ctx, mesher, b)
 		if err != nil {
@@ -301,9 +306,10 @@ func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, b *topo.Bo
 		vol = b.Volume
 		cen = b.Centroid
 	default:
-		// A body this evaluator did not build (unreachable through the
-		// public API) has a validity the audit alone cannot prove:
-		// undecided, Suspect — never a fabricated pass.
+		// A held mesh whose own check refused, or a body this evaluator did
+		// not build (unreachable through the public API), has a validity
+		// the audit alone cannot prove: undecided, Suspect — never a
+		// fabricated pass.
 		status = vocab.Suspect
 	}
 
@@ -462,7 +468,14 @@ func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, b *topo.Bo
 // it so the two never judge one body two different ways. It reads the faceted
 // image's audit facts itself because internal/facetedrecord imports
 // internal/boundaryaudit.
-func BodyValidityEvidence(ctx context.Context, b *topo.Body) ValidityEvidence {
+//
+// It also runs the checks the operations behind b left unrun
+// (topo.HeldCheck). A refusal leaves a clean boundary's validity undecided,
+// because such a check judges a held mesh and not the true shape. The one
+// exception is a contact b's own check proves of b's own faces
+// (ErrDegenerate): that boundary is proven invalid. Only a context error is
+// returned as an error.
+func BodyValidityEvidence(ctx context.Context, b *topo.Body) (ValidityEvidence, error) {
 	evidence := ValidityEvidence{Kind: b.Kind}
 	switch b.Kind {
 	case topo.BodySheet:
@@ -473,7 +486,22 @@ func BodyValidityEvidence(ctx context.Context, b *topo.Body) ValidityEvidence {
 		evidence.Built = b.Payload != nil
 		evidence.Solid = b.Solid
 	}
-	return evidence
+	if err := topo.RunHeldChecks(ctx, b); err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ValidityEvidence{}, ctxErr
+		}
+		evidence.HeldRefusal = err.Error()
+		evidence.HeldDisproved = ownContactProven(ctx, b)
+	}
+	return evidence, nil
+}
+
+// ownContactProven reports whether b's own payload check proved a contact of
+// b's own faces. An inherited check judged a body that later operations may
+// have cut the fault out of, so it never answers this.
+func ownContactProven(ctx context.Context, b *topo.Body) bool {
+	c, ok := b.Payload.(topo.HeldChecker)
+	return ok && errors.Is(c.HeldMeshCheck().Run(ctx), decaderr.ErrDegenerate)
 }
 
 // shellWindingDisproved is agent-docs/tessellation-design.md §4's per-shell

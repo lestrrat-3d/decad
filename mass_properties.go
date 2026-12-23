@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/massdispatch"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -64,6 +65,9 @@ func massPropertiesFromReadings(readings massmoment.MassReadings, err error) (Ma
 func (b *Body) MassProperties(ctx context.Context, density units.Value) (MassProperties, error) {
 	if b == nil {
 		return MassProperties{}, fmt.Errorf("%w: nil body", ErrDegenerate)
+	}
+	if err := topo.SettleHeldChecks(ctx, bodyNode(b)); err != nil {
+		return MassProperties{}, err
 	}
 	return massPropertiesFromReadings(massdispatch.Properties(ctx, verifyAllMesher{}, bodyNode(b), density))
 }

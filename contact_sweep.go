@@ -195,6 +195,9 @@ func (d *Document) SweepPair(ctx context.Context, a, b *Body, pathA, pathB PairP
 	if err := validateRestSpeed(req.RestSpeed); err != nil {
 		return nil, err
 	}
+	if err := settleHeldChecks(ctx, a, b); err != nil {
+		return nil, err
+	}
 	hooks := sweeprun.Hooks{
 		Contact: func(ctx context.Context, poseA, poseB r3.Transform, request ContactRequest) (*nodeContactReport, error) {
 			return d.contactNodes(ctx, a, b, poseA, poseB, request)
