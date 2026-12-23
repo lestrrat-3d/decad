@@ -28,52 +28,7 @@ const (
 	PathBlocked                   // the start is clear and the sweep meets a part
 	PathEnclosed                  // the start box already meets a part's box
 	PathStuck                     // no distance clears
-	PathUnproven                  // as PathClear, from a box that is not proven
-	// The next two are PathBlocked and PathEnclosed from a box that is not proven. The stage runner
-	// chooses as it would for the proven state, and Published states neither.
-	PathUnprovenBlocked
-	PathUnprovenEnclosed
 )
-
-// Unproven is the state of a path whose box test read a box that is not proven.
-func (s PathState) Unproven() PathState {
-	switch s {
-	case PathClear:
-		return PathUnproven
-	case PathBlocked:
-		return PathUnprovenBlocked
-	case PathEnclosed:
-		return PathUnprovenEnclosed
-	}
-	return s
-}
-
-// Published is the state a caller may state: PathUnproven for every state read
-// from a box that is not proven.
-func (s PathState) Published() PathState {
-	if s == PathUnprovenBlocked || s == PathUnprovenEnclosed {
-		return PathUnproven
-	}
-	return s
-}
-
-// worse reports whether p outranks q for a group of parts moved together.
-// PathUnproven ranks just above PathClear and each unproven blocked or enclosed state just below its
-// proven one; the others rank in constant order.
-func worse(p, q PathState) bool {
-	rank := func(s PathState) int {
-		switch s {
-		case PathUnproven:
-			return 4*int(PathClear) + 1
-		case PathUnprovenBlocked:
-			return 4*int(PathBlocked) - 1
-		case PathUnprovenEnclosed:
-			return 4*int(PathEnclosed) - 1
-		}
-		return 4 * int(s)
-	}
-	return rank(p) > rank(q)
-}
 
 // Blocker answers the path question of agent-docs/parts-design.md §5.3 S7: a
 // part swept from its assembled box moved by from to that box moved by to, against
@@ -396,7 +351,7 @@ type choice struct {
 	block  int
 }
 
-func (c choice) free() bool { return c.path == PathClear || c.path == PathUnproven }
+func (c choice) free() bool { return c.path == PathClear }
 
 // moveOne moves member m of stage si. moved holds the members of the stage already moved and notYet
 // those still to move; a derived round's member moves at least floor.
@@ -729,7 +684,7 @@ func (r *runner) moveTogether(ctx context.Context, si int, ms []int) error {
 				if err != nil {
 					return err
 				}
-				if worse(p, c.path) || (p == c.path && c.block < 0) {
+				if p > c.path || (p == c.path && c.block < 0) {
 					c.path, c.block = p, b
 				}
 			}

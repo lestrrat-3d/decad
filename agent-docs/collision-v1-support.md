@@ -392,7 +392,7 @@ impact and the refusal.
 | `SweepPair` | `SweepUndecided` with a cause and unresolved interval; `decad.ErrUnsupported` as `ContactPair` |
 | `SweptBox` | `decad.ErrUnsupported` when the body's bounds or the path's travel bound are not finite, or as `ContactPair` |
 | `Body.MassProperties` | `decad.ErrUnsupported` when density-derived bounded mass or inertia is unavailable |
-| `NewWorld` | `dynamics.ErrUnsupported` for fewer than two bodies, positive friction on a pair with a kinematic body, or an effective friction outside the finite range |
+| `NewWorld` | `dynamics.ErrUnsupported` for fewer than two bodies, positive friction on a pair with a kinematic body, or an effective friction outside the finite range; `decad.ErrUnsupported` for a body with a `Density` while it has a check that only `Document.Verify` runs |
 | `World.Step` | `dynamics.Undecided` with `Next == nil` when contact, response, or replay lacks proof, and for an island gate beyond its limit, an uncorrectable overlap, events reaching `MaxEvents` with time remaining, calls beyond `MaxPairSweeps`, or a rounded pose a box exclusion no longer covers |
 | `Trace.Sample` | `dynamics.ErrUnsupported` if a rounded pose loses its cached proof or a box exclusion; `dynamics.ErrInvalidInput` for time outside the step or its certified prefix |
 | `Timeline.Advance` | `dynamics.ErrTimelineStopped` after an `Undecided` step stopped the timeline |

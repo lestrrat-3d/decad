@@ -1818,13 +1818,19 @@ verification results.
   returns `ErrUnsupported` while a check is unrun and the check's own error
   once `Verify` has found it failing. `SweptBox` waits because a bound may
   assume that an unrun check passes. A section read from a record or from a
-  Boolean's operands does not wait. `dynamics` asks through these calls.
-  `parts` asks once per body, where it reads the body's faces, through
+  Boolean's operands does not wait. `dynamics` asks through these calls, and
+  once more at its entry points: `World.Step` for every body of the world
+  before it reads one, and `NewWorld` for each body it weighs, whose mass may
+  come from a record.
+  `parts` asks once per body, where it reads the body's faces or volume, through
   `internal/heldproof`, which reads `topo.HeldChecksPassed` as that gate does.
-  A refusal already found is the error of `Check`, `Explode`, `Infer` and
-  `Views`. While a check is unrun, `Check` leaves every joint it judges
-  undecided and states no measurement, gap or witness, and `Explode` publishes
-  `PathUnproven` for `PathClear`. `Infer` and `Views` describe the body as built.
+  A refusal already found is the error of `Check`, `Explode`, `Infer`, `Views`,
+  `BOM` and `Summary.WriteMarkdown`. While a check is unrun, `Check` leaves
+  every joint it judges undecided and states no measurement, gap or witness. One such body anywhere
+  in the layout makes `Explode` withhold every path, blocker and distance
+  (`agent-docs/parts-design.md` S10). `BOM` leaves the row's volume and mass
+  nil, and `Infer` gives its measurement an infinite bound. `Views` describes
+  the body as built.
   `ProvePairSeparated` returns false while either body has an unrun check of
   any kind, and reads each check's answer and refusal together
   (`topo.HeldChecksPassed`).

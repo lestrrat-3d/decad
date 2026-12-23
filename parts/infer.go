@@ -3,6 +3,7 @@ package parts
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/internal/jointinfer"
@@ -12,7 +13,9 @@ import (
 // InferredJoint is a joint the geometry suggests. Infer and JointReport.Inferred
 // return them; they are never added to the Set.
 type InferredJoint struct {
-	Joint    Joint // Kind PinInBore or PinInSlot, Motion Fixed, Axis and Clearance as matched
+	Joint Joint // Kind PinInBore or PinInSlot, Motion Fixed, Axis and Clearance as matched
+	// Measured is the clearance the faces show. Its Bound is infinite, so it
+	// proves nothing, while either body has a check that Document.Verify has not run.
 	Measured decad.Measurement
 	FacesA   []*decad.Face
 	FacesB   []*decad.Face
@@ -28,7 +31,8 @@ type InferredJoint struct {
 // positional charge, never matches. Joint names
 // are "A~B", with "#2", "#3" for further matches of one pair. Infer adds nothing
 // to the Set. Coplanar face contacts are not inferred. The matches describe the
-// bodies as built, not a proof; once Document.Verify has found a check of a body
+// bodies as built, not a proof: while a body has a check that Document.Verify has
+// not run, Measured has an infinite Bound. Once Document.Verify has found a check of a body
 // failing, Infer returns that check's error.
 func (s *Set) Infer(ctx context.Context, opts ...CheckOption) ([]InferredJoint, error) {
 	c, err := foldOptions(opts)
@@ -85,6 +89,9 @@ func (s *Set) infer(faces map[string]*bodyFaces, c config) []InferredJoint {
 				pair = append(pair, inferSlots(dir.pin, dir.recv, dir.pinF, dir.recvF, params)...)
 			}
 			for k := range pair {
+				if a.unproven || b.unproven {
+					pair[k].Measured.Exactness, pair[k].Measured.Bound = decad.Approximate, units.Millimeters(math.Inf(1))
+				}
 				if k > 0 {
 					pair[k].Joint.Name = fmt.Sprintf("%s#%d", pair[0].Joint.Name, k+1)
 				}

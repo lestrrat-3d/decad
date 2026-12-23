@@ -242,16 +242,22 @@ Until one of these has run the check, other calls answer as follows:
   `StepTravelUnbounded`.
 - `Body.Section` returns `ErrUnsupported` for a section it cuts from the mesh, such as that of a `SolidFromMesh` body. A
   section that follows from a record, such as a prism's or a Boolean's operands, answers without `Verify`.
-- `parts.Set.Check` leaves every joint it judges `Undecided`, without a measurement or a witness, and
-  `parts.Set.Explode` reports `PathUnproven` for a path it would call `PathClear`, `PathBlocked` or `PathEnclosed`. Once `Verify` has found a check
-  failing, `Check`, `Explode`, `Infer` and `Views` return that check's error.
+- `parts.Set.Check` leaves every joint of the body that it judges `Undecided`, without a measurement or a witness, and
+  names the part in `JointReport.Unproven`.
+- `parts.Set.Explode` draws the same layout and states no finding about any part. `Exploded.Unproven` names the parts
+  to verify. Every path is `PathUnproven`, every `Blocker` is empty, and every `Clearance`, `Leader.Separation` and
+  `BlockedPair.Height` is the zero `Value`. A pair missing from `Overlaps` is then not proven apart.
+- `parts.Set.BOM` leaves `Volume` and `Mass` nil in the body's row, and `parts.Set.Infer` gives `Measured` an infinite
+  `Bound`.
+- Once `Verify` has found a check failing, `Check`, `Explode`, `Infer`, `Views`, `BOM` and `Summary.WriteMarkdown`
+  return that check's error.
 - `Body.Tessellate` returns a mesh whose `BoundaryVerified` and `VolumeVerified` are false. STEP and IGES write that
   mesh.
 - `Body.SectionOutline`, `DistanceToPoint` and `ClosestPoint` return `ErrUnsupported`, and `Body.LocatePoint` returns
   `PointUndecided` for a point that needs the mesh. They need a verified mesh, so call `Verify` first.
 - `Body.MassProperties` returns `ErrUnsupported` for a body it reads from its mesh, such as a mesh Boolean or a retained
-  blend, and `dynamics.NewWorld` returns that error for a dynamic body. Call `Verify` first. A prism, sweep, cup or
-  revolve that it integrates from its own record answers without `Verify`.
+  blend. Call `Verify` first. A prism, sweep, cup or revolve that it integrates from its own record answers without
+  `Verify`. `dynamics.NewWorld` returns `ErrUnsupported` for any body with a `Density` and an unrun check.
 
 After a failed check, `Body.Tessellate` at `VerifyBoundary` or above, the section and point queries that read the
 mesh, STEP, IGES, `MassProperties` and the contact queries forward the error that the check returned.

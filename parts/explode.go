@@ -82,6 +82,16 @@ type Exploded struct {
 	// the places where the layout is not certain.
 	Undecided []UndecidedPair
 
+	// Unproven names, in Set order, the parts whose body carries a check that
+	// Document.Verify has not run. While there is one, the layout is drawn from
+	// the bodies as built and Explode states no finding about any part: every Path
+	// of a part that a stage tried to move is PathUnproven, every Blocker is empty,
+	// and every Clearance, Leader.Separation and BlockedPair.Height is the zero Value,
+	// which is not a Length. Overlaps, Short, Blocked, Undecided and Hidden still say
+	// where the drawn boxes and meshes meet, and a pair missing from them proves nothing.
+	// Spread.View is then where the drawing hides least, not a proof.
+	Unproven []string `json:",omitempty"`
+
 	boxes []explodeplan.Box // the exploded boxes, in Parts order, for Hidden
 }
 
@@ -98,7 +108,7 @@ type ExplodedPart struct {
 	Travel    units.Value // the distance that stage's clearing rule needed, before the gap and scale
 	Gap       units.Value // the gap asked for there: its WithPartGap, else its stage's, else WithExplodeGap
 	Moved     units.Value // the length of that move, scale included
-	Clearance units.Value // after the last stage and the scale: the least box distance to any part it is not joined to
+	Clearance units.Value // after the last stage and the scale: the least box distance to any part it is not joined to; the zero Value while Exploded.Unproven names a part
 	Path      PathState
 	Blocker   string // the part that blocked or enclosed the path, or that Clearance was read against
 	// Order is the 1-based position in the derived removal order, and Round the 1-based round the
@@ -141,7 +151,8 @@ type Guide struct {
 
 // BlockedPair is one pair that forced the derived removal order: Blocker stood ahead of Mover
 // along Dir, so Blocker left first. Point is a point on Mover's surface under Blocker, in
-// millimetres, and Height how far Blocker's surface stands ahead of it along Dir.
+// millimetres, and Height how far Blocker's surface stands ahead of it along Dir, the zero
+// Value while Exploded.Unproven names a part.
 type BlockedPair struct {
 	Mover, Blocker string
 	Dir            r3.Vec
@@ -161,7 +172,7 @@ type Leader struct {
 	Joint    string
 	From, To r3.Vec // exploded coordinates: the port on A, the port on B
 	// Separation is the distance between the two parts' exploded boxes, zero
-	// when they meet.
+	// when they meet. It is the zero Value while Exploded.Unproven names a part.
 	Separation units.Value
 }
 
@@ -297,10 +308,10 @@ func fromDecad(b decad.Box) explodeplan.Box {
 // along their shaft, a layer stepped sideways where a part joined to it would be covered, and the layers
 // settled along their axis (§5.9). Guides gives each moved part a line to its joint partner (§5.10).
 //
-// Explode runs no check. While a body has a check that Document.Verify has not run, a
-// path read against it is PathUnproven in place of PathClear, PathBlocked or
-// PathEnclosed. Once Verify has found one
-// failing, Explode returns that check's error.
+// Explode runs no check. The place of each part depends on the boxes of all of
+// them, so while any body has a check that Document.Verify has not run, Explode draws
+// the layout and states no path or distance for any part (Exploded.Unproven). Once Verify has
+// found a check failing, Explode returns that check's error.
 func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, error) {
 	c, err := foldOptions(opts)
 	if err != nil {
@@ -381,6 +392,7 @@ func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, er
 		doc: s.doc, bodies: make([]*decad.Body, len(idx)), still: make([]stationarySweep, len(idx)),
 		built: boxes, unproven: make([]bool, len(idx)),
 	}
+	var unproven []string
 	for k, i := range idx {
 		blk.bodies[k] = s.parts[i].Body
 		bf, err := fc.get(ctx, blk.bodies[k])
@@ -390,6 +402,9 @@ func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, er
 		// A box that is not finite places nothing, so Document.SweptBox reports it.
 		span := boxes[k].Max.Sub(boxes[k].Min).Len()
 		blk.unproven[k] = bf.unproven && !math.IsInf(span, 0) && !math.IsNaN(span)
+		if bf.unproven {
+			unproven = append(unproven, s.parts[i].Name)
+		}
 	}
 	order, nodes := explodeplan.Walk(len(idx), joints, ground)
 	runNodes := nodes
@@ -424,6 +439,9 @@ func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, er
 	if err != nil {
 		return nil, err
 	}
+	if len(unproven) > 0 {
+		ex.withholdFindings(unproven)
+	}
 	if spreadReq != nil {
 		ex.Spread = spreadReq.report(out.Spread, ex.boxes)
 		for k := range ex.Parts {
@@ -431,6 +449,26 @@ func (s *Set) Explode(ctx context.Context, opts ...ExplodeOption) (*Exploded, er
 		}
 	}
 	return ex, nil
+}
+
+// withholdFindings is S10's gate: it removes from the layout what it states as a
+// finding about the parts, because the bodies of the parts in unproven carry checks that
+// Document.Verify has not run.
+func (e *Exploded) withholdFindings(unproven []string) {
+	e.Unproven = unproven
+	for k := range e.Parts {
+		p := &e.Parts[k]
+		p.Blocker, p.Clearance = "", units.Value{}
+		if p.Path != PathNone {
+			p.Path = PathUnproven
+		}
+	}
+	for k := range e.Leaders {
+		e.Leaders[k].Separation = units.Value{}
+	}
+	for k := range e.Blocked {
+		e.Blocked[k].Height = units.Value{}
+	}
 }
 
 // applyPull folds a joint's declared Pull into its reading: it replaces the face
@@ -491,7 +529,7 @@ func (s *Set) buildExploded(idx []int, ground int, boxes []explodeplan.Box, res 
 		ex.Parts = append(ex.Parts, ExplodedPart{Name: s.parts[i].Name, Offset: off, Placement: t,
 			Depth: nodes[k].Depth, Anchor: moved[k].Centre(), Pull: pull, Stage: stage, Dir: res[k].Dir,
 			Travel: mm(res[k].Travel), Gap: mm(res[k].Gap), Moved: mm(res[k].Moved), Clearance: mm(res[k].Clearance),
-			Path: PathState(res[k].Path.Published()), Blocker: blocker, Order: order, Round: round, Slide: res[k].Slide})
+			Path: PathState(res[k].Path), Blocker: blocker, Order: order, Round: round, Slide: res[k].Slide})
 		if res[k].Short {
 			ex.Short = append(ex.Short, s.parts[i].Name)
 		}
@@ -566,8 +604,8 @@ func (s *Set) pickGround(name string, idx []int, plan map[int]int) (int, error) 
 
 // sweptBlocker answers explodeplan's path question with Document.SweptBox. A
 // body with a check that Document.Verify has not run, which Document.SweptBox refuses,
-// is placed by its box as built, and no path read against it is PathClear,
-// PathBlocked or PathEnclosed.
+// is placed by its box as built. Its answers place parts; Exploded.withholdFindings
+// keeps them from being published while a body is unproven.
 type sweptBlocker struct {
 	doc      *decad.Document
 	bodies   []*decad.Body
@@ -681,28 +719,6 @@ func (b *sweptBlocker) refreshIndex(ctx context.Context, offsets []r3.Vec) bool 
 }
 
 func (b *sweptBlocker) Path(ctx context.Context, part int, from, to r3.Vec, offsets []r3.Vec, ignore []int) (explodeplan.PathState,
-	int, error) {
-	state, blocker, err := b.path(ctx, part, from, to, offsets, ignore)
-	if err != nil {
-		return state, blocker, err
-	}
-	// A blocked or enclosed path rests on the two boxes it names, a clear one on every box it read.
-	switch state {
-	case explodeplan.PathClear:
-		for k := range b.bodies {
-			if b.isUnproven(k) && (k == part || !slices.Contains(ignore, k)) {
-				return state.Unproven(), blocker, nil
-			}
-		}
-	case explodeplan.PathBlocked, explodeplan.PathEnclosed:
-		if b.isUnproven(part) || b.isUnproven(blocker) {
-			return state.Unproven(), -1, nil
-		}
-	}
-	return state, blocker, nil
-}
-
-func (b *sweptBlocker) path(ctx context.Context, part int, from, to r3.Vec, offsets []r3.Vec, ignore []int) (explodeplan.PathState,
 	int, error) {
 	moving, err := b.at(ctx, part, from, to)
 	if err != nil {

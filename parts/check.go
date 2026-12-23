@@ -18,7 +18,7 @@ import (
 // calls Document.Verify, and it does not prove that two parts' interiors are
 // disjoint. A Contradicted joint is a finding, not an error. While a part's body
 // carries a check that Document.Verify has not run, its box and mesh prove nothing:
-// every joint of it that Check judges is Undecided. Once Verify has found a check
+// every joint of it that Check judges is Undecided (JointReport.Unproven). Once Verify has found a check
 // failing, Check returns that check's error.
 //
 // Contact and Keepout joints are read from box gaps and point witnesses; a Tie is
@@ -58,6 +58,9 @@ func (s *Set) Check(ctx context.Context, opts ...CheckOption) (*JointReport, err
 			return nil, fmt.Errorf("parts: part %q: %w", p.Name, err)
 		}
 		faces[p.Name] = bf
+		if bf.unproven {
+			rep.Unproven = append(rep.Unproven, p.Name)
+		}
 		rep.Request.Meshes = append(rep.Request.Meshes, PartMesh{Part: p.Name, Tolerance: units.Millimeters(bf.meshTol),
 			Bound: units.Millimeters(bf.meshBound), Verified: bf.verified})
 	}
@@ -88,7 +91,7 @@ func (s *Set) Check(ctx context.Context, opts ...CheckOption) (*JointReport, err
 		}
 	}
 	if c.verify != nil {
-		s.applyVerify(rep, c)
+		s.applyVerify(rep, faces, c)
 	}
 	return rep, nil
 }

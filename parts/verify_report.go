@@ -70,8 +70,16 @@ func (s *Set) checkVerifyReport(r *decad.Report) error {
 // applyVerify is R1 and R2: it records each pair's relation, and lets the
 // report settle what the structural rules left open or contradict what they
 // confirmed. It never settles a Tie, which is not checked.
-func (s *Set) applyVerify(rep *JointReport, c config) {
+// A pair with an unproven body stays as it is and reads ContactUndecided: a
+// Verify that answered for the body would have run its checks.
+func (s *Set) applyVerify(rep *JointReport, faces map[string]*bodyFaces, c config) {
 	v := newVerifyView(c.verify)
+	relation := func(a, b string) (decad.ContactRelation, *decad.Measurement) {
+		if faces[a].unproven || faces[b].unproven {
+			return decad.ContactUndecided, nil
+		}
+		return v.relation(s.parts[s.index[a]].Body, s.parts[s.index[b]].Body)
+	}
 	for i := range rep.Joints {
 		r := &rep.Joints[i]
 		j := r.Joint
@@ -79,7 +87,7 @@ func (s *Set) applyVerify(rep *JointReport, c config) {
 		if a == nil || b == nil {
 			continue
 		}
-		rel, gap := v.relation(a, b)
+		rel, gap := relation(j.A, j.B)
 		r.Verified = &rel
 		press := j.Kind == PinInBore && j.Clearance != (units.Value{}) && j.Clearance.Base() < 0
 		switch {
@@ -96,8 +104,7 @@ func (s *Set) applyVerify(rep *JointReport, c config) {
 	}
 	kept := rep.Unexplained[:0]
 	for _, p := range rep.Unexplained {
-		a, b := s.parts[s.index[p.A]].Body, s.parts[s.index[p.B]].Body
-		rel, gap := v.relation(a, b)
+		rel, gap := relation(p.A, p.B)
 		p.Verified = &rel
 		if rel == decad.ContactSeparated && gap.Value.Base()-gap.Bound.Base() > c.contactTol {
 			continue

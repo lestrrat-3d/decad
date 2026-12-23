@@ -1,6 +1,7 @@
 package parts
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strings"
@@ -22,13 +23,15 @@ type Summary struct {
 // joint table with each joint's status, cause and evidence, and the unexplained
 // pairs, when Joints is set; the exploded depth
 // and pull table when Exploded is set; the Mermaid connection diagram. Numbers
-// print with their bounds. A Set with a retired body is decad.ErrRetiredBody
+// print with their bounds, and a number withheld because a body has a check that
+// Document.Verify has not run prints as "-". Once Verify has found a check
+// failing, WriteMarkdown returns that check's error. A Set with a retired body is decad.ErrRetiredBody
 // and a nil Set decad.ErrDegenerate.
 func (s Summary) WriteMarkdown(w io.Writer) error {
 	if s.Set == nil || s.Set.doc == nil || w == nil {
 		return fmt.Errorf("parts: %w: nil set or writer", decad.ErrDegenerate)
 	}
-	bom, err := s.Set.bom()
+	bom, err := s.Set.bom(context.Background())
 	if err != nil {
 		return err
 	}
@@ -79,8 +82,19 @@ func (s Summary) WriteMarkdown(w io.Writer) error {
 			if p.Blocker != "" && (p.Path == PathBlocked || p.Path == PathEnclosed) {
 				path += " by " + cell(p.Blocker)
 			}
-			fmt.Fprintf(&b, "| %s | %d | %s | %s | (%.2f, %.2f, %.2f) | %.2f | %.2f | %s |\n", cell(p.Name), p.Depth, p.Pull,
-				cell(p.Stage), p.Offset.X, p.Offset.Y, p.Offset.Z, p.Moved.Base(), p.Clearance.Base(), path)
+			clearance := "-"
+			if p.Clearance.Kind() == units.Length {
+				clearance = fmt.Sprintf("%.2f", p.Clearance.Base())
+			}
+			fmt.Fprintf(&b, "| %s | %d | %s | %s | (%.2f, %.2f, %.2f) | %.2f | %s | %s |\n", cell(p.Name), p.Depth, p.Pull,
+				cell(p.Stage), p.Offset.X, p.Offset.Y, p.Offset.Z, p.Moved.Base(), clearance, path)
+		}
+		if len(s.Exploded.Unproven) > 0 {
+			b.WriteString("\nThe view is drawn from the bodies as built and proves nothing until Document.Verify has run the checks of:")
+			for _, n := range s.Exploded.Unproven {
+				fmt.Fprintf(&b, " %s;", n)
+			}
+			b.WriteString("\n")
 		}
 		if len(s.Exploded.Short) > 0 {
 			b.WriteString("\nParts closer to a part they are not joined to than their gap:")
@@ -97,10 +111,14 @@ func (s Summary) WriteMarkdown(w io.Writer) error {
 			b.WriteString("\n")
 		}
 		if sp := s.Exploded.Spread; sp != nil && sp.Ran {
-			fmt.Fprintf(&b, "\nSpread: %d layers along (%g, %g, %g), stepped along (%g, %g, %g), %.4g x %.4g x %.4g mm; "+
-				"seen along (%g, %g, %g) no part wholly hides a part it is joined to.\n",
+			fmt.Fprintf(&b, "\nSpread: %d layers along (%g, %g, %g), stepped along (%g, %g, %g), %.4g x %.4g x %.4g mm",
 				sp.Layers, sp.Axis.X, sp.Axis.Y, sp.Axis.Z, sp.Shear.X, sp.Shear.Y, sp.Shear.Z,
-				sp.Width.Base(), sp.Depth.Base(), sp.Height.Base(), sp.View.X, sp.View.Y, sp.View.Z)
+				sp.Width.Base(), sp.Depth.Base(), sp.Height.Base())
+			if len(s.Exploded.Unproven) == 0 {
+				fmt.Fprintf(&b, "; seen along (%g, %g, %g) no part wholly hides a part it is joined to",
+					sp.View.X, sp.View.Y, sp.View.Z)
+			}
+			b.WriteString(".\n")
 		}
 	}
 	b.WriteString("\n## Connection diagram\n\n```mermaid\n")

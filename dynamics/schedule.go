@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad"
+	"github.com/lestrrat-3d/decad/internal/heldproof"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
@@ -86,6 +87,16 @@ func (w *World) stepScheduled(ctx context.Context, from State, input StepInput,
 	run := &scheduleRun{w: w, from: from, dt: dt, drivers: drivers, scheduled: w.pairSchedule(),
 		gravity: input.Gravity, loads: loads, at: units.Seconds(0), policies: map[int]decad.SweepStartPolicy{},
 		prefixAt: units.Seconds(0), prefixEnd: from, work: newStepWork(w, from)}
+	// The step reads every body, whatever its role, so it states nothing until each one's checks have passed.
+	for i, body := range w.bodies {
+		err := heldproof.Require(ctx, body.definition.Body)
+		if errors.Is(err, decad.ErrUnsupported) {
+			return run.undecided(run.diagnostic(StepTravelUnbounded, BodyPair{}, noSweptBox(i, err))), nil
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 	kicked, ok := w.kickByLoads(from, input.Gravity, loads, dt)
 	if !ok {
 		return run.undecided(run.diagnostic(StepKickUnbounded, BodyPair{},
@@ -556,6 +567,11 @@ func (r *scheduleRun) publish(end State, trace Trace) *StepReport {
 			TorqueImpulse: torqueImpulse, KinematicWork: kinematicWork, DriftChange: driftChange}}
 }
 
+// noSweptBox is the reason of a StepTravelUnbounded diagnostic.
+func noSweptBox(body int, err error) string {
+	return fmt.Sprintf("body %d has no swept box: %v", body, err)
+}
+
 // sweepSlice runs §4.3's broad phase over every body's slice path and sweeps
 // each candidate pair under its start policy: the contact-set policy in
 // policies, or StopAtInitialContact. Every swept box and sweep goes through
@@ -570,7 +586,7 @@ func (w *World) sweepSlice(ctx context.Context, work *stepWork, paths []decad.Pa
 		box, err := work.sweptBox(ctx, i, paths[i])
 		if errors.Is(err, decad.ErrUnsupported) {
 			return sliceSweeps{}, []StepDiagnostic{scheduleDiagnostic(StepTravelUnbounded, BodyPair{},
-				fmt.Sprintf("body %d has no swept box: %v", i, err))}, nil
+				noSweptBox(i, err))}, nil
 		}
 		if err != nil {
 			return sliceSweeps{}, nil, err

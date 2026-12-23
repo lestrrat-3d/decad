@@ -73,6 +73,10 @@ type JointReport struct {
 	Joints      []JointResult   // one per declared joint, in Join order
 	Unexplained []PairFinding   // part pairs whose boxes meet and that no joint names
 	Inferred    []InferredJoint // inferred matches whose pair no declared joint names
+	// Unproven names, in Set order, the parts whose body carries a check that
+	// Document.Verify has not run. Unexplained reads their boxes as built, so a
+	// pair of such a part missing from it is not proven apart.
+	Unproven []string
 }
 
 // CheckRequest is the effective settings of one Check.

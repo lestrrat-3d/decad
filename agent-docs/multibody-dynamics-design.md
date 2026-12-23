@@ -1086,8 +1086,10 @@ payloads and curved stitched solids publish no occupied-volume proof and return 
 
 This path and §8.4's Boolean path refuse with `ErrUnsupported` while the body carries a check that only
 `Document.Verify` runs and it has not run (`agent-docs/verification-design.md` "Unrun held checks"). They run no such
-check themselves, and return the error of one that `Verify` found failing. A scene verifies such a body before
-`dynamics.NewWorld` reads its mass.
+check themselves, and return the error of one that `Verify` found failing. `dynamics.NewWorld` refuses the same way for
+every body whose density it is given, whichever path reads its mass, and `World.Step` is `Undecided` with
+`StepTravelUnbounded` while any body of the world carries such a check, before it reads one. A scene verifies its
+bodies first.
 
 ### 8.6 General revolve, full or partial, any admitted section
 

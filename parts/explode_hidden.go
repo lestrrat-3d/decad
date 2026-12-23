@@ -24,7 +24,8 @@ type Occlusion struct {
 // only meet in the corners of their bounding rectangles are not listed
 // (agent-docs/parts-design.md §5.10 H1). A pair absent from
 // the list cannot hide one another; a listed pair may, since a box is larger than
-// its part. Hidden moves nothing. A zero view is decad.ErrDegenerate and a
+// its part. While e.Unproven names a part, the boxes are those of the bodies as
+// built and an absent pair proves nothing. Hidden moves nothing. A zero view is decad.ErrDegenerate and a
 // non-finite one decad.ErrNotFinite. Pairs come in Parts order.
 func (e *Exploded) Hidden(view r3.Vec) ([]Occlusion, error) {
 	if e == nil {
