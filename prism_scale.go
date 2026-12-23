@@ -32,7 +32,7 @@ func prismScaleSource(ctx context.Context, b *Body, prism prismPayload, factor f
 		// The source's curved-face displacement grows by factor. Reserve half
 		// of the 0.1 mm target for its chord and half for construction rounding.
 		// A subsequent similarity cannot refine this first held mesh.
-		chord = math.Nextafter(0.05/math.Max(1, factor), 0)
+		chord = math.Nextafter(0.001/math.Max(1, factor), 0)
 		if chord <= 0 {
 			return facetedPayload{}, fmt.Errorf("%w: the scale leaves no representable curved-source chord", ErrUnsupported)
 		}
