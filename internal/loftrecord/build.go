@@ -144,6 +144,9 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 			return nil, fmt.Errorf(`%w: the loft fillet station displacement is not finite`, decaderr.ErrUnsupported)
 		}
 	}
+	// A swept wall keeps the recorded curve's tangent energy and pays the step
+	// from the recorded wall to the ideal one once, in the mass sum below.
+	sweptGap, swept := sweptWallGap(pl)
 	if len(pl.ConstructionArcUpper) != 0 {
 		if len(pairs) == 0 {
 			return nil, fmt.Errorf(`%w: the loft fillet has no outer loop`, decaderr.ErrUnsupported)
@@ -170,6 +173,9 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 			perCell := proofbound.UpRound(idealLength / float64(counts[segment]))
 			pairs[0].ArcUpperV[cell] = max(pairs[0].ArcUpperV[cell], perCell)
 			pairs[0].ArcUpperW[cell] = max(pairs[0].ArcUpperW[cell], perCell)
+			if swept {
+				continue
+			}
 			energy := proofbound.UniformSpeedTangentEnergyUpper(perCell, 0)
 			pairs[0].TangentEnergyV[cell] = max(pairs[0].TangentEnergyV[cell], energy)
 			pairs[0].TangentEnergyW[cell] = max(pairs[0].TangentEnergyW[cell], energy)
@@ -191,6 +197,9 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 			seen[segment] = true
 			pairs[0].ArcUpperV[cell] = proofbound.AbsSumUpper(pairs[0].ArcUpperV[cell], extra)
 			pairs[0].ArcUpperW[cell] = proofbound.AbsSumUpper(pairs[0].ArcUpperW[cell], extra)
+			if swept {
+				continue
+			}
 			// The ideal carrier uses a slightly different normalized trim. Its
 			// tangent energy is not the recorded carrier's energy, so use the
 			// premise-free area leg until an exact ideal energy is derived.
@@ -315,6 +324,10 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 	}
 
 	mass := BuildMass(pl, a, pairs, sectionDelta, sectionMatchedDelta, wallAreas)
+	if swept {
+		// The body's area bound and the mesh's area slack both read this term.
+		mass.Chorded.AreaExcess = proofbound.AbsSumUpper(mass.Chorded.AreaExcess, sweptGap)
+	}
 	body.Volume = massVolume(mass, a.Verts, a.Tris)
 	centroid, err := massCentroid(mass, a.Verts, a.Tris)
 	if err != nil {

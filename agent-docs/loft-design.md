@@ -2885,8 +2885,30 @@ through exact area integration and `loftrecord.Build`. Each counter is raised on
 §5.1's `StationWorkLimit` for the new segment count. `loftrecord.Build` adds the
 maximum certified whole-curve construction departure to the station pairing
 departure before the volume, mesh and box proofs. It raises affected
-connector and carrier cell length bounds; affected carrier tangent energy
-uses the premise-free area branch. The pairing also charges each held station
+connector and carrier cell length bounds.
+
+The connector and carrier cells' tangent energy (§5.2) is that of the recorded
+curve, and the ideal curve can run on a different parameter. One class of fillet
+keeps the recorded energies: the two source sections are identical, so one
+rewrite gives both ideal sections, and both frames carry the same `U` and `V`
+axes. Each wall is then one section curve `c` swept along the placed offset `d`
+between the two origins, and its area is `∫|d × L c'|` for the placed section map
+`L`, on any parameter. The integrand is a seminorm of `c'` that is at most
+`F·|c'|`, with `F` read from the exact products of `d` and the columns of `L`.
+The step from the recorded wall to the ideal one is at most `F` times the summed
+path gaps (`internal/loftrecord/swept_gap.go`), also where `L` stretches one
+direction more than another:
+
+- A carrier's ideal and recorded trims cut the same curve, so its path gap is the
+  length between the trims at both ends, `carrier_proof.go`'s length allowance.
+- A connector's path gap is the ideal radius times the angles only one arc
+  covers, plus the radius difference times the recorded sweep
+  (`internal/loftfillet/arc_proof.go`).
+
+The step joins the wall's area residual, which both `Area`'s bound and the mesh's
+area slack read. Every other loft fillet, including one whose two sections were
+rewritten separately, charges its affected connector and carrier cells through
+the premise-free area branch. The pairing also charges each held station
 against both incident denoted endpoints. Connector cells carry
 `fillet(loop,segment)` beside
 their `side(loop,cell,half)` roles. Placement and duplication re-evaluate

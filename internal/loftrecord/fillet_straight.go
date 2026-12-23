@@ -138,6 +138,10 @@ func FilletStraight(ctx context.Context, env topo.Env, selector string, edges []
 	next.ConstructionDelta = constructionDelta
 	next.ConstructionArcUpper = constructionArcUpper
 	next.ConstructionLengthExtra = constructionLengthExtra
+	next.ConstructionPathGap = nil
+	if identical {
+		next.ConstructionPathGap = section0.pathGap
+	}
 	next.RecordArea = [2]float64{area0.Area, area1.Area}
 	next.Verts, next.Tris, next.Walls = nil, nil, 0
 	next.Cell, next.Side, next.CapStartCount = nil, nil, 0
@@ -244,6 +248,7 @@ type filletSection struct {
 	constructionDelta float64
 	arcUpper          map[int]float64
 	lengthExtra       map[int]float64
+	pathGap           map[int]float64
 }
 
 // sameShape refuses two section rewrites that differ in segment count, in a
@@ -290,6 +295,7 @@ type loftCornerBlend struct {
 	certificate          loftfillet.RootCertificate
 	constructionDelta    float64
 	idealArcLength       float64
+	arcPathGap           float64
 	fitCarrierDeparture  float64
 	rootCarrierDeparture float64
 	circleIdealParam     proofbound.RatInterval
@@ -370,7 +376,7 @@ func rewriteFilletSection(ctx context.Context, selector string, segments []secti
 			if err != nil {
 				return filletSection{}, fmt.Errorf(`%w; selector %s, section corner %d`, err, selector, corner)
 			}
-			departure, idealLength, err := loftfillet.ArcDeparture(cert, connector, fitArrives, radius)
+			departure, idealLength, pathGap, err := loftfillet.ArcDeparture(cert, connector, fitArrives, radius)
 			if err != nil {
 				return filletSection{}, fmt.Errorf(`%w; selector %s, section corner %d`, err, selector, corner)
 			}
@@ -382,6 +388,7 @@ func rewriteFilletSection(ctx context.Context, selector string, segments []secti
 			blends[matched] = loftCornerBlend{
 				blend: cb, fitParam: fitParam, circleParam: circleParam, fitCircle: true,
 				certificate: cert, constructionDelta: departure, idealArcLength: idealLength,
+				arcPathGap:          pathGap,
 				fitCarrierDeparture: fitCarrier, rootCarrierDeparture: rootCarrier,
 				circleIdealParam: circleIdealParam,
 			}
@@ -398,6 +405,7 @@ func rewriteFilletSection(ctx context.Context, selector string, segments []secti
 	changed := make(map[int]bool, len(blends)*3)
 	blendSegs := make(map[int]struct{}, len(blends))
 	constructionDelta := 0.0
+	constructionPathGap := make(map[int]float64, len(blends)*3)
 	constructionArcUpper := make(map[int]float64, len(blends))
 	constructionLengthExtra := make(map[int]float64, len(blends)*2)
 	for i, original := range segments {
@@ -529,6 +537,9 @@ func rewriteFilletSection(ctx context.Context, selector string, segments []secti
 		if carrierDeparture > 0 {
 			constructionDelta = math.Max(constructionDelta, carrierDeparture)
 			constructionLengthExtra[len(rewritten)-1] = proofbound.ProductUpper(2, carrierDeparture)
+			// The ideal and recorded trims cut one curve, so the walls differ by
+			// the piece between the trims at each end.
+			constructionPathGap[len(rewritten)-1] = constructionLengthExtra[len(rewritten)-1]
 		}
 		if hasEnd {
 			rewritten = append(rewritten, end.blend.Connector)
@@ -537,11 +548,13 @@ func rewriteFilletSection(ctx context.Context, selector string, segments []secti
 			if end.fitCircle {
 				constructionDelta = math.Max(constructionDelta, end.constructionDelta)
 				constructionArcUpper[len(rewritten)-1] = end.idealArcLength
+				constructionPathGap[len(rewritten)-1] = end.arcPathGap
 			}
 		}
 	}
 	return filletSection{segments: rewritten, changed: changed, blendSegs: blendSegs,
-		constructionDelta: constructionDelta, arcUpper: constructionArcUpper, lengthExtra: constructionLengthExtra}, nil
+		constructionDelta: constructionDelta, arcUpper: constructionArcUpper, lengthExtra: constructionLengthExtra,
+		pathGap: constructionPathGap}, nil
 }
 
 // rolledLines returns the LineSeg segments that a selected line/circle corner's
