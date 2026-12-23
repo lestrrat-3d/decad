@@ -1787,7 +1787,12 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   is measured from there, so its bound, the rounding volume and the dropped area
   all cover the move. A corner that takes a position hosts none. Where the weld
   would leave an edge unpaired, join two fans of facets at one vertex or remove a
-  whole component, the stitch rounds without it.
+  whole component, the stitch rounds without it. It also rounds without it where
+  a facet the weld drops is not covered by a kept one (`meshbool.weldUncovers`).
+  A dropped facet is held as a segment or a point, and its exact points lie within
+  the rounding bound of it, so that segment must be a kept facet's edge, or that
+  point a kept facet's corner. A spike or fin two float steps thick, however tall,
+  fails this and keeps its corners.
 
   A rigid or uniform placement of a held mesh (`Transform`, `Copy`, `ScaledAt`)
   rounds each exact image to its nearest float and records the same scan as one
@@ -1803,7 +1808,8 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   again. A moved vertex hosts no other, so no chain of short edges carries a
   vertex further than its own edge, and the published bounds, which already
   charge the allowance, cover the move. Where a weld would leave an edge unpaired, join two
-  fans of facets at one vertex or drop a whole component, the rounded mesh is kept as it is. The scan reads as follows
+  fans of facets at one vertex or drop a whole component, the rounded mesh is kept as it is.
+  A short-edge weld that drops an uncovered facet is not made either. The scan reads as follows
   (`internal/meshbool/held_embedding.go`):
   - **Round to nearest, then check.** Each exact vertex rounds to its nearest
     float, and coincident roundings weld as above. A held vertex is MOVED when

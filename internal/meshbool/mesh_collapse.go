@@ -206,7 +206,8 @@ type RoundedMesh struct {
 // every facet already has a plane, or no split of one that lacks it is possible,
 // and no edge is that short. The same holds when the weld would leave a boundary
 // that does not close, would join two fans of facets at one vertex or would
-// remove a whole component. That rounding folded the mesh, which verification
+// remove a whole component, and a short-edge weld is refused as well where it
+// would drop a facet no kept one covers (weldUncovers). That rounding folded the mesh, which verification
 // reports from the unwelded vertices, so the rebuild refuses nothing. A changed
 // result shares no slice with m, and has no Exact.
 func RebuildRounded(ctx context.Context, m RoundedMesh) (RoundedMesh, bool, error) {
@@ -325,8 +326,10 @@ func rebuildWelded(ctx context.Context, m RoundedMesh, hosts []int) (RoundedMesh
 		remap[i] = j
 	}
 	dropped := make([]bool, len(m.Tris))
+	held := make([][3]int, len(m.Tris))
 	for t, tri := range m.Tris {
 		a, b, c := remap[tri[0]], remap[tri[1]], remap[tri[2]]
+		held[t] = [3]int{a, b, c}
 		if a == b || b == c || c == a {
 			dropped[t] = true
 			continue
@@ -339,6 +342,9 @@ func rebuildWelded(ctx context.Context, m RoundedMesh, hosts []int) (RoundedMesh
 	}
 	if err := RefuseWeldedAwayComponent(ctx, m.Tris, dropped); err != nil {
 		return m, false, ctx.Err()
+	}
+	if hosts != nil && weldUncovers(held, dropped) {
+		return m, false, nil
 	}
 	if !stitchEdgesPaired(out.Tris, edgetable.New(3*len(out.Tris))) || weldPinches(out.Tris, welded) {
 		return m, false, nil
@@ -549,6 +555,38 @@ func (m *StitchedMesh) splitNeighbour(t int, edges *edgetable.Table, near bool) 
 		edges.Set(right[k], right[(k+1)%3], o)
 	}
 	return split, true
+}
+
+// weldUncovers reports whether the weld of short edges drops a facet that no
+// kept facet covers. tris are the facets on their welded corners, and dropped
+// marks those with a repeated corner. Such a facet is held as the segment
+// between its two corners, or as one point, and each of its exact points lies
+// within the rounding bound of a point there. So the bound covers the facet when
+// that segment is an edge of a kept facet, or that point a corner of one.
+// Otherwise the weld has flattened a thin spike or fin of any height, whose
+// tip may be that height away from the surface that is left.
+func weldUncovers(tris [][3]int, dropped []bool) bool {
+	// Each key holds the segment's ends, lower first, equal for a point.
+	bare := make(map[[2]int]struct{})
+	for t, tri := range tris {
+		if dropped[t] {
+			bare[[2]int{min(tri[0], tri[1], tri[2]), max(tri[0], tri[1], tri[2])}] = struct{}{}
+		}
+	}
+	for t, tri := range tris {
+		if len(bare) == 0 {
+			return false
+		}
+		if dropped[t] {
+			continue
+		}
+		for k, a := range tri {
+			b := tri[(k+1)%3]
+			delete(bare, [2]int{a, a})
+			delete(bare, [2]int{min(a, b), max(a, b)})
+		}
+	}
+	return len(bare) > 0
 }
 
 // weldPinches reports whether the facets at a welded vertex form more than one
