@@ -13,17 +13,17 @@
 #   shard 0:  386.52s over 219 tests
 #   shard 1:  398.81s over 219 tests
 #   shard 2:  417.65s over 220 tests
-#   shard 3:  550.45s over 218 tests
+#   shard 3:  652.87s over 220 tests
 #   shard 4:  357.41s over 217 tests
 #   shard 5:  467.48s over 216 tests
 #   shard 6:  449.06s over 217 tests
 #   shard 7:  528.71s over 221 tests
 #   shard 8:  558.91s over 219 tests
-#   shard 9:  500.55s over 211 tests
+#   shard 9:  416.18s over 210 tests
 #   shard 10:  521.83s over 211 tests
 #   shard 11:  476.32s over 216 tests
-#   shard 12:  457.77s over 216 tests
-#   shard 13:  400.73s over 221 tests
+#   shard 12:  754.45s over 213 tests
+#   shard 13:  498.21s over 223 tests
 #   shard 14:  515.50s over 212 tests
 #   shard 15:  524.24s over 222 tests
 #
@@ -722,6 +722,7 @@
 3	0.01	TestContactPairRulingResolutionGates
 3	0.02	TestContactPairSupportSetTouch
 3	0.00	TestContainerNewUniqueChild
+3	25.79	TestCoplanarContactRandomBoxPairs
 3	0.01	TestCopyRotationMintsCapRolesUnderEveryCopy
 3	0.41	TestCounterboreCutBuildsAnalyticShoulderInEitherOrder
 3	0.48	TestCurvedRimLengthRefuses
@@ -823,6 +824,7 @@
 3	0.01	TestRevolveToFaceAngularNearerWay
 3	4.37	TestRevolvedShaftClassBMisses
 3	0.02	TestRibDraftRefusals
+3	76.63	TestRunStepsFeaturesMatchSerial
 3	0.00	TestScaleBodyMeshStretchesASolid
 3	0.01	TestSectionCardinalConeFeedsVerifiedExtrude
 3	0.00	TestSectionClearanceOfOverlappingSquaresOverlaps
@@ -2026,7 +2028,6 @@
 9	0.01	TestClearanceInchExtrudeAxialGapContainsTruth
 9	0.06	TestClearanceRevolveSteepConeContainsTruth
 9	1.62	TestCoilThreadCutAndCoreUnionPreserveVolume
-9	84.37	TestCommonAxisRevolveSharedArcSpanUlpRadii
 9	6.63	TestCompositeCommandsRunOnceAndConsume
 9	0.00	TestCompositeNilSelectorsAreRefusedAfterTheBodyGates
 9	0.02	TestContactPairCylinderRulingOnFloor
@@ -2666,12 +2667,12 @@
 12	0.08	TestCollapseMeshLeavesAMeshThatIsAlreadyCoarseEnough
 12	0.15	TestCollapseMeshStopsWhereNoEdgeCanBeMerged
 12	0.60	TestCommonAxisRevolveArcMeridianBooleans
+12	496.58	TestCommonAxisRevolveSharedArcSpanUlpRadii
 12	12.57	TestCommonAxisRevolveUnionOverlappingCylinders
 12	0.04	TestContactPairMemoKeysEveryInput
 12	0.00	TestContactPairOrientedAxisFaceWitness
 12	0.01	TestContactPairPlacedBodyAndInputGates
 12	0.01	TestContainerResultFollowsSketchNotAmbientState
-12	25.79	TestCoplanarContactRandomBoxPairs
 12	0.00	TestCopyReportsItsPlacementBeforeANilSource
 12	0.13	TestCurvedFilletBandChord
 12	0.07	TestDenotedLevelNestedPocketEndsOnTheFloor
@@ -2692,7 +2693,6 @@
 12	1.49	TestFacetedRetainedBlendCylinderLine
 12	13.37	TestFacetedRetainedBlendNotchedRound
 12	5.95	TestFacetedRetainedBlendRevolvedRim
-12	30.92	TestFacetedRetainedBlendSharedBackPlane
 12	55.05	TestFacetedRetainedBlendSphereSphereRefusals
 12	1.69	TestFacetedUnionKeepsUntouchedVertexAndFaceBounds
 12	0.06	TestFeatureCommandsRefuseRetiredBodiesFirst
@@ -2765,7 +2765,6 @@
 12	0.34	TestRevolveShellSideOpening
 12	0.04	TestRevolveTiltedAxisBoundsTighten
 12	0.03	TestRevolveWallNormalSurvivesUnstitch
-12	76.63	TestRunStepsFeaturesMatchSerial
 12	0.01	TestSTEPRefusesAnOffsetToFaceCap
 12	0.22	TestSTEPWritesCornerPatches
 12	0.00	TestSectionCardinalPlaneRefusesNonrectangularPolygon
@@ -2843,7 +2842,6 @@
 12	0.04	TestVerifyMotionPoseDeviationIsCharged
 12	0.03	TestVerifyMotionSweptBoxCoversTravelFromRest
 12	0.32	TestVerifyMotionSweptBoxExclusion
-12	66.56	TestVerifyMotionTouchingStart
 12	4.27	TestVerifyOuterVoidInsideInnerBodyDeniesContainment
 12	0.01	TestVerifySingleRegionOverlapOrderIsNormative
 12	0.01	TestWallWedgePrismNoWall
@@ -2909,6 +2907,7 @@
 13	20.18	TestExtrudedToothPatternJoinsADisc
 13	0.03	TestFaceNormals
 13	2.28	TestFacetedRetainedBlendParallelCylindersTwoDistance
+13	30.92	TestFacetedRetainedBlendSharedBackPlane
 13	12.22	TestFacetedRetainedBlendSharedEndPlanesRefusals
 13	39.67	TestFacetedRetainedBlendSphereCornerRefusals
 13	67.17	TestFacetedRetainedBlendSphereGalleryCornerBuild
@@ -3061,6 +3060,7 @@
 13	0.10	TestVerifyLinkageWaypointReach
 13	0.25	TestVerifyMotionBetweenSweptBoxIsFromPlaced
 13	0.27	TestVerifyMotionKnownCollisionAngle
+13	66.56	TestVerifyMotionTouchingStart
 13	0.02	TestVerifyMultiRegionOverlapReportsSummedVolume
 13	0.03	TestVerifySeatedWalkChargedPairIsMeasured
 13	0.01	TestVerifySkippedPairRejectsInvalidPairs
