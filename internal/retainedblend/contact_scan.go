@@ -168,7 +168,9 @@ func (s *contactScan) lift(i int) ([3]r3.Vec, [3]proof.Xpt, proof.Xpt) {
 // The walk from i comes before the distance tests: a facet joined to i within
 // the smallest pad of i's pairs is joined within its own, so only the facets the
 // walk misses need a distance proof. A pair is refused only when neither side
-// joins it, so two rebuilt facets are read once, from the earlier one.
+// joins it, so two rebuilt facets of equal pads are read once, from the earlier
+// one. pad sums the two bounds in argument order, so the two orders can round
+// apart; such a pair is read from both.
 func (s *contactScan) clearance(ctx context.Context) error {
 	held := make([]facetBox, len(s.tris))
 	boxes := make([]facetBox, len(s.tris))
@@ -208,7 +210,11 @@ func (s *contactScan) clearance(ctx context.Context) error {
 	for k, i := range own {
 		hits = grid.gather(boxes[i], hits[:0])
 		hits = slices.DeleteFunc(hits, func(j int) bool {
-			return rank[j] != 0 && rank[j] <= k+1 || !boxes[j].meets(boxes[i]) || s.shares(i, j)
+			if !boxes[j].meets(boxes[i]) || s.shares(i, j) {
+				return true
+			}
+			// j shares its own vertices with itself, so a ranked j here is another rebuilt facet.
+			return rank[j] != 0 && rank[j] <= k && s.pad(bound, i, j) == s.pad(bound, j, i)
 		})
 		if len(hits) == 0 {
 			continue
