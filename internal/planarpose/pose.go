@@ -331,9 +331,9 @@ func prismFaceIndex(b *topo.Body) map[string]int {
 
 // stitchSolid reads a closed all-planar stitched solid off its own
 // audited triangle set (§9). Stitch records Tris, TriFaces and VertBound only
-// for an all-planar weld, and AuditClean only when the crossing audit ran and
-// passed, so a curved or mixed stitch (nil Tris) and a failed audit are not
-// admitted; SolidAtPose has already refused an open sheet, which is
+// for an all-planar weld, so a curved or mixed stitch (nil Tris) is not
+// admitted. The caller has settled the body's checks, the crossing audit among
+// them (topo.SettleHeldChecks). SolidAtPose has already refused an open sheet, which is
 // not a solid. The vertices are the welded table's floats at the stitch's
 // placement, TriFaces names each triangle's live face, and a face missing
 // from topobuild.Faces(b) leaves the snapshot's face map unset.
@@ -347,7 +347,7 @@ func prismFaceIndex(b *topo.Body) map[string]int {
 // which is then an exact §9 body.
 func stitchSolid(budget *proofbound.WorkBudget, b *topo.Body, sp stitchrecord.Payload) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
 	none := proofarith.DyZero()
-	if !sp.AuditClean || len(sp.Tris) == 0 || len(sp.TriFaces) != len(sp.Tris) ||
+	if sp.Audit == nil || len(sp.Tris) == 0 || len(sp.TriFaces) != len(sp.Tris) ||
 		len(sp.VertBound) != len(sp.Verts) || !measurement.FiniteValues(sp.Delta) || sp.Delta < 0 {
 		return planar.PlanarSolid{}, none, false, nil
 	}

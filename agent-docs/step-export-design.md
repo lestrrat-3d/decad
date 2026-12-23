@@ -46,7 +46,7 @@ representation through the same rigid placement as a solid part.
 
 - Request `Body.Tessellate` at `VerifyBoundary` before either writer path.
   Its closed boundary is the shared admission check. The writer runs no check
-  that an operation left to `Document.Verify`: it writes a solid whose checks
+  that an operation left to `Document.Verify`: it writes a solid or sheet whose checks
   are unrun, and returns a refusal that `Verify` has already found.
 - Admit one valid `BodySolid` of one or more lumps, each with one outer shell
   and any number of void shells (§9). Sheets follow Sheet geometry above. Refuse a mesh whose connected

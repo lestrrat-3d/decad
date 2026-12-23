@@ -277,6 +277,11 @@ func PlacedProxyShells(ctx context.Context, set *FacetedCopySet,
 		if err != nil {
 			return nil, err
 		}
+		if placed[i].Held != nil {
+			if err := topo.SettleMeshChecks(ctx, []*topo.HeldCheck{placed[i].Held}); err != nil {
+				return nil, err
+			}
+		}
 		copies[i] = shellseparation.HeldCopy{
 			Verts: placed[i].Verts, Tris: placed[i].Tris, Linked: true,
 		}

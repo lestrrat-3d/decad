@@ -15,8 +15,9 @@ import (
 // returns the positive uniform image of an authenticated point-loft
 // Split slab, exact line/circular solid prism, line-only stack or stack-backed
 // BRep, solid Revolve (complete or partial), audited faceted Boolean result,
-// or other faceted solid whose held mesh passes its shell and crossing audit
-// about anchor, then retires b. A nil context or a nil b is ErrDegenerate.
+// or other faceted solid about anchor, then retires b. A nil context or a nil b
+// is ErrDegenerate. For a faceted result, Verify runs the crossing audit of the
+// scaled held mesh.
 // Source roles and certified boundary and occupied-volume bounds follow the
 // image. A faceted Boolean result keeps the retained Plane, Cylinder, Sphere
 // and Torus surfaces of its faces, scaled with the body; a retained Cone or
@@ -98,7 +99,7 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 			return nil, err
 		}
 	}
-	next, repair, err := facetedrecord.ScaleImageWithSummary(ctx, bodyNode(b), fp, anchor, s)
+	next, err := facetedrecord.ScaleImage(ctx, bodyNode(b), fp, anchor, s)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +108,6 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 	if err != nil {
 		return nil, err
 	}
-	scaled.n.OperationWarnings = append(scaled.n.OperationWarnings, repair.Diagnostics()...)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

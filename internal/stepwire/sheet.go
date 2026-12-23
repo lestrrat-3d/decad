@@ -49,13 +49,11 @@ func writeSheet(ctx context.Context, w io.Writer, body *decad.Body, tolerance un
 	if err != nil {
 		return err
 	}
-	if !mesh.BoundaryVerified() {
-		return fmt.Errorf("stepwire: %w: unverified sheet", decad.ErrUnsupported)
-	}
 	return writeFacets(ctx, w, mesh, sheetMagic)
 }
 
-// WriteDisplay writes a solid's verified mesh without a STEP conversion.
+// WriteDisplay writes a solid's verified mesh without a STEP conversion. A
+// body with checks that Document.Verify has not run has no verified mesh yet.
 func WriteDisplay(ctx context.Context, w io.Writer, body *decad.Body, chord units.Value, unverified bool) error {
 	if ctx == nil || w == nil || body == nil {
 		return fmt.Errorf("stepwire: %w: nil argument", decad.ErrDegenerate)

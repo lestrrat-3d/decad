@@ -7,7 +7,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
-	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -20,59 +19,61 @@ import (
 // anchor by factor s, from the certified similarity source fp. A source is an
 // authenticated point-loft Split slab, a marked similarity source, a marked
 // Boolean result whose proof fields are complete, or an unmarked faceted
-// solid whose proof fields are complete and whose held mesh passes
-// massmoment.AuditMesh now. Every other source refuses.
+// solid whose proof fields are complete. The image of the last kind records the
+// audit of its source mesh (massmoment.AuditMesh) as an unrun check. Every
+// other source refuses.
 // A retained Plane, Cylinder, Sphere or Torus tag keeps its tag at ScaleTag's image; a
 // retained Cone, any denoted tag and any unretained curved tag read Faceted.
 // Source records are dropped; the held mesh and its bounds follow the image.
 func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec, s float64) (Payload, error) {
-	next, _, err := ScaleImageWithSummary(ctx, body, fp, anchor, s)
-	return next, err
-}
-
-// ScaleImageWithSummary is ScaleImage with actual-use evidence for the new
-// image's accepted positive-reach repair. No source warning list is inherited.
-func ScaleImageWithSummary(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
-	s float64) (Payload, *meshbool.EmbeddingReach, error) {
 	pointSlab := fp.PointPlane != nil && fp.PointPlane.Base.PointSection != nil
 	solid := body.Kind == topo.BodySolid && body.Solid
 	booleanSource := fp.BooleanSimilaritySource && solid
 	// An unmarked faceted solid has no similarity mark, but its held mesh
-	// carries the same proof fields every faceted reading trusts. The mesh
-	// audit below supplies the embedding that ScaleMesh assumes.
+	// carries the same proof fields every faceted reading trusts. The recorded
+	// mesh audit supplies the embedding that ScaleMesh assumes.
 	facetedSource := !pointSlab && !fp.SimilaritySource && !fp.BooleanSimilaritySource && solid
 	if (!pointSlab && !fp.SimilaritySource && !booleanSource && !facetedSource) || !fp.Xform.IsValid() ||
 		len(fp.Verts) == 0 || len(fp.VertexBound) != len(fp.Verts) {
-		return Payload{}, nil, fmt.Errorf("%w: this body has no certified similarity source", decaderr.ErrUnsupported)
+		return Payload{}, fmt.Errorf("%w: this body has no certified similarity source", decaderr.ErrUnsupported)
 	}
 	if booleanSource && !CertifiedFacetedSimilaritySource(fp, len(topobuild.Faces(body))) {
-		return Payload{}, nil, fmt.Errorf("%w: the Boolean similarity source has no complete proof", decaderr.ErrUnsupported)
+		return Payload{}, fmt.Errorf("%w: the Boolean similarity source has no complete proof", decaderr.ErrUnsupported)
 	}
 	if facetedSource {
 		if !CertifiedFacetedSimilaritySource(fp, len(topobuild.Faces(body))) {
-			return Payload{}, nil, fmt.Errorf("%w: the faceted similarity source has no complete proof", decaderr.ErrUnsupported)
+			return Payload{}, fmt.Errorf("%w: the faceted similarity source has no complete proof", decaderr.ErrUnsupported)
 		}
-		if err := massmoment.AuditMesh(ctx, fp.Verts, fp.Tris, fp.ContactAudited); err != nil {
-			return Payload{}, nil, fmt.Errorf("the faceted similarity source failed its mesh audit: %w", err)
-		}
+		verts, tris, audited := fp.Verts, fp.Tris, fp.ContactAudited
+		fp.HeldChecks = withHeldCheck(fp.HeldChecks, topo.NewHeldCheck(func(ctx context.Context) error {
+			if err := massmoment.AuditMesh(ctx, verts, tris, audited); err != nil {
+				return fmt.Errorf("the faceted similarity source failed its mesh audit: %w", err)
+			}
+			return nil
+		}))
 	}
 	if fp.PointSimilarity != nil && fp.PointSimilarity.Slice != fp.PointPlane {
-		return Payload{}, nil, fmt.Errorf("%w: the slab similarity source does not match its Split source", decaderr.ErrUnsupported)
+		return Payload{}, fmt.Errorf("%w: the slab similarity source does not match its Split source", decaderr.ErrUnsupported)
 	}
 	budget := proofbound.NewWorkBudget(ctx)
 	mesh, err := facetproof.ScaleMesh(ctx, budget, fp.Verts, fp.Tris, fp.VertexBound,
 		fp.VolSymDiff, fp.AreaSlack, anchor, s)
 	if err != nil {
-		return Payload{}, nil, err
+		return Payload{}, err
 	}
 	next := fp
 	next.SmoothRectSection = nil
 	next.SmoothHomotheticSection = nil
+	next.Src, _, err = mesh.Rebuild(ctx, next.Src)
+	if err != nil {
+		return Payload{}, err
+	}
 	next.Verts, next.Tris = mesh.Verts, mesh.Tris
 	next.VertexBound, next.MeshBound = mesh.VertexBound, mesh.MeshBound
 	next.VolSymDiff, next.AreaSlack = mesh.VolSymDiff, mesh.AreaSlack
+	next.HeldChecks = withHeldCheck(fp.HeldChecks, mesh.Held)
 	// Scaling the old diameter does not include the held vertices' new
-	// rounding or an embedding adjustment. The centroid's yardstick must
+	// rounding. The centroid's yardstick must
 	// cover both the true body and this rounded held body.
 	next.DPair = max(proofbound.ProductUpper(fp.DPair, s), SourceDiameterUpper(next.Verts, next.MeshBound))
 	next.Xform = r3.Identity()
@@ -111,13 +112,13 @@ func ScaleImageWithSummary(ctx context.Context, body *topo.Body, fp Payload, anc
 		// (agent-docs/faceted-source-retention-design.md §3.6).
 		group.PlaneRim = nil
 		if err := budget.Step(); err != nil {
-			return Payload{}, nil, err
+			return Payload{}, err
 		}
 		if group.HasCentroid {
 			centroid, centroidErr := SimilarCapCentroid(group.Centroid, anchor, s)
 			group.Centroid, err = centroid, centroidErr
 			if err != nil {
-				return Payload{}, nil, err
+				return Payload{}, err
 			}
 		}
 		if _, plane := group.Surface.(surfacegeom.Plane); !group.Retained &&
@@ -148,7 +149,7 @@ func ScaleImageWithSummary(ctx context.Context, body *topo.Body, fp Payload, anc
 			origin := anchor.Add(plane.Frame.Origin().Sub(anchor).Scale(s))
 			frame, frameErr := r3.NewFrame(origin, plane.Frame.U(), plane.Frame.V())
 			if frameErr != nil {
-				return Payload{}, nil, fmt.Errorf("%w: a scaled cap frame is not representable: %s", decaderr.ErrUnsupported, frameErr)
+				return Payload{}, fmt.Errorf("%w: a scaled cap frame is not representable: %s", decaderr.ErrUnsupported, frameErr)
 			}
 			scaled := surfacegeom.Plane{Frame: frame}
 			group.TruePlane = group.TruePlane.Untagged()
@@ -168,9 +169,9 @@ func ScaleImageWithSummary(ctx context.Context, body *topo.Body, fp Payload, anc
 		next.PointPlane, next.PointSimilarity, next.PointPlaneCapDisplacement = nil, nil, 0
 	}
 	if proofbound.IsNonFinite(next.DPair) || proofbound.IsNonFinite(next.PointPlaneCapDisplacement) {
-		return Payload{}, nil, fmt.Errorf("%w: the scaled source proof is not finite", decaderr.ErrUnsupported)
+		return Payload{}, fmt.Errorf("%w: the scaled source proof is not finite", decaderr.ErrUnsupported)
 	}
-	return next, mesh.EmbeddingReach, nil
+	return next, nil
 }
 
 // CarryPointPlaneScale records the new image of an authenticated Split slab.

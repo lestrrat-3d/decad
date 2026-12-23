@@ -63,26 +63,37 @@ type Payload struct {
 	// operand's origins verbatim and two welded operands can share one role
 	// string.
 	TriFaces []*topo.Face
-	// AuditClean records whether the crossing audit ran and passed for this
-	// body: true for a solid (Table C requires it) and for an open sheet
-	// whose audit was also run and admitted (the open-case decision,
-	// agent-docs/surface-design.md §9.1's sheet validity leg 4). It is false for a
-	// non-planar body (no audit runs at all) and for an open sheet whose
-	// audit declined without erroring.
-	AuditClean bool
+	// Audit is the crossing audit of Tris, which Stitch leaves unrun. It is
+	// nil for a non-planar body, which has no triangle set to audit. A solid's
+	// is its own held check (HeldMeshCheck), so a proven contact disproves it.
+	// A sheet's is not, because a refused audit leaves only validity leg 4
+	// undecided there (agent-docs/surface-design.md §9.1).
+	Audit *topo.HeldCheck
+	// closed records that the stitched body is a solid.
+	closed bool
 	// rest is the volume and centroid of a curved solid at rest, nil for every other body.
 	rest *restMass
 }
 
 func (sp Payload) Transform() r3.Transform { return sp.Xform }
 
-// ProvesSimple implements topo.SimpleProver. A Payload is proven by an
-// explicit build-time audit: Stitch runs agent-docs/loft-design.md §6's crossing
-// audit on the OPEN case too (agent-docs/surface-design.md §6.3's open-case
-// decision), so a payload whose audit ran and passed (AuditClean) admits leg 4
-// the same as a proven-simple prism or loft does, letting a clean stitched
-// sheet read ValidityValid instead of being permanently Suspect.
-func (sp Payload) ProvesSimple(context.Context) bool { return sp.AuditClean }
+// HeldMeshCheck implements topo.HeldChecker. It is nil for a sheet and for a
+// curved solid.
+func (sp Payload) HeldMeshCheck() *topo.HeldCheck {
+	if !sp.closed {
+		return nil
+	}
+	return sp.Audit
+}
+
+// ProvesSimple implements topo.SimpleProver through the crossing audit of the
+// triangle set (agent-docs/surface-design.md §6.3's open-case decision). A clean
+// audit admits leg 4 the same as a proven-simple prism or loft does, so a clean
+// stitched sheet can read ValidityValid. A modeling operation assumes the
+// audit, and its result inherits the check. Every other caller runs it.
+func (sp Payload) ProvesSimple(ctx context.Context) bool {
+	return sp.Audit != nil && topo.SettleMeshChecks(ctx, []*topo.HeldCheck{sp.Audit}) == nil
+}
 
 func (sp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	return build(ctx, env, sp.Faces, sp.Plan, composed, sp.rest)

@@ -123,16 +123,20 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	if err := CheckClosure(newFaces); err != nil {
 		return nil, err
 	}
-	// The vertex-link audit runs unconditionally, on every build arm below —
+	// Stitch leaves every check that only accepts or refuses the welded set to
+	// verification (agent-docs/command-api-design.md §3.1).
+	var checks []*topo.HeldCheck
+	leave := func(run func(context.Context) error) {
+		checks = append(checks, topo.NewHeldCheck(run))
+	}
+	// The vertex-link audit is left on every build arm below —
 	// all-planar or curved, open or closed alike — never the curved-closed
 	// arm alone (agent-docs/surface-design.md §6.4's vertex-link paragraph): a
 	// pinch at a shared-vertex-table entry with no connecting edge is
 	// reachable through the all-planar path exactly as it is through a
 	// curved one, and CheckClosure's own directed-edge parity leg does
 	// not see it either way.
-	if err := AuditVertexLinks(ctx, newFaces); err != nil {
-		return nil, err
-	}
+	leave(func(ctx context.Context) error { return AuditVertexLinks(ctx, newFaces) })
 
 	open, inset := closureFlags(newFaces)
 	// A welded closure would publish a volume from flat triangles that stand for curved sides, or that drop the
@@ -176,7 +180,7 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	}
 
 	// A fully welded multi-lump assembly whose components are not PROVEN
-	// mutually separate is refused outright, on both remaining Table C arms
+	// mutually separate fails its verification, on both remaining Table C arms
 	// below — the all-planar tetrahedron sum and the curved flux integral
 	// alike sum one additive mass/flux term over the whole welded face set
 	// with no notion of which component a triangle or face belongs to, so a
@@ -204,13 +208,18 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	var pieces [][]*topo.Face
 	if !open {
 		pieces = topobuild.SplitConnectedFaces(newFaces)
-		if len(pieces) > 1 && !FaceLumpsProvenSeparate(pieces) {
-			return nil, fmt.Errorf(`%w: Stitch refuses a multi-lump assembly whose lumps are not proven mutually separate (agent-docs/surface-design.md Table R row R20)`, decaderr.ErrUnsupported)
+		if len(pieces) > 1 {
+			leave(func(context.Context) error {
+				if FaceLumpsProvenSeparate(pieces) {
+					return nil
+				}
+				return fmt.Errorf(`%w: the lumps of this stitched assembly are not proven mutually separate (agent-docs/surface-design.md Table R row R20)`, decaderr.ErrUnsupported)
+			})
 		}
 	}
 
 	kind, solid := topo.BodySheet, false
-	auditClean := false
+	var audit *topo.HeldCheck
 	var tris [][3]int
 	var triFaces []*topo.Face
 	var sums []*loftmesh.MassAccumulator // each piece's sum over the kept triangles
@@ -232,10 +241,9 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		// §5's orientation step, re-decided fresh from this placed triangle set every time: the derived combinatorial orientation is
 		// consistent within each connected piece either way it lands, and nothing ties one piece's choice to another's. So a piece
 		// whose own signed volume is negative is the reversed (inward) choice, fixed by reversing that piece's faces. The set is then
-		// triangulated again: a reversed face may take other diagonals, a kept face gets the same triangles. The choice is made BEFORE
-		// the crossing audit, which then reads the set the body keeps. A set past the audit's own triangle ceiling is not summed: the
-		// audit refuses it.
-		if !open && len(tris) <= loftmesh.MaxLoftAuditTriangles {
+		// triangulated again: a reversed face may take other diagonals, a kept face gets the same triangles. The crossing
+		// audit then reads the set the body keeps.
+		if !open {
 			sums = sumPieces(verts, tris, triFaces, pieces, massDelta)
 			turned := false
 			for i, sum := range sums {
@@ -257,18 +265,12 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		}
 
 		budget := proofbound.NewWorkBudget(ctx)
-		auditErr := loftmesh.LoftCrossingAudit(budget, verts, tris)
-		switch {
-		case auditErr != nil && !open:
-			// Closed plus a refusing audit surfaces R9/R10 unchanged — the
-			// decision at agent-docs/surface-design.md §6.3/§6.4.
-			return nil, auditErr
-		case auditErr == nil:
-			auditClean = true
-		}
-		// auditErr != nil && open: leg 4 stays undecided and no error is
-		// raised — the open-case decision preserving §6.3's rule that a
-		// residual free edge is never an error.
+		// A closed body holds the crossing audit as its payload's own check, so
+		// R9/R10 fail that body's verification. An open sheet's audit only
+		// decides leg 4 (Payload.ProvesSimple).
+		audit = topo.NewHeldCheck(func(ctx context.Context) error {
+			return loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), verts, tris)
+		})
 
 		if !open {
 			// Where every directed edge is used as often as its reverse, a sum over the triangles does not depend on its anchor. That is
@@ -331,13 +333,16 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		// Table C's curved-closure arm (agent-docs/surface-design.md §6.4): every
 		// edge is welded and at least one face is not tetrahedron-eligible,
 		// so the volume needs flux.go's per-surface flux integral
-		// rather than the exact triangle sum. Rule S gates admission on the
+		// rather than the exact triangle sum. Rule S rests on the
 		// single source body's own construction proof; manifoldness at every
-		// vertex is already proven above, unconditionally, since the reused
+		// vertex is the check left above, unconditionally, since the reused
 		// crossing audit consumes triangles this set has none of.
-		if !RuleSAdmits(ctx, srcFaces) {
-			return nil, fmt.Errorf(`%w: Stitch closes a boundary this evaluator cannot prove simple by construction (agent-docs/surface-design.md Table R row R8)`, decaderr.ErrUnsupported)
-		}
+		leave(func(ctx context.Context) error {
+			if RuleSAdmits(ctx, srcFaces) {
+				return nil
+			}
+			return fmt.Errorf(`%w: this evaluator cannot prove the closed stitched boundary simple by construction (agent-docs/surface-design.md Table R row R8)`, decaderr.ErrUnsupported)
+		})
 		// The flux arms integrate each face's tag, so a revolve face is
 		// admitted only where its tag is exactly the surface its record
 		// denotes. srcFaces are the unplaced operand faces; this stitch's own
@@ -470,9 +475,11 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		VertBound:           payloadVertBound,
 		Tris:                payloadTris,
 		TriFaces:            payloadTriFaces,
-		AuditClean:          auditClean,
+		Audit:               audit,
+		closed:              solid,
 		rest:                rest,
 	}
+	body.HeldChecks = checks
 	return body, nil
 }
 

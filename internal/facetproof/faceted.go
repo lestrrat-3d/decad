@@ -5,159 +5,33 @@ import (
 	"fmt"
 	"math"
 	"math/big"
-	"unsafe"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
-	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/orderedwork"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
-// KeepPlacedEmbedded keeps a placed faceted mesh embedded through float
-// rounding of its exact motion (agent-docs/evaluator-design.md §9): the exact image of
-// an embedded mesh under the motion is embedded, and each held vertex starts
-// at the nearest float to its exact image. Every vertex that differs
-// from its exact image is checked and, where its facets fold, may move to a
-// corner of that image's float box (meshbool.EnforceHeldEmbedding); a fold
-// remaining after the bounded search is refused. When ctx carries a gap
-// tolerance (internal/gaptol), a fold the float box cannot clear is also tried
-// at positions up to that far from the exact image. It returns, per vertex, the
-// proven 3D displacement of each vertex the check moved from its exact image:
-// zero for a vertex it left alone, and nil when it moved none. The caller
-// charges alongside that vertex's own rounding allowance, since a corner can
-// sit farther from the exact image than nearest rounding did.
-func KeepPlacedEmbedded(ctx context.Context, exact []proof.Xpt, held []r3.Vec, tris [][3]int) ([]float64, error) {
-	charge, _, err := KeepPlacedEmbeddedWithSummary(ctx, exact, held, tris)
-	return charge, err
-}
-
-// KeepPlacedEmbeddedWithSummary is KeepPlacedEmbedded with actual-use evidence
-// for final accepted positive-reach positions, independent of rounding charges.
-func KeepPlacedEmbeddedWithSummary(ctx context.Context, exact []proof.Xpt, held []r3.Vec,
-	tris [][3]int) ([]float64, *meshbool.EmbeddingReach, error) {
-	return keepPlacedEmbeddedWithAxes(ctx, exact, held, tris, [3]r3.Vec{}, nil)
-}
-
-// keepPlacedEmbeddedWithAxes is KeepPlacedEmbeddedWithSummary with the first
-// scan's projection axes. A non-nil denotes holds, per vertex,
-// proof.XptDenotes(exact[i], held[i]) as the caller already decided it; the
-// check reads it instead of deciding the same exact predicate on the same
-// two values again. A nil denotes is decided here.
-func keepPlacedEmbeddedWithAxes(ctx context.Context, exact []proof.Xpt, held []r3.Vec,
-	tris [][3]int, axes [3]r3.Vec, denotes []bool) ([]float64, *meshbool.EmbeddingReach, error) {
-	return keepPlacedEmbeddedWithAxesReplay(ctx, exact, held, tris, axes, denotes, nil)
-}
-
-func keepPlacedEmbeddedWithAxesReplay(ctx context.Context, exact []proof.Xpt, held []r3.Vec,
-	tris [][3]int, axes [3]r3.Vec, denotes []bool, budget *proofbound.WorkBudget) ([]float64, *meshbool.EmbeddingReach, error) {
-	if budget != nil && budget.Replay {
-		for range 2 {
-			if err := budget.ReserveBytesMul(uint64(len(held)), uint64(unsafe.Sizeof(false))); err != nil {
-				return nil, nil, err
-			}
-		}
+// heldScan returns the unrun check that rounding verts folded no facet of tris
+// through another, or nil when moved marks no vertex. The float rounding of an
+// exact image can carry a thin feature through itself. Placement moves no
+// vertex to prevent that: verification runs the check and reports the fold
+// (agent-docs/command-api-design.md §3.1). axes are the scan's projection axes,
+// or zero for world boxes. The check reads the slices later, so the caller MUST
+// NOT write them after the call.
+func heldScan(verts []r3.Vec, tris [][3]int, moved []bool, axes [3]r3.Vec) *topo.HeldCheck {
+	if !slices.Contains(moved, true) {
+		return nil
 	}
-	h := meshbool.HeldRounding{
-		Verts:    held,
-		Tris:     tris,
-		Exact:    exact,
-		Moved:    make([]bool, len(held)),
-		Movable:  make([]bool, len(held)),
-		Reach:    gaptol.Reach(ctx),
-		ScanAxes: axes,
-	}
-	if budget != nil && budget.Replay {
-		if err := budget.Reserve(uint64(len(held))); err != nil {
-			return nil, nil, err
-		}
-		if err := budget.ReserveBytesMul(uint64(len(held)), uint64(unsafe.Sizeof(r3.Vec{}))); err != nil {
-			return nil, nil, err
-		}
-		if _, err := budget.StepN(uint64(len(held))); err != nil {
-			return nil, nil, err
-		}
-	}
-	first := make([]r3.Vec, len(held))
-	copy(first, held)
-	for i := range held {
-		if i%256 == 0 {
-			if err := ctx.Err(); err != nil {
-				return nil, nil, err
-			}
-		}
-		if denotes != nil {
-			if !denotes[i] {
-				h.Moved[i] = true
-				h.Movable[i] = true
-			}
-			continue
-		}
-		denotesPoint := false
-		if budget != nil && budget.Replay {
-			var err error
-			denotesPoint, err = proof.ReplayXptDenotes(ctx, exact[i], held[i], replayExactMeter{budget})
-			if err != nil {
-				return nil, nil, err
-			}
-		} else {
-			denotesPoint = proof.XptDenotes(exact[i], held[i])
-		}
-		if !denotesPoint {
-			h.Moved[i] = true
-			h.Movable[i] = true
-		}
-	}
-	var n int
-	var summary *meshbool.EmbeddingReach
-	var err error
-	if budget != nil {
-		n, summary, err = meshbool.EnforceHeldEmbeddingReplay(ctx, h, budget)
-	} else {
-		n, summary, err = meshbool.EnforceHeldEmbeddingWithSummary(ctx, h)
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	if n == 0 {
-		return nil, nil, nil
-	}
-	if budget != nil && budget.Replay {
-		if err := budget.Reserve(uint64(len(held))); err != nil {
-			return nil, nil, err
-		}
-		if err := budget.ReserveBytesMul(uint64(len(held)), uint64(unsafe.Sizeof(float64(0)))); err != nil {
-			return nil, nil, err
-		}
-		if _, err := budget.StepN(uint64(len(held))); err != nil {
-			return nil, nil, err
-		}
-	}
-	out := make([]float64, len(held))
-	for i := range held {
-		if held[i] == first[i] {
-			continue
-		}
-		if budget != nil && budget.Replay {
-			d, err := meshbool.ReplayCoordDistance(ctx, budget, h.Exact[i], held[i])
-			if err != nil {
-				return nil, nil, err
-			}
-			if d.Sign() > 0 {
-				w, err := proof.ReplayRatFloat64(ctx, d, replayExactMeter{budget})
-				if err != nil {
-					return nil, nil, err
-				}
-				out[i] = proofbound.Radius3D(proofbound.ProvenUpRound(w))
-			}
-		} else if d := meshbool.CoordDistance(h.Exact[i], held[i]); d.Sign() > 0 {
-			w, _ := d.Float64()
-			out[i] = proofbound.Radius3D(proofbound.ProvenUpRound(w))
-		}
-	}
-	return out, summary, nil
+	h := meshbool.HeldRounding{Verts: verts, Tris: tris, Moved: moved, Movable: make([]bool, len(verts)), ScanAxes: axes}
+	return topo.NewHeldCheck(func(ctx context.Context) error {
+		_, err := meshbool.EnforceHeldEmbedding(ctx, h)
+		return err
+	})
 }
 
 // MeshAreaUpper is a proven upper bound on the held mesh's total facet area:
