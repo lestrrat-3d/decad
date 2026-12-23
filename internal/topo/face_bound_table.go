@@ -15,6 +15,11 @@ type FaceBoundBudget interface {
 	SpendWork(context.Context, uint64) error
 }
 
+// bulkWorkBudget is a FaceBoundBudget that can take many units in one call.
+type bulkWorkBudget interface {
+	TrySpendWork(context.Context, uint64) bool
+}
+
 type faceBoundEntry struct {
 	face  *Face
 	bound float64
@@ -66,6 +71,15 @@ func NewFaceBoundTable(ctx context.Context, limit int, budget FaceBoundBudget) (
 func (t *FaceBoundTable) Lookup(ctx context.Context, face *Face, budget FaceBoundBudget) (float64, bool, error) {
 	if budget == nil {
 		return 0, false, errFaceBoundTable2
+	}
+	// A meter that can take the whole table's charge at once spares one call per entry.
+	if bulk, ok := budget.(bulkWorkBudget); ok && t != nil && face != nil && bulk.TrySpendWork(ctx, uint64(t.count)+1) {
+		for i := range t.count {
+			if t.slots[i].face == face {
+				return t.slots[i].bound, true, nil
+			}
+		}
+		return 0, false, nil
 	}
 	return t.LookupWork(face, func() error { return budget.SpendWork(ctx, 1) })
 }

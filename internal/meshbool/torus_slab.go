@@ -40,7 +40,7 @@ func (m *BoolMesh) TightenTorusSlabs(mesh *topo.Mesh, budget *proofbound.WorkBud
 		if err := budget.Step(); err != nil {
 			return err
 		}
-		if m.SlabBound[i] <= m.Gate {
+		if m.Slab(i) <= m.Gate {
 			continue
 		}
 		face := mesh.Source[i]

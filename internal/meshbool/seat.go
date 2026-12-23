@@ -148,7 +148,7 @@ func (bm *BoolMesh) carrierFacets(m *topo.Mesh, placed []bool) []bool {
 // an unplaced analytic plane it lies in exactly, placed marks it, or a record names its face's exact plane and the
 // facet lies in it (§17). planes caches each face's record plane, which is read once per face.
 func (bm *BoolMesh) carrierFacet(m *topo.Mesh, t int, placed []bool, planes map[*topo.Face]*exactPlane) bool {
-	if bm.SlabBound[t] == 0 || bm.analyticPlaneFacet(m, t) || t < len(placed) && placed[t] {
+	if bm.Slab(t) == 0 || bm.analyticPlaneFacet(m, t) || t < len(placed) && placed[t] {
 		return true
 	}
 	if t >= len(m.Source) || m.Source[t] == nil {

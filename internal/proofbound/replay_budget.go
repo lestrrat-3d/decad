@@ -288,6 +288,20 @@ func (b *ReplayBudget) SpendWork(ctx context.Context, n uint64) error {
 	return b.shared.SpendWork(ctx, n)
 }
 
+// TrySpendWork charges n units at once when that ends where n single charges would, and otherwise charges nothing.
+func (b *ReplayBudget) TrySpendWork(ctx context.Context, n uint64) bool {
+	s := &b.shared
+	limit := s.maxWork
+	if limit == 0 {
+		limit = MaxMultiwayWorkPerCall
+	}
+	if s.strictReplay != nil || ctx.Err() != nil || s.Work > limit || n > limit-s.Work {
+		return false
+	}
+	s.Work += n
+	return true
+}
+
 // ReserveRecords charges variable-capacity records before allocation or insertion.
 func (b *ReplayBudget) ReserveRecords(ctx context.Context, n uint64) error {
 	return b.shared.ReserveRecords(ctx, n)
