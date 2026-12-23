@@ -1745,7 +1745,8 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   the facet's longest edge, so the stitch splits the facet across that edge
   there and drops the flat one (`internal/meshbool/mesh_collapse.go`). The
   held surface stays the same point set, no vertex moves, and both halves keep
-  their facet's source. The split reads one facet and its neighbour at a time
+  their facet's source. The middle corner's bound rises to the largest bound of
+  the split facet's corners, so neither half reads less. The split reads one facet and its neighbour at a time
   and does not test whether the held mesh folds.
 
   A rigid or uniform placement of a held mesh (`Transform`, `Copy`, `ScaledAt`)

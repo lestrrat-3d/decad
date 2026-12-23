@@ -309,7 +309,9 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 	if err != nil {
 		return nil, err
 	}
-	out.split = split
+	for _, s := range split {
+		out.split = append(out.split, s.middle)
+	}
 	gaps, err := roundingGaps(ctx, xverts, remap, out)
 	if err != nil {
 		return nil, err
@@ -331,6 +333,7 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 	if err != nil {
 		return nil, err
 	}
+	chargeSplits(split, vertexBound)
 	out.VertexBound = vertexBound
 	// The pre-round surface: every facet the exact stitch produced, dropped
 	// ones included, measured on the held vertices and inflated by the
