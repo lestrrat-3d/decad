@@ -1716,7 +1716,12 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     closure audit does not catch it, because the components that remain still
     close. It is refused (`ErrUnsupported`). Every other collapse is an edge
     contraction inside a component that survives, and the two bounds above
-    cover it.
+    cover its volume and area.
+  - **A spike or fin the weld flattens is reported by `Verify`.** Where the
+    corners at the foot of a spike become one held vertex, all its facets
+    collapse, and its tip may be any distance from the surface that is left. No
+    displacement bound states that. The operation keeps what it held of the
+    dropped facets and of its splits, and the held check below reads them.
   - If rounding makes the boundary fail its directed-edge audit, the ordinary
     stitch retries once with distinct available corners of the exact vertices'
     float boxes. Unchanged roundings reserve their positions. The retry runs the
@@ -1748,6 +1753,16 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   records one unrun held check (`StitchedMesh.Held`, verification-design "Unrun
   held checks"). The check is the exact scan below over every facet around such
   a vertex. `Verify` runs it and reports a fold (`meshbool.HeldFoldError`) as
+  validity undecided. The check also requires the kept facets to cover each
+  dropped one (`internal/meshbool/dropped_facets.go`). A dropped facet is held as
+  a segment or a point, and every exact point of it lies within its corners'
+  bounds of that. Where a split divides such a segment, the check reads its two
+  parts instead (`meshbool.followSplits`, run by the check), since the split corner's bound
+  takes the lift. A dropped facet is covered when kept facets hold the whole segment or point,
+  on their edges or across their interiors, and each states a bound no smaller
+  than those corners'. Every body built from the result inherits the check, so an
+  `Intersect` that keeps only a region away from the spike reports it too.
+  `Verify` reports an uncovered facet (`meshbool.DroppedFacetError`) as
   validity undecided. The Boolean itself succeeds, and its mesh states no
   boundary proof until the check has run (`agent-docs/command-api-design.md` §3.1).
   Before rounding, the stitch flips the longest edge of
@@ -1807,7 +1822,8 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   point a Boolean rounded twice, and the sliver between them folds when rounded
   again. A moved vertex hosts no other, so no chain of short edges carries a
   vertex further than its own edge, and the published bounds, which already
-  charge the allowance, cover the move. Where a weld would leave an edge unpaired, join two
+  charge the allowance, cover the move. The check then also reads the facets a
+  weld dropped, as the stitch's does. Where a weld would leave an edge unpaired, join two
   fans of facets at one vertex or drop a whole component, the rounded mesh is kept as it is.
   A short-edge weld that drops an uncovered facet is not made either. The scan reads as follows
   (`internal/meshbool/held_embedding.go`):

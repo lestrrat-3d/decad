@@ -536,6 +536,7 @@ func stitchRoundBudgeted(ctx context.Context, shared *PairCutsBudget, work *proo
 	} else {
 		out.DropArea = proofbound.PerturbedAreaUpper(out.Verts, droppedTris, out.Round)
 	}
+	out.dropped = DroppedFacets{Tris: droppedTris}
 
 	if shared != nil && shared.replay != nil {
 		ok, err := stitchEdgesPairedReplay(ctx, out.Tris, shared.replay)

@@ -3644,3 +3644,5 @@
 15	0.00	TestPlacedFacetedCentroidBoundCoversUnheldLump
 15	0.31	TestTranslatedChamferedHexagonVerifies
 15	0.35	TestNearFlushUnionVerifies
+15	0.00	TestVerifyReportsASpikeAPlacementDrops
+15	0.00	TestVerifyReportsASpikeAUnionDrops

@@ -28,7 +28,8 @@ type StitchedMesh struct {
 	// float rounding: no held vertex is farther than this from the exact
 	// point it stands for.
 	Round float64
-	// Held checks that the rounding folded no facet through another. The stitch
+	// Held checks that the rounding folded no facet through another and dropped
+	// none that the kept ones leave uncovered (CheckHeldRounding). The stitch
 	// does not run it. It is nil when every held vertex is its exact point,
 	// because the exact mesh is embedded.
 	Held *topo.HeldCheck
@@ -56,6 +57,8 @@ type StitchedMesh struct {
 	// split lists the middle corners splitCollapsed used. The facets around one
 	// are no exact facets even where none of their corners moved.
 	split []int
+	// dropped is what Held reads of the facets the weld collapsed.
+	dropped DroppedFacets
 }
 
 // RoundingVolumeBound bounds the occupied-volume change of the final rounding,
@@ -459,6 +462,7 @@ func roundStitchedAt(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, x
 		}
 	}
 	out.DropArea = proofbound.PerturbedAreaUpper(out.Verts, droppedTris, out.Round)
+	out.dropped = DroppedFacets{Tris: droppedTris, splits: split}
 
 	// Every exact vertex kept its index and every triangle survived in order.
 	// Rounding changes coordinates only, so the exact census still holds.
@@ -664,7 +668,8 @@ func roundingGaps(ctx context.Context, xverts []proof.Xpt, remap []int, out *Sti
 
 // recordHeldCheck sets m.Held to the scan of every facet around a held vertex
 // that differs from an exact vertex it stands for: one the rounding moved, or
-// one that welds several, and of every facet splitCollapsed made.
+// one that welds several, and of every facet splitCollapsed made. The check also
+// reads the facets the weld collapsed; a weld always marks its vertex.
 func (m *StitchedMesh) recordHeldCheck(gaps []*big.Rat, remap []int) {
 	moved := make([]bool, len(m.Verts))
 	seen := make([]bool, len(m.Verts))
@@ -682,9 +687,10 @@ func (m *StitchedMesh) recordHeldCheck(gaps []*big.Rat, remap []int) {
 		return
 	}
 	h := HeldRounding{Verts: m.Verts, Tris: m.Tris, Moved: moved, Movable: make([]bool, len(m.Verts))}
+	// The stitch sets m.VertexBound and m.dropped after this call, and the check
+	// runs later.
 	m.Held = topo.NewHeldCheck(func(ctx context.Context) error {
-		_, err := EnforceHeldEmbedding(ctx, h)
-		return err
+		return CheckHeldRounding(ctx, h, m.VertexBound, m.dropped)
 	})
 }
 

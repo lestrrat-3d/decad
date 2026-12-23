@@ -176,6 +176,8 @@ func squareRat(f float64) *big.Rat {
 // rounding to move it, zero for a vertex that did not move.
 // Exact, when not nil, is the exact point each vertex was rounded from. Without
 // it no facet counts as flattened unless its corners lie on one line.
+// Dropped holds the facets a rebuild's weld collapsed. RebuildRounded sets it
+// and does not read it.
 type RoundedMesh struct {
 	Verts       []r3.Vec
 	Tris        [][3]int
@@ -189,6 +191,7 @@ type RoundedMesh struct {
 	// facets made, and the caller adds them to its own bounds. A weld needs
 	// neither, because it stays inside Allow.
 	SplitArea, SplitVolume float64
+	Dropped                DroppedFacets
 }
 
 // RebuildRounded gives every facet of m a plane, as the stitch does for a
@@ -359,6 +362,7 @@ func rebuildWelded(ctx context.Context, m RoundedMesh, hosts []int) (RoundedMesh
 	}
 	out.SplitArea, out.SplitVolume = splitCharges(splits)
 	chargeSplits(splits, out.VertexBound)
+	out.Dropped = DroppedFacets{Tris: held, Mask: dropped, splits: splits}
 	for _, s := range splits {
 		out.Moved[s.middle] = true
 	}
