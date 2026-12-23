@@ -17,6 +17,11 @@ type HeldCheck struct {
 	mu     sync.Mutex
 	run    func(context.Context) error // nil once the answer is kept
 	answer atomic.Pointer[heldAnswer]
+	// before lists the checks the first body to hold this one had inherited, nil
+	// until InheritHeldChecks sees the check and never changed after. A body an
+	// operation builds from that one inherits them too, ahead of this check. A
+	// transient placement of its payload carries only the payload's own checks.
+	before atomic.Pointer[[]*HeldCheck]
 }
 
 type heldAnswer struct{ err error }
@@ -53,6 +58,18 @@ func (c *HeldCheck) Answer() (answered bool, err error) {
 		return false, nil
 	}
 	return true, kept.err
+}
+
+// Moot reports whether verification leaves c unrun for the body whose checks
+// are held: c's first holder inherited a check that held also lists, and that
+// check has refused. The refusal answers for the body ahead of c, and for every
+// other body an operation gave c to.
+func (c *HeldCheck) Moot(held []*HeldCheck) bool {
+	before := c.before.Load()
+	return before != nil && slices.ContainsFunc(*before, func(b *HeldCheck) bool {
+		_, err := b.Answer()
+		return err != nil && slices.Contains(held, b)
+	})
 }
 
 // HeldChecker is implemented by a payload whose builder leaves a check of its
@@ -135,7 +152,8 @@ func WithVerifying(ctx context.Context) context.Context {
 // SettleHeldChecks is called before b's held mesh is read as embedded.
 //
 //   - A modeling operation records b's checks for its result to inherit.
-//   - A verification runs all of them and returns the first refusal.
+//   - A verification runs all of them but the moot ones (HeldCheck.Moot) and
+//     returns the first refusal.
 //   - Any other reader runs none. It returns the first refusal a verification
 //     has already found, and otherwise reads b as its operations built it.
 func SettleHeldChecks(ctx context.Context, b *Body) error {
@@ -148,7 +166,7 @@ func SettleHeldChecks(ctx context.Context, b *Body) error {
 	var refusal error
 	for _, c := range checks {
 		var err error
-		if verifying {
+		if verifying && !c.Moot(checks) {
 			err = c.Run(ctx)
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr
@@ -187,14 +205,15 @@ func SettleMeshChecks(ctx context.Context, checks []*HeldCheck) error {
 // HeldChecksPending reports whether a reader outside a modeling operation reads
 // b before verification answered all its checks. Such a reader states no proof
 // that rests on them. A verification runs the checks itself, so none is pending
-// for it.
+// for it. A moot check (HeldCheck.Moot) is not pending: verification never runs it.
 func HeldChecksPending(ctx context.Context, b *Body) bool {
 	if _, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok || ctx.Value(verifyingKey{}) != nil {
 		return false
 	}
-	return slices.ContainsFunc(b.UnrunChecks(), func(c *HeldCheck) bool {
+	checks := b.UnrunChecks()
+	return slices.ContainsFunc(checks, func(c *HeldCheck) bool {
 		answered, _ := c.Answer()
-		return !answered
+		return !answered && !c.Moot(checks)
 	})
 }
 
@@ -256,11 +275,19 @@ func InheritHeldChecks(ctx context.Context, produced *Body, sources []*Body) {
 		checks = appendNewChecks(checks, a.checks)
 		a.mu.Unlock()
 	}
+	for _, c := range checks {
+		// Another body already holds c, so what produced inherits says nothing about c's other holders.
+		c.before.CompareAndSwap(nil, new([]*HeldCheck))
+	}
 	own, _ := produced.Payload.(HeldChecker)
 	checks = slices.DeleteFunc(checks, func(c *HeldCheck) bool {
 		answered, err := c.Answer()
 		return answered && err == nil || own != nil && c == own.HeldMeshCheck()
 	})
+	inherited := slices.Clone(checks)
+	for _, c := range produced.HeldChecks {
+		c.before.CompareAndSwap(nil, &inherited)
+	}
 	produced.HeldChecks = appendNewChecks(checks, produced.HeldChecks)
 }
 

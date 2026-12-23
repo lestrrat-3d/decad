@@ -485,8 +485,9 @@ func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, b *topo.Bo
 // image's audit facts itself because internal/facetedrecord imports
 // internal/boundaryaudit.
 //
-// It also runs every check the operations behind b left unrun
-// (topo.HeldCheck). A refusal leaves a clean boundary's validity undecided,
+// It also runs the checks the operations behind b left unrun
+// (topo.HeldCheck), except the moot ones (topo.HeldCheck.Moot). A refusal
+// leaves a clean boundary's validity undecided,
 // because such a check judges a held mesh and not the true shape. The one
 // exception is a contact b's own check proves of b's own faces
 // (ErrDegenerate): that boundary is proven invalid. Only a context error is
@@ -506,7 +507,13 @@ func BodyValidityEvidence(ctx context.Context, b *topo.Body) (ValidityEvidence, 
 	if c, ok := b.Payload.(topo.HeldChecker); ok {
 		own = c.HeldMeshCheck()
 	}
-	for _, c := range b.UnrunChecks() {
+	checks := b.UnrunChecks()
+	for _, c := range checks {
+		// A chain of Booleans hands its result one check per step, each as costly as
+		// the step, and a step's check is moot once an earlier step's refused.
+		if c != own && c.Moot(checks) {
+			continue
+		}
 		err := c.Run(ctx)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ValidityEvidence{}, ctxErr

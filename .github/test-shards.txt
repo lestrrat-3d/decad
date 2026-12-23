@@ -24,7 +24,7 @@
 #   shard 12:  126.00s over 33 tests
 #   shard 13:   86.30s over 43 tests
 #   shard 14:  145.20s over 42 tests
-#   shard 15:   50.70s over 40 tests
+#   shard 15:   50.70s over 41 tests
 #
 0	0.00	TestVerifyOverlappingPairsRace
 1	0.00	Example_quickstart
@@ -580,3 +580,4 @@
 15	1.20	TestUnionSeatedRevolveKeepsNoClippedProof
 15	5.20	TestUnionSeatedRevolveWallsWithoutOnePlane
 15	2.40	TestUnionTouchingAnnularCapAndRoundedWall
+15	0.00	TestVerifyKeepsRetiredToolRefusal
