@@ -89,7 +89,8 @@ func Trim(ctx context.Context, env topo.Env, b, tool *topo.Body, keepInside bool
 }
 
 // Split builds the pieces of target that tool separates. The point-loft fan is
-// a separate arm; a revolve pair takes its own arm (SplitRevolve); a mixed pair
+// a separate arm, and so is a sheet across a prism's sweep (splitLevel); a
+// revolve pair takes its own arm (SplitRevolve); a mixed pair
 // falls through to AdmitSplitPair, whose S1 names both generators. The pieces
 // are not yet committed.
 func Split(ctx context.Context, env topo.Env, target, tool *topo.Body) ([]*topo.Body, error) {
@@ -98,6 +99,9 @@ func Split(ctx context.Context, env topo.Env, target, tool *topo.Body) ([]*topo.
 		return nil, err
 	}
 	if pieces, handled, err := splitPointPlane(ctx, budget, env, target, tool); handled {
+		return pieces, err
+	}
+	if pieces, handled, err := splitLevel(ctx, budget, env, target, tool); handled {
 		return pieces, err
 	}
 	if RevolvePair(target, tool) {

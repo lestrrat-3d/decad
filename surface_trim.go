@@ -190,8 +190,11 @@ func trim(ctx context.Context, b *Body, tool *Body, side TrimSide) (*Body, error
 // Split returns the command that cuts target with tool and returns one solid per arranged target cell
 // in sketch's cell order. The target is a solid and the tool a sheet sharing
 // its generator: both straight sweeps, or both revolves about one axis
-// (agent-docs/surface-intersection-design.md §2.1). Any other pair, or a miss on
-// that section's gate, is ErrUnsupported. Both operands are consumed only
+// (agent-docs/surface-intersection-design.md §2.1). A PatchProfile sheet across a
+// prism's sweep cuts it at that height and returns the lower piece first: the
+// sheet's sketch plane is the target's own moved along its normal, and its outline
+// reaches past the target's on every side (§3.5). Any other pair, or a miss on
+// either gate, is ErrUnsupported. Both operands are consumed only
 // after every piece has been built. A tool that separates no target cell is
 // ErrDegenerate, as is a nil context given to Do or a nil target. The document is the
 // target's own.

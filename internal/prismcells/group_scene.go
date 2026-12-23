@@ -210,8 +210,8 @@ func GroupCutCells(budget *proofbound.WorkBudget, scene GroupScene) ([]*sketch.P
 
 // GroupUnionLoops keeps every bounded cell after rejecting a void or an
 // displaced shared span outside the selected boundary, then chains the
-// surviving boundary into closed loops. Undisplaced loops of lines over shared
-// walls are restated at exact points (exactSharedWallLoop), all of them or none.
+// surviving boundary into closed loops. Undisplaced loops of lines are restated
+// at exact points (exactLineLoop), all of them or none.
 func GroupUnionLoops(budget *proofbound.WorkBudget, scene GroupScene) ([]sectionrecord.LoopRecord, float64, bool, error) {
 	voidFree, err := CellsHaveNoVoid(budget, scene.Tags, scene.Profiles)
 	if err != nil || !voidFree {
@@ -221,22 +221,47 @@ func GroupUnionLoops(budget *proofbound.WorkBudget, scene GroupScene) ([]section
 		return nil, 0, false, err
 	}
 	loops, chains, cutDelta, resolved, err := MergeLoopsWithChains(budget, scene.Profiles)
-	if err != nil || !resolved || cutDelta == 0 ||
-		!scene.Delta.HasSharedSpans() || scene.Delta.sharedDisplaced || scene.Delta.Crossing != 0 {
+	if err != nil || !resolved || scene.Delta.sharedDisplaced || scene.Delta.Crossing != 0 {
 		return loops, cutDelta, resolved, err
+	}
+	loops, cutDelta, err = restateLineLoops(budget, scene.Sketch, scene.Tags, scene.Delta.shared, loops, chains, cutDelta)
+	return loops, cutDelta, err == nil, err
+}
+
+// MergeLoopsExactCorners is MergeLoops over a scene of undisplaced operands with
+// no shared span. Its loops of lines are restated at exact points
+// (exactLineLoop), all of them or none. tags must hold every entity of scene.
+func MergeLoopsExactCorners(budget *proofbound.WorkBudget, scene *sketch.Sketch, tags map[sketch.Entity]Origin,
+	selected []*sketch.Profile) ([]sectionrecord.LoopRecord, float64, bool, error) {
+	loops, chains, cutDelta, resolved, err := MergeLoopsWithChains(budget, selected)
+	if err != nil || !resolved {
+		return nil, 0, false, err
+	}
+	loops, cutDelta, err = restateLineLoops(budget, scene, tags, CoincidentReading{}, loops, chains, cutDelta)
+	return loops, cutDelta, err == nil, err
+}
+
+// restateLineLoops restates every loop at exact points (exactLineLoop) and
+// drops the cut charge. Where one loop cannot be restated, or no cut is charged,
+// it returns the loops and the charge it was given.
+func restateLineLoops(budget *proofbound.WorkBudget, scene *sketch.Sketch, tags map[sketch.Entity]Origin,
+	shared CoincidentReading, loops []sectionrecord.LoopRecord, chains [][]sketch.BoundaryEdge,
+	cutDelta float64) ([]sectionrecord.LoopRecord, float64, error) {
+	if cutDelta == 0 {
+		return loops, 0, nil
 	}
 	exact := make([]sectionrecord.LoopRecord, len(loops))
 	for i, loop := range loops {
-		segments, ok, err := exactSharedWallLoop(budget, scene.Sketch, scene.Tags, scene.Delta.shared, chains[i], loop.Segments)
+		segments, ok, err := exactLineLoop(budget, scene, tags, shared, chains[i], loop.Segments)
 		if err != nil {
-			return nil, 0, false, err
+			return nil, 0, err
 		}
 		if !ok {
-			return loops, cutDelta, true, nil
+			return loops, cutDelta, nil
 		}
 		exact[i] = sectionrecord.LoopRecord{Segments: segments}
 	}
-	return exact, 0, true, nil
+	return exact, 0, nil
 }
 
 // GroupUnionLoopsWithOrigins retains whole-edge source identities beside

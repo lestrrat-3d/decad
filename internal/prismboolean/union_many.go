@@ -154,7 +154,7 @@ func UnionMany(ctx context.Context, env topo.Env,
 	if !voidFree {
 		return nil, true, fmt.Errorf("%w: Union's prism scene cannot classify an enclosed cell", decaderr.ErrUnsupported)
 	}
-	loops, cutDelta, resolved, err := prismcells.MergeLoops(budget, cells)
+	loops, cutDelta, resolved, err := prismcells.MergeLoopsExactCorners(budget, s, tags, cells)
 	if err != nil {
 		return nil, true, err
 	}

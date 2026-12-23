@@ -3657,3 +3657,12 @@
 15	0.00	TestUnionManyPinsThroughPlateStayExact
 15	0.00	TestUnionManyMeshBoundTighterThanPairs
 15	0.00	TestRefineMeshShortensTheEdgesOfASphere
+15	0.00	TestUnionCrossingBoxesStayExact
+15	0.00	TestUnionCrossingOffTheFloatsKeepsItsBound
+15	0.00	TestUnionCrossingBoxesTakeLaterOperations
+15	0.00	TestSurfaceSplitAcrossTheSweep
+15	0.00	TestSurfaceSplitAcrossAHoledPlate
+15	0.00	TestSurfaceSplitAcrossAtARoundedLevel
+15	0.00	TestSurfaceSplitAcrossRefusals
+15	0.00	TestSurfaceSplitAcrossBelowTheSketchPlane
+15	0.00	TestSurfaceSplitAcrossNeedsStrictCover

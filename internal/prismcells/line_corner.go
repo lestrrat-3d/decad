@@ -11,10 +11,10 @@ import (
 	"github.com/lestrrat-3d/sketch/geom"
 )
 
-// exactSharedWallLoop restates a merged loop of lines over a scene with shared
-// walls as whole lines between exact points (agent-docs/prism-boolean-design.md
-// §4.2). It needs every shared span on one exact line and every operand
-// undisplaced. Each junction of the loop is then one of three kinds:
+// exactLineLoop restates a merged loop of lines as whole lines between exact
+// points (agent-docs/prism-boolean-design.md §4.2). It needs every shared span on
+// one exact line and every operand undisplaced; shared may be empty. Each
+// junction of the loop is then one of three kinds:
 //
 //   - Two whole ends: one recorded corner of both lines, where no other cut can
 //     have been joined (cutAtCorner).
@@ -28,7 +28,7 @@ import (
 //
 // ok=false (err nil) leaves the caller its fragments and their cut charge.
 // tags must hold every entity of scene.
-func exactSharedWallLoop(budget *proofbound.WorkBudget, scene *sketch.Sketch, tags map[sketch.Entity]Origin,
+func exactLineLoop(budget *proofbound.WorkBudget, scene *sketch.Sketch, tags map[sketch.Entity]Origin,
 	shared CoincidentReading, chain []sketch.BoundaryEdge,
 	segments []sectionrecord.CurveSegment) ([]sectionrecord.CurveSegment, bool, error) {
 	if ok, err := shared.ExactLineCarriers(budget); err != nil || !ok {

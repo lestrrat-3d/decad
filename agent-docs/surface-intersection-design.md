@@ -94,7 +94,7 @@ arm of `Trim` and `Extend`, and `surfacetrim.SplitRevolve` holds `Split`'s.
 |---|---|---|---|
 | `Trim` | a sheet whose section is one closed loop (`prismPayload` with `surfaceResult`, or `revolvePayload` with it) | any body S5 admits | a sheet whose section is the set of surviving open walks |
 | `Extend` | a sheet whose section is an OPEN walk — a chain ribbon (`chainPayload`, `chainRevolvePayload`) — whose extended end segment's recorded range is narrower than its entity's own natural domain | any body S1–S4 admit | the same ribbon, with that segment's range widened to the new bound |
-| `Split` | a solid (`prismPayload`/`revolvePayload` without `surfaceResult`) | a sheet, open or closed section alike | one solid body per piece |
+| `Split` | a solid (`prismPayload`/`revolvePayload` without `surfaceResult`) | a sheet, open or closed section alike, or a `PatchProfile` sheet across a prism's sweep (§3.5) | one solid body per piece |
 
 **`Trim`'s receiver section must close, and a chain ribbon's does not.** §4's
 own row states why, and it is the design's one live negative: the ribbon's two
@@ -314,6 +314,33 @@ the cut ends a trim records.
 `Extend`'s result is the receiver's own `chainPayload` or
 `chainRevolvePayload` with one range widened and its own section displacement
 set, so it needs the same two fields and no third.
+
+### 3.5 `Split` across the sweep
+
+A `PatchProfile` sheet that lies across a prism's sweep cuts it at one level. Each
+piece is the target's own section over part of the target's own interval, so this arm
+(`surfacetrim.splitLevel`) computes no crossing and no section coordinate. S1, S4 and
+S6 do not apply to it. It admits:
+
+- a solid prism target with an exact section (`prismrecord.Payload.RequireExactSection`),
+  with any number of holes;
+- a sheet on the target's own sketch plane moved exactly along the sweep: equal frame
+  axes, equal placement bases and an origin difference exactly along the normal
+  (`prismplacement.SharedAxisOf`), which gives the cut level as one exact rational;
+- a level strictly between everything the target's two levels allow
+  (`prismplacement.LevelRangeOf`). A level at or outside them is `ErrDegenerate`, and
+  one within a level's own displacement is `ErrUnsupported`;
+- a sheet with no hole whose outline encloses the target's outline. `prismcells.SheetCovers`
+  reads it from Sketch by clean nesting (prism §4.2): one cell has the sheet's untouched
+  outline as its outer loop and the target's as its only hole. `prismcells.RegionContact`
+  then refuses any point the two outlines share, since the arrangement cuts neither a
+  tangency nor a shallow crossing of a curve. A sheet drawn flush with or touching the
+  target reads as not covering. Both outlines are whole lines, circles and arcs.
+
+Both pieces record the level as the nearest float, its rounding and the exact rational
+(`prismplacement.DenoteLevel`), so an all-line target splits into two `Exact` volumes.
+The piece at the target's lower level comes first. A stacked prism, a BRep, a Revolve or
+a sheet body moved apart from its target is outside the class.
 
 ## 4. What stays outside the admitted class
 

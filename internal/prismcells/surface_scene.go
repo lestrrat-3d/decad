@@ -113,6 +113,61 @@ func ResolveSurfaceSplit(ctx context.Context, budget *proofbound.WorkBudget,
 	return result, nil
 }
 
+// SheetCovers reports whether the hole-free region sheet encloses the whole
+// outline of target, by clean nesting: Sketch returns one cell bounded by the
+// sheet's untouched outline with the target's untouched outline as its only
+// hole (agent-docs/prism-boolean-design.md §4.2). The target's holes play no part.
+// The arrangement cuts neither a tangency nor a shallow crossing of a curve, so
+// RegionContact also refuses any point the two outlines share. False means not
+// proven: a shared, touching or crossed outline reads false too. The
+// two placements must share one axis exactly.
+func SheetCovers(ctx context.Context, budget *proofbound.WorkBudget, sheet, target SurfaceOperand) (bool, error) {
+	if len(sheet.Profile.Holes) != 0 {
+		return false, nil
+	}
+	target.Profile = momentinput.Profile{Outer: target.Profile.Outer}
+	for _, operand := range [2]SurfaceOperand{sheet, target} {
+		analytic, err := ProfileAnalytic(budget, operand.Profile)
+		if err != nil {
+			return false, err
+		}
+		if !analytic {
+			return false, fmt.Errorf(`%w: Split admits only line, circle and arc segments`, decaderr.ErrUnsupported)
+		}
+		whole, err := TrimProfileFullyWhole(budget, operand.Profile.Outer, nil)
+		if err != nil {
+			return false, err
+		}
+		if !whole {
+			return false, fmt.Errorf(`%w: every segment the target or tool consumes must span its entity's own natural domain`, decaderr.ErrUnsupported)
+		}
+	}
+	_, tags, profiles, err := surfaceScene(ctx, budget, sheet, target, SurfaceSplit)
+	if err != nil {
+		return false, err
+	}
+	sheetOuter, err := LoopEntitySet(budget, tags, false, -1)
+	if err != nil {
+		return false, err
+	}
+	targetOuter, err := LoopEntitySet(budget, tags, true, -1)
+	if err != nil {
+		return false, err
+	}
+	match, found, err := FindLoopMatch(budget, profiles, sheetOuter, []map[sketch.Entity]struct{}{targetOuter})
+	if err != nil || !found {
+		return false, err
+	}
+	if !match.Valid {
+		return false, InvalidRegionError("split")
+	}
+	touch, err := RegionContact(budget, tags)
+	if err != nil {
+		return false, err
+	}
+	return !touch, nil
+}
+
 func recordSurfaceCellContext(ctx context.Context, cell *sketch.Profile) (momentinput.Profile, error) {
 	if err := ctx.Err(); err != nil {
 		return momentinput.Profile{}, err
