@@ -183,6 +183,11 @@ import (
 // oblique, split or on both sides of the loop's face is SL2, and a band
 // reaching a far face end is SX7 (each ErrUnsupported); a setback that
 // empties a loop's offset is SX6 (ErrDegenerate).
+//
+// The routes that cut with a mesh cutter, and the blends built directly as a
+// mesh, leave their checks to [Document.Verify]: a cutter whose faces cross or
+// that reaches another face of the body, and a Cut that removed nothing, all
+// build, and Verify reports the result's validity undecided.
 func Chamfer(b *Body, sel EdgeSelector, d units.Value) *ChamferCommand {
 	c := &ChamferCommand{b: b, sel: copyEdgeSelector(sel), d: d}
 	if b == nil {

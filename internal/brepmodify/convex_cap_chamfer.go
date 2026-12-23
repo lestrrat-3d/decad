@@ -269,6 +269,7 @@ func ConvexCapChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *topo
 		return step
 	}
 	out := src.body
+	var checks cutterChecks
 	for _, b := range merged {
 		level := 0
 		if b.End {
@@ -287,14 +288,14 @@ func ConvexCapChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *topo
 			return Result{}, true, fmt.Errorf("%w: the convex cap chamfer's tool for section edge %d: %v",
 				decaderr.ErrUnsupported, b.Seg, err)
 		}
+		checks.carry(tool)
 		if out, err = hooks.Boolean(allowCoarse(ctx, out), meshbool.OpCut, next(), out, tool); err != nil {
 			return Result{}, true, err
 		}
+		checks.carry(out)
 		warnings.Add(out.OperationWarnings, 0)
 	}
-	if out.Volume.Value.Base() >= body.Volume.Value.Base() {
-		return Result{}, true, fmt.Errorf("%w: the convex cap chamfer removed no material", decaderr.ErrUnsupported)
-	}
+	checks.finish(out, body.Volume.Value.Base(), "convex cap chamfer")
 	out.OperationWarnings = warnings.Records()
 	attachConvexRecord(out, src.body, merged)
 	return Result{Body: out, Span: used}, true, ctx.Err()

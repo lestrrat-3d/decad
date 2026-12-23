@@ -17,11 +17,6 @@ import (
 func (s exteriorSources) publishExterior(ctx context.Context, env topo.Env, shell saddlecanal.ExteriorShell,
 	proof exteriorMeshProof,
 ) (*topo.Body, error) {
-	const maxFacets, maxScans = 65_536, 256_000_000
-	if err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), shell.Vertices, shell.Triangles,
-		maxFacets, maxScans); err != nil {
-		return nil, err
-	}
 	groups := s.exteriorGroups(env)
 	src, beta, meshBound, err := s.exteriorVertexBounds(ctx, shell, proof)
 	if err != nil {
@@ -42,11 +37,21 @@ func (s exteriorSources) publishExterior(ctx context.Context, env topo.Env, shel
 	if proofbound.IsNonFinite(slack) || proofbound.IsNonFinite(meshBound) {
 		return nil, exteriorProofRefusal("the assembled shell has no finite proof")
 	}
-	return facetedrecord.Build(ctx, env, facetedrecord.Payload{
+	out, err := facetedrecord.Build(ctx, env, facetedrecord.Payload{
 		Verts: shell.Vertices, Tris: shell.Triangles, Src: src, Groups: groups,
 		VertexBound: beta, MeshBound: meshBound, VolSymDiff: proof.volume, AreaSlack: slack,
 		DPair: facetedrecord.SourceDiameterUpper(shell.Vertices, meshBound), ContactAudited: true, Xform: r3.Identity(),
 	})
+	if err != nil {
+		return nil, err
+	}
+	// The crossing audit is left to Document.Verify.
+	verts, tris := shell.Vertices, shell.Triangles
+	out.HeldChecks = append(out.HeldChecks, topo.NewHeldCheck(func(ctx context.Context) error {
+		const maxFacets, maxScans = 65_536, 256_000_000
+		return loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), verts, tris, maxFacets, maxScans)
+	}))
+	return out, nil
 }
 
 func (s exteriorSources) exteriorGroups(env topo.Env) []facetedrecord.Group {

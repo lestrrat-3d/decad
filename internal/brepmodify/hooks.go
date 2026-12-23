@@ -35,6 +35,9 @@ type Hooks struct {
 	// GapReach is the gap tolerance of env's document in millimetres (agent-docs/gap-tolerance-design.md), zero for
 	// an exact-only document or one whose option is invalid. A nil GapReach reads zero.
 	GapReach func(env topo.Env) float64
+	// ChainTol is the chain tolerance of env's document in millimetres, which Boolean allows a held facet. A nil
+	// ChainTol reads zero.
+	ChainTol func(env topo.Env) float64
 }
 
 // Result is a modify op's body and the number of consecutive producer
