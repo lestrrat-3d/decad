@@ -153,7 +153,9 @@ func (d *Document) ContactPair(ctx context.Context, a, b *Body, poseA, poseB r3.
 
 // ProvePairSeparated reports whether an exact planar proof certifies a
 // strictly positive gap between two posed solids. False means that the caller
-// must use ContactPair or another complete relation check. Both bodies must be
+// must use ContactPair or another complete relation check. It is also the
+// answer while a body carries a check that no [Document.Verify] call has
+// answered. Both bodies must be
 // non-nil, distinct, live members of d.
 func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, poseB r3.Transform,
 	req ContactRequest) (bool, error) {
@@ -196,6 +198,11 @@ func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, po
 	}
 	if err := settleHeldChecks(ctx, a, b); err != nil {
 		return false, err
+	}
+	// The proof reads each held mesh as the solid's own boundary, which an
+	// unanswered check has not established.
+	if topo.HeldChecksPending(ctx, bodyNode(a)) || topo.HeldChecksPending(ctx, bodyNode(b)) {
+		return false, nil
 	}
 	return contactpair.ProveSeparated(ctx, verifyAllMesher{}, bodyNode(a), bodyNode(b), poseA, poseB, req)
 }

@@ -1741,14 +1741,12 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   next to a fan of facets.
 
   A facet whose three distinct corners round onto one line has no plane, and a
-  later Boolean cannot read its mesh as an operand. The stitch therefore gives
-  the two ends of such a facet's shortest edge one float when that edge is at
-  most 64 float steps long (`internal/meshbool/mesh_collapse_weld.go`). The
-  facet drops out as it does for two points that round to one float, and each
-  vertex is charged its whole distance from its exact point. The end that is
-  its exact point stays. When the welded mesh does not close, the stitch
-  rounds without the weld. The weld reads one facet at a time and does not
-  test whether the held mesh folds.
+  later Boolean cannot read its mesh as an operand. The middle corner lies on
+  the facet's longest edge, so the stitch splits the facet across that edge
+  there and drops the flat one (`internal/meshbool/mesh_collapse.go`). The
+  held surface stays the same point set, no vertex moves, and both halves keep
+  their facet's source. The split reads one facet and its neighbour at a time
+  and does not test whether the held mesh folds.
 
   A rigid or uniform placement of a held mesh (`Transform`, `Copy`, `ScaledAt`)
   runs the scan and a repair in these steps
