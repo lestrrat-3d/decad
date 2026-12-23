@@ -478,9 +478,7 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 		groups[f.group].HasCentroid = false
 		groups[f.group].Centroid = measurement.VecMeasurement{}
 	}
-	if err := w.checkStripClear(ctx, stripFrom, taken); err != nil {
-		return nil, err
-	}
+	w.checkStripClear(stripFrom, taken)
 	return w.build(ctx, env, groups, stripFrom, tag, faceIndex)
 }
 
@@ -750,7 +748,7 @@ func (w *work) clipSphereArcWall(f faceLoops, endFaces [2]int, a sphereArc, tb f
 				}
 				continue
 			}
-			if err := clearance(gv, beta+slack+w.tau, "the wall"); err != nil {
+			if err := w.fits(gv, beta+slack+w.tau, "the wall"); err != nil {
 				return nil, [2][]int{}, [2]int{}, err
 			}
 			g[v] = gv

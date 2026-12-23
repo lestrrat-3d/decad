@@ -304,12 +304,8 @@ func filletSaddle(ctx context.Context, env topo.Env, fp facetedrecord.Payload, s
 	for v := len(fp.Verts); v < len(f.verts); v++ {
 		f.beta[v] = max(f.beta[v], eps)
 	}
-	if err := f.checkStripClear(ctx, stripFrom, [][2]int{{band1From, band2From}, {band2From, stripFrom}}); err != nil {
-		return nil, err
-	}
-	if err := f.clearOf(ctx, f.out[stripFrom:], f.out[stripFrom:], "the fillet", "the fillet's", nil); err != nil {
-		return nil, err
-	}
+	f.checkStripClear(stripFrom, [][2]int{{band1From, band2From}, {band2From, stripFrom}})
+	f.clearOf(f.out[stripFrom:], f.out[stripFrom:], "the fillet", "the fillet's", nil)
 	trueBands := proofbound.AbsSumUpper(area1.trueHi, area2.trueHi)
 	heldBands := proofbound.AbsSumUpper(area1.held, area2.held)
 	return f.buildSaddle(ctx, env, groups, stripFrom, proof, eps, heldBands, trueBands, faceIndex)
@@ -1266,6 +1262,7 @@ func (f *saddleFillet) buildSaddle(ctx context.Context, env topo.Env, groups []f
 	meshBound := facetproof.FacetBoundMax(facets, beta)
 	next := facetedrecord.Payload{
 		Verts: verts, VertexBound: beta, Tris: facets, Src: src, Groups: groups,
+		HeldChecks:  f.heldChecks(),
 		MeshBound:   meshBound,
 		VolSymDiff:  proofbound.AbsSumUpper(fp.VolSymDiff, volume),
 		AreaSlack:   proofbound.AbsSumUpper(fp.AreaSlack, areaSlack),

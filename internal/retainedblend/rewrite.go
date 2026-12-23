@@ -2,6 +2,8 @@ package retainedblend
 
 import (
 	"cmp"
+	"context"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -91,6 +93,10 @@ type work struct {
 	// quadArea is the error charge of the quadrature that gives the exact areas of an R6a arc
 	// (bracketIntegral); measureChange adds it to both the area bound and the exact area.
 	quadArea float64
+	// unclear is the first clearance the held bounds refuse, and meets holds the facet sets the finished mesh
+	// must keep apart. Verification runs both (heldChecks): neither shapes the rewrite.
+	unclear error
+	meets   []func(context.Context) error
 }
 
 type ringPt struct {
@@ -207,6 +213,41 @@ func clearance(gap, margin float64, what string) error {
 	return fmt.Errorf("%w: the held bounds cannot show that the blend leaves %s", decaderr.ErrUnsupported, what)
 }
 
+// fits refuses a blend the bounds say consumes the face, since no rewrite of
+// that face exists. A feature the bounds cannot show clear is left to
+// verification (agent-docs/command-api-design.md §3.1).
+func (w *work) fits(gap, margin float64, what string) error {
+	err := clearance(gap, margin, what)
+	if err == nil || errors.Is(err, decaderr.ErrDegenerate) {
+		return err
+	}
+	if w.unclear == nil {
+		w.unclear = err
+	}
+	return nil
+}
+
+// heldChecks lists the checks the rewritten body rests on: the ones its source
+// payload holds, then the rewrite's own.
+func (w *work) heldChecks() []*topo.HeldCheck {
+	checks := slices.Clone(w.fp.HeldChecks)
+	unclear, meets := w.unclear, w.meets
+	if unclear == nil && len(meets) == 0 {
+		return checks
+	}
+	return append(checks, topo.NewHeldCheck(func(ctx context.Context) error {
+		if unclear != nil {
+			return unclear
+		}
+		for _, meet := range meets {
+			if err := meet(ctx); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+}
+
 // rewritePlane replaces the plane face's facets: the rim loop gives way to a
 // polygon on the plane's setback circle, at distance ta from the rim along the
 // plane, and the face is triangulated again over its remaining boundary loops
@@ -273,7 +314,7 @@ func (w *work) rewritePlane(fi int, g plane, ta, rhoHi float64) ([]ringPt, int, 
 			// The segment's radial range meets the removed annulus. It is
 			// inside it when the range reaches into the annulus past the margin.
 			depth := min(highRho-lo, hi-lowRho)
-			if err := clearance(-depth, margin, "the plane face"); err != nil {
+			if err := w.fits(-depth, margin, "the plane face"); err != nil {
 				return nil, 0, err
 			}
 		}
@@ -468,7 +509,7 @@ func (w *work) rewriteWallSide(fi int, side, tb, bandRadius float64,
 				}
 				continue
 			}
-			if err := clearance(gv, w.beta[v]+slack+w.tau, "the wall"); err != nil {
+			if err := w.fits(gv, w.beta[v]+slack+w.tau, "the wall"); err != nil {
 				return nil, 0, err
 			}
 			g[v] = gv

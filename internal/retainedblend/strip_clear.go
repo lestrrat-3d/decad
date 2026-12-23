@@ -24,7 +24,8 @@ import (
 // meshbool's exact triangle/triangle classification on the held floats. A
 // pair that shares a vertex is the construction's own seam, along the base's
 // setback contour, a wall's cut or an end face's trim, and is not tested. The
-// test only refuses. An end face that gains the blend's end cap closes the
+// test only refuses, and Document.Verify runs it (work.heldChecks): the rewrite
+// builds without it. An end face that gains the blend's end cap closes the
 // region K on that side: a chain's reflex or base-wrap end, a convex straight
 // edge's reflex end, a plane-cylinder end whose wall runs past the corner, and
 // every end of a concave single edge. Its rebuilt facets are new surface too,
@@ -67,20 +68,18 @@ type exactFacet struct {
 
 // buildClear is build after checkStripClear, for the routes that blend one
 // edge or a mitre run and take no cap. A chain, and a straight edge, run the
-// check themselves before their build.
+// call it themselves before their build.
 func (w *work) buildClear(ctx context.Context, env topo.Env, groups []facetedrecord.Group, stripFrom int,
 	tag blendTag, faceIndex map[*topo.Face]int) (*topo.Body, error) {
-	if err := w.checkStripClear(ctx, stripFrom, nil); err != nil {
-		return nil, err
-	}
+	w.checkStripClear(stripFrom, nil)
 	return w.build(ctx, env, groups, stripFrom, tag, faceIndex)
 }
 
-// checkStripClear refuses the rewrite when a facet the result keeps outside
-// the strip w.out[stripFrom:] meets a strip facet it shares no vertex with,
-// and when a facet the result keeps outside an end face that takes a cap,
+// checkStripClear leaves to verification the tests that no facet the result
+// keeps outside the strip w.out[stripFrom:] meets a strip facet it shares no
+// vertex with, and that no facet the result keeps outside an end face that takes a cap,
 // whose rebuilt facets fill the range taken of w.out, meets one of them.
-func (w *work) checkStripClear(ctx context.Context, stripFrom int, taken [][2]int) error {
+func (w *work) checkStripClear(stripFrom int, taken [][2]int) {
 	gone := make(map[int]struct{}, len(w.removed))
 	for _, f := range w.removed {
 		gone[f] = struct{}{}
@@ -95,9 +94,7 @@ func (w *work) checkStripClear(ctx context.Context, stripFrom int, taken [][2]in
 	// that vertex until it is split (splitSeams), as build splits it.
 	rest := append(append(make([][3]int, 0, len(held)+stripFrom), held...), w.out[:stripFrom]...)
 	rest, _ = w.splitSeams(rest, nil)
-	if err := w.clearOf(ctx, w.out[stripFrom:], rest, "the blend", "the blend's", nil); err != nil {
-		return err
-	}
+	w.clearOf(w.out[stripFrom:], rest, "the blend", "the blend's", nil)
 	// A rebuilt end face keeps its held boundary vertices, and ear clipping
 	// can join one of them to the cap. A facet of another face at such a
 	// vertex may meet the end face only where they share: there, and not
@@ -109,24 +106,28 @@ func (w *work) checkStripClear(ctx context.Context, stripFrom int, taken [][2]in
 		rest := append(append(append(make([][3]int, 0, len(held)+stripFrom), held...), w.out[:r[0]]...),
 			w.out[r[1]:stripFrom]...)
 		rest, _ = w.splitSeams(rest, nil)
-		if err := w.clearOf(ctx, w.out[r[0]:r[1]], rest, "the cap an end face takes", "the taken cap's",
-			made); err != nil {
-			return err
-		}
+		w.clearOf(w.out[r[0]:r[1]], rest, "the cap an end face takes", "the taken cap's", made)
 	}
-	return nil
 }
 
-// clearOf refuses when a facet of rest meets a facet of strip. A pair that
+// clearOf leaves to verification the test that no facet of rest meets a facet
+// of strip. The finished mesh holds both sets as they are now.
+func (w *work) clearOf(strip, rest [][3]int, what, whose string, seam func(int) bool) {
+	if len(strip) == 0 {
+		return
+	}
+	strip, rest = slices.Clone(strip), slices.Clone(rest)
+	w.meets = append(w.meets, func(ctx context.Context) error {
+		return w.meetsNone(ctx, strip, rest, what, whose, seam)
+	})
+}
+
+// meetsNone refuses when a facet of rest meets a facet of strip. A pair that
 // shares a vertex is not tested when seam is nil or seam holds for a shared
 // vertex; any other pair that shares vertices must meet only at a shared
 // vertex or along the edge between two. what and whose name strip in the
 // refusal.
-func (w *work) clearOf(ctx context.Context, strip, rest [][3]int, what, whose string, seam func(int) bool) error {
-	if len(strip) == 0 {
-		return nil
-	}
-
+func (w *work) meetsNone(ctx context.Context, strip, rest [][3]int, what, whose string, seam func(int) bool) error {
 	boxes := make([]facetBox, len(strip))
 	for i, t := range strip {
 		boxes[i] = boxOf(w.verts, t)

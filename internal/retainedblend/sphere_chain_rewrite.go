@@ -549,12 +549,8 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 	if err := r.checkReach(plan, eps); err != nil {
 		return nil, err
 	}
-	if err := r.checkStripClear(ctx, stripFrom, append(slices.Clone(plan.bands), plan.caps...)); err != nil {
-		return nil, err
-	}
-	if err := r.clearOf(ctx, r.out[stripFrom:], r.out[stripFrom:], "the fillet", "the fillet's", nil); err != nil {
-		return nil, err
-	}
+	r.checkStripClear(stripFrom, append(slices.Clone(plan.bands), plan.caps...))
+	r.clearOf(r.out[stripFrom:], r.out[stripFrom:], "the fillet", "the fillet's", nil)
 	trueLo, trueHi, blendHi, err := r.areas(ctx, plan)
 	if err != nil {
 		return nil, err
@@ -630,6 +626,7 @@ func (w *work) buildSphereChain(ctx context.Context, env topo.Env, groups []face
 	meshBound := facetproof.FacetBoundMax(facets, beta)
 	next := facetedrecord.Payload{
 		Verts: verts, VertexBound: beta, Tris: facets, Src: src, Groups: groups,
+		HeldChecks:  w.heldChecks(),
 		MeshBound:   meshBound,
 		VolSymDiff:  proofbound.AbsSumUpper(fp.VolSymDiff, volume),
 		AreaSlack:   proofbound.AbsSumUpper(fp.AreaSlack, areaSlack),
