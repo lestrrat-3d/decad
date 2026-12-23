@@ -2566,7 +2566,13 @@ distance instead of prism-boolean §3.4 rerouting the pair
   arrangement computed (a `Partial` edge's non-natural end, or any end of a
   `Partial` circle). Every pair of distinct entities incident at a cut is
   charged, whichever face walks them, so a pair adjacent only through the
-  unbounded face, which no returned cell walks, is charged too. A vertex
+  unbounded face, which no returned cell walks, is charged too. The two sides
+  of a corner one loop of one operand records are the exception
+  (`prismcells.recordedCorner`): §7's section displacement bounds every
+  recorded coordinate, so the corner is within that operand's incoming term
+  already, with or without another operand's cut at the same vertex. Charged
+  as a crossing it would take three times that term, and a row of joined
+  copies would triple its displacement at each join. A vertex
   where only recorded vertices meet is not a cut (prism-boolean §4.4's
   known limit). A touch from outside is not arranged as a vertex at all:
   `sketch` returns the two outlines as separate cells, and every point a
