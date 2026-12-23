@@ -276,6 +276,26 @@ func shortEdgeHosts(ctx context.Context, m RoundedMesh) ([]int, bool, error) {
 	return hosts, hosts != nil, nil
 }
 
+// roundedHosts is shortEdgeHosts for the rounded corners of a stitched mesh,
+// where an edge is short at flatUlps float steps of its corner's largest
+// coordinate. short reports whether a corner takes a position other than its own.
+func roundedHosts(ctx context.Context, verts []r3.Vec, tris [][3]int) (hosts []int, short bool, err error) {
+	allow := make([]float64, len(verts))
+	for i, v := range verts {
+		allow[i] = 2 * flatUlps * proofbound.UlpOf(max(math.Abs(v.X), math.Abs(v.Y), math.Abs(v.Z)))
+	}
+	hosts, _, err = shortEdgeHosts(ctx, RoundedMesh{Verts: verts, Tris: tris, Allow: allow})
+	if err != nil {
+		return nil, false, err
+	}
+	for i, host := range hosts {
+		if verts[i] != verts[host] {
+			return hosts, true, nil
+		}
+	}
+	return nil, false, nil
+}
+
 // rebuildWelded welds m's vertices by the float position each takes, which is
 // its host's when hosts is not nil, and removes the facets that collapse.
 func rebuildWelded(ctx context.Context, m RoundedMesh, hosts []int) (RoundedMesh, bool, error) {

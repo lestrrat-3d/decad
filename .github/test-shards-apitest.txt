@@ -3643,3 +3643,4 @@
 15	0.00	TestCutExtrudeManyRoundHolesAndEdgeNotch
 15	0.00	TestPlacedFacetedCentroidBoundCoversUnheldLump
 15	0.31	TestTranslatedChamferedHexagonVerifies
+15	0.35	TestNearFlushUnionVerifies
