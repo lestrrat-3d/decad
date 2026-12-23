@@ -287,6 +287,10 @@ part of the body, such as a cavity beside the edge, or lie closer to one than th
 `Document.Verify` reports either as validity undecided and names the point. Where the other part leaves no closed mesh
 to build, the operation still returns an error.
 
+A Boolean or a placement rounds its corners to `float64`. A spike or fin whose foot is thinner than that rounding can
+resolve is dropped from the result. The operation succeeds, and `Document.Verify` reports the body's validity as
+undecided, because the body's bounds do not reach the lost tip.
+
 A twisted `Sweep` along one straight line picks its number of ruled cells from the section and the angle, so that the
 faces of each cell cannot cross. A thin section or a large angle takes more cells. A section that would need more than
 64 cells returns `ErrUnsupported`. This rule does not cover the line-and-arc path, whose straight span is one cell:

@@ -24,8 +24,9 @@ type PlacedMesh struct {
 	MeshBound   float64
 	VolSymDiff  float64
 	AreaSlack   float64
-	// Held checks that the rounding folded no facet through another. It is nil
-	// when every vertex is its exact image. The placement leaves it unrun.
+	// Held checks that the rounding folded no facet through another, and that a
+	// Rebuild dropped none that the kept ones leave uncovered. It is nil when
+	// every vertex is its exact image. The placement leaves it unrun.
 	Held *topo.HeldCheck
 	// moved and axes are what Held scans, kept so Rebuild can restate it.
 	// allow is each vertex's rounding allowance, zero for an exact image. exact
@@ -42,8 +43,9 @@ type PlacedMesh struct {
 // src is the source group of each facet. It returns the facets' groups after
 // the rebuild and whether anything changed. A rebuild replaces Verts, Tris and
 // VertexBound and restates Held over them. A weld stays inside the rounding
-// allowance AreaSlack and VolSymDiff already charge. A split of a nearly flat
-// facet moves the held surface past it, so both bounds take the split's charge.
+// allowance AreaSlack and VolSymDiff already charge, unless it dropped a spike
+// or fin whole, which Held checks for. A split of a nearly flat facet moves the
+// held surface past that allowance, so both bounds take the split's charge.
 func (p *PlacedMesh) Rebuild(ctx context.Context, src []int) ([]int, bool, error) {
 	if p.Held == nil {
 		return src, false, nil
@@ -66,7 +68,7 @@ func (p *PlacedMesh) Rebuild(ctx context.Context, src []int) ([]int, bool, error
 		proofbound.IsNonFinite(p.VolSymDiff) {
 		return src, false, fmt.Errorf("%w: the rebuilt placement has no finite proof", decaderr.ErrUnsupported)
 	}
-	p.Held = heldScan(p.Verts, p.Tris, p.moved, p.axes)
+	p.Held = heldScan(p.Verts, p.Tris, p.moved, p.axes, m.Dropped)
 	return m.Src, true, nil
 }
 
@@ -272,7 +274,7 @@ func placeMeshGapBudget(ctx context.Context, budget *proofbound.WorkBudget, vert
 		moved[i] = !same
 	}
 	next.moved, next.allow, next.exact, next.axes = moved, vertexAllow, exact, [3]r3.Vec{basis.EX, basis.EY, basis.EZ}
-	next.Held = heldScan(next.Verts, next.Tris, next.moved, next.axes)
+	next.Held = heldScan(next.Verts, next.Tris, next.moved, next.axes, nil)
 	allow := 0.0
 	next.VertexBound = make([]float64, len(vertexBound))
 	lengthStretch := proofbound.AbsSumUpper(1, stretch)

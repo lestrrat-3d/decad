@@ -28,7 +28,8 @@ type StitchedMesh struct {
 	// float rounding: no held vertex is farther than this from the exact
 	// point it stands for.
 	Round float64
-	// Held checks that the rounding folded no facet through another. The stitch
+	// Held checks that the rounding folded no facet through another and dropped
+	// none that the kept ones leave uncovered (CheckHeldRounding). The stitch
 	// does not run it. It is nil when every held vertex is its exact point,
 	// because the exact mesh is embedded.
 	Held *topo.HeldCheck
@@ -387,11 +388,13 @@ func roundStitchedAt(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, x
 
 	dropped := make([]bool, len(tris))
 	welded := make([][3]int, len(tris))
+	var droppedTris [][3]int
 	for ti, tri := range tris {
 		a, b, c := remap[tri[0]], remap[tri[1]], remap[tri[2]]
 		welded[ti] = [3]int{a, b, c}
 		if a == b || b == c || c == a {
 			dropped[ti] = true
+			droppedTris = append(droppedTris, welded[ti])
 			continue
 		}
 		out.Tris = append(out.Tris, [3]int{a, b, c})
@@ -425,7 +428,7 @@ func roundStitchedAt(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, x
 	for _, s := range split {
 		out.split = append(out.split, s.middle)
 	}
-	gaps, err := roundingGaps(ctx, xverts, remap, out)
+	gaps, err := roundingGaps(ctx, xverts, remap, droppedTris, out)
 	if err != nil {
 		return nil, err
 	}
@@ -452,12 +455,6 @@ func roundStitchedAt(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, x
 	// ones included, measured on the held vertices and inflated by the
 	// rounding they may each have travelled (internal/proofbound/bounds.go, proofbound.PerturbedAreaUpper).
 	out.PreArea = proofbound.PerturbedAreaUpper(out.Verts, welded, out.Round)
-	var droppedTris [][3]int
-	for ti := range tris {
-		if dropped[ti] {
-			droppedTris = append(droppedTris, welded[ti])
-		}
-	}
 	out.DropArea = proofbound.PerturbedAreaUpper(out.Verts, droppedTris, out.Round)
 
 	// Every exact vertex kept its index and every triangle survived in order.
@@ -647,8 +644,9 @@ func coordDistanceFull(p proof.Xpt, v r3.Vec) *big.Rat {
 }
 
 // roundingGaps returns, per exact vertex, its largest coordinate distance to
-// the held float that stands for it, and records out.Held.
-func roundingGaps(ctx context.Context, xverts []proof.Xpt, remap []int, out *StitchedMesh) ([]*big.Rat, error) {
+// the held float that stands for it, and records out.Held. dropped holds the
+// facets the weld collapsed, on their held corners.
+func roundingGaps(ctx context.Context, xverts []proof.Xpt, remap []int, dropped [][3]int, out *StitchedMesh) ([]*big.Rat, error) {
 	gaps := make([]*big.Rat, len(xverts))
 	for i, p := range xverts {
 		if i%256 == 0 {
@@ -658,14 +656,15 @@ func roundingGaps(ctx context.Context, xverts []proof.Xpt, remap []int, out *Sti
 		}
 		gaps[i] = CoordDistance(p, out.Verts[remap[i]])
 	}
-	out.recordHeldCheck(gaps, remap)
+	out.recordHeldCheck(gaps, remap, dropped)
 	return gaps, nil
 }
 
 // recordHeldCheck sets m.Held to the scan of every facet around a held vertex
 // that differs from an exact vertex it stands for: one the rounding moved, or
-// one that welds several, and of every facet splitCollapsed made.
-func (m *StitchedMesh) recordHeldCheck(gaps []*big.Rat, remap []int) {
+// one that welds several, and of every facet splitCollapsed made. The check also
+// reads dropped, the facets the weld collapsed; a weld always marks its vertex.
+func (m *StitchedMesh) recordHeldCheck(gaps []*big.Rat, remap []int, dropped [][3]int) {
 	moved := make([]bool, len(m.Verts))
 	seen := make([]bool, len(m.Verts))
 	differs := false
@@ -683,8 +682,7 @@ func (m *StitchedMesh) recordHeldCheck(gaps []*big.Rat, remap []int) {
 	}
 	h := HeldRounding{Verts: m.Verts, Tris: m.Tris, Moved: moved, Movable: make([]bool, len(m.Verts))}
 	m.Held = topo.NewHeldCheck(func(ctx context.Context) error {
-		_, err := EnforceHeldEmbedding(ctx, h)
-		return err
+		return CheckHeldRounding(ctx, h, dropped)
 	})
 }
 
