@@ -3,11 +3,9 @@ package meshbool
 import (
 	"context"
 	"math/big"
-	"slices"
 	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/edgetable"
-	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
@@ -449,17 +447,15 @@ func stitchRoundBudgeted(ctx context.Context, shared *PairCutsBudget, work *proo
 	var gaps []*big.Rat
 	var err error
 	if shared != nil {
-		gaps, err = keepRoundedEmbeddedReplay(ctx, xverts, remap, out, work)
+		gaps, err = roundingGapsReplay(ctx, xverts, remap, out, work)
 	} else {
-		gaps, err = keepRoundedEmbedded(ctx, xverts, remap, out)
+		gaps, err = roundingGaps(ctx, xverts, remap, out)
 	}
 	if err != nil {
 		return nil, err
 	}
 	// worst is the max PER-COORDINATE distance from an exact vertex to the
-	// held float that stands for it — measured AFTER the embedding check, so a
-	// vertex it placed at another corner of its float box is charged where it
-	// actually sits. The consumers read a 3D distance bound, and all three
+	// held float that stands for it. The consumers read a 3D distance bound, and all three
 	// coordinates can round at once (internal/proofbound/bounds.go,
 	// proofbound.Radius3D). A positive rational error can round to zero as
 	// float64, so preserve that proof before widening it to a 3D radius.
@@ -495,35 +491,19 @@ func stitchRoundBudgeted(ctx context.Context, shared *PairCutsBudget, work *proo
 	// The pre-round surface: every facet the exact stitch produced, dropped
 	// ones included, measured on the held vertices and inflated by the
 	// rounding they may each have travelled (internal/proofbound/bounds.go, proofbound.PerturbedAreaUpper).
-	if out.EmbeddingReach == nil {
-		if shared != nil {
-			if err := shared.ReserveRecords(ctx, uint64(len(welded))+2*uint64(len(out.Verts))+4); err != nil {
-				return nil, err
-			}
-			if err := shared.SpendWork(ctx, uint64(len(welded))); err != nil {
-				return nil, err
-			}
-			out.PreArea, err = proofbound.PerturbedAreaUpperReplay(ctx, work, out.Verts, welded, out.Round)
-			if err != nil {
-				return nil, err
-			}
-		} else {
-			out.PreArea = proofbound.PerturbedAreaUpper(out.Verts, welded, out.Round)
+	if shared != nil {
+		if err := shared.ReserveRecords(ctx, uint64(len(welded))+2*uint64(len(out.Verts))+4); err != nil {
+			return nil, err
+		}
+		if err := shared.SpendWork(ctx, uint64(len(welded))); err != nil {
+			return nil, err
+		}
+		out.PreArea, err = proofbound.PerturbedAreaUpperReplay(ctx, work, out.Verts, welded, out.Round)
+		if err != nil {
+			return nil, err
 		}
 	} else {
-		if shared != nil {
-			return nil, errReplayBoundedStitchReachRepairIsUnavailable
-		}
-		// Zero pre-weld bounds isolate rounding from inherited geometry error.
-		rounding, err := heldVertexBoundsFromGaps(ctx, gaps, make([]float64, len(gaps)), remap, len(out.Verts))
-		if err != nil {
-			return nil, err
-		}
-		area, volume, err := proofbound.PerturbedAreaAndRoundingVolumeContext(ctx, out.Verts, welded, out.Round, rounding)
-		if err != nil {
-			return nil, err
-		}
-		out.PreArea, out.localRoundVolume = area, &volume
+		out.PreArea = proofbound.PerturbedAreaUpper(out.Verts, welded, out.Round)
 	}
 	var droppedTris [][3]int
 	if shared != nil && shared.replay != nil {
@@ -659,108 +639,41 @@ func stitchEdgesPairedReplay(ctx context.Context, tris [][3]int, budget *proofbo
 // reverse. edges must be empty. Each undirected key records the two directions
 // as bits; a repeated bit fails immediately, so a third use cannot cancel a
 // duplicate in the opposite direction. No reverse-key lookup is needed.
-func keepRoundedEmbeddedReplay(ctx context.Context, xverts []proof.Xpt, remap []int, out *StitchedMesh, work *proofbound.WorkBudget) ([]*big.Rat, error) {
-	if work != nil && work.Replay {
-		count := uint64(len(xverts)) + 4*uint64(len(out.Verts))
+func roundingGapsReplay(ctx context.Context, xverts []proof.Xpt, remap []int, out *StitchedMesh, work *proofbound.WorkBudget) ([]*big.Rat, error) {
+	metered := work != nil && work.Replay
+	if metered {
+		// The gaps, and the three per-vertex marks recordHeldCheck keeps.
+		count := uint64(len(xverts)) + 3*uint64(len(out.Verts))
 		if err := work.Reserve(count); err != nil {
 			return nil, err
 		}
 		if _, err := work.StepN(2 * count); err != nil {
 			return nil, err
 		}
-		for _, a := range []struct{ n, size uint64 }{{uint64(len(xverts)), uint64(unsafe.Sizeof((*big.Rat)(nil)))}, {uint64(len(out.Verts)), uint64(unsafe.Sizeof(proof.Xpt{}))}, {uint64(len(out.Verts)), uint64(unsafe.Sizeof(false))}, {uint64(len(out.Verts)), uint64(unsafe.Sizeof(false))}, {uint64(len(out.Verts)), uint64(unsafe.Sizeof(int(0)))}} {
-			if err := work.ReserveBytesMul(a.n, a.size); err != nil {
-				return nil, err
-			}
+		if err := work.ReserveBytesMul(uint64(len(xverts)), uint64(unsafe.Sizeof((*big.Rat)(nil)))); err != nil {
+			return nil, err
+		}
+		if err := work.ReserveBytesMul(uint64(len(out.Verts)), 3*uint64(unsafe.Sizeof(false))); err != nil {
+			return nil, err
 		}
 	}
 	gaps := make([]*big.Rat, len(xverts))
-	h := HeldRounding{
-		Verts:   out.Verts,
-		Tris:    out.Tris,
-		Exact:   make([]proof.Xpt, len(out.Verts)),
-		Moved:   make([]bool, len(out.Verts)),
-		Movable: make([]bool, len(out.Verts)),
-		Reach:   gaptol.Reach(ctx),
-	}
-	count := make([]int, len(out.Verts))
 	for i, p := range xverts {
 		if i%256 == 0 {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
 		}
-		fi := remap[i]
-		count[fi]++
-		h.Exact[fi] = p
-		if work != nil && work.Replay {
+		if metered {
 			var err error
-			gaps[i], err = replayCoordDistance(ctx, work, p, out.Verts[fi])
-			if err != nil {
+			if gaps[i], err = replayCoordDistance(ctx, work, p, out.Verts[remap[i]]); err != nil {
 				return nil, err
 			}
 		} else {
-			gaps[i] = CoordDistance(p, out.Verts[fi])
-		}
-		if gaps[i].Sign() != 0 {
-			h.Moved[fi] = true
+			gaps[i] = CoordDistance(p, out.Verts[remap[i]])
 		}
 	}
-	couldMove := false
-	for fi, n := range count {
-		if n > 1 {
-			h.Moved[fi] = true
-		}
-		h.Movable[fi] = n == 1 && h.Moved[fi]
-		couldMove = couldMove || h.Movable[fi]
-	}
-	var before []r3.Vec
-	if couldMove {
-		if work != nil && work.Replay {
-			if err := work.Reserve(uint64(len(out.Verts))); err != nil {
-				return nil, err
-			}
-			if _, err := work.StepN(uint64(len(out.Verts))); err != nil {
-				return nil, err
-			}
-			if err := work.ReserveBytesMul(uint64(len(out.Verts)), uint64(unsafe.Sizeof(r3.Vec{}))); err != nil {
-				return nil, err
-			}
-		}
-		before = slices.Clone(out.Verts)
-	}
-	var moved int
-	var repair *EmbeddingReach
-	var err error
-	if work != nil {
-		moved, repair, err = EnforceHeldEmbeddingReplay(ctx, h, work)
-	} else {
-		moved, repair, err = EnforceHeldEmbeddingWithSummary(ctx, h)
-	}
-	if err != nil {
-		return nil, err
-	}
-	out.EmbeddingReach = repair
-	if moved > 0 {
-		for i, p := range xverts {
-			if i%256 == 0 {
-				if err := ctx.Err(); err != nil {
-					return nil, err
-				}
-			}
-			fi := remap[i]
-			if out.Verts[fi] != before[fi] {
-				if work != nil && work.Replay {
-					gaps[i], err = replayCoordDistance(ctx, work, p, out.Verts[fi])
-					if err != nil {
-						return nil, err
-					}
-				} else {
-					gaps[i] = CoordDistance(p, out.Verts[fi])
-				}
-			}
-		}
-	}
+	out.recordHeldCheck(gaps, remap)
 	return gaps, nil
 }
 

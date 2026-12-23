@@ -197,6 +197,9 @@ func evaluateBooleanMeshes(ctx context.Context, op meshbool.OperationKind, a, b 
 	if err != nil {
 		return meshEvaluation{}, err
 	}
+	if err := topo.SettleMeshChecks(ctx, ev.Payload.HeldChecks); err != nil {
+		return meshEvaluation{}, err
+	}
 	return meshEvaluation{volume: vocab.Measurement{
 		Value:     units.CubicMillimeters(ev.Volume),
 		Exactness: measurement.ExactnessOf(ev.VolumeBound),

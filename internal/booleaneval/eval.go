@@ -74,7 +74,6 @@ type Evaluation struct {
 	ShiftCertificate *ShiftCertificate
 	Chain            *ChainAllowanceSummary
 	Chains           []ChainAllowanceSummary
-	EmbeddingReach   *meshbool.EmbeddingReach
 	SimilarityCenter r3.Vec
 	SimilarityScale  float64
 	ShiftMove        r3.Vec
@@ -127,7 +126,7 @@ func (e Evaluation) Diagnostics(op meshbool.OperationKind) []opdiagnostic.Record
 			PairChordLimit: chain.PairChordLimit, ChainAllowance: &allowance,
 		})
 	}
-	return append(records, e.EmbeddingReach.Diagnostics()...)
+	return records
 }
 
 // VolumeReading reads the audited mesh's exact component volumes and composes
@@ -199,19 +198,18 @@ func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 	}
 	var touch *meshbool.TouchContactError
-	_, folded := errors.AsType[*resultFoldError](err)
-	if !errors.As(err, &touch) && !folded || !(gaptol.Reach(ctx) > 0) {
-		return ev, unwrapResultFold(err)
+	if !errors.As(err, &touch) || !(gaptol.Reach(ctx) > 0) {
+		return ev, err
 	}
 	tolMM, dPair, perr := booloperand.PairChord(ctx, a, b)
 	if perr != nil {
-		return ev, unwrapResultFold(err)
+		return ev, err
 	}
 	mb, _, terr := meshes.TessellateOperand(ctx, b, operandChord(ctx, b, tolMM*chordScale, chordDiameter(ctx, op, a, b, dPair), chordScale))
 	if terr != nil {
-		return ev, unwrapResultFold(err)
+		return ev, err
 	}
-	if op == meshbool.OpUnion && !folded && capFace == nil && coneFace == nil && !rebuilt {
+	if op == meshbool.OpUnion && capFace == nil && coneFace == nil && !rebuilt {
 		result, ok, retryErr := retryRadialInsetUnion(ctx, a, b, meshes, twins, mb, tolMM, dPair, chordScale)
 		if retryErr != nil {
 			return Evaluation{}, retryErr
@@ -224,11 +222,7 @@ func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 	}
 	attempt := func(shifts map[int]pieceShift) (Evaluation, error) {
-		ev, err := evaluate(ctx, op, a, b, meshes, chordScale, capFace, coneFace, twins, shifts, nil, nil, nil, 0)
-		return ev, unwrapResultFold(err)
-	}
-	if folded {
-		return growFolded(ctx, unwrapResultFold(err), op, boolshift.PiecesOf(mb), attempt)
+		return evaluate(ctx, op, a, b, meshes, chordScale, capFace, coneFace, twins, shifts, nil, nil, nil, 0)
 	}
 	ev, rerr := retryShifted(ctx, err, op, boolshift.PiecesOf(mb), attempt)
 	if rerr != nil && op == meshbool.OpIntersect && capFace == nil && coneFace == nil && errors.As(rerr, &touch) {
@@ -262,11 +256,11 @@ func swappedEmpty(ctx context.Context, a, b *topo.Body, meshes OperandMesher, ch
 		}
 		attempt := func(shifts map[int]pieceShift) (Evaluation, error) {
 			ev, err := evaluate(ctx, meshbool.OpIntersect, b, a, meshes, chordScale, nil, nil, twins, shifts, nil, nil, nil, 0)
-			return ev, unwrapResultFold(err)
+			return ev, err
 		}
 		_, err = retryShifted(ctx, err, meshbool.OpIntersect, boolshift.PiecesOf(ma), attempt)
 	}
-	if err = unwrapResultFold(err); isEmptyResult(err) {
+	if isEmptyResult(err) {
 		return err
 	}
 	return nil
@@ -276,21 +270,6 @@ func swappedEmpty(ctx context.Context, a, b *topo.Body, meshes OperandMesher, ch
 func isEmptyResult(err error) bool {
 	expected, ok := errors.AsType[*meshbool.BooleanExpectedError](err)
 	return ok && expected.Kind == meshbool.BooleanExpectedEmpty
-}
-
-// resultFoldError marks a refusal of the stitched result's float rounding
-// (meshbool.HeldFoldError), as opposed to one met while meshing an operand,
-// so that only the result's fold is retried with the second operand grown.
-type resultFoldError struct{ error }
-
-func (e *resultFoldError) Unwrap() error { return e.error }
-
-// unwrapResultFold drops the resultFoldError mark, which never leaves Evaluate.
-func unwrapResultFold(err error) error {
-	if f, ok := err.(*resultFoldError); ok {
-		return f.error
-	}
-	return err
 }
 
 // evaluate is Evaluate's single attempt, with the pieces of b's mesh moved by
@@ -1001,12 +980,8 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		stitched, err = meshbool.StitchFacetsWith(ctx, kept, meshbool.StitchOptions{Coplanar: coplanarKeys, SimplifyPlanar: true})
 	}
 	if err != nil {
-		_, folded := errors.AsType[*meshbool.HeldFoldError](err)
 		if errors.Is(err, decaderr.ErrUnsupported) {
 			err = meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err)
-		}
-		if folded && replay == nil {
-			err = &resultFoldError{err}
 		}
 		return Evaluation{}, err
 	}
@@ -1065,6 +1040,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		AreaSlack:   areaSlack,
 		DPair:       dPair,
 		Xform:       r3.Identity(),
+	}
+	if stitched.Held != nil {
+		payload.HeldChecks = []*topo.HeldCheck{stitched.Held}
 	}
 	// An unshifted live Union carries each operand's cap side that the other operand stays strictly inside
 	// (agent-docs/coplanar-contact-design.md §20.1).
@@ -1125,7 +1103,6 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		return Evaluation{}, err
 	}
 	ev := Evaluation{Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
-	ev.EmbeddingReach = stitched.EmbeddingReach
 	if hasShifts {
 		if replay != nil {
 			if err := replay.ReserveArray(ctx, 1, uint64(unsafe.Sizeof(ShiftSummary{}))); err != nil {

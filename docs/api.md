@@ -228,9 +228,9 @@ A wire that reaches the center of curvature returns `ErrDegenerate`. The interva
 `ErrUnsupported` when it cannot prove a gap between distant parts of the path, including overlapping turns
 or crossing tangent extensions.
 
-`Coil`, a helical `Sweep` and a mitred or scaled `Sweep` do not check that the built mesh is free of contact with
-itself, and neither does an operation that takes such a body. The check runs only in the `Verify` family:
-`Document.Verify`, `Document.VerifyMotion`, `Document.VerifyLinkage` and `Document.VerifyJointBox`. `Document.Verify`
+`Coil`, a helical `Sweep`, a mitred or scaled `Sweep`, and a `Union`, `Cut` or `Intersect` that builds a mesh do not
+check that the built mesh is free of contact with itself, and neither does an operation that takes such a body.
+The check runs only in the `Verify` family: `Document.Verify`, `Document.VerifyMotion`, `Document.VerifyLinkage` and `Document.VerifyJointBox`. `Document.Verify`
 reports a mitred or scaled sweep whose faces cross as invalid, and every other failure as validity undecided. The
 other three judge each body the same way.
 
@@ -487,7 +487,8 @@ about one axis, such as a ball and a dome whose radii differ in the last digit, 
 refused there. Draw such walls from the same values to keep the exact answer.
 
 A boolean never takes a result parameter and never changes an operand. It retires its operands and returns the
-result. A geometric failure is a `*decad.BooleanError`; read its `Code` with `errors.As`. Booleans that cannot be
+result. A faceted result is not checked for contact with itself, so call `Document.Verify` before you rely on it. A
+geometric failure is a `*decad.BooleanError`; read its `Code` with `errors.As`. Booleans that cannot be
 proven exact may return a faceted body whose measurements are `decad.Approximate` with a proven bound.
 
 ## Copies, patterns, mirrors and placement

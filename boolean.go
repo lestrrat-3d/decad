@@ -628,7 +628,6 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	if err != nil {
 		return nil, err
 	}
-	ctx = meshbool.WithHeldScanMemo(ctx, &d.heldScan)
 	var ceiling bool
 	hooks := booleanHooks(cfg)
 	hooks.Mesher = pairMeshes{ceiling: &ceiling}

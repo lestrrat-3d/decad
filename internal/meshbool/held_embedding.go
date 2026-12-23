@@ -61,18 +61,16 @@ type HeldRounding struct {
 	// box-tree scan. Outward interval dot products bound every held corner;
 	// disjoint projected boxes prove separation without orthogonality.
 	// Zero axes keep world boxes. Repair always uses the original world grid.
-	ScanAxes   [3]r3.Vec
-	stitchScan *HeldScanMemo
+	ScanAxes [3]r3.Vec
 }
 
-// HeldFoldError is the refusal of a held mesh its float rounding folds through
-// itself after the bounded search. It reads as that refusal and unwraps to
-// ErrUnsupported; a Boolean that may move an operand reads its type
-// (agent-docs/gap-tolerance-design.md §5.2 item 7).
+// HeldFoldError says a held mesh passes through itself after its float rounding
+// and the bounded search. It unwraps to ErrUnsupported: the rounding folds the
+// held mesh, and says nothing about the exact one.
 type HeldFoldError struct{}
 
 func (*HeldFoldError) Error() string {
-	return fmt.Sprintf(`%v: the result's float rounding folds its held mesh through itself, and the bounded float-box search did not clear it — the held mesh would not be embedded, so this evaluator refuses the result rather than publish it`, decaderr.ErrUnsupported)
+	return fmt.Sprintf(`%v: the result's float rounding folds its held mesh through itself, so the held mesh is not embedded`, decaderr.ErrUnsupported)
 }
 
 func (*HeldFoldError) Unwrap() error { return decaderr.ErrUnsupported }
@@ -281,7 +279,7 @@ func repairHeldEmbeddingShared(ctx context.Context, h HeldRounding, memo bool, s
 				if budget.ReserveFn == nil {
 					e.budget = proofbound.NewWorkBudget(ctx)
 				}
-				clean, err := e.serialCleanWithMemo(ctx, check, queryFacet, repairBudget)
+				clean, err := e.serialClean(check, queryFacet)
 				e.budget = repairBudget
 				if err != nil {
 					return 0, nil, err

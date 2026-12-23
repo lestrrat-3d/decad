@@ -1155,8 +1155,8 @@ retry runs from that refusal as it did before, under the full gate.
 
 An extruded circle and a revolve of the same radius chord the circle at the same angles, but their vertices differ by
 an ulp. The coplanar pass then leaves slivers narrower than the float grid between each pair of near-coincident chords,
-and the stitch's rounding folds them (`HeldFoldError`). A default document takes the growth retry
-(`agent-docs/gap-tolerance-design.md` §5.2 item 7); `ExactOnly` refuses.
+and the stitch's rounding can fold them. The Union succeeds, and `Verify` reports the fold (`HeldFoldError`,
+`agent-docs/evaluator-design.md` §9).
 
 ### 19.9 Tests
 
