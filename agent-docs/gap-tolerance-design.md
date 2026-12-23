@@ -135,7 +135,9 @@ A mesh Boolean refuses four contacts the exact predicates cannot classify:
 - **Proximity.** Facets of a curved face of one operand come within the chord tolerance of the other operand's
   facets without provably crossing deeper than it (the proximity gate, `meshbool.RefuseUndecidableProximity`).
 
-`meshbool.TouchContactError` carries every such contact it met (up to 64) as the first operand's outward unit normal
+`meshbool.TouchContactError` carries the first 64 such contacts it met, and for a coplanar overlap the first contact
+of every further face pair (`meshbool` `coplanarFacePairs`), so a finely held cap cannot hide the opposite one: a shift
+chosen without it leaves a skin over that cap. Each contact is given as the first operand's outward unit normal
 at the contact, whether it is Decisive, a Slack, and the second operand's facet it meets:
 
 - A coplanar pair is Decisive when the second operand's facet faces the opposite way, which puts the operands on
@@ -233,6 +235,16 @@ bevel.
    being the farthest vertex's. An edge graze or a point touch is not grown across, because the sign of the growth
    would decide a tangency that stays refused. A tool that only touches a Cut target, grown, notches the target by
    the growth, which the bound covers.
+   A Cut whose contacts carry Slack (an operation's, read by no gate) takes `growOffWalls` first. A round tool through
+   a plate is flush with both caps and can also touch a side wall, a hole wall or a curved wall at one point, and
+   growth alone would pierce that wall. Each piece is grown by at least `shrinkNeed`, so its flush faces pass their
+   Slack, and moved off every wall it touches (`touchedWalls`), past the wall's chord error, the 5% margin and the
+   growth. Only walls square to every flush face of the piece count, so the move leaves the flush faces' opening
+   alone. The tool then opens both caps and leaves the touched wall whole, with a skin of the move's length at the
+   touch. The growth and the move are both charged. The search reads the held meshes in float64 and only chooses
+   the direction: a tangent circle's held vertices can miss the wall by their rounding, which gives the exact
+   predicates no contact to report. When no wall is touched, two walls ask for opposite moves, or the growth and the
+   move together exceed the reach, the plain growth above runs.
 6. A Union whose contacts are all flush faces (none Decisive, none with Slack, the exact predicates' coplanar
    refusal) is tried first by shrinking the second operand about its centre (`growShifted` with `shrink`), steps from
    the least up. The second operand then lies strictly inside the first, so the union is the first operand's own

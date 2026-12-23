@@ -259,8 +259,10 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 	var touchedA, touchedB []int
 	var replayTouched [2]float64
 	// coplanar collects the coplanar facet pairs the scan meets, up to
-	// maxTouchContacts, so the refusal can say which planes are involved.
+	// maxTouchContacts and then one for each further face pair, so the refusal
+	// can say which planes are involved.
 	var coplanar []TouchContact
+	facePairs := coplanarFacePairs{}
 	// The coplanar pass reads the twin facet through the replay table on the
 	// replay path and charges its exact clips to the shared meter.
 	cp := &coplanarPass{coplanarA: map[int][]int{}, coplanarB: map[int][]int{}, owned: map[string]struct{}{}}
@@ -270,6 +272,9 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 		cp.reserve = func(n uint64) error { return budget.ReserveRecords(ctx, n) }
 	}
 	refused := false
+	// full reports that the refusal is settled and its list holds
+	// maxTouchContacts: the scan then only looks for face pairs it has not met.
+	full := func() bool { return refused && len(coplanar) >= maxTouchContacts }
 	var pointCoplanar []bool
 	work := 0
 
@@ -325,6 +330,9 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 	}
 	contacts := NewContactBatchExecutor(ctx, ma, mb, memo, ContactWorkers(ctx), func(pair ContactPair, c TriContact) error {
 		i, j := pair.I, pair.J
+		if c.Kind != ContactRegion && full() {
+			return nil
+		}
 		ta := TriCorners(ma, i)
 		tb := TriCorners(mb, j)
 		if c.Kind == ContactRegion {
@@ -332,15 +340,26 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 			if !admitted {
 				refused = true
 			}
-			if len(coplanar) < maxTouchContacts {
+			fresh := false
+			if !facePairs.holds(ma, mb, i, j) {
+				if err := budget.ReserveRecords(ctx, 1); err != nil {
+					return err
+				}
+				if err := budget.ReserveBytes(ctx, 1, 4*uint64(unsafe.Sizeof([2]int{}))); err != nil {
+					return err
+				}
+				facePairs.add(ma, mb, i, j)
+				fresh = true
+			}
+			if fresh || len(coplanar) < maxTouchContacts {
 				var err error
 				coplanar, err = appendReplay(ctx, coplanar, coplanarContactOf(ma, mb, i, j), budget)
 				if err != nil {
 					return err
 				}
 			}
-			if refused && len(coplanar) >= maxTouchContacts {
-				return ExpectedBoolean(BooleanExpectedContact, &TouchContactError{What: touchCoplanar, Contacts: coplanar})
+			if full() {
+				return nil
 			}
 			if admitted {
 				if err := budget.SpendWork(ctx, 8); err != nil {
@@ -520,6 +539,9 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 				if err := ctx.Err(); err != nil {
 					return nil, err
 				}
+			}
+			if full() && facePairs.holds(ma, mb, i, j) {
+				continue
 			}
 			if err := contacts.Add(i, j); err != nil {
 				return nil, err

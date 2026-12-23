@@ -620,9 +620,11 @@ near-tangent gap of `1e-9` mm or less (scaled by `R` past 1 mm) is refused as a
 touch, and a larger gap keeps the exact route. The check only refuses: a
 reported point never admits anything. On the mesh path a blind pocket builds an
 `Approximate` faceted result. A tool through the whole target also takes the
-mesh path, which may refuse the contact with `BooleanUnsupportedContact`: a
-round tool tangent to a square hole or a box's side wall refuses there, while
-one tangent inside a cylinder's wall builds a faceted result. Two lines go to
+mesh path. It is flush with both caps, so the shifted retry grows it past them
+and moves it off the wall (`agent-docs/gap-tolerance-design.md` §5.2 item 5):
+a round tool tangent to a square hole, a box's side wall or the inside of a
+cylinder's wall builds a faceted result open at both caps. With no gap
+tolerance it is `BooleanUnsupportedContact`. Two lines go to
 the line reading of `prismcells.RegionContact`, which these matches call for
 both kinds and which `Union`'s groups and stacked interfaces read too (stacked
 §2.2): sketch's `geom.LineLineIntersection` point, read along each segment
@@ -732,7 +734,7 @@ regardless of who authored the input curves it was cut from.
 | A shared span `prismcells.CoincidentEdges` cannot attribute to one partner, or a cell walking a circular run past another cell's vertex | unresolved, mesh path (Part G §3 A3) |
 | A displaced pair whose shared span lies inside or outside the result | mesh path: the true walls can part, and no recorded edge bounds the sliver (Part G §3 A3) |
 | A holed `Cut` target whose tool does not clear it via clean nesting (the crossing classifier is scoped to hole-free operands on both sides, §4.2) | mesh path, except general-boolean §3 A7's blind Cut across one through hole, and A9's where the mesh path refuses; the clean-nesting path above still covers a holed target whose tool does not touch it |
-| A `Cut` tool whose circle or arc touches a target wall at one point without crossing it (a round pocket tangent to a hole or to the outer wall) | mesh path through §4.2's tangent-contact query: a blind pocket builds a faceted result; a tool through the whole target takes the mesh path too, which may refuse it with `BooleanUnsupportedContact` |
+| A `Cut` tool whose circle or arc touches a target wall at one point without crossing it (a round pocket tangent to a hole or to the outer wall) | mesh path through §4.2's tangent-contact query: a blind pocket builds a faceted result; a tool through the whole target takes the mesh path too, where the shifted retry opens both caps and moves it off the wall, and which refuses it with `BooleanUnsupportedContact` when the gap tolerance is too small |
 | A `Cut`/`Intersect` selection covering two or more disjoint regions (a multi-region coplanar overlap) | no BODY is built: a `ProfileRecord` carries one outer loop, so resolution fails to close one (§4.2) and the pair takes the mesh path, waiting on a multi-lump prism payload that is not currently planned. `Verify`'s interference reading answers such a pair anyway, without a body, through §4.5's overlap-area reading |
 | A disjoint-footprint `Union` (two separate lumps) | resolution fails to close one loop (§4.2); Part G §3 A5 builds a prism group when the loops are proven disjoint. `Verify` answers the pair through its disjoint/overlap partition (`agent-docs/verification-design.md` §1) rather than through §4.5 |
 | A free-form (Tier A spline) segment that never touches the other operand | excluded by G4 (whole-scene `TExact` gate, §3.1) |

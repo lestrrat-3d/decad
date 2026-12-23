@@ -385,12 +385,17 @@ type shiftRetry func(context.Context, error, meshbool.OperationKind, pieces,
 // slack no gate has read. When no shift within the reach clears that slack, the
 // search runs once more without it, and the check the result carries decides
 // whether that shift was long enough.
-func retryLeft(ctx context.Context, refusal error, op meshbool.OperationKind, pc pieces,
+func retryLeft(ctx context.Context, refusal error, op meshbool.OperationKind, mb *topo.Mesh, target func() (*topo.Mesh, error), pc pieces,
 	attempt func(map[int]pieceShift) (Evaluation, error)) (Evaluation, error) {
 	ev, err := retryShifted(ctx, refusal, op, pc, attempt)
 	touch, ok := errors.AsType[*meshbool.TouchContactError](err)
 	if !ok || !slices.ContainsFunc(touch.Contacts, func(c meshbool.TouchContact) bool { return c.Slack > 0 }) {
 		return ev, err
+	}
+	if op == meshbool.OpCut {
+		if ev, gerr := growOffWalls(ctx, touch, mb, target, pc, attempt); gerr != error(touch) {
+			return ev, gerr
+		}
 	}
 	bare := withoutSlack(touch)
 	ev, again := retryShifted(ctx, bare, op, pc, func(shifts map[int]pieceShift) (Evaluation, error) {
