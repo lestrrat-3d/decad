@@ -243,8 +243,7 @@ Until one of these has run the check, other calls answer as follows:
   `PointUndecided` for a point that needs the mesh. They need a verified mesh, so call `Verify` first.
 
 After a failed check, `Body.Tessellate` at `VerifyBoundary` or above, the section and point queries that read the
-mesh, STEP, IGES, `MassProperties` and the contact queries return the check's error. That error is `ErrDegenerate`
-for a proven contact of the body with itself, and `ErrUnsupported` otherwise.
+mesh, STEP, IGES, `MassProperties` and the contact queries forward the error that the check returned.
 
 A helical sweep admits up to 10.625 turns within its fixed station count. Separation work can
 limit it further. `Tessellate` and STEP refuse a chord finer than the held mesh bound. For example, a 5 mm

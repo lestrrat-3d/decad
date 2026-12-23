@@ -67,8 +67,7 @@ const (
 // ctx, w and body MUST NOT be nil, each otherwise decad.ErrDegenerate. A body that is not a valid solid is
 // decad.ErrNotSolid, a mesh whose edges are not each used twice or that does not map to the body's shells is
 // decad.ErrUnsupported, and a failure writes nothing. IGES runs no check an operation left to Document.Verify. It
-// returns the error of such a check once Verify has found it failing: decad.ErrUnsupported, or decad.ErrDegenerate
-// for a proven contact of the body with itself.
+// forwards the error of such a check once Verify has found it failing.
 func IGES(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value) error {
 	if ctx == nil {
 		return fmt.Errorf("export: IGES: %w: nil context", decad.ErrDegenerate)

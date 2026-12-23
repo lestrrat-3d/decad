@@ -136,8 +136,7 @@ type (
 // rounding, each with the two lowest rim points as its manifold.
 // The answer describes both bodies as their operations built them. ContactPair
 // runs no check left to [Document.Verify]. Once Verify has found such a check of
-// either body failing, it returns that check's error: [ErrUnsupported], or
-// [ErrDegenerate] for a proven contact of a body with itself.
+// either body failing, it returns that check's own error unchanged.
 // Both bodies must be non-nil, distinct, live members of d.
 func (d *Document) ContactPair(ctx context.Context, a, b *Body, poseA, poseB r3.Transform,
 	req ContactRequest) (*ContactReport, error) {
