@@ -1756,7 +1756,12 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   read, so the placement welds vertices rounded onto one position, drops the
   facets left with a repeated corner and splits a facet whose three corners
   round onto one line, charging the moved corners as above
-  (`meshbool.RebuildRounded`). Where that would leave an edge unpaired, join two
+  (`meshbool.RebuildRounded`). It also welds a mesh edge no longer than half the
+  rounding allowance of the vertex it moves: such corners are often one exact
+  point a Boolean rounded twice, and the sliver between them folds when rounded
+  again. A moved vertex hosts no other, so no chain of short edges carries a
+  vertex further than its own edge, and the published bounds, which already
+  charge the allowance, cover the move. Where a weld would leave an edge unpaired, join two
   fans of facets at one vertex or drop a whole component, the rounded mesh is kept as it is. The scan reads as follows
   (`internal/meshbool/held_embedding.go`):
   - **Round to nearest, then check.** Each exact vertex rounds to its nearest
@@ -1876,9 +1881,8 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   supply-chain surface); float-only BSP classification (the flipped-sign
   nonsense solid of core §2.1); snapping/welding heuristics that move geometry
   by distance and charge nothing for it (decad never repairs). A placement's
-  weld above is not one: it joins only corners the rounding put at one
-  position, and the displacement is measured and charged like any other
-  rounding.
+  welds above are not: they join corners at one position, or an edge inside the
+  rounding allowance the bounds already charge.
 
 ### 9.1 A `Cut` that lost a point of its true boundary
 

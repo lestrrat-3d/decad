@@ -3642,3 +3642,4 @@
 15	0.00	TestCutExtrudeAroundOneOfManyRoundHoles
 15	0.00	TestCutExtrudeManyRoundHolesAndEdgeNotch
 15	0.00	TestPlacedFacetedCentroidBoundCoversUnheldLump
+15	0.31	TestTranslatedChamferedHexagonVerifies

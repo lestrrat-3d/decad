@@ -2,6 +2,7 @@ package meshbool
 
 import (
 	"context"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/edgetable"
 	"github.com/lestrrat-3d/decad/internal/proof"
@@ -71,27 +72,46 @@ func splitCollapsed(ctx context.Context, m *StitchedMesh) ([]facetSplit, error) 
 
 // RoundedMesh is a held mesh that a rounding, such as a placement's, moved.
 // Moved marks the vertices that differ from the exact points they stand for.
+// Allow, when not nil, is the distance each vertex's bound already allows its
+// rounding to move it, zero for a vertex that did not move.
 type RoundedMesh struct {
 	Verts       []r3.Vec
 	Tris        [][3]int
 	Src         []int
 	VertexBound []float64
 	Moved       []bool
+	Allow       []float64
 }
 
 // RebuildRounded gives every facet of m a plane, as the stitch does for a
 // Boolean's rounding: vertices with one float position become one, the facets
 // that collapse under that weld drop, and splitCollapsed removes the rest.
 //
+// It also welds an edge the rounding can no longer keep apart from its
+// neighbours: one no longer than half the Allow of the vertex it moves
+// (shortEdgeHosts). Two such corners are often one exact point a Boolean
+// rounded twice, and the sliver between them folds when a placement rounds them
+// again. The moved vertex stays within the distance its bound already allows.
+// When that weld is refused, the rebuild runs without it.
+//
 // changed is false, and m is returned as it is, when every facet already has a
-// plane, and also when the weld would leave a boundary that does not close,
-// would join two fans of facets at one vertex or would remove a whole
-// component. That rounding folded the mesh, which verification reports from the
-// unwelded vertices, so the rebuild refuses nothing. A changed result shares no
-// slice with m.
+// plane and no edge is that short, and also when the weld would leave a boundary
+// that does not close, would join two fans of facets at one vertex or would
+// remove a whole component. That rounding folded the mesh, which verification
+// reports from the unwelded vertices, so the rebuild refuses nothing. A changed
+// result shares no slice with m.
 func RebuildRounded(ctx context.Context, m RoundedMesh) (RoundedMesh, bool, error) {
+	hosts, short, err := shortEdgeHosts(ctx, m)
+	if err != nil {
+		return m, false, err
+	}
+	if short {
+		out, changed, err := rebuildWelded(ctx, m, hosts)
+		if err != nil || changed {
+			return out, changed, err
+		}
+	}
 	probe := &StitchedMesh{Verts: m.Verts}
-	found := false
 	for t, tri := range m.Tris {
 		if t%256 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -99,19 +119,65 @@ func RebuildRounded(ctx context.Context, m RoundedMesh) (RoundedMesh, bool, erro
 			}
 		}
 		if probe.collapsed(tri) {
-			found = true
-			break
+			return rebuildWelded(ctx, m, nil)
 		}
 	}
-	if !found {
-		return m, false, nil
-	}
+	return m, false, nil
+}
 
+// shortEdgeHosts returns, for each vertex, the vertex whose position it takes:
+// itself, or the lower end of an edge no longer than half its Allow. A vertex
+// that takes a position hosts none and the reverse, so no chain of short edges
+// moves a vertex further than its own edge. short reports whether any vertex
+// moves.
+func shortEdgeHosts(ctx context.Context, m RoundedMesh) ([]int, bool, error) {
+	if m.Allow == nil {
+		return nil, false, nil
+	}
+	var hosts []int
+	var taken []bool
+	for t, tri := range m.Tris {
+		if t%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, false, err
+			}
+		}
+		for k, a := range tri {
+			b := tri[(k+1)%3]
+			lo, hi := min(a, b), max(a, b)
+			d := m.Verts[hi].Sub(m.Verts[lo])
+			limit := m.Allow[hi] / 2
+			// The per-coordinate test skips the length of almost every edge.
+			if math.Abs(d.X) > limit || math.Abs(d.Y) > limit || math.Abs(d.Z) > limit ||
+				d.Len() > limit || limit == 0 {
+				continue
+			}
+			if hosts == nil {
+				hosts, taken = make([]int, len(m.Verts)), make([]bool, len(m.Verts))
+				for i := range hosts {
+					hosts[i] = i
+				}
+			}
+			if hosts[hi] != hi || taken[hi] || hosts[lo] != lo {
+				continue
+			}
+			hosts[hi], taken[lo] = lo, true
+		}
+	}
+	return hosts, hosts != nil, nil
+}
+
+// rebuildWelded welds m's vertices by the float position each takes, which is
+// its host's when hosts is not nil, and removes the facets that collapse.
+func rebuildWelded(ctx context.Context, m RoundedMesh, hosts []int) (RoundedMesh, bool, error) {
 	var out RoundedMesh
 	at := make(map[r3.Vec]int, len(m.Verts))
 	remap := make([]int, len(m.Verts))
 	welded := make(map[int]map[int][]int)
 	for i, v := range m.Verts {
+		if hosts != nil {
+			v = m.Verts[hosts[i]]
+		}
 		j, ok := at[v]
 		if !ok {
 			j = len(out.Verts)
@@ -119,6 +185,9 @@ func RebuildRounded(ctx context.Context, m RoundedMesh) (RoundedMesh, bool, erro
 			out.Verts = append(out.Verts, v)
 			out.VertexBound = append(out.VertexBound, m.VertexBound[i])
 			out.Moved = append(out.Moved, m.Moved[i])
+			if m.Allow != nil {
+				out.Allow = append(out.Allow, m.Allow[i])
+			}
 		} else {
 			out.VertexBound[j] = max(out.VertexBound[j], m.VertexBound[i])
 			out.Moved[j] = true

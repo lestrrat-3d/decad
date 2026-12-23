@@ -27,13 +27,16 @@ type PlacedMesh struct {
 	// Held checks that the rounding folded no facet through another. It is nil
 	// when every vertex is its exact image. The placement leaves it unrun.
 	Held *topo.HeldCheck
-	// moved and axes are what Held scans, kept so SplitCollapsed can restate it.
+	// moved and axes are what Held scans, kept so Rebuild can restate it.
+	// allow is each vertex's rounding allowance, zero for an exact image.
 	moved []bool
+	allow []float64
 	axes  [3]r3.Vec
 }
 
 // Rebuild gives every facet a plane again where rounding took it away
 // (meshbool.RebuildRounded), since such a facet refuses every later Boolean.
+// It also welds edges too short to survive the rounding.
 // src is the source group of each facet. It returns the facets' groups after
 // the rebuild and whether anything changed. A rebuild replaces Verts, Tris and
 // VertexBound and restates Held over them. The held surface stays the same
@@ -43,11 +46,11 @@ func (p *PlacedMesh) Rebuild(ctx context.Context, src []int) ([]int, bool, error
 		return src, false, nil
 	}
 	m, changed, err := meshbool.RebuildRounded(ctx, meshbool.RoundedMesh{
-		Verts: p.Verts, Tris: p.Tris, Src: src, VertexBound: p.VertexBound, Moved: p.moved})
+		Verts: p.Verts, Tris: p.Tris, Src: src, VertexBound: p.VertexBound, Moved: p.moved, Allow: p.allow})
 	if err != nil || !changed {
 		return src, false, err
 	}
-	p.Verts, p.Tris, p.VertexBound, p.moved = m.Verts, m.Tris, m.VertexBound, m.Moved
+	p.Verts, p.Tris, p.VertexBound, p.moved, p.allow = m.Verts, m.Tris, m.VertexBound, m.Moved, m.Allow
 	p.MeshBound = FacetBoundMax(p.Tris, p.VertexBound)
 	p.Held = heldScan(p.Verts, p.Tris, p.moved, p.axes)
 	return m.Src, true, nil
@@ -254,7 +257,7 @@ func placeMeshGapBudget(ctx context.Context, budget *proofbound.WorkBudget, vert
 	for i, same := range denotes {
 		moved[i] = !same
 	}
-	next.moved, next.axes = moved, [3]r3.Vec{basis.EX, basis.EY, basis.EZ}
+	next.moved, next.allow, next.axes = moved, vertexAllow, [3]r3.Vec{basis.EX, basis.EY, basis.EZ}
 	next.Held = heldScan(next.Verts, next.Tris, next.moved, next.axes)
 	allow := 0.0
 	next.VertexBound = make([]float64, len(vertexBound))
