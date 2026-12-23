@@ -3,6 +3,7 @@ package stackedunion
 import (
 	"context"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/stackedbrep"
@@ -59,11 +60,7 @@ func (b *ubBuild) solidSlabRegions(ctx context.Context, k int) ([]profileRecord,
 		return nil, err
 	}
 	solid := b.solidCells(sc, k)
-	any := false
-	for _, in := range solid {
-		any = any || in
-	}
-	if !any {
+	if !slices.Contains(solid, true) {
 		return nil, nil
 	}
 	if err := b.solidManifold(sc, solid, solid); err != nil {
