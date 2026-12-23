@@ -14,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boolshift"
 	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
@@ -405,10 +406,11 @@ func retryLeft(ctx context.Context, refusal error, op meshbool.OperationKind, pc
 	return ev, again
 }
 
-// shrinkFlush is the first try of a modeling operation's Union whose contacts are all flush faces that carry slack no
-// gate has read: the second operand shrunk inside the first, as retryShifted does for flush faces without slack, by
-// steps long enough to move every contact facet past its slack (shrinkNeed). It returns refusal when the contacts are
-// not of that kind or no step within the reach gives another outcome.
+// shrinkFlush is the first try of a modeling operation's Union whose contacts are all flush curved walls that carry
+// slack no gate has read: the second operand shrunk inside the first, as retryShifted does for flush faces without
+// slack, by steps long enough to move every contact facet past its slack (shrinkNeed). A translation cannot open such a
+// wall without leaving a sliver along one side of it. It returns refusal when the contacts are not of that kind or no
+// step within the reach gives another outcome.
 func shrinkFlush(ctx context.Context, refusal error, mb *topo.Mesh, pc pieces,
 	attempt func(map[int]pieceShift) (Evaluation, error)) (Evaluation, error) {
 	touch, ok := errors.AsType[*meshbool.TouchContactError](refusal)
@@ -416,7 +418,8 @@ func shrinkFlush(ctx context.Context, refusal error, mb *topo.Mesh, pc pieces,
 		return Evaluation{}, refusal
 	}
 	if slices.ContainsFunc(touch.Contacts, func(c meshbool.TouchContact) bool { return c.Decisive }) ||
-		!slices.ContainsFunc(touch.Contacts, func(c meshbool.TouchContact) bool { return c.Slack > 0 }) {
+		!slices.ContainsFunc(touch.Contacts, func(c meshbool.TouchContact) bool { return c.Slack > 0 }) ||
+		!curvedContacts(mb, touch.Contacts) {
 		return Evaluation{}, refusal
 	}
 	bare := withoutSlack(touch)
@@ -426,6 +429,21 @@ func shrinkFlush(ctx context.Context, refusal error, mb *topo.Mesh, pc pieces,
 		return Evaluation{}, refusal
 	}
 	return joined, err
+}
+
+// curvedContacts reports whether every contact facet of mb lies on a face that is not a plane.
+func curvedContacts(mb *topo.Mesh, contacts []meshbool.TouchContact) bool {
+	for _, c := range contacts {
+		for _, f := range c.FacetsB {
+			if f >= len(mb.Source) || mb.Source[f] == nil {
+				return false
+			}
+			if _, flat := mb.Source[f].Surface.(surfacegeom.Plane); flat {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // shrinkNeed is the least shrink, as the distance the farthest vertex of a piece of mb moves, that moves every contact
