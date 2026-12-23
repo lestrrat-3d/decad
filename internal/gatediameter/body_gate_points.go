@@ -260,6 +260,10 @@ func BodyGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body *to
 	case loftrecord.Payload:
 		return diameter.GatePoints{Points: pl.Verts, Allow: pl.Delta}, true, nil
 	case twistsweep.Payload:
+		if pl.Mesh != nil {
+			// A stationed sweep holds its mesh; its Held Loft is empty.
+			return diameter.GatePoints{Points: pl.Mesh.Vertices, Allow: pl.Delta}, true, nil
+		}
 		return diameter.GatePoints{Points: pl.Held.Verts, Allow: pl.Delta}, true, nil
 	case twistsweep.CompositePayload:
 		return diameter.GatePoints{Points: pl.Mesh.Vertices, Allow: pl.Delta}, true, nil

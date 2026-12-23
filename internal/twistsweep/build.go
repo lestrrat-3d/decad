@@ -223,7 +223,11 @@ func Eval(ctx context.Context, env topo.Env, profile profileRecord,
 	if upper == 0 {
 		return nil, fmt.Errorf(`%w: the twisted sweep admits an angle up to one radian`, decaderr.ErrUnsupported)
 	}
-	if upper > 1 || poly.HasArc {
+	cellLimit, err := maxTwistCellAngle(profile, plane, recordArea, theta)
+	if err != nil {
+		return nil, err
+	}
+	if upper > cellLimit || poly.HasArc {
 		return evalStationed(ctx, env, profile, plane, path, angle, recordArea, xform)
 	}
 	sinIv, cosIv, ok := denoted.SinCosFor(theta)
