@@ -86,6 +86,12 @@ func modifyHooks() brepmodify.Hooks {
 			return node, nil
 		},
 		CurveName: publicCurveName,
+		ChainTol: func(env topo.Env) float64 {
+			if d := documentHandle(env.Doc); d != nil {
+				return d.chainTol
+			}
+			return 0
+		},
 		GapReach: func(env topo.Env) float64 {
 			d := documentHandle(env.Doc)
 			if d == nil || d.gapErr != nil {

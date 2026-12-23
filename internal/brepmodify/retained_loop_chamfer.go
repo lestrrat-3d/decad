@@ -2,6 +2,7 @@ package brepmodify
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 
+	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/chaintol"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -644,11 +646,15 @@ func cutLoops(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, l
 	// Every loop's cutter is built before any Cut.
 	meshes := make([]cutterMesh, len(loops))
 	for i, l := range loops {
-		mesh, err := l.cutterMesh(ctx, d, cutterOvershoot*d, loopCutterScale)
+		mesh, err := l.cutterMesh(ctx, d, cutterOvershoot*d, loopCutterScale, 0)
 		if err != nil {
 			return nil, used, err
 		}
 		meshes[i] = mesh
+	}
+	meshes, err := resolveCutters(ctx, env, hooks, body, loops, d, meshes)
+	if err != nil {
+		return nil, used, err
 	}
 	for _, mesh := range meshes {
 		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound, MeshRims{})
@@ -671,6 +677,63 @@ func cutLoops(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, l
 	return out, used, ctx.Err()
 }
 
+// resolveCutters picks the cutters' resolution before any Cut. It keeps the default ones when the Cut's chain-depth
+// gate admits them all. A receiver held finer than a default cutter (small rounds beside a small bore) gets cutters
+// built within its own mesh bound, so the result is not held coarser than the receiver. Where no such cutter can be
+// built (its layers or triangles pass their ceilings), the default ones stand and the Cut allows their bound.
+func resolveCutters(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, loops []*chamferLoop, d float64,
+	coarse []cutterMesh) ([]cutterMesh, error) {
+	fp, ok := body.Payload.(facetedrecord.Payload)
+	if !ok {
+		return coarse, nil
+	}
+	target := max(chaintol.Of(ctx), fp.MeshBound)
+	if target <= 0 {
+		return coarse, nil
+	}
+	allowance := target
+	if hooks.ChainTol != nil {
+		allowance = max(allowance, hooks.ChainTol(env))
+	}
+	if admitted(ctx, body, coarse, allowance) {
+		return coarse, nil
+	}
+	fine := make([]cutterMesh, len(loops))
+	for i, l := range loops {
+		mesh, err := l.cutterMesh(ctx, d, cutterOvershoot*d, loopCutterScale, target)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		if errors.Is(err, decaderr.ErrUnsupported) {
+			return coarse, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		fine[i] = mesh
+	}
+	return fine, nil
+}
+
+// admitted reports whether the chain-depth gate takes every cutter, cut from body in order: each cutter's bound is
+// within allowance, within the pair's chord tolerance, or within the bound an earlier cutter left in the result.
+func admitted(ctx context.Context, body *topo.Body, meshes []cutterMesh, allowance float64) bool {
+	share := booloperand.ChordShare(ctx, body)
+	for _, m := range meshes {
+		lo, hi := m.verts[0], m.verts[0]
+		for _, v := range m.verts[1:] {
+			lo = r3.NewVec(math.Min(lo.X, v.X), math.Min(lo.Y, v.Y), math.Min(lo.Z, v.Z))
+			hi = r3.NewVec(math.Max(hi.X, v.X), math.Max(hi.Y, v.Y), math.Max(hi.Z, v.Z))
+		}
+		tol, _, ok := meshbool.PairChordFrom(share, meshbool.ChordOperand{Lo: lo, Hi: hi})
+		if ok && m.bound > max(tol, allowance) {
+			return false
+		}
+		allowance = max(allowance, m.bound)
+	}
+	return true
+}
+
 // allowCoarse lets a cut meet the facets body holds at their own bounds. The cutter meets only the face and the walls
 // beside the loop, so its rims compose from the bounds those facets already carry; the chain-depth gate would
 // otherwise compare them with a chord tolerance that follows the pair's size and refuse a face whose facets reach a
@@ -691,6 +754,9 @@ const (
 	// cutterSagitta is how far a chord of a cutter arc may lie inside its circle, in millimetres. The cutter is a
 	// polyhedron, held exactly, and every vertex carries this plus the layer departure as its bound.
 	cutterSagitta = 0.002
+	// maxCutterLayers caps the layers a cutter takes to meet its receiver's mesh
+	// bound.
+	maxCutterLayers = 256
 	// loopCutterScale is how many times its reach past the loop the rectangle of an outer loop's cutter stands off it.
 	loopCutterScale = 1.5
 )
@@ -741,11 +807,15 @@ func (l *chamferLoop) cutterRing(sec section, cells []int) []pt2 {
 // its cutter is the ring between a rectangle scale times the loop's reach and the moved loop; any other loop's cutter
 // is the whole region inside the moved loop.
 //
-// The cutter takes cutterLayers layers and cutterSagitta chords. Every vertex carries the sagitta plus the layer
-// departure the shared closed form proves (chamferRun.layerDepartureWith): the ruling between rings at the loop's
-// sharp corners beside an arc, and the twist of those arcs' cells, over the layers that meet the material.
-func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, scale float64) (cutterMesh, error) {
+// The default cutter (target 0) takes cutterLayers layers and cutterSagitta chords. A fine cutter (target > 0) holds
+// both its chord sagitta and its layer departure within target/2. Either way every vertex carries the sagitta plus
+// the layer departure the shared closed form proves (chamferRun.layerDepartureWith): the ruling between rings at the
+// loop's sharp corners beside an arc, and the twist of those arcs' cells, over the layers that meet the material.
+func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, scale, target float64) (cutterMesh, error) {
 	sagitta := cutterSagitta
+	if target > 0 {
+		sagitta = min(sagitta, target/2)
+	}
 	cells := make([]int, len(l.segs))
 	ringLen := 0
 	for i, s := range l.segs {
@@ -771,8 +841,7 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, scale float64) (c
 		return cutterMesh{}, err
 	}
 	top, bottom := topOver, -(d + bottomOver)
-	layers := cutterLayers
-	departure, err := l.cutterDeparture(d, top, bottom, sagitta, layers)
+	layers, departure, err := l.cutterLayersFor(d, top, bottom, sagitta, target)
 	if err != nil {
 		return cutterMesh{}, err
 	}
@@ -920,6 +989,27 @@ func (l *chamferLoop) boundedOvershoot(t0, d, over float64, cells []int, sense f
 // maxOvershootHalvings bounds boundedOvershoot's search: 2^-10 of the cutter's
 // first overshoot.
 const maxOvershootHalvings = 10
+
+// cutterLayersFor is how many layers a cutter of chord sagitta takes between the heights top and bottom, and their
+// layer departure. The default cutter (target 0) takes cutterLayers. A fine cutter steps the layers up from
+// cutterLayers until the departure is within target/2, up to maxCutterLayers.
+func (l *chamferLoop) cutterLayersFor(d, top, bottom, sagitta, target float64) (int, float64, error) {
+	if target <= 0 {
+		dep, err := l.cutterDeparture(d, top, bottom, sagitta, cutterLayers)
+		return cutterLayers, dep, err
+	}
+	for layers := cutterLayers; layers <= maxCutterLayers; layers++ {
+		dep, err := l.cutterDeparture(d, top, bottom, sagitta, layers)
+		if err != nil {
+			return 0, 0, err
+		}
+		if dep <= target/2 {
+			return layers, dep, nil
+		}
+	}
+	return 0, 0, fmt.Errorf(`%w: the loop chamfer's cutter needs more than %d layers to hold its loop within %.3g mm`,
+		decaderr.ErrUnsupported, maxCutterLayers, target)
+}
 
 // cutterDeparture is the layer departure the shared closed form proves (chamferRun.layerDepartureWith over the whole
 // loop) for a cutter of chord sagitta built in the given number of layers between the heights top and bottom.

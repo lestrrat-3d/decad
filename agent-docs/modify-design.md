@@ -12412,6 +12412,10 @@ retained plane"). `brepmodify.RetainedLoopChamfer` (`internal/brepmodify/retaine
   lofted cutter of two sections is not used: its twisted arc cells carry a larger facet bound, which the Boolean's rim
   rule `(δ_A + δ_B)/sin θ` turns into a larger body bound; the polyhedral cutter leaves the body's bound at the
   value its target already had.
+- The default cutter stands where the Cut's chain-depth gate admits it: its bound is within the pair's chord tolerance
+  or within the body's own mesh bound. A body held finer than that (small rounds beside a small bore) takes cutters
+  whose chord sagitta and layer departure are each within half that mesh bound, in up to 256 layers. The choice is made
+  from the cutters' meshes before any Cut. Where no such cutter can be built, the default one stands.
 - The cutter above the face and beyond the bevel's far end removes no material: it keeps the caps clear of the face
   and the walls. Moving the loop on past its narrowest feature (a dart whose width is twice the reach, a convex round
   whose radius the reach passes) crosses the moved loop over itself. Each of the two overshoots is therefore halved,
