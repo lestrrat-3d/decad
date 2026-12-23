@@ -223,7 +223,7 @@ provenance, public history, and existing selected Volume and centroid readings.
 The direct exact-rotation Copy exception is owned by "Exact rotation copy"
 and does not extend this Cut's source admission.
 General analytic reconstruction, a chained-Cut proof, an external kernel,
-OCCT source, a new module and public API are outside this design.
+a new module and public API are outside this design.
 
 ## Exact rotation copy
 
@@ -455,5 +455,4 @@ cancellation. Unsupported placement paths are tested without changing their
 existing geometry behavior.
 
 General placement transfer, chained moment records, reconstruction,
-face-history expansion, new dependencies and OCCT code are outside this
-section.
+face-history expansion and new dependencies are outside this section.

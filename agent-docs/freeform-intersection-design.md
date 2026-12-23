@@ -774,8 +774,8 @@ must survive the weld. Owner release for implementation is separate.
 - Measure two unknowns on the actual emitted baseline. Record real time,
   allocation and proof-meter cost of exact decimal degree-24 patch
   certification. Separately load and tessellate the unmodified AP214 file
-  with OpenCASCADE and record success or its rejection. Internal readback
-  alone cannot establish independent-reader portability.
+  with an independent STEP reader and record success or its rejection.
+  Internal readback alone cannot establish independent-reader portability.
 
 ### Task 6. Publish compact STEP for `Cut` (F3b, 4–8 working days)
 

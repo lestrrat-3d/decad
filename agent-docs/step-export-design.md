@@ -274,7 +274,7 @@ parts to `STEPItem{Name, Body, Placement, Tolerance, Color}` as it does for `Thr
 | Decision | Rule |
 |---|---|
 | A1 | The file is an AP214 product structure: one `PRODUCT` per distinct body (first item's name is its id and name), each with its own `ADVANCED_BREP_SHAPE_REPRESENTATION` for solids or
-`MANIFOLD_SURFACE_SHAPE_REPRESENTATION` for sheets, and one assembly `PRODUCT` named by `header.Name` with a `SHAPE_REPRESENTATION`. A flat file of named solids is refused: OpenCascade drops solid names by default and it has no instances. |
+`MANIFOLD_SURFACE_SHAPE_REPRESENTATION` for sheets, and one assembly `PRODUCT` named by `header.Name` with a `SHAPE_REPRESENTATION`. A flat file of named solids is refused: it has no instances, and a reader may drop solid names. |
 | A2 | Each item is one `NEXT_ASSEMBLY_USAGE_OCCURRENCE` named by the item, placed by an `ITEM_DEFINED_TRANSFORMATION` inside the complex `REPRESENTATION_RELATIONSHIP` / `..._WITH_TRANSFORMATION` / `SHAPE_REPRESENTATION_RELATIONSHIP`, attached by a `CONTEXT_DEPENDENT_SHAPE_REPRESENTATION`. `item_1` is the child representation's origin axis, `item_2` the occurrence's axis from `Placement.Basis()` and `Translation()`. The child is `rep_1`, the parent `rep_2`. Placement never moves geometry, so analytic surfaces stay exact. |
 | A3 | One `GEOMETRIC_REPRESENTATION_CONTEXT`, one application context and one `PRODUCT_DEFINITION_CONTEXT` serve every representation. |
 | A4 | Each body is written by `planSTEPBody` and the corresponding solid or sheet writer, as in `NewSTEPFile`. Items naming one pointer share one product; they must agree on `Tolerance` and `Color`. |
@@ -285,5 +285,5 @@ parts to `STEPItem{Name, Body, Placement, Tolerance, Color}` as it does for `Thr
 
 `decad.ReadSTEP` refuses such a file with `ErrUnsupported` because it does not read placements. `decad.ReadSTEPAssembly`
 reads it: names, placements, colours and one mesh per product (`agent-docs/format-io-design.md`, STEP assembly import). The tests check the
-graph with the `step.Document` entities (`export/step_items_test.go`). Open Cascade has read two
+graph with the `step.Document` entities (`export/step_items_test.go`). An independent STEP reader has read two
 placed sheet occurrences and a mixed sheet-and-solid assembly with the expected area and bounds.

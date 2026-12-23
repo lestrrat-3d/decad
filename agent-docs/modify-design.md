@@ -6208,8 +6208,7 @@ A two-face vertex whose shared edge runs along `ν₁` is
 shorten LF1 ends by `r` there; `filletband.Extreme` reads the octant in `F`'s
 own frame as `g·c + r·[lo, hi]`, the range of `g` over the octant's unit
 directions, so the frame and placement charge every patch's extent takes
-applies unchanged. OpenCascade's simultaneous fillet agrees with the
-closed forms of Part V §8 to 4·10⁻¹⁰ mm³ (F6's LF6 corner aside).
+applies unchanged.
 
 #### 5.10 LF9′ — pole corners
 
@@ -7493,7 +7492,7 @@ at `r = 0.5`, turned by 0° and 180°: two LF9′ spheres beside the inward radi
 
 A symmetric `Fillet` may select complete loops of planar faces that share
 straight edges. The result is the constant-radius rolling-ball blend of the
-selected edge set: OpenCascade's simultaneous fillet of the same edges.
+selected edge set, taken simultaneously.
 
 **Input class.** A brep, stacked or (RF3) prism record; one radius `r`; whole
 loops of planar faces whose normals lie along reference axes; shared edges are
@@ -7611,8 +7610,7 @@ last to first, so the earlier band's snapshot of `P` wins.
 
 ### 8. Loop network fixtures
 
-Box 40×20×20 at the origin, `r = 2` unless stated. `V` is the closed form;
-OpenCascade's simultaneous fillet agrees within 4·10⁻¹⁰ mm³ except F6.
+Box 40×20×20 at the origin, `r = 2` unless stated. `V` is the closed form.
 
 | Fixture | Selection | `V` |
 |---|---|---|
@@ -7626,9 +7624,7 @@ OpenCascade's simultaneous fillet agrees within 4·10⁻¹⁰ mm³ except F6.
 | F7 | cube 20³, loops of `x = 0`, `y = 0`, `z = 0` | `7384 + 448π/3` |
 | T10 | the box with an R5 plan corner at `(40, 20)` and its top chain at R5, then the loop of `y = 0` | `13850 + 6221π/12 + 3π²/2` |
 
-F6 differs from OpenCascade by 0.16459 mm³ at its LF6 reflex corner, as the
-`z = 0` loop alone does; the network terms agree. Refusals, each leaving the
-receiver live: a `Chamfer` of F1's loops on the extruded box → reach SX4
+Refusals, each leaving the receiver live: a `Chamfer` of F1's loops on the extruded box → reach SX4
 (lateral edges mixed with cap-loop edges); F1's loops with one more vertical
 edge → SL1; an `Asymmetric` F1 → reach SX3 (`ErrCardinality`); the L prism's
 bottom loop with its inner `x = 15` wall loop → SL2; F1 on a 40×20×4 box →

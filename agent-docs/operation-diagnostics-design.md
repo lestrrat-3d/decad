@@ -407,13 +407,3 @@ New test names belong in the shard manifest `.github/test-shards.txt`; unmeasure
 are rebalanced only from measured `_shardgen` input (see [Test guidance](testing.md)). `.github/workflows/ci.yml`
 runs `golangci-lint` v2.15.0 with `--timeout=10m` and `go vet ./...`, and the full suite runs in remote CI.
 Focused local runs of the touched package or named fixtures stand in for the suite only before CI reports.
-
-## Behavioral reference boundary
-
-Read-only reference inspection used the sibling OCCT checkout's
-`src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Options.hxx` and
-`src/FoundationClasses/TKernel/Message/Message_Report.hxx`.
-The observed behavior was per-operation inspection of typed failures and warnings, including results from
-nested work. This design specifies that behavior independently from Decad's existing Go errors, immutable body
-results, and proof contracts. No OCCT implementation, declaration, or text is copied or adapted. OCCT is not a
-dependency, a runtime oracle, or an interoperability test requirement.

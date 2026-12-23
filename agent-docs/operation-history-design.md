@@ -499,8 +499,7 @@ checks apply those rules.
 
 ### Phase 0: Establish contracts and prerequisites
 
-- Dependencies: This document's scope and the repository's public API approval described in Integration and
-  behavioral reference.
+- Dependencies: This document's scope and the repository's public API approval described in Integration.
 - Files: `agent-docs/api-design.md`, `agent-docs/evaluator-design.md`, `agent-docs/param-binding-design.md`,
   `agent-docs/interference-design.md`, `agent-docs/faceted-source-retention-design.md` and
   `agent-docs/payload-verification-design.md`.
@@ -874,7 +873,7 @@ section maps require actual arrangement spans; compound maps require every priva
   full CI has completed before the suite is claimed to pass. A feature with complete inspection but no proven
   Volume improvement does not satisfy this plan.
 
-## Integration and behavioral reference
+## Integration
 
 The API symbols and input-role names passed the repository's API approval. The execution-bookkeeping
 descriptions in `api-design.md` §2 and §6, `evaluator-design.md` §8, and the no-history wording in
@@ -883,11 +882,5 @@ descriptions in `api-design.md` §2 and §6, `evaluator-design.md` §8, and the 
 `evaluator-design.md` §9's mesh-measurement path and the owning payload/measurement designs state that their
 proofs grant no general exactness upgrade from retained analytic surfaces.
 
-The local OCCT checkout was read only to inspect observable per-operation lineage, result availability and
-chained-result queries. The inspected files are `src/ModelingData/TKBRep/BRepTools/BRepTools_History.hxx`,
-`src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_BuilderShape.hxx`,
-`src/ModelingAlgorithms/TKTopAlgo/BRepBuilderAPI/BRepBuilderAPI_MakeShape.hxx`, and
-`src/ModelingAlgorithms/TKBO/GTests/BRepTools_History_Test.cxx` under `../../Open-CASCADE-SAS/OCCT` from the
-repository root. No OCCT code, comments, taxonomy rules, or test fixtures are copied or adapted. Decad's
-immutable bodies, atomic commits, private producers, bounded readings and existing role policies determine this
-design.
+Decad's immutable bodies, atomic commits, private producers, bounded readings and existing role policies determine
+this design.
