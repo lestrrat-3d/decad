@@ -19,7 +19,7 @@ func (m *BoolMesh) SetPlacedSlabMesh(source *topo.Mesh) {
 // coarse gate or rim composition. The memo belongs to this one prepared
 // operand. Proximity distances and seating still see the original mesh.
 func (m *BoolMesh) contactSlab(i int) float64 {
-	bound := m.SlabBound[i]
+	bound := m.Slab(i)
 	source := m.placedSlabMesh
 	if bound == 0 || source == nil || i >= len(source.Source) {
 		return bound

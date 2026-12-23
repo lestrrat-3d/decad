@@ -23,7 +23,8 @@ type SlabCylinder struct {
 // SetCylinderSlabBounds lowers SlabBound for the facets whose true piece lies
 // on an exact cylinder (agent-docs/faceted-source-retention-design.md §11,
 // Claim C). cylOf returns facet i's cylinder and true for such a facet. Every
-// other facet keeps its SlabBound. SetVertexBounds must have run.
+// other facet keeps its SlabBound. SetVertexBounds must have run. As with
+// SetSlabBounds, Slab applies the cylinder on a facet's first read.
 //
 // A facet's FacetBound carries the largest bound of its corners, which beside
 // an earlier rim is that rim's bound, while the cylinder still lies within its
@@ -31,13 +32,7 @@ type SlabCylinder struct {
 // the slab, so the rim a later Boolean makes on such a facet reads the
 // cylinder's own departure and not the earlier rim's bound.
 func (bm *BoolMesh) SetCylinderSlabBounds(cylOf func(facet int) (SlabCylinder, bool)) {
-	for i := range bm.Tris {
-		cyl, ok := cylOf(i)
-		if !ok {
-			continue
-		}
-		bm.lowerCylinderSlab(i, cyl)
-	}
+	bm.pendingSlabs().cyl = cylOf
 }
 
 // cylinderSlabWork is the flat work a bounded replay charges for one facet's

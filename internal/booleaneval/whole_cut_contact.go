@@ -66,7 +66,7 @@ func bindWholeCut(ctx context.Context, a, b *topo.Body, ma, mb *topo.Mesh, bm *m
 		}
 		level := v.Distance
 		if v.Preserve {
-			level = max(level, bm.SlabBound[i])
+			level = max(level, bm.Slab(i))
 		}
 		levels[i] = level
 	}
