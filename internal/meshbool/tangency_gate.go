@@ -199,7 +199,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 		// meets here. A true touch lies within a facet pair's own bounds of
 		// facets that come within the face-level slack. The broad set already
 		// contains the facets needed to compute it.
-		local := localSlackFromContacts(bmA, bmB, broad, broadSlack)
+		local := localSlackFromContacts(bmA, bmB, broad, broadSlack, ga.delta, gb.delta)
 		narrowed := local < slack
 		tightSlack := broadSlack
 		contacts := broad
@@ -254,8 +254,11 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 			return err
 		}
 		_, flat := ga.source.Surface.(surfacegeom.Plane)
-		contactsOut := nearContactNormalsFromContacts(bmA, contacts, tightSlack, !flat, firstFacet(gb.facets),
-			flatAcross(ga, bmB, gb))
+		across := flatAcross(ga, bmB, gb)
+		if across == (r3.Vec{}) {
+			across = endAcross(ga, bmA, gb, bmB, contacts, tightSlack)
+		}
+		contactsOut := nearContactNormalsFromContacts(bmA, contacts, tightSlack, !flat, firstFacet(gb.facets), across)
 		refusal.Contacts = append(refusal.Contacts, contactsOut...)
 		if gaptol.Reach(ctx) <= 0 {
 			return refusal
@@ -445,9 +448,10 @@ func depthWitnessFits(nc NearContacts) bool {
 }
 
 // localSlackFromContacts returns the sum of the largest facet bound among the
-// first face's near facets and the largest among the second's, or slack when
-// either side has no near facets.
-func localSlackFromContacts(bmA, bmB *BoolMesh, nc NearContacts, slack float64) float64 {
+// first face's near facets and the largest among the second's, each at most
+// its face's own delta, or slack when either side has no near facets. A shifted
+// operand's facet bounds also carry the shift, which its face's delta does not.
+func localSlackFromContacts(bmA, bmB *BoolMesh, nc NearContacts, slack, deltaA, deltaB float64) float64 {
 	if len(nc.CloseA) == 0 || len(nc.CloseB) == 0 {
 		return slack
 	}
@@ -480,7 +484,39 @@ func localSlackFromContacts(bmA, bmB *BoolMesh, nc NearContacts, slack float64) 
 		}
 		return w
 	}
-	return proofbound.AbsSumUpper(worst(bmA, nc.CloseA, near(bmB, nc.CloseB)), worst(bmB, nc.CloseB, near(bmA, nc.CloseA)))
+	return proofbound.AbsSumUpper(min(deltaA, worst(bmA, nc.CloseA, near(bmB, nc.CloseB))),
+		min(deltaB, worst(bmB, nc.CloseB, near(bmA, nc.CloseA))))
+}
+
+// endAcross is the direction that opens a contact where a flat face ga of the first operand ends at a flat face gb of
+// the second that runs through ga's plane: gb's outward normal, because a move along ga's own normal slides the two
+// past each other (agent-docs/gap-tolerance-design.md §5.2). It is zero for every other pair. It only chooses the
+// moves the retry tries.
+func endAcross(ga faceFacets, bmA *BoolMesh, gb faceFacets, bmB *BoolMesh, nc NearContacts, slack float64) r3.Vec {
+	_, flatA := ga.source.Surface.(surfacegeom.Plane)
+	_, flatB := gb.source.Surface.(surfacegeom.Plane)
+	if !flatA || !flatB {
+		return r3.Vec{}
+	}
+	// span is how far facets of m reach below and above the plane of facet f of o, and that plane's unit normal.
+	span := func(m *BoolMesh, facets []int, o *BoolMesh, f int) (lo, hi float64, n r3.Vec) {
+		o.PrepareFloatNormal(f)
+		n, _ = o.Fnorms[f].Normalize()
+		for _, t := range facets {
+			for _, v := range m.Tris[t] {
+				d := m.Verts[v].Sub(o.Verts[o.Tris[f][0]]).Dot(n)
+				lo, hi = min(lo, d), max(hi, d)
+			}
+		}
+		return lo, hi, n
+	}
+	if lo, hi, _ := span(bmB, nc.CloseB, bmA, nc.CloseA[0]); !(lo < -slack && hi > slack) {
+		return r3.Vec{}
+	}
+	if _, hi, n := span(bmA, nc.CloseA, bmB, nc.CloseB[0]); hi <= slack {
+		return n
+	}
+	return r3.Vec{}
 }
 
 // flatAcross is the direction in which moving the second operand opens a contact between a curved face ga of the
@@ -643,6 +679,20 @@ func ChordClear(lo, hi r3.Vec, chords [][2]r3.Vec, reach float64) bool {
 		chi := r3.Vec{X: math.Max(c[0].X, c[1].X), Y: math.Max(c[0].Y, c[1].Y), Z: math.Max(c[0].Z, c[1].Z)}
 		if !(clo.X-hi.X > reach || lo.X-chi.X > reach || clo.Y-hi.Y > reach || lo.Y-chi.Y > reach ||
 			clo.Z-hi.Z > reach || lo.Z-chi.Z > reach) {
+			return false
+		}
+	}
+	return true
+}
+
+// FacetChordClear is ChordClear for the facet tri itself, whose box is box: a
+// facet that runs diagonally past a chord can be clear of it where its box is
+// not.
+func FacetChordClear(verts []r3.Vec, tri [3]int, box [2]r3.Vec, chords [][2]r3.Vec, reach float64) bool {
+	corners := [3]r3.Vec{verts[tri[0]], verts[tri[1]], verts[tri[2]]}
+	for i, c := range chords {
+		if !ChordClear(box[0], box[1], chords[i:i+1], reach) &&
+			!TriTriDistanceExceeds(corners, [3]r3.Vec{c[0], c[1], c[1]}, reach) {
 			return false
 		}
 	}

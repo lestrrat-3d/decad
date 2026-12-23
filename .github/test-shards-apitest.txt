@@ -3610,3 +3610,5 @@
 15	0.00	TestSTLAlignedCaptureLifetime
 15	0.00	TestSTLAlignedMirror
 15	0.00	TestUnionRebuildsPastShiftedHistory
+15	0.00	TestUnionOfRoundedWallsKeepsExactFacesExact
+15	0.00	TestUnionJoinsLobesRestingOnTheBase

@@ -24,7 +24,8 @@ func EarlierMoveOf(ctx context.Context) EarlierMove {
 	return move
 }
 
-// Charge widens the bounds of charged, ShiftOperandMesh's own charged copy, by e.
+// Charge widens the bounds of charged, ShiftOperandMesh's own charged copy, by e. The wider mesh bound drops the
+// copy's planar record (topo.Mesh.Planar), which does not cover e.
 func (e EarlierMove) Charge(charged *topo.Mesh) {
 	for i, b := range charged.VertexBound {
 		charged.VertexBound[i] = proofbound.AbsSumUpper(b, e.Distance)
