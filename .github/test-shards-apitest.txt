@@ -3667,3 +3667,7 @@
 15	0.00	TestSurfaceSplitAcrossBelowTheSketchPlane
 15	0.00	TestSurfaceSplitAcrossNeedsStrictCover
 15	0.00	TestSurfaceSplitThroughAHoleLevelWithOtherHoles
+15	0.00	TestIntersectionVolumeCrossingBalls
+15	0.00	TestIntersectionVolumeTurnedBall
+15	0.00	TestIntersectionVolumeUncrossedBalls
+15	0.00	TestIntersectionVolumeCrossingBallsGates

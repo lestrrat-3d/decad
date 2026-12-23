@@ -12,6 +12,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `agent-docs/container-design.md` | `Container`: grouping of sketches, planes and bodies, result placement, `AddBody`, `ErrCrossContainer`. |
 | `agent-docs/api-design.md` | Public API contract for modeling, features, selectors, and verification. |
 | `agent-docs/facet-print-design.md` | Stored-mesh print facet readings, enclosures, admission and limits. |
+| `agent-docs/sphere-lens-design.md` | The closed-form `IntersectionVolume` of two crossing balls: accepted input, formula, enclosure. |
 | `agent-docs/body-digest-design.md` | `Body.Digest` and `Document.PairDigest`: what the walk covers, id relabeling, refusals and the C1-C5 soundness tests. |
 | `agent-docs/command-api-design.md` | Operation commands: constructor and method rules, the `Do` run order, error tags, lint, family verdicts, the shared infrastructure and what a new command carries. |
 | `docs/api.md` | User-facing API reference by task; `apitest/api_reference_test.go` checks its names exist. |

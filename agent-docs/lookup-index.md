@@ -55,10 +55,10 @@ Thread, ThreeMF, ThreeMFItems, Verify
 Design documents, user guides, seam and records, mass properties and free-form curves.
 
 A, AddBody, Body, BooleanError, Chamfer, Clearance, Coil, Container, CurveSegment, Cut, Digest, Do, Document
-EdgeQuery, Emboss, ErrCrossContainer, ErrUnrecordableProfile, Extend, FaceQuery, Fillet, Hole, Intersect, Loft
-LoftFromPoint, MassProperties, MeasureProfile, MeshSurface, MotionReport, P, PairDigest, Path, Point2, Regions
-RunSteps, SecondMoments, Section, SectionOutline, Shell, Split, Sweep, TExact, Timeline, Trim, Union, Verify
-VerifyJointBox, VerifyLinkage, VerifyMotion, WebPath, WithTolerance
+EdgeQuery, Emboss, ErrCrossContainer, ErrUnrecordableProfile, Extend, FaceQuery, Fillet, Hole, Intersect
+IntersectionVolume, Loft, LoftFromPoint, MassProperties, MeasureProfile, MeshSurface, MotionReport, P
+PairDigest, Path, Point2, Regions, RunSteps, SecondMoments, Section, SectionOutline, Shell, Split, Sweep
+TExact, Timeline, Trim, Union, Verify, VerifyJointBox, VerifyLinkage, VerifyMotion, WebPath, WithTolerance
 
 ## agent-docs/layout/features.md
 
@@ -351,6 +351,7 @@ Internal packages:
 - `revolveseat/`: Clips a full Revolve at the cap level of a coaxial prism that contains its part on the prism side
 - `revolveshell/`: Shells a Revolve
 - `revolvetess/`: Assembles Revolve and chain Sweep angular meshes over topology nodes
+- `spherelens/`: Closed-form enclosure of the volume two crossing balls share
 - `sweeparc/`: Exact circle carriers
 - `sweepbuild/`: Dispatches profile-fed and chain-fed Sweep builds over nodes
 - `sweepdeparture/`: Exact source-box departure proofs

@@ -21,6 +21,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/loftfacestrim/` | Certifies the one-use LoftFaces toe Cut to heel Intersect cone continuation: toe record, heel Boolean and the tangent heel's extended tooth operand. See loft-face-sections design. |
 | `internal/revolvemass/` | Revolve moments and centroid bounds. |
 | `internal/revolveangle/` | Exact angle denotations and certified sweep extremes. See evaluator §6 and sweep §3. |
+| `internal/spherelens/` | Closed-form enclosure of the volume two crossing balls share. See sphere-lens-design. |
 | `internal/sweeparc/` | Exact circle carriers, rational vectors, axis lines, plane gates and angle bounds. See sweep §3. |
 | `internal/sweepinput/` | Recorded Sweep `Path`, exact path records, tangent gates, path validation, recorded section gates and closed-path class gates. See sweep §3, §5, §15.4. |
 | `internal/sweepmitre/` | The mitred sweep payload and its builder over nodes: profile gates, exact sections, placement, rounding, triangle assembly, Table BM topology and measurements. See sweep §16, evaluator §8. |

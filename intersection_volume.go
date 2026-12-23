@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/spherelens"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
@@ -12,9 +13,14 @@ import (
 // of the body Intersect would build. It commits nothing: Bodies, the operation history, producer numbering,
 // containers, the level, curve and producer counters and every body are unchanged, and both operands stay live.
 //
-// The answer is Intersect's, bit for bit: the Measurement equals the Volume of the body Intersect returns for
-// the same operands in the same document state, and every error is the error Intersect returns, tagged
-// OperationIntersect with the same diagnostics. An empty intersection is the *BooleanError with Code BooleanEmpty, carrying the gap
+// Two whole balls (full Revolves of a semicircle about their diameter, placed by axis-aligned motions) whose
+// spheres cross are answered in closed form: the Measurement encloses the lens volume with a bound near the
+// rounding of float64, where Intersect would return the volume of a faceted body, and no Intersect refusal of
+// that pair applies. See agent-docs/sphere-lens-design.md.
+//
+// For every other pair the answer is Intersect's, bit for bit: the Measurement equals the Volume of the body
+// Intersect returns for the same operands in the same document state, and every error is the error Intersect
+// returns, tagged OperationIntersect with the same diagnostics. An empty intersection is the *BooleanError with Code BooleanEmpty, carrying the gap
 // shift Intersect reports, if one applied. The one difference is the container rule: a and b may sit in different
 // containers (agent-docs/container-design.md §3).
 //
@@ -47,6 +53,13 @@ func (d *Document) intersectionVolume(ctx context.Context, a, b *Body) (Measurem
 	}
 	if a == b {
 		return Measurement{}, fmt.Errorf(`%w: a boolean needs two distinct bodies`, ErrDegenerate)
+	}
+	// Two crossing balls are answered in closed form, with no body built. A
+	// canceled context or a bad document option takes the build, which reports it.
+	if ctx.Err() == nil && d.gapErr == nil && d.chainErr == nil {
+		if lens, ok := spherelens.Volume(bodyNode(a), bodyNode(b)); ok {
+			return lens, nil
+		}
 	}
 	build, err := buildBoolean(ctx, d, meshbool.OpIntersect, a, b, booleanConfig{})
 	if err != nil {
