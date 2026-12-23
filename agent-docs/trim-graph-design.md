@@ -108,7 +108,7 @@ trims the new face by other faces.
 
 | Row | Refusal site |
 |---|---|
-| Modify: "Retained edge blend or tangent chain whose new strip would cross another part" | `internal/retainedblend/strip_clear.go` |
+| Modify: "Retained edge blend or tangent chain whose new strip would cross another part" | `internal/retainedblend/contact_scan.go`, run by `Verify` |
 | Modify: "Open tangent chain on a mesh Boolean result whose concave end edge is an arc" | `internal/retainedblend/chain_arc_end.go`, `chain_open.go` |
 | (blend SR2) two selected edges sharing a vertex | `internal/retainedblend/route.go` "two selected edges share a corner" |
 

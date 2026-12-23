@@ -41,15 +41,9 @@ func (a sphereArc) angleAboutPerp(i int, p r3.Vec) float64 {
 }
 
 // perpEndChecks are endFaceRun's gates for a cylinder end perpendicular to the axis: V's loop in G runs between A's
-// chain and the sphere's chain, G is reflex at V by the exact directions of the two chains (the edge is concave),
-// and no other part of G comes within reach of the cap. Every check only refuses. Where the flat end runs past the
-// chain's far vertex W (endPastCorner), G's boundary leaves W below the plane, and a segment whose ends are each V, a
-// vertex of A's chain or a point below the plane by more than its bound and margin cannot meet the cap, which lies on
-// the plane's air side. A vertex of the run pastCornerTangent read past W counts as below: the exact curve it stands
-// for lies below the plane. A vertex of the sphere's chain, which lies on the air side, is not skipped with a point
-// below.
-func (w *work) perpEndChecks(a sphereArc, i int, g faceLoops, chainA, chainB []int, kind planeEndKind, reachIDs []int,
-	margin float64) error {
+// chain and the sphere's chain, and G is reflex at V by the exact directions of the two chains (the edge is
+// concave). Every check only refuses.
+func (w *work) perpEndChecks(a sphereArc, i int, g faceLoops, chainA, chainB []int, margin float64) error {
 	pe := a.perp[i]
 	end := a.ends[i]
 	li, ok := g.loopWith(end.v)
@@ -98,34 +92,6 @@ func (w *work) perpEndChecks(a sphereArc, i int, g faceLoops, chainA, chainB []i
 		return undecided
 	case 1:
 		return fmt.Errorf("%w: an end face's corner does not match the edge's convexity", decaderr.ErrUnsupported)
-	}
-	reach := 0.0
-	for _, v := range reachIDs {
-		reach = max(reach, w.verts[v].Sub(end.exact).Len())
-	}
-	reach += margin
-	skip := map[int]bool{end.v: true}
-	for _, v := range chainA {
-		skip[v] = true
-	}
-	for _, v := range chainB {
-		skip[v] = true
-	}
-	below := func(v int) bool {
-		return v == end.v || slices.Contains(chainA, v) || slices.Contains(w.pastRun[i], v) ||
-			a.height(w.verts[v]) < -(w.beta[v]+margin)
-	}
-	for _, lp := range g.loops {
-		for k, v := range lp {
-			q := lp[(k+1)%len(lp)]
-			if skip[v] && skip[q] || kind == endPastCorner && below(v) && below(q) {
-				continue
-			}
-			if distToSegment(end.exact, w.verts[v], w.verts[q]) < reach+w.beta[v]+w.beta[q] {
-				return fmt.Errorf("%w: another part of an end face comes within the blend's reach of the corner",
-					decaderr.ErrUnsupported)
-			}
-		}
 	}
 	return nil
 }
@@ -188,10 +154,10 @@ func (w *work) perpCuspStar(a sphereArc, tp tubeProfile, ss []float64, rows []ar
 // vertices from P_A (row 0) to the wall's cut vertex pB (row m), chainB the sphere's chain along G and remB its
 // vertices below pB. Where the plane trims at the corner (endTrims), P_A falls on a held edge of A's chain and splits
 // it. Where the flat end runs past the chain (endPastCorner), remA stops short of the far vertex W that G's loop holds:
-// the cap's bottom runs along the chain to W and on to P_A, which lies past G's held facets and splits none. It
-// returns the cap's range of w.out. Every check only refuses.
+// the cap's bottom runs along the chain to W and on to P_A, which lies past G's held facets and splits none.
+// Every check only refuses.
 func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA []int, kind planeEndKind, endIDs, chainB,
-	remB []int) ([2]int, error) {
+	remB []int) error {
 	pe := a.perp[i]
 	slack := a.slack()
 	v0 := a.ends[i].v
@@ -203,7 +169,7 @@ func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA []int
 	noCol := fmt.Errorf("%w: a cap column falls on a vertex of the end face's top edge", decaderr.ErrUnsupported)
 	past := kind == endPastCorner
 	if len(chainA) <= len(remA) || len(chainB) <= len(remB) {
-		return [2]int{}, noCol
+		return noCol
 	}
 
 	// The bottom chain's held part and the chain edge P_A falls on. A past-corner end holds the chain up to its far
@@ -218,29 +184,29 @@ func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA []int
 	}
 	for k := 1; k < len(seqA); k++ {
 		if !(x(seqA[k]) > x(seqA[k-1])) {
-			return [2]int{}, noCol
+			return noCol
 		}
 	}
 	if past && !(x(pa) > x(seqA[len(seqA)-1])) {
-		return [2]int{}, noCol
+		return noCol
 	}
 	// The sphere's chain up to the edge the wall's cut crossed, by height.
 	seqB := append([]int{v0}, remB...)
 	seqB = append(seqB, chainB[len(remB)])
 	for k := 1; k < len(seqB); k++ {
 		if !(z(seqB[k]) > z(seqB[k-1])) {
-			return [2]int{}, noCol
+			return noCol
 		}
 	}
 	zs := make([]float64, m+1)
 	for j, id := range endIDs {
 		zs[j] = z(id)
 		if j > 0 && !(zs[j] > zs[j-1]) {
-			return [2]int{}, folds
+			return folds
 		}
 	}
 	if !(z(seqB[len(seqB)-1]) > zs[m]) {
-		return [2]int{}, noCol
+		return noCol
 	}
 
 	// Row end j gets a point on the sphere's chain beneath it at its height, unless a held vertex of the chain
@@ -265,7 +231,7 @@ func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA []int
 		t := (zs[j] - z(seqB[k])) / (z(seqB[k+1]) - z(seqB[k]))
 		hits := w.chainFacets(g, seqB[k], seqB[k+1])
 		if len(hits) != 1 {
-			return [2]int{}, fmt.Errorf("%w: an edge of the end face's top boundary does not border one facet",
+			return fmt.Errorf("%w: an edge of the end face's top boundary does not border one facet",
 				decaderr.ErrUnsupported)
 		}
 		fresh = append(fresh, w.vertex(p0.Add(p1.Sub(p0).Scale(t)), proofbound.AbsSumUpper(w.facetBound(w.fp.Tris[hits[0]]), slack)))
@@ -293,7 +259,7 @@ func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA []int
 			}
 		}
 		if k+1 >= len(seqA) {
-			return [2]int{}, noCol
+			return noCol
 		}
 		add(true, seqA, k, pa)
 	}
@@ -306,7 +272,7 @@ func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA []int
 			}
 		}
 		if k+1 >= len(seqB) {
-			return [2]int{}, noCol
+			return noCol
 		}
 		add(false, seqB, k, id)
 	}
@@ -323,14 +289,15 @@ func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA []int
 		e := edges[key]
 		hits := w.chainFacets(g, e.u, e.v)
 		if len(hits) != 1 || split[hits[0]] {
-			return [2]int{}, fmt.Errorf("%w: an edge of the end face's top boundary does not border one facet",
+			return fmt.Errorf("%w: an edge of the end face's top boundary does not border one facet",
 				decaderr.ErrUnsupported)
 		}
 		split[hits[0]] = true
 		if err := a.splitChainEdge(w, g, hits[0], e, slack); err != nil {
-			return [2]int{}, err
+			return err
 		}
 	}
+
 	capFrom := len(w.out)
 
 	// The cap: the right chain from V along A's chain to P_A and up the rows' ends to pB, and the left chain from V
@@ -343,7 +310,7 @@ func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA []int
 	slices.SortFunc(left[1:len(left)-1], func(p, q int) int { return cmpFloat(z(p), z(q)) })
 	K, L := len(right)-1, len(left)-1
 	if K < 2 || L < 1 {
-		return [2]int{}, folds
+		return folds
 	}
 	// R's bottom vertices count as height 0 and go first.
 	keyR := func(k int) float64 {
@@ -376,10 +343,10 @@ func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA []int
 	}
 	tris := [][3]int{{v0, right[1], left[1]}}
 	if L == 1 {
-		return [2]int{}, folds
+		return folds
 	}
 	if !positive(tris[0][0], tris[0][1], tris[0][2]) {
-		return [2]int{}, folds
+		return folds
 	}
 	bi, ti := 1, 1
 	for bi < K-1 || ti < L-1 {
@@ -409,12 +376,12 @@ func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA []int
 			break
 		}
 		if !took {
-			return [2]int{}, folds
+			return folds
 		}
 	}
 	last := [3]int{right[K-1], pB, left[L-1]}
 	if !positive(last[0], last[1], last[2]) {
-		return [2]int{}, folds
+		return folds
 	}
 	tris = append(tris, last)
 
@@ -432,7 +399,7 @@ func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA []int
 		poly[k] = pt2{poly[k].u - poly[0].u, poly[k].w - poly[0].w}
 	}
 	if err := capSimple2(poly, m); err != nil {
-		return [2]int{}, err
+		return err
 	}
 
 	// Each triangle is wound to G's outward normal at its centroid, and charged: a triangle's points lie within the
@@ -473,7 +440,7 @@ func (w *work) perpCapFacets(a sphereArc, i int, g faceLoops, chainA, remA []int
 	for _, t := range w.out[capFrom:] {
 		w.capEps = max(w.capEps, w.beta[t[0]], w.beta[t[1]], w.beta[t[2]])
 	}
-	return [2]int{capFrom, len(w.out)}, nil
+	return nil
 }
 
 // chainFacets are the facets of g that keep the edge between held vertices u and v.

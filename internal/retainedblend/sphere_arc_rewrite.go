@@ -338,103 +338,61 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 	if err != nil {
 		return nil, err
 	}
-	// The plane keeps clear of the strip. The plane loses the region between the rim's arc and the setback arc,
-	// bounded by the end planes' lines, which reach both spans: the zone is the union of the two. A boundary segment
-	// whose ends each lie on an end's line or beyond its trace plane cannot enter that region (beyondEnd).
-	zone := [2]float64{min(a.theta0, rows[0].theta[0]), max(a.theta0+a.span, rows[0].theta[1])}
-	{
-		exempt := map[int]bool{a.ends[0].v: true, a.ends[1].v: true}
-		for _, v := range runA.inner {
-			exempt[v] = true
-		}
-		for i := range 2 {
-			for _, v := range runA.chain[i] {
-				exempt[v] = true
-			}
-		}
-		for _, loop := range fA.loops {
-			for k, v := range loop {
-				q := loop[(k+1)%len(loop)]
-				if exempt[v] && exempt[q] || w.segmentBeyondEnd(a, runA, v, q, margin) {
-					continue
-				}
-				lo, hi := w.segmentRadialRange(w.verts[v], w.verts[q])
-				if hi > math.Min(a.radius, rhoA)-margin-w.beta[v] && lo < math.Max(a.radius, rhoA)+margin+w.beta[v] &&
-					w.nearArcZone(a.arcRim, w.verts[v], w.verts[q], rhoA, zone, margin+w.beta[v]) {
-					return nil, fmt.Errorf("%w: a face boundary comes within the blend's reach of the arc", decaderr.ErrUnsupported)
-				}
-			}
-		}
-	}
-
 	// The end faces: each keeps its corner, and the cap the rows make joins its boundary (a concave edge).
 	var gLoops [2][][]int
 	var capEnds [2][]int
 	for i := range 2 {
 		endIDs := make([]int, m+1)
-		reach := make([]r3.Vec, m+1)
 		for j := range endIDs {
 			c := rowCols[j][0]
 			if i == 1 {
 				c = rowCols[j][len(rowCols[j])-1]
 			}
 			endIDs[j] = c.idx
-			reach[j] = w.verts[c.idx]
 		}
 		if a.perp[i] != nil {
 			capEnds[i] = endIDs
-			if err := w.perpEndChecks(a, i, fG[i], runA.chain[i], runB.chain[i], kindA[i], endIDs, margin); err != nil {
+			if err := w.perpEndChecks(a, i, fG[i], runA.chain[i], runB.chain[i], margin); err != nil {
 				return nil, err
 			}
 			continue
 		}
 		loops, _, err := w.endFaceRun(a.ends[i], fG[i], runA.chain[i], runB.chain[i], [2]sideKind{trims, trims},
-			remA[i], remB[i], endIDs, nil, reach, margin, false, nil)
+			remA[i], remB[i], endIDs, nil, margin, false, nil)
 		if err != nil {
 			return nil, err
 		}
 		gLoops[i] = loops
 	}
-	// An end face takes the cap, so its rebuilt facets are cleared against the rest of the body as the strip is.
-	var taken [][2]int
 	faceList := []struct {
 		loops [][]int
 		n     r3.Vec
 		fl    faceLoops
-		gains bool
-	}{{aLoops, n, fA, false}}
+	}{{aLoops, n, fA}}
 	for i := range 2 {
 		if a.perp[i] == nil {
 			faceList = append(faceList, struct {
 				loops [][]int
 				n     r3.Vec
 				fl    faceLoops
-				gains bool
-			}{gLoops[i], a.ends[i].g.n, fG[i], true})
+			}{gLoops[i], a.ends[i].g.n, fG[i]})
 		}
 	}
 	for _, f := range faceList {
-		from := len(w.out)
 		if err := w.retriangulate(f.n, f.loops, f.fl.group); err != nil {
 			return nil, err
-		}
-		if f.gains {
-			taken = append(taken, [2]int{from, len(w.out)})
 		}
 		w.removed = append(w.removed, f.fl.facets...)
 	}
 
-	// A cylinder end face is not re-triangulated: its held facets stay but for the ones a cap vertex splits, and the cap
-	// is new surface, cleared as a taken cap is.
+	// A cylinder end face is not re-triangulated: its held facets stay but for the ones a cap vertex splits.
 	for i := range 2 {
 		if a.perp[i] == nil {
 			continue
 		}
-		r, err := w.perpCapFacets(a, i, fG[i], runA.chain[i], remA[i], kindA[i], capEnds[i], runB.chain[i], remB[i])
-		if err != nil {
+		if err := w.perpCapFacets(a, i, fG[i], runA.chain[i], remA[i], kindA[i], capEnds[i], runB.chain[i], remB[i]); err != nil {
 			return nil, err
 		}
-		taken = append(taken, r)
 	}
 
 	// The strip, and its tag.
@@ -478,7 +436,6 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 		groups[f.group].HasCentroid = false
 		groups[f.group].Centroid = measurement.VecMeasurement{}
 	}
-	w.checkStripClear(stripFrom, taken)
 	return w.build(ctx, env, groups, stripFrom, tag, faceIndex)
 }
 
@@ -556,8 +513,7 @@ func (w *work) sphereArcPlaneEnd(a sphereArc, i int, run edgeRun, pA r3.Vec, fA,
 // from the arc: q lies beyond it, else the blend consumes the plane beside the arc (SR4), or SR5 where the bound of q
 // cannot tell. The cylinder leaves L′ at W on the plane's material side: q′ lies below the plane, else "a cylinder end
 // face continues past the plane's chain on the blend's side". Where q′ lies within its bound and the margin of the
-// plane, the exact direction of G's boundary at W decides instead (pastCornerTangent), and the run it reads from W to
-// the first vertex decided below the plane is kept for the cap's reach check (perpEndChecks).
+// plane, the exact direction of G's boundary at W decides instead (pastCornerTangent).
 func (w *work) pastCornerEnd(a sphereArc, i int, chain []int, fA, fG faceLoops, margin float64) ([]int, error) {
 	end := a.ends[i]
 	disagree := fmt.Errorf("%w: an end face's chains disagree with the faces beside the edge", decaderr.ErrUnsupported)
@@ -599,12 +555,10 @@ func (w *work) pastCornerEnd(a sphereArc, i int, chain []int, fA, fG faceLoops, 
 		return nil, err
 	}
 	if !(a.height(w.verts[q2]) < -(w.beta[q2] + margin)) {
-		run, ok := w.pastCornerTangent(a, i, chain[far], fA.index, fG, li, margin)
-		if !ok {
+		if _, ok := w.pastCornerTangent(a, i, chain[far], fA.index, fG, li, margin); !ok {
 			return nil, fmt.Errorf("%w: a cylinder end face continues past the plane's chain on the blend's side",
 				decaderr.ErrUnsupported)
 		}
-		w.pastRun[i] = run
 	}
 	return chain[:far], nil
 }
@@ -627,23 +581,6 @@ func outerNeighbour(f faceLoops, from, v int, skip map[int]bool) (int, bool) {
 	return found, n == 1
 }
 
-// segmentBeyondEnd reports whether the plane's boundary segment from vertex v to vertex q cannot enter the lost
-// region: for some end, each of its two ends is a vertex of A's chain along that end face, which lies on A ∩ G_i, or
-// lies beyond the end's trace plane (beyondEnd). The lost region lies on the sector's side of both trace planes, so
-// such a segment touches a trace plane only at chain vertices. The full cylinder's outside is not used: it is not
-// convex in A's plane.
-func (w *work) segmentBeyondEnd(a sphereArc, run edgeRun, v, q int, margin float64) bool {
-	for i := range 2 {
-		onSide := func(x int) bool {
-			return slices.Contains(run.chain[i], x) || a.beyondEnd(i, w.verts[x], w.beta[x], margin)
-		}
-		if onSide(v) && onSide(q) {
-			return true
-		}
-	}
-	return false
-}
-
 // sideOfTrace is the offset of p from end i's trace plane, positive on the side away from the arc's sector: the
 // plane's own offset, turned where the plane faces the sector (a plane end's normal is the face's outward normal; a
 // cylinder end's trace plane already has the sector on its negative side).
@@ -654,14 +591,6 @@ func (a sphereArc) sideOfTrace(i int, p r3.Vec) float64 {
 		return -off
 	}
 	return off
-}
-
-// beyondEnd reports whether v, held within bound of its point, lies beyond end i's trace plane by more than margin:
-// on the far side of the plane through A ∩ G_i along the axis from the arc's sector. The plane's lost region lies on
-// the sector's side of both ends' trace planes, so a boundary segment whose ends are each beyond an end, or on A ∩ G_i,
-// cannot enter it.
-func (a sphereArc) beyondEnd(i int, v r3.Vec, bound, margin float64) bool {
-	return a.sideOfTrace(i, v) > bound+margin
 }
 
 // clipSphereArcWall cuts the sphere face at the setback height tb above the plane, keeping the part beyond it, as

@@ -100,11 +100,9 @@ func (w *work) newChainBand(en chainEntry, facets []int, up, oP r3.Vec, tW float
 // clipChainWallBand is clipChainWall for a wall cut by the band. It emits the
 // part of the wall's facets outside the band and returns the vertices the
 // setback plane cut, with the band's own record of the corners and the runs
-// along an extending end plane. Nothing of the wall but its boundary along the
-// chain edge, its seams and its chain along an end plane may lie within the
-// blend's reach of the band: the wall's boundary chords must miss the band
-// inflated by the held bounds, or the blend may consume a feature of the wall
-// it cannot see (SR4, SR5).
+// along an extending end plane. It refuses a band that
+// cuts away a corner of the wall other than those along the chain edge, its
+// seams and its chain along an end plane: another face still holds it.
 func (w *work) clipChainWallBand(en chainEntry, up, oP r3.Vec, tW float64, own, near map[int]bool,
 	faceVerts map[int]map[int]bool, ends [2]*chainEndCut, slack float64) (map[int]bool, int, bandCuts, error) {
 	var none bandCuts
@@ -121,7 +119,6 @@ func (w *work) clipChainWallBand(en chainEntry, up, oP r3.Vec, tW float64, own, 
 		return nil, 0, none, err
 	}
 	w.removed = append(w.removed, f.facets...)
-	margin := w.tau + slack
 
 	// The seam lines of the entry's two junctions, normal to the base.
 	onSeam := func(v int) bool {
@@ -151,7 +148,7 @@ func (w *work) clipChainWallBand(en chainEntry, up, oP r3.Vec, tW float64, own, 
 		}
 		// A seam vertex inside the band borders only the neighbouring wall.
 		if !onSeam(v) {
-			return nil, 0, none, fmt.Errorf("%w: another part of the wall lies within the blend's reach of the edge",
+			return nil, 0, none, fmt.Errorf("%w: the blend removes a corner of another face on the wall",
 				decaderr.ErrUnsupported)
 		}
 		for fi := range faceVerts[v] {
@@ -162,28 +159,6 @@ func (w *work) clipChainWallBand(en chainEntry, up, oP r3.Vec, tW float64, own, 
 		return nil, 0, none, fmt.Errorf("%w: a seam vertex inside the band borders another face",
 			decaderr.ErrUnsupported)
 	}
-	seamChord := func(v, q int) bool {
-		for _, at := range []r3.Vec{en.p0, en.p1} {
-			b := max(w.beta[v], w.beta[q]) + slack
-			if distToLine(w.verts[v], at, up) <= b && distToLine(w.verts[q], at, up) <= b {
-				return true
-			}
-		}
-		return false
-	}
-	for _, loop := range f.loops {
-		for k, v := range loop {
-			q := loop[(k+1)%len(loop)]
-			if (exempt[v] && exempt[q]) || seamChord(v, q) {
-				continue
-			}
-			if band.chordMeets(w.verts[v], w.verts[q], max(w.beta[v], w.beta[q])+margin) {
-				return nil, 0, none, fmt.Errorf("%w: another part of the wall lies within the blend's reach of the edge",
-					decaderr.ErrUnsupported)
-			}
-		}
-	}
-
 	// The vertices cut on the setback plane: those on the wall's own held
 	// edges, and the band's corners at an extending end.
 	mine := map[int]bool{}

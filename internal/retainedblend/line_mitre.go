@@ -410,47 +410,6 @@ func rewriteMitreRun(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 		}
 	}
 
-	// The faces beside the edges keep clear of the strips: no boundary segment of the base face or of a wall comes
-	// within the held bounds of the region its strip rewrites.
-	runVerts := map[int]bool{}
-	for k := range run.edges {
-		e := &run.edges[k]
-		runVerts[e.l.ends[0].v], runVerts[e.l.ends[1].v] = true, true
-		for f := range 2 {
-			for _, v := range geoms[k].runs[f].inner {
-				runVerts[v] = true
-			}
-			for i := range 2 {
-				for _, v := range geoms[k].runs[f].chain[i] {
-					runVerts[v] = true
-				}
-			}
-		}
-	}
-	for k := range run.edges {
-		e := &run.edges[k]
-		g := &geoms[k]
-		m := len(g.rowsAt) - 1
-		for _, side := range []struct {
-			f   faceLoops
-			pl  plane
-			row int
-		}{{fBase, mitreBase(e), map[int]int{0: 0, 1: m}[e.baseSide]}, {walls[k], e.wall(), map[int]int{0: m, 1: 0}[e.baseSide]}} {
-			zone := []r3.Vec{e.l.ends[0].exact, e.l.ends[1].exact, w.verts[g.rowIdx[1][side.row]], w.verts[g.rowIdx[0][side.row]]}
-			for _, loop := range side.f.loops {
-				for q, v := range loop {
-					nx := loop[(q+1)%len(loop)]
-					if runVerts[v] && runVerts[nx] {
-						continue
-					}
-					if w.nearZone(w.verts[v], w.verts[nx], zone, side.pl.n, max(w.beta[v], w.beta[nx])+margin) {
-						return nil, fmt.Errorf("%w: a face boundary comes within the blend's reach of the edge", decaderr.ErrUnsupported)
-					}
-				}
-			}
-		}
-	}
-
 	// The base face: the runs of the edges and their joints give way to the setback polygon.
 	var baseLoops [][]int
 	{
@@ -636,7 +595,7 @@ baseDone:
 			fl := endFaces[e.l.ends[i].face]
 			loops, _, err := w.endFace(e.l.ends[i], *fl, g.runs[0].chain[i], g.runs[1].chain[i],
 				[2]sideKind{trims, trims}, g.rem[i][0], g.rem[i][1], g.rowIdx[i],
-				endPoints(g.rowsAt, e.l.d, e.l.ends[i].g), margin, true, nil)
+				margin, true, nil)
 			if err != nil {
 				return nil, err
 			}
@@ -721,5 +680,5 @@ baseDone:
 		groups[f.group].HasCentroid = false
 		groups[f.group].Centroid = measurement.VecMeasurement{}
 	}
-	return w.buildClear(ctx, env, groups, stripFrom, blendTag{trueArea: blendTrue}, faceIndex)
+	return w.build(ctx, env, groups, stripFrom, blendTag{trueArea: blendTrue}, faceIndex)
 }

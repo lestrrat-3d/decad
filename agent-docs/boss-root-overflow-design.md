@@ -266,8 +266,8 @@ the band, a C3 end the whole-face cut.
   carrier) would put five faces at `V` and refuses there; P6 needs P2's one-face option, which P2 built.
 - `K` is not rewritten. Its facets that hold the seam edge crossing height `t_B` are split at the wall's cut vertex
   there (the existing `work.seam` split), so the cap meets `K` along the generator from `A` to `t_B` without a
-  T-junction. `K` meets `P` only along that generator; A7 admits it (§4.1), and `checkStripClear`'s exact test of
-  `K`'s facets against the strip and the cap still refuses any other contact.
+  T-junction. `K` meets `P` only along that generator; A7 admits it (§4.1), and `Verify`'s contact
+  scan (`agent-docs/modify-design.md` Part M §5.6) reads `K`'s facets against the strip and the cap for any other contact.
 - The notch's root arc is the whole semicircle, span exactly `π`. R4's height-cut path admits it; only band mode
   needs a span below `π − minSine`. A3 and X11 are `Boss`'s own gates (`bossRootEdges`).
 

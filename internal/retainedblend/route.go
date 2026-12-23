@@ -514,7 +514,7 @@ func (w *work) finishRim(ctx context.Context, env topo.Env, tag blendTag, ringA,
 	}
 	stripFrom := len(w.out)
 	w.strip(tag, ringA, ringB, blendGroup)
-	return w.buildClear(ctx, env, groups, stripFrom, tag, faceIndex)
+	return w.build(ctx, env, groups, stripFrom, tag, faceIndex)
 }
 
 // build assembles the rewritten payload and the body over it. faceIndex
@@ -522,23 +522,7 @@ func (w *work) finishRim(ctx context.Context, env topo.Env, tag blendTag, ringA,
 func (w *work) build(ctx context.Context, env topo.Env, groups []facetedrecord.Group, stripFrom int,
 	tag blendTag, faceIndex map[*topo.Face]int) (*topo.Body, error) {
 	fp := w.fp
-	gone := map[int]bool{}
-	for _, f := range w.removed {
-		gone[f] = true
-	}
-	var facets [][3]int
-	var src []int
-	for i, t := range fp.Tris {
-		if !gone[i] {
-			facets = append(facets, t)
-			src = append(src, fp.Src[i])
-		}
-	}
-	facets = append(facets, w.out...)
-	src = append(src, w.outSrc...)
-	facets, src = w.splitSeams(facets, src)
-
-	verts, beta, facets := compact(w.verts, w.beta, facets)
+	verts, beta, facets, src := w.finishedMesh()
 	keepPlaneRims(fp, verts, facets, src, groups)
 	meshBound := facetproof.FacetBoundMax(facets, beta)
 	area, vol := w.measureChange(tag, stripFrom)
@@ -559,17 +543,47 @@ func (w *work) build(ctx context.Context, env topo.Env, groups []facetedrecord.G
 	return buildCharged(ctx, env, next, oldGeom)
 }
 
+// finishedMesh assembles the rewritten mesh: the source facets the rewrite keeps, then the ones it emitted, each
+// split at the seams (splitSeams), over the vertices they use. It records the contact scan of that mesh for
+// verification.
+func (w *work) finishedMesh() ([]r3.Vec, []float64, [][3]int, []int) {
+	gone := make(map[int]struct{}, len(w.removed))
+	for _, f := range w.removed {
+		gone[f] = struct{}{}
+	}
+	facets := make([][3]int, 0, len(w.fp.Tris)+len(w.out))
+	src := make([]int, 0, cap(facets))
+	for i, t := range w.fp.Tris {
+		if _, ok := gone[i]; !ok {
+			facets = append(facets, t)
+			src = append(src, w.fp.Src[i])
+		}
+	}
+	facets, src = splitSeams(w.verts, w.seam, facets, src)
+	kept := len(facets)
+	out, outSrc := splitSeams(w.verts, w.seam, w.out, w.outSrc)
+	used := append(facets, out...)
+	verts, beta, facets := compact(w.verts, w.beta, used)
+	src = append(src, outSrc...)
+	fresh := make([]bool, len(verts))
+	for i, t := range used {
+		for k, v := range t {
+			fresh[facets[i][k]] = v >= len(w.fp.VertexBound) || w.beta[v] != w.fp.VertexBound[v]
+		}
+	}
+	w.scan = &contactScan{
+		verts: verts, beta: beta, tris: facets, src: src, kept: kept, groups: len(w.fp.Groups),
+		fresh: fresh, slack: scanSlack(verts),
+	}
+	return verts, beta, facets, src
+}
+
 // splitSeams splits every facet that keeps a held edge a band cut made a vertex
 // on along an end plane (w.seam), of any face and whether the cut emitted it
 // unchanged or the mesh kept it: the facet is fanned from its opposite corner
 // through the vertices on the edge, in order along it. The vertex lies on the
 // held edge within its bound, so the facet's region and claims do not change;
-// without the split the facet meets the strip across a T-junction.
-func (w *work) splitSeams(facets [][3]int, src []int) ([][3]int, []int) {
-	return splitSeams(w.verts, w.seam, facets, src)
-}
-
-// splitSeams is work.splitSeams over the vertices and seams given. src may be nil.
+// without the split the facet meets the strip across a T-junction. src may be nil.
 func splitSeams(verts []r3.Vec, seam map[[2]int][]int, facets [][3]int, src []int) ([][3]int, []int) {
 	if len(seam) == 0 {
 		return facets, src

@@ -80,7 +80,6 @@ func rewriteOpenRoot(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 		ranges[i][1] = len(w.out)
 		w.removed = append(w.removed, trim.facets...)
 	}
-	stripFrom := len(w.out)
 	for i := range 5 {
 		ord := i
 		if i < 3 {
@@ -99,7 +98,6 @@ func rewriteOpenRoot(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 		}
 		ranges[5+i][1] = len(w.out)
 	}
-	w.checkStripClear(stripFrom, [][2]int{ranges[rootCap]})
 	area, vol, err := q.rootBounds(trims, ranges)
 	if err != nil {
 		return nil, err
@@ -257,21 +255,7 @@ func (q *rootRewrite) emitRootFacet(t [3]int, group int, n r3.Vec) {
 
 func (q *rootRewrite) publishRoot(ctx context.Context, env topo.Env, groups []facetedrecord.Group,
 	faceIndex map[*topo.Face]int, area, vol float64) (*topo.Body, error) {
-	gone := make(map[int]struct{}, len(q.removed))
-	for _, j := range q.removed {
-		gone[j] = struct{}{}
-	}
-	facets := make([][3]int, 0, len(q.fp.Tris)-len(gone)+len(q.out))
-	src := make([]int, 0, cap(facets))
-	for j, t := range q.fp.Tris {
-		if _, removed := gone[j]; !removed {
-			facets = append(facets, t)
-			src = append(src, q.fp.Src[j])
-		}
-	}
-	facets = append(facets, q.out...)
-	src = append(src, q.outSrc...)
-	verts, beta, facets := compact(q.verts, q.beta, facets)
+	verts, beta, facets, src := q.finishedMesh()
 	bound := facetproof.FacetBoundMax(facets, beta)
 	oldGeom, err := groupGeom(ctx, faceIndex, q.fp, true)
 	if err != nil {

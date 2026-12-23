@@ -18,11 +18,10 @@ import (
 
 // arcEnd is the arc-specific data of one chain end.
 type arcEnd struct {
-	a     arcRim // sign +1: theta is the counter-clockwise angle about the axis
-	g     plane
-	ang   []float64 // the angle of each end row's point
-	pt0   r3.Vec    // the plane's setback point on G ∩ P
-	reach float64   // the largest distance of the blend's end curve from the corner
+	a   arcRim // sign +1: theta is the counter-clockwise angle about the axis
+	g   plane
+	ang []float64 // the angle of each end row's point
+	pt0 r3.Vec    // the plane's setback point on G ∩ P
 	// cornerArea is the area the blend takes from G.
 	cornerArea float64
 }
@@ -71,8 +70,7 @@ func (ae *arcEnd) endAngles(p arcProfile, ss []float64, exact r3.Vec) ([]float64
 
 // arcEndColumn builds the end column of an arc end: the vertices on G of the
 // blend's rows at the profile parameters ss, which hold every row but the
-// wall's. It records the plane's setback point, the reach of the end curve
-// from the corner, and the area the blend takes from G.
+// wall's. It records the plane's setback point and the area the blend takes from G.
 func (w *work) arcEndColumn(ec *chainEndCut, step blendSpec, ss []float64, bound float64) ([]int, error) {
 	ae := ec.arc
 	p, _ := ae.a.profile(step)
@@ -81,12 +79,10 @@ func (w *work) arcEndColumn(ec *chainEndCut, step blendSpec, ss []float64, bound
 		return nil, err
 	}
 	rows := make([]int, len(ss))
-	ae.reach = step.wallSetback()
 	for j, s := range ss {
 		rho, z := p(s)
 		pt := ae.a.atTheta(rho, ae.ang[j], z)
 		rows[j] = w.vertex(pt, bound)
-		ae.reach = max(ae.reach, pt.Sub(ec.exact).Len())
 		if j == 0 {
 			ae.pt0 = pt
 		}

@@ -426,7 +426,7 @@ func (r *chainRewrite) rebuildPlane(plan *chainWindows, k int) error {
 	jPrev, jNext := (k+n-1)%n, k
 	v0, v1 := ch.seams[jPrev].vertex, ch.seams[jNext].vertex
 	if order[0] != v0 || order[len(order)-1] != v1 {
-		return errReach()
+		return errCrossed()
 	}
 	onSeam := func(jk int) func(int) bool {
 		seam := ch.seams[jk]
@@ -448,7 +448,7 @@ func (r *chainRewrite) rebuildPlane(plan *chainWindows, k int) error {
 		dir = dir.Scale(1 / reach)
 		last := chain[len(chain)-1]
 		if !(r.verts[last].Sub(e).Dot(dir) > reach+proofbound.AbsSumUpper(r.beta[last], r.slack)) {
-			return errReach()
+			return errCrossed()
 		}
 		for _, v := range chain {
 			a := r.verts[v].Sub(e).Dot(dir)
@@ -546,11 +546,6 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 	for v := len(fp.Verts); v < len(r.verts); v++ {
 		r.beta[v] = max(r.beta[v], eps)
 	}
-	if err := r.checkReach(plan, eps); err != nil {
-		return nil, err
-	}
-	r.checkStripClear(stripFrom, append(slices.Clone(plan.bands), plan.caps...))
-	r.audit.self = true
 	trueLo, trueHi, blendHi, err := r.areas(ctx, plan)
 	if err != nil {
 		return nil, err
@@ -595,22 +590,7 @@ func refuseEndQuad() error {
 func (w *work) buildSphereChain(ctx context.Context, env topo.Env, groups []facetedrecord.Group,
 	trueLo, trueHi, eps, areas float64, faceIndex map[*topo.Face]int) (*topo.Body, error) {
 	fp := w.fp
-	gone := map[int]bool{}
-	for _, t := range w.removed {
-		gone[t] = true
-	}
-	var facets [][3]int
-	var src []int
-	for i, t := range fp.Tris {
-		if !gone[i] {
-			facets = append(facets, t)
-			src = append(src, fp.Src[i])
-		}
-	}
-	facets = append(facets, w.out...)
-	src = append(src, w.outSrc...)
-	facets, src = w.splitSeams(facets, src)
-	verts, beta, facets := compact(w.verts, w.beta, facets)
+	verts, beta, facets, src := w.finishedMesh()
 
 	oldArea, oldSlop := heldArea(fp.Verts, pick(fp.Tris, w.removed))
 	newArea, newSlop := heldArea(w.verts, w.out)

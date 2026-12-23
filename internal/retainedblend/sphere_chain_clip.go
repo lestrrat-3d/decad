@@ -154,8 +154,6 @@ func (w *work) clipByWindow(win *chainWindow, facets []int, loops [][]int, repla
 		corner: map[int]int{}, cornerFacet: map[int]int{}, boundary: map[undirected]bool{},
 		arcs: map[int][]int{}, pos: map[int]float64{},
 	}
-	win.readIn = win.readIn[:0]
-	win.crossed = nil
 	for v, p := range win.onSpan {
 		c.pos[v] = p
 		d := planeDistUpper(win.closeN, win.closeO, w.verts[v])
@@ -181,13 +179,10 @@ func (w *work) clipByWindow(win *chainWindow, facets []int, loops [][]int, repla
 				in, found = false, true
 			}
 			c.inside[v] = in && found
-			if in && found {
-				win.readIn = append(win.readIn, v)
-			}
 			g, _ := win.sectorOf(w.verts[v])
 			sectorOf[v] = g
 			if in && found && onLoop[v] && !replaced[v] {
-				return nil, errReach()
+				return nil, errCrossed()
 			}
 		}
 	}
@@ -261,15 +256,11 @@ func (c *windowClip) crossingsOf(a, b int, g map[int]int, bound float64) ([]wind
 					end = 1
 				}
 				if end < 0 {
-					return nil, errReach()
+					return nil, errCrossed()
 				}
 				q := win.ends[end]
-				if win.crossed == nil {
-					win.crossed = map[undirected]bool{}
-				}
-				win.crossed[key] = true
 				if win.hasClose && x.idx == win.closeV && q != win.closeV {
-					return nil, errReach()
+					return nil, errCrossed()
 				}
 				d := distToSegment(w.verts[q], pa, pb)
 				w.beta[q] = max(w.beta[q], proofbound.AbsSumUpper(bound, d))
