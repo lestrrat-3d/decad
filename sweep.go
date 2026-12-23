@@ -96,8 +96,11 @@ type sweepSectionScale struct{ factors []float64 }
 // the first.
 //
 // A twisted sweep does not check that its held mesh is free of contact with
-// itself: [Document.Verify] runs that audit. A wide, thin section can fold
-// through itself up to one radian, and Verify then reports the body invalid.
+// itself: [Document.Verify] runs that audit. Along one straight line the
+// section and the angle set the number of ruled cells so that no cell's faces
+// cross, and a section needing more than 64 cells returns ErrUnsupported. On a
+// line-and-arc path the straight span is one cell, and a wide, thin section
+// can cross itself there.
 func (c *SweepCommand) Twist(angle units.Value) *SweepCommand {
 	c.twist.Set(angle, featureoption.ValidateTwist(angle))
 	return c

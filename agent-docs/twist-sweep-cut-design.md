@@ -26,7 +26,8 @@ displacements from their true surfaces. It admits a meet only when a witness
 point lies inside the other operand deeper than `b`. The tool, not the target,
 sets `b` here, in two steps.
 
-1. A twisted `Sweep` along a line with an angle of at most one radian and a
+1. A twisted `Sweep` along a line with an angle of at most one radian and the
+   section's cell-turn limit (sweep §17.6) and a
    straight profile is the one-cell build (`twistsweep.Eval`). Each wall is two
    flat triangles. The true wall is a ruled, twisting quad, and the proven
    departure is `R*a*a/8 + E*a/4 + ...` (sweep §17.1). For this tool,
@@ -44,7 +45,7 @@ The refusal is correct for the held boundary it was given. Nothing in the gate
 or the Cut is wrong; the held boundary is too coarse for the question.
 
 The same section at 60 or 87 degrees already Cuts without refinement, because
-an angle above one radian takes the stationed build (sweep §17.3), whose cells
+an angle above the cell-turn limit or one radian takes the stationed build (sweep §17.3), whose cells
 keep the departure near four percent of the profile radius, or 0.08 mm when the
 optional finer count fits.
 

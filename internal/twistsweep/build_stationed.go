@@ -26,8 +26,8 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// Each station keeps one Loft's turn small enough for its ruled facets to
-// remain simple. The fixed ceiling also bounds the number of exact Loft and
+// Each station keeps one Loft's turn under the section's own limit
+// (maxTwistCellAngle), so its ruled facets cannot cross. The fixed ceiling also bounds the number of exact Loft and
 // cross-cell facet checks before any body is built.
 const maxStationedTwistCells = 64
 
@@ -183,6 +183,15 @@ func evalStationed(ctx context.Context, env topo.Env,
 	if err != nil {
 		return nil, err
 	}
+	cellLimit, err := maxTwistCellAngle(profile, plane, recordArea, theta)
+	if err != nil {
+		return nil, err
+	}
+	leastCells, err := leastTwistCells(poly, proofbound.RatFloatUp(absTheta), cellLimit)
+	if err != nil {
+		return nil, err
+	}
+	baseCells, cells = max(baseCells, leastCells), max(cells, leastCells)
 	if cells > baseCells {
 		body, refinedErr := evalStationedCells(ctx, env, profile, plane, path,
 			angle, recordArea, xform, poly, theta, thetaIv, absTheta, cells, true)
