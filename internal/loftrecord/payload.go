@@ -87,6 +87,12 @@ type Payload struct {
 	// replaces the recorded float trim. Each value bounds that increase for
 	// every cell of the named outer-loop segment.
 	ConstructionLengthExtra map[int]float64
+	// ConstructionPathGap is set only where one rewrite produced both sections,
+	// so both ideal sections are one curve too. For each changed segment it
+	// bounds how far the ideal and recorded curves' lengths differ, in the plane's
+	// own norm and in every seminorm that norm bounds
+	// (agent-docs/loft-design.md §17).
+	ConstructionPathGap map[int]float64
 	// ThroughBoreCut marks a profile pair with holes added by Cut after
 	// authentication of the two source Sketch profiles.
 	ThroughBoreCut bool

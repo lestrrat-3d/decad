@@ -17,10 +17,17 @@ import (
 // arcs are compared at the same fraction of their certified short sweeps.
 // The endpoint angle differences interpolate linearly, so the largest one
 // bounds every intermediate angle difference.
+//
+// pathGap bounds |∫ideal N(c') − ∫recorded N(c')| for every seminorm N of the
+// plane with N(v) ≤ |v|. On a circle of radius r that integral is r·∫N(T(θ))dθ
+// over the arc's angles, so the two differ by at most the ideal radius times the
+// angles only one arc covers, plus the radius difference times the recorded
+// sweep. A difference of the two lengths alone would not bound it: equal
+// lengths in different directions can have different N.
 func ArcDeparture(cert RootCertificate, arc sectionrecord.ArcSeg, fitArrives bool,
-	radius float64) (departure, idealLength float64, err error) {
-	refuse := func() (float64, float64, error) {
-		return 0, 0, fmt.Errorf(`%w: the loft fit-circle arc departure cannot be certified`, decaderr.ErrUnsupported)
+	radius float64) (departure, idealLength, pathGap float64, err error) {
+	refuse := func() (float64, float64, float64, error) {
+		return 0, 0, 0, fmt.Errorf(`%w: the loft fit-circle arc departure cannot be certified`, decaderr.ErrUnsupported)
 	}
 	r, ok := proofbound.RatOf(radius)
 	if !ok || r.Sign() <= 0 {
@@ -108,13 +115,18 @@ func ArcDeparture(cert RootCertificate, arc sectionrecord.ArcSeg, fitArrives boo
 	centerErr := proofbound.RatSqrtUp(new(big.Rat).Add(
 		new(big.Rat).Mul(centerDU, centerDU), new(big.Rat).Mul(centerDV, centerDV)))
 	radiusErr := proofbound.IntervalAbsUpper(proofbound.IntervalSub(rRec, proofbound.PointInterval(r)))
+	// Each end of the ideal arc lies within angleError of the recorded end.
+	pathGap = proofbound.RatFloatUp(new(big.Rat).Add(
+		new(big.Rat).Mul(r, new(big.Rat).Mul(angleError, big.NewRat(2, 1))),
+		new(big.Rat).Mul(radiusErr, sweepRec.Hi)))
 	rMax := proofbound.RatMax(r, rRec.Hi)
 	departure = proofbound.AbsSumUpper(centerErr, proofbound.RatFloatUp(radiusErr),
 		proofbound.RatFloatUp(new(big.Rat).Mul(rMax, angleError)))
 	if math.IsNaN(departure) || math.IsInf(departure, 0) ||
 		math.IsNaN(idealLength) || math.IsInf(idealLength, 0) ||
+		math.IsNaN(pathGap) || math.IsInf(pathGap, 0) ||
 		departure > sectionaudit.Tolerance {
 		return refuse()
 	}
-	return departure, idealLength, nil
+	return departure, idealLength, pathGap, nil
 }
