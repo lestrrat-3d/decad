@@ -84,7 +84,9 @@ type FilletCarrier struct {
 
 // Face is the data of the root Face handle, which holds one by value.
 type Face struct {
-	prismFaceToken  PrismFaceToken
+	// prismFaceToken is behind a pointer because only a prism's faces have one, and it is larger than the
+	// rest of a mesh face. nil stands for the zero token. A stored token is never written again.
+	prismFaceToken  *PrismFaceToken
 	meshSlab        *MeshPlaneSlab
 	meshSlabOwner   *Face
 	placedSlab      *PlacedSlab

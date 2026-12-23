@@ -24,19 +24,19 @@ func ProvePlaneLevel(edges []*topo.Edge) (denotation.LevelToken, float64, bool) 
 	if len(verts) == 0 {
 		return denotation.LevelToken{}, 0, false
 	}
-	lvl := verts[0].Level
+	lvl := verts[0].LevelToken()
 	if lvl.ID == 0 {
 		return denotation.LevelToken{}, 0, false
 	}
 	bound := 0.0
 	for _, v := range verts {
-		if !denotation.SameLevel(v.Level, lvl) {
+		if !denotation.SameLevel(v.LevelToken(), lvl) {
 			return denotation.LevelToken{}, 0, false
 		}
 		bound = math.Max(bound, v.Bound.Base())
 	}
 	for _, e := range edges {
-		if !denotation.SameLevel(e.Level, lvl) {
+		if !denotation.SameLevel(e.LevelToken(), lvl) {
 			return denotation.LevelToken{}, 0, false
 		}
 	}

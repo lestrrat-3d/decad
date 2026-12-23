@@ -190,3 +190,19 @@ func (t CurveToken) Compose(applied r3.Transform) CurveToken {
 func SameCurve(a, b CurveToken) bool {
 	return a.ID != 0 && a.ID == b.ID && a.Xform == b.Xform
 }
+
+// Ref is t behind a pointer, the form a topology node stores it in, or nil for the zero token.
+func (t LevelToken) Ref() *LevelToken {
+	if t == (LevelToken{}) {
+		return nil
+	}
+	return &t
+}
+
+// Ref is t behind a pointer, the form a topology node stores it in, or nil for the zero token.
+func (t CurveToken) Ref() *CurveToken {
+	if t == (CurveToken{}) {
+		return nil
+	}
+	return &t
+}

@@ -477,13 +477,13 @@ func (handleAlloc) ReplayNodeSize(kind string) (uint64, bool) {
 	case "shell":
 		return uint64(unsafe.Sizeof(FaceShell{})), true
 	case "face":
-		return uint64(unsafe.Sizeof(Face{})), true
+		return uint64(unsafe.Sizeof(Face{})-unsafe.Sizeof(topo.Face{})) + topo.FaceReplayBytes, true
 	case "loop":
 		return uint64(unsafe.Sizeof(Loop{})), true
 	case "edge":
-		return uint64(unsafe.Sizeof(Edge{})), true
+		return uint64(unsafe.Sizeof(Edge{})-unsafe.Sizeof(topo.Edge{})) + topo.EdgeReplayBytes, true
 	case "vertex":
-		return uint64(unsafe.Sizeof(Vertex{})), true
+		return uint64(unsafe.Sizeof(Vertex{})-unsafe.Sizeof(topo.Vertex{})) + topo.VertexReplayBytes, true
 	default:
 		return 0, false
 	}

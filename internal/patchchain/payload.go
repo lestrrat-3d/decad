@@ -198,10 +198,10 @@ func (pp BodyPayload) ProvesSimple(ctx context.Context) bool {
 	// prove nothing about which plane it belongs to.
 	receiverFreeByLevel := map[denotation.LevelID][]*topo.Edge{}
 	for _, e := range topobuild.Edges(receiver) {
-		if len(e.Faces) != 1 || e.Level.ID == 0 {
+		if len(e.Faces) != 1 || e.LevelToken().ID == 0 {
 			continue
 		}
-		receiverFreeByLevel[e.Level.ID] = append(receiverFreeByLevel[e.Level.ID], e)
+		receiverFreeByLevel[e.LevelToken().ID] = append(receiverFreeByLevel[e.LevelToken().ID], e)
 	}
 
 	for _, chain := range pp.Chains {
@@ -227,12 +227,12 @@ func chainSharedLevel(edges []*topo.Edge) (denotation.LevelID, bool) {
 	if len(edges) == 0 {
 		return 0, false
 	}
-	id := edges[0].Level.ID
+	id := edges[0].LevelToken().ID
 	if id == 0 {
 		return 0, false
 	}
 	for _, e := range edges {
-		if e.Level.ID != id || e.Start.Level.ID != id || e.End.Level.ID != id {
+		if e.LevelToken().ID != id || e.Start.LevelToken().ID != id || e.End.LevelToken().ID != id {
 			return 0, false
 		}
 	}

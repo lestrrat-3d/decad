@@ -629,7 +629,7 @@ func build(ctx context.Context, env topo.Env, sp Payload, plan Plan, budget *pro
 			if err := budget.ReserveBundle(ctx, 1, 4, 0); err != nil {
 				return nil, err
 			}
-			for _, size := range []uint64{uint64(unsafe.Sizeof(topo.Face{})),
+			for _, size := range []uint64{topo.FaceReplayBytes,
 				uint64(unsafe.Sizeof(topo.CapRecord{})), uint64(unsafe.Sizeof(surfacegeom.Plane{})),
 				uint64(unsafe.Sizeof(provenance.Ref{}))} {
 				if err := budget.ReserveArray(ctx, 1, size); err != nil {

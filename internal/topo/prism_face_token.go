@@ -40,6 +40,14 @@ type PrismFaceToken struct {
 	centroid      measurement.VecMeasurement
 }
 
+// token is f's stored prism token, the zero token where f has none.
+func (f *Face) token() PrismFaceToken {
+	if f.prismFaceToken == nil {
+		return PrismFaceToken{}
+	}
+	return *f.prismFaceToken
+}
+
 // BeginPrismConstruction opens the one-time face-token recording phase.
 func (b *Body) BeginPrismConstruction() bool {
 	if b == nil || b.prismConstructionState != 0 || b.Payload != nil {
@@ -58,7 +66,7 @@ func (b *Body) FinishPrismConstruction() {
 
 // RecordPrismFace stamps an otherwise unstamped face during native construction.
 func (f *Face) RecordPrismFace(kind PrismFaceKind, loop, segment int) bool {
-	if f == nil || f.Body == nil || f.Body.prismConstructionState != 1 || f.prismFaceToken.kind != PrismFaceUnknown {
+	if f == nil || f.Body == nil || f.Body.prismConstructionState != 1 || f.prismFaceToken != nil {
 		return false
 	}
 	switch kind {
@@ -73,7 +81,7 @@ func (f *Face) RecordPrismFace(kind PrismFaceKind, loop, segment int) bool {
 	default:
 		return false
 	}
-	f.prismFaceToken = PrismFaceToken{face: f, body: f.Body, producer: f.Body.Origin.Producer, kind: kind, loop: loop, segment: segment}
+	f.prismFaceToken = &PrismFaceToken{face: f, body: f.Body, producer: f.Body.Origin.Producer, kind: kind, loop: loop, segment: segment}
 	return true
 }
 
@@ -82,7 +90,7 @@ func (f *Face) SealPrismFace() bool {
 	if f == nil || f.Body == nil || f.Body.prismConstructionState != 1 {
 		return false
 	}
-	t := f.prismFaceToken
+	t := f.token()
 	if t.face != f || t.body != f.Body || t.kind == PrismFaceUnknown || len(f.Origins) != 1 || len(f.Upstream) != 0 || f.Source != nil || f.Denoted != nil {
 		return false
 	}
@@ -110,7 +118,7 @@ func (f *Face) SealPrismFace() bool {
 	t.centroid = f.Centroid
 	t.scalars = prismFaceScalars(f)
 	t.flags = prismFaceFlags(f)
-	f.prismFaceToken = t
+	f.prismFaceToken = &t
 	return true
 }
 
@@ -126,7 +134,7 @@ func (f *Face) PrismConstruction() (PrismFaceToken, bool) {
 	if f == nil {
 		return PrismFaceToken{}, false
 	}
-	t := f.prismFaceToken
+	t := f.token()
 	if t.kind == PrismFaceUnknown || t.face != f || t.body == nil || t.body.prismConstructionState != 2 || f.Body != t.body || t.body.Origin.Producer != t.producer {
 		return PrismFaceToken{}, false
 	}

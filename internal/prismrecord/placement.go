@@ -84,12 +84,12 @@ func PlacementShapeOf(node *topo.Body) *PlacementShape {
 		return nil
 	}
 	for _, v := range topobuild.Vertices(node) {
-		if v.Denot.ID != 0 {
+		if v.CurveToken().ID != 0 {
 			s.Curves++
 		}
 	}
 	for _, e := range topobuild.Edges(node) {
-		if e.Denot.ID != 0 {
+		if e.CurveToken().ID != 0 {
 			s.Curves++
 		}
 	}

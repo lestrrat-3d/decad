@@ -582,7 +582,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 		if delta > 0 {
 			bound = proofbound.AbsSumUpper(bound, delta)
 		}
-		nv := topobuild.NewVertex(alloc, topo.Vertex{Position: verts[class], Bound: units.Millimeters(bound), Denot: plan.Table.Tokens[class].Compose(xform)})
+		nv := topobuild.NewVertex(alloc, topo.Vertex{Position: verts[class], Bound: units.Millimeters(bound), Denot: plan.Table.Tokens[class].Compose(xform).Ref()})
 		newVertByClass[class] = nv
 		classOf[nv] = class
 		return nv
@@ -632,7 +632,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 			// curve (Table J), so the FIRST one reached here — the only one
 			// that ever builds a new Edge for the group, per buildByGroup
 			// above — is a sound representative for the other's identity too.
-			Denot: old.Denot.Compose(xform),
+			Denot: old.CurveToken().Compose(xform).Ref(),
 			Curve: curve,
 			Start: vertexForClass(startClass),
 			End:   vertexForClass(endClass),

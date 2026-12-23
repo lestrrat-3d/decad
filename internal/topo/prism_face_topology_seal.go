@@ -43,7 +43,7 @@ type prismFaceVertexSeal struct {
 }
 
 func prismFaceVertexSnapshot(v *Vertex) prismFaceVertexSeal {
-	return prismFaceVertexSeal{v.Position, v.Bound, v.Level, v.Denot}
+	return prismFaceVertexSeal{v.Position, v.Bound, v.LevelToken(), v.CurveToken()}
 }
 func prismFaceEdgeScalars(e *Edge) [4]uint64 {
 	return [4]uint64{math.Float64bits(e.Length), math.Float64bits(e.LengthBound), math.Float64bits(e.CurveBound), math.Float64bits(e.ChainBound)}
@@ -82,7 +82,7 @@ func capturePrismFaceTopology(f *Face) (*prismFaceTopologySeal, bool) {
 				ptr: e, forward: ce.Forward, curve: e.Curve, start: e.Start, end: e.End,
 				startValue: prismFaceVertexSnapshot(e.Start), endValue: prismFaceVertexSnapshot(e.End),
 				adjacentCount: len(e.Faces), direction: e.SelectorDirection, flags: prismFaceEdgeFlags(e),
-				scalars: prismFaceEdgeScalars(e), level: e.Level, denot: e.Denot,
+				scalars: prismFaceEdgeScalars(e), level: e.LevelToken(), denot: e.CurveToken(),
 			}
 			copy(se.adjacent[:], e.Faces)
 			sl.edges = append(sl.edges, se)
@@ -101,7 +101,7 @@ func samePrismTopologyDenot(a, b denotation.CurveToken) bool {
 	return a.ID == b.ID && samePrismTransform(a.Xform, b.Xform)
 }
 func samePrismTopologyVertex(v *Vertex, s prismFaceVertexSeal) bool {
-	return v != nil && samePrismVec(v.Position, s.position) && samePrismTopologyValue(v.Bound, s.bound) && samePrismTopologyLevel(v.Level, s.level) && samePrismTopologyDenot(v.Denot, s.denot)
+	return v != nil && samePrismVec(v.Position, s.position) && samePrismTopologyValue(v.Bound, s.bound) && samePrismTopologyLevel(v.LevelToken(), s.level) && samePrismTopologyDenot(v.CurveToken(), s.denot)
 }
 func samePrismTopologyCurve(a, b surfacegeom.Curve) bool {
 	switch x := a.(type) {
@@ -152,8 +152,8 @@ func (t PrismFaceToken) ReplayMatchesTopology(ctx context.Context, f *Face, b pr
 				!samePrismTopologyCurve(e.Curve, x.curve) ||
 				!samePrismTopologyVertex(e.Start, x.startValue) || !samePrismTopologyVertex(e.End, x.endValue) ||
 				!samePrismVec(e.SelectorDirection, x.direction) || prismFaceEdgeFlags(e) != x.flags ||
-				prismFaceEdgeScalars(e) != x.scalars || !samePrismTopologyLevel(e.Level, x.level) ||
-				!samePrismTopologyDenot(e.Denot, x.denot) {
+				prismFaceEdgeScalars(e) != x.scalars || !samePrismTopologyLevel(e.LevelToken(), x.level) ||
+				!samePrismTopologyDenot(e.CurveToken(), x.denot) {
 				return false, nil
 			}
 			for k, g := range e.Faces {
