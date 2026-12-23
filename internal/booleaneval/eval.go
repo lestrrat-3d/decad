@@ -95,6 +95,7 @@ type ChainAllowanceSummary struct {
 type ShiftSummary struct {
 	DisplacementBound float64
 	AllowedReach      float64
+	Earlier           bool // the bound includes a boolshift.EarlierMove
 }
 
 // Diagnostics returns copied summaries from this accepted evaluation. Callers
@@ -108,7 +109,11 @@ func (e Evaluation) Diagnostics(op meshbool.OperationKind) []opdiagnostic.Record
 			Change:            opdiagnostic.ChangeGapShift,
 			DisplacementBound: e.Shift.DisplacementBound,
 			AllowedReach:      e.Shift.AllowedReach,
+			EarlierShift:      e.Shift.Earlier,
 		})
+		if e.Shift.Earlier {
+			records[0].Operand = -1 // an earlier shift moved a source inside either operand
+		}
 	}
 	chains := e.Chains
 	if chains == nil && e.Chain != nil {
@@ -151,7 +156,9 @@ func VolumeReading(ctx context.Context, audit *facetproof.MeshAudit, volSymDiff 
 // (agent-docs/gap-tolerance-design.md §5.2).
 func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face) (Evaluation, error) {
-	if op == meshbool.OpUnion && capFace == nil && coneFace == nil {
+	// Only evaluate charges an earlier move, so the routes that prove a Union from its records are left out.
+	rebuilt := boolshift.EarlierMoveOf(ctx).Distance > 0
+	if op == meshbool.OpUnion && capFace == nil && coneFace == nil && !rebuilt {
 		if result, ok, err := retainedDiskUnion(ctx, a, b, meshes, chordScale); err != nil && !stationTrialDeclined(err) {
 			return Evaluation{}, err
 		} else if ok {
@@ -204,7 +211,7 @@ func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if terr != nil {
 		return ev, unwrapResultFold(err)
 	}
-	if op == meshbool.OpUnion && !folded && capFace == nil && coneFace == nil {
+	if op == meshbool.OpUnion && !folded && capFace == nil && coneFace == nil && !rebuilt {
 		result, ok, retryErr := retryRadialInsetUnion(ctx, a, b, meshes, twins, mb, tolMM, dPair, chordScale)
 		if retryErr != nil {
 			return Evaluation{}, retryErr
@@ -292,7 +299,9 @@ func unwrapResultFold(err error) error {
 func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face, twins *operandTwins,
 	shifts map[int]pieceShift, ordered *ReplayShifts, replay *proofbound.ReplayBudget, fixed *FixedShiftedTool, targetAllowance float64) (Evaluation, error) {
-	hasShifts := len(shifts) > 0 || (ordered != nil && ordered.Len() > 0)
+	// An earlier move is charged as a shift is, by an attempt that itself moves nothing too.
+	earlier := boolshift.EarlierMoveOf(ctx)
+	hasShifts := len(shifts) > 0 || (ordered != nil && ordered.Len() > 0) || earlier.Distance > 0
 	if err := ctx.Err(); err != nil {
 		return Evaluation{}, err
 	}
@@ -664,6 +673,13 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 		if err != nil {
 			return Evaluation{}, err
+		}
+		if earlier.Distance > 0 {
+			shiftDisplacement = proofbound.AbsSumUpper(shiftDisplacement, earlier.Distance)
+			if !(shiftDisplacement <= gaptol.Reach(ctx)) {
+				return Evaluation{}, errShiftDeclined
+			}
+			earlier.Charge(mb)
 		}
 	}
 	var bmA *meshbool.BoolMesh
@@ -1116,13 +1132,14 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 				return Evaluation{}, err
 			}
 		}
-		ev.Shift = &ShiftSummary{DisplacementBound: shiftDisplacement, AllowedReach: gaptol.Reach(ctx)}
+		ev.Shift = &ShiftSummary{DisplacementBound: shiftDisplacement, AllowedReach: gaptol.Reach(ctx), Earlier: earlier.Distance > 0}
 		if replay != nil {
 			ev.ShiftCertificate, err = captureReplayShift(ctx, a, b, unmoved, mbDecide, mb, piecesB, groups[targetFaces:], ordered, tolMM, chordScale, shiftDisplacement, replay)
 			if err != nil {
 				return Evaluation{}, err
 			}
-		} else if op == meshbool.OpCut || op == meshbool.OpUnion && shiftsHaveSingleComponentAdjustment(shifts) {
+		} else if op == meshbool.OpCut || op == meshbool.OpUnion && shiftsHaveSingleComponentAdjustment(shifts) &&
+			!(earlier.Distance > 0) {
 			ev.ShiftCertificate = captureShiftCertificate(ctx, a, b, unmoved, mbDecide, mb, piecesB,
 				groups[targetFaces:], facesB, shifts, tolMM, chordScale, shiftDisplacement)
 		}

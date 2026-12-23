@@ -276,20 +276,21 @@ func planarVertexBounds(m *topo.Mesh, boxes [][2]r3.Vec, rec *topo.PlanarRecord)
 	return beta
 }
 
-// setPlanarBounds attaches rec to bm, reads each planar facet's slab from its
-// planar bound, and lowers every facet whose own box is clear of its face's
-// chords to that bound.
+// setPlanarBounds attaches rec to bm and lowers every facet that is clear of
+// its face's chords to its planar bound. A facet a chord's region can reach
+// keeps its full bound, slab included: the true face can stop short of a rim
+// on it, so its plane alone does not bound that rim.
 func setPlanarBounds(bm *meshbool.BoolMesh, m *topo.Mesh, rec *topo.PlanarRecord) {
 	n := len(m.Triangles)
 	bm.PlanarOwn = rec.Own
 	bm.PlanarChords = make([][][2]r3.Vec, n)
-	bm.PlanarReach = make([]float64, n)
+	bm.PlanarReach, bm.PlanarFull = make([]float64, n), make([]float64, n)
 	for t := range n {
 		f := m.Source[t]
 		bm.PlanarChords[t] = rec.Chords[f]
 		bm.PlanarReach[t] = rec.Reach[f]
-		bm.SetPlanarSlab(t, rec.Own[t])
-		if rec.Own[t] < bm.FacetBound[t] && meshbool.ChordClear(bm.Boxes[t][0], bm.Boxes[t][1], rec.Chords[f], rec.Reach[f]) {
+		bm.PlanarFull[t] = m.FaceBound[f]
+		if rec.Own[t] < bm.FacetBound[t] && meshbool.FacetChordClear(m.Vertices, m.Triangles[t], bm.Boxes[t], rec.Chords[f], rec.Reach[f]) {
 			bm.FacetBound[t] = rec.Own[t]
 			bm.SlabBound[t] = min(bm.SlabBound[t], rec.Own[t])
 		}

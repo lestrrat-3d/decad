@@ -788,12 +788,15 @@ does not lengthen distances, so `|x − y_T| ≤ β`. The distance to `P` is aff
 on `T` with slope `sin φ`, and `dist(y_T, P) ≤ |y_T − y| ≤ h`. So
 `dist(x, P) ≤ h + β·sin φ`. ∎
 
-**A planar face of an operand mesh.** A facet the planar record (tessellation §2) covers has its true piece in the
-face's true plane `T`, and its corners lie within the record's own bound `e` of `T`, so `h ≤ e`. The distance to `T`
-is affine on the facet and spans at most `2e` over a width no smaller than the facet's shortest altitude `w`, so
-`sin φ ≤ 2e/w`. `meshbool.BoolMesh.SetPlanarSlab` therefore bounds the slab by `e + β·2e/w`, with `w` computed exactly
-from the held corners. The face needs no retained tag. A flat wall beside an arc, or a cap facet with a corner on one,
-then adds only `e` and that tilt to the rims it makes.
+**A planar face with a curved trim.** The slab bounds how far the true piece lies from the plane. It bounds a rim only
+where the piece exists: beside a chord the true face can stop short of the held facet, or run past it. So for a facet
+the planar record (tessellation §2) covers:
+
+- Only a facet clear of every chord's region (`meshbool.FacetChordClear`) reads the record's own bound for its slab.
+  Any other facet keeps its face's bound.
+- A contact on a clear facet checks the rim it makes (`meshbool.trimClearRim`). The true rim lies within the rim bound
+  of the held segment, so the box around the segment must stay farther from every chord than the chording's reach plus
+  that rim bound. A contact that fails this reads its face's whole bound.
 
 **Displaced plane.** A retained `Plane` that states `AxialDelta` δ (a source
 whose level does not convert exactly) may lie δ off its tag along the normal.

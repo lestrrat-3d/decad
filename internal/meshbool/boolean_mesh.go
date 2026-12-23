@@ -59,10 +59,13 @@ type BoolMesh struct {
 	// chording (topo.PlanarRecord): +Inf off a planar face. PlanarChords[t]
 	// are the chords of t's face and PlanarReach[t] how far from them the
 	// chording can move the true face. The proximity gate reads them where
-	// a contact stays clear of every chord (localSlackFromContacts).
+	// a contact stays clear of every chord (localSlackFromContacts), and the
+	// rim of a contact that does not reads PlanarFull[t], the whole bound of
+	// t's face (trimClearRim).
 	PlanarOwn    []float64
 	PlanarChords [][][2]r3.Vec
 	PlanarReach  []float64
+	PlanarFull   []float64
 	// FaceSurface, when set, is a source face's surface bound: every true
 	// point of that face lies within it of the face's held facets, and every
 	// held point within it of the true face. Refine records it

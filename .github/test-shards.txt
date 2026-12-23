@@ -574,4 +574,5 @@
 15	0.00	TestInsetDraftControls
 15	0.00	TestSTLAlignedEndpointEnvelope
 15	0.00	TestSTLAlignedCacheResult
+15	0.00	TestRegroupShiftedUnionChargesTheEarlierMove
 15	0.00	TestExactUnionMeshHasPlanarRecord

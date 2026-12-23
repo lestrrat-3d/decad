@@ -4,8 +4,11 @@ import (
 	"context"
 
 	"github.com/lestrrat-3d/decad/internal/boolchain"
+	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/booloperand"
+	"github.com/lestrrat-3d/decad/internal/boolshift"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -51,6 +54,53 @@ func RegroupCommonStock(ctx context.Context, stock *topo.Body, masks [2]*topo.Bo
 		}
 		return steps.Full(ctx, meshbool.OpIntersect, stock, joined)
 	})
+}
+
+// RegroupShiftedUnion joins the exact Union of every source of chain but the first to that first source by one mesh
+// Union, whose bounds and gap-shift warning also cover the distance earlier shifts moved the sources
+// (boolshift.EarlierMove). A step that does not build is a miss. It writes no document.
+func RegroupShiftedUnion(ctx context.Context, chain boolchain.Chain, distance float64, env topo.Env, hooks Hooks,
+	surface func(error) bool) (*topo.Body, provenance.Producer, bool, error) {
+	tool, used, ok, err := regroup(ctx, env, hooks, surface, false, func(steps boolchain.Steps) (*topo.Body, bool, error) {
+		steps.Full = steps.Exact // the sources join exactly or not at all
+		return boolchain.Run(ctx, boolchain.Chain{Disjunction: true, Literals: chain.Literals[1:]}, steps)
+	})
+	if err != nil || !ok {
+		return nil, 0, false, err
+	}
+	env.Ref += used
+	body, err := shiftedUnion(ctx, chain, distance, tool, env, hooks)
+	if cerr := ctx.Err(); cerr != nil {
+		return nil, 0, false, cerr
+	}
+	if err != nil && surface(err) {
+		return nil, 0, false, err
+	}
+	return body, used + 1, err == nil, nil
+}
+
+// shiftedUnion is RegroupShiftedUnion's mesh step. The swept volume sums the moved sources' own boundaries, because
+// two that touch can part along a face the boundary of tool does not hold.
+func shiftedUnion(ctx context.Context, chain boolchain.Chain, distance float64, tool *topo.Body, env topo.Env,
+	hooks Hooks) (*topo.Body, error) {
+	first, move := chain.Literals[0].Body, boolshift.EarlierMove{Distance: distance}
+	for _, l := range chain.Literals[1:] {
+		chord, _, err := booloperand.PairChord(ctx, first, l.Body)
+		if err != nil {
+			return nil, err
+		}
+		m, _, err := hooks.Mesher.TessellateOperand(ctx, l.Body, chord)
+		if err != nil {
+			return nil, err
+		}
+		area, err := proofbound.PerturbedAreaUpperContext(ctx, m.Vertices, m.Triangles, proofbound.AbsSumUpper(m.Bound, distance))
+		if err != nil {
+			return nil, err
+		}
+		move.Volume = proofbound.AbsSumUpper(move.Volume, proofbound.SweptVolumeAllow(distance, proofbound.AbsSumUpper(area, m.AreaSlack)))
+	}
+	ctx = boolshift.WithEarlierMove(booleaneval.WithoutOverlapChord(ctx), move)
+	return meshBody(ctx, meshbool.OpUnion, env, first, tool, hooks, 1)
 }
 
 // regroup supplies private producer identities and maps dispatch outcomes for
