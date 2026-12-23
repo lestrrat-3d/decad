@@ -115,12 +115,18 @@ func FilletStraight(ctx context.Context, env topo.Env, selector string, edges []
 			return nil, err
 		}
 	}
+	spent, reconstruction := work0.Spent, work0.ReconstructionSpent
 	area0, err := profile0.EvaluatorIntegralsContext(ctx, freeform.MomentAreaOrder, work0)
 	if err != nil {
 		return nil, err
 	}
-	area1, err := profile1.EvaluatorIntegralsContext(ctx, freeform.MomentAreaOrder, work1)
-	if err != nil {
+	area1 := area0
+	if identical {
+		// The two records are the same section, so the second integral is the
+		// first: it gives the same area and costs the second counter the same.
+		work1.Spent += work0.Spent - spent
+		work1.ReconstructionSpent += work0.ReconstructionSpent - reconstruction
+	} else if area1, err = profile1.EvaluatorIntegralsContext(ctx, freeform.MomentAreaOrder, work1); err != nil {
 		return nil, err
 	}
 	if area0.Area <= 0 || area1.Area <= 0 {
