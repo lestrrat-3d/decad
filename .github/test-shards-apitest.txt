@@ -3675,3 +3675,6 @@
 15	0.00	TestVerifyReportsEdgeAndCornerJoins
 15	0.00	TestVerifyReportsPlacedEdgeJoin
 15	0.00	TestVerifyKeepsOverlappingFacetedUnionSound
+15	0.00	TestStackedUnionCrossingCylinders
+15	0.00	TestStackedUnionNearlyTangentCylinders
+15	0.00	TestCrossingBlindPocketTwoCircles

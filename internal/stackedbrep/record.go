@@ -143,8 +143,10 @@ func (b *Engine) LoopOf(region brepgeom.Profile, budget *proofbound.WorkBudget) 
 // (tangentFoot), and takes the exact tangent point, keyed with no side: a
 // tangent line meets its circle once (agent-docs/modify-design.md Part O §4.3).
 // Any other crossing that close, an oblique line's included, stands only at
-// one recorded point (recordedJunction), and so do two circles; where the two
-// walked ends differ, the junction misses.
+// one recorded point (recordedJunction). Two circles both cut there take the
+// keyed table's one float with its allowance (circleCrossing). Any other two
+// circles stand only at one recorded point; where the two walked ends differ,
+// the junction misses.
 func (b *Engine) junction(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, float64, error) {
 	if ci == cj {
 		return Point2{}, 0, brepgeom.ErrStackedWallMiss
@@ -159,6 +161,11 @@ func (b *Engine) junction(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, f
 		return Point2{U: cj.Level, V: ci.Level}, 0, nil
 	}
 	if ci.Kind == ubCircle && cj.Kind == ubCircle {
+		if ei.cut && sj.cut {
+			if p, delta, ok := b.circleCrossing(ci, ei, cj, sj); ok {
+				return p, delta, nil
+			}
+		}
 		if ei.p != sj.p {
 			nat, ok := b.spanEndJunction(ci, ei, cj, sj)
 			if !ok {
@@ -299,19 +306,79 @@ func (b *Engine) recordedJunction(ci, cj Carrier, ei, sj ubEnd, side int) (Point
 	return entry.p, entry.delta, nil
 }
 
+// circleCrossing is the junction of two circles the arrangement cut at their
+// crossing. Each circle's own walk rounds that crossing to its own float, so
+// the vertex is the table's one float for the two circles and the side of the
+// line through their centres the crossing lies on: the first loop to reach
+// the key records its walked end. The allowance is the largest over every
+// loop that reaches the key of both ends' own allowances and the held point's
+// proven distance from the exact crossing of that loop's two segments. It
+// reports false where the side is not certain: an end within twice its own
+// error of the centre line, as at a near tangency, or two ends that name
+// different sides.
+func (b *Engine) circleCrossing(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, float64, bool) {
+	pair := ubPair(ci, cj)
+	side := 0
+	for i, end := range []ubEnd{ei, sj} {
+		s := certainCircleSide(pair, end.p, max(end.allow, crossingOffset(ei, sj, end.p)))
+		if s == 0 || (i > 0 && s != side) {
+			return Point2{}, 0, false
+		}
+		side = s
+	}
+	key := ubKey{c1: pair[0], c2: pair[1], side: side}
+	entry, ok := b.table[key]
+	if !ok {
+		entry = ubEntry{p: ei.p}
+	}
+	off := crossingOffset(ei, sj, entry.p)
+	if proofbound.IsNonFinite(off) {
+		return Point2{}, 0, false
+	}
+	entry.delta = max(entry.delta, ei.allow, sj.allow, off)
+	b.table[key] = entry
+	b.allow = math.Max(b.allow, entry.delta)
+	return entry.p, entry.delta, true
+}
+
+// certainCircleSide is circleSide(pair, p) where p lies more than twice allow
+// from the line through the two centres, and zero where it does not: the
+// crossing p denotes, within allow of p, is then on p's side of that line.
+func certainCircleSide(pair [2]Carrier, p Point2, allow float64) int {
+	if proofbound.IsNonFinite(allow) {
+		return 0
+	}
+	cross, length2 := centreLineOffset(pair, p)
+	band := new(big.Rat).SetFloat64(allow)
+	band.Mul(band, big.NewRat(2, 1))
+	band.Mul(band, band)
+	if new(big.Rat).Mul(cross, cross).Cmp(band.Mul(band, length2)) <= 0 {
+		return 0
+	}
+	return cross.Sign()
+}
+
 // circleSide is the side of the line through two circles' centres that p
 // lies on, read in exact rational arithmetic over the held floats with the
 // pair in its table order: the two crossings of two circles lie on opposite
 // sides, and a point on the line reads zero.
 func circleSide(ci, cj Carrier, p Point2) int {
-	pair := ubPair(ci, cj)
+	cross, _ := centreLineOffset(ubPair(ci, cj), p)
+	return cross.Sign()
+}
+
+// centreLineOffset is p's signed distance from the line through two circles'
+// centres times the distance between them, and that distance squared, both
+// exact.
+func centreLineOffset(pair [2]Carrier, p Point2) (*big.Rat, *big.Rat) {
 	rat := func(f float64) *big.Rat { return new(big.Rat).SetFloat64(f) }
 	ax, ay := rat(pair[0].A.U), rat(pair[0].A.V)
 	dx := new(big.Rat).Sub(rat(pair[1].A.U), ax)
 	dy := new(big.Rat).Sub(rat(pair[1].A.V), ay)
 	px := new(big.Rat).Sub(rat(p.U), ax)
 	py := new(big.Rat).Sub(rat(p.V), ay)
-	return new(big.Rat).Sub(new(big.Rat).Mul(dx, py), new(big.Rat).Mul(dy, px)).Sign()
+	cross := new(big.Rat).Sub(new(big.Rat).Mul(dx, py), new(big.Rat).Mul(dy, px))
+	return cross, dx.Add(dx.Mul(dx, dx), dy.Mul(dy, dy))
 }
 
 // record registers a canonical vertex with the carriers it was found on.
@@ -436,11 +503,26 @@ func (b *Engine) CutsOnLine(u Unit, level int) []Point2 {
 // circlePoints lists a circle unit's vertices in walk order: for an open
 // unit its two ends with every vertex strictly inside its sweep, for a whole
 // circle every vertex on it from the first back to itself. Two vertices
-// within 1e-9 rad are not ordered by their held points and miss, as class
-// B's split does (general-boolean §5).
+// within 1e-9 rad, or within the angle their own displacements can turn them
+// through, are not ordered by their held points and miss, as class B's split
+// does (general-boolean §5).
 func (b *Engine) circlePoints(u Unit) ([]Point2, error) {
-	const tol = 1e-9
 	c := u.Carrier.A
+	// A point displaced by d < R turns through at most asin(d/R) ≤ (π/2)·d/R
+	// about the centre, so 2·d/R covers it with the angles' own rounding.
+	turn := func(p Point2) float64 {
+		v, ok := b.verts[p]
+		if !ok {
+			return 0
+		}
+		angle := proofbound.DivUpper(proofbound.ProductUpper(2, v.delta), u.Carrier.R)
+		if !(angle <= 1) {
+			return math.Inf(1)
+		}
+		return angle
+	}
+	turns := func(p, q Point2) float64 { return proofbound.AbsSumUpper(turn(p), turn(q)) }
+	apart := func(p, q Point2) float64 { return max(1e-9, turns(p, q)) }
 	angle := func(p Point2) float64 { return math.Atan2(p.V-c.V, p.U-c.U) }
 	sweep := func(from, to float64) float64 {
 		d := to - from
@@ -465,6 +547,11 @@ func (b *Engine) circlePoints(u Unit) ([]Point2, error) {
 	if !closed {
 		a0 = angle(u.From)
 		total = sweep(a0, angle(u.To))
+		// Ends closer than their own displacements may stand in either order,
+		// which reads a short arc as the rest of the circle.
+		if min(total, 2*math.Pi-total) < turns(u.From, u.To) {
+			return nil, brepgeom.ErrStackedWallMiss
+		}
 	}
 	for p, v := range b.verts {
 		if !slices.Contains(v.carriers, u.Carrier) {
@@ -475,10 +562,11 @@ func (b *Engine) circlePoints(u Unit) ([]Point2, error) {
 		}
 		s := sweep(a0, angle(p))
 		if !closed {
-			if s >= total+tol {
+			toEnd := apart(p, u.To)
+			if s >= total+toEnd && 2*math.Pi-s >= turns(p, u.From) {
 				continue
 			}
-			if s <= tol || s >= total-tol {
+			if s <= apart(p, u.From) || s >= total-toEnd {
 				return nil, brepgeom.ErrStackedWallMiss
 			}
 		}
@@ -486,11 +574,11 @@ func (b *Engine) circlePoints(u Unit) ([]Point2, error) {
 	}
 	slices.SortFunc(cuts, func(x, y cut) int { return cmpFloat(x.s, y.s) })
 	for i := 1; i < len(cuts); i++ {
-		if cuts[i].s-cuts[i-1].s <= tol {
+		if cuts[i].s-cuts[i-1].s <= apart(cuts[i].p, cuts[i-1].p) {
 			return nil, brepgeom.ErrStackedWallMiss
 		}
 	}
-	if closed && len(cuts) > 1 && 2*math.Pi-cuts[len(cuts)-1].s+cuts[0].s <= tol {
+	if closed && len(cuts) > 1 && 2*math.Pi-cuts[len(cuts)-1].s+cuts[0].s <= apart(cuts[0].p, cuts[len(cuts)-1].p) {
 		return nil, brepgeom.ErrStackedWallMiss
 	}
 	var points []Point2
