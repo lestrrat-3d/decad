@@ -226,8 +226,9 @@ func (g *growthGuard) mesh() (*topo.Mesh, error) {
 }
 
 // check returns errShiftDeclined when a grown piece comes within the chord error of a target facet that the piece
-// shrunk by the same length does not meet. The shrunk piece still meets every facet the piece cuts through, and none it
-// only touches. The facets on the piece's own flush faces do not count: the growth is there to pass them.
+// shrunk by the same length does not meet, or encloses a target facet that the shrunk piece does not. The shrunk piece
+// still meets every facet the piece cuts through, and none it only touches. The facets on the piece's own flush faces
+// do not count: the growth is there to pass them.
 func (g *growthGuard) check(ctx context.Context, shifts map[int]pieceShift) error {
 	for piece, sh := range shifts {
 		if sh.Grow == 0 {
@@ -274,6 +275,7 @@ func (g *growthGuard) checkPiece(ctx context.Context, ma *topo.Mesh, piece int, 
 			boxes[f] = widened(meshbool.TriBox(grown, t), g.mb.FaceBound[g.mb.Source[f]])
 		}
 	}
+	outer, inner := meshbool.NewParityMesh(grown, g.mb.Triangles), meshbool.NewParityMesh(shrunk, g.mb.Triangles)
 	for i, t := range ma.Triangles {
 		if i%64 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -286,6 +288,7 @@ func (g *growthGuard) checkPiece(ctx context.Context, ma *topo.Mesh, piece int, 
 		}
 		bound := ma.FaceBound[ma.Source[i]]
 		box := widened(meshbool.TriBox(ma.Vertices, t), bound)
+		crossed := false
 		for _, f := range facets {
 			if !meshbool.BoxesOverlap(box, boxes[f]) {
 				continue
@@ -295,10 +298,31 @@ func (g *growthGuard) checkPiece(ctx context.Context, ma *topo.Mesh, piece int, 
 			if !meets(after, stock) && meshbool.TriTriDistanceExceeds(after, stock, slack) {
 				continue
 			}
+			crossed = true
 			if !meets(corners(shrunk, g.mb.Triangles[f]), stock) {
 				g.declined = true
 				return errShiftDeclined
 			}
+		}
+		if crossed {
+			continue
+		}
+		// The facet is clear of the grown boundary, so one corner places all of it, such as a detached island.
+		at := proof.XptOf(stock[0])
+		in, on, err := meshbool.MeshParityPreparedContext(ctx, at, outer, facets)
+		if err != nil {
+			return err
+		}
+		if !in && !on {
+			continue
+		}
+		in, on, err = meshbool.MeshParityPreparedContext(ctx, at, inner, facets)
+		if err != nil {
+			return err
+		}
+		if !in && !on {
+			g.declined = true
+			return errShiftDeclined
 		}
 	}
 	return nil

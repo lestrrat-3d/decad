@@ -249,9 +249,10 @@ bevel.
    (`growthGuard`): a leg under the plate the tool ends flush with, a wall the tool only touches, or a second wall
    closer than the move. The test is that no facet of the grown and moved piece meets, or comes within the two faces'
    chord error of, a target facet that the same piece shrunk by the growth does not meet. Facets on the piece's own
-   flush faces do not count. When every growth is declined, the search runs without the guard on the first 64
-   contacts alone (`TouchContactError.FirstContacts`). When those name one cap only, the tool moves out through that
-   cap and leaves a skin over the other.
+   flush faces do not count. Nor may a facet clear of that boundary lie inside the grown piece and outside the
+   shrunk one, such as a detached island under the plate. When every growth is declined, the search runs without the
+   guard on the first 64 contacts alone (`TouchContactError.FirstContacts`). When those name one cap only, the tool
+   moves out through that cap and leaves a skin over the other.
 6. A Union whose contacts are all flush faces (none Decisive, none with Slack, the exact predicates' coplanar
    refusal) is tried first by shrinking the second operand about its centre (`growShifted` with `shrink`), steps from
    the least up. The second operand then lies strictly inside the first, so the union is the first operand's own
