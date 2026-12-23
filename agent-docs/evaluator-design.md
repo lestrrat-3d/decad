@@ -1708,6 +1708,11 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     same embedding and closure audits and charges each actual displacement to
     the vertex, area and volume bounds. If it still fails, the stitch refuses.
     This applies to exact stitched meshes independently of their source solids.
+  - Conforming operands whose corners differ by less than their rounding can
+    leave two facets on one set of corners with opposite windings, which puts
+    four uses on an edge. When the exact directed-edge audit fails, the stitch
+    drops every such pair and audits once more. A pair bounds no volume, so the
+    drop changes no volume and needs no charge.
   - The first ordinary rounding can reuse the exact directed-edge audit of the
     same triangle list after needle flips. Equal vertex counts prove that the
     ordered remap assigned a fresh index to every exact vertex. Equal triangle

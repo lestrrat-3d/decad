@@ -223,7 +223,13 @@ func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbet
 	// Open boundaries may grow the table; this hint admits no geometry.
 	edges := edgetable.New(len(tris) + len(tris)/2)
 	if !stitchEdgesPaired(tris, edges) {
-		return nil, fmt.Errorf(`%w: the stitched boundary does not close`, decaderr.ErrBooleanFailed)
+		// Two facets on one set of corners with opposite windings enclose
+		// nothing, yet put four uses on an edge (cancelOpposedFacets).
+		tris, src, facetBound = cancelOpposedFacets(tris, src, facetBound)
+		edges = edgetable.New(len(tris) + len(tris)/2)
+		if len(tris) == 0 || !stitchEdgesPaired(tris, edges) {
+			return nil, fmt.Errorf(`%w: the stitched boundary does not close`, decaderr.ErrBooleanFailed)
+		}
 	}
 	// Retain only a small table for the rounded audit. Release a large one
 	// before the rounding and embedding work allocates its own geometry.
@@ -242,6 +248,52 @@ func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbet
 		return nil, err
 	}
 	return out, nil
+}
+
+// cancelOpposedFacets returns the facets without the pairs that have the same
+// three corners and opposite windings. Such a pair bounds no volume, and its
+// two uses of each directed edge cancel, so the surface around it is the same
+// solid's boundary. Conforming two operands whose corners differ by less than
+// their rounding leaves such pairs. The slices returned are new when a pair
+// goes.
+func cancelOpposedFacets(tris [][3]int, src []int, facetBound []float64) ([][3]int, []int, []float64) {
+	// canonical starts a facet at its lowest corner, which keeps the winding.
+	canonical := func(t [3]int) [3]int {
+		switch min(t[0], t[1], t[2]) {
+		case t[1]:
+			return [3]int{t[1], t[2], t[0]}
+		case t[2]:
+			return [3]int{t[2], t[0], t[1]}
+		}
+		return t
+	}
+	waiting := make(map[[3]int][]int, len(tris))
+	gone := make([]bool, len(tris))
+	found := false
+	for i, t := range tris {
+		c := canonical(t)
+		opposite := [3]int{c[0], c[2], c[1]}
+		if held := waiting[opposite]; len(held) > 0 {
+			gone[i], gone[held[len(held)-1]], found = true, true, true
+			waiting[opposite] = held[:len(held)-1]
+			continue
+		}
+		waiting[c] = append(waiting[c], i)
+	}
+	if !found {
+		return tris, src, facetBound
+	}
+	var keptTris [][3]int
+	var keptSrc []int
+	var keptBound []float64
+	for i := range tris {
+		if !gone[i] {
+			keptTris = append(keptTris, tris[i])
+			keptSrc = append(keptSrc, src[i])
+			keptBound = append(keptBound, facetBound[i])
+		}
+	}
+	return keptTris, keptSrc, keptBound
 }
 
 // roundStitched rounds the exact stitched mesh to float64 and proves the
