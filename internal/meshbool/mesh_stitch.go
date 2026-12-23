@@ -335,6 +335,10 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 	}
 	chargeSplits(split, vertexBound)
 	out.VertexBound = vertexBound
+	// A split of a facet just off one line moved the surface after the rounding.
+	if lift := maxLift(split); lift > 0 {
+		out.Round = proofbound.AbsSumUpper(out.Round, lift)
+	}
 	// The pre-round surface: every facet the exact stitch produced, dropped
 	// ones included, measured on the held vertices and inflated by the
 	// rounding they may each have travelled (internal/proofbound/bounds.go, proofbound.PerturbedAreaUpper).

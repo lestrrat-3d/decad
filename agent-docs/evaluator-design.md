@@ -1748,6 +1748,12 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   the split facet's corners, so neither half reads less. The split reads one facet and its neighbour at a time
   and does not test whether the held mesh folds.
 
+  A second pass treats a facet whose middle corner sits within two float steps of
+  its longest edge, clear of both ends, the same way. The rounding chose the side
+  of the line that corner fell on, so such a facet can cross its neighbour. The
+  split moves the held surface by at most those two steps, which the middle
+  corner's bound and the rounding volume bound both take.
+
   A rigid or uniform placement of a held mesh (`Transform`, `Copy`, `ScaledAt`)
   rounds each exact image to its nearest float and records the same scan as one
   unrun held check (`internal/facetproof/faceted.go`). `Verify` runs it and
