@@ -362,10 +362,10 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 				return err
 			}
 			if ma.Gate > 0 {
-				replayTouched[0] = max(replayTouched[0], ma.SlabBound[i])
+				replayTouched[0] = max(replayTouched[0], ma.Slab(i))
 			}
 			if mb.Gate > 0 {
-				replayTouched[1] = max(replayTouched[1], mb.SlabBound[j])
+				replayTouched[1] = max(replayTouched[1], mb.Slab(j))
 			}
 		} else {
 			touchedA, appendErr = appendReplay(ctx, touchedA, i, budget)
@@ -402,7 +402,7 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 		}
 		var rim float64
 		if budget != nil && budget.replay != nil {
-			rim, appendErr = replayRimBound(ctx, ma.SlabBound[i], mb.SlabBound[j], c.Sin2, budget.replay)
+			rim, appendErr = replayRimBound(ctx, ma.Slab(i), mb.Slab(j), c.Sin2, budget.replay)
 			if appendErr != nil {
 				return appendErr
 			}

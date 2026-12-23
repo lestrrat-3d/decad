@@ -27,7 +27,7 @@ import (
 // displacement names no plane.
 //
 // The returned function is not safe for concurrent use: it memoises the
-// denoted-plane decision per source face.
+// denoted-plane decision per source face. BoolMesh.Slab serialises its calls.
 func retainedPlaneOf(m *topo.Mesh) func(facet int) (r3.Frame, float64, bool) {
 	denoted := map[*topo.Face]bool{}
 	return func(facet int) (r3.Frame, float64, bool) {

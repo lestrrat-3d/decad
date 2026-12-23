@@ -49,8 +49,10 @@ type BoolMesh struct {
 	// SlabBound is how far facet t's true piece lies from the facet's own
 	// plane, the half-width RimBound and the held-mesh gate read. It equals
 	// FacetBound except for a facet of a retained plane, whose true piece lies
-	// in that exact plane (SetSlabBounds).
+	// in that exact plane (SetSlabBounds). Read it through Slab, which applies
+	// the plane and cylinder tightenings that lazy still holds.
 	SlabBound        []float64
+	lazy             *lazySlabs
 	placedSlabMesh   *topo.Mesh
 	placedSlabBounds map[int]float64
 	// CutGateBounds applies only to coarse-contact tests for one prepared pair.

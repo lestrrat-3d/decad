@@ -3,6 +3,8 @@ package meshbool
 import (
 	"math"
 	"math/big"
+	"sync"
+	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -12,7 +14,9 @@ import (
 // SetSlabBounds sets SlabBound for the facets whose true piece lies in an
 // exact plane (agent-docs/faceted-source-retention-design.md §11). planeOf returns
 // the frame of facet i's plane and true for such a facet. Every other facet
-// keeps FacetBound. SetVertexBounds must have run.
+// keeps FacetBound. SetVertexBounds must have run. Slab applies the plane on a
+// facet's first read, so planeOf and what it reads must not change until the
+// Boolean ends.
 func (bm *BoolMesh) SetSlabBounds(planeOf func(facet int) (r3.Frame, bool)) {
 	bm.SetChargedSlabBounds(func(i int) (r3.Frame, float64, bool) {
 		frame, ok := planeOf(i)
@@ -31,15 +35,56 @@ func (bm *BoolMesh) SetSlabBounds(planeOf func(facet int) (r3.Frame, bool)) {
 // so the slab widens by 2·delta. A negative or non-finite delta applies no
 // slab, which leaves FacetBound in force.
 func (bm *BoolMesh) SetChargedSlabBounds(planeOf func(facet int) (frame r3.Frame, delta float64, ok bool)) {
-	for i := range bm.Tris {
-		frame, delta, ok := planeOf(i)
-		if !ok {
-			continue
-		}
-		if slab, proved := bm.chargedPlaneSlab(i, frame, delta); proved {
-			bm.SlabBound[i] = min(bm.SlabBound[i], slab)
+	bm.pendingSlabs().plane = planeOf
+}
+
+// lazySlabs holds the tightenings SlabBound has not yet taken. Each proof costs
+// exact arithmetic, and a Boolean reads only the facets near its contacts.
+type lazySlabs struct {
+	mu    sync.Mutex // serialises the proofs; the sources memoise per face
+	done  []atomic.Bool
+	plane func(facet int) (r3.Frame, float64, bool)
+	cyl   func(facet int) (SlabCylinder, bool)
+}
+
+// pendingSlabs returns bm's pending tightenings with every facet unread.
+func (bm *BoolMesh) pendingSlabs() *lazySlabs {
+	if bm.lazy == nil {
+		bm.lazy = &lazySlabs{}
+	}
+	bm.lazy.done = make([]atomic.Bool, len(bm.Tris))
+	return bm.lazy
+}
+
+// Slab is SlabBound[i], tightened by the facet's plane and cylinder on its
+// first read. Concurrent calls are safe.
+func (bm *BoolMesh) Slab(i int) float64 {
+	if bm.lazy != nil && !bm.lazy.done[i].Load() {
+		bm.tightenSlab(i)
+	}
+	return bm.SlabBound[i]
+}
+
+func (bm *BoolMesh) tightenSlab(i int) {
+	l := bm.lazy
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.done[i].Load() {
+		return
+	}
+	if l.plane != nil {
+		if frame, delta, ok := l.plane(i); ok {
+			if slab, proved := bm.chargedPlaneSlab(i, frame, delta); proved {
+				bm.SlabBound[i] = min(bm.SlabBound[i], slab)
+			}
 		}
 	}
+	if l.cyl != nil {
+		if cyl, ok := l.cyl(i); ok {
+			bm.lowerCylinderSlab(i, cyl)
+		}
+	}
+	l.done[i].Store(true)
 }
 
 func (bm *BoolMesh) chargedPlaneSlab(i int, frame r3.Frame, delta float64) (float64, bool) {
