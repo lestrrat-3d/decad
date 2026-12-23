@@ -542,15 +542,7 @@ func (r *reader) visitFace(ctx context.Context, value stepread.Value, flipped bo
 }
 
 func (r *reader) entity(v stepread.Value, name string) (stepread.Entity, error) {
-	ref, ok := v.(stepread.Ref)
-	if !ok {
-		return stepread.Entity{}, fmt.Errorf("%w: a %s is not a reference", ErrMalformed, name)
-	}
-	e, ok := r.m.Entities[int(ref)]
-	if !ok {
-		return stepread.Entity{}, fmt.Errorf("%w: %s #%d is not defined", ErrMalformed, name, ref)
-	}
-	return e, nil
+	return definedEntity(r.m, v, name)
 }
 
 // point is a position in millimetres.
