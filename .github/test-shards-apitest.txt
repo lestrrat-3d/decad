@@ -3649,3 +3649,4 @@
 15	0.00	TestUnionAlignedBoxRowStaysExact
 15	0.00	TestUnionManyJoinsSharedLineCarrier
 15	0.00	TestCutMovedHoleTool
+15	0.21	TestLargeCircularPrismScaledAtTakesCoarserChord

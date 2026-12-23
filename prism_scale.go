@@ -2,6 +2,7 @@ package decad
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 
@@ -27,17 +28,24 @@ func prismScaleSource(ctx context.Context, b *Body, prism prismPayload, factor f
 		!prism.Xform.IsValid() || !eligible {
 		return facetedPayload{}, fmt.Errorf("%w: scale needs an exact line/circular solid prism", ErrUnsupported)
 	}
-	chord := 0.1
-	if curved {
-		// The source's curved-face displacement grows by factor. Reserve half
-		// of the 0.1 mm target for its chord and half for construction rounding.
-		// A subsequent similarity cannot refine this first held mesh.
-		chord = math.Nextafter(0.001/math.Max(1, factor), 0)
-		if chord <= 0 {
-			return facetedPayload{}, fmt.Errorf("%w: the scale leaves no representable curved-source chord", ErrUnsupported)
-		}
+	if !curved {
+		return certifiedScaleSource(ctx, b, 0.1)
 	}
-	return certifiedScaleSource(ctx, b, chord)
+	// The source's curved-face displacement grows by factor, and a subsequent
+	// similarity cannot refine this first held mesh, so hold the finest chord
+	// that fits. A body too large for it under the chord limit takes the
+	// coarser one, which reserves half of the 0.1 mm target for its chord and
+	// half for construction rounding.
+	fine := math.Nextafter(0.001/math.Max(1, factor), 0)
+	coarse := math.Nextafter(0.05/math.Max(1, factor), 0)
+	if fine <= 0 {
+		return facetedPayload{}, fmt.Errorf("%w: the scale leaves no representable curved-source chord", ErrUnsupported)
+	}
+	fp, err := certifiedScaleSource(ctx, b, fine)
+	if errors.Is(err, ErrUnsupported) {
+		return certifiedScaleSource(ctx, b, coarse)
+	}
+	return fp, err
 }
 
 // revolveScaleSource admits a solid Revolve, complete or partial, only after
