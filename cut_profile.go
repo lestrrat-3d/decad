@@ -8,6 +8,9 @@ import (
 	"github.com/lestrrat-3d/decad/internal/featureoption"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
+	"github.com/lestrrat-3d/decad/internal/prismcells"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/sketch"
 	"github.com/lestrrat-3d/units"
 )
@@ -146,5 +149,40 @@ func cutProfiles(ctx context.Context, kind OperationKind, target *Body, s *sketc
 		}
 		tools = append(tools, tool)
 	}
-	return combineTools(ctx, d, kind, target, meshbool.OpCut, tools, len(tools) > 1, nil, capture)
+	tools, merge, err := planTools(ctx, target, tools)
+	if err != nil {
+		return nil, err
+	}
+	return combineTools(ctx, d, kind, target, meshbool.OpCut, tools, merge, nil, capture)
+}
+
+// planTools reports whether a profile cut unites its tools before cutting, and
+// the tools in the order it applies them. Several tools are united unless they
+// are prisms with an order in which each cuts target alone
+// (prismcells.OrderApartTools).
+func planTools(ctx context.Context, target *Body, tools []*Body) ([]*Body, bool, error) {
+	if len(tools) < 2 {
+		return tools, false, nil
+	}
+	base, ok := bodyNode(target).ReadPayload().(prismrecord.Payload)
+	if !ok {
+		return tools, true, nil
+	}
+	prisms := make([]prismrecord.Payload, len(tools))
+	for i, tool := range tools {
+		p, ok := bodyNode(tool).ReadPayload().(prismrecord.Payload)
+		if !ok {
+			return tools, true, nil
+		}
+		prisms[i] = p
+	}
+	order, ok, err := prismcells.OrderApartTools(proofbound.NewWorkBudget(ctx), base, prisms)
+	if err != nil || !ok {
+		return tools, true, err
+	}
+	ordered := make([]*Body, len(order))
+	for i, j := range order {
+		ordered[i] = tools[j]
+	}
+	return ordered, false, nil
 }

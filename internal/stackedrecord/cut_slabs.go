@@ -79,7 +79,7 @@ func cutActiveSlabs(ctx context.Context, budget *proofbound.WorkBudget, sp Paylo
 		if err != nil || trimmed {
 			return Payload{}, false, err
 		}
-		segments, withinCap, err := prismcells.RegionsWithinWorkCap(budget, target.Profile, tool.Profile)
+		near, far, segments, withinCap, err := prismcells.NearCutTarget(budget, target, tool, reexpress)
 		if err != nil {
 			return Payload{}, false, err
 		}
@@ -88,16 +88,16 @@ func cutActiveSlabs(ctx context.Context, budget *proofbound.WorkBudget, sp Paylo
 				`%w: slab %d's analytic cut scene charges %d arranger segments against the cap of %d`,
 				decaderr.ErrUnsupported, k, segments, prismcells.MaxArrangementSegments), segments)
 		}
-		scene, profiles, tags, sceneDelta, err := prismcells.CutCells(ctx, budget, target.Profile, tool.Profile, reexpress)
+		scene, profiles, tags, sceneDelta, err := prismcells.CutCells(ctx, budget, near.Profile, tool.Profile, reexpress)
 		if err != nil {
 			return Payload{}, false, err
 		}
-		match, resolved, err := prismcells.MatchCut(budget, tags, profiles, len(target.Profile.Holes))
+		match, resolved, err := prismcells.MatchCut(budget, tags, profiles, len(near.Profile.Holes))
 		if err != nil {
 			return Payload{}, false, err
 		}
 		if !resolved {
-			noOp, err := prismcells.MatchCutNoOp(budget, tags, profiles, len(target.Profile.Holes))
+			noOp, err := prismcells.MatchCutNoOp(budget, tags, profiles, len(near.Profile.Holes))
 			if err != nil || !noOp {
 				return Payload{}, false, err
 			}
@@ -111,11 +111,11 @@ func cutActiveSlabs(ctx context.Context, budget *proofbound.WorkBudget, sp Paylo
 		if err != nil {
 			return Payload{}, false, err
 		}
-		profile, err = prismcells.CanonicalStackedCut(budget, target.Profile, match, tags, profile)
+		profile, err = prismcells.CanonicalStackedCut(budget, near.Profile, match, tags, profile)
 		if err != nil {
 			return Payload{}, false, err
 		}
-		result.Slabs[k].Regions = []momentinput.Profile{profile}
+		result.Slabs[k].Regions = []momentinput.Profile{prismcells.WithFarHoles(profile, far)}
 		result.SectionDelta = max(result.SectionDelta,
 			proofbound.AbsSumUpper(target.SectionDelta, sceneDelta.A),
 			proofbound.AbsSumUpper(tool.SectionDelta, sceneDelta.B, reexpress.Delta))

@@ -18,7 +18,10 @@ that cut directly from a sketch (an extrude or revolve with the cut operation).
 - With more than one profile, the tools are united in order and the target is
   cut once (`combineTools` with `merge`). Profiles whose tools overlap are one
   removed volume; the many-tool union avoids cutting a target that already
-  holds a coarse mesh from an earlier cut.
+  holds a coarse mesh from an earlier cut. Tools that are apart from one
+  another and too many for one union scene are cut one at a time instead,
+  where at most one of them reaches the target's outline
+  (`agent-docs/prism-boolean-design.md` §10).
 - The result retires the target and records one `OperationCutExtrude` or
   `OperationCutRevolve` whose consumed input is the target.
 
