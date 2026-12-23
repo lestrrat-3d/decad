@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/circularbounds"
@@ -17,8 +18,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
-// sectionBox is one segment's exact box. float holds the same box rounded
-// outward as uLo, uHi, vLo, vHi once [sectionBox.roundOutward] has run.
+// sectionBox is one segment's exact box. When rounded is set, float holds the
+// same box rounded outward to finite values as uLo, uHi, vLo, vHi.
 type sectionBox struct {
 	u, v    proofbound.RatInterval
 	float   [4]float64
@@ -28,7 +29,9 @@ type sectionBox struct {
 func (b *sectionBox) roundOutward() {
 	b.float = [4]float64{proofbound.RatFloatDown(b.u.Lo), proofbound.RatFloatUp(b.u.Hi),
 		proofbound.RatFloatDown(b.v.Lo), proofbound.RatFloatUp(b.v.Hi)}
-	b.rounded = true
+	// Beyond float64's range either helper can return the infinity on the
+	// inward side of its value, so such a box is left to the exact comparison.
+	b.rounded = !slices.ContainsFunc(b.float[:], proofbound.IsNonFinite)
 }
 
 func lineCoordinate(a, b, t float64) *big.Rat {
