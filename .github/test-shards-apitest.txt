@@ -3666,3 +3666,4 @@
 15	0.00	TestSurfaceSplitAcrossRefusals
 15	0.00	TestSurfaceSplitAcrossBelowTheSketchPlane
 15	0.00	TestSurfaceSplitAcrossNeedsStrictCover
+15	0.00	TestSurfaceSplitThroughAHoleLevelWithOtherHoles
