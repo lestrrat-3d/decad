@@ -232,7 +232,7 @@ func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	ev, rerr := retryShifted(ctx, err, op, boolshift.PiecesOf(mb), floor, attempt)
 	if rerr != nil && op == meshbool.OpIntersect && capFace == nil && coneFace == nil && errors.As(rerr, &touch) {
-		if empty := swappedEmpty(ctx, a, b, meshes, chordScale, tolMM, dPair); empty != nil {
+		if empty := swappedEmpty(ctx, a, b, meshes, chordScale, tolMM, dPair, floor); empty != nil {
 			return Evaluation{}, empty
 		}
 	}
@@ -245,7 +245,7 @@ func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 // the opposite way is the same relative move. Intersect is commutative, so the swapped pair's empty result is this
 // pair's, within the same reach; any other swapped outcome is dropped, so a result body never comes from the swap and
 // keeps this call's operand roles.
-func swappedEmpty(ctx context.Context, a, b *topo.Body, meshes OperandMesher, chordScale, tolMM, dPair float64) error {
+func swappedEmpty(ctx context.Context, a, b *topo.Body, meshes OperandMesher, chordScale, tolMM, dPair, floor float64) error {
 	twins := &operandTwins{}
 	_, err := evaluate(ctx, meshbool.OpIntersect, b, a, meshes, chordScale, nil, nil, twins, nil, nil, nil, nil, 0)
 	if err == nil {
@@ -264,7 +264,7 @@ func swappedEmpty(ctx context.Context, a, b *topo.Body, meshes OperandMesher, ch
 			ev, err := evaluate(ctx, meshbool.OpIntersect, b, a, meshes, chordScale, nil, nil, twins, shifts, nil, nil, nil, 0)
 			return ev, err
 		}
-		_, err = retryShifted(ctx, err, meshbool.OpIntersect, boolshift.PiecesOf(ma), 0, attempt)
+		_, err = retryShifted(ctx, err, meshbool.OpIntersect, boolshift.PiecesOf(ma), floor, attempt)
 	}
 	if isEmptyResult(err) {
 		return err
@@ -653,6 +653,8 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			} else {
 				mbDecide, mb, shiftDisplacement, err = boolshift.ShiftOperandMeshWithBudget(ctx, mb, piecesB, shifts, &shrink, replay)
 			}
+		} else if leavesGates(ctx, replay, fixed) {
+			mbDecide, mb, shiftDisplacement, err = boolshift.ShiftOperandMeshUnscanned(ctx, mb, piecesB, shifts, &shrink)
 		} else {
 			mbDecide, mb, shiftDisplacement, err = boolshift.ShiftOperandMesh(ctx, mb, piecesB, shifts, &shrink)
 		}
@@ -1055,7 +1057,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if stitched.Held != nil {
 		payload.HeldChecks = []*topo.HeldCheck{stitched.Held}
 	}
-	if chainRefusal := errors.Join(bmA.ChainRefusal, bmB.ChainRefusal); leaveGates && (!separated || chainRefusal != nil) {
+	if chainRefusal := errors.Join(bmA.ChainRefusal, bmB.ChainRefusal); leaveGates && (!separated || hasShifts || chainRefusal != nil) {
 		if chainRefusal != nil {
 			chainRefusal = meshbool.StagingError(op, chainRefusal)
 		}

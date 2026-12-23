@@ -102,13 +102,21 @@ func ShiftOperandMesh(ctx context.Context, m *topo.Mesh, pc Pieces, shifts map[i
 	return ShiftOperandMeshWithBudget(ctx, m, pc, shifts, record, nil)
 }
 
+// ShiftOperandMeshUnscanned is ShiftOperandMesh without the scan for a moved
+// mesh that folds through itself. A modeling operation uses it, and the check
+// its result carries moves the operand again with the scan.
+func ShiftOperandMeshUnscanned(ctx context.Context, m *topo.Mesh, pc Pieces, shifts map[int]PieceShift,
+	shrink *UniformShrink) (decision, charged *topo.Mesh, displacementBound float64, err error) {
+	return shiftOperandMeshCore(ctx, m, pc, shifts, nil, shrink, nil, false)
+}
+
 func ShiftOperandMeshWithBudget(ctx context.Context, m *topo.Mesh, pc Pieces, shifts map[int]PieceShift, shrink *UniformShrink, replay *proofbound.ReplayBudget) (*topo.Mesh, *topo.Mesh, float64, error) {
-	return shiftOperandMeshCore(ctx, m, pc, shifts, nil, shrink, replay)
+	return shiftOperandMeshCore(ctx, m, pc, shifts, nil, shrink, replay, true)
 }
 func ShiftOperandMeshReplay(ctx context.Context, m *topo.Mesh, pc Pieces, shifts *ReplayShifts, shrink *UniformShrink, replay *proofbound.ReplayBudget) (*topo.Mesh, *topo.Mesh, float64, error) {
-	return shiftOperandMeshCore(ctx, m, pc, nil, shifts, shrink, replay)
+	return shiftOperandMeshCore(ctx, m, pc, nil, shifts, shrink, replay, true)
 }
-func shiftOperandMeshCore(ctx context.Context, m *topo.Mesh, pc Pieces, shifts map[int]PieceShift, ordered *ReplayShifts, shrink *UniformShrink, replay *proofbound.ReplayBudget) (decision, charged *topo.Mesh, displacementBound float64, err error) {
+func shiftOperandMeshCore(ctx context.Context, m *topo.Mesh, pc Pieces, shifts map[int]PieceShift, ordered *ReplayShifts, shrink *UniformShrink, replay *proofbound.ReplayBudget, scan bool) (decision, charged *topo.Mesh, displacementBound float64, err error) {
 	count := len(shifts)
 	var single PieceShift
 	if ordered != nil {
@@ -296,36 +304,10 @@ func shiftOperandMeshCore(ctx context.Context, m *topo.Mesh, pc Pieces, shifts m
 		worst = max(worst, d)
 	}
 
-	h := meshbool.HeldRounding{
-		Verts: verts, Tris: m.Triangles,
-		Exact: make([]proof.Xpt, len(verts)), Moved: moved, Movable: make([]bool, len(verts)),
-	}
-	for i, v := range verts {
-		if replay != nil {
-			h.Exact[i], err = proof.XptOfBounded(v, func(n uint64) error {
-				if err := replay.ReserveArray(ctx, n, 64); err != nil {
-					return err
-				}
-				return replay.ReserveRecords(ctx, n)
-			})
-			if err != nil {
-				return nil, nil, 0, err
-			}
-		} else {
-			h.Exact[i] = proof.XptOf(v)
+	if scan {
+		if err := refuseMovedFold(ctx, m, verts, moved, replay); err != nil {
+			return nil, nil, 0, err
 		}
-	}
-	var folded bool
-	if replay != nil {
-		folded, err = meshbool.HasHeldFoldReplay(ctx, h, replay.WorkBudget(ctx))
-	} else {
-		folded, err = meshbool.HasHeldFold(ctx, h)
-	}
-	if err != nil {
-		return nil, nil, 0, err
-	}
-	if folded {
-		return nil, nil, 0, ErrShiftDeclined
 	}
 
 	var beta []float64
@@ -469,6 +451,44 @@ func shiftOperandMeshCore(ctx context.Context, m *topo.Mesh, pc Pieces, shifts m
 		carryPlanar(m, &next, sh.Move, worst)
 	}
 	return decided, &next, worst, nil
+}
+
+// refuseMovedFold returns ErrShiftDeclined when m folds through itself with its
+// vertices at verts.
+func refuseMovedFold(ctx context.Context, m *topo.Mesh, verts []r3.Vec, moved []bool, replay *proofbound.ReplayBudget) error {
+	h := meshbool.HeldRounding{
+		Verts: verts, Tris: m.Triangles,
+		Exact: make([]proof.Xpt, len(verts)), Moved: moved, Movable: make([]bool, len(verts)),
+	}
+	var err error
+	for i, v := range verts {
+		if replay != nil {
+			h.Exact[i], err = proof.XptOfBounded(v, func(n uint64) error {
+				if err := replay.ReserveArray(ctx, n, 64); err != nil {
+					return err
+				}
+				return replay.ReserveRecords(ctx, n)
+			})
+			if err != nil {
+				return err
+			}
+		} else {
+			h.Exact[i] = proof.XptOf(v)
+		}
+	}
+	var folded bool
+	if replay != nil {
+		folded, err = meshbool.HasHeldFoldReplay(ctx, h, replay.WorkBudget(ctx))
+	} else {
+		folded, err = meshbool.HasHeldFold(ctx, h)
+	}
+	if err != nil {
+		return err
+	}
+	if folded {
+		return ErrShiftDeclined
+	}
+	return nil
 }
 
 // decisionMesh returns the copy of m the gates decide on: m with each held

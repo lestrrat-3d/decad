@@ -2,8 +2,11 @@ package booleaneval
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"maps"
 
+	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -16,7 +19,7 @@ type gateRunKey struct{}
 func gateOnly(ctx context.Context) bool { return ctx.Value(gateRunKey{}) == true }
 
 // leavesGates reports whether an attempt leaves the proximity and chain-depth
-// gates to verification: a modeling operation does, and a pair that Verify
+// gates, and the fold scan of a moved operand, to verification: a modeling operation does, and a pair that Verify
 // reads runs them, because no body would carry their answer.
 func leavesGates(ctx context.Context, replay *proofbound.ReplayBudget, fixed *FixedShiftedTool) bool {
 	return replay == nil && fixed == nil && ctx.Value(gateRunKey{}) == nil && topo.AssumesChecks(ctx)
@@ -55,6 +58,10 @@ func (g gateAttempt) run(ctx context.Context) error {
 	attempt := func(ctx context.Context, only bool) error {
 		_, err := evaluate(context.WithValue(ctx, gateRunKey{}, only), g.op, g.a, g.b, g.meshes, g.chordScale,
 			g.capFace, g.coneFace, &operandTwins{}, g.shifts, nil, nil, nil, 0)
+		// The attempt itself was made, so only the scan it left can decline it.
+		if errors.Is(err, errShiftDeclined) {
+			return fmt.Errorf("%w: the operand moved by the gap tolerance folds through itself", decaderr.ErrUnsupported)
+		}
 		return err
 	}
 	if err := attempt(ctx, true); err != nil || g.chain == nil {

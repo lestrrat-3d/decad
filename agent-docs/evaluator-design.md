@@ -1407,10 +1407,12 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   **Who runs the pre-pass.** An operation does not run it or the chain-depth
   gate (`agent-docs/command-api-design.md` §3.1). Its result keeps one unrun
   held check (`internal/booleaneval/held_gate.go`), and every body built from it
-  inherits the check. The check stores the attempt's operands, shifts and
+  inherits the check. A result whose second operand the gap tolerance moved
+  keeps the check too, because the operation does not scan the moved operand
+  for a fold (`agent-docs/gap-tolerance-design.md` §5.2). The check stores the attempt's operands, shifts and
   tolerances, not its meshes. A `Verify` call runs the attempt again up to the
   pre-pass, then answers with the chain-depth refusal the mesh pass kept, if
-  any. A coarse contact first gets the source-record trials of
+  any. A moved operand that folds is refused there. A coarse contact first gets the source-record trials of
   `coarseTrial`. A refusal reads as validity undecided. The pair readings of
   `Verify` and the bounded replay have no body to carry the check, so they run
   both gates where the text below says that a pair is refused. An operation
@@ -1737,6 +1739,16 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   exact surface and every vertex. It removes the fold that no float-box move
   can clear, where a needle thinner than one float step lies along an edge
   next to a fan of facets.
+
+  A facet whose three distinct corners round onto one line has no plane, and a
+  later Boolean cannot read its mesh as an operand. The stitch therefore gives
+  the two ends of such a facet's shortest edge one float when that edge is at
+  most 64 float steps long (`internal/meshbool/mesh_collapse_weld.go`). The
+  facet drops out as it does for two points that round to one float, and each
+  vertex is charged its whole distance from its exact point. The end that is
+  its exact point stays. When the welded mesh does not close, the stitch
+  rounds without the weld. The weld reads one facet at a time and does not
+  test whether the held mesh folds.
 
   A rigid or uniform placement of a held mesh (`Transform`, `Copy`, `ScaledAt`)
   runs the scan and a repair in these steps

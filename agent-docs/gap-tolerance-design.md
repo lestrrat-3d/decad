@@ -293,7 +293,7 @@ step.
    keeps the curved face's normals: its resting and tangent contacts close along them.
 9. An Intersect the retry still refuses is tried again with the operands swapped (`swappedEmpty`), moving the first
    operand: a second operand whose held mesh would fold under any move (`meshbool.HasHeldFold`, a sliver its rounding
-   flips) declines every shift, though the opposite move of the first operand is the same relative move. Intersect is
+   flips) declines every shift of a pair that `Verify` reads, though the opposite move of the first operand is the same relative move. Intersect is
    commutative, so the swapped pair's empty result, charged as item 3's is, is this pair's within the same reach. Only
    an empty result is taken: any other swapped outcome is dropped and the first refusal returned, so no result body
    ever comes from the swap with the operand roles reversed. A pair with a cap or cone certificate is not swapped,
@@ -331,8 +331,11 @@ the chords move with it, and every bound of the record grows by the largest coor
 reads and by the largest displacement on the copy the composition reads. A growth, a shift of some pieces only, a
 bounded replay and the charged copy of a rebuilt Union carry none.
 
-The ordinary trim amplification then charges the shift at every crossing. A shifted mesh that folds, and any pair
-that uses a spiral-join certificate, is declined.
+The ordinary trim amplification then charges the shift at every crossing. Any pair that uses a spiral-join
+certificate is declined. An operation does not scan the moved mesh for a fold
+(`boolshift.ShiftOperandMeshUnscanned`): its result's held check moves the operand again with the scan, and `Verify`
+reports a fold as validity undecided. The pair readings of `Verify` and the bounded replay decline a moved mesh that
+folds.
 
 The moved operand's retained tags (`agent-docs/faceted-source-retention-design.md` §3.1) follow the move
 (`MovedGroup`, `internal/boolshift/moved_tag.go`). A face of a piece translated by `s` lies on its tag translated

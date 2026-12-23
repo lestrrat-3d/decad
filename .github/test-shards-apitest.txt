@@ -227,7 +227,7 @@
 0	3.78	TestUnionHoledSharedSpanNearEqualPillarChargesItsWidth
 0	10.31	TestUnionHubAndRadialLugsAboutPermutedAxis
 0	0.01	TestUnionNearStraightVertexRefuses
-0	0.82	TestUnionRefusesTangentCylinder
+0	0.82	TestVerifyReportsUnionOfTangentCylinder
 0	0.02	TestUnionRejectsKnifeEdgeGraze
 0	7.39	TestUnionTaperedHubRadialLugRefusals
 0	1.43	TestUnionThreeRejectsAdjustedRegroup
@@ -2615,7 +2615,7 @@
 11	0.01	TestUnionBossTopKeepsTheBossCapRole
 11	8.05	TestUnionManyJoinsTwistedLoftTeethWithRootsInsideTheDisc
 11	7.01	TestUnionRefinedRefusesABoundTheJoinCannotMeetAndChangesNothing
-11	0.05	TestUnionRefusesPlacedPrismGrazingAlongAnEdge
+11	0.05	TestUnionOfPlacedPrismGrazingAlongAnEdge
 11	0.01	TestUnstitchAtomicCommitLeavesDocumentUnchanged
 11	0.01	TestVerifyCupWithinToleranceIsSound
 11	0.00	TestVerifyExactBodyPassesZeroTolerance
