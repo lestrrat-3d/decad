@@ -462,10 +462,10 @@ carries rounding (such as an inch distance), take the faceted path.
 A blind pocket `Cut` from either cap of an extruded plate that partly overlaps the plate's one through hole builds
 with no `Faceted` face when the plate, the hole and the pocket are drawn on parallel sketch planes with the same
 placement and every outline is made of lines along the sketch axes, circles and arcs: a rectangular pocket across a
-round hole or a slot, or a round pocket across a square hole. Any circle or arc in the result makes the volume read
-`Approximate` with a small proven bound. A round pocket across a round hole, a pocket wall at an angle to the sketch
-axes, a pocket edge tangent to the hole, a pocket drawn with lines overshooting its corners, and a pocket that also
-crosses the plate's outline take the faceted path.
+round hole or a slot, or a round pocket across a square or round hole. Any circle or arc in the result makes the volume
+read `Approximate` with a small proven bound. A pocket wall at an angle to the sketch axes, a pocket edge tangent to the
+hole, a pocket drawn with lines overshooting its corners, and a pocket that also crosses the plate's outline take the
+faceted path.
 
 Blind pockets `Cut` from the two caps of an extruded plate that meet at one level and overlap there in plan build with
 no `Faceted` face under the same drawing conditions: every outline is made of lines along the sketch axes, circles and

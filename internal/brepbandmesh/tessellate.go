@@ -86,6 +86,14 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		return nil, err
 	}
 
+	floors, err := brepwallmesh.CountFloors(bp, btopo, budget, func(face int) bool {
+		_, ok := imposed[face]
+		return ok
+	})
+	if err != nil {
+		return nil, err
+	}
+
 	refView := bp.RefView()
 	mesh := new(topo.Mesh)
 	var store, round []float64
@@ -126,7 +134,7 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		if s, ok := imposed[fi]; ok {
 			samples = &s
 		}
-		wm, err := brepwallmesh.ChordWall(ctx, f, btopo.Walls[fi], btopo.Embeds[fi], face, budget, work, samples, addVertex)
+		wm, err := brepwallmesh.ChordWall(ctx, f, btopo.Walls[fi], btopo.Embeds[fi], face, budget, work, samples, floors[fi], addVertex)
 		if err != nil {
 			return nil, err
 		}

@@ -2241,15 +2241,26 @@ exact crossing, §5), keyed by the two carriers and the side of the circle's
 centre the crossing lies on, the first loop to reach the key recording it,
 operand records before cells so a recorded corner wins; a crossing within
 twice its allowance of the centre's coordinate cannot name its side and
-misses; two circles crossing have no exact record and miss. Every unit is
-then rewritten between its two vertices, a line whole and a circular
+misses. Two circles crossing where the arrangement cut both take one float of
+the same table (`circleCrossing`), keyed by the two circles and the side of
+the line through their centres the crossing lies on. Each circle's own walk
+rounds the crossing to its own float, so the first loop to reach the key
+records its walked end, and the vertex carries the largest, over every loop
+reaching the key, of both ends' cut and walk allowances and the recorded
+float's proven distance from the exact crossing of the two segments (§5). An
+end within twice its own error of the centre line cannot name its side, as
+at a near tangency, and two circles with an end the arrangement did not cut
+have no computed crossing: both stand only where the two ends are one recorded
+point, and miss where they differ. Every unit is then rewritten between its two vertices, a line whole and a circular
 fragment as an arc pinned there about its recorded centre.
 
 **Faces.** Each level's horizontal faces — the bottom cap, the top cap,
 and each interface's floors and ceilings — are planar faces in the
 reference frame (operand A's), their line units split at every vertex of
 the body at that level on the unit's carrier, their circle units at every
-vertex on the circle. A vertex of the body at a level is a horizontal
+vertex on the circle. Two vertices of one circle are ordered by their held
+angles, and miss where those lie within `1e-9` rad or within the angle their
+own displacements can turn them through. A vertex of the body at a level is a horizontal
 face's loop vertex there, or a level where a slab region's junction starts,
 ends or changes its two carriers. Every straight wall on an axis-aligned
 carrier plane becomes one planar face per material side, in a frame whose
@@ -2279,8 +2290,10 @@ parameter. A junction is a canonical vertex, and `LoopOf` and the face writers
 record only canonical points, recorded levels and whole lines. A vertex where
 a line meets a circle or another oblique line reads a cut end, and
 `stackedbrep`'s `ubEnds` adds that cut's charge to the vertex's own allowance,
-with `crossingOffset` on top. A circle-circle junction (`recordedJunction`)
-takes the larger `ubEnds` allowance of its two ends. So an axis-aligned
+with `crossingOffset` on top. A circle-circle junction takes the larger
+`ubEnds` allowance of its two ends, with `crossingOffset` beside it where both
+ends are cuts (`circleCrossing`) and alone at a recorded point
+(`recordedJunction`). So an axis-aligned
 result's faces are exact rational data even when a merge falls back to
 `CutDisplacementAllow` for a cut: the L bracket's base side is cut at the
 upright's wall, an interior point of the merged edge and a corner only of the
@@ -2739,9 +2752,9 @@ wall are pinned between those vertices about the recorded centre. Any circle
 or arc in the result makes its volume `Approximate` with a proven bound, even
 when every level is exact and no line crosses a circle (a disc plate's rim).
 Only a result whose loops are all lines, with exact levels, reads `Exact`. Two circles
-or arcs crossing, a round pocket across a round hole, have no exact vertex
-record: the engine misses unless both loops end at one recorded point, and the
-pair takes the mesh path. A floor or ceiling cell with a hole, such as the
+or arcs crossing, a round pocket across a round hole, meet at one vertex with
+its own allowance, as "A1 as a brep" places them, and a crossing too near
+their centre line misses. A floor or ceiling cell with a hole, such as the
 annulus a round pocket leaves around a smaller round hole, also misses in the
 engine, so a counterbore keeps the stacked payload of A2 (stacked §7 stage 2).
 A merged slab loop whose recorded junctions do not meet, such as a pocket
@@ -3670,7 +3683,12 @@ cancelling pair of faces widens the bound rather than narrowing it.
 nodes, resolving each record face to the face whose origins carry its role.
 A planar face chords its loops and triangulates them through the cap path
 (`internal/triangulation`, tessellation §5), sharing every arc's chord samples with
-the swept wall that owns the arc (tessellation §3). A swept wall is the
+the swept wall that owns the arc (tessellation §3). A planar loop of two
+edges sets a floor under its walls' chord counts
+(`internal/brepwallmesh.CountFloors`). Where the loop would have two samples,
+its arcs take two chords each. Where the two arcs bulge the same way and part
+at their corners by no more than an outer chord turns, both take the larger
+count, so the outer arc's chords stay outside the inner arc's. A swept wall is the
 prism wall path over its own segment and interval: each interior sample
 holds a vertex at every split level of either side line, and each side
 line's own column a vertex at its own splits alone, so each side piece's two
@@ -5803,12 +5821,11 @@ Stages 1 to 3 are implemented. Stage 4 is not.
 
    A blind tool crossing one existing through hole on a prism target, every
    loop of axis-aligned lines, circles and arcs (a rectangle across a round
-   hole or a slot, a round pocket across a square hole), uses general-boolean
+   hole or a slot, a round pocket across a square or round hole), uses general-boolean
    §3 A7's BRep path. Its partial floor cannot be represented by this
    payload's whole column rings. A7 reads the tool's and the target's denoted
-   levels (§2.1) where the tool ends at a target cap. A round pocket across a
-   round hole, where two circles cross, takes the mesh path, and a pocket
-   enclosing the hole keeps stage 2's payload.
+   levels (§2.1) where the tool ends at a target cap. A pocket enclosing the
+   hole keeps stage 2's payload.
 4. **Surveys and clearance (not implemented).** DX7, DX8, DX6 and `analyticBodiesEqual` for the
    stacked payload; §6 states the current staged answers.
 
