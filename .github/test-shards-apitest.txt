@@ -3630,3 +3630,4 @@
 15	0.50	TestSweepTwistWideThinOtherSenseKeepsOneCell
 15	0.50	TestVerifyPassesVeryThinTwist
 15	0.50	TestSweepTwistRefusesSectionNeedingTooManyCells
+15	0.05	TestVerifyReportsCopyThatPinchesTwoShells

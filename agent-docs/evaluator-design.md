@@ -1756,8 +1756,8 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   read, so the placement welds vertices rounded onto one position, drops the
   facets left with a repeated corner and splits a facet whose three corners
   round onto one line, charging the moved corners as above
-  (`meshbool.RebuildRounded`). Where that would leave an edge unpaired or drop a
-  whole component, the rounded mesh is kept as it is. The scan reads as follows
+  (`meshbool.RebuildRounded`). Where that would leave an edge unpaired, join two
+  fans of facets at one vertex or drop a whole component, the rounded mesh is kept as it is. The scan reads as follows
   (`internal/meshbool/held_embedding.go`):
   - **Round to nearest, then check.** Each exact vertex rounds to its nearest
     float, and coincident roundings weld as above. A held vertex is MOVED when
