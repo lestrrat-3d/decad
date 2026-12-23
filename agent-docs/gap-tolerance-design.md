@@ -206,6 +206,11 @@ between exact planes. The shift then clears the chord error of the facets it mov
 When no shift within the reach clears that Slack, `booleaneval.retryLeft` searches once more without it, and the check
 that the result carries decides whether the shift was long enough. The pair readings of `Verify` meet all four.
 
+A Union whose contacts are all flush faces with that Slack is first shrunk (`booleaneval.shrinkFlush`, item 6), by
+steps no shorter than the shrink that moves every contact facet along its own normal past its Slack with the 5% margin
+(`shrinkNeed`). A translation there would leave a sliver along a shared bore, which a later modify operation cannot
+bevel.
+
 `booleaneval.Evaluate` reads the error and runs the Boolean again with the second operand moved:
 
 1. Directions come from the contacts (`shiftDirections`). Every contact must open: the shift's component along each

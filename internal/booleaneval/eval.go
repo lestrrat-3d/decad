@@ -227,6 +227,11 @@ func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	retry := retryShifted
 	if leavesGates(ctx, nil, nil) {
 		retry = retryLeft
+		if op == meshbool.OpUnion {
+			if joined, serr := shrinkFlush(ctx, err, mb, boolshift.PiecesOf(mb), attempt); serr != err {
+				return joined, serr
+			}
+		}
 	}
 	ev, rerr := retry(ctx, err, op, boolshift.PiecesOf(mb), attempt)
 	if rerr != nil && op == meshbool.OpIntersect && capFace == nil && coneFace == nil && errors.As(rerr, &touch) {
