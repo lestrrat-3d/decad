@@ -377,6 +377,12 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	} else {
 		next.DPair = SourceDiameterUpper(next.Verts, next.MeshBound)
 	}
+	// The held box says nothing about true boundary the mesh misses, so the
+	// source diameter carries through the map's stretch. MeshBound covers the
+	// held vertices' rounding at both ends of a pair.
+	next.DPair = max(next.DPair, proofbound.AbsSumUpper(
+		proofbound.ProductUpper(fp.DPair, proofbound.AbsSumUpper(1, charge.Stretch)),
+		proofbound.ProductUpper(2, placed.MeshBound)))
 	if proofbound.IsNonFinite(next.DPair) {
 		return nil, fmt.Errorf("%w: the placed pair diameter has no finite proof", decaderr.ErrUnsupported)
 	}
