@@ -164,13 +164,13 @@ func planTools(ctx context.Context, target *Body, tools []*Body) ([]*Body, bool,
 	if len(tools) < 2 {
 		return tools, false, nil
 	}
-	base, ok := bodyNode(target).Payload.(prismrecord.Payload)
+	base, ok := bodyNode(target).ReadPayload().(prismrecord.Payload)
 	if !ok {
 		return tools, true, nil
 	}
 	prisms := make([]prismrecord.Payload, len(tools))
 	for i, tool := range tools {
-		p, ok := bodyNode(tool).Payload.(prismrecord.Payload)
+		p, ok := bodyNode(tool).ReadPayload().(prismrecord.Payload)
 		if !ok {
 			return tools, true, nil
 		}
