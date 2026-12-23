@@ -62,9 +62,6 @@ type work struct {
 	// faceIx numbers the held body's faces as fp.FaceOf does, for the routes
 	// whose band reads an end plane's provenance (onTagPlane); nil otherwise.
 	faceIx map[*topo.Face]int
-	// pastRun holds, for each end of an R6a arc whose past-corner end pastCornerTangent decided, the run of G's loop
-	// from W to the first vertex decided below the plane; the cap's reach check takes it as below the plane.
-	pastRun [2][]int
 	// seam holds, for a held edge along an end plane that a band cut made a
 	// vertex on, those vertices; build splits every facet that keeps the edge
 	// (splitSeams).
@@ -93,10 +90,10 @@ type work struct {
 	// quadArea is the error charge of the quadrature that gives the exact areas of an R6a arc
 	// (bracketIntegral); measureChange adds it to both the area bound and the exact area.
 	quadArea float64
-	// unclear is the first clearance the held bounds refuse, and audit the facet-contact tests of the finished
-	// mesh. Verification runs both (heldChecks): neither shapes the rewrite.
+	// unclear is the first clearance the held bounds refuse, and scan the contact scan of the finished mesh
+	// (finishedMesh). Verification reads both (heldChecks): neither shapes the rewrite.
 	unclear error
-	audit   *stripAudit
+	scan    *contactScan
 }
 
 type ringPt struct {
@@ -232,15 +229,15 @@ func (w *work) fits(gap, margin float64, what string) error {
 func (w *work) heldChecks() []*topo.HeldCheck {
 	checks := slices.Clone(w.fp.HeldChecks)
 	// The check outlives the rewrite, so it captures these two and not w.
-	unclear, audit := w.unclear, w.audit
-	if unclear == nil && audit == nil {
+	unclear, scan := w.unclear, w.scan
+	if unclear == nil && scan == nil {
 		return checks
 	}
 	return append(checks, topo.NewHeldCheck(func(ctx context.Context) error {
-		if unclear != nil || audit == nil {
+		if unclear != nil || scan == nil {
 			return unclear
 		}
-		return audit.run(ctx)
+		return scan.run(ctx)
 	}))
 }
 

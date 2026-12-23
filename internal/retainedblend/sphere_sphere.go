@@ -224,14 +224,13 @@ func (s sphereSphereRim) section(spec blendSpec, tau float64) (meridian, [2]floa
 	return m, tb, nil
 }
 
-// checkOtherEdges refuses (SR5) a blend whose setback zone reaches another edge of either sphere face: every vertex of
-// a boundary loop of the face but its rim loop must stand beyond the setback tb[k], by its bound beta, the slack and
-// tau. The rim loop is the first loop whose every vertex lies on the rim; a face with none checks all its loops, the
-// rim's own loop among them, which then refuses. The refusal is ErrUnsupported even when the bounds prove the vertex
-// inside the zone, because a blend may still exist across that edge.
-func (s sphereSphereRim) checkOtherEdges(fp facetedrecord.Payload, faceIndex map[*topo.Face]int, tb [2]float64,
-	beta []float64, tau float64) error {
-	slack := s.slack()
+// checkOtherEdges refuses (SR5) a blend whose cut would take another edge of either sphere face: every vertex of a
+// boundary loop of the face but its rim loop must stand beyond the setback tb[k]. One that does so by no more than its
+// bound, the slack and tau is left to verification (fits). The rim loop is the first loop whose every vertex lies on the
+// rim; a face with none checks all its loops, the rim's own loop among them, which then refuses. The refusal is
+// ErrUnsupported even when the bounds prove the vertex inside the zone, because a blend may still exist across that edge.
+func (s sphereSphereRim) checkOtherEdges(w *work, faceIndex map[*topo.Face]int, tb [2]float64) error {
+	fp, slack := w.fp, s.slack()
 	for k := range 2 {
 		loops, err := boundaryLoops(fp.Tris, facetsOfFace(fp.FaceOf, faceIndex[s.face[k]]))
 		if err != nil {
@@ -239,16 +238,19 @@ func (s sphereSphereRim) checkOtherEdges(fp facetedrecord.Payload, faceIndex map
 		}
 		skipped := false
 		for _, loop := range loops {
-			if !skipped && s.wholeOnRim(fp, loop, beta) {
+			if !skipped && s.wholeOnRim(fp, loop, w.beta) {
 				skipped = true
 				continue
 			}
 			for _, v := range loop {
-				if s.side[k]*s.height(fp.Verts[v])-tb[k] > beta[v]+slack+tau {
-					continue
+				gap := s.side[k]*s.height(fp.Verts[v]) - tb[k]
+				if !(gap > 0) {
+					return fmt.Errorf("%w: the blend of the sphere-sphere rim reaches another edge of a sphere face at %s",
+						decaderr.ErrUnsupported, selectorquery.RenderVec(fp.Verts[v]))
 				}
-				return fmt.Errorf("%w: the blend of the sphere-sphere rim reaches another edge of a sphere face at %s",
-					decaderr.ErrUnsupported, selectorquery.RenderVec(fp.Verts[v]))
+				if err := w.fits(gap, w.beta[v]+slack+w.tau, "a sphere face"); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -286,7 +288,7 @@ func rewriteSphereSphereRim(ctx context.Context, env topo.Env, fp facetedrecord.
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkOtherEdges(fp, faceIndex, tb, w.beta, w.tau); err != nil {
+	if err := s.checkOtherEdges(w, faceIndex, tb); err != nil {
 		return nil, err
 	}
 	dist := func(p r3.Vec) float64 { return m.dist(s.meridianOf(p)) }

@@ -7,7 +7,6 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/r3"
 )
 
 // The removed band of an arc's wall when the wall is not one-sided or extends
@@ -138,23 +137,10 @@ func (w *work) clipArcWallBand(f faceLoops, a arcRim, tb float64, run edgeRun, k
 	}
 	for v, gone := range cuts.removed {
 		if gone && !exempt[v] {
-			return fail(fmt.Errorf("%w: another part of the wall lies within the blend's reach of the edge",
+			return fail(fmt.Errorf("%w: the blend removes a corner of another face on the wall",
 				decaderr.ErrUnsupported))
 		}
 	}
-	for _, loop := range f.loops {
-		for k, v := range loop {
-			q := loop[(k+1)%len(loop)]
-			if exempt[v] && exempt[q] {
-				continue
-			}
-			if band.chordMeets(w.verts[v], w.verts[q], max(w.beta[v], w.beta[q])+margin) {
-				return fail(fmt.Errorf("%w: another part of the wall lies within the blend's reach of the edge",
-					decaderr.ErrUnsupported))
-			}
-		}
-	}
-
 	// A trimming end's chain is cut where it crosses the setback plane; an
 	// extending end's chain stays whole and the strip ends at the band's corner.
 	inMain := func(v int) bool {
@@ -216,33 +202,6 @@ func (w *work) clipArcWallBand(f faceLoops, a arcRim, tb float64, run edgeRun, k
 		return fail(fmt.Errorf("%w: the wall's cut does not run from one end face to the other", decaderr.ErrUnsupported))
 	}
 	return ids, rem, pb, cuts, nil
-}
-
-// chordMeets reports whether the segment pq comes within infl of the band: a
-// point of it lies inside every plane of the band widened by infl. The wall's
-// own boundary must stay clear of the band by the held bounds, or the blend may
-// consume a feature of the wall it cannot see (SR4, SR5).
-func (b *wallBand) chordMeets(p, q r3.Vec, infl float64) bool {
-	lo, hi := 0.0, 1.0
-	for qi := bandGen; qi < bandOther+len(b.others); qi++ {
-		if qi != bandGen && b.exact(qi) == nil {
-			continue
-		}
-		v0, v1 := b.value(qi, p)+infl, b.value(qi, q)+infl
-		switch {
-		case v0 < 0 && v1 < 0:
-			return false
-		case v0 >= 0 && v1 >= 0:
-		case v0 < 0:
-			lo = math.Max(lo, v0/(v0-v1))
-		default:
-			hi = math.Min(hi, v0/(v0-v1))
-		}
-		if lo > hi {
-			return false
-		}
-	}
-	return true
 }
 
 // cuspParam is the profile parameter s at which a fillet's end curve on end

@@ -67,12 +67,6 @@ type chainWindow struct {
 	closeN   r3.Vec
 	closeO   r3.Vec
 	closing  []int
-	// readIn holds the held vertices clipByWindow read inside the window, closeV and the span vertices included.
-	// The reach gate reads them as points the rewrite builds the changed mesh from.
-	readIn []int
-	// crossed holds the face's boundary edges that clipByWindow split at an end corner: a crossing of the window on
-	// a boundary edge, which only an open window's end corner may make. The reach gate's end-circle run stops at one.
-	crossed map[undirected]bool
 }
 
 // splitClosing partitions win.onClose for a window with hasClose, before any clearance check or clip. For each
@@ -86,7 +80,7 @@ type chainWindow struct {
 //  4. Otherwise it goes to neither set, and the ordinary test reads it.
 //
 // It sets win.onClose to a new map and never mutates the one it was handed, which is endCut.onLine, shared across
-// placements and read by checkReach and closeWall. The split decides topology only; it admits nothing a later
+// placements and read by closeWall. The split decides topology only; it admits nothing a later
 // gate does not check.
 func (win *chainWindow) splitClosing(verts []r3.Vec) {
 	q0, q1 := win.corners[win.close], win.corners[win.close+1]
@@ -543,9 +537,9 @@ func errWindow(face int) error {
 	return fmt.Errorf("%w: the sphere chain's window on face %d leaves no margin", decaderr.ErrUnsupported, face)
 }
 
-// errReach refuses a rewrite that another face or boundary comes within reach of (D7 row 22).
-func errReach() error {
-	return fmt.Errorf("%w: another face of the body comes within the sphere chain's reach", decaderr.ErrUnsupported)
+// errCrossed refuses a rewrite whose cut or rebuilt face another boundary runs through (D7 row 22).
+func errCrossed() error {
+	return fmt.Errorf("%w: another boundary runs through a face the sphere chain cuts", decaderr.ErrUnsupported)
 }
 
 // errWindowMoves is the clearance failure that makes the caller move the window's corners and try again.

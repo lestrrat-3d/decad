@@ -213,9 +213,9 @@ func (a arcRim) cylBandEnd(w *work, f faceLoops, i int, run edgeRun) (*bandEnd, 
 }
 
 // cylEndChecks are endFaceRun's gates for a cylinder end: V's loop in G runs
-// between A's chain and B's chain, G is convex at V by the exact directions of
-// the two chains, and no other part of G comes within reach of the cap.
-func (a arcRim) cylEndChecks(w *work, i int, g faceLoops, chainA, chainB []int, reachIDs []int, margin float64) error {
+// between A's chain and B's chain, and G is convex at V by the exact directions
+// of the two chains.
+func (a arcRim) cylEndChecks(w *work, i int, g faceLoops, chainA, chainB []int, margin float64) error {
 	c := a.cyl[i]
 	end := a.ends[i]
 	li, ok := g.loopWith(end.v)
@@ -252,30 +252,6 @@ func (a arcRim) cylEndChecks(w *work, i int, g faceLoops, chainA, chainB []int, 
 		return fmt.Errorf("%w: an end face's turn at the edge's corner is undecided", decaderr.ErrUnsupported)
 	case -1:
 		return fmt.Errorf("%w: an end face's corner does not match the edge's convexity", decaderr.ErrUnsupported)
-	}
-	reach := 0.0
-	for _, v := range reachIDs {
-		reach = max(reach, w.verts[v].Sub(end.exact).Len())
-	}
-	reach += margin
-	skip := map[int]bool{end.v: true}
-	for _, v := range chainA {
-		skip[v] = true
-	}
-	for _, v := range chainB {
-		skip[v] = true
-	}
-	for _, lp := range g.loops {
-		for k, v := range lp {
-			q := lp[(k+1)%len(lp)]
-			if skip[v] && skip[q] {
-				continue
-			}
-			if distToSegment(end.exact, w.verts[v], w.verts[q]) < reach+w.beta[v]+w.beta[q] {
-				return fmt.Errorf("%w: another part of an end face comes within the blend's reach of the corner",
-					decaderr.ErrUnsupported)
-			}
-		}
 	}
 	return nil
 }
@@ -337,8 +313,8 @@ type splitEdge struct {
 // emitting both into w.out under G's group. chainA is A's chain and remA its
 // vertices the plane loses, endIDs the rows' end vertices from P_A (row 0) to
 // the wall's band corner, and wallRun the wall's cut from that corner back to V.
-// It returns the cap's range of w.out. Every check only refuses.
-func (a arcRim) capFacets(w *work, i int, g faceLoops, chainA, remA, endIDs, wallRun []int) ([2]int, error) {
+// Every check only refuses.
+func (a arcRim) capFacets(w *work, i int, g faceLoops, chainA, remA, endIDs, wallRun []int) error {
 	c := a.cyl[i]
 	slack := a.slack()
 	v0 := a.ends[i].v
@@ -355,7 +331,7 @@ func (a arcRim) capFacets(w *work, i int, g faceLoops, chainA, remA, endIDs, wal
 	for k, v := range seq {
 		sx[k] = x(v)
 		if k > 0 && !(sx[k] > sx[k-1]) {
-			return [2]int{}, noCol
+			return noCol
 		}
 	}
 	tp := x(pa)
@@ -368,7 +344,7 @@ func (a arcRim) capFacets(w *work, i int, g faceLoops, chainA, remA, endIDs, wal
 	var fresh []int
 	for j := 1; j < m; j++ {
 		if !(xs[j] > 0 && xs[j] < tp) {
-			return [2]int{}, fmt.Errorf("%w: a cap column lies outside the end face's top edge", decaderr.ErrUnsupported)
+			return fmt.Errorf("%w: a cap column lies outside the end face's top edge", decaderr.ErrUnsupported)
 		}
 		gap := min(math.Abs(xs[j]-xs[j-1]), math.Abs(xs[j+1]-xs[j]))
 		serves := false
@@ -393,7 +369,7 @@ func (a arcRim) capFacets(w *work, i int, g faceLoops, chainA, remA, endIDs, wal
 			}
 		}
 		if k+1 >= len(sx) {
-			return [2]int{}, noCol
+			return noCol
 		}
 		if edges[k] == nil {
 			edges[k] = &splitEdge{u: seq[k], v: seq[k+1]}
@@ -413,14 +389,15 @@ func (a arcRim) capFacets(w *work, i int, g faceLoops, chainA, remA, endIDs, wal
 			}
 		}
 		if len(hits) != 1 || split[hits[0]] {
-			return [2]int{}, fmt.Errorf("%w: an edge of the end face's top boundary does not border one facet",
+			return fmt.Errorf("%w: an edge of the end face's top boundary does not border one facet",
 				decaderr.ErrUnsupported)
 		}
 		split[hits[0]] = true
 		if err := a.splitChainEdge(w, g, hits[0], e, slack); err != nil {
-			return [2]int{}, err
+			return err
 		}
 	}
+
 	capFrom := len(w.out)
 
 	// The cap: the bottom chain from V to P_A and the top chain from V up the wall's
@@ -448,11 +425,11 @@ func (a arcRim) capFacets(w *work, i int, g faceLoops, chainA, remA, endIDs, wal
 	bottom[0] = start
 	K, L := len(bottom)-1, len(top)-1
 	if K < 2 || L < 2 {
-		return [2]int{}, folds
+		return folds
 	}
 	for k := 1; k <= K; k++ {
 		if !(x(bottom[k]) > x(bottom[k-1])) {
-			return [2]int{}, noCol
+			return noCol
 		}
 	}
 	pt := func(id int) pt2 { return a.unrollG(i, w.verts[id]) }
@@ -485,7 +462,7 @@ func (a arcRim) capFacets(w *work, i int, g faceLoops, chainA, remA, endIDs, wal
 	if len(c.noise) > 0 {
 		if !slices.ContainsFunc(w.out, func(t [3]int) bool { return hasDirected(t, v0, c.noise[0]) }) &&
 			!hasHeld(w, v0, c.noise[0]) {
-			return [2]int{}, fmt.Errorf("%w: the wall's boundary beside a cylinder end does not run away from V",
+			return fmt.Errorf("%w: the wall's boundary beside a cylinder end does not run away from V",
 				decaderr.ErrUnsupported)
 		}
 		seq := append([]int{v0}, c.noise...)
@@ -500,7 +477,7 @@ func (a arcRim) capFacets(w *work, i int, g faceLoops, chainA, remA, endIDs, wal
 	}
 	tris := [][3]int{{start, bottom[1], top[1]}}
 	if !positive(tris[0][0], tris[0][1], tris[0][2]) {
-		return [2]int{}, folds
+		return folds
 	}
 	bi, ti := 1, 1
 	for bi < K-1 || ti < L-1 {
@@ -530,12 +507,12 @@ func (a arcRim) capFacets(w *work, i int, g faceLoops, chainA, remA, endIDs, wal
 			break
 		}
 		if !took {
-			return [2]int{}, folds
+			return folds
 		}
 	}
 	last := [3]int{bottom[K-1], pa, top[L-1]}
 	if !positive(last[0], last[1], last[2]) {
-		return [2]int{}, folds
+		return folds
 	}
 	tris = append(tris, last)
 
@@ -565,7 +542,7 @@ func (a arcRim) capFacets(w *work, i int, g faceLoops, chainA, remA, endIDs, wal
 	for _, t := range closing {
 		va, vb, vc := w.verts[t[0]], w.verts[t[1]], w.verts[t[2]]
 		if !(vb.Sub(va).Cross(vc.Sub(va)).Len() > 2*proofbound.FacetAreaTermSlop(va, vb, vc)) {
-			return [2]int{}, fmt.Errorf("%w: a cap triangle beside a cylinder end has no area", decaderr.ErrUnsupported)
+			return fmt.Errorf("%w: a cap triangle beside a cylinder end has no area", decaderr.ErrUnsupported)
 		}
 		charge(t)
 		w.emit(t, g.group)
@@ -582,7 +559,7 @@ func (a arcRim) capFacets(w *work, i int, g faceLoops, chainA, remA, endIDs, wal
 	for _, t := range w.out[capFrom:] {
 		w.capEps = max(w.capEps, w.beta[t[0]], w.beta[t[1]], w.beta[t[2]])
 	}
-	return [2]int{capFrom, len(w.out)}, nil
+	return nil
 }
 
 // hasDirected reports whether facet t runs from x to y.

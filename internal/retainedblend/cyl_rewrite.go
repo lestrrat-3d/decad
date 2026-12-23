@@ -335,7 +335,7 @@ func rewriteCylLine(ctx context.Context, env topo.Env, fp facetedrecord.Payload,
 	}
 	for v, gone := range removedB {
 		if gone && !exemptB[v] {
-			return nil, fmt.Errorf("%w: another part of the wall lies within the blend's reach of the edge", decaderr.ErrUnsupported)
+			return nil, fmt.Errorf("%w: the blend removes a corner of another face on the wall", decaderr.ErrUnsupported)
 		}
 	}
 
@@ -456,44 +456,16 @@ func rewriteCylLine(ctx context.Context, env topo.Env, fp facetedrecord.Payload,
 		}
 	}
 
-	// The plane keeps clear of the strip.
-	{
-		exempt := map[int]bool{c.ends[0].v: true, c.ends[1].v: true}
-		for _, v := range runA.inner {
-			exempt[v] = true
-		}
-		for i := range 2 {
-			for _, v := range runA.chain[i] {
-				exempt[v] = true
-			}
-		}
-		zone := []r3.Vec{k0, k1, w.verts[rowIdx[0][len(cols)-1]], w.verts[rowIdx[0][0]]}
-		for _, loop := range fA.loops {
-			for k, v := range loop {
-				q := loop[(k+1)%len(loop)]
-				if exempt[v] && exempt[q] {
-					continue
-				}
-				if w.nearZone(w.verts[v], w.verts[q], zone, nA, max(w.beta[v], w.beta[q])+margin) {
-					return nil, fmt.Errorf("%w: a face boundary comes within the blend's reach of the edge", decaderr.ErrUnsupported)
-				}
-			}
-		}
-	}
-
 	// The end faces.
 	var gLoops [2][][]int
-	var gainsG [2]bool
 	for i := range 2 {
 		col := 0
 		if i == 1 {
 			col = len(cols) - 1
 		}
 		rows := make([]int, m+1)
-		reach := make([]r3.Vec, m+1)
 		for j := range rows {
 			rows[j] = rowIdx[j][col]
-			reach[j] = w.verts[rows[j]]
 		}
 		kinds := [2]sideKind{kindA[i], kindB[i]}
 		// Where the wall extends past the corner, G's turn there is read from
@@ -514,34 +486,24 @@ func rewriteCylLine(ctx context.Context, env topo.Env, fp facetedrecord.Payload,
 				return nil, err
 			}
 		}
-		loops, gains, err := w.endFaceRun(c.ends[i], fG[i], runA.chain[i], runB.chain[i], kinds, remA[i], remB[i], rows,
-			run, reach, margin, convex, dirs)
+		loops, _, err := w.endFaceRun(c.ends[i], fG[i], runA.chain[i], runB.chain[i], kinds, remA[i], remB[i], rows,
+			run, margin, convex, dirs)
 		if err != nil {
 			return nil, err
 		}
 		gLoops[i] = loops
-		gainsG[i] = gains
 	}
 	aLoops, err := replaceRun(fA, runA, [2]int{c.ends[0].v, c.ends[1].v}, remA, kindA, rowIdx[0])
 	if err != nil {
 		return nil, err
 	}
-	// An end face that takes the cap is new surface where the cap lies: its
-	// rebuilt facets are cleared against the rest of the body as the strip is.
-	var taken [][2]int
 	for _, f := range []struct {
 		loops [][]int
 		n     r3.Vec
 		fl    faceLoops
-		takes bool
-	}{{aLoops, nA, fA, false}, {gLoops[0], c.ends[0].g.n, fG[0], extB[0] || gainsG[0]},
-		{gLoops[1], c.ends[1].g.n, fG[1], extB[1] || gainsG[1]}} {
-		from := len(w.out)
+	}{{aLoops, nA, fA}, {gLoops[0], c.ends[0].g.n, fG[0]}, {gLoops[1], c.ends[1].g.n, fG[1]}} {
 		if err := w.retriangulate(f.n, f.loops, f.fl.group); err != nil {
 			return nil, err
-		}
-		if f.takes {
-			taken = append(taken, [2]int{from, len(w.out)})
 		}
 		w.removed = append(w.removed, f.fl.facets...)
 	}
@@ -586,7 +548,6 @@ func rewriteCylLine(ctx context.Context, env topo.Env, fp facetedrecord.Payload,
 		groups[f.group].HasCentroid = false
 		groups[f.group].Centroid = measurement.VecMeasurement{}
 	}
-	w.checkStripClear(stripFrom, taken)
 	return w.build(ctx, env, groups, stripFrom, tag, faceIndex)
 }
 

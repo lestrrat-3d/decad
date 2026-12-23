@@ -37,7 +37,7 @@ type bridgeCorner struct {
 	corner spherepipe.Corner
 	pole   int // the held pole vertex P
 	// capHeld is the held vertices of cap's boundary loop (P, the V's, the seam arcs, the edge). It feeds
-	// plan.replaced only; the bridge box reads every vertex of the cap's facets (bridgeBox).
+	// plan.replaced.
 	capHeld []int
 	// walls is the two cylinder walls Y_a and Y_b, in the order every [2] field below uses. readBridge runs before
 	// m.forward is set, so readSphereChain picks each junction's index i by matching the canal neighbour's wall here.
@@ -1030,13 +1030,13 @@ func (r *chainRewrite) rebuildFlat(plan *chainWindows, k int) error {
 // The run is not between two held vertices, so neither locateBy nor replaceRun serves: both start and end at one
 // vertex. Leaving P in each direction of the loop, the seam whose line holds the first vertex after P is the one
 // walked there, and each seam takes exactly one direction. With dir = (Q_J − P)/|Q_J − P| and reach = |Q_J − P|, the
-// last walked vertex must satisfy (v − P)·dir > reach + β(v) + slack, else errReach; a vertex within clipTol of reach
+// last walked vertex must satisfy (v − P)·dir > reach + β(v) + slack, else errCrossed; a vertex within clipTol of reach
 // asks for another window, and those before it drop. P and both dropped runs must be one contiguous run of the loop,
 // which spliceRun replaces by seq, reversed unless seam 0 is the one walked backward.
 func (r *chainRewrite) cutFlatCorner(fl faceLoops, pole int, seams [2]chainSeam, seq []int) ([][]int, error) {
 	li, ok := fl.loopWith(pole)
 	if !ok || len(seq) < 2 {
-		return nil, errReach()
+		return nil, errCrossed()
 	}
 	loop := fl.loops[li]
 	n := len(loop)
@@ -1058,24 +1058,24 @@ func (r *chainRewrite) cutFlatCorner(fl faceLoops, pole int, seams [2]chainSeam,
 				continue
 			}
 			if which >= 0 {
-				return nil, errReach()
+				return nil, errCrossed()
 			}
 			which = i
 		}
 		if which < 0 || stepOf[which] != 0 {
-			return nil, errReach()
+			return nil, errCrossed()
 		}
 		stepOf[which] = step
 		chain := walk(loop, i0, step, onSeam(which))
 		dir := r.verts[corner[which]].Sub(p)
 		reach := dir.Len()
 		if !(reach > 0) {
-			return nil, errReach()
+			return nil, errCrossed()
 		}
 		dir = dir.Scale(1 / reach)
 		last := chain[len(chain)-1]
 		if !(r.verts[last].Sub(p).Dot(dir) > reach+proofbound.AbsSumUpper(r.beta[last], r.slack)) {
-			return nil, errReach()
+			return nil, errCrossed()
 		}
 		for _, v := range chain {
 			a := r.verts[v].Sub(p).Dot(dir)
@@ -1102,60 +1102,4 @@ func (r *chainRewrite) cutFlatCorner(fl faceLoops, pole int, seams [2]chainSeam,
 		return nil, err
 	}
 	return loops, nil
-}
-
-// bridgeBox is the reach box of bridged corner b (D4.5): the hull of every vertex of every facet of b.cap, the list
-// deleteCaps removes, and of the points exact, grown by the largest bound of those facet vertices plus slack. Every
-// point of the true cap lies within its facet's bound of a held cap facet, which lies in the hull of its vertices.
-func (r *chainRewrite) bridgeBox(b *bridgeCorner, exact []r3.Vec) facetBox {
-	var pts []r3.Vec
-	bound := 0.0
-	for _, t := range facetsOfFace(r.fp.FaceOf, r.faceIndex[b.cap]) {
-		for _, v := range r.fp.Tris[t] {
-			pts = append(pts, r.verts[v])
-			bound = max(bound, r.beta[v])
-		}
-	}
-	pts = append(pts, exact...)
-	if len(pts) == 0 {
-		return facetBox{}
-	}
-	box := facetBox{lo: pts[0], hi: pts[0]}
-	for _, p := range pts[1:] {
-		box = box.join(facetBox{lo: p, hi: p})
-	}
-	g := proofbound.AbsSumUpper(bound, r.slack)
-	pad := r3.Vec{X: g, Y: g, Z: g}
-	return facetBox{lo: box.lo.Sub(pad), hi: box.hi.Add(pad)}
-}
-
-// bridgeBoxes is the bridge box of every bridged member, from the float images of the corner's pole, its two base
-// anchors and its two junctions' wall contacts (D4.5).
-func (r *chainRewrite) bridgeBoxes() []facetBox {
-	ch := r.ch
-	n := len(ch.members)
-	var out []facetBox
-	for k, m := range ch.members {
-		b := m.bridge
-		if b == nil {
-			continue
-		}
-		jPrev, jNext := (k+n-1)%n, k
-		pole, _ := b.corner.Pole()
-		exact := []r3.Vec{pole, ch.seams[jPrev].baseAt, ch.seams[jNext].baseAt, ch.joins[jPrev].Wall, ch.joins[jNext].Wall}
-		out = append(out, r.bridgeBox(b, exact))
-	}
-	return out
-}
-
-// capFaces holds the face index of every bridged corner's cap: the reach check exempts their facets, which the
-// rewrite deletes, and the bridge boxes hold them.
-func (r *chainRewrite) capFaces() map[int]bool {
-	out := map[int]bool{}
-	for _, m := range r.ch.members {
-		if m.bridge != nil {
-			out[r.faceIndex[m.bridge.cap]] = true
-		}
-	}
-	return out
 }

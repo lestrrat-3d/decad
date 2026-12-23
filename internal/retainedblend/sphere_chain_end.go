@@ -396,7 +396,7 @@ func (r *chainRewrite) readSphereEndCut(i int, f float64) (*endCut, error) {
 			for j := 1; j < len(loop); j++ {
 				v := loop[((at+step*j)%len(loop)+len(loop))%len(loop)]
 				if !onCircle(v) {
-					return nil, errReach()
+					return nil, errCrossed()
 				}
 				if (angle(r.verts[v])-gamma)*math.Copysign(1, gamma-bv) >= 0 {
 					break
@@ -521,7 +521,7 @@ func (r *chainRewrite) rebuildEnd(plan *chainWindows, i int) error {
 	}
 	for j := 1; j <= len(ec.arc); j++ {
 		if j >= len(loop) || !arc[loop[j]] {
-			return errReach()
+			return errCrossed()
 		}
 	}
 	col := r.strips[ec.k].grid[ec.col]

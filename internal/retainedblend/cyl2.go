@@ -442,7 +442,7 @@ func (w *work) cutWall(fp facetedrecord.Payload, f faceLoops, run edgeRun, c cyl
 	}
 	for v, gone := range removed {
 		if gone && !exempt[v] {
-			return wallCut{}, fmt.Errorf("%w: another part of the wall lies within the blend's reach of the edge",
+			return wallCut{}, fmt.Errorf("%w: the blend removes a corner of another face on the wall",
 				decaderr.ErrUnsupported)
 		}
 	}

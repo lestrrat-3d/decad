@@ -681,7 +681,6 @@ func rewriteChain(ctx context.Context, env topo.Env, fp facetedrecord.Payload, c
 
 	// The end faces give way to the end columns.
 	var removedTrue, blendTrue float64
-	var taken [][2]int
 	if open {
 		seqs := make([][]int, len(ecuts))
 		for i := range ecuts {
@@ -691,12 +690,11 @@ func rewriteChain(ctx context.Context, env topo.Env, fp facetedrecord.Payload, c
 			}
 			seqs[i] = append(append([]int(nil), jrows[col]...), seam[col])
 		}
-		corners, caps, err := w.rebuildEnds(ecuts[:], seqs, spec.fillet, spec.r, tP, tW)
+		corners, err := w.rebuildEnds(ecuts[:], seqs, spec.fillet, spec.r, tP, tW)
 		if err != nil {
 			return nil, err
 		}
 		removedTrue += corners
-		taken = caps
 	}
 
 	// The strips.
@@ -796,7 +794,6 @@ func rewriteChain(ctx context.Context, env topo.Env, fp facetedrecord.Payload, c
 	} else {
 		w.chainPlanePieces(entries, tP, tW, spec, open)
 	}
-	w.checkStripClear(stripFrom, taken)
 	return w.build(ctx, env, groups, stripFrom, blendTag{trueArea: blendTrue}, faceIndex)
 }
 

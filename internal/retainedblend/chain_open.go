@@ -310,40 +310,6 @@ func (w *work) readEndCut(ec *chainEndCut, nP, rc, pW r3.Vec, uP int, leaves, co
 	if err := ec.readEndFaceKind(); err != nil {
 		return err
 	}
-	// Nothing else of the end face comes near the corner. The cap lies within the
-	// triangle of the corner and the two setback points, so within the farther of
-	// them; an oblique G puts the wall's farther than tW.
-	far := tW
-	if ec.oblique {
-		far = pW.Sub(ec.exact).Len()
-	}
-	reach := math.Max(tP, far)*math.Sqrt2 + margin
-	if ec.arc == nil && !ec.oblique {
-		// A square end's section lies in the triangle formed by its corner
-		// and setback points. Their enclosing ball about the corner is convex.
-		reach = math.Max(tP, tW) + margin
-	}
-	if ec.arc != nil {
-		reach = ec.arc.reach + margin
-	}
-	skip := map[int]bool{ec.v: true}
-	for _, chain := range chains {
-		for _, c := range chain {
-			skip[c] = true
-		}
-	}
-	for _, lp := range ec.fl.loops {
-		for k, v := range lp {
-			q := lp[(k+1)%len(lp)]
-			if skip[v] && skip[q] {
-				continue
-			}
-			if distToSegment(ec.exact, w.verts[v], w.verts[q]) < reach+w.beta[v]+w.beta[q] {
-				return fmt.Errorf("%w: another part of an end face comes within the blend's reach of the corner",
-					decaderr.ErrUnsupported)
-			}
-		}
-	}
 	return nil
 }
 
@@ -497,12 +463,9 @@ func checkEndTurns(ec *chainEndCut, rc, nP r3.Vec, leaves bool) error {
 // run holds only vertices nearer its corner than the setbacks, and readEndCut
 // places the last vertex of each of its chains beyond them; where two runs
 // would still share a vertex, the second splice finds its run broken and
-// refuses. It returns the signed exact area the end faces lose and, for each
-// end face that takes a cap, the range of w.out its new facets fill.
-func (w *work) rebuildEnds(ends []*chainEndCut, seqs [][]int, fillet bool, r, tP, tW float64) (float64, [][2]int,
-	error) {
+// refuses. It returns the signed exact area the end faces lose.
+func (w *work) rebuildEnds(ends []*chainEndCut, seqs [][]int, fillet bool, r, tP, tW float64) (float64, error) {
 	total := 0.0
-	var taken [][2]int
 	var err error
 	done := make([]bool, len(ends))
 	for i, first := range ends {
@@ -513,7 +476,6 @@ func (w *work) rebuildEnds(ends []*chainEndCut, seqs [][]int, fillet bool, r, tP
 		for k, lp := range first.fl.loops {
 			loops[k] = append([]int(nil), lp...)
 		}
-		takes := false
 		for j := i; j < len(ends); j++ {
 			ec := ends[j]
 			if ec.faceIx != first.faceIx {
@@ -522,12 +484,11 @@ func (w *work) rebuildEnds(ends []*chainEndCut, seqs [][]int, fillet bool, r, tP
 			done[j] = true
 			li := slices.IndexFunc(loops, func(lp []int) bool { return slices.Contains(lp, ec.v) })
 			if li < 0 {
-				return 0, nil, fmt.Errorf("%w: an end face does not hold the chain's corner", decaderr.ErrUnsupported)
+				return 0, fmt.Errorf("%w: an end face does not hold the chain's corner", decaderr.ErrUnsupported)
 			}
-			takes = takes || ec.takesCap()
 			if ec.wraps {
 				if loops[li], err = ec.wrapLoop(loops[li], seqs[j]); err != nil {
-					return 0, nil, err
+					return 0, err
 				}
 				total += ec.capArea(fillet, r, tP, tW)
 				continue
@@ -541,7 +502,7 @@ func (w *work) rebuildEnds(ends []*chainEndCut, seqs [][]int, fillet bool, r, tP
 			}
 			outside, _, err := splice(loops[li], run)
 			if err != nil {
-				return 0, nil, err
+				return 0, err
 			}
 			repl := append([]int(nil), seqs[j]...)
 			if ec.extendsW {
@@ -555,16 +516,12 @@ func (w *work) rebuildEnds(ends []*chainEndCut, seqs [][]int, fillet bool, r, tP
 			loops[li] = append(outside, repl...)
 			total += ec.capArea(fillet, r, tP, tW)
 		}
-		from := len(w.out)
 		if err := w.retriangulate(first.g.n, loops, first.fl.group); err != nil {
-			return 0, nil, err
-		}
-		if takes {
-			taken = append(taken, [2]int{from, len(w.out)})
+			return 0, err
 		}
 		w.removed = append(w.removed, first.fl.facets...)
 	}
-	return total, taken, nil
+	return total, nil
 }
 
 // capArea is the signed exact area the end face loses at this end: the

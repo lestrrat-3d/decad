@@ -329,38 +329,6 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 		}
 	}
 
-	// The faces beside the edge keep clear of the strip: no boundary segment of
-	// a face comes within the held bounds of the region the blend rewrites.
-	for _, side := range []struct {
-		f   faceLoops
-		run edgeRun
-		pl  plane
-		row int
-	}{{fA, runA, l.a, 0}, {fB, runB, l.b, m}} {
-		exempt := map[int]bool{l.ends[0].v: true, l.ends[1].v: true}
-		for _, v := range side.run.inner {
-			exempt[v] = true
-		}
-		for i := range 2 {
-			for _, v := range side.run.chain[i] {
-				exempt[v] = true
-			}
-		}
-		zone := []r3.Vec{l.ends[0].exact, l.ends[1].exact,
-			w.verts[rowIdx[1][side.row]], w.verts[rowIdx[0][side.row]]}
-		for _, loop := range side.f.loops {
-			for k, v := range loop {
-				q := loop[(k+1)%len(loop)]
-				if exempt[v] && exempt[q] {
-					continue
-				}
-				if w.nearZone(w.verts[v], w.verts[q], zone, side.pl.n, max(w.beta[v], w.beta[q])+margin) {
-					return nil, fmt.Errorf("%w: a face boundary comes within the blend's reach of the edge", decaderr.ErrUnsupported)
-				}
-			}
-		}
-	}
-
 	// The end faces: each loses the corner or gains the end cap, keeps clear of
 	// it, and agrees with the faces beside the edge about the chains.
 	var gLoops [2][][]int
@@ -368,7 +336,7 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 	for i := range 2 {
 		dirs := [2]r3.Vec{runA.dir[i], runB.dir[i]}
 		loops, t, err := w.endFace(l.ends[i], fG[i], runA.chain[i], runB.chain[i], kind[i], remA[i], remB[i],
-			rowIdx[i], endPoints(rowsAt, l.d, l.ends[i].g), margin, convex, &dirs)
+			rowIdx[i], margin, convex, &dirs)
 		if err != nil {
 			return nil, err
 		}
@@ -394,9 +362,6 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 	if err != nil {
 		return nil, err
 	}
-	// An end face that gains the cap is new surface where the cap lies: its
-	// rebuilt facets are cleared against the rest of the body as the strip is.
-	var taken [][2]int
 	// On the exact path no bound is written after these facets, so the slab term may read the corners' own
 	// bounds (agent-docs/exact-chamfer-design.md §4.4).
 	w.cornerSlab = exactFeet
@@ -404,16 +369,9 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 		f     faceLoops
 		loops [][]int
 		pl    plane
-		gains bool
-	}{{fA, aLoops, l.a, false}, {fB, bLoops, l.b, false},
-		{fG[0], gLoops[0], l.ends[0].g, gains[0]},
-		{fG[1], gLoops[1], l.ends[1].g, gains[1]}} {
-		from := len(w.out)
+	}{{fA, aLoops, l.a}, {fB, bLoops, l.b}, {fG[0], gLoops[0], l.ends[0].g}, {fG[1], gLoops[1], l.ends[1].g}} {
 		if err := w.retriangulate(c.pl.n, c.loops, c.f.group); err != nil {
 			return nil, err
-		}
-		if c.gains {
-			taken = append(taken, [2]int{from, len(w.out)})
 		}
 		w.removed = append(w.removed, c.f.facets...)
 	}
@@ -447,7 +405,6 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 		groups[f.group].HasCentroid = false
 		groups[f.group].Centroid = measurement.VecMeasurement{}
 	}
-	w.checkStripClear(stripFrom, taken)
 	return w.build(ctx, env, groups, stripFrom, tag, faceIndex)
 }
 
@@ -461,8 +418,7 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 // and refuses when they are too near parallel to tell. On the straight-edge
 // route a convex edge may end on a face reflex at the corner, which takes the
 // blend's end cap, and a concave edge adds the cap to every end face. gains
-// reports that G takes the blend's end cap, either way, and the caller must
-// clear the face's rebuilt facets with checkStripClear. Under a convex edge
+// reports that G takes the blend's end cap, either way. Under a convex edge
 // whose face A or B extends past the corner, G also takes the cap, but gains
 // stays false: each caller decides that case itself, as the plane–cylinder
 // route does for its extending wall. The other routes pass nil, read
@@ -470,8 +426,8 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 // face under a convex edge; the plane–cylinder route's dirs come only with an
 // extending wall, whose end face must be convex.
 func (w *work) endFace(end lineEnd, g faceLoops, chainA, chainB []int, kinds [2]sideKind, remA, remB, rows []int,
-	reachPts []r3.Vec, margin float64, convex bool, dirs *[2]r3.Vec) ([][]int, bool, error) {
-	return w.endFaceRun(end, g, chainA, chainB, kinds, remA, remB, rows, nil, reachPts, margin, convex, dirs)
+	margin float64, convex bool, dirs *[2]r3.Vec) ([][]int, bool, error) {
+	return w.endFaceRun(end, g, chainA, chainB, kinds, remA, remB, rows, nil, margin, convex, dirs)
 }
 
 // endFaceRun is endFace where B extends past the corner on a curved wall
@@ -480,7 +436,7 @@ func (w *work) endFace(end lineEnd, g faceLoops, chainA, chainB []int, kinds [2]
 // plane, to the corner. wallRun lists the cut's vertices between the two, in
 // order from the setback point; a planar B passes nil.
 func (w *work) endFaceRun(end lineEnd, g faceLoops, chainA, chainB []int, kinds [2]sideKind, remA, remB, rows,
-	wallRun []int, reachPts []r3.Vec, margin float64, convex bool, dirs *[2]r3.Vec) ([][]int, bool, error) {
+	wallRun []int, margin float64, convex bool, dirs *[2]r3.Vec) ([][]int, bool, error) {
 	li, ok := g.loopWith(end.v)
 	if !ok {
 		return nil, false, fmt.Errorf("%w: an end face does not hold the edge's corner", decaderr.ErrUnsupported)
@@ -535,29 +491,6 @@ func (w *work) endFaceRun(end lineEnd, g faceLoops, chainA, chainB []int, kinds 
 	if convexG != (convex || extended) && !takes {
 		return nil, false, fmt.Errorf("%w: an end face's corner does not match the edge's convexity",
 			decaderr.ErrUnsupported)
-	}
-	reach := 0.0
-	for _, p := range reachPts {
-		reach = max(reach, p.Sub(end.exact).Len())
-	}
-	reach += margin
-	skip := map[int]bool{end.v: true}
-	for _, v := range chainA {
-		skip[v] = true
-	}
-	for _, v := range chainB {
-		skip[v] = true
-	}
-	for _, lp := range g.loops {
-		for k, v := range lp {
-			q := lp[(k+1)%len(lp)]
-			if skip[v] && skip[q] {
-				continue
-			}
-			if distToSegment(end.exact, w.verts[v], w.verts[q]) < reach+w.beta[v]+w.beta[q] {
-				return nil, false, fmt.Errorf("%w: another part of an end face comes within the blend's reach of the corner", decaderr.ErrUnsupported)
-			}
-		}
 	}
 	run := map[int]bool{end.v: true}
 	for _, v := range remA {
@@ -659,46 +592,8 @@ const (
 	extends
 )
 
-// endPoints are the points a blend's rows reach on the end face g.
-func endPoints(rowsAt []r3.Vec, d r3.Vec, g plane) []r3.Vec {
-	out := make([]r3.Vec, len(rowsAt))
-	for j, p := range rowsAt {
-		out[j] = setbackPoint(p, d, g)
-	}
-	return out
-}
-
 // kindsOf is face f's kind at the two ends.
 func kindsOf(kind [2][2]sideKind, f int) [2]sideKind { return [2]sideKind{kind[0][f], kind[1][f]} }
-
-// nearZone reports whether the segment ab comes within margin of the planar
-// polygon zone, with normal n, or lies inside it.
-func (w *work) nearZone(a, b r3.Vec, zone []r3.Vec, n r3.Vec, margin float64) bool {
-	u, ok := perpendicular(n)
-	if !ok {
-		return true
-	}
-	v := n.Cross(u)
-	project := func(p r3.Vec) pt2 {
-		q := p.Sub(zone[0])
-		return pt2{q.Dot(u), q.Dot(v)}
-	}
-	ps := make([]pt2, len(zone))
-	loop := make([]int, len(zone))
-	for i, p := range zone {
-		ps[i] = project(p)
-		loop[i] = i
-	}
-	if insidePolygon(ps, loop, project(a)) || insidePolygon(ps, loop, project(b)) {
-		return true
-	}
-	for i := range zone {
-		if segmentDistance(a, b, zone[i], zone[(i+1)%len(zone)]) <= margin {
-			return true
-		}
-	}
-	return false
-}
 
 // segmentDistance is the distance between the segments ab and cd.
 func segmentDistance(a, b, c, d r3.Vec) float64 {

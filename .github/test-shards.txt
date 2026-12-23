@@ -579,3 +579,4 @@
 15	0.00	TestModifyCutterLeavesCrossingAuditUnrun
 15	0.10	TestCachedRefinedTwistMeshKeepsItsChecks
 15	0.10	TestLoftFacesInheritsSectionChecks
+15	0.45	TestRetainedOpenRootFilletLeavesContactToVerify

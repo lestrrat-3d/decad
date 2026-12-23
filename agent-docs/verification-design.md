@@ -1800,6 +1800,10 @@ verification results.
   undecided, because the check judged a held mesh. A contact that the body's
   own check proves of its own faces (`ErrDegenerate`) is proven invalid; an
   inherited one is not, because a later operation may have cut the fault away.
+  A retained edge blend holds one contact scan of its finished mesh: the facets
+  it made and their neighbours against the whole mesh, and its blend facets
+  against any separate part within the bounds
+  (`agent-docs/modify-design.md` Part M §5.6).
   Every check runs, and a proven contact of the body's own faces supplies the
   verdict and its message ahead of an inherited refusal.
   `Verify`, `VerifyMotion`, `VerifyLinkage` and `VerifyJointBox` read under

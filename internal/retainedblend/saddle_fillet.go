@@ -218,13 +218,6 @@ func filletSaddle(ctx context.Context, env topo.Env, fp facetedrecord.Payload, s
 	if err != nil {
 		return nil, err
 	}
-	strip := boxOf(f.verts, [3]int{grid[0], grid[0], grid[0]})
-	for _, v := range grid {
-		strip = strip.join(boxOf(f.verts, [3]int{v, v, v}))
-	}
-	if err := f.checkReach(faceIndex, win, xw, strip, proof.Chord); err != nil {
-		return nil, err
-	}
 	shaftGroup, err := f.groupOf(facetsOfFace(fp.FaceOf, faceIndex[s.big]))
 	if err != nil {
 		return nil, err
@@ -251,12 +244,10 @@ func filletSaddle(ctx context.Context, env topo.Env, fp facetedrecord.Payload, s
 		t1[k] = ringPt{idx: grid[k*(m+1)], ang: saddlecanal.Theta(k)}
 		t2[k] = ringPt{idx: grid[k*(m+1)+m], ang: saddlecanal.Theta(k)}
 	}
-	band1From := len(f.out)
 	eps1, area1, err := f.band(shaftRing, t1, shaftGroup, proof.Sample, true)
 	if err != nil {
 		return nil, err
 	}
-	band2From := len(f.out)
 	eps2, area2, err := f.band(boreRing, t2, boreGroup, proof.Sample, false)
 	if err != nil {
 		return nil, err
@@ -304,8 +295,6 @@ func filletSaddle(ctx context.Context, env topo.Env, fp facetedrecord.Payload, s
 	for v := len(fp.Verts); v < len(f.verts); v++ {
 		f.beta[v] = max(f.beta[v], eps)
 	}
-	f.checkStripClear(stripFrom, [][2]int{{band1From, band2From}, {band2From, stripFrom}})
-	f.audit.self = true
 	trueBands := proofbound.AbsSumUpper(area1.trueHi, area2.trueHi)
 	heldBands := proofbound.AbsSumUpper(area1.held, area2.held)
 	return f.buildSaddle(ctx, env, groups, stripFrom, proof, eps, heldBands, trueBands, faceIndex)
@@ -477,37 +466,6 @@ func (f *saddleFillet) windowClear(w shaftWindow, facets []int) bool {
 		}
 	}
 	return true
-}
-
-// checkReach refuses when anything but the two walls near this mouth comes
-// within the rewrite's reach: a facet of another face, or a segment of another
-// boundary loop of either wall, whose box grown by its bounds plus slack meets
-// the box of the window, the bore's cut-off end and the fillet
-// (agent-docs/modify-design.md Part E §4.10, SR5). The fillet's part is
-// strip, the box of the held strip's vertices, grown by chord: it holds both
-// the held strip and the exact fillet. Inside that box the solid's boundary is
-// then the two walls alone, on whichever side of each its material lies.
-func (f *saddleFillet) checkReach(faceIndex map[*topo.Face]int, w shaftWindow, xw float64, strip facetBox,
-	chord float64) error {
-	yMax, zMax := 0.0, 0.0
-	for _, c := range w.corners {
-		yMax, zMax = math.Max(yMax, math.Abs(c.u)), math.Max(zMax, math.Abs(c.w))
-	}
-	R := f.s.key.R
-	grow := proofbound.AbsSumUpper(f.s.betaBig, f.s.betaBore, f.slack)
-	xLo := math.Min(xw, math.Sqrt(math.Max(0, R*R-yMax*yMax))) - grow
-	// The bore's cut-off part runs from the seam to x_w: below the shaft
-	// wall's window inside the shaft and past R outside it.
-	lo := r3.Vec{X: xLo, Y: -yMax - grow, Z: -zMax - grow}
-	hi := r3.Vec{X: math.Max(R, xw) + grow, Y: yMax + grow, Z: zMax + grow}
-	a, b := f.s.key.pose.World(lo), f.s.key.pose.World(hi)
-	box := facetBox{
-		lo: r3.NewVec(math.Min(a.X, b.X), math.Min(a.Y, b.Y), math.Min(a.Z, b.Z)),
-		hi: r3.NewVec(math.Max(a.X, b.X), math.Max(a.Y, b.Y), math.Max(a.Z, b.Z)),
-	}
-	g := proofbound.AbsSumUpper(chord, f.slack)
-	box = box.join(facetBox{lo: strip.lo.Sub(r3.Vec{X: g, Y: g, Z: g}), hi: strip.hi.Add(r3.Vec{X: g, Y: g, Z: g})})
-	return checkMouthClear(f.fp, faceIndex, f.s, box, "fillet")
 }
 
 // pieceSet maps the vertices of one facet's pieces to their (y, z) points.
@@ -1226,21 +1184,7 @@ func (f *saddleFillet) bandTrueArea(shaft bool, cut []ringPt) (float64, error) {
 func (f *saddleFillet) buildSaddle(ctx context.Context, env topo.Env, groups []facetedrecord.Group, stripFrom int,
 	proof saddlecanal.Proof, eps, heldBands, trueBands float64, faceIndex map[*topo.Face]int) (*topo.Body, error) {
 	fp := f.fp
-	gone := map[int]bool{}
-	for _, t := range f.removed {
-		gone[t] = true
-	}
-	var facets [][3]int
-	var src []int
-	for i, t := range fp.Tris {
-		if !gone[i] {
-			facets = append(facets, t)
-			src = append(src, fp.Src[i])
-		}
-	}
-	facets = append(facets, f.out...)
-	src = append(src, f.outSrc...)
-	verts, beta, facets := compact(f.verts, f.beta, facets)
+	verts, beta, facets, src := f.finishedMesh()
 
 	oldArea, oldSlop := heldArea(fp.Verts, pick(fp.Tris, f.removed))
 	newArea, newSlop := heldArea(f.verts, f.out)

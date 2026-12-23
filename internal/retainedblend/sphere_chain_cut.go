@@ -38,16 +38,10 @@ type chainWindows struct {
 	corners []int
 	// ends[i] is an open end's reading in the rewrite: its corner vertices and runs (sphere_chain_end.go).
 	ends [2]*endCut
-	// bands holds the base's and walls' band ranges of w.out, caps the rebuilt end planes'.
-	bands [][2]int
-	caps  [][2]int
 	// replaced are the boundary-loop vertices the rewrite replaces.
 	replaced map[int]bool
 	epsBands float64
 	heldBand float64
-	// wallFaces holds every wall face index, endFaces every end plane's.
-	wallFaces map[int]bool
-	endFaces  map[int]bool
 }
 
 // cutWindows places every window at margin factor f, proves its margins, clips the faces, zips the bands and
@@ -57,8 +51,7 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 	n := len(ch.members)
 	mr := len(r.rows) - 1
 	plan := &chainWindows{walls: make([]*chainWindow, n), wallRings: make([][]ringPt, n), wallOff: make([]int, n),
-		wallCorners: make([][]cornerAt, n), replaced: map[int]bool{}, wallFaces: map[int]bool{},
-		endFaces: map[int]bool{}}
+		wallCorners: make([][]cornerAt, n), replaced: map[int]bool{}}
 	for k, m := range ch.members {
 		for _, v := range r.oldHeld(k) {
 			plan.replaced[v] = true
@@ -69,7 +62,6 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 				plan.replaced[v] = true
 			}
 		}
-		plan.wallFaces[r.faceIndex[m.wall]] = true
 	}
 	// The seam corners, made once per junction and shared by both walls' loops.
 	plan.corners = make([]int, len(ch.joins))
@@ -102,7 +94,6 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 			return nil, err
 		}
 		plan.ends[i] = ec
-		plan.endFaces[r.faceIndex[end.g]] = true
 		for _, v := range ec.arc {
 			plan.replaced[v] = true
 		}
@@ -139,13 +130,11 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 	if err != nil {
 		return nil, err
 	}
-	from := len(r.out)
 	eps, held, err := r.zipBand(plan.baseRing, exact, baseSurf, baseGroup, r.faceIndex[ch.base], ch.closed,
 		plan.base.span(), r.exactBound)
 	if err != nil {
 		return nil, err
 	}
-	plan.bands = append(plan.bands, [2]int{from, len(r.out)})
 	plan.epsBands, plan.heldBand = eps, held
 	for k, m := range ch.members {
 		win := plan.walls[k]
@@ -166,13 +155,11 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 		if err != nil {
 			return nil, err
 		}
-		from := len(r.out)
 		eps, held, err := r.zipBand(plan.wallRings[k], exact, surf, group, win.face, false, len(s.grid)-1,
 			r.exactBound)
 		if err != nil {
 			return nil, err
 		}
-		plan.bands = append(plan.bands, [2]int{from, len(r.out)})
 		plan.epsBands = max(plan.epsBands, eps)
 		plan.heldBand = proofbound.AbsSumUpper(plan.heldBand, held)
 	}
@@ -194,11 +181,9 @@ func (r *chainRewrite) cutWindows(f, shift float64) (*chainWindows, error) {
 			continue
 		}
 		r.movedFace = r.faceIndex[ch.ends[i].g]
-		from := len(r.out)
 		if err := r.rebuildEnd(plan, i); err != nil {
 			return nil, err
 		}
-		plan.caps = append(plan.caps, [2]int{from, len(r.out)})
 	}
 	return plan, nil
 }

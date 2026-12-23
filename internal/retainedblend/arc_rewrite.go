@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"slices"
 	"sort"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -400,54 +399,17 @@ func rewriteArc(ctx context.Context, env topo.Env, fp facetedrecord.Payload, a a
 	if err != nil {
 		return nil, err
 	}
-	// The plane keeps clear of the strip. On a cylinder end the plane also loses the
-	// region between its rim arc's ends and the setback arc's, along G, so the zone
-	// is the union of the two angular spans.
-	zone := rows[0].theta
-	if cyl {
-		zone = [2]float64{
-			min(zone[0], a.theta(a.ends[0].exact, zone[0])), max(zone[1], a.theta(a.ends[1].exact, zone[1])),
-		}
-	}
-	{
-		exempt := map[int]bool{a.ends[0].v: true, a.ends[1].v: true}
-		for _, v := range runA.inner {
-			exempt[v] = true
-		}
-		for i := range 2 {
-			for _, v := range runA.chain[i] {
-				exempt[v] = true
-			}
-		}
-		for _, loop := range fA.loops {
-			for k, v := range loop {
-				q := loop[(k+1)%len(loop)]
-				if exempt[v] && exempt[q] {
-					continue
-				}
-				lo, hi := w.segmentRadialRange(w.verts[v], w.verts[q])
-				if hi > math.Min(a.radius, rhoA)-margin-w.beta[v] && lo < math.Max(a.radius, rhoA)+margin+w.beta[v] &&
-					w.nearArcZone(a, w.verts[v], w.verts[q], rhoA, zone, margin+w.beta[v]) {
-					return nil, fmt.Errorf("%w: a face boundary comes within the blend's reach of the arc", decaderr.ErrUnsupported)
-				}
-			}
-		}
-	}
-
 	// The end faces.
 	var gLoops [2][][]int
-	var gainsG [2]bool
 	var capEnds, wallRuns [2][]int
 	for i := range 2 {
 		endIDs := make([]int, m+1)
-		reach := make([]r3.Vec, m+1)
 		for j := range endIDs {
 			c := rowCols[j][0]
 			if i == 1 {
 				c = rowCols[j][len(rowCols[j])-1]
 			}
 			endIDs[j] = c.idx
-			reach[j] = w.verts[c.idx]
 		}
 		// Where the wall extends past the end plane, the end face keeps the corner
 		// and takes the blend's end cap: the rows, the wall's cut along the end
@@ -494,8 +456,7 @@ func rewriteArc(ctx context.Context, env topo.Env, fp facetedrecord.Payload, a a
 				return nil, err
 			}
 			capEnds[i], wallRuns[i] = endIDs, wallRun
-			reachIDs := append(slices.Clone(endIDs), wallRun...)
-			if err := a.cylEndChecks(w, i, fG[i], runA.chain[i], []int{below}, reachIDs,
+			if err := a.cylEndChecks(w, i, fG[i], runA.chain[i], []int{below},
 				a.marginTan(i, margin)); err != nil {
 				return nil, err
 			}
@@ -503,63 +464,45 @@ func rewriteArc(ctx context.Context, env topo.Env, fp facetedrecord.Payload, a a
 		}
 		if cyl {
 			capEnds[i], wallRuns[i] = endIDs, wallRun
-			reachIDs := append(slices.Clone(endIDs), wallRun...)
-			if err := a.cylEndChecks(w, i, fG[i], runA.chain[i], runB.chain[i], reachIDs, margin); err != nil {
+			if err := a.cylEndChecks(w, i, fG[i], runA.chain[i], runB.chain[i], margin); err != nil {
 				return nil, err
 			}
 			continue
 		}
-		loops, gains, err := w.endFaceRun(a.ends[i], fG[i], runA.chain[i], runB.chain[i], [2]sideKind{trims, kindB[i]},
-			remA[i], remB[i], endIDs, wallRun, reach, margin, a.convex, nil)
+		loops, _, err := w.endFaceRun(a.ends[i], fG[i], runA.chain[i], runB.chain[i], [2]sideKind{trims, kindB[i]},
+			remA[i], remB[i], endIDs, wallRun, margin, a.convex, nil)
 		if err != nil {
 			return nil, err
 		}
 		gLoops[i] = loops
-		gainsG[i] = gains
 	}
-	// An end face that takes the cap is new surface where the cap lies: its
-	// rebuilt facets are cleared against the rest of the body as the strip is.
-	var taken [][2]int
 	faceList := []struct {
 		loops [][]int
 		n     r3.Vec
 		fl    faceLoops
-		gains bool
-	}{{aLoops, n, fA, false}}
+	}{{aLoops, n, fA}}
 	if !cyl {
-		faceList = append(faceList,
-			struct {
+		for i := range 2 {
+			faceList = append(faceList, struct {
 				loops [][]int
 				n     r3.Vec
 				fl    faceLoops
-				gains bool
-			}{gLoops[0], a.ends[0].g.n, fG[0], gainsG[0] || kindB[0] == extends},
-			struct {
-				loops [][]int
-				n     r3.Vec
-				fl    faceLoops
-				gains bool
-			}{gLoops[1], a.ends[1].g.n, fG[1], gainsG[1] || kindB[1] == extends})
+			}{gLoops[i], a.ends[i].g.n, fG[i]})
+		}
 	}
 	for _, f := range faceList {
-		from := len(w.out)
 		if err := w.retriangulate(f.n, f.loops, f.fl.group); err != nil {
 			return nil, err
-		}
-		if f.gains {
-			taken = append(taken, [2]int{from, len(w.out)})
 		}
 		w.removed = append(w.removed, f.fl.facets...)
 	}
 	// A cylinder end face is not retriangulated: its held facets stay but for the ones a
-	// cap column splits, and the cap is new surface, cleared as a taken cap is.
+	// cap column splits.
 	if cyl {
 		for i := range 2 {
-			r, err := a.capFacets(w, i, fG[i], runA.chain[i], remA[i], capEnds[i], wallRuns[i])
-			if err != nil {
+			if err := a.capFacets(w, i, fG[i], runA.chain[i], remA[i], capEnds[i], wallRuns[i]); err != nil {
 				return nil, err
 			}
-			taken = append(taken, r)
 		}
 	}
 
@@ -605,7 +548,6 @@ func rewriteArc(ctx context.Context, env topo.Env, fp facetedrecord.Payload, a a
 		groups[f.group].HasCentroid = false
 		groups[f.group].Centroid = measurement.VecMeasurement{}
 	}
-	w.checkStripClear(stripFrom, taken)
 	return w.build(ctx, env, groups, stripFrom, tag, faceIndex)
 }
 
@@ -677,26 +619,6 @@ func zipOpen(a, b []colPt) [][3]int {
 		j++
 	}
 	return out
-}
-
-// nearArcZone reports whether segment pq comes within reach of the annular
-// sector the plane loses: between the rim and the setback circle, over the
-// angles the setback arc spans.
-func (w *work) nearArcZone(a arcRim, p, q r3.Vec, rhoA float64, span [2]float64, reach float64) bool {
-	lo, hi := math.Min(a.radius, rhoA)-reach, math.Max(a.radius, rhoA)+reach
-	const samples = 64
-	for i := 0; i <= samples; i++ {
-		x := p.Add(q.Sub(p).Scale(float64(i) / samples))
-		rho := a.radial(x)
-		if rho < lo || rho > hi {
-			continue
-		}
-		th := a.theta(x, (span[0]+span[1])/2)
-		if th >= span[0]-reach/math.Max(rho, reach) && th <= span[1]+reach/math.Max(rho, reach) {
-			return true
-		}
-	}
-	return false
 }
 
 // clipArcWall cuts the wall at the setback height tb below the rim, keeping the

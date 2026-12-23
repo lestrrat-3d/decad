@@ -228,7 +228,7 @@ func (p openRoot) trims(w *work, margin float64) ([5]rootTrim, error) {
 	if err := p.checkOpenTrims(w, trims, baseEnds, margin); err != nil {
 		return trims, err
 	}
-	return trims, p.checkRootReach(w, trims, margin)
+	return trims, nil
 }
 
 func rootRun(loop, run []int) int {
@@ -304,60 +304,6 @@ func (p openRoot) checkOpenTrims(w *work, trims [5]rootTrim, baseEnds [2]int, ma
 		}
 		if !rootPast(a, w.verts[other], p.planes[rootBase].n, margin) {
 			return rootRefusal("reaches the end plane boundary beside a wall")
-		}
-	}
-	return nil
-}
-
-func rootBox(a, b r3.Vec) facetBox {
-	return facetBox{
-		lo: r3.NewVec(min(a.X, b.X), min(a.Y, b.Y), min(a.Z, b.Z)),
-		hi: r3.NewVec(max(a.X, b.X), max(a.Y, b.Y), max(a.Z, b.Z)),
-	}
-}
-
-func rootOffset(v r3.Vec, amount float64) r3.Vec {
-	if amount >= 0 {
-		return r3.NewVec(proof.NextUp(v.X+amount), proof.NextUp(v.Y+amount), proof.NextUp(v.Z+amount))
-	}
-	return r3.NewVec(proof.NextDown(v.X+amount), proof.NextDown(v.Y+amount), proof.NextDown(v.Z+amount))
-}
-
-func (p openRoot) checkRootReach(w *work, trims [5]rootTrim, margin float64) error {
-	first, last := w.verts[p.ids[0]], w.verts[p.ids[3]]
-	reach := rootBox(first, last)
-	for _, v := range p.ids[1:3] {
-		reach = reach.join(rootBox(w.verts[v], w.verts[v]))
-	}
-	reach = facetBox{lo: rootOffset(reach.lo, -margin), hi: rootOffset(reach.hi, margin)}
-	for j, triangle := range w.fp.Tris {
-		if slices.Contains(p.faces[:], w.fp.FaceOf[j]) {
-			continue
-		}
-		beta := max(w.beta[triangle[0]], w.beta[triangle[1]], w.beta[triangle[2]])
-		b := boxOf(w.verts, triangle)
-		b = facetBox{lo: rootOffset(b.lo, -beta), hi: rootOffset(b.hi, beta)}
-		if reach.meets(b) {
-			return rootRefusal("reaches an unrelated facet")
-		}
-	}
-	base := trims[rootBase].loops[0]
-	start, count := trims[rootBase].replace[0], trims[rootBase].replace[1]
-	for j := count; j < len(base)-1; j++ {
-		a, b := base[(start+j)%len(base)], base[(start+j+1)%len(base)]
-		if reach.meets(rootBox(w.verts[a], w.verts[b])) {
-			return rootRefusal("reaches another carrier boundary")
-		}
-	}
-	capLoop := trims[rootCap].loops[0]
-	for _, id := range [2]int{p.ids[0], p.ids[3]} {
-		v := w.verts[id]
-		window := facetBox{lo: rootOffset(v, -margin), hi: rootOffset(v, margin)}
-		for j, a := range capLoop {
-			b := capLoop[(j+1)%len(capLoop)]
-			if a != id && b != id && window.meets(rootBox(w.verts[a], w.verts[b])) {
-				return rootRefusal("reaches another end-face boundary")
-			}
 		}
 	}
 	return nil
