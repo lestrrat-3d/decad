@@ -36,53 +36,90 @@ func (l UnionLevel) Denotation() prismplacement.LevelDenotation {
 // lie strictly in held order across their ranges. Otherwise the held order
 // may not be the true one, so ok is false and the pair declines.
 func UnionLevels(a, b []Slab, shift *big.Rat) ([]UnionLevel, bool) {
-	type ranged struct {
-		UnionLevel
-		r prismplacement.LevelRange
-	}
-	var levels []ranged
-	add := func(z, delta float64, d prismplacement.LevelDenotation, shifted bool) bool {
-		exact := proofarith.FloatRat(z)
-		lift := new(big.Rat)
-		if shifted {
-			lift = shift
-		}
-		r, ok := prismplacement.LevelRangeOf(z, delta, d, lift)
-		if exact == nil || !ok {
-			return false
-		}
-		held := z
-		if shifted {
-			exact.Add(exact, shift)
-			held, _ = exact.Float64()
-			if round := proofarith.RationalFloatError(exact, held); round != 0 {
-				if delta == 0 {
-					delta = round
-				} else {
-					delta = proofbound.AbsSumUpper(delta, round)
-				}
-			}
-		}
-		var denoted *big.Rat
-		if r.Lo.Cmp(r.Hi) == 0 {
-			denoted = new(big.Rat).Set(r.Lo)
-		}
-		levels = append(levels, ranged{UnionLevel{Exact: exact, Held: held, Delta: delta, Denoted: denoted}, r})
-		return true
-	}
+	var levels []rangedLevel
 	for _, op := range []struct {
 		slabs   []Slab
 		shifted bool
 	}{{a, false}, {b, true}} {
+		var by *big.Rat
+		if op.shifted {
+			by = shift
+		}
 		for i, slab := range op.slabs {
-			if i == 0 && !add(slab.Z0, slab.Z0Delta, slab.Z0Denoted, op.shifted) {
+			if i == 0 {
+				level, ok := rangedLevelOf(slab.Z0, slab.Z0Delta, slab.Z0Denoted, by)
+				if !ok {
+					return nil, false
+				}
+				levels = append(levels, level)
+			}
+			level, ok := rangedLevelOf(slab.Z1, slab.Z1Delta, slab.Z1Denoted, by)
+			if !ok {
 				return nil, false
 			}
-			if !add(slab.Z1, slab.Z1Delta, slab.Z1Denoted, op.shifted) {
-				return nil, false
+			levels = append(levels, level)
+		}
+	}
+	return mergeLevels(levels)
+}
+
+// UnionLevelsOfSlabs is UnionLevels for any number of slabs on one axis, each
+// with its own interval: the distinct levels of all their ends, under the same
+// tie and order rules. An exact tie keeps the first slab's held value.
+func UnionLevelsOfSlabs(slabs []Slab) ([]UnionLevel, bool) {
+	levels := make([]rangedLevel, 0, 2*len(slabs))
+	for _, slab := range slabs {
+		z0, ok := rangedLevelOf(slab.Z0, slab.Z0Delta, slab.Z0Denoted, nil)
+		if !ok {
+			return nil, false
+		}
+		z1, ok := rangedLevelOf(slab.Z1, slab.Z1Delta, slab.Z1Denoted, nil)
+		if !ok {
+			return nil, false
+		}
+		levels = append(levels, z0, z1)
+	}
+	return mergeLevels(levels)
+}
+
+// rangedLevel is a level with the exact range it may lie in.
+type rangedLevel struct {
+	UnionLevel
+	r prismplacement.LevelRange
+}
+
+// rangedLevelOf reads one slab end, lifted by shift when shift is not nil.
+func rangedLevelOf(z, delta float64, d prismplacement.LevelDenotation, shift *big.Rat) (rangedLevel, bool) {
+	exact := proofarith.FloatRat(z)
+	lift := new(big.Rat)
+	if shift != nil {
+		lift = shift
+	}
+	r, ok := prismplacement.LevelRangeOf(z, delta, d, lift)
+	if exact == nil || !ok {
+		return rangedLevel{}, false
+	}
+	held := z
+	if shift != nil {
+		exact.Add(exact, shift)
+		held, _ = exact.Float64()
+		if round := proofarith.RationalFloatError(exact, held); round != 0 {
+			if delta == 0 {
+				delta = round
+			} else {
+				delta = proofbound.AbsSumUpper(delta, round)
 			}
 		}
 	}
+	var denoted *big.Rat
+	if r.Lo.Cmp(r.Hi) == 0 {
+		denoted = new(big.Rat).Set(r.Lo)
+	}
+	return rangedLevel{UnionLevel{Exact: exact, Held: held, Delta: delta, Denoted: denoted}, r}, true
+}
+
+// mergeLevels sorts levels exactly and merges ties by UnionLevels' rules.
+func mergeLevels(levels []rangedLevel) ([]UnionLevel, bool) {
 	sort.SliceStable(levels, func(i, j int) bool { return levels[i].Exact.Cmp(levels[j].Exact) < 0 })
 	merged := levels[:0]
 	for _, level := range levels {

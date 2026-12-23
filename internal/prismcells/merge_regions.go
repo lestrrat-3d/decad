@@ -19,9 +19,10 @@ type ExactRegions struct {
 	CurvedCut bool
 }
 
-// MergeRegionsExact is reserved for Body.Section of a mesh Boolean result read
-// from its history (internal/sectionhistory, agent-docs/section-design.md "The
-// 2D operation"). It merges the cells selected marks into regions that may
+// MergeRegionsExact serves Body.Section of a mesh Boolean result read from its
+// history (internal/sectionhistory, agent-docs/section-design.md "The 2D
+// operation") and the exposed planar areas of a many-prism union
+// (internal/stackedunion, agent-docs/prism-boolean-design.md Part G §3). It merges the cells selected marks into regions that may
 // carry holes and may be several. Interior walls drop as Merge drops them and
 // the survivors chain into simple loops by exact walked ends; a vertex two
 // survivors leave, such as two regions touching at a point, is unresolved.
@@ -32,7 +33,8 @@ type ExactRegions struct {
 // entities, the scene is published again, and a cell of the region must lie
 // inside exactly one of its loops, the outer one, and outside the rest, its
 // holes. A missing or unproven verdict is unresolved. No coordinate is
-// compared to place a loop.
+// compared to place a loop. Where every region has one loop, that loop is its
+// outer one and no scene is published again.
 //
 // A loop is restated exactly when every cut end is a certified line-line
 // crossing and every arc and circle is whole. Otherwise it keeps its
@@ -184,7 +186,16 @@ func outerLoops(ctx context.Context, budget *proofbound.WorkBudget, scene *sketc
 	if len(first) == 0 {
 		return nil, false, nil
 	}
-	before := len(profiles[first[0]].Containments())
+	if len(chains) == len(first) {
+		// A region of bounded cells has an outer loop, so equal counts give
+		// each region exactly that one, unless some region has none, which
+		// the caller refuses as a region with two.
+		outer := make([]bool, len(chains))
+		for c := range outer {
+			outer[c] = true
+		}
+		return outer, true, nil
+	}
 	for _, chain := range chains {
 		spans := make([]sketch.LoopSpan, len(chain))
 		for i, e := range chain {
@@ -207,6 +218,12 @@ func outerLoops(ctx context.Context, budget *proofbound.WorkBudget, scene *sketc
 		if ok, err := sameCell(budget, profiles[i], fresh[i]); err != nil || !ok {
 			return nil, false, err
 		}
+	}
+	// The scene may already hold loops an earlier merge declared, so this
+	// merge's verdicts are the last ones.
+	before := len(fresh[first[0]].Containments()) - len(chains)
+	if before < 0 {
+		return nil, false, nil
 	}
 	outer := make([]bool, len(chains))
 	for c := range chains {

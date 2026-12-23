@@ -27,7 +27,7 @@ func (e *SectionUnionError) Error() string { return e.Err.Error() }
 
 func (e *SectionUnionError) Unwrap() error { return e.Err }
 
-// Routes tries the certified prism, axial, mirrored-Loft, circular-Loft,
+// Routes tries the certified prism, stacked prism, axial, mirrored-Loft, circular-Loft,
 // Revolve-sector, prism-section union, copied-prism and straight-source Loft
 // routes in that order. Their owning designs define each admitted class and
 // its proofs. A route's error stops the chain, except the prism-section union's,
@@ -43,6 +43,12 @@ func Routes(ctx context.Context, env topo.Env, ref provenance.Producer,
 	env.Ref = ref
 	a := operands[0]
 	if node, matched, err := prismboolean.UnionMany(ctx, env, operands); matched || err != nil {
+		if err != nil {
+			return nil, 0, err
+		}
+		return node, 1, ctx.Err()
+	}
+	if node, matched, err := prismboolean.StackedUnionMany(ctx, env, operands); matched || err != nil {
 		if err != nil {
 			return nil, 0, err
 		}

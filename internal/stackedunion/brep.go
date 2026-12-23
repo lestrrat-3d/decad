@@ -109,7 +109,9 @@ type ubBuild struct {
 	// pre-filter (holed_gate.go); Cut never sets it. segmentCap is the
 	// arrangement cap of its scenes, and aliasCharge the carrier alias's
 	// charge (holed_scenes.go).
-	holedUnion  bool
+	holedUnion bool
+	// many holds a many-prism union's sections (many.go); nil for two operands.
+	many        *manySections
 	segmentCap  int
 	aliasCharge float64
 
@@ -200,9 +202,14 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 	// computed crossing at a recorded corner takes the record's own point.
 	n := len(b.reach)
 	for k := range n {
-		regions, err := b.slabRegions(ctx, k)
-		if err != nil {
-			return brepPayload{}, err
+		var regions []profileRecord
+		if b.many != nil {
+			regions = b.many.merged[k]
+		} else {
+			var err error
+			if regions, err = b.slabRegions(ctx, k); err != nil {
+				return brepPayload{}, err
+			}
 		}
 		var loops []ubLoop
 		for _, region := range regions {
@@ -339,6 +346,9 @@ func (b *ubBuild) refs(isB bool, slab int) []ubRef {
 	if slab < 0 {
 		return nil
 	}
+	if b.many != nil {
+		return b.many.refs(slab)
+	}
 	op := b.st.va
 	if isB {
 		op = b.st.vb
@@ -351,6 +361,9 @@ func (b *ubBuild) refs(isB bool, slab int) []ubRef {
 }
 
 func (b *ubBuild) record(ref ubRef) profileRecord {
+	if b.many != nil {
+		return b.many.sections[ref.region]
+	}
 	if ref.isB {
 		return b.st.vb.Slabs[ref.slab].Regions[ref.region]
 	}
@@ -372,21 +385,7 @@ func (b *ubBuild) scene(ctx context.Context, refsA, refsB []ubRef) (*ubScene, er
 	for _, ref := range refsB {
 		regionsB = append(regionsB, b.record(ref))
 	}
-	segCap := prismcells.MaxArrangementSegments
-	if b.segmentCap != 0 {
-		segCap = b.segmentCap
-	}
-	segments, within, err := prismcells.RegionsWithinSegmentCap(b.st.budget, segCap,
-		append(append([]profileRecord{}, regionsA...), regionsB...)...)
-	if err != nil {
-		return nil, err
-	}
-	if !within {
-		return nil, prismcells.WithWorkLimit(fmt.Errorf(
-			`%w: the analytic union scene charges at least %d arranger segments against this evaluator's cap of %d (each line costs 1, each circle or arc up to 256 by its turn)`,
-			decaderr.ErrUnsupported, segments, segCap), segments)
-	}
-	s, tags, delta, err := prismcells.BuildProfileScene(b.st.budget, regionsA, regionsB, &prismReexpression{Identity: true})
+	s, tags, delta, err := b.arrange(regionsA, regionsB)
 	if err != nil {
 		return nil, err
 	}
@@ -427,6 +426,35 @@ func (b *ubBuild) scene(ctx context.Context, refsA, refsB []ubRef) (*ubScene, er
 	return sc, nil
 }
 
+// arrange builds the sketch of one scene under the build's arrangement cap.
+func (b *ubBuild) arrange(regionsA, regionsB []profileRecord) (*sketch.Sketch, map[sketch.Entity]prismcells.Origin, prismSceneDelta, error) {
+	if b.many != nil {
+		_, within, err := prismcells.RegionsWithinSceneLimit(b.st.budget, prismcells.CircleSceneLimit, regionsA...)
+		if err != nil {
+			return nil, nil, prismSceneDelta{}, err
+		}
+		if !within {
+			return nil, nil, prismSceneDelta{}, errUBMiss
+		}
+		return prismcells.BuildUnionScene(b.st.budget, regionsA)
+	}
+	segCap := prismcells.MaxArrangementSegments
+	if b.segmentCap != 0 {
+		segCap = b.segmentCap
+	}
+	segments, within, err := prismcells.RegionsWithinSegmentCap(b.st.budget, segCap,
+		append(append([]profileRecord{}, regionsA...), regionsB...)...)
+	if err != nil {
+		return nil, nil, prismSceneDelta{}, err
+	}
+	if !within {
+		return nil, nil, prismSceneDelta{}, prismcells.WithWorkLimit(fmt.Errorf(
+			`%w: the analytic union scene charges at least %d arranger segments against this evaluator's cap of %d (each line costs 1, each circle or arc up to 256 by its turn)`,
+			decaderr.ErrUnsupported, segments, segCap), segments)
+	}
+	return prismcells.BuildProfileScene(b.st.budget, regionsA, regionsB, &prismReexpression{Identity: true})
+}
+
 // charge runs A6's crossing charge once over the scene's cells and reads
 // the shared spans' width into the build's crossing term.
 func (b *ubBuild) charge(sc *ubScene) error {
@@ -458,7 +486,7 @@ func (b *ubBuild) slabRegions(ctx context.Context, k int) ([]profileRecord, erro
 	case len(refsB) == 0:
 		verbatim = refsA
 	}
-	if verbatim != nil {
+	if verbatim != nil && (b.many == nil || len(verbatim) == 1) {
 		if b.cut && len(refsA) == 0 {
 			return nil, errUBMiss
 		}
@@ -480,6 +508,9 @@ func (b *ubBuild) slabRegions(ctx context.Context, k int) ([]profileRecord, erro
 	}
 	if b.cut {
 		return b.cutSlabRegion(sc)
+	}
+	if b.many != nil {
+		return b.manySlabRegions(sc)
 	}
 	voidFree, err := prismcells.CellsHaveNoVoid(b.st.budget, sc.tags, sc.profiles)
 	if err != nil {
@@ -672,6 +703,11 @@ func (b *ubBuild) interfaceFaces(ctx context.Context, k int) error {
 	if err := b.charge(sc); err != nil {
 		return err
 	}
+	if b.many != nil {
+		if err := b.classifyMany(sc); err != nil {
+			return err
+		}
+	}
 	if sc.matter == nil {
 		// An exposed floor round a boss standing inside it is a cell with
 		// holes, for a union as for a cut.
@@ -729,6 +765,11 @@ func (b *ubBuild) interfaceFaces(ctx context.Context, k int) error {
 	}
 	if !b.cut {
 		if err := b.interfaceManifold(sc, sides, exposed); err != nil {
+			return err
+		}
+	}
+	if b.many != nil {
+		if err := b.manyMergedFaces(ctx, sc, exposed, k); err != nil {
 			return err
 		}
 	}
@@ -951,6 +992,10 @@ type ifaceSide struct {
 // equal regions on both sides (sameRegion) entering once. ok is false when
 // fewer than two records meet there, which has no interface scene.
 func (b *ubBuild) interfaceRefs(k int) ([2][]ifaceSide, []ubRef, []ubRef, bool, error) {
+	if b.many != nil {
+		sides, refs := b.many.interfaceRefs(k)
+		return sides, refs, nil, len(refs) > 1, nil
+	}
 	var sides [2][]ifaceSide
 	add := func(ref ubRef, below bool) error {
 		op := 0

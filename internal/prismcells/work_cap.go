@@ -1,10 +1,8 @@
 package prismcells
 
 import (
-	"fmt"
 	"math"
 
-	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/sketch"
@@ -106,11 +104,5 @@ func SketchSceneSegments(s *sketch.Sketch) int {
 // answer is a silent miss maps the error through errors.As to
 // *WorkLimitError.
 func CheckSceneWithinCap(s *sketch.Sketch) error {
-	n := SketchSceneSegments(s)
-	if n <= MaxArrangementSegments {
-		return nil
-	}
-	return WithWorkLimit(fmt.Errorf(
-		`%w: the scene's arranged entities densify to %d arranger segments against this evaluator's cap of %d; combine the sections into one profile instead of applying this op once per feature`,
-		decaderr.ErrUnsupported, n, MaxArrangementSegments), n)
+	return CheckSceneWithinLimit(s, StandardSceneLimit)
 }
