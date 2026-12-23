@@ -89,7 +89,7 @@ type obliqueSectionCertificate struct {
 	Delta    float64
 	Inset    *prismrecord.InsetSection
 	points   []*sketch.Point
-	lines    []*sketch.Line
+	entities []sketch.Entity
 }
 
 // BoundedSectionSketch reports whether s is a private bounded-section Sketch
@@ -140,11 +140,11 @@ func (c *obliqueSectionCertificate) live(s *sketch.Sketch) bool {
 			return false
 		}
 	}
-	for _, line := range c.lines {
-		if line == nil || !line.IsReference() || line.IsStale() || line.Source() != obliqueSectionSource {
+	for _, entity := range c.entities {
+		if entity == nil || !entity.IsReference() || entity.IsStale() || entity.Source() != obliqueSectionSource {
 			return false
 		}
-		if !slices.Contains(entities, sketch.Entity(line)) {
+		if !slices.Contains(entities, entity) {
 			return false
 		}
 	}
@@ -199,7 +199,7 @@ func ReconstructBoundedSection(ctx context.Context, polygon []planePoint, frame 
 		return nil, nil, err
 	}
 	points := make([]*sketch.Point, len(polygon))
-	lines := make([]*sketch.Line, len(polygon))
+	lines := make([]sketch.Entity, len(polygon))
 	segments := make([]curveSegment, len(polygon))
 	for i, point := range polygon {
 		if err := ctx.Err(); err != nil {
@@ -233,7 +233,7 @@ func ReconstructBoundedSection(ctx context.Context, polygon []planePoint, frame 
 		}
 		certificate := &obliqueSectionCertificate{
 			owner: s, revision: s.Revision(), Frame: frame, profiles: []profileRecord{recorded},
-			Delta: delta, points: points, lines: lines,
+			Delta: delta, points: points, entities: lines,
 		}
 		if !obliqueSectionKey.Attach(s, certificate) {
 			return nil, nil, fmt.Errorf("%w: bounded Section certificate failed", decaderr.ErrUnsupported)

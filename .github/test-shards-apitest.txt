@@ -3686,3 +3686,8 @@
 12	0.00	TestStackedUnionManyNested
 12	0.00	TestStackedUnionManyKeepsRoles
 12	0.00	TestStackedUnionManyWorkLimit
+15	0.00	TestSectionJoinedPillarsAtALevel
+15	0.00	TestSectionJoinedPillarAndBoxAtALevel
+15	0.00	TestSectionRoundHoleAtALevel
+15	0.00	TestSectionDisplacedLevelRefusals
+15	0.00	TestSectionDisplacedOutlineIsGuarded

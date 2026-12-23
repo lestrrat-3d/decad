@@ -24,7 +24,7 @@ func reconstructMeshSections(ctx context.Context, polygons [][]planePoint, regio
 		return nil, nil, err
 	}
 	var points []*sketch.Point
-	var lines []*sketch.Line
+	var lines []sketch.Entity
 	records := make([]loopRecord, len(polygons))
 	for i, polygon := range polygons {
 		if err := ctx.Err(); err != nil {
@@ -83,7 +83,7 @@ func reconstructMeshSections(ctx context.Context, polygons [][]planePoint, regio
 	}
 	certificate := &obliqueSectionCertificate{
 		owner: s, revision: s.Revision(), Frame: frame, profiles: authenticated,
-		Delta: delta, points: points, lines: lines,
+		Delta: delta, points: points, entities: lines,
 	}
 	if !obliqueSectionKey.Attach(s, certificate) {
 		return nil, nil, fmt.Errorf("%w: mesh Section certificate failed", decaderr.ErrUnsupported)
