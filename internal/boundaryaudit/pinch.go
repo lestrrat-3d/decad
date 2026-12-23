@@ -3,7 +3,6 @@ package boundaryaudit
 import (
 	"context"
 
-	"github.com/lestrrat-3d/decad/internal/cellkey"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
@@ -16,7 +15,8 @@ import (
 //
 // The reading only withholds: true says the join is not proven, never that the
 // body is invalid, and false proves nothing. verts, bounds and tris are one held
-// mesh, already audited closed; bounds has one entry per vertex.
+// mesh, already audited closed; bounds has one finite, non-negative entry per
+// vertex.
 func MeshPinched(ctx context.Context, verts []r3.Vec, bounds []float64, tris [][3]int) (bool, error) {
 	if len(bounds) != len(verts) {
 		return false, nil
@@ -105,55 +105,6 @@ func MeshPinched(ctx context.Context, verts []r3.Vec, bounds []float64, tris [][
 		}
 	}
 	return false, nil
-}
-
-// mergeUnseparatedVertices joins every two vertices no farther apart than the
-// sum of their bounds. It returns each vertex's point and the points that hold
-// more than one vertex.
-func mergeUnseparatedVertices(ctx context.Context, verts []r3.Vec, bounds []float64) ([]int, map[int]struct{}, error) {
-	var widest float64
-	for _, b := range bounds {
-		widest = max(widest, b)
-	}
-	// Two vertices within 2*widest lie in neighbouring cells of that size. With
-	// every bound zero only equal positions merge, and any cell size finds them.
-	cell := 2 * widest
-	if cell == 0 {
-		cell = 1
-	}
-	link := unionFind{}
-	cells := make(map[cellkey.Key][]int, len(verts))
-	for i, v := range verts {
-		if i%proofbound.WorkPollInterval == 0 && ctx.Err() != nil {
-			return nil, nil, ctx.Err()
-		}
-		key := cellkey.Of(v, cell)
-		for dx := int64(-1); dx <= 1; dx++ {
-			for dy := int64(-1); dy <= 1; dy++ {
-				for dz := int64(-1); dz <= 1; dz++ {
-					near, ok := key.Neighbor([3]int64{dx, dy, dz})
-					if !ok {
-						continue
-					}
-					for _, j := range cells[near] {
-						if v.Sub(verts[j]).Len() <= bounds[i]+bounds[j] {
-							link.join(i, j)
-						}
-					}
-				}
-			}
-		}
-		cells[key] = append(cells[key], i)
-	}
-	point := make([]int, len(verts))
-	merged := map[int]struct{}{}
-	for i := range verts {
-		point[i] = link.find(i)
-		if point[i] != i {
-			merged[point[i]] = struct{}{}
-		}
-	}
-	return point, merged, nil
 }
 
 // unionFind is a disjoint set over the indices named to it.
