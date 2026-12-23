@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -25,6 +26,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedunion"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -254,8 +256,9 @@ func TryCrossingBlindCut(ctx context.Context, a, b topo.Payload) (breprecord.Pay
 // (agent-docs/prism-boolean-design.md Part G §3 A9): A7's BRep build with its scope
 // gates lifted. Every loop holds lines, circles and arcs; an oblique line may
 // stand only where no scene cuts it, which the build checks per fragment. The
-// dispatch tries it only after the mesh path has refused the pair, so every
-// pair that builds today keeps its result.
+// dispatch tries it before the mesh path for a TangentNotch and otherwise only
+// after the mesh path has refused the pair, so an ordinary notch keeps its mesh
+// result.
 func TrySideNotchCut(ctx context.Context, a, b topo.Payload) (breprecord.Payload, bool, error) {
 	_, targetOK := a.(prismrecord.Payload)
 	tool, toolOK := b.(prismrecord.Payload)
@@ -263,6 +266,64 @@ func TrySideNotchCut(ctx context.Context, a, b topo.Payload) (breprecord.Payload
 		return breprecord.Payload{}, false, nil
 	}
 	return blindBrepCut(ctx, a, b, momentinput.LineArcLoops, true)
+}
+
+// TangentNotch reports whether a prism target and a prism tool have outlines
+// that meet at a vertex both record and share a tangent there, with an arc on at
+// least one side. It only chooses which build runs first: TrySideNotchCut proves
+// what it builds, and its miss leaves the pair to the mesh path.
+func TangentNotch(a, b topo.Payload) bool {
+	target, targetOK := a.(prismrecord.Payload)
+	tool, toolOK := b.(prismrecord.Payload)
+	if !targetOK || !toolOK {
+		return false
+	}
+	ends := map[sectionrecord.Point2][]segmentEnd{}
+	for _, end := range segmentEnds(target.Profile.Outer) {
+		ends[end.at] = append(ends[end.at], end)
+	}
+	for _, end := range segmentEnds(tool.Profile.Outer) {
+		for _, other := range ends[end.at] {
+			if (end.arc || other.arc) && end.center != other.center &&
+				math.Abs(end.u*other.v-end.v*other.u) <= tangentSine {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// tangentSine is the largest sine TangentNotch reads as one tangent.
+const tangentSine = 1e-9
+
+// segmentEnd is one recorded end of a line or an arc: its point, the unit
+// tangent there up to sign, and the arc's center.
+type segmentEnd struct {
+	at, center sectionrecord.Point2
+	u, v       float64
+	arc        bool
+}
+
+func segmentEnds(loop sectionrecord.LoopRecord) []segmentEnd {
+	var out []segmentEnd
+	add := func(at, center sectionrecord.Point2, du, dv float64, arc bool) {
+		if n := math.Hypot(du, dv); n > 0 {
+			out = append(out, segmentEnd{at: at, center: center, u: du / n, v: dv / n, arc: arc})
+		}
+	}
+	for _, segment := range loop.Segments {
+		switch s := segment.(type) {
+		case sectionrecord.LineSeg:
+			du, dv := s.End.U-s.Start.U, s.End.V-s.Start.V
+			add(s.Start, s.End, du, dv, false)
+			add(s.End, s.Start, du, dv, false)
+		case sectionrecord.ArcSeg:
+			for _, p := range []sectionrecord.Point2{s.Start, s.End} {
+				add(p, s.Center, s.Center.V-p.V, p.U-s.Center.U, true)
+			}
+		}
+	}
+	return out
 }
 
 // blindBrepCut runs A7's admission and BRep build for a target and a hole-free

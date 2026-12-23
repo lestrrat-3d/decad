@@ -2,21 +2,18 @@ package meshbool
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
 	"math/big"
 	"math/bits"
 	"slices"
-	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/edgetable"
-	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/decad/internal/ringmemo"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -31,8 +28,10 @@ type StitchedMesh struct {
 	// float rounding: no held vertex is farther than this from the exact
 	// point it stands for.
 	Round float64
-	// EmbeddingReach describes only final accepted positive-reach positions.
-	EmbeddingReach *EmbeddingReach
+	// Held checks that the rounding folded no facet through another. The stitch
+	// does not run it. It is nil when every held vertex is its exact point,
+	// because the exact mesh is embedded.
+	Held *topo.HeldCheck
 	// preArea upper-bounds the area of the surface the rounding acted ON —
 	// the stitched surface BEFORE any facet was dropped, and along the whole
 	// motion from it to the held mesh. It is what the volume error is charged
@@ -40,9 +39,6 @@ type StitchedMesh struct {
 	// from the held mesh, and charging the rounding against what survived
 	// would leave that facet's own swept volume out of the bound.
 	PreArea float64
-	// localRoundVolume is a facet-local rounding charge after positive-reach
-	// repair. Nil keeps the global Round times PreArea bound.
-	localRoundVolume *float64
 	// dropArea upper-bounds the area of the facets the weld collapsed, which
 	// the held mesh no longer carries. The reported surface area is short by
 	// exactly this much, so the area bound must cover it.
@@ -53,17 +49,15 @@ type StitchedMesh struct {
 	// held float, rounded up. An exact vertex held at its own float adds
 	// nothing, so an operand vertex keeps its operand β to the bit.
 	VertexBound []float64
+	// split lists the middle corners splitCollapsed used. The facets around one
+	// are no exact facets even where none of their corners moved.
+	split []int
 }
 
 // RoundingVolumeBound bounds the occupied-volume change of the final rounding,
-// including facets the weld collapsed. A measured local charge and the global
-// displacement-times-area charge each bound it, so their minimum does too.
+// including facets the weld collapsed.
 func (m *StitchedMesh) RoundingVolumeBound() float64 {
-	global := proofbound.SweptVolumeAllow(m.Round, m.PreArea)
-	if m.localRoundVolume != nil {
-		return min(global, *m.localRoundVolume)
-	}
-	return global
+	return proofbound.SweptVolumeAllow(m.Round, m.PreArea)
 }
 
 // stitchFacets welds the kept facets by shared exact vertices, makes the
@@ -193,7 +187,7 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 			if err == nil {
 				return out, nil
 			}
-			// A closure, fold or embedding refusal on the simplified mesh runs
+			// A closure refusal on the simplified mesh runs
 			// the rest of the stitch on the unsimplified one. The context and
 			// every other error return as they are.
 			if ctx.Err() != nil || !simplifyFallbackError(err) {
@@ -205,16 +199,15 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 }
 
 // simplifyFallbackError reports whether err is a refusal the unsimplified mesh
-// may not share: the closure audit, the fold search or the embedding proof.
+// may not share, such as the closure audit's.
 func simplifyFallbackError(err error) bool {
-	_, folded := errors.AsType[*HeldFoldError](err)
-	return folded || errors.Is(err, decaderr.ErrBooleanFailed) || errors.Is(err, decaderr.ErrUnsupported)
+	return errors.Is(err, decaderr.ErrBooleanFailed) || errors.Is(err, decaderr.ErrUnsupported)
 }
 
 var errRoundedBoundary = fmt.Errorf(`%w: the rounded boundary does not close`, decaderr.ErrBooleanFailed)
 
 // finishStitch is the rest of the stitch for a conformed exact mesh: the needle
-// flip, the closure audit and the rounding with its fold flips. It edits tris,
+// flip, the closure audit and the rounding. It edits tris,
 // src and facetBound in place.
 func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
 	tris [][3]int, src []int, facetBound []float64) (*StitchedMesh, error) {
@@ -245,22 +238,6 @@ func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbet
 			out, err = roundStitched(ctx, xverts, alternate, xbeta, tris, src, edges, false)
 		}
 	}
-	// A fold the float-box search leaves is retried after exact Delaunay flips
-	// around it (mesh_fold_flip.go). The flips keep the exact surface, so the
-	// retried rounding is checked like the first.
-	for range foldFlipRounds {
-		if _, folded := errors.AsType[*HeldFoldError](err); !folded {
-			break
-		}
-		flips, ferr := flipFoldsDelaunay(ctx, xverts, approx, tris, src, facetBound)
-		if ferr != nil {
-			return nil, ferr
-		}
-		if flips == 0 {
-			break
-		}
-		out, err = roundStitched(ctx, xverts, approx, xbeta, tris, src, edges, false)
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -268,7 +245,7 @@ func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbet
 }
 
 // roundStitched rounds the exact stitched mesh to float64 and proves the
-// held mesh embedded and closed. edges is a table the rounded audit may
+// held mesh closed. Whether the rounding keeps it embedded is out.Held, unrun. edges is a table the rounded audit may
 // clear and reuse, or nil. exactClosed certifies tris after the current
 // finishStitch call's needle flips and before any rounding retry.
 func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
@@ -328,14 +305,19 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 	if err := RefuseWeldedAwayComponent(ctx, tris, dropped); err != nil {
 		return nil, err
 	}
-	gaps, err := keepRoundedEmbedded(ctx, xverts, remap, out)
+	split, err := splitCollapsed(ctx, out)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range split {
+		out.split = append(out.split, s.middle)
+	}
+	gaps, err := roundingGaps(ctx, xverts, remap, out)
 	if err != nil {
 		return nil, err
 	}
 	// worst is the max PER-COORDINATE distance from an exact vertex to the
-	// held float that stands for it — measured AFTER the embedding check, so a
-	// vertex it placed at another corner of its float box is charged where it
-	// actually sits. The consumers read a 3D distance bound, and all three
+	// held float that stands for it. The consumers read a 3D distance bound, and all three
 	// coordinates can round at once (internal/proofbound/bounds.go,
 	// proofbound.Radius3D). A positive rational error can round to zero as
 	// float64, so preserve that proof before widening it to a 3D radius.
@@ -351,24 +333,12 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 	if err != nil {
 		return nil, err
 	}
+	chargeSplits(split, vertexBound)
 	out.VertexBound = vertexBound
 	// The pre-round surface: every facet the exact stitch produced, dropped
 	// ones included, measured on the held vertices and inflated by the
 	// rounding they may each have travelled (internal/proofbound/bounds.go, proofbound.PerturbedAreaUpper).
-	if out.EmbeddingReach == nil {
-		out.PreArea = proofbound.PerturbedAreaUpper(out.Verts, welded, out.Round)
-	} else {
-		// Zero pre-weld bounds isolate rounding from inherited geometry error.
-		rounding, err := heldVertexBoundsFromGaps(ctx, gaps, make([]float64, len(gaps)), remap, len(out.Verts))
-		if err != nil {
-			return nil, err
-		}
-		area, volume, err := proofbound.PerturbedAreaAndRoundingVolumeContext(ctx, out.Verts, welded, out.Round, rounding)
-		if err != nil {
-			return nil, err
-		}
-		out.PreArea, out.localRoundVolume = area, &volume
-	}
+	out.PreArea = proofbound.PerturbedAreaUpper(out.Verts, welded, out.Round)
 	var droppedTris [][3]int
 	for ti := range tris {
 		if dropped[ti] {
@@ -378,7 +348,7 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 	out.DropArea = proofbound.PerturbedAreaUpper(out.Verts, droppedTris, out.Round)
 
 	// Every exact vertex kept its index and every triangle survived in order.
-	// Embedding repair changes coordinates only, so the exact census still holds.
+	// Rounding changes coordinates only, so the exact census still holds.
 	if exactClosed && len(out.Verts) == len(xverts) && len(out.Tris) == len(tris) {
 		return out, nil
 	}
@@ -563,184 +533,46 @@ func coordDistanceFull(p proof.Xpt, v r3.Vec) *big.Rat {
 	return proof.RatFrac(new(big.Rat), n, d.W)
 }
 
-// keepRoundedEmbedded runs EnforceHeldEmbedding over the rounded result. A
-// held vertex is moved when it differs from an exact vertex it stands for.
-// The search places a vertex that stands for exactly one exact vertex within
-// its float box or, when that leaves a fold, within Reach. A welded vertex
-// stands for several, so no single float box belongs to it: it is listed in
-// Welded, and once the float box of the others leaves a fold it may take a
-// float that lies in one of their float boxes. Every exact vertex of a held
-// vertex that moved has its gap measured again.
-func keepRoundedEmbedded(ctx context.Context, xverts []proof.Xpt, remap []int, out *StitchedMesh) ([]*big.Rat, error) {
+// roundingGaps returns, per exact vertex, its largest coordinate distance to
+// the held float that stands for it, and records out.Held.
+func roundingGaps(ctx context.Context, xverts []proof.Xpt, remap []int, out *StitchedMesh) ([]*big.Rat, error) {
 	gaps := make([]*big.Rat, len(xverts))
-	h := HeldRounding{
-		Verts:   out.Verts,
-		Tris:    out.Tris,
-		Exact:   make([]proof.Xpt, len(out.Verts)),
-		Moved:   make([]bool, len(out.Verts)),
-		Movable: make([]bool, len(out.Verts)),
-		Reach:   gaptol.Reach(ctx),
-	}
-	h.stitchScan, _ = ctx.Value(heldScanMemoKey{}).(*HeldScanMemo)
-	count := make([]int, len(out.Verts))
 	for i, p := range xverts {
 		if i%256 == 0 {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
 		}
-		fi := remap[i]
-		count[fi]++
-		h.Exact[fi] = p
-		gaps[i] = CoordDistance(p, out.Verts[fi])
-		if gaps[i].Sign() != 0 {
-			h.Moved[fi] = true
-		}
+		gaps[i] = CoordDistance(p, out.Verts[remap[i]])
 	}
-	couldMove := false
-	for fi, n := range count {
-		if n > 1 {
-			h.Moved[fi] = true
-			if h.Welded == nil {
-				h.Welded = make([][]proof.Xpt, len(out.Verts))
-			}
-			couldMove = true
-		}
-		h.Movable[fi] = n == 1 && h.Moved[fi]
-		couldMove = couldMove || h.Movable[fi]
-	}
-	if h.Welded != nil {
-		for i, p := range xverts {
-			if i%256 == 0 {
-				if err := ctx.Err(); err != nil {
-					return nil, err
-				}
-			}
-			if fi := remap[i]; count[fi] > 1 {
-				h.Welded[fi] = append(h.Welded[fi], p)
-			}
-		}
-	}
-	var before []r3.Vec
-	if couldMove {
-		before = slices.Clone(out.Verts)
-	}
-	moved, repair, err := EnforceHeldEmbeddingWithSummary(ctx, h)
-	if err != nil {
-		return nil, err
-	}
-	out.EmbeddingReach = repair
-	if moved > 0 {
-		for i, p := range xverts {
-			if i%256 == 0 {
-				if err := ctx.Err(); err != nil {
-					return nil, err
-				}
-			}
-			fi := remap[i]
-			if out.Verts[fi] != before[fi] {
-				gaps[i] = CoordDistance(p, out.Verts[fi])
-			}
-		}
-	}
+	out.recordHeldCheck(gaps, remap)
 	return gaps, nil
 }
 
-const (
-	heldScanEntries = 16
-	// Large key allocations round to 8 KiB pages. Leave one page per entry
-	// for the map and ring by setting the key limit on a lower page boundary.
-	heldScanKeyBytes = (8<<20)/heldScanEntries - (8 << 10)
-)
-
-// HeldScanMemo holds successful stitch scans and their original step counts.
-type HeldScanMemo struct {
-	recent ringmemo.Memo[string, uint64]
-}
-
-type heldScanMemoKey struct{}
-
-// WithHeldScanMemo lends a document's memo to its Boolean evaluation.
-func WithHeldScanMemo(ctx context.Context, memo *HeldScanMemo) context.Context {
-	return context.WithValue(ctx, heldScanMemoKey{}, memo)
-}
-
-func (e *heldEmbedding) serialCleanWithMemo(ctx context.Context, query []int, queryFacet []bool,
-	repairBudget *proofbound.WorkBudget) (bool, error) {
-	memo := e.h.stitchScan
-	if memo == nil || !e.useTree || repairBudget.Replay || repairBudget.SpendWorkFn != nil ||
-		repairBudget.ReserveBytesFn != nil {
-		return e.serialClean(query, queryFacet)
-	}
-	key := heldScanKey(ctx, e.h.Verts, e.h.Tris, query, e.pad)
-	if key == "" {
-		return e.serialClean(query, queryFacet)
-	}
-	if steps, ok := memo.recent.Load(key); ok {
-		_, err := e.budget.StepN(steps)
-		return err == nil, err
-	}
-	clean, err := e.serialClean(query, queryFacet)
-	if clean && err == nil {
-		if steps, ok := e.budget.CountedSteps(); ok {
-			memo.recent.Store(key, steps, heldScanEntries)
+// recordHeldCheck sets m.Held to the scan of every facet around a held vertex
+// that differs from an exact vertex it stands for: one the rounding moved, or
+// one that welds several, and of every facet splitCollapsed made.
+func (m *StitchedMesh) recordHeldCheck(gaps []*big.Rat, remap []int) {
+	moved := make([]bool, len(m.Verts))
+	seen := make([]bool, len(m.Verts))
+	differs := false
+	for i, fi := range remap {
+		if gaps[i].Sign() != 0 || seen[fi] {
+			moved[fi], differs = true, true
 		}
+		seen[fi] = true
 	}
-	return clean, err
-}
-
-// heldScanKey records the exact inputs of the padded tree and its ordered
-// scan. The query mask derives from query. The proof reads the held floats
-// and indices, and the pad determines the candidate list and step count.
-func heldScanKey(ctx context.Context, verts []r3.Vec, tris [][3]int, query []int, pad float64) string {
-	const header, record, entry = 32, 24, 8
-	remaining := heldScanKeyBytes - header
-	if len(verts) > remaining/record {
-		return ""
+	for _, b := range m.split {
+		moved[b], differs = true, true
 	}
-	remaining -= len(verts) * record
-	if len(tris) > remaining/record {
-		return ""
+	if !differs {
+		return
 	}
-	remaining -= len(tris) * record
-	if len(query) > remaining/entry || ctx.Done() != nil && heldScanKeyCanceled(ctx.Done()) {
-		return ""
-	}
-	var key strings.Builder
-	key.Grow(header + record*(len(verts)+len(tris)) + entry*len(query))
-	appendWord := func(value uint64) {
-		var word [entry]byte
-		binary.LittleEndian.PutUint64(word[:], value)
-		_, _ = key.Write(word[:])
-	}
-	appendWord(uint64(len(verts)))
-	appendWord(uint64(len(tris)))
-	appendWord(uint64(len(query)))
-	appendWord(math.Float64bits(pad))
-	for _, v := range verts {
-		appendWord(math.Float64bits(v.X))
-		appendWord(math.Float64bits(v.Y))
-		appendWord(math.Float64bits(v.Z))
-	}
-	for _, t := range tris {
-		for _, i := range t {
-			appendWord(uint64(i))
-		}
-	}
-	for _, i := range query {
-		appendWord(uint64(i))
-	}
-	return key.String()
-}
-
-// Checking Done during setup leaves Err calls on the original work schedule.
-func heldScanKeyCanceled(done <-chan struct{}) bool {
-	select {
-	case <-done:
-		return true
-	default:
-		return false
-	}
+	h := HeldRounding{Verts: m.Verts, Tris: m.Tris, Moved: moved, Movable: make([]bool, len(m.Verts))}
+	m.Held = topo.NewHeldCheck(func(ctx context.Context) error {
+		_, err := EnforceHeldEmbedding(ctx, h)
+		return err
+	})
 }
 
 // RefuseWeldedAwayComponent refuses the one class of weld collapse no bound can

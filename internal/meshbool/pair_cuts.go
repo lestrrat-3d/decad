@@ -635,7 +635,7 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 					}
 					if contained {
 						if len(grazes) < maxTouchContacts {
-							grazes, err = appendReplay(ctx, grazes, touchOf(ma, p.I, p.J), budget)
+							grazes, err = appendReplay(ctx, grazes, touchOf(ma, mb, p.I, p.J), budget)
 							if err != nil {
 								return nil, err
 							}
@@ -645,7 +645,7 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 				}
 				if len(grazes) < maxTouchContacts {
 					var err error
-					grazes, err = appendReplay(ctx, grazes, touchOf(ma, p.I, p.J), budget)
+					grazes, err = appendReplay(ctx, grazes, touchOf(ma, mb, p.I, p.J), budget)
 					if err != nil {
 						return nil, err
 					}
@@ -674,7 +674,7 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 					}
 					if contained {
 						if len(grazes) < maxTouchContacts {
-							grazes, err = appendReplay(ctx, grazes, touchOf(ma, p.I, p.J), budget)
+							grazes, err = appendReplay(ctx, grazes, touchOf(ma, mb, p.I, p.J), budget)
 							if err != nil {
 								return nil, err
 							}
@@ -684,7 +684,7 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 				}
 				if len(grazes) < maxTouchContacts {
 					var err error
-					grazes, err = appendReplay(ctx, grazes, touchOf(ma, p.I, p.J), budget)
+					grazes, err = appendReplay(ctx, grazes, touchOf(ma, mb, p.I, p.J), budget)
 					if err != nil {
 						return nil, err
 					}
@@ -697,7 +697,7 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 		}
 		if grazed && len(grazes) < maxTouchContacts {
 			var err error
-			grazes, err = appendReplay(ctx, grazes, touchOf(ma, p.I, p.J), budget)
+			grazes, err = appendReplay(ctx, grazes, touchOf(ma, mb, p.I, p.J), budget)
 			if err != nil {
 				return nil, err
 			}
@@ -813,7 +813,7 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 			}
 			if len(every) < maxTouchContacts {
 				var err error
-				every, err = appendReplay(ctx, every, touchOf(ma, pointFacets[k][0], pointFacets[k][1]), budget)
+				every, err = appendReplay(ctx, every, touchOf(ma, mb, pointFacets[k][0], pointFacets[k][1]), budget)
 				if err != nil {
 					return nil, err
 				}

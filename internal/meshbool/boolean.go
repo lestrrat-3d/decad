@@ -152,9 +152,14 @@ func refuseCoarseHeldMaximum(m *BoolMesh, operand int, worst float64) error {
 	if worst <= m.Gate {
 		return nil
 	}
-	return ExpectedBooleanForOperand(BooleanExpectedStaging, operand,
+	refusal := ExpectedBooleanForOperand(BooleanExpectedStaging, operand,
 		&CoarseHeldContactError{Operand: operand, Bound: worst, Tol: m.PairChordLimit, Gate: m.Gate,
 			ChainAllowance: m.ChainAllowance})
+	if m.LeaveChainGate {
+		m.ChainRefusal = refusal
+		return nil
+	}
+	return refusal
 }
 
 // NearContacts is what GatherNearContacts collects for one face pair: the
