@@ -1615,6 +1615,16 @@ flips `reversed` and needs no separate winding-flip case — unlike
 `facetedPayload.Placed`'s `IsReflection()` handling, which moves a held mesh
 rather than re-lifting one.
 
+**A filleted free-form loft keeps its station pairing for its placements** (`placementPairing`,
+`internal/loftrecord/pairing_reuse.go`). A placement still runs record validation and S5 on its own planes,
+and everything after the pairing. It takes a copy of the held pairing only where both profile records, the
+alignment and `RecordArea` are identical to the ones the pairing was made from, and where what making it
+charged each work counter fits what that counter has left. Otherwise it pairs in full, so a work-limit
+refusal is the unkept build's. A loft whose pairs are all lines and arcs keeps nothing. A loft with an
+identical free-form pair keeps nothing either, because `PairRecords`' charges for such a pair depend on the
+counters' earlier spending. The kept pairing is never written after it
+is made and lives as long as the body. `Body.Digest` leaves it out.
+
 ## 8. Mass properties — derived, not asserted
 
 Write `T` for the assembled triangle set §7 counts as `F` — that section's

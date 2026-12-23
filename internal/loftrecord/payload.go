@@ -43,6 +43,8 @@ type SourceIdentity struct {
 // Tessellate (PR 2) restates it rather than rebuilding it.
 type Payload struct {
 	wallPlanes map[*topo.Face]wallPlaneBound
+	// placementPairing is a cache for Placed; Body.Digest leaves it out.
+	placementPairing *placementPairing
 	// SourceIdentity is shared only by the original Loft and its own placed
 	// copies. It lets a structural consumer require one authenticated source.
 	SourceIdentity     *SourceIdentity
@@ -293,7 +295,9 @@ func (pl Payload) AxialDelta() float64 { return pl.Delta }
 // needed here. next := pl carries surfaceResult over unchanged — only the
 // triangle set and the proof composed from it are cleared below — so a
 // placed, duplicated or placed-copied sheet reproduces the sheet with no
-// further code (agent-docs/surface-design.md §4.2).
+// further code (agent-docs/surface-design.md §4.2). A filleted free-form loft's
+// station pairing is read from the source body where placementPairing serves it
+// (agent-docs/loft-design.md §7); validation, assembly and proofs run again.
 func (pl Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	next := pl
 	next.Xform = composed
@@ -305,5 +309,13 @@ func (pl Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transfor
 	next.CapStartCount, next.Cell, next.Side, next.Segment = 0, nil, nil, nil
 	next.TwistAreaCells = nil
 	next.Proof = loftmesh.MeshProof{}
-	return Build(ctx, env, next, proofbound.NewWorkBudget(ctx), freeform.NewFreeformWork(), freeform.NewFreeformWork())
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	budget := proofbound.NewWorkBudget(ctx)
+	paired, err := pairPayload(&next, freeform.NewFreeformWork(), freeform.NewFreeformWork(), true)
+	if err != nil {
+		return nil, err
+	}
+	return buildPaired(ctx, env, next, budget, paired)
 }
