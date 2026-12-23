@@ -2,8 +2,8 @@ github.com/lestrrat-3d/kinetograph v0.0.0-20261007064922-225c09b246e9 h1:8wPHX/p
 github.com/lestrrat-3d/kinetograph v0.0.0-20261007064922-225c09b246e9/go.mod h1:UArp1UsMK5EwHHknH/OV0zO8s/dSvdiqOTC0j0xFvfM=
 github.com/lestrrat-3d/r3 v0.0.0-20261202061919-67b4419dffb9 h1:7amSO8+zCXxW/nuxqea/oRotKybVja42PPzeVCcM6lM=
 github.com/lestrrat-3d/r3 v0.0.0-20261202061919-67b4419dffb9/go.mod h1:4ZWWwLiR9tf6tOORKYM95+OXLMbdAmHywWdUYsDJfYc=
-github.com/lestrrat-3d/sketch v0.0.0-20261216122502-d94b14c0ce4c h1:3NcLmyB3OzGyfqy11oLOGPZ228CtPf9hxU3tmzHzg8Y=
-github.com/lestrrat-3d/sketch v0.0.0-20261216122502-d94b14c0ce4c/go.mod h1:nqC4EfrGfd9+SC8h20+vdW6U1SfqBgLA5OjdN3nbFzI=
+github.com/lestrrat-3d/sketch v0.0.0-20261223140953-302b318d028a h1:0njcrJNPobbXtiyd2EAhsmVzZ3saM2nZB+IwqBJbyqw=
+github.com/lestrrat-3d/sketch v0.0.0-20261223140953-302b318d028a/go.mod h1:nqC4EfrGfd9+SC8h20+vdW6U1SfqBgLA5OjdN3nbFzI=
 github.com/lestrrat-3d/solidlens v0.0.0-20261005044356-f626e847eb51 h1:dWnM4czCR3HYrVlUMeoqmVGhZSWwyd1kLrBbVLa50S8=
 github.com/lestrrat-3d/solidlens v0.0.0-20261005044356-f626e847eb51/go.mod h1:Ze4TBfNMLGKPVKz7fddCqXg06mf6iWdrW7Dk8bTZh5I=
 github.com/lestrrat-3d/step v0.0.0-20261207214223-6a33e01dfc50 h1:S+kgm1VrGw3fzN9z6IB4qJlMgmZQb0lwITlavtGJnI4=

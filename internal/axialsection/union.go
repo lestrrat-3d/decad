@@ -63,8 +63,10 @@ func unionArea(ctx context.Context, sections []momentinput.Profile) (momentinput
 	if err := ctx.Err(); err != nil {
 		return momentinput.Profile{}, 0, false, err
 	}
+	// One arrangement answers both which regions to choose and what they join to.
+	set := s.ProfileSet()
 	var chosen []int
-	for i, p := range s.Profiles() {
+	for i, p := range set.Profiles() {
 		if !p.Valid {
 			continue
 		}
@@ -88,7 +90,7 @@ func unionArea(ctx context.Context, sections []momentinput.Profile) (momentinput
 	if len(chosen) == 0 {
 		return momentinput.Profile{}, 0, false, nil
 	}
-	u, err := s.UnionProfiles(chosen...)
+	u, err := set.Union(chosen...)
 	if err != nil {
 		// Sketch declines to join these regions, such as where an edge it would
 		// have to split is only partly shared (a coincident overlap).
