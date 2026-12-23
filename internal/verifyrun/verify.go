@@ -422,6 +422,22 @@ func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, b *topo.Bo
 	if len(diagSet.Core) > 0 || diagSet.Wall != nil || diagSet.Radius != nil {
 		suspect = true
 	}
+	// A faceted solid that meets itself within its own vertex bounds is closed,
+	// but its parts are not proven joined over an area.
+	if fp, faceted := b.Payload.(facetedrecord.Payload); faceted && haveRegion {
+		pinched, err := boundaryaudit.MeshPinched(ctx, fp.Verts, fp.VertexBound, fp.Tris)
+		if err != nil {
+			return nil, err
+		}
+		if pinched {
+			suspect = true
+			diagSet.Core = append([]Diagnostic{{
+				Code: vocab.DiagUnprovenConnection, Status: vocab.Suspect, Body: b, Reading: vocab.ReadingNone,
+				Message: "the body meets itself along an edge or at a point within its own vertex bounds: " +
+					"parts of it may only touch there; overlap them by a real depth, or keep them as separate bodies",
+			}}, diagSet.Core...)
+		}
+	}
 
 	// Worst wins at the body level: Violating > Suspect > Sound
 	// (verification §6).
