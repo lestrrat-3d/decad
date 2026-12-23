@@ -30,7 +30,9 @@ type InferredJoint struct {
 // face that reads as neither a plane nor a cylinder, or a cylinder that states a
 // positional charge, never matches. Joint names
 // are "A~B", with "#2", "#3" for further matches of one pair. Infer adds nothing
-// to the Set. Coplanar face contacts are not inferred. The matches describe the
+// to the Set. A pair missing from the list is not proven free of a joint, whatever
+// its bodies' checks say. Joint.Axis and Joint.Clearance are the readings as built: once joined,
+// they are the caller's declaration, and Check judges them against the faces. Coplanar face contacts are not inferred. The matches describe the
 // bodies as built, not a proof: while a body has a check that Document.Verify has
 // not run, Measured has an infinite Bound. Once Document.Verify has found a check of a body
 // failing, Infer returns that check's error.

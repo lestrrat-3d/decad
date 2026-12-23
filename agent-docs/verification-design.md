@@ -1829,8 +1829,12 @@ verification results.
   every joint it judges undecided and states no measurement, gap or witness. One such body anywhere
   in the layout makes `Explode` withhold every path, blocker and distance
   (`agent-docs/parts-design.md` S10). `BOM` leaves the row's volume and mass
-  nil, and `Infer` gives its measurement an infinite bound. `Views` describes
-  the body as built.
+  nil and names the part, and `Infer` gives its measurement an infinite bound.
+  `Views` describes the body as built. Calls whose result has no place for the
+  state ask `topo.RequireHeldChecksPassed` and refuse: `Exploded.Hidden` for every
+  body of the layout, `Set.Linkage` for the two bodies of a joint whose axis or
+  slot direction it takes from the faces, and `Timeline.Sample` for every body of
+  a world no step has advanced.
   `ProvePairSeparated` returns false while either body has an unrun check of
   any kind, and reads each check's answer and refusal together
   (`topo.HeldChecksPassed`).

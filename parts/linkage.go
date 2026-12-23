@@ -1,9 +1,11 @@
 package parts
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/lestrrat-3d/decad"
+	"github.com/lestrrat-3d/decad/internal/heldproof"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -26,6 +28,13 @@ import (
 // joint is a revolute and a prismatic with an intermediate link that carries a
 // body, which a part joint cannot supply. r may be nil. A body-less part takes
 // no part. A part no placed joint reaches belongs to no link and is static.
+//
+// An axis r matched on the faces, and a slot's direction, come from the geometry
+// of the joint's two bodies. Linkage has no form for an unproven joint, so it is
+// decad.ErrUnsupported when a joint needs such a reading while either body carries a check
+// that Document.Verify has not run, and that check's error once Verify has found
+// it failing. It runs no check. A declared Axis or Direction is the caller's own
+// statement and waits for nothing.
 func (s *Set) Linkage(ground string, r *JointReport) (*decad.Linkage, []Joint, error) {
 	if s == nil || s.doc == nil {
 		return nil, nil, fmt.Errorf("parts: %w: nil set", decad.ErrDegenerate)
@@ -162,14 +171,27 @@ func (s *Set) placeJoint(parentLink *decad.Link, child int, group *union, j Join
 	if axis == nil && j.Axis != nil {
 		axis = j.Axis
 	}
+	// Any axis that is not the joint's own declaration was read from the faces.
+	measured := axis != nil && (j.Axis == nil || *axis != *j.Axis)
 	switch j.Motion {
 	case Turns:
 		if axis == nil {
 			return nil, false, nil
 		}
+		if measured {
+			if err := s.requireFaces(j); err != nil {
+				return nil, false, err
+			}
+		}
 		link, err := parentLink.Revolute(axis.Point, axis.Dir, bodies)
 		return link, err == nil, err
 	case Slides:
+		// A slot's direction is the normal of a wall, read here.
+		if j.Kind == PinInSlot && axis != nil && len(res.FacesB) > 0 || j.Kind == PinInBore && measured {
+			if err := s.requireFaces(j); err != nil {
+				return nil, false, err
+			}
+		}
 		dir, ok := slideDirection(j, res, axis)
 		if !ok {
 			return nil, false, nil
@@ -178,6 +200,17 @@ func (s *Set) placeJoint(parentLink *decad.Link, child int, group *union, j Join
 		return link, err == nil, err
 	}
 	return nil, false, nil
+}
+
+// requireFaces refuses a reading of joint j's faces until every check its two
+// bodies carry has passed.
+func (s *Set) requireFaces(j Joint) error {
+	for _, name := range []string{j.A, j.B} {
+		if err := heldproof.Require(context.Background(), s.parts[s.index[name]].Body); err != nil {
+			return fmt.Errorf("parts: joint %q: part %q: %w", j.Name, name, err)
+		}
+	}
+	return nil
 }
 
 // slideDirection is a Slides joint's direction: Direction for a face contact,

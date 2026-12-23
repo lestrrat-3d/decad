@@ -986,6 +986,11 @@ Velocities inside a slice are the slice's `from` velocities. A sample a rounded 
 (`CertifiedPosesAtInterval` returns `ErrUnsupported` when the rounded pose leaves the certified relation)
 makes `Sample` return `ErrUnsupported`.
 
+The input state is certified once the first slice's broad phase and sweeps show every pair apart or touching
+at its start. A step that stops earlier (a body with an unrun check, an unbounded kick, a fixed pair not apart,
+an undecided first sweep), or whose pair starts overlapping and is not solved there, certified nothing, and
+`Sample` is `ErrUnsupported` at time zero too.
+
 ### 7.2 `Timeline`
 
 ```go
@@ -1011,7 +1016,9 @@ cumulative time and delegates to that step's `Trace.Sample` with the local time,
 start; when that difference is not a float, the nearest float inside the step labels it, and the pose
 returned is the certified pose at that label. `End()` is the exact sum at the nearest float when the sum
 is not one. `t` equal to `End()` returns the last advanced step's `end` state,
-which that step's certificate covers; `t` below zero or beyond `End()` is `ErrUnsupported`, and the
+which that step's certificate covers. Before the first advanced step, `t` equal to zero returns `start` as
+the caller gave it; that is `ErrUnsupported` until every check the world's bodies carry has passed, and
+after a first step that stopped before it certified the input state (§7.1). `t` below zero or beyond `End()` is `ErrUnsupported`, and the
 same test, "beyond `End()`", is the one §11.2's track applies. A step boundary belongs to the later
 step's `start`, which is the earlier step's `end` by construction. The gallery reads only `Timeline`; it
 never calls `Step` itself.
@@ -2360,7 +2367,7 @@ type StepDiagnostic struct {
 ```
 
 A report with `Undecided` carries every diagnostic that applied at the stopping time, in canonical pair
-then island order, and `Next == nil`; its `Trace` holds the certified prefix for inspection, its `Events`
+then island order, and `Next == nil`; its `Trace` holds the certified prefix, if any (§7.1), for inspection, its `Events`
 and `Islands` those the prefix published. The prefix ends at the last certified time: the start of the
 step, an event's post state, or the pre-event state when the event's solve refused, and its `duration` is
 that time, so `Trace.Sample` replays exactly the certified part.

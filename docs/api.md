@@ -239,7 +239,8 @@ Until one of these has run the check, other calls answer as follows:
 - `Body.Volume`, `Body.Bounds` and `Document.IntersectionVolume` describe a body as its operations built it.
 - `Document.ContactPair`, `Document.SweepPair` and `Document.SweptBox` return `ErrUnsupported`, because each answer is a
   proof about the body. `Document.ProvePairSeparated` returns false. `dynamics.World.Step` is `Undecided` with
-  `StepTravelUnbounded`.
+  `StepTravelUnbounded`, and its `Trace` holds no state: `Trace.Sample` is `dynamics.ErrUnsupported` at time zero too.
+  `Timeline.Sample` refuses the start state of a timeline with no advanced step in the same way.
 - `Body.Section` returns `ErrUnsupported` for a section it cuts from the mesh, such as that of a `SolidFromMesh` body. A
   section that follows from a record, such as a prism's or a Boolean's operands, answers without `Verify`.
 - `parts.Set.Check` leaves every joint of the body that it judges `Undecided`, without a measurement or a witness, and
@@ -247,10 +248,15 @@ Until one of these has run the check, other calls answer as follows:
 - `parts.Set.Explode` draws the same layout and states no finding about any part. `Exploded.Unproven` names the parts
   to verify. Every path is `PathUnproven`, every `Blocker` is empty, and every `Clearance`, `Leader.Separation` and
   `BlockedPair.Height` is the zero `Value`. A pair missing from `Overlaps` is then not proven apart.
-- `parts.Set.BOM` leaves `Volume` and `Mass` nil in the body's row, and `parts.Set.Infer` gives `Measured` an infinite
-  `Bound`.
-- Once `Verify` has found a check failing, `Check`, `Explode`, `Infer`, `Views`, `BOM` and `Summary.WriteMarkdown`
-  return that check's error.
+  `Exploded.Hidden` returns `ErrUnsupported`, because an empty list would say that no part hides another.
+- `parts.Set.BOM` leaves `Volume` and `Mass` nil in the body's row and names the part in `BOM.Unproven`, and
+  `parts.Set.Infer` gives `Measured` an infinite `Bound`.
+- `parts.Set.Linkage` returns `ErrUnsupported` when it needs an axis or slot direction read from the body's faces. A
+  joint's declared `Axis` or `Direction` does not wait.
+- `parts.Summary.WriteMarkdown` names these parts under the bill of materials, the joints and the exploded view.
+- Once `Verify` has found a check failing, `Check`, `Explode`, `Exploded.Hidden`, `Infer`, `Views`, `BOM`, `Linkage`
+  (where it reads the faces), `Timeline.Sample` (at an unadvanced start) and `Summary.WriteMarkdown` return that check's
+  error.
 - `Body.Tessellate` returns a mesh whose `BoundaryVerified` and `VolumeVerified` are false. STEP and IGES write that
   mesh.
 - `Body.SectionOutline`, `DistanceToPoint` and `ClosestPoint` return `ErrUnsupported`, and `Body.LocatePoint` returns

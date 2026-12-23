@@ -1,10 +1,12 @@
 package parts
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/internal/explodeplan"
+	"github.com/lestrrat-3d/decad/internal/heldproof"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
@@ -24,9 +26,12 @@ type Occlusion struct {
 // only meet in the corners of their bounding rectangles are not listed
 // (agent-docs/parts-design.md §5.10 H1). A pair absent from
 // the list cannot hide one another; a listed pair may, since a box is larger than
-// its part. While e.Unproven names a part, the boxes are those of the bodies as
-// built and an absent pair proves nothing. Hidden moves nothing. A zero view is decad.ErrDegenerate and a
-// non-finite one decad.ErrNotFinite. Pairs come in Parts order.
+// its part. An empty list therefore states that no part hides another, so Hidden
+// is decad.ErrUnsupported while a body of the layout carries a check that
+// Document.Verify has not run, and that check's error once Verify has found it
+// failing. It runs no check. The layout itself stays readable for drawing.
+// Hidden moves nothing. An Exploded that Explode did not return, or a zero view, is
+// decad.ErrDegenerate and a non-finite view decad.ErrNotFinite. Pairs come in Parts order.
 func (e *Exploded) Hidden(view r3.Vec) ([]Occlusion, error) {
 	if e == nil {
 		return nil, fmt.Errorf("parts: %w: nil exploded view", decad.ErrDegenerate)
@@ -36,6 +41,14 @@ func (e *Exploded) Hidden(view r3.Vec) ([]Occlusion, error) {
 	}
 	if view == (r3.Vec{}) {
 		return nil, fmt.Errorf("parts: %w: the view has no direction", decad.ErrDegenerate)
+	}
+	if len(e.boxes) == 0 || len(e.boxes) != len(e.Parts) || len(e.bodies) != len(e.Parts) {
+		return nil, fmt.Errorf("parts: %w: the exploded view does not come from Explode", decad.ErrDegenerate)
+	}
+	for i, b := range e.bodies {
+		if err := heldproof.Require(context.Background(), b); err != nil {
+			return nil, fmt.Errorf("parts: part %q: %w", e.Parts[i].Name, err)
+		}
 	}
 	var out []Occlusion
 	for a := range e.boxes {

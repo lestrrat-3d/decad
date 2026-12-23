@@ -87,12 +87,14 @@ type Exploded struct {
 	// the bodies as built and Explode states no finding about any part: every Path
 	// of a part that a stage tried to move is PathUnproven, every Blocker is empty,
 	// and every Clearance, Leader.Separation and BlockedPair.Height is the zero Value,
-	// which is not a Length. Overlaps, Short, Blocked, Undecided and Hidden still say
+	// which is not a Length. Overlaps, Short, Blocked and Undecided still say
 	// where the drawn boxes and meshes meet, and a pair missing from them proves nothing.
+	// Hidden refuses until Document.Verify has run the checks.
 	// Spread.View is then where the drawing hides least, not a proof.
 	Unproven []string `json:",omitempty"`
 
-	boxes []explodeplan.Box // the exploded boxes, in Parts order, for Hidden
+	boxes  []explodeplan.Box // the exploded boxes, in Parts order, for Hidden
+	bodies []*decad.Body     // the bodies they bound, in Parts order
 }
 
 // ExplodedPart is one part's place in the exploded layout.
@@ -568,7 +570,10 @@ func (s *Set) buildExploded(idx []int, ground int, boxes []explodeplan.Box, res 
 			From: from, To: to, Size: mm(math.Max(d.X, math.Max(d.Y, d.Z))),
 			Inline: dir != (r3.Vec{}) && math.Abs(v.Dot(dir)) >= cosTol*v.Len()})
 	}
-	ex.boxes = moved
+	ex.boxes, ex.bodies = moved, make([]*decad.Body, len(idx))
+	for k, i := range idx {
+		ex.bodies[k] = s.parts[i].Body
+	}
 	return ex, nil
 }
 

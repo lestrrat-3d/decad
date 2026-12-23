@@ -745,7 +745,7 @@ const (
 | S7 | `Path`, for each move: `PathClear` when the `Document.SweptBox` of the moving box along its travel is `StrictlyDisjoint` from the box of every standing part not joined to it, as E3 proves; `PathEnclosed` when the start box already meets such a part's box, so a box test cannot decide whether the part can leave it (a mechanism inside a housing); `PathBlocked` when the start is clear and the sweep meets one; `PathStuck` from S5; `PathUnproven` in place of each of these under S10; `PathNone` for a part that did not move, the zero value. The standing parts of a `ClearJoined` move are every part but the member and those joined to it; of a `ClearAll` move, S5's set less the parts joined to it. The path is swept to the travel without the gap. `Blocker` names the first such part in `Set` order, a part that starts inside the member's box before one the sweep meets. The sense choice of E3 applies with `PathClear` counting as free. |
 | S8 | `WithPartGap` replaces its part's gap in whatever stage moves it. `WithExplodeScale(s)` multiplies every final offset by `s`, a positive `Dimensionless` value, after the last stage: a uniform spread about the assembled layout, so the ground stays put unless a stage moved it. `Moved` is the length of the part's last move, from where that move started to where it ended, scale included; `Travel` and `Gap` are not scaled. A part that did not move has a zero `Gap`, so it is never short. Scaling by more than 1 can bring two parts that moved the same way closer, so `Overlaps`, `Clearance` and `Short` are read after scaling. |
 | S9 | After scaling, each part's `Clearance` is the least distance between its exploded box and the exploded box of any part it is not joined to, zero when they meet, with `Blocker` naming that part when its move has none. `Short` lists the parts whose `Clearance` is below their `Gap` by more than 10⁻⁹ of the gap (rounding of the box arithmetic), so a caller sees which parts the stages did not separate enough and against what. A part joined to every other part has the zero `Clearance` and is never short. |
-| S10 | Every part's place depends on the boxes of all parts, so the gate covers the whole call. While any body in the layout has a check that `Document.Verify` has not run (`Exploded.Unproven`), `Explode` runs S1–S9 on the bodies as built and states no finding about any part: each `Path` but `PathNone` is `PathUnproven`, each `Blocker` is empty, and each `Clearance`, `Leader.Separation` and `BlockedPair.Height` is the zero `Value`. `Overlaps`, `Short`, `Blocked`, `Undecided` and `Hidden` keep their rows as drawn, because an empty list would read as clear; a pair missing from them proves nothing. The layout is the same before and after `Verify`. |
+| S10 | Every part's place depends on the boxes of all parts, so the gate covers the whole call. While any body in the layout has a check that `Document.Verify` has not run (`Exploded.Unproven`), `Explode` runs S1–S9 on the bodies as built and states no finding about any part: each `Path` but `PathNone` is `PathUnproven`, each `Blocker` is empty, and each `Clearance`, `Leader.Separation` and `BlockedPair.Height` is the zero `Value`. `Overlaps`, `Short`, `Blocked` and `Undecided` keep their rows as drawn, because an empty list would read as clear; a pair missing from them proves nothing. `Hidden` returns a bare list with no place for that state, so it refuses (`decad.ErrUnsupported`) until every check of the layout's bodies has passed. The layout is the same before and after `Verify`. |
 | S10 | Refusals, before `ctx` is read: an empty or repeated stage name, a stage with no members, an unknown part or group, a part named twice in one stage (directly or through a group), the ground in a stage without a `Direction` (with one, the ground moves by its gap along it, so two halves can open symmetrically), a non-finite `Direction`, a gap that is not a non-negative finite `Length`, and a scale that is not a positive finite `Dimensionless` value; each is `decad.ErrDegenerate`, `decad.ErrUnitKind`, `decad.ErrNegativeMagnitude` or `decad.ErrNotFinite` as `api-design.md` §12 sorts them. A part without a body in a stage, and a gap of a part no Set has, are `decad.ErrDegenerate` too; a group names its descendants as well, and a group with no part with a body is unknown. |
 
 `Leaders` (E5) join the two ports of each joint at the final offsets, so a pin's leader runs from its exploded place
@@ -1413,6 +1413,7 @@ and returns each match as a `PinInBore` or `PinInSlot` joint with its measured c
 returned, not only the best of M6: a joint name is `A~B`, with `#2`, `#3` for further matches of one pair. It reads
 faces from the `VerifyNone` ladder of M8, as `Explode` does. While either body has a check that `Document.Verify` has
 not run, the match keeps its axis and nominal clearance, and `Measured` has an infinite `Bound`, so it proves nothing.
+A pair missing from the list proves nothing either, with or without `Verify`: a face M8 cannot read never matches.
 Coplanar `FaceContact` inference is not implemented: it needs the overlap area of two planar faces' trims, a 2D question for `sketch` (a private scene of both loops). Touching pairs without a cylinder match appear in `Unexplained` instead.
 
 ### 7.4 Moving joints and the linkage check
@@ -1426,6 +1427,7 @@ Coplanar `FaceContact` inference is not implemented: it needs the overlap area o
 | K2 | Walking the remaining joints breadth-first from the ground in `Join` order: a `Turns` joint becomes `Link.Revolute` about its axis from `r`; a `Slides` joint becomes `Link.Prismatic` along its slot direction (the axis crossed with the slot wall's normal), its `Direction`, or for a pin in a bore its axis. The axis is `JointResult.Axis` from `r`, else the joint's declared `Axis`; `r` may be nil. `TurnsAndSlides` is unplaced: the revolute-and-prismatic chain of `linkage-check-design.md` §1 needs an intermediate link that carries a body, and a part joint supplies none. |
 | K3 | Every `PinInBore`, `PinInSlot`, `FaceContact`, `Contact` and `Tie` joint between bodies of different links, or of a link and a static body, is declared with `Linkage.DeclareJointContact`, once per pair. A `Keepout` is not: its parts must stay apart. |
 | K4 | A joint that would close a loop, or whose axis `r` neither matched nor took from a declaration, is returned unplaced, for the caller's `Linkage.Close` or for repair. Body-less parts take no part. |
+| K5 | An axis `r` matched on the faces, and a slot's direction, are readings of the joint's two bodies. `Linkage` has no form for an unproven joint, so a joint that needs one is `decad.ErrUnsupported` while either body has a check that `Document.Verify` has not run, and that check's error once `Verify` has found it failing, also when `r` is older than that `Verify`. A declared `Axis` or `Direction` is the caller's statement and does not wait. |
 
 One `Join` then feeds the exploded view, the diagram, the static check and the motion check.
 
@@ -1434,7 +1436,10 @@ One `Join` then feeds the exploded view, the diagram, the static check and the m
 ### 8.1 Bill of materials
 
 ```go
-type BOM struct{ Rows []BOMRow } // manufactured rows first, then purchased; each by Spec, then name
+type BOM struct {
+    Rows     []BOMRow // manufactured rows first, then purchased; each by Spec, then name
+    Unproven []string // parts whose body has an unrun check, in Set order
+}
 
 type BOMRow struct {
     Spec     string // or the part name when Spec is empty
@@ -1454,7 +1459,8 @@ caller's claim that the parts are the same. A part with a body counts one and a 
 finite, non-negative `units.Density` (`decad.ErrUnitKind`, `decad.ErrNotFinite`, `decad.ErrNegativeMagnitude`).
 
 One volume stands for every body of a row. While any of them has a check that `Document.Verify` has not run, the row
-states no `Volume` and no `Mass`, and that body's volume is not compared with the others.
+states no `Volume` and no `Mass`, and that body's volume is not compared with the others. `BOM.Unproven` names the part,
+so a volume withheld reads apart from a part that has none.
 
 ### 8.2 Summary
 
@@ -1464,8 +1470,9 @@ diagram. Numbers print with their bounds. The joint table lists the Set's joints
 the cause and the evidence (`Measured`, `Engaged`, `Gap`, faces read) are shown beside it, and `Unexplained` pairs
 carry `Near` when the witness search ran. The exploded table gives each part's stage, moved distance, clearance, path
 state and blocker, and lists `Short`. When the layer spread ran, one line after the exploded table
-names its layers, axis, `Shear`, extents and `View` (§5.10 "Implementation"). While `Exploded.Unproven` names a part,
-the page says so, prints `-` for each clearance and leaves out `View`. `WriteMarkdown` takes no context: it reads
+names its layers, axis, `Shear`, extents and `View` (§5.10 "Implementation"). Each section names the parts of its own
+report's `Unproven` list (`BOM`, `JointReport`, `Exploded`), whichever other sections the page has. While
+`Exploded.Unproven` names a part, the page also prints `-` for each clearance and leaves out `View`. `WriteMarkdown` takes no context: it reads
 volumes and faces only. An agent reads this page, not pixels; images come from the consumer (§11).
 
 ## 9. Reuse

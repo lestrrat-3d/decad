@@ -24,7 +24,8 @@ type Summary struct {
 // pairs, when Joints is set; the exploded depth
 // and pull table when Exploded is set; the Mermaid connection diagram. Numbers
 // print with their bounds, and a number withheld because a body has a check that
-// Document.Verify has not run prints as "-". Once Verify has found a check
+// Document.Verify has not run prints as "-". Each section that read such a body
+// names its part, because a pair, number or path missing there proves nothing. Once Verify has found a check
 // failing, WriteMarkdown returns that check's error. A Set with a retired body is decad.ErrRetiredBody
 // and a nil Set decad.ErrDegenerate.
 func (s Summary) WriteMarkdown(w io.Writer) error {
@@ -44,6 +45,7 @@ func (s Summary) WriteMarkdown(w io.Writer) error {
 			cell(strings.Join(r.Parts, ", ")))
 	}
 	b.WriteString("\nVolume is that of one part. Mass is the solid body's mass: infill lowers it.\n")
+	unproven(&b, "A volume or mass of these parts is not stated until Document.Verify has run their checks", bom.Unproven)
 	if s.Joints != nil {
 		b.WriteString("\n## Joints\n\n| Joint | Kind | A | B | Motion | Status | Cause | Evidence |\n|---|---|---|---|---|---|---|---|\n")
 		result := map[string]JointResult{}
@@ -59,6 +61,8 @@ func (s Summary) WriteMarkdown(w io.Writer) error {
 			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s |\n", cell(j.Name), j.Kind, cell(j.A), cell(j.B), j.Motion,
 				jr.Status, cause, cell(evidence(jr)))
 		}
+		unproven(&b, "The joints were read from the bodies as built, and no joint or missing pair of these parts is proven until "+
+			"Document.Verify has run their checks", s.Joints.Unproven)
 		if len(s.Joints.Unexplained) > 0 {
 			b.WriteString("\n## Unexplained pairs\n\nBoxes meet and no joint names the pair; this is where to look, not a finding.\n\n")
 			b.WriteString("| A | B | Overlap min (mm) | Overlap max (mm) | Near |\n|---|---|---|---|---|\n")
@@ -89,13 +93,8 @@ func (s Summary) WriteMarkdown(w io.Writer) error {
 			fmt.Fprintf(&b, "| %s | %d | %s | %s | (%.2f, %.2f, %.2f) | %.2f | %s | %s |\n", cell(p.Name), p.Depth, p.Pull,
 				cell(p.Stage), p.Offset.X, p.Offset.Y, p.Offset.Z, p.Moved.Base(), clearance, path)
 		}
-		if len(s.Exploded.Unproven) > 0 {
-			b.WriteString("\nThe view is drawn from the bodies as built and proves nothing until Document.Verify has run the checks of:")
-			for _, n := range s.Exploded.Unproven {
-				fmt.Fprintf(&b, " %s;", n)
-			}
-			b.WriteString("\n")
-		}
+		unproven(&b, "The view is drawn from the bodies as built and proves nothing until Document.Verify has run the checks of",
+			s.Exploded.Unproven)
 		if len(s.Exploded.Short) > 0 {
 			b.WriteString("\nParts closer to a part they are not joined to than their gap:")
 			for _, n := range s.Exploded.Short {
@@ -128,6 +127,19 @@ func (s Summary) WriteMarkdown(w io.Writer) error {
 	b.WriteString("```\n")
 	_, err = io.WriteString(w, b.String())
 	return err
+}
+
+// unproven writes the notice of a section that read bodies with unrun checks, and
+// nothing when there is none.
+func unproven(b *strings.Builder, notice string, names []string) {
+	if len(names) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "\n%s:", notice)
+	for _, n := range names {
+		fmt.Fprintf(b, " %s;", n)
+	}
+	b.WriteString("\n")
 }
 
 // evidence is the numbers a joint's status rests on, for the joint table.

@@ -14,7 +14,12 @@ import (
 
 // BOM is the bill of materials: manufactured rows first, then purchased ones;
 // each by Spec, then name.
-type BOM struct{ Rows []BOMRow }
+type BOM struct {
+	Rows []BOMRow
+	// Unproven names, in Set order, the parts whose body carries a check that
+	// Document.Verify has not run. The rows that list them state no Volume and no Mass.
+	Unproven []string
+}
 
 // BOMRow is one line of the bill of materials.
 type BOMRow struct {
@@ -58,6 +63,7 @@ func (s *Set) bom(ctx context.Context) (*BOM, error) {
 	var volumes []*decad.Measurement // the first body volume of each row, parallel to rows
 	var first []string               // the part that gave it
 	var unproven []bool              // a body of the row has an unrun check
+	var names []string               // the parts of those bodies
 	for _, p := range s.parts {
 		key := p.Spec
 		if key == "" {
@@ -78,6 +84,8 @@ func (s *Set) bom(ctx context.Context) (*BOM, error) {
 			}
 			if proven {
 				vol = &v
+			} else {
+				names = append(names, p.Name)
 			}
 		}
 		i, ok := at[key]
@@ -129,7 +137,7 @@ func (s *Set) bom(ctx context.Context) (*BOM, error) {
 		}
 		return cmp.Compare(a.Spec, b.Spec)
 	})
-	return &BOM{Rows: rows}, nil
+	return &BOM{Rows: rows, Unproven: names}, nil
 }
 
 // massOf multiplies a volume reading by a density, carrying the bound.

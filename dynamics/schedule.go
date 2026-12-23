@@ -45,6 +45,7 @@ type scheduleRun struct {
 	at       units.Value // held start of the current slice, from the step start
 	state    State       // the certified state at the slice start
 	policies map[int]decad.SweepStartPolicy
+	started  bool      // the first slice's sweeps certified the input state (startCertified)
 	stalled  int       // consecutive event times that did not advance the clock
 	work     *stepWork // the step's SweptBox and SweepPair calls, reuse and budget
 
@@ -163,6 +164,7 @@ func (r *scheduleRun) execute(ctx context.Context) (*StepReport, error) {
 		if len(diagnostics) != 0 {
 			return r.undecided(diagnostics...), nil
 		}
+		r.started = r.started || startCertified(sweeps)
 		if plan.cut == nil {
 			return r.finish(ctx, sweeps, plan)
 		}
@@ -174,6 +176,26 @@ func (r *scheduleRun) execute(ctx context.Context) (*StepReport, error) {
 			return r.undecided(diagnostics...), nil
 		}
 	}
+}
+
+// startCertified reports whether a slice's settled sweeps show every candidate
+// pair apart or touching at the slice start. A pair that starts overlapping, or
+// in a band no gap reading separates, does not: only its solved event publishes a
+// certified state there (§7.1).
+func startCertified(sweeps sliceSweeps) bool {
+	for _, sweep := range sweeps.swept {
+		if sweep.Outcome != decad.SweepInitiallyTouching && sweep.Outcome != decad.SweepInitiallyOverlapping {
+			continue
+		}
+		event := sweep.InitialEvent
+		if event == nil {
+			event = sweep.Event
+		}
+		if event == nil || event.Relation != decad.ContactTouching {
+			return false
+		}
+	}
+	return true
 }
 
 // remaining is the held span of the next slice, from its start to the end of
@@ -533,12 +555,14 @@ func (r *scheduleRun) timed(diagnostics []StepDiagnostic) []StepDiagnostic {
 }
 
 // undecided stops the step. The report carries every diagnostic and, in its
-// Trace, the certified prefix up to the last certified time (§12).
+// Trace, the certified prefix up to the last certified time (§12). A step that
+// recorded no slice or event and whose first sweeps did not certify the input
+// state certified no state at all, so its Trace holds none.
 func (r *scheduleRun) undecided(diagnostics ...StepDiagnostic) *StepReport {
 	return &StepReport{Status: Undecided, Excluded: r.w.Excluded(), Diagnostics: diagnostics,
 		Events: r.published, Islands: r.islands,
 		Trace: Trace{start: r.from, end: r.prefixEnd, duration: r.prefixAt, slices: r.slices, events: r.events,
-			scheduled: true, pairCalls: r.work.calls}}
+			scheduled: r.started || len(r.slices)+len(r.events) != 0, pairCalls: r.work.calls}}
 }
 
 // publish attaches the conservation readings of an advanced step.
