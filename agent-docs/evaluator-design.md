@@ -1754,10 +1754,16 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   and does not test whether the held mesh folds.
 
   A second pass treats a facet whose middle corner sits within two float steps of
-  its longest edge, clear of both ends, the same way. The rounding chose the side
-  of the line that corner fell on, so such a facet can cross its neighbour. The
-  split moves the held surface by at most those two steps, which the middle
-  corner's bound and the rounding volume bound both take.
+  its longest edge, clear of both ends, the same way, but only where the rounding
+  accounts for it: that distance must be no more than the corner and the edge were
+  measured to move between their exact points and their floats. The rounding then
+  chose the side of the line that corner fell on, so such a facet can cross its
+  neighbour. A facet as thin whose corners moved less is intended geometry and
+  stays. The split moves the held surface by at most those two steps, which the
+  middle corner's bound takes. The area bound takes the removed facet's area plus
+  the change in the split one's, and the volume bound takes the volume between the
+  two pairs of facets. A placement's rebuild charges its `AreaSlack` and
+  `VolSymDiff` the same way.
 
   A rigid or uniform placement of a held mesh (`Transform`, `Copy`, `ScaledAt`)
   rounds each exact image to its nearest float and records the same scan as one

@@ -43,6 +43,10 @@ type StitchedMesh struct {
 	// the held mesh no longer carries. The reported surface area is short by
 	// exactly this much, so the area bound must cover it.
 	DropArea float64
+	// SplitArea and SplitVolume bound the change in surface area and in occupied
+	// volume that splitting nearly flat facets made after the rounding
+	// (splitCollapsed). Round and PreArea do not cover them.
+	SplitArea, SplitVolume float64
 	// VertexBound is β(v) per held vertex (agent-docs/faceted-vertex-bounds-design.md
 	// §3.4): the largest, over the exact vertices the held one stands for, of
 	// that exact vertex's pre-weld bound plus its own rounding distance to the
@@ -55,9 +59,22 @@ type StitchedMesh struct {
 }
 
 // RoundingVolumeBound bounds the occupied-volume change of the final rounding,
-// including facets the weld collapsed.
+// including facets the weld collapsed and nearly flat facets split after it.
 func (m *StitchedMesh) RoundingVolumeBound() float64 {
-	return proofbound.SweptVolumeAllow(m.Round, m.PreArea)
+	swept := proofbound.SweptVolumeAllow(m.Round, m.PreArea)
+	if m.SplitVolume == 0 {
+		return swept
+	}
+	return proofbound.AbsSumUpper(swept, m.SplitVolume)
+}
+
+// RoundingAreaBound bounds the surface area the held mesh lost or gained by
+// dropping the facets the weld collapsed and splitting nearly flat ones.
+func (m *StitchedMesh) RoundingAreaBound() float64 {
+	if m.SplitArea == 0 {
+		return m.DropArea
+	}
+	return proofbound.AbsSumUpper(m.DropArea, m.SplitArea)
 }
 
 // stitchFacets welds the kept facets by shared exact vertices, makes the
@@ -357,10 +374,11 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 	if err := RefuseWeldedAwayComponent(ctx, tris, dropped); err != nil {
 		return nil, err
 	}
-	split, err := splitCollapsed(ctx, out)
+	split, err := splitCollapsed(ctx, out, roundedFrom{exact: xverts, remap: remap})
 	if err != nil {
 		return nil, err
 	}
+	out.SplitArea, out.SplitVolume = splitCharges(split)
 	for _, s := range split {
 		out.split = append(out.split, s.middle)
 	}
@@ -387,10 +405,6 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 	}
 	chargeSplits(split, vertexBound)
 	out.VertexBound = vertexBound
-	// A split of a facet just off one line moved the surface after the rounding.
-	if lift := maxLift(split); lift > 0 {
-		out.Round = proofbound.AbsSumUpper(out.Round, lift)
-	}
 	// The pre-round surface: every facet the exact stitch produced, dropped
 	// ones included, measured on the held vertices and inflated by the
 	// rounding they may each have travelled (internal/proofbound/bounds.go, proofbound.PerturbedAreaUpper).

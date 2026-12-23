@@ -1039,11 +1039,12 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// The held mesh's area is the WRONG yardstick here: a dropped facet is
 	// missing from it, and its swept volume would go uncharged. The area the
 	// weld dropped is likewise missing from every area the result reports, so
-	// it joins the operands' own chord deficit in areaSlack.
+	// it joins the operands' own chord deficit in areaSlack, as does the area a
+	// split of a nearly flat facet changed (StitchedMesh.RoundingAreaBound).
 	roundVol := stitched.RoundingVolumeBound()
 	volSymDiff, areaSlack := booleanProofBounds(
 		symA, symB, roundVol,
-		ma.AreaSlack, mb.AreaSlack, stitched.DropArea,
+		ma.AreaSlack, mb.AreaSlack, stitched.RoundingAreaBound(),
 	)
 	if replay != nil {
 		if err := replay.SpendWork(ctx, uint64(len(stitched.Tris))); err != nil {
