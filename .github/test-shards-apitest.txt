@@ -3625,3 +3625,4 @@
 15	0.00	TestVerifyRunsHeldCheckOfSmoothLoft
 15	0.00	TestVerifyRunsHeldCheckOfLoftFaces
 15	0.00	TestVerifyRunsHeldCheckOfTwistedShell
+15	0.00	TestProvePairSeparatedWaitsForLoftCheck
