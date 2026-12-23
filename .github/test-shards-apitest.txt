@@ -3638,3 +3638,4 @@
 15	0.00	TestWallSphereCentreOffAxisUndecided
 15	0.00	TestCutExtrudeManyRoundHoles
 15	0.00	TestCutExtrudeAroundOneOfManyRoundHoles
+15	0.00	TestCutExtrudeManyRoundHolesAndEdgeNotch

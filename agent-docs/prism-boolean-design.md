@@ -1332,9 +1332,13 @@ meets no other loop of the target, and cannot meet or hold the tool, so the
 arrangement returns it unchanged. It applies to the through `Cut` and to both
 slab cuts. A target with a carrier record keeps every hole in its scene, since
 the record is indexed by the full loop list, and a pair within the cap is
-arranged whole. A multi-tool `CutExtrude` or `CutRevolve` whose tools exceed
-the cap together and are apart from one another cuts them one at a time
-(`prismcells.ToolsNeedNoUnion`).
+arranged whole.
+
+A multi-tool `CutExtrude` or `CutRevolve` cuts its tools one at a time when
+they exceed the cap together, are apart from one another, and at most one of
+them can reach a loop of the target (`prismcells.OrderApartTools`). That tool
+is cut last, because cutting it trims the loop it crosses and no later `Cut`
+admits a trimmed circular carrier. Every other such tool set is united first.
 
 `sketch.Sketch.Profiles` is synchronous and has no
 context parameter, so a capped private

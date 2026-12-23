@@ -149,28 +149,40 @@ func cutProfiles(ctx context.Context, kind OperationKind, target *Body, s *sketc
 		}
 		tools = append(tools, tool)
 	}
-	merge, err := mergeTools(ctx, tools)
+	tools, merge, err := planTools(ctx, target, tools)
 	if err != nil {
 		return nil, err
 	}
 	return combineTools(ctx, d, kind, target, meshbool.OpCut, tools, merge, nil, capture)
 }
 
-// mergeTools reports whether a profile cut unites its tools before cutting.
-// Several tools are united unless they are prisms that are certainly apart and
-// too many for one union scene (prismcells.ToolsNeedNoUnion).
-func mergeTools(ctx context.Context, tools []*Body) (bool, error) {
+// planTools reports whether a profile cut unites its tools before cutting, and
+// the tools in the order it applies them. Several tools are united unless they
+// are prisms with an order in which each cuts target alone
+// (prismcells.OrderApartTools).
+func planTools(ctx context.Context, target *Body, tools []*Body) ([]*Body, bool, error) {
 	if len(tools) < 2 {
-		return false, nil
+		return tools, false, nil
+	}
+	base, ok := bodyNode(target).Payload.(prismrecord.Payload)
+	if !ok {
+		return tools, true, nil
 	}
 	prisms := make([]prismrecord.Payload, len(tools))
 	for i, tool := range tools {
 		p, ok := bodyNode(tool).Payload.(prismrecord.Payload)
 		if !ok {
-			return true, nil
+			return tools, true, nil
 		}
 		prisms[i] = p
 	}
-	apart, err := prismcells.ToolsNeedNoUnion(proofbound.NewWorkBudget(ctx), prisms)
-	return !apart, err
+	order, ok, err := prismcells.OrderApartTools(proofbound.NewWorkBudget(ctx), base, prisms)
+	if err != nil || !ok {
+		return tools, true, err
+	}
+	ordered := make([]*Body, len(order))
+	for i, j := range order {
+		ordered[i] = tools[j]
+	}
+	return ordered, false, nil
 }

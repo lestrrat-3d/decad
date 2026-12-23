@@ -75,39 +75,141 @@ func NearCutTarget(budget *proofbound.WorkBudget, target, tool prismrecord.Paylo
 	return near, far, segments, ok, err
 }
 
-// ToolsNeedNoUnion reports whether a multi-tool Cut may apply its tools one
-// after another: their sections exceed the arrangement cap together, so one
-// union scene cannot hold them, and their outer boxes are strictly apart on
-// one plane, so no two tools touch or overlap.
-func ToolsNeedNoUnion(budget *proofbound.WorkBudget, tools []prismrecord.Payload) (bool, error) {
+// OrderApartTools reports the order in which a multi-tool Cut may apply its
+// tools to target one after another, as indices into tools. ok=false means the
+// caller unites the tools and cuts once.
+//
+// The order is available when the tools' sections exceed the arrangement cap
+// together, so one union scene cannot hold them; their outer boxes are
+// strictly apart on one plane, so no two tools touch or overlap; and at most
+// one tool can reach a loop of target. That tool goes last: cutting it trims
+// the loop it crosses, and no later Cut admits a trimmed circular carrier. A
+// target that already holds one, or a carrier record, has no such order.
+func OrderApartTools(budget *proofbound.WorkBudget, target prismrecord.Payload,
+	tools []prismrecord.Payload) (order []int, ok bool, err error) {
+	if target.Carriers != nil {
+		return nil, false, nil
+	}
+	trimmed, err := ProfileHasTrimmedCircularSource(budget, target.Profile.Outer, target.Profile.Holes)
+	if err != nil || trimmed {
+		return nil, false, err
+	}
+	normal := target.Xform.ApplyDir(target.Frame.N())
 	profiles := make([]momentinput.Profile, len(tools))
 	for i, tool := range tools {
-		if tool.Frame != tools[0].Frame || tool.Xform != tools[0].Xform {
-			return false, nil
+		if tool.Frame != tools[0].Frame || tool.Xform != tools[0].Xform || tool.Xform.ApplyDir(tool.Frame.N()) != normal {
+			return nil, false, nil
 		}
 		profiles[i] = tool.Profile
 	}
 	_, within, err := RegionsWithinWorkCap(budget, profiles...)
 	if err != nil || within {
-		return false, err
+		return nil, false, err
+	}
+	reexpress, err := NewReexpression(target.PlacementOperand(), tools[0].PlacementOperand())
+	if err != nil {
+		return nil, false, err
 	}
 	boxes := make([]planeBox, len(tools))
+	var last []int
 	for i, tool := range tools {
 		box, ok, err := loopBox(budget, tool.Profile.Outer)
 		if err != nil || !ok {
-			return false, err
+			return nil, false, err
 		}
 		for _, other := range boxes[:i] {
 			if err := budget.Step(); err != nil {
-				return false, err
+				return nil, false, err
 			}
 			if !boxesApart(box, other, 0) {
-				return false, nil
+				return nil, false, nil
 			}
 		}
 		boxes[i] = box
+		mapped, displaced := targetBox(box, target, tool, reexpress)
+		reaches, err := reachesLoops(budget, mapped, displaced, target.Profile)
+		if err != nil {
+			return nil, false, err
+		}
+		if reaches {
+			last = append(last, i)
+			continue
+		}
+		order = append(order, i)
 	}
-	return true, nil
+	if len(last) > 1 {
+		return nil, false, nil
+	}
+	return append(order, last...), true, nil
+}
+
+// targetBox is the tool-plane box local read in target's plane, with the
+// displacement the two sections and that mapping carry.
+func targetBox(local planeBox, target, tool prismrecord.Payload, reexpress *Reexpression) (planeBox, float64) {
+	box, rounding := emptyBox(), 0.0
+	for _, corner := range [4]momentinput.Point2{
+		{U: local.u0, V: local.v0}, {U: local.u1, V: local.v0},
+		{U: local.u1, V: local.v1}, {U: local.u0, V: local.v1},
+	} {
+		p := prismplacement.Point(reexpress.relative, &rounding, corner)
+		box.add(p.U, p.V, 0)
+	}
+	return box, proofbound.AbsSumUpper(target.SectionDelta, tool.SectionDelta, rounding)
+}
+
+// reachesLoops reports whether some carrier of profile may meet box. false is
+// certain to the clearance boxesApart asks; true may be a near miss.
+func reachesLoops(budget *proofbound.WorkBudget, box planeBox, displaced float64, profile momentinput.Profile) (bool, error) {
+	for _, loop := range append([]momentinput.LoopRecord{profile.Outer}, profile.Holes...) {
+		for _, segment := range loop.Segments {
+			if err := budget.Step(); err != nil {
+				return false, err
+			}
+			own, ok, err := loopBox(budget, momentinput.LoopRecord{Segments: []momentinput.CurveSegment{segment}})
+			if err != nil || !ok {
+				return true, err
+			}
+			if boxesApart(own, box, displaced) {
+				continue
+			}
+			gap := proofbound.AbsSumUpper(displaced, farHoleGap*max(1, own.reach(), box.reach()))
+			switch s := segment.(type) {
+			case momentinput.LineSeg:
+				if !boxBesideLine(box, s.Start, s.End, gap) {
+					return true, nil
+				}
+			case momentinput.CircleSeg, momentinput.ArcSeg:
+				// own is the square around the whole circle.
+				u, v, r := (own.u0+own.u1)/2, (own.v0+own.v1)/2, (own.u1-own.u0)/2
+				near := math.Hypot(max(box.u0-u, 0, u-box.u1), max(box.v0-v, 0, v-box.v1))
+				far := math.Hypot(max(u-box.u0, box.u1-u), max(v-box.v0, box.v1-v))
+				if near <= r+gap && far >= r-gap {
+					return true, nil
+				}
+			default:
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// boxBesideLine reports whether all of box lies on one side of the line
+// through a and b, more than gap from it.
+func boxBesideLine(box planeBox, a, b momentinput.Point2, gap float64) bool {
+	du, dv := b.U-a.U, b.V-a.V
+	length := math.Hypot(du, dv)
+	if !(length > 0) {
+		return false
+	}
+	low, high := math.Inf(1), math.Inf(-1)
+	for _, u := range [2]float64{box.u0, box.u1} {
+		for _, v := range [2]float64{box.v0, box.v1} {
+			side := (du*(v-a.V) - dv*(u-a.U)) / length
+			low, high = min(low, side), max(high, side)
+		}
+	}
+	return low > gap || high < -gap
 }
 
 // boxesApart reports a clearance between a and b of more than displaced plus
@@ -133,15 +235,7 @@ func splitFarCutHoles(budget *proofbound.WorkBudget, target, tool prismrecord.Pa
 	if err != nil || !ok {
 		return target, nil, err
 	}
-	box, rounding := emptyBox(), 0.0
-	for _, corner := range [4]momentinput.Point2{
-		{U: local.u0, V: local.v0}, {U: local.u1, V: local.v0},
-		{U: local.u1, V: local.v1}, {U: local.u0, V: local.v1},
-	} {
-		p := prismplacement.Point(reexpress.relative, &rounding, corner)
-		box.add(p.U, p.V, 0)
-	}
-	displaced := proofbound.AbsSumUpper(target.SectionDelta, tool.SectionDelta, rounding)
+	box, displaced := targetBox(local, target, tool, reexpress)
 	kept := make([]momentinput.LoopRecord, 0, len(target.Profile.Holes))
 	for _, hole := range target.Profile.Holes {
 		h, ok, err := loopBox(budget, hole)
