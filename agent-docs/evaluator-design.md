@@ -1756,7 +1756,9 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   validity undecided. The check also requires the kept facets to cover each
   dropped one (`internal/meshbool/dropped_facets.go`). A dropped facet is held as
   a segment or a point, and every exact point of it lies within its corners'
-  bounds of that. It is covered when kept facets hold the whole segment or point,
+  bounds of that. Where a split divides such a segment, the check reads its two
+  parts instead (`meshbool.followSplits`), since the split corner's bound takes
+  the lift. A dropped facet is covered when kept facets hold the whole segment or point,
   on their edges or across their interiors, and each states a bound no smaller
   than those corners'. Every body built from the result inherits the check, so an
   `Intersect` that keeps only a region away from the spike reports it too.

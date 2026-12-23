@@ -44,6 +44,37 @@ func CheckHeldRounding(ctx context.Context, h HeldRounding, bound []float64, dro
 	return nil
 }
 
+// followSplits returns dropped with each segment a split divided replaced by
+// its two parts. splitCollapsed also splits at a corner a float step off the
+// segment, where no facet holds the segment itself any more. The corner's bound
+// takes the split's lift on top of the ends' bounds (chargeSplits), so every
+// point the segment stood for lies within it of the two parts. splits are in the
+// order made, so a part divided again is followed too.
+func followSplits(dropped [][3]int, splits []facetSplit) [][3]int {
+	if len(dropped) == 0 || len(splits) == 0 {
+		return dropped
+	}
+	key := func(a, b int) [2]int { return [2]int{min(a, b), max(a, b)} }
+	segs := make(map[[2]int]struct{}, len(dropped))
+	for _, tri := range dropped {
+		segs[[2]int{min(tri[0], tri[1], tri[2]), max(tri[0], tri[1], tri[2])}] = struct{}{}
+	}
+	for _, s := range splits {
+		u, w := s.around[0], s.around[1]
+		if _, ok := segs[key(u, w)]; !ok {
+			continue
+		}
+		delete(segs, key(u, w))
+		segs[key(u, s.middle)] = struct{}{}
+		segs[key(s.middle, w)] = struct{}{}
+	}
+	out := make([][3]int, 0, len(segs))
+	for seg := range segs {
+		out = append(out, [3]int{seg[0], seg[1], seg[1]})
+	}
+	return out
+}
+
 // droppedFacetsCovered reports whether the facets of h cover every dropped one.
 //
 // A dropped facet is held as the segment between its two distinct corners, or as

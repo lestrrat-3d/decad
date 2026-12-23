@@ -428,7 +428,7 @@ func roundStitchedAt(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, x
 	for _, s := range split {
 		out.split = append(out.split, s.middle)
 	}
-	gaps, err := roundingGaps(ctx, xverts, remap, droppedTris, out)
+	gaps, err := roundingGaps(ctx, xverts, remap, followSplits(droppedTris, split), out)
 	if err != nil {
 		return nil, err
 	}
