@@ -1377,7 +1377,7 @@
 6	0.01	TestContainerAddBody
 6	0.00	TestContainerVerifyContainers
 6	1.75	TestCutFlatOnPerpendicularShaft
-6	12.86	TestVerifyReportsFoldedCutOfHoledDisc
+6	12.86	TestCutOfHoledDiscLeavesNoFold
 6	0.04	TestCutSpanDisplacedLevelKeepsTheSkin
 6	0.02	TestCutStarHoleOuterLoopIsNotTheLongest
 6	0.01	TestCutThroughHoleKeepsInnerLoopNonOuter

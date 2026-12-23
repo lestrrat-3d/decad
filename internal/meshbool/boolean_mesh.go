@@ -875,8 +875,12 @@ func FacetBoxesMeet(ctx context.Context, ma, mb *BoolMesh) (bool, error) {
 				return false, err
 			}
 		}
-		if err := tree.visitOverlaps(box, nil, func(int) error { return errBoxesMeet }); err != nil {
+		err := tree.visitOverlaps(box, nil, func(int) error { return errBoxesMeet })
+		if errors.Is(err, errBoxesMeet) {
 			return true, nil
+		}
+		if err != nil {
+			return false, err
 		}
 	}
 	return false, nil
