@@ -1083,6 +1083,11 @@ mesh at the fixed facet-pair ceiling. This covers lofts, exact stitched solids, 
 whose band publishes tessellation-reach §7's proof, and any revolve the analytic path refuses; chain
 payloads and curved stitched solids publish no occupied-volume proof and return `ErrUnsupported`.
 
+This path and §8.4's Boolean path refuse with `ErrUnsupported` while the body carries a check that only
+`Document.Verify` runs and it has not run (`agent-docs/verification-design.md` "Unrun held checks"). They run no such
+check themselves, and return the error of one that `Verify` found failing. A scene verifies such a body before
+`dynamics.NewWorld` reads its mass.
+
 ### 8.6 General revolve, full or partial, any admitted section
 
 Analytic, in `internal/massmoment/revolve_properties.go`. `internal/momentregion` at order `freeform.MomentThirdOrder`

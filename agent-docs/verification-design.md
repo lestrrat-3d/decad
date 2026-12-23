@@ -1809,9 +1809,12 @@ verification results.
   readings claim passed checks, so root `readerMesh` withholds them until the
   checks have run. `Body.Tessellate`, `SectionOutline` and the point queries
   read through it. The last two need the proofs, so they refuse or stay
-  undecided until then. `ProvePairSeparated` returns false while either body
-  has an unrun check of any kind, and reads each check's answer and refusal
-  together (`topo.HeldChecksPassed`).
+  undecided until then. `MassProperties` certifies occupied volume, so its
+  mesh arms refuse until every check has passed (`massdispatch.provenMesh`).
+  Its analytic arms read the record, not the mesh, and do not wait.
+  `ProvePairSeparated` returns false while either body has an unrun check of
+  any kind, and reads each check's answer and refusal together
+  (`topo.HeldChecksPassed`).
   A mesh that a query itself builds at its caller's tolerance is no body's, so
   no later `Verify` could check it. `topo.SettleMeshChecks` runs its checks when
   the caller asked for the proof, and records them inside an operation. A body

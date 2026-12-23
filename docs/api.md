@@ -236,11 +236,14 @@ other three judge each body the same way.
 
 Until one of these has run the check, other calls answer as follows:
 
-- `Body.Volume`, `Body.MassProperties` and `Document.ContactPair` describe the body as its operations built it.
+- `Body.Volume` and `Document.ContactPair` describe the body as its operations built it.
 - `Body.Tessellate` returns a mesh whose `BoundaryVerified` and `VolumeVerified` are false. STEP and IGES write that
   mesh.
 - `Body.SectionOutline`, `DistanceToPoint` and `ClosestPoint` return `ErrUnsupported`, and `Body.LocatePoint` returns
   `PointUndecided` for a point that needs the mesh. They need a verified mesh, so call `Verify` first.
+- `Body.MassProperties` returns `ErrUnsupported` for a body it reads from its mesh, such as a mesh Boolean or a retained
+  blend, and `dynamics.NewWorld` returns that error for a dynamic body. Call `Verify` first. A prism, sweep, cup or
+  revolve that it integrates from its own record answers without `Verify`.
 
 After a failed check, `Body.Tessellate` at `VerifyBoundary` or above, the section and point queries that read the
 mesh, STEP, IGES, `MassProperties` and the contact queries forward the error that the check returned.
