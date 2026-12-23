@@ -20,7 +20,7 @@ import (
 // no audit for a lower level to decline.
 //
 // A body that rests on an unrun held check, its payload's own or an inherited
-// one, is present: the boundary level runs it (topo.SettleHeldChecks).
+// one, is present: only verification runs it (topo.SettleHeldChecks).
 func BodyAuditsFacetContact(b *topo.Body) bool {
 	return len(b.UnrunChecks()) != 0 || AuditsFacetContact(b.ReadPayload())
 }

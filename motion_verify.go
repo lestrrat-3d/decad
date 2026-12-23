@@ -66,6 +66,7 @@ func (d *Document) VerifyMotion(ctx context.Context, moving []*Body, m Motion, o
 	if release != nil {
 		defer release()
 	}
+	ctx = topo.WithVerifying(ctx)
 	if err := d.resolveMovers(ctx, moving); err != nil {
 		return nil, err
 	}

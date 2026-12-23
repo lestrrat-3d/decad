@@ -62,8 +62,8 @@ type coilConfig struct {
 // Coil does not check that the held shell is free of contact with itself.
 // Where two turns pass closer than the station chords resolve, or the audit
 // passes its triangle or pair ceiling, [Document.Verify] reports the validity
-// undecided, and [Body.Tessellate] at [VerifyBoundary] or above returns
-// ErrUnsupported.
+// undecided. After that report [Body.Tessellate] at [VerifyBoundary] or above
+// returns ErrUnsupported; before it, the mesh states no boundary proof.
 //
 // The result is a solid: two planar caps, one faceted wall per profile
 // segment spanning every turn, read through Table CM's closed forms and, on

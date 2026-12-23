@@ -179,6 +179,7 @@ func (d *Document) Verify(ctx context.Context, opts ...VerifyOption) (*Report, e
 	if release != nil {
 		defer release()
 	}
+	ctx = topo.WithVerifying(ctx)
 	ctx, err = d.evalContext(ctx)
 	if err != nil {
 		return nil, err

@@ -59,14 +59,15 @@ const (
 	igesSolid      = 186
 )
 
-// IGES writes body as an IGES 5.3 file of manifold solid B-reps (agent-docs/format-io-design.md): the verified
+// IGES writes body as an IGES 5.3 file of manifold solid B-reps (agent-docs/format-io-design.md): the
 // tessellation at tol, one planar face per triangle, so any solid the evaluator can tessellate is written as the
 // planar solid ReadIGES reads, and a read back mesh has the body's own triangles. A body of several lumps writes
 // one solid per lump and a cavity a void shell of its solid. The file is millimetres with a model space scale of 1.
 //
 // ctx, w and body MUST NOT be nil, each otherwise decad.ErrDegenerate. A body that is not a valid solid is
-// decad.ErrNotSolid, a mesh whose boundary is not verified, whose edges are not each used twice or that does not map
-// to the body's shells is decad.ErrUnsupported, and a failure writes nothing.
+// decad.ErrNotSolid, a mesh whose edges are not each used twice or that does not map to the body's shells is
+// decad.ErrUnsupported, and a failure writes nothing. IGES runs no check an operation left to Document.Verify. It
+// returns decad.ErrUnsupported once Verify has found such a check failing.
 func IGES(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value) error {
 	if ctx == nil {
 		return fmt.Errorf("export: IGES: %w: nil context", decad.ErrDegenerate)
@@ -86,9 +87,6 @@ func IGES(ctx context.Context, w io.Writer, body *decad.Body, tol units.Value) e
 	mesh, err := body.Tessellate(ctx, tol, decad.WithVerification(decad.VerifyBoundary))
 	if err != nil {
 		return err
-	}
-	if !mesh.BoundaryVerified() {
-		return fmt.Errorf("export: IGES: %w: mesh boundary is not verified", decad.ErrUnsupported)
 	}
 	vertices, triangles := mesh.Vertices(), mesh.Triangles()
 	components, count, err := checkMesh(ctx, vertices, triangles)

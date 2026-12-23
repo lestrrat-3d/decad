@@ -4,17 +4,19 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"sync/atomic"
 )
 
 // HeldCheck is a check of a held mesh that its builder left unrun, because its
 // failure can only refuse the mesh (agent-docs/command-api-design.md §3.1).
-// The first caller that needs the answer runs it, and the answer is kept. It
-// is safe for concurrent use.
+// Verification runs it, and the answer is kept. It is safe for concurrent use.
 type HeldCheck struct {
-	mu  sync.Mutex
-	run func(context.Context) error // nil once the answer is kept
-	err error
+	mu     sync.Mutex
+	run    func(context.Context) error // nil once the answer is kept
+	answer atomic.Pointer[heldAnswer]
 }
+
+type heldAnswer struct{ err error }
 
 // NewHeldCheck returns a check that run answers. run MUST read only immutable
 // data and MUST return ctx.Err() when ctx is canceled.
@@ -28,15 +30,26 @@ func (c *HeldCheck) Run(ctx context.Context) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.run == nil {
-		return c.err
+	if answered, err := c.Answer(); answered {
+		return err
 	}
 	err := c.run(ctx)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return ctxErr
 	}
-	c.run, c.err = nil, err
+	c.answer.Store(&heldAnswer{err: err})
+	c.run = nil
 	return err
+}
+
+// Answer returns the kept answer without running the check. answered is false
+// while no run has completed.
+func (c *HeldCheck) Answer() (answered bool, err error) {
+	kept := c.answer.Load()
+	if kept == nil {
+		return false, nil
+	}
+	return true, kept.err
 }
 
 // HeldChecker is implemented by a payload whose builder leaves a check of its
@@ -57,17 +70,6 @@ func (b *Body) UnrunChecks() []*HeldCheck {
 	return checks
 }
 
-// RunHeldChecks runs every check b's geometry rests on and returns the first
-// refusal.
-func RunHeldChecks(ctx context.Context, b *Body) error {
-	for _, c := range b.UnrunChecks() {
-		if err := c.Run(ctx); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // AssumedChecks collects the checks one modeling operation assumed to pass.
 type AssumedChecks struct {
 	mu     sync.Mutex
@@ -82,26 +84,85 @@ func (a *AssumedChecks) add(checks []*HeldCheck) {
 
 type assumedChecksKey struct{}
 
+type verifyingKey struct{}
+
 // WithAssumedChecks returns the context a modeling operation builds under:
-// SettleHeldChecks then records the checks instead of running them.
+// SettleHeldChecks then records the checks for the operation's result.
 func WithAssumedChecks(ctx context.Context) context.Context {
 	return context.WithValue(ctx, assumedChecksKey{}, new(AssumedChecks))
 }
 
-// SettleHeldChecks is called before b's held mesh is read as embedded. Inside a
-// modeling operation it records b's checks for the operation's result to
-// inherit. Every other caller needs the answer, so it runs them.
+// WithVerifying returns the context a verification reads under:
+// SettleHeldChecks then runs the checks.
+func WithVerifying(ctx context.Context) context.Context {
+	return context.WithValue(ctx, verifyingKey{}, true)
+}
+
+// SettleHeldChecks is called before b's held mesh is read as embedded.
+//
+//   - A modeling operation records b's checks for its result to inherit.
+//   - A verification runs all of them and returns the first refusal.
+//   - Any other reader runs none. It returns the first refusal a verification
+//     has already found, and otherwise reads b as its operations built it.
 func SettleHeldChecks(ctx context.Context, b *Body) error {
+	checks := b.UnrunChecks()
 	if a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
-		a.add(b.UnrunChecks())
+		a.add(checks)
 		return nil
 	}
-	return RunHeldChecks(ctx, b)
+	verifying := ctx.Value(verifyingKey{}) != nil
+	var refusal error
+	for _, c := range checks {
+		var err error
+		if verifying {
+			err = c.Run(ctx)
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr
+			}
+		} else {
+			_, err = c.Answer()
+		}
+		if refusal == nil {
+			refusal = err
+		}
+	}
+	return refusal
+}
+
+// SettleMeshChecks settles the checks of a mesh the caller is building now, which
+// no body holds. A modeling operation records them for its result to inherit.
+// Every other caller runs them, because no later verification could: the mesh
+// states a proof that its caller asked for.
+func SettleMeshChecks(ctx context.Context, checks []*HeldCheck) error {
+	if a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
+		a.add(checks)
+		return nil
+	}
+	for _, c := range checks {
+		if err := c.Run(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// HeldChecksPending reports whether a reader outside a modeling operation reads
+// b before verification answered all its checks. Such a reader states no proof
+// that rests on them.
+func HeldChecksPending(ctx context.Context, b *Body) bool {
+	if _, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
+		return false
+	}
+	return slices.ContainsFunc(b.UnrunChecks(), func(c *HeldCheck) bool {
+		answered, _ := c.Answer()
+		return !answered
+	})
 }
 
 // InheritHeldChecks gives produced every check its operation assumed and every
-// check its sources rest on. A payload that carries its own check was rebuilt
-// from its record, so it does not rest on a source's payload check.
+// check its sources rest on, except those already answered with a pass. A
+// payload rebuilt from its record keeps its source's checks beside its own: its
+// own check reads other triangles and does not answer them.
 func InheritHeldChecks(ctx context.Context, produced *Body, sources []*Body) {
 	var checks []*HeldCheck
 	if a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
@@ -109,16 +170,14 @@ func InheritHeldChecks(ctx context.Context, produced *Body, sources []*Body) {
 		checks = slices.Clone(a.checks)
 		a.mu.Unlock()
 	}
-	_, rebuilt := produced.Payload.(HeldChecker)
 	for _, source := range sources {
-		if rebuilt {
-			checks = appendNewChecks(checks, source.HeldChecks)
-		} else {
-			checks = appendNewChecks(checks, source.UnrunChecks())
-		}
+		checks = appendNewChecks(checks, source.UnrunChecks())
 	}
 	own, _ := produced.Payload.(HeldChecker)
-	checks = slices.DeleteFunc(checks, func(c *HeldCheck) bool { return own != nil && c == own.HeldMeshCheck() })
+	checks = slices.DeleteFunc(checks, func(c *HeldCheck) bool {
+		answered, err := c.Answer()
+		return answered && err == nil || own != nil && c == own.HeldMeshCheck()
+	})
 	produced.HeldChecks = appendNewChecks(slices.Clip(produced.HeldChecks), checks)
 }
 

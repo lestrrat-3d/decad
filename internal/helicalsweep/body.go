@@ -24,7 +24,7 @@ import (
 )
 
 // Payload records the circular solid and its bounded tessellation. held is
-// that mesh's crossing audit, which the build leaves unrun.
+// that mesh's closure, vertex-link and crossing audit, which the build leaves unrun.
 type Payload struct {
 	path  helicalpath.Record
 	wire  b.RatInterval
@@ -197,8 +197,8 @@ func (p Payload) Placed(ctx context.Context, env topo.Env, pose r3.Transform) (*
 // ProvesSimple reports the completed separation proof of the true solid.
 func (p Payload) ProvesSimple(context.Context) bool { return p.mesh != nil }
 
-// HeldMeshCheck implements topo.HeldChecker: the crossing audit that proves the
-// held shell embedded. The build decides nothing from it.
+// HeldMeshCheck implements topo.HeldChecker: the audit that proves the held
+// shell closed, outward and embedded. The build decides nothing from it.
 func (p Payload) HeldMeshCheck() *topo.HeldCheck { return p.held }
 
 // Witnesses gives the diameter gate held points and their coordinate error.

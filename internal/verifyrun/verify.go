@@ -469,7 +469,7 @@ func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, b *topo.Bo
 // image's audit facts itself because internal/facetedrecord imports
 // internal/boundaryaudit.
 //
-// It also runs the checks the operations behind b left unrun
+// It also runs every check the operations behind b left unrun
 // (topo.HeldCheck). A refusal leaves a clean boundary's validity undecided,
 // because such a check judges a held mesh and not the true shape. The one
 // exception is a contact b's own check proves of b's own faces
@@ -486,22 +486,26 @@ func BodyValidityEvidence(ctx context.Context, b *topo.Body) (ValidityEvidence, 
 		evidence.Built = b.Payload != nil
 		evidence.Solid = b.Solid
 	}
-	if err := topo.RunHeldChecks(ctx, b); err != nil {
+	var own *topo.HeldCheck
+	if c, ok := b.Payload.(topo.HeldChecker); ok {
+		own = c.HeldMeshCheck()
+	}
+	for _, c := range b.UnrunChecks() {
+		err := c.Run(ctx)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ValidityEvidence{}, ctxErr
 		}
-		evidence.HeldRefusal = err.Error()
-		evidence.HeldDisproved = ownContactProven(ctx, b)
+		if err == nil {
+			continue
+		}
+		// An inherited check judged a body that later operations may have cut
+		// the fault out of, so only b's own can disprove b.
+		disproved := c == own && errors.Is(err, decaderr.ErrDegenerate)
+		if evidence.HeldRefusal == "" || disproved {
+			evidence.HeldRefusal, evidence.HeldDisproved = err.Error(), disproved
+		}
 	}
 	return evidence, nil
-}
-
-// ownContactProven reports whether b's own payload check proved a contact of
-// b's own faces. An inherited check judged a body that later operations may
-// have cut the fault out of, so it never answers this.
-func ownContactProven(ctx context.Context, b *topo.Body) bool {
-	c, ok := b.Payload.(topo.HeldChecker)
-	return ok && errors.Is(c.HeldMeshCheck().Run(ctx), decaderr.ErrDegenerate)
 }
 
 // shellWindingDisproved is agent-docs/tessellation-design.md §4's per-shell

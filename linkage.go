@@ -144,6 +144,7 @@ func (d *Document) VerifyLinkage(ctx context.Context, l *Linkage, drive Drive, o
 	if release != nil {
 		defer release()
 	}
+	ctx = topo.WithVerifying(ctx)
 	if err := d.requireLinkage(ctx, l); err != nil {
 		return nil, err
 	}
@@ -203,6 +204,7 @@ func (d *Document) VerifyJointBox(ctx context.Context, l *Linkage, box JointBox,
 	if release != nil {
 		defer release()
 	}
+	ctx = topo.WithVerifying(ctx)
 	if err := d.requireLinkage(ctx, l); err != nil {
 		return nil, err
 	}

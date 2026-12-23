@@ -224,7 +224,18 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 	if err != nil {
 		return nil, err
 	}
-	return tessellateContext(ctx, b, tol, verify)
+	// Read before the build, so a verification that ends meanwhile only leaves
+	// the proofs withheld.
+	pending := verify >= VerifyBoundary && b != nil && topo.HeldChecksPending(ctx, bodyNode(b))
+	mesh, err := tessellateContext(ctx, b, tol, verify)
+	if err != nil || !pending {
+		return mesh, err
+	}
+	// The mesh may be the body's cached one, which internal readers share.
+	draft := bornMesh(&Mesh{n: mesh.n})
+	draft.withholdProofs()
+	draft.n.BoundaryOK = false
+	return draft, nil
 }
 
 // tessellateContext is the read-only evaluator's cancellable tessellation

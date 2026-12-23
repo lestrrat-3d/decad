@@ -230,8 +230,13 @@ or crossing tangent extensions.
 
 `Coil`, a helical `Sweep` and a mitred or scaled `Sweep` do not check that the built mesh is free of contact with
 itself, and neither does an operation that takes such a body. `Document.Verify` runs that check. It reports a mitred
-or scaled sweep whose faces cross as invalid, and every other failure as validity undecided. `Body.Tessellate` at
-`VerifyBoundary` or above returns the same failure as an error.
+or scaled sweep whose faces cross as invalid, and every other failure as validity undecided.
+
+`VerifyMotion`, `VerifyLinkage` and `VerifyJointBox` judge each body the same way. No other call runs the check. Until
+one of these has run it, `Body.Volume`, `Body.MassProperties`, `Document.ContactPair`, sections and point queries
+describe the body as its operations built it, and `Body.Tessellate` returns a mesh whose `BoundaryVerified` and
+`VolumeVerified` are false. STEP and IGES write that mesh. After a failed check, `Body.Tessellate` at
+`VerifyBoundary` or above, STEP, IGES, `MassProperties` and the contact queries return the failure as an error.
 
 A helical sweep admits up to 10.625 turns within its fixed station count. Separation work can
 limit it further. `Tessellate` and STEP refuse a chord finer than the held mesh bound. For example, a 5 mm

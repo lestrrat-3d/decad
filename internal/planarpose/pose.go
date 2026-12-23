@@ -396,9 +396,7 @@ func coilSolid(ctx context.Context, budget *proofbound.WorkBudget, b *topo.Body,
 	}
 	mesh, err := coilshell.Tessellate(ctx, b, cp, cp.Delta, false)
 	if err == nil {
-		// A snapshot decides contact only from an embedded shell. It is cached
-		// on the body, so the audit runs here even inside an operation.
-		err = cp.Held.Run(ctx)
+		err = topo.SettleHeldChecks(ctx, b)
 	}
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {

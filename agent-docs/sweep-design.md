@@ -1827,9 +1827,9 @@ span join. `Edge.Wedge()` leaves the wedge at a tangent join undecided.
 The helical wall publishes a bounded faceted surface. The stored
 circle and plane data charge their publication error. Use one ordered ring
 per join, with identical vertex indices for both spans and no internal caps.
-Audit mesh winding, vertex links and positive volume
-independently of the denoted region's separation proof. The exact facet
-contact audit is recorded unrun, and `Verify` runs it.
+The audit of mesh winding, vertex links, positive volume and exact facet
+contact is independent of the denoted region's separation proof. It is recorded
+unrun, and `Verify` runs it.
 
 For centerline length `L`, volume is `πa²L` and exterior area is
 `2πaL+2πa²`. The centroid is
