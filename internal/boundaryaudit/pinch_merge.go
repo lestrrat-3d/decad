@@ -18,7 +18,7 @@ import (
 // and takes every position it reaches out of a box tree, so a position already
 // joined is never compared again.
 func mergeUnseparatedVertices(ctx context.Context, verts []r3.Vec, bounds []float64) ([]int, map[int]struct{}, error) {
-	work := &pollWork{ctx: ctx}
+	work := &pollWork{err: ctx.Err}
 	// Vertices at one position always join, and the position reaches whatever its
 	// widest bound reaches.
 	at := make(map[r3.Vec]int, len(verts))
@@ -59,7 +59,7 @@ func mergeUnseparatedVertices(ctx context.Context, verts []r3.Vec, bounds []floa
 // pollWork reports cancellation once per proofbound.WorkPollInterval units of
 // work.
 type pollWork struct {
-	ctx  context.Context
+	err  func() error
 	done int
 }
 
@@ -69,7 +69,7 @@ func (w *pollWork) add(n int) error {
 		return nil
 	}
 	w.done = 0
-	return w.ctx.Err()
+	return w.err()
 }
 
 // positionLeaf is the most positions a tree node holds without splitting.
