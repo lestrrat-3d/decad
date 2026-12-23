@@ -240,7 +240,7 @@ func rewriteArc(ctx context.Context, env topo.Env, fp facetedrecord.Payload, a a
 	var pB [2]int
 	var cuts bandCuts
 	if bandMode {
-		cutIDs, remB, pB, cuts, err = w.clipArcWallBand(fB, a, tb, runB, kindB, margin)
+		cutIDs, remB, pB, cuts, err = w.clipArcWallBand(fB, a, tb, runB, kindB)
 	} else {
 		cutIDs, remB, pB, err = w.clipArcWall(fB, a, tb, generator, runB, margin)
 	}
@@ -456,15 +456,14 @@ func rewriteArc(ctx context.Context, env topo.Env, fp facetedrecord.Payload, a a
 				return nil, err
 			}
 			capEnds[i], wallRuns[i] = endIDs, wallRun
-			if err := a.cylEndChecks(w, i, fG[i], runA.chain[i], []int{below},
-				a.marginTan(i, margin)); err != nil {
+			if err := a.cylEndChecks(i, fG[i], runA.chain[i], []int{below}); err != nil {
 				return nil, err
 			}
 			continue
 		}
 		if cyl {
 			capEnds[i], wallRuns[i] = endIDs, wallRun
-			if err := a.cylEndChecks(w, i, fG[i], runA.chain[i], runB.chain[i], margin); err != nil {
+			if err := a.cylEndChecks(i, fG[i], runA.chain[i], runB.chain[i]); err != nil {
 				return nil, err
 			}
 			continue

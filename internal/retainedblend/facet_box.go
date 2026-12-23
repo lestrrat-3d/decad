@@ -31,10 +31,15 @@ func (b facetBox) join(o facetBox) facetBox {
 	}
 }
 
-// grown is b widened by d on every side.
+// grown is b widened by at least d on every side: each corner coordinate is
+// rounded outward.
 func (b facetBox) grown(d float64) facetBox {
-	g := r3.NewVec(d, d, d)
-	return facetBox{lo: b.lo.Sub(g), hi: b.hi.Add(g)}
+	down := func(x float64) float64 { return math.Nextafter(x-d, math.Inf(-1)) }
+	up := func(x float64) float64 { return math.Nextafter(x+d, math.Inf(1)) }
+	return facetBox{
+		lo: r3.NewVec(down(b.lo.X), down(b.lo.Y), down(b.lo.Z)),
+		hi: r3.NewVec(up(b.hi.X), up(b.hi.Y), up(b.hi.Z)),
+	}
 }
 
 // boxGrid buckets boxes in a uniform grid over their joint box, so a query box

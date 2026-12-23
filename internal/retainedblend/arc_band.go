@@ -75,8 +75,8 @@ func (a arcRim) newWallBand(w *work, f faceLoops, tb float64, run edgeRun, kind 
 // angle, the removed part of each trimming end's generator chain, the cut vertex
 // on the chain edge that crosses the setback plane (an extending end has the
 // band's corner in the end plane instead) and the cuts of the band.
-func (w *work) clipArcWallBand(f faceLoops, a arcRim, tb float64, run edgeRun, kind [2]sideKind,
-	margin float64) ([]int, [2][]int, [2]int, bandCuts, error) {
+func (w *work) clipArcWallBand(f faceLoops, a arcRim, tb float64, run edgeRun,
+	kind [2]sideKind) ([]int, [2][]int, [2]int, bandCuts, error) {
 	var rem [2][]int
 	var pb [2]int
 	fail := func(err error) ([]int, [2][]int, [2]int, bandCuts, error) { return nil, rem, pb, bandCuts{}, err }

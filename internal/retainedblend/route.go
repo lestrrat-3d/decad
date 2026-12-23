@@ -562,10 +562,18 @@ func (w *work) finishedMesh() ([]r3.Vec, []float64, [][3]int, []int) {
 	facets, src = splitSeams(w.verts, w.seam, facets, src)
 	kept := len(facets)
 	out, outSrc := splitSeams(w.verts, w.seam, w.out, w.outSrc)
-	verts, beta, facets := compact(w.verts, w.beta, append(facets, out...))
+	used := append(facets, out...)
+	verts, beta, facets := compact(w.verts, w.beta, used)
 	src = append(src, outSrc...)
+	fresh := make([]bool, len(verts))
+	for i, t := range used {
+		for k, v := range t {
+			fresh[facets[i][k]] = v >= len(w.fp.VertexBound) || w.beta[v] != w.fp.VertexBound[v]
+		}
+	}
 	w.scan = &contactScan{
-		verts: verts, beta: beta, tris: facets, src: src, kept: kept, groups: len(w.fp.Groups), slack: 64 * ulp * w.r.scale,
+		verts: verts, beta: beta, tris: facets, src: src, kept: kept, groups: len(w.fp.Groups),
+		fresh: fresh, slack: scanSlack(verts),
 	}
 	return verts, beta, facets, src
 }

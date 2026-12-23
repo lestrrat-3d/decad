@@ -215,7 +215,7 @@ func (a arcRim) cylBandEnd(w *work, f faceLoops, i int, run edgeRun) (*bandEnd, 
 // cylEndChecks are endFaceRun's gates for a cylinder end: V's loop in G runs
 // between A's chain and B's chain, and G is convex at V by the exact directions
 // of the two chains.
-func (a arcRim) cylEndChecks(w *work, i int, g faceLoops, chainA, chainB []int, margin float64) error {
+func (a arcRim) cylEndChecks(i int, g faceLoops, chainA, chainB []int) error {
 	c := a.cyl[i]
 	end := a.ends[i]
 	li, ok := g.loopWith(end.v)
