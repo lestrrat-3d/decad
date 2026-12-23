@@ -167,6 +167,16 @@ func (d Angle) Delta(held float64) float64 {
 // against whichever float64 the resolver actually held.
 type Sweep struct{ Phi0, Phi1 Angle }
 
+// OneTurn reports whether the sweep denotes exactly one whole turn. A payload's
+// Full flag does not: the resolver sets it for a sweep it snapped to a turn.
+func (sd Sweep) OneTurn() bool {
+	lo, hi := sd.Phi0, sd.Phi1
+	if lo.Span != nil || hi.Span != nil || !lo.Valid() || !hi.Valid() {
+		return false
+	}
+	return lo.Rad.Cmp(hi.Rad) == 0 && new(big.Rat).Sub(hi.Turn, lo.Turn).Cmp(big.NewRat(1, 1)) == 0
+}
+
 // FromValue resolves v's own denoted angle by UNIT IDENTITY,
 // never by the unit's conversion factor: units.Degree's factor is a rounded
 // float64 approximation of π/180, and multiplying by it would recover an

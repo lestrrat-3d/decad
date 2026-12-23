@@ -1229,7 +1229,8 @@ func (c *IntersectCommand) Do(ctx context.Context) (*Body, error)
 
 `Document.IntersectionVolume(ctx, a, b)` is the read-only form of `Intersect`: it runs the evaluation `Intersect`
 runs on the same operands in the same order (the `Intersect` command and this query both take `buildBoolean` in `boolean.go`) and returns the volume of the
-body `Intersect` would build, as a `Measurement` equal to it bit for bit. It commits nothing, so `Bodies`, the
+body `Intersect` would build, as a `Measurement` equal to it bit for bit. The one exception is a pair of whole balls
+whose spheres cross, answered by the closed-form lens volume (`agent-docs/sphere-lens-design.md`). It commits nothing, so `Bodies`, the
 operation history, producer numbering, level and curve counters and containers are unchanged and both operands stay
 live; like `Verify`, it mints its identities from a private transient source (`queryContext`). Every error is `Intersect`'s, wrapped with `operationError(OperationIntersect, err)` so its diagnostics carry the
 `OperationIntersect` tag, and an empty result is the `*BooleanError` with

@@ -23,7 +23,8 @@ import (
 
 // SphereProof records the exact ball made by a full revolution
 // of one semicircle and its on-axis diameter. A tagged spherical face alone
-// cannot establish the occupied set: the axis resolver admits small snaps.
+// cannot establish the occupied set: the axis resolver admits small snaps, and
+// a sweep snapped to a turn must also denote exactly one.
 type SphereProof struct {
 	Center proofarith.DyV3
 	Radius proofarith.Dyadic
@@ -60,6 +61,7 @@ func SphereAtPose(b *topo.Body, pose r3.Transform) (SphereProof, bool) {
 func SphereRecord(b *topo.Body) (SphereProof, bool) {
 	rp, ok := b.Payload.(revolveplan.Payload)
 	if !ok || !b.Solid || b.Kind != topo.BodySolid || rp.SurfaceResult || !rp.Full ||
+		!rp.Den.OneTurn() ||
 		rp.SectionDelta != 0 || len(rp.Profile.Holes) != 0 ||
 		len(rp.Profile.Outer.Segments) != 2 ||
 		!proofbound.FiniteVec(rp.Frame.Origin()) ||

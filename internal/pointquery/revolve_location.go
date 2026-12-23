@@ -7,7 +7,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/decad/internal/revolveangle"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -93,7 +92,7 @@ func (ax revolveAxis) rho(q planePoint) *big.Rat {
 // admission allowance and zero snap allowance.
 func exactRevolveAxis(rp revolveplan.Payload) (revolveAxis, bool) {
 	ax := rp.Ax
-	if !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || !fullTurn(rp.Den) ||
+	if !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || !rp.Den.OneTurn() ||
 		ax.AUBound != 0 || ax.AVBound != 0 || ax.DUBound != 0 || ax.DVBound != 0 ||
 		ax.RadialAdmitAllow != 0 || ax.Snap != (revolveaxis.SnapAllow{}) {
 		return revolveAxis{}, false
@@ -107,17 +106,6 @@ func exactRevolveAxis(rp revolveplan.Payload) (revolveAxis, bool) {
 	// no quotient by d2 is reached.
 	d := planePoint{u: du, v: dv}
 	return revolveAxis{a: planePoint{u: au, v: av}, d: d, d2: d.dot(d), snap: snap}, true
-}
-
-// fullTurn reports a sweep whose two ends, stated as rad + 2π·turn, denote
-// exactly one turn apart. A radian-stated sweep snapped to full, an
-// atan2-derived span and a sweep with no denotation report false.
-func fullTurn(den revolveangle.Sweep) bool {
-	lo, hi := den.Phi0, den.Phi1
-	if lo.Span != nil || hi.Span != nil || lo.Rad == nil || lo.Turn == nil || hi.Rad == nil || hi.Turn == nil {
-		return false
-	}
-	return lo.Rad.Cmp(hi.Rad) == 0 && new(big.Rat).Sub(hi.Turn, lo.Turn).Cmp(big.NewRat(1, 1)) == 0
 }
 
 // readMeridian reads the recorded meridian into exact rings (§10.1): every
