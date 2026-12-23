@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -14,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolvemesh"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolveproof"
+	"github.com/lestrrat-3d/decad/internal/tessaudit"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -188,8 +190,12 @@ func tessellateChainLines(ctx context.Context, body *topo.Body, chain revolvepla
 			return nil, topobuild.LiftAuditError(err)
 		}
 		if verify >= VerifyBoundary {
-			if err := revolvemesh.RevolveContactAudit(budget, audit, mesh.Triangles, mesh.CoordBound); err != nil {
-				return nil, topobuild.LiftAuditError(err)
+			tris := slices.Clone(mesh.Triangles)
+			if err := tessaudit.Leave(ctx, func(ctx context.Context) error {
+				return topobuild.LiftAuditError(revolvemesh.RevolveContactAudit(proofbound.NewWorkBudget(ctx),
+					audit, tris, mesh.CoordBound))
+			}); err != nil {
+				return nil, err
 			}
 		}
 		if verify >= VerifyAll {

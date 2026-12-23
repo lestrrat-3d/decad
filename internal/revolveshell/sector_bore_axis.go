@@ -563,19 +563,19 @@ func sectorCylinderCutAbout(ctx context.Context, env topo.Env, joined facetedrec
 		return nil, true, err
 	}
 	if radius < min(caps.LowRadius, caps.HighRadius) {
-		result, err := buildSectorAnnularCut(ctx, joined, caps, radius, wallGroup, bore)
+		result, check, err := buildSectorAnnularCut(ctx, joined, caps, radius, wallGroup, bore)
 		if err != nil {
 			return nil, true, err
 		}
-		body, err := facetedrecord.Build(ctx, env, result)
+		body, err := buildSectorBore(ctx, env, result, check)
 		return body, true, err
 	}
 	if radius > caps.LowRadius && radius < caps.HighRadius {
-		result, err := BuildSectorBandCut(ctx, joined, caps, radius, wallGroup, bore)
+		result, check, err := BuildSectorBandCut(ctx, joined, caps, radius, wallGroup, bore)
 		if err != nil {
 			return nil, true, err
 		}
-		body, err := facetedrecord.Build(ctx, env, result)
+		body, err := buildSectorBore(ctx, env, result, check)
 		return body, true, err
 	}
 	return nil, true, fmt.Errorf("%w: bore has no certified section crossing", decaderr.ErrUnsupported)

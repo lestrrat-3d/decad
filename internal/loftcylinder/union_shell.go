@@ -302,10 +302,10 @@ func (j *Join) seam() error {
 	return nil
 }
 
-// Payload audits the shell Shell built and proves its boundary, area and
-// volume bounds. blankMesh is the blank's own verified mesh. The caller tags
+// Payload proves the boundary, area and volume bounds of the shell Shell
+// built. The returned check audits that shell; it is not run here. blankMesh is the blank's own verified mesh. The caller tags
 // the two cap groups the record names and builds the body.
-func (j *Join) Payload(ctx context.Context, blankMesh *topo.Mesh) (facetedrecord.Payload, error) {
+func (j *Join) Payload(ctx context.Context, blankMesh *topo.Mesh) (facetedrecord.Payload, func(context.Context) error, error) {
 	mesh := &j.mesh
 	// In the angular disagreement between source and held tooth sectors, a
 	// held ring point projects to the cylinder and then follows it to the
@@ -322,36 +322,14 @@ func (j *Join) Payload(ctx context.Context, blankMesh *topo.Mesh) (facetedrecord
 	}
 	collarSweep, ok := collarSweep(j.Teeth, j.Z0, j.Z1, j.rootCollar)
 	if !ok {
-		return facetedrecord.Payload{}, fmt.Errorf("%w: circular join lacks a cap-collar sweep bound", decaderr.ErrUnsupported)
+		return facetedrecord.Payload{}, nil, fmt.Errorf("%w: circular join lacks a cap-collar sweep bound", decaderr.ErrUnsupported)
 	}
 	bound := proofbound.AbsSumUpper(j.toothBound, seamReach, j.outerExcess, j.rootCollar, collarSweep)
 	if proofbound.IsNonFinite(bound) || bound > 0.1 {
-		return facetedrecord.Payload{}, fmt.Errorf("%w: circular join exceeds the 0.1 mm boundary proof: bound %g blank %g tooth %g inset %g round %g twist %g step %g", decaderr.ErrUnsupported, bound, blankMesh.Bound, j.toothBound, j.seamInset, j.round, j.twist, j.step)
+		return facetedrecord.Payload{}, nil, fmt.Errorf("%w: circular join exceeds the 0.1 mm boundary proof: bound %g blank %g tooth %g inset %g round %g twist %g step %g", decaderr.ErrUnsupported, bound, blankMesh.Bound, j.toothBound, j.seamInset, j.round, j.twist, j.step)
 	}
 	if err := tessellation.OrientJoinedMesh(mesh.Verts, mesh.Tris); err != nil {
-		return facetedrecord.Payload{}, err
-	}
-	if err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), mesh.Verts, mesh.Tris,
-		loftmesh.MaxLoftAuditTriangles, AuditMaxScans); err != nil {
-		return facetedrecord.Payload{}, err
-	}
-	for endCap, outline := range j.outlines {
-		z := j.Z0
-		if endCap == 1 {
-			z = j.Z1
-		}
-		if !AuditCap(ctx, mesh.Verts, mesh.Tris, mesh.Src, outline, j.groups[endCap+1], z, endCap == 0) {
-			if err := ctx.Err(); err != nil {
-				return facetedrecord.Payload{}, err
-			}
-			return facetedrecord.Payload{}, fmt.Errorf("%w: circular join cap does not tile its recorded outline", decaderr.ErrUnsupported)
-		}
-		if !rootChordsInsideCap(ctx, mesh.Verts, outline, j.Teeth, endCap) {
-			if err := ctx.Err(); err != nil {
-				return facetedrecord.Payload{}, err
-			}
-			return facetedrecord.Payload{}, fmt.Errorf("%w: circular join root chord leaves its cap", decaderr.ErrUnsupported)
-		}
+		return facetedrecord.Payload{}, nil, err
 	}
 	var sideMin2 *big.Rat
 	for i, tri := range mesh.Tris {
@@ -367,18 +345,18 @@ func (j *Join) Payload(ctx context.Context, blankMesh *topo.Mesh) (facetedrecord
 		minSideRadius = proofbound.RatSqrtDown(sideMin2)
 	}
 	if minSideRadius <= 0 || proofbound.IsNonFinite(minSideRadius) {
-		return facetedrecord.Payload{}, fmt.Errorf("%w: circular join has no side clearance certificate", decaderr.ErrUnsupported)
+		return facetedrecord.Payload{}, nil, fmt.Errorf("%w: circular join has no side clearance certificate", decaderr.ErrUnsupported)
 	}
 	area, err := proofbound.PerturbedAreaUpperContext(ctx, mesh.Verts, mesh.Tris, bound)
 	if err != nil {
-		return facetedrecord.Payload{}, err
+		return facetedrecord.Payload{}, nil, err
 	}
 	// Outside this full radial band, the blank is either wholly occupied or
 	// wholly absent, and the retained Loft facets have the same source roles.
 	// Charge the entire band instead of assuming a facet correspondence at
 	// the root seam. The source operands' own occupied-volume errors remain.
 	if j.innerInset >= j.Radius {
-		return facetedrecord.Payload{}, fmt.Errorf("%w: circular join reaches the axis", decaderr.ErrUnsupported)
+		return facetedrecord.Payload{}, nil, fmt.Errorf("%w: circular join reaches the axis", decaderr.ErrUnsupported)
 	}
 	bandWidth := proofbound.AbsSumUpper(j.innerInset, j.outerExcess)
 	bandArea := proofbound.AbsSumUpper(
@@ -392,7 +370,7 @@ func (j *Join) Payload(ctx context.Context, blankMesh *topo.Mesh) (facetedrecord
 	blankArea := j.Blank.Area
 	areaSlack := proofbound.AbsSumUpper(area, blankArea.Value.Base(), blankArea.Bound.Base(), j.toothArea)
 	if proofbound.IsNonFinite(volumeGap) || proofbound.IsNonFinite(areaSlack) {
-		return facetedrecord.Payload{}, fmt.Errorf("%w: circular join has no finite volume proof", decaderr.ErrUnsupported)
+		return facetedrecord.Payload{}, nil, fmt.Errorf("%w: circular join has no finite volume proof", decaderr.ErrUnsupported)
 	}
 	vertexBound := make([]float64, len(mesh.Verts))
 	for i := range vertexBound {
@@ -418,9 +396,43 @@ func (j *Join) Payload(ctx context.Context, blankMesh *topo.Mesh) (facetedrecord
 			InnerInset: j.innerInset, OuterExcess: j.outerExcess, RootCollar: j.rootCollar,
 		}}
 	if proofbound.IsNonFinite(fp.DPair) {
-		return facetedrecord.Payload{}, fmt.Errorf("%w: circular join has no finite diameter proof", decaderr.ErrUnsupported)
+		return facetedrecord.Payload{}, nil, fmt.Errorf("%w: circular join has no finite diameter proof", decaderr.ErrUnsupported)
 	}
-	return fp, nil
+	verts, tris, src := mesh.Verts, mesh.Tris, mesh.Src
+	groups, outlines, teeth := j.groups, j.outlines, j.Teeth
+	z0, z1 := j.Z0, j.Z1
+	return fp, func(ctx context.Context) error {
+		return checkJoin(ctx, verts, tris, src, groups, outlines, teeth, z0, z1)
+	}, nil
+}
+
+// checkJoin audits the joined shell: no two facets may make contact, each cap
+// group must tile its recorded outline and hold every omitted root chord.
+func checkJoin(ctx context.Context, verts []r3.Vec, tris [][3]int, src []int, groups [3]int,
+	outlines [2][]int, teeth []Tooth, z0, z1 float64) error {
+	if err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), verts, tris,
+		loftmesh.MaxLoftAuditTriangles, AuditMaxScans); err != nil {
+		return err
+	}
+	for endCap, outline := range outlines {
+		z := z0
+		if endCap == 1 {
+			z = z1
+		}
+		if !AuditCap(ctx, verts, tris, src, outline, groups[endCap+1], z, endCap == 0) {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return fmt.Errorf("%w: circular join cap does not tile its recorded outline", decaderr.ErrUnsupported)
+		}
+		if !rootChordsInsideCap(ctx, verts, outline, teeth, endCap) {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return fmt.Errorf("%w: circular join root chord leaves its cap", decaderr.ErrUnsupported)
+		}
+	}
+	return nil
 }
 
 // collarSweep bounds the lateral travel of a cap-collar point. Source root

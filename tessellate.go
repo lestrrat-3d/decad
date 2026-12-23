@@ -313,9 +313,13 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 				}
 			}
 		} else {
+			if err := tessaudit.Carry(ctx, cached.Unrun); err != nil {
+				return nil, err
+			}
 			return meshHandle(cached.Mesh), nil
 		}
 	}
+	ctx, unrun := tessaudit.Collect(ctx)
 	var node *topo.Mesh
 	bounded := false
 	if verify == VerifyAll {
@@ -363,11 +367,12 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 	if err != nil {
 		return nil, err
 	}
-	return finishTessellation(ctx, b, body, node, key, verify, bounded, blindBudget)
+	return finishTessellation(ctx, b, body, node, key, unrun.Checks(), verify, bounded, blindBudget)
 }
 
 // finishTessellation owns winding, root mesh handles and the body cache.
-func finishTessellation(ctx context.Context, b *Body, body *topo.Body, node *topo.Mesh, key uint64, verify Verification, bounded bool, blindBudget *proofbound.ReplayBudget) (*Mesh, error) {
+func finishTessellation(ctx context.Context, b *Body, body *topo.Body, node *topo.Mesh, key uint64,
+	unrun []*topo.HeldCheck, verify Verification, bounded bool, blindBudget *proofbound.ReplayBudget) (*Mesh, error) {
 	// agent-docs/tessellation-design.md §4: every outer shell winds outward and
 	// every void shell into its cavity, at every verification level.
 	if !bounded {
@@ -400,7 +405,7 @@ func finishTessellation(ctx context.Context, b *Body, body *topo.Body, node *top
 	if b.blindProof != nil && !bounded {
 		return mesh, nil
 	}
-	entry := &topo.TessEntry{ChordBits: key, Verify: int(verify), Mesh: meshNode(mesh), Blind: bounded}
+	entry := &topo.TessEntry{Unrun: unrun, ChordBits: key, Verify: int(verify), Mesh: meshNode(mesh), Blind: bounded}
 	if bounded {
 		b.blindProof.cache.Store(&blindTessBinding{body: b, operation: b.blindProof.cut, entry: entry, mesh: entry.Mesh})
 	}

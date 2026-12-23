@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -19,6 +20,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolvesampling"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
+	"github.com/lestrrat-3d/decad/internal/tessaudit"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 
@@ -59,7 +61,7 @@ const wallAxis = revolveaxis.WallAxis
 //     another (deltaC and deltaR) rather than folded into one figure.
 //   - The meridian is chorded and the angles are chorded, and the tolerance is
 //     split between them BEFORE either count is chosen. Refinement may only
-//     make a count larger, never smaller: a failed audit refines the first
+//     make a count larger, never smaller: a failed proof refines the first
 //     failing meridian walk in payload order, or the one global angular count,
 //     and refuses when the fixed budget runs out. It never snaps, welds, drops
 //     a facet, or rounds a near-axis ring onto the axis (§12).
@@ -80,7 +82,7 @@ type revLoopMesh struct {
 
 // revolveWork is the pair of cumulative ceilings agent-docs/tessellation-design.md §3
 // forbids a refinement retry from resetting: every facet assembled across every
-// attempt, and every exact facet-pair predicate charged across all of them.
+// attempt, and every candidate facet pair charged across all of them.
 type revolveWork struct {
 	facets uint64
 	pairs  uint64
@@ -127,8 +129,8 @@ type revolvePlan struct {
 	// payload no construction displaced.
 	section revolveaxis.SectionCharge
 	// verify is how much of agent-docs/tessellation-design.md §1's proof this build
-	// runs: below VerifyBoundary the facet-contact audit is skipped and §3's
-	// pair-test ceiling is charged nothing, and below VerifyAll the per-cell
+	// runs: below VerifyBoundary the facet-contact audit is left out, and at or
+	// above it the audit is a held check (tessaudit.Leave). Below VerifyAll the per-cell
 	// area slack and occupied-volume terms are never composed. Every other
 	// audit, and the face bounds, run at each level.
 	verify Level
@@ -514,29 +516,30 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	// Geometry row, §9's own paragraph): a zero-area facet has no normal, so a
 	// renderer and the boolean both need it.
 	areaBudget := proofbound.NewWorkBudget(ctx)
+	if err := revolvemesh.CheckRevolveFacetAreas(areaBudget, mesh.Vertices, mesh.Triangles, coord); err != nil {
+		return nil, err
+	}
 	if p.verify >= VerifyBoundary {
-		facets, err := revolvemesh.PrepareRevolveFacetAudit(areaBudget, mesh.Vertices, mesh.Triangles, coord)
+		// The contact audit can only refuse the mesh, so a modeling operation
+		// leaves it to Document.Verify (tessaudit.Leave). Its work ceiling stays
+		// here, because that refusal is what chords an operand coarser.
+		verts, tris := slices.Clone(mesh.Vertices), slices.Clone(mesh.Triangles)
+		facets, err := revolvemesh.PrepareRevolveFacetAudit(areaBudget, verts, tris, coord)
 		if err != nil {
 			return nil, err
 		}
-		work, err := facets.AuditWithMemo(ctx, revolvecontactmemo.ForDocument(ctx, p.body.Doc), p.chord, p.work.pairs)
+		work, err := facets.CheckWork(ctx, p.work.pairs)
 		p.work.pairs += work
 		if err != nil {
-			// A crossing or an undecided contact is the one failure a finer
-			// angular sequence can still answer, and §3 makes the global count the
-			// thing an angular failure increments. A canceled context or an
-			// exhausted work budget is not that failure and is returned unchanged.
-			// A work-ceiling refusal is likewise final: a finer sequence only
-			// adds facets and pair tests, and each retry would charge its
-			// whole mesh to the cumulative facet ceiling again.
-			var limit *proofbound.WorkLimitError
-			if !errors.Is(err, decaderr.ErrUnsupported) || errors.As(err, &limit) {
-				return nil, err
-			}
-			return nil, &revolveRefineError{err: err, retry: revolveplan.Refinement{Loop: -1}}
+			return nil, err
 		}
-	} else if err := revolvemesh.CheckRevolveFacetAreas(areaBudget, mesh.Vertices, mesh.Triangles, coord); err != nil {
-		return nil, err
+		memo, chord := revolvecontactmemo.ForDocument(ctx, p.body.Doc), p.chord
+		if err := tessaudit.Leave(ctx, func(ctx context.Context) error {
+			_, err := facets.AuditWithMemo(ctx, memo, chord, 0)
+			return err
+		}); err != nil {
+			return nil, err
+		}
 	}
 	// The signed-volume orientation check decides nothing on an open mesh:
 	// the sum is anchor-dependent when nothing pins where the missing

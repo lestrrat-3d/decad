@@ -206,9 +206,16 @@ func FilletShell(ctx context.Context, rec *facetedrecord.PrismPatternJoinRecord,
 	if err := tessellation.OrientJoinedMesh(mesh.Verts, mesh.Tris); err != nil {
 		return nil, outlines, 0, err
 	}
+	return mesh, outlines, arcBound, nil
+}
+
+// checkFilletShell audits a filleted pattern-join shell: no two facets may
+// make contact and each cap must tile its outline and keep the source roots.
+func checkFilletShell(ctx context.Context, mesh *facetedrecord.JoinedMesh, outlines [2][]int,
+	rec *facetedrecord.PrismPatternJoinRecord) error {
 	if err := loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), mesh.Verts,
 		mesh.Tris, loftmesh.MaxLoftAuditTriangles, loftcylinder.AuditMaxScans); err != nil {
-		return nil, outlines, 0, err
+		return err
 	}
 	for capIndex, outline := range outlines {
 		z := rec.Source.Blank.Z0
@@ -216,13 +223,15 @@ func FilletShell(ctx context.Context, rec *facetedrecord.PrismPatternJoinRecord,
 			z = rec.Source.Blank.Z1
 		}
 		if !loftcylinder.AuditCap(ctx, mesh.Verts, mesh.Tris, mesh.Src, outline, rec.Groups[capIndex+1], z,
-			capIndex == 0) ||
-			!RootChordsInsideCap(ctx, mesh, outline, rec.Parts, capIndex) {
-			return nil, outlines, 0, fmt.Errorf("%w: joined-prism fillet cap has no exact tiling or source-root proof",
+			capIndex == 0) || !RootChordsInsideCap(ctx, mesh, outline, rec.Parts, capIndex) {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return fmt.Errorf("%w: joined-prism fillet cap has no exact tiling or source-root proof",
 				decaderr.ErrUnsupported)
 		}
 	}
-	return mesh, outlines, arcBound, nil
+	return nil
 }
 
 func filletBand(mesh *facetedrecord.JoinedMesh, part facetedrecord.PrismPatternPart,

@@ -2,7 +2,6 @@ package revolveshell
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"sync/atomic"
@@ -55,17 +54,11 @@ func (r *sectorVolumeRefineError) Error() string {
 	return fmt.Sprintf("%v: joined sectors have no certified occupied volume", decaderr.ErrUnsupported)
 }
 
-type sectorContactRefineError struct{ cause error }
-
-func (r *sectorContactRefineError) Error() string { return r.cause.Error() }
-func (r *sectorContactRefineError) Unwrap() error { return r.cause }
-
 // SectorAttempt is one construction attempt of a sector join: the angular sag
-// allowance it ran at and whether a cap/root contact refusal ended it.
+// allowance it ran at.
 type SectorAttempt struct {
-	Sag            float64
-	ContactRefused bool
-	Built          bool
+	Sag   float64
+	Built bool
 }
 
 var sectorAttemptObserver atomic.Pointer[func(SectorAttempt)]
@@ -166,7 +159,7 @@ func buildSectorsJoin(ctx context.Context, env topo.Env,
 }
 
 // buildSectorsJoinRefined makes at most eight construction attempts. A cap
-// refusal lowers the cone cap limit, a cap/root contact quarters the angular
+// refusal lowers the cone cap limit, a cap snap refusal quarters the angular
 // sag allowance, and an occupied-volume refusal scales it by a factor from
 // 0.1 to 0.5 set by the measured margin before the next attempt.
 func buildSectorsJoinRefined(ctx context.Context, env topo.Env,
@@ -186,8 +179,7 @@ func buildSectorsJoinRefined(ctx context.Context, env topo.Env,
 		attempt++
 		body, ring, err := buildSectorsJoinAtSag(ctx, env, cert, sources, sag, capLimit, rounds, ceiling)
 		if observe := sectorAttemptObserver.Load(); observe != nil {
-			_, contact := err.(*sectorContactRefineError)
-			(*observe)(SectorAttempt{Sag: sag, ContactRefused: contact, Built: err == nil})
+			(*observe)(SectorAttempt{Sag: sag, Built: err == nil})
 		}
 		if err == nil {
 			return body, ring, nil
@@ -208,8 +200,7 @@ func buildSectorsJoinRefined(ctx context.Context, env topo.Env,
 			capLimit = refine.limit
 			continue
 		}
-		_, snap := err.(*sectorSnapError)
-		if _, contact := err.(*sectorContactRefineError); contact || snap {
+		if _, snap := err.(*sectorSnapError); snap {
 			if attempt == 7 {
 				return nil, nil, err
 			}
@@ -394,9 +385,6 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	if err := tessellation.OrientJoinedMesh(mesh.Verts, mesh.Tris); err != nil {
 		return nil, nil, err
 	}
-	if err := tessellation.RequireVertexLinks(ctx, len(mesh.Verts), mesh.Tris); err != nil {
-		return nil, nil, err
-	}
 	count := len(mesh.Tris)
 	ringLimit := uint64(2) * uint64(len(section.Spans)-1) * uint64(len(angles))
 	capTriangleLimit := uint64(len(sources)) * uint64(2*len(caps)+2*len(edges))
@@ -404,43 +392,6 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	if !sumOK || count == 0 || uint64(count) > maxTriangles || maxTriangles > sectorJoinMaxAuditTriangles {
 		return nil, nil, sectorAuditLimitError{cause: fmt.Errorf(
 			"%w: joined sectors exceed the audit mesh limit", decaderr.ErrUnsupported)}
-	}
-	pairCount, pairOK := proofbound.WallChoose2(uint64(count))
-	workCeiling, workOK := proofbound.WallCheckedMul(25_000_000, uint64(len(sources)))
-	if !pairOK || !workOK {
-		return nil, nil, fmt.Errorf("%w: joined sectors exceed the audit work limit", decaderr.ErrUnsupported)
-	}
-	scans := min(pairCount, workCeiling)
-	patches := make([]loftmesh.ProjectedPatch, 2*len(plans))
-	patchByGroup := make(map[int]int, len(patches))
-	axes := capPatchAxes(section.Axis)
-	for i, plan := range plans {
-		for side, group := range plan.CapGroups {
-			patch := 2*i + side
-			patches[patch].Axes = axes
-			patchByGroup[group] = patch
-		}
-	}
-	for i, group := range mesh.Src {
-		if patch, ok := patchByGroup[group]; ok {
-			patches[patch].Triangles = append(patches[patch].Triangles, i)
-		}
-	}
-	audit := loftmesh.LoftCrossingAuditBoundedProjectedPatches
-	if count > sectorJoinStreamTriangles {
-		audit = loftmesh.LoftCrossingAuditBoundedProjectedPatchesStreaming
-	}
-	// NewWorkBudget's budget replays the audit's bulk steps (its parallel
-	// walks' and pair checks' StepN) in one move per poll instead of one call
-	// per step.
-	if err := audit(proofbound.NewWorkBudget(ctx), mesh.Verts, mesh.Tris, patches, count, scans); err != nil {
-		if RootCapContact(mesh.Src, ring.Groups, section.RootSpan, plans, err) {
-			return nil, nil, &sectorContactRefineError{cause: err}
-		}
-		if errors.Is(err, loftmesh.ErrLoftAuditCeiling) {
-			return nil, nil, sectorAuditLimitError{cause: err}
-		}
-		return nil, nil, err
 	}
 	roundEnvelope := proofbound.AbsSumUpper(sectionSag, bounds.LocalRound)
 	area, areaForArea, err := proofbound.PerturbedAreaUpperPairContext(ctx, mesh.Verts,
@@ -468,6 +419,14 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	if err != nil {
 		return nil, nil, err
 	}
+	sectorCount := len(sources)
+	capGroups := make([][2]int, len(plans))
+	for i := range plans {
+		capGroups[i] = plans[i].CapGroups
+	}
+	facetedrecord.LeaveCheck(body, func(ctx context.Context) error {
+		return checkSectorJoin(ctx, mesh, capGroups, capPatchAxes(section.Axis), sectorCount)
+	})
 	blankVolume, err := solidVolume(cert.Blank)
 	if err != nil {
 		return nil, nil, err
@@ -481,6 +440,44 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 		return nil, nil, &sectorVolumeRefineError{gain: gain, bound: joinedVolume.Bound.Base()}
 	}
 	return body, &ring, nil
+}
+
+// checkSectorJoin audits joined sectors: the vertex links must be cycles and no
+// two facets may make contact. capGroups holds each sector's two cap groups.
+func checkSectorJoin(ctx context.Context, mesh *facetedrecord.JoinedMesh, capGroups [][2]int, axes [2]int,
+	sectors int) error {
+	if err := tessellation.RequireVertexLinks(ctx, len(mesh.Verts), mesh.Tris); err != nil {
+		return err
+	}
+	count := len(mesh.Tris)
+	pairCount, pairOK := proofbound.WallChoose2(uint64(count))
+	workCeiling, workOK := proofbound.WallCheckedMul(25_000_000, uint64(sectors))
+	if !pairOK || !workOK {
+		return fmt.Errorf("%w: joined sectors exceed the audit work limit", decaderr.ErrUnsupported)
+	}
+	scans := min(pairCount, workCeiling)
+	patches := make([]loftmesh.ProjectedPatch, 2*len(capGroups))
+	patchByGroup := make(map[int]int, len(patches))
+	for i, groups := range capGroups {
+		for side, group := range groups {
+			patch := 2*i + side
+			patches[patch].Axes = axes
+			patchByGroup[group] = patch
+		}
+	}
+	for i, group := range mesh.Src {
+		if patch, ok := patchByGroup[group]; ok {
+			patches[patch].Triangles = append(patches[patch].Triangles, i)
+		}
+	}
+	audit := loftmesh.LoftCrossingAuditBoundedProjectedPatches
+	if count > sectorJoinStreamTriangles {
+		audit = loftmesh.LoftCrossingAuditBoundedProjectedPatchesStreaming
+	}
+	// NewWorkBudget's budget replays the audit's bulk steps (its parallel
+	// walks' and pair checks' StepN) in one move per poll instead of one call
+	// per step.
+	return audit(proofbound.NewWorkBudget(ctx), mesh.Verts, mesh.Tris, patches, count, scans)
 }
 
 // capPatchAxes returns the coordinate plane the sector cap patches project

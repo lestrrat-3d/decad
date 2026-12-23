@@ -14,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolvemesh"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/tessaudit"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -218,7 +219,10 @@ func auditMesh(ctx context.Context, mesh *topo.Mesh, delta float64) error {
 	if err != nil {
 		return err
 	}
-	return revolvemesh.RevolveContactAuditBounded(budget, triangles, mesh.Triangles, delta)
+	tris := slices.Clone(mesh.Triangles)
+	return tessaudit.Leave(ctx, func(ctx context.Context) error {
+		return revolvemesh.RevolveContactAuditBounded(proofbound.NewWorkBudget(ctx), triangles, tris, delta)
+	})
 }
 
 func projectionVolume(mesh *topo.Mesh, delta float64) float64 {

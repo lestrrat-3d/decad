@@ -91,6 +91,7 @@ func PlacedUnion(ctx context.Context, env topo.Env, mesher verifiedmesh.Mesher,
 	record.Placement = &facetedrecord.LoftCylinderPlacement{Pose: pose, Blank: localBlank, Teeth: localTeeth}
 	placed.LoftCylinderJoin = &record
 	world.Payload = placed
+	topo.InheritHeldChecks(ctx, world, []*topo.Body{localJoin})
 	return world, true, nil
 }
 
@@ -183,5 +184,6 @@ func PlacedBoreCut(ctx context.Context, env topo.Env, mesher verifiedmesh.Mesher
 	if !ok || placed.MeshBound > 0.1 || proofbound.IsNonFinite(placed.MeshBound) {
 		return nil, false, nil
 	}
+	topo.InheritHeldChecks(ctx, world, []*topo.Body{localJoin, localBore})
 	return world, true, nil
 }

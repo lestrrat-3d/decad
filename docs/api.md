@@ -245,6 +245,12 @@ Until one of these has run the check, other calls answer as follows:
 After a failed check, `Body.Tessellate` at `VerifyBoundary` or above, the section and point queries that read the
 mesh, STEP, IGES, `MassProperties` and the contact queries forward the error that the check returned.
 
+The joins, bores and mirrored bores of `LoftSections` and `LoftFromPoint` teeth, pattern joins and their root
+fillets, sector unions of a `Revolve` with its teeth and their bores, and a `Revolve` meshed inside an operation
+follow the same rule. None of them checks the built mesh for contact with itself. `Document.Verify` reports a
+failure as validity undecided, and `Body.Tessellate` at `VerifyBoundary` or above returns it as an error. A
+result that passes through its own faces therefore builds and reports success.
+
 A helical sweep admits up to 10.625 turns within its fixed station count. Separation work can
 limit it further. `Tessellate` and STEP refuse a chord finer than the held mesh bound. For example, a 5 mm
 helix radius and 1 mm wire radius with 3 mm pitch, a half turn, and two 5 mm tangent extensions give a

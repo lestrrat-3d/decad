@@ -149,7 +149,7 @@ func UnionTeethWithUpperBridge(ctx context.Context, env topo.Env, mesher verifie
 	if err != nil {
 		return nil, true, err
 	}
-	fp, err := join.Payload(ctx, blankMesh)
+	fp, check, err := join.Payload(ctx, blankMesh)
 	if err != nil {
 		return nil, true, err
 	}
@@ -159,5 +159,9 @@ func UnionTeethWithUpperBridge(ctx context.Context, env topo.Env, mesher verifie
 	}
 	TagBridgedTop(&fp, record.CapGroups[1], record.AxialBridge)
 	body, err := facetedrecord.Build(ctx, env, fp)
-	return body, true, err
+	if err != nil {
+		return nil, true, err
+	}
+	facetedrecord.LeaveCheck(body, check)
+	return body, true, nil
 }
