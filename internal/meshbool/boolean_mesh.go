@@ -114,6 +114,10 @@ type BoolMesh struct {
 	PairChordLimit    float64
 	ChainAllowance    float64
 	ChainTouchedBound float64
+	// LeaveChainGate has the mesh pass keep the chain-depth gate's refusal in ChainRefusal and go on, for a modeling
+	// operation that leaves the gate to verification (agent-docs/command-api-design.md §3.1).
+	LeaveChainGate bool
+	ChainRefusal   error
 	// owner maps each directed mesh edge to the facet that walks it, so the
 	// twin across a facet edge is one lookup. The graze-or-crossing call
 	// needs it: whether an in-plane edge grazes the other operand or crosses

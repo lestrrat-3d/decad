@@ -224,7 +224,13 @@ func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	attempt := func(shifts map[int]pieceShift) (Evaluation, error) {
 		return evaluate(ctx, op, a, b, meshes, chordScale, capFace, coneFace, twins, shifts, nil, nil, nil, 0)
 	}
-	ev, rerr := retryShifted(ctx, err, op, boolshift.PiecesOf(mb), attempt)
+	floor := 0.0
+	if leavesGates(ctx, nil, nil) {
+		if ma, _, terr := meshes.TessellateOperand(ctx, a, operandChord(ctx, a, tolMM*chordScale, chordDiameter(ctx, op, a, b, dPair), chordScale)); terr == nil {
+			floor = proofbound.AbsSumUpper(ma.Bound, mb.Bound)
+		}
+	}
+	ev, rerr := retryShifted(ctx, err, op, boolshift.PiecesOf(mb), floor, attempt)
 	if rerr != nil && op == meshbool.OpIntersect && capFace == nil && coneFace == nil && errors.As(rerr, &touch) {
 		if empty := swappedEmpty(ctx, a, b, meshes, chordScale, tolMM, dPair); empty != nil {
 			return Evaluation{}, empty
@@ -258,7 +264,7 @@ func swappedEmpty(ctx context.Context, a, b *topo.Body, meshes OperandMesher, ch
 			ev, err := evaluate(ctx, meshbool.OpIntersect, b, a, meshes, chordScale, nil, nil, twins, shifts, nil, nil, nil, 0)
 			return ev, err
 		}
-		_, err = retryShifted(ctx, err, meshbool.OpIntersect, boolshift.PiecesOf(ma), attempt)
+		_, err = retryShifted(ctx, err, meshbool.OpIntersect, boolshift.PiecesOf(ma), 0, attempt)
 	}
 	if isEmptyResult(err) {
 		return err
@@ -840,8 +846,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			return Evaluation{}, err
 		}
 	}
+	leaveGates := leavesGates(ctx, replay, fixed)
+	bmA.LeaveChainGate, bmB.LeaveChainGate = leaveGates, leaveGates
 	var proximityErr error
-	if !separated {
+	if !separated && !leaveGates {
 		if replay != nil {
 			proximityErr = meshbool.RefuseUndecidableProximityReplay(ctx, ma, mbDecide, bmA, bmB, memo, capFace, coneFace, replay)
 		} else if inset, ok := meshes.(*radialInsetMesher); ok && inset.stockFirst && !hasShifts && fixed == nil && a == inset.body && ma == inset.mesh {
@@ -868,7 +876,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	var contact *meshbool.TouchContactError
 	if !separated && op == meshbool.OpUnion && replay == nil && fixed == nil && !hasShifts &&
-		capFace == nil && coneFace == nil && memo.HasHeldContact() &&
+		capFace == nil && coneFace == nil && (leaveGates || memo.HasHeldContact()) &&
 		(proximityErr == nil || errors.As(proximityErr, &contact)) {
 		separated, err = separatedPrismWallContact(ctx, a, b, bmA, bmB, sidesA, sidesB)
 		if err != nil {
@@ -887,6 +895,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	if err := ctx.Err(); err != nil {
 		return Evaluation{}, err
+	}
+	if gateOnly(ctx) {
+		return Evaluation{}, nil
 	}
 	var kept []meshbool.KeptFacet
 	var maxRim float64
@@ -1043,6 +1054,13 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	if stitched.Held != nil {
 		payload.HeldChecks = []*topo.HeldCheck{stitched.Held}
+	}
+	if chainRefusal := errors.Join(bmA.ChainRefusal, bmB.ChainRefusal); leaveGates && (!separated || chainRefusal != nil) {
+		if chainRefusal != nil {
+			chainRefusal = meshbool.StagingError(op, chainRefusal)
+		}
+		payload.HeldChecks = append(payload.HeldChecks, gateAttempt{values: ctx, op: op, a: a, b: b, meshes: meshes,
+			chordScale: chordScale, capFace: capFace, coneFace: coneFace, shifts: shifts, chain: chainRefusal}.heldCheck())
 	}
 	// An unshifted live Union carries each operand's cap side that the other operand stays strictly inside
 	// (agent-docs/coplanar-contact-design.md §20.1).

@@ -1438,7 +1438,8 @@ Boolean composition then stays evaluator §9's:
    within its slack, carries `δ(t) > tol`; the refusal names the operand, the
    touched bound and `tol` (`agent-docs/faceted-vertex-bounds-design.md` §5, core §8
    "The chain depth"). The gate compares two proven numbers and admits
-   nothing. A chorded analytic operand is not gated.
+   nothing. An operation leaves this gate and step 4 to `Verify` and builds on
+   (`agent-docs/evaluator-design.md` §9, "Who runs the pre-pass"). A chorded analytic operand is not gated.
 6. Bound the result volume by `volSymDiffA + volSymDiffB` plus final weld
    rounding.
 7. Bound each new rim vertex by `(δ(t_A) + δ(t_B))/sin θ` of the facet pair

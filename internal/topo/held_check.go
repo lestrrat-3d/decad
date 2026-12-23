@@ -92,6 +92,13 @@ func WithAssumedChecks(ctx context.Context) context.Context {
 	return context.WithValue(ctx, assumedChecksKey{}, new(AssumedChecks))
 }
 
+// AssumesChecks reports whether ctx is a modeling operation's, which leaves the
+// checks of what it builds to verification.
+func AssumesChecks(ctx context.Context) bool {
+	_, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks)
+	return ok
+}
+
 // WithVerifying returns the context a verification reads under:
 // SettleHeldChecks then runs the checks.
 func WithVerifying(ctx context.Context) context.Context {

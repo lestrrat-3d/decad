@@ -480,6 +480,10 @@ target or tool, else first or second), the bound of the touched facet, the
 pair's chord tolerance, and says that a boolean takes no tolerance. A chorded
 analytic operand is not gated: its `sourceBound` may exceed `tol` by tessellation §1's Tolerance row.
 
+**Who runs it.** An operation builds with its touched facets' own bounds and keeps the gate's refusal on the
+result (`BoolMesh.LeaveChainGate`). `Verify` reports it as validity undecided (`agent-docs/evaluator-design.md` §9,
+"Who runs the pre-pass"). Where this section says that a pair is refused, an operation's result fails `Verify`.
+
 **Chain tolerance.** A document may state the coarsest facet bound a contact
 may touch (`decad.WithChainTolerance`). The gate then compares a touched facet
 against the larger of the pair's chord tolerance and that figure. The pair's

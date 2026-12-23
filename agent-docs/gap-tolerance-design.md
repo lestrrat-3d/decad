@@ -199,6 +199,12 @@ at the contact, whether it is Decisive, a Slack, and the second operand's facet 
   along the top's own normal would slide the two past each other without opening the contact.
 - Any other contact has Slack zero.
 
+An operation meets only the first three: it leaves the proximity gate to `Verify`
+(`agent-docs/evaluator-design.md` §9, "Who runs the pre-pass"). It checks no shifted attempt either, so its search
+starts at the smallest step that is at least the two meshes' summed bounds (`shiftStepsFrom`), and at the smallest
+step when none is. A chord error cannot undo such a shift. The pair readings of `Verify` meet all four and try every
+step.
+
 `booleaneval.Evaluate` reads the error and runs the Boolean again with the second operand moved:
 
 1. Directions come from the contacts (`shiftDirections`). Every contact must open: the shift's component along each

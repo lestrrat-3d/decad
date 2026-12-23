@@ -1463,26 +1463,20 @@ restates a held mesh (a boolean result or a mitred sweep) that the contact
 classification reports as meeting the other operand, or as coming within the
 tangency gate's slack of it, must carry a bound no coarser than the pair's
 chord tolerance. A chorded analytic operand is meshed at that tolerance and
-is not compared. Where one is coarser, the
-boolean is refused before any facet is cut, with a plain `ErrUnsupported`,
-not a `BooleanError`, since the limit is the bound the operand holds there.
-A refused two-body `Union`, `Cut` or `Intersect` with a mesh Boolean result as an operand is then
+is not compared. The boolean itself does not make this comparison: it builds the
+result from the bounds the facets hold, and `Verify` reports a coarser facet as
+validity undecided (`agent-docs/command-api-design.md` §3.1).
+A boolean that the mesh pass itself refuses, a two-body `Union`, `Cut` or `Intersect` with a mesh Boolean result as an operand, is
 rebuilt from the source bodies the operation history names, under a set identity
 that leaves the result unchanged, when its bounded plan applies
 (`agent-docs/prism-boolean-design.md` Part R, Plan). The result is the same set, its history
 is the single call, and a selector naming a source feature's origin may match fewer faces.
-A target-side coarse-held `Cut` refusal may also continue from an authenticated two-source `Union`, or from
-a `Cut` of that union, through the separate paired plan in `agent-docs/prism-boolean-design.md` Part R
-(Paired Cut continuation). A two-body `Union` that this gate refuses, and that the regroup does not rescue, is
-rebuilt from its recorded `Union` history with rim splitting on and then joined
-(`agent-docs/prism-boolean-design.md` Part R, "Rim-split rebuild"); the result is the same set, its history is the
-single call, and its faces hold the split facets `decad.WithRimSplit` makes.
 Other refusals follow the ordinary dispatch and regroup rules.
-The refusal names the operand (`Cut`'s target or tool; the first or second
+The diagnostic names the operand (`Cut`'s target or tool; the first or second
 operand otherwise), quotes the bound of the facets the pair touches and the
 pair's chord tolerance, and states that a boolean takes no chord tolerance:
 there is nothing to retry with. The document's gap tolerance is not that
-parameter and does not lift the refusal. The document's chain tolerance
+parameter and does not lift the comparison. The document's chain tolerance
 (`decad.WithChainTolerance`) does: a touched bound within it is admitted, every
 bound the result carries is still proven, and the result's `Bound` reads the
 larger figure that admits. A later contact on a retained cylinder wall reads how far the cylinder
@@ -1493,11 +1487,11 @@ Geometry the new pair does not touch keeps the bound it
 already published and is never the reason for a refusal, so a result whose
 `Bound` exceeds the next pair's chord tolerance in untouched regions is still
 an ordinary operand. What limits a chain is therefore where its contacts land:
-a contact on an earlier rim whose bound has outgrown the pair tolerance is
-refused, and a contact elsewhere continues. A restating operand therefore
+a result whose contact lies on an earlier rim whose bound has outgrown the pair tolerance
+fails `Verify`, and a contact elsewhere passes. In a body that passes, a restating operand therefore
 contributes at most the pair's chord tolerance `tol` to any rim, as a freshly
 chorded operand does, so a rim between two such facets carries at most
-`2·tol/sin θ` of its own facet pair. A refusal here reflects the geometry, not a caller error.
+`2·tol/sin θ` of its own facet pair. A failure here reflects the geometry, not a caller error.
 The booleans take no chord-tolerance parameter (§9). The bounds are readable rather than merely printed in the
 refusal: each `Vertex`, edge and face of a `Faceted` body reports its own
 bound, and `Body.Tessellate` at any tolerance the faceted body already meets

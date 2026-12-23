@@ -4886,7 +4886,8 @@ or under 300 characters.
 
 ### Rim-split rebuild
 
-A two-body `Union` that the local chain-depth gate refuses (vertex-bounds §5) is retried by rebuilding the
+An operation leaves the chain-depth gate to `Verify` (vertex-bounds §5, "Who runs it"), so a public `Union` does not
+start this rebuild. Within an evaluation that runs the gate, a two-body `Union` that it refuses is retried by rebuilding the
 recorded `Union` history beneath both operands with rim splitting on (vertex-bounds §3.7), then joining the two
 rebuilt operands under the same option.
 

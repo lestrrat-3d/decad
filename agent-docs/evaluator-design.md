@@ -1403,6 +1403,20 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   for the pre-pass takes the maximum bound for that face. NEVER derive zero
   from `KindFaceted` alone. The pre-pass is `meshbool.RefuseUndecidableProximity`
   (`internal/meshbool/tangency_gate.go`).
+
+  **Who runs the pre-pass.** An operation does not run it or the chain-depth
+  gate (`agent-docs/command-api-design.md` §3.1). Its result keeps one unrun
+  held check (`internal/booleaneval/held_gate.go`), and every body built from it
+  inherits the check. The check stores the attempt's operands, shifts and
+  tolerances, not its meshes. A `Verify` call runs the attempt again up to the
+  pre-pass, then answers with the chain-depth refusal the mesh pass kept, if
+  any. A coarse contact first gets the source-record trials of
+  `coarseTrial`. A refusal reads as validity undecided. The pair readings of
+  `Verify` and the bounded replay have no body to carry the check, so they run
+  both gates where the text below says that a pair is refused. An operation
+  still refuses what the exact predicates of the mesh pass cannot classify,
+  because it has no result to build.
+
   Upward-round `b = δ_A + δ_B`. When `b > 0`, a held-facet meet is decidable
   exactly when the facet sets INTERPENETRATE — cross with a signed penetration
   depth strictly GREATER than `b`. Then the true patches provably cross: A's
@@ -1906,9 +1920,10 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   after the contact classification and before any facet is cut, every facet
   of a restating operand that meets the other operand, or comes within the
   hidden-tangency pre-pass's slack of it, must carry `δ(t) ≤ tol`, the pair's
-  chord tolerance; otherwise the boolean is refused with a plain
+  chord tolerance; otherwise the gate refuses with a plain
   `ErrUnsupported` (`meshbool.BooleanExpectedStaging`) naming the operand, the
-  touched bound and `tol`. So a restating operand contributes at most `tol`
+  touched bound and `tol`. A `Verify` call reports that refusal for a body an
+  operation built. So in a body that passes, a restating operand contributes at most `tol`
   to any rim, as a freshly chorded operand does, and a rim between two such
   facets carries at most `2·tol/sin θ` of its own facet pair before its weld.
   Held geometry the pair does not touch keeps whatever bound it already

@@ -245,7 +245,11 @@ func snapShift(v r3.Vec) r3.Vec {
 // the proximity gate stopped first, so the contacts of every refusal are
 // gathered and the directions are chosen again for all of them, up to
 // shiftRounds times.
-func retryShifted(ctx context.Context, refusal error, op meshbool.OperationKind, pc pieces,
+//
+// floor is the least length worth a try. A modeling operation runs no gate on an
+// attempt, so it starts at the two meshes' summed bounds, which no chord error
+// undoes. Any other caller passes 0 and lets the gate decide.
+func retryShifted(ctx context.Context, refusal error, op meshbool.OperationKind, pc pieces, floor float64,
 	attempt func(map[int]pieceShift) (Evaluation, error)) (Evaluation, error) {
 	var touch *meshbool.TouchContactError
 	if !errors.As(refusal, &touch) {
@@ -255,13 +259,14 @@ func retryShifted(ctx context.Context, refusal error, op meshbool.OperationKind,
 	if !(reach > 0) {
 		return Evaluation{}, refusal
 	}
+	steps := shiftStepsFrom(floor / reach)
 	byPiece := groupContacts(pc, nil, touch.Contacts)
 	initial := byPiece
 	if op == meshbool.OpUnion && flushOnly(initial) {
 		// A Union whose contacts are all flush faces, none a touch, is best joined by shrinking the second operand
 		// strictly inside the first: the union is then the first operand's own faces with no sliver where a translation
 		// would leave a protruding rim for the next Boolean to meet (agent-docs/gap-tolerance-design.md §5.2 item 6).
-		if joined, serr := growShifted(ctx, refusal, op, initial, attempt, true); serr != refusal {
+		if joined, serr := growShifted(ctx, refusal, op, initial, steps, attempt, true); serr != refusal {
 			return joined, serr
 		}
 	}
@@ -271,7 +276,7 @@ func retryShifted(ctx context.Context, refusal error, op meshbool.OperationKind,
 		for c, contacts := range byPiece {
 			dirs[c] = shiftDirections(op, contacts)
 			if len(dirs[c]) == 0 {
-				return growShifted(ctx, refusal, op, initial, attempt, false)
+				return growShifted(ctx, refusal, op, initial, steps, attempt, false)
 			}
 			order = append(order, c)
 		}
@@ -279,7 +284,7 @@ func retryShifted(ctx context.Context, refusal error, op meshbool.OperationKind,
 		tried := map[string]struct{}{}
 		grown := false
 	steps:
-		for _, step := range shiftSteps {
+		for _, step := range steps {
 			for variant := range shiftWeights {
 				if err := ctx.Err(); err != nil {
 					return Evaluation{}, err
@@ -325,7 +330,7 @@ func retryShifted(ctx context.Context, refusal error, op meshbool.OperationKind,
 			break
 		}
 	}
-	return growShifted(ctx, refusal, op, initial, attempt, false)
+	return growShifted(ctx, refusal, op, initial, steps, attempt, false)
 }
 
 // growShifted is the last try of retryShifted: every piece grown about its centre, from the least growth up, when the
@@ -333,7 +338,7 @@ func retryShifted(ctx context.Context, refusal error, op meshbool.OperationKind,
 // is not a contact refusal, and the original refusal when none is. The least growth that opens a contact is any, so the
 // result departs from the true Boolean by a fraction of the reach.
 func growShifted(ctx context.Context, refusal error, op meshbool.OperationKind, byPiece map[int][]meshbool.TouchContact,
-	attempt func(map[int]pieceShift) (Evaluation, error), shrink bool) (Evaluation, error) {
+	steps []float64, attempt func(map[int]pieceShift) (Evaluation, error), shrink bool) (Evaluation, error) {
 	reach := gaptol.Reach(ctx)
 	// Only a coplanar overlap is opened by growth. An edge graze or a point touch is a tangency the design leaves refused
 	// (agent-docs/gap-tolerance-design.md §5.2), and growing a tool across it would decide it by the growth's sign.
@@ -348,7 +353,7 @@ func growShifted(ctx context.Context, refusal error, op meshbool.OperationKind, 
 			return Evaluation{}, refusal
 		}
 	}
-	for _, step := range shiftSteps {
+	for _, step := range steps {
 		if err := ctx.Err(); err != nil {
 			return Evaluation{}, err
 		}
@@ -370,6 +375,17 @@ func growShifted(ctx context.Context, refusal error, op meshbool.OperationKind, 
 		return ev, err
 	}
 	return Evaluation{}, refusal
+}
+
+// shiftStepsFrom returns the steps of shiftSteps that are at least least, and all
+// of them when none is.
+func shiftStepsFrom(least float64) []float64 {
+	for i, step := range shiftSteps {
+		if step >= least {
+			return shiftSteps[i:]
+		}
+	}
+	return shiftSteps[:]
 }
 
 // flushOnly reports whether no contact is Decisive and none carries slack: every one is a flush face of the second
