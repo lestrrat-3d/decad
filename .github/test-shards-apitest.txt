@@ -3656,3 +3656,4 @@
 15	0.00	TestUnionManySteppedBoxesStayExact
 15	0.00	TestUnionManyPinsThroughPlateStayExact
 15	0.00	TestUnionManyMeshBoundTighterThanPairs
+15	0.00	TestRefineMeshShortensTheEdgesOfASphere

@@ -103,7 +103,7 @@ func Refine(ctx context.Context, vertices []r3.Vec, triangles [][3]int, maxEdge 
 				next = append(next, t)
 				continue
 			}
-			next = appendSplit(next, verts, t, split, midpoint)
+			next = appendSplit(next, &verts, t, split, midpoint)
 		}
 		if len(mid) == 0 {
 			out.Vertices, out.Triangles = verts, tris
@@ -151,8 +151,9 @@ func exceedsTriangleLimit(ctx context.Context, verts []r3.Vec, tris [][3]int, ma
 }
 
 // appendSplit cuts triangle t along its split edges (edge e runs from corner e
-// to corner e+1) and appends the pieces, wound as t is.
-func appendSplit(dst [][3]int, verts []r3.Vec, t [3]int, split [3]bool, midpoint func(a, b int) int) [][3]int {
+// to corner e+1) and appends the pieces, wound as t is. midpoint grows *verts, so
+// verts is the caller's slice and not a copy of it.
+func appendSplit(dst [][3]int, verts *[]r3.Vec, t [3]int, split [3]bool, midpoint func(a, b int) int) [][3]int {
 	// Rotate the corners so that the split edges lead: with one split it is edge 0, with
 	// two they are edges 0 and 1, and with three all.
 	count := 0
@@ -185,7 +186,8 @@ func appendSplit(dst [][3]int, verts []r3.Vec, t [3]int, split [3]bool, midpoint
 		mab, mbc := midpoint(a, b), midpoint(b, c)
 		dst = append(dst, [3]int{mab, b, mbc})
 		// The quad a, mab, mbc, c: cut it along its shorter diagonal.
-		if verts[mbc].Sub(verts[a]).Len() <= verts[c].Sub(verts[mab]).Len() {
+		v := *verts
+		if v[mbc].Sub(v[a]).Len() <= v[c].Sub(v[mab]).Len() {
 			return append(dst, [3]int{a, mab, mbc}, [3]int{a, mbc, c})
 		}
 		return append(dst, [3]int{mab, mbc, c}, [3]int{mab, c, a})
