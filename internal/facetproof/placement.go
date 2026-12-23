@@ -274,7 +274,7 @@ func placeMeshGapBudget(ctx context.Context, budget *proofbound.WorkBudget, vert
 		moved[i] = !same
 	}
 	next.moved, next.allow, next.exact, next.axes = moved, vertexAllow, exact, [3]r3.Vec{basis.EX, basis.EY, basis.EZ}
-	next.Held = heldScan(next.Verts, next.Tris, next.moved, next.axes, nil, nil)
+	next.Held = heldScan(next.Verts, next.Tris, next.moved, next.axes, nil, meshbool.DroppedFacets{})
 	allow := 0.0
 	next.VertexBound = make([]float64, len(vertexBound))
 	lengthStretch := proofbound.AbsSumUpper(1, stretch)

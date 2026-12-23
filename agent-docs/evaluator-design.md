@@ -1720,8 +1720,8 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   - **A spike or fin the weld flattens is reported by `Verify`.** Where the
     corners at the foot of a spike become one held vertex, all its facets
     collapse, and its tip may be any distance from the surface that is left. No
-    displacement bound states that. The operation keeps the held corners of the
-    facets it dropped, and the held check below reads them.
+    displacement bound states that. The operation keeps what it held of the
+    dropped facets and of its splits, and the held check below reads them.
   - If rounding makes the boundary fail its directed-edge audit, the ordinary
     stitch retries once with distinct available corners of the exact vertices'
     float boxes. Unchanged roundings reserve their positions. The retry runs the
@@ -1757,8 +1757,8 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   dropped one (`internal/meshbool/dropped_facets.go`). A dropped facet is held as
   a segment or a point, and every exact point of it lies within its corners'
   bounds of that. Where a split divides such a segment, the check reads its two
-  parts instead (`meshbool.followSplits`), since the split corner's bound takes
-  the lift. A dropped facet is covered when kept facets hold the whole segment or point,
+  parts instead (`meshbool.followSplits`, run by the check), since the split corner's bound
+  takes the lift. A dropped facet is covered when kept facets hold the whole segment or point,
   on their edges or across their interiors, and each states a bound no smaller
   than those corners'. Every body built from the result inherits the check, so an
   `Intersect` that keeps only a region away from the spike reports it too.

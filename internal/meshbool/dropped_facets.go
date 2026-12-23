@@ -12,7 +12,33 @@ import (
 
 // This file checks the facets a float rounding dropped because two of their
 // corners became one held vertex. The stitch (mesh_stitch.go) and RebuildRounded
-// (mesh_collapse.go) list them, and only verification reads the list.
+// (mesh_collapse.go) keep what they held of them, and only verification lists and
+// reads them.
+
+// DroppedFacets is what a rounding held of the facets it dropped, each on its
+// held corners, at least two of them equal. The zero value holds none.
+type DroppedFacets struct {
+	// Tris holds the dropped facets. When Mask is not nil, Tris holds every
+	// facet and Mask marks the dropped ones.
+	Tris [][3]int
+	Mask []bool
+	// splits are the splits made after the weld, in the order made.
+	splits []facetSplit
+}
+
+// list returns the dropped facets, with the splits followed (followSplits).
+func (d DroppedFacets) list() [][3]int {
+	tris := d.Tris
+	if d.Mask != nil {
+		tris = nil
+		for t, dropped := range d.Mask {
+			if dropped {
+				tris = append(tris, d.Tris[t])
+			}
+		}
+	}
+	return followSplits(tris, d.splits)
+}
 
 // DroppedFacetError says that a held mesh lacks a thin part of the exact one:
 // the rounding dropped its facets, and no facet that is left covers them. It
@@ -27,14 +53,13 @@ func (*DroppedFacetError) Unwrap() error { return decaderr.ErrUnsupported }
 
 // CheckHeldRounding is the check a rounding leaves to verification: that it
 // folded no facet of h through another (EnforceHeldEmbedding), and that the
-// facets it dropped are covered by the ones it kept. dropped holds each dropped
-// facet's held corners, at least two of them equal. bound is the held bound of
-// each vertex, read only when dropped is not empty.
-func CheckHeldRounding(ctx context.Context, h HeldRounding, bound []float64, dropped [][3]int) error {
+// facets it dropped are covered by the ones it kept. bound is the held bound of
+// each vertex, read only when a facet was dropped.
+func CheckHeldRounding(ctx context.Context, h HeldRounding, bound []float64, dropped DroppedFacets) error {
 	if _, err := EnforceHeldEmbedding(ctx, h); err != nil {
 		return err
 	}
-	covered, err := droppedFacetsCovered(ctx, h, bound, dropped)
+	covered, err := droppedFacetsCovered(ctx, h, bound, dropped.list())
 	if err != nil {
 		return err
 	}

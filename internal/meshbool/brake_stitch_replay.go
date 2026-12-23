@@ -444,25 +444,12 @@ func stitchRoundBudgeted(ctx context.Context, shared *PairCutsBudget, work *proo
 	if err := RefuseWeldedAwayComponent(ctx, tris, dropped); err != nil {
 		return nil, err
 	}
-	var err error
-	var droppedTris [][3]int
-	if shared != nil && shared.replay != nil {
-		droppedTris, err = collectDroppedTrianglesReplay(ctx, dropped, welded, shared)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		for ti := range tris {
-			if dropped[ti] {
-				droppedTris = append(droppedTris, welded[ti])
-			}
-		}
-	}
 	var gaps []*big.Rat
+	var err error
 	if shared != nil {
-		gaps, err = roundingGapsReplay(ctx, xverts, remap, droppedTris, out, work)
+		gaps, err = roundingGapsReplay(ctx, xverts, remap, out, work)
 	} else {
-		gaps, err = roundingGaps(ctx, xverts, remap, droppedTris, out)
+		gaps, err = roundingGaps(ctx, xverts, remap, out)
 	}
 	if err != nil {
 		return nil, err
@@ -518,6 +505,19 @@ func stitchRoundBudgeted(ctx context.Context, shared *PairCutsBudget, work *proo
 	} else {
 		out.PreArea = proofbound.PerturbedAreaUpper(out.Verts, welded, out.Round)
 	}
+	var droppedTris [][3]int
+	if shared != nil && shared.replay != nil {
+		droppedTris, err = collectDroppedTrianglesReplay(ctx, dropped, welded, shared)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		for ti := range tris {
+			if dropped[ti] {
+				droppedTris = append(droppedTris, welded[ti])
+			}
+		}
+	}
 	if shared != nil {
 		records := 2*uint64(len(out.Verts)) + 4
 		if shared.replay == nil {
@@ -536,6 +536,7 @@ func stitchRoundBudgeted(ctx context.Context, shared *PairCutsBudget, work *proo
 	} else {
 		out.DropArea = proofbound.PerturbedAreaUpper(out.Verts, droppedTris, out.Round)
 	}
+	out.dropped = DroppedFacets{Tris: droppedTris}
 
 	if shared != nil && shared.replay != nil {
 		ok, err := stitchEdgesPairedReplay(ctx, out.Tris, shared.replay)
@@ -639,7 +640,7 @@ func stitchEdgesPairedReplay(ctx context.Context, tris [][3]int, budget *proofbo
 // reverse. edges must be empty. Each undirected key records the two directions
 // as bits; a repeated bit fails immediately, so a third use cannot cancel a
 // duplicate in the opposite direction. No reverse-key lookup is needed.
-func roundingGapsReplay(ctx context.Context, xverts []proof.Xpt, remap []int, dropped [][3]int, out *StitchedMesh, work *proofbound.WorkBudget) ([]*big.Rat, error) {
+func roundingGapsReplay(ctx context.Context, xverts []proof.Xpt, remap []int, out *StitchedMesh, work *proofbound.WorkBudget) ([]*big.Rat, error) {
 	metered := work != nil && work.Replay
 	if metered {
 		// The gaps, and the three per-vertex marks recordHeldCheck keeps.
@@ -673,7 +674,7 @@ func roundingGapsReplay(ctx context.Context, xverts []proof.Xpt, remap []int, dr
 			gaps[i] = CoordDistance(p, out.Verts[remap[i]])
 		}
 	}
-	out.recordHeldCheck(gaps, remap, dropped)
+	out.recordHeldCheck(gaps, remap)
 	return gaps, nil
 }
 
