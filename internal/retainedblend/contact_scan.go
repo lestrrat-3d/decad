@@ -161,9 +161,14 @@ func (s *contactScan) lift(i int) ([3]r3.Vec, [3]proof.Xpt, proof.Xpt) {
 // clearance refuses when the held bounds cannot show that a rebuilt facet i
 // clears the rest of the body: some facet j is not proven to lie farther from i
 // than pad, their two bounds together, and neither the mesh within pad of i nor
-// the mesh within pad of j joins the two (separate). Facets around a shared
+// the mesh within pad of j joins the two (meshRuns.join). Facets around a shared
 // vertex or edge are joined, so only a separate part of the boundary refuses. It
 // runs on a mesh with no contact.
+//
+// The walk from i comes before the distance tests: a facet joined to i within
+// the smallest pad of i's pairs is joined within its own, so only the facets the
+// walk misses need a distance proof. A pair is refused only when neither side
+// joins it, so two rebuilt facets are read once, from the earlier one.
 func (s *contactScan) clearance(ctx context.Context) error {
 	held := make([]facetBox, len(s.tris))
 	boxes := make([]facetBox, len(s.tris))
@@ -190,88 +195,66 @@ func (s *contactScan) clearance(ctx context.Context) error {
 		}
 		return 1
 	})
-	ownBoxes := make([]facetBox, len(own))
-	for k, i := range own {
-		ownBoxes[k] = boxes[i]
-	}
 	budget := proofbound.NewWorkBudget(ctx)
-	grid := newBoxGrid(ownBoxes)
-	// near[k] holds the facets not proven clear of rebuilt facet own[k], and the
-	// facets that share a vertex with it. apart[k] counts those that share none.
-	near := make([][]int, len(own))
-	apart := make([]int, len(own))
-	var hits []int
-	for j, b := range boxes {
-		hits = grid.near(b, hits[:0])
-		for _, k := range hits {
-			i := own[k]
-			if i == j || !b.meets(ownBoxes[k]) {
+	grid := newBoxGrid(boxes)
+	runs := newMeshRuns(s, held)
+	// rank[j] is one past the place of rebuilt facet j in own, zero for others.
+	rank := make([]int, len(s.tris))
+	for k, i := range own {
+		rank[i] = k + 1
+	}
+	var hits, left []int
+	var far meshbool.DistanceRun
+	for k, i := range own {
+		hits = grid.gather(boxes[i], hits[:0])
+		hits = slices.DeleteFunc(hits, func(j int) bool {
+			return rank[j] != 0 && rank[j] <= k+1 || !boxes[j].meets(boxes[i]) || s.shares(i, j)
+		})
+		if len(hits) == 0 {
+			continue
+		}
+		// joined is the pad of the walk from i that left has been read against.
+		joined := s.pad(bound, i, slices.MinFunc(hits, func(a, b int) int { return cmp.Compare(bound[a], bound[b]) }))
+		if err := runs.join(budget, i, joined); err != nil {
+			return err
+		}
+		left = left[:0]
+		for _, j := range hits {
+			if runs.joined(j) {
 				continue
 			}
 			if err := budget.Step(); err != nil {
 				return err
 			}
-			shares := s.shares(i, j)
-			if !shares && meshbool.TriTriDistanceExceeds(s.corners(i), s.corners(j), s.pad(bound, i, j)) {
-				continue
-			}
-			near[k] = append(near[k], j)
-			if !shares {
-				apart[k]++
-			}
-		}
-	}
-	// all is the grid of every held facet, built when a run through near alone
-	// leaves a facet separate: a facet of a small bound between the two may lie
-	// farther from i than its own pad.
-	var all *boxGrid
-	for k, i := range own {
-		if apart[k] == 0 {
-			continue
-		}
-		left := make([]int, 0, apart[k])
-		for _, j := range near[k] {
-			if !s.shares(i, j) {
+			if !far.Exceeds(s.corners(i), s.corners(j), s.pad(bound, i, j)) {
 				left = append(left, j)
 			}
 		}
 		// A facet joined to i within one pad is joined within every larger one.
+		slices.Sort(left)
 		slices.SortStableFunc(left, func(a, b int) int { return cmp.Compare(bound[a], bound[b]) })
-		for len(left) > 0 {
-			j := left[0]
+		for next := left; len(next) > 0; {
+			j := next[0]
 			pad := s.pad(bound, i, j)
-			var err error
-			if left, err = s.separate(budget, i, pad, near[k], left); err != nil {
-				return err
-			}
-			if !slices.Contains(left, j) {
-				continue
-			}
-			if all == nil {
-				all = newBoxGrid(held)
-			}
-			around := func(f int) []int {
-				b := held[f].grown(pad)
-				return slices.DeleteFunc(all.near(b, nil), func(m int) bool { return m == f || !b.meets(held[m]) })
-			}
-			if left, err = s.separate(budget, i, pad, around(i), left); err != nil {
-				return err
-			}
-			if !slices.Contains(left, j) {
+			if pad > joined {
+				joined = pad
+				if err := runs.join(budget, i, pad); err != nil {
+					return err
+				}
+				next = slices.DeleteFunc(next, runs.joined)
 				continue
 			}
 			// The two may join on j's side only: where a narrow facet between them
 			// meets i at a sharp corner, i's end lies within pad of j and j's does
 			// not lie within pad of i.
-			back, err := s.separate(budget, j, pad, around(j), []int{i})
-			if err != nil {
+			if err := runs.join(budget, j, pad); err != nil {
 				return err
 			}
-			if len(back) > 0 {
+			if !runs.joined(i) {
 				return fmt.Errorf("%w: the held bounds cannot show that %s clears another facet of the body at %v",
 					decaderr.ErrUnsupported, s.subject(i), s.verts[s.tris[j][0]])
 			}
-			left = left[1:]
+			next = next[1:]
 		}
 	}
 	return nil
@@ -284,75 +267,117 @@ func (s *contactScan) pad(bound []float64, i, j int) float64 {
 }
 
 func (s *contactScan) shares(i, j int) bool {
-	return len(sharedVerts(s.tris[i], s.tris[j])) > 0
+	b := s.tris[j]
+	return slices.ContainsFunc(s.tris[i][:], func(v int) bool { return v == b[0] || v == b[1] || v == b[2] })
 }
 
-// separate returns the facets of left that no run of facets of links joins to
-// facet i within pad of i. Two facets of a run share a vertex, or an edge, that
-// comes within pad of i: the part of a facet that lies within pad of i is
-// convex, so the run then stays within pad throughout. A vertex or an edge
-// farther off joins nothing, however the mesh runs on from there.
-func (s *contactScan) separate(budget *proofbound.WorkBudget, i int, pad float64, links, left []int) ([]int, error) {
-	at := map[int][]int{}
-	for _, m := range links {
-		for _, v := range s.tris[m] {
-			at[v] = append(at[v], m)
+// meshRuns walks the scanned mesh from one facet at a time. Each mark holds the
+// round of the walk that set it, so a walk reads only its own marks and the next
+// one clears nothing.
+type meshRuns struct {
+	s    *contactScan
+	held []facetBox
+	// at lists the facets on each vertex: at[start[v]:start[v+1]].
+	start, at []int
+	facet     []int
+	// read and within hold the answer for each vertex the walk has tested.
+	read   []int
+	within []bool
+	front  []int
+	round  int
+}
+
+func newMeshRuns(s *contactScan, held []facetBox) *meshRuns {
+	m := &meshRuns{
+		s: s, held: held, start: make([]int, len(s.verts)+1), at: make([]int, 3*len(s.tris)),
+		facet: make([]int, len(s.tris)), read: make([]int, len(s.verts)), within: make([]bool, len(s.verts)),
+	}
+	for _, t := range s.tris {
+		for _, v := range t {
+			m.start[v+1]++
 		}
 	}
+	for v := range s.verts {
+		m.start[v+1] += m.start[v]
+	}
+	end := slices.Clone(m.start)
+	for i, t := range s.tris {
+		for _, v := range t {
+			m.at[end[v]] = i
+			end[v]++
+		}
+	}
+	return m
+}
+
+func (m *meshRuns) around(v int) []int { return m.at[m.start[v]:m.start[v+1]] }
+
+// joined reports whether the last walk reached facet j.
+func (m *meshRuns) joined(j int) bool { return m.facet[j] == m.round }
+
+func (m *meshRuns) add(j int) {
+	if !m.joined(j) {
+		m.facet[j] = m.round
+		m.front = append(m.front, j)
+	}
+}
+
+// join marks the facets that a run of facets joins to facet i within pad of i.
+// Two facets of a run share a vertex, or an edge, that comes within pad of i:
+// the part of a facet that lies within pad of i is convex, so the run then stays
+// within pad throughout. A vertex or an edge farther off joins nothing, however
+// the mesh runs on from there.
+func (m *meshRuns) join(budget *proofbound.WorkBudget, i int, pad float64) error {
+	s := m.s
+	m.round++
+	m.front = m.front[:0]
 	f := s.corners(i)
 	// The readings are lengths between points of the mesh, so they fall short of
-	// the distance by rounding alone.
-	within := func(d float64) bool { return proofbound.AbsSumUpper(d, s.slack) <= pad }
-	joined := map[int]struct{}{}
-	var front []int
-	join := func(ms []int) {
-		for _, m := range ms {
-			if _, ok := joined[m]; !ok {
-				joined[m] = struct{}{}
-				front = append(front, m)
-			}
+	// the distance by rounding alone. A box that misses reach lies farther than
+	// pad from i, which spares the reading.
+	near := func(d float64) bool { return proofbound.AbsSumUpper(d, s.slack) <= pad }
+	reach := m.held[i].grown(pad)
+	reaches := func(v int) bool {
+		if m.read[v] != m.round {
+			p := s.verts[v]
+			m.read[v] = m.round
+			m.within[v] = slices.Contains(s.tris[i][:], v) ||
+				reach.meets(facetBox{lo: p, hi: p}) && near(pointReach(p, f))
 		}
+		return m.within[v]
 	}
 	for _, v := range s.tris[i] {
-		join(at[v])
-	}
-	// reach holds the answer for each vertex read so far.
-	reach := map[int]bool{}
-	reaches := func(v int) bool {
-		r, ok := reach[v]
-		if !ok {
-			r = slices.Contains(s.tris[i][:], v) || within(pointReach(s.verts[v], f))
-			reach[v] = r
+		for _, o := range m.around(v) {
+			m.add(o)
 		}
-		return r
 	}
-	for len(front) > 0 {
-		m := front[len(front)-1]
-		front = front[:len(front)-1]
+	for len(m.front) > 0 {
+		at := m.front[len(m.front)-1]
+		m.front = m.front[:len(m.front)-1]
 		if err := budget.Step(); err != nil {
-			return nil, err
+			return err
 		}
-		t := s.tris[m]
+		t := s.tris[at]
 		for k, a := range t {
 			if reaches(a) {
-				join(at[a])
+				for _, o := range m.around(a) {
+					m.add(o)
+				}
 				continue
 			}
 			b := t[(k+1)%3]
-			if reaches(b) || !within(edgeReach(s.verts[a], s.verts[b], f)) {
+			if reaches(b) || !reach.meets(segmentBox(s.verts[a], s.verts[b])) ||
+				!near(edgeReach(s.verts[a], s.verts[b], f)) {
 				continue
 			}
-			for _, o := range at[a] {
+			for _, o := range m.around(a) {
 				if slices.Contains(s.tris[o][:], b) {
-					join([]int{o})
+					m.add(o)
 				}
 			}
 		}
 	}
-	return slices.DeleteFunc(left, func(j int) bool {
-		_, ok := joined[j]
-		return ok
-	}), nil
+	return nil
 }
 
 func (s *contactScan) corners(i int) [3]r3.Vec {

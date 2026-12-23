@@ -93,6 +93,16 @@ func TriTriDistanceExceeds(ta, tb [3]r3.Vec, slack float64) bool {
 // goroutine.
 type separatingAxis struct{ n r3.Vec }
 
+// DistanceRun tests many pairs in turn, each as TriTriDistanceExceeds does. It
+// keeps the direction that last separated a pair (separatingAxis). The zero
+// value is ready, and it belongs to one loop on one goroutine.
+type DistanceRun struct{ axis separatingAxis }
+
+// Exceeds is TriTriDistanceExceeds.
+func (r *DistanceRun) Exceeds(ta, tb [3]r3.Vec, slack float64) bool {
+	return triTriDistanceExceedsFrom(ta, tb, slack, &r.axis)
+}
+
 // triTriDistanceExceedsFrom is TriTriDistanceExceeds for a caller that tests
 // many pairs in turn and keeps axis between them. The answer is the same.
 func triTriDistanceExceedsFrom(ta, tb [3]r3.Vec, slack float64, axis *separatingAxis) bool {

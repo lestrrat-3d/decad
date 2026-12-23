@@ -42,6 +42,13 @@ func (b facetBox) grown(d float64) facetBox {
 	}
 }
 
+func segmentBox(a, b r3.Vec) facetBox {
+	return facetBox{
+		lo: r3.NewVec(min(a.X, b.X), min(a.Y, b.Y), min(a.Z, b.Z)),
+		hi: r3.NewVec(max(a.X, b.X), max(a.Y, b.Y), max(a.Z, b.Z)),
+	}
+}
+
 // boxGrid buckets boxes in a uniform grid over their joint box, so a query box
 // is tested only against the boxes in the cells it covers. cell is monotone in each
 // coordinate, so two boxes that meet cover a common cell: the grid never
@@ -101,9 +108,17 @@ func (g *boxGrid) visit(b facetBox, f func(int)) {
 	}
 }
 
-// near appends to out, in ascending order and once each, the boxes in the
-// cells b covers. A box that misses the joint box gets none.
+// near is gather in ascending order.
 func (g *boxGrid) near(b facetBox, out []int) []int {
+	from := len(out)
+	out = g.gather(b, out)
+	slices.Sort(out[from:])
+	return out
+}
+
+// gather appends to out, once each, the boxes in the cells b covers. A box that
+// misses the joint box gets none.
+func (g *boxGrid) gather(b facetBox, out []int) []int {
 	if !b.meets(g.all) {
 		return out
 	}
@@ -116,7 +131,6 @@ func (g *boxGrid) near(b facetBox, out []int) []int {
 			}
 		}
 	})
-	slices.Sort(out)
 	return out
 }
 
