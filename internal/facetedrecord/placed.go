@@ -348,10 +348,15 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	}
 	next.Verts, next.Tris = placed.Verts, placed.Tris
 	next.HeldChecks = withHeldCheck(fp.HeldChecks, placed.Held)
+	boundary, carried := placedBoundary(fp, placed)
 	next.VertexBound, next.MeshBound, next.VolSymDiff = placed.VertexBound, placed.MeshBound, placed.VolSymDiff
 	next.SurfaceBound, next.SurfaceMesh = placedSurfaceBounds(fp, placed), occupancy.Binding{}
 	if next.SurfaceBound != nil {
 		next.SurfaceMesh = occupancy.Bind(next.Verts, next.Tris)
+	}
+	next.Boundary, next.BoundaryMesh = 0, occupancy.Binding{}
+	if carried && !rebuilt {
+		next.BindBoundary(boundary)
 	}
 	// The occupancy record describes the unplaced leaves; Refine reads it only
 	// before placement, so a placed copy drops it.
@@ -463,6 +468,23 @@ func placedPatchLabels(source *topo.Body, placed Payload) []int {
 		return nil
 	}
 	return p.FaceOf
+}
+
+// placedBoundary carries BoundaryBound through a placement. A vertex bound β grows by the stretch times β plus the
+// vertex's rounding. BoundaryBound is no larger than the largest β, so the largest growth covers its stretch, and once
+// more the largest rounding. It reports false where the payload states none.
+func placedBoundary(fp Payload, placed facetproof.PlacedMesh) (float64, bool) {
+	bound := fp.BoundaryBound()
+	if bound >= fp.MeshBound || len(placed.VertexBound) != len(fp.VertexBound) {
+		return 0, false
+	}
+	grow := 0.0
+	for v, beta := range placed.VertexBound {
+		if d := beta - fp.VertexBound[v]; d > 0 {
+			grow = max(grow, math.Nextafter(d, math.Inf(1)))
+		}
+	}
+	return proofbound.AbsSumUpper(bound, grow, grow), true
 }
 
 // placedSurfaceBounds carries a refined payload's surface bounds σ(f) through

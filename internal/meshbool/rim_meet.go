@@ -3,6 +3,7 @@ package meshbool
 import (
 	"container/heap"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/r3"
 
@@ -33,9 +34,9 @@ type meetPlace struct {
 	facets [3]int
 	verts  [2]int
 	// along marks a crease that runs along the facet, and off is then how far the true rim runs from the held crease
-	// (alongWall), or 0 where the two faces are flush.
-	along bool
-	off   float64
+	// (alongWall), or 0 where the two faces are flush. beside marks the reading of alongWall.
+	along, beside bool
+	off           float64
 	// tube is how far the true crease lies from the line of a and b.
 	tube float64
 }
@@ -71,12 +72,13 @@ func (bm *BoolMesh) decidedSlab(f int) float64 { return min(bm.Slab(f), bm.decid
 // meets another there and both vanish. At the end it also lies on the true surfaces, so trueReach leaves out the parts
 // of the places those surfaces do not pass through.
 func meetBound(pair [2]*cornerMesh, p *rimPoint) (cornerBound, bool) {
-	joined, off, along, ok := joinedPlaces(pair, p)
+	set, ok := joinedPlaces(pair, p)
 	if !ok {
 		return cornerBound{}, false
 	}
+	joined, off := set.places, set.off
 	if len(joined) == 0 {
-		return cornerBound{off, off}, along
+		return cornerBound{off, off}, set.along
 	}
 	slack := 4 * cornerSlack * largestCoordinate(p.at)
 	bound := cornerBound{decided: proofbound.AbsSumUpper(trueReach(pair, joined, p, false), off)}
@@ -102,13 +104,11 @@ func trueCorner(pair [2]*cornerMesh, p *rimPoint) (r3.Vec, float64, bool) {
 	if pair[0].bm.DecidedBound != nil || pair[1].bm.DecidedBound != nil {
 		return r3.Vec{}, 0, false
 	}
-	joined, _, along, ok := joinedPlaces(pair, p)
-	if !ok || along || len(joined) == 0 {
+	set, ok := joinedPlaces(pair, p)
+	if !ok || set.along || len(set.places) == 0 {
 		return r3.Vec{}, 0, false
 	}
-	left := trueParts(pair, joined, p, false, func(b meetBall) float64 { return b.radius }, func(top meetBall) bool {
-		return top.radius <= p.rim*0x1p-10
-	})
+	left, _ := trueParts(pair, set.places, p, false, func(b meetBall) float64 { return b.radius }, p.pinned)
 	if len(left) == 0 {
 		return r3.Vec{}, 0, false
 	}
@@ -119,9 +119,42 @@ func trueCorner(pair [2]*cornerMesh, p *rimPoint) (r3.Vec, float64, bool) {
 	return left[0].center, radius, pair[0].err == nil && pair[1].err == nil
 }
 
-// joinedPlaces lists the places that hang together with p. off is how far from a crease the rim may run where it runs
-// along one, as along reports. It reports false where it cannot tell.
-func joinedPlaces(pair [2]*cornerMesh, p *rimPoint) (places []meetPlace, off float64, along, ok bool) {
+// pinned reports that b is small enough to stand for one point beside the bounds of the segments at p.
+func (p *rimPoint) pinned(b meetBall) bool { return b.radius <= p.rim*0x1p-10 }
+
+// placeSet is what joinedPlaces found around a corner.
+type placeSet struct {
+	places []meetPlace
+	// off is how far from a crease the rim may run where it runs along one, as along reports.
+	off   float64
+	along bool
+}
+
+// joinedPlaces lists the places that hang together with p. It reports false where it cannot tell.
+//
+// The rim keeps to a crease that runs beside a wall (alongWall), but that says nothing about where along the crease it
+// leaves it. Where the exact surfaces meet in single points there, the corner is one of them, and the crease has places
+// like any other. Where they share a line there is no such point, and off is all there is to state.
+func joinedPlaces(pair [2]*cornerMesh, p *rimPoint) (placeSet, bool) {
+	set, beside, ok := followPlaces(pair, p, false)
+	if !ok || len(beside) == 0 || !pinnedParts(pair, beside, p) {
+		return set, ok
+	}
+	if full, _, ok := followPlaces(pair, p, true); ok && pinnedParts(pair, full.places, p) {
+		return full, true
+	}
+	return set, true
+}
+
+// pinnedParts reports that the exact surfaces leave single points of places, at least one.
+func pinnedParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint) bool {
+	left, done := trueParts(pair, places, p, false, func(b meetBall) float64 { return b.radius }, p.pinned)
+	return done && len(left) > 0
+}
+
+// followPlaces is joinedPlaces for one reading of the creases beside a wall: as places, or, where through is not set, as
+// creases the rim runs along, listed in beside.
+func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool) (set placeSet, beside []meetPlace, ok bool) {
 	slack := 4 * cornerSlack * largestCoordinate(p.at)
 	clear := map[[2]int]bool{}
 	type placeKey struct {
@@ -132,14 +165,14 @@ func joinedPlaces(pair [2]*cornerMesh, p *rimPoint) (places []meetPlace, off flo
 	joined := []meetPlace{{}}
 	for i := 0; i < len(joined); i++ {
 		if i >= maxMeetPlaces {
-			return nil, 0, false, false
+			return placeSet{}, nil, false
 		}
 		from := joined[i]
 		var facets [2][]int
 		for k, m := range pair {
 			facets[k] = m.nearPlace(p.at, from)
 			if m.err != nil || m.openNear(facets[k], p.at, from) {
-				return nil, 0, false, false
+				return placeSet{}, nil, false
 			}
 		}
 		for side := range pair {
@@ -149,18 +182,22 @@ func joinedPlaces(pair [2]*cornerMesh, p *rimPoint) (places []meetPlace, off flo
 					continue
 				}
 				seen[key] = true
-				if l.along {
-					off, along = max(off, l.off), true
+				if l.along && !(through && l.beside) {
+					set.off, set.along = max(set.off, l.off), true
+					if l.beside {
+						beside = append(beside, l)
+					}
 					continue
 				}
 				joined = append(joined, l)
 			}
 		}
 		if pair[0].err != nil || pair[1].err != nil {
-			return nil, 0, false, false
+			return placeSet{}, nil, false
 		}
 	}
-	return joined[1:], off, along, true
+	set.places = joined[1:]
+	return set, beside, true
 }
 
 // nearPlace lists the facets whose boxes, grown by their own bound, come to the place l about at.
@@ -207,15 +244,16 @@ func meetPlaces(pair [2]*cornerMesh, facets [2][]int, side int, at r3.Vec, by me
 				l, ok := meetPlaceOf(pair, side, [3]int{f, t, z}, [2]int{tri[k], tri[(k+1)%3]}, at, by)
 				if ok {
 					l.off, l.along = alongWall(pair, l, by)
+					l.beside = l.along
 				}
 				if !ok || isClear(f, z) || isClear(t, z) || capsKeepOff(pair, side, [3]int{f, t, z}, by) {
 					continue
 				}
 				if m.flush(f, other, z) || m.flush(t, other, z) || m.flushRims(f, t, other, z) || m.flushRims(t, f, other, z) {
-					l.along, l.off = true, 0
+					l.along, l.beside, l.off = true, false, 0
 				}
 				if capsMeetAtEnd(pair, side, l.facets) {
-					l.along, l.off = true, max(by.vert(m.bm, l.verts[0]), by.vert(m.bm, l.verts[1]))
+					l.along, l.beside, l.off = true, false, max(by.vert(m.bm, l.verts[0]), by.vert(m.bm, l.verts[1]))
 				}
 				places = append(places, l)
 			}
@@ -796,7 +834,7 @@ func (q *meetBalls) Pop() any {
 // trueParts leaves reaches. charged also allows for the move of an operand the gap tolerance moved.
 func trueReach(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged bool) float64 {
 	slack := 4 * cornerSlack * largestCoordinate(p.at)
-	left := trueParts(pair, places, p, charged, func(b meetBall) float64 { return b.far }, func(top meetBall) bool {
+	left, _ := trueParts(pair, places, p, charged, func(b meetBall) float64 { return b.far }, func(top meetBall) bool {
 		return top.far <= p.rim || top.radius <= max(top.far*0x1p-20, 4*slack)
 	})
 	if len(left) == 0 {
@@ -808,10 +846,11 @@ func trueReach(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 // trueParts returns balls that hold every point where the true pieces of the three facets of a place can meet. Near a
 // point the pieces lie in thin slabs about the tangent planes of their true surfaces (surfaceAt). The ball of the largest
 // size is taken first. It is dropped where a slab misses it, shrunk to the box its slabs cut out, or divided along the line
-// two of the slabs share, until enough accepts it or its slabs say no more about it. The balls left hold every point at
-// each step, the first of them the largest by size.
+// two of the slabs share, until enough accepts it or its slabs say no more about it. It is also dropped where it lies past
+// the end of the crease (pastEnd). The balls left hold every point at each step, the first of them the largest by size, and
+// done reports that enough accepted it or that none is left.
 func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged bool, size func(meetBall) float64,
-	enough func(top meetBall) bool) []meetBall {
+	enough func(top meetBall) bool) (left []meetBall, done bool) {
 	by := decidedReading
 	if charged {
 		by = chargedReading
@@ -858,6 +897,10 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 		known[key] = s
 		return s
 	}
+	ends := make([][]creaseEnd, len(places))
+	for i, l := range places {
+		ends[i] = pair[l.side].creaseEnds(l, p.at)
+	}
 	var queue meetBalls
 	push := func(place int, center r3.Vec, radius float64) {
 		far := proofbound.AbsSumUpper(center.Len()*(1+cornerSlack), radius)
@@ -877,7 +920,7 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 	step := 0
 	for ; len(queue) > 0; step++ {
 		top := queue[0]
-		if step >= maxMeetSteps || enough(top) {
+		if step >= maxMeetSteps {
 			break
 		}
 		heap.Pop(&queue)
@@ -887,8 +930,13 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 			s[k] = surface(top.center, top.radius)
 			missed = missed || math.Abs(s[k].height) > proofbound.AbsSumUpper(s[k].half, top.radius)*(1+cornerSlack)
 		}
-		if missed {
+		if missed || pastEnd(ends[top.place], s, top) {
 			continue
+		}
+		if enough(top) {
+			heap.Push(&queue, top)
+			done = true
+			break
 		}
 		center, radius, ok := planesMeet([3]r3.Vec{s[0].normal, s[1].normal, s[2].normal},
 			[3]float64{s[0].height, s[1].height, s[2].height}, [3]float64{s[0].half, s[1].half, s[2].half})
@@ -913,7 +961,7 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 		}
 	}
 	pair[0].spend(step)
-	return queue
+	return queue, done || len(queue) == 0
 }
 
 // slabLine returns the line that the two of the slabs that cross best share: its point nearest the origin, its
@@ -942,4 +990,79 @@ func (bm *BoolMesh) moveOf(f int) float64 {
 		return 0
 	}
 	return bm.FacetBound[f]
+}
+
+// minEndSine is the least sine at which a crease must leave the face that ends it for pastEnd to read that end.
+const minEndSine = 0x1p-4
+
+// creaseEnd is an end of a held crease edge where one more face of the same operand, on an exact surface, ends the crease.
+type creaseEnd struct {
+	at r3.Vec
+	// into points from the end along the edge, and surface is the face's slab.
+	into    r3.Vec
+	surface func(r3.Vec, float64) (slab, bool)
+}
+
+// creaseEnds lists the ends of the crease edge of l that one more face closes. at is the corner.
+func (m *cornerMesh) creaseEnds(l meetPlace, at r3.Vec) []creaseEnd {
+	bm := m.bm
+	var ends []creaseEnd
+	for k, v := range l.verts {
+		into, ok := bm.Verts[l.verts[1-k]].Sub(bm.Verts[v]).Normalize()
+		if !ok {
+			continue
+		}
+		end, faces := -1, []int{bm.trueFace(l.facets[0]), bm.trueFace(l.facets[1])}
+		f := l.facets[0]
+		for range maxAcross {
+			// The next facet around v is the one across the edge that starts or ends there.
+			next, found := 0, false
+			for j := range 3 {
+				if bm.Tris[f][j] == v {
+					next, found = m.twin(f, j)
+				}
+			}
+			if !found {
+				end = -1
+				break
+			}
+			f = next
+			if f == l.facets[0] {
+				break
+			}
+			if g := bm.trueFace(f); !slices.Contains(faces, g) {
+				faces, end = append(faces, g), f
+			}
+		}
+		if end < 0 || f != l.facets[0] || len(faces) != 3 {
+			continue
+		}
+		if surface, ok := bm.surfaceAt(end, at); ok {
+			ends = append(ends, creaseEnd{at: bm.Verts[v].Sub(at), into: into, surface: surface})
+		}
+	}
+	return ends
+}
+
+// pastEnd reports that no point of the ball b lies on the true crease, because the face that ends the crease keeps it on
+// its other side. s are the slabs of the crease's two faces, and of the wall, about the ball.
+func pastEnd(ends []creaseEnd, s [3]slab, b meetBall) bool {
+	along, ok := s[0].normal.Cross(s[1].normal).Normalize()
+	if !ok {
+		return false
+	}
+	for _, e := range ends {
+		g, ok := e.surface(b.center, b.radius)
+		if !ok {
+			continue
+		}
+		sin := g.normal.Dot(e.into)
+		if math.Abs(sin) < minEndSine || math.Abs(g.normal.Dot(along)) < minEndSine {
+			continue
+		}
+		if -g.height*math.Copysign(1, sin) < -proofbound.AbsSumUpper(g.half, b.radius)*(1+cornerSlack) {
+			return true
+		}
+	}
+	return false
 }

@@ -3561,6 +3561,7 @@
 15	0.00	TestSelectionErrorFaceQuery
 15	0.00	TestSelectorUnionShellsQuarterTurnRevolve
 15	0.00	TestShallowWedgeCornerLiesWithinItsBound
+15	0.00	TestShallowWedgeMeshStatesItsSurfaceBound
 15	0.00	TestSheetUndercutsListTheWallThatOpposesThePull
 15	0.00	TestShellContextCancellationDuringOffsetSetupLeavesReceiverLive
 15	0.10	TestShellCupHoledInward

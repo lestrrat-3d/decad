@@ -178,6 +178,11 @@ type Payload struct {
 	Wide     *topo.WideBound
 	WideMesh occupancy.Binding
 
+	// Boundary bounds how far apart the held mesh and the true boundary lie, where a corner's vertex bound overstates that
+	// (agent-docs/faceted-vertex-bounds-design.md §3.2.3). It is read only while BoundaryMesh matches Verts and Tris.
+	Boundary     float64
+	BoundaryMesh occupancy.Binding
+
 	// Occupancy is the convex-leaf Union record of
 	// agent-docs/body-refine-design.md §5, set only by a mesh Union whose two
 	// operands each carry one. It is read only while its Mesh binding matches
@@ -206,6 +211,24 @@ func (fp *Payload) BindWide(w *topo.WideBound) {
 	if w != nil {
 		fp.WideMesh = occupancy.Bind(fp.Verts, fp.Tris)
 	}
+}
+
+// BindBoundary states bound as Boundary for the payload's own held mesh, or drops the one it had when bound is no
+// smaller than MeshBound.
+func (fp *Payload) BindBoundary(bound float64) {
+	fp.Boundary, fp.BoundaryMesh = 0, occupancy.Binding{}
+	if bound < fp.MeshBound {
+		fp.Boundary, fp.BoundaryMesh = bound, occupancy.Bind(fp.Verts, fp.Tris)
+	}
+}
+
+// BoundaryBound bounds how far apart the held mesh and the true boundary lie: Boundary where it is stated for this held
+// mesh, and MeshBound otherwise.
+func (fp Payload) BoundaryBound() float64 {
+	if !fp.BoundaryMesh.Matches(fp.Verts, fp.Tris) {
+		return fp.MeshBound
+	}
+	return min(fp.Boundary, fp.MeshBound)
 }
 
 // WideBound is the bound BindWide stated for this held mesh, or nil.

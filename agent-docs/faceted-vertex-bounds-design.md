@@ -232,8 +232,11 @@ halved along the line two slabs share. The farthest ball left bounds the corner 
 any time. A facet with no exact surface keeps the slab of its plane.
 
 **Along.** A crease may run along the other operand's facet, within the bounds from end to end, so nothing says where it
-passes through. The corner then has no place of its own, but the rim still runs beside the crease. The rim is within `off`
-of the crease where, in every cut across the crease (`alongWall`):
+passes through. Where the exact surfaces meet there in single points, the corner is one of them: the crease has places like
+any other, and *Reach* bounds the corner by those points (`joinedPlaces`). A ball past the end of its crease on the true
+end face is dropped (`pastEnd`). Where the surfaces share a line, as at a flush contact, no point is singled out. The held
+vertex then stands for a point of the rim, and states how far the rim runs from it. The rim is within `off` of the crease
+where, in every cut across the crease (`alongWall`):
 
 - the crease's two faces leave the wall on opposite sides, or on one side with some material kept and some removed there
   (`keepsSome`); and
@@ -314,6 +317,37 @@ bounds. A derived body has no such composition, and its volume and centroid are 
 no finer mesh exists, and a refusal would say no more. `Refine` proves a surface bound from the source solids and reads
 no corner (`agent-docs/body-refine-design.md` §5), so a refined body's mesh states that bound and refuses a tolerance
 below it.
+
+#### 3.2.3 How far apart the surfaces lie at a corner
+
+A corner's `β` bounds its movement along a crease. The two surfaces stay closer than that: a wedge edge that leaves a
+10 mm post at 4° has its corner 0.0094 mm off, while mesh and solid lie 0.0008 mm apart. `Payload.Boundary` states that
+second distance `S` for a whole mesh Boolean result: every point farther than `S` from the held boundary lies in the
+true solid exactly when it lies in the held one. `BoundaryBound` reads it.
+
+**Away from the corners** the bound each vertex had before `settleRimCorners` raised it covers the surface.
+
+**Around a corner** (`meshbool.graphWithin`), let `u` be a direction with `n·u ≥ µ > 0` for the normals `n` of every facet
+of both operands near the corner, taken outward from the result: the tool of a Cut is turned over. The surfaces lie
+within `max(δ_A/µ_A, δ_B/µ_B)` of each other, for `δ` the largest facet bound near the corner, or the operand's own `S` where
+that is less.
+
+*Proof.* A line along `u` cannot enter an operand twice near the corner, so each operand fills the line below one height
+(the tool of a Cut above it). The result does too: its height is the larger of the two for a Union and the smaller for an
+Intersect or a Cut. Every direction within `asin µ` of `−u` leads from a point of the operand into it, so a point `t` below
+or above its height is at least `t·µ` from its boundary. For `t > δ/µ` that is more than `δ`, and the true operand agrees
+with the held one there. The true result agrees with the held one everywhere on the line but within the larger `δ/µ` of
+the held height. ∎
+
+"Near" is every facet that comes, with its own bound, within the corner's `β`, the rim's own bound and twice the stated
+distance. Where no such `u` exists, as at a thin sliver, the corner's raised bounds stand.
+
+| Step | `Boundary` |
+|---|---|
+| Weld | adds the rounding and the lift of split facets (`StitchedMesh.Move`) |
+| Placement, uniform scale | carried under stretch and rounding, dropped when the rebuild after it changes the mesh |
+| Next Boolean | bounds the operand's kept vertices off the rim, and `δ` above (`BoolMesh.Surface`). Slab half-widths never read it, because the nearest true boundary may belong to another face |
+| Bounded replay, zone charges | not stated, so `MeshBound` stands |
 
 ### 3.3 A new vertex on an operand facet that is not a rim point
 
@@ -564,8 +598,9 @@ point to the final held corner, including any embedding repair. It drops every a
 ### 4.4 Faceted restatement
 
 `facetedrecord.Restate` publishes the payload's `VertexBound` on the mesh, `faceBound[f] = max δ(t)` over the facets `FaceOf` maps to
-`f`, and `bound = MeshBound`. Tessellation §7's refusal of a public `Tessellate` call whose tolerance is below
-the held `MeshBound` holds: a caller who asks for a finer mesh than the body holds gets `ErrUnsupported`. The
+`f`, and `bound = MeshBound`. Below `MeshBound` it restates the same facets under the surface bound: Refine's σ(f), or
+§3.2.3's `Boundary`, with no per-vertex record. Tessellation §7's refusal applies below that bound: a caller who asks for a
+finer mesh than the body holds gets `ErrUnsupported`. The
 boolean's own request is separate (§5).
 
 ### 4.5 The prepared operand

@@ -16,6 +16,7 @@ import (
 	"maps"
 	"math"
 	"math/big"
+	"slices"
 	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/displacedface"
@@ -819,6 +820,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			slabMove = coneMove.distance
 		}
 		surfaceSlabs(b, mb, bmB, slabMove)
+		bmA.Surface, bmB.Surface = operandSurface(a, ma, 0), operandSurface(b, mb, slabMove)
 		// A shifted, grown or fixed-tool attempt admits no coplanar pair, so
 		// the facets stay not exact (agent-docs/coplanar-contact-design.md §3.1).
 		if !hasShifts {
@@ -1063,7 +1065,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 	}
 	var kept []meshbool.KeptFacet
-	var maxRim float64
+	var maxRim, surface float64
 	// coplanarKeys is what the coplanar pass accepted, nil when it accepted
 	// nothing (agent-docs/coplanar-contact-design.md §5).
 	var coplanarKeys *meshbool.ContactKeys
@@ -1125,7 +1127,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		// Only an occupancy record reads the memo after this pass (composeOccupancy).
 		memo.Closed = bmA.Bulge == nil
 		kept, stats, err = meshbool.MeshBooleanStats(ctx, op, bmA, bmB, memo)
-		maxRim = stats.MaxRim
+		maxRim, surface = stats.MaxRim, stats.Surface
 		coplanarKeys = stats.Coplanar
 		if trackOccupancy && bmA.Bulge != nil {
 			deepTerm, sites = localDeepTerm(op, occA, occB, pokesA, pokesB, deltaA, deltaB, stats.Contacts)
@@ -1222,6 +1224,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		AreaSlack:   areaSlack,
 		DPair:       dPair,
 		Xform:       r3.Identity(),
+	}
+	if surface > 0 {
+		payload.BindBoundary(proofbound.AbsSumUpper(surface, stitched.Move))
 	}
 	if stitched.Held != nil {
 		payload.HeldChecks = []*topo.HeldCheck{stitched.Held}
@@ -1508,6 +1513,19 @@ func surfaceSlabs(body *topo.Body, mesh *topo.Mesh, bm *meshbool.BoolMesh, move 
 		}
 	}
 	bm.FaceSurface = face
+}
+
+// operandSurface is the surface bound of a faceted operand whose vertex bounds overstate it
+// (facetedrecord.Payload.BoundaryBound), raised by move, or 0. A mesh that is not the operand's held one has none.
+func operandSurface(body *topo.Body, mesh *topo.Mesh, move float64) float64 {
+	fp, ok := body.Payload.(facetedrecord.Payload)
+	if !ok || !slices.Equal(mesh.Vertices, fp.Verts) {
+		return 0
+	}
+	if bound := fp.BoundaryBound(); bound < fp.MeshBound {
+		return proofbound.AbsSumUpper(bound, move)
+	}
+	return 0
 }
 
 type torusSlabTrialKey struct{}

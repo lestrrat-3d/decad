@@ -1020,3 +1020,6 @@ Branch on a sentinel with `errors.Is`.
 `Tessellate` of a faceted body at a tolerance below its minimum mesh bound returns a `*decad.MeshBoundError`, which
 also satisfies `errors.Is(err, decad.ErrUnsupported)`. Read it with `errors.As`: `Floor()` is the smallest accepted
 tolerance and `Requested()` the refused one. Every tolerance at or above `Floor()` restates the same held facets.
+`Mesh.Bound()` can be larger at a coarser tolerance: once the tolerance reaches the largest position bound of the body's
+vertices, the mesh states that one. Where an edge leaves a curved wall at a small angle, that vertex bound can be ten times
+the distance between the mesh and the solid.

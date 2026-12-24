@@ -66,7 +66,7 @@ const rimCornerWork = 64
 // it. It calls raise with each point's bound, and reports whether a corner has
 // none it can prove, or one too large to use (vagueCorner): such a corner keeps its segments' bound, and the result is
 // left to Verify. Points in settled hold a bound of their own. charge, when set,
-// meters a bounded pass's work and storage before each is used.
+// meters a bounded pass's work and storage before each is used. It states ma.Corners.Bound (surfaceNear).
 func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, settled map[string]float64, op OperationKind,
 	raise func(key string, rim float64) error, charge func(n int) error) (bool, error) {
 	worst := 0.0
@@ -131,7 +131,15 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 	if !corners {
 		return unproven, nil
 	}
-	return unproven, raisePassed(pair, points, segs, raise, charge)
+	raised := 0.0
+	if err := raisePassed(pair, points, segs, func(key string, rim float64) error {
+		raised = max(raised, rim)
+		return raise(key, rim)
+	}, charge); err != nil {
+		return false, err
+	}
+	ma.Corners.Bound = surfaceNear(pair, points, worst, raised)
+	return unproven, cmp.Or(pair[0].err, pair[1].err)
 }
 
 // diagonal is the length of the diagonal of the box around the mesh.

@@ -102,7 +102,9 @@ func (m *Mesh) SourceFaces() []*Face { return faceHandles(m.n.Source) }
 //
 // Where a corner of a mesh Boolean has no proven position
 // (agent-docs/faceted-vertex-bounds-design.md §3.2.2), Bound is larger than the
-// whole body.
+// whole body. Where a corner may only have slid along an edge
+// (agent-docs/faceted-vertex-bounds-design.md §3.2.3), a tolerance below its
+// position bound gets the smaller distance between the two surfaces.
 func (m *Mesh) Bound() units.Value { return units.Millimeters(m.n.Bound) }
 
 // Tessellate approximates the body's boundary as a triangle mesh whose

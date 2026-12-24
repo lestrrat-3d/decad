@@ -64,7 +64,8 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next := fp
 	next.SmoothRectSection = nil
 	next.SmoothHomotheticSection = nil
-	next.Src, _, err = mesh.Rebuild(ctx, next.Src)
+	rebuilt := false
+	next.Src, rebuilt, err = mesh.Rebuild(ctx, next.Src)
 	if err != nil {
 		return Payload{}, err
 	}
@@ -79,6 +80,10 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next.DPair = max(SourceDiameterUpper(next.Verts, next.MeshBound), proofbound.AbsSumUpper(
 		proofbound.ProductUpper(fp.DPair, s), proofbound.ProductUpper(2, mesh.Round)))
 	next.BindWide(fp.WideBound().Placed(s, mesh.Round))
+	// A rebuild may move the surface past the rounding.
+	if bound := fp.BoundaryBound(); !rebuilt {
+		next.BindBoundary(proofbound.AbsSumUpper(proofbound.ProductUpper(bound, s), mesh.Round))
+	}
 	next.Xform = r3.Identity()
 	next.PointPlaneSourceEligible = false
 	next.AxialSectionJoin = false

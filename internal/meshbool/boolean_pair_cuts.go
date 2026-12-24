@@ -463,6 +463,9 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 	}
 	settleInPlaneRims(rims, ends, cp.pairBounds)
 	unproven, err := settleRimCorners(ctx, ma, mb, segments, cp.bounds, op, func(key string, rim float64) error {
+		if prev, ok := rims[key]; ok && rim > prev {
+			ma.Corners.before(key, prev)
+		}
 		raiseRim(rims, key, rim)
 		return nil
 	}, nil)
