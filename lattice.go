@@ -44,14 +44,15 @@ type LatticeSpec struct {
 // (agent-docs/lattice-design.md). The box's faces cap the lattice, so the mesh
 // is closed and wound outward, and its [MeshBody.Volume] reads.
 //
-// The surface is the zero set of the field sampled on a grid and cut by
-// marching tetrahedra, so it is as exact as the grid is fine: the mesh is not a
+// The wall's two sides are cut by marching tetrahedra on a grid over the box.
+// Every vertex lies on the wall's true surface or on a face of the box, and the
+// flat triangles between them follow the wall as closely as the grid is fine: the mesh is not a
 // B-rep, and its volume converges on the lattice's as Resolution grows. The
 // lattice fills a box, not a body: nothing here takes a mesh body into a Boolean.
 //
 // ctx MUST NOT be nil. A nil context, a box with no volume, a cell that is not
 // positive, a level not between 0 and 3/2 (the gyroid field's largest value), a Resolution below 4, and a lattice
-// that needs more than 8 million samples or 2 million triangles are
+// that needs more than 8 million samples or 8 million triangles are
 // ErrDegenerate. A cell of the wrong unit kind is ErrUnitKind and a negative one
 // ErrNegativeMagnitude. A level that is not dimensionless is ErrUnitKind.
 // Non-finite corners are ErrNotFinite. A canceled context returns its error.

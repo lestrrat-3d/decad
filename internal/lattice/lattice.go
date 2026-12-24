@@ -25,7 +25,7 @@ var ErrResolution = errors.New("at least 4 samples to a cell")
 // return.
 const (
 	maxNodes     = 8_000_000
-	maxTriangles = 2_000_000
+	maxTriangles = 8_000_000
 )
 
 // MaxLevel is the largest value |g| reaches for the gyroid field, 3/2; a level at
@@ -87,41 +87,46 @@ func (k Kind) MaxLevel() float64 {
 	}
 }
 
-// field is g at the point whose phases kx, ky and kz are given.
-func (k Kind) field(x, y, z float64) float64 {
-	sx, cx := math.Sincos(x)
-	sy, cy := math.Sincos(y)
-	sz, cz := math.Sincos(z)
+// trig is the sines and cosines of one phase and of its double.
+type trig struct{ s, c, s2, c2 float64 }
+
+func trigOf(phase float64) trig {
+	s, c := math.Sincos(phase)
+	return trig{s: s, c: c, s2: 2 * s * c, c2: 1 - 2*s*s}
+}
+
+// field is g at the point whose phases kx, ky and kz have the sines and cosines
+// given.
+func (k Kind) field(x, y, z trig) float64 {
 	switch k {
 	case KindSchwarzP:
-		return cx + cy + cz
+		return x.c + y.c + z.c
 	case KindDiamond:
-		return sx*sy*sz + sx*cy*cz + cx*sy*cz + cx*cy*sz
+		return x.s*y.s*z.s + x.s*y.c*z.c + x.c*y.s*z.c + x.c*y.c*z.s
 	case KindNeovius:
-		return 3*(cx+cy+cz) + 4*cx*cy*cz
+		return 3*(x.c+y.c+z.c) + 4*x.c*y.c*z.c
 	case KindIWP:
-		return 2*(cx*cy+cy*cz+cz*cx) - (math.Cos(2*x) + math.Cos(2*y) + math.Cos(2*z))
+		return 2*(x.c*y.c+y.c*z.c+z.c*x.c) - (x.c2 + y.c2 + z.c2)
 	case KindFischerKochS:
-		return math.Cos(2*x)*sy*cz + cx*math.Cos(2*y)*sz + sx*cy*math.Cos(2*z)
+		return x.c2*y.s*z.c + x.c*y.c2*z.s + x.s*y.c*z.c2
 	case KindLidinoid:
-		return 0.5*(math.Sin(2*x)*cy*sz+math.Sin(2*y)*cz*sx+math.Sin(2*z)*cx*sy) -
-			0.5*(math.Cos(2*x)*math.Cos(2*y)+math.Cos(2*y)*math.Cos(2*z)+math.Cos(2*z)*math.Cos(2*x)) + 0.15
+		return 0.5*(x.s2*y.c*z.s+y.s2*z.c*x.s+z.s2*x.c*y.s) -
+			0.5*(x.c2*y.c2+y.c2*z.c2+z.c2*x.c2) + 0.15
 	case KindSplitP:
-		return 1.1*(math.Sin(2*x)*sz*cy+math.Sin(2*y)*sx*cz+math.Sin(2*z)*sy*cx) -
-			0.2*(math.Cos(2*x)*math.Cos(2*y)+math.Cos(2*y)*math.Cos(2*z)+math.Cos(2*z)*math.Cos(2*x)) -
-			0.4*(math.Cos(2*x)+math.Cos(2*y)+math.Cos(2*z))
+		return 1.1*(x.s2*z.s*y.c+y.s2*x.s*z.c+z.s2*y.s*x.c) -
+			0.2*(x.c2*y.c2+y.c2*z.c2+z.c2*x.c2) - 0.4*(x.c2+y.c2+z.c2)
 	default:
-		return sx*cy + sy*cz + sz*cx
+		return x.s*y.c + y.s*z.c + z.s*x.c
 	}
 }
 
 // Gyroid returns the mesh of the solid {|g(p)| ≤ level} inside the box from min
 // to max, where g(p) = sin kx·cos ky + sin ky·cos kz + sin kz·cos kx and
-// k = 2π/cell. The mesh is the zero set of F(p) = min(level − |g(p)|, d(p)), d
-// being the distance from p to the nearest face of the box, sampled on a grid of
-// res nodes to a cell, offset half a step from the box so that no node lies on a
-// face, and cut by marching tetrahedra, so it is closed and its
-// triangles wind counter-clockwise seen from outside the solid.
+// k = 2π/cell. The box is divided evenly along each axis into steps of about
+// cell/res, so its faces are planes of the grid. The sheets g = level and
+// g = −level are each cut by marching tetrahedra, and the part of each box face
+// between them is capped, so the mesh is closed and its triangles wind
+// counter-clockwise seen from outside the solid.
 //
 // Every length is in millimetres. min is below max on every axis, cell is
 // positive, level lies strictly between 0 and MaxLevel and res is at least 4.
@@ -147,90 +152,45 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 		return nil, nil, fmt.Errorf("%w: the box has no volume", ErrDegenerate)
 	}
 	h := cell / float64(res)
-	// The nodes lie at lo + (i − 1/2)·h, so the first is half a step outside the box and the
-	// box's own face is the zero of d between it and the next, a half step from either; the
-	// last node lies beyond the far face the same way.
+	// The first and last nodes of an axis lie on the box's faces. An extent a rounding
+	// error past a whole number of steps takes no further step.
 	// The counts are bounded as floats: one past the range of an int converts to a negative number.
-	count := func(extent float64) float64 { return math.Floor(extent/h+0.5) + 3 }
+	count := func(extent float64) float64 { return math.Max(math.Ceil(extent/h-1e-9), 1) + 1 }
 	m := [3]float64{count(size.X), count(size.Y), count(size.Z)}
-	if m[0] > maxNodes || m[1] > maxNodes || m[2] > maxNodes || m[0]*m[1]*m[2] > maxNodes {
+	if !(m[0] <= maxNodes && m[1] <= maxNodes && m[2] <= maxNodes && m[0]*m[1]*m[2] <= maxNodes) {
 		return nil, nil, fmt.Errorf("%w: more than %d samples; use a coarser resolution or a smaller box", ErrDegenerate, maxNodes)
 	}
 	n := [3]int{int(m[0]), int(m[1]), int(m[2])}
 	k := 2 * math.Pi / cell
-	at := func(i, j, l int) r3.Vec {
-		return r3.Vec{X: lo.X + (float64(i)-0.5)*h, Y: lo.Y + (float64(j)-0.5)*h, Z: lo.Z + (float64(l)-0.5)*h}
-	}
-	index := func(i, j, l int) int { return (l*n[1]+j)*n[0] + i }
-	field := make([]float64, n[0]*n[1]*n[2])
-	for l := range n[2] {
-		if err := ctx.Err(); err != nil {
-			return nil, nil, err
-		}
-		for j := range n[1] {
-			for i := range n[0] {
-				p := at(i, j, l)
-				g := kind.field(k*p.X, k*p.Y, k*p.Z)
-				d := math.Min(math.Min(p.X-lo.X, hi.X-p.X), math.Min(math.Min(p.Y-lo.Y, hi.Y-p.Y), math.Min(p.Z-lo.Z, hi.Z-p.Z)))
-				f := math.Min(level-math.Abs(g), d)
-				if f == 0 {
-					f = 1e-12 // a node exactly on the surface counts as inside
-				}
-				field[index(i, j, l)] = f
+	b := &builder{kind: kind, k: k, level: level, n: n}
+	low, high := [3]float64{lo.X, lo.Y, lo.Z}, [3]float64{hi.X, hi.Y, hi.Z}
+	for axis := range 3 {
+		b.at[axis] = make([]float64, n[axis])
+		b.trig[axis] = make([]trig, n[axis])
+		step := (high[axis] - low[axis]) / float64(n[axis]-1)
+		for i := range n[axis] {
+			p := low[axis] + float64(i)*step
+			if i == n[axis]-1 {
+				p = high[axis]
 			}
+			b.at[axis][i], b.trig[axis][i] = p, trigOf(k*p)
 		}
 	}
-	// The six tetrahedra of a cube, all about its diagonal from corner 0 to corner 6, so
-	// neighbouring cubes agree on the faces they share.
-	tets := [6][4]int{{0, 5, 1, 6}, {0, 1, 2, 6}, {0, 2, 3, 6}, {0, 3, 7, 6}, {0, 7, 4, 6}, {0, 4, 5, 6}}
-	corner := [8][3]int{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}, {0, 0, 1}, {1, 0, 1}, {1, 1, 1}, {0, 1, 1}}
-	// Count emitted triangles from the sampled signs before constructing any
-	// vertices. This reserves the output once instead of repeatedly copying
-	// its growing slices. Stop counting at the existing output limit; the
-	// construction pass still owns that refusal.
-	triangleCount := 0
-	counts := [5]int{0, 1, 2, 1, 0}
-	for l := 0; l+1 < n[2] && triangleCount <= maxTriangles; l++ {
-		if err := ctx.Err(); err != nil {
-			return nil, nil, err
-		}
-		for j := 0; j+1 < n[1] && triangleCount <= maxTriangles; j++ {
-			for i := 0; i+1 < n[0] && triangleCount <= maxTriangles; i++ {
-				var inside [8]int
-				for c, o := range corner {
-					if field[index(i+o[0], j+o[1], l+o[2])] > 0 {
-						inside[c] = 1
-					}
-				}
-				for _, t := range tets {
-					triangleCount += counts[inside[t[0]]+inside[t[1]]+inside[t[2]]+inside[t[3]]]
-				}
-			}
-		}
+	for i := range b.layers {
+		b.layers[i] = newLayer(n[0] * n[1])
 	}
-	// Half the triangle count is a vertex capacity hint for closed surfaces.
-	// Disconnected components may need more; their storage grows as usual.
-	vertexCapacity := triangleCount/2 + 2
-	b := &builder{field: field, vertexAt: make(map[uint64]int, vertexCapacity),
-		vertices: make([]r3.Vec, 0, vertexCapacity), triangles: make([][3]int, 0, triangleCount)}
+	b.sample(0)
 	for l := 0; l+1 < n[2]; l++ {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
 		}
+		b.sample(l + 1)
 		for j := 0; j+1 < n[1]; j++ {
 			for i := 0; i+1 < n[0]; i++ {
-				var ids [8]int
-				for c, o := range corner {
-					ids[c] = index(i+o[0], j+o[1], l+o[2])
-				}
-				for _, t := range tets {
-					b.tet([4]int{ids[t[0]], ids[t[1]], ids[t[2]], ids[t[3]]}, func(id int) r3.Vec {
-						return at(id%n[0], (id/n[0])%n[1], id/(n[0]*n[1]))
-					})
-				}
-				if len(b.triangles) > maxTriangles {
-					return nil, nil, fmt.Errorf("%w: more than %d triangles; use a coarser resolution or a smaller box", ErrDegenerate, maxTriangles)
-				}
+				b.cube(i, j, l)
+			}
+			if len(b.triangles) > maxTriangles {
+				return nil, nil, fmt.Errorf("%w: more than %d triangles; use a coarser resolution or a smaller box", ErrDegenerate, maxTriangles)
 			}
 		}
 	}
@@ -240,81 +200,308 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 	return b.vertices, b.triangles, nil
 }
 
-// builder collects the mesh: one vertex for each grid edge the surface crosses,
-// shared by every triangle that meets it.
+// minCut is the least share of a grid edge between a vertex of the mesh and an end
+// of the edge, and between the two sheets' vertices on one edge.
+const minCut = 1e-3
+
+// A corner of a grid cube is a number from 0 to 7 whose bits are its steps along x,
+// y and z. The six tetrahedra of a cube climb from corner 0 to corner 7 one axis at
+// a time, so neighbouring cubes agree on the faces they share, and an edge always
+// runs from a corner to one whose bits include its own.
+var tetrahedra = [6][4]int{{0, 1, 3, 7}, {0, 1, 5, 7}, {0, 2, 3, 7}, {0, 2, 6, 7}, {0, 4, 5, 7}, {0, 4, 6, 7}}
+
+// cutEdge is a cube edge a sheet crosses, from its lower corner to its upper one.
+type cutEdge struct{ from, to int }
+
+// sheetCuts holds the triangles of a sheet in each tetrahedron for each set of its
+// corners beyond the sheet, bit v standing for the tetrahedron's corner v. The
+// triangles wind so that their normal points at the corners beyond. A set and its
+// complement cut a quad along the same diagonal, so where both sheets cross a
+// tetrahedron the vertices' order along the edges keeps the sheets apart.
+var sheetCuts = func() (cuts [6][16][][3]cutEdge) {
+	for t, corners := range tetrahedra {
+		for beyond := 1; beyond < 15; beyond++ {
+			var in, out []int
+			for v, c := range corners {
+				if beyond&(1<<v) != 0 {
+					out = append(out, c)
+				} else {
+					in = append(in, c)
+				}
+			}
+			edge := func(a, c int) cutEdge { return cutEdge{from: min(a, c), to: max(a, c)} }
+			var faces [][3]cutEdge
+			switch {
+			case len(in) == 1:
+				faces = [][3]cutEdge{{edge(in[0], out[0]), edge(in[0], out[1]), edge(in[0], out[2])}}
+			case len(out) == 1:
+				faces = [][3]cutEdge{{edge(in[0], out[0]), edge(in[1], out[0]), edge(in[2], out[0])}}
+			default:
+				v0, v1 := edge(in[0], out[0]), edge(in[0], out[1])
+				v2, v3 := edge(in[1], out[1]), edge(in[1], out[0])
+				faces = [][3]cutEdge{{v0, v1, v2}, {v0, v2, v3}}
+			}
+			// The winding does not depend on where along its edges a sheet crosses, so the
+			// edges' midpoints settle it.
+			corner := func(c int) r3.Vec { return r3.NewVec(float64(c&1), float64(c>>1&1), float64(c>>2)) }
+			middle := func(e cutEdge) r3.Vec { return corner(e.from).Add(corner(e.to)).Scale(0.5) }
+			for f, face := range faces {
+				a := middle(face[0])
+				normal := middle(face[1]).Sub(a).Cross(middle(face[2]).Sub(a))
+				if normal.Dot(corner(out[0]).Sub(a)) < 0 {
+					faces[f][1], faces[f][2] = face[2], face[1]
+				}
+			}
+			cuts[t][beyond] = faces
+		}
+	}
+	return cuts
+}()
+
+// layer is the grid's nodes at one z: the field, its side of the wall (1 above the
+// level, −1 below its negative and 0 in the wall), and the mesh vertices made so far
+// on the edges that rise from each node.
+type layer struct {
+	field []float64
+	side  []int8
+	// made holds one more than the vertex on the edge to the corner with bits d, for
+	// the sheet g = level at 2d and g = −level at 2d + 1; the node itself is at 0.
+	made [][16]int32
+}
+
+func newLayer(nodes int) layer {
+	return layer{field: make([]float64, nodes), side: make([]int8, nodes), made: make([][16]int32, nodes)}
+}
+
+// builder collects the mesh: one vertex for each crossing of a grid edge and a
+// sheet, and one for each node of a box face in the wall, shared by every triangle
+// that meets it.
 type builder struct {
-	field     []float64
-	vertexAt  map[uint64]int
+	kind      Kind
+	k, level  float64
+	n         [3]int
+	at        [3][]float64
+	trig      [3][]trig
+	layers    [2]layer // the layers l and l + 1 of the row being cut, by l's parity
 	vertices  []r3.Vec
 	triangles [][3]int
 }
 
-// crossing is the vertex where the surface crosses the grid edge between nodes a
-// and b, one inside (positive field) and one not, found by linear interpolation
-// of the field.
-func (b *builder) crossing(a, c int, pos func(int) r3.Vec) int {
-	if a > c {
-		a, c = c, a
+// sample fills the layer l of nodes.
+func (b *builder) sample(l int) {
+	y := &b.layers[l&1]
+	clear(y.made)
+	id := 0
+	for _, ty := range b.trig[1] {
+		for _, tx := range b.trig[0] {
+			g := b.kind.field(tx, ty, b.trig[2][l])
+			side := int8(0)
+			switch {
+			case g > b.level:
+				side = 1
+			case g < -b.level:
+				side = -1
+			}
+			y.field[id], y.side[id] = g, side
+			id++
+		}
 	}
-	// Surface caps the grid below 2^32 nodes, so this key preserves both IDs.
-	key := uint64(a)<<32 | uint64(c)
-	if v, ok := b.vertexAt[key]; ok {
-		return v
-	}
-	fa, fc := b.field[a], b.field[c]
-	t := fa / (fa - fc)
-	pa, pc := pos(a), pos(c)
-	v := len(b.vertices)
-	b.vertices = append(b.vertices, pa.Add(pc.Sub(pa).Scale(t)))
-	b.vertexAt[key] = v
-	return v
 }
 
-// tet cuts one tetrahedron of grid nodes. A node is inside when its field is
-// positive. The triangles it adds wind so that their normal points from the
-// inside nodes toward the outside ones.
-func (b *builder) tet(ids [4]int, pos func(int) r3.Vec) {
-	var inStorage, outStorage [4]int
-	in, out := inStorage[:0], outStorage[:0]
-	for _, id := range ids {
-		if b.field[id] > 0 {
-			in = append(in, id)
-		} else {
-			out = append(out, id)
+// node is the layer and the index in it of the corner c of the cube whose corner 0
+// is node (i, j, l).
+func (b *builder) node(i, j, l, c int) (*layer, int) {
+	return &b.layers[(l+c>>2)&1], (j+c>>1&1)*b.n[0] + i + c&1
+}
+
+// cube cuts one cube of the grid by both sheets and caps the wall on the faces it
+// has on the box.
+func (b *builder) cube(i, j, l int) {
+	var side [8]int8
+	above, below := 0, 0
+	for c := range side {
+		y, id := b.node(i, j, l, c)
+		side[c] = y.side[id]
+		switch side[c] {
+		case 1:
+			above |= 1 << c
+		case -1:
+			below |= 1 << c
 		}
 	}
-	if len(in) == 0 || len(out) == 0 {
+	if above == 255 || below == 255 {
 		return
 	}
-	centre := func(nodes []int) r3.Vec {
-		var s r3.Vec
-		for _, id := range nodes {
-			s = s.Add(pos(id))
+	if above|below != 0 {
+		for t, corners := range tetrahedra {
+			for sheet, beyond := range [2]int{above, below} {
+				set := 0
+				for v, c := range corners {
+					set |= beyond >> c & 1 << v
+				}
+				for _, face := range sheetCuts[t][set] {
+					b.triangles = append(b.triangles, [3]int{
+						b.crossing(i, j, l, face[0], sheet), b.crossing(i, j, l, face[1], sheet), b.crossing(i, j, l, face[2], sheet),
+					})
+				}
+			}
 		}
-		return s.Scale(1 / float64(len(nodes)))
 	}
-	toward := centre(out).Sub(centre(in))
-	emit := func(x, y, z int) {
-		n := b.vertices[y].Sub(b.vertices[x]).Cross(b.vertices[z].Sub(b.vertices[x]))
-		if n.Dot(toward) < 0 {
-			y, z = z, y
+	for axis, index := range [3]int{i, j, l} {
+		u, v := 1<<((axis+1)%3), 1<<((axis+2)%3)
+		if index == 0 {
+			b.capFace(i, j, l, &side, [3]int{0, u | v, u})
+			b.capFace(i, j, l, &side, [3]int{0, v, u | v})
 		}
-		b.triangles = append(b.triangles, [3]int{x, y, z})
+		if index+2 == b.n[axis] {
+			f := 1 << axis
+			b.capFace(i, j, l, &side, [3]int{f, f | u, f | u | v})
+			b.capFace(i, j, l, &side, [3]int{f, f | u | v, f | v})
+		}
 	}
-	switch {
-	case len(in) == 1:
-		emit(b.crossing(in[0], out[0], pos), b.crossing(in[0], out[1], pos), b.crossing(in[0], out[2], pos))
-	case len(out) == 1:
-		emit(b.crossing(in[0], out[0], pos), b.crossing(in[1], out[0], pos), b.crossing(in[2], out[0], pos))
-	default:
-		// Two inside and two outside: a quad over the four edges that cross.
-		a, c := in[0], in[1]
-		d, e := out[0], out[1]
-		v0, v1 := b.crossing(a, d, pos), b.crossing(a, e, pos)
-		v2, v3 := b.crossing(c, e, pos), b.crossing(c, d, pos)
-		emit(v0, v1, v2)
-		emit(v0, v2, v3)
+}
+
+// capFace covers the part of a triangle of the box's face that lies in the wall, a
+// convex polygon between the two sheets' crossings of the triangle's edges. The
+// corners wind counter-clockwise seen from outside the box.
+func (b *builder) capFace(i, j, l int, side *[8]int8, corners [3]int) {
+	var storage [6]int
+	polygon := storage[:0]
+	for v, c := range corners {
+		d := corners[(v+1)%3]
+		from, to := side[c], side[d]
+		if from == 0 {
+			polygon = append(polygon, b.corner(i, j, l, c))
+		}
+		if from == to {
+			continue
+		}
+		edge := cutEdge{from: min(c, d), to: max(c, d)}
+		if from != 0 {
+			polygon = append(polygon, b.crossing(i, j, l, edge, sheetOf(from)))
+		}
+		if to != 0 {
+			polygon = append(polygon, b.crossing(i, j, l, edge, sheetOf(to)))
+		}
 	}
+	for v := 2; v < len(polygon); v++ {
+		b.triangles = append(b.triangles, [3]int{polygon[0], polygon[v-1], polygon[v]})
+	}
+}
+
+// sheetOf is the sheet that bounds the wall toward a side: 0 for g = level and 1 for
+// g = −level.
+func sheetOf(side int8) int {
+	if side > 0 {
+		return 0
+	}
+	return 1
+}
+
+// corner is the vertex at a cube's corner.
+func (b *builder) corner(i, j, l, c int) int {
+	y, id := b.node(i, j, l, c)
+	if y.made[id][0] == 0 {
+		y.made[id][0] = b.add(r3.NewVec(b.at[0][i+c&1], b.at[1][j+c>>1&1], b.at[2][l+c>>2]))
+	}
+	return int(y.made[id][0]) - 1
+}
+
+// add appends a vertex and returns one more than its index.
+func (b *builder) add(p r3.Vec) int32 {
+	b.vertices = append(b.vertices, p)
+	return int32(len(b.vertices))
+}
+
+// crossing is the vertex where a sheet crosses a cube edge whose ends lie on
+// different sides of it.
+func (b *builder) crossing(i, j, l int, edge cutEdge, sheet int) int {
+	y, id := b.node(i, j, l, edge.from)
+	made := &y.made[id]
+	slot := (edge.to&^edge.from)<<1 | sheet
+	if made[slot] != 0 {
+		return int(made[slot]) - 1
+	}
+	far, farID := b.node(i, j, l, edge.to)
+	line := edgeLine{b: b, ga: y.field[id], gb: far.field[farID]}
+	for axis, at := range [3]int{i, j, l} {
+		from, to := at+edge.from>>axis&1, at+edge.to>>axis&1
+		line.a[axis], line.b1[axis] = b.at[axis][from], b.at[axis][to]
+		line.trig[axis], line.moves[axis] = b.trig[axis][from], from != to
+	}
+	from, to := y.side[id], far.side[farID]
+	if from == -to {
+		// The edge passes through the whole wall. The second crossing is sought beyond
+		// the first, so the two keep their order.
+		first, second := sheetOf(from), sheetOf(to)
+		t := line.root(0, line.ga, 1, line.gb, float64(from)*b.level)
+		t = math.Min(math.Max(t, minCut), 1-2*minCut)
+		made[slot&^1|first] = b.add(line.point(t))
+		s := line.root(t, line.value(t), 1, line.gb, float64(to)*b.level)
+		s = math.Min(math.Max(s, t+minCut), 1-minCut)
+		made[slot&^1|second] = b.add(line.point(s))
+		return int(made[slot]) - 1
+	}
+	t := line.root(0, line.ga, 1, line.gb, float64(from+to)*b.level)
+	made[slot] = b.add(line.point(math.Min(math.Max(t, minCut), 1-minCut)))
+	return int(made[slot]) - 1
+}
+
+// edgeLine is a grid edge from a to b1 with the field at its ends. The axes it does
+// not move along keep the sines and cosines of its first end.
+type edgeLine struct {
+	b      *builder
+	a, b1  [3]float64
+	trig   [3]trig
+	moves  [3]bool
+	ga, gb float64
+}
+
+func (e *edgeLine) along(axis int, t float64) float64 {
+	if !e.moves[axis] {
+		return e.a[axis]
+	}
+	return e.a[axis] + (e.b1[axis]-e.a[axis])*t
+}
+
+func (e *edgeLine) point(t float64) r3.Vec {
+	return r3.NewVec(e.along(0, t), e.along(1, t), e.along(2, t))
+}
+
+func (e *edgeLine) value(t float64) float64 {
+	at := e.trig
+	for axis, moves := range e.moves {
+		if moves {
+			at[axis] = trigOf(e.b.k * e.along(axis, t))
+		}
+	}
+	return e.b.kind.field(at[0], at[1], at[2])
+}
+
+// root is where the field equals target between s and t, whose fields gs and gt lie
+// on either side of it, by false position with the Illinois step. It returns a point
+// between s and t whatever the field does.
+func (e *edgeLine) root(s, gs, t, gt, target float64) float64 {
+	fs, ft := gs-target, gt-target
+	if (fs > 0) == (ft > 0) {
+		return s // rounding left the first end on the sheet
+	}
+	tolerance := 1e-5 * e.b.kind.MaxLevel()
+	x := s
+	for range 20 {
+		x = s + (t-s)*(fs/(fs-ft))
+		fx := e.value(x) - target
+		if math.Abs(fx) <= tolerance {
+			break
+		}
+		if (fx > 0) == (ft > 0) {
+			fs /= 2
+		} else {
+			s, fs = t, ft
+		}
+		t, ft = x, fx
+	}
+	return x
 }
 
 // Domain is the box a lattice is built over to fill a body whose bounding box is

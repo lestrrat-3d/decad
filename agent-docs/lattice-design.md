@@ -19,19 +19,24 @@ func GyroidLattice(ctx context.Context, spec LatticeSpec) (*MeshBody, error)
 | Decision | Rule |
 |---|---|
 | G1 | The solid is `{ p in box : |g(p)| ≤ Level }` where `g = sin kx·cos ky + sin ky·cos kz + sin kz·cos kx` and `k = 2π / Cell`, with coordinates measured from the world origin. `g` runs from −3/2 to 3/2, so `Level` lies strictly between 0 and 3/2: 0.3 is a thin wall, 1 a heavy one, and values near 3/2 almost fill the box. |
-| G2 | The lattice is capped by the box. The field cut is `F = min(Level − |g|, d)` where `d` is the distance to the nearest face of the box, so the surface runs through the box's faces and the mesh is closed. The box's bounds are the mesh's bounds. |
-| G3 | `F` is sampled at `Resolution` nodes to a cell along each axis (zero takes 16), on a grid offset half a step from the box, so no node lies on a face and the first and last nodes lie outside it. |
-| G4 | Each grid cube is cut into six tetrahedra about its diagonal from the corner of least coordinates to the opposite corner, the same in every cube, so neighbouring cubes agree on the faces they share. A node is inside when `F > 0`. A tetrahedron with both kinds of node adds one triangle, or two when it has two of each, on the edges between them, each vertex found by linear interpolation of `F` and shared by every triangle on that edge. |
-| G5 | Each triangle winds so that its normal points from the inside nodes of its tetrahedron toward the outside ones. The mesh is then closed with consistent winding, wound outward, and `MeshBody.Volume` reads. |
-| G6 | `Cell` is a positive length (`ErrDegenerate` for zero, `ErrNegativeMagnitude` for a negative, `ErrUnitKind` for a wrong kind). `Level` is dimensionless (`ErrUnitKind`) and outside 0 to 3/2 `ErrDegenerate`. `Resolution` below 4 is `ErrDegenerate`. A box with no volume is `ErrDegenerate` and a non-finite corner `ErrNotFinite`. A lattice that needs over 8 million samples or 2 million triangles is `ErrDegenerate`. A canceled context returns its error. |
+| G2 | The lattice is capped by the box: the part of each box face that lies in the wall is covered by triangles in that face, so the mesh is closed and its face vertices lie exactly on the faces. The box's bounds are the mesh's bounds wherever the wall reaches every face. |
+| G3 | `g` is sampled on a grid whose outer nodes lie on the box's faces. Each axis of the box is divided evenly into the fewest steps no longer than `Cell / Resolution` (zero takes 16), an extent within a billionth of a step of a whole number of steps taking that number. |
+| G4 | Each grid cube is cut into six tetrahedra about its diagonal from the corner of least coordinates to the opposite corner, the same in every cube, so neighbouring cubes agree on the faces they share. The wall's two sides, the sheets `g = Level` and `g = −Level`, are cut separately. A tetrahedron with nodes on both sides of a sheet adds one triangle, or two when it has two of each. Each vertex is the point of its edge where the true field reaches the sheet's level, found by false position to 1e-5 of the field's range and kept a thousandth of the edge from its ends. An edge whose ends lie on either side of the whole wall carries a vertex of each sheet, so a wall thinner than a step is kept. |
+| G5 | The sheets do not cross. Where both cross an edge their vertices keep the wall's order on it, and both cut a four-sided section along the same diagonal, so moving one sheet's vertices along the edges to the other's only grows the part it cuts off. The sheets' triangles wind away from the wall and the caps' away from the box. The mesh is closed with consistent winding, wound outward, and `MeshBody.Volume` reads. |
+| G6 | `Cell` is a positive length (`ErrDegenerate` for zero, `ErrNegativeMagnitude` for a negative, `ErrUnitKind` for a wrong kind). `Level` is dimensionless (`ErrUnitKind`) and outside 0 to 3/2 `ErrDegenerate`. `Resolution` below 4 is `ErrDegenerate`. A box with no volume is `ErrDegenerate` and a non-finite corner `ErrNotFinite`. A lattice that needs over 8 million samples or 8 million triangles is `ErrDegenerate`. A canceled context returns its error. |
 
 ## 2. Exactness
 
-The result is a triangulation of the field's zero set and not the lattice itself, so its volume is a reading of the
-mesh, as every `MeshBody` reading is. The linear interpolation inside each tetrahedron pulls a thin wall in, and the
-error falls as the grid refines. The tests compute the solid fraction by sampling `g` directly on a grid of its own and
-compare the volumes: a wall a fifth of a cell thick (level 0.6) agrees within 1 percent at 24 samples to a cell, a
-heavier one (level 0.8) within 2 percent at 16, and the error falls as `Resolution` grows from 8 to 24.
+The result is a triangulation of the wall and not the lattice itself, so its volume is a reading of the mesh, as every
+`MeshBody` reading is. Its vertices lie on the wall's true surface or on the box's faces, and its flat triangles between
+them leave the wall a little thick where the grid is coarse. A gyroid at level 0.5 holds 2.7 percent too much volume at 8
+samples to a cell and 0.7 percent at 16. The Fischer-Koch S, Lidinoid and Split P fields vary twice as fast and need about
+twice the samples for the same error. A fold of the wall that no grid edge meets is lost.
+
+The tests compute the solid fraction by sampling `g` directly on a grid of its own and compare the volumes: the gyroid at
+level 0.5 agrees within 4 percent at 8 samples to a cell and within 1 percent at 16, and the error falls as `Resolution`
+grows from 8 to 24. For every kind and for walls from a fiftieth of the field's range to nearly the whole of it, they
+require a closed mesh whose every vertex lies on a face of the box or on the field at `±Level`.
 
 ## 3. Not covered
 
@@ -68,5 +73,5 @@ that field and its range.
 | I2 | The lattice mesh is made a solid by `SolidFromMesh` and intersected with `b` by `Intersect`; both are consumed and the result replaces them in `b`'s document. The result is the lattice material inside the body: without a `Skin` call the body's skin is not kept. |
 | I5 | `Skin` (a positive length) keeps a solid skin round the part: `Infill` copies `b` twice, closes one copy with `Shell` of the skin's thickness and no opening, fills the other as I1 to I3 say, and unites the two with `Union`, so the result is the skin and the lattice inside the cavity. `b` is consumed when the whole join has built, and a refusal at any step, among them a `Shell` that cannot build the part or a skin as thick as the part, retires the copies made and leaves `b` live. The tests read the volume and the points of a block with a 1 mm skin against the skin and the field written out from their definitions, and the refusals of a skin that is not a length, too thick or negative. Ignoring the skin fails the first. |
 | I3 | The result is the Boolean's: a faceted body whose volume reads inside the bound the Boolean proves, and whose own refusals (an ambiguous parity ray at some resolutions, a lattice past 65,528 triangles) surface unchanged, the latter as `ErrUnsupported`. An unknown kind, a non-positive cell, a non-length cell or a level outside the kind's range are the lattice builders' errors. |
-| I4 | The tests fill a 10 x 10 x 12 mm block with the gyroid and read the result against the field written out from its definition: points well inside the wall are inside and points well clear are outside, to 99% (the lattice mesh at 8 samples to a cell misplaces a few points at its saddles even unfilled), the volume agrees with the field's sampled fraction to a tenth, the bounds stay inside the block, and the block and the lattice are consumed. Returning the unfilled lattice fails them. |
+| I4 | The tests fill a 10 x 10 x 12 mm block with the gyroid and read the result against the field written out from its definition: points well inside the wall are inside and points well clear are outside, to 99% (the lattice mesh at 8 samples to a cell may misplace a few points at its saddles even unfilled), the volume agrees with the field's sampled fraction to 4 percent, the bounds stay inside the block, and the block and the lattice are consumed. Returning the unfilled lattice fails them. |
 
