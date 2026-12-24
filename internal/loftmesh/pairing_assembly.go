@@ -110,15 +110,18 @@ func HasUnfacetedCell(pairs []LoopPair) bool {
 // accumulated apart and never added into one another here, which is the rule
 // §5.2's table states for them.
 //
-// The free-form pairs are walked on several goroutines first
-// (walkFreeformAhead); this loop still charges, counts and refuses in record
-// order.
+// The free-form pairs are walked a few at a time on several goroutines
+// (aheadWalks); this loop still charges, counts and refuses in record order.
+//
+// poll, which may be nil, reports a cancelled build. Once it fails, no further
+// pair is walked ahead. PairRecords itself still finishes in record order, so
+// its answer never depends on poll.
 //
 // Both records are read, never p0 alone: a curved arm's own bound is stated by
 // the RECORDED segment behind each side's walk (RecordCellStations' own doc
 // comment), so each side's segment is handed to the generator alongside its
 // walk, under the same alignment offset the walk itself is read at.
-func PairRecords(p0, p1 momentinput.Profile, offsets []int, walks0, walks1 [][]survey2d.SegmentWalk, target float64, work0, work1 *freeform.FreeformWork) ([]LoopPair, float64, float64, float64, error) {
+func PairRecords(p0, p1 momentinput.Profile, offsets []int, walks0, walks1 [][]survey2d.SegmentWalk, target float64, work0, work1 *freeform.FreeformWork, poll func() error) ([]LoopPair, float64, float64, float64, error) {
 	loops0 := append([]sectionrecord.LoopRecord{p0.Outer}, p0.Holes...)
 	loops1 := append([]sectionrecord.LoopRecord{p1.Outer}, p1.Holes...)
 	pairs := make([]LoopPair, len(loops0))
@@ -130,7 +133,7 @@ func PairRecords(p0, p1 momentinput.Profile, offsets []int, walks0, walks1 [][]s
 		return nil, 0, 0, 0, fmt.Errorf(`%w: this loft's paired-segment count overflows the station-cap arithmetic`, decaderr.ErrUnsupported)
 	}
 	remainingExtra := StationExtraBudget(p)
-	ahead := walkFreeformAhead(loops0, loops1, offsets, walks0, walks1, target, remainingExtra, work0, work1)
+	ahead := newAheadWalks(loops0, loops1, offsets, walks0, walks1, work0, work1, poll)
 	for i := range loops0 {
 		n := len(loops0[i].Segments)
 		off := offsets[i]
@@ -151,11 +154,7 @@ func PairRecords(p0, p1 momentinput.Profile, offsets []int, walks0, walks1 [][]s
 				if err != nil {
 					return nil, 0, 0, 0, err
 				}
-				var cell FreeformCell
-				reused := false
-				if ahead != nil {
-					cell, reused = ahead[i][j].take(1+remainingExtra, work0, work1)
-				}
+				cell, reused := ahead.take(i, j, target, 1+remainingExtra, work0, work1)
 				if !reused {
 					cell, reused = selfFreeformCell(seg0, seg1, w0, w1,
 						target, 1+remainingExtra, work0, work1)

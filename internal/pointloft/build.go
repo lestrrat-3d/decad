@@ -39,7 +39,7 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 		return facetedrecord.Payload{}, nil, err
 	}
 	pairs, sectionDelta, matchedDelta, stationRound, err := loftmesh.PairRecords(
-		record.Profile, record.Profile, offsets, walks, walks, target, work0, work1)
+		record.Profile, record.Profile, offsets, walks, walks, target, work0, work1, ctx.Err)
 	if err != nil {
 		return facetedrecord.Payload{}, nil, err
 	}
