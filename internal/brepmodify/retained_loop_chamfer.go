@@ -737,10 +737,10 @@ func (l *chamferLoop) clearCutter(ctx context.Context, body *topo.Body, whole cu
 		return whole, nil, nil
 	}
 	own := l.facesOf(body, l.edges)
-	clear := func(m cutterMesh) error {
+	check := func(m cutterMesh) error {
 		return meshClearOf(ctx, fp, m.verts, m.tris, m.bound, own, "loop chamfer")
 	}
-	blocked = clear(whole)
+	blocked = check(whole)
 	if blocked == nil || ctx.Err() != nil {
 		return whole, nil, ctx.Err()
 	}
@@ -748,7 +748,7 @@ func (l *chamferLoop) clearCutter(ctx context.Context, body *topo.Body, whole cu
 		// A band whose sections cross, or that meets the feature, gives way to a narrower one.
 		m, err := l.cutterMesh(ctx, d, band/2, band, target)
 		if err == nil {
-			err = clear(m)
+			err = check(m)
 		}
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return cutterMesh{}, nil, ctxErr
