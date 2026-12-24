@@ -9761,9 +9761,17 @@ doubled while the proven chord exceeds `2τ`, `τ = 2⁻¹⁰·r`. `spherepipe.P
 progressing and embedded with one Jacobian sign for the whole chain, and encloses its area. A grid the doubling
 discards stops once its cells pass their tests and their chord with the held sample already exceeds `2τ`
 (`spherepipe.ProveWithin`): it reads no area, so it refuses only what its tests and its sample refuse. Every
-cell test and area enclosure, of a pipe cell or of a band cell, reads its midpoint's value through first-order jets
-(`intervaljet.Jet1`), which repeat the second-order jets' first-order operations and so give the same value bit for
-bit.
+pipe cell's test and area enclosure reads its midpoint's value through first-order jets (`intervaljet.Jet1`), which
+repeat the second-order jets' first-order operations and so give the same value bit for bit.
+
+**Band area.** A band patch is `P(u, λ) = proj(A + λ·d)`, `d = B − A`, and its area is the integral of `|J|`,
+`J = det[P_u, P_λ, ν]`, whose one strict sign the cells prove. `J` is a polynomial in `λ` over a power of a quadratic
+in `λ`, `J = (c0 + c1·λ + c2·λ²)/(n0 + n1·λ + n2·λ²)^p`, with coefficients in `u` alone: `p = 0` on a plane, `3/2` on a
+sphere, `1` on a cylinder (`spherepipe/band_jacobian.go` holds the coefficients and their derivation). The band reads
+the coefficients once per station sub-range from the two curves' second-order jets, `d` and its derivative also by the
+mean value theorem from the midpoint, and each `λ` sub-cell from the coefficients. A sub-cell's sign is decided by
+`J`'s mean value enclosure or by its enclosure over the sub-cell. decad-test requires every sub-cell and every band
+area inside the enclosure read from the jets of `P` itself, on patches of all three surfaces.
 
 **Pipe area.** At a fixed station the section is the great-circle arc of `n = (F − c)/r` from `â1` to `â2` in
 `span(a1, a2)`, through `α = ∠(a1, a2) < π`. With `ê1 = â1`, `ê2` the unit of `â2 − cos α·ê1`, `N3 = ê1 × ê2` and
