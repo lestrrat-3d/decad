@@ -365,9 +365,9 @@ func newRevolveBoxTree(budget *revolveCandidateBudget, boxes [][2]r3.Vec) (revol
 	for i := range boxes {
 		box := &boxes[i]
 		centers[i] = [3]float64{
-			box[0].X/2+box[1].X/2,
-			box[0].Y/2+box[1].Y/2,
-			box[0].Z/2+box[1].Z/2,
+			box[0].X/2 + box[1].X/2,
+			box[0].Y/2 + box[1].Y/2,
+			box[0].Z/2 + box[1].Z/2,
 		}
 	}
 	// Select the median without sorting either half. Every comparison is
