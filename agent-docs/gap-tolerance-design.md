@@ -334,6 +334,13 @@ certificate is declined. An operation does not scan the moved mesh for a fold
 reports a fold as validity undecided. The pair readings of `Verify` and the bounded replay decline a moved mesh that
 folds.
 
+The scan costs as much as the contact gate, and the gate refuses most attempts. A live retry therefore scans only
+after the gate has passed (`booleaneval.foldLast`), and before it reports any refusal but a contact. A contact
+refusal carries the scan with it. The search runs that scan before it takes a new contact from the refusal
+(`settleFold`), because a folded mesh's contacts name nothing to open. Otherwise the search moves on whether the
+mesh folds or not, so leaving the scan out changes no outcome. The order belongs to that one attempt: a gate the
+attempt leaves to `Verify` scans first, so its refusal still names the fold.
+
 The moved operand's retained tags (`agent-docs/faceted-source-retention-design.md` §3.1) follow the move
 (`MovedGroup`, `internal/boolshift/moved_tag.go`). A face of a piece translated by `s` lies on its tag translated
 by `s`, never on the unmoved tag, which misses the true face by `|s·n|` for a plane, `|s − (s·â)â|` for a cylinder

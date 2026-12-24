@@ -104,7 +104,8 @@ func ShiftOperandMesh(ctx context.Context, m *topo.Mesh, pc Pieces, shifts map[i
 
 // ShiftOperandMeshUnscanned is ShiftOperandMesh without the scan for a moved
 // mesh that folds through itself. A modeling operation uses it, and the check
-// its result carries moves the operand again with the scan.
+// its result carries moves the operand again with the scan. A pair reading of
+// Verify uses it too, and scans later (RefuseMovedFold).
 func ShiftOperandMeshUnscanned(ctx context.Context, m *topo.Mesh, pc Pieces, shifts map[int]PieceShift,
 	shrink *UniformShrink) (decision, charged *topo.Mesh, displacementBound float64, err error) {
 	return shiftOperandMeshCore(ctx, m, pc, shifts, nil, shrink, nil, false)
@@ -461,6 +462,17 @@ func growthOf(m *topo.Mesh, pc Pieces, c int, grow float64) (mid r3.Vec, k float
 		return r3.Vec{}, 0, false
 	}
 	return mid, grow / radius, true
+}
+
+// RefuseMovedFold is the scan ShiftOperandMeshUnscanned leaves out: it returns
+// ErrShiftDeclined when decision, the moved mesh of m that function returned,
+// folds through itself.
+func RefuseMovedFold(ctx context.Context, m, decision *topo.Mesh) error {
+	moved := make([]bool, len(m.Vertices))
+	for i, v := range m.Vertices {
+		moved[i] = decision.Vertices[i] != v
+	}
+	return refuseMovedFold(ctx, m, decision.Vertices, moved, nil)
 }
 
 // refuseMovedFold returns ErrShiftDeclined when m folds through itself with its

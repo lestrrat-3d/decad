@@ -274,9 +274,9 @@ func evaluateMoved(ctx context.Context, op meshbool.OperationKind, a, b *topo.Bo
 			return Evaluation{}, e
 		}
 	}
-	attempt := func(shifts map[int]pieceShift) (Evaluation, error) {
+	attempt := foldLast(ctx, func(ctx context.Context, shifts map[int]pieceShift) (Evaluation, error) {
 		return evaluate(ctx, op, a, b, meshes, chordScale, capFace, coneFace, twins, shifts, nil, nil, nil, 0)
-	}
+	})
 	piecesB := boolshift.PiecesOf(mb)
 	retry := retryShifted
 	if leavesGates(ctx, nil, nil) {
@@ -327,10 +327,9 @@ func swappedEmpty(ctx context.Context, a, b *topo.Body, meshes OperandMesher, ch
 		if terr != nil {
 			return nil //nolint:nilerr // the swap is a further try: its own failure keeps the first refusal
 		}
-		attempt := func(shifts map[int]pieceShift) (Evaluation, error) {
-			ev, err := evaluate(ctx, meshbool.OpIntersect, b, a, meshes, chordScale, nil, nil, twins, shifts, nil, nil, nil, 0)
-			return ev, err
-		}
+		attempt := foldLast(ctx, func(ctx context.Context, shifts map[int]pieceShift) (Evaluation, error) {
+			return evaluate(ctx, meshbool.OpIntersect, b, a, meshes, chordScale, nil, nil, twins, shifts, nil, nil, nil, 0)
+		})
 		_, err = retry(ctx, err, meshbool.OpIntersect, boolshift.PiecesOf(ma), attempt)
 	}
 	if isEmptyResult(err) {
@@ -353,6 +352,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	shifts map[int]pieceShift, ordered *ReplayShifts, replay *proofbound.ReplayBudget, fixed *FixedShiftedTool, targetAllowance float64) (Evaluation, error) {
 	// An earlier move is charged as a shift is, by an attempt that itself moves nothing too.
 	earlier := boolshift.EarlierMoveOf(ctx)
+	ctx, fold := takeFoldScan(ctx)
 	hasShifts := len(shifts) > 0 || (ordered != nil && ordered.Len() > 0) || earlier.Distance > 0
 	if err := ctx.Err(); err != nil {
 		return Evaluation{}, err
@@ -722,6 +722,11 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			}
 		} else if leavesGates(ctx, replay, fixed) {
 			mbDecide, mb, shiftDisplacement, err = boolshift.ShiftOperandMeshUnscanned(ctx, mb, piecesB, shifts, &shrink)
+		} else if fold != nil {
+			mbDecide, mb, shiftDisplacement, err = boolshift.ShiftOperandMeshUnscanned(ctx, mb, piecesB, shifts, &shrink)
+			if err == nil {
+				fold.leave(func() error { return boolshift.RefuseMovedFold(ctx, unmoved, mbDecide) })
+			}
 		} else {
 			mbDecide, mb, shiftDisplacement, err = boolshift.ShiftOperandMesh(ctx, mb, piecesB, shifts, &shrink)
 		}
@@ -979,6 +984,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		if errors.Is(err, decaderr.ErrUnsupported) {
 			err = meshbool.ExpectedBoolean(meshbool.BooleanExpectedContact, err)
 		}
+		return Evaluation{}, err
+	}
+	if err := fold.settle(); err != nil {
 		return Evaluation{}, err
 	}
 	if err := ctx.Err(); err != nil {
