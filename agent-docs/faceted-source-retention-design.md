@@ -462,6 +462,23 @@ Boolean of such a BRep states it (`booleandispatch.stateOperandCylinders`), `Sou
 keeps it where tag and cylinder both map with no rounding. The published surface stays the tag. Only the view that joins the
 pieces of one wall reads it (`joinedwall.OfRetained`, modify-design Part B §2.3).
 
+### 3.8 The exact wall under a face
+
+A group keeps its tag only while the held facets prove a normal on it. The surface itself stays true after that, and the
+corners of a later Boolean's rim need it. `Group.TrueWall` and `topo.Face.TrueWall` state it apart from the tag:
+the true patch lies within `Delta` of `Surface` or `Twist`, and it meets each plane in `Rims` within the rim's `Delta` of a
+stated curve. It proves nothing about the held facets. No published reading, admission rule or slab reads it, and only
+`booleaneval.groupSurface` does.
+
+| Step | What happens |
+|---|---|
+| a built face with an exact curved tag | `sourceGroup` states the tag (`exactWall`) |
+| a built cylinder, sphere or torus that a placement moved | the moved tag, with a quarter of the placement's departure times the radius as `Delta` (`placedWall`) |
+| a wall of a straight twisted sweep, and its caps | the builder states them (`twistsweep.stateTwistWalls`) |
+| a wall of a loft of lines and arcs between parallel planes | the builder states the section curves (`loftrecord.stateWallRims`) |
+| a further Boolean, and a copy in place | it stays |
+| a placement, exact rotation, similarity or gap shift that moves the face, and a displaced wall | it is dropped |
+
 ## 4. Readers
 
 The existing readers fall into three groups. Each row says what the reader

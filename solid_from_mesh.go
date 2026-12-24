@@ -195,6 +195,7 @@ func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *Me
 		}
 	}
 	stateMeshRims(src, groups, rims)
+	stateSplitFaces(src, groups, rims.Part)
 	if chargeSourceVolume && vertexBound > 0 {
 		for i := range groups {
 			groups[i].CapRecord = nil
@@ -251,6 +252,33 @@ func stateMeshRims(src []int, groups []facetedrecord.Group, rims brepmodify.Mesh
 		if idx >= 0 && idx < len(rims.Records) {
 			rim := rims.Records[idx]
 			groups[g].PlaneRim = &rim
+		}
+	}
+}
+
+// stateSplitFaces gives the plane groups whose triangles are all parts of one true face the same topo.SplitFace. part
+// numbers the true face of each triangle; a negative number, or none, states nothing.
+func stateSplitFaces(src []int, groups []facetedrecord.Group, part []int) {
+	if len(part) != len(src) {
+		return
+	}
+	splits, mixed := map[int]*topo.SplitFace{}, make([]bool, len(groups))
+	for t, g := range src {
+		split := splits[part[t]]
+		if split == nil && part[t] >= 0 {
+			split = &topo.SplitFace{Part: part[t]}
+			splits[part[t]] = split
+		}
+		switch {
+		case split == nil || groups[g].Split != nil && groups[g].Split != split:
+			mixed[g] = true
+		default:
+			groups[g].Split = split
+		}
+	}
+	for g := range groups {
+		if mixed[g] {
+			groups[g].Split = nil
 		}
 	}
 }

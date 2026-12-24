@@ -177,7 +177,7 @@ func arrange(ctx context.Context, bodies []*Body, bed ArrangeBed, turns bool, an
 			heights[i] = zExtent(b, margins[i])
 			continue
 		}
-		box, err := b.Bounds()
+		box, err := b.heldBounds()
 		if err != nil {
 			return nil, err
 		}
@@ -236,7 +236,7 @@ func arrange(ctx context.Context, bodies []*Body, bed ArrangeBed, turns bool, an
 				return nil, err
 			}
 		}
-		box, err := b.Bounds()
+		box, err := b.heldBounds()
 		if err != nil {
 			return nil, err
 		}
@@ -259,7 +259,7 @@ func arrange(ctx context.Context, bodies []*Body, bed ArrangeBed, turns bool, an
 // turnQuarter turns b a quarter turn counter-clockwise about +Z through the
 // minimum corner of its bounding box.
 func turnQuarter(ctx context.Context, b *Body) (*Body, error) {
-	box, err := b.Bounds()
+	box, err := b.heldBounds()
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +272,7 @@ func turnQuarter(ctx context.Context, b *Body) (*Body, error) {
 
 // boundMillimetres is the bound of b's bounding box in millimetres.
 func boundMillimetres(b *Body) (float64, error) {
-	box, err := b.Bounds()
+	box, err := b.heldBounds()
 	if err != nil {
 		return 0, err
 	}
@@ -286,7 +286,7 @@ func boundMillimetres(b *Body) (float64, error) {
 // zExtent is b's extent along Z grown by the bound of its box, the height a layer
 // of bodies must clear, or zero for a body whose bounds do not read.
 func zExtent(b *Body, margin float64) float64 {
-	box, err := b.Bounds()
+	box, err := b.heldBounds()
 	if err != nil {
 		return 0
 	}

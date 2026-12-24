@@ -362,6 +362,7 @@ func finishStationedCells(ctx context.Context, env topo.Env,
 		face.AxialDelta, face.HasAxialDelta = delta, true
 		face.ChordAllow = 0 // delta is in every vertex bound
 	}
+	stateTwistWalls(body, poly, path.End.Z, thetaIv, charge, xform)
 	if err := topobuild.ValidateAnalyticMeasurements(body); err != nil {
 		return nil, err
 	}

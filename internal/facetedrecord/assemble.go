@@ -470,6 +470,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			// bounded replay's groups carry none.
 			f.PlaneRim = group.PlaneRim
 		}
+		f.Split, f.TrueWall = group.Split, group.TrueWall
 		f.TruePlane = group.TruePlane.Untagged()
 		if group.Retained {
 			rho := 0.0

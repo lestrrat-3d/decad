@@ -970,15 +970,25 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// Each operand also names the planes its features built, and the moved one names their images. The gate reads the
 	// moved operand against the solid the result states, so its bounds leave out the move.
 	bmA.SourcePlanes = gateOnly(ctx)
-	if walls, ok := meshbool.ChargedCorners(ctx); ok && replay == nil && fixed == nil && !hasShifts && !retainedPlaneSlabDisabled(ctx) {
-		bmA.TrueSurfaceOf = trueSurfaces(walls, groups[:targetFaces], srcA, 0)
-		bmB.TrueSurfaceOf = trueSurfaces(walls, groups[targetFaces:], srcB, targetFaces)
+	if replay == nil && fixed == nil && !hasShifts && !retainedPlaneSlabDisabled(ctx) {
+		grooves, split := meshbool.ThreadWallsOf(ctx), meshbool.SplitSurfacesOf(ctx)
+		bmA.TrueSurfaceOf = trueSurfaces(grooves, split, groups[:targetFaces], srcA, 0)
+		bmB.TrueSurfaceOf = trueSurfaces(grooves, split, groups[targetFaces:], srcB, targetFaces)
 	}
-	if bmA.SourcePlanes && !(earlier.Distance > 0) && !retainedPlaneSlabDisabled(ctx) {
+	// The rim's corners read the same planes and bounds in every attempt (faceted-vertex-bounds-design §3.2.1), so a replay
+	// that moves its only piece names them too.
+	moves := shifts
+	if sh, ok := ordered.Single(replay); ok {
+		moves = map[int]boolshift.PieceShift{0: sh}
+	}
+	if (ordered == nil || moves != nil) && !(earlier.Distance > 0) && !retainedPlaneSlabDisabled(ctx) {
 		bmA.SourcePlaneOf = sourcePlanes(a, ma, walls[0])
 		bmB.SourcePlaneOf = sourcePlanes(b, unmoved, walls[1])
 		if hasShifts {
-			bmB.SourcePlaneOf = boolshift.MovedPlanes(unmoved, piecesB, shifts, bmB.SourcePlaneOf)
+			bmB.SourcePlaneOf = boolshift.MovedPlanes(unmoved, piecesB, moves, bmB.SourcePlaneOf)
+			if bmB.DecidedBound, err = topobuild.VertexBounds(mbDecide); err != nil {
+				return Evaluation{}, err
+			}
 		}
 		bmA.SourceBound, bmB.SourceBound = pieceBounds(ma), pieceBounds(mbDecide)
 	}
@@ -1063,7 +1073,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	deepTerm := math.Inf(1)
 	var sites [][2]r3.Vec
 	var occA, occB *occupancy.Record
-	var pokesA, pokesB []float64
+	var pokesA, pokesB, deltaA, deltaB []float64
 	// A gap-shift retry moves b's held mesh by at most shiftDisplacement and
 	// leaves the true operand where it was (agent-docs/gap-tolerance-design.md
 	// §4), so b's record holds once its leaves' bounds and drift grow by that.
@@ -1080,13 +1090,14 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 				occB = occB.Shifted(displacement)
 			}
 			if occB != nil {
-				bmA.Bulge, pokesA = occupancyleaf.BulgesPokes(occA, ma)
+				deltaA, deltaB = occupancyleaf.BodyDeltas(a, ma), occupancyleaf.BodyDeltas(b, mb)
+				bmA.Bulge, pokesA = occupancyleaf.BulgesPokes(occA, ma, deltaA)
 				if op == meshbool.OpCut {
 					// A tool facet's bulge is how far the true tool reaches past
 					// it: the tool mesh's own two-sided bound.
-					bmB.Bulge = occupancyleaf.Deltas(mb)
+					bmB.Bulge = deltaB
 				} else {
-					bmB.Bulge, pokesB = occupancyleaf.BulgesPokes(occB, mb)
+					bmB.Bulge, pokesB = occupancyleaf.BulgesPokes(occB, mb, deltaB)
 				}
 			}
 		}
@@ -1117,7 +1128,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		maxRim = stats.MaxRim
 		coplanarKeys = stats.Coplanar
 		if trackOccupancy && bmA.Bulge != nil {
-			deepTerm, sites = localDeepTerm(op, occA, occB, pokesA, pokesB, ma, mb, stats.Contacts)
+			deepTerm, sites = localDeepTerm(op, occA, occB, pokesA, pokesB, deltaA, deltaB, stats.Contacts)
 		}
 	}
 	if err == nil && rimsplit.Of(ctx) {
@@ -1221,6 +1232,16 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 		payload.HeldChecks = append(payload.HeldChecks, gateAttempt{values: ctx, op: op, a: a, b: b, meshes: meshes,
 			chordScale: chordScale, capFace: capFace, coneFace: coneFace, shifts: shifts, chain: chainRefusal}.heldCheck())
+	}
+	if bmA.UnprovenCorner {
+		payload.HeldChecks = append(payload.HeldChecks, topo.NewUnprovenCheck(meshbool.ErrUnprovenCorner()))
+	}
+	if bmA.UnprovenCorner || a.Unproven() || b.Unproven() {
+		if wide := topo.PairWideBound(dPair, a, b); wide != nil {
+			payload.BindWide(wide)
+			// The centroid's yardstick must span the true body too.
+			payload.DPair = max(payload.DPair, wide.Reach)
+		}
 	}
 	// An unshifted live Union carries each operand's cap side that the other operand stays strictly inside
 	// (agent-docs/coplanar-contact-design.md §20.1).
@@ -1431,11 +1452,11 @@ func gateCovers(m *meshbool.BoolMesh, mesh *topo.Mesh, other *meshbool.BoolMesh)
 // localDeepTerm is the largest, over every contact segment, of
 // 2·max(λ_a, λ_b)/sin θ with each λ read at that segment
 // (occupancy.Record.LocalBulgeAt, from each facet's least leaf poke in pa and
-// pb as occupancy.Record.BulgesPokes read them); a Cut tool's facets read
+// pb as occupancy.Record.BulgesPokes read them, and its own bound in da and
+// db); a Cut tool's facets read
 // their own bound, so a Cut reads no pb and takes nil. It answers +Inf for a segment with no proven positive sine or a term past
 // occupancy.SiteReach, and the segments' boxes as the step's crossing sites.
-func localDeepTerm(op meshbool.OperationKind, ra, rb *occupancy.Record, pa, pb []float64, ma, mb *topo.Mesh, contacts []meshbool.ContactSite) (float64, [][2]r3.Vec) {
-	da, db := occupancyleaf.Deltas(ma), occupancyleaf.Deltas(mb)
+func localDeepTerm(op meshbool.OperationKind, ra, rb *occupancy.Record, pa, pb, da, db []float64, contacts []meshbool.ContactSite) (float64, [][2]r3.Vec) {
 	deep := 0.0
 	sites := make([][2]r3.Vec, 0, len(contacts))
 	for _, c := range contacts {

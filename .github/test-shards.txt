@@ -565,6 +565,7 @@
 15	0.00	TestLoftContactPartitionRealProducerRefusals
 15	2.80	TestLoftCylinderCommonPlacementDifferentLoftSourceFallsBack
 15	2.80	TestLoftMirrorCylinderPairsRefusalPlacesNothingPastIt
+15	0.00	TestLoftNamesItsSectionCurves
 15	1.40	TestLoftVolumeSourceEqualityRealAndRefusals
 15	0.00	TestLoftVolumeSourceRefusesRealTriangleFractionalSeam
 15	0.00	TestPathPatternRefusedCopyLeavesTheDocumentUnchanged
@@ -583,6 +584,7 @@
 15	0.00	TestStitchPlacedTubeAgain
 15	0.00	TestTopologyHandleSizeofProbeDoesNotCountAsAllocation
 15	2.10	TestTopologyHandlesAreBorn
+15	0.00	TestTwistedSweepNamesItsWalls
 15	0.90	TestUnionFaceMergeChordRoundCap
 15	0.00	TestUnionFaceMergeKeepsRoundedFacesApart
 15	11.60	TestUnionFlushCapFarPostAcrossPlane

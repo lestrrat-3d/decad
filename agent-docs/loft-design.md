@@ -1156,6 +1156,12 @@ allowance already covers every vertex, while an accumulation over stations
 would scale it with the station count and bound no quantity this document
 reads. The `stationRound` row owns the free-form station's mechanism.
 
+**Section curves.** A wall of a loft built from recorded lines and arcs, with parallel section planes and no placement, names
+the curve its true patch meets each section plane in: the recorded segment (`loftrecord.stateWallRims`). A curve is stated
+only where the wall's held corners in that plane lie on it within the build's vertex bound. Two bodies whose walls meet a
+shared plane in one curve then join there with no corner between them
+(`agent-docs/faceted-vertex-bounds-design.md` §3.2.1, "Along").
+
 ## 6. The build-time simplicity / crossing audit
 
 **A ruled wall can cross another wall the two 2D profiles alone would never

@@ -418,6 +418,9 @@ func chainSection(p, t, nA, nB r3.Vec, d, over float64) [3]r3.Vec {
 // and at the chord points of every arc; an open chain adds one past each end, reach + over beyond the end vertex.
 func (c *crossChain) cutterMesh(d, over float64) (cutterMesh, error) {
 	var rings [][3]r3.Vec
+	// step[k] numbers the chain step whose faces run from ring k to the next one.
+	var step []int
+	at := 0
 	sectionAt := func(e *topo.Edge, p, t r3.Vec) error {
 		nA, okA := outwardNormal(e.Faces[0], p)
 		nB, okB := outwardNormal(e.Faces[1], p)
@@ -425,11 +428,12 @@ func (c *crossChain) cutterMesh(d, over float64) (cutterMesh, error) {
 			return fmt.Errorf("%w: a chain edge's face has no normal at %s", decaderr.ErrUnsupported,
 				selectorquery.RenderVec(p))
 		}
-		rings = append(rings, chainSection(p, t, nA, nB, d, over))
+		rings, step = append(rings, chainSection(p, t, nA, nB, d, over)), append(step, at)
 		return nil
 	}
 	total := 0
-	for _, s := range c.steps {
+	for i, s := range c.steps {
+		at = i
 		p0, p1 := s.from.Position, s.to.Position
 		switch arc := s.edge.Curve.(type) {
 		case surfacegeom.Line3:
@@ -459,8 +463,7 @@ func (c *crossChain) cutterMesh(d, over float64) (cutterMesh, error) {
 			}
 			r := a.Len()
 			rmax := r + d + over
-			step := 2 * math.Acos(1-cutterSagitta/rmax)
-			cells := max(2, int(math.Ceil(sweep/step)))
+			cells := max(2, int(math.Ceil(sweep/(2*math.Acos(1-cutterSagitta/rmax)))))
 			total += cells
 			if total > loftmesh.MaxLoftAuditTriangles {
 				return cutterMesh{}, fmt.Errorf(`%w: the chain chamfer's cutter needs more than %d sections`,
@@ -488,18 +491,26 @@ func (c *crossChain) cutterMesh(d, over float64) (cutterMesh, error) {
 		first, last := c.steps[0], c.steps[len(c.steps)-1]
 		lt, _ := last.to.Position.Sub(last.from.Position).Normalize()
 		ft, _ := first.to.Position.Sub(first.from.Position).Normalize()
+		// A straight step's faces run on through the extension past its end. Past an arc the extension is a face of its own.
+		ends := [2]int{0, len(c.steps) - 1}
+		for e, s := range [2]chainStep{first, last} {
+			if _, line := s.edge.Curve.(surfacegeom.Line3); !line {
+				ends[e] = len(c.steps) + e
+			}
+		}
+		at = ends[1]
 		if err := sectionAt(last.edge, last.to.Position, lt); err != nil {
 			return cutterMesh{}, err
 		}
 		if err := sectionAt(last.edge, last.to.Position.Add(lt.Scale(c.ends[1].reach+over)), lt); err != nil {
 			return cutterMesh{}, err
 		}
-		head := rings
-		rings = nil
+		head, headStep := rings, step
+		rings, step, at = nil, nil, ends[0]
 		if err := sectionAt(first.edge, first.from.Position.Sub(ft.Scale(c.ends[0].reach+over)), ft); err != nil {
 			return cutterMesh{}, err
 		}
-		rings = append(rings, head...)
+		rings, step = append(rings, head...), append(step, headStep...)
 	}
 	m := cutterMesh{bound: cutterSagitta}
 	for _, r := range rings {
@@ -511,6 +522,7 @@ func (c *crossChain) cutterMesh(d, over float64) (cutterMesh, error) {
 		quads = n - 1
 		// The corners turn clockwise about t, so the first cap faces back along t and the last forward.
 		m.tris = append(m.tris, [3]int{0, 1, 2}, [3]int{3 * (n - 1), 3*(n-1) + 2, 3*(n-1) + 1})
+		m.rims.part(-1, len(m.tris))
 	}
 	for k := range quads {
 		k2 := (k + 1) % n
@@ -519,6 +531,7 @@ func (c *crossChain) cutterMesh(d, over float64) (cutterMesh, error) {
 			a, b := 3*k+j, 3*k+j2
 			cc, e := 3*k2+j2, 3*k2+j
 			m.tris = append(m.tris, [3]int{a, cc, b}, [3]int{a, e, cc})
+			m.rims.part(3*step[k]+j, len(m.tris))
 		}
 	}
 	return m, nil
@@ -567,7 +580,7 @@ func cutCrossChains(ctx context.Context, env topo.Env, hooks Hooks, body *topo.B
 	var checks cutterChecks
 	for i, c := range chains {
 		mesh := meshes[i]
-		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound, MeshRims{})
+		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound, mesh.rims)
 		if err != nil {
 			return nil, used, fmt.Errorf("%w: the chain chamfer's cutter: %v", decaderr.ErrUnsupported, err)
 		}

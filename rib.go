@@ -299,11 +299,11 @@ func requireRibTouches(b, tool *Body) error {
 // share no point. Each box is grown by its own bound, so a true answer is
 // certain and a false answer proves nothing.
 func boundsDisjoint(a, b *Body) (bool, error) {
-	ab, err := a.Bounds()
+	ab, err := a.heldBounds()
 	if err != nil {
 		return false, err
 	}
-	bb, err := b.Bounds()
+	bb, err := b.heldBounds()
 	if err != nil {
 		return false, err
 	}

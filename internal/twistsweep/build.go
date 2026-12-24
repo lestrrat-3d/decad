@@ -334,6 +334,7 @@ func Eval(ctx context.Context, env topo.Env, profile profileRecord,
 		face.AxialDelta, face.HasAxialDelta = delta, true
 		face.ChordAllow = 0 // delta is in every vertex bound
 	}
+	stateTwistWalls(heldBody, poly, path.End.Z, angleIv, charge, xform)
 	if err := topobuild.ValidateLoftBodyMeasurements(heldBody); err != nil {
 		return nil, err
 	}

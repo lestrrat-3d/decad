@@ -62,21 +62,11 @@ The corners at an end stay coarse in two cases:
 - The threaded cylinder is already held as a mesh, as after a countersunk `Hole` followed by `Thread`. The cut cannot
   mesh it again. `HoleCommand.Thread` cuts the same hole and thread within the bound.
 
-**The corners' bound.** A mesh Boolean elsewhere charges no slide along the rim
-(`agent-docs/faceted-vertex-bounds-design.md` §3.2, "Corners"). The Booleans of a thread cut do
-(`meshbool.WithCornerCharge`). At a rim point where two source faces of one operand meet a face of the other, the three
-true pieces lie within the slabs of their facets' planes, so they meet in the box those slabs cut out. Let `R` be how far
-that box reaches from the point. Where a true surface is known, its part within `R` lies within `K·R²/2` of its tangent
-plane there, for `K` its largest second derivative (`BoolMesh.tangentSlab`), and that slab is far thinner than the
-facet's own. The box of the thinner slabs gives a smaller `R`, and the step repeats while it gains. The corner states the
-largest `R` over its triples of facets, or its segments' own bound when that is larger.
-
-The known surfaces are the planes and cylinders a mesh Boolean retains, and the groove's walls: each is the surface a
-straight profile line sweeps along the screw motion (`surfacegeom.Screw`), found by the wall's role, which a tool made of
-several bodies keeps. A facet with no known surface keeps its plane's slab. A true
-piece also lies within its facet's own bound of the facet, so `R` never exceeds the farthest point of any of the three
-facets plus that facet's bound. That limit is what a corner states when its three planes are too close to parallel for
-floats to place their shared point.
+**The corners' bound.** A corner at an end states how far it can slide along the end's rim
+(`agent-docs/faceted-vertex-bounds-design.md` §3.2.1, "Places"). The bound stays small because the three true surfaces are
+known: the planes and cylinders a mesh Boolean retains, and the groove's walls. Each groove wall is the surface a straight
+profile line sweeps along the screw motion (`surfacegeom.Screw`). It is found by the wall's role, which a tool made of
+several bodies keeps.
 
 ## 2. Frame
 

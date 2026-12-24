@@ -323,8 +323,8 @@ func UndecidedPairDiag[B comparable](a, b B, nodeA, nodeB *topo.Body, verdict bo
 // a body directly and assert on the returned BodyReport (task-list §4
 // item 4's validity fixtures).
 func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, b *topo.Body, cfg verifyConfig, req vocab.VerifyRequest) (*BodyReport, error) {
-	area := b.Area
-	bounds := b.Bounds
+	area := b.StatedArea()
+	bounds := b.StatedBounds()
 
 	// The held topology's lump and void counts (proposal §9): descriptive
 	// data every body carries, using the current count definitions,
@@ -492,8 +492,11 @@ func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, b *topo.Bo
 		suspect = true
 	}
 	// A faceted solid that meets itself within its own vertex bounds is closed,
-	// but its parts are not proven joined over an area.
-	if fp, faceted := b.Payload.(facetedrecord.Payload); faceted && haveRegion {
+	// but its parts are not proven joined over an area. A touch along an edge or
+	// at a point is also what leaves a corner unproven, so an undecided body with
+	// one gets the same diagnostic.
+	mayPinch := haveRegion || validity.Outcome == vocab.ValidityUndecided && b.Kind == topo.BodySolid && b.Unproven()
+	if fp, faceted := b.Payload.(facetedrecord.Payload); faceted && mayPinch {
 		pinched, err := boundaryaudit.MeshPinched(ctx, fp.Verts, fp.VertexBound, fp.Tris)
 		if err != nil {
 			return nil, err

@@ -45,6 +45,13 @@ func finishBoolMeshReplay(ctx context.Context, m *topo.Mesh, bm *meshbool.BoolMe
 		return nil, err
 	}
 	bm.SetVertexBounds(beta)
+	if err := budget.SpendWork(ctx, facets); err != nil {
+		return nil, err
+	}
+	if err := budget.ReserveRecords(ctx, facets); err != nil {
+		return nil, err
+	}
+	setSplitFaces(bm, m)
 	if retained {
 		// retainedPlaneOf decides each denoted Plane face once, in exact
 		// arithmetic on the record's leaves, and memoises it per face.

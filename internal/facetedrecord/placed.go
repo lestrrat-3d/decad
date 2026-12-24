@@ -212,6 +212,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		if exact != nil || delta != r3.Identity() {
 			next.Groups[i].FilletCarrier = nil
 			next.Groups[i].TrueCylinder = nil
+			next.Groups[i].TrueWall = nil
 		}
 		if exact != nil {
 			if err := ExactGroupPlaced(&next.Groups[i], exact, delta, fp.Verts, reach); err != nil {
@@ -385,6 +386,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	next.DPair = max(next.DPair, proofbound.AbsSumUpper(
 		proofbound.ProductUpper(fp.DPair, proofbound.AbsSumUpper(1, charge.Stretch)),
 		proofbound.ProductUpper(2, placed.MeshBound)))
+	next.BindWide(fp.WideBound().Placed(proofbound.AbsSumUpper(1, charge.Stretch), placed.MeshBound))
 	if proofbound.IsNonFinite(next.DPair) {
 		return nil, fmt.Errorf("%w: the placed pair diameter has no finite proof", decaderr.ErrUnsupported)
 	}

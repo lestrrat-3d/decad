@@ -2,13 +2,16 @@ package decad
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/booloperand"
+	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/pointquery"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolvecontactmemo"
@@ -96,6 +99,10 @@ func (m *Mesh) SourceFaces() []*Face { return faceHandles(m.n.Source) }
 // Bound can exceed that tolerance. It is zero only when every held boundary
 // coordinate is exact. A scalar quantity is a units.Value (core §5.1): Kind
 // Length, millimetres.
+//
+// Where a corner of a mesh Boolean has no proven position
+// (agent-docs/faceted-vertex-bounds-design.md §3.2.2), Bound is larger than the
+// whole body.
 func (m *Mesh) Bound() units.Value { return units.Millimeters(m.n.Bound) }
 
 // Tessellate approximates the body's boundary as a triangle mesh whose
@@ -176,7 +183,9 @@ func (m *Mesh) Bound() units.Value { return units.Millimeters(m.n.Bound) }
 // side of tol. A boolean-built body also only RESTATES its held mesh, so tol
 // must be at least the body's own Bound: a
 // finer tol is [ErrUnsupported], because the analytic identity is gone and no
-// finer mesh can be proven. A prism the analytic prism boolean assembled holds
+// finer mesh can be proven. Where a corner of that body has no proven position
+// (agent-docs/faceted-vertex-bounds-design.md §3.2.2), Tessellate returns the
+// held mesh at any tol, with no proof and a Bound past the whole body. A prism the analytic prism boolean assembled holds
 // its section within a proven displacement of the section it denotes
 // (agent-docs/prism-boolean-design.md §7); that displacement is reserved from tol
 // before any chord is chosen, so a tol it exhausts is [ErrUnsupported] too.
@@ -237,11 +246,33 @@ func readerMesh(ctx context.Context, b *Body, tol units.Value, verify Verificati
 	// the proofs withheld.
 	pending := ctx != nil && verify >= VerifyBoundary && b != nil && topo.HeldChecksPending(ctx, bodyNode(b))
 	mesh, err := tessellateContext(ctx, b, tol, verify)
-	if err != nil || !pending {
+	// What the held mesh states rests on the missing corner proof. Refine's
+	// surface bounds do not (agent-docs/body-refine-design.md §5); without them
+	// the mesh states one bound past the whole body, whatever tol asks, so no
+	// floor of the held mesh refuses tol.
+	reach := 0.0
+	if b != nil && b.n.Wide != nil {
+		if floor, ok := errors.AsType[*MeshBoundError](err); ok {
+			mesh, err = tessellateContext(ctx, b, floor.Floor(), verify)
+		}
+		reach = b.n.Wide.Reach
+		if fp, ok := bodyNode(b).ReadPayload().(facetedPayload); ok && err == nil {
+			if sigma := fp.SurfaceBounds(); sigma != nil {
+				reach = slices.Max(sigma)
+				if want := tol.Base(); want < reach {
+					return nil, decaderr.NewMeshBoundError(want, reach)
+				}
+			}
+		}
+	}
+	if err != nil || !pending && b.n.Wide == nil {
 		return mesh, err
 	}
 	// The mesh may be the body's cached one, which internal readers share.
 	draft := bornMesh(&Mesh{n: mesh.n})
+	if b.n.Wide != nil {
+		draft.n.SetUniformBound(reach)
+	}
 	draft.withholdProofs()
 	draft.n.BoundaryOK = false
 	return draft, nil

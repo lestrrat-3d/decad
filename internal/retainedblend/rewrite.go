@@ -449,15 +449,15 @@ func (w *work) segmentRadialRange(p, q r3.Vec) (float64, float64) {
 // bound of the cut plane may have its true point in the removed zone, which
 // is no longer boundary; its bound grows to its distance from the blend face,
 // blendDist, plus the rounding (§4.5). It returns the cut ring, sorted by
-// angle.
-func (w *work) rewriteWall(fi int, tb, bandRadius float64, blendDist func(r3.Vec) float64) ([]ringPt, int, error) {
-	return w.rewriteWallSide(fi, w.r.side, tb, bandRadius, blendDist)
+// angle. across is the index of the face on the other side of the rim.
+func (w *work) rewriteWall(fi, across int, tb, bandRadius float64, blendDist func(r3.Vec) float64) ([]ringPt, int, error) {
+	return w.rewriteWallSide(fi, across, w.r.side, tb, bandRadius, blendDist)
 }
 
 // rewriteWallSide is rewriteWall for a wall that extends to side (+1 along the rim's axis n, -1 against
 // it) of the rim's plane, in place of the rim's own side: a sphere-sphere rim has two walls, one on each side of its
 // radical plane (R6b).
-func (w *work) rewriteWallSide(fi int, side, tb, bandRadius float64,
+func (w *work) rewriteWallSide(fi, across int, side, tb, bandRadius float64,
 	blendDist func(r3.Vec) float64) ([]ringPt, int, error) {
 	curved := blendDist != nil
 	r := w.r
@@ -480,7 +480,7 @@ func (w *work) rewriteWallSide(fi int, side, tb, bandRadius float64,
 			}
 		}
 	}
-	rimVerts := 0
+	rimVerts, shared := 0, w.rimVertices(across)
 	g := map[int]float64{}
 	for _, f := range facets {
 		for _, v := range w.fp.Tris[f] {
@@ -488,8 +488,8 @@ func (w *work) rewriteWallSide(fi int, side, tb, bandRadius float64,
 				continue
 			}
 			p := w.verts[v]
-			if r.onRim(p, w.beta[v]) {
-				g[v] = -tb
+			if shared[v] && r.onRim(p, w.beta[v]) {
+				g[v] = rimDepth(side*r.height(p), tb, slack)
 				rimVerts++
 				continue
 			}

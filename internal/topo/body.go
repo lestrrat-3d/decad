@@ -64,6 +64,10 @@ type Body struct {
 	// from. The operation that built it assumed they pass; Verify runs them
 	// (HeldCheck). The body's own payload may add one: read UnrunChecks.
 	HeldChecks []*HeldCheck
+	// Wide is set on a body whose bounds rest on a proof that nothing gave
+	// (Unproven). Every public reading states it in place of the node's own
+	// bound; an operation reads the node's.
+	Wide *WideBound
 	// PrivateShift holds evaluator-owned evidence, without inheritance through placement.
 	PrivateShift any
 	// UnionSources holds the prisms an analytic Boolean result was built from

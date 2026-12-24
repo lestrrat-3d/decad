@@ -60,7 +60,7 @@ func arrangeAngleStep(step units.Value) (float64, error) {
 // the smallest bounding-box footprint, with that footprint and the box's bound,
 // all in millimetres. Each trial is a retired copy of b.
 func footprintTurned(ctx context.Context, b *Body, step float64) (angle, width, depth, margin float64, err error) {
-	box, err := b.Bounds()
+	box, err := b.heldBounds()
 	if err != nil {
 		return 0, 0, 0, 0, err
 	}
@@ -86,7 +86,7 @@ func footprintTurned(ctx context.Context, b *Body, step float64) (angle, width, 
 			if cerr != nil {
 				return 0, 0, 0, 0, cerr
 			}
-			cb, berr := c.Bounds()
+			cb, berr := c.heldBounds()
 			if m, err = boundMillimetres(c); err == nil {
 				err = berr
 			}
@@ -106,7 +106,7 @@ func footprintTurned(ctx context.Context, b *Body, step float64) (angle, width, 
 // turnAbout turns b by angle radians counter-clockwise about +Z through its
 // bounding box centre.
 func turnAbout(ctx context.Context, b *Body, angle float64) (*Body, error) {
-	box, err := b.Bounds()
+	box, err := b.heldBounds()
 	if err != nil {
 		return nil, err
 	}

@@ -86,6 +86,22 @@ type Mesh struct {
 	planarKey facetBoundKey
 }
 
+// SetUniformBound makes bound every bound m states. It replaces the bound
+// records, which other holders of the mesh share.
+func (m *Mesh) SetUniformBound(bound float64) {
+	m.Bound = bound
+	bounds := make([]float64, len(m.Vertices))
+	for i := range bounds {
+		bounds[i] = m.Bound
+	}
+	m.VertexBound = bounds
+	faces := make(map[*Face]float64, len(m.FaceBound))
+	for _, f := range m.Source {
+		faces[f] = m.Bound
+	}
+	m.FaceBound, m.ReplayFaceBounds = faces, nil
+}
+
 // facetBoundKey identifies the data a facet record was proven against: the
 // vertex and triangle arrays, the global bounds and the face-bound map. A
 // shallow copy that moves a vertex array, widens a bound or swaps the

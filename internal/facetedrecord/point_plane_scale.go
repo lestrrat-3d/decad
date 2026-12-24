@@ -78,6 +78,7 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	// rounded held body; mesh.Round covers the rounding at both ends of a pair.
 	next.DPair = max(SourceDiameterUpper(next.Verts, next.MeshBound), proofbound.AbsSumUpper(
 		proofbound.ProductUpper(fp.DPair, s), proofbound.ProductUpper(2, mesh.Round)))
+	next.BindWide(fp.WideBound().Placed(s, mesh.Round))
 	next.Xform = r3.Identity()
 	next.PointPlaneSourceEligible = false
 	next.AxialSectionJoin = false
@@ -111,6 +112,7 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 		group := &next.Groups[i]
 		group.FilletCarrier = nil
 		group.TrueCylinder = nil
+		group.TrueWall = nil
 		// A similarity scales the true patch while the record states the unscaled circle and plane
 		// (agent-docs/faceted-source-retention-design.md §3.6).
 		group.PlaneRim = nil

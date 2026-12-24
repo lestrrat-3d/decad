@@ -91,7 +91,27 @@ func TriTriDistanceExceeds(ta, tb [3]r3.Vec, slack float64) bool {
 // separated by the same direction. The zero value holds none, since
 // axisGapExceeds refuses a zero vector. It belongs to one loop on one
 // goroutine.
-type separatingAxis struct{ n r3.Vec }
+type separatingAxis struct {
+	n r3.Vec
+	// first is the first operand's facet of the last pair. A scan lists the candidates of one facet together, so its
+	// corners are usually the ones the pair before read.
+	first facetCorners
+}
+
+// facetCorners is one facet's corners, held for the loop that reads them. The mesh must not move meanwhile.
+type facetCorners struct {
+	mesh  *BoolMesh
+	facet int
+	at    [3]r3.Vec
+}
+
+// corners is TriCorners(m, i) for the first operand of a pair.
+func (s *separatingAxis) corners(m *BoolMesh, i int) [3]r3.Vec {
+	if s.first.mesh != m || s.first.facet != i {
+		s.first = facetCorners{mesh: m, facet: i, at: TriCorners(m, i)}
+	}
+	return s.first.at
+}
 
 // DistanceRun tests many pairs in turn, each as TriTriDistanceExceeds does. It
 // keeps the direction that last separated a pair (separatingAxis). The zero
@@ -267,24 +287,17 @@ func distanceCandidateExceeds(d, slack float64) bool {
 // triPairScale is the largest coordinate magnitude of the six corners, and
 // whether every coordinate is finite with magnitude at most 2^200.
 func triPairScale(ta, tb [3]r3.Vec) (float64, bool) {
-	m := 0.0
-	for _, t := range [2]*[3]r3.Vec{&ta, &tb} {
-		for _, v := range t {
-			for _, c := range [3]float64{v.X, v.Y, v.Z} {
-				if c < 0 {
-					c = -c
-				}
-				if !(c <= 0x1p200) {
-					return 0, false
-				}
-				if c > m {
-					m = c
-				}
-			}
-		}
+	m := max(triScale(ta), triScale(tb))
+	if !(m <= 0x1p200) {
+		return 0, false
 	}
 	return m, true
 }
+
+// triScale is the largest coordinate magnitude of t, or NaN when it has a NaN coordinate.
+func triScale(t [3]r3.Vec) float64 { return max(vecScale(t[0]), vecScale(t[1]), vecScale(t[2])) }
+
+func vecScale(v r3.Vec) float64 { return max(absFloat(v.X), absFloat(v.Y), absFloat(v.Z)) }
 
 // axisGapExceeds reports whether the corners of ta and tb project onto n in
 // intervals whose gap, divided by |n|, provably exceeds thr. m bounds every

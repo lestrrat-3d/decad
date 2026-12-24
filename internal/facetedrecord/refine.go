@@ -17,7 +17,8 @@ import (
 // occupancy record, within limit units of exact work. A facet whose crossing
 // bound already sits within a quarter of target keeps it; every other facet is
 // certified on the ladder from the record's own floor, and keeps the smaller
-// of the two. A payload without a record, or a bound past target, is
+// of the two. A payload with an unproven corner has no crossing bound to keep:
+// every facet is certified from its leaves alone. A payload without a record, or a bound past target, is
 // decaderr.decaderr.ErrUnsupported.
 func (fp Payload) RefinedSurfaceBounds(ctx context.Context, target float64, limit int64) ([]float64, error) {
 	rec := fp.OccupancyRecord()
@@ -27,6 +28,9 @@ func (fp Payload) RefinedSurfaceBounds(ctx context.Context, target float64, limi
 	cross := make([]float64, len(fp.Tris))
 	for t, tri := range fp.Tris {
 		cross[t] = max(fp.VertexBound[tri[0]], fp.VertexBound[tri[1]], fp.VertexBound[tri[2]])
+		if fp.WideBound() != nil {
+			cross[t] = math.Inf(1)
+		}
 	}
 	bounds := rec.MeshBounds(rec.BulgeParts(fp.Verts, fp.Tris, cross))
 	floor := max(bounds.Excess, bounds.TrueToHeld)

@@ -13,14 +13,15 @@ import (
 // f (agent-docs/faceted-source-retention-design.md §3). flip is true for the faces
 // of the tool of a Cut, whose natural normal points into the result. The
 // second result is false when A1–A2 decline the face, and the group then
-// carries no surface. f must not be nil.
+// carries no surface, only the face's Split. f must not be nil.
 func SourceTag(f *topo.Face, flip bool) (Group, bool) {
 	switch f.Surface.(type) {
 	case surfacegeom.Plane, surfacegeom.Cylinder, surfacegeom.Cone, surfacegeom.Sphere, surfacegeom.Torus:
 	default:
-		return Group{}, false
+		return Group{Split: f.Split}, false
 	}
 	g := Group{
+		Split:    f.Split,
 		Surface:  f.Surface,
 		Retained: true,
 		Reversed: f.Reversed != flip,
@@ -66,7 +67,7 @@ func SourceTag(f *topo.Face, flip bool) (Group, bool) {
 		// oblique wall states them.
 		extent, ok := FlatPatchExtent(f)
 		if !ok {
-			return Group{}, false
+			return Group{Split: f.Split}, false
 		}
 		g.NormalBound, g.ExtentDelta = f.NormalBound, extent
 	}
@@ -82,7 +83,7 @@ func SourceTag(f *topo.Face, flip bool) (Group, bool) {
 		// true result patch is a piece of the true operand face, so the group
 		// keeps stating it. A bound that bounds nothing gives the group no tag.
 		if !(f.ExtentDelta > 0) || math.IsInf(f.ExtentDelta, 0) {
-			return Group{}, false
+			return Group{Split: f.Split}, false
 		}
 		g.ExtentDelta = f.ExtentDelta
 	}
@@ -92,7 +93,7 @@ func SourceTag(f *topo.Face, flip bool) (Group, bool) {
 		// result patch is a piece of the true operand face. A displacement
 		// that bounds nothing gives the group no tag.
 		if !(f.AxialDelta >= 0) || math.IsInf(f.AxialDelta, 0) {
-			return Group{}, false
+			return Group{Split: f.Split}, false
 		}
 		g.AxialDelta, g.HasAxialDelta = f.AxialDelta, true
 	}

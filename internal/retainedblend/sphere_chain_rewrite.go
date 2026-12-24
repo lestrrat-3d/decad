@@ -543,7 +543,12 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 		}
 	}
 	eps := r.newVertexEps(plan)
+	inner := r.stripInner()
 	for v := len(fp.Verts); v < len(r.verts); v++ {
+		if inner[v] {
+			r.beta[v] = proofbound.AbsSumUpper(r.beta[v], r.slack)
+			continue
+		}
 		r.beta[v] = max(r.beta[v], eps)
 	}
 	trueLo, trueHi, blendHi, err := r.areas(ctx, plan)
@@ -569,7 +574,29 @@ func (r *chainRewrite) finish(ctx context.Context, env topo.Env, plan *chainWind
 	return r.buildSphereChain(ctx, env, groups, trueLo, trueHi, eps, areas, r.faceIndex)
 }
 
-// newVertexEps is the bound every new vertex takes: the largest bound of the pieces it may border. An end column's
+// stripInner marks the strip vertices that border facets of the strip alone, away from an open end's column: neither
+// on the strip's first or last row, which the bands share, nor on an end column's fan. Such a vertex already holds its
+// member's proven chord, so every facet with it as a corner states at least that chord.
+func (r *chainRewrite) stripInner() map[int]bool {
+	inner := map[int]bool{}
+	for _, s := range r.strips {
+		from, to := 0, len(s.grid)
+		if s.start != nil {
+			from = s.first() + 1
+		}
+		if s.end != nil {
+			to = s.first() + len(s.stations) - 1
+		}
+		for i := from; i < to; i++ {
+			for _, v := range s.grid[i][1 : len(s.grid[i])-1] {
+				inner[v] = true
+			}
+		}
+	}
+	return inner
+}
+
+// newVertexEps is the bound every other new vertex takes: the largest bound of the pieces it may border. An end column's
 // points also take the end curve's chord and the pipe's sliver past the end edge (endEps), and a span vertex on
 // a band's last edge the vertex's own bound plus the band's (spanEps).
 func (r *chainRewrite) newVertexEps(plan *chainWindows) float64 {

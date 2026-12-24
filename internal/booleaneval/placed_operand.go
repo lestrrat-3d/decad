@@ -137,7 +137,10 @@ func (d placedDepartures) charge(g facetedrecord.Group, f *topo.Face, i int) fac
 		return g
 	}
 	if i >= len(d.stated) || !d.stated[i] {
-		return facetedrecord.Group{Origins: g.Origins, Upstream: g.Upstream, Source: g.Source}
+		return facetedrecord.Group{Origins: g.Origins, Upstream: g.Upstream, Source: g.Source, Split: g.Split}
+	}
+	if d.departure[i] != 0 && g.NormalBound == 0 && !(g.HasAxialDelta && g.AxialDelta != 0) {
+		g.TrueWall = placedWall(g.Surface, d.departure[i])
 	}
 	g.NormalBound = min(2, proofbound.AbsSumUpper(g.NormalBound, d.departure[i]))
 	return g

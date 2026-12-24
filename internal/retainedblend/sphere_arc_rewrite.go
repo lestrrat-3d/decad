@@ -277,8 +277,8 @@ func rewriteSphereArc(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 
 	// The wall is cut at the setback height.
 	w.sphereWall = &sphereWall{radius: a.sphereRadius, zS: a.height(a.sphere), rhoB: sec.rhoB, zB: sec.zB}
-	cutIDs, remB, pB, err := w.clipSphereArcWall(fB, [2]int{fG[0].index, fG[1].index}, a, sec.zB, generator, runB, sec,
-		margin)
+	cutIDs, remB, pB, err := w.clipSphereArcWall(fB, fA.index, [2]int{fG[0].index, fG[1].index}, a, sec.zB, generator, runB,
+		sec, margin)
 	if err != nil {
 		return nil, err
 	}
@@ -598,11 +598,12 @@ func (a sphereArc) sideOfTrace(i int, p r3.Vec) float64 {
 // face and two guards that keep the face's part in the blend's zone inside the arc's sector (§4.6). generator
 // holds the vertices of the wall's lines along the end faces, which sit inside the removed zone legitimately. It
 // returns the cut vertices in order of angle, the removed part of each end's chain and the cut vertex on it. endFaces
-// are the indices of the two end faces.
-func (w *work) clipSphereArcWall(f faceLoops, endFaces [2]int, a sphereArc, tb float64, generator map[int]bool,
+// are the indices of the two end faces and across that of the plane face.
+func (w *work) clipSphereArcWall(f faceLoops, across int, endFaces [2]int, a sphereArc, tb float64, generator map[int]bool,
 	run edgeRun, sec meridian, margin float64) ([]int, [2][]int, [2]int, error) {
 	slack := a.slack()
 	mid := a.theta0 + a.span/2
+	shared := w.rimVertices(across)
 	seamVertex := w.seamVerticesNearCut(f.index, endFaces, a, tb, run, margin)
 	inLoop := map[int]bool{}
 	for _, loop := range f.loops {
@@ -632,10 +633,10 @@ func (w *work) clipSphereArcWall(f faceLoops, endFaces [2]int, a sphereArc, tb f
 			}
 			p := w.verts[v]
 			beta := w.beta[v]
-			if a.onRim(p, beta) {
+			if shared[v] && a.onRim(p, beta) {
 				wide := (beta + slack) / a.radius
 				if th := a.theta(p, mid); th >= a.theta0-wide && th <= a.theta0+a.span+wide {
-					g[v] = -tb
+					g[v] = rimDepth(a.side*a.height(p), tb, slack)
 					continue
 				}
 				// A rim vertex outside the arc lies on a second arc: it falls to the zone guard.

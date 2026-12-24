@@ -667,14 +667,16 @@ func cutLoops(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, l
 		}
 	}
 	for _, mesh := range meshes {
-		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound, MeshRims{})
+		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound, mesh.rims)
 		if err != nil {
 			return nil, used, fmt.Errorf("%w: the loop chamfer's cutter: %v", decaderr.ErrUnsupported, err)
 		}
 		checks.carry(cutter)
 		// The cutter's facets enter the result's bound with their own bound, so
 		// the Cut allows it past the chain-depth gate.
-		cutCtx := allowCoarse(ctx, out)
+		known := meshbool.SplitSurfaces{}
+		addSplitSurfaces(known, cutter, mesh.rims)
+		cutCtx := allowCoarse(meshbool.WithSplitSurfaces(ctx, known), out)
 		cutCtx = chaintol.With(cutCtx, max(chaintol.Of(cutCtx), mesh.bound))
 		if out, err = hooks.Boolean(cutCtx, meshbool.OpCut, next(), out, cutter); err != nil {
 			return nil, used, err
@@ -961,8 +963,22 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 	}
 	// Side faces of the moved loop between consecutive layers: outward from the cutter's region, which for a filled
 	// cutter is away from the loop's inside and for a ring is into it.
+	// Each segment's facets, over every layer, stand for one true face: a flat bevel or a cone.
+	segment := make([]int, 0, n)
+	for i, c := range cells {
+		for range c {
+			segment = append(segment, i)
+		}
+		s, ok := l.bevelOf(i, d)
+		m.rims.surface(i, s, ok)
+	}
 	for k := range layers {
 		for j := range n {
+			from := j
+			if !ccw {
+				from = (2*n - 2 - j) % n
+			}
+			m.rims.part(segment[from], len(m.tris)+2)
 			a, b := idx[k][j], idx[k][(j+1)%n]
 			c, e := idx[k+1][(j+1)%n], idx[k+1][j]
 			if l.outer {
@@ -1040,6 +1056,7 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 	if err := capTris(layers, false); err != nil {
 		return cutterMesh{}, err
 	}
+	m.rims.part(-1, len(m.tris))
 	return m, nil
 }
 

@@ -172,6 +172,12 @@ type Payload struct {
 
 	Xform r3.Transform
 
+	// Wide is the body's topo.WideBound, stated by a mesh Boolean, a placement or
+	// a scale of an unproven body. It is read only while WideMesh matches Verts and
+	// Tris, so a rewrite of the mesh drops it and the body derives a wider one.
+	Wide     *topo.WideBound
+	WideMesh occupancy.Binding
+
 	// Occupancy is the convex-leaf Union record of
 	// agent-docs/body-refine-design.md §5, set only by a mesh Union whose two
 	// operands each carry one. It is read only while its Mesh binding matches
@@ -192,6 +198,22 @@ type Payload struct {
 	// PlacedSourceMesh matches Verts and Tris (PlacementSourceRecord).
 	PlacedSource     *PlacementSource
 	PlacedSourceMesh occupancy.Binding
+}
+
+// BindWide states w for the payload's own held mesh.
+func (fp *Payload) BindWide(w *topo.WideBound) {
+	fp.Wide, fp.WideMesh = w, occupancy.Binding{}
+	if w != nil {
+		fp.WideMesh = occupancy.Bind(fp.Verts, fp.Tris)
+	}
+}
+
+// WideBound is the bound BindWide stated for this held mesh, or nil.
+func (fp Payload) WideBound() *topo.WideBound {
+	if fp.Wide == nil || !fp.WideMesh.Matches(fp.Verts, fp.Tris) {
+		return nil
+	}
+	return fp.Wide
 }
 
 // CapSideRecord is one carried side of a mesh Boolean result (agent-docs/coplanar-contact-design.md §28): the true solid

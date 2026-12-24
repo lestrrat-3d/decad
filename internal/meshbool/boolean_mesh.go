@@ -38,6 +38,10 @@ type BoolMesh struct {
 	FnormsReady []bool
 	Boxes       [][2]r3.Vec
 	Src         []int
+	// TrueFace numbers the true face of each source face that is only a part of one: the source faces with one number
+	// are parts of one true face, and the edges between them are no creases (settleRimCorners). A source face it does
+	// not hold stands for a true face of its own.
+	TrueFace map[int]int
 	// VertexBound is β(v) per vertex and FacetBound δ(t) per facet, the
 	// largest of its three corners' β (agent-docs/faceted-vertex-bounds-design.md
 	// §2): a true boundary point lies within VertexBound[v] of vertex v, and
@@ -121,20 +125,26 @@ type BoolMesh struct {
 	// Only the gate a Verify call runs for a Boolean already built sets it, on the first operand.
 	SourcePlanes bool
 	// SourcePlaneOf names the plane a facet comes from where the slab planes name none: a face its feature built, and
-	// every face of an operand the gap tolerance moved. Only separatedSourcePlanes reads it.
+	// every face of an operand the gap tolerance moved. Only truePlane reads it.
 	SourcePlaneOf func(facet int) (SourcePlane, bool)
-	// TrueSurfaceOf names the exact surface a facet's true piece lies on, where one is known. Only a charged corner reads it
-	// (WithCornerCharge).
+	// TrueSurfaceOf names the exact surface a facet's true piece lies on, where one is known. Only the
+	// corners of the rim read it (surfaceAt).
 	TrueSurfaceOf func(facet int) TrueSurface
 	// SourceBound bounds, for each facet, how far a point of its true piece lies from the held face. It may be smaller
 	// than FacetBound, which takes the bound of a curved face from a corner beside it, and on an operand the gap
-	// tolerance moved it leaves out the move. A nil one is not stated. Only separatedSourcePlanes calls it, so the
-	// owner builds its data on the first call.
+	// tolerance moved it leaves out the move. A nil one is not stated. Only truePlane and separatedSourcePlanes call it,
+	// so the owner builds its data on the first call.
 	SourceBound func(facet int) float64
+	// DecidedBound, set on an operand the gap tolerance moved, is VertexBound without the move: how far a held vertex lies
+	// from the moved solid the result states (agent-docs/gap-tolerance-design.md §5.2). Only settleRimCorners reads it.
+	DecidedBound []float64
 	// LeaveChainGate has the mesh pass keep the chain-depth gate's refusal in ChainRefusal and go on, for a modeling
 	// operation that leaves the gate to verification (agent-docs/command-api-design.md §3.1).
 	LeaveChainGate bool
 	ChainRefusal   error
+	// UnprovenCorner is set by the mesh pass on the first operand when a corner of the rim has no proven bound
+	// (settleRimCorners). The evaluator leaves it to verification, which cannot decide such a result.
+	UnprovenCorner bool
 	// owner maps each directed mesh edge to the facet that walks it, so the
 	// twin across a facet edge is one lookup. The graze-or-crossing call
 	// needs it: whether an in-plane edge grazes the other operand or crosses
@@ -417,7 +427,7 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 
 	// A Cut can leave a cavity touching the target along the graze, so it
 	// retains the refusal instead of applying the contained-wedge rule.
-	cuts, err := pairCutsForOperation(ctx, ma, mb, memo, keyOf, op != OpCut)
+	cuts, err := pairCutsForOperation(ctx, ma, mb, memo, keyOf, op)
 	if err != nil {
 		return nil, Stats{}, err
 	}
@@ -546,13 +556,13 @@ func SharesVertices(t [3]int, u, v int) bool {
 }
 
 func TriCorners(m *BoolMesh, i int) [3]r3.Vec {
-	t := m.Tris[i]
-	return [3]r3.Vec{m.Verts[t[0]], m.Verts[t[1]], m.Verts[t[2]]}
+	t, verts := m.Tris[i], m.Verts
+	return [3]r3.Vec{verts[t[0]], verts[t[1]], verts[t[2]]}
 }
 
 func XtriCorners(m *BoolMesh, i int) [3]proof.Xpt {
-	t := m.Tris[i]
-	return [3]proof.Xpt{m.Xverts[t[0]], m.Xverts[t[1]], m.Xverts[t[2]]}
+	t, verts := m.Tris[i], m.Xverts
+	return [3]proof.Xpt{verts[t[0]], verts[t[1]], verts[t[2]]}
 }
 
 // newKeyMemo returns a function that reads an exact point's canonical Key

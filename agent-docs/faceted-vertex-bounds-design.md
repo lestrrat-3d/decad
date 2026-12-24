@@ -157,15 +157,12 @@ of `t_A`'s plane and `t_B`'s within `δ(t_B)` of `t_B`'s, the intersection of
 two slabs of those half-widths crossing at `θ` is a tube of half-width
 `(δ(t_A) + δ(t_B))/sin θ` about the exact crossing line, and the true rim
 point `r*` lies in that tube. A rim vertex two contact segments share (a
-chain vertex) takes the larger of the two values. The pair-diameter refusal
+chain vertex) takes the larger of the two values, and §3.2.1 where the rim turns there. The pair-diameter refusal
 stays per vertex: a `β_pre(r)` at or above the pair diameter `dPair`, or a
 non-finite one, refuses the operation with the same `ErrUnsupported`.
 
 **Corners.** The tube bounds movement across the crossing line only. Where the rim turns from one source face to
-another, the vertex stands for the point where an edge of one operand crosses the other operand's boundary, and that
-point also moves along the line. `β_pre` does not charge that movement, so the bound of such a corner is unproven and
-can be too small. `agent-docs/missing-features.md` "Booleans" lists the gap. The Booleans of a thread cut charge it
-(`agent-docs/thread-design.md` §1.1).
+another, §3.2.1 bounds the movement along it.
 
 Both operand facets of a contact are known exactly where the contact is
 classified, so `MeshBoolean` computes the pair's `RimBound` from its `Sin2`,
@@ -173,6 +170,150 @@ classified, so `MeshBoolean` computes the pair's `RimBound` from its `Sin2`,
 exact point. `KeepSide` then gives every kept facet corner its pre-weld bound
 (`KeptFacet.Beta`): an operand corner its own `β`, a recorded rim point its
 `RimBound`, a point that is both the larger, and any other point §3.3's.
+
+#### 3.2.1 Corners of the rim
+
+The tube above bounds movement across the crossing line. It bounds a rim vertex only where the rim runs on between
+the same two source faces. Where the rim turns from one source face to another, the vertex stands for the point where
+a crease (the edge between two source faces of one operand) crosses the other operand's boundary, and that point also
+moves along the line. `meshbool.settleRimCorners` reads those vertices:
+
+- **Exact.** Every segment that ends there has a zero `RimBound`. The vertex lies on the true planes of all its
+  facets, and the bound stays zero.
+- **Pierced.** Every crease through the vertex pierces the other operand by the rule below. The vertex takes the
+  largest of its segments' `RimBound` and the rule's bound for each crease.
+- **Bounded by places.** That rule fails, or states more than twice the segments' own bound (`looseCorner`). The vertex
+  takes the reach of the places below, where that is less.
+- **Bounded by its own proof.** A point a flush pair or a native rim record bounds keeps that bound.
+- **Unproven.** Any other corner: neither rule below bounds it, or its bound is over an eighth of the smaller operand's
+  diagonal (`vagueCorner`). A bound that large says no more than §3.2.2's wide bound, and as a held bound it would make
+  every later operation refuse.
+
+**The pierce rule.** Let `w` be the largest `β` of the crease's vertices near the held corner `p`, `n` the unit
+normals of the other operand's facets near `p`, `d` their largest `δ`, and `s` the least `n·e` over those normals and
+the directions `e` of the crease's edges, all of one sign. Then the true corner lies within `(w + d)/s + w` of `p`.
+
+*Proof.* Let `q` be the point of the held crease a length `t` along it from `p`. Suppose a near facet has a point `y`
+with `|y − q| < t·s`. For every near normal, `(y − p)·n = (q − p)·n + (y − q)·n ≥ t·s − |y − q| > 0`. The straight way
+from `p` to `y` leaves the held solid at `p` and can reach its boundary again only against a normal, so `y` does not
+exist. The true crease runs within `w` of the held one (§2, "End correspondence") and the other true boundary within
+`d` of the held facets, so past `t = (w + d)/s` the true crease is clear of that boundary, inside it at one end and
+outside at the other. It crosses in between, at a point within `w` of some `q` with `t ≤ (w + d)/s`. ∎
+
+*Straight crease through flat facets.* A facet whose plane holds `p` has its true piece within its slab half-width of
+that plane, so its `d` is that half-width. When every near facet's plane holds `p` and the crease's edges share one
+direction, the true corner lies within `w` of a line through `p` and within `d` of a plane through `p`. The farthest
+such point is `hypot(d, (w + d·cos)/s)` from `p`, with `cos² = 1 − s²`, and the rule takes that value
+(`flatPierce`).
+
+"Near" is every facet within its own `δ` plus `(w + d)/s + w + d` of `p`; the rule reads facets and crease again until
+that reach stops growing. The rule holds whichever source face of the other operand the true crease crosses.
+
+**Places.** `meetBound` reads where the creases near `p` can meet the other operand at all. It takes any number of faces
+and creases. A *place* belongs to one held edge of a crease and one facet of the other operand: it is the stretch of the
+edge, with the bound of its ends around it, that comes near enough to the facet, to the facet's plane, and to the point
+the planes of the three facets share. Places that touch hang together. The true corner lies in one of the places that hang
+together with `p`.
+
+*Proof.* Take the held faces to the true ones along straight ways. All the while an edge of a crease stays within its
+ends' `β` of the held edge and within the slabs of its two facets, and a facet of the other operand within its slab and
+its `δ`. So a point where a crease meets the other operand is always in some place. Such a point moves without a jump,
+also where it passes from one crease to the next, and starts at `p`, so it never leaves the places that hang together with
+`p`. It can end only by meeting another such point, and then both vanish. ∎
+
+The rule refuses where a mesh ends beside a place and past 256 places. After 32 refusals in one Boolean it is not asked
+again, because one already leaves the body undecided.
+
+*Reach.* At the end of the way the corner also lies on the three true surfaces (Exact surfaces, below). `trueReach` leaves
+out the parts of the places those surfaces do not pass through. Within `r` of a point, a surface lies within `K·r²/2` of
+its tangent plane there, for `K` its largest second derivative, so it lies in a thin slab (`TrueSurface.near`). A ball
+around the farthest part of the places is dropped where a slab misses it, shrunk to the box its three slabs cut out, or
+halved along the line two slabs share. The farthest ball left bounds the corner after every step, so the loop can stop at
+any time. A facet with no exact surface keeps the slab of its plane.
+
+**Along.** A crease may run along the other operand's facet, within the bounds from end to end, so nothing says where it
+passes through. The corner then has no place of its own, but the rim still runs beside the crease. The rim is within `off`
+of the crease where, in every cut across the crease (`alongWall`):
+
+- the crease's two faces leave the wall on opposite sides, or on one side with some material kept and some removed there
+  (`keepsSome`); and
+- each face is clear of the wall within `off`: past `e/s` where it leaves at a sine `s` and the crease lies `e` off the
+  wall, and past `√(2e/c)` where it leaves at a tangent and bends away with the curvature `c`. A face that ends sooner is
+  followed over its neighbours (`clearAcross`).
+
+Three more cases need no such cut:
+
+| Case | Why the rim keeps to the crease |
+|---|---|
+| Flush (`flush`) | A face of the crease and the wall lie on one exact plane or cylinder. Two that differ by the rounding of their records count where the operation leaves no film between them |
+| One curve in a plane (`flushRims`) | A face of the crease lies in a plane. The other face and the wall meet that plane in one stated curve |
+| Caps in one plane (`separatedCaps`) | The operands lie on opposite sides of one plane and meet in two caps only, so walls meet on the caps' rims at most |
+
+**Exact surfaces.** A corner needs the surface under a facet's true piece, also where the face's tag no longer proves a
+normal. `BoolMesh.TrueSurfaceOf` names it from these sources:
+
+| Surface | Stated by |
+|---|---|
+| Plane, cylinder, cone, sphere, torus | the retained tag of the operand's face, or `topo.Face.TrueWall` (`agent-docs/faceted-source-retention-design.md` §3.8) |
+| Screw | a thread groove's wall, found by its role (`meshbool.ThreadWalls`) |
+| Twist | a wall of a straight twisted sweep (`agent-docs/sweep-design.md` §17.1) |
+| Curves in a plane | a wall of a loft of lines and arcs, for its two section planes (`agent-docs/loft-design.md` §5) |
+| The surface of a split face | the producer of the split (`meshbool.SplitSurfaces`) |
+
+**A moved operand.** An operand the gap tolerance moved is decided against the solid the result states, whose bounds
+leave out the move (`BoolMesh.DecidedBound`, `agent-docs/gap-tolerance-design.md` §5.2). Both rules decide with those
+bounds, and state the corner's bound with the charged ones: the pierce rule in its formula, the places at the edges that
+pass through `p`.
+
+**Split faces.** Rounding leaves the triangles of a cutter's flat or conical bevel on many planes, and the solid built
+from them has a face per plane. The producer states which faces are parts of one true face (`brepmodify.MeshRims.Part`),
+and those faces share one `topo.SplitFace`. An edge between two such faces is a line of the mesh, not a crease, so the
+rim runs on across it as it does inside any curved face. Trimming, moving and scaling keep the statement; a merged face
+keeps it when all its members share it. No geometric test declares a split face: a nearly flat edge between two faces of
+their own is a crease.
+
+A moved corner may pass rim vertices near it. Let `R` be the corner's bound, `k` such a vertex and `e` the direction from
+the corner to `k`. Either the true corner lies as far along `e` as `k`, and is then within `R` of `k`, or the true rim
+runs from the corner past `k` and crosses the plane through `k` across `e`, on a face pair of one of the segments between.
+That crossing is within `(o + r)/c` of `k`, for `o` the distance from `k` to the segment's line, `r` its `RimBound` and
+`c` the cosine between the line and `e`. `k` takes the largest of these (`alongRim`). Where the rim cannot be followed past
+`k`, or `k` is itself a corner, `k` takes its distance to the corner plus `R`. Where the exact surfaces place the true
+corner in a small ball (`trueCorner`), `k` takes its distance to that ball instead when it is less. `R` is the corner's own
+movement here, not the larger bound of its segments (`rimPoint.moved`). Two corners whose decided bounds keep them
+apart do not widen each other. The scan reads the vertices in each corner's window along X, and a replay's work
+budget is charged for each one read.
+
+**An unproven corner.** The operation neither refuses nor searches for a proof. It keeps the segments' `RimBound`,
+which assumes a proof that nothing has given, and the result carries a held check (`topo.NewUnprovenCheck`) under `agent-docs/command-api-design.md` §3.1. `Verify` reports the validity of the result, and of every body built
+from it, as undecided. Later operations read the kept bounds, and public readings state §3.2.2's. Rim bounds in the refusal of §3.2 (the pair diameter) read segments alone, so a corner's bound
+never refuses an operation.
+
+#### 3.2.2 What an unproven body states
+
+The kept bounds of a body with an unproven corner may be far too small: a crease that meets a wall at 0.005° ends
+9.6 mm from its held end while every segment bound reads under 0.002 mm. Two readings therefore exist.
+
+- **Held bounds** stay on the topology nodes and in the payload. Operations read them to size tools, choose chords and
+  gate a chain, so an unproven corner refuses no later operation. Their results carry the same check.
+- **The wide bound** (`topo.WideBound`, `Body.Wide`) is what every public reading states: `Vertex.Position`,
+  `Edge.Curve`, `Edge.Length`, `Face.Surface`, `Face.Area`, `Face.Centroid`, `Body.Bounds`, `Body.Area`,
+  `Mesh.Bound` and the exports that quote it. The larger of the held and the wide bound is published.
+
+`Reach` is at least the distance between any point of the true body and any point of the held one. For a mesh Boolean
+(`topo.PairWideBound`) it is the diameter of the operands' joint box, each grown by its own bound, plus the `Reach` of
+every unproven operand: the held and the true result are both parts of that box. `Area` is the sum of the operands'
+area upper bounds, because the result's boundary is part of theirs. A placement or a uniform scale carries both under
+its stretch and rounding (`WideBound.Placed`).
+
+An operation that builds its result from an unproven body's boundary without a mesh Boolean, such as a blend, gets a
+derived wide bound (`topo.widen`, called where a result takes over its sources' checks). A Boolean composes its volume
+and centroid from the operands' occupied-volume proofs, which no corner enters (§6), so those two readings keep their
+bounds. A derived body has no such composition, and its volume and centroid are widened too.
+
+`Body.Tessellate` returns an unproven body's held mesh at every tolerance, with no proof flag and `Reach` as its bound:
+no finer mesh exists, and a refusal would say no more. `Refine` proves a surface bound from the source solids and reads
+no corner (`agent-docs/body-refine-design.md` §5), so a refined body's mesh states that bound and refuses a tolerance
+below it.
 
 ### 3.3 A new vertex on an operand facet that is not a rim point
 

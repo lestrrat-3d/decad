@@ -168,9 +168,7 @@ func (s *contactScan) lift(i int) ([3]r3.Vec, [3]proof.Xpt, proof.Xpt) {
 // The walk from i comes before the distance tests: a facet joined to i within
 // the smallest pad of i's pairs is joined within its own, so only the facets the
 // walk misses need a distance proof. A pair is refused only when neither side
-// joins it, so two rebuilt facets of equal pads are read once, from the earlier
-// one. pad sums the two bounds in argument order, so the two orders can round
-// apart; such a pair is read from both.
+// joins it, so two rebuilt facets are read once, from the earlier one.
 func (s *contactScan) clearance(ctx context.Context) error {
 	held := make([]facetBox, len(s.tris))
 	boxes := make([][2]r3.Vec, len(s.tris))
@@ -188,15 +186,17 @@ func (s *contactScan) clearance(ctx context.Context) error {
 	if len(own) == 0 {
 		return nil
 	}
-	// The blend's own facets come first, so a refusal names the blend where it can.
+	// The blend's own facets come first, so a refusal names the blend where it can. After that the widest bound comes
+	// first: one walk from such a facet answers its pairs with every narrower neighbour, where each neighbour would
+	// need a walk that wide of its own.
 	slices.SortStableFunc(own, func(a, b int) int {
-		switch {
-		case s.blend(a) == s.blend(b):
-			return 0
-		case s.blend(a):
-			return -1
+		if s.blend(a) != s.blend(b) {
+			if s.blend(a) {
+				return -1
+			}
+			return 1
 		}
-		return 1
+		return cmp.Compare(bound[b], bound[a])
 	})
 	budget := proofbound.NewWorkBudget(ctx)
 	tree := meshbool.NewBoxTree(boxes)
@@ -213,8 +213,7 @@ func (s *contactScan) clearance(ctx context.Context) error {
 		keep := hits[:0]
 		for _, j := range hits {
 			// A rebuilt j with an earlier place read the pair already. i itself has the next one, and shares its vertices.
-			read := rank[j] != 0 && rank[j] <= k && (bound[i] == bound[j] || s.pad(bound, i, j) == s.pad(bound, j, i))
-			if !read && !s.shares(i, j) {
+			if read := rank[j] != 0 && rank[j] <= k; !read && !s.shares(i, j) {
 				keep = append(keep, j)
 			}
 		}
@@ -270,9 +269,9 @@ func (s *contactScan) clearance(ctx context.Context) error {
 }
 
 // pad is how far apart facets i and j may lie and still touch within their
-// bounds.
+// bounds. It reads the same in both orders.
 func (s *contactScan) pad(bound []float64, i, j int) float64 {
-	return proofbound.AbsSumUpper(bound[i], bound[j], s.slack)
+	return proofbound.AbsSumUpper(max(bound[i], bound[j]), min(bound[i], bound[j]), s.slack)
 }
 
 func (s *contactScan) shares(i, j int) bool {
@@ -292,6 +291,8 @@ type meshRuns struct {
 	// read and within hold the answer for each vertex the walk has tested.
 	read   []int
 	within []bool
+	// fanned marks the vertices whose facets the walk has all added.
+	fanned []int
 	front  []int
 	round  int
 }
@@ -300,6 +301,7 @@ func newMeshRuns(s *contactScan, held []facetBox) *meshRuns {
 	m := &meshRuns{
 		s: s, held: held, start: make([]int, len(s.verts)+1), at: make([]int, 3*len(s.tris)),
 		facet: make([]int, len(s.tris)), read: make([]int, len(s.verts)), within: make([]bool, len(s.verts)),
+		fanned: make([]int, len(s.verts)),
 	}
 	for _, t := range s.tris {
 		for _, v := range t {
@@ -323,6 +325,17 @@ func (m *meshRuns) around(v int) []int { return m.at[m.start[v]:m.start[v+1]] }
 
 // joined reports whether the last walk reached facet j.
 func (m *meshRuns) joined(j int) bool { return m.facet[j] == m.round }
+
+// fan adds every facet on vertex v. The facets around v each ask for it, and only the first asking can add any.
+func (m *meshRuns) fan(v int) {
+	if m.fanned[v] == m.round {
+		return
+	}
+	m.fanned[v] = m.round
+	for _, o := range m.around(v) {
+		m.add(o)
+	}
+}
 
 func (m *meshRuns) add(j int) {
 	if !m.joined(j) {
@@ -356,9 +369,7 @@ func (m *meshRuns) join(budget *proofbound.WorkBudget, i int, pad float64) error
 		return m.within[v]
 	}
 	for _, v := range s.tris[i] {
-		for _, o := range m.around(v) {
-			m.add(o)
-		}
+		m.fan(v)
 	}
 	for len(m.front) > 0 {
 		at := m.front[len(m.front)-1]
@@ -369,9 +380,7 @@ func (m *meshRuns) join(budget *proofbound.WorkBudget, i int, pad float64) error
 		t := s.tris[at]
 		for k, a := range t {
 			if reaches(a) {
-				for _, o := range m.around(a) {
-					m.add(o)
-				}
+				m.fan(a)
 				continue
 			}
 			b := t[(k+1)%3]

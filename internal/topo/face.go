@@ -38,6 +38,15 @@ func (r *CapRecord) Under(xform r3.Transform) *CapRecord {
 	return r
 }
 
+// SplitFace is one true face that a mesh holds as several faces, such as a flat
+// bevel whose triangles rounding leaves off one plane. The faces share the
+// pointer (agent-docs/faceted-vertex-bounds-design.md §3.2.1). Trimming, moving
+// or scaling a body keeps what it states.
+type SplitFace struct {
+	// Part is the producer's number for the face.
+	Part int
+}
+
 // PlaneRim states that a face's true patch meets a plane in exactly one circle
 // and lies on one side of that plane (agent-docs/faceted-source-retention-design.md
 // §3.6). O, N, C and R are floats read as exact rationals.
@@ -144,6 +153,8 @@ type Face struct {
 	TruePlane *TruePlane
 	// TrueCylinder is facetedrecord.Group.TrueCylinder on a face of a mesh Boolean, nil for every other face.
 	TrueCylinder *TrueCylinder
+	// TrueWall is facetedrecord.Group.TrueWall on a face of a mesh Boolean, nil for every other face.
+	TrueWall *TrueWall
 	// FilletCarrier applies only to this retained torus surface.
 	FilletCarrier *FilletCarrier
 	// FlatPatch marks a built Plane face whose true patch is a planar region
@@ -235,6 +246,10 @@ type Face struct {
 	// where no producer or carry states one (agent-docs/
 	// faceted-source-retention-design.md §3.6). Nothing reads it yet.
 	PlaneRim *PlaneRim
+	// Split names the one true face this held face is a part of, nil where the
+	// face stands for a true face of its own. An edge between two faces with
+	// the same Split is a line of the mesh, and no edge of the true boundary.
+	Split *SplitFace
 
 	// Origins is every feature role that created the face, in the order they
 	// were merged. A merged face carries all contributing roles. Root

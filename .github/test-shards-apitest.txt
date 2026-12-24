@@ -3505,6 +3505,7 @@
 15	0.00	TestMinRadiusDonutWaist
 15	0.00	TestMirroredRecordsSolidTakenApartKeepsTheOutwardSide
 15	0.00	TestNURBSCurveSealsIntoCurve
+15	0.00	TestNeedleTipStaysWithinMeshBound
 15	0.00	TestOffsetOfASolidRefusals
 15	0.00	TestOrthogonalBooleanResultTakesAShell
 15	0.20	TestOrthogonalUnionKeepsShiftWhenSourceTopologyWouldChange
@@ -3559,6 +3560,7 @@
 15	0.00	TestSectionSmoothRectangularLoftRefusesInexactHeight
 15	0.00	TestSelectionErrorFaceQuery
 15	0.00	TestSelectorUnionShellsQuarterTurnRevolve
+15	0.00	TestShallowWedgeCornerLiesWithinItsBound
 15	0.00	TestSheetUndercutsListTheWallThatOpposesThePull
 15	0.00	TestShellContextCancellationDuringOffsetSetupLeavesReceiverLive
 15	0.10	TestShellCupHoledInward
@@ -3599,6 +3601,7 @@
 15	1.70	TestSweepPairWaitsForVerify
 15	0.00	TestSweepTwistRefusesSectionNeedingTooManyCells
 15	1.20	TestSweepTwistRoundedProfileUnionKeepsHeldProof
+15	0.00	TestTangentUnionCornersKeepASmallBound
 15	0.00	TestTaperRefusals
 15	0.50	TestTessellatePayloadClasses
 15	0.00	TestTessellatePlate
@@ -3616,6 +3619,9 @@
 15	0.00	TestUnderflowingLineRegionAreaPublishesBoundedZero
 15	0.00	TestUnionFaceMergeThenChamfer
 15	0.00	TestUnionRectangularFacePatchAcrossOtherAxis
+15	0.00	TestUnprovenCornerLeavesVerifyUndecided
+15	0.00	TestUnprovenCornerReadingsCoverTheTrueTip
+15	0.00	TestUnprovenCornerWidensDerivedReadings
 15	0.00	TestUnstitchDiskPieceHasNoDiameter
 15	0.00	TestUnstitchRunsMirroredTubeWallsWithTheNormal
 15	1.40	TestVerifyAxialSectionTurnedMate

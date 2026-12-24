@@ -510,7 +510,7 @@ func bossInput(ctx context.Context, b *Body, spec bossSpec) (bossRequest, error)
 		return in, fmt.Errorf(`%w: the boss centre lies %g mm off the face plane`, ErrDegenerate, local.Z)
 	}
 	in.u, in.v = local.X, local.Y
-	box, err := b.Bounds()
+	box, err := b.heldBounds()
 	if err != nil {
 		return in, err
 	}

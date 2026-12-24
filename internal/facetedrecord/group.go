@@ -84,7 +84,10 @@ type Group struct {
 	// output facet is a bit-identical copy of an input facet of the group.
 	// Every other builder, placement, similarity, face merge and replay leaves
 	// it nil.
-	PlaneRim      *topo.PlaneRim
+	PlaneRim *topo.PlaneRim
+	// Split names the one true face the group is a part of (topo.Face.Split).
+	// It holds for every part of the group, wherever it moves.
+	Split         *topo.SplitFace
 	AxialDelta    float64
 	HasAxialDelta bool
 	// ViewCharge marks a charged Cylinder group that the stacked view's charge
@@ -114,6 +117,9 @@ type Group struct {
 	// rebuilt one (topo.TrueCylinder). A mesh Boolean of a stacked BRep states it for the BRep's walls, a later one copies it,
 	// and a placement maps it where the image is exact. Every other move drops it. nil states nothing.
 	TrueCylinder *topo.TrueCylinder
+	// TrueWall states the exact curved surface the group's true patch lies on (topo.TrueWall), whether or not the group
+	// keeps a tag. A mesh Boolean states it from the operand face's tag or copies it. Every move and scale drops it.
+	TrueWall *topo.TrueWall
 	// FilletCarrier is the positional evidence of the source fillet.
 	FilletCarrier *topo.FilletCarrier
 	Denoted       *surfacenormal.Revolved

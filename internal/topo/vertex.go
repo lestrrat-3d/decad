@@ -8,16 +8,33 @@ import (
 
 // Vertex is the data of the root Vertex handle, which holds one by
 // value.
+// VertexNote is the part of a vertex most meshes leave out.
+type VertexNote struct {
+	// Level is the LEVEL half of the shared-denotation certificate
+	// (internal/denotation): non-zero only for a vertex a builder stamped at one
+	// denoted sweep level, and zero ("no certificate") for every vertex no
+	// builder in this package mints one for.
+	Level denotation.LevelToken
+	// Wide is the WideBound of the vertex's body, nil on a proven one.
+	Wide *WideBound
+}
+
+// LevelNote is the note of a vertex stamped at level, nil for the zero token.
+func LevelNote(level denotation.LevelToken) *VertexNote {
+	if level == (denotation.LevelToken{}) {
+		return nil
+	}
+	return &VertexNote{Level: level}
+}
+
 type Vertex struct {
 	// Position is the vertex position in millimetres.
 	Position r3.Vec
 	// Bound is the proven displacement of Position.
 	Bound units.Value
-	// Level is the LEVEL half of the shared-denotation certificate
-	// (internal/denotation): non-zero only for a vertex a builder stamped at one
-	// denoted sweep level, and zero ("no certificate") for every vertex no
-	// builder in this package mints one for.
-	Level *denotation.LevelToken
+	// Note holds what few vertices carry, nil on the rest: read LevelToken and
+	// WideBound.
+	Note *VertexNote
 	// Denot is the CURVE half of the shared-denotation certificate
 	// (internal/denotation): non-zero only for a vertex a builder minted one for —
 	// today a straight prism's rim corner (internal/prismrecord/build.go) and a revolve's
@@ -37,10 +54,18 @@ type Vertex struct {
 
 // LevelToken is the level certificate, the zero token where none is stamped.
 func (v *Vertex) LevelToken() denotation.LevelToken {
-	if v.Level == nil {
+	if v.Note == nil {
 		return denotation.LevelToken{}
 	}
-	return *v.Level
+	return v.Note.Level
+}
+
+// WideBound is the WideBound of v's body, nil on a proven one.
+func (v *Vertex) WideBound() *WideBound {
+	if v.Note == nil {
+		return nil
+	}
+	return v.Note.Wide
 }
 
 // CurveToken is the curve certificate, the zero token where none is stamped.
