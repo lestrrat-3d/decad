@@ -43,9 +43,16 @@ type RevolveAuditTri struct {
 
 func NewRevolveAuditTri(verts []r3.Vec, tri [3]int) (RevolveAuditTri, bool) {
 	var out RevolveAuditTri
+	ok := out.fill(verts, tri)
+	return out, ok
+}
+
+// fill sets the record of tri in place, so that a list of records is filled
+// without copying each one. It reports false for a vertex that is not finite.
+func (out *RevolveAuditTri) fill(verts []r3.Vec, tri [3]int) bool {
 	for k, vi := range tri {
 		if !proofbound.FiniteVec(verts[vi]) {
-			return out, false
+			return false
 		}
 		out.P[k] = proofarith.DyVec(verts[vi])
 		out.Fp[k] = verts[vi]
@@ -69,7 +76,7 @@ func NewRevolveAuditTri(verts []r3.Vec, tri [3]int) (RevolveAuditTri, bool) {
 		{V: proofarith.DvSub(out.P[0], out.P[2]), F: RevIvPointDiff(out.Fp[0], out.Fp[2]), Length: out.Lv},
 		{V: proofarith.DvSub(out.P[1], out.P[2]), F: RevIvPointDiff(out.Fp[1], out.Fp[2]), Length: out.Lw},
 	}
-	return out, true
+	return true
 }
 
 // RevolveSeparated proves two triangles stay farther apart than 2·delta, so

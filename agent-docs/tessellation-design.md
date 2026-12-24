@@ -564,7 +564,8 @@ boolean operand coarser. A cached mesh keeps its unrun checks and settles them a
 starts a finer attempt. The audit
 indexes their boxes in a balanced spatial tree and builds only pairs that can still touch
 under the charged displacement. Each tree-node visit and candidate pair consumes
-the cumulative `MaxFacetPairTestsPerCall` budget. The whole candidate list and
+the cumulative `MaxFacetPairTestsPerCall` budget. The count at build time charges the visits of a search run
+once per box, but answers boxes that lie together as one group and refuses a sweep from its sorted starts alone. The whole candidate list and
 its exact-test allowance fit that budget before any exact pair predicate starts;
 exceeding it refuses before the next scan or predicate. The exact audit uses
 the same predicates and required-contact rules as before. Overflow or a finer

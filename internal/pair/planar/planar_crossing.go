@@ -10,7 +10,9 @@ import (
 // edge-in-facet chord and opposed coplanar facet pair as a contact site, until
 // no later step reads one (sitesUnread). Any recorded crossing proves an
 // overlap. A float box pair apart skips a pair as its exact boxes would
-// (planar_prune.go).
+// (planar_prune.go). The box trees keep only pairs whose float boxes are not
+// apart, and two tight float boxes are the exact boxes, so the exact box test
+// runs only when one of the two is not tight.
 func (k *planarKernel) crossings() error {
 	k.a.floatBoxes()
 	k.b.floatBoxes()
@@ -27,10 +29,12 @@ func (k *planarKernel) crossings() error {
 				if err := k.poll(); err != nil {
 					return err
 				}
-				elo, ehi := edges.edgeBounds(e)
-				tlo, thi := tris.triangleBounds(t)
-				if boxesApart(elo, ehi, tlo, thi) {
-					continue
+				if !edges.edgeBox[e].tight || !tris.triBox[t].tight {
+					elo, ehi := edges.edgeBounds(e)
+					tlo, thi := tris.triangleBounds(t)
+					if boxesApart(elo, ehi, tlo, thi) {
+						continue
+					}
 				}
 				sp, sq := crossingPlaneSign(tris, t, edges, edge[0]), crossingPlaneSign(tris, t, edges, edge[1])
 				if sp*sq < 0 && edgeThroughInterior(tris, t, edges, edge) {
@@ -59,10 +63,12 @@ func (k *planarKernel) crossings() error {
 			if err := k.poll(); err != nil {
 				return err
 			}
-			alo, ahi := k.a.triangleBounds(ta)
-			blo, bhi := k.b.triangleBounds(tb)
-			if boxesApart(alo, ahi, blo, bhi) {
-				continue
+			if !k.a.triBox[ta].tight || !k.b.triBox[tb].tight {
+				alo, ahi := k.a.triangleBounds(ta)
+				blo, bhi := k.b.triangleBounds(tb)
+				if boxesApart(alo, ahi, blo, bhi) {
+					continue
+				}
 			}
 			coplanar := true
 			for _, v := range k.a.s.Tris[ta] {
@@ -174,12 +180,10 @@ func edgeThroughInterior(tris *planarPrep, t int, edges *planarPrep, edge [2]int
 // positive-area region: no edge line of either weakly separates them.
 func coplanarAreaOverlap(a *planarPrep, ta int, b *planarPrep, tb int) bool {
 	separates := func(p *planarPrep, t int, other *planarPrep, ot int) bool {
-		tri := p.s.Tris[t]
 		for i := range 3 {
-			u, w := p.s.Verts[tri[i]], p.s.Verts[tri[(i+1)%3]]
 			outside := true
 			for _, v := range other.s.Tris[ot] {
-				if edgeSide(p.normal[t], u, w, dyPoint(other.s.Verts[v])) > 0 {
+				if vertexSide(p, t, i, other, v) > 0 {
 					outside = false
 					break
 				}
@@ -191,6 +195,18 @@ func coplanarAreaOverlap(a *planarPrep, ta int, b *planarPrep, tb int) bool {
 		return false
 	}
 	return !separates(a, ta, b, tb) && !separates(b, tb, a, ta)
+}
+
+// vertexSide is edgeSide of other's vertex v against edge i of triangle t. It
+// reads the edge's cached side plane, and an outward float enclosure decides
+// the sign when it excludes zero (planar_prune.go).
+func vertexSide(p *planarPrep, t, i int, other *planarPrep, v int) int {
+	planes, boxes := p.sidePlanes(t)
+	u := p.s.Tris[t][i]
+	if sign, decided := floatDotSign(other.vertBox[v], p.vertBox[u], boxes[i]); decided {
+		return sign
+	}
+	return proof.DvDot(proof.DvSub(other.s.Verts[v], p.s.Verts[u]), planes[i]).Sign()
 }
 
 // edgeInFacet records the open chord of a coplanar edge through a facet's

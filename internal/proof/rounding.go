@@ -26,6 +26,13 @@ func FloatRat(value float64) *big.Rat {
 		return new(big.Rat)
 	}
 	mant, exp := floatOddMantissa(value)
+	if exp <= 0 && exp > -2*bits.UintSize && bits.UintSize == 64 {
+		s := new(ratWords)
+		s.num[0] = big.Word(max(mant, -mant))
+		k := uint(-exp)
+		s.den[k/64] = 1 << (k % 64)
+		return s.rat(1, int(k/64)+1, mant < 0)
+	}
 	r := new(big.Rat).SetInt64(mant)
 	if exp >= 0 {
 		r.Num().Lsh(r.Num(), uint(exp))
@@ -97,8 +104,17 @@ func CmpFloatRat(f float64, q *big.Rat) int {
 		return fs
 	}
 	mant, exp := floatOddMantissa(f)
-	lhs := new(big.Int).Mul(big.NewInt(mant), q.Denom())
 	rhs := q.Num()
+	// |mant·den·2^exp| has top bits or top-1 bits. Lengths that differ from
+	// num's decide the order without a product.
+	top := bits.Len64(uint64(max(mant, -mant))) + q.Denom().BitLen() + exp
+	if top < rhs.BitLen() {
+		return -fs
+	}
+	if top-1 > rhs.BitLen() {
+		return fs
+	}
+	lhs := new(big.Int).Mul(big.NewInt(mant), q.Denom())
 	if exp >= 0 {
 		return lhs.Lsh(lhs, uint(exp)).Cmp(rhs)
 	}

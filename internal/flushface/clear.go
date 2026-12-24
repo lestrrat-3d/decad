@@ -9,6 +9,7 @@ import (
 	"math"
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
@@ -377,11 +378,12 @@ func rat2(p r3.Vec, axis int) rv {
 }
 
 func sub(p, q rv) rv {
-	return rv{new(big.Rat).Sub(p[0], q[0]), new(big.Rat).Sub(p[1], q[1])}
+	return rv{proof.SubRat(new(big.Rat), p[0], q[0]), proof.SubRat(new(big.Rat), p[1], q[1])}
 }
 
 func cross(u, v rv) *big.Rat {
-	return new(big.Rat).Sub(new(big.Rat).Mul(u[0], v[1]), new(big.Rat).Mul(u[1], v[0]))
+	x, y := proof.MulRat(new(big.Rat), u[0], v[1]), proof.MulRat(new(big.Rat), u[1], v[0])
+	return proof.SubRat(x, x, y)
 }
 
 func orient(p, q, r rv) *big.Rat { return cross(sub(q, p), sub(r, p)) }

@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
@@ -64,7 +65,8 @@ func circleBand(radius, reach float64) (radialBand, bool) {
 }
 
 func dot2(a, b rv) *big.Rat {
-	return new(big.Rat).Add(new(big.Rat).Mul(a[0], b[0]), new(big.Rat).Mul(a[1], b[1]))
+	x, y := proof.MulRat(new(big.Rat), a[0], b[0]), proof.MulRat(new(big.Rat), a[1], b[1])
+	return proof.AddRat(x, x, y)
 }
 
 func convexWall(wall Outline) bool {

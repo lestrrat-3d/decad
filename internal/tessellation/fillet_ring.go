@@ -158,8 +158,9 @@ func filletInterpolate(s, c, f float64, fRat *big.Rat) (float64, float64, bool) 
 	if rs == nil || rc == nil || rh == nil {
 		return 0, 0, false
 	}
-	exact := new(big.Rat).Add(rs, new(big.Rat).Mul(fRat, new(big.Rat).Sub(rc, rs)))
-	err := proofbound.RatFloatUp(new(big.Rat).Abs(new(big.Rat).Sub(rh, exact)))
+	exact := proofarith.SubRat(new(big.Rat), rc, rs)
+	proofarith.AddRat(exact, rs, proofarith.MulRat(exact, fRat, exact))
+	err := proofbound.RatFloatUp(exact.Abs(proofarith.SubRat(exact, rh, exact)))
 	return held, err, true
 }
 

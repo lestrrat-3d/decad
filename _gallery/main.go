@@ -70,7 +70,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -272,18 +271,26 @@ func printRenderList(renders []imageRender) {
 }
 
 // imagesRoot is the directory every render's rel is resolved against. With
-// outDir empty it resolves against the repository root via runtime.Caller,
-// so it ignores the working directory the command was started from; this
-// module lives at <repo>/_gallery, so the root is the parent of this source
-// file's own directory. A non-empty outDir replaces the repository's
-// docs/images outright, so -out never touches the committed images.
+// outDir empty it is docs/images under the repository holding the working
+// directory: the nearest directory at or above it that contains
+// _gallery/go.mod. A non-empty outDir replaces the repository's docs/images
+// outright, so -out never touches the committed images.
 func imagesRoot(outDir string) (string, error) {
 	if outDir != "" {
 		return outDir, nil
 	}
-	_, self, _, ok := runtime.Caller(0)
-	if !ok || !filepath.IsAbs(self) {
-		return "", fmt.Errorf("cannot locate this command's source file; build without -trimpath")
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("cannot read the working directory: %w", err)
 	}
-	return filepath.Join(filepath.Dir(filepath.Dir(self)), "docs", "images"), nil
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "_gallery", "go.mod")); err == nil {
+			return filepath.Join(dir, "docs", "images"), nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", fmt.Errorf("cannot find the decad repository: run this command from inside it")
+		}
+		dir = parent
+	}
 }

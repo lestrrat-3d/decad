@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"math/big"
 	"math/bits"
+	"slices"
 )
 
 // ratSplitAdd sets z = a+b (a-b with sub) in lowest terms with Knuth's
@@ -12,8 +13,8 @@ import (
 func ratSplitAdd(z, a, b *big.Rat, sub bool) *big.Rat {
 	p1, q1 := a.Num(), a.Denom()
 	p2, q2 := b.Num(), b.Denom()
-	d1 := ratGCD(new(big.Int), q1, q2)
-	if isOne(d1) {
+	d1 := commonFactor(q1, q2)
+	if d1 == nil {
 		n := new(big.Int).Mul(p1, q2)
 		m := new(big.Int).Mul(p2, q1)
 		if sub {
@@ -24,10 +25,7 @@ func ratSplitAdd(z, a, b *big.Rat, sub bool) *big.Rat {
 		if n.Sign() == 0 {
 			return z.SetInt64(0)
 		}
-		d := m.Mul(q1, q2)
-		z.SetInt(n)
-		z.Denom().Set(d)
-		return z
+		return setOwnedFrac(z, n, m.Mul(q1, q2))
 	}
 	q1d := new(big.Int).Quo(q1, d1)
 	q2d := new(big.Int).Quo(q2, d1)
@@ -41,17 +39,13 @@ func ratSplitAdd(z, a, b *big.Rat, sub bool) *big.Rat {
 	if t.Sign() == 0 {
 		return z.SetInt64(0)
 	}
-	d2 := ratGCD(u, t, d1)
-	if !isOne(d2) {
+	if d2 := commonFactor(t, d1); d2 != nil {
 		t.Quo(t, d2)
 		q2d.Quo(q2, d2)
 	} else {
 		q2d.Set(q2)
 	}
-	d := q1d.Mul(q1d, q2d)
-	z.SetInt(t)
-	z.Denom().Set(d)
-	return z
+	return setOwnedFrac(z, t, q1d.Mul(q1d, q2d))
 }
 
 // ratSplitMul sets z = a·b in lowest terms: g1 = gcd(p1, q2) and
@@ -63,21 +57,18 @@ func ratSplitMul(z, a, b *big.Rat) *big.Rat {
 		return z.SetInt64(0)
 	}
 	n1, d2 := p1, q2
-	if g := ratGCD(new(big.Int), p1, q2); !isOne(g) {
+	if g := commonFactor(p1, q2); g != nil {
 		n1 = new(big.Int).Quo(p1, g)
 		d2 = new(big.Int).Quo(q2, g)
 	}
 	n2, d1 := p2, q1
-	if g := ratGCD(new(big.Int), p2, q1); !isOne(g) {
+	if g := commonFactor(p2, q1); g != nil {
 		n2 = new(big.Int).Quo(p2, g)
 		d1 = new(big.Int).Quo(q1, g)
 	}
 	// Finish reading the denominators before z may overwrite either operand.
 	d := new(big.Int).Mul(d1, d2)
-	n := z.Num().Mul(n1, n2)
-	z.SetInt(n)
-	z.Denom().Set(d)
-	return z
+	return setOwnedFrac(z, z.Num().Mul(n1, n2), d)
 }
 
 // QuoRat sets z = a/b in lowest terms: g1 = gcd(p1, p2) and
@@ -97,12 +88,12 @@ func QuoRat(z, a, b *big.Rat) *big.Rat {
 		return z.SetInt64(0)
 	}
 	n1, n2 := p1, p2
-	if g := ratGCD(new(big.Int), p1, p2); !isOne(g) {
+	if g := commonFactor(p1, p2); g != nil {
 		n1 = new(big.Int).Quo(p1, g)
 		n2 = new(big.Int).Quo(p2, g)
 	}
 	m1, m2 := q2, q1
-	if g := ratGCD(new(big.Int), q1, q2); !isOne(g) {
+	if g := commonFactor(q1, q2); g != nil {
 		m1 = new(big.Int).Quo(q2, g)
 		m2 = new(big.Int).Quo(q1, g)
 	}
@@ -112,9 +103,7 @@ func QuoRat(z, a, b *big.Rat) *big.Rat {
 		n.Neg(n)
 		d.Neg(d)
 	}
-	z.SetInt(n)
-	z.Denom().Set(d)
-	return z
+	return setOwnedFrac(z, n, d)
 }
 
 // CmpRat compares a and b and returns -1, 0 or +1 as a is less than, equal to
@@ -194,10 +183,14 @@ func isOne(x *big.Int) bool { return x.IsInt64() && x.Int64() == 1 }
 // their greatest common divisor is 2^min(tz(a), tz(b)). Count those bits instead
 // of running the Euclidean algorithm. Other operands skip complete low zero
 // words before GCD; their original common binary factor is restored afterwards.
+// An operand whose odd part fits one word leaves a one-word GCD.
 // z owns its result and may alias either input, as with big.Int.GCD.
 func ratGCD(z, a, b *big.Int) *big.Int {
 	if a.Sign() == 0 || b.Sign() == 0 {
 		return z.GCD(nil, nil, a, b)
+	}
+	if odd, twos, ok := wordGCD(a, b); ok {
+		return z.Lsh(z.SetUint64(odd), twos)
 	}
 	at, bt := a.TrailingZeroBits(), b.TrailingZeroBits()
 	if a.BitLen() == int(at)+1 || b.BitLen() == int(bt)+1 {
@@ -224,4 +217,123 @@ func ratGCD(z, a, b *big.Int) *big.Int {
 		return z.Set(&reduced)
 	}
 	return z.GCD(nil, nil, a, b)
+}
+
+// commonFactor is the greatest common divisor of a and b in a new integer, or
+// nil when it is 1.
+func commonFactor(a, b *big.Int) *big.Int {
+	if odd, twos, ok := wordGCD(a, b); ok {
+		if odd == 1 && twos == 0 {
+			return nil
+		}
+		g := new(big.Int).SetUint64(odd)
+		return g.Lsh(g, twos)
+	}
+	if g := ratGCD(new(big.Int), a, b); !isOne(g) {
+		return g
+	}
+	return nil
+}
+
+// wordGCD returns the greatest common divisor of a and b as odd·2^twos. ok is
+// false when either is zero or the odd part of neither fits one 64-bit word.
+func wordGCD(a, b *big.Int) (odd uint64, twos uint, ok bool) {
+	if a.Sign() == 0 || b.Sign() == 0 {
+		return 0, 0, false
+	}
+	at, bt := a.TrailingZeroBits(), b.TrailingZeroBits()
+	w, other := oddWord(a, at), b
+	if w == 0 {
+		w, other = oddWord(b, bt), a
+	}
+	if w == 0 {
+		return 0, 0, false
+	}
+	return gcdOddWord(w, wordsMod(other.Bits(), w)), min(at, bt), true
+}
+
+// oddWord is |x|/2^tz for a nonzero x with tz trailing zero bits, or 0 when
+// that odd number is wider than one 64-bit word.
+func oddWord(x *big.Int, tz uint) uint64 {
+	if bits.UintSize != 64 || x.BitLen()-int(tz) > 64 {
+		return 0
+	}
+	words, i, s := x.Bits(), tz/64, tz%64
+	w := uint64(words[i]) >> s
+	if s > 0 && int(i)+1 < len(words) {
+		w |= uint64(words[i+1]) << (64 - s)
+	}
+	return w
+}
+
+// wordsMod is the integer words, least significant word first, modulo m > 0.
+func wordsMod(words []big.Word, m uint64) uint64 {
+	var rem uint64
+	for _, w := range slices.Backward(words) {
+		_, rem = bits.Div64(rem, uint64(w), m)
+	}
+	return rem
+}
+
+// gcdOddWord is the greatest common divisor of an odd w and any x. A factor 2
+// of x divides no odd number, so each step may drop it.
+func gcdOddWord(w, x uint64) uint64 {
+	for x != 0 {
+		x >>= bits.TrailingZeros64(x)
+		if x < w {
+			w, x = x, w
+		}
+		x -= w
+	}
+	return w
+}
+
+// ratOne is an initialised Rat. A copy of it has a stored denominator, which
+// Denom returns by reference; a zero Rat's Denom is detached. Never written.
+var ratOne = new(big.Rat).SetInt64(1)
+
+// setOwnedFrac sets z to n/d without copying either integer, and returns z.
+// d is positive and n/d is in lowest terms. z takes over the storage of n and
+// d, so the caller may not use them again. n may be z's own numerator.
+func setOwnedFrac(z *big.Rat, n, d *big.Int) *big.Rat {
+	num, den := *n, *d
+	*z = *ratOne
+	*z.Num(), *z.Denom() = num, den
+	return z
+}
+
+// ratWords is a Rat stored together with the words of a small numerator and
+// denominator, so that all three take one allocation.
+type ratWords struct {
+	r        big.Rat
+	num, den [2]big.Word
+}
+
+// rat returns s's Rat over the first n numerator and d denominator words. A
+// value that outgrows its two words moves to its own array.
+func (s *ratWords) rat(n, d int, neg bool) *big.Rat {
+	var num, den big.Int
+	num.SetBits(s.num[:n])
+	if neg {
+		num.Neg(&num)
+	}
+	return setOwnedFrac(&s.r, &num, den.SetBits(s.den[:d]))
+}
+
+// copyRat is new(big.Rat).Set(x) in one allocation when x is small.
+func copyRat(x *big.Rat) *big.Rat {
+	if x.IsInt() {
+		if n := x.Num().Bits(); len(n) <= len(ratWords{}.num) {
+			s := new(ratWords)
+			s.den[0] = 1
+			return s.rat(copy(s.num[:], n), 1, x.Sign() < 0)
+		}
+		return new(big.Rat).Set(x)
+	}
+	n, d := x.Num().Bits(), x.Denom().Bits()
+	if len(n) > len(ratWords{}.num) || len(d) > len(ratWords{}.den) {
+		return new(big.Rat).Set(x)
+	}
+	s := new(ratWords)
+	return s.rat(copy(s.num[:], n), copy(s.den[:], d), x.Sign() < 0)
 }
