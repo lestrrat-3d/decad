@@ -343,11 +343,25 @@ func (m *cornerMesh) surfaceOf(f int) TrueSurface {
 }
 
 // followPlaces is joinedPlaces for one reading of the creases that run along a wall: as places, or, where through is not
-// set, listed in beside and not followed.
+// set, listed in beside and not followed. It reports false as soon as pinnedParts is sure to fail for the places it reads.
 func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeReads) (set placeSet, beside []meetPlace, ok bool) {
 	slack := 4 * cornerSlack * largestCoordinate(p.at)
 	seen := reads.seen
 	clear(seen)
+	steps := 0
+	// tooMany adds the steps pinnedParts needs for l to those of the places before, and reports that they are more than it
+	// takes. trueParts takes the largest ball first, so to end with a pinned one it must go through every larger ball of
+	// every place, and a place has the same balls alone. pinnedParts then fails whatever else is found.
+	tooMany := func(l meetPlace) bool {
+		trueParts(pair, []meetPlace{l}, p, false, func(b meetBall) float64 { return b.radius }, func(top meetBall) bool {
+			if p.pinned(top) {
+				return true
+			}
+			steps++
+			return steps > maxMeetSteps
+		})
+		return steps > maxMeetSteps
+	}
 	joined := []meetPlace{{}}
 	for i := 0; i < len(joined); i++ {
 		from := joined[i]
@@ -373,10 +387,16 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 				if l.along && !through {
 					set.along = true
 					beside = append(beside, *l)
+					if tooMany(*l) {
+						return set, nil, false
+					}
 					continue
 				}
 				if len(joined) >= maxMeetPlaces {
 					return placeSet{along: set.along}, nil, false
+				}
+				if through && tooMany(*l) {
+					return set, nil, false
 				}
 				joined = append(joined, *l)
 			}
