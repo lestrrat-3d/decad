@@ -27,6 +27,9 @@ var errNodes = fmt.Errorf("%w: more than %d samples; use a coarser resolution or
 // errTriangles is the refusal of a mesh past maxTriangles.
 var errTriangles = fmt.Errorf("%w: more than %d triangles; use a coarser resolution or a smaller box", ErrDegenerate, maxTriangles)
 
+// errThin is the refusal of a box too thin for the grid to tell how much wall it holds.
+var errThin = fmt.Errorf("%w: the box is under half a sample step thick and the level too low for the step; use a finer resolution or a higher level", ErrDegenerate)
+
 // maxNodes bounds the grid a call may sample, and maxTriangles the mesh it may
 // return.
 const (
@@ -107,6 +110,28 @@ func (k Kind) slope() float64 {
 		return 6
 	case KindFischerKochS, KindLidinoid:
 		return 4
+	default:
+		return 2
+	}
+}
+
+// bend bounds the field's second derivative in the phases: along a direction u it is at most
+// bend·|u|² (agent-docs/lattice-design.md §2). A product of sines and cosines of the phases
+// times mₓ, m_y and m_z adds its coefficient times the largest m² of each phase.
+func (k Kind) bend() float64 {
+	switch k {
+	case KindSchwarzP:
+		return 1
+	case KindNeovius:
+		return 7
+	case KindIWP:
+		return 8
+	case KindFischerKochS:
+		return 6
+	case KindLidinoid:
+		return 7
+	case KindSplitP:
+		return 9.8
 	default:
 		return 2
 	}
@@ -193,6 +218,15 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 			even[axis] = append(even[axis], low[axis]+float64(i)*step)
 		}
 		even[axis] = append(even[axis], high[axis])
+	}
+	// Under reach, a wall that holds every corner of a cell can still be a sliver of it. Bounding
+	// the volume then needs cells with no side much shorter than the others.
+	if level < reach(kind, even, 2*math.Pi/cell) {
+		for axis := range 3 {
+			if low[axis]+h/2 > high[axis] {
+				return nil, nil, errThin
+			}
+		}
 	}
 	vertices, triangles, faces, err := surfaceOn(ctx, kind, even, cell, level, wholeWall)
 	if err != nil && !errors.Is(err, errTriangles) || faces == allFaces {
@@ -281,12 +315,9 @@ func surfaceOn(ctx context.Context, kind Kind, at [3][]float64, cell, level floa
 		}
 		b.apart = max(b.apart, 0x1p-46*math.Abs(coordinates[0]), 0x1p-46*math.Abs(coordinates[len(coordinates)-1]))
 	}
-	b.thick = thickest * level / (kind.slope() * b.k)
-	b.thin = math.Inf(1)
-	for _, coordinates := range at {
-		for i, p := range coordinates[1:] {
-			b.thin = min(b.thin, p-coordinates[i])
-		}
+	b.thick = math.Inf(1)
+	if level < reach(kind, at, b.k) {
+		b.thick = thickest * level / (kind.slope() * b.k)
 	}
 	n := b.n
 	for i := range b.layers {
@@ -310,15 +341,32 @@ func surfaceOn(ctx context.Context, kind Kind, at [3][]float64, cell, level floa
 	return b.vertices, b.triangles, b.faces, nil
 }
 
+// reach is how far the field can be, anywhere in a cell of the grid, from the same average of its
+// values at any points of the cell whose average is that place: bend·k²·(hx² + hy² + hz²)/8 for the
+// longest step h of each axis (agent-docs/lattice-design.md §2). A mesh of a level at least this
+// large holds every point of the wall with |g| ≤ level − reach.
+func reach(kind Kind, at [3][]float64, k float64) float64 {
+	squares := 0.0
+	for _, coordinates := range at {
+		longest := 0.0
+		for i, p := range coordinates[1:] {
+			longest = max(longest, k*(p-coordinates[i]))
+		}
+		squares += longest * longest
+	}
+	return kind.bend() * squares / 8
+}
+
 // minCut is the most a vertex is moved along its grid edge to keep it off the edge's
 // ends and off the other sheet's vertex, as a share of the edge. [edgeLine.gap] is the
 // move an edge takes.
 const minCut = 1e-3
 
-// thickest bounds the wall the mesh has along a grid edge: this many times the length in
-// which the steepest field of the kind changes by the level. A wall that runs along an edge
-// is longer than that there, and flat triangles from so far off its middle would hold a wedge
-// much thicker than the wall.
+// thickest bounds the wall the mesh has along a grid edge where the level is below [reach]: this
+// many times the length in which the steepest field of the kind changes by the level. With no
+// tetrahedron all wall, the wall in a cell then has at most six times that length times the cell's
+// largest face for its volume (agent-docs/lattice-design.md §2). A level at or above reach takes
+// no such bound, as its mesh would lose wall that reach promises.
 const thickest = 16
 
 // allFaces has the bit of every face of the box.
@@ -401,8 +449,7 @@ type builder struct {
 	k, level  float64
 	nodesOnly bool
 	apart     float64 // 64 roundings of the box's largest coordinate, in millimetres
-	thick     float64 // the most wall along a grid edge, in millimetres
-	thin      float64 // the shortest step of the grid, in millimetres
+	thick     float64 // the most wall along a grid edge, in millimetres; infinite where nothing bounds it
 	faces     int     // the box's faces that have triangles
 	n         [3]int
 	at        [3][]float64
@@ -457,8 +504,8 @@ func (b *builder) cube(i, j, l int) {
 	if above == 255 || below == 255 {
 		return
 	}
-	if !b.nodesOnly && side[7] == 0 && b.thick < b.thin && b.holdsTetrahedron(above|below) {
-		// No tetrahedron fits in a wall this thin, so the field only touches zero at its corners.
+	if !b.nodesOnly && side[7] == 0 && b.thick < b.shortest(i, j, l) && b.holdsTetrahedron(above|below) {
+		// Filling the tetrahedron would break the volume bound, so one corner counts as outside.
 		// The cube is the first to use its corner 7, which every tetrahedron of it has.
 		y, id := b.node(i, j, l, 7)
 		side[7] = 1
@@ -518,6 +565,11 @@ func (b *builder) cube(i, j, l int) {
 			}
 		}
 	}
+}
+
+// shortest is the length of the shortest side of a cube of the grid.
+func (b *builder) shortest(i, j, l int) float64 {
+	return min(b.at[0][i+1]-b.at[0][i], b.at[1][j+1]-b.at[1][j], b.at[2][l+1]-b.at[2][l])
 }
 
 // holdsTetrahedron reports whether some tetrahedron has every corner in the wall, given the

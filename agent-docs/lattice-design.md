@@ -19,32 +19,86 @@ func GyroidLattice(ctx context.Context, spec LatticeSpec) (*MeshBody, error)
 | Decision | Rule |
 |---|---|
 | G1 | The solid is `{ p in box : |g(p)| ≤ Level }` where `g = sin kx·cos ky + sin ky·cos kz + sin kz·cos kx` and `k = 2π / Cell`, with coordinates measured from the world origin. `g` runs from −3/2 to 3/2, so `Level` lies strictly between 0 and 3/2: 0.3 is a thin wall, 1 a heavy one, and values near 3/2 almost fill the box. |
-| G2 | The lattice is capped by the box: the part of each box face that lies in the wall is covered by triangles in that face, so the mesh is closed and its face vertices lie exactly on the faces. The mesh reaches a face of the box where the grid it is cut on (G3, G7) finds wall on that face: at a node there, or on an edge whose ends lie on either side of the wall. The mesh's bounds are the box's when that holds on all six faces. A true wall that touches a face only between those places is not on the mesh's face, and the bounds stop short there. |
+| G2 | The lattice is capped by the box: the part of each box face that lies in the wall is covered by triangles in that face, so the mesh is closed and its face vertices lie exactly on the faces. The mesh reaches a face of the box where the grid it is cut on (G3, G7) finds wall on that face: at a node there, or on an edge whose ends lie on either side of the wall. The mesh's bounds are the box's when that holds on all six faces. A true wall that touches a face only between those places is not on the mesh's face, and the bounds stop short there. §2's P2 names the faces that are always reached. |
 | G3 | `g` is sampled on a grid whose outer nodes lie on the box's faces. Each axis of the box is divided evenly into the fewest steps no longer than `Cell / Resolution` (zero takes 16), an extent within a billionth of a step of a whole number of steps taking that number. |
-| G4 | Each grid cube is cut into six tetrahedra about its diagonal from the corner of least coordinates to the opposite corner, the same in every cube, so neighbouring cubes agree on the faces they share. The wall's two sides, the sheets `g = Level` and `g = −Level`, are cut separately. A tetrahedron with nodes on both sides of a sheet adds one triangle, or two when it has two of each. Each vertex is the point of its edge where the true field reaches the sheet's level, found by false position and then moved along the edge where it must be, to stay off the edge's ends and off the other sheet's vertex. The root and the move together leave `|g|` within two thousandths of `Level` of `Level`, save where G8 ends a wall sooner. Only the rounding of the coordinates limits this: the vertices of one edge stay 64 roundings of the box's largest coordinate apart (about 1e-13 mm at 10 mm), and at most a thousandth of the edge, so a wall thinner than that is built that thick. An edge whose ends lie on either side of the whole wall carries a vertex of each sheet, so a wall thinner than a step is kept. |
-| G8 | The wall the mesh has along a grid edge with an end outside the wall is no longer than `16·Level / (k·s)`, where `s` bounds how fast the field changes with one phase (1 for Schwarz P, 2 for the gyroid and the diamond, 4 for Fischer-Koch S and the Lidinoid, 6 for IWP and Split P, 7 for Neovius). A wall that runs along the edge is longer there, and its vertex is put at that length, inside the wall: `|g|` is then below `Level`. Where that length is shorter than every step of the grid, a tetrahedron whose four nodes all lie in the wall has its uppermost node counted as outside, on the side its `g` has, since a wall that thin holds no tetrahedron. So the volume of a thin wall falls in proportion to `Level` on every grid, also where many nodes lie in the middle of the wall. It is an estimate at the grid's accuracy and not a bound on the true volume (§2). The last two steps of G7 fill such tetrahedra. |
+| G4 | Each grid cube is cut into six tetrahedra about its diagonal from the corner of least coordinates to the opposite corner, the same in every cube, so neighbouring cubes agree on the faces they share. The wall's two sides, the sheets `g = Level` and `g = −Level`, are cut separately. A tetrahedron with nodes on both sides of a sheet adds one triangle, or two when it has two of each. Each vertex is the point of its edge where the true field reaches the sheet's level, found by false position and then moved along the edge where it must be, to stay off the edge's ends and off the other sheet's vertex. The root and the move together leave `|g|` within two thousandths of `Level` of `Level`, save where G8 ends a wall sooner, at a smaller `|g|`. Only the rounding of the coordinates limits this: the vertices of one edge stay 64 roundings of the box's largest coordinate apart (about 1e-13 mm at 10 mm), and at most a thousandth of the edge, so a wall thinner than that is built that thick. An edge whose ends lie on either side of the whole wall carries a vertex of each sheet, so a wall thinner than a step is kept. |
+| G8 | Where `Level` is below the bend `E` of §2, the wall the mesh has along a grid edge with an end outside the wall is no longer than `16·Level / (k·s)`, where `s` bounds how fast the field changes with one phase (1 for Schwarz P, 2 for the gyroid and the diamond, 4 for Fischer-Koch S and the Lidinoid, 6 for IWP and Split P, 7 for Neovius). A wall that runs along the edge is longer there, and its vertex is put at that length, inside the wall: `|g|` is then below `Level`. In a grid cell with no side as short as that length, a tetrahedron whose four nodes all lie in the wall has its uppermost node counted as outside, on the side its `g` has. This gives §2's P3. At `E` and above, no wall is cut short and no node is moved out, which gives P2. The last two steps of G7 fill such tetrahedra. |
 | G7 | A box whose grid finds no wall on some face of the box, or whose mesh passes 8 million triangles, is sampled again at the same spacing with the inner nodes half a step in from the box's least corner, `Min + (i + 1/2)·Cell/Resolution`. A piece of wall smaller than a step can lie between the nodes of the first grid and hold one of the second. A first mesh that has triangles is replaced only by one that reaches every face it does and more. A second grid of over 8 million samples is not taken: the first mesh stands if it has triangles, and the lattice is refused by G6 if not. If the second mesh also passes 8 million triangles, the wall is left out wherever it passes between two nodes of the second grid and holds neither, and G4's thin wall and G8's volume are not kept: a wall that holds every node of that grid fills the box. If that mesh passes 8 million triangles as well, the field on each face of the box is read from the nodes next to the face, so a wall found only on the face is left out and vertices next to a face can lie off the wall. |
 | G5 | The sheets do not cross. Where both cross an edge their vertices keep the wall's order on it, and both cut a four-sided section along the same diagonal, so moving one sheet's vertices along the edges to the other's only grows the part it cuts off. The sheets' triangles wind away from the wall and the caps' away from the box. The mesh is closed with consistent winding, wound outward, and `MeshBody.Volume` reads. A box so far from the origin that a step is only a few roundings of its coordinates is outside this rule: its vertices can round together and leave the mesh open (a 4 mm box at 2^52 mm). |
-| G6 | `Cell` is a positive length (`ErrDegenerate` for zero, `ErrNegativeMagnitude` for a negative, `ErrUnitKind` for a wrong kind). `Level` is dimensionless (`ErrUnitKind`) and outside 0 to 3/2 `ErrDegenerate`. `Resolution` below 4 is `ErrDegenerate`. A box with no volume is `ErrDegenerate` and a non-finite corner `ErrNotFinite`. A lattice that needs over 8 million samples on the first grid, or on the second where only that one could build it, or over 8 million triangles by every step of G7, is `ErrDegenerate`, and so is one no step of G7 finds in the box. A canceled context returns its error. |
+| G6 | `Cell` is a positive length (`ErrDegenerate` for zero, `ErrNegativeMagnitude` for a negative, `ErrUnitKind` for a wrong kind). `Level` is dimensionless (`ErrUnitKind`) and outside 0 to 3/2 `ErrDegenerate`. `Resolution` below 4 is `ErrDegenerate`. A box with no volume is `ErrDegenerate` and a non-finite corner `ErrNotFinite`. A lattice that needs over 8 million samples on the first grid, or on the second where only that one could build it, or over 8 million triangles by every step of G7, is `ErrDegenerate`, and so is one no step of G7 finds in the box. A box that ends less than half of `Cell / Resolution` past `Min` along some axis is `ErrDegenerate` where `Level` is below the bend `E` of §2 on the first grid: its corners can all lie in a wall that holds almost none of it. From `E` up it builds. A canceled context returns its error. |
 
 ## 2. Exactness
 
 The result is a triangulation of the wall and not the lattice itself, so its volume is a reading of the mesh, as every
-`MeshBody` reading is. Its vertices lie on the wall's surface as closely as G4 says, inside the wall where G8 puts them, or on the box's faces, and its flat triangles between
-them leave the wall a little thick where the grid is coarse. A gyroid at level 0.5 holds 2.7 percent too much volume at 8
-samples to a cell and 0.7 percent at 16. The Fischer-Koch S, Lidinoid and Split P fields vary twice as fast and need about
-twice the samples for the same error. For a wall much thinner than a step the volume settles to a fixed share of the
-true one, set by the grid and not by the level. Over two cells of every kind, on G3's and G7's grids, that share runs from
-0.87 to 1.10 at 16 samples to a cell, 0.74 to 1.70 at 8, and 0.37 (Lidinoid) to 3.6 (Schwarz P) at 4. A fold of the wall that holds no node and that no grid edge passes right through is lost, and past 8 million triangles so is the thin wall G7 leaves out.
+`MeshBody` reading is, and `Volume`'s `Bound` says nothing of the lattice. This section says how far the mesh can be from
+the lattice. It holds for every kind, box, cell and level, on both grids of G7, to the rounding of the coordinates and
+of `g`. It does not hold for the last two steps of G7, which only a lattice past 8 million triangles reaches.
 
-The tests compute the solid fraction by sampling `g` directly on a grid of its own and compare the volumes: the gyroid at
-level 0.5 agrees within 4 percent at 8 samples to a cell and within 1 percent at 16, and the error falls as `Resolution`
-grows from 8 to 24. For every kind and for walls from a fiftieth of the field's range to nearly the whole of it, they
-require a closed mesh whose every vertex lies on a face of the box or where `|g|` is within two thousandths of `Level` of
-`Level`, or, for at most a tenth of them and none in the thickest walls, inside the wall. At levels of a thousandth and a
-billionth of the range, on both grids at 4 to 16 samples, every kind has between 0.3 and 4 times the volume its field gives
-it, and a 20 mm gyroid block at level 1e-9 stays under the most its field allows, 1.91e-5 mm³. A Schwarz P wall at level
-1e-9 that crosses the grid squarely has its true volume within 1 percent.
+`L` is the level. `hx`, `hy` and `hz` are the longest steps of the grid along each axis, none over `Cell / Resolution`
+by more than a billionth of it. `s` is G8's slope bound. The bend is
+
+    E = Q·k²·(hx² + hy² + hz²) / 8,  at most 14.9·Q / Resolution²
+
+| Kind | Q | E at 8 samples | E at 16 samples | largest level |
+|---|---|---|---|---|
+| Schwarz P | 1 | 0.24 | 0.06 | 3 |
+| gyroid | 2 | 0.47 | 0.12 | 1.5 |
+| diamond | 2 | 0.47 | 0.12 | 1.41 |
+| Fischer-Koch S | 6 | 1.39 | 0.35 | 1.41 |
+| Neovius | 7 | 1.63 | 0.41 | 13 |
+| Lidinoid | 7 | 1.63 | 0.41 | 1.35 |
+| IWP | 8 | 1.86 | 0.47 | 5 |
+| Split P | 9.8 | 2.27 | 0.57 | 1.8 |
+
+| Promise | Rule |
+|---|---|
+| P1 | Every point the mesh holds has `|g| ≤ 1.002·L + E`, at every level. |
+| P2 | Where `L ≥ E`, the mesh holds every point of the box with `|g| ≤ 0.998·L − E`. With P1, its volume lies between the lattice's volumes at the levels `0.998·L − E` and `1.002·L + E`, and it reaches every face of the box that has such a point. |
+| P3 | Where `L < E`, its volume is at most `96·L/(k·s) · (nx·Ay·Az + ny·Az·Ax + nz·Ax·Ay)`, for a box `Ax` by `Ay` by `Az` cut in `nx`, `ny` and `nz` steps. The ceiling is in proportion to `L`. It stops falling only where the wall's length on an edge, `16·L/(k·s)`, is below `2⁻⁴⁵` of the box's largest coordinate. |
+
+Where `L < E` nothing is promised of the lattice's share the mesh holds: the volume can be far over or under the
+lattice's, and a piece can be missing. No rule on this grid can promise a share for every level. That takes `E` well under
+`L`, and 8 million samples allow a 20 mm gyroid block with 10 mm cells at most 99 samples to a cell, for an `E` of 0.003. A
+level of 1e-9 would take over 170,000 samples to a cell. Take a finer `Resolution` until `E` is under `L`.
+
+**The bend.** Any product of sines and cosines of `mx·x`, `my·y` and `mz·z` is the mean, over the choices of sign, of
+cosines of `±mx·x ± my·y ± mz·z` shifted by a constant. Along a direction `u` the second derivative of each is at most
+`(±mx·ux ± my·uy ± mz·uz)²`, and the mean of that over the signs is `mx²·ux² + my²·uy² + mz²·uz²`. Adding the terms of
+a kind, each times the size of its coefficient, gives at most `Q·|u|²` in the phases. The diamond's terms are first joined
+into four sines of coefficient ½, each of three phases with `m = 1`.
+
+**The average.** Let `p` be an average `Σ wᵢ·vᵢ` of points `vᵢ` of one grid cell, with `wᵢ ≥ 0` and `Σ wᵢ = 1`. Expanding
+`g` about `p`, the first-order terms cancel, so `|g(p) − Σ wᵢ·g(vᵢ)| ≤ ½·Q·k²·Σ wᵢ·|vᵢ − p|²`. Along each axis the
+weighted square distance from the mean of numbers in an interval of length `h` is at most `h²/4`. The sum is at most `E`.
+
+**P1.** The mesh's part of a tetrahedron is a polyhedron, so each of its points is an average of its vertices. Those are
+grid nodes in the wall and G4's and G8's points, where `|g| ≤ 1.002·L`.
+
+**P2.** With `L ≥ E` the rule of G8 is off. The part of a tetrahedron outside the mesh on the side of `g = L` is a polyhedron
+whose vertices are nodes with `g > L` and points of the sheet, where `g ≥ 0.998·L`. So `g ≥ 0.998·L − E` all over it, and the
+other side is the same with the sign turned. The caps are cut from the triangles of a box face in the same way, which gives
+the faces.
+
+**P3.** Move the vertices of one sheet along their grid edges to the other sheet's, and both to the edge's end where that end
+is in the wall. A tetrahedron with a node outside the wall is left with no volume, since at most three of its nodes are in
+the wall. A vertex that moves a length `d` along an edge `e` changes the volume cut off by `d/3` times the area of its
+triangles seen along `e`. They lie in the tetrahedron, whose volume is `|e|/3` times its own area seen along `e`. So the
+change is at most `d/|e|` of the tetrahedron's volume. G8 keeps `d` to `16·L/(k·s)`, there are six edges, and no edge is
+shorter than the cell's shortest side `a`, so the wall takes at most `96·L/(k·s)/a` of the cell. A cell that G8 lets fill
+has `a ≤ 16·L/(k·s)` and meets the same ceiling. A cell's volume over `a` is its largest face, and adding the faces of
+all cells gives P3.
+
+The tests check P1 and P2 at over 300,000 points of the mesh and more outside it, on 1,920 grids of both kinds, with levels from a billionth of the range to
+0.9 of it, 4 to 24 samples to a cell and boxes from a millionth of a step to five steps, and P3 on the same grids and on
+boxes built by `Surface`. They write the fields, `Q` and `s` out on their own.
+
+Closer readings for some lattices, measured and not promised: the gyroid at level 0.5 agrees with a direct sampling of `g`
+within 4 percent at 8 samples to a cell and within 1 percent at 16, and the error falls as `Resolution` grows from 8 to
+24. For one cell of every kind at a thousandth and a billionth of the range, on both grids at 4, 6, 8 and 16 samples, the
+volume is between 0.3 and 4 times the lattice's. A 20 mm gyroid block at level 1e-9 stays under the most its field allows,
+1.91e-5 mm³. For every kind and for walls from a fiftieth of the range to nearly the whole of it, the tests require a
+closed mesh whose every vertex lies on a face of the box, or where `|g|` is within two thousandths of `L` of `L`, or, for
+at most a tenth of them and none in the thickest walls, inside the wall.
 
 ## 3. Not covered
 

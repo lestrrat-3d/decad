@@ -47,22 +47,29 @@ type LatticeSpec struct {
 // The wall's two sides are cut by marching tetrahedra on a grid over the box.
 // Every vertex lies on a face of the box or where the field's size is within two
 // thousandths of Level of Level, or a rounding of the coordinates from there, except that a
-// wall running along a grid edge is cut short there, at a vertex inside it. The
-// flat triangles between them follow the wall as closely as the grid is fine: the mesh is not a
-// B-rep, and its volume converges on the lattice's as Resolution grows. For a wall much
-// thinner than a grid step the volume falls in proportion to Level, and is an estimate that can
-// be off by half at 8 samples to a cell and by more at 4. The mesh reaches a face of the box
-// where the grid finds wall on it, so a piece between samples can leave its bounds short. The
-// lattice fills a box, not a body: nothing here takes a mesh body into a Boolean.
+// wall running along a grid edge can be cut short there, at a vertex inside it. The mesh is not a
+// B-rep, and the flat triangles between the vertices can leave the wall by the field's bend in one
+// step of the grid: E = Q·(2π/Cell)²·(hx² + hy² + hz²)/8 for the longest step h along each axis.
+// Q is 2 for the gyroid, and E is at most 14.9·Q/Resolution² (0.12 at 16 samples to a cell).
+// Every point the mesh holds has |g| ≤ 1.002·Level + E. Where Level is at least E the mesh also
+// holds every point of the box with |g| ≤ 0.998·Level − E, so its volume lies between those two
+// lattices' volumes. Where Level is below E, its volume has a ceiling in proportion to Level
+// (agent-docs/lattice-design.md §2) but can be far from the lattice's, and pieces of the wall
+// can be missing: take a finer Resolution. [MeshBody.Volume]'s Bound covers the mesh and not
+// its distance from the lattice. The mesh reaches a face of the box where the grid finds wall
+// on it, so a piece between samples can leave its bounds short. The lattice fills a box, not a
+// body: nothing here takes a mesh body into a Boolean.
 //
 // A lattice of more than 8 million triangles leaves out the wall where it passes between
 // two samples and holds neither, and fills the box where the wall holds every sample. If that is still too many,
-// the box's faces are read from the samples next to them. It is refused only when that is too many as well.
+// the box's faces are read from the samples next to them. The bounds above do not hold for either.
+// It is refused only when that is too many as well.
 //
 // ctx MUST NOT be nil. A nil context, a box with no volume, a cell that is not
 // positive, a level not between 0 and 3/2 (the gyroid field's largest value), a Resolution below 4, and a lattice
 // that needs more than 8 million samples or 8 million triangles are
-// ErrDegenerate. A cell of the wrong unit kind is ErrUnitKind and a negative one
+// ErrDegenerate, as is a box under half of Cell/Resolution thick with Level below E.
+// A cell of the wrong unit kind is ErrUnitKind and a negative one
 // ErrNegativeMagnitude. A level that is not dimensionless is ErrUnitKind.
 // Non-finite corners are ErrNotFinite. A canceled context returns its error.
 func GyroidLattice(ctx context.Context, spec LatticeSpec) (*MeshBody, error) {
@@ -72,7 +79,7 @@ func GyroidLattice(ctx context.Context, spec LatticeSpec) (*MeshBody, error) {
 // SchwarzPLattice builds a Schwarz primitive (P) lattice, cos kx + cos ky + cos kz,
 // a triply periodic wall of cubic symmetry whose solid is where |g| ≤ Level, as a
 // closed [MeshBody] filling the box of spec (agent-docs/lattice-design.md §4).
-// Everything GyroidLattice says holds, except that the field runs from −3 to 3 and
+// Everything GyroidLattice says holds, except that Q is 1, the field runs from −3 to 3 and
 // Level lies strictly between 0 and 3.
 func SchwarzPLattice(ctx context.Context, spec LatticeSpec) (*MeshBody, error) {
 	return buildLattice(ctx, spec, lattice.KindSchwarzP)
@@ -92,7 +99,7 @@ func DiamondLattice(ctx context.Context, spec LatticeSpec) (*MeshBody, error) {
 // 3(cos kx + cos ky + cos kz) + 4 cos kx·cos ky·cos kz, whose solid is where
 // |g| ≤ Level, as a closed [MeshBody] filling the box of spec
 // (agent-docs/lattice-design.md §4). Everything GyroidLattice says holds, except
-// that the field runs from −13 to 13 and Level lies strictly between 0 and 13.
+// that Q is 7, the field runs from −13 to 13 and Level lies strictly between 0 and 13.
 func NeoviusLattice(ctx context.Context, spec LatticeSpec) (*MeshBody, error) {
 	return buildLattice(ctx, spec, lattice.KindNeovius)
 }
@@ -100,7 +107,7 @@ func NeoviusLattice(ctx context.Context, spec LatticeSpec) (*MeshBody, error) {
 // FischerKochSLattice builds a Fischer-Koch S lattice, the field
 // cos 2kx·sin ky·cos kz + cos kx·cos 2ky·sin kz + sin kx·cos ky·cos 2kz, whose solid is where
 // |g| ≤ Level, as a closed [MeshBody] filling the box of spec (agent-docs/lattice-design.md §4). Everything
-// GyroidLattice says holds, except that the field runs from −√2 to √2 and Level lies strictly between 0 and √2.
+// GyroidLattice says holds, except that Q is 6, the field runs from −√2 to √2 and Level lies strictly between 0 and √2.
 func FischerKochSLattice(ctx context.Context, spec LatticeSpec) (*MeshBody, error) {
 	return buildLattice(ctx, spec, lattice.KindFischerKochS)
 }
@@ -109,7 +116,7 @@ func FischerKochSLattice(ctx context.Context, spec LatticeSpec) (*MeshBody, erro
 // ½(sin 2kx·cos ky·sin kz + sin 2ky·cos kz·sin kx + sin 2kz·cos kx·sin ky) −
 // ½(cos 2kx·cos 2ky + cos 2ky·cos 2kz + cos 2kz·cos 2kx) + 0.15, whose solid is where |g| ≤ Level, as a closed
 // [MeshBody] filling the box of spec (agent-docs/lattice-design.md §4). Everything GyroidLattice says holds, except
-// that the field runs from −1.35 to 1.15, so Level lies strictly between 0 and 1.35, the largest |g|.
+// that Q is 7 and the field runs from −1.35 to 1.15, so Level lies strictly between 0 and 1.35, the largest |g|.
 func LidinoidLattice(ctx context.Context, spec LatticeSpec) (*MeshBody, error) {
 	return buildLattice(ctx, spec, lattice.KindLidinoid)
 }
@@ -118,7 +125,7 @@ func LidinoidLattice(ctx context.Context, spec LatticeSpec) (*MeshBody, error) {
 // 1.1(sin 2kx·sin kz·cos ky + sin 2ky·sin kx·cos kz + sin 2kz·sin ky·cos kx) −
 // 0.2(cos 2kx·cos 2ky + cos 2ky·cos 2kz + cos 2kz·cos 2kx) − 0.4(cos 2kx + cos 2ky + cos 2kz), whose solid is where
 // |g| ≤ Level, as a closed [MeshBody] filling the box of spec (agent-docs/lattice-design.md §4). Everything
-// GyroidLattice says holds, except that the field runs from −1.8 to about 1.81 and Level lies strictly between 0 and
+// GyroidLattice says holds, except that Q is 9.8 and the field runs from −1.8 to about 1.81 and Level lies strictly between 0 and
 // 1.8.
 func SplitPLattice(ctx context.Context, spec LatticeSpec) (*MeshBody, error) {
 	return buildLattice(ctx, spec, lattice.KindSplitP)
@@ -128,7 +135,7 @@ func SplitPLattice(ctx context.Context, spec LatticeSpec) (*MeshBody, error) {
 // 2(cos kx·cos ky + cos ky·cos kz + cos kz·cos kx) − (cos 2kx + cos 2ky + cos 2kz),
 // whose solid is where |g| ≤ Level, as a closed [MeshBody] filling the box of
 // spec (agent-docs/lattice-design.md §4). Everything GyroidLattice says holds,
-// except that the field runs from −5 to 3, so Level lies strictly between 0 and
+// except that Q is 8 and the field runs from −5 to 3, so Level lies strictly between 0 and
 // 5, the largest |g|.
 func IWPLattice(ctx context.Context, spec LatticeSpec) (*MeshBody, error) {
 	return buildLattice(ctx, spec, lattice.KindIWP)
