@@ -35,7 +35,7 @@ func sure(x float64) float64 {
 func Height(a, b, c [2]float64) float64 {
 	area, off := turned(a, b, c)
 	long := max(math.Hypot(b[0]-a[0], b[1]-a[1]), math.Hypot(c[0]-b[0], c[1]-b[1]), math.Hypot(a[0]-c[0], a[1]-c[1]))
-	if !(long < large) {
+	if !(long > 0 && long < large) {
 		return 0
 	}
 	return sure(area-off) / long * below
