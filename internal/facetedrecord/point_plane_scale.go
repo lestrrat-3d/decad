@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -80,12 +81,9 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next.DPair = max(SourceDiameterUpper(next.Verts, next.MeshBound), proofbound.AbsSumUpper(
 		proofbound.ProductUpper(fp.DPair, s), proofbound.ProductUpper(2, mesh.Round)))
 	next.BindWide(fp.WideBound().Placed(s, mesh.Round))
-	var slabs []float64
-	if held := fp.FacetSlabs(); held != nil && !rebuilt && len(next.Tris) == len(held) {
-		slabs = make([]float64, len(held))
-		for t, slab := range held {
-			slabs[t] = proofbound.AbsSumUpper(proofbound.ProductUpper(slab, s), mesh.Round)
-		}
+	var slabs []meshbool.FacetSlab
+	if !rebuilt {
+		slabs = fp.carriedSlabs(next.Verts, next.Tris, next.VertexBound, s, func([3]int) float64 { return mesh.Round })
 	}
 	next.BindFacetSlabs(slabs)
 	// A rebuild may move the surface past the rounding.

@@ -232,9 +232,9 @@ is being modelled.
 - Both records are bound to the identity of the payload's `Verts` and `Tris` arrays (`occupancy.Binding`). Every
   producer that changes the held geometry allocates new arrays, so a record copied along with a placed or
   rewritten payload never matches and is never read. Rigid placement (`facetedrecord.Payload.Placed`) drops the
-  occupancy record. It carries the surface bounds instead: each `σ(f)` grows by the largest growth the placement
-  charged to the vertex bound of one of its corners, and is bound again to the placed arrays. A placement that
-  reorders a facet's corners, as a reflection does, drops them.
+  occupancy record. It carries the surface bounds instead: each `σ(f)` grows by the placement's stretch and by the
+  largest growth the placement charged to the vertex bound of one of its corners, and is bound again to the placed
+  arrays. A placement that reorders a facet's corners, as a reflection does, drops them.
 - `facetedrecord.Restate` serves the surface record only for a chord below the crossing floor `MeshBound`. There it
   publishes each face's largest `σ` and no vertex record. Every Boolean operand request sits at or above that floor
   (`booloperand.HeldFloor`), so the Boolean keeps today's crossing restatement. Which restatement a request gets is

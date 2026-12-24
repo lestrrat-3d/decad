@@ -7,7 +7,6 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
-	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -80,7 +79,7 @@ func seatedUnion(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body
 	return a, b, revolveseat.Seat{}, nil
 }
 
-// chargeSeat widens the Union on the clipped Revolve to the whole Revolve's: vertices and diameter take the overhang,
+// chargeSeat widens the Union on the clipped Revolve to the whole Revolve's: the mesh bounds and diameter take the overhang,
 // volume and area the seat's charges, and no exact volume, source-plane or cap-side claim survives. a and b are the
 // operands of the Union, the prism and the clipped Revolve in either order.
 func chargeSeat(eval *booleaneval.Evaluation, seat revolveseat.Seat, a, b *topo.Body) {
@@ -89,10 +88,7 @@ func chargeSeat(eval *booleaneval.Evaluation, seat revolveseat.Seat, a, b *topo.
 	}
 	unproveWalls(eval, seat, a, b)
 	p := &eval.Payload
-	for i, bound := range p.VertexBound {
-		p.VertexBound[i] = proofbound.AbsSumUpper(bound, seat.Overhang)
-	}
-	p.MeshBound = facetproof.FacetBoundMax(p.Tris, p.VertexBound)
+	p.MoveTruth(seat.Overhang)
 	p.DPair = proofbound.AbsSumUpper(p.DPair, seat.Overhang, seat.Overhang)
 	p.VolSymDiff = proofbound.AbsSumUpper(p.VolSymDiff, seat.VolumeCharge)
 	p.AreaSlack = proofbound.AbsSumUpper(p.AreaSlack, seat.AreaCharge)

@@ -1537,7 +1537,7 @@ func cornerSlabs(body *topo.Body, mesh *topo.Mesh, bm *meshbool.BoolMesh, move f
 	}
 	bm.CornerSlab = make([]float64, len(slabs))
 	for t, slab := range slabs {
-		bm.CornerSlab[t] = proofbound.AbsSumUpper(slab, move)
+		bm.CornerSlab[t] = slab.Moved(move).Half
 	}
 }
 

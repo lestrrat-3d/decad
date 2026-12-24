@@ -374,6 +374,7 @@ exists, as at a thin sliver, the corner's raised bounds stand.
 | Weld | adds the rounding and the lift of split facets (`StitchedMesh.Move`) |
 | Placement, uniform scale | carried under stretch and rounding, dropped when the rebuild after it changes the mesh |
 | Next Boolean | bounds the operand's kept vertices off the rim, and `δ` above (`BoolMesh.Surface`). Slab half-widths never read it, because the nearest true boundary may belong to another face |
+| Seated Revolve Union (`chargeSeat`) | adds the overhang (`Payload.MoveTruth`) |
 | Bounded replay, zone charges | not stated, so `MeshBound` stands |
 
 #### 3.2.4 How far a facet's true piece leaves its plane
@@ -406,9 +407,23 @@ facets of the group keep `δ`.
 |---|---|
 | The rim's own bound (§3.2) | takes the smaller of it and the facet's slab half-width (`BoolMesh.rimSlab`) |
 | The chain gate (§5) and every other reader | does not read it, because a corner may still have slid within the plane |
-| Placement | adds the rounding, dropped when the mesh is rebuilt |
-| Uniform scale | multiplies it and adds the rounding, dropped when the mesh is rebuilt |
+| Placement, uniform scale | carried by the rule below (`FacetSlab.Carried`), dropped when the rebuild after it changes the mesh |
+| Seated Revolve Union (`chargeSeat`) | adds the overhang to both values (`Payload.MoveTruth`) |
 | Moved operands, coplanar admissions, bounded replay | the result states none |
+
+*Carrying a slab.* A move of the held corners turns the facet's plane, and a point of the true piece that lies past the
+facet's edge then leaves the plane by more than any corner moved. On a thin facet the turn is large. The record therefore
+states two values: `Half`, the distance from the plane, and `Reach`, the distance from the facet, which is `B` above. A map
+that stretches a length by at most `k` and rounds each corner by at most `r` gives
+
+```text
+Reach' = k·Reach + r
+Half'  = k·Half + r + k·Reach·sin ψ        sin ψ ≤ (2r·(|u| + |v|) + 4r²) / |u × v|
+```
+
+with `ψ` the turn of the plane and `u`, `v` the two shortest edges of the new facet. `Half'` is never more than `Reach'` or
+`δ(t)`. `|u × v|` is exact before its root, and so is the normal that `offPlane` reads, because the rounded cross product of
+a thin facet can point far off. A corner that moved by no rounding adds no turn.
 
 ### 3.3 A new vertex on an operand facet that is not a rim point
 
