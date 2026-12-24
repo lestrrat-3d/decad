@@ -1507,7 +1507,13 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   bound, or its planar bound where the witness stays clear of its face's chords
   (`ChordClear`). Distances are `depthCertificate` lower bounds and sums round
   up. The scan runs only for a point already proven deeper than `b`, and only
-  when some bound of the two operands is too large for `b` to cover. The local
+  when some bound of the two operands is too large for `b` to cover. A sample can
+  be inside and deeper than `b` yet miss this margin because its facet ends
+  there, as beside the line where a fillet's cutter leaves a face smoothly. The
+  samples of the facets that share a corner with it on the same source face are
+  then tried (`meshbool.aroundWitness`), at most `MaxDepthWitnessFacets` of
+  them, and one must meet every condition itself: deeper than `b`, clear of every
+  facet's bound, and strictly inside. The local
   slack still decides alone which facet pairs are near enough to hide a contact.
 - **The witness depth scan stops once a candidate is settled as no deeper than
   `b`.** `meshbool.CertifiedInteriorDepth` defines the certified lower-bound

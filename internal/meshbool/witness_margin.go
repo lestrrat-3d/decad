@@ -1,6 +1,7 @@
 package meshbool
 
 import (
+	"context"
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/proof"
@@ -18,7 +19,20 @@ type witnessBounds struct {
 	// worst is at least every facet's bound.
 	worst float64
 	at    []float64
+	// around remembers aroundWitness's answers for the facets of this mesh.
+	around map[aroundKey]aroundDepth
 }
+
+// aroundKey names a facet and the mesh its neighbours were tried against.
+type aroundKey struct {
+	other *BoolMesh
+	facet int
+}
+
+// aroundDepth is the largest depth the neighbours of a facet have passed and the
+// smallest they have failed. A witness past a depth is one past any smaller, so
+// each answers for every depth on its side.
+type aroundDepth struct{ passed, failed float64 }
 
 // setWitnessBounds records the faces the proximity gate read for bm.
 func (bm *BoolMesh) setWitnessBounds(faces []faceFacets) {
@@ -152,4 +166,77 @@ func witnessClears(p proof.Xpt, pf r3.Vec, m *BoolMesh, fi int, other *BoolMesh,
 		}
 	}
 	return true, nil
+}
+
+// knowsFaces reports whether bm records which facets share a source face, which
+// aroundWitness needs.
+func (bm *BoolMesh) knowsFaces() bool { return len(bm.Src) == len(bm.Tris) }
+
+// aroundWitness reports whether a sample point of a facet of m that shares a
+// corner with facet fi, on the same source face, is a witness past b in its own
+// right. It answers for a point of fi that lies deeper than b strictly inside
+// other but too near another face of other to clear that face's bound: the face
+// it stands on may go deep enough one facet further on
+// (agent-docs/evaluator-design.md §9, "A witness clears every facet's own
+// bound"). At most MaxDepthWitnessFacets neighbours are tried, in facet order.
+// witness is asked about each sample of facet i. bm must know its faces. step, when not nil, is charged
+// once per facet of m.
+func (bm *BoolMesh) aroundWitness(ctx context.Context, fi int, other *BoolMesh, b float64,
+	witness func(i int) (bool, error), step func() error) (bool, error) {
+	bm.witnessWorst()
+	key := aroundKey{other: other, facet: fi}
+	known, seen := bm.witness.around[key]
+	if !seen {
+		known = aroundDepth{passed: math.Inf(-1), failed: math.Inf(1)}
+	}
+	switch {
+	case b <= known.passed:
+		return true, nil
+	case b >= known.failed:
+		return false, nil
+	}
+	found, tried := false, 0
+	for i := range bm.Tris {
+		if step != nil {
+			if err := step(); err != nil {
+				return false, err
+			}
+		}
+		if i == fi || bm.Src[i] != bm.Src[fi] || !shareCorner(bm.Tris[i], bm.Tris[fi]) {
+			continue
+		}
+		if tried++; tried > MaxDepthWitnessFacets {
+			break
+		}
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		ok, err := witness(i)
+		if err != nil {
+			return false, err
+		}
+		if ok {
+			found = true
+			break
+		}
+	}
+	if found {
+		known.passed = b
+	} else {
+		known.failed = b
+	}
+	if bm.witness.around == nil {
+		bm.witness.around = map[aroundKey]aroundDepth{}
+	}
+	bm.witness.around[key] = known
+	return found, nil
+}
+
+func shareCorner(a, b [3]int) bool {
+	for _, v := range a {
+		if v == b[0] || v == b[1] || v == b[2] {
+			return true
+		}
+	}
+	return false
 }

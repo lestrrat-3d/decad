@@ -22,11 +22,51 @@ func deepWitnessOnShared(ctx context.Context, p proof.Xpt, m *BoolMesh, fi int, 
 		return false, err
 	}
 	clears, err := witnessClearsShared(ctx, p, m, fi, other, b, budget)
-	if err != nil || !clears {
+	if err != nil || !clears && !m.knowsFaces() {
 		return false, err
 	}
-	return witnessInsideShared(ctx, p, other, budget)
+	inside, err := witnessInsideShared(ctx, p, other, budget)
+	if err != nil || !inside || clears {
+		return inside, err
+	}
+	if budget.Replay {
+		if err := budget.ReserveBytes(aroundEntryBytes); err != nil {
+			return false, err
+		}
+	}
+	return m.aroundWitness(ctx, fi, other, b, func(i int) (bool, error) {
+		tri := m.Tris[i]
+		samples, err := facetSamplePointsShared(ctx, m.Xverts[tri[0]], m.Xverts[tri[1]], m.Xverts[tri[2]], budget)
+		if err != nil {
+			return false, err
+		}
+		near := -1
+		for _, q := range samples {
+			deep, err := depthBeyondShared(ctx, q, other, b, &near, budget)
+			if err != nil {
+				return false, err
+			}
+			if !deep {
+				continue
+			}
+			clears, err := witnessClearsShared(ctx, q, m, i, other, b, budget)
+			if err != nil {
+				return false, err
+			}
+			if !clears {
+				continue
+			}
+			if inside, err := witnessInsideShared(ctx, q, other, budget); err != nil || inside {
+				return inside, err
+			}
+		}
+		return false, nil
+	}, budget.Step)
 }
+
+// aroundEntryBytes covers one remembered answer of aroundWitness, with the
+// map's own overhead.
+const aroundEntryBytes = 128
 
 // witnessClearsShared is witnessClears charging budget, with the bound arrays
 // reserved before they are filled.
