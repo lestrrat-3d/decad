@@ -1825,7 +1825,13 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   lowest vertex among them, and only when each lies within its own limit of that
   vertex. Where the weld would leave an edge unpaired, join two fans of facets at
   one vertex or remove a whole component, the stitch welds at two float steps
-  instead, and then rounds without a weld. It does the same where a facet the weld drops is not covered by a kept one (`meshbool.weldUncovers`).
+  instead, and then rounds without a weld. It does the same where a facet the weld
+  drops is not covered by a kept one (`meshbool.weldUncovers`). A weld past two
+  steps can also push a facet into one of another shell. Where the two welds
+  differ, the stitch reads the facets around the corners only the wider one moves,
+  and takes the narrower weld when one of them meets a facet it should not
+  (`meshbool.weldFolds`). That read picks the weld; a mesh with no such corner
+  runs none, and the held check stays with `Verify`.
   A dropped facet is held as a segment or a point, and its exact points lie within
   the rounding bound of it, so that segment must be a kept facet's edge, or that
   point a kept facet's corner. A spike or fin a few float steps thick, however tall,

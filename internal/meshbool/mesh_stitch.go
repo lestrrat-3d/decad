@@ -325,19 +325,39 @@ func cancelOpposedFacets(tris [][3]int, src []int, facetBound []float64) ([][3]i
 // become one vertex, as corners that round to one float do. The facets between
 // them have no plane the held floats can state. When that weld opens the
 // boundary, joins two fans of facets at one vertex, removes a component or drops
-// a facet no kept one covers (weldUncovers), the weld runs at flatUlps steps,
-// and then the rounding runs without it.
+// a facet no kept one covers (weldUncovers), or moves a corner that a weld at
+// flatUlps steps leaves alone into another facet (weldFolds), the weld runs at
+// flatUlps steps. When that one fails too, the rounding runs without a weld.
 func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
 	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool) (*StitchedMesh, error) {
-	for _, steps := range []float64{weldUlps, flatUlps} {
-		hosts, short, err := roundedHosts(ctx, approx, tris, steps)
-		if err != nil {
+	wide, short, err := roundedHosts(ctx, approx, tris, weldUlps)
+	if err != nil {
+		return nil, err
+	}
+	if !short {
+		return roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil)
+	}
+	narrow, narrowShort, err := roundedHosts(ctx, approx, tris, flatUlps)
+	if err != nil {
+		return nil, err
+	}
+	if further := weldsFurther(approx, wide, narrow); len(further) > 0 {
+		out, err := roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, false, wide)
+		if err == nil {
+			folds, err := weldFolds(ctx, out, further)
+			if err != nil {
+				return nil, err
+			}
+			if !folds {
+				return out, nil
+			}
+		}
+		if ctx.Err() != nil {
 			return nil, err
 		}
-		if !short {
-			break
-		}
-		out, err := roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, false, hosts)
+	}
+	if narrowShort {
+		out, err := roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, false, narrow)
 		if err == nil {
 			return out, nil
 		}
@@ -346,6 +366,38 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 		}
 	}
 	return roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil)
+}
+
+// weldsFurther returns the positions that take a corner under wide which narrow
+// leaves elsewhere. A nil narrow moves no corner.
+func weldsFurther(approx []r3.Vec, wide, narrow []int) map[r3.Vec]struct{} {
+	var out map[r3.Vec]struct{}
+	for i, host := range wide {
+		other := i
+		if narrow != nil {
+			other = narrow[i]
+		}
+		if approx[host] == approx[other] {
+			continue
+		}
+		if out == nil {
+			out = make(map[r3.Vec]struct{})
+		}
+		out[approx[host]] = struct{}{}
+	}
+	return out
+}
+
+// weldFolds reports whether a facet around one of the corners at the positions
+// at meets another facet improperly. It picks between two welds of one mesh, and
+// reads only the facets the wider one moved. The whole mesh is out.Held's to
+// check.
+func weldFolds(ctx context.Context, out *StitchedMesh, at map[r3.Vec]struct{}) (bool, error) {
+	h := HeldRounding{Verts: out.Verts, Tris: out.Tris, Moved: make([]bool, len(out.Verts)), Movable: make([]bool, len(out.Verts))}
+	for v, p := range out.Verts {
+		_, h.Moved[v] = at[p]
+	}
+	return HasHeldFold(ctx, h)
 }
 
 // roundStitchedAt is roundStitched with each vertex placed at the rounding of
