@@ -121,7 +121,15 @@ func CertifyCopies(ctx context.Context, tools []*topo.Body) (*FacetedCopySet, er
 		if !partOK {
 			return nil, fmt.Errorf("%w: copied tool %d lost its faceted payload", decaderr.ErrUnsupported, i+1)
 		}
-		shells[i] = SeparationShell(part)
+		// The true copy may leave its held one by more than a vertex bound beside a surface patch.
+		reach, _, err := Settled(ctx, tool)
+		if err != nil {
+			return nil, err
+		}
+		if reach.MeshBound > part.MeshBound {
+			reach.VertexBound = slices.Repeat([]float64{reach.MeshBound}, len(part.Verts))
+		}
+		shells[i] = SeparationShell(reach)
 		heldCopies[i] = shellseparation.HeldCopy{Verts: part.Verts, Tris: part.Tris, Linked: true}
 		if i == 0 {
 			continue

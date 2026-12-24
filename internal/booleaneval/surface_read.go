@@ -128,7 +128,8 @@ func markUnplaced(body *topo.Body, mesh *topo.Mesh, bm *meshbool.BoolMesh) {
 
 // bindSurface gives payload the one check that states its surface patches, those of its operands and the ones of the
 // operation's own edges, and marks the corners whose place nothing proves.
-func bindSurface(payload *facetedrecord.Payload, a, b *topo.Body, s operandSurfaces, window, round float64, bmA, bmB *meshbool.BoolMesh, dPair float64) {
+func bindSurface(payload *facetedrecord.Payload, a, b *topo.Body, s operandSurfaces, window, round float64,
+	bmA, bmB *meshbool.BoolMesh, dPair float64) {
 	own := bmA.Along
 	bindUnplaced(payload, own, round, bmA, bmB)
 	if own == nil && len(s.checks[0])+len(s.checks[1]) == 0 {
