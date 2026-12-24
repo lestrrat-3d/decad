@@ -77,7 +77,8 @@ import (
 //     in a float interval from the outward float boxes of x, u and m, with
 //     every operation rounded outward. An interval that excludes zero states
 //     the exact sign. An interval that holds zero, or any NaN, defers to the
-//     exact dot product.
+//     exact dot product. The coplanar overlap test of the crossing scan reads
+//     its vertices against the same planes (vertexSide).
 
 // floatBox is a closed box rounded outward to floats: lo is at or below the
 // exact lower corner and hi at or above the exact upper corner, on every axis.
