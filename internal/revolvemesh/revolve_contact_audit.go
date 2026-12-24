@@ -390,6 +390,7 @@ func revolveAuditRows(budget *proofbound.WorkBudget, data []RevolveAuditTri, tri
 		return revolveAuditRowsParallel(budget, data, tris, rows, delta, margin)
 	}
 	axes := newRevolveAxisCache(len(data))
+	axes.fans = certifiedRevolveFans(data, tris, delta)
 	for i, row := range rows {
 		for _, jj := range row {
 			j := int(jj)
@@ -435,6 +436,7 @@ func revolveAuditRowsParallelWithPoll(budget *proofbound.WorkBudget, data []Revo
 			js = append(js, j)
 		}
 	}
+	fans := certifiedRevolveFans(data, tris, delta)
 	workers := min(runtime.GOMAXPROCS(0), 4)
 	errs := make([]error, workers)
 	errAt := make([]int, workers)
@@ -452,6 +454,7 @@ func revolveAuditRowsParallelWithPoll(budget *proofbound.WorkBudget, data []Revo
 				beforeWorker()
 			}
 			axes := newRevolveAxisCache(len(data))
+			axes.fans = fans
 			for k := start; k < end; k++ {
 				if k%proofbound.WorkPollInterval == 0 && stopped.Load() {
 					return
