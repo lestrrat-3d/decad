@@ -32,6 +32,8 @@ const (
 type meetPlace struct {
 	a, b   r3.Vec
 	radius float64
+	// whole is how far the crease lies from its held edge at most, all along it. It does not depend on facets[2].
+	whole float64
 	// side is the operand the crease belongs to, facets the crease's two facets and the other operand's one.
 	side   int
 	facets [3]int
@@ -378,6 +380,11 @@ func (m *cornerMesh) creaseEdges(f int) []creaseEdge {
 func (m *cornerMesh) surfaceOf(f int) TrueSurface {
 	s, ok := m.surfaces[f]
 	if !ok {
+		// SourcePlaneOf fills a table as it goes, so workers take turns.
+		if m.gate != nil {
+			m.gate.Lock()
+			defer m.gate.Unlock()
+		}
 		m.loadSurfaces()
 		s = m.bm.surfaceOf(f)
 		if m.surfaces == nil {
@@ -480,6 +487,7 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 
 // nearPlace appends to found the facets whose boxes, grown by their own bound, come to the place l about at.
 func (m *cornerMesh) nearPlace(found []int, at r3.Vec, l meetPlace) []int {
+	m.reach = max(m.reach, l.radius)
 	m.plant()
 	lo := r3.Vec{X: min(l.a.X, l.b.X), Y: min(l.a.Y, l.b.Y), Z: min(l.a.Z, l.b.Z)}
 	hi := r3.Vec{X: max(l.a.X, l.b.X), Y: max(l.a.Y, l.b.Y), Z: max(l.a.Z, l.b.Z)}
@@ -706,6 +714,7 @@ func meetPlaceOf(pair [2]*cornerMesh, side int, facets [3]int, verts [2]int, at 
 		a, b = foot.Add(dir.Scale(from-over)), foot.Add(dir.Scale(to+over))
 		l.a, l.b, l.radius = a, b, proofbound.AbsSumUpper(tube, slack)
 	}
+	l.whole = l.radius
 	// lo and hi bound the stretch as shares of the edge.
 	along := b.Sub(a)
 	lo, hi := 0.0, 1.0

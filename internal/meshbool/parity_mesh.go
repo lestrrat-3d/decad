@@ -321,6 +321,22 @@ func (pm *ParityMesh) FacetBoxes(axis int) []ParityFacetBox {
 	return pm.Boxes[axis]
 }
 
+// fillAxis fills everything MeshParityAllContext would otherwise fill as it goes along the rays of one axis. With all
+// three axes filled its callers only read the mesh, so any number of them may ask at once.
+func (pm *ParityMesh) fillAxis(axis int) {
+	ray := AxisRays[2*axis]
+	boxes := pm.FacetBoxes(axis)
+	for t := range boxes {
+		if !boxes[t].Built {
+			boxes[t] = pm.BuildFacetBox(axis, ray.U, ray.V, t)
+		}
+	}
+	for v := range pm.Verts {
+		pm.VertexProjection(axis, ray.U, ray.V, v)
+	}
+	pm.parityIndex(axis, ray.U, ray.V)
+}
+
 // NewParityMesh prepares verts and tris for repeated parity queries. It stores
 // the caller's buffers by reference and materializes no projection at all: an
 // axis slice is allocated on that axis's first sweep, and a vertex's projection

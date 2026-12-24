@@ -19,6 +19,10 @@ type Mesh struct {
 	Settled *Settled
 	// Bound is the proven displacement of the mesh from the true boundary, in millimetres.
 	Bound float64
+	// Surface is the checks of the body m is the held mesh of that state patches, and LateReach the reach of its LateWide
+	// (SurfaceBound).
+	Surface   []*HeldCheck
+	LateReach float64
 	// CoordBound is the largest stored-vertex displacement from construction
 	// and placement, excluding curve chording. Composite sweep contact proofs
 	// read it when they reuse prism and revolve span meshes.

@@ -46,8 +46,14 @@ func CertifyUnionLowerSupport(ctx context.Context, result, a, b *topo.Body) erro
 			pp.LowerSupport = &facetproof.LowerSupport{Plane: box.Lo[2], SourceGroup: sourceGroup,
 				FootLo: [2]proofarith.Dyadic{box.Lo[0], box.Lo[1]},
 				FootHi: [2]proofarith.Dyadic{box.Hi[0], box.Hi[1]}}
+			if len(upper.SurfaceChecks()) > 0 {
+				// The box of upper leaves its unread patches out, so the proof compares them with this gap.
+				pp.LowerSupport.Clear = proofarith.DyAdd(proofarith.DySubScalar(proofarith.MustDyOf(bounds.Min.Z),
+					proofarith.MustDyOf(bounds.Bound.Base())), proofarith.DyNeg(box.Lo[2]))
+			}
 			result.Payload = pp
-			_, proven, err := AxisSupportAtPose(ctx, result, r3.Identity())
+			// Every reader proves the support again with the patches read.
+			_, proven, err := axisSupport(ctx, result, pp, r3.Identity())
 			if err != nil {
 				return err
 			}
@@ -75,7 +81,10 @@ func BoundedExtentAtPose(ctx context.Context, b *topo.Body,
 	if b == nil || !b.Solid || b.Kind != topo.BodySolid || !pairbox.SignedAxisTransform(pose) {
 		return BoundedExtent{}, false, nil
 	}
-	pp, ok := b.Payload.(facetedrecord.Payload)
+	pp, ok, err := facetedrecord.Settled(ctx, b)
+	if err != nil {
+		return BoundedExtent{}, false, err
+	}
 	if !ok || len(pp.Verts) == 0 || !measurement.FiniteValues(pp.MeshBound, pp.VolSymDiff) ||
 		pp.MeshBound < 0 || pp.VolSymDiff < 0 {
 		return BoundedExtent{}, false, nil
@@ -154,16 +163,22 @@ type AxisSupport struct {
 // A positive-bound Union can also use its exact source-box lower face when
 // its other operand is certified strictly above that face.
 func AxisSupportAtPose(ctx context.Context, b *topo.Body, pose r3.Transform) (AxisSupport, bool, error) {
+	if b == nil {
+		return AxisSupport{}, false, nil
+	}
+	pp, ok, err := facetedrecord.Settled(ctx, b)
+	if err != nil || !ok {
+		return AxisSupport{}, false, err
+	}
+	return axisSupport(ctx, b, pp, pose)
+}
+
+func axisSupport(ctx context.Context, b *topo.Body, pp facetedrecord.Payload, pose r3.Transform) (AxisSupport, bool, error) {
 	const (
 		axis = 2
 		side = 0
 	)
-	if b == nil ||
-		!b.Solid || b.Kind != topo.BodySolid || !pairbox.SignedAxisTransform(pose) {
-		return AxisSupport{}, false, nil
-	}
-	pp, ok := b.Payload.(facetedrecord.Payload)
-	if !ok {
+	if !b.Solid || b.Kind != topo.BodySolid || !pairbox.SignedAxisTransform(pose) {
 		return AxisSupport{}, false, nil
 	}
 	faces := topobuild.Faces(b)

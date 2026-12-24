@@ -107,9 +107,9 @@ func (w historyWalk) resolve(b walkBody) walkBody {
 // measurement.BoxesDisjoint on the raw bounds.
 func boxesDisjoint(a, b walkBody) bool {
 	if a.s.equal(b.s) {
-		return measurement.BoxesDisjoint(a.n.Bounds, b.n.Bounds)
+		return measurement.BoxesDisjoint(a.n.StatedBounds(), b.n.StatedBounds())
 	}
-	return boxesDisjointShifted(a.n.Bounds, a.s, b.n.Bounds, b.s)
+	return boxesDisjointShifted(a.n.StatedBounds(), a.s, b.n.StatedBounds(), b.s)
 }
 
 // boxesDisjointShifted is measurement.BoxesDisjoint for boxes moved by exact

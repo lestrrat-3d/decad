@@ -24,7 +24,8 @@ type CornerSurface struct {
 	// Rims holds the bound of each rim point settleRimCorners raised, as it was before, by its key.
 	Rims map[string]float64
 	// Slid holds the held places of the corners, as true, and of the points a corner may have passed (FacetSlabs).
-	Slid map[r3.Vec]bool
+	Slid    map[r3.Vec]bool
+	reaches []CornerReach // of the corners read (Clear)
 }
 
 // slide records that the bound of the rim point at the position at covers a slide along the rim, and whether the point is a corner.
@@ -177,7 +178,7 @@ func (m *cornerMesh) sideNear(at r3.Vec, reach float64, without bool) (surfaceSi
 		}
 		side.normals, side.delta = append(side.normals, n), max(side.delta, m.bm.FacetBound[f])
 	}
-	if own := m.bm.Surface; own > 0 {
+	if own := m.bm.surfaceMost(); own > 0 {
 		side.delta = min(side.delta, own)
 	}
 	side.faces = m.hollowFaces(at, reach, without, facets, side)

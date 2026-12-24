@@ -45,7 +45,11 @@ func NewMeshSurface(ctx context.Context, m *Mesh) (*MeshSurface, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	s, err := pointquery.NewSurface(ctx, append([]r3.Vec(nil), m.n.Vertices...), append([][3]int(nil), m.n.Triangles...), m.n.Bound)
+	surface, err := m.n.SurfaceBound(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s, err := pointquery.NewSurface(ctx, append([]r3.Vec(nil), m.n.Vertices...), append([][3]int(nil), m.n.Triangles...), surface)
 	if err != nil {
 		return nil, err
 	}

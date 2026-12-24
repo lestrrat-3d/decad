@@ -215,7 +215,9 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 			// rather than a generic undecided result (proposal §16).
 			out.reason = surveyPayloadStaged
 		case facetedrecord.Payload:
-			out, err = facetedWall(budget, pl)
+			if pl, _, err = facetedrecord.Settled(ctx, b); err == nil {
+				out, err = facetedWall(budget, pl)
+			}
 		case breprecord.Payload, stackedrecord.Payload:
 			out, err = recordedWall(ctx, budget, mesher, b)
 		default:
@@ -255,7 +257,9 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 			out = brepUndercuts(budget, b, pl, *cfg.Pull)
 		case facetedrecord.Payload:
 			var undercutErr error
-			out, undercutErr = facetedUndercuts(budget, b, pl, *cfg.Pull)
+			if pl, _, undercutErr = facetedrecord.Settled(ctx, b); undercutErr == nil {
+				out, undercutErr = facetedUndercuts(budget, b, pl, *cfg.Pull)
+			}
 			if undercutErr != nil {
 				return surveyResults{}, nil, undercutErr
 			}

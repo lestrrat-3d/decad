@@ -56,17 +56,21 @@ func (w *WideBound) AreaReading(area, bound float64) measurement.Measurement {
 
 // StatedArea is the area reading b publishes: its held one, widened on an unproven body.
 func (b *Body) StatedArea() measurement.Measurement {
-	if b.Wide == nil {
+	w := b.SettledWide()
+	if w == nil {
 		return b.Area
 	}
-	return b.Wide.AreaReading(b.Area.Value.Base(), b.Area.Bound.Base())
+	return w.AreaReading(b.Area.Value.Base(), b.Area.Bound.Base())
 }
 
-// StatedBounds is the box b publishes: its held one, widened on an unproven body.
+// StatedBounds is the box b publishes: its held one, widened by b's surface patches, or on an unproven body.
 func (b *Body) StatedBounds() measurement.Box {
 	box := b.Bounds
-	if b.Wide != nil {
-		box.Bound, box.Exactness = b.Wide.Length(box.Bound), measurement.Approximate
+	if surface, err := b.SurfaceBound(context.Background()); err == nil && surface > box.Bound.Base() {
+		box.Bound, box.Exactness = units.Millimeters(surface), measurement.Approximate
+	}
+	if w := b.SettledWide(); w != nil {
+		box.Bound, box.Exactness = w.Length(box.Bound), measurement.Approximate
 	}
 	return box
 }
@@ -82,6 +86,11 @@ func NewUnprovenCheck(err error) *HeldCheck {
 // Unproven reports whether b's bounds rest on a proof that nothing gave.
 func (b *Body) Unproven() bool {
 	for _, c := range b.UnrunChecks() {
+		if c.surface {
+			if answered, err := c.Answer(); answered && err != nil {
+				return true
+			}
+		}
 		if c.unproven {
 			return true
 		}
@@ -91,8 +100,8 @@ func (b *Body) Unproven() bool {
 
 // AreaUpper is at least b's true boundary area.
 func (b *Body) AreaUpper() float64 {
-	if b.Wide != nil {
-		return b.Wide.Area
+	if w := b.WideNow(); w != nil {
+		return w.Area
 	}
 	return proofbound.AbsSumUpper(b.Area.Value.Base(), b.Area.Bound.Base())
 }
@@ -106,12 +115,13 @@ func (b *Body) AreaUpper() float64 {
 func PairWideBound(pair float64, operands ...*Body) *WideBound {
 	w := &WideBound{Reach: proofbound.ProductUpper(pair, 1+0x1p-50)}
 	for _, b := range operands {
-		if b.Wide == nil && b.Unproven() {
+		wide := b.WideNow()
+		if wide == nil && b.Unproven() {
 			return nil
 		}
-		if b.Wide != nil {
-			w.Reach = proofbound.AbsSumUpper(w.Reach, b.Wide.Reach)
-			w.Derived = w.Derived || b.Wide.Derived
+		if wide != nil {
+			w.Reach = proofbound.AbsSumUpper(w.Reach, wide.Reach)
+			w.Derived = w.Derived || wide.Derived
 		}
 		w.Area = proofbound.AbsSumUpper(w.Area, b.AreaUpper())
 	}
