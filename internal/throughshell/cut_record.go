@@ -306,6 +306,10 @@ func (tc Cut) Cavity(ctx context.Context, bp breprecord.Payload, eroded momentin
 	faces := make([]breprecord.Face, len(cavity.Faces))
 	for i, f := range cavity.Faces {
 		f.Delta = max(f.Delta, delta)
+		if delta != 0 {
+			// The erosion moved the cavity's walls themselves, not their ends alone.
+			f.CarrierKnown, f.CarrierDelta = false, 0
+		}
 		f.Z0Delta, f.Z1Delta = max(f.Z0Delta, charge), max(f.Z1Delta, charge)
 		faces[i] = f
 	}

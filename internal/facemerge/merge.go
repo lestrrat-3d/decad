@@ -19,6 +19,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -408,6 +409,7 @@ func mergedGroup(budget *proofbound.WorkBudget, in Input, byTag []bool, facets [
 	var sources []*facetedrecord.SourcePatch
 	seenOrigin, seenUpstream := map[provenance.Ref]struct{}{}, map[provenance.Ref]struct{}{}
 	donor := -1
+	var records []topo.NormalRecord
 	for _, g := range members {
 		group := in.Groups[g]
 		merged.Origins = appendNew(merged.Origins, seenOrigin, group.Origins)
@@ -415,8 +417,11 @@ func mergedGroup(budget *proofbound.WorkBudget, in Input, byTag []bool, facets [
 		if group.Source != nil {
 			sources = append(sources, group.Source)
 		}
-		if donor < 0 && group.Retained && isPlane(group) {
-			donor = g
+		if group.Retained && isPlane(group) {
+			records = append(records, group.NormalRecord)
+			if donor < 0 {
+				donor = g
+			}
 		}
 		// Without a donor there is no tag to state a plane for, but the mark of an unproven member stays.
 		if group.TruePlane.Unproven() {
@@ -434,6 +439,7 @@ func mergedGroup(budget *proofbound.WorkBudget, in Input, byTag []bool, facets [
 		merged.Surface, merged.Retained, merged.CapRecord = d.Surface, d.Retained, d.CapRecord
 		merged.AxialDelta, merged.HasAxialDelta = d.AxialDelta, d.HasAxialDelta
 		merged.NormalBound, merged.Reversed = d.NormalBound, d.Reversed
+		merged.NormalRecord = topo.WidestNormalRecord(records)
 		merged.TruePlane = mergedTruePlane(in, byTag, members, facets, donor)
 	}
 	return merged, nil

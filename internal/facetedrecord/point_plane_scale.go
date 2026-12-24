@@ -139,6 +139,7 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 				group.TruePlane = scaledTruePlane(*group, moved, anchor, s)
 				group.Surface = moved
 				group.NormalBound = min(2, proofbound.AbsSumUpper(group.NormalBound, add))
+				group.NormalRecord = topo.ScaledNormalRecord(group.NormalRecord, s)
 				scaleDisplacement(group, s)
 				continue
 			}

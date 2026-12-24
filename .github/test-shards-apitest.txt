@@ -3477,6 +3477,7 @@
 15	0.00	TestIntersectCylinderAtBoxCorner
 15	0.00	TestIntersectOverlappingCubes
 15	31.60	TestIntersectPlacedSeat
+15	0.00	TestKeptWallNormal
 15	0.00	TestLoftCapChamferTurnedSquare
 15	0.20	TestLoftCutExactToolCenterRefusesRewrite
 15	0.10	TestLoftDirectCircleRoundedAxisKeepsFacetedTopology
@@ -3725,3 +3726,4 @@
 12	0.00	TestSetbackNearVertex
 15	0.00	TestMovedUnionKeepsTheTighterBound
 15	0.00	TestMovedUnionOfPointTouchKeepsTheTighterBound
+15	0.00	TestDisplacedWallNormal

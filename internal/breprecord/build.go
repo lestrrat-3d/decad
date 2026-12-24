@@ -361,5 +361,7 @@ func faceBody(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topology
 		Surface:   surf,
 		Origins:   origins,
 		Body:      body,
+
+		NormalRecord: f.normalRecord(pp, surf),
 	}), nil
 }

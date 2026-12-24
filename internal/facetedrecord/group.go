@@ -116,6 +116,10 @@ type Group struct {
 	// A placed planar tag conservatively uses the maximum distance of two
 	// unit normals when its rounded frame has no tighter certificate.
 	NormalBound float64
+	// NormalRecord is topo.Face.NormalRecord of the operand face the tag came
+	// from. It charges the tag as the operand held it, a charge no rigid motion
+	// changes; NormalBound states what the motions of the tag add.
+	NormalRecord topo.NormalRecord
 	// Reversed records a retained analytic surface whose natural normal
 	// points into the result, as on the cone exposed by a Cut.
 	Reversed bool

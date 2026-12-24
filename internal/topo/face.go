@@ -119,6 +119,12 @@ type Face struct {
 	// beside an unmarked one it admits only a displacement within the chain's
 	// arithmetic allowance. The retained edge blend clears it on publication.
 	ViewCharge bool
+	// RetainedTag marks a face of a mesh Boolean result whose Surface is the
+	// recorded surface of the operand face it descends from, while its loops
+	// and area stay the held polygons (agent-docs/faceted-source-retention-design.md
+	// §2). The tag is a bounded stand-in: NormalBound covers both the tag's
+	// own departure (TagDeparture) and the held displacement of this face.
+	RetainedTag bool
 	// ExtentDelta is how far the true patch of a retained Plane tag lies from
 	// the tag plane over this face's own extent: every point of the true patch
 	// is within it of the tag. It does not hold away from the face, so it is
@@ -189,12 +195,12 @@ type Face struct {
 	// displacement (capband.DenotedNormalAllow). NormalAt separately composes
 	// its arithmetic proof (root normal_bound.go).
 	NormalBound float64
-	// RetainedTag marks a face of a mesh Boolean result whose Surface is the
-	// recorded surface of the operand face it descends from, while its loops
-	// and area stay the held polygons (agent-docs/faceted-source-retention-design.md
-	// §2). The tag is a bounded stand-in: NormalBound covers both the tag's
-	// own departure (TagDeparture) and the held displacement of this face.
-	RetainedTag bool
+	// NormalRecord is what the record of a side wall says about its tag,
+	// beside NormalBound: how far a rounded tag or a displaced section leaves
+	// the tag from the wall the record denotes. NormalAt alone adds it, so a
+	// nonzero charge refuses nothing. A mesh Boolean carries it with the tag.
+	// nil for every other face, whose reading then states no such charge.
+	NormalRecord *NormalRef
 	// HeldNormalBound is the normal bound a retained denoted face adds, on top
 	// of its denoted proof, for facets that sit up to the face's displacement
 	// from the true patch. A retained face without a denoted patch folds the

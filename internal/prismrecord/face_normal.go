@@ -44,31 +44,37 @@ func (pp Payload) RecordedFaceNormal(body *topo.Body, kind topo.PrismFaceKind, l
 	return normal, tilt, ok
 }
 
-// wallTilt bounds the turn of a straight wall of a displaced section away from its recorded line, as a distance between
-// unit normals. Two points of the denoted line lie within a displacement e of two points of the recorded one that are a
-// length L apart, so the two directions differ by at most 2·(2e)/L as unit vectors. The section displacement holds at
-// the ends of the recorded range, and the carrier record's entry at the recorded Start and End. Either reading is a
-// bound and the smaller one is taken. The lift to the world is a near-isometry, whose stretch LiftFactor bounds; its
-// cube covers the ratio of the largest stretch to the smallest.
+// wallTilt is lineTilt for a wall of body, whose payload pp is.
 func (pp Payload) wallTilt(body *topo.Body, loop, segment int) (float64, bool) {
 	line, ok := pp.recordedLine(loop, segment)
 	if !ok {
 		return 0, false
 	}
+	entry, stated := pp.carrierEntry(body, loop, segment)
+	return pp.lineTilt(line, entry, stated), true
+}
+
+// lineTilt bounds the turn of a straight wall of a displaced section away from its recorded line, as a distance between
+// unit normals. Two points of the denoted line lie within a displacement e of two points of the recorded one that are a
+// length L apart, so the two directions differ by at most 2·(2e)/L as unit vectors. The section displacement holds at
+// the ends of the recorded range, and the carrier record's entry, where one is stated, at the recorded Start and End.
+// Either reading is a bound and the smaller one is taken. The lift to the world is a near-isometry, whose stretch
+// LiftFactor bounds; its cube covers the ratio of the largest stretch to the smallest.
+func (pp Payload) lineTilt(line sectionrecord.LineSeg, entry float64, stated bool) float64 {
+	if pp.SectionDelta == 0 || stated && entry == 0 {
+		return 0
+	}
 	length := math.Hypot(line.End.U-line.Start.U, line.End.V-line.Start.V) * (1 - 0x1p-50)
 	tilt := proofbound.DivUpper(proofbound.ProductUpper(4, pp.SectionDelta), length*math.Abs(line.TEnd-line.TStart)*(1-0x1p-50))
-	if entry, ok := pp.carrierEntry(body, loop, segment); ok {
-		if entry == 0 {
-			return 0, true
-		}
+	if stated {
 		tilt = math.Min(tilt, proofbound.DivUpper(proofbound.ProductUpper(4, entry), length))
 	}
 	lift := pp.LiftFactor()
 	tilt = proofbound.ProductUpper(tilt, proofbound.ProductUpper(lift, proofbound.ProductUpper(lift, lift)))
-	if !(tilt < 2) {
-		tilt = 2 // no two unit vectors are farther apart
+	if !(tilt < widestTurn) {
+		return widestTurn
 	}
-	return tilt, true
+	return tilt
 }
 
 // carrierEntry is the carrier record's displacement of segment of loop, when the record is bound to body and states the

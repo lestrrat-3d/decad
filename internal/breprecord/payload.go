@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismshell"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
@@ -77,6 +78,34 @@ type Face struct {
 	// (JoinProfile, a route E trim), walked the way Wall is. The wall's
 	// direction is read from it. nil for a wall that is its own record.
 	WallLine *sectionrecord.LineSeg
+	// CarrierKnown states that the denoted wall stands on a line within
+	// CarrierDelta of the one this swept face records, or on a circle whose
+	// centre is within it of the recorded one, whatever Delta moves the wall's
+	// ends by. The source record states it: a section with no displacement
+	// whose joined ends added Delta, a carrier record's entry (KeepCarriers),
+	// or operands whose circles a build cut short without moving (KeepCentre).
+	// A step that moves the wall itself clears it. Both are zero where Delta is.
+	CarrierKnown bool
+	CarrierDelta float64
+}
+
+// KeepCentre states that the wall stands on a circle about centre exactly, so
+// that Delta moves its ends alone. It states nothing for a wall that records
+// another centre or none.
+func (f *Face) KeepCentre(centre sectionrecord.Point2) {
+	if held, ok := CircleCentre(f.Wall); ok && held == centre && f.Delta != 0 {
+		f.CarrierKnown, f.CarrierDelta = true, 0
+	}
+}
+
+// normalRecord is the record of the swept face's wall, whose tag is surf and
+// whose view is pp.
+func (f Face) normalRecord(pp prismrecord.Payload, surf surfacegeom.Surface) *topo.NormalRef {
+	var entries []float64
+	if f.CarrierKnown {
+		entries = []float64{f.CarrierDelta}
+	}
+	return topo.RefNormalRecord(pp.NewWallLift().Record(surf, []sectionrecord.CurveSegment{f.recordedWall()}, []int{0}, entries))
 }
 
 // recordedWall is the segment the swept face's wall records: WallLine where the

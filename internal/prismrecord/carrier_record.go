@@ -217,6 +217,7 @@ func BuildWithRecord(ctx context.Context, env topo.Env, pp Payload, rec CarrierR
 	bound.owner = body
 	built.Carriers = &bound
 	body.Payload = built
+	built.noteEntries(body)
 	return body, nil
 }
 

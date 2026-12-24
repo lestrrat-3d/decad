@@ -25,6 +25,8 @@ func SourceTag(f *topo.Face, flip bool) (Group, bool) {
 		Retained: true,
 		Reversed: f.Reversed != flip,
 		Denoted:  f.Denoted,
+
+		NormalRecord: f.NormalRecord.Record(),
 	}
 	if f.FilletCarrier != nil {
 		switch tag := f.Surface.(type) {
