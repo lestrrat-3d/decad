@@ -3743,3 +3743,8 @@
 15	0.00	TestTurnedFlushKeepsAThinOverlap
 15	0.00	TestTurnedFlushMovesOneSmallestStep
 15	0.00	TestUnionFoldLaterRefusalLeavesInputsAndHistory
+15	0.00	TestPlainBlendWallNormal
+15	0.00	TestPlainBlendStaysExact
+15	0.00	TestPlainBlendRandomCorners
+15	0.00	TestPlainBlendArcCorner
+15	0.00	TestPlainBlendDigest

@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/patchchain"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/prooflineage"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/statedigest"
@@ -189,6 +190,8 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[stitchrecord.Payload]():         {"Audit", "BoxBound"},
 	reflect.TypeFor[stitchrecord.UnstitchPayload](): {"BoxBound"},
 	reflect.TypeFor[patchchain.BodyPayload]():       {"BoxBound"},
+	// once and read only make table, which Prepare works out before the encoder reads it.
+	reflect.TypeFor[prismrecord.Rounding](): {"once", "read"},
 }
 
 // digestRefuseTypes lists the types whose values Digest refuses with ErrUnsupported: live state the digest cannot
@@ -229,14 +232,20 @@ var bodyDigestEncoder = statedigest.New(statedigest.Config{
 	IDs:          []reflect.Type{reflect.TypeFor[provenance.Producer](), reflect.TypeFor[denotation.LevelID](), reflect.TypeFor[denotation.CurveID]()},
 	OwnerField:   "Owner",
 	Prepare: func(p reflect.Value) {
-		if p.Type() == bodyPtrType {
+		switch p.Type() {
+		case bodyPtrType:
 			bodyNode((*Body)(p.UnsafePointer()))
+		case roundingPtrType:
+			(*prismrecord.Rounding)(p.UnsafePointer()).Table()
 		}
 	},
 	Extra: bodyDigestSideTables,
 })
 
-var bodyPtrType = reflect.TypeFor[*Body]()
+var (
+	bodyPtrType     = reflect.TypeFor[*Body]()
+	roundingPtrType = reflect.TypeFor[*prismrecord.Rounding]()
+)
 
 // bodyDigestSideTables returns the document records for a body handle: the
 // operation that produced it, its circle build and placement witnesses and its

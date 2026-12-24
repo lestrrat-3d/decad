@@ -17,11 +17,26 @@ import (
 // Face.NormalAt alone, and the next blend starts from it (agent-docs/evaluator-design.md §6).
 //
 // The table is worked out when it is first read, so a build pays nothing for it. A nil *Rounding states no rounding.
-type Rounding struct{ table func() *RoundingTable }
+type Rounding struct {
+	once sync.Once
+	read func() *RoundingTable
+	// table is what read answered, nil until Table ran. Everything a reader takes from a Rounding is in it, so the body
+	// digest states it and leaves once and read out.
+	table *RoundingTable
+}
 
 // NewRounding is the record whose table read works out. It may run on any goroutine, once.
 func NewRounding(read func() *RoundingTable) *Rounding {
-	return &Rounding{table: sync.OnceValue(read)}
+	return &Rounding{read: read}
+}
+
+// Table is what r states, worked out on the first call. It is read-only, and nil for a nil r.
+func (r *Rounding) Table() *RoundingTable {
+	if r == nil {
+		return nil
+	}
+	r.once.Do(func() { r.table, r.read = r.read(), nil })
+	return r.table
 }
 
 // RoundingTable is what a Rounding states. It names curves and not positions in a profile, so it holds for any section
@@ -31,7 +46,7 @@ type RoundingTable struct {
 	delta float64
 	// walls holds, per line, how far the exact line's ends may be from its recorded Start and End, and per circular
 	// carrier's centre, how far the exact centre may be. points holds the same for the junctions.
-	walls  map[any]float64
+	walls  map[carrierName]float64
 	points map[sectionrecord.Point2]float64
 	// rest is charged to every curve walls does not name. An operand recorded in another frame leaves its largest
 	// entry here, since its curves were restated.
@@ -41,12 +56,12 @@ type RoundingTable struct {
 // NewRoundingTable is an empty table for a section displaced by delta. A negative delta names none, so the entries
 // always come on top of the section's own.
 func NewRoundingTable(delta float64) *RoundingTable {
-	return &RoundingTable{delta: delta, walls: map[any]float64{}, points: map[sectionrecord.Point2]float64{}}
+	return &RoundingTable{delta: delta, walls: map[carrierName]float64{}, points: map[sectionrecord.Point2]float64{}}
 }
 
 // NoteWall adds the entry of a line or circular segment.
 func (r *RoundingTable) NoteWall(segment sectionrecord.CurveSegment, entry float64) {
-	if key := carrierKey(segment); key != nil {
+	if key, ok := carrierKey(segment); ok {
 		r.walls[key] = math.Max(r.walls[key], entry)
 	}
 }
@@ -62,8 +77,8 @@ func (r *Rounding) Wall(segment sectionrecord.CurveSegment, delta float64) (entr
 	if r == nil {
 		return 0, false
 	}
-	table := r.table()
-	if key := carrierKey(segment); key != nil {
+	table := r.Table()
+	if key, ok := carrierKey(segment); ok {
 		if e, ok := table.walls[key]; ok {
 			return e, e > 0 && delta != 0 && table.delta == delta
 		}
@@ -76,25 +91,31 @@ func (r *Rounding) Point(p sectionrecord.Point2) (float64, bool) {
 	if r == nil {
 		return 0, false
 	}
-	e, ok := r.table().points[p]
+	e, ok := r.Table().points[p]
 	return e, ok
 }
 
-// carrierKey names the line or the centre segment runs on, nil for another kind.
-func carrierKey(segment sectionrecord.CurveSegment) any {
+// carrierName names a line by its two recorded ends, or a circle's centre by a alone.
+type carrierName struct {
+	a, b sectionrecord.Point2
+	line bool
+}
+
+// carrierKey names the line or the centre segment runs on, false for another kind.
+func carrierKey(segment sectionrecord.CurveSegment) (carrierName, bool) {
 	switch s := segment.(type) {
 	case sectionrecord.LineSeg:
 		a, b := s.Start, s.End
 		if b.U < a.U || b.U == a.U && b.V < a.V {
 			a, b = b, a
 		}
-		return [2]sectionrecord.Point2{a, b}
+		return carrierName{a: a, b: b, line: true}, true
 	case sectionrecord.ArcSeg:
-		return s.Center
+		return carrierName{a: s.Center}, true
 	case sectionrecord.CircleSeg:
-		return s.Center
+		return carrierName{a: s.Center}, true
 	}
-	return nil
+	return carrierName{}, false
 }
 
 // RoundingSource is a rounding record with the frame and placement its curves are recorded in.
@@ -124,7 +145,7 @@ func (r *Rounding) Restated() *RoundingTable {
 func joinTables(frame r3.Frame, xform r3.Transform, operands []RoundingSource) *RoundingTable {
 	out := NewRoundingTable(-1)
 	for _, op := range operands {
-		table := op.Rounded.table()
+		table := op.Rounded.Table()
 		out.rest = math.Max(out.rest, table.rest)
 		same := op.Frame == frame && op.Xform == xform
 		for key, entry := range table.walls {
