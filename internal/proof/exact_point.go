@@ -186,7 +186,7 @@ func XhpOf(v r3.Vec) Xhp {
 
 // xhpStorage returns four zero integers in one allocation and one word array of
 // segments·words words. Integer i starts empty on segment i, so arithmetic that
-// needs at most words words writes in place. A longer value moves to its own
+// needs at most that many words writes in place. A longer value moves to its own
 // array as usual, because each segment's capacity ends where the next begins.
 // Segments past the fourth are for the caller's temporaries.
 func xhpStorage(words, segments int) (Xhp, []big.Word) {
