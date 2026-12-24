@@ -1276,6 +1276,12 @@ func (l *chamferLoop) endClipMesh(ctx context.Context, e runEnd, width, d, over 
 			}
 		}
 		slices.Sort(angles)
+		// The band's side is straight, so only the two crossings and the sector's own ends bound it. A sample between
+		// them lies on that line to rounding, and the cap triangles it makes can round flat, which opens the clip.
+		angles = slices.DeleteFunc(angles, func(phi float64) bool {
+			off := math.Abs(math.Remainder(phi-psi, 2*math.Pi))
+			return phi > from+1e-9 && phi < from+sweep-1e-9 && off < half-1e-9
+		})
 		// A crossing at a sampled angle adds no vertex.
 		angles = slices.CompactFunc(angles, func(a, b float64) bool { return math.Abs(a-b) < 1e-9 })
 	}
