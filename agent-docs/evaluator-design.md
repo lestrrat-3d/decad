@@ -718,8 +718,10 @@ The outline a corner blend writes is the section its body denotes, so its sectio
 own float rounding. `Payload.Rounded` (`prismrecord.Rounding`) holds it: per line and per arc centre, how far the exact
 one may be, and the same per junction (`brepmodify.blendRounding`). `e` and `d` above grow by that entry. The next blend
 starts from the record, an analytic Boolean hands its operands' records to its result (`internal/boolupstream`), and an
-operand in another frame leaves its largest entry to every curve. The record is read by `NormalAt` alone. A blend whose
-corner has no proven rounding still builds and keeps only its receiver's record.
+operand in another frame leaves its largest entry to every curve. A Boolean may restate a line between other ends, so a
+line takes the entry `e` of each recorded line it shares a stretch with, as `e·(1 + 2d/S)` when it reaches `d` past that
+line's length `S`. The record is read by `NormalAt` alone. A blend whose corner has no proven rounding still builds and
+keeps only its receiver's record.
 Every other planar face is judged by its tag alone, and its bound does not cover the step from a record to the tag: a
 cap of a displaced section, a face copy (`Stitch`, `Unstitch`, `PatchEdges`) and a replaced payload. A native face whose recorded direction has no provable length is
 judged by its tag too.

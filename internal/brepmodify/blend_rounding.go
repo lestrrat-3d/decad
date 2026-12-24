@@ -58,7 +58,7 @@ func blendTable(pp prismrecord.Payload, cr *prismrecord.CarrierRecord, delta flo
 		for ci, blend := range blendAt[li] {
 			c := &cbCorner{arrive: walks[(ci+n-1)%n], leave: walks[ci]}
 			epsA, _, endJ, _ := walkEntries(base, li, c.arrive, nseg)
-			epsB, _, _, _ := walkEntries(base, li, c.leave, nseg) //nolint:dogsled // only the entry is read
+			epsB, _, _, _ := walkEntries(base, li, c.leave, nseg)
 			c.deltaJ = endJ
 			var okA, okB bool
 			c.a, okA = newCBCarrier(sections[li].Segments[c.arrive.Segs[len(c.arrive.Segs)-1]], c.arrive, epsA)

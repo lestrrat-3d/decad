@@ -71,19 +71,88 @@ func (r *RoundingTable) NotePoint(p sectionrecord.Point2, entry float64) {
 	r.points[p] = math.Max(r.points[p], entry)
 }
 
-// Wall is the entry for segment in a section displaced by delta. total says it includes that displacement. Otherwise
-// it comes on top.
+// Wall is the entry for segment in a section displaced by delta. A line also takes the entry of every recorded line it
+// shares a stretch with. total says it includes that displacement. Otherwise it comes on top.
 func (r *Rounding) Wall(segment sectionrecord.CurveSegment, delta float64) (entry float64, total bool) {
 	if r == nil {
 		return 0, false
 	}
 	table := r.Table()
-	if key, ok := carrierKey(segment); ok {
-		if e, ok := table.walls[key]; ok {
-			return e, e > 0 && delta != 0 && table.delta == delta
+	key, ok := carrierKey(segment)
+	if !ok {
+		return table.rest, false
+	}
+	shared := table.shared(key, delta)
+	if e, ok := table.walls[key]; ok {
+		return math.Max(e, shared), e > 0 && delta != 0 && table.delta == delta
+	}
+	return math.Max(table.rest, shared), false
+}
+
+// shared is the largest entry line takes over from the recorded lines it runs along, zero for a circle's centre. A
+// Boolean may restate a line between other ends, so the name alone does not find it.
+//
+// The exact line is within e of both ends of the source line, which are a length S apart. At a point d past an end it is
+// within e·(1 + 2d/S), so that is the entry at the ends of line. Line is at most S + 2d long, so the turn that lineTilt
+// reads from this entry over that length is no smaller than the source line's own.
+func (r *RoundingTable) shared(line carrierName, delta float64) float64 {
+	out := 0.0
+	if !line.line {
+		return out
+	}
+	for source, entry := range r.walls {
+		if entry == 0 || !source.line {
+			continue
+		}
+		past, ok := source.runsAlong(line, delta)
+		if !ok {
+			continue
+		}
+		if past > 0 {
+			entry = proofbound.ProductUpper(entry, proofbound.AbsSumUpper(1, proofbound.ProductUpper(2, past)))
+		}
+		out = math.Max(out, entry)
+	}
+	return out
+}
+
+// runsAlong reports whether lines n and other share a stretch, and how far other reaches past the ends of n in lengths
+// of n. Lines count as one when they are within a few roundings and the displacement delta of each other over that
+// stretch. Two lines taken for one by chance only widen a bound.
+func (n carrierName) runsAlong(other carrierName, delta float64) (float64, bool) {
+	if n == other {
+		return 0, true
+	}
+	a, b, c, d := n.a, n.b, other.a, other.b
+	if math.Abs(b.V-a.V) > math.Abs(b.U-a.U) {
+		// Read the lines along V, the axis n runs along more.
+		for _, p := range []*sectionrecord.Point2{&a, &b, &c, &d} {
+			p.U, p.V = p.V, p.U
 		}
 	}
-	return table.rest, false
+	if b.U < a.U {
+		a, b = b, a
+	}
+	if d.U < c.U {
+		c, d = d, c
+	}
+	from, to := math.Max(a.U, c.U), math.Min(b.U, d.U)
+	if !(from < to) {
+		return 0, false
+	}
+	scale := 0.0
+	for _, p := range [4]sectionrecord.Point2{a, b, c, d} {
+		scale = math.Max(scale, math.Max(math.Abs(p.U), math.Abs(p.V)))
+	}
+	near := 0x1p-44*scale + 4*delta
+	height := func(p, q sectionrecord.Point2, u float64) float64 { return p.V + (q.V-p.V)*((u-p.U)/(q.U-p.U)) }
+	for _, u := range [2]float64{from, to} {
+		if math.Abs(height(a, b, u)-height(c, d, u)) > near {
+			return 0, false
+		}
+	}
+	past := math.Max(0, math.Max(a.U-c.U, d.U-b.U))
+	return past / (b.U - a.U) * (1 + 0x1p-48), true
 }
 
 // Point is the entry of the junction at p, false when the record names no such point.
