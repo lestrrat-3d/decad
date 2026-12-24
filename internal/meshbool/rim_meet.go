@@ -119,6 +119,43 @@ func trueCorner(pair [2]*cornerMesh, p *rimPoint) (r3.Vec, float64, bool) {
 	return left[0].center, radius, pair[0].err == nil && pair[1].err == nil
 }
 
+// ownParts returns the parts trueCorner leaves of the places of the facets that meet at p alone. trueCorner has these places
+// among its own. It is empty where trueCorner has no answer.
+func ownParts(pair [2]*cornerMesh, segs []rimSegment, p *rimPoint) []meetBall {
+	if pair[0].bm.DecidedBound != nil || pair[1].bm.DecidedBound != nil {
+		return nil
+	}
+	var facets [2][]int
+	for _, s := range p.segs {
+		for k, f := range segs[s].facet {
+			if !slices.Contains(facets[k], f) {
+				facets[k] = append(facets[k], f)
+			}
+		}
+	}
+	var places []meetPlace
+	for side, m := range pair {
+		for _, f := range facets[side] {
+			for _, edge := range m.creaseEdges(f) {
+				if !slices.Contains(facets[side], edge.facets[1]) {
+					continue
+				}
+				for _, z := range facets[1-side] {
+					l, ok := readPlace(pair, placeKey{side, [3]int{edge.facets[0], edge.facets[1], z}}, edge.verts, p.at)
+					if ok && l.along {
+						return nil
+					}
+					if ok {
+						places = append(places, l)
+					}
+				}
+			}
+		}
+	}
+	left, _ := trueParts(pair, places, p, false, func(b meetBall) float64 { return b.radius }, p.pinned)
+	return left
+}
+
 // pinned reports that b is small enough to stand for one point beside the bounds of the segments at p.
 func (p *rimPoint) pinned(b meetBall) bool { return b.radius <= p.rim*0x1p-10 }
 
@@ -148,7 +185,16 @@ func joinedPlaces(pair [2]*cornerMesh, p *rimPoint) (placeSet, bool) {
 
 // pinnedParts reports that the exact surfaces leave single points of places, at least one.
 func pinnedParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint) bool {
-	left, done := trueParts(pair, places, p, false, func(b meetBall) float64 { return b.radius }, p.pinned)
+	read := func(places []meetPlace) ([]meetBall, bool) {
+		return trueParts(pair, places, p, false, func(b meetBall) float64 { return b.radius }, p.pinned)
+	}
+	if len(places) > 1 {
+		// A place whose surfaces share a line has no points of its own, whatever the others leave, and one tells that soon.
+		if _, done := read(places[:1]); !done {
+			return false
+		}
+	}
+	left, done := read(places)
 	return done && len(left) > 0
 }
 
@@ -158,10 +204,10 @@ type placeKey struct {
 	facets [3]int
 }
 
-// placeRead is what readPlace found for a crease edge and a facet of the other operand, and whether they have a place.
+// placeRead is what readPlace found for a crease edge and a facet of the other operand, nil where they have no place.
 type placeRead struct {
-	place     meetPlace
-	known, ok bool
+	place *meetPlace
+	known bool
 }
 
 // edgeReads is a crease edge verts between two facets, with a placeRead for each facet of the other operand by its number in
@@ -302,11 +348,13 @@ func meetPlaces(pair [2]*cornerMesh, facets, numbers [2][]int, side int, at r3.V
 				read := &edge.places[z]
 				if !read.known {
 					key := placeKey{side, [3]int{edge.facets[0], edge.facets[1], facets[1-side][i]}}
-					read.place, read.ok = readPlace(pair, key, edge.verts, at)
+					if l, ok := readPlace(pair, key, edge.verts, at); ok {
+						read.place = &l
+					}
 					read.known = true
 				}
-				if read.ok {
-					places = append(places, &read.place)
+				if read.place != nil {
+					places = append(places, read.place)
 				}
 			}
 		}
@@ -844,6 +892,7 @@ func meetClear(m *cornerMesh, fs []int, other *cornerMesh, gs []int) bool {
 // and keeps the stretch of it that comes near enough to the facet's plane, to the facet's box, and to the point the three
 // planes share where floats can place that point.
 func meetPlaceOf(pair [2]*cornerMesh, side int, facets [3]int, verts [2]int, at r3.Vec, by meetReading) (meetPlace, bool) {
+	units := [3]*cornerMesh{pair[side], pair[side], pair[1-side]}
 	bms := [3]*BoolMesh{pair[side].bm, pair[side].bm, pair[1-side].bm}
 	slack := cornerSlack * largestCoordinate(at)
 	a, b := bms[0].Verts[verts[0]].Sub(at), bms[0].Verts[verts[1]].Sub(at)
@@ -853,8 +902,8 @@ func meetPlaceOf(pair [2]*cornerMesh, side int, facets [3]int, verts [2]int, at 
 	var n [3]r3.Vec
 	var h, d [3]float64
 	for k, f := range facets {
-		unit, ok := bms[k].Norms[f].Vec().Normalize()
-		if !ok {
+		unit := units[k].unitNormal(f)
+		if unit == (r3.Vec{}) {
 			return l, false
 		}
 		// The height is rounded relative to the way to the facet's corner, which may lie far off.
@@ -912,6 +961,19 @@ func meetPlaceOf(pair [2]*cornerMesh, side int, facets [3]int, verts [2]int, at 
 	l.a, l.b = a.Add(along.Scale(max(lo, 0))), a.Add(along.Scale(min(hi, 1)))
 	mid, half := l.a.Add(l.b).Scale(0.5), l.b.Sub(l.a).Len()/2
 	return l, !pointTriDistanceExceeds(at.Add(mid), tri, proofbound.AbsSumUpper(half, grow))
+}
+
+// unitNormal is the unit normal of facet f, or the zero vector where it has none.
+func (m *cornerMesh) unitNormal(f int) r3.Vec {
+	n, ok := m.normals[f]
+	if !ok {
+		n, _ = m.bm.Norms[f].Vec().Normalize()
+		if m.normals == nil {
+			m.normals = map[int]r3.Vec{}
+		}
+		m.normals[f] = n
+	}
+	return n
 }
 
 // planesMeet returns a ball that holds every point within d of three planes, each with unit normal n at height h.

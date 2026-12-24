@@ -191,6 +191,12 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 	for _, p := range points {
 		largest = max(largest, p.rim)
 	}
+	// passed lists for each point the corners that may have passed it farther than its own bound reaches.
+	type pass struct {
+		corner int
+		near   float64
+	}
+	passed := make([][]pass, len(points))
 	raised := make([]float64, len(points))
 	index := make(map[string]int, len(points))
 	for i, p := range points {
@@ -201,9 +207,6 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 			continue
 		}
 		slack := cornerSlack * largestCoordinate(c.at)
-		var at r3.Vec
-		var within float64
-		read, found := false, false
 		window := proofbound.AbsSumUpper(c.moved, largest, slack)
 		for _, step := range [2]int{-1, 1} {
 			for k := i + step; k >= 0 && k < len(points) && math.Abs(points[k].at.X-c.at.X) <= window; k += step {
@@ -223,20 +226,52 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 					}
 					near := min(along, proofbound.AbsSumUpper(away, c.moved))
 					if near > points[k].rim {
-						if !read {
-							at, within, found = trueCorner(pair, &points[i])
-							if err := cmp.Or(pair[0].err, pair[1].err); err != nil {
-								return err
-							}
-							read = true
-						}
-						if found {
-							near = min(near, proofbound.AbsSumUpper(points[k].at.Sub(c.at).Sub(at).Len()+slack, within))
-						}
+						passed[k] = append(passed[k], pass{i, near})
 					}
-					raised[k] = max(raised[k], near)
 				}
 			}
+		}
+	}
+	type ball struct {
+		at     r3.Vec
+		within float64
+		found  bool
+	}
+	corners, owned := map[int]ball{}, map[int][]meetBall{}
+	own := func(i int) []meetBall {
+		balls, ok := owned[i]
+		if !ok {
+			balls = ownParts(pair, segs, &points[i])
+			owned[i] = balls
+		}
+		return balls
+	}
+	for k, passes := range passed {
+		// A corner is placed only while what it can raise the point to is more than the others did.
+		slices.SortStableFunc(passes, func(a, b pass) int { return cmp.Compare(b.near, a.near) })
+		for _, ps := range passes {
+			if ps.near <= raised[k] {
+				break
+			}
+			c := points[ps.corner]
+			placed, read := corners[ps.corner]
+			if !read && leftFarOff(own(ps.corner), points[k].at.Sub(c.at), ps.near) {
+				raised[k] = max(raised[k], ps.near)
+				break
+			}
+			if !read {
+				placed.at, placed.within, placed.found = trueCorner(pair, &points[ps.corner])
+				if err := cmp.Or(pair[0].err, pair[1].err); err != nil {
+					return err
+				}
+				corners[ps.corner] = placed
+			}
+			near := ps.near
+			if placed.found {
+				slack := cornerSlack * max(largestCoordinate(c.at), largestCoordinate(points[k].at))
+				near = min(near, proofbound.AbsSumUpper(points[k].at.Sub(c.at).Sub(placed.at).Len()+slack, placed.within))
+			}
+			raised[k] = max(raised[k], near)
 		}
 	}
 	for i, p := range points {
@@ -250,6 +285,12 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 		}
 	}
 	return nil
+}
+
+// leftFarOff reports that one of balls, about a corner, reaches as far as near from the point at off beside the corner. A
+// ball that holds them all then does too, so it cannot show that the corner keeps closer to that point.
+func leftFarOff(balls []meetBall, off r3.Vec, near float64) bool {
+	return slices.ContainsFunc(balls, func(b meetBall) bool { return off.Sub(b.center).Len()+b.radius >= near })
 }
 
 // maxRimWalk is how many segments alongRim follows from a corner before it gives up.
@@ -388,6 +429,8 @@ type cornerMesh struct {
 	flushFaces map[[2]int]bool
 	// flushCurves remembers flushRims by the source faces of the cap and the two walls.
 	flushCurves map[[3]int]float64
+	// normals remembers unitNormal by facet.
+	normals map[int]r3.Vec
 	// apart is the first operand's record of meetClear by a facet of each operand.
 	apart  map[[2]int]bool
 	charge func(n int) error

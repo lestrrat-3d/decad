@@ -353,9 +353,31 @@ func DisjointTriDistanceAbove(a, b [3]proof.Xpt, bound float64) bool {
 	return disjointTriDistance2Above(a, b, bound2)
 }
 
+// awayFromTri points from about the nearest point of t to p.
+func awayFromTri(p r3.Vec, t [3]r3.Vec) r3.Vec {
+	n := triNormal(t)
+	if _, ok := pointTriFoot(p, t, n); ok {
+		return n
+	}
+	best, away := posInf, r3.Vec{}
+	for i := range 3 {
+		q, v := t[i], t[(i+1)%3].Sub(t[i])
+		off := p.Sub(q.Add(v.Scale(Clamp01(v.Dot(p.Sub(q)), v.Dot(v)))))
+		if d := off.Dot(off); d < best {
+			best, away = d, off
+		}
+	}
+	return away
+}
+
 // pointTriDistanceExceeds reports whether p provably stands farther than by from the closed triangle t. PointTriDistance
 // alone is off by the rounding of t's own coordinates, and by more on a thin t. t may be collapsed.
 func pointTriDistanceExceeds(p r3.Vec, t [3]r3.Vec, by float64) bool {
+	// The way from the nearest point of t parts the two by their whole distance, so it nearly always settles the answer.
+	at := [3]r3.Vec{p, p, p}
+	if m, ok := triPairScale(at, t); ok && by >= 0 && axisGapExceeds(awayFromTri(p, t), at, t, m, by) {
+		return true
+	}
 	if !(PointTriDistance(p, t) > by) || !finiteVec(p) || !finiteVec(t[0]) || !finiteVec(t[1]) || !finiteVec(t[2]) {
 		return false
 	}
