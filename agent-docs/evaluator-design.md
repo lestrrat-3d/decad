@@ -706,8 +706,13 @@ rounding of the tag against the exact image of the record, and what the displace
 above. A cylinder's axis may be off by `d`, which turns the normal at a point `ρ` from the axis by at most `2d/ρ`.
 There `d` is the entry `e` of a carrier record, or the displacement `e` for a whole circle, or `1.5·K·e` for an arc of
 sweep `s`, with `K² = 1/sin²(s/2) + 1/sin⁴(s/4)` and a sweep above a half turn read as a half turn
-(`Payload.centreShift` proves it). A lift whose orthonormality defect is `e` also turns the normal by at most `e/(1−e)`. A BRep face whose source had no displacement keeps its exact carrier
-(`breprecord.Face.ExactCarrier`), so joining its ends charges nothing here. A mesh Boolean carries the record with the
+(`Payload.centreShift` proves it). A lift whose orthonormality defect is `e` also turns the normal by at most `e/(1−e)`.
+A displacement that moves only a wall's ends charges nothing. That holds for a loop listed in
+`prismrecord.Payload.ExactCarriers`, and for a BRep face that states how far its carrier is off
+(`breprecord.Face.CarrierKnown`, `CarrierDelta`): zero where its source had no displacement, and the carrier record's
+entry on a prism whose whole rims are blended (`breprecord.Payload.KeepCarriers`). A class-B cut and a stacked build of
+undisplaced operands only cut their round walls short, so those faces state it too (`breprecord.Face.KeepCentre`). A step that moves the walls
+themselves, such as the erosion of a shell's cavity, drops the statement. A mesh Boolean carries the record with the
 tag it keeps, a similarity scales `d`, and a merged face takes the widest charge of its members.
 Every other planar face is judged by its tag alone, and its bound does not cover the step from a record to the tag: a
 cap of a displaced section, a face copy (`Stitch`, `Unstitch`, `PatchEdges`) and a replaced payload. A native face whose recorded direction has no provable length is

@@ -260,7 +260,7 @@ func buildSides(ctx context.Context, env topo.Env, body *topo.Body, pp Payload, 
 	}
 
 	faces := make([]*topo.Face, 0, n)
-	lift := prismView.NewWallLift(false)
+	lift := prismView.NewWallLift()
 	total := proofbound.BoundedScalar{}
 	for i, w := range walks {
 		if err := ctx.Err(); err != nil {
@@ -290,7 +290,7 @@ func buildSides(ctx context.Context, env topo.Env, body *topo.Body, pp Payload, 
 			Origins:   origins,
 			Body:      body,
 
-			NormalRecord: topo.RefNormalRecord(lift.Record(surf, chain.Segments, w.Segs)),
+			NormalRecord: topo.RefNormalRecord(lift.Record(surf, chain.Segments, w.Segs, nil)),
 			Loops: []*topo.Loop{topobuild.NewLoop(env.Alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
 				{Edge: bottomEdge, Forward: true},
 				{Edge: vertical[i+1], Forward: true},

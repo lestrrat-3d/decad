@@ -25,29 +25,30 @@ type WallRecord struct {
 	segments []sectionrecord.CurveSegment
 	picked   []int
 	tag      surfacegeom.Surface
-	// entries holds the carrier record's entry of each of segments (prism-boolean Part K §3, CR2), nil without one.
+	// entries holds the carrier record's entry of each of segments (prism-boolean Part K §3, CR2), nil without one. A
+	// negative entry states nothing.
 	entries []float64
 }
 
 // WallLift is the part of a WallRecord every wall of one loop shares.
 type WallLift struct {
-	view  Payload
-	exact bool
+	view Payload
 }
 
-// NewWallLift is the lift of pp's walls. exact states that every recorded carrier is the denoted one, whatever pp's
-// section displacement, which then moves only the ends of the segments.
-func (pp Payload) NewWallLift(exact bool) *WallLift {
-	return &WallLift{view: Payload{Frame: pp.Frame, Xform: pp.Xform, SectionDelta: pp.SectionDelta},
-		exact: exact || pp.SectionDelta == 0}
+// NewWallLift is the lift of pp's walls. It keeps pp's listing of loops with exact carriers, whose walls the section
+// displacement does not move.
+func (pp Payload) NewWallLift() *WallLift {
+	return &WallLift{view: Payload{Frame: pp.Frame, Xform: pp.Xform, SectionDelta: pp.SectionDelta,
+		ExactCarriers: pp.ExactCarriers}}
 }
 
 // Record is the record of a wall that covers the picked segments and carries tag, nil for a tag whose normal
-// Face.NormalAt does not read from a line or a circle.
-func (l *WallLift) Record(tag surfacegeom.Surface, segments []sectionrecord.CurveSegment, picked []int) topo.NormalRecord {
+// Face.NormalAt does not read from a line or a circle. entries is nil, or states for each of segments how far its denoted
+// carrier is from the recorded one.
+func (l *WallLift) Record(tag surfacegeom.Surface, segments []sectionrecord.CurveSegment, picked []int, entries []float64) topo.NormalRecord {
 	switch tag.(type) {
 	case surfacegeom.Plane, surfacegeom.Cylinder:
-		return &WallRecord{lift: l, segments: segments, picked: picked, tag: tag}
+		return &WallRecord{lift: l, segments: segments, picked: picked, tag: tag, entries: entries}
 	}
 	return nil
 }
@@ -57,8 +58,12 @@ func (r *WallRecord) Charge() topo.NormalCharge {
 	var out topo.NormalCharge
 	view := r.lift.view
 	view.Profile.Outer.Segments = r.segments
+	exact, err := view.CarrierExact(nil, 0)
+	if err != nil {
+		return topo.NormalCharge{Turn: widestTurn}
+	}
 	for _, i := range r.picked {
-		entry, stated := 0.0, r.lift.exact
+		entry, stated := 0.0, exact
 		if !stated && i < len(r.entries) {
 			entry, stated = r.entries[i], r.entries[i] >= 0
 		}

@@ -487,6 +487,7 @@ func DisplacedLoopBlend(ctx context.Context, env topo.Env, pp prismrecord.Payloa
 		return nil, false, err
 	}
 	bp.KeepWallLines(pp.Profile, whole.Profile)
+	bp.KeepCarriers(cr)
 	if call.Asym != nil {
 		call.Asym.RecordRoles = sourceRoles
 	}

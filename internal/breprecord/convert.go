@@ -60,7 +60,7 @@ func OfPrismWithRoles(pp prismrecord.Payload) (Payload, []string, error) {
 			bp.Faces = append(bp.Faces, Face{
 				Frame: pp.Frame, Wall: seg, Z0: pp.Z0, Z1: pp.Z1,
 				Z0Delta: pp.Z0Delta, Z1Delta: pp.Z1Delta, Delta: pp.SectionDelta,
-				WallLine: lines.of(seg), ExactCarrier: exact && pp.SectionDelta != 0,
+				WallLine: lines.of(seg), CarrierKnown: exact && pp.SectionDelta != 0,
 			})
 			sourceRoles = append(sourceRoles, fmt.Sprintf("side(%d,%d)", li, si))
 		}
@@ -124,7 +124,7 @@ func OfStackedWithRoles(ctx context.Context, sp stackedrecord.Payload) (Payload,
 			bp.Faces = append(bp.Faces, Face{
 				Frame: sp.Frame, Wall: seg, Z0: first.Z0, Z1: last.Z1,
 				Z0Delta: first.Z0Delta, Z1Delta: last.Z1Delta, Delta: sp.SectionDelta,
-				WallLine: lines.of(seg), ExactCarrier: exact && sp.SectionDelta != 0,
+				WallLine: lines.of(seg), CarrierKnown: exact && sp.SectionDelta != 0,
 			})
 			sourceRoles = append(sourceRoles, fmt.Sprintf("slab(%d).region(%d).side(%d,%d)",
 				col.Start, col.Region, col.LoopIndex, segment))
@@ -208,6 +208,49 @@ func (bp Payload) KeepWallLines(was, whole momentinput.Profile) {
 	}
 }
 
+// KeepCarriers states on each wall of bp how far its line or circle is from the
+// recorded one, by cr, the valid carrier record of the prism that bp is the
+// face view of. bp may state that prism on whole segments and keeps its walls
+// in record order. A wall that does not record the line or centre cr speaks of
+// keeps no statement.
+func (bp Payload) KeepCarriers(cr prismrecord.CarrierRecord) {
+	at := 0
+	for l, loop := range append([]sectionrecord.LoopRecord{cr.Profile.Outer}, cr.Profile.Holes...) {
+		for s, seg := range loop.Segments {
+			if at >= len(bp.Faces) || bp.Faces[at].Planar() {
+				return
+			}
+			if f := &bp.Faces[at]; f.Delta != 0 && sameCarrier(f.recordedWall(), seg) {
+				f.CarrierKnown, f.CarrierDelta = true, cr.Segment[l][s]
+			}
+			at++
+		}
+	}
+}
+
+// sameCarrier reports whether a and b record one line through the same two
+// points, or circles about the same centre.
+func sameCarrier(a, b sectionrecord.CurveSegment) bool {
+	if from, ok := a.(sectionrecord.LineSeg); ok {
+		to, ok := b.(sectionrecord.LineSeg)
+		return ok && from.Start == to.Start && from.End == to.End
+	}
+	from, okFrom := CircleCentre(a)
+	to, okTo := CircleCentre(b)
+	return okFrom && okTo && from == to
+}
+
+// CircleCentre is the recorded centre of a circle or an arc.
+func CircleCentre(seg sectionrecord.CurveSegment) (sectionrecord.Point2, bool) {
+	switch s := seg.(type) {
+	case sectionrecord.CircleSeg:
+		return s.Center, true
+	case sectionrecord.ArcSeg:
+		return s.Center, true
+	}
+	return sectionrecord.Point2{}, false
+}
+
 // joinStacked joins every region and exposed record of a
 // stack, charging the largest allow to its section displacement. Equal loops
 // join alike, so the columns Payload.Columns derives are unchanged.
@@ -285,7 +328,12 @@ func StackedRecord(ctx context.Context, budget *proofbound.WorkBudget, geom *sta
 			Side0: f.Side0, Side1: f.Side1, Delta: f.Delta,
 		})
 		if exactCircles {
-			out.Faces[len(out.Faces)-1].WallCarrier = f.Carrier
+			face := &out.Faces[len(out.Faces)-1]
+			face.WallCarrier = f.Carrier
+			// A drawn arc states no exact radius, but its centre is exact too.
+			if centre, ok := CircleCentre(f.Wall); ok {
+				face.KeepCentre(centre)
+			}
 		}
 	}
 	// Modify §5's audit per planar face record (general-boolean §5):
