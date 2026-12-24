@@ -207,7 +207,7 @@ func joinStacked(sp stackedrecord.Payload) (stackedrecord.Payload, error) {
 // assigned, and the record must close by counting (§4.2). geom has read
 // every slab loop and horizontal face and recorded its junctions. A topology
 // the engine does not cover is brepgeom.ErrStackedWallMiss.
-func StackedRecord(ctx context.Context, budget *proofbound.WorkBudget, geom *stackedbrep.Engine, levels []stackedbrep.Level, ref r3.Frame, xform r3.Transform, delta float64) (Payload, error) {
+func StackedRecord(ctx context.Context, budget *proofbound.WorkBudget, geom *stackedbrep.Engine, levels []stackedbrep.Level, ref r3.Frame, xform r3.Transform, delta float64, exactCircles bool) (Payload, error) {
 	faces, err := geom.AssembleFaces(levels, ref, delta)
 	if err != nil {
 		return Payload{}, err
@@ -224,6 +224,9 @@ func StackedRecord(ctx context.Context, budget *proofbound.WorkBudget, geom *sta
 			Z0: f.Z0, Z1: f.Z1, Z0Delta: f.Z0Delta, Z1Delta: f.Z1Delta,
 			Side0: f.Side0, Side1: f.Side1, Delta: f.Delta,
 		})
+		if exactCircles {
+			out.Faces[len(out.Faces)-1].WallCarrier = f.Carrier
+		}
 	}
 	// Modify §5's audit per planar face record (general-boolean §5):
 	// simplicity, orientation and nesting. It refuses; it admits nothing.
@@ -254,7 +257,7 @@ func SideOpening(ctx context.Context, budget *proofbound.WorkBudget, pp prismrec
 	})
 	var bp Payload
 	if err == nil {
-		bp, err = StackedRecord(ctx, budget, geom, levels, pp.Frame, pp.Xform, delta)
+		bp, err = StackedRecord(ctx, budget, geom, levels, pp.Frame, pp.Xform, delta, false)
 	}
 	if errors.Is(err, brepgeom.ErrStackedWallMiss) {
 		return Payload{}, fmt.Errorf(`%w: the stacked record build does not state this side opening's faces (shell-opening SO5)`, decaderr.ErrUnsupported)

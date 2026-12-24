@@ -4760,7 +4760,7 @@ result is a
 
 #### 2.3 A stacked or slab-cut BRep: the faceted view after the receivers
 
-A `Fillet` of a `brepPayload` that keeps its slabs (`Stack`: an A1 union,
+A `Fillet` or `Chamfer` of a `brepPayload` that keeps its slabs (`Stack`: an A1 union,
 general-boolean §3 "A1 as a brep") or that a blind Cut built through the same
 build (`SlabCut`: general-boolean §3 A7, A9) first takes every route of
 Table RB. When those refuse, the call runs the retained edge blend on the
@@ -4777,7 +4777,53 @@ swept wall (`wall(k)`: a circular or oblique wall) is rewritten between
 canonical vertices: an arc takes its radius from its first vertex and an
 oblique plane passes through its walked ends, so it lies only within the
 record's section displacement of the wall it denotes, and a holed union's
-merged circle carrier lies `CarrierCharge` from it. Where either is nonzero,
+merged circle carrier lies `CarrierCharge` from it.
+
+A crossing displaces where a circular wall ends, not the circle it lies on. So
+the A1 build records each wall's operand circle (`breprecord.Face.WallCarrier`,
+`Stack.ExactCircles`), and `joinedwall.Of` (`internal/joinedwall/`) gives the
+view that circle's cylinder as the wall's tag, with no displacement. The circle
+is left empty for a drawn arc, whose radius is a rounded distance, and where
+near-equal circles merged into one carrier or an operand's own circles are not
+its walls'. `joinedwall.Of` also skips a wall whose record no longer states that
+circle's centre, or whose built radius is not the record's own.
+
+A level at which another body met the cylinder splits its wall and rim into
+pieces. When the blend builds nothing on the split faces, the call reads the
+view again with the pieces of one cylinder joined into one face
+(`joinedwall.Walls.Join`). A split rim then maps to the view's one rim, closed
+or ending where another face cuts it, only when the selection holds every arc of
+it (`joinedRim`,
+`internal/brepmodify/joined_wall_view.go`): a rim is blended whole or not at
+all. `Chamfer` adds a rim's other arcs itself, as tangent continuations
+(Part R §5); `Fillet` does so under `TangentChain`. The view's result keeps the
+joined wall. `apitest/joined_cylinder_blend_test.go` checks both operations on
+such rims against the closed form of the removed volume.
+
+The tessellator cuts a wall's interior rulings at the levels of the faces beside
+it (general-boolean §4.4), and the blend refuses a face with a vertex inside. So
+the joined view alone drops the vertices inside its cylinder walls
+(`joinedwall.DropInner`): the vertex's two neighbours on its ruling are joined,
+and the facets on each side are filled again from their other corners, with the
+flattest facet as wide as it can be. The rounding this moves goes to the view's
+volume allowance and area slack. Every other route reads the wall as the
+tessellator made it.
+
+A mesh Boolean on such a BRep keeps the pieces as faces of its result, so an arc
+that a selector named on the operand keeps its ends on the result.
+Each piece keeps the tag it has on the operand, and `stateOperandCylinders`
+(`internal/booleandispatch/dispatch.go`) records the operand circle's cylinder
+beside it (`topo.TrueCylinder`). When every route that reads the result as it
+stands refuses, a `Chamfer`'s cutters included, and a selected edge lies on a
+piece, `JoinedFacetFillet` and `JoinedFacetChamfer` read a view of it with the
+walls of one recorded cylinder joined (`joinedwall.OfRetained`), under the same
+whole-rim rule. So a selection those routes build keeps its result. Only the
+walls of one stacked BRep join, and only where the retained tag states no
+departure and no displacement. A shift moves the second operand alone, so a
+shifted Boolean's result records the first operand's cylinders only. A placement
+keeps the record where the tag and the cylinder both map exactly.
+
+Where the record states no circle and a displacement is nonzero,
 a circular wall keeps its `Cylinder` tag and states `w = max(SectionDelta,
 CarrierCharge)` as the tag's `AxialDelta` (`stackedViewCharge`,
 `internal/brepmodify/stacked_view_charge.go`): its circle lies within `w` of
@@ -4915,8 +4961,9 @@ levels and is exact.
 **The record carries the exact cylinder.** `breprecord.Face.WallCarrier`
 (`brepgeom.CircleCarrier`: a centre in the face's frame and a radius in
 millimetres) is the operand circle a class-B crossing build's cylinder piece
-lies on (general-boolean §4.1). Only a `CircleSeg` source sets it, so a wall
-on an arc-walled operand records none. `brepgeom.PrismWallSet.Claims` returns,
+lies on (general-boolean §4.1), or the operand circle of an A1 or slab-cut
+build's wall (§2.3). A crossing build sets it from a `CircleSeg` source only, so
+its wall on an arc-walled operand records none. `brepgeom.PrismWallSet.Claims` returns,
 per section segment, the face that claims it under P5 and that wall's carrier
 mapped into `F`.
 
@@ -5501,7 +5548,7 @@ The brep route is implemented in `internal/brepmodify/`. Each piece below ships 
 | Restatement (§5.2) | `brepgeom.Restate`, `brepgeom.PlanarFrame` |
 | Asymmetric reference-face mapping (§5.1) | `asymmetric.go`; route L's side in `loop_route.go` |
 | Displaced reading (§4.4, Table PD) | `displaced_blend.go`; `breprecord.Face.WallCarrier` |
-| Faceted views (§2.1–§2.3) | `shell_view.go`, `exact_carrier_view.go`, `stacked_view.go` |
+| Faceted views (§2.1–§2.3) | `shell_view.go`, `exact_carrier_view.go`, `stacked_view.go`, `joined_wall_view.go`; `internal/joinedwall/` |
 
 Still refused: the selections Table SB lists, a `facetedPayload` receiver (reach SX9), and an asymmetric selection
 that route E and route L both decline (reach SX16).

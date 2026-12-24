@@ -112,7 +112,7 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		if bp, ok := b.Payload.(breprecord.Payload); ok {
 			tangent = stackedTangentEnds(b, bp)
 		}
-		out, matched, viewErr := stackedViewBlend(ctx, env, hooks, b, edges,
+		out, matched, viewErr := stackedViewBlend(ctx, env, hooks, b, edges, nil,
 			func(view *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge, _ map[*topo.Edge]*topo.Face) (*topo.Body, bool, error) {
 				return retainedblend.FilletTangent(ctx, env, view, fp, edges, rmm, rDelta, tangent)
 			})
@@ -178,7 +178,8 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		// A closed circular rim between two retained faces rebuilds the held
 		// mesh near it (agent-docs/modify-design.md Part E). A selection it does
 		// not recognize keeps the ordinary S3 refusal and its edge context.
-		if out, recognized, err := retainedblend.Fillet(ctx, env, b, fp, edges, rmm, rDelta); recognized || err != nil {
+		out, recognized, err := retainedblend.Fillet(ctx, env, b, fp, edges, rmm, rDelta)
+		if recognized || err != nil {
 			return Result{Body: out}, err
 		}
 	}

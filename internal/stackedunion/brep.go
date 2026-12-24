@@ -276,7 +276,10 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 	for i, level := range b.levels {
 		faceLevels[i] = stackedbrep.Level{Held: level.Held, Delta: level.Delta}
 	}
-	out, err := breprecord.StackedRecord(ctx, b.st.budget, b.geom, faceLevels, b.st.va.Proxy.Frame, b.st.va.Proxy.Xform, faceDelta)
+	// No walk moved a circle (above), so a wall lies on the circle its operand
+	// recorded, unless the operand was displaced itself or circles merged.
+	exactCircles := b.aliasCharge == 0 && b.st.va.exactCircles() && b.st.vb.exactCircles()
+	out, err := breprecord.StackedRecord(ctx, b.st.budget, b.geom, faceLevels, b.st.va.Proxy.Frame, b.st.va.Proxy.Xform, faceDelta, exactCircles)
 	if err != nil {
 		return brepPayload{}, err
 	}
@@ -285,7 +288,7 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 	if !b.cut {
 		// A1's union result keeps its slabs for a further co-directional
 		// Union (§4.1). The crossing Cut's holed slabs are not A1 operands.
-		stack := &brepStack{Delta: stackDelta}
+		stack := &brepStack{Delta: stackDelta, ExactCircles: exactCircles}
 		for k, regions := range b.slabs {
 			lo, hi := b.levels[k], b.levels[k+1]
 			stack.Slabs = append(stack.Slabs, stackedrecord.Slab{Regions: regions,

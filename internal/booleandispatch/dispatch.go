@@ -15,12 +15,14 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
+	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
 	"github.com/lestrrat-3d/decad/internal/crossbore"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facemerge"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/joinedwall"
 	"github.com/lestrrat-3d/decad/internal/loftcylinder"
 	"github.com/lestrrat-3d/decad/internal/loftfacestrim"
 	"github.com/lestrrat-3d/decad/internal/loftmirror"
@@ -39,6 +41,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
 )
 
@@ -539,6 +542,7 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 			eval.Payload.Src, eval.Payload.Groups = src, groups
 		}
 	}
+	stateOperandCylinders(&eval, a, b)
 
 	volume := measurement.Measurement{Value: units.CubicMillimeters(eval.Volume),
 		Exactness: measurement.ExactnessOf(eval.VolumeBound), Bound: units.CubicMillimeters(eval.VolumeBound)}
@@ -661,4 +665,22 @@ func AnalyticIntersect(ctx context.Context, env topo.Env, a, b *topo.Body) (*top
 		return nil, false, err
 	}
 	return body, true, nil
+}
+
+// stateOperandCylinders records, beside the tag of each wall of a stacked BRep
+// operand, the cylinder the wall was cut from (internal/joinedwall), so that the
+// pieces a level cut from one cylinder can be told to be one wall. The pieces
+// stay faces of their own with the surfaces they have on the operand. A shift
+// moves b alone, so a shifted result states none for b's walls.
+func stateOperandCylinders(eval *booleaneval.Evaluation, a, b *topo.Body) {
+	offset := 0
+	for i, operand := range [2]*topo.Body{a, b} {
+		if i > 0 && eval.Shift != nil {
+			return
+		}
+		if bp, ok := operand.Payload.(breprecord.Payload); ok {
+			eval.Payload.Groups = joinedwall.Of(operand, bp).State(eval.Payload.Groups, offset)
+		}
+		offset += len(topobuild.Faces(operand))
+	}
 }

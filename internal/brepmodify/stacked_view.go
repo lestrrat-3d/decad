@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/joinedwall"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
@@ -18,7 +19,7 @@ import (
 // mesh with each analytic face kept as a retained tag, and the retained edge
 // blend proves its own result there, as it does for a mesh Boolean result.
 func stackedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Body, edges []*topo.Edge,
-	blend viewBlendFunc,
+	refs map[*topo.Edge]*topo.Face, blend viewBlendFunc,
 ) (*topo.Body, bool, error) {
 	bp, ok := b.Payload.(breprecord.Payload)
 	if !ok || (bp.Stack == nil && !bp.SlabCut) || len(edges) == 0 {
@@ -31,7 +32,10 @@ func stackedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Bo
 	// plane passes through its walked ends, so it lies only within the record's
 	// section displacement of the wall it denotes, and a holed union's merged
 	// carrier lies CarrierCharge from it. Where either is nonzero:
-	//   - a circular wall keeps its Cylinder tag and states that displacement on
+	//   - a circular wall whose operand circle the record states takes that
+	//     circle as its tag, which is the surface it denotes, and states no
+	//     displacement (joinedwall.Of);
+	//   - any other circular wall keeps its Cylinder tag and states that displacement on
 	//     it, for the retained edge blend to charge or refuse (stackedViewCharge);
 	//   - an oblique planar wall keeps its Plane tag when its tilt is certified
 	//     (stackedViewTilt) and states it: NormalBound as its departure and
@@ -39,8 +43,22 @@ func stackedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Bo
 	//   - every other swept wall stays in the view untagged, a plain faceted
 	//     obstacle as a displaced prism's side faces are (brep-modify §2.2).
 	tilt := stackedViewTilt(b, bp)
-	out, matched, err := retainedViewBlend(ctx, env, hooks, b, edges, nil, stackedViewUntag(b, bp, tilt),
-		stackedViewCharge(b, bp), tilt, blend)
+	circles := joinedwall.Of(b, bp)
+	run := func(circles joinedwall.Walls) (*topo.Body, bool, error) {
+		return retainedViewBlend(ctx, env, hooks, b, edges, refs, stackedViewUntag(b, bp, tilt, circles),
+			stackedViewCharge(b, bp, circles), tilt, circles, blend)
+	}
+	out, matched, err := run(circles)
+	if ctx.Err() == nil && (!matched || err != nil) {
+		// A slab level splits a cylinder's wall where another body met it. Read
+		// the pieces as the one wall they are (joinedwall.Walls), and keep the first
+		// refusal where that builds nothing either.
+		if whole, joins := circles.Join(); joins {
+			if body, ok, wholeErr := run(whole); ok && wholeErr == nil {
+				return body, true, nil
+			}
+		}
+	}
 	if viewMissed(ctx, err) {
 		// The view never read the selection: the receivers' refusal stands.
 		return nil, false, nil
@@ -50,19 +68,21 @@ func stackedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Bo
 
 // stackedViewUntag lists, by index in topobuild.Faces order, the faces of b
 // whose surface the view must not keep as a retained tag: every face but a
-// planar record face, a charged circular wall (stackedViewCharge) and a tilted
+// planar record face, a circular wall of recorded circle or with a charge
+// (stackedViewCharge) and a tilted
 // oblique wall (tilt, from stackedViewTilt) once the record bp carries a section
 // displacement or a carrier charge, and none otherwise.
-func stackedViewUntag(b *topo.Body, bp breprecord.Payload, tilt map[int]viewTilt) map[int]struct{} {
+func stackedViewUntag(b *topo.Body, bp breprecord.Payload, tilt map[int]viewTilt, circles joinedwall.Walls) map[int]struct{} {
 	if bp.SectionDelta() == 0 && bp.CarrierCharge == 0 {
 		return nil
 	}
-	charge := stackedViewCharge(b, bp)
+	charge := stackedViewCharge(b, bp, circles)
 	untag := map[int]struct{}{}
 	for i, f := range topobuild.Faces(b) {
 		_, charged := charge[i]
 		_, tilted := tilt[i]
-		if charged || tilted || recordPlanarFace(b, f) {
+		_, recorded := circles.Tags[i]
+		if recorded || charged || tilted || recordPlanarFace(b, f) {
 			continue
 		}
 		untag[i] = struct{}{}

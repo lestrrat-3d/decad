@@ -350,9 +350,10 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 			DDelta: dDelta, OtherDelta: o.asym.OtherDelta}
 	}
 
-	res, err := brepmodify.Chamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), bodyNode(b), brepmodify.ChamferCall{
+	call := brepmodify.ChamferCall{
 		Sel: fmt.Sprint(sel), Edges: edgeNodes(edges), D: dmm, DDelta: dDelta, Asym: asym, Hooks: modifyHooks(),
-	})
+	}
+	res, err := brepmodify.Chamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), bodyNode(b), call)
 	if err != nil {
 		// Convex edges of an axis-square solid that share a corner have no route of their own: the solid less the wedge of
 		// each edge is their chamfer (agent-docs/orthogonal-design.md B17).
@@ -405,6 +406,11 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 			if ok {
 				return commitResult(ctx, OperationChamfer, b, rr)
 			}
+		}
+		// A rim of a mesh result that a level of its operand split is blended whole, after every route that reads the result as
+		// it stands (agent-docs/modify-design.md Part B §2.3).
+		if joined, ok := brepmodify.JoinedFacetChamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), bodyNode(b), call); ok {
+			return commitResult(ctx, OperationChamfer, b, joined)
 		}
 		return nil, err
 	}

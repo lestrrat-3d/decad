@@ -9,6 +9,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/facetproof"
+	"github.com/lestrrat-3d/decad/internal/joinedwall"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -37,7 +39,7 @@ func shellViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Body
 	if !ok || (bp.BossShell == nil && bp.PocketShell == nil) || len(edges) == 0 {
 		return nil, false, nil
 	}
-	return retainedViewBlend(ctx, env, hooks, b, edges, refs, nil, nil, nil, blend)
+	return retainedViewBlend(ctx, env, hooks, b, edges, refs, nil, nil, nil, joinedwall.Walls{}, blend)
 }
 
 // viewBlendFunc runs the retained edge blend on a faceted view: view is the
@@ -54,15 +56,35 @@ type viewBlendFunc func(view *topo.Body, fp facetedrecord.Payload, edges []*topo
 // HasAxialDelta, AxialDelta); a charged face that is not a retained Cylinder
 // group is untagged instead. tilt, when non-nil, maps an oblique planar wall of
 // b (by the same index) to the tilt its retained Plane tag states
-// (applyViewTilt); a face that is not such a group is untagged instead. matched
-// follows shellViewBlend's rule.
+// (applyViewTilt); a face that is not such a group is untagged instead. circles
+// restates and joins the walls whose operand circle is known (joinedwall.Walls);
+// where it joins any, the vertices inside the view's cylinder walls go
+// (joinedwall.DropInner).
+// matched follows shellViewBlend's rule.
 func retainedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Body, edges []*topo.Edge,
 	refs map[*topo.Edge]*topo.Face, untag map[int]struct{}, charge map[int]float64,
-	tilt map[int]viewTilt, blend viewBlendFunc,
+	tilt map[int]viewTilt, circles joinedwall.Walls, blend viewBlendFunc,
 ) (*topo.Body, bool, error) {
 	fp, audit, err := booleaneval.View(ctx, b, hooks.Mesher)
 	if err != nil {
 		return nil, true, viewBuildError{err}
+	}
+	src := fp.Src
+	groups, joined, ok := circles.Apply(fp.Groups, src, 0)
+	if !ok {
+		return nil, false, nil
+	}
+	fp.Groups, fp.Src = groups, joined
+	if circles.Joined != nil {
+		var dropped bool
+		if fp, src, dropped, err = joinedwall.DropInner(ctx, fp, src); err != nil {
+			return nil, true, viewBuildError{err}
+		}
+		if dropped {
+			if audit, err = facetproof.AuditFacetedMesh(ctx, fp.Verts, fp.Tris); err != nil {
+				return nil, true, viewBuildError{err}
+			}
+		}
 	}
 	if len(untag) > 0 || len(charge) > 0 || len(tilt) > 0 {
 		groups := slices.Clone(fp.Groups)
@@ -99,11 +121,11 @@ func retainedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.B
 	if err != nil {
 		return nil, true, viewBuildError{err}
 	}
-	fp, ok := view.Payload.(facetedrecord.Payload)
+	fp, ok = view.Payload.(facetedrecord.Payload)
 	if !ok {
 		return nil, false, nil
 	}
-	faceMap, ok := viewFaces(b, view, fp)
+	faceMap, ok := viewFaces(b, view, fp, circles)
 	if !ok {
 		return nil, false, nil
 	}
@@ -114,6 +136,9 @@ func retainedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.B
 	}
 	for i, e := range edges {
 		ve, ok := viewEdge(view, faceMap, e)
+		if !ok {
+			ve, ok = joinedRim(circles, b, view, fp, src, edges, e)
+		}
 		if !ok {
 			return nil, false, nil
 		}
@@ -127,7 +152,7 @@ func retainedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.B
 		}
 		viewRefs[ve] = ref
 	}
-	return blend(view, fp, mapped, viewRefs)
+	return blend(view, fp, uniqueEdges(mapped), viewRefs)
 }
 
 // viewBuildError marks a refusal raised while building the faceted view,
@@ -140,9 +165,10 @@ func (e viewBuildError) Unwrap() error { return e.err }
 
 // viewFaces maps each face of b to the faces of its view that the face's own
 // group built (facetedrecord.Payload FaceOf and Src). The view's groups are b's
-// faces in topobuild.Faces order (booleaneval.View). ok is false when the
+// faces in topobuild.Faces order (booleaneval.View), and every face circles
+// joined into one group has that group's images. ok is false when the
 // view's facets name a group or face outside the two bodies.
-func viewFaces(b, view *topo.Body, fp facetedrecord.Payload) (map[*topo.Face][]*topo.Face, bool) {
+func viewFaces(b, view *topo.Body, fp facetedrecord.Payload, circles joinedwall.Walls) (map[*topo.Face][]*topo.Face, bool) {
 	source := topobuild.Faces(b)
 	built := topobuild.Faces(view)
 	if len(fp.FaceOf) != len(fp.Src) {
@@ -161,6 +187,11 @@ func viewFaces(b, view *topo.Body, fp facetedrecord.Payload) (map[*topo.Face][]*
 		}
 		seen[f] = struct{}{}
 		out[source[g]] = append(out[source[g]], f)
+	}
+	for i, g := range circles.Joined {
+		if i != g {
+			out[source[i]] = out[source[g]]
+		}
 	}
 	return out, true
 }

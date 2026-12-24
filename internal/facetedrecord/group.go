@@ -105,6 +105,10 @@ type Group struct {
 	// from the operand face, and a placement and a similarity map it. nil states nothing. A plane it states belongs to the
 	// Surface it names alone.
 	TruePlane *topo.TruePlane
+	// TrueCylinder states the drawn cylinder a retained Cylinder group's true patch lies on, where the tag's radius is a
+	// rebuilt one (topo.TrueCylinder). A mesh Boolean of a stacked BRep states it for the BRep's walls, a later one copies it,
+	// and a placement maps it where the image is exact. Every other move drops it. nil states nothing.
+	TrueCylinder *topo.TrueCylinder
 	// FilletCarrier is the positional evidence of the source fillet.
 	FilletCarrier *topo.FilletCarrier
 	Denoted       *surfacenormal.Revolved

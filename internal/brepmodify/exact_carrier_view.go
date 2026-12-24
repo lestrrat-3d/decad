@@ -5,6 +5,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/displacedface"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/joinedwall"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -47,7 +48,7 @@ func exactCarrierViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *to
 	if err != nil || !kept {
 		return nil, false, err
 	}
-	return retainedViewBlend(ctx, env, hooks, b, edges, refs, untag, nil, nil, blend)
+	return retainedViewBlend(ctx, env, hooks, b, edges, refs, untag, nil, nil, joinedwall.Walls{}, blend)
 }
 
 // displacedSideFaces lists, by index in topobuild.Faces order, every face of

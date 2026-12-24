@@ -3693,3 +3693,9 @@
 15	0.00	TestSectionDisplacedOutlineIsGuarded
 15	0.00	TestSectionBelowADisplacedNegativeCap
 15	0.00	TestShiftedFlushUnionVerifies
+12	0.00	TestJoinedCylinderRimBlend
+12	0.00	TestJoinedCylinderRimBlendOneArc
+12	0.00	TestJoinedCylinderCornerFillet
+12	0.00	TestJoinedCylinderCutKeepsRimArcs
+12	0.00	TestJoinedCylinderOpenRimFillet
+12	0.00	TestStackedRimChamferKeepsAreaBound

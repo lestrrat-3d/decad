@@ -67,7 +67,11 @@ func (b *Engine) LoopOf(region brepgeom.Profile, budget *proofbound.WorkBudget) 
 		if err != nil {
 			return Loop{}, err
 		}
-		carriers[i] = b.Canonical(carriers[i])
+		own := carriers[i]
+		carriers[i] = b.Canonical(own)
+		if carriers[i].Kind == ubCircle && (carriers[i] != own || w.RadiusBound != 0) {
+			b.displaced[carriers[i]] = struct{}{}
+		}
 		starts[i], ends[i], err = ubEnds(seg, w)
 		if err != nil {
 			return Loop{}, err
