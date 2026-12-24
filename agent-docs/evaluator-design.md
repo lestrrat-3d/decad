@@ -1162,9 +1162,21 @@ Booleans and modify rewrites do not inherit that source marker. A failed
 embedding, non-finite bound or canceled context returns without retiring the
 receiver.
 
+A solid `brepPayload` with a round wall or a displaced corner, and no blend face,
+loop band or shell band, takes the same transfer. Its `Tessellate(VerifyAll)`
+charges the displacement and each chord in the face bounds, and
+`auditHeldScaleContact` checks its facet pairs. The chord is the first of 0.001,
+0.002, 0.005, 0.01, 0.015, 0.02, 0.03 and 0.05 mm, each divided by
+`max(1, factor)` and rounded down, that builds; the facet-pair audit's ceiling
+refuses the finer ones on a large part. A later placement reads the volume from
+the image's mesh, so there the bound is the mesh's. Any `brepPayload` source also
+publishes a volume: the image denotes the similar set, so its volume is the
+source's volume times the factor cubed. `facetedrecord.ScaledVolume` takes that
+reading where it is tighter than the mesh's, and refuses where the two disagree.
+
 An exact line-only `stackedPrismPayload`, or an A1 `brepPayload` that keeps its
 stack, takes this transfer when it is a solid with zero section and level
-displacements. A BRep also needs line-only planar and swept faces, no blend or
+displacements. This BRep also needs line-only planar and swept faces, no blend or
 shell band, and zero side-line split displacement. The source's own
 `Tessellate(VerifyAll)` must supply the complete boundary and occupied-volume
 proof at 0.1 mm. An exact facet-pair audit checks the held mesh for contact

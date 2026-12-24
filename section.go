@@ -2,6 +2,7 @@ package decad
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/boolchain"
@@ -149,17 +150,18 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		}
 		return sectionclip.ReconstructExactSection(ctx, profile, plane)
 	}
-	if _, ok := payload.(stackedPrismPayload); ok {
-		// OperandFromPayload admits every stacked prism.
-		operand, _ := stackedunion.OperandFromPayload(payload)
-		return sectionclip.StackSection(ctx, operand.Proxy, operand.Slabs, plane)
-	}
-	if _, ok := payload.(brepPayload); ok {
-		operand, admitted := stackedunion.OperandFromPayload(payload)
-		if !admitted {
-			return nil, nil, fmt.Errorf(`%w: section needs an authenticated BRep slab`, ErrUnsupported)
+	switch payload.(type) {
+	case stackedPrismPayload, brepPayload:
+		s, profiles, err := recordedStackSection(ctx, payload, plane)
+		if !errors.Is(err, ErrUnsupported) {
+			return s, profiles, err
 		}
-		return sectionclip.StackSection(ctx, operand.Proxy, operand.Slabs, plane)
+		// The record's slabs do not answer on this plane. The operands the
+		// Boolean was built from may.
+		if s, profiles, histErr := booleanHistorySection(ctx, b, plane); histErr == nil || ctx.Err() != nil {
+			return s, profiles, histErr
+		}
+		return nil, nil, err
 	}
 	if fp, ok := payload.(facetedPayload); ok {
 		profile, admitted := sectionclip.SmoothRectangularSectionRecord(fp, plane)
@@ -247,7 +249,18 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 	return sectionclip.ReconstructExactSection(ctx, profile, plane)
 }
 
-// booleanHistorySection sections a mesh Union, Cut or Intersect result from
+// recordedStackSection sections a stacked prism or a BRep through the slabs its
+// record keeps.
+func recordedStackSection(ctx context.Context, payload topo.Payload, plane r3.Frame) (*sketch.Sketch, []*sketch.Profile, error) {
+	// OperandFromPayload admits every stacked prism.
+	operand, admitted := stackedunion.OperandFromPayload(payload)
+	if !admitted {
+		return nil, nil, fmt.Errorf(`%w: section needs an authenticated BRep slab`, ErrUnsupported)
+	}
+	return sectionclip.StackSection(ctx, operand.Proxy, operand.Slabs, plane)
+}
+
+// booleanHistorySection sections a Union, Cut or Intersect result from
 // the two operands its public record names, when that record proves the result
 // denotes the operation over them exactly (agent-docs/section-design.md). It
 // stays in root because it reads Document.producers.
@@ -257,7 +270,7 @@ func booleanHistorySection(ctx context.Context, b *Body, plane r3.Frame) (*sketc
 		return nil, nil, fmt.Errorf(`%w: section needs an original certified smooth loft or an exact two-body Boolean history`,
 			ErrUnsupported)
 	}
-	op, inputs, ok := boolchain.Expandable(historySourceIn(ctx, d), ownNode(b))
+	op, inputs, ok := boolchain.RecordedOperands(historySourceIn(ctx, d), ownNode(b))
 	if !ok || len(inputs) != 2 {
 		return nil, nil, fmt.Errorf(`%w: section needs an original certified smooth loft or an exact two-body Boolean history`,
 			ErrUnsupported)

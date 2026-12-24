@@ -775,7 +775,7 @@
 4	0.02	TestBrepChamferAllStraightOuterEdges
 4	0.20	TestBrepLoopNetworkBoxTwoFaces
 4	0.10	TestBrepPartialArcChainLug
-4	0.05	TestBrepPartialChamferStagedSurvey
+4	0.05	TestBrepPartialChamferWallSurvey
 4	1.60	TestBrepRouteEFilletObliqueBossEdges
 4	0.01	TestBrokenNURBSKnotVectorRefuses
 4	0.01	TestCapBlendBoundsEnclosesPlacedVertices
@@ -998,6 +998,10 @@
 4	0.01	TestVertexPlacedRevolveBoundEnclosesDisplacement
 4	0.01	TestWallReadingExactHeightArm
 4	0.01	TestWholeCircleEdgeSeamVertices
+4	0.04	TestExactCutLocatesPointsThroughOperands
+4	0.05	TestMovedExactCutIsNotReadAtItsOperands
+4	0.11	TestExactCutProvesThinWall
+4	0.14	TestExactCutWithRoundWallScales
 5	0.01	FuzzFillet
 5	0.01	TestArrangeRefusals
 5	0.01	TestAsymmetricChamferRevolveJunction
@@ -1456,7 +1460,7 @@
 6	18.00	TestUnionBevelBlankAndEmbeddedRootTeeth
 6	0.01	TestUnionCommandRecordsFewerThanTwoBodies
 6	6.90	TestUnionHoledNoSharedSpanBossKeepsMeshPath
-6	3.00	TestUnionHoledSharedSpanScaleRefusesCharged
+6	3.00	TestUnionHoledSharedSpanScalesCharged
 6	0.01	TestUnionManyKeepsSeparatePrismLumps
 6	0.01	TestUnionRejectsEdgeEdgePointTouch
 6	7.80	TestUnionTangentContactTakesMeshPath
@@ -1493,7 +1497,7 @@
 7	6.10	TestBrepLoopNetworkBooleanTerminalHalves
 7	0.20	TestBrepPartialArcChainFlatOneCall
 7	0.10	TestBrepPartialArcChainLugOneCap
-7	0.02	TestBrepSectionRefusesBodyWithoutCertifiedSlabs
+7	0.02	TestBrepSectionWithoutCertifiedSlabsReadsOperands
 7	0.50	TestCIShardsCoverEveryAPITest
 7	0.02	TestCapBlendAsymmetricCircularRim
 7	0.01	TestCapBlendCapContourVertexBoundCoversWallDirection

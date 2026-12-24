@@ -1,12 +1,18 @@
 package verifyrun
 
 import (
+	"context"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/meshthick"
 	"github.com/lestrrat-3d/decad/internal/orthoshell"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
+	"github.com/lestrrat-3d/r3"
 )
 
 // facetedWallSlack is the relative allowance, of the held mesh's diameter, for
@@ -25,19 +31,53 @@ func facetedWall(budget *proofbound.WorkBudget, pl facetedrecord.Payload) (wallO
 	if out, ok := orthogonalWall(budget, pl); ok {
 		return out, nil
 	}
-	found, err := meshthick.Min(budget, pl.Verts, pl.Tris)
+	return rayWall(budget, pl.Verts, pl.Tris, pl.MeshBound, pl.Diameter)
+}
+
+// rayWall is facetedWall's ray reading over one closed mesh, whose facets lie
+// within bound of the true boundary.
+func rayWall(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, bound, diameter float64) (wallOutcome, error) {
+	found, err := meshthick.Min(budget, verts, tris)
 	if err != nil {
 		return wallOutcome{}, err
 	}
 	if !found.Found {
 		return wallOutcome{reason: surveyFacetedUnsupported}, nil
 	}
-	upper := found.Thickness + 2*pl.MeshBound + facetedWallSlack*math.Max(pl.Diameter, found.Thickness)
+	upper := found.Thickness + 2*bound + facetedWallSlack*math.Max(diameter, found.Thickness)
 	if proofbound.IsNonFinite(upper) {
 		return wallOutcome{reason: surveyFacetedUnsupported}, nil
 	}
 	mid := upper / 2
 	return wallOutcome{reading: &mid, bound: mid, ok: true}, nil
+}
+
+// recordedWall reads the wall of a BRep or a stacked prism from rays cast
+// through a mesh built for the question, at half the tolerance a Boolean would mesh
+// the body at (agent-docs/mesh-wall-survey-design.md §7). A body with no such mesh keeps
+// the unsupported reading; only cancellation returns an error.
+func recordedWall(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body) (wallOutcome, error) {
+	unread := wallOutcome{reason: surveyPayloadStaged}
+	if mesher == nil {
+		return unread, nil
+	}
+	share := booloperand.ChordShare(ctx, b)
+	tol, diameter, ok := meshbool.PairChordFrom(share, share)
+	if !ok {
+		return unread, ctx.Err()
+	}
+	mesh, err := mesher.VerifyAll(ctx, b, tol/2)
+	if err != nil {
+		return unread, ctx.Err()
+	}
+	if !mesh.BoundaryOK || proofbound.IsNonFinite(mesh.Bound) || mesh.Bound < 0 {
+		return unread, nil
+	}
+	out, err := rayWall(budget, mesh.Vertices, mesh.Triangles, mesh.Bound, diameter)
+	if err != nil || out.ok {
+		return out, err
+	}
+	return unread, nil
 }
 
 // orthogonalWall reads the wall of a faceted body every face of which squares to a world axis, with no vertex bound,

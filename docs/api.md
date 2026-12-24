@@ -559,7 +559,7 @@ validity of such a result undecided. A geometric failure is a `*decad.BooleanErr
 | `Document.Bindings` | Lists every parameter read in call order: name, source text, value and direct dependencies. |
 | `decad.ExactOnly` | A `decad.New` option. Refuses any operation that only such a move would allow. |
 | `decad.Transform` | Returns a command that moves a body by an `r3.Transform` and retires the input. Rounding a faceted body's moved vertices can fold its held mesh; `Copy` and `Transform` build the body and `Verify` reports the fold. |
-| `decad.ScaledAt` | Returns a command that scales a supported body uniformly about an anchor point. A scaled mesh Boolean result keeps the retained plane, cylinder, sphere and torus surfaces of its faces with their radii scaled; its other faces read `Faceted`. Other faceted solids, such as `LoftSections` and `LoftFromPoint` results or a fillet of a mesh Boolean result, scale too, and `Verify` runs the self-crossing audit of the result; they keep their plane faces and retained cylinder, sphere and torus faces, and their other curved faces read `Faceted`. Sheets are refused. |
+| `decad.ScaledAt` | Returns a command that scales a supported body uniformly about an anchor point. An exact `Union`, `Cut` or `Intersect` result with round walls scales too, and its volume keeps the tighter of the scaled source volume and the mesh reading. A scaled mesh Boolean result keeps the retained plane, cylinder, sphere and torus surfaces of its faces with their radii scaled; its other faces read `Faceted`. Other faceted solids, such as `LoftSections` and `LoftFromPoint` results or a fillet of a mesh Boolean result, scale too, and `Verify` runs the self-crossing audit of the result; they keep their plane faces and retained cylinder, sphere and torus faces, and their other curved faces read `Faceted`. Sheets are refused. |
 | `decad.Patterned` | Returns a command that makes one body holding every instance of a `decad.PatternSpec`. |
 | `decad.PathPattern` | Returns a command that copies a body along a `decad.Path`. Its `decad.PathStations` argument is a `decad.PathCount`, which spaces a count of instances at equal arc length, or a `decad.PathSpacing`, which places them a stated arc-length distance apart. The copies keep the body's orientation, or turn to follow the path with `PathPatternCommand.Follow`, about its start or the point `PathPatternCommand.FollowAbout` names. |
 | `decad.PatternCopies` | Returns a command that makes the extra instances as separate bodies. |
@@ -676,17 +676,16 @@ whole arcs, its axis is resolved exactly, and its sweep is `FullRevolution`
 or a whole turn in degrees; points on the axis are included. Such a body
 answers `PointOnBoundary` for a point exactly on its boundary and
 `PointInside` or `PointOutside` for a point off it. An extrude whose computed level lacks an exact denotation, a chamfered end,
-a prism Boolean result whose section moved,
 a pocket crossing a through hole, a partial or radian-stated revolve, every
-other body except the mesh Boolean results described next, and a point on an
+other body except the Boolean results described next, and a point on an
 arc's chord or on two loops at once are classified through the verified mesh
 at the given tolerance and can read `PointUndecided` near the boundary.
 `Body.DistanceToPoint` from a point the mesh puts outside, near a bore or slot
 of a large body, reads within the mesh bound of the exact distance when a chain
 of points clear of the mesh by more than its bound leads out of the body's box.
 
-A mesh `Union`, `Cut` or `Intersect` result first combines its operands'
-exact answers through the operation history. A point inside either operand
+A `Union`, `Cut` or `Intersect` result that its own record does not decide
+first combines its operands' exact answers through the operation history. A point inside either operand
 of a `Union` is inside it; a point inside the target of a `Cut` and on the
 tool's boundary is on its boundary; a point outside either operand of an
 `Intersect` is outside it. Each operand answers from its own exact record as

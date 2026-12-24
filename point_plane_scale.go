@@ -13,8 +13,8 @@ import (
 
 // ScaledAt returns the command that scales b uniformly about anchor. Do
 // returns the positive uniform image of an authenticated point-loft
-// Split slab, exact line/circular solid prism, line-only stack or stack-backed
-// BRep, solid Revolve (complete or partial), audited faceted Boolean result,
+// Split slab, exact line/circular solid prism, line-only stack, solid BRep with
+// no blend face, solid Revolve (complete or partial), audited faceted Boolean result,
 // or other faceted solid about anchor, then retires b. A nil context or a nil b
 // is ErrDegenerate. For a faceted result, Verify runs the crossing audit of the
 // scaled held mesh.
@@ -93,7 +93,7 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 			case stackedPrismPayload:
 				fp, err = stackedScaleSource(ctx, shape, source)
 			case brepPayload:
-				fp, err = brepScaleSource(ctx, shape, source)
+				fp, err = brepScaleSource(ctx, shape, source, s)
 			default:
 				return nil, fmt.Errorf("%w: this body has no certified similarity source", ErrUnsupported)
 			}
@@ -113,6 +113,12 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 	})
 	if err != nil {
 		return nil, err
+	}
+	if _, ok := bodyNode(b).ReadPayload().(brepPayload); ok {
+		scaled.n.Volume, err = facetedrecord.ScaledVolume(bodyNode(b).Volume, scaled.n.Volume, s)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
