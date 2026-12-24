@@ -94,7 +94,11 @@ func (b *Body) locatePoint(ctx context.Context, p r3.Vec, tol units.Value) (Poin
 	if !mesh.n.BoundaryOK || !mesh.n.SymDiffOK {
 		return PointUndecided, nil
 	}
-	result, err = pointquery.LocatePrepared(ctx, p, mesh.pointQueryData(), mesh.n.Bound, mesh.n.VolSymDiff)
+	surface, err := mesh.n.SurfaceBound(ctx)
+	if err != nil {
+		return PointUndecided, err
+	}
+	result, err = pointquery.LocatePrepared(ctx, p, mesh.pointQueryData(), surface, mesh.n.VolSymDiff)
 	return PointLocation(result), err
 }
 

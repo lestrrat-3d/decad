@@ -287,7 +287,7 @@ func (r *Run) Setup(moving []*topo.Body) {
 	for i := range r.Movers {
 		mv := &r.Movers[i]
 		if r.Spec.Kind != motionbound.MotionPrismatic {
-			mv.Rho = motionbound.MoverAxisRadius(mv.Body.Bounds, r.Spec.Frame)
+			mv.Rho = motionbound.MoverAxisRadius(mv.Body.StatedBounds(), r.Spec.Frame)
 		}
 		// The swept box covers every pose from where the path's box was read:
 		// for a Revolute or a Prismatic that is the mover at rest — the
@@ -298,7 +298,7 @@ func (r *Run) Setup(moving []*topo.Body) {
 			motionbound.MoverTravel(r.Spec.Frame, mv.Rho, zero, r.Spec.FromP),
 			motionbound.MoverTravel(r.Spec.Frame, mv.Rho, zero, r.Spec.ToP),
 		)
-		lo, hi, ok := motionbound.MoverSweptBox(mv.Body.Bounds, r.Spec.Frame, travel)
+		lo, hi, ok := motionbound.MoverSweptBox(mv.Body.StatedBounds(), r.Spec.Frame, travel)
 		swept[i] = SweptBox{Lo: lo, Hi: hi, Ok: ok}
 	}
 	r.FormPairs(swept)
@@ -340,7 +340,8 @@ func (r *Run) ReadBodies(groups [][]*topo.Body) {
 		mv := &r.Movers[i]
 		mv.R0 = moverRecordRadius(r.Ctx, mv.Body)
 		mv.HeldRadius = math.Inf(1)
-		if fp, ok := mv.Body.Payload.(facetedrecord.Payload); ok {
+		// A canceled read leaves the radius infinite, which proves nothing.
+		if fp, ok, err := facetedrecord.Settled(r.Ctx, mv.Body); ok && err == nil {
 			mv.HeldRadius = motionbound.HeldRadiusUpper(fp.Verts, fp.MeshBound)
 		}
 		mv.Area = proofbound.AbsSumUpper(mv.Body.Area.Value.Base(), mv.Body.Area.Bound.Base())

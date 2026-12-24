@@ -198,7 +198,9 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii", "GeometryPending", "HeldChecks",
 		// UnionSources only lets a later Boolean build from exact sections. It says nothing about this body.
 		"UnionSources"},
-	reflect.TypeFor[Body](): {"pairReports", "digest", "placement", "cut", "cutOf"},
+	// Surface is the HeldChecks of the body the mesh is held by.
+	reflect.TypeFor[topo.Mesh](): {"Surface"},
+	reflect.TypeFor[Body]():      {"pairReports", "digest", "placement", "cut", "cutOf"},
 	// step names the build step that committed the operation, which is not part of what the body is.
 	reflect.TypeFor[Operation](): {"step"},
 	// memo is the distance that the slab's other fields give.

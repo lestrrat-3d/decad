@@ -3799,3 +3799,4 @@
 15	0.01	TestChamferAllEdgesOfHoledBoxMeshes
 15	0.01	TestChamferAllEdgesOfHoledBoxRefusesAHoleAtABevel
 15	0.01	TestChamferAllEdgesOfHoledBoxStaysPlaced
+15	0.25	TestVerifyDecidesAChainOfLongSpans

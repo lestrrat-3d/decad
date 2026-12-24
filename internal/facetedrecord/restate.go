@@ -49,6 +49,10 @@ func Restate(ctx context.Context, body *topo.Body, fp Payload, chord float64) (*
 		SymDiffOK:  true,
 		Located:    fp.LocatedVolume(),
 		Source:     src,
+		Surface:    body.SurfaceChecks(),
+	}
+	if body.LateWide != nil {
+		m.LateReach = body.LateWide.Reach
 	}
 	// The payload's own per-vertex record is restated unchanged, and each
 	// face's bound is the largest δ(t) over its own facets

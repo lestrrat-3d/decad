@@ -305,6 +305,9 @@ func buildSnapshot(ctx context.Context, budget *proofbound.WorkBudget, mesher ve
 	case prismrecord.Payload:
 		entry.Solid, entry.OK, err = planarband.PrismSolid(ctx, budget, payload, prismFaceIndex(b))
 	case facetedrecord.Payload:
+		if payload, _, err = facetedrecord.Settled(ctx, b); err != nil {
+			return err
+		}
 		entry.Solid, entry.Delta, entry.OK, err = planarband.FacetedSolid(budget, payload)
 	case stitchrecord.Payload:
 		entry.Solid, entry.Delta, entry.OK, err = stitchSolid(budget, b, payload)
@@ -474,7 +477,11 @@ func meshSolid(ctx context.Context, budget *proofbound.WorkBudget, mesher verifi
 		}
 		return planar.PlanarSolid{}, none, false, chordFree, nil
 	}
-	if !mesh.BoundaryOK || !measurement.FiniteValues(mesh.Bound) || mesh.Bound < 0 ||
+	surface, err := mesh.SurfaceBound(ctx)
+	if err != nil {
+		return planar.PlanarSolid{}, none, false, chordFree, err
+	}
+	if !mesh.BoundaryOK || !measurement.FiniteValues(surface) || surface < 0 ||
 		len(mesh.Source) != len(mesh.Triangles) {
 		return planar.PlanarSolid{}, none, false, chordFree, nil
 	}
@@ -490,5 +497,5 @@ func meshSolid(ctx context.Context, budget *proofbound.WorkBudget, mesher verifi
 	if err != nil || !ok {
 		return planar.PlanarSolid{}, none, false, chordFree, err
 	}
-	return solid, proofarith.MustDyOf(mesh.Bound), true, chordFree, nil
+	return solid, proofarith.MustDyOf(surface), true, chordFree, nil
 }

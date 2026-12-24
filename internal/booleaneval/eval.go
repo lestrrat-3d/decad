@@ -810,6 +810,16 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// composition and the held-mesh gate read the smaller of it and the
 	// crossing bound; vertex bounds, and so every reading of the new result's
 	// old rims, keep the crossing record. A moved copy adds its move.
+	surfaceMove := shiftDisplacement
+	if coneMove != nil {
+		surfaceMove = max(surfaceMove, coneMove.distance)
+	}
+	surfaces, err := readNearSurfaces(ctx, a, b, bmA, bmB, surfaceMove)
+	if err != nil {
+		return Evaluation{}, err
+	}
+	markUnplaced(a, ma, bmA)
+	markUnplaced(b, unmoved, bmB)
 	var sidesA, sidesB []meshbool.CapSide
 	if replay == nil && fixed == nil {
 		if (a.HasPlacedSlabs() || b.HasPlacedSlabs()) && !retainedPlaneSlabDisabled(ctx) {
@@ -1177,6 +1187,12 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		if hasShifts {
 			return Evaluation{}, meshbool.ExpectedBooleanAfterShift(err, shiftDisplacement, gaptol.Reach(ctx))
 		}
+		if clear, readErr := surfaces.clear(ctx); readErr != nil {
+			return Evaluation{}, readErr
+		} else if !clear {
+			return evaluate(context.WithValue(ctx, wideCornersKey{}, []meshbool.CornerReach(nil)), op, a, b, meshes, chordScale, capFace,
+				coneFace, twins, shifts, ordered, replay, fixed, targetAllowance)
+		}
 		return Evaluation{}, meshbool.ExpectedBoolean(meshbool.BooleanExpectedEmpty, err)
 	}
 	if err := ctx.Err(); err != nil {
@@ -1296,6 +1312,13 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if bmA.UnprovenCorner {
 		payload.HeldChecks = append(payload.HeldChecks, topo.NewUnprovenCheck(meshbool.ErrUnprovenCorner()))
 	}
+	window, wide, clear := bmA.Corners.Clear(surfaces.left, surfaces.margin)
+	if !clear {
+		// A corner was read so far around that it may have met an operand's unread patch.
+		return evaluate(nearWideCorners(ctx, wide), op, a, b, meshes, chordScale, capFace, coneFace, twins,
+			shifts, ordered, replay, fixed, targetAllowance)
+	}
+	bindSurface(&payload, a, b, surfaces, window, stitched.Move, bmA, bmB, dPair)
 	if bmA.UnprovenCorner || a.Unproven() || b.Unproven() {
 		if wide := topo.PairWideBound(dPair, a, b); wide != nil {
 			payload.BindWide(wide)

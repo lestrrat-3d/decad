@@ -348,7 +348,7 @@ func (e *Edge) wide() *topo.WideBound {
 	if len(e.n.Faces) == 0 || e.n.Faces[0].Body == nil {
 		return nil
 	}
-	return e.n.Faces[0].Body.Wide
+	return e.n.Faces[0].Body.SettledWide()
 }
 
 // Start returns the edge's start vertex.
@@ -547,8 +547,8 @@ func (f *Face) NormalAt(p r3.Vec) (VecMeasurement, error) {
 // Surface returns the face's tagged geometry.
 func (f *Face) Surface() Surface {
 	s := publicSurface(f.n.Surface)
-	if faceted, ok := s.(Faceted); ok && f.n.Body != nil && f.n.Body.Wide != nil {
-		faceted.Bound = f.n.Body.Wide.Length(faceted.Bound)
+	if faceted, ok := s.(Faceted); ok && f.n.Body != nil && f.n.Body.SettledWide() != nil {
+		faceted.Bound = f.n.Body.SettledWide().Length(faceted.Bound)
 		return faceted
 	}
 	return s
@@ -572,8 +572,8 @@ func (f *Face) Edges() []*Edge {
 // built from straight chords reads that straight piece; a Loft's cap bound
 // covers the curve its profile records.
 func (f *Face) Area() (Measurement, error) {
-	if f.n.Body != nil && f.n.Body.Wide != nil {
-		return f.n.Body.Wide.AreaReading(f.n.Area, f.n.AreaBound), nil
+	if f.n.Body != nil && f.n.Body.SettledWide() != nil {
+		return f.n.Body.SettledWide().AreaReading(f.n.Area, f.n.AreaBound), nil
 	}
 	return Measurement{
 		Value:     units.SquareMillimeters(f.n.Area),
@@ -589,8 +589,8 @@ func (f *Face) Centroid() (VecMeasurement, error) {
 	if !f.n.HasCentroid {
 		return VecMeasurement{}, fmt.Errorf("%w: this face has no bounded area centroid", ErrUnsupported)
 	}
-	if f.n.Body != nil && f.n.Body.Wide != nil {
-		return widerPoint(f.n.Centroid, f.n.Body.Wide), nil
+	if f.n.Body != nil && f.n.Body.SettledWide() != nil {
+		return widerPoint(f.n.Centroid, f.n.Body.SettledWide()), nil
 	}
 	return f.n.Centroid, nil
 }
