@@ -283,8 +283,14 @@ The normals must hold wherever the walk can come to. `s₀` is read on the creas
 Otherwise the crease is halved, up to six times (`maxCreaseCuts`). Where a part still has no such sine there is no
 claim, and the crease has places like any other. A third face that leaves the wall at a tangent has no crossing to
 bound. It is clear of the wall past `√(2g/c)`, as in `alongWall` (`leavesAtTangent`), and no rim runs beyond that. A
-third face that lies within `Δ` of its surface has `off = (g + 2Δ)/s + 2Δ`. Where a wall meets the plane in two circles,
-the claim holds for every one the crease may lie on (`edgeOff`).
+third face that lies within `Δ` of its surface has `off = (g + 2Δ)/s + 2Δ`.
+
+There is no claim where the third face has no exact surface, because its held facet does not limit the slope of its true
+piece. There is none either where that face ends within `off` of the crease: the next face may follow the wall and never
+meet it. `reaches` walks over the facets of the true face beside the crease and charges the bounds of the vertices, which
+may narrow the face.
+
+Where a wall meets the plane in two circles, the claim holds for every one the crease may lie on (`edgeOff`).
 
 **Exact surfaces.** A corner needs the surface under a facet's true piece, also where the face's tag no longer proves a
 normal. `BoolMesh.TrueSurfaceOf` names it from these sources:

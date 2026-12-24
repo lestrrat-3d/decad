@@ -965,13 +965,18 @@ const maxCreaseCuts = 6
 // The normals are read over all places the walk can come to: it may take twice what the sine on the crease alone asks for,
 // and the claim holds only where it needs no more. Where a stretch of the crease has no such sine, its halves may. A face
 // that leaves the wall at a tangent is clear of it as alongWall reads it (leavesAtTangent), and no rim runs past there.
+//
+// There is no claim for a face with no exact surface, whose held facet does not limit the slope of its true piece, nor for
+// a distance past the end of the face, where the next face may follow the wall and never meet it.
 func crossingGap(pair [2]*cornerMesh, l meetPlace, i int, wall TrueSurface, gap float64, at r3.Vec, by meetReading) float64 {
 	if gap == 0 || math.IsInf(gap, 1) {
 		return gap
 	}
 	m, f := pair[l.side], l.facets[1-i]
 	face := m.surfaceOf(f)
-	_, named := face.near(at)
+	if _, named := face.near(at); !named {
+		return math.Inf(1)
+	}
 	delta := face.delta()
 	need := proofbound.AbsSumUpper(gap, 2*delta)
 	e, ok := m.bm.Verts[l.verts[1]].Sub(m.bm.Verts[l.verts[0]]).Normalize()
@@ -983,10 +988,6 @@ func crossingGap(pair [2]*cornerMesh, l meetPlace, i int, wall TrueSurface, gap 
 		around := proofbound.AbsSumUpper(l.radius, room)
 		u, okU := wall.facing(a, b, around)
 		v, okV := face.facing(a, b, around)
-		if !named {
-			sec := m.sectionOf(f, a.Add(b).Scale(0.5), e, by.slab(m.bm, f), 4*cornerSlack*largestCoordinate(a))
-			v, okV = facing{normal: sec.normal, turn: sec.turn}, sec.turn < 1
-		}
 		if !okU || !okV {
 			return 0
 		}
@@ -1011,8 +1012,10 @@ func crossingGap(pair [2]*cornerMesh, l meetPlace, i int, wall TrueSurface, gap 
 		}
 		return max(off, over(mid, b, cuts-1))
 	}
-	off := over(at.Add(l.a), at.Add(l.b), maxCreaseCuts)
-	if !math.IsInf(off, 1) {
+	if off := over(at.Add(l.a), at.Add(l.b), maxCreaseCuts); !math.IsInf(off, 1) {
+		if !m.reaches(f, l.verts, e, off, by) {
+			return math.Inf(1)
+		}
 		return off
 	}
 	mid := m.bm.Verts[l.verts[0]].Add(m.bm.Verts[l.verts[1]]).Scale(0.5)
@@ -1024,21 +1027,88 @@ func crossingGap(pair [2]*cornerMesh, l meetPlace, i int, wall TrueSurface, gap 
 	// The true crease lies aside of the held one by its bound at most, where the sine is that times the two bends.
 	aside := proofbound.ProductUpper(2*max(by.vert(m.bm, l.verts[0]), by.vert(m.bm, l.verts[1])), along.toward.Len()+across.toward.Len())
 	past = proofbound.AbsSumUpper(past, proofbound.DivUpper(aside, math.Abs(bend)), 2*delta)
-	if !ok || past > m.widthOf(f, l.verts, e) {
-		return off
+	if !ok || !m.reaches(f, l.verts, e, past, by) {
+		return math.Inf(1)
 	}
 	return past
 }
 
-// widthOf is how far facet f reaches from its edge verts, which runs along e.
-func (m *cornerMesh) widthOf(f int, verts [2]int, e r3.Vec) float64 {
-	for _, v := range m.bm.Tris[f] {
-		if v != verts[0] && v != verts[1] {
-			from := m.bm.Verts[v].Sub(m.bm.Verts[verts[0]])
-			return from.Sub(e.Scale(from.Dot(e))).Len() - 4*cornerSlack*from.Len()
+// maxReach bounds the facets reaches walks over. A flat face cut into a fan holds many thin ones beside one edge.
+const maxReach = 1024
+
+// reaches reports that the true face of facet f runs on for need from its edge verts, straight across the direction e of that
+// edge. It walks over the facets of the face beside the edge. Each edge where the face ends must lie farther off than need,
+// by the bounds of its own vertices and of verts, which may narrow the held face. An edge of the face that starts at an end
+// of verts runs along the way, so only its far end counts.
+func (m *cornerMesh) reaches(f int, verts [2]int, e r3.Vec, need float64, by meetReading) bool {
+	bm := m.bm
+	a := bm.Verts[verts[0]]
+	long := bm.Verts[verts[1]].Sub(a).Dot(e)
+	need = proofbound.AbsSumUpper(need, max(by.vert(bm, verts[0]), by.vert(bm, verts[1])))
+	seen := map[int]bool{f: true}
+	walk := []int{f}
+	for k := 0; k < len(walk); k++ {
+		if k >= maxReach {
+			return false
+		}
+		tri := bm.Tris[walk[k]]
+		for j := range 3 {
+			v, w := tri[j], tri[(j+1)%3]
+			if v == verts[0] && w == verts[1] || v == verts[1] && w == verts[0] {
+				continue
+			}
+			p, q := bm.Verts[v].Sub(a), bm.Verts[w].Sub(a)
+			slack := 4 * cornerSlack * (largestCoordinate(a) + p.Len() + q.Len())
+			room := proofbound.AbsSumUpper(need, max(by.vert(bm, v), by.vert(bm, w)), slack)
+			if distanceBeside(p, q, e, long, slack) > room {
+				continue
+			}
+			t, ok := m.twin(walk[k], j)
+			if ok && bm.trueFace(t) == bm.trueFace(walk[k]) {
+				if !seen[t] {
+					seen[t] = true
+					walk = append(walk, t)
+				}
+				continue
+			}
+			end := q
+			switch {
+			case v == verts[0] || v == verts[1]:
+			case w == verts[0] || w == verts[1]:
+				end = p
+			default:
+				return false
+			}
+			if distanceBeside(end, end, e, long, slack) <= room {
+				return false
+			}
 		}
 	}
-	return 0
+	return true
+}
+
+// distanceBeside is the least distance from the line through the origin along e to the part of the segment from p to q whose
+// place along e is between 0 and long, or infinity where no part is.
+func distanceBeside(p, q, e r3.Vec, long, slack float64) float64 {
+	u, v := p.Dot(e), q.Dot(e)
+	if max(u, v) < -slack || min(u, v) > long+slack {
+		return math.Inf(1)
+	}
+	at := func(x float64) r3.Vec {
+		if u == v {
+			return p
+		}
+		return p.Add(q.Sub(p).Scale(min(1, max(0, (x-u)/(v-u)))))
+	}
+	if u != v {
+		p, q = at(min(long, max(0, u))), at(min(long, max(0, v)))
+	}
+	p, q = p.Sub(e.Scale(p.Dot(e))), q.Sub(e.Scale(q.Dot(e)))
+	way := q.Sub(p)
+	if span := way.Dot(way); span > 0 {
+		p = p.Add(way.Scale(min(1, max(0, -p.Dot(way)/span))))
+	}
+	return p.Len()
 }
 
 // shiftOf is how far the gap tolerance moved facet f, at most: what the stated bound charges past the decided one.
