@@ -39,13 +39,21 @@ type gateAttempt struct {
 }
 
 // attemptContext reads values from the operation and cancellation from the
-// verification that runs the gate.
+// verification that runs the gate. The number of contact workers is the
+// verification's too where it sets one, because its pool shares the cores.
 type attemptContext struct {
 	context.Context                 //nolint:containedctx // it is a context itself
 	values          context.Context //nolint:containedctx // it answers Value for the attempt
 }
 
-func (c attemptContext) Value(key any) any { return c.values.Value(key) }
+func (c attemptContext) Value(key any) any {
+	if _, ok := key.(meshbool.ContactWorkerContextKey); ok {
+		if workers := c.Context.Value(key); workers != nil {
+			return workers
+		}
+	}
+	return c.values.Value(key)
+}
 
 func (g gateAttempt) heldCheck() *topo.HeldCheck {
 	g.shifts = maps.Clone(g.shifts)

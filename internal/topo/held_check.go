@@ -14,7 +14,9 @@ import (
 // failure can only refuse the mesh (agent-docs/command-api-design.md §3.1).
 // Verification runs it, and the answer is kept. It is safe for concurrent use.
 type HeldCheck struct {
-	mu     sync.Mutex
+	// turn holds one token while a call runs the check. A channel, not a mutex,
+	// so a caller waiting for another's run still answers its own cancellation.
+	turn   chan struct{}
 	run    func(context.Context) error // nil once the answer is kept
 	answer atomic.Pointer[heldAnswer]
 	// before lists the checks the first body to hold this one had inherited, nil
@@ -28,16 +30,23 @@ type heldAnswer struct{ err error }
 
 // NewHeldCheck returns a check that run answers. run MUST read only immutable
 // data and MUST return ctx.Err() when ctx is canceled.
-func NewHeldCheck(run func(context.Context) error) *HeldCheck { return &HeldCheck{run: run} }
+func NewHeldCheck(run func(context.Context) error) *HeldCheck {
+	return &HeldCheck{run: run, turn: make(chan struct{}, 1)}
+}
 
 // Run returns the kept answer, or runs the check and keeps its answer. An
-// answer reached under a canceled ctx is not kept.
+// answer reached under a canceled ctx is not kept. While another call runs the
+// check, Run waits for its answer or for ctx.
 func (c *HeldCheck) Run(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	select {
+	case c.turn <- struct{}{}:
+		defer func() { <-c.turn }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	if answered, err := c.Answer(); answered {
 		return err
 	}
