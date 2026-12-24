@@ -27,14 +27,24 @@ func SectorConeCapBounds(nodes []pointcone.SectorNode, caps [][3]int,
 	return upper, lower, err
 }
 
+// errSectorRootStations refuses a cell that only more root stations can make
+// smaller. The builder places them and triangulates the cap again.
+var errSectorRootStations = fmt.Errorf("%w: sector cap needs more root stations", decaderr.ErrUnsupported)
+
 // SectorRefineCap splits cells whose cone-map departure exceeds limit. All
 // triangles sharing a marked edge split it, preserving the cap and root seam.
+// It never splits an edge of the root arc (pointcone.SectorSubdivide), and
+// refuses with errSectorRootStations when such an edge is too long for limit.
 func SectorRefineCap(ctx context.Context, nodes []pointcone.SectorNode,
 	triangles [][3]int, edges []pointcone.SectorEdge, record *facetedrecord.PointConeTrimRecord,
 	limit float64, maxCells int) ([]pointcone.SectorNode, [][3]int, []pointcone.SectorEdge, float64, error) {
 	if !(limit > 0) || proofbound.IsNonFinite(limit) ||
 		len(triangles) == 0 || len(triangles) > maxCells {
 		return nil, nil, nil, 0, fmt.Errorf("%w: sector cap exceeds its refinement budget", decaderr.ErrUnsupported)
+	}
+	boundary := make(map[pointcone.Edge]int, len(edges))
+	for _, edge := range edges {
+		boundary[pointcone.OrderedEdge(edge.U, edge.V)] = edge.Group
 	}
 	marked := make(map[pointcone.Edge]struct{})
 	for _, tri := range triangles {
@@ -54,16 +64,23 @@ func SectorRefineCap(ctx context.Context, nodes []pointcone.SectorNode,
 		if max(upper, lower) <= limit {
 			continue
 		}
-		marked[pointcone.OrderedEdge(tri[0], tri[1])] = struct{}{}
-		marked[pointcone.OrderedEdge(tri[1], tri[2])] = struct{}{}
-		marked[pointcone.OrderedEdge(tri[2], tri[0])] = struct{}{}
+		root, longest := 0.0, 0.0
+		for k := range 3 {
+			u, v := tri[k], tri[(k+1)%3]
+			length := nodes[v].P.Sub(nodes[u].P).Len()
+			if group, ok := boundary[pointcone.OrderedEdge(u, v)]; ok && group == -1 {
+				root = max(root, length)
+				continue
+			}
+			longest = max(longest, length)
+			marked[pointcone.OrderedEdge(u, v)] = struct{}{}
+		}
+		if root > longest/2 {
+			return nil, nil, nil, 0, errSectorRootStations
+		}
 	}
 	if len(marked) == 0 {
 		return nodes, triangles, edges, 0, nil
-	}
-	boundary := make(map[pointcone.Edge]int, len(edges))
-	for _, edge := range edges {
-		boundary[pointcone.OrderedEdge(edge.U, edge.V)] = edge.Group
 	}
 	midpoints := make(map[pointcone.Edge]int, len(marked))
 	levelRound := 0.0
@@ -80,15 +97,8 @@ func SectorRefineCap(ctx context.Context, nodes []pointcone.SectorNode,
 		levelRound = max(levelRound, proofbound.ProductUpper(
 			proofbound.AbsSumUpper(p.Len(), q.Len()),
 			8*math.Nextafter(1, 2)*math.Ldexp(1, -53)))
-		group, onBoundary := boundary[key]
-		root := onBoundary && group == -1
-		angle := 0.0
-		if root {
-			angle = nodes[u].Angle*0.5 + nodes[v].Angle*0.5
-		}
 		id := len(nodes)
-		nodes = append(nodes, pointcone.SectorNode{P: held, Crossing: -1,
-			RootBoundary: root, Angle: angle})
+		nodes = append(nodes, pointcone.SectorNode{P: held, Crossing: -1})
 		midpoints[key] = id
 		return id
 	}
@@ -99,35 +109,7 @@ func SectorRefineCap(ctx context.Context, nodes []pointcone.SectorNode,
 		}
 		a, b, c := tri[0], tri[1], tri[2]
 		ab, bc, ca := midpoint(a, b), midpoint(b, c), midpoint(c, a)
-		mask := 0
-		if ab >= 0 {
-			mask |= 1
-		}
-		if bc >= 0 {
-			mask |= 2
-		}
-		if ca >= 0 {
-			mask |= 4
-		}
-		switch mask {
-		case 0:
-			next = append(next, tri)
-		case 1:
-			next = append(next, [3]int{a, ab, c}, [3]int{ab, b, c})
-		case 2:
-			next = append(next, [3]int{a, b, bc}, [3]int{a, bc, c})
-		case 4:
-			next = append(next, [3]int{a, b, ca}, [3]int{ca, b, c})
-		case 3:
-			next = append(next, [3]int{a, ab, c}, [3]int{ab, b, bc}, [3]int{ab, bc, c})
-		case 5:
-			next = append(next, [3]int{a, ab, ca}, [3]int{ab, b, c}, [3]int{ab, c, ca})
-		case 6:
-			next = append(next, [3]int{a, b, ca}, [3]int{b, bc, ca}, [3]int{bc, c, ca})
-		case 7:
-			next = append(next, [3]int{a, ab, ca}, [3]int{ab, b, bc},
-				[3]int{ca, bc, c}, [3]int{ab, bc, ca})
-		}
+		next = pointcone.SplitCell(next, tri, ab, bc, ca)
 		if len(next) > maxCells {
 			return nil, nil, nil, 0, fmt.Errorf("%w: sector cap exceeds the audit mesh limit", decaderr.ErrUnsupported)
 		}

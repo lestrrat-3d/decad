@@ -192,7 +192,17 @@ It omits a root-face interval only where a certified sector cap replaces that
 interval. Its rings follow section order, so a shoulder or split cap adds a
 ring without changing any positional profile role. The source cap is
 triangulated and refined before placement by each authenticated axis
-rotation. The original unplaced source controls each cone map; placement is
+rotation.
+
+Every root station of the cap lies on the root cone's own trace in the
+source plane before the triangulation, and no refinement splits a root edge: the
+midpoint of a root chord lies off the trace, and a cell built on it would cross
+the ring. The builder halves each root interval once per cap subdivision, so the
+ring is as fine as the cap. `triangulation.SwapEdges` then replaces interior
+edges whose opposite angles add up to more than a half turn, because the cone map
+bends a cell thinner than its curve into a fold.
+
+The original unplaced source controls each cone map; placement is
 applied once after that map. The placed caps share the exact ring vertex IDs
 at every root station.
 
@@ -243,11 +253,13 @@ sets retain a bounded list. Both paths keep indices over the full mesh.
 The collapse check and projected-cap proof inspect every triangle first;
 structured Loft audits continue to prepare their complete exact tables.
 The audit triangle allowance follows the section-ring and cap cell counts,
-with a 1.2-million-triangle memory ceiling. The crossing scan allowance is
+with a 1.2-million-triangle memory ceiling. The builder counts the first cap split's cells before it
+builds the cap (`pointcone.SectorCapSize`) and starts from a coarser split when they pass that ceiling. The crossing scan allowance is
 the smaller of all triangle pairs and 25 million scans per admitted sector.
 If the cone cap interpolation term exceeds the remaining boundary
 budget (the ceiling less the other terms), the builder splits only cap cells above that term's target. Shared
-edges split together, including root edges. It rebuilds the shared ring and
+edges split together. When a root edge is longer than half the other sides of such a cell, the
+builder halves every root interval again and triangulates the cap anew, at most four times. It
 recomputes the cone cap and full boundary bounds after refinement. Each
 construction attempt permits at most three additional cap passes within the
 same mesh ceiling; a cap that still exceeds the budget refuses the join.

@@ -54,12 +54,71 @@ func SectorTriangulate(ctx context.Context, nodes []SectorNode,
 			loop[i], loop[j] = loop[j], loop[i]
 		}
 	}
-	return triangulation.Triangulate(ctx, local, [][]int{loop})
+	cells, err := triangulation.Triangulate(ctx, local, [][]int{loop})
+	if err != nil {
+		return nil, err
+	}
+	// The cone map curves a cell by more than the width of a thin one, which would fold it.
+	if err := triangulation.SwapEdges(ctx, local, cells); err != nil {
+		return nil, err
+	}
+	return cells, nil
+}
+
+// SplitCell appends tri to cells, split at the midpoints of its marked sides.
+// ab, bc and ca are the midpoint nodes, -1 for a side that stays whole.
+func SplitCell(cells [][3]int, tri [3]int, ab, bc, ca int) [][3]int {
+	a, b, c := tri[0], tri[1], tri[2]
+	mask := 0
+	if ab >= 0 {
+		mask |= 1
+	}
+	if bc >= 0 {
+		mask |= 2
+	}
+	if ca >= 0 {
+		mask |= 4
+	}
+	switch mask {
+	case 1:
+		return append(cells, [3]int{a, ab, c}, [3]int{ab, b, c})
+	case 2:
+		return append(cells, [3]int{a, b, bc}, [3]int{a, bc, c})
+	case 4:
+		return append(cells, [3]int{a, b, ca}, [3]int{ca, b, c})
+	case 3:
+		return append(cells, [3]int{a, ab, c}, [3]int{ab, b, bc}, [3]int{ab, bc, c})
+	case 5:
+		return append(cells, [3]int{a, ab, ca}, [3]int{ab, b, c}, [3]int{ab, c, ca})
+	case 6:
+		return append(cells, [3]int{a, b, ca}, [3]int{b, bc, ca}, [3]int{bc, c, ca})
+	case 7:
+		return append(cells, [3]int{a, ab, ca}, [3]int{ab, b, bc},
+			[3]int{ca, bc, c}, [3]int{ab, bc, ca})
+	}
+	return append(cells, tri)
+}
+
+// SectorCapSize returns the cells and boundary edges SectorSubdivide makes in
+// rounds from a cap of nodes nodes, root of whose edges lie on the root arc. It
+// reports false once their sum exceeds limit. Every split side adds one cell and
+// root edges stay whole, so a round takes t cells to 4t-root.
+func SectorCapSize(nodes, root, rounds, limit int) (int, int, bool) {
+	cells, edges := nodes-2, nodes
+	for range rounds {
+		if cells > limit-edges {
+			return 0, 0, false
+		}
+		cells, edges = 4*cells-root, 2*edges-root
+	}
+	return cells, edges, cells <= limit-edges
 }
 
 // SectorSubdivide reduces the cone-map interpolation bound. Boundary edge
 // labels are carried through every split so the exposed side and root seam
 // are reconstructed from the same triangulation, without a guessed contact.
+// An edge of the root arc is never split: its ends lie on the arc and its
+// midpoint would not.
 func SectorSubdivide(ctx context.Context, nodes []SectorNode,
 	triangles [][3]int, rounds int) ([]SectorNode, [][3]int, []SectorEdge, float64, error) {
 	edges := make([]SectorEdge, len(nodes))
@@ -79,21 +138,17 @@ func SectorSubdivide(ctx context.Context, nodes []SectorNode,
 			if id, ok := midpoints[key]; ok {
 				return id
 			}
+			if group, onBoundary := boundary[key]; onBoundary && group == -1 {
+				return -1
+			}
 			p, q := nodes[u].P, nodes[v].P
 			held := p.Scale(0.5).Add(q.Scale(0.5))
 			// The same held interpolation is used for the two cap maps; its
 			// arithmetic departure is charged in the result bound.
 			levelRound = max(levelRound, proofbound.ProductUpper(
 				proofbound.AbsSumUpper(p.Len(), q.Len()), 8*math.Nextafter(1, 2)*math.Ldexp(1, -53)))
-			group, onBoundary := boundary[key]
 			id := len(nodes)
-			root := onBoundary && group == -1
-			angle := 0.0
-			if root {
-				angle = nodes[u].Angle*0.5 + nodes[v].Angle*0.5
-			}
-			nodes = append(nodes, SectorNode{P: held, Crossing: -1,
-				RootBoundary: root, Angle: angle})
+			nodes = append(nodes, SectorNode{P: held, Crossing: -1})
 			midpoints[key] = id
 			return id
 		}
@@ -103,12 +158,14 @@ func SectorSubdivide(ctx context.Context, nodes []SectorNode,
 				return nil, nil, nil, 0, err
 			}
 			a, b, c := tri[0], tri[1], tri[2]
-			ab, bc, ca := midpoint(a, b), midpoint(b, c), midpoint(c, a)
-			next = append(next, [3]int{a, ab, ca}, [3]int{ab, b, bc},
-				[3]int{ca, bc, c}, [3]int{ab, bc, ca})
+			next = SplitCell(next, tri, midpoint(a, b), midpoint(b, c), midpoint(c, a))
 		}
 		newEdges := make([]SectorEdge, 0, len(edges)*2)
 		for _, edge := range edges {
+			if edge.Group == -1 {
+				newEdges = append(newEdges, edge)
+				continue
+			}
 			m, ok := midpoints[OrderedEdge(edge.U, edge.V)]
 			if !ok {
 				return nil, nil, nil, 0, fmt.Errorf("%w: cap boundary was not triangulated", decaderr.ErrUnsupported)

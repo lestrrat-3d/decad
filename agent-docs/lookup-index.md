@@ -256,7 +256,7 @@ Internal packages:
 - `throughshell/`: Through-cut record recognition
 - `topo/`: Node data held by value in root topology handles
 - `topobuild/`: Topology assembly over nodes
-- `triangulation/`: Cap hole bridging and ear clipping over recorded `Point2`
+- `triangulation/`: Hole bridging
 - `verifiedmesh/`: Names the one tessellation internal builders borrow from the root
 - `verifypublish/`: Verify report publication
 - `verifyrun/`: Verify over nodes
