@@ -225,10 +225,16 @@ func buildSectorsJoinRefined(ctx context.Context, env topo.Env,
 // until its cone-map departure is at most capLimit. The root arc's stations all
 // lie on the arc before the cap is triangulated: each gap of angles inside the
 // sector is halved rootSplits times. No later split adds one, so every cell stays
-// on the tooth's side of the arc the ring holds.
+// on the tooth's side of the arc the ring holds. A first split past maxCells cells
+// and boundary edges refuses with sectorAuditLimitError before anything is built.
 func sectorCap(ctx context.Context, cert *facetedrecord.RevolveLoftSectorCertificate, path []pointcone.SectorNode,
 	angles []float64, sector [2]float64, capLimit float64, rounds, rootSplits, maxCells int) (
 	[]pointcone.SectorNode, [][3]int, []pointcone.SectorEdge, float64, error) {
+	stations := rootAnglesSize(angles, sector, rootSplits, maxCells)
+	if _, _, ok := pointcone.SectorCapSize(len(path)+stations, stations+1, rounds, maxCells); !ok {
+		return nil, nil, nil, 0, sectorAuditLimitError{cause: fmt.Errorf(
+			"%w: joined sectors exceed the audit mesh limit", decaderr.ErrUnsupported)}
+	}
 	frame := cert.Base.PointSection.Source.Frame
 	nodes, err := RevolveSectorCapBoundary(path, cert.Section, frame,
 		splitRootAngles(angles, sector, rootSplits), sector)

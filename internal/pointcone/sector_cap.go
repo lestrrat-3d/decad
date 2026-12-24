@@ -99,6 +99,21 @@ func SplitCell(cells [][3]int, tri [3]int, ab, bc, ca int) [][3]int {
 	return append(cells, tri)
 }
 
+// SectorCapSize returns the cells and boundary edges SectorSubdivide makes in
+// rounds from a cap of nodes nodes, root of whose edges lie on the root arc. It
+// reports false once their sum exceeds limit. Every split side adds one cell and
+// root edges stay whole, so a round takes t cells to 4t-root.
+func SectorCapSize(nodes, root, rounds, limit int) (int, int, bool) {
+	cells, edges := nodes-2, nodes
+	for range rounds {
+		if cells > limit-edges {
+			return 0, 0, false
+		}
+		cells, edges = 4*cells-root, 2*edges-root
+	}
+	return cells, edges, cells <= limit-edges
+}
+
 // SectorSubdivide reduces the cone-map interpolation bound. Boundary edge
 // labels are carried through every split so the exposed side and root seam
 // are reconstructed from the same triangulation, without a guessed contact.
