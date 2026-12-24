@@ -139,6 +139,8 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 	if err != nil {
 		return err
 	}
+	bmA.setWitnessBounds(fa)
+	bmB.setWitnessBounds(fb)
 	var separation *proofbound.ReplayBudget
 	// Only small logs keep their backing array across face pairs.
 	logScratch := newGatheredLog(len(bmA.Boxes), len(bmB.Boxes))

@@ -93,6 +93,8 @@ func refuseUndecidableProximityCachedReplay(ctx context.Context, ma, mb *topo.Me
 	if err != nil {
 		return err
 	}
+	bmA.setWitnessBounds(fa)
+	bmB.setWitnessBounds(fb)
 	for _, ga := range fa {
 		for _, gb := range fb {
 			if err := budget.Step(); err != nil {

@@ -523,7 +523,7 @@ func WalkFacetFromSpan(ctx context.Context, mid proof.Xpt, m *BoolMesh, fi int, 
 				break
 			}
 			p := proof.Xlerp(mid, c, one, den)
-			deep, err := deepWitnessAt(ctx, p, other, b, &hint)
+			deep, err := deepWitnessOn(ctx, p, m, fi, other, b, &hint)
 			if err != nil || deep {
 				return deep, err
 			}
@@ -549,6 +549,19 @@ func DeepWitnessAt(ctx context.Context, p proof.Xpt, other *BoolMesh, b float64)
 func deepWitnessAt(ctx context.Context, p proof.Xpt, other *BoolMesh, b float64, hint *int) (bool, error) {
 	if !depthBeyond(p, other, b, hint) {
 		return false, nil
+	}
+	return strictlyInside(ctx, p, other)
+}
+
+// deepWitnessOn is deepWitnessAt for a point p of facet fi of m, which must
+// also clear every facet of other by the two facets' own bounds
+// (witnessClears): b may cover only the facets near one face pair.
+func deepWitnessOn(ctx context.Context, p proof.Xpt, m *BoolMesh, fi int, other *BoolMesh, b float64, hint *int) (bool, error) {
+	if !depthBeyond(p, other, b, hint) {
+		return false, nil
+	}
+	if clear, err := witnessClears(p, p.Vec(), m, fi, other, b, nil); err != nil || !clear {
+		return false, err
 	}
 	return strictlyInside(ctx, p, other)
 }

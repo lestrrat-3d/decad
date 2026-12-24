@@ -14,19 +14,50 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-func deepWitnessAtShared(ctx context.Context, p proof.Xpt, other *BoolMesh, b float64,
-	hint *int, budget *proofbound.WorkBudget) (bool, error) {
-	inside, err := deepWitnessAtPathProof(ctx, p, other, b, hint, budget)
-	return inside, err
-}
-
-func deepWitnessAtPathProof(ctx context.Context, p proof.Xpt, other *BoolMesh, b float64,
+// deepWitnessOnShared is deepWitnessOn charging budget.
+func deepWitnessOnShared(ctx context.Context, p proof.Xpt, m *BoolMesh, fi int, other *BoolMesh, b float64,
 	hint *int, budget *proofbound.WorkBudget) (bool, error) {
 	deep, err := depthBeyondShared(ctx, p, other, b, hint, budget)
 	if err != nil || !deep {
 		return false, err
 	}
+	clear, err := witnessClearsShared(ctx, p, m, fi, other, b, budget)
+	if err != nil || !clear {
+		return false, err
+	}
 	return witnessInsideShared(ctx, p, other, budget)
+}
+
+// witnessClearsShared is witnessClears charging budget, with the bound arrays
+// reserved before they are filled.
+func witnessClearsShared(ctx context.Context, p proof.Xpt, m *BoolMesh, fi int, other *BoolMesh, b float64,
+	budget *proofbound.WorkBudget) (bool, error) {
+	for _, mesh := range [2]*BoolMesh{m, other} {
+		if mesh.witness != nil && mesh.witness.at != nil {
+			continue
+		}
+		n := uint64(len(mesh.Tris))
+		if _, err := budget.StepN(2 * n); err != nil {
+			return false, err
+		}
+		if budget.Replay {
+			if err := budget.ReserveBytesMul(n, 8); err != nil {
+				return false, err
+			}
+		}
+		mesh.witnessFacetBounds()
+	}
+	var pf r3.Vec
+	if budget.Replay {
+		v, err := proof.ReplayXptVec(ctx, p, replayExactWork{budget})
+		if err != nil {
+			return false, err
+		}
+		pf = v
+	} else {
+		pf = p.Vec()
+	}
+	return witnessClears(p, pf, m, fi, other, b, budget.Step)
 }
 
 func witnessInsideShared(ctx context.Context, p proof.Xpt, other *BoolMesh,
@@ -60,7 +91,7 @@ func deepWitnessInsideCached(ctx context.Context, m *BoolMesh, closeFacets []int
 			if err := budget.Step(); err != nil {
 				return false, err
 			}
-			deep, err := deepWitnessAtPathProof(ctx, p, other, b, &hint, budget)
+			deep, err := deepWitnessOnShared(ctx, p, m, i, other, b, &hint, budget)
 			if err != nil || deep {
 				return deep, err
 			}
@@ -129,7 +160,7 @@ func walkFacetFromSpanShared(ctx context.Context, mid proof.Xpt, m *BoolMesh, fi
 			} else {
 				p = proof.Xlerp(mid, c, one, den)
 			}
-			deep, err := deepWitnessAtShared(ctx, p, other, b, &hint, budget)
+			deep, err := deepWitnessOnShared(ctx, p, m, fi, other, b, &hint, budget)
 			if err != nil || deep {
 				return deep, err
 			}
@@ -412,7 +443,7 @@ func nearestWitnessOnShared(ctx context.Context, m *BoolMesh, fi int, other *Boo
 		} else {
 			p = proof.Xlerp(proof.Xlerp(x[0], x[1], inner, nearestWeightDen), x[2], outer, nearestWeightDen)
 		}
-		deep, err := deepWitnessAtShared(ctx, p, other, threshold, &hint, budget)
+		deep, err := deepWitnessOnShared(ctx, p, m, fi, other, threshold, &hint, budget)
 		if err != nil || deep {
 			return deep, err
 		}

@@ -157,7 +157,7 @@ func nearestWitnessOn(ctx context.Context, m *BoolMesh, fi int, other *BoolMesh,
 			continue
 		}
 		p := proof.Xlerp(proof.Xlerp(x[0], x[1], inner, nearestWeightDen), x[2], outer, nearestWeightDen)
-		deep, err := deepWitnessAt(ctx, p, other, b, &hint)
+		deep, err := deepWitnessOn(ctx, p, m, fi, other, b, &hint)
 		if err != nil || deep {
 			return deep, err
 		}
@@ -272,6 +272,11 @@ func deepWitnessInside(ctx context.Context, m *BoolMesh, closeFacets []int, othe
 					continue
 				}
 				proven.add(at, b)
+			}
+			if clear, err := witnessClears(p, p.Vec(), m, i, other, b, nil); err != nil {
+				return false, err
+			} else if !clear {
+				continue
 			}
 			deep, err := strictlyInside(ctx, p, other)
 			if err != nil || deep {
