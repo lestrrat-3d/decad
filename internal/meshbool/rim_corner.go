@@ -126,7 +126,7 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 			if found && (!ok || met.rim < bound.rim) {
 				bound, ok = met, true
 			}
-			if ok && bound.rim > vague {
+			if ok && bound.rim > vague && !p.runsAlong() {
 				misses++
 			}
 		}

@@ -249,9 +249,19 @@ end of its crease on the true end face is dropped (`pastEnd`).
 
 **Known false bound.** Where the surfaces leave no single points, as at a flush contact or at a cone both operands share, or
 where the places cannot be followed, a corner on such a crease keeps its segments' bound. Nothing proves that bound, and it
-can be too small: an end of a chamfer on a concave arc states 0.0007 mm and lies 0.0069 mm from the true corner. The result
-does not report it, and `Verify` can call the body valid. A corner whose pierce bound is proven and no larger than
-`vagueCorner` uses that one instead.
+can be too small. The result does not report it, and `Verify` can call the body valid. Such a corner is no miss for
+`maxMeetMisses` either. A corner whose pierce bound is proven and no larger than `vagueCorner` uses that one instead. The
+cases known to be too small are:
+
+| Shape | Corners | States (mm) | Distance to the true corner (mm) |
+|---|---|---|---|
+| Chamfer end on a concave arc | 1 | 0.0007 | 0.0069 |
+| Two turned rods of one radius that meet at an axis point | 1 of 6 | 0.0149 | 0.0328 |
+| Extrusion cut that continues a loft cut | 59 | 0.0019 to 0.0025 | up to 0.0174 |
+| Bent chain of cylinders | 1 | 0.0303 | 0.0416 |
+| Shared cone with a corner on its rim | 2 | 0.00164 | 0.00169 |
+
+The distances of the last three rows are to the nearest common point of the exact surfaces of the corner's own faces.
 
 **Exact surfaces.** A corner needs the surface under a facet's true piece, also where the face's tag no longer proves a
 normal. `BoolMesh.TrueSurfaceOf` names it from these sources:
