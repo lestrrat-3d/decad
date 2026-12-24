@@ -206,6 +206,17 @@ direction, the true corner lies within `w` of a line through `p` and within `d` 
 such point is `hypot(d, (w + d·cos)/s)` from `p`, with `cos² = 1 − s²`, and the rule takes that value
 (`flatPierce`).
 
+*A single straight edge.* The bound of a crease's end also counts how far an earlier corner slid along that crease, and
+the slide moves no point of the crease off its line. Where one held edge reaches past `p` by more than the rule needs on
+both sides, `creaseTube` bounds `w` again and the smaller value serves. An operand the gap tolerance moved keeps the first
+value.
+
+- Two walls that cross: the crease lies in the slabs of both facets, so within the section of the two slabs.
+- Two cylinders about parallel axes, or a cylinder and a plane along its axis (`rulingTube`): seen along the axis, the
+  points within both surfaces' bounds make one patch at a tangency and two apart otherwise. The crease is connected and
+  keeps to one patch, so no point of it lies farther sideways from its true end than the patch is wide. The smaller of the
+  two ends' `β`, that width and the lean of the held edge against the axis add up to `w`.
+
 "Near" is every facet within its own `δ` plus `(w + d)/s + w + d` of `p`; the rule reads facets and crease again until
 that reach stops growing. The rule holds whichever source face of the other operand the true crease crosses.
 
@@ -249,15 +260,19 @@ Three more cases need no such cut:
 | Case | Why the rim keeps to the crease |
 |---|---|
 | Flush (`flush`) | A face of the crease and the wall lie on one exact plane or cylinder. Two that differ by the rounding of their records count where the operation leaves no film between them |
-| One curve in a plane (`flushRims`) | A face of the crease lies in a plane. The other face and the wall meet that plane in one stated curve |
+| One curve in a plane (`flushRims`) | A face of the crease lies in a plane. The other face and the wall meet that plane in one stated curve. A torus meets a plane through its axis in two circles, a sphere one through its center in one |
 | Caps in one plane (`separatedCaps`) | The operands lie on opposite sides of one plane and meet in two caps only, so walls meet on the caps' rims at most |
+
+A move by the gap tolerance can part two circles that were one. A point of the crease then lies on the result's boundary,
+or inside the other solid and no deeper than the circles are apart, so the other wall passes that close to it. `flushRims`
+takes such circles too, with that distance as `off`, where it is no more than the move the bounds charge.
 
 **Exact surfaces.** A corner needs the surface under a facet's true piece, also where the face's tag no longer proves a
 normal. `BoolMesh.TrueSurfaceOf` names it from these sources:
 
 | Surface | Stated by |
 |---|---|
-| Plane, cylinder, cone, sphere, torus | the retained tag of the operand's face, or `topo.Face.TrueWall` (`agent-docs/faceted-source-retention-design.md` §3.8) |
+| Plane, cylinder, cone, sphere, torus | the retained tag of the operand's face, or `topo.FaceTruth.Wall` (`agent-docs/faceted-source-retention-design.md` §3.8) |
 | Screw | a thread groove's wall, found by its role (`meshbool.ThreadWalls`) |
 | Twist | a wall of a straight twisted sweep (`agent-docs/sweep-design.md` §17.1) |
 | Curves in a plane | a wall of a loft of lines and arcs, for its two section planes (`agent-docs/loft-design.md` §5) |

@@ -54,11 +54,12 @@ func (r *MeshRims) surface(face int, s meshbool.TrueSurface, ok bool) {
 // solid before another body with parts of its own is cut from it.
 func addSplitSurfaces(known meshbool.SplitSurfaces, solid *topo.Body, rims MeshRims) {
 	for _, f := range topobuild.Faces(solid) {
-		if f.Split == nil {
+		split := f.Split()
+		if split == nil {
 			continue
 		}
-		if s, ok := rims.Surfaces[f.Split.Part]; ok {
-			known[f.Split] = s
+		if s, ok := rims.Surfaces[split.Part]; ok {
+			known[split] = s
 		}
 	}
 }

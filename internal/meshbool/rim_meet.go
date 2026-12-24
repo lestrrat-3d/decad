@@ -152,15 +152,87 @@ func pinnedParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint) bool {
 	return done && len(left) > 0
 }
 
+// placeKey names a place by the operand its crease belongs to and its facets (meetPlace).
+type placeKey struct {
+	side   int
+	facets [3]int
+}
+
+// placeRead is what readPlace found for a crease edge and a facet of the other operand, and whether they have a place.
+type placeRead struct {
+	place     meetPlace
+	known, ok bool
+}
+
+// edgeReads is a crease edge verts between two facets, with a placeRead for each facet of the other operand by its number in
+// placeReads.
+type edgeReads struct {
+	facets, verts [2]int
+	places        []placeRead
+}
+
+// placeReads remembers what was read around one corner. A place depends on the corner and its facets alone, and followPlaces
+// comes by the same facets from every place it follows.
+type placeReads struct {
+	// number counts the facets of each operand in the order they were met, and edges lists the crease edges of each.
+	number [2]map[int]int
+	edges  [2][][]edgeReads
+	// followed holds what followPlaces returned, for both readings of a crease beside a wall.
+	followed [2]*followedPlaces
+}
+
+type followedPlaces struct {
+	set    placeSet
+	beside []meetPlace
+	ok     bool
+}
+
+// numbers appends the number of each facet of operand side to out.
+func (r *placeReads) numbers(m *cornerMesh, side int, facets, out []int) []int {
+	for _, f := range facets {
+		n, ok := r.number[side][f]
+		if !ok {
+			n = len(r.number[side])
+			r.number[side][f] = n
+			r.edges[side] = append(r.edges[side], m.creaseEdges(f))
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+// creaseEdges lists the crease edges of facet f that f holds as the lower facet.
+func (m *cornerMesh) creaseEdges(f int) []edgeReads {
+	var edges []edgeReads
+	for k := range 3 {
+		if t, ok := m.twin(f, k); ok && t >= f && m.bm.trueFace(t) != m.bm.trueFace(f) {
+			edges = append(edges, edgeReads{facets: [2]int{f, t}, verts: [2]int{m.bm.Tris[f][k], m.bm.Tris[f][(k+1)%3]}})
+		}
+	}
+	return edges
+}
+
 // followPlaces is joinedPlaces for one reading of the creases beside a wall: as places, or, where through is not set, as
 // creases the rim runs along, listed in beside.
-func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool) (set placeSet, beside []meetPlace, ok bool) {
-	slack := 4 * cornerSlack * largestCoordinate(p.at)
-	clear := map[[2]int]bool{}
-	type placeKey struct {
-		side   int
-		facets [3]int
+func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool) (placeSet, []meetPlace, bool) {
+	if p.reads == nil {
+		p.reads = &placeReads{number: [2]map[int]int{{}, {}}}
 	}
+	reading := 0
+	if through {
+		reading = 1
+	}
+	if p.reads.followed[reading] == nil {
+		set, beside, ok := walkPlaces(pair, p, through)
+		p.reads.followed[reading] = &followedPlaces{set, beside, ok}
+	}
+	f := p.reads.followed[reading]
+	return f.set, f.beside, f.ok
+}
+
+// walkPlaces is followPlaces read afresh.
+func walkPlaces(pair [2]*cornerMesh, p *rimPoint, through bool) (set placeSet, beside []meetPlace, ok bool) {
+	slack := 4 * cornerSlack * largestCoordinate(p.at)
 	seen := map[placeKey]bool{}
 	joined := []meetPlace{{}}
 	for i := 0; i < len(joined); i++ {
@@ -175,22 +247,26 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool) (set placeSet,
 				return placeSet{}, nil, false
 			}
 		}
+		var numbers [2][]int
+		for k, m := range pair {
+			numbers[k] = p.reads.numbers(m, k, facets[k], make([]int, 0, len(facets[k])))
+		}
 		for side := range pair {
-			for _, l := range meetPlaces(pair, facets, side, p.at, decidedReading, clear) {
+			for _, l := range meetPlaces(pair, facets, numbers, side, p.at, p.reads) {
 				key := placeKey{l.side, l.facets}
 				if seen[key] ||
 					segSegDistanceExceeds([2]r3.Vec{l.a, l.b}, [2]r3.Vec{from.a, from.b}, proofbound.AbsSumUpper(l.radius, from.radius, slack)) {
 					continue
 				}
 				seen[key] = true
-				if l.along && !(through && l.beside) {
+				if l.along && (!through || !l.beside) {
 					set.off, set.along = max(set.off, l.off), true
 					if l.beside {
-						beside = append(beside, l)
+						beside = append(beside, *l)
 					}
 					continue
 				}
-				joined = append(joined, l)
+				joined = append(joined, *l)
 			}
 		}
 		if pair[0].err != nil || pair[1].err != nil {
@@ -211,57 +287,75 @@ func (m *cornerMesh) nearPlace(at r3.Vec, l meetPlace) []int {
 	return found
 }
 
-// meetPlaces lists the places of the creases of operand side among the facets near the corner. A facet of the other
-// operand has none with a crease when planes keep its face clear of a face of that crease.
-func meetPlaces(pair [2]*cornerMesh, facets [2][]int, side int, at r3.Vec, by meetReading, clear map[[2]int]bool) []meetPlace {
-	m, other := pair[side], pair[1-side]
-	isClear := func(f, z int) bool {
-		key := [2]int{f, z}
-		if side == 1 {
-			key = [2]int{z, f}
+// meetPlaces lists the places of the creases of operand side among the facets near the corner, whose numbers in reads are
+// numbers. A facet of the other operand has none with a crease when planes keep its face clear of a face of that crease.
+func meetPlaces(pair [2]*cornerMesh, facets, numbers [2][]int, side int, at r3.Vec, reads *placeReads) []*meetPlace {
+	var places []*meetPlace
+	for _, n := range numbers[side] {
+		edges := reads.edges[side][n]
+		for k := range edges {
+			edge := &edges[k]
+			if more := len(reads.number[1-side]) - len(edge.places); more > 0 {
+				edge.places = append(edge.places, make([]placeRead, more)...)
+			}
+			for i, z := range numbers[1-side] {
+				read := &edge.places[z]
+				if !read.known {
+					key := placeKey{side, [3]int{edge.facets[0], edge.facets[1], facets[1-side][i]}}
+					read.place, read.ok = readPlace(pair, key, edge.verts, at)
+					read.known = true
+				}
+				if read.ok {
+					places = append(places, &read.place)
+				}
+			}
 		}
-		known, ok := clear[key]
+	}
+	pair[side].spend(rimCornerWork + len(places))
+	return places
+}
+
+// readPlace reads the place of the crease edge verts with the facet of the other operand that key names, about at.
+func readPlace(pair [2]*cornerMesh, key placeKey, verts [2]int, at r3.Vec) (meetPlace, bool) {
+	by := decidedReading
+	side, f, t, z := key.side, key.facets[0], key.facets[1], key.facets[2]
+	m, other := pair[side], pair[1-side]
+	isClear := func(f int) bool {
+		facets := [2]int{f, z}
+		if side == 1 {
+			facets = [2]int{z, f}
+		}
+		known, ok := pair[0].apart[facets]
 		if !ok {
 			known = meetClear(m, []int{f}, other, []int{z})
-			clear[key] = known
+			if pair[0].apart == nil {
+				pair[0].apart = map[[2]int]bool{}
+			}
+			pair[0].apart[facets] = known
 		}
 		return known
 	}
-	var places []meetPlace
-	for _, f := range facets[side] {
-		for k := range 3 {
-			t, ok := m.twin(f, k)
-			if !ok || t < f || m.bm.trueFace(t) == m.bm.trueFace(f) {
-				continue
-			}
-			tri := m.bm.Tris[f]
-			a, b := m.bm.Verts[tri[k]], m.bm.Verts[tri[(k+1)%3]]
-			edge := growBox([2]r3.Vec{{X: min(a.X, b.X), Y: min(a.Y, b.Y), Z: min(a.Z, b.Z)}, {X: max(a.X, b.X), Y: max(a.Y, b.Y), Z: max(a.Z, b.Z)}},
-				max(by.vert(m.bm, tri[k]), by.vert(m.bm, tri[(k+1)%3])))
-			for _, z := range facets[1-side] {
-				if box := other.bm.Boxes[z]; !touches(edge, box, by.facet(other.bm, z)) {
-					continue
-				}
-				l, ok := meetPlaceOf(pair, side, [3]int{f, t, z}, [2]int{tri[k], tri[(k+1)%3]}, at, by)
-				if ok {
-					l.off, l.along = alongWall(pair, l, by)
-					l.beside = l.along
-				}
-				if !ok || isClear(f, z) || isClear(t, z) || capsKeepOff(pair, side, [3]int{f, t, z}, by) {
-					continue
-				}
-				if m.flush(f, other, z) || m.flush(t, other, z) || m.flushRims(f, t, other, z) || m.flushRims(t, f, other, z) {
-					l.along, l.beside, l.off = true, false, 0
-				}
-				if capsMeetAtEnd(pair, side, l.facets) {
-					l.along, l.beside, l.off = true, false, max(by.vert(m.bm, l.verts[0]), by.vert(m.bm, l.verts[1]))
-				}
-				places = append(places, l)
-			}
-		}
+	a, b := m.bm.Verts[verts[0]], m.bm.Verts[verts[1]]
+	edge := growBox([2]r3.Vec{{X: min(a.X, b.X), Y: min(a.Y, b.Y), Z: min(a.Z, b.Z)}, {X: max(a.X, b.X), Y: max(a.Y, b.Y), Z: max(a.Z, b.Z)}},
+		max(by.vert(m.bm, verts[0]), by.vert(m.bm, verts[1])))
+	if !touches(edge, other.bm.Boxes[z], by.facet(other.bm, z)) {
+		return meetPlace{}, false
 	}
-	m.spend(rimCornerWork + len(places))
-	return places
+	l, ok := meetPlaceOf(pair, side, key.facets, verts, at, by)
+	if !ok || isClear(f) || isClear(t) || capsKeepOff(pair, side, key.facets, by) {
+		return meetPlace{}, false
+	}
+	l.off, l.along = alongWall(pair, l, by)
+	l.beside = l.along
+	if m.flush(f, other, z) || m.flush(t, other, z) {
+		l.along, l.beside, l.off = true, false, 0
+	} else if gap := min(m.flushRims(f, t, other, z), m.flushRims(t, f, other, z)); !math.IsInf(gap, 1) {
+		l.along, l.beside, l.off = true, false, gap
+	}
+	if capsMeetAtEnd(pair, side, l.facets) {
+		l.along, l.beside, l.off = true, false, max(by.vert(m.bm, l.verts[0]), by.vert(m.bm, l.verts[1]))
+	}
+	return l, true
 }
 
 // belowFacet reports whether v lies strictly behind the plane of facet f.
@@ -365,20 +459,20 @@ func alongWall(pair [2]*cornerMesh, l meetPlace, by meetReading) (float64, bool)
 		}
 		width := from.Sub(e.Scale(from.Dot(e))).Len() - 4*cornerSlack*from.Len()
 		sin, turn := faces[2].normal.Dot(across), f.turn+faces[2].turn+cornerSlack
-		clear := 0.0
+		past := 0.0
 		if least := math.Abs(sin) - turn; least >= minCrossing {
 			sides[i] = sin
-			clear = proofbound.DivUpper(near, least)
+			past = proofbound.DivUpper(near, least)
 			// The faces' bends eat into the sine on the way.
-			if least -= clear * proofbound.AbsSumUpper(f.toward.Len(), faces[2].toward.Len()); least < minCrossing/2 {
+			if least -= past * proofbound.AbsSumUpper(f.toward.Len(), faces[2].toward.Len()); least < minCrossing/2 {
 				return 0, false
 			}
-			clear = proofbound.DivUpper(near, least)
-			if clear > width {
-				if clear, ok = pair[l.side].clearAcross(l, i, e, faces[2], near, slack, by); !ok {
+			past = proofbound.DivUpper(near, least)
+			if past > width {
+				if past, ok = pair[l.side].clearAcross(l, i, e, faces[2], near, slack, by); !ok {
 					return 0, false
 				}
-				far = max(far, clear)
+				far = max(far, past)
 				continue
 			}
 		} else {
@@ -388,16 +482,16 @@ func alongWall(pair [2]*cornerMesh, l meetPlace, by meetReading) (float64, bool)
 			if !f.ruled || !faces[2].ruled || math.Abs(sin) > 0x1p-30 || turn > 0x1p-30 || math.Abs(bend) < 0x1p-20 {
 				return 0, false
 			}
-			clear = proofbound.AbsSumUpper(math.Sqrt(proofbound.DivUpper(4*near, math.Abs(bend))), 0x1p-27/math.Abs(bend))
-			if clear*4*max(f.toward.Len(), faces[2].toward.Len()) > 1 {
+			past = proofbound.AbsSumUpper(math.Sqrt(proofbound.DivUpper(4*near, math.Abs(bend))), 0x1p-27/math.Abs(bend))
+			if past*4*max(f.toward.Len(), faces[2].toward.Len()) > 1 {
 				return 0, false
 			}
 			sides[i] = bend
 		}
-		if clear > width {
+		if past > width {
 			return 0, false
 		}
-		far = max(far, clear)
+		far = max(far, past)
 	}
 	off := proofbound.AbsSumUpper(far, near, w)
 	if sides[0]*sides[1] < 0 {
@@ -611,26 +705,44 @@ func (m *cornerMesh) flush(f int, other *cornerMesh, z int) bool {
 
 // flushRims reports that facet end of m lies in a plane that the true pieces of facet wall of m and facet z of other meet in
 // one and the same curve, with their solids on sides that leave no film between them (flush). The edge of the end at the
-// wall then runs along the other wall, though the walls themselves part.
-func (m *cornerMesh) flushRims(end, wall int, other *cornerMesh, z int) bool {
+// wall then runs along the other wall, though the walls themselves part. It returns how far apart the two curves may lie, 0
+// for one curve and infinity for no claim. Two circles count as one where the gap tolerance moved an operand and the move
+// alone can have parted them: a point of the edge inside the other solid then lies that close to its wall.
+func (m *cornerMesh) flushRims(end, wall int, other *cornerMesh, z int) float64 {
 	key := [3]int{m.bm.Src[end], m.bm.Src[wall], other.bm.Src[z]}
-	known, ok := m.flushCurves[key]
+	gap, ok := m.flushCurves[key]
 	if !ok {
 		m.spend(rimCornerWork)
+		gap = math.Inf(1)
 		plane := m.bm.surfaceOf(end)
-		if s, stated := m.bm.surfaceOf(wall).inPlane(plane); stated {
-			if t, stated := other.bm.surfaceOf(z).inPlane(plane); stated {
-				if turned, near := s.nearly(t); near {
-					known = m.bm.outward(wall, s) == other.bm.outward(z, t) == turned != (m.op == OpCut)
+		for _, s := range m.bm.surfaceOf(wall).curvesIn(plane) {
+			for _, t := range other.bm.surfaceOf(z).curvesIn(plane) {
+				apart := 0.0
+				turned, near := s.nearly(t)
+				if !near {
+					turned = true
+					apart = s.circleGap(t)
+					near = apart <= max(m.bm.shiftOf(wall), other.bm.shiftOf(z))
+				}
+				if near && m.bm.outward(wall, s) == other.bm.outward(z, t) == turned != (m.op == OpCut) {
+					gap = min(gap, apart)
 				}
 			}
 		}
 		if m.flushCurves == nil {
-			m.flushCurves = map[[3]int]bool{}
+			m.flushCurves = map[[3]int]float64{}
 		}
-		m.flushCurves[key] = known
+		m.flushCurves[key] = gap
 	}
-	return known
+	return gap
+}
+
+// shiftOf is how far the gap tolerance moved facet f, at most: what the stated bound charges past the decided one.
+func (bm *BoolMesh) shiftOf(f int) float64 {
+	if bm.DecidedBound == nil {
+		return 0
+	}
+	return bm.FacetBound[f] - bm.decidedFacetBound(f)
 }
 
 // capsKeepOff reports that the crease between facets[0] and facets[1] of operand side need not be read against
@@ -720,11 +832,11 @@ func meetClear(m *cornerMesh, fs []int, other *cornerMesh, gs []int) bool {
 	if m.err != nil {
 		return false
 	}
-	clear, err := separatedSourcePlanes(proofbound.NewWorkBudget(m.ctx), m.bm, fs, other.bm, gs)
+	apart, err := separatedSourcePlanes(proofbound.NewWorkBudget(m.ctx), m.bm, fs, other.bm, gs)
 	if err != nil {
 		m.err = err
 	}
-	return clear && err == nil
+	return apart && err == nil
 }
 
 // meetPlaceOf is the place of the crease edge verts between facets[0] and facets[1] of operand side with facets[2] of the

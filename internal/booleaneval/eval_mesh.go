@@ -34,8 +34,8 @@ func sourceGroup(owner *topo.Body, operand, ordinal int, f *topo.Face, flip bool
 	group = displacedWall(group, f, walls)
 	group.TruePlane = facetedrecord.SourceTruePlane(group, f)
 	switch {
-	case f.TrueWall != nil:
-		group.TrueWall = f.TrueWall
+	case f.TrueWall() != nil:
+		group.TrueWall = f.TrueWall()
 	case group.TrueWall == nil:
 		group.TrueWall = exactWall(group)
 	}
@@ -125,21 +125,21 @@ func prepBoolMesh(ctx context.Context, m *topo.Mesh, src []int, retained bool) (
 	return bm, nil
 }
 
-// setSplitFaces gives the facets of each true face that m holds as several faces (topo.Face.Split) one number.
+// setSplitFaces gives the facets of each true face that m holds as several faces (topo.FaceTruth.Split) one number.
 func setSplitFaces(bm *meshbool.BoolMesh, m *topo.Mesh) {
 	first := map[*topo.SplitFace]int{}
 	for t, f := range m.Source {
-		if f == nil || f.Split == nil {
+		if f == nil || f.Split() == nil {
 			continue
 		}
 		if bm.TrueFace == nil {
 			bm.TrueFace = map[int]int{}
 		}
 		src := bm.Src[t]
-		if _, ok := first[f.Split]; !ok {
-			first[f.Split] = src
+		if _, ok := first[f.Split()]; !ok {
+			first[f.Split()] = src
 		}
-		bm.TrueFace[src] = first[f.Split]
+		bm.TrueFace[src] = first[f.Split()]
 	}
 }
 

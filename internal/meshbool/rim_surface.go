@@ -27,7 +27,7 @@ type CornerSurface struct {
 	Slid map[r3.Vec]bool
 }
 
-// slide records that the bound of the rim point at at covers a slide along the rim, and whether the point is a corner.
+// slide records that the bound of the rim point at the position at covers a slide along the rim, and whether the point is a corner.
 func (c *CornerSurface) slide(at r3.Vec, corner bool) {
 	if c.Slid == nil {
 		c.Slid = map[r3.Vec]bool{}

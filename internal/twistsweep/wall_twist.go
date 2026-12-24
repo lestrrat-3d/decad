@@ -44,12 +44,12 @@ func stateTwistWalls(body *topo.Body, poly TwistPolygon, height float64, angle p
 	}
 	for _, f := range topobuild.Faces(body) {
 		if plane, ok := f.Surface.(surfacegeom.Plane); ok {
-			f.TrueWall = &topo.TrueWall{Surface: plane, Delta: placed}
+			f.SetTrueWall(&topo.TrueWall{Surface: plane, Delta: placed})
 			continue
 		}
 		var span, loop, edge int
 		if n, _ := fmt.Sscanf(f.Origins[0].Role, "side(%d,%d,%d)", &span, &loop, &edge); n == 3 && loop == 0 && edge < len(walls) {
-			f.TrueWall = walls[edge]
+			f.SetTrueWall(walls[edge])
 		}
 	}
 }

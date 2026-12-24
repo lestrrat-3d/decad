@@ -470,7 +470,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			// bounded replay's groups carry none.
 			f.PlaneRim = group.PlaneRim
 		}
-		f.Split, f.TrueWall = group.Split, group.TrueWall
+		f.SetTruth(topo.FaceTruth{Split: group.Split, Wall: group.TrueWall})
 		f.TruePlane = group.TruePlane.Untagged()
 		if group.Retained {
 			rho := 0.0
@@ -485,7 +485,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 				f.ExtentDelta = group.ExtentDelta
 				f.PlacedPlane = group.PlacedPlane
 				f.TruePlane = group.TruePlane
-				f.TrueCylinder = group.TrueCylinder
+				f.SetTrueCylinder(group.TrueCylinder)
 				f.FilletCarrier = group.FilletCarrier
 				f.NormalRecord = topo.RefNormalRecord(group.NormalRecord)
 				if group.Denoted != nil {
@@ -542,7 +542,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			f.ExtentDelta = 0
 			f.PlacedPlane = nil
 			f.TruePlane = f.TruePlane.Untagged()
-			f.TrueCylinder = nil
+			f.SetTrueCylinder(nil)
 			f.FilletCarrier = nil
 			f.NormalRecord = nil
 		}

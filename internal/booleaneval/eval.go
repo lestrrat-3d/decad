@@ -974,9 +974,14 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// Each operand also names the planes its features built, and the moved one names their images. The gate reads the
 	// moved operand against the solid the result states, so its bounds leave out the move.
 	bmA.SourcePlanes = gateOnly(ctx)
-	if replay == nil && fixed == nil && !hasShifts && !retainedPlaneSlabDisabled(ctx) {
+	if replay == nil && fixed == nil && !retainedPlaneSlabDisabled(ctx) {
 		grooves, split := meshbool.ThreadWallsOf(ctx), meshbool.SplitSurfacesOf(ctx)
 		bmA.TrueSurfaceOf = trueSurfaces(grooves, split, groups[:targetFaces], srcA, 0)
+		if hasShifts {
+			// The groups of a moved operand name the moved surfaces (boolshift.MovedGroup), but the maps still name the
+			// unmoved ones. The first operand never moves.
+			grooves, split = nil, nil
+		}
 		bmB.TrueSurfaceOf = trueSurfaces(grooves, split, groups[targetFaces:], srcB, targetFaces)
 	}
 	// The rim's corners read the same planes and bounds in every attempt (faceted-vertex-bounds-design §3.2.1), so a replay

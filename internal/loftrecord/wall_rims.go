@@ -42,7 +42,7 @@ func stateWallRims(p Payload, pairs []loftmesh.LoopPair, a loftmesh.Assembly, wa
 			}
 		}
 		if len(rims) > 0 {
-			wall.TrueWall = &topo.TrueWall{Rims: rims}
+			wall.SetTrueWall(&topo.TrueWall{Rims: rims})
 		}
 	}
 }
@@ -62,7 +62,7 @@ func wallRim(frame r3.Frame, segment momentinput.CurveSegment) (sectionCurve, bo
 	at := func(p momentinput.Point2) r3.Vec {
 		return frame.Origin().Add(frame.U().Scale(p.U)).Add(frame.V().Scale(p.V))
 	}
-	out := sectionCurve{WallRim: topo.WallRim{Plane: surfacegeom.Plane{Frame: frame}}}
+	out := sectionCurve{Plane: surfacegeom.Plane{Frame: frame}}
 	switch s := segment.(type) {
 	case momentinput.LineSeg:
 		start := at(s.Start)

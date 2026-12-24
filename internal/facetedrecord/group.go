@@ -85,7 +85,7 @@ type Group struct {
 	// Every other builder, placement, similarity, face merge and replay leaves
 	// it nil.
 	PlaneRim *topo.PlaneRim
-	// Split names the one true face the group is a part of (topo.Face.Split).
+	// Split names the one true face the group is a part of (topo.FaceTruth.Split).
 	// It holds for every part of the group, wherever it moves.
 	Split         *topo.SplitFace
 	AxialDelta    float64

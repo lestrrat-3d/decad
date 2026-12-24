@@ -18,10 +18,10 @@ func SourceTag(f *topo.Face, flip bool) (Group, bool) {
 	switch f.Surface.(type) {
 	case surfacegeom.Plane, surfacegeom.Cylinder, surfacegeom.Cone, surfacegeom.Sphere, surfacegeom.Torus:
 	default:
-		return Group{Split: f.Split}, false
+		return Group{Split: f.Split()}, false
 	}
 	g := Group{
-		Split:    f.Split,
+		Split:    f.Split(),
 		Surface:  f.Surface,
 		Retained: true,
 		Reversed: f.Reversed != flip,
@@ -41,8 +41,8 @@ func SourceTag(f *topo.Face, flip bool) (Group, bool) {
 			}
 		}
 	}
-	if _, stated := f.TrueCylinder.Of(f.Surface); stated && f.RetainedTag {
-		g.TrueCylinder = f.TrueCylinder
+	if _, stated := f.TrueCylinder().Of(f.Surface); stated && f.RetainedTag {
+		g.TrueCylinder = f.TrueCylinder()
 	}
 	if plane, ok := f.Surface.(surfacegeom.Plane); ok && f.RetainedTag && f.PlacedPlane != nil && *f.PlacedPlane == plane {
 		// A Boolean fragment is a subset of this exact retained carrier.
@@ -67,7 +67,7 @@ func SourceTag(f *topo.Face, flip bool) (Group, bool) {
 		// oblique wall states them.
 		extent, ok := FlatPatchExtent(f)
 		if !ok {
-			return Group{Split: f.Split}, false
+			return Group{Split: f.Split()}, false
 		}
 		g.NormalBound, g.ExtentDelta = f.NormalBound, extent
 	}
@@ -83,7 +83,7 @@ func SourceTag(f *topo.Face, flip bool) (Group, bool) {
 		// true result patch is a piece of the true operand face, so the group
 		// keeps stating it. A bound that bounds nothing gives the group no tag.
 		if !(f.ExtentDelta > 0) || math.IsInf(f.ExtentDelta, 0) {
-			return Group{Split: f.Split}, false
+			return Group{Split: f.Split()}, false
 		}
 		g.ExtentDelta = f.ExtentDelta
 	}
@@ -93,7 +93,7 @@ func SourceTag(f *topo.Face, flip bool) (Group, bool) {
 		// result patch is a piece of the true operand face. A displacement
 		// that bounds nothing gives the group no tag.
 		if !(f.AxialDelta >= 0) || math.IsInf(f.AxialDelta, 0) {
-			return Group{Split: f.Split}, false
+			return Group{Split: f.Split()}, false
 		}
 		g.AxialDelta, g.HasAxialDelta = f.AxialDelta, true
 	}

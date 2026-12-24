@@ -151,10 +151,8 @@ type Face struct {
 	// TruePlane is facetedrecord.Group.TruePlane on a face of a mesh Boolean. A prism's straight wall carries the exact
 	// statement when its recorded line proves it (prismrecord.Payload.StateWallPlane). It is nil for every other face.
 	TruePlane *TruePlane
-	// TrueCylinder is facetedrecord.Group.TrueCylinder on a face of a mesh Boolean, nil for every other face.
-	TrueCylinder *TrueCylinder
-	// TrueWall is facetedrecord.Group.TrueWall on a face of a mesh Boolean, nil for every other face.
-	TrueWall *TrueWall
+	// truth holds what is stated of the face's true patch past Surface (FaceTruth), nil where nothing is.
+	truth *FaceTruth
 	// FilletCarrier applies only to this retained torus surface.
 	FilletCarrier *FilletCarrier
 	// FlatPatch marks a built Plane face whose true patch is a planar region
@@ -246,10 +244,6 @@ type Face struct {
 	// where no producer or carry states one (agent-docs/
 	// faceted-source-retention-design.md §3.6). Nothing reads it yet.
 	PlaneRim *PlaneRim
-	// Split names the one true face this held face is a part of, nil where the
-	// face stands for a true face of its own. An edge between two faces with
-	// the same Split is a line of the mesh, and no edge of the true boundary.
-	Split *SplitFace
 
 	// Origins is every feature role that created the face, in the order they
 	// were merged. A merged face carries all contributing roles. Root

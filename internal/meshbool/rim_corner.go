@@ -41,6 +41,8 @@ type rimPoint struct {
 	// decided is how far a corner lies at most from the one of the solid the result states: rim without the move the gap
 	// tolerance gave an operand.
 	decided float64
+	// reads remembers the places read around the point (followPlaces).
+	reads *placeReads
 }
 
 // cornerBound is a corner's bound, as stated and as decided (rimPoint).
@@ -385,8 +387,10 @@ type cornerMesh struct {
 	// flushFaces remembers flush by the two source faces.
 	flushFaces map[[2]int]bool
 	// flushCurves remembers flushRims by the source faces of the cap and the two walls.
-	flushCurves map[[3]int]bool
-	charge      func(n int) error
+	flushCurves map[[3]int]float64
+	// apart is the first operand's record of meetClear by a facet of each operand.
+	apart  map[[2]int]bool
+	charge func(n int) error
 	// caps is the first operand's record of separatedCaps.
 	caps *capPair
 	// err is the first refusal of charge or of the replay edge table. The mesh
@@ -529,6 +533,9 @@ func pierceBound(m, other *cornerMesh, segs []rimSegment, p *rimPoint, side int)
 			}
 			d, charged = max(d, min(own, other.bm.decidedFacetBound(f))), max(charged, own)
 		}
+		if tube, ok := m.creaseTube(p.at, c, run, reach, proofbound.AbsSumUpper(charged, slack), sin); ok {
+			run.w, run.decided = min(run.w, tube), min(run.decided, tube)
+		}
 		reach = max(reach, proofbound.DivUpper(proofbound.AbsSumUpper(run.decided, d, slack), sin))
 		if reach == was {
 			stated := func(w, d float64) float64 {
@@ -647,6 +654,114 @@ type creaseVertex struct {
 type creaseRun struct {
 	dirs       []r3.Vec
 	w, decided float64
+	// edges counts the edges.
+	edges int
+}
+
+// creaseTube bounds how far the true crease of run lies from its held edge near at, where run is one edge, or reports
+// false. Its ends' bounds also count how far they slid along the crease, which moves no point of it off its line: every
+// point between the true ends lies in the true pieces of both facets of the edge, so within their slabs, and two slabs
+// that cross at a sine keep within a tube around the line their planes share. Where the walls
+// meet at a small angle, rulingTube can bound it instead. The true ends lie within their bounds of the held ones. The tube
+// therefore serves pierceBound where both held ends lie farther from at than their own bound and the
+// reach the rule needs, for a wall bound of d and a least sine sin.
+func (m *cornerMesh) creaseTube(at r3.Vec, c crease, run creaseRun, reach, d, sin float64) (float64, bool) {
+	bm := m.bm
+	if run.edges != 1 || bm.DecidedBound != nil {
+		return 0, false
+	}
+	n, okN := bm.Norms[c.facets[0]].Vec().Normalize()
+	u, okU := bm.Norms[c.facets[1]].Vec().Normalize()
+	across := n.Cross(u).Len() - cornerSlack
+	if !okN || !okU {
+		return 0, false
+	}
+	size := max(largestCoordinate(at), largestCoordinate(bm.Verts[c.a]), largestCoordinate(bm.Verts[c.b]))
+	tube := m.rulingTube(c, size)
+	if across >= minCrossing {
+		g, h := proofbound.AbsSumUpper(bm.rimSlab(c.facets[0]), cornerSlack*size), proofbound.AbsSumUpper(bm.rimSlab(c.facets[1]), cornerSlack*size)
+		// The farthest point of the section, a parallelogram, is one of its corners.
+		cos := min(1, math.Abs(n.Dot(u))+cornerSlack)
+		tube = min(tube, proofbound.DivUpper(math.Sqrt(g*g+h*h+2*g*h*cos)*(1+cornerSlack), across))
+	}
+	if math.IsInf(tube, 1) {
+		return 0, false
+	}
+	need := max(reach, proofbound.DivUpper(proofbound.AbsSumUpper(tube, d), sin))
+	for _, v := range [2]int{c.a, c.b} {
+		if away := bm.Verts[v].Sub(at).Len() * (1 - cornerSlack); !(away > proofbound.AbsSumUpper(need, bm.VertexBound[v], tube)) {
+			return 0, false
+		}
+	}
+	return tube, true
+}
+
+// rulingTube bounds how far the true crease lies from its held edge c where both walls run along one axis, two cylinders or a
+// cylinder and a plane, and is infinite elsewhere. Seen along the axis, the points within the bounds of both surfaces make
+// one patch at a tangency and two apart otherwise, and the connected crease keeps to one. Each of its points is then no
+// farther sideways from its true end than the patch is wide, and the end no farther from the held one than its bound. The
+// closer end counts, with how far the edge leans from the axis.
+func (m *cornerMesh) rulingTube(c crease, size float64) float64 {
+	bm := m.bm
+	other, wall := bm.surfaceOf(c.facets[0]), bm.surfaceOf(c.facets[1])
+	if wall.Cylinder == nil {
+		other, wall = wall, other
+	}
+	if wall.Cylinder == nil {
+		return math.Inf(1)
+	}
+	cyl := wall.Cylinder
+	axis, ok := cyl.Axis.Normalize()
+	if !ok {
+		return math.Inf(1)
+	}
+	size = proofbound.AbsSumUpper(size, largestCoordinate(cyl.Origin), cyl.Radius)
+	// The common points lie within half of height from the axis, measured along one way across it.
+	var height, half float64
+	switch {
+	case other.Plane != nil:
+		n, ok := other.Plane.normal()
+		if !ok {
+			return math.Inf(1)
+		}
+		o := dyadicVec(other.Plane.plane.o)
+		size = proofbound.AbsSumUpper(size, largestCoordinate(o))
+		height = math.Abs(n.Dot(cyl.Origin.Sub(o)))
+		half = proofbound.AbsSumUpper(other.Plane.delta, 4*size*(math.Abs(n.Dot(axis))+cornerSlack))
+	case other.Cylinder != nil:
+		d := other.Cylinder
+		turn, ok := d.Axis.Normalize()
+		if !ok {
+			return math.Inf(1)
+		}
+		size = proofbound.AbsSumUpper(size, largestCoordinate(d.Origin), d.Radius)
+		way := d.Origin.Sub(cyl.Origin)
+		apart := way.Cross(axis).Len()
+		off := 4 * size * (turn.Cross(axis).Len() + cornerSlack)
+		if !(apart > 2*off) {
+			return math.Inf(1)
+		}
+		// Distances r and q from two axes a apart meet (r² − q² + a²)/2a along the way between them.
+		height = math.Abs((cyl.Radius-d.Radius)*(cyl.Radius+d.Radius)/apart+apart) / 2
+		r, q := proofbound.AbsSumUpper(cyl.Delta, off), proofbound.AbsSumUpper(d.Delta, off)
+		moved := proofbound.AbsSumUpper(r*(2*cyl.Radius+r), q*(2*d.Radius+q), off*(2*apart+off))
+		half = proofbound.AbsSumUpper(proofbound.DivUpper(moved, 2*(apart-off)), height*off/(apart-off)*2, off)
+	default:
+		return math.Inf(1)
+	}
+	slack := cornerSlack * size
+	outer, inner := proofbound.AbsSumUpper(cyl.Radius, cyl.Delta, slack), max(0, cyl.Radius-cyl.Delta-slack)
+	near, far := max(0, height-half), height+half
+	most := (outer - near) * (outer + near) * (1 + cornerSlack)
+	if !(most >= 0) {
+		return math.Inf(1)
+	}
+	wide := 2 * math.Sqrt(most)
+	if least := (inner - far) * (inner + far); least > 0 {
+		wide = math.Sqrt(most) - math.Sqrt(least*(1-cornerSlack))
+	}
+	lean := bm.Verts[c.b].Sub(bm.Verts[c.a]).Cross(axis).Len() * (1 + cornerSlack)
+	return proofbound.AbsSumUpper(min(bm.VertexBound[c.a], bm.VertexBound[c.b]), wide*(1+cornerSlack), 2*half, lean, 4*slack)
 }
 
 // creaseAlong follows the crease between faces through its edge a–b for at least
@@ -659,7 +774,7 @@ func (m *cornerMesh) creaseAlong(at r3.Vec, c crease, reach float64) (creaseRun,
 	if !ok {
 		return creaseRun{}, false
 	}
-	run, verts := creaseRun{dirs: []r3.Vec{first}}, []int{a, b}
+	run, verts := creaseRun{dirs: []r3.Vec{first}, edges: 1}, []int{a, b}
 	for _, way := range [2]struct {
 		from, to int
 		sense    float64
@@ -676,7 +791,7 @@ func (m *cornerMesh) creaseAlong(at r3.Vec, c crease, reach float64) (creaseRun,
 			if !ok || to == way.from {
 				return creaseRun{}, false
 			}
-			run.dirs, verts = append(run.dirs, e.Scale(way.sense)), append(verts, to)
+			run.dirs, verts, run.edges = append(run.dirs, e.Scale(way.sense)), append(verts, to), run.edges+1
 			length += step.Len()
 		}
 	}

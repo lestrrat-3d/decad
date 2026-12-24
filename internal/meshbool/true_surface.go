@@ -46,6 +46,45 @@ func (s TrueSurface) inPlane(plane TrueSurface) (TrueSurface, bool) {
 	return s, s.Plane != nil || s.Cylinder != nil
 }
 
+// curvesIn lists surfaces like inPlane's that together hold every point the true piece shares with plane. A plane through
+// the axis of a torus meets it in two circles, and one through the center of a sphere meets it in one. A plane at a small
+// height h beside the axis or the center meets it at a distance √(ρ² − h²) from the middle where the circles have ρ, at most
+// h²/ρ short of them. That counts as the bound of the circles, with the lean of the axis against the plane.
+func (s TrueSurface) curvesIn(plane TrueSurface) []TrueSurface {
+	if curve, ok := s.inPlane(plane); ok {
+		return []TrueSurface{curve}
+	}
+	if plane.Plane == nil || s.Torus == nil {
+		return nil
+	}
+	t := s.Torus
+	n, okN := plane.Plane.normal()
+	axis, okA := t.Axis.Normalize()
+	if !okN || !okA {
+		return nil
+	}
+	height := n.Dot(dyadicVec(plane.Plane.plane.o).Sub(t.Center))
+	foot, least, off := t.Center.Add(n.Scale(height)), t.Minor, 0.0
+	centers := []r3.Vec{foot}
+	if t.Major > 0 {
+		out, ok := n.Cross(axis).Normalize()
+		if !ok {
+			return nil
+		}
+		least, off = t.Major-t.Minor, 4*math.Abs(n.Dot(axis))*(t.Major+t.Minor)
+		centers = []r3.Vec{foot.Add(out.Scale(t.Major)), foot.Sub(out.Scale(t.Major))}
+	}
+	if !(math.Abs(height) <= least/2) {
+		return nil
+	}
+	off = proofbound.AbsSumUpper(t.Delta, plane.Plane.delta, off, 2*height*height/least)
+	curves := make([]TrueSurface, len(centers))
+	for i, c := range centers {
+		curves[i] = TrueSurface{Cylinder: &SlabCylinder{Origin: c, Axis: n, Radius: t.Minor, Delta: off}}
+	}
+	return curves
+}
+
 // TrueTorus is the surface at distance Minor from the circle of radius Major about Axis through Center. A sphere has
 // Major 0. The true piece lies within Delta of it.
 type TrueTorus struct {
@@ -112,6 +151,22 @@ func (s TrueSurface) nearly(t TrueSurface) (aligned, ok bool) {
 			math.Abs(c.Radius-d.Radius) <= rounding*size && n.Cross(d.Origin.Sub(c.Origin)).Len() <= rounding*size
 	}
 	return false, false
+}
+
+// circleGap bounds how far apart two cylinders about one direction lie, each point of one from the other. It is infinite for
+// any other pair.
+func (s TrueSurface) circleGap(t TrueSurface) float64 {
+	if s.Cylinder == nil || t.Cylinder == nil {
+		return math.Inf(1)
+	}
+	c, d := s.Cylinder, t.Cylinder
+	n, okN := c.Axis.Normalize()
+	m, okM := d.Axis.Normalize()
+	if !okN || !okM || n.Cross(m).Len() > 0x1p-46 {
+		return math.Inf(1)
+	}
+	size := 1 + largestCoordinate(c.Origin) + largestCoordinate(d.Origin) + max(c.Radius, d.Radius)
+	return proofbound.AbsSumUpper(c.Radius-d.Radius, n.Cross(d.Origin.Sub(c.Origin)).Len(), c.Delta, d.Delta, cornerSlack*size)
 }
 
 // outward reports whether facet f's normal points along the normal of its plane, or away from the axis of its cylinder.
