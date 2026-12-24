@@ -34,6 +34,9 @@ func (x Jet1) Scale(k Interval) Jet1 {
 
 // Mul is x·y by the product rule, as Jet.Mul's first-order part.
 func (x Jet1) Mul(y Jet1) Jet1 {
+	if y.V.Hi <= 0 {
+		x, y = x.Neg(), y.Neg()
+	}
 	if y.V.nonNegative() {
 		return Jet1{
 			V: scaled(x.V, y.V),

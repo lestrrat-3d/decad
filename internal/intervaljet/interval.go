@@ -277,8 +277,14 @@ func (x Grad) Add(y Grad) Grad { return Grad{add(x.V, y.V), add(x.A, y.A), add(x
 // Sub is x − y.
 func (x Grad) Sub(y Grad) Grad { return Grad{sub(x.V, y.V), sub(x.A, y.A), sub(x.B, y.B)} }
 
-// Mul is x·y by the product rule.
+// Neg is −x.
+func (x Grad) Neg() Grad { return Grad{x.V.Neg(), x.A.Neg(), x.B.Neg()} }
+
+// Mul is x·y by the product rule. For y.V ≤ 0 it reads (−x)·(−y), whose bound products are the same ones.
 func (x Grad) Mul(y Grad) Grad {
+	if y.V.Hi <= 0 {
+		x, y = x.Neg(), y.Neg()
+	}
 	if y.V.nonNegative() {
 		return Grad{scaled(x.V, y.V), add(scaled(x.A, y.V), x.V.Mul(y.A)), add(scaled(x.B, y.V), x.V.Mul(y.B))}
 	}
@@ -339,8 +345,11 @@ func (x Jet) Scale(k Interval) Jet {
 	return Jet{x.V.Mul(k), x.A.Mul(k), x.B.Mul(k), x.AA.Mul(k), x.AB.Mul(k), x.BB.Mul(k)}
 }
 
-// Mul is x·y by the product rule to second order.
+// Mul is x·y by the product rule to second order. For y.V ≤ 0 it reads (−x)·(−y); see Grad.Mul.
 func (x Jet) Mul(y Jet) Jet {
+	if y.V.Hi <= 0 {
+		x, y = x.Neg(), y.Neg()
+	}
 	if two := Point(2); y.V.nonNegative() {
 		return Jet{
 			V:  scaled(x.V, y.V),
@@ -362,7 +371,22 @@ func (x Jet) Mul(y Jet) Jet {
 }
 
 // Chain applies a scalar function with value f0 and derivatives f1, f2 at x.
+// For f1 ≤ 0 it reads f1·y as (−f1)·(−y); see Grad.Mul.
 func (x Jet) Chain(f0, f1, f2 Interval) Jet {
+	d, k := x, f1
+	if k.Hi <= 0 {
+		d, k = x.Neg(), k.Neg()
+	}
+	if k.nonNegative() {
+		return Jet{
+			V:  f0,
+			A:  scaled(d.A, k),
+			B:  scaled(d.B, k),
+			AA: add(f2.Mul(x.A.Sq()), scaled(d.AA, k)),
+			AB: add(f2.Mul(x.A.Mul(x.B)), scaled(d.AB, k)),
+			BB: add(f2.Mul(x.B.Sq()), scaled(d.BB, k)),
+		}
+	}
 	return Jet{
 		V:  f0,
 		A:  f1.Mul(x.A),
@@ -370,6 +394,49 @@ func (x Jet) Chain(f0, f1, f2 Interval) Jet {
 		AA: add(f2.Mul(x.A.Sq()), f1.Mul(x.AA)),
 		AB: add(f2.Mul(x.A.Mul(x.B)), f1.Mul(x.AB)),
 		BB: add(f2.Mul(x.B.Sq()), f1.Mul(x.BB)),
+	}
+}
+
+// Square is x.Mul(x), bit for bit, with the products the rule repeats read once.
+func (x Jet) Square() Jet {
+	if x.V.Hi <= 0 {
+		x = x.Neg()
+	}
+	if !x.V.nonNegative() || !x.A.FiniteOrdered() || !x.B.FiniteOrdered() ||
+		!x.AA.FiniteOrdered() || !x.AB.FiniteOrdered() || !x.BB.FiniteOrdered() {
+		return x.squareAny()
+	}
+	two := Point(2)
+	av, bv := scaled(x.A, x.V), scaled(x.B, x.V)
+	aav, abv, bbv := scaled(x.AA, x.V), scaled(x.AB, x.V), scaled(x.BB, x.V)
+	ab := x.A.Mul(x.B)
+	return Jet{
+		V:  scaled(x.V, x.V),
+		A:  add(av, av),
+		B:  add(bv, bv),
+		AA: add(add(aav, scaled(x.A.Mul(x.A), two)), aav),
+		AB: add(add(add(abv, ab), ab), abv),
+		BB: add(add(bbv, scaled(x.B.Mul(x.B), two)), bbv),
+	}
+}
+
+// squareAny is Square for a value of either sign.
+func (x Jet) squareAny() Jet {
+	if !x.V.FiniteOrdered() || !x.A.FiniteOrdered() || !x.B.FiniteOrdered() ||
+		!x.AA.FiniteOrdered() || !x.AB.FiniteOrdered() || !x.BB.FiniteOrdered() {
+		return x.Mul(x)
+	}
+	two := Point(2)
+	av, bv := x.A.Mul(x.V), x.B.Mul(x.V)
+	aav, abv, bbv := x.AA.Mul(x.V), x.AB.Mul(x.V), x.BB.Mul(x.V)
+	ab := x.A.Mul(x.B)
+	return Jet{
+		V:  x.V.Mul(x.V),
+		A:  add(av, av),
+		B:  add(bv, bv),
+		AA: add(add(aav, scaled(x.A.Mul(x.A), two)), aav),
+		AB: add(add(add(abv, ab), ab), abv),
+		BB: add(add(bbv, scaled(x.B.Mul(x.B), two)), bbv),
 	}
 }
 
