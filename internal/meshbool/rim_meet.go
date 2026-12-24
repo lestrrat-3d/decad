@@ -1,6 +1,7 @@
 package meshbool
 
 import (
+	"cmp"
 	"iter"
 	"math"
 	"slices"
@@ -377,6 +378,7 @@ func (m *cornerMesh) creaseEdges(f int) []creaseEdge {
 func (m *cornerMesh) surfaceOf(f int) TrueSurface {
 	s, ok := m.surfaces[f]
 	if !ok {
+		m.loadSurfaces()
 		s = m.bm.surfaceOf(f)
 		if m.surfaces == nil {
 			m.surfaces = map[int]TrueSurface{}
@@ -384,6 +386,21 @@ func (m *cornerMesh) surfaceOf(f int) TrueSurface {
 		m.surfaces[f] = s
 	}
 	return s
+}
+
+// loadSurfaces runs the operand's LoadSurfaces before its first surface is read, metered and cancellable.
+func (m *cornerMesh) loadSurfaces() {
+	if m.loaded || m.bm.LoadSurfaces == nil || m.err != nil {
+		return
+	}
+	m.loaded = true
+	err := m.bm.LoadSurfaces(func(n int) error {
+		if err := m.ctx.Err(); err != nil {
+			return err
+		}
+		return m.charge(n)
+	})
+	m.err = cmp.Or(m.err, err)
 }
 
 // followPlaces is joinedPlaces for one reading of the creases that run along a wall: as places, or, where through is not
