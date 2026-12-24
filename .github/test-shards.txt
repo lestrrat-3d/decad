@@ -390,6 +390,7 @@
 10	0.00	TestSweepPairRealFacetedUnionTouchContinuations
 10	1.90	TestTwistLocalAreaRealArcCell
 10	0.70	TestTwistWideThinRectangleTransform
+10	0.10	TestUnionFoldJournalMatchesPairs
 10	0.00	TestUnionFoldJournalPrivateLiveOrder
 10	14.70	TestUnionSharedCapObliqueLoftAndCone
 10	14.10	TestUnionChargedRootKeepsRimStarts
@@ -500,6 +501,7 @@
 13	0.00	TestThickenRibbonUnrepresentableOffset
 13	2.80	TestTwistShellOffsetSourceFromRoundedSketch
 13	0.50	TestUnionDistantSharedPlaneSkipsRetainedSideProof
+13	0.00	TestUnionFoldJournalCancellationAfterFirstPair
 13	0.10	TestUnionFoldJournalStepScopes
 13	2.60	TestUnionOfSectionsPastThePairLimit
 13	12.30	TestUnionSharedCapTangentCapsRefused
@@ -589,6 +591,4 @@
 15	5.20	TestUnionSeatedRevolveWallsWithoutOnePlane
 15	2.40	TestUnionTouchingAnnularCapAndRoundedWall
 15	0.00	TestVerifyKeepsRetiredToolRefusal
-15	0.00	TestUnionFoldJournalMatchesPairs
-15	0.00	TestUnionFoldJournalCancellationAfterFirstPair
 15	0.00	TestUnionFoldMatchesFoldAfterCopyTrial
