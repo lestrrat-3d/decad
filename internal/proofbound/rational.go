@@ -230,6 +230,17 @@ func ratSquareCmp(f float64, q *big.Rat) (int, bool) {
 	frac, exp := math.Frexp(math.Abs(f))
 	m := new(big.Int).SetInt64(int64(frac * (1 << 53)))
 	e2 := 2 * (exp - 53)
+	if f != 0 && q.Sign() > 0 {
+		// frac² lies in [1/4, 1), so f²·den has 2·exp+len(den) bits or up to
+		// two fewer. Lengths that differ from num's decide the order.
+		top, num := 2*exp+q.Denom().BitLen(), q.Num().BitLen()
+		if top < num {
+			return -1, true
+		}
+		if top-2 > num {
+			return 1, true
+		}
+	}
 	lhs := m.Mul(m, m)
 	lhs.Mul(lhs, q.Denom())
 	if e2 >= 0 {

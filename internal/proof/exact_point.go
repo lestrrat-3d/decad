@@ -496,12 +496,12 @@ func xhpCanon(p Xhp, own bool) Xhp {
 		if k == 0 && !own {
 			return p
 		}
-		return Xhp{
-			X: new(big.Int).Rsh(p.X, k),
-			Y: new(big.Int).Rsh(p.Y, k),
-			Z: new(big.Int).Rsh(p.Z, k),
-			W: new(big.Int).Rsh(p.W, k),
-		}
+		out, _ := xhpStorage(max(p.numeratorWords(), len(p.W.Bits())), 4)
+		out.X.Rsh(p.X, k)
+		out.Y.Rsh(p.Y, k)
+		out.Z.Rsh(p.Z, k)
+		out.W.Rsh(p.W, k)
+		return out
 	}
 	g := new(big.Int).Set(p.W)
 	for _, v := range [3]*big.Int{p.X, p.Y, p.Z} {
@@ -511,7 +511,7 @@ func xhpCanon(p Xhp, own bool) Xhp {
 		if v.Sign() == 0 {
 			continue
 		}
-		g.GCD(nil, nil, g, v)
+		ratGCD(g, g, v)
 	}
 	if isOne(g) && !own {
 		return p
@@ -558,17 +558,24 @@ func XhpLerp(a, b Xhp, tn, td *big.Int) Xhp {
 		d = new(big.Int).Neg(d)
 	}
 	// a + t·(b−a) = a·(d−n)/d + b·n/d = [a·(d−n)·b.w + b·n·a.w] / (a.w·b.w·d).
-	diff := new(big.Int).Sub(d, n)
-	axis := func(av, bv *big.Int) *big.Int {
-		term := new(big.Int).Mul(av, diff)
-		term.Mul(term, b.W)
-		other := new(big.Int).Mul(bv, n)
-		other.Mul(other, a.W)
-		return term.Add(term, other)
+	// The three segments past the result hold d−n and the partial products.
+	dn := max(len(d.Bits()), len(n.Bits())) + 1
+	words := max(a.numeratorWords()+len(b.W.Bits()), b.numeratorWords()+len(a.W.Bits()), len(a.W.Bits())+len(b.W.Bits())) + dn + 1
+	out, array := xhpStorage(words, 7)
+	var diff, part, other big.Int
+	diff.SetBits(array[4*words : 4*words : 5*words])
+	part.SetBits(array[5*words : 5*words : 6*words])
+	other.SetBits(array[6*words : 6*words])
+	diff.Sub(d, n)
+	axis := func(dst, av, bv *big.Int) {
+		dst.Mul(part.Mul(av, &diff), b.W)
+		dst.Add(dst, other.Mul(part.Mul(bv, n), a.W))
 	}
-	w := new(big.Int).Mul(a.W, b.W)
-	w.Mul(w, d)
-	return Xhp{X: axis(a.X, b.X), Y: axis(a.Y, b.Y), Z: axis(a.Z, b.Z), W: w}
+	axis(out.X, a.X, b.X)
+	axis(out.Y, a.Y, b.Y)
+	axis(out.Z, a.Z, b.Z)
+	out.W.Mul(part.Mul(a.W, b.W), d)
+	return out
 }
 
 // XplaneCrossing is the point where the line from a to b crosses a plane.

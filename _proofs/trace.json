@@ -282,7 +282,7 @@
       "assumptions": [
         "A4"
       ],
-      "sha256": "9e67b06bd4cad8b7f8d553e4d4d698a475f86f084ef13dc0533a2a90ef823b08"
+      "sha256": "8a8ae078a4971efec2b04751b5fada0d05929a9a16d8532a48872a4a287e1b83"
     },
     {
       "file": "internal/proof/rounding.go",

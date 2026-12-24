@@ -127,25 +127,57 @@ func arcFixedSub(a, b arcFixedInterval) arcFixedInterval {
 }
 
 func arcFixedMul(a, b arcFixedInterval) arcFixedInterval {
-	products := [4]*big.Int{
-		new(big.Int).Mul(a.Lo, b.Lo), new(big.Int).Mul(a.Lo, b.Hi),
-		new(big.Int).Mul(a.Hi, b.Lo), new(big.Int).Mul(a.Hi, b.Hi),
-	}
-	lo, hi := products[0], products[0]
-	for _, product := range products[1:] {
-		if product.Cmp(lo) < 0 {
-			lo = product
+	var lo, hi *big.Int
+	if al, bl, ah, bh, ok := arcFixedExtremes(a, b); ok {
+		lo, hi = new(big.Int).Mul(al, bl), new(big.Int).Mul(ah, bh)
+	} else {
+		// Both intervals cross zero, so either product of one sign may lead.
+		lo, hi = new(big.Int).Mul(a.Lo, b.Hi), new(big.Int).Mul(a.Lo, b.Lo)
+		if other := new(big.Int).Mul(a.Hi, b.Lo); other.Cmp(lo) < 0 {
+			lo = other
 		}
-		if product.Cmp(hi) > 0 {
-			hi = product
+		if other := new(big.Int).Mul(a.Hi, b.Hi); other.Cmp(hi) > 0 {
+			hi = other
 		}
 	}
 	// Rsh rounds a negative integer toward minus infinity. Negating that
 	// floor gives the outward ceiling for the upper endpoint.
-	floor := new(big.Int).Rsh(lo, proofbound.TrigFixedBits)
-	hi = new(big.Int).Neg(hi)
+	lo.Rsh(lo, proofbound.TrigFixedBits)
+	hi.Neg(hi)
 	hi.Rsh(hi, proofbound.TrigFixedBits)
-	return arcFixedInterval{floor, hi.Neg(hi)}
+	return arcFixedInterval{lo, hi.Neg(hi)}
+}
+
+// arcFixedExtremes returns the factors of the least product al·bl and of the
+// greatest product ah·bh of a and b. ok is false when both cross zero, where
+// the signs alone do not name them.
+func arcFixedExtremes(a, b arcFixedInterval) (al, bl, ah, bh *big.Int, ok bool) {
+	switch {
+	case a.Lo.Sign() >= 0:
+		switch {
+		case b.Lo.Sign() >= 0:
+			return a.Lo, b.Lo, a.Hi, b.Hi, true
+		case b.Hi.Sign() <= 0:
+			return a.Hi, b.Lo, a.Lo, b.Hi, true
+		default:
+			return a.Hi, b.Lo, a.Hi, b.Hi, true
+		}
+	case a.Hi.Sign() <= 0:
+		switch {
+		case b.Lo.Sign() >= 0:
+			return a.Lo, b.Hi, a.Hi, b.Lo, true
+		case b.Hi.Sign() <= 0:
+			return a.Hi, b.Hi, a.Lo, b.Lo, true
+		default:
+			return a.Lo, b.Hi, a.Lo, b.Lo, true
+		}
+	case b.Lo.Sign() >= 0:
+		return a.Lo, b.Hi, a.Hi, b.Hi, true
+	case b.Hi.Sign() <= 0:
+		return a.Hi, b.Lo, a.Lo, b.Lo, true
+	default:
+		return nil, nil, nil, nil, false
+	}
 }
 
 // RevolveArcIntegralSteps is the fixed certified-subdivision budget one

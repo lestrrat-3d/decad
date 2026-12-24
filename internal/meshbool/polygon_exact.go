@@ -149,7 +149,14 @@ func cross2xHomNumerator(a, b, c Xp2) *big.Int {
 	// Reuse one product buffer across the four exact differences. Each
 	// difference owns its other product, so subtraction can reuse that storage
 	// without changing any input integer, including shared coordinate pointers.
+	// The five share one array, whose segments fit every product below.
+	words := 2 * (max(len(a.Hu.Bits()), len(a.Hv.Bits()), len(b.Hu.Bits()), len(b.Hv.Bits()), len(c.Hu.Bits()), len(c.Hv.Bits())) +
+		max(len(a.Hw.Bits()), len(b.Hw.Bits()), len(c.Hw.Bits())) + 1)
+	array := make([]big.Word, 5*words)
 	var baU, baV, caU, caV, scratch big.Int
+	for i, v := range [...]*big.Int{&baU, &baV, &caU, &caV, &scratch} {
+		v.SetBits(array[i*words : i*words : (i+1)*words])
+	}
 	baU.Mul(b.Hu, a.Hw)
 	scratch.Mul(a.Hu, b.Hw)
 	baU.Sub(&baU, &scratch)

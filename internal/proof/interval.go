@@ -3,6 +3,7 @@ package proof
 import (
 	"math"
 	"math/big"
+	"math/bits"
 )
 
 // RatInterval encloses a rational value between two owned endpoints.
@@ -12,7 +13,7 @@ type RatInterval struct {
 }
 
 func Interval(lo, hi *big.Rat) RatInterval {
-	return RatInterval{Lo: new(big.Rat).Set(lo), Hi: new(big.Rat).Set(hi)}
+	return RatInterval{Lo: copyRat(lo), Hi: copyRat(hi)}
 }
 
 // OwnedInterval takes ownership of two freshly allocated endpoints. Callers
@@ -288,9 +289,7 @@ func addMixedDyadic(z, a, b *big.Rat, i, j uint, aDyadic, sub bool) *big.Rat {
 		n.Rsh(n, s)
 		d.Rsh(d, s)
 	}
-	z.SetInt(n)
-	z.Denom().Set(d)
-	return z
+	return setOwnedFrac(z, n, d)
 }
 
 // denomExp is the exponent k of a denominator 2^k, and false for a
@@ -325,6 +324,16 @@ func alignedNum(z, a, b *big.Rat, i, j uint, sub bool) uint {
 		}
 		return m
 	}
+	if m > j && z != a {
+		// z is neither operand, and a's numerator needs no shift.
+		num.Lsh(b.Num(), m-j)
+		if sub {
+			num.Sub(a.Num(), num)
+		} else {
+			num.Add(a.Num(), num)
+		}
+		return m
+	}
 	// z is a, both or neither operand; b's numerator is read, or copied by
 	// its shift, before num changes. When z is both, i = j = m and y is num.
 	y := b.Num()
@@ -345,9 +354,9 @@ func alignedNum(z, a, b *big.Rat, i, j uint, sub bool) uint {
 // trailing zero bits are shifted out it is odd or the denominator is 1,
 // which is lowest terms. An integer result, zero among them, keeps z's
 // denominator when that is already 1 and otherwise resets it in place
-// through Rat.Denom's documented reference, so it allocates nothing; a
-// fraction's denominator is written through the same reference once SetInt
-// of z's own numerator, which copies nothing, has initialised it to 1.
+// through Rat.Denom's documented reference, so it allocates nothing. A
+// fraction's denominator reuses the words z's own has, and otherwise takes one
+// new array.
 func setPowerOfTwoFrac(z *big.Rat, m uint) *big.Rat {
 	num := z.Num()
 	if num.Sign() == 0 {
@@ -363,7 +372,18 @@ func setPowerOfTwoFrac(z *big.Rat, m uint) *big.Rat {
 		}
 		return z
 	}
-	z.SetInt(num)
-	z.Denom().Lsh(z.Denom(), m)
-	return z
+	n := int(m/bits.UintSize) + 1
+	var words []big.Word
+	if !z.IsInt() { // only a fraction is known to store its denominator
+		words = z.Denom().Bits()
+	}
+	if cap(words) >= n {
+		words = words[:n]
+		clear(words)
+	} else {
+		words = make([]big.Word, n, n+4) // room to grow in place, as math/big leaves
+	}
+	words[n-1] = 1 << (m % bits.UintSize)
+	var den big.Int
+	return setOwnedFrac(z, num, den.SetBits(words))
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -350,17 +351,17 @@ func scaleVec(a [3]*big.Rat, s *big.Rat) [3]*big.Rat {
 func dotVec(a, b [3]*big.Rat) *big.Rat {
 	out := new(big.Rat)
 	for i := range a {
-		out.Add(out, new(big.Rat).Mul(a[i], b[i]))
+		proof.AddRat(out, out, proof.MulRat(new(big.Rat), a[i], b[i]))
 	}
 	return out
 }
 
 func crossVec(a, b [3]*big.Rat) [3]*big.Rat {
-	mul := func(x, y *big.Rat) *big.Rat { return new(big.Rat).Mul(x, y) }
+	mul := func(x, y *big.Rat) *big.Rat { return proof.MulRat(new(big.Rat), x, y) }
 	return [3]*big.Rat{
-		new(big.Rat).Sub(mul(a[1], b[2]), mul(a[2], b[1])),
-		new(big.Rat).Sub(mul(a[2], b[0]), mul(a[0], b[2])),
-		new(big.Rat).Sub(mul(a[0], b[1]), mul(a[1], b[0])),
+		proof.SubRat(new(big.Rat), mul(a[1], b[2]), mul(a[2], b[1])),
+		proof.SubRat(new(big.Rat), mul(a[2], b[0]), mul(a[0], b[2])),
+		proof.SubRat(new(big.Rat), mul(a[0], b[1]), mul(a[1], b[0])),
 	}
 }
 

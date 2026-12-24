@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
@@ -742,15 +743,15 @@ func (c cylinderShape) cornerPoke(w r3.Vec, rr, twoR, z0, z1 *big.Rat) float64 {
 		point = e.applyInto(dst, point)
 	}
 	var q, y2 big.Rat
-	q.Mul(point[0], point[0])
-	y2.Mul(point[1], point[1])
-	q.Add(&q, &y2)
+	proof.MulRat(&q, point[0], point[0])
+	proof.MulRat(&y2, point[1], point[1])
+	proof.AddRat(&q, &q, &y2)
 	radial := 0.0
 	if q.Cmp(rr) > 0 {
 		// sqrt(q) − r = (q − r²)/(sqrt(q) + r) ≤ (q − r²)/(2r).
 		var numerator, bound big.Rat
-		numerator.Sub(&q, rr)
-		bound.Quo(&numerator, twoR)
+		proof.SubRat(&numerator, &q, rr)
+		proof.QuoRat(&bound, &numerator, twoR)
 		radial = ratUpper(&bound)
 	}
 	axial := 0.0
@@ -854,7 +855,7 @@ func (e exactAffine) applyInto(dst *[3]big.Rat, p xvec) xvec {
 	var out xvec
 	for i := range 3 {
 		out[i] = &dst[i]
-		dst[i].SetFrac(&u[i].n, &u[i].d)
+		proof.RatFrac(&dst[i], &u[i].n, &u[i].d)
 	}
 	return out
 }
