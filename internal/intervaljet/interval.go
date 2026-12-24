@@ -404,7 +404,7 @@ func (x Jet) Square() Jet {
 	}
 	if !x.V.nonNegative() || !x.A.FiniteOrdered() || !x.B.FiniteOrdered() ||
 		!x.AA.FiniteOrdered() || !x.AB.FiniteOrdered() || !x.BB.FiniteOrdered() {
-		return x.squareAny()
+		return x.Mul(x)
 	}
 	two := Point(2)
 	av, bv := scaled(x.A, x.V), scaled(x.B, x.V)
@@ -412,26 +412,6 @@ func (x Jet) Square() Jet {
 	ab := x.A.Mul(x.B)
 	return Jet{
 		V:  scaled(x.V, x.V),
-		A:  add(av, av),
-		B:  add(bv, bv),
-		AA: add(add(aav, scaled(x.A.Mul(x.A), two)), aav),
-		AB: add(add(add(abv, ab), ab), abv),
-		BB: add(add(bbv, scaled(x.B.Mul(x.B), two)), bbv),
-	}
-}
-
-// squareAny is Square for a value of either sign.
-func (x Jet) squareAny() Jet {
-	if !x.V.FiniteOrdered() || !x.A.FiniteOrdered() || !x.B.FiniteOrdered() ||
-		!x.AA.FiniteOrdered() || !x.AB.FiniteOrdered() || !x.BB.FiniteOrdered() {
-		return x.Mul(x)
-	}
-	two := Point(2)
-	av, bv := x.A.Mul(x.V), x.B.Mul(x.V)
-	aav, abv, bbv := x.AA.Mul(x.V), x.AB.Mul(x.V), x.BB.Mul(x.V)
-	ab := x.A.Mul(x.B)
-	return Jet{
-		V:  x.V.Mul(x.V),
 		A:  add(av, av),
 		B:  add(bv, bv),
 		AA: add(add(aav, scaled(x.A.Mul(x.A), two)), aav),
