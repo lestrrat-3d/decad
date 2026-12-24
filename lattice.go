@@ -45,10 +45,14 @@ type LatticeSpec struct {
 // is closed and wound outward, and its [MeshBody.Volume] reads.
 //
 // The wall's two sides are cut by marching tetrahedra on a grid over the box.
-// Every vertex lies on the wall's true surface or on a face of the box, and the
+// Every vertex lies on a face of the box or where the field's size is within two
+// thousandths of Level of Level, or a rounding of the coordinates from there. The
 // flat triangles between them follow the wall as closely as the grid is fine: the mesh is not a
 // B-rep, and its volume converges on the lattice's as Resolution grows. The
 // lattice fills a box, not a body: nothing here takes a mesh body into a Boolean.
+//
+// A lattice of more than 8 million triangles leaves out the wall where it passes between
+// two samples and holds neither, and is refused only when that is still too many.
 //
 // ctx MUST NOT be nil. A nil context, a box with no volume, a cell that is not
 // positive, a level not between 0 and 3/2 (the gyroid field's largest value), a Resolution below 4, and a lattice
