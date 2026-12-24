@@ -7,7 +7,7 @@ the operation, its groove and the cut.
 | Increment | Contents | State |
 |---|---|---|
 | 1 | The wall mesh, its bounds and its room: `internal/screwshell/` (§3 to §6) | Built. `Thread` does not call it. |
-| 2 | Floors under the cut's area bound and surface bound (§4 rule 8, §7) | Design |
+| 2 | Floors under the cut's area bound and surface bound (§4 rule 8, §7): `internal/coilshell/cut_floor.go` | Built. `Thread` does not call it. |
 | 3 | Two shapes of one body, `Verify` passes and the report's fields (§2, §7) | Design |
 | 4 | The section test, the plate, and the route in `Thread` for whole and stopped threads on rods and bores | Design |
 
@@ -327,8 +327,11 @@ At the end every undecided result about a thread was read on its cut, so no verd
 **The one shortcut.** An area miss does not start another pass where the cut is proven to miss as well. The cut passes
 only if its area bound `x` is at most `rel` times its own area, which is at most `a + e + x`, with `a` and `e` the new
 mesh's area and bound. So passing needs `x <= rel(a + e)/(1 - rel)`. The floor under `x` is the coil's own area
-allowance plus, for each root and crest chord, the coil cell's departure times the chord. A crest chord counts only its
-length across the axis, because a clipped end moves along its flank.
+allowance plus, for each facet with a side on the root's edge or the crest, a bound times that side. The bound is the
+facet's own on the root and the flanks. A facet of the land takes its flank's, because a crest corner has at least the
+bound of both facets that meet there. A crest side counts only its length across the axis, because a clipped end moves
+along its flank. The same reading gives a floor under the cut's surface bound: the bound of a root corner the cut keeps.
+Every sum rounds down.
 
 ## 8. What an export writes
 
