@@ -48,24 +48,30 @@ func checkCutterClearOf(ctx context.Context, body, cutter *topo.Body, bound floa
 	if !ok || len(cp.Tris) == 0 {
 		return fmt.Errorf("%w: the %s's cutter has no held mesh to test", decaderr.ErrUnsupported, what)
 	}
+	for _, b := range cp.VertexBound {
+		bound = max(bound, b)
+	}
+	return meshClearOf(ctx, fp, cp.Verts, cp.Tris, bound, allowed, what)
+}
+
+// meshClearOf is checkCutterClearOf for the closed mesh of a cutter, every vertex of which carries bound.
+func meshClearOf(ctx context.Context, fp facetedrecord.Payload, verts []r3.Vec, tris [][3]int, bound float64,
+	allowed map[int]struct{}, what string) error {
 	if len(fp.VertexBound) != len(fp.Verts) || len(fp.FaceOf) != len(fp.Tris) {
 		return fmt.Errorf("%w: the receiver's held mesh has no vertex bounds to test the cutter against",
 			decaderr.ErrUnsupported)
 	}
-	for _, b := range cp.VertexBound {
-		bound = max(bound, b)
-	}
 
-	boxes := make([]facetBox, len(cp.Tris))
-	for i, t := range cp.Tris {
-		boxes[i] = boxOfFacet(cp.Verts, t)
+	boxes := make([]facetBox, len(tris))
+	for i, t := range tris {
+		boxes[i] = boxOfFacet(verts, t)
 	}
 	grid := newFacetGrid(boxes)
 	whole := boxes[0]
 	for _, b := range boxes[1:] {
 		whole = whole.join(b)
 	}
-	cutterFacets := make([]*liftedFacet, len(cp.Tris))
+	cutterFacets := make([]*liftedFacet, len(tris))
 	lift := func(verts []r3.Vec, t [3]int) *liftedFacet {
 		var f liftedFacet
 		for k, v := range t {
@@ -77,7 +83,7 @@ func checkCutterClearOf(ctx context.Context, body, cutter *topo.Body, bound floa
 		return &f
 	}
 	budget := proofbound.NewWorkBudget(ctx)
-	parity := meshbool.NewParityMesh(cp.Verts, cp.Tris)
+	parity := meshbool.NewParityMesh(verts, tris)
 	placed := map[int]struct{}{}
 	var near []int
 	for ti, t := range fp.Tris {
@@ -104,7 +110,7 @@ func checkCutterClearOf(ctx context.Context, body, cutter *topo.Body, bound floa
 				return err
 			}
 			if cutterFacets[ci] == nil {
-				cutterFacets[ci] = lift(cp.Verts, cp.Tris[ci])
+				cutterFacets[ci] = lift(verts, tris[ci])
 			}
 			c := cutterFacets[ci]
 			if f.flat || c.flat {
@@ -155,6 +161,16 @@ func contactAt3(c meshbool.TriContact, f [3]r3.Vec) r3.Vec {
 // ownFaces are the indices, in topobuild.Faces order, of the faces the run's cutter may meet: the loop's face, both
 // faces of each selected edge, and both faces of the edge before and after the run.
 func (r chamferRun) ownFaces(body *topo.Body) map[int]struct{} {
+	n := len(r.loop.edges)
+	edges := make([]*topo.Edge, 0, r.count+2)
+	for i := -1; i <= r.count; i++ {
+		edges = append(edges, r.loop.edges[((r.first+i)%n+n)%n])
+	}
+	return r.loop.facesOf(body, edges)
+}
+
+// facesOf are the indices, in topobuild.Faces order, of the loop's face and of both faces of each edge.
+func (l *chamferLoop) facesOf(body *topo.Body, edges []*topo.Edge) map[int]struct{} {
 	faces := topobuild.Faces(body)
 	out := map[int]struct{}{}
 	add := func(f *topo.Face) {
@@ -162,10 +178,9 @@ func (r chamferRun) ownFaces(body *topo.Body) map[int]struct{} {
 			out[i] = struct{}{}
 		}
 	}
-	add(r.loop.face)
-	n := len(r.loop.edges)
-	for i := -1; i <= r.count; i++ {
-		for _, f := range r.loop.edges[((r.first+i)%n+n)%n].Faces {
+	add(l.face)
+	for _, e := range edges {
+		for _, f := range e.Faces {
 			add(f)
 		}
 	}

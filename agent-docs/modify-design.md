@@ -12516,8 +12516,14 @@ retained plane"). `brepmodify.RetainedLoopChamfer` (`internal/brepmodify/retaine
   whose radius the reach passes) crosses the moved loop over itself. Each of the two overshoots is therefore halved,
   up to ten times, until the section there is a simple ring (no two non-adjacent chords meet); the section at the face
   and at the bevel's far end must be simple, and every section between them is checked too.
-- The cutter takes one set of dimensions. A cutter past the loft audit's triangle ceiling is refused before its rings
-  are built.
+- The cutter takes one set of dimensions, unless a feature of another face stands in it: a taller wall beside an outer
+  loop, a boss on the face just past the setback, or a pin inside a hole. The partial route's exact test
+  (`meshClearOf`, `internal/brepmodify/partial_loop_clear.go`) finds such a feature against every held facet but those
+  of the loop's face and walls. The cutter is then the band between the moved loop and the loop moved out of the
+  material, of width `d/2` at most and halved until it misses the feature (`clearCutter`). A band stops at a few
+  times the body's mesh bound. Where none misses, as with a boss on the bevel itself, the first cutter stands, and the
+  result carries a held check that refuses, so `Verify` leaves its validity undecided.
+- A cutter past the loft audit's triangle ceiling is refused before its rings are built.
 - The setback reaching the far end of a wall is `ErrUnsupported`, and one that empties a loop or crosses it over
   itself (a dart narrower than twice the setback) is `ErrDegenerate`.
 - The cut allows the chain-depth gate the larger of the body's own mesh bound and the cutter's bound (`chaintol` on
@@ -12532,6 +12538,7 @@ refuse or decline it, on a faceted body whose face is a retained plane: see Part
 The result is a Boolean Cut: faceted, with the Cut's own readings. Tests are in `apitest/chamfer_planar_loops_test.go`:
 windows of a cover before and after a boss is joined (both faces, with the rim and bore in one call), refusals for a
 setback past the walls and for part of a loop, and measured removed volume against `L·d²/2`.
+`apitest/loop_chamfer_neighbour_test.go` chamfers loops beside a taller part, a boss and a pin.
 `apitest/loop_chamfer_narrow_feature_test.go` chamfers a watch lever's fork, a mesh result, whose dart and corner rounds
 the cutter's full overshoot crosses and whose mesh is held finer than the cutter.
 

@@ -3193,6 +3193,8 @@
 14	63.70	TestChamferFreeformBothRimsHoldTheOneRimBound
 14	6.10	TestChamferTangentChainAcrossPlanesSlot
 14	14.00	TestChamferWindowLoopsRefusals
+14	2.00	TestLoopChamferBesideTallerPart
+14	1.00	TestLoopChamferRoundPin
 14	0.70	TestCircleSeamFilletVerifyAndSTEP
 14	0.00	TestCircularLoftCorrespondenceRejectsInvalidMaps
 14	2.40	TestCircularLoftCorrespondenceSmoothCircularBands
