@@ -420,7 +420,7 @@ func heldBoxArea(box [2]r3.Vec) float64 {
 func heldBoxUnion(boxes [][2]r3.Vec, facets []int) [2]r3.Vec {
 	box := boxes[facets[0]]
 	for _, facet := range facets[1:] {
-		o := &boxes[facet]
+		o := boxes[facet] // one copy costs less than six reads, most of all under the race detector
 		box[0].X, box[0].Y, box[0].Z = min(box[0].X, o[0].X), min(box[0].Y, o[0].Y), min(box[0].Z, o[0].Z)
 		box[1].X, box[1].Y, box[1].Z = max(box[1].X, o[1].X), max(box[1].Y, o[1].Y), max(box[1].Z, o[1].Z)
 	}
@@ -487,7 +487,9 @@ func selectHeldBoxKeyMedian(facets []int, key []float64, middle int) {
 		for scan := lo; scan < hi; scan++ {
 			f := facets[scan]
 			if k := key[f]; k < pk || k == pk && f < pf {
-				facets[store], facets[scan] = f, facets[store]
+				if store != scan {
+					facets[store], facets[scan] = f, facets[store]
+				}
 				store++
 			}
 		}
