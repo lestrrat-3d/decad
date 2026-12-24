@@ -3722,3 +3722,4 @@
 15	0.00	TestBlendDisplacedOutlineRefusals
 15	0.00	TestBlendDisplacedOutlineTwoDistances
 15	0.00	TestBlendDisplacedOutlineWallNormal
+12	0.00	TestSetbackNearVertex

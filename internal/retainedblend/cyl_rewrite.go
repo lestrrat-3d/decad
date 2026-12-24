@@ -445,14 +445,8 @@ func rewriteCylLine(ctx context.Context, env topo.Env, fp facetedrecord.Payload,
 		if err := clearance(last-tp, w.beta[chain[len(chain)-1]]+margin, "the plane beside the edge"); err != nil {
 			return nil, err
 		}
-		for _, v := range chain {
-			tc := tau(w.verts[v], end.exact, runA.dir[i])
-			if math.Abs(tc-tp) <= 4*margin {
-				return nil, fmt.Errorf("%w: a setback point falls on a vertex of its face's boundary", decaderr.ErrUnsupported)
-			}
-			if tc < tp {
-				remA[i] = append(remA[i], v)
-			}
+		if remA[i], err = w.behindSetback(chain, tp, end.exact, runA.dir[i], margin); err != nil {
+			return nil, err
 		}
 	}
 
