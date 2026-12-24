@@ -589,10 +589,17 @@ func touches(a, b [2]r3.Vec, d float64) bool {
 // openNear reports whether the mesh ends at an edge of facets that comes to the place l about at. A face may end there too.
 func (m *cornerMesh) openNear(facets []int, at r3.Vec, l meetPlace) bool {
 	slack := cornerSlack * largestCoordinate(at)
+	if m.closed == nil && m.bm.Owner != nil {
+		m.closed = make([]bool, len(m.bm.Tris))
+	}
 	for _, f := range facets {
-		tri := m.bm.Tris[f]
+		if m.closed != nil && m.closed[f] {
+			continue
+		}
+		tri, twins := m.bm.Tris[f], 0
 		for k := range 3 {
 			if _, ok := m.twin(f, k); ok {
+				twins++
 				continue
 			}
 			a, b := m.bm.Verts[tri[k]], m.bm.Verts[tri[(k+1)%3]]
@@ -600,6 +607,9 @@ func (m *cornerMesh) openNear(facets []int, at r3.Vec, l meetPlace) bool {
 				proofbound.AbsSumUpper(l.radius, m.bm.FacetBound[f], slack)) {
 				return true
 			}
+		}
+		if m.closed != nil {
+			m.closed[f] = twins == 3
 		}
 	}
 	return false
