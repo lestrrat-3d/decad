@@ -10851,7 +10851,7 @@ cap's held and exact areas, plus rounding and the rebuilt plane walls' and end p
 exact band area is `spherepipe.BandAreaUpper` summed over the window's sides,
 each the patch from the contact curve to the side's curve between its two corners' stations; the patches' ends lie in
 the sector planes, so they tile the band region. `BandAreaUpper` is `BandArea`'s upper end with the same sign test
-and refusal, each cell split `q × 2q` from `q = 1` instead of `BandArea`'s `2q × 4q`, on at least one station cell
+and refusal, each cell split `q × 2q` from `q = 1` instead of `BandArea`'s `4q × 8q`, on at least one station cell
 instead of 16: only that end enters the volume charge, and its wider enclosure costs little there. Both read a patch's blend point as `A + λ·(B − A)`; the
 form `(1 − λ)·A + λ·B` widens every enclosure by about the ratio of the band's distance from the origin to its width,
 so a window band a margin wide at the sphere's radius would need thousands of sub-cells per side to decide its sign.

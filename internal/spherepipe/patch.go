@@ -396,14 +396,14 @@ func (c bandCurves) read(l0, l1 float64) (bandSub, bool) {
 // bandSplit is how a band cell splits at q = 1, q·u × 2q·l sub-cells, and the fewest station cells a band reads.
 type bandSplit struct{ u, l, minStations int }
 
-// areaBand refines every band cell's split, 2 × 4 sub-cells at q = 1, for a
+// areaBand refines every band cell's split, 4 × 8 sub-cells at q = 1, for a
 // tight two-sided area enclosure, as areaSplitU and areaSplitT do for the
 // blend, on at least 16 station cells. upperBand is D4.5's own split, q × 2q,
 // for BandAreaUpper: its cells' sign test is the same, and its area enclosure is
 // wider. It reads at least one station cell, so a window side about one pipe
 // station wide reads one or two cells rather than 16.
 var (
-	areaBand  = bandSplit{u: 2, l: 2, minStations: 16}
+	areaBand  = bandSplit{u: 4, l: 4, minStations: 16}
 	upperBand = bandSplit{u: 1, l: 1, minStations: 1}
 )
 
@@ -486,7 +486,7 @@ func BandArea(ctx context.Context, s Surface, from, to Curve, u0, u1 intervaljet
 }
 
 // BandAreaUpper is BandArea's upper end on D4.5's own split, q × 2q sub-cells per cell: the same patch, λ slices,
-// sign test and refusal, with a quarter of the sub-cells at q = 1 and at least one station cell where BandArea
+// sign test and refusal, with a sixteenth of the sub-cells at q = 1 and at least one station cell where BandArea
 // reads at least 16. It bounds a window band's exact area from above (D6.4's trueHi), which only scales a volume
 // charge, so its wider enclosure costs little.
 func BandAreaUpper(ctx context.Context, s Surface, from, to Curve, u0, u1 intervaljet.Interval) (float64, error) {

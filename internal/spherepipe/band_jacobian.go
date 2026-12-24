@@ -1,6 +1,10 @@
 package spherepipe
 
-import "github.com/lestrrat-3d/decad/internal/intervaljet"
+import (
+	"math"
+
+	"github.com/lestrrat-3d/decad/internal/intervaljet"
+)
 
 // The Jacobian of a band patch in closed form (agent-docs/modify-design.md §4.11, "Band area").
 //
@@ -37,6 +41,33 @@ import "github.com/lestrrat-3d/decad/internal/intervaljet"
 // Every coefficient is evaluated by outward-rounded intervals from enclosures of A, A′, A″, d, d′ and d″ over the
 // station range, so each encloses its exact value there, and so do the quotient and its two partials below.
 
+// The sphere's c grows as the fifth power of a length and the cylinder's as the fourth, where J grows as the square.
+// So both are read with y0, d and their derivatives multiplied by κ, the power of two that brings κ·R into [1/2, 1).
+// The multiplication is exact, and it cancels in the quotient: with every length but R times κ, the sphere's
+// det[·]/|y|³ keeps its value, and the cylinder's det[·]/|q|² gains one factor κ, which R/κ in place of R takes out.
+// The coefficients then have the size of J, and no term overflows or underflows before J itself does. A plane's c
+// has the size of J already.
+
+// unitScale returns κ and 1/κ for a surface of radius r, both exact powers of two.
+func unitScale(r intervaljet.Interval) (float64, float64) {
+	_, e := math.Frexp(r.Hi)
+	e = min(max(e, -1000), 1000)
+	return math.Ldexp(1, -e), math.Ldexp(1, e)
+}
+
+// times is v·k for a power of two k: exact while each product is zero or normal, and rounded outward elsewhere.
+func (v ivec) times(k float64) ivec {
+	exact := func(x float64) bool { return x == 0 || math.Abs(x*k) >= 0x1p-1022 && math.Abs(x*k) <= math.MaxFloat64 }
+	for i, x := range v {
+		if exact(x.Lo) && exact(x.Hi) {
+			v[i] = intervaljet.Interval{Lo: x.Lo * k, Hi: x.Hi * k}
+			continue
+		}
+		v[i] = x.Mul(intervaljet.Point(k))
+	}
+	return v
+}
+
 // slope is a quantity's value and u-derivative over a station range.
 type slope struct{ v, d intervaljet.Interval }
 
@@ -71,6 +102,12 @@ func bandPolyOf(s Surface, a, d intervaljet.JVec) bandPoly {
 	}
 	two := intervaljet.Point(2)
 	p := bandPoly{kind: s.kind}
+	inverse := 1.0
+	if s.kind != planeSurface {
+		var k float64
+		k, inverse = unitScale(s.radius)
+		y0, a1, a2, d0, d1, d2 = y0.times(k), a1.times(k), a2.times(k), d0.times(k), d1.times(k), d2.times(k)
+	}
 	// against is c0 and c1 for a last column e that does not depend on u.
 	against := func(e ivec) (slope, slope) {
 		k := d0.cross(e)
@@ -108,7 +145,8 @@ func bandPolyOf(s Surface, a, d intervaljet.JVec) bandPoly {
 		c1.d = c1.d.Add(det(d1, d0, f0)).Sub(deltaU.Mul(m0.v)).Sub(delta.Mul(m0.d))
 		c1.v = c1.v.Sub(delta.Mul(m0.v))
 		c2 := slope{delta.Mul(m1.v).Neg(), deltaU.Mul(m1.v).Add(delta.Mul(m1.d)).Neg()}
-		p.c = [3]slope{c0.scale(s.radius), c1.scale(s.radius), c2.scale(s.radius)}
+		radius := s.radius.Mul(intervaljet.Point(inverse))
+		p.c = [3]slope{c0.scale(radius), c1.scale(radius), c2.scale(radius)}
 		p.n = square(q0, f0, q1, f1)
 	}
 	return p
