@@ -344,7 +344,7 @@ type bandCurves struct {
 	ok          bool
 }
 
-// curvesOver reads J's coefficients on s for the patch from from to to over the stations [lo, hi].
+// curvesOver reads J's coefficients on s over the stations [lo, hi], for the patch between the curves from and to.
 func curvesOver(s Surface, from, to Curve, lo, hi float64) bandCurves {
 	c := bandCurves{lo: lo, mid: lo + (hi-lo)/2, hi: hi}
 	diff := func(a, b intervaljet.JVec) intervaljet.JVec {
