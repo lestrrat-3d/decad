@@ -173,6 +173,16 @@ steps no shorter than the shrink that moves every contact facet along its own no
 (`shrinkNeed`). A translation there would leave a sliver along a shared bore, which a later modify operation cannot
 bevel.
 
+A moved Union whose contacts carry Slack and whose largest vertex bound passes the gap tolerance is built once more by
+another move, and the result with the smaller vertex bound is kept (`booleaneval.tightenUnion`). The angle at which the
+moved operand crosses the first sets how far a rim's bound grows, and the shortest shift that clears the Slack does not
+always cross steeply. Contacts that are all flush faces take the shrink of item 6, no shorter than `shrinkNeed`. Point
+touches take the shortest shift without their Slack, because the operands cross at an angle there. Faces that rest on
+each other get no second build: a shift shorter than their Slack leaves them too close for the proximity gate, so
+`Verify` could no longer decide the result. A larger shrink can widen the volume bound while it tightens the vertices.
+This compares proven bounds and runs no check. The Union does it because `Refine` and the measurements read the result
+alone.
+
 `booleaneval.Evaluate` reads the error and runs the Boolean again with the second operand moved:
 
 1. Directions come from the contacts (`shiftDirections`). Every contact must open: the shift's component along each

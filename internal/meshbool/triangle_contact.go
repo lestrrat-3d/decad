@@ -74,11 +74,14 @@ func (e *TouchContactError) Unwrap() error { return decaderr.ErrUnsupported }
 // touch among them.
 const TouchCoplanar = `two operand facets overlap in one plane`
 
+// TouchPoint is the What of a TouchContactError whose operands touch at isolated points.
+const TouchPoint = `the operand boundaries touch at an isolated point`
+
 // The contacts a TouchContactError names.
 const (
 	touchCoplanar = TouchCoplanar
 	touchGraze    = `an operand edge grazes along the other operand's facet`
-	touchPoint    = `the operand boundaries touch at an isolated point`
+	touchPoint    = TouchPoint
 	touchNear     = `the operands' held facets come within the chord tolerance`
 )
 
