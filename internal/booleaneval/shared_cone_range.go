@@ -132,9 +132,15 @@ func (c tagCone) tangentLower(p *[3]coneVertex, corners *[3][3]float64) float64 
 	return lo
 }
 
-// coneRangeOf encloses F over the named facets. F is convex, so its largest value on a facet is at a corner.
-func coneRangeOf(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, facets []int, c tagCone) (coneRange, error) {
-	out := coneRange{lo: math.Inf(1), hi: math.Inf(-1)}
+// coneRangeOf encloses F over the named facets. F is convex, so its largest value on a facet is at a corner. The lower
+// end costs far more to read than the upper one, so a caller that needs only the upper end passes a false wantLo, and
+// the range then has no lower end.
+func coneRangeOf(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, facets []int, c tagCone,
+	wantLo bool) (coneRange, error) {
+	out := coneRange{lo: math.Inf(-1), hi: math.Inf(-1)}
+	if wantLo {
+		out.lo = math.Inf(1)
+	}
 	// at is one more than a vertex's place in read, and zero for a vertex not read yet.
 	at := make([]int32, len(verts))
 	read := make([]coneVertex, 0, len(facets))
@@ -151,7 +157,9 @@ func coneRangeOf(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, f
 			p[k] = read[at[v]-1]
 			out.hi = max(out.hi, p[k].hi)
 		}
-		out.lo = c.lower(&p, &wholeFacet, out.lo)
+		if wantLo {
+			out.lo = c.lower(&p, &wholeFacet, out.lo)
+		}
 	}
 	return out, nil
 }

@@ -271,11 +271,12 @@ func separateSharedCones(ctx context.Context, op meshbool.OperationKind, ma, mb 
 		if sideA == 0 || sideA != sideB {
 			continue
 		}
+		// Moving out compares the first body's upper end with the second one's lower end, and moving in the reverse.
 		m := meeting{pair: p, ta: ta, tb: tb, pad: pad, up: (sideA > 0) == (op != meshbool.OpUnion)}
-		if m.a, err = coneRangeOf(budget, ma.Vertices, ma.Triangles, ta, p.cone); err != nil {
+		if m.a, err = coneRangeOf(budget, ma.Vertices, ma.Triangles, ta, p.cone, !m.up); err != nil {
 			return nil, err
 		}
-		b, err := coneRangeOf(budget, mb.Vertices, mb.Triangles, tb, p.cone)
+		b, err := coneRangeOf(budget, mb.Vertices, mb.Triangles, tb, p.cone, m.up)
 		if err != nil {
 			return nil, err
 		}
@@ -319,7 +320,7 @@ func separateSharedCones(ctx context.Context, op meshbool.OperationKind, ma, mb 
 		if !(2*out.distance <= m.pad) {
 			return nil, errShiftDeclined
 		}
-		b, err := coneRangeOf(budget, out.mesh.Vertices, mb.Triangles, m.tb, m.pair.cone)
+		b, err := coneRangeOf(budget, out.mesh.Vertices, mb.Triangles, m.tb, m.pair.cone, m.up)
 		if err != nil {
 			return nil, err
 		}
