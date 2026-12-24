@@ -46,6 +46,9 @@ type rimPoint struct {
 	own    *ownRead
 }
 
+// runsAlong reports that joinedPlaces met a crease that runs along a facet of the other operand.
+func (p *rimPoint) runsAlong() bool { return p.joined != nil && p.joined.set.along }
+
 // cornerBound is a corner's bound, as stated and as decided (rimPoint).
 type cornerBound struct{ rim, decided float64 }
 
@@ -68,7 +71,7 @@ const rimCornerWork = 64
 // bound is the distance to its crossing line and says nothing about movement along
 // it. It calls raise with each point's bound, and reports whether a corner has
 // none it can prove, or one too large to use (vagueCorner): such a corner keeps its segments' bound, and the result is
-// left to Verify. Points in settled hold a bound of their own. charge, when set,
+// left to Verify. A corner on a crease that runs along a facet keeps that bound too but is not reported. Points in settled hold a bound of their own. charge, when set,
 // meters a bounded pass's work and storage before each is used. It states ma.Corners.Bound (surfaceNear).
 func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, settled map[string]float64, op OperationKind,
 	raise func(key string, rim float64) error, charge func(n int) error) (bool, error) {
@@ -116,9 +119,11 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 		}
 		// The places also give the smaller bound where the pierce rule divides by a small angle.
 		if (!ok || bound.rim > looseCorner*p.rim) && misses < maxMeetMisses {
-			if met, found := meetBound(pair, p); !found {
+			met, found := meetBound(pair, p)
+			if !found && !p.runsAlong() {
 				misses++
-			} else if !ok || met.rim < bound.rim {
+			}
+			if found && (!ok || met.rim < bound.rim) {
 				bound, ok = met, true
 			}
 			if ok && bound.rim > vague {
@@ -129,7 +134,9 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 			return false, err
 		}
 		if !ok || bound.rim > vague {
-			unproven = true
+			// A corner on a crease that runs along a facet keeps its segments' bound, which may be too small, and the
+			// result does not report it (agent-docs/faceted-vertex-bounds-design.md §3.2.1, "Known false bound").
+			unproven = unproven || !p.runsAlong()
 			continue
 		}
 		p.rim, p.moved, p.decided, p.corner, corners = max(p.rim, bound.rim), bound.rim, bound.decided, true, true
@@ -421,16 +428,10 @@ type cornerMesh struct {
 	tree    *BoxTree
 	creases map[creaseVertex][]int
 	op      OperationKind
-	// wallGaps remembers wallGap by the two source faces.
-	wallGaps map[[2]int]float64
-	// flushCurves remembers curveGaps by the source faces of the cap and the two walls.
-	flushCurves map[[3]int][]curveGap
 	// normals remembers unitNormal by facet, surfaces surfaceOf, and edges creaseEdges.
 	normals  map[int]r3.Vec
 	surfaces map[int]TrueSurface
 	edges    map[int][]creaseEdge
-	// region remembers extent.
-	region *[2]r3.Vec
 	// reads is the first operand's scratch space of joinedPlaces.
 	reads *placeReads
 	// apart is the first operand's record of meetClear by a facet of each operand.

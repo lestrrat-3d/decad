@@ -19,8 +19,10 @@ const (
 	maxMeetMisses = 32
 	// minMeetDet is the least volume the normals of three facets may span for floats to place the point their planes share.
 	minMeetDet = 0x1p-24
-	// minCrossing is the least sine at which the faces of a crease must leave a wall for alongWall.
+	// minCrossing is the least sine between two facets whose shared line creaseTube reads from their planes.
 	minCrossing = 0x1p-6
+	// maxAcross bounds the facets creaseEnds walks over.
+	maxAcross = 64
 )
 
 // meetPlace holds every point where the true piece of one held crease edge can meet the true piece of one facet of the
@@ -32,12 +34,8 @@ type meetPlace struct {
 	side   int
 	facets [3]int
 	verts  [2]int
-	// along marks a crease that runs along the facet, and off is then how far the true rim runs from the held crease
-	// (alongWall, flush, flushRims), 0 where one curve holds both. beside marks the reading of alongWall.
-	along, beside bool
-	off           float64
-	// tube is how far the true crease lies from the line of a and b.
-	tube float64
+	// along marks a crease that stays within the bounds of the facet from end to end (staysAlong).
+	along bool
 }
 
 func (l meetPlace) reach() float64 {
@@ -62,7 +60,7 @@ func (bm *BoolMesh) decidedSlab(f int) float64 { return min(bm.Slab(f), bm.decid
 
 // meetBound bounds the corner at p by the places where the creases around it, the edges between two faces of one
 // operand, can meet the other operand (agent-docs/faceted-vertex-bounds-design.md §3.2.1, "Places"). It takes any number
-// of faces and creases, and a crease that runs along the other operand.
+// of faces and creases, but has no bound where a crease runs along the other operand and no single point is singled out.
 //
 // Take the held faces to the true ones along straight ways. All the while a crease edge stays within its ends' bound of
 // the held edge and within the slabs of its two facets, and a facet of the other operand within its slab and its bound.
@@ -72,18 +70,12 @@ func (bm *BoolMesh) decidedSlab(f int) float64 { return min(bm.Slab(f), bm.decid
 // of the places those surfaces do not pass through.
 func meetBound(pair [2]*cornerMesh, p *rimPoint) (cornerBound, bool) {
 	set, ok := joinedPlaces(pair, p)
-	if !ok {
+	if !ok || set.along || len(set.places) == 0 {
 		return cornerBound{}, false
 	}
-	joined, off, away := set.places, set.off, set.away
-	if set.through {
-		away = 0
-	}
-	if len(joined) == 0 {
-		return cornerBound{max(off, away), max(off, away)}, set.along
-	}
+	joined := set.places
 	slack := 4 * cornerSlack * largestCoordinate(p.at)
-	bound := cornerBound{decided: max(away, proofbound.AbsSumUpper(trueReach(pair, joined, p, false), off))}
+	bound := cornerBound{decided: trueReach(pair, joined, p, false)}
 	bound.rim = bound.decided
 	if pair[0].bm.DecidedBound != nil || pair[1].bm.DecidedBound != nil {
 		var charged []meetPlace
@@ -197,20 +189,15 @@ func (p *rimPoint) pinned(b meetBall) bool { return b.radius <= p.rim*0x1p-10 }
 // placeSet is what joinedPlaces found around a corner.
 type placeSet struct {
 	places []meetPlace
-	// off is how far from a crease the rim may run where it runs along one, as along reports.
-	off   float64
+	// along reports a crease that runs along a facet, with no single point where it passes through.
 	along bool
-	// away adds the way from the corner to each such crease. It counts where the corner lies on none of them (through), for
-	// the true corner may then have moved on to one.
-	away    float64
-	through bool
 }
 
 // joinedPlaces lists the places that hang together with p. It reports false where it cannot tell.
 //
-// The rim keeps to a crease that runs beside a wall (alongWall), but that says nothing about where along the crease it
-// leaves it. Where the exact surfaces meet in single points there, the corner is one of them, and the crease has places
-// like any other. Where they share a line there is no such point, and off is all there is to state.
+// A crease that runs along a wall says nothing about where it leaves it. Where the exact surfaces meet in single points
+// there, the corner is one of them, and the crease has places like any other. Otherwise the set is marked along, also
+// where it reports false.
 func joinedPlaces(pair [2]*cornerMesh, p *rimPoint) (placeSet, bool) {
 	if p.joined == nil {
 		set, ok := readJoined(pair, p)
@@ -355,26 +342,8 @@ func (m *cornerMesh) surfaceOf(f int) TrueSurface {
 	return s
 }
 
-// extent is a box that holds the mesh and every true piece of its facets.
-func (m *cornerMesh) extent() [2]r3.Vec {
-	if m.region == nil {
-		m.spend(len(m.bm.Boxes))
-		var box [2]r3.Vec
-		for f, b := range m.bm.Boxes {
-			b = growBox(b, m.bm.FacetBound[f])
-			if f == 0 {
-				box = b
-			}
-			box = [2]r3.Vec{{X: min(box[0].X, b[0].X), Y: min(box[0].Y, b[0].Y), Z: min(box[0].Z, b[0].Z)},
-				{X: max(box[1].X, b[1].X), Y: max(box[1].Y, b[1].Y), Z: max(box[1].Z, b[1].Z)}}
-		}
-		m.region = &box
-	}
-	return *m.region
-}
-
-// followPlaces is joinedPlaces for one reading of the creases beside a wall: as places, or, where through is not set, as
-// creases the rim runs along, listed in beside.
+// followPlaces is joinedPlaces for one reading of the creases that run along a wall: as places, or, where through is not
+// set, listed in beside and not followed.
 func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeReads) (set placeSet, beside []meetPlace, ok bool) {
 	slack := 4 * cornerSlack * largestCoordinate(p.at)
 	seen := reads.seen
@@ -386,7 +355,7 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 		for k, m := range pair {
 			facets[k] = m.nearPlace(facets[k][:0], p.at, from)
 			if m.err != nil || m.openNear(facets[k], p.at, from) {
-				return placeSet{}, nil, false
+				return placeSet{along: set.along}, nil, false
 			}
 		}
 		for k, m := range pair {
@@ -401,25 +370,19 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 					continue
 				}
 				seen[key] = struct{}{}
-				if l.along && (!through || !l.beside) {
-					// The claim holds at the point of the crease nearest the corner, which may lie some way off.
-					aside := pointSegDist3(r3.Vec{}, l.a, l.b)
-					set.off, set.along = max(set.off, l.off), true
-					set.away = max(set.away, proofbound.AbsSumUpper(aside, l.off, slack))
-					set.through = set.through || aside <= slack+4*cornerSlack*(l.a.Len()+l.b.Len())
-					if l.beside {
-						beside = append(beside, *l)
-					}
+				if l.along && !through {
+					set.along = true
+					beside = append(beside, *l)
 					continue
 				}
 				if len(joined) >= maxMeetPlaces {
-					return placeSet{}, nil, false
+					return placeSet{along: set.along}, nil, false
 				}
 				joined = append(joined, *l)
 			}
 		}
 		if pair[0].err != nil || pair[1].err != nil {
-			return placeSet{}, nil, false
+			return placeSet{along: set.along}, nil, false
 		}
 	}
 	set.places = joined[1:]
@@ -497,638 +460,20 @@ func readPlace(pair [2]*cornerMesh, key placeKey, verts [2]int, at r3.Vec) (meet
 	if !ok || isClear(f) || isClear(t) || capsKeepOff(pair, side, key.facets, by) {
 		return meetPlace{}, false
 	}
-	l.off, l.along = alongWall(pair, l, by)
-	l.beside = l.along
-	if off := min(flush(pair, l, 0, at, by), flush(pair, l, 1, at, by)); !math.IsInf(off, 1) {
-		l.along, l.beside, l.off = true, false, off
-	} else if off := min(flushRims(pair, l, 0, at, by), flushRims(pair, l, 1, at, by)); !math.IsInf(off, 1) {
-		l.along, l.beside, l.off = true, false, off
-	}
-	if capsMeetAtEnd(pair, side, l.facets) {
-		l.along, l.beside, l.off = true, false, max(by.vert(m.bm, l.verts[0]), by.vert(m.bm, l.verts[1]))
-	}
+	l.along = staysAlong(pair, l, by)
 	return l, true
 }
 
-// belowFacet reports whether v lies strictly behind the plane of facet f.
-func (bm *BoolMesh) belowFacet(f int, v r3.Vec) bool {
-	t := TriCorners(bm, f)
-	plane, ok := slabPlaneThrough(t[0], t[1], t[2])
-	return ok && plane.along(v).Sign() < 0
-}
-
-// keepsSome reports that the operation keeps some and removes some of the material about the crease of l, whose two faces
-// leave the wall on one side, the side its normal points to when above is set. The rim then runs along the crease however
-// far off the wall it lies. Otherwise a crease that dips through the wall leaves a fin or a gap where the held solids have
-// none.
-func keepsSome(pair [2]*cornerMesh, l meetPlace, above bool) bool {
-	m := pair[l.side].bm
-	n, u := m.Norms[l.facets[0]].Vec(), m.Norms[l.facets[1]].Vec()
-	if n.Cross(u).Len() < minCrossing*n.Len()*u.Len() {
-		return false
-	}
-	sharp := false
-	for _, v := range m.Tris[l.facets[0]] {
-		if v != l.verts[0] && v != l.verts[1] {
-			sharp = m.belowFacet(l.facets[1], m.Verts[v])
-		}
-	}
-	// The wall and the two faces part the surroundings in three: past the wall, between the faces, and the rest.
-	solid := [3]bool{!sharp, sharp, !sharp}
-	wall := [3]bool{above, !above, !above}
-	first, second := solid, wall
-	if l.side == 1 {
-		first, second = wall, solid
-	}
-	kept := 0
-	for i := range 3 {
-		in := first[i] && !second[i]
-		switch pair[0].op {
-		case OpUnion:
-			in = first[i] || second[i]
-		case OpIntersect:
-			in = first[i] && second[i]
-		case OpCut:
-		}
-		if in {
-			kept++
-		}
-	}
-	return kept == 1 || kept == 2
-}
-
-// alongWall reports that the crease of l runs along the facet of the other operand and the rim with it, and returns how
-// far the true rim runs from the true crease. The held crease stays within the bounds of the facet's plane from end to
-// end, so nothing says where the true one passes through. Across the crease its two faces leave the wall on opposite
-// sides, or on one side with keepsSome.
-// In every cut across the crease the wall then parts the two faces close to the crease, whichever way the crease lies off
-// it, so the result has its rim there and no fin or gap runs along the crease. A face that leaves the wall at a sine s is
-// clear of it past e/s, for e the crease's distance from the wall. One that leaves at a tangent and bends away with the
-// curvature c is clear past √(2e/c).
-func alongWall(pair [2]*cornerMesh, l meetPlace, by meetReading) (float64, bool) {
+// staysAlong reports that the held crease of l lies within the bounds of the wall facets[2] from end to end, so the bounds
+// alone do not tell where the true one passes through.
+func staysAlong(pair [2]*cornerMesh, l meetPlace, by meetReading) bool {
 	m, wall := pair[l.side].bm, pair[1-l.side].bm
 	a, b := m.Verts[l.verts[0]], m.Verts[l.verts[1]]
-	e, ok := b.Sub(a).Normalize()
-	n, okN := wall.Norms[l.facets[2]].Vec().Normalize()
-	if !ok || !okN {
-		return 0, false
-	}
-	w := l.tube
+	n, ok := wall.Norms[l.facets[2]].Vec().Normalize()
 	corner := TriCorners(wall, l.facets[2])[0]
 	slack := 4 * cornerSlack * (largestCoordinate(a) + largestCoordinate(b) + largestCoordinate(corner))
-	near := proofbound.AbsSumUpper(w, by.slab(wall, l.facets[2]), slack)
-	for _, v := range [2]r3.Vec{a, b} {
-		if math.Abs(n.Dot(v.Sub(corner))) > near {
-			return 0, false
-		}
-	}
-	at := a.Add(b).Scale(0.5)
-	faces := [3]section{pair[l.side].sectionOf(l.facets[0], at, e, by.slab(m, l.facets[0]), slack),
-		pair[l.side].sectionOf(l.facets[1], at, e, by.slab(m, l.facets[1]), slack), pair[1-l.side].sectionOf(l.facets[2], at, e, near, slack)}
-	if faces[0].ruled && faces[1].ruled && faces[2].ruled {
-		// The surfaces and their common line all run along e, so the distance at the two ends bounds it in between.
-		off := 0.0
-		for _, v := range [2]r3.Vec{a, b} {
-			off = max(off, creaseOffWall(pair[l.side], pair[1-l.side], l, v, proofbound.AbsSumUpper(w, slack)))
-		}
-		near = min(near, off)
-	}
-	far, sides := 0.0, [2]float64{}
-	for i, f := range faces[:2] {
-		third := m.Tris[l.facets[i]]
-		var from r3.Vec
-		for _, v := range third {
-			if v != l.verts[0] && v != l.verts[1] {
-				from = m.Verts[v].Sub(a)
-			}
-		}
-		across, ok := f.normal.Cross(e).Normalize()
-		if !ok {
-			return 0, false
-		}
-		if across.Dot(from) < 0 {
-			across = across.Scale(-1)
-		}
-		width := from.Sub(e.Scale(from.Dot(e))).Len() - 4*cornerSlack*from.Len()
-		sin, turn := faces[2].normal.Dot(across), f.turn+faces[2].turn+cornerSlack
-		past := 0.0
-		if least := math.Abs(sin) - turn; least >= minCrossing {
-			sides[i] = sin
-			past = proofbound.DivUpper(near, least)
-			// The faces' bends eat into the sine on the way.
-			if least -= past * proofbound.AbsSumUpper(f.toward.Len(), faces[2].toward.Len()); least < minCrossing/2 {
-				return 0, false
-			}
-			past = proofbound.DivUpper(near, least)
-			if past > width {
-				if past, ok = pair[l.side].clearAcross(l, i, e, faces[2], near, slack, by); !ok {
-					return 0, false
-				}
-				far = max(far, past)
-				continue
-			}
-		} else {
-			bend := 0.0
-			if past, bend, ok = f.leavesAtTangent(faces[2], sin, near); !ok {
-				return 0, false
-			}
-			sides[i] = bend
-		}
-		if past > width {
-			return 0, false
-		}
-		far = max(far, past)
-	}
-	off := proofbound.AbsSumUpper(far, near, w)
-	if sides[0]*sides[1] < 0 {
-		return off, true
-	}
-	return off, keepsSome(pair, l, sides[0] > 0)
-}
-
-// section is how a face looks in a cut across a crease along e.
-type section struct {
-	normal r3.Vec
-	// toward points to the center the face bends about, with the length of its curvature. It is 0 for a plane.
-	toward r3.Vec
-	// turn is how far the true normal may lie from normal, as a sine.
-	turn float64
-	// ruled reports an exact plane or cylinder that holds a line along e.
-	ruled bool
-}
-
-// leavesAtTangent returns how far along face f it takes to be clear of a wall that lies within near of it where the sine
-// between the two is as good as 0, and how fast the two bend apart there.
-func (f section) leavesAtTangent(wall section, sin, near float64) (past, bend float64, ok bool) {
-	// The height over the wall s along the face is s·sin + s²·bend/2, up to terms the factor 2 covers within the
-	// quarter radius checked below.
-	bend = wall.normal.Dot(f.toward) - wall.normal.Dot(wall.toward)
-	if !f.ruled || !wall.ruled || math.Abs(sin) > 0x1p-30 || f.turn+wall.turn+cornerSlack > 0x1p-30 || math.Abs(bend) < 0x1p-20 {
-		return 0, 0, false
-	}
-	past = proofbound.AbsSumUpper(math.Sqrt(proofbound.DivUpper(4*near, math.Abs(bend))), 0x1p-27/math.Abs(bend))
-	return past, bend, past*4*max(f.toward.Len(), wall.toward.Len()) <= 1
-}
-
-// maxAcross bounds the facets clearAcross walks over.
-const maxAcross = 64
-
-// clearAcross is alongWall's clear distance where face i of the crease of l ends sooner: how far from the crease the
-// chain of faces that starts with it is clear of the wall. Every face up to there must run along the crease's direction e
-// and leave the wall to the side the first one does. The height over the wall then only grows along the chain, by the
-// sine of each face times its width, so the wall crosses the chain at most once. The chain may stop at an edge across e
-// near an end of the crease, and the distance adds how far from that end it does.
-func (m *cornerMesh) clearAcross(l meetPlace, i int, e r3.Vec, wall section, near, slack float64, by meetReading) (float64, bool) {
-	// A step is a facet, the point its face was entered at, the direction it leaves that in, and the height there.
-	type step struct {
-		f            int
-		from, across r3.Vec
-		height       float64
-	}
-	bm := m.bm
-	a := bm.Verts[l.verts[0]]
-	long := bm.Verts[l.verts[1]].Sub(a).Dot(e)
-	off := func(v r3.Vec) r3.Vec { d := v.Sub(a); return d.Sub(e.Scale(d.Dot(e))) }
-	// leave is the direction in which facet f leaves the edge that starts at p.
-	leave := func(f int, p r3.Vec) (r3.Vec, bool) {
-		sec := m.sectionOf(f, p, e, by.slab(bm, f), slack)
-		across, ok := sec.normal.Cross(e).Normalize()
-		if !ok || !sec.ruled {
-			return r3.Vec{}, false
-		}
-		for _, v := range TriCorners(bm, f) {
-			if d := across.Dot(v.Sub(p)); math.Abs(d) > slack {
-				return across.Scale(math.Copysign(1, d)), true
-			}
-		}
-		return r3.Vec{}, false
-	}
-	first, ok := leave(l.facets[i], a)
-	if !ok || !wall.ruled {
-		return 0, false
-	}
-	side, far := wall.normal.Dot(first), 0.0
-	// The faces' bends eat into the sines by the way walked, so the walk starts over until that no longer grows.
-	for {
-		reach, ends := far, 0.0
-		seen := map[int]bool{l.facets[i]: true}
-		walk := []step{{f: l.facets[i], from: r3.Vec{}, across: first}}
-		for k := 0; k < len(walk); k++ {
-			if k >= maxAcross {
-				return 0, false
-			}
-			at := walk[k]
-			for _, v := range TriCorners(bm, at.f) {
-				slack = max(slack, 4*cornerSlack*v.Sub(a).Len())
-			}
-			sec := m.sectionOf(at.f, a, e, by.slab(bm, at.f), slack)
-			sin := wall.normal.Dot(at.across)
-			least := math.Abs(sin) - sec.turn - wall.turn - cornerSlack - reach*proofbound.AbsSumUpper(sec.toward.Len(), wall.toward.Len())
-			if !sec.ruled || sin*side <= 0 || least < minCrossing {
-				return 0, false
-			}
-			// The face is clear of the wall past the width need.
-			need := proofbound.AbsSumUpper(proofbound.DivUpper(near-at.height, least), slack)
-			widest := 0.0
-			tri := bm.Tris[at.f]
-			for j := range 3 {
-				p, q := bm.Verts[tri[j]], bm.Verts[tri[(j+1)%3]]
-				op, oq := off(p), off(q)
-				wp, wq := at.across.Dot(op.Sub(at.from)), at.across.Dot(oq.Sub(at.from))
-				widest = max(widest, wp, wq)
-				if max(wp, wq) <= slack || min(wp, wq) > need {
-					continue
-				}
-				t, ok := m.twin(at.f, j)
-				if !ok {
-					return 0, false
-				}
-				if seen[t] {
-					continue
-				}
-				if bm.trueFace(t) == bm.trueFace(at.f) {
-					seen[t] = true
-					walk = append(walk, step{t, at.from, at.across, at.height})
-					continue
-				}
-				if op.Sub(oq).Len() > slack {
-					// An edge across the direction ends the chain. Its part within need is what counts.
-					u, v := p.Sub(a).Dot(e), q.Sub(a).Dot(e)
-					if wp > need {
-						u = v + (u-v)*(need-wq)/(wp-wq)
-					} else if wq > need {
-						v = u + (v-u)*(need-wp)/(wq-wp)
-					}
-					in := proofbound.AbsSumUpper(max(0, min(max(u, v), long-min(u, v))), slack)
-					if in > long/4 {
-						return 0, false
-					}
-					ends = max(ends, in)
-					continue
-				}
-				across, ok := leave(t, p)
-				if !ok {
-					return 0, false
-				}
-				seen[t] = true
-				walk = append(walk, step{t, op, across, at.height + math.Max(0, least*(min(wp, wq)-slack))*(1-0x1p-40)})
-			}
-			far = max(far, proofbound.AbsSumUpper(at.from.Len(), min(need, widest), slack))
-		}
-		if m.spend(rimCornerWork * len(walk)); far <= reach {
-			return proofbound.AbsSumUpper(far, ends), true
-		}
-	}
-}
-
-// sectionOf returns the section at a point of facet f. A face with no exact surface along e keeps its facet's normal, from
-// which a curved face turns by up to 4·slab over the facet's width.
-func (m *cornerMesh) sectionOf(f int, at, e r3.Vec, slab, slack float64) section {
-	return m.surfaceSection(m.surfaceOf(f), f, at, e, slab, slack)
-}
-
-// surfaceSection is sectionOf where the face lies on surface s near at.
-func (m *cornerMesh) surfaceSection(s TrueSurface, f int, at, e r3.Vec, slab, slack float64) section {
-	bm := m.bm
-	held, _ := bm.Norms[f].Vec().Normalize()
-	t := TriCorners(bm, f)
-	longest := max(t[1].Sub(t[0]).Len(), t[2].Sub(t[1]).Len(), t[0].Sub(t[2]).Len())
-	// The rounded cross product overstates the width of a thin facet by the rounding of its length.
-	width := t[1].Sub(t[0]).Cross(t[2].Sub(t[0])).Len()/longest - cornerSlack*longest
-	turn := func(off float64) float64 {
-		if off == 0 {
-			return 0
-		}
-		return proofbound.DivUpper(off, width)
-	}
-	switch {
-	case s.Plane != nil:
-		n, ok := s.Plane.normal()
-		if ok && math.Abs(n.Dot(e)) <= 0x1p-30 {
-			return section{normal: n.Scale(math.Copysign(1, n.Dot(held))), turn: turn(4 * s.Plane.delta), ruled: true}
-		}
-	case s.Cylinder != nil:
-		axis, ok := s.Cylinder.Axis.Normalize()
-		out := at.Sub(s.Cylinder.Origin)
-		size := largestCoordinate(at) + largestCoordinate(s.Cylinder.Origin) + out.Len()
-		out = out.Sub(axis.Scale(out.Dot(axis)))
-		n, okN := out.Normalize()
-		if ok && okN && axis.Cross(e).Len() <= 0x1p-30 {
-			return section{normal: n.Scale(math.Copysign(1, n.Dot(held))), toward: n.Scale(-1 / s.Cylinder.Radius),
-				turn: proofbound.AbsSumUpper(turn(4*s.Cylinder.Delta), proofbound.DivUpper(cornerSlack*size, out.Len())), ruled: true}
-		}
-	}
-	return section{normal: held, turn: turn(proofbound.AbsSumUpper(4*slab, slack))}
-}
-
-// creaseOffWall is how far the line that the exact surfaces of the crease of l share lies from the wall's, near the held
-// point at, which it passes within w of. It is +Inf where the two meet at too small an angle to say.
-func creaseOffWall(m, wall *cornerMesh, l meetPlace, at r3.Vec, w float64) float64 {
-	var s [3]slab
-	for k, mesh := range [3]*cornerMesh{m, m, wall} {
-		exact, ok := mesh.surfaceOf(l.facets[k]).near(at)
-		if !ok {
-			return math.Inf(1)
-		}
-		if s[k], ok = exact(r3.Vec{}, 2*w); !ok {
-			return math.Inf(1)
-		}
-	}
-	if s[0].normal.Cross(s[1].normal).Len() < 0x1p-10 {
-		return math.Inf(1)
-	}
-	// The wall's slab stands for the third plane, and the line of the other two has no bearing on it.
-	foot, _, tube, ok := slabLine([3]slab{s[0], s[1], s[0]})
-	if !ok || foot.Len() > 2*w {
-		return math.Inf(1)
-	}
-	return proofbound.AbsSumUpper(s[2].normal.Dot(foot)-s[2].height, s[2].half, tube)
-}
-
-// flush is how far the true rim runs from the crease of l where face i of the crease and the wall, facets[2], lie on one plane
-// or cylinder. Two that differ by the rounding of their records also count where the operation leaves no film between them: a
-// union or an intersection of solids on the same side of the two, or a cut of one from the other side. It is 0 for one
-// surface and infinity for no claim. at is the corner.
-func flush(pair [2]*cornerMesh, l meetPlace, i int, at r3.Vec, by meetReading) float64 {
-	m, other := pair[l.side], pair[1-l.side]
-	return crossingGap(pair, l, i, other.surfaceOf(l.facets[2]), m.wallGap(l.facets[i], other, l.facets[2]), at, by)
-}
-
-// wallGap is how far a point of the true face of facet f may lie from the surface of facet z where flush counts the two as
-// one, and infinity where it does not.
-func (m *cornerMesh) wallGap(f int, other *cornerMesh, z int) float64 {
-	key := [2]int{m.bm.Src[f], other.bm.Src[z]}
-	gap, ok := m.wallGaps[key]
-	if !ok {
-		m.spend(rimCornerWork)
-		s, t := m.surfaceOf(f), other.surfaceOf(z)
-		gap = math.Inf(1)
-		if s.same(t) {
-			gap = 0
-		} else if turned, near := s.nearly(t); near && m.bm.outward(f, s) == other.bm.outward(z, t) == turned != (m.op == OpCut) {
-			gap = s.apart(t, m.extent())
-		}
-		if m.wallGaps == nil {
-			m.wallGaps = map[[2]int]float64{}
-		}
-		m.wallGaps[key] = gap
-	}
-	return gap
-}
-
-// flushRims is how far the true rim runs from the crease of l where the crease's other face lies in a plane that the true
-// pieces of face i and of the wall, facets[2], meet in one and the same curve, with their solids on sides that leave no film
-// between them (flush). The edge then runs along the wall, though the walls themselves part. It is 0 for one curve and
-// infinity for no claim. Two cylinders count as one where the gap tolerance moved an operand and the move alone can have
-// parted them: a point of the edge inside the other solid then lies that close to its wall. at is the corner.
-func flushRims(pair [2]*cornerMesh, l meetPlace, i int, at r3.Vec, by meetReading) float64 {
-	m, other := pair[l.side], pair[1-l.side]
-	off, found := 0.0, false
-	for _, s := range m.curveGaps(l.facets[1-i], l.facets[i], other, l.facets[2]) {
-		if m.edgeOff(l, s.curve, by) {
-			continue
-		}
-		// The crease may lie on any curve left, so the claim must hold for each.
-		found = true
-		least := math.Inf(1)
-		for _, t := range s.walls {
-			least = min(least, crossingGap(pair, l, i, t.surface, t.gap, at, by))
-		}
-		off = max(off, least)
-	}
-	if !found {
-		return math.Inf(1)
-	}
-	return off
-}
-
-// curveGap is a curve that a wall of the crease may meet the plane of its other face in, given as the surface that holds
-// it (curvesIn), with the surfaces of the other operand's wall that count as one with it and how far it lies from each.
-type curveGap struct {
-	curve TrueSurface
-	walls []surfaceGap
-}
-
-type surfaceGap struct {
-	surface TrueSurface
-	gap     float64
-}
-
-// curveGaps lists the curves of facet wall of m in the plane of facet end, for flushRims against facet z of other.
-func (m *cornerMesh) curveGaps(end, wall int, other *cornerMesh, z int) []curveGap {
-	key := [3]int{m.bm.Src[end], m.bm.Src[wall], other.bm.Src[z]}
-	gaps, ok := m.flushCurves[key]
-	if !ok {
-		m.spend(rimCornerWork)
-		plane := m.surfaceOf(end)
-		walls := other.surfaceOf(z).curvesIn(plane)
-		for _, s := range m.surfaceOf(wall).curvesIn(plane) {
-			g := curveGap{curve: s}
-			for _, t := range walls {
-				apart := s.apart(t, m.extent())
-				turned, near := s.nearly(t)
-				if !near && s.Cylinder != nil && t.Cylinder != nil {
-					turned = true
-					near = apart <= max(m.bm.shiftOf(wall), other.bm.shiftOf(z))
-				}
-				if near && m.bm.outward(wall, s) == other.bm.outward(z, t) == turned != (m.op == OpCut) {
-					g.walls = append(g.walls, surfaceGap{t, apart})
-				}
-			}
-			gaps = append(gaps, g)
-		}
-		if m.flushCurves == nil {
-			m.flushCurves = map[[3]int][]curveGap{}
-		}
-		m.flushCurves[key] = gaps
-	}
-	return gaps
-}
-
-// edgeOff reports that an end of the crease edge of l lies farther from cylinder s than its bound, so the true crease does
-// not run on s.
-func (m *cornerMesh) edgeOff(l meetPlace, s TrueSurface, by meetReading) bool {
-	if s.Cylinder == nil {
-		return false
-	}
-	axis, ok := s.Cylinder.Axis.Normalize()
-	if !ok {
-		return false
-	}
-	for _, v := range l.verts {
-		from := m.bm.Verts[v].Sub(s.Cylinder.Origin)
-		size := largestCoordinate(m.bm.Verts[v]) + largestCoordinate(s.Cylinder.Origin) + from.Len() + s.Cylinder.Radius
-		if math.Abs(axis.Cross(from).Len()-s.Cylinder.Radius) > proofbound.AbsSumUpper(by.vert(m.bm, v), s.Cylinder.Delta, 4*cornerSlack*size) {
-			return true
-		}
-	}
-	return false
-}
-
-// maxCreaseCuts is how often crossingGap halves the crease.
-const maxCreaseCuts = 6
-
-// crossingGap bounds how far a point of the true crease of l lies from the curve in which the crease's face 1-i meets wall,
-// a plane or cylinder. Face i lies within gap of wall, but a face that meets both at a small angle meets them far apart.
-//
-// Walk from the point along face 1-i straight up the distance from wall, or down it. That distance changes by at least the
-// sine between the two surfaces for each unit of the way, so the walk meets wall within gap over the least sine it finds.
-// The normals are read over all places the walk can come to: it may take twice what the sine on the crease alone asks for,
-// and the claim holds only where it needs no more. Where a stretch of the crease has no such sine, its halves may. A face
-// that leaves the wall at a tangent is clear of it as alongWall reads it (leavesAtTangent), and no rim runs past there.
-//
-// There is no claim for a face with no exact surface, whose held facet does not limit the slope of its true piece, nor for
-// a distance past the end of the face, where the next face may follow the wall and never meet it.
-func crossingGap(pair [2]*cornerMesh, l meetPlace, i int, wall TrueSurface, gap float64, at r3.Vec, by meetReading) float64 {
-	if gap == 0 || math.IsInf(gap, 1) {
-		return gap
-	}
-	m, f := pair[l.side], l.facets[1-i]
-	face := m.surfaceOf(f)
-	if _, named := face.near(at); !named {
-		return math.Inf(1)
-	}
-	delta := face.delta()
-	need := proofbound.AbsSumUpper(gap, 2*delta)
-	e, ok := m.bm.Verts[l.verts[1]].Sub(m.bm.Verts[l.verts[0]]).Normalize()
-	if !ok {
-		return math.Inf(1)
-	}
-	// sine is the least between the two surfaces within room of the crease between a and b.
-	sine := func(a, b r3.Vec, room float64) float64 {
-		around := proofbound.AbsSumUpper(l.radius, room)
-		u, okU := wall.facing(a, b, around)
-		v, okV := face.facing(a, b, around)
-		if !okU || !okV {
-			return 0
-		}
-		return u.leastSine(v)
-	}
-	var over func(a, b r3.Vec, cuts int) float64
-	over = func(a, b r3.Vec, cuts int) float64 {
-		m.spend(rimCornerWork)
-		if first := sine(a, b, 0); first > 0 {
-			room := proofbound.DivUpper(2*need, first)
-			if least := sine(a, b, room); least >= first/2 {
-				return proofbound.AbsSumUpper(proofbound.DivUpper(need, least), 2*delta)
-			}
-		}
-		if cuts == 0 || a == b {
-			return math.Inf(1)
-		}
-		mid := a.Add(b).Scale(0.5)
-		off := over(a, mid, cuts-1)
-		if math.IsInf(off, 1) {
-			return off
-		}
-		return max(off, over(mid, b, cuts-1))
-	}
-	if off := over(at.Add(l.a), at.Add(l.b), maxCreaseCuts); !math.IsInf(off, 1) {
-		return m.rimPast(f, l, off, at, by)
-	}
-	mid := m.bm.Verts[l.verts[0]].Add(m.bm.Verts[l.verts[1]]).Scale(0.5)
-	slack := 4 * cornerSlack * largestCoordinate(mid)
-	z := l.facets[2]
-	along := m.sectionOf(f, mid, e, by.slab(m.bm, f), slack)
-	across := pair[1-l.side].surfaceSection(wall, z, mid, e, by.slab(pair[1-l.side].bm, z), slack)
-	past, bend, ok := along.leavesAtTangent(across, along.normal.Cross(across.normal).Len(), need)
-	// The true crease lies aside of the held one by its bound at most, where the sine is that times the two bends.
-	aside := proofbound.ProductUpper(2*max(by.vert(m.bm, l.verts[0]), by.vert(m.bm, l.verts[1])), along.toward.Len()+across.toward.Len())
-	past = proofbound.AbsSumUpper(past, proofbound.DivUpper(aside, math.Abs(bend)), 2*delta)
-	if !ok {
-		return math.Inf(1)
-	}
-	return m.rimPast(f, l, past, at, by)
-}
-
-// maxReach bounds the facets rimPast walks over. A flat face cut into a fan holds many thin ones beside one edge.
-const maxReach = 1024
-
-// rimPast bounds how far from the point q of the crease edge of l nearest the corner at the rim runs, where a walk from any
-// point of the true crease on the true face of facet f, no longer than off, comes to the rim unless the face ends first. It is
-// infinite for no claim (agent-docs/faceted-vertex-bounds-design.md §3.2.1, "Along").
-//
-// It looks for the point x of the held crease nearest q that stands clear of every end of the face, by the length of the walk
-// and the bounds of both edges. The walk from the true crease beside x then stays on the face whatever way it takes, and the
-// claim adds the way from q to there. An end is any edge to another face, wherever it lies and however it slants. Only the
-// next edge of the same crease is none, for a walk that comes to it is still at the crease.
-func (m *cornerMesh) rimPast(f int, l meetPlace, off float64, at r3.Vec, by meetReading) float64 {
-	bm := m.bm
-	a, b := bm.Verts[l.verts[0]], bm.Verts[l.verts[1]]
-	bound := max(by.vert(bm, l.verts[0]), by.vert(bm, l.verts[1]))
-	// slack covers the rounding of x. The distances from it are exact.
-	slack := 0x1p-50 * (largestCoordinate(a) + largestCoordinate(b))
-	need := proofbound.AbsSumUpper(off, bound, slack)
-	other := bm.trueFace(l.facets[0] + l.facets[1] - f)
-	type end struct {
-		edge [2]r3.Vec
-		room float64
-	}
-	var ends []end
-	first := 0.0
-	seen := map[int]bool{f: true}
-	walk := []int{f}
-	for k := 0; k < len(walk); k++ {
-		if k >= maxReach {
-			return math.Inf(1)
-		}
-		tri := bm.Tris[walk[k]]
-		for j := range 3 {
-			v, w := tri[j], tri[(j+1)%3]
-			e := end{[2]r3.Vec{bm.Verts[v], bm.Verts[w]}, proofbound.AbsSumUpper(need, max(by.vert(bm, v), by.vert(bm, w)))}
-			if segSegDistanceExceeds([2]r3.Vec{a, b}, e.edge, e.room) {
-				continue
-			}
-			t, ok := m.twin(walk[k], j)
-			if ok && bm.trueFace(t) == bm.trueFace(f) {
-				if !seen[t] {
-					seen[t] = true
-					walk = append(walk, t)
-				}
-				continue
-			}
-			if v == l.verts[0] && w == l.verts[1] || v == l.verts[1] && w == l.verts[0] ||
-				ok && bm.trueFace(t) == other && (slices.Contains(l.verts[:], v) || slices.Contains(l.verts[:], w)) {
-				continue
-			}
-			ends = append(ends, e)
-			first = max(first, e.room*(1+0x1p-10))
-		}
-	}
-	m.spend(rimCornerWork * len(walk))
-	way := b.Sub(a)
-	long := way.Len()
-	near := min(1, max(0, at.Sub(a).Dot(way)/(long*long)))
-	for step := 0.0; step <= long; step = max(1.25*step, first) {
-		for _, sense := range [2]float64{1, -1} {
-			share := near + sense*step/long
-			if share < 0 || share > 1 {
-				continue
-			}
-			x := a.Add(way.Scale(share))
-			if slices.ContainsFunc(ends, func(e end) bool { return !segSegDistanceExceeds([2]r3.Vec{x, x}, e.edge, e.room) }) {
-				continue
-			}
-			aside := proofbound.AbsSumUpper(step, bound)
-			if min(share, 1-share)*long*(1-cornerSlack) > bound {
-				// The true crease runs from one end to the other within its bound, so it crosses the plane through x square to the edge.
-				aside = math.Hypot(step, bound) * (1 + cornerSlack)
-			}
-			return proofbound.AbsSumUpper(aside, off, slack)
-		}
-		if first == 0 {
-			break
-		}
-	}
-	return math.Inf(1)
-}
-
-// shiftOf is how far the gap tolerance moved facet f, at most: what the stated bound charges past the decided one.
-func (bm *BoolMesh) shiftOf(f int) float64 {
-	if bm.DecidedBound == nil {
-		return 0
-	}
-	return bm.FacetBound[f] - bm.decidedFacetBound(f)
+	near := proofbound.AbsSumUpper(max(by.vert(m, l.verts[0]), by.vert(m, l.verts[1])), by.slab(wall, l.facets[2]), slack)
+	return ok && math.Abs(n.Dot(a.Sub(corner))) <= near && math.Abs(n.Dot(b.Sub(corner))) <= near
 }
 
 // capsKeepOff reports that the crease between facets[0] and facets[1] of operand side need not be read against
@@ -1151,14 +496,6 @@ func capsKeepOff(pair [2]*cornerMesh, side int, facets [3]int, by meetReading) b
 		return true
 	}
 	return by.slab(other.bm, facets[2]) > by.slab(m.bm, wall)
-}
-
-// capsMeetAtEnd reports that facets[2] is a cap of separatedCaps and the crease one between two walls of the other
-// operand. The crease then meets the cap at its own end on the other cap's rim at most, which stays within its bound.
-func capsMeetAtEnd(pair [2]*cornerMesh, side int, facets [3]int) bool {
-	caps, ok := separatedCaps(pair)
-	src := pair[side].bm.Src
-	return ok && pair[1-side].bm.Src[facets[2]] == caps[1-side] && src[facets[0]] != caps[side] && src[facets[1]] != caps[side]
 }
 
 // whole reports that the claim covers the whole solid and one face.
@@ -1256,7 +593,6 @@ func meetPlaceOf(pair [2]*cornerMesh, side int, facets [3]int, verts [2]int, at 
 		a, b = foot.Add(dir.Scale(from-over)), foot.Add(dir.Scale(to+over))
 		l.a, l.b, l.radius = a, b, proofbound.AbsSumUpper(tube, slack)
 	}
-	l.tube = l.radius
 	// lo and hi bound the stretch as shares of the edge.
 	along := b.Sub(a)
 	lo, hi := 0.0, 1.0

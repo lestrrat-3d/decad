@@ -242,75 +242,16 @@ around the farthest part of the places is dropped where a slab misses it, shrunk
 halved along the line two slabs share. The farthest ball left bounds the corner after every step, so the loop can stop at
 any time. A facet with no exact surface keeps the slab of its plane.
 
-**Along.** A crease may run along the other operand's facet, within the bounds from end to end, so nothing says where it
-passes through. Where the exact surfaces meet there in single points, the corner is one of them: the crease has places like
-any other, and *Reach* bounds the corner by those points (`joinedPlaces`). A ball past the end of its crease on the true
-end face is dropped (`pastEnd`). Where the surfaces share a line, as at a flush contact, no point is singled out. The held
-vertex then stands for a point of the rim, and states how far the rim runs from it. The rim is within `off` of the crease
-where, in every cut across the crease (`alongWall`):
+**Along.** A crease may stay within the bounds of the other operand's facet from end to end (`staysAlong`), so the bounds
+do not say where it passes through. Where the exact surfaces leave single points there (`pinnedParts`), the corner is one of
+them: the crease has places like any other, and *Reach* bounds the corner by those points (`joinedPlaces`). A ball past the
+end of its crease on the true end face is dropped (`pastEnd`).
 
-- the crease's two faces leave the wall on opposite sides, or on one side with some material kept and some removed there
-  (`keepsSome`); and
-- each face is clear of the wall within `off`: past `e/s` where it leaves at a sine `s` and the crease lies `e` off the
-  wall, and past `√(2e/c)` where it leaves at a tangent and bends away with the curvature `c`. A face that ends sooner is
-  followed over its neighbours (`clearAcross`).
-
-Three more cases need no such cut:
-
-| Case | Why the rim keeps to the crease |
-|---|---|
-| Flush (`flush`) | A face of the crease and the wall lie on one exact plane or cylinder. Two that differ by the rounding of their records count where the operation leaves no film between them |
-| One curve in a plane (`flushRims`) | A face of the crease lies in a plane. The other face and the wall meet that plane in one stated curve. A torus meets a plane through its axis in two circles, a sphere one through its center in one |
-| Caps in one plane (`separatedCaps`) | The operands lie on opposite sides of one plane and meet in two caps only, so walls meet on the caps' rims at most |
-
-A move by the gap tolerance can part two circles that were one. A point of the crease then lies on the result's boundary,
-or inside the other solid and no deeper than the circles are apart. `flushRims` takes such circles too, where they are no
-farther apart than the move the bounds charge.
-
-Two surfaces that differ are not one, so `flush` and `flushRims` state an `off`. It starts from the distance `g` between the
-two walls (`TrueSurface.apart`). Where the normals or axes are not proven parallel, `g` includes their drift over the
-operand: the sine between them times the way from the second surface's origin to the far corner of the operand's box.
-
-`g` is not yet the distance between the rims. The third face, on the crease's other side, meets the two walls in two curves,
-and near a tangency those lie far apart however close the walls are. `crossingGap` bounds them for every case above, with
-`s` the least sine between that face and the other operand's wall: `off = g/s`.
-
-*Proof.* A point of the true crease lies within `g` of the wall. Walk from it on the third face, straight along the slope of
-the distance to the wall. That distance changes by at least `s` for each unit of the way, so the wall is met within `g/s`.
-The normals must hold wherever the walk can come to. `s₀` is read on the crease alone and `s` within `2g/s₀` of it. For
-`s ≥ s₀/2` the walk stays inside. ∎
-
-Otherwise the crease is halved, up to six times (`maxCreaseCuts`). Where a part still has no such sine there is no
-claim, and the crease has places like any other. A third face that leaves the wall at a tangent has no crossing to
-bound. It is clear of the wall past `√(2g/c)`, as in `alongWall` (`leavesAtTangent`), and no rim runs beyond that. A
-third face that lies within `Δ` of its surface has `off = (g + 2Δ)/s + 2Δ`.
-
-There is no claim where the third face has no exact surface, because its held facet does not limit the slope of its true
-piece.
-
-*The face must not end on the way.* Past an end of the third face the next face may follow the wall and never meet it. An
-end is any held edge between that true face and another, except the next edge of the same crease. `rimPast` looks along the
-held crease edge for the point `x` nearest the corner that lies farther than `off + β_c + β_e` from every end `e`, for
-`β_c` the bound of the crease's vertices and `β_e` that of the end's. The claim is then `off + √(t² + β_c²)`, for `t` the
-way along the edge from its point nearest the corner to `x`, or `off + t + β_c` where `x` lies within `β_c` of an end of
-the edge. Without such an `x` there is no claim.
-
-*Proof.* The true crease has a point `y` within `β_c` of `x`. Every point of the true end lies within `β_e` of the held one,
-so `y` is farther than `off` from all of them. The walk from `y` is no longer than `off`, so it reaches no end, whatever way
-it takes. It can leave the face over the crease only, and there it is at a point of the crease again, which lies within the
-rest of the way from the wall. So the rim passes within `off` of `y`. The true crease runs between its true ends, so it
-crosses the plane through `x` square to the edge where `x` lies farther than `β_c` from both held ends, and `y` can be taken
-there. ∎
-
-The rule compares distances in space only. It reads no width in one direction and exempts no edge for where it starts, so a
-face that slants, narrows, bends back or is cut into many facets needs no rule of its own: each of them only moves `x`
-farther along the crease, or leaves none.
-
-*A crease beside the corner.* The claim holds at the point of the crease nearest the corner. Where the corner lies on none
-of the creases that have a claim, the true corner may have moved on to one, and the way there counts too. The corner then
-takes the larger of what the places say and that way plus the claim.
-
-Where a wall meets the plane in two circles, the claim holds for every one the crease may lie on (`edgeOff`).
+**Known false bound.** Where the surfaces leave no single points, as at a flush contact or at a cone both operands share, or
+where the places cannot be followed, a corner on such a crease keeps its segments' bound. Nothing proves that bound, and it
+can be too small: an end of a chamfer on a concave arc states 0.0007 mm and lies 0.0069 mm from the true corner. The result
+does not report it, and `Verify` can call the body valid. A corner whose pierce bound is proven and no larger than
+`vagueCorner` uses that one instead.
 
 **Exact surfaces.** A corner needs the surface under a facet's true piece, also where the face's tag no longer proves a
 normal. `BoolMesh.TrueSurfaceOf` names it from these sources:
@@ -346,10 +287,12 @@ movement here, not the larger bound of its segments (`rimPoint.moved`). Two corn
 apart do not widen each other. The scan reads the vertices in each corner's window along X, and a replay's work
 budget is charged for each one read.
 
-**An unproven corner.** The operation neither refuses nor searches for a proof. It keeps the segments' `RimBound`,
-which assumes a proof that nothing has given, and the result carries a held check (`topo.NewUnprovenCheck`) under `agent-docs/command-api-design.md` §3.1. `Verify` reports the validity of the result, and of every body built
-from it, as undecided. Later operations read the kept bounds, and public readings state §3.2.2's. Rim bounds in the refusal of §3.2 (the pair diameter) read segments alone, so a corner's bound
-never refuses an operation.
+**An unproven corner.** A corner the rules above leave without a usable bound is unproven, except on a crease that runs
+along a facet (*Known false bound*). The operation neither refuses nor searches for a proof. It keeps the segments'
+`RimBound`, which assumes a proof that nothing has given, and the result carries a held check (`topo.NewUnprovenCheck`)
+under `agent-docs/command-api-design.md` §3.1. `Verify` reports the validity of the result, and of every body built from
+it, as undecided. Later operations read the kept bounds, and public readings state §3.2.2's. Rim bounds in the refusal
+of §3.2 (the pair diameter) read segments alone, so a corner's bound never refuses an operation.
 
 #### 3.2.2 What an unproven body states
 
