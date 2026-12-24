@@ -115,6 +115,8 @@ type Input struct {
 	// the bore toward its bottom. Zero is a straight bore. It is read for a
 	// round bore only.
 	Draft float64
+	// Tapped says a thread is cut into the bore.
+	Tapped bool
 	// Rect, when set, replaces the round bore: Diameter is then ignored and
 	// Head must be HeadNone.
 	Rect *Rect
@@ -181,7 +183,8 @@ func CurvedMargin(radius, toolRadius float64, concave bool) (float64, error) {
 type Sink struct {
 	Plane   r3.Frame
 	Profile [][2]float64
-	// IncludesBore says the profile also holds the bore proper, from the cone's
+	// IncludesBore says the profile also holds the bore proper, as it does for a tapped
+	// bore and on a cylindrical face, from the cone's
 	// foot down to the hole's depth, so that the one revolve is the whole hole.
 	IncludesBore bool
 }
@@ -423,11 +426,14 @@ func (p Plan) withSink(in Input) (Plan, error) {
 		{rim + over*slope, over},
 		{0, over},
 	}
-	if in.Margin != 0 {
-		// On a cylindrical face the hole meets the body on the mesh path, where a second
-		// cut would find a target that already holds the first cut's coarse mesh, so the
-		// bore and the cone are one tool: the bore runs from the cone's foot to the hole's
-		// depth, measured from the tangent plane as the cone's depth is.
+	whole := in.Margin != 0 || in.Tapped
+	if whole {
+		// The bore and the cone are one tool: the bore runs from the cone's foot to the
+		// hole's depth, measured from the face plane (the tangent plane on a cylindrical
+		// face) as the cone's depth is. On a cylindrical face a second cut would find a target
+		// that already holds the first cut's coarse mesh. In a tapped bore it would find the
+		// cone's foot exactly on the bore's rim, where the mesh Boolean cannot prove the
+		// corners it makes.
 		profile = [][2]float64{
 			{0, -p.Bore.Length},
 			{in.Diameter / 2, -p.Bore.Length},
@@ -436,7 +442,7 @@ func (p Plan) withSink(in Input) (Plan, error) {
 			{0, over},
 		}
 	}
-	p.Sink = &Sink{Plane: plane, Profile: profile, IncludesBore: in.Margin != 0}
+	p.Sink = &Sink{Plane: plane, Profile: profile, IncludesBore: whole}
 	return p, nil
 }
 

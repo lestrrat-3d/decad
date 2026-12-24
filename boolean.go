@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/booloperand"
+	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/contactfaceted"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/loftdirect"
@@ -735,6 +736,9 @@ type pairMeshes struct {
 }
 
 func (p pairMeshes) TessellateOperand(ctx context.Context, b *topo.Body, pairTol float64) (*topo.Mesh, bool, error) {
+	if want, ok := ctx.Value(operandChordKey{}).(float64); ok {
+		pairTol = min(pairTol, max(want, pairTol/maxChordRefinement))
+	}
 	pairTol *= float64(int(1) << p.rung)
 	m, restating, err := tessellateBooleanOperand(ctx, bodyHandle(b), pairTol)
 	if err != nil {
@@ -744,6 +748,23 @@ func (p pairMeshes) TessellateOperand(ctx context.Context, b *topo.Body, pairTol
 		return nil, false, err
 	}
 	return &m.n, restating, nil
+}
+
+type operandChordKey struct{}
+
+// maxChordRefinement is how many times finer than the pair's own chord withThreadCut may ask for, so that a small
+// thread in a large part does not chord the whole part at the thread's size.
+const maxChordRefinement = 32
+
+// withThreadCut asks the Booleans under ctx, which cut the groove body, to mesh their operands at chord millimetres where
+// the pair would mesh them coarser, and to charge a corner of the rim for sliding along it (agent-docs/thread-design.md
+// §1.1, T9). An operand that restates a held mesh keeps that mesh.
+func withThreadCut(ctx context.Context, chord float64, groove *Body) (context.Context, error) {
+	walls, err := coilshell.WallsByRole(bodyNode(groove))
+	if err != nil {
+		return nil, err
+	}
+	return meshbool.WithCornerCharge(context.WithValue(ctx, operandChordKey{}, chord), walls), nil
 }
 
 // evaluateBooleanMeshes runs the mesh-boolean pipeline

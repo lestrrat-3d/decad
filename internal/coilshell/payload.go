@@ -50,7 +50,10 @@ type Payload struct {
 	// WholeLines keeps every profile line as one chord: a derived coil such
 	// as Thread bounds its departure through StationsPerTurn instead.
 	WholeLines bool
-	Xform      r3.Transform
+	// Fine lists the station steps a derived coil splits further, near the rims its faces cross at a small angle
+	// (agent-docs/thread-design.md T9). Every rebuild and placement repeats them. It is set only with WholeLines.
+	Fine  []coil.StationRun
+	Xform r3.Transform
 
 	Verts       []r3.Vec
 	VertexBound []float64
@@ -101,7 +104,7 @@ func (cp Payload) input() Input {
 		},
 		Pitch: cp.Pitch, Turns: cp.Turns, LeftHand: cp.LeftHand,
 		StationsPerTurn: stationsPerTurn, MaxStations: MaxStations,
-		ArcChordsPerTurn: ArcChordsPerTurn, WholeLines: cp.WholeLines,
+		ArcChordsPerTurn: ArcChordsPerTurn, WholeLines: cp.WholeLines, Fine: cp.Fine,
 	}
 }
 
@@ -121,6 +124,7 @@ func (cp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transfor
 		LeftHand:        cp.LeftHand,
 		StationsPerTurn: cp.StationsPerTurn,
 		WholeLines:      cp.WholeLines,
+		Fine:            cp.Fine,
 		Xform:           composed,
 	})
 }

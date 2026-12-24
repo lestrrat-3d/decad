@@ -43,7 +43,9 @@ A method value that is refused names its method as the diagnostic's subject.
   axis, with radial and outward-height coordinates. Its corners are the axis at the cone bottom, the bore radius at
   the cone bottom, the cone at an overshoot height of half the head diameter above the face, and the axis at that
   height. The cone's base never lies in the face plane (H7).
-- The bore is cut first and the head second, so the head tool's inner part lies in empty space.
+- The bore is cut first and the head second, so the head tool's inner part lies in empty space. A tapped bore and its
+  countersink are one tool instead: the revolved outline runs on down the bore's wall to the bore's end. Two tools would
+  put the cone's foot exactly on the bore's rim, where three faces meet and the groove's cut has no proof of the corners.
 - Each cut runs through `booleanBody` with no commit. The final body replaces `b` in one operation commit, and private tools never enter
   the live body set. A failure in any step removes the tools and leaves `b` live and the document unchanged.
 - A tool is live in the document between its build and the removal. A concurrent `Document.Bodies` can see it.
@@ -124,7 +126,7 @@ func (t HoleThread) Length(length units.Value) HoleThread
 | X1 | The hole's `Diameter` is the thread's minor (tap drill) diameter, and the groove is the internal ISO profile of `agent-docs/thread-design.md` T5 about that bore. |
 | X2 | The coil is built as `Thread` builds one, with its frame on the hole axis where the bore proper starts: the face for a plain hole, the floor of a counterbore, the bottom of a countersink's cone (`holeplan.Plan.HeadDepth`). Its V axis runs into the body, and the thread is right-handed unless `HoleThread.LeftHand` is called. |
 | X3 | The coil is one more tool after the bore and its head. `combineTools` cuts the tools in order, so the thread is cut from the holed body and the whole is one `OperationHole` commit. A failure leaves the plate live and the document unchanged. |
-| X4 | `Length` is measured from where the bore proper starts. Without a `Length` call the thread runs the whole bore: a through hole's groove runs out of its far end, and a blind hole's stops at the bottom with the coil's flat end. A positive `Length` no longer than the bore stops the groove there likewise. A longer one is `ErrDegenerate`. |
+| X4 | `Length` is measured from where the bore proper starts. Without a `Length` call the thread runs the whole bore: a through hole's groove runs out of its far end, and a blind hole's stops with the coil's flat end `0.01` of the pitch short of the bottom, because a groove that ended on the bottom would touch it at one point no mesh Boolean can place. A positive `Length` no longer than the bore stops the groove there likewise. A longer one is `ErrDegenerate`. |
 | X5 | A `Pitch` that is zero is `ErrDegenerate`, a negative one `ErrNegativeMagnitude` and a wrong unit kind `ErrUnitKind`. A pitch too coarse for the bore, so that the groove reaches the axis, is `ErrDegenerate`. |
 | X6 | A thread needs a round hole, and `HoleShaped` has no `Thread` method. A hole on a cylindrical face with a thread follows §12. |
 | X7 | The groove under a counterbore's floor lies inside the counterbore's radius, so the head void holds the groove's start: a counterbore narrower than the thread's major diameter would be cut into by the groove and is the caller's to avoid. |

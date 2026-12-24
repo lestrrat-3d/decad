@@ -32,6 +32,7 @@ type coilConfig struct {
 	leftHand        bool
 	stationsPerTurn int64
 	wholeLines      bool
+	fine            []coil.StationRun // the station steps split further (coilshell.Payload.Fine)
 }
 
 // Coil moves the closed profile p of sketch s along the screw motion about
@@ -183,6 +184,7 @@ func coilBody(ctx context.Context, d *Document, s *sketch.Sketch, p *sketch.Prof
 		LeftHand:        cfg.leftHand,
 		StationsPerTurn: cfg.stationsPerTurn,
 		WholeLines:      cfg.wholeLines,
+		Fine:            cfg.fine,
 		Xform:           r3.Identity(),
 	}
 	prof, err := payload.Loops()

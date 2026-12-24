@@ -378,8 +378,12 @@ func bossCombine(ctx context.Context, d *Document, b *Body, in bossRequest) (*Bo
 			if err != nil {
 				return nil, subjectFault(OperationBoss, in.boreSubject, err)
 			}
-			coil, err := buildThreadCoil(toolCtx, d, tap.frame, tap.plan, tap.pitch, tap.leftHand, true)
+			coil, err := buildThreadCoil(toolCtx, d, tap.frame, tap.plan, tap.pitch, tap.leftHand, true,
+				tapEnds(tap, in.bore.Diameter/2, bore, nil))
 			if err != nil {
+				return nil, err
+			}
+			if ctx, err = withThreadCut(ctx, tap.plan.Chord(tap.pitch), coil); err != nil {
 				return nil, err
 			}
 			tools = append(tools, coil)
@@ -606,7 +610,7 @@ func bossBoreInput(in *bossRequest, bore *BossBore, reach float64) error {
 		Depth:    depth,
 		Reach:    reachAlong,
 	}
-	in.tap = bore.thread
+	in.tap, in.bore.Tapped = bore.thread, bore.thread != nil
 	if bore.draftSet {
 		if bore.thread != nil {
 			return fmt.Errorf(`%w: a tapped pilot is straight and takes no draft`, ErrDegenerate)

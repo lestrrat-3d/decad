@@ -102,10 +102,36 @@ type Record struct {
 	Pitch, Turns      *big.Rat
 	Sigma             int
 	N                 int64
-	World             World
-	Det, Defect       *big.Rat
-	Stretch           float64
-	StationsPerTurn   int64
+	// stationAt and parts hold the station fractions and each step's split where the record splits any (Input.Fine);
+	// both are nil for N equal steps.
+	stationAt       []*big.Rat
+	parts           []int64
+	coarse          int64
+	World           World
+	Det, Defect     *big.Rat
+	Stretch         float64
+	StationsPerTurn int64
+}
+
+// Fraction is station j's exact turn fraction.
+func (rec Record) Fraction(j int64) *big.Rat {
+	if rec.stationAt == nil {
+		return coil.Fraction(rec.Turns, j, rec.N)
+	}
+	return rec.stationAt[j]
+}
+
+// stepParts is the number of parts of the coarse step that station step j belongs to.
+func (rec Record) stepParts(j int64) int64 {
+	if rec.parts == nil {
+		return 1
+	}
+	return rec.parts[j]
+}
+
+// step is the turn fraction that one part covers of a coarse station step cut into the given number of parts.
+func (rec Record) step(parts int64) *big.Rat {
+	return new(big.Rat).Quo(rec.Turns, new(big.Rat).SetInt(new(big.Int).Mul(big.NewInt(rec.coarse), big.NewInt(parts))))
 }
 
 // Stretched widens a positive plane-coordinate area or length enclosure by
@@ -140,6 +166,8 @@ type Input struct {
 	ArcChordsPerTurn int
 	// WholeLines keeps every profile line as one chord (Loops).
 	WholeLines bool
+	// Fine splits station steps further (Payload.Fine).
+	Fine []coil.StationRun
 }
 
 // AxisInput holds the measured point and direction of the profile-plane axis.
@@ -260,7 +288,13 @@ func readLoops(in Input, prof coil.Profile) (Record, error) {
 	if !ok || n > in.MaxStations {
 		return Record{}, fmt.Errorf(`%w: the coil's station count exceeds its ceiling`, decaderr.ErrUnsupported)
 	}
-	rec.N = n
+	rec.N, rec.coarse = n, n
+	if len(in.Fine) > 0 {
+		if rec.N, ok = coil.SplitCount(n, in.Fine, in.MaxStations); !ok || !in.WholeLines {
+			return Record{}, fmt.Errorf(`%w: the coil's split stations are not in order or pass their ceiling`, decaderr.ErrUnsupported)
+		}
+		rec.stationAt, rec.parts = coil.Stations(rec.Turns, n, in.Fine)
+	}
 	rec.U = make([]*big.Rat, len(pts))
 	rec.V = make([]*big.Rat, len(pts))
 	rec.HeldRho = make([]coil.Iv, len(pts))
@@ -387,7 +421,7 @@ func Build(ctx context.Context, rec Record) (Shell, error) {
 		if err := ctx.Err(); err != nil {
 			return Shell{}, err
 		}
-		t := coil.Fraction(rec.Turns, j, n)
+		t := rec.Fraction(j)
 		sinT, cosT := coil.TurnSinCosMemo(trig, t)
 		cm1, err := held(proofbound.IntervalSub(cosT, one))
 		if err != nil {
@@ -476,30 +510,21 @@ func Build(ctx context.Context, rec Record) (Shell, error) {
 	// correspondence, plus an arc chord's own sagitta, carried through L by
 	// its stretch) plus the cell's largest corner rounding — charged to each
 	// of its four corners. The analytic leg depends on the chord and the
-	// station step alone, so it is read once per chord.
+	// station step alone, so it is read once per chord and step length.
 	sh.VertexBound = append([]float64(nil), round...)
-	dt := new(big.Rat).Quo(rec.Turns, big.NewRat(n, 1))
-	analytic := make([]float64, stride)
-	for _, idx := range rec.LoopIdx {
-		m := len(idx)
-		for k := range m {
-			v, w := idx[k], idx[(k+1)%m]
-			dep, ok := coil.CellDepartureUpper(rec.Rho[v], rec.Rho[w], rec.Pitch, dt)
-			if !ok {
-				return Shell{}, fmt.Errorf(`%w: coil profile segment %d is not proven off the axis`, decaderr.ErrUnsupported, v)
-			}
-			if sag := rec.Profile.Chord[v].Sag; sag != nil {
-				dep.Add(dep, sag)
-			}
-			analytic[v] = proofbound.ProductUpper(proofbound.RatFloatUp(dep), rec.Stretch)
-			if proofbound.IsNonFinite(analytic[v]) {
-				return Shell{}, fmt.Errorf(`%w: a coil wall cell states no finite departure`, decaderr.ErrUnsupported)
-			}
-		}
-	}
+	byParts := map[int64][]float64{}
 	for j := range n {
 		if err := ctx.Err(); err != nil {
 			return Shell{}, err
+		}
+		parts := rec.stepParts(j)
+		analytic, ok := byParts[parts]
+		if !ok {
+			var err error
+			if analytic, err = rec.departures(rec.step(parts)); err != nil {
+				return Shell{}, err
+			}
+			byParts[parts] = analytic
 		}
 		for _, idx := range rec.LoopIdx {
 			m := len(idx)
@@ -525,6 +550,30 @@ func Build(ctx context.Context, rec Record) (Shell, error) {
 		return Shell{}, err
 	}
 	return sh, nil
+}
+
+// departures bounds, per profile vertex, the analytic departure of the wall cell on the chord that starts there, over
+// a station step of dt turns.
+func (rec Record) departures(dt *big.Rat) ([]float64, error) {
+	analytic := make([]float64, len(rec.Pts))
+	for _, idx := range rec.LoopIdx {
+		m := len(idx)
+		for k := range m {
+			v, w := idx[k], idx[(k+1)%m]
+			dep, ok := coil.CellDepartureUpper(rec.Rho[v], rec.Rho[w], rec.Pitch, dt)
+			if !ok {
+				return nil, fmt.Errorf(`%w: coil profile segment %d is not proven off the axis`, decaderr.ErrUnsupported, v)
+			}
+			if sag := rec.Profile.Chord[v].Sag; sag != nil {
+				dep.Add(dep, sag)
+			}
+			analytic[v] = proofbound.ProductUpper(proofbound.RatFloatUp(dep), rec.Stretch)
+			if proofbound.IsNonFinite(analytic[v]) {
+				return nil, fmt.Errorf(`%w: a coil wall cell states no finite departure`, decaderr.ErrUnsupported)
+			}
+		}
+	}
+	return analytic, nil
 }
 
 // checkHeld is Table CS row CS9: the crossing audit of the held shell. CP5

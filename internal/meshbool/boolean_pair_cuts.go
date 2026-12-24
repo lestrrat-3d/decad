@@ -65,6 +65,21 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 	// inPlaneRims holds each in-plane contact's RimBound, written to rims only after the contact is decided: an edge
 	// the flush rule accepts takes its pair's bound instead (agent-docs/flush-contact-design.md §4.8).
 	var inPlaneRims []float64
+	// corners holds the facets that cross at each rim point, read only where corners are charged.
+	var corners map[string]*rimCorner
+	if _, ok := ChargedCorners(ctx); ok {
+		corners = map[string]*rimCorner{}
+	}
+	corner := func(p proof.Xpt, i, j int) {
+		if corners == nil {
+			return
+		}
+		key := keyOf(p)
+		if corners[key] == nil {
+			corners[key] = &rimCorner{}
+		}
+		corners[key].add(p, i, j)
+	}
 	// rims maps each rim vertex (a contact segment's endpoint, by exact key)
 	// to the largest RimBound over the facet pairs whose segment ends there.
 	rims := map[string]float64{}
@@ -196,6 +211,8 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		}
 		raiseRim(rims, keyOf(c.P0), rim)
 		raiseRim(rims, keyOf(c.P1), rim)
+		corner(c.P0, i, j)
+		corner(c.P1, i, j)
 		cutsA[i] = append(cutsA[i], Xseg{
 			A: c.P0, B: c.P1,
 			AOnEdge: c.P0OnA, BOnEdge: c.P1OnA,
@@ -452,9 +469,19 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 	for i, p := range inPlane {
 		for _, x := range [2]proof.Xpt{p.C.P0, p.C.P1} {
 			ends = append(ends, inPlaneEnd{key: keyOf(x), rim: inPlaneRims[i], pair: accepting[i]})
+			corner(x, p.I, p.J)
 		}
 	}
 	settleInPlaneRims(rims, ends, cp.pairBounds)
+	for key, c := range corners {
+		// A point a flush pair or a native rim record bounds keeps that bound.
+		if _, settled := cp.bounds[key]; settled {
+			continue
+		}
+		if rim := c.bound(ma, mb, rims[key]); rim > 0 {
+			raiseRim(rims, key, rim)
+		}
+	}
 
 	if realGraze {
 		if len(coplanar) > 0 {
