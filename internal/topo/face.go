@@ -96,8 +96,6 @@ type Face struct {
 	// AreaBound is the proven error bound on Area: analytic float evaluation
 	// or the composed chord bound for a boolean-built Faceted face.
 	AreaBound float64
-	// HasCentroid reports whether the face has its own proved area-centroid certificate.
-	HasCentroid bool
 	// AxialDelta is the proven displacement of this planar face along its own
 	// normal. A body-relative ToFace stop carries this selected face's bound
 	// into the level it computes; HasAxialDelta distinguishes an exact zero
@@ -110,6 +108,8 @@ type Face struct {
 	AxialDelta float64
 	// HasAxialDelta reports whether the face's payload states an axial bound.
 	HasAxialDelta bool
+	// HasCentroid reports whether the face has its own proved area-centroid certificate.
+	HasCentroid bool
 	// InsetPlane marks a cavity wall whose held plane can differ in
 	// position even when its normal is exact. Copies keep the marker.
 	InsetPlane bool

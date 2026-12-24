@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/joinedwall"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -56,7 +57,9 @@ type viewBlendFunc func(view *topo.Body, fp facetedrecord.Payload, edges []*topo
 // group is untagged instead. tilt, when non-nil, maps an oblique planar wall of
 // b (by the same index) to the tilt its retained Plane tag states
 // (applyViewTilt); a face that is not such a group is untagged instead. circles
-// restates and joins the walls whose operand circle is known (joinedwall.Walls).
+// restates and joins the walls whose operand circle is known (joinedwall.Walls);
+// where it joins any, the vertices inside the view's cylinder walls go
+// (joinedwall.DropInner).
 // matched follows shellViewBlend's rule.
 func retainedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Body, edges []*topo.Edge,
 	refs map[*topo.Edge]*topo.Face, untag map[int]struct{}, charge map[int]float64,
@@ -72,6 +75,17 @@ func retainedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.B
 		return nil, false, nil
 	}
 	fp.Groups, fp.Src = groups, joined
+	if circles.Joined != nil {
+		var dropped bool
+		if fp, src, dropped, err = joinedwall.DropInner(ctx, fp, src); err != nil {
+			return nil, true, viewBuildError{err}
+		}
+		if dropped {
+			if audit, err = facetproof.AuditFacetedMesh(ctx, fp.Verts, fp.Tris); err != nil {
+				return nil, true, viewBuildError{err}
+			}
+		}
+	}
 	if len(untag) > 0 || len(charge) > 0 || len(tilt) > 0 {
 		groups := slices.Clone(fp.Groups)
 		for gi := range untag {

@@ -4800,6 +4800,15 @@ all. `Chamfer` adds a rim's other arcs itself, as tangent continuations
 joined wall. `apitest/joined_cylinder_blend_test.go` checks both operations on
 such rims against the closed form of the removed volume.
 
+The tessellator cuts a wall's interior rulings at the levels of the faces beside
+it (general-boolean §4.4), and the blend refuses a face with a vertex inside. So
+the joined view alone drops the vertices inside its cylinder walls
+(`joinedwall.DropInner`): the vertex's two neighbours on its ruling are joined,
+and the facets on each side are filled again from their other corners, with the
+flattest facet as wide as it can be. The rounding this moves goes to the view's
+volume allowance and area slack. Every other route reads the wall as the
+tessellator made it.
+
 A mesh Boolean on such a BRep keeps the pieces as faces of its result, so an arc
 that a selector named on the operand keeps its ends on the result.
 Each piece keeps the tag it has on the operand, and `stateOperandCylinders`
