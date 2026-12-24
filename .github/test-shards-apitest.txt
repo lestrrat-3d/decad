@@ -3739,3 +3739,4 @@
 15	0.00	TestTurnedFlushKeepsAThinOverlap
 15	0.00	TestTurnedFlushMovesOneSmallestStep
 15	0.00	TestUnionFoldLaterRefusalLeavesInputsAndHistory
+15	0.00	TestCutUnchargedJoinKeepsBandBoreRimStart
