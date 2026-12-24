@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -85,7 +86,7 @@ func sectorCylinderCut(ctx context.Context, env topo.Env,
 		end.Cmp(proofarith.FloatRat(caps.HighX)) <= 0 {
 		return nil, true, fmt.Errorf("%w: cylinder does not span both section caps", decaderr.ErrUnsupported)
 	}
-	wallGroup, err := sectorBoreWall(tool)
+	wallGroup, err := sectorBoreWall(tool, ChargedJoin(joined.RevolveLoftJoin))
 	if err != nil {
 		return nil, true, err
 	}
@@ -109,10 +110,14 @@ func sectorCylinderCut(ctx context.Context, env topo.Env,
 }
 
 // sectorBoreWall returns the tool's cylindrical side as the result's bore wall
-// group, reversed to face the bore's axis.
-func sectorBoreWall(tool *topo.Body) (facetedrecord.Group, error) {
+// group, reversed to face the bore's axis. With retain set the group carries
+// the fields a mesh Cut copies from that side, as retainSourceTags does for the
+// faces of the join it bores. The tool is unplaced and states no displacement,
+// so its tag states no departure.
+func sectorBoreWall(tool *topo.Body, retain bool) (facetedrecord.Group, error) {
 	var wall *topo.Face
-	for _, face := range topobuild.Faces(tool) {
+	ordinal := 0
+	for i, face := range topobuild.Faces(tool) {
 		for _, origin := range face.Origins {
 			if origin.Role != prismrecord.OuterFirstSideRole {
 				continue
@@ -123,13 +128,21 @@ func sectorBoreWall(tool *topo.Body) (facetedrecord.Group, error) {
 			if _, ok := face.Surface.(surfacegeom.Cylinder); !ok {
 				return facetedrecord.Group{}, fmt.Errorf("%w: tool has no cylindrical side", decaderr.ErrUnsupported)
 			}
-			wall = face
+			wall, ordinal = face, i
 		}
 	}
 	if wall == nil {
 		return facetedrecord.Group{}, fmt.Errorf("%w: cylinder wall is missing", decaderr.ErrUnsupported)
 	}
-	return facetedrecord.Group{Origins: append([]provenance.Ref(nil), wall.Origins...),
+	origins := append([]provenance.Ref(nil), wall.Origins...)
+	if retain {
+		if group, ok := facetedrecord.SourceTag(wall, true); ok {
+			group.Origins, group.Upstream = origins, slices.Clone(wall.Upstream)
+			group.Source = facetedrecord.FaceSource(tool.Origin.Producer, 1, ordinal, wall)
+			return group, nil
+		}
+	}
+	return facetedrecord.Group{Origins: origins,
 		Surface: wall.Surface, NormalBound: wall.NormalBound, Reversed: !wall.Reversed}, nil
 }
 

@@ -193,6 +193,15 @@ decline: the next route takes the operands. The pair fold of a many-body
 `Union` runs without the question (`revolveshell.WithoutChargedSides`), so a
 set the sector route declines is folded as pairs of mesh Booleans.
 
+A join under a marked certificate retains its sources' surfaces as that mesh
+Boolean does (`retainSourceTags`). Each Revolve face group takes the fields
+`facetedrecord.SourceTag` reads from its face, and each sector cap cone is
+marked `Retained`. The Revolve is unplaced, so its tags state no departure. The
+coaxial cylinder `Cut` of such a join retains the tool's side the same way
+(`sectorBoreWall`). An untouched face or circular rim therefore reads to a later
+`Fillet`, `Chamfer` or stop as it reads on the pairwise join. A join under an
+unmarked certificate keeps structural tags.
+
 The certificate retains ordered section spans, both axis endpoints through
 the axial span, root face and cone, Sketch crossing/side answers, source
 revision, sector endpoints, pre-refinement exposed loop, and crossing bound.

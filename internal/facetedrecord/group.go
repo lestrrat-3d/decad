@@ -53,9 +53,9 @@ type Group struct {
 	// including structural trims and the smooth three-section loft. Ordinary
 	// mesh booleans leave it nil.
 	Surface surfacegeom.Surface
-	// Retained marks a Surface that the generic mesh Boolean copied from its
-	// operand face (SourceTag), as opposed to one a structural builder
-	// authenticated. A retained curved tag is dropped by a similarity scale
+	// Retained marks a Surface that the generic mesh Boolean, or a sector join
+	// under a ChargedSide certificate, copied from its operand face
+	// (SourceTag), as opposed to one a structural builder authenticated. A retained curved tag is dropped by a similarity scale
 	// instead of refusing it, and AssembleBody derives the face's normal
 	// bound from NormalBound (the tag's own departure) plus the held
 	// displacement.

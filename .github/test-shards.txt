@@ -587,3 +587,5 @@
 15	0.00	TestUnionRoundedRootLugsJoinInOneStep
 15	0.00	TestCutChargedJoinFallsBack
 15	0.00	TestUnionRoundedRootLugsSerial
+15	0.00	TestUnionChargedRootKeepsUntouchedRims
+15	0.00	TestCutChargedJoinKeepsBoreRims

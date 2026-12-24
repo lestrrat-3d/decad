@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/coneaxis"
@@ -18,6 +19,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveproof"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/decad/internal/triangulation"
 	"github.com/lestrrat-3d/r3"
 )
@@ -398,6 +400,9 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 			return nil, nil, err
 		}
 	}
+	if cert.Boundary.ChargedSide {
+		retainSourceTags(mesh.Groups, section, ring, plans)
+	}
 	bound := proofbound.AbsSumUpper(sectionSag, bounds.LocalBound)
 	if proofbound.IsNonFinite(bound) || bound > ceiling {
 		if bounds.CapRefinePossible && bounds.RefineCapLimit > 0 &&
@@ -465,6 +470,41 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 		return nil, nil, &sectorVolumeRefineError{gain: gain, bound: joinedVolume.Bound.Base()}
 	}
 	return body, &ring, nil
+}
+
+// retainSourceTags marks the Revolve's faces and the sectors' cap cones as
+// retained, with the fields a mesh Boolean of the same operands copies from
+// them (agent-docs/faceted-source-retention-design.md §3.1), so a later
+// operation reads an untouched face or rim as it reads one of that Boolean.
+// Every face of the join is a piece of the operand face its group names, and
+// recordedSection admits only an unplaced Revolve, so its tags state no
+// placement departure. A sector's flanks have no tag to retain.
+func retainSourceTags(groups []facetedrecord.Group, section facetedrecord.RevolveSectionCertificate,
+	ring facetedrecord.RevolvedSectionRing, plans []SectorJoinPlan) {
+	ordinals := map[*topo.Face]int{}
+	for i, face := range topobuild.Faces(section.Blank) {
+		ordinals[face] = i
+	}
+	for i, id := range ring.Groups {
+		if id < 0 {
+			continue
+		}
+		face := section.Spans[i].Face
+		group, ok := facetedrecord.SourceTag(face, false)
+		if !ok {
+			continue
+		}
+		group.TruePlane = facetedrecord.SourceTruePlane(group, face)
+		group.Origins, group.Planar = groups[id].Origins, groups[id].Planar
+		group.Upstream = slices.Clone(face.Upstream)
+		group.Source = facetedrecord.FaceSource(section.Blank.Origin.Producer, 0, ordinals[face], face)
+		groups[id] = group
+	}
+	for i := range plans {
+		for _, id := range plans[i].CapGroups {
+			groups[id].Retained = true
+		}
+	}
 }
 
 // checkSectorJoin audits joined sectors: the vertex links must be cycles and no
