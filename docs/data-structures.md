@@ -510,6 +510,11 @@ the other. `Document.Verify` then reports the body's validity undecided. `Body.T
 at any tolerance, so it exports, but `Mesh.Bound`, `Body.Bounds`, `Vertex.Position` and the edge and face readings state
 a bound larger than the whole body. `Body.Volume` keeps its own bound after a Boolean.
 
+An edge can also run along a face of the other body from end to end, as at a flush cap or on a cone both bodies share. The
+corner at its end has no proven place, so `Vertex.Position` states a bound larger than the whole body there. The surfaces
+still lie close together, and `Mesh.Bound`, `Body.Bounds` and the area readings state how close. The first of these readings,
+or the first `Verify`, computes that and keeps it. Only `Verify` can be cancelled, so call it first on a large body.
+
 ## Reports
 
 `Document.Verify` returns a `*decad.Report`. The report holds the effective `Request`, one `decad.BodyReport` per body,
