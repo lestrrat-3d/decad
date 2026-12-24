@@ -8,10 +8,11 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
-// CutPrismView is class B's Cut of a target x that is a prism view of
-// another payload denoting exactly the same solid, such as a turned shaft's
-// (agent-docs/prism-boolean-design.md Part G §3 "Revolved shaft as a prism"), by a
-// prism tool y. It runs AdmitPair under x's placement and then the crossing
+// CutPrismView is class B's Cut of a target x that is a turned shaft's prism
+// view (agent-docs/prism-boolean-design.md Part G §3 "Revolved shaft as a prism"),
+// by a prism tool y. turn is how far the shaft's own point at unit distance from
+// the axis may lie from x's (revolveplan.Payload.TurnDefect), which the crossing
+// build charges. It runs AdmitPair under x's placement and then the crossing
 // reach, as OfPayloads does for a prism target. Beside those gates it misses
 // unless every straight tool wall across x's sweep lies at a level strictly
 // outside x's sweep interval. Inside x's slab the tool's boundary then runs
@@ -19,7 +20,7 @@ import (
 // to the other, and a tool that ends inside the shaft keeps the mesh path the
 // source payload took before this view, rather than reaching §4.2's refusal of
 // a rim two swept walls would share. ok=false (err nil) is a silent miss.
-func CutPrismView(ctx context.Context, x prismrecord.Payload, y topo.Payload) (topo.Payload, bool, error) {
+func CutPrismView(ctx context.Context, x prismrecord.Payload, turn float64, y topo.Payload) (topo.Payload, bool, error) {
 	cp, ok, err := AdmitPair(ctx, x, y, x.Xform, 0)
 	if err != nil || !ok {
 		return nil, false, err
@@ -27,7 +28,7 @@ func CutPrismView(ctx context.Context, x prismrecord.Payload, y topo.Payload) (t
 	if !toolWallsOutsideSweep(cp, x.Z0, x.Z1) {
 		return nil, false, nil
 	}
-	bp, ok, err := tryClassBCrossingCut(ctx, x, cp)
+	bp, ok, err := tryClassBCrossingCut(ctx, x, turn, cp)
 	if err != nil || !ok {
 		return nil, false, err
 	}

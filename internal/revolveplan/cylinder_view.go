@@ -7,14 +7,16 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
 
-// CylinderPrism is the prism record that denotes exactly the solid rp
-// denotes, when rp is a plain turned shaft: a full solid revolution of a
+// CylinderPrism is the prism record that denotes the solid rp denotes, to
+// within TurnDefect, when rp is a plain turned shaft: a full solid revolution of a
 // rectangle with one side on the axis (agent-docs/prism-boolean-design.md Part G
 // §3 "Revolved shaft as a prism"). It is CylinderSteps' reading of a meridian
 // with one step. ok=false is a silent miss.
@@ -27,7 +29,7 @@ func (rp Payload) CylinderPrism() (prismrecord.Payload, bool) {
 }
 
 // CylinderSteps is the stack of coaxial circular prism records that denotes
-// exactly the solid rp denotes, when rp is a turned shaft, plain or stepped: a
+// the solid rp denotes, to within TurnDefect, when rp is a turned shaft, plain or stepped: a
 // full solid revolution of a staircase with one side on the axis
 // (agent-docs/prism-boolean-design.md Part G §3 "Revolved shaft as a prism"). Each
 // prism's section is one circle of its step's radius about the axis, and its
@@ -43,6 +45,10 @@ func (rp Payload) CylinderPrism() (prismrecord.Payload, bool) {
 // axis, whose lines are exactly the boundary of one staircase (axisStaircase);
 // radii the meridian's coordinates state exactly as floats; and a frame that
 // r3.NewFrame builds from the plane's axes bit for bit.
+//
+// The prisms turn their circles through the frame's held normal, and rp turns
+// its section through the exact product of the held U and V. TurnDefect bounds
+// the difference, which a reader of the steps charges.
 func (rp Payload) CylinderSteps() ([]prismrecord.Payload, bool) {
 	if !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.SectionWhole ||
 		len(rp.BlendSegs) != 0 || rp.DraftCircleCaps || rp.DraftCircleShellRoles {
@@ -108,6 +114,22 @@ func (rp Payload) CylinderSteps() ([]prismrecord.Payload, bool) {
 		}
 	}
 	return out, true
+}
+
+// turnSlack covers reading TurnDefect's world length in the coordinates of a
+// frame or through a placement: r3 admits either only within 1e-9 of
+// orthonormal, so neither stretches a length by this much.
+const turnSlack = 1 + 0x1p-20
+
+// TurnDefect bounds how far a point of rp's sweep at unit distance from the
+// axis lies from the same point of the prisms CylinderSteps states. The sweep
+// turns through U×V of the frame's held axes, exactly, and the prisms through
+// the held Frame.N(), so a point at distance r and angle θ from the section's
+// plane differs by r·sin θ·(U×V − N). It is zero where N is that product, as on
+// every datum plane.
+func (rp Payload) TurnDefect() float64 {
+	u, v, n := proof.DyVec(rp.Frame.U()), proof.DyVec(rp.Frame.V()), proof.DyVec(rp.Frame.N())
+	return proofbound.ProductUpper(proof.DvNormUp(proof.DvSub(proof.DvCross(u, v), n), 0), turnSlack)
 }
 
 // meridianStep is one step of a staircase meridian: its span [lo, hi] along

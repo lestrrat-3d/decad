@@ -711,7 +711,8 @@ A displacement that moves only a wall's ends charges nothing. That holds for a l
 `prismrecord.Payload.ExactCarriers`, and for a BRep face that states how far its carrier is off
 (`breprecord.Face.CarrierKnown`, `CarrierDelta`): zero where its source had no displacement, and the carrier record's
 entry on a prism whose whole rims are blended (`breprecord.Payload.KeepCarriers`). A class-B cut and a stacked build of
-undisplaced operands only cut their round walls short, so those faces state it too (`breprecord.Face.KeepCentre`). A step that moves the walls
+undisplaced operands only cut their round walls short, so those faces state it too (`breprecord.Face.KeepCentre`),
+with the entry a turned shaft on a rounded frame owes. A step that moves the walls
 themselves, such as the erosion of a shell's cavity, drops the statement. A mesh Boolean carries the record with the
 tag it keeps, a similarity scales `d`, and a merged face takes the widest charge of its members.
 The outline a corner blend writes is the section its body denotes, so its section displacement does not hold the blend's

@@ -92,12 +92,14 @@ type Face struct {
 	Rounded *prismrecord.Rounding
 }
 
-// KeepCentre states that the wall stands on a circle about centre exactly, so
-// that Delta moves its ends alone. It states nothing for a wall that records
-// another centre or none.
-func (f *Face) KeepCentre(centre sectionrecord.Point2) {
+// KeepCentre states that the wall is a circle about centre, taken by a linear
+// map that moves each of its points at most moved, so that Delta moves its ends
+// alone beyond that. With R the radius, the map turns a normal by at most
+// 2·moved/R, which is what NormalAt charges a CarrierDelta of moved. It states
+// nothing for a wall that records another centre or none.
+func (f *Face) KeepCentre(centre sectionrecord.Point2, moved float64) {
 	if held, ok := CircleCentre(f.Wall); ok && held == centre && f.Delta != 0 {
-		f.CarrierKnown, f.CarrierDelta = true, 0
+		f.CarrierKnown, f.CarrierDelta = true, moved
 	}
 }
 

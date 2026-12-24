@@ -24,12 +24,14 @@ type CrossingPieceFace[C comparable] struct {
 // CylinderPiece is one surviving arc fragment swept between planar faces.
 // Source is the operand's own wall segment the fragment lies on, in the
 // piece's frame.
-type CylinderPiece struct {
-	Frame  r3.Frame
-	Wall   sectionrecord.CurveSegment
-	Z0, Z1 float64
-	Delta  float64
-	Source sectionrecord.CurveSegment
+type CylinderPiece[C comparable] struct {
+	// Carrier names the operand wall Source is.
+	Carrier C
+	Frame   r3.Frame
+	Wall    sectionrecord.CurveSegment
+	Z0, Z1  float64
+	Delta   float64
+	Source  sectionrecord.CurveSegment
 	// Side0 and Side1 split the wall's start and end edges where another
 	// piece on the same frame meets that arc end at a level strictly inside
 	// this piece's interval, so the longer edge pairs piece by piece.
@@ -40,7 +42,7 @@ type CylinderPiece struct {
 // fragment. An odd level count or a zero-height piece refuses the build.
 func CylinderPieces[C comparable](faces []CrossingPieceFace[C], frames [2]CrossingFrame,
 	segments [2][]sectionrecord.CurveSegment,
-	info func(C) (op, index int, cylinder bool, axis int), miss error) ([]CylinderPiece, error) {
+	info func(C) (op, index int, cylinder bool, axis int), miss error) ([]CylinderPiece[C], error) {
 	type fragKey struct {
 		carrier  C
 		from, to [2]float64
@@ -84,7 +86,7 @@ func CylinderPieces[C comparable](faces []CrossingPieceFace[C], frames [2]Crossi
 			}
 		}
 	}
-	var out []CylinderPiece
+	var out []CylinderPiece[C]
 	for _, key := range order {
 		fr := frags[key]
 		slices.Sort(fr.levels)
@@ -127,7 +129,7 @@ func CylinderPieces[C comparable](faces []CrossingPieceFace[C], frames [2]Crossi
 			if !(z0 < z1) {
 				return nil, miss
 			}
-			out = append(out, CylinderPiece{Frame: own.Frame, Wall: wseg, Z0: z0, Z1: z1, Delta: fr.delta,
+			out = append(out, CylinderPiece[C]{Carrier: key.carrier, Frame: own.Frame, Wall: wseg, Z0: z0, Z1: z1, Delta: fr.delta,
 				Source: segments[op][index]})
 		}
 	}
@@ -139,7 +141,7 @@ func CylinderPieces[C comparable](faces []CrossingPieceFace[C], frames [2]Crossi
 // survives whole beside a neighbour cut short by a planar face (a flat opened
 // in a shaft's wall) has one edge where the neighbour and the flat have
 // several.
-func splitPieceSides(pieces []CylinderPiece) ([]CylinderPiece, error) {
+func splitPieceSides[C comparable](pieces []CylinderPiece[C]) ([]CylinderPiece[C], error) {
 	type end struct{ u, v float64 }
 	ends := make([][2]end, len(pieces))
 	for i, p := range pieces {

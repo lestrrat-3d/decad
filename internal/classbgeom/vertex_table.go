@@ -25,6 +25,9 @@ type CarrierGeometry struct {
 	Level    float64
 	Center   [3]float64
 	Segment  sectionrecord.CurveSegment
+	// Moved is how far a point of the cylinder the operand denotes may lie from
+	// the matching point of this one.
+	Moved float64
 }
 
 type crossingKey[C comparable] struct {
@@ -159,7 +162,11 @@ func (t *VertexTable[C]) CanonicalPoint(f, c1, c2 C, x [3]float64, delta float64
 		}
 		entry, ok := t.table[key]
 		if !ok {
-			entry = crossingEntry{value: x, delta: delta}
+			moved := movedCrossingUpper(g.Segment, along.Level, g.Center[along.Axis], g.Moved)
+			if proofbound.IsNonFinite(moved) {
+				return CrossingVertex[C]{}, t.miss
+			}
+			entry = crossingEntry{value: x, delta: proofbound.AbsSumUpper(delta, moved)}
 			entry.value[along.Axis] = along.Level
 			t.table[key] = entry
 		}

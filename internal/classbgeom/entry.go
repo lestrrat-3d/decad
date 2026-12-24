@@ -134,7 +134,7 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 		if delta > 0 {
 			return nil, false, fmt.Errorf(`%w: the tool leaves class B's through reach, so the cut would take its crossing reach, and the crossings that reach cuts carry no charge for the displacement %s its operands carry beyond their records`, decaderr.ErrUnsupported, units.Millimeters(delta))
 		}
-		bp, ok, err := tryClassBCrossingCut(ctx, x, cp)
+		bp, ok, err := tryClassBCrossingCut(ctx, x, 0, cp)
 		if err != nil || ok {
 			return bp, ok, err
 		}

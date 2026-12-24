@@ -85,6 +85,9 @@ type cbBuild struct {
 	// (stepped_cut.go), nil for a single prism X. When set, x is the
 	// stack's envelope and every X carrier reads from steps.
 	steps []prismrecord.Payload
+	// turn is how far the solid X stands for may lie from X at unit distance
+	// from a cylinder's axis (CutPrismView); zero where X is its own record.
+	turn float64
 }
 
 // errCBMiss marks a topology this increment's reach does not cover, decided
@@ -94,11 +97,12 @@ var errCBMiss = fmt.Errorf(`%w: the class-B crossing reach does not cover this p
 
 // tryClassBCrossingCut attempts the crossing reach on an admitted pair. ok
 // false with a nil error is a silent miss.
-func tryClassBCrossingCut(ctx context.Context, x prismrecord.Payload, cp Pair) (breprecord.Payload, bool, error) {
+func tryClassBCrossingCut(ctx context.Context, x prismrecord.Payload, turn float64, cp Pair) (breprecord.Payload, bool, error) {
 	b, ok, err := newCBBuild(ctx, x, cp)
 	if err != nil || !ok {
 		return breprecord.Payload{}, false, err
 	}
+	b.turn = turn
 	bp, err := b.run(ctx)
 	if err == errCBMiss {
 		return breprecord.Payload{}, false, nil
@@ -150,6 +154,7 @@ func newCBBuild(ctx context.Context, x prismrecord.Payload, cp Pair) (*cbBuild, 
 		g := b.geom(c)
 		return CarrierGeometry{
 			Cylinder: g.cyl, Axis: g.axis, Level: g.level, Center: g.center, Segment: g.seg,
+			Moved: b.moved(c),
 		}
 	}, errCBMiss)
 	return b, true, nil
@@ -157,6 +162,24 @@ func newCBBuild(ctx context.Context, x prismrecord.Payload, cp Pair) (*cbBuild, 
 
 // e is X's in-plane axis other than d.
 func (b *cbBuild) e() int { return 1 - b.cp.d() }
+
+// moved is how far a carrier's surface may lie from the one it stands for: a
+// cylinder of X, a circle about the shaft's axis, by its radius times turn, and
+// no other carrier.
+func (b *cbBuild) moved(c cbCarrier) float64 {
+	if b.turn == 0 || c.op != cbX || c.idx < 0 {
+		return 0
+	}
+	g := b.geom(c)
+	if !g.cyl {
+		return 0
+	}
+	r2, ok := radiusSquared(g.seg)
+	if !ok {
+		return math.Inf(1)
+	}
+	return proofbound.ProductUpper(proofbound.RatSqrtUp(r2), b.turn)
+}
 
 // geom states a carrier's geometry in X's local axes.
 func (b *cbBuild) geom(c cbCarrier) cbGeom {
@@ -269,6 +292,11 @@ func (b *cbBuild) run(ctx context.Context) (breprecord.Payload, error) {
 	}
 	for i := range b.faces {
 		f := &b.faces[i]
+		for _, row := range f.carriers {
+			for _, c := range row {
+				f.delta = max(f.delta, b.moved(c))
+			}
+		}
 		frame := CrossingFrame{Axis: f.frame.axis, Sign: f.frame.sign}
 		region, carriers, delta, err := CanonicalizeFace(
 			f.region, f.carriers, f.carrier, frame, f.level, f.delta, canonical)
@@ -336,9 +364,10 @@ func (b *cbBuild) run(ctx context.Context) (breprecord.Payload, error) {
 			Side0: piece.Side0, Side1: piece.Side1,
 			WallCarrier: wallCarrierOf(piece.Source),
 		}
-		// No operand here is displaced (B5), so the source's centre is exact.
+		// No operand here is displaced (B5), so the source's centre is exact,
+		// and the wall itself moves only where X stands for a shaft.
 		if centre, ok := breprecord.CircleCentre(piece.Source); ok {
-			face.KeepCentre(centre)
+			face.KeepCentre(centre, b.moved(piece.Carrier))
 		}
 		out.Faces = append(out.Faces, face)
 	}

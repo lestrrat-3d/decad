@@ -69,6 +69,43 @@ func CrossingOffsetUpper(seg sectionrecord.CurveSegment, free, centerFree, along
 	return up
 }
 
+// movedCrossingUpper bounds how far the crossing CrossingOffsetUpper reads may
+// lie from the crossing of the same plane with a cylinder whose every point is
+// within moved of the matching point of this one
+// (agent-docs/prism-boolean-design.md Part G §3 "Revolved shaft as a prism"). The
+// moved crossing is the image of a point whose level along is within moved of
+// the plane's. That point is on the circle, so with h = |along − centerAlong| and
+// b = R² − h² its free coordinate is within moved·(2h + moved)/√b of the
+// recorded crossing's, and the image adds one moved. Along the plane's normal
+// the two crossings agree. A sum that reaches √b does not prove that the moved
+// cylinder still crosses the plane, and answers +Inf.
+func movedCrossingUpper(seg sectionrecord.CurveSegment, along, centerAlong, moved float64) float64 {
+	if moved == 0 {
+		return 0
+	}
+	r2, ok := radiusSquared(seg)
+	h, d := exactDelta(along, centerAlong), proofarith.FloatRat(moved)
+	if !ok || h == nil || d == nil {
+		return math.Inf(1)
+	}
+	b := new(big.Rat).Sub(r2, new(big.Rat).Mul(h, h))
+	if b.Sign() <= 0 {
+		return math.Inf(1)
+	}
+	root := proofarith.FloatRat(proofbound.RatSqrtDown(b))
+	if root == nil || root.Sign() <= 0 {
+		return math.Inf(1)
+	}
+	h.Abs(h)
+	sum := new(big.Rat).Add(h, h)
+	sum.Mul(sum.Add(sum, d), d)
+	sum.Add(sum.Quo(sum, root), d)
+	if sum.Cmp(root) >= 0 {
+		return math.Inf(1)
+	}
+	return proofbound.RatFloatUp(sum)
+}
+
 // radiusSquared is the exact squared radius a circular section segment
 // denotes.
 func radiusSquared(seg sectionrecord.CurveSegment) (*big.Rat, bool) {

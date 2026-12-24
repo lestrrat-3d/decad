@@ -609,7 +609,7 @@ func classB(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (to
 		return nil, false, nil
 	}
 	// A turned shaft's Cut reads the shaft as the prism, or the stack of
-	// coaxial prisms, it denotes exactly
+	// coaxial prisms, it denotes to within its turn defect
 	// (agent-docs/prism-boolean-design.md Part G §3 "Revolved shaft as a prism").
 	if rp, ok := a.Payload.(revolveplan.Payload); ok && op == meshbool.OpCut {
 		steps, ok := rp.CylinderSteps()
@@ -617,9 +617,9 @@ func classB(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (to
 			return nil, false, nil
 		}
 		if len(steps) == 1 {
-			return classbgeom.CutPrismView(ctx, steps[0], b.Payload)
+			return classbgeom.CutPrismView(ctx, steps[0], rp.TurnDefect(), b.Payload)
 		}
-		return classbgeom.CutSteppedView(ctx, steps, b.Payload)
+		return classbgeom.CutSteppedView(ctx, steps, rp.TurnDefect(), b.Payload)
 	}
 	return classbgeom.OfPayloads(ctx, op, a.Payload, b.Payload, a.Payload.Transform(), 0)
 }

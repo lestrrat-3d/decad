@@ -333,7 +333,7 @@ func StackedRecord(ctx context.Context, budget *proofbound.WorkBudget, geom *sta
 			face.WallCarrier = f.Carrier
 			// A drawn arc states no exact radius, but its centre is exact too.
 			if centre, ok := CircleCentre(f.Wall); ok {
-				face.KeepCentre(centre)
+				face.KeepCentre(centre, 0)
 			}
 		}
 	}

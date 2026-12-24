@@ -3429,9 +3429,13 @@ condition does not follow: a zero-area spike out along the axis and back
 adds two axis lines whose ends pair with each other, and without the
 condition the last axis line read would set the span.
 
-The prisms use the same frame vectors as the plane in permuted order and
-state the same set in the frame's coordinates, so no lift differs and the
-view carries no displacement. A tube (a meridian off the axis), any arc or
+The prisms use the same frame vectors as the plane in permuted order. They
+turn their circles through the frame's held normal `N`, and the Revolve turns
+its section through `P = U×V`, the exact product of the held axes. Where `N` is
+that product, as on every datum plane, the two state the same set and the view
+carries no displacement. On a tilted plane `N` is usually a rounded float, and
+"Charging a rounded normal" below covers the difference. A tube (a meridian off
+the axis), any arc or
 slanted meridian line and a staircase whose rims overhang have no view.
 
 Beside B1–B8 and the crossing reach's own conditions, the view's `Cut`
@@ -3448,6 +3452,54 @@ across the axis lies strictly inside the span (`BuildYCrossingFaces` under
 its `XSlice` hook), and B8 misses one in an end plane. An Extrude target is
 not gated this way and refuses there. The through reach is not tried: a
 cylinder X has no face across d.
+
+##### Charging a rounded normal
+
+The Revolve's point at distance `r` and angle `θ` from the section's plane is
+the view's point plus `r·sin θ·(P − N)`. This is a linear map `T` of the solid
+that fixes the axis. `revolveplan.Payload.TurnDefect` is an upper bound `η` on
+`|P − N|`, widened by `1 + 2⁻²⁰` for reading the length in a frame that `r3`
+admits only within `1e-9` of orthonormal. `T` moves every point of a wall of
+radius `R` by at most `d = R·η`.
+
+A `Cut` across the shaft (`CutPrismView`, and the stepped crossing build below)
+charges it, and `classbgeom` adds it to what each crossing already owes:
+
+- **Faces.** A planar face with an edge on a wall of radius `R` takes `Delta`
+  of at least `d`, and each piece of that wall takes the `Delta` of the faces
+  that bound it.
+- **Corners.** The tool does not move, so a corner of the wall and a tool plane
+  at distance `h` from the axis slides along that plane
+  (`classbgeom.movedCrossingUpper`). The true corner is `T(q)` for a point `q`
+  of the held circle whose distance from the axis along the plane's normal is
+  some `h'` with `|h' − h| ≤ d`. With `b = R² − h²`,
+
+      |√(R² − h'²) − √b| = |h² − h'²| / (√(R² − h'²) + √b) ≤ d·(2h + d)/√b,
+
+  so the true corner lies within `d + d·(2h + d)/√b` of the held one. The second
+  term grows as the flat gets shallower. When the sum is under `√b`,
+  `(h + d)² < R²`, so the moved wall still crosses the plane and the corner
+  exists. Otherwise the pair misses. `sketch` stops certifying a flat long before
+  that: at a depth near `1e-6·R` the sum is still about `1e-11·√b`.
+- **Normals.** `T` turns a wall's normal by at most `2d/R`, which is the charge
+  of a `CarrierDelta` of `d` (`breprecord.Face.KeepCentre`).
+
+The admission reads the held shaft. A tool wall it finds apart from the shaft
+may meet the true one by at most `d`, and the material involved lies within `d`
+of the shaft's boundary.
+
+Two parts of the difference are stated here and not charged:
+
+- **The coaxial stepped through-bore.** Its result carries no displacement, and
+  a later through-all stop and the concave-radius survey both refuse a body that
+  carries one. A charge of `d`, about `1.5e-16·R`, would take both away from every
+  bored shaft on a tilted plane. The charge waits until those two readers can
+  carry a displacement.
+- **The tilt of the end planes.** `P − N` has a part along the axis when the held
+  `U` and `N` are not exactly perpendicular, and it tilts an end cap or shoulder by
+  at most `η`. It is zero for a plane turned about a datum axis. A level displacement on
+  a cap would refuse later uses of that cap as an exact plane. Corners take
+  this part in their own charge.
 
 ##### The stepped crossing build
 
@@ -3520,7 +3572,8 @@ loop as its inner wall, the cut profiles on both end caps, and the unchanged
 annulus at every shoulder. `breprecord.Build` checks the resulting face
 pairing and volume. A blind tool, breakout, touching box, displaced pair,
 incompatible frame, or unsupported curve misses this route and keeps the
-existing fallback.
+existing fallback. The route carries no charge for a rounded frame normal
+("Charging a rounded normal" above).
 
 ##### Coaxial linear Revolve through-bore
 
@@ -4004,7 +4057,7 @@ The 3D computations decad performs, each with its bound:
 | Trace of a plane of Y in X's plane | two points of the plane through `Frame.ToLocal` into X's frame; under B4 every coordinate is a sum of signed stored floats, held exactly, and the trace is the line through them | zero under B4 (`rationalFloatError` of each coordinate is computed and must be `0`; a nonzero one refuses the pair) | — |
 | Level of a perpendicular face of Y along `N_X` | the exact rational `p · N_X` of a recorded point `p` of that face (`big.Rat` over stored floats); the held float is rounded once | `rationalFloatError` into that patch's `z0Delta`/`z1Delta`, prism-boolean G5's own mechanism | interval comparisons are exact over `big.Rat` |
 | Chord endpoints, surviving fragments | `sketch`'s certified cut parameters | `δ_cut` (prism-boolean §7's `proofbound.CutDisplacementAllow`) plus the walk's rounding | `TExact == false` refuses (`ErrUnrecordableProfile`); the seam's range falsifier rejects a disproven flag |
-| Canonical vertex | three planes: their exact levels; a cylinder: the keyed table's one float (§10) | zero for three planes; the larger of the key's `δ_cut` plus walk rounding and the float's proven distance from the crossing (`classbgeom.CrossingOffsetUpper`), charged to every face that uses it | a crossing whose free coordinate lies within twice its displacement of the cylinder's centre is too close to tangency to key and misses |
+| Canonical vertex | three planes: their exact levels; a cylinder: the keyed table's one float (§10) | zero for three planes; the larger of the key's `δ_cut` plus walk rounding and the float's proven distance from the crossing (`classbgeom.CrossingOffsetUpper`), plus a turned shaft's own corner charge (§3 "Charging a rounded normal"), charged to every face that uses it | a crossing whose free coordinate lies within twice its displacement of the cylinder's centre is too close to tangency to key and misses |
 | Re-expression of Y's section into F's frame | one rigid 2D map per coordinate | zero under B4; `δ_reexpress` otherwise (§8) | — |
 | Curved × curved separation, B7 | outward-rounded per-wall boxes compared exactly | a decision | refuses any overlap, including false overlaps |
 | Closure of each face loop | the seam's junction falsifier on every assembled loop | — | rejects a contradicted junction (RB9) |

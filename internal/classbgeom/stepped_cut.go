@@ -34,7 +34,7 @@ import (
 // CutPrismView's gate requires of a plain shaft; the shoulders, strictly
 // inside the span, then lie in no tool plane. ok=false (err nil) is a silent
 // miss.
-func CutSteppedView(ctx context.Context, steps []prismrecord.Payload, y topo.Payload) (topo.Payload, bool, error) {
+func CutSteppedView(ctx context.Context, steps []prismrecord.Payload, turn float64, y topo.Payload) (topo.Payload, bool, error) {
 	envelope, ok := steppedEnvelope(steps)
 	if !ok {
 		return nil, false, nil
@@ -50,7 +50,7 @@ func CutSteppedView(ctx context.Context, steps []prismrecord.Payload, y topo.Pay
 	if err != nil || !ok {
 		return nil, false, err
 	}
-	b.steps = steps
+	b.steps, b.turn = steps, turn
 	bp, err := b.run(ctx)
 	if err == errCBMiss {
 		return nil, false, nil
