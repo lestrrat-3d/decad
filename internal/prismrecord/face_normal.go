@@ -1,6 +1,8 @@
 package prismrecord
 
 import (
+	"math"
+
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -17,10 +19,75 @@ import (
 // It reports false for a displaced section, whose displacement states no direction, for a wall that is not a straight
 // line, and for a direction that is zero.
 func (pp Payload) ExactFaceNormal(kind topo.PrismFaceKind, loop, segment int) (proofarith.DyV3, bool) {
-	var none proofarith.DyV3
 	if pp.SectionDelta != 0 {
-		return none, false
+		return proofarith.DyV3{}, false
 	}
+	return pp.recordedNormal(kind, loop, segment)
+}
+
+// RecordedFaceNormal is ExactFaceNormal for a face of body, whose payload pp is, with a bound on how far the unit
+// normal the section denotes is from the unit normal the record states. The bound is zero for an undisplaced section
+// and for a wall whose entry in the body's carrier record is zero, since that wall stands on its recorded line and only
+// its ends are displaced. It reports false for a cap of a displaced section.
+func (pp Payload) RecordedFaceNormal(body *topo.Body, kind topo.PrismFaceKind, loop, segment int) (proofarith.DyV3, float64, bool) {
+	tilt := 0.0
+	if pp.SectionDelta != 0 {
+		if kind != topo.PrismFaceWall {
+			return proofarith.DyV3{}, 0, false
+		}
+		var ok bool
+		if tilt, ok = pp.wallTilt(body, loop, segment); !ok {
+			return proofarith.DyV3{}, 0, false
+		}
+	}
+	normal, ok := pp.recordedNormal(kind, loop, segment)
+	return normal, tilt, ok
+}
+
+// wallTilt bounds the turn of a straight wall of a displaced section away from its recorded line, as a distance between
+// unit normals. Two points of the denoted line lie within a displacement e of two points of the recorded one that are a
+// length L apart, so the two directions differ by at most 2·(2e)/L as unit vectors. The section displacement holds at
+// the ends of the recorded range, and the carrier record's entry at the recorded Start and End. Either reading is a
+// bound and the smaller one is taken. The lift to the world is a near-isometry, whose stretch LiftFactor bounds; its
+// cube covers the ratio of the largest stretch to the smallest.
+func (pp Payload) wallTilt(body *topo.Body, loop, segment int) (float64, bool) {
+	line, ok := pp.recordedLine(loop, segment)
+	if !ok {
+		return 0, false
+	}
+	length := math.Hypot(line.End.U-line.Start.U, line.End.V-line.Start.V) * (1 - 0x1p-50)
+	tilt := proofbound.DivUpper(proofbound.ProductUpper(4, pp.SectionDelta), length*math.Abs(line.TEnd-line.TStart)*(1-0x1p-50))
+	if entry, ok := pp.carrierEntry(body, loop, segment); ok {
+		if entry == 0 {
+			return 0, true
+		}
+		tilt = math.Min(tilt, proofbound.DivUpper(proofbound.ProductUpper(4, entry), length))
+	}
+	lift := pp.LiftFactor()
+	tilt = proofbound.ProductUpper(tilt, proofbound.ProductUpper(lift, proofbound.ProductUpper(lift, lift)))
+	if !(tilt < 2) {
+		tilt = 2 // no two unit vectors are farther apart
+	}
+	return tilt, true
+}
+
+// carrierEntry is the carrier record's displacement of segment of loop, when the record is bound to body and states the
+// line pp holds there.
+func (pp Payload) carrierEntry(body *topo.Body, loop, segment int) (float64, bool) {
+	cr := pp.Carriers
+	if cr == nil || body == nil || cr.owner != body || cr.SectionDelta != pp.SectionDelta ||
+		loop < 0 || loop >= len(cr.Segment) || segment < 0 || segment >= len(cr.Segment[loop]) {
+		return 0, false
+	}
+	entry := cr.Segment[loop][segment]
+	recorded, ok := Payload{Profile: cr.Profile}.recordedLine(loop, segment)
+	held, isLine := pp.recordedLine(loop, segment)
+	return entry, ok && isLine && recorded == held && entry >= 0
+}
+
+// recordedNormal is the direction ExactFaceNormal answers, read off the record whatever its displacement.
+func (pp Payload) recordedNormal(kind topo.PrismFaceKind, loop, segment int) (proofarith.DyV3, bool) {
+	var none proofarith.DyV3
 	basis := pp.Xform.Basis()
 	for _, v := range [7]r3.Vec{pp.Frame.U(), pp.Frame.V(), pp.Frame.N(), basis.EX, basis.EY, basis.EZ, pp.Xform.Translation()} {
 		if !proofbound.FiniteVec(v) {

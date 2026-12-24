@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/surfacenormal"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -109,7 +110,7 @@ func NormalAt(f *topo.Face, p r3.Vec) (measurement.VecMeasurement, error) {
 
 // recordedPlaneAllow bounds how far held, the normal of f's plane tag, is from the normal f's own record gives it. The
 // tag's frame is rounded from that record, so PlaneAllow, which reads the frame alone, can answer 0 for a normal the
-// record does not have. It answers for a face its payload's own build stamped (PrismConstruction) whose tag states no
+// record does not have. The bound includes how far a displaced section lets the wall turn from its record. It answers for a face its payload's own build stamped (PrismConstruction) whose tag states no
 // departure, and reports false for every other face: a copy, a merged wall, a chain's wall, a replaced payload.
 func recordedPlaneAllow(f *topo.Face, held r3.Vec) (float64, bool) {
 	token, ok := f.PrismConstruction()
@@ -117,16 +118,20 @@ func recordedPlaneAllow(f *topo.Face, held r3.Vec) (float64, bool) {
 		return 0, false
 	}
 	record, ok := f.Body.Payload.(interface {
-		ExactFaceNormal(topo.PrismFaceKind, int, int) (proofarith.DyV3, bool)
+		RecordedFaceNormal(*topo.Body, topo.PrismFaceKind, int, int) (proofarith.DyV3, float64, bool)
 	})
 	if !ok {
 		return 0, false
 	}
-	dir, ok := record.ExactFaceNormal(token.Place())
+	kind, loop, segment := token.Place()
+	dir, tilt, ok := record.RecordedFaceNormal(f.Body, kind, loop, segment)
 	if !ok {
 		return 0, false
 	}
 	allow, st := surfacenormal.DirectionAllow(dir, held)
+	if tilt != 0 {
+		allow = proofbound.AbsSumUpper(allow, tilt)
+	}
 	return allow, st == surfacenormal.Proven
 }
 

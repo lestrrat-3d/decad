@@ -73,6 +73,35 @@ type Face struct {
 	Role             string
 	Blend            string
 	WallCarrier      brepgeom.CircleCarrier
+	// WallLine is the recorded line a straight Wall restates through moved ends
+	// (JoinProfile, a route E trim), walked the way Wall is. The wall's
+	// direction is read from it. nil for a wall that is its own record.
+	WallLine *sectionrecord.LineSeg
+}
+
+// recordedWall is the segment the swept face's wall records: WallLine where the
+// face has one, else Wall.
+func (f Face) recordedWall() sectionrecord.CurveSegment {
+	if f.WallLine != nil {
+		return *f.WallLine
+	}
+	return f.Wall
+}
+
+// DirectionWall is a segment with the direction of the swept face's wall: its
+// recorded segment, a cut line taken whole. A whole line's recorded ends state
+// its direction exactly, and a cut line's held ends do not.
+func (f Face) DirectionWall() sectionrecord.CurveSegment {
+	line, ok := f.recordedWall().(sectionrecord.LineSeg)
+	if !ok {
+		return f.Wall
+	}
+	if line.TStart < line.TEnd {
+		line.TStart, line.TEnd = 0, 1
+	} else {
+		line.TStart, line.TEnd = 1, 0
+	}
+	return line
 }
 
 // Stack is the slabs an A1 result was built from
@@ -165,6 +194,11 @@ func (f Face) Reversed() Face {
 		return f
 	}
 	f.Wall = brepgeom.ReverseSegment(f.Wall)
+	if f.WallLine != nil {
+		back := *f.WallLine
+		back.TStart, back.TEnd = back.TEnd, back.TStart
+		f.WallLine = &back
+	}
 	f.Side0, f.Side1 = f.Side1, f.Side0
 	return f
 }

@@ -47,6 +47,8 @@ func OfPrismWithRoles(pp prismrecord.Payload) (Payload, []string, error) {
 	if err != nil {
 		return Payload{}, nil, err
 	}
+	lines := wallLines{}
+	lines.note(pp.Profile, profile)
 	pp.Profile = profile
 	if allow > 0 {
 		pp.SectionDelta = proofbound.AbsSumUpper(pp.SectionDelta, allow)
@@ -58,6 +60,7 @@ func OfPrismWithRoles(pp prismrecord.Payload) (Payload, []string, error) {
 			bp.Faces = append(bp.Faces, Face{
 				Frame: pp.Frame, Wall: seg, Z0: pp.Z0, Z1: pp.Z1,
 				Z0Delta: pp.Z0Delta, Z1Delta: pp.Z1Delta, Delta: pp.SectionDelta,
+				WallLine: lines.of(seg),
 			})
 			sourceRoles = append(sourceRoles, fmt.Sprintf("side(%d,%d)", li, si))
 		}
@@ -104,7 +107,8 @@ func OfStackedWithRoles(ctx context.Context, sp stackedrecord.Payload) (Payload,
 		// faces would read as a second solid.
 		return Payload{}, nil, fmt.Errorf(`%w: a stacked prism enclosing a cavity has no face view`, decaderr.ErrUnsupported)
 	}
-	sp, err = joinStacked(sp)
+	lines := wallLines{}
+	sp, err = joinStacked(sp, lines)
 	if err != nil {
 		return Payload{}, nil, err
 	}
@@ -120,6 +124,7 @@ func OfStackedWithRoles(ctx context.Context, sp stackedrecord.Payload) (Payload,
 			bp.Faces = append(bp.Faces, Face{
 				Frame: sp.Frame, Wall: seg, Z0: first.Z0, Z1: last.Z1,
 				Z0Delta: first.Z0Delta, Z1Delta: last.Z1Delta, Delta: sp.SectionDelta,
+				WallLine: lines.of(seg),
 			})
 			sourceRoles = append(sourceRoles, fmt.Sprintf("slab(%d).region(%d).side(%d,%d)",
 				col.Start, col.Region, col.LoopIndex, segment))
@@ -152,14 +157,50 @@ func JoinProfile(p momentinput.Profile) (momentinput.Profile, float64, error) {
 	return momentinput.Profile{Outer: joined.Outer, Holes: joined.Holes}, allow, err
 }
 
+// wallLines maps a line that JoinProfile restated through its two moved ends to
+// the recorded line it restates. Those ends name a slightly different
+// direction, and the wall stands on the recorded line.
+type wallLines map[sectionrecord.LineSeg]sectionrecord.LineSeg
+
+// note adds each line of joined that differs from its own record in p.
+func (l wallLines) note(p, joined momentinput.Profile) {
+	was := append([]sectionrecord.LoopRecord{p.Outer}, p.Holes...)
+	for li, loop := range append([]sectionrecord.LoopRecord{joined.Outer}, joined.Holes...) {
+		for si, seg := range loop.Segments {
+			line, ok := seg.(sectionrecord.LineSeg)
+			from, isLine := was[li].Segments[si].(sectionrecord.LineSeg)
+			if ok && isLine && line != from {
+				l[line] = from
+			}
+		}
+	}
+}
+
+// of is the recorded line seg restates, nil for none.
+func (l wallLines) of(seg sectionrecord.CurveSegment) *sectionrecord.LineSeg {
+	line, ok := seg.(sectionrecord.LineSeg)
+	if !ok {
+		return nil
+	}
+	from, ok := l[line]
+	if !ok {
+		return nil
+	}
+	return &from
+}
+
 // joinStacked joins every region and exposed record of a
 // stack, charging the largest allow to its section displacement. Equal loops
 // join alike, so the columns Payload.Columns derives are unchanged.
-func joinStacked(sp stackedrecord.Payload) (stackedrecord.Payload, error) {
+// lines receives every cut line the join restates.
+func joinStacked(sp stackedrecord.Payload, lines wallLines) (stackedrecord.Payload, error) {
 	allow := 0.0
 	join := func(p momentinput.Profile) (momentinput.Profile, error) {
 		out, a, err := JoinProfile(p)
 		allow = math.Max(allow, a)
+		if err == nil {
+			lines.note(p, out)
+		}
 		return out, err
 	}
 	out := sp
