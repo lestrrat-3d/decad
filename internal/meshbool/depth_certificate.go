@@ -162,8 +162,9 @@ func depthNormalShift(n proof.Xpt) int {
 }
 
 // setDepthNormals fills the depth scan's per-facet normals from Norms and the
-// largest vertex coordinate magnitude from Verts. Every preparation calls it
-// once Norms is filled, and a caller that changes Verts, Tris or Norms
+// largest vertex coordinate magnitude from Verts. A budgeted preparation calls
+// it once Norms is filled, any other mesh on its first depth search
+// (prepareDepth), and a caller that changes Verts, Tris or Norms
 // afterwards must call it again. It charges no budget work: the budgeted
 // preparations already charged each exact normal it rounds, and they reserve
 // the depthNorms array.

@@ -173,6 +173,9 @@ type BoolMesh struct {
 	// heldFloatLift marks ordinary preparation of the held corners and their
 	// exact lifts with nonzero normals. These fields are read-only in the batch.
 	heldFloatLift bool
+	// depth builds the depth fields below on the first depth search
+	// (prepareDepth). It is nil for a mesh that no PrepContext prepared.
+	depth *depthTables
 	// depthLevels are setDepthBlocks' summaries of Boxes, which let
 	// depthBeyond pass over runs of facets its prune would skip.
 	depthLevels [][][2]r3.Vec

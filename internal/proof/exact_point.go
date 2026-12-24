@@ -19,6 +19,9 @@ type Xpt struct{ X, Y, Z, W *big.Int }
 // float64 is an exact rational, so no information is lost.
 func XptOf(v r3.Vec) Xpt { return Xpt(XhpStripTwosOwned(XhpOf(v))) }
 
+// XptOfLift is XptOf of the vector whose exact lift (DyVec) is v.
+func XptOfLift(v DyV3) Xpt { return Xpt(XhpStripTwosOwned(XhpOfDyadics(v[0], v[1], v[2]))) }
+
 // Vec rounds the exact point to the nearest float64 coordinates.
 func (p Xpt) Vec() r3.Vec { return XhpVec(Xhp(p)) }
 

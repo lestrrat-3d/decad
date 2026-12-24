@@ -1614,6 +1614,12 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   error only when its inherited boundary certificate proves that its true patch
   equals the held polygons (`agent-docs/tessellation-design.md` §2/§7, payload
   verification §5).
+- **The depth tables are built on the first depth search.** The normals, blocks
+  and `κ` bounds the scan reads depend only on the tessellation, and most
+  operands are never searched. `BoolMesh.prepareDepth`
+  (`internal/meshbool/depth_blocks.go`) fills them when a search starts and
+  shares them with every `BoolMesh` of the same preparation. A scan without them
+  reads the facets alone and gives the same answers.
 - **A depth proven once is not scanned for again.** One run of the tangency gate
   asks `depthBeyond` about the same facet sample point many times: a corner
   comes back with every near facet around it, a midpoint with both facets of

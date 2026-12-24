@@ -2,6 +2,7 @@ package meshbool
 
 import (
 	"math"
+	"sync"
 
 	"github.com/lestrrat-3d/r3"
 )
@@ -25,9 +26,8 @@ var everywhereBox = [2]r3.Vec{
 // gets everywhereBox. Every block contains the boxes it covers, so its
 // PointBoxDist is no larger than theirs (agent-docs/evaluator-design.md §9).
 // It then fills depthKappa (setDepthKappa) for the depth threshold prune.
-// PrepContext calls it once Boxes and the depth normals are filled, and a
-// caller that changes Verts, Tris, Boxes or Norms afterwards must call it
-// again.
+// prepareDepth calls it after the depth normals are filled, and a caller that
+// changes Verts, Tris, Boxes or Norms afterwards must call it again.
 func (bm *BoolMesh) setDepthBlocks() {
 	bm.depthLevels = nil
 	level := bm.Boxes
@@ -36,6 +36,34 @@ func (bm *BoolMesh) setDepthBlocks() {
 		bm.depthLevels = append(bm.depthLevels, level)
 	}
 	bm.setDepthKappa()
+}
+
+// depthTables holds the depth fields of one tessellation. The first depth
+// search of any BoolMesh that shares it fills it, because most operands are
+// never searched.
+type depthTables struct {
+	once   sync.Once
+	levels [][][2]r3.Vec
+	kappa  [][]float64
+	norms  []r3.Vec
+	reach  float64
+}
+
+// prepareDepth fills bm's depth fields, from the tables its tessellation shares
+// where one of its meshes filled them before. Every depth search calls it before
+// it reads them. A scan without them gives the same answers from the facets
+// alone. It writes to bm, so one goroutine at a time may search bm.
+func (bm *BoolMesh) prepareDepth() {
+	t := bm.depth
+	if t == nil || bm.depthNorms != nil {
+		return
+	}
+	t.once.Do(func() {
+		bm.setDepthNormals()
+		bm.setDepthBlocks()
+		t.levels, t.kappa, t.norms, t.reach = bm.depthLevels, bm.depthKappa, bm.depthNorms, bm.depthReach
+	})
+	bm.depthLevels, bm.depthKappa, bm.depthNorms, bm.depthReach = t.levels, t.kappa, t.norms, t.reach
 }
 
 // unionRuns returns the union box of every run of size consecutive boxes, or
