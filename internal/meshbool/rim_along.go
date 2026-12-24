@@ -57,6 +57,8 @@ func (m *cornerMesh) ownTwins() {
 type AlongPoint struct {
 	At  r3.Vec
 	Rim float64
+	// Rests says that the bound is proven (restsOn).
+	Rests bool
 }
 
 // AlongRead is what bounds the surface near such corners needs: the two held operands as the operation met them. Its
@@ -111,7 +113,7 @@ func (r *AlongRead) Edges() ([]SurfacePatch, bool) {
 func (bm *BoolMesh) compact() *BoolMesh {
 	return &BoolMesh{Verts: bm.Verts, Tris: bm.Tris, Src: bm.Src, VertexBound: bm.VertexBound, FacetBound: bm.FacetBound,
 		SlabBound: bm.SlabBound, lazy: bm.lazy, TrueFace: bm.TrueFace, TrueSurfaceOf: bm.TrueSurfaceOf, SourcePlaneOf: bm.SourcePlaneOf,
-		SourceBound: bm.SourceBound, SourcePlanes: bm.SourcePlanes, DecidedBound: bm.DecidedBound, PlanarFull: bm.PlanarFull, Unplaced: bm.Unplaced, Surface: bm.Surface}
+		SourceBound: bm.SourceBound, SourcePlanes: bm.SourcePlanes, DecidedBound: bm.DecidedBound, PlanarFull: bm.PlanarFull, Unplaced: bm.Unplaced, Surface: bm.Surface, LoadSurfaces: bm.LoadSurfaces}
 }
 
 // whole builds the operand a compact copy stands for. The exact coordinates follow from the held ones, so every call gives
@@ -125,7 +127,7 @@ func (bm *BoolMesh) whole(ctx context.Context) (*BoolMesh, error) {
 	out.FacetBound, out.SlabBound, out.lazy = bm.FacetBound, bm.SlabBound, bm.lazy
 	out.TrueFace, out.TrueSurfaceOf, out.SourcePlaneOf = bm.TrueFace, bm.TrueSurfaceOf, bm.SourcePlaneOf
 	out.SourceBound, out.SourcePlanes, out.DecidedBound = bm.SourceBound, bm.SourcePlanes, bm.DecidedBound
-	out.PlanarFull, out.Unplaced, out.Surface = bm.PlanarFull, bm.Unplaced, bm.Surface
+	out.PlanarFull, out.Unplaced, out.Surface, out.LoadSurfaces = bm.PlanarFull, bm.Unplaced, bm.Surface, bm.LoadSurfaces
 	return out, nil
 }
 
@@ -161,7 +163,7 @@ func (bm *BoolMesh) NearEdges(ctx context.Context, edges []SurfacePatch, margin 
 	m := &cornerMesh{ctx: ctx, bm: bm, charge: func(int) error { return ctx.Err() }}
 	out := make([]bool, len(edges))
 	for i, e := range edges {
-		out[i] = len(m.nearSegment([2]r3.Vec{e.A, e.B}, proofbound.AbsSumUpper(e.Radius, margin))) > 0 || m.err != nil
+		out[i] = m.anyNear([2]r3.Vec{e.A, e.B}, proofbound.AbsSumUpper(e.Radius, margin)) || m.err != nil
 	}
 	return out
 }
@@ -209,7 +211,7 @@ func (r *AlongRead) Patches(ctx context.Context, own [2][]SurfacePatch, want []b
 			raised[k] = &cornerMesh{ctx: ctx, bm: &high, charge: free, op: r.op}
 		}
 	}
-	patches, ok := creaseBounds(pair, raised, slices.Concat(own[0], own[1]), asks)
+	patches, ok := creaseBounds(pair, raised, slices.Concat(own[0], own[1]), asks, maxCreaseWork)
 	if err := ctx.Err(); err != nil || !ok {
 		return nil, false, err
 	}
@@ -311,14 +313,18 @@ type creaseAsk struct {
 }
 
 // creaseBounds is the creaseBound of each edge, or false where one has none. The edges do not depend on one another, so
-// workers share them.
-func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []creaseAsk) ([]SurfacePatch, bool) {
+// workers share them. limit bounds the work each edge may take.
+func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []creaseAsk, limit int) ([]SurfacePatch, bool) {
 	workers, reserved := orderedwork.ReserveWorkers(min(8, len(found)))
 	if reserved != 0 {
 		defer orderedwork.ReleaseWorkers(reserved)
 	}
 	for _, m := range [4]*cornerMesh{pair[0], pair[1], raised[0], raised[1]} {
 		m.plant()
+		m.loadSurfaces() // Once, before the workers share what it fills.
+		if m.err != nil {
+			return nil, false
+		}
 	}
 	if workers > 1 {
 		// Workers ask both operands' parity at once.
@@ -338,7 +344,7 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 		var own [2][2]*cornerMesh
 		for i, meshes := range [2][2]*cornerMesh{pair, raised} {
 			for k, m := range meshes {
-				own[i][k] = &cornerMesh{ctx: m.ctx, bm: m.bm, tree: m.tree, op: m.op, twins: m.twins, gate: &gate}
+				own[i][k] = &cornerMesh{ctx: m.ctx, bm: m.bm, tree: m.tree, op: m.op, twins: m.twins, gate: &gate, loaded: true}
 			}
 		}
 		for !failed.Load() {
@@ -347,7 +353,7 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 				return
 			}
 			// The bound without the patches serves where no window read for it met one.
-			charge := workLimit(pair[0].ctx, maxCreaseWork)
+			charge := workLimit(pair[0].ctx, limit)
 			for _, meshes := range own {
 				for _, m := range meshes {
 					// What one edge costs must not depend on the one read before it.
@@ -479,6 +485,20 @@ func segmentBound(pair [2]*cornerMesh, s [2]r3.Vec, around, guess float64, last 
 		}
 	}
 	return best, max(thick, floor)
+}
+
+// anyNear reports that nearSegment lists a facet, and stops at the first.
+func (m *cornerMesh) anyNear(s [2]r3.Vec, reach float64) bool {
+	m.plant()
+	lo := r3.Vec{X: min(s[0].X, s[1].X), Y: min(s[0].Y, s[1].Y), Z: min(s[0].Z, s[1].Z)}
+	hi := r3.Vec{X: max(s[0].X, s[1].X), Y: max(s[0].Y, s[1].Y), Z: max(s[0].Z, s[1].Z)}
+	found, _ := m.tree.AppendOverlaps(m.beside.found[:0], nil, growBox([2]r3.Vec{lo, hi}, reach))
+	m.beside.found = found
+	m.spend(rimCornerWork + len(found))
+	slack := cornerSlack * (largestCoordinate(s[0]) + largestCoordinate(s[1]))
+	return slices.ContainsFunc(found, func(t int) bool {
+		return !(segTriApart(s, TriCorners(m.bm, t), m.unitNormal(t)) > proofbound.AbsSumUpper(reach, m.bm.FacetBound[t], slack))
+	})
 }
 
 func (m *cornerMesh) nearSegment(s [2]r3.Vec, reach float64) []int {

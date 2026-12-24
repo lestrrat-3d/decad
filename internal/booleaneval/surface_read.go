@@ -213,7 +213,9 @@ func bindUnplaced(payload *facetedrecord.Payload, own *meshbool.AlongRead, round
 	at := map[r3.Vec]struct{}{}
 	if own != nil {
 		for _, p := range own.Points {
-			at[p.At] = struct{}{}
+			if !p.Rests {
+				at[p.At] = struct{}{}
+			}
 		}
 	}
 	for _, bm := range [2]*meshbool.BoolMesh{bmA, bmB} {
