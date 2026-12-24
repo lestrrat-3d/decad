@@ -345,44 +345,41 @@ func newHeldBoxKeys(boxes [][2]r3.Vec, facets []int) *heldBoxKeys {
 // build adds the node for facets and everything below it. keys is nil for a longest-axis, lower-corner split;
 // otherwise each node splits on the axis bestAreaSplitAxis picks, ordered by keys.
 func (tree *heldBoxTree) build(boxes [][2]r3.Vec, facets []int, keys *heldBoxKeys) int {
+	return tree.buildIn(boxes, facets, keys, heldBoxUnion(boxes, facets))
+}
+
+// buildIn is build for facets whose union box is box.
+func (tree *heldBoxTree) buildIn(boxes [][2]r3.Vec, facets []int, keys *heldBoxKeys, box [2]r3.Vec) int {
 	index := len(tree.nodes)
-	tree.nodes = append(tree.nodes, heldBoxNode{leafStart: -1})
-	box := boxes[facets[0]]
-	// newBoxTree admits no NaN box, so the builtin min and max agree with
-	// math.Min and math.Max bit for bit, signed zeros and infinities included.
-	for _, facet := range facets[1:] {
-		other := boxes[facet]
-		box[0].X = min(box[0].X, other[0].X)
-		box[0].Y = min(box[0].Y, other[0].Y)
-		box[0].Z = min(box[0].Z, other[0].Z)
-		box[1].X = max(box[1].X, other[1].X)
-		box[1].Y = max(box[1].Y, other[1].Y)
-		box[1].Z = max(box[1].Z, other[1].Z)
-	}
-	tree.nodes[index].box = box
+	tree.nodes = append(tree.nodes, heldBoxNode{box: box, leafStart: -1})
 	if len(facets) <= heldBoxLeafSize {
 		tree.nodes[index].leafStart = len(tree.facets)
 		tree.nodes[index].leafCount = len(facets)
 		tree.facets = append(tree.facets, facets...)
 		return index
 	}
-	axis := 0
-	extent := [3]float64{box[1].X - box[0].X, box[1].Y - box[0].Y, box[1].Z - box[0].Z}
-	if extent[1] > extent[axis] {
-		axis = 1
-	}
-	if extent[2] > extent[axis] {
-		axis = 2
-	}
 	middle := len(facets) / 2
+	var halves [2][2]r3.Vec
 	if keys == nil {
+		axis := 0
+		extent := [3]float64{box[1].X - box[0].X, box[1].Y - box[0].Y, box[1].Z - box[0].Z}
+		if extent[1] > extent[axis] {
+			axis = 1
+		}
+		if extent[2] > extent[axis] {
+			axis = 2
+		}
 		selectHeldBoxMedian(facets, boxes, axis, middle)
+		halves = [2][2]r3.Vec{heldBoxUnion(boxes, facets[:middle]), heldBoxUnion(boxes, facets[middle:])}
 	} else {
-		axis = bestAreaSplitAxis(facets, boxes, keys, middle)
+		var axis int
+		axis, halves = bestAreaSplitAxis(facets, boxes, keys, middle)
+		// The order is total, so this gives each half the facets that its box was read from.
 		selectHeldBoxKeyMedian(facets, keys[axis], middle)
 	}
-	tree.nodes[index].left = tree.build(boxes, facets[:middle], keys)
-	tree.nodes[index].right = tree.build(boxes, facets[middle:], keys)
+	left := tree.buildIn(boxes, facets[:middle], keys, halves[0])
+	right := tree.buildIn(boxes, facets[middle:], keys, halves[1])
+	tree.nodes[index].left, tree.nodes[index].right = left, right
 	return index
 }
 
@@ -390,30 +387,44 @@ func (tree *heldBoxTree) build(boxes [][2]r3.Vec, facets []int, keys *heldBoxKey
 // facets has the smaller total surface area of its two halves' boxes, the
 // lowest axis on a tie or a non-finite area. Any axis yields a correct tree;
 // this one only makes the scan cheaper. It leaves facets partitioned on the
-// last axis it tried.
-func bestAreaSplitAxis(facets []int, boxes [][2]r3.Vec, keys *heldBoxKeys, middle int) int {
+// last axis it tried. It also returns the boxes of the two halves on the
+// chosen axis.
+func bestAreaSplitAxis(facets []int, boxes [][2]r3.Vec, keys *heldBoxKeys, middle int) (int, [2][2]r3.Vec) {
 	best, bestCost := 0, math.Inf(1)
+	var bestHalves [2][2]r3.Vec
 	for axis := range 3 {
 		selectHeldBoxKeyMedian(facets, keys[axis], middle)
-		cost := heldBoxArea(boxes, facets[:middle]) + heldBoxArea(boxes, facets[middle:])
-		if cost < bestCost {
-			best, bestCost = axis, cost
+		halves := [2][2]r3.Vec{heldBoxUnion(boxes, facets[:middle]), heldBoxUnion(boxes, facets[middle:])}
+		cost := heldBoxArea(halves[0]) + heldBoxArea(halves[1])
+		switch {
+		case cost < bestCost:
+			best, bestCost, bestHalves = axis, cost, halves
+		case axis == 0:
+			bestHalves = halves
 		}
 	}
-	return best
+	return best, bestHalves
 }
 
-// heldBoxArea is the surface area of the box bounding the boxes of facets.
-func heldBoxArea(boxes [][2]r3.Vec, facets []int) float64 {
-	box := boxes[facets[0]]
-	for _, f := range facets[1:] {
-		o := boxes[f]
-		box[0].X, box[0].Y, box[0].Z = min(box[0].X, o[0].X), min(box[0].Y, o[0].Y), min(box[0].Z, o[0].Z)
-		box[1].X, box[1].Y, box[1].Z = max(box[1].X, o[1].X), max(box[1].Y, o[1].Y), max(box[1].Z, o[1].Z)
-	}
+// heldBoxArea is half the surface area of box.
+func heldBoxArea(box [2]r3.Vec) float64 {
 	dx, dy, dz := box[1].X-box[0].X, box[1].Y-box[0].Y, box[1].Z-box[0].Z
 	// Explicit float64 conversions block FMA fusion, so near-ties split the same way on every architecture.
 	return float64(dx*dy) + float64(dy*dz) + float64(dz*dx)
+}
+
+// heldBoxUnion is the smallest box that holds the boxes of facets. The result
+// does not depend on the order of facets: the tree admits no NaN box, and the
+// builtin min and max agree with math.Min and math.Max bit for bit, signed
+// zeros and infinities included.
+func heldBoxUnion(boxes [][2]r3.Vec, facets []int) [2]r3.Vec {
+	box := boxes[facets[0]]
+	for _, facet := range facets[1:] {
+		o := &boxes[facet]
+		box[0].X, box[0].Y, box[0].Z = min(box[0].X, o[0].X), min(box[0].Y, o[0].Y), min(box[0].Z, o[0].Z)
+		box[1].X, box[1].Y, box[1].Z = max(box[1].X, o[1].X), max(box[1].Y, o[1].Y), max(box[1].Z, o[1].Z)
+	}
+	return box
 }
 
 // heldBoxOrderKey is the coordinate on axis that a median selection orders
