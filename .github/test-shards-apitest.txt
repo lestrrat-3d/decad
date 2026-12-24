@@ -3765,3 +3765,5 @@
 15	0.00	TestSharedConeTurnedLugs
 15	0.00	TestGyroidLatticeBuildsABoxTooLargeForItsTriangles
 15	0.00	TestGyroidLatticeReturnsNoMeshOnceCanceled
+15	0.00	TestTwistCutMeshStatesItsMeasuredGap
+15	0.00	TestUnrefinedZigzagMeshStatesItsBound

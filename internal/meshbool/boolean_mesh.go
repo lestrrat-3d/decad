@@ -55,7 +55,11 @@ type BoolMesh struct {
 	// FacetBound except for a facet of a retained plane, whose true piece lies
 	// in that exact plane (SetSlabBounds). Read it through Slab, which applies
 	// the plane and cylinder tightenings that lazy still holds.
-	SlabBound        []float64
+	SlabBound []float64
+	// CornerSlab, when set, is SlabBound for the corners of an earlier rim: how far the true corners of facet t lie from
+	// its plane (FacetSlabs). A corner may still have slid along that plane, so only a rim's own bound reads it (rimSlab):
+	// the held-mesh gate has to see the slide.
+	CornerSlab       []float64
 	lazy             *lazySlabs
 	placedSlabMesh   *topo.Mesh
 	placedSlabBounds map[int]float64

@@ -327,20 +327,47 @@ true solid exactly when it lies in the held one. `BoundaryBound` reads it.
 
 **Away from the corners** the bound each vertex had before `settleRimCorners` raised it covers the surface.
 
-**Around a corner** (`meshbool.graphWithin`), let `u` be a direction with `n·u ≥ µ > 0` for the normals `n` of every facet
-of both operands near the corner, taken outward from the result: the tool of a Cut is turned over. The surfaces lie
-within `max(δ_A/µ_A, δ_B/µ_B)` of each other, for `δ` the largest facet bound near the corner, or the operand's own `S` where
-that is less.
+**Around a corner** (`meshbool.graphWithin`) the result, or for a Union what it leaves out, is what two sets `X` and `Y`
+share:
 
-*Proof.* A line along `u` cannot enter an operand twice near the corner, so each operand fills the line below one height
-(the tool of a Cut above it). The result does too: its height is the larger of the two for a Union and the smaller for an
-Intersect or a Cut. Every direction within `asin µ` of `−u` leads from a point of the operand into it, so a point `t` below
-or above its height is at least `t·µ` from its boundary. For `t > δ/µ` that is more than `δ`, and the true operand agrees
-with the held one there. The true result agrees with the held one everywhere on the line but within the larger `δ/µ` of
-the held height. ∎
+| Operation | `X` | `Y` |
+|---|---|---|
+| Intersect | the first operand | the second operand |
+| Cut | the target | what the tool leaves out |
+| Union | what the first operand leaves out | what the second operand leaves out |
 
-"Near" is every facet that comes, with its own bound, within the corner's `β`, the rim's own bound and twice the stated
-distance. Where no such `u` exists, as at a thin sliver, the corner's raised bounds stand.
+A point `p` of the true result lies in the true `X` and the true `Y`. A move that leads from there into both held sets ends
+in the held result, so `p` lies no farther from it than the move is long. The same holds from the held result to the true
+one. `S` is the longest such move, over both ways and over every choice the two sets leave open. Two readings of a set give
+the moves that lead into it. Below, `δ` is the largest facet bound of that operand near the corner, or the operand's own `S`
+where that is less.
+
+*Against every normal.* A move `m` with `n·m ≤ −δ` for the outward normals `n` of all the set's facets near the corner
+leads from the true set into the held one, and back. No way against every normal leaves the held set, and `m` ends at least
+`δ` inside it, where the true operand agrees with the held one.
+
+*Into one face* (`hollowFaces`). Each true face `g` near the corner is read against one plane: the tangent plane of its
+exact surface at the corner, or its facet's own. Let `over(g)` be the greatest height of `g`'s own facets above that plane,
+and `under(g)` the greatest depth of all the facets near the corner below it.
+
+- The part of the window above every plane by more than `over` holds no boundary. One point of it proven outside the set
+  shows that all of it is outside, so every point of the set is at most `over(g)` above the plane of some `g`.
+- The part below the plane of `g` by more than `under(g)` holds no boundary. One point of it proven inside the set shows
+  that all of it is inside.
+
+So a move of `over(g) + under(g)` against the normal of `g` leads into the set, but `g` may be any of the faces. The true
+faces have the same two figures: at most `δ` more, and for an exact surface at most its bend within the window. Where a set
+has two near faces, both exact, and neither goes on below the other's surface, the bends also bound `under` (`endsAt`). From
+the true set into the held one the move takes the true `over` and the held `under`, and back the other two. Where either
+point is not proven, the set has no such move. The points are placed by the exact parity test and lie farther than `2δ` past
+the planes' figures, so the true set gives the same answer there. ∎
+
+For one plane from each set, the shortest move runs along one normal where that also answers the other plane, and otherwise
+to the line the two planes share (`pairMove`).
+
+"Near" is every facet that comes, with its own bound, within the corner's `β`, the rim's own bound and the length of the
+move. A move against every normal needs that length twice, because it asks about the operand around its end. Where no move
+exists, as at a thin sliver, the corner's raised bounds stand.
 
 | Step | `Boundary` |
 |---|---|
@@ -348,6 +375,40 @@ distance. Where no such `u` exists, as at a thin sliver, the corner's raised bou
 | Placement, uniform scale | carried under stretch and rounding, dropped when the rebuild after it changes the mesh |
 | Next Boolean | bounds the operand's kept vertices off the rim, and `δ` above (`BoolMesh.Surface`). Slab half-widths never read it, because the nearest true boundary may belong to another face |
 | Bounded replay, zone charges | not stated, so `MeshBound` stands |
+
+#### 3.2.4 How far a facet's true piece leaves its plane
+
+A corner that slid along the rim raises `δ` of every facet that touches it. The next Boolean would read that `δ` as the
+facet's slab half-width and divide it by its own crossing sine, so the slide would count twice. A corner that slides stays
+on the true surfaces of its faces, and leaves the plane of a facet by much less than it moved.
+`Payload.FacetSlab` states that second distance for each facet of a mesh Boolean's result. `BoolMesh.FacetSlabs` reads it.
+
+Let `t` be a facet of true face `g` with normal `n`, and `B` the farthest a point of its true piece lies from it. Such a
+point `x` lies in the true piece of some facet `f` of `g` in the operand, no farther than `B` from `t`. With `s` the slab
+half-width of `f`, `d` its facet bound and `φ` the angle between the two planes, `x` leaves the plane of `t` by at most the
+smaller of
+
+```text
+s + d·sin φ + (greatest height of f's corners over t's plane)
+s + (B + s)·sin φ + (greatest height of t's corners over f's plane)
+```
+
+The slab of `t` is the largest of these over every such `f`, and at least the `β` of each corner of `t` that did not slide.
+It is never more than `δ(t)`.
+
+*Which face the corner is on.* A true corner may lie on another face than the held one does, as where two rods of one radius
+meet and all four faces of the joint pass through one point. Slid corners whose bounds overlap are therefore read as one
+group (`slideReaches`). `B` reaches from `t`'s corner to the end of the bound of every corner in the group. A true face that
+comes near a group's corner but holds no facet at any corner of the group has no facet that stands for it, and then the
+facets of the group keep `δ`.
+
+| Reader | What it does with `FacetSlab` |
+|---|---|
+| The rim's own bound (§3.2) | takes the smaller of it and the facet's slab half-width (`BoolMesh.rimSlab`) |
+| The chain gate (§5) and every other reader | does not read it, because a corner may still have slid within the plane |
+| Placement | adds the rounding, dropped when the mesh is rebuilt |
+| Uniform scale | multiplies it and adds the rounding, dropped when the mesh is rebuilt |
+| Moved operands, coplanar admissions, bounded replay | the result states none |
 
 ### 3.3 A new vertex on an operand facet that is not a rim point
 

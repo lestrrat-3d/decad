@@ -165,7 +165,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		if c.Sin2 != nil {
 			sin = SinLowerBound(c.Sin2)
 		}
-		rim := rimBoundFromSin(ma.contactSlab(i), mb.contactSlab(j), sin, c.Sin2 != nil)
+		rim := rimBoundFromSin(ma.rimSlab(i), mb.rimSlab(j), sin, c.Sin2 != nil)
 		rim = trimClearRim(ma, mb, i, j, c, rim)
 		native := false
 		if nativeRims != nil {

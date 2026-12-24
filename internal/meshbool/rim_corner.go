@@ -237,6 +237,9 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 		}
 	}
 	for i, p := range points {
+		if p.corner || raised[i] > p.rim {
+			pair[0].bm.Corners.slide(p.at, p.corner)
+		}
 		if rim := max(p.rim, raised[i]); rim > 0 {
 			if err := raise(p.key, rim); err != nil {
 				return err
@@ -329,8 +332,10 @@ func (m *cornerMesh) appendFacesAt(faces []int, s *rimSegment, side int, p *rimP
 }
 
 // trueFace numbers the true face that facet t is a part of (TrueFace).
-func (bm *BoolMesh) trueFace(t int) int {
-	src := bm.Src[t]
+func (bm *BoolMesh) trueFace(t int) int { return bm.faceOf(bm.Src[t]) }
+
+// faceOf is the true face that source face src is part of.
+func (bm *BoolMesh) faceOf(src int) int {
 	if f, ok := bm.TrueFace[src]; ok {
 		return f
 	}

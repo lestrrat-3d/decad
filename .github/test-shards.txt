@@ -559,6 +559,7 @@
 15	0.40	TestDeferredPrismMirrors
 15	0.00	TestDirectLoftCircleGateRejectsEqualBaseDifferentRecord
 15	0.10	TestExactCopyMomentEvidenceRollback
+15	0.00	TestFacetSlabsHoldTheTrueFaces
 15	0.50	TestFlushContactArcCrossingRefused
 15	0.20	TestFlushContactTurnedRefused
 15	0.00	TestInsetTopFillet

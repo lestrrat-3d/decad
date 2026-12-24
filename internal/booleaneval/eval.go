@@ -820,6 +820,8 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			slabMove = coneMove.distance
 		}
 		surfaceSlabs(b, mb, bmB, slabMove)
+		cornerSlabs(a, ma, bmA, 0)
+		cornerSlabs(b, mb, bmB, slabMove)
 		bmA.Surface, bmB.Surface = operandSurface(a, ma, 0), operandSurface(b, mb, slabMove)
 		// A shifted, grown or fixed-tool attempt admits no coplanar pair, so
 		// the facets stay not exact (agent-docs/coplanar-contact-design.md §3.1).
@@ -1228,6 +1230,13 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if surface > 0 {
 		payload.BindBoundary(proofbound.AbsSumUpper(surface, stitched.Move))
 	}
+	if replay == nil && !hasShifts && coplanarKeys == nil {
+		slabs, err := bmA.FacetSlabs(ctx, bmB, stitched)
+		if err != nil {
+			return Evaluation{}, err
+		}
+		payload.BindFacetSlabs(slabs)
+	}
 	if stitched.Held != nil {
 		payload.HeldChecks = []*topo.HeldCheck{stitched.Held}
 	}
@@ -1513,6 +1522,23 @@ func surfaceSlabs(body *topo.Body, mesh *topo.Mesh, bm *meshbool.BoolMesh, move 
 		}
 	}
 	bm.FaceSurface = face
+}
+
+// cornerSlabs gives bm the operand's facetedrecord.Payload.FacetSlabs, raised by move, when mesh is its held one facet for
+// facet.
+func cornerSlabs(body *topo.Body, mesh *topo.Mesh, bm *meshbool.BoolMesh, move float64) {
+	fp, ok := body.Payload.(facetedrecord.Payload)
+	if !ok {
+		return
+	}
+	slabs := fp.FacetSlabs()
+	if slabs == nil || !slices.Equal(mesh.Vertices, fp.Verts) || !slices.Equal(mesh.Triangles, fp.Tris) {
+		return
+	}
+	bm.CornerSlab = make([]float64, len(slabs))
+	for t, slab := range slabs {
+		bm.CornerSlab[t] = proofbound.AbsSumUpper(slab, move)
+	}
 }
 
 // operandSurface is the surface bound of a faceted operand whose vertex bounds overstate it

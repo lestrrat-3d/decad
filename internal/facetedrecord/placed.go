@@ -350,11 +350,16 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	next.HeldChecks = withHeldCheck(fp.HeldChecks, placed.Held)
 	boundary, carried := placedBoundary(fp, placed)
 	next.VertexBound, next.MeshBound, next.VolSymDiff = placed.VertexBound, placed.MeshBound, placed.VolSymDiff
-	next.SurfaceBound, next.SurfaceMesh = placedSurfaceBounds(fp, placed), occupancy.Binding{}
+	next.SurfaceBound, next.SurfaceMesh = placedFacetBounds(fp, fp.SurfaceBounds(), placed), occupancy.Binding{}
 	if next.SurfaceBound != nil {
 		next.SurfaceMesh = occupancy.Bind(next.Verts, next.Tris)
 	}
 	next.Boundary, next.BoundaryMesh = 0, occupancy.Binding{}
+	slabs := placedFacetBounds(fp, fp.FacetSlabs(), placed)
+	if rebuilt {
+		slabs = nil
+	}
+	next.BindFacetSlabs(slabs)
 	if carried && !rebuilt {
 		next.BindBoundary(boundary)
 	}
@@ -487,14 +492,14 @@ func placedBoundary(fp Payload, placed facetproof.PlacedMesh) (float64, bool) {
 	return proofbound.AbsSumUpper(bound, grow, grow), true
 }
 
-// placedSurfaceBounds carries a refined payload's surface bounds σ(f) through
-// one rigid placement (agent-docs/body-refine-design.md §6): every held vertex
+// placedFacetBounds carries sigma, a bound per facet no larger than the
+// facet's vertex bounds, through one rigid placement: a refined payload's
+// surface bounds σ(f) (agent-docs/body-refine-design.md §6), or FacetSlabs. Every held vertex
 // moved by at most the growth placement charged its own vertex bound, so a
 // facet's two-sided surface claim grows by its largest corner growth. The
 // float difference of the two bounds is stepped up one float so it stays
-// above the true growth. A payload without proven surface bounds keeps none.
-func placedSurfaceBounds(fp Payload, placed facetproof.PlacedMesh) []float64 {
-	sigma := fp.SurfaceBounds()
+// above the true growth. A nil sigma stays nil.
+func placedFacetBounds(fp Payload, sigma []float64, placed facetproof.PlacedMesh) []float64 {
 	if sigma == nil || len(placed.Tris) != len(fp.Tris) || len(placed.VertexBound) != len(fp.VertexBound) {
 		return nil
 	}

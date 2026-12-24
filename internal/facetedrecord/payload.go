@@ -183,6 +183,12 @@ type Payload struct {
 	Boundary     float64
 	BoundaryMesh occupancy.Binding
 
+	// FacetSlab bounds, per facet, how far the true corners it stands for lie from its plane, where a corner's vertex bound
+	// overstates that (agent-docs/faceted-vertex-bounds-design.md §3.2.4). It is read only while SlabMesh matches Verts and
+	// Tris.
+	FacetSlab []float64
+	SlabMesh  occupancy.Binding
+
 	// Occupancy is the convex-leaf Union record of
 	// agent-docs/body-refine-design.md §5, set only by a mesh Union whose two
 	// operands each carry one. It is read only while its Mesh binding matches
@@ -229,6 +235,22 @@ func (fp Payload) BoundaryBound() float64 {
 		return fp.MeshBound
 	}
 	return min(fp.Boundary, fp.MeshBound)
+}
+
+// BindFacetSlabs states slabs as FacetSlab for the payload's own held mesh, or drops the one it had when slabs is nil.
+func (fp *Payload) BindFacetSlabs(slabs []float64) {
+	fp.FacetSlab, fp.SlabMesh = slabs, occupancy.Binding{}
+	if slabs != nil {
+		fp.SlabMesh = occupancy.Bind(fp.Verts, fp.Tris)
+	}
+}
+
+// FacetSlabs returns FacetSlab where it is stated for this held mesh, or nil.
+func (fp Payload) FacetSlabs() []float64 {
+	if len(fp.FacetSlab) != len(fp.Tris) || !fp.SlabMesh.Matches(fp.Verts, fp.Tris) {
+		return nil
+	}
+	return fp.FacetSlab
 }
 
 // WideBound is the bound BindWide stated for this held mesh, or nil.

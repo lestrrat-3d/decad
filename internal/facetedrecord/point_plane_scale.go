@@ -80,6 +80,14 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next.DPair = max(SourceDiameterUpper(next.Verts, next.MeshBound), proofbound.AbsSumUpper(
 		proofbound.ProductUpper(fp.DPair, s), proofbound.ProductUpper(2, mesh.Round)))
 	next.BindWide(fp.WideBound().Placed(s, mesh.Round))
+	var slabs []float64
+	if held := fp.FacetSlabs(); held != nil && !rebuilt && len(next.Tris) == len(held) {
+		slabs = make([]float64, len(held))
+		for t, slab := range held {
+			slabs[t] = proofbound.AbsSumUpper(proofbound.ProductUpper(slab, s), mesh.Round)
+		}
+	}
+	next.BindFacetSlabs(slabs)
 	// A rebuild may move the surface past the rounding.
 	if bound := fp.BoundaryBound(); !rebuilt {
 		next.BindBoundary(proofbound.AbsSumUpper(proofbound.ProductUpper(bound, s), mesh.Round))
