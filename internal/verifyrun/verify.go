@@ -62,7 +62,7 @@ func Run(ctx context.Context, h Hooks, bodies []*topo.Body, cfg verifyConfig) (*
 		var err error
 		bodyReports, err = orderedwork.Run(ctx, meshbool.WithContactWorkers(ctx, 1), bodies, workers,
 			func(ctx context.Context, b *topo.Body) (*BodyReport, error) {
-				return verifyBody(ctx, h.Draft, b, cfg, req)
+				return verifyBody(ctx, h.Draft, h.Mesher, b, cfg, req)
 			})
 		if err != nil {
 			return nil, err
@@ -77,7 +77,7 @@ func Run(ctx context.Context, h Hooks, bodies []*topo.Body, cfg verifyConfig) (*
 			br = bodyReports[i]
 		} else {
 			var err error
-			br, err = verifyBody(ctx, h.Draft, b, cfg, req)
+			br, err = verifyBody(ctx, h.Draft, h.Mesher, b, cfg, req)
 			if err != nil {
 				return nil, err
 			}
@@ -322,7 +322,7 @@ func UndecidedPairDiag[B comparable](a, b B, nodeA, nodeB *topo.Body, verdict bo
 // not sampled. Exposed at package scope so an in-package test can construct
 // a body directly and assert on the returned BodyReport (task-list §4
 // item 4's validity fixtures).
-func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, b *topo.Body, cfg verifyConfig, req vocab.VerifyRequest) (*BodyReport, error) {
+func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, proven verifiedmesh.Mesher, b *topo.Body, cfg verifyConfig, req vocab.VerifyRequest) (*BodyReport, error) {
 	area := b.StatedArea()
 	bounds := b.StatedBounds()
 
@@ -431,7 +431,7 @@ func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, b *topo.Bo
 	case surveysRunnable && surveysAsked:
 		var surveyDiags []Diagnostic
 		var err error
-		surveys, surveyDiags, err = runSurveys(proofbound.NewWorkBudget(ctx), b, cfg)
+		surveys, surveyDiags, err = runSurveys(ctx, proofbound.NewWorkBudget(ctx), proven, b, cfg)
 		if err != nil {
 			return nil, err
 		}

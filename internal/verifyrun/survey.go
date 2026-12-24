@@ -1,6 +1,7 @@
 package verifyrun
 
 import (
+	"context"
 	"maps"
 
 	"github.com/lestrrat-3d/decad/internal/analyticundercut"
@@ -15,7 +16,9 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/radiussurvey"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
+	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
 	"github.com/lestrrat-3d/decad/internal/verifypublish"
 	vocab "github.com/lestrrat-3d/decad/report"
 
@@ -176,7 +179,7 @@ type surveyResults struct {
 // undecided. internal/verifyrun/publish.go's assembler maps the returned outcomes onto
 // the private result vocabulary; this function never builds that vocabulary
 // itself.
-func runSurveys(budget *proofbound.WorkBudget, b *topo.Body, cfg verifyConfig) (surveyResults, []Diagnostic, error) {
+func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body, cfg verifyConfig) (surveyResults, []Diagnostic, error) {
 	if err := survey2d.WallBudgetErr(budget); err != nil {
 		return surveyResults{}, nil, err
 	}
@@ -213,6 +216,8 @@ func runSurveys(budget *proofbound.WorkBudget, b *topo.Body, cfg verifyConfig) (
 			out.reason = surveyPayloadStaged
 		case facetedrecord.Payload:
 			out, err = facetedWall(budget, pl)
+		case breprecord.Payload, stackedrecord.Payload:
+			out, err = recordedWall(ctx, budget, mesher, b)
 		default:
 			// Any payload class this switch does not name — a loft or a draft
 			// body today (draft DD8) — has no implemented wall survey either.

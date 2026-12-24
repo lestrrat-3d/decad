@@ -380,7 +380,7 @@ before it.
 
 ## 8. Boolean results through history
 
-`pointquery.LocateBoolean` classifies a point against a mesh Boolean result
+`pointquery.LocateBoolean` classifies a point against a Boolean result
 by combining its operands' answers through the operation history
 (`agent-docs/operation-history-design.md`, "Point location through history").
 It answers about the set §2 proves its answers for, or hands the point to §2
@@ -394,11 +394,12 @@ moved accepted geometry. Its published bounds relate its held mesh to that set
 (`agent-docs/faceted-vertex-bounds-design.md` §2), so that set is §2's true
 region `T`. `agent-docs/prism-boolean-design.md` Part R, "Eligibility of an
 expandable body", states when the record is that set-equality proof, and
-`boolchain.Expandable` decides it. The route reads the same function and
-nothing else:
+`boolchain.Expandable` decides it. The route reads `boolchain.RecordedOperands`,
+which is that function for a mesh result and the last bullet for an exact one:
 
-- The payload is a `facetedrecord.Payload`. An analytic result is classified
-  by its own record (§7, §9, §10) or by §2.
+- The payload is a `facetedrecord.Payload`, or an exact record of the last
+  bullet. Any other analytic result is classified by its own record (§7, §10)
+  or by §2.
 - The document's producer record for the body is a `Cut`, `Union` or
   `Intersect` with the body as its output, read through `historyProducers`
   (`boolean_regroup.go`). A `Cut` must carry exactly a `target` and a `tool`.
@@ -411,6 +412,15 @@ nothing else:
   makes the body a leaf. A gap-shifted retry or an embedding reach moved
   accepted geometry, so the result is not the operation over its inputs,
   however small the move.
+- An exact result is a `breprecord.Payload` or a `stackedrecord.Payload` with
+  no warning that moves geometry, no `PrivateShift`, and a producer with two
+  inputs for a `Cut` or at least two for a `Union` or an `Intersect`. The exact
+  routes build the regularized operation over those inputs. Where a wall is
+  crossed the record holds rounded corners, and its displacement bounds how far
+  they lie from the denoted ones, so the set stays the operation itself. §9
+  answers first; it declines a displaced record, and the operands then answer.
+  A placement or a modify operation is another producer, so a moved or filleted
+  result is a leaf.
 
 Every other body is a leaf.
 

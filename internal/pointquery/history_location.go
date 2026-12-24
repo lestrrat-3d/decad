@@ -10,10 +10,10 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// LocateBoolean classifies the world point p against the set a mesh Boolean
-// result denotes, by combining its operands' answers through the operation
+// LocateBoolean classifies the world point p against the set a Boolean
+// result denotes, by its own record where that decides, else by combining its operands' answers through the operation
 // history src records (agent-docs/point-containment-design.md §8). Only a
-// body boolchain.Expandable accepts is combined; an operand is read through
+// body boolchain.RecordedOperands accepts is combined; an operand is read through
 // LocateRecord or, when it is itself such a result, through its own operands.
 // Every other operand reads Undecided. decided is false when the combination
 // leaves the point open; the caller then classifies against the verified
@@ -48,7 +48,7 @@ func (w historyWalk) locate(ctx context.Context, n *topo.Body) (Location, error)
 	if err != nil || decided {
 		return result, err
 	}
-	kind, inputs, ok := boolchain.Expandable(w.src, n)
+	kind, inputs, ok := boolchain.RecordedOperands(w.src, n)
 	if !ok {
 		return Undecided, nil
 	}

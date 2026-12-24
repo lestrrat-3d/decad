@@ -43,7 +43,7 @@ func (l PointLocation) String() string {
 // (agent-docs/point-containment-design.md §7), stacked prism, stack BRep or
 // line-only A7 crossing blind Cut (§9), and a full solid Revolve (§10) are
 // classified against their own records in exact arithmetic where their
-// boundaries are exact rational data, and a mesh Boolean result combines its
+// boundaries are exact rational data, and a Boolean result combines its
 // operands' exact answers through the operation history (§8); every other
 // body and point reads the verified mesh. tol is the positive tessellation
 // chord tolerance.
@@ -94,8 +94,7 @@ func (m *Mesh) pointQueryData() *pointquery.PreparedMesh {
 
 // locateExact runs LocatePoint's routes that answer without a mesh: the
 // exact analytic records (agent-docs/point-containment-design.md §7, §9,
-// §10) and the operation-history combination for a mesh Boolean result
-// (§8). decided is false when no route applies or the route leaves p open.
+// §10) and the operation-history combination for a Boolean result (§8). decided is false when no route applies or the route leaves p open.
 // They answer without a mesh, so it applies Tessellate's tolerance gates
 // itself first. It stays in root because §8 reads the document's producer
 // records through historyProducers, which only root holds.
@@ -114,7 +113,8 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 	if chord == 0 {
 		return pointquery.Undecided, false, fmt.Errorf(`%w: a zero chord tolerance admits no chord`, ErrDegenerate)
 	}
-	if _, faceted := payload.(facetedPayload); faceted {
+	switch payload.(type) {
+	case facetedPayload, brepPayload, stackedPrismPayload:
 		return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
 	}
 	return pointquery.LocateRecord(ctx, p, payload)

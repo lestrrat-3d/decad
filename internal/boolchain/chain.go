@@ -5,10 +5,12 @@
 package boolchain
 
 import (
+	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
@@ -176,6 +178,29 @@ func Expandable(src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body,
 		return 0, nil, false
 	}
 	return src.BooleanProducer(n)
+}
+
+// RecordedOperands is Expandable extended to the exact records of a Boolean: a
+// BRep or a stacked prism with no operation warning that moves geometry and no
+// private shift, whose producer is a Cut of two inputs or a Union or Intersect
+// of two or more. The exact routes build the regularized operation over their
+// inputs, and a displacement on the record bounds how far its held corners lie
+// from that set, so the set is the operation itself. A body whose record
+// changed since, by a placement or a modify operation, has another producer.
+func RecordedOperands(src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool) {
+	switch n.Payload.(type) {
+	case breprecord.Payload, stackedrecord.Payload:
+	default:
+		return Expandable(src, n)
+	}
+	if !WarningsMoveNoGeometry(n) || n.PrivateShift != nil {
+		return 0, nil, false
+	}
+	kind, inputs, ok := src.BooleanProducer(n)
+	if !ok || len(inputs) < 2 || kind == meshbool.OpCut && len(inputs) != 2 {
+		return 0, nil, false
+	}
+	return kind, inputs, true
 }
 
 // CommonStockSource authenticates Boolean producers and a direct unchanged Copy.

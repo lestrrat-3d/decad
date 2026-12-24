@@ -140,15 +140,20 @@ corners can differ from the recorded polygon even at zero `SectionDelta`.
 An exact history section cannot express that allowance.
 
 A mesh `Union`, `Cut` or `Intersect` result holds a mesh and keeps no section
-record. `Body.Section` reads its section from the two operands its public
+record. An exact BRep or stacked result keeps one for planes parallel to its
+slabs, unturned in its section frame, and that reading answers first. Where it
+returns `ErrUnsupported`, this route is tried, and where this route refuses too
+the caller gets the first refusal. `Body.Section` reads its section from the two operands its public
 operation record names, when that record proves the result denotes the
 operation over them exactly. The query reads the retained operands, retired or
 not, and consumes nothing. It replays no feature call.
 
 ### Admission of the result
 
-The body must be a `facetedPayload` that misses both smooth-loft classes and
-that `boolchain.Expandable` accepts (`agent-docs/prism-boolean-design.md` Part R,
+The body must be an exact BRep or stacked result, or a `facetedPayload` that
+misses both smooth-loft classes, that `boolchain.RecordedOperands` accepts
+(`agent-docs/point-containment-design.md` §8.1). For a mesh that is
+`boolchain.Expandable` (`agent-docs/prism-boolean-design.md` Part R,
 "Eligibility of an expandable body"): no point-cone trim and no operation
 warning naming an accepted change, such as a gap shift or an embedding reach.
 Its producer must be a public `Cut`, `Union` or `Intersect` with exactly two

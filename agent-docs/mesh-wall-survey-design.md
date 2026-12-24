@@ -1,7 +1,7 @@
 # Mesh wall and undercut survey design
 
 `Verify` with `WithMinWallThickness` surveys the wall of a faceted body, the result of a mesh Boolean, by casting rays
-through its held mesh, and with `WithPullDirection` surveys its undercuts the same way (§6). The survey finds thin
+through its held mesh (a BRep or stacked result gets a mesh for the question, §7), and with `WithPullDirection` surveys its undercuts the same way (§6). The survey finds thin
 walls and cannot rule them out, so it proves a body too thin and never proves one thick enough. The sampling is
 plain-data code in `internal/meshthick/`, and `internal/verifyrun/faceted_wall.go` turns it into the wall reading the
 report publishes.
@@ -59,3 +59,13 @@ The same tree answers the pull question.
 
 A face blocked by the body is a proven undercut whatever parting surface the mould takes: a face looking along the pull
 can only be formed by the half that moves along it, and material above the face stops that half.
+
+## 7. BRep and stacked results
+
+A `breprecord.Payload` or a `stackedrecord.Payload` holds no mesh, so `recordedWall` builds one for the question. It
+asks for `VerifyAll` at half the chord a Boolean of the body with itself would use (`booloperand.ChordShare`,
+`meshbool.PairChordFrom`), and reads W1 to W6 from it with the mesh's own proven bound in place of `MeshBound`. At the
+full chord that bound hides a wall a mesh Boolean of the same part proves too thin. A body with no such mesh, or one
+whose boundary is unproven, reads `DiagUnsupportedSurveyPayload`.
+
+`Verify` alone builds this mesh, and only when a tool thickness is asked for.
