@@ -149,6 +149,9 @@ func TrigFixedSeries(x *big.Int) (sin, cos, errUnits *big.Int) {
 	// indices 0..TrigSeriesTerms-1) the variable `term` already holds term
 	// index TrigSeriesTerms — the first OMITTED one — which is returned
 	// alongside the sum as the series' own remainder proof.
+	// product and divisor are storage the steps share: big.Int.Mul allocates a
+	// fresh result whenever its receiver is one of its factors.
+	var product, divisor big.Int
 	series := func(first *big.Int, k0 int64) (sum, remainder *big.Int) {
 		sum = new(big.Int)
 		term := new(big.Int).Set(first)
@@ -159,9 +162,9 @@ func TrigFixedSeries(x *big.Int) (sin, cos, errUnits *big.Int) {
 			} else {
 				sum.Sub(sum, term)
 			}
-			term.Mul(term, x2)
-			term.Rsh(term, TrigFixedBits)
-			term.Quo(term, big.NewInt(k*(k+1)))
+			product.Mul(term, x2)
+			product.Rsh(&product, TrigFixedBits)
+			term.Quo(&product, divisor.SetInt64(k*(k+1)))
 			k += 2
 		}
 		return sum, term

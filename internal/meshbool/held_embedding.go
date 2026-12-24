@@ -1947,6 +1947,41 @@ func (e *heldEmbedding) facetFailuresAfter(i int, done []bool, earlier []int) ([
 	return bad, collapsed, err
 }
 
+// firstFoldAmong is scanFacetFailures' loop for a first-fold scan with the box
+// memo and no record limit. It passes over i itself, the facets done names and
+// those whose box misses i's without a call for each, and charges them together
+// with the next pair it decides. So every pair is decided at the step count the
+// general loop would decide it at.
+func (e *heldEmbedding) firstFoldAmong(i int, cands []int, done []bool) ([]int, bool, bool, error) {
+	budget, own, box, boxOK := e.budget, e.triBox(i), e.box, e.boxOK
+	charged := 0
+	for at, j := range cands {
+		if j == i || done[j] {
+			continue
+		}
+		if !boxOK[j] {
+			e.triBox(j)
+		}
+		b := &box[j]
+		if own[0].X > b[1].X || b[0].X > own[1].X ||
+			own[0].Y > b[1].Y || b[0].Y > own[1].Y ||
+			own[0].Z > b[1].Z || b[0].Z > own[1].Z {
+			continue
+		}
+		if _, err := budget.StepN(uint64(at + 1 - charged)); err != nil {
+			return nil, false, false, err
+		}
+		charged = at + 1
+		if !e.pairOK(i, j, false) {
+			return []int{j}, false, true, nil
+		}
+	}
+	if _, err := budget.StepN(uint64(len(cands) - charged)); err != nil {
+		return nil, false, false, err
+	}
+	return nil, false, false, nil
+}
+
 func (e *heldEmbedding) scanFacetFailures(i int, done []bool, earlier []int,
 	firstOnly bool) ([]int, bool, bool, error) {
 	if zeroXpt(e.normal(i)) {
@@ -1955,6 +1990,9 @@ func (e *heldEmbedding) scanFacetFailures(i int, done []bool, earlier []int,
 	cands, err := e.candidates(i)
 	if err != nil {
 		return nil, false, false, err
+	}
+	if firstOnly && e.memoOn && done != nil && len(earlier) == 0 && e.budget.ReserveFn == nil {
+		return e.firstFoldAmong(i, cands, done)
 	}
 	var bad []int
 	for _, j := range cands {

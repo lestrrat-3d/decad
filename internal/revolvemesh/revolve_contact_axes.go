@@ -42,6 +42,9 @@ type revolveAxisCache struct {
 	// Slabs keep returned pointers stable without allocating every corner up front.
 	spare     []revolveCornerAxes
 	axisSpare []RevolveSepAxis
+	// fans is certifiedRevolveFans' answer. A pair that shares only a vertex it
+	// names needs no axis.
+	fans []bool
 }
 
 // storeAxis gives each computed corner axis a stable slot in this audit's cache.
@@ -89,6 +92,9 @@ func auditRevolvePairCached(data []RevolveAuditTri, tris [][3]int, shared [3]int
 	cache *revolveAxisCache) error {
 	if count != 1 {
 		return AuditRevolvePair(data, tris, shared, count, i, j, delta)
+	}
+	if cache.fans != nil && cache.fans[shared[0]] {
+		return nil
 	}
 	if revolveVertexIsolated(&data[i], tris[i], &data[j], tris[j], shared[0], delta, cache, i) ||
 		revolveVertexIsolated(&data[j], tris[j], &data[i], tris[i], shared[0], delta, cache, j) {

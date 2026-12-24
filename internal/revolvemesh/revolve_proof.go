@@ -63,6 +63,7 @@ func AngularSequence(input AngularInput, n int) (RevolveAngular, error) {
 	} else {
 		out.Step = proofbound.PointInterval(new(big.Rat).Quo(new(big.Rat).Sub(r1, r0), nRat))
 	}
+	half := big.NewRat(1, 2)
 	for l := range out.Samples {
 		frac := new(big.Rat).SetFrac64(int64(l), int64(n))
 		var cosIv, sinIv proofbound.RatInterval
@@ -93,8 +94,7 @@ func AngularSequence(input AngularInput, n int) (RevolveAngular, error) {
 				return RevolveAngular{}, ErrRevolveAngleEnclosure
 			}
 		}
-		cosHeld, _ := new(big.Rat).Mul(new(big.Rat).Add(cosIv.Lo, cosIv.Hi), big.NewRat(1, 2)).Float64()
-		sinHeld, _ := new(big.Rat).Mul(new(big.Rat).Add(sinIv.Lo, sinIv.Hi), big.NewRat(1, 2)).Float64()
+		cosHeld, sinHeld := intervalMidFloat(cosIv, half), intervalMidFloat(sinIv, half)
 		if proofbound.IsNonFinite(cosHeld) || proofbound.IsNonFinite(sinHeld) {
 			return RevolveAngular{}, ErrRevolveAngleEnclosure
 		}
@@ -109,6 +109,14 @@ func AngularSequence(input AngularInput, n int) (RevolveAngular, error) {
 		out.Gap = math.Max(out.Gap, gap)
 	}
 	return out, nil
+}
+
+// intervalMidFloat is the float nearest iv's midpoint. half is one half; it is
+// only read.
+func intervalMidFloat(iv proofbound.RatInterval, half *big.Rat) float64 {
+	sum := proofarith.AddRat(new(big.Rat), iv.Lo, iv.Hi)
+	mid, _ := proofarith.RatFloat64(proofarith.MulRat(sum, sum, half))
+	return mid
 }
 
 // IdealBasis is agent-docs/tessellation-design.md §8's axis basis as the EXACT

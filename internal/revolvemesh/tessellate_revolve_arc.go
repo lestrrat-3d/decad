@@ -142,9 +142,10 @@ func arcFixedMul(a, b arcFixedInterval) arcFixedInterval {
 	}
 	// Rsh rounds a negative integer toward minus infinity. Negating that
 	// floor gives the outward ceiling for the upper endpoint.
-	lo = new(big.Int).Rsh(lo, proofbound.TrigFixedBits)
-	hi = new(big.Int).Neg(new(big.Int).Rsh(new(big.Int).Neg(hi), proofbound.TrigFixedBits))
-	return arcFixedInterval{lo, hi}
+	floor := new(big.Int).Rsh(lo, proofbound.TrigFixedBits)
+	hi = new(big.Int).Neg(hi)
+	hi.Rsh(hi, proofbound.TrigFixedBits)
+	return arcFixedInterval{floor, hi.Neg(hi)}
 }
 
 // RevolveArcIntegralSteps is the fixed certified-subdivision budget one

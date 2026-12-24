@@ -1104,6 +1104,18 @@ facet interiors meet only on their shared vertex/edge paths; every
 non-adjacent pair is disjoint. Shared vertices and shared edges are the only
 admitted contacts.
 
+A pole's fan holds one facet per angular sample, so its vertex-sharing pairs
+grow with the square of the sample count. `certifiedRevolveFans` proves such a
+fan as a whole. The facets around the vertex must form one closed ring, and
+every facet normal must read strictly positive on one fixed direction past the
+displacement's allowance. Each facet then projects one to one onto a sector, and
+the sectors turn one way round the vertex. Their number of turns is an integer
+that cannot change under the displacement, so the exact count at the stored
+vertices, which must be one, holds for the whole family. The pairs of a proven
+fan that share only its vertex need no test of their own. An unproven fan
+refuses nothing: the pair tests decide it. The pairs of a proven fan still
+charge the work budget.
+
 The revolve candidate search chooses between a one-axis sweep and a spatial
 tree. Both retain every pair whose boxes cannot be separated, and every pair
 sharing a vertex. A histogram estimates the sweep's visits before choosing it;

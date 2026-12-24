@@ -33,6 +33,16 @@ func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis
 	}
 	poleIv := proofbound.Interval(minusOneRat(), oneRat())
 	poleRadial := proofbound.IvVec3Add(proofbound.IvVec3Mul(idealBasis.E0, poleIv), proofbound.IvVec3Mul(idealBasis.E1, poleIv))
+	// Only the largest gap is published, so a component proven no larger than
+	// one already read (ringGapWithin) needs no exact reading of its own.
+	var radialTerms [][3]ringTerm
+	if meridianSamples(loops) >= ringGapMinSamples {
+		radialTerms = make([][3]ringTerm, angular.Samples)
+		for l, radial := range radials {
+			radialTerms[l] = ringTermsOf(radial)
+		}
+	}
+	largest := 0.0
 	for li := range loops {
 		for si := range loops[li] {
 			s := &loops[li][si]
@@ -51,6 +61,12 @@ func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis
 				} else {
 					zeroAxial[i] = axial[i].Lo.Sign() == 0 && axial[i].Hi.Sign() == 0
 				}
+			}
+			filtered := radialTerms != nil && !s.OnAxis
+			var axialTerms [3]ringTerm
+			var rhoTerm ringTerm
+			if filtered {
+				axialTerms, rhoTerm = ringTermsOf(axial), ringTermOf(s.RhoIv)
 			}
 			// agent-docs/tessellation-design.md §9's ring-collapse detection, run
 			// BEFORE and AFTER placement: a sample with ρ > 0 whose angular
@@ -78,9 +94,15 @@ func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis
 				gaps := axisGap
 				for i, stationary := range fixed {
 					if !stationary {
+						if filtered && ringGapWithin(axialTerms[i], radialTerms[l][i], rhoTerm, VecComponent(local, i), largest) {
+							continue
+						}
 						product := proofbound.IntervalMul(radial[i], s.RhoIv)
 						ideal := ringAxialSum(axial[i], product, zeroAxial[i])
 						gaps[i] = proofbound.IntervalFloatError(ideal, VecComponent(local, i))
+						if gaps[i] > largest {
+							largest = gaps[i]
+						}
 					}
 				}
 				gapC := proofbound.Radius3D(max(gaps[0], gaps[1], gaps[2]))
@@ -110,6 +132,14 @@ func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis
 		}
 	}
 	return vertices, deltaC, deltaR, nil
+}
+
+func meridianSamples(loops [][]RevMeridian) int {
+	count := 0
+	for _, loop := range loops {
+		count += len(loop)
+	}
+	return count
 }
 
 // ringAxialSum can return the owned product directly because its only
