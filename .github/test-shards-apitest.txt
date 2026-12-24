@@ -3717,6 +3717,7 @@
 12	0.00	TestCutJoinedKeepsRoles
 12	0.00	TestCutJoinedTouchingAtAPoint
 12	0.00	TestStackedUnionDisplacedCentroid
+12	0.13	TestStackedUnionPairCentroid
 12	0.00	TestCutJoinedBlend
 12	0.00	TestCutJoinedHoleRims
 12	0.00	TestJoinedRimKeepsSelector
