@@ -153,20 +153,52 @@ func (s TrueSurface) nearly(t TrueSurface) (aligned, ok bool) {
 	return false, false
 }
 
-// circleGap bounds how far apart two cylinders about one direction lie, each point of one from the other. It is infinite for
-// any other pair.
-func (s TrueSurface) circleGap(t TrueSurface) float64 {
-	if s.Cylinder == nil || t.Cylinder == nil {
+// apart bounds how far a point of s in box lies from t, for two planes or two cylinders. It is 0 for one surface and infinite
+// for a pair that turns apart by more than the rounding of its records. Where the normals or axes are not proven parallel,
+// the two drift apart by at most their turn times the way from t's origin to the far corner of box.
+func (s TrueSurface) apart(t TrueSurface, box [2]r3.Vec) float64 {
+	if s.same(t) {
+		return 0
+	}
+	switch {
+	case s.Plane != nil && t.Plane != nil:
+		n, okN := s.Plane.normal()
+		m, okM := t.Plane.normal()
+		p, q := dyadicVec(s.Plane.plane.o), dyadicVec(t.Plane.plane.o)
+		if !okN || !okM {
+			break
+		}
+		size := 1 + largestCoordinate(p) + largestCoordinate(q)
+		return proofbound.AbsSumUpper(n.Dot(q.Sub(p)), s.Plane.delta, t.Plane.delta, cornerSlack*size,
+			drift(n, m, proof.DvIsZero(proof.DvCross(s.Plane.plane.n, t.Plane.plane.n)), q, box))
+	case s.Cylinder != nil && t.Cylinder != nil:
+		c, d := s.Cylinder, t.Cylinder
+		n, okN := c.Axis.Normalize()
+		m, okM := d.Axis.Normalize()
+		if !okN || !okM {
+			break
+		}
+		size := 1 + largestCoordinate(c.Origin) + largestCoordinate(d.Origin) + max(c.Radius, d.Radius)
+		return proofbound.AbsSumUpper(c.Radius-d.Radius, n.Cross(d.Origin.Sub(c.Origin)).Len(), c.Delta, d.Delta, cornerSlack*size,
+			drift(n, m, proof.DvIsZero(proof.DvCross(proof.DyVec(c.Axis), proof.DyVec(d.Axis))), d.Origin, box))
+	}
+	return math.Inf(1)
+}
+
+// drift bounds |n ∓ m|·|x − from| over the points x of box, for two unit directions n and m that turn apart by the sine of
+// their angle at most. It is 0 for proven parallel directions and infinite past the rounding of a record.
+func drift(n, m r3.Vec, parallel bool, from r3.Vec, box [2]r3.Vec) float64 {
+	if parallel {
+		return 0
+	}
+	sin := n.Cross(m).Len()
+	if !(sin <= 0x1p-46) {
 		return math.Inf(1)
 	}
-	c, d := s.Cylinder, t.Cylinder
-	n, okN := c.Axis.Normalize()
-	m, okM := d.Axis.Normalize()
-	if !okN || !okM || n.Cross(m).Len() > 0x1p-46 {
-		return math.Inf(1)
-	}
-	size := 1 + largestCoordinate(c.Origin) + largestCoordinate(d.Origin) + max(c.Radius, d.Radius)
-	return proofbound.AbsSumUpper(c.Radius-d.Radius, n.Cross(d.Origin.Sub(c.Origin)).Len(), c.Delta, d.Delta, cornerSlack*size)
+	lo, hi := box[0].Sub(from), box[1].Sub(from)
+	way := r3.Vec{X: max(math.Abs(lo.X), math.Abs(hi.X)), Y: max(math.Abs(lo.Y), math.Abs(hi.Y)), Z: max(math.Abs(lo.Z), math.Abs(hi.Z))}
+	// The rounding of the two unit vectors turns each by less than 2⁻⁵¹.
+	return proofbound.ProductUpper(proofbound.AbsSumUpper(sin, 0x1p-49), way.Len()*(1+cornerSlack))
 }
 
 // outward reports whether facet f's normal points along the normal of its plane, or away from the axis of its cylinder.
@@ -191,15 +223,10 @@ func dyadicVec(v proof.DyV3) r3.Vec {
 
 func (p *SourcePlane) normal() (r3.Vec, bool) { return dyadicVec(p.plane.n).Normalize() }
 
-// surfaceAt returns, for facet f, a function that gives a slab holding every point of f's true piece within reach of a
-// center. The center and the slab's place are relative to at and to the center. The piece lies on a surface F = 0 whose
-// gradient at the center is known, and F departs from its tangent there by at most K·reach²/2, for K the largest second
-// derivative within reach. It reports false for a facet that names no exact surface.
-func (bm *BoolMesh) surfaceAt(f int, at r3.Vec) (func(center r3.Vec, reach float64) (slab, bool), bool) {
-	return bm.surfaceOf(f).near(at)
-}
-
-// near is surfaceAt for the surface s.
+// near returns a function that gives a slab holding every point of the true piece within reach of a center. The center and
+// the slab's place are relative to at and to the center. The piece lies on a surface F = 0 whose gradient at the center is
+// known, and F departs from its tangent there by at most K·reach²/2, for K the largest second derivative within reach. It
+// reports false where no exact surface is named.
 func (s TrueSurface) near(at r3.Vec) (func(center r3.Vec, reach float64) (slab, bool), bool) {
 	switch {
 	case s.Screw != nil:
@@ -224,7 +251,7 @@ func (s TrueSurface) near(at r3.Vec) (func(center r3.Vec, reach float64) (slab, 
 	}, ok
 }
 
-// cylinderTangent is the slab of surfaceAt for F = ρ − Radius, whose second derivative is at most 1/ρ.
+// cylinderTangent is the slab of near for F = ρ − Radius, whose second derivative is at most 1/ρ.
 func cylinderTangent(c *SlabCylinder, at r3.Vec, reach float64) (slab, bool) {
 	axis, ok := c.Axis.Normalize()
 	from := at.Sub(c.Origin)
@@ -239,7 +266,7 @@ func cylinderTangent(c *SlabCylinder, at r3.Vec, reach float64) (slab, bool) {
 		half: proofbound.AbsSumUpper(c.Delta, bend(1/least, reach), 8*cornerSlack*size)}, true
 }
 
-// torusTangent is the slab of surfaceAt for F = d − Minor, with d the distance from the circle. Its second derivative is
+// torusTangent is the slab of near for F = d − Minor, with d the distance from the circle. Its second derivative is
 // at most 1/d in the half plane through the axis and at most 1/ρ around the axis. A sphere's is at most 1/d.
 func torusTangent(t *TrueTorus, at r3.Vec, reach float64) (slab, bool) {
 	axis, ok := t.Axis.Normalize()
@@ -268,7 +295,7 @@ func torusTangent(t *TrueTorus, at r3.Vec, reach float64) (slab, bool) {
 		half: proofbound.AbsSumUpper(t.Delta, bend(max(second, 1/least), reach), 8*cornerSlack*size)}, true
 }
 
-// twistTangent is the slab of surfaceAt for a twisted wall. With r, t and z a point's places along Radial, Turn and Axis,
+// twistTangent is the slab of near for a twisted wall. With r, t and z a point's places along Radial, Turn and Axis,
 //
 //	F = cos(Lead·z)·r + sin(Lead·z)·t − Offset.
 //
@@ -289,7 +316,7 @@ func twistTangent(w *surfacegeom.Twist, delta float64, at r3.Vec, reach float64)
 		half: proofbound.DivUpper(half, steep*(1-cornerSlack))}, true
 }
 
-// screwSlab is the slab of surfaceAt for a screw surface. In the half plane at angle θ about the axis the swept line has slid by
+// screwSlab is the slab of near for a screw surface. In the half plane at angle θ about the axis the swept line has slid by
 // Pitch·θ/2π, so with (a, b) the line's unit normal over (ρ, z)
 //
 //	F = a·(ρ − Rho1) + b·(z − Pitch·θ/2π − Z1).

@@ -294,7 +294,7 @@ func (m *cornerMesh) hollowFaces(at r3.Vec, reach float64, without bool, facets 
 // at the corner, or the facet's own where none is known. normal is the facet's, out of the set.
 func (m *cornerMesh) hollowPlane(f int, at r3.Vec, reach float64, normal r3.Vec) hollowFace {
 	if m.bm.DecidedBound == nil {
-		if near, ok := m.bm.surfaceAt(f, at); ok {
+		if near, ok := m.surfaceOf(f).near(at); ok {
 			if s, ok := near(r3.Vec{}, reach); ok && math.Abs(s.normal.Dot(normal)) > 0.5 {
 				turn := math.Copysign(1, s.normal.Dot(normal))
 				return hollowFace{normal: s.normal.Scale(turn), height: turn * s.height, exact: true, half: s.half}

@@ -41,8 +41,9 @@ type rimPoint struct {
 	// decided is how far a corner lies at most from the one of the solid the result states: rim without the move the gap
 	// tolerance gave an operand.
 	decided float64
-	// reads remembers the places read around the point (followPlaces).
-	reads *placeReads
+	// joined remembers what joinedPlaces found, and own what ownParts did.
+	joined *joinedSet
+	own    *ownRead
 }
 
 // cornerBound is a corner's bound, as stated and as decided (rimPoint).
@@ -119,6 +120,9 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 				misses++
 			} else if !ok || met.rim < bound.rim {
 				bound, ok = met, true
+			}
+			if ok && bound.rim > vague {
+				misses++
 			}
 		}
 		if err := cmp.Or(pair[0].err, pair[1].err); err != nil {
@@ -237,15 +241,7 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 		within float64
 		found  bool
 	}
-	corners, owned := map[int]ball{}, map[int][]meetBall{}
-	own := func(i int) []meetBall {
-		balls, ok := owned[i]
-		if !ok {
-			balls = ownParts(pair, segs, &points[i])
-			owned[i] = balls
-		}
-		return balls
-	}
+	corners := map[int]ball{}
 	for k, passes := range passed {
 		// A corner is placed only while what it can raise the point to is more than the others did.
 		slices.SortStableFunc(passes, func(a, b pass) int { return cmp.Compare(b.near, a.near) })
@@ -255,7 +251,7 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 			}
 			c := points[ps.corner]
 			placed, read := corners[ps.corner]
-			if !read && leftFarOff(own(ps.corner), points[k].at.Sub(c.at), ps.near) {
+			if !read && leftFarOff(ownParts(pair, segs, &points[ps.corner]), points[k].at.Sub(c.at), ps.near) {
 				raised[k] = max(raised[k], ps.near)
 				break
 			}
@@ -287,10 +283,10 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 	return nil
 }
 
-// leftFarOff reports that one of balls, about a corner, reaches as far as near from the point at off beside the corner. A
-// ball that holds them all then does too, so it cannot show that the corner keeps closer to that point.
+// leftFarOff reports that one of balls, about a corner, reaches as far as near from the point at off beside the corner.
+// trueCorner's ball holds the balls ownParts left, so it then reaches as far and leaves near as it is.
 func leftFarOff(balls []meetBall, off r3.Vec, near float64) bool {
-	return slices.ContainsFunc(balls, func(b meetBall) bool { return off.Sub(b.center).Len()+b.radius >= near })
+	return slices.ContainsFunc(balls, func(b meetBall) bool { return (off.Sub(b.center).Len()+b.radius)*(1-cornerSlack) >= near })
 }
 
 // maxRimWalk is how many segments alongRim follows from a corner before it gives up.
@@ -426,11 +422,17 @@ type cornerMesh struct {
 	creases map[creaseVertex][]int
 	op      OperationKind
 	// flushFaces remembers flush by the two source faces.
-	flushFaces map[[2]int]bool
+	flushFaces map[[2]int]float64
 	// flushCurves remembers flushRims by the source faces of the cap and the two walls.
 	flushCurves map[[3]int]float64
-	// normals remembers unitNormal by facet.
-	normals map[int]r3.Vec
+	// normals remembers unitNormal by facet, surfaces surfaceOf, and edges creaseEdges.
+	normals  map[int]r3.Vec
+	surfaces map[int]TrueSurface
+	edges    map[int][]creaseEdge
+	// region remembers extent.
+	region *[2]r3.Vec
+	// reads is the first operand's scratch space of joinedPlaces.
+	reads *placeReads
 	// apart is the first operand's record of meetClear by a facet of each operand.
 	apart  map[[2]int]bool
 	charge func(n int) error
@@ -746,7 +748,7 @@ func (m *cornerMesh) creaseTube(at r3.Vec, c crease, run creaseRun, reach, d, si
 // closer end counts, with how far the edge leans from the axis.
 func (m *cornerMesh) rulingTube(c crease, size float64) float64 {
 	bm := m.bm
-	other, wall := bm.surfaceOf(c.facets[0]), bm.surfaceOf(c.facets[1])
+	other, wall := m.surfaceOf(c.facets[0]), m.surfaceOf(c.facets[1])
 	if wall.Cylinder == nil {
 		other, wall = wall, other
 	}

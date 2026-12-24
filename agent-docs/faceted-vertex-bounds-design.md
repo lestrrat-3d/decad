@@ -232,8 +232,8 @@ its `δ`. So a point where a crease meets the other operand is always in some pl
 also where it passes from one crease to the next, and starts at `p`, so it never leaves the places that hang together with
 `p`. It can end only by meeting another such point, and then both vanish. ∎
 
-The rule refuses where a mesh ends beside a place and past 256 places. After 32 refusals in one Boolean it is not asked
-again, because one already leaves the body undecided.
+The rule refuses where a mesh ends beside a place and past 256 places. After 32 refusals or bounds past `vagueCorner` in one
+Boolean it is not asked again, because one already leaves the body undecided.
 
 *Reach.* At the end of the way the corner also lies on the three true surfaces (Exact surfaces, below). `trueReach` leaves
 out the parts of the places those surfaces do not pass through. Within `r` of a point, a surface lies within `K·r²/2` of
@@ -266,6 +266,10 @@ Three more cases need no such cut:
 A move by the gap tolerance can part two circles that were one. A point of the crease then lies on the result's boundary,
 or inside the other solid and no deeper than the circles are apart, so the other wall passes that close to it. `flushRims`
 takes such circles too, with that distance as `off`, where it is no more than the move the bounds charge.
+
+Two surfaces that differ by rounding are not one, so `flush` and `flushRims` state how far apart they lie as `off`
+(`TrueSurface.apart`). Where the normals or axes are not proven parallel, that includes their drift over the operand: the
+sine between them times the way from the second surface's origin to the far corner of the operand's box.
 
 **Exact surfaces.** A corner needs the surface under a facet's true piece, also where the face's tag no longer proves a
 normal. `BoolMesh.TrueSurfaceOf` names it from these sources:
