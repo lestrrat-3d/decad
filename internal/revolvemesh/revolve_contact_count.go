@@ -187,8 +187,11 @@ func (c *revolveBoxCounter) flush() {
 // charge holds visits up to one poll interval, which bounds the work past a
 // ceiling or a cancellation.
 func (c *revolveBoxCounter) charge(n int) {
-	c.visits += uint64(n)
 	c.charged += uint64(n)
+	if c.bounding {
+		n = 1 // the bound's n is one box test
+	}
+	c.visits += uint64(n)
 	if c.visits >= proofbound.WorkPollInterval {
 		c.flush()
 	}

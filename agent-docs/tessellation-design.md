@@ -570,7 +570,9 @@ The build first adds up cheap upper bounds of the counts: two charges for each s
 leaf's box in place of its members'. While their sum fits the ceiling no attempt of the call can be refused, so the
 exact counts are put off. A bound that does not fit makes the call count the attempts it put off exactly, in order,
 and then the new one. That last count stops as soon as the work left cannot pass the ceiling. The call therefore
-refuses exactly where the counts do (`revolvemesh.PairWork`). The whole candidate list and
+refuses exactly where the counts do (`revolvemesh.PairWork`). Finding bounds has limits of its own: one call spends at
+most `MaxFacetPairTestsPerCall` steps on it, and the walk of one tree at most a quarter of that. Past either limit the
+unfinished bound is dropped and the attempt is counted exactly, so a bound never refuses. The whole candidate list and
 its exact-test allowance fit that budget before any exact pair predicate starts;
 exceeding it refuses before the next scan or predicate. The exact audit uses
 the same predicates and required-contact rules as before. Overflow or a finer

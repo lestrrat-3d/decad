@@ -3,7 +3,6 @@ package revolvemesh
 import (
 	"context"
 	"errors"
-	"math"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
@@ -19,7 +18,18 @@ type PairWork struct {
 	// bound is at least exact plus the work of every pending mesh.
 	bound   uint64
 	pending []RevolveFacetAudit
+	// spent is the work of finding bounds, across the call. maxPairBoundWork
+	// limits it.
+	spent uint64
 }
+
+// maxPairBoundWork is the most work one call spends on bounds. A mesh that
+// needs more is counted as CheckWork counts it.
+const maxPairBoundWork = proofbound.MaxFacetPairTestsPerCall
+
+// maxPairBoundWalk is the most box tests the bound of one tree makes, and the
+// most leaf shares it keeps.
+const maxPairBoundWalk = maxPairBoundWork / 4
 
 // Check charges the work an audit of a would do, and returns CheckWork's
 // refusal when the call's work passes the ceiling.
@@ -30,11 +40,13 @@ func (w *PairWork) Check(ctx context.Context, a RevolveFacetAudit) error {
 		_, err := a.CheckWork(ctx, w.exact)
 		return err
 	}
-	s, err := newPairSearch(ctx, a, margin)
+	budget := &revolveCandidateBudget{parent: proofbound.NewWorkBudget(ctx), remaining: maxPairBoundWork - w.spent}
+	s, bounded, err := newPairSearch(budget, a, margin)
+	w.spent += budget.used
 	if err != nil {
 		return err
 	}
-	if w.putOff(a, s.bound) {
+	if bounded && w.putOff(a, s.bound) {
 		return nil
 	}
 	for _, p := range w.pending {
@@ -45,6 +57,12 @@ func (w *PairWork) Check(ctx context.Context, a RevolveFacetAudit) error {
 		}
 	}
 	w.bound, w.pending = w.exact, nil
+	if !bounded {
+		work, err := a.CheckWork(ctx, w.exact)
+		w.exact += work
+		w.bound = w.exact
+		return err
+	}
 	if w.putOff(a, s.bound) {
 		return nil
 	}
@@ -85,13 +103,22 @@ type pairSearch struct {
 
 // newPairSearch sets the search up and bounds its work. A sweep's visit finds
 // at most one pair, so its visits count twice. A tree is walked with the box of
-// each leaf standing for the boxes in it (leafBound).
-func newPairSearch(ctx context.Context, a RevolveFacetAudit, margin float64) (*pairSearch, error) {
-	budget := &revolveCandidateBudget{parent: proofbound.NewWorkBudget(ctx), remaining: math.MaxUint64}
-	s := &pairSearch{boxes: a.boxes, gap: newRevolveBoxGap(margin)}
+// each leaf standing for the boxes in it (leafBound). It returns false when the
+// budget runs out first, which says nothing about the mesh.
+func newPairSearch(budget *revolveCandidateBudget, a RevolveFacetAudit, margin float64) (*pairSearch, bool, error) {
+	s := &pairSearch{}
+	err := s.prepare(budget, a, margin)
+	if errors.Is(err, proofbound.ErrWallWorkBudget) {
+		return nil, false, nil
+	}
+	return s, err == nil, err
+}
+
+func (s *pairSearch) prepare(budget *revolveCandidateBudget, a RevolveFacetAudit, margin float64) error {
+	*s = pairSearch{boxes: a.boxes, gap: newRevolveBoxGap(margin)}
 	var err error
 	if s.sweep, err = preferContactSweep(budget, a.boxes, margin); err != nil {
-		return nil, err
+		return err
 	}
 	if s.sweep {
 		s.order, s.ends, s.visits, err = planSweepVisits(budget, a.boxes, s.gap)
@@ -99,17 +126,17 @@ func newPairSearch(ctx context.Context, a RevolveFacetAudit, margin float64) (*p
 		err = s.setTree(budget)
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := chargeIncidentCandidates(budget, a.tris, len(a.verts)); err != nil {
-		return nil, err
+		return err
 	}
 	s.fixed = budget.used
 	s.bound = s.fixed + 2*s.visits
 	if !s.sweep {
-		err = s.boundTree(budget)
+		return s.boundTree(budget)
 	}
-	return s, err
+	return nil
 }
 
 func (s *pairSearch) setTree(budget *revolveCandidateBudget) error {
@@ -121,16 +148,21 @@ func (s *pairSearch) setTree(budget *revolveCandidateBudget) error {
 	return err
 }
 
-// boundTree sets the bound to all that budget has charged and the bound of the
-// walk, and keeps each leaf's share.
+// boundTree adds the bound of the walk to the bound, and keeps each leaf's
+// share. It charges one step for each box test, and makes maxPairBoundWalk at
+// most.
 func (s *pairSearch) boundTree(budget *revolveCandidateBudget) error {
 	if len(s.boxes) == 0 {
 		return nil
 	}
-	c := revolveBoxCounter{tree: s.tree, boxes: s.boxes, gap: s.gap, budget: budget, bounding: true}
+	walk := revolveCandidateBudget{parent: budget.parent, remaining: min(budget.remaining, maxPairBoundWalk)}
+	c := revolveBoxCounter{tree: s.tree, boxes: s.boxes, gap: s.gap, budget: &walk, bounding: true}
 	c.group(0, 0)
 	c.flush()
-	s.bound, s.leaves = budget.used, c.leaves
+	budget.remaining -= walk.used
+	budget.used += walk.used
+	s.bound += c.charged
+	s.leaves = c.leaves
 	return c.err
 }
 
