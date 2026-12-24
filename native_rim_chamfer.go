@@ -262,6 +262,13 @@ func upperRimStock(ctx context.Context, stock *topo.Body, b measurement.Box, hin
 		return false
 	}
 
+	level := proofbound.RatFloatDown(hinge) - b.Bound.Base()
+	fp, _, settleErr := facetedrecord.SettledNear(ctx, stock, facetedrecord.InBox(
+		b.Min.Sub(r3.Vec{X: b.Bound.Base(), Z: b.Bound.Base()}).Add(r3.Vec{Y: level - b.Min.Y}),
+		b.Max.Add(r3.Vec{X: b.Bound.Base(), Y: math.Inf(1), Z: b.Bound.Base()})))
+	if settleErr != nil {
+		return false
+	}
 	err := math.Nextafter(b.Bound.Base()+fp.MeshBound, math.Inf(1))
 	loX := math.Nextafter(b.Min.X-err, math.Inf(-1))
 	hiX := math.Nextafter(b.Max.X+err, math.Inf(1))

@@ -3,6 +3,7 @@ package meshbool
 import (
 	"cmp"
 	"context"
+	"errors"
 	"math"
 	"slices"
 	"sync"
@@ -16,7 +17,27 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
-const maxAlongEdges = 4096
+const (
+	maxAlongEdges = 4096
+	// maxAlongWork bounds the work newAlongRead does to follow the creases of one operation, and maxCreaseWork the work
+	// creaseBound does for one edge. Past either there is no bound, as where no window gives one. Neither draws on the
+	// budget of the pass that built the operands: a build is not refused over a bound that nobody may read. Each edge
+	// counts alone, so the answer does not depend on how many workers share the edges or on which edges are asked for.
+	maxAlongWork  = 1 << 28
+	maxCreaseWork = 1 << 28
+)
+
+var errAlongWork = errors.New("surface bound work limit")
+
+// workLimit is a charge that refuses past limit, and answers ctx.
+func workLimit(ctx context.Context, limit int) func(int) error {
+	return func(n int) error {
+		if limit -= n; limit < 0 {
+			return errAlongWork
+		}
+		return ctx.Err()
+	}
+}
 
 // ownTwins gives m an edge table of its own where the operand's is metered by the budget of the pass that built it: that
 // budget may be spent by the time the surface is read.
@@ -53,18 +74,19 @@ type AlongRead struct {
 
 // newAlongRead finds the edges that hang together with points and keeps what reading the bounds near them needs.
 func newAlongRead(ctx context.Context, a, b *BoolMesh, op OperationKind, points []AlongPoint) (*AlongRead, error) {
-	free := func(int) error { return ctx.Err() }
-	pair := [2]*cornerMesh{{ctx: ctx, bm: a, charge: free, op: op}, {ctx: ctx, bm: b, charge: free, op: op}}
+	charge := workLimit(ctx, maxAlongWork)
+	pair := [2]*cornerMesh{{ctx: ctx, bm: a, charge: charge, op: op}, {ctx: ctx, bm: b, charge: charge, op: op}}
 	pair[0].ownTwins()
 	pair[1].ownTwins()
 	r := &AlongRead{a: a.compact(), b: b.compact(), op: op, Points: points}
 	seen := map[[3]int]struct{}{}
 	for _, p := range points {
 		found, ok := alongCreases(pair, p, seen)
-		if err := cmp.Or(ctx.Err(), pair[0].err, pair[1].err); err != nil {
+		err := cmp.Or(ctx.Err(), pair[0].err, pair[1].err)
+		if err != nil && !errors.Is(err, errAlongWork) {
 			return nil, err
 		}
-		if !ok || len(seen) > maxAlongEdges {
+		if err != nil || !ok || len(seen) > maxAlongEdges {
 			r.open = true
 			return r, nil
 		}
@@ -118,20 +140,20 @@ func (c CornerReach) Near(e SurfacePatch, times, margin float64) bool {
 	return !(pointSegDist3(c.At, e.A, e.B) > proofbound.AbsSumUpper(e.Radius, margin, times*c.Reach))
 }
 
-// Clear reports that no window of a corner comes near edges, none of which lies within margin of both operands. A window
+// Clear reports as apart that no window of a corner comes near edges, none of which lies within margin of both operands. A window
 // under a quarter of margin does not. The others are wide, and stay margin and 4 times their reach away. window is the
 // largest of the first kind.
-func (c CornerSurface) Clear(edges []SurfacePatch, margin float64) (window float64, wide []CornerReach, clear bool) {
-	clear = true
+func (c CornerSurface) Clear(edges []SurfacePatch, margin float64) (window float64, wide []CornerReach, apart bool) {
+	apart = true
 	for _, w := range c.reaches {
 		if 4*w.Reach < margin {
 			window = max(window, w.Reach)
 			continue
 		}
 		wide = append(wide, w)
-		clear = clear && !slices.ContainsFunc(edges, func(e SurfacePatch) bool { return w.Near(e, 4, margin) })
+		apart = apart && !slices.ContainsFunc(edges, func(e SurfacePatch) bool { return w.Near(e, 4, margin) })
 	}
-	return window, wide, clear
+	return window, wide, apart
 }
 
 // NearEdges tells which of edges bm comes within margin of, past the edge's own radius.
@@ -316,7 +338,7 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 		var own [2][2]*cornerMesh
 		for i, meshes := range [2][2]*cornerMesh{pair, raised} {
 			for k, m := range meshes {
-				own[i][k] = &cornerMesh{ctx: m.ctx, bm: m.bm, tree: m.tree, op: m.op, twins: m.twins, gate: &gate, charge: m.charge}
+				own[i][k] = &cornerMesh{ctx: m.ctx, bm: m.bm, tree: m.tree, op: m.op, twins: m.twins, gate: &gate}
 			}
 		}
 		for !failed.Load() {
@@ -325,16 +347,23 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 				return
 			}
 			// The bound without the patches serves where no window read for it met one.
-			clear := func(reach float64) bool {
+			charge := workLimit(pair[0].ctx, maxCreaseWork)
+			for _, meshes := range own {
+				for _, m := range meshes {
+					// What one edge costs must not depend on the one read before it.
+					m.charge, m.beside.s, m.beside.reach = charge, [2]r3.Vec{}, math.Inf(-1)
+				}
+			}
+			unmet := func(reach float64) bool {
 				return !meetsPatch(patches, found[i].s, proofbound.AbsSumUpper(reach, found[i].radius))
 			}
 			e := math.Inf(1)
 			by := own[0]
-			if clear(0) {
+			if unmet(0) {
 				by[0].reach, by[1].reach = 0, 0
 				e = creaseBound(by, found[i].s, found[i].radius, found[i].guess)
 			}
-			if len(patches) > 0 && !clear(max(by[0].reach, by[1].reach)) {
+			if len(patches) > 0 && !unmet(max(by[0].reach, by[1].reach)) {
 				by = own[1]
 				e = creaseBound(by, found[i].s, found[i].radius, found[i].guess)
 			}
@@ -550,6 +579,7 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64) float6
 		if len(facets) == 0 {
 			return 0 // The boundaries do not come near one another here.
 		}
+		m.spend(rimCornerWork + len(facets))
 		side := &sides[k]
 		for _, f := range facets {
 			n := m.unitNormal(f)
@@ -578,6 +608,9 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64) float6
 		far := 0.0
 		for _, x := range a {
 			for _, y := range b {
+				if pair[0].spend(rimCornerWork + len(x.moves) + len(y.moves)); pair[0].err != nil {
+					return math.Inf(1)
+				}
 				if noFilm(pair, x.planes, y.planes) {
 					continue
 				}
@@ -715,11 +748,11 @@ func (m *cornerMesh) segPlanes(side *segSide, s [2]r3.Vec, reach float64, withou
 		return
 	}
 	// probe reports that the point 0.9·reach along way from the end of the segment that lies farther that way is farther
-	// than clear past every plane it is asked about, and in the set or outside it.
-	probe := func(u r3.Vec, planes []segPlane, sign float64, clear func(segPlane) float64, in bool) bool {
+	// than past beyond every plane it is asked about, and in the set or outside it.
+	probe := func(u r3.Vec, planes []segPlane, sign float64, past func(segPlane) float64, in bool) bool {
 		u = u.Scale(0.9 * reach).Add(e.Scale(math.Copysign(half, u.Dot(e))))
 		for _, f := range planes {
-			if sign*(f.normal.Dot(u)-f.height) <= clear(f)+2*side.delta+slack {
+			if sign*(f.normal.Dot(u)-f.height) <= past(f)+2*side.delta+slack {
 				return false
 			}
 		}

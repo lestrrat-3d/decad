@@ -189,6 +189,9 @@ func AdmitWindow(ctx context.Context, a Admission, meter *proofbound.ReplayBudge
 		YMin: proofbound.RatFloatDown(yLow), YMax: proofbound.RatFloatUp(yHigh),
 		OffsetMin: proofbound.RatFloatDown(offLo), OffsetMax: proofbound.RatFloatUp(offHi),
 	}
+	if s.p, ok, e = settledIn(ctx, a.Stock, w, sameChart); !ok || e != nil {
+		return none, false, e
+	}
 	ok, e = WindowSourcesCovered(ctx, s.p.Verts, s.p.Tris, s.p.FaceOf, s.p.VertexBound, faceIndices, w, meter)
 	// A neighboring cap island can reach the wider witness margin while
 	// staying clear of the true crossing, the held toe and a narrower witness.

@@ -180,6 +180,10 @@ func AdmitOuterWindow(ctx context.Context, a OuterAdmission, meter *proofbound.R
 		}
 		vs[i] = ShoulderPoint(v, a.Wing)
 	}
+	chart := func(v r3.Vec) r3.Vec { return ShoulderPoint(v, a.Wing) }
+	if s.p, ok, e = settledIn(ctx, a.Stock, w, chart); !ok || e != nil {
+		return none, false, e
+	}
 	ok, e = WindowSourcesCovered(ctx, vs, s.p.Tris, s.p.FaceOf, s.p.VertexBound, ids, w, meter)
 	if !ok || e != nil {
 		return none, false, e

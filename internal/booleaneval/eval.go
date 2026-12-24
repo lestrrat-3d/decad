@@ -1187,9 +1187,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		if hasShifts {
 			return Evaluation{}, meshbool.ExpectedBooleanAfterShift(err, shiftDisplacement, gaptol.Reach(ctx))
 		}
-		if clear, readErr := surfaces.clear(ctx); readErr != nil {
+		if apart, readErr := surfaces.clear(ctx); readErr != nil {
 			return Evaluation{}, readErr
-		} else if !clear {
+		} else if !apart {
 			return evaluate(context.WithValue(ctx, wideCornersKey{}, []meshbool.CornerReach(nil)), op, a, b, meshes, chordScale, capFace,
 				coneFace, twins, shifts, ordered, replay, fixed, targetAllowance)
 		}
@@ -1312,8 +1312,8 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if bmA.UnprovenCorner {
 		payload.HeldChecks = append(payload.HeldChecks, topo.NewUnprovenCheck(meshbool.ErrUnprovenCorner()))
 	}
-	window, wide, clear := bmA.Corners.Clear(surfaces.left, surfaces.margin)
-	if !clear {
+	window, wide, apart := bmA.Corners.Clear(surfaces.left, surfaces.margin)
+	if !apart {
 		// A corner was read so far around that it may have met an operand's unread patch.
 		return evaluate(nearWideCorners(ctx, wide), op, a, b, meshes, chordScale, capFace, coneFace, twins,
 			shifts, ordered, replay, fixed, targetAllowance)

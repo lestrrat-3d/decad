@@ -154,14 +154,14 @@ func (c *cellReader) state(side int, signs []int8, thin []bool) cellState {
 	if thin != nil {
 		var room [maxCellPlanes]surfaceMove
 		asks := room[:0]
-		any := false
+		some := false
 		for k, p := range c.planes {
 			if p.on[side] {
-				any = any || thin[k]
+				some = some || thin[k]
 				asks = append(asks, surfaceMove{p.normal.Scale(float64(signs[k])), 1})
 			}
 		}
-		if any {
+		if some {
 			d, ok := moveDirection(asks, asks)
 			if !ok {
 				return cellUnknown
@@ -225,12 +225,15 @@ func (c *cellReader) ask(side int, cell polytope) cellState {
 		}
 	}
 	for _, v := range tries {
+		if m.spend(rimCornerWork + len(c.near[side])); m.err != nil {
+			return cellUnknown
+		}
 		at := c.mid.Add(v)
-		clear := true
+		free := true
 		if c.truth {
 			for _, t := range c.near[side] {
 				if !pointTriDistanceExceeds(at, TriCorners(m.bm, t), proofbound.AbsSumUpper(m.bm.FacetBound[t], c.slack)) {
-					clear = false
+					free = false
 					break
 				}
 			}
@@ -238,12 +241,12 @@ func (c *cellReader) ask(side int, cell polytope) cellState {
 			// Rounding must not carry the point over a plane.
 			for _, p := range c.planes {
 				if h := p.normal.Dot(v); p.on[side] && h > p.lo-2*c.slack && h < p.hi+2*c.slack {
-					clear = false
+					free = false
 					break
 				}
 			}
 		}
-		if !clear {
+		if !free {
 			continue
 		}
 		without := m.op == OpUnion || m.op == OpCut && side == 1
@@ -317,7 +320,7 @@ func fitsAll(asks []cellAsk, u r3.Vec) bool {
 }
 
 // shortestShift finds the shortest u with normal·u ≤ room for every ask, and bounds its length.
-func shortestShift(asks []cellAsk, most, slack float64) (float64, r3.Vec) {
+func shortestShift(m *cornerMesh, asks []cellAsk, most, slack float64) (float64, r3.Vec) {
 	if fitsAll(asks, r3.Vec{}) {
 		return 0, r3.Vec{}
 	}
@@ -325,6 +328,9 @@ func shortestShift(asks []cellAsk, most, slack float64) (float64, r3.Vec) {
 		if -a.room > most {
 			return math.Inf(1), r3.Vec{}
 		}
+	}
+	if m.spend(len(asks) * len(asks) * len(asks)); m.err != nil {
+		return math.Inf(1), r3.Vec{}
 	}
 	best, way := most, r3.Vec{}
 	found := false
@@ -388,6 +394,9 @@ func emptyCell(pair [2]*cornerMesh, planes []cellPlane, signs []int8) bool {
 			n = proof.DvSub(proof.DyVec(r3.Vec{}), n)
 		}
 		list = append(list, exact{n, proof.DvDot(n, a), p.normal.Scale(float64(signs[k]))})
+	}
+	if pair[0].spend(rimCornerWork * len(list) * len(list) * len(list) * len(list)); pair[0].err != nil {
+		return false
 	}
 	// Strictly inside, n·x > h for all. With weights w ≥ 0, not all 0, and Σ w·n = 0 that needs Σ w·h < 0.
 	proves := func(w []proof.Dyadic, of []exact) bool {
@@ -546,6 +555,10 @@ func cellBound(pair [2]*cornerMesh, s [2]r3.Vec, around, room float64) float64 {
 		if len(near[k]) == 0 {
 			return 0
 		}
+		// Each facet is held against every plane.
+		if m.spend(maxCellPlanes * len(near[k])); m.err != nil {
+			return math.Inf(1)
+		}
 		index := map[int]int{}
 		for _, f := range near[k] {
 			n := m.unitNormal(f)
@@ -667,6 +680,9 @@ func cellBound(pair [2]*cornerMesh, s [2]r3.Vec, around, room float64) float64 {
 	goal := cellReader{pair: pair, mid: mid, window: big, planes: faces, near: near, truth: true, slack: slack}
 	var goals [][]cellAsk
 	if !cellsOf(big, faces, false, 0, func(signs []int8) bool { return goal.state(0, signs, nil) != cellIn }, func(_ polytope, signs []int8) bool {
+		if pair[0].spend(rimCornerWork); pair[0].err != nil || pair[1].err != nil {
+			return false
+		}
 		if goal.state(0, signs, nil) != cellIn || goal.state(1, signs, nil) != cellIn {
 			return true
 		}
@@ -740,6 +756,9 @@ func cellBound(pair [2]*cornerMesh, s [2]r3.Vec, around, room float64) float64 {
 			return both(0)
 		}
 		done := cellsOf(small, planes, true, slack, func(signs []int8) bool { return !may(signs, 1) }, func(cell polytope, signs []int8) bool {
+			if pair[0].spend(rimCornerWork + len(goals)*len(faces)); pair[0].err != nil || pair[1].err != nil {
+				return false
+			}
 			if !may(signs, 2) {
 				return true
 			}
@@ -764,7 +783,7 @@ func cellBound(pair [2]*cornerMesh, s [2]r3.Vec, around, room float64) float64 {
 				if best <= worst {
 					break
 				}
-				l, u := shortestShift(asks, room, slack)
+				l, u := shortestShift(pair[0], asks, room, slack)
 				if l < best {
 					best = l
 					if len(last) < 6 && u != (r3.Vec{}) {
