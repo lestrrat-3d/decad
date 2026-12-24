@@ -57,8 +57,9 @@ type LatticeSpec struct {
 // (agent-docs/lattice-design.md §2) but can be far from the lattice's, and pieces of the wall
 // can be missing: take a finer Resolution. [MeshBody.Volume]'s Bound covers the mesh and not
 // its distance from the lattice. The mesh reaches a face of the box where the grid finds wall
-// on it, so a piece between samples can leave its bounds short. The lattice fills a box, not a
-// body: nothing here takes a mesh body into a Boolean.
+// on it, so a piece between samples can leave its bounds short. So can a Level below E, where a grid cell wholly in
+// the wall can have one node counted as outside, and a face with wall sampled only at such nodes is not reached.
+// The lattice fills a box, not a body: nothing here takes a mesh body into a Boolean.
 //
 // A box takes a plainer cut where this grid finds no wall in it, where the mesh would pass 8 million triangles,
 // where the box is so far from the origin that a step is under 2⁻³⁴ of its largest coordinate, where its steps are
