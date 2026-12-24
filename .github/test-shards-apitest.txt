@@ -3756,3 +3756,5 @@
 15	0.00	TestSharedConeNearlyTheSame
 15	0.00	TestSharedConeCornerOnRim
 15	0.00	TestSharedConeTurnedLugs
+15	0.00	TestGyroidLatticeBuildsABoxTooLargeForItsTriangles
+15	0.00	TestGyroidLatticeReturnsNoMeshOnceCanceled
