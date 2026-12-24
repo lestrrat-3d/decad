@@ -264,12 +264,27 @@ Three more cases need no such cut:
 | Caps in one plane (`separatedCaps`) | The operands lie on opposite sides of one plane and meet in two caps only, so walls meet on the caps' rims at most |
 
 A move by the gap tolerance can part two circles that were one. A point of the crease then lies on the result's boundary,
-or inside the other solid and no deeper than the circles are apart, so the other wall passes that close to it. `flushRims`
-takes such circles too, with that distance as `off`, where it is no more than the move the bounds charge.
+or inside the other solid and no deeper than the circles are apart. `flushRims` takes such circles too, where they are no
+farther apart than the move the bounds charge.
 
-Two surfaces that differ by rounding are not one, so `flush` and `flushRims` state how far apart they lie as `off`
-(`TrueSurface.apart`). Where the normals or axes are not proven parallel, that includes their drift over the operand: the
-sine between them times the way from the second surface's origin to the far corner of the operand's box.
+Two surfaces that differ are not one, so `flush` and `flushRims` state an `off`. It starts from the distance `g` between the
+two walls (`TrueSurface.apart`). Where the normals or axes are not proven parallel, `g` includes their drift over the
+operand: the sine between them times the way from the second surface's origin to the far corner of the operand's box.
+
+`g` is not yet the distance between the rims. The third face, on the crease's other side, meets the two walls in two curves,
+and near a tangency those lie far apart however close the walls are. `crossingGap` bounds them for every case above, with
+`s` the least sine between that face and the other operand's wall: `off = g/s`.
+
+*Proof.* A point of the true crease lies within `g` of the wall. Walk from it on the third face, straight along the slope of
+the distance to the wall. That distance changes by at least `s` for each unit of the way, so the wall is met within `g/s`.
+The normals must hold wherever the walk can come to. `s₀` is read on the crease alone and `s` within `2g/s₀` of it. For
+`s ≥ s₀/2` the walk stays inside. ∎
+
+Otherwise the crease is halved, up to six times (`maxCreaseCuts`). Where a part still has no such sine there is no
+claim, and the crease has places like any other. A third face that leaves the wall at a tangent has no crossing to
+bound. It is clear of the wall past `√(2g/c)`, as in `alongWall` (`leavesAtTangent`), and no rim runs beyond that. A
+third face that lies within `Δ` of its surface has `off = (g + 2Δ)/s + 2Δ`. Where a wall meets the plane in two circles,
+the claim holds for every one the crease may lie on (`edgeOff`).
 
 **Exact surfaces.** A corner needs the surface under a facet's true piece, also where the face's tag no longer proves a
 normal. `BoolMesh.TrueSurfaceOf` names it from these sources:

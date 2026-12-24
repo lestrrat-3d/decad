@@ -421,10 +421,10 @@ type cornerMesh struct {
 	tree    *BoxTree
 	creases map[creaseVertex][]int
 	op      OperationKind
-	// flushFaces remembers flush by the two source faces.
-	flushFaces map[[2]int]float64
-	// flushCurves remembers flushRims by the source faces of the cap and the two walls.
-	flushCurves map[[3]int]float64
+	// wallGaps remembers wallGap by the two source faces.
+	wallGaps map[[2]int]float64
+	// flushCurves remembers curveGaps by the source faces of the cap and the two walls.
+	flushCurves map[[3]int][]curveGap
 	// normals remembers unitNormal by facet, surfaces surfaceOf, and edges creaseEdges.
 	normals  map[int]r3.Vec
 	surfaces map[int]TrueSurface

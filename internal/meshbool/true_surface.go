@@ -153,7 +153,8 @@ func (s TrueSurface) nearly(t TrueSurface) (aligned, ok bool) {
 	return false, false
 }
 
-// apart bounds how far a point of s in box lies from t, for two planes or two cylinders. It is 0 for one surface and infinite
+// apart bounds how far a point of s in box lies from t, for two planes or two cylinders. A third surface that meets both at a
+// small angle meets them farther apart (crossingGap). It is 0 for one surface and infinite
 // for a pair that turns apart by more than the rounding of its records. Where the normals or axes are not proven parallel,
 // the two drift apart by at most their turn times the way from t's origin to the far corner of box.
 func (s TrueSurface) apart(t TrueSurface, box [2]r3.Vec) float64 {
@@ -199,6 +200,66 @@ func drift(n, m r3.Vec, parallel bool, from r3.Vec, box [2]r3.Vec) float64 {
 	way := r3.Vec{X: max(math.Abs(lo.X), math.Abs(hi.X)), Y: max(math.Abs(lo.Y), math.Abs(hi.Y)), Z: max(math.Abs(lo.Z), math.Abs(hi.Z))}
 	// The rounding of the two unit vectors turns each by less than 2⁻⁵¹.
 	return proofbound.ProductUpper(proofbound.AbsSumUpper(sin, 0x1p-49), way.Len()*(1+cornerSlack))
+}
+
+// facing is where the normals of a surface point over a stretch of it: each lies within the angle whose sine is turn of
+// normal, up to sign. axis is square to them all, or zero where no direction is known to be.
+type facing struct {
+	normal, axis r3.Vec
+	turn         float64
+}
+
+// facing reads the normals within radius of the segment a-b. It reports false where no exact surface tells.
+func (s TrueSurface) facing(a, b r3.Vec, radius float64) (facing, bool) {
+	mid, half := a.Add(b).Scale(0.5), b.Sub(a).Scale(0.5)
+	switch {
+	case s.Plane != nil:
+		n, ok := s.Plane.normal()
+		return facing{normal: n}, ok
+	case s.Cylinder != nil:
+		// A normal follows the way across the axis alone, however long the segment runs along it.
+		axis, ok := s.Cylinder.Axis.Normalize()
+		from := mid.Sub(s.Cylinder.Origin)
+		out := from.Sub(axis.Scale(from.Dot(axis)))
+		n, okN := out.Normalize()
+		size := largestCoordinate(mid) + largestCoordinate(s.Cylinder.Origin) + from.Len()
+		turn := proofbound.DivUpper(proofbound.AbsSumUpper(axis.Cross(half).Len(), radius, 4*cornerSlack*size), out.Len())
+		return facing{normal: n, axis: axis, turn: turn}, ok && okN && turn < 1
+	}
+	exact, ok := s.near(mid)
+	if !ok {
+		return facing{}, false
+	}
+	reach := proofbound.AbsSumUpper(half.Len(), radius)
+	tangent, ok := exact(r3.Vec{}, reach)
+	// The slab holds the bend K·reach²/2, and the gradient turns by K·reach at most.
+	turn := proofbound.DivUpper(2*tangent.half, reach)
+	return facing{normal: tangent.normal, turn: turn}, ok && turn < 1
+}
+
+// leastSine is the least sine between a normal of f and one of g, or 0 where they may be parallel.
+func (f facing) leastSine(g facing) float64 {
+	turn := math.Asin(f.turn) + math.Asin(g.turn) + 8*cornerSlack
+	angle := math.Atan2(f.normal.Cross(g.normal).Len(), math.Abs(f.normal.Dot(g.normal))) - turn
+	// Normals square to an axis keep the angle between the other normal and the plane across the axis.
+	angle = max(angle, math.Asin(min(1, math.Abs(f.axis.Dot(g.normal))))-math.Asin(g.turn)-8*cornerSlack,
+		math.Asin(min(1, math.Abs(g.axis.Dot(f.normal))))-math.Asin(f.turn)-8*cornerSlack)
+	return math.Sin(max(0, angle)) * (1 - cornerSlack)
+}
+
+// delta is how far the true piece may lie from the surface.
+func (s TrueSurface) delta() float64 {
+	switch {
+	case s.Plane != nil:
+		return s.Plane.delta
+	case s.Cylinder != nil:
+		return s.Cylinder.Delta
+	case s.Screw != nil:
+		return s.Screw.Delta
+	case s.Torus != nil:
+		return s.Torus.Delta
+	}
+	return s.Delta
 }
 
 // outward reports whether facet f's normal points along the normal of its plane, or away from the axis of its cylinder.
