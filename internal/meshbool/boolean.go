@@ -523,7 +523,7 @@ func WalkFacetFromSpan(ctx context.Context, mid proof.Xpt, m *BoolMesh, fi int, 
 				break
 			}
 			p := proof.Xlerp(mid, c, one, den)
-			deep, err := deepWitnessAt(ctx, p, other, b, &hint)
+			deep, err := deepWitnessOn(ctx, p, m, fi, other, b, &hint)
 			if err != nil || deep {
 				return deep, err
 			}
@@ -551,6 +551,48 @@ func deepWitnessAt(ctx context.Context, p proof.Xpt, other *BoolMesh, b float64,
 		return false, nil
 	}
 	return strictlyInside(ctx, p, other)
+}
+
+// deepWitnessOn is deepWitnessAt for a point p of facet fi of m, which must
+// also clear every facet of other by the two facets' own bounds
+// (witnessClears): b may cover only the facets near one face pair. Where p does
+// not, a neighbour of fi on the same face may (aroundWitness).
+func deepWitnessOn(ctx context.Context, p proof.Xpt, m *BoolMesh, fi int, other *BoolMesh, b float64, hint *int) (bool, error) {
+	if !depthBeyond(p, other, b, hint) {
+		return false, nil
+	}
+	return clearWitness(ctx, p, m, fi, other, b)
+}
+
+// clearWitness is deepWitnessOn for a point already proven deeper than b.
+func clearWitness(ctx context.Context, p proof.Xpt, m *BoolMesh, fi int, other *BoolMesh, b float64) (bool, error) {
+	clears, err := witnessClears(p, p.Vec(), m, fi, other, b, nil)
+	if err != nil || !clears && !m.knowsFaces() {
+		return false, err
+	}
+	inside, err := strictlyInside(ctx, p, other)
+	if err != nil || !inside || clears {
+		return inside, err
+	}
+	return m.aroundWitness(ctx, fi, other, b, func(i int) (bool, error) {
+		hint := -1
+		tri := m.Tris[i]
+		for _, q := range facetSamplePoints(m.Xverts[tri[0]], m.Xverts[tri[1]], m.Xverts[tri[2]]) {
+			if !depthBeyond(q, other, b, &hint) {
+				continue
+			}
+			if clears, err := witnessClears(q, q.Vec(), m, i, other, b, nil); err != nil || !clears {
+				if err != nil {
+					return false, err
+				}
+				continue
+			}
+			if inside, err := strictlyInside(ctx, q, other); err != nil || inside {
+				return inside, err
+			}
+		}
+		return false, nil
+	}, nil)
 }
 
 // strictlyInside reports whether the exact ray parity places p strictly inside

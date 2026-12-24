@@ -1495,6 +1495,26 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   with no witness is refused. Reject-only in the undecidable band: it may
   refuse a valid model whose operands genuinely pass that close, and that is
   the accepted price.
+- **A witness clears every facet's own bound.** `b` covers the two faces the gate
+  asks about, and the local slack only their near facets, while another face of
+  the entered operand may be held within a larger bound and lie nearer the
+  witness. So `meshbool.witnessClears` also requires a witness on facet `i` to
+  lie farther from every facet `j` of the other operand than the sum of the two
+  facets' bounds. Move the held boundary to the true one, each facet's piece by
+  at most its bound: it never passes the true point the witness stands for, so
+  that point lies strictly inside the true solid whichever face comes nearest.
+  A facet's bound is the smaller of its face's gate bound and its whole facet
+  bound, or its planar bound where the witness stays clear of its face's chords
+  (`ChordClear`). Distances are `depthCertificate` lower bounds and sums round
+  up. The scan runs only for a point already proven deeper than `b`, and only
+  when some bound of the two operands is too large for `b` to cover. A sample can
+  be inside and deeper than `b` yet miss this margin because its facet ends
+  there, as beside the line where a fillet's cutter leaves a face smoothly. The
+  samples of the facets that share a corner with it on the same source face are
+  then tried (`meshbool.aroundWitness`), at most `MaxDepthWitnessFacets` of
+  them, and one must meet every condition itself: deeper than `b`, clear of every
+  facet's bound, and strictly inside. The local
+  slack still decides alone which facet pairs are near enough to hide a contact.
 - **The witness depth scan stops once a candidate is settled as no deeper than
   `b`.** `meshbool.CertifiedInteriorDepth` defines the certified lower-bound
   distance. `F` is the float minimum of `depthFacetDistance` over a box-pruned

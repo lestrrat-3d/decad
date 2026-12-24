@@ -155,6 +155,8 @@ type BoolMesh struct {
 	// depthCertificate read.
 	depthNorms []r3.Vec
 	depthReach float64
+	// witness holds the bounds witnessClears reads (setWitnessBounds).
+	witness *witnessBounds
 }
 
 // TwinFacet returns the facet across edge k of facet f — the neighbour a
