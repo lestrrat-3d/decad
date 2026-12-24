@@ -144,14 +144,14 @@ func run() error {
 		return fmt.Errorf("the cost files do not mention these tests: %s", strings.Join(missing, ", "))
 	}
 
-	assigned, totals, err := pack(rootNames, rootCosts, apitestNames, apitestCosts)
+	assigned, _, err := pack(rootNames, rootCosts, apitestNames, apitestCosts)
 	if err != nil {
 		return err
 	}
-	if err := write(*rootOutPath, "..", assigned[0], totals[0], rootCosts, rootSkipped); err != nil {
+	if err := write(*rootOutPath, "..", assigned[0], rootCosts, rootSkipped); err != nil {
 		return err
 	}
-	return write(*apitestOutPath, "../apitest", assigned[1], totals[1], apitestCosts, apitestSkipped)
+	return write(*apitestOutPath, "../apitest", assigned[1], apitestCosts, apitestSkipped)
 }
 
 // readCosts reads each top-level test's cost from `go test -json` output.
@@ -418,10 +418,8 @@ func pack(rootNames []string, rootCosts map[string]float64, apitestNames []strin
 // write records the assignment for the package in pkgDir. The header names the
 // package by its directory relative to the repository root, which is pkgDir
 // relative to _shardgen. It mentions chordSweepTable only for a package whose
-// tests read it.
-func write(path, pkgDir string, assigned [][]string, totals []float64, costs map[string]float64,
-	skipped map[string]bool,
-) error {
+// tests read it. The totals add up the weights as the file states them.
+func write(path, pkgDir string, assigned [][]string, costs map[string]float64, skipped map[string]bool) error {
 	pkg := "the root package"
 	if rel := strings.Trim(strings.TrimPrefix(filepath.ToSlash(pkgDir), ".."), "/"); rel != "" {
 		pkg = rel + "/"
@@ -455,19 +453,25 @@ func write(path, pkgDir string, assigned [][]string, totals []float64, costs map
 	b.WriteString("# of zero. Rebalance only from measured costs.\n")
 	b.WriteString("#\n")
 	b.WriteString("# Shard totals at the last measurement:\n")
-	for i, t := range totals {
-		b.WriteString(totalLine(i, t, len(assigned[i])) + "\n")
-	}
-	b.WriteString("#\n")
+	var rows strings.Builder
 	for i, names := range assigned {
+		var total float64
 		for _, name := range names {
 			column := skipWeight
 			if !skipped[name] {
 				column = fmt.Sprintf("%.2f", weight(costs[name]))
+				stated, err := strconv.ParseFloat(column, 64)
+				if err != nil {
+					return err
+				}
+				total += stated
 			}
-			fmt.Fprintf(&b, "%d\t%s\t%s\n", i, column, name)
+			fmt.Fprintf(&rows, "%d\t%s\t%s\n", i, column, name)
 		}
+		b.WriteString(totalLine(i, total, len(names)) + "\n")
 	}
+	b.WriteString("#\n")
+	b.WriteString(rows.String())
 	return os.WriteFile(path, []byte(b.String()), 0o644)
 }
 
