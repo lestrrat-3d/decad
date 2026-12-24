@@ -168,6 +168,8 @@ proximity contacts then say where to move the second operand. Two flats that dif
 meet at an angle no rim bound survives, and only the gate names that contact. An operation that builds never runs it.
 When the second evaluation refuses too, the operation returns its first refusal. An operand that cannot be meshed at the
 pair's chord is refused before any contact is read, so that refusal is returned without a second evaluation.
+All attempts of one evaluation share the exact lift of the two operand meshes read last (`booleaneval.preparedMesh`).
+Each attempt still sets its own bounds and gates.
 
 A Union whose contacts are all flush curved walls with that Slack is first shrunk (`booleaneval.shrinkFlush`, item 6), by
 steps no shorter than the shrink that moves every contact facet along its own normal past its Slack with the 5% margin

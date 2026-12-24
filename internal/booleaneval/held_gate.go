@@ -62,7 +62,8 @@ func (g gateAttempt) heldCheck() *topo.HeldCheck {
 
 // run answers as the attempt would have, had it run both gates itself.
 func (g gateAttempt) run(ctx context.Context) error {
-	ctx = attemptContext{Context: ctx, values: g.values}
+	ctx, done := withPreparedMeshes(attemptContext{Context: ctx, values: g.values}) //nolint:contextcheck // ctx joins the operation's values to the verification
+	defer done()
 	attempt := func(ctx context.Context, only bool) error {
 		_, err := evaluate(context.WithValue(ctx, gateRunKey{}, only), g.op, g.a, g.b, g.meshes, g.chordScale,
 			g.capFace, g.coneFace, &operandTwins{}, g.shifts, nil, nil, nil, 0)

@@ -67,6 +67,31 @@ func PrepContext(ctx context.Context, verts []r3.Vec, tris [][3]int, src []int) 
 	return bm, nil
 }
 
+// Prepared holds what PrepContext computes from an operand's vertices and
+// facets alone. Nothing writes to it after that, so several BoolMeshes of one
+// tessellation may share it, each with its own bounds, gates and caches.
+type Prepared struct{ mesh *BoolMesh }
+
+// Prepared returns the part of bm that other BoolMeshes of its tessellation may
+// share. bm comes from PrepContext or Prepared.Mesh.
+func (bm *BoolMesh) Prepared() Prepared { return Prepared{mesh: bm.shared(nil)} }
+
+// Mesh is PrepContext of the same vertices and facets, with src naming each
+// facet's source face.
+func (p Prepared) Mesh(src []int) *BoolMesh { return p.mesh.shared(src) }
+
+// shared copies the fields PrepContext fills, with an empty cache of rounded normals.
+func (bm *BoolMesh) shared(src []int) *BoolMesh {
+	return &BoolMesh{
+		Verts: bm.Verts, Tris: bm.Tris, Src: src,
+		Xverts: bm.Xverts, Norms: bm.Norms, Boxes: bm.Boxes, Owner: bm.Owner,
+		Fnorms: make([]r3.Vec, len(bm.Tris)), FnormsReady: make([]bool, len(bm.Tris)),
+		depthLevels: bm.depthLevels, depthKappa: bm.depthKappa,
+		depthNorms: bm.depthNorms, depthReach: bm.depthReach,
+		heldFloatLift: bm.heldFloatLift,
+	}
+}
+
 // SetVertexBounds attaches the per-vertex bounds beta and their facet maxima
 // (agent-docs/faceted-vertex-bounds-design.md §2, §4.5), then the shared parity
 // holder. The operand is proven liftable by then, so its parity queries may
