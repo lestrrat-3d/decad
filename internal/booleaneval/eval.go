@@ -153,7 +153,39 @@ func VolumeReading(ctx context.Context, audit *facetproof.MeshAudit, volSymDiff 
 // An operand pair whose contact the exact predicates cannot classify is tried
 // again with b moved by up to the document's gap tolerance
 // (agent-docs/gap-tolerance-design.md §5.2).
+//
+// A modeling operation leaves the proximity gate to verification (leavesGates).
+// When it cannot build a result that way, the gate's contacts say where to move
+// b, so the pair is evaluated once more with them (contactRetry).
 func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
+	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face) (Evaluation, error) {
+	ev, err := evaluateMoved(ctx, op, a, b, meshes, chordScale, capFace, coneFace)
+	if !contactRetry(ctx, err) {
+		return ev, err
+	}
+	opened, oerr := evaluateMoved(context.WithValue(ctx, gateRunKey{}, false), op, a, b, meshes, chordScale, capFace, coneFace)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return Evaluation{}, ctxErr
+	}
+	if oerr == nil || isEmptyResult(oerr) {
+		return opened, oerr
+	}
+	return ev, err
+}
+
+// contactRetry reports whether err says that a modeling operation could not
+// construct a result, and the gap tolerance lets a move open the contacts that
+// stopped it. An empty result is an answer, not such a failure.
+func contactRetry(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil || !leavesGates(ctx, nil, nil) || !(gaptol.Reach(ctx) > 0) || isEmptyResult(err) {
+		return false
+	}
+	return errors.Is(err, decaderr.ErrUnsupported) || errors.Is(err, decaderr.ErrBooleanFailed)
+}
+
+// evaluateMoved is Evaluate's single pass: the unmoved pair, then the pair with
+// b moved to open the contacts that refused it.
+func evaluateMoved(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face) (Evaluation, error) {
 	// Only evaluate charges an earlier move, so the routes that prove a Union from its records are left out.
 	rebuilt := boolshift.EarlierMoveOf(ctx).Distance > 0
