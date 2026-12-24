@@ -119,6 +119,9 @@ func readProfile(budget *proofbound.WorkBudget, profile momentinput.Profile) (pr
 	}
 	out := profileRing{outer: outer, holes: make([]loopRing, len(profile.Holes))}
 	for i, hole := range profile.Holes {
+		if err := budget.Step(); err != nil {
+			return profileRing{}, false, err
+		}
 		out.holes[i], ok, err = readRing(budget, hole)
 		if err != nil || !ok {
 			return profileRing{}, false, err
@@ -127,17 +130,21 @@ func readProfile(budget *proofbound.WorkBudget, profile momentinput.Profile) (pr
 	return out, true, nil
 }
 
-// closed reports that every loop's junctions close at two equal ends.
-func (pr profileRing) closed() bool {
+// closed reports that every loop's junctions close at two equal ends. Each hole
+// charges budget one step.
+func (pr profileRing) closed(budget *proofbound.WorkBudget) (bool, error) {
 	if !pr.outer.closed {
-		return false
+		return false, nil
 	}
 	for _, hole := range pr.holes {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
 		if !hole.closed {
-			return false
+			return false, nil
 		}
 	}
-	return true
+	return true, nil
 }
 
 // locateInProfile classifies q against the region the outer loop bounds less
@@ -160,6 +167,9 @@ func (pr profileRing) locate(budget *proofbound.WorkBudget, q regionQuery) (regi
 	}
 	inHoles, onHoles := 0, 0
 	for _, hole := range pr.holes {
+		if err := budget.Step(); err != nil {
+			return regionUndecided, err
+		}
 		class, err := hole.locate(budget, q)
 		if err != nil || class == regionUndecided {
 			return regionUndecided, err
@@ -231,6 +241,9 @@ func readRing(budget *proofbound.WorkBudget, loop sectionrecord.LoopRecord) (loo
 	var arcs []ringArc
 	arcOf := make([]int, len(segments))
 	for i, segment := range segments {
+		if err := budget.Step(); err != nil {
+			return loopRing{}, false, err
+		}
 		arcOf[i] = -1
 		switch s := segment.(type) {
 		case sectionrecord.LineSeg:
@@ -286,11 +299,17 @@ func (r loopRing) locate(budget *proofbound.WorkBudget, q regionQuery) (regionCl
 		return locateInCircle(*r.circle, q), nil
 	}
 	for _, arc := range r.arcs {
+		if err := budget.Step(); err != nil {
+			return regionUndecided, err
+		}
 		if arc.holds(q) == regionBoundary {
 			return regionBoundary, nil
 		}
 	}
 	for _, edge := range r.edges {
+		if err := budget.Step(); err != nil {
+			return regionUndecided, err
+		}
 		if !edge.chord && onSegment(edge.from, edge.to, q) {
 			return regionBoundary, nil
 		}
@@ -306,6 +325,9 @@ func (r loopRing) locate(budget *proofbound.WorkBudget, q regionQuery) (regionCl
 		winding += crossingOf(edge, q)
 	}
 	for _, arc := range r.arcs {
+		if err := budget.Step(); err != nil {
+			return regionUndecided, err
+		}
 		if arc.holds(q) == regionInside {
 			winding += arc.sign
 		}

@@ -38,6 +38,14 @@ type Source interface {
 	BooleanProducer(n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool)
 }
 
+// RecordedSource also reads a producer under a work budget. RecordedProducer is
+// BooleanProducer that charges budget one step for each recorded input before
+// it reads the input, kept or not. The error is the budget's.
+type RecordedSource interface {
+	Source
+	RecordedProducer(budget *proofbound.WorkBudget, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool, error)
+}
+
 // Flatten returns the normal form of op over a and b, expanding each operand that
 // is an expandable mesh Boolean result. ok is false when nothing expands, when op is
 // not Cut, Union or Intersect, or when the chain has more than MaxLiterals literals.
@@ -187,30 +195,39 @@ func Expandable(src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body,
 // inputs, and a displacement on the record bounds how far its held corners lie
 // from that set, so the set is the operation itself. A body whose record
 // changed since, by a placement or a modify operation, has another producer.
-// The operation warnings and the inputs read charge budget one step each, and
-// the error is the budget's.
-func RecordedOperands(budget *proofbound.WorkBudget, src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool, error) {
-	if err := budget.SpendWork(uint64(len(n.OperationWarnings))); err != nil {
+// Each operation warning and each recorded input charges budget one step before
+// it is read, and the error is the budget's.
+func RecordedOperands(budget *proofbound.WorkBudget, src RecordedSource, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool, error) {
+	recorded := false
+	switch p := n.Payload.(type) {
+	case breprecord.Payload, stackedrecord.Payload:
+		if n.PrivateShift != nil {
+			return 0, nil, false, nil
+		}
+		recorded = true
+	case facetedrecord.Payload:
+		if p.PointCone != nil {
+			return 0, nil, false, nil
+		}
+	default:
+		return 0, nil, false, nil
+	}
+	for _, r := range n.OperationWarnings {
+		if err := budget.Step(); err != nil {
+			return 0, nil, false, err
+		}
+		if !movesNoGeometry(r) {
+			return 0, nil, false, nil
+		}
+	}
+	kind, inputs, ok, err := src.RecordedProducer(budget, n)
+	if err != nil || !ok {
 		return 0, nil, false, err
 	}
-	kind, inputs, ok := recordedOperands(src, n)
-	return kind, inputs, ok, budget.SpendWork(uint64(len(inputs)))
-}
-
-func recordedOperands(src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool) {
-	switch n.Payload.(type) {
-	case breprecord.Payload, stackedrecord.Payload:
-	default:
-		return Expandable(src, n)
+	if recorded && (len(inputs) < 2 || kind == meshbool.OpCut && len(inputs) != 2) {
+		return 0, nil, false, nil
 	}
-	if !WarningsMoveNoGeometry(n) || n.PrivateShift != nil {
-		return 0, nil, false
-	}
-	kind, inputs, ok := src.BooleanProducer(n)
-	if !ok || len(inputs) < 2 || kind == meshbool.OpCut && len(inputs) != 2 {
-		return 0, nil, false
-	}
-	return kind, inputs, true
+	return kind, inputs, true, nil
 }
 
 // CommonStockSource authenticates Boolean producers and a direct unchanged Copy.

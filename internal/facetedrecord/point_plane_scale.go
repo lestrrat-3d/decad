@@ -12,7 +12,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
-	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -40,7 +39,11 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	}
 	budget := proofbound.NewWorkBudget(ctx)
 	if booleanSource || facetedSource {
-		complete, err := CertifiedFacetedSimilaritySource(budget, fp, len(topobuild.Faces(body)))
+		faces, err := faceCount(budget, body)
+		if err != nil {
+			return Payload{}, err
+		}
+		complete, err := CertifiedFacetedSimilaritySource(budget, fp, faces)
 		if err != nil {
 			return Payload{}, err
 		}
@@ -73,7 +76,7 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next.SmoothRectSection = nil
 	next.SmoothHomotheticSection = nil
 	rebuilt := false
-	next.Src, rebuilt, err = mesh.Rebuild(ctx, next.Src)
+	next.Src, rebuilt, err = mesh.RebuildWithin(ctx, budget, next.Src)
 	if err != nil {
 		return Payload{}, err
 	}
@@ -85,10 +88,11 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	// rounding, and the held box says nothing about true boundary the mesh
 	// misses. The centroid's yardstick must cover both the true body and this
 	// rounded held body; mesh.Round covers the rounding at both ends of a pair.
-	if err := budget.SpendWork(uint64(len(next.Verts))); err != nil {
+	diameter, err := sourceDiameterUpper(next.Verts, next.MeshBound, budget.Step)
+	if err != nil {
 		return Payload{}, err
 	}
-	next.DPair = max(SourceDiameterUpper(next.Verts, next.MeshBound), proofbound.AbsSumUpper(
+	next.DPair = max(diameter, proofbound.AbsSumUpper(
 		proofbound.ProductUpper(fp.DPair, s), proofbound.ProductUpper(2, mesh.Round)))
 	next.BindWide(fp.WideBound().Placed(s, mesh.Round))
 	var slabs []meshbool.FacetSlab
@@ -128,8 +132,12 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next.PointSection, next.PointCone = nil, nil
 	next.ExactSourceVerts, next.ExactSourceTris = nil, nil
 	next.LowerSupport = nil
-	next.Groups = append([]Group(nil), fp.Groups...)
+	next.Groups = make([]Group, len(fp.Groups))
 	for i := range next.Groups {
+		if err := budget.Step(); err != nil {
+			return Payload{}, err
+		}
+		next.Groups[i] = fp.Groups[i]
 		group := &next.Groups[i]
 		group.FilletCarrier = nil
 		group.TrueCylinder = nil
@@ -137,9 +145,6 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 		// A similarity scales the true patch while the record states the unscaled circle and plane
 		// (agent-docs/faceted-source-retention-design.md §3.6).
 		group.PlaneRim = nil
-		if err := budget.Step(); err != nil {
-			return Payload{}, err
-		}
 		if group.HasCentroid {
 			centroid, centroidErr := SimilarCapCentroid(group.Centroid, anchor, s)
 			group.Centroid, err = centroid, centroidErr
@@ -218,4 +223,22 @@ func CarryPointPlaneScale(source Payload, scaled *Payload, anchor r3.Vec, factor
 	record.Steps = append(record.Steps, PointPlaneSimilarityStep{Anchor: anchor, Factor: factor,
 		MeshBound: scaled.MeshBound, CapDisplacement: scaled.PointPlaneCapDisplacement})
 	scaled.PointSimilarity = &record
+}
+
+// faceCount counts body's faces. Each lump and shell read charges budget one
+// step.
+func faceCount(budget *proofbound.WorkBudget, body *topo.Body) (int, error) {
+	n := 0
+	for _, lump := range body.Lumps {
+		if err := budget.Step(); err != nil {
+			return 0, err
+		}
+		for _, shell := range lump.Shells {
+			if err := budget.Step(); err != nil {
+				return 0, err
+			}
+			n += len(shell.Faces)
+		}
+	}
+	return n, nil
 }

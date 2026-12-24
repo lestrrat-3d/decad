@@ -71,6 +71,9 @@ func NewTree(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int) (*Tre
 	}
 	t := &Tree{verts: verts, tris: tris, order: make([]int, len(tris)), normals: make([]r3.Vec, len(tris))}
 	for i, tri := range tris {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
 		t.order[i] = i
 		a, b, c := verts[tri[0]], verts[tri[1]], verts[tri[2]]
 		t.normals[i], _ = b.Sub(a).Cross(c.Sub(a)).Normalize()
@@ -97,8 +100,8 @@ func (t *Tree) Diameter() float64 { return t.nodes[0].box.hi.Sub(t.nodes[0].box.
 // the unit direction dir crosses at least minDist out and less than limit out,
 // among those facing the ray as side says and not within edgeOn of parallel to
 // it, with its distance. ok is false when there is none.
-func (t *Tree) Hit(origin, dir r3.Vec, skip int, minDist, limit float64, side Side) (dist float64, tri int, ok bool) {
-	return t.nearestHit(origin, dir, skip, minDist, limit, side)
+func (t *Tree) Hit(budget *proofbound.WorkBudget, origin, dir r3.Vec, skip int, minDist, limit float64, side Side) (dist float64, tri int, ok bool, err error) {
+	return t.nearestHit(budget, origin, dir, skip, minDist, limit, side)
 }
 
 // Min casts the rays. The mesh must be closed and wound counter-clockwise seen
@@ -128,7 +131,11 @@ func Min(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int) (Result, 
 			continue
 		}
 		origin := a.Add(b).Add(c).Scale(1.0 / 3)
-		if d, _, hit := t.nearestHit(origin, normal.Scale(-1), i, nearest, best.Thickness, Exiting); hit {
+		d, _, hit, err := t.nearestHit(budget, origin, normal.Scale(-1), i, nearest, best.Thickness, Exiting)
+		if err != nil {
+			return Result{}, err
+		}
+		if hit {
 			best = Result{Thickness: d, Found: true}
 		}
 	}
@@ -143,7 +150,10 @@ func (t *Tree) build(budget *proofbound.WorkBudget, first, end int) (int, error)
 	if err := budget.Step(); err != nil {
 		return 0, err
 	}
-	b := t.rangeBox(first, end)
+	b, err := t.rangeBox(budget, first, end)
+	if err != nil {
+		return 0, err
+	}
 	idx := len(t.nodes)
 	t.nodes = append(t.nodes, node{box: b, left: -1, right: -1, first: first, end: end})
 	if end-first <= leafSize {
@@ -176,26 +186,33 @@ func (t *Tree) build(budget *proofbound.WorkBudget, first, end int) (int, error)
 	return idx, nil
 }
 
-func (t *Tree) rangeBox(first, end int) box {
+func (t *Tree) rangeBox(budget *proofbound.WorkBudget, first, end int) (box, error) {
 	lo := r3.Vec{X: math.Inf(1), Y: math.Inf(1), Z: math.Inf(1)}
 	hi := r3.Vec{X: math.Inf(-1), Y: math.Inf(-1), Z: math.Inf(-1)}
 	for _, i := range t.order[first:end] {
+		if err := budget.Step(); err != nil {
+			return box{}, err
+		}
 		for _, vi := range t.tris[i] {
 			v := t.verts[vi]
 			lo = r3.Vec{X: math.Min(lo.X, v.X), Y: math.Min(lo.Y, v.Y), Z: math.Min(lo.Z, v.Z)}
 			hi = r3.Vec{X: math.Max(hi.X, v.X), Y: math.Max(hi.Y, v.Y), Z: math.Max(hi.Z, v.Z)}
 		}
 	}
-	return box{lo: lo, hi: hi}
+	return box{lo: lo, hi: hi}, nil
 }
 
 // nearestHit returns the distance along the ray from origin in direction dir
 // (a unit vector) to the nearest triangle other than skip that it crosses at
-// least minDist out and no farther than limit out.
-func (t *Tree) nearestHit(origin, dir r3.Vec, skip int, minDist, limit float64, side Side) (float64, int, bool) {
+// least minDist out and no farther than limit out. Each node and each triangle
+// it reads charges budget one step.
+func (t *Tree) nearestHit(budget *proofbound.WorkBudget, origin, dir r3.Vec, skip int, minDist, limit float64, side Side) (float64, int, bool, error) {
 	best, bestTri, found := limit, -1, false
 	stack := []int{0}
 	for len(stack) > 0 {
+		if err := budget.Step(); err != nil {
+			return 0, -1, false, err
+		}
 		n := t.nodes[stack[len(stack)-1]]
 		stack = stack[:len(stack)-1]
 		if !rayMeetsBox(origin, dir, n.box, best) {
@@ -203,6 +220,9 @@ func (t *Tree) nearestHit(origin, dir r3.Vec, skip int, minDist, limit float64, 
 		}
 		if n.left < 0 {
 			for _, i := range t.order[n.first:n.end] {
+				if err := budget.Step(); err != nil {
+					return 0, -1, false, err
+				}
 				if i == skip {
 					continue
 				}
@@ -217,7 +237,7 @@ func (t *Tree) nearestHit(origin, dir r3.Vec, skip int, minDist, limit float64, 
 		}
 		stack = append(stack, n.left, n.right)
 	}
-	return best, bestTri, found
+	return best, bestTri, found, nil
 }
 
 // rayMeetsBox reports whether the ray reaches the box within maxDist, by the

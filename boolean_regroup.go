@@ -15,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/rimsplit"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -587,10 +588,18 @@ func (h historyProducers) BooleanProducer(n *topo.Body) (meshbool.OperationKind,
 	return booleanHistoryOperation(n, op)
 }
 
+// RecordedProducer is BooleanProducer that charges budget for each input.
+func (h historyProducers) RecordedProducer(budget *proofbound.WorkBudget, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool, error) {
+	h.d.n.LiveMu.RLock()
+	op := h.d.producers[bodyHandle(n)]
+	h.d.n.LiveMu.RUnlock()
+	return booleanHistoryInputs(budget.Step, n, op)
+}
+
 type foldHistoryProducers struct{ journal *unionFoldJournal }
 
 // historySourceIn supplies the root-owned operation records for boolchain's view.
-func historySourceIn(ctx context.Context, d *Document) boolchain.Source {
+func historySourceIn(ctx context.Context, d *Document) boolchain.RecordedSource {
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
 		return foldHistoryProducers{journal}
 	}
@@ -598,6 +607,16 @@ func historySourceIn(ctx context.Context, d *Document) boolchain.Source {
 }
 
 func (h foldHistoryProducers) BooleanProducer(n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool) {
+	return booleanHistoryOperation(n, h.producer(n))
+}
+
+// RecordedProducer is BooleanProducer that charges budget for each input.
+func (h foldHistoryProducers) RecordedProducer(budget *proofbound.WorkBudget, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool, error) {
+	return booleanHistoryInputs(budget.Step, n, h.producer(n))
+}
+
+// producer is n's recorded operation, noted as read unless this fold staged n.
+func (h foldHistoryProducers) producer(n *topo.Body) *Operation {
 	body := bodyHandle(n)
 	h.journal.historyMu.Lock()
 	defer h.journal.historyMu.Unlock()
@@ -605,12 +624,19 @@ func (h foldHistoryProducers) BooleanProducer(n *topo.Body) (meshbool.OperationK
 	if _, staged := h.journal.staged[body]; !staged {
 		h.journal.readProducers[body] = op
 	}
-	return booleanHistoryOperation(n, op)
+	return op
 }
 
 func booleanHistoryOperation(n *topo.Body, op *Operation) (meshbool.OperationKind, []*topo.Body, bool) {
+	kind, in, ok, _ := booleanHistoryInputs(func() error { return nil }, n, op)
+	return kind, in, ok
+}
+
+// booleanHistoryInputs reads the Boolean kind and consumed inputs of op, which made n, calling step
+// before it reads each recorded input. The error is step's.
+func booleanHistoryInputs(step func() error, n *topo.Body, op *Operation) (meshbool.OperationKind, []*topo.Body, bool, error) {
 	if op == nil {
-		return 0, nil, false
+		return 0, nil, false, nil
 	}
 	var kind meshbool.OperationKind
 	switch op.kind {
@@ -621,20 +647,23 @@ func booleanHistoryOperation(n *topo.Body, op *Operation) (meshbool.OperationKin
 	case OperationIntersect:
 		kind = meshbool.OpIntersect
 	default:
-		return 0, nil, false
+		return 0, nil, false, nil
 	}
 	var in []*topo.Body
 	for _, input := range op.inputs {
+		if err := step(); err != nil {
+			return 0, nil, false, err
+		}
 		if input.Use == InputConsumed {
 			in = append(in, recordedSource(n, input.Body))
 		}
 	}
 	if kind == meshbool.OpCut {
 		if len(in) != 2 || op.inputs[0].Role != operationRoleTarget || op.inputs[1].Role != operationRoleTool {
-			return 0, nil, false
+			return 0, nil, false, nil
 		}
 	}
-	return kind, in, true
+	return kind, in, true, nil
 }
 
 // SameSetProducer reports the source of n when n's producer denotes the same

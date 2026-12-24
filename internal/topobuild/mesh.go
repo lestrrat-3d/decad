@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -60,8 +61,31 @@ func VertexBounds(m *topo.Mesh) ([]float64, error) {
 	if m.VertexBound != nil {
 		return append([]float64(nil), m.VertexBound...), nil
 	}
+	return vertexBounds(m, func() error { return nil })
+}
+
+// VertexBoundsWithin is VertexBounds that charges budget one step for each
+// bound it copies or each facet it reads.
+func VertexBoundsWithin(budget *proofbound.WorkBudget, m *topo.Mesh) ([]float64, error) {
+	if m.VertexBound == nil {
+		return vertexBounds(m, budget.Step)
+	}
+	out := make([]float64, len(m.VertexBound))
+	for i, beta := range m.VertexBound {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
+		out[i] = beta
+	}
+	return out, nil
+}
+
+func vertexBounds(m *topo.Mesh, step func() error) ([]float64, error) {
 	beta := make([]float64, len(m.Vertices))
 	for t, tri := range m.Triangles {
+		if err := step(); err != nil {
+			return nil, err
+		}
 		d, ok := m.FaceBound[m.Source[t]]
 		if !ok {
 			return nil, fmt.Errorf(`%w: a mesh facet's source face states no displacement bound`, decaderr.ErrBooleanFailed)

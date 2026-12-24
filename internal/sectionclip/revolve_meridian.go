@@ -60,6 +60,21 @@ type revolveMeridian struct {
 	holes         [][]meridianSegment
 }
 
+// scan charges a budget one step for each item a section reader visits and keeps
+// the budget's error. A reader whose next is false stops as a miss, and the
+// exported reader returns err.
+type scan struct {
+	budget *proofbound.WorkBudget
+	err    error
+}
+
+func (s *scan) next() bool {
+	if s.err == nil {
+		s.err = s.budget.Step()
+	}
+	return s.err == nil
+}
+
 // readRevolveMeridian admits a full solid Revolve whose recorded meridian is
 // the exact source of its material: zero section displacement, an exact
 // resolved axis along one source-plane axis with zero bounds, zero radial
@@ -67,7 +82,7 @@ type revolveMeridian struct {
 // signed-axis placement. Every loop must hold whole lines, arcs and circles
 // with finite coordinates and no point across the axis. Every comparison is
 // exact; a record outside these conditions is a silent miss.
-func readRevolveMeridian(rp revolvePayload) (revolveMeridian, bool) {
+func readRevolveMeridian(w *scan, rp revolvePayload) (revolveMeridian, bool) {
 	ax := rp.Ax
 	if !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 ||
 		!box.CardinalBasis(rp.Frame.U(), rp.Frame.V(), rp.Frame.N()) ||
@@ -112,6 +127,9 @@ func readRevolveMeridian(rp revolvePayload) (revolveMeridian, bool) {
 	readLoop := func(loop loopRecord) ([]meridianSegment, bool) {
 		out := make([]meridianSegment, 0, len(loop.Segments))
 		for _, segment := range loop.Segments {
+			if !w.next() {
+				return nil, false
+			}
 			read, ok := readMeridianSegment(segment, point)
 			if !ok {
 				return nil, false
@@ -126,6 +144,9 @@ func readRevolveMeridian(rp revolvePayload) (revolveMeridian, bool) {
 	}
 	holes := make([][]meridianSegment, 0, len(rp.Profile.Holes))
 	for _, hole := range rp.Profile.Holes {
+		if !w.next() {
+			return revolveMeridian{}, false
+		}
 		read, ok := readLoop(hole)
 		if !ok {
 			return revolveMeridian{}, false
@@ -276,9 +297,17 @@ func cardinalPlane(plane r3.Frame) (liftedPlane, bool) {
 // touching the axis along exactly one run of whole axis lines gives one
 // region whose outer loop joins the off-axis chain to its mirror. Any other
 // contact with the axis, an inexact mapped coordinate, or a plane missing the
-// axis is a miss. See agent-docs/section-design.md.
-func RevolveAxialSection(rp revolvePayload, plane r3.Frame) ([]profileRecord, bool) {
-	m, ok := readRevolveMeridian(rp)
+// axis is a miss. See agent-docs/section-design.md. Every pass over the meridian
+// charges budget one step for each hole and segment, and the error is the
+// budget's.
+func RevolveAxialSection(budget *proofbound.WorkBudget, rp revolvePayload, plane r3.Frame) ([]profileRecord, bool, error) {
+	w := &scan{budget: budget}
+	records, ok := revolveAxialSection(w, rp, plane)
+	return records, ok, w.err
+}
+
+func revolveAxialSection(w *scan, rp revolvePayload, plane r3.Frame) ([]profileRecord, bool) {
+	m, ok := readRevolveMeridian(w, rp)
 	if !ok {
 		return nil, false
 	}
@@ -320,29 +349,38 @@ func RevolveAxialSection(rp revolvePayload, plane r3.Frame) ([]profileRecord, bo
 	copyPlace, mirrorPlace := place(false), place(true)
 
 	for _, hole := range m.holes {
+		if !w.next() {
+			return nil, false
+		}
 		for _, seg := range hole {
+			if !w.next() {
+				return nil, false
+			}
 			if !clearOfAxis(seg) || seg.kind != meridianCircle && seg.walkEnd().rho.IsZero() {
 				return nil, false
 			}
 		}
 	}
-	chain, touches, ok := axisChain(m.outer)
+	chain, touches, ok := axisChain(w, m.outer)
 	if !ok {
 		return nil, false
 	}
 	copyHoles := make([]loopRecord, 0, len(m.holes))
 	mirrorHoles := make([]loopRecord, 0, len(m.holes))
 	for _, hole := range m.holes {
-		c, okCopy := placeLoop(hole, copyPlace, false)
-		r, okMirror := placeLoop(hole, mirrorPlace, true)
+		if !w.next() {
+			return nil, false
+		}
+		c, okCopy := placeLoop(w, hole, copyPlace, false)
+		r, okMirror := placeLoop(w, hole, mirrorPlace, true)
 		if !okCopy || !okMirror {
 			return nil, false
 		}
 		copyHoles = append(copyHoles, loopRecord{Segments: c})
 		mirrorHoles = append(mirrorHoles, loopRecord{Segments: r})
 	}
-	c, okCopy := placeLoop(chain, copyPlace, false)
-	r, okMirror := placeLoop(chain, mirrorPlace, true)
+	c, okCopy := placeLoop(w, chain, copyPlace, false)
+	r, okMirror := placeLoop(w, chain, mirrorPlace, true)
 	if !okCopy || !okMirror {
 		return nil, false
 	}
@@ -368,10 +406,13 @@ func RevolveAxialSection(rp revolvePayload, plane r3.Frame) ([]profileRecord, bo
 // order, from the run's end back to its start, with touches true. A second
 // run puts a chain junction other than the last on the axis, so the junction
 // rule refuses it.
-func axisChain(loop []meridianSegment) ([]meridianSegment, bool, bool) {
+func axisChain(w *scan, loop []meridianSegment) ([]meridianSegment, bool, bool) {
 	n := len(loop)
 	first := -1
 	for i, seg := range loop {
+		if !w.next() {
+			return nil, false, false
+		}
 		if !seg.onAxis {
 			if !clearOfAxis(seg) {
 				return nil, false, false
@@ -384,6 +425,9 @@ func axisChain(loop []meridianSegment) ([]meridianSegment, bool, bool) {
 	}
 	if first < 0 {
 		for _, seg := range loop {
+			if !w.next() {
+				return nil, false, false
+			}
 			if seg.kind != meridianCircle && seg.walkEnd().rho.IsZero() {
 				return nil, false, false
 			}
@@ -392,6 +436,9 @@ func axisChain(loop []meridianSegment) ([]meridianSegment, bool, bool) {
 	}
 	chain := make([]meridianSegment, 0, n)
 	for k := range n {
+		if !w.next() {
+			return nil, false, false
+		}
 		if seg := loop[(first+k)%n]; !seg.onAxis {
 			chain = append(chain, seg)
 		}
@@ -399,6 +446,9 @@ func axisChain(loop []meridianSegment) ([]meridianSegment, bool, bool) {
 	// Every chain junction but the last, which closes onto the run, must lie
 	// off the axis; a second contact would pinch the mirrored region.
 	for _, seg := range chain[:len(chain)-1] {
+		if !w.next() {
+			return nil, false, false
+		}
 		if seg.walkEnd().rho.IsZero() {
 			return nil, false, false
 		}
@@ -410,9 +460,12 @@ func axisChain(loop []meridianSegment) ([]meridianSegment, bool, bool) {
 // set the image's winding is wrong, so the loop is walked backwards: a line
 // swaps its range, an arc swaps its pinned ends, and a circle keeps its
 // record because the reflection and the reversed walk cancel.
-func placeLoop(loop []meridianSegment, place func(meridianPoint) (planePoint, bool), reverse bool) ([]curveSegment, bool) {
+func placeLoop(w *scan, loop []meridianSegment, place func(meridianPoint) (planePoint, bool), reverse bool) ([]curveSegment, bool) {
 	out := make([]curveSegment, 0, len(loop))
 	for _, seg := range loop {
+		if !w.next() {
+			return nil, false
+		}
 		mapped, ok := placeSegment(seg, place, reverse)
 		if !ok {
 			return nil, false
@@ -461,9 +514,16 @@ func placeSegment(seg meridianSegment, place func(meridianPoint) (planePoint, bo
 // axis point per material interval of the meridian's crossings at h. Every
 // vertex must lie off level h, every crossing must be transversal at a
 // distinct radius held exactly as a float, and a crossing on the axis must
-// come from an axis line. See agent-docs/section-design.md.
-func RevolveNormalSection(rp revolvePayload, plane r3.Frame) ([]profileRecord, bool) {
-	m, ok := readRevolveMeridian(rp)
+// come from an axis line. See agent-docs/section-design.md. Each hole, segment
+// and crossing it reads charges budget one step, and the error is the budget's.
+func RevolveNormalSection(budget *proofbound.WorkBudget, rp revolvePayload, plane r3.Frame) ([]profileRecord, bool, error) {
+	w := &scan{budget: budget}
+	records, ok := revolveNormalSection(w, rp, plane)
+	return records, ok, w.err
+}
+
+func revolveNormalSection(w *scan, rp revolvePayload, plane r3.Frame) ([]profileRecord, bool) {
+	m, ok := readRevolveMeridian(w, rp)
 	if !ok {
 		return nil, false
 	}
@@ -480,8 +540,18 @@ func RevolveNormalSection(rp revolvePayload, plane r3.Frame) ([]profileRecord, b
 		return nil, false
 	}
 	var crossings []proofarith.Dyadic
-	for _, loop := range append([][]meridianSegment{m.outer}, m.holes...) {
+	for k := range len(m.holes) + 1 {
+		if !w.next() {
+			return nil, false
+		}
+		loop := m.outer
+		if k > 0 {
+			loop = m.holes[k-1]
+		}
 		for _, seg := range loop {
+			if !w.next() {
+				return nil, false
+			}
 			found, ok := levelCrossings(seg, h)
 			if !ok {
 				return nil, false
@@ -495,6 +565,9 @@ func RevolveNormalSection(rp revolvePayload, plane r3.Frame) ([]profileRecord, b
 	}
 	// Two loops meeting on the level would give one radius twice.
 	for i := 1; i < len(crossings); i++ {
+		if !w.next() {
+			return nil, false
+		}
 		if proofarith.DyCmp(crossings[i-1], crossings[i]) >= 0 {
 			return nil, false
 		}
@@ -502,6 +575,9 @@ func RevolveNormalSection(rp revolvePayload, plane r3.Frame) ([]profileRecord, b
 	center := planePoint{U: cx, V: cy}
 	records := make([]profileRecord, 0, len(crossings)/2)
 	for i := 0; i < len(crossings); i += 2 {
+		if !w.next() {
+			return nil, false
+		}
 		inner, outer := crossings[i], crossings[i+1]
 		outerMM, _ := outer.Float64()
 		record := profileRecord{Outer: loopRecord{Segments: []curveSegment{circleSeg{

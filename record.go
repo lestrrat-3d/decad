@@ -1,7 +1,6 @@
 package decad
 
 import (
-	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/chainrecord"
@@ -179,11 +178,4 @@ type fitSplineSeg = sectionrecord.FitSplineSeg
 // reading.
 type (
 	brepPayload = breprecord.Payload
-)
-
-// brepSplit is one side-line split: a level and its displacement. brepEmbed
-// maps one face frame's local axes onto the reference frame's by a signed
-// permutation.
-type (
-	brepSplit = brepgeom.Split
 )

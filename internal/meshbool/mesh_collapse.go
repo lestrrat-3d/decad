@@ -231,12 +231,22 @@ type RoundedMesh struct {
 // reports from the unwelded vertices, so the rebuild refuses nothing. A changed
 // result shares no slice with m, and has no Exact.
 func RebuildRounded(ctx context.Context, m RoundedMesh) (RoundedMesh, bool, error) {
+	return rebuildRounded(ctx, func() error { return nil }, m)
+}
+
+// RebuildRoundedWithin is RebuildRounded that also charges budget one step for
+// each facet it tests, and for each vertex and facet a weld copies.
+func RebuildRoundedWithin(ctx context.Context, budget *proofbound.WorkBudget, m RoundedMesh) (RoundedMesh, bool, error) {
+	return rebuildRounded(ctx, budget.Step, m)
+}
+
+func rebuildRounded(ctx context.Context, step func() error, m RoundedMesh) (RoundedMesh, bool, error) {
 	hosts, short, err := shortEdgeHosts(ctx, m)
 	if err != nil {
 		return m, false, err
 	}
 	if short {
-		out, changed, err := rebuildWelded(ctx, m, hosts)
+		out, changed, err := rebuildWelded(ctx, step, m, hosts)
 		if err != nil || changed {
 			return out, changed, err
 		}
@@ -248,8 +258,11 @@ func RebuildRounded(ctx context.Context, m RoundedMesh) (RoundedMesh, bool, erro
 				return m, false, err
 			}
 		}
+		if err := step(); err != nil {
+			return m, false, err
+		}
 		if probe.collapsed(tri, true) {
-			return rebuildWelded(ctx, m, nil)
+			return rebuildWelded(ctx, step, m, nil)
 		}
 	}
 	return m, false, nil
@@ -327,12 +340,15 @@ func roundedHosts(ctx context.Context, verts []r3.Vec, tris [][3]int, steps floa
 
 // rebuildWelded welds m's vertices by the float position each takes, which is
 // its host's when hosts is not nil, and removes the facets that collapse.
-func rebuildWelded(ctx context.Context, m RoundedMesh, hosts []int) (RoundedMesh, bool, error) {
+func rebuildWelded(ctx context.Context, step func() error, m RoundedMesh, hosts []int) (RoundedMesh, bool, error) {
 	var out RoundedMesh
 	at := make(map[r3.Vec]int, len(m.Verts))
 	remap := make([]int, len(m.Verts))
 	welded := make(map[int]map[int][]int)
 	for i, v := range m.Verts {
+		if err := step(); err != nil {
+			return m, false, err
+		}
 		if hosts != nil {
 			v = m.Verts[hosts[i]]
 		}
@@ -356,6 +372,9 @@ func rebuildWelded(ctx context.Context, m RoundedMesh, hosts []int) (RoundedMesh
 	dropped := make([]bool, len(m.Tris))
 	held := make([][3]int, len(m.Tris))
 	for t, tri := range m.Tris {
+		if err := step(); err != nil {
+			return m, false, err
+		}
 		a, b, c := remap[tri[0]], remap[tri[1]], remap[tri[2]]
 		held[t] = [3]int{a, b, c}
 		if a == b || b == c || c == a {
