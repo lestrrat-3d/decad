@@ -10172,6 +10172,14 @@ again over the new loops. Let `e` run from `V₀` to `V₁`, with `d̂` its dire
    on the line of `eA_i`. The setback point `P_A,i` falls between two vertices of
    that run, or between `V_i` and its first vertex. The run's vertices nearer
    `V_i` than `P_A,i` go; `P_A,i` takes their place.
+   A run vertex within `4·margin` of `P_A,i` cannot be ordered against it. It goes
+   too when `A` and `G_i` alone meet at it: it is a point of the straight line
+   `A ∩ G_i`, which the run's next vertex and `P_A,i` also hold within their
+   bounds, and both faces are triangulated without it. The corner of a third face
+   or the run's last vertex refuses SR5 (`behindSetback`). The plane–cylinder and
+   mitre routes read their planar runs the same way. Union results split a face's
+   straight side where a level's triangle fan meets it, so the vertices there can
+   be a few thousandths apart.
 3. **Loops.** `A`'s loop loses `V₀`, `V₁`, the run of `e` and the removed parts of
    `eA₀` and `eA₁`, and gains `P_A,₀` and `P_A,₁` joined by one straight edge.
    `B`'s loop changes the same way. `G_i`'s loop loses `V_i` and the removed parts

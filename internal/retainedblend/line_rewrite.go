@@ -106,6 +106,39 @@ func (w *work) locateBy(f faceLoops, v0, v1 int, onE func(int) bool, onChain [2]
 // tau is the distance of p from corner exact along dir.
 func tau(p, exact, dir r3.Vec) float64 { return p.Sub(exact).Dot(dir) }
 
+// behindSetback lists the vertices of a chain, which leaves the corner exact
+// along dir, that give way to the setback point at tp along it: each one before
+// the point, and one too near the point to order against it. Such a vertex lies on
+// the chain's straight line within its bound, as the point and the chain's next
+// vertex do. Where only the chain's two faces meet at it, both rebuild without it,
+// and nothing but a point of the line is lost. A corner of a third face, or the
+// chain's last vertex, is a point the boundary turns at and refuses.
+func (w *work) behindSetback(chain []int, tp float64, exact, dir r3.Vec, margin float64) ([]int, error) {
+	var rem []int
+	for k, c := range chain {
+		tc := tau(w.verts[c], exact, dir)
+		near := math.Abs(tc-tp) <= 4*margin
+		if near && (k == len(chain)-1 || w.facesAt(c) != 2) {
+			return nil, fmt.Errorf("%w: a setback point falls on a vertex of its face's boundary", decaderr.ErrUnsupported)
+		}
+		if near || tc < tp {
+			rem = append(rem, c)
+		}
+	}
+	return rem, nil
+}
+
+// facesAt is how many held faces meet at vertex v.
+func (w *work) facesAt(v int) int {
+	faces := map[int]struct{}{}
+	for t, tri := range w.fp.Tris {
+		if tri[0] == v || tri[1] == v || tri[2] == v {
+			faces[w.fp.FaceOf[t]] = struct{}{}
+		}
+	}
+	return len(faces)
+}
+
 // setbackPoint is the meeting of the line through base parallel to d with the
 // end plane g.
 func setbackPoint(base, d r3.Vec, g plane) r3.Vec {
@@ -305,15 +338,11 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 			if err := clearance(last-tp, w.beta[chain[len(chain)-1]]+margin, "the face beside the edge"); err != nil {
 				return nil, err
 			}
-			for _, c := range chain {
-				tc := tau(w.verts[c], end.exact, side.run.dir[i])
-				if math.Abs(tc-tp) <= 4*margin {
-					return nil, fmt.Errorf("%w: a setback point falls on a vertex of its face's boundary", decaderr.ErrUnsupported)
-				}
-				if tc < tp {
-					side.rem[i] = append(side.rem[i], c)
-				}
+			rem, err := w.behindSetback(chain, tp, end.exact, side.run.dir[i], margin)
+			if err != nil {
+				return nil, err
 			}
+			side.rem[i] = rem
 		}
 	}
 	// Every row of the strip must run forward along the edge from its end on

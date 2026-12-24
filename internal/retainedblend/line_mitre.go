@@ -397,15 +397,11 @@ func rewriteMitreRun(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 				if err := clearance(last-tp, w.beta[chain[len(chain)-1]]+margin, "the face beside the edge"); err != nil {
 					return nil, err
 				}
-				for _, c := range chain {
-					tc := tau(w.verts[c], e.l.ends[i].exact, g.runs[f].dir[i])
-					if math.Abs(tc-tp) <= 4*margin {
-						return nil, fmt.Errorf("%w: a setback point falls on a vertex of its face's boundary", decaderr.ErrUnsupported)
-					}
-					if tc < tp {
-						g.rem[i][f] = append(g.rem[i][f], c)
-					}
+				rem, err := w.behindSetback(chain, tp, e.l.ends[i].exact, g.runs[f].dir[i], margin)
+				if err != nil {
+					return nil, err
 				}
+				g.rem[i][f] = rem
 			}
 		}
 	}
