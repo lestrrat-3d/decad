@@ -8335,7 +8335,8 @@ compares their volume with the same lobes drawn at their own angles.
 ## Part U — Union fold
 
 `Union` of three or more bodies takes the certified routes of `boolean_many.go` as a set. When none of them takes the set,
-it joins the bodies two at a time, left to right, instead of refusing. The fold is `unionFold` in `boolean_many.go`.
+it joins the bodies two at a time, left to right, instead of refusing. The fold is `foldPairs` in `boolean_many.go`,
+run by `unionFoldAtomic`.
 
 ### 1. Rules
 
@@ -8343,7 +8344,7 @@ it joins the bodies two at a time, left to right, instead of refusing. The fold 
 |---|---|
 | U1 | The fold runs only when `performUnionMany` refuses with `ErrUnsupported` and the refusal is the one that says no certified route takes the set. Every other refusal, and every gate that runs before it (a repeated body, a retired body, a foreign body, a sheet), is returned as it was. |
 | U2 | The bodies are joined in the order given: the first with the second, that result with the third, and so on. Each step is the two-body `Union`, so it takes that `Union`'s routes, its bounds and its refusals, and the result is a mesh Boolean's where no analytic route applies. |
-| U3 | The copy trial and the real chain run in a private journal. A successful call publishes their history and final body together. A refused fold leaves its original bodies live and adds no trial history. |
+| U3 | The chain runs once, on the bodies themselves, in a private journal. A successful call publishes its history and final body together. A refused fold drops the journal, which leaves the original bodies live and the history unchanged. |
 | U4 | The result retires the bodies and every intermediate, and the history holds one `OperationUnion` for each step. |
 | U5 | The volume of the result is that of the union to the exactness of the mesh steps, whatever the order. The tests compute it independently by integrating the union's cross-section. |
 | U6 | A pattern joined to its base, `PatternCopies` then `Union(target, feature, copies...)`, takes the fold as any `Union` does. The tests join three overlapping round pins and three overlapping hexagonal pins, as tall as a slanted mesh plate and flush with both its faces, to the plate (volume 7500 within a bound under 0.1 for the hexagonal pins and under 5 for the round pins), and, under `ExactOnly`, keep the refusal with the plate, the pin and its copies live. |
@@ -8358,7 +8359,7 @@ it joins the bodies two at a time, left to right, instead of refusing. The fold 
 
 ### 3. Private fold publication
 
-`unionFoldAtomic` stages the ordinary copy trial and real pair chain in `unionFoldJournal`. The staged history
+`unionFoldAtomic` stages the pair chain in `unionFoldJournal`. The staged history
 feeds regroup, and the staged live view feeds routes that inspect the live set. The journal binds its identity
 source to the current document or step, then checks the original inputs, their containers, and the source
 operations read by regroup before publishing. The final cancellation check runs under the identity lock. A
