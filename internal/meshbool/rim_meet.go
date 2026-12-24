@@ -162,11 +162,16 @@ func ownParts(pair [2]*cornerMesh, segs []rimSegment, p *rimPoint) []meetBall {
 	var keys []placeKey
 	for side, m := range pair {
 		for _, f := range facets[side] {
-			for _, edge := range m.creaseEdges(f) {
+			creases := m.creaseEdges(f)
+			for i := range creases {
+				edge := &creases[i]
 				if !slices.Contains(facets[side], edge.facets[1]) {
 					continue
 				}
 				for _, z := range facets[1-side] {
+					if !edge.touches(pair[1-side].bm, z) {
+						continue
+					}
 					key := placeKey{side, [3]int{edge.facets[0], edge.facets[1], z}}
 					l, ok := readPlace(pair, key, edge.verts, p.at)
 					if ok && l.along {
@@ -251,12 +256,21 @@ type placeKey struct {
 }
 
 // creaseEdge is a crease edge verts between two facets.
-type creaseEdge struct{ facets, verts [2]int }
+type creaseEdge struct {
+	facets, verts [2]int
+	// box holds the edge, grown by its ends' decided bound.
+	box [2]r3.Vec
+}
+
+// touches reports whether the edge comes near enough to facet z of other for the two to have a place.
+func (e *creaseEdge) touches(other *BoolMesh, z int) bool {
+	return touches(&e.box, &other.Boxes[z], decidedReading.facet(other, z))
+}
 
 // edgeReads is a crease edge with what readPlace found for each facet of the other operand, by its number in placeReads: 0
 // where it was not read, -1 for no place, and else one more than the index of the place.
 type edgeReads struct {
-	creaseEdge
+	*creaseEdge
 	places []int
 }
 
@@ -324,10 +338,11 @@ func (r *placeReads) numbered(m *cornerMesh, side int, facets, out []int) []int 
 			r.number[side][f] = n
 			r.edges[side] = extend(r.edges[side])
 			edges := r.edges[side][n][:0]
-			for _, e := range m.creaseEdges(f) {
+			creases := m.creaseEdges(f)
+			for i := range creases {
 				edges = extend(edges)
 				last := &edges[len(edges)-1]
-				last.creaseEdge, last.places = e, last.places[:0]
+				last.creaseEdge, last.places = &creases[i], last.places[:0]
 			}
 			r.edges[side][n] = edges
 		}
@@ -344,7 +359,11 @@ func (m *cornerMesh) creaseEdges(f int) []creaseEdge {
 	}
 	for k := range 3 {
 		if t, ok := m.twin(f, k); ok && t >= f && m.bm.trueFace(t) != m.bm.trueFace(f) {
-			edges = append(edges, creaseEdge{facets: [2]int{f, t}, verts: [2]int{m.bm.Tris[f][k], m.bm.Tris[f][(k+1)%3]}})
+			i, j := m.bm.Tris[f][k], m.bm.Tris[f][(k+1)%3]
+			a, b := m.bm.Verts[i], m.bm.Verts[j]
+			edges = append(edges, creaseEdge{facets: [2]int{f, t}, verts: [2]int{i, j}, box: growBox([2]r3.Vec{
+				{X: min(a.X, b.X), Y: min(a.Y, b.Y), Z: min(a.Z, b.Z)}, {X: max(a.X, b.X), Y: max(a.Y, b.Y), Z: max(a.Z, b.Z)},
+			}, max(decidedReading.vert(m.bm, i), decidedReading.vert(m.bm, j)))})
 		}
 	}
 	if m.edges == nil {
@@ -461,6 +480,7 @@ func meetPlaces(pair [2]*cornerMesh, side int, at r3.Vec, reads *placeReads) ite
 
 // readPlaces hands visit the places meetPlaces lists, reading each when it comes to it, until visit reports false.
 func readPlaces(pair [2]*cornerMesh, side int, at r3.Vec, reads *placeReads, visit func(n int) bool) {
+	other := pair[1-side].bm
 	for _, n := range reads.numbers[side] {
 		edges := reads.edges[side][n]
 		for k := range edges {
@@ -471,7 +491,12 @@ func readPlaces(pair [2]*cornerMesh, side int, at r3.Vec, reads *placeReads, vis
 			for i, z := range reads.numbers[1-side] {
 				if edge.places[z] == 0 {
 					edge.places[z] = -1
-					key := placeKey{side, [3]int{edge.facets[0], edge.facets[1], reads.facets[1-side][i]}}
+					facet := reads.facets[1-side][i]
+					// Most facets near a corner lie away from the edge.
+					if !edge.touches(other, facet) {
+						continue
+					}
+					key := placeKey{side, [3]int{edge.facets[0], edge.facets[1], facet}}
 					if l, ok := readPlace(pair, key, edge.verts, at); ok {
 						reads.first = append(reads.first, reads.firstLike(edges[:k], edge.facets, z, len(reads.places)))
 						reads.places = append(reads.places, l)
@@ -486,7 +511,8 @@ func readPlaces(pair [2]*cornerMesh, side int, at r3.Vec, reads *placeReads, vis
 	}
 }
 
-// readPlace reads the place of the crease edge verts with the facet of the other operand that key names, about at.
+// readPlace reads the place of the crease edge verts with the facet of the other operand that key names, about at. The edge
+// must touch the facet (creaseEdge.touches).
 func readPlace(pair [2]*cornerMesh, key placeKey, verts [2]int, at r3.Vec) (meetPlace, bool) {
 	by := decidedReading
 	side, f, t, z := key.side, key.facets[0], key.facets[1], key.facets[2]
@@ -505,12 +531,6 @@ func readPlace(pair [2]*cornerMesh, key placeKey, verts [2]int, at r3.Vec) (meet
 			pair[0].apart[facets] = known
 		}
 		return known
-	}
-	a, b := m.bm.Verts[verts[0]], m.bm.Verts[verts[1]]
-	edge := growBox([2]r3.Vec{{X: min(a.X, b.X), Y: min(a.Y, b.Y), Z: min(a.Z, b.Z)}, {X: max(a.X, b.X), Y: max(a.Y, b.Y), Z: max(a.Z, b.Z)}},
-		max(by.vert(m.bm, verts[0]), by.vert(m.bm, verts[1])))
-	if !touches(edge, other.bm.Boxes[z], by.facet(other.bm, z)) {
-		return meetPlace{}, false
 	}
 	l, ok := meetPlaceOf(pair, side, key.facets, verts, at, by)
 	if !ok || isClear(f) || isClear(t) || capsKeepOff(pair, side, key.facets, by) {
@@ -582,17 +602,24 @@ func separatedCaps(pair [2]*cornerMesh) (caps [2]int, ok bool) {
 }
 
 // touches reports whether box a and box b grown by d share a point.
-func touches(a, b [2]r3.Vec, d float64) bool {
+func touches(a, b *[2]r3.Vec, d float64) bool {
 	return a[0].X <= b[1].X+d && b[0].X <= a[1].X+d && a[0].Y <= b[1].Y+d && b[0].Y <= a[1].Y+d && a[0].Z <= b[1].Z+d && b[0].Z <= a[1].Z+d
 }
 
 // openNear reports whether the mesh ends at an edge of facets that comes to the place l about at. A face may end there too.
 func (m *cornerMesh) openNear(facets []int, at r3.Vec, l meetPlace) bool {
 	slack := cornerSlack * largestCoordinate(at)
+	if m.closed == nil && !m.metered && m.bm.Owner != nil {
+		m.closed = make([]bool, len(m.bm.Tris))
+	}
 	for _, f := range facets {
-		tri := m.bm.Tris[f]
+		if m.closed != nil && m.closed[f] {
+			continue
+		}
+		tri, twins := m.bm.Tris[f], 0
 		for k := range 3 {
 			if _, ok := m.twin(f, k); ok {
+				twins++
 				continue
 			}
 			a, b := m.bm.Verts[tri[k]], m.bm.Verts[tri[(k+1)%3]]
@@ -600,6 +627,9 @@ func (m *cornerMesh) openNear(facets []int, at r3.Vec, l meetPlace) bool {
 				proofbound.AbsSumUpper(l.radius, m.bm.FacetBound[f], slack)) {
 				return true
 			}
+		}
+		if m.closed != nil {
+			m.closed[f] = twins == 3
 		}
 	}
 	return false
