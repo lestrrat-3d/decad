@@ -491,7 +491,7 @@ func roundStitchedAt(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, x
 	if err != nil {
 		return nil, err
 	}
-	out.recordHeldCheck(gaps, remap)
+	out.recordHeldCheck(func(i int) bool { return gaps[i].apart }, remap)
 	// worst is the max PER-COORDINATE distance from an exact vertex to the
 	// held float that stands for it. The consumers read a 3D distance bound, and all three
 	// coordinates can round at once (internal/proofbound/bounds.go,
@@ -675,27 +675,32 @@ func heldGaps(ctx context.Context, xverts []proof.Xpt, remap []int, held []r3.Ve
 	return gaps, worst, nil
 }
 
-// roundedGaps is the heldGap of each exact distance.
-func roundedGaps(gaps []*big.Rat) []heldGap {
-	out := make([]heldGap, len(gaps))
-	for i, gap := range gaps {
-		dist, _ := gap.Float64()
-		out[i] = heldGap{dist: dist, apart: gap.Sign() != 0}
+// roundedGap is the heldGap of an exact distance.
+func roundedGap(gap *big.Rat) heldGap {
+	if gap.Sign() == 0 {
+		return heldGap{}
 	}
-	return out
+	dist, _ := gap.Float64()
+	return heldGap{dist: dist, apart: true}
 }
 
 // heldVertexBoundsFromGaps is HeldVertexBounds over gaps already computed:
 // gaps[i] is CoordDistance from exact vertex i to the held float remap[i], and
 // n is the number of held vertices.
 func heldVertexBoundsFromGaps(ctx context.Context, gaps []*big.Rat, xbeta []float64, remap []int, n int) ([]float64, error) {
-	return heldVertexBounds(ctx, roundedGaps(gaps), xbeta, remap, n)
+	return heldVertexBoundsOf(ctx, len(gaps), func(i int) heldGap { return roundedGap(gaps[i]) }, xbeta, remap, n)
 }
 
 // heldVertexBounds is heldVertexBoundsFromGaps over rounded gaps.
 func heldVertexBounds(ctx context.Context, gaps []heldGap, xbeta []float64, remap []int, n int) ([]float64, error) {
+	return heldVertexBoundsOf(ctx, len(gaps), func(i int) heldGap { return gaps[i] }, xbeta, remap, n)
+}
+
+// heldVertexBoundsOf is heldVertexBounds over the gaps that gapOf gives exact
+// vertices 0 to count-1.
+func heldVertexBoundsOf(ctx context.Context, count int, gapOf func(int) heldGap, xbeta []float64, remap []int, n int) ([]float64, error) {
 	out := make([]float64, n)
-	for i, gap := range gaps {
+	for i := range count {
 		if i%256 == 0 {
 			if err := ctx.Err(); err != nil {
 				return nil, err
@@ -703,7 +708,7 @@ func heldVertexBounds(ctx context.Context, gaps []heldGap, xbeta []float64, rema
 		}
 		fi := remap[i]
 		beta := xbeta[i]
-		if gap.apart {
+		if gap := gapOf(i); gap.apart {
 			beta = proofbound.AbsSumUpper(beta, proofbound.Radius3D(proofbound.ProvenUpRound(gap.dist)))
 		}
 		if proofbound.IsNonFinite(beta) {
@@ -760,20 +765,23 @@ func roundingGaps(ctx context.Context, xverts []proof.Xpt, remap []int, out *Sti
 		}
 		gaps[i] = CoordDistance(p, out.Verts[remap[i]])
 	}
-	out.recordHeldCheck(roundedGaps(gaps), remap)
+	out.recordHeldCheck(func(i int) bool { return gaps[i].Sign() != 0 }, remap)
 	return gaps, nil
 }
 
 // recordHeldCheck sets m.Held to the scan of every facet around a held vertex
 // that differs from an exact vertex it stands for: one the rounding moved, or
 // one that welds several, and of every facet splitCollapsed made. The check also
-// reads the facets the weld collapsed; a weld always marks its vertex.
-func (m *StitchedMesh) recordHeldCheck(gaps []heldGap, remap []int) {
+// reads the facets the weld collapsed; a weld always marks its vertex. apart
+// reports whether exact vertex i differs from its held float. It answers from
+// what the caller holds and converts nothing: the replay path charges no work
+// for it.
+func (m *StitchedMesh) recordHeldCheck(apart func(i int) bool, remap []int) {
 	moved := make([]bool, len(m.Verts))
 	seen := make([]bool, len(m.Verts))
 	differs := false
 	for i, fi := range remap {
-		if gaps[i].apart || seen[fi] {
+		if apart(i) || seen[fi] {
 			moved[fi], differs = true, true
 		}
 		seen[fi] = true
