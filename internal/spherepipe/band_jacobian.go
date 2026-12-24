@@ -55,9 +55,10 @@ func unitScale(r intervaljet.Interval) (float64, float64) {
 	return math.Ldexp(1, -e), math.Ldexp(1, e)
 }
 
-// times is v·k for a power of two k: exact while each product is zero or normal, and rounded outward elsewhere.
+// times is v·k for a power of two k: exact while each factor is zero or its product rounds to more than 2^-1022 in
+// size, and rounded outward elsewhere. 2^-1022 itself is left out because a smaller product can round up to it.
 func (v ivec) times(k float64) ivec {
-	exact := func(x float64) bool { return x == 0 || math.Abs(x*k) >= 0x1p-1022 && math.Abs(x*k) <= math.MaxFloat64 }
+	exact := func(x float64) bool { return x == 0 || math.Abs(x*k) > 0x1p-1022 && math.Abs(x*k) <= math.MaxFloat64 }
 	for i, x := range v {
 		if exact(x.Lo) && exact(x.Hi) {
 			v[i] = intervaljet.Interval{Lo: x.Lo * k, Hi: x.Hi * k}
