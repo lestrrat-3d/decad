@@ -174,10 +174,6 @@ func sharedConeJoin(ctx context.Context, op meshbool.OperationKind, a, b *topo.B
 	if _, circular := meshes.(*circleWallMesher); circular || movesOperand(meshes) {
 		return Evaluation{}, false, nil
 	}
-	// A corner charged to a thread's own surfaces reads the operands' own facets.
-	if _, charged := meshbool.ChargedCorners(ctx); charged {
-		return Evaluation{}, false, nil
-	}
 	pairs := sharedConePairs(a, b)
 	if len(pairs) == 0 {
 		return Evaluation{}, false, nil
