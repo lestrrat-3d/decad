@@ -28,9 +28,20 @@
 // as its own cost. Serialising the measurement gives each test its own weight,
 // which is what the fill needs to balance them.
 //
-// A test the cost file does not mention is recorded at zero and assigned to
-// the last shard, so a newly added test is not dropped and does not pile into
-// the lightest shard; re-measure to give it its real weight.
+// A test the cost files do not mention has no weight to pack by, so shardgen
+// names it and writes nothing.
+//
+// -reweigh writes the measured costs into the two assignment files as they
+// stand and moves no test. A test the cost files do not mention keeps its
+// weight, so one new test can be measured alone:
+//
+//	GOMAXPROCS=4 go test -race -parallel 1 -count=1 -json -run '^TestNew$' ./apitest/ > .tmp/costs-apitest.jsonl
+//	go -C _shardgen run . -reweigh -apitest-costs ../.tmp/costs-apitest.jsonl \
+//		-apitest-out ../.github/test-shards-apitest.txt
+//
+// go test reports time in steps of 10ms. A measured test that reports zero is
+// recorded at minWeight, so a weight of zero always means an unmeasured test,
+// and the CI guard tests refuse it.
 package main
 
 import (
@@ -43,6 +54,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -50,6 +62,10 @@ import (
 // asserts this equals the number of shard entries in the matrix, so the two
 // cannot drift apart silently.
 const shardCount = 16
+
+// minWeight is the smallest recorded weight, the step in which go test reports
+// time.
+const minWeight = 0.01
 
 // These tests read the same costly sync.OnceValue table. Putting them in one
 // shard lets the test binary build that table once.
@@ -70,7 +86,27 @@ func run() error {
 	apitestCostsPath := flag.String("apitest-costs", "", "apitest go test -json output")
 	rootOutPath := flag.String("root-out", "", "root package assignment file")
 	apitestOutPath := flag.String("apitest-out", "", "apitest assignment file")
+	reweighOnly := flag.Bool("reweigh", false, "update the weights in the assignment files and move no test")
 	flag.Parse()
+	if *reweighOnly {
+		if (*rootCostsPath == "") != (*rootOutPath == "") || (*apitestCostsPath == "") != (*apitestOutPath == "") ||
+			*rootCostsPath == "" && *apitestCostsPath == "" {
+			return fmt.Errorf("-reweigh needs the cost and output paths of at least one package")
+		}
+		for _, paths := range [2][2]string{{*rootCostsPath, *rootOutPath}, {*apitestCostsPath, *apitestOutPath}} {
+			if paths[0] == "" {
+				continue
+			}
+			costs, err := readCosts(paths[0])
+			if err != nil {
+				return err
+			}
+			if err := reweigh(paths[1], costs); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	if *rootCostsPath == "" || *apitestCostsPath == "" || *rootOutPath == "" || *apitestOutPath == "" {
 		return fmt.Errorf("root and apitest cost and output paths are required")
 	}
@@ -93,6 +129,10 @@ func run() error {
 	}
 	if len(rootNames) == 0 || len(apitestNames) == 0 {
 		return fmt.Errorf("both packages must enumerate tests")
+	}
+	missing := append(unmeasured(rootNames, rootCosts), unmeasured(apitestNames, apitestCosts)...)
+	if len(missing) != 0 {
+		return fmt.Errorf("the cost files do not mention these tests: %s", strings.Join(missing, ", "))
 	}
 
 	assigned, totals, err := pack(rootNames, rootCosts, apitestNames, apitestCosts)
@@ -214,12 +254,21 @@ func listTests(dir string) ([]string, error) {
 	return names, nil
 }
 
+// unmeasured returns the names costs does not mention.
+func unmeasured(names []string, costs map[string]float64) []string {
+	var missing []string
+	for _, name := range names {
+		if _, ok := costs[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
 type testUnit struct {
 	pkg   int
 	names []string
 	cost  float64
-	// unmeasured is set when the cost file does not mention the test.
-	unmeasured bool
 }
 
 func testUnits(pkg int, names []string, costs map[string]float64) []testUnit {
@@ -230,13 +279,9 @@ func testUnits(pkg int, names []string, costs map[string]float64) []testUnit {
 			grouped.pkg = pkg
 			grouped.names = append(grouped.names, name)
 			grouped.cost += costs[name]
-			if _, ok := costs[name]; !ok {
-				grouped.unmeasured = true
-			}
 			continue
 		}
-		_, ok := costs[name]
-		units = append(units, testUnit{pkg: pkg, names: []string{name}, cost: costs[name], unmeasured: !ok})
+		units = append(units, testUnit{pkg: pkg, names: []string{name}, cost: costs[name]})
 	}
 	if len(grouped.names) != 0 {
 		slices.Sort(grouped.names)
@@ -273,18 +318,6 @@ func pack(rootNames []string, rootCosts map[string]float64, apitestNames []strin
 		assigned[u.pkg][shard] = append(assigned[u.pkg][shard], u.names...)
 		totals[u.pkg][shard] += u.cost
 	}
-
-	// A test the cost file does not mention goes to the last shard, which has
-	// the largest time budget, instead of the lightest one.
-	var measured []testUnit
-	for _, u := range units {
-		if u.unmeasured {
-			assign(shardCount-1, u)
-		} else {
-			measured = append(measured, u)
-		}
-	}
-	units = measured
 
 	firstRegularShard := 0
 	if len(units) != 0 && units[0].cost > total/(2*shardCount) {
@@ -374,18 +407,86 @@ func write(path, pkgDir string, assigned [][]string, totals []float64, costs map
 	}
 	b.WriteString("# with the command in _shardgen/main.go's doc comment.\n")
 	b.WriteString("#\n")
-	b.WriteString("# A new test that has not been measured goes in the last numbered shard, never\n")
-	b.WriteString("# in the lightest shard. Rebalance only from measured costs.\n")
+	b.WriteString("# A new test goes in the last numbered shard, never in the lightest shard,\n")
+	b.WriteString("# with its measured weight. CI refuses a weight of zero. Rebalance only from\n")
+	b.WriteString("# measured costs.\n")
 	b.WriteString("#\n")
 	b.WriteString("# Shard totals at the last measurement:\n")
 	for i, t := range totals {
-		fmt.Fprintf(&b, "#   shard %d: %7.2fs over %d tests\n", i, t, len(assigned[i]))
+		b.WriteString(totalLine(i, t, len(assigned[i])) + "\n")
 	}
 	b.WriteString("#\n")
 	for i, names := range assigned {
 		for _, name := range names {
-			fmt.Fprintf(&b, "%d\t%.2f\t%s\n", i, costs[name], name)
+			fmt.Fprintf(&b, "%d\t%.2f\t%s\n", i, weight(costs[name]), name)
 		}
 	}
 	return os.WriteFile(path, []byte(b.String()), 0o644)
+}
+
+// weight is the recorded weight of a measured cost.
+func weight(cost float64) float64 { return max(cost, minWeight) }
+
+// reweigh gives each test of the assignment file at path its weight from costs
+// and restates the shard totals. Every test keeps its shard and its line, and a
+// test costs does not mention keeps its weight. It refuses a cost of a test the
+// file does not list, and a file that would still hold a weight of zero.
+func reweigh(path string, costs map[string]float64) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	lines := strings.Split(string(raw), "\n")
+	totals := make([]float64, shardCount)
+	counts := make([]int, shardCount)
+	listed := make(map[string]bool)
+	var zero []string
+	for i, line := range lines {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "\t")
+		if len(fields) != 3 {
+			return fmt.Errorf("%s: malformed line %q", path, line)
+		}
+		shard, err := strconv.Atoi(fields[0])
+		if err != nil || shard < 0 || shard >= shardCount {
+			return fmt.Errorf("%s: no such shard in line %q", path, line)
+		}
+		held, err := strconv.ParseFloat(fields[1], 64)
+		if err != nil {
+			return fmt.Errorf("%s: malformed weight in line %q", path, line)
+		}
+		name := fields[2]
+		listed[name] = true
+		if cost, ok := costs[name]; ok {
+			held = weight(cost)
+			lines[i] = fmt.Sprintf("%d\t%.2f\t%s", shard, held, name)
+		}
+		if held <= 0 {
+			zero = append(zero, name)
+		}
+		totals[shard] += held
+		counts[shard]++
+	}
+	if len(zero) != 0 {
+		return fmt.Errorf("%s: these tests have no measured weight: %s", path, strings.Join(zero, ", "))
+	}
+	for name := range costs {
+		if !listed[name] {
+			return fmt.Errorf("%s does not list the measured test %s", path, name)
+		}
+	}
+	for i, line := range lines {
+		var shard int
+		if n, _ := fmt.Sscanf(line, "#   shard %d:", &shard); n == 1 && shard >= 0 && shard < shardCount {
+			lines[i] = totalLine(shard, totals[shard], counts[shard])
+		}
+	}
+	return os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644)
+}
+
+// totalLine is the header line that states one shard's total.
+func totalLine(shard int, total float64, tests int) string {
+	return fmt.Sprintf("#   shard %d: %7.2fs over %d tests", shard, total, tests)
 }

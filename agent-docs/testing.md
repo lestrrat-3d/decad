@@ -54,9 +54,13 @@ required gate until the change is tested from a trusted branch.
   `.github/test-shards-apitest.txt` for `apitest/` tests.
 - ALWAYS run `go test . ./apitest/ -run '^TestCI'` before pushing any
   test-name change.
-- Put unmeasured tests in the last numbered shard declared in the CI matrix,
-  never the lightest shard. Rebalance only by regenerating with `_shardgen`
-  from measured costs.
+- Put a new test in the last numbered shard declared in the CI matrix, never
+  the lightest shard, with its measured weight. Measure the test alone and run
+  `_shardgen -reweigh` (command in `_shardgen/main.go`), which moves no test.
+  The `TestCI` guards refuse a weight of zero.
+- Rebalance only by regenerating with `_shardgen` from measured costs of both
+  packages, taken in one run: weights from different machines or commits are not
+  on one scale. Regenerating moves tests between shards.
 
 ## Nested modules
 
