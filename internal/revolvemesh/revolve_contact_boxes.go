@@ -359,15 +359,18 @@ type revolveBoxNode struct {
 	start, end  int
 }
 
-// revolveContactCandidates lists each pair whose boxes cannot be proved apart,
-// and every pair that shares a vertex.
-func revolveContactCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, tris [][3]int, margin float64) ([][]int32, error) {
+// revolveBoxTree is a balanced median split of the boxes. A leaf holds the
+// boxes order[start:end].
+type revolveBoxTree struct {
+	nodes []revolveBoxNode
+	order []int32
+}
+
+// newRevolveBoxTree builds the tree over a nonempty list of boxes.
+func newRevolveBoxTree(budget *revolveCandidateBudget, boxes [][2]r3.Vec) (revolveBoxTree, error) {
 	order := make([]int32, len(boxes))
 	for i := range order {
 		order[i] = int32(i)
-	}
-	if len(order) == 0 {
-		return make([][]int32, 0), nil
 	}
 	nodes := make([]revolveBoxNode, 0, len(boxes)*2)
 	centers := make([]r3.Vec, len(boxes))
@@ -469,8 +472,22 @@ func revolveContactCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec,
 		return index, nil
 	}
 	if _, err := build(0, len(order)); err != nil {
+		return revolveBoxTree{}, err
+	}
+	return revolveBoxTree{nodes: nodes, order: order}, nil
+}
+
+// revolveContactCandidates lists each pair whose boxes cannot be proved apart,
+// and every pair that shares a vertex.
+func revolveContactCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, tris [][3]int, margin float64) ([][]int32, error) {
+	if len(boxes) == 0 {
+		return make([][]int32, 0), nil
+	}
+	tree, err := newRevolveBoxTree(budget, boxes)
+	if err != nil {
 		return nil, err
 	}
+	nodes, order := tree.nodes, tree.order
 	rows := make([][]int32, len(boxes))
 	gap := newRevolveBoxGap(margin)
 	// Each balanced median split halves the remaining range. An int-sized
@@ -591,7 +608,7 @@ func revolveSweepAxisFor(n int, boxAt func(int) [2]r3.Vec) int {
 }
 
 // CheckWork applies Audit's fixed pair-work ceiling without running its pair
-// predicates: it scans for the candidate pairs and counts them. It returns the
+// predicates: it counts the candidate pairs without listing them. It returns the
 // work an audit of this mesh would charge, and Audit's work-limit refusal when
 // that passes the ceiling. A modeling operation reads it to chord an operand
 // coarser while leaving the predicates to Document.Verify.
@@ -605,14 +622,13 @@ func (a RevolveFacetAudit) CheckWork(ctx context.Context, charged uint64) (uint6
 		return 0, fmt.Errorf("%w: revolve facet audit has no finite margin", decaderr.ErrUnsupported)
 	}
 	scan := revolveCandidateBudget{parent: proofbound.NewWorkBudget(ctx), remaining: ceiling - charged}
-	rows, err := adaptiveContactCandidates(&scan, a.boxes, a.tris, margin)
+	count, err := countContactCandidates(&scan, a.boxes, a.tris, len(a.verts), margin)
 	if errors.Is(err, proofbound.ErrWallWorkBudget) {
 		return scan.used, revolveFacetPairWorkLimit()
 	}
 	if err != nil {
 		return scan.used, err
 	}
-	count := uint64(revolveRowsLen(rows))
 	if count > scan.remaining {
 		return scan.used, revolveFacetPairWorkLimit()
 	}

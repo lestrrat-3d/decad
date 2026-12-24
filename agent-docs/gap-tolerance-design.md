@@ -162,6 +162,12 @@ that the result carries decides whether the shift was long enough. That check co
 operand, moved with it, so a shift far shorter than a face's chord bound still opens two flat faces
 (`agent-docs/evaluator-design.md` §9, "Source planes a small gap apart"). The pair readings of `Verify` meet all four.
 
+An operation that cannot construct a result this way (a rim whose bound passes the pair's diameter, a boundary that does
+not close, a contact no shift opens) evaluates the pair once more with the gates on (`booleaneval.contactRetry`). The
+proximity contacts then say where to move the second operand. Two flats that differ only by the rounding of a rotation
+meet at an angle no rim bound survives, and only the gate names that contact. An operation that builds never runs it.
+When the second evaluation refuses too, the operation returns its first refusal.
+
 A Union whose contacts are all flush curved walls with that Slack is first shrunk (`booleaneval.shrinkFlush`, item 6), by
 steps no shorter than the shrink that moves every contact facet along its own normal past its Slack with the 5% margin
 (`shrinkNeed`). A translation there would leave a sliver along a shared bore, which a later modify operation cannot

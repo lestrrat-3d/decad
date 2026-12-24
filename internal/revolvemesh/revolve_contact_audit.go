@@ -247,11 +247,16 @@ func requireRevolveFacetAreas(budget *proofbound.WorkBudget,
 }
 
 func checkRevolveFacetArea(verts []r3.Vec, tri [3]int, i int, delta float64) error {
-	var points [3]proofarith.DyV3
-	for k, vi := range tri {
+	for _, vi := range tri {
 		if !proofbound.FiniteVec(verts[vi]) {
 			return revolveFacetNonFinite(i)
 		}
+	}
+	if revolveFacetAreaFloat(verts[tri[0]], verts[tri[1]], verts[tri[2]], delta) {
+		return nil
+	}
+	var points [3]proofarith.DyV3
+	for k, vi := range tri {
 		points[k] = proofarith.DyVec(verts[vi])
 	}
 	u := proofarith.DvSub(points[1], points[0])

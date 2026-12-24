@@ -516,10 +516,12 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	// Geometry row, §9's own paragraph): a zero-area facet has no normal, so a
 	// renderer and the boolean both need it.
 	areaBudget := proofbound.NewWorkBudget(ctx)
-	if err := revolvemesh.CheckRevolveFacetAreas(areaBudget, mesh.Vertices, mesh.Triangles, coord); err != nil {
-		return nil, err
-	}
-	if p.verify >= VerifyBoundary {
+	if p.verify < VerifyBoundary {
+		if err := revolvemesh.CheckRevolveFacetAreas(areaBudget, mesh.Vertices, mesh.Triangles, coord); err != nil {
+			return nil, err
+		}
+	} else {
+		// PrepareRevolveFacetAudit makes the same positive-area proof.
 		// The contact audit can only refuse the mesh, so a modeling operation
 		// leaves it to Document.Verify (tessaudit.Leave). Its work ceiling stays
 		// here, because that refusal is what chords an operand coarser.
