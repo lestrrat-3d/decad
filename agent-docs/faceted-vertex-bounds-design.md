@@ -536,7 +536,7 @@ leaves the edit as it is, and `Verify` reports the result undecided.
 
 | Reading | Beside a patch |
 |---|---|
-| `Mesh.Bound`, point and surface distances, section outlines, contact, motion, `Verify`'s wall, pull, clearance and interference | the larger of the held bound and `E` |
+| `Mesh.Bound`, point and surface distances, section outlines, contact, motion, the gap between copies, `Verify`'s wall, pull, clearance and interference | the larger of the held bound and `E` |
 | `Body.Bounds` | the held box, with a bound of at least `E` |
 | `Face.Area`, `Body.Area` | the held bound plus the patches' areas |
 | `Vertex.Position`, `Edge.Curve` and `Edge.Length` at an unplaced corner | the late wide bound |

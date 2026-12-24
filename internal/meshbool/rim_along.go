@@ -114,7 +114,8 @@ func (r *AlongRead) Edges() ([]SurfacePatch, bool) {
 func (bm *BoolMesh) compact() *BoolMesh {
 	return &BoolMesh{Verts: bm.Verts, Tris: bm.Tris, Src: bm.Src, VertexBound: bm.VertexBound, FacetBound: bm.FacetBound,
 		SlabBound: bm.SlabBound, lazy: bm.lazy, TrueFace: bm.TrueFace, TrueSurfaceOf: bm.TrueSurfaceOf, SourcePlaneOf: bm.SourcePlaneOf,
-		SourceBound: bm.SourceBound, SourcePlanes: bm.SourcePlanes, DecidedBound: bm.DecidedBound, PlanarFull: bm.PlanarFull, Unplaced: bm.Unplaced, Surface: bm.Surface, LoadSurfaces: bm.LoadSurfaces}
+		SourceBound: bm.SourceBound, SourcePlanes: bm.SourcePlanes, DecidedBound: bm.DecidedBound,
+		PlanarFull: bm.PlanarFull, Unplaced: bm.Unplaced, Surface: bm.Surface, LoadSurfaces: bm.LoadSurfaces}
 }
 
 // whole builds the operand a compact copy stands for. The exact coordinates follow from the held ones, so every call gives
@@ -279,7 +280,8 @@ func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (
 							q.place, q.ok = readPlace(pair, placeKey{side, [3]int{e.facets[0], e.facets[1], q.facet}}, e.verts, p.At)
 						}
 						l := q.place
-						if !q.ok || segSegDistanceExceeds([2]r3.Vec{l.a, l.b}, [2]r3.Vec{from[i].a, from[i].b}, proofbound.AbsSumUpper(l.radius, from[i].radius)) {
+						if !q.ok || segSegDistanceExceeds([2]r3.Vec{l.a, l.b}, [2]r3.Vec{from[i].a, from[i].b},
+							proofbound.AbsSumUpper(l.radius, from[i].radius)) {
 							continue
 						}
 						seen[key] = struct{}{}
@@ -768,7 +770,9 @@ func (m *cornerMesh) segPlanes(side *segSide, s [2]r3.Vec, reach float64, withou
 			}
 			k = len(side.planes)
 			index[m.bm.trueFace(f)] = k
-			side.planes, parts = append(side.planes, segPlane{normal: side.normals[i], face: m.bm.trueFace(f), facet: f, height: side.normals[i].Dot(tri[0])}), append(parts, nil)
+			n := side.normals[i]
+			side.planes = append(side.planes, segPlane{normal: n, face: m.bm.trueFace(f), facet: f, height: n.Dot(tri[0])})
+			parts = append(parts, nil)
 		}
 		side.planes[k].facets = append(side.planes[k].facets, f)
 		parts[k] = append(parts[k], clipAlong(tri, e, half+reach+side.delta, reach+side.delta))
@@ -867,7 +871,8 @@ func nearPatch(pair [2]*cornerMesh, p *rimPoint, reach float64) bool {
 // meetsPatch reports that a window reaching reach around s meets a patch.
 func meetsPatch(patches []SurfacePatch, s [2]r3.Vec, reach float64) bool {
 	for _, p := range patches {
-		by := proofbound.AbsSumUpper(p.Radius, p.Bound, reach, cornerSlack*(largestCoordinate(s[0])+largestCoordinate(s[1])+largestCoordinate(p.A)+largestCoordinate(p.B)))
+		size := largestCoordinate(s[0]) + largestCoordinate(s[1]) + largestCoordinate(p.A) + largestCoordinate(p.B)
+		by := proofbound.AbsSumUpper(p.Radius, p.Bound, reach, cornerSlack*size)
 		if !segSegDistanceExceeds(s, [2]r3.Vec{p.A, p.B}, by) {
 			return true
 		}

@@ -653,3 +653,4 @@
 15	0.40	TestReadersUseTheSurfaceBound
 15	0.10	TestEditsUseTheSurfaceBound
 15	0.05	TestSettledNearReadsAllAtASharpEdge
+15	0.10	TestCopiesKeepApartByTheSurfaceBound

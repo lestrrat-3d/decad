@@ -265,7 +265,8 @@ const (
 	maxCells      = 4000
 )
 
-// cellsOf leaves out the cells for which skip rules out the first operand's signs, whose planes come first. It calls each for every cell the planes cut the window into, thick planes counting as cells too.
+// cellsOf leaves out the cells for which skip rules out the first operand's signs, whose planes come first. It calls
+// each for every cell the planes cut the window into, thick planes counting as cells too.
 func cellsOf(window polytope, planes []cellPlane, thick bool, slack float64, skip func([]int8) bool, each func(polytope, []int8) bool) bool {
 	signs := make([]int8, len(planes))
 	first := 0
