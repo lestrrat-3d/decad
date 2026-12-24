@@ -76,7 +76,8 @@ func NormalAt(f *topo.Face, p r3.Vec) (measurement.VecMeasurement, error) {
 		// the geometric normal tilts against it by the same angle.
 		n := dir.Scale(math.Cos(half)).Sub(s.Axis.Scale(math.Sin(half)))
 		return normalMeasurement(f, p, n, func() (float64, surfacenormal.Status) {
-			return surfacenormal.ConeAllow(p, s.Origin, s.Axis, half, n)
+			allow, st := surfacenormal.ConeAllow(p, s.Origin, s.Axis, half, n)
+			return chargeWall(f, rel.Len(), radial.Len(), allow), st
 		}, "the cone apex has no normal")
 	case surfacegeom.Sphere:
 		dir, ok := p.Sub(s.Center).Normalize()
@@ -112,8 +113,9 @@ func NormalAt(f *topo.Face, p r3.Vec) (measurement.VecMeasurement, error) {
 
 // recordedPlaneAllow bounds how far held, the normal of f's plane tag, is from the normal f's own record gives it. The
 // tag's frame is rounded from that record, so PlaneAllow, which reads the frame alone, can answer 0 for a normal the
-// record does not have. The bound includes how far a displaced section lets the wall turn from its record. It answers for a face its payload's own build stamped (PrismConstruction) whose tag states no
-// departure, and reports false for every other face: a copy, a merged wall, a chain's wall, a replaced payload.
+// record does not have. The bound includes how far a displaced section lets the wall turn from its record. It answers
+// for a face its payload's own build stamped (PrismConstruction) whose tag states no departure, and reports false for
+// every other face: a copy, a merged wall, a chain's wall, a replaced payload.
 func recordedPlaneAllow(f *topo.Face, held r3.Vec) (float64, bool) {
 	token, ok := f.PrismConstruction()
 	if !ok || f.NormalBound != 0 || f.RetainedTag {
@@ -138,8 +140,9 @@ func recordedPlaneAllow(f *topo.Face, held r3.Vec) (float64, bool) {
 }
 
 // chargeWall adds to allow, a bound against f's tag, what f's record says of that tag (topo.NormalCharge). reach is the
-// held distance from a cylinder's origin to the point read, and radius the held length of its radial vector. Both are 0
-// and 1 for a plane, whose charge is a distance between unit normals already.
+// held distance from a cylinder's or cone's origin to the point read, and radius the held length of its radial vector.
+// Both are 0 and 1 for a plane, whose charge is a distance between unit normals already. A cone's normal takes the
+// radial part times the cosine of its half angle, so it turns by no more than that part.
 //
 // Two vectors g apart, one of them r long, have unit vectors at most 2g/r apart. The held lengths carry a few roundings,
 // each relative to reach.
@@ -152,7 +155,8 @@ func chargeWall(f *topo.Face, reach, radius, allow float64) float64 {
 		return allow
 	}
 	add := charge.Turn
-	if _, curved := f.Surface.(surfacegeom.Cylinder); curved {
+	switch f.Surface.(type) {
+	case surfacegeom.Cylinder, surfacegeom.Cone:
 		slack := proofbound.ProductUpper(reach, 0x1p-48)
 		if charge.Offset != 0 || charge.Reach != 0 {
 			gap := proofbound.AbsSumUpper(charge.Offset, proofbound.ProductUpper(charge.Reach, proofbound.AbsSumUpper(reach, slack)))

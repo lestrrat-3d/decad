@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
@@ -11,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
+	"github.com/lestrrat-3d/r3"
 )
 
 // WallRef names one selected wall in a recorded prism or stacked prism.
@@ -49,6 +51,7 @@ func JoinPrismPayload(budget *proofbound.WorkBudget, pp prismrecord.Payload, wal
 	}
 	out := pp
 	out.Profile = joined
+	out.Rounded = line.joinRounding(pp.Rounded, pp.Frame, pp.Xform)
 	out.SectionDelta = delta
 	out.Walks = nil
 	out.BlendSegs = nil
@@ -125,7 +128,26 @@ func JoinStackedPayload(ctx context.Context, budget *proofbound.WorkBudget, sp s
 		return stackedrecord.Payload{}, err
 	}
 	out.Interfaces = interfaces
+	out.Rounded = line.joinRounding(sp.Rounded, sp.Frame, sp.Xform)
 	return out, nil
+}
+
+// joinRounding is the blend rounding of a section that holds rounded's curves and their mirror images across l.
+func (l Line) joinRounding(rounded *prismrecord.Rounding, frame r3.Frame, xform r3.Transform) *prismrecord.Rounding {
+	if rounded == nil {
+		return nil
+	}
+	float := func(r *big.Rat) float64 { f, _ := r.Float64(); return f }
+	along, _ := frame.U().Scale(float(l.du)).Add(frame.V().Scale(float(l.dv))).Normalize()
+	// A motion that does not come out leaves the zero transform, which JoinRounding charges to every curve.
+	var image r3.Transform
+	if plane, err := r3.NewFrame(frame.ToWorldUV(float(l.pu), float(l.pv)), along, frame.N()); err == nil {
+		if mirror, err := r3.Reflection(plane); err == nil {
+			image, _ = mirror.Then(xform)
+		}
+	}
+	return prismrecord.JoinRounding(frame, xform, []prismrecord.RoundingSource{
+		{Rounded: rounded, Frame: frame, Xform: xform}, {Rounded: rounded, Frame: frame, Xform: image}})
 }
 
 // errJoinDisplaced is J7: the §5.3 audit proves closure on the recorded

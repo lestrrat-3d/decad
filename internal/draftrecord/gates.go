@@ -127,6 +127,7 @@ func FromPrism(ctx context.Context, env topo.Env, pp prismrecord.Payload, nearSt
 		TaperDelta: alphaDelta,
 		Xform:      pp.Xform,
 		Kept:       kept,
+		Rounded:    pp.Rounded,
 	})
 }
 

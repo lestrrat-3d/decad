@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/clearance"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/modifyselect"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionaudit"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -87,6 +90,10 @@ func BlendEdges(ctx context.Context, env topo.Env, bp breprecord.Payload, call R
 	if err != nil {
 		return nil, err
 	}
+	for i, blend := range blends {
+		// Rewrite appends one swept face per blend.
+		out.Faces[len(out.Faces)-len(blends)+i].Rounded = r.cornerRounding(blend)
+	}
 
 	// Stage 6: the closure. The body build pairs every edge of the rewritten
 	// record again; an edge that does not pair refuses there.
@@ -103,6 +110,28 @@ func BlendEdges(ctx context.Context, env topo.Env, bp breprecord.Payload, call R
 			decaderr.ErrDegenerate, call.Blend.Kind, call.Sel, modifyselect.EdgesContext(call.Edges))
 	}
 	return body, nil
+}
+
+// cornerRounding is the Face.Rounded of eb's blend face: blendRounding on the one loop of the first end face that holds
+// the corner, in that face's frame.
+func (r *brepEdgeRoute) cornerRounding(eb *breprecord.EdgeBlend) *prismrecord.Rounding {
+	end, blend := eb.End[0], eb.Blend[0]
+	face, corners := r.BP.Faces[end.Face], r.Loops[end.Face][end.Loop]
+	loop := face.Region.Outer
+	if end.Loop > 0 {
+		loop = face.Region.Holes[end.Loop-1]
+	}
+	receiver := prismrecord.Payload{Profile: momentinput.Profile{Outer: loop}, SectionDelta: face.Delta,
+		Rounded: prismrecord.JoinRounding(face.Frame, r.BP.Xform, boolupstream.RoundingOf(r.BP))}
+	size, sizeDelta := r.call.Blend.Size, r.call.Blend.SizeDelta
+	return prismrecord.NewRounding(func() *prismrecord.RoundingTable {
+		loops, blendAt := []survey2d.CornerLoop{corners}, []map[int]*offset2d.Blend{{end.Corner: blend}}
+		profile, _, err := offset2d.RewriteProfileBudget(nil, receiver.Profile, loops, blendAt)
+		if err != nil {
+			return receiver.Rounded.Restated()
+		}
+		return blendRounding(receiver, nil, 0, loops, blendAt, profile, size, sizeDelta, nil).Table()
+	})
 }
 
 // prepareBrepEdgeBlends runs route E's gates in Table SB order. It also

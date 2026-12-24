@@ -30,7 +30,7 @@ func Attach(ctx context.Context, op meshbool.OperationKind, result, a, b *topo.B
 	if !carries(result.Payload) {
 		return nil
 	}
-	carryRounding(result, a, b)
+	CarryRounding(result, a, b)
 	table, err := Attribute(ctx, op, result, a, b)
 	if err != nil {
 		return err
@@ -46,7 +46,7 @@ func AttachUnion(ctx context.Context, result *topo.Body, operands []*topo.Body) 
 	if !carries(result.Payload) {
 		return nil
 	}
-	carryRounding(result, operands...)
+	CarryRounding(result, operands...)
 	read := make([]operand, len(operands))
 	for i, body := range operands {
 		read[i] = readOperand(body, false)

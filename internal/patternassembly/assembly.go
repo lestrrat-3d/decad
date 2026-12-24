@@ -94,6 +94,7 @@ func MovePrismProfile(ctx context.Context, rp patternrecord.Spec, p prismrecord.
 	}
 	sourceExact := p.SectionDelta == 0
 	p.Profile = moved
+	p.Rounded = instanceRounding(rp, p.Rounded, p.Frame, p.Xform, i, i+1)
 	p.SectionDelta = patternrecord.WithDelta(p.SectionDelta, delta)
 	// The listing and the record name the receiver's loops, not the
 	// moved ones (§3.4: every copy clears the record except a producer).
@@ -165,6 +166,7 @@ func FrameKeepingInstance(ctx context.Context, env topo.Env, rp patternrecord.Sp
 			return nil, false, err
 		}
 		p.Slabs, p.Interfaces = slabs, interfaces
+		p.Rounded = instanceRounding(rp, p.Rounded, p.Frame, p.Xform, i, i+1)
 		p.SectionDelta = patternrecord.WithDelta(p.SectionDelta, delta)
 		body, err := stackedrecord.Build(ctx, env, p, stackedrecord.OwnPlan{})
 		return body, false, err
@@ -218,18 +220,19 @@ func Group(ctx context.Context, rp patternrecord.Spec, payload topo.Payload) (st
 	var regions []momentinput.Profile
 	var slab stackedrecord.Slab
 	var sectionDelta float64
+	var rounded *prismrecord.Rounding
 	multiSlab := false
 	switch p := payload.(type) {
 	case prismrecord.Payload:
 		regions = []momentinput.Profile{p.Profile}
 		slab = stackedrecord.Slab{Z0: p.Z0, Z1: p.Z1, Z0Delta: p.Z0Delta, Z1Delta: p.Z1Delta,
 			Z0Denoted: p.Z0Denoted, Z1Denoted: p.Z1Denoted}
-		sectionDelta = p.SectionDelta
+		sectionDelta, rounded = p.SectionDelta, p.Rounded
 	case stackedrecord.Payload:
 		if p.IsGroup() {
 			regions = p.Slabs[0].Regions
 			slab = p.Slabs[0]
-			sectionDelta = p.SectionDelta
+			sectionDelta, rounded = p.SectionDelta, p.Rounded
 			break
 		}
 		runs := p.OuterRuns()
@@ -269,5 +272,26 @@ func Group(ctx context.Context, rp patternrecord.Spec, payload topo.Payload) (st
 		Slabs: []stackedrecord.Slab{slab},
 		Frame: frame, Xform: xform,
 		SectionDelta: math.Max(patternrecord.WithDelta(sectionDelta, delta), walk),
+		Rounded:      instanceRounding(rp, rounded, frame, xform, 0, rp.Count),
 	}, true, nil
+}
+
+// instanceRounding is the blend rounding of a section that holds instances first to end-1 of the curves rounded names.
+func instanceRounding(rp patternrecord.Spec, rounded *prismrecord.Rounding, frame r3.Frame, xform r3.Transform, first, end int) *prismrecord.Rounding {
+	if rounded == nil {
+		return nil
+	}
+	sources := make([]prismrecord.RoundingSource, 0, end-first)
+	for i := first; i < end; i++ {
+		placed := xform
+		if i != 0 {
+			// A motion that does not come out leaves the zero transform, which JoinRounding charges to every curve.
+			placed = r3.Transform{}
+			if motion, err := rp.WorldMotion(i); err == nil {
+				placed, _ = xform.Then(motion)
+			}
+		}
+		sources = append(sources, prismrecord.RoundingSource{Rounded: rounded, Frame: frame, Xform: placed})
+	}
+	return prismrecord.JoinRounding(frame, xform, sources)
 }

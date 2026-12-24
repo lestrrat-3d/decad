@@ -16,9 +16,9 @@ import (
 // blendRounding is the prismrecord.Payload.Rounded of a corner rewrite: how far each line, arc centre and junction of
 // profile, the rewritten section, lies from the exact fillet or chamfer of the section pp stands for. cr is the
 // receiver's carrier record, nil for an undisplaced one, and delta the section displacement the result is given, which
-// the entries include. size is the fillet radius; a chamfer's two setbacks are its cutbacks. sizeDelta is how far the size may be
-// from the one asked for, whose conversion to millimetres rounds. seams is closeSeams' own
-// report, nil without it.
+// the entries include. size is the fillet radius; a chamfer's two setbacks are its cutbacks. sizeDelta is how far the
+// size may be from the one asked for, whose conversion to millimetres rounds. seams is closeSeams' own report, nil
+// without it.
 //
 // The corners are read as agent-docs/prism-boolean-design.md Part K §7.5 reads a displaced corner, with a zero entry for
 // an exact carrier: Lemma T then bounds the rounding of the centre alone. A corner with no such bound does not refuse
@@ -85,10 +85,10 @@ func blendTable(pp prismrecord.Payload, cr *prismrecord.CarrierRecord, delta flo
 			out.NoteWall(segment, record.Segment[li][i])
 			next := loop.Segments[(i+1)%len(loop.Segments)]
 			if _, _, u, v, ok := seamEnds(segment); ok {
-				out.NotePoint(sectionrecord.Point2{U: u, V: v}, record.Junction[li][i])
+				out.NotePoint(sectionrecord.Point2{U: u, V: v}, segment, next, record.Junction[li][i])
 			}
 			if u, v, _, _, ok := seamEnds(next); ok {
-				out.NotePoint(sectionrecord.Point2{U: u, V: v}, record.Junction[li][i])
+				out.NotePoint(sectionrecord.Point2{U: u, V: v}, segment, next, record.Junction[li][i])
 			}
 		}
 	}
@@ -96,8 +96,8 @@ func blendTable(pp prismrecord.Payload, cr *prismrecord.CarrierRecord, delta flo
 }
 
 // roundedReceiver is cr, or a record of zeros without one, with what pp.Rounded adds to each segment and junction. A
-// Boolean may have cut a rounded curve at a point the record does not name. The exact point is then where the two exact
-// curves meet, which is within twice the sum of their entries over the sine of their angle.
+// Boolean may have cut a rounded curve at a point the record does not name for its two curves. The exact point is then
+// where the two exact curves meet, which is within twice the sum of their entries over the sine of their angle.
 func roundedReceiver(pp prismrecord.Payload, cr *prismrecord.CarrierRecord) prismrecord.CarrierRecord {
 	base := prismrecord.ZeroCarrierRecord(pp.Profile)
 	if cr != nil {
@@ -115,7 +115,7 @@ func roundedReceiver(pp prismrecord.Payload, cr *prismrecord.CarrierRecord) pris
 		for i, segment := range loop.Segments {
 			next := (i + 1) % len(loop.Segments)
 			_, _, u, v, ok := seamEnds(segment)
-			point, named := pp.Rounded.Point(sectionrecord.Point2{U: u, V: v})
+			point, named := pp.Rounded.Point(sectionrecord.Point2{U: u, V: v}, segment, loop.Segments[next])
 			switch {
 			case named && ok && total[i]:
 				base.Junction[li][i] = math.Max(base.Junction[li][i], point)
@@ -150,9 +150,9 @@ func meetingSine(segment, next sectionrecord.CurveSegment) float64 {
 }
 
 // chargeRounding fills in how far the feet and the connector of blend, as the corner was given it, lie from the exact
-// blend of the denoted carriers at a size within sizeDelta of r or of the cutbacks. A setback moves its foot by as much. A
-// radius moves both offsets by as much, so the centre by at most twice that over the sine of the corner, and the feet by
-// at most once more; four times covers both.
+// blend of the denoted carriers at a size within sizeDelta of r or of the cutbacks. A setback moves its foot by as
+// much. A radius moves both offsets by as much, so the centre by at most twice that over the sine of the corner, and
+// the feet by at most once more; four times covers both.
 func (c *cbCorner) chargeRounding(blend *offset2d.Blend, r, sizeDelta float64) bool {
 	if blend == nil {
 		return false

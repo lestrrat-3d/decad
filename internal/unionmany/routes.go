@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/axialsection"
+	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/loftcylinder"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -36,10 +37,19 @@ func (e *SectionUnionError) Unwrap() error { return e.Err }
 // certifies; exhaustion then returns a SectionUnionError. A miss tries the
 // next route. Exhaustion returns ErrUnsupported. A completed result uses ref and
 // spans one producer identity. It commits no operation and leaves every input
-// body unchanged.
+// body unchanged. The result's walls take over the operands' blend rounding.
 // ctx, env.Doc, env.Alloc, mesher and every operand must not be nil, and
 // operands must contain at least three bodies belonging to env.Doc.
 func Routes(ctx context.Context, env topo.Env, ref provenance.Producer,
+	operands []*topo.Body, mesher verifiedmesh.Mesher) (*topo.Body, provenance.Producer, error) {
+	body, span, err := routes(ctx, env, ref, operands, mesher)
+	if err == nil {
+		boolupstream.CarryRounding(body, operands...)
+	}
+	return body, span, err
+}
+
+func routes(ctx context.Context, env topo.Env, ref provenance.Producer,
 	operands []*topo.Body, mesher verifiedmesh.Mesher) (*topo.Body, provenance.Producer, error) {
 	env.Ref = ref
 	a := operands[0]

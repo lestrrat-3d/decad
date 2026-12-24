@@ -263,6 +263,7 @@ func copyFaceUnder(ctx context.Context, alloc topo.Alloc, srcFace *topo.Face, xf
 		AxialDelta:          axialDelta,
 		HasAxialDelta:       srcFace.HasAxialDelta,
 		NormalBound:         normalBound,
+		NormalRecord:        srcFace.NormalRecord,
 		Denoted:             srcFace.DenotedUnder(xform),
 		Surface:             transformed,
 		CapRecord:           srcFace.CapRecord.Under(xform),

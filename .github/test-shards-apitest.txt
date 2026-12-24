@@ -3749,3 +3749,5 @@
 15	0.00	TestPlainBlendArcCorner
 15	0.00	TestPlainBlendDigest
 15	0.00	TestPlainBlendRestatedBevel
+15	0.00	TestPlainBlendCarriedNormal
+15	0.00	TestPlainBlendBrepNormal

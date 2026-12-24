@@ -87,6 +87,28 @@ func (r *WallRecord) Charge() topo.NormalCharge {
 	return out
 }
 
+// leaningRecord is the topo.NormalRecord of a wall that leans in or out from a recorded curve, such as a draft's.
+type leaningRecord struct {
+	view    Payload
+	segment sectionrecord.CurveSegment
+}
+
+// NewLeaningRecord is the record of a wall that rises from segment at a fixed angle to the sweep, with what rounded adds
+// to segment. The angle holds, so a flat wall turns about the sweep by as much as its line does, and a cone or a
+// cylinder moves with its circle's centre. The charge covers that alone.
+func (pp Payload) NewLeaningRecord(rounded *Rounding, segment sectionrecord.CurveSegment) topo.NormalRecord {
+	return leaningRecord{view: Payload{Frame: pp.Frame, Xform: pp.Xform, Rounded: rounded}, segment: segment}
+}
+
+// Charge is how far the exact curve may turn or move the wall.
+func (r leaningRecord) Charge() topo.NormalCharge {
+	extra, _ := r.view.Rounded.Wall(r.segment, 0)
+	if line, ok := r.segment.(sectionrecord.LineSeg); ok {
+		return topo.NormalCharge{Turn: r.view.lineTilt(line, 0, true, extra)}
+	}
+	return topo.NormalCharge{Offset: proofbound.ProductUpper(r.view.LiftFactor(), extra)}
+}
+
 // noteEntries gives each wall of body, whose payload pp is, the entries pp's carrier record states for its loop. A segment
 // the record holds otherwise than the wall does keeps the section displacement.
 func (pp Payload) noteEntries(body *topo.Body) {

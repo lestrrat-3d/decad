@@ -156,6 +156,13 @@ func buildBody(ctx context.Context, env topo.Env, dp Payload, work *freeform.Fre
 			return nil, fmt.Errorf(`%w: the tapered extrude's wall band on loop %d built %d walls over %d patch geometries`, decaderr.ErrDegenerate, li, len(band.Patches), len(band.Geom))
 		}
 		for p, f := range band.Patches {
+			if g := band.Geom[p]; dp.Rounded != nil {
+				var foot sectionrecord.CurveSegment = sectionrecord.LineSeg{Start: g.SideA, End: g.SideB, TEnd: 1}
+				if g.Circular {
+					foot = sectionrecord.CircleSeg{Center: sectionrecord.Point2{U: g.CU, V: g.CV}, TEnd: 1}
+				}
+				f.NormalRecord = topo.RefNormalRecord(pl.NewLeaningRecord(dp.Rounded, foot))
+			}
 			dp.Patches = append(dp.Patches, capblend.Patch{Role: f.Origins[0].Role, Geom: band.Geom[p]})
 		}
 	}
