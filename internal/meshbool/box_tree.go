@@ -1,6 +1,10 @@
 package meshbool
 
-import "github.com/lestrrat-3d/r3"
+import (
+	"sync"
+
+	"github.com/lestrrat-3d/r3"
+)
 
 // BoxTree indexes closed boxes, each its lower and upper corner, for overlap
 // queries. It is the area-split tree the held self-pair scan reads
@@ -11,6 +15,24 @@ type BoxTree struct{ tree heldBoxTree }
 
 // NewBoxTree indexes boxes.
 func NewBoxTree(boxes [][2]r3.Vec) BoxTree { return BoxTree{tree: newScanBoxTree(boxes)} }
+
+// lazyBoxTree is the BoxTree over one tessellation's facet boxes. The first
+// pair scan of any BoolMesh that shares it builds it.
+type lazyBoxTree struct {
+	once sync.Once
+	tree BoxTree
+}
+
+// pairTree is NewBoxTree(bm.Boxes), built once per tessellation that
+// PrepContext prepared.
+func (bm *BoolMesh) pairTree() BoxTree {
+	t := bm.boxTree
+	if t == nil {
+		return NewBoxTree(bm.Boxes)
+	}
+	t.once.Do(func() { t.tree = NewBoxTree(bm.Boxes) })
+	return t.tree
+}
 
 // AppendOverlaps appends to dst, once each and in tree order, the index of every
 // box that overlaps box (BoxesOverlap). It returns dst and stack, which it uses as

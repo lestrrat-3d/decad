@@ -113,7 +113,17 @@ type BoolMesh struct {
 	// ChainAllowanceUsed records a touched bound above the pair chord limit
 	// that fit the caller's chain allowance.
 	ChainAllowanceUsed bool
-	Seats              map[int][]rimSeat
+	// The next three sit here to share one word with the flags above: replay budgets charge the size of a BoolMesh.
+	// heldFloatLift marks ordinary preparation of the held corners and their
+	// exact lifts with nonzero normals. These fields are read-only in the batch.
+	heldFloatLift bool
+	// SourcePlanes has the proximity gate read whether two faces' source planes separate them (separatedSourcePlanes).
+	// Only the gate a Verify call runs for a Boolean already built sets it, on the first operand.
+	SourcePlanes bool
+	// UnprovenCorner is set by the mesh pass on the first operand when a corner of the rim has no proven bound
+	// (settleRimCorners). The evaluator leaves it to verification, which cannot decide such a result.
+	UnprovenCorner bool
+	Seats          map[int][]rimSeat
 	// Gate is the pair's chord tolerance when this operand restates a held
 	// mesh (a boolean result or a mitred sweep), and zero for every other
 	// operand. A gated operand's facets that meet the other operand, or come
@@ -125,9 +135,6 @@ type BoolMesh struct {
 	PairChordLimit    float64
 	ChainAllowance    float64
 	ChainTouchedBound float64
-	// SourcePlanes has the proximity gate read whether two faces' source planes separate them (separatedSourcePlanes).
-	// Only the gate a Verify call runs for a Boolean already built sets it, on the first operand.
-	SourcePlanes bool
 	// SourcePlaneOf names the plane a facet comes from where the slab planes name none: a face its feature built, and
 	// every face of an operand the gap tolerance moved. Only truePlane reads it.
 	SourcePlaneOf func(facet int) (SourcePlane, bool)
@@ -149,9 +156,6 @@ type BoolMesh struct {
 	// operation that leaves the gate to verification (agent-docs/command-api-design.md §3.1).
 	LeaveChainGate bool
 	ChainRefusal   error
-	// UnprovenCorner is set by the mesh pass on the first operand when a corner of the rim has no proven bound
-	// (settleRimCorners). The evaluator leaves it to verification, which cannot decide such a result.
-	UnprovenCorner bool
 	// Corners is set by the mesh pass on the first operand: how close the two surfaces are where the rim has corners.
 	Corners CornerSurface
 	// Surface, when positive, is how far apart the operand's held and true boundary lie at most, for one whose vertex
@@ -170,9 +174,11 @@ type BoolMesh struct {
 	// cache is empty until a query sweeps an axis, and it lives exactly as long
 	// as the prepared operand does.
 	Parity *ParityMesh
-	// heldFloatLift marks ordinary preparation of the held corners and their
-	// exact lifts with nonzero normals. These fields are read-only in the batch.
-	heldFloatLift bool
+	// boxTree is the tree pairTree builds. It is nil for a mesh that no
+	// PrepContext prepared.
+	boxTree *lazyBoxTree
+	// cornerTree is the last tree an unmetered cornerMesh of this mesh built.
+	cornerTree *BoxTree
 	// depth builds the depth fields below on the first depth search
 	// (prepareDepth). It is nil for a mesh that no PrepContext prepared.
 	depth *depthTables
@@ -743,6 +749,7 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 		return nil, err
 	}
 	next := 0
+	queue := make([]int, 0, len(m.Tris)-len(cutFacets))
 	componentWork := 0
 	for i := range m.Tris {
 		if i%256 == 0 {
@@ -755,16 +762,18 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 		}
 		id := next
 		next++
-		members := []int{i}
+		// Every facet joins one component, so the components share one queue.
+		first := len(queue)
+		queue = append(queue, i)
 		comp[i] = id
-		for head := 0; head < len(members); head++ {
+		for head := first; head < len(queue); head++ {
 			componentWork++
 			if componentWork%256 == 0 {
 				if err := ctx.Err(); err != nil {
 					return nil, err
 				}
 			}
-			f := members[head]
+			f := queue[head]
 			for _, nb := range adj[f] {
 				if isCut(nb) || comp[nb] != -1 {
 					continue
@@ -773,9 +782,10 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 					continue
 				}
 				comp[nb] = id
-				members = append(members, nb)
+				queue = append(queue, nb)
 			}
 		}
+		members := queue[first:]
 		// Every facet has a real interior to probe: prepBoolMesh refused the
 		// operand outright if any facet collapsed.
 		seed := XtriCorners(m, members[0])
@@ -790,6 +800,7 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 		if inside != wantInside {
 			continue
 		}
+		kept = slices.Grow(kept, len(members))
 		for _, f := range members {
 			t := m.Tris[f]
 			x := XtriCorners(m, f)

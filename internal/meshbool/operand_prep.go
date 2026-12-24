@@ -63,14 +63,14 @@ func PrepContext(ctx context.Context, verts []r3.Vec, tris [][3]int, src []int) 
 			bm.Owner.Set(tri[k], tri[(k+1)%3], i)
 		}
 	}
-	bm.depth = &depthTables{}
+	bm.depth, bm.boxTree = &depthTables{}, &lazyBoxTree{}
 	bm.heldFloatLift = true
 	return bm, nil
 }
 
 // Prepared holds what PrepContext computes from an operand's vertices and
 // facets alone. Nothing writes to it after that but the first depth search
-// (depthTables), so several BoolMeshes of one tessellation may share it, each
+// (depthTables) and the first pair scan (lazyBoxTree), so several BoolMeshes of one tessellation may share it, each
 // with its own bounds, gates and caches.
 type Prepared struct{ mesh *BoolMesh }
 
@@ -88,7 +88,7 @@ func (bm *BoolMesh) shared(src []int) *BoolMesh {
 		Verts: bm.Verts, Tris: bm.Tris, Src: src,
 		Xverts: bm.Xverts, Norms: bm.Norms, Boxes: bm.Boxes, Owner: bm.Owner,
 		Fnorms: make([]r3.Vec, len(bm.Tris)), FnormsReady: make([]bool, len(bm.Tris)),
-		depth:         bm.depth,
+		depth: bm.depth, boxTree: bm.boxTree,
 		heldFloatLift: bm.heldFloatLift,
 	}
 }
