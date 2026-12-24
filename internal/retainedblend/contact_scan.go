@@ -213,7 +213,7 @@ func (s *contactScan) clearance(ctx context.Context) error {
 	// single pass over own gives. A worker keeps its walk marks from block to block.
 	var idle sync.Pool
 	blocks := (len(own) + clearanceBlock - 1) / clearanceBlock
-	_, err := orderedwork.Each(blocks, orderedwork.EachWorkers(len(own), 2*clearanceBlock), 1, ctx.Err, func(b int) error {
+	_, err := orderedwork.Each(blocks, clearanceWorkers(ctx, len(own)), 1, ctx.Err, func(b int) error {
 		w, ok := idle.Get().(*clearanceWorker)
 		if !ok {
 			w = &clearanceWorker{clearanceScan: c, budget: proofbound.NewWorkBudget(ctx)}
@@ -227,6 +227,12 @@ func (s *contactScan) clearance(ctx context.Context) error {
 
 // clearanceBlock is how many rebuilt facets a worker of clearance reads in turn.
 const clearanceBlock = 256
+
+// clearanceWorkers is how many workers read n rebuilt facets: no more than ctx
+// allows a contact scan, since a caller that runs checks side by side sets one.
+func clearanceWorkers(ctx context.Context, n int) int {
+	return min(orderedwork.EachWorkers(n, 2*clearanceBlock), meshbool.ContactWorkers(ctx))
+}
 
 // clearanceScan is what the workers of clearance share. Nothing writes it once
 // they run, and each worker walks on its own fork of runs.
