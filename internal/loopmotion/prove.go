@@ -8,9 +8,7 @@ import (
 	"math"
 	"math/big"
 
-	"github.com/lestrrat-3d/decad/internal/capband"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
@@ -21,14 +19,12 @@ const parts = 16
 // Input is one selected loop of a displaced outline. Loops holds every loop's
 // walks, the outer loop first, one walk per recorded segment. Slack is Lemma H's
 // bound h between the recorded outline and the true one. Reach is the largest
-// contour setback and Height the band's height. Source is the selected loop as
-// the receiver recorded it and Exact[k] whether the record puts no error on
-// junction k (at walk k's start) or on either wall beside it.
+// contour setback and Height the band's height. Smooth[k] reports that junction
+// k of the selected loop, at walk k's start, is tangent in the true outline.
 type Input struct {
 	Loops  [][]survey2d.SideWalk
 	Loop   int
-	Source sectionrecord.LoopRecord
-	Exact  []bool
+	Smooth []bool
 	Slack  float64
 	Reach  float64
 	Height float64
@@ -110,7 +106,7 @@ func Prove(budget *proofbound.WorkBudget, in Input) (Motion, string, error) {
 		return Motion{}, whyRecord, nil
 	}
 	if !p.own[0].closed {
-		if len(in.Source.Segments) != len(p.own) || len(in.Exact) != len(p.own) {
+		if len(in.Smooth) != len(p.own) {
 			return Motion{}, whyRecord, nil
 		}
 		for k := range p.own {
@@ -163,7 +159,7 @@ func (p *proof) readCorner(k int) (corner, string, error) {
 	c := corner{pair: newPair(prev, cur), ball: math.Inf(1)}
 	c.turn = proofbound.AbsSumUpper(prev.tilt(h), cur.tilt(h))
 	straight := proofbound.AbsSumUpper(h, proofbound.ProductUpper(T, c.turn))
-	if p.in.Exact[k] && capband.JoinIsG1(p.in.Source.Segments[p.prev(k)], p.in.Source.Segments[k]) {
+	if p.in.Smooth[k] {
 		c.kind, c.move = tangent, straight
 		return c, "", nil
 	}

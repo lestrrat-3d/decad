@@ -228,13 +228,16 @@ func (g revolveBoxGap) exceeds(gap float64) bool {
 	return freeform.DownRound(gap) > g.margin
 }
 
-func (g revolveBoxGap) separates(a, b [2]r3.Vec) bool {
+// separates reports whether the box from lo to hi lies farther than the margin
+// from b on some axis. It reads b in place: most pairs answer on the first axis,
+// so copying b would cost more than the test.
+func (g revolveBoxGap) separates(lo, hi r3.Vec, b *[2]r3.Vec) bool {
 	if !g.fast {
-		return BoxGapExceeds(a, b, g.margin)
+		return BoxGapExceeds([2]r3.Vec{lo, hi}, *b, g.margin)
 	}
-	return b[0].X-a[1].X > g.next || a[0].X-b[1].X > g.next ||
-		b[0].Y-a[1].Y > g.next || a[0].Y-b[1].Y > g.next ||
-		b[0].Z-a[1].Z > g.next || a[0].Z-b[1].Z > g.next
+	return b[0].X-hi.X > g.next || lo.X-b[1].X > g.next ||
+		b[0].Y-hi.Y > g.next || lo.Y-b[1].Y > g.next ||
+		b[0].Z-hi.Z > g.next || lo.Z-b[1].Z > g.next
 }
 
 // sweepContactCandidates keeps the one-visit-per-pair scan used by composite
@@ -251,17 +254,18 @@ func sweepContactCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, t
 	})
 	rows := make([][]int32, len(boxes))
 	for p, i := range order {
-		hi := boxCoord(boxes[i][1], axis)
+		lo, hi := boxes[i][0], boxes[i][1]
+		end := boxCoord(hi, axis)
 		for _, j := range order[p+1:] {
 			if err := budget.step(); err != nil {
 				return nil, err
 			}
-			if gap.exceeds(boxCoord(boxes[j][0], axis) - hi) {
+			if gap.exceeds(boxCoord(boxes[j][0], axis) - end) {
 				break
 			}
-			if !gap.separates(boxes[i], boxes[j]) {
-				lo, up := min(i, j), max(i, j)
-				rows[lo] = append(rows[lo], up)
+			if !gap.separates(lo, hi, &boxes[j]) {
+				first, second := min(i, j), max(i, j)
+				rows[first] = append(rows[first], second)
 			}
 		}
 	}
@@ -373,44 +377,44 @@ func newRevolveBoxTree(budget *revolveCandidateBudget, boxes [][2]r3.Vec) (revol
 		order[i] = int32(i)
 	}
 	nodes := make([]revolveBoxNode, 0, len(boxes)*2)
-	centers := make([]r3.Vec, len(boxes))
-	for i, box := range boxes {
-		centers[i] = r3.NewVec(
-			box[0].X/2+box[1].X/2,
-			box[0].Y/2+box[1].Y/2,
-			box[0].Z/2+box[1].Z/2,
-		)
+	centers := make([][3]float64, len(boxes))
+	for i := range boxes {
+		box := &boxes[i]
+		centers[i] = [3]float64{
+			box[0].X/2 + box[1].X/2,
+			box[0].Y/2 + box[1].Y/2,
+			box[0].Z/2 + box[1].Z/2,
+		}
 	}
 	// Select the median without sorting either half. Every comparison is
-	// charged, including a pivot that splits poorly.
+	// charged, including a pivot that splits poorly. The comparisons of one
+	// partition pass are charged together, so a refused scan runs at most one
+	// pass past the ceiling and still charges exactly the ceiling.
 	selectMedian := func(start, end, axis, middle int) error {
-		less := func(a, b int32) bool {
-			ac := boxCoord(centers[a], axis)
-			bc := boxCoord(centers[b], axis)
-			if c := cmp.Compare(ac, bc); c != 0 {
-				return c < 0
-			}
-			return a < b
-		}
 		lo, hi := start, end-1
 		for lo < hi {
 			pivot := order[lo+(hi-lo)/2]
+			center := centers[pivot][axis]
+			// side orders box id against the pivot by center, then by index.
+			side := func(id int32) int {
+				if c := cmp.Compare(centers[id][axis], center); c != 0 {
+					return c
+				}
+				return cmp.Compare(id, pivot)
+			}
 			i, j := lo, hi
+			compared := uint64(0)
 			for i <= j {
 				for {
-					if err := budget.step(); err != nil {
-						return err
-					}
-					if !less(order[i], pivot) {
+					compared++
+					if side(order[i]) >= 0 {
 						break
 					}
 					i++
 				}
 				for {
-					if err := budget.step(); err != nil {
-						return err
-					}
-					if !less(pivot, order[j]) {
+					compared++
+					if side(order[j]) <= 0 {
 						break
 					}
 					j--
@@ -420,6 +424,9 @@ func newRevolveBoxTree(budget *revolveCandidateBudget, boxes [][2]r3.Vec) (revol
 					i++
 					j--
 				}
+			}
+			if err := budget.stepN(compared); err != nil {
+				return err
 			}
 			if middle <= j {
 				hi = j
@@ -433,12 +440,12 @@ func newRevolveBoxTree(budget *revolveCandidateBudget, boxes [][2]r3.Vec) (revol
 	}
 	var build func(int, int) (int, error)
 	build = func(start, end int) (int, error) {
+		if err := budget.stepN(uint64(end - start)); err != nil {
+			return 0, err
+		}
 		box := boxes[order[start]]
 		for _, id := range order[start:end] {
-			if err := budget.step(); err != nil {
-				return 0, err
-			}
-			b := boxes[id]
+			b := &boxes[id]
 			box[0].X, box[0].Y, box[0].Z = min(box[0].X, b[0].X), min(box[0].Y, b[0].Y), min(box[0].Z, b[0].Z)
 			box[1].X, box[1].Y, box[1].Z = max(box[1].X, b[1].X), max(box[1].Y, b[1].Y), max(box[1].Z, b[1].Z)
 		}
@@ -493,16 +500,18 @@ func revolveContactCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec,
 	// Each balanced median split halves the remaining range. An int-sized
 	// range needs fewer than 64 levels, with at most one pending sibling per level.
 	var pending [64]int
-	for i, query := range boxes {
+	for i := range boxes {
+		lo, hi := boxes[i][0], boxes[i][1]
+		// The visits of one box are charged together, so a refused scan runs at
+		// most one box past the ceiling and still charges exactly the ceiling.
+		visits := uint64(0)
 		stack := pending[:1]
 		stack[0] = 0
 		for len(stack) > 0 {
-			if err := budget.step(); err != nil {
-				return nil, err
-			}
-			n := nodes[stack[len(stack)-1]]
+			visits++
+			n := &nodes[stack[len(stack)-1]]
 			stack = stack[:len(stack)-1]
-			if gap.separates(query, n.box) {
+			if gap.separates(lo, hi, &n.box) {
 				continue
 			}
 			if n.left >= 0 {
@@ -510,14 +519,15 @@ func revolveContactCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec,
 				continue
 			}
 			leaf := order[n.start:n.end]
-			if err := budget.stepN(uint64(len(leaf))); err != nil {
-				return nil, err
-			}
+			visits += uint64(len(leaf))
 			for _, j := range leaf {
-				if int(j) > i && !gap.separates(query, boxes[j]) {
+				if int(j) > i && !gap.separates(lo, hi, &boxes[j]) {
 					rows[i] = append(rows[i], j)
 				}
 			}
+		}
+		if err := budget.stepN(visits); err != nil {
+			return nil, err
 		}
 	}
 	if err := addIncidentCandidates(budget, rows, tris); err != nil {

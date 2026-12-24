@@ -3727,3 +3727,4 @@
 15	0.00	TestMovedUnionKeepsTheTighterBound
 15	0.00	TestMovedUnionOfPointTouchKeepsTheTighterBound
 15	0.00	TestDisplacedWallNormal
+15	0.00	TestBlendJoinedCylindersNeedsEveryArc

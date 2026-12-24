@@ -383,11 +383,8 @@ func (r *brepLoopRead) networkPrePass(ctx context.Context, env topo.Env, orig er
 // (network), the setbacks, LB5, the record rewrite, the build and its
 // positive volume.
 func (r *brepLoopRead) buildSelectedLoops(ctx context.Context, env topo.Env, loops []breploop.Sel, network bool) (*topo.Body, error) {
-	call := r.call
-	for i := range loops {
-		if err := r.state.ClassifyLoop(&loops[i]); err != nil {
-			return nil, err
-		}
+	if err := r.classifyLoops(loops); err != nil {
+		return nil, err
 	}
 	var net *breploop.Network
 	if network {
@@ -399,6 +396,30 @@ func (r *brepLoopRead) buildSelectedLoops(ctx context.Context, env topo.Env, loo
 	if err := r.assignLoopSetbacks(loops); err != nil {
 		return nil, err
 	}
+	return r.buildAssignedLoops(ctx, env, loops, net)
+}
+
+func (r *brepLoopRead) classifyLoops(loops []breploop.Sel) error {
+	for i := range loops {
+		if err := r.state.ClassifyLoop(&loops[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// assignSelectedLoops classifies the loops and gives each its setbacks.
+func (r *brepLoopRead) assignSelectedLoops(loops []breploop.Sel) error {
+	if err := r.classifyLoops(loops); err != nil {
+		return err
+	}
+	return r.assignLoopSetbacks(loops)
+}
+
+// buildAssignedLoops rewrites the record's classified loops, each with its
+// setbacks, and builds the body.
+func (r *brepLoopRead) buildAssignedLoops(ctx context.Context, env topo.Env, loops []breploop.Sel, net *breploop.Network) (*topo.Body, error) {
+	call := r.call
 	if err := r.state.RequireBandReach(loops); err != nil {
 		return nil, err
 	}
@@ -478,15 +499,15 @@ func PrismFaceViewBlend(ctx context.Context, env topo.Env, pp prismrecord.Payloa
 // matched is false when the selection is not a set of complete loops, which
 // keeps the receiver's own refusal.
 func DisplacedLoopBlend(ctx context.Context, env topo.Env, pp prismrecord.Payload, cr prismrecord.CarrierRecord, call Request) (*topo.Body, bool, error) {
-	whole, displaced, err := breploop.DisplacedOf(pp, cr)
+	receiver, blend, displaced, err := breploop.DisplacedOf(pp, cr)
 	if err != nil {
 		return nil, false, err
 	}
-	bp, sourceRoles, err := breprecord.OfPrismWithRoles(whole)
+	bp, sourceRoles, err := breprecord.OfPrismWithRoles(receiver)
 	if err != nil {
 		return nil, false, err
 	}
-	bp.KeepWallLines(pp.Profile, whole.Profile)
+	bp.KeepWallLines(pp.Profile, receiver.Profile)
 	bp.KeepCarriers(cr)
 	if call.Asym != nil {
 		call.Asym.RecordRoles = sourceRoles
@@ -502,8 +523,29 @@ func DisplacedLoopBlend(ctx context.Context, env topo.Env, pp prismrecord.Payloa
 	if err != nil {
 		return nil, false, ctx.Err()
 	}
+	r.state.SplitArcs = true
+	if err := r.assignSelectedLoops(loops); err != nil {
+		return nil, true, err
+	}
+	// The blend reads the outline with each split arc in one piece. A face view
+	// ends with the two caps, so a cap keeps its place from the end.
+	joined, _, err := breprecord.OfPrismWithRoles(blend)
+	if err != nil {
+		return nil, false, err
+	}
+	joined.KeepWallLines(pp.Profile, receiver.Profile)
+	joined.KeepCarriers(displaced.Recorded)
+	for i, sel := range loops {
+		loops[i] = breploop.Sel{Face: len(joined.Faces) - len(bp.Faces) + sel.Face, Loop: sel.Loop, Setback: sel.Setback}
+	}
+	if r, err = newBrepLoopRead(ctx, joined, call); err != nil {
+		return nil, false, err
+	}
 	r.state.Displaced = displaced
-	body, err := r.buildSelectedLoops(ctx, env, loops, false)
+	if err := r.classifyLoops(loops); err != nil {
+		return nil, true, err
+	}
+	body, err := r.buildAssignedLoops(ctx, env, loops, nil)
 	return body, true, err
 }
 

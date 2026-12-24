@@ -42,14 +42,15 @@ func countSweepCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, mar
 	})
 	var pairs uint64
 	for p := range sorted {
-		hi := boxCoord(sorted[p][1], axis)
+		lo, hi := sorted[p][0], sorted[p][1]
+		end := boxCoord(hi, axis)
 		visits := uint64(0)
 		for q := p + 1; q < len(sorted); q++ {
 			visits++
-			if gap.exceeds(boxCoord(sorted[q][0], axis) - hi) {
+			if gap.exceeds(boxCoord(sorted[q][0], axis) - end) {
 				break
 			}
-			if !gap.separates(sorted[p], sorted[q]) {
+			if !gap.separates(lo, hi, &sorted[q]) {
 				pairs++
 			}
 		}
@@ -74,14 +75,15 @@ func countTreeCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, marg
 	var pairs uint64
 	// The same bound on pending siblings as in revolveContactCandidates.
 	var pending [64]int
-	for i, query := range boxes {
+	for i := range boxes {
+		lo, hi := boxes[i][0], boxes[i][1]
 		visits := uint64(0)
 		pending[0] = 0
 		for top := 1; top > 0; {
 			top--
 			n := &tree.nodes[pending[top]]
 			visits++
-			if gap.separates(query, n.box) {
+			if gap.separates(lo, hi, &n.box) {
 				continue
 			}
 			if n.left >= 0 {
@@ -92,7 +94,7 @@ func countTreeCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, marg
 			leaf := tree.order[n.start:n.end]
 			visits += uint64(len(leaf))
 			for _, j := range leaf {
-				if int(j) > i && !gap.separates(query, boxes[j]) {
+				if int(j) > i && !gap.separates(lo, hi, &boxes[j]) {
 					pairs++
 				}
 			}
