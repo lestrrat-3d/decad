@@ -2,6 +2,7 @@ package revolvemesh
 
 import (
 	"cmp"
+	"math"
 	"math/bits"
 	"slices"
 	"sort"
@@ -45,18 +46,32 @@ func countSweepCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, mar
 	if err != nil {
 		return 0, err
 	}
+	pairs, _, err := countPlannedSweep(budget, boxes, gap, order, ends, visits, math.MaxUint64)
+	return pairs, err
+}
+
+// countPlannedSweep counts the pairs of a planned sweep. It stops, and returns
+// false, once the visited boxes that make no pair number spare or more: a visit
+// finds at most one pair, so the whole sweep then finds at most visits-spare.
+func countPlannedSweep(budget *revolveCandidateBudget, boxes [][2]r3.Vec, gap revolveBoxGap,
+	order []int32, ends []int, visits, spare uint64,
+) (uint64, bool, error) {
 	if visits > budget.remaining {
-		return 0, budget.stepN(visits)
+		return 0, false, budget.stepN(visits)
 	}
-	var pairs uint64
+	var pairs, seen uint64
 	for p, id := range order {
+		if seen-pairs >= spare {
+			return pairs, false, nil
+		}
 		lo, hi := boxes[id][0], boxes[id][1]
 		// One visit more than the scanned boxes when a box past the end stops it.
 		stop := min(ends[p]+1, len(order))
+		seen += uint64(stop - p - 1)
 		for q := p + 1; q < stop; {
 			next := min(q+proofbound.WorkPollInterval, stop)
 			if err := budget.stepN(uint64(next - q)); err != nil {
-				return 0, err
+				return 0, false, err
 			}
 			for _, other := range order[q:min(next, ends[p])] {
 				if !gap.separates(lo, hi, &boxes[other]) {
@@ -66,7 +81,7 @@ func countSweepCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, mar
 			q = next
 		}
 	}
-	return pairs, nil
+	return pairs, true, nil
 }
 
 // planSweepVisits sorts the boxes by their starts on the sweep's axis. It
@@ -141,16 +156,25 @@ func (t revolveBoxTree) count(budget *revolveCandidateBudget, boxes [][2]r3.Vec,
 }
 
 type revolveBoxCounter struct {
-	tree   revolveBoxTree
-	boxes  [][2]r3.Vec
-	gap    revolveBoxGap
-	budget *revolveCandidateBudget
-	visits uint64 // not charged yet
-	pairs  uint64
-	err    error // the budget's refusal, which stops the walk
-	// leavesOnly bounds the work of each leaf (leafBound) instead of counting
-	// it, and leaves pairs at zero.
-	leavesOnly bool
+	tree    revolveBoxTree
+	boxes   [][2]r3.Vec
+	gap     revolveBoxGap
+	budget  *revolveCandidateBudget
+	visits  uint64 // not charged yet
+	pairs   uint64
+	err     error // the budget's refusal, which stops the walk
+	charged uint64
+	// bounding makes the walk bound each leaf's work (leafBound) instead of
+	// counting it, append the bound to leaves, and leave pairs at zero.
+	bounding bool
+	// leaves holds the bounds in the order the walk meets the leaves, which
+	// both walks share. A counting walk that has them stops once its leaves
+	// cost at least spare less than their bounds.
+	leaves []uint32
+	next   int
+	saved  uint64
+	spare  uint64
+	done   bool
 }
 
 func (c *revolveBoxCounter) flush() {
@@ -164,6 +188,7 @@ func (c *revolveBoxCounter) flush() {
 // ceiling or a cancellation.
 func (c *revolveBoxCounter) charge(n int) {
 	c.visits += uint64(n)
+	c.charged += uint64(n)
 	if c.visits >= proofbound.WorkPollInterval {
 		c.flush()
 	}
@@ -171,7 +196,7 @@ func (c *revolveBoxCounter) charge(n int) {
 
 // group walks node ni with every box of node qi.
 func (c *revolveBoxCounter) group(qi, ni int) {
-	if c.err != nil {
+	if c.err != nil || c.done {
 		return
 	}
 	q, n := &c.tree.nodes[qi], &c.tree.nodes[ni]
@@ -179,15 +204,23 @@ func (c *revolveBoxCounter) group(qi, ni int) {
 	switch {
 	case c.gap.separates(q.box[0], q.box[1], &n.box):
 		c.charge(size)
-	case q.left < 0 && c.leavesOnly:
+	case q.left < 0 && c.bounding:
+		before := c.charged
 		c.leafBound(&q.box, size, ni)
+		c.leaves = append(c.leaves, uint32(c.charged-before))
 	case q.left < 0:
 		var members [revolveBoxLeaf][2]r3.Vec
 		ids := c.tree.order[q.start:q.end]
 		for k, id := range ids {
 			members[k] = c.boxes[id]
 		}
+		before := c.charged + c.pairs
 		c.leaf(q.box, ids, members[:size], 1<<size-1, ni)
+		if c.leaves != nil {
+			c.saved += uint64(c.leaves[c.next]) - (c.charged + c.pairs - before)
+			c.next++
+			c.done = c.saved >= c.spare
+		}
 	case boxHolds(&n.box, q.box) && n.left >= 0:
 		c.charge(size)
 		c.group(qi, n.left)

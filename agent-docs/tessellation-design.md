@@ -568,8 +568,9 @@ the cumulative `MaxFacetPairTestsPerCall` budget. The count at build time charge
 once per box, but answers boxes that lie together as one group and refuses a sweep from its sorted starts alone.
 The build first adds up cheap upper bounds of the counts: two charges for each sweep visit, or the walk of each tree
 leaf's box in place of its members'. While their sum fits the ceiling no attempt of the call can be refused, so the
-exact counts are put off. The first bound that does not fit makes the call count every attempt exactly, in order, so
-it refuses exactly where the counts do (`revolvemesh.PairWork`). The whole candidate list and
+exact counts are put off. A bound that does not fit makes the call count the attempts it put off exactly, in order,
+and then the new one. That last count stops as soon as the work left cannot pass the ceiling. The call therefore
+refuses exactly where the counts do (`revolvemesh.PairWork`). The whole candidate list and
 its exact-test allowance fit that budget before any exact pair predicate starts;
 exceeding it refuses before the next scan or predicate. The exact audit uses
 the same predicates and required-contact rules as before. Overflow or a finer
