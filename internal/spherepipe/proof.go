@@ -150,7 +150,18 @@ func (m Member) frameJets(f intervaljet.JVec) (intervaljet.Jet, intervaljet.Jet)
 	return x, y
 }
 
+// read is every reading of a cell.
 func (m Member) read(f, w intervaljet.JVec) (readings, bool) {
+	r, n, ok := m.readTests(f, w)
+	if !ok {
+		return readings{}, false
+	}
+	r.density, ok = densityOf(n)
+	return r, ok
+}
+
+// readTests is read without the density: the three readings the cell tests need, and n = F_u × F_t.
+func (m Member) readTests(f, w intervaljet.JVec) (readings, [3]intervaljet.Grad, bool) {
 	var fu, ft, wv [3]intervaljet.Grad
 	var toS intervaljet.JVec
 	for i := range 3 {
@@ -168,13 +179,13 @@ func (m Member) read(f, w intervaljet.JVec) (readings, bool) {
 	// cylinder, whose radial part is (X, Y) about F0, and of |F − S| − |F − C2| on a sphere wall.
 	dBase, ok := toS.Dot(toS).Sqrt()
 	if !ok {
-		return readings{}, false
+		return readings{}, n, false
 	}
 	var dWall intervaljet.Jet
 	switch m.kind {
 	case CylinderWall:
 		if dWall, ok = x.Mul(x).Add(y.Mul(y)).Sqrt(); !ok {
-			return readings{}, false
+			return readings{}, n, false
 		}
 	case SphereWall:
 		var toC intervaljet.JVec // F − C2
@@ -182,7 +193,7 @@ func (m Member) read(f, w intervaljet.JVec) (readings, bool) {
 			toC[i] = f[i].Sub(jconst(m.wallCentre[i]))
 		}
 		if dWall, ok = toC.Dot(toC).Sqrt(); !ok {
-			return readings{}, false
+			return readings{}, n, false
 		}
 	default:
 		for i := range 3 {
@@ -191,10 +202,14 @@ func (m Member) read(f, w intervaljet.JVec) (readings, bool) {
 	}
 	g := dBase.Sub(dWall)
 	r.monotone = r.progress.Mul(g.DB()).Sub(pb.Mul(g.DA()))
+	return r, n, true
+}
+
+// densityOf is |n| for n = F_u × F_t.
+func densityOf(n [3]intervaljet.Grad) (intervaljet.Grad, bool) {
 	nn := intervaljet.Dot3(n, n)
 	if nn.V.Lo > 0 {
-		r.density, ok = nn.Sqrt()
-		return r, ok
+		return nn.Sqrt()
 	}
 	// Over a cell whose enclosure of |n| reaches zero, each partial of |n| is
 	// at most the length of that partial of n.
@@ -205,12 +220,23 @@ func (m Member) read(f, w intervaljet.JVec) (readings, bool) {
 	ra, ok1 := ga.Sqrt()
 	rb, ok2 := gb.Sqrt()
 	rv, ok3 := nn.V.Sqrt()
-	r.density = intervaljet.Grad{
+	return intervaljet.Grad{
 		V: rv,
 		A: intervaljet.Interval{Lo: -ra.Hi, Hi: ra.Hi},
 		B: intervaljet.Interval{Lo: -rb.Hi, Hi: rb.Hi},
+	}, ok1 && ok2 && ok3
+}
+
+// hasDensity is densityOf's ok for finite partials, from n's value alone.
+func hasDensity(n [3]intervaljet.Grad) bool {
+	v := [3]intervaljet.Interval{n[0].V, n[1].V, n[2].V}
+	nn := intervaljet.Dot3V(v, v)
+	if !(nn.Lo > 0) {
+		_, ok := nn.Sqrt()
+		return ok
 	}
-	return r, ok1 && ok2 && ok3
+	root, ok := nn.Sqrt()
+	return ok && root.Lo > 0
 }
 
 // readMid is read at a cell's midpoint, where its callers use each reading's
@@ -313,23 +339,7 @@ func (m Member) readDensity(f intervaljet.JVec) (intervaljet.Grad, bool) {
 			return intervaljet.Grad{}, false
 		}
 	}
-	n := intervaljet.Cross3(fu, ft)
-	nn := intervaljet.Dot3(n, n)
-	if nn.V.Lo > 0 {
-		return nn.Sqrt()
-	}
-	var ga, gb intervaljet.Interval
-	for i := range 3 {
-		ga, gb = ga.Add(n[i].A.Sq()), gb.Add(n[i].B.Sq())
-	}
-	ra, ok1 := ga.Sqrt()
-	rb, ok2 := gb.Sqrt()
-	rv, ok3 := nn.V.Sqrt()
-	return intervaljet.Grad{
-		V: rv,
-		A: intervaljet.Interval{Lo: -ra.Hi, Hi: ra.Hi},
-		B: intervaljet.Interval{Lo: -rb.Hi, Hi: rb.Hi},
-	}, ok1 && ok2 && ok3
+	return densityOf(intervaljet.Cross3(fu, ft))
 }
 
 // readMidDensity is readMid's density value with readMid's ok, for a reader
@@ -413,6 +423,11 @@ func cellArea(mid, cell intervaljet.Grad, u0, u1, um, t0, t1, tm float64) (float
 	return intervaljet.Down(base.Lo - total), intervaljet.Up(base.Hi + total)
 }
 
+// jetValues is p's coordinates' values.
+func jetValues(p intervaljet.JVec) [3]intervaljet.Interval {
+	return [3]intervaljet.Interval{p[0].V, p[1].V, p[2].V}
+}
+
 // subResult is one sub-cell's reading.
 type subResult struct {
 	sign       int
@@ -430,9 +445,9 @@ func (m Member) proveSub(cellBase pipeBase, midBase pipeBase1, u0, um, u1, t0, t
 	if !ok1 || !ok2 {
 		return subResult{}, false
 	}
-	cell, ok1 := m.read(f, w)
+	cell, n, ok1 := m.readTests(f, w)
 	mid, ok2 := m.readMid(fm, wm)
-	if !ok1 || !ok2 || !(mid.density.V.Lo > 0) {
+	if !ok1 || !ok2 || !hasDensity(n) || !(mid.density.V.Lo > 0) {
 		return subResult{}, false
 	}
 	hu, ht := halfSpan(u0, um, u1), halfSpan(t0, tm, t1)
@@ -453,7 +468,7 @@ func (m Member) proveSub(cellBase pipeBase, midBase pipeBase1, u0, um, u1, t0, t
 	if !(intervaljet.MeanValue(mid.monotone, cell.monotone, dU, dT).Lo > 0) {
 		res.failed |= checkMonotone
 	}
-	c := cellBase.a1.Dot(cellBase.a2).V
+	c := dotValue(jetValues(cellBase.a1), jetValues(cellBase.a2))
 	if p, ok := phiUpper(c); ok && c.Hi < 1 {
 		res.phiHi = p
 	} else {
@@ -500,10 +515,8 @@ func (m Member) subBases(a, b float64, q int) []subBase {
 		lo, hi := splitPoint(a, b, i, q), splitPoint(a, b, i+1, q)
 		s := subBase{lo: lo, mid: lo + (hi-lo)/2, hi: hi}
 		var ok1, ok2 bool
-		var at pipeBase
 		s.cell, ok1 = m.makeBase(intervaljet.Interval{Lo: lo, Hi: hi})
-		at, ok2 = m.makeBase(intervaljet.Point(s.mid))
-		s.at = at.first()
+		s.at, ok2 = m.makeBase1(intervaljet.Point(s.mid))
 		s.ok = ok1 && ok2
 		out[i] = s
 	}
@@ -682,12 +695,11 @@ func (m Member) cellError(k int, failed cellCheck, enclosed bool) error {
 
 // worldError bounds the distance between a held coordinate triple and the
 // enclosure f, per coordinate.
-func worldError(held r3.Vec, f intervaljet.JVec) float64 {
+func worldError(held r3.Vec, f [3]intervaljet.Interval) float64 {
 	h := [3]float64{held.X, held.Y, held.Z}
 	e := 0.0
 	for i := range 3 {
-		v := f[i].V
-		e = max(e, intervaljet.Up(h[i]-v.Lo), intervaljet.Up(v.Hi-h[i]))
+		e = max(e, intervaljet.Up(h[i]-f[i].Lo), intervaljet.Up(f[i].Hi-h[i]))
 	}
 	return e
 }
@@ -1010,27 +1022,27 @@ func (m Member) proveEnd(end *EndColumn, rows []float64, k, want int, p *Proof) 
 }
 
 // sample bounds, per coordinate, every held vertex's distance from the
-// pipe's enclosure at its own station and row (D4.2).
+// pipe's enclosure at its own station and row (D4.2). It reads F's values
+// alone, once per station's base for a regular station.
 func (m Member) sample(g Grid, held func(k, j int) r3.Vec) (float64, error) {
 	worst := 0.0
-	point := func(k int, u intervaljet.Interval, t float64) (intervaljet.JVec, error) {
-		base, ok := m.makeBase(u)
+	read := func(k int, base pipeBase0, t float64, at r3.Vec) error {
+		f, ok := m.evalBase0(base, intervaljet.Point(t))
 		if !ok {
-			return intervaljet.JVec{}, m.cellError(k, 0, false)
+			return m.cellError(k, 0, false)
 		}
-		f, _, ok := m.evalBase(base, intervaljet.Point(t))
-		if !ok {
-			return intervaljet.JVec{}, m.cellError(k, 0, false)
-		}
-		return f, nil
+		worst = max(worst, worldError(at, f))
+		return nil
 	}
 	for k, u := range g.Stations {
+		base, ok := m.makeBase0(u)
+		if !ok {
+			return 0, m.cellError(k, 0, false)
+		}
 		for j, t := range g.Rows {
-			f, err := point(k, u, t)
-			if err != nil {
+			if err := read(k, base, t, held(k, j)); err != nil {
 				return 0, err
 			}
-			worst = max(worst, worldError(held(k, j), f))
 		}
 	}
 	// The fan columns of an end column after the last station and of a start column before the first.
@@ -1044,11 +1056,13 @@ func (m Member) sample(g Grid, held func(k, j int) r3.Vec) (float64, error) {
 		for i := 1; i <= c.col.Fan; i++ {
 			k := c.base + c.step*i
 			for j, t := range g.Rows {
-				f, err := point(k, c.col.Station(i, j), t)
-				if err != nil {
+				base, ok := m.makeBase0(c.col.Station(i, j))
+				if !ok {
+					return 0, m.cellError(k, 0, false)
+				}
+				if err := read(k, base, t, held(k, j)); err != nil {
 					return 0, err
 				}
-				worst = max(worst, worldError(held(k, j), f))
 			}
 		}
 	}
