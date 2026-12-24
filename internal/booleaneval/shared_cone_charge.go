@@ -21,7 +21,7 @@ import (
 //   - the area changes by the sum of the moved facets' own changes.
 //
 // other is the first operand's volume error. The result's error is the sum of the two operands', so chargeMoved
-// returns nil when the move adds more than sharedConeVolumeLimit of that sum. It also returns nil when a moved facet
+// returns errShiftDeclined when the move adds more than sharedConeVolumeLimit of that sum. It also does when a moved facet
 // turns over or collapses.
 func chargeMoved(budget *proofbound.WorkBudget, mb *topo.Mesh, moves map[int]r3.Vec, other float64) (*sharedConeMove, error) {
 	out := *mb
@@ -41,7 +41,7 @@ func chargeMoved(budget *proofbound.WorkBudget, mb *topo.Mesh, moves map[int]r3.
 		}
 		out.Vertices[v] = mb.Vertices[v].Add(move)
 		if !proofbound.FiniteVec(out.Vertices[v]) {
-			return nil, nil
+			return nil, errShiftDeclined
 		}
 		d := proofbound.DvLenUpper(proofbound.HeldDelta(out.Vertices[v], mb.Vertices[v]))
 		charge[v] = d
@@ -60,14 +60,14 @@ func chargeMoved(budget *proofbound.WorkBudget, mb *topo.Mesh, moves map[int]r3.
 		}
 		f := mb.Source[t]
 		if f == nil || f.MeshPlaneSlab() != nil {
-			return nil, nil
+			return nil, errShiftDeclined
 		}
 		faceMove[f] = max(faceMove[f], d)
 		from := [3]r3.Vec{mb.Vertices[tri[0]], mb.Vertices[tri[1]], mb.Vertices[tri[2]]}
 		to := [3]r3.Vec{out.Vertices[tri[0]], out.Vertices[tri[1]], out.Vertices[tri[2]]}
 		volume, change, ok := sweptByMove(from, to, d)
 		if !ok {
-			return nil, nil
+			return nil, errShiftDeclined
 		}
 		swept += volume
 		area += change
@@ -76,7 +76,7 @@ func chargeMoved(budget *proofbound.WorkBudget, mb *topo.Mesh, moves map[int]r3.
 	swept = proofbound.UpRound(swept + proofbound.SumSlop(terms, swept))
 	area = proofbound.UpRound(area + proofbound.SumSlop(terms, area))
 	if !(swept <= sharedConeVolumeLimit*proofbound.AbsSumUpper(other, mb.VolSymDiff)) || proofbound.IsNonFinite(area) {
-		return nil, nil
+		return nil, errShiftDeclined
 	}
 	out.FaceBound = maps.Clone(mb.FaceBound)
 	for f, d := range faceMove {

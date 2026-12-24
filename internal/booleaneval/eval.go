@@ -441,9 +441,6 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	var coneMove *sharedConeMove
 	if cones, ok := meshes.(*sharedConeMesher); ok {
 		coneMove, err = cones.move(ctx, ma)
-		if err == nil && coneMove == nil {
-			err = errShiftDeclined
-		}
 		if err == nil {
 			mb, restatingB = coneMove.mesh, coneMove.restating
 		}

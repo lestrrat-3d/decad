@@ -66,17 +66,17 @@ func (c tagCone) near(o tagCone) bool {
 		math.Abs(c.sin-o.sin) < sharedConeTolerance && math.Abs(c.cos-o.cos) < sharedConeTolerance
 }
 
-// distance is v's signed distance from the cone's surface line in v's own half-plane, positive outside, and the
-// direction it grows in. It is a float reading that chooses a move and proves nothing: coneRange proves what the move did.
-func (c tagCone) distance(v r3.Vec) (float64, r3.Vec) {
+// outward is the direction in which v's signed distance from the cone's surface line, taken in v's own half-plane,
+// grows. It is a float reading that chooses a move and proves nothing: coneRange proves what the move did.
+func (c tagCone) outward(v r3.Vec) r3.Vec {
 	w := v.Sub(c.apex)
 	h := w.Dot(c.axis)
 	radial := w.Sub(c.axis.Scale(h))
 	rho := radial.Len()
 	if rho == 0 {
-		return -h * c.sin, c.axis.Scale(-c.sin)
+		return c.axis.Scale(-c.sin)
 	}
-	return rho*c.cos - h*c.sin, radial.Scale(c.cos / rho).Sub(c.axis.Scale(c.sin))
+	return radial.Scale(c.cos / rho).Sub(c.axis.Scale(c.sin))
 }
 
 // sharedConePair is one face of each operand that lie on one cone and face the same way.
@@ -145,7 +145,7 @@ func (m *sharedConeMesher) TessellateOperand(ctx context.Context, body *topo.Bod
 	return m.OperandMesher.TessellateOperand(ctx, body, chord)
 }
 
-// move returns the moved second operand, or nil when nothing needs a move or none is worth its charge.
+// move returns the moved second operand. It returns errShiftDeclined when nothing needs a move or none is worth its charge.
 func (m *sharedConeMesher) move(ctx context.Context, ma *topo.Mesh) (*sharedConeMove, error) {
 	if m.held != nil {
 		return m.held, nil
@@ -155,7 +155,7 @@ func (m *sharedConeMesher) move(ctx context.Context, ma *topo.Mesh) (*sharedCone
 		return nil, err
 	}
 	move, err := separateSharedCones(ctx, m.op, ma, mb, m.pairs)
-	if err != nil || move == nil {
+	if err != nil {
 		return nil, err
 	}
 	move.restating = restating
@@ -236,7 +236,7 @@ func sharedConeChordOf(ctx context.Context, body *topo.Body, tolMM, diam, scale 
 // first body's copy stays on the outside. A Cut moves the tool's out past the target's face, and an Intersect moves
 // the second operand's out, so that the first body's copy bounds the result.
 //
-// It returns nil when no pair needs a move, a move does not part the facets, or the charge passes
+// It returns errShiftDeclined when no pair needs a move, a move does not part the facets, or the charge passes
 // sharedConeVolumeLimit.
 func separateSharedCones(ctx context.Context, op meshbool.OperationKind, ma, mb *topo.Mesh,
 	pairs []sharedConePair) (*sharedConeMove, error) {
@@ -289,7 +289,7 @@ func separateSharedCones(ctx context.Context, op meshbool.OperationKind, ma, mb 
 		}
 		d := sharedConeMargin * gap
 		if !(2*d <= pad) {
-			return nil, nil
+			return nil, errShiftDeclined
 		}
 		if !m.up {
 			d = -d
@@ -301,30 +301,30 @@ func separateSharedCones(ctx context.Context, op meshbool.OperationKind, ma, mb 
 					continue
 				}
 				moved[v] = struct{}{}
-				_, n := p.cone.distance(mb.Vertices[v])
+				n := p.cone.outward(mb.Vertices[v])
 				moves[v] = moves[v].Add(n.Scale(d))
 			}
 		}
 	}
 	if len(moves) == 0 {
-		return nil, nil
+		return nil, errShiftDeclined
 	}
 	out, err := chargeMoved(budget, mb, moves, ma.VolSymDiff)
-	if err != nil || out == nil {
+	if err != nil {
 		return nil, err
 	}
 	out.apart = make(map[[2]*topo.Face]struct{}, len(meetings))
 	for _, m := range meetings {
 		// Facets that are not near are pad apart, more than any vertex moved.
 		if !(2*out.distance <= m.pad) {
-			return nil, nil
+			return nil, errShiftDeclined
 		}
 		b, err := coneRangeOf(budget, out.mesh.Vertices, mb.Triangles, m.tb, m.pair.cone)
 		if err != nil {
 			return nil, err
 		}
 		if m.up && !(b.lo > m.a.hi) || !m.up && !(b.hi < m.a.lo) {
-			return nil, nil
+			return nil, errShiftDeclined
 		}
 		out.apart[[2]*topo.Face{m.pair.a, m.pair.b}] = struct{}{}
 	}
@@ -392,7 +392,7 @@ func facing(m *topo.Mesh, facets []int, c tagCone) int {
 	for _, t := range facets {
 		tri := m.Triangles[t]
 		a, b, d := m.Vertices[tri[0]], m.Vertices[tri[1]], m.Vertices[tri[2]]
-		_, n := c.distance(a.Add(b).Add(d).Scale(1.0 / 3))
+		n := c.outward(a.Add(b).Add(d).Scale(1.0 / 3))
 		s := 1
 		if b.Sub(a).Cross(d.Sub(a)).Dot(n) < 0 {
 			s = -1

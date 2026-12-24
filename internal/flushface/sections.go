@@ -2,6 +2,7 @@ package flushface
 
 import (
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
@@ -85,8 +86,8 @@ func SectionsClear(budget *proofbound.WorkBudget, a, b []SectionEdge) (bool, err
 		return false, nil
 	}
 	for _, p := range [2][2]*sectionOutline{{oa, ob}, {ob, oa}} {
-		clear, err := cornersClear(budget, p[0], p[1], slack)
-		if err != nil || !clear {
+		apart, err := cornersClear(budget, p[0], p[1], slack)
+		if err != nil || !apart {
 			return false, err
 		}
 	}
@@ -157,8 +158,8 @@ func newSectionOutline(edges []SectionEdge, slack float64) (*sectionOutline, boo
 func (o *sectionOutline) cornerRadius(in, out sectionChain, slack float64) float64 {
 	sum := proofbound.AbsSumUpper(in.w, out.w, slack)
 	back := make([][2][2]float64, 0, len(in.edges))
-	for k := len(in.edges) - 1; k >= 0; k-- {
-		e := o.edges[in.edges[k]]
+	for _, k := range slices.Backward(in.edges) {
+		e := o.edges[k]
 		back = append(back, [2][2]float64{e.B, e.A})
 	}
 	fore := make([][2][2]float64, 0, len(out.edges))
@@ -350,7 +351,7 @@ func splitNear(pieces []nearPiece, s, t [2][2]float64, pad float64, chains [2]in
 		mid := lerp(u, 0.5)
 		return [2][2][2]float64{{u[0], mid}, {mid, u[1]}}
 	}
-	ok := true
+	var ok bool
 	if ls >= lt {
 		for _, h := range halves(s) {
 			if pieces, ok = splitNear(pieces, h, t, pad, chains); !ok {
