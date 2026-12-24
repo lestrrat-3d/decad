@@ -54,42 +54,53 @@ type CutRegion struct {
 	Tris      [][3]proof.Xpt
 	Partner   [3]r3.Vec
 	HasAnchor bool
-	// Probe is unset in a region whose Anchor holds the triangle it is the
-	// centroid of; probe reads either.
-	Probe  proof.Xpt
-	Anchor [3]proof.Xpt
+	// side is the side of the partner's plane the probe lies on where floats
+	// decided it (anchorSide), or 0. It and anchorTri take no room of their own
+	// beside HasAnchor: the replay path charges its memory by this size.
+	side int8
+	// anchorTri is the index in Tris of the triangle whose centroid the probe is
+	// when Probe is unset; probe reads either.
+	anchorTri int32
+	Probe     proof.Xpt
 }
 
 // probe is the region's exact probe point.
 func (r *CutRegion) probe() proof.Xpt {
 	if r.Probe.W == nil {
-		return XCentroid(r.Anchor[0], r.Anchor[1], r.Anchor[2])
+		t := r.Tris[r.anchorTri]
+		return XCentroid(t[0], t[1], t[2])
 	}
 	return r.Probe
 }
 
 // probeSide is the side of the partner facet's plane the exact probe lies on.
-// Two corners of the anchor triangle lie on that plane, so the centroid lies a
-// third of the last corner's distance from it. That is far for all but slivers,
-// and a float centroid with a proven reach then decides the side.
 func (r *CutRegion) probeSide() int {
-	if r.Probe.W == nil {
-		near, reach := centroidNear(r.Anchor)
-		if sign, ok := proof.OrientSignNear(r.Partner[0], r.Partner[1], r.Partner[2], near, reach); ok {
-			return sign
-		}
+	if r.side != 0 {
+		return int(r.side)
 	}
 	return proof.OrientSignMixed(r.Partner[0], r.Partner[1], r.Partner[2], r.probe())
 }
 
+// anchorSide is the side of the partner facet's plane the exact centroid of a
+// region's anchor triangle lies on, or 0 where floats leave it open. near is
+// the triangle's corners rounded to the nearest floats. Two corners of the
+// triangle lie on that plane, so the centroid lies a third of the last corner's
+// distance from it. That is far for all but slivers, and a float centroid with
+// a proven reach then decides the side.
+func anchorSide(partner, near [3]r3.Vec) int8 {
+	at, reach := centroidNear(near)
+	sign, _ := proof.OrientSignNear(partner[0], partner[1], partner[2], at, reach)
+	return int8(sign)
+}
+
 // centroidNear is a float point and a bound on how far each coordinate of the
-// triangle's exact centroid lies from it. With m the largest coordinate of the
-// rounded corners and u = 2^-53, a corner's rounding moves a coordinate by at
+// triangle's exact centroid lies from it, given the triangle's corners rounded
+// to the nearest floats. With m the largest coordinate of those and u = 2^-53, a corner's rounding moves a coordinate by at
 // most u·m, two additions add at most 2u·m and 3u·m (and a little), and the
 // division by three leaves under a third of that sum plus its own u·m: less
 // than 4u·m in all. 2^-1000 covers every rounding below the normal range.
-func centroidNear(t [3]proof.Xpt) (r3.Vec, float64) {
-	a, b, c := t[0].Vec(), t[1].Vec(), t[2].Vec()
+func centroidNear(t [3]r3.Vec) (r3.Vec, float64) {
+	a, b, c := t[0], t[1], t[2]
 	m := 0.0
 	for _, v := range [3]r3.Vec{a, b, c} {
 		m = max(m, math.Abs(v.X), math.Abs(v.Y), math.Abs(v.Z))
@@ -136,6 +147,13 @@ type TriCutter struct {
 	seen         map[[2]int]struct{}
 	anchors      map[[2]int]ChainAnchor
 	regionPoints []Xp2
+	nears        []vertNear // per vertex, filled by vertNear
+}
+
+// vertNear is a vertex's exact point rounded to the nearest floats, once set.
+type vertNear struct {
+	at  r3.Vec
+	set bool
 }
 
 func (tc *TriCutter) Proj(p proof.Xpt) Xp2 {
@@ -1095,6 +1113,33 @@ func (tc *TriCutter) IndexOf(poly []int, vi int) (int, error) {
 	return -1, nil
 }
 
+// near is vertex i's exact point rounded to the nearest floats, P3.Vec(). The
+// projection already holds two of the coordinates so rounded.
+func (tc *TriCutter) near(i int) r3.Vec {
+	if len(tc.nears) < len(tc.Verts) {
+		tc.nears = append(tc.nears, make([]vertNear, len(tc.Verts)-len(tc.nears))...)
+	}
+	n, v := &tc.nears[i], &tc.Verts[i]
+	if n.set {
+		return n.at
+	}
+	n.set = true
+	if !v.P2.floatFromExact {
+		n.at = v.P3.Vec()
+		return n.at
+	}
+	u, w := tc.U, tc.V
+	if tc.Swap {
+		u, w = w, u
+	}
+	rest := 3 - u - w
+	var c [3]float64
+	c[u], c[w] = v.P2.Fu, v.P2.Fv
+	c[rest] = proof.FracFloat64(XIntCoordOf(v.P3, rest), v.P3.W)
+	n.at = r3.Vec{X: c[0], Y: c[1], Z: c[2]}
+	return n.at
+}
+
 // RegionOf triangulates one final region polygon and finds its
 // classification anchor: the region triangle adjacent to a chain edge, whose
 // centroid probes the partner facet's plane side.
@@ -1133,7 +1178,8 @@ func (tc *TriCutter) RegionOf(poly []int, chainEdges map[[2]int]ChainAnchor) (Cu
 			}
 			reg.HasAnchor = true
 			reg.Partner = anchor.Partner
-			reg.Anchor = corners
+			reg.anchorTri = int32(len(reg.Tris) - 1)
+			reg.side = anchorSide(reg.Partner, [3]r3.Vec{tc.near(t[0]), tc.near(t[1]), tc.near(t[2])})
 			break
 		}
 	}
