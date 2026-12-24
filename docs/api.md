@@ -588,6 +588,14 @@ lines, arcs and circles without holes: it takes up to 64 circles, and its volume
 Outlines that enclose an empty space between them, touch at one point, or pass three through one point take the faceted
 path, and so do more than 64 circles at one height.
 
+Joining such extrusions in several `Union` calls gives the same exact result as one call when one of them has a round
+wall: a joined body remembers the extrusions it came from, also after a `Copy` or `Transform`. `Cut` and
+`Intersect` with such a body are exact too, and their results remember the same way. They take the faceted path where
+the result has a closed cavity or two parts that touch at one point. All three calls take it where the other body meets
+a round wall of the joined body below or above a rim it leaves alone, such as a low notch in a tall wall. A body forgets
+its extrusions after any other operation, and a body moved apart from the others combines by its own shape. Every call
+builds from all the extrusions again, so one call is faster.
+
 ## Sheets and surfaces
 
 A sheet encloses no material, so `Body.Volume` and `Body.Centroid` return `decad.ErrNotSolid` for it.

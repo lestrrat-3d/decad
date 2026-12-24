@@ -395,6 +395,15 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 				return commitResult(ctx, OperationChamfer, b, res)
 			}
 		}
+		// The same three cutters take a stacked BRep through its faceted view (agent-docs/modify-design.md Part B §2.3).
+		if errors.Is(err, ErrUnsupported) && asym == nil {
+			if res, matched, verr := brepmodify.ViewCutterChamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), modifyHooks(),
+				bodyNode(b), edgeNodes(edges), dmm, dDelta, !o.tangentChain); verr != nil {
+				return nil, verr
+			} else if matched {
+				return commitResult(ctx, OperationChamfer, b, res)
+			}
+		}
 		if errors.Is(err, ErrUnsupported) && asym == nil && !o.tangentChain && len(edges) == 1 && dDelta == 0 {
 			rr, ok, re := upperNativeRim(ctx, doc, b, edgeNodes(edges)[0], dmm)
 			if !ok && re == nil {

@@ -35,6 +35,19 @@ import (
 // nothing.
 func ContactsCut(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin,
 	profiles []*sketch.Profile, coincident CoincidentReading) (bool, error) {
+	return contactsCut(budget, tags, profiles, coincident, func(a, b Origin) bool { return a.IsB == b.IsB })
+}
+
+// RegionContactsCut is ContactsCut between the entities of every two regions,
+// each region one operand. A region's own entities meet at its corners alone.
+func RegionContactsCut(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin,
+	profiles []*sketch.Profile, coincident CoincidentReading) (bool, error) {
+	return contactsCut(budget, tags, profiles, coincident,
+		func(a, b Origin) bool { return a.IsB == b.IsB && a.Region == b.Region })
+}
+
+func contactsCut(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin,
+	profiles []*sketch.Profile, coincident CoincidentReading, same func(a, b Origin) bool) (bool, error) {
 	at, ok, err := arrangedVertexEntities(budget, profiles)
 	if err != nil || !ok {
 		return false, err
@@ -68,7 +81,7 @@ func ContactsCut(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin,
 			if err := budget.Step(); err != nil {
 				return false, err
 			}
-			if tags[a].IsB == tags[b].IsB {
+			if same(tags[a], tags[b]) {
 				continue
 			}
 			_, named := one[[2]sketch.Entity{a, b}]

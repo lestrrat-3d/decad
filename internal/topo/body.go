@@ -66,6 +66,12 @@ type Body struct {
 	HeldChecks []*HeldCheck
 	// PrivateShift holds evaluator-owned evidence, without inheritance through placement.
 	PrivateShift any
+	// UnionSources holds the prisms an analytic Boolean result was built from
+	// (prismboolean.SourcePrisms), for a later Boolean to build from. It is plain
+	// data in the payload's unplaced frame, so a placed copy of the same record
+	// carries it, and a body any other operation builds has none. It does not
+	// change what the body is.
+	UnionSources any
 	// Area is the body's total surface area. Root Body.Area converts it to
 	// the public Measurement form.
 	Area measurement.Measurement

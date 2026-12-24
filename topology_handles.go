@@ -373,7 +373,12 @@ func placeBodyPayload(ctx context.Context, source *Body, d *Document, ref produc
 	payload := node.ReadPayload()
 	fp, ok := payload.(facetedPayload)
 	if !ok {
-		return placePayload(ctx, payload, d, ref, composed)
+		placed, err := placePayload(ctx, payload, d, ref, composed)
+		if err == nil {
+			// The placement moves the record alone, so its sources still hold.
+			placed.n.UnionSources = node.UnionSources
+		}
+		return placed, err
 	}
 	ctx, err := d.evalContext(ctx)
 	if err != nil {

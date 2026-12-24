@@ -174,8 +174,10 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[facetedPayload]():              {"HeldChecks"},
 	reflect.TypeFor[helicalsweep.Payload]():        {"held"},
 	reflect.TypeFor[sweepmitre.Payload]():          {"Held"},
-	reflect.TypeFor[topo.Body]():                   {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii", "GeometryPending", "HeldChecks"},
-	reflect.TypeFor[Body]():                        {"pairReports", "digest", "placement"},
+	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii", "GeometryPending", "HeldChecks",
+		// UnionSources only lets a later Boolean build from exact sections. It says nothing about this body.
+		"UnionSources"},
+	reflect.TypeFor[Body](): {"pairReports", "digest", "placement"},
 	// step names the build step that committed the operation, which is not part of what the body is.
 	reflect.TypeFor[Operation](): {"step"},
 	// cache holds a tessellation bound to the body and operation that built it.
