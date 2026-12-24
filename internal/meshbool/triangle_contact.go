@@ -314,6 +314,13 @@ func triTriSpanWithFilter(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.
 		if useAxisFilter && axisSpanMissesFilter(ta, tb, fna, fnb, signsA, signsB) {
 			return span, false, nil
 		}
+		if o, ok := orderCrossings(ta, tb, signsA, signsB); ok {
+			if o.miss {
+				return span, false, nil
+			}
+			o.fill(&span, xta, xtb, na, nb)
+			return span, true, nil
+		}
 		if TriTriMissesFilter(ta, tb, fna, fnb, signsA, signsB) {
 			return span, false, nil
 		}
@@ -716,42 +723,59 @@ func planeCrossingsPrepared(xt [3]proof.Xpt, origin, normal proof.Xpt, signs [3]
 
 func planeCrossingsPreparedInto(out *[3]proof.Xpt, xt [3]proof.Xpt, origin, normal proof.Xpt, signs [3]int) int {
 	n := 0
-	var nums [3]big.Int
-	var numsReady [3]bool
-	var base, scaledBase big.Int
-	baseReady := false
-	val := func(i int) *big.Int {
-		if !numsReady[i] {
-			if !baseReady {
-				proof.XdotNumScratch(&base, normal, origin)
-				baseReady = true
-			}
-			point := &nums[i]
-			proof.XdotNumScratch(point, normal, xt[i])
-			if xt[i].W.Cmp(origin.W) == 0 {
-				point.Sub(point, &base)
-				point.Mul(point, xt[i].W)
-			} else {
-				point.Mul(point, origin.W)
-				scaledBase.Mul(&base, xt[i].W)
-				point.Sub(point, &scaledBase)
-			}
-			numsReady[i] = true
-		}
-		return &nums[i]
-	}
+	c := planeCrosser{xt: xt, origin: origin, normal: normal}
 	for i := range 3 {
 		if signs[i] == 0 {
 			out[n] = xt[i]
 			n++
 		}
-		j := (i + 1) % 3
-		if signs[i]*signs[j] < 0 {
-			out[n] = proof.XplaneCrossing(xt[i], xt[j], val(i), val(j))
+		if signs[i]*signs[(i+1)%3] < 0 {
+			out[n] = c.at(i)
 			n++
 		}
 	}
 	return n
+}
+
+// planeCrosser builds the points where a triangle's edges cross a plane. Each
+// corner's plane-side value is computed once, when a crossing first reads it.
+type planeCrosser struct {
+	xt               [3]proof.Xpt
+	origin, normal   proof.Xpt
+	nums             [3]big.Int
+	base, scaledBase big.Int
+	ready            [3]bool
+	baseReady        bool
+}
+
+// at is the point where the edge from corner i to the next one crosses the
+// plane. The caller has proved that the two corners lie strictly on opposite
+// sides.
+func (c *planeCrosser) at(i int) proof.Xpt {
+	j := (i + 1) % 3
+	return proof.XplaneCrossing(c.xt[i], c.xt[j], c.value(i), c.value(j))
+}
+
+func (c *planeCrosser) value(i int) *big.Int {
+	point := &c.nums[i]
+	if c.ready[i] {
+		return point
+	}
+	if !c.baseReady {
+		proof.XdotNumScratch(&c.base, c.normal, c.origin)
+		c.baseReady = true
+	}
+	proof.XdotNumScratch(point, c.normal, c.xt[i])
+	if c.xt[i].W.Cmp(c.origin.W) == 0 {
+		point.Sub(point, &c.base)
+		point.Mul(point, c.xt[i].W)
+	} else {
+		point.Mul(point, c.origin.W)
+		c.scaledBase.Mul(&c.base, c.xt[i].W)
+		point.Sub(point, &c.scaledBase)
+	}
+	c.ready[i] = true
+	return point
 }
 
 func CountZero(s [3]int) int {
