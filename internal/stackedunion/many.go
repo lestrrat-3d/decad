@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedbrep"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -47,11 +48,12 @@ type Section = profileRecord
 // is one slab, a
 // stacked prism where every slab is one region and every interface nests
 // cleanly, as for two operands (Join), and a BRep otherwise. solid is nil for
-// a union, and otherwise says where the material is. ok=false with a
+// a union, and otherwise says where the material is. corners are the ends of the
+// operands' round edges, which the result keeps. ok=false with a
 // nil error is a silent miss, and only cancellation returns an error.
 func Many(ctx context.Context, budget *proofbound.WorkBudget, base prismPayload, sections []Section,
-	levels []stackedrecord.UnionLevel, reach [][]int, solid Solid) (topo.Payload, bool, error) {
-	payload, err := buildMany(ctx, budget, base, sections, levels, reach, solid)
+	levels []stackedrecord.UnionLevel, reach [][]int, solid Solid, corners []Corner) (topo.Payload, bool, error) {
+	payload, err := buildMany(ctx, budget, base, sections, levels, reach, solid, corners)
 	if err == nil {
 		return payload, true, nil
 	}
@@ -67,11 +69,7 @@ func Many(ctx context.Context, budget *proofbound.WorkBudget, base prismPayload,
 }
 
 func buildMany(ctx context.Context, budget *proofbound.WorkBudget, base prismPayload, sections []Section,
-	levels []stackedrecord.UnionLevel, reach [][]int, solid Solid) (topo.Payload, error) {
-	held := make([]float64, len(levels))
-	for i, level := range levels {
-		held[i] = level.Held
-	}
+	levels []stackedrecord.UnionLevel, reach [][]int, solid Solid, corners []Corner) (topo.Payload, error) {
 	pairs := make([][2]int, len(reach))
 	for k, slab := range reach {
 		if len(slab) == 0 && solid == nil {
@@ -85,9 +83,9 @@ func buildMany(ctx context.Context, budget *proofbound.WorkBudget, base prismPay
 		st: &stackedUnionState{budget: budget, va: one, vb: one,
 			reexpress: &prismReexpression{Identity: true}},
 		levels: levels, reach: pairs, scenes: map[string]*ubScene{},
-		geom: stackedbrep.NewEngine(held),
-		many: &manySections{sections: sections, slabs: reach, solid: solid},
+		many: &manySections{sections: sections, slabs: reach, solid: solid, corners: corners},
 	}
+	b.newManyEngine()
 	// The union's own stack form and its nesting proof take no hole.
 	single := solid == nil
 	for k := range reach {
@@ -131,6 +129,7 @@ func buildMany(ctx context.Context, budget *proofbound.WorkBudget, base prismPay
 // sections as a slab shares that slab's scene.
 type manySections struct {
 	sections []Section
+	corners  []Corner
 	slabs    [][]int
 	merged   [][]profileRecord
 	edges    int
@@ -138,6 +137,23 @@ type manySections struct {
 	// slabs and merged start at.
 	solid Solid
 	first int
+}
+
+// Corner is an end, on the operands' shared frame, of a round edge about Center.
+type Corner struct {
+	Center, P sectionrecord.Point2
+}
+
+// newManyEngine starts the record builder over the build's levels.
+func (b *ubBuild) newManyEngine() {
+	held := make([]float64, len(b.levels))
+	for i, level := range b.levels {
+		held[i] = level.Held
+	}
+	b.geom = stackedbrep.NewEngine(held)
+	for _, c := range b.many.corners {
+		b.geom.Keep(c.Center, c.P)
+	}
 }
 
 // admitCells adds a new scene's cell edges to the build's total and reports

@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/prismcells"
-	"github.com/lestrrat-3d/decad/internal/stackedbrep"
 	"github.com/lestrrat-3d/sketch"
 )
 
@@ -107,11 +106,7 @@ func (b *ubBuild) trimEmpty() error {
 	b.many.slabs = b.many.slabs[first:last]
 	b.levels = b.levels[first : last+1]
 	b.reach = b.reach[:last-first]
-	held := make([]float64, len(b.levels))
-	for i, level := range b.levels {
-		held[i] = level.Held
-	}
-	b.geom = stackedbrep.NewEngine(held)
+	b.newManyEngine()
 	return nil
 }
 

@@ -2429,6 +2429,25 @@ A miss leaves the pair to the mesh path, whose result ends the chain of exact
 joins. The sources change no reading, so the body digest skips them. Role
 inheritance reads the operands as they stand (§11).
 
+##### Kept edges
+
+A selector that names a joined body's round edge by its ends must name it on a
+later result too, where the other body leaves the edge alone.
+
+- **Ends.** `prismboolean.keptCorners` lists the ends of the round edges of every
+  operand that remembers its sources. The BRep build holds a crossing there at
+  that point, charged its proven distance from the crossing, and makes any other,
+  such as a drawn circle's seam, a vertex of the circle
+  (`stackedbrep.Engine.Keep`).
+- **Splits.** The BRep build cuts a circle's wall at every vertex on the circle,
+  at every height. A low notch, or a low body joined to a tall one, would so split
+  the untouched rim above it. `keepsRoundEdges` finds a rim vertex where only such
+  a seam ends, inside a joined operand's edge, and the build misses.
+- **Flush faces.** A body flush with a rim's plane does cut the rim where it
+  crosses it.
+
+An operand that is a plain prism keeps no edges, as in one `Union` of a set.
+
 ##### Cut and Intersect from remembered sources
 
 `RebuildStacked` takes a `Cut`, an `Intersect` and a `Union` that holds one the

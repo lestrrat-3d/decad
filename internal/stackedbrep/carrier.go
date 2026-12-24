@@ -127,6 +127,7 @@ type Engine struct {
 	// displaced holds the circles that no recorded circle states exactly.
 	displaced map[Carrier]struct{}
 	audit     func(brepgeom.Profile) error
+	kept      keptPoints
 }
 
 // NewEngine creates one record builder for the supplied levels.

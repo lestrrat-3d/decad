@@ -72,6 +72,7 @@ func (b *Engine) LoopOf(region brepgeom.Profile, budget *proofbound.WorkBudget) 
 		if carriers[i].Kind == ubCircle && (carriers[i] != own || w.RadiusBound != 0) {
 			b.displaced[carriers[i]] = struct{}{}
 		}
+		b.recordKept(carriers[i])
 		starts[i], ends[i], err = ubEnds(seg, w)
 		if err != nil {
 			return Loop{}, err
@@ -193,6 +194,9 @@ func (b *Engine) junction(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, f
 			p.V = line.Level
 		}
 	}
+	if curve.Kind == ubCircle && (ei.cut || sj.cut) {
+		p = b.keptCrossing(p, line, curve)
+	}
 	// The point's own proven distance from the crossing joins its allowance
 	// (agent-docs/prism-boolean-design.md Part G §3 A1, §5).
 	off := crossingOffset(ei, sj, p)
@@ -248,6 +252,9 @@ func (b *Engine) junction(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, f
 	key := ubKey{c1: pair[0], c2: pair[1], side: side}
 	entry, ok := b.table[key]
 	if !ok {
+		if b.oppositeAt(key, p) {
+			return Point2{}, 0, brepgeom.ErrStackedWallMiss
+		}
 		entry = ubEntry{p: p, delta: hint.allow}
 		b.table[key] = entry
 	}
@@ -333,7 +340,10 @@ func (b *Engine) circleCrossing(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Poi
 	key := ubKey{c1: pair[0], c2: pair[1], side: side}
 	entry, ok := b.table[key]
 	if !ok {
-		entry = ubEntry{p: ei.p}
+		entry = ubEntry{p: b.keptCrossing(ei.p, ci, cj)}
+		if b.oppositeAt(key, entry.p) {
+			return Point2{}, 0, false
+		}
 	}
 	off := crossingOffset(ei, sj, entry.p)
 	if proofbound.IsNonFinite(off) {
