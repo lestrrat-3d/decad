@@ -126,6 +126,14 @@ func edgeBetween(i, j int) int {
 	return j
 }
 
+// kind is the kind of an overlap that is not a miss.
+func (o *crossingOrder) kind() ContactKind {
+	if o.point {
+		return ContactPoint
+	}
+	return ContactSegment
+}
+
 // fill writes the overlap into span: the points the exact ordering of all four
 // crossings would keep, A's where two coincide. It builds only those points.
 func (o *crossingOrder) fill(span *classifiedContactSpan, xta, xtb [3]proof.Xpt, na, nb proof.Xpt) {
@@ -140,14 +148,14 @@ func (o *crossingOrder) fill(span *classifiedContactSpan, xta, xtb [3]proof.Xpt,
 	boundary.edgeA, boundary.edgeB = -1, -1
 	boundary.p0A, boundary.p1A = o.loCmp <= 0, o.hiCmp >= 0
 	boundary.p0B, boundary.p1B = o.loCmp >= 0, o.hiCmp <= 0
+	span.Kind = o.kind()
 	if o.point {
-		span.Kind, span.P1 = ContactPoint, span.P0
+		span.P1 = span.P0
 		boundary.p0A = boundary.p0A || boundary.p1A
 		boundary.p0B = boundary.p0B || boundary.p1B
 		boundary.p1A, boundary.p1B = boundary.p0A, boundary.p0B
 		return
 	}
-	span.Kind = ContactSegment
 	if o.hiCmp < 0 {
 		span.P1 = b.at(o.edgeB[1])
 	} else {

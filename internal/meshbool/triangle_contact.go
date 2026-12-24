@@ -212,7 +212,7 @@ func TriTriContactSpanCore(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof
 func TriTriContactSpanAxisCore(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.Xpt, pa, pb *[3]Xp2, sa, sb *[3]int,
 	useFilter bool, fna, fnb r3.Vec,
 ) (TriContactSpan, error) {
-	span, _, err := triTriSpanWithFilter(ta, tb, xta, xtb, na, nb, pa, pb, sa, sb, useFilter, fna, fnb, true, true)
+	span, _, err := triTriSpanWithFilter(ta, tb, xta, xtb, na, nb, pa, pb, sa, sb, useFilter, fna, fnb, true, true, false)
 	return span.TriContactSpan, err
 }
 
@@ -248,11 +248,14 @@ type classifiedContactSpan struct {
 func triTriSpan(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.Xpt, pa, pb *[3]Xp2, sa, sb *[3]int,
 	useFilter bool, fna, fnb r3.Vec, normalsPrepared bool,
 ) (classifiedContactSpan, bool, error) {
-	return triTriSpanWithFilter(ta, tb, xta, xtb, na, nb, pa, pb, sa, sb, useFilter, fna, fnb, normalsPrepared, false)
+	return triTriSpanWithFilter(ta, tb, xta, xtb, na, nb, pa, pb, sa, sb, useFilter, fna, fnb, normalsPrepared, false, false)
 }
 
+// triTriSpanWithFilter is triTriSpan. useAxisFilter also tries the coordinate
+// filter. kindOnly asks for the kind alone: the points and the boundary record
+// may then be left unset.
 func triTriSpanWithFilter(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.Xpt, pa, pb *[3]Xp2, sa, sb *[3]int,
-	useFilter bool, fna, fnb r3.Vec, normalsPrepared, useAxisFilter bool,
+	useFilter bool, fna, fnb r3.Vec, normalsPrepared, useAxisFilter, kindOnly bool,
 ) (classifiedContactSpan, bool, error) {
 	var span classifiedContactSpan
 	var signsB, signsA [3]int
@@ -317,6 +320,10 @@ func triTriSpanWithFilter(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.
 		if o, ok := orderCrossings(ta, tb, signsA, signsB); ok {
 			if o.miss {
 				return span, false, nil
+			}
+			if kindOnly {
+				span.Kind = o.kind()
+				return span, true, nil
 			}
 			o.fill(&span, xta, xtb, na, nb)
 			return span, true, nil
