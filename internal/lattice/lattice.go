@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/r3"
 )
@@ -27,14 +28,16 @@ var errNodes = fmt.Errorf("%w: more than %d samples; use a coarser resolution or
 // errTriangles is the refusal of a mesh past maxTriangles.
 var errTriangles = fmt.Errorf("%w: more than %d triangles; use a coarser resolution or a smaller box", ErrDegenerate, maxTriangles)
 
-// errThin is the refusal of a box too thin for the grid to tell how much wall it holds.
-var errThin = fmt.Errorf("%w: the box is under half a sample step thick and the level too low for the step; use a finer resolution or a higher level", ErrDegenerate)
+// errThin is the refusal of a box too thin for the grid.
+var errThin = fmt.Errorf("%w: the box is under half a sample step thick; use a finer resolution", ErrDegenerate)
 
 // maxNodes bounds the grid a call may sample, and maxTriangles the mesh it may
-// return.
+// return. The mesh of the last step of agent-docs/lattice-design.md G7 may take up to
+// maxReduced.
 const (
 	maxNodes     = 8_000_000
 	maxTriangles = 8_000_000
+	maxReduced   = 14_000_000
 )
 
 // MaxLevel is the largest value |g| reaches for the gyroid field, 3/2; a level at
@@ -173,8 +176,8 @@ func (k Kind) field(x, y, z trig) float64 {
 // cell/res, so its faces are planes of the grid. The sheets g = level and
 // g = −level are each cut by marching tetrahedra, and the part of each box face
 // between them is capped, so the mesh is closed and its triangles wind
-// counter-clockwise seen from outside the solid. A grid that finds no wall on some face of
-// the box or takes too many triangles can give way to one offset by half a step
+// counter-clockwise seen from outside the solid. Where that grid finds no wall or takes
+// too many triangles, nodes half a step in from min take its place
 // (agent-docs/lattice-design.md G7).
 //
 // Every length is in millimetres. min is below max on every axis, cell is
@@ -209,109 +212,95 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 	if !(m[0] <= maxNodes && m[1] <= maxNodes && m[2] <= maxNodes && m[0]*m[1]*m[2] <= maxNodes) {
 		return nil, nil, errNodes
 	}
-	n := [3]int{int(m[0]), int(m[1]), int(m[2])}
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	// Every step of the grid is then between half of h and h, so no cell is a sliver.
 	low, high := [3]float64{lo.X, lo.Y, lo.Z}, [3]float64{hi.X, hi.Y, hi.Z}
-	var even, inset [3][]float64
 	for axis := range 3 {
-		step := (high[axis] - low[axis]) / float64(n[axis]-1)
-		for i := range n[axis] - 1 {
+		if low[axis]+h/2 > high[axis] {
+			return nil, nil, errThin
+		}
+	}
+	var even [3][]float64
+	for axis := range 3 {
+		steps := int(m[axis]) - 1
+		step := (high[axis] - low[axis]) / float64(steps)
+		for i := range steps {
 			even[axis] = append(even[axis], low[axis]+float64(i)*step)
 		}
 		even[axis] = append(even[axis], high[axis])
 	}
-	// Under reach, a wall that holds every corner of a cell can still be a sliver of it. Bounding
-	// the volume then needs cells with no side much shorter than the others.
-	if level < reach(kind, even, 2*math.Pi/cell) {
-		for axis := range 3 {
-			if low[axis]+h/2 > high[axis] {
-				return nil, nil, errThin
-			}
-		}
-	}
-	vertices, triangles, faces, err := surfaceOn(ctx, kind, even, cell, level, wholeWall)
-	if err != nil && !errors.Is(err, errTriangles) || faces == allFaces {
+	vertices, triangles, err = surfaceOn(ctx, kind, even, even, cell, level, false)
+	if err != nil && !errors.Is(err, errTriangles) || len(triangles) > 0 {
 		return vertices, triangles, err
 	}
-	// The grid finds no wall on some face of the box, as a piece smaller than a step can hide
-	// from it, or it takes too many triangles. Nodes half a step in from the least corner
-	// sample other points at the same spacing.
+	// The grid finds no wall, as a piece smaller than a step can hide from it, or it takes too
+	// many triangles. The field is read half a step in from the least corner instead.
+	var at, from [3][]float64
 	for axis := range 3 {
-		inset[axis] = []float64{low[axis]}
-		for i := 0; ; i++ {
-			p := low[axis] + (float64(i)+0.5)*h
-			if !(p < high[axis]) {
-				break
-			}
-			if p > inset[axis][len(inset[axis])-1] {
-				inset[axis] = append(inset[axis], p)
-			}
-		}
-		inset[axis] = append(inset[axis], high[axis])
+		at[axis], from[axis] = insetAxis(low[axis], high[axis], h)
 	}
-	found := len(triangles) > 0
-	if float64(len(inset[0]))*float64(len(inset[1]))*float64(len(inset[2])) > maxNodes {
-		if found {
-			return vertices, triangles, nil
-		}
+	if float64(len(at[0]))*float64(len(at[1]))*float64(len(at[2])) > maxNodes {
 		return nil, nil, errNodes
 	}
-	if found {
-		// The second mesh replaces the first only where it reaches every face the first does and more.
-		others, otherTriangles, reached, err := surfaceOn(ctx, kind, inset, cell, level, wholeWall)
-		if err != nil && !errors.Is(err, errTriangles) {
-			return nil, nil, err
-		}
-		if err == nil && reached != faces && reached&faces == faces {
-			return others, otherTriangles, nil
-		}
-		return vertices, triangles, nil
-	}
-	vertices, triangles, _, err = surfaceOn(ctx, kind, inset, cell, level, wholeWall)
-	if errors.Is(err, errTriangles) {
-		vertices, triangles, _, err = surfaceOn(ctx, kind, inset, cell, level, wallAtNodes)
-		if errors.Is(err, errTriangles) {
-			vertices, triangles, _, err = surfaceOn(ctx, kind, inset, cell, level, wallAtInnerNodes)
-		}
+	if err == nil {
+		vertices, triangles, err = surfaceOn(ctx, kind, at, from, cell, level, false)
 		if err == nil && len(triangles) == 0 {
-			err = errTriangles
+			return nil, nil, fmt.Errorf("%w: the level leaves no solid in the box", ErrDegenerate)
+		}
+		if !errors.Is(err, errTriangles) {
+			return vertices, triangles, err
 		}
 	}
+	// Reading the faces from the samples next to them leaves out the wall found only on a face.
+	for axis := range 3 {
+		last := len(from[axis]) - 1
+		from[axis][0], from[axis][last] = from[axis][1], from[axis][last-1]
+	}
+	vertices, triangles, err = surfaceOn(ctx, kind, at, from, cell, level, true)
 	if err == nil && len(triangles) == 0 {
-		return nil, nil, fmt.Errorf("%w: the level leaves no solid in the box", ErrDegenerate)
+		err = errTriangles
 	}
 	return vertices, triangles, err
 }
 
-// detail is how much of the wall a mesh keeps.
-type detail int
-
-const (
-	// wholeWall is all the wall the grid meets.
-	wholeWall detail = iota
-	// wallAtNodes leaves out the wall where it passes between two nodes and holds neither, and
-	// fills every tetrahedron whose corners all lie in it, which takes fewer triangles.
-	wallAtNodes
-	// wallAtInnerNodes is wallAtNodes with the field on each face of the box read from the
-	// nodes next to the face, so a wall found only on the face takes no triangles.
-	wallAtInnerNodes
-)
+// insetAxis is the second grid along one axis of the box: the nodes' places, and where the field
+// is read for each. The inner samples lie at lo + (i + 1/2)·h up to hi, and each is its node's
+// place, but a node less than a quarter step from hi, where it would leave a sliver of a cell,
+// is put a quarter step from it. hi is at least lo + h/2.
+func insetAxis(lo, hi, h float64) (at, from []float64) {
+	from = []float64{lo}
+	for i := 0; ; i++ {
+		p := lo + (float64(i)+0.5)*h
+		if p > hi {
+			break
+		}
+		from = append(from, p)
+	}
+	at = append(slices.Clone(from), hi)
+	at[len(at)-2] = min(at[len(at)-2], hi-h/4)
+	return at, append(from, hi)
+}
 
 // surfaceOn is the mesh of [Surface] on the grid whose nodes have the coordinates at along
-// each axis, the first and last of them on the box's faces. It has no triangles when the
-// grid does not meet the wall. faces has the bit 2·axis + side of each face of the box the
-// mesh has a triangle on, side 1 being the far one.
-func surfaceOn(ctx context.Context, kind Kind, at [3][]float64, cell, level float64, keep detail) (vertices []r3.Vec, triangles [][3]int, faces int, err error) {
-	b := &builder{kind: kind, k: 2 * math.Pi / cell, level: level, at: at, nodesOnly: keep != wholeWall}
+// each axis, the first and last of them on the box's faces, with the field of each node read at
+// the coordinates from. It has no triangles when the grid does not meet the wall. nodesOnly
+// leaves out the wall where it passes between two nodes and holds neither, and fills every
+// tetrahedron whose corners all lie in it, which takes fewer triangles.
+func surfaceOn(ctx context.Context, kind Kind, at, from [3][]float64, cell, level float64, nodesOnly bool) (vertices []r3.Vec, triangles [][3]int, err error) {
+	b := &builder{kind: kind, k: 2 * math.Pi / cell, level: level, at: at, nodesOnly: nodesOnly}
+	limit := maxTriangles
+	if nodesOnly {
+		limit = maxReduced
+	}
 	for axis, coordinates := range at {
 		b.n[axis] = len(coordinates)
 		b.trig[axis] = make([]trig, len(coordinates))
-		for i, p := range coordinates {
+		for i, p := range from[axis] {
 			s, c := math.Sincos(b.k * p)
 			s2, c2 := math.Sincos(2 * b.k * p)
 			b.trig[axis][i] = trig{s: s, c: c, s2: s2, c2: c2}
-		}
-		if last := len(coordinates) - 1; keep == wallAtInnerNodes && last > 1 {
-			b.trig[axis][0], b.trig[axis][last] = b.trig[axis][1], b.trig[axis][last-1]
 		}
 		b.apart = max(b.apart, 0x1p-46*math.Abs(coordinates[0]), 0x1p-46*math.Abs(coordinates[len(coordinates)-1]))
 	}
@@ -326,19 +315,19 @@ func surfaceOn(ctx context.Context, kind Kind, at [3][]float64, cell, level floa
 	b.sample(0)
 	for l := 0; l+1 < n[2]; l++ {
 		if err := ctx.Err(); err != nil {
-			return nil, nil, 0, err
+			return nil, nil, err
 		}
 		b.sample(l + 1)
 		for j := 0; j+1 < n[1]; j++ {
 			for i := 0; i+1 < n[0]; i++ {
 				b.cube(i, j, l)
 			}
-			if len(b.triangles) > maxTriangles {
-				return nil, nil, 0, errTriangles
+			if len(b.triangles) > limit {
+				return nil, nil, errTriangles
 			}
 		}
 	}
-	return b.vertices, b.triangles, b.faces, nil
+	return b.vertices, b.triangles, nil
 }
 
 // reach is how far the field can be, anywhere in a cell of the grid, from the same average of its
@@ -368,9 +357,6 @@ const minCut = 1e-3
 // largest face for its volume (agent-docs/lattice-design.md §2). A level at or above reach takes
 // no such bound, as its mesh would lose wall that reach promises.
 const thickest = 16
-
-// allFaces has the bit of every face of the box.
-const allFaces = 1<<6 - 1
 
 // A corner of a grid cube is a number from 0 to 7 whose bits are its steps along x,
 // y and z. The six tetrahedra of a cube climb from corner 0 to corner 7 one axis at
@@ -450,7 +436,6 @@ type builder struct {
 	nodesOnly bool
 	apart     float64 // 64 roundings of the box's largest coordinate, in millimetres
 	thick     float64 // the most wall along a grid edge, in millimetres; infinite where nothing bounds it
-	faces     int     // the box's faces that have triangles
 	n         [3]int
 	at        [3][]float64
 	trig      [3][]trig
@@ -547,22 +532,14 @@ func (b *builder) cube(i, j, l int) {
 	}
 	for axis, index := range [3]int{i, j, l} {
 		u, v := 1<<((axis+1)%3), 1<<((axis+2)%3)
-		before := len(b.triangles)
 		if index == 0 {
 			b.capFace(i, j, l, &side, [3]int{0, u | v, u})
 			b.capFace(i, j, l, &side, [3]int{0, v, u | v})
-			if len(b.triangles) > before {
-				b.faces |= 1 << (2 * axis)
-			}
 		}
-		before = len(b.triangles)
 		if index+2 == b.n[axis] {
 			f := 1 << axis
 			b.capFace(i, j, l, &side, [3]int{f, f | u, f | u | v})
 			b.capFace(i, j, l, &side, [3]int{f, f | u | v, f | v})
-			if len(b.triangles) > before {
-				b.faces |= 2 << (2 * axis)
-			}
 		}
 	}
 }

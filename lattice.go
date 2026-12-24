@@ -60,15 +60,15 @@ type LatticeSpec struct {
 // on it, so a piece between samples can leave its bounds short. The lattice fills a box, not a
 // body: nothing here takes a mesh body into a Boolean.
 //
-// A lattice of more than 8 million triangles leaves out the wall where it passes between
-// two samples and holds neither, and fills the box where the wall holds every sample. If that is still too many,
-// the box's faces are read from the samples next to them. The bounds above do not hold for either.
-// It is refused only when that is too many as well.
+// A wall this grid misses is looked for at samples half a step in from Min, and a mesh made from those is closed
+// but promises nothing of |g|. A lattice of more than 8 million triangles is cut by those samples alone: it leaves
+// out the wall where it passes between two samples and holds neither, and fills the box where the wall holds every
+// sample. None of the bounds above hold for it.
 //
 // ctx MUST NOT be nil. A nil context, a box with no volume, a cell that is not
 // positive, a level not between 0 and 3/2 (the gyroid field's largest value), a Resolution below 4, and a lattice
-// that needs more than 8 million samples or 8 million triangles are
-// ErrDegenerate, as is a box under half of Cell/Resolution thick with Level below E.
+// that needs more than 8 million samples, or more than 14 million triangles cut by those samples alone, are
+// ErrDegenerate, as is a box under half of Cell/Resolution thick.
 // A cell of the wrong unit kind is ErrUnitKind and a negative one
 // ErrNegativeMagnitude. A level that is not dimensionless is ErrUnitKind.
 // Non-finite corners are ErrNotFinite. A canceled context returns its error.
