@@ -542,9 +542,7 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 			eval.Payload.Src, eval.Payload.Groups = src, groups
 		}
 	}
-	if eval.Shift == nil {
-		joinCylinderWalls(&eval, a, b)
-	}
+	joinCylinderWalls(&eval, a, b)
 
 	volume := measurement.Measurement{Value: units.CubicMillimeters(eval.Volume),
 		Exactness: measurement.ExactnessOf(eval.VolumeBound), Bound: units.CubicMillimeters(eval.VolumeBound)}
@@ -671,10 +669,14 @@ func AnalyticIntersect(ctx context.Context, env topo.Env, a, b *topo.Body) (*top
 
 // joinCylinderWalls makes one face of the wall pieces that a level cut from one
 // cylinder of a stacked BRep operand (internal/joinedwall), as they are one face
-// of an operand that is a mesh. A shifted result keeps its operands' faces.
+// of an operand that is a mesh. A shift moves b alone, so a shifted result joins
+// a's walls and keeps b's.
 func joinCylinderWalls(eval *booleaneval.Evaluation, a, b *topo.Body) {
 	offset := 0
-	for _, operand := range [2]*topo.Body{a, b} {
+	for i, operand := range [2]*topo.Body{a, b} {
+		if i > 0 && eval.Shift != nil {
+			return
+		}
 		if bp, ok := operand.Payload.(breprecord.Payload); ok {
 			walls, joins := joinedwall.Of(operand, bp).Join()
 			if groups, src, applied := walls.Apply(eval.Payload.Groups, eval.Payload.Src, offset); joins && applied {

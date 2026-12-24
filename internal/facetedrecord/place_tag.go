@@ -141,6 +141,9 @@ func PlacedTagDepartureBy(tag, moved surfacegeom.Surface, linear [3][3]*big.Rat,
 // image of unplaced's origin, and the inverse map stretches by at most
 // 1/σ ≤ 2 for a defect up to 10⁻³, so D ≤ 2·(far + P).
 //
+// A plane built under a reflection is compared with its axes swapped back
+// (unmirroredPlane).
+//
 // The two tags must be the same variant with equal radii; a mismatch, a Cone
 // that is not its exact image under an exactly orthonormal map, and a
 // placement PlacedTagDeparture declines keep no bound.
@@ -172,6 +175,7 @@ func PlacedBuiltDepartureWith(unplaced, placed surfacegeom.Surface, composed r3.
 			return 0, false
 		}
 		from, to = u.Frame.Origin(), p.Frame.Origin()
+		placed = unmirroredPlane(linear, u, p)
 	case surfacegeom.Cylinder:
 		p, same := placed.(surfacegeom.Cylinder)
 		if !same || u.Radius != p.Radius {
@@ -205,6 +209,25 @@ func PlacedBuiltDepartureWith(unplaced, placed surfacegeom.Surface, composed r3.
 	gap := pointGap(linear, translation, from, to)
 	d := proofbound.ProductUpper(2, proofbound.AbsSumUpper(far, gap))
 	return PlacedTagDepartureBy(unplaced, placed, linear, translation, charge.Stretch, nil, d)
+}
+
+// unmirroredPlane is p with its U and V axes swapped where that is nearer the
+// image of u under linear. A record face is turned to its outward normal by that
+// swap (prismrecord.Payload.CapFrame), so a build under a reflection swaps the
+// axes of the unplaced frame. Both frames span one plane, and the face states
+// its outward side for itself.
+func unmirroredPlane(linear [3][3]*big.Rat, u, p surfacegeom.Plane) surfacegeom.Plane {
+	gap := func(first, second r3.Vec) float64 {
+		return max(imageGap(linear, u.Frame.U(), first), imageGap(linear, u.Frame.V(), second))
+	}
+	if gap(p.Frame.V(), p.Frame.U()) >= gap(p.Frame.U(), p.Frame.V()) {
+		return p
+	}
+	frame, err := r3.NewFrame(p.Frame.Origin(), p.Frame.V(), p.Frame.U())
+	if err != nil {
+		return p
+	}
+	return surfacegeom.Plane{Frame: frame}
 }
 
 // offsetAlong bounds how far the exact image B·p + t of the point p lies from

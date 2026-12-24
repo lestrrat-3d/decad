@@ -23,8 +23,7 @@ type WallMesh struct {
 	// Cols holds one vertex column per rim sample, ascending from z0 to z1,
 	// and Levels each column's heights: a side line's column stops at its
 	// own splits alone, so the neighbouring face across it meets exactly the
-	// side pieces' vertices, and every interior column at every split of
-	// either side. Bottom and Top are the rims, each column's first and last
+	// side pieces' vertices, and every interior column at the rims alone. Bottom and Top are the rims, each column's first and last
 	// vertex.
 	Cols        [][]int
 	Levels      [][]float64
@@ -69,8 +68,9 @@ func ChordWall[F any](ctx context.Context, f breprecord.Face, w survey2d.Segment
 		SegmentArea: sampled.SegmentArea}
 	// Each side line's column holds a vertex at its own splits alone, so the
 	// side pieces' vertices are the wall's own and the face across the side
-	// line meets no vertex it does not hold; the interior columns hold every
-	// split of either side, and tessellation.ZipColumns closes the strips between.
+	// line meets no vertex it does not hold. The interior columns hold the two
+	// rims alone, so no vertex lies inside the face, and
+	// tessellation.ZipColumns closes the strips beside the side lines.
 	levelsOf := func(splits ...[]brepgeom.Split) []float64 {
 		out := []float64{f.Z0}
 		for _, side := range splits {
@@ -82,9 +82,9 @@ func ChordWall[F any](ctx context.Context, f breprecord.Face, w survey2d.Segment
 		slices.Sort(out)
 		return slices.Compact(out)
 	}
-	every := levelsOf(f.Side0, f.Side1)
+	ends := levelsOf()
 	for j, p := range samples {
-		levels := every
+		levels := ends
 		switch {
 		case w.Closed:
 		case j == 0:
