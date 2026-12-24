@@ -54,7 +54,47 @@ type CutRegion struct {
 	Tris      [][3]proof.Xpt
 	Partner   [3]r3.Vec
 	HasAnchor bool
-	Probe     proof.Xpt
+	// Probe is unset in a region whose Anchor holds the triangle it is the
+	// centroid of; probe reads either.
+	Probe  proof.Xpt
+	Anchor [3]proof.Xpt
+}
+
+// probe is the region's exact probe point.
+func (r *CutRegion) probe() proof.Xpt {
+	if r.Probe.W == nil {
+		return XCentroid(r.Anchor[0], r.Anchor[1], r.Anchor[2])
+	}
+	return r.Probe
+}
+
+// probeSide is the side of the partner facet's plane the exact probe lies on.
+// Two corners of the anchor triangle lie on that plane, so the centroid lies a
+// third of the last corner's distance from it. That is far for all but slivers,
+// and a float centroid with a proven reach then decides the side.
+func (r *CutRegion) probeSide() int {
+	if r.Probe.W == nil {
+		near, reach := centroidNear(r.Anchor)
+		if sign, ok := proof.OrientSignNear(r.Partner[0], r.Partner[1], r.Partner[2], near, reach); ok {
+			return sign
+		}
+	}
+	return proof.OrientSignMixed(r.Partner[0], r.Partner[1], r.Partner[2], r.probe())
+}
+
+// centroidNear is a float point and a bound on how far each coordinate of the
+// triangle's exact centroid lies from it. With m the largest coordinate of the
+// rounded corners and u = 2^-53, a corner's rounding moves a coordinate by at
+// most u·m, two additions add at most 2u·m and 3u·m (and a little), and the
+// division by three leaves under a third of that sum plus its own u·m: less
+// than 4u·m in all. 2^-1000 covers every rounding below the normal range.
+func centroidNear(t [3]proof.Xpt) (r3.Vec, float64) {
+	a, b, c := t[0].Vec(), t[1].Vec(), t[2].Vec()
+	m := 0.0
+	for _, v := range [3]r3.Vec{a, b, c} {
+		m = max(m, math.Abs(v.X), math.Abs(v.Y), math.Abs(v.Z))
+	}
+	return r3.Vec{X: (a.X + b.X + c.X) / 3, Y: (a.Y + b.Y + c.Y) / 3, Z: (a.Z + b.Z + c.Z) / 3}, m*0x1p-50 + 0x1p-1000
 }
 
 // CutVert is one subdivision vertex: its exact 2D projection, its exact 3D
@@ -1057,7 +1097,7 @@ func (tc *TriCutter) IndexOf(poly []int, vi int) (int, error) {
 
 // RegionOf triangulates one final region polygon and finds its
 // classification anchor: the region triangle adjacent to a chain edge, whose
-// exact centroid probes the partner facet's plane side.
+// centroid probes the partner facet's plane side.
 func (tc *TriCutter) RegionOf(poly []int, chainEdges map[[2]int]ChainAnchor) (CutRegion, error) {
 	points, err := tc.collectP2Into(tc.regionPoints)
 	if err != nil {
@@ -1093,7 +1133,7 @@ func (tc *TriCutter) RegionOf(poly []int, chainEdges map[[2]int]ChainAnchor) (Cu
 			}
 			reg.HasAnchor = true
 			reg.Partner = anchor.Partner
-			reg.Probe = XCentroid(corners[0], corners[1], corners[2])
+			reg.Anchor = corners
 			break
 		}
 	}
