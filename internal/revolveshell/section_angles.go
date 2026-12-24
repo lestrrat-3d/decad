@@ -16,6 +16,14 @@ import (
 // the unused angular complement of the certified contact sector.
 func RevolveSectionAngles(section facetedrecord.RevolveSectionCertificate, sector [2]float64,
 	maxSag float64) ([]float64, [2]float64, error) {
+	return revolveSectionAngles(section, sector, maxSag, nil)
+}
+
+// revolveSectionAngles is RevolveSectionAngles, except that a non-nil anchor, an
+// angle strictly inside sector, sets the phase of the regular stations and is
+// itself one of them, as anchor+2π.
+func revolveSectionAngles(section facetedrecord.RevolveSectionCertificate, sector [2]float64,
+	maxSag float64, anchor *float64) ([]float64, [2]float64, error) {
 	var empty [2]float64
 	if len(section.Spans) < 4 || maxSag <= 0 || proofbound.IsNonFinite(maxSag) ||
 		!proofbound.FiniteVec(r3.Vec{X: sector[0], Y: sector[1]}) ||
@@ -57,8 +65,15 @@ func RevolveSectionAngles(section facetedrecord.RevolveSectionCertificate, secto
 	// All station values are held samples. BuildRevolvedSectionRing later
 	// encloses their exact trigonometric values and the largest held gap.
 	start := math.Pi + (sector[0]+sector[1])/2
+	if anchor != nil {
+		start = math.Pi + *anchor
+	}
 	angles := make([]float64, 0, stations+2)
 	for i := range stations {
+		if anchor != nil && 2*i == stations {
+			angles = append(angles, *anchor+2*math.Pi)
+			continue
+		}
 		angles = append(angles, start+2*math.Pi*float64(i)/float64(stations))
 	}
 	shifted := [2]float64{sector[0] + 2*math.Pi, sector[1] + 2*math.Pi}

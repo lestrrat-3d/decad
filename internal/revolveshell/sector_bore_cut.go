@@ -139,6 +139,7 @@ func sectorBoreWall(tool *topo.Body, retain bool) (facetedrecord.Group, error) {
 		if group, ok := facetedrecord.SourceTag(wall, true); ok {
 			group.Origins, group.Upstream = origins, slices.Clone(wall.Upstream)
 			group.Source = facetedrecord.FaceSource(tool.Origin.Producer, 1, ordinal, wall)
+			group.Structural = true
 			return group, nil
 		}
 	}
@@ -240,9 +241,12 @@ func buildSectorAnnularCut(ctx context.Context, joined facetedrecord.Payload, ca
 	mesh.Groups = append(mesh.Groups, wallGroup)
 	vertexBound := append([]float64(nil), joined.VertexBound...)
 	innerLow, innerHigh := make([]int, n), make([]int, n)
+	// The axis vertices have the lowest numbers, and a closed rim starts at its
+	// lowest vertex, so they move to the ring's first station.
+	first := ring.FirstStation()
 	for i := range n {
 		low, high := innerLowAt[i], innerHighAt[i]
-		if i == 0 {
+		if i == first {
 			innerLow[i], innerHigh[i] = caps.LowAxis, caps.HighAxis
 			mesh.Verts[caps.LowAxis], mesh.Verts[caps.HighAxis] = low, high
 			vertexBound[caps.LowAxis], vertexBound[caps.HighAxis] = boreBound, boreBound

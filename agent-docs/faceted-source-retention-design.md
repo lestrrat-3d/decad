@@ -100,6 +100,7 @@ recorded it, not because the polygons happen to sit near it.
 |---|---|
 | `Surface` | the operand face's surface when §3.2 admits it, else nil |
 | `Retained` | true when `Surface` came from an operand face; a structural builder's authenticated tag leaves it false, except a sector join under a `ChargedSide` certificate and its bore (`agent-docs/revolve-loft-design.md`, "Source admission"), which copy the operand faces' tags |
+| `Structural` | true on the groups of such a sector join and its bore, whose builder authenticated the `Surface` too; a face A4 declines then keeps the `Surface` as an unretained tag (§3.2) |
 | `Reversed` | the operand face's `Reversed`, flipped for the faces of the subtracted operand of a `Cut` |
 | `NormalBound` | the tag's own departure `ε_F`: zero for a built face of an operand at the identity placement, the placement charge of §3.5 for a built face of a placed one, the operand's `TagDeparture` for a retained one, the operand's own `NormalBound` for a denoted face (§3.3) |
 | `Denoted` | the operand face's denoted patch, when it has one |
@@ -153,7 +154,10 @@ any premise (a stamp at its cap, two loops, a length or bound that is not finite
 
 A4 is evaluated per built face, not per group: the group's patches may carry
 different `δ_f`. A patch that fails it reads `Faceted`, and the group's other
-patches keep their tag.
+patches keep their tag. A patch of a `Structural` group that fails it, such as a
+shaft's conical tip that reaches its apex, keeps the `Surface` with
+`RetainedTag` false: the structural builder proved that surface for the patch
+without reading the held displacement, so `NormalAt` answers for it.
 
 ### 3.3 The face normal bound
 

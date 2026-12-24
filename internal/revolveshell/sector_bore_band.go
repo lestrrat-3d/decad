@@ -159,15 +159,22 @@ func BuildSectorBandCut(ctx context.Context, joined facetedrecord.Payload,
 	mesh.Groups = append(mesh.Groups, wall)
 	vertexBound := append([]float64(nil), joined.VertexBound...)
 	innerHigh := make([]int, n)
+	// A closed rim starts at its lowest vertex, so at a source seam the lower
+	// of the two freed axis vertices takes the seam's station.
+	first := ring.FirstStation()
+	lead, second := caps.HighAxis, caps.LowAxis
+	if ring.Anchored() && second < lead {
+		lead, second = second, lead
+	}
 	for i := range n {
 		mesh.Verts[caps.LowOuter[i]] = cut.cut[i]
 		vertexBound[caps.LowOuter[i]] = max(boreBound, newSideErr)
 		high := cut.high[i]
 		switch i {
-		case 0:
-			innerHigh[i] = caps.HighAxis
-		case 1:
-			innerHigh[i] = caps.LowAxis
+		case first:
+			innerHigh[i] = lead
+		case (first + 1) % n:
+			innerHigh[i] = second
 		default:
 			innerHigh[i] = len(mesh.Verts)
 			mesh.Verts = append(mesh.Verts, high)

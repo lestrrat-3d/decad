@@ -589,3 +589,6 @@
 15	0.00	TestUnionRoundedRootLugsSerial
 15	0.00	TestUnionChargedRootKeepsUntouchedRims
 15	0.00	TestCutChargedJoinKeepsBoreRims
+15	0.00	TestUnionChargedRootKeepsTaperedTip
+15	0.00	TestUnionChargedRootKeepsRimStarts
+15	0.00	TestUnionChargedRootDeclinesSeamAtLugEnd

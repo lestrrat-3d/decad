@@ -24,6 +24,9 @@ import (
 // places it with the blank Revolve's own lift and charges the exact
 // SweptPointGap of every vertex instead (ringLiftAbout); its radii are the
 // plane-scaled R/|A|↓ (agent-docs/revolve-axis-design.md §5.7).
+//
+// Each ring numbers its vertices from the ring's first station, so an untouched
+// closed rim starts at the Revolve's seam when angles holds the angle zero.
 func BuildRevolvedSectionRing(mesh *facetedrecord.JoinedMesh, section facetedrecord.RevolveSectionCertificate,
 	angles []float64, sectors [][2]float64, maxSag float64) (facetedrecord.RevolvedSectionRing, float64, error) {
 	var empty facetedrecord.RevolvedSectionRing
@@ -82,6 +85,7 @@ func BuildRevolvedSectionRing(mesh *facetedrecord.JoinedMesh, section facetedrec
 
 	ring := facetedrecord.RevolvedSectionRing{Angles: append([]float64(nil), angles...),
 		Rings: make([][]int, len(spans))}
+	first := ring.FirstStation()
 	cosHeld, sinHeld := make([]float64, len(angles)), make([]float64, len(angles))
 	cosIv, sinIv := make([]proofbound.RatInterval, len(angles)),
 		make([]proofbound.RatInterval, len(angles))
@@ -115,7 +119,8 @@ func BuildRevolvedSectionRing(mesh *facetedrecord.JoinedMesh, section facetedrec
 		maxRadius = max(maxRadius, p.V)
 		ring.Rings[i] = make([]int, len(angles))
 		radius := proofarith.FloatRat(p.V)
-		for j := range angles {
+		for k := range angles {
+			j := (first + k) % len(angles)
 			held := r3.Vec{X: p.U, Y: p.V * cosHeld[j], Z: p.V * sinHeld[j]}
 			if !proofbound.FiniteVec(held) {
 				return empty, 0, fmt.Errorf("%w: revolved ring vertex is non-finite", decaderr.ErrUnsupported)
@@ -201,12 +206,13 @@ func BuildRevolvedSectionRing(mesh *facetedrecord.JoinedMesh, section facetedrec
 func generalRingVertices(mesh *facetedrecord.JoinedMesh, ring *facetedrecord.RevolvedSectionRing, i int,
 	p sectionrecord.Point2, station sectionStation, lift ringLiftAbout, angles []float64,
 	sinIv, cosIv []proofbound.RatInterval, maxRound float64) (float64, error) {
-	count := len(angles)
+	count, first := len(angles), ring.FirstStation()
 	if station.onAxis {
-		count = 1
+		count, first = 1, 0
 	}
 	ring.Rings[i] = make([]int, count)
-	for j := range count {
+	for k := range count {
+		j := (first + k) % count
 		held, gap := lift.vertex(p, station.onAxis, angles[j], sinIv[j], cosIv[j])
 		if !proofbound.FiniteVec(held) || proofbound.IsNonFinite(gap) {
 			return 0, fmt.Errorf("%w: revolved ring vertex is non-finite", decaderr.ErrUnsupported)

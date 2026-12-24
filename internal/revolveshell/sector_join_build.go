@@ -276,7 +276,14 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	cert *facetedrecord.RevolveLoftSectorCertificate, sources []facetedrecord.Payload,
 	sagAllowance, capLimit float64, capRounds int, ceiling float64) (*topo.Body, *facetedrecord.RevolvedSectionRing, error) {
 	section, record, base := cert.Section, cert.Trim, cert.Base
-	regularSource, sourceSector, err := RevolveSectionAngles(section, cert.Sector, sagAllowance)
+	var anchor *SectorSeamAnchor
+	if cert.Boundary.ChargedSide {
+		var err error
+		if anchor, err = sectorSeamAnchor(section.AngleBasis(), cert.Sector, sources); err != nil {
+			return nil, nil, err
+		}
+	}
+	regularSource, sourceSector, err := revolveSectionAngles(section, cert.Sector, sagAllowance, anchor.source())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -318,6 +325,9 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	if err != nil {
 		return nil, nil, err
 	}
+	for anchor != nil && seam > 0 {
+		seam -= 2 * math.Pi
+	}
 	sourceMeshBounds := make([]float64, len(sources))
 	for i := range sources {
 		sourceMeshBounds[i] = sources[i].MeshBound
@@ -327,7 +337,7 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 		Motions: motions, Charges: charges, Drifts: drifts, SourceCrossingBound: cert.CrossingBound,
 		SourceMeshBounds: sourceMeshBounds,
 		Seam:             seam, MinRadius: min(section.RootStart.V, section.RootEnd.V),
-		RegularSource: regularSource,
+		RegularSource: regularSource, Anchor: anchor,
 	}
 	if section.General != nil {
 		if err := GeneralPlanInput(&planInput, section); err != nil {
@@ -478,7 +488,9 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 // operation reads an untouched face or rim as it reads one of that Boolean.
 // Every face of the join is a piece of the operand face its group names, and
 // recordedSection admits only an unplaced Revolve, so its tags state no
-// placement departure. A sector's flanks have no tag to retain.
+// placement departure. A sector's flanks have no tag to retain. Each group also
+// stays Structural, so a face too close to its cone's apex for the retained
+// reading keeps the surface this builder authenticated.
 func retainSourceTags(groups []facetedrecord.Group, section facetedrecord.RevolveSectionCertificate,
 	ring facetedrecord.RevolvedSectionRing, plans []SectorJoinPlan) {
 	ordinals := map[*topo.Face]int{}
@@ -498,11 +510,12 @@ func retainSourceTags(groups []facetedrecord.Group, section facetedrecord.Revolv
 		group.Origins, group.Planar = groups[id].Origins, groups[id].Planar
 		group.Upstream = slices.Clone(face.Upstream)
 		group.Source = facetedrecord.FaceSource(section.Blank.Origin.Producer, 0, ordinals[face], face)
+		group.Structural = true
 		groups[id] = group
 	}
 	for i := range plans {
 		for _, id := range plans[i].CapGroups {
-			groups[id].Retained = true
+			groups[id].Retained, groups[id].Structural = true, true
 		}
 	}
 }

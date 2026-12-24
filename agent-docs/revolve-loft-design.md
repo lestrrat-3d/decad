@@ -199,8 +199,22 @@ Boolean does (`retainSourceTags`). Each Revolve face group takes the fields
 marked `Retained`. The Revolve is unplaced, so its tags state no departure. The
 coaxial cylinder `Cut` of such a join retains the tool's side the same way
 (`sectorBoreWall`). An untouched face or circular rim therefore reads to a later
-`Fillet`, `Chamfer` or stop as it reads on the pairwise join. A join under an
-unmarked certificate keeps structural tags.
+`Fillet`, `Chamfer` or stop as it reads on the pairwise join. Each of these groups
+is also `Structural`, so a face the retained reading declines, such as a tip cone
+that reaches its apex, keeps its surface and its normal. A join under an unmarked
+certificate keeps structural tags.
+
+The ring of a marked join has a station at the Revolve's own seam, the angle zero
+of its `AngleBasis` (`SectorSeamAnchor`), and each ring numbers its vertices from
+it. A closed edge starts at its lowest vertex, so every closed rim that no
+sector touches starts at the exact point it starts at on the Revolve, and
+`EndpointAt` with that point selects it. The bore ring of the join's coaxial `Cut`
+starts at the same station. The regular stations are spaced from the seam. When a
+sector's root covers the seam, the source cap gets a root station at the seam's
+angle in the source's own frame, and that sector's placed station is read as the
+angle zero; its distance from the ring vertex is part of the measured snap. A
+sector that ends within `1e-9` rad of the seam is `ErrUnsupported`, so the next
+route takes the operands.
 
 The certificate retains ordered section spans, both axis endpoints through
 the axial span, root face and cone, Sketch crossing/side answers, source

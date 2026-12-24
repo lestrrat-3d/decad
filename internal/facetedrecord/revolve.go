@@ -3,6 +3,7 @@ package facetedrecord
 import (
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/coneaxis"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
@@ -182,6 +183,14 @@ type RevolvedSectionRing struct {
 	Rings  [][]int
 	Groups []int
 }
+
+// Anchored reports whether the ring has a station at the Revolve's own seam,
+// the angle zero its closed rims start at.
+func (r RevolvedSectionRing) Anchored() bool { return slices.Contains(r.Angles, 0) }
+
+// FirstStation returns the station whose vertices have the lowest numbers of
+// their rings: the seam's on an anchored ring, else station zero.
+func (r RevolvedSectionRing) FirstStation() int { return max(0, slices.Index(r.Angles, 0)) }
 
 func (r RevolvedSectionRing) Vertex(span, station int) int {
 	if len(r.Rings[span]) == 1 {
