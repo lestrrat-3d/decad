@@ -862,7 +862,17 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	bmA.LeaveChainGate, bmB.LeaveChainGate = leaveGates, leaveGates
 	// The Boolean this gate answers for is built, so a gap between the operands' source planes decides the pair. A pair
 	// read without a built result keeps the refusal, which starts its shifted retry (agent-docs/gap-tolerance-design.md §5.2).
+	// Each operand also names the planes its features built, and the moved one names their images. The gate reads the
+	// moved operand against the solid the result states, so its bounds leave out the move.
 	bmA.SourcePlanes = gateOnly(ctx)
+	if bmA.SourcePlanes && !(earlier.Distance > 0) && !retainedPlaneSlabDisabled(ctx) {
+		bmA.SourcePlaneOf = sourcePlanes(a, ma, walls[0])
+		bmB.SourcePlaneOf = sourcePlanes(b, unmoved, walls[1])
+		if hasShifts {
+			bmB.SourcePlaneOf = boolshift.MovedPlanes(unmoved, piecesB, shifts, bmB.SourcePlaneOf)
+		}
+		bmA.SourceBound, bmB.SourceBound = pieceBounds(ma), pieceBounds(mbDecide)
+	}
 	var proximityErr error
 	if !separated && !leaveGates {
 		if replay != nil {

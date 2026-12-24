@@ -1426,14 +1426,28 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   operation moves nothing. The pre-pass that `Verify` runs for the built result
   reads whether the planes themselves decide such a pair
   (`meshbool.separatedSourcePlanes`, set by `BoolMesh.SourcePlanes`). It uses the
-  plane a retained `Plane` tag names (faceted-source-retention §11), or an exact
-  facet's own plane. For a facet with bound `β` whose corners lie within `h` of
+  plane a retained `Plane` tag names (faceted-source-retention §11), else the
+  plane that the face's `TruePlane` or its own corners fix
+  (faceted-source-retention §3.7, `booleaneval.sourcePlanes`), or an exact
+  facet's own plane. A displaced wall, a chorded loft wall and a face that states
+  a departure from its plane name none. For a facet with bound `β` whose corners lie within `h` of
   its plane `S`, whose true piece lies within `δ` of `S`, and `φ` the angle
   between `S` and the other face's plane `T`, true and held points differ in
   their distance from `T` by at most `h + δ + β·sin φ`. When every near corner of
   one face lies on one side of `T`, farther than that plus the other face's own
   reach from `T`, neither the true nor the held faces meet, and the pair is
-  decided. A shifted attempt names no planes, and a pair of bodies read without a
+  decided. The planes of both faces are tried as `T`: a wall that ends short of a
+  face lies on one side of that face's plane, while the face runs through the
+  wall's. `β` is the smaller of the face's own bound and its corners' bounds
+  (`booleaneval.pieceBounds`), since a corner on a curved face's rim takes that
+  face's bound. The gate reads the corner bounds for the first pair that needs
+  them, and an operation never does.
+
+  When the operation moved its second operand (gap-tolerance §5.2), the result
+  states the solid of the moved operand, so that operand names the exact image of
+  each plane under its piece's move (`boolshift.MovedPlanes`) and its `β` leaves
+  the move out. The image of a plane keeps its normal, and a growth by the factor
+  `k` stretches `δ` to at most `δ·(1 + |k|)`. A pair of bodies read without a
   built result keeps the refusal, because it starts the shifted retry.
 
   Upward-round `b = δ_A + δ_B`. When `b > 0`, a held-facet meet is decidable
