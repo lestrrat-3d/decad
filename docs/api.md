@@ -644,6 +644,13 @@ misses all mesh vertices and cuts at most 64 loops and 2048 edges. Its rounded
 profiles are bounded and can enter a straight solid `Extrude` with an
 independent `Distance` extent.
 
+Joined cylinders, and other bodies whose recorded outline lies a proven tiny
+distance from the exact one, admit `Body.Section` on a plane parallel to their
+caps and strictly between two steps. It returns one profile per region, made of
+lines, arcs and circles. Only a straight solid `Extrude` with an independent
+`Distance` extent accepts these profiles, and it adds that distance to its
+bounds. An upright or tilted plane refuses; use `Body.SectionOutline` there.
+
 `Body.MassProperties` uses certified source moments for some strictly
 contained prism Cuts when they produce tighter readings that agree with the
 verified mesh. Other faceted results continue to use their verified mesh.

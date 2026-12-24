@@ -39,8 +39,10 @@ import (
 // including a certified crossing of one circle-prism cap. The
 // exact slab profiles of a stack-backed BRep or of any stacked prism (a blind
 // pocket, a boss, a cavity) can be cut strictly inside one
-// slab by a plane preserving their recorded coordinates. A stack with a displaced
-// profile or level, or a slab of several regions, is refused. A mesh Union, Cut
+// slab by a plane preserving their recorded coordinates, one profile per region.
+// Where the recorded outline of a prism or slab lies a proven distance from the
+// exact one, as after joining cylinders, the profiles carry that distance and are
+// bounded. A mesh Union, Cut
 // or Intersect result whose history proves it is exactly the operation over
 // two such prism, slab or full Revolve bodies sections as the planar operation
 // of their sections, one profile per region with its holes, when every
@@ -150,14 +152,14 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 	if _, ok := payload.(stackedPrismPayload); ok {
 		// OperandFromPayload admits every stacked prism.
 		operand, _ := stackedunion.OperandFromPayload(payload)
-		return sectionclip.SectionBrepStack(ctx, operand.Proxy, operand.Slabs, plane)
+		return sectionclip.StackSection(ctx, operand.Proxy, operand.Slabs, plane)
 	}
 	if _, ok := payload.(brepPayload); ok {
 		operand, admitted := stackedunion.OperandFromPayload(payload)
 		if !admitted {
 			return nil, nil, fmt.Errorf(`%w: section needs an authenticated BRep slab`, ErrUnsupported)
 		}
-		return sectionclip.SectionBrepStack(ctx, operand.Proxy, operand.Slabs, plane)
+		return sectionclip.StackSection(ctx, operand.Proxy, operand.Slabs, plane)
 	}
 	if fp, ok := payload.(facetedPayload); ok {
 		profile, admitted := sectionclip.SmoothRectangularSectionRecord(fp, plane)
@@ -198,7 +200,12 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		return sectionclip.ReconstructExactSection(ctx, profile, plane)
 	}
 	pp, ok := payload.(prismPayload)
-	if !ok || pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 {
+	if ok && pp.SectionDelta != 0 {
+		// OperandFromPayload admits every prism.
+		operand, _ := stackedunion.OperandFromPayload(payload)
+		return sectionclip.StackSection(ctx, operand.Proxy, operand.Slabs, plane)
+	}
+	if !ok || pp.Z0Delta != 0 || pp.Z1Delta != 0 {
 		return nil, nil, fmt.Errorf(`%w: section needs an exact straight prism`, ErrUnsupported)
 	}
 	inset, err := pp.InsetSection(proofbound.NewWorkBudget(ctx))

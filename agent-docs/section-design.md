@@ -83,33 +83,55 @@ that does not match the source never becomes a section result.
 
 ## Exact slab of a stacked prism
 
-A stacked prism is a stack of slabs of exact regions, each with its own levels.
+A stacked prism is a stack of slabs of regions, each with its own levels.
 A blind-pocket `Cut`, a stacked `Union` boss, a closed shell with a cavity and a
-mirrored or patterned stack all produce one. `Body.Section` reads any of them
-through `stackedunion.OperandFromPayload` and `sectionclip.SectionBrepStack`,
-with the same gates as the BRep stack below. A plane strictly inside the
-pocketed slab of a blind pocket returns the outer outline with the pocket as a
-hole, and a plane strictly inside the solid slab returns the full outline.
-The gates refuse a nonzero section displacement, a nonzero displacement at
-either level of the selected slab, a level that is not strictly inside a slab
-(an interface such as the pocket floor, an end cap or a level outside the body),
-a slab with more than one region, and a frame that does not preserve the
-recorded coordinates.
-
-## Exact slab of an authenticated Boolean BRep
-
-An A1 planar `Union` may return a BRep with an authenticated stack of prism
-slabs. `Body.Section` reads that stack through `stackedunion.OperandFromPayload`, rather
-than inferring a section from the visible faces. It requires zero global
-section displacement and zero displacement at both ends of the selected slab.
-The slab must contain exactly one recorded region. A BRep without this stack,
-or a stack whose profile carries a displacement, returns `ErrUnsupported`.
+mirrored or patterned stack all produce one. An A1 `Union` may return a BRep
+with an authenticated stack of the same slabs. `Body.Section` reads either
+through `stackedunion.OperandFromPayload` and `sectionclip.StackSection`, never
+from the visible faces. A BRep without this stack returns `ErrUnsupported`.
 
 For each slab, use the parallel prism gate above with its recorded frame,
-placement and two levels. The requested plane must lie strictly inside one
-slab. The selected region is reconstructed and checked as for an exact prism.
-The result is an exact planar section, holes included, and can enter ordinary
-profile consumers. A tessellated BRep face is never a source profile.
+placement and two levels. The plane must lie strictly inside one slab: an
+interface such as a pocket floor, an end cap or a level outside the body
+refuses, and so does a frame that does not preserve the recorded coordinates.
+With zero section displacement, both levels of the slab must be exact too. Every
+region of the slab is reconstructed in one Sketch and returned as one exact
+profile, holes included. An exact outline that Sketch cannot rebuild from its
+recorded segments takes the bounded route below.
+
+`sectionclip.SectionBrepStackRecord`, which the operation-history section reads,
+admits only zero displacement, exact levels and a single region.
+
+## Displaced outline of a slab stack
+
+Input class: a prism, stacked prism or stack-backed BRep whose recorded section
+lies within a proven `SectionDelta > 0` of the one it denotes, with regions of
+line, arc and circle segments. Joined cylinders are the common case, because
+their walls cross at irrational points. The plane is parallel to the caps and
+preserves the recorded coordinates, as above.
+
+A slab level may carry its own displacement here. The plane must then lie
+farther than that displacement inside each end level, so the slab it cuts is
+decided. The slab's material at that level is its section, whatever the exact
+end levels are.
+
+1. Take the recorded regions of the slab.
+2. Restate every segment between shared corners (`brepgeom.WholeProfile`), so
+   each line, arc and circle is named by its own points. A cut piece is restated
+   even where its walked ends already meet its neighbours, because Sketch would
+   otherwise see the longer carrier.
+3. Add to `SectionDelta` the largest corner allowance, which
+   `brepgeom.JoinLoop` defines, plus the largest difference between a restated
+   arc's two end radii. A corner without a finite allowance refuses.
+4. Rebuild all regions as locked reference points, lines, arcs and circles in
+   one Sketch (`sectioncert.ReconstructBoundedRegions`). Each region must match
+   a valid Sketch profile whose record equals it.
+5. Attach the private bounded certificate with the sum from step 3.
+
+Only a straight solid `Extrude` with an independent `Distance` accepts the
+profiles. Its prism carries the displacement into every reading. The certificate
+checks each arc and circle for membership, reference status, source and
+staleness, as it does each line.
 
 ## Mesh Boolean result read through its operation history
 
@@ -898,7 +920,7 @@ profile-consumer entry point. The marker alone never grants a bound. Neither
 Sketch nor its caller can mint decad's private certificate by supplying a
 matching source string.
 
-Admission explicitly checks every certified boundary line and endpoint for
+Admission explicitly checks every certified boundary entity and point for
 live membership in that Sketch, reference status, the expected `Source()`, and
 `IsStale() == false`. Sketch revision does not hash reference source or stale
 flags, so matching revisions alone cannot establish this. The central
@@ -987,8 +1009,17 @@ charges the inset once and uses its held lift for world-space readings.
 - Cut a real 4×4×4 mm blind pocket from a 10 mm cube. Section at z=8 gives
   84 mm² with one hole spanning (3..7, 3..7), and at z=3 gives 100 mm². Each
   2 mm Extrude passes `Tessellate(0.1 mm, VerifyAll)`. The pocket floor, caps
-  and exterior levels, a circular pocket (displaced stack), a translated body
-  and a reversed frame are refused.
+  and exterior levels and a reversed frame are refused. A through hole of radius
+  2 mm whose tool was drawn 1,024 mm away has a displaced outline, and gives
+  100 − 4π mm² with its hole.
+- Section two, three, five and 64 joined cylinders, of equal and unequal
+  heights, near the origin and at (1000, 2000), below and between their steps.
+  The summed volume of a 1 mm Extrude of each profile holds the union-of-discs
+  area from an independent arc integration, each prism is Sound alone and
+  meshes. A cylinder joined to a box gives three lines beside its arcs. Refuse
+  caps, steps, exterior levels, an upright plane, other profile consumers, and a
+  moved, stale, extended or serialized Sketch. Unit fixtures refuse a plane
+  within a displaced level's band and an exact outline between displaced levels.
 - Loft three real Sketch triangles with scales 1, 1.5 and 1 at equally spaced
   heights. Section at one-quarter height gives 11.34375 mm²; its 2 mm Extrude
   gives 22.6875 mm³ and passes `Tessellate(0.1 mm, VerifyAll)`. Repeat at the

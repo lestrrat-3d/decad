@@ -287,6 +287,11 @@ func addMomentRecordEntitiesInto(record Profile, s *sketch.Sketch, poll func() e
 	return true, nil
 }
 
+// RecordsEqual reports whether two records state the same region: the same
+// segments in the same walk, whichever segment each loop starts at and whatever
+// order the holes come in.
+func RecordsEqual(a, b Profile) bool { return momentRecordsEqual(a, b) }
+
 func momentRecordsEqual(a, b Profile) bool {
 	if !momentLoopsEqual(a.Outer, b.Outer) || len(a.Holes) != len(b.Holes) {
 		return false

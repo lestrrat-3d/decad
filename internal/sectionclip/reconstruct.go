@@ -55,23 +55,11 @@ func SmoothHomotheticSectionRecord(fp facetedPayload, plane r3.Frame) (profileRe
 	return fp.SmoothHomotheticSection.At(plane.Origin().Z)
 }
 
-// SectionBrepStack reads the certified slab profiles of a slab stack: an A1
-// Union BRep or a stacked prism. The same exact frame and strict interior-level check used for a prism
-// applies to each slab separately. An interface level names two different
-// sections, so neither slab admits it. The proxy is the stacked-union
-// operand's prism proxy and slabs are its slabs.
-func SectionBrepStack(ctx context.Context, proxy prismPayload, slabs []stackedrecord.Slab, plane r3.Frame) (
-	*sketch.Sketch, []*sketch.Profile, error,
-) {
-	region, err := SectionBrepStackRecord(ctx, proxy, slabs, plane)
-	if err != nil {
-		return nil, nil, err
-	}
-	return ReconstructExactSection(ctx, region, plane)
-}
-
-// SectionBrepStackRecord is SectionBrepStack's exact slab region before it is
-// rebuilt on a Sketch, in the plane frame's local coordinates.
+// SectionBrepStackRecord is the one exact region of the slab the plane cuts, in
+// the plane frame's local coordinates. The exact frame and strict interior-level
+// check used for a prism applies to each slab separately. An interface level
+// names two different sections, so neither slab admits it. The proxy is the
+// stacked-union operand's prism proxy and slabs are its slabs.
 func SectionBrepStackRecord(ctx context.Context, proxy prismPayload, slabs []stackedrecord.Slab, plane r3.Frame) (
 	profileRecord, error,
 ) {
