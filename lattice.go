@@ -61,9 +61,10 @@ type LatticeSpec struct {
 // body: nothing here takes a mesh body into a Boolean.
 //
 // A box takes a plainer cut where this grid finds no wall in it, where the mesh would pass 8 million triangles,
-// where the box is so far from the origin that a step is under 2⁻³⁴ of its largest coordinate, and where its steps are
-// so long, past about 10¹⁵³ mm, that a triangle's normal might not fit a float. That cut leaves out the
-// wall where it passes between two samples, none of the bounds above hold for its mesh, and its vertices can round
+// where the box is so far from the origin that a step is under 2⁻³⁴ of its largest coordinate, where its steps are
+// so long, past about 10¹⁵³ mm, that a triangle's normal might not fit a float, and where its cell is so small that a
+// phase 2π·p/cell might not fit one. That cut leaves out the wall where it passes between two samples, none of the
+// bounds above hold for its mesh, and its vertices can round
 // together and leave [MeshBody.Report] showing it open.
 //
 // ctx MUST NOT be nil. A nil context, a box with no volume, a cell that is not

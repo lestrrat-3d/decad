@@ -150,8 +150,8 @@ func (k Kind) field(x, y, z trig) float64 {
 // to max, where g(p) = sin kx·cos ky + sin ky·cos kz + sin kz·cos kx and
 // k = 2π/cell. The box is divided evenly along each axis into steps of about
 // cell/res, and [wallMesh] cuts the wall on that grid. Where that grid finds no wall, takes
-// too many triangles, has steps too fine for the box's coordinates or too long for a triangle's normal, [boxedMesh]
-// takes its place (agent-docs/lattice-design.md G7). The mesh's triangles wind
+// too many triangles, has steps too fine for the box's coordinates or too long for a triangle's normal, or has phases
+// past the range of a float, [boxedMesh] takes its place (agent-docs/lattice-design.md G7). The mesh's triangles wind
 // counter-clockwise seen from outside the solid.
 //
 // Every length is in millimetres. min is below max on every axis, cell is
@@ -208,7 +208,11 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 		farthest = max(farthest, math.Abs(low[axis]), math.Abs(high[axis]))
 	}
 	var refused error
-	if finest >= finestStep*farthest && widest <= widestCell {
+	// The grid of wallMesh takes products of k = 2π/cell with the coordinates, their doubles and the field's slope. One past
+	// the range of a float would leave a sample that is no number, which reads as wall.
+	k := 2 * math.Pi / cell
+	sampled := !math.IsInf(2*(k*farthest), 0) && !math.IsInf(kind.slope()*k, 0)
+	if sampled && finest >= finestStep*farthest && widest <= widestCell {
 		vertices, triangles, err = wallMesh(ctx, kind, at, cell, level)
 		if err != nil && !errors.Is(err, errWallTriangles) {
 			return nil, nil, err
@@ -220,12 +224,12 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 		if refused != nil && errors.Is(err, ErrDegenerate) {
 			err = refused
 		}
-		if err != nil {
-			return nil, nil, err
-		}
 	}
-	// The context may have ended since the last layer of the grid.
-	if err := ctx.Err(); err != nil {
+	// The context may have ended since the last layer of the grid. Its error comes before what that grid found.
+	if ended := ctx.Err(); ended != nil {
+		return nil, nil, ended
+	}
+	if err != nil {
 		return nil, nil, err
 	}
 	return vertices, triangles, nil
