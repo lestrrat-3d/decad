@@ -294,3 +294,64 @@ func (f SegFilter) TooFar(p r3.Vec) bool {
 	}
 	return d2-(SegFilterErrCoef*mag+SegFilterFloor) > f.Tau2
 }
+
+// LineFilter is a second reject-only filter in front of OnSegmentInterior3, for
+// the candidates SegFilter leaves. SegFilter measures a squared distance, so
+// its own evaluation error hides offsets below about 1e-8 of the edge, and its
+// threshold carries the pass's grid slack. LineFilter tests the cross product
+// the exact predicate tests, whose error is a few ulps of the coordinates. It
+// matters where two operands' walls lie a few ulps apart, which leaves clusters
+// of distinct vertices around every edge end.
+type LineFilter struct {
+	// A is the float rounding of the edge's exact start, and D the float b − a.
+	A, D r3.Vec
+	// Eta bounds the error of every float coordinate difference taken
+	// (LineFilterEta).
+	Eta float64
+}
+
+// LineFilterEta is η, which bounds |fl(P − A) − (p − a)| in each coordinate for
+// any two vertices p, a of a mesh whose float roundings P, A have coordinates of
+// magnitude at most maxAbs. With u = 2⁻⁵³, each rounding is off by at most
+// u·maxAbs + 2⁻¹⁰⁷⁵, and the subtraction by at most u·2·maxAbs, so the error is
+// at most 4·u·maxAbs + 2⁻¹⁰⁷⁴ to first order in u. η is 8·u·maxAbs plus 2⁻⁵⁰⁰, a
+// floor that keeps η² normal.
+func LineFilterEta(maxAbs float64) float64 {
+	return maxAbs*0x1p-50 + 0x1p-500
+}
+
+func NewLineFilter(a, b r3.Vec, eta float64) LineFilter {
+	return LineFilter{A: a, D: b.Sub(a), Eta: eta}
+}
+
+// Off reports whether the exact candidate whose float rounding is p is PROVABLY
+// off the exact line through the edge's ends. Such a point is interior to the
+// edge in neither direction. A false answer means "not proven".
+//
+// DERIVATION. Let d, q be the exact differences b − a and p − a, and D, Q their
+// float values, each within η per coordinate. A point on the line has
+// dᵢ·qⱼ − dⱼ·qᵢ = 0 for every pair of axes, so the same expression in D and Q is
+// at most
+//
+//	η·(|Dᵢ| + |Dⱼ| + |Qᵢ| + |Qⱼ|) + 2·η²                                   (1)
+//
+// Evaluating it in floats adds at most 2·u·(|Dᵢ·Qⱼ| + |Dⱼ·Qᵢ|) to first order,
+// plus 2⁻¹⁰⁷⁴ of underflow. |D| is at most 2·maxAbs to first order, so
+// 2·u·|D| ≤ η/2, and the first part is at most η·(|Qᵢ| + |Qⱼ|)/2. The threshold
+// is twice (1), which leaves at least a quarter of itself for the second-order
+// terms, the underflow and its own rounding. A fused multiply-add drops a
+// rounding and only lowers the error.
+//
+// A saturated product or threshold has no such bound, so the filter abstains
+// unless the cross component is finite. An infinite or NaN threshold compares
+// false.
+func (f LineFilter) Off(p r3.Vec) bool {
+	q := p.Sub(f.A)
+	return f.offAxes(f.D.X, f.D.Y, q.X, q.Y) || f.offAxes(f.D.Y, f.D.Z, q.Y, q.Z) || f.offAxes(f.D.Z, f.D.X, q.Z, q.X)
+}
+
+func (f LineFilter) offAxes(d0, d1, q0, q1 float64) bool {
+	c := math.Abs(d0*q1 - d1*q0)
+	limit := 2 * f.Eta * (math.Abs(d0) + math.Abs(d1) + math.Abs(q0) + math.Abs(q1) + 2*f.Eta)
+	return c > limit && c <= math.MaxFloat64
+}

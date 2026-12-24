@@ -174,6 +174,8 @@ type ConformScan struct {
 	Cell       float64
 	Slack      float64
 	Tau2       float64
+	// Eta is LineFilterEta for the scan's vertices.
+	Eta float64
 }
 
 func NewConformScan(budget *proofbound.WorkBudget, verts []proof.Xpt) (*ConformScan, error) {
@@ -225,6 +227,7 @@ func newConformScanApprox(budget *proofbound.WorkBudget, verts []proof.Xpt, appr
 		Slack:  diag*1e-9 + cell*1e-9,
 	}
 	s.Tau2 = SegAdmissionRadius2(s.Slack, maxAbs)
+	s.Eta = LineFilterEta(maxAbs)
 	boxes := make([][2]r3.Vec, len(verts))
 	s.pointCells = make([][3]int, len(verts))
 	for i := range verts {
@@ -252,9 +255,9 @@ func (s *ConformScan) CellOf(x, y, z float64) [3]int {
 // expanded segment box.
 // Both tree traversal and candidate checks step the budget.
 //
-// Every candidate meets the reject-only SegFilter before the exact predicate,
-// and the exact predicate still decides every candidate the filter does not
-// reject. The traversal itself is untouched by that filter: it still visits the
+// Every candidate meets the reject-only SegFilter and LineFilter before the
+// exact predicate, and the exact predicate still decides every candidate they do
+// not reject. The traversal itself is untouched by them: it still visits the
 // whole slack box, which is a SUPERSET of the cells the edge can touch. Walking
 // only the cells the segment really passes through would cut the candidate set
 // at its source, but it would also owe a completeness proof a superset does not
@@ -263,6 +266,7 @@ func (s *ConformScan) CellOf(x, y, z float64) [3]int {
 func (s *ConformScan) EdgeInteriorHits(budget *proofbound.WorkBudget, a, b int, tri [3]int) ([]int, error) {
 	pa, pb := s.Approx[a], s.Approx[b]
 	filter := NewSegFilter(pa, pb, s.Tau2)
+	line := NewLineFilter(pa, pb, s.Eta)
 	var hits []int
 	// An exact on-edge point's float approximation is within sqrt(Tau2) of
 	// this float segment, by SegAdmissionRadius2. Querying that expanded segment
@@ -273,7 +277,7 @@ func (s *ConformScan) EdgeInteriorHits(budget *proofbound.WorkBudget, a, b int, 
 		if err := budget.Step(); err != nil {
 			return err
 		}
-		if i == tri[0] || i == tri[1] || i == tri[2] || filter.TooFar(s.Approx[i]) {
+		if i == tri[0] || i == tri[1] || i == tri[2] || filter.TooFar(s.Approx[i]) || line.Off(s.Approx[i]) {
 			return nil
 		}
 		if OnSegmentInterior3(s.Verts[a], s.Verts[b], s.Verts[i]) {

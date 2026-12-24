@@ -184,28 +184,48 @@ func XhpOf(v r3.Vec) Xhp {
 	return XhpOfDyadics(MustDyOf(v.X), MustDyOf(v.Y), MustDyOf(v.Z))
 }
 
+// xhpStorage returns four zero integers in one allocation and one word array of
+// segments·words words. Integer i starts empty on segment i, so arithmetic that
+// needs at most that many words writes in place. A longer value moves to its own
+// array as usual, because each segment's capacity ends where the next begins.
+// Segments past the fourth are for the caller's temporaries.
+func xhpStorage(words, segments int) (Xhp, []big.Word) {
+	ints := new([4]big.Int)
+	array := make([]big.Word, words*segments)
+	for i := range ints {
+		ints[i].SetBits(array[i*words : i*words : (i+1)*words])
+	}
+	return Xhp{X: &ints[0], Y: &ints[1], Z: &ints[2], W: &ints[3]}, array
+}
+
+// numeratorWords is the length of the longest of p's three numerators.
+func (p Xhp) numeratorWords() int {
+	return max(len(p.X.Bits()), len(p.Y.Bits()), len(p.Z.Bits()))
+}
+
 // XhpSub is p − q, exact: a homogeneous vector over the positive denominator
 // p.w·q.w, or over their shared denominator when the weights match.
 func XhpSub(p, q Xhp) Xhp {
+	pw, qw := len(p.W.Bits()), len(q.W.Bits())
 	if p.W.Cmp(q.W) == 0 {
-		return Xhp{
-			X: new(big.Int).Sub(p.X, q.X),
-			Y: new(big.Int).Sub(p.Y, q.Y),
-			Z: new(big.Int).Sub(p.Z, q.Z),
-			W: new(big.Int).Set(p.W),
-		}
+		out, _ := xhpStorage(max(p.numeratorWords()+1, q.numeratorWords()+1, pw), 4)
+		out.X.Sub(p.X, q.X)
+		out.Y.Sub(p.Y, q.Y)
+		out.Z.Sub(p.Z, q.Z)
+		out.W.Set(p.W)
+		return out
 	}
-	var term big.Int
-	axis := func(pn, qn *big.Int) *big.Int {
-		out := new(big.Int).Mul(pn, q.W)
-		return out.Sub(out, term.Mul(qn, p.W))
+	// W holds each product being subtracted until W itself is formed last.
+	out, _ := xhpStorage(max(p.numeratorWords()+qw, q.numeratorWords()+pw, pw+qw)+1, 4)
+	axis := func(dst, pn, qn *big.Int) {
+		dst.Mul(pn, q.W)
+		dst.Sub(dst, out.W.Mul(qn, p.W))
 	}
-	return Xhp{
-		X: axis(p.X, q.X),
-		Y: axis(p.Y, q.Y),
-		Z: axis(p.Z, q.Z),
-		W: new(big.Int).Mul(p.W, q.W),
-	}
+	axis(out.X, p.X, q.X)
+	axis(out.Y, p.Y, q.Y)
+	axis(out.Z, p.Z, q.Z)
+	out.W.Mul(p.W, q.W)
+	return out
 }
 
 // XhpDotNum is the NUMERATOR of a·b over the positive denominator a.w·b.w.
@@ -221,6 +241,12 @@ func XhpDotNum(a, b Xhp) *big.Int {
 // running calculation.
 func XhpDotNumScratch(scratch *big.Int, a, b Xhp) *big.Int {
 	var term big.Int
+	words := a.numeratorWords() + b.numeratorWords() + 1
+	if cap(scratch.Bits()) < words {
+		array := make([]big.Word, 2*words)
+		scratch.SetBits(array[:0:words])
+		term.SetBits(array[words:words])
+	}
 	scratch.Mul(a.X, b.X)
 	scratch.Add(scratch, term.Mul(a.Y, b.Y))
 	scratch.Add(scratch, term.Mul(a.Z, b.Z))
@@ -476,25 +502,23 @@ func xhpCanon(p Xhp, own bool) Xhp {
 // a.w·b.w, which two power-of-two weights 2^i and 2^j form as 2^(i+j) by
 // setting one bit.
 func XhpCross(a, b Xhp) Xhp {
-	var term big.Int
-	w := new(big.Int)
+	// W holds each product being subtracted until W itself is formed last.
+	out, _ := xhpStorage(max(a.numeratorWords()+b.numeratorWords(), len(a.W.Bits())+len(b.W.Bits()))+1, 4)
+	axis := func(dst, a0, b0, a1, b1 *big.Int) {
+		dst.Mul(a0, b0)
+		dst.Sub(dst, out.W.Mul(a1, b1))
+	}
+	axis(out.X, a.Y, b.Z, a.Z, b.Y)
+	axis(out.Y, a.Z, b.X, a.X, b.Z)
+	axis(out.Z, a.X, b.Y, a.Y, b.X)
 	i, aok := pow2Exp(a.W)
 	j, bok := pow2Exp(b.W)
 	if aok && bok {
-		w.SetBit(w, int(i+j), 1)
+		setShiftedOne(out.W, i+j)
 	} else {
-		w.Mul(a.W, b.W)
+		out.W.Mul(a.W, b.W)
 	}
-	axis := func(a0, b0, a1, b1 *big.Int) *big.Int {
-		out := new(big.Int).Mul(a0, b0)
-		return out.Sub(out, term.Mul(a1, b1))
-	}
-	return Xhp{
-		X: axis(a.Y, b.Z, a.Z, b.Y),
-		Y: axis(a.Z, b.X, a.X, b.Z),
-		Z: axis(a.X, b.Y, a.Y, b.X),
-		W: w,
-	}
+	return out
 }
 
 // XhpLerp is a + t·(b − a) for t = tn/td, exact. td may arrive negative; a.w
@@ -529,12 +553,19 @@ func XhpLerp(a, b Xhp, tn, td *big.Int) Xhp {
 // Every result integer is owned, and its weight is positive.
 // All point fields, an and bn must be nonnil.
 func XplaneCrossing(a, b Xpt, an, bn *big.Int) Xpt {
+	words := max(len(an.Bits())+max(Xhp(b).numeratorWords(), len(b.W.Bits())),
+		len(bn.Bits())+max(Xhp(a).numeratorWords(), len(a.W.Bits()))) + 1
+	p, array := xhpStorage(words, 5)
 	var term big.Int
-	axis := func(av, bv *big.Int) *big.Int {
-		out := new(big.Int).Mul(an, bv)
-		return out.Sub(out, term.Mul(bn, av))
+	term.SetBits(array[4*words : 4*words])
+	axis := func(dst, av, bv *big.Int) {
+		dst.Mul(an, bv)
+		dst.Sub(dst, term.Mul(bn, av))
 	}
-	p := Xhp{X: axis(a.X, b.X), Y: axis(a.Y, b.Y), Z: axis(a.Z, b.Z), W: axis(a.W, b.W)}
+	axis(p.X, a.X, b.X)
+	axis(p.Y, a.Y, b.Y)
+	axis(p.Z, a.Z, b.Z)
+	axis(p.W, a.W, b.W)
 	if p.W.Sign() < 0 {
 		p.X.Neg(p.X)
 		p.Y.Neg(p.Y)
@@ -578,22 +609,35 @@ func xhpSubAligned(p, q Xhp) (Xhp, bool) {
 	if !ok {
 		return Xhp{}, false
 	}
-	axis := func(pn, qn *big.Int) *big.Int {
-		switch {
-		case i < j:
-			out := new(big.Int).Lsh(pn, j-i)
-			return out.Sub(out, qn)
-		case i > j:
-			var term big.Int
-			return new(big.Int).Sub(pn, term.Lsh(qn, i-j))
-		}
-		return new(big.Int).Sub(pn, qn)
-	}
 	w := p.W
 	if j > i {
 		w = q.W
 	}
-	return Xhp{X: axis(p.X, q.X), Y: axis(p.Y, q.Y), Z: axis(p.Z, q.Z), W: new(big.Int).Set(w)}, true
+	// A shift by s bits needs up to s/wordsize+1 more words, and a difference one
+	// more than its longer operand. W holds the shifted q until W is formed last.
+	pWords, qWords := p.numeratorWords(), q.numeratorWords()
+	if i < j {
+		pWords += int((j-i)/bits.UintSize) + 1
+	} else if i > j {
+		qWords += int((i-j)/bits.UintSize) + 1
+	}
+	out, _ := xhpStorage(max(pWords+1, qWords+1, len(w.Bits())), 4)
+	axis := func(dst, pn, qn *big.Int) {
+		switch {
+		case i < j:
+			dst.Lsh(pn, j-i)
+			dst.Sub(dst, qn)
+		case i > j:
+			dst.Sub(pn, out.W.Lsh(qn, i-j))
+		default:
+			dst.Sub(pn, qn)
+		}
+	}
+	axis(out.X, p.X, q.X)
+	axis(out.Y, p.Y, q.Y)
+	axis(out.Z, p.Z, q.Z)
+	out.W.Set(w)
+	return out, true
 }
 
 // pow2Exp reports k when w is exactly 2^k.
