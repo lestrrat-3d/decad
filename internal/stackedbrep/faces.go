@@ -22,6 +22,11 @@ type FaceRecord struct {
 	Z0Delta, Z1Delta float64
 	Side0, Side1     []brepgeom.Split
 	Delta            float64
+	// Carrier is the circle a swept circular face was cut from, as every
+	// operand that contributed to it recorded it. Its Radius is zero on any
+	// other face, and where a segment's radius is only a rounded reading or
+	// one circle stands for several.
+	Carrier brepgeom.CircleCarrier
 }
 
 // pieceKey names one swept wall piece by carrier, ends and walk direction.
@@ -39,6 +44,7 @@ func (b *Engine) sweptFaces(levels []Level, ref r3.Frame, delta float64) ([]Face
 		seg      CurveSegment
 		from, to Point2
 		closed   bool
+		carrier  Carrier
 		k0, k1   int
 		splits   [2][]brepgeom.Split
 	}
@@ -72,7 +78,7 @@ func (b *Engine) sweptFaces(levels []Level, ref r3.Frame, delta float64) ([]Face
 						r.k1 = k
 						continue
 					}
-					r := &run{seg: seg, from: from, to: to, closed: w.Closed, k0: k, k1: k}
+					r := &run{seg: seg, from: from, to: to, closed: w.Closed, carrier: u.Carrier, k0: k, k1: k}
 					runs = append(runs, r)
 					byKey[key] = r
 				}
@@ -83,9 +89,19 @@ func (b *Engine) sweptFaces(levels []Level, ref r3.Frame, delta float64) ([]Face
 	for _, r := range runs {
 		lo, hi := levels[r.k0], levels[r.k1+1]
 		out = append(out, FaceRecord{Frame: ref, Wall: r.seg, Z0: lo.Held, Z1: hi.Held,
-			Z0Delta: lo.Delta, Z1Delta: hi.Delta, Side0: r.splits[0], Side1: r.splits[1], Delta: delta})
+			Z0Delta: lo.Delta, Z1Delta: hi.Delta, Side0: r.splits[0], Side1: r.splits[1], Delta: delta,
+			Carrier: b.recordedCircle(r.carrier)})
 	}
 	return out, nil
+}
+
+// recordedCircle is the circle c names, or none where no operand's record
+// states it exactly.
+func (b *Engine) recordedCircle(c Carrier) brepgeom.CircleCarrier {
+	if _, displaced := b.displaced[c]; displaced || c.Kind != ubCircle {
+		return brepgeom.CircleCarrier{}
+	}
+	return brepgeom.CircleCarrier{Center: c.A, Radius: c.R}
 }
 
 // wallFaces joins the surviving rectangle edges on each axis-aligned wall plane.

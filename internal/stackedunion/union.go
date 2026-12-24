@@ -33,6 +33,8 @@ type Operand struct {
 	// Brep marks an A1 result read through its stack: its slabs may hold
 	// several regions, and only the brep build arranges them.
 	Brep bool
+	// recorded marks a Brep operand whose stack states ExactCircles.
+	recorded bool
 }
 
 // OperandFromPayload reads one operand as slabs: a prism is one slab over its
@@ -66,11 +68,15 @@ func OperandFromPayload(payload topo.Payload) (Operand, bool) {
 			Profile: profileRecord{Outer: first.Regions[0].Outer},
 			Frame:   p.Faces[0].Frame, Xform: p.Xform, SectionDelta: p.Stack.Delta,
 			Z0: first.Z0, Z0Delta: first.Z0Delta, Z1: last.Z1, Z1Delta: last.Z1Delta,
-		}, Slabs: p.Stack.Slabs, Brep: true}, true
+		}, Slabs: p.Stack.Slabs, Brep: true, recorded: p.Stack.ExactCircles}, true
 	default:
 		return Operand{}, false
 	}
 }
+
+// exactCircles reports whether every circle the operand records is the circle
+// of the wall it denotes. A displaced operand states that only as an A1 stack.
+func (o Operand) exactCircles() bool { return o.Proxy.SectionDelta == 0 || o.recorded }
 
 func (o Operand) view(region profileRecord) prismPayload {
 	v := o.Proxy

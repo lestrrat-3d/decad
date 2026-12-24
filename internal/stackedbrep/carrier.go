@@ -124,7 +124,9 @@ type Engine struct {
 	alias      map[Carrier]Carrier
 	spanEnds   map[Carrier]map[Point2]struct{}
 	holedUnion bool
-	audit      func(brepgeom.Profile) error
+	// displaced holds the circles that no recorded circle states exactly.
+	displaced map[Carrier]struct{}
+	audit     func(brepgeom.Profile) error
 }
 
 // NewEngine creates one record builder for the supplied levels.
@@ -137,6 +139,7 @@ func NewEngine(levels []float64) *Engine {
 		junctions: map[Point2]map[int][2]Carrier{},
 		alias:     map[Carrier]Carrier{},
 		spanEnds:  map[Carrier]map[Point2]struct{}{},
+		displaced: map[Carrier]struct{}{},
 	}
 	for i, level := range levels {
 		b.LevelAt[level] = i

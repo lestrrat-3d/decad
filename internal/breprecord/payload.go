@@ -51,11 +51,13 @@ import (
 // face. The body build gives such a face a second role, fillet(k) or
 // chamfer(k) for its index k, so a placement re-mints it with the record.
 //
-// wallCarrier is set on a swept circular face a class-B crossing build made
-// (agent-docs/prism-boolean-design.md Part G §4.1): the operand circle the wall lies
-// on, in the face's own frame. The recorded wall denotes that circle only to
-// within delta. It is zero on every other face, and only route P's displaced
-// reading reads it (agent-docs/modify-design.md Part B §4.4).
+// wallCarrier is set on a swept circular face a class-B crossing build or a
+// stacked build made (agent-docs/prism-boolean-design.md Part G §4.1): the operand
+// circle the wall lies on, in the face's own frame. The recorded wall denotes
+// that circle only to within delta. It is zero on every other face, and on a
+// stacked face whose circle no operand states exactly. Route P's displaced
+// reading (agent-docs/modify-design.md Part B §4.4) and the stacked view
+// (Part B §2.3) read it.
 type Face struct {
 	// InsetWall identifies an untouched displaced wall below a rim fillet.
 	InsetWall        bool
@@ -83,6 +85,9 @@ type Face struct {
 type Stack struct {
 	Slabs []stackedrecord.Slab
 	Delta float64
+	// ExactCircles reports that every circle and arc of Slabs lies on the
+	// circle of the wall it denotes: Delta displaces their ends alone.
+	ExactCircles bool
 }
 
 // CutOperands are the exact prism records whose regularized Cut an eligible

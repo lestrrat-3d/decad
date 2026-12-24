@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/joinedwall"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -12,7 +13,7 @@ import (
 
 // stackedViewCharge lists, by index in topobuild.Faces order, the swept
 // circular walls of b whose view keeps its Cylinder tag and states a bound on
-// it, with that bound. It is nil when the record bp is exact (no section
+// it, with that bound. A wall in circles states none. It is nil when the record bp is exact (no section
 // displacement and no carrier charge) or when the bound is not a finite
 // nonnegative number.
 //
@@ -24,7 +25,7 @@ import (
 // 2·|ck − c0|). That bounds the two circles apart all the way round. The view keeps its Cylinder tag and
 // states that bound as the tag's AxialDelta; the retained edge blend charges
 // it (R2) or refuses it.
-func stackedViewCharge(b *topo.Body, bp breprecord.Payload) map[int]float64 {
+func stackedViewCharge(b *topo.Body, bp breprecord.Payload, circles joinedwall.Walls) map[int]float64 {
 	if bp.SectionDelta() == 0 && bp.CarrierCharge == 0 {
 		return nil
 	}
@@ -34,7 +35,7 @@ func stackedViewCharge(b *topo.Body, bp breprecord.Payload) map[int]float64 {
 	}
 	var out map[int]float64
 	for i, f := range topobuild.Faces(b) {
-		if !chargedViewWall(b, f) {
+		if _, recorded := circles.Tags[i]; recorded || !chargedViewWall(b, f) {
 			continue
 		}
 		if out == nil {

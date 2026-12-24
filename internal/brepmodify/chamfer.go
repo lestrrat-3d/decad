@@ -134,6 +134,22 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	}
 	route, err := Receiver(ctx, env, b, loopCall)
 	if err != nil {
+		// As for Fillet: the retained edge blend on the faceted view of a
+		// stacked or slab-cut BRep (agent-docs/modify-design.md Part T T3).
+		out, matched, viewErr := stackedViewBlend(ctx, env, hooks, b, edges, asymRefs,
+			func(view *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge, refs map[*topo.Edge]*topo.Face) (*topo.Body, bool, error) {
+				var ref *retainedblend.Reference
+				if asym != nil {
+					ref = &retainedblend.Reference{Refs: refs, Other: asym.Other, OtherDelta: asym.OtherDelta}
+				}
+				return retainedblend.Chamfer(ctx, env, view, fp, edges, dmm, dDelta, ref)
+			})
+		if matched && viewErr == nil {
+			return Result{Body: out}, nil
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return Result{}, ctxErr
+		}
 		return Result{}, err
 	}
 	if route.Body != nil {

@@ -112,7 +112,7 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		if bp, ok := b.Payload.(breprecord.Payload); ok {
 			tangent = stackedTangentEnds(b, bp)
 		}
-		out, matched, viewErr := stackedViewBlend(ctx, env, hooks, b, edges,
+		out, matched, viewErr := stackedViewBlend(ctx, env, hooks, b, edges, nil,
 			func(view *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge, _ map[*topo.Edge]*topo.Face) (*topo.Body, bool, error) {
 				return retainedblend.FilletTangent(ctx, env, view, fp, edges, rmm, rDelta, tangent)
 			})
