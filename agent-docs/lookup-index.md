@@ -353,6 +353,7 @@ Internal packages:
 - `revolveseat/`: Clips a full Revolve at the cap level of a coaxial prism that contains its part on the prism side
 - `revolveshell/`: Shells a Revolve
 - `revolvetess/`: Assembles Revolve and chain Sweep angular meshes over topology nodes
+- `screwshell/`: The threaded wall built directly on the true groove surface
 - `spherelens/`: Closed-form enclosure of the volume two crossing balls share
 - `sweeparc/`: Exact circle carriers
 - `sweepbuild/`: Dispatches profile-fed and chain-fed Sweep builds over nodes

@@ -31,6 +31,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/helicalsweep/` | Builds and certifies the centered round-section Sweep over a helical span and its tangent extensions. See sweep §18. |
 | `internal/coil/` | Coil magnitude, profile side and pitch gates, preflight gates, stations and their split runs, axis coordinates, moments and closed forms. See helix §4, §5, §7. |
 | `internal/threadplan/` | Thread groove polygons, coil turns, and profile-based helix sampling density and split runs from plain millimetre data. See thread design. |
+| `internal/screwshell/` | The threaded wall built directly on the true groove surface: stations, facets, rounded-up bounds, and how far corners may move before facets touch. See thread-surface design. |
 | `internal/coilshell/` | The coil payload and its builder over nodes: the held shell, Table CB topology, Table CM readings, the held-shell mesh, its proofs, wall-area enclosures and the walls' exact screw surfaces. Root `coilPayload` aliases it. See helix §5, §7, §8, evaluator §8. |
 | `internal/sweeptransport/` | Bounded rotation-minimizing endpoint frames over recorded line and arc spans, and frames along a recorded path. See sweep §3.2. |
 | `internal/revolvemesh/` | Revolve rings, cells, caps, cap frames, construction and area proofs, quarter-turn cap-rim blend stations, faceted mesh and bounds, and sector-bore cap fans, station steps and projected patches. |
