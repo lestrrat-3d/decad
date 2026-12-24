@@ -978,7 +978,11 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// moved operand against the solid the result states, so its bounds leave out the move.
 	bmA.SourcePlanes = gateOnly(ctx)
 	if replay == nil && fixed == nil && !retainedPlaneSlabDisabled(ctx) {
-		grooves, split := meshbool.ThreadWallsOf(ctx), meshbool.SplitSurfacesOf(ctx)
+		grooves, err := screwWalls(ctx, a, b)
+		if err != nil {
+			return Evaluation{}, err
+		}
+		split := meshbool.SplitSurfacesOf(ctx)
 		bmA.TrueSurfaceOf = trueSurfaces(grooves, split, groups[:targetFaces], srcA, 0)
 		if hasShifts {
 			// The groups of a moved operand name the moved surfaces (boolshift.MovedGroup), but the maps still name the

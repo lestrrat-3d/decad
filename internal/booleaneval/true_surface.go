@@ -1,11 +1,14 @@
 package booleaneval
 
 import (
+	"context"
+	"maps"
 	"math"
 
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 
+	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -13,6 +16,21 @@ import (
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
+
+// screwWalls names the exact screw surface of every coil wall the operands may hold: the walls of an operand that is
+// a coil, and those of a groove an earlier step named (meshbool.ThreadWalls).
+func screwWalls(ctx context.Context, operands ...*topo.Body) (meshbool.ThreadWalls, error) {
+	walls := meshbool.ThreadWalls{}
+	maps.Copy(walls, meshbool.ThreadWallsOf(ctx))
+	for _, body := range operands {
+		own, err := coilshell.WallsByRole(body)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(walls, own)
+	}
+	return walls, nil
+}
 
 // trueSurfaces names the exact surface under each facet of an operand, for the corners of the rim
 // (meshbool.TrueSurface). groups holds the result group of each source face in body order, and src each facet's
