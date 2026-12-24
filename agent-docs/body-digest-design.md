@@ -32,7 +32,8 @@ interface and struct field, exported or not, except:
 - the caches decad documents as result-neutral: `topo.Body.PlanarConvexity`, `PlanarSnapshot`, `PlanarHints`,
   `Tess` and `SweepRadii`, `Body.pairReports`, the digest's own memo `Body.digest`, `blindGroupProof.cache`,
   `occupancy.Record.grid` (an index of `Sites`, built from them by every constructor), the `BoxBound` of a `Stitch`,
-  `Unstitch` or `PatchEdges` payload (worked out from the payload's other fields by its one builder) and
+  `Unstitch` or `PatchEdges` payload (worked out from the payload's other fields by its one builder),
+  `topo.MeshPlaneSlab.memo` (the distance the slab's own frame, corners and diameter give) and
   `loftrecord.Payload.placementPairing` (a pairing a placement would compute again from the records beside it);
 - the function that works out a `prismrecord.Rounding` and the `sync.Once` beside it. The encoder's `Prepare` hook works the
   table out before the walk reads it, so the table a wall's `NormalAt` bound reads is in the digest;

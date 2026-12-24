@@ -686,6 +686,11 @@ func (ff *FlushFaces) overlapCandidates(fx, fy *flushFace) []r3.Vec {
 // side's outward normal, so the held face is the side's cap seen from outside its operand. It charges one step per
 // distinct corner.
 func (op *flushOperand) faceOnSide(budget *proofbound.WorkBudget, f *flushFace, side CapSide) (bool, error) {
+	return op.faceOnReader(budget, f, newSideReader(side))
+}
+
+// faceOnReader is faceOnSide for a caller that reads many faces against one side.
+func (op *flushOperand) faceOnReader(budget *proofbound.WorkBudget, f *flushFace, side sideReader) (bool, error) {
 	seen := make(map[int]struct{}, len(f.facets)+2)
 	for _, t := range f.facets {
 		for _, v := range op.bm.Tris[t] {
@@ -696,7 +701,7 @@ func (op *flushOperand) faceOnSide(budget *proofbound.WorkBudget, f *flushFace, 
 			if err := budget.Step(); err != nil {
 				return false, err
 			}
-			if sideOf(side, op.bm.Verts[v]) != 0 {
+			if side.of(op.bm.Verts[v]) != 0 {
 				return false, nil
 			}
 		}
@@ -704,7 +709,7 @@ func (op *flushOperand) faceOnSide(budget *proofbound.WorkBudget, f *flushFace, 
 	c := TriCorners(op.bm, f.first)
 	a := ratVec(c[0])
 	normal := ratCross(ratSub(ratVec(c[1]), a), ratSub(ratVec(c[2]), a))
-	return ratDot(normal, side.N).Sign() > 0, nil
+	return ratDot(normal, side.exact.N).Sign() > 0, nil
 }
 
 // heldInside reports whether operand k's held mesh lies in the closed half-space of its cap side idx and meets the
@@ -873,6 +878,45 @@ func sideOf(side CapSide, v r3.Vec) int {
 		den.Mul(&den, &part)
 	}
 	return num.Sign()
+}
+
+// sideReader answers sideOf for many points of one side. It holds N and O rounded to floats, which decide every point
+// clearly off the plane.
+type sideReader struct {
+	exact CapSide
+	n, o  [3]float64
+}
+
+func newSideReader(side CapSide) sideReader {
+	r := sideReader{exact: side}
+	for k := range 3 {
+		r.n[k], _ = side.N[k].Float64()
+		r.o[k], _ = side.O[k].Float64()
+	}
+	return r
+}
+
+// of is sideOf(r.exact, v). With u = 2⁻⁵³, each rounded n and o is within a factor 1 ± u of the exact one, or within
+// 2⁻¹⁰⁷⁵ of it below the normal range. So each float term n·(v − o) is within 4u·|n|·(|v| + |o|) of the exact term to
+// first order, and the three-term sum adds at most 2u of the terms' sizes: under 8u·size, where size sums
+// |n|·(|v| + |o|). The test asks for 32u, which also covers the rounding of size itself. Where size is at least
+// 2⁻⁵⁰⁰ and every n, o and v is at most 2⁵⁰⁰, an underflow moves a term by less than 2⁻⁵⁷⁰, which the rest of the 32u
+// covers. Anything else, NaN and infinities among it, is read exactly.
+func (r *sideReader) of(v r3.Vec) int {
+	sum, size, largest := 0.0, 0.0, 0.0
+	for k, x := range [3]float64{v.X, v.Y, v.Z} {
+		n, o := r.n[k], r.o[k]
+		sum += n * (x - o)
+		size += math.Abs(n) * (math.Abs(x) + math.Abs(o))
+		largest = max(largest, math.Abs(n), math.Abs(o), math.Abs(x))
+	}
+	if size >= 0x1p-500 && largest <= 0x1p500 && math.Abs(sum) > 0x1p-48*size {
+		if sum > 0 {
+			return 1
+		}
+		return -1
+	}
+	return sideOf(r.exact, v)
 }
 
 func ratDot(a, b [3]*big.Rat) *big.Rat {

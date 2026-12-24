@@ -66,8 +66,16 @@ func simplifyPlanarFaces(ctx context.Context, budget *proofbound.WorkBudget, in 
 	}
 	owner := edgetable.New(3 * len(in.Tris))
 	incident := make([][]int, len(in.Xverts))
-	byFace := map[int][]int{}
-	var faceOrder []int
+	uses := make([]int, len(in.Xverts))
+	for _, tri := range in.Tris {
+		for _, v := range tri {
+			uses[v]++
+		}
+	}
+	backing := make([]int, 3*len(in.Tris))
+	for v, n := range uses {
+		incident[v], backing = backing[:0:n], backing[n:]
+	}
 	for f, tri := range in.Tris {
 		if err := budget.Step(); err != nil {
 			return in, false, err
@@ -81,18 +89,15 @@ func simplifyPlanarFaces(ctx context.Context, budget *proofbound.WorkBudget, in 
 			owner.Set(tri[k], tri[(k+1)%3], f)
 			incident[tri[k]] = append(incident[tri[k]], f)
 		}
-		s := in.Src[f]
-		if _, ok := byFace[s]; !ok {
-			faceOrder = append(faceOrder, s)
-		}
-		byFace[s] = append(byFace[s], f)
 	}
+	faces := newSourceFacets(in.Src)
+	faceOrder := faces.src
 
 	// Step 1: candidate faces.
 	normals := map[int]proof.Xpt{}
 	regions := map[int][]planarRegion{}
-	for _, s := range faceOrder {
-		n, rs, ok, err := planarCandidate(ctx, budget, in, owner, byFace[s], s)
+	for i, s := range faceOrder {
+		n, rs, ok, err := planarCandidate(ctx, budget, in, owner, faces.of(i), s)
 		if err != nil {
 			return in, false, err
 		}
@@ -259,6 +264,19 @@ func planarCandidate(ctx context.Context, budget *proofbound.WorkBudget, in Plan
 		return none, nil, false, nil
 	}
 
+	// One facet is its own region, and its boundary is its corners from the least one on.
+	if len(facets) == 1 {
+		loop := make([]int, 0, 3)
+		k := 0
+		for i, v := range first {
+			if v < first[k] {
+				k = i
+			}
+		}
+		loop = append(loop, first[k], first[(k+1)%3], first[(k+2)%3])
+		return n, []planarRegion{{facets: facets, loop: loop}}, true, nil
+	}
+
 	// Connected regions through shared edges, and each region's boundary.
 	region := map[int]int{}
 	var out []planarRegion
@@ -415,12 +433,18 @@ func collinearSeamVertex(in PlanarMesh, owner *edgetable.Table, fs []int, v int)
 // boundary vertex that stays is the exact point of its own float.
 func planarCornersAreFloats(in PlanarMesh, rs []planarRegion, removable []bool) bool {
 	for _, r := range rs {
-		onLoop := make(map[int]struct{}, len(r.loop))
 		for _, v := range r.loop {
-			onLoop[v] = struct{}{}
 			if !removable[v] && !proof.XptDenotes(in.Xverts[v], in.Approx[v]) {
 				return false
 			}
+		}
+		// Every corner of a lone facet is on its loop.
+		if len(r.facets) == 1 {
+			continue
+		}
+		onLoop := make(map[int]struct{}, len(r.loop))
+		for _, v := range r.loop {
+			onLoop[v] = struct{}{}
 		}
 		// Every vertex of the region is a corner or removed. A vertex that
 		// another body also uses fails both, and would be left inside a facet

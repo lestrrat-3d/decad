@@ -49,17 +49,10 @@ func (bm *BoolMesh) SetSeats(m *topo.Mesh, placed []bool) {
 	bm.RimEdge = make([][3]bool, n)
 	bm.RimVert = map[int]bool{}
 	bm.Seats = map[int][]rimSeat{}
-	facetsOf := map[int][]int{}
-	var order []int
-	for t, s := range bm.Src {
-		if _, ok := facetsOf[s]; !ok {
-			order = append(order, s)
-		}
-		facetsOf[s] = append(facetsOf[s], t)
-	}
-	carrierFace := map[int]bool{}
-	for _, s := range order {
-		carrierFace[s] = bm.carrierFace(facetsOf[s])
+	faces := newSourceFacets(bm.Src)
+	carrierFace := make([]bool, len(faces.src))
+	for f := range carrierFace {
+		carrierFace[f] = bm.carrierFace(faces.of(f))
 	}
 	scale := 1.0
 	for _, v := range bm.Verts {
@@ -68,70 +61,151 @@ func (bm *BoolMesh) SetSeats(m *topo.Mesh, placed []bool) {
 	slack := 64 * 0x1p-52 * scale
 	// Faces on one cylinder or cone, such as the two halves of a bore drawn as two arcs, are read as one wall: their
 	// seams are no rim, and together their rims can close.
-	groups := map[any][]int{}
-	var keys []any
-	for _, s := range order {
-		var key any = s
-		if t := facetsOf[s][0]; t < len(m.Source) && m.Source[t] != nil {
+	wallOf := make([]int, len(faces.src))
+	walls := make([][]int, 0, len(faces.src)) // the faces of each wall
+	single := make([]int, len(faces.src))     // backs the one-face walls
+	round := map[any]int{}
+	for f := range faces.src {
+		var key any
+		if t := faces.of(f)[0]; t < len(m.Source) && m.Source[t] != nil {
 			switch sf := m.Source[t].Surface.(type) {
 			case surfacegeom.Cylinder, surfacegeom.Cone:
 				key = sf
 			}
 		}
-		if _, ok := groups[key]; !ok {
-			keys = append(keys, key)
+		if key != nil {
+			if w, ok := round[key]; ok {
+				wallOf[f] = w
+				walls[w] = append(walls[w], f)
+				continue
+			}
+			round[key] = len(walls)
 		}
-		groups[key] = append(groups[key], s)
+		single[f] = f
+		wallOf[f] = len(walls)
+		walls = append(walls, single[f:f+1:f+1])
 	}
-	var neighbours []int
-	for _, key := range keys {
-		members := groups[key]
-		var facets []int
-		in := map[int]bool{}
-		for _, s := range members {
-			facets = append(facets, facetsOf[s]...)
-			in[s] = true
+	// crossing is an edge of the wall and the face across it.
+	type crossing struct {
+		face int
+		edge [3]int // (facet, edge, twin)
+	}
+	var rims []crossing
+	var edges [][3]int
+	var joined []int
+	var seats []rimSeat
+	for w, members := range walls {
+		facets := faces.of(members[0])
+		if len(members) > 1 {
+			joined = joined[:0]
+			for _, f := range members {
+				joined = append(joined, faces.of(f)...)
+			}
+			facets = joined
 		}
-		if len(facets) == 0 || facets[0] >= len(m.Source) {
+		if facets[0] >= len(m.Source) {
 			continue
 		}
-		face := m.Source[facets[0]]
-		// Edges of the wall by the face across them.
-		rims := map[int][][3]int{} // neighbour face -> (facet, edge, twin)
+		rims = rims[:0]
 		for _, t := range facets {
 			for k := range 3 {
 				twin, ok := bm.TwinFacet(t, k)
-				if !ok || in[bm.Src[twin]] {
+				if !ok {
 					continue
 				}
-				rims[bm.Src[twin]] = append(rims[bm.Src[twin]], [3]int{t, k, twin})
+				// Only a neighbouring carrier face can have a rim.
+				if f := faces.face[twin]; wallOf[f] != w && carrierFace[f] {
+					rims = append(rims, crossing{face: f, edge: [3]int{t, k, twin}})
+				}
 			}
 		}
-		// Only neighbouring faces can have rims. Preserve source-face order so the
-		// seat list and the first successful proof remain unchanged.
-		neighbours = neighbours[:0]
-		for f := range rims {
-			if carrierFace[f] {
-				neighbours = append(neighbours, f)
+		// Faces are numbered by their first facets, so the seats and the first successful proof follow source order.
+		slices.SortStableFunc(rims, func(a, b crossing) int { return cmp.Compare(a.face, b.face) })
+		seats = seats[:0]
+		for i := 0; i < len(rims); {
+			edges = edges[:0]
+			f := rims[i].face
+			for ; i < len(rims) && rims[i].face == f; i++ {
+				edges = append(edges, rims[i].edge)
 			}
-		}
-		slices.SortFunc(neighbours, func(a, b int) int { return cmp.Compare(facetsOf[a][0], facetsOf[b][0]) })
-		for _, f := range neighbours {
-			edges := rims[f]
 			pf := edges[0][2]
-			if !bm.wallLeaves(face, facets, edges, pf, slack) {
+			if !bm.wallLeaves(m.Source[facets[0]], facets, edges, pf, slack) {
 				continue
 			}
-			for _, s := range members {
-				bm.Seats[s] = append(bm.Seats[s], rimSeat{pf: pf})
-			}
+			seats = append(seats, rimSeat{pf: pf})
 			for _, e := range edges {
 				bm.RimEdge[e[0]][e[1]] = true
 				tri := bm.Tris[e[0]]
 				bm.RimVert[tri[e[1]]], bm.RimVert[tri[(e[1]+1)%3]] = true, true
 			}
 		}
+		if len(seats) == 0 {
+			continue
+		}
+		kept := slices.Clone(seats)
+		for _, f := range members {
+			bm.Seats[faces.src[f]] = kept
+		}
 	}
+}
+
+// sourceFacets lists the facets of each source face. Faces are numbered in the order of their first facets.
+type sourceFacets struct {
+	src    []int // face -> source id
+	face   []int // facet -> face
+	facets []int // the facets of face f, in order, are facets[start[f]:start[f+1]]
+	start  []int
+}
+
+func newSourceFacets(src []int) sourceFacets {
+	out := sourceFacets{face: make([]int, len(src)), facets: make([]int, len(src))}
+	// Source ids are dense in one operand, so a table over their range replaces a map. Other ids use the map.
+	lo, hi := 0, -1
+	if len(src) > 0 {
+		lo, hi = slices.Min(src), slices.Max(src)
+	}
+	var table []int
+	var sparse map[int]int
+	if span := uint(hi) - uint(lo); hi >= lo && span < 4*uint(len(src))+64 {
+		table = make([]int, span+1)
+	} else {
+		sparse = map[int]int{}
+	}
+	for t, s := range src {
+		var f int // one past the face
+		if table != nil {
+			f = table[s-lo]
+		} else {
+			f = sparse[s]
+		}
+		if f == 0 {
+			out.src = append(out.src, s)
+			f = len(out.src)
+			if table != nil {
+				table[s-lo] = f
+			} else {
+				sparse[s] = f
+			}
+		}
+		out.face[t] = f - 1
+	}
+	out.start = make([]int, len(out.src)+1)
+	for _, f := range out.face {
+		out.start[f+1]++
+	}
+	for f := range out.src {
+		out.start[f+1] += out.start[f]
+	}
+	next := slices.Clone(out.start)
+	for t, f := range out.face {
+		out.facets[next[f]] = t
+		next[f]++
+	}
+	return out
+}
+
+func (f *sourceFacets) of(face int) []int {
+	return f.facets[f.start[face]:f.start[face+1]:f.start[face+1]]
 }
 
 // carrierFacets reads, per facet of bm, whether its true piece lies in the facet's own plane (§16.1, carrierFacet).
@@ -307,6 +381,10 @@ func (bm *BoolMesh) carrierFaceBy(facets []int, carrier func(t int) bool, step f
 	if len(facets) == 0 {
 		return false, nil
 	}
+	// One facet's own corners lie in its plane.
+	if step == nil && len(facets) == 1 {
+		return carrier(facets[0]), nil
+	}
 	pl := newFacetPlane(bm, facets[0])
 	tested := make(map[int]struct{}, len(facets)+2)
 	for _, t := range facets {
@@ -364,6 +442,15 @@ func (bm *BoolMesh) wallLeaves(face *topo.Face, facets []int, edges [][3]int, pf
 	normal, ok := b.Sub(a).Cross(c.Sub(a)).Normalize()
 	if !ok {
 		return false
+	}
+	// A wall of one facet has one vertex off a rim of one edge, and none off a rim of more. One edge is no closed loop, so
+	// only an exact facet can leave the plane.
+	if len(facets) == 1 {
+		if len(edges) != 1 || !bm.isExact(facets[0]) {
+			return false
+		}
+		v := bm.Tris[facets[0]][(edges[0][1]+2)%3]
+		return proof.OrientSignPrepared(a, b, c, bm.Verts[v], bm.Xverts[p[0]], bm.Xverts[v], bm.Norms[pf]) < 0
 	}
 	// A facet with no vertex off the rim would lie in the plane, beside F rather than leaving it.
 	onRim := map[int]bool{}

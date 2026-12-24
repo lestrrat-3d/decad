@@ -72,6 +72,11 @@ func (bm *BoolMesh) tightenSlab(i int) {
 	if l.done[i].Load() {
 		return
 	}
+	// A tightening only lowers a bound and is never negative, so a facet held exactly has none to find.
+	if bm.SlabBound[i] == 0 {
+		l.done[i].Store(true)
+		return
+	}
 	if l.plane != nil {
 		if frame, delta, ok := l.plane(i); ok {
 			if slab, proved := bm.chargedPlaneSlab(i, frame, delta); proved {

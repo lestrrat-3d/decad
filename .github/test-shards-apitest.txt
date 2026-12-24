@@ -25,7 +25,7 @@
 #   shard 12:  631.24s over 281 tests
 #   shard 13:  566.24s over 234 tests
 #   shard 14:  512.20s over 238 tests
-#   shard 15:  700.38s over 328 tests
+#   shard 15:  700.41s over 329 tests
 #
 0	618.60	TestCommonAxisRevolveSharedArcSpanUlpRadii
 0	2.60	TestTappedMouthCornersLieWithinTheirBounds
@@ -3768,3 +3768,4 @@
 15	0.01	TestGyroidLatticeReturnsNoMeshOnceCanceled
 15	1.49	TestTwistCutMeshStatesItsMeasuredGap
 15	0.23	TestUnrefinedZigzagMeshStatesItsBound
+15	0.03	TestBodyDigestOfMeshSolid
