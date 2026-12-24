@@ -17,14 +17,26 @@ import "math"
 // math.Nextafter. The float64() conversions forbid fusing the product
 // into the sum.
 //
+// The first step is small enough to inline: a call costs a race build more
+// than the arithmetic does. It needs no upper limit: MaxFloat64's sum rounds to
+// +Inf, and +Inf equals its own. The named result keeps it within the inliner's
+// budget. nextUpRest takes every other value.
+//
 // Lean proofs depend on this function; see _proofs/trace.json.
-func NextUp(x float64) float64 {
-	if x >= 0x1p-969 && x < math.MaxFloat64 {
-		y := x + float64(x*0x1p-53)
-		if y == x {
-			y = x + float64(x*0x1p-52)
-		}
+func NextUp(x float64) (y float64) {
+	y = x + float64(x*0x1p-53)
+	if x >= 0x1p-969 && y != x {
 		return y
+	}
+	return nextUpRest(x)
+}
+
+// nextUpRest is NextUp for the values its first step leaves.
+//
+// Lean proofs depend on this function; see _proofs/trace.json.
+func nextUpRest(x float64) float64 {
+	if x >= 0x1p-969 && x < math.MaxFloat64 {
+		return x + float64(x*0x1p-52)
 	}
 	if x <= -0x1p-969 && x >= -math.MaxFloat64 {
 		return x - float64(x*0x1p-53)
@@ -43,15 +55,20 @@ func NextUp(x float64) float64 {
 
 // NextDown is math.Nextafter(x, -Inf), bit for bit; NextUp's mirror.
 func NextDown(x float64) float64 {
+	if x >= 0x1p-969 && x <= math.MaxFloat64 {
+		return x - float64(x*0x1p-53)
+	}
+	return nextDownRest(x)
+}
+
+// nextDownRest is NextDown for every value but the common positive ones.
+func nextDownRest(x float64) float64 {
 	if x <= -0x1p-969 && x > -math.MaxFloat64 {
 		y := x + float64(x*0x1p-53)
 		if y == x {
 			y = x + float64(x*0x1p-52)
 		}
 		return y
-	}
-	if x >= 0x1p-969 && x <= math.MaxFloat64 {
-		return x - float64(x*0x1p-53)
 	}
 	if x == 0 {
 		return -0x1p-1074

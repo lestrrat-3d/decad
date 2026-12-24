@@ -94,7 +94,17 @@
       "assumptions": [
         "A2"
       ],
-      "sha256": "0fab46accebf12856d8423d105174201e35f7f2ef0d86f6649dd7ecddfab0790"
+      "sha256": "3fbb93888e7c2ee98aed260e527508886c3f0e036e6c240912b8732a11d0f841"
+    },
+    {
+      "file": "internal/proof/float_step.go",
+      "func": "nextUpRest",
+      "role": "assumes",
+      "theorems": [],
+      "assumptions": [
+        "A2"
+      ],
+      "sha256": "bb76f2ff12b95b1ea1da7d7c0d90b5654c33161014b01199e23456e2d4b28866"
     },
     {
       "file": "internal/proof/float_step_plain.go",

@@ -284,12 +284,11 @@ func (b *WorkBudget) SpendWork(n uint64) error {
 // interval. It is small enough to inline: hot loops call it once per candidate.
 // A budget without a StepFn has a poll counter.
 func (b *WorkBudget) Step() error {
-	p := b.poll
-	if b.StepFn == nil && p.left > 1 {
-		p.left--
-		return nil
+	if b.StepFn != nil || b.poll.left <= 1 {
+		return b.stepSlow()
 	}
-	return b.stepSlow()
+	b.poll.left--
+	return nil
 }
 
 // stepSlow is Step at a poll, or with a StepFn.
