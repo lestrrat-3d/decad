@@ -674,7 +674,7 @@ func roundingGapsReplay(ctx context.Context, xverts []proof.Xpt, remap []int, ou
 			gaps[i] = CoordDistance(p, out.Verts[remap[i]])
 		}
 	}
-	out.recordHeldCheck(gaps, remap)
+	out.recordHeldCheck(roundedGaps(gaps), remap)
 	return gaps, nil
 }
 
