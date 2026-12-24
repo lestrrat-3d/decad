@@ -161,6 +161,8 @@ func VolumeReading(ctx context.Context, audit *facetproof.MeshAudit, volSymDiff 
 // b, so the pair is evaluated once more with them (contactRetry).
 func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face) (Evaluation, error) {
+	ctx, done := withPreparedMeshes(ctx)
+	defer done()
 	ev, err := evaluateMoved(ctx, op, a, b, meshes, chordScale, capFace, coneFace)
 	if !contactRetry(ctx, err) {
 		return ev, err
