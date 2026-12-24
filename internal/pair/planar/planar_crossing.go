@@ -80,8 +80,14 @@ func (k *planarKernel) crossings() error {
 			if !coplanar {
 				continue
 			}
+			// Most coplanar pairs do not overlap, so the exact product of the
+			// normals waits for one that does, unless it alone skips the pair.
+			unread := k.sitesUnread()
+			if !unread && !coplanarAreaOverlap(k.a, ta, k.b, tb) {
+				continue
+			}
 			matching := proof.DvDot(k.a.normal[ta], k.b.normal[tb]).Sign() > 0
-			if (!matching && k.sitesUnread()) || !coplanarAreaOverlap(k.a, ta, k.b, tb) {
+			if unread && (!matching || !coplanarAreaOverlap(k.a, ta, k.b, tb)) {
 				continue
 			}
 			if matching {
@@ -111,21 +117,21 @@ func (k *planarKernel) sitesUnread() bool { return k.stopAtCap || len(k.crossed)
 // plane. The adaptive orientation uses exact float coordinates when available.
 // For other coordinates an outward dot enclosure may still prove the sign.
 func crossingPlaneSign(tris *planarPrep, t int, verts *planarPrep, v int) int {
-	tri := tris.s.Tris[t]
-	a, b, c := tris.vertBox[tri[0]], tris.vertBox[tri[1]], tris.vertBox[tri[2]]
-	d := verts.vertBox[v]
+	tri := &tris.s.Tris[t]
+	a, b, c := &tris.vertBox[tri[0]], &tris.vertBox[tri[1]], &tris.vertBox[tri[2]]
+	d := &verts.vertBox[v]
 	if a.tight && b.tight && c.tight && d.tight {
 		if sign, decided := proof.OrientSignFloat(boxPoint(a), boxPoint(b), boxPoint(c), boxPoint(d)); decided {
 			return sign
 		}
-	} else if sign, decided := floatDotSign(d, a, tris.normalBox[t]); decided {
+	} else if sign, decided := floatDotSign(*d, *a, tris.normalBox[t]); decided {
 		return sign
 	}
 	return proof.DvDot(tris.normal[t], proof.DvSub(verts.s.Verts[v], tris.s.Verts[tri[0]])).Sign()
 }
 
 // boxPoint reads the exact vertex of a tight vertex box.
-func boxPoint(b floatBox) r3.Vec { return r3.NewVec(b.lo[0], b.lo[1], b.lo[2]) }
+func boxPoint(b *floatBox) r3.Vec { return r3.NewVec(b.lo[0], b.lo[1], b.lo[2]) }
 
 // sidePlanesRejectEdge skips the exact coplanar edge test only when one
 // outward interval proves the whole edge box lies outside a triangle side.
@@ -144,11 +150,11 @@ func sidePlanesRejectEdge(edges *planarPrep, e int, tris *planarPrep, t int) boo
 // triangle t: the three edge orientations share one nonzero sign.
 func edgeThroughInterior(tris *planarPrep, t int, edges *planarPrep, edge [2]int) bool {
 	tri := tris.s.Tris[t]
-	a, b := edges.vertBox[edge[0]], edges.vertBox[edge[1]]
+	a, b := &edges.vertBox[edge[0]], &edges.vertBox[edge[1]]
 	if a.tight && b.tight && tris.triBox[t].tight {
 		sign := 0
 		for i := range 3 {
-			c, d := tris.vertBox[tri[i]], tris.vertBox[tri[(i+1)%3]]
+			c, d := &tris.vertBox[tri[i]], &tris.vertBox[tri[(i+1)%3]]
 			s, decided := proof.OrientSignFloat(boxPoint(a), boxPoint(b), boxPoint(c), boxPoint(d))
 			if !decided {
 				break
@@ -180,10 +186,11 @@ func edgeThroughInterior(tris *planarPrep, t int, edges *planarPrep, edge [2]int
 // positive-area region: no edge line of either weakly separates them.
 func coplanarAreaOverlap(a *planarPrep, ta int, b *planarPrep, tb int) bool {
 	separates := func(p *planarPrep, t int, other *planarPrep, ot int) bool {
+		planes, boxes := p.sidePlanes(t)
 		for i := range 3 {
 			outside := true
 			for _, v := range other.s.Tris[ot] {
-				if vertexSide(p, t, i, other, v) > 0 {
+				if vertexSide(p, t, i, &planes[i], &boxes[i], other, v) > 0 {
 					outside = false
 					break
 				}
@@ -197,16 +204,20 @@ func coplanarAreaOverlap(a *planarPrep, ta int, b *planarPrep, tb int) bool {
 	return !separates(a, ta, b, tb) && !separates(b, tb, a, ta)
 }
 
-// vertexSide is edgeSide of other's vertex v against edge i of triangle t. It
-// reads the edge's cached side plane, and an outward float enclosure decides
-// the sign when it excludes zero (planar_prune.go).
-func vertexSide(p *planarPrep, t, i int, other *planarPrep, v int) int {
-	planes, boxes := p.sidePlanes(t)
+// vertexSide is edgeSide of other's vertex v against edge i of triangle t.
+// plane and box are that edge's side plane and its float box (sidePlanes). A
+// float evaluation decides the sign when its error cannot reach zero
+// (planar_prune.go).
+func vertexSide(p *planarPrep, t, i int, plane *proof.DyV3, box *floatBox, other *planarPrep, v int) int {
 	u := p.s.Tris[t][i]
-	if sign, decided := floatDotSign(other.vertBox[v], p.vertBox[u], boxes[i]); decided {
+	x, at := &other.vertBox[v], &p.vertBox[u]
+	if sign, decided := tightDotSign(x, at, box); decided {
 		return sign
 	}
-	return proof.DvDot(proof.DvSub(other.s.Verts[v], p.s.Verts[u]), planes[i]).Sign()
+	if sign, decided := floatDotSign(*x, *at, *box); decided {
+		return sign
+	}
+	return proof.DvDot(proof.DvSub(other.s.Verts[v], p.s.Verts[u]), *plane).Sign()
 }
 
 // edgeInFacet records the open chord of a coplanar edge through a facet's
