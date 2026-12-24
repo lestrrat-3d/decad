@@ -1,6 +1,7 @@
 package meshbool
 
 import (
+	"iter"
 	"math"
 	"slices"
 
@@ -376,7 +377,7 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 			numbers[k] = reads.numbered(m, k, facets[k], numbers[k][:0])
 		}
 		for side := range pair {
-			for _, n := range meetPlaces(pair, side, p.at, reads) {
+			for n := range meetPlaces(pair, side, p.at, reads) {
 				l := &reads.places[n]
 				key := placeKey{l.side, l.facets}
 				if _, ok := seen[key]; ok ||
@@ -420,9 +421,24 @@ func (m *cornerMesh) nearPlace(found []int, at r3.Vec, l meetPlace) []int {
 }
 
 // meetPlaces lists the places, by their index in reads, of the creases of operand side among the facets near the corner. A
-// facet of the other operand has none with a crease when planes keep its face clear of a face of that crease.
-func meetPlaces(pair [2]*cornerMesh, side int, at r3.Vec, reads *placeReads) []int {
+// facet of the other operand has none with a crease when planes keep its face clear of a face of that crease. A metered pass
+// reads them all before the first, for its charge not to depend on where the caller stops.
+func meetPlaces(pair [2]*cornerMesh, side int, at r3.Vec, reads *placeReads) iter.Seq[int] {
+	if !pair[side].metered {
+		return func(yield func(int) bool) { readPlaces(pair, side, at, reads, yield) }
+	}
 	places := reads.found[:0]
+	readPlaces(pair, side, at, reads, func(n int) bool {
+		places = append(places, n)
+		return true
+	})
+	reads.found = places
+	pair[side].spend(rimCornerWork + len(places))
+	return slices.Values(places)
+}
+
+// readPlaces hands visit the places meetPlaces lists, reading each when it comes to it, until visit reports false.
+func readPlaces(pair [2]*cornerMesh, side int, at r3.Vec, reads *placeReads, visit func(n int) bool) {
 	for _, n := range reads.numbers[side] {
 		edges := reads.edges[side][n]
 		for k := range edges {
@@ -439,15 +455,12 @@ func meetPlaces(pair [2]*cornerMesh, side int, at r3.Vec, reads *placeReads) []i
 						edge.places[z] = len(reads.places)
 					}
 				}
-				if place := edge.places[z]; place > 0 {
-					places = append(places, place-1)
+				if place := edge.places[z]; place > 0 && !visit(place-1) {
+					return
 				}
 			}
 		}
 	}
-	reads.found = places
-	pair[side].spend(rimCornerWork + len(places))
-	return places
 }
 
 // readPlace reads the place of the crease edge verts with the facet of the other operand that key names, about at.
