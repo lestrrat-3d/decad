@@ -1,6 +1,7 @@
 package decad
 
 import (
+	"context"
 	"fmt"
 	"sync/atomic"
 
@@ -575,10 +576,16 @@ func (f *Face) Area() (Measurement, error) {
 	if f.n.Body != nil && f.n.Body.SettledWide() != nil {
 		return f.n.Body.SettledWide().AreaReading(f.n.Area, f.n.AreaBound), nil
 	}
+	bound := f.n.AreaBound
+	if f.n.Body != nil {
+		if more := f.n.Body.SurfaceArea(context.Background()); more > 0 {
+			bound = proofbound.AbsSumUpper(bound, more)
+		}
+	}
 	return Measurement{
 		Value:     units.SquareMillimeters(f.n.Area),
-		Exactness: measurement.ExactnessOf(f.n.AreaBound),
-		Bound:     units.SquareMillimeters(f.n.AreaBound),
+		Exactness: measurement.ExactnessOf(bound),
+		Bound:     units.SquareMillimeters(bound),
 	}, nil
 }
 
