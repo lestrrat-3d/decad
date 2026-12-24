@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
 
 // sourcePlanes names the plane that the true piece of each facet of owner's
@@ -78,15 +79,30 @@ func distanceUpper(a, b r3.Vec) float64 {
 	return proofbound.DvLenUpper(proofbound.HeldDelta(a, b))
 }
 
-// pieceBounds bounds, for each facet of m, how far a point of its true piece
-// lies from the held face. The face's own bound says it of every point of the
-// face, and the corner bounds of a facet of the facet itself. A corner beside a
-// curved face takes that face's bound, so the smaller of the two is often the
-// face's own. beta holds the corner bounds (topobuild.VertexBounds).
-func pieceBounds(m *topo.Mesh, beta []float64) []float64 {
-	out := make([]float64, len(m.Triangles))
-	for t, tri := range m.Triangles {
-		out[t] = min(m.FaceBound[m.Source[t]], max(beta[tri[0]], beta[tri[1]], beta[tri[2]]))
+// pieceBounds returns a function that bounds, for each facet of m, how far a
+// point of its true piece lies from the held face. The face's own bound says it
+// of every point of the face, and the corner bounds of a facet of the facet
+// itself. A corner beside a curved face takes that face's bound, so the smaller
+// of the two is often the face's own.
+//
+// The corner bounds are read on the first call, because the gate asks only for a
+// pair it would refuse. The function is not safe for concurrent use.
+func pieceBounds(m *topo.Mesh) func(facet int) float64 {
+	var beta []float64
+	read := false
+	return func(facet int) float64 {
+		if !read {
+			read = true
+			var err error
+			if beta, err = topobuild.VertexBounds(m); err != nil {
+				beta = nil
+			}
+		}
+		face := m.FaceBound[m.Source[facet]]
+		if beta == nil {
+			return face
+		}
+		tri := m.Triangles[facet]
+		return min(face, max(beta[tri[0]], beta[tri[1]], beta[tri[2]]))
 	}
-	return out
 }

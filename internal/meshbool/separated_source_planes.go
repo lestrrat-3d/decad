@@ -47,7 +47,7 @@ func (bm *BoolMesh) truePlane(i int) (plane slabPlane, delta float64, ok bool) {
 // SourceBound says it more closely where it is stated.
 func (bm *BoolMesh) wholeBound(i int) float64 {
 	if bm.SourceBound != nil {
-		return bm.SourceBound[i]
+		return bm.SourceBound(i)
 	}
 	if bm.PlanarFull == nil {
 		return bm.FacetBound[i]

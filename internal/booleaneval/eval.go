@@ -870,12 +870,8 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		bmB.SourcePlaneOf = sourcePlanes(b, unmoved, walls[1])
 		if hasShifts {
 			bmB.SourcePlaneOf = boolshift.MovedPlanes(unmoved, piecesB, shifts, bmB.SourcePlaneOf)
-			beta, err := topobuild.VertexBounds(mbDecide)
-			if err != nil {
-				return Evaluation{}, err
-			}
-			bmB.SourceBound = pieceBounds(mbDecide, beta)
 		}
+		bmA.SourceBound, bmB.SourceBound = pieceBounds(ma), pieceBounds(mbDecide)
 	}
 	var proximityErr error
 	if !separated && !leaveGates {

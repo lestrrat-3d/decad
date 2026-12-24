@@ -1440,7 +1440,8 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   face lies on one side of that face's plane, while the face runs through the
   wall's. `β` is the smaller of the face's own bound and its corners' bounds
   (`booleaneval.pieceBounds`), since a corner on a curved face's rim takes that
-  face's bound.
+  face's bound. The gate reads the corner bounds for the first pair that needs
+  them, and an operation never does.
 
   When the operation moved its second operand (gap-tolerance §5.2), the result
   states the solid of the moved operand, so that operand names the exact image of

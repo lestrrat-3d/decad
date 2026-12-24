@@ -122,8 +122,9 @@ type BoolMesh struct {
 	SourcePlaneOf func(facet int) (SourcePlane, bool)
 	// SourceBound bounds, for each facet, how far a point of its true piece lies from the held face. It may be smaller
 	// than FacetBound, which takes the bound of a curved face from a corner beside it, and on an operand the gap
-	// tolerance moved it leaves out the move. A nil one is not stated.
-	SourceBound []float64
+	// tolerance moved it leaves out the move. A nil one is not stated. Only separatedSourcePlanes calls it, so the
+	// owner builds its data on the first call.
+	SourceBound func(facet int) float64
 	// LeaveChainGate has the mesh pass keep the chain-depth gate's refusal in ChainRefusal and go on, for a modeling
 	// operation that leaves the gate to verification (agent-docs/command-api-design.md §3.1).
 	LeaveChainGate bool
