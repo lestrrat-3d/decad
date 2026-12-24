@@ -137,19 +137,18 @@ func SectorUnion(ctx context.Context, op meshbool.OperationKind,
 		if !ok {
 			continue
 		}
-		return declineCharged(ctx, charged)(sectorUnion(ctx, env, cert))
+		body, err := sectorUnion(ctx, env, cert)
+		return declineCharged(ctx, charged)(body, true, err)
 	}
 	return nil, false, nil
 }
 
 func sectorUnion(ctx context.Context, env topo.Env,
-	cert *facetedrecord.RevolveLoftSectorCertificate) (*topo.Body, bool, error) {
+	cert *facetedrecord.RevolveLoftSectorCertificate) (*topo.Body, error) {
 	if err := TraceSectorLoop(cert); err != nil {
-		return nil, true, err
+		return nil, err
 	}
-	body, err := BuildSectorsJoin(ctx, env, cert,
-		[]facetedrecord.Payload{cert.Trimmed})
-	return body, true, err
+	return BuildSectorsJoin(ctx, env, cert, []facetedrecord.Payload{cert.Trimmed})
 }
 
 // NextSectorUnion rebuilds a serial join from the retained

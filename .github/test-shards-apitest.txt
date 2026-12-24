@@ -3399,6 +3399,7 @@
 14	0.00	TestVertexFarBuiltPlacedBackBoundEnclosesLift
 14	0.00	TestWallKnifeEdgeExactZero
 14	0.00	TestWallSphereTiltedAxisUndecided
+14	1.50	TestCutUnchargedJoinKeepsBandBoreRimStart
 15	0.00	TestArrangeAngleLaysADiagonalBarSquareToTheBed
 15	0.10	TestAsymmetricChamferOnBrepStraightEdge
 15	0.00	TestAsymmetricChamferOnPrismCapEdge
@@ -3739,4 +3740,3 @@
 15	0.00	TestTurnedFlushKeepsAThinOverlap
 15	0.00	TestTurnedFlushMovesOneSmallestStep
 15	0.00	TestUnionFoldLaterRefusalLeavesInputsAndHistory
-15	0.00	TestCutUnchargedJoinKeepsBandBoreRimStart
