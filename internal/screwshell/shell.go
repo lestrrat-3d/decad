@@ -3,10 +3,12 @@ package screwshell
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"math"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/ctxpoll"
+	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -57,10 +59,17 @@ type line struct {
 }
 
 // Build makes the shell over the stations at, which Choose returned. Past a stopped groove the plain cylinder passes to
-// rings held within plain of it, where there is room for them. It returns only a context error.
+// rings held within plain of it, where there is room for them and the whole shell stays within maxFacets. Beside a context
+// error it returns only decaderr.ErrDegenerate, for a stopped groove whose end is not one of the stations.
 func (in Input) Build(ctx context.Context, at []float64, plain float64) (*Shell, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if !in.Stopped {
 		return in.shell(ctx, at)
+	}
+	if !slices.Contains(at, frac(in.Turns)) {
+		return nil, fmt.Errorf(`%w: no station lies where the groove ends`, decaderr.ErrDegenerate)
 	}
 	step := 0.0
 	for k := range at {
@@ -77,56 +86,98 @@ func (in Input) Build(ctx context.Context, at []float64, plain float64) (*Shell,
 	}
 	low := in
 	low.L, low.full = top+d, in.L
+	parts, places := in.parts(at, plain)
+	if low.most(len(at))+extended(len(at), places) > maxFacets {
+		return in.shell(ctx, at)
+	}
 	sh, err := low.shell(ctx, at)
 	if err != nil {
 		return nil, err
 	}
-	if err := in.extend(sh, at, plain, [3]float64{top + 2*d, top + 3*d, in.L}); err != nil {
+	if err := in.extend(sh, at, parts, [3]float64{top + 2*d, top + 3*d, in.L}); err != nil {
 		return nil, err
 	}
 	return sh, nil
 }
 
-// extend carries the shell's level top rim up the cylinder, onto finer rings at the heights z.
-func (in Input) extend(sh *Shell, at []float64, plain float64, z [3]float64) error {
+// most is the most facets a shell over n stations has without finer rings. A wedge meets at most four edges a turn, over
+// one turn more than the length holds, and has two facets for each and for the last cell. The groove's flat end adds two
+// facets beside it and two of its own.
+func (in Input) most(n int) float64 { return 8 * float64(n) * (in.L/in.P + 3) }
+
+// extended is how many facets extend adds: a fan from each station and each finer place onto the first ring, and two
+// facets a place up to each of the other two.
+func extended(stations, places int) float64 { return float64(stations) + 5*float64(places) }
+
+// parts is how many finer places each step is split in for a chord to stay within plain of the cylinder, and their sum.
+func (in Input) parts(at []float64, plain float64) ([]int, int) {
+	parts, sum := make([]int, len(at)), 0
+	for k := range at {
+		parts[k] = int(math.Ceil(2 * math.Pi * stepAt(at, k) / math.Sqrt(8*plain/in.R)))
+		sum += parts[k]
+	}
+	return parts, sum
+}
+
+// extend carries the shell's level top rim up the cylinder, onto finer rings at the heights z, with parts places a step.
+func (in Input) extend(sh *Shell, at []float64, parts []int, z [3]float64) error {
 	stations := len(at)
 	var fine []float64
 	var first []int
 	for k := range at {
 		first = append(first, len(fine))
 		step := stepAt(at, k)
-		n := int(math.Ceil(2 * math.Pi * step / math.Sqrt(8*plain/in.R)))
+		n := parts[k]
 		for i := range n {
+			if err := sh.poll.Add(1); err != nil {
+				return err
+			}
 			fine = append(fine, at[k]+step*float64(i)/float64(n))
 		}
 	}
 	n := len(fine)
 	first = append(first, n)
-	ring := func(h float64) []int {
+	ring := func(h float64) ([]int, error) {
 		ids := make([]int, n)
 		for i, a := range fine {
+			if err := sh.poll.Add(1); err != nil {
+				return nil, err
+			}
 			ids[i] = sh.add(in, in.R, a, h)
 		}
-		return ids
+		return ids, nil
 	}
-	low, up := sh.Rim[1], ring(z[0])
+	low := sh.Rim[1]
+	up, err := ring(z[0])
+	if err != nil {
+		return err
+	}
 	for k := range stations {
 		a, b := low[k], low[(k+1)%stations]
 		mid := first[k] + (first[k+1]-first[k])/2
 		for i := first[k]; i < mid; i++ {
+			if err := sh.poll.Add(1); err != nil {
+				return err
+			}
 			sh.tri(a, up[(i+1)%n], up[i], Land)
 		}
 		sh.tri(a, b, up[mid%n], Land)
 		for i := mid; i < first[k+1]; i++ {
+			if err := sh.poll.Add(1); err != nil {
+				return err
+			}
 			sh.tri(b, up[(i+1)%n], up[i], Land)
 		}
 	}
 	for _, h := range z[1:] {
-		if err := sh.poll.Add(4 * n); err != nil {
+		next, err := ring(h)
+		if err != nil {
 			return err
 		}
-		next := ring(h)
 		for i := range n {
+			if err := sh.poll.Add(2); err != nil {
+				return err
+			}
 			j := (i + 1) % n
 			sh.tri(up[i], up[j], next[i], Land)
 			sh.tri(up[j], next[j], next[i], Land)
@@ -135,6 +186,9 @@ func (in Input) extend(sh *Shell, at []float64, plain float64, z [3]float64) err
 	}
 	sh.Rim[1], sh.CapArea[1], sh.First = up, 0, first
 	for i := range n {
+		if err := sh.poll.Add(1); err != nil {
+			return err
+		}
 		sh.CapArea[1] = sumUp(sh.CapArea[1], sh.charge.round(fine[i], fine[(i+1)%n]))
 	}
 	return nil
@@ -201,12 +255,8 @@ func (in Input) shell(ctx context.Context, at []float64) (*Shell, error) {
 		}
 	}
 	if in.Stopped {
-		for k := range n {
-			if x := math.Abs(at[k] - frac(in.Turns)); x < 2*b.same || math.Abs(x-1) < 2*b.same {
-				b.stop = k
-			}
-		}
-		b.stopM = int(math.Round(in.Turns - at[b.stop]))
+		b.stop = slices.Index(at, frac(in.Turns))
+		b.stopM = int(math.Floor(in.Turns))
 	}
 	for k := range n {
 		if err := b.wedge(k); err != nil {

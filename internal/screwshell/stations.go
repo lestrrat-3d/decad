@@ -35,7 +35,7 @@ func (in Input) Choose(want float64) ([]float64, string) {
 			if why = in.spaced(m); why != "" {
 				continue
 			}
-			if 8*float64(len(m.at))*(in.L/in.P+3) > maxFacets {
+			if in.most(len(m.at)) > maxFacets {
 				return nil, "the groove has too many turns"
 			}
 			return m.at, ""
@@ -62,20 +62,24 @@ func (in Input) stations(n, grade int) (marks, string) {
 			m.cross[e] = append(m.cross[e], frac(t))
 		}
 	}
+	var keep []float64
 	if in.Stopped {
 		if len(m.cross[1]) > 0 {
 			return m, "the stopped groove's end meets an end plane"
 		}
-		events = append(events, frac(in.Turns))
+		// The flat end stands on its own exact angle. A crossing there takes that angle: it then moves along its end by
+		// no more than floats allows, while the flat end would move across the axis by its whole radius's share.
+		stop := frac(in.Turns)
+		events = slices.DeleteFunc(events, func(e float64) bool { return apartTurns(e, stop) <= same })
+		events = append(events, stop)
 	}
 	slices.Sort(events)
-	var keep []float64
 	for _, e := range events {
 		if len(keep) == 0 || e-keep[len(keep)-1] > same {
 			keep = append(keep, e)
 		}
 	}
-	if len(keep) > 1 && keep[0]+1-keep[len(keep)-1] <= same {
+	if len(keep) > 1 && apartTurns(keep[0], keep[len(keep)-1]) <= same {
 		keep = keep[:len(keep)-1]
 	}
 	whole := 1 / float64(n)
@@ -149,6 +153,12 @@ func (in Input) spaced(m marks) string {
 		return "the stopped groove's end meets an end plane"
 	}
 	return ""
+}
+
+// apartTurns is how far apart two angles in turns, each from zero to one, lie around the circle.
+func apartTurns(a, b float64) float64 {
+	d := math.Abs(a - b)
+	return min(d, 1-d)
 }
 
 // stepAt is the step from station k to the next, in turns.

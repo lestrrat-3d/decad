@@ -100,7 +100,7 @@ func (in Input) same() float64 { return 0x1p-46 * (4 + max(in.L, in.full)/in.P +
 
 // floats is the most that rounding and the snapping of crossings move a corner, without the placement's slip.
 func (in Input) floats() float64 {
-	return 0x1p-48*(in.Size+in.R+in.L+2*in.P) + 2*in.same()*in.P
+	return 0x1p-48*(in.Size+in.R+max(in.L, in.full)+2*in.P) + 2*in.same()*in.P
 }
 
 // round is the most that floats and the held placement move a corner.

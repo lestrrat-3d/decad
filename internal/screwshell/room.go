@@ -18,7 +18,18 @@ import "math"
 // less than d·x/(x+y). A piece without a foot is x away at least.
 func (in Input) Margin(at []float64, gap, need float64) float64 {
 	f := in.Floors(at, gap, need)
-	return max(0, min(f.Wall, f.WallStrip, f.Strip, f.WallPlate)/2*(1-0x1p-40)) // the factor covers the floats of the products
+	return surely(min(f.Wall, f.WallStrip, f.Strip, f.WallPlate) / 2 * (1 - 0x1p-40)) // the factor covers the products' floats
+}
+
+// Between small and large every product and quotient of a floor stays a normal float, so a factor covers its rounding.
+const small, large = 0x1p-200, 0x1p200
+
+// surely is a floor that carries relative rounding, or zero where it is too small for that rounding to be relative.
+func surely(x float64) float64 {
+	if !(x > small) {
+		return 0
+	}
+	return x
 }
 
 // Floors are floors under the distance between two pieces that share no corner, by what the pieces belong to. All are
@@ -91,14 +102,17 @@ func (in Input) Floors(at []float64, gap, need float64) Floors {
 	if in.Stopped { // the finer rings past the groove halve a step at most below what they ask for
 		eps = min(eps, in.Fine) / 2
 	}
-	c := 0.85 * lo * eps                     // cos(15°)·sin(x)/x is above 0.92 for x up to 30°
-	if !(h > 0) || !(open > 0) || !(c > 0) { // h is no more than the root's width
+	c := 0.85 * lo * eps            // cos(15°)·sin(x)/x is above 0.92 for x up to 30°
+	if !(min(h, open, c) > small) { // h is no more than the root's width
 		return none
 	}
 	t := hi - lo + hi*turn
 	far := t + in.L
 	if in.full > far {
 		far = t + in.full
+	}
+	if !(far < large) {
+		return none
 	}
 	// Two pieces in one wedge, seen along a station's ray: a flat picture with a straight side.
 	d := h * c * lo / (2 * hi * far)
@@ -110,8 +124,8 @@ func (in Input) Floors(at []float64, gap, need float64) Floors {
 		foot = min(foot, root*deep/(deep+in.P))
 	}
 	d = min(d, foot*c/(c+far))
-	d = min(d, c*h/(h+t))      // over and under a level ring, whose own pieces are c apart
-	strip := c*open/t - 2*need // two pieces of one strip, on the plate's ring
+	d = min(d, c*h/(h+t))              // over and under a level ring, whose own pieces are c apart
+	strip := surely(c*open/t - 2*need) // two pieces of one strip, on the plate's ring
 	return Floors{
 		Wall:      d,
 		WallStrip: strip * h / (h + t), // over the end's plane

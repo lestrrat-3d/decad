@@ -16,10 +16,18 @@ const maxCompared = 1 << 24
 const below = 1 - 0x1p-48
 
 // turned is twice the signed area of a, b, p, and a bound on its error: the two products carry at most four roundings
-// each.
+// each, and one that falls below the normal floats loses at most half the least float.
 func turned(a, b, p [2]float64) (area, off float64) {
 	l, r := (b[0]-a[0])*(p[1]-a[1]), (b[1]-a[1])*(p[0]-a[0])
-	return l - r, 0x1p-49 * (math.Abs(l) + math.Abs(r))
+	return l - r, 0x1p-49*(math.Abs(l)+math.Abs(r)) + 0x1p-1070
+}
+
+// sure is x where a factor covers the rounding of x over a length below large, and zero elsewhere, also for a NaN.
+func sure(x float64) float64 {
+	if !(x > small*small && x < 0x1p1000) {
+		return 0
+	}
+	return x
 }
 
 // Height is a floor under the least height of the facet a, b, c. It is negative or zero where the facet may be turned
@@ -27,25 +35,25 @@ func turned(a, b, p [2]float64) (area, off float64) {
 func Height(a, b, c [2]float64) float64 {
 	area, off := turned(a, b, c)
 	long := max(math.Hypot(b[0]-a[0], b[1]-a[1]), math.Hypot(c[0]-b[0], c[1]-b[1]), math.Hypot(a[0]-c[0], a[1]-c[1]))
-	if !(area > off) || !(long > 0) {
+	if !(long < large) {
 		return 0
 	}
-	return (area - off) / long * below
+	return sure(area-off) / long * below
 }
 
 // apart is a floor under the distance from p to the segment ab. That distance is exactly the hypotenuse of the distance
 // to the line and of how far p's foot on the line lies past either end. Both are lowered by their own error, so no rounded
-// foot is ever used.
+// foot is ever used. It is zero where a figure is too small or too large for that error to be relative.
 func apart(p, a, b [2]float64) float64 {
 	dx, dy, ux, uy := b[0]-a[0], b[1]-a[1], p[0]-a[0], p[1]-a[1]
 	long := math.Hypot(dx, dy)
-	if !(long > 0) {
+	if !(long > 0 && long < large) {
 		return 0
 	}
 	area, off := turned(a, b, p)
 	x, y, xx, yy := ux*dx, uy*dy, dx*dx, dy*dy
 	along, slip := x+y, 0x1p-49*(math.Abs(x)+math.Abs(y)+xx+yy)
-	return math.Hypot(max(0, math.Abs(area)-off)/long, max(0, -along-slip, along-(xx+yy)-slip)/long) * below
+	return math.Hypot(sure(math.Abs(area)-off)/long, max(sure(-along-slip), sure(along-(xx+yy)-slip))/long) * below
 }
 
 // miss says that two sides without a common corner surely do not cross: their boxes are apart, or both ends of one lie
@@ -66,15 +74,23 @@ func miss(a, b, c, d [2]float64) bool {
 
 // Clearance is a floor under the distance from a corner of the plane loops to a side it is not an end of, or start where
 // that is less. A side is a pair of indices into at, and runs with the material on its left. Clearance is zero unless it
-// can tell that no two sides cross and that just one loop turns counterclockwise, and within maxCompared comparisons.
+// can tell that the sides close into loops, that no two cross and that just one loop turns counterclockwise, and within
+// maxCompared comparisons.
 // It returns only a context error.
 func Clearance(ctx context.Context, at [][2]float64, sides [][2]int, start float64) (float64, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	poll := ctxpoll.New(ctx, 1<<12)
 	best, size := start, 0.0
 	next := make([]int, len(at))
 	for i := range next {
 		next[i] = -1
 	}
 	for _, s := range sides {
+		if err := poll.Add(1); err != nil {
+			return 0, err
+		}
 		a, b := at[s[0]], at[s[1]]
 		best = min(best, math.Hypot(b[0]-a[0], b[1]-a[1])*below)
 		size = max(size, math.Abs(a[0]), math.Abs(a[1]))
@@ -88,21 +104,24 @@ func Clearance(ctx context.Context, at [][2]float64, sides [][2]int, start float
 		if next[i] < 0 {
 			continue
 		}
-		o, area, off := at[i], 0.0, 0.0
-		for j := i; next[j] >= 0; {
+		o, area, off, j := at[i], 0.0, 0.0, i
+		for next[j] >= 0 {
+			if err := poll.Add(1); err != nil {
+				return 0, err
+			}
 			k := next[j]
 			next[j] = -1
 			x, e := turned(o, at[j], at[k])
 			area, off, j = area+x, off+e+0x1p-52*math.Abs(area+x), k
 		}
-		if math.Abs(area) <= 2*off {
+		if j != i || !(math.Abs(area) > 2*off) { // an open chain, or a loop whose turn is not certain
 			return 0, nil
 		}
 		if area > 0 {
 			outer++
 		}
 	}
-	if outer != 1 || !(best > 0) {
+	if outer != 1 || !(best > small && best < large) {
 		return 0, nil
 	}
 	low := func(s [2]int) float64 { return min(at[s[0]][0], at[s[1]][0]) }
@@ -115,7 +134,7 @@ func Clearance(ctx context.Context, at [][2]float64, sides [][2]int, start float
 	slices.SortFunc(corners, func(a, b int) int { return cmp.Or(cmp.Compare(at[a][0], at[b][0]), a-b) })
 	pad := 0x1p-50 * (size + best) // what the floats of the filters below may lose
 	var open [][2]int              // sides that may still lie within best of a corner to come
-	from, compared, poll := 0, 0, ctxpoll.New(ctx, 1<<16)
+	from, compared := 0, 0
 	spend := func() (bool, error) {
 		compared += len(open)
 		return compared <= maxCompared, poll.Add(len(open))
@@ -157,4 +176,4 @@ func Clearance(ctx context.Context, at [][2]float64, sides [][2]int, start float
 // PlateMargin is half a floor under the distance between any two pieces of the plate that share no corner. d is the same
 // floor, not halved, for its section with the end face's facets, and l its length. Two walls are min(d, l) over the root
 // of 5 apart, and a wall and an end face min(d, l) over the root of 2 (agent-docs/thread-surface-design.md §5, steps 12 and 13).
-func PlateMargin(d, l float64) float64 { return min(d, l) / 4.5 * below }
+func PlateMargin(d, l float64) float64 { return surely(min(d, l) / 4.5 * below) }

@@ -86,9 +86,9 @@ fails, `Thread` cuts. No rule refuses a part.
 
 Rules 5 and 6 only avoid building a mesh that would be thrown away. A miss costs time, not a verdict.
 
-A shell has at most 2^20 facets, the ceiling a coil has. Building it looks at the context once per 4,096 facets or wedge
-steps. The plate's sweep makes at most 2^24 comparisons and looks at the context once per 65,536. Past either limit
-`Thread` cuts.
+A shell has at most 2^20 facets, the ceiling a coil has, with its finer rings counted in before they are made. Without
+room for them the shell has none. The build and the plate's sweep look at the context on entry and then once per 4,096
+facets, corners or comparisons. The sweep makes at most 2^24 comparisons. Past either limit `Thread` cuts.
 
 ## 5. Why the new surface's check cannot refuse
 
@@ -297,6 +297,9 @@ the angle `w`, with radii `lo` to `hi`, `dr = hi − lo`, slope `s` and `b = |s|
 
 - A corner's reference has the exact angle the shell holds. Its radius and height are floats, so each enters as an
   interval as wide as the rounding and the snapping of end crossings allow.
+- The flat end of a stopped groove keeps its own angle to the last bit. An end crossing within the rounding of that angle
+  takes it, and so moves along its groove edge only. Two crossings that close share one station the same way.
+- A floor (`clearance.go`, `room.go`) is zero where a product or quotient is too small for its rounding to be relative.
 - The facet's angle off the radius is read from its normal at both ends of its angles. No inverse function is used. Sines
   and cosines come from their alternating series with the next term as the error.
 - A step too wide for a term to hold, or a normal that does not face outward at both ends, gives an infinite bound.
