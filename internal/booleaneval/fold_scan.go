@@ -1,0 +1,68 @@
+package booleaneval
+
+import (
+	"context"
+	"errors"
+
+	"github.com/lestrrat-3d/decad/internal/meshbool"
+)
+
+// foldScan holds the scan for a moved operand mesh that folds through itself,
+// which one shifted attempt leaves until its gates have passed. The scan costs
+// as much as the gates, and a retry's attempts are mostly refused there.
+type foldScan struct {
+	scan func() error // nil when no scan is left
+}
+
+type foldScanKey struct{}
+
+func (f *foldScan) leave(scan func() error) { f.scan = scan }
+
+// settle runs the scan left, if any, and returns errShiftDeclined when the
+// moved mesh folds. It runs the scan once.
+func (f *foldScan) settle() error {
+	if f == nil || f.scan == nil {
+		return nil
+	}
+	scan := f.scan
+	f.scan = nil
+	return scan()
+}
+
+// unscannedContact is the contact refusal of an attempt whose moved mesh was
+// not scanned for a fold.
+type unscannedContact struct {
+	error
+	fold *foldScan
+}
+
+func (u unscannedContact) Unwrap() error { return u.error }
+
+// foldLast is attempt with the fold scan left until the gates have passed. The
+// outcome is the one of an attempt that scans first, but for a contact refusal,
+// which carries the scan: a caller that reads its contacts calls settleFold
+// before it uses them, because a folded mesh declines the shift instead.
+func foldLast(ctx context.Context, attempt func(context.Context, map[int]pieceShift) (Evaluation, error)) func(map[int]pieceShift) (Evaluation, error) {
+	return func(shifts map[int]pieceShift) (Evaluation, error) {
+		fold := &foldScan{}
+		ev, err := attempt(context.WithValue(ctx, foldScanKey{}, fold), shifts)
+		if err == nil || fold.scan == nil || errors.Is(err, errShiftDeclined) {
+			return ev, err
+		}
+		if _, touch := errors.AsType[*meshbool.TouchContactError](err); touch {
+			return ev, unscannedContact{error: err, fold: fold}
+		}
+		if ferr := fold.settle(); ferr != nil {
+			return Evaluation{}, ferr
+		}
+		return ev, err
+	}
+}
+
+// settleFold runs the scan err left (foldLast), if any.
+func settleFold(err error) error {
+	if u, ok := errors.AsType[unscannedContact](err); ok {
+		return u.fold.settle()
+	}
+	return nil
+}

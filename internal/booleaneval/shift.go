@@ -315,6 +315,11 @@ func retryShifted(ctx context.Context, refusal error, op meshbool.OperationKind,
 					// which directions and lengths open them all, so the
 					// search starts over with it before any longer shift.
 					if more := groupContacts(pc, byPiece, again.Contacts); contactCount(more) > contactCount(byPiece) {
+						if err := settleFold(err); errors.Is(err, errShiftDeclined) {
+							continue
+						} else if err != nil {
+							return Evaluation{}, err
+						}
 						byPiece, grown = more, true
 						break steps
 					}
