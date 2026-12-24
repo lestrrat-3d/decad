@@ -3751,3 +3751,8 @@
 15	0.00	TestPlainBlendRestatedBevel
 15	0.00	TestPlainBlendCarriedNormal
 15	0.00	TestPlainBlendBrepNormal
+15	0.00	TestSharedConeHubAndLug
+15	0.00	TestSharedConeBlock
+15	0.00	TestSharedConeNearlyTheSame
+15	0.00	TestSharedConeCornerOnRim
+15	0.00	TestSharedConeTurnedLugs

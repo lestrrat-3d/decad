@@ -113,6 +113,12 @@ func (a *AssumedChecks) add(checks []*HeldCheck) {
 	a.checks = appendNewChecks(a.checks, checks)
 }
 
+func (a *AssumedChecks) list() []*HeldCheck {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.checks)
+}
+
 type assumedChecksKey struct{}
 
 type verifyingKey struct{}
@@ -125,24 +131,50 @@ type meshChecks struct {
 	outer *meshChecks
 }
 
+// record adds checks to m and to every mesh build around it.
+func (m *meshChecks) record(checks []*HeldCheck) {
+	for ; m != nil; m = m.outer {
+		m.add(checks)
+	}
+}
+
 // WithMeshChecks returns the context one mesh is built under. taken lists the
 // checks SettleMeshChecks was given during that build, so a cache of the mesh
 // can settle them again for each later reader.
 func WithMeshChecks(ctx context.Context) (context.Context, func() []*HeldCheck) {
 	outer, _ := ctx.Value(meshChecksKey{}).(*meshChecks)
 	m := &meshChecks{outer: outer}
-	taken := func() []*HeldCheck {
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		return slices.Clone(m.checks)
-	}
-	return context.WithValue(ctx, meshChecksKey{}, m), taken
+	return context.WithValue(ctx, meshChecksKey{}, m), m.list
 }
 
 // WithAssumedChecks returns the context a modeling operation builds under:
 // SettleHeldChecks then records the checks for the operation's result.
 func WithAssumedChecks(ctx context.Context) context.Context {
 	return context.WithValue(ctx, assumedChecksKey{}, new(AssumedChecks))
+}
+
+// WithTrialChecks returns a context whose checks are recorded apart from ctx's
+// own until the returned function hands them over. A modeling operation uses it
+// to try a construction it may drop, so that its result inherits no check of a
+// mesh it does not rest on.
+func WithTrialChecks(ctx context.Context) (context.Context, func()) {
+	keep := func() {}
+	trial := ctx
+	if outer, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
+		own := new(AssumedChecks)
+		trial = context.WithValue(trial, assumedChecksKey{}, own)
+		keep = func() { outer.add(own.list()) }
+	}
+	if outer, _ := ctx.Value(meshChecksKey{}).(*meshChecks); outer != nil {
+		own := new(meshChecks)
+		trial = context.WithValue(trial, meshChecksKey{}, own)
+		keepAssumed := keep
+		keep = func() {
+			keepAssumed()
+			outer.record(own.list())
+		}
+	}
+	return trial, keep
 }
 
 // AssumesChecks reports whether ctx is a modeling operation's, which leaves the
@@ -196,9 +228,7 @@ func SettleHeldChecks(ctx context.Context, b *Body) error {
 // states a proof that its caller asked for.
 func SettleMeshChecks(ctx context.Context, checks []*HeldCheck) error {
 	m, _ := ctx.Value(meshChecksKey{}).(*meshChecks)
-	for ; m != nil; m = m.outer {
-		m.add(checks)
-	}
+	m.record(checks)
 	if a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
 		a.add(checks)
 		return nil

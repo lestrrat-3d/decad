@@ -209,6 +209,11 @@ func isOperandMeshRefusal(err error) bool {
 // b moved to open the contacts that refused it.
 func evaluateMoved(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face) (Evaluation, error) {
+	if capFace == nil && coneFace == nil {
+		if ev, ok, err := sharedConeJoin(ctx, op, a, b, meshes, chordScale); ok || err != nil {
+			return ev, err
+		}
+	}
 	return evaluateNearFlush(ctx, op, func(ctx context.Context) (Evaluation, error) {
 		return evaluateRetried(ctx, op, a, b, meshes, chordScale, capFace, coneFace)
 	})
@@ -430,7 +435,16 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	var mb *topo.Mesh
 	var restatingB bool
-	if fixed != nil {
+	// coneMove is the second operand with its copies of the pair's shared cones held off the first's
+	// (agent-docs/shared-cone-join-design.md). Its mesh states bounds against the true operand, which stays put, so
+	// only a proof that reads the operand's own facets is left out below.
+	var coneMove *sharedConeMove
+	if cones, ok := meshes.(*sharedConeMesher); ok {
+		coneMove, err = cones.move(ctx, ma)
+		if err == nil {
+			mb, restatingB = coneMove.mesh, coneMove.restating
+		}
+	} else if fixed != nil {
 		mb = fixed.charged
 		restatingB = true
 	} else {
@@ -652,7 +666,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 		group := sourceGroup(owner, operand, ordinal, f, op == meshbool.OpCut && i >= targetFaces, placed[operand],
 			walls[operand], carryRim && planeRimCarried(owner))
-		if owner.HasPlacedSlabs() && !hasShifts && fixed == nil && replay == nil {
+		if owner.HasPlacedSlabs() && !hasShifts && fixed == nil && replay == nil && (coneMove == nil || i < targetFaces) {
 			group.InheritPlacedSlab(f)
 		}
 		if fixed != nil && i >= targetFaces {
@@ -795,12 +809,16 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			if a.HasPlacedSlabs() {
 				bmA.SetPlacedSlabMesh(ma)
 			}
-			if b.HasPlacedSlabs() && !hasShifts {
+			if b.HasPlacedSlabs() && !hasShifts && coneMove == nil {
 				bmB.SetPlacedSlabMesh(mb)
 			}
 		}
 		surfaceSlabs(a, ma, bmA, 0)
-		surfaceSlabs(b, mb, bmB, shiftDisplacement)
+		slabMove := shiftDisplacement
+		if coneMove != nil {
+			slabMove = coneMove.distance
+		}
+		surfaceSlabs(b, mb, bmB, slabMove)
 		// A shifted, grown or fixed-tool attempt admits no coplanar pair, so
 		// the facets stay not exact (agent-docs/coplanar-contact-design.md §3.1).
 		if !hasShifts {
@@ -814,6 +832,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			// (agent-docs/flush-contact-design.md §4.5).
 			budget := proofbound.NewWorkBudget(ctx)
 			meshbool.AttachFlushFaces(ma, mb, bmA, bmB, flushPlanar(a), flushPlanar(b), op, budget)
+			if coneMove != nil {
+				meshbool.AttachSharedCones(ma, mb, bmA, bmB, flushPlanar(a), flushPlanar(b), coneMove.apart)
+			}
 			// Caps whose operands lie on opposite sides of their plane are admitted too, whatever their outlines
 			// (agent-docs/coplanar-contact-design.md §19).
 			sidesA, sidesB = capSides(a), capSides(b)
@@ -866,6 +887,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			configureChainGate(bmB, tolMM, proofbound.AbsSumUpper(tolMM, mb.Bound-unmoved.Bound))
 		} else {
 			configureChainGate(bmB, tolMM+(mb.Bound-unmoved.Bound), chain)
+			// A copy held off a shared cone is no coarser than the operand's own mesh, so its move is allowed on top.
+			if coneMove != nil {
+				bmB.Gate = proofbound.AbsSumUpper(bmB.Gate, coneMove.distance)
+			}
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -873,7 +898,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	// Only an unshifted ordinary operand's source records authenticate its
 	// current carrier. A single bounded meter covers both operands.
-	if trial, ok := ctx.Value(torusSlabTrialKey{}).(*proofbound.ReplayBudget); ok && !hasShifts && fixed == nil && replay == nil {
+	if trial, ok := ctx.Value(torusSlabTrialKey{}).(*proofbound.ReplayBudget); ok && !hasShifts && coneMove == nil && fixed == nil && replay == nil {
 		budget := trial.WorkBudget(ctx)
 		if err := bmA.TightenTorusSlabs(ma, budget); err != nil {
 			return Evaluation{}, err
@@ -902,7 +927,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	var loftUnion *loftUnionFacets
 	if source, ok := ctx.Value(loftUnionSourceKey{}).(loftUnionSource); ok && op == meshbool.OpCut &&
-		!hasShifts && fixed == nil && replay == nil && capFace == nil && coneFace == nil && mbDecide == mb {
+		!hasShifts && coneMove == nil && fixed == nil && replay == nil && capFace == nil && coneFace == nil && mbDecide == mb {
 		loftUnion, err = prepareLoftUnionBinding(ctx, source, b, mb, bmB, meshes, chordB)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -915,7 +940,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 	}
 	localCut := false
-	if ctx.Value(wholeCutTrialKey{}) == true && op == meshbool.OpCut && !hasShifts && ordered == nil && fixed == nil && replay == nil && capFace == nil && coneFace == nil {
+	if ctx.Value(wholeCutTrialKey{}) == true && op == meshbool.OpCut && !hasShifts && coneMove == nil && ordered == nil && fixed == nil && replay == nil && capFace == nil && coneFace == nil {
 		localCut, err = bindWholeCut(ctx, a, b, ma, mb, bmA)
 		if err != nil {
 			return Evaluation{}, err
@@ -934,6 +959,11 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 	}
 	leaveGates := leavesGates(ctx, replay, fixed)
+	if coneMove != nil && !leaveGates {
+		if err := boolshift.RefuseMovedFold(ctx, coneMove.unmoved, mb); err != nil {
+			return Evaluation{}, err
+		}
+	}
 	bmA.LeaveChainGate, bmB.LeaveChainGate = leaveGates, leaveGates
 	// The Boolean this gate answers for is built, so a gap between the operands' source planes decides the pair. A pair
 	// read without a built result keeps the refusal, which starts its shifted retry (agent-docs/gap-tolerance-design.md §5.2).
@@ -968,7 +998,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 				planeBudget = inset.budget.WorkBudget(ctx)
 			}
 			var faceEvidence func(*topo.Face, *topo.Face) (bool, error)
-			if op == meshbool.OpCut && !hasShifts && fixed == nil && capFace == nil && coneFace == nil {
+			if op == meshbool.OpCut && !hasShifts && coneMove == nil && fixed == nil && capFace == nil && coneFace == nil {
 				faceEvidence = directLoftCapContactEvidence(ctx, ma, bmA, b, mbDecide, bmB)
 				if faceEvidence == nil && loftUnion != nil {
 					faceEvidence = loftUnionCapEvidence(ctx, loftUnion, ma, bmA, proofbound.NewStrictReplayBudget().WorkBudget(ctx))
@@ -1042,8 +1072,12 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		replay == nil && ordered == nil && fixed == nil && capFace == nil && coneFace == nil
 	if trackOccupancy {
 		if occA = occupancyleaf.Of(a, ma); occA != nil {
-			if occB = occupancyleaf.Of(b, unmoved); occB != nil && hasShifts {
-				occB = occB.Shifted(shiftDisplacement)
+			own, displacement := unmoved, shiftDisplacement
+			if coneMove != nil {
+				own, displacement = coneMove.unmoved, coneMove.distance
+			}
+			if occB = occupancyleaf.Of(b, own); occB != nil && (hasShifts || coneMove != nil) {
+				occB = occB.Shifted(displacement)
 			}
 			if occB != nil {
 				bmA.Bulge, pokesA = occupancyleaf.BulgesPokes(occA, ma)
@@ -1066,7 +1100,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		kept, maxRim, coplanarKeys, err = meshbool.MeshBooleanReplayWithKeys(ctx, op, bmA, bmB, memo, replay, replayKeys)
 	} else {
 		var stats meshbool.Stats
-		if op == meshbool.OpCut && !hasShifts && fixed == nil && capFace == nil && coneFace == nil && mbDecide == mb {
+		if op == meshbool.OpCut && !hasShifts && coneMove == nil && fixed == nil && capFace == nil && coneFace == nil && mbDecide == mb {
 			// An unshifted ordinary Cut may classify an edge its target shares with a direct loft
 			// when source records prove it (agent-docs/coplanar-contact-design.md §22).
 			if cert := newDirectLoftEdgeCertifier(ma, bmA, b, mb, bmB); cert != nil {

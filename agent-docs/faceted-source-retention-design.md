@@ -207,6 +207,8 @@ image from the exact image of the tag under the placement
 against the placed mesh's own `δ_f`, as for any Boolean result. A group that
 is not retained, a retained `Cone`, a placement whose orthonormality defect
 `e` exceeds `10⁻³`, and a displacement that reaches A4 keep the bound of 2.
+An exact rotation copy keeps a `Cone` group verbatim, with its denoted wall,
+when the rotation fixes the denoted axis (`shared-cone-join-design.md` §6).
 
 Let the placement be the linear map `B` and the translation `t`, read as exact
 rationals, with orthonormality defect `e` (`massmoment.MapCharge.Stretch`).

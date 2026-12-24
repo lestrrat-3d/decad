@@ -217,6 +217,10 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 		if err := refuseCoarseNearContacts(bmA, bmB, broad); err != nil {
 			return err
 		}
+		// Two copies of one cone lie close everywhere, and no depth can tell them from a touch.
+		if shared, err := bmA.SharedCones.decided(budget, ga, gb); err != nil || shared {
+			return err
+		}
 		reuseDepth := depthWitnessFits(broad)
 		if !reuseDepth {
 			deep, err := provenDepthExceeds(ctx, bmA, broad.CloseA, bmB, broad.CloseB, broad.Spans, broadSlack, &aInB, &bInA)
