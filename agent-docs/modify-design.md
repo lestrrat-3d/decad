@@ -2073,7 +2073,8 @@ extension and the probe of its end:
   nothing is removed on the neighbour's side. A turn of exactly 90 degrees stops the bevel on the corner's
   perpendicular. The result removes `dc^3 cot(turn)/6` less than the perpendicular end's wedge. The sector's radius is
   `S = 1.5 (reach/sin(turn) + dc + over)`, local to the corner. Beside a line the clip is also cut off at a width
-  `W` into the material from the line, a straight side its ring holds exactly: `W = reach`, or more where the smooth
+  `W` into the material from the line, a straight side its ring holds exactly, with vertices only at its two ends (a cap
+  triangle on three points of one line can round flat and open the clip): `W = reach`, or more where the smooth
   stretch within `reach / sin(turn)` of the corner bends deeper into the sector, so the clip holds that stretch's band
   plus `over`. The line's cutter lies within `dc + over` of it, so the clip still takes all of the cutter the next
   wall's plane cuts off. A small turn makes `S` long and the sector wide, 16 reaches and 267 degrees at 5.6 degrees, a
