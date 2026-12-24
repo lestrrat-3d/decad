@@ -85,7 +85,7 @@ type revLoopMesh struct {
 // attempt, and every candidate facet pair charged across all of them.
 type revolveWork struct {
 	facets uint64
-	pairs  uint64
+	pairs  revolvemesh.PairWork
 }
 
 // revolveRefineError is a refusal a finer chording may still answer. The
@@ -530,9 +530,7 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 		if err != nil {
 			return nil, err
 		}
-		work, err := facets.CheckWork(ctx, p.work.pairs)
-		p.work.pairs += work
-		if err != nil {
+		if err := p.work.pairs.Check(ctx, facets); err != nil {
 			return nil, err
 		}
 		memo, chord := revolvecontactmemo.ForDocument(ctx, p.body.Doc), p.chord

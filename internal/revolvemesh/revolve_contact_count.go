@@ -40,38 +40,10 @@ func countContactCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, t
 // at most one poll interval at a time, so a cancellation stops the scan inside
 // a long row.
 func countSweepCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, margin float64) (uint64, error) {
-	axis := revolveBoxSweepAxis(boxes)
 	gap := newRevolveBoxGap(margin)
-	order := make([]int32, len(boxes))
-	for i := range order {
-		order[i] = int32(i)
-	}
-	low := make([]float64, len(boxes))
-	for i := range boxes {
-		low[i] = boxCoord(boxes[i][0], axis)
-	}
-	slices.SortStableFunc(order, func(a, b int32) int { return cmp.Compare(low[a], low[b]) })
-	starts := make([]float64, len(boxes))
-	for p, id := range order {
-		starts[p] = low[id]
-	}
-	ends := make([]int, len(boxes))
-	var visits uint64
-	for p, id := range order {
-		if p%proofbound.WorkPollInterval == 0 {
-			if err := budget.parent.Err(); err != nil {
-				return 0, err
-			}
-		}
-		end := boxCoord(boxes[id][1], axis)
-		later := starts[p+1:]
-		// The starts ascend, so once one lies past the end every later one does.
-		n := sort.Search(len(later), func(q int) bool { return gap.exceeds(later[q] - end) })
-		ends[p] = p + 1 + n
-		visits += uint64(n)
-		if n < len(later) {
-			visits++ // the scan reads the box that stops it
-		}
+	order, ends, visits, err := planSweepVisits(budget, boxes, gap)
+	if err != nil {
+		return 0, err
 	}
 	if visits > budget.remaining {
 		return 0, budget.stepN(visits)
@@ -95,6 +67,45 @@ func countSweepCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, mar
 		}
 	}
 	return pairs, nil
+}
+
+// planSweepVisits sorts the boxes by their starts on the sweep's axis. It
+// returns that order, the first place in it past each box's end, and how many
+// visits the sweep makes. It charges nothing.
+func planSweepVisits(budget *revolveCandidateBudget, boxes [][2]r3.Vec, gap revolveBoxGap) ([]int32, []int, uint64, error) {
+	axis := revolveBoxSweepAxis(boxes)
+	order := make([]int32, len(boxes))
+	for i := range order {
+		order[i] = int32(i)
+	}
+	low := make([]float64, len(boxes))
+	for i := range boxes {
+		low[i] = boxCoord(boxes[i][0], axis)
+	}
+	slices.SortStableFunc(order, func(a, b int32) int { return cmp.Compare(low[a], low[b]) })
+	starts := make([]float64, len(boxes))
+	for p, id := range order {
+		starts[p] = low[id]
+	}
+	ends := make([]int, len(boxes))
+	var visits uint64
+	for p, id := range order {
+		if p%proofbound.WorkPollInterval == 0 {
+			if err := budget.parent.Err(); err != nil {
+				return nil, nil, 0, err
+			}
+		}
+		end := boxCoord(boxes[id][1], axis)
+		later := starts[p+1:]
+		// The starts ascend, so once one lies past the end every later one does.
+		n := sort.Search(len(later), func(q int) bool { return gap.exceeds(later[q] - end) })
+		ends[p] = p + 1 + n
+		visits += uint64(n)
+		if n < len(later) {
+			visits++ // the scan reads the box that stops it
+		}
+	}
+	return order, ends, visits, nil
 }
 
 // countTreeCandidates counts what revolveContactCandidates lists.
@@ -137,6 +148,9 @@ type revolveBoxCounter struct {
 	visits uint64 // not charged yet
 	pairs  uint64
 	err    error // the budget's refusal, which stops the walk
+	// leavesOnly bounds the work of each leaf (leafBound) instead of counting
+	// it, and leaves pairs at zero.
+	leavesOnly bool
 }
 
 func (c *revolveBoxCounter) flush() {
@@ -165,6 +179,8 @@ func (c *revolveBoxCounter) group(qi, ni int) {
 	switch {
 	case c.gap.separates(q.box[0], q.box[1], &n.box):
 		c.charge(size)
+	case q.left < 0 && c.leavesOnly:
+		c.leafBound(&q.box, size, ni)
 	case q.left < 0:
 		var members [revolveBoxLeaf][2]r3.Vec
 		ids := c.tree.order[q.start:q.end]
