@@ -171,7 +171,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[loftrecord.ChainPayload]():     {"Held"},
 	reflect.TypeFor[twistsweep.Payload]():          {"Check"},
 	reflect.TypeFor[twistsweep.CompositePayload](): {"Check"},
-	reflect.TypeFor[coilshell.Payload]():           {"Held"},
+	reflect.TypeFor[coilshell.Payload]():           {"Held", "Walls"},
 	// The body holds the payload's WideBound.
 	reflect.TypeFor[facetedPayload]():       {"HeldChecks", "Wide", "WideMesh"},
 	reflect.TypeFor[helicalsweep.Payload](): {"held"},

@@ -269,7 +269,7 @@ normal. `BoolMesh.TrueSurfaceOf` names it from these sources:
 | Surface | Stated by |
 |---|---|
 | Plane, cylinder, cone, sphere, torus | the retained tag of the operand's face, or `topo.FaceTruth.Wall` (`agent-docs/faceted-source-retention-design.md` §3.8) |
-| Screw | a thread groove's wall, found by its role (`meshbool.ThreadWalls`) |
+| Screw | a coil's wall over a straight profile line, read from a coil operand or from a groove named for the operation, found by its role (`meshbool.ThreadWalls`) |
 | Twist | a wall of a straight twisted sweep (`agent-docs/sweep-design.md` §17.1) |
 | Curves in a plane | a wall of a loft of lines and arcs, for its two section planes (`agent-docs/loft-design.md` §5) |
 | The surface of a split face | the producer of the split (`meshbool.SplitSurfaces`) |

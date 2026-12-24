@@ -1,6 +1,7 @@
 package meshbool
 
 import (
+	"cmp"
 	"iter"
 	"math"
 	"slices"
@@ -377,6 +378,7 @@ func (m *cornerMesh) creaseEdges(f int) []creaseEdge {
 func (m *cornerMesh) surfaceOf(f int) TrueSurface {
 	s, ok := m.surfaces[f]
 	if !ok {
+		m.loadSurfaces()
 		s = m.bm.surfaceOf(f)
 		if m.surfaces == nil {
 			m.surfaces = map[int]TrueSurface{}
@@ -384,6 +386,31 @@ func (m *cornerMesh) surfaceOf(f int) TrueSurface {
 		m.surfaces[f] = s
 	}
 	return s
+}
+
+// loadSurfaces runs the operand's LoadSurfaces before its first surface is read, metered and cancellable. A metered
+// pass charges its own meter. A live pass has none, so the read takes a strict budget of its own; a read that budget
+// refuses leaves the facets as held, since the surfaces are optional evidence.
+func (m *cornerMesh) loadSurfaces() {
+	if m.loaded || m.bm.LoadSurfaces == nil || m.err != nil {
+		return
+	}
+	m.loaded = true
+	charge := m.charge
+	if !m.metered {
+		budget := proofbound.NewStrictReplayBudget()
+		charge = func(n int) error { return budget.SpendWork(m.ctx, uint64(n)) }
+	}
+	err := m.bm.LoadSurfaces(func(n int) error {
+		if err := m.ctx.Err(); err != nil {
+			return err
+		}
+		return charge(n)
+	})
+	if err != nil && !m.metered {
+		err = m.ctx.Err()
+	}
+	m.err = cmp.Or(m.err, err)
 }
 
 // followPlaces is joinedPlaces for one reading of the creases that run along a wall: as places, or, where through is not

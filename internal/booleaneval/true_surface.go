@@ -6,34 +6,81 @@ import (
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 
+	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/stitchflux"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
+
+// loadCoilWalls has bm read a coil operand's screw walls when a corner of the rim first asks for a surface
+// (meshbool.BoolMesh.LoadSurfaces). name adds them to the operand's surfaces. The walls are optional evidence: where
+// they cannot be read, their facets stay as held. Only the caller's meter and context end the read with an error. An
+// operand that is no coil, or whose walls the operation already named, has nothing to read.
+func loadCoilWalls(bm *meshbool.BoolMesh, body *topo.Body, named meshbool.ThreadWalls, name func(meshbool.ThreadWalls)) {
+	cp, ok := body.Payload.(coilshell.Payload)
+	if !ok {
+		return
+	}
+	bm.LoadSurfaces = func(step func(int) error) error {
+		if len(named) > 0 {
+			if err := step(cp.FaceWork()); err != nil {
+				return err
+			}
+			for _, f := range topobuild.Faces(body) {
+				if len(f.Origins) == 1 {
+					if _, ok := named[f.Origins[0]]; ok {
+						return nil
+					}
+				}
+			}
+		}
+		var stopped error
+		walls, err := coilshell.WallsByRole(body, func(n int) error {
+			stopped = step(n)
+			return stopped
+		})
+		if stopped != nil {
+			return stopped
+		}
+		if err == nil {
+			name(walls)
+		}
+		return nil
+	}
+}
 
 // trueSurfaces names the exact surface under each facet of an operand, for the corners of the rim
 // (meshbool.TrueSurface). groups holds the result group of each source face in body order, and src each facet's
 // source, counted from first. A plane or a cylinder is the tag the result keeps for that face, under the terms
 // retainedPlaneOf and retainedCylinderOf set. A face with no tag and the one role of a groove's wall is a piece of that wall.
-// The parts of a split face lie on the one surface split names for it, if any.
-func trueSurfaces(walls meshbool.ThreadWalls, split meshbool.SplitSurfaces, groups []facetedrecord.Group, src []int, first int) func(int) meshbool.TrueSurface {
+// The parts of a split face lie on the one surface split names for it, if any. name adds walls read later to the
+// surfaces surface answers.
+func trueSurfaces(walls meshbool.ThreadWalls, split meshbool.SplitSurfaces, groups []facetedrecord.Group, src []int,
+	first int) (surface func(int) meshbool.TrueSurface, name func(meshbool.ThreadWalls)) {
 	surfaces := make([]meshbool.TrueSurface, len(groups))
+	name = func(walls meshbool.ThreadWalls) {
+		for i, g := range groups {
+			if g.Split != nil || g.Surface != nil || len(g.Origins) != 1 {
+				continue
+			}
+			if s, ok := walls[g.Origins[0]]; ok {
+				surfaces[i] = meshbool.TrueSurface{Screw: &s}
+			}
+		}
+	}
 	for i, g := range groups {
 		if g.Split != nil {
 			surfaces[i] = split[g.Split]
 			continue
 		}
 		surfaces[i] = groupSurface(g)
-		if g.Surface == nil && len(g.Origins) == 1 {
-			if s, ok := walls[g.Origins[0]]; ok {
-				surfaces[i] = meshbool.TrueSurface{Screw: &s}
-			}
-		}
 	}
-	return func(facet int) meshbool.TrueSurface { return surfaces[src[facet]-first] }
+	name(walls)
+	return func(facet int) meshbool.TrueSurface { return surfaces[src[facet]-first] }, name
 }
 
 // exactWall is the TrueWall of g's tag, nil where the tag states no exact curved surface.

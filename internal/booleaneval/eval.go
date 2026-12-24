@@ -979,13 +979,19 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	bmA.SourcePlanes = gateOnly(ctx)
 	if replay == nil && fixed == nil && !retainedPlaneSlabDisabled(ctx) {
 		grooves, split := meshbool.ThreadWallsOf(ctx), meshbool.SplitSurfacesOf(ctx)
-		bmA.TrueSurfaceOf = trueSurfaces(grooves, split, groups[:targetFaces], srcA, 0)
+		of, name := trueSurfaces(grooves, split, groups[:targetFaces], srcA, 0)
+		bmA.TrueSurfaceOf = of
+		loadCoilWalls(bmA, a, grooves, name)
 		if hasShifts {
 			// The groups of a moved operand name the moved surfaces (boolshift.MovedGroup), but the maps still name the
 			// unmoved ones. The first operand never moves.
 			grooves, split = nil, nil
 		}
-		bmB.TrueSurfaceOf = trueSurfaces(grooves, split, groups[targetFaces:], srcB, targetFaces)
+		of, name = trueSurfaces(grooves, split, groups[targetFaces:], srcB, targetFaces)
+		bmB.TrueSurfaceOf = of
+		if !hasShifts {
+			loadCoilWalls(bmB, b, grooves, name)
+		}
 	}
 	// The rim's corners read the same planes and bounds in every attempt (faceted-vertex-bounds-design §3.2.1), so a replay
 	// that moves its only piece names them too.

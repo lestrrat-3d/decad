@@ -134,6 +134,9 @@ type BoolMesh struct {
 	// TrueSurfaceOf names the exact surface a facet's true piece lies on, where one is known. Only the
 	// corners of the rim read it (TrueSurface.near).
 	TrueSurfaceOf func(facet int) TrueSurface
+	// LoadSurfaces reads the surfaces TrueSurfaceOf cannot answer without a walk of the operand's record. The first
+	// corner that asks for a surface runs it, once; step meters the walk and its error ends the Boolean.
+	LoadSurfaces func(step func(int) error) error
 	// SourceBound bounds, for each facet, how far a point of its true piece lies from the held face. It may be smaller
 	// than FacetBound, which takes the bound of a curved face from a corner beside it, and on an operand the gap
 	// tolerance moved it leaves out the move. A nil one is not stated. Only truePlane and separatedSourcePlanes call it,

@@ -66,7 +66,10 @@ The corners at an end stay coarse in two cases:
 (`agent-docs/faceted-vertex-bounds-design.md` §3.2.1, "Places"). The bound stays small because the three true surfaces are
 known: the planes and cylinders a mesh Boolean retains, and the groove's walls. Each groove wall is the surface a straight
 profile line sweeps along the screw motion (`surfacegeom.Screw`). It is found by the wall's role, which a tool made of
-several bodies keeps.
+several bodies keeps. A mesh Boolean reads these surfaces from any operand that is a coil, so a `Coil` then `Cut`
+bounds its corners on them too. It reads them when a rim corner first asks for a surface, from the straight lines' ends
+the coil build kept, so it walks no station chain. The read polls the context before each wall and charges the Boolean's
+work meter, or a budget of its own where the Boolean has none, and keeps the held facets where the walls cannot be read.
 
 ## 2. Frame
 
