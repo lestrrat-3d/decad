@@ -137,10 +137,7 @@ func (bm *BoolMesh) offPlane(i int, target slabPlane) (float64, bool) {
 	if !ok {
 		return 0, false
 	}
-	cross := proof.DvCross(source.n, target.n)
-	slope := proofbound.RatSqrtUp(proof.QuoRat(new(big.Rat), proof.DvDot(cross, cross).Rat(),
-		proof.DyMul(source.nn, target.nn).Rat()))
-	return proofbound.AbsSumUpper(source.farthest(bm, i), delta, proofbound.ProductUpper(bm.wholeBound(i), slope)), true
+	return proofbound.AbsSumUpper(source.farthest(bm, i), delta, proofbound.ProductUpper(bm.wholeBound(i), source.sine(target))), true
 }
 
 // slabPlane is a plane in exact arithmetic: through o, normal to n, with
@@ -177,10 +174,19 @@ func (p slabPlane) along(v r3.Vec) proof.Dyadic {
 }
 
 // farthest is the largest distance of a corner of facet i of bm from p, rounded up.
-func (p slabPlane) farthest(bm *BoolMesh, i int) float64 {
+func (p slabPlane) farthest(bm *BoolMesh, i int) float64 { return p.farthestOf(TriCorners(bm, i)) }
+
+// sine is the sine of the angle between p and q, rounded up.
+func (p slabPlane) sine(q slabPlane) float64 {
+	cross := proof.DvCross(p.n, q.n)
+	return proofbound.RatSqrtUp(proof.QuoRat(new(big.Rat), proof.DvDot(cross, cross).Rat(), proof.DyMul(p.nn, q.nn).Rat()))
+}
+
+// farthestOf is the largest distance of a corner of t from p, rounded up.
+func (p slabPlane) farthestOf(t [3]r3.Vec) float64 {
 	far := proof.DyZero()
-	for _, v := range bm.Tris[i] {
-		s := p.along(bm.Verts[v])
+	for _, v := range t {
+		s := p.along(v)
 		far = proof.DyMax(far, proof.DyMul(s, s))
 	}
 	return proofbound.RatSqrtUp(proof.QuoRat(new(big.Rat), far.Rat(), p.nn.Rat()))

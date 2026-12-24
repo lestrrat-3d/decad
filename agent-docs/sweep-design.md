@@ -1395,6 +1395,9 @@ replays the recorded twist under the rigid motion and keeps the volume and
 `VerifyAll` certificates. §17.3 extends this profile class to one full turn with
 multiple certified Loft cells.
 
+Each wall names the surface its edge sweeps (`surfacegeom.Twist`), and each cap its plane, for the corners of a later
+mesh Boolean (`agent-docs/faceted-source-retention-design.md` §3.8). The published wall surface stays `Faceted`.
+
 At height `h`, the true section is the input polygon rotated by `theta*z/h`.
 Every section is a rigid copy, and the positive Z coordinate keeps distinct
 sections disjoint. Thus the true volume is exactly profile area times `h`.

@@ -91,7 +91,27 @@ func TriTriDistanceExceeds(ta, tb [3]r3.Vec, slack float64) bool {
 // separated by the same direction. The zero value holds none, since
 // axisGapExceeds refuses a zero vector. It belongs to one loop on one
 // goroutine.
-type separatingAxis struct{ n r3.Vec }
+type separatingAxis struct {
+	n r3.Vec
+	// first is the first operand's facet of the last pair. A scan lists the candidates of one facet together, so its
+	// corners are usually the ones the pair before read.
+	first facetCorners
+}
+
+// facetCorners is one facet's corners, held for the loop that reads them. The mesh must not move meanwhile.
+type facetCorners struct {
+	mesh  *BoolMesh
+	facet int
+	at    [3]r3.Vec
+}
+
+// corners is TriCorners(m, i) for the first operand of a pair.
+func (s *separatingAxis) corners(m *BoolMesh, i int) [3]r3.Vec {
+	if s.first.mesh != m || s.first.facet != i {
+		s.first = facetCorners{mesh: m, facet: i, at: TriCorners(m, i)}
+	}
+	return s.first.at
+}
 
 // DistanceRun tests many pairs in turn, each as TriTriDistanceExceeds does. It
 // keeps the direction that last separated a pair (separatingAxis). The zero
@@ -267,24 +287,17 @@ func distanceCandidateExceeds(d, slack float64) bool {
 // triPairScale is the largest coordinate magnitude of the six corners, and
 // whether every coordinate is finite with magnitude at most 2^200.
 func triPairScale(ta, tb [3]r3.Vec) (float64, bool) {
-	m := 0.0
-	for _, t := range [2]*[3]r3.Vec{&ta, &tb} {
-		for _, v := range t {
-			for _, c := range [3]float64{v.X, v.Y, v.Z} {
-				if c < 0 {
-					c = -c
-				}
-				if !(c <= 0x1p200) {
-					return 0, false
-				}
-				if c > m {
-					m = c
-				}
-			}
-		}
+	m := max(triScale(ta), triScale(tb))
+	if !(m <= 0x1p200) {
+		return 0, false
 	}
 	return m, true
 }
+
+// triScale is the largest coordinate magnitude of t, or NaN when it has a NaN coordinate.
+func triScale(t [3]r3.Vec) float64 { return max(vecScale(t[0]), vecScale(t[1]), vecScale(t[2])) }
+
+func vecScale(v r3.Vec) float64 { return max(absFloat(v.X), absFloat(v.Y), absFloat(v.Z)) }
 
 // axisGapExceeds reports whether the corners of ta and tb project onto n in
 // intervals whose gap, divided by |n|, provably exceeds thr. m bounds every
@@ -338,6 +351,75 @@ func DisjointTriDistanceAbove(a, b [3]proof.Xpt, bound float64) bool {
 	bound2 := proof.FloatRat(bound)
 	bound2.Mul(bound2, bound2)
 	return disjointTriDistance2Above(a, b, bound2)
+}
+
+// awayFromTri points from about the nearest point of t to p.
+func awayFromTri(p r3.Vec, t [3]r3.Vec) r3.Vec {
+	n := triNormal(t)
+	if _, ok := pointTriFoot(p, t, n); ok {
+		return n
+	}
+	best, away := posInf, r3.Vec{}
+	for i := range 3 {
+		q, v := t[i], t[(i+1)%3].Sub(t[i])
+		off := p.Sub(q.Add(v.Scale(Clamp01(v.Dot(p.Sub(q)), v.Dot(v)))))
+		if d := off.Dot(off); d < best {
+			best, away = d, off
+		}
+	}
+	return away
+}
+
+// pointTriDistanceExceeds reports whether p provably stands farther than by from the closed triangle t. PointTriDistance
+// alone is off by the rounding of t's own coordinates, and by more on a thin t. t may be collapsed.
+func pointTriDistanceExceeds(p r3.Vec, t [3]r3.Vec, by float64) bool {
+	// The way from the nearest point of t parts the two by their whole distance, so it nearly always settles the answer.
+	at := [3]r3.Vec{p, p, p}
+	if m, ok := triPairScale(at, t); ok && by >= 0 && axisGapExceeds(awayFromTri(p, t), at, t, m, by) {
+		return true
+	}
+	if !(PointTriDistance(p, t) > by) || !finiteVec(p) || !finiteVec(t[0]) || !finiteVec(t[1]) || !finiteVec(t[2]) {
+		return false
+	}
+	if TriTriDistanceExceeds([3]r3.Vec{p, p, p}, t, by) {
+		return true
+	}
+	by2 := proof.FloatRat(by)
+	by2.Mul(by2, by2)
+	x, tri := proof.XptOf(p), [3]proof.Xpt{proof.XptOf(t[0]), proof.XptOf(t[1]), proof.XptOf(t[2])}
+	normal := proof.Xcross(proof.Xsub(tri[1], tri[0]), proof.Xsub(tri[2], tri[0]))
+	if d2, inside := exactPointFaceDistance2(x, tri, normal); inside {
+		return d2.Cmp(by2) > 0
+	}
+	for i := range 3 {
+		if exactPointSegmentDistance2(x, tri[i], tri[(i+1)%3]).Cmp(by2) <= 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// segSegDistanceExceeds reports whether the closed segments p and q provably stand farther apart than by. SegSegDist3
+// alone is off by the rounding of their coordinates, and by more where they run near parallel.
+func segSegDistanceExceeds(p, q [2]r3.Vec, by float64) bool {
+	if !(SegSegDist3(p[0], p[1], q[0], q[1]) > by) || !finiteVec(p[0]) || !finiteVec(p[1]) || !finiteVec(q[0]) || !finiteVec(q[1]) {
+		return false
+	}
+	if TriTriDistanceExceeds([3]r3.Vec{p[0], p[1], p[1]}, [3]r3.Vec{q[0], q[1], q[1]}, by) {
+		return true
+	}
+	by2 := proof.FloatRat(by)
+	by2.Mul(by2, by2)
+	a, b := [2]proof.Xpt{proof.XptOf(p[0]), proof.XptOf(p[1])}, [2]proof.Xpt{proof.XptOf(q[0]), proof.XptOf(q[1])}
+	if d2, inside := exactEdgeEdgeDistance2(a[0], proof.Xsub(a[1], a[0]), b[0], proof.Xsub(b[1], b[0])); inside && d2.Cmp(by2) <= 0 {
+		return false
+	}
+	for i := range 2 {
+		if exactPointSegmentDistance2(a[i], b[0], b[1]).Cmp(by2) <= 0 || exactPointSegmentDistance2(b[i], a[0], a[1]).Cmp(by2) <= 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // disjointTriDistance2Above is DisjointTriDistanceAbove against the exact

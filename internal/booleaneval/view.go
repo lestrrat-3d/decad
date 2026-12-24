@@ -91,6 +91,7 @@ func View(ctx context.Context, a *topo.Body, meshes OperandMesher) (facetedrecor
 		DPair:       dPair,
 		Xform:       r3.Identity(),
 	}
+	payload.BindWide(a.Wide)
 	audit, err := facetproof.AuditFacetedMesh(ctx, payload.Verts, payload.Tris)
 	if err != nil {
 		return facetedrecord.Payload{}, nil, err

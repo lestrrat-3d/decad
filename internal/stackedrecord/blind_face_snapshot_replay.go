@@ -162,7 +162,7 @@ func snapshotBlindFaces(ctx context.Context, events []ReplayBlindFaceEvent, b *p
 					return nil, false, err
 				}
 				e := ce.Edge
-				if e == nil || e.Start == nil || e.End == nil || len(e.Faces) != 2 || e.RetainedCurve || e.Level != nil || e.Denot != nil || e.Start.Level != nil || e.End.Level != nil || e.Start.Denot != nil || e.End.Denot != nil || !blindCurveEqual(e.Curve, e.Curve) {
+				if e == nil || e.Start == nil || e.End == nil || len(e.Faces) != 2 || e.RetainedCurve || e.Level != nil || e.Denot != nil || e.Start.Note != nil || e.End.Note != nil || e.Start.Denot != nil || e.End.Denot != nil || !blindCurveEqual(e.Curve, e.Curve) {
 					return nil, false, nil
 				}
 				v := blindEdgeSnapshot{edge: e, forward: ce.Forward, start: e.Start, end: e.End, startPos: e.Start.Position, endPos: e.End.Position, startBound: e.Start.Bound, endBound: e.End.Bound, curve: e.Curve, count: len(e.Faces), selector: e.SelectorDirection}
@@ -219,7 +219,7 @@ func recheckBlindFaces(ctx context.Context, faces []blindFaceSnapshot, b *proofb
 				}
 				ce := l.CoEdges[j]
 				e := ce.Edge
-				if e == nil || e != old.edge || ce.Forward != old.forward || e.Start != old.start || e.End != old.end || e.Start == nil || e.End == nil || len(e.Faces) != old.count || !blindCurveEqual(e.Curve, old.curve) || !replaySameVecBits(e.SelectorDirection, old.selector) || !replaySameVecBits(e.Start.Position, old.startPos) || !replaySameVecBits(e.End.Position, old.endPos) || !blindUnitBits(e.Start.Bound, old.startBound) || !blindUnitBits(e.End.Bound, old.endBound) || e.Level != nil || e.Denot != nil || e.Start.Level != nil || e.End.Level != nil || e.Start.Denot != nil || e.End.Denot != nil {
+				if e == nil || e != old.edge || ce.Forward != old.forward || e.Start != old.start || e.End != old.end || e.Start == nil || e.End == nil || len(e.Faces) != old.count || !blindCurveEqual(e.Curve, old.curve) || !replaySameVecBits(e.SelectorDirection, old.selector) || !replaySameVecBits(e.Start.Position, old.startPos) || !replaySameVecBits(e.End.Position, old.endPos) || !blindUnitBits(e.Start.Bound, old.startBound) || !blindUnitBits(e.End.Bound, old.endBound) || e.Level != nil || e.Denot != nil || e.Start.Note != nil || e.End.Note != nil || e.Start.Denot != nil || e.End.Denot != nil {
 					return false, nil
 				}
 				scalars, flags := blindEdgeBits(e)

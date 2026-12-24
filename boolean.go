@@ -764,7 +764,7 @@ func withThreadCut(ctx context.Context, chord float64, groove *Body) (context.Co
 	if err != nil {
 		return nil, err
 	}
-	return meshbool.WithCornerCharge(context.WithValue(ctx, operandChordKey{}, chord), walls), nil
+	return meshbool.WithThreadWalls(context.WithValue(ctx, operandChordKey{}, chord), walls), nil
 }
 
 // evaluateBooleanMeshes runs the mesh-boolean pipeline

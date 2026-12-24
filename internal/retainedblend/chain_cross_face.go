@@ -550,8 +550,10 @@ func (cx *crossChain) clipCylinderFace(f *topo.Face) (int, map[int]map[int]bool,
 					if !ce.rim.onRim(p, w.beta[v]) {
 						return 0, nil, fmt.Errorf("%w: a wall touches the base plane off the chain", decaderr.ErrUnsupported)
 					}
-					g[v] = -cx.d
-					continue
+					if cx.facesOf(v)[cx.faceIndex[ce.faces[0]]] {
+						g[v] = rimDepth(dep, cx.d, cx.slack)
+						continue
+					}
 				}
 				gv := dep - cx.d
 				if gv > b+w.tau {
@@ -579,6 +581,7 @@ func (cx *crossChain) clipCylinderFace(f *topo.Face) (int, map[int]map[int]bool,
 				if err := w.fits(gv, b+w.tau, "the wall"); err != nil {
 					return 0, nil, err
 				}
+				g[v] = gv
 			}
 		}
 		// The seam is a boundary edge of the face, which one facet holds; an inner edge near the seam's line (the

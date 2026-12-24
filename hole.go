@@ -376,7 +376,7 @@ func holeInput(ctx context.Context, b *Body, spec holeSpec) (holeplan.Input, err
 	if err != nil {
 		return in, err
 	}
-	box, err := b.Bounds()
+	box, err := b.heldBounds()
 	if err != nil {
 		return in, err
 	}

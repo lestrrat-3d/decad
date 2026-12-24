@@ -406,7 +406,7 @@ func contactPairSeparated(ma, mb *BoolMesh, pair ContactPair, last *separatingAx
 	if !ma.heldFloatLift || !mb.heldFloatLift {
 		return false
 	}
-	ta, tb := TriCorners(ma, pair.I), TriCorners(mb, pair.J)
+	ta, tb := last.corners(ma, pair.I), TriCorners(mb, pair.J)
 	m, ok := triPairScale(ta, tb)
 	if !ok {
 		return false

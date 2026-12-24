@@ -95,12 +95,12 @@ func OfRetained(b *topo.Body) Walls {
 	first := map[wallKey]int{}
 	for i, f := range faces {
 		out.same[i] = i
-		tag, ok := f.TrueCylinder.Of(f.Surface)
+		tag, ok := f.TrueCylinder().Of(f.Surface)
 		producer, stacked := stackedWall(f)
 		if !ok || !stacked || !f.RetainedTag || f.TagDeparture != 0 || f.HasAxialDelta || f.ExtentDelta != 0 || f.Denoted != nil {
 			continue
 		}
-		out.Tags[i], out.built[i] = tag, f.TrueCylinder.Tag
+		out.Tags[i], out.built[i] = tag, f.TrueCylinder().Tag
 		key := wallKey{producer, tag, f.Reversed}
 		if j, seen := first[key]; seen {
 			out.same[i] = j

@@ -33,6 +33,12 @@ func sourceGroup(owner *topo.Body, operand, ordinal int, f *topo.Face, flip bool
 	group = chordedLoftPlane(group, owner, f)
 	group = displacedWall(group, f, walls)
 	group.TruePlane = facetedrecord.SourceTruePlane(group, f)
+	switch {
+	case f.TrueWall() != nil:
+		group.TrueWall = f.TrueWall()
+	case group.TrueWall == nil:
+		group.TrueWall = exactWall(group)
+	}
 	// A mesh result face descends from f, so it carries every role f is
 	// selected by: its own as Origins, which recognizers match faces by,
 	// and those an analytic Boolean attributed to it as Upstream.
@@ -108,6 +114,7 @@ func prepBoolMesh(ctx context.Context, m *topo.Mesh, src []int, retained bool) (
 		beta = planarVertexBounds(m, bm.Boxes, rec)
 	}
 	bm.SetVertexBounds(beta)
+	setSplitFaces(bm, m)
 	if rec != nil {
 		setPlanarBounds(bm, m, rec)
 	}
@@ -116,6 +123,24 @@ func prepBoolMesh(ctx context.Context, m *topo.Mesh, src []int, retained bool) (
 		bm.SetCylinderSlabBounds(retainedCylinderOf(m))
 	}
 	return bm, nil
+}
+
+// setSplitFaces gives the facets of each true face that m holds as several faces (topo.FaceTruth.Split) one number.
+func setSplitFaces(bm *meshbool.BoolMesh, m *topo.Mesh) {
+	first := map[*topo.SplitFace]int{}
+	for t, f := range m.Source {
+		if f == nil || f.Split() == nil {
+			continue
+		}
+		if bm.TrueFace == nil {
+			bm.TrueFace = map[int]int{}
+		}
+		src := bm.Src[t]
+		if _, ok := first[f.Split()]; !ok {
+			first[f.Split()] = src
+		}
+		bm.TrueFace[src] = first[f.Split()]
+	}
 }
 
 // booleanProofBounds composes the independent, non-negative volume and area

@@ -23,7 +23,17 @@ func Restate(ctx context.Context, body *topo.Body, fp Payload, chord float64) (*
 		if sigma := fp.SurfaceBounds(); sigma != nil {
 			return restateSurface(ctx, body, fp, sigma, chord)
 		}
-		return nil, decaderr.NewMeshBoundError(chord, fp.MeshBound)
+		// A corner's vertex bound can overstate how far apart the surfaces lie
+		// (agent-docs/faceted-vertex-bounds-design.md §3.2.3).
+		bound := fp.BoundaryBound()
+		if chord < bound {
+			return nil, decaderr.NewMeshBoundError(chord, bound)
+		}
+		facets := make([]float64, len(fp.Tris))
+		for t, tri := range fp.Tris {
+			facets[t] = min(bound, max(fp.VertexBound[tri[0]], fp.VertexBound[tri[1]], fp.VertexBound[tri[2]]))
+		}
+		return restateSurface(ctx, body, fp, facets, chord)
 	}
 	src, err := facetproof.RestateSources(ctx, topobuild.Faces(body), fp.FaceOf,
 		len(fp.Verts), len(fp.VertexBound), len(fp.Tris))

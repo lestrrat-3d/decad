@@ -38,6 +38,15 @@ func (r *CapRecord) Under(xform r3.Transform) *CapRecord {
 	return r
 }
 
+// SplitFace is one true face that a mesh holds as several faces, such as a flat
+// bevel whose triangles rounding leaves off one plane. The faces share the
+// pointer (agent-docs/faceted-vertex-bounds-design.md §3.2.1). Trimming, moving
+// or scaling a body keeps what it states.
+type SplitFace struct {
+	// Part is the producer's number for the face.
+	Part int
+}
+
 // PlaneRim states that a face's true patch meets a plane in exactly one circle
 // and lies on one side of that plane (agent-docs/faceted-source-retention-design.md
 // §3.6). O, N, C and R are floats read as exact rationals.
@@ -142,8 +151,8 @@ type Face struct {
 	// TruePlane is facetedrecord.Group.TruePlane on a face of a mesh Boolean. A prism's straight wall carries the exact
 	// statement when its recorded line proves it (prismrecord.Payload.StateWallPlane). It is nil for every other face.
 	TruePlane *TruePlane
-	// TrueCylinder is facetedrecord.Group.TrueCylinder on a face of a mesh Boolean, nil for every other face.
-	TrueCylinder *TrueCylinder
+	// truth holds what is stated of the face's true patch past Surface (FaceTruth), nil where nothing is.
+	truth *FaceTruth
 	// FilletCarrier applies only to this retained torus surface.
 	FilletCarrier *FilletCarrier
 	// FlatPatch marks a built Plane face whose true patch is a planar region

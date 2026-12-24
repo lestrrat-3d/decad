@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/capplane"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -24,6 +25,91 @@ import (
 type MeshRims struct {
 	Cell    []int
 	Records []topo.PlaneRim
+	// Part[i], where set, numbers the true face triangle i is a part of, or is negative. Rounding leaves the triangles of
+	// one true face on several planes; the solid's faces of one part carry one topo.SplitFace.
+	Part []int
+	// Surfaces names the exact surface of a part, for the Cut that uses the solid at once.
+	Surfaces map[int]meshbool.TrueSurface
+}
+
+// part marks the triangles from the last marked one to upTo as parts of true face face.
+func (r *MeshRims) part(face, upTo int) {
+	for len(r.Part) < upTo {
+		r.Part = append(r.Part, face)
+	}
+}
+
+// surface states the exact surface of part face, unless ok is false.
+func (r *MeshRims) surface(face int, s meshbool.TrueSurface, ok bool) {
+	if !ok {
+		return
+	}
+	if r.Surfaces == nil {
+		r.Surfaces = map[int]meshbool.TrueSurface{}
+	}
+	r.Surfaces[face] = s
+}
+
+// addSplitSurfaces adds to known the exact surfaces of the split faces of the solid built from rims. It must read the
+// solid before another body with parts of its own is cut from it.
+func addSplitSurfaces(known meshbool.SplitSurfaces, solid *topo.Body, rims MeshRims) {
+	for _, f := range topobuild.Faces(solid) {
+		split := f.Split()
+		if split == nil {
+			continue
+		}
+		if s, ok := rims.Surfaces[split.Part]; ok {
+			known[split] = s
+		}
+	}
+}
+
+// bevelOf is the exact surface the chamfer's bevel of setback d lies on along segment i of the loop. At height h over the
+// face it passes the segment moved by d + h into the material, so it is a plane along a line and a cone along an arc. It
+// reports false for an edge that does not bound how far its true curve lies from the held one.
+func (l *chamferLoop) bevelOf(i int, d float64) (meshbool.TrueSurface, bool) {
+	if len(l.edges) != len(l.segs) || l.segs[i].held {
+		return meshbool.TrueSurface{}, false
+	}
+	s, e := l.segs[i], l.edges[i]
+	if !e.CurveBounded || !(e.CurveBound >= 0) || math.IsInf(e.CurveBound, 0) {
+		return meshbool.TrueSurface{}, false
+	}
+	if !s.arc {
+		return l.bevelPlane(s.p0, s.p1.sub(s.p0).unit(), l.materialNormal(s, s.p0), d, 2*e.CurveBound)
+	}
+	moved := s.r + d
+	if l.toward(s) {
+		moved = s.r - d
+	}
+	if !(moved > 0) {
+		return meshbool.TrueSurface{}, false
+	}
+	origin := l.to3(s.c, 0)
+	return meshbool.TrueSurface{Screw: &surfacegeom.Screw{Origin: origin, Axis: l.n, Radial: l.u, Turn: l.v,
+		Rho1: moved, Rho2: s.r, Z2: -d, Delta: 2*e.CurveBound + surfaceRound(origin, s.r+d)}}, true
+}
+
+// bevelPlane is the plane of a bevel of setback d that runs from p along t, for into the direction into the material.
+func (l *chamferLoop) bevelPlane(p, t, into pt2, d, bound float64) (meshbool.TrueSurface, bool) {
+	at := l.to3(p, 0)
+	return l.planeAt(p.add(into.scale(d)), l.u.Scale(t.x).Add(l.v.Scale(t.y)), l.u.Scale(into.x).Add(l.v.Scale(into.y)).Add(l.n),
+		bound+surfaceRound(at, d))
+}
+
+// planeAt is the plane through the point p of the face that holds the directions u and v.
+func (l *chamferLoop) planeAt(p pt2, u, v r3.Vec, delta float64) (meshbool.TrueSurface, bool) {
+	frame, err := r3.NewFrame(l.to3(p, 0), u, v)
+	if err != nil {
+		return meshbool.TrueSurface{}, false
+	}
+	plane, ok := meshbool.SourcePlaneOfFrame(frame, delta)
+	return meshbool.TrueSurface{Plane: &plane}, ok
+}
+
+// surfaceRound allows for the rounding of a surface placed at a point and read within reach of it.
+func surfaceRound(at r3.Vec, reach float64) float64 {
+	return 0x1p-44 * (math.Abs(at.X) + math.Abs(at.Y) + math.Abs(at.Z) + reach + 1)
 }
 
 // cellRound is the allowance, in millimetres, every cell test adds for the float rounding of the plane-local
@@ -515,6 +601,46 @@ func (r chamferRun) arcColumns(cr cutterRings) []int {
 		}
 		if j < r.count-1 || last.arc {
 			at++
+		}
+	}
+	return out
+}
+
+// trueFaces numbers, for each ring edge j to j+1 of the cutter, the true face its cells are parts of: a segment's bevel
+// or the straight extension past an end. An edge on the margin side is negative. It follows polyline's layout.
+func (r chamferRun) trueFaces(cr cutterRings) []int {
+	var faces []int
+	add := func(face, edges int) {
+		for range edges {
+			faces = append(faces, face)
+		}
+	}
+	first, last := r.seg(0), r.seg(r.count-1)
+	switch {
+	case cr.runOut.cells[0] > 0:
+		// The run-out follows the segment's own circle, so it is part of the same cone.
+		add(0, cr.runOut.cells[0])
+	case first.arc:
+		add(r.count, 1)
+	}
+	for j := range r.count {
+		add(j, cr.cells[j])
+	}
+	switch {
+	case cr.runOut.cells[1] > 0:
+		add(r.count-1, cr.runOut.cells[1])
+	case last.arc:
+		add(r.count+1, 1)
+	}
+	out := make([]int, len(cr.rings[0]))
+	for j := range out {
+		from := j
+		if cr.flipped {
+			from = len(out) - 2 - j
+		}
+		out[j] = -1
+		if from >= 0 && from < len(faces) {
+			out[j] = faces[from]
 		}
 	}
 	return out

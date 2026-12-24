@@ -172,9 +172,10 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[twistsweep.Payload]():          {"Check"},
 	reflect.TypeFor[twistsweep.CompositePayload](): {"Check"},
 	reflect.TypeFor[coilshell.Payload]():           {"Held"},
-	reflect.TypeFor[facetedPayload]():              {"HeldChecks"},
-	reflect.TypeFor[helicalsweep.Payload]():        {"held"},
-	reflect.TypeFor[sweepmitre.Payload]():          {"Held"},
+	// The body holds the payload's WideBound.
+	reflect.TypeFor[facetedPayload]():       {"HeldChecks", "Wide", "WideMesh"},
+	reflect.TypeFor[helicalsweep.Payload](): {"held"},
+	reflect.TypeFor[sweepmitre.Payload]():   {"Held"},
 	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii", "GeometryPending", "HeldChecks",
 		// UnionSources only lets a later Boolean build from exact sections. It says nothing about this body.
 		"UnionSources"},

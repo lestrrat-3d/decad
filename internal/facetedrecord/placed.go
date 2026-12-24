@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -212,6 +213,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		if exact != nil || delta != r3.Identity() {
 			next.Groups[i].FilletCarrier = nil
 			next.Groups[i].TrueCylinder = nil
+			next.Groups[i].TrueWall = nil
 		}
 		if exact != nil {
 			if err := ExactGroupPlaced(&next.Groups[i], exact, delta, fp.Verts, reach); err != nil {
@@ -347,10 +349,21 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	}
 	next.Verts, next.Tris = placed.Verts, placed.Tris
 	next.HeldChecks = withHeldCheck(fp.HeldChecks, placed.Held)
+	boundary, carried := placedBoundary(fp, placed)
 	next.VertexBound, next.MeshBound, next.VolSymDiff = placed.VertexBound, placed.MeshBound, placed.VolSymDiff
-	next.SurfaceBound, next.SurfaceMesh = placedSurfaceBounds(fp, placed), occupancy.Binding{}
+	next.SurfaceBound, next.SurfaceMesh = placedSurfaceBounds(fp, placed, proofbound.AbsSumUpper(1, charge.Stretch)), occupancy.Binding{}
 	if next.SurfaceBound != nil {
 		next.SurfaceMesh = occupancy.Bind(next.Verts, next.Tris)
+	}
+	next.Boundary, next.BoundaryMesh = 0, occupancy.Binding{}
+	var slabs []meshbool.FacetSlab
+	if !rebuilt {
+		slabs = fp.carriedSlabs(placed.Verts, placed.Tris, placed.VertexBound, proofbound.AbsSumUpper(1, charge.Stretch),
+			func(tri [3]int) float64 { return placedGrowth(fp, placed, tri) })
+	}
+	next.BindFacetSlabs(slabs)
+	if carried && !rebuilt {
+		next.BindBoundary(boundary)
 	}
 	// The occupancy record describes the unplaced leaves; Refine reads it only
 	// before placement, so a placed copy drops it.
@@ -385,6 +398,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	next.DPair = max(next.DPair, proofbound.AbsSumUpper(
 		proofbound.ProductUpper(fp.DPair, proofbound.AbsSumUpper(1, charge.Stretch)),
 		proofbound.ProductUpper(2, placed.MeshBound)))
+	next.BindWide(fp.WideBound().Placed(proofbound.AbsSumUpper(1, charge.Stretch), placed.MeshBound))
 	if proofbound.IsNonFinite(next.DPair) {
 		return nil, fmt.Errorf("%w: the placed pair diameter has no finite proof", decaderr.ErrUnsupported)
 	}
@@ -463,13 +477,40 @@ func placedPatchLabels(source *topo.Body, placed Payload) []int {
 	return p.FaceOf
 }
 
-// placedSurfaceBounds carries a refined payload's surface bounds σ(f) through
-// one rigid placement (agent-docs/body-refine-design.md §6): every held vertex
-// moved by at most the growth placement charged its own vertex bound, so a
-// facet's two-sided surface claim grows by its largest corner growth. The
-// float difference of the two bounds is stepped up one float so it stays
-// above the true growth. A payload without proven surface bounds keeps none.
-func placedSurfaceBounds(fp Payload, placed facetproof.PlacedMesh) []float64 {
+// placedBoundary carries BoundaryBound through a placement. A vertex bound β grows by the stretch times β plus the
+// vertex's rounding. BoundaryBound is no larger than the largest β, so the largest growth covers its stretch, and once
+// more the largest rounding. It reports false where the payload states none.
+func placedBoundary(fp Payload, placed facetproof.PlacedMesh) (float64, bool) {
+	bound := fp.BoundaryBound()
+	if bound >= fp.MeshBound || len(placed.VertexBound) != len(fp.VertexBound) {
+		return 0, false
+	}
+	grow := 0.0
+	for v, beta := range placed.VertexBound {
+		if d := beta - fp.VertexBound[v]; d > 0 {
+			grow = max(grow, math.Nextafter(d, math.Inf(1)))
+		}
+	}
+	return proofbound.AbsSumUpper(bound, grow, grow), true
+}
+
+// placedGrowth is the most that placed raised the vertex bound of a corner of tri. A corner's rounding is part of that. The
+// float difference of the two bounds is stepped up one float so it stays above the true one.
+func placedGrowth(fp Payload, placed facetproof.PlacedMesh, tri [3]int) float64 {
+	grow := 0.0
+	for _, v := range tri {
+		if d := placed.VertexBound[v] - fp.VertexBound[v]; d > 0 {
+			grow = max(grow, math.Nextafter(d, math.Inf(1)))
+		}
+	}
+	return grow
+}
+
+// placedSurfaceBounds carries a refined payload's surface bounds σ(f) through one rigid placement that stretches a length
+// by at most stretch (agent-docs/body-refine-design.md §6). σ(f) is a distance to the facet and not to its plane: the
+// stretch scales it, and the rounding of the facet's corners moves no point of the facet by more than placedGrowth. A
+// payload without proven surface bounds keeps none.
+func placedSurfaceBounds(fp Payload, placed facetproof.PlacedMesh, stretch float64) []float64 {
 	sigma := fp.SurfaceBounds()
 	if sigma == nil || len(placed.Tris) != len(fp.Tris) || len(placed.VertexBound) != len(fp.VertexBound) {
 		return nil
@@ -479,13 +520,7 @@ func placedSurfaceBounds(fp Payload, placed facetproof.PlacedMesh) []float64 {
 		if tri != fp.Tris[t] {
 			return nil
 		}
-		grow := 0.0
-		for _, v := range tri {
-			if d := placed.VertexBound[v] - fp.VertexBound[v]; d > 0 {
-				grow = max(grow, math.Nextafter(d, math.Inf(1)))
-			}
-		}
-		out[t] = proofbound.AbsSumUpper(sigma[t], grow)
+		out[t] = proofbound.AbsSumUpper(proofbound.ProductUpper(sigma[t], stretch), placedGrowth(fp, placed, tri))
 		if proofbound.IsNonFinite(out[t]) {
 			return nil
 		}

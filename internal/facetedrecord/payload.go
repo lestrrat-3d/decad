@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/flushface"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/smoothloft"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -172,6 +173,23 @@ type Payload struct {
 
 	Xform r3.Transform
 
+	// Wide is the body's topo.WideBound, stated by a mesh Boolean, a placement or
+	// a scale of an unproven body. It is read only while WideMesh matches Verts and
+	// Tris, so a rewrite of the mesh drops it and the body derives a wider one.
+	Wide     *topo.WideBound
+	WideMesh occupancy.Binding
+
+	// Boundary bounds how far apart the held mesh and the true boundary lie, where a corner's vertex bound overstates that
+	// (agent-docs/faceted-vertex-bounds-design.md §3.2.3). It is read only while BoundaryMesh matches Verts and Tris.
+	Boundary     float64
+	BoundaryMesh occupancy.Binding
+
+	// FacetSlab bounds, per facet, how far its true piece lies from its plane and from the facet, where a corner's vertex bound
+	// overstates that (agent-docs/faceted-vertex-bounds-design.md §3.2.4). It is read only while SlabMesh matches Verts and
+	// Tris.
+	FacetSlab []meshbool.FacetSlab
+	SlabMesh  occupancy.Binding
+
 	// Occupancy is the convex-leaf Union record of
 	// agent-docs/body-refine-design.md §5, set only by a mesh Union whose two
 	// operands each carry one. It is read only while its Mesh binding matches
@@ -192,6 +210,94 @@ type Payload struct {
 	// PlacedSourceMesh matches Verts and Tris (PlacementSourceRecord).
 	PlacedSource     *PlacementSource
 	PlacedSourceMesh occupancy.Binding
+}
+
+// BindWide states w for the payload's own held mesh.
+func (fp *Payload) BindWide(w *topo.WideBound) {
+	fp.Wide, fp.WideMesh = w, occupancy.Binding{}
+	if w != nil {
+		fp.WideMesh = occupancy.Bind(fp.Verts, fp.Tris)
+	}
+}
+
+// BindBoundary states bound as Boundary for the payload's own held mesh, or drops the one it had when bound is no
+// smaller than MeshBound.
+func (fp *Payload) BindBoundary(bound float64) {
+	fp.Boundary, fp.BoundaryMesh = 0, occupancy.Binding{}
+	if bound < fp.MeshBound {
+		fp.Boundary, fp.BoundaryMesh = bound, occupancy.Bind(fp.Verts, fp.Tris)
+	}
+}
+
+// BoundaryBound bounds how far apart the held mesh and the true boundary lie: Boundary where it is stated for this held
+// mesh, and MeshBound otherwise.
+func (fp Payload) BoundaryBound() float64 {
+	if !fp.BoundaryMesh.Matches(fp.Verts, fp.Tris) {
+		return fp.MeshBound
+	}
+	return min(fp.Boundary, fp.MeshBound)
+}
+
+// BindFacetSlabs states slabs as FacetSlab for the payload's own held mesh, or drops the one it had when slabs is nil.
+func (fp *Payload) BindFacetSlabs(slabs []meshbool.FacetSlab) {
+	fp.FacetSlab, fp.SlabMesh = slabs, occupancy.Binding{}
+	if slabs != nil {
+		fp.SlabMesh = occupancy.Bind(fp.Verts, fp.Tris)
+	}
+}
+
+// FacetSlabs returns FacetSlab where it is stated for this held mesh, or nil.
+func (fp Payload) FacetSlabs() []meshbool.FacetSlab {
+	if len(fp.FacetSlab) != len(fp.Tris) || !fp.SlabMesh.Matches(fp.Verts, fp.Tris) {
+		return nil
+	}
+	return fp.FacetSlab
+}
+
+// carriedSlabs is FacetSlabs on the image of the held mesh under a map that stretches a length by at most stretch. The
+// image is verts and tris, with the vertex bounds beta, and round gives how far a facet's corners were rounded at most.
+// It is nil where the payload states none, or where a facet's corners changed.
+func (fp Payload) carriedSlabs(verts []r3.Vec, tris [][3]int, beta []float64, stretch float64, round func(tri [3]int) float64) []meshbool.FacetSlab {
+	held := fp.FacetSlabs()
+	if held == nil || len(tris) != len(held) || len(verts) != len(fp.Verts) || len(beta) != len(verts) {
+		return nil
+	}
+	out := make([]meshbool.FacetSlab, len(held))
+	for t, tri := range tris {
+		if tri != fp.Tris[t] {
+			return nil
+		}
+		out[t] = held[t].Carried([3]r3.Vec{verts[tri[0]], verts[tri[1]], verts[tri[2]]}, stretch, round(tri))
+		// The facet's own bound holds the piece as well.
+		out[t].Half = min(out[t].Half, max(beta[tri[0]], beta[tri[1]], beta[tri[2]]))
+		if proofbound.IsNonFinite(out[t].Reach) {
+			return nil
+		}
+	}
+	return out
+}
+
+// MoveTruth raises every bound on the held mesh by by, for a true solid whose surface lies up to by away from the one the
+// payload was proved against.
+func (fp *Payload) MoveTruth(by float64) {
+	boundary, slabs := fp.BoundaryBound(), slices.Clone(fp.FacetSlabs())
+	for i, bound := range fp.VertexBound {
+		fp.VertexBound[i] = proofbound.AbsSumUpper(bound, by)
+	}
+	fp.MeshBound = facetproof.FacetBoundMax(fp.Tris, fp.VertexBound)
+	fp.BindBoundary(proofbound.AbsSumUpper(boundary, by))
+	for t, slab := range slabs {
+		slabs[t] = slab.Moved(by)
+	}
+	fp.BindFacetSlabs(slabs)
+}
+
+// WideBound is the bound BindWide stated for this held mesh, or nil.
+func (fp Payload) WideBound() *topo.WideBound {
+	if fp.Wide == nil || !fp.WideMesh.Matches(fp.Verts, fp.Tris) {
+		return nil
+	}
+	return fp.Wide
 }
 
 // CapSideRecord is one carried side of a mesh Boolean result (agent-docs/coplanar-contact-design.md §28): the true solid

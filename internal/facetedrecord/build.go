@@ -52,6 +52,7 @@ func buildWithCarriers(ctx context.Context, env topo.Env, pp Payload,
 	pp.Enclosure = nil
 	body.Payload = pp
 	body.HeldChecks = slices.Clone(pp.HeldChecks)
+	body.Wide = pp.WideBound()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -82,6 +83,7 @@ func BuildWithProofBounded(ctx context.Context, budget *proofbound.WorkBudget, e
 	pp.Enclosure = nil
 	body.Payload = pp
 	body.HeldChecks = slices.Clone(pp.HeldChecks)
+	body.Wide = pp.WideBound()
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
@@ -112,6 +114,7 @@ func BuildWithProofReplay(ctx context.Context, budget *proofbound.WorkBudget, en
 	pp.Enclosure = nil
 	body.Payload = pp
 	body.HeldChecks = slices.Clone(pp.HeldChecks)
+	body.Wide = pp.WideBound()
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}

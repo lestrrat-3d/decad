@@ -516,3 +516,29 @@ func findEdge(body *topo.Body, key lineKey, slack float64, ok func(*topo.Edge) b
 	}
 	return found, found != nil
 }
+
+// rimDepth is the signed distance past the setback plane, at height t, of a held vertex of the rim (rimVertices),
+// whose true height is zero. h is its held height on the wall's side. The cut of a held edge lies on the setback plane
+// when each end is read at its own height, so a rim vertex below the setback is read there. A height within slack of the
+// rim's plane is the plane's. At or past the setback the vertex has moved by more than the blend's size and its held
+// height would keep it; the rim's own height then cuts the held edge at the fraction where the setback plane cuts the
+// true edge, so the cut lies within the facet's bound of the true cut.
+func rimDepth(h, t, slack float64) float64 {
+	if math.Abs(h) <= slack || h >= t {
+		return -t
+	}
+	return h - t
+}
+
+// rimVertices are the vertices a face shares with the face across the rim, whose index is across. A held vertex is a
+// rim vertex when it is one of them and its bound reaches the rim; a vertex that is only near the rim keeps its own
+// height, however large its bound.
+func (w *work) rimVertices(across int) map[int]bool {
+	out := map[int]bool{}
+	for _, f := range facetsOfFace(w.fp.FaceOf, across) {
+		for _, v := range w.fp.Tris[f] {
+			out[v] = true
+		}
+	}
+	return out
+}

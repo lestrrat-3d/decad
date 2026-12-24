@@ -139,11 +139,11 @@ func PairCuts(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, budget *
 }
 
 func boundedPairCuts(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf func(proof.Xpt) string, budget *PairCutsBudget) (*PairCutsResult, error) {
-	return boundedPairCutsForOperation(ctx, ma, mb, memo, keyOf, budget, false)
+	return boundedPairCutsForOperation(ctx, ma, mb, memo, keyOf, budget, OpCut)
 }
 
 func boundedPairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf func(proof.Xpt) string,
-	budget *PairCutsBudget, allowContained bool) (*PairCutsResult, error) {
+	budget *PairCutsBudget, op OperationKind) (*PairCutsResult, error) {
 	if budget != nil && budget.replay != nil {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -155,13 +155,13 @@ func boundedPairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *Co
 			return nil, err
 		}
 	}
-	return pairCutsImpl(ctx, ma, mb, memo, keyOf, budget, allowContained)
+	return pairCutsImpl(ctx, ma, mb, memo, keyOf, budget, op)
 }
 
 // pairCutsImpl is called only after the replay wrapper reserves its fixed
 // escaped locals and closures. The compiler may allocate those at entry.
 func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf func(proof.Xpt) string,
-	budget *PairCutsBudget, allowContained bool) (*PairCutsResult, error) {
+	budget *PairCutsBudget, op OperationKind) (*PairCutsResult, error) {
 	var cutsA, cutsB map[int][]Xseg
 	var replayCutsA, replayCutsB [][]Xseg
 	if budget != nil && budget.replay != nil {
@@ -254,6 +254,10 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 		return nil
 	}
 	maxRim := 0.0
+	// segments lists every contact segment, for the bound of the corners
+	// between them. One an edge rule accepts later stays listed: reading more
+	// segments at a point can only withhold a bound.
+	var segments []rimSegment
 	// touchedA and touchedB are the facets of each operand that meet the
 	// other, which the held-mesh gate reads once classification is done.
 	var touchedA, touchedB []int
@@ -429,14 +433,19 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 			rim = trimClearRim(ma, mb, i, j, c, RimBound(ma.contactSlab(i), mb.contactSlab(j), c.Sin2))
 		}
 		maxRim = max(maxRim, rim)
-		for _, p := range []proof.Xpt{c.P0, c.P1} {
+		segment := rimSegment{p: [2]proof.Xpt{c.P0, c.P1}, facet: [2]int{i, j}, rim: rim, inside: insideFacets(c)}
+		for e, p := range segment.p {
 			k, err := budget.pointKey(ctx, p, keyOf)
 			if err != nil {
 				return err
 			}
+			segment.key[e] = k
 			if err := setRim(k, rim); err != nil {
 				return err
 			}
+		}
+		if segments, appendErr = appendReplay(ctx, segments, segment, budget); appendErr != nil {
+			return appendErr
 		}
 		if c.EdgeA >= 0 || c.EdgeB >= 0 {
 			// The segment runs ALONG a facet edge. Graze or crossing is not
@@ -650,7 +659,7 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 				}
 				skipCut, grazed = true, true
 			} else if side != EdgeCrossing {
-				if allowContained && side == EdgeGraze && p.C.EdgeB < 0 {
+				if op != OpCut && side == EdgeGraze && p.C.EdgeB < 0 {
 					contained, err := containedGraze(ctx, ma, p.I, p.C.EdgeA, mb, p.J, replay)
 					if err != nil {
 						return nil, err
@@ -689,7 +698,7 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 				}
 				skipCut, grazed = true, true
 			} else if side != EdgeCrossing {
-				if allowContained && side == EdgeGraze && p.C.EdgeA < 0 {
+				if op != OpCut && side == EdgeGraze && p.C.EdgeA < 0 {
 					contained, err := containedGraze(ctx, mb, p.J, p.C.EdgeB, ma, p.I, replay)
 					if err != nil {
 						return nil, err
@@ -856,6 +865,17 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 		}
 		cp.legacyPoints = every
 	}
+
+	unproven, err := settleRimCorners(ctx, ma, mb, segments, nil, op, setRim, func(n int) error {
+		if err := budget.SpendWork(ctx, uint64(n)); err != nil {
+			return err
+		}
+		return budget.ReserveRecords(ctx, uint64(n))
+	})
+	if err != nil {
+		return nil, err
+	}
+	ma.UnprovenCorner = ma.UnprovenCorner || unproven
 
 	res := &PairCutsResult{CutsA: cutsA, CutsB: cutsB, replayCutsA: replayCutsA, replayCutsB: replayCutsB, replayBlockedA: replayBlockedA, replayBlockedB: replayBlockedB, replayRims: replayRims, BlockedA: blockedA, BlockedB: blockedB, Rims: rims, MaxRim: maxRim}
 	if len(cp.coplanarA) > 0 {

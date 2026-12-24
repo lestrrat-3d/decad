@@ -1754,6 +1754,9 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   an unbounded broad set could otherwise crowd out a tight contact and lose a
   witness. A broad set under the facet caps can still reach the nearest-point
   search's pair cap, which can only lose a witness and refuse.
+- **The depth search looks past the slack before it refuses.** A point deeper than the threshold lies farther than the
+  threshold from the other face, so the facets gathered within it hold such a point only by their size. Before the gate
+  refuses a face pair it gathers out to twice the threshold and searches again for the same depth.
 - **A strict held-triangle gap uses exact distance when projection gaps are too
   small.** `meshbool.DisjointTriDistanceAbove` first proves the two closed
   triangles disjoint with exact separating axes, including in-plane axes for

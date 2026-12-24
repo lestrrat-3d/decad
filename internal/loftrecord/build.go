@@ -485,6 +485,7 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 	pl.Chorded = loftmesh.IsChorded(pairs, sectionDelta, sectionMatchedDelta)
 	pl.wallPlanes = nil
 	if pl.Chorded && originalSections && len(pl.BlendSegs) == 0 && originalLineArcSections(pl) {
+		stateWallRims(pl, pairs, a, walls)
 		pl.wallPlanes, err = recordStraightWalls(budget, pairs, a, walls)
 		if err != nil {
 			return nil, err

@@ -488,7 +488,7 @@ func rewriteRim(ctx context.Context, env topo.Env, fp facetedrecord.Payload, r r
 	if err != nil {
 		return nil, err
 	}
-	ringB, groupB, err := w.rewriteWall(faceIndex[r.wallFace], spec.wallSetback(), r.radius, nil)
+	ringB, groupB, err := w.rewriteWall(faceIndex[r.wallFace], faceIndex[r.planeFace], spec.wallSetback(), r.radius, nil)
 	if err != nil {
 		return nil, err
 	}

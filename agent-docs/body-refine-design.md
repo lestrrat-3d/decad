@@ -196,18 +196,27 @@ point a Cut exposed may sit near a held rim (`Record.MeshBounds`).
 `σ(f) = min(δ(f), upRound(max(h(f), Excess, H)))`. Every other facet keeps `σ(f) = δ(f)`, which already proves both
 directions.
 
+**Unproven corners.** An operand or a held mesh with a corner of no proven position (vertex-bounds §3.2.1) has no
+facet bound of its own to read. Every reading above that takes the smaller of a facet's own bound and another then
+takes the other alone (`occupancyleaf.BodyDeltas`), and every facet is certified. A facet with no other reading, such
+as a coil's, leaves the body refused. The deep-point step needs no corner: it bounds how far a sliver between two walls
+reaches by the sine at which their facets cross.
+
 **Search.** For each certified facet, candidate translations are tried in a fixed order: the facet normal; the
 three faces of every near piece that the facet's centroid is least deep behind; then the normalized sums of those.
 Lengths follow the ladder from `max(floor, maxBound/64)` by a factor of 1.25 up to `maxBound`. Containment in a
 hole's inner piece is tried first. Next comes one of a piece's own local half-spaces that all three moved corners
 lie strictly beyond. Only then do world axes get ranked (piece face normals, the piece normal, edge-edge cross
-products). Floats rank, and exact local coordinates or projections decide. A piece that nothing certifies at
+products). Floats rank, and exact local coordinates or projections decide. A float projection decides alone where the
+gap or the overlap exceeds the most its rounding can move it (`separatedFloat`). A translation that leaves a corner or
+the centroid of the facet well inside the piece is given up at once (`reachesInside`). A piece that nothing certifies at
 `maxBound` is bisected across its longest edge, to depth 24, with eight ulps of slack per split. Work is charged
 per exact test against a fixed ceiling, and running out refuses with `ErrUnsupported`. Facets run on `GOMAXPROCS`
 workers. Exact pieces are built only when `Refine` first asks for them.
 
-The search is reject-only in the `CLAUDE.md` sense: a float result only proposes, and only an exact half-space,
-containment or axis admits a piece. The certificate needs no knowledge of which part is being modelled.
+The search is reject-only in the `CLAUDE.md` sense: a float result proposes, and only an exact half-space, an exact
+containment or an axis whose gap exceeds its rounding admits a piece. The certificate needs no knowledge of which part
+is being modelled.
 
 ## 6. Records
 
@@ -223,9 +232,9 @@ containment or axis admits a piece. The certificate needs no knowledge of which 
 - Both records are bound to the identity of the payload's `Verts` and `Tris` arrays (`occupancy.Binding`). Every
   producer that changes the held geometry allocates new arrays, so a record copied along with a placed or
   rewritten payload never matches and is never read. Rigid placement (`facetedrecord.Payload.Placed`) drops the
-  occupancy record. It carries the surface bounds instead: each `σ(f)` grows by the largest growth the placement
-  charged to the vertex bound of one of its corners, and is bound again to the placed arrays. A placement that
-  reorders a facet's corners, as a reflection does, drops them.
+  occupancy record. It carries the surface bounds instead: each `σ(f)` grows by the placement's stretch and by the
+  largest growth the placement charged to the vertex bound of one of its corners, and is bound again to the placed
+  arrays. A placement that reorders a facet's corners, as a reflection does, drops them.
 - `facetedrecord.Restate` serves the surface record only for a chord below the crossing floor `MeshBound`. There it
   publishes each face's largest `σ` and no vertex record. Every Boolean operand request sits at or above that floor
   (`booloperand.HeldFloor`), so the Boolean keeps today's crossing restatement. Which restatement a request gets is

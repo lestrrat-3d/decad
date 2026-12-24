@@ -38,6 +38,10 @@ type BoolMesh struct {
 	FnormsReady []bool
 	Boxes       [][2]r3.Vec
 	Src         []int
+	// TrueFace numbers the true face of each source face that is only a part of one: the source faces with one number
+	// are parts of one true face, and the edges between them are no creases (settleRimCorners). A source face it does
+	// not hold stands for a true face of its own.
+	TrueFace map[int]int
 	// VertexBound is β(v) per vertex and FacetBound δ(t) per facet, the
 	// largest of its three corners' β (agent-docs/faceted-vertex-bounds-design.md
 	// §2): a true boundary point lies within VertexBound[v] of vertex v, and
@@ -51,7 +55,11 @@ type BoolMesh struct {
 	// FacetBound except for a facet of a retained plane, whose true piece lies
 	// in that exact plane (SetSlabBounds). Read it through Slab, which applies
 	// the plane and cylinder tightenings that lazy still holds.
-	SlabBound        []float64
+	SlabBound []float64
+	// CornerSlab, when set, is SlabBound for the corners of an earlier rim: how far the true corners of facet t lie from
+	// its plane (FacetSlabs). A corner may still have slid along that plane, so only a rim's own bound reads it (rimSlab):
+	// the held-mesh gate has to see the slide.
+	CornerSlab       []float64
 	lazy             *lazySlabs
 	placedSlabMesh   *topo.Mesh
 	placedSlabBounds map[int]float64
@@ -121,20 +129,32 @@ type BoolMesh struct {
 	// Only the gate a Verify call runs for a Boolean already built sets it, on the first operand.
 	SourcePlanes bool
 	// SourcePlaneOf names the plane a facet comes from where the slab planes name none: a face its feature built, and
-	// every face of an operand the gap tolerance moved. Only separatedSourcePlanes reads it.
+	// every face of an operand the gap tolerance moved. Only truePlane reads it.
 	SourcePlaneOf func(facet int) (SourcePlane, bool)
-	// TrueSurfaceOf names the exact surface a facet's true piece lies on, where one is known. Only a charged corner reads it
-	// (WithCornerCharge).
+	// TrueSurfaceOf names the exact surface a facet's true piece lies on, where one is known. Only the
+	// corners of the rim read it (TrueSurface.near).
 	TrueSurfaceOf func(facet int) TrueSurface
 	// SourceBound bounds, for each facet, how far a point of its true piece lies from the held face. It may be smaller
 	// than FacetBound, which takes the bound of a curved face from a corner beside it, and on an operand the gap
-	// tolerance moved it leaves out the move. A nil one is not stated. Only separatedSourcePlanes calls it, so the
-	// owner builds its data on the first call.
+	// tolerance moved it leaves out the move. A nil one is not stated. Only truePlane and separatedSourcePlanes call it,
+	// so the owner builds its data on the first call.
 	SourceBound func(facet int) float64
+	// DecidedBound, set on an operand the gap tolerance moved, is VertexBound without the move: how far a held vertex lies
+	// from the moved solid the result states (agent-docs/gap-tolerance-design.md §5.2). Only settleRimCorners reads it.
+	DecidedBound []float64
 	// LeaveChainGate has the mesh pass keep the chain-depth gate's refusal in ChainRefusal and go on, for a modeling
 	// operation that leaves the gate to verification (agent-docs/command-api-design.md §3.1).
 	LeaveChainGate bool
 	ChainRefusal   error
+	// UnprovenCorner is set by the mesh pass on the first operand when a corner of the rim has no proven bound
+	// (settleRimCorners). The evaluator leaves it to verification, which cannot decide such a result.
+	UnprovenCorner bool
+	// Corners is set by the mesh pass on the first operand: how close the two surfaces are where the rim has corners.
+	Corners CornerSurface
+	// Surface, when positive, is how far apart the operand's held and true boundary lie at most, for one whose vertex
+	// bounds overstate that (facetedrecord.Payload.BoundaryBound). Only surfaceBound and graphWithin
+	// read it.
+	Surface float64
 	// owner maps each directed mesh edge to the facet that walks it, so the
 	// twin across a facet edge is one lookup. The graze-or-crossing call
 	// needs it: whether an in-plane edge grazes the other operand or crosses
@@ -301,7 +321,9 @@ func MeshBoolean(ctx context.Context, op OperationKind, ma, mb *BoolMesh, memo *
 // reads it (agent-docs/body-refine-design.md §5).
 type Stats struct {
 	MaxRim float64
-	MinSin float64
+	// Surface is BoolMesh.surfaceBound.
+	Surface float64
+	MinSin  float64
 	// DeepTerm is the largest, over every contact segment of facets t and u,
 	// of 2·max(Bulge_a[t], Bulge_b[u])/sin θ(t, u): +Inf when either operand
 	// tracks no bulge or a segment has no proven positive sine.
@@ -417,7 +439,7 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 
 	// A Cut can leave a cavity touching the target along the graze, so it
 	// retains the refusal instead of applying the contained-wedge rule.
-	cuts, err := pairCutsForOperation(ctx, ma, mb, memo, keyOf, op != OpCut)
+	cuts, err := pairCutsForOperation(ctx, ma, mb, memo, keyOf, op)
 	if err != nil {
 		return nil, Stats{}, err
 	}
@@ -443,6 +465,10 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 		return nil, Stats{}, coplanarRefusal(cuts, err)
 	}
 	stats := Stats{MaxRim: cuts.MaxRim, MinSin: cuts.MinSin, DeepTerm: cuts.DeepTerm, Contacts: cuts.Contacts}
+	if len(cuts.Zones) == 0 {
+		// A zone's charge is not told apart from the bounds surfaceBound replaces.
+		stats.Surface = ma.surfaceBound(mb, kept, cuts.Rims)
+	}
 	if len(cuts.Owned) > 0 {
 		stats.Coplanar = &ContactKeys{Owned: cuts.Owned, Legacy: cuts.Legacy}
 	}
@@ -546,13 +572,13 @@ func SharesVertices(t [3]int, u, v int) bool {
 }
 
 func TriCorners(m *BoolMesh, i int) [3]r3.Vec {
-	t := m.Tris[i]
-	return [3]r3.Vec{m.Verts[t[0]], m.Verts[t[1]], m.Verts[t[2]]}
+	t, verts := m.Tris[i], m.Verts
+	return [3]r3.Vec{verts[t[0]], verts[t[1]], verts[t[2]]}
 }
 
 func XtriCorners(m *BoolMesh, i int) [3]proof.Xpt {
-	t := m.Tris[i]
-	return [3]proof.Xpt{m.Xverts[t[0]], m.Xverts[t[1]], m.Xverts[t[2]]}
+	t, verts := m.Tris[i], m.Xverts
+	return [3]proof.Xpt{verts[t[0]], verts[t[1]], verts[t[2]]}
 }
 
 // newKeyMemo returns a function that reads an exact point's canonical Key

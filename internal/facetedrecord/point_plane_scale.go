@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -64,7 +65,8 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next := fp
 	next.SmoothRectSection = nil
 	next.SmoothHomotheticSection = nil
-	next.Src, _, err = mesh.Rebuild(ctx, next.Src)
+	rebuilt := false
+	next.Src, rebuilt, err = mesh.Rebuild(ctx, next.Src)
 	if err != nil {
 		return Payload{}, err
 	}
@@ -78,6 +80,16 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	// rounded held body; mesh.Round covers the rounding at both ends of a pair.
 	next.DPair = max(SourceDiameterUpper(next.Verts, next.MeshBound), proofbound.AbsSumUpper(
 		proofbound.ProductUpper(fp.DPair, s), proofbound.ProductUpper(2, mesh.Round)))
+	next.BindWide(fp.WideBound().Placed(s, mesh.Round))
+	var slabs []meshbool.FacetSlab
+	if !rebuilt {
+		slabs = fp.carriedSlabs(next.Verts, next.Tris, next.VertexBound, s, func([3]int) float64 { return mesh.Round })
+	}
+	next.BindFacetSlabs(slabs)
+	// A rebuild may move the surface past the rounding.
+	if bound := fp.BoundaryBound(); !rebuilt {
+		next.BindBoundary(proofbound.AbsSumUpper(proofbound.ProductUpper(bound, s), mesh.Round))
+	}
 	next.Xform = r3.Identity()
 	next.PointPlaneSourceEligible = false
 	next.AxialSectionJoin = false
@@ -111,6 +123,7 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 		group := &next.Groups[i]
 		group.FilletCarrier = nil
 		group.TrueCylinder = nil
+		group.TrueWall = nil
 		// A similarity scales the true patch while the record states the unscaled circle and plane
 		// (agent-docs/faceted-source-retention-design.md §3.6).
 		group.PlaneRim = nil

@@ -1403,6 +1403,8 @@ func (e *heldEmbedding) pairEmbeddedExact(i, j int, sharedI, sharedJ []int) bool
 type heldProjectedFacet struct {
 	signs  [3][3]int8
 	stable [3]bool
+	// points holds the facet's corners, so a pair test reads one record per facet.
+	points [3][3]float64
 }
 
 func (e *heldEmbedding) heldCoordinates(i int) [3][3]float64 {
@@ -1410,7 +1412,8 @@ func (e *heldEmbedding) heldCoordinates(i int) [3][3]float64 {
 }
 
 func (e *heldEmbedding) triCoordinates(tri [3]int) [3][3]float64 {
-	a, b, c := e.h.Verts[tri[0]], e.h.Verts[tri[1]], e.h.Verts[tri[2]]
+	verts := e.h.Verts
+	a, b, c := verts[tri[0]], verts[tri[1]], verts[tri[2]]
 	return [3][3]float64{{a.X, a.Y, a.Z}, {b.X, b.Y, b.Z}, {c.X, c.Y, c.Z}}
 }
 
@@ -1423,6 +1426,7 @@ func (e *heldEmbedding) projection(i int) *heldProjectedFacet {
 	}
 	p := &e.projected[i]
 	points := e.heldCoordinates(i)
+	p.points = points
 	for axis, axes := range [...][2]int{{0, 1}, {2, 0}, {1, 2}} {
 		p.stable[axis] = true
 		for k := range 3 {
@@ -1465,10 +1469,11 @@ func heldProjectionAxes(axis int) (int, int) {
 // projection has a strict separating edge. A projected contact is necessary
 // for a 3D contact, and Orient2Float abstains near rounding uncertainty.
 //
-// Copy both certificates and read both facets' indexed corners before the edge
+// Copy both certificates, with the corners they hold, before the edge
 // tests. The scan keeps the vertices fixed until all parallel readers join.
 func (e *heldEmbedding) projectionsSeparated(i, j int) bool {
-	return projectionsApart(*e.projection(i), *e.projection(j), e.heldCoordinates(i), e.heldCoordinates(j))
+	a, b := *e.projection(i), *e.projection(j)
+	return projectionsApart(a, b, a.points, b.points)
 }
 
 // projectionsApart is projectionsSeparated for the certificates a and b and the

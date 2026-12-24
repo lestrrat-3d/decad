@@ -504,6 +504,11 @@ readings are false on every mesh of such a body until `Verify` has run the check
 `Mesh.SourceFaces` lists the
 faces the triangles come from.
 
+A mesh Boolean can leave a corner whose position it cannot bound, where an edge of one body runs almost along a face of
+the other. `Document.Verify` then reports the body's validity undecided. `Body.Tessellate` still returns the body's mesh
+at any tolerance, so it exports, but `Mesh.Bound`, `Body.Bounds`, `Vertex.Position` and the edge and face readings state
+a bound larger than the whole body. `Body.Volume` keeps its own bound after a Boolean.
+
 ## Reports
 
 `Document.Verify` returns a `*decad.Report`. The report holds the effective `Request`, one `decad.BodyReport` per body,

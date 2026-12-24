@@ -843,7 +843,7 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 			}
 		}
 		base := proofbound.AbsSumUpper(delta, zDelta, lift)
-		return topobuild.NewVertex(env.Alloc, topo.Vertex{Position: held, Bound: units.Millimeters(proofbound.AbsSumUpper(base, extra)), Level: level.Ref(), Denot: mintCurve().Ref()}), nil
+		return topobuild.NewVertex(env.Alloc, topo.Vertex{Position: held, Bound: units.Millimeters(proofbound.AbsSumUpper(base, extra)), Note: topo.LevelNote(level), Denot: mintCurve().Ref()}), nil
 	}
 	var bottomV, topV []*topo.Vertex
 	// seamBottom/seamTop are the SINGLE seam vertex a lone closed walk's rim

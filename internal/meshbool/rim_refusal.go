@@ -27,3 +27,10 @@ func RefuseRimPastPair(maxRim, dPair float64) error {
 	}
 	return nil
 }
+
+// ErrUnprovenCorner is what verification reports for a boolean result with a corner no
+// proof bounds (BoolMesh.UnprovenCorner). It is known when the result is built.
+func ErrUnprovenCorner() error {
+	return ExpectedBoolean(BooleanExpectedUnsupported, fmt.Errorf(`%w: a corner where the operands' surfaces cross has no proven position bound`,
+		decaderr.ErrUnsupported))
+}

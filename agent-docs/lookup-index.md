@@ -255,7 +255,7 @@ Internal packages:
 - `tessaudit/`: Names the payload classes whose tessellation runs a facet-contact audit that a lower verification level may decline
 - `tessellation/`: Recorded-loop and band chording
 - `throughshell/`: Through-cut record recognition
-- `topo/`: Node data held by value in root topology handles
+- `topo/`: Node data behind the root topology handles
 - `topobuild/`: Topology assembly over nodes
 - `triangulation/`: Hole bridging
 - `verifiedmesh/`: Names the one tessellation internal builders borrow from the root

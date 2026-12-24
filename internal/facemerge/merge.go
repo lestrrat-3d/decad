@@ -405,13 +405,16 @@ func mergedGroup(budget *proofbound.WorkBudget, in Input, byTag []bool, facets [
 	slices.Sort(members)
 	// The merged group carries no PlaneRim: its true patch is the union of its members', which no
 	// member's claim covers (agent-docs/faceted-source-retention-design.md §3.6).
-	merged := facetedrecord.Group{Planar: true}
+	merged := facetedrecord.Group{Planar: true, Split: in.Groups[members[0]].Split}
 	var sources []*facetedrecord.SourcePatch
 	seenOrigin, seenUpstream := map[provenance.Ref]struct{}{}, map[provenance.Ref]struct{}{}
 	donor := -1
 	var records []topo.NormalRecord
 	for _, g := range members {
 		group := in.Groups[g]
+		if group.Split != merged.Split {
+			merged.Split = nil
+		}
 		merged.Origins = appendNew(merged.Origins, seenOrigin, group.Origins)
 		merged.Upstream = appendNew(merged.Upstream, seenUpstream, group.Upstream)
 		if group.Source != nil {

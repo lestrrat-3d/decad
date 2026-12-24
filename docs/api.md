@@ -339,7 +339,7 @@ Each of these returns a new body and retires its input.
 | `decad.Hole(b, face, at, diameter, depth)` | Returns a command that cuts a round hole at a point on a planar face (a planar face of a mesh solid tilted from every axis too, along its normal), or radially into a cylindrical one, through or blind (`decad.ThroughHole` or `decad.BlindHole`). `HoleCommand.Head` adds a `decad.Counterbore` or `decad.Countersink`, `HoleCommand.Thread` taps the bore with a `decad.HoleThread` built by `decad.NewHoleThread`, and `HoleCommand.Draft` leans its wall. |
 | `decad.HoleShaped(b, face, at, shape, depth)` | Returns a command that cuts a rectangular, slot, regular polygonal or outline hole (`decad.RectangularHole`, `decad.SlotHole`, `decad.PolygonHole` or `decad.OutlineHole`) in place of the round bore. It takes no head, thread or draft. |
 | `decad.LookupThread` | Reads a thread designation such as `M10`, `M10x1.25`, `1/4-20`, `#10-24` or `G1/2` into its major diameter and pitch. |
-| `decad.Thread(b, face, pitch)` | Returns a command that cuts an ISO metric thread into a cylindrical face, a rod or a bore, from its pitch, along the whole face. `ThreadCommand.Length` stops it after a stated length, `ThreadCommand.LeftHand` makes it left-handed, `ThreadCommand.Form` sets a trapezoidal or buttress groove (`decad.TrapezoidThreadForm` or `decad.ButtressThreadForm`), and `ThreadCommand.LeadIn` or `ThreadCommand.LeadInAngle` chamfers the face's ends first. |
+| `decad.Thread(b, face, pitch)` | Returns a command that cuts an ISO metric thread into a cylindrical face, a rod or a bore, from its pitch, along the whole face. `ThreadCommand.Length` stops it after a stated length, `ThreadCommand.LeftHand` makes it left-handed, `ThreadCommand.Form` sets a trapezoidal or buttress groove (`decad.TrapezoidThreadForm` or `decad.ButtressThreadForm`), and `ThreadCommand.LeadIn` or `ThreadCommand.LeadInAngle` chamfers the face's ends first. A thread that runs out of flat or chamfered ends meshes within about 0.015 mm. One cut into a bore that is already a mesh, such as a countersunk hole, stays coarser; tap that hole with `HoleCommand.Thread` instead. |
 | `decad.Boss(b, face, at, diameter, height)` | Returns a command that raises a round boss on a planar (a planar face of a mesh solid tilted from every axis too) or cylindrical face. `BossCommand.Bore` drills a blind pilot hole built by `decad.NewBossBore`, which may carry a counterbore, a countersink or a thread. `BossCommand.RootFillet` rounds the root, `BossCommand.Draft` leans the wall, `BossCommand.Ribs` braces the root with the gusset ribs of `decad.NewBossRibs`, and `BossCommand.Tilt` leans the boss. |
 | `decad.BossShaped(b, face, at, shape, height)` | Returns a command that raises a boss with a rectangular, slot or polygonal section. It takes `BossShapedCommand.Bore`, `BossShapedCommand.Draft` and `BossShapedCommand.Ribs`, and no root fillet or tilt. |
 | `decad.CutExtrude(target, s, profiles, e)`, `decad.CutRevolve(target, s, profiles, axis, a)` | Cut a solid by one or more profiles of a sketch swept by an extent or revolved, as one feature with no tool body. Profiles are united and cut once. Results record `OperationCutExtrude` or `OperationCutRevolve`. |
@@ -388,12 +388,13 @@ the distance from the world origin; 1e-10 mm at 1e6 mm is an observed example.
 
 A chain of mesh `decad.Union` calls over wire-like solids (extruded cylinders, revolved rings, swept round cords, coils)
 publishes a held bound well above its chording where two walls meet nearly tangent, as they do at every bend of a
-tube built from straight spans, and `Body.Tessellate` then refuses any tolerance below it. `decad.Cut` by extruded
+tube built from straight spans. `Body.Tessellate` refuses any tolerance below a proven held bound. `decad.Cut` by extruded
 cylinders, such as a bore, may follow. `decad.Refine(body, maxBound).Do(ctx)` proves how far the held mesh lies from the
 true solid those operations denote, facet by facet, and returns a new body, retiring the old one, whose `Tessellate`
 publishes that surface bound and succeeds at any tolerance at or above it. No vertex moves; volume, area, vertex and edge readings,
 and the bounds a later Boolean reads, stay as they were. A later `decad.Transform` keeps the refined bound, grown by
-its rounding, so refine a Union result before placing it. A straight extrusion with a hole keeps no held mesh, so
+its rounding, so refine a Union result before placing it. A chain with a corner of no proven position states a bound
+larger than the whole body until `decad.Refine` proves its surface. A straight extrusion with a hole keeps no held mesh, so
 `decad.Refine` returns the same extrusion once it tessellates within `maxBound`. A body made any other way, an already placed Union
 result, or a bound that cannot be proven within `maxBound` is `decad.ErrUnsupported`.
 
@@ -1019,3 +1020,6 @@ Branch on a sentinel with `errors.Is`.
 `Tessellate` of a faceted body at a tolerance below its minimum mesh bound returns a `*decad.MeshBoundError`, which
 also satisfies `errors.Is(err, decad.ErrUnsupported)`. Read it with `errors.As`: `Floor()` is the smallest accepted
 tolerance and `Requested()` the refused one. Every tolerance at or above `Floor()` restates the same held facets.
+`Mesh.Bound()` can be larger at a coarser tolerance: once the tolerance reaches the largest position bound of the body's
+vertices, the mesh states that one. Where an edge leaves a curved wall at a small angle, that vertex bound can be ten times
+the distance between the mesh and the solid.

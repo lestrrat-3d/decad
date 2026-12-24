@@ -313,7 +313,7 @@ func rewriteSphereRim(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 	// The wall's cut vertices lie on the sphere's held facets, which the cut
 	// plane meets at a slant (cutOffset).
 	w.sphereWall = &sphereWall{radius: s.sphereRadius, zS: s.height(s.sphere), rhoB: m.rhoB, zB: m.zB}
-	ringB, groupB, err := w.rewriteWall(faceIndex[s.wallFace], s.side*m.zB, s.sphereRadius,
+	ringB, groupB, err := w.rewriteWall(faceIndex[s.wallFace], faceIndex[s.planeFace], s.side*m.zB, s.sphereRadius,
 		func(p r3.Vec) float64 { return m.dist(s.meridianOf(p)) })
 	if err != nil {
 		return nil, err

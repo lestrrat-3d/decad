@@ -539,7 +539,10 @@ own vertex bounds. For a proven-valid faceted solid, `Verify` reads every two
 vertices no farther apart than the sum of their bounds as one point
 (`boundaryaudit.MeshPinched`). An edge then held by more than two facets, or a
 point whose facets form more than one fan, is `DiagUnprovenConnection`. The body
-stays `ValidityValid` and reads `Suspect`. The reading only withholds `Sound`: it
+reads `Suspect`, and the diagnostic leaves its validity as it is. A body whose
+validity is undecided for an unproven corner
+(`agent-docs/faceted-vertex-bounds-design.md` §3.2.1), as such a thin join's
+usually is, gets the same reading. The reading only withholds `Sound`: it
 never proves a body invalid or a join sound, and no operation runs it.
 
 Every shipped payload class forms its tolerance reference, so `Suspect` from

@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/edgewedge"
 	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/ringmemo"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -293,6 +294,9 @@ func (v *Vertex) Position() VecMeasurement {
 	if v.n.Bound.Mag() != 0 {
 		exactness = Approximate
 	}
+	if w := v.n.WideBound(); w != nil {
+		return VecMeasurement{Value: v.n.Position, Exactness: Approximate, Bound: w.Length(v.n.Bound)}
+	}
 	return VecMeasurement{Value: v.n.Position, Exactness: exactness, Bound: v.n.Bound}
 }
 
@@ -328,7 +332,24 @@ type Edge struct {
 }
 
 // Curve returns the edge's tagged geometry.
-func (e *Edge) Curve() Curve { return publicCurve(e.n.Curve) }
+func (e *Edge) Curve() Curve {
+	c := publicCurve(e.n.Curve)
+	if f, ok := c.(FacetedCurve); ok {
+		if w := e.wide(); w != nil {
+			f.Bound = w.Length(f.Bound)
+			return f
+		}
+	}
+	return c
+}
+
+// wide is the wide bound of the edge's body, nil on a proven one.
+func (e *Edge) wide() *topo.WideBound {
+	if len(e.n.Faces) == 0 || e.n.Faces[0].Body == nil {
+		return nil
+	}
+	return e.n.Faces[0].Body.Wide
+}
 
 // Start returns the edge's start vertex.
 func (e *Edge) Start() *Vertex { return vertexHandle(e.n.Start) }
@@ -459,6 +480,13 @@ func (e *Edge) Length() (Measurement, error) {
 	if e.n.LengthUnbounded {
 		return Measurement{}, fmt.Errorf(`%w: this edge's true length has no proven bound this evaluator can publish`, ErrUnsupported)
 	}
+	if w := e.wide(); w != nil {
+		bound, ok := e.n.WideLengthBound(w)
+		if !ok {
+			return Measurement{}, fmt.Errorf(`%w: this edge's true length has no proven bound this evaluator can publish`, ErrUnsupported)
+		}
+		return Measurement{Value: units.Millimeters(e.n.Length), Exactness: Approximate, Bound: units.Millimeters(bound)}, nil
+	}
 	return Measurement{
 		Value:     units.Millimeters(e.n.Length),
 		Exactness: measurement.ExactnessOf(e.n.LengthBound),
@@ -517,7 +545,14 @@ func (f *Face) NormalAt(p r3.Vec) (VecMeasurement, error) {
 }
 
 // Surface returns the face's tagged geometry.
-func (f *Face) Surface() Surface { return publicSurface(f.n.Surface) }
+func (f *Face) Surface() Surface {
+	s := publicSurface(f.n.Surface)
+	if faceted, ok := s.(Faceted); ok && f.n.Body != nil && f.n.Body.Wide != nil {
+		faceted.Bound = f.n.Body.Wide.Length(faceted.Bound)
+		return faceted
+	}
+	return s
+}
 
 // Loops returns the face's boundary loops, the outer loop first.
 func (f *Face) Loops() []*Loop { return loopHandles(f.n.Loops) }
@@ -537,6 +572,9 @@ func (f *Face) Edges() []*Edge {
 // built from straight chords reads that straight piece; a Loft's cap bound
 // covers the curve its profile records.
 func (f *Face) Area() (Measurement, error) {
+	if f.n.Body != nil && f.n.Body.Wide != nil {
+		return f.n.Body.Wide.AreaReading(f.n.Area, f.n.AreaBound), nil
+	}
 	return Measurement{
 		Value:     units.SquareMillimeters(f.n.Area),
 		Exactness: measurement.ExactnessOf(f.n.AreaBound),
@@ -551,7 +589,15 @@ func (f *Face) Centroid() (VecMeasurement, error) {
 	if !f.n.HasCentroid {
 		return VecMeasurement{}, fmt.Errorf("%w: this face has no bounded area centroid", ErrUnsupported)
 	}
+	if f.n.Body != nil && f.n.Body.Wide != nil {
+		return widerPoint(f.n.Centroid, f.n.Body.Wide), nil
+	}
 	return f.n.Centroid, nil
+}
+
+// widerPoint widens the bound of a point of an unproven body's hull.
+func widerPoint(m VecMeasurement, w *topo.WideBound) VecMeasurement {
+	return VecMeasurement{Value: m.Value, Exactness: Approximate, Bound: w.Length(m.Bound)}
 }
 
 // isPlanar reports whether the face this evaluator holds is FLAT: an analytic
@@ -696,8 +742,19 @@ func (b *Body) Kind() BodyKind { return BodyKind(b.n.Kind) }
 func (b *Body) IsSolid() bool { return b.n.Solid }
 
 // Bounds returns the body's axis-aligned bounding box, as tight as the
-// evaluator can prove, reporting its own exactness (core §6).
+// evaluator can prove, reporting its own exactness (core §6). Where a corner of
+// a mesh Boolean has no proven position, its Bound reaches past the whole body
+// (agent-docs/faceted-vertex-bounds-design.md §3.2.2).
 func (b *Body) Bounds() (Box, error) {
+	if _, err := b.heldBounds(); err != nil {
+		return Box{}, err
+	}
+	return bodyNode(b).StatedBounds(), nil
+}
+
+// heldBounds is the box an operation of this package reads to size its tools and place bodies. On a body with an
+// unproven corner its bound assumes the missing proof, as the operation's own result does.
+func (b *Body) heldBounds() (Box, error) {
 	n := bodyNode(b)
 	if topo.UnprovenSheet(n) {
 		return Box{}, fmt.Errorf(`%w: a face of this sheet chords a curve with no proven allowance`, ErrUnsupported)
@@ -714,11 +771,16 @@ func (b *Body) Volume() (Measurement, error) {
 	if !n.Solid {
 		return Measurement{}, ErrNotSolid
 	}
+	if n.Wide != nil && n.Wide.Derived {
+		// The true body lies within Reach of any one held point.
+		ball := proofbound.ProductUpper(4.2*n.Wide.Reach, proofbound.ProductUpper(n.Wide.Reach, n.Wide.Reach))
+		return measurement.CubicMillimeters(n.Volume.Value.Base(), max(n.Volume.Bound.Base(), n.Volume.Value.Base(), ball)), nil
+	}
 	return n.Volume, nil
 }
 
 // Area returns the total surface area of the body's boundary.
-func (b *Body) Area() (Measurement, error) { return bodyNode(b).Area, nil }
+func (b *Body) Area() (Measurement, error) { return bodyNode(b).StatedArea(), nil }
 
 // Centroid returns the centroid of the region [Body.Volume] measures, on the
 // same condition. A body that is not a solid has none: ErrNotSolid.
@@ -726,6 +788,9 @@ func (b *Body) Centroid() (VecMeasurement, error) {
 	n := bodyNode(b)
 	if !n.Solid {
 		return VecMeasurement{}, ErrNotSolid
+	}
+	if n.Wide != nil && n.Wide.Derived {
+		return widerPoint(n.Centroid, n.Wide), nil
 	}
 	return n.Centroid, nil
 }

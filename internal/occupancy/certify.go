@@ -43,12 +43,16 @@ const maxExactTries = 3
 // normal, the piece's face normals, and every cross product of a triangle
 // edge with a piece edge); a candidate is accepted only when the exact
 // projections of the moved triangle's rational vertices and the piece's
-// rational vertices onto it do not overlap. False means "not proven", never
-// "intersects".
+// rational vertices onto it do not overlap. The float projections settle that
+// where they lie farther apart than rounding reaches (separatedFloat). False
+// means "not proven", never "intersects".
 func Misses(tri [3]r3.Vec, shift r3.Vec, p *Piece, budget *Budget) (bool, error) {
 	var ft [3]r3.Vec
 	for i, v := range tri {
 		ft[i] = v.Add(shift)
+	}
+	if reachesInside(ft, p) {
+		return false, nil
 	}
 	ok, err := missesBySide(tri, shift, ft, p, budget)
 	if ok || err != nil {
@@ -59,14 +63,21 @@ func Misses(tri [3]r3.Vec, shift r3.Vec, p *Piece, budget *Budget) (bool, error)
 		gap  float64
 	}
 	var cands []cand
-	var witnesses rangeWitnesses
-	try := func(a r3.Vec) {
+	// A prism lists its edges as bottom, top, side, bottom, top, side. Its side edges are parallel, so with one triangle
+	// edge they give one axis over and over, and they keep witnesses of their own.
+	var rims, sides rangeWitnesses
+	try := func(a r3.Vec, witnesses *rangeWitnesses) {
 		l := a.Len()
 		if !(l > 0) || math.IsInf(l, 0) {
 			return
 		}
 		a = a.Scale(1 / l)
-		tlo, thi := projRange(a, ft[:])
+		d0, d1, d2 := a.Dot(ft[0]), a.Dot(ft[1]), a.Dot(ft[2])
+		tlo, thi := min(d0, d1, d2), max(d0, d1, d2)
+		if tlo-tlo != 0 || thi-thi != 0 {
+			// A non-finite projection takes projRange's precedence.
+			tlo, thi = projRange(a, ft[:])
+		}
 		if witnesses.meet(a, p.fverts, tlo, thi) {
 			return
 		}
@@ -75,16 +86,20 @@ func Misses(tri [3]r3.Vec, shift r3.Vec, p *Piece, budget *Budget) (bool, error)
 			cands = append(cands, cand{a, g})
 		}
 	}
-	try(ft[1].Sub(ft[0]).Cross(ft[2].Sub(ft[0])))
+	try(ft[1].Sub(ft[0]).Cross(ft[2].Sub(ft[0])), &rims)
 	for _, f := range p.faces {
-		try(f.n)
+		try(f.n, &rims)
 	}
 	if len(cands) == 0 {
 		// Only an edge-edge axis can separate what no face normal does.
 		for i := range 3 {
 			te := ft[(i+1)%3].Sub(ft[i])
-			for _, e := range p.edges {
-				try(te.Cross(p.fverts[e[1]].Sub(p.fverts[e[0]])))
+			for k, e := range p.edges {
+				witnesses := &rims
+				if k%3 == 2 {
+					witnesses = &sides
+				}
+				try(te.Cross(p.fverts[e[1]].Sub(p.fverts[e[0]])), witnesses)
 			}
 		}
 	}
@@ -92,20 +107,19 @@ func Misses(tri [3]r3.Vec, shift r3.Vec, p *Piece, budget *Budget) (bool, error)
 		return false, nil
 	}
 	slices.SortFunc(cands, func(a, b cand) int { return cmp.Compare(b.gap, a.gap) })
-	sx := xvecOf(shift)
 	var xt [3]xvec
-	for i, v := range tri {
-		x := xvecOf(v)
-		for k := range 3 {
-			x[k].Add(x[k], sx[k])
-		}
-		xt[i] = x
-	}
 	for _, c := range cands[:min(len(cands), maxExactTries)] {
 		if err := budget.charge(int64(3 + len(p.verts))); err != nil {
 			return false, err
 		}
-		if separated(c.axis, xt, p.verts) {
+		apart, decided := separatedFloat(c.axis, ft, p.fverts)
+		if !decided {
+			if xt[0][0] == nil {
+				xt = movedExact(tri, shift)
+			}
+			apart = separated(c.axis, xt, p.verts)
+		}
+		if apart {
 			return true, nil
 		}
 	}
@@ -148,36 +162,62 @@ func meetsRange(a r3.Vec, vs []r3.Vec, tlo, thi float64) bool {
 }
 
 // rangeWitnesses remembers two vertices of the same piece for successive
-// axes. Their projections must prove overlap again on each new axis.
+// axes. Their projections must prove overlap again on each new axis, so what
+// it remembers never changes an answer.
 type rangeWitnesses struct {
 	below, above int
-	valid        bool
 }
 
+// meet is meetsRange. It keeps each remembered vertex that still serves and
+// looks for the other from where it last was, since the vertices run around a
+// rim and successive axes turn little.
 func (w *rangeWitnesses) meet(a r3.Vec, vs []r3.Vec, tlo, thi float64) bool {
-	if w.valid {
-		below := a.Dot(vs[w.below])
-		if below <= thi {
-			above := below
-			if w.below != w.above {
-				above = a.Dot(vs[w.above])
-			}
-			if above >= tlo {
-				return true
-			}
+	if len(vs) == 0 {
+		return false
+	}
+	below := a.Dot(vs[w.below])
+	above := below
+	if w.above != w.below {
+		above = a.Dot(vs[w.above])
+	}
+	lower, upper := below <= thi, above >= tlo
+	for i, left := w.below, len(vs); !lower; left-- {
+		if left == 0 {
+			return false
+		}
+		if i++; i == len(vs) {
+			i = 0
+		}
+		if lower = a.Dot(vs[i]) <= thi; lower {
+			w.below = i
 		}
 	}
-	below, above := -1, -1
-	for i := range vs {
-		d := a.Dot(vs[i])
-		if below < 0 && d <= thi {
-			below = i
+	for i, left := w.above, len(vs); !upper; left-- {
+		if left == 0 {
+			return false
 		}
-		if above < 0 && d >= tlo {
-			above = i
+		if i++; i == len(vs) {
+			i = 0
 		}
-		if below >= 0 && above >= 0 {
-			*w = rangeWitnesses{below: below, above: above, valid: true}
+		if upper = a.Dot(vs[i]) >= tlo; upper {
+			w.above = i
+		}
+	}
+	return true
+}
+
+// reachesInside reports whether a corner or the centroid of ft lies well inside p in floats. No axis separates such a
+// triangle from p, so the search for one is skipped. The answer only ever gives up a proof, so it needs no exact test;
+// the margin keeps a triangle that merely touches p in the search.
+func reachesInside(ft [3]r3.Vec, p *Piece) bool {
+	for _, v := range [4]r3.Vec{ft[0].Add(ft[1]).Add(ft[2]).Scale(1.0 / 3), ft[0], ft[1], ft[2]} {
+		margin := 1e-9 * (1 + math.Abs(v.X) + math.Abs(v.Y) + math.Abs(v.Z))
+		for _, a := range p.finv {
+			v = a.applyFloat(v)
+		}
+		if v.Z-p.fz0 > margin && p.fz1-v.Z > margin && !slices.ContainsFunc(p.sides, func(sd side) bool {
+			return !(sd.fc-sd.fux*v.X-sd.fuy*v.Y > margin)
+		}) {
 			return true
 		}
 	}
@@ -197,22 +237,22 @@ func missesBySide(tri [3]r3.Vec, shift r3.Vec, ft [3]r3.Vec, p *Piece, budget *B
 		lf[i] = v
 	}
 	best, bestGap := -1, 0.0
-	gapOf := func(f func(r3.Vec) float64) float64 {
-		g := math.Inf(1)
-		for _, v := range lf {
-			g = math.Min(g, f(v))
+	// A corner no farther out than bestGap settles that a half-space is not the best; so does a NaN.
+	for k := range p.sides {
+		fux, fuy, fc := p.sides[k].fux, p.sides[k].fuy, p.sides[k].fc
+		g := fux*lf[0].X + fuy*lf[0].Y - fc
+		if !(g > bestGap) {
+			continue
 		}
-		return g
-	}
-	for k, sd := range p.sides {
-		if g := gapOf(func(v r3.Vec) float64 { return sd.fux*v.X + sd.fuy*v.Y - sd.fc }); g > bestGap {
+		g = min(g, fux*lf[1].X+fuy*lf[1].Y-fc, fux*lf[2].X+fuy*lf[2].Y-fc)
+		if g > bestGap {
 			best, bestGap = k, g
 		}
 	}
-	if g := gapOf(func(v r3.Vec) float64 { return p.fz0 - v.Z }); g > bestGap {
+	if g := min(p.fz0-lf[0].Z, p.fz0-lf[1].Z, p.fz0-lf[2].Z); g > bestGap {
 		best, bestGap = len(p.sides), g
 	}
-	if g := gapOf(func(v r3.Vec) float64 { return v.Z - p.fz1 }); g > bestGap {
+	if g := min(lf[0].Z-p.fz1, lf[1].Z-p.fz1, lf[2].Z-p.fz1); g > bestGap {
 		best = len(p.sides) + 1
 	}
 	if best < 0 {
@@ -243,6 +283,43 @@ func missesBySide(tri [3]r3.Vec, shift r3.Vec, ft [3]r3.Vec, p *Piece, budget *B
 		}
 	}
 	return true, nil
+}
+
+// movedExact is tri moved by shift, exactly.
+func movedExact(tri [3]r3.Vec, shift r3.Vec) [3]xvec {
+	sx := xvecOf(shift)
+	var out [3]xvec
+	for i, v := range tri {
+		x := xvecOf(v)
+		for k := range 3 {
+			x[k].Add(x[k], sx[k])
+		}
+		out[i] = x
+	}
+	return out
+}
+
+// separatedFloat answers as separated does wherever rounding cannot change the answer, and reports whether it could
+// decide. Every coordinate of ft and fverts is its exact value rounded once. A float projection onto axis therefore lies
+// within 2⁻⁵⁰·|axis|₁·(the largest coordinate) of the exact one: one rounding for the coordinate, one for the product
+// and two for the sum, each 2⁻⁵³ relative. slack covers the two projections of a gap twice over, and its last term covers
+// underflow. A non-finite value decides nothing.
+func separatedFloat(axis r3.Vec, ft [3]r3.Vec, fverts []r3.Vec) (apart, decided bool) {
+	scale := 0.0
+	for _, v := range ft {
+		scale = math.Max(scale, math.Max(math.Abs(v.X), math.Max(math.Abs(v.Y), math.Abs(v.Z))))
+	}
+	for _, v := range fverts {
+		scale = math.Max(scale, math.Max(math.Abs(v.X), math.Max(math.Abs(v.Y), math.Abs(v.Z))))
+	}
+	slack := 0x1p-48*(math.Abs(axis.X)+math.Abs(axis.Y)+math.Abs(axis.Z))*scale + 0x1p-1000
+	tlo, thi := projRange(axis, ft[:])
+	plo, phi := projRange(axis, fverts)
+	above, below := plo-thi, tlo-phi
+	if above > slack || below > slack {
+		return true, true
+	}
+	return false, above < -slack && below < -slack
 }
 
 func separated(axisFloat r3.Vec, tri [3]xvec, verts []xvec) bool {
@@ -371,12 +448,18 @@ func directions(tri [3]r3.Vec, normal *r3.Vec, near []*Piece) []r3.Vec {
 	g := tri[0].Add(tri[1]).Add(tri[2]).Scale(1.0 / 3)
 	// Per near piece, the faces the facet's centroid is least deep behind
 	// are the ones a short translation can cross.
+	type deepFace struct {
+		n     r3.Vec
+		depth float64
+	}
 	var perPiece [][]r3.Vec
+	var ranked []deepFace
 	for _, p := range near {
-		ranked := append([]face(nil), p.faces...)
-		slices.SortFunc(ranked, func(a, b face) int {
-			return cmp.Compare(a.off-a.n.Dot(g), b.off-b.n.Dot(g))
-		})
+		ranked = ranked[:0]
+		for _, f := range p.faces {
+			ranked = append(ranked, deepFace{n: f.n, depth: f.off - f.n.Dot(g)})
+		}
+		slices.SortFunc(ranked, func(a, b deepFace) int { return cmp.Compare(a.depth, b.depth) })
 		var ds []r3.Vec
 		for _, f := range ranked[:min(len(ranked), facesPerPiece)] {
 			ds = append(ds, f.n)

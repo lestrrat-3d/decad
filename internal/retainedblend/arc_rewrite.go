@@ -242,7 +242,7 @@ func rewriteArc(ctx context.Context, env topo.Env, fp facetedrecord.Payload, a a
 	if bandMode {
 		cutIDs, remB, pB, cuts, err = w.clipArcWallBand(fB, a, tb, runB, kindB)
 	} else {
-		cutIDs, remB, pB, err = w.clipArcWall(fB, a, tb, generator, runB, margin)
+		cutIDs, remB, pB, err = w.clipArcWall(fB, fA.index, a, tb, generator, runB, margin)
 	}
 	if err != nil {
 		return nil, err
@@ -624,10 +624,11 @@ func zipOpen(a, b []colPt) [][3]int {
 // part beyond it. generator holds the vertices of the wall's lines along the
 // end faces, which sit inside the removed zone legitimately. It returns the
 // cut vertices in order of angle, the removed part of each end's generator
-// chain and the cut vertex on the chain edge that crosses the setback height.
-func (w *work) clipArcWall(f faceLoops, a arcRim, tb float64, generator map[int]bool, run edgeRun,
+// chain and the cut vertex on the chain edge that crosses the setback height. across is the index of the plane face.
+func (w *work) clipArcWall(f faceLoops, across int, a arcRim, tb float64, generator map[int]bool, run edgeRun,
 	margin float64) ([]int, [2][]int, [2]int, error) {
 	slack := a.slack()
+	shared := w.rimVertices(across)
 	g := map[int]float64{}
 	for _, facet := range f.facets {
 		for _, v := range w.fp.Tris[facet] {
@@ -635,8 +636,8 @@ func (w *work) clipArcWall(f faceLoops, a arcRim, tb float64, generator map[int]
 				continue
 			}
 			p := w.verts[v]
-			if a.onRim(p, w.beta[v]) {
-				g[v] = -tb
+			if shared[v] && a.onRim(p, w.beta[v]) {
+				g[v] = rimDepth(a.side*a.height(p), tb, slack)
 				continue
 			}
 			gv := a.side*a.height(p) - tb

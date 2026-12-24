@@ -50,11 +50,11 @@ type pairCutsResult struct {
 }
 
 func pairCuts(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf func(proof.Xpt) string) (pairCutsResult, error) {
-	return pairCutsForOperation(ctx, ma, mb, memo, keyOf, false)
+	return pairCutsForOperation(ctx, ma, mb, memo, keyOf, OpCut)
 }
 
 func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf func(proof.Xpt) string,
-	allowContained bool) (pairCutsResult, error) {
+	op OperationKind) (pairCutsResult, error) {
 	// Exact contacts, per facet of each operand. Facet boxes prune the pairs.
 	cutsA := map[int][]Xseg{}
 	cutsB := map[int][]Xseg{}
@@ -65,21 +65,9 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 	// inPlaneRims holds each in-plane contact's RimBound, written to rims only after the contact is decided: an edge
 	// the flush rule accepts takes its pair's bound instead (agent-docs/flush-contact-design.md §4.8).
 	var inPlaneRims []float64
-	// corners holds the facets that cross at each rim point, read only where corners are charged.
-	var corners map[string]*rimCorner
-	if _, ok := ChargedCorners(ctx); ok {
-		corners = map[string]*rimCorner{}
-	}
-	corner := func(p proof.Xpt, i, j int) {
-		if corners == nil {
-			return
-		}
-		key := keyOf(p)
-		if corners[key] == nil {
-			corners[key] = &rimCorner{}
-		}
-		corners[key].add(p, i, j)
-	}
+	// segments lists every segment that cuts a facet, for the bound of the
+	// corners between them.
+	var segments []rimSegment
 	// rims maps each rim vertex (a contact segment's endpoint, by exact key)
 	// to the largest RimBound over the facet pairs whose segment ends there.
 	rims := map[string]float64{}
@@ -126,8 +114,6 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		if c.Kind != ContactRegion && full() {
 			return nil
 		}
-		ta := TriCorners(ma, i)
-		tb := TriCorners(mb, j)
 		if c.Kind == ContactRegion {
 			admitted, err := pairExact(ma, mb, i, j)
 			if err != nil {
@@ -179,14 +165,15 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		if c.Sin2 != nil {
 			sin = SinLowerBound(c.Sin2)
 		}
-		rim := rimBoundFromSin(ma.contactSlab(i), mb.contactSlab(j), sin, c.Sin2 != nil)
+		rim := rimBoundFromSin(ma.rimSlab(i), mb.rimSlab(j), sin, c.Sin2 != nil)
 		rim = trimClearRim(ma, mb, i, j, c, rim)
+		native := false
 		if nativeRims != nil {
-			var err error
-			rim, err = nativeRims.bound(ctx, i, j, c.P0, c.P1, rim)
+			bound, err := nativeRims.bound(ctx, i, j, c.P0, c.P1, rim)
 			if err != nil {
 				return err
 			}
+			rim, native = bound, bound < rim
 		}
 		// A contact in the plane that separates the operands is a touch of the two caps' outlines, not a crossing: its
 		// true point lies within the pair's reach of it in that plane (agent-docs/coplanar-contact-design.md §19.5).
@@ -204,6 +191,8 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 				deepTerm = max(deepTerm, proofbound.DivUpper(proofbound.AbsSumUpper(bulge, bulge), sin))
 			}
 		}
+		// Few candidate pairs get this far, so the others never read their corners.
+		ta, tb := TriCorners(ma, i), TriCorners(mb, j)
 		if c.EdgeA >= 0 || c.EdgeB >= 0 {
 			// The segment runs ALONG a facet edge. Graze or crossing is not
 			// decidable here — hold it for the mesh-level call below.
@@ -211,10 +200,11 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 			inPlaneRims = append(inPlaneRims, rim)
 			return nil
 		}
-		raiseRim(rims, keyOf(c.P0), rim)
-		raiseRim(rims, keyOf(c.P1), rim)
-		corner(c.P0, i, j)
-		corner(c.P1, i, j)
+		segment := rimSegment{p: [2]proof.Xpt{c.P0, c.P1}, key: [2]string{keyOf(c.P0), keyOf(c.P1)}, facet: [2]int{i, j},
+			rim: rim, fixed: native, inside: insideFacets(c)}
+		raiseRim(rims, segment.key[0], rim)
+		raiseRim(rims, segment.key[1], rim)
+		segments = append(segments, segment)
 		cutsA[i] = append(cutsA[i], Xseg{
 			A: c.P0, B: c.P1,
 			AOnEdge: c.P0OnA, BOnEdge: c.P1OnA,
@@ -311,7 +301,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 	var grazes []TouchContact
 	acceptGraze := func(edge *BoolMesh, facet, edgeIndex int, plane *BoolMesh, planeIndex, otherEdge int,
 		p PairContact) (bool, error) {
-		if allowContained && otherEdge < 0 {
+		if op != OpCut && otherEdge < 0 {
 			ok, err := containedGraze(ctx, edge, facet, edgeIndex, plane, planeIndex, nil)
 			if err != nil {
 				return false, err
@@ -442,6 +432,8 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		if skipCut {
 			continue
 		}
+		segments = append(segments, rimSegment{p: [2]proof.Xpt{p.C.P0, p.C.P1}, key: [2]string{keyOf(p.C.P0), keyOf(p.C.P1)},
+			facet: [2]int{p.I, p.J}, rim: inPlaneRims[i]})
 		// A crossing segment subdivides whichever facet does NOT already own it
 		// as an edge — a segment lying along a facet's own boundary cuts nothing
 		// off it. Its regions classify by exact parity, never by the partner
@@ -467,19 +459,20 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 	for i, p := range inPlane {
 		for _, x := range [2]proof.Xpt{p.C.P0, p.C.P1} {
 			ends = append(ends, inPlaneEnd{key: keyOf(x), rim: inPlaneRims[i], pair: accepting[i]})
-			corner(x, p.I, p.J)
 		}
 	}
 	settleInPlaneRims(rims, ends, cp.pairBounds)
-	for key, c := range corners {
-		// A point a flush pair or a native rim record bounds keeps that bound.
-		if _, settled := cp.bounds[key]; settled {
-			continue
+	unproven, err := settleRimCorners(ctx, ma, mb, segments, cp.bounds, op, func(key string, rim float64) error {
+		if prev, ok := rims[key]; ok && rim > prev {
+			ma.Corners.before(key, prev)
 		}
-		if rim := c.bound(ma, mb, rims[key]); rim > 0 {
-			raiseRim(rims, key, rim)
-		}
+		raiseRim(rims, key, rim)
+		return nil
+	}, nil)
+	if err != nil {
+		return pairCutsResult{}, err
 	}
+	ma.UnprovenCorner = ma.UnprovenCorner || unproven
 
 	if realGraze {
 		if len(coplanar) > 0 {

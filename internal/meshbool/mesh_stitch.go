@@ -28,6 +28,9 @@ type StitchedMesh struct {
 	// float rounding: no held vertex is farther than this from the exact
 	// point it stands for.
 	Round float64
+	// Move bounds how far the rounding and the splits of nearly flat facets after it (splitCollapsed) took any point of
+	// the exact surface.
+	Move float64
 	// Held checks that the rounding folded no facet through another and dropped
 	// none that the kept ones leave uncovered (CheckHeldRounding). The stitch
 	// does not run it. It is nil when every held vertex is its exact point,
@@ -506,6 +509,10 @@ func roundStitchedAt(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, x
 		return nil, err
 	}
 	chargeSplits(split, vertexBound)
+	out.Move = out.Round
+	for _, s := range split {
+		out.Move = proofbound.AbsSumUpper(out.Move, s.lift)
+	}
 	out.VertexBound = vertexBound
 	// The pre-round surface: every facet the exact stitch produced, dropped
 	// ones included, measured on the held vertices and inflated by the

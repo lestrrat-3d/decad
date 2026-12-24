@@ -938,6 +938,21 @@ func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *c
 		}
 	}
 	cellEnd := make([]int, n)
+	faces := r.trueFaces(cr)
+	for j := range r.count {
+		s, ok := l.bevelOf((r.first+j)%len(l.segs), d)
+		m.rims.surface(j, s, ok)
+	}
+	first, last := r.seg(0), r.seg(r.count-1)
+	for i, e := range [2]struct {
+		seg loopSeg
+		p   pt2
+	}{{first, first.p0}, {last, last.p1}} {
+		if e.seg.arc && cr.runOut.cells[i] == 0 {
+			s, ok := l.bevelPlane(e.p, tangent(e.seg, e.p), l.materialNormal(e.seg, e.p), d, 0)
+			m.rims.surface(r.count+i, s, ok)
+		}
+	}
 	for j := range n {
 		j1 := (j + 1) % n
 		switch {
@@ -966,6 +981,7 @@ func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *c
 			m.tris = append(m.tris, [3]int{a, c, b}, [3]int{a, e, c})
 		}
 		cellEnd[j] = len(m.tris)
+		m.rims.part(faces[j], len(m.tris))
 	}
 	if src != nil {
 		r.markCells(&m, cr, src, cellEnd, d, over)
@@ -989,6 +1005,7 @@ func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *c
 			m.tris = append(m.tris, [3]int{a, b, c})
 		}
 	}
+	m.rims.part(-1, len(m.tris))
 	for len(m.rims.Cell) > 0 && len(m.rims.Cell) < len(m.tris) {
 		m.rims.Cell = append(m.rims.Cell, -1)
 	}
@@ -1051,13 +1068,17 @@ func cutRuns(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, me
 			return nil, used, fmt.Errorf("%w: the partial chamfer's cutter: %v", decaderr.ErrUnsupported, err)
 		}
 		checks.carry(cutter)
+		known := meshbool.SplitSurfaces{}
+		addSplitSurfaces(known, cutter, mesh.rims)
+		cutCtx := meshbool.WithSplitSurfaces(ctx, known)
 		for _, clip := range m.clips {
-			clipBody, err := hooks.MeshSolid(ctx, next(), clip.verts, clip.tris, clip.bound, MeshRims{})
+			clipBody, err := hooks.MeshSolid(ctx, next(), clip.verts, clip.tris, clip.bound, clip.rims)
 			if err != nil {
 				return nil, used, fmt.Errorf("%w: the partial chamfer's end clip: %v", decaderr.ErrUnsupported, err)
 			}
 			checks.carry(clipBody)
-			if cutter, err = hooks.Boolean(allowCoarse(ctx, cutter), meshbool.OpCut, next(), cutter, clipBody); err != nil {
+			addSplitSurfaces(known, clipBody, clip.rims)
+			if cutter, err = hooks.Boolean(allowCoarse(cutCtx, cutter), meshbool.OpCut, next(), cutter, clipBody); err != nil {
 				return nil, used, fmt.Errorf("%w: clip the partial chamfer's cutter at a concave end: %v",
 					decaderr.ErrUnsupported, err)
 			}
@@ -1065,7 +1086,7 @@ func cutRuns(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, me
 		checks.add(func(ctx context.Context) error {
 			return r.checkCutterClear(ctx, body, cutter, mesh.bound)
 		})
-		if out, err = hooks.Boolean(allowCoarse(ctx, out), meshbool.OpCut, next(), out, cutter); err != nil {
+		if out, err = hooks.Boolean(allowCoarse(cutCtx, out), meshbool.OpCut, next(), out, cutter); err != nil {
 			return nil, used, err
 		}
 		if side, ok := r.receiverSide(body); ok {
@@ -1311,6 +1332,10 @@ func (l *chamferLoop) endClipMesh(ctx context.Context, e runEnd, width, d, over 
 		a, b := idx[0][j], idx[0][(j+1)%n]
 		c, f := idx[1][(j+1)%n], idx[1][j]
 		m.tris = append(m.tris, [3]int{a, c, b}, [3]int{a, f, c})
+		m.rims.part(j, len(m.tris))
+		side := ring[(j+1)%n].sub(ring[j])
+		s, ok := l.planeAt(ring[j], l.u.Scale(side.x).Add(l.v.Scale(side.y)), l.n, surfaceRound(l.to3(ring[j], 0), over+2*d))
+		m.rims.surface(j, s, ok)
 	}
 	pts := make([]triangulation.Point2, n)
 	loop := make([]int, n)
@@ -1331,5 +1356,6 @@ func (l *chamferLoop) endClipMesh(ctx context.Context, e runEnd, width, d, over 
 			m.tris = append(m.tris, [3]int{a, b, c})
 		}
 	}
+	m.rims.part(-1, len(m.tris))
 	return m, nil
 }

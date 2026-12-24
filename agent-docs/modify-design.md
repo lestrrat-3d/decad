@@ -10136,7 +10136,13 @@ faces `G₀` and `G₁`. Everything else in the held mesh is copied unchanged.
    vertex lies on a held facet edge, so it takes the bound of the facet it is
    cut from, the largest of its three corners' (§6.3), plus `τ` and the
    rounding of the cut, and then what the strip's band triangles beside it
-   need (§6.3, Strip triangles).
+   need (§6.3, Strip triangles). The plane reads each wall vertex at its held height, so a cut edge meets the
+   setback plane at the setback's height. A rim vertex is one that the face across the rim also uses and whose bound
+   reaches the rim (`rimVertices`); nearness alone does not make one, and a near vertex passes the same clearance test
+   as any other. A rim vertex's true height is zero, so it reads as zero when it lies in the rim's plane by rounding,
+   and when it is held at or past the setback, where its held height would keep it (`rimDepth`). The held edge is then
+   cut at the fraction where the setback plane cuts the true edge, so the cut lies within the facet's bound of the true
+   cut.
 3. **Strip.** The blend face is a grid of rings. The first ring is the plane
    face's new polygon and the last is the wall's cut vertices, sorted by angle
    about the axis; vertices of equal float angle are ordered by their exact
@@ -10828,7 +10834,8 @@ is a sliver of the pipe where the curve bulges past the edge's parameter chord, 
 curve's point at its row parameter and that within `Chord` of the edge; the held surface is a sliver of a fan
 triangle where the curve falls short, each point within the member's chord of the pipe at its parameters and that
 within `Sliver` of the curve; `G`'s rebuilt facets past the curve lie within `Chord` of it. The strip's vertices state their member's
-proven chord (a junction's the larger of its two members' plus its seam's gap), and a band facet states its
+proven chord (a junction's the larger of its two members' plus its seam's gap). A strip vertex on the first or last
+row, which a band shares, and one on an end column's fan state `ε` instead (`stripInner`), and a band facet states its
 vertices' largest bound plus its sagitta over the surface, `R·Δ²/8` about a cylinder's axis and `R·ρ²/2` over a
 sphere's cap of angular radius `ρ = 1.01·(Δ + 2d/(R − d))/√3`. So `VolSymDiff` grows by `ε` times the held strip
 and band areas, each its float sum plus the rounding that sum can carry, the exact blend and band areas and each

@@ -194,10 +194,11 @@ func absf(x float64) float64 {
 // cellOf counts the inner boundaries b[1..c-1] at or below f: a monotone
 // function of f, in [0, c-1].
 func (ax *parityGridAxis) cellOf(f float64) int {
-	lo, hi := 1, len(ax.b)-1
+	b := ax.b
+	lo, hi := 1, len(b)-1
 	for lo < hi {
 		mid := int(uint(lo+hi) >> 1)
-		if ax.b[mid] <= f {
+		if b[mid] <= f {
 			lo = mid + 1
 		} else {
 			hi = mid

@@ -430,9 +430,23 @@ func Bulges(rec *occupancy.Record, mesh *topo.Mesh) []float64 {
 }
 
 // BulgesPokes is Bulges with each facet's least leaf poke
-// (occupancy.Record.BulgesPokes).
-func BulgesPokes(rec *occupancy.Record, mesh *topo.Mesh) ([]float64, []float64) {
-	return rec.BulgesPokes(mesh.Vertices, mesh.Triangles, Deltas(mesh))
+// (occupancy.Record.BulgesPokes). delta is each facet's own published bound,
+// from Deltas or BodyDeltas.
+func BulgesPokes(rec *occupancy.Record, mesh *topo.Mesh, delta []float64) ([]float64, []float64) {
+	return rec.BulgesPokes(mesh.Vertices, mesh.Triangles, delta)
+}
+
+// BodyDeltas is Deltas of body's mesh. A body with an unproven corner has no
+// bound of its own to read, so every facet answers +Inf and its bulge comes
+// from its leaves alone.
+func BodyDeltas(body *topo.Body, mesh *topo.Mesh) []float64 {
+	delta := Deltas(mesh)
+	if body.Wide != nil {
+		for t := range delta {
+			delta[t] = math.Inf(1)
+		}
+	}
+	return delta
 }
 
 // Deltas reads every facet's own published bound: its corners' largest vertex

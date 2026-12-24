@@ -203,8 +203,9 @@ type workPoll struct {
 }
 
 func (p *workPoll) step() error {
-	p.work++
-	if p.work%WorkPollInterval == 0 {
+	work := p.work + 1
+	p.work = work
+	if work%WorkPollInterval == 0 {
 		return p.err()
 	}
 	return nil
@@ -282,10 +283,13 @@ func (b *WorkBudget) SpendWork(n uint64) error {
 // step counts one candidate operation and returns ctx.Err() on the polling
 // interval.
 func (b *WorkBudget) Step() error {
-	if b.StepFn == nil && b.poll != nil {
-		return b.poll.step()
+	stepFn := b.StepFn
+	if stepFn == nil {
+		if poll := b.poll; poll != nil {
+			return poll.step()
+		}
 	}
-	return b.StepFn()
+	return stepFn()
 }
 
 // Reserve charges records before allocation when this work budget has a record limit.

@@ -24,6 +24,8 @@ type HeldCheck struct {
 	// operation builds from that one inherits them too, ahead of this check. A
 	// transient placement of its payload carries only the payload's own checks.
 	before atomic.Pointer[[]*HeldCheck]
+	// unproven marks a check of no mesh: the body's bounds assume a proof that nothing gave (NewUnprovenCheck).
+	unproven bool
 }
 
 type heldAnswer struct{ err error }
@@ -328,6 +330,7 @@ func InheritHeldChecks(ctx context.Context, produced *Body, sources []*Body) {
 		c.before.CompareAndSwap(nil, &inherited)
 	}
 	produced.HeldChecks = appendNewChecks(checks, produced.HeldChecks)
+	widen(produced, sources)
 }
 
 func appendNewChecks(to, checks []*HeldCheck) []*HeldCheck {
