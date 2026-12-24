@@ -3750,10 +3750,10 @@ its arcs take two chords each. Where the two arcs bulge the same way and part
 at their corners by no more than an outer chord turns, both take the larger
 count, so the outer arc's chords stay outside the inner arc's. A swept wall is the
 prism wall path over its own segment and interval: each interior sample
-holds a vertex at every split level of either side line, and each side
-line's own column a vertex at its own splits alone, so each side piece's two
-vertices are the wall's own and the face across a side line meets no vertex
-the other side's splits put there. The strip between two columns climbs
+holds a vertex on the two rims alone, so no vertex lies inside the wall face,
+and each side line's own column a vertex at its own splits alone, so each side
+piece's two vertices are the wall's own and the face across a side line meets no
+vertex the other side's splits put there. The strip between two columns climbs
 whichever column's next vertex is lower. The mesh closes by
 construction because every edge is shared by exactly two faces (§4.2) and
 both chord it from one sample set; `internal/tessellation.RequireClosedMesh`

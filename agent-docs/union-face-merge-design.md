@@ -106,6 +106,11 @@ different operands, appends one merged `facetedrecord.Group` per set, and relabe
 topology, placement, tessellation and every later consumer then see an ordinary group whose facets form one patch.
 Nothing else in the faceted pipeline changes.
 
+`meshBody` then joins, in the same way, the wall pieces that a level cut from one cylinder of a stacked BRep operand
+(`joinCylinderWalls`, `internal/joinedwall/`; modify-design Part B §2.3), so the result keeps one wall and one whole rim
+per cylinder. The pieces must state the one recorded circle, and nothing else, as their tag. A shift moves `b` alone, so
+a shifted result joins `a`'s walls only.
+
 Why this works with no other change:
 
 - `facetedtopology` breaks edge chains only where the face pair changes (`breakAt`). A seam inside one face is no

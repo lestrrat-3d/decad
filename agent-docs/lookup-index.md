@@ -281,6 +281,7 @@ Internal packages:
 - `glyphs/`: TrueType layout of a line of text
 - `igesbrep/`: Planar-faced manifold solid B-rep entities into a welded
 - `igesread/`: IGES 5.3 fixed-format records into entities
+- `joinedwall/`: Names the operand cylinder of a stacked BRep wall
 - `jointcheck/`: Box gaps
 - `jointinfer/`: Matches cylinder and plane face records of two parts into pin-in-bore
 - `loftcontact/`: Varying Loft/prism carrier

@@ -260,7 +260,7 @@ group's `NormalBound` adds the charge.
 
 | Twin tag | Charge |
 |---|---|
-| `Plane` | §3.4's `8a + 4e + P`, `P` the gap along the normal when `a = e = 0` |
+| `Plane` | §3.4's `8a + 4e + P`, `P` the gap along the normal when `a = e = 0`. A build under a reflection swaps the frame's axes to keep the outward normal, so the frame is read with its axes swapped where that is nearer the image: both frames span one plane |
 | `Cylinder`, `Sphere`, `Torus` with the twin's radii | §3.4's `4e` plus the held term at twice `P + (a + 2e)·D`, a `Cylinder`'s `P` the gap across the axis when `a = e = 0`. `D` bounds the distance from the twin's origin to a true point: a true point lies within `far` of the placed origin (the placed mesh's farthest vertex plus `tagReach`), that origin lies within `P` of the exact image, and the inverse map stretches by at most 2, so `D ≤ 2·(far + P)` |
 | `Cone` | zero when the placed tag is its exact image under an exactly orthonormal map, otherwise no bound. A shift along the axis moves the apex, so the whole origin must map exactly |
 | another variant, different radii, or a failed rebuild | no bound |
