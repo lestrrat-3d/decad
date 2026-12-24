@@ -1805,24 +1805,30 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   measured to move between their exact points and their floats. The rounding then
   chose the side of the line that corner fell on, so such a facet can cross its
   neighbour. A facet as thin whose corners moved less is intended geometry and
-  stays. The split moves the held surface by at most those two steps, which the
-  middle corner's bound takes. The area bound takes the removed facet's area plus
+  stays, unless it lies across the longest edge of one that goes: no split of the
+  first ends while it stands. Two facets to remove that share their longest edge
+  first swap that edge for the shorter one between their middle corners. Each
+  swap shortens an edge, so a row of flat facets clears in finitely many passes.
+  A split moves the held surface by at most the flatness of the facets it
+  removes, which the middle corner's bound takes. The area bound takes the removed facet's area plus
   the change in the split one's, and the volume bound takes the volume between the
   two pairs of facets. A placement's rebuild charges its `AreaSlack` and
   `VolSymDiff` the same way.
 
-  Two corners joined by an edge and rounded at most two float steps of their
+  Two corners joined by an edge and rounded at most eight float steps of their
   largest coordinate apart become one held vertex (`meshbool.roundedHosts`), as
-  corners that round to one float do. The facets between them are too thin for
+  corners that round to one float do. One corner that several facet pairs each
+  computed can land that far apart. The facets between them are too thin for
   the held floats to state a plane. A corner that takes a neighbour's position
   is measured from there, so its bound, the rounding volume and the dropped area
-  all cover the move. A corner that takes a position hosts none. Where the weld
-  would leave an edge unpaired, join two fans of facets at one vertex or remove a
-  whole component, the stitch rounds without it. It also rounds without it where
-  a facet the weld drops is not covered by a kept one (`meshbool.weldUncovers`).
+  all cover the move. The corners that short edges join take the position of the
+  lowest vertex among them, and only when each lies within its own limit of that
+  vertex. Where the weld would leave an edge unpaired, join two fans of facets at
+  one vertex or remove a whole component, the stitch welds at two float steps
+  instead, and then rounds without a weld. It does the same where a facet the weld drops is not covered by a kept one (`meshbool.weldUncovers`).
   A dropped facet is held as a segment or a point, and its exact points lie within
   the rounding bound of it, so that segment must be a kept facet's edge, or that
-  point a kept facet's corner. A spike or fin two float steps thick, however tall,
+  point a kept facet's corner. A spike or fin a few float steps thick, however tall,
   fails this and keeps its corners.
 
   A rigid or uniform placement of a held mesh (`Transform`, `Copy`, `ScaledAt`)
@@ -1836,8 +1842,9 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   (`meshbool.RebuildRounded`). It also welds a mesh edge no longer than half the
   rounding allowance of the vertex it moves: such corners are often one exact
   point a Boolean rounded twice, and the sliver between them folds when rounded
-  again. A moved vertex hosts no other, so no chain of short edges carries a
-  vertex further than its own edge, and the published bounds, which already
+  again. Vertices joined by short edges take the position of the lowest one only
+  when each lies within half its own allowance of it, so no chain of short edges
+  carries a vertex further, and the published bounds, which already
   charge the allowance, cover the move. The check then also reads the facets a
   weld dropped, as the stitch's does. Where a weld would leave an edge unpaired, join two
   fans of facets at one vertex or drop a whole component, the rounded mesh is kept as it is.

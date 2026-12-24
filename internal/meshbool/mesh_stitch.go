@@ -321,18 +321,22 @@ func cancelOpposedFacets(tris [][3]int, src []int, facetBound []float64) ([][3]i
 // clear and reuse, or nil. exactClosed certifies tris after the current
 // finishStitch call's needle flips and before any rounding retry.
 //
-// Corners the rounding left at most flatUlps float steps apart along an edge
+// Corners the rounding left at most weldUlps float steps apart along an edge
 // become one vertex, as corners that round to one float do. The facets between
 // them have no plane the held floats can state. When that weld opens the
 // boundary, joins two fans of facets at one vertex, removes a component or drops
-// a facet no kept one covers (weldUncovers), the rounding runs without it.
+// a facet no kept one covers (weldUncovers), the weld runs at flatUlps steps,
+// and then the rounding runs without it.
 func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
 	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool) (*StitchedMesh, error) {
-	hosts, short, err := roundedHosts(ctx, approx, tris)
-	if err != nil {
-		return nil, err
-	}
-	if short {
+	for _, steps := range []float64{weldUlps, flatUlps} {
+		hosts, short, err := roundedHosts(ctx, approx, tris, steps)
+		if err != nil {
+			return nil, err
+		}
+		if !short {
+			break
+		}
 		out, err := roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, false, hosts)
 		if err == nil {
 			return out, nil
