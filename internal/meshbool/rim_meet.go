@@ -75,12 +75,15 @@ func meetBound(pair [2]*cornerMesh, p *rimPoint) (cornerBound, bool) {
 	if !ok {
 		return cornerBound{}, false
 	}
-	joined, off := set.places, set.off
+	joined, off, away := set.places, set.off, set.away
+	if set.through {
+		away = 0
+	}
 	if len(joined) == 0 {
-		return cornerBound{off, off}, set.along
+		return cornerBound{max(off, away), max(off, away)}, set.along
 	}
 	slack := 4 * cornerSlack * largestCoordinate(p.at)
-	bound := cornerBound{decided: proofbound.AbsSumUpper(trueReach(pair, joined, p, false), off)}
+	bound := cornerBound{decided: max(away, proofbound.AbsSumUpper(trueReach(pair, joined, p, false), off))}
 	bound.rim = bound.decided
 	if pair[0].bm.DecidedBound != nil || pair[1].bm.DecidedBound != nil {
 		var charged []meetPlace
@@ -197,6 +200,10 @@ type placeSet struct {
 	// off is how far from a crease the rim may run where it runs along one, as along reports.
 	off   float64
 	along bool
+	// away adds the way from the corner to each such crease. It counts where the corner lies on none of them (through), for
+	// the true corner may then have moved on to one.
+	away    float64
+	through bool
 }
 
 // joinedPlaces lists the places that hang together with p. It reports false where it cannot tell.
@@ -395,7 +402,11 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 				}
 				seen[key] = struct{}{}
 				if l.along && (!through || !l.beside) {
+					// The claim holds at the point of the crease nearest the corner, which may lie some way off.
+					aside := pointSegDist3(r3.Vec{}, l.a, l.b)
 					set.off, set.along = max(set.off, l.off), true
+					set.away = max(set.away, proofbound.AbsSumUpper(aside, l.off, slack))
+					set.through = set.through || aside <= slack+4*cornerSlack*(l.a.Len()+l.b.Len())
 					if l.beside {
 						beside = append(beside, *l)
 					}
@@ -1013,10 +1024,7 @@ func crossingGap(pair [2]*cornerMesh, l meetPlace, i int, wall TrueSurface, gap 
 		return max(off, over(mid, b, cuts-1))
 	}
 	if off := over(at.Add(l.a), at.Add(l.b), maxCreaseCuts); !math.IsInf(off, 1) {
-		if !m.reaches(f, l.verts, e, off, by) {
-			return math.Inf(1)
-		}
-		return off
+		return m.rimPast(f, l, off, at, by)
 	}
 	mid := m.bm.Verts[l.verts[0]].Add(m.bm.Verts[l.verts[1]]).Scale(0.5)
 	slack := 4 * cornerSlack * largestCoordinate(mid)
@@ -1027,88 +1035,92 @@ func crossingGap(pair [2]*cornerMesh, l meetPlace, i int, wall TrueSurface, gap 
 	// The true crease lies aside of the held one by its bound at most, where the sine is that times the two bends.
 	aside := proofbound.ProductUpper(2*max(by.vert(m.bm, l.verts[0]), by.vert(m.bm, l.verts[1])), along.toward.Len()+across.toward.Len())
 	past = proofbound.AbsSumUpper(past, proofbound.DivUpper(aside, math.Abs(bend)), 2*delta)
-	if !ok || !m.reaches(f, l.verts, e, past, by) {
+	if !ok {
 		return math.Inf(1)
 	}
-	return past
+	return m.rimPast(f, l, past, at, by)
 }
 
-// maxReach bounds the facets reaches walks over. A flat face cut into a fan holds many thin ones beside one edge.
+// maxReach bounds the facets rimPast walks over. A flat face cut into a fan holds many thin ones beside one edge.
 const maxReach = 1024
 
-// reaches reports that the true face of facet f runs on for need from its edge verts, straight across the direction e of that
-// edge. It walks over the facets of the face beside the edge. Each edge where the face ends must lie farther off than need,
-// by the bounds of its own vertices and of verts, which may narrow the held face. An edge of the face that starts at an end
-// of verts runs along the way, so only its far end counts.
-func (m *cornerMesh) reaches(f int, verts [2]int, e r3.Vec, need float64, by meetReading) bool {
+// rimPast bounds how far from the point q of the crease edge of l nearest the corner at the rim runs, where a walk from any
+// point of the true crease on the true face of facet f, no longer than off, comes to the rim unless the face ends first. It is
+// infinite for no claim (agent-docs/faceted-vertex-bounds-design.md §3.2.1, "Along").
+//
+// It looks for the point x of the held crease nearest q that stands clear of every end of the face, by the length of the walk
+// and the bounds of both edges. The walk from the true crease beside x then stays on the face whatever way it takes, and the
+// claim adds the way from q to there. An end is any edge to another face, wherever it lies and however it slants. Only the
+// next edge of the same crease is none, for a walk that comes to it is still at the crease.
+func (m *cornerMesh) rimPast(f int, l meetPlace, off float64, at r3.Vec, by meetReading) float64 {
 	bm := m.bm
-	a := bm.Verts[verts[0]]
-	long := bm.Verts[verts[1]].Sub(a).Dot(e)
-	need = proofbound.AbsSumUpper(need, max(by.vert(bm, verts[0]), by.vert(bm, verts[1])))
+	a, b := bm.Verts[l.verts[0]], bm.Verts[l.verts[1]]
+	bound := max(by.vert(bm, l.verts[0]), by.vert(bm, l.verts[1]))
+	// slack covers the rounding of x. The distances from it are exact.
+	slack := 0x1p-50 * (largestCoordinate(a) + largestCoordinate(b))
+	need := proofbound.AbsSumUpper(off, bound, slack)
+	other := bm.trueFace(l.facets[0] + l.facets[1] - f)
+	type end struct {
+		edge [2]r3.Vec
+		room float64
+	}
+	var ends []end
+	first := 0.0
 	seen := map[int]bool{f: true}
 	walk := []int{f}
 	for k := 0; k < len(walk); k++ {
 		if k >= maxReach {
-			return false
+			return math.Inf(1)
 		}
 		tri := bm.Tris[walk[k]]
 		for j := range 3 {
 			v, w := tri[j], tri[(j+1)%3]
-			if v == verts[0] && w == verts[1] || v == verts[1] && w == verts[0] {
-				continue
-			}
-			p, q := bm.Verts[v].Sub(a), bm.Verts[w].Sub(a)
-			slack := 4 * cornerSlack * (largestCoordinate(a) + p.Len() + q.Len())
-			room := proofbound.AbsSumUpper(need, max(by.vert(bm, v), by.vert(bm, w)), slack)
-			if distanceBeside(p, q, e, long, slack) > room {
+			e := end{[2]r3.Vec{bm.Verts[v], bm.Verts[w]}, proofbound.AbsSumUpper(need, max(by.vert(bm, v), by.vert(bm, w)))}
+			if segSegDistanceExceeds([2]r3.Vec{a, b}, e.edge, e.room) {
 				continue
 			}
 			t, ok := m.twin(walk[k], j)
-			if ok && bm.trueFace(t) == bm.trueFace(walk[k]) {
+			if ok && bm.trueFace(t) == bm.trueFace(f) {
 				if !seen[t] {
 					seen[t] = true
 					walk = append(walk, t)
 				}
 				continue
 			}
-			end := q
-			switch {
-			case v == verts[0] || v == verts[1]:
-			case w == verts[0] || w == verts[1]:
-				end = p
-			default:
-				return false
+			if v == l.verts[0] && w == l.verts[1] || v == l.verts[1] && w == l.verts[0] ||
+				ok && bm.trueFace(t) == other && (slices.Contains(l.verts[:], v) || slices.Contains(l.verts[:], w)) {
+				continue
 			}
-			if distanceBeside(end, end, e, long, slack) <= room {
-				return false
-			}
+			ends = append(ends, e)
+			first = max(first, e.room*(1+0x1p-10))
 		}
 	}
-	return true
-}
-
-// distanceBeside is the least distance from the line through the origin along e to the part of the segment from p to q whose
-// place along e is between 0 and long, or infinity where no part is.
-func distanceBeside(p, q, e r3.Vec, long, slack float64) float64 {
-	u, v := p.Dot(e), q.Dot(e)
-	if max(u, v) < -slack || min(u, v) > long+slack {
-		return math.Inf(1)
-	}
-	at := func(x float64) r3.Vec {
-		if u == v {
-			return p
+	m.spend(rimCornerWork * len(walk))
+	way := b.Sub(a)
+	long := way.Len()
+	near := min(1, max(0, at.Sub(a).Dot(way)/(long*long)))
+	for step := 0.0; step <= long; step = max(1.25*step, first) {
+		for _, sense := range [2]float64{1, -1} {
+			share := near + sense*step/long
+			if share < 0 || share > 1 {
+				continue
+			}
+			x := a.Add(way.Scale(share))
+			if slices.ContainsFunc(ends, func(e end) bool { return !segSegDistanceExceeds([2]r3.Vec{x, x}, e.edge, e.room) }) {
+				continue
+			}
+			aside := proofbound.AbsSumUpper(step, bound)
+			if min(share, 1-share)*long*(1-cornerSlack) > bound {
+				// The true crease runs from one end to the other within its bound, so it crosses the plane through x square to the edge.
+				aside = math.Hypot(step, bound) * (1 + cornerSlack)
+			}
+			return proofbound.AbsSumUpper(aside, off, slack)
 		}
-		return p.Add(q.Sub(p).Scale(min(1, max(0, (x-u)/(v-u)))))
+		if first == 0 {
+			break
+		}
 	}
-	if u != v {
-		p, q = at(min(long, max(0, u))), at(min(long, max(0, v)))
-	}
-	p, q = p.Sub(e.Scale(p.Dot(e))), q.Sub(e.Scale(q.Dot(e)))
-	way := q.Sub(p)
-	if span := way.Dot(way); span > 0 {
-		p = p.Add(way.Scale(min(1, max(0, -p.Dot(way)/span))))
-	}
-	return p.Len()
+	return math.Inf(1)
 }
 
 // shiftOf is how far the gap tolerance moved facet f, at most: what the stated bound charges past the decided one.

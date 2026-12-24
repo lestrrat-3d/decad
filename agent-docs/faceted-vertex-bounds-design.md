@@ -286,9 +286,29 @@ bound. It is clear of the wall past `√(2g/c)`, as in `alongWall` (`leavesAtTan
 third face that lies within `Δ` of its surface has `off = (g + 2Δ)/s + 2Δ`.
 
 There is no claim where the third face has no exact surface, because its held facet does not limit the slope of its true
-piece. There is none either where that face ends within `off` of the crease: the next face may follow the wall and never
-meet it. `reaches` walks over the facets of the true face beside the crease and charges the bounds of the vertices, which
-may narrow the face.
+piece.
+
+*The face must not end on the way.* Past an end of the third face the next face may follow the wall and never meet it. An
+end is any held edge between that true face and another, except the next edge of the same crease. `rimPast` looks along the
+held crease edge for the point `x` nearest the corner that lies farther than `off + β_c + β_e` from every end `e`, for
+`β_c` the bound of the crease's vertices and `β_e` that of the end's. The claim is then `off + √(t² + β_c²)`, for `t` the
+way along the edge from its point nearest the corner to `x`, or `off + t + β_c` where `x` lies within `β_c` of an end of
+the edge. Without such an `x` there is no claim.
+
+*Proof.* The true crease has a point `y` within `β_c` of `x`. Every point of the true end lies within `β_e` of the held one,
+so `y` is farther than `off` from all of them. The walk from `y` is no longer than `off`, so it reaches no end, whatever way
+it takes. It can leave the face over the crease only, and there it is at a point of the crease again, which lies within the
+rest of the way from the wall. So the rim passes within `off` of `y`. The true crease runs between its true ends, so it
+crosses the plane through `x` square to the edge where `x` lies farther than `β_c` from both held ends, and `y` can be taken
+there. ∎
+
+The rule compares distances in space only. It reads no width in one direction and exempts no edge for where it starts, so a
+face that slants, narrows, bends back or is cut into many facets needs no rule of its own: each of them only moves `x`
+farther along the crease, or leaves none.
+
+*A crease beside the corner.* The claim holds at the point of the crease nearest the corner. Where the corner lies on none
+of the creases that have a claim, the true corner may have moved on to one, and the way there counts too. The corner then
+takes the larger of what the places say and that way plus the claim.
 
 Where a wall meets the plane in two circles, the claim holds for every one the crease may lie on (`edgeOff`).
 
