@@ -2,7 +2,6 @@ package meshbool
 
 import (
 	"math"
-	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -151,12 +150,7 @@ func depthNormalOf(n proof.Xpt) r3.Vec {
 	if max(n.X.BitLen(), n.Y.BitLen(), n.Z.BitLen()) == 0 {
 		return r3.Vec{}
 	}
-	shift := depthNormalShift(n)
-	if shift >= 0 {
-		k := uint(shift)
-		return proof.Xpt{X: new(big.Int).Lsh(n.X, k), Y: new(big.Int).Lsh(n.Y, k), Z: new(big.Int).Lsh(n.Z, k), W: n.W}.Vec()
-	}
-	return proof.Xpt{X: n.X, Y: n.Y, Z: n.Z, W: new(big.Int).Lsh(n.W, uint(-shift))}.Vec()
+	return n.VecScaled(depthNormalShift(n))
 }
 
 // depthNormalShift is the power of two depthNormalOf scales the nonzero exact
