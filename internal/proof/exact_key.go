@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"math/big"
 	"math/bits"
-	"strings"
 )
 
 // Key is the exact identity of the point: two points weld exactly when their
@@ -21,27 +20,41 @@ func (p Xpt) Key() string {
 // ExactIntsKey encodes signed integers without decimal conversion. Each value
 // carries its sign and byte length, so adjacent magnitudes cannot collide.
 func ExactIntsKey(values ...*big.Int) string {
+	const wordBytes = bits.UintSize / 8
 	size := 9 * len(values)
 	for _, v := range values {
 		size += (v.BitLen() + 7) / 8
 	}
-	var key strings.Builder
-	key.Grow(size)
-	wordBytes := bits.UintSize / 8
-	for _, v := range values {
-		key.WriteByte(byte(v.Sign() + 1))
-		n := (v.BitLen() + 7) / 8
-		var length [8]byte
-		binary.LittleEndian.PutUint64(length[:], uint64(n))
-		_, _ = key.Write(length[:])
-		words := v.Bits()
-		for i := n - 1; i >= 0; i-- {
-			word := i / wordBytes
-			shift := uint(i%wordBytes) * 8
-			key.WriteByte(byte(words[word] >> shift))
+	// A key of ordinary size is built in this frame, where the race detector
+	// checks no write.
+	var small [512]byte
+	if size <= len(small) {
+		at := 0
+		for _, v := range values {
+			small[at] = byte(v.Sign() + 1)
+			n := (v.BitLen() + 7) / 8
+			for i := range 8 {
+				small[at+1+i] = byte(uint64(n) >> (8 * i))
+			}
+			// The magnitude runs from its highest byte to its lowest.
+			end := at + 9 + n
+			for w, word := range v.Bits() {
+				for i := range min(wordBytes, n-w*wordBytes) {
+					small[end-1-w*wordBytes-i] = byte(word >> (8 * i))
+				}
+			}
+			at = end
 		}
+		return string(small[:size])
 	}
-	return key.String()
+	key := make([]byte, 0, size)
+	for _, v := range values {
+		key = append(key, byte(v.Sign()+1))
+		n := (v.BitLen() + 7) / 8
+		key = binary.LittleEndian.AppendUint64(key, uint64(n))
+		key = append(key, v.Bytes()...)
+	}
+	return string(key)
 }
 
 // DvPrimitive returns the primitive integer vector along a nonzero v: v times

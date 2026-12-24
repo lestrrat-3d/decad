@@ -969,6 +969,14 @@ and errors are consumed in document order after every worker joins. The pool
 shares `orderedwork`'s worker reservations and finishes before pair work starts.
 This gate avoids scheduling overhead on default checks and unavailable surveys.
 
+`internal/verifyrun.answerHeldChecks` runs the bodies' unrun held checks before
+the body checks, on a bounded pool sized like the pair pool. One job runs one
+body's checks in their own order, and a body whose checks all belong to earlier
+jobs gets no job. Only the answers are kept: the body checks still read them,
+and judge each refusal, in document order. The worker count never changes a
+report. Each job's contact batches use that job's worker alone. Fewer than two
+jobs, or one worker, leave the checks to the body checks.
+
 **Give large-model verification a caller-owned deadline.** `Verify` computes
 interference even when no options are passed because the `Interfering` status
 depends on it. After body checks, it considers every unordered pair of proven

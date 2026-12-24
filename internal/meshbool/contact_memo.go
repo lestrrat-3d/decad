@@ -65,8 +65,15 @@ type ContactMemo struct {
 	Far         map[[2]int]uint64
 	arenaBlocks int
 	blockRows   int
-	blockCols   int
-	nextTry     int
+	// nextTry is the map size at which block mode is tried again.
+	nextTry int
+	// SkipEmpty leaves out the pairs that do not touch, for a call that looks no
+	// facet pair up again. Such a pair is classified anew if it is asked for.
+	SkipEmpty bool
+	// Closed tells the mesh pass to store nothing. The caller sets it when that
+	// pass is the last to classify facet pairs. Replay budgets charge this
+	// struct's size, so the block column count is derived rather than stored.
+	Closed bool
 	// blockArenaLimit overrides ContactMemoBlockArenaLimit when non-zero.
 	blockArenaLimit int
 	// SharedEdges, when set, vouches for a shared edge of the two operands so
@@ -156,6 +163,9 @@ func (c *ContactMemo) Lookup(i, j int) (TriContact, bool) {
 }
 
 func (c *ContactMemo) Store(i, j int, v TriContact) {
+	if c.SkipEmpty && v.Kind == ContactNone {
+		return
+	}
 	status := uint64(1)
 	if v.Kind != ContactNone {
 		count := c.valueCount()
@@ -210,16 +220,21 @@ func (c *ContactMemo) arenaLimit() int {
 	return ContactMemoBlockArenaLimit
 }
 
+// blockColumns is the number of 64-column blocks that cover Cols.
+func (c *ContactMemo) blockColumns() int {
+	return (c.Cols + contactMemoBlockSize - 1) >> contactMemoBlockShift
+}
+
 // blockSlot returns the BlockIndex position of (i, j), and false when (i, j)
 // lies outside the product. Inside the product i < blockRows and
-// j>>6 < blockCols, so the position is below blockRows*blockCols, which
+// j>>6 < blockColumns, so the position is below blockRows*blockColumns, which
 // promoteBlocks keeps within ContactMemoBlockIndexLimit: no overflow, and no
 // two keys share a position unless they share a row and a 64-column block.
 func (c *ContactMemo) blockSlot(i, j int) (int, bool) {
 	if uint(i) >= uint(c.blockRows) || uint(j) >= uint(c.Cols) {
 		return 0, false
 	}
-	return i*c.blockCols + (j >> contactMemoBlockShift), true
+	return i*c.blockColumns() + (j >> contactMemoBlockShift), true
 }
 
 func (c *ContactMemo) lookupBlock(i, j int) (uint64, bool) {
@@ -284,12 +299,12 @@ func (c *ContactMemo) promoteBlocks() {
 		return
 	}
 	rows := len(c.Ma.Tris)
-	blockCols := (c.Cols + contactMemoBlockSize - 1) >> contactMemoBlockShift
+	blockCols := c.blockColumns()
 	if rows == 0 || blockCols == 0 || rows > ContactMemoBlockIndexLimit/blockCols {
 		c.nextTry = int(^uint(0) >> 1)
 		return
 	}
-	probe := ContactMemo{Cols: c.Cols, blockRows: rows, blockCols: blockCols}
+	probe := ContactMemo{Cols: c.Cols, blockRows: rows}
 	seen := make([]bool, rows*blockCols)
 	blocks := 0
 	for key := range c.Sparse {
@@ -305,7 +320,7 @@ func (c *ContactMemo) promoteBlocks() {
 		return
 	}
 	c.BlockIndex = make([]uint32, rows*blockCols)
-	c.blockRows, c.blockCols = rows, blockCols
+	c.blockRows = rows
 	old := c.Sparse
 	c.Sparse = map[[2]int32]uint64{}
 	for key, status := range old {

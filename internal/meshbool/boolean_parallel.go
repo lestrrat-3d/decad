@@ -84,14 +84,17 @@ type ContactBatchRunner func(context.Context, *BoolMesh, *BoolMesh, []ContactPai
 type ContactBatchExecutor struct {
 	NoMemoStore  bool
 	NoMemoLookup bool
-	Ctx          context.Context //nolint:containedctx // one call-scoped cancellation source for this short-lived executor.
-	Ma           *BoolMesh
-	Mb           *BoolMesh
-	Memo         *ContactMemo
-	Workers      int
-	Limit        int
-	Run          ContactBatchRunner
-	Consume      func(ContactPair, TriContact) error
+	// SkipEmpty keeps Consume from being called for a pair that does not touch.
+	// Replay budgets charge this struct's size, so it shares the flags' word.
+	SkipEmpty bool
+	Ctx       context.Context //nolint:containedctx // one call-scoped cancellation source for this short-lived executor.
+	Ma        *BoolMesh
+	Mb        *BoolMesh
+	Memo      *ContactMemo
+	Workers   int
+	Limit     int
+	Run       ContactBatchRunner
+	Consume   func(ContactPair, TriContact) error
 	// ConsumeResult, when set, replaces Consume and also receives the slot the
 	// runner filled. A memo hit arrives as ContactBatchResult{Contact: c}.
 	ConsumeResult   func(ContactPair, ContactBatchResult) error
@@ -186,10 +189,19 @@ func (e *ContactBatchExecutor) Flush() error {
 		return err
 	}
 	miss := 0
+	// Most pairs do not touch. Where nobody reads such a pair, its result is not
+	// copied out of its slot.
+	skipEmpty := e.SkipEmpty && e.ConsumeResult == nil && (e.NoMemoStore || e.Memo.SkipEmpty)
 	for _, entry := range e.Batch {
 		if err := e.Ctx.Err(); err != nil {
 			e.resetBatch()
 			return err
+		}
+		if skipEmpty && entry.HitIndex < 0 {
+			if r := &e.Results[miss]; r.Contact.Kind == ContactNone && r.Err == nil {
+				miss++
+				continue
+			}
 		}
 		var contact TriContact
 		var result ContactBatchResult
@@ -213,7 +225,7 @@ func (e *ContactBatchExecutor) Flush() error {
 				e.resetBatch()
 				return err
 			}
-		} else if e.Consume != nil {
+		} else if e.Consume != nil && (!e.SkipEmpty || contact.Kind != ContactNone) {
 			if err := e.Consume(entry.Pair, contact); err != nil {
 				e.resetBatch()
 				return err

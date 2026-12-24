@@ -246,7 +246,8 @@ func xhpFractionFloat64(num, den *big.Int) float64 {
 // quotientFloat64 is big.Rat.Float64 of num/den without forming the Rat: the
 // nearest float64 (ties to even) and big.Rat.Float64's exactness flag, for a
 // den that need not be in lowest terms. A positive power-of-two den takes the
-// shift path of powerOfTwoQuotient; any other den takes the integer division.
+// shift path of powerOfTwoQuotient; any other den takes leadingQuotient, and the
+// integer division where the leading bits do not decide.
 func quotientFloat64(num, den *big.Int) (float64, bool) {
 	if num.Sign() == 0 {
 		return 0, true
@@ -255,6 +256,9 @@ func quotientFloat64(num, den *big.Int) (float64, bool) {
 	if isPositivePowerOfTwo(den) {
 		mantissa, haveRem := powerOfTwoQuotient(num)
 		return roundQuotient(num.Sign() < 0, exp, mantissa, haveRem)
+	}
+	if mantissa, ok := leadingQuotient(num, den); ok {
+		return roundQuotient(num.Sign() < 0, exp, mantissa, true)
 	}
 	// Only the operand that needs scaling is copied. QuoRem truncates, so
 	// |quotient| and the zero-remainder test do not depend on the operand
@@ -270,6 +274,39 @@ func quotientFloat64(num, den *big.Int) (float64, bool) {
 	quotient.QuoRem(a, b, &remainder)
 	quotient.Abs(&quotient)
 	return roundQuotient(num.Sign() < 0, exp, quotient.Uint64(), remainder.Sign() != 0)
+}
+
+// leadingQuotient returns the mantissa quotientFloat64's integer division
+// produces for nonzero num and den, or false when their leading bits leave it
+// open. It answers only where that division leaves a remainder.
+//
+// Write |num| = (n+a)·2^i and |den| = (d+b)·2^j, where n and d are the leading
+// 64 bits and a, b lie in [0, 1). The division scales |num|/|den| so that the
+// quotient is 2^54·(n+a)/(d+b), which lies in [2^54·n/(d+1), 2^54·(n+1)/d].
+// When both ends have the same integer part and the lower end is no integer,
+// every value between them has that integer part and a nonzero remainder.
+func leadingQuotient(num, den *big.Int) (uint64, bool) {
+	if den.Sign() == 0 {
+		return 0, false // The division reports a zero den.
+	}
+	n, d := leadingWord(num), leadingWord(den)
+	if n == math.MaxUint64 || d == math.MaxUint64 {
+		return 0, false
+	}
+	// n and d are at least 2^63, so each high word is below its divisor.
+	low, rem := bits.Div64(n>>10, n<<54, d+1)
+	high, _ := bits.Div64((n+1)>>10, (n+1)<<54, d)
+	return low, low == high && rem != 0
+}
+
+// leadingWord returns the 64 leading bits of a nonzero |x|, padded with zeros
+// below when |x| is shorter.
+func leadingWord(x *big.Int) uint64 {
+	length := x.BitLen()
+	if length <= 64 {
+		return absShiftedLow64(x.Bits(), 0) << uint(64-length)
+	}
+	return absShiftedLow64(x.Bits(), uint(length-64))
 }
 
 // isPositivePowerOfTwo reports whether x is 2^k for some k >= 0.
