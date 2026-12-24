@@ -80,7 +80,8 @@ fails, `Thread` cuts. No rule refuses a part.
 6. Neighbouring corners lie farther apart than their bounds. The step search stops at 1024 nominal steps a turn, before
    the extra stations at end crossings.
 7. A stopped groove ends clear of both end planes.
-8. The mesh is no coarser than the floor under the cut's bound (§7), and it can be read back at its own bound.
+8. The mesh is no coarser than the floor under the cut's bound (§7), and it can be read back at its own bound. A groove
+   without that floor is cut.
 9. Its corners have more room than their rounding (§5), first for the shell and strips, then for the plate's facets and
    the clearance of its outline.
 
@@ -332,6 +333,11 @@ facet's own on the root and the flanks. A facet of the land takes its flank's, b
 bound of both facets that meet there. A crest side counts only its length across the axis, because a clipped end moves
 along its flank. The same reading gives a floor under the cut's surface bound: the bound of a root corner the cut keeps.
 Every sum rounds down.
+
+A root side and a crest side count only where they are proven to exist: whole root chords in the held stock, and whole
+mouth chords outside it. The stock's facets may lie as far as the cylinder's chord tolerance inside the true cylinder, so
+a groove shallower than that has no such proof. The floor under its area bound is then the coil's own allowance, and the
+floor under its surface bound is zero.
 
 ## 8. What an export writes
 

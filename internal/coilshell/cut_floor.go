@@ -11,11 +11,11 @@ import (
 )
 
 // CutStock is the cylinder a groove's coil is cut from. Its length runs from the profile plane's origin along the axis,
-// and nothing but its two ends interrupts the wall where the groove runs.
+// and nothing but its two ends interrupts the wall where the groove runs. A bore's body reaches past the groove's root.
 type CutStock struct {
 	External       bool // a rod, whose groove opens outward
 	Radius, Length float64
-	// Sagitta is the most the held cylinder's facets lie inside the true one.
+	// Sagitta is the most the held cylinder's facets lie inside the true one. They never lie outside it.
 	Sagitta float64
 }
 
@@ -26,7 +26,10 @@ type CutFloor struct {
 }
 
 // cutFloorStep is what each station step of one length adds.
-type cutFloorStep struct{ root, crest, own, reach float64 }
+type cutFloorStep struct {
+	root, crest, own, reach float64
+	parted                  bool // the held cylinder runs between the groove's root and its mouth
+}
 
 // CutFloor reads floors under the bounds of cp cut from stock, from the coil's record alone
 // (agent-docs/thread-surface-design.md §7). It returns only a context error or a refusal of that record.
@@ -34,6 +37,10 @@ type cutFloorStep struct{ root, crest, own, reach float64 }
 // The cut keeps a coil corner inside the stock with the bound the coil gave it, and gives a corner on the crest at least
 // the sum of the slabs of the two facets that meet there (meshbool.RimBound). No plane or cylinder tightens the slab of a
 // coil wall, so it is the facet's bound, which is the largest of its corners'.
+//
+// Those corners exist only where the root lies in the held stock and the mouth outside it. A step counts its root and
+// crest sides only where both hold for whole chords, wherever between the true cylinder and Sagitta inside it the stock's
+// facets lie. A step of a shallower groove adds the coil's own allowance alone.
 //
 // A flank facet that is cut off at the crest or an end has a corner there. So a facet with a side on the root's edge, on
 // either side of it, is charged at least its own coil facet's bound times that side, and a facet with a side on the crest,
@@ -59,9 +66,9 @@ func (cp Payload) CutFloor(ctx context.Context, stock CutStock) (CutFloor, error
 	if len(rec.Pts) != 4 || len(rec.LoopIdx) != 1 {
 		return CutFloor{}, nil
 	}
-	var rho, low, high [4]float64
+	var rho, far, low, high [4]float64
 	for i := range rho {
-		rho[i] = proofbound.RatFloatDown(rec.Rho[i].Lo)
+		rho[i], far[i] = proofbound.RatFloatDown(rec.Rho[i].Lo), proofbound.RatFloatUp(rec.Rho[i].Hi)
 		low[i], high[i] = proofbound.RatFloatDown(rec.Zeta[i].Lo), proofbound.RatFloatUp(rec.Zeta[i].Hi)
 	}
 	// The root is the profile's side farthest into the stock. m1 and m2 are the mouth's corners before and after it.
@@ -76,10 +83,21 @@ func (cp Payload) CutFloor(ctx context.Context, stock CutStock) (CutFloor, error
 	// Each end of a held chord is within slip of its exact place.
 	slip := 0x1p-44 * (stock.Length + cp.Pitch*(cp.Turns+2) + stock.Radius + max(rho[a], rho[m1]) +
 		cp.Frame.Origin().Len() + cp.Xform.Translation().Len())
-	inner := stock.Radius - stock.Sagitta
+	inner := intervaljet.Down(stock.Radius - stock.Sagitta)
 	past := func(r float64) bool { return r > stock.Radius == stock.External && r != stock.Radius }
-	if !(inner > 0) || proofbound.IsNonFinite(slip) || !past(rho[m1]) || !past(rho[m2]) || past(rho[a]) || past(rho[b]) {
+	if !(inner > 0) || !(stock.Sagitta >= 0) || proofbound.IsNonFinite(slip) ||
+		!past(rho[m1]) || !past(rho[m2]) || past(rho[a]) || past(rho[b]) {
 		return CutFloor{}, nil
+	}
+	// The root and the mouth lie on either side of the held cylinder. A chord bows inward from its ends, so the pair
+	// outside it is tested at its chords' middles. The slip of the ends and of the stock's own corners is taken off.
+	within, beyond := [2]int{a, b}, [2]int{m1, m2}
+	if !stock.External {
+		within, beyond = beyond, within
+	}
+	parted := func(turns float64) bool {
+		bow := math.Cos(math.Pi*turns) * (1 - 0x1p-40)
+		return max(far[within[0]], far[within[1]])+3*slip < inner && min(rho[beyond[0]], rho[beyond[1]])*bow-3*slip > stock.Radius
 	}
 	measure := func(dt *big.Rat) (cutFloorStep, error) {
 		var s cutFloorStep
@@ -97,6 +115,9 @@ func (cp Payload) CutFloor(ctx context.Context, stock CutStock) (CutFloor, error
 		turns := proofbound.RatFloatDown(dt)
 		if turns > 0.25 {
 			// Past half a turn a shorter step has the longer chord, so turns would not round the sine down.
+			return s, nil
+		}
+		if s.parted = parted(proofbound.RatFloatUp(dt)); !s.parted {
 			return s, nil
 		}
 		sin := 2 * math.Sin(math.Pi*turns) * (1 - 0x1p-40)
@@ -132,7 +153,7 @@ func (cp Payload) CutFloor(ctx context.Context, stock CutStock) (CutFloor, error
 			return min(low[v], low[w])+cp.Pitch*from > edge && max(high[v], high[w])+cp.Pitch*to < stock.Length-edge
 		}
 		out.Area = sumDown(out.Area, s.own)
-		if !inside(a, b) {
+		if !s.parted || !inside(a, b) {
 			continue
 		}
 		out.Area = sumDown(out.Area, s.root*(1-0x1p-50))
@@ -140,6 +161,9 @@ func (cp Payload) CutFloor(ctx context.Context, stock CutStock) (CutFloor, error
 		if inside(m1, m2) {
 			out.Area = sumDown(out.Area, s.crest*(1-0x1p-50))
 		}
+	}
+	if err := ctx.Err(); err != nil { // a shorter walk never polls
+		return CutFloor{}, err
 	}
 	return out, nil
 }
