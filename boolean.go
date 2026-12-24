@@ -729,7 +729,7 @@ func evaluateBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body)
 // into a work ceiling is requested coarser on a later rung
 // (booleanBodyWith): rung r doubles both operands'
 // requests r times, so neither is far finer than its partner, and ceiling,
-// when set, records that one such refusal happened.
+// when set, records that one such refusal happened outside a trial (booloperand.WithMeshTrial).
 type pairMeshes struct {
 	rung    int
 	ceiling *bool
@@ -742,7 +742,7 @@ func (p pairMeshes) TessellateOperand(ctx context.Context, b *topo.Body, pairTol
 	pairTol *= float64(int(1) << p.rung)
 	m, restating, err := tessellateBooleanOperand(ctx, bodyHandle(b), pairTol)
 	if err != nil {
-		if p.ceiling != nil && booloperand.CoarsensOperand(b, err) {
+		if p.ceiling != nil && booloperand.MeshTrialOf(ctx) == nil && booloperand.CoarsensOperand(b, err) {
 			*p.ceiling = true
 		}
 		return nil, false, err

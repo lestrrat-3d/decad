@@ -27,7 +27,7 @@ func replayBlindCachedMesh(ctx context.Context, body *Body, chord float64, entry
 	if err := budget.SpendWork(ctx, 64); err != nil {
 		return nil, false, err
 	}
-	binding := body.blindProof.cache.Load()
+	binding := blindCacheOf(ctx, body).Load()
 	if binding == nil || binding.entry != entry {
 		return nil, false, nil
 	}

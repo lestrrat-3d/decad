@@ -116,7 +116,7 @@ func prepareAlignedSTL(ctx context.Context, b *Body, tol units.Value, out *prism
 		return err
 	}
 	key := math.Float64bits(chord)
-	if entry := id.Tess.Load(); entry != nil && entry.ChordBits == key && entry.Verify == int(VerifyAll) {
+	if entry := tessCacheOf(ctx, b).Load(); entry != nil && entry.ChordBits == key && entry.Verify == int(VerifyAll) {
 		if entry.Blind || entry.Mesh == nil {
 			return ErrUnsupported
 		}

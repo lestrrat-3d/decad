@@ -61,12 +61,14 @@ func SourceDiameterUpper(verts []r3.Vec, departure float64) float64 {
 // has a CapRecord, the record's plane must be fixed by q as well. Any other
 // retained Plane, Cylinder, Sphere or Torus group with no denoted patch keeps
 // its tag, and a Cylinder keeps its AxialDelta, since q moves the true wall
-// rigidly. The tag becomes its float image under delta, the float placement
+// rigidly. A Cone whose denoted wall q maps onto itself (coneFixedBy) keeps its
+// tag, its denoted wall and its NormalBound verbatim, because every one of
+// them describes the whole cone and not a part of its turn. Any other kept tag becomes its float image under delta, the float placement
 // that moved the held mesh, and the group's NormalBound becomes its own plus
 // PlacedTagDepartureBy against q with defect 0 (retention design §3.4), where
 // verts and reach are the held mesh and its reach before the placement. A
 // retained Cone keeps the trivial bound 2, as under a float placement. Every
-// other tag, a denoted patch and every other CapRecord describe the float
+// other tag, every other denoted patch and every other CapRecord describe the float
 // placement rather than q and are dropped, so those faces read as Faceted.
 func ExactGroupPlaced(g *Group, q *exactrotation.Rotation, delta r3.Transform, verts []r3.Vec,
 	reach float64) error {
@@ -76,6 +78,11 @@ func ExactGroupPlaced(g *Group, q *exactrotation.Rotation, delta r3.Transform, v
 			return err
 		}
 		g.Centroid = reading
+	}
+	if coneFixedBy(g, q) {
+		// The tag, the denoted wall and what they state about each other describe one cone, which q maps onto itself.
+		g.PlaneRim = nil
+		return nil
 	}
 	before := *g
 	g.TruePlane = g.TruePlane.Untagged()
@@ -272,4 +279,29 @@ func PlaneFixedBy(linear [3][3]*big.Rat, t, m [3]*big.Rat) bool {
 func ratVec3(v r3.Vec) ([3]*big.Rat, bool) {
 	out := [3]*big.Rat{ratOfPointPlane(v.X), ratOfPointPlane(v.Y), ratOfPointPlane(v.Z)}
 	return out, out[0] != nil && out[1] != nil && out[2] != nil
+}
+
+// coneFixedBy reports whether g is a Cone, retained or built, whose denoted wall the exact rotation q maps onto
+// itself. The wall is an exact surface of revolution (surfacenormal.Revolved.ExactAxis) and q fixes a point of its
+// axis and the axis direction, so q only turns the wall about its own axis.
+func coneFixedBy(g *Group, q *exactrotation.Rotation) bool {
+	if _, cone := g.Surface.(surfacegeom.Cone); !cone || g.Denoted == nil || g.Denoted.Circular {
+		return false
+	}
+	origin, axis, ok := g.Denoted.ExactAxis()
+	if !ok {
+		return false
+	}
+	linear, t := q.Linear(), q.Translation()
+	for i := range 3 {
+		point, dir := new(big.Rat).Set(t[i]), new(big.Rat)
+		for j := range 3 {
+			point.Add(point, new(big.Rat).Mul(linear[i][j], origin[j]))
+			dir.Add(dir, new(big.Rat).Mul(linear[i][j], axis[j]))
+		}
+		if point.Cmp(origin[i]) != 0 || dir.Cmp(axis[i]) != 0 {
+			return false
+		}
+	}
+	return true
 }

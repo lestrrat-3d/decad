@@ -1,7 +1,10 @@
 // Package ringmemo keeps a bounded memo of recent answers.
 package ringmemo
 
-import "sync"
+import (
+	"slices"
+	"sync"
+)
 
 // Memo keeps the first value stored under each key. Once it holds a caller's
 // limit of keys, each new key evicts the oldest. A mutex lets concurrent
@@ -40,4 +43,30 @@ func (m *Memo[K, V]) Store(key K, value V, limit int) {
 		m.next = (m.next + 1) % limit
 	}
 	m.entries[key] = value
+}
+
+// StoreAll stores the entries of from, oldest first, as Store does.
+func (m *Memo[K, V]) StoreAll(from *Memo[K, V], limit int) {
+	keys, values := from.oldestFirst()
+	for i, key := range keys {
+		m.Store(key, values[i], limit)
+	}
+}
+
+func (m *Memo[K, V]) oldestFirst() ([]K, []V) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	keys := slices.Concat(m.order[m.next:], m.order[:m.next])
+	values := make([]V, len(keys))
+	for i, key := range keys {
+		values[i] = m.entries[key]
+	}
+	return keys, values
+}
+
+// Reset drops every entry.
+func (m *Memo[K, V]) Reset() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.entries, m.order, m.next = nil, nil, 0
 }

@@ -6,6 +6,8 @@ import (
 	"encoding/binary"
 	"math"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/ringmemo"
@@ -88,10 +90,57 @@ type Work struct {
 // Memo owns the recent certificates. Its zero value is ready for concurrent use.
 type Memo struct {
 	recent ringmemo.Memo[Key, Work]
+	// joined is the memo that a joined fork reads and writes.
+	joined atomic.Pointer[Memo]
+
+	// mu orders a fork's stores against its join. isFork and stores are used only by a fork, which logs every Store
+	// call in order.
+	mu     sync.Mutex
+	isFork bool
+	stores []storeCall
+}
+
+type storeCall struct {
+	key  Key
+	work Work
+}
+
+// Fork returns a copy of m that shares no later write with it, and the function that joins the copy to m. Joining
+// makes on m, in their order, the Store calls made on the copy, and from then on the copy reads and writes m: an audit
+// left to verification still holds the copy it was given.
+func (m *Memo) Fork() (*Memo, func()) {
+	fork := &Memo{isFork: true}
+	fork.recent.StoreAll(&m.recent, entryLimit)
+	return fork, func() {
+		fork.mu.Lock()
+		defer fork.mu.Unlock()
+		for _, call := range fork.stores {
+			m.Store(call.key, call.work)
+		}
+		fork.joined.Store(m)
+		fork.stores = nil
+		fork.recent.Reset()
+	}
 }
 
 // Load returns the charges of a previously completed audit for key.
-func (m *Memo) Load(key Key) (Work, bool) { return m.recent.Load(key) }
+func (m *Memo) Load(key Key) (Work, bool) {
+	if live := m.joined.Load(); live != nil {
+		return live.Load(key)
+	}
+	return m.recent.Load(key)
+}
 
 // Store records a completed audit and evicts the oldest key if full.
-func (m *Memo) Store(key Key, work Work) { m.recent.Store(key, work, entryLimit) }
+func (m *Memo) Store(key Key, work Work) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if live := m.joined.Load(); live != nil {
+		live.Store(key, work)
+		return
+	}
+	if m.isFork {
+		m.stores = append(m.stores, storeCall{key, work})
+	}
+	m.recent.Store(key, work, entryLimit)
+}

@@ -87,6 +87,9 @@ type BoolMesh struct {
 	// Flush, when set, is the flush-pair memo this operand shares with its partner for one unshifted, unfixed live
 	// attempt (agent-docs/flush-contact-design.md §4.5, AttachFlushFaces); nil reads every pair as not flush.
 	Flush *FlushFaces
+	// SharedCones, set on the first operand, names the face pairs on one cone that the caller moved apart
+	// (AttachSharedCones). Only the proximity gate reads it.
+	SharedCones *SharedCones
 	// Carrier, RimEdge and Seats are an unshifted Intersect's seat readings (agent-docs/coplanar-contact-design.md
 	// §16, SetSeats): Carrier[t] reports that facet t's true piece lies in its own plane, RimEdge[t][k] that edge k of
 	// facet t is a wall's rim in a carrier-exact neighbour's plane, and Seats lists each wall's seat planes by source

@@ -593,3 +593,12 @@
 15	0.00	TestVerifyKeepsRetiredToolRefusal
 15	0.00	TestUnionFoldMatchesFoldAfterCopyTrial
 15	0.00	TestDigestStatesRounding
+15	0.00	TestMeshTrialHoldsBlindCache
+15	0.00	TestMeshTrialHoldsContactMemo
+15	0.00	TestMeshTrialMatchesDirectBlindWrites
+15	0.00	TestMeshTrialMatchesDirectWrites
+15	0.00	TestSharedConeAttemptFallsBack
+15	0.00	TestSharedConeAttemptKeepsCeiling
+15	0.00	TestSharedConeDroppedTrialLeavesNoState
+15	0.00	TestSharedConeKeptTrialWritesState
+15	0.00	TestSharedConeOppositeSides

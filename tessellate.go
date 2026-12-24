@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"math"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
+	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/pointquery"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolvecontactmemo"
@@ -298,7 +300,7 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 		}
 	}
 	key := math.Float64bits(chord)
-	if cached := b.n.Tess.Load(); cached != nil && cached.ChordBits == key && cached.Verify == int(verify) {
+	if cached := tessCacheOf(ctx, b).Load(); cached != nil && cached.ChordBits == key && cached.Verify == int(verify) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -331,7 +333,7 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 	if err == nil && !bounded {
 		if d, ok := b.n.Doc.Owner.(*Document); ok && d != nil && verify >= VerifyBoundary &&
 			tessaudit.AuditsFacetContact(body.ReadPayload()) {
-			ctx = revolvecontactmemo.WithDocument(ctx, b.n.Doc, &d.revolveContact)
+			ctx = revolvecontactmemo.WithDocument(ctx, b.n.Doc, contactMemoOf(ctx, d))
 		}
 		node, err = tessdispatch.Body(ctx, body, chord, tessdispatch.Verify(verify), tessdispatch.Options{
 			Surface: func(s surfacegeom.Surface) any { return publicSurface(s) },
@@ -406,10 +408,25 @@ func finishTessellation(ctx context.Context, b *Body, body *topo.Body, node *top
 	}
 	entry := &topo.TessEntry{ChordBits: key, Verify: int(verify), Mesh: meshNode(mesh), Blind: bounded, Checks: checks}
 	if bounded {
-		b.blindProof.cache.Store(&blindTessBinding{body: b, operation: b.blindProof.cut, entry: entry, mesh: entry.Mesh})
+		blindCacheOf(ctx, b).Store(&blindTessBinding{body: b, operation: b.blindProof.cut, entry: entry, mesh: entry.Mesh})
 	}
-	b.n.Tess.Store(entry)
+	tessCacheOf(ctx, b).Store(entry)
 	return mesh, nil
+}
+
+// The mesh caches are read and written through the three functions below alone, so that a trial's requests use its
+// private copies of them (booloperand.TrialCache).
+
+func tessCacheOf(ctx context.Context, b *Body) *atomic.Pointer[topo.TessEntry] {
+	return booloperand.TrialPointer(booloperand.MeshTrialOf(ctx), &b.n.Tess)
+}
+
+func blindCacheOf(ctx context.Context, b *Body) *atomic.Pointer[blindTessBinding] {
+	return booloperand.TrialPointer(booloperand.MeshTrialOf(ctx), &b.blindProof.cache)
+}
+
+func contactMemoOf(ctx context.Context, d *Document) *revolvecontactmemo.Memo {
+	return booloperand.TrialCache(booloperand.MeshTrialOf(ctx), &d.revolveContact, d.revolveContact.Fork)
 }
 
 // VerifyNone is the same tessellation at VerifyNone (verifiedmesh.DraftMesher).
