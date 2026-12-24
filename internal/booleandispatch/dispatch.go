@@ -8,9 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/lestrrat-3d/decad/internal/breprecord"
-	"github.com/lestrrat-3d/decad/internal/joinedwall"
-	"github.com/lestrrat-3d/decad/internal/topobuild"
 
 	"github.com/lestrrat-3d/units"
 
@@ -18,12 +15,14 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
+	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
 	"github.com/lestrrat-3d/decad/internal/crossbore"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facemerge"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/joinedwall"
 	"github.com/lestrrat-3d/decad/internal/loftcylinder"
 	"github.com/lestrrat-3d/decad/internal/loftfacestrim"
 	"github.com/lestrrat-3d/decad/internal/loftmirror"
@@ -42,6 +41,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
 )
 
@@ -542,7 +542,7 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 			eval.Payload.Src, eval.Payload.Groups = src, groups
 		}
 	}
-	joinCylinderWalls(&eval, a, b)
+	tagOperandCylinders(&eval, a, b)
 
 	volume := measurement.Measurement{Value: units.CubicMillimeters(eval.Volume),
 		Exactness: measurement.ExactnessOf(eval.VolumeBound), Bound: units.CubicMillimeters(eval.VolumeBound)}
@@ -667,22 +667,19 @@ func AnalyticIntersect(ctx context.Context, env topo.Env, a, b *topo.Body) (*top
 	return body, true, nil
 }
 
-// joinCylinderWalls makes one face of the wall pieces that a level cut from one
-// cylinder of a stacked BRep operand (internal/joinedwall), as they are one face
-// of an operand that is a mesh. A shift moves b alone, so a shifted result joins
-// a's walls and keeps b's.
-func joinCylinderWalls(eval *booleaneval.Evaluation, a, b *topo.Body) {
+// tagOperandCylinders gives each wall of a stacked BRep operand the cylinder it
+// was cut from as its tag (internal/joinedwall), so the wall pieces that a level
+// cut from one cylinder state one surface. The pieces stay faces of their own,
+// as they are on the operand. A shift moves b alone, so a shifted result keeps
+// b's tags.
+func tagOperandCylinders(eval *booleaneval.Evaluation, a, b *topo.Body) {
 	offset := 0
 	for i, operand := range [2]*topo.Body{a, b} {
 		if i > 0 && eval.Shift != nil {
 			return
 		}
 		if bp, ok := operand.Payload.(breprecord.Payload); ok {
-			walls, joins := joinedwall.Of(operand, bp).Join()
-			if groups, src, applied := walls.Apply(eval.Payload.Groups, eval.Payload.Src, offset); joins && applied {
-				eval.Payload.RemapCapSideGroups(src)
-				eval.Payload.Src, eval.Payload.Groups = src, groups
-			}
+			eval.Payload.Groups, _, _ = joinedwall.Of(operand, bp).Apply(eval.Payload.Groups, eval.Payload.Src, offset)
 		}
 		offset += len(topobuild.Faces(operand))
 	}

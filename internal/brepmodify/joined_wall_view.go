@@ -1,6 +1,7 @@
 package brepmodify
 
 import (
+	"context"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -10,11 +11,33 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// closedRim is the closed edge of view that e is one arc of, where c joined the
-// walls that split it. src is the view's facet sources before the join, by face
-// of b. ok is false unless selected holds every arc of that rim: a rim is
-// blended whole or not at all.
-func closedRim(c joinedwall.Walls, b, view *topo.Body, fp facetedrecord.Payload, src []int,
+// joinedFacetBlend runs blend on b, a mesh body, restated with the wall pieces
+// of each cylinder joined into one face. A Boolean whose operand is a stacked
+// BRep keeps a face for each piece a level cut, and a rim split between pieces
+// has no blend of its own. ok is false when no selected edge lies on such a
+// piece or the blend builds nothing; the caller then keeps its own answer.
+func joinedFacetBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Body, edges []*topo.Edge,
+	refs map[*topo.Edge]*topo.Face, blend viewBlendFunc,
+) (*topo.Body, bool) {
+	walls := joinedwall.OfRetained(b)
+	split := false
+	for i, f := range topobuild.Faces(b) {
+		split = split || walls.Joins(i) && slices.ContainsFunc(edges, func(e *topo.Edge) bool { return slices.Contains(e.Faces, f) })
+	}
+	if !split || ctx.Err() != nil {
+		return nil, false
+	}
+	whole, _ := walls.Join()
+	out, matched, err := retainedViewBlend(ctx, env, hooks, b, edges, refs, nil, nil, nil, whole, blend)
+	return out, matched && err == nil
+}
+
+// joinedRim is the edge of view that e is one arc of, where c joined the walls
+// that split it: a closed rim, or an arc that ends where another face cuts it.
+// src is the view's facet sources before the join, by face of b. ok is false
+// unless selected holds every piece of that edge: an edge is blended whole or
+// not at all.
+func joinedRim(c joinedwall.Walls, b, view *topo.Body, fp facetedrecord.Payload, src []int,
 	selected []*topo.Edge, e *topo.Edge) (*topo.Edge, bool) {
 	if c.Joined == nil || len(e.Faces) != 2 || e.Start == nil {
 		return nil, false
@@ -53,7 +76,7 @@ func closedRim(c joinedwall.Walls, b, view *topo.Body, fp facetedrecord.Payload,
 		}
 	}
 	want := [2]int{c.Joined[pair[0]], c.Joined[pair[1]]}
-	next := map[int]int{}
+	next, prev := map[int]int{}, map[int]int{}
 	faces := map[[2]int]struct{}{} // the view faces the walk lies between
 	start := -1
 	for t, tri := range fp.Tris {
@@ -70,11 +93,17 @@ func closedRim(c joinedwall.Walls, b, view *topo.Body, fp facetedrecord.Payload,
 				return nil, false
 			}
 			if !picked[[2]int{min(src[t], src[twin]), max(src[t], src[twin])}] {
-				continue // left open, so a walk through it does not close
+				continue // a walk ends here, short of the view edge's own end
 			}
-			next[from] = to
-			if fp.Verts[from] == e.Start.Position {
+			if _, meet := prev[to]; meet {
+				return nil, false
+			}
+			next[from], prev[to] = to, from
+			switch e.Start.Position {
+			case fp.Verts[from]:
 				start = from
+			case fp.Verts[to]:
+				start = to // the last vertex of an open walk
 			}
 			faces[[2]int{fp.FaceOf[t], fp.FaceOf[twin]}] = struct{}{}
 		}
@@ -82,25 +111,27 @@ func closedRim(c joinedwall.Walls, b, view *topo.Body, fp facetedrecord.Payload,
 	if start < 0 || len(faces) != 1 {
 		return nil, false
 	}
-	ring := map[r3.Vec]struct{}{}
-	at := start
-	for range len(next) {
-		ring[fp.Verts[at]] = struct{}{}
-		to, ok := next[at]
-		if !ok {
-			return nil, false
-		}
-		if at = to; at == start {
+	// Back to the walk's first vertex, then along it. A closed walk returns to e's start.
+	first := start
+	for from, ok := prev[first]; ok && from != start; from, ok = prev[first] {
+		first = from
+	}
+	if _, open := prev[first]; open {
+		first = start
+	}
+	walk := map[r3.Vec]struct{}{fp.Verts[first]: {}}
+	last := first
+	for to, ok := next[last]; ok; to, ok = next[last] {
+		last = to
+		walk[fp.Verts[last]] = struct{}{}
+		if last == first {
 			break
 		}
-	}
-	if at != start {
-		return nil, false
 	}
 	var found *topo.Edge
 	for between := range faces {
 		for _, ve := range topobuild.Edges(view) {
-			if len(ve.Faces) != 2 || ve.Start == nil || ve.Start != ve.End {
+			if len(ve.Faces) != 2 || ve.Start == nil || (ve.Start == ve.End) != (first == last) {
 				continue
 			}
 			f, g := built[between[0]], built[between[1]]
@@ -109,7 +140,11 @@ func closedRim(c joinedwall.Walls, b, view *topo.Body, fp facetedrecord.Payload,
 					continue
 				}
 			}
-			if _, on := ring[ve.Start.Position]; !on {
+			if _, on := walk[ve.Start.Position]; !on {
+				continue
+			}
+			if s, t := ve.Start.Position, ve.End.Position; first != last &&
+				(s != fp.Verts[first] || t != fp.Verts[last]) && (s != fp.Verts[last] || t != fp.Verts[first]) {
 				continue
 			}
 			if found != nil {

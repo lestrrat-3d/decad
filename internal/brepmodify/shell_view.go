@@ -66,10 +66,12 @@ func retainedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.B
 	if err != nil {
 		return nil, true, viewBuildError{err}
 	}
-	src, ok := fp.Src, true
-	if fp.Groups, fp.Src, ok = circles.Apply(fp.Groups, fp.Src, 0); !ok {
+	src := fp.Src
+	groups, joined, ok := circles.Apply(fp.Groups, src, 0)
+	if !ok {
 		return nil, false, nil
 	}
+	fp.Groups, fp.Src = groups, joined
 	if len(untag) > 0 || len(charge) > 0 || len(tilt) > 0 {
 		groups := slices.Clone(fp.Groups)
 		for gi := range untag {
@@ -121,7 +123,7 @@ func retainedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.B
 	for i, e := range edges {
 		ve, ok := viewEdge(view, faceMap, e)
 		if !ok {
-			ve, ok = closedRim(circles, b, view, fp, src, edges, e)
+			ve, ok = joinedRim(circles, b, view, fp, src, edges, e)
 		}
 		if !ok {
 			return nil, false, nil

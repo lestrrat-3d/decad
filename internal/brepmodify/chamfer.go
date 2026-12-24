@@ -201,6 +201,18 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 			ref = &retainedblend.Reference{Refs: asym.Refs, Other: asym.Other, OtherDelta: asym.OtherDelta}
 		}
 		node, recognized, err = retainedblend.Chamfer(ctx, env, b, fp, edges, dmm, dDelta, ref)
+		if !recognized || err != nil {
+			if whole, ok := joinedFacetBlend(ctx, env, hooks, b, edges, asymRefs,
+				func(view *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge, refs map[*topo.Edge]*topo.Face) (*topo.Body, bool, error) {
+					var ref *retainedblend.Reference
+					if asym != nil {
+						ref = &retainedblend.Reference{Refs: refs, Other: asym.Other, OtherDelta: asym.OtherDelta}
+					}
+					return retainedblend.Chamfer(ctx, env, view, fp, edges, dmm, dDelta, ref)
+				}); ok {
+				return Result{Body: whole}, nil
+			}
+		}
 		if recognized || err != nil {
 			return Result{Body: node}, err
 		}

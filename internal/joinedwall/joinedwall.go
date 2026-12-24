@@ -7,6 +7,7 @@ package joinedwall
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -22,7 +23,7 @@ import (
 // a stacked BRep whose operand circle the record holds
 // (breprecord.Face.WallCarrier). Tags maps each to that circle's cylinder,
 // which is the surface the wall denotes: a crossing displaces where the wall
-// ends, not the circle it lies on. Joined, when non-nil, maps every face of the
+// ends, not the circle it lies on. The pieces of one cylinder share one tag. Joined, when non-nil, maps every face of the
 // body to the face whose group its facets take, so the pieces that levels cut
 // from one cylinder make one wall. The zero value restates nothing.
 type Walls struct {
@@ -67,11 +68,69 @@ func Of(b *topo.Body, bp breprecord.Payload) Walls {
 			if _, tagged := out.Tags[j]; tagged && other.WallCarrier == circle && other.Frame == record.Frame &&
 				faces[j].Reversed == f.Reversed {
 				out.same[i] = out.same[j]
+				out.Tags[i] = out.Tags[out.same[j]]
 				break
 			}
 		}
 	}
 	return out
+}
+
+// OfRetained reads the walls of a mesh body that are walls of one stacked BRep
+// operand and keep one exact cylinder as their surface: a retained tag that
+// states no departure and no displacement. A face's NormalBound is then only what
+// its facets are held by. Two such faces with one tag lie on one cylinder, so Join
+// joins them. A wall split some other way, as a drawn circle is at its seam, stays
+// split.
+func OfRetained(b *topo.Body) Walls {
+	faces := topobuild.Faces(b)
+	out := Walls{Tags: map[int]surfacegeom.Cylinder{}, same: make([]int, len(faces))}
+	first := map[wallKey]int{}
+	for i, f := range faces {
+		out.same[i] = i
+		tag, ok := f.Surface.(surfacegeom.Cylinder)
+		producer, stacked := stackedWall(f)
+		if !ok || !stacked || !f.RetainedTag || f.TagDeparture != 0 || f.HasAxialDelta || f.ExtentDelta != 0 || f.Denoted != nil {
+			continue
+		}
+		out.Tags[i] = tag
+		key := wallKey{producer, tag, f.Reversed}
+		if j, seen := first[key]; seen {
+			out.same[i] = j
+		} else {
+			first[key] = i
+		}
+	}
+	out.built = out.Tags
+	return out
+}
+
+// stackedWall is the producer of the BRep that f is a swept wall of.
+func stackedWall(f *topo.Face) (provenance.Producer, bool) {
+	for _, o := range f.Origins {
+		if strings.HasPrefix(o.Role, "wall(") {
+			return o.Producer, true
+		}
+	}
+	return 0, false
+}
+
+// wallKey names the side of one body's cylinder that a wall is.
+type wallKey struct {
+	producer provenance.Producer
+	cylinder surfacegeom.Cylinder
+	reversed bool
+}
+
+// Joins reports whether c would join the wall f of the body it was read from,
+// f's position in topobuild.Faces order, to another.
+func (c Walls) Joins(f int) bool {
+	for i, first := range c.same {
+		if i != first && (i == f || first == c.same[f]) {
+			return true
+		}
+	}
+	return false
 }
 
 // hasOwnRole reports whether f carries role under b's own producer.

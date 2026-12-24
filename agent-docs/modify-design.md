@@ -4791,13 +4791,24 @@ circle's centre, or whose built radius is not the record's own.
 A level at which another body met the cylinder splits its wall and rim into
 pieces. When the blend builds nothing on the split faces, the call reads the
 view again with the pieces of one cylinder joined into one face
-(`joinedwall.Walls.Join`). A split rim then maps to the view's one closed rim
-only when the selection holds every arc of it (`closedRim`,
+(`joinedwall.Walls.Join`). A split rim then maps to the view's one rim, closed
+or ending where another face cuts it, only when the selection holds every arc of
+it (`joinedRim`,
 `internal/brepmodify/joined_wall_view.go`): a rim is blended whole or not at
 all. `Chamfer` adds a rim's other arcs itself, as tangent continuations
 (Part R §5); `Fillet` does so under `TangentChain`. The view's result keeps the
 joined wall. `apitest/joined_cylinder_blend_test.go` checks both operations on
 such rims against the closed form of the removed volume.
+
+A mesh Boolean on such a BRep keeps the pieces as faces of its result, so an arc
+that a selector named on the operand keeps its ends on the result.
+`tagOperandCylinders` (`internal/booleandispatch/dispatch.go`) gives the pieces
+one tag, the operand circle's cylinder. When the blend builds nothing on the
+result as it stands and a selected edge lies on a piece, `joinedFacetBlend` reads
+a view of it with the walls of equal tags joined (`joinedwall.OfRetained`), under
+the same whole-rim rule. Only the walls of one stacked BRep join, and only where
+the retained tag states no departure and no displacement. A shift moves the second operand alone, so a shifted
+Boolean's result gives one tag to the first operand's pieces only.
 
 Where the record states no circle and a displacement is nonzero,
 a circular wall keeps its `Cylinder` tag and states `w = max(SectionDelta,
