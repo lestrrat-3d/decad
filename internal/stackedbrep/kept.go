@@ -3,6 +3,7 @@ package stackedbrep
 import (
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -29,10 +30,8 @@ func (b *Engine) Keep(center, p Point2) {
 		k.claimed = map[Point2]ubKey{}
 	}
 	center.U, center.V, p.U, p.V = center.U+0, center.V+0, p.U+0, p.V+0
-	for _, have := range k.byCenter[center] {
-		if have == p {
-			return
-		}
+	if slices.Contains(k.byCenter[center], p) {
+		return
 	}
 	k.byCenter[center] = append(k.byCenter[center], p)
 }
