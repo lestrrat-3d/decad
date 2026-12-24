@@ -1619,7 +1619,9 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   operands are never searched. `BoolMesh.prepareDepth`
   (`internal/meshbool/depth_blocks.go`) fills them when a search starts and
   shares them with every `BoolMesh` of the same preparation. A scan without them
-  reads the facets alone and gives the same answers.
+  reads the facets alone and gives the same answers, so a canceled caller stops
+  building, or waiting for another search that builds, and goes on without them.
+  Only complete tables are shared.
 - **A depth proven once is not scanned for again.** One run of the tangency gate
   asks `depthBeyond` about the same facet sample point many times: a corner
   comes back with every near facet around it, a midpoint with both facets of

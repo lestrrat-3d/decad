@@ -168,12 +168,20 @@ func depthNormalShift(n proof.Xpt) int {
 // afterwards must call it again. It charges no budget work: the budgeted
 // preparations already charged each exact normal it rounds, and they reserve
 // the depthNorms array.
-func (bm *BoolMesh) setDepthNormals() {
+func (bm *BoolMesh) setDepthNormals() { bm.fillDepthNormals(nil) }
+
+// fillDepthNormals is setDepthNormals until stop ends it (depthStops). It
+// reports whether it finished.
+func (bm *BoolMesh) fillDepthNormals(stop func() bool) bool {
 	bm.depthNorms = make([]r3.Vec, len(bm.Tris))
 	for i := range bm.Tris {
+		if depthStops(stop, i) {
+			return false
+		}
 		bm.depthNorms[i] = depthNormalOf(bm.Norms[i])
 	}
 	bm.depthReach = vertexReach(bm.Verts)
+	return true
 }
 
 // depthNormal is facet i's depth normal: depthNormalOf of the exact normal of

@@ -162,25 +162,32 @@ func depthKappaOf(t [3]r3.Vec, box [2]r3.Vec, n r3.Vec, shift int) float64 {
 	return math.Ldexp(r, shift)
 }
 
-// setDepthKappa fills depthKappa from Verts, Tris, Boxes, Norms and
+// fillDepthKappa fills depthKappa from Verts, Tris, Boxes, Norms and
 // depthNorms: level 0 holds each facet's depthKappaOf, and level k+1 the
 // largest value of each run of depthFanout entries of level k, so it lines up
 // with depthLevels[k]. It leaves depthKappa nil when the mesh has no depth
-// blocks or no prepared depth normals, which turns the prune off.
-func (bm *BoolMesh) setDepthKappa() {
+// blocks or no prepared depth normals, which turns the prune off. It reports
+// false when stop ended it (depthStops).
+func (bm *BoolMesh) fillDepthKappa(stop func() bool) bool {
 	bm.depthKappa = nil
 	n := len(bm.Tris)
 	if len(bm.depthLevels) == 0 || len(bm.Norms) != n || len(bm.depthNorms) != n || len(bm.Boxes) != n {
-		return
+		return true
 	}
 	level := make([]float64, n)
 	for i := range bm.Tris {
+		if depthStops(stop, i) {
+			return false
+		}
 		level[i] = depthKappaOf(TriCorners(bm, i), bm.Boxes[i], bm.depthNorms[i], depthNormalShift(bm.Norms[i]))
 	}
 	bm.depthKappa = append(bm.depthKappa, level)
 	for range bm.depthLevels {
 		up := make([]float64, 0, (len(level)+depthFanout-1)/depthFanout)
 		for start := 0; start < len(level); start += depthFanout {
+			if depthStops(stop, start) {
+				return false
+			}
 			k := 0.0
 			for _, v := range level[start:min(start+depthFanout, len(level))] {
 				k = max(k, v)
@@ -190,6 +197,7 @@ func (bm *BoolMesh) setDepthKappa() {
 		level = up
 		bm.depthKappa = append(bm.depthKappa, level)
 	}
+	return true
 }
 
 // depthKappaFit reports whether depthKappa lines up with the facets and with

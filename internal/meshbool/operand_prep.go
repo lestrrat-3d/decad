@@ -63,7 +63,7 @@ func PrepContext(ctx context.Context, verts []r3.Vec, tris [][3]int, src []int) 
 			bm.Owner.Set(tri[k], tri[(k+1)%3], i)
 		}
 	}
-	bm.depth, bm.boxTree = &depthTables{}, &lazyBoxTree{}
+	bm.depth, bm.boxTree = newDepthTables(), &lazyBoxTree{}
 	bm.heldFloatLift = true
 	return bm, nil
 }
