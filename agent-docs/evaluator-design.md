@@ -1635,6 +1635,14 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   `depthBeyond` makes no context poll or work charge. Exact parity still runs for
   every such point. The record is local to one `refuseProximity` call, which
   changes neither mesh, with one map for each direction of the pair.
+- **The wider contact set is searched without the facets that already failed.**
+  Where the first searches find no witness, the gate searches the facets out to
+  twice the slack at the same depth. `meshbool.triedBy`
+  (`internal/meshbool/depth_tried.go`) names the facets, contact segments and
+  facet pairs the search before it examined within its caps, and the wider
+  search passes over them: the answer for each is fixed by the two meshes and
+  the bound, and both are the same. It still counts them against its caps, so it
+  examines the same candidates and gives the same answer.
 - **The witness depth scan passes over blocks that cannot settle a
   candidate.** `meshbool.depthBeyond` runs the block scan with a threshold
   prune (`internal/meshbool/depth_prune.go`, which derives each constant

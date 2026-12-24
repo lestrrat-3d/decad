@@ -305,7 +305,12 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 			searched = broad
 		}
 		if !deferred && !wide.sameFacets(searched) {
-			deep, err := provenDepthExceeds(ctx, bmA, wide.CloseA, bmB, wide.CloseB, wide.Spans, tightSlack, &aInB, &bInA)
+			// The search over searched used this depth, whichever of the three above ran it.
+			tried, err := triedBy(ctx, bmA, bmB, searched, tightSlack)
+			if err != nil {
+				return err
+			}
+			deep, err := untriedDepthExceeds(ctx, bmA, wide.CloseA, bmB, wide.CloseB, wide.Spans, tightSlack, &aInB, &bInA, tried)
 			if err != nil {
 				return err
 			}

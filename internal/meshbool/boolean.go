@@ -492,6 +492,11 @@ const (
 // operand's boundary and no point within b of it can be deeper than b.
 // Reject-only: the walk only nominates; DeepWitnessAt certifies each witness.
 func SpanWitness(ctx context.Context, bmA, bmB *BoolMesh, spans []ContactSpan, b float64) (bool, error) {
+	return spanWitness(ctx, bmA, bmB, spans, b, nil)
+}
+
+// spanWitness is SpanWitness without the segments tried holds.
+func spanWitness(ctx context.Context, bmA, bmB *BoolMesh, spans []ContactSpan, b float64, tried *triedDepths) (bool, error) {
 	if len(spans) == 0 {
 		return false, nil
 	}
@@ -502,6 +507,9 @@ func SpanWitness(ctx context.Context, bmA, bmB *BoolMesh, spans []ContactSpan, b
 		}
 		if err := ctx.Err(); err != nil {
 			return false, err
+		}
+		if tried.span(s.I, s.J) {
+			continue
 		}
 		p0, p1, err := s.ends(bmA, bmB)
 		if err != nil {

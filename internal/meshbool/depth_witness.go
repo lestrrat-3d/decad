@@ -77,21 +77,28 @@ func ProvenDepthExceeds(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *B
 // the same two meshes, in the same roles, have proven: aInB for bmA's points
 // against bmB, bInA for the reverse. A nil one keeps none.
 func provenDepthExceeds(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *BoolMesh, closeB []int, spans []ContactSpan, b float64, aInB, bInA *provenDepths) (bool, error) {
+	return untriedDepthExceeds(ctx, bmA, closeA, bmB, closeB, spans, b, aInB, bInA, nil)
+}
+
+// untriedDepthExceeds is provenDepthExceeds given what an earlier call over the
+// two meshes, in these roles and at the same b, examined in vain.
+func untriedDepthExceeds(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *BoolMesh, closeB []int, spans []ContactSpan, b float64, aInB, bInA *provenDepths, tried *triedDepths) (bool, error) {
 	bmA.prepareDepth(ctx)
 	bmB.prepareDepth(ctx)
-	deep, err := deepWitnessInside(ctx, bmA, closeA, bmB, b, aInB)
+	triedA, triedB := tried.facets()
+	deep, err := deepWitnessInside(ctx, bmA, closeA, bmB, b, aInB, triedA)
 	if err != nil || deep {
 		return deep, err
 	}
-	deep, err = deepWitnessInside(ctx, bmB, closeB, bmA, b, bInA)
+	deep, err = deepWitnessInside(ctx, bmB, closeB, bmA, b, bInA, triedB)
 	if err != nil || deep {
 		return deep, err
 	}
-	deep, err = SpanWitness(ctx, bmA, bmB, spans, b)
+	deep, err = spanWitness(ctx, bmA, bmB, spans, b, tried)
 	if err != nil || deep {
 		return deep, err
 	}
-	return NearestWitness(ctx, bmA, closeA, bmB, closeB, b)
+	return nearestWitness(ctx, bmA, closeA, bmB, closeB, b, tried)
 }
 
 // NearestWitness looks for a deep witness on each pair of near facets, one of
@@ -114,6 +121,11 @@ func provenDepthExceeds(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *B
 // pairs, which bounds the work the refusal path spends; the cap can only
 // refuse.
 func NearestWitness(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *BoolMesh, closeB []int, b float64) (bool, error) {
+	return nearestWitness(ctx, bmA, closeA, bmB, closeB, b, nil)
+}
+
+// nearestWitness is NearestWitness without the pairs tried holds.
+func nearestWitness(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *BoolMesh, closeB []int, b float64, tried *triedDepths) (bool, error) {
 	pairs := 0
 	for n, i := range closeA {
 		if n >= MaxDepthWitnessFacets {
@@ -132,6 +144,9 @@ func NearestWitness(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *BoolM
 			pairs++
 			if err := ctx.Err(); err != nil {
 				return false, err
+			}
+			if tried.pair(i, j) {
+				continue
 			}
 			deep, err := nearestWitnessOn(ctx, bmA, i, bmB, j, b)
 			if err != nil || deep {
@@ -249,12 +264,13 @@ func nearestTriBarycentric(q r3.Vec, t [3]r3.Vec) (float64, float64) {
 // centroid are sampled too. Reject-only: sampling and the facet cap can only
 // miss a witness and refuse, never admit a shallow meet.
 func DeepWitnessInside(ctx context.Context, m *BoolMesh, closeFacets []int, other *BoolMesh, b float64) (bool, error) {
-	return deepWitnessInside(ctx, m, closeFacets, other, b, nil)
+	return deepWitnessInside(ctx, m, closeFacets, other, b, nil, nil)
 }
 
 // deepWitnessInside is DeepWitnessInside with the depths already proven for
-// m's sample points against other. A nil proven keeps none.
-func deepWitnessInside(ctx context.Context, m *BoolMesh, closeFacets []int, other *BoolMesh, b float64, proven *provenDepths) (bool, error) {
+// m's sample points against other, and without the facets of tried, whose
+// sample points all failed at the same b. A nil proven keeps none.
+func deepWitnessInside(ctx context.Context, m *BoolMesh, closeFacets []int, other *BoolMesh, b float64, proven *provenDepths, tried map[int]struct{}) (bool, error) {
 	// Neighbouring sample points tend to sit within b of the same facet of
 	// other, so the facet that dismissed one is tried first on the next.
 	hint := -1
@@ -264,6 +280,9 @@ func deepWitnessInside(ctx context.Context, m *BoolMesh, closeFacets []int, othe
 		}
 		if err := ctx.Err(); err != nil {
 			return false, err
+		}
+		if _, ok := tried[i]; ok {
+			continue
 		}
 		tri := m.Tris[i]
 		for k, p := range facetSamplePoints(m.Xverts[tri[0]], m.Xverts[tri[1]], m.Xverts[tri[2]]) {
