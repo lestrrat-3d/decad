@@ -2455,11 +2455,13 @@ material, given the sections it lies in (`expression.go`).
   cavity misses.
 - **Displaced sections.** A stacked record bounds its centroid by the body's
   size once a section is displaced. `Many` states such a union, and such a
-  prism group, as a BRep.
+  prism group, as a BRep. So is the one displaced section of a `Cut` or an
+  `Intersect`: `Fillet` and `Chamfer` read a BRep's walls by their own circles
+  (`agent-docs/modify-design.md` Part B §2.3). A section the BRep build misses
+  stays a prism.
 
-Every miss leaves the pair to the mesh path. `Section`, `Fillet`, `Chamfer` and
-`Shell` read the result's own displaced faces and are not rebuilt from the
-sources.
+Every miss leaves the pair to the mesh path. `Section` and `Shell` read the
+result's own displaced faces and are not rebuilt from the sources.
 
 ##### A1 face patch from perpendicular rectangular prisms
 

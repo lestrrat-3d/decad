@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/joinedwall"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -106,4 +107,52 @@ func recordPlanarFace(b *topo.Body, f *topo.Face) bool {
 		}
 	}
 	return false
+}
+
+// viewBlendAfter is view's blend where it builds one, for a route that refused
+// with refusal; otherwise that refusal, or ctx's own error.
+func viewBlendAfter(ctx context.Context, view func() (*topo.Body, bool, error), refusal error) (Result, error) {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return Result{}, ctxErr
+	}
+	out, matched, err := view()
+	if matched && err == nil {
+		return Result{Body: out}, nil
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return Result{}, ctxErr
+	}
+	return Result{}, refusal
+}
+
+// ViewCutterChamfer runs the cutter chamfers of a mesh Boolean result on the
+// faceted view of a stacked or slab-cut BRep: whole loops with sharp corners
+// (loops says whether to try them), runs of a loop's edges, then tangent chains
+// that share no base plane. The view states the tags those routes read. It
+// reports false, leaving the caller's refusal in charge, unless one builds.
+func ViewCutterChamfer(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Body, edges []*topo.Edge,
+	d, dDelta float64, loops bool,
+) (Result, bool, error) {
+	var built Result
+	_, matched, err := stackedViewBlend(ctx, env, hooks, b, edges, nil,
+		func(view *topo.Body, _ facetedrecord.Payload, edges []*topo.Edge, _ map[*topo.Edge]*topo.Face) (*topo.Body, bool, error) {
+			routes := []func(context.Context, topo.Env, Hooks, *topo.Body, []*topo.Edge, float64, float64, *Asymmetric) (Result, bool, error){
+				RetainedLoopChamfer, PartialLoopChamfer, ChainCutterChamfer,
+			}
+			if !loops {
+				routes = routes[1:]
+			}
+			for _, route := range routes {
+				out, recognised, err := route(ctx, env, hooks, view, edges, d, dDelta, nil)
+				if recognised {
+					built = out
+					return out.Body, true, err
+				}
+			}
+			return nil, false, nil
+		})
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return Result{}, false, ctxErr
+	}
+	return built, matched && err == nil, nil
 }

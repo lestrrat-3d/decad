@@ -132,11 +132,10 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	if node, matched, err := breprecord.TryBareBoxAllEdgeChamfer(ctx, env, b, edges, dmm, dDelta, asym != nil); matched || err != nil {
 		return Result{Body: node}, err
 	}
-	route, err := Receiver(ctx, env, b, loopCall)
-	if err != nil {
-		// As for Fillet: the retained edge blend on the faceted view of a
-		// stacked or slab-cut BRep (agent-docs/modify-design.md Part T T3).
-		out, matched, viewErr := stackedViewBlend(ctx, env, hooks, b, edges, asymRefs,
+	// As for Fillet: the retained edge blend on the faceted view of a
+	// stacked or slab-cut BRep (agent-docs/modify-design.md Part T T3).
+	viewBlend := func() (*topo.Body, bool, error) {
+		return stackedViewBlend(ctx, env, hooks, b, edges, asymRefs,
 			func(view *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge, refs map[*topo.Edge]*topo.Face) (*topo.Body, bool, error) {
 				var ref *retainedblend.Reference
 				if asym != nil {
@@ -144,13 +143,10 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 				}
 				return retainedblend.Chamfer(ctx, env, view, fp, edges, dmm, dDelta, ref)
 			})
-		if matched && viewErr == nil {
-			return Result{Body: out}, nil
-		}
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return Result{}, ctxErr
-		}
-		return Result{}, err
+	}
+	route, err := Receiver(ctx, env, b, loopCall)
+	if err != nil {
+		return viewBlendAfter(ctx, viewBlend, err)
 	}
 	if route.Body != nil {
 		return Result{Body: route.Body}, nil
@@ -244,7 +240,11 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	// bevels lateral corners from the record's exact carriers; a cap edge or
 	// a complete cap loop of it is PD1.
 	if route.Carriers != nil {
-		return displacedChamfer(ctx, env, pp, caps, *route.Carriers, sel, edges, dmm)
+		out, err := displacedChamfer(ctx, env, pp, caps, *route.Carriers, sel, edges, dmm)
+		if err != nil {
+			return viewBlendAfter(ctx, viewBlend, err)
+		}
+		return out, nil
 	}
 	// The corner rewrite needs the original 2D outline, not an approximate
 	// outline recovered from a rendered or sampled shape. A displaced prism

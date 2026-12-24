@@ -191,11 +191,22 @@ func (m *manySections) interfaceRefs(k int) ([2][]ifaceSide, []ubRef) {
 
 // manyOneSlab states a union of prisms of one interval: a prism, or a prism
 // group whose regions the slab's build proved apart. A group with a displaced
-// section is a BRep.
+// section is a BRep, and so is a displaced section that a Cut or an Intersect
+// built.
 func (b *ubBuild) manyOneSlab(ctx context.Context) (topo.Payload, error) {
 	proxy, regions := b.st.va.Proxy, b.many.merged[0]
 	lo, hi := b.levels[0], b.levels[1]
 	delta := proofbound.AbsSumUpper(b.walk, b.cutDelta)
+	if delta > 0 && b.many.solid != nil {
+		// A displaced prism is a receiver no Fillet reads and few Chamfers do.
+		// A BRep's faceted view reads each wall by its own circle
+		// (agent-docs/modify-design.md Part B §2.3). A section the BRep build
+		// misses stays a prism.
+		out, err := b.run(ctx)
+		if err == nil || len(regions) != 1 || !errors.Is(err, errUBMiss) {
+			return out, err
+		}
+	}
 	if len(regions) == 1 {
 		return prismPayload{Profile: regions[0], Frame: proxy.Frame, Xform: proxy.Xform,
 			Z0: lo.Held, Z1: hi.Held, Z0Delta: lo.Delta, Z1Delta: hi.Delta,

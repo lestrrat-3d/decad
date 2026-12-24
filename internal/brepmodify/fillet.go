@@ -100,22 +100,25 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		Loop:     &capblend.Setback{Dc: rmm, DcDelta: rDelta, Ds: rmm, DsDelta: rDelta},
 		LoopKind: breprecord.BandFillet,
 	}
-	route, err := Receiver(ctx, env, b, loopCall)
-	if err != nil {
-		// A stacked or slab-cut BRep result whose selection the receiver
-		// routes refuse takes the retained edge blend on its faceted view
-		// (agent-docs/modify-design.md Part T T3). It runs after them, so every
-		// selection they build keeps its result.
+	// A stacked or slab-cut BRep result whose selection the receiver
+	// routes refuse takes the retained edge blend on its faceted view
+	// (agent-docs/modify-design.md Part T T3). It runs after them, so every
+	// selection they build keeps its result.
+	viewBlend := func() (*topo.Body, bool, error) {
 		// The record proves the tangent corners of a root arc's ends
 		// (agent-docs/boss-root-overflow-design.md §5.5.2).
 		var tangent retainedblend.TangentEnds
 		if bp, ok := b.Payload.(breprecord.Payload); ok {
 			tangent = stackedTangentEnds(b, bp)
 		}
-		out, matched, viewErr := stackedViewBlend(ctx, env, hooks, b, edges, nil,
+		return stackedViewBlend(ctx, env, hooks, b, edges, nil,
 			func(view *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge, _ map[*topo.Edge]*topo.Face) (*topo.Body, bool, error) {
 				return retainedblend.FilletTangent(ctx, env, view, fp, edges, rmm, rDelta, tangent)
 			})
+	}
+	route, err := Receiver(ctx, env, b, loopCall)
+	if err != nil {
+		out, matched, viewErr := viewBlend()
 		if matched || viewErr != nil {
 			return Result{Body: out}, viewErr
 		}
@@ -202,7 +205,11 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 	// fillets from the record's exact carriers instead of its displaced
 	// section.
 	if route.Carriers != nil {
-		return DisplacedLateralFillet(ctx, env, pp, *route.Carriers, sel, edges, rmm)
+		out, err := DisplacedLateralFillet(ctx, env, pp, *route.Carriers, sel, edges, rmm)
+		if err != nil {
+			return viewBlendAfter(ctx, viewBlend, err)
+		}
+		return out, nil
 	}
 	if !ok {
 		return Result{}, fmt.Errorf(`%w: this evaluator fillets a straight prism, its one-line Sweep reduction, a revolve, or a matching-section axial loft only%s; selector %s matched [%s]`,

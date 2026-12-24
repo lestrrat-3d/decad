@@ -4769,7 +4769,15 @@ by §2.1's steps. A selection the blend does not recognize keeps the receivers'
 refusal; a recognized selection the blend cannot build takes the blend's own
 refusal. So every selection the receivers build keeps its result, and a
 section displacement (a pocket crossing a round hole) or a partial loop
-route L declines reaches the blend.
+route L declines reaches the blend. A §4.4 displaced reading that refuses the
+selection tries the view too, and keeps its own refusal where the view builds
+nothing (`viewBlendAfter`).
+
+A `Chamfer` that still refuses runs the cutters of a mesh Boolean result on the
+same view (`ViewCutterChamfer`): whole loops with sharp corners (Part M §15a),
+runs of a loop's edges (Part R §8.3.2) and tangent chains with no common base
+plane (Part M §15b). They read the tags the view states, and their result is a
+mesh `Cut`. Where none builds, the first refusal stands.
 
 A planar record face (`face(k)`: a cap, an interface face, a wall on an
 axis-aligned plane) lies on its recorded plane and keeps its retained tag. A

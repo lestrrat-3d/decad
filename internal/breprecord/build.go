@@ -95,7 +95,11 @@ func Build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 		}
 		f := bp.Faces[u.Face]
 		placeVertex(u.DirFrom, f.Delta, u.LevelDelta, proofbound.WalkEndBoundAllow(u.StartBound()))
-		placeVertex(u.DirTo, f.Delta, u.LevelDelta, proofbound.WalkEndBoundAllow(u.EndBound()))
+		end := u.DirTo
+		if u.Key.Closed {
+			end = u.DirFrom // a whole circle ends where it starts, though its walk's end may round apart
+		}
+		placeVertex(end, f.Delta, u.LevelDelta, proofbound.WalkEndBoundAllow(u.EndBound()))
 	}
 	// vertexAt is the lookup buildEdge reads: every vertex it names was already
 	// placed by a use above, so it adds no displacement of its own.
@@ -237,7 +241,10 @@ func buildEdge(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 	owner := btopo.Uses[pair[0]]
 	f := bp.Faces[owner.Face]
 	start := vertexAt(owner.DirFrom)
-	end := vertexAt(owner.DirTo)
+	end := start
+	if !owner.Key.Closed {
+		end = vertexAt(owner.DirTo)
+	}
 	convex, err := edgeConvex(ctx, btopo, pair)
 	if err != nil {
 		return nil, err
