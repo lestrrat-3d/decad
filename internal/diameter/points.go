@@ -122,7 +122,7 @@ func pointsContextSpatial(ctx context.Context, points []r3.Vec) (float64, bool, 
 	}
 	best := pairMaximum{}
 	if workers == 1 {
-		best = scanSpatialBlocks(ctx, points, ordered, blocks, seed, 0, 1)
+		best = scanSpatialBlocks(ctx, ordered, blocks, seed, 0, 1)
 	} else {
 		maxima := make([]pairMaximum, workers)
 		var group sync.WaitGroup
@@ -130,7 +130,7 @@ func pointsContextSpatial(ctx context.Context, points []r3.Vec) (float64, bool, 
 		for worker := range workers {
 			go func() {
 				defer group.Done()
-				maxima[worker] = scanSpatialBlocks(ctx, points, ordered, blocks, seed, worker, workers)
+				maxima[worker] = scanSpatialBlocks(ctx, ordered, blocks, seed, worker, workers)
 			}()
 		}
 		group.Wait()
@@ -151,7 +151,7 @@ func pointsContextSpatial(ctx context.Context, points []r3.Vec) (float64, bool, 
 }
 
 // scanSpatialBlocks breaks distance ties by the original point indices.
-func scanSpatialBlocks(ctx context.Context, points []r3.Vec, ordered []spatialPoint, blocks []spatialBlock,
+func scanSpatialBlocks(ctx context.Context, ordered []spatialPoint, blocks []spatialBlock,
 	best pairMaximum, worker, workers int) pairMaximum {
 	skipSq := 0.0
 	if best.distance > 1e-100 && best.distance < 1e100 {
@@ -159,8 +159,12 @@ func scanSpatialBlocks(ctx context.Context, points []r3.Vec, ordered []spatialPo
 		skipSq = limit * limit
 	}
 	work := 0
+	// row and column hold the current block pair's points, copied to this frame:
+	// the race detector checks one copy per block instead of every read below.
+	var row, column [pointBlockSize]spatialPoint
 	for ai := worker; ai < len(blocks); ai += workers {
 		a := blocks[ai]
+		copy(row[:], ordered[a.begin:a.end])
 		for bi := ai; bi < len(blocks); bi++ {
 			b := blocks[bi]
 			work++
@@ -180,26 +184,26 @@ func scanSpatialBlocks(ctx context.Context, points []r3.Vec, ordered []spatialPo
 				}
 				continue
 			}
-			for first := a.begin; first < a.end; first++ {
-				secondBegin := b.begin
+			copy(column[:], ordered[b.begin:b.end])
+			for first := range a.end - a.begin {
+				from := row[first]
+				secondBegin := 0
 				if ai == bi {
 					secondBegin = first + 1
 				}
-				for second := secondBegin; second < b.end; second++ {
+				for second := secondBegin; second < b.end-b.begin; second++ {
 					work++
 					if work%proofbound.WorkPollInterval == 0 && ctx.Err() != nil {
 						return pairMaximum{}
 					}
-					i, j := ordered[first].index, ordered[second].index
-					if i > j {
-						i, j = j, i
-					}
-					delta := points[i].Sub(points[j])
+					to := column[second]
+					// The sign of delta does not change its squares or its Len.
+					delta := from.value.Sub(to.value)
 					if skipSq > 0 && delta.X*delta.X+delta.Y*delta.Y+delta.Z*delta.Z < skipSq {
 						continue
 					}
 					distance := delta.Len()
-					candidate := pairMaximum{distance: distance, i: i, j: j}
+					candidate := pairMaximum{distance: distance, i: min(from.index, to.index), j: max(from.index, to.index)}
 					if betterPair(candidate, best) {
 						best = candidate
 						if distance > 1e-100 && distance < 1e100 {

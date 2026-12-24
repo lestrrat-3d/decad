@@ -9,7 +9,7 @@
 # in the lightest shard. Rebalance only from measured costs.
 #
 # Shard totals at the last measurement:
-#   shard 0:  618.60s over 1 tests
+#   shard 0:  690.40s over 4 tests
 #   shard 1:  500.60s over 245 tests
 #   shard 2:  604.50s over 241 tests
 #   shard 3:  608.60s over 242 tests
@@ -24,9 +24,12 @@
 #   shard 12:  524.80s over 244 tests
 #   shard 13:  564.40s over 234 tests
 #   shard 14:  505.60s over 235 tests
-#   shard 15:  600.00s over 239 tests
+#   shard 15:  600.00s over 237 tests
 #
 0	618.60	TestCommonAxisRevolveSharedArcSpanUlpRadii
+0	2.60	TestTappedMouthCornersLieWithinTheirBounds
+0	12.80	TestThreadEndCornersLieOnTheHelix
+0	56.40	TestThreadsMeshFinely
 1	0.90	TestAPIReferenceNamesExist
 1	0.00	TestArrangeAngleRefusals
 1	0.00	TestAsymmetricChamferOnStackedEdge
@@ -3607,9 +3610,6 @@
 15	2.40	TestTiltedBossPilotFollowsABossOffTheFaceCentre
 15	5.90	TestTiltedBossTakesAPilotAlongItsAxis
 15	0.00	TestTransformKeepsUpstreamCapRoles
-15	0.00	TestThreadEndCornersLieOnTheHelix
-15	0.00	TestTappedMouthCornersLieWithinTheirBounds
-15	0.00	TestThreadsMeshFinely
 15	0.00	TestUnderflowingLineRegionAreaPublishesBoundedZero
 15	0.00	TestUnionFaceMergeThenChamfer
 15	0.00	TestUnionRectangularFacePatchAcrossOtherAxis

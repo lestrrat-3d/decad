@@ -508,6 +508,9 @@ func scanHeldFoldsShared(ctx context.Context, h HeldRounding, firstOnly bool, bu
 const (
 	heldPrepareParallelMin = 4096
 	heldPrepareGrain       = 512
+	// heldConePrepareShare is the part of the facets, one in this many, from
+	// which parallelClean prepares every cone box ahead of the scan.
+	heldConePrepareShare = 4
 )
 
 // parallelClean tests each box-overlapping pair involving a query facet once. A
@@ -535,6 +538,10 @@ func (e *heldEmbedding) parallelClean(ctx context.Context, query []int) (bool, e
 		queryFacet[i] = true
 	}
 	allQuery := queryCount == len(e.h.Tris) && queryCount != 0
+	// Most facets of a scan that queries many of them meet a one-corner
+	// neighbour, whose pair reads these cones. Preparing them all once costs
+	// less than a guard on every read.
+	allCones := allQuery || queryCount >= len(e.h.Tris)/heldConePrepareShare
 	// The first scan cannot move vertices. Build its projected certificates
 	// once before workers share them; repair invalidates incident facets only
 	// after every worker has joined. Alternate scan axes do not populate the
@@ -570,9 +577,8 @@ func (e *heldEmbedding) parallelClean(ctx context.Context, query []int) (bool, e
 			e.triBox(i)
 			if allQuery {
 				open[i] = e.facetOpenFloat(i)
-				// Every facet of a self scan meets its one-corner neighbours,
-				// whose pairs read these cones; each worker would otherwise
-				// compute the same cones again in its own cache.
+			}
+			if allCones {
 				for k := range 3 {
 					e.coneBox(i, k)
 				}
@@ -647,7 +653,7 @@ func (e *heldEmbedding) parallelClean(ctx context.Context, query []int) (bool, e
 		e.xvOnce = make([]sync.Once, len(e.xv))
 		e.normOnce = make([]sync.Once, len(e.norm))
 		e.fnormOnce = make([]sync.Once, len(e.fnorm))
-		if !allQuery {
+		if !allCones {
 			e.coneOnce = make([][3]sync.Once, len(e.cone))
 		}
 	}
@@ -669,8 +675,8 @@ func (e *heldEmbedding) parallelClean(ctx context.Context, query []int) (bool, e
 			defer group.Done()
 			local := e
 			if worker > 0 {
-				// A self scan's cones are prepared above, and nothing writes
-				// them until every worker has joined.
+				// The cones are prepared above or guarded by coneOnce, and
+				// nothing else writes them until every worker has joined.
 				local = base.readOnlyScanCopy(ctx, workers, true)
 			}
 			clean[worker] = true
@@ -817,6 +823,7 @@ func (e *heldEmbedding) cleanPairs(query []int, queryFacet []bool, tree *heldBox
 		if len(nodes) == 0 {
 			continue
 		}
+		row := e.scanRow(i)
 		stack = append(stack[:0], 0)
 		for len(stack) > 0 {
 			last := len(stack) - 1
@@ -854,7 +861,7 @@ func (e *heldEmbedding) cleanPairs(query []int, queryFacet []bool, tree *heldBox
 					if oriented && !BoxesOverlap(e.triBox(i), e.triBox(j)) {
 						continue
 					}
-					if !e.pairEmbeddedOverlapping(i, j) {
+					if !e.rowEmbedded(row, j) {
 						if collect {
 							*failOut = append(*failOut, [2]int{i, j})
 							continue
@@ -1277,9 +1284,44 @@ func (e *heldEmbedding) pairEmbeddedOverlapping(i, j int) bool {
 // predicates decided the pair rather than the shared corners or a float sign.
 func (e *heldEmbedding) pairEmbeddedPath(i, j int) (bool, bool) {
 	ti, tj := e.h.Tris[i], e.h.Tris[j]
+	shares := sharesCorner(ti, tj)
+	if !shares && e.projectionsSeparated(i, j) {
+		return true, false
+	}
+	return e.pairEmbeddedUnseparated(i, j, ti, tj, shares)
+}
+
+// heldScanRow is one query facet as cleanPairs reads it for each candidate. It
+// is passed by value: the race detector checks no read of an argument.
+type heldScanRow struct {
+	facet     int
+	tri       [3]int
+	projected heldProjectedFacet
+	points    [3][3]float64
+}
+
+func (e *heldEmbedding) scanRow(i int) heldScanRow {
+	return heldScanRow{facet: i, tri: e.h.Tris[i], projected: *e.projection(i), points: e.heldCoordinates(i)}
+}
+
+// rowEmbedded is pairEmbeddedOverlapping of the row's facet and facet j.
+func (e *heldEmbedding) rowEmbedded(row heldScanRow, j int) bool {
+	tj := e.h.Tris[j]
+	shares := sharesCorner(row.tri, tj)
+	if !shares && projectionsApart(row.projected, *e.projection(j), row.points, e.triCoordinates(tj)) {
+		return true
+	}
+	ok, _ := e.pairEmbeddedUnseparated(row.facet, j, row.tri, tj, shares)
+	return ok
+}
+
+// pairEmbeddedUnseparated is pairEmbeddedPath for facets i and j with corners
+// ti and tj that share a corner exactly when shares is set, and that no
+// projection separates when they share none.
+func (e *heldEmbedding) pairEmbeddedUnseparated(i, j int, ti, tj [3]int, shares bool) (bool, bool) {
 	var bufI, bufJ [3]int
 	sharedI, sharedJ := bufI[:0], bufJ[:0]
-	if sharesCorner(ti, tj) {
+	if shares {
 		for a, va := range ti {
 			for b, vb := range tj {
 				if va == vb {
@@ -1291,9 +1333,6 @@ func (e *heldEmbedding) pairEmbeddedPath(i, j int) (bool, bool) {
 	}
 	if len(sharedI) == 3 {
 		return false, false
-	}
-	if len(sharedI) == 0 && e.projectionsSeparated(i, j) {
-		return true, false
 	}
 	if len(sharedI) == 1 && !BoxesOverlap(e.coneBox(i, sharedI[0]), e.coneBox(j, sharedJ[0])) {
 		return true, false
@@ -1367,7 +1406,10 @@ type heldProjectedFacet struct {
 }
 
 func (e *heldEmbedding) heldCoordinates(i int) [3][3]float64 {
-	tri := e.h.Tris[i]
+	return e.triCoordinates(e.h.Tris[i])
+}
+
+func (e *heldEmbedding) triCoordinates(tri [3]int) [3][3]float64 {
 	a, b, c := e.h.Verts[tri[0]], e.h.Verts[tri[1]], e.h.Verts[tri[2]]
 	return [3][3]float64{{a.X, a.Y, a.Z}, {b.X, b.Y, b.Z}, {c.X, c.Y, c.Z}}
 }
@@ -1426,8 +1468,12 @@ func heldProjectionAxes(axis int) (int, int) {
 // Copy both certificates and read both facets' indexed corners before the edge
 // tests. The scan keeps the vertices fixed until all parallel readers join.
 func (e *heldEmbedding) projectionsSeparated(i, j int) bool {
-	a, b := *e.projection(i), *e.projection(j)
-	pointsA, pointsB := e.heldCoordinates(i), e.heldCoordinates(j)
+	return projectionsApart(*e.projection(i), *e.projection(j), e.heldCoordinates(i), e.heldCoordinates(j))
+}
+
+// projectionsApart is projectionsSeparated for the certificates a and b and the
+// corners pointsA and pointsB of two facets.
+func projectionsApart(a, b heldProjectedFacet, pointsA, pointsB [3][3]float64) bool {
 	for axis := range 3 {
 		if !a.stable[axis] || !b.stable[axis] {
 			continue
