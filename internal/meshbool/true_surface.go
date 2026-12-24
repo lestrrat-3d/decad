@@ -163,9 +163,9 @@ func (s TrueSurface) near(at r3.Vec) (func(center r3.Vec, reach float64) (slab, 
 	unit, ok := n.Normalize()
 	along, _ := plane.along(at).Float64()
 	height := -along / n.Len()
-	return func(c r3.Vec, _ float64) (slab, bool) {
+	return func(c r3.Vec, reach float64) (slab, bool) {
 		return slab{normal: unit, height: height - unit.Dot(c),
-			half: proofbound.AbsSumUpper(delta, 4*cornerSlack*(largestCoordinate(at)+math.Abs(height)+c.Len()))}, true
+			half: proofbound.AbsSumUpper(delta, 4*cornerSlack*(largestCoordinate(at)+math.Abs(height)+c.Len()+reach))}, true
 	}, ok
 }
 
@@ -228,7 +228,7 @@ func twistTangent(w *surfacegeom.Twist, delta float64, at r3.Vec, reach float64)
 		return slab{}, false
 	}
 	lead, rho := math.Abs(w.Lead), proofbound.AbsSumUpper(math.Hypot(r, t), 2*reach)
-	size := largestCoordinate(at) + largestCoordinate(w.Origin) + from.Len()*(1+lead*from.Len()) + math.Abs(w.Offset)
+	size := largestCoordinate(at) + largestCoordinate(w.Origin) + (from.Len()+reach)*(1+lead*from.Len()) + math.Abs(w.Offset)
 	half := proofbound.AbsSumUpper(delta, bend(lead+lead*lead*rho, reach), 16*cornerSlack*size)
 	return slab{normal: g.Scale(1 / steep), height: (w.Offset - cos*r - sin*t) / steep,
 		half: proofbound.DivUpper(half, steep*(1-cornerSlack))}, true

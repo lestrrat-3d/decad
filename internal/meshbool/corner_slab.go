@@ -13,6 +13,14 @@ import (
 // maxSlidCorners is the most slid corners FacetSlabs reads: it compares each with every other.
 const maxSlidCorners = 512
 
+const (
+	// minFloatNormal is the least length of a facet's cross product whose float components offPlane reads: a shorter one
+	// may have lost digits to underflow.
+	minFloatNormal = 0x1p-900
+	// maxFloatShare is the largest part of offPlane's bound that may be the rounding of a float reading.
+	maxFloatShare = 0x1p-16
+)
+
 // FacetSlab states how far the true piece of a held facet lies at most from the facet's own plane (Half), and how far each
 // of its points lies at most from some point of the facet (Reach). A plane that turns moves a point of the piece by its
 // distance from the facet times the sine of the turn, so no later step can carry Half without Reach.
@@ -127,6 +135,9 @@ func slideReaches(ctx context.Context, pair [2]*cornerMesh, slid map[r3.Vec]bool
 		return nil, ctx.Err()
 	}
 	apart := func(v, w int) float64 { return out.Verts[v].Sub(out.Verts[w]).Len() * (1 + cornerSlack) }
+	meet := func(v, w int) bool {
+		return out.Verts[v].Sub(out.Verts[w]).Len()*(1-cornerSlack) <= proofbound.AbsSumUpper(out.VertexBound[v], out.VertexBound[w])
+	}
 	group := map[int]int{}
 	for i, v := range corners {
 		if _, ok := group[v]; ok {
@@ -137,7 +148,7 @@ func slideReaches(ctx context.Context, pair [2]*cornerMesh, slid map[r3.Vec]bool
 			w := next[0]
 			next = next[1:]
 			for _, u := range corners {
-				if _, ok := group[u]; !ok && apart(w, u) <= out.VertexBound[w]+out.VertexBound[u] {
+				if _, ok := group[u]; !ok && meet(w, u) {
 					group[u] = i
 					next = append(next, u)
 				}
@@ -153,7 +164,7 @@ func slideReaches(ctx context.Context, pair [2]*cornerMesh, slid map[r3.Vec]bool
 		}
 		found := -1
 		for _, w := range corners {
-			if g := group[w]; apart(v, w) <= out.VertexBound[v]+out.VertexBound[w] {
+			if g := group[w]; meet(v, w) {
 				if found >= 0 && found != g {
 					found = -2
 					break
@@ -223,14 +234,20 @@ func (bm *BoolMesh) rimSlab(i int) float64 {
 //   - x is within f's bound d of a point of f, so it is off by s + d·sin(phi) + the largest height of f's corners over tri.
 //   - The foot of x on f's plane and the foot of q are both within beta + s of q, and the second at most the largest height h
 //     of tri's corners over f's plane away from it, so x is off by s + h + (beta + s)·sin(phi).
+//
+// Both planes and all six corners are exact. A float reading stands where its rounding, relative to the coordinates of
+// both triangles, is a negligible part of the bound. Otherwise the heights and the sine are exact and rounded up, so a
+// large source facet cannot hide the distance.
 func (m *cornerMesh) offPlane(face int, tri [3]r3.Vec, beta, move float64) float64 {
-	// The cross product is exact, because on a thin facet a rounded one may point far off.
-	n, ok := dyadicVec(proof.DvCross(proofbound.HeldDelta(tri[1], tri[0]), proofbound.HeldDelta(tri[2], tri[0]))).Normalize()
+	plane, ok := slabPlaneThrough(tri[0], tri[1], tri[2])
 	if !ok {
 		return math.Inf(1)
 	}
-	slack := proofbound.AbsSumUpper(move, 8*cornerSlack*(max(largestCoordinate(tri[0]), largestCoordinate(tri[1]),
-		largestCoordinate(tri[2]))+beta))
+	// plane.n is exact, because on a thin facet a rounded cross product may point far off. A normal too short to round
+	// well leaves the float reading out.
+	normal := dyadicVec(plane.n)
+	n, long := normal.Normalize()
+	long = long && normal.Len() > minFloatNormal
 	height := func(n, on r3.Vec, corners [3]r3.Vec) float64 {
 		return max(math.Abs(n.Dot(corners[0].Sub(on))), math.Abs(n.Dot(corners[1].Sub(on))), math.Abs(n.Dot(corners[2].Sub(on))))
 	}
@@ -238,7 +255,7 @@ func (m *cornerMesh) offPlane(face int, tri [3]r3.Vec, beta, move float64) float
 	box := growBox([2]r3.Vec{
 		{X: min(tri[0].X, tri[1].X, tri[2].X), Y: min(tri[0].Y, tri[1].Y, tri[2].Y), Z: min(tri[0].Z, tri[1].Z, tri[2].Z)},
 		{X: max(tri[0].X, tri[1].X, tri[2].X), Y: max(tri[0].Y, tri[1].Y, tri[2].Y), Z: max(tri[0].Z, tri[1].Z, tri[2].Z)},
-	}, proofbound.AbsSumUpper(beta, slack))
+	}, proofbound.AbsSumUpper(beta, move))
 	found, _ := m.tree.AppendOverlaps(nil, nil, box)
 	off, met := 0.0, false
 	for _, f := range found {
@@ -246,19 +263,29 @@ func (m *cornerMesh) offPlane(face int, tri [3]r3.Vec, beta, move float64) float
 			continue
 		}
 		corners, slab, bound := TriCorners(m.bm, f), m.bm.rimSlab(f), m.bm.FacetBound[f]
-		u, ok := m.bm.Norms[f].Vec().Normalize()
-		if !ok {
-			return math.Inf(1)
-		}
-		over, under := height(n, tri[0], corners), height(u, corners[0], tri)
-		sin := n.Cross(u).Len() + cornerSlack
 		reach := proofbound.AbsSumUpper(beta, slab)
-		by := min(proofbound.AbsSumUpper(slab, over, proofbound.ProductUpper(bound, sin)),
-			proofbound.AbsSumUpper(slab, under, proofbound.ProductUpper(reach, sin)))
-		if by+slack <= off || TriTriDistanceExceeds(tri, corners, proofbound.AbsSumUpper(beta, bound, slack)) {
+		read := func(over, under, sin float64) float64 {
+			return proofbound.AbsSumUpper(slab, move, min(proofbound.AbsSumUpper(over, proofbound.ProductUpper(bound, sin)),
+				proofbound.AbsSumUpper(under, proofbound.ProductUpper(reach, sin))))
+		}
+		by, rounding := math.Inf(1), 0.0
+		if source := m.bm.Norms[f].Vec(); long && source.Len() > minFloatNormal {
+			if u, ok := source.Normalize(); ok {
+				rounding = 8 * cornerSlack * max(triScale(tri), triScale(corners))
+				by = read(height(n, tri[0], corners)+rounding, height(u, corners[0], tri)+rounding, n.Cross(u).Len()+cornerSlack)
+			}
+		}
+		if by <= off || TriTriDistanceExceeds(tri, corners, proofbound.AbsSumUpper(beta, bound, move)) {
 			continue
 		}
-		off, met = max(off, proofbound.AbsSumUpper(by, slack)), true
+		if !(rounding <= by*maxFloatShare) || proofbound.IsNonFinite(by) {
+			on, ok := slabPlaneThrough(corners[0], corners[1], corners[2])
+			if !ok {
+				return math.Inf(1)
+			}
+			by = read(plane.farthestOf(corners), on.farthestOf(tri), plane.sine(on))
+		}
+		off, met = max(off, by), true
 	}
 	if !met {
 		return math.Inf(1)

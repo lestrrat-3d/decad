@@ -397,6 +397,14 @@ s + (B + s)·sin φ + (greatest height of t's corners over f's plane)
 The slab of `t` is the largest of these over every such `f`, and at least the `β` of each corner of `t` that did not slide.
 It is never more than `δ(t)`.
 
+*Rounding.* The planes and all six corners are exact, so the heights and `sin φ` have exact values too. `offPlane` first
+reads them in floats and adds a rounding allowance relative to the coordinates of both triangles. The coordinates of `t`
+alone do not suffice: over a facet of `f` far larger than `t`, float differences lose the whole height. Where the
+allowance is more than 2⁻¹⁶ of the bound, it takes the exact values rounded up (`slabPlane`). The other readings near a
+corner (§3.2.1, §3.2.3) follow the same rule. A test that a facet is too far to count is proven
+(`pointTriDistanceExceeds`, `segSegDistanceExceeds`), and a height over a facet either charges the way to that facet's
+corner or is exact (`planeHolds`).
+
 *Which face the corner is on.* A true corner may lie on another face than the held one does, as where two rods of one radius
 meet and all four faces of the joint pass through one point. Slid corners whose bounds overlap are therefore read as one
 group (`slideReaches`). `B` reaches from `t`'s corner to the end of the bound of every corner in the group. A true face that

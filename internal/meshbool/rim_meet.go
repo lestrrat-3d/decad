@@ -86,7 +86,7 @@ func meetBound(pair [2]*cornerMesh, p *rimPoint) (cornerBound, bool) {
 	if pair[0].bm.DecidedBound != nil || pair[1].bm.DecidedBound != nil {
 		var charged []meetPlace
 		for _, l := range joined {
-			if pointSegDist3(r3.Vec{}, l.a, l.b) > slack {
+			if pointSegDist3(r3.Vec{}, l.a, l.b) > slack+4*cornerSlack*(l.a.Len()+l.b.Len()) {
 				continue
 			}
 			if c, ok := meetPlaceOf(pair, l.side, l.facets, l.verts, p.at, chargedReading); ok {
@@ -178,7 +178,8 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool) (set placeSet,
 		for side := range pair {
 			for _, l := range meetPlaces(pair, facets, side, p.at, decidedReading, clear) {
 				key := placeKey{l.side, l.facets}
-				if seen[key] || SegSegDist3(l.a, l.b, from.a, from.b) > proofbound.AbsSumUpper(l.radius, from.radius, slack) {
+				if seen[key] ||
+					segSegDistanceExceeds([2]r3.Vec{l.a, l.b}, [2]r3.Vec{from.a, from.b}, proofbound.AbsSumUpper(l.radius, from.radius, slack)) {
 					continue
 				}
 				seen[key] = true
@@ -263,6 +264,13 @@ func meetPlaces(pair [2]*cornerMesh, facets [2][]int, side int, at r3.Vec, by me
 	return places
 }
 
+// belowFacet reports whether v lies strictly behind the plane of facet f.
+func (bm *BoolMesh) belowFacet(f int, v r3.Vec) bool {
+	t := TriCorners(bm, f)
+	plane, ok := slabPlaneThrough(t[0], t[1], t[2])
+	return ok && plane.along(v).Sign() < 0
+}
+
 // keepsSome reports that the operation keeps some and removes some of the material about the crease of l, whose two faces
 // leave the wall on one side, the side its normal points to when above is set. The rim then runs along the crease however
 // far off the wall it lies. Otherwise a crease that dips through the wall leaves a fin or a gap where the held solids have
@@ -276,7 +284,7 @@ func keepsSome(pair [2]*cornerMesh, l meetPlace, above bool) bool {
 	sharp := false
 	for _, v := range m.Tris[l.facets[0]] {
 		if v != l.verts[0] && v != l.verts[1] {
-			sharp = u.Dot(m.Verts[v].Sub(m.Verts[l.verts[0]])) < 0
+			sharp = m.belowFacet(l.facets[1], m.Verts[v])
 		}
 	}
 	// The wall and the two faces part the surroundings in three: past the wall, between the faces, and the rest.
@@ -355,7 +363,7 @@ func alongWall(pair [2]*cornerMesh, l meetPlace, by meetReading) (float64, bool)
 		if across.Dot(from) < 0 {
 			across = across.Scale(-1)
 		}
-		width := from.Sub(e.Scale(from.Dot(e))).Len()
+		width := from.Sub(e.Scale(from.Dot(e))).Len() - 4*cornerSlack*from.Len()
 		sin, turn := faces[2].normal.Dot(across), f.turn+faces[2].turn+cornerSlack
 		clear := 0.0
 		if least := math.Abs(sin) - turn; least >= minCrossing {
@@ -457,6 +465,9 @@ func (m *cornerMesh) clearAcross(l meetPlace, i int, e r3.Vec, wall section, nea
 				return 0, false
 			}
 			at := walk[k]
+			for _, v := range TriCorners(bm, at.f) {
+				slack = max(slack, 4*cornerSlack*v.Sub(a).Len())
+			}
 			sec := bm.sectionOf(at.f, a, e, by.slab(bm, at.f), slack)
 			sin := wall.normal.Dot(at.across)
 			least := math.Abs(sin) - sec.turn - wall.turn - cornerSlack - reach*proofbound.AbsSumUpper(sec.toward.Len(), wall.toward.Len())
@@ -523,24 +534,32 @@ func (bm *BoolMesh) sectionOf(f int, at, e r3.Vec, slab, slack float64) section 
 	held, _ := bm.Norms[f].Vec().Normalize()
 	t := TriCorners(bm, f)
 	longest := max(t[1].Sub(t[0]).Len(), t[2].Sub(t[1]).Len(), t[0].Sub(t[2]).Len())
-	width := t[1].Sub(t[0]).Cross(t[2].Sub(t[0])).Len() / longest
+	// The rounded cross product overstates the width of a thin facet by the rounding of its length.
+	width := t[1].Sub(t[0]).Cross(t[2].Sub(t[0])).Len()/longest - cornerSlack*longest
+	turn := func(off float64) float64 {
+		if off == 0 {
+			return 0
+		}
+		return proofbound.DivUpper(off, width)
+	}
 	switch s := bm.surfaceOf(f); {
 	case s.Plane != nil:
 		n, ok := s.Plane.normal()
 		if ok && math.Abs(n.Dot(e)) <= 0x1p-30 {
-			return section{normal: n.Scale(math.Copysign(1, n.Dot(held))), turn: proofbound.DivUpper(4*s.Plane.delta, width), ruled: true}
+			return section{normal: n.Scale(math.Copysign(1, n.Dot(held))), turn: turn(4 * s.Plane.delta), ruled: true}
 		}
 	case s.Cylinder != nil:
 		axis, ok := s.Cylinder.Axis.Normalize()
 		out := at.Sub(s.Cylinder.Origin)
+		size := largestCoordinate(at) + largestCoordinate(s.Cylinder.Origin) + out.Len()
 		out = out.Sub(axis.Scale(out.Dot(axis)))
 		n, okN := out.Normalize()
 		if ok && okN && axis.Cross(e).Len() <= 0x1p-30 {
 			return section{normal: n.Scale(math.Copysign(1, n.Dot(held))), toward: n.Scale(-1 / s.Cylinder.Radius),
-				turn: proofbound.DivUpper(4*s.Cylinder.Delta, width), ruled: true}
+				turn: proofbound.AbsSumUpper(turn(4*s.Cylinder.Delta), proofbound.DivUpper(cornerSlack*size, out.Len())), ruled: true}
 		}
 	}
-	return section{normal: held, turn: proofbound.DivUpper(proofbound.AbsSumUpper(4*slab, slack), width)}
+	return section{normal: held, turn: turn(proofbound.AbsSumUpper(4*slab, slack))}
 }
 
 // creaseOffWall is how far the line that the exact surfaces of the crease of l share lies from the wall's, near the held
@@ -686,7 +705,8 @@ func (m *cornerMesh) openNear(facets []int, at r3.Vec, l meetPlace) bool {
 				continue
 			}
 			a, b := m.bm.Verts[tri[k]], m.bm.Verts[tri[(k+1)%3]]
-			if m.err != nil || SegSegDist3(at.Add(l.a), at.Add(l.b), a, b) <= proofbound.AbsSumUpper(l.radius, m.bm.FacetBound[f], slack) {
+			if m.err != nil || !segSegDistanceExceeds([2]r3.Vec{at.Add(l.a), at.Add(l.b)}, [2]r3.Vec{a, b},
+				proofbound.AbsSumUpper(l.radius, m.bm.FacetBound[f], slack)) {
 				return true
 			}
 		}
@@ -725,8 +745,10 @@ func meetPlaceOf(pair [2]*cornerMesh, side int, facets [3]int, verts [2]int, at 
 		if !ok {
 			return l, false
 		}
-		n[k], h[k] = unit, unit.Dot(TriCorners(bms[k], f)[0].Sub(at))
-		d[k] = proofbound.AbsSumUpper(by.slab(bms[k], f), 4*slack)
+		// The height is rounded relative to the way to the facet's corner, which may lie far off.
+		corner := TriCorners(bms[k], f)[0].Sub(at)
+		n[k], h[k] = unit, unit.Dot(corner)
+		d[k] = proofbound.AbsSumUpper(by.slab(bms[k], f), 4*slack, 4*cornerSlack*corner.Len())
 	}
 	if foot, dir, tube, ok := slabLine([3]slab{{n[0], h[0], d[0]}, {n[1], h[1], d[1]}, {n[0], h[0], d[0]}}); ok && tube < l.radius {
 		// The crease is known better by the line its two faces share, which it leaves its ends' bound past the held ends.
@@ -772,12 +794,12 @@ func meetPlaceOf(pair [2]*cornerMesh, side int, facets [3]int, verts [2]int, at 
 		if radius < l.radius {
 			// The point the planes share is known better than the edge.
 			l.a, l.b, l.radius = center, center, radius
-			return l, PointTriDistance(at.Add(center), tri) <= proofbound.AbsSumUpper(radius, by.facet(bms[2], facets[2]), slack)
+			return l, !pointTriDistanceExceeds(at.Add(center), tri, proofbound.AbsSumUpper(radius, by.facet(bms[2], facets[2]), slack))
 		}
 	}
 	l.a, l.b = a.Add(along.Scale(max(lo, 0))), a.Add(along.Scale(min(hi, 1)))
 	mid, half := l.a.Add(l.b).Scale(0.5), l.b.Sub(l.a).Len()/2
-	return l, PointTriDistance(at.Add(mid), tri) <= proofbound.AbsSumUpper(half, grow)
+	return l, !pointTriDistanceExceeds(at.Add(mid), tri, proofbound.AbsSumUpper(half, grow))
 }
 
 // planesMeet returns a ball that holds every point within d of three planes, each with unit normal n at height h.

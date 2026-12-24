@@ -211,7 +211,14 @@ type hollowFace struct {
 // the other two.
 func (m *cornerMesh) hollowFaces(at r3.Vec, reach float64, without bool, facets []int, side surfaceSide) [2][]surfaceMove {
 	var none, moves [2][]surfaceMove
-	slack := 4 * cornerSlack * (largestCoordinate(at) + reach)
+	// A facet that runs far off is clipped, and its plane placed, to the rounding of its own size.
+	size := largestCoordinate(at) + reach
+	for _, f := range facets {
+		for _, v := range TriCorners(m.bm, f) {
+			size = max(size, largestCoordinate(v.Sub(at)))
+		}
+	}
+	slack := 4 * cornerSlack * size
 	index, faces := map[int]int{}, []hollowFace{}
 	var parts [][][]r3.Vec
 	for i, f := range facets {
@@ -312,7 +319,7 @@ func (m *cornerMesh) endsAt(f, g hollowFace, at r3.Vec, reach float64, facets []
 	}
 	slack := 4 * cornerSlack * (largestCoordinate(at) + reach)
 	for _, t := range facets {
-		if PointTriDistance(at.Add(y), TriCorners(m.bm, t)) <= proofbound.AbsSumUpper(m.bm.FacetBound[t], 2*g.half, slack) {
+		if !pointTriDistanceExceeds(at.Add(y), TriCorners(m.bm, t), proofbound.AbsSumUpper(m.bm.FacetBound[t], 2*g.half, slack)) {
 			return false
 		}
 	}

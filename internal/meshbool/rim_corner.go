@@ -208,6 +208,7 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 				if err := charge(1); err != nil {
 					return err
 				}
+				slack := max(slack, cornerSlack*largestCoordinate(points[k].at))
 				away := points[k].at.Sub(c.at).Len() + slack
 				if points[k].corner && away > proofbound.AbsSumUpper(c.decided, points[k].decided, 4*slack) {
 					// Each corner of the stated solid keeps to its own side of the gap, so neither passed the other.
@@ -273,12 +274,17 @@ func alongRim(points []rimPoint, index map[string]int, segs []rimSegment, c, k i
 				return none, err
 			}
 			seg := segs[s]
-			line, ok := seg.p[1].Vec().Sub(seg.p[0].Vec()).Normalize()
-			cos := math.Abs(line.Dot(e)) - cornerSlack
+			start, finish := seg.p[0].Vec(), seg.p[1].Vec()
+			line, ok := finish.Sub(start).Normalize()
+			// Rounding the ends moves the line by slack there, and turns it by that over its length.
+			slack := max(slack, cornerSlack*max(largestCoordinate(start), largestCoordinate(finish), largestCoordinate(at)))
+			turn := proofbound.DivUpper(slack, finish.Sub(start).Len())
+			cos := math.Abs(line.Dot(e)) - cornerSlack - turn
 			if !ok || cos <= 0.5 {
 				break
 			}
-			off := at.Sub(seg.p[0].Vec()).Cross(line).Len() + slack
+			away := at.Sub(start)
+			off := away.Cross(line).Len() + slack + away.Len()*(turn+cornerSlack)
 			worst = max(worst, proofbound.DivUpper(proofbound.AbsSumUpper(off, seg.rim), cos))
 			end := 0
 			if seg.key[0] == points[node].key {
@@ -292,7 +298,7 @@ func alongRim(points []rimPoint, index map[string]int, segs []rimSegment, c, k i
 			q := points[node]
 			passed = passed || node == k
 			// c may have passed q as well, unless their bounds keep them apart.
-			if passed && q.at.Sub(at).Dot(e) > proofbound.AbsSumUpper(q.rim, 2*slack) &&
+			if passed && q.at.Sub(at).Dot(e) > proofbound.AbsSumUpper(q.rim, 2*slack, cornerSlack*q.at.Sub(at).Len()) &&
 				q.at.Sub(corner.at).Len() > proofbound.AbsSumUpper(corner.moved, q.rim, 2*slack) {
 				return worst, nil
 			}
@@ -428,7 +434,7 @@ func (m *cornerMesh) near(at r3.Vec, reach float64) []int {
 	m.spend(rimCornerWork + len(found))
 	slack := cornerSlack * largestCoordinate(at)
 	return slices.DeleteFunc(found, func(t int) bool {
-		return PointTriDistance(at, TriCorners(m.bm, t)) > proofbound.AbsSumUpper(reach, m.bm.FacetBound[t], slack)
+		return pointTriDistanceExceeds(at, TriCorners(m.bm, t), proofbound.AbsSumUpper(reach, m.bm.FacetBound[t], slack))
 	})
 }
 
@@ -516,7 +522,7 @@ func pierceBound(m, other *cornerMesh, segs []rimSegment, p *rimPoint, side int)
 			}
 			// A facet whose plane holds p stays within its slab about that plane.
 			own := other.bm.FacetBound[f]
-			if away := math.Abs(TriCorners(other.bm, f)[0].Sub(p.at).Dot(n)); away <= slack {
+			if other.bm.planeHolds(f, p.at, n, slack) {
 				own = other.bm.Slab(f)
 			} else {
 				flat = false
@@ -541,6 +547,22 @@ func pierceBound(m, other *cornerMesh, segs []rimSegment, p *rimPoint, side int)
 		facets = other.near(p.at, proofbound.AbsSumUpper(reach, run.decided, d, slack))
 	}
 	return cornerBound{}, false
+}
+
+// planeHolds reports whether at is proven within by of the plane of facet f, whose unit normal rounds to n. A float height
+// is off by the rounding of the way to the facet, so it decides only where that cannot change the answer.
+func (bm *BoolMesh) planeHolds(f int, at, n r3.Vec, by float64) bool {
+	t := TriCorners(bm, f)
+	way := t[0].Sub(at)
+	height, rounding := math.Abs(way.Dot(n)), cornerSlack*way.Len()
+	if height > by+rounding {
+		return false
+	}
+	if height+rounding <= by {
+		return true
+	}
+	plane, ok := slabPlaneThrough(t[0], t[1], t[2])
+	return ok && plane.farthestOf([3]r3.Vec{at, at, at}) <= by
 }
 
 // senseOf is the sign of dir against the normals of the facets at the corner, all of which the crease must pierce.
@@ -643,7 +665,7 @@ func (m *cornerMesh) creaseAlong(at r3.Vec, c crease, reach float64) (creaseRun,
 		sense    float64
 	}{{a, b, 1}, {b, a, -1}} {
 		from, to := way.from, way.to
-		for length := bm.Verts[to].Sub(at).Len(); length <= reach; {
+		for length := bm.Verts[to].Sub(at).Len(); length*(1-cornerSlack) <= reach; {
 			next, ok := m.nextOnCrease(c.faces, from, to)
 			if !ok {
 				return creaseRun{}, false

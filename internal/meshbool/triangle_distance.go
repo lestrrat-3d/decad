@@ -353,6 +353,53 @@ func DisjointTriDistanceAbove(a, b [3]proof.Xpt, bound float64) bool {
 	return disjointTriDistance2Above(a, b, bound2)
 }
 
+// pointTriDistanceExceeds reports whether p provably stands farther than by from the closed triangle t. PointTriDistance
+// alone is off by the rounding of t's own coordinates, and by more on a thin t. t may be collapsed.
+func pointTriDistanceExceeds(p r3.Vec, t [3]r3.Vec, by float64) bool {
+	if !(PointTriDistance(p, t) > by) || !finiteVec(p) || !finiteVec(t[0]) || !finiteVec(t[1]) || !finiteVec(t[2]) {
+		return false
+	}
+	if TriTriDistanceExceeds([3]r3.Vec{p, p, p}, t, by) {
+		return true
+	}
+	by2 := proof.FloatRat(by)
+	by2.Mul(by2, by2)
+	x, tri := proof.XptOf(p), [3]proof.Xpt{proof.XptOf(t[0]), proof.XptOf(t[1]), proof.XptOf(t[2])}
+	normal := proof.Xcross(proof.Xsub(tri[1], tri[0]), proof.Xsub(tri[2], tri[0]))
+	if d2, inside := exactPointFaceDistance2(x, tri, normal); inside {
+		return d2.Cmp(by2) > 0
+	}
+	for i := range 3 {
+		if exactPointSegmentDistance2(x, tri[i], tri[(i+1)%3]).Cmp(by2) <= 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// segSegDistanceExceeds reports whether the closed segments p and q provably stand farther apart than by. SegSegDist3
+// alone is off by the rounding of their coordinates, and by more where they run near parallel.
+func segSegDistanceExceeds(p, q [2]r3.Vec, by float64) bool {
+	if !(SegSegDist3(p[0], p[1], q[0], q[1]) > by) || !finiteVec(p[0]) || !finiteVec(p[1]) || !finiteVec(q[0]) || !finiteVec(q[1]) {
+		return false
+	}
+	if TriTriDistanceExceeds([3]r3.Vec{p[0], p[1], p[1]}, [3]r3.Vec{q[0], q[1], q[1]}, by) {
+		return true
+	}
+	by2 := proof.FloatRat(by)
+	by2.Mul(by2, by2)
+	a, b := [2]proof.Xpt{proof.XptOf(p[0]), proof.XptOf(p[1])}, [2]proof.Xpt{proof.XptOf(q[0]), proof.XptOf(q[1])}
+	if d2, inside := exactEdgeEdgeDistance2(a[0], proof.Xsub(a[1], a[0]), b[0], proof.Xsub(b[1], b[0])); inside && d2.Cmp(by2) <= 0 {
+		return false
+	}
+	for i := range 2 {
+		if exactPointSegmentDistance2(a[i], b[0], b[1]).Cmp(by2) <= 0 || exactPointSegmentDistance2(b[i], a[0], a[1]).Cmp(by2) <= 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // disjointTriDistance2Above is DisjointTriDistanceAbove against the exact
 // squared bound bound2 >= 0. At bound2 zero it proves the closed triangles
 // disjoint: an axis gap is then above the bound, and a pair no axis separates
