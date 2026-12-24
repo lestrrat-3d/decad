@@ -578,6 +578,14 @@ exceeding it refuses before the next scan or predicate. The exact audit uses
 the same predicates and required-contact rules as before. Overflow or a finer
 request than any cap admits → `ErrUnsupported`.
 
+A closed revolve mesh that surrounds a point skips the pair search (`revolvemesh.RevolveFacetAudit.SurroundsPoint`).
+The point is the middle of the mesh's box. An outward-rounded interval must show that every facet sees it on the inner
+side wherever the charged displacement moves the corners. Projected from the point onto a sphere, the facets then cover
+every direction equally often, at every such displacement. A ray that provably crosses one facet and misses all others
+makes that number one, so the projected facets tile the sphere and two facets meet only at the corners or the edge they
+share. A mesh that fails any step, a sheet included, takes the pair search. The work ceiling at build time still counts
+the pairs of every mesh.
+
 The ordinary contact-audit tree holds the coordinate-wise union of its descendants' facet boxes. A
 node excluded by the same downward-rounded box-gap predicate excludes every
 descendant. Leaves check individual boxes. A separate incidence walk includes
