@@ -94,7 +94,7 @@ func PrepBoolMesh(ctx context.Context, m *topo.Mesh, src []int) (*meshbool.BoolM
 // prepBoolMesh is PrepBoolMesh with the retained-surface reading as a
 // parameter: a moved operand's facets lie on no retained plane or cylinder.
 func prepBoolMesh(ctx context.Context, m *topo.Mesh, src []int, retained bool) (*meshbool.BoolMesh, error) {
-	bm, err := meshbool.PrepContext(ctx, m.Vertices, m.Triangles, src)
+	bm, err := preparedMesh(ctx, m, src)
 	if err != nil {
 		return nil, err
 	}
