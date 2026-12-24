@@ -278,11 +278,10 @@ func quotientFloat64(num, den *big.Int) (float64, bool) {
 	if num.Sign() == 0 {
 		return 0, true
 	}
-	exp := num.BitLen() - den.BitLen()
 	if isPositivePowerOfTwo(den) {
-		mantissa, haveRem := powerOfTwoQuotient(num)
-		return roundQuotient(num.Sign() < 0, exp, mantissa, haveRem)
+		return roundScaled(num, 1-den.BitLen())
 	}
+	exp := num.BitLen() - den.BitLen()
 	if mantissa, ok := leadingQuotient(num, den); ok {
 		return roundQuotient(num.Sign() < 0, exp, mantissa, true)
 	}
@@ -300,6 +299,33 @@ func quotientFloat64(num, den *big.Int) (float64, bool) {
 	quotient.QuoRem(a, b, &remainder)
 	quotient.Abs(&quotient)
 	return roundQuotient(num.Sign() < 0, exp, quotient.Uint64(), remainder.Sign() != 0)
+}
+
+// roundScaled is quotientFloat64 of num·2^shift for a nonzero num.
+func roundScaled(num *big.Int, shift int) (float64, bool) {
+	mantissa, haveRem := powerOfTwoQuotient(num)
+	return roundQuotient(num.Sign() < 0, num.BitLen()+shift-1, mantissa, haveRem)
+}
+
+// VecScaled rounds p·2^shift to the nearest float64 coordinates.
+func (p Xpt) VecScaled(shift int) r3.Vec {
+	if !isPositivePowerOfTwo(p.W) {
+		if shift >= 0 {
+			k := uint(shift)
+			return Xpt{X: new(big.Int).Lsh(p.X, k), Y: new(big.Int).Lsh(p.Y, k), Z: new(big.Int).Lsh(p.Z, k), W: p.W}.Vec()
+		}
+		return Xpt{X: p.X, Y: p.Y, Z: p.Z, W: new(big.Int).Lsh(p.W, uint(-shift))}.Vec()
+	}
+	// The weight is a power of two, so scaling moves the exponent alone.
+	shift += 1 - p.W.BitLen()
+	coord := func(c *big.Int) float64 {
+		if c.Sign() == 0 {
+			return 0
+		}
+		f, _ := roundScaled(c, shift)
+		return f
+	}
+	return r3.Vec{X: coord(p.X), Y: coord(p.Y), Z: coord(p.Z)}
 }
 
 // leadingQuotient returns the mantissa quotientFloat64's integer division
