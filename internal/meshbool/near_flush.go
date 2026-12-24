@@ -116,6 +116,67 @@ func NearFlushContact(ctx context.Context, ma, mb *BoolMesh, flatA, flatB func(f
 	return &TouchContactError{What: TouchCoplanar, Contacts: contacts}, nil
 }
 
+// MoveKeepsCrossings reports whether moving parts of mb by up to length leaves
+// every crossing of the two meshes in place, apart from those rounding alone
+// decides.
+//
+// The way two meshes cross changes under a motion only where a corner of one
+// reaches a facet of the other or an edge of one reaches an edge of the other,
+// so the two must start within length. A corner or edge that starts within
+// rounding of the other mesh is one the exact predicates could not place, such
+// as those along a face flush within rounding. Any other that starts within
+// length could undo a real overlap, however thin, and the answer is no.
+//
+// The answer is also no when length is not well above rounding, because such a
+// move decides nothing.
+func MoveKeepsCrossings(ctx context.Context, ma, mb *BoolMesh, length float64) (bool, error) {
+	widest := 0.0
+	for _, bm := range [2]*BoolMesh{ma, mb} {
+		for _, box := range bm.Boxes {
+			widest = max(widest, boxReach(box))
+		}
+	}
+	if !(length > 16*nearFlushScale*widest) {
+		return false, ctx.Err()
+	}
+	// The distances round, by far less than this margin.
+	reach := 1.01 * length
+	tree := newQueryBoxTree(mb.Boxes)
+	var near, stack []int
+	for i, box := range ma.Boxes {
+		if i%proofbound.WorkPollInterval == 0 {
+			if err := ctx.Err(); err != nil {
+				return false, err
+			}
+		}
+		near, stack = tree.appendWithin(near[:0], stack, box, reach)
+		for _, j := range near {
+			tol := nearFlushScale * max(boxReach(box), boxReach(mb.Boxes[j]))
+			if cornerOrEdgeBetween(TriCorners(ma, i), TriCorners(mb, j), tol, reach) {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
+}
+
+// cornerOrEdgeBetween reports whether a corner of one triangle and the other
+// triangle, or an edge of each, lie more than lo and at most hi apart.
+func cornerOrEdgeBetween(ta, tb [3]r3.Vec, lo, hi float64) bool {
+	between := func(d float64) bool { return d > lo && d <= hi }
+	for k := range 3 {
+		if between(PointTriDistance(ta[k], tb)) || between(PointTriDistance(tb[k], ta)) {
+			return true
+		}
+		for l := range 3 {
+			if between(SegSegDist3(ta[k], ta[(k+1)%3], tb[l], tb[(l+1)%3])) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // nearFlush reports whether facets i of ma and j of mb, not both exact, overlap
 // in one plane up to rounding.
 func nearFlush(ma, mb *BoolMesh, i, j int) bool {

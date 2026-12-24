@@ -209,7 +209,7 @@ func isOperandMeshRefusal(err error) bool {
 // b moved to open the contacts that refused it.
 func evaluateMoved(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face) (Evaluation, error) {
-	return evaluateNearFlush(ctx, func(ctx context.Context) (Evaluation, error) {
+	return evaluateNearFlush(ctx, op, func(ctx context.Context) (Evaluation, error) {
 		return evaluateRetried(ctx, op, a, b, meshes, chordScale, capFace, coneFace)
 	})
 }
@@ -271,7 +271,7 @@ func evaluateRetried(ctx context.Context, op meshbool.OperationKind, a, b *topo.
 	if terr != nil {
 		return ev, err
 	}
-	if op == meshbool.OpUnion && capFace == nil && coneFace == nil && !rebuilt {
+	if op == meshbool.OpUnion && capFace == nil && coneFace == nil && !rebuilt && !nearFlushFound(ctx) {
 		result, ok, retryErr := retryRadialInsetUnion(ctx, a, b, meshes, twins, mb, tolMM, dPair, chordScale)
 		if retryErr != nil {
 			return Evaluation{}, retryErr
@@ -284,6 +284,9 @@ func evaluateRetried(ctx context.Context, op meshbool.OperationKind, a, b *topo.
 		}
 	}
 	attempt := foldLast(ctx, func(ctx context.Context, shifts map[int]pieceShift) (Evaluation, error) {
+		if nearFlushFound(ctx) && pastSmallestStep(ctx, shifts) {
+			return Evaluation{}, errShiftDeclined
+		}
 		return evaluate(ctx, op, a, b, meshes, chordScale, capFace, coneFace, twins, shifts, nil, nil, nil, 0)
 	})
 	piecesB := boolshift.PiecesOf(mb)
