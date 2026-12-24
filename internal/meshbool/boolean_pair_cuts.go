@@ -116,8 +116,10 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		return nil
 	}
 	work := 0
-	boxTree := newBoxTree(mb.Boxes)
-	candidates := make([]int, 0, 64)
+	// The area-split tree keeps the long thin facets of a cone or a cylinder apart. The candidates are sorted below, so
+	// the tree's order reaches no answer.
+	boxTree := NewBoxTree(mb.Boxes)
+	candidates, stack := make([]int, 0, 64), make([]int, 0, 64)
 	nativeRims := axialRimsFor(ctx, ma, mb)
 	contacts := NewContactBatchExecutor(ctx, ma, mb, memo, ContactWorkers(ctx), func(pair ContactPair, c TriContact) error {
 		i, j := pair.I, pair.J
@@ -231,14 +233,10 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		contacts.NoMemoLookup, contacts.NoMemoStore = memo.untouched(), memo.Closed
 	}
 	for i := range ma.Tris {
-		candidates = candidates[:0]
-		err := boxTree.visitOverlaps(ma.Boxes[i], ctx.Err, func(j int) error {
-			candidates = append(candidates, j)
-			return nil
-		})
-		if err != nil {
+		if err := ctx.Err(); err != nil {
 			return pairCutsResult{}, err
 		}
+		candidates, stack = boxTree.AppendOverlaps(candidates[:0], stack, ma.Boxes[i])
 		sort.Ints(candidates)
 		for _, j := range candidates {
 			work++

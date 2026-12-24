@@ -136,6 +136,7 @@ transform is not exactly rigid. Its tag still selects the pair in §2, and `Veri
 |---|---|
 | `internal/booleaneval/shared_cone.go`, `shared_cone_charge.go` | Select the pairs, move the second copy and charge the move (§2, §3) |
 | `internal/booleaneval/shared_cone_range.go` | Proves two sets of facets apart (§3) |
+| `internal/booleaneval/shared_cone_scalar.go` | Bounded scalar arithmetic for that proof, equal to `proofbound` bit for bit (§3) |
 | `internal/booloperand/trial.go` | Gives the attempt's meshes private copies of the caches (§3) |
 | `internal/surfacenormal/exact_cone.go` | States a denoted cone or axis in exact rationals (§4) |
 | `internal/meshbool/shared_cone.go` | Reads a parted pair in the proximity gate and projects its outlines (§4, §5) |

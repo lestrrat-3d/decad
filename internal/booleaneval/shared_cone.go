@@ -350,37 +350,39 @@ func facetsOfPairs(budget *proofbound.WorkBudget, m *topo.Mesh, pairs []sharedCo
 }
 
 // facetsWithin returns the facets fa of ma and fb of mb whose boxes come within pad of one of the other list's. The
-// grown box is rounded outward, so a facet left out is farther than pad from every facet of the other list.
+// grown box is rounded outward, so a facet left out is farther than pad from every facet of the other list. Each facet
+// asks only whether the other list has such a box, since two copies of one cone can meet in millions of pairs.
 func facetsWithin(budget *proofbound.WorkBudget, ma *topo.Mesh, fa []int, mb *topo.Mesh, fb []int,
 	pad float64) ([]int, []int, error) {
 	boxes := make([][2]r3.Vec, len(fb))
 	for k, t := range fb {
 		boxes[k] = meshbool.TriBox(mb.Vertices, mb.Triangles[t])
 	}
+	var ta, tb, stack []int
+	var grown [][2]r3.Vec
 	tree := meshbool.NewBoxTree(boxes)
-	hit := make([]bool, len(fb))
-	var ta, found, stack []int
 	for _, t := range fa {
 		if err := budget.Step(); err != nil {
 			return nil, nil, err
 		}
 		box := meshbool.TriBox(ma.Vertices, ma.Triangles[t])
-		found, stack = tree.AppendOverlaps(found[:0], stack, [2]r3.Vec{
+		box = [2]r3.Vec{
 			{X: proof.NextDown(box[0].X - pad), Y: proof.NextDown(box[0].Y - pad), Z: proof.NextDown(box[0].Z - pad)},
 			{X: proof.NextUp(box[1].X + pad), Y: proof.NextUp(box[1].Y + pad), Z: proof.NextUp(box[1].Z + pad)},
-		})
-		if len(found) == 0 {
-			continue
 		}
-		ta = append(ta, t)
-		for _, k := range found {
-			hit[k] = true
+		var near bool
+		if near, stack = tree.Overlaps(stack, box); near {
+			ta, grown = append(ta, t), append(grown, box)
 		}
 	}
-	var tb []int
-	for k, near := range hit {
-		if near {
-			tb = append(tb, fb[k])
+	tree = meshbool.NewBoxTree(grown)
+	for k, t := range fb {
+		if err := budget.Step(); err != nil {
+			return nil, nil, err
+		}
+		var near bool
+		if near, stack = tree.Overlaps(stack, boxes[k]); near {
+			tb = append(tb, t)
 		}
 	}
 	return ta, tb, nil

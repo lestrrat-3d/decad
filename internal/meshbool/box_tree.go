@@ -43,3 +43,30 @@ func (t BoxTree) AppendOverlaps(dst, stack []int, box [2]r3.Vec) ([]int, []int) 
 	}
 	return dst, stack
 }
+
+// Overlaps reports whether any indexed box overlaps box (BoxesOverlap), and returns stack, which it uses as scratch.
+func (t BoxTree) Overlaps(stack []int, box [2]r3.Vec) (bool, []int) {
+	nodes := t.tree.nodes
+	if len(nodes) == 0 {
+		return false, stack
+	}
+	stack = append(stack[:0], 0)
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		node := &nodes[stack[last]]
+		stack = stack[:last]
+		if !BoxesOverlap(box, node.box) {
+			continue
+		}
+		if node.leafStart < 0 {
+			stack = append(stack, node.right, node.left)
+			continue
+		}
+		for _, other := range t.tree.slotBoxes[node.leafStart : node.leafStart+node.leafCount] {
+			if BoxesOverlap(box, other) {
+				return true, stack
+			}
+		}
+	}
+	return false, stack
+}
