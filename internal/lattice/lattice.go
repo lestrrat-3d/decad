@@ -21,12 +21,30 @@ var ErrDegenerate = errors.New("lattice: degenerate lattice")
 // can name that method.
 var ErrResolution = errors.New("at least 4 samples to a cell")
 
-// maxNodes bounds the grid a call may sample, and maxTriangles the mesh it may
-// return.
+// maxNodes bounds the grid a call may sample. maxWallTriangles bounds the mesh
+// [wallMesh] may return, and maxTriangles the one [boxedMesh] may.
 const (
-	maxNodes     = 8_000_000
-	maxTriangles = 2_000_000
+	maxNodes         = 8_000_000
+	maxWallTriangles = 8_000_000
+	maxTriangles     = 2_000_000
 )
+
+// errNodes is the refusal of a grid past maxNodes.
+var errNodes = fmt.Errorf("%w: more than %d samples; use a coarser resolution or a smaller box", ErrDegenerate, maxNodes)
+
+// errWallTriangles is the refusal of a wall's mesh past maxWallTriangles.
+var errWallTriangles = fmt.Errorf("%w: more than %d triangles; use a coarser resolution or a smaller box", ErrDegenerate, maxWallTriangles)
+
+// errThin is the refusal of a box too thin for the grid.
+var errThin = fmt.Errorf("%w: the box is under half a sample step thick; use a finer resolution", ErrDegenerate)
+
+// finestStep is the least share of the box's largest coordinate a step of the grid of
+// [wallMesh] may be. Its vertices stay apart in steps no shorter, however they round.
+const finestStep = 0x1p-34
+
+// widestCell is the most the squares of the longest steps of that grid may add to. A triangle's normal is no longer than
+// that sum, and a mesh is published only where every normal fits a float.
+const widestCell = 0x1p1022
 
 // MaxLevel is the largest value |g| reaches for the gyroid field, 3/2; a level at
 // or above it fills the whole box. [Kind.MaxLevel] is the largest of any kind.
@@ -87,41 +105,54 @@ func (k Kind) MaxLevel() float64 {
 	}
 }
 
-// field is g at the point whose phases kx, ky and kz are given.
-func (k Kind) field(x, y, z float64) float64 {
-	sx, cx := math.Sincos(x)
-	sy, cy := math.Sincos(y)
-	sz, cz := math.Sincos(z)
+// trig is the sines and cosines of one phase and of its double.
+type trig struct{ s, c, s2, c2 float64 }
+
+// trigAt is the trig of a phase.
+func trigAt(phase float64) trig {
+	s, c := math.Sincos(phase)
+	s2, c2 := math.Sincos(2 * phase)
+	return trig{s: s, c: c, s2: s2, c2: c2}
+}
+
+// trigOf is trigAt with the doubles taken from the sine and cosine, which is quicker and a few roundings off.
+func trigOf(phase float64) trig {
+	s, c := math.Sincos(phase)
+	return trig{s: s, c: c, s2: 2 * s * c, c2: 1 - 2*s*s}
+}
+
+// field is g at the point whose phases kx, ky and kz have the sines and cosines
+// given.
+func (k Kind) field(x, y, z trig) float64 {
 	switch k {
 	case KindSchwarzP:
-		return cx + cy + cz
+		return x.c + y.c + z.c
 	case KindDiamond:
-		return sx*sy*sz + sx*cy*cz + cx*sy*cz + cx*cy*sz
+		return x.s*y.s*z.s + x.s*y.c*z.c + x.c*y.s*z.c + x.c*y.c*z.s
 	case KindNeovius:
-		return 3*(cx+cy+cz) + 4*cx*cy*cz
+		return 3*(x.c+y.c+z.c) + 4*x.c*y.c*z.c
 	case KindIWP:
-		return 2*(cx*cy+cy*cz+cz*cx) - (math.Cos(2*x) + math.Cos(2*y) + math.Cos(2*z))
+		return 2*(x.c*y.c+y.c*z.c+z.c*x.c) - (x.c2 + y.c2 + z.c2)
 	case KindFischerKochS:
-		return math.Cos(2*x)*sy*cz + cx*math.Cos(2*y)*sz + sx*cy*math.Cos(2*z)
+		return x.c2*y.s*z.c + x.c*y.c2*z.s + x.s*y.c*z.c2
 	case KindLidinoid:
-		return 0.5*(math.Sin(2*x)*cy*sz+math.Sin(2*y)*cz*sx+math.Sin(2*z)*cx*sy) -
-			0.5*(math.Cos(2*x)*math.Cos(2*y)+math.Cos(2*y)*math.Cos(2*z)+math.Cos(2*z)*math.Cos(2*x)) + 0.15
+		return 0.5*(x.s2*y.c*z.s+y.s2*z.c*x.s+z.s2*x.c*y.s) -
+			0.5*(x.c2*y.c2+y.c2*z.c2+z.c2*x.c2) + 0.15
 	case KindSplitP:
-		return 1.1*(math.Sin(2*x)*sz*cy+math.Sin(2*y)*sx*cz+math.Sin(2*z)*sy*cx) -
-			0.2*(math.Cos(2*x)*math.Cos(2*y)+math.Cos(2*y)*math.Cos(2*z)+math.Cos(2*z)*math.Cos(2*x)) -
-			0.4*(math.Cos(2*x)+math.Cos(2*y)+math.Cos(2*z))
+		return 1.1*(x.s2*z.s*y.c+y.s2*x.s*z.c+z.s2*y.s*x.c) -
+			0.2*(x.c2*y.c2+y.c2*z.c2+z.c2*x.c2) - 0.4*(x.c2+y.c2+z.c2)
 	default:
-		return sx*cy + sy*cz + sz*cx
+		return x.s*y.c + y.s*z.c + z.s*x.c
 	}
 }
 
 // Gyroid returns the mesh of the solid {|g(p)| ≤ level} inside the box from min
 // to max, where g(p) = sin kx·cos ky + sin ky·cos kz + sin kz·cos kx and
-// k = 2π/cell. The mesh is the zero set of F(p) = min(level − |g(p)|, d(p)), d
-// being the distance from p to the nearest face of the box, sampled on a grid of
-// res nodes to a cell, offset half a step from the box so that no node lies on a
-// face, and cut by marching tetrahedra, so it is closed and its
-// triangles wind counter-clockwise seen from outside the solid.
+// k = 2π/cell. The box is divided evenly along each axis into steps of about
+// cell/res, and [wallMesh] cuts the wall on that grid. Where that grid finds no wall, takes
+// too many triangles, has steps too fine for the box's coordinates or too long for a triangle's normal, or has phases
+// past the range of a float, [boxedMesh] takes its place (agent-docs/lattice-design.md G7). The mesh's triangles wind
+// counter-clockwise seen from outside the solid.
 //
 // Every length is in millimetres. min is below max on every axis, cell is
 // positive, level lies strictly between 0 and MaxLevel and res is at least 4.
@@ -147,6 +178,69 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 		return nil, nil, fmt.Errorf("%w: the box has no volume", ErrDegenerate)
 	}
 	h := cell / float64(res)
+	// The first and last nodes of an axis lie on the box's faces. An extent a rounding
+	// error past a whole number of steps takes no further step.
+	// The counts are bounded as floats: one past the range of an int converts to a negative number.
+	count := func(extent float64) float64 { return math.Max(math.Ceil(extent/h-1e-9), 1) + 1 }
+	m := [3]float64{count(size.X), count(size.Y), count(size.Z)}
+	if !(m[0] <= maxNodes && m[1] <= maxNodes && m[2] <= maxNodes && m[0]*m[1]*m[2] <= maxNodes) {
+		return nil, nil, errNodes
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	low, high := [3]float64{lo.X, lo.Y, lo.Z}, [3]float64{hi.X, hi.Y, hi.Z}
+	finest, farthest, widest := math.Inf(1), 0.0, 0.0
+	var at [3][]float64
+	for axis := range 3 {
+		// The steps left are at least half of h, to the rounding of the box's coordinates.
+		if low[axis]+h/2 > high[axis] {
+			return nil, nil, errThin
+		}
+		steps := int(m[axis]) - 1
+		step := (high[axis] - low[axis]) / float64(steps)
+		for i := range steps {
+			at[axis] = append(at[axis], low[axis]+float64(i)*step)
+		}
+		at[axis] = append(at[axis], high[axis])
+		finest = min(finest, step)
+		widest += step * step
+		farthest = max(farthest, math.Abs(low[axis]), math.Abs(high[axis]))
+	}
+	var refused error
+	// The grid of wallMesh takes products of k = 2π/cell with the coordinates, their doubles and the field's slope. One past
+	// the range of a float would leave a sample that is no number, which reads as wall.
+	k := 2 * math.Pi / cell
+	sampled := !math.IsInf(2*(k*farthest), 0) && !math.IsInf(kind.slope()*k, 0)
+	if sampled && finest >= finestStep*farthest && widest <= widestCell {
+		vertices, triangles, err = wallMesh(ctx, kind, at, cell, level)
+		if err != nil && !errors.Is(err, errWallTriangles) {
+			return nil, nil, err
+		}
+		refused = err
+	}
+	if len(triangles) == 0 {
+		vertices, triangles, err = boxedMesh(ctx, kind, lo, hi, cell, level, h)
+		if refused != nil && errors.Is(err, ErrDegenerate) {
+			err = refused
+		}
+	}
+	// The context may have ended since the last layer of the grid. Its error comes before what that grid found.
+	if ended := ctx.Err(); ended != nil {
+		return nil, nil, ended
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return vertices, triangles, nil
+}
+
+// boxedMesh is the zero set of F(p) = min(level − |g(p)|, d(p)), d being the distance from p to
+// the nearest face of the box. F is sampled on a grid of steps h, offset half a step from the box so
+// that no node lies on a face, and cut by marching tetrahedra with each vertex interpolated
+// between two nodes. A wall between two nodes is left out.
+func boxedMesh(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level, h float64) (vertices []r3.Vec, triangles [][3]int, err error) {
+	size := hi.Sub(lo)
 	// The nodes lie at lo + (i − 1/2)·h, so the first is half a step outside the box and the
 	// box's own face is the zero of d between it and the next, a half step from either; the
 	// last node lies beyond the far face the same way.
@@ -154,7 +248,7 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 	count := func(extent float64) float64 { return math.Floor(extent/h+0.5) + 3 }
 	m := [3]float64{count(size.X), count(size.Y), count(size.Z)}
 	if m[0] > maxNodes || m[1] > maxNodes || m[2] > maxNodes || m[0]*m[1]*m[2] > maxNodes {
-		return nil, nil, fmt.Errorf("%w: more than %d samples; use a coarser resolution or a smaller box", ErrDegenerate, maxNodes)
+		return nil, nil, errNodes
 	}
 	n := [3]int{int(m[0]), int(m[1]), int(m[2])}
 	k := 2 * math.Pi / cell
@@ -163,6 +257,15 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 	}
 	index := func(i, j, l int) int { return (l*n[1]+j)*n[0] + i }
 	field := make([]float64, n[0]*n[1]*n[2])
+	var waves [3][]trig
+	for i := range max(n[0], n[1], n[2]) {
+		p := at(i, i, i)
+		for axis, v := range [3]float64{p.X, p.Y, p.Z} {
+			if i < n[axis] {
+				waves[axis] = append(waves[axis], trigAt(k*v))
+			}
+		}
+	}
 	for l := range n[2] {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
@@ -170,7 +273,7 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 		for j := range n[1] {
 			for i := range n[0] {
 				p := at(i, j, l)
-				g := kind.field(k*p.X, k*p.Y, k*p.Z)
+				g := kind.field(waves[0][i], waves[1][j], waves[2][l])
 				d := math.Min(math.Min(p.X-lo.X, hi.X-p.X), math.Min(math.Min(p.Y-lo.Y, hi.Y-p.Y), math.Min(p.Z-lo.Z, hi.Z-p.Z)))
 				f := math.Min(level-math.Abs(g), d)
 				if f == 0 {
