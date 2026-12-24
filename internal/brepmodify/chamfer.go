@@ -168,7 +168,15 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 			return Result{Body: body}, err
 		}
 	}
-	if fp, ok := b.Payload.(facetedrecord.Payload); ok {
+	if _, ok := b.Payload.(facetedrecord.Payload); ok {
+		size := dmm
+		if asym != nil {
+			size = max(size, asym.Other)
+		}
+		fp, _, err := facetedrecord.SettledNear(ctx, b, facetedrecord.NearBlend(b, edges, size))
+		if err != nil {
+			return Result{}, err
+		}
 		if fp.PrismUnionFillet != nil && asym == nil {
 			if body, recognized, err := PrismUnionChamfer(ctx, env, hooks, b, edges, fp.PrismUnionFillet, dmm, dDelta); recognized || err != nil {
 				return Result{Body: body}, err

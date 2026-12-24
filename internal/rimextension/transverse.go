@@ -287,6 +287,9 @@ func PrepareTransverse(ctx context.Context, env topo.Env, a Admission, c Candida
 	for i, p := range s.p.Verts {
 		v[i] = TransversePoint(p)
 	}
+	if s.p, ok, err = settledIn(ctx, a.Stock, w, TransversePoint); !ok || err != nil {
+		return none, false, err
+	}
 	ok, err = WindowSourcesCovered(ctx, v, s.p.Tris, s.p.FaceOf, s.p.VertexBound, ids, w, m)
 	if !ok || err != nil {
 		return none, false, err

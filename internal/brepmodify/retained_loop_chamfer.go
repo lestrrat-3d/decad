@@ -44,7 +44,7 @@ import (
 // of a wall) or ErrDegenerate (the setback empties a loop, or crosses it over itself).
 func RetainedLoopChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, edges []*topo.Edge,
 	d, dDelta float64, asym *Asymmetric) (Result, bool, error) {
-	fp, isFaceted := body.Payload.(facetedrecord.Payload)
+	_, isFaceted := body.Payload.(facetedrecord.Payload)
 	if !isFaceted || !body.Solid || asym != nil || dDelta != 0 ||
 		!(d > 0) || len(edges) == 0 {
 		return Result{}, false, nil
@@ -75,6 +75,10 @@ func RetainedLoopChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *t
 	}
 	used := 0
 	if len(rims) > 0 {
+		fp, _, err := facetedrecord.SettledNear(ctx, body, facetedrecord.NearBlend(body, rims, d))
+		if err != nil {
+			return Result{}, true, err
+		}
 		node, recognized, err := retainedblend.Chamfer(ctx, env, body, fp, rims, d, dDelta, nil)
 		if err != nil || !recognized {
 			if err == nil {
@@ -734,9 +738,11 @@ func resolveCutters(ctx context.Context, env topo.Env, hooks Hooks, body *topo.B
 // none does: whole then stands, and Document.Verify reports the feature.
 func (l *chamferLoop) clearCutter(ctx context.Context, body *topo.Body, whole cutterMesh, d, target float64) (
 	mesh cutterMesh, blocked, err error) {
-	fp, ok := body.Payload.(facetedrecord.Payload)
-	if !ok {
-		return whole, nil, nil
+	// Every narrower band lies inside whole.
+	reach := boxOfMesh(whole.verts, whole.tris).grown(whole.bound)
+	fp, ok, err := facetedrecord.SettledNear(ctx, body, facetedrecord.InBox(reach.lo, reach.hi))
+	if !ok || err != nil {
+		return whole, nil, err
 	}
 	own := l.facesOf(body, l.edges)
 	check := func(m cutterMesh) error {

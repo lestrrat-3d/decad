@@ -3,7 +3,6 @@ package facetedrecord
 import (
 	"context"
 	"fmt"
-	"github.com/lestrrat-3d/r3"
 	"math/big"
 	"slices"
 
@@ -13,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
+	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
 
