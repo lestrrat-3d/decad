@@ -239,15 +239,12 @@ func requireRevolveFacetAreas(budget *proofbound.WorkBudget,
 			}
 			continue
 		}
-		t, ok := NewRevolveAuditTri(verts, tri)
-		if !ok {
+		t := &data[i]
+		if !t.fill(verts, tri) {
 			return nil, revolveFacetNonFinite(i)
 		}
-		if err := RequireRevolveFacetArea(t, i, delta); err != nil {
+		if err := requireRevolveFacetArea(t.N, t.Lu, t.Lv, i, delta); err != nil {
 			return nil, err
-		}
-		if data != nil {
-			data[i] = t
 		}
 	}
 	return data, budget.Err()
