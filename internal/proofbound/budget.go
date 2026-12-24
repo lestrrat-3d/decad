@@ -195,36 +195,36 @@ type WorkBudget struct {
 	poll           *workPoll // NewWorkBudget's counter; used only while StepFn is nil
 }
 
-// workPoll is NewWorkBudget's step counter: a step increments
-// work and polls ctx when work reaches a multiple of WorkPollInterval.
+// workPoll is NewWorkBudget's step counter. It polls ctx at each multiple of
+// WorkPollInterval steps.
 type workPoll struct {
 	err  func() error // the context's Err
-	work uint64
+	left uint64       // steps up to and including the next poll, from 1 to WorkPollInterval
+	done uint64       // steps counted up to the last poll
 }
 
-func (p *workPoll) step() error {
-	work := p.work + 1
-	p.work = work
-	if work%WorkPollInterval == 0 {
-		return p.err()
-	}
-	return nil
+// work is how many steps were counted.
+func (p *workPoll) work() uint64 { return p.done + WorkPollInterval - p.left }
+
+// poll counts the left steps up to the next poll and polls ctx.
+func (p *workPoll) poll() error {
+	p.done += WorkPollInterval
+	p.left = WorkPollInterval
+	return p.err()
 }
 
-// stepN is n calls of step, stopping at the first error. It advances work to
-// each multiple of WorkPollInterval in one move and polls ctx there. A failing
-// poll counts its step in work, as step does, and is not a successful step.
+// stepN is n calls of Step, stopping at the first error. It advances the count
+// to each multiple of WorkPollInterval in one move and polls ctx there. A
+// failing poll counts its step, as Step does, and is not a successful step.
 func (p *workPoll) stepN(n uint64) (uint64, error) {
 	var done uint64
 	for done < n {
-		next := WorkPollInterval - p.work%WorkPollInterval
-		if n-done < next {
-			p.work += n - done
+		if n-done < p.left {
+			p.left -= n - done
 			return n, nil
 		}
-		p.work += next
-		done += next
-		if err := p.err(); err != nil {
+		done += p.left
+		if err := p.poll(); err != nil {
 			return done - 1, err
 		}
 	}
@@ -235,7 +235,7 @@ func (p *workPoll) stepN(n uint64) (uint64, error) {
 // own counter and poll ctx when it reaches a multiple of WorkPollInterval.
 // Its StepFn is nil.
 func NewWorkBudget(ctx context.Context) *WorkBudget {
-	return &WorkBudget{ErrFn: ctx.Err, poll: &workPoll{err: ctx.Err}}
+	return &WorkBudget{ErrFn: ctx.Err, poll: &workPoll{err: ctx.Err, left: WorkPollInterval}}
 }
 
 // StepN is n calls of Step stopping at the first error; it returns how many
@@ -257,7 +257,7 @@ func (b *WorkBudget) StepN(n uint64) (uint64, error) {
 // callback can refuse any step.
 func (b *WorkBudget) StepsUntilPoll() uint64 {
 	if b.StepFn == nil && b.poll != nil {
-		return WorkPollInterval - b.poll.work%WorkPollInterval
+		return b.poll.left
 	}
 	return 1
 }
@@ -267,7 +267,7 @@ func (b *WorkBudget) CountedSteps() (uint64, bool) {
 	if b.StepFn != nil || b.poll == nil {
 		return 0, false
 	}
-	return b.poll.work, true
+	return b.poll.work(), true
 }
 
 // SpendWork charges one logical proof operation atomically when the owner
@@ -280,16 +280,24 @@ func (b *WorkBudget) SpendWork(n uint64) error {
 	return err
 }
 
-// step counts one candidate operation and returns ctx.Err() on the polling
-// interval.
+// Step counts one candidate operation and returns ctx.Err() on the polling
+// interval. It is small enough to inline: hot loops call it once per candidate.
+// A budget without a StepFn has a poll counter.
 func (b *WorkBudget) Step() error {
-	stepFn := b.StepFn
-	if stepFn == nil {
-		if poll := b.poll; poll != nil {
-			return poll.step()
-		}
+	p := b.poll
+	if b.StepFn == nil && p.left > 1 {
+		p.left--
+		return nil
 	}
-	return stepFn()
+	return b.stepSlow()
+}
+
+// stepSlow is Step at a poll, or with a StepFn.
+func (b *WorkBudget) stepSlow() error {
+	if b.StepFn == nil {
+		return b.poll.poll()
+	}
+	return b.StepFn()
 }
 
 // Reserve charges records before allocation when this work budget has a record limit.
