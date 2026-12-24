@@ -1206,6 +1206,19 @@ only a bounded intersection volume from whichever path answers, never calls
 public `Intersect`, and never builds a transient document body
 (`agent-docs/interference-design.md` §5, §5.2).
 
+With a gap tolerance, an `Intersect` operation is also empty when every piece of the held result is a sheet between two
+touching planes (`booleaneval.thinIntersect`). The largest facet a piece has from each operand names its two source
+planes. The piece is a sheet when, at each of its vertices, the exact separation of those planes is no more than the
+digits they are stored with can lose, and the vertex lies on both. Two flat faces drawn to touch at a turned angle share
+such a sheet or not by rounding alone. A larger separation is an overlap the planes establish, and it keeps its volume
+however thin it is. A plane across a coordinate axis stores its level exactly, so two of those lose nothing and any
+separation between them is an overlap. A turned plane loses half a step of each origin coordinate, counted along its
+normal, and the turn of its normal over the distance to the vertex. A plane tag that states a tilt or an extent
+departure past rounding is no evidence. The rule moves no operand. It runs only where the rim bound would refuse the
+result, or where the result's volume is less than its area times the gap tolerance, and then reads each facet twice;
+another `Intersect` pays one comparison. Without a tolerance (`ExactOnly`), and where `Verify` reads a pair, such a
+contact stays undecided: the true planes may overlap by that rounding.
+
 Expected geometric non-results — empty held intersection, an undecidable
 contact arrangement, and `ErrUnsupported` staging — are private typed outcomes:
 the public wrapper maps them to its existing errors, while `Verify` maps them to

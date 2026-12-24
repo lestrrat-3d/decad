@@ -3693,3 +3693,7 @@
 15	0.00	TestSectionDisplacedOutlineIsGuarded
 15	0.00	TestSectionBelowADisplacedNegativeCap
 15	0.00	TestShiftedFlushUnionVerifies
+15	0.00	TestIntersectKeepsOverlapBesideTouchingFlats
+15	0.00	TestIntersectKeepsOverlapThePlanesStore
+15	0.00	TestIntersectOfTouchingFlatsIsEmpty
+15	0.00	TestIntersectionVolumeKeepsShallowOverlap

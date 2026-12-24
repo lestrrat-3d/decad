@@ -1031,6 +1031,11 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		return Evaluation{}, err
 	}
 
+	// Reading a result as a sheet between touching planes costs a pass over it, so a result earns that only by being
+	// refused below or by holding next to nothing for its area.
+	mayTouch := op == meshbool.OpIntersect && !hasShifts && leavesGates(ctx, replay, fixed) && gaptol.Reach(ctx) > 0
+	touching := func() bool { return mayTouch && thinIntersect(stitched, groups, targetFaces) }
+
 	// Bound composition (§9, the verification-design shapes; the helpers own
 	// every mechanism — internal/proofbound/bounds.go). The volume error obeys the
 	// symmetric-difference identity |1_{A∘B} − 1_{A'∘B'}| ≤ |1_A − 1_A'| +
@@ -1043,6 +1048,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// (δ(t_A) + δ(t_B))/sin θ, not by δ, and the stitch adds each vertex's own
 	// weld. The amplification is refused where it reaches the pair diameter.
 	if err := meshbool.RefuseRimPastPair(maxRim, dPair); err != nil {
+		if touching() {
+			return Evaluation{}, meshbool.ExpectedBoolean(meshbool.BooleanExpectedEmpty, errThinIntersect)
+		}
 		return Evaluation{}, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err)
 	}
 	symA, err := meshbool.OperandSymDiff(ma.BoundaryOK, ma.SymDiffOK, ma.VolSymDiff)
@@ -1145,6 +1153,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	if err != nil {
 		return Evaluation{}, err
+	}
+	if volume < gaptol.Reach(ctx)*stitched.PreArea && touching() {
+		return Evaluation{}, meshbool.ExpectedBoolean(meshbool.BooleanExpectedEmpty, errThinIntersect)
 	}
 	// The mesh audit and occupied-volume reading certify this Boolean result
 	// as a source for a later positive similarity. No unbuilt result is marked.
