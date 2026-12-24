@@ -1163,14 +1163,17 @@ embedding, non-finite bound or canceled context returns without retiring the
 receiver.
 
 A solid `brepPayload` with a round wall or a displaced corner, and no blend face,
-loop band or shell band, takes the same transfer. Its `Tessellate(VerifyAll)`
-charges the displacement and each chord in the face bounds, and
-`auditHeldScaleContact` checks its facet pairs. The chord is the first of 0.001,
-0.002, 0.005, 0.01, 0.015, 0.02, 0.03 and 0.05 mm, each divided by
-`max(1, factor)` and rounded down, that builds; the facet-pair audit's ceiling
-refuses the finer ones on a large part. A later placement reads the volume from
-the image's mesh, so there the bound is the mesh's. Any `brepPayload` source also
-publishes a volume: the image denotes the similar set, so its volume is the
+loop band or shell band (`breprecord.Payload.ScaleSource`), takes the same
+transfer. Its `Tessellate(VerifyAll)` charges the displacement and each chord in
+the face bounds. The chord is one eighth of the one a Boolean of the body with
+itself would use, no finer than the body's own floor, divided by
+`max(1, factor)`; a refusal at that chord is the operation's refusal, with no
+second try. The operation runs no crossing audit on the held mesh: the image
+carries it as an unrun check, and `Verify` runs it
+(`agent-docs/command-api-design.md` §3.1). A later placement reads the volume
+from the image's mesh, so there the bound is the mesh's.
+
+Any `brepPayload` source also publishes a volume: the image denotes the similar set, so its volume is the
 source's volume times the factor cubed. `facetedrecord.ScaledVolume` takes that
 reading where it is tighter than the mesh's, and refuses where the two disagree.
 
