@@ -45,7 +45,8 @@
 // run, as an opt-in test does, has no cost and is recorded as "skip".
 //
 // Only a finished run measures a test. A cost file that holds a failed test, a
-// test without a result or a result without a time is refused.
+// test without a result, a result without a time or a run that did not pass is
+// refused.
 package main
 
 import (
@@ -161,7 +162,9 @@ func run() error {
 //
 // It returns the top-level tests that skipped themselves apart from the costs.
 // It refuses a file in which a test failed, started without a result, or has a
-// result without a time, because none of those measures the test.
+// result without a time, because none of those measures the test. It also
+// refuses a run that failed or never passed as a whole, which can happen after
+// every test in it passed.
 func readCosts(path string) (costs map[string]float64, skipped map[string]bool, err error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -177,6 +180,7 @@ func readCosts(path string) (costs map[string]float64, skipped map[string]bool, 
 	}
 	skipped = make(map[string]bool)
 	var bad []string
+	passed := false // a package reported that its run passed
 	nodes := make(map[string]*testCost)
 	roots := make(map[string]*testCost)
 	var active []*testCost
@@ -191,7 +195,13 @@ func readCosts(path string) (costs map[string]float64, skipped map[string]bool, 
 		if err := json.Unmarshal(sc.Bytes(), &ev); err != nil {
 			continue // a non-JSON line is build output, not a test event
 		}
-		if ev.Test == "" {
+		if ev.Test == "" { // the package's own events
+			switch ev.Action {
+			case "fail":
+				bad = append(bad, "the test run failed")
+			case "pass":
+				passed = true
+			}
 			continue
 		}
 		switch ev.Action {
@@ -249,6 +259,9 @@ func readCosts(path string) (costs map[string]float64, skipped map[string]bool, 
 		if !node.finished {
 			bad = append(bad, name+" has no result")
 		}
+	}
+	if !passed && len(bad) == 0 {
+		bad = append(bad, "the test run has no passing result")
 	}
 	if len(bad) != 0 {
 		slices.Sort(bad)
