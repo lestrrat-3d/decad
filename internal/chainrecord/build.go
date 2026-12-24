@@ -275,6 +275,7 @@ func buildSides(ctx context.Context, env topo.Env, body *topo.Body, pp Payload, 
 		if err != nil {
 			return nil, proofbound.BoundedScalar{}, err
 		}
+		surf = prismView.RecordedWallTag(surf, w.SegmentWalk, chain.Segments, w.Segs)
 		origins, err := prismrecord.SideOrigins(ctx, ref, chainIdx, w.Segs)
 		if err != nil {
 			return nil, proofbound.BoundedScalar{}, err

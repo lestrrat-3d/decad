@@ -1014,6 +1014,7 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 		if err != nil {
 			return nil, nil, nil, proofbound.BoundedScalar{}, err
 		}
+		surf = pp.RecordedWallTag(surf, w.SegmentWalk, loop.Segments, w.Segs)
 		// The LEVEL certificate travels uniformly, whatever curve kind this
 		// rim edge carries: every rim edge at one end is stamped by the SAME
 		// Build call over the SAME recorded frame and level.

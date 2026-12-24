@@ -231,6 +231,12 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 			if matched || err != nil {
 				return out, err
 			}
+			if !prismrecord.HasInset(pp) {
+				node, matched, err := DisplacedLoopBlend(ctx, env, pp, cr, loopCall)
+				if matched || err != nil {
+					return Result{Body: node}, err
+				}
+			}
 		}
 	}
 	if err := pp.RequireExactSection("fillets"); err != nil {

@@ -692,8 +692,15 @@ A planar wall or cap of a straight prism's own build is proven against its recor
 mapped through the frame and the placement and crossed with the frame's held N, and for a cap the cross of the two
 mapped in-plane axes. An axis direction is read as that axis, so ordinary axis walls stay `Exact`; a frame can round a
 tilted record to an exact axis, and that wall is `Approximate`. The face is found by its `PrismConstruction` token.
+A wall tag takes its direction from the recorded line, not from the rounded ends of a cut
+(`prismrecord.Payload.RecordedWallTag`); the BRep face view keeps that line for each wall whose ends it moves
+(`breprecord.Face.WallLine`), whole lines included, and its pull survey reads the line too. A straight wall of a displaced section adds
+`4e/L` to its bound (`RecordedFaceNormal`): two points of the denoted line lie within `e` of two points of the recorded
+one a length `L` apart. `e` is the wall's carrier-record entry (`agent-docs/prism-boolean-design.md` Part K §3, CR2)
+with `L` the recorded line, or the section displacement with `L` the wall, whichever gives less. An entry of zero adds
+nothing.
 Every other planar face is judged by its tag alone, and its bound does not cover the step from a record to the tag: a
-displaced section, a wall of merged segments, a chain's wall, a face copy (`Stitch`, `Unstitch`, `PatchEdges`), a
+cap of a displaced section, a wall of merged segments, a chain's wall, a face copy (`Stitch`, `Unstitch`, `PatchEdges`), a
 Boolean's retained face and a replaced payload. A native face whose recorded direction has no provable length is
 judged by its tag too.
 

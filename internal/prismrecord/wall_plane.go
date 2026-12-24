@@ -6,9 +6,61 @@ import (
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/surfacenormal"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
+
+// RecordedWallTag is surf, the tag BuildWallGeometry gives straight wall w of pp, turned onto the recorded line of the
+// wall. The tag takes its direction from the walk's two held ends. The end of a cut line is rounded, so far from the
+// plane origin those ends name a direction the record does not have. picked are the recorded segments the wall covers.
+//
+// surf comes back unchanged for a wall that is not a plane, for held ends that are the recorded ends or lie along the
+// recorded line exactly, and for a wall merged from several lines that are not all parallel to the first.
+func (pp Payload) RecordedWallTag(surf surfacegeom.Surface, w survey2d.SegmentWalk, segments []sectionrecord.CurveSegment, picked []int) surfacegeom.Surface {
+	tag, ok := surf.(surfacegeom.Plane)
+	if !ok || !w.IsLine() || len(picked) == 0 {
+		return surf
+	}
+	var first sectionrecord.LineSeg
+	for k, i := range picked {
+		segment, err := sectionrecord.NormalizeSegment(segments[i])
+		line, ok := segment.(sectionrecord.LineSeg)
+		if err != nil || !ok {
+			return surf
+		}
+		if k == 0 {
+			first = line
+		} else if !exactlyParallel(first.Start, first.End, line.Start, line.End) {
+			return surf
+		}
+	}
+	start, end := sectionrecord.Point2{U: w.StartU, V: w.StartV}, sectionrecord.Point2{U: w.EndU, V: w.EndV}
+	if start == first.Start && end == first.End || start == first.End && end == first.Start || exactlyParallel(first.Start, first.End, start, end) {
+		return surf
+	}
+	du, dv := first.End.U-first.Start.U, first.End.V-first.Start.V
+	if (first.TEnd < first.TStart) != pp.Reflected() {
+		du, dv = -du, -dv
+	}
+	turned, err := r3.NewFrame(tag.Frame.Origin(), pp.Dir(du, dv, 0), pp.Dir(0, 0, 1))
+	if err != nil {
+		return surf
+	}
+	return surfacegeom.Plane{Frame: turned}
+}
+
+// exactlyParallel reports whether a to b and c to d have a zero cross product, exactly. A coordinate that is not finite
+// answers false.
+func exactlyParallel(a, b, c, d sectionrecord.Point2) bool {
+	for _, x := range [8]float64{a.U, a.V, b.U, b.V, c.U, c.V, d.U, d.V} {
+		if proofbound.IsNonFinite(x) {
+			return false
+		}
+	}
+	at := func(p sectionrecord.Point2) proofarith.DyV3 { return proofarith.DyVec(r3.Vec{X: p.U, Y: p.V}) }
+	return proofarith.DvIsZero(proofarith.DvCross(proofarith.DvSub(at(b), at(a)), proofarith.DvSub(at(d), at(c))))
+}
 
 // wallPlaneWork is the flat work a bounded replay charges for one HoldsWall decision: a fixed number of products of float
 // leaves.

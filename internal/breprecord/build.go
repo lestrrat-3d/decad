@@ -347,6 +347,7 @@ func faceBody(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topology
 	if err != nil {
 		return nil, err
 	}
+	surf = pp.RecordedWallTag(surf, w, []sectionrecord.CurveSegment{f.recordedWall()}, []int{0})
 	area := brepgeom.WallArea(f.Delta, f.Z0, f.Z1, f.Z0Delta, f.Z1Delta, w)
 	normalBound := 0.0
 	if f.InsetWall {

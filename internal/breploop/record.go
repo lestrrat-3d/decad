@@ -42,6 +42,10 @@ type State struct {
 	// the open terminal use of an earlier partial fillet band it matched
 	// (agent-docs/modify-design.md Part V §7); −2 for two matches.
 	MatchedOpen map[int]int
+	// Displaced is set when the record's outline stands within a proven
+	// distance of the one it denotes; every touched loop then passes
+	// loopmotion.Prove (agent-docs/modify-design.md Part L §5.11).
+	Displaced *Displaced
 	// terminalOf maps an open use to the band terminal it bounds.
 	terminalOf map[int]breprecord.TerminalRef
 }
@@ -493,6 +497,12 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) 
 		delta, err := views[sel.Face].LoopContourDelta(ctx, sel.Loop, band.Orig, setback.Dc, setback.DcDelta)
 		if err != nil {
 			return breprecord.Payload{}, r.WrapFace(sel.Face, err)
+		}
+		if r.Displaced != nil {
+			if band.Motion, err = r.proveMotion(sel); err != nil {
+				return breprecord.Payload{}, err
+			}
+			delta = proofbound.AbsSumUpper(delta, band.Motion.Shift)
 		}
 		faces[sel.Face].Delta = math.Max(faces[sel.Face].Delta, delta)
 		sideZ, sideDelta := band.SideLevel(f)

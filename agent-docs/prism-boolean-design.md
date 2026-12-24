@@ -3700,7 +3700,8 @@ joins each such junction first (`brepgeom.JoinLoop`): it takes the line's walked
 point, whose fixed coordinate the lerp keeps exact, else the lexicographically
 smaller one, so a loop and its reversal choose alike, and rewrites each
 segment between its two junctions, a circular fragment as an arc pinned
-there. The chosen point's distance from the junction joins the payload's
+there. A wall restated this way keeps the recorded line for its direction
+(`Face.WallLine`). The chosen point's distance from the junction joins the payload's
 section displacement: its distance from the point its own segment denotes
 there (`boundarywalk.DenotedEndBound`/`DenotedStartBound`, the walk's
 rounding plus an arc's radial residual at its natural `t = 1` end), and,

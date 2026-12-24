@@ -248,6 +248,9 @@ func (bc *Band) emit(budget *proofbound.WorkBudget, m *topo.Mesh, geom map[strin
 	if err := capblend.EmitBand(budget, m, bc.cbp, lm, bc.start, faceOfRole, geom, bump, bc.band.PatchRole); err != nil {
 		return err
 	}
+	if allow := bc.band.PatchAreaAllow(); allow > 0 {
+		m.AreaSlack = proofbound.AbsSumUpper(m.AreaSlack, proofbound.ProductUpper(allow, float64(len(geom))))
+	}
 	if bc.band.Sigma > 0 {
 		flipWindings(m, first)
 	}

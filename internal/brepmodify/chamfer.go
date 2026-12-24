@@ -246,6 +246,7 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 		}
 		return out, nil
 	}
+	var loopRefusal error
 	// The corner rewrite needs the original 2D outline, not an approximate
 	// outline recovered from a rendered or sampled shape. A displaced prism
 	// whose selected edges lie on loops with exact carriers takes the faceted
@@ -277,6 +278,18 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 			if matched || err != nil {
 				return out, err
 			}
+			if !prismrecord.HasInset(pp) {
+				node, matched, err := DisplacedLoopBlend(ctx, env, pp, cr, loopCall)
+				if matched && err == nil {
+					return Result{Body: node}, nil
+				}
+				if ctxErr := cancellation(ctx, err); ctxErr != nil {
+					return Result{}, ctxErr
+				}
+				// The faceted view below may still blend loops whose own walls
+				// are exact.
+				loopRefusal = err
+			}
 		}
 	}
 	if err := pp.RequireExactSection("chamfers"); err != nil {
@@ -292,6 +305,9 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 			if matched || viewErr != nil {
 				return Result{Body: out}, viewErr
 			}
+		}
+		if loopRefusal != nil {
+			return Result{}, loopRefusal
 		}
 		return Result{}, err
 	}

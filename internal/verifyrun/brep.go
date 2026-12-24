@@ -51,7 +51,7 @@ func brepUndercuts(budget *proofbound.WorkBudget, b *topo.Body, bp breprecord.Pa
 			return undercutOutcome{}
 		}
 		verdict, ok := brepgeom.PullDecision(brepgeom.PullFace{
-			Frame: f.Frame, Transform: bp.Xform, Wall: f.Wall,
+			Frame: f.Frame, Transform: bp.Xform, Wall: f.DirectionWall(),
 			Planar: f.Planar(), Outward: f.Outward,
 		}, pull, work)
 		if !breprecord.ListVerdict(&faces, &undecided, face, verdict, ok) {

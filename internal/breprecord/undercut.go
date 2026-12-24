@@ -3,6 +3,7 @@ package breprecord
 import (
 	"github.com/lestrrat-3d/decad/internal/filletband"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -59,6 +60,9 @@ func FilletUndercuts(budget *proofbound.WorkBudget, roles map[string]*topo.Face,
 	n := len(fr.Walks)
 	p := 0
 	patch := func(rng survey2d.PullBracket, ok bool) bool {
+		if ok && band.Motion.Turn > 0 {
+			rng, ok = survey2d.WidenPullBracket(rng, m, pull, proofarith.FloatRat(band.Motion.Turn))
+		}
 		if !ok {
 			return false
 		}

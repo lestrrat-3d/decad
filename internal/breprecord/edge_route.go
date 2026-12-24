@@ -675,6 +675,9 @@ func (r *EdgeRoute) Rewrite(blends []*EdgeBlend) (Payload, error) {
 		if edit.End != nil {
 			eU, eV = edit.End.U, edit.End.V
 		}
+		if line, ok := f.recordedWall().(sectionrecord.LineSeg); ok {
+			faces[fi].WallLine = &line // the trim moves the ends along this line
+		}
 		faces[fi].Wall = offset2d.OriginalSegment(survey2d.SideWalk{SegmentWalk: w, Segs: []int{0}}, sU, sV, eU, eV)
 	}
 	// A receiver's route L bands keep their faces and loops: route E rewrites

@@ -84,11 +84,12 @@ Internal packages:
 
 ## agent-docs/layout/internal-blend.md
 
-Internal packages of the edge blends that rewrite a mesh Boolean result, and the interval arithmetic of their proofs.
+Internal packages of the edge blends that rewrite a mesh Boolean result, the interval arithmetic of
 
 
 Internal packages:
 - `intervaljet/`: Outward-rounded float intervals with first-
+- `loopmotion/`: Proves that a complete-loop blend keeps its faces when the recorded outline stands within a known distance of the true one
 - `obliqueboss/`: Recognizes a complete oblique boss junction
 - `retainedblend/`: Admits Table RR edges including sphere chains
 - `saddlecanal/`: Rolling-ball geometry and interval cell proofs for a cross-bore saddle
