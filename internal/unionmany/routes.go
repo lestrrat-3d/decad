@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/axialsection"
+	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/loftcylinder"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -36,34 +37,46 @@ func (e *SectionUnionError) Unwrap() error { return e.Err }
 // certifies; exhaustion then returns a SectionUnionError. A miss tries the
 // next route. Exhaustion returns ErrUnsupported. A completed result uses ref and
 // spans one producer identity. It commits no operation and leaves every input
-// body unchanged.
+// body unchanged. The result's walls take over the operands' blend rounding.
 // ctx, env.Doc, env.Alloc, mesher and every operand must not be nil, and
 // operands must contain at least three bodies belonging to env.Doc.
 func Routes(ctx context.Context, env topo.Env, ref provenance.Producer,
 	operands []*topo.Body, mesher verifiedmesh.Mesher) (*topo.Body, provenance.Producer, error) {
+	body, err := routes(ctx, env, ref, operands, mesher)
+	if body == nil {
+		return nil, 0, err
+	}
+	if err == nil {
+		boolupstream.CarryRounding(body, operands...)
+	}
+	return body, 1, err
+}
+
+func routes(ctx context.Context, env topo.Env, ref provenance.Producer,
+	operands []*topo.Body, mesher verifiedmesh.Mesher) (*topo.Body, error) {
 	env.Ref = ref
 	a := operands[0]
 	if node, matched, err := prismboolean.UnionMany(ctx, env, operands); matched || err != nil {
 		if err != nil {
-			return nil, 0, err
+			return nil, err
 		}
-		return node, 1, prismboolean.RememberSources(ctx, meshbool.OpUnion, node, operands)
+		return node, prismboolean.RememberSources(ctx, meshbool.OpUnion, node, operands)
 	}
 	if prismboolean.AnyCurvedJoin(operands) {
 		// The set builds once from the prisms the joined bodies came from. Two
 		// at a time it would build from all of them again at every pair.
 		if node, matched, err := prismboolean.StackedUnionMany(ctx, env, operands); matched || err != nil {
 			if err != nil {
-				return nil, 0, err
+				return nil, err
 			}
-			return node, 1, prismboolean.RememberSources(ctx, meshbool.OpUnion, node, operands)
+			return node, prismboolean.RememberSources(ctx, meshbool.OpUnion, node, operands)
 		}
 	}
 	if node, matched, err := axialsection.UnionMany(ctx, env, operands); matched || err != nil {
 		if err != nil {
-			return nil, 0, err
+			return nil, err
 		}
-		return node, 1, ctx.Err()
+		return node, ctx.Err()
 	}
 	tools := operands[1:]
 	body, matched, err := loftcylinder.MirrorPairs(ctx, env, mesher, a, tools, nil)
@@ -95,9 +108,9 @@ func Routes(ctx context.Context, env topo.Env, ref provenance.Producer,
 	}
 	if err != nil {
 		if sectionErr != nil {
-			return nil, 0, &SectionUnionError{Err: err}
+			return nil, &SectionUnionError{Err: err}
 		}
-		return nil, 0, err
+		return nil, err
 	}
-	return body, 1, ctx.Err()
+	return body, ctx.Err()
 }

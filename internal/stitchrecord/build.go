@@ -680,6 +680,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 			AxialDelta:          axialDelta,
 			HasAxialDelta:       f.HasAxialDelta,
 			NormalBound:         normalBound,
+			NormalRecord:        f.NormalRecord,
 			Denoted:             f.DenotedUnder(xform),
 			Surface:             transformed,
 			CapRecord:           f.CapRecord.Under(xform),

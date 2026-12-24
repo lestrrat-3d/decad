@@ -7,6 +7,7 @@ import (
 
 	"github.com/lestrrat-3d/r3"
 
+	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/cupwall"
@@ -46,8 +47,17 @@ type ShellCall struct {
 }
 
 // Shell builds the shell of b from the stage-2 gates on: a receiver payload
-// class, then the removed faces. The result is not yet committed.
+// class, then the removed faces. The result is not yet committed. Its walls
+// take over the blend rounding of b's.
 func Shell(ctx context.Context, env topo.Env, b *topo.Body, call ShellCall) (*topo.Body, error) {
+	out, err := buildShell(ctx, env, b, call)
+	if err == nil {
+		boolupstream.CarryOffsetRounding(out, b)
+	}
+	return out, err
+}
+
+func buildShell(ctx context.Context, env topo.Env, b *topo.Body, call ShellCall) (*topo.Body, error) {
 	t, tmm, tDelta := call.T, call.Tmm, call.TDelta
 	s := 1.0 // inward: erode
 	if !call.Inward {

@@ -714,9 +714,29 @@ entry on a prism whose whole rims are blended (`breprecord.Payload.KeepCarriers`
 undisplaced operands only cut their round walls short, so those faces state it too (`breprecord.Face.KeepCentre`). A step that moves the walls
 themselves, such as the erosion of a shell's cavity, drops the statement. A mesh Boolean carries the record with the
 tag it keeps, a similarity scales `d`, and a merged face takes the widest charge of its members.
-Every other planar face is judged by its tag alone, and its bound does not cover the step from a record to the tag: a
-cap of a displaced section, a face copy (`Stitch`, `Unstitch`, `PatchEdges`) and a replaced payload. A native face whose recorded direction has no provable length is
-judged by its tag too.
+The outline a corner blend writes is the section its body denotes, so its section displacement does not hold the blend's
+own float rounding. `Payload.Rounded` (`prismrecord.Rounding`) holds it: per line and per arc centre, how far the exact
+one may be, and the same per junction (`brepmodify.blendRounding`). `e` and `d` above grow by that entry. The next blend
+starts from the record. `NormalAt` alone reads it otherwise. A blend face on a BRep body or along a cap edge takes the
+record of the end-face corner it is swept from (`brepEdgeRoute.cornerRounding`, in `breprecord.Face.Rounded`). A blend
+whose corner has no proven rounding still builds and keeps only its receiver's record.
+
+Every step that states a recorded wall again hands the record on:
+
+| Step | What the restated wall takes |
+|---|---|
+| A line between other ends | the entry `e` of each recorded line it shares a stretch with, as `e·(1 + 2d/S)` where it reaches `d` past that line's length `S` |
+| Another frame with a parallel sweep | the source curve is mapped into the frame and found there by its place, within the slack of the two maps' rounding |
+| Another frame with any other sweep | every curve takes the source's largest entry, and a line `2e/S` times its own length on top |
+| Union, Cut, Intersect, a union of many bodies, a split (`internal/boolupstream.CarryRounding`) | the records of all operands, each from its own frame |
+| Pattern copies and joined patterns, mirror joins | the record of the source at each instance's or image's own placement |
+| A shell's or a cup's offset walls (`CarryOffsetRounding`) | a line the entry of each recorded line it is parallel to, scaled to its length; an arc round a source corner `4e/sin(sweep)`; an offset arc that of its centre |
+| A draft wall (`prismrecord.NewLeaningRecord`) | the turn of the line or the move of the centre it leans from |
+| Copies of faces (`Stitch`, `Unstitch`, `PatchEdges`) and faces a mesh Boolean keeps | the face's own `NormalRecord` |
+
+Every other planar face is judged by its tag alone, and its bound does not cover the step from a record to the tag: a cap
+of a displaced section, a rim band of a blended cap loop and a replaced payload. A native face whose recorded direction
+has no provable length is judged by its tag too.
 
 A wall's `Face.NormalAt` bound is proven against the surface its record
 DENOTES, never against its `Surface` tag. The tag is a float re-expression:

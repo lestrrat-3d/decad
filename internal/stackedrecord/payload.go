@@ -23,6 +23,8 @@ type Payload struct {
 	Frame        r3.Frame
 	Xform        r3.Transform
 	SectionDelta float64
+	// Rounded is prismrecord.Payload.Rounded for the whole stack.
+	Rounded *prismrecord.Rounding
 	// RepeatInsetLocal is the two-band shell's displacement before lift.
 	// Build derives SectionDelta from it under the current placement.
 	RepeatInsetLocal float64
@@ -84,7 +86,7 @@ func (sp Payload) OuterPrism() prismrecord.Payload {
 	first, last := sp.Slabs[0], sp.Slabs[len(sp.Slabs)-1]
 	return prismrecord.Payload{
 		Profile: momentinput.Profile{Outer: first.Regions[0].Outer},
-		Frame:   sp.Frame, Xform: sp.Xform, SectionDelta: sp.SectionDelta,
+		Frame:   sp.Frame, Xform: sp.Xform, SectionDelta: sp.SectionDelta, Rounded: sp.Rounded,
 		Z0: first.Z0, Z0Delta: first.Z0Delta, Z0Denoted: first.Z0Denoted,
 		Z1: last.Z1, Z1Delta: last.Z1Delta, Z1Denoted: last.Z1Denoted,
 	}

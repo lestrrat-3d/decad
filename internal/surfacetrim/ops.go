@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/chainrecord"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -125,6 +126,7 @@ func Split(ctx context.Context, env topo.Env, target, tool *topo.Body) ([]*topo.
 		if err != nil {
 			return nil, err
 		}
+		boolupstream.CarryRounding(bodies[i], target, tool)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

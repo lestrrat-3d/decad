@@ -95,6 +95,10 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 			return computeChamfer(loop, ci, dA, dB)
 		},
 	}
+	blend.SizeDelta = dDelta
+	if asym != nil {
+		blend.SizeDelta = max(dDelta, asym.DDelta, asym.OtherDelta)
+	}
 	// Give the boundary-representation (brep) builder the selected edges and
 	// setback rules together. This lets it reuse the same request when the
 	// receiver is a brep or a stack of earlier operations (§2).
@@ -240,7 +244,7 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	// bevels lateral corners from the record's exact carriers; a cap edge or
 	// a complete cap loop of it is PD1.
 	if route.Carriers != nil {
-		out, err := displacedChamfer(ctx, env, pp, caps, *route.Carriers, sel, edges, dmm)
+		out, err := displacedChamfer(ctx, env, pp, caps, *route.Carriers, sel, edges, dmm, dDelta)
 		if err != nil {
 			return viewBlendAfter(ctx, viewBlend, err)
 		}
@@ -265,7 +269,7 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 		}
 		if err == nil && valid {
 			if asym == nil {
-				out, matched, err := CarrierLateralBlend(ctx, env, pp, cr, sel, edges, dmm, false)
+				out, matched, err := CarrierLateralBlend(ctx, env, pp, cr, sel, edges, dmm, dDelta, false)
 				// A Table CB refusal of a chamfer falls through to the cap-loop
 				// route, then RequireExactSection and the faceted view, as for a
 				// receiver with no record (§7.1, §8.1).
@@ -439,6 +443,10 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	// opens its one counter here (agent-docs/spline-design.md §5.2).
 	// A section rewrite is a change of the SECTION: both sweep levels come
 	// through unchanged, and so does each one's own axial displacement.
+	setbackDelta := dDelta
+	if asym != nil {
+		setbackDelta = max(dDelta, asym.OtherDelta)
+	}
 	body, err := prismrecord.Build(ctx, env, prismrecord.Payload{
 		Profile:   profile,
 		Frame:     pp.Frame,
@@ -449,6 +457,7 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 		Xform:     pp.Xform,
 		BlendSegs: chamferSegs,
 		BlendKind: "chamfer",
+		Rounded:   blendRounding(pp, nil, 0, loops, blendAt, profile, 0, setbackDelta, nil),
 	}, freeform.NewFreeformWork())
 	if err != nil {
 		return Result{}, err
@@ -461,7 +470,7 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 // lateral takes DisplacedLateralChamfer, and a cap edge or complete cap loop
 // is SB1 (PD1).
 func displacedChamfer(ctx context.Context, env topo.Env, pp prismrecord.Payload, caps PrismCaps, carriers SectionCarriers,
-	sel string, edges []*topo.Edge, dmm float64) (Result, error) {
+	sel string, edges []*topo.Edge, dmm, dDelta float64) (Result, error) {
 	if straightPrismCapEdge(caps, edges) {
 		return Result{}, carriers.refuse("PD1", `a cap edge of a displaced prism takes no exact blend`)
 	}
@@ -472,7 +481,7 @@ func displacedChamfer(ctx context.Context, env topo.Env, pp prismrecord.Payload,
 	if !lateral {
 		return Result{}, carriers.refuse("PD1", `a complete cap loop of a displaced prism takes no exact band`)
 	}
-	return DisplacedLateralChamfer(ctx, env, pp, carriers, sel, edges, dmm)
+	return DisplacedLateralChamfer(ctx, env, pp, carriers, sel, edges, dmm, dDelta)
 }
 
 // computeChamfer builds one section corner blend.

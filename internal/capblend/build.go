@@ -123,6 +123,7 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 			// A displaced loop's walks, rim vertices and side faces carry its own
 			// displacement as a prism's carry SectionDelta (§8.5).
 			SectionDelta: ld,
+			Rounded:      cbp.Rounded,
 			InsetBlend:   cbp.insetBlend && ld != 0,
 		}
 		sideFaces, bottomCo, topCo, loopLen, err := prismrecord.BuildLoopSidesAs(ctx, env, body, ppFor, li, li != 0, loop, work, nil, denotation.LevelToken{}, denotation.LevelToken{}, false)

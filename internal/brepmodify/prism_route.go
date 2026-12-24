@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
@@ -76,6 +77,9 @@ type BlendOp struct {
 	Kind     string
 	Corner   func(loop survey2d.CornerLoop, li, ci int, e *topo.Edge) (*offset2d.Blend, error)
 	AtCorner func(loop survey2d.CornerLoop, ci int, swap bool) (*offset2d.Blend, error)
+	// Size is a fillet's radius, zero for a chamfer, whose blends state their setbacks. SizeDelta is how far a size
+	// may be from the one asked for. Only blendRounding reads them.
+	Size, SizeDelta float64
 }
 
 // Route is what the brep route hands back to the op. It is empty for a
@@ -381,6 +385,7 @@ func recognisePrism(ctx context.Context, bp breprecord.Payload, embeds []brepgeo
 			Z0: caps.Zlo, Z1: caps.Zhi,
 			Z0Delta: max(bp.Faces[caps.Bottom].Z0Delta, walls.ZloDelta),
 			Z1Delta: max(bp.Faces[caps.Top].Z0Delta, walls.ZhiDelta),
+			Rounded: prismrecord.JoinRounding(caps.Frame, bp.Xform, boolupstream.RoundingOf(bp)),
 		},
 		bottom: caps.Bottom, top: caps.Top, bottomLoop: caps.BottomLoop, walls: walls,
 	}, true, nil

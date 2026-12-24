@@ -7,11 +7,11 @@ import (
 )
 
 // NormalCharge bounds how far a wall's tag is from the wall it stands for, as Face.NormalAt reads it. The true wall is a
-// plane or a cylinder of the tag's own kind.
+// plane, a cylinder or a cone of the tag's own kind.
 //
-// Turn is a distance between unit vectors, at any point of the wall. Reach and Offset are zero for a plane. For a cylinder
-// they bound the error of the tag's radial vector at a point p: it is no longer than Offset + Reach*|p - origin|, Offset
-// in millimetres and Reach a ratio.
+// Turn is a distance between unit vectors, at any point of the wall. Reach and Offset are zero for a plane. For a
+// cylinder or a cone they bound the error of the tag's radial vector at a point p: it is no longer than Offset +
+// Reach*|p - origin|, Offset in millimetres and Reach a ratio.
 type NormalCharge struct {
 	Turn, Reach, Offset float64
 }

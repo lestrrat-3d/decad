@@ -184,8 +184,8 @@ func sectionLoops(p momentinput.Profile) []sectionrecord.LoopRecord {
 // keep their own sentinels. The result is the prism over the filleted
 // section with no section displacement.
 func DisplacedLateralFillet(ctx context.Context, env topo.Env, pp prismrecord.Payload, carriers SectionCarriers,
-	sel string, edges []*topo.Edge, rmm float64) (Result, error) {
-	return displacedLateralBlend(ctx, env, pp, carriers, sel, edges, rmm, true)
+	sel string, edges []*topo.Edge, rmm, rDelta float64) (Result, error) {
+	return displacedLateralBlend(ctx, env, pp, carriers, sel, edges, rmm, rDelta, true)
 }
 
 // DisplacedLateralChamfer is the chamfer arm of brep-modify §4.4 (Claim C):
@@ -193,12 +193,12 @@ func DisplacedLateralFillet(ctx context.Context, env topo.Env, pp prismrecord.Pa
 // its feet set back along the exact carriers. Its result carries δ_out
 // (PD7), the displacement the corners' proven displacement moves its feet by.
 func DisplacedLateralChamfer(ctx context.Context, env topo.Env, pp prismrecord.Payload, carriers SectionCarriers,
-	sel string, edges []*topo.Edge, dmm float64) (Result, error) {
-	return displacedLateralBlend(ctx, env, pp, carriers, sel, edges, dmm, false)
+	sel string, edges []*topo.Edge, dmm, dDelta float64) (Result, error) {
+	return displacedLateralBlend(ctx, env, pp, carriers, sel, edges, dmm, dDelta, false)
 }
 
 func displacedLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Payload, carriers SectionCarriers,
-	sel string, edges []*topo.Edge, size float64, fillet bool) (Result, error) {
+	sel string, edges []*topo.Edge, size, sizeDelta float64, fillet bool) (Result, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	loops, err := offset2d.ProfileCornerLoopsBudget(budget, pp.Profile)
 	if err != nil {
@@ -277,6 +277,8 @@ func displacedLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Pay
 		BlendSegs:    blendSegs,
 		BlendKind:    kind,
 		SectionDelta: sectionDelta,
+		// The exact carriers are read at no displacement, so the rounding comes on top of any chamfer charge.
+		Rounded: blendRounding(pp, nil, -1, exact, blendAt, profile, size, sizeDelta, nil),
 	}, freeform.NewFreeformWork())
 	if err != nil {
 		return Result{}, err

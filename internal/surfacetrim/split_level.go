@@ -60,6 +60,7 @@ func splitLevel(ctx context.Context, budget *proofbound.WorkBudget, env topo.Env
 		Z0: pp.Z0, Z0Delta: pp.Z0Delta, Z0Denoted: pp.Z0Denoted,
 		Z1: pp.Z1, Z1Delta: pp.Z1Delta, Z1Denoted: pp.Z1Denoted,
 		InsetBlend: pp.InsetBlend,
+		Rounded:    pp.Rounded,
 	}
 	upper := lower
 	lower.Z1, lower.Z1Delta, lower.Z1Denoted = z, delta, denoted

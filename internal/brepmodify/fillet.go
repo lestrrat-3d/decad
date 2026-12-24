@@ -78,6 +78,7 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		return Result{Body: out}, err
 	}
 	blend := BlendOp{
+		Size: rmm, SizeDelta: rDelta,
 		Kind: "fillet",
 		Corner: func(loop survey2d.CornerLoop, _, ci int, _ *topo.Edge) (*offset2d.Blend, error) {
 			return offset2d.Fillet(loop.Walks, ci, rmm, sectionaudit.Tolerance)
@@ -205,7 +206,7 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 	// fillets from the record's exact carriers instead of its displaced
 	// section.
 	if route.Carriers != nil {
-		out, err := DisplacedLateralFillet(ctx, env, pp, *route.Carriers, sel, edges, rmm)
+		out, err := DisplacedLateralFillet(ctx, env, pp, *route.Carriers, sel, edges, rmm, rDelta)
 		if err != nil {
 			return viewBlendAfter(ctx, viewBlend, err)
 		}
@@ -227,7 +228,7 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 			if prismrecord.HasInset(pp) && insetEndRim(b, edges) {
 				return insetRimFillet(ctx, env, pp, cr, loopCall)
 			}
-			out, matched, err := CarrierLateralBlend(ctx, env, pp, cr, sel, edges, rmm, true)
+			out, matched, err := CarrierLateralBlend(ctx, env, pp, cr, sel, edges, rmm, rDelta, true)
 			if matched || err != nil {
 				return out, err
 			}
@@ -351,6 +352,7 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		Xform:     pp.Xform,
 		BlendSegs: filletArcs,
 		BlendKind: "fillet",
+		Rounded:   blendRounding(pp, nil, 0, loops, blendAt, profile, rmm, rDelta, nil),
 	}, freeform.NewFreeformWork())
 	if err != nil {
 		return Result{}, err

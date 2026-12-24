@@ -31,7 +31,7 @@ func (pp Payload) ExactFaceNormal(kind topo.PrismFaceKind, loop, segment int) (p
 // its ends are displaced. It reports false for a cap of a displaced section.
 func (pp Payload) RecordedFaceNormal(body *topo.Body, kind topo.PrismFaceKind, loop, segment int) (proofarith.DyV3, float64, bool) {
 	tilt := 0.0
-	if pp.SectionDelta != 0 {
+	if pp.SectionDelta != 0 || pp.Rounded != nil && kind == topo.PrismFaceWall {
 		if kind != topo.PrismFaceWall {
 			return proofarith.DyV3{}, 0, false
 		}
@@ -51,23 +51,31 @@ func (pp Payload) wallTilt(body *topo.Body, loop, segment int) (float64, bool) {
 		return 0, false
 	}
 	entry, stated := pp.carrierEntry(body, loop, segment)
-	return pp.lineTilt(line, entry, stated), true
+	extra, total := pp.Rounded.Wall(line, pp.SectionDelta)
+	if total {
+		pp.SectionDelta, entry, stated, extra = 0, extra, true, 0
+	}
+	return pp.lineTilt(line, entry, stated, extra), true
 }
 
 // lineTilt bounds the turn of a straight wall of a displaced section away from its recorded line, as a distance between
 // unit normals. Two points of the denoted line lie within a displacement e of two points of the recorded one that are a
 // length L apart, so the two directions differ by at most 2·(2e)/L as unit vectors. The section displacement holds at
 // the ends of the recorded range, and the carrier record's entry, where one is stated, at the recorded Start and End.
-// Either reading is a bound and the smaller one is taken. The lift to the world is a near-isometry, whose stretch
+// Either reading is a bound and the smaller one is taken. extra is what a Rounding record adds to both. The lift to the world is a near-isometry, whose stretch
 // LiftFactor bounds; its cube covers the ratio of the largest stretch to the smallest.
-func (pp Payload) lineTilt(line sectionrecord.LineSeg, entry float64, stated bool) float64 {
-	if pp.SectionDelta == 0 || stated && entry == 0 {
+func (pp Payload) lineTilt(line sectionrecord.LineSeg, entry float64, stated bool, extra float64) float64 {
+	stated = stated || pp.SectionDelta == 0
+	if stated && entry == 0 && extra == 0 {
 		return 0
 	}
 	length := math.Hypot(line.End.U-line.Start.U, line.End.V-line.Start.V) * (1 - 0x1p-50)
-	tilt := proofbound.DivUpper(proofbound.ProductUpper(4, pp.SectionDelta), length*math.Abs(line.TEnd-line.TStart)*(1-0x1p-50))
+	tilt := math.Inf(1)
+	if pp.SectionDelta != 0 {
+		tilt = proofbound.DivUpper(proofbound.ProductUpper(4, widened(pp.SectionDelta, extra)), length*math.Abs(line.TEnd-line.TStart)*(1-0x1p-50))
+	}
 	if stated {
-		tilt = math.Min(tilt, proofbound.DivUpper(proofbound.ProductUpper(4, entry), length))
+		tilt = math.Min(tilt, proofbound.DivUpper(proofbound.ProductUpper(4, widened(entry, extra)), length))
 	}
 	lift := pp.LiftFactor()
 	tilt = proofbound.ProductUpper(tilt, proofbound.ProductUpper(lift, proofbound.ProductUpper(lift, lift)))

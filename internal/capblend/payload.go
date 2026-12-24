@@ -64,8 +64,11 @@ type Payload struct {
 	// Z1Denoted is the exact level Z1 denotes, where the producer's Z1 is a
 	// rounded one (a loft's height). The upper cap states it, so the cap keeps
 	// its exact plane beside its axial displacement.
-	Z1Denoted  prismplacement.LevelDenotation
-	Xform      r3.Transform
+	Z1Denoted prismplacement.LevelDenotation
+	Xform     r3.Transform
+	// Rounded is the receiver prism's own Rounded record. Only the side walls'
+	// normal records read it.
+	Rounded    *prismrecord.Rounding
 	Start, End Setback      // the z0 and z1 caps' own setbacks
 	StartLoops map[int]bool // loop index -> chamfered on the z0 cap
 	EndLoops   map[int]bool // loop index -> chamfered on the z1 cap

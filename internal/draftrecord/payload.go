@@ -51,6 +51,9 @@ type Payload struct {
 	// vertical (agent-docs/modify-design.md Part D §10.2), keyed by loop and segment; empty
 	// for a tapered extrude or a draft of every wall, which moves them all.
 	Kept map[offset2d.DraftWall]struct{}
+	// Rounded is the receiver prism's own Rounded record. Only the walls'
+	// normal records read it.
+	Rounded *prismrecord.Rounding
 
 	// D is the held offset amount h·tan α and DDelta the reach of every amount
 	// the stated sweep and taper denote from it (Offset).

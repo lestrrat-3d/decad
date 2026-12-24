@@ -592,3 +592,4 @@
 15	2.40	TestUnionTouchingAnnularCapAndRoundedWall
 15	0.00	TestVerifyKeepsRetiredToolRefusal
 15	0.00	TestUnionFoldMatchesFoldAfterCopyTrial
+15	0.00	TestDigestStatesRounding
