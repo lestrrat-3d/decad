@@ -47,11 +47,12 @@ func Section(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, 
 	if err != nil {
 		return nil, nil, err
 	}
-	pa, err := operandSection(ctx, a, plane)
+	budget := proofbound.NewWorkBudget(ctx)
+	pa, err := operandSection(budget, a, plane)
 	if err != nil {
 		return nil, nil, err
 	}
-	pb, err := operandSection(ctx, b, plane)
+	pb, err := operandSection(budget, b, plane)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -166,11 +167,20 @@ func combine(ctx context.Context, pa, pb []momentinput.Profile, keep func(a, b b
 	// Sketch's verdicts and the edge directions describe one arrangement, so no
 	// consistent arrangement reaches a disagreement and no fixture does; the
 	// check keeps the verdicts falsifiable rather than trusted.
-	if !classified || !agrees(reading, matterA, matterB) {
+	agreed := false
+	if classified {
+		if agreed, err = agrees(budget, reading, matterA, matterB); err != nil {
+			return nil, err
+		}
+	}
+	if !agreed {
 		return nil, fmt.Errorf(`%w: %s`, decaderr.ErrUnsupported, msgRegion)
 	}
 	selected := make([]bool, len(profiles))
 	for i := range profiles {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
 		selected[i] = keep(matterA[i], matterB[i])
 	}
 	merged, resolved, err := prismcells.MergeRegionsExact(ctx, budget, s, profiles, selected)
@@ -195,31 +205,36 @@ func combine(ctx context.Context, pa, pb []momentinput.Profile, keep func(a, b b
 // agrees reports whether every membership the edge-direction reading reached
 // matches Sketch's containment verdict. A cell the reading did not reach
 // proves nothing either way.
-func agrees(reading prismcells.NestedReading, matterA, matterB []bool) bool {
+func agrees(budget *proofbound.WorkBudget, reading prismcells.NestedReading, matterA, matterB []bool) (bool, error) {
 	for i := range matterA {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
 		if reading.KnownA[i] && reading.A[i] != matterA[i] {
-			return false
+			return false, nil
 		}
 		if reading.KnownB[i] && reading.B[i] != matterB[i] {
-			return false
+			return false, nil
 		}
 	}
-	return true
+	return true, nil
 }
 
 // operandSection finds an exact section of one operand, made of whole lines,
 // arcs and circles, in a signed axis permutation of plane and maps every
 // region into plane's own coordinates.
-func operandSection(ctx context.Context, p topo.Payload, plane r3.Frame) ([]momentinput.Profile, error) {
+// Each candidate frame, region, hole and segment it reads charges budget one
+// step.
+func operandSection(budget *proofbound.WorkBudget, p topo.Payload, plane r3.Frame) ([]momentinput.Profile, error) {
 	for _, perm := range permutations {
-		if err := ctx.Err(); err != nil {
+		if err := budget.Step(); err != nil {
 			return nil, err
 		}
 		frame, ok := perm.frame(plane)
 		if !ok {
 			continue
 		}
-		records, ok, err := exactRecords(ctx, p, frame)
+		records, ok, err := exactRecords(budget, p, frame)
 		if err != nil {
 			return nil, err
 		}
@@ -228,11 +243,19 @@ func operandSection(ctx context.Context, p topo.Payload, plane r3.Frame) ([]mome
 		}
 		regions := make([]momentinput.Profile, len(records))
 		for i, record := range records {
-			whole, ok := wholeCurves(record)
+			if err := budget.Step(); err != nil {
+				return nil, err
+			}
+			whole, ok, err := wholeCurves(budget, record)
+			if err != nil {
+				return nil, err
+			}
 			if !ok {
 				return nil, fmt.Errorf(`%w: %s`, decaderr.ErrUnsupported, msgOperand)
 			}
-			regions[i] = perm.mapBack(whole)
+			if regions[i], err = perm.mapBack(budget, whole); err != nil {
+				return nil, err
+			}
 		}
 		return regions, nil
 	}
@@ -242,20 +265,20 @@ func operandSection(ctx context.Context, p topo.Payload, plane r3.Frame) ([]mome
 // exactRecords tries the exact section classes Body.Section admits for a
 // prism, a stacked prism, a stack-backed BRep and a full Revolve, in frame's
 // coordinates. Each class proves its own records; ok=false is a miss.
-func exactRecords(ctx context.Context, p topo.Payload, frame r3.Frame) ([]momentinput.Profile, bool, error) {
+func exactRecords(budget *proofbound.WorkBudget, p topo.Payload, frame r3.Frame) ([]momentinput.Profile, bool, error) {
 	if rp, ok := p.(revolveplan.Payload); ok {
-		records, exact := sectionclip.RevolveAxialSection(rp, frame)
-		if !exact {
-			records, exact = sectionclip.RevolveNormalSection(rp, frame)
+		records, exact, err := sectionclip.RevolveAxialSection(budget, rp, frame)
+		if err != nil || exact {
+			return records, exact, err
 		}
-		return records, exact, nil
+		return sectionclip.RevolveNormalSection(budget, rp, frame)
 	}
 	pp, isPrism := p.(prismrecord.Payload)
 	if isPrism && (pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 || prismrecord.HasInset(p)) {
 		return nil, false, nil
 	}
 	if operand, ok := stackedunion.OperandFromPayload(p); ok {
-		record, err := sectionclip.SectionBrepStackRecord(ctx, operand.Proxy, operand.Slabs, frame)
+		record, err := sectionclip.SectionBrepStackRecord(budget, operand.Proxy, operand.Slabs, frame)
 		switch {
 		case err == nil:
 			return []momentinput.Profile{record}, true, nil

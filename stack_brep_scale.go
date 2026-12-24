@@ -3,7 +3,6 @@ package decad
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -68,10 +67,7 @@ func brepScaleSource(ctx context.Context, b *Body, source brepPayload, factor fl
 		return facetedPayload{}, err
 	}
 	fp.SimilaritySource, fp.ContactAudited = false, false
-	if err := budget.SpendWork(uint64(len(fp.Src))); err != nil {
-		return facetedPayload{}, err
-	}
-	fp.FaceOf = slices.Clone(fp.Src) // certifiedScaleSource makes one group of each face, in face order
+	fp.FaceOf = fp.Src // certifiedScaleSource makes one group of each face, in face order; neither slice is written
 	return fp, nil
 }
 

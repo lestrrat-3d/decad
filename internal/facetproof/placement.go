@@ -47,17 +47,39 @@ type PlacedMesh struct {
 // or fin whole, which Held checks for. A split of a nearly flat facet moves the
 // held surface past that allowance, so both bounds take the split's charge.
 func (p *PlacedMesh) Rebuild(ctx context.Context, src []int) ([]int, bool, error) {
+	return p.rebuild(src, func(m meshbool.RoundedMesh) (meshbool.RoundedMesh, bool, error) {
+		return meshbool.RebuildRounded(ctx, m)
+	}, func() error { return nil })
+}
+
+// RebuildWithin is Rebuild that also charges budget one step for each facet and
+// vertex it reads.
+func (p *PlacedMesh) RebuildWithin(ctx context.Context, budget *proofbound.WorkBudget, src []int) ([]int, bool, error) {
+	return p.rebuild(src, func(m meshbool.RoundedMesh) (meshbool.RoundedMesh, bool, error) {
+		return meshbool.RebuildRoundedWithin(ctx, budget, m)
+	}, budget.Step)
+}
+
+func (p *PlacedMesh) rebuild(src []int, round func(meshbool.RoundedMesh) (meshbool.RoundedMesh, bool, error),
+	step func() error) ([]int, bool, error) {
 	if p.Held == nil {
 		return src, false, nil
 	}
-	m, changed, err := meshbool.RebuildRounded(ctx, meshbool.RoundedMesh{
+	m, changed, err := round(meshbool.RoundedMesh{
 		Verts: p.Verts, Tris: p.Tris, Src: src, VertexBound: p.VertexBound, Moved: p.moved, Allow: p.allow, Exact: p.exact})
 	if err != nil || !changed {
 		return src, false, err
 	}
+	meshBound := 0.0
+	for _, tri := range m.Tris {
+		if err := step(); err != nil {
+			return src, false, err
+		}
+		meshBound = max(meshBound, m.VertexBound[tri[0]], m.VertexBound[tri[1]], m.VertexBound[tri[2]])
+	}
 	p.Verts, p.Tris, p.VertexBound, p.moved, p.allow = m.Verts, m.Tris, m.VertexBound, m.Moved, m.Allow
 	p.exact = nil
-	p.MeshBound = FacetBoundMax(p.Tris, p.VertexBound)
+	p.MeshBound = meshBound
 	if m.SplitArea > 0 {
 		p.AreaSlack = proofbound.AbsSumUpper(p.AreaSlack, m.SplitArea)
 	}
@@ -68,7 +90,8 @@ func (p *PlacedMesh) Rebuild(ctx context.Context, src []int) ([]int, bool, error
 		proofbound.IsNonFinite(p.VolSymDiff) {
 		return src, false, fmt.Errorf("%w: the rebuilt placement has no finite proof", decaderr.ErrUnsupported)
 	}
-	p.Held = heldScan(p.Verts, p.Tris, p.moved, p.axes, p.VertexBound, m.Dropped)
+	// Every weld and every split marks the vertex it leaves as moved.
+	p.Held = newHeldScan(p.Verts, p.Tris, p.moved, p.axes, p.VertexBound, m.Dropped)
 	return m.Src, true, nil
 }
 

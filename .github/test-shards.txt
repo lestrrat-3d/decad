@@ -178,6 +178,8 @@
 4	52.60	TestVerifyBuildsEachModelOnce
 4	9.40	TestUnionRoundedRootLugsJoinInOneStep
 4	1.02	TestBrepScaleLeavesTheCrossingAuditToVerify
+4	0.01	TestBooleanHistoryInputsChargesBeforeItReads
+4	0.01	TestScaleSourceGroupsChargesEachRead
 5	0.10	TestAxialLoftPrismUnionManyIndependentTabs
 5	18.80	TestBlindGroupFaceLedger
 5	0.60	TestBooleanDispatchAnalyticPrefix

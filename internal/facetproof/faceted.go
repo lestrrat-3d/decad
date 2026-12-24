@@ -29,6 +29,11 @@ func heldScan(verts []r3.Vec, tris [][3]int, moved []bool, axes [3]r3.Vec, bound
 	if !slices.Contains(moved, true) {
 		return nil
 	}
+	return newHeldScan(verts, tris, moved, axes, bound, dropped)
+}
+
+// newHeldScan is heldScan for a mesh the caller knows to hold a moved vertex.
+func newHeldScan(verts []r3.Vec, tris [][3]int, moved []bool, axes [3]r3.Vec, bound []float64, dropped meshbool.DroppedFacets) *topo.HeldCheck {
 	h := meshbool.HeldRounding{Verts: verts, Tris: tris, Moved: moved, Movable: make([]bool, len(verts)), ScanAxes: axes}
 	return topo.NewHeldCheck(func(ctx context.Context) error {
 		return meshbool.CheckHeldRounding(ctx, h, bound, dropped)

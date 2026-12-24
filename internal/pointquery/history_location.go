@@ -18,7 +18,7 @@ import (
 // Every other operand reads Undecided. decided is false when the combination
 // leaves the point open; the caller then classifies against the verified
 // mesh (§2). p must be finite and n and src must not be nil.
-func LocateBoolean(ctx context.Context, p r3.Vec, n *topo.Body, src boolchain.Source) (Location, bool, error) {
+func LocateBoolean(ctx context.Context, p r3.Vec, n *topo.Body, src boolchain.RecordedSource) (Location, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return Undecided, false, err
 	}
@@ -34,7 +34,7 @@ func LocateBoolean(ctx context.Context, p r3.Vec, n *topo.Body, src boolchain.So
 type historyWalk struct {
 	budget *proofbound.WorkBudget
 	p      r3.Vec
-	src    boolchain.Source
+	src    boolchain.RecordedSource
 }
 
 // locate classifies the walk's point against n: an analytic record through

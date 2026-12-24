@@ -35,9 +35,18 @@ func PlacementDelta(xform, composed r3.Transform) (r3.Transform, error) {
 // points. Every true point lies within departure of the held surface, and
 // the held surface lies inside its vertices' coordinate box.
 func SourceDiameterUpper(verts []r3.Vec, departure float64) float64 {
+	d, _ := sourceDiameterUpper(verts, departure, func() error { return nil })
+	return d
+}
+
+// sourceDiameterUpper is SourceDiameterUpper calling step before each vertex.
+func sourceDiameterUpper(verts []r3.Vec, departure float64, step func() error) (float64, error) {
 	lo, hi := [3]float64{math.Inf(1), math.Inf(1), math.Inf(1)},
 		[3]float64{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
 	for _, vertex := range verts {
+		if err := step(); err != nil {
+			return 0, err
+		}
 		coords := [3]float64{vertex.X, vertex.Y, vertex.Z}
 		for i, v := range coords {
 			lo[i] = min(lo[i], v)
@@ -46,7 +55,7 @@ func SourceDiameterUpper(verts []r3.Vec, departure float64) float64 {
 	}
 	return proofbound.AbsSumUpper(proofbound.DvLenUpper(proofbound.HeldDelta(
 		r3.NewVec(hi[0], hi[1], hi[2]), r3.NewVec(lo[0], lo[1], lo[2]))),
-		proofbound.ProductUpper(2, departure))
+		proofbound.ProductUpper(2, departure)), nil
 }
 
 // ExactGroupPlaced restates one source group for a copy that denotes the exact

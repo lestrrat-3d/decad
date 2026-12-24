@@ -130,9 +130,13 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 			}
 		}
 		if !admitted {
-			records, exact := sectionclip.RevolveAxialSection(rp, plane)
-			if !exact {
-				records, exact = sectionclip.RevolveNormalSection(rp, plane)
+			budget := proofbound.NewWorkBudget(ctx)
+			records, exact, err := sectionclip.RevolveAxialSection(budget, rp, plane)
+			if err == nil && !exact {
+				records, exact, err = sectionclip.RevolveNormalSection(budget, rp, plane)
+			}
+			if err != nil {
+				return nil, nil, err
 			}
 			if exact {
 				return sectionclip.ReconstructExactSections(ctx, records, plane)

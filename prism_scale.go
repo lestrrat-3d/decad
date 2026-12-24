@@ -6,10 +6,9 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/lestrrat-3d/decad/internal/facetproof"
-	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolvemesh"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -89,39 +88,32 @@ func certifiedScaleSource(ctx context.Context, b *Body, chord float64) (facetedP
 	if !mesh.n.BoundaryOK || !mesh.n.SymDiffOK || len(mesh.n.Vertices) == 0 || len(mesh.n.Triangles) == 0 {
 		return facetedPayload{}, fmt.Errorf("%w: the source mesh has no complete similarity proof", ErrUnsupported)
 	}
-	// The vertex bounds, the bound over them and the held box read every
-	// vertex and facet.
 	budget := proofbound.NewWorkBudget(ctx)
-	if err := budget.SpendWork(2 * uint64(len(mesh.n.Vertices)+len(mesh.n.Triangles))); err != nil {
-		return facetedPayload{}, err
-	}
-	vertexBound, err := topobuild.VertexBounds(&mesh.n)
+	vertexBound, err := topobuild.VertexBoundsWithin(budget, &mesh.n)
 	if err != nil {
 		return facetedPayload{}, err
 	}
-	faces := b.Faces()
-	groups := make([]facetGroup, len(faces))
-	faceID := make(map[*topo.Face]int, len(faces))
-	for i, face := range faces {
+	groups, faceID, err := scaleSourceGroups(budget, bodyNode(b))
+	if err != nil {
+		return facetedPayload{}, err
+	}
+	source, meshBound := make([]int, len(mesh.n.Triangles)), 0.0
+	for t, tri := range mesh.n.Triangles {
 		if err := budget.Step(); err != nil {
 			return facetedPayload{}, err
 		}
-		switch surface := face.n.Surface.(type) {
-		case surfacegeom.Plane:
-			groups[i] = facetGroup{Origins: face.originRefs(), Upstream: face.upstreamRefs(), Surface: surface, Planar: true}
-		default:
-			// The source mesh supplies every curved-face displacement. The
-			// image keeps origins and publishes Faceted without a normal tag.
-			groups[i] = facetGroup{Origins: face.originRefs(), Upstream: face.upstreamRefs()}
+		id, ok := faceID[mesh.n.Source[t]]
+		if !ok {
+			return facetedPayload{}, fmt.Errorf("%w: a facet's source is not a face of the body", ErrBooleanFailed)
 		}
-		faceID[faceNode(face)] = i
-	}
-	source, err := meshbool.SourceIDs(ctx, mesh.n.Source, faceID)
-	if err != nil {
-		return facetedPayload{}, err
+		source[t] = id
+		meshBound = max(meshBound, vertexBound[tri[0]], vertexBound[tri[1]], vertexBound[tri[2]])
 	}
 	lo, hi := mesh.n.Vertices[0], mesh.n.Vertices[0]
 	for _, vertex := range mesh.n.Vertices[1:] {
+		if err := budget.Step(); err != nil {
+			return facetedPayload{}, err
+		}
 		lo = r3.NewVec(math.Min(lo.X, vertex.X), math.Min(lo.Y, vertex.Y), math.Min(lo.Z, vertex.Z))
 		hi = r3.NewVec(math.Max(hi.X, vertex.X), math.Max(hi.Y, vertex.Y), math.Max(hi.Z, vertex.Z))
 	}
@@ -141,10 +133,60 @@ func certifiedScaleSource(ctx context.Context, b *Body, chord float64) (facetedP
 		Tris:             mesh.n.Triangles,
 		Src:              source,
 		Groups:           groups,
-		MeshBound:        facetproof.FacetBoundMax(mesh.n.Triangles, vertexBound),
+		MeshBound:        meshBound,
 		VolSymDiff:       mesh.n.VolSymDiff,
 		AreaSlack:        mesh.n.AreaSlack,
 		DPair:            diameter,
 		Xform:            r3.Identity(),
 	}, nil
+}
+
+// scaleSourceGroups makes one facet group of each face of body, in face order, and
+// the index that finds it. Each lump, shell, face and role read charges budget
+// one step.
+func scaleSourceGroups(budget *proofbound.WorkBudget, body *topo.Body) ([]facetGroup, map[*topo.Face]int, error) {
+	var groups []facetGroup
+	faceID := map[*topo.Face]int{}
+	roles := func(refs []provenance.Ref) ([]provenance.Ref, error) {
+		var out []provenance.Ref
+		for _, ref := range refs {
+			if err := budget.Step(); err != nil {
+				return nil, err
+			}
+			out = append(out, ref)
+		}
+		return out, nil
+	}
+	for _, lump := range body.ReadLumps() {
+		if err := budget.Step(); err != nil {
+			return nil, nil, err
+		}
+		for _, shell := range lump.Shells {
+			if err := budget.Step(); err != nil {
+				return nil, nil, err
+			}
+			for _, face := range shell.Faces {
+				if err := budget.Step(); err != nil {
+					return nil, nil, err
+				}
+				origins, err := roles(face.Origins)
+				if err != nil {
+					return nil, nil, err
+				}
+				upstream, err := roles(face.Upstream)
+				if err != nil {
+					return nil, nil, err
+				}
+				// The source mesh supplies every curved-face displacement. The
+				// image keeps origins and publishes Faceted without a normal tag.
+				group := facetGroup{Origins: origins, Upstream: upstream}
+				if plane, ok := face.Surface.(surfacegeom.Plane); ok {
+					group.Surface, group.Planar = plane, true
+				}
+				faceID[face] = len(groups)
+				groups = append(groups, group)
+			}
+		}
+	}
+	return groups, faceID, nil
 }

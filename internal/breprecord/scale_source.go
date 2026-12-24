@@ -14,7 +14,7 @@ import (
 // design.md §8 "Positive uniform scale"): a placed record with faces and no
 // blend face, loop band or shell band, else ErrUnsupported. straight reports
 // A1's recorded stack with line walls alone and no displacement anywhere. Each
-// face, segment and side split read charges budget one step.
+// face, slab, region, segment and side split read charges budget one step.
 func (p Payload) ScaleSource(budget *proofbound.WorkBudget) (straight bool, err error) {
 	if !p.Xform.IsValid() || len(p.Faces) == 0 || len(p.LoopBands) != 0 || p.BossShell != nil || p.PocketShell != nil {
 		return false, fmt.Errorf("%w: scale needs a solid BRep with no loop or shell band", decaderr.ErrUnsupported)
@@ -38,6 +38,9 @@ func (p Payload) ScaleSource(budget *proofbound.WorkBudget) (straight bool, err 
 		return false, nil
 	}
 	for _, slab := range p.Stack.Slabs {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
 		if slab.Z0Delta != 0 || slab.Z1Delta != 0 {
 			return false, nil
 		}
@@ -87,6 +90,9 @@ func straightRegion(budget *proofbound.WorkBudget, region momentinput.Profile) (
 			}
 		}
 		return len(loop.Segments) != 0, nil
+	}
+	if err := budget.Step(); err != nil {
+		return false, err
 	}
 	if ok, err := straight(region.Outer); err != nil || !ok {
 		return false, err

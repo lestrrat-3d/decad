@@ -33,7 +33,7 @@ func ScaleMesh(ctx context.Context, budget *proofbound.WorkBudget,
 	next := SimilarMesh{
 		Verts: make([]r3.Vec, len(verts)), Tris: tris,
 		VertexBound: make([]float64, len(vertexBound))}
-	exact, moved := make([]proof.Xpt, len(verts)), make([]bool, len(verts))
+	exact, moved, anyMoved := make([]proof.Xpt, len(verts)), make([]bool, len(verts)), false
 	for i, v := range verts {
 		if err := budget.Step(); err != nil {
 			return SimilarMesh{}, err
@@ -44,9 +44,12 @@ func ScaleMesh(ctx context.Context, budget *proofbound.WorkBudget,
 			return SimilarMesh{}, fmt.Errorf("%w: a scaled vertex is not representable", decaderr.ErrUnsupported)
 		}
 		moved[i] = meshbool.CoordDistance(exact[i], next.Verts[i]).Sign() != 0
+		anyMoved = anyMoved || moved[i]
 	}
 	next.moved, next.exact = moved, exact
-	next.Held = heldScan(next.Verts, tris, moved, next.axes, nil, meshbool.DroppedFacets{})
+	if anyMoved {
+		next.Held = newHeldScan(next.Verts, tris, moved, next.axes, nil, meshbool.DroppedFacets{})
+	}
 	for i, beta := range vertexBound {
 		if err := budget.Step(); err != nil {
 			return SimilarMesh{}, err
@@ -63,10 +66,12 @@ func ScaleMesh(ctx context.Context, budget *proofbound.WorkBudget,
 			return SimilarMesh{}, fmt.Errorf("%w: a scaled vertex has no finite bound", decaderr.ErrUnsupported)
 		}
 	}
-	if err := budget.SpendWork(uint64(len(tris))); err != nil {
-		return SimilarMesh{}, err
+	for _, tri := range tris {
+		if err := budget.Step(); err != nil {
+			return SimilarMesh{}, err
+		}
+		next.MeshBound = max(next.MeshBound, next.VertexBound[tri[0]], next.VertexBound[tri[1]], next.VertexBound[tri[2]])
 	}
-	next.MeshBound = FacetBoundMax(tris, next.VertexBound)
 	var areaUpper float64
 	var err error
 	if budget.Replay {
