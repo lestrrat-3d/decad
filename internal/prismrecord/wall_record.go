@@ -39,7 +39,7 @@ type WallLift struct {
 // displacement does not move.
 func (pp Payload) NewWallLift() *WallLift {
 	return &WallLift{view: Payload{Frame: pp.Frame, Xform: pp.Xform, SectionDelta: pp.SectionDelta,
-		ExactCarriers: pp.ExactCarriers}}
+		ExactCarriers: pp.ExactCarriers, Rounded: pp.Rounded}}
 }
 
 // Record is the record of a wall that covers the picked segments and carries tag, nil for a tag whose normal
@@ -67,12 +67,17 @@ func (r *WallRecord) Charge() topo.NormalCharge {
 		if !stated && i < len(r.entries) {
 			entry, stated = r.entries[i], r.entries[i] >= 0
 		}
+		view := view
+		extra, total := view.Rounded.Wall(r.segments[i], view.SectionDelta)
+		if total {
+			view.SectionDelta, entry, stated, extra = 0, extra, true, 0
+		}
 		var c topo.NormalCharge
 		switch tag := r.tag.(type) {
 		case surfacegeom.Plane:
-			c = view.planeCharge(tag, i, entry, stated)
+			c = view.planeCharge(tag, i, entry, stated, extra)
 		case surfacegeom.Cylinder:
-			c = view.cylinderCharge(tag, i, entry, stated)
+			c = view.cylinderCharge(tag, i, entry, stated, extra)
 		}
 		if !(c.Turn < widestTurn) || !(c.Offset >= 0) || math.IsInf(c.Offset, 0) {
 			return topo.NormalCharge{Turn: widestTurn}
@@ -122,7 +127,7 @@ func sameCarrier(a, b sectionrecord.CurveSegment) bool {
 
 // planeCharge compares tag with the wall of segment i. The recorded line gives the exact direction, and lineTilt how far
 // the denoted line may turn from it.
-func (pp Payload) planeCharge(tag surfacegeom.Plane, i int, entry float64, stated bool) topo.NormalCharge {
+func (pp Payload) planeCharge(tag surfacegeom.Plane, i int, entry float64, stated bool, extra float64) topo.NormalCharge {
 	line, ok := pp.recordedLine(0, i)
 	dir, exact := pp.recordedNormal(topo.PrismFaceWall, 0, i)
 	if !ok || !exact {
@@ -132,7 +137,7 @@ func (pp Payload) planeCharge(tag surfacegeom.Plane, i int, entry float64, state
 	if status != surfacenormal.Proven {
 		return topo.NormalCharge{Turn: widestTurn}
 	}
-	return topo.NormalCharge{Turn: upperSum(allow, pp.lineTilt(line, entry, stated))}
+	return topo.NormalCharge{Turn: upperSum(allow, pp.lineTilt(line, entry, stated, extra))}
 }
 
 // cylinderCharge compares tag with the wall of circular segment i. Three parts add up: the recorded centre's exact image
@@ -147,7 +152,7 @@ func (pp Payload) planeCharge(tag surfacegeom.Plane, i int, entry float64, state
 // is along w = H⁻¹n, and the part of v across the image axis is along the part w' of Hn across Ha. Both are across Ha, and
 // w·w' = n·n = 1. Along the unit vector s across Ha and w, w' has the part (H - H⁻¹)n·s. The angle's tangent is that part
 // times |w|, at most e/√(1-e) times 1/√(1-e), and e/(1-e) bounds the distance between the two unit normals.
-func (pp Payload) cylinderCharge(tag surfacegeom.Cylinder, i int, entry float64, stated bool) topo.NormalCharge {
+func (pp Payload) cylinderCharge(tag surfacegeom.Cylinder, i int, entry float64, stated bool, extra float64) topo.NormalCharge {
 	none := topo.NormalCharge{Turn: widestTurn}
 	centre, shift, ok := pp.centreShift(i, entry, stated)
 	lift := pp.LiftFactor()
@@ -170,7 +175,7 @@ func (pp Payload) cylinderCharge(tag surfacegeom.Cylinder, i int, entry float64,
 	}
 	stretch := lift - 1
 	return topo.NormalCharge{Turn: proofbound.DivUpper(stretch, (1-stretch)*(1-0x1p-50)), Reach: turn,
-		Offset: upperSum(gap, proofbound.ProductUpper(lift, shift))}
+		Offset: upperSum(gap, proofbound.ProductUpper(lift, widened(shift, extra)))}
 }
 
 // centreShift returns the recorded centre of circular segment i and how far the denoted circle's centre may be from it.

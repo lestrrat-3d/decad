@@ -116,7 +116,7 @@ func walkEntries(cr prismrecord.CarrierRecord, li int, w survey2d.SideWalk, nseg
 // means a selected edge is not a lateral corner, and the caller keeps its
 // existing route. A Table CB refusal is a *CarrierRefusal.
 func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Payload, cr prismrecord.CarrierRecord,
-	sel string, edges []*topo.Edge, size float64, fillet bool) (Result, bool, error) {
+	sel string, edges []*topo.Edge, size, sizeDelta float64, fillet bool) (Result, bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	original, originalRecord := pp, cr
 	seam := cr.Seam
@@ -126,7 +126,7 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 		// original carrier route can already prove without merging the seam.
 		legacy := cr.Clone()
 		legacy.Seam = nil
-		result, matched, err := CarrierLateralBlend(ctx, env, pp, legacy, sel, edges, size, fillet)
+		result, matched, err := CarrierLateralBlend(ctx, env, pp, legacy, sel, edges, size, sizeDelta, fillet)
 		if err == nil && matched {
 			return result, true, nil
 		}
@@ -310,6 +310,7 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 		Z1Denoted:    pp.Z1Denoted,
 		Xform:        pp.Xform,
 		BlendSegs:    blendSegs,
+		Rounded:      blendRounding(pp, &cr, record.SectionDelta, loops, blendAt, profile, size, sizeDelta, seams),
 		BlendKind:    kind,
 		SectionDelta: record.SectionDelta,
 		InsetBlend:   pp.InsetBlend || prismrecord.HasInset(pp),

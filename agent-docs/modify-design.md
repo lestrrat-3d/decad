@@ -123,7 +123,9 @@ section eroded by the thickness. Each rewrite maps a line/arc region to a
 line/arc region — the offset of a line is a line, of a circle a concentric
 circle, and a corner closes with an arc or a miter — so the result is again a
 `ProfileRecord` in the increment-1 vocabulary, and the body is again built by
-`evalPrism` from it.
+`evalPrism` from it. The rewritten outline is the section every measurement and
+gate reads. `Face.NormalAt` alone answers for the exact blend: it adds the
+rounding of the feet and centres (`agent-docs/evaluator-design.md` §6).
 
 That exactness is what needs the rewritten walks to be line and arc segments,
 and it is the whole of the requirement. A prism's section may also carry a

@@ -87,6 +87,9 @@ type Face struct {
 	// A step that moves the wall itself clears it. Both are zero where Delta is.
 	CarrierKnown bool
 	CarrierDelta float64
+	// Rounded is the prism's own Rounded record. Only the wall's normal record
+	// reads it.
+	Rounded *prismrecord.Rounding
 }
 
 // KeepCentre states that the wall stands on a circle about centre exactly, so
@@ -240,7 +243,7 @@ func (f Face) View(xform r3.Transform) prismrecord.Payload {
 	pp := prismrecord.Payload{
 		Frame: f.Frame, Xform: xform,
 		Z0: f.Z0, Z1: f.Z1, Z0Delta: f.Z0Delta, Z1Delta: f.Z1Delta,
-		SectionDelta: f.Delta,
+		SectionDelta: f.Delta, Rounded: f.Rounded,
 	}
 	if f.Planar() {
 		pp.Profile = *f.Region

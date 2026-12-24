@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -60,7 +61,7 @@ func OfPrismWithRoles(pp prismrecord.Payload) (Payload, []string, error) {
 			bp.Faces = append(bp.Faces, Face{
 				Frame: pp.Frame, Wall: seg, Z0: pp.Z0, Z1: pp.Z1,
 				Z0Delta: pp.Z0Delta, Z1Delta: pp.Z1Delta, Delta: pp.SectionDelta,
-				WallLine: lines.of(seg), CarrierKnown: exact && pp.SectionDelta != 0,
+				WallLine: lines.of(seg), CarrierKnown: exact && pp.SectionDelta != 0, Rounded: pp.Rounded,
 			})
 			sourceRoles = append(sourceRoles, fmt.Sprintf("side(%d,%d)", li, si))
 		}
@@ -124,7 +125,7 @@ func OfStackedWithRoles(ctx context.Context, sp stackedrecord.Payload) (Payload,
 			bp.Faces = append(bp.Faces, Face{
 				Frame: sp.Frame, Wall: seg, Z0: first.Z0, Z1: last.Z1,
 				Z0Delta: first.Z0Delta, Z1Delta: last.Z1Delta, Delta: sp.SectionDelta,
-				WallLine: lines.of(seg), CarrierKnown: exact && sp.SectionDelta != 0,
+				WallLine: lines.of(seg), CarrierKnown: exact && sp.SectionDelta != 0, Rounded: sp.Rounded,
 			})
 			sourceRoles = append(sourceRoles, fmt.Sprintf("slab(%d).region(%d).side(%d,%d)",
 				col.Start, col.Region, col.LoopIndex, segment))
@@ -378,6 +379,11 @@ func SideOpening(ctx context.Context, budget *proofbound.WorkBudget, pp prismrec
 // exact 40x20x20 radius-3 plate with one centered y-through radius-3 bore.
 // A future wider route needs its own source and clearance proof.
 func IsP8Rounded(bp Payload) bool {
+	// The blend rounding speaks for the walls' normals alone, so it is no part of the plate's shape.
+	bp.Faces = slices.Clone(bp.Faces)
+	for i := range bp.Faces {
+		bp.Faces[i].Rounded = nil
+	}
 	want, ok := p8RoundedRecord()
 	return ok && sectionrecord.IdenticalRecord(bp, want)
 }

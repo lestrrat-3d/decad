@@ -108,7 +108,9 @@ type Payload struct {
 	// agent-docs/prism-boolean-design.md Part K §3): per segment and junction, how far
 	// the denoted section's carriers and junctions sit from the recorded ones.
 	// Read it through CarrierRecord, which answers false for a stale record.
-	Carriers      *CarrierRecord
+	Carriers *CarrierRecord
+	// Rounded is the float rounding corner blends left in the section (rounding.go). SectionDelta does not hold it.
+	Rounded       *Rounding
 	Walks         *momentinput.ProfileWalks
 	SurfaceResult bool
 	// Upstream is the operand roles an analytic Boolean attributed to this
