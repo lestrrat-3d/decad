@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"math/big"
 	"math/bits"
+	"slices"
 )
 
 // ratSplitAdd sets z = a+b (a-b with sub) in lowest terms with Knuth's
@@ -268,8 +269,8 @@ func oddWord(x *big.Int, tz uint) uint64 {
 // wordsMod is the integer words, least significant word first, modulo m > 0.
 func wordsMod(words []big.Word, m uint64) uint64 {
 	var rem uint64
-	for i := len(words) - 1; i >= 0; i-- {
-		_, rem = bits.Div64(rem, uint64(words[i]), m)
+	for _, w := range slices.Backward(words) {
+		_, rem = bits.Div64(rem, uint64(w), m)
 	}
 	return rem
 }
