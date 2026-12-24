@@ -646,15 +646,25 @@ func cutLoops(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, l
 	// Every loop's cutter is built before any Cut.
 	meshes := make([]cutterMesh, len(loops))
 	for i, l := range loops {
-		mesh, err := l.cutterMesh(ctx, d, cutterOvershoot*d, loopCutterScale, 0)
+		mesh, err := l.cutterMesh(ctx, d, cutterOvershoot*d, 0, 0)
 		if err != nil {
 			return nil, used, err
 		}
 		meshes[i] = mesh
 	}
-	meshes, err := resolveCutters(ctx, env, hooks, body, loops, d, meshes)
+	meshes, target, err := resolveCutters(ctx, env, hooks, body, loops, d, meshes)
 	if err != nil {
 		return nil, used, err
+	}
+	for i, l := range loops {
+		mesh, blocked, err := l.clearCutter(ctx, body, meshes[i], d, target)
+		if err != nil {
+			return nil, used, err
+		}
+		meshes[i] = mesh
+		if blocked != nil {
+			checks.add(func(context.Context) error { return blocked })
+		}
 	}
 	for _, mesh := range meshes {
 		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound, MeshRims{})
@@ -680,39 +690,74 @@ func cutLoops(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, l
 // resolveCutters picks the cutters' resolution before any Cut. It keeps the default ones when the Cut's chain-depth
 // gate admits them all. A receiver held finer than a default cutter (small rounds beside a small bore) gets cutters
 // built within its own mesh bound, so the result is not held coarser than the receiver. Where no such cutter can be
-// built (its layers or triangles pass their ceilings), the default ones stand and the Cut allows their bound.
+// built (its layers or triangles pass their ceilings), the default ones stand and the Cut allows their bound. It also
+// returns the target the cutters were built for, 0 for the default ones.
 func resolveCutters(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, loops []*chamferLoop, d float64,
-	coarse []cutterMesh) ([]cutterMesh, error) {
+	coarse []cutterMesh) ([]cutterMesh, float64, error) {
 	fp, ok := body.Payload.(facetedrecord.Payload)
 	if !ok {
-		return coarse, nil
+		return coarse, 0, nil
 	}
 	target := max(chaintol.Of(ctx), fp.MeshBound)
 	if target <= 0 {
-		return coarse, nil
+		return coarse, 0, nil
 	}
 	allowance := target
 	if hooks.ChainTol != nil {
 		allowance = max(allowance, hooks.ChainTol(env))
 	}
 	if admitted(ctx, body, coarse, allowance) {
-		return coarse, nil
+		return coarse, 0, nil
 	}
 	fine := make([]cutterMesh, len(loops))
 	for i, l := range loops {
-		mesh, err := l.cutterMesh(ctx, d, cutterOvershoot*d, loopCutterScale, target)
+		mesh, err := l.cutterMesh(ctx, d, cutterOvershoot*d, 0, target)
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
+			return nil, 0, ctxErr
 		}
 		if errors.Is(err, decaderr.ErrUnsupported) {
-			return coarse, nil
+			return coarse, 0, nil
 		}
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		fine[i] = mesh
 	}
-	return fine, nil
+	return fine, target, nil
+}
+
+// clearCutter returns whole, the loop's cutter, where it misses every facet of body but those of the loop's face and
+// walls. Where a feature of another face stands in it (a taller wall beside an outer loop, a pin inside a hole), it
+// returns the widest of a series of ever narrower bands along the loop that misses them all. blocked is non-nil where
+// none does: whole then stands, and Document.Verify reports the feature.
+func (l *chamferLoop) clearCutter(ctx context.Context, body *topo.Body, whole cutterMesh, d, target float64) (
+	mesh cutterMesh, blocked, err error) {
+	fp, ok := body.Payload.(facetedrecord.Payload)
+	if !ok {
+		return whole, nil, nil
+	}
+	own := l.facesOf(body, l.edges)
+	clear := func(m cutterMesh) error {
+		return meshClearOf(ctx, fp, m.verts, m.tris, m.bound, own, "loop chamfer")
+	}
+	blocked = clear(whole)
+	if blocked == nil || ctx.Err() != nil {
+		return whole, nil, ctx.Err()
+	}
+	for band := cutterOvershoot * d; band/2 > 2*(fp.MeshBound+band*bandSagitta); band /= 2 {
+		// A band whose sections cross, or that meets the feature, gives way to a narrower one.
+		m, err := l.cutterMesh(ctx, d, band/2, band, target)
+		if err == nil {
+			err = clear(m)
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return cutterMesh{}, nil, ctxErr
+		}
+		if err == nil {
+			return m, nil, nil
+		}
+	}
+	return whole, blocked, nil
 }
 
 // admitted reports whether the chain-depth gate takes every cutter, cut from body in order: each cutter's bound is
@@ -759,6 +804,8 @@ const (
 	maxCutterLayers = 256
 	// loopCutterScale is how many times its reach past the loop the rectangle of an outer loop's cutter stands off it.
 	loopCutterScale = 1.5
+	// bandSagitta is the largest chord sagitta of a band cutter, as a share of its band.
+	bandSagitta = 1.0 / 16
 )
 
 // cutterMesh is the triangles of a cutter and the bound every vertex carries.
@@ -804,17 +851,21 @@ func (l *chamferLoop) cutterRing(sec section, cells []int) []pt2 {
 // cutterMesh builds the removed region of the loop as a closed polyhedron. At height h above the face the section is
 // the loop moved by d + h into the material, in equal steps from an overshoot above the face to an overshoot below the
 // bevel's far end, each at most over (boundedOvershoot). The outer boundary of a face bounds material inside it, so
-// its cutter is the ring between a rectangle scale times the loop's reach and the moved loop; any other loop's cutter
-// is the whole region inside the moved loop.
+// its cutter is the ring between a rectangle loopCutterScale times the cutter's reach off the loop and the moved loop;
+// any other loop's cutter is the whole region inside the moved loop. With band > 0, which over MUST be less than, the
+// cutter of either is the ring between the moved loop and the loop moved by band out of the material.
 //
 // The default cutter (target 0) takes cutterLayers layers and cutterSagitta chords. A fine cutter (target > 0) holds
 // both its chord sagitta and its layer departure within target/2. Either way every vertex carries the sagitta plus
 // the layer departure the shared closed form proves (chamferRun.layerDepartureWith): the ruling between rings at the
 // loop's sharp corners beside an arc, and the twist of those arcs' cells, over the layers that meet the material.
-func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, scale, target float64) (cutterMesh, error) {
+func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target float64) (cutterMesh, error) {
 	sagitta := cutterSagitta
 	if target > 0 {
 		sagitta = min(sagitta, target/2)
+	}
+	if band > 0 {
+		sagitta = min(sagitta, band*bandSagitta)
 	}
 	cells := make([]int, len(l.segs))
 	ringLen := 0
@@ -848,7 +899,7 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, scale, target flo
 	// Each layer contributes two triangles per ring edge, and the caps about
 	// two per ring vertex; a cutter past the audit's triangle ceiling is
 	// refused before any ring is built.
-	if tris := 2*ringLen*layers + 4*ringLen + 16; tris > loftmesh.MaxLoftAuditTriangles {
+	if tris := 2*ringLen*layers + 8*ringLen + 16; tris > loftmesh.MaxLoftAuditTriangles {
 		return cutterMesh{}, fmt.Errorf(`%w: the loop chamfer's cutter needs about %d triangles, more than %d`,
 			decaderr.ErrUnsupported, tris, loftmesh.MaxLoftAuditTriangles)
 	}
@@ -866,12 +917,29 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, scale, target flo
 				decaderr.ErrDegenerate, d)
 		}
 	}
+	var far []pt2
+	if band > 0 {
+		sec, err := l.sectionAt(-band)
+		if err != nil {
+			return cutterMesh{}, err
+		}
+		if far = l.cutterRing(sec, cells); !ringSimple(far) {
+			return cutterMesh{}, fmt.Errorf(`%w: the loop chamfer's cutter crosses itself beside its loop`,
+				decaderr.ErrUnsupported)
+		}
+	} else if l.outer {
+		box := l.box(loopCutterScale * (d + over))
+		far = box[:]
+	}
 	// Walk every ring counter-clockwise about the face's outward normal.
 	ccw := ringArea(rings[0]) > 0
 	if !ccw {
 		for k := range rings {
 			slices.Reverse(rings[k])
 		}
+	}
+	if ringArea(far) < 0 {
+		slices.Reverse(far)
 	}
 	m := cutterMesh{bound: sagitta + departure}
 	n := len(rings[0])
@@ -899,21 +967,22 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, scale, target flo
 			}
 		}
 	}
-	var boxTop, boxBottom [4]int
-	if l.outer {
-		box := l.box(scale * (d + over))
-		for c, corner := range box {
-			boxTop[c], boxBottom[c] = add(corner, heights[0]), add(corner, heights[layers])
-		}
-		// The rectangle's four walls face outward.
-		for c := range box {
-			a, b := boxTop[c], boxTop[(c+1)%4]
-			cc, e := boxBottom[(c+1)%4], boxBottom[c]
+	// The far ring's walls face away from the moved loop: outward round an outer loop, inward in a hole.
+	farTop, farBottom := make([]int, len(far)), make([]int, len(far))
+	for c, p := range far {
+		farTop[c], farBottom[c] = add(p, heights[0]), add(p, heights[layers])
+	}
+	for c := range far {
+		a, b := farTop[c], farTop[(c+1)%len(far)]
+		cc, e := farBottom[(c+1)%len(far)], farBottom[c]
+		if l.outer {
 			m.tris = append(m.tris, [3]int{a, cc, b}, [3]int{a, e, cc})
+		} else {
+			m.tris = append(m.tris, [3]int{a, b, cc}, [3]int{a, cc, e})
 		}
 	}
 	capTris := func(layer int, up bool) error {
-		pts := make([]triangulation.Point2, 0, n+4)
+		pts := make([]triangulation.Point2, 0, n+len(far))
 		for _, p := range rings[layer] {
 			pts = append(pts, triangulation.Point2{U: p.x, V: p.y})
 		}
@@ -922,17 +991,24 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, scale, target flo
 			loop[j] = j
 		}
 		loops := [][]int{loop}
-		box := boxTop
+		farIdx := farTop
 		if layer != 0 {
-			box = boxBottom
+			farIdx = farBottom
 		}
-		if l.outer {
-			corners := l.box(scale * (d + over))
-			for _, c := range corners {
-				pts = append(pts, triangulation.Point2{U: c.x, V: c.y})
+		if len(far) > 0 {
+			other := make([]int, len(far))
+			for j, p := range far {
+				pts = append(pts, triangulation.Point2{U: p.x, V: p.y})
+				other[j] = n + j
 			}
-			slices.Reverse(loop)
-			loops = [][]int{{n, n + 1, n + 2, n + 3}, loop}
+			// The hole of the cap runs clockwise.
+			if l.outer {
+				slices.Reverse(loop)
+				loops = [][]int{other, loop}
+			} else {
+				slices.Reverse(other)
+				loops = [][]int{loop, other}
+			}
 		}
 		tris, err := triangulation.Triangulate(ctx, pts, loops)
 		if err != nil {
@@ -942,7 +1018,7 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, scale, target flo
 			if i < n {
 				return idx[layer][i]
 			}
-			return box[i-n]
+			return farIdx[i-n]
 		}
 		for _, t := range tris {
 			a, b, c := vertex(t[0]), vertex(t[1]), vertex(t[2])
