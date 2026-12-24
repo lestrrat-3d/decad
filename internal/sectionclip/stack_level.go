@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/circularbounds"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
-	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectioncert"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -73,8 +73,14 @@ func StackLevelSection(ctx context.Context, proxy prismPayload, slabs []stackedr
 			if proxy.SectionDelta == 0 {
 				return LevelSection{}, fmt.Errorf(`%w: a slab stack section needs exact slab levels`, decaderr.ErrUnsupported)
 			}
-			candidate.Z0 = proofbound.UpRound(slab.Z0 + slab.Z0Delta)
-			candidate.Z1 = freeform.DownRound(slab.Z1 - slab.Z1Delta)
+			// The plane's level is compared exactly, so each displaced level is
+			// rounded into the slab whatever its sign.
+			if slab.Z0Delta != 0 {
+				candidate.Z0 = math.Nextafter(slab.Z0+slab.Z0Delta, math.Inf(1))
+			}
+			if slab.Z1Delta != 0 {
+				candidate.Z1 = math.Nextafter(slab.Z1-slab.Z1Delta, math.Inf(-1))
+			}
 			if !candidate.SectionPlaneInside(plane) {
 				return LevelSection{}, fmt.Errorf(`%w: section plane lies within the proven displacement of a slab level`, decaderr.ErrUnsupported)
 			}
