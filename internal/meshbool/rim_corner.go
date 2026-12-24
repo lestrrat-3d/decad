@@ -433,8 +433,8 @@ type cornerMesh struct {
 	normals  map[int]r3.Vec
 	surfaces map[int]TrueSurface
 	edges    map[int][]creaseEdge
-	// closed marks the facets openNear found twins for on all three edges. A replayed operand has none marked: each of
-	// its reads is metered.
+	// closed marks the facets openNear found twins for on all three edges. A metered pass has none marked: it
+	// would have to charge the storage, and each read of a replayed operand.
 	closed []bool
 	// reads is the first operand's scratch space of joinedPlaces.
 	reads *placeReads
