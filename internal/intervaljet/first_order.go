@@ -16,10 +16,10 @@ func Jet1Const(x Interval) Jet1 { z := Point(0); return Jet1{x, z, z} }
 func (x Jet) First() Jet1 { return Jet1{x.V, x.A, x.B} }
 
 // Add is x + y.
-func (x Jet1) Add(y Jet1) Jet1 { return Jet1{add(x.V, y.V), add(x.A, y.A), add(x.B, y.B)} }
+func (x Jet1) Add(y Jet1) Jet1 { return Jet1{x.V.Add(y.V), x.A.Add(y.A), x.B.Add(y.B)} }
 
 // Sub is x − y.
-func (x Jet1) Sub(y Jet1) Jet1 { return Jet1{sub(x.V, y.V), sub(x.A, y.A), sub(x.B, y.B)} }
+func (x Jet1) Sub(y Jet1) Jet1 { return Jet1{x.V.Sub(y.V), x.A.Sub(y.A), x.B.Sub(y.B)} }
 
 // Neg is −x.
 func (x Jet1) Neg() Jet1 { return Jet1{x.V.Neg(), x.A.Neg(), x.B.Neg()} }
@@ -31,8 +31,8 @@ func (x Jet1) Scale(k Interval) Jet1 { return Jet1{x.V.Mul(k), x.A.Mul(k), x.B.M
 func (x Jet1) Mul(y Jet1) Jet1 {
 	return Jet1{
 		V: x.V.Mul(y.V),
-		A: add(x.A.Mul(y.V), x.V.Mul(y.A)),
-		B: add(x.B.Mul(y.V), x.V.Mul(y.B)),
+		A: x.A.Mul(y.V).Add(x.V.Mul(y.A)),
+		B: x.B.Mul(y.V).Add(x.V.Mul(y.B)),
 	}
 }
 
@@ -93,13 +93,11 @@ func (p JVec1) Div(k Jet1) (JVec1, bool) {
 // b: the same interval operations in the same order, without the partials.
 func Cross3V(a, b [3]Interval) [3]Interval {
 	return [3]Interval{
-		sub(a[1].Mul(b[2]), a[2].Mul(b[1])),
-		sub(a[2].Mul(b[0]), a[0].Mul(b[2])),
-		sub(a[0].Mul(b[1]), a[1].Mul(b[0])),
+		a[1].Mul(b[2]).Sub(a[2].Mul(b[1])),
+		a[2].Mul(b[0]).Sub(a[0].Mul(b[2])),
+		a[0].Mul(b[1]).Sub(a[1].Mul(b[0])),
 	}
 }
 
 // Dot3V is the value of Dot3(a, b) for gradients whose values are a and b.
-func Dot3V(a, b [3]Interval) Interval {
-	return add(add(a[0].Mul(b[0]), a[1].Mul(b[1])), a[2].Mul(b[2]))
-}
+func Dot3V(a, b [3]Interval) Interval { return a[0].Mul(b[0]).Add(a[1].Mul(b[1])).Add(a[2].Mul(b[2])) }
