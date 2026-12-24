@@ -78,7 +78,8 @@ import (
 //     every operation rounded outward. An interval that excludes zero states
 //     the exact sign. An interval that holds zero, or any NaN, defers to the
 //     exact dot product. The coplanar overlap test of the crossing scan reads
-//     its vertices against the same planes (vertexSide).
+//     its vertices against the same planes (vertexSide), after a cheaper float
+//     test with a proven error for exact float points (tightDotSign).
 
 // floatBox is a closed box rounded outward to floats: lo is at or below the
 // exact lower corner and hi at or above the exact upper corner, on every axis.
@@ -418,6 +419,46 @@ func floatDotSign(x, u, m floatBox) (int, bool) {
 	case lo > 0:
 		return 1, true
 	case hi < 0:
+		return -1, true
+	}
+	return 0, false
+}
+
+// tightDotSign is floatDotSign for tight boxes x and u, in one float evaluation
+// with an error bound instead of an enclosure. Per axis let d be the float
+// difference x−u and m the low end of the normal's box, whose width is w. The
+// exact difference is d·(1+e) with |e| ≤ 2^-53, and the exact component lies in
+// [m, m+w]. The exact product then lies within |d|·w·(1+2^-53) + 2^-53·|d·m| of
+// d·m, and the roundings of the three products and two sums add less than
+// 2^-51·Σ|d·m|. The factor 2^-49 on size and the doubled spread cover those and
+// the roundings of the bound itself. Every nonzero product is at least 2^-1000,
+// so none leaves the normal range, or the sign is left undecided. An infinity or
+// a NaN fails the comparisons.
+func tightDotSign(x, u, m *floatBox) (int, bool) {
+	if !x.tight || !u.tight {
+		return 0, false
+	}
+	var dot, size, spread float64
+	for axis := range 3 {
+		d := x.lo[axis] - u.lo[axis]
+		if d == 0 {
+			continue
+		}
+		low := m.lo[axis]
+		width := m.hi[axis] - low
+		product := float64(d * low)
+		if low != 0 && !(math.Abs(product) >= 0x1p-1000) || width != 0 && !(math.Abs(d)*width >= 0x1p-1000) {
+			return 0, false
+		}
+		dot += product
+		size += math.Abs(product)
+		spread += math.Abs(d) * width
+	}
+	bound := size*0x1p-49 + 2*spread
+	switch {
+	case dot > bound && bound <= math.MaxFloat64:
+		return 1, true
+	case dot < -bound && bound <= math.MaxFloat64:
 		return -1, true
 	}
 	return 0, false

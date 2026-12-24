@@ -185,7 +185,7 @@ func (n NearContacts) sameFacets(o NearContacts) bool {
 // pre-pass. The occupancy re-run is the exception, which drops its record
 // instead (agent-docs/coplanar-contact-design.md §6).
 func GatherNearContacts(ctx context.Context, bmA *BoolMesh, fis []int, bmB *BoolMesh, fjs []int, slack float64, memo *ContactMemo) (NearContacts, bool, error) {
-	return gatherNearContacts(ctx, bmA, fis, bmB, fjs, slack, memo, NearContactRunner(slack), ContactBatchSize)
+	return gatherNearContacts(ctx, bmA, fis, bmB, fjs, slack, memo, nearRunner(slack, memo.kindOnly()), ContactBatchSize)
 }
 
 // gatherNearContacts is GatherNearContacts with the batch runner and the batch
@@ -436,9 +436,22 @@ func expandBoxForSlack(box [2]r3.Vec, slack float64) [2]r3.Vec {
 // ContactSpan is one exact contact segment of a face pair the gate examines:
 // facet i of operand A and facet j of operand B meet along p0–p1, and every
 // point of that segment lies on both closed facets (TriTriClassify).
+//
+// A gather over a ContactMemo.KindOnly memo leaves P0 and P1 unset, and ends
+// reads them.
 type ContactSpan struct {
 	I, J   int
 	P0, P1 proof.Xpt
+}
+
+// ends returns the span's end points, classifying its facet pair again when the
+// gather left them unset.
+func (s ContactSpan) ends(bmA, bmB *BoolMesh) (proof.Xpt, proof.Xpt, error) {
+	if s.P0.W != nil {
+		return s.P0, s.P1, nil
+	}
+	r := classifyContactPair(bmA, bmB, ContactPair{I: s.I, J: s.J})
+	return r.Contact.P0, r.Contact.P1, r.Err
 }
 
 // MaxDepthWitnessFacets caps how many contacting facets DeepWitnessInside
@@ -490,7 +503,11 @@ func SpanWitness(ctx context.Context, bmA, bmB *BoolMesh, spans []ContactSpan, b
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
-		mid := proof.Xlerp(s.P0, s.P1, one, two)
+		p0, p1, err := s.ends(bmA, bmB)
+		if err != nil {
+			return false, err
+		}
+		mid := proof.Xlerp(p0, p1, one, two)
 		deep, err := WalkFacetFromSpan(ctx, mid, bmA, s.I, bmB, s.J, b)
 		if err != nil || deep {
 			return deep, err

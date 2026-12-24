@@ -116,8 +116,9 @@ func (t *Table) Get(a, b int) (int, bool) {
 			return v, true
 		}
 	}
-	for i := t.slot(key); ; i = (i + 1) & t.mask {
-		k := t.keys[i]
+	keys, mask := t.keys, t.mask
+	for i := t.slot(key); ; i = (i + 1) & mask {
+		k := keys[i]
 		if k == key {
 			return int(t.vals[i]), true
 		}
@@ -146,14 +147,15 @@ func (t *Table) Set(a, b, v int) {
 	if 2*(t.flat+1) > len(t.keys) {
 		t.grow()
 	}
-	for i := t.slot(key); ; i = (i + 1) & t.mask {
-		k := t.keys[i]
+	keys, mask := t.keys, t.mask
+	for i := t.slot(key); ; i = (i + 1) & mask {
+		k := keys[i]
 		if k == key {
 			t.vals[i] = int32(v)
 			return
 		}
 		if k == edgeEmpty {
-			t.keys[i] = key
+			keys[i] = key
 			t.vals[i] = int32(v)
 			t.flat++
 			return

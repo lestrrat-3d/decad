@@ -691,7 +691,7 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 					if coverBounds == nil {
 						coverBounds = make(roundedCoverBoundsCache)
 					}
-					cover, err := coverOfWithBounds(other, partners, reg.Probe, nil, coverBounds)
+					cover, err := coverOfWithBounds(other, partners, reg.probe(), nil, coverBounds)
 					if err != nil {
 						return nil, err
 					}
@@ -825,7 +825,7 @@ func CutCornerBound(m *BoolMesh, i int, cornerKeys [3]string, key string, rims m
 // parity.
 func ClassifyRegion(ctx context.Context, reg CutRegion, other *BoolMesh) (bool, error) {
 	if reg.HasAnchor {
-		switch s := proof.OrientSignMixed(reg.Partner[0], reg.Partner[1], reg.Partner[2], reg.Probe); {
+		switch s := reg.probeSide(); {
 		case s < 0:
 			return true, nil
 		case s > 0:

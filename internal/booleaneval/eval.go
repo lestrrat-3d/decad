@@ -925,6 +925,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	} else {
 		memo = meshbool.NewContactMemo(bmA, bmB)
 		memo.SkipEmpty = gateOnly(ctx)
+		memo.KindOnly = memo.SkipEmpty
 	}
 	station, matchedStations := meshes.(*stationMesher)
 	matchedStations = matchedStations && station.matches(a, b, ma, mb)

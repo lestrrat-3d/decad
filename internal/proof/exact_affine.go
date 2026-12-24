@@ -168,6 +168,38 @@ func XptDenotes(p Xpt, v r3.Vec) bool {
 	return true
 }
 
+// XptFloatGap is the largest distance along an axis between the exact point p
+// and the float vertex v, rounded to the nearest float, and whether p is not v.
+// Rounding is monotone, so the largest of the three rounded distances is the
+// rounding of the largest, and no two fractions are compared or reduced. A
+// distance that rounds to zero still reports true. It panics as XhpOf does on
+// a v that is not finite.
+func XptFloatGap(p Xpt, v r3.Vec) (float64, bool) {
+	h := XhpOf(v)
+	k, dyadic := pow2Exp(h.W)
+	var num, held, den big.Int
+	scale := func(z, x *big.Int) {
+		if dyadic {
+			z.Lsh(x, k)
+		} else {
+			z.Mul(x, h.W)
+		}
+	}
+	scale(&den, p.W)
+	den.Abs(&den)
+	gap, apart := 0.0, false
+	for _, c := range [3][2]*big.Int{{p.X, h.X}, {p.Y, h.Y}, {p.Z, h.Z}} {
+		scale(&num, c[0])
+		num.Sub(&num, held.Mul(c[1], p.W))
+		if num.Sign() == 0 {
+			continue
+		}
+		apart = true
+		gap = max(gap, FracFloat64(num.Abs(&num), &den))
+	}
+	return gap, apart
+}
+
 // ExactAffineImage is the exact image of p under the linear part (ex, ey, ez
 // are the basis columns) followed by translation t, every product and sum a
 // Dyadic: the same point meshbool.ExactRigidImage builds through big.Rat, in

@@ -70,6 +70,11 @@ type ContactMemo struct {
 	// SkipEmpty leaves out the pairs that do not touch, for a call that looks no
 	// facet pair up again. Such a pair is classified anew if it is asked for.
 	SkipEmpty bool
+	// KindOnly lets the proximity gate store a touching pair's kind without its
+	// points and angle. The caller sets it for a call that ends with the gate,
+	// which reads the points of a few segments only and builds those itself
+	// (ContactSpan.ends).
+	KindOnly bool
 	// Closed tells the mesh pass to store nothing. The caller sets it when that
 	// pass is the last to classify facet pairs. Replay budgets charge this
 	// struct's size, so the block column count is derived rather than stored.
@@ -107,6 +112,9 @@ const (
 func NewContactMemo(ma, mb *BoolMesh) *ContactMemo {
 	return &ContactMemo{Ma: ma, Mb: mb, Cols: len(mb.Tris), Sparse: map[[2]int32]uint64{}}
 }
+
+// kindOnly is KindOnly, and false for no memo.
+func (c *ContactMemo) kindOnly() bool { return c != nil && c.KindOnly }
 
 // HasHeldContact reports whether classification has recorded an actual
 // facet contact. ContactNone entries are not stored in values.

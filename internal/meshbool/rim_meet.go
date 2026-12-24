@@ -215,7 +215,7 @@ type joinedSet struct {
 // readJoined is joinedPlaces read afresh.
 func readJoined(pair [2]*cornerMesh, p *rimPoint) (placeSet, bool) {
 	if pair[0].reads == nil {
-		pair[0].reads = &placeReads{number: [2]map[int]int{{}, {}}, seen: map[placeKey]struct{}{}}
+		pair[0].reads = &placeReads{number: [2]map[int]int{{}, {}}}
 	}
 	reads := pair[0].reads
 	reads.reset()
@@ -267,10 +267,12 @@ type placeReads struct {
 	number [2]map[int]int
 	edges  [2][][]edgeReads
 	places []meetPlace
-	// facets, numbers, found and seen are the working space of followPlaces.
+	// first holds for each place the first one with the same placeKey: two facets may share more than one crease edge.
+	first []int
+	// facets, numbers, found and seen are the working space of followPlaces. seen marks places it came by, by first.
 	facets, numbers [2][]int
 	found           []int
-	seen            map[placeKey]struct{}
+	seen            []bool
 }
 
 // reset forgets the last corner.
@@ -279,7 +281,29 @@ func (r *placeReads) reset() {
 		clear(r.number[side])
 		r.edges[side] = r.edges[side][:0]
 	}
-	r.places = r.places[:0]
+	r.places, r.first = r.places[:0], r.first[:0]
+}
+
+// firstLike returns the index of the first place read for a crease edge in edges between facets with facet number z of
+// the other operand, and none when there is no such place.
+func (r *placeReads) firstLike(edges []edgeReads, facets [2]int, z, none int) int {
+	for i := range edges {
+		if e := &edges[i]; e.facets == facets && z < len(e.places) && e.places[z] > 0 {
+			return r.first[e.places[z]-1]
+		}
+	}
+	return none
+}
+
+// unseen reports that followPlaces has not come by place n, or one with the same placeKey.
+func (r *placeReads) unseen(n int) bool { return r.first[n] >= len(r.seen) || !r.seen[r.first[n]] }
+
+// see records that followPlaces came by place n.
+func (r *placeReads) see(n int) {
+	for len(r.seen) <= r.first[n] {
+		r.seen = append(r.seen, false)
+	}
+	r.seen[r.first[n]] = true
 }
 
 // extend returns s one longer. The new element is what the storage held there, for its own storage to be used again.
@@ -347,8 +371,7 @@ func (m *cornerMesh) surfaceOf(f int) TrueSurface {
 // set, listed in beside and not followed. It reports false as soon as pinnedParts is sure to fail for the places it reads.
 func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeReads) (set placeSet, beside []meetPlace, ok bool) {
 	slack := 4 * cornerSlack * largestCoordinate(p.at)
-	seen := reads.seen
-	clear(seen)
+	reads.seen = reads.seen[:0]
 	steps := 0
 	// tooMany adds the steps pinnedParts needs for l to those of the places before, and reports that they are more than it
 	// takes. trueParts takes the largest ball first, so to end with a pinned one it must go through every larger ball of
@@ -379,12 +402,11 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 		for side := range pair {
 			for n := range meetPlaces(pair, side, p.at, reads) {
 				l := &reads.places[n]
-				key := placeKey{l.side, l.facets}
-				if _, ok := seen[key]; ok ||
+				if !reads.unseen(n) ||
 					segSegDistanceExceeds([2]r3.Vec{l.a, l.b}, [2]r3.Vec{from.a, from.b}, proofbound.AbsSumUpper(l.radius, from.radius, slack)) {
 					continue
 				}
-				seen[key] = struct{}{}
+				reads.see(n)
 				if l.along && !through {
 					set.along = true
 					beside = append(beside, *l)
@@ -451,6 +473,7 @@ func readPlaces(pair [2]*cornerMesh, side int, at r3.Vec, reads *placeReads, vis
 					edge.places[z] = -1
 					key := placeKey{side, [3]int{edge.facets[0], edge.facets[1], reads.facets[1-side][i]}}
 					if l, ok := readPlace(pair, key, edge.verts, at); ok {
+						reads.first = append(reads.first, reads.firstLike(edges[:k], edge.facets, z, len(reads.places)))
 						reads.places = append(reads.places, l)
 						edge.places[z] = len(reads.places)
 					}

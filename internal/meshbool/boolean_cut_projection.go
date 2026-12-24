@@ -40,6 +40,7 @@ func newTriCutter(ctx context.Context, projections *cutProjectionScratch) *TriCu
 		Verts:        resetCutSlice(tc.Verts),
 		Edges:        resetCutSlice(tc.Edges),
 		regionPoints: resetCutSlice(tc.regionPoints),
+		nears:        resetCutSlice(tc.nears),
 		index: cutVertIndex{
 			floatKeys: projections != nil,
 			promoted:  tc.index.promoted,

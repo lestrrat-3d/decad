@@ -310,9 +310,13 @@ func RunContactBatch(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair,
 // not measure on its single producer goroutine. The answer is the same
 // function of the same facet corners and slack the producer would pass, and
 // the slots are still read in order.
-func NearContactRunner(slack float64) ContactBatchRunner {
+func NearContactRunner(slack float64) ContactBatchRunner { return nearRunner(slack, false) }
+
+// nearRunner is NearContactRunner. kindOnly leaves the points and the angle of
+// a touching pair out of its contact (ContactMemo.KindOnly).
+func nearRunner(slack float64, kindOnly bool) ContactBatchRunner {
 	classify := func(ma, mb *BoolMesh, pair ContactPair, axis *separatingAxis) ContactBatchResult {
-		return classifyNearContactPair(ma, mb, pair, slack, axis)
+		return classifyNearPair(ma, mb, pair, slack, axis, kindOnly)
 	}
 	return func(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair, results []ContactBatchResult, workers int) error {
 		return runContactBatch(ctx, ma, mb, pairs, results, workers, classify)
@@ -441,10 +445,31 @@ func classifyContactPair(ma, mb *BoolMesh, pair ContactPair) ContactBatchResult 
 	return ContactBatchResult{Contact: contact, Err: err}
 }
 
+// classifyContactKind is classifyContactPair's kind alone: the contact it
+// returns has no points, boundary, edge or angle record.
+func classifyContactKind(ma, mb *BoolMesh, pair ContactPair) ContactBatchResult {
+	span, _, err := triTriSpanWithFilter(
+		TriCorners(ma, pair.I),
+		TriCorners(mb, pair.J),
+		XtriCorners(ma, pair.I),
+		XtriCorners(mb, pair.J),
+		ma.Norms[pair.I], mb.Norms[pair.J],
+		nil, nil, nil, nil, true,
+		ma.Fnorms[pair.I], mb.Fnorms[pair.J], true, false, true,
+	)
+	return ContactBatchResult{Contact: TriContact{Kind: span.Kind, Coplanar: span.Coplanar, EdgeA: -1, EdgeB: -1}, Err: err}
+}
+
 // classifyNearContactPair measures a ContactNone pair against slack. A float
 // certificate on the exact held corners can establish both answers at once.
 // axis is triTriDistanceFloatDecision's carried direction; nil carries none.
 func classifyNearContactPair(ma, mb *BoolMesh, pair ContactPair, slack float64, axis *separatingAxis) ContactBatchResult {
+	return classifyNearPair(ma, mb, pair, slack, axis, false)
+}
+
+// classifyNearPair is classifyNearContactPair, reading a touching pair's kind
+// alone (classifyContactKind) where kindOnly is set.
+func classifyNearPair(ma, mb *BoolMesh, pair ContactPair, slack float64, axis *separatingAxis, kindOnly bool) ContactBatchResult {
 	var floatDone, needsExact bool
 	if ma.heldFloatLift && mb.heldFloatLift && slack >= 0 && slack <= math.MaxFloat64 {
 		ta, tb := TriCorners(ma, pair.I), TriCorners(mb, pair.J)
@@ -457,7 +482,11 @@ func classifyNearContactPair(ma, mb *BoolMesh, pair ContactPair, slack float64, 
 			floatDone, needsExact = true, exact
 		}
 	}
-	result := classifyContactPair(ma, mb, pair)
+	classify := classifyContactPair
+	if kindOnly {
+		classify = classifyContactKind
+	}
+	result := classify(ma, mb, pair)
 	if result.Err != nil || result.Contact.Kind != ContactNone {
 		return result
 	}

@@ -195,7 +195,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 		broadSlack := slack * (1 + 1e-9)
 		log := gatheredLog{packed: logScratch.packed[:0], native: logScratch.native[:0]}
 		broad, deferred, err := gatherNearContactsLogScratch(ctx, bmA, ga.facets, bmB, gb.facets, broadSlack, memo,
-			NearContactRunner(broadSlack), ContactBatchSize, &log, noLookup, &contactScratch)
+			nearRunner(broadSlack, memo.kindOnly()), ContactBatchSize, &log, noLookup, &contactScratch)
 		if log.reusable() {
 			logScratch = log
 		}

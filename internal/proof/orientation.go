@@ -118,6 +118,42 @@ func CrossDotPositive(n, a, c, d r3.Vec) bool {
 	return det > 2e-15*perm
 }
 
+// OrientSignNear is the sign of det[b−a, c−a, p−a] for every point p whose
+// coordinates each lie within reach of d's, when one float evaluation at d
+// proves that they all share a nonzero one. It answers false otherwise, and
+// where OrientSignFloat's range of the coordinate differences does not hold.
+//
+// Moving d by at most reach along each axis moves the determinant by at most
+// reach·(|Nx|+|Ny|+|Nz|) for N = (b−a)×(c−a), and size bounds that sum. The
+// roundings of size and of its product with reach are a few units of 2^-53, far
+// below the factor on it. The evaluation at d carries OrientSignFloat's error,
+// under 9e-16·perm; the rest of 2e-15·perm covers a product that underflows.
+func OrientSignNear(a, b, c, d r3.Vec, reach float64) (int, bool) {
+	bax, bay, baz := b.X-a.X, b.Y-a.Y, b.Z-a.Z
+	cax, cay, caz := c.X-a.X, c.Y-a.Y, c.Z-a.Z
+	dax, day, daz := d.X-a.X, d.Y-a.Y, d.Z-a.Z
+	for _, v := range [...]float64{bax, bay, baz, cax, cay, caz, dax, day, daz} {
+		x := Abs(v)
+		if !(x == 0 || (x >= 0x1p-300 && x <= 0x1p250)) {
+			return 0, false
+		}
+	}
+	det := bax*(cay*daz-caz*day) + bay*(caz*dax-cax*daz) + baz*(cax*day-cay*dax)
+	nx := Abs(bay)*Abs(caz) + Abs(baz)*Abs(cay)
+	ny := Abs(baz)*Abs(cax) + Abs(bax)*Abs(caz)
+	nz := Abs(bax)*Abs(cay) + Abs(bay)*Abs(cax)
+	perm := nx*Abs(dax) + ny*Abs(day) + nz*Abs(daz)
+	size := nx + ny + nz
+	bound := 2e-15*perm + reach*size*(1+0x1p-40)
+	switch {
+	case det > bound:
+		return 1, true
+	case det < -bound:
+		return -1, true
+	}
+	return 0, false
+}
+
 // OrientSignMixed is the exact plane-side sign of a homogeneous probe against
 // a float triangle: positive on the triangle's counter-clockwise-normal side.
 func OrientSignMixed(a, b, c r3.Vec, d Xpt) int {
