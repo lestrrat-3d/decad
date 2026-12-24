@@ -46,6 +46,10 @@ type State struct {
 	// distance of the one it denotes; every touched loop then passes
 	// loopmotion.Prove (agent-docs/modify-design.md Part L §5.11).
 	Displaced *Displaced
+	// SplitArcs admits consecutive arcs on one circle: the state only reads the
+	// selection, and the blend reads the outline with those arcs joined
+	// (DisplacedOf).
+	SplitArcs bool
 	// terminalOf maps an open use to the band terminal it bounds.
 	terminalOf map[int]breprecord.TerminalRef
 }
@@ -151,7 +155,7 @@ func (r *State) naturalFaceLoops(fi int) (string, error) {
 		n := len(walks)
 		for i, w := range walks {
 			next := walks[(i+1)%n]
-			if n > 1 && w.IsCircular() && next.IsCircular() && !w.Closed && !next.Closed &&
+			if !r.SplitArcs && n > 1 && w.IsCircular() && next.IsCircular() && !w.Closed && !next.Closed &&
 				w.CU == next.CU && w.CV == next.CV && w.Radius == next.Radius && (w.Th1 > w.Th0) == (next.Th1 > next.Th0) {
 				return fmt.Sprintf(`brep face %s holds two consecutive arcs on one circle`, f.Role), nil
 			}

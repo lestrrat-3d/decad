@@ -6959,6 +6959,17 @@ height and `B` the loop's coordinate bound.
 A loop of one whole circle has no corner: its `Δ` is `6h`, conditions 1 and 3 are
 empty but for `T < R − h`, and the rest reads the same.
 
+**Split arcs.** An outline can hold one circle as several arcs, split at the
+circle's start point. `breploop.DisplacedOf` joins consecutive arcs before the
+blend reads them when they are fragments of one recorded `CircleSeg` that meet at
+one of its points (`boundarywalk.SameCircleSeam`), run the same way, and both
+state a zero carrier entry. Each then denotes that exact circle, so `S*` has one
+arc there and the junction between them is not a corner; its entry is dropped and
+the joined arc keeps the entry of its outer end. The selection is matched against
+the outline with every recorded segment, so a rim takes this route only when all
+its arcs are selected. The result has one wall for the joined arcs. A loop that is
+one circle throughout stays split and keeps its refusal.
+
 A corner with only a one-sided reading (LF8's convex arc corner) keeps the wide
 bounds it has on an exact outline; this section adds its own terms to them.
 
