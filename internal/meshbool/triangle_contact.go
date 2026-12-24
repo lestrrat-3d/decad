@@ -178,7 +178,16 @@ type TriContactSpan struct {
 func TriTriClassifyCore(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.Xpt, pa, pb *[3]Xp2, sa, sb *[3]int,
 	useFilter bool, fna, fnb r3.Vec, normalsPrepared bool,
 ) (TriContact, error) {
-	span, crossing, err := triTriSpan(ta, tb, xta, xtb, na, nb, pa, pb, sa, sb, useFilter, fna, fnb, normalsPrepared)
+	return triTriClassifyShared(ta, tb, xta, xtb, na, nb, pa, pb, sa, sb, useFilter, fna, fnb, normalsPrepared, nil)
+}
+
+// triTriClassifyShared is TriTriClassifyCore reading edge crossings through
+// shared, which may be nil.
+func triTriClassifyShared(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.Xpt, pa, pb *[3]Xp2, sa, sb *[3]int,
+	useFilter bool, fna, fnb r3.Vec, normalsPrepared bool, shared *pairCrossings,
+) (TriContact, error) {
+	span, crossing, err := triTriSpanWithFilter(ta, tb, xta, xtb, na, nb, pa, pb, sa, sb, useFilter, fna, fnb,
+		normalsPrepared, false, shared)
 	out := TriContact{EdgeA: -1, EdgeB: -1}
 	if err != nil {
 		return out, err
@@ -212,7 +221,7 @@ func TriTriContactSpanCore(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof
 func TriTriContactSpanAxisCore(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.Xpt, pa, pb *[3]Xp2, sa, sb *[3]int,
 	useFilter bool, fna, fnb r3.Vec,
 ) (TriContactSpan, error) {
-	span, _, err := triTriSpanWithFilter(ta, tb, xta, xtb, na, nb, pa, pb, sa, sb, useFilter, fna, fnb, true, true)
+	span, _, err := triTriSpanWithFilter(ta, tb, xta, xtb, na, nb, pa, pb, sa, sb, useFilter, fna, fnb, true, true, nil)
 	return span.TriContactSpan, err
 }
 
@@ -242,17 +251,16 @@ type classifiedContactSpan struct {
 	boundary contactSpanBoundary
 }
 
-// triTriSpan is the classification shared by TriTriClassifyCore and
-// TriTriContactSpanCore. crossing is true only when the non-coplanar branch
-// produced a point or a segment.
+// triTriSpan is TriTriContactSpanCore's classification. crossing is true only
+// when the non-coplanar branch produced a point or a segment.
 func triTriSpan(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.Xpt, pa, pb *[3]Xp2, sa, sb *[3]int,
 	useFilter bool, fna, fnb r3.Vec, normalsPrepared bool,
 ) (classifiedContactSpan, bool, error) {
-	return triTriSpanWithFilter(ta, tb, xta, xtb, na, nb, pa, pb, sa, sb, useFilter, fna, fnb, normalsPrepared, false)
+	return triTriSpanWithFilter(ta, tb, xta, xtb, na, nb, pa, pb, sa, sb, useFilter, fna, fnb, normalsPrepared, false, nil)
 }
 
 func triTriSpanWithFilter(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.Xpt, pa, pb *[3]Xp2, sa, sb *[3]int,
-	useFilter bool, fna, fnb r3.Vec, normalsPrepared, useAxisFilter bool,
+	useFilter bool, fna, fnb r3.Vec, normalsPrepared, useAxisFilter bool, shared *pairCrossings,
 ) (classifiedContactSpan, bool, error) {
 	var span classifiedContactSpan
 	var signsB, signsA [3]int
@@ -319,8 +327,8 @@ func triTriSpanWithFilter(ta, tb [3]r3.Vec, xta, xtb [3]proof.Xpt, na, nb proof.
 		}
 	}
 	var ptsABuf, ptsBBuf [3]proof.Xpt
-	ptsA := ptsABuf[:planeCrossingsPreparedInto(&ptsABuf, xta, xtb[0], nb, signsA)]
-	ptsB := ptsBBuf[:planeCrossingsPreparedInto(&ptsBBuf, xtb, xta[0], na, signsB)]
+	ptsA := ptsABuf[:planeCrossingsPreparedInto(&ptsABuf, xta, xtb[0], nb, signsA, shared.edges(false))]
+	ptsB := ptsBBuf[:planeCrossingsPreparedInto(&ptsBBuf, xtb, xta[0], na, signsB, shared.edges(true))]
 	if len(ptsA) == 0 || len(ptsB) == 0 {
 		return span, false, nil
 	}
@@ -710,11 +718,13 @@ func PlaneCrossings(xt [3]proof.Xpt, xo [3]proof.Xpt, signs [3]int) []proof.Xpt 
 // edge crossing ratio.
 func planeCrossingsPrepared(xt [3]proof.Xpt, origin, normal proof.Xpt, signs [3]int) []proof.Xpt {
 	var out [3]proof.Xpt
-	n := planeCrossingsPreparedInto(&out, xt, origin, normal, signs)
+	n := planeCrossingsPreparedInto(&out, xt, origin, normal, signs, facetCrossings{})
 	return out[:n]
 }
 
-func planeCrossingsPreparedInto(out *[3]proof.Xpt, xt [3]proof.Xpt, origin, normal proof.Xpt, signs [3]int) int {
+func planeCrossingsPreparedInto(out *[3]proof.Xpt, xt [3]proof.Xpt, origin, normal proof.Xpt, signs [3]int,
+	shared facetCrossings,
+) int {
 	n := 0
 	var nums [3]big.Int
 	var numsReady [3]bool
@@ -747,7 +757,7 @@ func planeCrossingsPreparedInto(out *[3]proof.Xpt, xt [3]proof.Xpt, origin, norm
 		}
 		j := (i + 1) % 3
 		if signs[i]*signs[j] < 0 {
-			out[n] = proof.XplaneCrossing(xt[i], xt[j], val(i), val(j))
+			out[n] = shared.point(i, j, func() proof.Xpt { return proof.XplaneCrossing(xt[i], xt[j], val(i), val(j)) })
 			n++
 		}
 	}

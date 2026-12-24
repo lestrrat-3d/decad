@@ -1366,6 +1366,15 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   line, with its direction accounted for (`commonLineAxis`). `sin²θ` stays an
   unreduced fraction: its reader `RimBound` needs only the nearest float64,
   which depends on the value alone (`proof.FracFloat64`).
+  An edge has two facets, so a pair scan meets each edge/plane crossing twice.
+  `crossingCache` (`internal/meshbool/crossing_cache.go`) hands the point from
+  the first facet to the second. Both would build the same integers, so a scan
+  gives the same contacts whichever pair runs first.
+- **Classify a cut region from a triangle corner.** A chain edge lies in both
+  facets' planes, so the plane determinant of the adjoining triangle's centroid
+  is one third of that of its corner off the edge. `CutRegion.Probe` is that
+  corner. A coplanar cover test needs a point inside the region and builds the
+  centroid through `CutRegion.interior`.
 - **Share extra workers across independent core loops.** `orderedwork.ReserveWorkers`
   owns worker reservations for subdivision, `orderedwork.Each` loops and Loft
   pair classification. Keep caller polling and join workers before releasing
@@ -1944,6 +1953,10 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     Both scans use exact predicates over the held binary64 values: no shared
     vertex means no contact, one shared vertex means contact only there, one
     shared edge means contact only along it.
+    A pair with no shared vertex first tries the projected edge test that
+    separated an earlier pair of the same scan (`heldEdgeTest`). Any separating
+    edge proves the pair disjoint, so the order of the tests never changes the
+    answer.
     The check of a moved operand (`meshbool.HasHeldFold`) stops at its first
     fold, so every pair of a facet it has finished is embedded. It skips such
     a pair after counting its step and keeps no pair memo.

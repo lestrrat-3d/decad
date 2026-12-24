@@ -226,6 +226,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		return nil
 	})
 	contacts.SkipEmpty = true
+	contacts.Run = sharedCrossingRunner()
 	if memo != nil {
 		// The scan asks for each facet pair once, so an empty memo answers none.
 		contacts.NoMemoLookup, contacts.NoMemoStore = memo.untouched(), memo.Closed

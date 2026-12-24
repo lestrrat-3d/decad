@@ -662,7 +662,7 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 					if coverBounds == nil {
 						coverBounds = make(roundedCoverBoundsCache)
 					}
-					cover, err := coverOfWithBounds(other, partners, reg.Probe, nil, coverBounds)
+					cover, err := coverOfWithBounds(other, partners, reg.interior(), nil, coverBounds)
 					if err != nil {
 						return nil, err
 					}

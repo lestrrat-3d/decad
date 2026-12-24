@@ -218,7 +218,7 @@ func brakeKeepSideReplay(ctx context.Context, m, other *BoolMesh, cuts map[int][
 					if shared != nil && shared.replay != nil {
 						twin = func(mm *BoolMesh, f, k int) (int, bool, error) { return mm.twinFacetReplay(ctx, f, k) }
 					}
-					cover, err := coverOf(other, partners, reg.Probe, twin)
+					cover, err := coverOf(other, partners, reg.interior(), twin)
 					if err != nil {
 						return nil, err
 					}

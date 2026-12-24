@@ -402,14 +402,20 @@ func contactPairSeparated(ma, mb *BoolMesh, pair ContactPair, last *separatingAx
 // classifyContactPair classifies one prepared facet pair, as
 // TriTriClassifyPrepared does.
 func classifyContactPair(ma, mb *BoolMesh, pair ContactPair) ContactBatchResult {
-	contact, err := TriTriClassifyCore(
+	return classifyContactPairShared(ma, mb, pair, nil)
+}
+
+// classifyContactPairShared is classifyContactPair reading edge crossings
+// through shared, which may be nil.
+func classifyContactPairShared(ma, mb *BoolMesh, pair ContactPair, shared *pairCrossings) ContactBatchResult {
+	contact, err := triTriClassifyShared(
 		TriCorners(ma, pair.I),
 		TriCorners(mb, pair.J),
 		XtriCorners(ma, pair.I),
 		XtriCorners(mb, pair.J),
 		ma.Norms[pair.I], mb.Norms[pair.J],
 		nil, nil, nil, nil, true,
-		ma.Fnorms[pair.I], mb.Fnorms[pair.J], true,
+		ma.Fnorms[pair.I], mb.Fnorms[pair.J], true, shared,
 	)
 	return ContactBatchResult{Contact: contact, Err: err}
 }

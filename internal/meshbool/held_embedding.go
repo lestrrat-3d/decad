@@ -810,6 +810,7 @@ func (e *heldEmbedding) cleanPairs(query []int, queryFacet []bool, tree *heldBox
 	collect, failOut := e.collect, e.failOut
 	var leafFacets [heldBoxLeafSize]int
 	var leafBoxes [heldBoxLeafSize][2]r3.Vec
+	var apart heldEdgeTest
 	for _, i := range query {
 		if !e.facetOpenFloat(i) {
 			if zeroXpt(e.normal(i)) {
@@ -861,7 +862,7 @@ func (e *heldEmbedding) cleanPairs(query []int, queryFacet []bool, tree *heldBox
 					if oriented && !BoxesOverlap(e.triBox(i), e.triBox(j)) {
 						continue
 					}
-					if !e.rowEmbedded(row, j) {
+					if !e.rowEmbedded(row, j, &apart) {
 						if collect {
 							*failOut = append(*failOut, [2]int{i, j})
 							continue
@@ -1305,11 +1306,22 @@ func (e *heldEmbedding) scanRow(i int) heldScanRow {
 }
 
 // rowEmbedded is pairEmbeddedOverlapping of the row's facet and facet j.
-func (e *heldEmbedding) rowEmbedded(row heldScanRow, j int) bool {
+//
+// apart is the edge test that separated an earlier pair, tried first: pairs
+// scanned in turn are often separated by the same one. Any separating edge
+// proves the pair disjoint, so it never changes the answer.
+func (e *heldEmbedding) rowEmbedded(row heldScanRow, j int, apart *heldEdgeTest) bool {
 	tj := e.h.Tris[j]
 	shares := sharesCorner(row.tri, tj)
-	if !shares && projectionsApart(row.projected, *e.projection(j), row.points, e.triCoordinates(tj)) {
-		return true
+	if !shares {
+		projected, points := *e.projection(j), e.triCoordinates(tj)
+		if apart.separates(row.projected, projected, row.points, points) {
+			return true
+		}
+		if found, ok := separatingEdge(row.projected, projected, row.points, points); ok {
+			*apart = found
+			return true
+		}
 	}
 	ok, _ := e.pairEmbeddedUnseparated(row.facet, j, row.tri, tj, shares)
 	return ok
@@ -1474,28 +1486,48 @@ func (e *heldEmbedding) projectionsSeparated(i, j int) bool {
 // projectionsApart is projectionsSeparated for the certificates a and b and the
 // corners pointsA and pointsB of two facets.
 func projectionsApart(a, b heldProjectedFacet, pointsA, pointsB [3][3]float64) bool {
-	for axis := range 3 {
+	_, ok := separatingEdge(a, b, pointsA, pointsB)
+	return ok
+}
+
+// heldEdgeTest names one edge test of a facet pair: the coordinate plane, the
+// edge, and whether the edge is the second facet's.
+type heldEdgeTest struct {
+	axis, edge int8
+	second     bool
+}
+
+// separatingEdge returns the first edge test that proves two facets apart.
+func separatingEdge(a, b heldProjectedFacet, pointsA, pointsB [3][3]float64) (heldEdgeTest, bool) {
+	for axis := range int8(3) {
 		if !a.stable[axis] || !b.stable[axis] {
 			continue
 		}
-		// Indexing the copies directly, not through a pointer, keeps these
-		// reads off the race detector: they are reads of this frame.
-		u, v := heldProjectionAxes(axis)
-		pa := [3][2]float64{{pointsA[0][u], pointsA[0][v]}, {pointsA[1][u], pointsA[1][v]},
-			{pointsA[2][u], pointsA[2][v]}}
-		pb := [3][2]float64{{pointsB[0][u], pointsB[0][v]}, {pointsB[1][u], pointsB[1][v]},
-			{pointsB[2][u], pointsB[2][v]}}
-		for k := range 3 {
-			n := (k + 1) % 3
-			if heldEdgeSeparates(a.signs[axis][k], pa[k][0], pa[k][1], pa[n][0], pa[n][1],
-				pb[0][0], pb[0][1], pb[1][0], pb[1][1], pb[2][0], pb[2][1]) ||
-				heldEdgeSeparates(b.signs[axis][k], pb[k][0], pb[k][1], pb[n][0], pb[n][1],
-					pa[0][0], pa[0][1], pa[1][0], pa[1][1], pa[2][0], pa[2][1]) {
-				return true
+		for k := range int8(3) {
+			for _, t := range [2]heldEdgeTest{{axis: axis, edge: k}, {axis: axis, edge: k, second: true}} {
+				if t.separates(a, b, pointsA, pointsB) {
+					return t, true
+				}
 			}
 		}
 	}
-	return false
+	return heldEdgeTest{}, false
+}
+
+// separates reports whether t's edge proves two facets apart.
+func (t heldEdgeTest) separates(a, b heldProjectedFacet, pointsA, pointsB [3][3]float64) bool {
+	if !a.stable[t.axis] || !b.stable[t.axis] {
+		return false
+	}
+	if t.second {
+		a, pointsA, pointsB = b, pointsB, pointsA
+	}
+	u, v := heldProjectionAxes(int(t.axis))
+	k, n := int(t.edge), (int(t.edge)+1)%3
+	// Indexing the copies directly, not through a pointer, keeps these
+	// reads off the race detector: they are reads of this frame.
+	return heldEdgeSeparates(a.signs[t.axis][k], pointsA[k][u], pointsA[k][v], pointsA[n][u], pointsA[n][v],
+		pointsB[0][u], pointsB[0][v], pointsB[1][u], pointsB[1][v], pointsB[2][u], pointsB[2][v])
 }
 
 // projectedEdgeSeparates reports whether edge (edge, edge+1) of triangle a,
@@ -2554,6 +2586,7 @@ func ExactRigidImage(b r3.Basis, t, p r3.Vec) proof.Xpt {
 // collapsed facet reports false and sends the caller through the ordered
 // repair scan.
 func (e *heldEmbedding) serialClean(query []int, queryFacet []bool) (bool, error) {
+	var apart heldEdgeTest
 	for _, i := range query {
 		if !e.facetOpenFloat(i) {
 			if zeroXpt(e.normal(i)) {
@@ -2566,7 +2599,7 @@ func (e *heldEmbedding) serialClean(query []int, queryFacet []bool) (bool, error
 		}
 		// pairEmbedded with facet i's box read once: nothing moves during
 		// this scan, so every call would read the same box.
-		budget, box := e.budget, e.triBox(i)
+		budget, box, row := e.budget, e.triBox(i), e.scanRow(i)
 		for _, j := range cands {
 			if err := budget.Step(); err != nil {
 				return false, err
@@ -2577,7 +2610,7 @@ func (e *heldEmbedding) serialClean(query []int, queryFacet []bool) (bool, error
 			if !BoxesOverlap(box, e.triBox(j)) {
 				continue
 			}
-			if !e.pairEmbeddedOverlapping(i, j) {
+			if !e.rowEmbedded(row, j, &apart) {
 				return false, nil
 			}
 		}

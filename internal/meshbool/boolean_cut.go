@@ -46,15 +46,34 @@ type Xseg struct {
 
 // CutRegion is one classified-to-be region of a subdivided facet: its exact
 // triangles, and its classification anchor — the partner facet whose plane
-// the region's bounding chain lies in, with a probe strictly inside the
-// region triangle adjacent to that chain. A region no chain bounds (a corner
-// piece an artificial split line severed) carries no anchor and is
-// classified by parity instead.
+// the region's bounding chain lies in, with a probe of the region triangle
+// adjacent to that chain. A region no chain bounds (a corner piece an
+// artificial split line severed) carries no anchor and is classified by parity
+// instead.
 type CutRegion struct {
 	Tris      [][3]proof.Xpt
 	Partner   [3]r3.Vec
 	HasAnchor bool
-	Probe     proof.Xpt
+	// cornerOf is one more than the index of the triangle Probe is a corner of,
+	// and zero when Probe is a centroid. It sits in HasAnchor's padding, so the
+	// struct a replay budget charges keeps its size.
+	cornerOf int32
+	// Probe is a point whose side of Partner's plane is the region's. Without
+	// an anchor it is the exact centroid of the first triangle. With one it is
+	// the anchor triangle's corner off the chain edge, or that triangle's
+	// centroid: the edge's two ends are ends or inner points of a contact
+	// segment, which lies in both facets' planes, so the centroid's exact
+	// plane determinant is one third of the corner's.
+	Probe proof.Xpt
+}
+
+// interior is a point strictly inside the region.
+func (r *CutRegion) interior() proof.Xpt {
+	if r.cornerOf == 0 {
+		return r.Probe
+	}
+	t := r.Tris[r.cornerOf-1]
+	return XCentroid(t[0], t[1], t[2])
 }
 
 // CutVert is one subdivision vertex: its exact 2D projection, its exact 3D
@@ -1057,7 +1076,7 @@ func (tc *TriCutter) IndexOf(poly []int, vi int) (int, error) {
 
 // RegionOf triangulates one final region polygon and finds its
 // classification anchor: the region triangle adjacent to a chain edge, whose
-// exact centroid probes the partner facet's plane side.
+// corner off that edge probes the partner facet's plane side.
 func (tc *TriCutter) RegionOf(poly []int, chainEdges map[[2]int]ChainAnchor) (CutRegion, error) {
 	points, err := tc.collectP2Into(tc.regionPoints)
 	if err != nil {
@@ -1093,7 +1112,8 @@ func (tc *TriCutter) RegionOf(poly []int, chainEdges map[[2]int]ChainAnchor) (Cu
 			}
 			reg.HasAnchor = true
 			reg.Partner = anchor.Partner
-			reg.Probe = XCentroid(corners[0], corners[1], corners[2])
+			reg.cornerOf = int32(len(reg.Tris))
+			reg.Probe = corners[(k+2)%3]
 			break
 		}
 	}
