@@ -5,11 +5,13 @@ import (
 	"errors"
 
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
+	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedunion"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -48,6 +50,37 @@ func RebuildStacked(ctx context.Context, op meshbool.OperationKind, env topo.Env
 		return nil, false, nil
 	}
 	return stackedUnion(ctx, env, []*topo.Body{a, b}, mark, true)
+}
+
+// CutStackedMany removes every tool from target in one stacked build, when
+// target is a turned solid or remembers the prisms it was built from (Part G §3
+// "Cut by several tools"). Two tools may touch or overlap: the result is target
+// less their union. A stack of one outer outline is left to the pair routes,
+// which keep it a stack. matched=false with a nil error is a silent miss, and
+// only cancellation returns an error. The result's planar faces inherit
+// operand roles as a pair's do (§11).
+func CutStackedMany(ctx context.Context, env topo.Env, target *topo.Body, tools []*topo.Body) (*topo.Body, bool, error) {
+	switch p := target.Payload.(type) {
+	case revolveplan.Payload, breprecord.Payload:
+	case stackedrecord.Payload:
+		if len(p.OuterRuns()) == 1 {
+			return nil, false, nil
+		}
+	default:
+		return nil, false, nil
+	}
+	operands := append([]*topo.Body{target}, tools...)
+	body, ok, err := stackedUnion(ctx, env, operands, exprCut, true)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	if err := boolupstream.AttachCut(ctx, body, target, tools); err != nil {
+		return nil, false, err
+	}
+	if err := RememberSources(ctx, meshbool.OpCut, body, operands); err != nil {
+		return nil, false, err
+	}
+	return body, true, nil
 }
 
 func stackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body, mark int, joinedOnly bool) (*topo.Body, bool, error) {

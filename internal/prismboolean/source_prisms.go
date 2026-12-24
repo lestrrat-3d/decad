@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
@@ -37,12 +38,14 @@ type SourcePrisms struct {
 	left, right *SourcePrisms
 	count       int  // leaves below, itself included
 	curved      bool // a leaf has a circular wall
+	turned      bool // a leaf is a ring of a turned solid
 }
 
 // combined is the Boolean of two nodes in one frame.
 func combined(left, right *SourcePrisms, mark int) *SourcePrisms {
 	return &SourcePrisms{frame: left.frame, mark: mark, left: left, right: right,
-		count: left.count + right.count, curved: left.curved || right.curved}
+		count: left.count + right.count, curved: left.curved || right.curved,
+		turned: left.turned || right.turned}
 }
 
 // sourceList is a SourcePrisms read out for one build.
@@ -125,11 +128,60 @@ func (s sourceList) holds(in func(prism int) bool) bool {
 	return stack[0]
 }
 
-// sourcePrismsOf is the prisms body was built from: those it remembers, or
-// itself when it is an admitted prism. remembered tells the two apart.
-func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body) (src *SourcePrisms, remembered bool, err error) {
+// sourceFrame is the frame the first operand that states one holds its source
+// prisms in. A turned solid states none: its cylinders are read in this frame.
+func sourceFrame(operands []*topo.Body) (r3.Frame, bool) {
+	for _, operand := range operands {
+		if src, ok := operand.UnionSources.(*SourcePrisms); ok {
+			return src.frame, true
+		}
+		if p, ok := operand.Payload.(prismrecord.Payload); ok {
+			return p.Frame, true
+		}
+	}
+	return r3.Frame{}, false
+}
+
+// turnedSources is a turned solid's rings as source prisms in frame ref, nil
+// when revolveplan.Payload.TurnedCells states none.
+func turnedSources(budget *proofbound.WorkBudget, rp revolveplan.Payload, ref r3.Frame) (*SourcePrisms, error) {
+	cells, ok, err := rp.TurnedCells(budget, ref, maxSourcePrisms)
+	if err != nil || !ok {
+		return nil, err
+	}
+	var all *SourcePrisms
+	for _, cell := range cells {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
+		leaf := func(loop momentinput.LoopRecord) *SourcePrisms {
+			return &SourcePrisms{frame: ref, count: 1, curved: true, turned: true, prism: &stackedrecord.Slab{
+				Regions: []momentinput.Profile{{Outer: loop}}, Z0: cell.Z0, Z1: cell.Z1,
+			}}
+		}
+		ring := leaf(cell.Outer)
+		if cell.Bored {
+			ring = combined(ring, leaf(cell.Inner), exprCut)
+		}
+		if all == nil {
+			all = ring
+			continue
+		}
+		all = combined(all, ring, exprUnion)
+	}
+	return all, nil
+}
+
+// sourcePrismsOf is the prisms body was built from: those it remembers, the
+// rings of a turned solid read in frame ref, or itself when it is an admitted
+// prism. remembered tells the last apart.
+func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body, ref r3.Frame) (src *SourcePrisms, remembered bool, err error) {
 	if src, ok := body.UnionSources.(*SourcePrisms); ok {
 		return src, true, nil
+	}
+	if rp, ok := body.Payload.(revolveplan.Payload); ok {
+		src, err := turnedSources(budget, rp, ref)
+		return src, src != nil, err
 	}
 	p, ok := body.Payload.(prismrecord.Payload)
 	if !ok || p.SurfaceResult || prismrecord.HasInset(p) || p.SectionDelta != 0 ||
@@ -166,12 +218,23 @@ func AnyCurvedJoin(operands []*topo.Body) bool {
 	return false
 }
 
+// HasTurnedSource reports whether body remembers the prisms it was built from,
+// a ring of a turned solid among them.
+func HasTurnedSource(body *topo.Body) bool {
+	src, ok := body.UnionSources.(*SourcePrisms)
+	return ok && src.turned
+}
+
 // gatherSources combines every operand's source prisms by mark, in operand
 // order, with their one placement. remembered reports whether any operand is a
 // joined body. A nil result means an operand has none, or stands elsewhere.
 func gatherSources(budget *proofbound.WorkBudget, operands []*topo.Body, mark int) (all *SourcePrisms, xform r3.Transform, remembered bool, err error) {
+	ref, ok := sourceFrame(operands)
+	if !ok {
+		return nil, r3.Transform{}, false, nil
+	}
 	for i, operand := range operands {
-		src, joined, err := sourcePrismsOf(budget, operand)
+		src, joined, err := sourcePrismsOf(budget, operand, ref)
 		if err != nil || src == nil {
 			return nil, r3.Transform{}, false, err
 		}
@@ -207,7 +270,7 @@ func RememberSources(ctx context.Context, op meshbool.OperationKind, result *top
 	result.UnionSources = nil
 	err := func() error {
 		budget := proofbound.NewWorkBudget(ctx)
-		if own, _, err := sourcePrismsOf(budget, result); err != nil || own != nil {
+		if own, _, err := sourcePrismsOf(budget, result, r3.Frame{}); err != nil || own != nil {
 			return err
 		}
 		all, xform, remembered, err := gatherSources(budget, operands, mark)

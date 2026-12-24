@@ -1002,6 +1002,7 @@
 4	0.05	TestMovedExactCutIsNotReadAtItsOperands
 4	0.11	TestExactCutProvesThinWall
 4	0.14	TestExactCutWithRoundWallScales
+4	2.41	TestTurnedSolidAxialCutsStayExact
 5	0.01	FuzzFillet
 5	0.01	TestArrangeRefusals
 5	0.01	TestAsymmetricChamferRevolveJunction

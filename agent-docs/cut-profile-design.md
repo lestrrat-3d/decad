@@ -16,7 +16,9 @@ that cut directly from a sketch (an extrude or revolve with the cut operation).
 - The tools are built under a private construction context: they are never
   public history and are retired before the call returns.
 - With more than one profile, the tools are united in order and the target is
-  cut once (`combineTools` with `merge`). Profiles whose tools overlap are one
+  cut once (`combineTools` with `merge`). A turned or joined target is cut by all
+  of them in one exact build where that admits them
+  (`agent-docs/prism-boolean-design.md` Part G §3 "Cut by several tools"). Profiles whose tools overlap are one
   removed volume; the many-tool union avoids cutting a target that already
   holds a coarse mesh from an earlier cut. Tools that are apart from one
   another and too many for one union scene are cut one at a time instead,

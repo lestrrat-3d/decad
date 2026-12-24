@@ -59,6 +59,24 @@ func AttachUnion(ctx context.Context, result *topo.Body, operands []*topo.Body) 
 	return nil
 }
 
+// AttachCut is Attach for a Cut of target by several tools at once.
+func AttachCut(ctx context.Context, result, target *topo.Body, tools []*topo.Body) error {
+	if !carries(result.Payload) {
+		return nil
+	}
+	CarryRounding(result, append([]*topo.Body{target}, tools...)...)
+	read := []operand{readOperand(target, false)}
+	for _, tool := range tools {
+		read = append(read, readOperand(tool, true))
+	}
+	table, err := attributeAll(ctx, result, read)
+	if err != nil {
+		return err
+	}
+	attach(result, table)
+	return nil
+}
+
 // attach records a table on result's payload and faces; an empty one changes
 // nothing.
 func attach(result *topo.Body, table topo.UpstreamRoles) {

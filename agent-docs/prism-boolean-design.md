@@ -2446,6 +2446,57 @@ A miss leaves the pair to the mesh path, whose result ends the chain of exact
 joins. The sources change no reading, so the body digest skips them. Role
 inheritance reads the operands as they stand (§11).
 
+##### Turned solid as source prisms
+
+A full solid `Revolve` whose section has only edges along and across the axis
+is a stack of rings, and each ring is one cylinder less another. It therefore
+states source prisms of its own (`revolveplan.Payload.TurnedCells`,
+`prismboolean.turnedSources`), and a `Cut`, `Union` or `Intersect` with prisms
+along its axis builds from them. The section may hold a bore, steps, and
+grooves in the wall or in an end face. This is the last analytic route, so a
+pair another route admits keeps that route's result.
+
+- **Reading.** Sort the levels of the edges across the axis. Between two
+  neighbouring levels the section's boundary is the set of edges along the axis
+  that cover the span. The boundary is one closed loop, so by parity the section
+  fills the gap between the first and second of them by radius, the third and
+  fourth, and so on. Each gap is one ring over that span.
+- **Frame.** The rings are stated in the frame of the first operand that has
+  one. `prismplacement.ComposeExact` must state the map between the two frames
+  exactly, and the map must be a signed permutation of the axes that takes the
+  revolve axis to the sweep direction, so a circle about the axis is the same
+  set in both. The sweep turns a rim through `U×V` of the revolve frame's held
+  axes, so its held normal must equal that product exactly. Every center, level
+  and radius must be a float exactly.
+- **Work.** Every edge and every edge read against a span is one budget step, so
+  the scan stops when its context ends. A section whose rings would hold more
+  cylinders than a body remembers sources misses before the scan passes that
+  count.
+- **Misses.** A partial turn, a sheet, any axis, section or snap bound, a
+  section hole, a slanted or curved edge, a section on both sides of the axis,
+  a radius within the axis classification tolerance, a revolve frame whose held
+  normal is a rounded one, and a tool frame turned about the axis have no such reading. The pair keeps the mesh path. So does a
+  pair of two turned solids, neither of which states a frame.
+- **Later mesh Booleans.** The result has no held mesh, so a later mesh Boolean
+  meshes it afresh, and at the shared operand chord its volume bound would be
+  looser than one built on a mesh result of the same part. A body that remembers
+  a turned source is therefore meshed at half that chord, no finer than its own
+  floor (`booleaneval.evaluationOperandChord`, `prismboolean.HasTurnedSource`).
+  A turned plate with plain through holes alone can still state a looser volume
+  after a later cross cut than the mesh route does, because that route takes its
+  volume from the contained-Cut reading
+  (`agent-docs/contained-cut-moments-design.md`).
+
+##### Cut by several tools
+
+`CutExtrude` and `CutRevolve` with several profiles, and any `combineTools` cut
+that merges its tools, first try `prismboolean.CutStackedMany`: the target less
+every tool, in one stacked build. It admits a target that is a turned solid, or
+that remembers its sources and is a BRep or a stack of more than one outer
+outline. The scene limit is the many-prism one, so a bolt circle past the pair
+Union's 16 whole circles builds. A miss unites the tools pair by pair as
+before. A stack of one outer outline always does, and stays a stack.
+
 ##### Kept edges
 
 A selector that names a joined body's round edge by its ends must name it on a

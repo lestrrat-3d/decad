@@ -6,6 +6,8 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
+	"github.com/lestrrat-3d/decad/internal/prismboolean"
+	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
 // combineTools applies op between b and each tool in order and commits the
@@ -32,6 +34,17 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 	start := d.producerAt(ctx) + privateSpan
 	ref := start
 	var warnings opdiagnostic.CompositeSummaries
+	acc := b
+	if merge && op == meshbool.OpCut && len(tools) > 1 {
+		cut, ok, err := cutTogether(ctx, d, b, tools, ref)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			acc, tools = cut, nil
+			ref++
+		}
+	}
 	if merge && len(tools) > 1 {
 		merged := tools[0]
 		for _, tool := range tools[1:] {
@@ -48,7 +61,6 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 		}
 		tools = []*Body{merged}
 	}
-	acc := b
 	for _, tool := range tools {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -80,6 +92,25 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 		return nil, err
 	}
 	return acc, nil
+}
+
+// cutTogether removes every tool from b in one exact build where
+// prismboolean.CutStackedMany admits them, before the tools are united pair by
+// pair. It is in root to read the bodies' nodes and d's evaluation context.
+func cutTogether(ctx context.Context, d *Document, b *Body, tools []*Body, ref producerID) (*Body, bool, error) {
+	ctx, err := d.evalContext(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	nodes := make([]*topo.Body, len(tools))
+	for i, tool := range tools {
+		nodes[i] = bodyNode(tool)
+	}
+	node, ok, err := prismboolean.CutStackedMany(ctx, envOf(documentNode(d), ref), bodyNode(b), nodes)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	return bodyHandle(node), true, nil
 }
 
 // toolStep is one boolean of a combineToolSteps chain: op applies tool to the
