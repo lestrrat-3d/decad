@@ -156,6 +156,12 @@ type BoolMesh struct {
 	// operation that leaves the gate to verification (agent-docs/command-api-design.md §3.1).
 	LeaveChainGate bool
 	ChainRefusal   error
+	// Along is set by the mesh pass on the first operand where a corner lies on a crease that runs along the other
+	// operand. Its answer bounds the result's surface there. The corners' own places stay unproven.
+	Along *AlongRead
+	// Unplaced marks the vertices of an operand whose place nothing proves, nil for none.
+	Unplaced []bool
+	patches  []SurfacePatch // what ApplyPatches raised
 	// Corners is set by the mesh pass on the first operand: how close the two surfaces are where the rim has corners.
 	Corners CornerSurface
 	// Surface, when positive, is how far apart the operand's held and true boundary lie at most, for one whose vertex

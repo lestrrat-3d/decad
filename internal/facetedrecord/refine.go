@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
@@ -28,7 +29,7 @@ func (fp Payload) RefinedSurfaceBounds(ctx context.Context, target float64, limi
 	cross := make([]float64, len(fp.Tris))
 	for t, tri := range fp.Tris {
 		cross[t] = max(fp.VertexBound[tri[0]], fp.VertexBound[tri[1]], fp.VertexBound[tri[2]])
-		if fp.WideBound() != nil {
+		if fp.WideBound() != nil || len(topo.SurfaceChecks(fp.HeldChecks)) > 0 {
 			cross[t] = math.Inf(1)
 		}
 	}

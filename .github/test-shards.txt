@@ -647,3 +647,7 @@
 15	4.02	TestSharedConeDroppedTrialLeavesNoState
 15	0.29	TestSharedConeKeptTrialWritesState
 15	4.19	TestSharedConeOppositeSides
+15	3.69	TestFirstReadStatesOneBound
+15	1.28	TestFirstReadFollowsAPlacement
+15	4.78	TestBooleanReadsNearPatchesOnly
+15	0.40	TestReadersUseTheSurfaceBound

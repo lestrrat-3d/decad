@@ -1,6 +1,7 @@
 package facetedrecord
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"math/big"
@@ -181,6 +182,12 @@ type Payload struct {
 	// Tris, so a rewrite of the mesh drops it and the body derives a wider one.
 	Wide     *topo.WideBound
 	WideMesh occupancy.Binding
+	// LateWide is the body's topo.Body.LateWide, bound to the mesh as Wide is.
+	LateWide     *topo.WideBound
+	LateWideMesh occupancy.Binding
+	// Unplaced marks the vertices whose place nothing proves, by index in Verts.
+	Unplaced     []bool
+	UnplacedMesh occupancy.Binding
 
 	// Boundary bounds how far apart the held mesh and the true boundary lie, where a corner's vertex bound overstates that
 	// (agent-docs/faceted-vertex-bounds-design.md §3.2.3). It is read only while BoundaryMesh matches Verts and Tris.
@@ -221,6 +228,59 @@ func (fp *Payload) BindWide(w *topo.WideBound) {
 	if w != nil {
 		fp.WideMesh = occupancy.Bind(fp.Verts, fp.Tris)
 	}
+}
+
+// BindUnplaced marks the vertices whose place nothing proves (topo.VertexNote.Wide), nil for none.
+func (fp *Payload) BindUnplaced(marks []bool) {
+	fp.Unplaced, fp.UnplacedMesh = nil, occupancy.Binding{}
+	if slices.Contains(marks, true) {
+		fp.Unplaced, fp.UnplacedMesh = marks, occupancy.Bind(fp.Verts, fp.Tris)
+	}
+}
+
+// UnplacedVertices is the marks BindUnplaced stated for this held mesh, or nil.
+func (fp Payload) UnplacedVertices() []bool {
+	if len(fp.Unplaced) != len(fp.Verts) || !fp.UnplacedMesh.Matches(fp.Verts, fp.Tris) {
+		return nil
+	}
+	return fp.Unplaced
+}
+
+// Settled is body's faceted payload for a reader of distances between surfaces: its MeshBound takes in the patches of
+// body's surface checks, which it reads on their first use, or the late WideBound's reach where they have no bound.
+func Settled(ctx context.Context, body *topo.Body) (Payload, bool, error) {
+	fp, ok := body.Payload.(Payload)
+	if !ok || len(body.SurfaceChecks()) == 0 {
+		return fp, ok, nil
+	}
+	bound, err := body.SurfaceBound(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			return fp, ok, ctx.Err()
+		}
+		bound = math.MaxFloat64 / 4
+		if body.LateWide != nil {
+			bound = body.LateWide.Reach
+		}
+	}
+	fp.MeshBound = max(fp.MeshBound, bound)
+	return fp, ok, nil
+}
+
+// BindLateWide states w as LateWide for the payload's own held mesh.
+func (fp *Payload) BindLateWide(w *topo.WideBound) {
+	fp.LateWide, fp.LateWideMesh = w, occupancy.Binding{}
+	if w != nil {
+		fp.LateWideMesh = occupancy.Bind(fp.Verts, fp.Tris)
+	}
+}
+
+// LateWideBound is the bound BindLateWide stated for this held mesh, or nil.
+func (fp Payload) LateWideBound() *topo.WideBound {
+	if fp.LateWide == nil || !fp.LateWideMesh.Matches(fp.Verts, fp.Tris) {
+		return nil
+	}
+	return fp.LateWide
 }
 
 // BindBoundary states bound as Boundary for the payload's own held mesh, or drops the one it had when bound is no

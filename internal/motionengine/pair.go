@@ -86,7 +86,7 @@ func (r *Run) settleConstant(i, k int) error {
 	pair := &r.Pairs[i][k]
 	pair.Constant = false
 	mover, partner := r.Movers[i].Body, r.Partner(i, k)
-	boxProven := measurement.BoxesDisjoint(mover.Bounds, partner.Bounds)
+	boxProven := measurement.BoxesDisjoint(mover.StatedBounds(), partner.StatedBounds())
 	res, fast := pairkernel.AxisBoxes(mover, partner)
 	if !fast {
 		var err error
@@ -243,7 +243,7 @@ func (r *Run) evaluatePair(mp *Pose, i, k int, a, b *Placed) error {
 	if b != nil {
 		target, etaB, allowance = b.Body, b.eta, proofbound.AbsSumUpper(a.allowance, b.allowance)
 	}
-	boxProven := measurement.BoxesDisjoint(a.Body.Bounds, target.Bounds)
+	boxProven := measurement.BoxesDisjoint(a.Body.StatedBounds(), target.StatedBounds())
 	res, fast := pairkernel.AxisBoxes(a.Body, target)
 	if !fast {
 		var err error
@@ -752,7 +752,7 @@ func BodyPoints(b *topo.Body, hull bool) (cornerReading, bool) {
 			}
 		}
 	}
-	lo, hi, ok := motionbound.BoxCornersExact(b.Bounds, new(big.Rat))
+	lo, hi, ok := motionbound.BoxCornersExact(b.StatedBounds(), new(big.Rat))
 	if !ok {
 		return cornerReading{}, false
 	}

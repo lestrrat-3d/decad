@@ -3791,3 +3791,4 @@
 15	0.65	TestCoilCutBoundsEndCorners
 15	0.05	TestTessellateFarSlenderCylinder
 15	1.24	TestExactCopyStatesItsSourcesVolume
+15	0.25	TestVerifyDecidesAChainOfLongSpans

@@ -180,6 +180,11 @@ func replayBoxes(ctx context.Context, body *topo.Body, mesh *topo.Mesh, move r3.
 	if body == nil || mesh == nil || budget == nil || len(mesh.Vertices) == 0 || !proofbound.FiniteVec(move) || !proofbound.FiniteVec(body.Bounds.Min) || !proofbound.FiniteVec(body.Bounds.Max) || proofbound.IsNonFinite(body.Bounds.Bound.Base()) || body.Bounds.Bound.Base() < 0 || proofbound.IsNonFinite(mesh.Bound) || mesh.Bound < 0 {
 		return ReplayBox{}, errShiftAuthNoFiniteReplayEnclosure
 	}
+	surface, err := body.SurfaceBound(ctx)
+	if err != nil {
+		return ReplayBox{}, err
+	}
+	trueBound := max(body.Bounds.Bound.Base(), surface)
 	if err := budget.ReserveRecords(ctx, 256); err != nil {
 		return ReplayBox{}, err
 	}
@@ -220,11 +225,11 @@ func replayBoxes(ctx context.Context, body *topo.Body, mesh *topo.Mesh, move r3.
 	for i := range 3 {
 		bl, bh, delta := [3]float64{body.Bounds.Min.X, body.Bounds.Min.Y, body.Bounds.Min.Z}[i], [3]float64{body.Bounds.Max.X, body.Bounds.Max.Y, body.Bounds.Max.Z}[i], [3]float64{move.X, move.Y, move.Z}[i]
 		var err error
-		out.TrueLo[i], err = calc(bl, delta, body.Bounds.Bound.Base(), '-')
+		out.TrueLo[i], err = calc(bl, delta, trueBound, '-')
 		if err != nil {
 			return ReplayBox{}, err
 		}
-		out.TrueHi[i], err = calc(bh, delta, body.Bounds.Bound.Base(), '+')
+		out.TrueHi[i], err = calc(bh, delta, trueBound, '+')
 		if err != nil {
 			return ReplayBox{}, err
 		}

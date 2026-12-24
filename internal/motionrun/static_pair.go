@@ -24,7 +24,7 @@ func ClassifyStaticPair(mover, stationary *topo.Body, moverValid, stationaryVali
 		return StaticPairInvalid, 0
 	}
 	if sweptOK {
-		if lower, ok := motionbound.SweptBoxLower(sweptLo, sweptHi, stationary.Bounds); ok {
+		if lower, ok := motionbound.SweptBoxLower(sweptLo, sweptHi, stationary.StatedBounds()); ok {
 			return StaticPairExcluded, lower
 		}
 	}

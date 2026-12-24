@@ -157,7 +157,11 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 	if err != nil {
 		return SectionOutline{}, err
 	}
-	if !mesh.n.BoundaryOK || proofbound.IsNonFinite(mesh.n.Bound) || mesh.n.Bound < 0 {
+	surface, err := mesh.n.SurfaceBound(ctx)
+	if err != nil {
+		return SectionOutline{}, err
+	}
+	if !mesh.n.BoundaryOK || proofbound.IsNonFinite(surface) || surface < 0 {
 		return SectionOutline{}, fmt.Errorf(`%w: a section outline needs a verified finite mesh boundary bound`, ErrUnsupported)
 	}
 	outlines, dist, err := meshslice.Slice(ctx, mesh.n.Vertices, mesh.n.Triangles, plane.Origin(), plane.N())
@@ -170,8 +174,8 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 	scale := max(meshslice.MaxAbs(outlines), mesh.vertexScale())
 	o := plane.Origin()
 	scale = max(scale, o.X, o.Y, o.Z, -o.X, -o.Y, -o.Z)
-	bound := mesh.n.Bound
-	if _, faceted := ownNode(b).ReadPayload().(facetedrecord.Payload); faceted {
+	bound := surface
+	if _, faceted := ownNode(b).ReadPayload().(facetedrecord.Payload); faceted && surface == mesh.n.Bound {
 		// The cut's points lie on facets that meet the plane, and a reading
 		// of the true section's nearness to the loops can reach facets within
 		// the global bound of it, so the slab of that half-width about the

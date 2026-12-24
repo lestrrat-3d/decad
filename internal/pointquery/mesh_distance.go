@@ -37,7 +37,11 @@ func RatIntervalMeasurement(lo, hi *big.Rat) (measurement.Measurement, bool) {
 // for. An interior or boundary point has distance zero; when membership cannot
 // be proved the lower bound is zero.
 func BodyDistance(ctx context.Context, p r3.Vec, mesh *topo.Mesh) (measurement.Measurement, error) {
-	if !mesh.BoundaryOK || proofbound.IsNonFinite(mesh.Bound) || mesh.Bound < 0 {
+	surface, err := mesh.SurfaceBound(ctx)
+	if err != nil {
+		return measurement.Measurement{}, err
+	}
+	if !mesh.BoundaryOK || proofbound.IsNonFinite(surface) || surface < 0 {
 		return measurement.Measurement{}, fmt.Errorf(`%w: point distance needs a verified finite mesh boundary bound`, decaderr.ErrUnsupported)
 	}
 	distanceSquared, err := MeshDistanceSquared(ctx, p, mesh.Vertices, mesh.Triangles)
@@ -52,10 +56,13 @@ func BodyDistance(ctx context.Context, p r3.Vec, mesh *topo.Mesh) (measurement.M
 // the mesh and reports where the point lies.
 func bodyDistanceFrom(ctx context.Context, p r3.Vec, mesh *topo.Mesh, distanceSquared *big.Rat) (measurement.Measurement, Location, error) {
 	location := Undecided
+	surface, err := mesh.SurfaceBound(ctx)
+	if err != nil {
+		return measurement.Measurement{}, location, err
+	}
 	if mesh.SymDiffOK {
-		var err error
 		location, err = LocateWithDistance(ctx, p, mesh.Vertices, mesh.Triangles,
-			mesh.Bound, mesh.VolSymDiff, distanceSquared)
+			surface, mesh.VolSymDiff, distanceSquared)
 		if err != nil {
 			return measurement.Measurement{}, location, err
 		}
@@ -68,7 +75,7 @@ func bodyDistanceFrom(ctx context.Context, p r3.Vec, mesh *topo.Mesh, distanceSq
 	if proofbound.IsNonFinite(distanceLo) || proofbound.IsNonFinite(distanceHi) {
 		return measurement.Measurement{}, location, fmt.Errorf(`%w: point distance exceeds the representable range`, decaderr.ErrUnsupported)
 	}
-	bound := proofarith.FloatRat(mesh.Bound)
+	bound := proofarith.FloatRat(surface)
 	lo := new(big.Rat)
 	if location == Outside {
 		lo.Sub(proofarith.FloatRat(distanceLo), bound)
