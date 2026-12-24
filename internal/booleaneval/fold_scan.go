@@ -16,6 +16,17 @@ type foldScan struct {
 
 type foldScanKey struct{}
 
+// takeFoldScan returns the scan holder foldLast gave this attempt, nil when it
+// gave none, and a context without it. The attempt keeps its context for the
+// check it leaves to verification, and that check scans first.
+func takeFoldScan(ctx context.Context) (context.Context, *foldScan) {
+	fold, _ := ctx.Value(foldScanKey{}).(*foldScan)
+	if fold == nil {
+		return ctx, nil
+	}
+	return context.WithValue(ctx, foldScanKey{}, (*foldScan)(nil)), fold
+}
+
 func (f *foldScan) leave(scan func() error) { f.scan = scan }
 
 // settle runs the scan left, if any, and returns errShiftDeclined when the

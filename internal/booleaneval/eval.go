@@ -352,7 +352,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	shifts map[int]pieceShift, ordered *ReplayShifts, replay *proofbound.ReplayBudget, fixed *FixedShiftedTool, targetAllowance float64) (Evaluation, error) {
 	// An earlier move is charged as a shift is, by an attempt that itself moves nothing too.
 	earlier := boolshift.EarlierMoveOf(ctx)
-	fold, _ := ctx.Value(foldScanKey{}).(*foldScan)
+	ctx, fold := takeFoldScan(ctx)
 	hasShifts := len(shifts) > 0 || (ordered != nil && ordered.Len() > 0) || earlier.Distance > 0
 	if err := ctx.Err(); err != nil {
 		return Evaluation{}, err

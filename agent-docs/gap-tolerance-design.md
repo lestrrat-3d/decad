@@ -338,7 +338,8 @@ The scan costs as much as the contact gate, and the gate refuses most attempts. 
 after the gate has passed (`booleaneval.foldLast`), and before it reports any refusal but a contact. A contact
 refusal carries the scan with it. The search runs that scan before it takes a new contact from the refusal
 (`settleFold`), because a folded mesh's contacts name nothing to open. Otherwise the search moves on whether the
-mesh folds or not, so leaving the scan out changes no outcome.
+mesh folds or not, so leaving the scan out changes no outcome. The order belongs to that one attempt: a gate the
+attempt leaves to `Verify` scans first, so its refusal still names the fold.
 
 The moved operand's retained tags (`agent-docs/faceted-source-retention-design.md` §3.1) follow the move
 (`MovedGroup`, `internal/boolshift/moved_tag.go`). A face of a piece translated by `s` lies on its tag translated
