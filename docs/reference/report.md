@@ -432,7 +432,7 @@ DiagnosticCode is the stable, branchable reason code (verification §1.1) — a
 named-text enum whose stable String() token, never the iota value, is the
 identity a caller and a log share.
 
-<a name="DiagMeasurementBeyondTolerance"></a><a name="DiagUndecidedValidity"></a><a name="DiagInvalidBody"></a><a name="DiagWallTooThin"></a><a name="DiagUndercut"></a><a name="DiagUndecidedWall"></a><a name="DiagUndecidedUndercut"></a><a name="DiagUndecidedMinRadius"></a><a name="DiagInterference"></a><a name="DiagUndecidedPair"></a><a name="DiagUndecidedClearance"></a><a name="DiagUndecidedInterference"></a><a name="DiagUnsupportedPairPayload"></a><a name="DiagUnsupportedPairContact"></a><a name="DiagUnsupportedPairPipeline"></a><a name="DiagUnsupportedPairSheet"></a><a name="DiagSheetSolidCrossing"></a><a name="DiagUnsupportedSurveyPayload"></a><a name="DiagSurveyPrerequisite"></a><a name="DiagToleranceReferenceUnavailable"></a><a name="DiagMotionCollision"></a><a name="DiagMotionClearanceViolated"></a><a name="DiagMotionUndecidedInterval"></a><a name="DiagMotionUndecidedClearance"></a><a name="DiagJointBoxBudgetExhausted"></a>
+<a name="DiagMeasurementBeyondTolerance"></a><a name="DiagUndecidedValidity"></a><a name="DiagInvalidBody"></a><a name="DiagWallTooThin"></a><a name="DiagUndercut"></a><a name="DiagUndecidedWall"></a><a name="DiagUndecidedUndercut"></a><a name="DiagUndecidedMinRadius"></a><a name="DiagInterference"></a><a name="DiagUndecidedPair"></a><a name="DiagUndecidedClearance"></a><a name="DiagUndecidedInterference"></a><a name="DiagUnsupportedPairPayload"></a><a name="DiagUnsupportedPairContact"></a><a name="DiagUnsupportedPairPipeline"></a><a name="DiagUnsupportedPairSheet"></a><a name="DiagSheetSolidCrossing"></a><a name="DiagUnsupportedSurveyPayload"></a><a name="DiagSurveyPrerequisite"></a><a name="DiagToleranceReferenceUnavailable"></a><a name="DiagMotionCollision"></a><a name="DiagMotionClearanceViolated"></a><a name="DiagMotionUndecidedInterval"></a><a name="DiagMotionUndecidedClearance"></a><a name="DiagJointBoxBudgetExhausted"></a><a name="DiagUnprovenConnection"></a>
 
 <pre>const (
     // DiagMeasurementBeyondTolerance — a bounded reading&#39;s Bound exceeds rel*Ref
@@ -561,6 +561,13 @@ identity a caller and a log share.
     // ReadingNone; Message names the budget and the cells it held.
     // Contributes Suspect.
     DiagJointBoxBudgetExhausted
+    // DiagUnprovenConnection — a faceted solid meets itself along an edge or at
+    // a point once vertices closer than their own position bounds are read as
+    // one: the held boundary is closed, but parts of the body are not proven
+    // joined over an area, as two bodies touching at an edge or a corner and
+    // joined by the gap tolerance are not. Reading ReadingNone. Contributes
+    // Suspect.
+    DiagUnprovenConnection
 )</pre>
 
 <a name="DiagnosticCode.String"></a>

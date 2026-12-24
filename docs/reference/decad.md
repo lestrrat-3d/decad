@@ -1213,7 +1213,7 @@ package.
     SurveyConcaveRadius = report.SurveyConcaveRadius
 )</pre>
 
-<a name="DiagMeasurementBeyondTolerance"></a><a name="DiagUndecidedValidity"></a><a name="DiagInvalidBody"></a><a name="DiagWallTooThin"></a><a name="DiagUndercut"></a><a name="DiagUndecidedWall"></a><a name="DiagUndecidedUndercut"></a><a name="DiagUndecidedMinRadius"></a><a name="DiagInterference"></a><a name="DiagUndecidedPair"></a><a name="DiagUndecidedClearance"></a><a name="DiagUndecidedInterference"></a><a name="DiagUnsupportedPairPayload"></a><a name="DiagUnsupportedPairContact"></a><a name="DiagUnsupportedPairPipeline"></a><a name="DiagUnsupportedPairSheet"></a><a name="DiagSheetSolidCrossing"></a><a name="DiagUnsupportedSurveyPayload"></a><a name="DiagSurveyPrerequisite"></a><a name="DiagToleranceReferenceUnavailable"></a><a name="DiagMotionCollision"></a><a name="DiagMotionClearanceViolated"></a><a name="DiagMotionUndecidedInterval"></a><a name="DiagMotionUndecidedClearance"></a><a name="DiagJointBoxBudgetExhausted"></a>
+<a name="DiagMeasurementBeyondTolerance"></a><a name="DiagUndecidedValidity"></a><a name="DiagInvalidBody"></a><a name="DiagWallTooThin"></a><a name="DiagUndercut"></a><a name="DiagUndecidedWall"></a><a name="DiagUndecidedUndercut"></a><a name="DiagUndecidedMinRadius"></a><a name="DiagInterference"></a><a name="DiagUndecidedPair"></a><a name="DiagUndecidedClearance"></a><a name="DiagUndecidedInterference"></a><a name="DiagUnsupportedPairPayload"></a><a name="DiagUnsupportedPairContact"></a><a name="DiagUnsupportedPairPipeline"></a><a name="DiagUnsupportedPairSheet"></a><a name="DiagSheetSolidCrossing"></a><a name="DiagUnsupportedSurveyPayload"></a><a name="DiagSurveyPrerequisite"></a><a name="DiagToleranceReferenceUnavailable"></a><a name="DiagMotionCollision"></a><a name="DiagMotionClearanceViolated"></a><a name="DiagMotionUndecidedInterval"></a><a name="DiagMotionUndecidedClearance"></a><a name="DiagJointBoxBudgetExhausted"></a><a name="DiagUnprovenConnection"></a>
 
 <pre>const (
     DiagMeasurementBeyondTolerance    = report.DiagMeasurementBeyondTolerance
@@ -1241,6 +1241,7 @@ package.
     DiagMotionUndecidedInterval       = report.DiagMotionUndecidedInterval
     DiagMotionUndecidedClearance      = report.DiagMotionUndecidedClearance
     DiagJointBoxBudgetExhausted       = report.DiagJointBoxBudgetExhausted
+    DiagUnprovenConnection            = report.DiagUnprovenConnection
 )</pre>
 
 <a name="ScalarNotEvaluated"></a><a name="ScalarNotRequested"></a><a name="ScalarUnavailable"></a><a name="ScalarUndecided"></a><a name="ScalarAbsent"></a><a name="ScalarMeasured"></a>
@@ -2147,8 +2148,10 @@ a bounded oblique cut of an exact rectangular or whole-circle prism,
 including a certified crossing of one circle-prism cap. The
 exact slab profiles of a stack-backed BRep or of any stacked prism (a blind
 pocket, a boss, a cavity) can be cut strictly inside one
-slab by a plane preserving their recorded coordinates. A stack with a displaced
-profile or level, or a slab of several regions, is refused. A mesh Union, Cut
+slab by a plane preserving their recorded coordinates, one profile per region.
+Where the recorded outline of a prism or slab lies a proven distance from the
+exact one, as after joining cylinders, the profiles carry that distance and are
+bounded. A mesh Union, Cut
 or Intersect result whose history proves it is exactly the operation over
 two such prism, slab or full Revolve bodies sections as the planar operation
 of their sections, one profile per region with its holes, when every
@@ -3971,9 +3974,14 @@ IntersectionVolume runs the evaluation Intersect runs on a and b, in that operan
 of the body Intersect would build. It commits nothing: Bodies, the operation history, producer numbering,
 containers, the level, curve and producer counters and every body are unchanged, and both operands stay live.
 
-The answer is Intersect's, bit for bit: the [Measurement](<#Measurement>) equals the Volume of the body Intersect returns for
-the same operands in the same document state, and every error is the error Intersect returns, tagged
-OperationIntersect with the same diagnostics. An empty intersection is the \*[BooleanError](<#BooleanError>) with Code BooleanEmpty, carrying the gap
+Two whole balls (Revolves of exactly one turn of a semicircle about their diameter, placed by axis-aligned
+motions) whose spheres cross are answered in closed form: the [Measurement](<#Measurement>) encloses the lens volume with a bound
+near the rounding of float64, where Intersect would return the volume of a faceted body, and no Intersect refusal
+of that pair applies. See agent-docs/sphere-lens-design.md.
+
+For every other pair the answer is Intersect's, bit for bit: the [Measurement](<#Measurement>) equals the Volume of the body
+Intersect returns for the same operands in the same document state, and every error is the error Intersect
+returns, tagged OperationIntersect with the same diagnostics. An empty intersection is the \*[BooleanError](<#BooleanError>) with Code BooleanEmpty, carrying the gap
 shift Intersect reports, if one applied. The one difference is the container rule: a and b may sit in different
 containers (agent-docs/container-design.md §3).
 
@@ -9136,7 +9144,10 @@ source MUST be a live solid made by mesh Unions whose every operand traces
 back to a solid of one whole circle (an extruded cylinder, a Revolve clear of
 its axis, a Sweep along lines and arcs, or a Coil, placed or not), each Union taken
 on its own two operands, optionally followed by Cuts whose tools are
-extruded cylinders. Any other body, or a mesh
+extruded cylinders. A straight prism with a hole, which is what a Cut that
+drills a prism clean through returns when it needs no mesh, is taken too:
+it holds no mesh, so the result is the same prism, once it tessellates
+within maxBound. Any other body, or a mesh
 whose bound cannot be proven within maxBound inside the fixed work ceiling,
 is ErrUnsupported and changes nothing. A Union result that was placed after
 its last Union is outside the class: placement drops the record Refine
@@ -10135,8 +10146,11 @@ SplitCommand cuts a solid into the cells a sheet separates. Build it with [Split
 Split returns the command that cuts target with tool and returns one solid per arranged target cell
 in sketch's cell order. The target is a solid and the tool a sheet sharing
 its generator: both straight sweeps, or both revolves about one axis
-(agent-docs/surface-intersection-design.md §2.1). Any other pair, or a miss on
-that section's gate, is ErrUnsupported. Both operands are consumed only
+(agent-docs/surface-intersection-design.md §2.1). A PatchProfile sheet across a
+prism's sweep cuts it at that height and returns the lower piece first: the
+sheet's sketch plane is the target's own moved along its normal, and its outline
+reaches past the target's on every side (§3.5). Any other pair, or a miss on
+either gate, is ErrUnsupported. Both operands are consumed only
 after every piece has been built. A tool that separates no target cell is
 ErrDegenerate, as is a nil context given to Do or a nil target. The document is the
 target's own.
