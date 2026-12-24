@@ -47,7 +47,8 @@ func NormalAt(f *topo.Face, p r3.Vec) (measurement.VecMeasurement, error) {
 			if allow, ok := recordedPlaneAllow(f, n); ok {
 				return allow, surfacenormal.Proven
 			}
-			return surfacenormal.PlaneAllow(s.Frame, n)
+			allow, st := surfacenormal.PlaneAllow(s.Frame, n)
+			return chargeWall(f, 0, 1, allow), st
 		}, "the frame of this plane names no direction")
 	case surfacegeom.Cylinder:
 		rel := p.Sub(s.Origin)
@@ -57,7 +58,8 @@ func NormalAt(f *topo.Face, p r3.Vec) (measurement.VecMeasurement, error) {
 			return measurement.VecMeasurement{}, fmt.Errorf(`%w: a point on the cylinder axis has no normal`, decaderr.ErrDegenerate)
 		}
 		return normalMeasurement(f, p, dir, func() (float64, surfacenormal.Status) {
-			return surfacenormal.AxialAllow(p, s.Origin, s.Axis, dir)
+			allow, st := surfacenormal.AxialAllow(p, s.Origin, s.Axis, dir)
+			return chargeWall(f, rel.Len(), radial.Len(), allow), st
 		}, "a point on the cylinder axis has no normal")
 	case surfacegeom.Cone:
 		rel := p.Sub(s.Origin)
@@ -133,6 +135,31 @@ func recordedPlaneAllow(f *topo.Face, held r3.Vec) (float64, bool) {
 		allow = proofbound.AbsSumUpper(allow, tilt)
 	}
 	return allow, st == surfacenormal.Proven
+}
+
+// chargeWall adds to allow, a bound against f's tag, what f's record says of that tag (topo.NormalCharge). reach is the
+// held distance from a cylinder's origin to the point read, and radius the held length of its radial vector. Both are 0
+// and 1 for a plane, whose charge is a distance between unit normals already.
+//
+// Two vectors g apart, one of them r long, have unit vectors at most 2g/r apart. The held lengths carry a few roundings,
+// each relative to reach.
+func chargeWall(f *topo.Face, reach, radius, allow float64) float64 {
+	if f.NormalRecord == nil {
+		return allow
+	}
+	charge := f.NormalRecord.Record().Charge()
+	if charge == (topo.NormalCharge{}) {
+		return allow
+	}
+	add := charge.Turn
+	if _, curved := f.Surface.(surfacegeom.Cylinder); curved {
+		slack := proofbound.ProductUpper(reach, 0x1p-48)
+		if charge.Offset != 0 || charge.Reach != 0 {
+			gap := proofbound.AbsSumUpper(charge.Offset, proofbound.ProductUpper(charge.Reach, proofbound.AbsSumUpper(reach, slack)))
+			add = math.Min(2, proofbound.AbsSumUpper(add, proofbound.DivUpper(proofbound.ProductUpper(2, gap), radius-slack)))
+		}
+	}
+	return proofbound.AbsSumUpper(allow, add)
 }
 
 // normalMeasurement publishes one arm's computed geometric direction under

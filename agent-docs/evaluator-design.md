@@ -699,9 +699,18 @@ A wall tag takes its direction from the recorded line, not from the rounded ends
 one a length `L` apart. `e` is the wall's carrier-record entry (`agent-docs/prism-boolean-design.md` Part K §3, CR2)
 with `L` the recorded line, or the section displacement with `L` the wall, whichever gives less. An entry of zero adds
 nothing.
+Every flat or round side wall the prism, stacked prism, chain and BRep builders make also carries a
+`topo.Face.NormalRecord` (`prismrecord.WallRecord`): its recorded segments, the lift and the section displacement. Its
+charge is worked out when `NormalAt` asks, and no other reader sees it, so a charge refuses nothing. It covers the
+rounding of the tag against the exact image of the record, and what the displacement allows. A plane takes `4e/L` as
+above. A cylinder's axis may be off by `d`, which turns the normal at a point `ρ` from the axis by at most `2d/ρ`.
+There `d` is the entry `e` of a carrier record, or the displacement `e` for a whole circle, or `1.5·K·e` for an arc of
+sweep `s`, with `K² = 1/sin²(s/2) + 1/sin⁴(s/4)` and a sweep above a half turn read as a half turn
+(`Payload.centreShift` proves it). A lift whose orthonormality defect is `e` also turns the normal by at most `e/(1−e)`. A BRep face whose source had no displacement keeps its exact carrier
+(`breprecord.Face.ExactCarrier`), so joining its ends charges nothing here. A mesh Boolean carries the record with the
+tag it keeps, a similarity scales `d`, and a merged face takes the widest charge of its members.
 Every other planar face is judged by its tag alone, and its bound does not cover the step from a record to the tag: a
-cap of a displaced section, a wall of merged segments, a chain's wall, a face copy (`Stitch`, `Unstitch`, `PatchEdges`), a
-Boolean's retained face and a replaced payload. A native face whose recorded direction has no provable length is
+cap of a displaced section, a face copy (`Stitch`, `Unstitch`, `PatchEdges`) and a replaced payload. A native face whose recorded direction has no provable length is
 judged by its tag too.
 
 A wall's `Face.NormalAt` bound is proven against the surface its record

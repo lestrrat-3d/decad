@@ -47,7 +47,7 @@ func OfPrismWithRoles(pp prismrecord.Payload) (Payload, []string, error) {
 	if err != nil {
 		return Payload{}, nil, err
 	}
-	lines := wallLines{}
+	lines, exact := wallLines{}, pp.SectionDelta == 0
 	lines.note(pp.Profile, profile)
 	pp.Profile = profile
 	if allow > 0 {
@@ -60,7 +60,7 @@ func OfPrismWithRoles(pp prismrecord.Payload) (Payload, []string, error) {
 			bp.Faces = append(bp.Faces, Face{
 				Frame: pp.Frame, Wall: seg, Z0: pp.Z0, Z1: pp.Z1,
 				Z0Delta: pp.Z0Delta, Z1Delta: pp.Z1Delta, Delta: pp.SectionDelta,
-				WallLine: lines.of(seg),
+				WallLine: lines.of(seg), ExactCarrier: exact && pp.SectionDelta != 0,
 			})
 			sourceRoles = append(sourceRoles, fmt.Sprintf("side(%d,%d)", li, si))
 		}
@@ -107,7 +107,7 @@ func OfStackedWithRoles(ctx context.Context, sp stackedrecord.Payload) (Payload,
 		// faces would read as a second solid.
 		return Payload{}, nil, fmt.Errorf(`%w: a stacked prism enclosing a cavity has no face view`, decaderr.ErrUnsupported)
 	}
-	lines := wallLines{}
+	lines, exact := wallLines{}, sp.SectionDelta == 0
 	sp, err = joinStacked(sp, lines)
 	if err != nil {
 		return Payload{}, nil, err
@@ -124,7 +124,7 @@ func OfStackedWithRoles(ctx context.Context, sp stackedrecord.Payload) (Payload,
 			bp.Faces = append(bp.Faces, Face{
 				Frame: sp.Frame, Wall: seg, Z0: first.Z0, Z1: last.Z1,
 				Z0Delta: first.Z0Delta, Z1Delta: last.Z1Delta, Delta: sp.SectionDelta,
-				WallLine: lines.of(seg),
+				WallLine: lines.of(seg), ExactCarrier: exact && sp.SectionDelta != 0,
 			})
 			sourceRoles = append(sourceRoles, fmt.Sprintf("slab(%d).region(%d).side(%d,%d)",
 				col.Start, col.Region, col.LoopIndex, segment))

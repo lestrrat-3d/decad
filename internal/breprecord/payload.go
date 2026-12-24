@@ -77,6 +77,11 @@ type Face struct {
 	// (JoinProfile, a route E trim), walked the way Wall is. The wall's
 	// direction is read from it. nil for a wall that is its own record.
 	WallLine *sectionrecord.LineSeg
+	// ExactCarrier states that the denoted wall stands on the very line or
+	// circle this swept face records, so that Delta moves its ends alone: the
+	// record the face came from stated no displacement, and joining its pieces
+	// added Delta. It is false where Delta is zero.
+	ExactCarrier bool
 }
 
 // recordedWall is the segment the swept face's wall records: WallLine where the

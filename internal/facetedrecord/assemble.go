@@ -486,6 +486,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 				f.TruePlane = group.TruePlane
 				f.TrueCylinder = group.TrueCylinder
 				f.FilletCarrier = group.FilletCarrier
+				f.NormalRecord = topo.RefNormalRecord(group.NormalRecord)
 				if group.Denoted != nil {
 					// The denoted proof replaces the tag's departure; the held
 					// displacement adds on top of it (topobuild.NormalAt).
@@ -535,6 +536,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			f.TruePlane = f.TruePlane.Untagged()
 			f.TrueCylinder = nil
 			f.FilletCarrier = nil
+			f.NormalRecord = nil
 		}
 		if in.transferPlacedSlabs && f.RetainedTag {
 			f.SetPlacedSlab(in.Groups[faceGroup[f]].placedSlab)

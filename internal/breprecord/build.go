@@ -361,5 +361,7 @@ func faceBody(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topology
 		Surface:   surf,
 		Origins:   origins,
 		Body:      body,
+
+		NormalRecord: topo.RefNormalRecord(pp.NewWallLift(f.ExactCarrier).Record(surf, []sectionrecord.CurveSegment{f.recordedWall()}, []int{0})),
 	}), nil
 }

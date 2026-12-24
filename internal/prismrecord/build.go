@@ -970,6 +970,7 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 	faces := make([]*topo.Face, 0, n)
 	bottomCo := make([]topo.CoEdge, 0, n)
 	topCo := make([]topo.CoEdge, 0, n)
+	lift := pp.NewWallLift(false)
 	for i, w := range walks {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, nil, proofbound.BoundedScalar{}, err
@@ -1084,6 +1085,8 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 			Surface:   surf,
 			Origins:   origins,
 			Body:      body,
+
+			NormalRecord: topo.RefNormalRecord(lift.Record(surf, loop.Segments, w.Segs)),
 		})
 		if recordPrismFace && len(w.Segs) == 1 {
 			face.RecordPrismFace(topo.PrismFaceWall, roleLoop, w.Segs[0])
