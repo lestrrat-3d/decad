@@ -38,13 +38,21 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 		len(fp.Verts) == 0 || len(fp.VertexBound) != len(fp.Verts) {
 		return Payload{}, fmt.Errorf("%w: this body has no certified similarity source", decaderr.ErrUnsupported)
 	}
-	if booleanSource && !CertifiedFacetedSimilaritySource(fp, len(topobuild.Faces(body))) {
-		return Payload{}, fmt.Errorf("%w: the Boolean similarity source has no complete proof", decaderr.ErrUnsupported)
+	budget := proofbound.NewWorkBudget(ctx)
+	if booleanSource || facetedSource {
+		complete, err := CertifiedFacetedSimilaritySource(budget, fp, len(topobuild.Faces(body)))
+		if err != nil {
+			return Payload{}, err
+		}
+		if !complete {
+			kind := "Boolean"
+			if facetedSource {
+				kind = "faceted"
+			}
+			return Payload{}, fmt.Errorf("%w: the %s similarity source has no complete proof", decaderr.ErrUnsupported, kind)
+		}
 	}
 	if facetedSource {
-		if !CertifiedFacetedSimilaritySource(fp, len(topobuild.Faces(body))) {
-			return Payload{}, fmt.Errorf("%w: the faceted similarity source has no complete proof", decaderr.ErrUnsupported)
-		}
 		verts, tris, audited := fp.Verts, fp.Tris, fp.ContactAudited
 		fp.HeldChecks = withHeldCheck(fp.HeldChecks, topo.NewHeldCheck(func(ctx context.Context) error {
 			if err := massmoment.AuditMesh(ctx, verts, tris, audited); err != nil {
@@ -56,7 +64,6 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	if fp.PointSimilarity != nil && fp.PointSimilarity.Slice != fp.PointPlane {
 		return Payload{}, fmt.Errorf("%w: the slab similarity source does not match its Split source", decaderr.ErrUnsupported)
 	}
-	budget := proofbound.NewWorkBudget(ctx)
 	mesh, err := facetproof.ScaleMesh(ctx, budget, fp.Verts, fp.Tris, fp.VertexBound,
 		fp.VolSymDiff, fp.AreaSlack, anchor, s)
 	if err != nil {
@@ -78,6 +85,9 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	// rounding, and the held box says nothing about true boundary the mesh
 	// misses. The centroid's yardstick must cover both the true body and this
 	// rounded held body; mesh.Round covers the rounding at both ends of a pair.
+	if err := budget.SpendWork(uint64(len(next.Verts))); err != nil {
+		return Payload{}, err
+	}
 	next.DPair = max(SourceDiameterUpper(next.Verts, next.MeshBound), proofbound.AbsSumUpper(
 		proofbound.ProductUpper(fp.DPair, s), proofbound.ProductUpper(2, mesh.Round)))
 	next.BindWide(fp.WideBound().Placed(s, mesh.Round))

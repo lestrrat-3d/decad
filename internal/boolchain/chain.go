@@ -187,7 +187,17 @@ func Expandable(src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body,
 // inputs, and a displacement on the record bounds how far its held corners lie
 // from that set, so the set is the operation itself. A body whose record
 // changed since, by a placement or a modify operation, has another producer.
-func RecordedOperands(src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool) {
+// The operation warnings and the inputs read charge budget one step each, and
+// the error is the budget's.
+func RecordedOperands(budget *proofbound.WorkBudget, src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool, error) {
+	if err := budget.SpendWork(uint64(len(n.OperationWarnings))); err != nil {
+		return 0, nil, false, err
+	}
+	kind, inputs, ok := recordedOperands(src, n)
+	return kind, inputs, ok, budget.SpendWork(uint64(len(inputs)))
+}
+
+func recordedOperands(src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool) {
 	switch n.Payload.(type) {
 	case breprecord.Payload, stackedrecord.Payload:
 	default:

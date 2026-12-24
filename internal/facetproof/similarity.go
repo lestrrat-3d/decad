@@ -63,6 +63,9 @@ func ScaleMesh(ctx context.Context, budget *proofbound.WorkBudget,
 			return SimilarMesh{}, fmt.Errorf("%w: a scaled vertex has no finite bound", decaderr.ErrUnsupported)
 		}
 	}
+	if err := budget.SpendWork(uint64(len(tris))); err != nil {
+		return SimilarMesh{}, err
+	}
 	next.MeshBound = FacetBoundMax(tris, next.VertexBound)
 	var areaUpper float64
 	var err error

@@ -48,9 +48,9 @@ func (w historyWalk) locate(ctx context.Context, n *topo.Body) (Location, error)
 	if err != nil || decided {
 		return result, err
 	}
-	kind, inputs, ok := boolchain.RecordedOperands(w.src, n)
-	if !ok {
-		return Undecided, nil
+	kind, inputs, ok, err := boolchain.RecordedOperands(w.budget, w.src, n)
+	if err != nil || !ok {
+		return Undecided, err
 	}
 	switch kind {
 	case meshbool.OpUnion:

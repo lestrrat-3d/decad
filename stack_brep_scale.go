@@ -51,14 +51,15 @@ func brepScaleSource(ctx context.Context, b *Body, source brepPayload, factor fl
 	if b.Kind() != BodySolid || !b.IsSolid() {
 		return facetedPayload{}, fmt.Errorf("%w: scale needs a solid BRep", ErrUnsupported)
 	}
-	straight, err := source.ScaleSource(proofbound.NewWorkBudget(ctx))
+	budget := proofbound.NewWorkBudget(ctx)
+	straight, err := source.ScaleSource(budget)
 	if err != nil {
 		return facetedPayload{}, err
 	}
 	if straight {
 		return certifiedLineStackScaleSource(ctx, b)
 	}
-	chord, err := brepScaleChord(ctx, b, factor)
+	chord, err := brepScaleChord(budget, b, factor)
 	if err != nil {
 		return facetedPayload{}, err
 	}
@@ -67,6 +68,9 @@ func brepScaleSource(ctx context.Context, b *Body, source brepPayload, factor fl
 		return facetedPayload{}, err
 	}
 	fp.SimilaritySource, fp.ContactAudited = false, false
+	if err := budget.SpendWork(uint64(len(fp.Src))); err != nil {
+		return facetedPayload{}, err
+	}
 	fp.FaceOf = slices.Clone(fp.Src) // certifiedScaleSource makes one group of each face, in face order
 	return fp, nil
 }
@@ -77,8 +81,11 @@ func brepScaleSource(ctx context.Context, b *Body, source brepPayload, factor fl
 const brepScaleChordShare = 8
 
 // brepScaleChord is the chord b is meshed at to be scaled by factor.
-func brepScaleChord(ctx context.Context, b *Body, factor float64) (float64, error) {
-	share := booloperand.ChordShare(ctx, bodyNode(b))
+func brepScaleChord(budget *proofbound.WorkBudget, b *Body, factor float64) (float64, error) {
+	share, err := booloperand.ChordShareWithin(budget, bodyNode(b))
+	if err != nil {
+		return 0, err
+	}
 	tol, _, ok := meshbool.PairChordFrom(share, share)
 	if !ok {
 		return 0, fmt.Errorf("%w: the body has no extent to chord", ErrUnsupported)

@@ -61,7 +61,10 @@ func recordedWall(ctx context.Context, budget *proofbound.WorkBudget, mesher ver
 	if mesher == nil {
 		return unread, nil
 	}
-	share := booloperand.ChordShare(ctx, b)
+	share, err := booloperand.ChordShareWithin(budget, b)
+	if err != nil {
+		return wallOutcome{}, err
+	}
 	tol, diameter, ok := meshbool.PairChordFrom(share, share)
 	if !ok {
 		return unread, ctx.Err()

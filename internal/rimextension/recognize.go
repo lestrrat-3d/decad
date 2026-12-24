@@ -82,8 +82,8 @@ func loadStock(ctx context.Context, b *topo.Body, budget *proofbound.ReplayBudge
 			s.owner[e] = i
 		}
 	}
-	if !facetedrecord.CertifiedFacetedSimilaritySource(p, len(s.fs)) {
-		return s, false, nil
+	if complete, err := facetedrecord.CertifiedFacetedSimilaritySource(proofbound.NewWorkBudget(ctx), p, len(s.fs)); err != nil || !complete {
+		return s, false, err
 	}
 	return s, true, nil
 }
