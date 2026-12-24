@@ -273,9 +273,9 @@ func deepWitnessInside(ctx context.Context, m *BoolMesh, closeFacets []int, othe
 				}
 				proven.add(at, b)
 			}
-			if clear, err := witnessClears(p, p.Vec(), m, i, other, b, nil); err != nil {
+			if clears, err := witnessClears(p, p.Vec(), m, i, other, b, nil); err != nil {
 				return false, err
-			} else if !clear {
+			} else if !clears {
 				continue
 			}
 			deep, err := strictlyInside(ctx, p, other)

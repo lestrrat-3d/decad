@@ -21,8 +21,8 @@ func deepWitnessOnShared(ctx context.Context, p proof.Xpt, m *BoolMesh, fi int, 
 	if err != nil || !deep {
 		return false, err
 	}
-	clear, err := witnessClearsShared(ctx, p, m, fi, other, b, budget)
-	if err != nil || !clear {
+	clears, err := witnessClearsShared(ctx, p, m, fi, other, b, budget)
+	if err != nil || !clears {
 		return false, err
 	}
 	return witnessInsideShared(ctx, p, other, budget)

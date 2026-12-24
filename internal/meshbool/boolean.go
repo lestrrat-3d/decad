@@ -560,7 +560,7 @@ func deepWitnessOn(ctx context.Context, p proof.Xpt, m *BoolMesh, fi int, other 
 	if !depthBeyond(p, other, b, hint) {
 		return false, nil
 	}
-	if clear, err := witnessClears(p, p.Vec(), m, fi, other, b, nil); err != nil || !clear {
+	if clears, err := witnessClears(p, p.Vec(), m, fi, other, b, nil); err != nil || !clears {
 		return false, err
 	}
 	return strictlyInside(ctx, p, other)
