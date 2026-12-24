@@ -54,13 +54,18 @@ func (w *WideBound) AreaReading(area, bound float64) measurement.Measurement {
 		Bound: units.SquareMillimeters(max(bound, area, w.Area))}
 }
 
-// StatedArea is the area reading b publishes: its held one, widened on an unproven body.
+// StatedArea is the area reading b publishes: its held one, widened by b's surface patches, or on an unproven body.
 func (b *Body) StatedArea() measurement.Measurement {
 	w := b.SettledWide()
-	if w == nil {
+	if w != nil {
+		return w.AreaReading(b.Area.Value.Base(), b.Area.Bound.Base())
+	}
+	more := b.SurfaceArea(context.Background())
+	if more == 0 {
 		return b.Area
 	}
-	return w.AreaReading(b.Area.Value.Base(), b.Area.Bound.Base())
+	return measurement.Measurement{Value: b.Area.Value, Exactness: measurement.Approximate,
+		Bound: units.SquareMillimeters(proofbound.AbsSumUpper(b.Area.Bound.Base(), more))}
 }
 
 // StatedBounds is the box b publishes: its held one, widened by b's surface patches, or on an unproven body.
@@ -103,7 +108,11 @@ func (b *Body) AreaUpper() float64 {
 	if w := b.WideNow(); w != nil {
 		return w.Area
 	}
-	return proofbound.AbsSumUpper(b.Area.Value.Base(), b.Area.Bound.Base())
+	held := proofbound.AbsSumUpper(b.Area.Value.Base(), b.Area.Bound.Base())
+	if b.LateWide != nil {
+		return max(held, b.LateWide.Area) // The patches may be unread, and the late bound holds without them.
+	}
+	return held
 }
 
 // PairWideBound is the WideBound of a mesh Boolean result that is unproven
@@ -123,7 +132,7 @@ func PairWideBound(pair float64, operands ...*Body) *WideBound {
 			w.Reach = proofbound.AbsSumUpper(w.Reach, wide.Reach)
 			w.Derived = w.Derived || wide.Derived
 		}
-		w.Area = proofbound.AbsSumUpper(w.Area, b.AreaUpper())
+		w.Area = min(math.MaxFloat64, proofbound.AbsSumUpper(w.Area, b.AreaUpper()))
 	}
 	return w
 }

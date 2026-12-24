@@ -8,10 +8,11 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// SurfacePatch states that within Radius of the segment A–B the held and the true boundary lie within Bound of each other.
+// SurfacePatch states that within Radius of the segment A–B the held and the true boundary lie within Bound of each other,
+// and that the areas of the two there differ by at most Area more than the body's held area bound says.
 type SurfacePatch struct {
-	A, B          r3.Vec
-	Radius, Bound float64
+	A, B                r3.Vec
+	Radius, Bound, Area float64
 }
 
 // NewSurfaceCheck returns a check whose answer is also a value: the patches read gives (SurfacePatches). It refuses where
@@ -108,6 +109,20 @@ func (b *Body) SurfaceBound(ctx context.Context) (float64, error) {
 	return bound, err
 }
 
+// SurfaceArea is how much more than its held area bound says b's area, or that of one of its faces, may be off: the sum
+// over b's patches. It is 0 where b has none, and where one has no bound, which SettledWide covers.
+func (b *Body) SurfaceArea(ctx context.Context) float64 {
+	patches, err := SurfacePatches(ctx, b.SurfaceChecks())
+	if err != nil {
+		return 0
+	}
+	sum := 0.0
+	for _, p := range patches {
+		sum = proofbound.AbsSumUpper(sum, p.Area)
+	}
+	return sum
+}
+
 // MovedSurfaces returns checks with each one that states patches replaced by one that states them under place, which may
 // stretch a length by stretch and round a point by round.
 func MovedSurfaces(checks []*HeldCheck, place func(r3.Vec) r3.Vec, stretch, round float64) []*HeldCheck {
@@ -121,7 +136,8 @@ func MovedSurfaces(checks []*HeldCheck, place func(r3.Vec) r3.Vec, stretch, roun
 			moved := make([]SurfacePatch, len(patches))
 			for k, p := range patches {
 				grow := func(x float64) float64 { return proofbound.AbsSumUpper(proofbound.ProductUpper(x, stretch), 2*round) }
-				moved[k] = SurfacePatch{A: place(p.A), B: place(p.B), Radius: grow(p.Radius), Bound: grow(p.Bound)}
+				moved[k] = SurfacePatch{A: place(p.A), B: place(p.B), Radius: grow(p.Radius), Bound: grow(p.Bound),
+					Area: proofbound.ProductUpper(proofbound.ProductUpper(p.Area, stretch), stretch)}
 			}
 			return moved
 		}
