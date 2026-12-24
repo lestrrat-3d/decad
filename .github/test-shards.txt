@@ -656,3 +656,5 @@
 15	1.28	TestFirstReadFollowsAPlacement
 15	4.78	TestBooleanReadsNearPatchesOnly
 15	0.40	TestReadersUseTheSurfaceBound
+15	0.10	TestEditsUseTheSurfaceBound
+15	0.05	TestSettledNearReadsAllAtASharpEdge

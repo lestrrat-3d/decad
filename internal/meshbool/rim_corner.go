@@ -139,8 +139,9 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 				misses++
 			}
 		}
+		rests := !off && (!ok || bound.rim > vague) && p.runsAlong() && restsOn(pair, segs, p, faces)
 		if !off && nearPatch(pair, p, max(pair[0].reach, pair[1].reach, bound.rim)) {
-			off, ok = true, false
+			off, ok, rests = true, false, false
 		}
 		if reach := max(pair[0].reach, pair[1].reach, bound.rim); reach > 0 {
 			ma.Corners.reaches = append(ma.Corners.reaches, CornerReach{p.at, reach})
@@ -150,10 +151,11 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 			return false, err
 		}
 		if !ok || bound.rim > vague {
-			// No place is stated for a corner on a crease that runs along a facet. Ma.Along bounds how far apart the
-			// surfaces lie there when that is first read (AlongRead).
+			// No place is stated for a corner on a crease that runs along a facet, unless the crease rests on the other's
+			// surface: the corner then keeps its segments' bound. Ma.Along bounds how far apart the surfaces lie there
+			// when that is first read (AlongRead).
 			if off || p.runsAlong() {
-				along = append(along, AlongPoint{At: p.at, Rim: p.rim})
+				along = append(along, AlongPoint{At: p.at, Rim: p.rim, Rests: rests})
 			} else {
 				unproven = true
 			}
