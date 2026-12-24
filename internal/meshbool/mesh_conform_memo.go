@@ -20,7 +20,8 @@ import (
 //     error, so a budget or context refusal falls at the same step.
 //   - Filter and predicate: the reject-only filter and the exact predicate are
 //     evaluated for both directions of the edge in the one walk, each with that
-//     direction's own arguments, so no symmetry of either is assumed.
+//     direction's own arguments, so no symmetry of either is assumed. LineFilter
+//     proves a point off the whole line, which excludes it from both directions.
 //   - Exclusion: the walk drops only the edge's own endpoints, which every use
 //     drops; each use then drops its own triangle's vertices, which keeps the
 //     relative order of the rest.
@@ -87,6 +88,7 @@ func (s *ConformScan) walkEdge(budget *proofbound.WorkBudget, memo *conformEdgeM
 	pl, ph := s.Approx[lo], s.Approx[hi]
 	fwdFilter := NewSegFilter(pl, ph, s.Tau2)
 	revFilter := NewSegFilter(ph, pl, s.Tau2)
+	line := NewLineFilter(pl, ph, s.Eta)
 	var entry conformEdgeHits
 	steps := 0
 	step := func() error {
@@ -101,10 +103,14 @@ func (s *ConformScan) walkEdge(budget *proofbound.WorkBudget, memo *conformEdgeM
 			return nil
 		}
 		p := s.Approx[i]
-		if !fwdFilter.TooFar(p) && OnSegmentInterior3(s.Verts[lo], s.Verts[hi], s.Verts[i]) {
+		nearFwd, nearRev := !fwdFilter.TooFar(p), !revFilter.TooFar(p)
+		if !nearFwd && !nearRev || line.Off(p) {
+			return nil
+		}
+		if nearFwd && OnSegmentInterior3(s.Verts[lo], s.Verts[hi], s.Verts[i]) {
 			entry.fwd = append(entry.fwd, i)
 		}
-		if !revFilter.TooFar(p) && OnSegmentInterior3(s.Verts[hi], s.Verts[lo], s.Verts[i]) {
+		if nearRev && OnSegmentInterior3(s.Verts[hi], s.Verts[lo], s.Verts[i]) {
 			entry.rev = append(entry.rev, i)
 		}
 		return nil
