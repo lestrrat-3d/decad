@@ -60,8 +60,9 @@ type LatticeSpec struct {
 // on it, so a piece between samples can leave its bounds short. The lattice fills a box, not a
 // body: nothing here takes a mesh body into a Boolean.
 //
-// A box takes a plainer cut where this grid finds no wall in it, where the mesh would pass 8 million triangles, and
-// where the box is so far from the origin that a step is under 2⁻³⁴ of its largest coordinate. That cut leaves out the
+// A box takes a plainer cut where this grid finds no wall in it, where the mesh would pass 8 million triangles,
+// where the box is so far from the origin that a step is under 2⁻³⁴ of its largest coordinate, and where its steps are
+// so long, past about 10¹⁵³ mm, that a triangle's normal might not fit a float. That cut leaves out the
 // wall where it passes between two samples, none of the bounds above hold for its mesh, and its vertices can round
 // together and leave [MeshBody.Report] showing it open.
 //
@@ -176,5 +177,13 @@ func buildLattice(ctx context.Context, spec LatticeSpec, kind lattice.Kind) (*Me
 	}
 	// Surface returns fresh slices that buildLattice does not retain or mutate.
 	// This transfers their ownership to the mesh body.
-	return newMeshBody(ctx, vertices, triangles, false)
+	body, err := newMeshBody(ctx, vertices, triangles, false)
+	if err != nil {
+		return nil, err
+	}
+	// A small mesh is analyzed without reading the context, which may have ended since.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return body, nil
 }

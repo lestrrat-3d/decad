@@ -42,6 +42,10 @@ var errThin = fmt.Errorf("%w: the box is under half a sample step thick; use a f
 // [wallMesh] may be. Its vertices stay apart in steps no shorter, however they round.
 const finestStep = 0x1p-34
 
+// widestCell is the most the squares of the longest steps of that grid may add to. A triangle's normal is no longer than
+// that sum, and a mesh is published only where every normal fits a float.
+const widestCell = 0x1p1022
+
 // MaxLevel is the largest value |g| reaches for the gyroid field, 3/2; a level at
 // or above it fills the whole box. [Kind.MaxLevel] is the largest of any kind.
 const MaxLevel = 1.5
@@ -146,7 +150,7 @@ func (k Kind) field(x, y, z trig) float64 {
 // to max, where g(p) = sin kx·cos ky + sin ky·cos kz + sin kz·cos kx and
 // k = 2π/cell. The box is divided evenly along each axis into steps of about
 // cell/res, and [wallMesh] cuts the wall on that grid. Where that grid finds no wall, takes
-// too many triangles or has steps too fine for the box's coordinates, [boxedMesh]
+// too many triangles, has steps too fine for the box's coordinates or too long for a triangle's normal, [boxedMesh]
 // takes its place (agent-docs/lattice-design.md G7). The mesh's triangles wind
 // counter-clockwise seen from outside the solid.
 //
@@ -186,7 +190,7 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 		return nil, nil, err
 	}
 	low, high := [3]float64{lo.X, lo.Y, lo.Z}, [3]float64{hi.X, hi.Y, hi.Z}
-	finest, farthest := math.Inf(1), 0.0
+	finest, farthest, widest := math.Inf(1), 0.0, 0.0
 	var at [3][]float64
 	for axis := range 3 {
 		// The steps left are at least half of h, to the rounding of the box's coordinates.
@@ -200,10 +204,11 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 		}
 		at[axis] = append(at[axis], high[axis])
 		finest = min(finest, step)
+		widest += step * step
 		farthest = max(farthest, math.Abs(low[axis]), math.Abs(high[axis]))
 	}
 	var refused error
-	if finest >= finestStep*farthest {
+	if finest >= finestStep*farthest && widest <= widestCell {
 		vertices, triangles, err = wallMesh(ctx, kind, at, cell, level)
 		if err != nil && !errors.Is(err, errWallTriangles) {
 			return nil, nil, err
