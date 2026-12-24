@@ -205,6 +205,11 @@ linters:
       - linters:
           - contextcheck
         text: 'Function `[^`]*completePrismPlacement->completePrismPlacement\$1` should pass the context parameter'
+      # A public reading takes no context. The first one of a body with an unread
+      # surface bound reads it (agent-docs/faceted-vertex-bounds-design.md §3.2.5).
+      - linters:
+          - contextcheck
+        text: 'Function `([^`]*->)?(SettledWide|Bound)` should pass the context parameter'
       # Examples repeat setup to explain each operation in place.
       - linters:
           - dupl

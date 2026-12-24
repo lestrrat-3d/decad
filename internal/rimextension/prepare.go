@@ -24,9 +24,9 @@ type Prepared struct {
 
 // Prepare rewrites and bounds the new facets after native window admission.
 func Prepare(ctx context.Context, env topo.Env, a Admission, c Candidate, w WindowBounds, m *proofbound.ReplayBudget) (Prepared, bool, error) {
-	old, ok := a.Stock.Payload.(facetedrecord.Payload)
-	if !ok {
-		return Prepared{}, false, nil
+	old, ok, err := settledIn(ctx, a.Stock, w.support, sameChart)
+	if !ok || err != nil {
+		return Prepared{}, false, err
 	}
 	out, ok, err := Apply(ctx, Mesh{Vertices: old.Verts, Triangles: old.Tris, Sources: old.Src}, c.Section, c.Groups, c.StopFacets, w.support, m)
 	if !ok || err != nil {
@@ -42,9 +42,13 @@ func Prepare(ctx context.Context, env topo.Env, a Admission, c Candidate, w Wind
 // PrepareOuter maps the held mesh into the shoulder chart and returns the
 // result in world coordinates before building its error and moment bounds.
 func PrepareOuter(ctx context.Context, env topo.Env, a OuterAdmission, c Candidate, w WindowBounds, m *proofbound.ReplayBudget) (Prepared, bool, error) {
-	old, ok := a.Stock.Payload.(facetedrecord.Payload)
-	if !ok || a.Wing != 1 && a.Wing != -1 {
+	if a.Wing != 1 && a.Wing != -1 {
 		return Prepared{}, false, nil
+	}
+	chart := func(v r3.Vec) r3.Vec { return ShoulderPoint(v, a.Wing) }
+	old, ok, err := settledIn(ctx, a.Stock, w.support, chart)
+	if !ok || err != nil {
+		return Prepared{}, false, err
 	}
 	if err := m.ReserveBundle(ctx, uint64(8*len(old.Verts)), uint64(len(old.Verts)), uint64(len(old.Verts))*24); err != nil {
 		return Prepared{}, false, err

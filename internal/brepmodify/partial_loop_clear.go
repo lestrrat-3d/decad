@@ -40,8 +40,7 @@ func (r chamferRun) checkCutterClear(ctx context.Context, body, cutter *topo.Bod
 // topobuild.Faces order) must miss cutter. what names the chamfer in a refusal.
 func checkCutterClearOf(ctx context.Context, body, cutter *topo.Body, bound float64, allowed map[int]struct{},
 	what string) error {
-	fp, ok := body.Payload.(facetedrecord.Payload)
-	if !ok {
+	if _, ok := body.Payload.(facetedrecord.Payload); !ok {
 		return nil
 	}
 	cp, ok := cutter.Payload.(facetedrecord.Payload)
@@ -50,6 +49,11 @@ func checkCutterClearOf(ctx context.Context, body, cutter *topo.Body, bound floa
 	}
 	for _, b := range cp.VertexBound {
 		bound = max(bound, b)
+	}
+	reach := boxOfMesh(cp.Verts, cp.Tris).grown(bound)
+	fp, _, err := facetedrecord.SettledNear(ctx, body, facetedrecord.InBox(reach.lo, reach.hi))
+	if err != nil {
+		return err
 	}
 	return meshClearOf(ctx, fp, cp.Verts, cp.Tris, bound, allowed, what)
 }
@@ -197,6 +201,22 @@ func boxOfFacet(verts []r3.Vec, t [3]int) facetBox {
 		lo: r3.NewVec(min(a.X, b.X, c.X), min(a.Y, b.Y, c.Y), min(a.Z, b.Z, c.Z)),
 		hi: r3.NewVec(max(a.X, b.X, c.X), max(a.Y, b.Y, c.Y), max(a.Z, b.Z, c.Z)),
 	}
+}
+
+// boxOfMesh is the box of every facet.
+func boxOfMesh(verts []r3.Vec, tris [][3]int) facetBox {
+	box := boxOfFacet(verts, tris[0])
+	for _, t := range tris[1:] {
+		box = box.join(boxOfFacet(verts, t))
+	}
+	return box
+}
+
+// grown is b with by, and room for rounding, on every side.
+func (b facetBox) grown(by float64) facetBox {
+	by += 1e-9
+	d := r3.NewVec(by, by, by)
+	return facetBox{lo: b.lo.Sub(d), hi: b.hi.Add(d)}
 }
 
 func (b facetBox) meets(o facetBox) bool {

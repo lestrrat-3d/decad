@@ -173,7 +173,11 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		return Result{Body: out}, nil
 	}
 
-	if fp, ok := b.Payload.(facetedrecord.Payload); ok {
+	if _, ok := b.Payload.(facetedrecord.Payload); ok {
+		fp, _, err := facetedrecord.SettledNear(ctx, b, facetedrecord.NearBlend(b, edges, rmm))
+		if err != nil {
+			return Result{}, err
+		}
 		// A cross hole's saddle mouth rebuilds both walls near it and joins
 		// them by a proven pipe (agent-docs/modify-design.md Part E §4.10).
 		if out, recognized, err := retainedblend.SaddleFillet(ctx, env, b, fp, edges, rmm, rDelta); recognized || err != nil {

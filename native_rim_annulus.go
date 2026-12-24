@@ -150,6 +150,9 @@ func (a nativeAnnulus) cover(ctx context.Context, r rimFaceReader, b *Body) (*to
 	if complete, err := facetedrecord.CertifiedFacetedSimilaritySource(proofbound.NewWorkBudget(ctx), p, len(fs)); err != nil || !complete {
 		return nil, nil, false, err
 	}
+	if p, ok, err = settledRim(ctx, bodyNode(b), a.center, a.radius, a.hinge); !ok || err != nil {
+		return nil, nil, false, err
+	}
 	if err := r.meter.ReserveBundle(ctx, uint64(32*len(p.Tris)), uint64(len(fs)), uint64(96*len(fs))); err != nil {
 		return nil, nil, false, err
 	}
