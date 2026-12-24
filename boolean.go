@@ -195,8 +195,8 @@ func union(ctx context.Context, bodies []*Body) (*Body, error) {
 	}
 	body, err := performUnionMany(ctx, bodies)
 	if errors.Is(err, ErrUnsupported) && isManyUnionRefusal(err) {
-		// No certified route takes the set as a whole: join the bodies two at a time,
-		// after trying the whole chain on copies (agent-docs/prism-boolean-design.md Part U).
+		// No certified route takes the set as a whole: join the bodies two at a time
+		// (agent-docs/prism-boolean-design.md Part U).
 		if folded, ferr := unionFoldAtomic(ctx, bodies); ferr == nil {
 			return folded, nil
 		} else if errors.Is(ferr, context.Canceled) || errors.Is(ferr, context.DeadlineExceeded) ||

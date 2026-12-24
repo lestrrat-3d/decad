@@ -53,13 +53,18 @@ type Group struct {
 	// including structural trims and the smooth three-section loft. Ordinary
 	// mesh booleans leave it nil.
 	Surface surfacegeom.Surface
-	// Retained marks a Surface that the generic mesh Boolean copied from its
-	// operand face (SourceTag), as opposed to one a structural builder
-	// authenticated. A retained curved tag is dropped by a similarity scale
-	// instead of refusing it, and AssembleBody derives the face's normal
-	// bound from NormalBound (the tag's own departure) plus the held
-	// displacement.
+	// Retained marks a Surface that the generic mesh Boolean, or a sector join
+	// under a ChargedSide certificate, copied from its operand face
+	// (SourceTag), as opposed to one a structural builder authenticated. A
+	// retained curved tag is dropped by a similarity scale instead of refusing
+	// it, and AssembleBody derives the face's normal bound from NormalBound
+	// (the tag's own departure) plus the held displacement.
 	Retained bool
+	// Structural marks a Retained Surface that the structural builder of the
+	// group also authenticated. A face whose held displacement the retained tag
+	// cannot bound (A4), such as a cone that reaches its apex, then keeps the
+	// Surface as an unretained tag instead of reading Faceted.
+	Structural bool
 	// CapRecord, AxialDelta and HasAxialDelta carry the operand plane's exact
 	// record onto a retained Plane group. A Boolean of unmoved operands keeps
 	// each plane where it is, so the record transfers verbatim. A plane the

@@ -500,6 +500,13 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 				}
 				continue
 			}
+			if group.Structural {
+				// The builder's own authentication stands without the
+				// retained reading; the face already states the group's
+				// NormalBound, Reversed and Denoted.
+				f.Surface = group.Surface
+				continue
+			}
 			f.NormalBound, f.Reversed, f.Denoted = 0, false, nil
 			f.Surface = faceted(delta)
 			continue

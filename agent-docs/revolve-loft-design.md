@@ -160,7 +160,8 @@ arc proof, which covers any counter-clockwise arc shorter than a half turn at
 any position, such as a tooth's concave fillet arcs between its flanks and its
 run-out lines. decad reads the certificate's side and margin and never
 re-proves them. A missing, stale, approximate or ambiguous answer refuses the
-route, and so does an arc whose margin is not above the allowance. A Partial edge is admitted only on the fitted route and only
+route. A curve whose margin is not above the allowance takes the charged side
+question below. A Partial edge is admitted only on the fitted route and only
 when Sketch reports its bounds exact (`TExact`). Two kinds qualify. A fitted
 spline fragment must record exactly the span Sketch reports, in the edge's walk
 direction, and its cone crossing must lie strictly inside that span. A circle
@@ -171,6 +172,50 @@ fixed relative slack and one ulp, with the sign of the cone residual over the
 box and a margin above the same displacement allowance. The fragment may span
 less than a quarter turn. It serves as the inside segment. Any other Partial
 edge refuses the route.
+
+Sketch's margin is a lower bound that stops at the first enclosure with a
+sign, so it can lie far below a curve's clearance. When no operand pair passes
+on margins alone, the route asks again with the charged side question
+(`revolveproof.CertifyRevolveChargedBoundary`). For each whole curve whose
+margin does not exceed the allowance `c`, decad asks Sketch for the curve's side
+against a cone that already holds the allowance. That cone has the root cone's
+apex and axis and the slope `s'`, wider for an outside curve and narrower for an
+inside one, with `|s'² − s²|·h² ≥ c·|A|²`. `h` is the smallest `(p−O)·A` of the
+source fan's profile vertices less `|A|` times the fan's mesh bound. The two
+forms differ by `(s'² − s²)·((p−O)·A)²`, so a strict side of the second cone
+puts the first form above the allowance over the whole curve. decad checks the
+inequality on `s'` in exact rationals, and Sketch alone decides the side.
+
+A certificate that needed this question is marked `ChargedSide`. For a marked
+certificate an `ErrUnsupported` from the sector route, from a later serial
+`Union` with its join, or from the coaxial cylinder `Cut` of its join is a
+decline: the next route takes the operands. The pair fold of a many-body
+`Union` runs without the question (`revolveshell.WithoutChargedSides`), so a
+set the sector route declines is folded as pairs of mesh Booleans.
+
+A join under a marked certificate retains its sources' surfaces as that mesh
+Boolean does (`retainSourceTags`). Each Revolve face group takes the fields
+`facetedrecord.SourceTag` reads from its face, and each sector cap cone is
+marked `Retained`. The Revolve is unplaced, so its tags state no departure. The
+coaxial cylinder `Cut` of such a join retains the tool's side the same way
+(`sectorBoreWall`). An untouched face or circular rim therefore reads to a later
+`Fillet`, `Chamfer` or stop as it reads on the pairwise join. Each of these groups
+is also `Structural`, so a face the retained reading declines, such as a tip cone
+that reaches its apex, keeps its surface and its normal. A join under an unmarked
+certificate keeps structural tags.
+
+The ring of a marked join has a station at the Revolve's own seam, the angle zero
+of its `AngleBasis` (`SectorSeamAnchor`), and each ring numbers its vertices from
+it. A closed edge starts at its lowest vertex, so every closed rim that no
+sector touches starts at the exact point it starts at on the Revolve, and
+`EndpointAt` with that point selects it. The bore ring of the join's coaxial `Cut`
+starts at the same station. A ring of an unmarked join numbers its vertices from station zero, whether or not it
+holds the angle zero. The regular stations are spaced from the seam. When a
+sector's root covers the seam, the source cap gets a root station at the seam's
+angle in the source's own frame, and that sector's placed station is read as the
+angle zero; its distance from the ring vertex is part of the measured snap. A
+sector that ends within `1e-9` rad of the seam is `ErrUnsupported`, so the next
+route takes the operands.
 
 The certificate retains ordered section spans, both axis endpoints through
 the axial span, root face and cone, Sketch crossing/side answers, source

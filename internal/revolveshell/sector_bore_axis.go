@@ -558,7 +558,7 @@ func sectorCylinderCutAbout(ctx context.Context, env topo.Env, joined facetedrec
 		return nil, true, fmt.Errorf("%w: cylinder has no bounded distance from the axis", decaderr.ErrUnsupported)
 	}
 	bore.deviation = deviation
-	wallGroup, err := sectorBoreWall(tool)
+	wallGroup, err := sectorBoreWall(tool, ChargedJoin(joined.RevolveLoftJoin))
 	if err != nil {
 		return nil, true, err
 	}

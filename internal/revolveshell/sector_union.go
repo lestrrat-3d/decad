@@ -2,6 +2,7 @@ package revolveshell
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -33,12 +34,25 @@ func SectorUnionMany(ctx context.Context, env topo.Env,
 // cannot meet, is decaderr.ErrUnsupported from a matched set.
 func SectorUnionManyAt(ctx context.Context, env topo.Env,
 	operands []*topo.Body, ceiling float64) (*topo.Body, bool, error) {
+	if body, matched, err := sectorUnionManyAt(ctx, env, operands, ceiling, false); matched || err != nil {
+		return body, matched, err
+	}
+	if chargedSidesOff(ctx) {
+		return nil, false, nil
+	}
+	return declineCharged(ctx, true)(sectorUnionManyAt(ctx, env, operands, ceiling, true))
+}
+
+// sectorUnionManyAt builds the join of the first operand pair that
+// certifySector certifies with charged.
+func sectorUnionManyAt(ctx context.Context, env topo.Env,
+	operands []*topo.Body, ceiling float64, charged bool) (*topo.Body, bool, error) {
 	for blankIndex, blank := range operands {
 		for firstIndex, first := range operands {
 			if firstIndex == blankIndex {
 				continue
 			}
-			cert, ok := CertifySector(blank, first)
+			cert, ok := certifySector(blank, first, charged)
 			if !ok {
 				continue
 			}
@@ -74,6 +88,37 @@ func SectorUnionManyAt(ctx context.Context, env topo.Env,
 	return nil, false, nil
 }
 
+type chargedSidesOffKey struct{}
+
+// WithoutChargedSides returns a context under which no Union takes a sector
+// through its ChargedSide proof. The pair fold of a set the sector route
+// declined runs under it, so each step joins the pair as it does without that
+// proof.
+func WithoutChargedSides(ctx context.Context) context.Context {
+	return context.WithValue(ctx, chargedSidesOffKey{}, true)
+}
+
+func chargedSidesOff(ctx context.Context) bool {
+	off, _ := ctx.Value(chargedSidesOffKey{}).(bool)
+	return off
+}
+
+// declineCharged turns a sector route's refusal into a decline when charged is
+// set, so a later route takes the operands. A cancellation stays an error.
+func declineCharged(ctx context.Context, charged bool) func(*topo.Body, bool, error) (*topo.Body, bool, error) {
+	return func(body *topo.Body, matched bool, err error) (*topo.Body, bool, error) {
+		if charged && errors.Is(err, decaderr.ErrUnsupported) && ctx.Err() == nil {
+			return nil, false, nil
+		}
+		return body, matched, err
+	}
+}
+
+// ChargedJoin reports whether rec's certificate holds a ChargedSide proof.
+func ChargedJoin(rec *facetedrecord.RevolveLoftJoinRecord) bool {
+	return rec != nil && rec.Certificate != nil && rec.Certificate.Boundary.ChargedSide
+}
+
 // SectorUnion authenticates source geometry before construction. The
 // certificate may be about +X or about a general axis.
 func SectorUnion(ctx context.Context, op meshbool.OperationKind,
@@ -81,21 +126,29 @@ func SectorUnion(ctx context.Context, op meshbool.OperationKind,
 	if op != meshbool.OpUnion {
 		return nil, false, nil
 	}
-	blank, sector := a, b
-	cert, ok := CertifySector(blank, sector)
-	if !ok {
-		blank, sector = b, a
-		cert, ok = CertifySector(blank, sector)
-		if !ok {
-			return nil, false, nil
+	for _, charged := range []bool{false, true} {
+		if charged && chargedSidesOff(ctx) {
+			break
 		}
+		cert, ok := certifySector(a, b, charged)
+		if !ok {
+			cert, ok = certifySector(b, a, charged)
+		}
+		if !ok {
+			continue
+		}
+		body, err := sectorUnion(ctx, env, cert)
+		return declineCharged(ctx, charged)(body, true, err)
 	}
+	return nil, false, nil
+}
+
+func sectorUnion(ctx context.Context, env topo.Env,
+	cert *facetedrecord.RevolveLoftSectorCertificate) (*topo.Body, error) {
 	if err := TraceSectorLoop(cert); err != nil {
-		return nil, true, err
+		return nil, err
 	}
-	body, err := BuildSectorsJoin(ctx, env, cert,
-		[]facetedrecord.Payload{cert.Trimmed})
-	return body, true, err
+	return BuildSectorsJoin(ctx, env, cert, []facetedrecord.Payload{cert.Trimmed})
 }
 
 // NextSectorUnion rebuilds a serial join from the retained
@@ -138,5 +191,5 @@ func NextSectorUnion(ctx context.Context, op meshbool.OperationKind,
 	}
 	body, err := buildSectorsJoin(ctx, env,
 		record.Certificate, sectors, RecordCeiling(record))
-	return body, true, err
+	return declineCharged(ctx, ChargedJoin(record))(body, true, err)
 }

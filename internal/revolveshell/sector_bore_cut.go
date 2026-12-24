@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -43,6 +44,11 @@ func SectorCylinderCut(ctx context.Context, op meshbool.OperationKind, env topo.
 	if !ok || joined.RevolveLoftJoin == nil || sectorJoinMixedAxis(joined.RevolveLoftJoin) {
 		return nil, false, nil
 	}
+	return declineCharged(ctx, ChargedJoin(joined.RevolveLoftJoin))(sectorCylinderCut(ctx, env, joined, tool))
+}
+
+func sectorCylinderCut(ctx context.Context, env topo.Env,
+	joined facetedrecord.Payload, tool *topo.Body) (*topo.Body, bool, error) {
 	if cert := joined.RevolveLoftJoin.Certificate; cert != nil && cert.Section.General != nil {
 		return sectorCylinderCutAbout(ctx, env, joined, tool)
 	}
@@ -80,7 +86,7 @@ func SectorCylinderCut(ctx context.Context, op meshbool.OperationKind, env topo.
 		end.Cmp(proofarith.FloatRat(caps.HighX)) <= 0 {
 		return nil, true, fmt.Errorf("%w: cylinder does not span both section caps", decaderr.ErrUnsupported)
 	}
-	wallGroup, err := sectorBoreWall(tool)
+	wallGroup, err := sectorBoreWall(tool, ChargedJoin(joined.RevolveLoftJoin))
 	if err != nil {
 		return nil, true, err
 	}
@@ -104,10 +110,14 @@ func SectorCylinderCut(ctx context.Context, op meshbool.OperationKind, env topo.
 }
 
 // sectorBoreWall returns the tool's cylindrical side as the result's bore wall
-// group, reversed to face the bore's axis.
-func sectorBoreWall(tool *topo.Body) (facetedrecord.Group, error) {
+// group, reversed to face the bore's axis. With retain set the group carries
+// the fields a mesh Cut copies from that side, as retainSourceTags does for the
+// faces of the join it bores. The tool is unplaced and states no displacement,
+// so its tag states no departure.
+func sectorBoreWall(tool *topo.Body, retain bool) (facetedrecord.Group, error) {
 	var wall *topo.Face
-	for _, face := range topobuild.Faces(tool) {
+	ordinal := 0
+	for i, face := range topobuild.Faces(tool) {
 		for _, origin := range face.Origins {
 			if origin.Role != prismrecord.OuterFirstSideRole {
 				continue
@@ -118,13 +128,22 @@ func sectorBoreWall(tool *topo.Body) (facetedrecord.Group, error) {
 			if _, ok := face.Surface.(surfacegeom.Cylinder); !ok {
 				return facetedrecord.Group{}, fmt.Errorf("%w: tool has no cylindrical side", decaderr.ErrUnsupported)
 			}
-			wall = face
+			wall, ordinal = face, i
 		}
 	}
 	if wall == nil {
 		return facetedrecord.Group{}, fmt.Errorf("%w: cylinder wall is missing", decaderr.ErrUnsupported)
 	}
-	return facetedrecord.Group{Origins: append([]provenance.Ref(nil), wall.Origins...),
+	origins := append([]provenance.Ref(nil), wall.Origins...)
+	if retain {
+		if group, ok := facetedrecord.SourceTag(wall, true); ok {
+			group.Origins, group.Upstream = origins, slices.Clone(wall.Upstream)
+			group.Source = facetedrecord.FaceSource(tool.Origin.Producer, 1, ordinal, wall)
+			group.Structural = true
+			return group, nil
+		}
+	}
+	return facetedrecord.Group{Origins: origins,
 		Surface: wall.Surface, NormalBound: wall.NormalBound, Reversed: !wall.Reversed}, nil
 }
 
@@ -222,9 +241,12 @@ func buildSectorAnnularCut(ctx context.Context, joined facetedrecord.Payload, ca
 	mesh.Groups = append(mesh.Groups, wallGroup)
 	vertexBound := append([]float64(nil), joined.VertexBound...)
 	innerLow, innerHigh := make([]int, n), make([]int, n)
+	// The axis vertices have the lowest numbers, and a closed rim starts at its
+	// lowest vertex, so they move to the ring's first station.
+	first := ring.FirstStation()
 	for i := range n {
 		low, high := innerLowAt[i], innerHighAt[i]
-		if i == 0 {
+		if i == first {
 			innerLow[i], innerHigh[i] = caps.LowAxis, caps.HighAxis
 			mesh.Verts[caps.LowAxis], mesh.Verts[caps.HighAxis] = low, high
 			vertexBound[caps.LowAxis], vertexBound[caps.HighAxis] = boreBound, boreBound

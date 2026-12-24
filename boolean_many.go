@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/revolveshell"
 	"github.com/lestrrat-3d/decad/internal/unionmany"
 )
 
@@ -129,8 +130,10 @@ func isManyUnionRefusal(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "Union of three or more bodies needs a certified")
 }
 
-// unionFoldAtomic binds the root document view to a private fold journal and
-// publishes the staged Copy and Union records after the whole fold succeeds.
+// unionFoldAtomic runs foldPairs on bodies in a private fold journal and
+// publishes the staged Union records after the whole fold succeeds. A refused
+// step leaves every body live and the document as it was, because the journal is
+// dropped unpublished.
 func unionFoldAtomic(ctx context.Context, bodies []*Body) (*Body, error) {
 	d := documentHandle(bodies[0].n.Doc)
 	stageCtx, journal, err := beginUnionFoldJournal(ctx, d, bodies)
@@ -138,7 +141,7 @@ func unionFoldAtomic(ctx context.Context, bodies []*Body) (*Body, error) {
 		return nil, err
 	}
 	defer journal.ids.Close()
-	result, err := unionFold(stageCtx, bodies)
+	result, err := foldPairs(revolveshell.WithoutChargedSides(stageCtx), bodies)
 	if identityErr := journal.ids.Err(); identityErr != nil {
 		return nil, identityErr
 	}
@@ -151,31 +154,10 @@ func unionFoldAtomic(ctx context.Context, bodies []*Body) (*Body, error) {
 	return result, nil
 }
 
-// unionFold joins bodies two at a time, the first with the second, that result
+// foldPairs joins bodies two at a time, the first with the second, that result
 // with the third, and so on, each step a [Union] of two bodies with that Union's
-// routes and refusals. The whole chain is run on copies first, so a step that
-// refuses leaves every body live and the document as it was; only a chain that
-// completes on the copies is run on the bodies themselves.
-func unionFold(ctx context.Context, bodies []*Body) (*Body, error) {
-	copies := make([]*Body, 0, len(bodies))
-	defer func() { removeTools(ctx, copies) }()
-	for _, b := range bodies {
-		c, err := copyAsIs(ctx, b)
-		if err != nil {
-			return nil, err
-		}
-		copies = append(copies, c)
-	}
-	trial, err := foldPairs(ctx, copies)
-	removeTools(ctx, []*Body{trial})
-	if err != nil {
-		return nil, err
-	}
-	return foldPairs(ctx, bodies)
-}
-
-// foldPairs unions bodies left to right, each pair through performBoolean. On a
-// refusal it returns the body the chain had reached, beside the error.
+// routes and refusals. On a refusal it returns the body the chain had reached,
+// beside the error.
 func foldPairs(ctx context.Context, bodies []*Body) (*Body, error) {
 	acc := bodies[0]
 	for _, next := range bodies[1:] {

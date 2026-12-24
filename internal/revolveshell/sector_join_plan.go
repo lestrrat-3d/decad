@@ -50,6 +50,9 @@ type SectorJoinInput struct {
 	// Angles measures every placed root node's angle. Its zero value is the
 	// +X convention; a general certificate passes its own AngleBasis.
 	Angles facetproof.AngleBasis
+	// Anchor, when set, makes the Revolve's own seam, the angle zero, a station
+	// of the ring. Seam must then lie in (-2π, 0].
+	Anchor *SectorSeamAnchor
 }
 
 // PrepareSectorJoinPlans selects one angular ring for all authenticated
@@ -72,7 +75,14 @@ func PrepareSectorJoinPlans(input SectorJoinInput) ([]SectorJoinPlan, []float64,
 			}
 			plan.Nodes[j].P = point
 			if node.RootBoundary {
-				plan.Nodes[j].Angle = input.Angles.AngleAt(point, input.Seam)
+				angle := input.Angles.AngleAt(point, input.Seam)
+				if input.Anchor.at(i, node) {
+					if math.Abs(angle) > sectorSeamMargin {
+						return nil, nil, errSectorSeam
+					}
+					angle = 0
+				}
+				plan.Nodes[j].Angle = angle
 			}
 			if i != 0 {
 				maxAbs := max(math.Abs(node.P.X), math.Abs(node.P.Y), math.Abs(node.P.Z))
@@ -86,6 +96,9 @@ func PrepareSectorJoinPlans(input SectorJoinInput) ([]SectorJoinPlan, []float64,
 			return nil, nil, fmt.Errorf("%w: placed root contacts cross the angular seam", decaderr.ErrUnsupported)
 		}
 		plan.Sector = [2]float64{min(a, b), max(a, b)}
+		if !input.Anchor.admits(i, plan.Sector) {
+			return nil, nil, errSectorSeam
+		}
 		plan.CrossingBound = proofbound.AbsSumUpper(
 			massmoment.PlacedBound(input.SourceCrossingBound, input.Charges[i]), plan.PlacedRound)
 		if !pointcone.SectorRootEdgeOrdered(plan.Nodes, input.Edges, plan.Sector) {
@@ -121,7 +134,14 @@ func PrepareSectorJoinPlans(input SectorJoinInput) ([]SectorJoinPlan, []float64,
 	}
 	regular := make([]float64, 0, stations+2*len(plans))
 	for i := range stations {
-		regular = append(regular, input.Seam+2*math.Pi*float64(i)/float64(stations))
+		angle := 2 * math.Pi * float64(i) / float64(stations)
+		switch {
+		case input.Anchor == nil:
+			angle += input.Seam
+		case angle >= input.Seam+2*math.Pi:
+			angle = -2 * math.Pi * float64(stations-i) / float64(stations)
+		}
+		regular = append(regular, angle)
 	}
 	for _, plan := range plans {
 		regular = append(regular, plan.Sector[:]...)

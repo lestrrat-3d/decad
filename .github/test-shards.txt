@@ -27,6 +27,8 @@
 #   shard 15:   50.70s over 41 tests
 #
 0	0.00	TestVerifyOverlappingPairsRace
+0	23.10	TestCutChargedJoinKeepsBoreRims
+0	4.50	TestUnionRoundedRootLugsSerial
 1	0.00	Example_quickstart
 1	0.00	TestCICPUClassShard1
 1	0.40	TestCachedRefinedTwistMeshKeepsItsChecks
@@ -60,6 +62,7 @@
 1	0.00	TestUnchangedFacetedCopyAfterRotation
 1	1.20	TestUnionSharedCapTrimmedRevolveOnPlate
 1	0.00	TestVerifyLeavesCountersUnchanged
+1	20.30	TestUnionChargedRootRefusalFallsBack
 2	0.00	TestArrangeSuccessRecordsOneTransformEntryPerBody
 2	0.00	TestCICPUClassShard10
 2	8.80	TestCertifySectorAboutPermutedAxisMatchesX
@@ -172,6 +175,7 @@
 4	12.00	TestUnionFlushCapTangentBossRefused
 4	0.00	TestUnionSharedCapBossOnPlate
 4	52.60	TestVerifyBuildsEachModelOnce
+4	9.40	TestUnionRoundedRootLugsJoinInOneStep
 5	0.10	TestAxialLoftPrismUnionManyIndependentTabs
 5	18.80	TestBlindGroupFaceLedger
 5	0.60	TestBooleanDispatchAnalyticPrefix
@@ -208,6 +212,7 @@
 5	0.00	TestUnionFoldJournalSeesPendingRestore
 5	12.40	TestUnionOfCommonStockIntersects
 5	0.60	TestUnionTouchingTwoSweptWalls
+5	7.70	TestCutChargedJoinFallsBack
 6	0.00	TestAxialLoftPrismUnionRectangularTab
 6	0.00	TestCICPUClassShard5
 6	0.00	TestCircleSourceCandidateNearChord
@@ -385,9 +390,11 @@
 10	0.00	TestSweepPairRealFacetedUnionTouchContinuations
 10	1.90	TestTwistLocalAreaRealArcCell
 10	0.70	TestTwistWideThinRectangleTransform
-10	0.10	TestUnionFoldJournalMatchesLegacyAndPairs
+10	0.10	TestUnionFoldJournalMatchesPairs
 10	0.00	TestUnionFoldJournalPrivateLiveOrder
 10	14.70	TestUnionSharedCapObliqueLoftAndCone
+10	14.10	TestUnionChargedRootKeepsRimStarts
+10	7.40	TestUnionChargedRootNeedsRealClearance
 11	0.00	TestAxialLoftPrismUnionRefusesVaryingSource
 11	0.00	TestChamferCapRunShallowEnd
 11	0.70	TestChamferConvexCapTwoCalls
@@ -494,10 +501,11 @@
 13	0.00	TestThickenRibbonUnrepresentableOffset
 13	2.80	TestTwistShellOffsetSourceFromRoundedSketch
 13	0.50	TestUnionDistantSharedPlaneSkipsRetainedSideProof
-13	0.00	TestUnionFoldJournalCancellationAfterFirstRealPair
+13	0.00	TestUnionFoldJournalCancellationAfterFirstPair
 13	0.10	TestUnionFoldJournalStepScopes
 13	2.60	TestUnionOfSectionsPastThePairLimit
 13	12.30	TestUnionSharedCapTangentCapsRefused
+13	8.30	TestUnionChargedRootDeclinesSeamAtLugEnd
 14	0.40	TestCLAUDEMDLayoutStaysCompact
 14	3.70	TestCertifyFacetedCopiesPassesExactMaps
 14	48.20	TestChamferConcaveArcEndHoldsItsBound
@@ -540,6 +548,8 @@
 14	0.00	TestUnionFoldJournalCancelWhileQueryHoldsView
 14	5.70	TestUnionSeatedRevolve
 14	0.20	TestUnionSeparatedByGapSkipsRetainedSideProof
+14	9.80	TestUnionChargedRootKeepsUntouchedRims
+14	3.20	TestUnionChargedRootKeepsTaperedTip
 15	0.00	TestCICPUClassShard0
 15	5.50	TestChamferCapRunShallowConcaveEnd
 15	0.30	TestChamferConcaveEndKeepsItsRelief
@@ -581,3 +591,4 @@
 15	5.20	TestUnionSeatedRevolveWallsWithoutOnePlane
 15	2.40	TestUnionTouchingAnnularCapAndRoundedWall
 15	0.00	TestVerifyKeepsRetiredToolRefusal
+15	0.00	TestUnionFoldMatchesFoldAfterCopyTrial

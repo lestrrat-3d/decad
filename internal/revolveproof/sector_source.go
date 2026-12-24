@@ -13,6 +13,24 @@ import (
 // the source walk must cross from inside to outside at each fitted curve.
 func CertifyRevolveFitBoundary(record *facetedrecord.PointSectionRecord,
 	section facetedrecord.RevolveSectionCertificate, base facetedrecord.Payload) (facetedrecord.RevolveSectorBoundary, bool) {
+	return certifyFitBoundary(record, section, base, false)
+}
+
+// CertifyRevolveChargedBoundary is CertifyRevolveConnectorBoundary, then
+// CertifyRevolveFitBoundary, with one more question to Sketch where a whole
+// curve's certified margin does not exceed the displacement charge: the side
+// of the curve against the cone that already holds the charge
+// (chargedConeSide). A boundary that needed it has ChargedSide set.
+func CertifyRevolveChargedBoundary(record *facetedrecord.PointSectionRecord,
+	section facetedrecord.RevolveSectionCertificate, base facetedrecord.Payload) (facetedrecord.RevolveSectorBoundary, bool) {
+	if boundary, ok := certifyConnectorBoundary(record, section, base, true); ok {
+		return boundary, true
+	}
+	return certifyFitBoundary(record, section, base, true)
+}
+
+func certifyFitBoundary(record *facetedrecord.PointSectionRecord, section facetedrecord.RevolveSectionCertificate,
+	base facetedrecord.Payload, charged bool) (facetedrecord.RevolveSectorBoundary, bool) {
 	var empty facetedrecord.RevolveSectorBoundary
 	if !facetedrecord.PointSourceCurrent(record) ||
 		len(record.Profile.Outer.Segments) < 4 || len(record.Profile.Outer.Segments) > 128 {
@@ -101,9 +119,14 @@ func CertifyRevolveFitBoundary(record *facetedrecord.PointSectionRecord,
 		}
 		cert, err := src.Sketch.CertifyConeCurveSide(entity, cone)
 		if err != nil || cert.Entity() != entity || cert.Cone() != cone ||
-			cert.IsStale() || cert.ImplicitMargin() == nil ||
-			!implicitMarginExceeds(cert.ImplicitMargin(), implicitCost, section) {
+			cert.IsStale() || cert.ImplicitMargin() == nil {
 			return empty, false
+		}
+		if !implicitMarginExceeds(cert.ImplicitMargin(), implicitCost, section) {
+			if !charged || !chargedConeSide(src.Sketch, cert, implicitCost, section, base) {
+				return empty, false
+			}
+			result.ChargedSide = true
 		}
 		sides[i] = cert.Side()
 		switch sides[i] {
@@ -161,6 +184,11 @@ func CertifyRevolveFitBoundary(record *facetedrecord.PointSectionRecord,
 // strict Sketch sides for the remaining source entities.
 func CertifyRevolveConnectorBoundary(record *facetedrecord.PointSectionRecord,
 	section facetedrecord.RevolveSectionCertificate, base facetedrecord.Payload) (facetedrecord.RevolveSectorBoundary, bool) {
+	return certifyConnectorBoundary(record, section, base, false)
+}
+
+func certifyConnectorBoundary(record *facetedrecord.PointSectionRecord, section facetedrecord.RevolveSectionCertificate,
+	base facetedrecord.Payload, charged bool) (facetedrecord.RevolveSectorBoundary, bool) {
 	var empty facetedrecord.RevolveSectorBoundary
 	if !facetedrecord.PointSourceCurrent(record) ||
 		len(record.Profile.Outer.Segments) < 5 || len(record.Profile.Outer.Segments) > 128 {
@@ -216,9 +244,14 @@ func CertifyRevolveConnectorBoundary(record *facetedrecord.PointSectionRecord,
 		}
 		cert, err := src.Sketch.CertifyConeCurveSide(entity, cone)
 		if err != nil || cert.Entity() != entity || cert.Cone() != cone || cert.IsStale() ||
-			cert.ImplicitMargin() == nil ||
-			!implicitMarginExceeds(cert.ImplicitMargin(), implicitCost, section) {
+			cert.ImplicitMargin() == nil {
 			return empty, false
+		}
+		if !implicitMarginExceeds(cert.ImplicitMargin(), implicitCost, section) {
+			if !charged || !chargedConeSide(src.Sketch, cert, implicitCost, section, base) {
+				return empty, false
+			}
+			result.ChargedSide = true
 		}
 		switch cert.Side() {
 		case sketch.ConeInside:

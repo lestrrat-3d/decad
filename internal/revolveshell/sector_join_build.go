@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/coneaxis"
@@ -18,6 +19,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveproof"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/decad/internal/triangulation"
 	"github.com/lestrrat-3d/r3"
 )
@@ -274,7 +276,14 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	cert *facetedrecord.RevolveLoftSectorCertificate, sources []facetedrecord.Payload,
 	sagAllowance, capLimit float64, capRounds int, ceiling float64) (*topo.Body, *facetedrecord.RevolvedSectionRing, error) {
 	section, record, base := cert.Section, cert.Trim, cert.Base
-	regularSource, sourceSector, err := RevolveSectionAngles(section, cert.Sector, sagAllowance)
+	var anchor *SectorSeamAnchor
+	if cert.Boundary.ChargedSide {
+		var err error
+		if anchor, err = sectorSeamAnchor(section.AngleBasis(), cert.Sector, sources); err != nil {
+			return nil, nil, err
+		}
+	}
+	regularSource, sourceSector, err := revolveSectionAngles(section, cert.Sector, sagAllowance, anchor.source())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -316,6 +325,9 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	if err != nil {
 		return nil, nil, err
 	}
+	for anchor != nil && seam > 0 {
+		seam -= 2 * math.Pi
+	}
 	sourceMeshBounds := make([]float64, len(sources))
 	for i := range sources {
 		sourceMeshBounds[i] = sources[i].MeshBound
@@ -325,7 +337,7 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 		Motions: motions, Charges: charges, Drifts: drifts, SourceCrossingBound: cert.CrossingBound,
 		SourceMeshBounds: sourceMeshBounds,
 		Seam:             seam, MinRadius: min(section.RootStart.V, section.RootEnd.V),
-		RegularSource: regularSource,
+		RegularSource: regularSource, Anchor: anchor,
 	}
 	if section.General != nil {
 		if err := GeneralPlanInput(&planInput, section); err != nil {
@@ -341,7 +353,8 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 		sectors[i] = plans[i].Sector
 	}
 	mesh := &facetedrecord.JoinedMesh{}
-	ring, sectionSag, err := BuildRevolvedSectionRing(mesh, section, angles, sectors, sagAllowance)
+	ring, sectionSag, err := buildRevolvedSectionRing(mesh, section, angles, sectors, sagAllowance,
+		cert.Boundary.ChargedSide)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -397,6 +410,9 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 		if err := AccumulateSectorJoinBounds(&bounds, *plan, boundInput, i); err != nil {
 			return nil, nil, err
 		}
+	}
+	if cert.Boundary.ChargedSide {
+		retainSourceTags(mesh.Groups, section, ring, plans)
 	}
 	bound := proofbound.AbsSumUpper(sectionSag, bounds.LocalBound)
 	if proofbound.IsNonFinite(bound) || bound > ceiling {
@@ -465,6 +481,44 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 		return nil, nil, &sectorVolumeRefineError{gain: gain, bound: joinedVolume.Bound.Base()}
 	}
 	return body, &ring, nil
+}
+
+// retainSourceTags marks the Revolve's faces and the sectors' cap cones as
+// retained, with the fields a mesh Boolean of the same operands copies from
+// them (agent-docs/faceted-source-retention-design.md §3.1), so a later
+// operation reads an untouched face or rim as it reads one of that Boolean.
+// Every face of the join is a piece of the operand face its group names, and
+// recordedSection admits only an unplaced Revolve, so its tags state no
+// placement departure. A sector's flanks have no tag to retain. Each group also
+// stays Structural, so a face too close to its cone's apex for the retained
+// reading keeps the surface this builder authenticated.
+func retainSourceTags(groups []facetedrecord.Group, section facetedrecord.RevolveSectionCertificate,
+	ring facetedrecord.RevolvedSectionRing, plans []SectorJoinPlan) {
+	ordinals := map[*topo.Face]int{}
+	for i, face := range topobuild.Faces(section.Blank) {
+		ordinals[face] = i
+	}
+	for i, id := range ring.Groups {
+		if id < 0 {
+			continue
+		}
+		face := section.Spans[i].Face
+		group, ok := facetedrecord.SourceTag(face, false)
+		if !ok {
+			continue
+		}
+		group.TruePlane = facetedrecord.SourceTruePlane(group, face)
+		group.Origins, group.Planar = groups[id].Origins, groups[id].Planar
+		group.Upstream = slices.Clone(face.Upstream)
+		group.Source = facetedrecord.FaceSource(section.Blank.Origin.Producer, 0, ordinals[face], face)
+		group.Structural = true
+		groups[id] = group
+	}
+	for i := range plans {
+		for _, id := range plans[i].CapGroups {
+			groups[id].Retained, groups[id].Structural = true, true
+		}
+	}
 }
 
 // checkSectorJoin audits joined sectors: the vertex links must be cycles and no

@@ -29,6 +29,71 @@ func implicitMarginExceeds(margin *big.Rat, cost float64, section facetedrecord.
 	return margin.Cmp(scaled) > 0
 }
 
+// chargedConeSide asks Sketch whether the whole curve of cert lies on cert's
+// side of the cone that already holds the implicit cost, for a curve whose
+// certified margin does not exceed that cost. Sketch's margin is a lower bound
+// that stops at the first enclosure with a sign, so it can be far below the
+// curve's clearance.
+//
+// With h = (p−O)·A, the forms of two cones that differ only in slope satisfy
+// F_s = F_s' + (s'²−s²)h². Every point of the curve has h ≥ hMin > 0, so with
+// |s'²−s²|·hMin² ≥ cost·|A|² a strict side of the s' cone, wider for an outside
+// curve and narrower for an inside one, puts |F_s| above the cost. hMin is the
+// smallest h of the source fan's profile vertices less |A| times its mesh
+// bound. The float s' is checked against that inequality exactly.
+func chargedConeSide(s *sketch.Sketch, cert sketch.ConeCurveSide, cost float64,
+	section facetedrecord.RevolveSectionCertificate, base facetedrecord.Payload) bool {
+	cone := cert.Cone()
+	if len(base.Verts) < 2 {
+		return false
+	}
+	a := [3]*big.Rat{proofarith.FloatRat(cone.Axis.X), proofarith.FloatRat(cone.Axis.Y), proofarith.FloatRat(cone.Axis.Z)}
+	apex := [3]*big.Rat{proofarith.FloatRat(cone.Apex.X), proofarith.FloatRat(cone.Apex.Y), proofarith.FloatRat(cone.Apex.Z)}
+	var hMin *big.Rat
+	for _, v := range base.Verts[1:] {
+		h := ratDot(ratSub([3]*big.Rat{proofarith.FloatRat(v.X), proofarith.FloatRat(v.Y), proofarith.FloatRat(v.Z)}, apex), a)
+		if hMin == nil || h.Cmp(hMin) < 0 {
+			hMin = h
+		}
+	}
+	_, norm := section.Axis.NormBracket()
+	hMin.Sub(hMin, new(big.Rat).Mul(proofarith.FloatRat(norm), proofarith.FloatRat(base.MeshBound)))
+	if hMin.Sign() <= 0 {
+		return false
+	}
+	// need is the least |s'²−s²|. The seed is widened past the square root's
+	// rounding, and the exact comparison below decides.
+	need := new(big.Rat).Mul(proofarith.FloatRat(cost), ratDot(a, a))
+	need.Quo(need, new(big.Rat).Mul(hMin, hMin))
+	step := proofbound.RatFloatUp(need) + 1e-12*cone.Slope*cone.Slope
+	charged := cone
+	switch cert.Side() {
+	case sketch.ConeOutside:
+		charged.Slope = math.Sqrt(cone.Slope*cone.Slope + step)
+	case sketch.ConeInside:
+		charged.Slope = math.Sqrt(max(0, cone.Slope*cone.Slope-step))
+	default:
+		return false
+	}
+	if !(charged.Slope > 0) || math.IsInf(charged.Slope, 0) {
+		return false
+	}
+	square := func(x float64) *big.Rat {
+		r := proofarith.FloatRat(x)
+		return new(big.Rat).Mul(r, r)
+	}
+	gain := new(big.Rat).Sub(square(charged.Slope), square(cone.Slope))
+	if cert.Side() == sketch.ConeInside {
+		gain.Neg(gain)
+	}
+	if gain.Cmp(need) < 0 {
+		return false
+	}
+	answer, err := s.CertifyConeCurveSide(cert.Entity(), charged)
+	return err == nil && answer.Entity() == cert.Entity() && answer.Cone() == charged &&
+		!answer.IsStale() && answer.Side() == cert.Side()
+}
+
 // implicitDisplacementAbout is RevolveImplicitDisplacement for a general
 // certificate. Every fan vertex needs p·A > 0 exactly (§4.4). Its axial
 // distance from P*, (p·A − Z_a)/|A| converted per §3.4 and widened by the

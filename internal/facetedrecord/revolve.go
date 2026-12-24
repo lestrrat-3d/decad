@@ -3,6 +3,7 @@ package facetedrecord
 import (
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/coneaxis"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
@@ -29,6 +30,10 @@ type RevolveSectorBoundary struct {
 	FitRoute                      bool
 	Sides                         []sketch.ConeCurveSide
 	SourceRevision                uint64
+	// ChargedSide says one curve's side was proved against the cone that holds
+	// the displacement charge, because its margin on the root cone did not
+	// exceed it. The sector route then declines where it would refuse.
+	ChargedSide bool
 }
 
 // RevolveLoftSectorCertificate keeps the immutable source records and the
@@ -177,6 +182,22 @@ type RevolvedSectionRing struct {
 	Angles []float64
 	Rings  [][]int
 	Groups []int
+	// Seamed marks a ring of a ChargedSide join, whose closed rims start at the
+	// Revolve's seam. Every other ring numbers its vertices from station zero.
+	Seamed bool
+}
+
+// Anchored reports whether the ring keeps the Revolve's seam and has a station
+// at it, the angle zero its closed rims start at.
+func (r RevolvedSectionRing) Anchored() bool { return r.Seamed && slices.Contains(r.Angles, 0) }
+
+// FirstStation returns the station whose vertices have the lowest numbers of
+// their rings: the seam's on an anchored ring, else station zero.
+func (r RevolvedSectionRing) FirstStation() int {
+	if !r.Anchored() {
+		return 0
+	}
+	return slices.Index(r.Angles, 0)
 }
 
 func (r RevolvedSectionRing) Vertex(span, station int) int {
