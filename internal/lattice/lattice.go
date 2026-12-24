@@ -21,6 +21,9 @@ var ErrDegenerate = errors.New("lattice: degenerate lattice")
 // can name that method.
 var ErrResolution = errors.New("at least 4 samples to a cell")
 
+// errNodes is the refusal of a grid past maxNodes.
+var errNodes = fmt.Errorf("%w: more than %d samples; use a coarser resolution or a smaller box", ErrDegenerate, maxNodes)
+
 // errTriangles is the refusal of a mesh past maxTriangles.
 var errTriangles = fmt.Errorf("%w: more than %d triangles; use a coarser resolution or a smaller box", ErrDegenerate, maxTriangles)
 
@@ -145,8 +148,9 @@ func (k Kind) field(x, y, z trig) float64 {
 // cell/res, so its faces are planes of the grid. The sheets g = level and
 // g = −level are each cut by marching tetrahedra, and the part of each box face
 // between them is capped, so the mesh is closed and its triangles wind
-// counter-clockwise seen from outside the solid. A grid that misses the wall or takes
-// too many triangles gives way to one offset by half a step (agent-docs/lattice-design.md G7).
+// counter-clockwise seen from outside the solid. A grid that finds no wall on some face of
+// the box or takes too many triangles can give way to one offset by half a step
+// (agent-docs/lattice-design.md G7).
 //
 // Every length is in millimetres. min is below max on every axis, cell is
 // positive, level lies strictly between 0 and MaxLevel and res is at least 4.
@@ -178,7 +182,7 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 	count := func(extent float64) float64 { return math.Max(math.Ceil(extent/h-1e-9), 1) + 1 }
 	m := [3]float64{count(size.X), count(size.Y), count(size.Z)}
 	if !(m[0] <= maxNodes && m[1] <= maxNodes && m[2] <= maxNodes && m[0]*m[1]*m[2] <= maxNodes) {
-		return nil, nil, fmt.Errorf("%w: more than %d samples; use a coarser resolution or a smaller box", ErrDegenerate, maxNodes)
+		return nil, nil, errNodes
 	}
 	n := [3]int{int(m[0]), int(m[1]), int(m[2])}
 	low, high := [3]float64{lo.X, lo.Y, lo.Z}, [3]float64{hi.X, hi.Y, hi.Z}
@@ -190,13 +194,13 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 		}
 		even[axis] = append(even[axis], high[axis])
 	}
-	vertices, triangles, err = surfaceOn(ctx, kind, even, cell, level, false)
-	if err != nil && !errors.Is(err, errTriangles) || len(triangles) > 0 {
+	vertices, triangles, faces, err := surfaceOn(ctx, kind, even, cell, level, wholeWall)
+	if err != nil && !errors.Is(err, errTriangles) || faces == allFaces {
 		return vertices, triangles, err
 	}
-	// The wall misses every node and every edge between them, as a piece smaller than a step
-	// can, or it takes too many triangles. Nodes half a step in from the least corner sample
-	// other points at the same spacing.
+	// The grid finds no wall on some face of the box, as a piece smaller than a step can hide
+	// from it, or it takes too many triangles. Nodes half a step in from the least corner
+	// sample other points at the same spacing.
 	for axis := range 3 {
 		inset[axis] = []float64{low[axis]}
 		for i := 0; ; i++ {
@@ -210,9 +214,30 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 		}
 		inset[axis] = append(inset[axis], high[axis])
 	}
-	vertices, triangles, err = surfaceOn(ctx, kind, inset, cell, level, false)
+	found := len(triangles) > 0
+	if float64(len(inset[0]))*float64(len(inset[1]))*float64(len(inset[2])) > maxNodes {
+		if found {
+			return vertices, triangles, nil
+		}
+		return nil, nil, errNodes
+	}
+	if found {
+		// The second mesh replaces the first only where it reaches every face the first does and more.
+		others, otherTriangles, reached, err := surfaceOn(ctx, kind, inset, cell, level, wholeWall)
+		if err != nil && !errors.Is(err, errTriangles) {
+			return nil, nil, err
+		}
+		if err == nil && reached != faces && reached&faces == faces {
+			return others, otherTriangles, nil
+		}
+		return vertices, triangles, nil
+	}
+	vertices, triangles, _, err = surfaceOn(ctx, kind, inset, cell, level, wholeWall)
 	if errors.Is(err, errTriangles) {
-		vertices, triangles, err = surfaceOn(ctx, kind, inset, cell, level, true)
+		vertices, triangles, _, err = surfaceOn(ctx, kind, inset, cell, level, wallAtNodes)
+		if errors.Is(err, errTriangles) {
+			vertices, triangles, _, err = surfaceOn(ctx, kind, inset, cell, level, wallAtInnerNodes)
+		}
 		if err == nil && len(triangles) == 0 {
 			err = errTriangles
 		}
@@ -223,12 +248,26 @@ func Surface(ctx context.Context, kind Kind, lo, hi r3.Vec, cell, level float64,
 	return vertices, triangles, err
 }
 
+// detail is how much of the wall a mesh keeps.
+type detail int
+
+const (
+	// wholeWall is all the wall the grid meets.
+	wholeWall detail = iota
+	// wallAtNodes leaves out the wall where it passes between two nodes and holds neither, and
+	// fills every tetrahedron whose corners all lie in it, which takes fewer triangles.
+	wallAtNodes
+	// wallAtInnerNodes is wallAtNodes with the field on each face of the box read from the
+	// nodes next to the face, so a wall found only on the face takes no triangles.
+	wallAtInnerNodes
+)
+
 // surfaceOn is the mesh of [Surface] on the grid whose nodes have the coordinates at along
 // each axis, the first and last of them on the box's faces. It has no triangles when the
-// grid does not meet the wall. With nodesOnly it leaves out the wall where it passes
-// between two nodes and holds neither, which takes fewer triangles.
-func surfaceOn(ctx context.Context, kind Kind, at [3][]float64, cell, level float64, nodesOnly bool) (vertices []r3.Vec, triangles [][3]int, err error) {
-	b := &builder{kind: kind, k: 2 * math.Pi / cell, level: level, at: at, nodesOnly: nodesOnly}
+// grid does not meet the wall. faces has the bit 2·axis + side of each face of the box the
+// mesh has a triangle on, side 1 being the far one.
+func surfaceOn(ctx context.Context, kind Kind, at [3][]float64, cell, level float64, keep detail) (vertices []r3.Vec, triangles [][3]int, faces int, err error) {
+	b := &builder{kind: kind, k: 2 * math.Pi / cell, level: level, at: at, nodesOnly: keep != wholeWall}
 	for axis, coordinates := range at {
 		b.n[axis] = len(coordinates)
 		b.trig[axis] = make([]trig, len(coordinates))
@@ -237,7 +276,17 @@ func surfaceOn(ctx context.Context, kind Kind, at [3][]float64, cell, level floa
 			s2, c2 := math.Sincos(2 * b.k * p)
 			b.trig[axis][i] = trig{s: s, c: c, s2: s2, c2: c2}
 		}
+		if last := len(coordinates) - 1; keep == wallAtInnerNodes && last > 1 {
+			b.trig[axis][0], b.trig[axis][last] = b.trig[axis][1], b.trig[axis][last-1]
+		}
 		b.apart = max(b.apart, 0x1p-46*math.Abs(coordinates[0]), 0x1p-46*math.Abs(coordinates[len(coordinates)-1]))
+	}
+	b.thick = thickest * level / (kind.slope() * b.k)
+	b.thin = math.Inf(1)
+	for _, coordinates := range at {
+		for i, p := range coordinates[1:] {
+			b.thin = min(b.thin, p-coordinates[i])
+		}
 	}
 	n := b.n
 	for i := range b.layers {
@@ -246,7 +295,7 @@ func surfaceOn(ctx context.Context, kind Kind, at [3][]float64, cell, level floa
 	b.sample(0)
 	for l := 0; l+1 < n[2]; l++ {
 		if err := ctx.Err(); err != nil {
-			return nil, nil, err
+			return nil, nil, 0, err
 		}
 		b.sample(l + 1)
 		for j := 0; j+1 < n[1]; j++ {
@@ -254,17 +303,26 @@ func surfaceOn(ctx context.Context, kind Kind, at [3][]float64, cell, level floa
 				b.cube(i, j, l)
 			}
 			if len(b.triangles) > maxTriangles {
-				return nil, nil, errTriangles
+				return nil, nil, 0, errTriangles
 			}
 		}
 	}
-	return b.vertices, b.triangles, nil
+	return b.vertices, b.triangles, b.faces, nil
 }
 
 // minCut is the most a vertex is moved along its grid edge to keep it off the edge's
 // ends and off the other sheet's vertex, as a share of the edge. [edgeLine.gap] is the
 // move an edge takes.
 const minCut = 1e-3
+
+// thickest bounds the wall the mesh has along a grid edge: this many times the length in
+// which the steepest field of the kind changes by the level. A wall that runs along an edge
+// is longer than that there, and flat triangles from so far off its middle would hold a wedge
+// much thicker than the wall.
+const thickest = 16
+
+// allFaces has the bit of every face of the box.
+const allFaces = 1<<6 - 1
 
 // A corner of a grid cube is a number from 0 to 7 whose bits are its steps along x,
 // y and z. The six tetrahedra of a cube climb from corner 0 to corner 7 one axis at
@@ -343,6 +401,9 @@ type builder struct {
 	k, level  float64
 	nodesOnly bool
 	apart     float64 // 64 roundings of the box's largest coordinate, in millimetres
+	thick     float64 // the most wall along a grid edge, in millimetres
+	thin      float64 // the shortest step of the grid, in millimetres
+	faces     int     // the box's faces that have triangles
 	n         [3]int
 	at        [3][]float64
 	trig      [3][]trig
@@ -396,7 +457,20 @@ func (b *builder) cube(i, j, l int) {
 	if above == 255 || below == 255 {
 		return
 	}
-	if above|below != 0 && !(b.nodesOnly && above|below == 255) {
+	if !b.nodesOnly && side[7] == 0 && b.thick < b.thin && b.holdsTetrahedron(above|below) {
+		// No tetrahedron fits in a wall this thin, so the field only touches zero at its corners.
+		// The cube is the first to use its corner 7, which every tetrahedron of it has.
+		y, id := b.node(i, j, l, 7)
+		side[7] = 1
+		if y.field[id] < 0 {
+			side[7] = -1
+			below |= 1 << 7
+		} else {
+			above |= 1 << 7
+		}
+		y.side[id] = side[7]
+	}
+	if above|below != 0 && (!b.nodesOnly || above|below != 255) {
 		for t, corners := range tetrahedra {
 			for sheet, beyond := range [2]int{above, below} {
 				if b.nodesOnly {
@@ -426,16 +500,35 @@ func (b *builder) cube(i, j, l int) {
 	}
 	for axis, index := range [3]int{i, j, l} {
 		u, v := 1<<((axis+1)%3), 1<<((axis+2)%3)
+		before := len(b.triangles)
 		if index == 0 {
 			b.capFace(i, j, l, &side, [3]int{0, u | v, u})
 			b.capFace(i, j, l, &side, [3]int{0, v, u | v})
+			if len(b.triangles) > before {
+				b.faces |= 1 << (2 * axis)
+			}
 		}
+		before = len(b.triangles)
 		if index+2 == b.n[axis] {
 			f := 1 << axis
 			b.capFace(i, j, l, &side, [3]int{f, f | u, f | u | v})
 			b.capFace(i, j, l, &side, [3]int{f, f | u | v, f | v})
+			if len(b.triangles) > before {
+				b.faces |= 2 << (2 * axis)
+			}
 		}
 	}
+}
+
+// holdsTetrahedron reports whether some tetrahedron has every corner in the wall, given the
+// corners that are not.
+func (b *builder) holdsTetrahedron(outside int) bool {
+	for _, corners := range tetrahedra {
+		if outside&(1<<corners[0]|1<<corners[1]|1<<corners[2]|1<<corners[3]) == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // capFace covers the part of a triangle of the box's face that lies in the wall, a
@@ -506,7 +599,7 @@ func (b *builder) crossing(i, j, l int, edge cutEdge, sheet int) int {
 		line.a[axis], line.b1[axis] = b.at[axis][from], b.at[axis][to]
 		line.trig[axis], line.moves[axis] = b.trig[axis][from], from != to
 	}
-	gap := line.gap()
+	gap, thick := line.gap(), b.thick/line.length()
 	from, to := y.side[id], far.side[farID]
 	if from == -to {
 		// The edge passes through the whole wall. The second crossing is sought beyond
@@ -516,11 +609,17 @@ func (b *builder) crossing(i, j, l int, edge cutEdge, sheet int) int {
 		t = math.Min(math.Max(t, gap), 1-2*gap)
 		made[slot&^1|first] = b.add(line.point(t))
 		s := line.root(t, line.value(t), 1, line.gb, float64(to)*b.level)
+		s = line.within(t, s, thick)
 		s = math.Min(math.Max(s, t+gap), 1-gap)
 		made[slot&^1|second] = b.add(line.point(s))
 		return int(made[slot]) - 1
 	}
 	t := line.root(0, line.ga, 1, line.gb, float64(from+to)*b.level)
+	if from == 0 {
+		t = line.within(0, t, thick)
+	} else {
+		t = line.within(1, t, thick)
+	}
 	made[slot] = b.add(line.point(math.Min(math.Max(t, gap), 1-gap)))
 	return int(made[slot]) - 1
 }
@@ -549,6 +648,25 @@ func (e *edgeLine) gap() float64 {
 		}
 	}
 	return min(minCut, max(1e-3*e.b.level/(e.b.kind.slope()*e.b.k*run), e.b.apart/longest))
+}
+
+// length is the edge's length in millimetres.
+func (e *edgeLine) length() float64 {
+	return r3.NewVec(e.b1[0]-e.a[0], e.b1[1]-e.a[1], e.b1[2]-e.a[2]).Len()
+}
+
+// within is where the wall that holds the point at s ends toward t, no more than most from s.
+// Where the field at that distance is past either sheet, the wall ends sooner, at that sheet.
+func (e *edgeLine) within(s, t, most float64) float64 {
+	if math.Abs(t-s) <= most {
+		return t
+	}
+	end := s + math.Copysign(most, t-s)
+	g := e.value(end)
+	if math.Abs(g) <= e.b.level {
+		return end
+	}
+	return e.root(s, e.value(s), end, g, math.Copysign(e.b.level, g))
 }
 
 func (e *edgeLine) along(axis int, t float64) float64 {
