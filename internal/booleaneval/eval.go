@@ -970,7 +970,12 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 					faceEvidence = loftUnionCapEvidence(ctx, loftUnion, ma, bmA, proofbound.NewStrictReplayBudget().WorkBudget(ctx))
 				}
 			}
-			proximityErr = meshbool.RefuseProximityWithFaceEvidence(ctx, ma, mbDecide, bmA, bmB, memo,
+			gate := ctx
+			if fold != nil && growsAll(shifts) {
+				// The growth search reads only whether a step still meets something (growShifted).
+				gate = meshbool.WithFirstContactOnly(ctx)
+			}
+			proximityErr = meshbool.RefuseProximityWithFaceEvidence(gate, ma, mbDecide, bmA, bmB, memo,
 				capFace, coneFace, planeBudget, faceEvidence)
 		}
 	}

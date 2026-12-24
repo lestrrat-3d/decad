@@ -373,6 +373,12 @@ refusal carries the scan with it. The search runs that scan before it takes a ne
 mesh folds or not, so leaving the scan out changes no outcome. The order belongs to that one attempt: a gate the
 attempt leaves to `Verify` scans first, so its refusal still names the fold.
 
+A growth attempt of a pair reading stops the contact gate at its first contact (`meshbool.WithFirstContactOnly`),
+because the search tries the next growth whatever the contacts are. The gate still reads every face pair when a facet
+of either operand is bounded coarser than the chain-depth gate allows, since a later pair could then end the search
+with that refusal. An inside test that fails on a face pair past the first contact no longer ends the search either:
+the next growth is tried, and any answer it gives is proven as usual.
+
 The moved operand's retained tags (`agent-docs/faceted-source-retention-design.md` §3.1) follow the move
 (`MovedGroup`, `internal/boolshift/moved_tag.go`). A face of a piece translated by `s` lies on its tag translated
 by `s`, never on the unmoved tag, which misses the true face by `|s·n|` for a plane, `|s − (s·â)â|` for a cylinder

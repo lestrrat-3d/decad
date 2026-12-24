@@ -102,6 +102,35 @@ func (log gatheredLog) reusable() bool {
 		cap(log.native) <= reusableContactLogBytes/int(unsafe.Sizeof(gatheredPair{}))
 }
 
+type firstContactOnlyKey struct{}
+
+// WithFirstContactOnly returns a context whose proximity gate may stop at the
+// first face pair it refuses. It is for a caller that reads whether the gate
+// refuses for a contact and not which contacts it met. The gate still reads
+// every pair where a later one could refuse for its held bounds instead
+// (neverCoarse) or where the pair carries evidence of its own.
+func WithFirstContactOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, firstContactOnlyKey{}, true)
+}
+
+// neverCoarse reports whether no set of m's facets can fail the chain-depth
+// gate (RefuseCoarseHeldContact): contactSlab is never above Slab.
+func (m *BoolMesh) neverCoarse() bool {
+	if m.Gate <= 0 {
+		return true
+	}
+	if m.CutGateBounds != nil {
+		return false
+	}
+	for i := range m.Boxes {
+		// Slab starts at the facet's bound, only gets lower, and costs a proof.
+		if !(m.FacetBound[i] <= m.Gate) && !(m.Slab(i) <= m.Gate) {
+			return false
+		}
+	}
+	return true
+}
+
 // refuseProximity is RefuseProximityWithFaceEvidence. skipEmptyMemo lets the gate's broad gathers skip memo
 // lookups when memo holds nothing on entry; false keeps every lookup (the path before the skip existed).
 //
@@ -123,6 +152,8 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 	memo *ContactMemo, capFace, coneFace *topo.Face, planeBudget *proofbound.WorkBudget,
 	evidence func(*topo.Face, *topo.Face) (bool, error), skipEmptyMemo bool) error {
 	noLookup := skipEmptyMemo && memo.untouched()
+	firstOnly := ctx.Value(firstContactOnlyKey{}) != nil && capFace == nil && planeBudget == nil && evidence == nil &&
+		bmA.neverCoarse() && bmB.neverCoarse()
 	// One counter spans the grouping and the pair scan it feeds: the grouping
 	// walks every facet and every new source face's edges, which is work the
 	// §7.2 interval covers just as the pair scan is.
@@ -268,7 +299,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 		}
 		contactsOut := nearContactNormalsFromContacts(bmA, contacts, tightSlack, !flat, firstFacet(gb.facets), across)
 		refusal.Contacts = append(refusal.Contacts, contactsOut...)
-		if gaptol.Reach(ctx) <= 0 {
+		if gaptol.Reach(ctx) <= 0 || firstOnly {
 			return refusal
 		}
 		// A caller that may move the second operand moves each connected piece
