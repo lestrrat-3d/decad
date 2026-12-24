@@ -170,8 +170,8 @@ func TrigFixedSeries(x *big.Int) (sin, cos, errUnits *big.Int) {
 		return sum, term
 	}
 	var sinRem, cosRem *big.Int
-	sin, sinRem = series(new(big.Int).Set(x), 2)
-	cos, cosRem = series(new(big.Int).Set(TrigFixedOne), 1)
+	sin, sinRem = series(x, 2)
+	cos, cosRem = series(TrigFixedOne, 1)
 
 	rem := sinRem
 	if cosRem.CmpAbs(rem) > 0 {
