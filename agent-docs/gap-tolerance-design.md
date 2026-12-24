@@ -166,7 +166,8 @@ An operation that cannot construct a result this way (a rim whose bound passes t
 not close, a contact no shift opens) evaluates the pair once more with the gates on (`booleaneval.contactRetry`). The
 proximity contacts then say where to move the second operand. Two flats that differ only by the rounding of a rotation
 meet at an angle no rim bound survives, and only the gate names that contact. An operation that builds never runs it.
-When the second evaluation refuses too, the operation returns its first refusal.
+When the second evaluation refuses too, the operation returns its first refusal. An operand that cannot be meshed at the
+pair's chord is refused before any contact is read, so that refusal is returned without a second evaluation.
 
 A Union whose contacts are all flush curved walls with that Slack is first shrunk (`booleaneval.shrinkFlush`, item 6), by
 steps no shorter than the shrink that moves every contact facet along its own normal past its Slack with the 5% margin

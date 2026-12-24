@@ -175,12 +175,33 @@ func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 
 // contactRetry reports whether err says that a modeling operation could not
 // construct a result, and the gap tolerance lets a move open the contacts that
-// stopped it. An empty result is an answer, not such a failure.
+// stopped it. An empty result is an answer, not such a failure. A refusal to
+// mesh an operand comes before any contact, so the gates cannot change it.
 func contactRetry(ctx context.Context, err error) bool {
-	if err == nil || ctx.Err() != nil || !leavesGates(ctx, nil, nil) || !(gaptol.Reach(ctx) > 0) || isEmptyResult(err) {
+	if err == nil || ctx.Err() != nil || !leavesGates(ctx, nil, nil) || !(gaptol.Reach(ctx) > 0) || isEmptyResult(err) ||
+		isOperandMeshRefusal(err) {
 		return false
 	}
 	return errors.Is(err, decaderr.ErrUnsupported) || errors.Is(err, decaderr.ErrBooleanFailed)
+}
+
+// isOperandMeshRefusal reports whether err is evaluate's refusal of an operand
+// its mesher could not mesh. The chain-depth gate shares the staging kind, but
+// it reads the pair's contacts, so its refusal is not one.
+func isOperandMeshRefusal(err error) bool {
+	expected, ok := errors.AsType[*meshbool.BooleanExpectedError](err)
+	if !ok {
+		return false
+	}
+	switch expected.Kind {
+	case meshbool.BooleanExpectedCoarseTessellation:
+		return true
+	case meshbool.BooleanExpectedStaging:
+		_, held := errors.AsType[*meshbool.CoarseHeldContactError](err)
+		return !held
+	default:
+		return false
+	}
 }
 
 // evaluateMoved is Evaluate's single pass: the unmoved pair, then the pair with
