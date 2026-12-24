@@ -552,7 +552,9 @@ degree 2 in `A`. `RevolveImplicitDisplacement` bounds the change of
 `ρ² − s²z²` in mm². `CertifyRevolve*Boundary`, for its Sketch side
 certificates and for `CircleFragmentSide`'s margin, must therefore compare
 the margin with `cost·(A·A)` (`implicitMarginExceeds`), and the factor is
-exact.
+exact. A Sketch side certificate that fails this test may take the charged side
+question (`chargedConeSide`, `agent-docs/revolve-loft-design.md` "Source
+admission"), whose inequality carries the same exact `A·A`.
 
 The general `RevolveImplicitDisplacement` requires `p·A > 0` for every fan
 vertex. It reads the fan's axial range from `P*` per §3.4, widened by the

@@ -582,3 +582,8 @@
 15	0.00	TestUnionFoldJournalMatchesPairs
 15	0.00	TestUnionFoldJournalCancellationAfterFirstPair
 15	0.00	TestUnionFoldMatchesFoldAfterCopyTrial
+15	0.00	TestUnionChargedRootRefusalFallsBack
+15	0.00	TestUnionChargedRootNeedsRealClearance
+15	0.00	TestUnionRoundedRootLugsJoinInOneStep
+15	0.00	TestCutChargedJoinFallsBack
+15	0.00	TestUnionRoundedRootLugsSerial

@@ -43,6 +43,11 @@ func SectorCylinderCut(ctx context.Context, op meshbool.OperationKind, env topo.
 	if !ok || joined.RevolveLoftJoin == nil || sectorJoinMixedAxis(joined.RevolveLoftJoin) {
 		return nil, false, nil
 	}
+	return declineCharged(ctx, ChargedJoin(joined.RevolveLoftJoin))(sectorCylinderCut(ctx, env, joined, tool))
+}
+
+func sectorCylinderCut(ctx context.Context, env topo.Env,
+	joined facetedrecord.Payload, tool *topo.Body) (*topo.Body, bool, error) {
 	if cert := joined.RevolveLoftJoin.Certificate; cert != nil && cert.Section.General != nil {
 		return sectorCylinderCutAbout(ctx, env, joined, tool)
 	}

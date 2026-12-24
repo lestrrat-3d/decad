@@ -8343,7 +8343,7 @@ run by `unionFoldAtomic`.
 | Decision | Rule |
 |---|---|
 | U1 | The fold runs only when `performUnionMany` refuses with `ErrUnsupported` and the refusal is the one that says no certified route takes the set. Every other refusal, and every gate that runs before it (a repeated body, a retired body, a foreign body, a sheet), is returned as it was. |
-| U2 | The bodies are joined in the order given: the first with the second, that result with the third, and so on. Each step is the two-body `Union`, so it takes that `Union`'s routes, its bounds and its refusals, and the result is a mesh Boolean's where no analytic route applies. |
+| U2 | The bodies are joined in the order given: the first with the second, that result with the third, and so on. Each step is the two-body `Union`, so it takes that `Union`'s routes, its bounds and its refusals, and the result is a mesh Boolean's where no analytic route applies. A step does not ask the charged side question of a sector join (`agent-docs/revolve-loft-design.md`, "Source admission"). |
 | U3 | The chain runs once, on the bodies themselves, in a private journal. A successful call publishes its history and final body together. A refused fold drops the journal, which leaves the original bodies live and the history unchanged. |
 | U4 | The result retires the bodies and every intermediate, and the history holds one `OperationUnion` for each step. |
 | U5 | The volume of the result is that of the union to the exactness of the mesh steps, whatever the order. The tests compute it independently by integrating the union's cross-section. |

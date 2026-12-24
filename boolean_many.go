@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/revolveshell"
 	"github.com/lestrrat-3d/decad/internal/unionmany"
 )
 
@@ -140,7 +141,7 @@ func unionFoldAtomic(ctx context.Context, bodies []*Body) (*Body, error) {
 		return nil, err
 	}
 	defer journal.ids.Close()
-	result, err := foldPairs(stageCtx, bodies)
+	result, err := foldPairs(revolveshell.WithoutChargedSides(stageCtx), bodies)
 	if identityErr := journal.ids.Err(); identityErr != nil {
 		return nil, identityErr
 	}

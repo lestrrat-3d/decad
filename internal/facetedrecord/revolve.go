@@ -29,6 +29,10 @@ type RevolveSectorBoundary struct {
 	FitRoute                      bool
 	Sides                         []sketch.ConeCurveSide
 	SourceRevision                uint64
+	// ChargedSide says one curve's side was proved against the cone that holds
+	// the displacement charge, because its margin on the root cone did not
+	// exceed it. The sector route then declines where it would refuse.
+	ChargedSide bool
 }
 
 // RevolveLoftSectorCertificate keeps the immutable source records and the

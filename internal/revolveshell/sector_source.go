@@ -283,6 +283,13 @@ func RootCandidates(blank *topo.Body) []facetedrecord.RevolveSectionCertificate 
 // before any boundary certificate is requested
 // (agent-docs/revolve-axis-design.md §4.4).
 func CertifySector(blank, sector *topo.Body) (*facetedrecord.RevolveLoftSectorCertificate, bool) {
+	return certifySector(blank, sector, false)
+}
+
+// certifySector is CertifySector. With charged set it certifies through
+// revolveproof.CertifyRevolveChargedBoundary instead, so a caller asks that
+// only after no pair passes without it.
+func certifySector(blank, sector *topo.Body, charged bool) (*facetedrecord.RevolveLoftSectorCertificate, bool) {
 	if sector == nil {
 		return nil, false
 	}
@@ -303,14 +310,9 @@ func CertifySector(blank, sector *topo.Body) (*facetedrecord.RevolveLoftSectorCe
 	}
 	var selected *facetedrecord.RevolveLoftSectorCertificate
 	for _, section := range RootCandidates(blank) {
-		boundary, ok := revolveproof.CertifyRevolveConnectorBoundary(trim.Base.PointSection,
-			section, trim.Base)
+		boundary, ok := sectorBoundary(trim, section, charged)
 		if !ok {
-			boundary, ok = revolveproof.CertifyRevolveFitBoundary(trim.Base.PointSection,
-				section, trim.Base)
-			if !ok {
-				continue
-			}
+			continue
 		}
 		if selected != nil {
 			return nil, false
@@ -319,6 +321,17 @@ func CertifySector(blank, sector *topo.Body) (*facetedrecord.RevolveLoftSectorCe
 			Trimmed: fp, Trim: trim, Base: trim.Base, Boundary: boundary}
 	}
 	return selected, selected != nil
+}
+
+func sectorBoundary(trim *facetedrecord.PointConeTrimRecord, section facetedrecord.RevolveSectionCertificate,
+	charged bool) (facetedrecord.RevolveSectorBoundary, bool) {
+	if charged {
+		return revolveproof.CertifyRevolveChargedBoundary(trim.Base.PointSection, section, trim.Base)
+	}
+	if boundary, ok := revolveproof.CertifyRevolveConnectorBoundary(trim.Base.PointSection, section, trim.Base); ok {
+		return boundary, true
+	}
+	return revolveproof.CertifyRevolveFitBoundary(trim.Base.PointSection, section, trim.Base)
 }
 
 // sectorAxesMatch reports whether both trim limits are about the blank's axis
