@@ -85,10 +85,11 @@ func newAlongRead(ctx context.Context, a, b *BoolMesh, op OperationKind, points 
 	for _, p := range points {
 		found, ok := alongCreases(pair, p, seen)
 		err := cmp.Or(ctx.Err(), pair[0].err, pair[1].err)
-		if err != nil && !errors.Is(err, errAlongWork) {
+		refused := errors.Is(err, errAlongWork)
+		if err != nil && !refused {
 			return nil, err
 		}
-		if err != nil || !ok || len(seen) > maxAlongEdges {
+		if refused || !ok || len(seen) > maxAlongEdges {
 			r.open = true
 			return r, nil
 		}
@@ -373,7 +374,7 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 				by = own[1]
 				e = creaseBound(by, found[i].s, found[i].radius, found[i].guess)
 			}
-			out[i] = SurfacePatch{A: found[i].s[0], B: found[i].s[1], Radius: found[i].radius, Bound: e}
+			out[i] = SurfacePatch{A: found[i].s[0], B: found[i].s[1], Radius: found[i].radius, Bound: e, Area: windowArea(by, found[i])}
 			if math.IsInf(e, 1) || by[0].err != nil || by[1].err != nil {
 				failed.Store(true)
 			}
@@ -389,6 +390,35 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 	}
 	wg.Wait()
 	return out, !failed.Load()
+}
+
+// windowArea bounds the area either operand's boundary has within e's window. There the held and the true result part, and
+// each is made of pieces of the operands, so their areas differ by no more (agent-docs/faceted-vertex-bounds-design.md
+// §3.2.5). How far the area of a facet's true piece is from the facet's own is in the operands' area bounds.
+func windowArea(pair [2]*cornerMesh, e creaseAsk) float64 {
+	mid := e.s[0].Add(e.s[1]).Scale(0.5)
+	way := e.s[1].Sub(e.s[0])
+	along, ok := way.Normalize()
+	if !ok {
+		along = r3.Vec{X: 1}
+	}
+	sum := 0.0
+	for _, m := range pair {
+		for _, f := range m.nearSegment(e.s, e.radius) {
+			tri := TriCorners(m.bm, f)
+			for c := range tri {
+				tri[c] = tri[c].Sub(mid)
+			}
+			reach := proofbound.AbsSumUpper(e.radius, m.bm.FacetBound[f], cornerSlack*(largestCoordinate(mid)+way.Len()))
+			part := clipAlong(tri, along, way.Len()/2+reach, reach)
+			var normal r3.Vec
+			for c := 1; c+1 < len(part); c++ {
+				normal = normal.Add(part[c].Sub(part[0]).Cross(part[c+1].Sub(part[0])))
+			}
+			sum = proofbound.AbsSumUpper(sum, normal.Len()/2*(1+0x1p-20))
+		}
+	}
+	return sum
 }
 
 // maxCreaseHalves bounds how often creaseBound halves a crease.
