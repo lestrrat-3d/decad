@@ -29,7 +29,7 @@ func (k *planarKernel) crossings() error {
 				if err := k.poll(); err != nil {
 					return err
 				}
-				if !(edges.edgeBox[e].tight && tris.triBox[t].tight) {
+				if !edges.edgeBox[e].tight || !tris.triBox[t].tight {
 					elo, ehi := edges.edgeBounds(e)
 					tlo, thi := tris.triangleBounds(t)
 					if boxesApart(elo, ehi, tlo, thi) {
@@ -63,7 +63,7 @@ func (k *planarKernel) crossings() error {
 			if err := k.poll(); err != nil {
 				return err
 			}
-			if !(k.a.triBox[ta].tight && k.b.triBox[tb].tight) {
+			if !k.a.triBox[ta].tight || !k.b.triBox[tb].tight {
 				alo, ahi := k.a.triangleBounds(ta)
 				blo, bhi := k.b.triangleBounds(tb)
 				if boxesApart(alo, ahi, blo, bhi) {
