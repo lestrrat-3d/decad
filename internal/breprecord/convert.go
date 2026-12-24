@@ -189,6 +189,25 @@ func (l wallLines) of(seg sectionrecord.CurveSegment) *sectionrecord.LineSeg {
 	return &from
 }
 
+// WholeProfile adapts a region to brepgeom.WholeProfile.
+func WholeProfile(p momentinput.Profile) (momentinput.Profile, float64, error) {
+	joined, allow, err := brepgeom.WholeProfile(brepgeom.Profile{Outer: p.Outer, Holes: p.Holes})
+	return momentinput.Profile{Outer: joined.Outer, Holes: joined.Holes}, allow, err
+}
+
+// KeepWallLines gives each straight wall of bp that restates a cut line of was
+// the recorded line it restates. whole is was as WholeProfile restated it, and
+// bp a face view of an outline with those lines.
+func (bp Payload) KeepWallLines(was, whole momentinput.Profile) {
+	lines := wallLines{}
+	lines.note(was, whole)
+	for i := range bp.Faces {
+		if bp.Faces[i].WallLine == nil && !bp.Faces[i].Planar() {
+			bp.Faces[i].WallLine = lines.of(bp.Faces[i].Wall)
+		}
+	}
+}
+
 // joinStacked joins every region and exposed record of a
 // stack, charging the largest allow to its section displacement. Equal loops
 // join alike, so the columns Payload.Columns derives are unchanged.

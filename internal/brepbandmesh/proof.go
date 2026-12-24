@@ -117,6 +117,13 @@ func VolumeTerms(bands []Band, areaUpper map[*topo.Face]float64) []float64 {
 	}
 	terms := []float64{chordVolume}
 	for bi := range bands {
+		// The band the outline denotes differs from the one its record builds
+		// by at most this volume (loop-fillet §5.11).
+		if v := bands[bi].band.Motion.Volume; v > 0 {
+			terms = append(terms, v)
+		}
+	}
+	for bi := range bands {
 		if bands[bi].fillet == nil {
 			continue
 		}

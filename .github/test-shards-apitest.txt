@@ -3717,3 +3717,8 @@
 12	0.00	TestJoinedRimKeepsSelector
 12	0.00	TestCutJoinedKeepsEnds
 15	0.00	TestJoinedWallNormal
+15	0.00	TestBlendDisplacedOutline
+15	0.00	TestBlendDisplacedOutlineBothRims
+15	0.00	TestBlendDisplacedOutlineRefusals
+15	0.00	TestBlendDisplacedOutlineTwoDistances
+15	0.00	TestBlendDisplacedOutlineWallNormal

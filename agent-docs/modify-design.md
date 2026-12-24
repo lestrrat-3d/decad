@@ -4045,7 +4045,7 @@ identifies and admits no geometry.
 | LB | Condition | Refusal |
 |---|---|---|
 | **LB1** | The selected edges are exactly the segments of one or more whole loops of planar faces: every segment of each touched loop is selected and no selected edge lies outside a touched loop. | SL1 |
-| **LB2** | No two touched loops share an edge, except for a symmetric `Fillet` whose shared edges pass LB7 (Part V §6), and no touched loop lies on a face with `delta ≠ 0`. | SL1 / SB1 |
+| **LB2** | No two touched loops share an edge, except for a symmetric `Fillet` whose shared edges pass LB7 (Part V §6), and no touched loop lies on a face with `delta ≠ 0`. The brep face view of a displaced prism with a carrier record is held to Part L §5.11 instead (SL7). | SL1 / SB1 |
 | **LB3** | Each segment of a touched loop on face `F` (normal axis `n`) pairs in `brepTopology` with a face that is **(sw)** a swept face along `n` whose rim is the segment, natural range, empty `side0`/`side1`; **(pl)** a planar face across an axis `≠ n` holding the segment as a loop segment whose two neighbours are `LineSeg`s along `n` over their natural range; or **(bt)** for a `Fillet`, the open terminal arc of an earlier partial fillet band (Part V §7, SL6). | SL2 |
 | **LB4** | Every segment of the loop and of the adjacent faces' loops runs over its natural range, and no loop holds two consecutive segments on one carrier (route E's EB5). | SL2 |
 | **LB5** | The side level `L_F ∓ d` lies strictly inside every (sw) face's interval and strictly short of every (pl) neighbour line's far end: the band reaches `d` along the wall and must not reach another vertex (reach SX7's `reach ≥ height`, read per adjacent face). | SX7 |
@@ -4265,6 +4265,7 @@ tessellates at 0.1 mm with `VerifyAll` and reports Sound under default
 | **SL4** | an asymmetric route L reference with no unambiguous record-face identity | yes | reach SX16 |
 | **SL5** | a loop network outside LB7: a band that fills, a curved or blended shared edge, two shared edges between one face pair, a sphere vertex of valence other than three, non-orthogonal, non-convex, or with a charged or non-miter corner, a loop that coalesces two recorded walks, or a role assignment that does not close (Part V §6) | yes | `ErrUnsupported` |
 | **SL6** | an earlier band terminal outside class (bt): a chamfer band's, a band that fills, a walk that is not straight along the terminal face's normal, a far end that is not an LF5/LF9 meridian or terminal, a terminal arc whose radius or centre differs from the earlier band's, or a terminal already shifted (Part V §7) | yes | `ErrUnsupported` |
+| **SL7** | complete loops of a displaced outline that Part L §5.11 does not prove: a corner too close to tangent, a wall used up, a rounded wall whose centre the blend reaches, or another wall too close | yes | `ErrUnsupported` |
 
 Reach SX6, SX7, SX12, SX13, SX14 and SX15 keep their meanings per band, and
 base S6/S7/S8/S9 per rewritten face.
@@ -4861,7 +4862,7 @@ charged holed union.
 | **RB3** | `brepPayload` or stacked receiver with a section displacement | route P's displaced reading (§4.4) for a lateral Fillet or symmetric Chamfer that passes Table PD; otherwise SB1 | SB1 |
 | **RB4** | `facetedPayload` | reach SX9 (permanent) | reach SX9 |
 | **RB5** | `brepPayload` carrying a boss or pocket shell band | the faceted view's retained edge blend (§2.1), else SB11 | SB11; a closed shell is modify-general SG2 |
-| **RB6** | `prismPayload` with a section displacement | With a valid `CarrierRecord` of the receiver body (`prismrecord.CarrierRecordOf`) and a lateral selection (carrier-record-design §7): the carrier route; a Table CB refusal is `Fillet`'s `ErrUnsupported`, and `Chamfer` falls through. Otherwise `Chamfer`: the faceted view's retained edge blend over loops with exact carriers (§2.2; a loop is exact when `ExactCarriers` lists it or the body's own record holds every entry of it at zero), else `RequireExactSection`'s refusal; `Fillet`: that refusal. A `Chamfer` that selects every edge of complete cap loops, each exact in that record, builds a `capblend.DisplacedPayload` (carrier-record-design §8.1); every refusal of that route but cancellation falls through to the rows above | that refusal |
+| **RB6** | `prismPayload` with a section displacement | With a valid `CarrierRecord` of the receiver body (`prismrecord.CarrierRecordOf`) and a lateral selection (carrier-record-design §7): the carrier route; a Table CB refusal is `Fillet`'s `ErrUnsupported`, and `Chamfer` falls through. Complete cap loops then take Part L §5.11; a `Chamfer` it refuses falls through. Otherwise `Chamfer`: the faceted view's retained edge blend over loops with exact carriers (§2.2; a loop is exact when `ExactCarriers` lists it or the body's own record holds every entry of it at zero), else `RequireExactSection`'s refusal; `Fillet`: that refusal. A `Chamfer` that selects every edge of complete cap loops, each exact in that record, builds a `capblend.DisplacedPayload` (carrier-record-design §8.1); every refusal of that route but cancellation falls through to the rows above | that refusal |
 
 RB1's zero-displacement rule is prism-boolean §13's displaced-receiver rule,
 the one `prismrecord.Payload.RequireExactSection` enforces for a prism: a rewrite of a record that
@@ -5703,7 +5704,7 @@ there carried.
 |---|---|---|
 | **RF1** | `brepPayload` | brep-modify §6 stages 2a–2b, then route L (modify-general §4.4 stage 2c); the fillet arm replaces SL3 |
 | **RF2** | `stackedPrismPayload` | the same through `breprecord.OfStacked` (SB2 first) |
-| **RF3** | `prismPayload` whose selection holds a cap edge | `fillet.go`: where `modifyselect.MatchCorner` finds no lateral corner for a selected edge, the call takes `breprecord.OfPrism(pp)` and dispatches route E, L or V by the selection (Part V §2). The result is a brep body; every-lateral selections keep the prism path and B1's roles |
+| **RF3** | `prismPayload` whose selection holds a cap edge | `fillet.go`: where `modifyselect.MatchCorner` finds no lateral corner for a selected edge, the call takes `breprecord.OfPrism(pp)` and dispatches route E, L or V by the selection (Part V §2). The result is a brep body; every-lateral selections keep the prism path and B1's roles. A receiver with a section displacement and a valid carrier record takes §5.11 for complete cap loops |
 | **RF4** | `revolvePayload` cap edge | SX5 unchanged: the cap's adjacent faces are revolve surfaces, not faces swept along the cap normal (LB3 fails), and the blend of a planar loop whose walls are revolved surfaces is a pipe about a general planar curve that no level set of an offset family states |
 | **RF5** | `capBlendPayload`, other draft, sweep, loft, faceted | SX10, modify S3, SX9 unchanged. A positive-taper full-circle draft's far outer cap rim takes draft §10.4 before S3 |
 
@@ -6867,6 +6868,99 @@ segment and bounds its cap stations against `C`
 (`filletband.PoleStationCentre`); the true contour's distance from `C` is the
 reach above. Partial bands (SL2), loop networks (LB7) and the shell bore's
 pocket floor keep the exact LF9 test.
+
+#### 5.11 Displaced outlines — a joined body's rim
+
+A `prismPayload` with a section displacement and a valid carrier record
+(prism-boolean Part K §3.2, CR1–CR4) takes route L on its brep face view when
+the selection is complete cap loops of a `Fillet` or a `Chamfer`.
+Every other selection keeps its own route or refusal. `loopmotion.Prove` admits
+the blend, and its `Motion` is charged into every reading. It runs only on such
+a receiver.
+
+**Outline.** `breprecord.WholeProfile` states the section `S` on whole segments
+with shared corners, `X`, and moves segment ends by at most `allow`. Every entry
+of the record grows by `allow`, and Lemma H on the result gives `h`: `X` lies
+pointwise within `h` of the denoted outline `S*`, loop by loop, with the same
+segments, kinds and walk senses. A straight wall of the result takes its direction
+from the line `S` records (`breprecord.Payload.KeepWallLines`), not from `X`'s
+moved ends. `T = r + rDelta` (a chamfer's `dc + dcDelta`),
+and `ℓ`, `R` are a line's length and an arc's radius.
+
+**Lemma 1 (levels).** With `σ` the signed distance to the selected loop,
+`|σ_X − σ_*| ≤ h`. Points on one side of both loops follow from the pointwise
+match. A point between the loops is swept by the homotopy that joins matched
+points, on a segment no longer than `h`, so its two distances sum to at most
+`h`. The two bands therefore differ only where `t − h ≤ σ_X ≤ t + h`.
+
+**Corner classes.** `tilt = 4h/ℓ` for a line and `4h/R` for an arc. The turn of
+two walls keeps its sign when `tilt_i + tilt_j ≤ s/2`, `s` its proven sine. A
+tangent corner is admitted only where `S` states it exactly: zero entries on both
+walls and the junction, and `capband.JoinIsG1`. Any other corner refuses.
+
+**Lemma 2 (miter crossing).** Let `s_k` bound below the sine between the two moved
+carriers inside the ball of radius `ρ_k` about their crossing `c(t)`, for every
+`t` in `[0, T]`: a constant between two lines, else the least of 16 rational
+interval parts, half of which pays for the arcs' turn inside the ball. With
+`q = h(2 + 4T/ℓ)` for a line and `q = h` for an arc,
+
+    D_k = (q_i + q_j)/s_k + min(q_i, q_j),   2·D_k ≤ ρ_k,   2·D_k ≤ ℓ/4 on each line
+
+gives `|c(t) − c*(t)| ≤ D_k` for every `t`: both crossings start within `h`, are
+continuous, and none lies between `D_k` and `ρ_k`. At a reflex or tangent corner
+the feet move by at most `D_k = h + T(tilt_i + tilt_j)`.
+
+**Lemma 3 (feet).** The foot of a corner moves along its wall by at most
+`D_k + 1.5h + 4hT/ℓ` on a line and `(π/2)(R/r_min)(D_k + h) + h` on an arc, `r_min`
+the smallest moved radius over `[0, T]` less `h`.
+
+**Lemma 4 (tangent corner).** Walls `i` and `m` meet tangentially at `J`, and every
+arc among them that shrinks has `T < R`. A point at offset `T` from `i`, whose
+foot is within a quarter turn of `J`, is at least `T` from the part of `m` within
+a quarter turn of `J`; a line counts whole. Beyond a quarter turn the statement
+is false, so those parts are measured. The lemma needs the exact tangency above.
+
+**Conditions.** `Δ = 3(h + max(q, D))` bounds the contour's motion at every height,
+and `μ = 2(Δ + h)` plus the rounding of the held contour. All three must hold:
+
+1. Each wall keeps a foot interval at `T` longer than the sum of Lemma 3's
+   bounds at its two ends, and a shrinking arc has `T < R − h`.
+2. Each piece of the contour at `T`, and each reflex corner's arc, stays `T + μ`
+   from every wall of every loop (`sectionaudit.SegGapLower`). Next to a miter the
+   part of the piece inside `B(c_k(T), ρ_k)` is left out, next to a reflex corner
+   the part of the wall inside `B(J_k, ρ_k)`, and next to a tangent corner Lemma
+   4's near parts. A reflex arc leaves out its own two walls up to a quarter turn
+   from `J_k`, which needs `T < R − h` or a corner turning by at most a right angle.
+3. At each miter, every other wall `m` has `dist(J_k, m) ≥ T(1 + 2/s_k) + μ`, or
+   on each of 16 parts `[a, b]` of `[0, T]`,
+   `dist(c(a), m) ≥ b + 2(b − a)/s_k + μ`.
+
+A ball of radius `t` about a contour point lies inside one of the balls these
+conditions prove empty: the ball at `T` on the same foot while the foot lives, or
+the ball about a miter's crossing at the offset where the foot is lost. So the
+contour of `S*` is the true level at every height, with `X`'s walls, seams and
+corners, and no other loop enters the strip. Several selected loops each satisfy
+condition 2 against all others, which keeps their strips apart.
+
+**Charges.** `P` is the length bound of one signed level: the lines' lengths, the
+arcs' turns times `R + T + h`, and `2π(T + h)` per corner. `H_b` is the band's
+height and `B` the loop's coordinate bound.
+
+| Reading | Charge |
+|---|---|
+| cap face | its `delta` grows by `Δ` |
+| Volume, mesh and occupied volume | `ΔV = H_b · 2h · P` |
+| in-plane first moments | `ΔV (B + T + h)` |
+| axial first moment | `ΔV (level + H_b) + V_strip · levelDelta`, `V_strip = H_b (T + h) P` |
+| patch and mesh area | `SectionDisplacementLength(Δ, 1)` times `dc + dcDelta + ds`, per patch |
+| seam length | `6·T·ν/s_k²`, `ν` the most a miter's two moved normals turn |
+| patch normal, pull range | `max tilt + (π/2)·Δ/min(T, smallest moved radius)` |
+
+A loop of one whole circle has no corner: its `Δ` is `6h`, conditions 1 and 3 are
+empty but for `T < R − h`, and the rest reads the same.
+
+A corner with only a one-sided reading (LF8's convex arc corner) keeps the wide
+bounds it has on an exact outline; this section adds its own terms to them.
 
 ### 6. Table SF — refusals and gate order
 

@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/loopmotion"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -59,6 +60,10 @@ type LoopBand struct {
 	Walks       []WalkRole
 	Corners     []CornerRole
 	SphereFaces []uint8
+	// Motion bounds what the recorded outline's distance from the true one does
+	// to the band (agent-docs/modify-design.md Part L §5.11). It is zero where
+	// the record is exact.
+	Motion loopmotion.Motion
 }
 
 // WalkRole is which band of a loop network builds a walk's patch: the owner
@@ -902,6 +907,9 @@ func attachLoopBands(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref
 			if err != nil {
 				return bandsBuilt{}, err
 			}
+			if err := b.chargeMotion(f, embeds[b.Face], patches, [2][]topo.CoEdge{open.side[bi], open.cap[bi]}, &mass); err != nil {
+				return bandsBuilt{}, err
+			}
 			out.patches = append(out.patches, patches...)
 			out.geom = append(out.geom, nil)
 			out.mass.add(mass)
@@ -936,6 +944,9 @@ func attachLoopBands(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref
 		out.geom = append(out.geom, geom)
 		mass, err := bandMassOf(ctx, b, f, embeds[b.Face], cbp, band, work)
 		if err != nil {
+			return bandsBuilt{}, err
+		}
+		if err := b.chargeMotion(f, embeds[b.Face], band.Patches, [2][]topo.CoEdge{open.side[bi], open.cap[bi]}, &mass); err != nil {
 			return bandsBuilt{}, err
 		}
 		out.mass.add(mass)

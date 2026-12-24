@@ -472,6 +472,40 @@ func PrismFaceViewBlend(ctx context.Context, env topo.Env, pp prismrecord.Payloa
 	return brepLoopRoute(ctx, env, bp, call)
 }
 
+// DisplacedLoopBlend is PrismFaceViewBlend for a prism recorded within a proven
+// distance of the outline it denotes: a Fillet or Chamfer of complete cap loops
+// whose blend loopmotion.Prove admits (agent-docs/modify-design.md Part L §5.11).
+// matched is false when the selection is not a set of complete loops, which
+// keeps the receiver's own refusal.
+func DisplacedLoopBlend(ctx context.Context, env topo.Env, pp prismrecord.Payload, cr prismrecord.CarrierRecord, call Request) (*topo.Body, bool, error) {
+	whole, displaced, err := breploop.DisplacedOf(pp, cr)
+	if err != nil {
+		return nil, false, err
+	}
+	bp, sourceRoles, err := breprecord.OfPrismWithRoles(whole)
+	if err != nil {
+		return nil, false, err
+	}
+	bp.KeepWallLines(pp.Profile, whole.Profile)
+	if call.Asym != nil {
+		call.Asym.RecordRoles = sourceRoles
+	}
+	r, err := newBrepLoopRead(ctx, bp, call)
+	if err != nil {
+		return nil, false, err
+	}
+	if r.matchEdges() != nil {
+		return nil, false, ctx.Err()
+	}
+	loops, err := r.fullSelection().admitLoops()
+	if err != nil {
+		return nil, false, ctx.Err()
+	}
+	r.state.Displaced = displaced
+	body, err := r.buildSelectedLoops(ctx, env, loops, false)
+	return body, true, err
+}
+
 // matchEdges matches each selected edge to the one record edge whose ends,
 // lifted through the reference frame and placement, lie within 1e-6 of its
 // vertices: a line to a line, an arc to an arc about the same centre, and a
