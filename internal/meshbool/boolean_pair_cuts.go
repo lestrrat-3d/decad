@@ -133,9 +133,6 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 			}
 			return nil
 		}
-		if c.Kind == ContactNone {
-			return nil
-		}
 		// A contact along a wall's rim against a carrier-exact facet is decided by the seat (§16), not by how
 		// finely the wall is held: the held-mesh gate does not read the wall's facet there.
 		// A point contact at a rim vertex is a contact on the rim too.
@@ -211,6 +208,11 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		})
 		return nil
 	})
+	contacts.SkipEmpty = true
+	if memo != nil {
+		// The scan asks for each facet pair once, so an empty memo answers none.
+		contacts.NoMemoLookup, contacts.NoMemoStore = memo.untouched(), memo.Closed
+	}
 	for i := range ma.Tris {
 		candidates = candidates[:0]
 		err := boxTree.visitOverlaps(ma.Boxes[i], ctx.Err, func(j int) error {

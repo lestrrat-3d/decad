@@ -73,21 +73,7 @@ func crossSpanWorkLimit(observed uint64) error {
 func crossSpanCandidates(budget *proofbound.WorkBudget, data []revolvemesh.RevolveAuditTri,
 	triangles [][3]int, spanOf []int, margin float64) ([][]int32, error) {
 	ceiling := uint64(proofbound.MaxFacetPairTestsPerCall)
-	var scanned uint64
-	scan := &proofbound.WorkBudget{
-		StepFn: func() error {
-			if scanned >= ceiling {
-				return proofbound.ErrWallWorkBudget
-			}
-			if err := budget.Step(); err != nil {
-				return err
-			}
-			scanned++
-			return nil
-		},
-		ErrFn: budget.Err,
-	}
-	rows, err := revolvemesh.ContactCandidates(scan, data, triangles, margin)
+	rows, scanned, err := revolvemesh.ContactCandidates(budget, data, triangles, margin, ceiling)
 	if errors.Is(err, proofbound.ErrWallWorkBudget) {
 		return nil, crossSpanWorkLimit(ceiling + 1)
 	}

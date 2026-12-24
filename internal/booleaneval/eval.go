@@ -881,6 +881,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 	} else {
 		memo = meshbool.NewContactMemo(bmA, bmB)
+		memo.SkipEmpty = gateOnly(ctx)
 	}
 	station, matchedStations := meshes.(*stationMesher)
 	matchedStations = matchedStations && station.matches(a, b, ma, mb)
@@ -1050,6 +1051,8 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 				}
 			}
 		}
+		// Only an occupancy record reads the memo after this pass (composeOccupancy).
+		memo.Closed = bmA.Bulge == nil
 		kept, stats, err = meshbool.MeshBooleanStats(ctx, op, bmA, bmB, memo)
 		maxRim = stats.MaxRim
 		coplanarKeys = stats.Coplanar

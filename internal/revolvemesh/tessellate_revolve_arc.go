@@ -53,7 +53,7 @@ func (c RevArcCell) Speed() *big.Rat {
 	return new(big.Rat).Mul(c.Radius, new(big.Rat).Abs(new(big.Rat).Set(c.Dth)))
 }
 
-// RhoNodes encloses ρ at each node of the fixed subdivision, and states the
+// rhoNodes encloses ρ at each node of the fixed subdivision, and states the
 // per-piece second-order allowance the integral below charges beside them.
 //
 // Nothing here compares against π. Two proofbound.RadSinCosInterval calls enclose the
@@ -70,21 +70,31 @@ func (c RevArcCell) Speed() *big.Rat {
 // the NODES and charging that term is what makes the fixed budget worth
 // spending: a whole-span enclosure would instead widen by the first-order h,
 // which is larger by N·8/Δθ at every depth.
-func (c RevArcCell) RhoNodes() ([]proofbound.RatInterval, *big.Rat, bool) {
-	nodes := make([]proofbound.RatInterval, RevolveArcIntegralSteps+1)
+//
+// The nodes are integer numerators over the one denominator returned with them.
+// The radius is non-negative, so it keeps each enclosure's ends in order.
+func (c RevArcCell) rhoNodes() (*big.Int, []arcFixedInterval, *big.Rat, bool) {
+	nodes := make([]arcFixedInterval, RevolveArcIntegralSteps+1)
 	step := new(big.Rat).Quo(c.Dth, big.NewRat(RevolveArcIntegralSteps, 1))
 	sinIv, cosIv, ok := proofbound.RadSinCosInterval(c.Th0)
 	if !ok {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	stepSinIv, stepCosIv, ok := proofbound.RadSinCosInterval(step)
 	if !ok {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	sin, cos := arcFixedFromRat(sinIv), arcFixedFromRat(cosIv)
 	stepSin, stepCos := arcFixedFromRat(stepSinIv), arcFixedFromRat(stepCosIv)
+	// sin counts 2^-TrigFixedBits, which joins the radius's denominator.
+	radiusDen := new(big.Int).Lsh(c.Radius.Denom(), proofbound.TrigFixedBits)
+	den := proofarith.LcmInt(radiusDen, proofarith.CommonDenom(c.CV))
+	center := proofarith.ScaledNum(c.CV, den)
+	radius := new(big.Int).Quo(den, radiusDen)
+	radius.Mul(radius, c.Radius.Num())
 	for i := range nodes {
-		nodes[i] = proofbound.IntervalAdd(proofbound.PointInterval(c.CV), proofbound.IntervalScale(sin.rat(), c.Radius))
+		lo, hi := new(big.Int).Mul(sin.Lo, radius), new(big.Int).Mul(sin.Hi, radius)
+		nodes[i] = arcFixedInterval{lo.Add(lo, center), hi.Add(hi, center)}
 		if i+1 < len(nodes) {
 			nextSin := arcFixedAdd(arcFixedMul(sin, stepCos), arcFixedMul(cos, stepSin))
 			cos = arcFixedSub(arcFixedMul(cos, stepCos), arcFixedMul(sin, stepSin))
@@ -96,7 +106,7 @@ func (c RevArcCell) RhoNodes() ([]proofbound.RatInterval, *big.Rat, bool) {
 		new(big.Rat).Mul(c.Radius, new(big.Rat).Mul(c.Dth, c.Dth)),
 		new(big.Rat).Mul(big.NewRat(8, 1), new(big.Rat).Mul(steps, steps)),
 	)
-	return nodes, bulge, true
+	return den, nodes, bulge, true
 }
 
 // arcFixedInterval holds a certified interval as integer multiples of the
@@ -106,10 +116,6 @@ type arcFixedInterval struct{ Lo, Hi *big.Int }
 
 func arcFixedFromRat(a proofbound.RatInterval) arcFixedInterval {
 	return arcFixedInterval{proofbound.FixedFloor(a.Lo), proofbound.FixedCeil(a.Hi)}
-}
-
-func (a arcFixedInterval) rat() proofbound.RatInterval {
-	return proofbound.IntervalOwned(proofbound.FixedToRat(a.Lo), proofbound.FixedToRat(a.Hi))
 }
 
 func arcFixedAdd(a, b arcFixedInterval) arcFixedInterval {
@@ -149,7 +155,7 @@ func arcFixedMul(a, b arcFixedInterval) arcFixedInterval {
 // contributes is already valid at any depth — depth buys tightness, never
 // soundness. Thirty-two pieces leave the reading within a few percent of the
 // integral it bounds on an ordinary cell, and the second-order allowance
-// RhoNodes charges beside them falls as 1/N², so the budget is spent where it
+// rhoNodes charges beside them falls as 1/N², so the budget is spent where it
 // buys the most.
 const RevolveArcIntegralSteps = 32
 
@@ -177,7 +183,7 @@ const RevolveArcIntegralSteps = 32
 // Each NODE of that subdivision encloses ρ through a certified radian sine
 // enclosure, which never compares against π, and one piece's |Jtrue − Jheld| is
 // at most the larger of its two nodes' magnitudes plus the proven second-order
-// chord allowance (RevArcCell.RhoNodes). Multiplying by the exact ∫_a^b w(t) dt of the
+// chord allowance (RevArcCell.rhoNodes). Multiplying by the exact ∫_a^b w(t) dt of the
 // half's own weight and summing gives an upper bound on ∫|Jtrue − Jheld| that
 // never cancels: the absolute value is taken inside every piece, so a cell
 // whose Jacobian error changes sign — the inner wall of a torus does — is
@@ -188,14 +194,14 @@ const RevolveArcIntegralSteps = 32
 // the order (diagonal-low half, diagonal-high half), and slack is the proven
 // departure of this model's ρ from the meridian the record denotes.
 func RevolveArcCellSlack(cell RevArcCell, step proofbound.RatInterval, twoArea [2]proofbound.RatInterval, slack float64) (float64, error) {
-	_, rho, extra, ok := RevolveArcScale(cell, step, slack)
+	density, ok := newArcDensity(cell, step, slack)
 	if !ok {
 		return 0, ErrRevolveArcCellSlack
 	}
 	total := new(big.Rat)
 	zero := proofbound.PointInterval(new(big.Rat))
 	for half, weight := range [2]int{RevolveWeightT, RevolveWeightOneMinusT} {
-		total.Add(total, RevolveArcAbsIntegral(rho, twoArea[half], zero, extra, weight))
+		total.Add(total, density.absIntegral(twoArea[half], zero, weight))
 	}
 	return proofbound.RatFloatUp(total), nil
 }
@@ -207,7 +213,7 @@ func RevolveArcCellSlack(cell RevArcCell, step proofbound.RatInterval, twoArea [
 // Jtrue keeps the same sinusoidal ρ(t) the quad case has. The subdivision is
 // therefore identical with a LINEAR held density in place of a constant one.
 func RevolveArcFanSlack(cell RevArcCell, poleFirst bool, step, twoArea proofbound.RatInterval, slack float64) (float64, error) {
-	_, rho, extra, ok := RevolveArcScale(cell, step, slack)
+	density, ok := newArcDensity(cell, step, slack)
 	if !ok {
 		return 0, ErrRevolveArcCellSlack
 	}
@@ -215,78 +221,105 @@ func RevolveArcFanSlack(cell RevArcCell, poleFirst bool, step, twoArea proofboun
 	if !poleFirst {
 		held, slope = twoArea, proofbound.IntervalNeg(twoArea)
 	}
-	return proofbound.RatFloatUp(RevolveArcAbsIntegral(rho, held, slope, extra, RevolveWeightOne)), nil
+	return proofbound.RatFloatUp(density.absIntegral(held, slope, RevolveWeightOne)), nil
 }
 
-// RevolveArcScale composes the non-negative factor r·|Δθ|·|dφ| every circular
+// arcDensity is one circular cell's true density scale·ρ at every node of the
+// fixed subdivision, as integer numerators over den, and the allowance each
+// piece is charged beside its nodes.
+type arcDensity struct {
+	den   *big.Int
+	nodes []arcFixedInterval
+	extra *big.Rat
+}
+
+// newArcDensity composes the non-negative factor r·|Δθ|·|dφ| every circular
 // cell's true density carries, beside the cell's own node ρ enclosures and the
 // per-piece allowance charged on top of them. The sweep interval's own sign
 // never enters: the density is a MAGNITUDE, and a sweep run in the opposed
 // direction would otherwise be charged its own magnitude twice over.
 //
 // The allowance composes two independent terms, both scaled by the density's
-// own factor: RevArcCell.RhoNodes' second-order chord term, which is about the model's own
+// own factor: RevArcCell.rhoNodes' second-order chord term, which is about the model's own
 // curvature between two nodes, and the model SLACK, which is how far the true
 // meridian may sit from the model at all. The slack is kept out of the
 // curvature argument because a displacement of the true meridian is not
 // required to be smooth.
-func RevolveArcScale(cell RevArcCell, step proofbound.RatInterval, slack float64) (proofbound.RatInterval, []proofbound.RatInterval, *big.Rat, bool) {
+func newArcDensity(cell RevArcCell, step proofbound.RatInterval, slack float64) (arcDensity, bool) {
 	s := proofarith.FloatRat(slack)
 	if s == nil || s.Sign() < 0 || cell.Radius.Sign() < 0 {
-		return proofbound.RatInterval{}, nil, nil, false
+		return arcDensity{}, false
 	}
-	rho, bulge, ok := cell.RhoNodes()
+	den, nodes, bulge, ok := cell.rhoNodes()
 	if !ok {
-		return proofbound.RatInterval{}, nil, nil, false
+		return arcDensity{}, false
 	}
 	scale := proofbound.IntervalScale(IntervalAbsSpan(step), cell.Speed())
 	extra := new(big.Rat).Mul(scale.Hi, new(big.Rat).Add(bulge, s))
-	// The subdivision's two halves read the same scale·ρ at every node, so
-	// the product is taken here once and the nodes are returned pre-scaled.
-	for i := range rho {
-		rho[i] = proofbound.IntervalMul(scale, rho[i])
+	// The subdivision's two halves read the same scale·ρ at every node, so the
+	// product is taken here once. scale is non-negative: a lower end takes its
+	// lower factor when it is itself non-negative, an upper end the reverse.
+	scaleDen := proofarith.CommonDenom(scale.Lo, scale.Hi)
+	low, high := proofarith.ScaledNum(scale.Lo, scaleDen), proofarith.ScaledNum(scale.Hi, scaleDen)
+	for _, node := range nodes {
+		if node.Lo.Sign() >= 0 {
+			node.Lo.Mul(node.Lo, low)
+		} else {
+			node.Lo.Mul(node.Lo, high)
+		}
+		if node.Hi.Sign() >= 0 {
+			node.Hi.Mul(node.Hi, high)
+		} else {
+			node.Hi.Mul(node.Hi, low)
+		}
 	}
-	return scale, rho, extra, true
+	return arcDensity{den: new(big.Int).Mul(den, scaleDen), nodes: nodes, extra: extra}, true
 }
 
 var ErrRevolveArcCellSlack = fmt.Errorf(`%w: a circular revolve cell states no enclosure of the area its held facets and the patch they stand for differ by`, decaderr.ErrUnsupported)
 
-// RevolveArcAbsIntegral bounds ∫₀¹ |scale·ρ(t) − (held + slope·t)|·w(t) dt
-// upward over the fixed subdivision whose NODE ρ enclosures the caller holds,
-// pre-multiplied by scale (RevolveArcScale's own doc comment). One piece is
-// charged the larger of its two nodes' magnitudes plus the caller's own
-// allowance, times the exact integral of the weight over that piece, so the
-// answer is an upper bound at any depth and nothing cancels between pieces.
-func RevolveArcAbsIntegral(scaledRho []proofbound.RatInterval, held, slope proofbound.RatInterval, extra *big.Rat, weight int) *big.Rat {
+// absIntegral bounds ∫₀¹ |scale·ρ(t) − (held + slope·t)|·w(t) dt
+// upward over the fixed subdivision. One piece is charged the larger of its
+// two nodes' magnitudes plus the density's own allowance, times the exact
+// integral of the weight over that piece, so the answer is an upper bound at
+// any depth and nothing cancels between pieces.
+func (d arcDensity) absIntegral(held, slope proofbound.RatInterval, weight int) *big.Rat {
 	// Every node uses t=i/N, and each weight integrates to an integer over
 	// 2N². Put all endpoint and allowance rationals over one denominator,
-	// then sum integer numerators. The final SetFrac is the only reduction;
-	// the resulting rational is identical to the per-piece Rat sum.
+	// then sum integer numerators. The final SetFrac is the only reduction,
+	// so the result does not depend on which common denominator is used.
 	const n = RevolveArcIntegralSteps
-	den := RevolveArcIntegralDenominator(scaledRho, held, slope, extra)
-	heldLo := RevolveArcScaledNumerator(held.Lo, den, 1)
-	heldHi := RevolveArcScaledNumerator(held.Hi, den, 1)
-	slopeLo := RevolveArcScaledNumerator(slope.Lo, den, n)
-	slopeHi := RevolveArcScaledNumerator(slope.Hi, den, n)
-	extraNum := RevolveArcScaledNumerator(extra, den, 1)
-	at := func(i int) *big.Int {
-		lo, hi := RevolveArcNodeNumerators(scaledRho[i], den, heldLo, heldHi, slopeLo, slopeHi, i)
-		lo.Abs(lo)
-		hi.Abs(hi)
-		if lo.Cmp(hi) > 0 {
-			return lo
+	den := proofarith.LcmInt(d.den, proofarith.CommonDenom(held.Lo, held.Hi, d.extra))
+	den = proofarith.LcmInt(den, new(big.Int).Mul(proofarith.CommonDenom(slope.Lo, slope.Hi), big.NewInt(n)))
+	factor := new(big.Int).Quo(den, d.den)
+	extra := proofarith.ScaledNum(d.extra, den)
+	// held + slope·i/N at the current node i.
+	heldLo, heldHi := proofarith.ScaledNum(held.Lo, den), proofarith.ScaledNum(held.Hi, den)
+	nodeDen := new(big.Int).Quo(den, big.NewInt(n))
+	slopeLo, slopeHi := proofarith.ScaledNum(slope.Lo, nodeDen), proofarith.ScaledNum(slope.Hi, nodeDen)
+	total, prev, next := new(big.Int), new(big.Int), new(big.Int)
+	var low, piece, weightInt big.Int
+	magnitude := func(out *big.Int, i int) {
+		if i > 0 {
+			heldLo.Add(heldLo, slopeLo)
+			heldHi.Add(heldHi, slopeHi)
 		}
-		return hi
+		low.Mul(d.nodes[i].Lo, factor)
+		low.Sub(&low, heldHi)
+		out.Mul(d.nodes[i].Hi, factor)
+		out.Sub(out, heldLo)
+		if low.CmpAbs(out) > 0 {
+			out.Set(&low)
+		}
+		out.Abs(out)
 	}
-	total := new(big.Int)
-	prev := at(0)
+	magnitude(prev, 0)
 	for i := range n {
-		next := at(i + 1)
+		magnitude(next, i+1)
 		maximum := prev
 		if next.Cmp(maximum) > 0 {
 			maximum = next
 		}
-		piece := new(big.Int).Add(maximum, extraNum)
 		weightNum := int64(2 * n)
 		switch weight {
 		case RevolveWeightT:
@@ -294,49 +327,11 @@ func RevolveArcAbsIntegral(scaledRho []proofbound.RatInterval, held, slope proof
 		case RevolveWeightOneMinusT:
 			weightNum = int64(2*n - 2*i - 1)
 		}
-		total.Add(total, piece.Mul(piece, big.NewInt(weightNum)))
-		prev = next
+		piece.Add(maximum, extra)
+		total.Add(total, piece.Mul(&piece, weightInt.SetInt64(weightNum)))
+		prev, next = next, prev
 	}
 	return new(big.Rat).SetFrac(total, new(big.Int).Mul(den, big.NewInt(2*n*n)))
-}
-
-// RevolveArcIntegralDenominator is divisible by every endpoint denominator,
-// the allowance's denominator, and each slope denominator times the grid size.
-// This lets every node and piece be evaluated over the same exact unit.
-func RevolveArcIntegralDenominator(rho []proofbound.RatInterval, held, slope proofbound.RatInterval, extra *big.Rat) *big.Int {
-	den := big.NewInt(1)
-	include := func(r *big.Rat, factor int64) {
-		d := new(big.Int).Mul(r.Denom(), big.NewInt(factor))
-		g := new(big.Int).GCD(nil, nil, den, d)
-		den.Mul(new(big.Int).Quo(den, g), d)
-	}
-	for _, node := range rho {
-		include(node.Lo, 1)
-		include(node.Hi, 1)
-	}
-	include(held.Lo, 1)
-	include(held.Hi, 1)
-	include(slope.Lo, RevolveArcIntegralSteps)
-	include(slope.Hi, RevolveArcIntegralSteps)
-	include(extra, 1)
-	return den
-}
-
-func RevolveArcScaledNumerator(r *big.Rat, den *big.Int, factor int64) *big.Int {
-	d := new(big.Int).Mul(r.Denom(), big.NewInt(factor))
-	return new(big.Int).Mul(r.Num(), new(big.Int).Quo(den, d))
-}
-
-// RevolveArcNodeNumerators returns the old interval subtraction's exact lower
-// and upper endpoints as integer numerators over den. Inputs remain owned by
-// the caller; the returned integers are fresh and may be mutated.
-func RevolveArcNodeNumerators(rho proofbound.RatInterval, den, heldLo, heldHi, slopeLo, slopeHi *big.Int, i int) (*big.Int, *big.Int) {
-	idx := big.NewInt(int64(i))
-	lo := new(big.Int).Sub(RevolveArcScaledNumerator(rho.Lo, den, 1), heldHi)
-	lo.Sub(lo, new(big.Int).Mul(idx, slopeHi))
-	hi := new(big.Int).Sub(RevolveArcScaledNumerator(rho.Hi, den, 1), heldLo)
-	hi.Sub(hi, new(big.Int).Mul(idx, slopeLo))
-	return lo, hi
 }
 
 // IntervalAbsSpan is the enclosure of |x| for x in the given enclosure.

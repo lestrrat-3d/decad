@@ -187,18 +187,6 @@ type revolveCandidateBudget struct {
 	used      uint64
 }
 
-func (b *revolveCandidateBudget) step() error {
-	if b.remaining == 0 {
-		return proofbound.ErrWallWorkBudget
-	}
-	if err := b.parent.Step(); err != nil {
-		return err
-	}
-	b.remaining--
-	b.used++
-	return nil
-}
-
 // stepN preserves each successful charge and the first failed Step, even
 // when the ceiling or a cancellation poll falls inside a leaf batch.
 func (b *revolveCandidateBudget) stepN(n uint64) error {
@@ -241,7 +229,9 @@ func (g revolveBoxGap) separates(lo, hi r3.Vec, b *[2]r3.Vec) bool {
 }
 
 // sweepContactCandidates keeps the one-visit-per-pair scan used by composite
-// sweeps, where many boxes can overlap within a single span.
+// sweeps, where many boxes can overlap within a single span. Here and in the
+// searches below, the visits of one box are charged together, so a refused scan
+// runs at most one box past the ceiling and still charges exactly the ceiling.
 func sweepContactCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, tris [][3]int, margin float64) ([][]int32, error) {
 	axis := revolveBoxSweepAxis(boxes)
 	gap := newRevolveBoxGap(margin)
@@ -256,10 +246,9 @@ func sweepContactCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, t
 	for p, i := range order {
 		lo, hi := boxes[i][0], boxes[i][1]
 		end := boxCoord(hi, axis)
+		visits := uint64(0)
 		for _, j := range order[p+1:] {
-			if err := budget.step(); err != nil {
-				return nil, err
-			}
+			visits++
 			if gap.exceeds(boxCoord(boxes[j][0], axis) - end) {
 				break
 			}
@@ -267,6 +256,9 @@ func sweepContactCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, t
 				first, second := min(i, j), max(i, j)
 				rows[first] = append(rows[first], second)
 			}
+		}
+		if err := budget.stepN(visits); err != nil {
+			return nil, err
 		}
 	}
 	if err := addIncidentCandidates(budget, rows, tris); err != nil {
@@ -302,15 +294,13 @@ func preferContactSweep(budget *revolveCandidateBudget, boxes [][2]r3.Vec, margi
 	if len(boxes) == 0 {
 		return false, nil
 	}
-	if err := budget.stepN(3 * uint64(len(boxes))); err != nil {
+	// The axis choice visits every box three times and the extent once.
+	if err := budget.stepN(4 * uint64(len(boxes))); err != nil {
 		return false, err
 	}
 	axis := revolveBoxSweepAxis(boxes)
 	lo, hi := math.Inf(1), math.Inf(-1)
 	for _, t := range boxes {
-		if err := budget.step(); err != nil {
-			return false, err
-		}
 		lo = min(lo, boxCoord(t[0], axis))
 		hi = max(hi, boxCoord(t[1], axis))
 	}
@@ -328,33 +318,27 @@ func preferContactSweep(budget *revolveCandidateBudget, boxes [][2]r3.Vec, margi
 		}
 		return int(f)
 	}
+	if err := budget.stepN(uint64(len(boxes)) + bins); err != nil {
+		return false, err
+	}
 	var counts [bins + 1]int
 	for _, t := range boxes {
-		if err := budget.step(); err != nil {
-			return false, err
-		}
 		counts[bin(boxCoord(t[0], axis))+1]++
 	}
 	for i := 1; i <= bins; i++ {
-		if err := budget.step(); err != nil {
-			return false, err
-		}
 		counts[i] += counts[i-1]
 	}
 	var projected uint64
-	for _, t := range boxes {
-		if err := budget.step(); err != nil {
-			return false, err
-		}
+	for i, t := range boxes {
 		a := bin(boxCoord(t[0], axis))
 		b := min(bins-1, bin(boxCoord(t[1], axis)+margin)+1)
 		visits := uint64(counts[b+1]-counts[a]) + 1
 		if visits > 7_400_000-projected {
-			return false, nil
+			return false, budget.stepN(uint64(i) + 1)
 		}
 		projected += visits
 	}
-	return true, nil
+	return true, budget.stepN(uint64(len(boxes)))
 }
 
 type revolveBoxNode struct {
@@ -381,51 +365,50 @@ func newRevolveBoxTree(budget *revolveCandidateBudget, boxes [][2]r3.Vec) (revol
 	for i := range boxes {
 		box := &boxes[i]
 		centers[i] = [3]float64{
-			box[0].X/2 + box[1].X/2,
-			box[0].Y/2 + box[1].Y/2,
-			box[0].Z/2 + box[1].Z/2,
+			box[0].X/2+box[1].X/2,
+			box[0].Y/2+box[1].Y/2,
+			box[0].Z/2+box[1].Z/2,
 		}
 	}
 	// Select the median without sorting either half. Every comparison is
-	// charged, including a pivot that splits poorly. The comparisons of one
-	// partition pass are charged together, so a refused scan runs at most one
-	// pass past the ceiling and still charges exactly the ceiling.
+	// charged, including a pivot that splits poorly, once per partition pass.
+	// keys holds the centers of order[start:end] on the split axis and moves with it.
+	buffer := make([]float64, len(boxes))
 	selectMedian := func(start, end, axis, middle int) error {
-		lo, hi := start, end-1
+		order, keys := order[start:end], buffer[start:end]
+		for i, id := range order {
+			keys[i] = centers[id][axis]
+		}
+		middle -= start
+		lo, hi := 0, len(order)-1
 		for lo < hi {
-			pivot := order[lo+(hi-lo)/2]
-			center := centers[pivot][axis]
-			// side orders box id against the pivot by center, then by index.
-			side := func(id int32) int {
-				if c := cmp.Compare(centers[id][axis], center); c != 0 {
-					return c
-				}
-				return cmp.Compare(id, pivot)
-			}
+			at := lo + (hi-lo)/2
+			pivot, pivotKey := order[at], keys[at]
 			i, j := lo, hi
-			compared := uint64(0)
+			steps := uint64(0)
 			for i <= j {
 				for {
-					compared++
-					if side(order[i]) >= 0 {
+					steps++
+					if c := cmp.Compare(keys[i], pivotKey); c > 0 || c == 0 && order[i] >= pivot {
 						break
 					}
 					i++
 				}
 				for {
-					compared++
-					if side(order[j]) <= 0 {
+					steps++
+					if c := cmp.Compare(pivotKey, keys[j]); c > 0 || c == 0 && pivot >= order[j] {
 						break
 					}
 					j--
 				}
 				if i <= j {
 					order[i], order[j] = order[j], order[i]
+					keys[i], keys[j] = keys[j], keys[i]
 					i++
 					j--
 				}
 			}
-			if err := budget.stepN(compared); err != nil {
+			if err := budget.stepN(steps); err != nil {
 				return err
 			}
 			if middle <= j {
@@ -502,20 +485,18 @@ func revolveContactCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec,
 	var pending [64]int
 	for i := range boxes {
 		lo, hi := boxes[i][0], boxes[i][1]
-		// The visits of one box are charged together, so a refused scan runs at
-		// most one box past the ceiling and still charges exactly the ceiling.
 		visits := uint64(0)
-		stack := pending[:1]
-		stack[0] = 0
-		for len(stack) > 0 {
+		pending[0] = 0
+		for top := 1; top > 0; {
+			top--
+			n := &nodes[pending[top]]
 			visits++
-			n := &nodes[stack[len(stack)-1]]
-			stack = stack[:len(stack)-1]
 			if gap.separates(lo, hi, &n.box) {
 				continue
 			}
 			if n.left >= 0 {
-				stack = append(stack, n.left, n.right)
+				pending[top], pending[top+1] = n.left, n.right
+				top += 2
 				continue
 			}
 			leaf := order[n.start:n.end]
@@ -560,10 +541,10 @@ func addIncidentCandidates(budget *revolveCandidateBudget, rows [][]int32, tris 
 			}
 		}
 		for _, v := range tri {
-			for _, j := range incident[v] {
-				if err := budget.step(); err != nil {
-					return err
-				}
+			partners := incident[v]
+			before := budget.used
+			err := budget.stepN(uint64(len(partners)))
+			for _, j := range partners[:budget.used-before] {
 				if int(j) <= i || (seen != nil && seen[j] == i+1) {
 					continue
 				}
@@ -571,6 +552,9 @@ func addIncidentCandidates(budget *revolveCandidateBudget, rows [][]int32, tris 
 					seen[j] = i + 1
 				}
 				rows[i] = append(rows[i], j)
+			}
+			if err != nil {
+				return err
 			}
 		}
 	}

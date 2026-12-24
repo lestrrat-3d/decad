@@ -534,10 +534,13 @@ func revolveContactAuditAllPairs(budget *proofbound.WorkBudget, data []RevolveAu
 
 // ContactCandidates sweeps candidates for an audit that walks its own subset
 // of pairs, such as compositesweep's cross-span audit. The margin must be
-// nonnegative because the sweep orders by it.
-func ContactCandidates(budget *proofbound.WorkBudget, data []RevolveAuditTri, tris [][3]int, margin float64) ([][]int32, error) {
-	scan := revolveCandidateBudget{parent: budget, remaining: math.MaxUint64}
-	return sweepContactCandidates(&scan, revolveAuditBoxes(data), tris, margin)
+// nonnegative because the sweep orders by it. It returns the work it charged,
+// and proofbound.ErrWallWorkBudget when that would pass ceiling.
+func ContactCandidates(budget *proofbound.WorkBudget, data []RevolveAuditTri, tris [][3]int, margin float64,
+	ceiling uint64) ([][]int32, uint64, error) {
+	scan := revolveCandidateBudget{parent: budget, remaining: ceiling}
+	rows, err := sweepContactCandidates(&scan, revolveAuditBoxes(data), tris, margin)
+	return rows, scan.used, err
 }
 
 // RequireRevolveFacetArea proves one facet keeps a positive area everywhere on

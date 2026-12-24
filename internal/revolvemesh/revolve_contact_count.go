@@ -72,6 +72,7 @@ func countTreeCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, marg
 		return 0, err
 	}
 	gap := newRevolveBoxGap(margin)
+	nodes, order := tree.nodes, tree.order
 	var pairs uint64
 	// The same bound on pending siblings as in revolveContactCandidates.
 	var pending [64]int
@@ -81,7 +82,7 @@ func countTreeCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, marg
 		pending[0] = 0
 		for top := 1; top > 0; {
 			top--
-			n := &tree.nodes[pending[top]]
+			n := &nodes[pending[top]]
 			visits++
 			if gap.separates(lo, hi, &n.box) {
 				continue
@@ -91,7 +92,7 @@ func countTreeCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, marg
 				top += 2
 				continue
 			}
-			leaf := tree.order[n.start:n.end]
+			leaf := order[n.start:n.end]
 			visits += uint64(len(leaf))
 			for _, j := range leaf {
 				if int(j) > i && !gap.separates(lo, hi, &boxes[j]) {
