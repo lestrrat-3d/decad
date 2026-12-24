@@ -226,10 +226,15 @@ func fillet(ctx context.Context, b *Body, sel EdgeSelector, r units.Value, o mod
 		}
 	}
 
-	res, err := brepmodify.Fillet(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), bodyNode(b), brepmodify.FilletCall{
+	call := brepmodify.FilletCall{
 		Sel: fmt.Sprint(sel), Edges: edgeNodes(edges), R: rmm, RDelta: rDelta, Hooks: modifyHooks(),
-	})
+	}
+	res, err := brepmodify.Fillet(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), bodyNode(b), call)
 	if err != nil {
+		// A rim of a mesh result that a level of its operand split is blended whole (agent-docs/modify-design.md Part B §2.3).
+		if joined, ok := brepmodify.JoinedFacetFillet(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), bodyNode(b), call); ok {
+			return commitResult(ctx, OperationFillet, b, joined)
+		}
 		return nil, err
 	}
 	return commitResult(ctx, OperationFillet, b, res)

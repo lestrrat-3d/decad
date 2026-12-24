@@ -211,6 +211,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		}
 		if exact != nil || delta != r3.Identity() {
 			next.Groups[i].FilletCarrier = nil
+			next.Groups[i].TrueCylinder = nil
 		}
 		if exact != nil {
 			if err := ExactGroupPlaced(&next.Groups[i], exact, delta, fp.Verts, reach); err != nil {
@@ -273,6 +274,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 				} else if next.Groups[i].Retained {
 					next.Groups[i].PlacedPlane = placedPlane(fp.Groups[i], moved, delta)
 					next.Groups[i].TruePlane = PlacedTruePlane(fp.Groups[i], moved, delta)
+					next.Groups[i].TrueCylinder = placedTrueCylinder(fp.Groups[i], moved, delta, fp.Verts, reach)
 					add, stated := PlacedTagDeparture(tag, moved, delta, fp.Verts, reach)
 					if stated {
 						next.Groups[i].NormalBound = min(2, proofbound.AbsSumUpper(fp.Groups[i].NormalBound, add))

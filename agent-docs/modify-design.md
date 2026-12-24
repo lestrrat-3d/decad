@@ -4802,13 +4802,17 @@ such rims against the closed form of the removed volume.
 
 A mesh Boolean on such a BRep keeps the pieces as faces of its result, so an arc
 that a selector named on the operand keeps its ends on the result.
-`tagOperandCylinders` (`internal/booleandispatch/dispatch.go`) gives the pieces
-one tag, the operand circle's cylinder. When the blend builds nothing on the
-result as it stands and a selected edge lies on a piece, `joinedFacetBlend` reads
-a view of it with the walls of equal tags joined (`joinedwall.OfRetained`), under
-the same whole-rim rule. Only the walls of one stacked BRep join, and only where
-the retained tag states no departure and no displacement. A shift moves the second operand alone, so a shifted
-Boolean's result gives one tag to the first operand's pieces only.
+Each piece keeps the tag it has on the operand, and `stateOperandCylinders`
+(`internal/booleandispatch/dispatch.go`) records the operand circle's cylinder
+beside it (`topo.TrueCylinder`). When every route that reads the result as it
+stands refuses, a `Chamfer`'s cutters included, and a selected edge lies on a
+piece, `JoinedFacetFillet` and `JoinedFacetChamfer` read a view of it with the
+walls of one recorded cylinder joined (`joinedwall.OfRetained`), under the same
+whole-rim rule. So a selection those routes build keeps its result. Only the
+walls of one stacked BRep join, and only where the retained tag states no
+departure and no displacement. A shift moves the second operand alone, so a
+shifted Boolean's result records the first operand's cylinders only. A placement
+keeps the record where the tag and the cylinder both map exactly.
 
 Where the record states no circle and a displacement is nonzero,
 a circular wall keeps its `Cylinder` tag and states `w = max(SectionDelta,

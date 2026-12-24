@@ -450,6 +450,12 @@ rounded corners; a cap whose denoted level is not that of the other cap, as `0.1
 planes of two close flat faces (`agent-docs/evaluator-design.md` §9, "Source planes a small gap apart"). `NormalAt`, §11's slab bound and `MirrorFace` read the
 tag and do not read it.
 
+**A rounded cylinder.** `Group.TrueCylinder` and `topo.Face.TrueCylinder` do the same for a `Cylinder` tag whose radius a
+stacked BRep rebuilt from its wall's first vertex: they name the tag and the drawn cylinder the true patch lies on. A mesh
+Boolean of such a BRep states it (`booleandispatch.stateOperandCylinders`), `SourceTag` copies it, and `placedTrueCylinder`
+keeps it where tag and cylinder both map with no rounding. The published surface stays the tag. Only the view that joins the
+pieces of one wall reads it (`joinedwall.OfRetained`, modify-design Part B §2.3).
+
 ## 4. Readers
 
 The existing readers fall into three groups. Each row says what the reader

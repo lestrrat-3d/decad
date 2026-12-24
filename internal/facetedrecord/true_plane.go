@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
+	"github.com/lestrrat-3d/decad/internal/surfaceplace"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
@@ -263,4 +264,29 @@ func exactImage(linear [3][3]*big.Rat, shift, x [3]*big.Rat) [3]*big.Rat {
 		}
 	}
 	return out
+}
+
+// placedTrueCylinder returns what a placement by delta leaves of g's TrueCylinder, g the group before the move, moved its
+// tag after it, and verts and reach the held mesh and its reach before it. Tag and cylinder must both map with no rounding:
+// their exact images are then the placed tag and the cylinder the moved patch lies on. Any other placement states none.
+func placedTrueCylinder(g Group, moved surfacegeom.Surface, delta r3.Transform, verts []r3.Vec, reach float64) *topo.TrueCylinder {
+	cylinder, stated := g.TrueCylinder.Of(g.Surface)
+	tag, ok := moved.(surfacegeom.Cylinder)
+	if !stated || !ok {
+		return nil
+	}
+	image, err := surfaceplace.TransformSurface(cylinder, delta)
+	if err != nil {
+		return nil
+	}
+	next, ok := image.(surfacegeom.Cylinder)
+	if !ok {
+		return nil
+	}
+	for _, pair := range [2][2]surfacegeom.Surface{{g.Surface, tag}, {cylinder, next}} {
+		if gap, stated := PlacedTagDeparture(pair[0], pair[1], delta, verts, reach); !stated || gap != 0 {
+			return nil
+		}
+	}
+	return &topo.TrueCylinder{Tag: tag, Cylinder: next}
 }

@@ -179,14 +179,6 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		// mesh near it (agent-docs/modify-design.md Part E). A selection it does
 		// not recognize keeps the ordinary S3 refusal and its edge context.
 		out, recognized, err := retainedblend.Fillet(ctx, env, b, fp, edges, rmm, rDelta)
-		if !recognized || err != nil {
-			if whole, ok := joinedFacetBlend(ctx, env, hooks, b, edges, nil,
-				func(view *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge, _ map[*topo.Edge]*topo.Face) (*topo.Body, bool, error) {
-					return retainedblend.Fillet(ctx, env, view, fp, edges, rmm, rDelta)
-				}); ok {
-				return Result{Body: whole}, nil
-			}
-		}
 		if recognized || err != nil {
 			return Result{Body: out}, err
 		}

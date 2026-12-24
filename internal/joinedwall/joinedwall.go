@@ -77,23 +77,23 @@ func Of(b *topo.Body, bp breprecord.Payload) Walls {
 }
 
 // OfRetained reads the walls of a mesh body that are walls of one stacked BRep
-// operand and keep one exact cylinder as their surface: a retained tag that
-// states no departure and no displacement. A face's NormalBound is then only what
-// its facets are held by. Two such faces with one tag lie on one cylinder, so Join
-// joins them. A wall split some other way, as a drawn circle is at its seam, stays
+// operand and state the cylinder they were cut from (topo.TrueCylinder), with a
+// retained tag that has no departure and no displacement. A face's NormalBound is
+// then only what its facets are held by. Two such faces of one cylinder are joined
+// by Join. A wall split some other way, as a drawn circle is at its seam, stays
 // split.
 func OfRetained(b *topo.Body) Walls {
 	faces := topobuild.Faces(b)
-	out := Walls{Tags: map[int]surfacegeom.Cylinder{}, same: make([]int, len(faces))}
+	out := Walls{Tags: map[int]surfacegeom.Cylinder{}, built: map[int]surfacegeom.Cylinder{}, same: make([]int, len(faces))}
 	first := map[wallKey]int{}
 	for i, f := range faces {
 		out.same[i] = i
-		tag, ok := f.Surface.(surfacegeom.Cylinder)
+		tag, ok := f.TrueCylinder.Of(f.Surface)
 		producer, stacked := stackedWall(f)
 		if !ok || !stacked || !f.RetainedTag || f.TagDeparture != 0 || f.HasAxialDelta || f.ExtentDelta != 0 || f.Denoted != nil {
 			continue
 		}
-		out.Tags[i] = tag
+		out.Tags[i], out.built[i] = tag, f.TrueCylinder.Tag
 		key := wallKey{producer, tag, f.Reversed}
 		if j, seen := first[key]; seen {
 			out.same[i] = j
@@ -101,7 +101,23 @@ func OfRetained(b *topo.Body) Walls {
 			first[key] = i
 		}
 	}
-	out.built = out.Tags
+	return out
+}
+
+// State returns groups with the cylinder of each wall of c recorded beside its
+// tag (facetedrecord.Group.TrueCylinder), where group offset+i is the group of face
+// i. Tags and sources stay as they are, and so do its arguments. A group that no
+// longer states its face's built tag alone gets no cylinder.
+func (c Walls) State(groups []facetedrecord.Group, offset int) []facetedrecord.Group {
+	if offset < 0 || offset+len(c.same) > len(groups) || len(c.Tags) == 0 {
+		return groups
+	}
+	out := slices.Clone(groups)
+	for i, cylinder := range c.Tags {
+		if g := &out[offset+i]; plainWall(*g, c.built[i]) {
+			g.TrueCylinder = &topo.TrueCylinder{Tag: c.built[i], Cylinder: cylinder}
+		}
+	}
 	return out
 }
 
@@ -168,7 +184,7 @@ func (c Walls) Apply(groups []facetedrecord.Group, src []int, offset int) ([]fac
 	restated := map[int]bool{}
 	for i, tag := range c.Tags {
 		if g := &out[offset+i]; plainWall(*g, c.built[i]) {
-			g.Surface, restated[i] = tag, true
+			g.Surface, g.TrueCylinder, restated[i] = tag, nil, true
 		}
 	}
 	if c.Joined == nil {

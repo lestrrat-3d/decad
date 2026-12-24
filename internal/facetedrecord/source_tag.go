@@ -38,6 +38,9 @@ func SourceTag(f *topo.Face, flip bool) (Group, bool) {
 			}
 		}
 	}
+	if _, stated := f.TrueCylinder.Of(f.Surface); stated && f.RetainedTag {
+		g.TrueCylinder = f.TrueCylinder
+	}
 	if plane, ok := f.Surface.(surfacegeom.Plane); ok && f.RetainedTag && f.PlacedPlane != nil && *f.PlacedPlane == plane {
 		// A Boolean fragment is a subset of this exact retained carrier.
 		carrier := plane

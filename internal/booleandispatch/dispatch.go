@@ -542,7 +542,7 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 			eval.Payload.Src, eval.Payload.Groups = src, groups
 		}
 	}
-	tagOperandCylinders(&eval, a, b)
+	stateOperandCylinders(&eval, a, b)
 
 	volume := measurement.Measurement{Value: units.CubicMillimeters(eval.Volume),
 		Exactness: measurement.ExactnessOf(eval.VolumeBound), Bound: units.CubicMillimeters(eval.VolumeBound)}
@@ -667,19 +667,19 @@ func AnalyticIntersect(ctx context.Context, env topo.Env, a, b *topo.Body) (*top
 	return body, true, nil
 }
 
-// tagOperandCylinders gives each wall of a stacked BRep operand the cylinder it
-// was cut from as its tag (internal/joinedwall), so the wall pieces that a level
-// cut from one cylinder state one surface. The pieces stay faces of their own,
-// as they are on the operand. A shift moves b alone, so a shifted result keeps
-// b's tags.
-func tagOperandCylinders(eval *booleaneval.Evaluation, a, b *topo.Body) {
+// stateOperandCylinders records, beside the tag of each wall of a stacked BRep
+// operand, the cylinder the wall was cut from (internal/joinedwall), so that the
+// pieces a level cut from one cylinder can be told to be one wall. The pieces
+// stay faces of their own with the surfaces they have on the operand. A shift
+// moves b alone, so a shifted result states none for b's walls.
+func stateOperandCylinders(eval *booleaneval.Evaluation, a, b *topo.Body) {
 	offset := 0
 	for i, operand := range [2]*topo.Body{a, b} {
 		if i > 0 && eval.Shift != nil {
 			return
 		}
 		if bp, ok := operand.Payload.(breprecord.Payload); ok {
-			eval.Payload.Groups, _, _ = joinedwall.Of(operand, bp).Apply(eval.Payload.Groups, eval.Payload.Src, offset)
+			eval.Payload.Groups = joinedwall.Of(operand, bp).State(eval.Payload.Groups, offset)
 		}
 		offset += len(topobuild.Faces(operand))
 	}

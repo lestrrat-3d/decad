@@ -136,6 +136,8 @@ type Face struct {
 	// TruePlane is facetedrecord.Group.TruePlane on a face of a mesh Boolean. A prism's straight wall carries the exact
 	// statement when its recorded line proves it (prismrecord.Payload.StateWallPlane). It is nil for every other face.
 	TruePlane *TruePlane
+	// TrueCylinder is facetedrecord.Group.TrueCylinder on a face of a mesh Boolean, nil for every other face.
+	TrueCylinder *TrueCylinder
 	// FilletCarrier applies only to this retained torus surface.
 	FilletCarrier *FilletCarrier
 	// FlatPatch marks a built Plane face whose true patch is a planar region

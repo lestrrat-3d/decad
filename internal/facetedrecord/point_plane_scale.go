@@ -110,6 +110,7 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	for i := range next.Groups {
 		group := &next.Groups[i]
 		group.FilletCarrier = nil
+		group.TrueCylinder = nil
 		// A similarity scales the true patch while the record states the unscaled circle and plane
 		// (agent-docs/faceted-source-retention-design.md §3.6).
 		group.PlaneRim = nil

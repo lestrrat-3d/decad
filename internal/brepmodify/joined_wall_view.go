@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/joinedwall"
+	"github.com/lestrrat-3d/decad/internal/retainedblend"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
@@ -15,7 +16,7 @@ import (
 // of each cylinder joined into one face. A Boolean whose operand is a stacked
 // BRep keeps a face for each piece a level cut, and a rim split between pieces
 // has no blend of its own. ok is false when no selected edge lies on such a
-// piece or the blend builds nothing; the caller then keeps its own answer.
+// piece or the blend builds nothing; the caller then keeps its own refusal.
 func joinedFacetBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Body, edges []*topo.Edge,
 	refs map[*topo.Edge]*topo.Face, blend viewBlendFunc,
 ) (*topo.Body, bool) {
@@ -30,6 +31,39 @@ func joinedFacetBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Bo
 	whole, _ := walls.Join()
 	out, matched, err := retainedViewBlend(ctx, env, hooks, b, edges, refs, nil, nil, nil, whole, blend)
 	return out, matched && err == nil
+}
+
+// JoinedFacetFillet is Fillet on that view of a mesh body, for a selection every
+// other route refuses, so a body those routes build keeps its result.
+func JoinedFacetFillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (Result, bool) {
+	if _, ok := b.Payload.(facetedrecord.Payload); !ok {
+		return Result{}, false
+	}
+	out, ok := joinedFacetBlend(ctx, env, call.Hooks, b, call.Edges, nil,
+		func(view *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge, _ map[*topo.Edge]*topo.Face) (*topo.Body, bool, error) {
+			return retainedblend.Fillet(ctx, env, view, fp, edges, call.R, call.RDelta)
+		})
+	return Result{Body: out}, ok
+}
+
+// JoinedFacetChamfer is JoinedFacetFillet for a Chamfer.
+func JoinedFacetChamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) (Result, bool) {
+	if _, ok := b.Payload.(facetedrecord.Payload); !ok {
+		return Result{}, false
+	}
+	var refs map[*topo.Edge]*topo.Face
+	if call.Asym != nil {
+		refs = call.Asym.Refs
+	}
+	out, ok := joinedFacetBlend(ctx, env, call.Hooks, b, call.Edges, refs,
+		func(view *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge, refs map[*topo.Edge]*topo.Face) (*topo.Body, bool, error) {
+			var ref *retainedblend.Reference
+			if call.Asym != nil {
+				ref = &retainedblend.Reference{Refs: refs, Other: call.Asym.Other, OtherDelta: call.Asym.OtherDelta}
+			}
+			return retainedblend.Chamfer(ctx, env, view, fp, edges, call.D, call.DDelta, ref)
+		})
+	return Result{Body: out}, ok
 }
 
 // joinedRim is the edge of view that e is one arc of, where c joined the walls
