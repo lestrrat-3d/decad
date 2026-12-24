@@ -184,6 +184,38 @@ each other get no second build: a shift shorter than their Slack leaves them too
 This compares proven bounds and runs no check. The Union does it because `Refine` and the measurements read the result
 alone.
 
+**Faces flush within rounding.** Two flat faces drawn on one plane whose axes are not the coordinate axes hold corners
+that round apart, so the exact predicates read slivers between them instead of a coplanar overlap. A modeling
+operation therefore looks for such a pair before it cuts (`meshbool.NearFlushContact`,
+`booleaneval.refuseNearFlush`) and starts this retry with a coplanar contact for each. A pair of facets counts when:
+
+- both belong to flat faces, and at least one is not exact (`meshbool.BoolMesh.Exact`): between two exact faces the
+  tiny gap or crossing is the true one, and the exact predicates decide it;
+- one facet's corners lie within `2^-44` of the largest coordinate from the other facet's plane, and the facets overlap
+  by more than that across every edge of both, so faces that only share an edge do not count;
+- the two do not lie in exactly one plane, which the exact predicates find themselves;
+- no gap between the source planes of the two faces separates them (`meshbool.separatedSourcePlanes`,
+  `agent-docs/evaluator-design.md` §9, "Source planes a small gap apart"). `Verify` decides such faces where they
+  stand, so nothing moves.
+
+The contact has Slack zero whatever bound the faces carry, and the retry tries moves and growths of one smallest step
+only (`booleaneval.pastSmallestStep`): it never takes a longer one. The check the result carries then compares the
+source planes. Only the source-plane test above is exact: the rest reads held corners in float64, and an answer only
+starts the retry.
+
+The move must not undo a real overlap, however thin, such as a tool that is flush with a wall and sinks 1e-7 mm into the
+top. The way two meshes cross changes under a motion only where a corner reaches a facet or an edge reaches an edge. So
+the search moves nothing when a corner and a facet, or two edges, start farther apart than rounding and within the step
+(`meshbool.MoveKeepsCrossings`), nor when the step itself is not well above rounding. Crossings that start within
+rounding, such as those along the flush faces, are the ones the move decides.
+
+When the retry gives no body, the Boolean runs once more without the search, so the search refuses nothing and calls
+nothing empty. It does not run for an Intersect, under `ExactOnly`, for a separated cap pair, for a cap or cone
+certificate, or in the pair readings of `Verify`.
+
+`Verify` still leaves a Cut undecided when the tool is flush with two walls of the target that meet at an edge and one
+of them carries a curved cut (§6).
+
 `booleaneval.Evaluate` reads the error and runs the Boolean again with the second operand moved:
 
 1. Directions come from the contacts (`shiftDirections`). Every contact must open: the shift's component along each
@@ -436,6 +468,12 @@ Everything else keeps its refusal:
   one on a pair that uses a spiral-join certificate.
 - An uncertified `sketch` fragment (§3).
 
+A Cut whose tool is flush with two walls of the target that meet at an edge, one of which carries a curved cut, builds
+with the smallest step, and `Verify` leaves its validity undecided. After the move the tool's side at the second wall
+lies about 2e-6 mm past the end of the first. That side stands square to the first wall, so no source plane separates
+the two, and the gate charges the first wall the chord error of its curved cut, which is far larger. This holds for a
+target on the coordinate axes and for a turned one.
+
 Each is a separate decision. Extending the tolerance to one of them changes this document and the document that
 owns that refusal in the same change.
 
@@ -451,6 +489,15 @@ owns that refusal in the same change.
 | `meshbool.TestEnforceHeldEmbeddingReachKeepsBoreVertexOnPlate` | 56 held facets of a real bore cut in the gallery's seven-segment cradle plate, cropped around the vertex where the bore, a passage wall and the top face meet: with no reach the fold is refused, and with the cut's reach the vertex moves along the face and the wall and keeps z = 124 exactly. Red leg: drop step 3a and the vertex drops below the face. |
 | `meshbool.TestEnforceHeldEmbeddingReachKeepsTheNearestStep` | A tip 2^-15 deep in a coplanar facet, which backing off along the region clears only at the 1/16 step and the region normal clears at 1/64, takes the 1/64 normal move and charges less than the 1/16 move. Red leg: run the in-region ladder to its end first and the vertex takes the 1/16 in-region move. |
 | `apitest.TestDocumentGapToleranceOptions` | The option set, its last-wins rule and each invalid value's error. |
+| `meshbool.TestNearFlushContact` | Which facet pairs count as flush within rounding: a gap of a few last places does; a wider gap, a shared edge, a tilt, an exactly coplanar pair, two exact facets, source planes a gap apart and a curved face do not. A contact has zero Slack and is Decisive when the faces look at each other. |
+| `meshbool.TestMoveKeepsCrossings` | A corner or an edge that starts within the move of the other mesh stops it; one within rounding or past the move does not; a move no longer than rounding is never made. |
+| `booleaneval.TestEvaluateNearFlush` | The search is off for an Intersect, under `ExactOnly` and outside a modeling operation, and a retry that fails or comes out empty after it runs the Boolean again without it. |
+| `booleaneval.TestPastSmallestStep` | A move, a growth, or both together, longer than one smallest step is past it. |
+| `apitest.TestTurnedFlushKeepsAThinOverlap` | A tool flush with a turned wall that sinks 1e-7 mm into the top: Intersect in both orders reads the overlap's volume, and Cut and Union keep it, with no move. Red leg: drop `MoveKeepsCrossings` and Cut and Union move; search an Intersect too and it reads empty. |
+| `apitest.TestTurnedFlushMovesOneSmallestStep` | Over tolerances from 1e-2 to 1e-13 mm the move is at most 1/4096 of the tolerance plus rounding, and none where that step is lost in rounding. |
+| `apitest.TestTurnedFlushCut`, `apitest.TestTurnedFlushUnion` | A block with a round cut in one wall, turned about two axes, and a tool flush with that wall: the volume bound covers the hand volume, the move is at most the smallest step, and `Verify` reads the body valid. Red leg: drop the search and the bodies read undecided or do not build. |
+| `apitest.TestTurnedFlushCutAtTwoWalls` | The Cut of §6 at two walls builds, its volume bound covers the hand volume, and its move is at most the smallest step. |
+| `apitest.TestUnionThreeOpensNearFlushWalls` | Three panels on a slanted frame, refused under `ExactOnly` because their walls cross at a tiny angle, join with the smallest step, and the volume bound covers the hand volume. |
 | `booleaneval.TestShiftNeed` | The least shift that clears a contact's Slack, along a normal and along a slanted direction. |
 | `booleaneval.TestShiftPiecesChargeEachPieceOnItsOwn` | Two separate pieces: only the moved piece moves and is charged. |
 | `booleaneval.TestShiftDecisionChargesRounding` | A tetrahedron at `2^30` mm moved by a snapped shift whose sums round: each decision vertex bound, its face bound and the mesh bound cover the exact distance of the stored vertex from `v + s`; a tetrahedron at 50 mm moves exactly and keeps zero bounds; a grown piece's bounds stretch by `1 + k`. Red legs: drop the addition, the face widening, the mesh-bound widening or the stretch. |

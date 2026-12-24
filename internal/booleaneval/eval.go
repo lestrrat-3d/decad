@@ -152,7 +152,8 @@ func VolumeReading(ctx context.Context, audit *facetproof.MeshAudit, volSymDiff 
 //
 // An operand pair whose contact the exact predicates cannot classify is tried
 // again with b moved by up to the document's gap tolerance
-// (agent-docs/gap-tolerance-design.md §5.2).
+// (agent-docs/gap-tolerance-design.md §5.2). A modeling operation also tries a
+// pair with flat faces flush within rounding that way first.
 //
 // A modeling operation leaves the proximity gate to verification (leavesGates).
 // When it cannot build a result that way, the gate's contacts say where to move
@@ -208,6 +209,14 @@ func isOperandMeshRefusal(err error) bool {
 // b moved to open the contacts that refused it.
 func evaluateMoved(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face) (Evaluation, error) {
+	return evaluateNearFlush(ctx, op, func(ctx context.Context) (Evaluation, error) {
+		return evaluateRetried(ctx, op, a, b, meshes, chordScale, capFace, coneFace)
+	})
+}
+
+// evaluateRetried is Evaluate with the search for near-flush faces already on or off.
+func evaluateRetried(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
+	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face) (Evaluation, error) {
 	// Only evaluate charges an earlier move, so the routes that prove a Union from its records are left out.
 	rebuilt := boolshift.EarlierMoveOf(ctx).Distance > 0
 	if op == meshbool.OpUnion && capFace == nil && coneFace == nil && !rebuilt {
@@ -262,7 +271,7 @@ func evaluateMoved(ctx context.Context, op meshbool.OperationKind, a, b *topo.Bo
 	if terr != nil {
 		return ev, err
 	}
-	if op == meshbool.OpUnion && capFace == nil && coneFace == nil && !rebuilt {
+	if op == meshbool.OpUnion && capFace == nil && coneFace == nil && !rebuilt && !nearFlushFound(ctx) {
 		result, ok, retryErr := retryRadialInsetUnion(ctx, a, b, meshes, twins, mb, tolMM, dPair, chordScale)
 		if retryErr != nil {
 			return Evaluation{}, retryErr
@@ -275,6 +284,9 @@ func evaluateMoved(ctx context.Context, op meshbool.OperationKind, a, b *topo.Bo
 		}
 	}
 	attempt := foldLast(ctx, func(ctx context.Context, shifts map[int]pieceShift) (Evaluation, error) {
+		if nearFlushFound(ctx) && pastSmallestStep(ctx, shifts) {
+			return Evaluation{}, errShiftDeclined
+		}
 		return evaluate(ctx, op, a, b, meshes, chordScale, capFace, coneFace, twins, shifts, nil, nil, nil, 0)
 	})
 	piecesB := boolshift.PiecesOf(mb)
@@ -995,6 +1007,11 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	if gateOnly(ctx) {
 		return Evaluation{}, nil
+	}
+	if leaveGates && !hasShifts && !separated && capFace == nil && coneFace == nil && !retainedPlaneSlabDisabled(ctx) {
+		if err := refuseNearFlush(ctx, op, ma, mb, bmA, bmB, sourcePlanes(a, ma, walls[0]), sourcePlanes(b, mb, walls[1])); err != nil {
+			return Evaluation{}, err
+		}
 	}
 	var kept []meshbool.KeptFacet
 	var maxRim float64

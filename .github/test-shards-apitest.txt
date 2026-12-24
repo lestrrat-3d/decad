@@ -3728,3 +3728,10 @@
 15	0.00	TestMovedUnionOfPointTouchKeepsTheTighterBound
 15	0.00	TestDisplacedWallNormal
 15	0.00	TestBlendJoinedCylindersNeedsEveryArc
+15	0.00	TestTurnedFlushCut
+15	0.00	TestTurnedFlushUnion
+15	0.00	TestTurnedFlushCutAtTwoWalls
+15	0.00	TestTurnedFlushCutExactOnlyMovesNothing
+15	0.00	TestUnionThreeOpensNearFlushWalls
+15	0.00	TestTurnedFlushKeepsAThinOverlap
+15	0.00	TestTurnedFlushMovesOneSmallestStep
