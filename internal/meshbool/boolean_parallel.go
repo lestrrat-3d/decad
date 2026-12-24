@@ -135,11 +135,18 @@ const ContactBatchSize = 256
 
 const contactBatchInitialCapacity = 16
 
+// contactPollInterval is how many pairs a scan adds, separates or reads back
+// between two looks at its context. An executor without SkipEmpty looks at each
+// pair it adds or reads back, which the narrowed near-contact gather mirrors.
+const contactPollInterval = 32
+
 // add records one candidate in discovery order. A memo hit remains in the
 // ordered batch so a cached result cannot leapfrog an earlier uncached pair.
 func (e *ContactBatchExecutor) Add(i, j int) error {
-	if err := e.Ctx.Err(); err != nil {
-		return err
+	if !e.SkipEmpty || len(e.Batch)%contactPollInterval == 0 {
+		if err := e.Ctx.Err(); err != nil {
+			return err
+		}
 	}
 	pair := ContactPair{I: i, J: j}
 	entry := ContactBatchEntry{Pair: pair, HitIndex: -1}
@@ -192,10 +199,12 @@ func (e *ContactBatchExecutor) Flush() error {
 	// Most pairs do not touch. Where nobody reads such a pair, its result is not
 	// copied out of its slot.
 	skipEmpty := e.SkipEmpty && e.ConsumeResult == nil && (e.NoMemoStore || e.Memo.SkipEmpty)
-	for _, entry := range e.Batch {
-		if err := e.Ctx.Err(); err != nil {
-			e.resetBatch()
-			return err
+	for i, entry := range e.Batch {
+		if !e.SkipEmpty || i%contactPollInterval == 0 {
+			if err := e.Ctx.Err(); err != nil {
+				e.resetBatch()
+				return err
+			}
 		}
 		if skipEmpty && entry.HitIndex < 0 {
 			if r := &e.Results[miss]; r.Contact.Kind == ContactNone && r.Err == nil {
@@ -267,14 +276,32 @@ func DefaultContactWorkers() int {
 // RunContactBatch executes one bounded batch. The producer never submits a
 // second batch until this function returns, and each worker writes only its
 // indexed result slot. The caller merges those slots in input order.
+//
+// Most pairs of a dense scan fall to the float axes of contactPairSeparated,
+// which cost less than handing a pair to a worker. The calling goroutine tries
+// them on every pair, and the workers classify only the pairs that remain.
 func RunContactBatch(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair, results []ContactBatchResult, workers int) error {
-	classify := func(ma, mb *BoolMesh, pair ContactPair, axis *separatingAxis) ContactBatchResult {
-		if contactPairSeparated(ma, mb, pair, axis) {
-			return ContactBatchResult{Contact: TriContact{EdgeA: -1, EdgeB: -1}}
+	var axis separatingAxis
+	var held [ContactBatchSize]int32
+	left := held[:0]
+	for slot, pair := range pairs {
+		if slot%contactPollInterval == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 		}
-		return classifyContactPair(ma, mb, pair)
+		if contactPairSeparated(ma, mb, pair, &axis) {
+			results[slot] = ContactBatchResult{Contact: TriContact{EdgeA: -1, EdgeB: -1}}
+			continue
+		}
+		ma.PrepareFloatNormal(pair.I)
+		mb.PrepareFloatNormal(pair.J)
+		left = append(left, int32(slot))
 	}
-	return runContactBatch(ctx, ma, mb, pairs, results, workers, classify)
+	return runContactSlots(ctx, len(left), workers, func(i int, _ *separatingAxis) {
+		slot := left[i]
+		results[slot] = classifyContactPair(ma, mb, pairs[slot])
+	})
 }
 
 // NearContactRunner is RunContactBatch, except a worker that classifies a
@@ -306,12 +333,26 @@ func runContactBatch(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair,
 				return err
 			}
 		}
-		ma.PrepareFloatNormal(pair.I)
+		// The scan adds one facet's pairs together.
+		if i == 0 || pair.I != pairs[i-1].I {
+			ma.PrepareFloatNormal(pair.I)
+		}
 		mb.PrepareFloatNormal(pair.J)
 	}
-	if workers > len(pairs) {
-		workers = len(pairs)
-	}
+	return runContactSlots(ctx, len(pairs), workers, func(slot int, axis *separatingAxis) {
+		results[slot] = classify(ma, mb, pairs[slot], axis)
+	})
+}
+
+// contactChunk is how many slots a worker claims per atomic operation.
+const contactChunk = 8
+
+// runContactSlots calls fill once for each slot below n, on up to workers
+// goroutines or on the calling one alone. axis is the goroutine's own, carried
+// from its previous slot.
+func runContactSlots(ctx context.Context, n, workers int, fill func(slot int, axis *separatingAxis)) error {
+	// More workers than chunks would find nothing to claim.
+	workers = min(workers, (n+contactChunk-1)/contactChunk)
 	// Several booleans can classify contacts at once. Share the package-wide
 	// worker budget so each call does not start its full cap independently.
 	workers, reserved := orderedwork.ReserveWorkers(workers)
@@ -319,11 +360,18 @@ func runContactBatch(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair,
 		defer orderedwork.ReleaseWorkers(reserved)
 	}
 	if workers <= 1 {
-		return runContactBatchSerial(ctx, ma, mb, pairs, results, classify)
+		var axis separatingAxis
+		for slot := range n {
+			if slot%64 == 0 {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+			}
+			fill(slot, &axis)
+		}
+		return ctx.Err()
 	}
-	// Claim eight slots per atomic operation; workers still check cancellation
-	// before classifying each pair and write results in their original slots.
-	const chunkSize = 8
+	// Workers check cancellation before each claim's slots.
 	var next atomic.Int64
 	var wg sync.WaitGroup
 	wg.Add(workers)
@@ -332,38 +380,17 @@ func runContactBatch(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair,
 			defer wg.Done()
 			var axis separatingAxis
 			for {
-				start := int(next.Add(chunkSize)) - chunkSize
-				if start >= len(pairs) {
+				start := int(next.Add(contactChunk)) - contactChunk
+				if start >= n || ctx.Err() != nil {
 					return
 				}
-				for slot := start; slot < min(start+chunkSize, len(pairs)); slot++ {
-					if err := ctx.Err(); err != nil {
-						return
-					}
-					results[slot] = classify(ma, mb, pairs[slot], &axis)
+				for slot := start; slot < min(start+contactChunk, n); slot++ {
+					fill(slot, &axis)
 				}
 			}
 		}()
 	}
 	wg.Wait()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	return nil
-}
-
-// runContactBatchSerial is RunContactBatch on the calling goroutine alone,
-// filling the same slots with the same classifications.
-func runContactBatchSerial(ctx context.Context, ma, mb *BoolMesh, pairs []ContactPair, results []ContactBatchResult, classify contactClassifier) error {
-	var axis separatingAxis
-	for slot, pair := range pairs {
-		if slot%64 == 0 {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-		}
-		results[slot] = classify(ma, mb, pair, &axis)
-	}
 	return ctx.Err()
 }
 
