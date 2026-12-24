@@ -57,7 +57,8 @@ required gate until the change is tested from a trusted branch.
 - Put a new test in the last numbered shard declared in the CI matrix, never
   the lightest shard, with its measured weight. Measure the test alone and run
   `_shardgen -reweigh` (command in `_shardgen/main.go`), which moves no test.
-  The `TestCI` guards refuse a weight of zero.
+  A test that skips itself in the race run is listed as `skip`. The `TestCI`
+  guards refuse a weight of zero.
 - Rebalance only by regenerating with `_shardgen` from measured costs of both
   packages, taken in one run: weights from different machines or commits are not
   on one scale. Regenerating moves tests between shards.

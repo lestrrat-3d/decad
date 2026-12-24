@@ -41,7 +41,11 @@
 //
 // go test reports time in steps of 10ms. A measured test that reports zero is
 // recorded at minWeight, so a weight of zero always means an unmeasured test,
-// and the CI guard tests refuse it.
+// and the CI guard tests refuse it. A test that skips itself in the measured
+// run, as an opt-in test does, has no cost and is recorded as "skip".
+//
+// Only a finished run measures a test. A cost file that holds a failed test, a
+// test without a result or a result without a time is refused.
 package main
 
 import (
@@ -50,6 +54,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -66,6 +71,9 @@ const shardCount = 16
 // minWeight is the smallest recorded weight, the step in which go test reports
 // time.
 const minWeight = 0.01
+
+// skipWeight stands in the weight column of a test that skips itself.
+const skipWeight = "skip"
 
 // These tests read the same costly sync.OnceValue table. Putting them in one
 // shard lets the test binary build that table once.
@@ -97,11 +105,11 @@ func run() error {
 			if paths[0] == "" {
 				continue
 			}
-			costs, err := readCosts(paths[0])
+			costs, skipped, err := readCosts(paths[0])
 			if err != nil {
 				return err
 			}
-			if err := reweigh(paths[1], costs); err != nil {
+			if err := reweigh(paths[1], costs, skipped); err != nil {
 				return err
 			}
 		}
@@ -111,11 +119,11 @@ func run() error {
 		return fmt.Errorf("root and apitest cost and output paths are required")
 	}
 
-	rootCosts, err := readCosts(*rootCostsPath)
+	rootCosts, rootSkipped, err := readCosts(*rootCostsPath)
 	if err != nil {
 		return err
 	}
-	apitestCosts, err := readCosts(*apitestCostsPath)
+	apitestCosts, apitestSkipped, err := readCosts(*apitestCostsPath)
 	if err != nil {
 		return err
 	}
@@ -130,7 +138,8 @@ func run() error {
 	if len(rootNames) == 0 || len(apitestNames) == 0 {
 		return fmt.Errorf("both packages must enumerate tests")
 	}
-	missing := append(unmeasured(rootNames, rootCosts), unmeasured(apitestNames, apitestCosts)...)
+	missing := append(unmeasured(rootNames, rootCosts, rootSkipped),
+		unmeasured(apitestNames, apitestCosts, apitestSkipped)...)
 	if len(missing) != 0 {
 		return fmt.Errorf("the cost files do not mention these tests: %s", strings.Join(missing, ", "))
 	}
@@ -139,20 +148,24 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if err := write(*rootOutPath, "..", assigned[0], totals[0], rootCosts); err != nil {
+	if err := write(*rootOutPath, "..", assigned[0], totals[0], rootCosts, rootSkipped); err != nil {
 		return err
 	}
-	return write(*apitestOutPath, "../apitest", assigned[1], totals[1], apitestCosts)
+	return write(*apitestOutPath, "../apitest", assigned[1], totals[1], apitestCosts, apitestSkipped)
 }
 
 // readCosts reads each top-level test's cost from `go test -json` output.
 // A parent's elapsed time includes sequential subtests but excludes children
 // paused by t.Parallel. Add each direct parallel child's cost recursively;
 // adding a parallel descendant through a sequential child would count it twice.
-func readCosts(path string) (map[string]float64, error) {
+//
+// It returns the top-level tests that skipped themselves apart from the costs.
+// It refuses a file in which a test failed, started without a result, or has a
+// result without a time, because none of those measures the test.
+func readCosts(path string) (costs map[string]float64, skipped map[string]bool, err error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer f.Close()
 
@@ -160,7 +173,10 @@ func readCosts(path string) (map[string]float64, error) {
 		children []*testCost
 		elapsed  float64
 		paused   bool
+		finished bool
 	}
+	skipped = make(map[string]bool)
+	var bad []string
 	nodes := make(map[string]*testCost)
 	roots := make(map[string]*testCost)
 	var active []*testCost
@@ -170,7 +186,7 @@ func readCosts(path string) (map[string]float64, error) {
 		var ev struct {
 			Action  string
 			Test    string
-			Elapsed float64
+			Elapsed *float64
 		}
 		if err := json.Unmarshal(sc.Bytes(), &ev); err != nil {
 			continue // a non-JSON line is build output, not a test event
@@ -201,11 +217,25 @@ func readCosts(path string) (map[string]float64, error) {
 				active = append(active, node)
 			}
 		case "pass", "fail", "skip":
+			topLevel := !strings.Contains(ev.Test, "/")
+			switch {
+			case ev.Action == "fail":
+				bad = append(bad, ev.Test+" failed")
+			case ev.Elapsed == nil:
+				bad = append(bad, ev.Test+" has no time")
+			case ev.Action == "skip" && topLevel:
+				skipped[ev.Test] = true
+			}
+			var elapsed float64
+			if ev.Elapsed != nil {
+				elapsed = *ev.Elapsed
+			}
 			if node := nodes[ev.Test]; node != nil {
-				node.elapsed = ev.Elapsed
-			} else if !strings.Contains(ev.Test, "/") {
+				node.elapsed = elapsed
+				node.finished = true
+			} else if topLevel {
 				// Keep accepting a top-level result from a partial event log.
-				roots[ev.Test] = &testCost{elapsed: ev.Elapsed}
+				roots[ev.Test] = &testCost{elapsed: elapsed, finished: true}
 			}
 			if len(active) != 0 {
 				active = active[:len(active)-1]
@@ -213,7 +243,16 @@ func readCosts(path string) (map[string]float64, error) {
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	for name, node := range nodes {
+		if !node.finished {
+			bad = append(bad, name+" has no result")
+		}
+	}
+	if len(bad) != 0 {
+		slices.Sort(bad)
+		return nil, nil, fmt.Errorf("%s does not measure every test it ran: %s", path, strings.Join(bad, ", "))
 	}
 
 	var cost func(*testCost) float64
@@ -226,11 +265,13 @@ func readCosts(path string) (map[string]float64, error) {
 		}
 		return total
 	}
-	costs := make(map[string]float64, len(roots))
+	costs = make(map[string]float64, len(roots))
 	for name, root := range roots {
-		costs[name] = cost(root)
+		if !skipped[name] {
+			costs[name] = cost(root)
+		}
 	}
-	return costs, nil
+	return costs, skipped, nil
 }
 
 // listTests enumerates the package's Test, Fuzz and Example names, which is the
@@ -254,11 +295,11 @@ func listTests(dir string) ([]string, error) {
 	return names, nil
 }
 
-// unmeasured returns the names costs does not mention.
-func unmeasured(names []string, costs map[string]float64) []string {
+// unmeasured returns the names that have no cost and did not skip themselves.
+func unmeasured(names []string, costs map[string]float64, skipped map[string]bool) []string {
 	var missing []string
 	for _, name := range names {
-		if _, ok := costs[name]; !ok {
+		if _, ok := costs[name]; !ok && !skipped[name] {
 			missing = append(missing, name)
 		}
 	}
@@ -378,7 +419,9 @@ func pack(rootNames []string, rootCosts map[string]float64, apitestNames []strin
 // package by its directory relative to the repository root, which is pkgDir
 // relative to _shardgen. It mentions chordSweepTable only for a package whose
 // tests read it.
-func write(path, pkgDir string, assigned [][]string, totals []float64, costs map[string]float64) error {
+func write(path, pkgDir string, assigned [][]string, totals []float64, costs map[string]float64,
+	skipped map[string]bool,
+) error {
 	pkg := "the root package"
 	if rel := strings.Trim(strings.TrimPrefix(filepath.ToSlash(pkgDir), ".."), "/"); rel != "" {
 		pkg = rel + "/"
@@ -408,8 +451,8 @@ func write(path, pkgDir string, assigned [][]string, totals []float64, costs map
 	b.WriteString("# with the command in _shardgen/main.go's doc comment.\n")
 	b.WriteString("#\n")
 	b.WriteString("# A new test goes in the last numbered shard, never in the lightest shard,\n")
-	b.WriteString("# with its measured weight. CI refuses a weight of zero. Rebalance only from\n")
-	b.WriteString("# measured costs.\n")
+	b.WriteString("# with its measured weight, or skip when it skips itself. CI refuses a weight\n")
+	b.WriteString("# of zero. Rebalance only from measured costs.\n")
 	b.WriteString("#\n")
 	b.WriteString("# Shard totals at the last measurement:\n")
 	for i, t := range totals {
@@ -418,7 +461,11 @@ func write(path, pkgDir string, assigned [][]string, totals []float64, costs map
 	b.WriteString("#\n")
 	for i, names := range assigned {
 		for _, name := range names {
-			fmt.Fprintf(&b, "%d\t%.2f\t%s\n", i, weight(costs[name]), name)
+			column := skipWeight
+			if !skipped[name] {
+				column = fmt.Sprintf("%.2f", weight(costs[name]))
+			}
+			fmt.Fprintf(&b, "%d\t%s\t%s\n", i, column, name)
 		}
 	}
 	return os.WriteFile(path, []byte(b.String()), 0o644)
@@ -429,9 +476,10 @@ func weight(cost float64) float64 { return max(cost, minWeight) }
 
 // reweigh gives each test of the assignment file at path its weight from costs
 // and restates the shard totals. Every test keeps its shard and its line, and a
-// test costs does not mention keeps its weight. It refuses a cost of a test the
-// file does not list, and a file that would still hold a weight of zero.
-func reweigh(path string, costs map[string]float64) error {
+// test neither costs nor skipped mentions keeps its weight. It refuses a result
+// of a test the file does not list, and a file that would still hold a weight
+// of zero.
+func reweigh(path string, costs map[string]float64, skipped map[string]bool) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -453,28 +501,34 @@ func reweigh(path string, costs map[string]float64) error {
 		if err != nil || shard < 0 || shard >= shardCount {
 			return fmt.Errorf("%s: no such shard in line %q", path, line)
 		}
-		held, err := strconv.ParseFloat(fields[1], 64)
-		if err != nil {
-			return fmt.Errorf("%s: malformed weight in line %q", path, line)
-		}
 		name := fields[2]
 		listed[name] = true
+		column := fields[1]
 		if cost, ok := costs[name]; ok {
-			held = weight(cost)
-			lines[i] = fmt.Sprintf("%d\t%.2f\t%s", shard, held, name)
+			column = fmt.Sprintf("%.2f", weight(cost))
+		} else if skipped[name] {
+			column = skipWeight
+		}
+		lines[i] = fmt.Sprintf("%d\t%s\t%s", shard, column, name)
+		counts[shard]++
+		if column == skipWeight {
+			continue
+		}
+		held, err := strconv.ParseFloat(column, 64)
+		if err != nil {
+			return fmt.Errorf("%s: malformed weight in line %q", path, line)
 		}
 		if held <= 0 {
 			zero = append(zero, name)
 		}
 		totals[shard] += held
-		counts[shard]++
 	}
 	if len(zero) != 0 {
 		return fmt.Errorf("%s: these tests have no measured weight: %s", path, strings.Join(zero, ", "))
 	}
-	for name := range costs {
+	for _, name := range slices.Concat(slices.Collect(maps.Keys(costs)), slices.Collect(maps.Keys(skipped))) {
 		if !listed[name] {
-			return fmt.Errorf("%s does not list the measured test %s", path, name)
+			return fmt.Errorf("%s does not list the test %s", path, name)
 		}
 	}
 	for i, line := range lines {

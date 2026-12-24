@@ -6,8 +6,8 @@
 # with the command in _shardgen/main.go's doc comment.
 #
 # A new test goes in the last numbered shard, never in the lightest shard,
-# with its measured weight. CI refuses a weight of zero. Rebalance only from
-# measured costs.
+# with its measured weight, or skip when it skips itself. CI refuses a weight
+# of zero. Rebalance only from measured costs.
 #
 # Shard totals at the last measurement:
 #   shard 0:   27.62s over 3 tests

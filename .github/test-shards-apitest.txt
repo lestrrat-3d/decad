@@ -6,8 +6,8 @@
 # with the command in _shardgen/main.go's doc comment.
 #
 # A new test goes in the last numbered shard, never in the lightest shard,
-# with its measured weight. CI refuses a weight of zero. Rebalance only from
-# measured costs.
+# with its measured weight, or skip when it skips itself. CI refuses a weight
+# of zero. Rebalance only from measured costs.
 #
 # Shard totals at the last measurement:
 #   shard 0:  690.40s over 4 tests
@@ -16,16 +16,16 @@
 #   shard 3:  610.51s over 242 tests
 #   shard 4:  478.95s over 239 tests
 #   shard 5:  552.07s over 241 tests
-#   shard 6:  526.72s over 241 tests
-#   shard 7:  450.72s over 241 tests
-#   shard 8:  440.48s over 241 tests
-#   shard 9:  526.68s over 241 tests
-#   shard 10:  514.44s over 241 tests
-#   shard 11:  615.64s over 243 tests
+#   shard 6:  526.71s over 241 tests
+#   shard 7:  450.71s over 241 tests
+#   shard 8:  440.47s over 241 tests
+#   shard 9:  526.66s over 241 tests
+#   shard 10:  514.43s over 241 tests
+#   shard 11:  615.63s over 243 tests
 #   shard 12:  631.24s over 281 tests
 #   shard 13:  566.24s over 234 tests
 #   shard 14:  512.20s over 238 tests
-#   shard 15:  700.39s over 328 tests
+#   shard 15:  700.38s over 328 tests
 #
 0	618.60	TestCommonAxisRevolveSharedArcSpanUlpRadii
 0	2.60	TestTappedMouthCornersLieWithinTheirBounds
@@ -1403,7 +1403,7 @@
 6	0.20	TestSectionOfADisplacedTubeCarriesTheDisplacement
 6	0.01	TestSectionOutlineFlippedNormalReversesTheLoop
 6	0.01	TestSectionRuledLoftRefusesDisplacedVertices
-6	0.01	TestSectorRouteDigestBevel
+6	skip	TestSectorRouteDigestBevel
 6	0.01	TestSelectorPredicateParameterGates
 6	0.01	TestSheetOpsKeepUpstreamRoles
 6	3.20	TestShellBossThenFilletOpeningInnerRim
@@ -1638,7 +1638,7 @@
 7	0.30	TestSectionOutlineLocalBoundStillChargesFacetsInTheSlab
 7	0.01	TestSectionOutlineMissesAndRefusals
 7	0.01	TestSectionRuledLoftRefusesNonexactCrossing
-7	0.01	TestSectorRouteDigestCopiedLugs
+7	skip	TestSectorRouteDigestCopiedLugs
 7	0.10	TestSelectorProvenanceSurvivesFaceMerge
 7	0.01	TestSelectorRejectsNonPositiveCardinality
 7	0.01	TestSheetRefusedByBooleanAndModifyOperations
@@ -1884,7 +1884,7 @@
 8	0.01	TestSectionOutlineObliquePlaneCutsAHexagon
 8	7.50	TestSectionOutlineOfSphereCutByExtrudedDisk
 8	0.01	TestSectionRuledLoftRefusesNonzeroAlignment
-8	0.01	TestSectorRouteDigestCylinderCut
+8	skip	TestSectorRouteDigestCylinderCut
 8	0.01	TestSelectorResolutionIsDeterministic
 8	0.10	TestSharedAnalyticEntityIsChargedOnce
 8	0.01	TestSheetSheetPairStaysUndecided
@@ -2056,7 +2056,7 @@
 9	0.01	TestLoftMirrorUnionSealsTheSharedCap
 9	1.00	TestLoftPieceCapMeshesAsTheLoft
 9	0.70	TestLoftPieceOfAChamferRefusesItsFaces
-9	0.01	TestLoftSameKindCircleAgainstCircleAdmitted
+9	skip	TestLoftSameKindCircleAgainstCircleAdmitted
 9	0.50	TestLoftSectionsCircularFitOffCenter
 9	0.01	TestLoftSectionsSixIndependentRectanglesHoldEverySection
 9	0.20	TestLoftSectionsVaryingCirclesRefuseOtherShapes
@@ -2123,7 +2123,7 @@
 9	0.80	TestSectionObliqueSphereShiftedOrigins
 9	0.01	TestSectionOutlineOfABlockIsItsSquare
 9	0.01	TestSectionRuledLoftRefusesShiftedCutOrigin
-9	0.01	TestSectorRouteDigestManyLugs
+9	skip	TestSectorRouteDigestManyLugs
 9	0.01	TestSelectorResolutionOnRevolvedBody
 9	0.01	TestSheetSolidPairContainedProvenSound
 9	24.40	TestShellBossThenBlendBoxVerticals
@@ -2362,7 +2362,7 @@
 10	0.20	TestSectionOutlineLocalBoundBelowTheGlobalFloor
 10	0.01	TestSectionOutlineOfADrilledPlateHasAHole
 10	0.01	TestSectionRuledLoftWithChangingHoleFeedsExtrude
-10	0.01	TestSectorRouteDigestPointCone
+10	skip	TestSectorRouteDigestPointCone
 10	0.01	TestSelectorResolutionRejectsNilInputs
 10	0.01	TestSheetSolidPairCrossingBoxesReadInterfering
 10	3.50	TestShellBossThenAsymmetricChamfer
@@ -2604,7 +2604,7 @@
 11	0.01	TestSectionObliqueRectangleOtherRegionCannotBypassBound
 11	0.01	TestSectionOutlineRegionsOfADrilledPlate
 11	0.01	TestSectionRuledNonplanarWallsKeepDiagonalKinks
-11	0.01	TestSectorRouteDigestSingleLug
+11	skip	TestSectorRouteDigestSingleLug
 11	0.01	TestSelectorUnionCardinalityCountsTheUnion
 11	0.01	TestSheetSolidPairDiagnosticFollowsDocumentOrder
 11	0.10	TestShellBlindRectangularPocketOffsetMoments
@@ -3607,7 +3607,7 @@
 15	0.02	TestTaperRefusals
 15	0.50	TestTessellatePayloadClasses
 15	0.01	TestTessellatePlate
-15	0.01	TestTessellationCacheRetainedMemory
+15	skip	TestTessellationCacheRetainedMemory
 15	0.10	TestThickenArcSweepSheetKeepsPathAndMesh
 15	0.01	TestThickenCompositeSweepSheetRefusesAxisContact
 15	0.01	TestThickenRevolveWasherInward
