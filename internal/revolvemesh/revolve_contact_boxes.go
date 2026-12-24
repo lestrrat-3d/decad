@@ -130,7 +130,7 @@ func (a RevolveFacetAudit) audit(budget *proofbound.WorkBudget, charged uint64) 
 					return nil, err
 				}
 			}
-			data[i], _ = NewRevolveAuditTri(a.verts, tri)
+			data[i].fill(a.verts, tri)
 		}
 		return data, nil
 	})
@@ -347,6 +347,9 @@ type revolveBoxNode struct {
 	start, end  int
 }
 
+// revolveBoxLeaf is the most boxes a leaf of a revolveBoxTree holds.
+const revolveBoxLeaf = 8
+
 // revolveBoxTree is a balanced median split of the boxes. A leaf holds the
 // boxes order[start:end].
 type revolveBoxTree struct {
@@ -434,7 +437,7 @@ func newRevolveBoxTree(budget *revolveCandidateBudget, boxes [][2]r3.Vec) (revol
 		}
 		index := len(nodes)
 		nodes = append(nodes, revolveBoxNode{box: box, left: -1, right: -1, start: start, end: end})
-		if end-start <= 8 {
+		if end-start <= revolveBoxLeaf {
 			return index, nil
 		}
 		dx, dy, dz := box[1].X-box[0].X, box[1].Y-box[0].Y, box[1].Z-box[0].Z
