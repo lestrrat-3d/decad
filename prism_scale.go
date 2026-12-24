@@ -89,6 +89,12 @@ func certifiedScaleSource(ctx context.Context, b *Body, chord float64) (facetedP
 	if !mesh.n.BoundaryOK || !mesh.n.SymDiffOK || len(mesh.n.Vertices) == 0 || len(mesh.n.Triangles) == 0 {
 		return facetedPayload{}, fmt.Errorf("%w: the source mesh has no complete similarity proof", ErrUnsupported)
 	}
+	// The vertex bounds, the bound over them and the held box read every
+	// vertex and facet.
+	budget := proofbound.NewWorkBudget(ctx)
+	if err := budget.SpendWork(2 * uint64(len(mesh.n.Vertices)+len(mesh.n.Triangles))); err != nil {
+		return facetedPayload{}, err
+	}
 	vertexBound, err := topobuild.VertexBounds(&mesh.n)
 	if err != nil {
 		return facetedPayload{}, err
@@ -97,7 +103,7 @@ func certifiedScaleSource(ctx context.Context, b *Body, chord float64) (facetedP
 	groups := make([]facetGroup, len(faces))
 	faceID := make(map[*topo.Face]int, len(faces))
 	for i, face := range faces {
-		if err := ctx.Err(); err != nil {
+		if err := budget.Step(); err != nil {
 			return facetedPayload{}, err
 		}
 		switch surface := face.n.Surface.(type) {

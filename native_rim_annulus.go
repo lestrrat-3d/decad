@@ -147,8 +147,8 @@ func (a nativeAnnulus) cover(ctx context.Context, r rimFaceReader, b *Body) (*to
 	if err != nil {
 		return nil, nil, false, err
 	}
-	if !facetedrecord.CertifiedFacetedSimilaritySource(p, len(fs)) {
-		return nil, nil, false, nil
+	if complete, err := facetedrecord.CertifiedFacetedSimilaritySource(proofbound.NewWorkBudget(ctx), p, len(fs)); err != nil || !complete {
+		return nil, nil, false, err
 	}
 	if err := r.meter.ReserveBundle(ctx, uint64(32*len(p.Tris)), uint64(len(fs)), uint64(96*len(fs))); err != nil {
 		return nil, nil, false, err
