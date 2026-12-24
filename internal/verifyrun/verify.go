@@ -54,6 +54,9 @@ func Run(ctx context.Context, h Hooks, bodies []*topo.Body, cfg verifyConfig) (*
 	// is what keeps §9.3's sheet pair rule from ever running on a sheet that
 	// is not itself proven sound.
 	var pairBodies []*BodyReport
+	if err := answerHeldChecks(ctx, bodies); err != nil {
+		return nil, err
+	}
 	var bodyReports []*BodyReport
 	if workers := bodyCheckWorkers(ctx, bodies, cfg); workers > 1 {
 		var err error
@@ -136,6 +139,72 @@ func Run(ctx context.Context, h Hooks, bodies []*topo.Body, cfg verifyConfig) (*
 	report.Status = aggregateStatus(report, undecided)
 	return publishReport(req, report.Bodies, report.Interferences, report.Clearances, report.Diagnostics,
 		skip.inOrder(bodies), report.Status), nil
+}
+
+// answerHeldChecks runs the unrun held checks (topo.HeldCheck) of bodies on a
+// bounded worker pool, so that BodyValidityEvidence reads kept answers. A job is
+// one body, and its checks run in its own order, which answers an inherited
+// check before the ones it can make moot. A body whose unanswered checks all
+// belong to earlier jobs, such as a copy, gets no job. A refusal is no error
+// here: BodyValidityEvidence reads it again and judges it, and runs any check no
+// job ran. Fewer than two jobs, or a single worker, leave every check to it.
+func answerHeldChecks(ctx context.Context, bodies []*topo.Body) error {
+	var jobs []*topo.Body
+	queued := map[*topo.HeldCheck]struct{}{}
+	for _, b := range bodies {
+		fresh := false
+		for _, c := range b.UnrunChecks() {
+			if answered, _ := c.Answer(); answered {
+				continue
+			}
+			if _, ok := queued[c]; !ok {
+				queued[c] = struct{}{}
+				fresh = true
+			}
+		}
+		if fresh {
+			jobs = append(jobs, b)
+		}
+	}
+	workers := orderedwork.Workers(ctx, meshbool.DefaultContactWorkers())
+	if len(jobs) < 2 || workers < 2 {
+		return nil
+	}
+	_, err := orderedwork.Run(ctx, meshbool.WithContactWorkers(ctx, 1), jobs, workers,
+		func(ctx context.Context, b *topo.Body) (struct{}, error) {
+			return struct{}{}, runHeldChecks(ctx, b, func(*topo.HeldCheck, error) {})
+		})
+	return err
+}
+
+// runHeldChecks runs b's unrun checks in order, except the moot ones, and hands
+// each refusal to refused. It returns only a context error.
+func runHeldChecks(ctx context.Context, b *topo.Body, refused func(*topo.HeldCheck, error)) error {
+	own := ownHeldCheck(b)
+	checks := b.UnrunChecks()
+	for _, c := range checks {
+		// A chain of Booleans hands its result one check per step, each as costly as
+		// the step, and a step's check is moot once an earlier step's refused.
+		if c != own && c.Moot(checks) {
+			continue
+		}
+		err := c.Run(ctx)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+		if err != nil {
+			refused(c, err)
+		}
+	}
+	return nil
+}
+
+// ownHeldCheck is the check of b's own payload, or nil.
+func ownHeldCheck(b *topo.Body) *topo.HeldCheck {
+	if c, ok := b.Payload.(topo.HeldChecker); ok {
+		return c.HeldMeshCheck()
+	}
+	return nil
 }
 
 // bodyCheckWorkers limits the pool to the measured prism wall-survey path.
@@ -503,30 +572,17 @@ func BodyValidityEvidence(ctx context.Context, b *topo.Body) (ValidityEvidence, 
 		evidence.Built = b.Payload != nil
 		evidence.Solid = b.Solid
 	}
-	var own *topo.HeldCheck
-	if c, ok := b.Payload.(topo.HeldChecker); ok {
-		own = c.HeldMeshCheck()
-	}
-	checks := b.UnrunChecks()
-	for _, c := range checks {
-		// A chain of Booleans hands its result one check per step, each as costly as
-		// the step, and a step's check is moot once an earlier step's refused.
-		if c != own && c.Moot(checks) {
-			continue
-		}
-		err := c.Run(ctx)
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return ValidityEvidence{}, ctxErr
-		}
-		if err == nil {
-			continue
-		}
+	own := ownHeldCheck(b)
+	err := runHeldChecks(ctx, b, func(c *topo.HeldCheck, err error) {
 		// An inherited check judged a body that later operations may have cut
 		// the fault out of, so only b's own can disprove b.
 		disproved := c == own && errors.Is(err, decaderr.ErrDegenerate)
 		if evidence.HeldRefusal == "" || disproved {
 			evidence.HeldRefusal, evidence.HeldDisproved = err.Error(), disproved
 		}
+	})
+	if err != nil {
+		return ValidityEvidence{}, err
 	}
 	return evidence, nil
 }
