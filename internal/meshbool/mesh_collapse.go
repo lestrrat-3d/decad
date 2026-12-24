@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/edgetable"
 	"github.com/lestrrat-3d/decad/internal/proof"
@@ -29,7 +30,8 @@ import (
 // edge is split there into two facets, which take the neighbour's source. No
 // vertex moves. The held surface stays the same point set around a facet on one
 // line, and moves by at most the split's lift around one off it. A facet whose
-// split would repeat an edge or make another collapsed facet stays. The caller
+// split would repeat an edge or make another collapsed facet stays, except that
+// two facets to remove may swap a longest edge they share. The caller
 // charges the returned splits to the vertex bounds (chargeSplits) and to the
 // area and volume bounds (splitCharges).
 //
@@ -69,8 +71,21 @@ func splitCollapsed(ctx context.Context, m *StitchedMesh, from roundedFrom) ([]f
 				}
 			}
 		}
-		// Each split leaves one collapsed facet fewer, so the passes end. A facet
-		// of a row may have to wait until its neighbour in the row is gone.
+		flat := make(map[int]bool, len(collapsed))
+		for _, t := range collapsed {
+			flat[t] = true
+		}
+		// A facet in the way of one to remove goes too, though the rounding did
+		// not flatten it: no split of the first ends while the second stands.
+		for i := 0; i < len(collapsed); i++ {
+			if o, ok := m.acrossLongest(collapsed[i], edges); ok && !flat[o] && m.collapsed(m.Tris[o], near) {
+				flat[o] = true
+				collapsed = append(collapsed, o)
+			}
+		}
+		// A split leaves one collapsed facet fewer, or as many on shorter edges
+		// (splitNeighbour), so the passes end. A facet of a row may have to wait
+		// until its neighbour in the row is gone.
 		for changed := true; changed; {
 			changed = false
 			left := collapsed[:0]
@@ -84,10 +99,12 @@ func splitCollapsed(ctx context.Context, m *StitchedMesh, from roundedFrom) ([]f
 				if !m.collapsed(m.Tris[t], near) {
 					continue
 				}
-				if s, ok := m.splitNeighbour(t, edges, near); ok {
+				if s, ok := m.splitNeighbour(t, edges, near, flat); ok {
 					splits = append(splits, s)
 					changed = true
-					continue
+					if !m.collapsed(m.Tris[t], near) {
+						continue
+					}
 				}
 				left = append(left, t)
 			}
@@ -239,16 +256,23 @@ func RebuildRounded(ctx context.Context, m RoundedMesh) (RoundedMesh, bool, erro
 }
 
 // shortEdgeHosts returns, for each vertex, the vertex whose position it takes:
-// itself, or the lower end of an edge no longer than half its Allow. A vertex
-// that takes a position hosts none and the reverse, so no chain of short edges
-// moves a vertex further than its own edge. short reports whether any vertex
-// moves.
+// itself, or the lowest of the vertices that short edges join it to. An edge is
+// short when it is no longer than half the Allow of its higher end. Vertices
+// join one host only when each lies within half its own Allow of it, so no chain
+// of short edges moves a vertex further. short reports whether any vertex moves.
 func shortEdgeHosts(ctx context.Context, m RoundedMesh) ([]int, bool, error) {
 	if m.Allow == nil {
 		return nil, false, nil
 	}
+	within := func(v, host int) bool {
+		d := m.Verts[v].Sub(m.Verts[host])
+		limit := m.Allow[v] / 2
+		// The per-coordinate test skips the length of almost every edge.
+		return limit > 0 && math.Abs(d.X) <= limit && math.Abs(d.Y) <= limit && math.Abs(d.Z) <= limit && d.Len() <= limit
+	}
 	var hosts []int
-	var taken []bool
+	// guests lists the vertices that take the position of a host.
+	guests := make(map[int][]int)
 	for t, tri := range m.Tris {
 		if t%256 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -257,36 +281,37 @@ func shortEdgeHosts(ctx context.Context, m RoundedMesh) ([]int, bool, error) {
 		}
 		for k, a := range tri {
 			b := tri[(k+1)%3]
-			lo, hi := min(a, b), max(a, b)
-			d := m.Verts[hi].Sub(m.Verts[lo])
-			limit := m.Allow[hi] / 2
-			// The per-coordinate test skips the length of almost every edge.
-			if math.Abs(d.X) > limit || math.Abs(d.Y) > limit || math.Abs(d.Z) > limit ||
-				d.Len() > limit || limit == 0 {
+			if lo, hi := min(a, b), max(a, b); !within(hi, lo) {
 				continue
 			}
 			if hosts == nil {
-				hosts, taken = make([]int, len(m.Verts)), make([]bool, len(m.Verts))
+				hosts = make([]int, len(m.Verts))
 				for i := range hosts {
 					hosts[i] = i
 				}
 			}
-			if hosts[hi] != hi || taken[hi] || hosts[lo] != lo {
+			host, joins := min(hosts[a], hosts[b]), max(hosts[a], hosts[b])
+			if host == joins || !within(joins, host) ||
+				slices.ContainsFunc(guests[joins], func(v int) bool { return !within(v, host) }) {
 				continue
 			}
-			hosts[hi], taken[lo] = lo, true
+			for _, v := range append(guests[joins], joins) {
+				hosts[v] = host
+				guests[host] = append(guests[host], v)
+			}
+			delete(guests, joins)
 		}
 	}
 	return hosts, hosts != nil, nil
 }
 
 // roundedHosts is shortEdgeHosts for the rounded corners of a stitched mesh,
-// where an edge is short at flatUlps float steps of its corner's largest
+// where an edge is short at steps float steps of its corner's largest
 // coordinate. short reports whether a corner takes a position other than its own.
-func roundedHosts(ctx context.Context, verts []r3.Vec, tris [][3]int) (hosts []int, short bool, err error) {
+func roundedHosts(ctx context.Context, verts []r3.Vec, tris [][3]int, steps float64) (hosts []int, short bool, err error) {
 	allow := make([]float64, len(verts))
 	for i, v := range verts {
-		allow[i] = 2 * flatUlps * proofbound.UlpOf(max(math.Abs(v.X), math.Abs(v.Y), math.Abs(v.Z)))
+		allow[i] = 2 * steps * proofbound.UlpOf(max(math.Abs(v.X), math.Abs(v.Y), math.Abs(v.Z)))
 	}
 	hosts, _, err = shortEdgeHosts(ctx, RoundedMesh{Verts: verts, Tris: tris, Allow: allow})
 	if err != nil {
@@ -434,6 +459,10 @@ func (m *StitchedMesh) chargeLift(s *facetSplit, flat [3]int) {
 // coordinate.
 const flatUlps = 2
 
+// weldUlps is how many float steps of its corner's largest coordinate an edge
+// of the stitched mesh may be long and still be welded away.
+const weldUlps = 8
+
 // collapsed reports whether the distinct held corners of tri lie on one line,
 // or, when near is set, within flatUlps float steps of one.
 func (m *StitchedMesh) collapsed(tri [3]int, near bool) bool {
@@ -517,14 +546,25 @@ func (m *StitchedMesh) middleCorner(tri [3]int) int {
 	return 2
 }
 
+// acrossLongest is the facet across the longest edge of the collapsed facet t.
+func (m *StitchedMesh) acrossLongest(t int, edges *edgetable.Table) (int, bool) {
+	tri := m.Tris[t]
+	k := m.middleCorner(tri)
+	o, ok := edges.Get(tri[(k+2)%3], tri[(k+1)%3])
+	return o, ok && o != t
+}
+
 // splitNeighbour replaces the collapsed facet t and the facet across its
-// longest edge by the two halves of that facet.
-func (m *StitchedMesh) splitNeighbour(t int, edges *edgetable.Table, near bool) (facetSplit, bool) {
+// longest edge by the two halves of that facet. A half may be collapsed only
+// when the facet across is one of flat, the facets to remove, and the edge is
+// its longest too. The edge that takes its place then joins two corners between
+// its ends, so it is shorter, and such swaps end.
+func (m *StitchedMesh) splitNeighbour(t int, edges *edgetable.Table, near bool, flat map[int]bool) (facetSplit, bool) {
 	tri := m.Tris[t]
 	k := m.middleCorner(tri)
 	b, u, w := tri[k], tri[(k+1)%3], tri[(k+2)%3]
-	o, ok := edges.Get(w, u)
-	if !ok || o == t {
+	o, ok := m.acrossLongest(t, edges)
+	if !ok {
 		return facetSplit{}, false
 	}
 	d := -1
@@ -543,11 +583,16 @@ func (m *StitchedMesh) splitNeighbour(t int, edges *edgetable.Table, near bool) 
 		return facetSplit{}, false
 	}
 	left, right := [3]int{u, d, b}, [3]int{d, w, b}
-	if m.collapsed(left, near) || m.collapsed(right, near) {
+	row := flat[o] && m.collapsed(m.Tris[o], near) && m.Tris[o][m.middleCorner(m.Tris[o])] == d
+	if !row && (m.collapsed(left, near) || m.collapsed(right, near)) {
 		return facetSplit{}, false
 	}
 	split := facetSplit{middle: b, around: [3]int{u, w, d}}
 	split.lift, _ = m.flatness(tri)
+	if row {
+		across, _ := m.flatness(m.Tris[o])
+		split.lift = proofbound.AbsSumUpper(split.lift, across)
+	}
 	m.chargeLift(&split, tri)
 	for _, e := range [][2]int{{u, w}, {w, b}, {b, u}, {w, u}, {u, d}, {d, w}} {
 		edges.Delete(e[0], e[1])
