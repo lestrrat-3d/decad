@@ -9,8 +9,8 @@ import (
 
 // SurroundsPoint reports whether the mesh surrounds the middle of its box so that no two facets meet outside the
 // corners they share, whichever way every coordinate moves by up to the audit's displacement. The mesh must be
-// closed, with every directed edge matched by one reverse. False proves nothing: Audit decides then. It polls the
-// budget and charges it no pair work.
+// closed, with every directed edge matched by one reverse. False proves nothing: Audit decides then, under its own
+// pair ceiling. The scan charges budget one step for each facet's box and one for each facet it reads.
 //
 // Each facet must see the point on its inner side at every such displacement. Projected from the point onto a sphere,
 // the closed mesh then covers every direction equally often, and moving the coordinates keeps that number. One ray
@@ -22,10 +22,8 @@ func (a RevolveFacetAudit) SurroundsPoint(budget *proofbound.WorkBudget) (bool, 
 	}
 	lo, hi := a.boxes[0][0], a.boxes[0][1]
 	for i := range a.boxes {
-		if i%proofbound.WorkPollInterval == 0 {
-			if err := budget.Err(); err != nil {
-				return false, err
-			}
+		if err := budget.Step(); err != nil {
+			return false, err
 		}
 		b := &a.boxes[i]
 		lo = r3.Vec{X: min(lo.X, b[0].X), Y: min(lo.Y, b[0].Y), Z: min(lo.Z, b[0].Z)}
@@ -36,11 +34,9 @@ func (a RevolveFacetAudit) SurroundsPoint(budget *proofbound.WorkBudget) (bool, 
 	first := a.tris[0]
 	ray := a.verts[first[0]].Add(a.verts[first[1]]).Add(a.verts[first[2]]).Scale(1.0 / 3).Sub(center)
 	crossed := 0
-	for i, tri := range a.tris {
-		if i%proofbound.WorkPollInterval == 0 {
-			if err := budget.Err(); err != nil {
-				return false, err
-			}
+	for _, tri := range a.tris {
+		if err := budget.Step(); err != nil {
+			return false, err
 		}
 		p, q, r := a.verts[tri[0]], a.verts[tri[1]], a.verts[tri[2]]
 		// Twice the displacement covers an edge, whose two ends both move.
