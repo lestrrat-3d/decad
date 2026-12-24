@@ -182,6 +182,8 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[Body](): {"pairReports", "digest", "placement"},
 	// step names the build step that committed the operation, which is not part of what the body is.
 	reflect.TypeFor[Operation](): {"step"},
+	// memo is the distance that the slab's other fields give.
+	reflect.TypeFor[topo.MeshPlaneSlab](): {"memo"},
 	// cache holds a tessellation bound to the body and operation that built it.
 	reflect.TypeFor[blindGroupProof](): {"cache"},
 	// grid indexes Sites, and every constructor builds it from them.

@@ -184,50 +184,31 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 	if err != nil {
 		return nil, nil, 0, err
 	}
-	var groupPatch map[int]int
-	var groupFixed []int
 	if budget.Replay {
 		if err := budget.ReserveBytesMul(uint64(len(in.Groups)), uint64(unsafe.Sizeof(int(0)))); err != nil {
 			return nil, nil, 0, err
 		}
-		groupFixed = make([]int, len(in.Groups))
-		for i := range groupFixed {
-			groupFixed[i] = -2
-		}
-	} else {
-		groupPatch = make(map[int]int)
+	}
+	// groupPatch is each group's one patch, −1 for a group of several and −2 for one with no facet.
+	groupPatch := make([]int, len(in.Groups))
+	for i := range groupPatch {
+		groupPatch[i] = -2
 	}
 	for i, group := range in.Src {
-		if budget.Replay {
-			if groupFixed[group] == -2 {
-				groupFixed[group] = patch[i]
-			} else if groupFixed[group] != patch[i] {
-				groupFixed[group] = -1
-			}
-		} else {
-			if first, exists := groupPatch[group]; !exists {
-				groupPatch[group] = patch[i]
-			} else if first != patch[i] {
-				groupPatch[group] = -1
-			}
+		if groupPatch[group] == -2 {
+			groupPatch[group] = patch[i]
+		} else if groupPatch[group] != patch[i] {
+			groupPatch[group] = -1
 		}
 	}
-	patchForGroup := func(group int) int {
-		if budget.Replay {
-			return groupFixed[group]
-		}
-		return groupPatch[group]
-	}
-	var faceIdx map[int]*topo.Face
-	var faceFixed []*topo.Face
 	if budget.Replay {
 		if err := budget.ReserveBytesMul(uint64(len(tris)), uint64(unsafe.Sizeof((*topo.Face)(nil)))); err != nil {
 			return nil, nil, 0, err
 		}
-		faceFixed = make([]*topo.Face, len(tris))
-	} else {
-		faceIdx = map[int]*topo.Face{}
 	}
+	// Every patch label is the index of a facet or below it, so a table over the facets holds each patch's face.
+	patchFace := make([]*topo.Face, len(tris))
+	patches := 0
 	var facePlanar map[*topo.Face]bool
 	var faceGroup map[*topo.Face]int
 	var faceTermSlop map[*topo.Face]float64
@@ -257,9 +238,16 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 		coneByPatch = make([]float64, len(tris))
 		coneSeen = make([]bool, len(tris))
 	} else {
-		facePlanar = map[*topo.Face]bool{}
-		faceGroup = map[*topo.Face]int{}
-		faceTermSlop = map[*topo.Face]float64{}
+		seen := make([]bool, len(tris))
+		for _, p := range patch {
+			if !seen[p] {
+				seen[p] = true
+				patches++
+			}
+		}
+		facePlanar = make(map[*topo.Face]bool, patches)
+		faceGroup = make(map[*topo.Face]int, patches)
+		faceTermSlop = make(map[*topo.Face]float64, patches)
 	}
 	getPatch := func(f *topo.Face) (int, error) {
 		v, ok, e := facePatch.Lookup(ctx, f, budget.ReplayID)
@@ -308,15 +296,8 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 		if err := budget.Step(); err != nil {
 			return nil, nil, 0, err
 		}
-		var f *topo.Face
-		var ok bool
-		if budget.Replay {
-			f = faceFixed[patch[i]]
-			ok = f != nil
-		} else {
-			f, ok = faceIdx[patch[i]]
-		}
-		if !ok {
+		f := patchFace[patch[i]]
+		if f == nil {
 			// Every patch of one source face carries that face's OWN origins:
 			// both strips of a split cap came from the cap, and both must
 			// still say so, or FaceCreatedBy and the surveys lose them.
@@ -345,14 +326,10 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			if in.transferMeshSlabs {
 				f.SetMeshPlaneSlab(group.MeshSlab)
 			}
-			if group.HasCentroid && patchForGroup(in.Src[i]) == patch[i] {
+			if group.HasCentroid && groupPatch[in.Src[i]] == patch[i] {
 				f.Centroid, f.HasCentroid = group.Centroid, true
 			}
-			if budget.Replay {
-				faceFixed[patch[i]] = f
-			} else {
-				faceIdx[patch[i]] = f
-			}
+			patchFace[patch[i]] = f
 			if budget.Replay {
 				if err := facePatch.Set(ctx, f, float64(patch[i]), budget.ReplayID); err != nil {
 					return nil, nil, 0, err
@@ -562,7 +539,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 	// proofbound.ChainLengthBound).
 	var facetsOf map[*topo.Face]int
 	if !budget.Replay {
-		facetsOf = map[*topo.Face]int{}
+		facetsOf = make(map[*topo.Face]int, patches)
 	}
 	for _, f := range facetFace {
 		if err := budget.Step(); err != nil {

@@ -37,10 +37,10 @@ func buildTopologyWithBudget(
 	if budget != nil && budget.Replay {
 		return buildTopologyReplay(ctx, budget, alloc, verts, tris, facetFace, vertexBound, axialSectionJoin)
 	}
-	faceID := map[*topo.Face]int{}
-	faces := []*topo.Face{}
+	faceID := make(map[*topo.Face]int, len(facePlanar))
+	faces := make([]*topo.Face, 0, len(facePlanar))
 	facetID := make([]int, len(facetFace))
-	planarID := map[int]bool{}
+	planarID := make(map[int]bool, len(facePlanar))
 	for i, f := range facetFace {
 		id, ok := faceID[f]
 		if !ok {
@@ -61,16 +61,16 @@ func buildTopologyWithBudget(
 	if err != nil {
 		return err
 	}
-	vertexObj := map[int]*topo.Vertex{}
+	vertexObj := make([]*topo.Vertex, len(verts))
 	vertexOf := func(vi int) *topo.Vertex {
-		if v, ok := vertexObj[vi]; ok {
+		if v := vertexObj[vi]; v != nil {
 			return v
 		}
 		v := topobuild.NewVertex(alloc, topo.Vertex{Position: verts[vi], Bound: units.Millimeters(vertexBound[vi])})
 		vertexObj[vi] = v
 		return v
 	}
-	edgeObj := map[*facetedtopology.Edge]*topo.Edge{}
+	edgeObj := make(map[*facetedtopology.Edge]*topo.Edge, len(plan.Edges))
 	// Chains with the same bound share one boxed FacetedCurve.
 	var shared surfacegeom.Curve
 	var sharedBits uint64

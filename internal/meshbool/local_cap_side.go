@@ -26,6 +26,7 @@ func (ff *FlushFaces) localSide(k int, cb CapSide) (CapSide, bool, error) {
 		return CapSide{}, false, nil
 	}
 	side := CapSide{O: cb.O, N: ratNeg(cb.N), Region: &region}
+	reader := newSideReader(side)
 	for _, s := range op.sourceOrder() {
 		if err := ff.budget.Step(); err != nil {
 			return CapSide{}, false, err
@@ -34,7 +35,7 @@ func (ff *FlushFaces) localSide(k int, cb CapSide) (CapSide, bool, error) {
 		if f == nil || f.source == nil || !f.planar {
 			continue
 		}
-		on, err := op.faceOnSide(ff.budget, f, side)
+		on, err := op.faceOnReader(ff.budget, f, reader)
 		if err != nil {
 			return CapSide{}, false, err
 		}

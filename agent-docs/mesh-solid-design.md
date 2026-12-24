@@ -30,6 +30,8 @@ analytic surface tag. The source triangle and the frame built from it share
 one corner. The exact cross products of their normals give an upper bound
 on the sine of their angle. Multiplying by the mesh diameter bounds the
 normal distance over every triangle in the same oriented plane group.
+The bound is worked out the first time a Boolean asks for it
+(`topo.MeshPlaneSlab.Distance`), and a facet whose bound is already zero never asks.
 An unshifted Boolean fragment inherits that bound. A native rim chamfer can
 keep it only when the construction proves every source fragment of the group
 lies outside the edit. A placement or generic rebuild drops the certificate.
