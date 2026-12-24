@@ -111,7 +111,7 @@ func (in Input) stations(n, grade int) (marks, string) {
 // and builds nothing.
 func (in Input) spaced(m marks) string {
 	at, n, same := m.at, len(m.at), in.same()
-	low, _ := in.radii()
+	low := in.least()
 	slope, gap := 0.0, in.Q[0][1]+in.P-in.Q[3][1]
 	for i := range 3 {
 		dz := in.Q[i+1][1] - in.Q[i][1]

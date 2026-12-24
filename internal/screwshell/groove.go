@@ -61,7 +61,7 @@ func (in Input) Admit() string {
 		in.External != (in.Q[1][0] < in.R) {
 		return "the groove has no depth"
 	}
-	low, _ := in.radii()
+	low := in.least()
 	w := 1 / float64(in.N)
 	for i := range 3 {
 		dz := in.Q[i+1][1] - in.Q[i][1]
@@ -78,10 +78,8 @@ func (in Input) Admit() string {
 	return ""
 }
 
-// radii is the least and the largest radius of the groove's corners.
-func (in Input) radii() (float64, float64) {
-	return min(in.Q[0][0], in.Q[1][0]), max(in.Q[0][0], in.Q[1][0])
-}
+// least is the least radius of the groove's corners.
+func (in Input) least() float64 { return min(in.Q[0][0], in.Q[1][0]) }
 
 // radius is the true surface's radius at the angle turn, in turns, and the height z.
 func (in Input) radius(turn, z float64) float64 {
