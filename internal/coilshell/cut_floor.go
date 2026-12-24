@@ -80,9 +80,11 @@ func (cp Payload) CutFloor(ctx context.Context, stock CutStock) (CutFloor, error
 		}
 	}
 	b, m1, m2 := (a+1)%4, (a+3)%4, (a+2)%4
-	// Each end of a held chord is within slip of its exact place.
+	// Each corner of the held coil and of the held stock is within slip of its exact place, along the axis and across it.
+	// Every test below of where a chord lies in the stock leaves margin for the two and for its own rounding.
 	slip := 0x1p-44 * (stock.Length + cp.Pitch*(cp.Turns+2) + stock.Radius + max(rho[a], rho[m1]) +
 		cp.Frame.Origin().Len() + cp.Xform.Translation().Len())
+	margin := 3 * slip
 	inner := intervaljet.Down(stock.Radius - stock.Sagitta)
 	past := func(r float64) bool { return r > stock.Radius == stock.External && r != stock.Radius }
 	if !(inner > 0) || !(stock.Sagitta >= 0) || proofbound.IsNonFinite(slip) ||
@@ -90,14 +92,14 @@ func (cp Payload) CutFloor(ctx context.Context, stock CutStock) (CutFloor, error
 		return CutFloor{}, nil
 	}
 	// The root and the mouth lie on either side of the held cylinder. A chord bows inward from its ends, so the pair
-	// outside it is tested at its chords' middles. The slip of the ends and of the stock's own corners is taken off.
+	// outside it is tested at its chords' middles.
 	within, beyond := [2]int{a, b}, [2]int{m1, m2}
 	if !stock.External {
 		within, beyond = beyond, within
 	}
 	parted := func(turns float64) bool {
 		bow := math.Cos(math.Pi*turns) * (1 - 0x1p-40)
-		return max(far[within[0]], far[within[1]])+3*slip < inner && min(rho[beyond[0]], rho[beyond[1]])*bow-3*slip > stock.Radius
+		return max(far[within[0]], far[within[1]])+margin < inner && min(rho[beyond[0]], rho[beyond[1]])*bow-margin > stock.Radius
 	}
 	measure := func(dt *big.Rat) (cutFloorStep, error) {
 		var s cutFloorStep
@@ -133,7 +135,7 @@ func (cp Payload) CutFloor(ctx context.Context, stock CutStock) (CutFloor, error
 		return s, nil
 	}
 	var out CutFloor
-	edge := 1e-6 * cp.Pitch
+	edge := 1e-6*cp.Pitch + margin
 	steps := map[int64]cutFloorStep{}
 	poll := ctxpoll.New(ctx, 1<<12)
 	for j := range rec.N {
