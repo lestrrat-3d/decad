@@ -44,13 +44,20 @@ func Of(b *topo.Body, bp breprecord.Payload) Walls {
 	if len(faces) != len(bp.Faces) {
 		return Walls{}
 	}
+	// A body of several lumps lists its faces lump by lump, not in record order.
+	byRole := make(map[string]breprecord.Face, len(bp.Faces))
+	for _, record := range bp.Faces {
+		byRole[record.Role] = record
+	}
 	out := Walls{Tags: map[int]surfacegeom.Cylinder{}, built: map[int]surfacegeom.Cylinder{}, same: make([]int, len(faces))}
+	records := make([]breprecord.Face, len(faces))
 	for i, f := range faces {
 		out.same[i] = i
-		record := bp.Faces[i]
+		record := recordOf(b, f, byRole)
+		records[i] = record
 		circle := record.WallCarrier
 		tag, ok := f.Surface.(surfacegeom.Cylinder)
-		if !ok || !(circle.Radius > 0) || record.Wall == nil || !hasOwnRole(b, f, record.Role) {
+		if !ok || !(circle.Radius > 0) || record.Wall == nil {
 			continue
 		}
 		w, err := boundarywalk.WalkOf(record.Wall, nil)
@@ -64,7 +71,7 @@ func Of(b *topo.Body, bp breprecord.Payload) Walls {
 		tag.Radius = units.Millimeters(circle.Radius)
 		out.Tags[i] = tag
 		for j := range i {
-			other := bp.Faces[j]
+			other := records[j]
 			if _, tagged := out.Tags[j]; tagged && other.WallCarrier == circle && other.Frame == record.Frame &&
 				faces[j].Reversed == f.Reversed {
 				out.same[i] = out.same[j]
@@ -149,11 +156,21 @@ func (c Walls) Joins(f int) bool {
 	return false
 }
 
-// hasOwnRole reports whether f carries role under b's own producer.
-func hasOwnRole(b *topo.Body, f *topo.Face, role string) bool {
-	return role != "" && slices.ContainsFunc(f.Origins, func(o provenance.Ref) bool {
-		return o.Producer == b.Origin.Producer && o.Role == role
-	})
+// recordOf is the record face that f was built from: the one whose role f carries
+// under b's own producer. It is the zero Face where f carries none, or several.
+func recordOf(b *topo.Body, f *topo.Face, byRole map[string]breprecord.Face) breprecord.Face {
+	var found breprecord.Face
+	for _, o := range f.Origins {
+		record, ok := byRole[o.Role]
+		if !ok || o.Producer != b.Origin.Producer || o.Role == "" || o.Role == found.Role {
+			continue
+		}
+		if found.Role != "" {
+			return breprecord.Face{}
+		}
+		found = record
+	}
+	return found
 }
 
 // Join returns c with the walls of one cylinder joined, and whether it joins
