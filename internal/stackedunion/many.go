@@ -27,7 +27,7 @@ import (
 // MaxManySegments bounds the recorded segments of a many-prism build summed
 // over its slabs, which Many's caller counts while it lists them, and
 // maxManyEdges the cell boundary edges summed over its
-// scenes. prismcells.CircleSceneLimit bounds one scene, and n bodies of n
+// scenes. prismcells.BudgetedSceneLimit bounds one scene, and n bodies of n
 // heights arrange n scenes that the build keeps until it ends, so these two
 // bound the build's time and memory. A set over either is a miss
 // (agent-docs/prism-boolean-design.md §10).
@@ -83,7 +83,8 @@ func buildMany(ctx context.Context, budget *proofbound.WorkBudget, base prismPay
 		st: &stackedUnionState{budget: budget, va: one, vb: one,
 			reexpress: &prismReexpression{Identity: true}},
 		levels: levels, reach: pairs, scenes: map[string]*ubScene{},
-		many: &manySections{sections: sections, slabs: reach, solid: solid, corners: corners},
+		many: &manySections{sections: sections, slabs: reach, solid: solid, corners: corners,
+			arrangements: prismcells.NewArrangementBudget()},
 	}
 	b.newManyEngine()
 	// The union's own stack form and its nesting proof take no hole.
@@ -133,6 +134,8 @@ type manySections struct {
 	slabs    [][]int
 	merged   [][]profileRecord
 	edges    int
+	// arrangements bounds the scenes of many circles together.
+	arrangements *prismcells.ArrangementBudget
 	// solid is nil for a union. first is the slab, as solid counts them, that
 	// slabs and merged start at.
 	solid Solid

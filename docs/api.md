@@ -584,9 +584,9 @@ faceted path and gives an `Approximate` result that meshes. That path can still 
 pair's chord tolerance. A disc tangent inside the plate at the same height adds nothing and stays exact.
 
 One `Union` of three or more extrusions of different heights from one sketch plane is exact when their outlines are
-lines, arcs and circles without holes: it takes up to 64 circles, and its volume bound stays near float64 rounding.
+lines, arcs and circles without holes: it takes up to 256 circles, and its volume bound stays near float64 rounding.
 Outlines that enclose an empty space between them, touch at one point, or pass three through one point take the faceted
-path, and so do more than 64 circles at one height.
+path, and so do more than 256 circles at one height.
 
 Joining such extrusions in several `Union` calls gives the same exact result as one call when one of them has a round
 wall: a joined body remembers the extrusions it came from, also after a `Copy` or `Transform`. `Cut` and

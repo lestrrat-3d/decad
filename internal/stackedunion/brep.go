@@ -404,7 +404,12 @@ func (b *ubBuild) scene(ctx context.Context, refsA, refsB []ubRef) (*ubScene, er
 	if err := b.st.budget.Err(); err != nil {
 		return nil, err
 	}
-	profiles, err := prismcells.CellProfiles(ctx, b.st.budget, s)
+	var profiles []*sketch.Profile
+	if b.many != nil {
+		profiles, err = b.many.arrangements.CellProfiles(ctx, b.st.budget, s)
+	} else {
+		profiles, err = prismcells.CellProfiles(ctx, b.st.budget, s)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -444,7 +449,7 @@ func (b *ubBuild) scene(ctx context.Context, refsA, refsB []ubRef) (*ubScene, er
 // arrange builds the sketch of one scene under the build's arrangement cap.
 func (b *ubBuild) arrange(regionsA, regionsB []profileRecord) (*sketch.Sketch, map[sketch.Entity]prismcells.Origin, prismSceneDelta, error) {
 	if b.many != nil {
-		_, within, err := prismcells.RegionsWithinSceneLimit(b.st.budget, prismcells.CircleSceneLimit, regionsA...)
+		_, within, err := prismcells.RegionsWithinSceneLimit(b.st.budget, prismcells.BudgetedSceneLimit, regionsA...)
 		if err != nil {
 			return nil, nil, prismSceneDelta{}, err
 		}

@@ -17,6 +17,10 @@ func CellProfiles(ctx context.Context, budget *proofbound.WorkBudget, s *sketch.
 	if err != nil {
 		return nil, err
 	}
+	return splitCells(budget, profiles)
+}
+
+func splitCells(budget *proofbound.WorkBudget, profiles []*sketch.Profile) ([]*sketch.Profile, error) {
 	split, resolved, err := SplitRuns(budget, profiles)
 	if err != nil || !resolved {
 		return nil, err

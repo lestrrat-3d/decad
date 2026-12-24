@@ -1419,6 +1419,22 @@ together, so pairs of circle segments are not charged: 64 nearly concentric
 circles join in under a second. 64 whole circles fit. Every other scene keeps
 the standard cap.
 
+**A work budget past that.** The many-prism stacked build and the extended
+one-scene `Union` (Part K §5.3) take the same kind of scene up to
+`16·MaxArrangementSegments` segments, 256 whole circles
+(`prismcells.BudgetedSceneLimit`). A segment count cannot bound such a scene:
+256 circles that all cross one another meet in about 65,000 places. So a scene
+past the cap above is arranged by sketch's `ProfilesContext`, which charges its
+work, records and bytes to a `prismcells.ArrangementBudget` and reads `ctx` as it
+goes. One budget covers every scene of a build: 2³⁴ units of work, 2²⁵ records
+and 2 GiB of charged bytes. Running out is a `*WorkLimitError`, which both builds
+take as a miss, and the set joins as it does past the caps. The budget only
+compares plain totals, so it lets sketch charge in batches
+(`BatchProfileCharges`), which changes neither the totals nor the regions of a
+call that succeeds. The charged call still costs about twice the uncharged one,
+so a smaller scene keeps `Profiles`. 256 equal cylinders on a grid join in about
+0.5 s and the same at three heights in about 1.1 s.
+
 The scene cap bounds one scene, and `n` prisms of `n` heights arrange `n`
 scenes that the build keeps until it ends. Two totals bound the whole build:
 the recorded segments summed over the slabs, at most 4,096 and counted before the
@@ -2369,7 +2385,7 @@ admitted. Operands of one section enter each scene once. Every failure is a
 silent miss to the next route, and only cancellation returns an error.
 
 **Slabs.** A slab arranges the sections of the operands that cover it, all as
-A regions, under §10's wider cap. One section is kept verbatim. Otherwise:
+A regions, under §10's work budget. One section is kept verbatim. Otherwise:
 
 - `prismcells.ClassifyRegionsApart` reads each cell's sections, and a cell in
   no section is an enclosed void and a miss. `CellsHaveNoVoid` is not asked: it
@@ -6544,7 +6560,7 @@ route).
 | U1 | Every operand is a `prismPayload` with no `SurfaceResult`, on the first operand's frame and placement, with sweep intervals `prismplacement.UnionZIntervalMatches` proves equal. |
 | U2 | Every segment of every loop is a `LineSeg`, `CircleSeg` or `ArcSeg` over its whole range (`prismcells.WholeSegmentRange`). |
 | U3 | Every operand has `SectionDelta == 0` or a valid carrier record (`prismrecord.CarrierRecordOf` on its body, §3.4). |
-| U4 | The set fits the arrangement cap (§4, screen and authoritative count). |
+| U4 | The set fits `prismcells.BudgetedSceneLimit` (§4, screen and authoritative count; prism-boolean §10). |
 | U5a | No two operands' lines lie on one infinite line (`prismcells.SameLineCarrier`). |
 
 **Arrangement.** Every operand enters `BuildSceneRegions` as one region, under
