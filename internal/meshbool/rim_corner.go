@@ -82,14 +82,15 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 	if worst == 0 {
 		return false, nil
 	}
-	if charge == nil {
+	metered := charge != nil
+	if !metered {
 		charge = func(int) error { return nil }
 	}
 	if err := charge(rimCornerWork * len(segs)); err != nil {
 		return false, err
 	}
 	points := rimPoints(segs, settled)
-	pair := [2]*cornerMesh{{ctx: ctx, bm: ma, charge: charge, op: op}, {ctx: ctx, bm: mb, charge: charge, op: op}}
+	pair := [2]*cornerMesh{{ctx: ctx, bm: ma, charge: charge, metered: metered, op: op}, {ctx: ctx, bm: mb, charge: charge, metered: metered, op: op}}
 	corners, unproven, misses, vague := false, false, 0, vagueCorner*min(ma.diagonal(), mb.diagonal())
 	for i := range points {
 		p := &points[i]
@@ -437,6 +438,8 @@ type cornerMesh struct {
 	// apart is the first operand's record of meetClear by a facet of each operand.
 	apart  map[[2]int]bool
 	charge func(n int) error
+	// metered says charge can refuse, so every pass must charge the same work.
+	metered bool
 	// caps is the first operand's record of separatedCaps.
 	caps *capPair
 	// err is the first refusal of charge or of the replay edge table. The mesh
@@ -479,13 +482,37 @@ func (m *cornerMesh) plant() {
 
 // near lists the facets that come within reach plus their own bound of at.
 func (m *cornerMesh) near(at r3.Vec, reach float64) []int {
+	return slices.DeleteFunc(m.boxesNear(at, reach), func(t int) bool { return !m.comesNear(t, at, reach) })
+}
+
+// boxesNear lists, among others, every facet near lists.
+func (m *cornerMesh) boxesNear(at r3.Vec, reach float64) []int {
 	m.plant()
 	found, _ := m.tree.AppendOverlaps(nil, nil, growBox([2]r3.Vec{at, at}, reach))
 	m.spend(rimCornerWork + len(found))
-	slack := cornerSlack * largestCoordinate(at)
-	return slices.DeleteFunc(found, func(t int) bool {
-		return pointTriDistanceExceeds(at, TriCorners(m.bm, t), proofbound.AbsSumUpper(reach, m.bm.FacetBound[t], slack))
-	})
+	return found
+}
+
+// comesNear reports whether near lists facet t, one that boxesNear lists.
+func (m *cornerMesh) comesNear(t int, at r3.Vec, reach float64) bool {
+	tri := TriCorners(m.bm, t)
+	by := proofbound.AbsSumUpper(reach, m.bm.FacetBound[t], cornerSlack*largestCoordinate(at))
+	return cornerWithin(at, tri, by) || !pointTriDistanceExceeds(at, tri, by)
+}
+
+// cornerWithin reports that a corner of tri lies closer to p than by. The float distance is within a few roundings of the
+// true one, which the margin covers, and by is large enough for no square to underflow.
+func cornerWithin(p r3.Vec, tri [3]r3.Vec, by float64) bool {
+	if !(by > 0x1p-500) {
+		return false
+	}
+	by *= 1 - 0x1p-40
+	for _, c := range tri {
+		if way := c.Sub(p); way.Dot(way) < by*by {
+			return true
+		}
+	}
+	return false
 }
 
 func growBox(b [2]r3.Vec, by float64) [2]r3.Vec {
@@ -550,12 +577,27 @@ func pierceBound(m, other *cornerMesh, segs []rimSegment, p *rimPoint, side int)
 	// Each round reads the facets and the length of crease the last one's reach
 	// takes in, until neither grows.
 	was, reach, flat := -1.0, 0.0, true
+	// After the first round facets holds what boxesNear lists, and within is the reach a facet must come to.
+	within := 0.0
 	for range 6 {
 		run, ok := m.creaseAlong(p.at, c, reach)
 		if !ok {
 			return cornerBound{}, false
 		}
 		dirs := run.dirs
+		if was >= 0 {
+			// One near facet that the crease does not pass through the right way refuses the corner, so those are looked for
+			// first: a reach that takes in much of the mesh always meets one.
+			ahead := facets[:0]
+			for _, f := range facets {
+				if other.piercedBy(f, sense, dirs) {
+					ahead = append(ahead, f)
+				} else if other.comesNear(f, p.at, within) {
+					return cornerBound{}, false
+				}
+			}
+			facets = slices.DeleteFunc(ahead, func(f int) bool { return !other.comesNear(f, p.at, within) })
+		}
 		sin, d, charged := math.Inf(1), 0.0, 0.0
 		for _, f := range facets {
 			n, ok := other.bm.Norms[f].Vec().Normalize()
@@ -597,9 +639,24 @@ func pierceBound(m, other *cornerMesh, segs []rimSegment, p *rimPoint, side int)
 		}
 		was = reach
 		flat = true
-		facets = other.near(p.at, proofbound.AbsSumUpper(reach, run.decided, d, slack))
+		within = proofbound.AbsSumUpper(reach, run.decided, d, slack)
+		facets = other.boxesNear(p.at, within)
 	}
 	return cornerBound{}, false
+}
+
+// piercedBy reports that pierceBound does not refuse facet f for its normal: every direction of dirs passes through it in
+// the given sense.
+func (m *cornerMesh) piercedBy(f int, sense float64, dirs []r3.Vec) bool {
+	n, ok := m.bm.Norms[f].Vec().Normalize()
+	if !ok {
+		return false
+	}
+	least := math.Inf(1)
+	for _, e := range dirs {
+		least = min(least, sense*n.Dot(e))
+	}
+	return !(least-cornerSlack <= 0)
 }
 
 // planeHolds reports whether at is proven within by of the plane of facet f, whose unit normal rounds to n. A float height
