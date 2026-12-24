@@ -182,15 +182,23 @@ type RevolvedSectionRing struct {
 	Angles []float64
 	Rings  [][]int
 	Groups []int
+	// Seamed marks a ring of a ChargedSide join, whose closed rims start at the
+	// Revolve's seam. Every other ring numbers its vertices from station zero.
+	Seamed bool
 }
 
-// Anchored reports whether the ring has a station at the Revolve's own seam,
-// the angle zero its closed rims start at.
-func (r RevolvedSectionRing) Anchored() bool { return slices.Contains(r.Angles, 0) }
+// Anchored reports whether the ring keeps the Revolve's seam and has a station
+// at it, the angle zero its closed rims start at.
+func (r RevolvedSectionRing) Anchored() bool { return r.Seamed && slices.Contains(r.Angles, 0) }
 
 // FirstStation returns the station whose vertices have the lowest numbers of
 // their rings: the seam's on an anchored ring, else station zero.
-func (r RevolvedSectionRing) FirstStation() int { return max(0, slices.Index(r.Angles, 0)) }
+func (r RevolvedSectionRing) FirstStation() int {
+	if !r.Anchored() {
+		return 0
+	}
+	return slices.Index(r.Angles, 0)
+}
 
 func (r RevolvedSectionRing) Vertex(span, station int) int {
 	if len(r.Rings[span]) == 1 {

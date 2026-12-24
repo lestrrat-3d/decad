@@ -209,7 +209,8 @@ of its `AngleBasis` (`SectorSeamAnchor`), and each ring numbers its vertices fro
 it. A closed edge starts at its lowest vertex, so every closed rim that no
 sector touches starts at the exact point it starts at on the Revolve, and
 `EndpointAt` with that point selects it. The bore ring of the join's coaxial `Cut`
-starts at the same station. The regular stations are spaced from the seam. When a
+starts at the same station. A ring of an unmarked join numbers its vertices from station zero, whether or not it
+holds the angle zero. The regular stations are spaced from the seam. When a
 sector's root covers the seam, the source cap gets a root station at the seam's
 angle in the source's own frame, and that sector's placed station is read as the
 angle zero; its distance from the ring vertex is part of the measured snap. A

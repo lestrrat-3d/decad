@@ -353,7 +353,8 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 		sectors[i] = plans[i].Sector
 	}
 	mesh := &facetedrecord.JoinedMesh{}
-	ring, sectionSag, err := BuildRevolvedSectionRing(mesh, section, angles, sectors, sagAllowance)
+	ring, sectionSag, err := buildRevolvedSectionRing(mesh, section, angles, sectors, sagAllowance,
+		cert.Boundary.ChargedSide)
 	if err != nil {
 		return nil, nil, err
 	}
