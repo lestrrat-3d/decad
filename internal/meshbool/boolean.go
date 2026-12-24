@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 	"sort"
 
 	"github.com/lestrrat-3d/decad/internal/polynomial"
@@ -168,6 +169,12 @@ func refuseCoarseHeldMaximum(m *BoolMesh, operand int, worst float64) error {
 type NearContacts struct {
 	CloseA, CloseB []int
 	Spans          []ContactSpan
+}
+
+// sameFacets reports that n and o hold the same facets and the spans of the same facet pairs, each in the same order.
+func (n NearContacts) sameFacets(o NearContacts) bool {
+	return slices.Equal(n.CloseA, o.CloseA) && slices.Equal(n.CloseB, o.CloseB) &&
+		slices.EqualFunc(n.Spans, o.Spans, func(s, t ContactSpan) bool { return s.I == t.I && s.J == t.J })
 }
 
 // GatherNearContacts classifies every facet pair of two faces whose boxes come

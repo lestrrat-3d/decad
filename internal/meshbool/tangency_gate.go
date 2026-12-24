@@ -294,12 +294,17 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 			return err
 		}
 		// A point deeper than tightSlack lies farther than that from the other face, so the facets gathered within it hold
-		// one only by their size. The facets out to twice as far are searched too, for the same depth.
+		// one only by their size. The facets out to twice as far are searched too, for the same depth, unless they are the
+		// ones searched above.
 		wide, deferred, err := GatherNearContacts(ctx, bmA, ga.facets, bmB, gb.facets, 2*tightSlack, memo)
 		if err != nil {
 			return err
 		}
-		if !deferred {
+		searched := contacts
+		if reuseDepth {
+			searched = broad
+		}
+		if !deferred && !wide.sameFacets(searched) {
 			deep, err := provenDepthExceeds(ctx, bmA, wide.CloseA, bmB, wide.CloseB, wide.Spans, tightSlack, &aInB, &bInA)
 			if err != nil {
 				return err
