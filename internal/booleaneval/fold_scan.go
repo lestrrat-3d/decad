@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/r3"
 )
 
 // foldScan holds the scan for a moved operand mesh that folds through itself,
@@ -48,6 +49,17 @@ type unscannedContactError struct {
 }
 
 func (u unscannedContactError) Unwrap() error { return u.error }
+
+// growsAll reports whether shifts grow pieces and move none, as every attempt
+// of growShifted does.
+func growsAll(shifts map[int]pieceShift) bool {
+	for _, sh := range shifts {
+		if sh.Grow == 0 || sh.Move != (r3.Vec{}) {
+			return false
+		}
+	}
+	return len(shifts) > 0
+}
 
 // foldLast is attempt with the fold scan left until the gates have passed. The
 // outcome is the one of an attempt that scans first, but for a contact refusal,
