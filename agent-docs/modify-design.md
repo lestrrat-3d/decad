@@ -11969,6 +11969,8 @@ scan has two tests, and a refusal by either leaves the body's validity undecided
   Two facets are separate when no run of facets joins them through vertices or edges that all come within the pad of one
   of the two, so a facet around a corner or along a seam is not a near miss. A part of the body that joins the rebuilt
   facet only farther away is separate.
+  The rebuilt facets are read in blocks on several workers (`orderedwork.Each`). The earliest block that refuses
+  decides, so the refusal does not depend on the number of workers.
 
 Outward float boxes in a box tree (`meshbool.BoxTree`) skip the pairs that cannot meet. A shell wholly inside `K_k`
 crosses nothing, so the audit's one-point parity reads its nesting correctly: a concave chain's `K_k` lies in the void,

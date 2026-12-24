@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"sync"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/orderedwork"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
@@ -198,18 +200,63 @@ func (s *contactScan) clearance(ctx context.Context) error {
 		}
 		return 1
 	})
-	budget := proofbound.NewWorkBudget(ctx)
-	tree := meshbool.NewBoxTree(boxes)
-	runs := newMeshRuns(s, held)
 	// rank[j] is one past the place of rebuilt facet j in own, zero for others.
 	rank := make([]int, len(s.tris))
 	for k, i := range own {
 		rank[i] = k + 1
 	}
-	var hits, left, stack []int
-	var far meshbool.DistanceRun
-	for k, i := range own {
-		hits, stack = tree.AppendOverlaps(hits[:0], stack, boxes[i])
+	c := clearanceScan{
+		s: s, tree: meshbool.NewBoxTree(boxes), boxes: boxes, bound: bound, own: own, rank: rank,
+		runs: newMeshRuns(s, held),
+	}
+	// Each block of own is read alone, and the earliest block that refuses decides, so the refusal is the one a
+	// single pass over own gives. A worker keeps its walk marks from block to block.
+	var idle sync.Pool
+	blocks := (len(own) + clearanceBlock - 1) / clearanceBlock
+	_, err := orderedwork.Each(blocks, orderedwork.EachWorkers(len(own), 2*clearanceBlock), 1, ctx.Err, func(b int) error {
+		w, ok := idle.Get().(*clearanceWorker)
+		if !ok {
+			w = &clearanceWorker{clearanceScan: c, budget: proofbound.NewWorkBudget(ctx)}
+			w.runs = c.runs.fork()
+		}
+		defer idle.Put(w)
+		return w.scan(b*clearanceBlock, min((b+1)*clearanceBlock, len(own)))
+	})
+	return err
+}
+
+// clearanceBlock is how many rebuilt facets a worker of clearance reads in turn.
+const clearanceBlock = 256
+
+// clearanceScan is what the workers of clearance share. Nothing writes it once
+// they run, and each worker walks on its own fork of runs.
+type clearanceScan struct {
+	s     *contactScan
+	tree  meshbool.BoxTree
+	boxes [][2]r3.Vec
+	bound []float64
+	own   []int
+	rank  []int
+	runs  *meshRuns
+}
+
+// clearanceWorker is the state of one worker of clearance.
+type clearanceWorker struct {
+	clearanceScan
+	budget            *proofbound.WorkBudget
+	hits, left, stack []int
+	far               meshbool.DistanceRun
+}
+
+// scan reads the facets own[lo:hi] and returns the refusal of the first that
+// has one.
+func (w *clearanceWorker) scan(lo, hi int) error {
+	s, bound, rank, boxes, runs, budget := w.s, w.bound, w.rank, w.boxes, w.runs, w.budget
+	hits, left, stack := w.hits, w.left, w.stack
+	defer func() { w.hits, w.left, w.stack = hits, left, stack }()
+	for k := lo; k < hi; k++ {
+		i := w.own[k]
+		hits, stack = w.tree.AppendOverlaps(hits[:0], stack, boxes[i])
 		keep := hits[:0]
 		for _, j := range hits {
 			// A rebuilt j with an earlier place read the pair already. i itself has the next one, and shares its vertices.
@@ -235,7 +282,7 @@ func (s *contactScan) clearance(ctx context.Context) error {
 			if err := budget.Step(); err != nil {
 				return err
 			}
-			if !far.Exceeds(s.corners(i), s.corners(j), s.pad(bound, i, j)) {
+			if !w.far.Exceeds(s.corners(i), s.corners(j), s.pad(bound, i, j)) {
 				left = append(left, j)
 			}
 		}
@@ -296,10 +343,11 @@ type meshRuns struct {
 	round  int
 }
 
+// newMeshRuns returns the runs of the scanned mesh without marks. Each walker
+// takes its own from fork.
 func newMeshRuns(s *contactScan, held []facetBox) *meshRuns {
 	m := &meshRuns{
 		s: s, held: held, start: make([]int, len(s.verts)+1), at: make([]int, 3*len(s.tris)),
-		facet: make([]int, len(s.tris)), read: make([]int, len(s.verts)), within: make([]bool, len(s.verts)),
 	}
 	for _, t := range s.tris {
 		for _, v := range t {
@@ -317,6 +365,14 @@ func newMeshRuns(s *contactScan, held []facetBox) *meshRuns {
 		}
 	}
 	return m
+}
+
+// fork is m with new marks.
+func (m *meshRuns) fork() *meshRuns {
+	return &meshRuns{
+		s: m.s, held: m.held, start: m.start, at: m.at,
+		facet: make([]int, len(m.s.tris)), read: make([]int, len(m.s.verts)), within: make([]bool, len(m.s.verts)),
+	}
 }
 
 func (m *meshRuns) around(v int) []int { return m.at[m.start[v]:m.start[v+1]] }
