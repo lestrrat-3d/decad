@@ -205,7 +205,7 @@ func (s *pairSearch) count(ctx context.Context, remaining uint64) (uint64, bool,
 // is separated from each of them, and a member's own walk opens no node that
 // this one does not. Each visit to a box can find one pair.
 func (c *revolveBoxCounter) leafBound(box *[2]r3.Vec, size, ni int) {
-	if c.err != nil {
+	if c.err != nil || !c.test() {
 		return
 	}
 	n := &c.tree.nodes[ni]

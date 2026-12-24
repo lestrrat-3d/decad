@@ -189,7 +189,7 @@ func (c *revolveBoxCounter) flush() {
 func (c *revolveBoxCounter) charge(n int) {
 	c.charged += uint64(n)
 	if c.bounding {
-		n = 1 // the bound's n is one box test
+		return // test charges the budget
 	}
 	c.visits += uint64(n)
 	if c.visits >= proofbound.WorkPollInterval {
@@ -197,9 +197,22 @@ func (c *revolveBoxCounter) charge(n int) {
 	}
 }
 
+// test charges a bounding walk's budget for the box test that follows, and
+// reports whether it may be made. A counting walk charges through charge.
+func (c *revolveBoxCounter) test() bool {
+	if !c.bounding {
+		return true
+	}
+	c.visits++
+	if c.visits > c.budget.remaining || c.visits >= proofbound.WorkPollInterval {
+		c.flush()
+	}
+	return c.err == nil
+}
+
 // group walks node ni with every box of node qi.
 func (c *revolveBoxCounter) group(qi, ni int) {
-	if c.err != nil || c.done {
+	if c.err != nil || c.done || !c.test() {
 		return
 	}
 	q, n := &c.tree.nodes[qi], &c.tree.nodes[ni]
