@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -21,53 +22,31 @@ const coilCaps = 2
 // wallReadWork is the work charged for one wall's exact readings.
 const wallReadWork = 16
 
+// wallLines copies the ends of prof's straight segments.
+func wallLines(prof coil.Profile) []WallLine {
+	var out []WallLine
+	for i, seg := range prof.Segments {
+		if seg.IsArc() || seg.Closed {
+			continue
+		}
+		v, w := seg.First, prof.Segments[prof.Next(i)].First
+		out = append(out, WallLine{Segment: i, From: prof.Pts[v], To: prof.Pts[w], FromRound: prof.Round[v], ToRound: prof.Round[w]})
+	}
+	return out
+}
+
 // WallScrews lists the exact surface of each wall over a straight profile line, by its place among the body's faces. Its Delta
 // covers the frame's departure from orthonormal and the axis reading's width, each over the coil's whole extent, and the
-// rounding of the floats that name the surface. step meters the read before each part of it, and its error ends the read.
+// rounding of the floats that name the surface. It reads the lines the build kept (Walls). step meters the read before
+// each part of it, and its error ends the read.
 func (cp Payload) WallScrews(step func(int) error) (map[int]surfacegeom.Screw, error) {
-	n := len(cp.Profile.Outer.Segments)
-	for _, h := range cp.Profile.Holes {
-		n += len(h.Segments)
-	}
-	if err := step(n); err != nil {
+	if err := step(1); err != nil {
 		return nil, err
 	}
-	prof, err := cp.Loops()
+	ax, err := axisOf(cp.input().Axis)
 	if err != nil {
 		return nil, err
 	}
-	if err := step(len(prof.Pts)); err != nil {
-		return nil, err
-	}
-	axis, err := axisOf(cp.input().Axis)
-	if err != nil {
-		return nil, err
-	}
-	return wallScrews(cp, prof, axis, step)
-}
-
-// WallsByRole is WallScrews by the role each wall was built under. A body that is no coil has none.
-func WallsByRole(body *topo.Body, step func(int) error) (map[provenance.Ref]surfacegeom.Screw, error) {
-	cp, ok := body.Payload.(Payload)
-	if !ok {
-		return map[provenance.Ref]surfacegeom.Screw{}, nil
-	}
-	screws, err := cp.WallScrews(step)
-	if err != nil {
-		return nil, err
-	}
-	faces := topobuild.Faces(body)
-	if err := step(len(faces)); err != nil {
-		return nil, err
-	}
-	walls := make(map[provenance.Ref]surfacegeom.Screw, len(screws))
-	for i, s := range screws {
-		walls[faces[i].Origins[0]] = s
-	}
-	return walls, nil
-}
-
-func wallScrews(cp Payload, prof coil.Profile, ax coil.Axis, step func(int) error) (map[int]surfacegeom.Screw, error) {
 	mid := func(x coil.Iv) *big.Rat {
 		return new(big.Rat).Mul(new(big.Rat).Add(x.Lo, x.Hi), big.NewRat(1, 2))
 	}
@@ -78,10 +57,10 @@ func wallScrews(cp Payload, prof coil.Profile, ax coil.Axis, step func(int) erro
 		sigma = -1
 	}
 	turns, pitchRat := proof.FloatRat(cp.Turns), proof.FloatRat(cp.Pitch)
-	// vertex is station vertex i's axis coordinates, widened as readLoops widens them.
-	vertex := func(i int) (coil.Iv, coil.Iv) {
-		rho, zeta := ax.Coords(proof.FloatRat(prof.Pts[i].U), proof.FloatRat(prof.Pts[i].V))
-		if r := prof.Round[i]; r > 0 {
+	// vertex is a line end's axis coordinates, widened as readLoops widens them.
+	vertex := func(p sectionrecord.Point2, r float64) (coil.Iv, coil.Iv) {
+		rho, zeta := ax.Coords(proof.FloatRat(p.U), proof.FloatRat(p.V))
+		if r > 0 {
 			w := proof.FloatRat(r)
 			rho, zeta = proofbound.IntervalWiden(rho, w), proofbound.IntervalWiden(zeta, w)
 		}
@@ -116,16 +95,12 @@ func wallScrews(cp Payload, prof coil.Profile, ax coil.Axis, step func(int) erro
 	pitch, _ := pitchRat.Float64()
 	slide := new(big.Rat).Mul(pitchRat, turns)
 	out := map[int]surfacegeom.Screw{}
-	for i, seg := range prof.Segments {
-		v, w := seg.First, prof.Segments[prof.Next(i)].First
-		if seg.IsArc() || seg.Closed {
-			continue
-		}
+	for _, line := range cp.Walls {
 		if err := step(wallReadWork); err != nil {
 			return nil, err
 		}
-		rhoV, zetaV := vertex(v)
-		rhoW, zetaW := vertex(w)
+		rhoV, zetaV := vertex(line.From, line.FromRound)
+		rhoW, zetaW := vertex(line.To, line.ToRound)
 		rhos, zetas := [2]coil.Iv{rhoV, rhoW}, [2]coil.Iv{zetaV, zetaW}
 		s := surfacegeom.Screw{Origin: origin, Axis: axis, Radial: radial, Turn: turn, Pitch: pitch}
 		s.Rho1, _ = mid(rhoV).Float64()
@@ -147,7 +122,37 @@ func wallScrews(cp Payload, prof coil.Profile, ax coil.Axis, step func(int) erro
 		loose.Add(loose, width)
 		loose.Add(loose, rel.Mul(rel, far.Mul(far, big.NewRat(4, 1))))
 		s.Delta = proofbound.RatFloatUp(loose)
-		out[coilCaps+i] = s
+		out[coilCaps+line.Segment] = s
 	}
 	return out, nil
+}
+
+// FaceWork is the work a walk of cp's faces charges: the two caps and one wall per profile segment.
+func (cp Payload) FaceWork() int {
+	n := coilCaps + len(cp.Profile.Outer.Segments)
+	for _, h := range cp.Profile.Holes {
+		n += len(h.Segments)
+	}
+	return n
+}
+
+// WallsByRole is WallScrews by the role each wall was built under. A body that is no coil has none.
+func WallsByRole(body *topo.Body, step func(int) error) (map[provenance.Ref]surfacegeom.Screw, error) {
+	cp, ok := body.Payload.(Payload)
+	if !ok {
+		return map[provenance.Ref]surfacegeom.Screw{}, nil
+	}
+	screws, err := cp.WallScrews(step)
+	if err != nil {
+		return nil, err
+	}
+	if err := step(cp.FaceWork()); err != nil {
+		return nil, err
+	}
+	faces := topobuild.Faces(body)
+	walls := make(map[provenance.Ref]surfacegeom.Screw, len(screws))
+	for i, s := range screws {
+		walls[faces[i].Origins[0]] = s
+	}
+	return walls, nil
 }

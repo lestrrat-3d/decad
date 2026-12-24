@@ -388,18 +388,28 @@ func (m *cornerMesh) surfaceOf(f int) TrueSurface {
 	return s
 }
 
-// loadSurfaces runs the operand's LoadSurfaces before its first surface is read, metered and cancellable.
+// loadSurfaces runs the operand's LoadSurfaces before its first surface is read, metered and cancellable. A metered
+// pass charges its own meter. A live pass has none, so the read takes a strict budget of its own; a read that budget
+// refuses leaves the facets as held, since the surfaces are optional evidence.
 func (m *cornerMesh) loadSurfaces() {
 	if m.loaded || m.bm.LoadSurfaces == nil || m.err != nil {
 		return
 	}
 	m.loaded = true
+	charge := m.charge
+	if !m.metered {
+		budget := proofbound.NewStrictReplayBudget()
+		charge = func(n int) error { return budget.SpendWork(m.ctx, uint64(n)) }
+	}
 	err := m.bm.LoadSurfaces(func(n int) error {
 		if err := m.ctx.Err(); err != nil {
 			return err
 		}
-		return m.charge(n)
+		return charge(n)
 	})
+	if err != nil && !m.metered {
+		err = m.ctx.Err()
+	}
 	m.err = cmp.Or(m.err, err)
 }
 

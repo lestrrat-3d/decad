@@ -21,17 +21,23 @@ import (
 // they cannot be read, their facets stay as held. Only the caller's meter and context end the read with an error. An
 // operand that is no coil, or whose walls the operation already named, has nothing to read.
 func loadCoilWalls(bm *meshbool.BoolMesh, body *topo.Body, named meshbool.ThreadWalls, name func(meshbool.ThreadWalls)) {
-	if _, ok := body.Payload.(coilshell.Payload); !ok {
+	cp, ok := body.Payload.(coilshell.Payload)
+	if !ok {
 		return
 	}
-	for _, f := range topobuild.Faces(body) {
-		if len(f.Origins) == 1 {
-			if _, ok := named[f.Origins[0]]; ok {
-				return
+	bm.LoadSurfaces = func(step func(int) error) error {
+		if len(named) > 0 {
+			if err := step(cp.FaceWork()); err != nil {
+				return err
+			}
+			for _, f := range topobuild.Faces(body) {
+				if len(f.Origins) == 1 {
+					if _, ok := named[f.Origins[0]]; ok {
+						return nil
+					}
+				}
 			}
 		}
-	}
-	bm.LoadSurfaces = func(step func(int) error) error {
 		var stopped error
 		walls, err := coilshell.WallsByRole(body, func(n int) error {
 			stopped = step(n)

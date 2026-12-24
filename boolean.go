@@ -760,7 +760,8 @@ const maxChordRefinement = 32
 // the pair would mesh them coarser, and to charge a corner of the rim for sliding along it (agent-docs/thread-design.md
 // §1.1, T9). An operand that restates a held mesh keeps that mesh.
 func withThreadCut(ctx context.Context, chord float64, groove *Body) (context.Context, error) {
-	walls, err := coilshell.WallsByRole(bodyNode(groove), func(int) error { return ctx.Err() })
+	budget := proofbound.NewStrictReplayBudget()
+	walls, err := coilshell.WallsByRole(bodyNode(groove), func(n int) error { return budget.SpendWork(ctx, uint64(n)) })
 	if err != nil {
 		return nil, err
 	}

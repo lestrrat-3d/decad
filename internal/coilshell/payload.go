@@ -6,6 +6,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/coil"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
@@ -63,6 +64,17 @@ type Payload struct {
 
 	// Held is the crossing audit of the held shell, which the build leaves unrun.
 	Held *topo.HeldCheck
+
+	// Walls keeps each straight profile line's ends as the build read them, so that WallScrews walks no station
+	// chain. The build sets it from Profile.
+	Walls []WallLine
+}
+
+// WallLine is one straight profile line in walk order: the segment it is, its two ends, and the plane round of each.
+type WallLine struct {
+	Segment            int
+	From, To           sectionrecord.Point2
+	FromRound, ToRound float64
 }
 
 // Transform is the accumulated rigid placement.
