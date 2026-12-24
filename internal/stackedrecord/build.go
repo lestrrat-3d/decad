@@ -257,11 +257,10 @@ type slabPart struct {
 }
 
 // regionPart integrates one slab region. The region's area carries
-// sectionDisplacementArea for the payload's SectionDelta over all its walks,
-// and each loop's own column displacement over that loop alone; a region with
-// a displaced loop also widens its first moments by that displacement area
-// times the farthest coordinate the displaced boundary can reach, as
-// displacedRegionIntegrals does, so the centroid quotient covers it.
+// SectionDisplacementArea for the payload's SectionDelta over all its walks,
+// and each loop's own column displacement over that loop alone. Its first
+// moments carry the same areas times the farthest coordinate the displaced
+// boundary can reach, so the centroid quotient covers both displacements.
 func regionPart(ctx context.Context, sp Payload, base prismrecord.Payload, columns []WallColumn, colDelta []float64,
 	entries []SlabLoop, k, r int, work *freeform.FreeformWork, budget *proofbound.ReplayBudget,
 	prepared *replayBlindBuildPlan) (slabPart, error) {
@@ -309,10 +308,17 @@ func regionPart(ctx context.Context, sp Payload, base prismrecord.Payload, colum
 			loopReach = max(loopReach, delta)
 		}
 	}
+	if sp.SectionDelta > 0 {
+		loopArea = proofbound.AbsSumUpper(loopArea, proofbound.SectionDisplacementArea(sp.SectionDelta, walks,
+			proofbound.AbsSumUpper(perimeter.Value, perimeter.Bound)))
+		loopReach = proofbound.AbsSumUpper(loopReach, sp.SectionDelta)
+	}
 	if loopArea > 0 {
-		coord, err := momentinput.CoordinateEnvelope(region, work, nil)
-		if err != nil {
-			return slabPart{}, err
+		coord := ig.CoordUpper
+		if budget == nil {
+			if coord, err = momentinput.CoordinateEnvelope(region, work, nil); err != nil {
+				return slabPart{}, err
+			}
 		}
 		moment := proofbound.ProductUpper(loopArea, proofbound.AbsSumUpper(coord, loopReach))
 		ig.AreaBound = proofbound.AbsSumUpper(ig.AreaBound, loopArea)
@@ -320,8 +326,7 @@ func regionPart(ctx context.Context, sp Payload, base prismrecord.Payload, colum
 		ig.MvBound = proofbound.AbsSumUpper(ig.MvBound, moment)
 	}
 	out := slabPart{slab: k, region: r, coordUpper: ig.CoordUpper,
-		area: proofbound.MeasuredScalar(ig.Area, proofbound.AbsSumUpper(ig.AreaBound,
-			proofbound.SectionDisplacementArea(sp.SectionDelta, walks, proofbound.AbsSumUpper(perimeter.Value, perimeter.Bound))))}
+		area: proofbound.MeasuredScalar(ig.Area, ig.AreaBound)}
 	var u, v proofbound.BoundedScalar
 	if budget == nil {
 		u = proofbound.BoundedQuotient(ig.Mu, ig.MuBound, ig.Area, ig.AreaBound)
@@ -336,8 +341,6 @@ func regionPart(ctx context.Context, sp Payload, base prismrecord.Payload, colum
 			return slabPart{}, err
 		}
 	}
-	u.Bound = proofbound.AbsSumUpper(u.Bound, sp.SectionDelta)
-	v.Bound = proofbound.AbsSumUpper(v.Bound, sp.SectionDelta)
 	first, last := proofbound.MeasuredScalar(slab.Z0, slab.Z0Delta), proofbound.MeasuredScalar(slab.Z1, slab.Z1Delta)
 	var sum, mid proofbound.BoundedScalar
 	if budget == nil {
@@ -360,6 +363,18 @@ func regionPart(ctx context.Context, sp Payload, base prismrecord.Payload, colum
 		}
 	}
 	return out, nil
+}
+
+// centroidCeiling widens geometryBound, an envelope read off the recorded runs,
+// to the denoted body, which reaches up to sectionDelta farther in the plane and
+// axialDelta along the normal, each carried through the rigid map's 3·L1 factor.
+// Every part's moments already carry both displacements, so the ceiling only
+// ever tightens the centroid's bound.
+func centroidCeiling(geometryBound float64, frame r3.Frame, sectionDelta, axialDelta float64) float64 {
+	return proofbound.AbsSumUpper(geometryBound, proofbound.ProductUpper(3, proofbound.AbsSumUpper(
+		proofbound.ProductUpper(proofbound.AbsSumUpper(VecL1(frame.U()), VecL1(frame.V())), sectionDelta),
+		proofbound.ProductUpper(VecL1(frame.N()), axialDelta),
+	)))
 }
 
 // Build evaluates sp into a new body allocated through env.Alloc, under
@@ -1009,8 +1024,7 @@ func build(ctx context.Context, env topo.Env, sp Payload, plan Plan, budget *pro
 			if err := budget.SpendWork(ctx, uint64(len(sp.Slabs))+1); err != nil {
 				return nil, err
 			}
-			centroidBound = max(centroidBound, proofbound.AbsSumUpper(geometryBound,
-				sp.SectionDelta, sp.AxialDelta()))
+			centroidBound = math.Min(centroidBound, centroidCeiling(geometryBound, base.Frame, sp.SectionDelta, sp.AxialDelta()))
 		} else {
 			runs := sp.OuterRuns()
 			// Every material point lies in one run's prism, so the largest run
@@ -1023,22 +1037,8 @@ func build(ctx context.Context, env topo.Env, sp Payload, plan Plan, budget *pro
 				}
 				geometryBound = max(geometryBound, runBound)
 			}
-			if sp.SectionDelta > 0 {
-				centroidBound = max(centroidBound, proofbound.AbsSumUpper(geometryBound,
-					sp.SectionDelta, sp.AxialDelta()))
-			} else {
-				// The column displacements are already charged into every part's
-				// moments, so the envelope is a ceiling on that sound answer. It is
-				// read off the recorded runs; the denoted body reaches up to the
-				// largest column displacement farther in the plane and each level's
-				// axial one along the normal, carried through the rigid map's 3·L1
-				// factor, as the cup's own envelope is.
-				geometryBound = proofbound.AbsSumUpper(geometryBound, proofbound.ProductUpper(3, proofbound.AbsSumUpper(
-					proofbound.ProductUpper(proofbound.AbsSumUpper(VecL1(base.Frame.U()), VecL1(base.Frame.V())), maxColDelta),
-					proofbound.ProductUpper(VecL1(base.Frame.N()), sp.AxialDelta()),
-				)))
-				centroidBound = math.Min(centroidBound, geometryBound)
-			}
+			centroidBound = math.Min(centroidBound, centroidCeiling(geometryBound, base.Frame,
+				proofbound.AbsSumUpper(sp.SectionDelta, maxColDelta), sp.AxialDelta()))
 		}
 	}
 	body.Centroid = measurement.VecMeasurement{Value: centroid, Exactness: measurement.ExactnessOf(centroidBound), Bound: units.Millimeters(centroidBound)}
