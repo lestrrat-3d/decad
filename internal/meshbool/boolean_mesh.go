@@ -117,6 +117,13 @@ type BoolMesh struct {
 	// SourcePlanes has the proximity gate read whether two faces' source planes separate them (separatedSourcePlanes).
 	// Only the gate a Verify call runs for a Boolean already built sets it, on the first operand.
 	SourcePlanes bool
+	// SourcePlaneOf names the plane a facet comes from where the slab planes name none: a face its feature built, and
+	// every face of an operand the gap tolerance moved. Only separatedSourcePlanes reads it.
+	SourcePlaneOf func(facet int) (SourcePlane, bool)
+	// SourceBound bounds, for each facet, how far a point of its true piece lies from the held face. It may be smaller
+	// than FacetBound, which takes the bound of a curved face from a corner beside it, and on an operand the gap
+	// tolerance moved it leaves out the move. A nil one is not stated.
+	SourceBound []float64
 	// LeaveChainGate has the mesh pass keep the chain-depth gate's refusal in ChainRefusal and go on, for a modeling
 	// operation that leaves the gate to verification (agent-docs/command-api-design.md §3.1).
 	LeaveChainGate bool

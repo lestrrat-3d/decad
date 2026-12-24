@@ -210,27 +210,10 @@ func shiftOperandMeshCore(ctx context.Context, m *topo.Mesh, pc Pieces, shifts m
 		if sh.Grow == 0 {
 			continue
 		}
-		var sum r3.Vec
-		n := 0
-		for i, v := range m.Vertices {
-			if pc.ofVertex[i] == c {
-				sum, n = sum.Add(v), n+1
-			}
-		}
-		if n == 0 {
+		mid, k, ok := growthOf(m, pc, c, sh.Grow)
+		if !ok {
 			return nil, nil, 0, ErrShiftDeclined
 		}
-		mid := sum.Scale(1 / float64(n))
-		radius := 0.0
-		for i, v := range m.Vertices {
-			if pc.ofVertex[i] == c {
-				radius = math.Max(radius, v.Sub(mid).Len())
-			}
-		}
-		if !(radius > 0) || !proofbound.FiniteVec(mid) {
-			return nil, nil, 0, ErrShiftDeclined
-		}
-		k := sh.Grow / radius
 		if replay != nil {
 			oneCentre, oneScale, oneGrown = mid, k, true
 		} else {
@@ -451,6 +434,33 @@ func shiftOperandMeshCore(ctx context.Context, m *topo.Mesh, pc Pieces, shifts m
 		carryPlanar(m, &next, sh.Move, worst)
 	}
 	return decided, &next, worst, nil
+}
+
+// growthOf is the scaling that moves the farthest vertex of piece c outward by
+// grow: a vertex v goes to v + k·(v − mid). ok is false for a piece it cannot
+// scale.
+func growthOf(m *topo.Mesh, pc Pieces, c int, grow float64) (mid r3.Vec, k float64, ok bool) {
+	var sum r3.Vec
+	n := 0
+	for i, v := range m.Vertices {
+		if pc.ofVertex[i] == c {
+			sum, n = sum.Add(v), n+1
+		}
+	}
+	if n == 0 {
+		return r3.Vec{}, 0, false
+	}
+	mid = sum.Scale(1 / float64(n))
+	radius := 0.0
+	for i, v := range m.Vertices {
+		if pc.ofVertex[i] == c {
+			radius = math.Max(radius, v.Sub(mid).Len())
+		}
+	}
+	if !(radius > 0) || !proofbound.FiniteVec(mid) {
+		return r3.Vec{}, 0, false
+	}
+	return mid, grow / radius, true
 }
 
 // refuseMovedFold returns ErrShiftDeclined when m folds through itself with its

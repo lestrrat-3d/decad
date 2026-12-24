@@ -158,7 +158,9 @@ An operation meets only the first two: it leaves the proximity gate to `Verify`
 Slack of such a contact is the sum of its two facets' own slab distances (`meshbool` `leftSlack`), which is zero
 between exact planes. The shift then clears the chord error of the facets it moves apart and no other facet's bound.
 When no shift within the reach clears that Slack, `booleaneval.retryLeft` searches once more without it, and the check
-that the result carries decides whether the shift was long enough. The pair readings of `Verify` meet all four.
+that the result carries decides whether the shift was long enough. That check compares the source planes of the moved
+operand, moved with it, so a shift far shorter than a face's chord bound still opens two flat faces
+(`agent-docs/evaluator-design.md` §9, "Source planes a small gap apart"). The pair readings of `Verify` meet all four.
 
 A Union whose contacts are all flush curved walls with that Slack is first shrunk (`booleaneval.shrinkFlush`, item 6), by
 steps no shorter than the shrink that moves every contact facet along its own normal past its Slack with the 5% margin

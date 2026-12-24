@@ -99,6 +99,7 @@ func prepBoolMesh(ctx context.Context, m *topo.Mesh, src []int, retained bool) (
 	if err != nil {
 		return nil, err
 	}
+	bm.SourceBound = pieceBounds(m, beta)
 	// A mesh whose planar facets carry a bound apart from their face's trim
 	// chording (topo.Mesh.Planar) lowers each corner off a curved trim and each
 	// facet clear of every chord to it, and hands the gate the rest for

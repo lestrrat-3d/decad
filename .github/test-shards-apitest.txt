@@ -3692,3 +3692,4 @@
 15	0.00	TestSectionDisplacedLevelRefusals
 15	0.00	TestSectionDisplacedOutlineIsGuarded
 15	0.00	TestSectionBelowADisplacedNegativeCap
+15	0.00	TestShiftedFlushUnionVerifies

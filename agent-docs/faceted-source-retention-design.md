@@ -446,7 +446,8 @@ rounded corners; a cap whose denoted level is not that of the other cap, as `0.1
 | `stitchrecord` and `patchchain` copies | only `NoTruePlane` stays: the copy has no retained tag |
 | a Union on a seated Revolve's clipped record (coplanar-contact §29.4) | `NoTruePlane` on each prism wall the removed part passes and on the cap that closes the clip. Every other group keeps its statement |
 
-**Reader.** The closed shell (trim-graph Component 6) reads it. `NormalAt`, §11's slab bound and `MirrorFace` read the
+**Reader.** The closed shell (trim-graph Component 6) reads it. So does the check of a built Boolean in `Verify`, for the
+planes of two close flat faces (`agent-docs/evaluator-design.md` §9, "Source planes a small gap apart"). `NormalAt`, §11's slab bound and `MirrorFace` read the
 tag and do not read it.
 
 ## 4. Readers

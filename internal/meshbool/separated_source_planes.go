@@ -22,26 +22,33 @@ func (bm *BoolMesh) sourcePlane(i int) (frame r3.Frame, delta float64, ok bool) 
 }
 
 // truePlane is the plane facet i's true piece lies within delta of: its source
-// plane, or its own plane when its bound is zero, because its true piece then
-// lies in the held facet.
+// plane, or the plane SourcePlaneOf names, or its own plane when its bound is
+// zero, because its true piece then lies in the held facet.
 func (bm *BoolMesh) truePlane(i int) (plane slabPlane, delta float64, ok bool) {
 	if frame, delta, ok := bm.sourcePlane(i); ok {
 		plane, ok := slabPlaneOf(frame)
 		return plane, delta, ok
 	}
+	if bm.SourcePlaneOf != nil {
+		if source, ok := bm.SourcePlaneOf(i); ok && source.delta >= 0 && !math.IsInf(source.delta, 0) {
+			return source.plane, source.delta, true
+		}
+	}
 	if bm.wholeBound(i) != 0 {
 		return slabPlane{}, 0, false
 	}
 	t := bm.Tris[i]
-	o := proof.DyVec(bm.Verts[t[0]])
-	plane = slabPlane{o: o, n: proof.DvCross(proof.DvSub(proof.DyVec(bm.Verts[t[1]]), o), proof.DvSub(proof.DyVec(bm.Verts[t[2]]), o))}
-	plane.nn = proof.DvDot(plane.n, plane.n)
-	return plane, 0, !plane.nn.IsZero()
+	plane, ok = slabPlaneThrough(bm.Verts[t[0]], bm.Verts[t[1]], bm.Verts[t[2]])
+	return plane, 0, ok
 }
 
 // wholeBound is FacetBound[i], or the whole bound of the facet's planar face when
 // that is larger: FacetBound alone does not reach the true trim beside a chord.
+// SourceBound says it more closely where it is stated.
 func (bm *BoolMesh) wholeBound(i int) float64 {
+	if bm.SourceBound != nil {
+		return bm.SourceBound[i]
+	}
 	if bm.PlanarFull == nil {
 		return bm.FacetBound[i]
 	}
@@ -66,7 +73,19 @@ func (bm *BoolMesh) wholeBound(i int) float64 {
 // on one side of T, farther from it than that reach plus e(t), no point of fis
 // meets a point of fjs. The distances are compared exactly and every term rounds
 // up.
+//
+// The planes of both sides are tried as T.
 func separatedSourcePlanes(budget *proofbound.WorkBudget, ma *BoolMesh, fis []int, mb *BoolMesh, fjs []int) (bool, error) {
+	apart, err := separatedByPlane(budget, ma, fis, mb, fjs)
+	if err != nil || apart {
+		return apart, err
+	}
+	return separatedByPlane(budget, mb, fjs, ma, fis)
+}
+
+// separatedByPlane is separatedSourcePlanes with the plane of the first facet
+// of fjs as T.
+func separatedByPlane(budget *proofbound.WorkBudget, ma *BoolMesh, fis []int, mb *BoolMesh, fjs []int) (bool, error) {
 	if len(fis) == 0 || len(fjs) == 0 {
 		return false, nil
 	}
@@ -135,7 +154,19 @@ func slabPlaneOf(frame r3.Frame) (slabPlane, bool) {
 	if !finiteVec(frame.Origin()) || !finiteVec(frame.U()) || !finiteVec(frame.V()) {
 		return slabPlane{}, false
 	}
-	p := slabPlane{o: proof.DyVec(frame.Origin()), n: proof.DvCross(proof.DyVec(frame.U()), proof.DyVec(frame.V()))}
+	return newSlabPlane(proof.DyVec(frame.Origin()), proof.DyVec(frame.U()), proof.DyVec(frame.V()))
+}
+
+func slabPlaneThrough(a, b, c r3.Vec) (slabPlane, bool) {
+	if !finiteVec(a) || !finiteVec(b) || !finiteVec(c) {
+		return slabPlane{}, false
+	}
+	o := proof.DyVec(a)
+	return newSlabPlane(o, proof.DvSub(proof.DyVec(b), o), proof.DvSub(proof.DyVec(c), o))
+}
+
+func newSlabPlane(o, u, v proof.DyV3) (slabPlane, bool) {
+	p := slabPlane{o: o, n: proof.DvCross(u, v)}
 	p.nn = proof.DvDot(p.n, p.n)
 	return p, !p.nn.IsZero()
 }
