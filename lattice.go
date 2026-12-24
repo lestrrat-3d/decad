@@ -60,15 +60,15 @@ type LatticeSpec struct {
 // on it, so a piece between samples can leave its bounds short. The lattice fills a box, not a
 // body: nothing here takes a mesh body into a Boolean.
 //
-// A wall this grid misses is looked for at samples half a step in from Min, and a mesh made from those is closed
-// but promises nothing of |g|. A lattice of more than 8 million triangles is cut by those samples alone: it leaves
-// out the wall where it passes between two samples and holds neither, and fills the box where the wall holds every
-// sample. None of the bounds above hold for it.
+// A box takes a plainer cut where this grid finds no wall in it, where the mesh would pass 8 million triangles, and
+// where the box is so far from the origin that a step is under 2⁻³⁴ of its largest coordinate. That cut leaves out the
+// wall where it passes between two samples, none of the bounds above hold for its mesh, and its vertices can round
+// together and leave [MeshBody.Report] showing it open.
 //
 // ctx MUST NOT be nil. A nil context, a box with no volume, a cell that is not
 // positive, a level not between 0 and 3/2 (the gyroid field's largest value), a Resolution below 4, and a lattice
-// that needs more than 8 million samples, or more than 14 million triangles cut by those samples alone, are
-// ErrDegenerate, as is a box under half of Cell/Resolution thick.
+// that needs more than 8 million samples, or more than 8 million triangles and 2 million by the plainer cut, are
+// ErrDegenerate, as are a box under half of Cell/Resolution thick and one neither cut finds a wall in.
 // A cell of the wrong unit kind is ErrUnitKind and a negative one
 // ErrNegativeMagnitude. A level that is not dimensionless is ErrUnitKind.
 // Non-finite corners are ErrNotFinite. A canceled context returns its error.
