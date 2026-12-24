@@ -260,7 +260,11 @@ func closestTrianglePair(ctx context.Context, vertsA []r3.Vec, treeA clearanceTr
 		return [3]ratVec{exact.at(tri[0]), exact.at(tri[1]), exact.at(tri[2])}
 	}
 	budget := proofbound.NewWorkBudget(ctx)
+	dyadic := func(verts []r3.Vec, tri [3]int) [3]proof.DyV3 {
+		return [3]proof.DyV3{proof.DyVec(verts[tri[0]]), proof.DyVec(verts[tri[1]]), proof.DyVec(verts[tri[2]])}
+	}
 	var best pairWitness
+	bestFraction := dyFraction{proof.DyZero(), dyOne} // best.distance, once best is set
 	bestUpper := math.Inf(1)
 	var pairs uint64
 	ia, ib := treeA.index, treeB.index
@@ -296,13 +300,33 @@ func closestTrianglePair(ctx context.Context, vertsA []r3.Vec, treeA clearanceTr
 								decaderr.ErrUnsupported, maxClearancePairs),
 							"mesh clearance pairs", pairs, maxClearancePairs)
 					}
-					w, err := trianglePairNearestWithDisjointBoxes(corners(exactA, treeA.tris[ia.order[sa]]),
-						corners(exactB, treeB.tris[ib.order[sb]]), triangleLower > 0)
+					triA, triB := treeA.tris[ia.order[sa]], treeB.tris[ib.order[sb]]
+					da, db := dyadic(vertsA, triA), dyadic(vertsB, triB)
+					disjoint := triangleLower > 0 || planeSeparates(&da, &db, triangleNormal(da[0], da[1], da[2])) ||
+						planeSeparates(&db, &da, triangleNormal(db[0], db[1], db[2]))
+					fraction := dyFraction{proof.DyZero(), dyOne}
+					if disjoint {
+						// Only a pair at least as near as the best one needs its witness.
+						f, err := trianglePairFraction(&da, &db)
+						if err != nil {
+							return pairWitness{}, err
+						}
+						if best.distance != nil && bestFraction.less(f) {
+							continue
+						}
+						fraction = f
+					}
+					w, err := trianglePairNearestWithDisjointBoxes(corners(exactA, triA), corners(exactB, triB), disjoint)
 					if err != nil {
 						return pairWitness{}, err
 					}
 					if w.better(best) {
-						best = w
+						if !disjoint && w.distance.Sign() != 0 {
+							if fraction, err = trianglePairFraction(&da, &db); err != nil {
+								return pairWitness{}, err
+							}
+						}
+						best, bestFraction = w, fraction
 						bestUpper = proofbound.RatFloatUp(best.distance)
 					}
 				}
