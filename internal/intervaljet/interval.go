@@ -42,18 +42,67 @@ func Up(x float64) float64 {
 	return proofarith.NextUp(x)
 }
 
-// outward rounds both already-computed bounds in one call. The non-inlined
-// boundary keeps the bound operations separate from the outward steps.
-// A nonzero subnormal is an integer multiple of the smallest subnormal, so
-// adding or subtracting that value steps exactly one representable number,
-// including at the normal boundary. Preserve negative zero when stepping
-// -SmallestNonzeroFloat64 upward. Zero, infinities, and NaNs use the prior
-// paths, and all other numbers retain the existing stepping rules. Add, Sub,
-// and Sq use this function. The new subnormal branches run only in race builds:
-// plain-build StepDown and StepUp already handle every input.
+// The step. With u = 2^-53 and stepRel = u·(1 + 2u), a bound x steps to
+// x ± (stepRel·|x| + 2^-1074), one formula for every sign. For normal x with
+// 2^E ≤ |x| < 2^(E+1) and spacing U = 2^(E-52), the rounded offset is more than
+// U/2 and at most U·(1 + 2u), so x rounds to its neighbour on either side; at
+// |x| = 2^E, whose spacing toward zero is U/2, the offset U/2·(1 + 2u) rounds
+// to that neighbour too. The added 2^-1074
+// is at most U/4, and U/8 at a power of two, which changes none of these. Below 2^-1022, stepRel·|x| rounds to 0 and 2^-1074 is the spacing, so
+// the step is again to the neighbour, from zero included. For |x| from 2^-1022
+// to 2^-1020 stepRel·|x| rounds to a subnormal, and the step can go one float
+// past the neighbour; it never stops short of it. An infinite x steps to
+// itself or to NaN, never to a finite bound.
+//
+// The float64 conversion keeps the product from fusing into the sum on targets
+// with fused multiply-add.
+const (
+	stepRel = 0x1.0000000000001p-53
+	stepAbs = 0x1p-1074
+)
+
+// add is a + b inlined, for the jet operations, which do up to 27 interval
+// operations each: a call costs more than an addition, several times more
+// under -race. Its bounds are Add's bit for bit while each sum is finite and
+// is neither -2^-1074 nor from 2^-1022 to 2^-1020 in size. In those sizes a bound may
+// be one float wider, or +0 for −0; past MaxFloat64 a bound is infinite or NaN,
+// which no sign or finiteness test accepts.
+func add(a, b Interval) Interval {
+	lo, hi := a.Lo+b.Lo, a.Hi+b.Hi
+	return Interval{lo - (float64(stepRel*max(lo, -lo)) + stepAbs), hi + (float64(stepRel*max(hi, -hi)) + stepAbs)}
+}
+
+// sub is a − b inlined; see add.
+func sub(a, b Interval) Interval {
+	lo, hi := a.Lo-b.Hi, a.Hi-b.Lo
+	return Interval{lo - (float64(stepRel*max(lo, -lo)) + stepAbs), hi + (float64(stepRel*max(hi, -hi)) + stepAbs)}
+}
+
+// outward rounds both already-computed bounds one float outward, as
+// math.Nextafter does, bit for bit. The non-inlined boundary keeps the bound
+// operations separate from the steps. It steps by stepRel's formula and leaves
+// the values where that is not math.Nextafter to outwardSteps. Add, Sub, Sq and
+// Mul use this function.
 //
 //go:noinline
 func outward(lo, hi float64) Interval {
+	al, ah := max(lo, -lo), max(hi, -hi)
+	r := Interval{lo - (float64(stepRel*al) + stepAbs), hi + (float64(stepRel*ah) + stepAbs)}
+	if !(r.Lo >= -math.MaxFloat64 && r.Hi <= math.MaxFloat64) || hi == -stepAbs ||
+		(al <= 0x1p-1020 && al >= 0x1p-1022) || (ah <= 0x1p-1020 && ah >= 0x1p-1022) {
+		return outwardSteps(lo, hi)
+	}
+	return r
+}
+
+// outwardSteps is outward by proof.StepDown and proof.StepUp, for every input.
+// A nonzero subnormal is an integer multiple of the smallest subnormal, so
+// adding or subtracting that value steps exactly one representable number,
+// including at the normal boundary. Preserve negative zero when stepping
+// -SmallestNonzeroFloat64 upward.
+//
+//go:noinline
+func outwardSteps(lo, hi float64) Interval {
 	low, ok := proofarith.StepDown(lo)
 	if !ok {
 		if lo == 0 {
@@ -97,20 +146,15 @@ func (a Interval) FiniteOrdered() bool {
 	return a.Lo >= -math.MaxFloat64 && a.Lo <= a.Hi && a.Hi <= math.MaxFloat64
 }
 
-// Mul takes the sign-case fast path for finite, ordered operands and falls
-// back to the four-product table otherwise. Every finite product is rounded
-// before the bounds step outward. A subnormal result has spacing 2^-1074 and
-// differs from the exact product by at most half that spacing, so stepping one
-// spacing outward encloses it. Underflow to either zero has the same half-step
-// error, while an exact zero product is enclosed trivially. On overflow,
-// NextDown(+Inf) is MaxFloat64, no larger than the exact positive product;
-// the negative case is symmetric. Non-finite or unordered operands use MulFour.
-// The float64 conversions below prevent a product and outward subtraction from
-// fusing, preserving the separate rounded steps on FMA targets. The new
-// subnormal stepping branches are reached only by race builds; plain-build
-// StepDown and StepUp already handle every input.
+// Mul picks the bound products by the operands' signs and rounds them as
+// outward does; operands that are not ordered, and results that are not
+// finite, take the four-product table. An infinite bound enters some picked
+// product, which is then infinite or NaN, so a finite result had finite
+// operands. A subnormal product differs from the exact one by at most half of
+// 2^-1074, so the step of one spacing outward encloses it. The float64
+// conversions keep a product from fusing into the step on FMA targets.
 func (a Interval) Mul(b Interval) Interval {
-	if !a.FiniteOrdered() || !b.FiniteOrdered() {
+	if !(a.Lo <= a.Hi && b.Lo <= b.Hi) {
 		return a.MulFour(b)
 	}
 	var lo, hi float64
@@ -141,40 +185,16 @@ func (a Interval) Mul(b Interval) Interval {
 		q0, q1 := a.Lo*b.Lo, a.Hi*b.Hi
 		lo, hi = min(p0, p1), max(q0, q1)
 	}
-	// Keep each product rounded before stepping, including on fused-multiply-add targets.
-	// As in outward, a subnormal steps exactly by the smallest subnormal.
 	lo, hi = float64(lo), float64(hi)
-	low, ok := proofarith.StepDown(lo)
-	if !ok {
-		if lo == 0 {
-			low = -0x1p-1074
-		} else if lo > -0x1p-1022 && lo < 0x1p-1022 {
-			low = lo - 0x1p-1074
-		} else if lo > 0 && lo < 0x1p-969 {
-			low = math.Float64frombits(math.Float64bits(lo) - 1)
-		} else if lo < 0 && lo > -0x1p-969 {
-			low = math.Float64frombits(math.Float64bits(lo) + 1)
-		} else {
-			low = proofarith.NextDown(lo)
-		}
+	al, ah := max(lo, -lo), max(hi, -hi)
+	r := Interval{lo - (float64(stepRel*al) + stepAbs), hi + (float64(stepRel*ah) + stepAbs)}
+	if !(r.Lo >= -math.MaxFloat64 && r.Hi <= math.MaxFloat64) {
+		return a.MulFour(b)
 	}
-	high, ok := proofarith.StepUp(hi)
-	if !ok {
-		if hi == 0 {
-			high = 0x1p-1074
-		} else if hi == -0x1p-1074 {
-			high = math.Copysign(0, -1)
-		} else if hi > -0x1p-1022 && hi < 0x1p-1022 {
-			high = hi + 0x1p-1074
-		} else if hi > 0 && hi < 0x1p-969 {
-			high = math.Float64frombits(math.Float64bits(hi) + 1)
-		} else if hi < 0 && hi > -0x1p-969 {
-			high = math.Float64frombits(math.Float64bits(hi) - 1)
-		} else {
-			high = proofarith.NextUp(hi)
-		}
+	if hi == -stepAbs || (al <= 0x1p-1020 && al >= 0x1p-1022) || (ah <= 0x1p-1020 && ah >= 0x1p-1022) {
+		return outwardSteps(lo, hi)
 	}
-	return Interval{low, high}
+	return r
 }
 
 // MulFour is a·b from the table of all four bound products.
@@ -229,14 +249,14 @@ type Grad struct{ V, A, B Interval }
 func GradConst(x Interval) Grad { return Grad{V: x, A: Point(0), B: Point(0)} }
 
 // Add is x + y.
-func (x Grad) Add(y Grad) Grad { return Grad{x.V.Add(y.V), x.A.Add(y.A), x.B.Add(y.B)} }
+func (x Grad) Add(y Grad) Grad { return Grad{add(x.V, y.V), add(x.A, y.A), add(x.B, y.B)} }
 
 // Sub is x − y.
-func (x Grad) Sub(y Grad) Grad { return Grad{x.V.Sub(y.V), x.A.Sub(y.A), x.B.Sub(y.B)} }
+func (x Grad) Sub(y Grad) Grad { return Grad{sub(x.V, y.V), sub(x.A, y.A), sub(x.B, y.B)} }
 
 // Mul is x·y by the product rule.
 func (x Grad) Mul(y Grad) Grad {
-	return Grad{x.V.Mul(y.V), x.A.Mul(y.V).Add(x.V.Mul(y.A)), x.B.Mul(y.V).Add(x.V.Mul(y.B))}
+	return Grad{x.V.Mul(y.V), add(x.A.Mul(y.V), x.V.Mul(y.A)), add(x.B.Mul(y.V), x.V.Mul(y.B))}
 }
 
 // Div is x/y by the quotient rule; ok is false when y's value may hold zero.
@@ -246,8 +266,8 @@ func (x Grad) Div(y Grad) (Grad, bool) {
 		return Grad{}, false
 	}
 	y2 := y.V.Sq()
-	a, ok1 := x.A.Mul(y.V).Sub(x.V.Mul(y.A)).Div(y2)
-	b, ok2 := x.B.Mul(y.V).Sub(x.V.Mul(y.B)).Div(y2)
+	a, ok1 := sub(x.A.Mul(y.V), x.V.Mul(y.A)).Div(y2)
+	b, ok2 := sub(x.B.Mul(y.V), x.V.Mul(y.B)).Div(y2)
 	return Grad{v, a, b}, ok1 && ok2
 }
 
@@ -272,12 +292,12 @@ func JetConst(x Interval) Jet { z := Point(0); return Jet{x, z, z, z, z, z} }
 
 // Add is x + y.
 func (x Jet) Add(y Jet) Jet {
-	return Jet{x.V.Add(y.V), x.A.Add(y.A), x.B.Add(y.B), x.AA.Add(y.AA), x.AB.Add(y.AB), x.BB.Add(y.BB)}
+	return Jet{add(x.V, y.V), add(x.A, y.A), add(x.B, y.B), add(x.AA, y.AA), add(x.AB, y.AB), add(x.BB, y.BB)}
 }
 
 // Sub is x − y.
 func (x Jet) Sub(y Jet) Jet {
-	return Jet{x.V.Sub(y.V), x.A.Sub(y.A), x.B.Sub(y.B), x.AA.Sub(y.AA), x.AB.Sub(y.AB), x.BB.Sub(y.BB)}
+	return Jet{sub(x.V, y.V), sub(x.A, y.A), sub(x.B, y.B), sub(x.AA, y.AA), sub(x.AB, y.AB), sub(x.BB, y.BB)}
 }
 
 // Neg is −x.
@@ -294,11 +314,11 @@ func (x Jet) Scale(k Interval) Jet {
 func (x Jet) Mul(y Jet) Jet {
 	return Jet{
 		V:  x.V.Mul(y.V),
-		A:  x.A.Mul(y.V).Add(x.V.Mul(y.A)),
-		B:  x.B.Mul(y.V).Add(x.V.Mul(y.B)),
-		AA: x.AA.Mul(y.V).Add(x.A.Mul(y.A).Mul(Point(2))).Add(x.V.Mul(y.AA)),
-		AB: x.AB.Mul(y.V).Add(x.A.Mul(y.B)).Add(x.B.Mul(y.A)).Add(x.V.Mul(y.AB)),
-		BB: x.BB.Mul(y.V).Add(x.B.Mul(y.B).Mul(Point(2))).Add(x.V.Mul(y.BB)),
+		A:  add(x.A.Mul(y.V), x.V.Mul(y.A)),
+		B:  add(x.B.Mul(y.V), x.V.Mul(y.B)),
+		AA: add(add(x.AA.Mul(y.V), x.A.Mul(y.A).Mul(Point(2))), x.V.Mul(y.AA)),
+		AB: add(add(add(x.AB.Mul(y.V), x.A.Mul(y.B)), x.B.Mul(y.A)), x.V.Mul(y.AB)),
+		BB: add(add(x.BB.Mul(y.V), x.B.Mul(y.B).Mul(Point(2))), x.V.Mul(y.BB)),
 	}
 }
 
@@ -308,9 +328,9 @@ func (x Jet) Chain(f0, f1, f2 Interval) Jet {
 		V:  f0,
 		A:  f1.Mul(x.A),
 		B:  f1.Mul(x.B),
-		AA: f2.Mul(x.A.Sq()).Add(f1.Mul(x.AA)),
-		AB: f2.Mul(x.A.Mul(x.B)).Add(f1.Mul(x.AB)),
-		BB: f2.Mul(x.B.Sq()).Add(f1.Mul(x.BB)),
+		AA: add(f2.Mul(x.A.Sq()), f1.Mul(x.AA)),
+		AB: add(f2.Mul(x.A.Mul(x.B)), f1.Mul(x.AB)),
+		BB: add(f2.Mul(x.B.Sq()), f1.Mul(x.BB)),
 	}
 }
 
@@ -384,5 +404,5 @@ func Dot3(a, b [3]Grad) Grad { return a[0].Mul(b[0]).Add(a[1].Mul(b[1])).Add(a[2
 // MeanValue encloses q over a cell from its value at the expansion point
 // and its gradient over the cell: q(mid) + ∂a q·dA + ∂b q·dB.
 func MeanValue(mid, cell Grad, dA, dB Interval) Interval {
-	return mid.V.Add(cell.A.Mul(dA)).Add(cell.B.Mul(dB))
+	return add(add(mid.V, cell.A.Mul(dA)), cell.B.Mul(dB))
 }
