@@ -324,7 +324,7 @@ func (pl Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transfor
 		return nil, err
 	}
 	budget := proofbound.NewWorkBudget(ctx)
-	paired, err := pairPayload(&next, freeform.NewFreeformWork(), freeform.NewFreeformWork(), true)
+	paired, err := pairPayload(ctx, &next, freeform.NewFreeformWork(), freeform.NewFreeformWork(), true)
 	if err != nil {
 		return nil, err
 	}

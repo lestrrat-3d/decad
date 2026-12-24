@@ -256,6 +256,7 @@ func evaluateMoved(ctx context.Context, op meshbool.OperationKind, a, b *topo.Bo
 	attempt := func(shifts map[int]pieceShift) (Evaluation, error) {
 		return evaluate(ctx, op, a, b, meshes, chordScale, capFace, coneFace, twins, shifts, nil, nil, nil, 0)
 	}
+	piecesB := boolshift.PiecesOf(mb)
 	retry := retryShifted
 	if leavesGates(ctx, nil, nil) {
 		retry = func(ctx context.Context, refusal error, op meshbool.OperationKind, pc pieces,
@@ -267,12 +268,15 @@ func evaluateMoved(ctx context.Context, op meshbool.OperationKind, a, b *topo.Bo
 			return retryLeft(ctx, refusal, op, mb, target, pc, attempt)
 		}
 		if op == meshbool.OpUnion {
-			if joined, serr := shrinkFlush(ctx, err, mb, boolshift.PiecesOf(mb), attempt); serr != err {
+			if joined, serr := shrinkFlush(ctx, err, mb, piecesB, attempt); serr != err {
 				return joined, serr
 			}
 		}
 	}
-	ev, rerr := retry(ctx, err, op, boolshift.PiecesOf(mb), attempt)
+	ev, rerr := retry(ctx, err, op, piecesB, attempt)
+	if rerr == nil && op == meshbool.OpUnion && leavesGates(ctx, nil, nil) {
+		return tightenUnion(ctx, touch, ev, mb, piecesB, attempt), nil
+	}
 	if rerr != nil && op == meshbool.OpIntersect && capFace == nil && coneFace == nil && errors.As(rerr, &touch) {
 		if empty := swappedEmpty(ctx, a, b, meshes, chordScale, tolMM, dPair, retry); empty != nil {
 			return Evaluation{}, empty

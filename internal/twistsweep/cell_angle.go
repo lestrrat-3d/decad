@@ -35,7 +35,7 @@ func maxTwistCellAngle(profile profileRecord, plane planeRecord,
 		return 0, err
 	}
 	pairs, _, _, _, err := loftmesh.PairRecords(profile, profile, offsets, walks0, walks1, //nolint:dogsled // only the loop pairs are read
-		target, work0, work1)
+		target, work0, work1, nil)
 	if err != nil {
 		return 0, err
 	}
