@@ -483,6 +483,9 @@ func (e *edgeLine) value(t float64) float64 {
 // between s and t whatever the field does.
 func (e *edgeLine) root(s, gs, t, gt, target float64) float64 {
 	fs, ft := gs-target, gt-target
+	if ft == 0 {
+		return t
+	}
 	if (fs > 0) == (ft > 0) {
 		return s // rounding left the first end on the sheet
 	}
