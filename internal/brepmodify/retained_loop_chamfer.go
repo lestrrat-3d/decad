@@ -897,9 +897,14 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 		return cutterMesh{}, err
 	}
 	// Each layer contributes two triangles per ring edge, and the caps about
-	// two per ring vertex; a cutter past the audit's triangle ceiling is
-	// refused before any ring is built.
-	if tris := 2*ringLen*layers + 8*ringLen + 16; tris > loftmesh.MaxLoftAuditTriangles {
+	// two per ring vertex; a band's far ring adds as many again as the caps. A
+	// cutter past the audit's triangle ceiling is refused before any ring is
+	// built.
+	tris := 2*ringLen*layers + 4*ringLen + 16
+	if band > 0 {
+		tris += 4 * ringLen
+	}
+	if tris > loftmesh.MaxLoftAuditTriangles {
 		return cutterMesh{}, fmt.Errorf(`%w: the loop chamfer's cutter needs about %d triangles, more than %d`,
 			decaderr.ErrUnsupported, tris, loftmesh.MaxLoftAuditTriangles)
 	}
