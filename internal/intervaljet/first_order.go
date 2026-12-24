@@ -25,10 +25,22 @@ func (x Jet1) Sub(y Jet1) Jet1 { return Jet1{sub(x.V, y.V), sub(x.A, y.A), sub(x
 func (x Jet1) Neg() Jet1 { return Jet1{x.V.Neg(), x.A.Neg(), x.B.Neg()} }
 
 // Scale is x·k for a constant k.
-func (x Jet1) Scale(k Interval) Jet1 { return Jet1{x.V.Mul(k), x.A.Mul(k), x.B.Mul(k)} }
+func (x Jet1) Scale(k Interval) Jet1 {
+	if k.nonNegative() {
+		return Jet1{scaled(x.V, k), scaled(x.A, k), scaled(x.B, k)}
+	}
+	return Jet1{x.V.Mul(k), x.A.Mul(k), x.B.Mul(k)}
+}
 
 // Mul is x·y by the product rule, as Jet.Mul's first-order part.
 func (x Jet1) Mul(y Jet1) Jet1 {
+	if y.V.nonNegative() {
+		return Jet1{
+			V: scaled(x.V, y.V),
+			A: add(scaled(x.A, y.V), x.V.Mul(y.A)),
+			B: add(scaled(x.B, y.V), x.V.Mul(y.B)),
+		}
+	}
 	return Jet1{
 		V: x.V.Mul(y.V),
 		A: add(x.A.Mul(y.V), x.V.Mul(y.A)),

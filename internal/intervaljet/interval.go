@@ -78,6 +78,29 @@ func sub(a, b Interval) Interval {
 	return Interval{lo - (float64(stepRel*max(lo, -lo)) + stepAbs), hi + (float64(stepRel*max(hi, -hi)) + stepAbs)}
 }
 
+// nonNegative reports whether scaled may multiply by k: 0 ≤ k.Lo ≤ k.Hi, all finite.
+func (k Interval) nonNegative() bool { return k.Lo >= 0 && k.Lo <= k.Hi && k.Hi <= math.MaxFloat64 }
+
+// scaled is a·k inlined for a nonNegative k, for the jet operations, which multiply every part of a jet by one
+// factor. The least product takes k.Hi where a.Lo is negative and k.Lo elsewhere, the largest k.Hi where a.Hi is
+// positive and k.Lo elsewhere: the products Mul picks. The bounds step as add's do, so they are Mul's bit for bit
+// outside the sizes add names. A NaN bound of a stays NaN.
+func scaled(a, k Interval) Interval {
+	kl, kh := k.Lo, k.Lo
+	if a.Lo < 0 {
+		kl = k.Hi
+	}
+	if a.Hi > 0 {
+		kh = k.Hi
+	}
+	return stepped(float64(a.Lo*kl), float64(a.Hi*kh))
+}
+
+// stepped is [lo, hi] with each bound stepped outward as add steps its sums.
+func stepped(lo, hi float64) Interval {
+	return Interval{lo - (float64(stepRel*max(lo, -lo)) + stepAbs), hi + (float64(stepRel*max(hi, -hi)) + stepAbs)}
+}
+
 // outward rounds both already-computed bounds one float outward, as
 // math.Nextafter does, bit for bit. The non-inlined boundary keeps the bound
 // operations separate from the steps. It steps by stepRel's formula and leaves
@@ -256,6 +279,9 @@ func (x Grad) Sub(y Grad) Grad { return Grad{sub(x.V, y.V), sub(x.A, y.A), sub(x
 
 // Mul is x·y by the product rule.
 func (x Grad) Mul(y Grad) Grad {
+	if y.V.nonNegative() {
+		return Grad{scaled(x.V, y.V), add(scaled(x.A, y.V), x.V.Mul(y.A)), add(scaled(x.B, y.V), x.V.Mul(y.B))}
+	}
 	return Grad{x.V.Mul(y.V), add(x.A.Mul(y.V), x.V.Mul(y.A)), add(x.B.Mul(y.V), x.V.Mul(y.B))}
 }
 
@@ -307,11 +333,24 @@ func (x Jet) Neg() Jet {
 
 // Scale is x·k for a constant k.
 func (x Jet) Scale(k Interval) Jet {
+	if k.nonNegative() {
+		return Jet{scaled(x.V, k), scaled(x.A, k), scaled(x.B, k), scaled(x.AA, k), scaled(x.AB, k), scaled(x.BB, k)}
+	}
 	return Jet{x.V.Mul(k), x.A.Mul(k), x.B.Mul(k), x.AA.Mul(k), x.AB.Mul(k), x.BB.Mul(k)}
 }
 
 // Mul is x·y by the product rule to second order.
 func (x Jet) Mul(y Jet) Jet {
+	if two := Point(2); y.V.nonNegative() {
+		return Jet{
+			V:  scaled(x.V, y.V),
+			A:  add(scaled(x.A, y.V), x.V.Mul(y.A)),
+			B:  add(scaled(x.B, y.V), x.V.Mul(y.B)),
+			AA: add(add(scaled(x.AA, y.V), scaled(x.A.Mul(y.A), two)), x.V.Mul(y.AA)),
+			AB: add(add(add(scaled(x.AB, y.V), x.A.Mul(y.B)), x.B.Mul(y.A)), x.V.Mul(y.AB)),
+			BB: add(add(scaled(x.BB, y.V), scaled(x.B.Mul(y.B), two)), x.V.Mul(y.BB)),
+		}
+	}
 	return Jet{
 		V:  x.V.Mul(y.V),
 		A:  add(x.A.Mul(y.V), x.V.Mul(y.A)),
