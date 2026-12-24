@@ -727,6 +727,13 @@ remainder. A same-kind Tier A free-form pair settles its count during its
 dyadic station walk, so `PairRecords` charges all pairs in record order and
 passes the current allowance into that walk. Running a second walk only to
 learn its count would charge the records' free-form work counters twice.
+`PairRecords` first walks these pairs on several goroutines
+(`walkFreeformAhead`), on copies of the counters and under the whole
+allowance. A walk that succeeds gives the same stations and the same charges
+under any allowance it fits. The record-order loop takes such a walk only
+when its stations and charges fit what is left, and otherwise walks the pair
+itself, so every refusal and every counter is the record-order one. No walk
+starts once the finished ones have used up a counter or the allowance.
 The generator refuses S15 when its proven lower bound on cells exceeds its
 allowance; a circular pair refuses when its settled count does. S14 still
 refuses a non-finite sagitta, speed or matched-departure bound, and S16 waits

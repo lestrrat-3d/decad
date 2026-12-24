@@ -110,6 +110,10 @@ func HasUnfacetedCell(pairs []LoopPair) bool {
 // accumulated apart and never added into one another here, which is the rule
 // §5.2's table states for them.
 //
+// The free-form pairs are walked on several goroutines first
+// (walkFreeformAhead); this loop still charges, counts and refuses in record
+// order.
+//
 // Both records are read, never p0 alone: a curved arm's own bound is stated by
 // the RECORDED segment behind each side's walk (RecordCellStations' own doc
 // comment), so each side's segment is handed to the generator alongside its
@@ -126,6 +130,7 @@ func PairRecords(p0, p1 momentinput.Profile, offsets []int, walks0, walks1 [][]s
 		return nil, 0, 0, 0, fmt.Errorf(`%w: this loft's paired-segment count overflows the station-cap arithmetic`, decaderr.ErrUnsupported)
 	}
 	remainingExtra := StationExtraBudget(p)
+	ahead := walkFreeformAhead(loops0, loops1, offsets, walks0, walks1, target, remainingExtra, work0, work1)
 	for i := range loops0 {
 		n := len(loops0[i].Segments)
 		off := offsets[i]
@@ -146,8 +151,15 @@ func PairRecords(p0, p1 momentinput.Profile, offsets []int, walks0, walks1 [][]s
 				if err != nil {
 					return nil, 0, 0, 0, err
 				}
-				cell, reused := selfFreeformCell(seg0, seg1, w0, w1,
-					target, 1+remainingExtra, work0, work1)
+				var cell FreeformCell
+				reused := false
+				if ahead != nil {
+					cell, reused = ahead[i][j].take(1+remainingExtra, work0, work1)
+				}
+				if !reused {
+					cell, reused = selfFreeformCell(seg0, seg1, w0, w1,
+						target, 1+remainingExtra, work0, work1)
+				}
 				if !reused {
 					cell, err = FreeformCellPoints(w0, w1, target, 1+remainingExtra, work0, work1)
 				}

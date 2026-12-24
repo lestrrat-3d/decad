@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/orderedwork"
 	"github.com/lestrrat-3d/decad/internal/polynomial"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -128,58 +129,29 @@ func computeLoftChordedAllow(
 	areaCorrection := new(big.Rat)
 
 	capShares := make([][2]float64, len(pairs))
+	cells := chordedCells(pairs, vIdx, wIdx, verts, anchor, delta, reversed, wallAreas)
 	cell := 0
 	for i, p := range pairs {
-		n := len(p.V)
-		for j := range n {
+		for j := range p.V {
+			c := &cells[cell]
 			cell++
-			jn := (j + 1) % n
-			vLo, vHi := verts[vIdx[i][j]], verts[vIdx[i][jn]]
-			wLo, wHi := verts[wIdx[i][j]], verts[wIdx[i][jn]]
-			charged := !(p.Faceted[j] && p.MatchedDelta[j] <= 0)
-			reuseSpans := charged && proofbound.FiniteVec(vLo) && proofbound.FiniteVec(vHi) &&
-				proofbound.FiniteVec(wLo) && proofbound.FiniteVec(wHi)
-			var allows proofbound.CellAllows
-			var cellMatched, sideA, sideB float64
-			if reuseSpans {
-				// The cell bounds have already certified these exact side spans.
-				cellMatched = ChordCellDeltaUpper(p.MatchedDelta[j], delta)
-				allows, sideA, sideB = proofbound.CellAllowsWithSideSpansOf(
-					vLo, vHi, wLo, wHi, p.ArcUpperV[j], p.ArcUpperW[j], cellMatched,
-				)
-			} else {
-				// Uncharged and non-finite cells keep the original seam reading.
-				sideA = proofbound.CellSpanUpper(vLo, vHi)
-				sideB = proofbound.CellSpanUpper(wLo, wHi)
-			}
+			cellMatched, allows := c.matched, &c.allows
 			// The skirt runs along every HELD seam cell (this function's
 			// doc comment), so this sum precedes the charged-cell gate.
 			// ArcUpper bounds the true segment, and a held chord joining two
 			// displaced stations can be up to 2·delta longer, so each side
 			// takes the larger of that and the held chord's own exact length.
 			seamPerimeterUpper = proofbound.AbsSumUpper(seamPerimeterUpper,
-				math.Max(p.ArcUpperV[j], sideA),
-				math.Max(p.ArcUpperW[j], sideB),
+				math.Max(p.ArcUpperV[j], c.sideA),
+				math.Max(p.ArcUpperW[j], c.sideB),
 			)
-			if !charged {
+			if !c.charged {
 				// A faceted cell's held triangle pair IS its boundary; its
 				// vertex displacement is the accumulator's delta-keyed legs
 				// (this function's doc comment).
 				continue
 			}
 
-			// agent-docs/loft-design.md §5.2's matchedDelta row, at THIS cell:
-			// the cell's own chord-to-curve half composed with the held
-			// vertex displacement delta, which is what makes the bound a
-			// claim about the chord the build actually DREW rather than the
-			// ideal chord between the two points the record denotes. The
-			// per-cell composition is at most the build-wide matchedDelta
-			// (that term takes the same sum at the MAX cell), so it is
-			// the tighter of the two readings of the same row.
-			if !reuseSpans {
-				cellMatched = ChordCellDeltaUpper(p.MatchedDelta[j], delta)
-				allows = proofbound.CellAllowsOf(vLo, vHi, wLo, wHi, p.ArcUpperV[j], p.ArcUpperW[j], cellMatched)
-			}
 			cellWallUpper := allows.ChordCurveAreaUpper
 			wallAreaUpper = proofbound.AbsSumUpper(wallAreaUpper, cellWallUpper)
 			wallLeg = proofbound.AbsSumUpper(wallLeg, proofbound.ProductUpper(cellMatched, cellWallUpper))
@@ -201,46 +173,20 @@ func computeLoftChordedAllow(
 				}
 			}
 			twistVolumeUpper = proofbound.AbsSumUpper(twistVolumeUpper, allows.TwistVolumeAllow)
-			cellTwist := proofbound.CellTwistVolume(vLo, vHi, wLo, wHi)
 			// A zero volume correction also has zero moment corrections.
-			if cellTwist.Sign() != 0 {
-				cellMoment := proofbound.CellTwistMomentFromVolume(vLo, vHi, wLo, wHi, anchor, cellTwist)
-				if reversed {
-					cellTwist.Neg(cellTwist)
-					for axis := range cellMoment {
-						cellMoment[axis].Neg(cellMoment[axis])
-					}
-				}
-				proofarith.AddRat(twistVolumeCorrection, twistVolumeCorrection, cellTwist)
-				for axis := range cellMoment {
-					proofarith.AddRat(twistMomentCorrection[axis], twistMomentCorrection[axis], cellMoment[axis])
+			if c.twist.Sign() != 0 {
+				proofarith.AddRat(twistVolumeCorrection, twistVolumeCorrection, c.twist)
+				for axis := range c.moment {
+					proofarith.AddRat(twistMomentCorrection[axis], twistMomentCorrection[axis], c.moment[axis])
 				}
 			}
 			maxTwistOffsetUpper = math.Max(maxTwistOffsetUpper, allows.TwistOffsetUpper)
 
-			ruledLeg := proofbound.CellChordCurveAreaAllow(
-				vLo, vHi, wLo, wHi,
-				p.ArcUpperV[j], p.ArcUpperW[j], cellMatched,
-				p.TangentEnergyV[j], p.TangentEnergyW[j],
-			)
-			bilinearValue, bilinearBound := proofbound.CellBilinearArea(vLo, vHi, wLo, wHi)
-			bilinearAreaBound = proofbound.AbsSumUpper(bilinearAreaBound, bilinearBound)
-			var lowerLo, upperLo float64
-			if wallAreas != nil {
-				lowerLo, upperLo = wallAreas[2*(cell-1)].Lo, wallAreas[2*(cell-1)+1].Lo
-			} else {
-				vLoX := proofarith.XptOf(vLo)
-				lowerLo, _ = WallTriangleArea(proofarith.Xsub(proofarith.XptOf(vHi), vLoX), proofarith.Xsub(proofarith.XptOf(wHi), vLoX))
-				upperLo, _ = WallTriangleArea(proofarith.Xsub(proofarith.XptOf(wHi), vLoX), proofarith.Xsub(proofarith.XptOf(wLo), vLoX))
-			}
-			proofarith.AddRat(areaCorrection, areaCorrection, polynomial.MustRatOf(bilinearValue))
-			areaCorrection.Sub(areaCorrection, polynomial.MustRatOf(lowerLo))
-			areaCorrection.Sub(areaCorrection, polynomial.MustRatOf(upperLo))
-			stationLeg := proofbound.CellStationShiftAreaAllow(
-				vLo, vHi, wLo, wHi,
-				p.ArcUpperV[j], p.ArcUpperW[j], cellMatched, delta,
-			)
-			areaExcess = proofbound.AbsSumUpper(areaExcess, ruledLeg, stationLeg)
+			bilinearAreaBound = proofbound.AbsSumUpper(bilinearAreaBound, c.bilinearBound)
+			proofarith.AddRat(areaCorrection, areaCorrection, polynomial.MustRatOf(c.bilinear))
+			areaCorrection.Sub(areaCorrection, polynomial.MustRatOf(c.lowerLo))
+			areaCorrection.Sub(areaCorrection, polynomial.MustRatOf(c.upperLo))
+			areaExcess = proofbound.AbsSumUpper(areaExcess, c.ruledLeg, c.stationLeg)
 			twistAreaAllow = proofbound.AbsSumUpper(twistAreaAllow, allows.TwistAreaAllow)
 		}
 	}
@@ -267,4 +213,118 @@ func computeLoftChordedAllow(
 		CapAreaExcess:         capTube,
 		CapShares:             capShares,
 	}
+}
+
+// chordedCell holds the terms one wall cell adds to LoftChordedAllow. For a
+// cell that is not charged only sideA and sideB are set.
+type chordedCell struct {
+	charged                 bool
+	sideA, sideB            float64
+	matched                 float64
+	allows                  proofbound.CellAllows
+	twist                   *big.Rat
+	moment                  proofbound.RatV3 // set only for a nonzero twist
+	ruledLeg, stationLeg    float64
+	bilinear, bilinearBound float64
+	lowerLo, upperLo        float64
+}
+
+// The cells are handed out in blocks of chordedCellGrain, and a loft of fewer
+// than chordedCellMin cells is read on the calling goroutine.
+const (
+	chordedCellGrain = 8
+	chordedCellMin   = 32
+)
+
+// chordedCells reads every cell of pairs, in wall order. Each cell's terms
+// depend on that cell alone, so the cells are read on several goroutines; the
+// caller adds them up in order.
+func chordedCells(
+	pairs []LoopPair, vIdx, wIdx [][]int, verts []r3.Vec, anchor r3.Vec,
+	delta float64, reversed bool, wallAreas []WallArea,
+) []chordedCell {
+	type place struct{ loop, seg int }
+	var places []place
+	for i, p := range pairs {
+		for j := range p.V {
+			places = append(places, place{loop: i, seg: j})
+		}
+	}
+	cells := make([]chordedCell, len(places))
+	// The callback never fails, so neither does Each.
+	_, _ = orderedwork.Each(len(places), orderedwork.EachWorkers(len(places), chordedCellMin), chordedCellGrain, nil,
+		func(n int) error {
+			i, j := places[n].loop, places[n].seg
+			jn := (j + 1) % len(pairs[i].V)
+			corners := [4]r3.Vec{verts[vIdx[i][j]], verts[vIdx[i][jn]], verts[wIdx[i][j]], verts[wIdx[i][jn]]}
+			var areas []WallArea
+			if wallAreas != nil {
+				areas = wallAreas[2*n : 2*n+2]
+			}
+			cells[n].read(&pairs[i], j, corners, anchor, delta, reversed, areas)
+			return nil
+		})
+	return cells
+}
+
+// read sets c to the terms of cell j of p, whose held corners are vLo, vHi,
+// wLo and wHi in that order. areas holds the cell's two wall triangle areas,
+// or is nil.
+func (c *chordedCell) read(p *LoopPair, j int, corners [4]r3.Vec, anchor r3.Vec,
+	delta float64, reversed bool, areas []WallArea) {
+	vLo, vHi, wLo, wHi := corners[0], corners[1], corners[2], corners[3]
+	c.charged = !(p.Faceted[j] && p.MatchedDelta[j] <= 0)
+	if !c.charged {
+		c.sideA = proofbound.CellSpanUpper(vLo, vHi)
+		c.sideB = proofbound.CellSpanUpper(wLo, wHi)
+		return
+	}
+	// agent-docs/loft-design.md §5.2's matchedDelta row, at THIS cell:
+	// the cell's own chord-to-curve half composed with the held
+	// vertex displacement delta, which is what makes the bound a
+	// claim about the chord the build actually DREW rather than the
+	// ideal chord between the two points the record denotes. The
+	// per-cell composition is at most the build-wide matchedDelta
+	// (that term takes the same sum at the MAX cell), so it is
+	// the tighter of the two readings of the same row.
+	c.matched = ChordCellDeltaUpper(p.MatchedDelta[j], delta)
+	if proofbound.FiniteVec(vLo) && proofbound.FiniteVec(vHi) &&
+		proofbound.FiniteVec(wLo) && proofbound.FiniteVec(wHi) {
+		// The cell bounds have already certified these exact side spans.
+		c.allows, c.sideA, c.sideB = proofbound.CellAllowsWithSideSpansOf(
+			vLo, vHi, wLo, wHi, p.ArcUpperV[j], p.ArcUpperW[j], c.matched,
+		)
+	} else {
+		// Non-finite cells keep the original seam reading.
+		c.sideA = proofbound.CellSpanUpper(vLo, vHi)
+		c.sideB = proofbound.CellSpanUpper(wLo, wHi)
+		c.allows = proofbound.CellAllowsOf(vLo, vHi, wLo, wHi, p.ArcUpperV[j], p.ArcUpperW[j], c.matched)
+	}
+	c.twist = proofbound.CellTwistVolume(vLo, vHi, wLo, wHi)
+	if c.twist.Sign() != 0 {
+		c.moment = proofbound.CellTwistMomentFromVolume(vLo, vHi, wLo, wHi, anchor, c.twist)
+		if reversed {
+			c.twist.Neg(c.twist)
+			for axis := range c.moment {
+				c.moment[axis].Neg(c.moment[axis])
+			}
+		}
+	}
+	c.ruledLeg = proofbound.CellChordCurveAreaAllow(
+		vLo, vHi, wLo, wHi,
+		p.ArcUpperV[j], p.ArcUpperW[j], c.matched,
+		p.TangentEnergyV[j], p.TangentEnergyW[j],
+	)
+	c.bilinear, c.bilinearBound = proofbound.CellBilinearArea(vLo, vHi, wLo, wHi)
+	if areas != nil {
+		c.lowerLo, c.upperLo = areas[0].Lo, areas[1].Lo
+	} else {
+		vLoX := proofarith.XptOf(vLo)
+		c.lowerLo, _ = WallTriangleArea(proofarith.Xsub(proofarith.XptOf(vHi), vLoX), proofarith.Xsub(proofarith.XptOf(wHi), vLoX))
+		c.upperLo, _ = WallTriangleArea(proofarith.Xsub(proofarith.XptOf(wHi), vLoX), proofarith.Xsub(proofarith.XptOf(wLo), vLoX))
+	}
+	c.stationLeg = proofbound.CellStationShiftAreaAllow(
+		vLo, vHi, wLo, wHi,
+		p.ArcUpperV[j], p.ArcUpperW[j], c.matched, delta,
+	)
 }
