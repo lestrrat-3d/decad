@@ -1,9 +1,12 @@
 package pointquery
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
+	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -21,7 +24,7 @@ type Clearance struct {
 	OffSurface float64                 // largest rounding distance of A or B, millimetres
 }
 
-// maxClearancePairs is the most exact triangle-pair evaluations one MeshClearance call makes. It is a variable only
+// maxClearancePairs is the most triangle pairs one MeshClearance call counts. It is a variable only
 // so a test can lower it.
 var maxClearancePairs uint64 = proofbound.MaxFacetPairTestsPerCall
 
@@ -135,12 +138,14 @@ func (h *pairHeap) pop() pairEntry {
 // MeshClearance returns the least distance between the parity regions of the closed meshes a and b, with witness
 // points (agent-docs/mesh-import-design.md §16). It evaluates exact triangle pairs, zero-area triangles skipped,
 // in a dual traversal of both meshes' box trees, pruning a node pair only when its downward-rounded box bound
-// exceeds the upward-rounded best exact squared distance, so every pair that could tie is evaluated. Among equal
+// exceeds the upward-rounded best exact squared distance, so every pair that could tie is evaluated. A triangle pair
+// is counted but not evaluated when a float axis proves it farther than the best (trianglesBeyond), or when its boxes
+// prove that it can at most tie with a witness no smaller than the best one (surfaceTieSkip). Among equal
 // candidates the lexicographically smallest exact witness pair wins, so the witness does not depend on triangle or
 // vertex order. When the boundaries are disjoint, one vertex per shell decides whether either region contains a
 // shell of the other; containment is distance zero.
 //
-// A nil mesh is ErrDegenerate. More exact pair evaluations than proofbound.MaxFacetPairTestsPerCall is
+// A nil mesh is ErrDegenerate. More counted triangle pairs than proofbound.MaxFacetPairTestsPerCall is
 // ErrUnsupported carrying its work counts. A point location that is neither inside nor outside is ErrUnsupported,
 // and a location error is returned unchanged. A canceled context returns its error.
 func MeshClearance(ctx context.Context, a, b *PreparedMesh) (Clearance, error) {
@@ -251,6 +256,113 @@ func (m *PreparedMesh) withTriangles(tris [][3]int) *PreparedMesh {
 	return NewPreparedMesh(m.verts, tris)
 }
 
+func triangleCorners(verts []r3.Vec, tri [3]int) [3]r3.Vec {
+	return [3]r3.Vec{verts[tri[0]], verts[tri[1]], verts[tri[2]]}
+}
+
+// trianglesBeyond reports whether float arithmetic proves the squared distance of two triangles greater than
+// bestUpper. Such a pair neither improves on the best pair found nor ties it, so skipping its exact evaluation
+// leaves the least distance and its witness unchanged. The axis joins the pair's float nearest points, so the test
+// leaves little but the ties. False proves nothing, and nothing is beyond an infinite bestUpper.
+func trianglesBeyond(va, vb *[3]r3.Vec, bestUpper float64) bool {
+	return !math.IsInf(bestUpper, 1) && axisFloatSeparates(va, vb, witnessAxis(va, vb), bestUpper)
+}
+
+// trianglePairWithin returns trianglePairNearest's witness when its squared distance is at most bestUpper, and
+// otherwise some witness farther than bestUpper or none. va and vb are the float corners s and t lift.
+//
+// It evaluates the fifteen candidates in ascending order of their float distance and skips one that a float axis
+// proves farther than bestUpper or than a candidate already evaluated. A skipped candidate neither improves nor
+// ties, and the least of the candidates under pairWitness.better does not depend on their order. A pair a float
+// axis proves disjoint has no common point, so it skips the intersection tests as disjoint boxes do.
+func trianglePairWithin(va, vb *[3]r3.Vec, s, t [3]ratVec, boxesDisjoint bool, bestUpper float64) (pairWitness, error) {
+	if !boxesDisjoint && !trianglesBeyond(va, vb, 0) {
+		if x, ok := trianglePairHit(s, t); ok {
+			return pairWitness{distance: new(big.Rat), a: x, b: x}, nil
+		}
+	}
+	candidates := nearestCandidates(va, vb)
+	var best pairWitness
+	for i := range candidates {
+		c := &candidates[i]
+		if !math.IsInf(bestUpper, 1) && axisFloatSeparates(&c.va, &c.vb, c.axis, bestUpper) {
+			continue
+		}
+		w, err := c.exact(s, t)
+		if err != nil {
+			return pairWitness{}, err
+		}
+		if w.better(best) {
+			best = w
+			bestUpper = min(bestUpper, proofbound.RatFloatUp(w.distance))
+		}
+	}
+	return best, nil
+}
+
+// nearestCandidate is one of the fifteen feature pairs whose least distance is a disjoint triangle pair's distance:
+// a corner of one triangle against the other triangle, or an edge of each.
+type nearestCandidate struct {
+	// va and vb are the features' float corners, a shorter feature repeating one.
+	va, vb [3]r3.Vec
+	// axis joins the features' float nearest points, and length2 is its squared length.
+	axis    r3.Vec
+	length2 float64
+	kind    candidateKind
+	i, j    int
+}
+
+type candidateKind uint8
+
+const (
+	// Corner i of the first triangle against the second triangle.
+	cornerTriangle candidateKind = iota
+	// The first triangle against corner i of the second.
+	triangleCorner
+	// Edge i of the first triangle against edge j of the second.
+	edgeEdge
+)
+
+// exact is the candidate's exact least distance between the lifted triangles s and t, with its witness points.
+func (c *nearestCandidate) exact(s, t [3]ratVec) (pairWitness, error) {
+	switch c.kind {
+	case cornerTriangle:
+		distance, foot, err := triangleNearest(s[c.i], t[0], t[1], t[2])
+		return pairWitness{distance: distance, a: s[c.i], b: foot}, err
+	case triangleCorner:
+		distance, foot, err := triangleNearest(t[c.i], s[0], s[1], s[2])
+		return pairWitness{distance: distance, a: foot, b: t[c.i]}, err
+	default:
+		return segmentPairNearest(s[c.i], s[(c.i+1)%3], t[c.j], t[(c.j+1)%3]), nil
+	}
+}
+
+// nearestCandidates lists the fifteen feature pairs of the triangles va and vb by ascending float distance.
+func nearestCandidates(va, vb *[3]r3.Vec) [15]nearestCandidate {
+	var out [15]nearestCandidate
+	n := 0
+	add := func(c nearestCandidate, p, q r3.Vec) {
+		c.axis = p.Sub(q)
+		c.length2 = c.axis.Dot(c.axis)
+		out[n] = c
+		n++
+	}
+	for i := range 3 {
+		p, q := va[i], vb[i]
+		add(nearestCandidate{va: [3]r3.Vec{p, p, p}, vb: *vb, kind: cornerTriangle, i: i}, p, nearestOnTriangle(p, vb))
+		add(nearestCandidate{va: *va, vb: [3]r3.Vec{q, q, q}, kind: triangleCorner, i: i}, nearestOnTriangle(q, va), q)
+	}
+	for i := range 3 {
+		for j := range 3 {
+			a0, a1, b0, b1 := va[i], va[(i+1)%3], vb[j], vb[(j+1)%3]
+			p, q := nearestOnSegments(a0, a1, b0, b1)
+			add(nearestCandidate{va: [3]r3.Vec{a0, a1, a1}, vb: [3]r3.Vec{b0, b1, b1}, kind: edgeEdge, i: i, j: j}, p, q)
+		}
+	}
+	slices.SortStableFunc(out[:], func(a, b nearestCandidate) int { return cmp.Compare(a.length2, b.length2) })
+	return out
+}
+
 // closestTrianglePair returns the best exact triangle-pair witness of the mesh over vertsA indexed by treeA against
 // the mesh over vertsB indexed by treeB.
 func closestTrianglePair(ctx context.Context, vertsA []r3.Vec, treeA clearanceTree, vertsB []r3.Vec,
@@ -262,6 +374,7 @@ func closestTrianglePair(ctx context.Context, vertsA []r3.Vec, treeA clearanceTr
 	budget := proofbound.NewWorkBudget(ctx)
 	var best pairWitness
 	bestUpper := math.Inf(1)
+	var ties surfaceTieSkip
 	var pairs uint64
 	ia, ib := treeA.index, treeB.index
 	heap := make(pairHeap, 0, 64)
@@ -296,14 +409,21 @@ func closestTrianglePair(ctx context.Context, vertsA []r3.Vec, treeA clearanceTr
 								decaderr.ErrUnsupported, maxClearancePairs),
 							"mesh clearance pairs", pairs, maxClearancePairs)
 					}
-					w, err := trianglePairNearestWithDisjointBoxes(corners(exactA, treeA.tris[ia.order[sa]]),
-						corners(exactB, treeB.tris[ib.order[sb]]), triangleLower > 0)
+					triA, triB := treeA.tris[ia.order[sa]], treeB.tris[ib.order[sb]]
+					cornersA, cornersB := triangleCorners(vertsA, triA), triangleCorners(vertsB, triB)
+					if trianglesBeyond(&cornersA, &cornersB, bestUpper) ||
+						ties.boxesDominated(&ia.boxLo[sa], &ia.boxHi[sa], &ib.boxLo[sb], &ib.boxHi[sb]) {
+						continue
+					}
+					w, err := trianglePairWithin(&cornersA, &cornersB, corners(exactA, triA), corners(exactB, triB),
+						triangleLower > 0, bestUpper)
 					if err != nil {
 						return pairWitness{}, err
 					}
 					if w.better(best) {
 						best = w
 						bestUpper = proofbound.RatFloatUp(best.distance)
+						ties.set(best, bestUpper)
 					}
 				}
 			}

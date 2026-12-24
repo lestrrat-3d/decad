@@ -167,24 +167,9 @@ func trianglePairNearest(s, t [3]ratVec) (pairWitness, error) {
 // trianglePairNearestWithDisjointBoxes skips the exact intersection checks when a positive box lower bound already
 // proves the triangles disjoint.
 func trianglePairNearestWithDisjointBoxes(s, t [3]ratVec, boxesDisjoint bool) (pairWitness, error) {
-	var hit ratVec
-	found := false
 	if !boxesDisjoint {
-		consider := func(x ratVec) {
-			if !found || pointLess(x, hit) {
-				hit, found = x, true
-			}
-		}
-		for i := range 3 {
-			if x, ok := segmentTriangleHit(s[i], s[(i+1)%3], t[0], t[1], t[2]); ok {
-				consider(x)
-			}
-			if x, ok := segmentTriangleHit(t[i], t[(i+1)%3], s[0], s[1], s[2]); ok {
-				consider(x)
-			}
-		}
-		if found {
-			return pairWitness{distance: new(big.Rat), a: hit, b: hit}, nil
+		if x, ok := trianglePairHit(s, t); ok {
+			return pairWitness{distance: new(big.Rat), a: x, b: x}, nil
 		}
 	}
 	var best pairWitness
@@ -214,4 +199,25 @@ func trianglePairNearestWithDisjointBoxes(s, t [3]ratVec, boxesDisjoint bool) (p
 		}
 	}
 	return best, nil
+}
+
+// trianglePairHit returns the lexicographically smallest of the points the six exact segment–triangle tests of s and
+// t report, and whether the closed triangles share a point.
+func trianglePairHit(s, t [3]ratVec) (ratVec, bool) {
+	var hit ratVec
+	found := false
+	consider := func(x ratVec) {
+		if !found || pointLess(x, hit) {
+			hit, found = x, true
+		}
+	}
+	for i := range 3 {
+		if x, ok := segmentTriangleHit(s[i], s[(i+1)%3], t[0], t[1], t[2]); ok {
+			consider(x)
+		}
+		if x, ok := segmentTriangleHit(t[i], t[(i+1)%3], s[0], s[1], s[2]); ok {
+			consider(x)
+		}
+	}
+	return hit, found
 }
