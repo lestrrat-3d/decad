@@ -40,14 +40,14 @@ func (f *foldScan) settle() error {
 	return scan()
 }
 
-// unscannedContact is the contact refusal of an attempt whose moved mesh was
+// unscannedContactError is the contact refusal of an attempt whose moved mesh was
 // not scanned for a fold.
-type unscannedContact struct {
+type unscannedContactError struct {
 	error
 	fold *foldScan
 }
 
-func (u unscannedContact) Unwrap() error { return u.error }
+func (u unscannedContactError) Unwrap() error { return u.error }
 
 // foldLast is attempt with the fold scan left until the gates have passed. The
 // outcome is the one of an attempt that scans first, but for a contact refusal,
@@ -61,7 +61,7 @@ func foldLast(ctx context.Context, attempt func(context.Context, map[int]pieceSh
 			return ev, err
 		}
 		if _, touch := errors.AsType[*meshbool.TouchContactError](err); touch {
-			return ev, unscannedContact{error: err, fold: fold}
+			return ev, unscannedContactError{error: err, fold: fold}
 		}
 		if ferr := fold.settle(); ferr != nil {
 			return Evaluation{}, ferr
@@ -72,7 +72,7 @@ func foldLast(ctx context.Context, attempt func(context.Context, map[int]pieceSh
 
 // settleFold runs the scan err left (foldLast), if any.
 func settleFold(err error) error {
-	if u, ok := errors.AsType[unscannedContact](err); ok {
+	if u, ok := errors.AsType[unscannedContactError](err); ok {
 		return u.fold.settle()
 	}
 	return nil
