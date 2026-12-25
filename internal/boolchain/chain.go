@@ -202,7 +202,7 @@ func Expandable(src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body,
 func RecordedOperands(budget *proofbound.WorkBudget, src RecordedSource, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool, error) {
 	recorded := false
 	switch p := n.Payload.(type) {
-	case breprecord.Payload, stackedrecord.Payload, revolveinset.Payload, pipejoin.Payload:
+	case breprecord.Payload, stackedrecord.Payload, revolveinset.Payload, revolveinset.Bored, pipejoin.Payload:
 		if n.PrivateShift != nil {
 			return 0, nil, false, nil
 		}

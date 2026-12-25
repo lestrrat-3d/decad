@@ -52,6 +52,9 @@ func AuditsFacetContact(p topo.Payload) bool {
 	if _, ok := p.(pipejoin.Payload); ok {
 		return true
 	}
+	if _, ok := p.(revolveinset.Bored); ok {
+		return true
+	}
 	if sp, ok := p.(sweeprecord.Payload); ok {
 		return len(sp.Spans) != 0 || sp.Arc
 	}

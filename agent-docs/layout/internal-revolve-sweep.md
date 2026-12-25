@@ -44,8 +44,8 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/revolveplan/` | Revolve and chain records, node builders, mesh walks, pair gates and complete ring proof. Root `revolvePayload` aliases its record. See evaluator §6, §8; general-boolean §3; surface-intersection §2.1; revolve-axis. |
 | `internal/revolvebore/` | Operand gates for an axial prism bore through a Revolve, and the exact map of a coaxial prism into the Revolve's axial frame. |
 | `internal/revolveseat/` | Clips a full Revolve at the cap level of a coaxial prism that contains its part on the prism side, with the exact containment and inside checks, and admits a turned hole into a prism. See coplanar-contact §29. |
-| `internal/revolveboretess/` | Cap rim extraction and exact held-plane checks for Revolve bore meshes, the meshes of a prism with turned holes or a joined pipe, and the proof that a whole cap is clear. |
+| `internal/revolveboretess/` | Cap rim extraction and exact held-plane checks for Revolve bore meshes, the meshes of a prism with turned holes or a joined pipe and of a turned part with straight holes, and the proof that a whole cap is clear. |
 | `internal/pipejoin/` | The record of a straight prism with a bent round bar standing on its caps: its admission and body. See coplanar-contact §29.7. |
-| `internal/revolveinset/` | The record of a straight prism less turned holes: its cuts, body and face names. See coplanar-contact §29.6. |
+| `internal/revolveinset/` | The records of a straight prism less turned holes and of a turned part less straight ones: cuts, body and face names. See coplanar-contact §29.6, §29.8. |
 | `internal/revolvesampling/` | Revolve meridian junctions, stations, samples and section readings. |
 | `internal/revolveproof/` | Meridian envelopes, facet budgets, circular and fitted-spline meridian volume charges, cell bounds, chain-arc source density, and point-Loft sector source contacts, root, seat and exterior-path proofs. See tessellation §8–§11, sweep §15.9, revolve-loft-sector and revolve-axis. |

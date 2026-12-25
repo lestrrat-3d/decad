@@ -1756,7 +1756,31 @@ point open. `Body.Section` refuses the body, as it refuses the ordinary result.
 **Mesh** (`revolveboretess.Join`). The two parts' meshes are sewn as in §29.6, with the bar's triangles left as they are.
 A cap the bar stands on is never proved whole, since the bar rises above it. Its facets stay in the check of single pairs.
 
-### 29.8 Tests
+### 29.8 A turned part with straight holes
+
+A ball intersected with a plate that has a hole through both flat ends of the result is a turned part less a straight prism.
+`revolveinset.Bored` records it exactly: the turned part, the whole Revolve it was cut from, the plate without its holes and
+one prism (a post) per hole. `Intersect` builds it. With `P₀` the plate without its holes `Hᵢ`, `(P₀ − ∪Hᵢ) ∩ T = (P₀ ∩ T) − ∪Hᵢ`.
+
+**Admission** (`revolveseat.CommonBored`). All comparisons are exact.
+
+- `Section` (§29.5) reads `P₀ ∩ T`. Its meridian keeps to the axis in lines, has one flat segment from the axis in each cap,
+  and lines and arcs elsewhere.
+- `inner` is the least distance from the axis over the ends of the flat segments and of the other lines, less the charge of a
+  cut end. An arc counts by the lines beside it: its ends are equally far from its centre and its circle reaches across the
+  axis, so its distance from the axis is least at an end. The part holds every point nearer than `inner` between the caps.
+- Each hole of the plate is wholly outside the radius `band` of §29.5, and leaves nothing behind, or wholly inside `inner`
+  (`revolvebore.InsideRadius`). At least one is inside. Holes of one section are apart from each other already.
+
+Each post then runs from flat end to flat end and meets no other wall. The body, its measurements, its second shape, its section
+and its mesh follow §29.6 with the turned part in the prism's place and the posts in the turned holes' place
+(`openCaps` and `sew` in `revolveinset`, `sew` in `revolveboretess`). The body has the turned part's diameter, because no hole
+reaches the wall. A point is located by the whole Revolve, the plate without its holes and the complement of each post.
+
+A hole that touches or crosses the wall between the flat ends, a part that ends in a point or a step, and a later straight cut
+of the record take the ordinary Boolean.
+
+### 29.9 Tests
 
 | Test | Fixture | Asserts |
 |---|---|---|
@@ -1786,3 +1810,5 @@ A cap the bar stands on is never proved whole, since the bar rises above it. Its
 | `TestReachCountsALineBetweenTheLevels` | a cone that runs on past a cap | the radius at the cap when both ends are exact, and the far end's with its charge when one is cut |
 | `TestAxialPrismNamesSourceSegments` | a mapped four-sided prism, its normal along the axis and against it, its section turned by quarters | each mapped segment is the image of the source segment it names |
 | `TestSeatClearanceAndWinding` | lines, centred and offset arcs, reversed arcs, circles | exact clearance at and inside the radius; which carriers come strictly inside; winding inside and outside; walls facing out or in |
+| `TestBallMeetsHoledPlateExactly` | a ball and a plate with one hole, two holes and one clear of the ball, and ends of two sizes; both orders and a moved result | two flat faces, one sphere and a cylinder per hole inside, the volume within a bound under 1e-6 mm³, points in and on a hole, a mesh and `Verify` Sound |
+| `TestBallMeetsPlateHoleAtItsRim` | a hole that touches the rims of the flat ends from inside, and one that crosses them | not the record: a refusal or a mesh whose stated bound holds the true volume |

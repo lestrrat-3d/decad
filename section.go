@@ -169,7 +169,7 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		}
 		return nil, nil, err
 	}
-	if b.turnedHoles() { // no slab record, so the two operands answer
+	if b.sewnRecord() && !b.joinedPipe() { // no slab record, so the two operands answer
 		return booleanHistorySection(ctx, b, plane)
 	}
 	if fp, ok := payload.(facetedPayload); ok {

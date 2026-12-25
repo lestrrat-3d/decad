@@ -3916,3 +3916,5 @@
 9	1.00	TestTiltedCutMisses
 9	4.32	TestTurnedSolidRingOfSlotsMesh
 10	0.37	TestTurnedCutMeshLevels
+9	1.00	TestBallMeetsHoledPlateExactly
+9	1.00	TestBallMeetsPlateHoleAtItsRim

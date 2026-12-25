@@ -663,7 +663,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	keep := func(result *Body) {
 		if ofStored {
 			result.fromMeshes = true // it is the ordinary result already
-		} else if result.turnedHoles() || result.joinedPipe() {
+		} else if result.sewnRecord() {
 			result.keepBoolean(ctx, op, a, b, ref, cfg)
 		} else if !cfg.ordinary && (partial || a.spare != nil || b.spare != nil) {
 			result.keepMesh(ctx, op, a, b, ref, cfg)
@@ -709,6 +709,14 @@ func (b *Body) turnedHoles() bool {
 func (b *Body) joinedPipe() bool {
 	_, ok := ownNode(b).ReadPayload().(pipejoin.Payload)
 	return ok
+}
+
+// sewnRecord reports that b's own shape is one of the records of parts sewn together at their flat faces: a prism with
+// turned holes or a joined pipe, or a turned part with straight holes (agent-docs/coplanar-contact-design.md §29.8). The
+// ordinary Boolean is then its second shape.
+func (b *Body) sewnRecord() bool {
+	_, ok := ownNode(b).ReadPayload().(revolveinset.Bored)
+	return ok || b.turnedHoles() || b.joinedPipe()
 }
 
 // cutTurned cuts tool from target in the record that target's own shape is. It returns no body where target is no such

@@ -94,24 +94,7 @@ func HoldsDisc(profile momentinput.Profile, circle sectionrecord.CircleSeg) bool
 
 // holds proves the closed disc of radius reach about centre strictly inside profile and clear of its holes.
 func holds(profile momentinput.Profile, centre point, reach *big.Rat) bool {
-	about := func(segs []sectionrecord.CurveSegment) ([]carrier, bool) {
-		out := make([]carrier, len(segs))
-		for i, seg := range segs {
-			k, ok := readCarrier(seg)
-			if !ok {
-				return nil, false
-			}
-			if !k.circle {
-				k.a, k.b = k.a.sub(centre), k.b.sub(centre)
-			}
-			if k.arc {
-				k.c = k.c.sub(centre)
-			}
-			out[i] = k
-		}
-		return out, len(out) != 0 && len(out) <= maxSegments
-	}
-	walls, ok := about(profile.Outer.Segments)
+	walls, ok := carriersAbout(profile.Outer.Segments, centre)
 	if !ok {
 		return false
 	}
@@ -123,16 +106,36 @@ func holds(profile momentinput.Profile, centre point, reach *big.Rat) bool {
 		return false
 	}
 	// A hole that stays outside the disc takes nothing the Revolve holds between the levels.
-	for _, hole := range profile.Holes {
-		rim, ok := about(hole.Segments)
-		if !ok || slices.ContainsFunc(rim, func(k carrier) bool { return !k.clears(reach) }) {
-			return false
-		}
-		if around, decided := insideLoop(rim); !decided || around != 0 {
-			return false
-		}
+	return !slices.ContainsFunc(profile.Holes, func(hole sectionrecord.LoopRecord) bool { return !outside(hole, centre, reach) })
+}
+
+// outside proves the closed disc of radius reach about centre outside the loop hole and clear of it.
+func outside(hole sectionrecord.LoopRecord, centre point, reach *big.Rat) bool {
+	rim, ok := carriersAbout(hole.Segments, centre)
+	if !ok || slices.ContainsFunc(rim, func(k carrier) bool { return !k.clears(reach) }) {
+		return false
 	}
-	return true
+	around, decided := insideLoop(rim)
+	return decided && around == 0
+}
+
+// carriersAbout reads a loop's carriers in coordinates about centre.
+func carriersAbout(segs []sectionrecord.CurveSegment, centre point) ([]carrier, bool) {
+	out := make([]carrier, len(segs))
+	for i, seg := range segs {
+		k, ok := readCarrier(seg)
+		if !ok {
+			return nil, false
+		}
+		if !k.circle {
+			k.a, k.b = k.a.sub(centre), k.b.sub(centre)
+		}
+		if k.arc {
+			k.c = k.c.sub(centre)
+		}
+		out[i] = k
+	}
+	return out, len(out) != 0 && len(out) <= maxSegments
 }
 
 // openings finds the flat segments of a turned part that lie in the caps at low and high, and proves the rest of the part

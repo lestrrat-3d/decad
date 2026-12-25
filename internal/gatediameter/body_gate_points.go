@@ -18,6 +18,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
@@ -326,6 +327,12 @@ func BodyGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body *to
 		return vertexGatePoints(budget, body, 0)
 	case revolveplan.Payload:
 		if g, ok, err := revolveGatePoints(budget, pl); err != nil || ok {
+			return g, ok, err
+		}
+		return vertexGatePoints(budget, body, 0)
+	case revolveinset.Bored:
+		// No hole reaches the wall of the turned part, where its farthest points lie, so the body has that part's diameter.
+		if g, ok, err := revolveGatePoints(budget, pl.Turned); err != nil || ok {
 			return g, ok, err
 		}
 		return vertexGatePoints(budget, body, 0)
