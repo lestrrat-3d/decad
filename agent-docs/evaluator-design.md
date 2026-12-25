@@ -734,6 +734,18 @@ Every step that states a recorded wall again hands the record on:
 | A draft wall (`prismrecord.NewLeaningRecord`) | the turn of the line or the move of the centre it leans from |
 | Copies of faces (`Stitch`, `Unstitch`, `PatchEdges`) and faces a mesh Boolean keeps | the face's own `NormalRecord` |
 
+The flat ends of a coil, of a loft and of a mitred sweep carry a `NormalRecord` too (`topobuild.FlatEnd`). Their tag is a
+plane through three rounded corners, which on a part far from the origin turns by much more than its own arithmetic. The
+charge is the distance from the tag's normal to that of the plane the record puts the end in:
+
+| End | Its recorded plane |
+|---|---|
+| A coil's (`coilshell.endRecord`) | the half-plane about the axis at the end's recorded turn |
+| A loft's (`topobuild.PlacedFlatEnd`) | the section's frame under the placement, each held number read as it stands |
+| A mitred sweep's (`sweepmitre.endRecord`) | the plane through the exact corners of one of the end's triangles |
+
+The end of a stopped thread keeps the coil's through the cut.
+
 Every other planar face is judged by its tag alone, and its bound does not cover the step from a record to the tag: a cap
 of a displaced section, a rim band of a blended cap loop and a replaced payload. A native face whose recorded direction
 has no provable length is judged by its tag too.

@@ -14,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
@@ -251,6 +252,11 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 	// (loftmesh.Assemble), so each cap denotes its own section plane.
 	capStart.CapRecord = &topo.CapRecord{Frame: pl.Frame0, Xform: pl.Xform}
 	capEnd.CapRecord = &topo.CapRecord{Frame: pl.Frame1, Xform: pl.Xform}
+	for i, end := range [2]*topo.Face{capStart, capEnd} {
+		if tag, ok := end.Surface.(surfacegeom.Plane); ok {
+			end.NormalRecord = topo.RefNormalRecord(topobuild.PlacedFlatEnd([2]r3.Frame{pl.Frame0, pl.Frame1}[i], pl.Xform, tag))
+		}
+	}
 	markChordedFaces(a.Cell, pairs, walls, capStart, capEnd)
 	for k, wall := range walls {
 		li, cell := a.Cell[k][0], a.Cell[k][1]

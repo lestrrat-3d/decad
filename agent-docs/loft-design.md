@@ -553,7 +553,8 @@ have. That carve-out is what the vertices' own standing does not reach: the
 SURFACE parameters are the exact answer for the vertices handed to them, while
 the face's `Area()` and every vertex `Position()` on it carry `delta` (§8).
 Cap faces (`capStart`, `capEnd`) are `Plane`s over a polygon-with-holes
-region, exactly as an Extrude cap is.
+region, exactly as an Extrude cap is. Each cap's tag is a plane through three held corners, and its `NormalRecord` states how
+far that plane's normal is from the normal of the section's frame under the placement (`topobuild.PlacedFlatEnd`).
 
 ### 5.1 Chord chain for a same-kind circular or Tier A free-form pair
 

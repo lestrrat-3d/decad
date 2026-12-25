@@ -140,6 +140,12 @@ func TurnedAllow(axis, radial r3.Vec, turns float64, left bool, held r3.Vec) (fl
 	return unitDirAllow(proofbound.IvVec3Sub(proofbound.IvVec3Mul(side, cos), proofbound.IvVec3Mul(r, sin)), held)
 }
 
+// EnclosedAllow bounds the distance from held to the unit vector along dir, an enclosed direction. A status other than
+// Proven gives no bound: the enclosure does not separate the direction from zero.
+func EnclosedAllow(dir proofbound.IvVec3, held r3.Vec) (float64, Status) {
+	return unitDirAllow(dir, held)
+}
+
 // unitDirAllow is the whole file's answer: an upper bound on the distance
 // between the direction an arm computed and the exact unit normal its own
 // enclosure names.
