@@ -39,7 +39,7 @@ func readStackBrep(budget *proofbound.WorkBudget, bp breprecord.Payload) (readin
 		if bp.Stack != nil ||
 			len(cut.Target.Profile.Holes) != 1 || len(cut.Tool.Profile.Holes) != 0 ||
 			cut.Target.SectionDelta != 0 || cut.Tool.SectionDelta != 0 ||
-			len(bp.Faces) == 0 || len(bp.LoopBands) != 0 || bp.BossShell != nil || bp.PocketShell != nil {
+			len(bp.Faces) == 0 || bp.HasPatches() {
 			return unread{}, nil
 		}
 		for _, face := range bp.Faces {
@@ -62,7 +62,7 @@ func readStackBrep(budget *proofbound.WorkBudget, bp breprecord.Payload) (readin
 	}
 	stack := bp.Stack
 	if stack == nil || stack.Delta != 0 || len(bp.Faces) == 0 ||
-		len(bp.LoopBands) != 0 || bp.BossShell != nil || bp.PocketShell != nil {
+		bp.HasPatches() {
 		return unread{}, nil
 	}
 	for _, face := range bp.Faces {

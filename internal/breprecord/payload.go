@@ -425,6 +425,9 @@ type Payload struct {
 	Junctions   []BandJunction
 	BossShell   *prismshell.BossShellBand
 	PocketShell *prismshell.PocketShellBand
+	// BoxBevel is the chamfer of a box's twelve outer edges
+	// (agent-docs/modify-design.md Part G §4.3d); nil for every other record.
+	BoxBevel *BoxBevel
 	// loopPatches is each band's patch geometry, beside its role
 	// chamferLoop(f,l,p), in band order, nil for a fillet band, whose
 	// patches the readers take from the band record and the body's faces

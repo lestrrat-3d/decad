@@ -141,6 +141,12 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 				return retainedblend.Chamfer(ctx, env, view, fp, edges, dmm, dDelta, ref)
 			})
 	}
+	// All twelve outer edges of a box, with or without edges inside it.
+	if body, matched, err := boxBevel(ctx, env, b, loopCall); err != nil && matched {
+		return viewBlendAfter(ctx, viewBlend, err)
+	} else if matched || err != nil {
+		return Result{Body: body}, err
+	}
 	route, err := Receiver(ctx, env, b, loopCall)
 	if err != nil {
 		return viewBlendAfter(ctx, viewBlend, err)

@@ -226,7 +226,7 @@ func classBFaceView(ctx context.Context, payload topo.Payload, lift lifts) (brep
 		// record is no face view of the body (agent-docs/modify-design.md Part G
 		// Table DG's DG4): the pair takes the mesh path, but for a Cut clear of
 		// every band (bandsClear).
-		if len(p.LoopBands) > 0 && (!lift.bands || !wholeLoopBands(p)) || p.BossShell != nil || p.PocketShell != nil {
+		if len(p.LoopBands) > 0 && (!lift.bands || !wholeLoopBands(p)) || p.BossShell != nil || p.PocketShell != nil || p.BoxBevel != nil {
 			return breprecord.Payload{}, false, nil
 		}
 		return p, true, nil
