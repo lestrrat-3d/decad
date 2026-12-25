@@ -231,36 +231,48 @@ func ownWant(want []bool, n int) []bool {
 }
 
 func bindUnplaced(payload *facetedrecord.Payload, own *meshbool.AlongRead, round float64, bmA, bmB *meshbool.BoolMesh) {
-	at := map[r3.Vec]struct{}{}
+	// What is stated of a position is how far its true corner lies from it at most, +Inf for no statement. Two statements
+	// of one position may be of two corners, so the larger holds.
+	at := map[r3.Vec]float64{}
 	if own != nil {
-		for _, p := range own.Points {
-			if !p.Rests {
-				at[p.At] = struct{}{}
+		for i, p := range own.Points {
+			if p.Rests {
+				continue
 			}
+			reach := math.Inf(1)
+			if len(own.Reach) == len(own.Points) {
+				reach = own.Reach[i]
+			}
+			at[p.At] = max(at[p.At], reach)
 		}
 	}
 	for _, bm := range [2]*meshbool.BoolMesh{bmA, bmB} {
 		for v, marked := range bm.Unplaced {
 			if marked {
-				at[bm.Verts[v]] = struct{}{}
+				at[bm.Verts[v]] = math.Inf(1)
 			}
 		}
 	}
 	if len(at) == 0 {
 		return
 	}
-	marks := make([]bool, len(payload.Verts))
+	marks, reach := make([]bool, len(payload.Verts)), make([]float64, len(payload.Verts))
 	for v, p := range payload.Verts {
-		if _, ok := at[p]; ok {
-			marks[v] = true
-			continue
+		if far, ok := at[p]; ok {
+			marks[v], reach[v] = true, far
 		}
-		for q := range at {
-			if round > 0 && p.Sub(q).Len() <= 4*round {
-				marks[v] = true
-				break
+		for q, far := range at {
+			if round > 0 && q != p && p.Sub(q).Len() <= 4*round {
+				// The vertex stands for every corner this near, and lies that much farther from each.
+				marks[v], reach[v] = true, max(reach[v], proofbound.AbsSumUpper(far, 4*round*(1+0x1p-40)))
 			}
 		}
 	}
+	for v := range reach {
+		if math.IsInf(reach[v], 1) {
+			reach[v] = 0
+		}
+	}
 	payload.BindUnplaced(marks)
+	payload.BindUnplacedReach(reach)
 }
