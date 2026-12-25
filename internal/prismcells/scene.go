@@ -122,6 +122,7 @@ func buildSceneRegions(budget *proofbound.WorkBudget, limit SceneLimit, regionsA
 					}
 				case w.IsCircular() && w.Closed:
 					center := reexpressPt(sectionrecord.Point2{U: w.CU, V: w.CV})
+					reexpressPt(circleReach(w.CU, w.CV, w.Radius))
 					key := entityKey{kind: 2, a: center, radius: w.Radius}
 					if _, ok := entities[key]; !ok {
 						tag(s.CreateCircle(point(center), w.Radius), segment, authoredReversed)
@@ -187,4 +188,10 @@ func finishScene(s *sketch.Sketch, limit SceneLimit, tags map[sketch.Entity]Orig
 		return nil, nil, SceneWalkCharge{}, err
 	}
 	return s, tags, charge, nil
+}
+
+// circleReach is a point at least as far from the origin as any point of the circle. A whole circle's centre is the only
+// point its re-expression maps, so mapping this one too charges the placement at the circle's full reach.
+func circleReach(u, v, radius float64) sectionrecord.Point2 {
+	return sectionrecord.Point2{U: proofbound.AbsSumUpper(u, v, radius)}
 }

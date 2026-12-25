@@ -1071,12 +1071,16 @@ Four separate things can displace the rebuilt section, and the result carries
 all four.
 
 **The re-expression, `δ_reexpress`.** Operand B's re-expressed coordinates carry
-it; operand A's are unchanged and carry nothing. It charges the rounding of
-applying the composed float map (`prismplacement.Point`).
+it; operand A's are unchanged and carry nothing. It charges two things
+(`prismplacement.Point`): the rounding of applying the composed float map, and
+how far that map itself lies from the exact one. `prismplacement.Compose`
+measures the second in exact arithmetic as a fixed distance plus a factor times
+the point's distance from B's origin (`TransError`, `TurnError`), so every route
+that maps B through `Compose` carries it. The factor also covers a radius the
+scene keeps while the map stretches it.
 
-The composed map is itself rounded, so for one class of pair `δ_reexpress` also
-charges, per mapped point, the distance from the held point to the exact `p + t`
-(`prismcells.NewChargedReexpression`). The class is: equal frame `U` and `V`,
+For one class of pair the distance from each held point to the exact `p + t`
+replaces the second charge (`prismcells.NewChargedReexpression`). The class is: equal frame `U` and `V`,
 equal placement bases, every stored float finite, a map that is not singular, an
 exact axial coefficient of zero, and a B record, holes included, of lines and
 whole circles whose lines keep distinct mapped ends. `t` is solved exactly from
@@ -1089,10 +1093,9 @@ section lies; contacts are still decided on the held points. It applies on the
 routes that build one prism from two plain prisms: the analytic Union and Cut,
 Intersect (with and without holes) and Verify's overlap-volume reading. An arc
 in B, operands turned within their planes, and a pair whose exact offset off the
-plane passes G3's rounded level comparison are outside the class. The stacked,
-grouped and BRep routes use the composed map without this charge, even for a
-pair inside the class. In these only the application rounding, if any, is
-charged, and the result can publish a short bound. The stepped through-bore
+plane passes G3's rounded level comparison are outside the class, and the
+stacked, grouped and BRep routes do not use it; they carry `Compose`'s charge.
+The stepped through-bore
 (`classbgeom.cutSteppedBore`) takes its analytic route only where the composed
 translation and all three columns equal the exact map between the two placements
 (`prismplacement.ComposeExact`, which first drops a placement the two share);
