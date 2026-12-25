@@ -270,6 +270,7 @@ func (r *chainRewrite) buildStrip(ctx context.Context) error {
 	}
 	for k, m := range ch.members {
 		s := &r.strips[k]
+		var proven spherepipe.Proven
 		for d := 0; ; d++ {
 			var start, end *spherepipe.EndColumn
 			lo, hi := s.u0, s.u1
@@ -322,7 +323,7 @@ func (r *chainRewrite) buildStrip(ctx context.Context) error {
 			}
 			first := try.first()
 			p, full, err := spherepipe.ProveWithin(ctx, m.pipe, spherepipe.Grid{Stations: st, Rows: rows, Start: start,
-				End: end}, r.sign, func(i, j int) r3.Vec { return r.verts[grid[first+i][j]] }, chordMax)
+				End: end, Proven: &proven}, r.sign, func(i, j int) r3.Vec { return r.verts[grid[first+i][j]] }, chordMax)
 			if err != nil {
 				return err
 			}
