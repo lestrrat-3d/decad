@@ -44,7 +44,7 @@ type blindEdgeSnapshot struct {
 	faces                [2]*topo.Face
 	count                int
 	scalars              [4]uint64
-	flags                [5]bool
+	flags                [6]bool
 	selector             r3.Vec
 }
 
