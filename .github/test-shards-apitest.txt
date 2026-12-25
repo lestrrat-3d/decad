@@ -3497,7 +3497,7 @@
 15	7.50	TestFacetedRetainedBlendArcEndPlane
 15	18.00	TestFacetedRetainedBlendNotchedRound
 15	4.30	TestFacetedRetainedBlendRevolvedShaft
-15	80.00	TestFacetedRetainedBlendSphereChainAfterArcTangentTorus
+4	80.00	TestFacetedRetainedBlendSphereChainAfterArcTangentTorus
 15	3.70	TestFacetedRetainedBlendStraight
 15	0.01	TestFeatureCommandsRefuseMethodFaultsAtTheirGate
 15	0.03	TestFilletContactToleranceScaleInvariant
@@ -3622,9 +3622,9 @@
 15	77.70	TestSweepAxialCutMissesTakeTheMeshPath
 15	0.01	TestSweepChainCompositeRefusals
 15	0.01	TestSweepChainStagedSurveyNamesPayloadClass
-15	21.10	TestSweepHelixClosePitchMultipleTurns
+4	21.10	TestSweepHelixClosePitchMultipleTurns
 15	0.01	TestSweepHelixRefusesUnattachedAndOffCenterSections
-15	8.00	TestSweepManyBendTubeTessellates
+4	8.00	TestSweepManyBendTubeTessellates
 15	0.04	TestSweepMitredRefusals
 15	0.40	TestSweepMitredTreeBranch
 15	0.02	TestSweepPairPlanarDepartureFromEdge

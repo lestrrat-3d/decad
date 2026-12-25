@@ -682,4 +682,4 @@
 15	0.88	TestSharedConeAttemptKeepsCeiling
 15	4.02	TestSharedConeDroppedTrialLeavesNoState
 15	0.29	TestSharedConeKeptTrialWritesState
-15	4.19	TestSharedConeOppositeSides
+12	4.19	TestSharedConeOppositeSides
