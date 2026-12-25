@@ -77,9 +77,13 @@ commit the result.
   handedness and lookup. `examples/thread/leadin/` owns thread lead-in geometry.
   Other examples stay in `examples/`. The independent examples job runs the
   whole subtree with Go's package parallelism, without test-name assignments.
-- Keep independent internal-package jobs and dynamics independent of the
-  race-binary artifact. The workflow's dedicated-package exclusions must match
-  its dedicated runners; `TestCIWorkflowRaceShardsCoverEveryPackage` checks them.
+- Keep independent package jobs and dynamics independent of the
+  race-binary artifact. The `test` job runs the longest packages in dedicated
+  groups, one runner each, and every other package in the `packages` group,
+  which lists the packages and drops the dedicated ones. The workflow's
+  dedicated-package exclusions must match its dedicated runners, so no package
+  runs twice or not at all; `TestCIWorkflowRaceShardsCoverEveryPackage` checks
+  them. Regroup only from package times measured in one run.
 - The `CI gate` job in `ci.yml` is the one required status check on `main`.
   It needs every other job and fails when any failed or was cancelled. A new
   job joins its `needs` list; shard names need no rules change.

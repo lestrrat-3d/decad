@@ -577,8 +577,9 @@ jobs:
       - name: Save Go build cache
         uses: ./.github/actions/go-build-cache-save
 
-  # Keep the longest internal packages on separate runners. The general
-  # runner discovers all other internal packages, including newly added ones.
+  # Keep the longest packages on separate runners, grouped by measured time.
+  # The general runner discovers all other packages, including newly added
+  # ones: it lists them and drops exactly the ones a dedicated group names.
   # Internal jobs compile without the root package; dynamics builds it itself.
   test:
     strategy:
@@ -596,6 +597,30 @@ jobs:
             race: "-race"
             shard: ""
             packages: "./internal/meshbool/"
+            timeout: "10m"
+          - os: ubuntu-latest
+            group: public
+            race: "-race"
+            shard: ""
+            packages: "./bodywire/ ./report/ ./linkage/ ./internal/intervaljet/ ./internal/clearance/pairkernel/ ./internal/sectionaudit/ ./internal/helicalsweep/ ./internal/prismcells/ ./internal/raster/"
+            timeout: "10m"
+          - os: ubuntu-latest
+            group: pointquery
+            race: "-race"
+            shard: ""
+            packages: "./internal/pointquery/"
+            timeout: "10m"
+          - os: ubuntu-latest
+            group: blend
+            race: "-race"
+            shard: ""
+            packages: "./internal/retainedblend/ ./internal/spherepipe/ ./internal/screwshell/ ./internal/coilshell/"
+            timeout: "10m"
+          - os: ubuntu-latest
+            group: mesh
+            race: "-race"
+            shard: ""
+            packages: "./internal/polytri/ ./internal/occupancy/ ./internal/lattice/ ./internal/pair/planar/ ./internal/meshparse/ ./internal/brepmodify/ ./internal/revolvemesh/"
             timeout: "10m"
           - os: ubuntu-latest
             group: loft
@@ -671,8 +696,8 @@ jobs:
             exit 1
           fi
 
-      - name: Run dedicated internal race tests
-        if: matrix.group == 'meshbool' || matrix.group == 'loft'
+      - name: Run dedicated race tests
+        if: matrix.group != 'packages' && matrix.group != 'dynamics'
         run: go test -race -count=1 -v -timeout 10m ${{ matrix.packages }}
 
       # The exclusions have dedicated unfiltered runners above. Three purely
@@ -684,7 +709,7 @@ jobs:
           mod="$(go list -m)"
           norace_re="${mod}/internal/(loftface|polynomial|linkagebound)"
           arithmetic_re="${mod}/internal/(proof|proofbound)"
-          dedicated_re="${mod}/internal/(meshbool|loftmesh|loftcylinder|crossbore|decaderr)"
+          dedicated_re="${mod}/(bodywire|report|linkage|internal/(meshbool|loftmesh|loftcylinder|crossbore|decaderr|intervaljet|clearance/pairkernel|sectionaudit|helicalsweep|prismcells|raster|pointquery|retainedblend|spherepipe|screwshell|coilshell|polytri|occupancy|lattice|pair/planar|meshparse|brepmodify|revolvemesh))"
           norace="$(go list ${{ matrix.packages }} | grep -x -E "$norace_re")"
           rest="$(go list ${{ matrix.packages }} | grep -v -x -E "$norace_re|$dedicated_re|$arithmetic_re")"
           test -n "$rest"
