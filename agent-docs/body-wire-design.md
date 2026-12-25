@@ -94,7 +94,7 @@ receiver's positive length and returns a `MeshBody`: its geometry and measuremen
 the mesh itself. It does not claim a proven boundary bound to the original decad body. The
 reader handles the STEP geometry in `agent-docs/format-io-design.md` STEP import: planes,
 cylinders, cones, sphere caps, whole spheres and star-shaped sphere patches, and torus rings,
-bands, patches and horn patches. Curved walls, sphere and torus grids and circular edges are
+bands, patches, horn patches and pipe bends. Curved walls, sphere and torus grids and circular edges are
 sampled only at tessellation time, so a `DCS1` body refines at every receiver tolerance.
 Unsupported STEP entities return `ErrUnsupported`.
 
@@ -116,6 +116,7 @@ by rounding at a step boundary (STEP import I17).
 | Planes, cylinders, a box filleted along its edges, a rod filleted at its circular edges | `DCS1` | Writer analytic arm; reader I11, I12, I15, I17, I18 |
 | Whole sphere or regular ring from a full Revolve | `DCS1` | Writer complete-surface arm; reader I17 ring, I18 whole sphere |
 | Box corner fillet balls, loop fillet torus patches, pocket mouth horn patches | `DCS1` | Writer patch arms; reader I17, I18 |
+| Round bar or pipe swept along lines and arcs, where every bend's tag and rims hold exactly | `DCS1` | Writer pipe bend arm; reader I17 pipe bend |
 | Revolved hemisphere, a capsule end, or other sphere face bounded by one great circle | `DCS1` | Writer great-circle cap; reader I15 |
 | Sphere face bounded by a smaller circle | `DCS2` | Writer refuses: the circle is not proven to lie on the sphere |
 | Any cone today | `DCS2` | Writer refuses: no producer's cone tag is proven, and an apex without a vertex is refused |

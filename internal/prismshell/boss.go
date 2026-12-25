@@ -130,7 +130,7 @@ func PrismUnionBossShellCompleteCap(corners [4]int, tris [][3]int) bool {
 }
 
 // RoundBossCircle is the exact whole-circle variant of BossShellBand's two rings.
-// The plate remains rectangular; the single transition is a quarter torus.
+// The plate remains rectangular; each circle's transition is a quarter torus.
 type RoundBossCircle struct {
 	Outer, Inner profileRecord
 	Center       planePoint
@@ -154,14 +154,16 @@ func RecordedBossCircle(p profileRecord) (RoundBossCircle, bool) {
 	return RoundBossCircle{Outer: p, Center: c.Center, Radius: r}, true
 }
 
-// BossShellBand records the one rounded cavity transition of an inward shell
-// on a two-slab rectangular boss. The two open rings belong to the inner
-// ledge at LowerZ and the upper cavity walls at InterfaceZ. CavityBottomZ is
+// BossShellBand records the rounded cavity transition of an inward shell on a
+// rectangular plate with one rectangular boss, or with the round bosses of
+// Rounds, which all have the same height. Each boss has two open rings: a hole
+// of the inner ledge at LowerZ and its upper cavity walls at InterfaceZ. The
+// ledge's hole k is Rounds[k]'s. CavityBottomZ is
 // the level of the lower cavity's bottom: Z0+T above a kept floor, Z0 where
 // the cavity is open through the plate bottom.
 type BossShellBand struct {
 	Plate, Boss, Lower, Upper                BossRect
-	Round                                    *RoundBossCircle
+	Rounds                                   []RoundBossCircle
 	Z0, InterfaceZ, TopZ, CavityTopZ, LowerZ float64
 	CavityBottomZ                            float64
 	T                                        float64
@@ -171,20 +173,29 @@ type BossShellBand struct {
 	Frame                                    r3.Frame
 }
 
-// SideProfile returns the profile of the band's side ring.
-func (b *BossShellBand) SideProfile() profileRecord {
-	if b.Round != nil {
-		return b.Round.Outer
+// Rings returns the segments of the band's side rings and of its cap rings: the
+// four sides of a rectangular boss, or one whole circle for each round boss.
+func (b *BossShellBand) Rings() (side, caps []sectionrecord.CurveSegment) {
+	if len(b.Rounds) == 0 {
+		return b.Boss.Profile().Outer.Segments, b.Upper.Profile().Outer.Segments
 	}
-	return b.Boss.Profile()
+	for _, c := range b.Rounds {
+		side = append(side, c.Outer.Outer.Segments...)
+		caps = append(caps, c.Inner.Outer.Segments...)
+	}
+	return side, caps
 }
 
-// CapProfile returns the profile of the band's cap ring.
-func (b *BossShellBand) CapProfile() profileRecord {
-	if b.Round != nil {
-		return b.Round.Inner
+// Bosses returns the outline of every boss and the outline of the cavity above
+// the plate top inside it.
+func (b *BossShellBand) Bosses() (outer, inner []profileRecord) {
+	if len(b.Rounds) == 0 {
+		return []profileRecord{b.Boss.Profile()}, []profileRecord{b.Upper.Profile()}
 	}
-	return b.Upper.Profile()
+	for _, c := range b.Rounds {
+		outer, inner = append(outer, c.Outer), append(inner, c.Inner)
+	}
+	return outer, inner
 }
 
 // BossRect is an axis-aligned rectangle in the plane-local frame.

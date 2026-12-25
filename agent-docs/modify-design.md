@@ -3493,8 +3493,7 @@ part makes on them. "builds" names the route that built it.
 | | | fillet the boss top rim | builds (route L fillet arm) |
 | | | chamfer the boss top rim, or the boss root | builds (route L) |
 | | | fillet the plate's vertical edges | builds (route E) |
-| | | shell removing the boss top | builds (§3.1c, for an exact nested circle) |
-| | | shell removing the bottom | SG3 |
+| | | shell removing the boss top or the plate bottom | builds (§3.1c, for an exact nested circle, and from the bottom for several) |
 | **P4** drilled plate: 60×40×8 with four Ø5 holes in the sketch | prism | chamfer the hole mouths, the top loop, or both | builds (cap loop) |
 | | | fillet the hole mouths, or the top loop | builds (route L fillet arm, RF3) |
 | | | fillet the vertical edges; shell removing the top | builds |
@@ -3640,9 +3639,8 @@ needs and is kept to share the closed arm's exactness gate. `BossShellBand.Cavit
 cavity's bottom level, `z0 + t` above a kept floor and `z0` here; the measure
 reads the lower cavity over `[CavityBottomZ, z1 − t]`. For the same dimensions
 and thickness, the bottom-open volume is the closed volume less the lower
-inset's area times `t`. Of the bosses and pockets, only the rectangular boss
-opens at the plate bottom; the circular boss and the blind pocket keep SG3
-there. The counterbore (§3.1e) opens at `CapStart` when its large bore is at
+inset's area times `t`. The circular boss opens at the plate bottom the same way
+(§3.1c), and the blind pocket keeps SG3 there. The counterbore (§3.1e) opens at `CapStart` when its large bore is at
 the bottom.
 
 The top-open result keeps the source's exterior faces except the boss top.
@@ -3733,14 +3731,28 @@ its verified tessellation.
 
 Before route S reads a through-cut, `stackedshell.Build` admits two exact slabs in
 one frame: a hole-free axis-aligned rectangular plate and one whole-circle
-boss strictly inside it. The top boss face must be the only removed face, and
-the shell must be inward. Both sections, all levels, the circle radius and
+boss strictly inside it. The only removed face must be the boss top or the plate
+bottom, and the shell must be inward. Both sections, all levels, the circle radius and
 the thickness must have zero displacement. The plate height must exceed
 `2t`, the boss radius must exceed `t`, and the boss circle must lie strictly
 inside the plate's inset rectangle. The offset levels, radius and rectangle
 coordinates must be exactly represented. Other unions continue to SG3.
 
-The result keeps the source exterior except the boss top. Its cavity has the
+A Union of a plate with several round bosses is a `breprecord.Payload` that keeps
+its slabs in `Stack`. `stackedshell.RoundBosses` reads those two slabs under the
+same conditions, with one or more whole circles in the upper slab, so every boss has
+the same height. The bosses may differ in radius, and their circles must be apart
+by an exact comparison. With several bosses the only removed face is the plate
+bottom, because each boss has its own top. `BossShellBand.Rounds` lists the
+circles in the order of the ledge's holes. Every boss has its own torus, inner
+wall and roof or rim, and the volume and moments below are summed over the bosses.
+
+With the plate bottom removed, the result keeps the boss top as a roof. The
+boss must then be higher than `t`, and `z2 − t` exactly represented. The cavity
+runs over `[z0,z1-t]` in the plate, with a planar rim at `z0`, and ends in the
+boss at a ceiling at `z2 − t`. The rest is as below.
+
+With the boss top removed, the result keeps the rest of the exterior. Its cavity has the
 plate's inset rectangle over `[z0+t,z1-t]`, a ledge at `z1-t`, and the boss's
 concentric inset circle over `[z1,z2]`. One quarter-torus patch joins
 the ledge's circle of radius `r` to the inner cylinder of radius `r-t`. As in
@@ -4350,7 +4362,7 @@ and returns the original SL1 when the selection is no network.
 | **BG1** | route S shell | `brepPayload`, `stack` nil | the receiver's kept faces, the cavity's faces reversed, one rim per removed face; every edge on exactly two faces | `face(k)` / `wall(k)` by result index; no `capStart`/`capEnd` |
 | **BG2** | route L chamfer | `brepPayload` with `loopBands`, `stack` nil | the rewritten record's faces plus the band patches | `face(k)` / `wall(k)`; each patch `chamferLoop(f,l,p)` for face `f`, loop `l`, patch `p` in its band's own order |
 | **BG3** | rectangular-boss shell (§3.1a) | `brepPayload` with `bossShell`, `stack` nil | ordinary faces plus four cylinder patches and four ellipse seams; the closed arm groups the cavity as one void shell | `face(k)` / `wall(k)`; the patches carry `filletLoop` roles |
-| **BG4** | circular-boss shell (§3.1c) | `brepPayload` with `bossShell`, `stack` nil | ordinary faces plus one whole-turn torus patch | `face(k)` / `wall(k)`; the patch carries a `filletLoop` role |
+| **BG4** | circular-boss shell (§3.1c) | `brepPayload` with `bossShell`, `stack` nil | ordinary faces plus one whole-turn torus patch for each boss | `face(k)` / `wall(k)`; the patch carries a `filletLoop` role |
 | **BG5** | box all-edge chamfer (§4.3b) | `allEdgeChamferPayload` (`breprecord.AllEdgeChamferPayload`) | six inset box planes, twelve bevel planes, one cylinder per bore | `face(k)` / `chamfer(axis,side,side)` / `wall(6+i)` |
 | **BG6** | coaxial counterbore shell (§3.1e) | `brepPayload` with `pocketShell`, `stack` nil | retained source faces, two cavity linings and floors, two opening rims, one whole-turn torus patch | `face(k)` / `wall(k)`; the patch carries a `filletLoop` role |
 

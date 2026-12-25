@@ -84,8 +84,8 @@ func (bc *Band) filletInput() brepfilletmesh.Input {
 // larger count (chordFullBands), and the later one takes the earlier one's
 // points there. Any other two must agree by themselves, or
 // the body refuses. A fillet band adds its interior ring count
-// (agent-docs/modify-design.md Part L §7.1). The boss and pocket shells, when the
-// record holds them, append one band each after the record's own bands.
+// (agent-docs/modify-design.md Part L §7.1). A boss shell appends one band for each
+// boss after the record's own bands, and a pocket shell appends one.
 func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topology, chord float64) ([]Band, map[int]tessellation.ChordSamples[*topo.Face], error) {
 	if len(bp.LoopBands) == 0 && bp.BossShell == nil && bp.PocketShell == nil {
 		return nil, nil, nil
@@ -210,58 +210,61 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 	}
 	if bp.BossShell != nil {
 		shell := bp.BossShell
-		b := breprecord.LoopBand{Face: shell.LedgeFace, Loop: 0, Orig: shell.SideProfile().Outer,
-			Setback: capblend.Setback{Dc: shell.T, Ds: shell.T}, Sigma: 1, Kind: breprecord.BandFillet}
-		region := shell.CapProfile()
-		f := breprecord.Face{Frame: shell.Frame, Region: &region, Z0: shell.InterfaceZ, Z1: shell.InterfaceZ,
-			Outward: false, Role: "bossShellBand"}
-		cbp := b.TessView(f, bp.Xform)
-		lm, err := capblend.ChordLoop(ctx, budget, cbp, 0, b.Orig, chord, work)
-		if err != nil {
-			return nil, nil, err
-		}
-		sideZ, sideDelta := b.SideLevel(f)
-		// The root band's straight walks run from one root corner's miter
-		// to the next in a single cell, so the cell twist, not the
-		// sagitta, sets its ring count.
-		rings, err := brepfilletmesh.TwistRingCount(&lm, b.Setback.AxialUpper(), chord)
-		if err != nil {
-			return nil, nil, err
-		}
-		bc := Band{band: b, face: f, cbp: cbp, lm: lm, start: false,
-			sideZ: sideZ, sideDelta: sideDelta, bossShell: true,
-			fillet: &brepfilletmesh.Rings{Count: rings}}
-		if shell.Round != nil {
-			// The upper cavity wall starts on the band's smaller circle.
-			// Impose the band's count and stations on that wall so the
-			// quarter torus and cylinder have one shared rim mesh.
-			e := btopo.Embeds[shell.LedgeFace]
-			seg := region.Outer.Segments[0]
-			w, err := boundarywalk.WalkOf(seg, nil)
+		outers, inners := shell.Bosses()
+		for i, outer := range outers {
+			b := breprecord.LoopBand{Face: shell.LedgeFace, Loop: i, Orig: outer.Outer,
+				Setback: capblend.Setback{Dc: shell.T, Ds: shell.T}, Sigma: 1, Kind: breprecord.BandFillet}
+			region := inners[i]
+			f := breprecord.Face{Frame: shell.Frame, Region: &region, Z0: shell.InterfaceZ, Z1: shell.InterfaceZ,
+				Outward: false, Role: "bossShellBand"}
+			cbp := b.TessView(f, bp.Xform)
+			lm, err := capblend.ChordLoop(ctx, budget, cbp, 0, b.Orig, chord, work)
 			if err != nil {
 				return nil, nil, err
 			}
-			key, _ := brepgeom.CurveKey(e, w, shell.InterfaceZ)
-			ui, ok := openAt[key]
-			if !ok || !brepgeom.IsRim(btopo.Uses[ui].Part) {
-				return nil, nil, fmt.Errorf(`%w: round boss shell cap ring has no cavity wall`, decaderr.ErrUnsupported)
-			}
-			face := btopo.Uses[ui].Face
-			samples, err := tessellation.ImposeBandWall[*topo.Face](tessellation.BandWallInput{
-				FaceEmbed: e, WallEmbed: btopo.Embeds[face],
-				WallSegment: bp.Faces[face].Wall, WallWalk: btopo.Walls[face],
-				WalkIndex: 0, SideLevel: shell.InterfaceZ,
-				WallHeight: bp.Faces[face].Z1 - bp.Faces[face].Z0,
-				Counts:     lm.Count, SideStarts: lm.SideStart,
-				SidePoints: slices.Clone(lm.CapPts), SideBounds: lm.CapBound,
-				SideSag: lm.CapSag,
-			})
+			sideZ, sideDelta := b.SideLevel(f)
+			// The root band's straight walks run from one root corner's miter
+			// to the next in a single cell, so the cell twist, not the
+			// sagitta, sets its ring count.
+			rings, err := brepfilletmesh.TwistRingCount(&lm, b.Setback.AxialUpper(), chord)
 			if err != nil {
 				return nil, nil, err
 			}
-			imposed[face] = samples
+			bc := Band{band: b, face: f, cbp: cbp, lm: lm, start: false,
+				sideZ: sideZ, sideDelta: sideDelta, bossShell: true,
+				fillet: &brepfilletmesh.Rings{Count: rings}}
+			if len(shell.Rounds) != 0 {
+				// The upper cavity wall starts on the band's smaller circle.
+				// Impose the band's count and stations on that wall so the
+				// quarter torus and cylinder have one shared rim mesh.
+				e := btopo.Embeds[shell.LedgeFace]
+				seg := region.Outer.Segments[0]
+				w, err := boundarywalk.WalkOf(seg, nil)
+				if err != nil {
+					return nil, nil, err
+				}
+				key, _ := brepgeom.CurveKey(e, w, shell.InterfaceZ)
+				ui, ok := openAt[key]
+				if !ok || !brepgeom.IsRim(btopo.Uses[ui].Part) {
+					return nil, nil, fmt.Errorf(`%w: round boss shell cap ring has no cavity wall`, decaderr.ErrUnsupported)
+				}
+				face := btopo.Uses[ui].Face
+				samples, err := tessellation.ImposeBandWall[*topo.Face](tessellation.BandWallInput{
+					FaceEmbed: e, WallEmbed: btopo.Embeds[face],
+					WallSegment: bp.Faces[face].Wall, WallWalk: btopo.Walls[face],
+					WalkIndex: 0, SideLevel: shell.InterfaceZ,
+					WallHeight: bp.Faces[face].Z1 - bp.Faces[face].Z0,
+					Counts:     lm.Count, SideStarts: lm.SideStart,
+					SidePoints: slices.Clone(lm.CapPts), SideBounds: lm.CapBound,
+					SideSag: lm.CapSag,
+				})
+				if err != nil {
+					return nil, nil, err
+				}
+				imposed[face] = samples
+			}
+			bands = append(bands, bc)
 		}
-		bands = append(bands, bc)
 	}
 	if bp.PocketShell != nil {
 		shell := bp.PocketShell

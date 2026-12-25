@@ -171,7 +171,13 @@ func checkHeld(ctx context.Context, mesh *topo.Mesh) error {
 	if err := tessellation.RequireVertexLinks(ctx, len(mesh.Vertices), mesh.Triangles); err != nil {
 		return err
 	}
-	if err := loftmesh.LoftCrossingAudit(b.NewWorkBudget(ctx), mesh.Vertices, mesh.Triangles); err != nil {
+	budget := b.NewWorkBudget(ctx)
+	if len(mesh.Triangles) > loftmesh.MaxLoftAuditTriangles {
+		err = loftmesh.LoftCrossingAuditTiled(budget, mesh.Vertices, mesh.Triangles, maxFineTriangles)
+	} else {
+		err = loftmesh.LoftCrossingAudit(budget, mesh.Vertices, mesh.Triangles)
+	}
+	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}

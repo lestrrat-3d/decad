@@ -10,55 +10,75 @@ import (
 )
 
 // This file answers a slab of a Cut or an Intersect, or any interface, whose
-// sections are all whole circles about one centre without a sketch scene
-// (agent-docs/prism-boolean-design.md Part G §3 "Coaxial rings"). Its regions,
-// their order and its misses are the scene's.
+// sections are all whole circles that stay clear of each other without a sketch
+// scene (agent-docs/prism-boolean-design.md Part G §3 "Clear circles"). Its
+// regions, their order and its misses are the scene's.
 
-// ringMargin is the least gap between two radii, as a share of the largest,
-// that the ring path reads itself. sketch reads closer circles as touching, or
-// drops the ring between them, so those stay with the scene.
+// ringMargin is the least gap between two circles, as a share of how far they
+// all reach from the first one's centre, that the ring path reads itself. sketch reads closer circles as
+// touching, or drops the ring between them, so those stay with the scene.
 const ringMargin = 1e-5
 
-// ringSet is the cells of circles about one centre. Cell i is the ring between
-// circle i and the next smaller circle, or a disc where there is none.
+// ringSet is the cells of circles that each lie wholly inside or wholly outside
+// every other. Cell i is circle i's disc less the discs of the circles straight
+// inside it, its children.
 type ringSet struct {
-	center sectionrecord.Point2
+	center []sectionrecord.Point2
 	// radius[i] is the i-th record's circle, in section order, which is also
 	// the order in which sketch lists the cells.
 	radius []float64
-	// bySize lists the circles from the smallest to the largest.
-	bySize []int
+	// parent is the smallest circle round each, or -1.
+	parent []int
 	// at is the index of each section's circle.
 	at map[int]int
 }
 
 // ringsOf reads the records refs names as rings. ok=false leaves them to the
-// scene: a section that is not one whole circle, another centre, or two radii
-// within ringMargin.
+// scene: a section that is not one whole circle, or two circles that cross or
+// come within ringMargin.
 func (b *ubBuild) ringsOf(refs []ubRef) (ringSet, bool, error) {
-	rs := ringSet{radius: make([]float64, len(refs)), bySize: make([]int, len(refs)), at: make(map[int]int, len(refs))}
+	n := len(refs)
+	rs := ringSet{center: make([]sectionrecord.Point2, n), radius: make([]float64, n), parent: make([]int, n), at: make(map[int]int, n)}
+	least, span := math.Inf(1), 0.0
 	for i, ref := range refs {
 		if err := b.st.budget.Step(); err != nil {
 			return ringSet{}, false, err
 		}
 		center, r, ok := wholeCircle(b.record(ref))
-		if i == 0 {
-			rs.center = center
-		}
-		if !ok || center != rs.center {
+		if !ok {
 			return ringSet{}, false, nil
 		}
-		rs.radius[i], rs.bySize[i], rs.at[ref.region] = r, i, i
+		rs.center[i], rs.radius[i], rs.parent[i], rs.at[ref.region] = center, r, -1, i
+		least, span = min(least, r), max(span, rs.distance(0, i)+r)
 	}
-	slices.SortFunc(rs.bySize, func(x, y int) int { return cmp.Compare(rs.radius[x], rs.radius[y]) })
-	least, last := ringMargin*rs.radius[rs.bySize[len(refs)-1]], 0.0
-	for _, i := range rs.bySize {
-		if !(rs.radius[i]-last > least) {
-			return ringSet{}, false, nil
+	for i := range n {
+		// One step per pair read below.
+		if err := b.spend(1 + i); err != nil {
+			return ringSet{}, false, err
 		}
-		last = rs.radius[i]
+		for j := range i {
+			d, wide, small := rs.distance(i, j), i, j
+			if rs.radius[wide] < rs.radius[small] {
+				wide, small = small, wide
+			}
+			inside := rs.radius[wide] - rs.radius[small] - d
+			least = min(least, max(inside, d-rs.radius[wide]-rs.radius[small]))
+			if p := rs.parent[small]; inside > 0 && (p < 0 || rs.radius[wide] < rs.radius[p]) {
+				rs.parent[small] = wide
+			}
+		}
 	}
-	return rs, true, nil
+	return rs, least > ringMargin*span, nil
+}
+
+// spend charges n readings of the ring path at once.
+func (b *ubBuild) spend(n int) error {
+	_, err := b.st.budget.StepN(uint64(n))
+	return err
+}
+
+func (rs ringSet) distance(i, j int) float64 {
+	return math.Hypot(rs.center[i].U-rs.center[j].U, rs.center[i].V-rs.center[j].V)
 }
 
 // wholeCircle is the center and radius of a region that is one whole circle.
@@ -84,62 +104,104 @@ func circlesApart(a, b profileRecord) (aWider, ok bool) {
 	return ra > rb, okA && okB && ca == cb && apart
 }
 
-// ringCells is solidCells of the rings.
-func (b *ubBuild) ringCells(rs ringSet, k int) []bool {
+// ringCells is solidCells of the rings: a cell lies in its own circle and in
+// every circle round it. It charges one step per circle it walks and per section
+// the expression reads.
+func (b *ubBuild) ringCells(rs ringSet, k int) ([]bool, error) {
 	out := make([]bool, len(rs.radius))
-	for i, r := range rs.radius {
+	round := make([]bool, len(out))
+	for i := range out {
+		work := 1
+		for c := i; c >= 0; c = rs.parent[c] {
+			round[c] = true
+			work++
+		}
 		out[i] = b.solidIn(k, func(section int) bool {
+			work++
 			at, ok := rs.at[section]
-			return ok && rs.radius[at] >= r
+			return ok && round[at]
 		})
+		for c := i; c >= 0; c = rs.parent[c] {
+			round[c] = false
+			work++
+		}
+		if err := b.spend(work); err != nil {
+			return nil, err
+		}
 	}
-	return out
+	return out, nil
 }
 
-// ringRegion is a run of neighbouring cells as one region.
+// ringRegion is a group of joined cells as one region.
 type ringRegion struct {
-	// first is the run's first cell in section order.
+	// first is the group's first cell in section order.
 	first  int
 	region profileRecord
 }
 
 // regions merges the picked cells that share a circle and lists the results by
 // their first cell, as prismcells.MergeRegionsExact does. joined tells whether
-// any two cells were merged.
+// any two cells were merged. Its work is linear in the number of cells.
 func (rs ringSet) regions(picked []bool) (out []ringRegion, joined bool) {
 	circle := func(i int, outer bool) loopRecord {
-		c := sectionrecord.CircleSeg{Center: rs.center, Radius: units.Millimeters(rs.radius[i]), CCW: outer, TStart: 0, TEnd: 1}
+		c := sectionrecord.CircleSeg{Center: rs.center[i], Radius: units.Millimeters(rs.radius[i]), CCW: outer, TStart: 0, TEnd: 1}
 		if !outer {
 			c.TStart, c.TEnd = 1, 0
 		}
 		return loopRecord{Segments: []sectionrecord.CurveSegment{c}}
 	}
-	open := false // the run holds the last circle's cell
-	for n, i := range rs.bySize {
-		if !picked[i] {
-			open = false
-			continue
+	children := make([][]int, len(picked))
+	for i, p := range rs.parent {
+		if p >= 0 {
+			children[p] = append(children[p], i)
 		}
-		if open {
-			run := &out[len(out)-1]
-			run.first, run.region.Outer = min(run.first, i), circle(i, true)
-			joined = true
-			continue
-		}
-		run := ringRegion{first: i, region: profileRecord{Outer: circle(i, true)}}
-		if n > 0 {
-			run.region.Holes = []loopRecord{circle(rs.bySize[n-1], false)}
-		}
-		out, open = append(out, run), true
 	}
-	slices.SortFunc(out, func(x, y ringRegion) int { return cmp.Compare(x.first, y.first) })
+	widest := make([]int, len(picked)) // the widest cell of each picked cell's group, once known
+	for i := range widest {
+		widest[i] = -1
+	}
+	at := make(map[int]int) // each run, by its widest cell
+	for i := range picked {
+		if !picked[i] {
+			continue
+		}
+		reached := i
+		for p := rs.parent[reached]; widest[reached] < 0 && p >= 0 && picked[p]; p = rs.parent[reached] {
+			reached, joined = p, true
+		}
+		top := reached
+		if widest[reached] >= 0 {
+			top = widest[reached]
+		}
+		for c := i; c != reached; c = rs.parent[c] {
+			widest[c] = top
+		}
+		widest[reached] = top
+		run, ok := at[top]
+		if !ok {
+			run, at[top] = len(out), len(out)
+			out = append(out, ringRegion{first: i, region: profileRecord{Outer: circle(top, true)}})
+		}
+		for _, c := range children[i] {
+			if !picked[c] {
+				out[run].region.Holes = append(out[run].region.Holes, circle(c, false))
+			}
+		}
+	}
 	return out, joined
 }
 
 // ringSlabRegions is solidSlabRegions of the rings. Within a slab the solid is
 // the same below and above, so no circle fails solidManifold's reading.
 func (b *ubBuild) ringSlabRegions(rs ringSet, k int) ([]profileRecord, error) {
-	runs, _ := rs.regions(b.ringCells(rs, k))
+	solid, err := b.ringCells(rs, k)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.spend(len(solid)); err != nil {
+		return nil, err
+	}
+	runs, _ := rs.regions(solid)
 	var out []profileRecord
 	for _, run := range runs {
 		region, err := b.holedRegionAudit(run.region)
@@ -156,10 +218,20 @@ func (b *ubBuild) ringSlabRegions(rs ringSet, k int) ([]profileRecord, error) {
 // follows in section order.
 func (b *ubBuild) ringFaces(rs ringSet, k int) error {
 	at := b.many.first + k
-	below, above := b.ringCells(rs, at-1), b.ringCells(rs, at)
-	for n := 1; n < len(rs.bySize); n++ {
-		in, out := rs.bySize[n-1], rs.bySize[n]
-		if below[in] != above[in] && below[in] != below[out] && above[in] != above[out] {
+	below, err := b.ringCells(rs, at-1)
+	if err != nil {
+		return err
+	}
+	above, err := b.ringCells(rs, at)
+	if err != nil {
+		return err
+	}
+	// The manifold check below and the two groupings each read every cell once.
+	if err := b.spend(3 * len(below)); err != nil {
+		return err
+	}
+	for in, out := range rs.parent {
+		if out >= 0 && below[in] != above[in] && below[in] != below[out] && above[in] != above[out] {
 			// The solid meets itself along this circle alone, which
 			// solidManifold refuses at the circle's vertex.
 			return errUBMiss

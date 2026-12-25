@@ -2714,38 +2714,46 @@ material, given the sections it lies in (`expression.go`).
 Every miss leaves the pair to the mesh path. `Section` and `Shell` read the
 result's own displaced faces and are not rebuilt from the sources.
 
-##### Coaxial rings
+##### Clear circles
 
-A slab or an interface of such a build whose sections are all whole circles
-about one centre is read without a scene (`stackedunion/rings.go`). A stepped
-turned part is a stack of these, and a tool reaches few of its steps. This is a
+A slab or an interface of such a build whose sections are all whole circles, each
+wholly inside or wholly outside every other, is read without a scene
+(`stackedunion/rings.go`). A stepped turned part is a stack of circles about one
+centre, and its round holes and bosses are circles clear of them. This is a
 2D answer decad computes itself, for performance: the arrangement turns every
-circle into a chain of segments and searches them for crossings that circles
-about one centre cannot have, and `MergeRegionsExact` arranges the scene again
+circle into a chain of segments and searches them for crossings that clear
+circles cannot have, and `MergeRegionsExact` arranges the scene again
 for every region with a hole.
 
 - **Admission.** Every section is one counter-clockwise `CircleSeg` over its
-  whole range, with no hole. The centres are equal floats. The smallest radius,
-  and every gap between two neighbouring radii, is more than 1e-5 of the largest
-  radius. `sketch` can read closer circles as touching, or drop the ring between
-  them, so those keep their scene.
-- **Cells.** Cell `i` is the ring between circle `i` and the next smaller one, a
-  disc for the smallest. It lies in every section whose radius is at least its
-  own. `Solid` says which cells are material.
-- **Regions.** Neighbouring material cells are one region: the outer circle of
-  the last and, as a clockwise hole, the inner circle of the first. The section
+  whole range, with no hole. Every radius, and every gap between two circles, one
+  inside the other or side by side, is more than 1e-5 of the circles' largest
+  reach from the first one's centre. The float distance between two centres
+  is off by a few units in its last place, far below that margin. `sketch` can read
+  closer circles as touching, or drop the ring between them, so those keep their
+  scene.
+- **Cells.** The parent of a circle is the smallest one round it. Cell `i` is the
+  disc of circle `i` less the discs whose parent it is. It lies in its own section
+  and in the section of every circle round it. `Solid` says which cells are
+  material.
+- **Regions.** Two material cells, one the other's parent, are one region. Its
+  outer loop is the circle of its widest cell. Its holes, clockwise, are the
+  circles inside its cells whose own cell is not material. The section
   audit reads each region as it reads a scene's.
 - **Faces.** A cell exposes a face as above. Neighbouring floors are one face,
   and so are neighbouring ceilings.
 - **Miss.** A circle with material on one side of it below the interface, and on
   the other side only above it, is a closed edge where the solid touches itself.
   `solidManifold` refuses it in a scene, and it misses here.
-- **Order.** `sketch` lists the cells of nested circles in the order the circles
-  were created, which is section order. Regions and faces are listed by their
+- **Order.** `sketch` lists the cells of clear circles in the order the circles
+  were created, which is section order, and so the holes of a cell. A region lists
+  the holes of its cells in the cells' order. Regions and faces are listed by their
   first cell in that order. A side with merged faces comes first, floors before
   ceilings. The result is the scene's, float for float.
 - **Limits.** No scene limit or arrangement budget applies. `MaxManySegments`
-  still bounds the sections.
+  still bounds the sections. The build's work budget counts every pair of
+  circles, every circle a cell's walk outwards passes and every section the
+  expression reads.
 
 A plain `Union` has no `Solid`. Its interfaces are read the same way, with a
 point in the solid where any section holds it. So is a level of its stack form

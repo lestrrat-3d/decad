@@ -1,7 +1,8 @@
 // Package stackedshell admits and records the exact stacked shells of
 // agent-docs/modify-design.md Part G §3.1a-§3.1c and §3.1e: the nested rectangular
-// boss, the circular boss, the rectangular blind pocket and the coaxial
-// counterbore. Build runs the four open shells before route S's through-cut
+// boss, the circular bosses, the rectangular blind pocket and the coaxial
+// counterbore. RoundBosses runs the circular bosses over a Union's record.
+// Build runs the four open shells before route S's through-cut
 // reading. Closed runs the closed rectangular boss on Shell's ShellClosed
 // path. Each builder reads only the two-slab stacked record and its face view,
 // refuses any offset it cannot represent exactly, and builds its result
@@ -55,6 +56,15 @@ func Build(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view bre
 		}
 	}
 	return nil, false, nil
+}
+
+// RoundBosses builds the shell of a Union's record that is a rectangular plate
+// with one or more round bosses of one height on its top. sp is the slabs the
+// record keeps and view the record itself. The second result reports whether
+// the record is that shape.
+func RoundBosses(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view breprecord.Payload,
+	call Call) (*topo.Body, bool, error) {
+	return roundBoss(ctx, env, sp, view, call)
 }
 
 // Closed is the ShellClosed stacked route: the nested rectangular boss

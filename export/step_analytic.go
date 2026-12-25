@@ -23,7 +23,8 @@ import (
 // lines (supportsAnalyticConePatch); a sphere is a patch of great-circle arcs
 // or one great Circle3 cap (supportsAnalyticSpherePatch); every vertex of a
 // cone or sphere patch is Exact (loopVerticesExact); a torus is a whole turn
-// (two one-circle loops whose starts share an azimuth), a patch of parallel and meridian arcs, or a
+// (two one-circle loops whose starts share an azimuth), a pipe bend (two tube
+// circles), a patch of parallel and meridian arcs, or a
 // horn torus's three-edge patch closing on its axis at an Exact apex vertex
 // (supportsAnalyticTorus). Every patch's walk must follow from its
 // neighbours' (patchWalks). A face whose tag departs from its surface by a
@@ -112,10 +113,15 @@ func admitAnalyticFaces(ctx context.Context, body *decad.Body) (map[*decad.Face]
 			return nil, false, nil
 		}
 	}
-	if _, err := patchWalks(ctx, body, cylinders); err != nil {
+	walks, err := patchWalks(ctx, body, cylinders)
+	if err != nil {
 		if errors.Is(err, errPatchUnoriented) {
 			return nil, false, nil
 		}
+		return nil, false, err
+	}
+	oriented, err := pipeBendsOriented(body, walks)
+	if err != nil || !oriented {
 		return nil, false, err
 	}
 	return cylinders, true, nil

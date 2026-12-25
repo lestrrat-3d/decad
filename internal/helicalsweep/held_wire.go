@@ -25,8 +25,12 @@ const maxStations = loftmesh.MaxLoftAuditTriangles/(2*ringSize) - 3
 // meshCounts is how many helix intervals a mesh has, and how many chords around its section.
 type meshCounts struct{ stations, ring int64 }
 
-// stationLimit is the most stations whose mesh the crossing audit reads, beside two straight spans and the caps.
-func stationLimit(ring int64) int64 { return loftmesh.MaxLoftAuditTriangles/(2*ring) - 3 }
+// maxFineTriangles is the most triangles of a finer mesh. Only a chord that loftmesh.MaxLoftAuditTriangles cannot meet
+// gets more than that, and checkHeld then reads the mesh in tiles.
+const maxFineTriangles = 1 << 18
+
+// stationLimit is the most stations of a mesh of at most triangles, beside two straight spans and the caps.
+func stationLimit(ring, triangles int64) int64 { return triangles/(2*ring) - 3 }
 
 func standardCounts(rec helicalpath.Record) meshCounts {
 	return meshCounts{stationCount(rec), ringSize}
@@ -174,9 +178,16 @@ func (h *heldWire) boundAt(p Payload, at meshCounts) float64 {
 	return plan.Delta
 }
 
-// countsFor finds the counts with the fewest triangles whose bound is at most chord. The estimate only proposes counts:
-// boundAt decides.
+// countsFor finds the counts with the fewest triangles whose bound is at most chord.
 func (h *heldWire) countsFor(p Payload, chord float64) (meshCounts, bool) {
+	if at, ok := h.countsWithin(p, chord, loftmesh.MaxLoftAuditTriangles); ok {
+		return at, true
+	}
+	return h.countsWithin(p, chord, maxFineTriangles)
+}
+
+// countsWithin is countsFor for a mesh of at most triangles. The estimate only proposes counts: boundAt decides.
+func (h *heldWire) countsWithin(p Payload, chord float64, triangles int64) (meshCounts, bool) {
 	a, _ := p.wire.Hi.Float64()
 	radius, _ := p.path.Radius.Hi.Float64()
 	turns, _ := p.path.TotalTurns.Float64()
@@ -190,7 +201,7 @@ func (h *heldWire) countsFor(p Payload, chord float64) (meshCounts, bool) {
 		if left <= 0 {
 			continue
 		}
-		mixed, limit := a*angle*step/4, stationLimit(ring)
+		mixed, limit := a*angle*step/4, stationLimit(ring, triangles)
 		need := math.Ceil((mixed + math.Sqrt(mixed*mixed+4*along*left)) / (2 * left))
 		first := limit
 		if need < float64(limit) {
@@ -240,14 +251,14 @@ func (h *heldWire) refusal(at meshCounts) error {
 	return refused
 }
 
-// refuse names the smallest tolerance that a mesh within the audit's limit accepts.
+// refuse names the smallest tolerance that a mesh of at most maxFineTriangles accepts.
 func (h *heldWire) refuse(p Payload, chord float64) error {
 	least := h.bound
 	for ring := int64(12); ring <= bestRing; ring += 4 {
-		least = min(least, h.boundAt(p, meshCounts{stationLimit(ring), ring}))
+		least = min(least, h.boundAt(p, meshCounts{stationLimit(ring, maxFineTriangles), ring}))
 	}
 	turns, _ := p.path.TotalTurns.Float64()
 	return fmt.Errorf("%w: helical sweep mesh bound %g mm exceeds the requested %g mm; "+
 		"a mesh has at most %d triangles, which these %g turns share: ask for a tolerance of %g mm or more",
-		decaderr.ErrUnsupported, least, chord, loftmesh.MaxLoftAuditTriangles, turns, least)
+		decaderr.ErrUnsupported, least, chord, maxFineTriangles, turns, least)
 }

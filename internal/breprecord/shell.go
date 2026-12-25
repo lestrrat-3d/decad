@@ -13,7 +13,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/filletband"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/measurement"
-	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/prismshell"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -100,20 +99,21 @@ func closedBossShellEdgePairs(faces []*topo.Face) bool {
 	return true
 }
 
-// bossShellOpenEdges supplies the two four-edge rings in the common
-// counter-clockwise walk. Each ordinary face uses its edge in its own sense.
+// bossShellOpenEdges supplies the side and cap rings of every boss, all side
+// rings first, in the common counter-clockwise walk. Each ordinary face uses its edge in its own sense.
 func bossShellOpenEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topology,
 	openAt map[brepgeom.EdgeKey]int,
 	placeVertex func([3]float64, float64, float64, float64) *topo.Vertex,
 	out *openSet, bi int) error {
 	band := bp.BossShell
 	e := btopo.Embeds[band.LedgeFace]
+	sides, caps := band.Rings()
 	for ring, spec := range []struct {
-		profile momentinput.Profile
-		z       float64
-	}{{band.SideProfile(), band.LowerZ}, {band.CapProfile(), band.InterfaceZ}} {
+		segments []sectionrecord.CurveSegment
+		z        float64
+	}{{sides, band.LowerZ}, {caps, band.InterfaceZ}} {
 		view := prismrecord.Payload{Frame: band.Frame, Xform: bp.Xform, Z0: spec.z, Z1: spec.z}
-		for _, seg := range spec.profile.Outer.Segments {
+		for _, seg := range spec.segments {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -158,7 +158,6 @@ func bossShellOpenEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo
 func attachBossShellBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref provenance.Producer, bp Payload, open openSet) ([]*topo.Face, error) {
 	band := bp.BossShell
 	bi := len(bp.LoopBands)
-	role := LoopBand{Face: band.LedgeFace, Loop: 0, Kind: BandFillet}
 	pl := Face{Frame: band.Frame}.View(bp.Xform)
 	sideCo, capCo := open.side[bi], open.cap[bi]
 	rIv, err := filletband.RadiusInterval(band.T, 0)
@@ -168,10 +167,10 @@ func attachBossShellBand(ctx context.Context, alloc topo.Alloc, body *topo.Body,
 	pi := proofbound.Interval(proofbound.PiLower, proofbound.PiUpper)
 	down := pl.Dir(0, 0, -1)
 	var patches []*topo.Face
-	newPatch := func(surf surfacegeom.Surface, loops []*topo.Loop, areaIv proofbound.RatInterval, sideV *topo.Vertex) error {
+	newPatch := func(role string, surf surfacegeom.Surface, loops []*topo.Loop, areaIv proofbound.RatInterval, sideV *topo.Vertex) error {
 		held, bound := heldOf(areaIv)
 		face := topobuild.NewFace(alloc, topo.Face{Area: held, AreaBound: bound, Surface: surf,
-			Origins: []provenance.Ref{{Producer: ref, Role: role.PatchRole(len(patches))}}, Body: body, Loops: loops})
+			Origins: []provenance.Ref{{Producer: ref, Role: role}}, Body: body, Loops: loops})
 		// The side ring lies straight below the axis, where the outward
 		// normal, away from the axis, points down the frame normal.
 		nrm, err := topobuild.NormalAt(face, sideV.Position)
@@ -189,11 +188,14 @@ func attachBossShellBand(ctx context.Context, alloc topo.Alloc, body *topo.Body,
 		patches = append(patches, face)
 		return nil
 	}
-	if circle := band.Round; circle != nil {
-		if len(sideCo) != 1 || len(capCo) != 1 {
-			return nil, fmt.Errorf(`%w: a round boss shell band has no single whole-circle ring pair`, decaderr.ErrUnsupported)
+	if len(band.Rounds) != 0 && (len(sideCo) != len(band.Rounds) || len(capCo) != len(band.Rounds)) {
+		return nil, fmt.Errorf(`%w: a round boss shell band has no whole-circle ring pair for each boss`, decaderr.ErrUnsupported)
+	}
+	for i, circle := range band.Rounds {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-		side, capE := sideCo[0].Edge, capCo[0].Edge
+		side, capE := sideCo[i].Edge, capCo[i].Edge
 		side.Convex, capE.Convex = false, false
 		// Pappus: the quarter-circle meridian of length πt/2 has its centroid
 		// 2t/π inside the root circle, so the area is 2π(r − 2t/π)·πt/2.
@@ -202,14 +204,17 @@ func attachBossShellBand(ctx context.Context, alloc topo.Alloc, body *topo.Body,
 			proofbound.IntervalScale(proofbound.IntervalMul(pi, proofbound.IntervalMul(rIv, rIv)), big.NewRat(2, 1)))
 		torus := surfacegeom.Torus{Center: pl.Point(circle.Center.U, circle.Center.V, band.InterfaceZ),
 			Axis: pl.Dir(0, 0, 1), Major: units.Millimeters(circle.Radius), Minor: units.Millimeters(band.T)}
-		if err := newPatch(torus, []*topo.Loop{
+		if err := newPatch(LoopBand{Face: band.LedgeFace, Loop: i, Kind: BandFillet}.PatchRole(0), torus, []*topo.Loop{
 			topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{{Edge: side, Forward: true}}}),
 			topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{{Edge: capE, Forward: false}}}),
 		}, areaIv, side.Start); err != nil {
 			return nil, err
 		}
+	}
+	if len(band.Rounds) != 0 {
 		return patches, nil
 	}
+	role := LoopBand{Face: band.LedgeFace, Kind: BandFillet}
 	n := len(sideCo)
 	if n != 4 || len(capCo) != 4 {
 		return nil, fmt.Errorf(`%w: a rectangular boss shell band has %d side and %d cap edges, expected four each`,
@@ -222,11 +227,10 @@ func attachBossShellBand(ctx context.Context, alloc topo.Alloc, body *topo.Body,
 		return nil, err
 	}
 	seamLen, seamBound := heldOf(seamIv)
-	walks := band.SideProfile().Outer.Segments
+	walks, insets := band.Rings()
 	if len(walks) != n {
 		return nil, fmt.Errorf(`%w: a rectangular boss shell's root outline does not hold four edges`, decaderr.ErrUnsupported)
 	}
-	insets := band.CapProfile().Outer.Segments
 	if len(insets) != n {
 		return nil, fmt.Errorf(`%w: a rectangular boss shell's inset outline does not hold four edges`, decaderr.ErrUnsupported)
 	}
@@ -288,7 +292,7 @@ func attachBossShellBand(ctx context.Context, alloc topo.Alloc, body *topo.Body,
 			proofbound.IntervalScale(proofbound.IntervalMul(rIv, rIv), big.NewRat(2, 1)))
 		cylinder := surfacegeom.Cylinder{Origin: pl.Point(root.Start.U, root.Start.V, band.InterfaceZ),
 			Axis: pl.Dir(du/length, dv/length, 0), Radius: units.Millimeters(band.T)}
-		if err := newPatch(cylinder, []*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
+		if err := newPatch(role.PatchRole(i), cylinder, []*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
 			{Edge: side, Forward: true},
 			{Edge: seams[next], Forward: false},
 			{Edge: wall, Forward: false},
@@ -343,7 +347,7 @@ func bossSeamFalsified(capPos, sidePos, center, down r3.Vec, t float64) bool {
 // enclosed by proofbound's rational interval. Face areas already carry each
 // planar or cylindrical patch's own independent bound.
 func measureBossShell(ctx context.Context, bp Payload, body *topo.Body) error {
-	if bp.BossShell.Round != nil {
+	if len(bp.BossShell.Rounds) != 0 {
 		return measureRoundBossShell(ctx, bp, body)
 	}
 	b := bp.BossShell
@@ -659,12 +663,12 @@ func measureCounterboreShell(ctx context.Context, bp Payload, body *topo.Body) e
 	return topobuild.ValidateAnalyticMeasurements(body)
 }
 
-// The void below the circular boss's inset wall keeps distance t from the
+// The void below each circular boss's inset wall keeps distance t from the
 // root circle, so at height u above lowerZ its radius is
 // r − sqrt(t² − (t−u)²). Its area and first height moment integrate to the
 // intervals below; pi is enclosed rationally.
 func measureRoundBossShell(ctx context.Context, bp Payload, body *topo.Body) error {
-	b, circle := bp.BossShell, bp.BossShell.Round
+	b := bp.BossShell
 	point := func(x float64) proofbound.RatInterval { return proofbound.PointInterval(proofarith.FloatRat(x)) }
 	add, sub, mul := proofbound.IntervalAdd, proofbound.IntervalSub, proofbound.IntervalMul
 	scale := func(a proofbound.RatInterval, n, d int64) proofbound.RatInterval {
@@ -676,16 +680,32 @@ func measureRoundBossShell(ctx context.Context, bp Payload, body *topo.Body) err
 	}
 	h := sub(point(b.InterfaceZ), point(b.Z0))
 	hb := sub(point(b.TopZ), point(b.InterfaceZ))
-	t, r := point(b.T), point(circle.Radius)
-	ri := sub(r, t)
+	t := point(b.T)
 	t2, t3, t4 := mul(t, t), mul(mul(t, t), t), mul(mul(t, t), mul(t, t))
 	plateV := mul(area(b.Plate), h)
-	bossV := mul(pi, mul(mul(r, r), hb))
 	lowerV := mul(area(b.Lower), sub(point(b.LowerZ), point(b.CavityBottomZ)))
-	upperV := mul(pi, mul(mul(ri, ri), hb))
-	// π[r²t − rπt²/2 + 2t³/3]
-	bandAreaIntegral := add(sub(mul(mul(r, r), t), scale(mul(mul(r, pi), t2), 1, 2)), scale(t3, 2, 3))
-	bandV := mul(pi, bandAreaIntegral)
+	upperH := sub(point(b.CavityTopZ), point(b.InterfaceZ))
+	// The sums over the bosses: the volumes, the transitions' first height
+	// moments above lowerZ, and the net volume times the centre.
+	zero := point(0)
+	bossV, upperV, bandV, bandFirst, netU, netV := zero, zero, zero, zero, zero, zero
+	for _, circle := range b.Rounds {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		r := point(circle.Radius)
+		ri, rt3 := sub(r, t), mul(r, t3)
+		boss := mul(pi, mul(mul(r, r), hb))
+		upper := mul(pi, mul(mul(ri, ri), upperH))
+		// π[r²t − rπt²/2 + 2t³/3]
+		band := mul(pi, add(sub(mul(mul(r, r), t), scale(mul(mul(r, pi), t2), 1, 2)), scale(t3, 2, 3)))
+		// π[r²t²/2 + (2/3 − π/2)rt³ + 5t⁴/12]
+		first := mul(pi, add(add(scale(mul(mul(r, r), t2), 1, 2),
+			sub(scale(rt3, 2, 3), scale(mul(pi, rt3), 1, 2))), scale(t4, 5, 12)))
+		net := sub(sub(boss, upper), band)
+		bossV, upperV, bandV, bandFirst = add(bossV, boss), add(upperV, upper), add(bandV, band), add(bandFirst, first)
+		netU, netV = add(netU, mul(net, point(circle.Center.U))), add(netV, mul(net, point(circle.Center.V)))
+	}
 	volume := sub(sub(add(plateV, bossV), add(lowerV, upperV)), bandV)
 	if volume.Lo.Sign() <= 0 {
 		return fmt.Errorf("%w: round boss shell has no proven positive volume", decaderr.ErrUnsupported)
@@ -694,20 +714,16 @@ func measureRoundBossShell(ctx context.Context, bp Payload, body *topo.Body) err
 	body.Volume = measurement.Measurement{Value: units.CubicMillimeters(v), Bound: units.CubicMillimeters(ve), Exactness: measurement.ExactnessOf(ve)}
 	plateCZ := scale(add(point(b.Z0), point(b.InterfaceZ)), 1, 2)
 	bossCZ := scale(add(point(b.InterfaceZ), point(b.TopZ)), 1, 2)
+	upperCZ := scale(add(point(b.InterfaceZ), point(b.CavityTopZ)), 1, 2)
 	lowerCZ := scale(add(point(b.CavityBottomZ), point(b.LowerZ)), 1, 2)
-	// π[r²t²/2 + (2/3 − π/2)rt³ + 5t⁴/12]
-	rt3 := mul(r, t3)
-	bandFirst := add(add(scale(mul(mul(r, r), t2), 1, 2), sub(scale(rt3, 2, 3), scale(mul(pi, rt3), 1, 2))),
-		scale(t4, 5, 12))
-	bandZ := add(mul(point(b.LowerZ), bandV), mul(pi, bandFirst))
+	bandZ := add(mul(point(b.LowerZ), bandV), bandFirst)
 	plateNet := sub(plateV, lowerV)
-	bossNet := sub(sub(bossV, upperV), bandV)
 	plateU := scale(add(point(b.Plate.U0), point(b.Plate.U1)), 1, 2)
 	plateVCenter := scale(add(point(b.Plate.V0), point(b.Plate.V1)), 1, 2)
-	mu := add(mul(plateNet, plateU), mul(bossNet, point(circle.Center.U)))
-	mv := add(mul(plateNet, plateVCenter), mul(bossNet, point(circle.Center.V)))
+	mu := add(mul(plateNet, plateU), netU)
+	mv := add(mul(plateNet, plateVCenter), netV)
 	mz := sub(sub(add(mul(plateV, plateCZ), mul(bossV, bossCZ)),
-		add(mul(lowerV, lowerCZ), mul(upperV, bossCZ))), bandZ)
+		add(mul(lowerV, lowerCZ), mul(upperV, upperCZ))), bandZ)
 	var c [3]proofbound.BoundedScalar
 	for i, iv := range []proofbound.RatInterval{mu, mv, mz} {
 		q, ok := proofbound.IntervalQuo(iv, volume)

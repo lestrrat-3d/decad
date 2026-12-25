@@ -164,6 +164,11 @@ func shellThroughCut(ctx context.Context, env topo.Env, b *topo.Body, bp breprec
 		if matched || err != nil {
 			return n, err
 		}
+	} else if sp, ok := unionStack(bp); ok {
+		n, matched, err := stackedshell.RoundBosses(ctx, env, sp, bp, unionShellCall(b, bp, req.ShellCall))
+		if matched || err != nil {
+			return n, err
+		}
 	}
 	return throughshell.ShellCut(ctx, env, b, bp, req.ShellCall, refusal)
 }
@@ -399,6 +404,34 @@ func stackedShellCall(source *topo.Body, call throughshell.Call) stackedshell.Ca
 		roles := topobuild.FacesByRole(source)
 		sc.CapEnd = call.Removed[0] == roles[provenance.RoleCapEnd]
 		sc.CapStart = call.Removed[0] == roles[provenance.RoleCapStart]
+	}
+	return sc
+}
+
+// unionStack is the slabs a Union's record keeps, as a stack in the record's
+// reference frame. The second result is false for a record that keeps none.
+func unionStack(bp breprecord.Payload) (stackedrecord.Payload, bool) {
+	if bp.Stack == nil || len(bp.Faces) == 0 {
+		return stackedrecord.Payload{}, false
+	}
+	return stackedrecord.Payload{Slabs: bp.Stack.Slabs, Frame: bp.Faces[0].Frame, Xform: bp.Xform,
+		SectionDelta: bp.Stack.Delta}, true
+}
+
+// unionShellCall is stackedShellCall for a Union's record, whose faces have no
+// cap roles. The removed face is a cap where it is the record's planar face at
+// the bottom of its first slab, or at the top of its last.
+func unionShellCall(source *topo.Body, bp breprecord.Payload, call throughshell.Call) stackedshell.Call {
+	sc := stackedshell.Call{Inward: call.Inward, Removed: len(call.Removed), T: call.Tmm, TDelta: call.TDelta}
+	if len(call.Removed) != 1 {
+		return sc
+	}
+	roles, slabs := topobuild.FacesByRole(source), bp.Stack.Slabs
+	for _, f := range bp.Faces {
+		if f.Planar() && roles[f.Role] == call.Removed[0] {
+			sc.CapStart = !f.Outward && f.Z0 == slabs[0].Z0
+			sc.CapEnd = f.Outward && f.Z0 == slabs[len(slabs)-1].Z1
+		}
 	}
 	return sc
 }

@@ -7135,7 +7135,7 @@ ReadSTEP reads supported solids and shell-based surface models of a STEP file in
 (agent-docs/format-io-design.md). It reads MANIFOLD\_SOLID\_BREP, BREP\_WITH\_VOIDS and
 FACETED\_BREP items. Each face on a plane is cut into triangles, a face with holes
 included, each wall on a cylinder or a cone is cut into a ladder of triangles, a sphere cap, a
-sphere patch of great-circle arcs, a whole sphere and a ring, band, patch or horn patch of a torus
+sphere patch of great-circle arcs, a whole sphere and a ring, band, patch, horn patch or pipe bend of a torus
 are cut into grids of points on their surface, arcs are cut into chords
 within the [WithChordTolerance](<#WithChordTolerance>) chord of their circle (0.01 mm by default),
 at least 2 per arc and 3 per whole circle, and the vertices are welded by
@@ -7145,7 +7145,7 @@ alone. Lengths are converted from the file's unit to millimetres.
 
 Only planes, cylinders, cones, spheres and tori, with straight and circular edges, are read. A
 face on a free-form surface, a sphere face other than a cap, a star-shaped patch of great-circle arcs or a
-whole sphere, a torus face other than a ring, band, patch or horn patch, a cone at its apex, a wall with
+whole sphere, a torus face other than a ring, band, patch, horn patch or pipe bend, a cone at its apex, a wall with
 holes or an oblique boundary, or an edge that is an ellipse or a curve, is
 [ErrUnsupported](<#ErrUnsupported>). A file that is
 not well-formed STEP, or whose entities do not make the B-rep they name, is

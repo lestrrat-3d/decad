@@ -37,15 +37,17 @@ func arcInItsPlane(edge *decad.Edge, arc decad.Arc3) bool {
 }
 
 // isWalkedPatch reports whether a face is written by the edge-use rule
-// (patchWalks): a cone or sphere face bounded by one loop, or a torus face
-// bounded by one loop of three edges (isHornPatch).
+// (patchWalks): a cone or sphere face bounded by one loop, a torus face
+// bounded by one loop of three edges (isHornPatch), or a pipe bend, whose two
+// tube circles do not say which side of them the face lies on.
 func isWalkedPatch(face *decad.Face) bool {
 	loops := face.Loops()
-	switch face.Surface().(type) {
+	switch surface := face.Surface().(type) {
 	case decad.Cone, decad.Sphere:
 		return len(loops) == 1
 	case decad.Torus:
-		return len(loops) == 1 && isHornPatch(loops[0])
+		_, bend := pipeBendRims(loops, surface)
+		return bend || len(loops) == 1 && isHornPatch(loops[0])
 	}
 	return false
 }
