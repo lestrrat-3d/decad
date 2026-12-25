@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/r3"
 
 	"github.com/lestrrat-3d/decad/internal/booloperand"
+	"github.com/lestrrat-3d/decad/internal/displacedface"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -48,6 +49,20 @@ func sourceGroup(owner *topo.Body, operand, ordinal int, f *topo.Face, flip bool
 	group.Source = facetedrecord.FaceSource(owner.Origin.Producer, operand, ordinal, f)
 	group.Planar = f.Surface.Kind() == surfacegeom.KindPlane || f.HeldPlanar
 	return group
+}
+
+// TargetGroups reads the result groups a Cut copies from faces of its target, in their order. The caller has the target's
+// own mesh, unmoved.
+func TargetGroups(ctx context.Context, target *topo.Body, faces []*topo.Face) ([]facetedrecord.Group, error) {
+	walls, err := displacedface.Walls(proofbound.NewWorkBudget(ctx), target)
+	if err != nil {
+		return nil, err
+	}
+	groups := make([]facetedrecord.Group, len(faces))
+	for i, f := range faces {
+		groups[i] = sourceGroup(target, 0, i, f, false, placedDepartures{}, walls, planeRimCarried(target))
+	}
+	return groups, nil
 }
 
 func configureChainGate(bm *meshbool.BoolMesh, pairLimit, allowance float64) {

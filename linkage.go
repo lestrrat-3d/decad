@@ -3,6 +3,7 @@ package decad
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/motionbound"
@@ -96,11 +97,19 @@ func WithJointLimits(minimum, maximum units.Value) JointOption {
 }
 
 // linkageHooks are the services a linkage check takes from d.
-func (d *Document) linkageHooks(live []*topo.Body) linkage.Hooks[*Body] {
-	requireGeometryNodes(live)
+//
+// ready reads the threads among live as cut. The check calls it once its options are valid, so a fault in the request is
+// reported ahead of a canceled build.
+func (d *Document) linkageHooks(ctx context.Context, live []*topo.Body) (hooks linkage.Hooks[*Body], ready func() error) {
+	live = slices.Clone(live)
+	ready = func() error {
+		nodes, err := verifiedOperands(ctx, live)
+		copy(live, nodes)
+		return err
+	}
 	return linkage.Hooks[*Body]{
 		Engine: motionHooks(), Doc: &d.n, Live: live, Node: bodyNode, Handle: bodyHandle,
-	}
+	}, ready
 }
 
 // VerifyLinkage checks whether any link of l, moved along drive, meets a
@@ -150,12 +159,17 @@ func (d *Document) VerifyLinkage(ctx context.Context, l *Linkage, drive Drive, o
 	if err := d.requireLinkage(ctx, l); err != nil {
 		return nil, err
 	}
-	return linkage.Verify(ctx, d.linkageHooks(live), l, drive, func(dom motionbound.Domain) (motionoption.Config, error) {
+	hooks, ready := d.linkageHooks(ctx, live)
+	return linkage.Verify(ctx, hooks, l, drive, func(dom motionbound.Domain) (motionoption.Config, error) {
 		encodedOpts, err := decodeMotionOptions(opts)
 		if err != nil {
 			return motionoption.Config{}, err
 		}
-		return motionoption.Resolve(encodedOpts, dom)
+		cfg, err := motionoption.Resolve(encodedOpts, dom)
+		if err != nil {
+			return motionoption.Config{}, err
+		}
+		return cfg, ready()
 	})
 }
 
@@ -212,8 +226,13 @@ func (d *Document) VerifyJointBox(ctx context.Context, l *Linkage, box JointBox,
 	if err := d.requireLinkage(ctx, l); err != nil {
 		return nil, err
 	}
-	return linkage.VerifyBox(ctx, d.linkageHooks(live), l, box, func() (motionoption.Config, int, error) {
-		return resolveJointBoxOptions(opts)
+	hooks, ready := d.linkageHooks(ctx, live)
+	return linkage.VerifyBox(ctx, hooks, l, box, func() (motionoption.Config, int, error) {
+		cfg, budget, err := resolveJointBoxOptions(opts)
+		if err != nil {
+			return motionoption.Config{}, 0, err
+		}
+		return cfg, budget, ready()
 	})
 }
 
@@ -231,17 +250,17 @@ func (d *Document) requireLinkage(ctx context.Context, l *Linkage) error {
 	}
 	for _, link := range links {
 		for _, b := range link.Bodies() {
-			if err := d.requireLiveIn(ctx, b); err != nil {
+			if err := d.requireMemberIn(ctx, b); err != nil {
 				return err
 			}
-			if bodyNode(b).ReadPayload() == nil {
+			if ownNode(b).ReadPayload() == nil {
 				return fmt.Errorf(`%w: this evaluator cannot move a body it did not build`, ErrUnsupported)
 			}
 		}
 	}
 	for _, c := range l.JointContacts() {
 		for _, b := range []*Body{c.A, c.B} {
-			if err := d.requireLiveIn(ctx, b); err != nil {
+			if err := d.requireMemberIn(ctx, b); err != nil {
 				return err
 			}
 		}

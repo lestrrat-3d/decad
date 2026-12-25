@@ -294,7 +294,10 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 	case q == nil:
 		return nil, errNilSelector
 	}
-	edges, err := q.SelectEdges(b)
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
+	}
+	edges, err := q.SelectEdges(b.operand())
 	if err != nil {
 		return nil, err
 	}

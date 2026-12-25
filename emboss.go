@@ -174,6 +174,9 @@ func emboss(ctx context.Context, b *Body, s *sketch.Sketch, profiles []*sketch.P
 	if err != nil {
 		return nil, fmt.Errorf(`%w: the sketch plane has no frame: %s`, ErrDegenerate, err)
 	}
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
+	}
 	site, err := resolveEmbossSite(ctx, b, face, frame)
 	if err != nil {
 		return nil, err
@@ -268,7 +271,7 @@ func embossOnto(ctx context.Context, d *Document, target *Body, s *sketch.Sketch
 // move the way the mode says: a raised relief that adds nothing or an
 // engraving that removes nothing.
 func requireReliefChangesVolume(before, after *Body, mode EmbossMode) error {
-	vb, err := before.Volume()
+	vb, err := before.operand().Volume()
 	if err != nil {
 		return err
 	}
@@ -311,7 +314,7 @@ type embossCylinder struct {
 // cylindrical face gives the plane of the sketch frame when that is tangent to the
 // cylinder.
 func resolveEmbossSite(ctx context.Context, b *Body, face FaceSelector, sketchFrame r3.Frame) (embossSite, error) {
-	if faces, err := face.SelectFaces(b); err == nil && len(faces) == 1 {
+	if faces, err := face.SelectFaces(b.operand()); err == nil && len(faces) == 1 {
 		if cyl, ok := faces[0].Surface().(Cylinder); ok {
 			return cylinderEmbossSite(faces[0], cyl, sketchFrame)
 		}

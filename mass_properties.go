@@ -70,8 +70,21 @@ func (b *Body) MassProperties(ctx context.Context, density units.Value) (MassPro
 	if b == nil {
 		return MassProperties{}, fmt.Errorf("%w: nil body", ErrDegenerate)
 	}
-	if err := topo.SettleHeldChecks(ctx, bodyNode(b)); err != nil {
+	m, err := b.massProperties(ctx, density)
+	if err == nil {
+		return m, nil
+	}
+	if o := b.passedCut(ctx); o != nil { // the thread's own mesh refuses
+		if again, err := o.massProperties(ctx, density); err == nil || b.proven(ctx) == o {
+			return again, err
+		}
+	}
+	return m, err
+}
+
+func (b *Body) massProperties(ctx context.Context, density units.Value) (MassProperties, error) {
+	if err := topo.SettleHeldChecks(ctx, ownNode(b)); err != nil {
 		return MassProperties{}, err
 	}
-	return massPropertiesFromReadings(massdispatch.Properties(ctx, verifyAllMesher{}, bodyNode(b), density))
+	return massPropertiesFromReadings(massdispatch.Properties(ctx, verifyAllMesher{}, ownNode(b), density))
 }

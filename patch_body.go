@@ -135,7 +135,7 @@ func patchEdges(ctx context.Context, b *Body, sel EdgeSelector) (*Body, error) {
 	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
-	if bodyNode(b).ReadPayload() == nil {
+	if ownNode(b).ReadPayload() == nil {
 		return nil, fmt.Errorf(`%w: PatchEdges requires a body this evaluator built (%s)`, ErrUnsupported, patchRowNoPayload)
 	}
 	if err := ctx.Err(); err != nil {
@@ -144,7 +144,10 @@ func patchEdges(ctx context.Context, b *Body, sel EdgeSelector) (*Body, error) {
 	if sel == nil {
 		return nil, errNilSelector
 	}
-	edges, err := sel.SelectEdges(b)
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
+	}
+	edges, err := sel.SelectEdges(b.operand())
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +159,7 @@ func patchEdges(ctx context.Context, b *Body, sel EdgeSelector) (*Body, error) {
 		return nil, err
 	}
 	ref := d.producerAt(ctx)
-	body, err := bodyResult(patchchain.BuildBody(ctx, envOf(&d.n, ref), faceNodes(b.Faces()), topo.HeldBox(bodyNode(b)), chains, r3.Identity()))
+	body, err := bodyResult(patchchain.BuildBody(ctx, envOf(&d.n, ref), faceNodes(b.operand().Faces()), topo.HeldBox(bodyNode(b)), chains, r3.Identity()))
 	if err != nil {
 		return nil, err
 	}

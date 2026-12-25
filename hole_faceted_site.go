@@ -40,8 +40,8 @@ func facetedHoleSite(ctx context.Context, b *Body, face *Face) (holeSite, error)
 	reach := units.Millimeters(holeTolerance)
 	step := 4 * holeTolerance
 	outward := normal
-	front, errF := b.LocatePoint(ctx, centre.Value.Add(normal.Scale(step)), reach)
-	back, errB := b.LocatePoint(ctx, centre.Value.Sub(normal.Scale(step)), reach)
+	front, errF := b.operand().LocatePoint(ctx, centre.Value.Add(normal.Scale(step)), reach)
+	back, errB := b.operand().LocatePoint(ctx, centre.Value.Sub(normal.Scale(step)), reach)
 	switch {
 	case errF == nil && errB == nil && front == PointOutside && back == PointInside:
 	case errF == nil && errB == nil && front == PointInside && back == PointOutside:

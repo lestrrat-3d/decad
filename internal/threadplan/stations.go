@@ -45,3 +45,12 @@ func (p Plan) departure(pitch float64, stations int64) (float64, bool) {
 	return rhoMax*h*h/2 + maxRadialStep*h/2*(h+k/rhoMin) +
 		maxRadialStep*maxRadialStep*h*h/(8*rhoMin), true
 }
+
+// Departure estimates how far the coil's held groove sits from the true one, at the given stations per turn. Where the
+// estimate does not hold it is a hundredth of the pitch.
+func (p Plan) Departure(pitch float64, stations int64) float64 {
+	if d, ok := p.departure(pitch, stations); ok {
+		return d
+	}
+	return 0.01 * pitch
+}

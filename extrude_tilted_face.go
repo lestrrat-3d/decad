@@ -42,10 +42,13 @@ func extrudeToTiltedFace(ctx context.Context, d *Document, s *sketch.Sketch, p *
 	if err != nil {
 		return nil, false, nil
 	}
+	if err := readOperands(ctx, stop); err != nil {
+		return nil, false, err
+	}
 	if _, ok := orthogonalOperand(stop); !ok {
 		return nil, false, nil
 	}
-	face, err := selectImpliedOneFace(stop, tf.Face, "the stop")
+	face, err := selectImpliedOneFace(ctx, stop, tf.Face, "the stop")
 	if err != nil {
 		return nil, false, nil
 	}

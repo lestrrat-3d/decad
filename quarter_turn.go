@@ -73,6 +73,9 @@ func quarterTurn(ctx context.Context, b *Body, axis, about r3.Vec, turns int) (*
 	if quarters == 0 {
 		return nil, fmt.Errorf(`%w: a whole number of turns changes nothing`, ErrDegenerate)
 	}
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
+	}
 	payload, ok := bodyNode(b).ReadPayload().(facetedPayload)
 	if !ok || len(payload.Tris) == 0 {
 		return nil, fmt.Errorf(`%w: QuarterTurn takes a faceted solid, such as a mesh solid`, ErrUnsupported)

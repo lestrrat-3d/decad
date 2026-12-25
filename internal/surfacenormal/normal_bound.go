@@ -122,6 +122,24 @@ func DirectionAllow(dir proofarith.DyV3, held r3.Vec) (float64, Status) {
 	return unitDirAllow(exact, held)
 }
 
+// TurnedAllow bounds the distance from held to the direction in which a point on the circle about axis moves, at the
+// given turns from radial. axis and radial are close to unit vectors at a right angle, and the point turns from radial
+// toward axis x radial, or the other way where left is set.
+func TurnedAllow(axis, radial r3.Vec, turns float64, left bool, held r3.Vec) (float64, Status) {
+	a, okA := proofbound.IvVec3Of(axis)
+	r, okR := proofbound.IvVec3Of(radial)
+	t := proofarith.FloatRat(turns)
+	if !okA || !okR || t == nil {
+		return 0, Unproven
+	}
+	side := proofbound.IvVec3Cross(a, r)
+	if left {
+		side = proofbound.IvVec3Cross(r, a)
+	}
+	sin, cos := proofbound.TurnSinCosInterval(t)
+	return unitDirAllow(proofbound.IvVec3Sub(proofbound.IvVec3Mul(side, cos), proofbound.IvVec3Mul(r, sin)), held)
+}
+
 // unitDirAllow is the whole file's answer: an upper bound on the distance
 // between the direction an arm computed and the exact unit normal its own
 // enclosure names.

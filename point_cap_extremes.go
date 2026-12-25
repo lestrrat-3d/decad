@@ -24,7 +24,7 @@ func (b *Body) ExtremeFacesByCentroid(ctx context.Context, axis r3.Vec) (*Face, 
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	fp, ok := bodyNode(b).ReadPayload().(facetedPayload)
+	fp, ok := ownNode(b).ReadPayload().(facetedPayload)
 	if ok && fp.PointPlane == nil {
 		return extremeFacesByHeldCentroids(b, axis)
 	}

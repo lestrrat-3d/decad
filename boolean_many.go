@@ -62,6 +62,9 @@ func prepareUnionMany(ctx context.Context, operands []*Body) (*Document, context
 	if err := ctx.Err(); err != nil {
 		return nil, ctx, err
 	}
+	if err := readOperands(ctx, operands...); err != nil {
+		return nil, ctx, err
+	}
 	return d, ctx, nil
 }
 

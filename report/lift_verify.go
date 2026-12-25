@@ -44,7 +44,7 @@ func (l *RefLift[B1, F1, B2, F2]) body(b *BodyReportOf[B1, F1, JointCell]) *Body
 		return nil
 	}
 	return &BodyReportOf[B2, F2, JointCell]{
-		Body: l.Body(b.Body), Status: b.Status, Validity: l.validity(b.Validity), Topology: b.Topology,
+		Body: l.Body(b.Body), AsCut: b.AsCut, Status: b.Status, Validity: l.validity(b.Validity), Topology: b.Topology,
 		Area: b.Area, Bounds: b.Bounds, Region: b.Region,
 		Wall: WallResultOf[B2, JointCell]{Request: b.Wall.Request, Outcome: b.Wall.Outcome, Minimum: b.Wall.Minimum,
 			Assessment: b.Wall.Assessment, Diagnostics: l.diagnostics(b.Wall.Diagnostics)},
@@ -76,6 +76,9 @@ func LiftVerifyReport[B1 comparable, F1 any, B2 comparable, F2 any](l *RefLift[B
 		Diagnostics: l.diagnostics(r.Diagnostics),
 		SkippedPairs: liftSlice(r.SkippedPairs, func(p DiagnosticPairOf[B1]) DiagnosticPairOf[B2] {
 			return DiagnosticPairOf[B2]{A: l.Body(p.A), B: l.Body(p.B)}
+		}),
+		Rechecked: liftSlice(r.Rechecked, func(c RecheckOf[B1, F1, JointCell]) RecheckOf[B2, F2, JointCell] {
+			return RecheckOf[B2, F2, JointCell]{Body: l.Body(c.Body), Own: l.body(c.Own), Reasons: l.diagnostics(c.Reasons)}
 		}),
 		Status: r.Status,
 	}

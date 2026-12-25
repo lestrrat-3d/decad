@@ -76,8 +76,8 @@ PathCount, PathPattern, PathSpacing, PatternCopies, Patterned, Payload, RemoveCo
 RevolveCommand, RimFillet, RunSteps, SheetMetal, SheetMetalCommand, SheetMetalReport, Side, Splits, Step
 StitchCommand, SurfaceResult, Sweep, SweepCommand, Taper, TextProfiles, TextSpec, Thicken, ThickenCommand
 Thread, ThreadCommand, ThreadForm, ThreadSize, ToFace, ToFaceAngular, Transform, Turns, UnstitchCommand
-VerifyContainers, Vertex, Walls, WebPath, WebPathCommand, WithChainTolerance, WithGapTolerance, WithParams
-WithRimSplit, WithStepIdentities, WithStepWorkers
+Verify, VerifyContainers, Vertex, Walls, WebPath, WebPathCommand, WithChainTolerance, WithGapTolerance
+WithParams, WithRimSplit, WithStepIdentities, WithStepWorkers
 
 Internal packages:
 - `extent/`: Exact `ToFace` level for a planar Revolve wall or angular cap
@@ -211,6 +211,7 @@ Internal packages:
 - `contactround/`: Source sphere and cylinder admission over body nodes
 - `crossbore/`: Recognizes the perpendicular cylinder Cut
 - `cuptess/`: Builds a cup payload's chorded mesh node
+- `cutshape/`: Rules for a body with two shapes
 - `extent/`: Unit bounds
 - `facetedrecord/`: Faceted payloads
 - `facetgroup/`: Faces and edges of a faceted body from per-triangle groups
@@ -353,6 +354,7 @@ Internal packages:
 - `revolveseat/`: Clips a full Revolve at the cap level of a coaxial prism that contains its part on the prism side
 - `revolveshell/`: Shells a Revolve
 - `revolvetess/`: Assembles Revolve and chain Sweep angular meshes over topology nodes
+- `screwshell/`: The threaded wall built directly on the true groove surface
 - `spherelens/`: Closed-form enclosure of the volume two crossing balls share
 - `sweeparc/`: Exact circle carriers
 - `sweepbuild/`: Dispatches profile-fed and chain-fed Sweep builds over nodes
@@ -364,6 +366,7 @@ Internal packages:
 - `sweeprecord/`: The sweep and chain sweep records
 - `sweepreplay/`: Replay fraction keys
 - `sweeptransport/`: Bounded rotation-minimizing endpoint frames over recorded line
+- `threadpart/`: A prism with a directly built thread on one of its circular walls
 - `threadplan/`: Thread groove polygons
 
 ## agent-docs/layout/internal-stitch.md

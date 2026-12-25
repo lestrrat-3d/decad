@@ -309,7 +309,7 @@ type booleanConfig struct{ matchingFaces bool }
 // restates, which arms the local gate. It stays in the root because it
 // returns a root *Mesh built by the root's tessellateContext.
 func tessellateBooleanOperand(ctx context.Context, b *Body, tolMM float64) (*Mesh, bool, error) {
-	floor, restating := booloperand.HeldFloor(bodyNode(b))
+	floor, restating := booloperand.HeldFloor(ownNode(b))
 	m, err := tessellateContext(ctx, b, units.Millimeters(max(tolMM, floor)), VerifyAll)
 	return m, restating, err
 }
@@ -337,10 +337,10 @@ func performBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body, 
 		return nil, fmt.Errorf(`%w: the first operand belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(a.n.Doc)
-	if err := d.requireLiveIn(ctx, a); err != nil {
+	if err := d.requireMemberIn(ctx, a); err != nil {
 		return nil, err
 	}
-	if err := d.requireLiveIn(ctx, b); err != nil {
+	if err := d.requireMemberIn(ctx, b); err != nil {
 		return nil, err
 	}
 	if err := d.requireSameContainerIn(ctx, []*Body{a, b}); err != nil {
@@ -348,6 +348,9 @@ func performBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body, 
 	}
 	if a == b {
 		return nil, fmt.Errorf(`%w: a boolean needs two distinct bodies`, ErrDegenerate)
+	}
+	if err := readOperands(ctx, a, b); err != nil {
+		return nil, err
 	}
 	build, err := buildBoolean(ctx, d, op, a, b, cfg)
 	if err != nil {
@@ -737,10 +740,10 @@ type pairMeshes struct {
 
 func (p pairMeshes) TessellateOperand(ctx context.Context, b *topo.Body, pairTol float64) (*topo.Mesh, bool, error) {
 	if want, ok := ctx.Value(operandChordKey{}).(float64); ok {
-		pairTol = min(pairTol, max(want, pairTol/maxChordRefinement))
+		pairTol = min(pairTol, max(want, pairTol/booloperand.MaxChordRefinement))
 	}
 	pairTol *= float64(int(1) << p.rung)
-	m, restating, err := tessellateBooleanOperand(ctx, bodyHandle(b), pairTol)
+	m, restating, err := tessellateBooleanOperand(ctx, shapeHandle(b), pairTol)
 	if err != nil {
 		if p.ceiling != nil && booloperand.MeshTrialOf(ctx) == nil && booloperand.CoarsensOperand(b, err) {
 			*p.ceiling = true
@@ -751,10 +754,6 @@ func (p pairMeshes) TessellateOperand(ctx context.Context, b *topo.Body, pairTol
 }
 
 type operandChordKey struct{}
-
-// maxChordRefinement is how many times finer than the pair's own chord withThreadCut may ask for, so that a small
-// thread in a large part does not chord the whole part at the thread's size.
-const maxChordRefinement = 32
 
 // withThreadCut asks the Booleans under ctx, which cut the groove body, to mesh their operands at chord millimetres where
 // the pair would mesh them coarser, and to charge a corner of the rim for sliding along it (agent-docs/thread-design.md

@@ -20,10 +20,10 @@ func groupBlindVerifyAllWithBudget(ctx context.Context, body *Body, chord float6
 	budget *proofbound.ReplayBudget) (*topo.Mesh, bool, error) {
 	if budget == nil || body == nil || body.n.Doc == nil || body.n.Owner != body ||
 		body.n.Origin.Role != provenance.RoleBody || len(body.n.OperationWarnings) != 0 ||
-		!bodyNode(body).HasStrictPrismBuildSeal() {
+		!ownNode(body).HasStrictPrismBuildSeal() {
 		return nil, false, nil
 	}
-	sp, ok := bodyNode(body).ReadPayload().(stackedrecord.Payload)
+	sp, ok := ownNode(body).ReadPayload().(stackedrecord.Payload)
 	if !ok || len(sp.Slabs) != 2 || len(sp.Interfaces) != 1 || sp.IsGroup() ||
 		len(sp.Upstream) == 0 {
 		return nil, false, nil
@@ -105,14 +105,14 @@ func groupBlindVerifyAllWithBudget(ctx context.Context, body *Body, chord float6
 		}
 		leaves[i] = bodyNode(leaf)
 	}
-	validFaces, err := body.blindProof.faces.Recheck(ctx, bodyNode(body), bodyNode(host), bodyNode(tool), leaves, budget)
+	validFaces, err := body.blindProof.faces.Recheck(ctx, ownNode(body), bodyNode(host), bodyNode(tool), leaves, budget)
 	if err != nil {
 		return nil, true, err
 	}
 	if !validFaces {
 		return nil, true, decaderr.ErrUnsupported
 	}
-	validOwners, err := recheckBlindFaceOwners(ctx, bodyNode(body), budget)
+	validOwners, err := recheckBlindFaceOwners(ctx, ownNode(body), budget)
 	if err != nil {
 		return nil, true, err
 	}
@@ -120,7 +120,7 @@ func groupBlindVerifyAllWithBudget(ctx context.Context, body *Body, chord float6
 		return nil, true, decaderr.ErrUnsupported
 	}
 	mesh, proven, err := stackedrecord.ReplayBlindMeshVolumeWithSource(ctx,
-		bodyNode(body), bodyNode(host), chord, budget)
+		ownNode(body), bodyNode(host), chord, budget)
 	if err != nil {
 		return nil, true, err
 	}

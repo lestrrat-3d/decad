@@ -131,6 +131,9 @@ func offset(ctx context.Context, b *Body, distance units.Value, side OffsetSide,
 	if dmm == 0 {
 		return nil, fmt.Errorf(`%w: a zero distance names no offset surface`, ErrDegenerate)
 	}
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
+	}
 	if b.Kind() == BodySolid {
 		return offsetSolid(ctx, d, b, side, dmm)
 	}

@@ -237,17 +237,38 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 	if err != nil {
 		return nil, err
 	}
-	return readerMesh(ctx, b, tol, verify)
+	return ownMesh(ctx, b, tol, verify)
 }
 
 // readerMesh is tessellateContext for a reader outside a modeling operation
 // that rests on the mesh's proofs: they stay withheld while a check that they
 // assume is unrun (topo.HeldChecksPending).
+//
+// Where only the cut of a body with two shapes has passed its checks, that shape answers. It is never built for this.
 func readerMesh(ctx context.Context, b *Body, tol units.Value, verify Verification) (*Mesh, error) {
+	if o := b.proven(ctx); o != b {
+		return b.cutMesh(ctx, o, tol, verify)
+	}
+	return ownMesh(ctx, b, tol, verify)
+}
+
+// ownMesh is the mesh of the surface b itself holds. Verify changes nothing in it but its proofs. Where Verify found a
+// body's own mesh failing beside a cut, the mesh stays as it was before that call, with its proofs withheld. The call refuses only
+// where the cut has failed as well, with that check's own error.
+func ownMesh(ctx context.Context, b *Body, tol units.Value, verify Verification) (*Mesh, error) {
 	// Read before the build, so a verification that ends meanwhile only leaves
 	// the proofs withheld.
-	pending := ctx != nil && verify >= VerifyBoundary && b != nil && topo.HeldChecksPending(ctx, bodyNode(b))
+	pending := ctx != nil && verify >= VerifyBoundary && b != nil && topo.HeldChecksPending(ctx, ownNode(b))
 	mesh, err := tessellateContext(ctx, b, tol, verify)
+	if err != nil && b != nil && b.cut != nil && ctx.Err() == nil && verify >= VerifyBoundary {
+		if _, refusal := topo.HeldChecksPassed(ctx, ownNode(b)); refusal != nil {
+			if final := b.finalRefusal(ctx, refusal); final != nil {
+				return nil, final
+			}
+			mesh, err = tessellateContext(ctx, b, tol, VerifyNone)
+			pending = true
+		}
+	}
 	// What the held mesh states rests on the missing corner proof. Refine's
 	// surface bounds do not (agent-docs/body-refine-design.md §5); without them
 	// the mesh states one bound past the whole body, whatever tol asks, so no
@@ -258,7 +279,7 @@ func readerMesh(ctx context.Context, b *Body, tol units.Value, verify Verificati
 			mesh, err = tessellateContext(ctx, b, floor.Floor(), verify)
 		}
 		reach = b.n.Wide.Reach
-		if fp, ok := bodyNode(b).ReadPayload().(facetedPayload); ok && err == nil {
+		if fp, ok := ownNode(b).ReadPayload().(facetedPayload); ok && err == nil {
 			if sigma := fp.SurfaceBounds(); sigma != nil {
 				reach = slices.Max(sigma)
 				if want := tol.Base(); want < reach {
@@ -318,7 +339,7 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 	if chord == 0 {
 		return nil, fmt.Errorf(`%w: a zero chord tolerance admits no chord`, ErrDegenerate)
 	}
-	body := bodyNode(b)
+	body := ownNode(b)
 	if body.ReadPayload() == nil {
 		return nil, fmt.Errorf(`%w: this evaluator cannot tessellate a body it did not build`, ErrUnsupported)
 	}
@@ -387,8 +408,8 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 					}
 				}
 				ctx = context.WithValue(ctx, sourceTessellationTraceKey{}, &sourceTessellationTrace{body: source, previous: trace, depth: depth})
-				owner, ok := source.Owner.(*Body)
-				if !ok || owner == nil {
+				owner := shapeHandle(source)
+				if owner == nil {
 					return nil, fmt.Errorf(`%w: an unstitched face has no source body handle`, ErrUnsupported)
 				}
 				mesh, err := tessellateContext(ctx, owner, units.Millimeters(sourceChord), verify)
@@ -464,7 +485,7 @@ func contactMemoOf(ctx context.Context, d *Document) *revolvecontactmemo.Memo {
 
 // VerifyNone is the same tessellation at VerifyNone (verifiedmesh.DraftMesher).
 func (verifyAllMesher) VerifyNone(ctx context.Context, b *topo.Body, tolMM float64) (*topo.Mesh, error) {
-	m, err := tessellateContext(ctx, bodyHandle(b), units.Millimeters(tolMM), VerifyNone)
+	m, err := tessellateContext(ctx, shapeHandle(b), units.Millimeters(tolMM), VerifyNone)
 	if err != nil {
 		return nil, err
 	}
@@ -476,7 +497,7 @@ func (verifyAllMesher) VerifyNone(ctx context.Context, b *topo.Body, tolMM float
 type verifyAllMesher struct{}
 
 func (verifyAllMesher) VerifyAll(ctx context.Context, b *topo.Body, tolMM float64) (*topo.Mesh, error) {
-	m, err := tessellateContext(ctx, bodyHandle(b), units.Millimeters(tolMM), VerifyAll)
+	m, err := tessellateContext(ctx, shapeHandle(b), units.Millimeters(tolMM), VerifyAll)
 	if err != nil {
 		return nil, err
 	}

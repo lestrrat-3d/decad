@@ -88,7 +88,7 @@ func stitch(ctx context.Context, bodies []*Body) (*Body, error) {
 		return nil, fmt.Errorf(`%w: Stitch requires at least one body`, ErrDegenerate)
 	}
 	for _, b := range bodies {
-		if b == nil || bodyNode(b).ReadPayload() == nil {
+		if b == nil || ownNode(b).ReadPayload() == nil {
 			return nil, fmt.Errorf(`%w: Stitch requires every operand to carry an evaluator payload`, ErrDegenerate)
 		}
 	}
@@ -107,6 +107,10 @@ func stitch(ctx context.Context, bodies []*Body) (*Body, error) {
 		}
 	}
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	if err := readOperands(ctx, bodies...); err != nil {
 		return nil, err
 	}
 

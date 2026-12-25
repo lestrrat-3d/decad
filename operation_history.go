@@ -186,8 +186,12 @@ func (o *Operation) FaceSuccessors(face *Face) (FaceHistory, error) {
 		return FaceHistory{}, ErrForeignBody
 	}
 	for _, input := range o.inputs {
-		if input.Body != nil && bodyNode(input.Body) == face.n.Body {
-			if history, ok := o.faceSuccessors[face]; ok {
+		if input.Body != nil && input.Body == bodyHandle(face.n.Body) {
+			history, ok := o.faceSuccessors[face]
+			if !ok {
+				history, ok = o.faceSuccessors[builtCutFace(face)]
+			}
+			if ok {
 				history.faces = slices.Clone(history.faces)
 				return history, nil
 			}

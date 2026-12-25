@@ -334,15 +334,19 @@ func shell(ctx context.Context, b *Body, sel FaceSelector, t units.Value, o modi
 	}
 	call := brepmodify.ShellCall{NoOpenings: o.NoOpenings, Inward: sense == Inward, T: t, Tmm: tmm, TDelta: tDelta,
 		CurveName: publicCurveName}
+	// Reject foreign implementations before invoking their callback.
+	switch {
+	case o.NoOpenings:
+	case nilSel:
+		return nil, errNilSelector
+	case !isQuery:
+		return nil, fmt.Errorf(`%w: the shell's face selector is not a decad face query (%T)`, ErrDegenerate, sel)
+	}
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
+	}
 	if !o.NoOpenings {
-		// Reject foreign implementations before invoking their callback.
-		switch {
-		case nilSel:
-			return nil, errNilSelector
-		case !isQuery:
-			return nil, fmt.Errorf(`%w: the shell's face selector is not a decad face query (%T)`, ErrDegenerate, sel)
-		}
-		removed, err := q.SelectFaces(b)
+		removed, err := q.SelectFaces(b.operand())
 		if err != nil {
 			return nil, err
 		}

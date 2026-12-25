@@ -179,7 +179,7 @@ func draft(ctx context.Context, b *Body, sel FaceSelector, neutral NeutralPlane,
 	if sel == nil {
 		return nil, errNilSelector
 	}
-	neutralFace, isFrame, err := d.resolveNeutralPlane(neutral)
+	neutralFace, isFrame, err := d.resolveNeutralPlane(ctx, neutral)
 	if err != nil {
 		return nil, err
 	}
@@ -188,12 +188,15 @@ func draft(ctx context.Context, b *Body, sel FaceSelector, neutral NeutralPlane,
 	}
 
 	// Stage 2: SD23, SD20, SD19's kind rules, SD22, SD21.
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
+	}
 	pp, err := draftrecord.Receiver(bodyNode(b))
 	if err != nil {
 		// A straight prism read from a mesh, drafted on all its walls, is a tapered extrude of its section
 		// (agent-docs/orthogonal-design.md B21).
 		if errors.Is(err, ErrUnsupported) && !isFrame {
-			if selected, serr := sel.SelectFaces(b); serr == nil {
+			if selected, serr := sel.SelectFaces(b.operand()); serr == nil {
 				if out, handled, derr := draftMeshPrism(ctx, d, b, neutralFace, selected, angle); derr != nil {
 					return nil, derr
 				} else if handled {
@@ -214,7 +217,7 @@ func draft(ctx context.Context, b *Body, sel FaceSelector, neutral NeutralPlane,
 	if err != nil {
 		return nil, err
 	}
-	faces, err := sel.SelectFaces(b)
+	faces, err := sel.SelectFaces(b.operand())
 	if err != nil {
 		return nil, err
 	}
@@ -251,7 +254,7 @@ func draft(ctx context.Context, b *Body, sel FaceSelector, neutral NeutralPlane,
 // resolves to no face and reports isFrame, since its refusal belongs to stage
 // 2 (SD20). The variants seal with value receivers, so a pointer to either is
 // accepted and a nil pointer is rejected like a nil plane.
-func (d *Document) resolveNeutralPlane(neutral NeutralPlane) (*Face, bool, error) {
+func (d *Document) resolveNeutralPlane(ctx context.Context, neutral NeutralPlane) (*Face, bool, error) {
 	switch p := neutral.(type) {
 	case NeutralFrame:
 		return nil, true, nil
@@ -261,13 +264,13 @@ func (d *Document) resolveNeutralPlane(neutral NeutralPlane) (*Face, bool, error
 		}
 		return nil, true, nil
 	case NeutralFace:
-		face, err := d.resolveNeutralFace(p)
+		face, err := d.resolveNeutralFace(ctx, p)
 		return face, false, err
 	case *NeutralFace:
 		if p == nil {
 			return nil, false, errNilNeutralPlane
 		}
-		face, err := d.resolveNeutralFace(*p)
+		face, err := d.resolveNeutralFace(ctx, *p)
 		return face, false, err
 	default:
 		// The interface is sealed, so the only value left is nil.
@@ -275,14 +278,14 @@ func (d *Document) resolveNeutralPlane(neutral NeutralPlane) (*Face, bool, error
 	}
 }
 
-func (d *Document) resolveNeutralFace(nf NeutralFace) (*Face, error) {
+func (d *Document) resolveNeutralFace(ctx context.Context, nf NeutralFace) (*Face, error) {
 	if nf.Body == nil {
 		return nil, fmt.Errorf(`%w: a neutral face names no body to resolve against`, ErrDegenerate)
 	}
 	if err := d.requireLive(nf.Body); err != nil {
 		return nil, err
 	}
-	return selectImpliedOneFace(nf.Body, nf.Face, "the neutral face")
+	return selectImpliedOneFace(ctx, nf.Body, nf.Face, "the neutral face")
 }
 
 // requireFlatAnalyticNeutral is SD19's kind rules, MirrorFace's own: a curved

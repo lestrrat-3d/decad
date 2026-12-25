@@ -109,7 +109,7 @@ func orthogonalMeshOf(ctx context.Context, b *Body) (facetedPayload, bool) {
 	if bodyNode(b).ReadPayload() == nil || b.Kind() != BodySolid {
 		return facetedPayload{}, false
 	}
-	mesh, err := tessellateContext(ctx, b, units.Millimeters(0.1), VerifyAll)
+	mesh, err := tessellateContext(ctx, b.operand(), units.Millimeters(0.1), VerifyAll)
 	if err != nil || mesh.n.Bound != 0 || len(mesh.n.Triangles) == 0 {
 		return facetedPayload{}, false
 	}

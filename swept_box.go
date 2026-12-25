@@ -44,7 +44,7 @@ func (d *Document) SweptBox(ctx context.Context, b *Body, path PairPath) (SweptB
 	if release != nil {
 		defer release()
 	}
-	if err := d.requireLiveIn(ctx, b); err != nil {
+	if err := d.requireMemberIn(ctx, b); err != nil {
 		return SweptBox{}, err
 	}
 	p, err := sweeppath.Validate(path)
@@ -55,10 +55,10 @@ func (d *Document) SweptBox(ctx context.Context, b *Body, path PairPath) (SweptB
 		return SweptBox{}, err
 	}
 	// The box is read from b's bounds, which may assume that every check passes.
-	if err := topo.RequireHeldChecksPassed(ctx, bodyNode(b)); err != nil {
+	if err := topo.RequireHeldChecksPassed(ctx, provenNode(ctx, b)); err != nil {
 		return SweptBox{}, err
 	}
-	swept, ok := sweptBoxOf(b, p)
+	swept, ok := sweptBoxOf(ctx, b, p)
 	if !ok {
 		return SweptBox{}, fmt.Errorf("%w: body bounds or path travel bound are not finite", ErrUnsupported)
 	}
@@ -101,8 +101,8 @@ func (s SweptBox) Box() Box {
 // sweptBoxOf is the one swept-box implementation: Document.SweptBox and the
 // sweeps that certify clearance by a box gap all read it. It reports false
 // when b's bounds or the path's travel bound are not finite.
-func sweptBoxOf(b *Body, p affinePairPath) (SweptBox, bool) {
-	bounds, ok := sweeppath.NodeSweptBounds(bodyNode(b), p)
+func sweptBoxOf(ctx context.Context, b *Body, p affinePairPath) (SweptBox, bool) {
+	bounds, ok := sweeppath.NodeSweptBounds(provenNode(ctx, b), p)
 	if !ok {
 		return SweptBox{}, false
 	}

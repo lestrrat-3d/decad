@@ -137,6 +137,9 @@ func transientOf(ctx context.Context, d *Document) *transientIDs {
 // without a step's ctx and without a transient source marks the run failed,
 // because such a caller is an operation outside the steps.
 func (d *Document) ProducerAt(ctx context.Context) provenance.Producer {
+	if pin, ok := ctx.Value(producerPinKey{}).(provenance.Producer); ok {
+		return pin
+	}
 	if j := identityJournalOf(ctx, d); j != nil {
 		return j.Seeds().Producer
 	}

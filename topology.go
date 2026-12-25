@@ -656,6 +656,8 @@ type Body struct {
 	// n is the node data internal packages read and build (internal/topo).
 	n         topo.Body
 	placement *prismPlacement
+	cut       *cutShape // a thread built directly: today's cut, for operations
+	cutOf     *Body     // on that cut's private handle: the thread
 	// blindProof binds the private blind Cut to its source history and ledger.
 	blindProof    *blindGroupProof
 	upperRimProof *upperRimProof
@@ -677,12 +679,12 @@ func (b *Body) Origin() FeatureRef { return featureRefOf(b.n.Origin) }
 
 // Lumps returns the body's disjoint pieces; more than one means the body is
 // disconnected.
-func (b *Body) Lumps() []*Lump { return lumpHandles(bodyNode(b).ReadLumps()) }
+func (b *Body) Lumps() []*Lump { return lumpHandles(ownNode(b).ReadLumps()) }
 
 // Shells returns the body's shells across all lumps.
 func (b *Body) Shells() []*FaceShell {
 	var out []*FaceShell
-	for _, l := range bodyNode(b).ReadLumps() {
+	for _, l := range ownNode(b).ReadLumps() {
 		for _, s := range l.Shells {
 			out = append(out, faceShellHandle(s))
 		}
@@ -693,7 +695,7 @@ func (b *Body) Shells() []*FaceShell {
 // Faces returns the body's faces across all shells.
 func (b *Body) Faces() []*Face {
 	var out []*Face
-	for _, l := range bodyNode(b).ReadLumps() {
+	for _, l := range ownNode(b).ReadLumps() {
 		for _, s := range l.Shells {
 			for _, f := range s.Faces {
 				out = append(out, faceHandle(f))
@@ -705,7 +707,7 @@ func (b *Body) Faces() []*Face {
 
 // Edges returns the body's edges, deduplicated.
 func (b *Body) Edges() []*Edge {
-	nodes := topobuild.Edges(bodyNode(b))
+	nodes := topobuild.Edges(ownNode(b))
 	if len(nodes) == 0 {
 		return nil
 	}
@@ -718,7 +720,7 @@ func (b *Body) Edges() []*Edge {
 
 // Vertices returns the body's vertices, deduplicated.
 func (b *Body) Vertices() []*Vertex {
-	nodes := topobuild.Vertices(bodyNode(b))
+	nodes := topobuild.Vertices(ownNode(b))
 	if len(nodes) == 0 {
 		return nil
 	}
@@ -746,16 +748,18 @@ func (b *Body) IsSolid() bool { return b.n.Solid }
 // a mesh Boolean has no proven position, its Bound reaches past the whole body
 // (agent-docs/faceted-vertex-bounds-design.md §3.2.2).
 func (b *Body) Bounds() (Box, error) {
-	if _, err := b.heldBounds(); err != nil {
+	n := ownNode(b)
+	if _, err := heldBoundsOf(n); err != nil {
 		return Box{}, err
 	}
-	return bodyNode(b).StatedBounds(), nil
+	return n.StatedBounds(), nil
 }
 
 // heldBounds is the box an operation of this package reads to size its tools and place bodies. On a body with an
 // unproven corner its bound assumes the missing proof, as the operation's own result does.
-func (b *Body) heldBounds() (Box, error) {
-	n := bodyNode(b)
+func (b *Body) heldBounds() (Box, error) { return heldBoundsOf(bodyNode(b)) }
+
+func heldBoundsOf(n *topo.Body) (Box, error) {
 	if topo.UnprovenSheet(n) {
 		return Box{}, fmt.Errorf(`%w: a face of this sheet chords a curve with no proven allowance`, ErrUnsupported)
 	}
@@ -767,7 +771,7 @@ func (b *Body) heldBounds() (Box, error) {
 // and its bound describe an enclosed region only when [Document.Verify] reports
 // the body valid.
 func (b *Body) Volume() (Measurement, error) {
-	n := bodyNode(b)
+	n := ownNode(b)
 	if !n.Solid {
 		return Measurement{}, ErrNotSolid
 	}
@@ -780,12 +784,12 @@ func (b *Body) Volume() (Measurement, error) {
 }
 
 // Area returns the total surface area of the body's boundary.
-func (b *Body) Area() (Measurement, error) { return bodyNode(b).StatedArea(), nil }
+func (b *Body) Area() (Measurement, error) { return ownNode(b).StatedArea(), nil }
 
 // Centroid returns the centroid of the region [Body.Volume] measures, on the
 // same condition. A body that is not a solid has none: ErrNotSolid.
 func (b *Body) Centroid() (VecMeasurement, error) {
-	n := bodyNode(b)
+	n := ownNode(b)
 	if !n.Solid {
 		return VecMeasurement{}, ErrNotSolid
 	}

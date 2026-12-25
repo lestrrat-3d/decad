@@ -73,6 +73,9 @@ func (b *Body) mirroredJoin(ctx context.Context, plane MirrorPlane) (*Body, erro
 	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
+	}
 	if bodyNode(b).ReadPayload() == nil {
 		return nil, fmt.Errorf(`%w: this evaluator cannot mirror a body it did not build`, ErrUnsupported)
 	}
@@ -90,7 +93,7 @@ func (b *Body) mirroredJoin(ctx context.Context, plane MirrorPlane) (*Body, erro
 		// not splice one by one.
 		return nil, fmt.Errorf(`%w: a mirror join does not rewrite a prism group (J1)`, ErrUnsupported)
 	}
-	walls, err := d.resolveJoinWalls(b, plane)
+	walls, err := d.resolveJoinWalls(ctx, b, plane)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +138,7 @@ func (b *Body) mirroredJoin(ctx context.Context, plane MirrorPlane) (*Body, erro
 // the receiver, its selector resolves to at least one face, and every face
 // must be a wall the receiver's own producer minted a side role for. Whether
 // that wall is planar is read off the record by the payload's own join.
-func (d *Document) resolveJoinWalls(b *Body, plane MirrorPlane) ([]mirrorjoin.WallRef, error) {
+func (d *Document) resolveJoinWalls(ctx context.Context, b *Body, plane MirrorPlane) ([]mirrorjoin.WallRef, error) {
 	var mf MirrorFace
 	switch p := plane.(type) {
 	case MirrorFace:
@@ -164,7 +167,7 @@ func (d *Document) resolveJoinWalls(b *Body, plane MirrorPlane) ([]mirrorjoin.Wa
 	if mf.Body != b {
 		return nil, fmt.Errorf(`%w: a mirror join needs its mirror line in the receiver's own record, so the mirror face must be a face of the receiver`, ErrUnsupported)
 	}
-	faces, err := selectAtLeastOneFace(b, mf.Face, "the mirror face")
+	faces, err := selectAtLeastOneFace(ctx, b, mf.Face, "the mirror face")
 	if err != nil {
 		return nil, err
 	}
@@ -202,12 +205,15 @@ var errJoinNeedsFace = fmt.Errorf(`%w: a mirror join needs the mirror line as a 
 // selectAtLeastOneFace resolves sel against body asserting at least one
 // match: an unasserted zero is ErrCardinality with Expected "at least 1",
 // and a failed assertion of the selector's own is returned unchanged.
-func selectAtLeastOneFace(body *Body, sel FaceSelector, what string) ([]*Face, error) {
+func selectAtLeastOneFace(ctx context.Context, body *Body, sel FaceSelector, what string) ([]*Face, error) {
 	q, err := builtinFaceQuery(sel, what)
 	if err != nil {
 		return nil, err
 	}
-	faces, err := q.SelectFaces(body)
+	if err := readOperands(ctx, body); err != nil {
+		return nil, err
+	}
+	faces, err := q.SelectFaces(body.operand())
 	if err != nil {
 		if errors.Is(err, ErrCardinality) {
 			return nil, err

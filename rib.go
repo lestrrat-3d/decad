@@ -230,6 +230,9 @@ func joinRibs(ctx context.Context, rs ribSetup, b *Body, s *sketch.Sketch,
 			return nil, err
 		}
 		tools = append(tools, tool)
+		if err := readOperands(ctx, b); err != nil {
+			return nil, err
+		}
 		if err := requireRibTouches(b, tool); err != nil {
 			return nil, err
 		}
@@ -321,7 +324,7 @@ func boundsDisjoint(a, b *Body) (bool, error) {
 // requireRibAddsVolume refuses a union whose volume certifiably does not
 // exceed b's: the ribs lie inside the material already.
 func requireRibAddsVolume(before, after *Body) error {
-	vb, err := before.Volume()
+	vb, err := before.operand().Volume()
 	if err != nil {
 		return err
 	}

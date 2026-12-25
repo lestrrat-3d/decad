@@ -100,5 +100,8 @@ type RegionReadings = report.RegionReadings
 // BodyReport records one body's verification results.
 type BodyReport = report.BodyReportOf[*Body, *Face, JointCell]
 
+// Recheck is one threaded body that a report read as cut.
+type Recheck = report.RecheckOf[*Body, *Face, JointCell]
+
 // Report records one verification call's results.
 type Report = report.ReportOf[*Body, *Face, JointCell]

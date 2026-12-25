@@ -119,7 +119,7 @@ func (c *MirroredCommand) run(ctx context.Context) (*Body, error) {
 // mirrored is Mirrored's implementation. ctx is not nil, and the errors it
 // returns carry no operation tag (agent-docs/command-api-design.md §11).
 func mirrored(ctx context.Context, b *Body, plane MirrorPlane) (*Body, error) {
-	t, err := b.mirrorTransform(plane)
+	t, err := b.mirrorTransform(ctx, plane)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +154,7 @@ func (c *MirroredCopyCommand) Do(ctx context.Context) (*Body, error) {
 }
 
 func (c *MirroredCopyCommand) run(ctx context.Context) (*Body, error) {
-	t, err := c.b.mirrorTransform(c.plane)
+	t, err := c.b.mirrorTransform(ctx, c.plane)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +176,7 @@ func mirrorPlaneInputs(plane MirrorPlane) []OperationInput {
 // mirrorTransform runs the receiver's identity gates, then resolves plane to
 // the reflection across it. The receiver gates come first so a call on a
 // retired or foreign body reports that, whatever plane it names.
-func (b *Body) mirrorTransform(plane MirrorPlane) (r3.Transform, error) {
+func (b *Body) mirrorTransform(ctx context.Context, plane MirrorPlane) (r3.Transform, error) {
 	if b == nil || b.n.Doc == nil {
 		return r3.Transform{}, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
@@ -184,7 +184,7 @@ func (b *Body) mirrorTransform(plane MirrorPlane) (r3.Transform, error) {
 	if err := d.requireLive(b); err != nil {
 		return r3.Transform{}, err
 	}
-	frame, err := d.resolveMirrorPlane(plane)
+	frame, err := d.resolveMirrorPlane(ctx, plane)
 	if err != nil {
 		return r3.Transform{}, err
 	}
@@ -202,7 +202,7 @@ func (b *Body) mirrorTransform(plane MirrorPlane) (r3.Transform, error) {
 // resolveMirrorPlane returns the frame whose UV plane is the mirror plane. The
 // variants seal with value receivers, so a pointer to either is accepted and
 // a nil pointer is rejected like a nil plane.
-func (d *Document) resolveMirrorPlane(plane MirrorPlane) (r3.Frame, error) {
+func (d *Document) resolveMirrorPlane(ctx context.Context, plane MirrorPlane) (r3.Frame, error) {
 	switch p := plane.(type) {
 	case MirrorFrame:
 		return p.Frame, nil
@@ -212,12 +212,12 @@ func (d *Document) resolveMirrorPlane(plane MirrorPlane) (r3.Frame, error) {
 		}
 		return p.Frame, nil
 	case MirrorFace:
-		return d.resolveMirrorFace(p)
+		return d.resolveMirrorFace(ctx, p)
 	case *MirrorFace:
 		if p == nil {
 			return r3.Frame{}, errNilMirrorPlane
 		}
-		return d.resolveMirrorFace(*p)
+		return d.resolveMirrorFace(ctx, *p)
 	default:
 		// The interface is sealed, so the only value left is nil.
 		return r3.Frame{}, errNilMirrorPlane
@@ -226,14 +226,14 @@ func (d *Document) resolveMirrorPlane(plane MirrorPlane) (r3.Frame, error) {
 
 // resolveMirrorFace runs MirrorFace's gates and returns the selected face's
 // own plane frame.
-func (d *Document) resolveMirrorFace(mf MirrorFace) (r3.Frame, error) {
+func (d *Document) resolveMirrorFace(ctx context.Context, mf MirrorFace) (r3.Frame, error) {
 	if mf.Body == nil {
 		return r3.Frame{}, fmt.Errorf(`%w: a mirror face names no body to resolve against`, ErrDegenerate)
 	}
 	if err := d.requireLive(mf.Body); err != nil {
 		return r3.Frame{}, err
 	}
-	face, err := selectImpliedOneFace(mf.Body, mf.Face, "the mirror face")
+	face, err := selectImpliedOneFace(ctx, mf.Body, mf.Face, "the mirror face")
 	if err != nil {
 		return r3.Frame{}, err
 	}

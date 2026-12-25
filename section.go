@@ -74,7 +74,7 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 	if b.Kind() != BodySolid || !b.IsSolid() {
 		return nil, nil, fmt.Errorf(`%w: a section needs a sound solid`, ErrNotSolid)
 	}
-	node := bodyNode(b)
+	node := ownNode(b) // a section of a thread reads no mesh, so neither shape is preferred
 	payload := node.ReadPayload()
 	if pl, ok := payload.(loftPayload); ok {
 		profile, admitted := sectionclip.LoftThroughBoreSectionRecord(pl, plane)
@@ -107,8 +107,8 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 			profile, polygon, delta, admitted = sectionclip.CardinalSphereSection(sphere.Center, sphere.Radius, plane)
 		}
 		if !admitted {
-			faces := b.Faces()
-			if len(faces) == 2 && len(b.Edges()) == 1 {
+			faces := b.operand().Faces()
+			if len(faces) == 2 && len(b.operand().Edges()) == 1 {
 				cone, planar := 0, 0
 				for _, face := range faces {
 					switch face.n.Surface.Kind() {
@@ -257,7 +257,7 @@ func booleanHistorySection(ctx context.Context, b *Body, plane r3.Frame) (*sketc
 		return nil, nil, fmt.Errorf(`%w: section needs an original certified smooth loft or an exact two-body Boolean history`,
 			ErrUnsupported)
 	}
-	op, inputs, ok := boolchain.Expandable(historySourceIn(ctx, d), bodyNode(b))
+	op, inputs, ok := boolchain.Expandable(historySourceIn(ctx, d), ownNode(b))
 	if !ok || len(inputs) != 2 {
 		return nil, nil, fmt.Errorf(`%w: section needs an original certified smooth loft or an exact two-body Boolean history`,
 			ErrUnsupported)

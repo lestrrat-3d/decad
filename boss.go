@@ -300,6 +300,9 @@ func boss(ctx context.Context, b *Body, spec bossSpec) (*Body, error) {
 	if spec.face == nil {
 		return nil, errNilSelector
 	}
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
+	}
 	in, err := bossInput(ctx, b, spec)
 	if err != nil {
 		return nil, err
@@ -428,7 +431,7 @@ type bossRequest struct {
 // face is its own plane, and a cylindrical face gives the plane tangent to it at
 // the spec's point, which MUST lie on the cylinder, as a hole's site does.
 func resolveBossSite(ctx context.Context, b *Body, spec bossSpec) (holeSite, error) {
-	if faces, err := spec.face.SelectFaces(b); err == nil && len(faces) == 1 {
+	if faces, err := spec.face.SelectFaces(b.operand()); err == nil && len(faces) == 1 {
 		if cyl, ok := faces[0].Surface().(Cylinder); ok {
 			return cylinderHoleSite(faces[0], cyl, spec.at)
 		}

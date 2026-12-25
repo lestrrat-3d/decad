@@ -414,8 +414,10 @@ func (d *Document) resolveLinearExtent(ctx context.Context, e Extent, frame r3.F
 		default:
 			return linearSweep{}, fmt.Errorf(`%w: unknown direction %d`, ErrDegenerate, int(e.Dir))
 		}
-		live := d.n.LiveIn(ctx)
-		requireGeometryNodes(live)
+		live, err := operandNodes(ctx, d.n.LiveIn(ctx))
+		if err != nil {
+			return linearSweep{}, err
+		}
 		stop, delta, refs, exact, err := extent.ThroughAll(frame, travel, live)
 		if err != nil {
 			return linearSweep{}, err
@@ -429,7 +431,7 @@ func (d *Document) resolveLinearExtent(ctx context.Context, e Extent, frame r3.F
 		return linearSweep{z0: stop, z0Delta: delta, z0Exact: exact, inputs: refs, bodyInputs: bodies,
 			operationInputs: referencedInputs(bodies, "throughAll")}, nil
 	case ToFace:
-		stop, delta, exact, ref, err := d.resolveToFace(e, frame, 0, "a to-face extent")
+		stop, delta, exact, ref, err := d.resolveToFace(ctx, e, frame, 0, "a to-face extent")
 		if err != nil {
 			return linearSweep{}, err
 		}
@@ -478,8 +480,10 @@ func (d *Document) resolveLinearSide(ctx context.Context, s SideExtent, frame r3
 		exact := extent.ScaledExact(extent.ExactConversion(s.D, units.Millimeter), int64(travel), 1)
 		return linearSide{z: travel * m, delta: delta, exact: exact}, nil
 	case ThroughAllSide:
-		live := d.n.LiveIn(ctx)
-		requireGeometryNodes(live)
+		live, err := operandNodes(ctx, d.n.LiveIn(ctx))
+		if err != nil {
+			return linearSide{}, err
+		}
 		stop, delta, refs, exact, err := extent.ThroughAll(frame, travel, live)
 		if err != nil {
 			return linearSide{}, err
@@ -488,7 +492,7 @@ func (d *Document) resolveLinearSide(ctx context.Context, s SideExtent, frame r3
 		return linearSide{z: stop, delta: delta, exact: exact, through: refs, bodyInputs: bodies,
 			operationInputs: referencedInputs(bodies, "throughAll")}, nil
 	case ToFace:
-		stop, delta, exact, ref, err := d.resolveToFace(s, frame, travel, what)
+		stop, delta, exact, ref, err := d.resolveToFace(ctx, s, frame, travel, what)
 		if err != nil {
 			return linearSide{}, err
 		}

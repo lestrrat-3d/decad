@@ -63,7 +63,7 @@ func (r rimFaceReader) bindSource(ctx context.Context, stock *Body, final *topo.
 		if e := r.meter.SpendWork(ctx, uint64(8*(len(r.history.h.operations)+1))); e != nil {
 			return none, false, e
 		}
-		if f == nil || f.Body != bodyIdentityNode(cur) || !r.history.authenticated(cur) {
+		if f == nil || f.Body != bodyNode(cur) || !r.history.authenticated(cur) {
 			return none, false, nil
 		}
 		op := r.history.h.producers[cur]

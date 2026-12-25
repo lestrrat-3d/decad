@@ -12,13 +12,13 @@
 # Shard totals at the last measurement:
 #   shard 0:   27.62s over 3 tests
 #   shard 1:  170.74s over 34 tests
-#   shard 2:   46.42s over 37 tests
-#   shard 3:   42.32s over 36 tests
+#   shard 2:   52.24s over 38 tests
+#   shard 3:   55.12s over 53 tests
 #   shard 4:  183.28s over 40 tests
 #   shard 5:  108.42s over 37 tests
 #   shard 6:  126.03s over 37 tests
 #   shard 7:  201.93s over 37 tests
-#   shard 8:  212.34s over 35 tests
+#   shard 8:  231.14s over 42 tests
 #   shard 9:  126.22s over 35 tests
 #   shard 10:  160.05s over 38 tests
 #   shard 11:   37.28s over 34 tests
@@ -96,6 +96,7 @@
 2	4.70	TestShellClosedReadsTheWallASeatPassed
 2	0.60	TestStitchMirroredCurvedCapWeldsToItsWall
 2	0.01	TestStitchPlacedTubeMirrored
+2	5.82	TestThreadCutStaysAboveItsFloors
 2	1.40	TestTwistWideThinRectangleFullTurn
 2	0.01	TestUnionFaceMergeDovetailEnds
 2	0.50	TestUnionRetainedSideEdgeContactRefused
@@ -106,10 +107,16 @@
 3	0.04	TestCirclePlacementReplaySnapshot
 3	0.80	TestCircleSourceCandidateProducer
 3	0.01	TestContactBoxAdmissionGates
+3	0.24	TestDigestReadsBothShapes
 3	0.01	TestEmptyBooleanDiagnosticsKeepAnAcceptedShift
+3	2.00	TestEveryOperationBuildsTheCut
+3	0.01	TestFacesNameBothShapes
+3	0.02	TestFacetedHoleSiteReadsTheCut
 3	10.80	TestFacetedSourcePatchSlabControl
 3	0.30	TestFlushContactClipBounds
 3	6.70	TestFreeformCutSecondPose
+3	0.11	TestHistoryFollowsTheShape
+3	0.06	TestImagesKeepBothShapes
 3	4.10	TestInsetDraftAllWalls
 3	0.10	TestInsetPublicMarkedFacetedBlend
 3	3.40	TestIntersectDiskSharedCapsWithRectangularPrism
@@ -120,11 +127,18 @@
 3	1.30	TestLoftFacesConeTangentEndBuildsExactEnd
 3	0.50	TestLoftThroughBoreCutGates
 3	0.01	TestObliqueBossRejectsPartialJunctionSource
+3	0.03	TestOneBuildForAll
+3	0.07	TestOperationsReadTheCut
+3	2.40	TestOrdinaryBodiesKeepTheirErrors
 3	0.80	TestPlaneRimCutterExactArcStatesNoBound
 3	0.01	TestPlaneRimInexactBoundCarriesNone
 3	0.01	TestPrivateConstructionFilletTakesDistinctProducer
 3	0.10	TestProvePairSeparatedReadsEachCheckOnce
+3	0.07	TestQueriesAfterAFailedCheck
+3	0.01	TestQueriesReadTheOwnShape
 3	0.01	TestReadSTLBodiesShareNothing
+3	0.07	TestRefusedCutLeavesTheOwnShape
+3	0.01	TestRequestsAreCheckedBeforeTheCut
 3	0.30	TestRetainedOpenRootFilletExactTangentEnds
 3	0.01	TestRevolveSeatClipsOnPlateTop
 3	0.01	TestRunStepsGoexitBecomesError
@@ -132,11 +146,15 @@
 3	1.00	TestStepCommitPathsGate
 3	0.01	TestStitchPlacedWithoutStretch
 3	0.60	TestStitchTurnsEachPieceByItself
+3	7.40	TestThreadValuesHoldWhereverThePartLies
 3	1.40	TestTwistLocalAreaRealBooleanArcSubset
 3	0.01	TestUnionFaceMergeFlushBoxes
 3	0.50	TestUnionSharedCapPartialSourceRevolveRefused
 3	0.01	TestUnionTouchingBoxCapAndWall
 3	8.80	TestVerifyKeptModelsAcrossWorkers
+3	0.03	TestVerifyLeavesWhatTheCutCannotHelp
+3	0.06	TestVerifyMotionReadsTheCut
+3	0.21	TestVerifyReadsTheCut
 4	1.00	TestArrangeCanceledMidwayLeavesTheDocumentUnchanged
 4	0.01	TestCICPUClassShard3
 4	12.60	TestCertifySectorAboutTiltedAxis
@@ -319,6 +337,13 @@
 8	16.20	TestSectorUnionAcceptsGeneralCertificate
 8	0.04	TestSourceGridUnionKeepsFinalChainProducer
 8	0.02	TestSweepPairFacetedFloorRefusesUnprovedPath
+8	2.70	TestThreadCutIsTheBooleans
+8	2.20	TestThreadImagesKeepBothShapes
+8	4.00	TestThreadIsCutOutsideTheClass
+8	1.90	TestThreadIsReadFromManyGoroutines
+8	5.20	TestThreadKeepsBothShapes
+8	0.90	TestThreadRoomIsSafe
+8	1.90	TestThreadStopsWithItsContext
 8	0.20	TestTopoDocumentWriteGuard
 8	0.01	TestUnionFoldJournalQuerySeesPrivateBody
 8	0.40	TestUnionRetainedSideAfterRepeatedSweptWallContact

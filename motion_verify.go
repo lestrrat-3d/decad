@@ -22,14 +22,14 @@ func (d *Document) resolveMovers(ctx context.Context, moving []*Body) error {
 	}
 	seen := make(map[*Body]struct{}, len(moving))
 	for _, b := range moving {
-		if err := d.requireLiveIn(ctx, b); err != nil {
+		if err := d.requireMemberIn(ctx, b); err != nil {
 			return err
 		}
 		if _, dup := seen[b]; dup {
 			return fmt.Errorf(`%w: a body is listed twice in the moving set`, ErrDegenerate)
 		}
 		seen[b] = struct{}{}
-		if bodyNode(b).ReadPayload() == nil {
+		if ownNode(b).ReadPayload() == nil {
 			return fmt.Errorf(`%w: this evaluator cannot move a body it did not build`, ErrUnsupported)
 		}
 	}
@@ -87,7 +87,9 @@ func (d *Document) VerifyMotion(ctx context.Context, moving []*Body, m Motion, o
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	requireGeometryNodes(live)
+	if live, err = verifiedOperands(ctx, live); err != nil {
+		return nil, err
+	}
 	run := motionengine.NewRun(ctx, motionHooks(), &d.n, live, cfg)
 	run.Spec = spec
 	run.Setup(bodyNodes(moving))

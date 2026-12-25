@@ -31,7 +31,7 @@ func (r rimFaceReader) outerAncestor(ctx context.Context, body *Body, final *top
 		if err := r.meter.SpendWork(ctx, uint64(len(r.history.h.operations)+1)); err != nil {
 			return nil, false, err
 		}
-		if f == nil || f.Body != bodyIdentityNode(cur) || !r.history.authenticated(cur) {
+		if f == nil || f.Body != bodyNode(cur) || !r.history.authenticated(cur) {
 			return nil, false, nil
 		}
 		op := r.history.h.producers[cur]
@@ -60,7 +60,7 @@ func (r rimFaceReader) outerAncestor(ctx context.Context, body *Body, final *top
 		case OperationCut:
 			_, ins, ok := r.history.BooleanProducer(bodyIdentityNode(cur))
 			p := f.Source
-			if !ok || ins[0] != bodyIdentityNode(b) || p == nil || p.Blend || len(p.Members) != 0 || p.Operand != 0 || p.Producer != b.n.Origin.Producer || p.Ordinal < 0 || p.Ordinal >= len(fs) || fs[p.Ordinal].Source != p.Parent {
+			if !ok || ins[0] != bodyNode(b) || p == nil || p.Blend || len(p.Members) != 0 || p.Operand != 0 || p.Producer != b.n.Origin.Producer || p.Ordinal < 0 || p.Ordinal >= len(fs) || fs[p.Ordinal].Source != p.Parent {
 				return nil, false, nil
 			}
 			f = fs[p.Ordinal]

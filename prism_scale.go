@@ -82,7 +82,7 @@ func auditHeldScaleContact(ctx context.Context, fp facetedPayload) error {
 // all face origins remain attached to their source facet groups, a face's
 // inherited Boolean roles as the group's Upstream (prism-boolean §11).
 func certifiedScaleSource(ctx context.Context, b *Body, chord float64) (facetedPayload, error) {
-	mesh, err := tessellateContext(ctx, b, units.Millimeters(chord), VerifyAll)
+	mesh, err := tessellateContext(ctx, b.operand(), units.Millimeters(chord), VerifyAll)
 	if err != nil {
 		return facetedPayload{}, err
 	}
@@ -93,7 +93,7 @@ func certifiedScaleSource(ctx context.Context, b *Body, chord float64) (facetedP
 	if err != nil {
 		return facetedPayload{}, err
 	}
-	faces := b.Faces()
+	faces := b.operand().Faces()
 	groups := make([]facetGroup, len(faces))
 	faceID := make(map[*topo.Face]int, len(faces))
 	for i, face := range faces {

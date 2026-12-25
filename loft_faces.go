@@ -166,8 +166,15 @@ func loftFaces(ctx context.Context, sections []*Face, cfg loftFacesConfig) (*Bod
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	sections, err := d.sectionOperands(ctx, sections)
+	if err != nil {
+		return nil, err
+	}
 	var limit *facetedrecord.PointConeLimit
 	if cfg.tangent != nil {
+		if err := readOperands(ctx, cfg.tangent.cone); err != nil {
+			return nil, err
+		}
 		var ok bool
 		limit, ok = revolveplan.PointConeSource(bodyNode(cfg.tangent.cone))
 		if !ok || !limit.Axis.Canonical() {
@@ -228,6 +235,24 @@ func buildLoftFaces(ctx context.Context, d *Document, inputs []OperationInput,
 		return nil, err
 	}
 	return body, nil
+}
+
+// sectionOperands is operandFace for each face of a loft. Where one is not on a live body of d it builds nothing and
+// returns the faces as they are, for collectLoftFaces to refuse.
+func (d *Document) sectionOperands(ctx context.Context, sections []*Face) ([]*Face, error) {
+	if slices.ContainsFunc(sections, func(f *Face) bool {
+		return f == nil || f.n.Body == nil || d.requireLive(bodyHandle(f.n.Body)) != nil
+	}) {
+		return sections, nil
+	}
+	out := make([]*Face, len(sections))
+	for i, f := range sections {
+		var err error
+		if out[i], err = operandFace(ctx, f); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 func faceInputs(faces []*Face, role string) []OperationInput {

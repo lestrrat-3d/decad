@@ -12,6 +12,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `steps.go` | `RunSteps`, `Step`, `WithStepWorkers`, `WithStepIdentities`; the step gate every commit calls, the step views of the history and the step-local rollback. See `agent-docs/steps-design.md`. |
 | `topology.go` | Topology types from `Body` to `Vertex` and public surface and curve variants. See API §6.1 and evaluator §3. |
 | `topology_handles.go` | Born-handle constructors, node-to-handle mapping, `handleAlloc` (with `ReplayNodeSize`) and `envOf` for internal builders, `bodyResult`, and `placePayload`. See evaluator §3, §8. |
+| `cut_shape.go` | The second shape of a body: the lazily built cut that operations read, its images under placement and scaling, the matching faces, and the adapter to `internal/cutshape/` for `Verify`. See thread-surface §2, §7. |
 | `container.go` | `Container`, the document's grouping of sketches, planes and bodies; placement of results, `ErrCrossContainer`, `ChildNamed`, `NewUniqueChild` and `VerifyContainers`. See `agent-docs/container-design.md`. |
 | `document.go` | `Document`: live body set, atomic operation publication, `RemoveCommand`, liveness gates, `Transform` and `Copy` with `CopyPlacement` and `copyBody`; the producer identity spelling and zero-vector predicate. See evaluator §8 and operation history. |
 | `circle_affine_replay.go` | Exact affine differences for replay of placed circle sources. |
@@ -31,7 +32,8 @@ The rules for rows live in `agent-docs/layout.md`.
 | `arrange_angle.go` | `ArrangeCommand.Angle` and its footprint probes: copies turned by each angle step are measured and retired, then the best turn is applied. See arrange design §6. |
 | `arrange.go` | The `Arrange` command, `ArrangeBed` (with its layers) and `Turns`: gates, footprints, then one `Transform` per body. `internal/arrangeplan/` packs the footprints. See arrange design. |
 | `thread_table.go` | Public `LookupThread` and `ThreadSize`: the metric coarse and Unified pitch tables and the designation parser. See thread design §9. |
-| `thread.go` | `Thread`, `ThreadCommand` with its methods, `ThreadForm` and its constructors: face and pitch gates, the axis-plane frame, then a private `Coil` and `Cut`. `internal/threadplan/` plans the groove and its sampling density. See thread design. |
+| `thread.go` | `Thread`, `ThreadCommand` with its methods, `ThreadForm` and its constructors: face and pitch gates, the axis-plane frame, then the direct route or a private `Coil` and `Cut`. `internal/threadplan/` plans the groove and its sampling density. See thread design. |
+| `thread_direct.go` | Hands a `Thread` request to `internal/threadpart/` and publishes its body with the postponed cut as its second shape. See thread-surface §2, §4. |
 | `path_pattern.go` | The `PathPattern` command, its `PathCount` and `PathSpacing` stations and `Follow` and `FollowAbout`: gates, path sampling through `internal/pathsample/`, then one `Copy` per instance. See path-pattern design. |
 | `prism_placement.go` | Shared source records and deferred world geometry for exact prism copies. See mirror-pattern §4.6. |
 | `pattern.go` | The `PatternCopies` and `Patterned` commands, pattern specs, admission, Copy/Union fallback and publication; `internal/patternassembly/` plans frame-keeping instances and disjoint groups. See mirror-pattern §4.3, §6. |

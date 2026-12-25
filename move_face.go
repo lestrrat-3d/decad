@@ -82,7 +82,10 @@ func moveFace(ctx context.Context, b *Body, sel FaceSelector, distance units.Val
 	if mm == 0 {
 		return nil, fmt.Errorf(`%w: a zero face move changes nothing`, ErrDegenerate)
 	}
-	faces, err := sel.SelectFaces(b)
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
+	}
+	faces, err := sel.SelectFaces(b.operand())
 	if err != nil {
 		return nil, err
 	}
