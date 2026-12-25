@@ -8,7 +8,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
@@ -19,9 +18,10 @@ import (
 // bound already sits within a quarter of target keeps it; every other facet is
 // certified on the ladder from the record's own floor, and keeps the smaller
 // of the two. A payload with an unproven corner has no crossing bound to keep:
-// every facet is certified from its leaves alone. A payload without a record, or a bound past target, is
+// every facet is certified from its leaves alone, and so is every facet of a payload whose vertex bounds do not take in the
+// surface patches of its body, the body's own and the inherited ones (settled false; SettledWhole). A payload without a record, or a bound past target, is
 // decaderr.decaderr.ErrUnsupported.
-func (fp Payload) RefinedSurfaceBounds(ctx context.Context, target float64, limit int64) ([]float64, error) {
+func (fp Payload) RefinedSurfaceBounds(ctx context.Context, target float64, limit int64, settled bool) ([]float64, error) {
 	rec := fp.OccupancyRecord()
 	if rec == nil {
 		return nil, fmt.Errorf(`%w: Refine takes mesh Unions of extruded, revolved, swept or coiled circles and extruded polygons, then Cuts by extruded circles or polygons, and this body's history is not one`, decaderr.ErrUnsupported)
@@ -29,7 +29,7 @@ func (fp Payload) RefinedSurfaceBounds(ctx context.Context, target float64, limi
 	cross := make([]float64, len(fp.Tris))
 	for t, tri := range fp.Tris {
 		cross[t] = max(fp.VertexBound[tri[0]], fp.VertexBound[tri[1]], fp.VertexBound[tri[2]])
-		if fp.WideBound() != nil || len(topo.SurfaceChecks(fp.HeldChecks)) > 0 {
+		if fp.WideBound() != nil || !settled {
 			cross[t] = math.Inf(1)
 		}
 	}

@@ -467,6 +467,7 @@ func (d *Document) buildSmoothSectionBody(ctx context.Context, built smoothloft.
 	body, err := bodyResult(facetedrecord.Build(ctx, envOf(documentNode(d), ref), facetedPayload{
 		SmoothRectSection:       built.RectangularSection,
 		SmoothHomotheticSection: built.HomotheticSection,
+		BordersInSlack:          built.BordersInSlack,
 		CircularFitPrimitive:    built.CircularFitPrimitive,
 		Verts:                   built.Vertices, Tris: built.Triangles, Src: built.Sources,
 		Groups: groups, VertexBound: vertexBound, MeshBound: built.MeshBound,

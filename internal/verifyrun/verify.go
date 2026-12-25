@@ -153,7 +153,7 @@ func answerHeldChecks(ctx context.Context, bodies []*topo.Body) error {
 	queued := map[*topo.HeldCheck]struct{}{}
 	for _, b := range bodies {
 		fresh := false
-		for _, c := range b.UnrunChecks() {
+		for _, c := range b.BodyChecks() {
 			if answered, _ := c.Answer(); answered {
 				continue
 			}
@@ -181,7 +181,8 @@ func answerHeldChecks(ctx context.Context, bodies []*topo.Body) error {
 // each refusal to refused. It returns only a context error.
 func runHeldChecks(ctx context.Context, b *topo.Body, refused func(*topo.HeldCheck, error)) error {
 	own := ownHeldCheck(b)
-	checks := b.UnrunChecks()
+	checks := b.BodyChecks()
+	b.PostponeMeshCheck()
 	for _, c := range checks {
 		// A chain of Booleans hands its result one check per step, each as costly as
 		// the step, and a step's check is moot once an earlier step's refused.

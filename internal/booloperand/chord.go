@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/helicalsweep"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -87,6 +88,12 @@ func PairChord(ctx context.Context, a, b *topo.Body) (float64, float64, error) {
 // publishes.
 func ChordShare(ctx context.Context, b *topo.Body) meshbool.ChordOperand {
 	share := Extent(b)
+	if wire, ok := b.Payload.(helicalsweep.Payload); ok {
+		// The wire's box is closer than its mesh. The chord is asked of the mesh, so the extent makes room for it.
+		room := proofbound.ProductUpper(2, wire.MeshReach())
+		pad := r3.NewVec(room, room, room)
+		share.Lo, share.Hi = share.Lo.Sub(pad), share.Hi.Add(pad)
+	}
 	share.Floor = max(
 		proofbound.ProductUpper(2, sectionDisplacement(b.Payload)),
 		proofbound.ProductUpper(2, coordDisplacement(ctx, b.Payload)),

@@ -34,6 +34,8 @@ type Build struct {
 	RectangularSection   *RectangularSection
 	HomotheticSection    *HomotheticSection
 	CircularFitPrimitive bool
+	// BordersInSlack says that AreaSlack compares whole walls, so it contains what a face gains or loses along its border.
+	BordersInSlack bool
 	// Held is the crossing audit of the mesh where the route leaves one
 	// unrun; it is nil on a route whose shell is embedded by its own proof.
 	Held *topo.HeldCheck
@@ -62,10 +64,12 @@ func maxRat(x, y *big.Rat) *big.Rat {
 	return y
 }
 
+var errInexactStation = fmt.Errorf("%w: a smooth loft station cannot be held exactly in float64", decaderr.ErrUnsupported)
+
 func exactFloat(q *big.Rat) (float64, error) {
 	f, _ := q.Float64()
 	if math.IsNaN(f) || math.IsInf(f, 0) || rf(f).Cmp(q) != 0 {
-		return 0, fmt.Errorf("%w: a smooth loft station cannot be held exactly in float64", decaderr.ErrUnsupported)
+		return 0, errInexactStation
 	}
 	return f, nil
 }
@@ -124,11 +128,9 @@ func originInKernel(points []sectionrecord.Point2) bool {
 
 // scaleOf compares every coordinate in exact rational arithmetic. The first
 // nonzero base coordinate fixes the sole candidate scale; no residual admits
-// a different correspondence.
-func scaleOf(base, other []sectionrecord.Point2) (*big.Rat, error) {
-	if len(base) != len(other) {
-		return nil, fmt.Errorf("%w: three-section loft profiles have different edge counts", decaderr.ErrUnsupported)
-	}
+// a different correspondence. It reports false where no positive scale maps
+// every corner of base onto its own corner of other.
+func scaleOf(base, other []sectionrecord.Point2) (*big.Rat, bool) {
 	var scale *big.Rat
 	for i, p := range base {
 		for axis, v := range [...]float64{p.U, p.V} {
@@ -138,7 +140,7 @@ func scaleOf(base, other []sectionrecord.Point2) (*big.Rat, error) {
 			}
 			if v == 0 {
 				if otherV != 0 {
-					return nil, fmt.Errorf("%w: three-section loft profiles are not homothetic", decaderr.ErrUnsupported)
+					return nil, false
 				}
 				continue
 			}
@@ -146,14 +148,11 @@ func scaleOf(base, other []sectionrecord.Point2) (*big.Rat, error) {
 				scale = div(rf(otherV), rf(v))
 			}
 			if mul(scale, rf(v)).Cmp(rf(otherV)) != 0 {
-				return nil, fmt.Errorf("%w: three-section loft profiles are not homothetic", decaderr.ErrUnsupported)
+				return nil, false
 			}
 		}
 	}
-	if scale == nil || scale.Sign() <= 0 {
-		return nil, fmt.Errorf("%w: three-section loft scale must be positive", decaderr.ErrUnsupported)
-	}
-	return scale, nil
+	return scale, scale != nil && scale.Sign() > 0
 }
 
 func quadraticAt(a, b, t *big.Rat) *big.Rat {
@@ -188,60 +187,82 @@ func areaSlack(points []sectionrecord.Point2, a, b, qMax, h *big.Rat, n int) *bi
 	return sum
 }
 
+// buildMesh rings the loop scaled by the quadratic 1 + b*t + a*t².
 func buildMesh(ctx context.Context, points []sectionrecord.Point2, origin r3.Vec,
-	h, a, b *big.Rat, n int) ([]r3.Vec, [][3]int, []int, []*big.Rat, error) {
-	q := make([]*big.Rat, n+1)
-	verts := make([]r3.Vec, (n+1)*len(points))
-	for i := range q {
+	levels sectionLevels, a, b *big.Rat, n int, rounding *stationRounding) ([]r3.Vec, [][3]int, []int, error) {
+	return ringMesh(ctx, points, points, origin, levels, n, func(t *big.Rat) []pair {
+		scale := quadraticAt(a, b, t)
+		ring := make([]pair, len(points))
+		for j, p := range points {
+			ring[j] = pairOf(p).scale(scale)
+		}
+		return ring
+	}, rounding)
+}
+
+// ringMesh holds n+1 rings at equal steps of t, two triangles for each edge and band, and both end loops as caps.
+func ringMesh(ctx context.Context, first, last []sectionrecord.Point2, origin r3.Vec, levels sectionLevels, n int,
+	at func(t *big.Rat) []pair, rounding *stationRounding) ([]r3.Vec, [][3]int, []int, error) {
+	count := len(first)
+	verts := make([]r3.Vec, 0, (n+1)*count)
+	for i := range n + 1 {
 		if err := ctx.Err(); err != nil {
-			return nil, nil, nil, nil, err
+			return nil, nil, nil, err
 		}
 		t := div(rint(int64(i)), rint(int64(n)))
-		q[i] = quadraticAt(a, b, t)
-		z := add(rf(origin.Z), mul(h, t))
-		zf, err := exactFloat(z)
+		zf, err := rounding.hold(levels.level(t))
 		if err != nil {
-			return nil, nil, nil, nil, err
+			return nil, nil, nil, err
 		}
-		for j, p := range points {
-			xf, err := exactFloat(add(rf(origin.X), mul(q[i], rf(p.U))))
+		for _, p := range at(t) {
+			xf, err := rounding.hold(add(rf(origin.X), p.x))
 			if err != nil {
-				return nil, nil, nil, nil, err
+				return nil, nil, nil, err
 			}
-			yf, err := exactFloat(add(rf(origin.Y), mul(q[i], rf(p.V))))
+			yf, err := rounding.hold(add(rf(origin.Y), p.y))
 			if err != nil {
-				return nil, nil, nil, nil, err
+				return nil, nil, nil, err
 			}
-			verts[i*len(points)+j] = r3.Vec{X: xf, Y: yf, Z: zf}
+			verts = append(verts, r3.Vec{X: xf, Y: yf, Z: zf})
 		}
 	}
-	tris := make([][3]int, 0, 2*n*len(points)+2*(len(points)-2))
+	tris := make([][3]int, 0, 2*n*count+2*(count-2))
 	sources := make([]int, 0, cap(tris))
 	for band := range n {
-		for j := range points {
-			jn := (j + 1) % len(points)
-			a0, b0 := band*len(points)+j, band*len(points)+jn
-			a1, b1 := (band+1)*len(points)+j, (band+1)*len(points)+jn
+		for j := range count {
+			jn := (j + 1) % count
+			a0, b0 := band*count+j, band*count+jn
+			a1, b1 := (band+1)*count+j, (band+1)*count+jn
 			tris = append(tris, [3]int{a0, b0, b1}, [3]int{a0, b1, a1})
 			sources = append(sources, j, j)
 		}
 	}
-	index := make([]int, len(points))
+	index := make([]int, count)
 	for i := range index {
 		index[i] = i
 	}
-	capTris, err := triangulation.Triangulate(ctx, points, [][]int{index})
+	lower, err := triangulation.Triangulate(ctx, first, [][]int{index})
 	if err != nil {
-		return nil, nil, nil, nil, triangulation.WrapLoftError(err)
+		return nil, nil, nil, triangulation.WrapLoftError(err)
 	}
-	for _, tri := range capTris {
-		tris = append(tris, [3]int{tri[0], tri[2], tri[1]})
-		sources = append(sources, len(points))
-		base := n * len(points)
-		tris = append(tris, [3]int{base + tri[0], base + tri[1], base + tri[2]})
-		sources = append(sources, len(points)+1)
+	upper := lower
+	if &first[0] != &last[0] {
+		if upper, err = triangulation.Triangulate(ctx, last, [][]int{index}); err != nil {
+			return nil, nil, nil, triangulation.WrapLoftError(err)
+		}
 	}
-	return verts, tris, sources, q, nil
+	base := n * count
+	for i := range max(len(lower), len(upper)) {
+		if i < len(lower) {
+			tri := lower[i]
+			tris, sources = append(tris, [3]int{tri[0], tri[2], tri[1]}), append(sources, count)
+		}
+		if i < len(upper) {
+			tri := upper[i]
+			tris, sources = append(tris, [3]int{base + tri[0], base + tri[1], base + tri[2]}), append(sources, count+1)
+		}
+	}
+	return verts, tris, sources, nil
 }
 
 func BuildThree(ctx context.Context, profiles [3]momentinput.Profile,
@@ -262,8 +283,8 @@ func BuildThree(ctx context.Context, profiles [3]momentinput.Profile,
 			return Build{}, fmt.Errorf("%w: three-section loft planes must share world-XY axes and origin", decaderr.ErrUnsupported)
 		}
 	}
-	z0, z1, z2 := rf(planes[0].Origin.Z), rf(planes[1].Origin.Z), rf(planes[2].Origin.Z)
-	if z0.Cmp(z1) >= 0 || z1.Cmp(z2) >= 0 || mul(rint(2), z1).Cmp(add(z0, z2)) != 0 {
+	levels, ok := readLevels(planes[:])
+	if !ok {
 		return Build{}, fmt.Errorf("%w: three-section loft planes need ascending, equally spaced Z levels", decaderr.ErrUnsupported)
 	}
 	area := areaOf(points[0])
@@ -273,13 +294,13 @@ func BuildThree(ctx context.Context, profiles [3]momentinput.Profile,
 	if !originInKernel(points[0]) {
 		return Build{}, fmt.Errorf("%w: three-section loft scale origin lies outside the profile kernel", decaderr.ErrUnsupported)
 	}
-	q1, err := scaleOf(points[0], points[1])
-	if err != nil {
-		return Build{}, err
+	if len(points[0]) != len(points[1]) || len(points[0]) != len(points[2]) {
+		return Build{}, fmt.Errorf("%w: three-section loft profiles have different edge counts", decaderr.ErrUnsupported)
 	}
-	q2, err := scaleOf(points[0], points[2])
-	if err != nil {
-		return Build{}, err
+	q1, ok1 := scaleOf(points[0], points[1])
+	q2, ok2 := scaleOf(points[0], points[2])
+	if !ok1 || !ok2 {
+		return buildCornerPaths(ctx, points, planes, levels)
 	}
 	a := mul(rint(2), add(sub(q2, mul(rint(2), q1)), rint(1)))
 	b := sub(sub(q2, rint(1)), a)
@@ -292,34 +313,62 @@ func BuildThree(ctx context.Context, profiles [3]momentinput.Profile,
 	for _, p := range points[0] {
 		radiusOne = maxRat(radiusOne, add(abs(rf(p.U)), abs(rf(p.V))))
 	}
-	var n int
-	var delta *big.Rat
-	for n = 16; n <= 128; n *= 2 {
-		delta = div(mul(abs(a), radiusOne), rint(int64(4*n*n)))
-		if delta.Cmp(big.NewRat(1, 20)) <= 0 {
-			break
+	h := levels.height()
+	paths := make([]cornerPath, len(points[0]))
+	for i, p := range points[0] {
+		paths[i] = cornerPath{start: pairOf(p), b: pairOf(p).scale(b), a: pairOf(p).scale(a)}
+	}
+	gapsAt := func(n int) (wallBounds, error) {
+		if err := ctx.Err(); err != nil {
+			return wallBounds{}, err
 		}
+		q := make([]*big.Rat, n+1)
+		for i := range q {
+			q[i] = quadraticAt(a, b, div(rint(int64(i)), rint(int64(n))))
+		}
+		heldIntegral := new(big.Rat)
+		for i := range n {
+			heldIntegral = add(heldIntegral, add(add(mul(q[i], q[i]), mul(q[i], q[i+1])), mul(q[i+1], q[i+1])))
+		}
+		heldIntegral = div(heldIntegral, rint(int64(3*n)))
+		areaGap := areaSlack(points[0], a, b, qMax, h, n)
+		flat, flatOK := new(big.Rat), true
+		for i := 0; i < len(paths) && flatOK; i++ {
+			var gap *big.Rat
+			if gap, flatOK = flatWallGap(paths[i], paths[(i+1)%len(paths)], levels.lowHeight(), h, n); flatOK {
+				flat.Add(flat, gap)
+			}
+		}
+		if flatOK && flat.Cmp(areaGap) < 0 {
+			areaGap = flat
+		}
+		return wallBounds{mesh: div(mul(abs(a), radiusOne), rint(int64(4*n*n))),
+			volume: mul(mul(area, h), abs(sub(squaredIntegral(a, b), heldIntegral))), area: areaGap}, nil
 	}
-	if n > 128 {
-		return Build{}, fmt.Errorf("%w: three-section loft exceeds its 0.05 mm mesh bound within 128 bands", decaderr.ErrUnsupported)
-	}
-	h := sub(z2, z0)
-	verts, tris, sources, q, err := buildMesh(ctx, points[0], planes[0].Origin, h, a, b, n)
+	bands, bounds, ok, err := chooseBands(16, cornerSize(paths, h), gapsAt)
 	if err != nil {
 		return Build{}, err
 	}
-	heldIntegral := new(big.Rat)
-	for i := range n {
-		heldIntegral = add(heldIntegral, add(add(mul(q[i], q[i]), mul(q[i], q[i+1])), mul(q[i+1], q[i+1])))
+	if !ok {
+		return Build{}, fmt.Errorf("%w: three-section loft exceeds its 0.05 mm mesh bound within 128 bands", decaderr.ErrUnsupported)
 	}
-	heldIntegral = div(heldIntegral, rint(int64(3*n)))
-	volumeGap := mul(mul(area, h), abs(sub(squaredIntegral(a, b), heldIntegral)))
-	areaGap := areaSlack(points[0], a, b, qMax, h, n)
-	diameter := add(mul(rint(2), mul(qMax, radiusOne)), h)
+	var rounding stationRounding
+	verts, tris, sources, err := buildMesh(ctx, points[0], planes[0].Origin, levels, a, b, bands, &rounding)
+	if err != nil {
+		return Build{}, err
+	}
+	reach := diameterBound(farthest(paths), h)
+	delta, volumeGap, areaGap, diameter := rounding.charge(len(tris), bounds.mesh, bounds.volume, bounds.area, reach)
 	result := Build{Vertices: verts, Triangles: tris, Sources: sources, EdgeCount: len(points[0]),
 		MeshBound: proofbound.RatFloatUp(delta), VolSymDiff: proofbound.RatFloatUp(volumeGap),
-		AreaSlack: proofbound.RatFloatUp(areaGap), Diameter: proofbound.RatFloatUp(diameter),
-		HomotheticSection: newHomotheticSection(planes[0].Origin, planes[2].Origin.Z, points[0], a, b)}
+		AreaSlack: proofbound.RatFloatUp(areaGap), Diameter: proofbound.RatFloatUp(diameter), BordersInSlack: true}
+	if levels.equal {
+		result.HomotheticSection = newHomotheticSection(planes[0].Origin, planes[2].Origin.Z, points[0], a, b)
+	}
+	if rounding.gap != nil {
+		// Rounded wall quads are no longer flat, so the shell's embedding is no part of the construction.
+		result.Held = heldAudit(verts, tris)
+	}
 	for _, v := range [...]float64{result.MeshBound, result.VolSymDiff, result.AreaSlack, result.Diameter} {
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			return Build{}, fmt.Errorf("%w: three-section loft proof exceeds float64", decaderr.ErrUnsupported)

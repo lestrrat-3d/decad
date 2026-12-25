@@ -23,6 +23,10 @@ type Mesh struct {
 	// (SurfaceBound).
 	Surface   []*HeldCheck
 	LateReach float64
+	// Refused is set where the mesh has a check of its own that its reader did not ask for. It returns the refusal that the
+	// check has given since, or nil, and runs nothing. No modeling operation may take such a mesh from a cache, because the
+	// operation's result has to inherit that check.
+	Refused func() error
 	// CoordBound is the largest stored-vertex displacement from construction
 	// and placement, excluding curve chording. Composite sweep contact proofs
 	// read it when they reuse prism and revolve span meshes.

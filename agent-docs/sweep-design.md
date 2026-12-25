@@ -1873,16 +1873,32 @@ The helical wall publishes a bounded faceted surface. The stored
 circle and plane data charge their publication error. Use one ordered ring
 per join, with identical vertex indices for both spans and no internal caps.
 The audit of mesh winding, vertex links, positive volume and exact facet
-contact is independent of the denoted region's separation proof. It is recorded
-unrun, and `Verify` runs it.
+contact is independent of the denoted region's separation proof. The solid does
+not rest on it, so `Verify` postpones it to the mesh's first reader.
 
 For centerline length `L`, volume is `πa²L` and exterior area is
 `2πaL+2πa²`. The centroid is
 `(∫C ds − (a²/4)(T_end−T_start))/L`, from integrating the normal-disk Jacobian
 and `∫(dT/ds)ds`. Evaluate the line and helix terms with interval arithmetic.
-For the axis-aligned bounds, widen held extrema by a certified two-sided
-boundary departure. For the verification diameter use a lower bound from
-held witness points less twice their displacement.
+
+No reading needs the mesh. The solid is a union of disks, so its reach along
+world axis `i` is the largest value of
+`g(θ) = e·C(θ) + a√(|e|²−(e·T(θ))²)`, with `e` row `i` of the placement matrix.
+A straight extension is the hull of its two end disks, so its reach is the
+larger of theirs. `g(θ+2π) = g(θ)+2πk(e·N)`, so the largest value lies in the
+last turn for `e·N ≥ 0` and in the first for `e·N ≤ 0`. Search both when the
+sign is not decided. Between samples `h` apart the reach exceeds the larger
+sample by at most `ρ(R+a)h²/8`, where `ρ` is the length of `e` across `N`: the
+wall is one screw motion of its first disk, so a wall point's second derivative
+along `e` is at most `ρ(R+a)`, and its first derivative is zero at an inside
+maximum. Start with 96 cells a turn, drop each cell whose upper value lies
+below a value reached, and cut the others in 8, four times. More than 64 cells
+stop the cuts, and the wider bound is stated. Evaluate in outward float
+intervals (`internal/helicalsweep/reach.go`).
+
+For the verification diameter use a lower bound from witness points: 16 on the
+outside of the first turn, 16 on that of the last, and the two cap centers,
+less twice their coordinate error.
 
 Over each side cell with steps `dθ,dφ`, bound its deviation from the linear
 triangle interpolant by the two one-dimensional second derivative bounds
@@ -1890,15 +1906,26 @@ times `dθ²/8,dφ²/8`, and the mixed derivative bound times `dθ dφ/4`.
 On the helix these derivative norms are bounded by `R+a, a, a`, respectively.
 Line spans have a constant ring frame and only the ring term. Endpoint cap
 sectors use the same circle chords. Add an outward bound for every published
-vertex. The held mesh uses 32 chords around the section and at least 96
-intervals per helix turn, rounded up from the full angular extent. Plan
-counts before allocation and apply the existing crossing-audit ceilings.
-The station gate permits at most 1,020 helix intervals, which gives 10.625
-turns at that density. The separation proof can refuse sooner, and `Verify`'s crossing audit can
-leave the validity undecided sooner.
-A fixed held mesh refuses a requested chord finer than its bound. For a
-5 mm helix radius, 1 mm wire radius, 3 mm pitch, half turn and two 5 mm
-extensions, the bound is about 0.0112 mm. STEP uses the same chord gate.
+vertex. The mesh is made for the first reader that asks and kept
+(`internal/helicalsweep/held_wire.go`). It uses 32 chords around the section and at least 96
+intervals per helix turn, rounded up from the full angular extent. The crossing
+audit's triangle ceiling permits at most 1,020 helix intervals. A path of more
+than 10.625 turns shares those, so its bound is wider. The wall states that bound when the solid is built: the cell
+terms from the counts, and for the corners 16 float steps of the box's largest
+coordinate on each axis. A mesh whose corners are rounded by more is refused.
+A chord below that mesh's bound gets a finer mesh. The bound formula gives, for
+each ring of 12 to 512 chords in steps of 4, the fewest stations that meet the
+chord, and the counts with the fewest triangles win. A float estimate proposes
+the stations and the outward bound decides. Where no counts within the
+triangle ceiling meet the chord, the refusal names the smallest bound that
+some do. The finer mesh carries its own audit beside the body's. A reader that
+asks for proofs runs it, and a modeling operation hands it to its result. A
+mesh made for a reader that asks for no proof is stated without the audit, and
+no modeling operation takes it from the cache. Once the audit has refused a
+finer mesh, every reader gets that refusal, at `VerifyNone` and from the cache
+too. The body keeps the last finer mesh, and the refusals by their counts.
+For a 5 mm helix radius, 1 mm wire radius, 3 mm pitch, half turn and two 5 mm
+extensions, the standard bound is about 0.0112 mm. STEP uses the same chord gate.
 
 At a station, enclose the position and each frame vector by directed
 interval arithmetic on the authored helix record. Evaluate each ring sample
@@ -1930,8 +1957,7 @@ derivative departures from the same cell derivatives. Charge rounded
 placement to all four readings and mesh certificates. A failed proof or
 mesh audit refuses publication.
 
-`Verify` reads structural validity from the denoted-region proof and the
-held-shell audit. It compares all four measurements against the ordinary
+`Verify` reads structural validity from the denoted-region proof. It compares all four measurements against the ordinary
 tolerance. Tessellation publishes the boundary and occupied-volume proofs,
 including the latter at `VerifyAll`. STEP uses the existing faceted AP214
 route at an admitted chord. The initial increment stages pair-clearance

@@ -104,7 +104,13 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 	if fp.RevolveLoftJoin != nil {
 		return refineSectorJoin(ctx, d, source, fp, target)
 	}
-	sigma, err := fp.RefinedSurfaceBounds(ctx, target, refineWorkLimit)
+	// The crossing bound a facet keeps has to take in the surface patches along it, which the body reads on first use.
+	// The result keeps the source's own vertex bounds and inherits its checks.
+	settled, whole, err := facetedrecord.SettledWhole(ctx, bodyNode(source))
+	if err != nil {
+		return nil, err
+	}
+	sigma, err := settled.RefinedSurfaceBounds(ctx, target, refineWorkLimit, whole)
 	if err != nil {
 		return nil, err
 	}

@@ -254,5 +254,6 @@ func chamferHeldShell(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 	result.VolSymDiff, result.AreaSlack = volumeGap, proofbound.AbsSumUpper(fp.AreaSlack, area)
 	result.ContactAudited = true
 	result.ExactCopyMoments = nil
+	result.BordersInSlack = false
 	return facetedrecord.Build(ctx, env, result)
 }

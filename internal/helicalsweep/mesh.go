@@ -25,7 +25,6 @@ type heldMesh struct {
 	Vertices          []r3.Vec
 	Triangles         [][3]int
 	SpanGroups        []int
-	RingStarts        []int
 	WallTriangles     int
 	StartCapTriangles int
 	MaxRound          float64
@@ -34,13 +33,15 @@ type heldMesh struct {
 	VolSymDiff        float64
 }
 
-// buildMesh allocates each span junction once. All side cells share the same
-// circumference step as the terminal cap fans.
+// buildMesh builds the standard mesh.
 func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, place placementMap) (heldMesh, error) {
-	count, ok := coil.StationCount(rec.TotalTurns, stationsPerTurn)
-	if !ok || count <= 0 || count > loftmesh.MaxLoftAuditTriangles/(2*ringSize)-3 {
-		return heldMesh{}, fmt.Errorf("%w: the helical sweep exceeds the station work limit", decaderr.ErrUnsupported)
-	}
+	return buildMeshAt(ctx, rec, wire, place, standardCounts(rec))
+}
+
+// buildMeshAt allocates each span junction once. All side cells share the same
+// circumference step as the terminal cap fans.
+func buildMeshAt(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, place placementMap, at meshCounts) (heldMesh, error) {
+	count, ringSize := at.stations, int(at.ring)
 	intervals := int(count)
 	if rec.Before > 0 {
 		intervals++
@@ -54,9 +55,9 @@ func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, 
 		SpanGroups: make([]int, 0, intervals*2*ringSize),
 	}
 	memo := b.NewTurnTrigMemo()
-	var sine, cosine [ringSize]b.RatInterval
+	sine, cosine := make([]b.RatInterval, ringSize), make([]b.RatInterval, ringSize)
 	for j := range ringSize {
-		s, c := coil.TurnSinCosMemo(memo, big.NewRat(int64(j), ringSize))
+		s, c := coil.TurnSinCosMemo(memo, big.NewRat(int64(j), at.ring))
 		sine[j], cosine[j] = b.IntervalMul(wire, s), b.IntervalMul(wire, c)
 	}
 	sines, cosines := newRingTable(sine), newRingTable(cosine)
@@ -69,7 +70,7 @@ func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, 
 		out.MaxRound = max(out.MaxRound, errBound)
 		return nil
 	}
-	addRing := func(s helicalpath.Station, boundary bool, span int) error {
+	addRing := func(s helicalpath.Station, span int) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -79,9 +80,6 @@ func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, 
 			if err := addPoint(b.IvVec3Add3(s.Center, radial[j], across[j])); err != nil {
 				return err
 			}
-		}
-		if boundary {
-			out.RingStarts = append(out.RingStarts, i)
 		}
 		if i == 0 {
 			return nil
@@ -97,7 +95,7 @@ func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, 
 	first, last := start.Tip(-rec.Before), end.Tip(rec.After)
 	helixSpan := 0
 	if rec.Before > 0 {
-		if err := addRing(first, true, 0); err != nil {
+		if err := addRing(first, 0); err != nil {
 			return heldMesh{}, err
 		}
 		helixSpan = 1
@@ -116,12 +114,12 @@ func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, 
 		if i == 0 {
 			span = 0
 		}
-		if err := addRing(station, i == 0 || i == count, span); err != nil {
+		if err := addRing(station, span); err != nil {
 			return heldMesh{}, err
 		}
 	}
 	if rec.After > 0 {
-		if err := addRing(last, true, helixSpan+1); err != nil {
+		if err := addRing(last, helixSpan+1); err != nil {
 			return heldMesh{}, err
 		}
 	}
@@ -152,7 +150,7 @@ func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, 
 			out.Triangles[i][1], out.Triangles[i][2] = out.Triangles[i][2], out.Triangles[i][1]
 		}
 	}
-	out.proveMesh(rec, wire, count, place)
+	out.proveMesh(rec, wire, at, place)
 	if b.IsNonFinite(out.Delta) || b.IsNonFinite(out.AreaSlack) || b.IsNonFinite(out.VolSymDiff) {
 		return heldMesh{}, fmt.Errorf("%w: unrepresentable helical sweep mesh proof", decaderr.ErrUnsupported)
 	}
@@ -182,9 +180,9 @@ func checkHeld(ctx context.Context, mesh *topo.Mesh) error {
 	return nil
 }
 
-func (m *heldMesh) proveMesh(rec helicalpath.Record, wire b.RatInterval, count int64, place placementMap) {
+func (m *heldMesh) proveMesh(rec helicalpath.Record, wire b.RatInterval, at meshCounts, place placementMap) {
 	twoPi := b.RatFloatUp(b.TwoPiIv.Hi)
-	phi := b.IntervalScale(b.TwoPiIv, big.NewRat(1, ringSize))
+	phi := b.IntervalScale(b.TwoPiIv, big.NewRat(1, at.ring))
 	vStep := b.RatFloatUp(phi.Hi)
 	vRound := b.DivUpper(b.ProductUpper(2, m.MaxRound), b.RatFloatDown(phi.Lo))
 	stretch := b.AbsSumUpper(1, place.charge.Stretch)
@@ -204,7 +202,7 @@ func (m *heldMesh) proveMesh(rec helicalpath.Record, wire b.RatInterval, count i
 		}
 	}
 	angle := b.IntervalScale(b.TwoPiIv, rec.TotalTurns)
-	step := b.IntervalScale(angle, big.NewRat(1, count))
+	step := b.IntervalScale(angle, big.NewRat(1, at.stations))
 	helixRadius := b.ProductUpper(b.RatFloatUp(rec.Radius.Hi), stretch)
 	speed := b.ProductUpper(b.RatFloatUp(rec.Speed.Hi), stretch)
 	m.addSideProof(b.RatFloatUp(angle.Hi), b.RatFloatUp(step.Hi), b.RatFloatDown(step.Lo),

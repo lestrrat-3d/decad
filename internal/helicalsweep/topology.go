@@ -19,11 +19,9 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-func attachTopology(ctx context.Context, env topo.Env, body *topo.Body, mesh heldMesh,
+// attachTopology builds the faces. wall is the stated distance of the walls' mesh from them.
+func attachTopology(ctx context.Context, env topo.Env, body *topo.Body, wall float64,
 	shape shapeReadings, place placementMap, wire b.RatInterval) ([]*topo.Face, error) {
-	if len(mesh.RingStarts) != len(shape.rings) {
-		return nil, fmt.Errorf("%w: the held helical sweep lost a span boundary ring", decaderr.ErrUnsupported)
-	}
 	capArea, okCap := coil.Held(place.charge.AreaInterval(shape.cap))
 	rimLength, okRim := coil.Held(shape.rim)
 	radius, okRadius := coil.Held(wire)
@@ -35,12 +33,12 @@ func attachTopology(ctx context.Context, env topo.Env, body *topo.Body, mesh hel
 	frames := make([]r3.Frame, len(shape.rings))
 	normalBounds := make([]float64, len(shape.rings))
 	for i, ring := range shape.rings {
-		slot := mesh.RingStarts[i]
 		u, v := place.vector(ring.Radial), place.vector(ring.Across)
 		center, centerBound, centerOK := helicalpath.Held(place.point(ring.Center))
 		heldU, _, uOK := helicalpath.Held(u)
 		heldV, _, vOK := helicalpath.Held(v)
-		if !centerOK || !uOK || !vOK {
+		corner, cornerBound, cornerOK := helicalpath.Held(place.point(b.IvVec3Add(ring.Center, b.IvVec3Mul(ring.Radial, wire))))
+		if !centerOK || !uOK || !vOK || !cornerOK {
 			return nil, fmt.Errorf("%w: unrepresentable helical sweep rim frame", decaderr.ErrUnsupported)
 		}
 		frame, err := r3.NewFrame(center, heldU, heldV)
@@ -69,7 +67,7 @@ func attachTopology(ctx context.Context, env topo.Env, body *topo.Body, mesh hel
 		if b.IsNonFinite(rimGap) || rimGap >= radius.Value/2 {
 			return nil, fmt.Errorf("%w: cannot resolve the helical sweep rim within its radius", decaderr.ErrUnsupported)
 		}
-		vertex := topobuild.NewVertex(env.Alloc, topo.Vertex{Position: mesh.Vertices[slot], Bound: units.Millimeters(mesh.MaxRound)})
+		vertex := topobuild.NewVertex(env.Alloc, topo.Vertex{Position: corner, Bound: units.Millimeters(cornerBound)})
 		// The rim follows the outer circle at each span end. Its walk is
 		// convex, including where two tangent spans share it.
 		edges[i] = topobuild.NewEdge(env.Alloc, topo.Edge{
@@ -92,7 +90,7 @@ func attachTopology(ctx context.Context, env topo.Env, body *topo.Body, mesh hel
 		}
 		faces = append(faces, topobuild.NewFace(env.Alloc, topo.Face{
 			Body: body, Area: area.Value, AreaBound: area.Bound,
-			Surface: surfacegeom.Faceted{Bound: units.Millimeters(mesh.Delta)},
+			Surface: surfacegeom.Faceted{Bound: units.Millimeters(wall)},
 			Origins: []provenance.Ref{{Producer: env.Ref, Role: fmt.Sprintf("side(%d,0,0)", i)}},
 			Loops:   []*topo.Loop{makeLoop(edges[i], true), makeLoop(edges[i+1], false)},
 		}))

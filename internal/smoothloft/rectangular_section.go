@@ -67,12 +67,11 @@ func fourRectangularSection(origin, end r3.Vec, w, h rectangularCubic) *Rectangu
 	}}}
 }
 
-func manyRectangularSection(origin r3.Vec, step *big.Rat, spans []rectangularSpan) *RectangularSection {
+func manyRectangularSection(origin r3.Vec, levels sectionLevels, spans []rectangularSpan) *RectangularSection {
 	section := &RectangularSection{origin: origin, spans: make([]rectangularSectionSpan, len(spans))}
 	for i, span := range spans {
-		start := add(rf(origin.Z), mul(step, rint(int64(i))))
 		section.spans[i] = rectangularSectionSpan{
-			start: start, end: add(start, step), width: span.width.controls, depth: span.depth.controls,
+			start: levels.at[i], end: levels.at[i+1], width: span.width.controls, depth: span.depth.controls,
 		}
 	}
 	return section

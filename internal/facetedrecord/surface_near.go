@@ -16,24 +16,37 @@ import (
 // reads them all, and every vertex takes the largest. Where they have no bound the payload stays as it is: the result
 // inherits the check, and is unproven with it.
 func SettledNear(ctx context.Context, body *topo.Body, near func(topo.SurfacePatch) bool) (Payload, bool, error) {
+	fp, ok, _, err := settledNear(ctx, body, near)
+	return fp, ok, err
+}
+
+// SettledWhole is SettledNear over every patch of body. whole reports that the payload's VertexBound then bounds every vertex
+// of the held mesh with no patch left to read, which is false where a patch has no bound and where a check does not list
+// all its edges, whether it lists any or none.
+func SettledWhole(ctx context.Context, body *topo.Body) (fp Payload, whole bool, err error) {
+	fp, _, whole, err = settledNear(ctx, body, func(topo.SurfacePatch) bool { return true })
+	return fp, whole && !topo.PartialSurface(body.SurfaceChecks()), err
+}
+
+func settledNear(ctx context.Context, body *topo.Body, near func(topo.SurfacePatch) bool) (_ Payload, ok, whole bool, _ error) {
 	fp, ok := body.Payload.(Payload)
 	if !ok || len(fp.VertexBound) != len(fp.Verts) {
-		return fp, ok, nil
+		return fp, ok, false, nil
 	}
 	checks := body.SurfaceChecks()
 	if len(checks) == 0 {
-		return fp, true, nil
+		return fp, true, true, nil
 	}
 	if slices.ContainsFunc(checks, func(c *topo.HeldCheck) bool { return !slices.Contains(fp.HeldChecks, c) }) {
 		most, err := body.SurfaceBound(ctx)
 		if err != nil {
-			return fp, true, ctx.Err()
+			return fp, true, false, ctx.Err()
 		}
 		raised := slices.Clone(fp.VertexBound)
 		for v := range raised {
 			raised[v] = max(raised[v], most)
 		}
-		return fp.withVertexBound(raised, most), true, nil
+		return fp.withVertexBound(raised, most), true, true, nil
 	}
 	edges := topo.SurfaceEdges(checks)
 	want := make([]bool, len(edges))
@@ -41,20 +54,20 @@ func SettledNear(ctx context.Context, body *topo.Body, near func(topo.SurfacePat
 		want[i] = near(e)
 	}
 	if !slices.Contains(want, true) {
-		return fp, true, nil
+		return fp, true, !slices.Contains(want, false), nil
 	}
 	// A loose patch is too wide to work on, so it leaves the edit as one without a bound does.
 	patches, _, err := topo.SurfacePatchesOf(topo.WithoutLoose(ctx), checks, want)
 	if err != nil {
-		return fp, true, ctx.Err()
+		return fp, true, false, ctx.Err()
 	}
 	bm, err := meshbool.PrepContext(ctx, fp.Verts, fp.Tris, fp.Src)
 	if err != nil {
-		return fp, true, err
+		return fp, true, false, err
 	}
 	bm.SetVertexBounds(fp.VertexBound)
 	if err := bm.ApplyPatches(ctx, patches); err != nil {
-		return fp, true, err
+		return fp, true, false, err
 	}
 	raised, most := slices.Clone(fp.VertexBound), 0.0
 	for t, tri := range fp.Tris {
@@ -66,7 +79,7 @@ func SettledNear(ctx context.Context, body *topo.Body, near func(topo.SurfacePat
 			}
 		}
 	}
-	return fp.withVertexBound(raised, most), true, nil
+	return fp.withVertexBound(raised, most), true, !slices.Contains(want, false), nil
 }
 
 // withVertexBound is fp with the larger bounds raised, of which most is the largest.

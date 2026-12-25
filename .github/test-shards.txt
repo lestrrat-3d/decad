@@ -225,6 +225,7 @@
 4	0.10	TestPointReadersUseTheSurfaceBound
 4	0.10	TestShiftedEmptyResultReadsThePatches
 4	0.10	TestRefineAndOccupancyLeaveUnreadPatchesOut
+4	0.50	TestRefineKeepsCrossingBoundsAwayFromAPatch
 4	0.10	TestExactReadersUseTheSurfaceBound
 4	0.10	TestUnionLowerSupportNeedsTheSurfaceClear
 4	0.10	TestWireFramesCarryTheSurfaceBound
@@ -683,3 +684,5 @@
 12	4.19	TestSharedConeOppositeSides
 15	0.60	TestVerifyExactPairSharedPose
 15	0.30	TestVerifyExactPairSharedPoseKeepsRefusals
+15	0.10	TestExportsRefuseACrossedWireMesh
+15	0.20	TestExportsRefuseARefusedFineWireMesh

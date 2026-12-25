@@ -2087,6 +2087,10 @@
 9	0.70	TestLoftPieceOfAChamferRefusesItsFaces
 9	skip	TestLoftSameKindCircleAgainstCircleAdmitted
 9	0.50	TestLoftSectionsCircularFitOffCenter
+9	3.00	TestLoftSectionsCornersKeepTheirOwnPaths
+9	3.00	TestLoftSectionsOfDecimalRectangles
+9	3.00	TestLoftSectionsReadSound
+9	0.10	TestLoftSectionsRefuseASectionThatFolds
 9	0.01	TestLoftSectionsSixIndependentRectanglesHoldEverySection
 9	0.20	TestLoftSectionsVaryingCirclesRefuseOtherShapes
 9	0.01	TestLookupThreadReadsUnifiedNumberedSizes
@@ -3830,3 +3834,8 @@
 15	3.00	TestFacetedRetainedBlendBlindPocket
 15	6.00	TestCutClosedPipeInHalf
 15	3.00	TestShellBossThenFilletCavityEdges
+15	2.90	TestSweepHelixOfTwentyTurns
+15	0.31	TestSweepHelixAcceptsTheMeshBound
+15	4.30	TestEqualBarsMatchClosedForms
+15	0.65	TestEqualBarsOutsideTheClass
+15	0.05	TestEqualBarsStayExactAfterAMove

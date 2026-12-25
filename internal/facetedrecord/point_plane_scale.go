@@ -77,6 +77,7 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next := fp
 	next.SmoothRectSection = nil
 	next.SmoothHomotheticSection = nil
+	next.BordersInSlack = false
 	rebuilt := false
 	next.Src, rebuilt, err = mesh.RebuildWithin(ctx, budget, next.Src)
 	if err != nil {

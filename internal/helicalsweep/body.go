@@ -4,7 +4,6 @@ package helicalsweep
 import (
 	"context"
 	"fmt"
-	"math"
 	"math/big"
 	"slices"
 
@@ -23,14 +22,12 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// Payload records the circular solid and its bounded tessellation. held is
-// that mesh's closure, vertex-link and crossing audit, which the build leaves unrun.
+// Payload records the circular solid. held is its mesh, made for the first reader that asks.
 type Payload struct {
 	path  helicalpath.Record
 	wire  b.RatInterval
 	xform r3.Transform
-	mesh  *topo.Mesh
-	held  *topo.HeldCheck
+	held  *heldWire
 }
 
 // Build reads the whole centered circle from the authenticated section.
@@ -58,7 +55,7 @@ func build(ctx context.Context, env topo.Env, payload Payload) (*topo.Body, erro
 	if err := proveSeparation(ctx, payload.path, payload.wire); err != nil {
 		return nil, err
 	}
-	held, err := buildMesh(ctx, payload.path, payload.wire, place)
+	held, err := newHeldWire(ctx, payload, place)
 	if err != nil {
 		return nil, err
 	}
@@ -66,33 +63,14 @@ func build(ctx context.Context, env topo.Env, payload Payload) (*topo.Body, erro
 	body.Doc, body.Kind, body.Solid = env.Doc, topo.BodySolid, true
 	body.Origin = provenance.Ref{Producer: env.Ref, Role: provenance.RoleBody}
 	shape := readShape(payload.path, payload.wire)
-	faces, err := attachTopology(ctx, env, body, held, shape, place, payload.wire)
+	faces, err := attachTopology(ctx, env, body, held.bound, shape, place, payload.wire)
 	if err != nil {
 		return nil, err
 	}
 	if err := publishReadings(body, held, shape, place); err != nil {
 		return nil, err
 	}
-	mesh := &topo.Mesh{
-		Vertices: held.Vertices, Triangles: held.Triangles, Bound: held.Delta, CoordBound: held.MaxRound,
-		AreaSlack: held.AreaSlack, VolSymDiff: held.VolSymDiff, SymDiffOK: true,
-		Source: make([]*topo.Face, len(held.Triangles)),
-	}
-	for i := range held.Triangles {
-		switch {
-		case i < held.WallTriangles:
-			mesh.Source[i] = faces[held.SpanGroups[i]]
-		case i < held.StartCapTriangles:
-			mesh.Source[i] = faces[len(faces)-2]
-		default:
-			mesh.Source[i] = faces[len(faces)-1]
-		}
-	}
-	for _, face := range faces {
-		topobuild.SetFaceBound(mesh, face, held.Delta)
-	}
-	payload.mesh = mesh
-	payload.held = topo.NewHeldCheck(func(ctx context.Context) error { return checkHeld(ctx, mesh) })
+	held.faces, payload.held = faces, held
 	body.Payload = payload
 	return body, nil
 }
@@ -152,7 +130,7 @@ func readShape(rec helicalpath.Record, wire b.RatInterval) shapeReadings {
 	return out
 }
 
-func publishReadings(body *topo.Body, mesh heldMesh, shape shapeReadings, place placementMap) error {
+func publishReadings(body *topo.Body, held *heldWire, shape shapeReadings, place placementMap) error {
 	volume, volOK := coil.Held(place.charge.VolumeInterval(shape.volume))
 	area, areaOK := coil.Held(place.charge.AreaInterval(shape.area))
 	centroid, centerBound, centerOK := helicalpath.Held(place.point(shape.centroid))
@@ -170,18 +148,7 @@ func publishReadings(body *topo.Body, mesh heldMesh, shape shapeReadings, place 
 	body.Centroid = measurement.VecMeasurement{
 		Value: centroid, Bound: units.Millimeters(centerBound), Exactness: measurement.ExactnessOf(centerBound),
 	}
-	lo, hi := mesh.Vertices[0], mesh.Vertices[0]
-	for _, v := range mesh.Vertices[1:] {
-		lo = r3.NewVec(min(lo.X, v.X), min(lo.Y, v.Y), min(lo.Z, v.Z))
-		hi = r3.NewVec(max(hi.X, v.X), max(hi.Y, v.Y), max(hi.Z, v.Z))
-	}
-	lower := func(x float64) float64 { return math.Nextafter(x-mesh.Delta, math.Inf(-1)) }
-	upper := func(x float64) float64 { return math.Nextafter(x+mesh.Delta, math.Inf(1)) }
-	low := r3.NewVec(lower(lo.X), lower(lo.Y), lower(lo.Z))
-	high := r3.NewVec(upper(hi.X), upper(hi.Y), upper(hi.Z))
-	round := max(b.UlpOf(low.X), b.UlpOf(low.Y), b.UlpOf(low.Z), b.UlpOf(high.X), b.UlpOf(high.Y), b.UlpOf(high.Z))
-	bound := b.AbsSumUpper(mesh.Delta, mesh.MaxRound, b.ProductUpper(2, round))
-	body.Bounds = measurement.Box{Min: low, Max: high, Bound: units.Millimeters(bound), Exactness: measurement.ExactnessOf(bound)}
+	body.Bounds = held.box
 	return topobuild.ValidateLoftBodyMeasurements(body)
 }
 
@@ -190,28 +157,55 @@ func (p Payload) Transform() r3.Transform { return p.xform }
 
 // Placed rebuilds the source solid and its held proof under the composed pose.
 func (p Payload) Placed(ctx context.Context, env topo.Env, pose r3.Transform) (*topo.Body, error) {
-	p.xform, p.mesh, p.held = pose, nil, nil
+	p.xform, p.held = pose, nil
 	return build(ctx, env, p)
 }
 
 // ProvesSimple reports the completed separation proof of the true solid.
-func (p Payload) ProvesSimple(context.Context) bool { return p.mesh != nil }
+func (p Payload) ProvesSimple(context.Context) bool { return p.held != nil }
 
 // HeldMeshCheck implements topo.HeldChecker: the audit that proves the held
-// shell closed, outward and embedded. The build decides nothing from it.
-func (p Payload) HeldMeshCheck() *topo.HeldCheck { return p.held }
+// shell closed, outward and embedded. The body itself does not rest on it.
+func (p Payload) HeldMeshCheck() *topo.HeldCheck { return p.held.check }
 
-// Witnesses gives the diameter gate held points and their coordinate error.
-func (p Payload) Witnesses() ([]r3.Vec, float64) { return p.mesh.Vertices, p.mesh.CoordBound }
+// Witnesses gives the diameter gate points of the wire and their coordinate error.
+func (p Payload) Witnesses() ([]r3.Vec, float64) { return p.held.reach.witnesses() }
 
-// Tessellate restates the held mesh at an admitted chord.
-func (p Payload) Tessellate(chord float64) (*topo.Mesh, error) {
-	if chord < p.mesh.Bound {
-		return nil, fmt.Errorf("%w: helical sweep mesh bound %g mm exceeds the requested %g mm",
-			decaderr.ErrUnsupported, p.mesh.Bound, chord)
+// MeshReach is a distance that the mesh keeps to the wire, stated without making the mesh.
+func (p Payload) MeshReach() float64 { return p.held.bound }
+
+// Tessellate states the standard mesh, or a finer one for a chord below that mesh's bound. Each is made for the first
+// caller. checked says that the caller asks for proofs. The finer mesh's own check then runs, or a modeling operation takes
+// it over; a caller that asks for none gets the mesh with its Refused set, or the refusal that is
+// already known.
+func (p Payload) Tessellate(ctx context.Context, chord float64, checked bool) (*topo.Mesh, error) {
+	if chord >= p.held.least {
+		held, err := p.held.read(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if chord >= held.Bound {
+			return cloneMesh(held), nil
+		}
 	}
-	mesh := *p.mesh
+	fine, err := p.held.finer(ctx, p, chord)
+	if err != nil {
+		return nil, err
+	}
+	mesh := cloneMesh(fine.mesh)
+	if !checked && !topo.AssumesChecks(ctx) {
+		mesh.Refused = func() error { return p.held.refusal(fine.at) }
+		return mesh, mesh.Refused()
+	}
+	if err := topo.SettleMeshChecks(ctx, []*topo.HeldCheck{fine.check}); err != nil {
+		return nil, err
+	}
+	return mesh, nil
+}
+
+func cloneMesh(held *topo.Mesh) *topo.Mesh {
+	mesh := *held
 	mesh.Vertices = slices.Clone(mesh.Vertices)
 	mesh.Triangles = slices.Clone(mesh.Triangles)
-	return &mesh, nil
+	return &mesh
 }

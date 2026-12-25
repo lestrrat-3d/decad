@@ -193,13 +193,14 @@ var digestSkipFields = map[reflect.Type][]string{
 	// The body holds the payload's WideBound.
 	// Settled holds what the stitch that built the mesh proved of it, for the next Boolean to read.
 	reflect.TypeFor[facetedPayload]():       {"HeldChecks", "Wide", "WideMesh", "Settled"},
-	reflect.TypeFor[helicalsweep.Payload](): {"held"},
+	reflect.TypeFor[helicalsweep.Payload](): {"held"}, // made from the other fields
 	reflect.TypeFor[sweepmitre.Payload]():   {"Held"},
 	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii", "GeometryPending", "HeldChecks",
 		// UnionSources only lets a later Boolean build from exact sections. It says nothing about this body.
 		"UnionSources"},
-	// Surface is the HeldChecks of the body the mesh is held by.
-	reflect.TypeFor[topo.Mesh](): {"Surface"},
+	// Surface is the HeldChecks of the body the mesh is held by. Refused reads the kept answer of a check whose inputs
+	// the digest holds, and no payload keeps a mesh that has it set.
+	reflect.TypeFor[topo.Mesh](): {"Surface", "Refused"},
 	reflect.TypeFor[Body]():      {"pairReports", "digest", "placement", "cut", "cutOf"},
 	// step names the build step that committed the operation, which is not part of what the body is.
 	reflect.TypeFor[Operation](): {"step"},

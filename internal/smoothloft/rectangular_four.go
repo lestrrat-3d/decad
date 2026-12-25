@@ -66,19 +66,12 @@ func buildFourRectangles(ctx context.Context, sections [4]rectangularSection,
 				decaderr.ErrUnsupported)
 		}
 	}
-	z0 := rf(planes[0].Origin.Z)
-	step := sub(rf(planes[1].Origin.Z), z0)
-	if step.Sign() <= 0 {
+	levels, ok := readLevels(planes[:])
+	if !ok {
 		return Build{}, fmt.Errorf("%w: rectangular loft planes need ascending, equally spaced Z levels",
 			decaderr.ErrUnsupported)
 	}
-	for i := 2; i < len(planes); i++ {
-		if rf(planes[i].Origin.Z).Cmp(add(z0, mul(rint(int64(i)), step))) != 0 {
-			return Build{}, fmt.Errorf("%w: rectangular loft planes need ascending, equally spaced Z levels",
-				decaderr.ErrUnsupported)
-		}
-	}
-	height := mul(rint(3), step)
+	height := levels.height()
 	var widths, depths [4]*big.Rat
 	for i, section := range sections {
 		widths[i], depths[i] = section.width, section.height
@@ -91,43 +84,58 @@ func buildFourRectangles(ctx context.Context, sections [4]rectangularSection,
 	if err != nil {
 		return Build{}, err
 	}
-	curvature := add(w.curvatureUpper, h.curvatureUpper)
-	var bands int
-	var delta *big.Rat
-	for bands = 16; bands <= 128; bands *= 2 {
-		delta = div(curvature, rint(int64(8*bands*bands)))
-		if delta.Cmp(big.NewRat(1, 20)) <= 0 {
-			break
+	coarsest := 16
+	if !levels.equal {
+		coarsest = 24 // the height turns at the drawn levels, which lie at thirds, so rings must stand there
+	}
+	gapsAt := func(bands int) (wallBounds, error) {
+		nn := rint(int64(bands))
+		// Linear interpolation on each band has |f-l| <= M/(8N²),
+		// integral |f-l| <= M/(12N²), and integral |f'-l'| <= M/(2N).
+		meanWidthGap := div(w.curvatureUpper, mul(rint(12), mul(nn, nn)))
+		meanDepthGap := div(h.curvatureUpper, mul(rint(12), mul(nn, nn)))
+		meanWidthSlopeGap := div(w.curvatureUpper, mul(rint(2), nn))
+		meanDepthSlopeGap := div(h.curvatureUpper, mul(rint(2), nn))
+		areaGap := mul(rint(4), add(add(
+			mul(add(height, h.slopeMaximum), meanWidthGap),
+			mul(w.maximum, meanDepthSlopeGap)), add(
+			mul(add(height, w.slopeMaximum), meanDepthGap),
+			mul(h.maximum, meanWidthSlopeGap))))
+		if flat, ok := rectangleWallGap(rectangleWall{w.maximum, w.slopeMaximum, w.curvatureUpper},
+			rectangleWall{h.maximum, h.slopeMaximum, h.curvatureUpper},
+			levels.lowHeight(), height, bands); ok && flat.Cmp(areaGap) < 0 {
+			areaGap = flat
 		}
+		return wallBounds{mesh: div(add(w.curvatureUpper, h.curvatureUpper), rint(int64(8*bands*bands))),
+			volume: mul(mul(rint(4), height), add(mul(h.maximum, meanWidthGap), mul(w.maximum, meanDepthGap))),
+			area:   areaGap}, nil
 	}
-	if bands > 128 {
-		return Build{}, fmt.Errorf("%w: four rectangular sections exceed the 0.05 mm mesh bound",
-			decaderr.ErrUnsupported)
-	}
-	vertices, triangles, sources, err := rectangularMesh(ctx, sections[0].points, planes[0].Origin,
-		height, w, h, bands)
+	bands, bounds, ok, err := chooseBands(coarsest, rectangleSize(w, h, height), gapsAt)
 	if err != nil {
 		return Build{}, err
 	}
-	nn := rint(int64(bands))
-	// Linear interpolation on each band has |f-l| <= M/(8N²),
-	// integral |f-l| <= M/(12N²), and integral |f'-l'| <= M/(2N).
-	meanWidthGap := div(w.curvatureUpper, mul(rint(12), mul(nn, nn)))
-	meanDepthGap := div(h.curvatureUpper, mul(rint(12), mul(nn, nn)))
-	meanWidthSlopeGap := div(w.curvatureUpper, mul(rint(2), nn))
-	meanDepthSlopeGap := div(h.curvatureUpper, mul(rint(2), nn))
-	volumeGap := mul(mul(rint(4), height), add(
-		mul(h.maximum, meanWidthGap), mul(w.maximum, meanDepthGap)))
-	areaGap := mul(rint(4), add(add(
-		mul(add(height, h.slopeMaximum), meanWidthGap),
-		mul(w.maximum, meanDepthSlopeGap)), add(
-		mul(add(height, w.slopeMaximum), meanDepthGap),
-		mul(h.maximum, meanWidthSlopeGap))))
-	diameter := add(mul(rint(2), add(w.maximum, h.maximum)), height)
+	if !ok {
+		return Build{}, fmt.Errorf("%w: four rectangular sections exceed the 0.05 mm mesh bound",
+			decaderr.ErrUnsupported)
+	}
+	var rounding stationRounding
+	vertices, triangles, sources, err := rectangularMesh(ctx, sections[0].points, planes[0].Origin,
+		levels, w, h, bands, &rounding)
+	if err != nil {
+		return Build{}, err
+	}
+	reach := diameterBound(add(mul(w.maximum, w.maximum), mul(h.maximum, h.maximum)), height)
+	delta, volumeGap, areaGap, diameter := rounding.charge(len(triangles), bounds.mesh, bounds.volume, bounds.area, reach)
 	result := Build{Vertices: vertices, Triangles: triangles, Sources: sources, EdgeCount: 4,
 		MeshBound: proofbound.RatFloatUp(delta), VolSymDiff: proofbound.RatFloatUp(volumeGap),
-		AreaSlack: proofbound.RatFloatUp(areaGap), Diameter: proofbound.RatFloatUp(diameter),
-		RectangularSection: fourRectangularSection(planes[0].Origin, planes[3].Origin, w, h)}
+		AreaSlack: proofbound.RatFloatUp(areaGap), Diameter: proofbound.RatFloatUp(diameter), BordersInSlack: true}
+	if levels.equal {
+		result.RectangularSection = fourRectangularSection(planes[0].Origin, planes[3].Origin, w, h)
+	}
+	if rounding.gap != nil {
+		// Rounded wall quads are no longer flat, so the shell's embedding is no part of the construction.
+		result.Held = heldAudit(vertices, triangles)
+	}
 	for _, value := range [...]float64{result.MeshBound, result.VolSymDiff, result.AreaSlack, result.Diameter} {
 		if math.IsNaN(value) || math.IsInf(value, 0) {
 			return Build{}, fmt.Errorf("%w: four rectangular section proof exceeds float64",

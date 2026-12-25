@@ -873,6 +873,9 @@ smaller is one too: the perimeter term is at most the global one because
 `δ_f ≤ MeshBound` (§4.1), and the facet sum is the tighter of the two on a
 face of few facets whose rims carry a large bound.
 
+A payload with `BordersInSlack` has no such term: the builder of the whole body proved that its `AreaSlack` contains the shift
+of every face boundary (`agent-docs/loft-sections-design.md` §4.1).
+
 The `min` covers only the area moved when the face boundary shifts. The chord
 deficit of a curved face is charged separately through `AreaSlack`, so a tall
 cylinder wall is bounded by the whole sum, not by `δ_f × perimeterUpper` alone.
