@@ -9,7 +9,7 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// This file answers a slab or an interface of a Cut or an Intersect whose
+// This file answers a slab of a Cut or an Intersect, or any interface, whose
 // sections are all whole circles about one centre without a sketch scene
 // (agent-docs/prism-boolean-design.md Part G §3 "Coaxial rings"). Its regions,
 // their order and its misses are the scene's.
@@ -41,22 +41,11 @@ func (b *ubBuild) ringsOf(refs []ubRef) (ringSet, bool, error) {
 		if err := b.st.budget.Step(); err != nil {
 			return ringSet{}, false, err
 		}
-		rec := b.record(ref)
-		if len(rec.Holes) != 0 || len(rec.Outer.Segments) != 1 {
-			return ringSet{}, false, nil
-		}
-		c, ok := rec.Outer.Segments[0].(sectionrecord.CircleSeg)
-		if !ok || !c.CCW || c.TStart != 0 || c.TEnd != 1 {
-			return ringSet{}, false, nil
-		}
-		r, err := c.Radius.In(units.Millimeter)
-		if err != nil || math.IsNaN(r) || math.IsInf(r, 0) {
-			return ringSet{}, false, nil //nolint:nilerr // The scene states the error of a radius it cannot read.
-		}
+		center, r, ok := wholeCircle(b.record(ref))
 		if i == 0 {
-			rs.center = c.Center
+			rs.center = center
 		}
-		if c.Center != rs.center {
+		if !ok || center != rs.center {
 			return ringSet{}, false, nil
 		}
 		rs.radius[i], rs.bySize[i], rs.at[ref.region] = r, i, i
@@ -72,11 +61,34 @@ func (b *ubBuild) ringsOf(refs []ubRef) (ringSet, bool, error) {
 	return rs, true, nil
 }
 
+// wholeCircle is the center and radius of a region that is one whole circle.
+func wholeCircle(rec profileRecord) (sectionrecord.Point2, float64, bool) {
+	if len(rec.Holes) != 0 || len(rec.Outer.Segments) != 1 {
+		return sectionrecord.Point2{}, 0, false
+	}
+	c, ok := rec.Outer.Segments[0].(sectionrecord.CircleSeg)
+	if !ok || !c.CCW || c.TStart != 0 || c.TEnd != 1 {
+		return sectionrecord.Point2{}, 0, false
+	}
+	// The scene states the error of a radius that cannot be read.
+	r, err := c.Radius.In(units.Millimeter)
+	return c.Center, r, err == nil && !math.IsNaN(r) && !math.IsInf(r, 0)
+}
+
+// circlesApart reports whether two regions are whole circles about one centre
+// that nest apart by more than ringMargin, and whether a is the wider.
+func circlesApart(a, b profileRecord) (aWider, ok bool) {
+	ca, ra, okA := wholeCircle(a)
+	cb, rb, okB := wholeCircle(b)
+	apart := min(ra, rb) > ringMargin*max(ra, rb) && math.Abs(ra-rb) > ringMargin*max(ra, rb)
+	return ra > rb, okA && okB && ca == cb && apart
+}
+
 // ringCells is solidCells of the rings.
 func (b *ubBuild) ringCells(rs ringSet, k int) []bool {
 	out := make([]bool, len(rs.radius))
 	for i, r := range rs.radius {
-		out[i] = b.many.solid(k, func(section int) bool {
+		out[i] = b.solidIn(k, func(section int) bool {
 			at, ok := rs.at[section]
 			return ok && rs.radius[at] >= r
 		})

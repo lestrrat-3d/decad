@@ -125,7 +125,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 	}
 	from, err := gatherSources(budget, operands, mark, rule.pastCap)
 	sources, xform, remembered := from.all, from.xform, from.remembered
-	if err != nil || sources == nil || sources.count < 3 || rule.joinedOnly && (!remembered || !sources.curved) {
+	if err != nil || sources == nil || sources.count < 3 && !sources.turned || rule.joinedOnly && (!remembered || !sources.curved) {
 		return nil, false, err
 	}
 	all, ok, err := from.list(budget)

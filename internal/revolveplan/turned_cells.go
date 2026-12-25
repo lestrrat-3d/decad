@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveangle"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/r3"
@@ -17,7 +18,9 @@ import (
 
 // TurnedCell is one coaxial ring of a turned solid: the cylinder Outer over
 // [Z0, Z1] along a frame's normal, less the cylinder Inner over the same span.
-// Bored is false for a ring that reaches the axis, which has no Inner.
+// Bored is false for a ring that reaches the axis, which has no Inner. A solid
+// turned part of the way has sectors instead: Outer is then the sector's whole
+// outline, between its own two radii, and Bored is false.
 type TurnedCell struct {
 	Z0, Z1       float64
 	Outer, Inner sectionrecord.LoopRecord
@@ -26,7 +29,8 @@ type TurnedCell struct {
 
 // TurnedCells is the rings that together are exactly the solid rp denotes,
 // stated in frame ref under rp's own placement, when rp is a full solid
-// revolution of a section whose every edge runs along or across the axis
+// revolution of a section whose every edge runs along or across the axis, or
+// one through whole quarter turns (quarterSweep)
 // (agent-docs/prism-boolean-design.md Part G §3 "Turned solid as source prisms").
 // ok=false is a silent miss: every condition is an exact comparison of recorded
 // data, or the rings would hold more than limit cylinders. budget is charged
@@ -36,9 +40,11 @@ type TurnedCell struct {
 // neighbouring levels along the axis no line across the axis stands, so the
 // boundary there is the set of lines along the axis that cover the span, and by
 // parity the section fills the space between the first and second of them, the
-// third and fourth, and so on. Each filled gap revolves to one ring.
+// third and fourth, and so on. Each filled gap revolves to one ring, or to the
+// sector of it between the two end planes.
 func (rp Payload) TurnedCells(budget *proofbound.WorkBudget, ref r3.Frame, limit int) ([]TurnedCell, bool, error) {
-	if !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.SectionWhole ||
+	from, quarters, whole := rp.quarterSweep()
+	if !rp.Full && !whole || rp.SurfaceResult || rp.SectionDelta != 0 || rp.SectionWhole ||
 		len(rp.BlendSegs) != 0 || rp.DraftCircleCaps || rp.DraftCircleShellRoles || len(rp.Profile.Holes) != 0 {
 		return nil, false, nil
 	}
@@ -72,6 +78,9 @@ func (rp Payload) TurnedCells(budget *proofbound.WorkBudget, ref r3.Frame, limit
 	if along != (r3.Vec{Z: 1}) && along != (r3.Vec{Z: -1}) || !signedUnit(across) || !signedUnit(basis.EZ) {
 		return nil, false, nil
 	}
+	// A point of the section on the side V (or U) of the axis turns from there
+	// towards the axis direction crossed with it, which is ±N.
+	turnTo := basis.EZ.Scale(ax.DU - ax.DV)
 	center := sectionrecord.Point2{}
 	var okU, okV bool
 	center.U, okU = exactSum(offset.X, across.X*axisAt)
@@ -85,6 +94,7 @@ func (rp Payload) TurnedCells(budget *proofbound.WorkBudget, ref r3.Frame, limit
 		return nil, false, err
 	}
 	var cells []TurnedCell
+	var sector sectionrecord.Sector
 	for _, span := range spans {
 		z0, ok0 := exactSum(offset.Z, along.Z*span.lo)
 		z1, ok1 := exactSum(offset.Z, along.Z*span.hi)
@@ -110,12 +120,29 @@ func (rp Payload) TurnedCells(budget *proofbound.WorkBudget, ref r3.Frame, limit
 			}
 		}
 		slices.Sort(radii)
+		if !rp.Full {
+			start, to := across, turnTo
+			if below {
+				start, to = across.Scale(-1), turnTo.Scale(-1)
+			}
+			sector = sectorBetween(start, to, from, quarters)
+			sector.Center = center
+		}
 		for i := 0; i < len(radii); i += 2 {
 			inner, outer := radii[i], radii[i+1]
 			if inner == outer {
 				return nil, false, nil
 			}
-			cell := TurnedCell{Z0: min(z0, z1), Z1: max(z0, z1), Outer: circleLoop(center, outer), Bored: inner != 0}
+			cell := TurnedCell{Z0: min(z0, z1), Z1: max(z0, z1)}
+			if !rp.Full {
+				sector.Inner, sector.Outer = inner, outer
+				if cell.Outer, ok = sector.Loop(); !ok {
+					return nil, false, nil
+				}
+				cells = append(cells, cell)
+				continue
+			}
+			cell.Outer, cell.Bored = circleLoop(center, outer), inner != 0
 			if cell.Bored {
 				cell.Inner = circleLoop(center, inner)
 			}
@@ -222,4 +249,38 @@ func exactSum(a, b float64) (float64, bool) {
 		return 0, false
 	}
 	return sum, new(big.Rat).Add(ra, rb).Cmp(rs) == 0
+}
+
+// quarterSweep reads the angles rp denotes as whole quarter turns: the quarter
+// it starts at and how many it runs through, one to three. ok=false for any
+// other angle, and for one whose exact value the record does not state.
+func (rp Payload) quarterSweep() (from, quarters int, ok bool) {
+	at := func(a revolveangle.Angle) (int64, bool) {
+		if a.Span != nil || a.Rad == nil || a.Turn == nil || a.Rad.Sign() != 0 {
+			return 0, false
+		}
+		q := new(big.Rat).Mul(a.Turn, big.NewRat(4, 1))
+		return q.Num().Int64(), q.IsInt() && q.Num().IsInt64()
+	}
+	lo, okLo := at(rp.Den.Phi0)
+	hi, okHi := at(rp.Den.Phi1)
+	if !okLo || !okHi || lo < -4 || hi > 4 || hi <= lo || hi-lo > 3 {
+		return 0, 0, false
+	}
+	return int(lo+4) % 4, int(hi - lo), true
+}
+
+// sectorBetween is the sector swept through quarters quarter turns, beginning
+// at the quarter from, where start is the ray at angle zero and to the ray a
+// quarter turn on. A map that turns the sweep clockwise swaps the two ends. The
+// center and radii are the caller's to set.
+func sectorBetween(start, to r3.Vec, from, quarters int) sectionrecord.Sector {
+	ray := func(q int) sectionrecord.Point2 {
+		v := [4]r3.Vec{start, to, start.Scale(-1), to.Scale(-1)}[q%4]
+		return sectionrecord.Point2{U: v.X, V: v.Y}
+	}
+	if start.Cross(to).Z < 0 {
+		return sectionrecord.Sector{First: ray(from + quarters), Last: ray(from)}
+	}
+	return sectionrecord.Sector{First: ray(from), Last: ray(from + quarters)}
 }

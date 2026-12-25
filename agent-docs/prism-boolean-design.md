@@ -2524,7 +2524,9 @@ moving anything.
 ##### Turned solid as source prisms
 
 A full solid `Revolve` whose section has only edges along and across the axis
-is a stack of rings, and each ring is one cylinder less another. It therefore
+is a stack of rings, and each ring is one cylinder less another. Turned through
+one, two or three whole quarters, it is a stack of sectors ("Part of a turn"
+below). It therefore
 states source prisms of its own (`revolveplan.Payload.TurnedCells`,
 `prismboolean.turnedSources`), and a `Cut`, `Union` or `Intersect` with prisms
 along its axis builds from them. The section may hold a bore, steps, and
@@ -2547,7 +2549,20 @@ pair another route admits keeps that route's result.
   the scan stops when its context ends. A section whose rings would hold more
   cylinders than a body remembers sources misses before the scan passes that
   count.
-- **Misses.** A partial turn, a sheet, any axis, section or snap bound, a
+- **Part of a turn.** Both recorded angles must be whole quarter turns exactly
+  (`revolveangle.Sweep`, no radian part and no interval). Each gap is then one
+  prism with no hole: the outer arc, an end line, the inner arc back and the
+  other end line (`sectionrecord.Sector`). A gap that reaches the axis has two
+  lines to the center, or one line across for a half turn. The end planes hold
+  the frame's own axes, so every corner is the center plus or minus a radius
+  along one axis, and must be a float exactly. The rays at angle zero and a
+  quarter turn on are mapped into the frame of the sources. Where their planar
+  determinant is negative, the sweep runs clockwise there and the two ends
+  change places. A part of three quarters misses when a tool enters the level of
+  a step: that level's scene leaves a stretch of an end line that two steps share
+  without its partner (`prismcells.CrossingCharge`), so the pair keeps the mesh
+  path.
+- **Misses.** Any other angle, a sheet, any axis, section or snap bound, a
   section hole, a slanted or curved edge, a section on both sides of the axis,
   a radius within the axis classification tolerance, a revolve frame whose held
   normal is a rounded one, and a tool frame turned about the axis have no such reading. The pair keeps the mesh path. So does a
@@ -2678,7 +2693,31 @@ for every region with a hole.
 - **Limits.** No scene limit or arrangement budget applies. `MaxManySegments`
   still bounds the sections.
 
-A `Union` with no `Solid` keeps its scenes.
+A plain `Union` has no `Solid`. Its interfaces are read the same way, with a
+point in the solid where any section holds it. So is a level of its stack form
+(`interfaceOf`): of two circles about one centre, the narrower nests in the
+wider. Its slabs keep their scenes, as the loop count of a union is read there.
+
+##### Coaxial sectors
+
+An interface whose sections are all sectors of one turn is read without a scene
+(`stackedunion/sectors.go`). Each step of a part turned through whole quarters
+is one such interface. In a scene the end lines of two sectors overlap, and
+`sketch` would cut one at the other's radius.
+
+- **Admission.** Every section is a loop that `sectionrecord.SectorOf` reads
+  back exactly. All share the centre, the first ray and the last ray, in that
+  order: a sector and the rest of its ring have the same two rays the other way
+  round. Two different radii, 0 for the centre included, lie more than 1e-5 of
+  the largest radius apart.
+- **Cells.** The radii of all sections, sorted, bound the cells. A cell lies in
+  a section whose own radii enclose it. Neighbouring floors are one face, and so
+  are neighbouring ceilings.
+- **Corners.** A face's two radii are radii of the sections, and its rays are
+  theirs, so its four corners are corners of the sections already. The end
+  wall is cut at the same points, because it reads the same junction table.
+- **Miss.** An arc with material on one side of it below the interface, and on
+  the other side only above it, is an edge where the solid touches itself.
 
 ##### A1 face patch from perpendicular rectangular prisms
 

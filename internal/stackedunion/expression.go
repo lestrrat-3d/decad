@@ -19,6 +19,15 @@ import (
 // it lies in. in answers for a section that does not reach the slab too.
 type Solid func(k int, in func(section int) bool) bool
 
+// solidIn is the build's Solid, which for a union is that a point lies in any
+// section of its slab. k counts slabs as Solid does.
+func (b *ubBuild) solidIn(k int, in func(section int) bool) bool {
+	if b.many.solid != nil {
+		return b.many.solid(k, in)
+	}
+	return slices.ContainsFunc(b.many.slabs[k-b.many.first], in)
+}
+
 // solidCells reads every cell of a classified scene in slab k.
 func (b *ubBuild) solidCells(sc *ubScene, k int) []bool {
 	index := make(map[int]int, len(sc.refsA))
