@@ -9,14 +9,33 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
 
-// Pair maps the faces of one shape of a body to those of the other. Both shapes have one face for each list of origins.
-// Where they do not, ok is false.
+// Pieces is the record of a body that may hold several faces of one list of origins: pieces of one operand's face, or of
+// its copies'. Piece numbers them, for a face of either shape of the body, from where it lies.
+type Pieces interface {
+	Piece(f *topo.Face) int
+}
+
+// Pair maps the faces of one shape of a body to those of the other. Both shapes have one face for each list of origins,
+// or several that the record of one shape tells apart (Pieces). Where they do not, ok is false.
 func Pair(from, to *topo.Body) (faces map[*topo.Face]*topo.Face, ok bool) {
 	fs, ts := topobuild.Faces(from), topobuild.Faces(to)
 	left := topobuild.NewFacesByOrigins(ts)
+	pieces, _ := from.Payload.(Pieces)
+	if pieces == nil {
+		pieces, _ = to.Payload.(Pieces)
+	}
 	faces = make(map[*topo.Face]*topo.Face, len(fs))
+	var like []*topo.Face
 	for _, f := range fs {
-		t := left.Take(f.Origins)
+		if t := left.Take(f.Origins); t != nil {
+			faces[f] = t
+		} else if like = append(like, f); pieces == nil {
+			return faces, false
+		}
+	}
+	for _, f := range like {
+		piece := pieces.Piece(f)
+		t := left.TakeWhere(f.Origins, func(t *topo.Face) bool { return pieces.Piece(t) == piece })
 		if t == nil {
 			return faces, false
 		}

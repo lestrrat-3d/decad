@@ -4,6 +4,8 @@
 package boredshaft
 
 import (
+	"math"
+
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 )
 
@@ -46,6 +48,13 @@ type Cut struct {
 	// Low and High enclose the removed solid's heights, and Reach how far along
 	// the bore's axis from Foot it extends.
 	Low, High, Reach iv
+	// Inner is a place on the bore's axis, counted from Foot along Axis, that no
+	// point of the far mouth lies before. The near mouth lies before its negative.
+	Inner iv
+	// Ends are the places of the tool's two ends, counted alike, and Stops tells
+	// of each whether it lies inside the shaft. At most one does.
+	Ends  [2]iv
+	Stops [2]bool
 }
 
 // cells is the number of cells each half of the cross-section is summed over.
@@ -149,7 +158,14 @@ func Measure(R iv, b Bore) (Cut, bool) {
 	// y/Sin + w·Cos/Sin with |w| ≤ R.
 	rise, _ := r.Add(R.Mul(pt(c.Cos.Abs()))).Div(sin)
 	c.Low, c.High = c.Foot[2].Sub(rise), c.Foot[2].Add(rise)
-	c.Reach, _ = R.Add(r.Mul(pt(c.Cos.Abs()))).Div(sin)
+	lean := r.Mul(pt(c.Cos.Abs()))
+	c.Reach, _ = R.Add(lean).Div(sin)
+	// A mouth's point is at (y·Cos ± sqrt(R² − (e + x)²))/Sin.
+	least, ok := R.Sq().Sub(edge.Sq()).Sqrt()
+	if !ok {
+		return Cut{}, false
+	}
+	c.Inner, _ = least.Sub(lean).Div(sin)
 	return c, true
 }
 
@@ -178,18 +194,100 @@ func crossingGap(R iv, c Cut) (float64, bool) {
 
 // Clear reports whether a and b are proven to remove no common point. Every
 // point a bore removes is within its radius of the piece of its axis within
-// Reach of Foot, so the two are apart where those two pieces are farther apart
-// than the radii together. Disjoint height slabs prove it at once; otherwise the
-// squared distance of the pieces is enclosed over ever smaller boxes of the two
-// axis parameters, and a box that cannot be told apart at the last depth leaves
-// the answer open.
+// Reach of Foot, so the two are apart where those two pieces are. Disjoint height
+// slabs prove it at once.
 func Clear(a, b Cut) bool {
-	if a.High.Hi < b.Low.Lo || b.High.Hi < a.Low.Lo {
-		return true
+	return a.High.Hi < b.Low.Lo || b.High.Hi < a.Low.Lo ||
+		apart(a, b, iv{Lo: -a.Reach.Hi, Hi: a.Reach.Hi}, iv{Lo: -b.Reach.Hi, Hi: b.Reach.Hi})
+}
+
+// ClearOutside reports whether the two bars that a and b were measured from are
+// proven to have no common point outside the shaft. Such a point of a bar lies
+// between one of its mouths and the end on that side, so within its radius of the
+// axis from Inner to that end. A bar has none on a side it stops on. Inside the
+// shaft the bars may meet.
+func ClearOutside(a, b Cut) bool {
+	outer := func(c Cut) []iv {
+		out := []iv{{Lo: c.Ends[0].Lo, Hi: -c.Inner.Lo}, {Lo: c.Inner.Lo, Hi: c.Ends[1].Hi}}
+		if c.Stops[0] {
+			return out[1:]
+		}
+		if c.Stops[1] {
+			return out[:1]
+		}
+		return out
 	}
+	for _, s := range outer(a) {
+		for _, t := range outer(b) {
+			if !apart(a, b, s, t) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// stopsInside reports whether the flat end of c's bar at the place at is proven
+// inside a shaft of radius R and height height. A point of the end at (x, y) of the
+// bar's cross-section lies e + x along Normal and at·Sin − y·Cos across it from the
+// shaft's axis, and at most the bar's radius above or below the end's middle.
+func stopsInside(R iv, height float64, c Cut, at iv) bool {
+	abs := func(x iv) iv { return intervaljet.Point(x.Abs()) }
+	side := abs(c.Offset).Add(c.Radius)
+	ahead := abs(at.Mul(c.Sin)).Add(abs(c.Cos).Mul(c.Radius))
+	middle := c.Foot[2].Add(at.Mul(c.Cos))
+	return side.Sq().Add(ahead.Sq()).Hi < R.Sq().Lo && middle.Sub(c.Radius).Lo > 0 && middle.Add(c.Radius).Hi < height
+}
+
+// pi encloses π.
+var pi = iv{Lo: math.Pi, Hi: math.Nextafter(math.Pi, 4)}
+
+// taken is what joining the bar that c was measured from to a shaft of radius R
+// takes away from the two solids' sums: the volume of their common part, all the
+// area that ends up inside, and the first moment of the common part about the
+// shaft's origin.
+//
+// A bar that passes the shaft takes what Measure states. One that stops at the
+// place E takes, over its cross-section (x, y) with y along Axis × Normal, the
+// length from E to the one mouth at (y·Cos ± w)/Sin, w² = R² − (e + x)². The terms
+// in x, w and w·x are half of what Measure states, by the half turn about Normal,
+// and the others are moments of a disc.
+func (c Cut) taken(R iv) (volume, area iv, moment [3]iv) {
+	pt := intervaljet.Point
+	stop, mouth := c.Ends[0], pt(1)
+	if c.Stops[1] {
+		stop, mouth = c.Ends[1], pt(-1)
+	} else if !c.Stops[0] {
+		for k := range moment {
+			moment[k] = c.Foot[k].Mul(c.Volume).Add(c.Normal[k].Mul(c.Moment))
+		}
+		return c.Volume, c.ShaftArea.Add(c.BoreArea), moment
+	}
+	half, r2 := pt(0.5), c.Radius.Sq()
+	disc := pi.Mul(r2)
+	bend := disc.Mul(r2).Mul(pt(0.25)) // ∫y² over the disc
+	from := stop.Mul(mouth)
+	volume = c.Volume.Mul(half).Sub(from.Mul(disc))
+	area = c.ShaftArea.Add(c.BoreArea).Mul(half).Sub(from.Mul(pt(2)).Mul(pi).Mul(c.Radius)).Add(disc)
+	across, _ := c.Cos.Mul(bend).Div(c.Sin)
+	squares, _ := c.Cos.Sq().Mul(bend).Add(R.Sq().Sub(c.Offset.Sq()).Mul(disc)).Sub(bend).Div(c.Sin.Sq())
+	along := squares.Sub(stop.Sq().Mul(disc)).Mul(half)
+	upright := intervaljet.Cross3V(c.Axis, c.Normal)
+	for k := range moment {
+		moment[k] = c.Foot[k].Mul(volume).Add(c.Normal[k].Mul(c.Moment).Mul(half)).
+			Add(upright[k].Mul(across).Add(c.Axis[k].Mul(along)).Mul(mouth))
+	}
+	return volume, area, moment
+}
+
+// apart reports whether the pieces s of a's axis and t of b's are proven farther
+// apart than the two radii together. The squared distance is enclosed over ever
+// smaller boxes of the two axis parameters, and a box that cannot be told apart at
+// the last depth leaves the answer open.
+func apart(a, b Cut, s, t iv) bool {
 	need := a.Radius.Add(b.Radius).Sq().Hi
-	var apart func(s, t iv, depth int) bool
-	apart = func(s, t iv, depth int) bool {
+	var tell func(s, t iv, depth int) bool
+	tell = func(s, t iv, depth int) bool {
 		var sum iv
 		for i := range 3 {
 			sum = sum.Add(a.Foot[i].Add(s.Mul(a.Axis[i])).Sub(b.Foot[i].Add(t.Mul(b.Axis[i]))).Sq())
@@ -203,11 +301,11 @@ func Clear(a, b Cut) bool {
 		sm, tm := s.Lo+(s.Hi-s.Lo)/2, t.Lo+(t.Hi-t.Lo)/2
 		for _, half := range [4][2]iv{{{Lo: s.Lo, Hi: sm}, {Lo: t.Lo, Hi: tm}}, {{Lo: s.Lo, Hi: sm}, {Lo: tm, Hi: t.Hi}},
 			{{Lo: sm, Hi: s.Hi}, {Lo: t.Lo, Hi: tm}}, {{Lo: sm, Hi: s.Hi}, {Lo: tm, Hi: t.Hi}}} {
-			if !apart(half[0], half[1], depth-1) {
+			if !tell(half[0], half[1], depth-1) {
 				return false
 			}
 		}
 		return true
 	}
-	return apart(iv{Lo: -a.Reach.Hi, Hi: a.Reach.Hi}, iv{Lo: -b.Reach.Hi, Hi: b.Reach.Hi}, 8)
+	return tell(s, t, 8)
 }

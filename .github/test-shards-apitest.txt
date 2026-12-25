@@ -2034,7 +2034,6 @@
 9	0.01	TestBlindCutKeepsExistingThroughHole
 9	0.01	TestBodyPatchCapsBothBoundedRimsOnARotatedSketchPlane
 9	0.01	TestBodyPatchPlanarHoleFillTessellates
-9	0.90	TestBoreByOtherOperationsKeepsItsRoute
 9	0.10	TestBoreFarFromItsOwnFrame
 9	2.00	TestBoreOutsideTheClassKeepsItsRoute
 9	2.00	TestBoreThroughShaftIsExact
@@ -2444,6 +2443,7 @@
 10	0.01	TestSectionCardinalConeRefusesUnprovedCuts
 10	0.30	TestSectionCardinalSphereNonSquareFeedsVerifiedExtrude
 10	0.01	TestSectionCardinalSphereRefusesUnprovedCuts
+10	1.00	TestSectionCrossingBars
 10	0.01	TestSectionDirectHoleFreeLoftRefusesTwistedCorrespondence
 10	0.40	TestSectionDirectLoftAnnulusRefusesCapAndTilt
 10	0.10	TestSectionDirectLoftMovingCircleTracksCenter
@@ -3964,3 +3964,10 @@
 2	1.50	TestClearanceOfPipes
 4	0.70	TestVerifyDecidesWallsOfManySidedParts
 4	0.50	TestVerifyNeverPassesAHairThinWall
+9	2.02	TestCrossingBarsAgainstTheMesh
+9	1.28	TestCrossingBarsAreExact
+9	0.95	TestCrossingBarsOutsideTheClass
+9	1.00	TestSeveralBarsThroughOne
+9	0.50	TestBarsThatMeetOutside
+9	2.00	TestSeveralBarsAgainstTheMesh
+9	1.00	TestBarsThatEndInside

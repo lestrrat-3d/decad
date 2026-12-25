@@ -190,10 +190,14 @@ func Expandable(src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body,
 	return src.BooleanProducer(n)
 }
 
+// BooleanRecord is an exact record of a Boolean from a package that this one cannot import: internal/boredshaft's
+// shafts and bars.
+type BooleanRecord interface{ RecordsBoolean() }
+
 // RecordedOperands is Expandable extended to the exact records of a Boolean: a
-// BRep, a stacked prism, or a prism with turned holes or a joined pipe with no operation warning
-// that moves geometry and no private shift, whose producer is a Cut of two inputs or a Union or Intersect
-// of two or more. The exact routes build the regularized operation over their
+// BRep, a stacked prism, a prism with turned holes or a joined pipe, a bored shaft or two crossing
+// bars with no operation warning that moves geometry and no private shift, whose
+// producer is a Cut of two inputs or a Union or Intersect of two or more. The exact routes build the regularized operation over their
 // inputs, and a displacement on the record bounds how far its held corners lie
 // from that set, so the set is the operation itself. A body whose record
 // changed since, by a placement or a modify operation, has another producer.
@@ -202,7 +206,7 @@ func Expandable(src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body,
 func RecordedOperands(budget *proofbound.WorkBudget, src RecordedSource, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool, error) {
 	recorded := false
 	switch p := n.Payload.(type) {
-	case breprecord.Payload, stackedrecord.Payload, revolveinset.Payload, revolveinset.Bored, pipejoin.Payload:
+	case breprecord.Payload, stackedrecord.Payload, revolveinset.Payload, revolveinset.Bored, pipejoin.Payload, BooleanRecord:
 		if n.PrivateShift != nil {
 			return 0, nil, false, nil
 		}

@@ -151,7 +151,8 @@ not, and consumes nothing. It replays no feature call.
 ### Admission of the result
 
 The body must be an exact BRep or stacked result, a prism less turned holes
-(`agent-docs/coplanar-contact-design.md` §29.6), or a `facetedPayload` that
+(`agent-docs/coplanar-contact-design.md` §29.6), a bored shaft or two crossing
+bars (`agent-docs/bored-shaft-design.md` §6), or a `facetedPayload` that
 misses both smooth-loft classes, that `boolchain.RecordedOperands` accepts
 (`agent-docs/point-containment-design.md` §8.1). For a mesh that is
 `boolchain.Expandable` (`agent-docs/prism-boolean-design.md` Part R,

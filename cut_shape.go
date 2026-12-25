@@ -41,7 +41,8 @@ type cutShape struct {
 	exact bool
 	// ready builds the cut of such a body for a reader with no context, with the values of the call that made the body.
 	ready func() (*Body, error)
-	// parts are the round prisms such a body was made from: its shaft and each bore's tool.
+	// parts are the round prisms such a body was made from: its shaft or thickest bar first, and
+	// then each bore's tool or further bar in the order they came.
 	parts []*topo.Body
 	// refused is the Boolean's own refusal of the cut of such a body, nil until a reader has met it. check answers it
 	// among the body's held checks, so that no reader and no verification takes the body for a checked one.

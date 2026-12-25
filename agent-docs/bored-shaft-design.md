@@ -87,6 +87,7 @@ its centroid the quotient of the remaining first moment and volume. The mouth ed
 |---|---|
 | Volume, Area, Centroid, Faces, Edges, selectors | own |
 | A later bore in the class | own, plus one tool |
+| `Body.Section` | the two operands, through the operation history (`agent-docs/section-design.md`) |
 | Tessellate and every reader of a mesh | second, with facets named by the own faces where the two shapes' faces match |
 | Verify | second, or the own one with the refusal as its held check where the second was refused |
 | Any other operation | second, as for every body with two shapes |
@@ -156,3 +157,49 @@ charges are positive, so any set of facets has at most their sum.
 **Stated volume.** The mesh stands for the same solid as the exact faces, so its body states their volume and centroid
 (`heldmass.Tighter`), with the bound of the integrals of §5. That bound says nothing of the facets. The volume the facets enclose
 differs from it by a chord error, which stays in `VolSymDiff` and in `Mesh.Bound`, and every reader of the mesh takes those.
+
+## Crossing bars
+
+`Union` and `Intersect` of two round bars take the exact route where cutting the thinner bar from the thicker one is in the
+class of §3 with one bore. `boredshaft.BarsOf` tries both orders of the operands, and every other pair keeps the Boolean.
+With V, A and M the volume, area and first moment of the bars (1 the thicker), and Vc, As, Ab and Mc the volume, the shaft's
+wall area, the bore's wall area and the first moment that `Measure` encloses:
+
+| Value | Union | Common part |
+|---|---|---|
+| Volume | V1 + V2 - Vc | Vc |
+| Area | A1 + A2 - As - Ab | As + Ab |
+| First moment | M1 + M2 - Mc | Mc = Foot·Vc + n·Moment |
+| Box | the box of both bars' boxes | the extremes of the two mouths |
+
+- A union has seven faces: the thicker bar's ends and its wall with two mouths, and the thinner bar's ends and the two outer
+  pieces of its wall. The common part has three: two patches of the thicker bar's wall, and the thinner bar's wall between them.
+- The mouths lie alike about Foot (a half turn about n swaps them), so each patch has half of As, and each outer piece of the
+  thinner wall is the wall up to Foot less half of Ab.
+- A union keeps the outer side of both walls at a mouth, so its mouths are concave and each loop runs as in a cut shaft. The
+  common part keeps the inner side of both, so its mouths are convex and both loops run the other way.
+- Every face of the common part is made of straight lines that end on the mouths, so its box is the box of the two mouths. Each
+  side is a largest value of a linear function over eight arcs, enclosed by halving cells until both ends of the enclosure are
+  close, or until a fixed number of cells is read. The cells still open then count at their upper ends, which widens the bound.
+- The two pieces of one wall have the same origins. `cutshape.Pair` matches the exact faces to the mesh's faces by origins,
+  and asks the record (`cutshape.Pieces`) which piece each one is where faces share them.
+- `crossmesh.BuildBars` meshes both results from the exact faces with the corners, mouth chords and charges of §8. A union keeps
+  the shaft's wall and rims as they are. Each outer piece of the thinner wall is one quad for each two neighbouring corners of
+  its mouth, out to the corners' own lines at the bar's end. Its volume error is the bar's segment over the quad's angles times the
+  length from the end to the mouth. The common part has the bore's quads turned round, and the thicker wall inside the mouths:
+  every cell's chords run the other way, there are no rims, and the segment counts only over the heights the mouth has in the
+  cell. The wall between the mouths is not part of a union and is charged nothing.
+- A union takes further bars, in either order of the operands, each thinner than the first shaft and in the class of §3 with it.
+  The sums above run over all of them. Two bars may meet inside the shaft, as in a cross fitting, because a bar adds only what it
+  has outside. There they must be apart (`ClearOutside`): with e, r, a as in §3, no point of a bar outside the shaft lies nearer
+  to Foot along its axis than `(sqrt(R² − (|e| + r)²) − r·|cos a|)/sin a`, so the axis pieces from there to the bar's ends must be
+  farther apart than both radii. Two bars closer than that keep the Boolean, though they may still be apart.
+- A joined bar may pass the wall once and end inside, where its whole flat end is proven inside the shaft (`stopsInside`). It keeps
+  one mouth, one wall piece and one end. With E the place of the inner end along the axis from Foot and σ = +1 where the bar
+  leaves by the far mouth or −1 by the near one, `Cut.taken` states what goes: the volume Vc/2 − σE·πr² and the area
+  (As + Ab)/2 − 2πr·σE + πr². The first moment about Foot is Moment/2 along n, σ·cot a·πr⁴/4 along d × n, and
+  `σ/2·((cos² a·πr⁴/4 + (R² − e²)·πr² − πr⁴/4)/sin² a − E²·πr²)` along the bar. The last two do not cancel as they do for a whole
+  common part.
+- Copies of one bar have the same origins on all their wall pieces. The record tells them apart by their cylinders.
+- `Document.IntersectionVolume` builds the same common part as `Intersect` and returns its volume, so the two agree and fall
+  back together.

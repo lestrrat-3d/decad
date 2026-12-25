@@ -38,6 +38,7 @@ type Mesh struct {
 	// and Area what the area of any set of facets misses.
 	Volume, Area, Rest float64
 	Cells              []topo.ErrorCell
+	bars               bool // the faces are those of two crossing bars (bars.go)
 }
 
 // declined is the refusal of a pair the Boolean then meshes.
@@ -61,12 +62,28 @@ type builder struct {
 	at     []r3.Vec       // the corners in the shaft's coordinates
 	facing map[int]r3.Vec // the bore's direction out of the shaft, for each corner on a mouth
 	move   float64        // how far a held corner may be from its true place
+	inside bool           // the wall is kept inside the mouths, and has no rims
 	out    Mesh
 }
 
 // Build meshes the shaft m. tol is the chord tolerance of the shaft, and then that of each bore. It declines a shaft whose
 // facets come out turned over.
 func Build(ctx context.Context, m boredshaft.Model, tol []float64) (*Mesh, error) {
+	b, err := newBuilder(m, tol)
+	if err != nil {
+		return nil, err
+	}
+	b.rims()
+	budget := proofbound.NewWorkBudget(ctx)
+	for i, c := range m.Cuts {
+		if err := b.bore(budget, FirstBore+i, c, tol[i+1]); err != nil {
+			return nil, err
+		}
+	}
+	return b.walls(ctx, budget)
+}
+
+func newBuilder(m boredshaft.Model, tol []float64) (*builder, error) {
 	n, sag, err := chords(m.Radius.Hi, tol[0], 8)
 	if err != nil {
 		return nil, err
@@ -76,14 +93,12 @@ func Build(ctx context.Context, m boredshaft.Model, tol []float64) (*Mesh, error
 		next: make([]map[int]int, n), near: make([]float64, n), facing: map[int]r3.Vec{}}
 	b.out.Facets = make([][][3]int, FirstBore+len(m.Cuts))
 	b.turnLines()
-	b.rims()
-	budget := proofbound.NewWorkBudget(ctx)
-	for i, c := range m.Cuts {
-		if err := b.bore(budget, FirstBore+i, c, tol[i+1]); err != nil {
-			return nil, err
-		}
-	}
-	for j := range n {
+	return b, nil
+}
+
+// walls adds the shaft's wall and states the bounds of the whole mesh.
+func (b *builder) walls(ctx context.Context, budget *proofbound.WorkBudget) (*Mesh, error) {
+	for j := range b.n {
 		if err := b.cell(ctx, j); err != nil {
 			return nil, err
 		}
@@ -190,28 +205,11 @@ func (b *builder) bore(budget *proofbound.WorkBudget, face int, c boredshaft.Cut
 	if err != nil {
 		return err
 	}
-	u, radius := along(c), c.Radius.Hi
-	axis := r3.NewVec(mid(c.Axis[0]), mid(c.Axis[1]), mid(c.Axis[2]))
-	ring := make([][2]int, len(at))
-	for k, pair := range at {
-		for side, s := range sides {
-			st := pair[side]
-			w, ok := mouth{c, s}.w(st.x, b.Radius)
-			if !ok {
-				return declined("a mouth has no place")
-			}
-			rise, _ := st.y.Add(w.Mul(c.Cos)).Div(c.Sin)
-			g := c.Offset.Add(st.x)
-			p := [3]iv{g.Mul(c.Normal[0]).Add(w.Mul(u[0])), g.Mul(c.Normal[1]).Add(w.Mul(u[1])), c.Foot[2].Add(rise)}
-			if st.line >= 0 {
-				l := b.lines[st.line]
-				p[0], p[1] = b.Radius.Mul(l[0]), b.Radius.Mul(l[1])
-				b.on[st.line] = append(b.on[st.line], len(b.at))
-			}
-			ring[k][side] = b.vertex(p, 0)
-			b.facing[ring[k][side]] = axis.Scale(s)
-		}
+	ring, err := b.mouths(c, at)
+	if err != nil {
+		return err
 	}
+	u, radius := along(c), c.Radius.Hi
 	upright := r3.NewVec(-mid(c.Cos)*mid(u[0]), -mid(c.Cos)*mid(u[1]), mid(c.Sin))
 	normal := r3.NewVec(mid(c.Normal[0]), mid(c.Normal[1]), 0)
 	for k, from := range at {
@@ -250,34 +248,73 @@ func (b *builder) bore(budget *proofbound.WorkBudget, face int, c boredshaft.Cut
 			up(deep+(w.Width()+sway)/c.Sin.Lo+2*b.move), volume, 1); err != nil {
 			return err
 		}
-		for side, s := range sides {
-			e, ok := b.departure(mouth{c, s}, from[side], to[side])
-			if !ok {
-				return declined("a mouth has no bound")
-			}
-			// A held point between the mouth and its chord may lie on any facet of the cell or of the bore's quads there. Each
-			// quad has a corner of either of its two lines.
-			bound := up(math.Hypot(max(deep, b.sag), e))
-			for _, v := range quad {
-				b.out.Bound[v] = max(b.out.Bound[v], bound)
-			}
-			i, j := ring[k][side], ring[n][side]
-			middle := b.at[i].Add(b.at[j])
-			cell := int(math.Floor((math.Atan2(middle.Y, middle.X) - b.off) / b.step))
-			cell = (cell%b.n + b.n) % b.n
-			b.near[cell] = max(b.near[cell], bound)
-			// Between the mouth and its chord either face may miss the surface that the straight move from one to the other
-			// sweeps: at most e times the mean of their lengths. The mouth is at most 4e longer than the chord.
-			b.out.Area += (b.at[i].Sub(b.at[j]).Len() + 2*e) * e * (2 + stretch(q) + stretch(b.q))
-			if s > 0 {
-				i, j = j, i // seen from outside the shaft the far mouth runs counterclockwise
-			}
-			if err := b.link(cell, i, j); err != nil {
+		for side := range sides {
+			if err := b.mouthChord(c, side, from[side], to[side], [2]int{ring[k][side], ring[n][side]}, quad, q, deep); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// mouths adds the corners of c's mouths, one of the far mouth and one of the near for each station. A side that c stops on has
+// none.
+func (b *builder) mouths(c boredshaft.Cut, at [][2]station) ([][2]int, error) {
+	u, axis := along(c), r3.NewVec(mid(c.Axis[0]), mid(c.Axis[1]), mid(c.Axis[2]))
+	ring := make([][2]int, len(at))
+	for k, pair := range at {
+		for side, s := range sides {
+			if stops(c, side) {
+				continue
+			}
+			st := pair[side]
+			w, ok := mouth{c, s}.w(st.x, b.Radius)
+			if !ok {
+				return nil, declined("a mouth has no place")
+			}
+			rise, _ := st.y.Add(w.Mul(c.Cos)).Div(c.Sin)
+			g := c.Offset.Add(st.x)
+			p := [3]iv{g.Mul(c.Normal[0]).Add(w.Mul(u[0])), g.Mul(c.Normal[1]).Add(w.Mul(u[1])), c.Foot[2].Add(rise)}
+			if st.line >= 0 {
+				l := b.lines[st.line]
+				p[0], p[1] = b.Radius.Mul(l[0]), b.Radius.Mul(l[1])
+				b.on[st.line] = append(b.on[st.line], len(b.at))
+			}
+			ring[k][side] = b.vertex(p, 0)
+			b.facing[ring[k][side]] = axis.Scale(s)
+		}
+	}
+	return ring, nil
+}
+
+// stops reports whether c has no mouth on the side that sides lists there.
+func stops(c boredshaft.Cut, side int) bool { return c.Stops[1-side] }
+
+// mouthChord charges the chord v between the stations from and to of one mouth, and hands it to the wall's cell. quad is the
+// facet pair of the bore's or the bar's wall beside it, q its half sine and deep its depth under that wall.
+func (b *builder) mouthChord(c boredshaft.Cut, side int, from, to station, v [2]int, quad [4]int, q, deep float64) error {
+	e, ok := b.departure(mouth{c, sides[side]}, from, to)
+	if !ok {
+		return declined("a mouth has no bound")
+	}
+	// A held point between the mouth and its chord may lie on any facet of the cell or of the quads there. Each
+	// quad has a corner of either of its two lines.
+	bound := up(math.Hypot(max(deep, b.sag), e))
+	for _, w := range quad {
+		b.out.Bound[w] = max(b.out.Bound[w], bound)
+	}
+	i, j := v[0], v[1]
+	middle := b.at[i].Add(b.at[j])
+	cell := int(math.Floor((math.Atan2(middle.Y, middle.X) - b.off) / b.step))
+	cell = (cell%b.n + b.n) % b.n
+	b.near[cell] = max(b.near[cell], bound)
+	// Between the mouth and its chord either face may miss the surface that the straight move from one to the other
+	// sweeps: at most e times the mean of their lengths. The mouth is at most 4e longer than the chord.
+	b.out.Area += (b.at[i].Sub(b.at[j]).Len() + 2*e) * e * (2 + stretch(q) + stretch(b.q))
+	if sides[side] > 0 {
+		i, j = j, i // seen from outside the shaft the far mouth runs counterclockwise
+	}
+	return b.link(cell, i, j)
 }
 
 func (b *builder) link(cell, from, to int) error {
@@ -291,8 +328,8 @@ func (b *builder) link(cell, from, to int) error {
 	return nil
 }
 
-// finish states the bounds of the whole mesh.
-func (b *builder) finish(budget *proofbound.WorkBudget) (*Mesh, error) {
+// slivers charges what lies between the shaft's wall and its chords from rim to rim, and at the two flat ends.
+func (b *builder) slivers(budget *proofbound.WorkBudget) error {
 	r, h, out := b.Radius.Hi, b.Height.Hi, &b.out
 	sliver := up(r * r / 2 * segment(b.q))
 	var err error
@@ -300,16 +337,29 @@ func (b *builder) finish(budget *proofbound.WorkBudget) (*Mesh, error) {
 		k := (j + 1) % b.n
 		if out.Cells, err = topo.AppendSliver(budget, out.Cells, out.Verts[j], out.Verts[k], out.Verts[b.n+j], out.Verts[b.n+k],
 			up(b.sag+2*b.move), sliver*h, 8); err != nil {
+			return err
+		}
+	}
+	out.Volume = up(out.Volume + float64(b.n)*sliver*h)
+	out.Area += 2 * float64(b.n) * sliver
+	return nil
+}
+
+// finish states the bounds of the whole mesh.
+func (b *builder) finish(budget *proofbound.WorkBudget) (*Mesh, error) {
+	if !b.inside {
+		if err := b.slivers(budget); err != nil {
 			return nil, err
 		}
 	}
+	out := &b.out
 	area, err := proofbound.PerturbedAreaUpperWithBudget(budget, out.Verts, slices.Concat(out.Facets...), b.move)
 	if err != nil {
 		return nil, err
 	}
 	out.Rest = proofbound.SweptVolumeAllow(b.move, area)
-	out.Volume = proofbound.AbsSumUpper(up(out.Volume+float64(b.n)*sliver*h), out.Rest)
-	out.Area = up(out.Area + 2*float64(b.n)*sliver)
+	out.Volume = proofbound.AbsSumUpper(out.Volume, out.Rest)
+	out.Area = up(out.Area)
 	for i := range out.Bound {
 		out.Bound[i] = up(out.Bound[i] + b.move)
 	}

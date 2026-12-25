@@ -40,6 +40,7 @@ func (d *Document) intersectionVolume(ctx context.Context, a, b *Body) (Measurem
 	if a == nil {
 		return Measurement{}, fmt.Errorf(`%w: the first operand belongs to no document`, ErrDegenerate)
 	}
+	defers := d.n.DefersBuild(ctx) // read before the query's own ids, as Intersect reads it
 	ctx, release := d.queryContext(ctx)
 	if release != nil {
 		defer release()
@@ -53,6 +54,13 @@ func (d *Document) intersectionVolume(ctx context.Context, a, b *Body) (Measurem
 	}
 	if a == b {
 		return Measurement{}, fmt.Errorf(`%w: a boolean needs two distinct bodies`, ErrDegenerate)
+	}
+	if defers {
+		if out, ok, err := exactBars(ctx, d, meshbool.OpIntersect, a, b, d.producerAt(ctx)); err != nil {
+			return Measurement{}, err
+		} else if ok {
+			return out.Volume()
+		}
 	}
 	if err := readOperands(ctx, &a, &b); err != nil {
 		return Measurement{}, err

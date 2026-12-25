@@ -21,6 +21,9 @@ func (b *builder) cell(ctx context.Context, j int) error {
 	left, right := b.on[j], b.on[(j+1)%b.n]
 	s, c := math.Sincos(b.off + (float64(j)+0.5)*b.step)
 	out := r3.NewVec(c, s, 0)
+	if b.inside && b.next[j] == nil {
+		return nil
+	}
 	if b.next[j] == nil && len(left) == 2 && len(right) == 2 {
 		b.quad(Wall, [4]int{left[0], right[0], right[1], left[1]}, out, b.q, [4]float64{-1, 1, 1, -1})
 		return nil
@@ -32,7 +35,10 @@ func (b *builder) cell(ctx context.Context, j int) error {
 		slices.SortFunc(on, func(x, y int) int { return cmp.Compare(b.at[x].Z, b.at[y].Z) })
 	}
 	// Along a line the wall lies between a rim and a mouth, and between one mouth and the next.
-	edges := [][2]int{{left[0], right[0]}, {right[len(right)-1], left[len(left)-1]}}
+	var edges [][2]int
+	if !b.inside {
+		edges = append(edges, [2]int{left[0], right[0]}, [2]int{right[len(right)-1], left[len(left)-1]})
+	}
 	around := slices.Concat(right, left)
 	slices.Reverse(around[len(right):])
 	for edge := range slices.Chunk(around, 2) {

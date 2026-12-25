@@ -33,7 +33,9 @@ func (m *Mesh) Body(ctx context.Context, env topo.Env, own *topo.Body, single *f
 	bore := FirstBore
 	for i, f := range faces {
 		face := Wall
-		if s, flat := f.Surface.(surfacegeom.Plane); flat {
+		if m.bars {
+			face = m.barFace(f, faces[:i])
+		} else if s, flat := f.Surface.(surfacegeom.Plane); flat {
 			// The rims' first vertices are on the two ends.
 			o, n := s.Frame.Origin(), s.Frame.N()
 			face = End
@@ -59,7 +61,11 @@ func (m *Mesh) Body(ctx context.Context, env topo.Env, own *topo.Body, single *f
 		return nil, err
 	}
 	diameter := 0.0
-	for _, p := range m.Verts[:m.Rims] {
+	ring := m.Verts[:m.Rims]
+	if m.bars {
+		ring = m.Verts
+	}
+	for _, p := range ring {
 		diameter = max(diameter, 2*p.Sub(m.Verts[0]).Len())
 	}
 	record := facetedrecord.Payload{Verts: m.Verts, VertexBound: m.Bound, Tris: tris, Src: src, Groups: groups,

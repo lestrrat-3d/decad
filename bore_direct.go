@@ -14,45 +14,41 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
-// directBore cuts a round bore through a round shaft's wall without a mesh
-// (agent-docs/bored-shaft-design.md). The result's own shape states the shaft's
-// faces exactly: its wall with two closed mouths for each bore, and each bore's
-// wall. Its second shape is a mesh, under the producer the call reserved, and
+// directBars cuts a round bore through a round shaft's wall, joins round bars
+// that cross one of them or keeps the common part of two without a mesh
+// (agent-docs/bored-shaft-design.md). The result's own shape states its faces
+// exactly. Its second shape is a mesh, under the producer the call reserved, and
 // the first reader that needs one builds it: straight from the exact faces, or by
 // the Boolean the same call would have run where internal/crossmesh declines. ok
 // is false, with nothing changed, where the pair is outside the class or the
 // document cannot put a build off; the Boolean then runs as it always has.
-func directBore(ctx context.Context, d *Document, a, b *Body) (*Body, bool, error) {
-	if !d.n.DefersBuild(ctx) || b.cut != nil || a.cut != nil && !a.cut.exact {
+func directBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, b *Body) (*Body, bool, error) {
+	if !d.n.DefersBuild(ctx) {
 		return nil, false, nil
-	}
-	p, ok := boredshaft.Of(ownNode(a), ownNode(b))
-	if !ok {
-		return nil, false, nil
-	}
-	ectx, err := d.evalContext(ctx)
-	if err != nil {
-		return nil, false, nil //nolint:nilerr // the Boolean reports it
 	}
 	ref := d.producerAt(ctx)
-	out, err := bodyResult(boredshaft.Build(ectx, envOf(documentNode(d), ref), p))
-	if err != nil {
-		return nil, false, ctx.Err()
+	out, ok, err := exactBars(ctx, d, op, a, b, ref)
+	if !ok || err != nil {
+		return nil, false, err
 	}
-	parts := []*topo.Body{ownNode(a), ownNode(b)}
-	if a.cut != nil {
-		parts = append(slices.Clone(a.cut.parts), ownNode(b))
+	main, other := a, b
+	if p, ok := ownNode(out).ReadPayload().(boredshaft.Bars); ok && !p.Thicker(ownNode(a)) {
+		main, other = b, a
+	}
+	parts := []*topo.Body{ownNode(main), ownNode(other)}
+	if main.cut != nil {
+		parts = append(slices.Clone(main.cut.parts), ownNode(other))
 	}
 	out.cut = &cutShape{values: ctx, exact: true, parts: parts,
 		build: func(ctx context.Context) (*Body, error) {
-			if mesh, err := boredMesh(ctx, d, out, a, b, ref); err == nil || ctx.Err() != nil {
+			if mesh, err := exactMesh(ctx, d, out, a, b, ref); err == nil || ctx.Err() != nil {
 				return mesh, err
 			}
 			a, b := a, b
 			if err := readOperands(ctx, &a, &b); err != nil {
 				return nil, err
 			}
-			cut, err := booleanBody(topo.WithProducer(ctx, ref), meshbool.OpCut, a, b, ref)
+			cut, err := booleanBody(topo.WithProducer(ctx, ref), op, a, b, ref)
 			if err == nil {
 				topo.InheritHeldChecks(ctx, ownNode(cut), []*topo.Body{bodyNode(a), bodyNode(b)})
 			}
@@ -65,11 +61,52 @@ func directBore(ctx context.Context, d *Document, a, b *Body) (*Body, bool, erro
 		return err
 	})
 	out.n.HeldChecks = append(out.n.HeldChecks, out.cut.check)
-	kind := operationKindForBoolean(meshbool.OpCut)
-	if err := d.commitOperationIn(ctx, nil, kind, operationInputsForBoolean(meshbool.OpCut, a, b), out, a, b); err != nil {
+	kind := operationKindForBoolean(op)
+	if err := d.commitOperationIn(ctx, nil, kind, operationInputsForBoolean(op, a, b), out, a, b); err != nil {
 		return nil, false, err
 	}
 	return out, true, nil
+}
+
+// exactMesh builds the mesh of body, the result of an operation on a and b, straight from its faces.
+func exactMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerID) (*Body, error) {
+	p, bars := ownNode(body).ReadPayload().(boredshaft.Bars)
+	if !bars {
+		return boredMesh(ctx, d, body, a, b, ref)
+	}
+	model, err := p.Model()
+	if err != nil {
+		return nil, err
+	}
+	tol, err := partChords(ctx, body.cut.parts)
+	if err != nil {
+		return nil, err
+	}
+	mesh, err := crossmesh.BuildBars(ctx, model, p.Common, tol)
+	if err != nil {
+		return nil, err
+	}
+	out, err := bodyResult(mesh.Body(ctx, envOf(documentNode(d), ref), ownNode(body), nil))
+	if err != nil {
+		return nil, err
+	}
+	topo.InheritHeldChecks(ctx, ownNode(out), body.cut.parts)
+	return out, nil
+}
+
+// partChords are the chord tolerances that the Booleans of the first of parts with each other one ask for: the least of them
+// for the first, and then for each other one the least of theirs. The rule reads boxes along the world's axes, so a turned
+// tool alone would get a coarser chord than the same tool along an axis.
+func partChords(ctx context.Context, parts []*topo.Body) ([]float64, error) {
+	first, other := math.Inf(1), math.Inf(1)
+	for _, tool := range parts[1:] {
+		a, b, err := booleaneval.CutChords(ctx, parts[0], tool)
+		if err != nil {
+			return nil, err
+		}
+		first, other = min(first, a), min(other, b)
+	}
+	return append([]float64{first}, slices.Repeat([]float64{other}, len(parts)-1)...), nil
 }
 
 // boredMesh builds the mesh of body, the cut of a by b, straight from its faces, so that a shaft with many bores is
@@ -83,24 +120,13 @@ func boredMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 	if err != nil {
 		return nil, err
 	}
-	// The tolerances that the Booleans of the same cuts ask for: the least of them for the shaft, and for the bores.
-	parts, tol := body.cut.parts, []float64{math.Inf(1)}
-	for _, tool := range parts[1:] {
-		shaft, bore, err := booleaneval.CutChords(ctx, parts[0], tool)
-		if err != nil {
-			return nil, err
-		}
-		tol[0] = min(tol[0], shaft)
-		tol = append(tol, bore)
+	parts := body.cut.parts
+	tol, err := partChords(ctx, parts)
+	if err != nil {
+		return nil, err
 	}
 	// The strips beside a mouth hold long narrow facets, which add to the area bound. A tenth finer chords make up for it.
 	tol[0] *= 0.9
-	// The rule reads boxes along the world's axes, so a turned bore gets a coarser chord than the same bore along an axis.
-	// Every bore takes the finest one.
-	least := slices.Min(tol[1:])
-	for i := range tol[1:] {
-		tol[i+1] = least
-	}
 	mesh, err := crossmesh.Build(ctx, model, tol)
 	if err != nil {
 		return nil, err
@@ -115,4 +141,39 @@ func boredMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 	}
 	topo.InheritHeldChecks(ctx, ownNode(out), parts)
 	return out, nil
+}
+
+// exactBars builds the exact faces of op on a and b and commits nothing. ok is false where the pair is outside the
+// class. It returns only a context error. [Document.IntersectionVolume] reads it too, so that it answers as Intersect does.
+func exactBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, b *Body, ref producerID) (*Body, bool, error) {
+	// A cut's tool has no second shape. Of a union's two bodies either may be the one with exact faces.
+	for _, x := range [2]*Body{a, b} {
+		if x.cut != nil && (!x.cut.exact || x == b && op != meshbool.OpUnion) {
+			return nil, false, nil
+		}
+	}
+	ectx, err := d.evalContext(ctx)
+	if err != nil {
+		return nil, false, nil //nolint:nilerr // the Boolean reports it
+	}
+	var out *topo.Body
+	env := envOf(documentNode(d), ref)
+	if op == meshbool.OpCut {
+		p, ok := boredshaft.Of(ownNode(a), ownNode(b))
+		if !ok {
+			return nil, false, nil
+		}
+		out, err = boredshaft.Build(ectx, env, p)
+	} else {
+		p, ok := boredshaft.BarsOf(ownNode(a), ownNode(b), op == meshbool.OpIntersect)
+		if !ok {
+			return nil, false, nil
+		}
+		out, err = boredshaft.BuildBars(ectx, env, p)
+	}
+	if err != nil {
+		return nil, false, ctx.Err()
+	}
+	body, err := bodyResult(out, nil)
+	return body, err == nil, err
 }

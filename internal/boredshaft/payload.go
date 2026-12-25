@@ -44,18 +44,50 @@ type Payload struct {
 	// Origins are the origins of the shaft's faces by the role its own prism
 	// gives them, so the faces keep the identities the shaft had.
 	Origins map[string][]provenance.Ref
+	// joined marks the record of a union, whose tools must be apart from one
+	// another only outside the shaft, and may each end inside it on one side.
+	joined bool
 	// proven are the measured cuts of the first bores, kept from the body the
 	// record was read from, so a later cut measures its own bore only.
 	proven []Cut
 }
 
+// RecordsBoolean marks the record, and Bars with it, as the exact result of a
+// Boolean over the operands its producer names (boolchain.BooleanRecord).
+func (Payload) RecordsBoolean() {}
+
 // Of reads the record of cutting tool from target: target is a round shaft's
 // own prism or a bored shaft, and tool a round prism. ok is false for any other
 // pair. Build proves the record.
 func Of(target, tool *topo.Body) (Payload, bool) {
+	next, ok := toolOf(tool)
+	if !ok {
+		return Payload{}, false
+	}
+	var p Payload
+	switch held := target.Payload.(type) {
+	case Payload:
+		p = held.with(next)
+	case prismrecord.Payload:
+		p = Payload{Shaft: held, Origins: originsOf(target)}.with(next)
+	default:
+		return Payload{}, false
+	}
+	_, _, _, ok = circle(p.Shaft)
+	return p, ok
+}
+
+// with is p with one more tool.
+func (p Payload) with(next Tool) Payload {
+	p.Tools = append(append([]Tool(nil), p.Tools...), next)
+	return p
+}
+
+// toolOf reads a round prism as a tool.
+func toolOf(tool *topo.Body) (Tool, bool) {
 	tp, isPrism := tool.Payload.(prismrecord.Payload)
 	if !isPrism {
-		return Payload{}, false
+		return Tool{}, false
 	}
 	var wall *topo.Face
 	var surface surfacegeom.Cylinder
@@ -65,22 +97,9 @@ func Of(target, tool *topo.Body) (Payload, bool) {
 		}
 	}
 	if wall == nil || len(wall.Origins) == 0 {
-		return Payload{}, false
+		return Tool{}, false
 	}
-	next := Tool{Prism: tp, Origins: wall.Origins, Faces: originsOf(tool), Surface: surface, Normal: wall.NormalRecord}
-	var p Payload
-	switch held := target.Payload.(type) {
-	case Payload:
-		p = Payload{Shaft: held.Shaft, Tools: append(append([]Tool(nil), held.Tools...), next), Origins: held.Origins, proven: held.proven}
-	case prismrecord.Payload:
-		p = Payload{Shaft: held, Tools: []Tool{next}, Origins: originsOf(target)}
-	default:
-		return Payload{}, false
-	}
-	if _, _, _, ok := circle(p.Shaft); !ok {
-		return Payload{}, false
-	}
-	return p, true
+	return Tool{Prism: tp, Origins: wall.Origins, Faces: originsOf(tool), Surface: surface, Normal: wall.NormalRecord}, true
 }
 
 // originsOf lists the origins of b's faces by role. A copied body's faces name
@@ -224,17 +243,26 @@ func (p Payload) cuts() (axes, iv, []Cut, error) {
 			return axes{}, iv{}, nil, errMiss
 		}
 		// The tool passes the whole wall: both its ends are farther along its
-		// axis from Foot than any removed point.
+		// axis from Foot than any removed point. A joined bar may have one of them
+		// inside the shaft instead.
 		var from iv
 		for k := range 3 {
 			from = from.Add(cut.Foot[k].Sub(bore.Point[k]).Mul(cut.Axis[k]))
 		}
 		length := wide(tool.Prism.Z1-tool.Prism.Z0, defect)
-		if !(from.Lo > cut.Reach.Hi) || !(length.Sub(from).Lo > cut.Reach.Hi) {
-			return axes{}, iv{}, nil, errMiss
+		cut.Ends = [2]iv{from.Neg(), length.Sub(from)}
+		for k, beyond := range [2]bool{from.Lo > cut.Reach.Hi, cut.Ends[1].Lo > cut.Reach.Hi} {
+			cut.Stops[k] = !beyond
+			if !beyond && (!p.joined || cut.Stops[1-k] || !stopsInside(R, height, cut, cut.Ends[k])) {
+				return axes{}, iv{}, nil, errMiss
+			}
+		}
+		distinct := Clear
+		if p.joined {
+			distinct = ClearOutside
 		}
 		for _, earlier := range out[:i] {
-			if !Clear(earlier, cut) {
+			if !distinct(earlier, cut) {
 				return axes{}, iv{}, nil, errMiss
 			}
 		}
