@@ -1201,7 +1201,7 @@ func (f *saddleFillet) buildSaddle(ctx context.Context, env topo.Env, groups []f
 	if err != nil {
 		return nil, err
 	}
-	areaSlack := proofbound.AbsSumUpper(gap, oldSlop, newSlop, 64*0x1p-52*scale)
+	areaSlack := proofbound.AbsSumUpper(gap, oldSlop, newSlop, 64*0x1p-52*scale, f.seamArea)
 	volume := proofbound.ProductUpper(eps,
 		proofbound.AbsSumUpper(stripArea, stripSlop, proof.AreaHi, heldBands, trueBands))
 	volume = proofbound.AbsSumUpper(volume, 64*0x1p-52*eps*scale)

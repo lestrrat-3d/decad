@@ -631,7 +631,7 @@ func (w *work) buildSphereChain(ctx context.Context, env topo.Env, groups []face
 	if err != nil {
 		return nil, err
 	}
-	areaSlack := proofbound.AbsSumUpper(gap, oldSlop, newSlop, 64*0x1p-52*scale)
+	areaSlack := proofbound.AbsSumUpper(gap, oldSlop, newSlop, 64*0x1p-52*scale, w.seamArea)
 	volume := proofbound.AbsSumUpper(proofbound.ProductUpper(eps, areas), 64*0x1p-52*eps*scale, w.planeVol)
 	meshBound := facetproof.FacetBoundMax(facets, beta)
 	next := facetedrecord.Payload{
