@@ -3685,7 +3685,7 @@ reflex corner keeps the mesh path, which admits it on the prism's own record.
   clear of that face's bands on both sides of the face: inside the body for a
   hole, and outside it for a boss beside another boss's rounded root. The band of any other face must have its box
   strictly apart from the tube. A tool standing on a round boss meets the box of
-  the boss's wall and keeps the mesh path. The band's box is the outline between the face's level
+  the boss's wall, and "Tool inside a round wall" below takes it. The band's box is the outline between the face's level
   and the side level, grown by the setback.
 - **Record.** Every face keeps its index, so the bands, their patches' roles and
   the roles of all other faces stay. A planar face the tool opens takes the
@@ -3739,6 +3739,40 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   history (`publicOperands`) and notes on the result that meshes made it
   (`Body.fromMeshes`). A walk of the history then reads the mesh of each such
   input, whose faces the result's faces name.
+
+##### Tool inside a round wall
+
+A hole drilled down through a round boss, and a pin on top of one, lie in the
+box of the boss's wall and never meet the wall. After every other exact route
+has missed, a `Cut` or a `Union` runs class B once more and reads each round wall
+along the tool's sweep by its circle (`classbgeom.InsideRoundWalls`,
+`internal/classbgeom/round_wall.go`). It comes last, so a pair another route
+takes keeps its record, its face order and its roles.
+
+- **Side of a circle.** The tool's section is inside a circle when its outline
+  is: both ends of each line, and the whole circle of each curve. It is outside
+  when its box is, or, for one whole circle, when the two circles are apart.
+  Every comparison is strict, between exact squares, with each radius moved
+  against the test by its bound. A disk is convex, so an outline inside it holds
+  the section inside it. A section round the circle is neither.
+- **Faces left out.** A round wall along the sweep whose circle the section is
+  inside or outside of is at a positive distance from the tool's tube, at every
+  height. So is a planar face across the sweep when one of its holes is a whole
+  circle with the section inside, or its outline is one with the section outside.
+  The top of a plate round a boss is such a face for a hole down through the
+  boss. The reaches skip both, and B7 skips the wall.
+- **Why the reaches still hold.** Their proofs need an open set round the tube
+  that meets no other face ("Pin across several faces", step 1). The tube is
+  compact and each face left out is closed and apart from it, so the tube grown
+  by a small enough step is such a set, and it is connected between two levels
+  as the box was.
+- **Bands.** A band of a face the tool meets is clear as before. The band of a
+  face left out lies between its outline and its contour. Where both are whole
+  circles, a section inside both or outside both is clear of it. So a hole
+  through a boss with a rounded foot is clear of the foot. Any other band keeps
+  the box test.
+- **Misses.** Whatever this pass does not build, by a miss or a refusal, takes
+  the mesh path. A turned part is read once a Boolean has made it a BRep record.
 
 ##### Pin across several faces
 

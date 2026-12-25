@@ -31,7 +31,8 @@ func ThroughReach(ctx context.Context, faces []FaceRecord, tool ToolRecord, wide
 
 // tubeSlabs lists the target faces whose boxes, grown by widen, are not
 // strictly apart from the tool's section tube, each read across the tool's
-// sweep. ok is false when no face, more than limit faces, or a face not
+// sweep. A face that clears the tool by its circle (clearOf) is left out when
+// widen is zero. ok is false when no face, more than limit faces, or a face not
 // across the sweep meets the tube; a limit of zero sets no count.
 func tubeSlabs(ctx context.Context, faces []FaceRecord, tool ToolRecord, widen float64, limit int) ([]Slab, bool, error) {
 	grow := proofarith.FloatRat(widen)
@@ -51,6 +52,11 @@ func tubeSlabs(ctx context.Context, faces []FaceRecord, tool ToolRecord, widen f
 			return nil, false, err
 		}
 		if b.Widened(grow).Apart(tube) {
+			continue
+		}
+		if clear, err := tool.clearOf(f); err != nil {
+			return nil, false, err
+		} else if clear && widen == 0 {
 			continue
 		}
 		slab, ok := Across(AcrossFace{

@@ -106,13 +106,26 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 // orMesh says that the mesh path is to take the pair when that build refuses the
 // record as unsupported (Pair.orMesh).
 func OfPayloadsOrMesh(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, placement r3.Transform, delta float64) (p topo.Payload, orMesh, ok bool, err error) {
+	return ofPayloads(ctx, op, a, b, placement, delta, false)
+}
+
+// InsideRoundWalls is OfPayloads for a tool beside or inside round walls that
+// run along its sweep, each read by its circle and not by the circle's box
+// (ToolRecord.ByCircle). It takes the pairs every other exact route leaves, so
+// its caller treats a refusal as a miss.
+func InsideRoundWalls(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, placement r3.Transform) (topo.Payload, bool, error) {
+	p, _, ok, err := ofPayloads(ctx, op, a, b, placement, 0, true)
+	return p, ok, err
+}
+
+func ofPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, placement r3.Transform, delta float64, byCircle bool) (p topo.Payload, orMesh, ok bool, err error) {
 	pairs := [][2]topo.Payload{{a, b}}
 	if op != meshbool.OpCut {
 		pairs = append(pairs, [2]topo.Payload{b, a})
 	}
 	for _, pair := range pairs {
 		cp, ok, err := admitPair(ctx, pair[0], pair[1], placement, delta,
-			lifts{flush: delta == 0, bands: delta == 0 && op != meshbool.OpIntersect})
+			lifts{flush: delta == 0, bands: delta == 0 && op != meshbool.OpIntersect, byCircle: byCircle})
 		if err != nil {
 			return nil, false, false, err
 		}
@@ -250,8 +263,9 @@ func AdmitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 
 // lifts names what admitPair takes beyond B1–B8. flush lets a tool cap lie in
 // target planes, and a tool wall in the plane of a face apart from the tool
-// (CoplanarFaces); the pair records both. bands is classBFaceView's.
-type lifts struct{ flush, bands bool }
+// (CoplanarFaces); the pair records both. bands is classBFaceView's, and
+// byCircle is ToolRecord.ByCircle.
+type lifts struct{ flush, bands, byCircle bool }
 
 // admitPair is AdmitPair with the caller's lifts.
 func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r3.Transform, delta float64, lift lifts) (Pair, bool, error) {
@@ -355,6 +369,7 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	cp.tool = ToolRecord{
 		Profile: shifted.Profile, Z0: shifted.Z0, Z1: shifted.Z1,
 		Z0Delta: shifted.Z0Delta, Z1Delta: shifted.Z1Delta, Axis: cp.axis, Sign: cp.sign,
+		ByCircle: lift.byCircle,
 	}
 	// B6: every line runs along a reference axis. Under B4 that is parallel
 	// or perpendicular to the other operand's normal.

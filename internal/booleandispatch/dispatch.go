@@ -124,6 +124,7 @@ func straightSweepRoutes(ctx context.Context, op meshbool.OperationKind, env top
 		func() (*topo.Body, bool, error) { return recordRoutes(ctx, op, env, a.Payload, b.Payload, hooks) },
 		func() (*topo.Body, bool, error) { return classBRoute(ctx, op, env, a.Payload, b.Payload, hooks) },
 		func() (*topo.Body, bool, error) { return ownPlaneRoute(ctx, op, env, a.Payload, b.Payload) },
+		func() (*topo.Body, bool, error) { return insideRoundWalls(ctx, op, env, a.Payload, b.Payload) },
 	} {
 		body, ok, err := route()
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -320,7 +321,29 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	if body, ok, err := prismboolean.RebuildStacked(ctx, op, env, a, b); ok || err != nil || op != meshbool.OpCut && op != meshbool.OpUnion {
 		return body, ok, err
 	}
-	return ownPlaneRoute(ctx, op, env, a.Payload, b.Payload)
+	if body, ok, err := ownPlaneRoute(ctx, op, env, a.Payload, b.Payload); ok || err != nil {
+		return body, ok, err
+	}
+	return insideRoundWalls(ctx, op, env, a.Payload, b.Payload)
+}
+
+// insideRoundWalls is class B for a tool beside or inside round walls along its sweep (agent-docs/prism-boolean-design.md
+// Part G §3 "Tool inside a round wall"). It is the last exact route, so every pair another one takes keeps its result,
+// and whatever it does not build takes the mesh path. Only cancellation is an error. Any operation but a Cut or a Union
+// is a miss.
+func insideRoundWalls(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b topo.Payload) (*topo.Body, bool, error) {
+	if a == nil || b == nil || op != meshbool.OpCut && op != meshbool.OpUnion {
+		return nil, false, nil
+	}
+	payload, ok, err := classbgeom.InsideRoundWalls(ctx, op, a, b, a.Transform())
+	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	body, err := prismboolean.AnalyticBody(ctx, env, payload)
+	if err != nil {
+		return nil, false, ctx.Err()
+	}
+	return body, true, nil
 }
 
 // classBRoute builds classB's record. A record that does not build is a miss when the mesh path took its pair before

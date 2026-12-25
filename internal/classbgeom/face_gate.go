@@ -31,6 +31,9 @@ type ToolRecord struct {
 	Z0Delta, Z1Delta float64
 	Axis             [3]int
 	Sign             [3]float64
+	// ByCircle reads a round wall or a round loop along the sweep by its circle
+	// (clearOf), so a tool inside the wall of a round boss does not meet it.
+	ByCircle bool
 }
 
 func (f FaceRecord) box() (Box3, error) {
@@ -129,11 +132,12 @@ func AxisAlignedPair(faces []FaceRecord, tool momentinput.Profile) bool {
 }
 
 // CurvedApart is B7: each curved wall pair has outward boxes separated on an
-// axis, the target's by FaceRecord.near. quarter says that some pair is apart
-// only by near, its whole circle's box meeting the tool's. widen is a
-// displacement every face and the tool may carry beyond their records: both
-// boxes of a pair grow by it on every side before the comparison. Class B's own
-// boolean passes zero.
+// axis, the target's by FaceRecord.near, or the target's wall clears the tool by
+// its circle (clearOf). quarter says that some pair is apart only by near, its
+// whole circle's box meeting the tool's. widen is a displacement every face and
+// the tool may carry beyond their records: both boxes of a pair grow by it on
+// every side before the comparison, and no wall is read by its circle. Class B's
+// own boolean passes zero.
 func CurvedApart(ctx context.Context, faces []FaceRecord, tool ToolRecord, widen float64) (quarter, ok bool, err error) {
 	grow := proofarith.FloatRat(widen)
 	var ys []Box3
@@ -168,6 +172,13 @@ func CurvedApart(ctx context.Context, faces []FaceRecord, tool ToolRecord, widen
 		}
 		if !meets(whole) {
 			continue
+		}
+		if widen == 0 {
+			if clear, err := tool.clearOf(f); err != nil {
+				return false, false, err
+			} else if clear {
+				continue
+			}
 		}
 		near, err := f.near()
 		if err != nil || meets(near) {
