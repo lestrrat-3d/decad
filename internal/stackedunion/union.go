@@ -358,12 +358,20 @@ func (st *stackedUnionState) interfaceOf(ctx context.Context, lower, upper profi
 		}
 		return stackedrecord.Interface{LowerExposed: none, UpperExposed: append([]profileRecord{}, none...)}, true, nil
 	}
-	m, err := InterfaceMatch(ctx, st.budget, st.va.Proxy, lower, upper)
-	if err != nil {
-		return stackedrecord.Interface{}, false, err
+	var m Nesting
+	aWider, circles := circlesApart(lower, upper)
+	switch {
+	case circles && aWider:
+		m.Nest = NestBInA
+	case circles:
+		m.Nest = NestAInB
+	default:
+		if m, err = InterfaceMatch(ctx, st.budget, st.va.Proxy, lower, upper); err != nil {
+			return stackedrecord.Interface{}, false, err
+		}
 	}
 	st.walkInterface = max(st.walkInterface, m.SceneDelta.A, m.SceneDelta.B)
-	if m.Nest != NestNone {
+	if m.Nest != NestNone && !circles {
 		// The narrower outer becomes a hole of the exposed face. The arrangement
 		// does not cut a tangency, so a narrower curve touching the wider
 		// outline at one point still nests whole, and the exposed face would

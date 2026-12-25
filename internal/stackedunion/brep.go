@@ -717,11 +717,16 @@ func (b *ubBuild) interfaceFaces(ctx context.Context, k int) error {
 	if err != nil || !ok {
 		return err
 	}
-	if b.many != nil && b.many.solid != nil {
+	if b.many != nil {
 		if rings, ok, err := b.ringsOf(refsA); err != nil {
 			return err
 		} else if ok {
 			return b.ringFaces(rings, k)
+		}
+		if sectors, radii, ok, err := b.sectorsOf(refsA); err != nil {
+			return err
+		} else if ok {
+			return b.sectorFaces(sectors, radii, refsA, k)
 		}
 	}
 	return b.sceneFaces(ctx, k, sides, refsA, refsB)
