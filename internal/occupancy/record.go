@@ -655,6 +655,16 @@ type cylinderShape struct {
 	invStretch   float64
 	r, z0, z1    float64
 	displacement float64
+	// memo keeps cornerPoke's exact readings by the corner's bits. Copies of
+	// the shape share it; nothing changes a shape after newCylinderShape.
+	memo *cornerMemo
+}
+
+// cornerMemo is a cylinder's exact corner readings, each a function of the
+// shape and the corner alone.
+type cornerMemo struct {
+	mu   sync.Mutex
+	poke map[[3]uint64]float64
 }
 
 func newCylinderShape(place Chain, r, z0, z1, displacement float64) (cylinderShape, error) {
@@ -674,7 +684,8 @@ func newCylinderShape(place Chain, r, z0, z1, displacement float64) (cylinderSha
 	for _, a := range finv {
 		invStretch = proofbound.UpRound(invStretch * opNormUpper(a.M))
 	}
-	return cylinderShape{inv: inv, finv: finv, stretch: stretch, invStretch: invStretch, r: r, z0: z0, z1: z1, displacement: displacement}, nil
+	return cylinderShape{inv: inv, finv: finv, stretch: stretch, invStretch: invStretch, r: r, z0: z0, z1: z1, displacement: displacement,
+		memo: &cornerMemo{poke: map[[3]uint64]float64{}}}, nil
 }
 
 // boundaryFar reads the box's centre in local coordinates: its distance to
@@ -727,6 +738,24 @@ func (c cylinderShape) cornerPoke(w r3.Vec, rr, twoR, z0, z1 *big.Rat) float64 {
 	if math.Hypot(f.X, f.Y) < c.r-margin && f.Z > c.z0+margin && f.Z < c.z1-margin {
 		return 0
 	}
+	if c.memo == nil {
+		return c.exactCornerPoke(w, rr, twoR, z0, z1)
+	}
+	key := [3]uint64{math.Float64bits(w.X), math.Float64bits(w.Y), math.Float64bits(w.Z)}
+	c.memo.mu.Lock()
+	poke, ok := c.memo.poke[key]
+	c.memo.mu.Unlock()
+	if !ok {
+		poke = c.exactCornerPoke(w, rr, twoR, z0, z1)
+		c.memo.mu.Lock()
+		c.memo.poke[key] = poke
+		c.memo.mu.Unlock()
+	}
+	return poke
+}
+
+// exactCornerPoke is cornerPoke's exact reading.
+func (c cylinderShape) exactCornerPoke(w r3.Vec, rr, twoR, z0, z1 *big.Rat) float64 {
 	var pointStorage [2][3]big.Rat
 	point := xvec{&pointStorage[0][0], &pointStorage[0][1], &pointStorage[0][2]}
 	if point[0].SetFloat64(w.X) == nil {

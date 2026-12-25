@@ -31,6 +31,9 @@ type StitchedMesh struct {
 	// Move bounds how far the rounding and the splits of nearly flat facets after it (splitCollapsed) took any point of
 	// the exact surface.
 	Move float64
+	// Settled is what this stitch proved of the facets its rounding left
+	// alone, or nil (topo.Settled).
+	Settled *topo.Settled
 	// Held checks that the rounding folded no facet through another and dropped
 	// none that the kept ones leave uncovered (CheckHeldRounding). The stitch
 	// does not run it. It is nil when every held vertex is its exact point,
@@ -60,6 +63,15 @@ type StitchedMesh struct {
 	// split lists the middle corners splitCollapsed used. The facets around one
 	// are no exact facets even where none of their corners moved.
 	split []int
+	// moved marks the held vertices that differ from an exact vertex they
+	// stand for or weld several. It is nil when none does. scanned holds the
+	// facets as the edge scan left them, in exact vertex numbers, and flips
+	// how many the needle flip rewrote after it.
+	moved []bool
+	// area holds the area term of each facet of Tris, or nil.
+	area    []proofbound.AreaTerm
+	scanned [][3]int
+	flips   int
 	// dropped is what Held reads of the facets the weld collapsed.
 	dropped DroppedFacets
 }
@@ -103,6 +115,11 @@ type StitchOptions struct {
 	// SimplifyPlanar re-triangulates the planar faces of the result on their
 	// corners alone (agent-docs/coplanar-contact-design.md §7).
 	SimplifyPlanar bool
+	// Operands are the first and the second operand's held meshes with what
+	// the stitches that built them proved (settledEdges). A kept facet marked
+	// Whole is welded by its vertex numbers there. An empty entry welds every
+	// corner by its key.
+	Operands [2]StitchOperand
 	// inject, set only by tests, replaces the result of the rest of the stitch
 	// on a simplified mesh, to exercise the fallback.
 	inject error
@@ -124,6 +141,8 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 	// inserts it into another facet's edge.
 	xbeta := make([]float64, 0, vertexCap)
 	index := make(map[string]int, vertexCap)
+	// xkeys is each exact vertex's canonical key.
+	xkeys := make([]string, 0, vertexCap)
 	// Exact vertices are immutable after construction. Reuse the stitched
 	// index when another incident facet carries the same four integer pointers.
 	indexByRaw := make(map[[4]*big.Int]int)
@@ -137,6 +156,7 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 				index[key] = i
 				xverts = append(xverts, p)
 				xbeta = append(xbeta, 0)
+				xkeys = append(xkeys, key)
 			}
 			return i
 		}
@@ -151,6 +171,7 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 			index[k] = i
 			xverts = append(xverts, p)
 			xbeta = append(xbeta, 0)
+			xkeys = append(xkeys, k)
 		}
 		indexByRaw[raw] = i
 		return i
@@ -161,13 +182,19 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 	// the kept facet it descends from. A conforming split keeps its parent's
 	// figure, since every sub-triangle lies on that held facet.
 	facetBound := make([]float64, 0, len(kept))
+	whole := newWholeWeld(opts.Operands)
 	for i, f := range kept {
 		if i%256 == 0 {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
 		}
-		a, b, c := addVert(f.V[0], f.Keys[0]), addVert(f.V[1], f.Keys[1]), addVert(f.V[2], f.Keys[2])
+		var a, b, c int
+		if side := operandSide(f.Second); f.Whole && opts.Operands[side].Tris != nil {
+			a, b, c = whole.weld(side, f, len(tris), addVert)
+		} else {
+			a, b, c = addVert(f.V[0], f.Keys[0]), addVert(f.V[1], f.Keys[1]), addVert(f.V[2], f.Keys[2])
+		}
 		if a == b || b == c || c == a {
 			return nil, fmt.Errorf(`%w: a kept facet collapsed`, decaderr.ErrBooleanFailed)
 		}
@@ -187,7 +214,7 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 		approx[i] = p.Vec()
 	}
 	newBudget := func() *proofbound.WorkBudget { return proofbound.NewWorkBudget(ctx) }
-	if err := conformRounds(ctx, newBudget, xverts, approx, &tris, &src, &facetBound, xbeta); err != nil {
+	if err := conformRounds(ctx, newBudget, xverts, approx, &tris, &src, &facetBound, xbeta, whole.settledEdges(approx, len(tris))); err != nil {
 		return nil, err
 	}
 	if opts.Coplanar != nil {
@@ -203,7 +230,7 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 		}
 		if changed {
 			out, err := finishStitch(ctx, simplified.Xverts, simplified.Approx, simplified.Xbeta,
-				simplified.Tris, simplified.Src, simplified.FacetBound)
+				simplified.Tris, simplified.Src, simplified.FacetBound, nil)
 			if opts.inject != nil {
 				out, err = nil, opts.inject
 			}
@@ -218,7 +245,12 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 			}
 		}
 	}
-	return finishStitch(ctx, xverts, approx, xbeta, tris, src, facetBound)
+	out, err := finishStitch(ctx, xverts, approx, xbeta, tris, src, facetBound, whole.from())
+	if err != nil {
+		return nil, err
+	}
+	out.settle(len(xverts), tris, xkeys)
+	return out, nil
 }
 
 // simplifyFallbackError reports whether err is a refusal the unsimplified mesh
@@ -233,11 +265,13 @@ var errRoundedBoundary = fmt.Errorf(`%w: the rounded boundary does not close`, d
 // flip, the closure audit and the rounding. It edits tris,
 // src and facetBound in place.
 func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
-	tris [][3]int, src []int, facetBound []float64) (*StitchedMesh, error) {
+	tris [][3]int, src []int, facetBound []float64, from *stitchFrom) (*StitchedMesh, error) {
 	// A needle's apex can round across its longest edge, which no float-box
 	// move clears; flipping that edge where the exact surface allows it keeps
 	// the surface and leaves no such facet to round (mesh_needle.go).
-	if _, err := flipNeedlesHeld(ctx, xverts, approx, tris, src, facetBound); err != nil {
+	scanned := slices.Clone(tris)
+	flips, err := flipNeedlesHeld(ctx, xverts, approx, tris, src, facetBound)
+	if err != nil {
 		return nil, err
 	}
 
@@ -259,16 +293,20 @@ func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbet
 	if len(tris) > 4096 {
 		edges = nil
 	}
-	out, err := roundStitched(ctx, xverts, approx, xbeta, tris, src, edges, true)
+	out, err := roundStitched(ctx, xverts, approx, xbeta, tris, src, edges, true, from)
 	if err == errRoundedBoundary {
 		var alternate []r3.Vec
 		alternate, err = separateRoundedVertices(ctx, xverts, approx)
 		if err == nil {
-			out, err = roundStitched(ctx, xverts, alternate, xbeta, tris, src, edges, false)
+			out, err = roundStitched(ctx, xverts, alternate, xbeta, tris, src, edges, false, from)
 		}
 	}
 	if err != nil {
 		return nil, err
+	}
+	// The facets the edge scan left, for settle. A cancelled pair renumbers them.
+	if len(scanned) == len(tris) {
+		out.scanned, out.flips = scanned, flips
 	}
 	return out, nil
 }
@@ -334,7 +372,7 @@ func cancelOpposedFacets(tris [][3]int, src []int, facetBound []float64) ([][3]i
 // into another facet (weldFolds), the next one runs, down to flatUlps steps. When
 // that one fails too, the rounding runs without a weld.
 func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
-	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool) (*StitchedMesh, error) {
+	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool, from *stitchFrom) (*StitchedMesh, error) {
 	beside, needles, err := needleHosts(ctx, approx, tris)
 	if err != nil {
 		return nil, err
@@ -344,7 +382,7 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 		return nil, err
 	}
 	if !needles && !short {
-		return roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil)
+		return roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil, from)
 	}
 	narrow, narrowShort, err := roundedHosts(ctx, approx, tris, flatUlps)
 	if err != nil {
@@ -355,7 +393,7 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 		if len(further) == 0 {
 			continue
 		}
-		out, err := roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, false, hosts)
+		out, err := roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, false, hosts, from)
 		if err == nil {
 			folds, err := weldFolds(ctx, out, further)
 			if err != nil {
@@ -370,7 +408,7 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 		}
 	}
 	if narrowShort {
-		out, err := roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, false, narrow)
+		out, err := roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, false, narrow, from)
 		if err == nil {
 			return out, nil
 		}
@@ -378,7 +416,7 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 			return nil, err
 		}
 	}
-	return roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil)
+	return roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil, from)
 }
 
 // weldsFurther returns the positions that take a corner under wide which narrow
@@ -416,7 +454,7 @@ func weldFolds(ctx context.Context, out *StitchedMesh, at map[r3.Vec]struct{}) (
 // roundStitchedAt is roundStitched with each vertex placed at the rounding of
 // its host, or at its own when hosts is nil.
 func roundStitchedAt(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
-	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool, hosts []int) (*StitchedMesh, error) {
+	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool, hosts []int, from *stitchFrom) (*StitchedMesh, error) {
 	// Round to float64, welding vertices whose roundings coincide — two exact
 	// points closer than an ulp become one held vertex — and drop the facets
 	// that collapse under the weld: a collapsed facet's two real directed
@@ -527,7 +565,7 @@ func roundStitchedAt(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, x
 	// The pre-round surface: every facet the exact stitch produced, dropped
 	// ones included, measured on the held vertices and inflated by the
 	// rounding they may each have travelled (internal/proofbound/bounds.go, proofbound.PerturbedAreaUpper).
-	out.PreArea = proofbound.PerturbedAreaUpper(out.Verts, welded, out.Round)
+	out.PreArea, out.area = from.preArea(out, remap, welded, len(split) == 0 && !slices.Contains(dropped, true))
 	var droppedTris [][3]int
 	for ti := range tris {
 		if dropped[ti] {
@@ -813,6 +851,7 @@ func (m *StitchedMesh) recordHeldCheck(apart func(i int) bool, remap []int) {
 	if !differs {
 		return
 	}
+	m.moved = moved
 	h := HeldRounding{Verts: m.Verts, Tris: m.Tris, Moved: moved, Movable: make([]bool, len(m.Verts))}
 	// The stitch sets m.VertexBound and m.dropped after this call, and the check
 	// runs later.

@@ -47,7 +47,8 @@ func conformOnceBudget(ctx context.Context, budget *proofbound.WorkBudget, verts
 // conformSplitPass is one conforming pass over tris with scan, reading and filling
 // memo (see conformEdgeMemo).
 func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *ConformScan, memo *conformEdgeMemo,
-	verts []proof.Xpt, tris *[][3]int, src *[]int, bounds *[]float64, xbeta []float64) (bool, error) {
+	verts []proof.Xpt, tris *[][3]int, src *[]int, bounds *[]float64, xbeta []float64,
+	settled func(ti, a, b int, tau2 float64) bool) (bool, error) {
 	var outTris [][3]int
 	var outSrc []int
 	var outBounds []float64
@@ -59,6 +60,9 @@ func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *
 		inserted := [3][]int{}
 		for k := range 3 {
 			a, b := tri[k], tri[(k+1)%3]
+			if settled != nil && settled(ti, a, b, scan.Tau2) {
+				continue
+			}
 			hits, err := scan.edgeInteriorHitsMemo(budget, memo, a, b, tri)
 			if err != nil {
 				return false, err
