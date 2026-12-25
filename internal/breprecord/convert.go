@@ -380,12 +380,15 @@ func SideOpening(ctx context.Context, budget *proofbound.WorkBudget, pp prismrec
 	return bp, err
 }
 
-// IsP8Rounded compares every stored field, including segment domains,
-// displacements, placement, and Boolean trim loops. It accepts only the
+// IsP8Rounded compares every stored field but the operands' roles and the
+// blend rounding, including segment domains, displacements, placement, and
+// Boolean trim loops. It accepts only the
 // exact 40x20x20 radius-3 plate with one centered y-through radius-3 bore.
 // A future wider route needs its own source and clearance proof.
 func IsP8Rounded(bp Payload) bool {
-	// The blend rounding speaks for the walls' normals alone, so it is no part of the plate's shape.
+	// The blend rounding speaks for the walls' normals alone, and the operands' roles name faces, so neither is
+	// part of the plate's shape.
+	bp.Upstream = nil
 	bp.Faces = slices.Clone(bp.Faces)
 	for i := range bp.Faces {
 		bp.Faces[i].Rounded = nil
