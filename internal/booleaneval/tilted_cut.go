@@ -73,10 +73,10 @@ func TiltedCut(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, 
 		Verts: mesh.Verts, VertexBound: mesh.Bound, Tris: mesh.Tris, Src: src, Groups: groups,
 		MeshBound:  facetproof.FacetBoundMax(mesh.Tris, mesh.Bound),
 		VolSymDiff: proofbound.AbsSumUpper(symA, swept),
-		AreaSlack:  ma.AreaSlack,
+		AreaSlack:  proofbound.AbsSumUpper(ma.AreaSlack, mesh.AreaSlack),
 		DPair:      diameter, Xform: r3.Identity(), BooleanSimilaritySource: true,
 	}
-	// The plane is exact, so the piece differs from the true one only where the target's mesh differs from the target.
+	// The plane is exact, so the piece occupies other points than the true one only where the target's mesh differs from the target.
 	budget := proofbound.NewWorkBudget(ctx)
 	box, err := heldBox(budget, ma)
 	if err != nil {

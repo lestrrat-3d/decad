@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/triangulation"
 	"github.com/lestrrat-3d/r3"
@@ -23,6 +24,9 @@ type Mesh struct {
 	// Move bounds how far rounding moved a vertex off the exact cut of the target's own mesh, in millimetres. A cut point can
 	// slide along an edge that nearly runs along the line much further than a height is rounded.
 	Move float64
+	// AreaSlack bounds how much further the area of the piece, or of one of its faces, may lie from the mesh's than the
+	// target's area does, in square millimetres.
+	AreaSlack float64
 }
 
 // sheet reads world points as (u, v, w) with w along the sweep, right-handed. turned runs w against the world axis.
@@ -67,6 +71,8 @@ type mesher struct {
 	level [][2]float64 // the plane's height over each level at a plan point
 	cross []int        // -1 for an outline vertex, else the level whose line the point lies on
 	move  float64      // Mesh.Move
+	flat  float64      // how far the true edge of a flat wall may lie from the held one
+	strip float64      // bounds the area between the held outline and the true one under the cut face
 }
 
 // Build cuts the target's held mesh, with bounds at its vertices, by p and keeps the part outside the tool, or inside it. ok is false where the cut is
@@ -203,6 +209,7 @@ func prepare(target *topo.Body, mesh *topo.Mesh, bounds []float64, p Plane, outs
 			return fail()
 		}
 	}
+	m.flat = proofbound.AbsSumUpper(mesh.CoordBound, m.round)
 	return m, base, top, edges, len(edges) == bases
 }
 
@@ -289,6 +296,7 @@ func (m *mesher) clip(edges []outline) (cutPieces, bool) {
 		if len(cuts) > 0 && !m.clear(e, cuts, edges, held) {
 			return out, false
 		}
+		under := false
 		ends := append(append([]int{e.from}, cuts...), e.to)
 		for k := range len(ends) - 1 {
 			// The two ends of a part lie on one side of each line, where one of them may be on it.
@@ -296,7 +304,17 @@ func (m *mesher) clip(edges []outline) (cutPieces, bool) {
 			for i := range l {
 				l[i] = m.level[ends[k]][i] + m.level[ends[k+1]][i]
 			}
-			out.outline = append(out.outline, piece{from: ends[k], to: ends[k+1], wall: e.wall, zone: zoneOf(l)})
+			zone := zoneOf(l)
+			under = under || zone == 1
+			out.outline = append(out.outline, piece{from: ends[k], to: ends[k+1], wall: e.wall, zone: zone})
+		}
+		if under {
+			// The held edge of a flat wall is off by the rounding of its ends alone, although a round wall may share them.
+			if _, ok := e.wall.Surface.(surfacegeom.Plane); ok {
+				beta = min(beta, m.flat)
+			}
+			length := proofbound.AbsSumUpper(math.Hypot(q.U-p.U, q.V-p.V), beta, beta)
+			m.strip = proofbound.AbsSumUpper(m.strip, proofbound.ProductUpper(beta, length))
 		}
 	}
 	for i, list := range crossings {
@@ -519,5 +537,13 @@ func (m *mesher) lift(ctx context.Context, pieces cutPieces, base, top *topo.Fac
 			add(low[p.from], up[p.to], up[p.from], p.wall)
 		}
 	}
+	// The target's own slack holds both caps and the full height of the walls' missing length. The cut face takes the place of
+	// one cap and stretches what that misses, and a wall under it is up to the slope times higher or lower over an arc than
+	// over its chord.
+	_, moved, err := proofbound.PerturbedAreaUpperAllowsContext(ctx, out.Verts, out.Tris, out.Move)
+	if err != nil {
+		return Mesh{}, false, err
+	}
+	out.AreaSlack = proofbound.AbsSumUpper(append(moved, proofbound.ProductUpper(m.strip, stretch-1+m.lean*(1+1e-9)))...)
 	return out, true, ctx.Err()
 }

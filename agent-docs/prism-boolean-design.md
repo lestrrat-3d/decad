@@ -9083,7 +9083,14 @@ A cut point's bound is the target's bound divided by the sine of the angle betwe
 plus the slide. On the cut face it grows by the slope's stretch `√(1 + |∇h|²)`. The target is chorded as the mesh Boolean chords it, divided by that stretch, so
 later cuts and finer requests find a mesh no coarser than the mesh Boolean's.
 
-The plane is exact, so the piece differs from the true one only where the target's mesh does, and by `Move`. The result keeps
+The held area misses more than the target's does (`Mesh.AreaSlack`). Let `G` be the area between the held section's outline
+and the true one under the cut face: the sum, over the outline's edges that reach under it, of the edge's bound times its
+length, with the rounding alone for a flat wall. The two end faces and the walls' missing length at full height are in the
+target's `AreaSlack` already. The cut face takes the place of one end face and misses at most `G·√(1 + |∇h|²)`, so
+`G·(√(1 + |∇h|²) − 1)` is new. Over a chord the height differs from that over its arc by at most `|∇h|` times their
+distance, which adds at most `G·|∇h|` for the walls. The area that `Move` may change comes on top.
+
+The plane is exact, so the piece occupies other points than the true one only where the target's mesh does, and by `Move`. The result keeps
 the target's located errors (`Payload.Located`), with the volume that `Move` sweeps in the rest.
 
 The result sets `booleandispatch.Hooks.Partial`, because `Refine` reads the two operands' patches in the mesh Boolean's
@@ -9100,6 +9107,7 @@ result and cannot read them here (Part G §3 "Operations that cannot read the re
 - `tiltedcut.TestMoveCoversTheSlide`: held cut points on edges that nearly run along the line, against the exact ones.
 - `TestTiltedCutDeclinesBeforeMeshing`: pairs that the route leaves ask for no mesh.
 - `tiltedcut.TestReachesSeesPastLargeTerms`: a block near the origin on a frame 2^52 off is not declined.
+- `TestTiltedCutHoldsItsAreaError`: the area of the held mesh, whole and on the cut face, against the closed forms at steep slopes.
 - `apitest.TestTiltedCutRefines`: `Refine` of a cut block.
 - `apitest.TestTiltedCutKeepsErrorsInPlace`: the bound of a corner that no hole reaches.
 - `apitest.TestTiltedCutMisses`: a tool edge inside the plate and a plane through a corner keep their volume.
