@@ -23,19 +23,19 @@ import (
 // the build the ends to hold, and keepsRoundEdges reads the result.
 
 // keptCorners lists the ends of the round edges of every operand that remembers
-// its sources, in the plane coordinates of frame.
-func keptCorners(budget *proofbound.WorkBudget, operands []*topo.Body, frame r3.Frame) ([]stackedunion.Corner, error) {
-	var out []stackedunion.Corner
-	read := func(region momentinput.Profile) error {
+// its sources, in the plane coordinates of frame. ok is false where one of them
+// is no float there.
+func keptCorners(budget *proofbound.WorkBudget, operands []*topo.Body, frame r3.Frame) (out []stackedunion.Corner, ok bool, err error) {
+	read := func(region momentinput.Profile, change frameChange) (bool, error) {
 		for _, loop := range append([]momentinput.LoopRecord{region.Outer}, region.Holes...) {
 			walks := make([]survey2d.SegmentWalk, len(loop.Segments))
 			for i, segment := range loop.Segments {
 				if err := budget.Step(); err != nil {
-					return err
+					return false, err
 				}
 				w, err := boundarywalk.WalkOf(segment, nil)
 				if err != nil {
-					return err
+					return false, err
 				}
 				walks[i] = w
 			}
@@ -48,40 +48,51 @@ func keptCorners(budget *proofbound.WorkBudget, operands []*topo.Body, frame r3.
 				u, v, _ := boundarywalk.JunctionVertex(loop.Segments[at], prev, loop.Segments[i], next)
 				for _, w := range []survey2d.SegmentWalk{prev, next} {
 					if w.IsCircular() {
-						out = append(out, stackedunion.Corner{
-							Center: momentinput.Point2{U: w.CU, V: w.CV}, P: momentinput.Point2{U: u, V: v}})
+						center, okCenter := change.point(momentinput.Point2{U: w.CU, V: w.CV})
+						at, okAt := change.point(momentinput.Point2{U: u, V: v})
+						if !okCenter || !okAt {
+							return false, nil
+						}
+						out = append(out, stackedunion.Corner{Center: center, P: at})
 					}
 				}
 			}
 		}
-		return nil
+		return true, nil
 	}
 	for _, operand := range operands {
-		if _, joined := operand.UnionSources.(*SourcePrisms); !joined {
+		src, joined := operand.UnionSources.(*SourcePrisms)
+		if !joined {
 			continue
 		}
+		own := src.frame // the frame the regions below are recorded in
 		var regions []momentinput.Profile
 		switch p := operand.Payload.(type) {
 		case prismrecord.Payload:
-			regions = append(regions, p.Profile)
+			own, regions = p.Frame, append(regions, p.Profile)
 		case stackedrecord.Payload:
+			own = p.Frame
 			for _, slab := range p.Slabs {
 				regions = append(regions, slab.Regions...)
 			}
 		case breprecord.Payload:
 			for _, f := range p.Faces {
-				if f.Region != nil && f.Frame == frame {
+				if f.Region != nil && f.Frame == own {
 					regions = append(regions, *f.Region)
 				}
 			}
 		}
+		change, stated := frameInto(frame, own, operand.Payload.Transform())
+		if !stated {
+			return nil, false, nil
+		}
 		for _, region := range regions {
-			if err := read(region); err != nil {
-				return nil, err
+			if ok, err := read(region, change); err != nil || !ok {
+				return nil, false, err
 			}
 		}
 	}
-	return out, nil
+	return out, true, nil
 }
 
 // roundEdge reads the circle of an analytic round edge.

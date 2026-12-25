@@ -38,12 +38,13 @@ type SourcePrisms struct {
 	left, right *SourcePrisms
 	count       int  // leaves below, itself included
 	curved      bool // a leaf has a circular wall
+	turned      bool // a leaf is a ring of a turned solid
 }
 
 // combined is the Boolean of two nodes in one frame.
 func combined(left, right *SourcePrisms, mark int) *SourcePrisms {
 	return &SourcePrisms{frame: left.frame, mark: mark, left: left, right: right,
-		count: left.count + right.count, curved: left.curved || right.curved}
+		count: left.count + right.count, curved: left.curved || right.curved, turned: left.turned || right.turned}
 }
 
 // sourceList is a SourcePrisms read out for one build.
@@ -153,7 +154,7 @@ func turnedSources(budget *proofbound.WorkBudget, rp revolveplan.Payload, ref r3
 			return nil, err
 		}
 		leaf := func(loop momentinput.LoopRecord) *SourcePrisms {
-			return &SourcePrisms{frame: ref, count: 1, curved: true, prism: &stackedrecord.Slab{
+			return &SourcePrisms{frame: ref, count: 1, curved: true, turned: true, prism: &stackedrecord.Slab{
 				Regions: []momentinput.Profile{{Outer: loop}}, Z0: cell.Z0, Z1: cell.Z1,
 			}}
 		}
@@ -217,25 +218,41 @@ func AnyCurvedJoin(operands []*topo.Body) bool {
 }
 
 // gatherSources combines every operand's source prisms by mark, in operand
-// order, with their one placement. remembered reports whether any operand is a
-// joined body. A nil result means an operand has none, or stands elsewhere.
+// order, with their one placement, in the first of sourceFrames that states
+// them all exactly. Without a turned solid among them they must share one frame
+// already. remembered reports whether any operand is a joined body. A
+// nil result means an operand has none, or stands elsewhere.
 func gatherSources(budget *proofbound.WorkBudget, operands []*topo.Body, mark int) (all *SourcePrisms, xform r3.Transform, remembered bool, err error) {
-	ref, ok := sourceFrame(operands)
-	if !ok {
-		return nil, r3.Transform{}, false, nil
+	frames, restate := sourceFrames(operands)
+	for _, ref := range frames {
+		all, xform, remembered, err = gatherSourcesIn(budget, operands, mark, ref, restate)
+		if err != nil || all != nil {
+			return all, xform, remembered, err
+		}
 	}
+	return nil, r3.Transform{}, false, nil
+}
+
+func gatherSourcesIn(budget *proofbound.WorkBudget, operands []*topo.Body, mark int, ref r3.Frame, restate bool) (all *SourcePrisms, xform r3.Transform, remembered bool, err error) {
 	for i, operand := range operands {
 		src, joined, err := sourcePrismsOf(budget, operand, ref)
 		if err != nil || src == nil {
 			return nil, r3.Transform{}, false, err
 		}
 		remembered = remembered || joined
-		if i == 0 {
-			all, xform = src, operand.Payload.Transform()
-			continue
-		}
-		if src.frame != all.frame || operand.Payload.Transform() != xform || all.count+src.count > maxSourcePrisms {
+		at := operand.Payload.Transform()
+		if i > 0 && (at != xform || all.count+src.count > maxSourcePrisms) {
 			return nil, r3.Transform{}, false, nil
+		}
+		if src.frame != ref && !restate {
+			return nil, r3.Transform{}, false, nil
+		}
+		if src, err = src.in(budget, ref, at); err != nil || src == nil {
+			return nil, r3.Transform{}, false, err
+		}
+		if i == 0 {
+			all, xform = src, at
+			continue
 		}
 		all = combined(all, src, mark)
 	}

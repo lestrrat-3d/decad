@@ -169,8 +169,8 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 			return all.holds(func(prism int) bool { return covers[k][prism] && in(of[prism]) })
 		}
 	}
-	corners, err := keptCorners(budget, operands, sources.frame)
-	if err != nil {
+	corners, ok, err := keptCorners(budget, operands, sources.frame)
+	if err != nil || !ok {
 		return nil, false, err
 	}
 	payload, ok, err := stackedunion.Many(ctx, budget, prismrecord.Payload{Frame: sources.frame, Xform: xform}, sections, levels, reach, solid, corners)
