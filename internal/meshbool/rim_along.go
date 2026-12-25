@@ -19,15 +19,14 @@ import (
 
 const (
 	maxAlongEdges = 4096
-	// maxAlongWork bounds the work newAlongRead does to follow the creases of one operation, maxReadWork the work
-	// creaseBound does for all the edges one read asks for, and maxCreaseWork the work it does for one of them. Past any of
-	// them there is no bound, as where no window gives one. None draws on the budget of the pass that built the operands: a
-	// build is not refused over a bound that nobody may read. What an edge takes does not depend on the others, and the read
-	// is refused as a whole over their sum, so the answer depends neither on the order of the edges nor on how many workers
-	// share them.
-	maxAlongWork  = 1 << 28
-	maxReadWork   = 1 << 30
-	maxCreaseWork = 1 << 25
+	// maxAlongWork bounds the work newAlongRead does to follow the creases of one operation, and maxReadWork the work
+	// creaseBound does for all the edges one read asks for. Past either there is no bound, as where no window gives one.
+	// Neither draws on the budget of the pass that built the operands: a build is not refused over a bound that nobody may
+	// read. What an edge takes does not depend on the others, and the read is refused as a whole over their sum, so the
+	// answer depends neither on the order of the edges nor on how many workers share them. An edge has no limit of its own:
+	// one costly edge must not refuse a read that the total still holds.
+	maxAlongWork = 1 << 28
+	maxReadWork  = 1 << 30
 	// wholeWork is what building one facet of an operand again counts for.
 	wholeWork = 64
 )
@@ -337,7 +336,7 @@ func (r *AlongRead) Patches(ctx context.Context, own [2][]SurfacePatch, want []b
 			raised[k] = &cornerMesh{ctx: ctx, bm: &high, charge: charge, op: r.op}
 		}
 	}
-	limits := creaseLimits{each: maxCreaseWork, all: maxReadWork - taken, strict: strict}
+	limits := creaseLimits{all: maxReadWork - taken, strict: strict}
 	patches, work, ok := creaseBounds(ctx, pair, raised, slices.Concat(own[0], own[1]), asks, limits)
 	if err := ctx.Err(); err != nil {
 		return nil, false, err // A canceled read says nothing about an edge.
@@ -491,10 +490,9 @@ type creaseAsk struct {
 	memo map[*cornerMesh]float64
 }
 
-// creaseLimits is what creaseBounds may do: the work each edge may take and all of them together. strict says that a loose
-// bound ends the read like a missing one.
+// creaseLimits is what creaseBounds may do: the work all edges may take together. strict says that a loose bound ends the
+// read like a missing one.
 type creaseLimits struct {
-	each   int
 	all    int64
 	strict bool
 }
@@ -558,14 +556,14 @@ func creaseBounds(ctx context.Context, pair, raised [2]*cornerMesh, patches []Su
 				return
 			}
 			// The bound without the patches serves where no window read for it met one.
-			each, over := workLimit(pair[0].ctx, limits.each), false
+			over := false
 			charge := func(n int) error {
 				work[i] += int64(n)
 				if sum.Add(int64(n)) > limits.all {
 					over = true
 					return errAlongWork
 				}
-				return each(n)
+				return pair[0].ctx.Err()
 			}
 			for _, meshes := range own {
 				for _, m := range meshes {
@@ -573,7 +571,7 @@ func creaseBounds(ctx context.Context, pair, raised [2]*cornerMesh, patches []Su
 					m.charge, m.beside.s, m.beside.reach = charge, [2]r3.Vec{}, math.Inf(-1)
 				}
 			}
-			// The scan of the patches is exact and counts against the edge. Past the limit the edge has no bound.
+			// The scan of the patches is exact and counts against the edge. Past the total the edge has no answer.
 			unmet := func(reach float64) bool {
 				if own[0][0].spend(len(patches)); own[0][0].err != nil {
 					return false
