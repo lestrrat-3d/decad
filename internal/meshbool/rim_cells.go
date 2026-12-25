@@ -512,7 +512,7 @@ func sheetNormal(s TrueSurface, mid, e r3.Vec, half, wide float64) (r3.Vec, floa
 	return away.Scale(steep / rho).Add(w.Scale(along)), proofbound.DivUpper(across, least), true
 }
 
-// sheetSlab bounds normal·v over the points mid+v of the exact surface s in the box of half length length and width across,
+// sheetSlab bounds normal·v over the points mid+v of the exact surface s in the box of this half length and half width,
 // for normal its unit normal at mid or the opposite.
 func sheetSlab(s TrueSurface, mid, normal r3.Vec, length, across float64) (lo, hi float64, ok bool) {
 	near, ok := s.near(mid)

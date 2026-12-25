@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/lestrrat-3d/decad"
+	"github.com/lestrrat-3d/decad/internal/heldproof"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
@@ -134,6 +135,9 @@ func GCodePerimeters(ctx context.Context, w io.Writer, body *decad.Body, tol uni
 	}
 	feed, err := positive(spec.FeedRate, units.Velocity, units.MillimeterPerSecond, "the feed rate")
 	if err != nil {
+		return err
+	}
+	if err := heldproof.ReadSurface(ctx, body); err != nil {
 		return err
 	}
 	box, err := body.Bounds()

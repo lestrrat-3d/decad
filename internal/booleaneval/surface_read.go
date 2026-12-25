@@ -41,6 +41,8 @@ type operandSurfaces struct {
 	// at least, past their radius.
 	left   []topo.SurfacePatch
 	margin float64
+	// refused says that a patch it did read has no bound. The body of a result says so itself.
+	refused bool
 }
 
 func movedPatches(patches []topo.SurfacePatch, by float64) []topo.SurfacePatch {
@@ -102,6 +104,7 @@ func readNearSurfaces(ctx context.Context, a, b *topo.Body, bmA, bmB *meshbool.B
 			if ctx.Err() != nil {
 				return s, ctx.Err()
 			}
+			s.refused = true
 			continue // The body is unproven, and the result says so.
 		}
 		patches = movedPatches(patches, float64(k)*move)

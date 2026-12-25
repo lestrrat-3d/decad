@@ -1,6 +1,7 @@
 // Package heldproof lets a sibling package (parts, dynamics) ask whether the
-// checks a body carries have passed, without running one. The root package
-// installs Reader and Gate when it loads. It adds no public API.
+// checks a body carries have passed, without running one, and lets one that
+// takes a context read a surface under it. The root package installs Reader,
+// Gate and Surface when it loads. It adds no public API.
 package heldproof
 
 import (
@@ -17,6 +18,20 @@ var Reader func(ctx context.Context, body any) (bool, error)
 // Gate answers topo.RequireHeldChecksPassed for *decad.Body values, and refuses
 // any other value. The root package sets it once at load time.
 var Gate func(ctx context.Context, bodies ...any) error
+
+// Surface answers topo.ReadSurface for a *decad.Body or a *decad.Mesh, and nothing for any other value. The root package
+// sets it once at load time.
+var Surface func(ctx context.Context, of any) error
+
+// ReadSurface computes under ctx what the first Bound, Bounds or Area of a body or mesh would compute without one
+// (agent-docs/faceted-vertex-bounds-design.md §3.2.5). A caller that has a context calls it before those. Its only error is
+// that of ctx.
+func ReadSurface(ctx context.Context, of any) error {
+	if Surface == nil {
+		return ctx.Err()
+	}
+	return Surface(ctx, of)
+}
 
 // Require refuses until every check each body carries has passed: with the
 // first refusal a verification has found, else with ErrUnsupported while a

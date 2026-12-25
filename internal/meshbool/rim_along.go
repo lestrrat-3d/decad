@@ -199,6 +199,7 @@ func (r *AlongRead) Patches(ctx context.Context, own [2][]SurfacePatch, want []b
 	var at []int
 	for i, e := range r.edges {
 		if !r.known[i] && (want == nil || want[i]) {
+			e.many = len(r.edges) > maxCellEdges
 			asks, at = append(asks, e), append(at, i)
 		}
 	}
@@ -304,7 +305,7 @@ func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (
 						a, b := m.bm.Verts[e.verts[0]], m.bm.Verts[e.verts[1]]
 						l.a, l.b, l.radius = a.Sub(p.At), b.Sub(p.At), l.whole
 						from = append(from, l)
-						found = append(found, creaseAsk{[2]r3.Vec{a, b}, l.radius, p.Rim})
+						found = append(found, creaseAsk{s: [2]r3.Vec{a, b}, radius: l.radius, guess: p.Rim})
 						break
 					}
 				}
@@ -316,19 +317,18 @@ func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (
 
 // aroundEdge lists the facets of m whose grown box meets that of the edge verts of other.
 func (m *cornerMesh) aroundEdge(other *cornerMesh, verts [2]int) []int {
-	m.plant()
 	a, b := other.bm.Verts[verts[0]], other.bm.Verts[verts[1]]
 	box := [2]r3.Vec{{X: min(a.X, b.X), Y: min(a.Y, b.Y), Z: min(a.Z, b.Z)}, {X: max(a.X, b.X), Y: max(a.Y, b.Y), Z: max(a.Z, b.Z)}}
 	by := decidedReading
-	found, _ := m.tree.AppendOverlaps(nil, nil, growBox(box, max(by.vert(other.bm, verts[0]), by.vert(other.bm, verts[1]))))
-	m.spend(rimCornerWork + len(found))
-	return found
+	return m.overlaps(nil, growBox(box, max(by.vert(other.bm, verts[0]), by.vert(other.bm, verts[1]))))
 }
 
 type creaseAsk struct {
 	s      [2]r3.Vec
 	radius float64
 	guess  float64 // the bound of the corner that led to the edge
+	// many says that the edge is one of more than maxCellEdges of its operation.
+	many bool
 }
 
 // creaseBounds is the creaseBound of each edge, or false where one has none. The edges do not depend on one another, so
@@ -387,11 +387,11 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 			by := own[0]
 			if unmet(0) {
 				by[0].reach, by[1].reach = 0, 0
-				e = creaseBound(by, found[i].s, found[i].radius, found[i].guess)
+				e = creaseBound(by, found[i])
 			}
 			if len(patches) > 0 && !unmet(max(by[0].reach, by[1].reach)) {
 				by = own[1]
-				e = creaseBound(by, found[i].s, found[i].radius, found[i].guess)
+				e = creaseBound(by, found[i])
 			}
 			out[i] = SurfacePatch{A: found[i].s[0], B: found[i].s[1], Radius: found[i].radius, Bound: e, Area: windowArea(by, found[i])}
 			if math.IsInf(e, 1) || by[0].err != nil || by[1].err != nil {
@@ -445,11 +445,14 @@ const maxCreaseHalves = 14
 
 // creaseBound is segmentBound for the segment, or, where faces far apart along it spoil that, for its halves. The windows
 // of the halves cover the window of the whole, so the larger of their bounds serves.
-func creaseBound(pair [2]*cornerMesh, s [2]r3.Vec, around, guess float64) float64 {
+func creaseBound(pair [2]*cornerMesh, ask creaseAsk) float64 {
+	s, around, guess := ask.s, ask.radius, ask.guess
 	e := math.Inf(1)
 	if sharesSheet(pair, s, around) {
-		r := creaseReader{pair: pair, around: around, guess: guess, parts: maxCreaseParts, near: true}
-		if e = r.part(s, 0); e <= 4*thickness(pair, s, around) {
+		// A body states its coarsest facet bound in any case, so to read below that gains nothing.
+		goal := max(closeBound*thickness(pair, s, around), slices.Max(pair[0].bm.FacetBound), slices.Max(pair[1].bm.FacetBound))
+		r := creaseReader{pair: pair, around: around, guess: guess, parts: maxCreaseParts, goal: goal, many: ask.many}
+		if e = r.part(s, 0); e <= max(goal, 4*thickness(pair, s, around)) {
 			return e
 		}
 	}
@@ -460,6 +463,10 @@ func creaseBound(pair [2]*cornerMesh, s [2]r3.Vec, around, guess float64) float6
 // maxCellLength is how many window widths long a segment may be for cellBound to read it before its halves.
 const maxCellLength = 32
 
+// maxCellEdges is how many edges an operation may have for a second, closer reading to use cellBound, which costs the
+// most. The count is that of all edges, for an answer not to depend on which of them a reader asks for.
+const maxCellEdges = 128
+
 // maxCreaseParts bounds how many parts of one crease creaseBound reads.
 const maxCreaseParts = 200
 
@@ -468,9 +475,10 @@ type creaseReader struct {
 	pair          [2]*cornerMesh
 	around, guess float64
 	parts         int // how many more it may read
-	// near asks for a bound near the facets' own: two meshes hold one curved face there, and segmentBound charges the
-	// coarser one more than once.
-	near bool
+	// goal, where it is not 0, asks for a bound near the facets' own: two meshes hold one curved face there, and
+	// segmentBound charges the coarser one more than once. many is creaseAsk.many.
+	goal float64
+	many bool
 }
 
 func (r *creaseReader) halves(s [2]r3.Vec, depth int, e float64) float64 {
@@ -490,29 +498,14 @@ func (r *creaseReader) part(s [2]r3.Vec, depth int) float64 {
 	r.parts--
 	length := s[1].Sub(s[0]).Len()
 	least := around + min(r.guess, 0.001*pair[0].bm.diagonal())
-	if r.near {
+	if r.goal > 0 {
 		least /= 4
 	}
 	last := r.parts <= 0 || depth == maxCreaseHalves || length <= least
-	covered := math.Inf(1)
-	if r.near {
-		// The cheapest reading, and seldom beaten where it answers.
-		if covered = coverBound(pair, s, around); covered <= closeBound*thickness(pair, s, around) {
-			return covered
-		}
+	if r.goal > 0 {
+		return r.near(s, depth, last)
 	}
-	e, thick := segmentBound(pair, s, around, r.guess, last, r.near)
-	e = min(e, covered)
-	if r.near && !(e <= closeBound*thick) {
-		for _, room := range [2]float64{4, 16} {
-			if !(e <= closeBound*thick) {
-				e = min(e, cellBound(pair, s, around, room*thick))
-			}
-		}
-		if !(e <= closeBound*thick) && !last {
-			return r.halves(s, depth, e)
-		}
-	}
+	e, thick := segmentBound(pair, s, around, r.guess, last, 0)
 	if !math.IsInf(e, 1) && e <= 4*thick {
 		return e
 	}
@@ -543,7 +536,29 @@ func (r *creaseReader) part(s [2]r3.Vec, depth int) float64 {
 	return r.halves(s, depth, e)
 }
 
-// closeBound times the coarsest facet bound is what a crease between equal curved faces is read down to.
+// near is part for a reader with a goal.
+func (r *creaseReader) near(s [2]r3.Vec, depth int, last bool) float64 {
+	// The cheapest reading, and seldom beaten where it answers.
+	e := coverBound(r.pair, s, r.around)
+	if e <= r.goal {
+		return e
+	}
+	by, thick := segmentBound(r.pair, s, r.around, r.guess, last, r.goal)
+	e = min(e, by)
+	for _, room := range [2]float64{4, 16} {
+		if e <= r.goal || r.many {
+			break
+		}
+		e = min(e, cellBound(r.pair, s, r.around, room*thick))
+	}
+	if e > r.goal && !last {
+		return r.halves(s, depth, e)
+	}
+	return e
+}
+
+// closeBound times the coarsest facet bound near it is what a crease between equal curved faces is read down to, or the
+// coarsest one of the operands.
 const closeBound = 1.125
 
 // sharesSheet reports that near the segment both operands hold what looks like one curved surface: a facet of each lies
@@ -558,7 +573,9 @@ func sharesSheet(pair [2]*cornerMesh, s [2]r3.Vec, around float64) bool {
 			}
 		}
 	}
-	pair[0].spend(len(near[0]) * len(near[1]))
+	if pair[0].spend(len(near[0]) * len(near[1])); pair[0].err != nil {
+		return false
+	}
 	for _, f := range near[0] {
 		n, at := pair[0].unitNormal(f), pair[0].bm.Verts[pair[0].bm.Tris[f][0]]
 		for _, g := range near[1] {
@@ -678,8 +695,9 @@ func thickness(pair [2]*cornerMesh, s [2]r3.Vec, around float64) float64 {
 	return thick
 }
 
-// segmentBound is graphBound for a window around a segment. tight has it try more windows before it takes a bound.
-func segmentBound(pair [2]*cornerMesh, s [2]r3.Vec, around, guess float64, last, tight bool) (float64, float64) {
+// segmentBound is graphBound for a window around a segment. Where goal is not 0 it tries more windows before it takes a
+// bound above that.
+func segmentBound(pair [2]*cornerMesh, s [2]r3.Vec, around, guess float64, last bool, goal float64) (float64, float64) {
 	if len(pair[0].nearSegment(s, around)) == 0 || len(pair[1].nearSegment(s, around)) == 0 {
 		return 0, 0 // The boundaries do not come near one another here.
 	}
@@ -696,13 +714,13 @@ func segmentBound(pair [2]*cornerMesh, s [2]r3.Vec, around, guess float64, last,
 		rooms = rooms[:3] // Its halves see fewer faces.
 	}
 	enough := 4 * guess
-	if tight {
-		enough = closeBound * guess
-		rooms = append(rooms[:len(rooms):len(rooms)], 2.5*guess, 3.3*guess)
+	if goal > 0 {
+		enough = goal
+		rooms = append(slices.Clip(rooms), 2.5*guess, 3.3*guess)
 	}
 	for _, room := range rooms {
 		// A move ends within the window it was read in.
-		best = min(best, segmentWithin(pair, s, proofbound.AbsSumUpper(around, room), room, tight))
+		best = min(best, segmentWithin(pair, s, proofbound.AbsSumUpper(around, room), room, goal > 0))
 		if best <= enough {
 			break
 		}
@@ -712,12 +730,10 @@ func segmentBound(pair [2]*cornerMesh, s [2]r3.Vec, around, guess float64, last,
 
 // anyNear reports that nearSegment lists a facet, and stops at the first.
 func (m *cornerMesh) anyNear(s [2]r3.Vec, reach float64) bool {
-	m.plant()
 	lo := r3.Vec{X: min(s[0].X, s[1].X), Y: min(s[0].Y, s[1].Y), Z: min(s[0].Z, s[1].Z)}
 	hi := r3.Vec{X: max(s[0].X, s[1].X), Y: max(s[0].Y, s[1].Y), Z: max(s[0].Z, s[1].Z)}
-	found, _ := m.tree.AppendOverlaps(m.beside.found[:0], nil, growBox([2]r3.Vec{lo, hi}, reach))
+	found := m.overlaps(m.beside.found[:0], growBox([2]r3.Vec{lo, hi}, reach))
 	m.beside.found = found
-	m.spend(rimCornerWork + len(found))
 	slack := cornerSlack * (largestCoordinate(s[0]) + largestCoordinate(s[1]))
 	return slices.ContainsFunc(found, func(t int) bool {
 		return !(segTriApart(s, TriCorners(m.bm, t), m.unitNormal(t)) > proofbound.AbsSumUpper(reach, m.bm.FacetBound[t], slack))
@@ -754,12 +770,10 @@ type segFacet struct {
 }
 
 func (m *cornerMesh) besideSegment(s [2]r3.Vec, reach float64) {
-	m.plant()
 	lo := r3.Vec{X: min(s[0].X, s[1].X), Y: min(s[0].Y, s[1].Y), Z: min(s[0].Z, s[1].Z)}
 	hi := r3.Vec{X: max(s[0].X, s[1].X), Y: max(s[0].Y, s[1].Y), Z: max(s[0].Z, s[1].Z)}
 	b := &m.beside
-	b.found, _ = m.tree.AppendOverlaps(b.found[:0], nil, growBox([2]r3.Vec{lo, hi}, reach))
-	m.spend(rimCornerWork + len(b.found))
+	b.found = m.overlaps(b.found[:0], growBox([2]r3.Vec{lo, hi}, reach))
 	b.s, b.reach, b.facets = s, reach, b.facets[:0]
 	for _, t := range b.found {
 		b.facets = append(b.facets, segFacet{t, segTriApart(s, TriCorners(m.bm, t), m.unitNormal(t))})

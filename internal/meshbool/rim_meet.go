@@ -488,12 +488,9 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 // nearPlace appends to found the facets whose boxes, grown by their own bound, come to the place l about at.
 func (m *cornerMesh) nearPlace(found []int, at r3.Vec, l meetPlace) []int {
 	m.reach = max(m.reach, l.radius)
-	m.plant()
 	lo := r3.Vec{X: min(l.a.X, l.b.X), Y: min(l.a.Y, l.b.Y), Z: min(l.a.Z, l.b.Z)}
 	hi := r3.Vec{X: max(l.a.X, l.b.X), Y: max(l.a.Y, l.b.Y), Z: max(l.a.Z, l.b.Z)}
-	found, _ = m.tree.AppendOverlaps(found, nil, growBox([2]r3.Vec{at.Add(lo), at.Add(hi)}, l.radius))
-	m.spend(rimCornerWork + len(found))
-	return found
+	return m.overlaps(found, growBox([2]r3.Vec{at.Add(lo), at.Add(hi)}, l.radius))
 }
 
 // meetPlaces lists the places, by their index in reads, of the creases of operand side among the facets near the corner. A
