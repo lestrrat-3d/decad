@@ -6010,9 +6010,15 @@ records the cap's plane at its denoted level carried exactly onto the sketch
 frame (`extent.PlaneStopAt`), plus the exact offset
 (`extent.ToFaceDenotedLevel`). A `ThroughAll` stop records the far cap of
 its farthest stop body when that body is a prism whose two caps are exact
-level sets of the sketch frame, the sketch normal is exactly a unit vector,
-and every other met body's far-end interval ends at or below the farthest
-one's lower end (`extent.ThroughStops.Finish`). Each stop records through
+level sets of the sketch frame, and no other met body can reach farther
+(`extent.ThroughStops.Finish`): its own denoted level lies no farther, or its
+far-end interval ends at or below the farthest one's lower end. The interval
+decides only where the sketch normal `N'` is exactly perpendicular to the
+sketch axes, since it is read along `N'`. The level counts multiples of the
+held `N'`, as the sweep does, so it is exact even where `N'` rounds off unit
+length, as on most planes turned about their normal. The held stop counts
+unit lengths, so its displacement covers its distance from the denoted level,
+or, where none is recorded, `|1/(N'·N') − 1|` times its farthest reach. Each stop records through
 `DenoteLevel`, so a rational farther than the stop's displacement from its
 held level records nothing. The blind cut records its inner end as G5's exact
 shift plus the tool's denoted level, and carries the target's own end

@@ -1974,6 +1974,7 @@
 8	0.01	TestThickenPrismNeckRefusal
 8	0.01	TestThreadFormRefusals
 8	20.50	TestThreadIsRightHanded
+8	0.50	TestThroughAllOnTurnedPlanes
 8	0.01	TestToFaceRefusesAMeshSolidFaceSquareToAnotherAxis
 8	0.01	TestUndercutNearAntiparallelPull
 8	0.10	TestUnionChainKeepsRolesThroughBrepOperands
