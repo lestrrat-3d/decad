@@ -2,6 +2,7 @@ package meshbool
 
 import (
 	"sync"
+	"sync/atomic"
 
 	"github.com/lestrrat-3d/r3"
 )
@@ -21,6 +22,8 @@ func NewBoxTree(boxes [][2]r3.Vec) BoxTree { return BoxTree{tree: newScanBoxTree
 type lazyBoxTree struct {
 	once sync.Once
 	tree BoxTree
+	// cover is the facets' cover index (BoolMesh.pairCover).
+	cover atomic.Pointer[facetCoverIndex]
 }
 
 // pairTree is NewBoxTree(bm.Boxes), built once per tessellation that

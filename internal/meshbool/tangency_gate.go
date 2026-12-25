@@ -444,7 +444,10 @@ func gateFacePair(ga, gb faceFacets, capFace, coneFace *topo.Face,
 // keeps it at broadSlack too, because rounded subtraction is monotone. When it queries a box tree it also needs
 // BoxesOverlap with the box expandBoxForSlack widens by slack, and the box widened by broadSlack contains that one.
 // gatherUsesTree answers the same for both slacks once slack >= 0. So the tight queue is log restricted by the
-// tight gather's own two tests, which narrowNearContacts applies.
+// tight gather's own two tests, which narrowNearContacts applies. A gather that searches facet covers
+// (farBeyondCovers) leaves out of its queue only pairs it would have classified ContactNone and far at the slack
+// it ran at. Such a pair is far at the tight slack too, and a pair the tight gather would leave out and the log
+// holds is skipped below either way.
 //
 // The broad gather stored every pair it classified, so each queued pair is a memo hit: the tight gather classifies
 // nothing, stores nothing and reads the contacts log records. None is a ContactRegion, or the broad gather would

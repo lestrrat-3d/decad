@@ -2085,6 +2085,52 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   welds above are not: they join corners at one position, or an edge inside the
   rounding allowance the bounds already charge.
 
+### Candidate facet pairs
+
+The mesh pass and the proximity gate classify a facet of one operand against a
+facet of the other only when the two can come within the slack in force, which is
+zero in the mesh pass (`internal/meshbool/facet_cover.go`).
+
+- **Input class.** Any two prepared operand meshes. The search reads the facets'
+  float corners, which are their true corners.
+- **Cover.** A facet's bounding box is a poor bound for a long thin facet that
+  runs across the axes: the box of a 30 mm strip of a turned bore reaches every
+  wall facet of the shaft it crosses. Such a facet is covered by up to 16 slabs
+  of its box across the box's longest axis. Each slab is the box of the convex
+  piece of the facet between two planes, widened past the float rounding of the
+  points where the facet's edges cross those planes. A facet that fills a fair
+  part of its box, or whose slabs have no finite bound, keeps the one box.
+- **Search.** Two points within the slack of each other lie in one cover box of
+  each facet, and the first box widened by the slack holds the second point. So
+  a pair whose widened cover boxes all miss is farther apart than the slack.
+- **Mesh pass.** Its slack is zero and its test is exact: a pair the search
+  leaves out shares no point, classifies as no contact and adds nothing. The
+  pass reads the pairs the search finds, in ascending order.
+- **Gate.** The gate calls a pair far only when its float distance reads above
+  the slack too (`TriTriDistanceExceeds`), and that reading can fall below the
+  true distance. So the gather still lists the pairs whose bounding boxes come
+  within the slack, in the same order, and skips one only when both hold. Its
+  covers miss at a slack widened past the rounding of the readings between
+  edges and corners (`coverGatherSlack`). And the six readings along the facet
+  normals exceed the slack, which a plane test settles for most pairs and the
+  float distance itself for the rest (`farBeyondCovers`). A skipped pair is one
+  the gather classified as no contact and far, and read no more of. Corners or
+  a slack past 2^200 skip nothing.
+  The gather searches the covers only for a facet with twelve or more box-near
+  candidates and a slack within a quarter of its box's longest side
+  (`coverReachMin`, `coverReachPays`). Elsewhere the search costs more than the
+  readings it saves, and every candidate is read.
+- **Scope.** The unmetered mesh pass and the gate's broad gather search covers.
+  The replayed and budgeted passes search bounding boxes, so their charges are
+  the ones their budgets were sized for.
+- **Work.** The index build, each search, the ordering of what it finds and
+  the gather's loops poll the context. Two callers that find no cover index
+  both build one, so neither waits on the other, and one index per prepared
+  tessellation then serves both passes. The index and the gate's box tree
+  split each run of boxes about a middle box found by a few partitions
+  (`newPolledBoxTree`), which polls once for every 4096 boxes read. A gate's box tree and its table of
+  gathered facets belong to that gate alone, and a cancelled gather drops them.
+
 ### Mass from the operands
 
 A mesh Boolean can read its volume and centroid from the ones its operands state
@@ -2095,7 +2141,8 @@ then costs the chording of the hole, and not that of every other round face.
   that of a `Union` is both operands' less what they share. The held solids obey
   the same sum. So the true volume is the held result's plus, over the kept
   operands, the true volume less the held one. Facets the result keeps from an
-  operand cancel in that sum, so only the others are integrated.
+  operand cancel in that sum, so only the others are integrated. Float corners
+  are dyadic numbers, so the sums run in dyadic arithmetic and turn rational once.
 - **Error.** The two shared volumes differ by at most the error of each operand
   inside the other one's box (`topo.LocatedError.Within`, tessellation §2.1). The
   bound adds the kept operands' own volume bounds and the volume the result's

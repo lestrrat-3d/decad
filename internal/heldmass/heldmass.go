@@ -8,10 +8,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
-	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/proof"
@@ -242,29 +242,45 @@ func sum(a, b float64) *big.Rat {
 // integrate is the exact volume and first moment about the origin of the signed
 // tetrahedra from the origin to each facet of m. For a closed mesh they are the
 // solid's. Each vertex charges budget one step and each facet two.
+//
+// A float corner is a dyadic number, so the sums run in dyadic arithmetic
+// (proof.FloatDeterminant, proof.DyAcc) and turn rational once. A corner that
+// is not finite panics once it has charged its step (proof.XptOf).
 func integrate(budget *proofbound.WorkBudget, m Held) (*big.Rat, [3]*big.Rat, error) {
-	x := make([]proof.Xpt, len(m.Verts))
-	for i, v := range m.Verts {
+	for _, v := range m.Verts {
 		if err := budget.Step(); err != nil {
 			return nil, [3]*big.Rat{}, err
 		}
-		x[i] = proof.XptOf(v)
+		if !(math.Abs(v.X) <= math.MaxFloat64 && math.Abs(v.Y) <= math.MaxFloat64 && math.Abs(v.Z) <= math.MaxFloat64) {
+			// A corner that is not finite has no exact value: the lift panics.
+			_ = proof.XptOf(v)
+		}
 	}
-	volume := new(big.Rat)
+	var volume proof.DyAcc
+	var moments [3]proof.DyAcc
 	for _, t := range m.Tris {
-		if err := budget.Step(); err != nil {
+		// One step for the facet's volume and one for its moment.
+		if _, err := budget.StepN(2); err != nil {
 			return nil, [3]*big.Rat{}, err
 		}
-		volume.Add(volume, proof.XdotRat(x[t[0]], proof.Xcross(x[t[1]], x[t[2]])))
+		a, b, c := m.Verts[t[0]], m.Verts[t[1]], m.Verts[t[2]]
+		det := proof.FloatDeterminant(a, b, c)
+		if det.IsZero() {
+			continue
+		}
+		volume.Add(det)
+		da, db, dc := proof.DyVec(a), proof.DyVec(b), proof.DyVec(c)
+		for axis := range 3 {
+			moments[axis].AddProduct(det, proof.DyAdd(proof.DyAdd(da[axis], db[axis]), dc[axis]))
+		}
 	}
-	moment, err := facetproof.FirstMoments(budget, x, m.Tris)
-	if err != nil {
-		return nil, [3]*big.Rat{}, err
-	}
+	var moment [3]*big.Rat
 	for i := range moment {
-		moment[i] = new(big.Rat).Mul(moment[i], big.NewRat(1, 24))
+		moment[i] = moments[i].Rat()
+		moment[i].Mul(moment[i], big.NewRat(1, 24))
 	}
-	return volume.Mul(volume, big.NewRat(1, 6)), moment, nil
+	v := volume.Rat()
+	return v.Mul(v, big.NewRat(1, 6)), moment, nil
 }
 
 // shift moves a first moment of volume from the origin to about.
