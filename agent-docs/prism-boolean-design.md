@@ -1416,7 +1416,8 @@ every other caller returns it (Part K §4).
 
 **Holes apart from a Cut's tool.** Every whole circle costs 256 segments, so a
 scene holding all of a plate's round holes passes the cap at the sixteenth. A
-`Cut` over the cap therefore leaves out of its scene each target hole whose box
+`Cut` over the cap, or one whose tool's box is also apart from the outline,
+therefore leaves out of its scene each target hole whose box
 is apart from the tool's box by more than the operands' displacements plus
 1e-6 of their coordinate size, and puts that loop back into the result
 verbatim (`prismcells.NearCutTarget`). This is a 2D answer decad computes
@@ -1424,8 +1425,8 @@ itself, for performance: such a hole lies inside the target's outer loop,
 meets no other loop of the target, and cannot meet or hold the tool, so the
 arrangement returns it unchanged. It applies to the through `Cut` and to both
 slab cuts. A target with a carrier record keeps every hole in its scene, since
-the record is indexed by the full loop list, and a pair within the cap is
-arranged whole.
+the record is indexed by the full loop list, and a pair within the cap whose
+tool may reach the outline is arranged whole.
 
 **A wider cap for many circles.** The stacked build of many prisms (Part G §3
 "A1 of many prisms") runs under `prismcells.CircleSceneLimit`. Of `L` line and
@@ -1460,10 +1461,20 @@ first scene, and the cell boundary edges summed over the scenes, at most
 131,072. A set over either is a silent miss, and the pair chain takes it.
 
 A multi-tool `CutExtrude` or `CutRevolve` cuts its tools one at a time when
-they exceed the cap together, are apart from one another, and at most one of
-them can reach a loop of the target (`prismcells.OrderApartTools`). That tool
+their boxes are apart from one another on one plane and at most one of them can
+reach a loop of the target (`prismcells.OrderApartTools`). That tool
 is cut last, because cutting it trims the loop it crosses and no later `Cut`
 admits a trimmed circular carrier. Every other such tool set is united first.
+
+Two sets with that order are united all the same, because a tool cut alone would
+lose the exact result. A tool that reaches a loop needs a target without holes
+for its crossing build, so it is cut last only where the target and every tool
+are over the cap together: `NearCutTarget` then leaves the holes cut before it
+out of the scene. A tool that meets no material, beside the outline or inside a
+hole, has no exact cut of its own, so it is cut in turn only where the tools
+alone are over the cap. `prismcells.insideMaterial` reads that from a float ray
+crossing count. It is a 2D answer decad computes itself for performance, and it
+only picks between two sound routes.
 
 `sketch.Sketch.Profiles` is synchronous and has no
 context parameter, so a capped private
@@ -2543,6 +2554,19 @@ that remembers its sources and is a BRep or a stack of more than one outer
 outline. The scene limit is the many-prism one, so a bolt circle past the pair
 Union's 16 whole circles builds. A miss unites the tools pair by pair as
 before. A stack of one outer outline always does, and stays a stack.
+
+##### Cut by tools in turn
+
+A `combineTools` cut that does not merge its tools first tries
+`prismboolean.CutInTurn`. It runs the pair cut of two prisms (§3) on records: the
+section one tool leaves is the target of the next, and only the last one is
+built. So `n` holes cost `n` section cuts and one solid, and the solid is the one
+a chain of pair cuts ends with, under the same producer number. It admits a
+target and tools that are plain solid prisms, with neither an inset nor a carrier
+record. A miss or a refusal at any step, or of the build, leaves the whole
+feature to the chain of pair cuts, whose result or error the caller gets. Planar
+faces inherit the roles of the target and the tools (§11). The chain also adds
+those of the solids between, which no caller ever holds.
 
 ##### Kept edges
 
