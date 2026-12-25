@@ -186,16 +186,6 @@ func (b *Body) MeshCheckPostponed() bool {
 	return !answered
 }
 
-// MeshRefused reports whether the check of a mesh b makes on demand has refused that mesh.
-func (b *Body) MeshRefused() bool {
-	own := b.ownMeshCheck()
-	if own == nil {
-		return false
-	}
-	_, err := own.Answer()
-	return err != nil
-}
-
 // AssumedChecks collects the checks one modeling operation assumed to pass.
 type AssumedChecks struct {
 	mu     sync.Mutex
@@ -344,7 +334,7 @@ func SettleMeshChecks(ctx context.Context, checks []*HeldCheck) error {
 // b before verification answered all its checks. Such a reader states no proof
 // that rests on them. A verification runs the checks itself, so none is pending
 // for it. A moot check (HeldCheck.Moot) is not pending: verification never runs it.
-// A check that verification postponed runs here. One of a mesh made on demand stays pending where it refuses.
+// A check that verification postponed runs here.
 func HeldChecksPending(ctx context.Context, b *Body) bool {
 	if _, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok || ctx.Value(verifyingKey{}) != nil {
 		return false
@@ -354,8 +344,8 @@ func HeldChecksPending(ctx context.Context, b *Body) bool {
 		if c.surface {
 			return false
 		}
-		answered, err := c.read(ctx)
-		return (!answered || c.onMesh && err != nil) && !c.Moot(checks)
+		answered, _ := c.read(ctx)
+		return !answered && !c.Moot(checks)
 	})
 }
 

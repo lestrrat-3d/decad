@@ -1843,9 +1843,9 @@ verification results.
   asks (`agent-docs/sweep-design.md` §18.3). Its check is a `topo.NewMeshCheck`:
   the body does not rest on it, so `Verify` judges the body without it and
   postpones it, and a body rebuilt from the record does not inherit it. After
-  `Verify`, the first reader that rests on the mesh runs the check. If it
-  refuses, `Tessellate` states the mesh without proofs and the other readers
-  return the refusal. A Boolean that took the mesh inherits the check, and
+  `Verify`, the first reader that rests on the mesh runs the check
+  and returns its refusal; `Tessellate` at `VerifyNone` states the mesh without
+  proofs. A Boolean that took the mesh inherits the check, and
   `Verify` runs it for that result. Before `Verify` it counts as unrun.
   A retained edge blend holds one contact scan of its finished mesh: the facets
   it made and their neighbours against the whole mesh, and every facet it

@@ -55,7 +55,7 @@ func build(ctx context.Context, env topo.Env, payload Payload) (*topo.Body, erro
 	if err := proveSeparation(ctx, payload.path, payload.wire); err != nil {
 		return nil, err
 	}
-	held, err := newHeldWire(payload, place)
+	held, err := newHeldWire(ctx, payload, place)
 	if err != nil {
 		return nil, err
 	}
@@ -171,14 +171,21 @@ func (p Payload) HeldMeshCheck() *topo.HeldCheck { return p.held.check }
 // Witnesses gives the diameter gate points of the wire and their coordinate error.
 func (p Payload) Witnesses() ([]r3.Vec, float64) { return p.held.reach.witnesses() }
 
-// Tessellate states the held mesh at an admitted chord. It makes the mesh for the first caller.
+// MeshReach is a distance that the mesh keeps to the wire, stated without making the mesh.
+func (p Payload) MeshReach() float64 { return p.held.bound }
+
+// Tessellate states the held mesh at an admitted chord. It makes the mesh for the first caller. The mesh's own bound decides
+// the chord, and one below every bound the mesh can have is refused without it.
 func (p Payload) Tessellate(ctx context.Context, chord float64) (*topo.Mesh, error) {
-	if chord < p.held.bound {
+	if chord < p.held.least {
 		return nil, p.held.finer(p.path, chord)
 	}
 	held, err := p.held.read(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if chord < held.Bound {
+		return nil, p.held.finer(p.path, chord)
 	}
 	mesh := *held
 	mesh.Vertices = slices.Clone(mesh.Vertices)

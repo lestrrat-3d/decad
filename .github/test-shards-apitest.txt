@@ -3816,3 +3816,4 @@
 12	91.59	TestCircularUnionLaterCutKeepsATightBox
 0	7.54	TestAnEdgeWithoutAReadingStatesABoundBelowThePair
 15	0.30	TestSweepHelixOfTwentyTurns
+15	0.05	TestSweepHelixAcceptsTheMeshBound

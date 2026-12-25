@@ -300,7 +300,7 @@ a wide, thin section can cross itself there, and `Verify` reports it as invalid.
 
 A helical sweep makes its mesh when a call first needs one. The mesh has 96 stations a turn, and at most 1020. A path of more
 than 10.625 turns spaces them wider, so its mesh bound is larger. `Tessellate` and STEP refuse a chord finer than the mesh
-bound, and the error names the smallest tolerance that is accepted. For example, a 5 mm
+bound, and the error of such a long path names a tolerance that is accepted. For example, a 5 mm
 helix radius and 1 mm wire radius with 3 mm pitch, a half turn, and two 5 mm tangent extensions give a
 bound of about 0.0112 mm. A mesh Boolean such as `Union` or `Cut` refuses when its pair chord is finer
 than that bound, as can happen with a similar-size cylinder.

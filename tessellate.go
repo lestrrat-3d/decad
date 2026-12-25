@@ -268,9 +268,6 @@ func ownMesh(ctx context.Context, b *Body, tol units.Value, verify Verification)
 	// Read before the build, so a verification that ends meanwhile only leaves
 	// the proofs withheld.
 	pending := ctx != nil && verify >= VerifyBoundary && b != nil && topo.HeldChecksPending(ctx, ownNode(b))
-	if pending && ownNode(b).MeshRefused() {
-		verify = VerifyNone // the body stands without the mesh, which is stated without proofs
-	}
 	mesh, err := tessellateContext(ctx, b, tol, verify)
 	if err != nil && b != nil && b.cut != nil && ctx.Err() == nil && verify >= VerifyBoundary {
 		if _, refusal := topo.HeldChecksPassed(ctx, ownNode(b)); refusal != nil {

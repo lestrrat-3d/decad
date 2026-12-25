@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boundaryaudit"
 
 	"github.com/lestrrat-3d/decad/internal/clearance/pairkernel"
+	"github.com/lestrrat-3d/decad/internal/helicalsweep"
 	"github.com/lestrrat-3d/decad/internal/pair"
 	"github.com/lestrrat-3d/decad/internal/pair/planar"
 	"github.com/lestrrat-3d/decad/internal/planarpose"
@@ -87,9 +88,15 @@ func PlanarPairVerdict(ctx context.Context, mesher verifiedmesh.Mesher, a, b *to
 const HeldChordFactor = 1e-3
 
 // HeldChord is the chord the held arm reads b at: its box diagonal times
-// HeldChordFactor, one chord per body however many partners it has.
+// HeldChordFactor, one chord per body however many partners it has. A helical
+// wire's box is closer than its mesh, so the diagonal makes room for the mesh.
 func HeldChord(b *topo.Body) float64 {
-	return b.Bounds.Max.Sub(b.Bounds.Min).Len() * HeldChordFactor
+	size := b.Bounds.Max.Sub(b.Bounds.Min)
+	if wire, ok := b.Payload.(helicalsweep.Payload); ok {
+		room := proofbound.ProductUpper(4, wire.MeshReach())
+		size = size.Add(r3.NewVec(room, room, room))
+	}
+	return size.Len() * HeldChordFactor
 }
 
 // heldPairVerdict is the planar arm read off held meshes, for a pair the
