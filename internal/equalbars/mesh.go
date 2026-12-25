@@ -1,9 +1,11 @@
 package equalbars
 
 import (
+	"context"
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -34,13 +36,11 @@ type Mesh struct {
 	Volume float64
 	// Area bounds the integral of the difference between the held and the true area over any part of the surface.
 	Area float64
-	// Round is how far each corner's floats may lie from its place. Bound holds it, Volume and Area do not.
-	Round float64
 }
 
 // New meshes the union of two bars, or their common part, with no chord farther than tol from its circle. It reports
-// false for a pair outside the class.
-func New(p, q prismrecord.Payload, common bool, tol float64) (Mesh, bool) {
+// false for a pair outside the class, and once ctx is canceled.
+func New(ctx context.Context, p, q prismrecord.Payload, common bool, tol float64) (Mesh, bool) {
 	pr, ok := pairOf(p, q)
 	if !ok || !(tol > 0) {
 		return Mesh{}, false
@@ -63,7 +63,13 @@ func New(p, q prismrecord.Payload, common bool, tol float64) (Mesh, bool) {
 		return Mesh{}, false
 	}
 	b.build(common)
-	return b.mesh, true
+	// A corner's floats lie up to round from its place: the volume that motion sweeps, and what it changes of each
+	// facet's area.
+	m := &b.mesh
+	area, allows, err := proofbound.PerturbedAreaUpperAllowsContext(ctx, m.Verts, m.Tris, pr.round)
+	m.Volume = proofbound.AbsSumUpper(m.Volume, proofbound.SweptVolumeAllow(pr.round, area))
+	m.Area = proofbound.AbsSumUpper(append(allows, m.Area)...)
+	return b.mesh, err == nil
 }
 
 type builder struct {
@@ -107,7 +113,6 @@ func (b *builder) charge(common bool) bool {
 			b.mesh.Area += wall(2*math.Pi*r*(l[1]-l[0])) + 2*missing
 		}
 	}
-	b.mesh.Round = b.round
 	b.mesh.Volume *= slop
 	b.mesh.Area *= slop
 	return true

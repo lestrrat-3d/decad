@@ -58,11 +58,12 @@ itself, by §2 with the chords' `u(x)` for `w(x)`. The held corners are rounded,
 - **Area.** The pairing above runs round the circle at speed `r` and along the chord at a speed from `near` to `r²/near`.
   The bound integrates the largest difference of the two speeds, times the line's length, and adds the change of that
   length, at most `2·q·sag`. Nothing is set off against anything, so the bound also holds for a part of a face.
-- **Rounding.** `Round` bounds the distance of a corner's floats from its place. It is in every corner's bound. The volume
-  adds what that motion can sweep.
+- **Rounding.** `round` bounds the distance of a corner's floats from its place. It is in every corner's bound. The volume
+  adds what that motion can sweep, and the area adds what it can change of each facet, which also covers a part of a facet.
 
 ## 5. Tests
 
 `apitest/equal_bars_test.go` compares joined and common bars at a right angle, slanted and in both orders with closed
 forms: with `a` the angle, the common part has volume `16r³/(3 sin a)` and area `16r²/sin a`. It checks the faces, the
 mesh at 0.01 mm and the verdict. A radius or an offset changed by its last digit must take the ordinary mesh Boolean.
+`internal/equalbars/mesh_test.go` holds the area bound of a pair far from the origin, where rounding is most of the error.

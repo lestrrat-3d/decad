@@ -43,13 +43,13 @@ func equalBars(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, 
 	}
 	diameter := chordDiameter(ctx, op, a, b, dPair)
 	chord := min(operandChord(ctx, a, tol*chordScale, diameter, chordScale), operandChord(ctx, b, tol*chordScale, diameter, chordScale))
-	mesh, ok := equalbars.New(p, q, op == meshbool.OpIntersect, chord*equalBarsChord)
+	mesh, ok := equalbars.New(ctx, p, q, op == meshbool.OpIntersect, chord*equalBarsChord)
 	if !ok {
 		return Evaluation{}, false, ctx.Err()
 	}
 	payload := facetedrecord.Payload{Verts: mesh.Verts, VertexBound: mesh.Bound, Tris: mesh.Tris, Src: make([]int, len(mesh.Tris)),
 		MeshBound: facetproof.FacetBoundMax(mesh.Tris, mesh.Bound), DPair: dPair, Xform: r3.Identity(), BooleanSimilaritySource: true,
-		AreaSlack: mesh.Area, HeldChecks: []*topo.HeldCheck{equalBarsCheck(mesh)}}
+		VolSymDiff: mesh.Volume, AreaSlack: mesh.Area, HeldChecks: []*topo.HeldCheck{equalBarsCheck(mesh)}}
 	group := map[equalbars.Face]int{}
 	targets := 0
 	twins := &operandTwins{}
@@ -79,12 +79,6 @@ func equalBars(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, 
 			return Evaluation{}, false, nil
 		}
 	}
-	// The volume the corners' rounding sweeps.
-	area, err := proofbound.PerturbedAreaUpperContext(ctx, mesh.Verts, mesh.Tris, mesh.Round)
-	if err != nil {
-		return Evaluation{}, false, err
-	}
-	payload.VolSymDiff = proofbound.AbsSumUpper(mesh.Volume, proofbound.SweptVolumeAllow(mesh.Round, area))
 	audit, err := facetproof.AuditFacetedMesh(ctx, payload.Verts, payload.Tris)
 	if err != nil {
 		return Evaluation{}, false, err
