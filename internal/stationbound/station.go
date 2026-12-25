@@ -38,9 +38,21 @@ type circleStationKey struct {
 	k, n       int
 }
 
-// An arc's station depends on its whole record.
+// arcKey is an arc's whole record by its bits. An angle on the branch cut of
+// atan2 reads the sign of a zero, which comparing floats would lose.
+type arcKey [8]uint64
+
+func arcKeyOf(arc sectionrecord.ArcSeg) arcKey {
+	return arcKey{
+		math.Float64bits(arc.Center.U), math.Float64bits(arc.Center.V),
+		math.Float64bits(arc.Start.U), math.Float64bits(arc.Start.V),
+		math.Float64bits(arc.End.U), math.Float64bits(arc.End.V),
+		math.Float64bits(arc.TStart), math.Float64bits(arc.TEnd),
+	}
+}
+
 type arcStationKey struct {
-	arc  sectionrecord.ArcSeg
+	arc  arcKey
 	k, n int
 }
 
@@ -54,7 +66,7 @@ type arcReading struct {
 type chordMemo struct {
 	trig    *proofbound.TurnTrigMemo
 	offsets map[circleStationKey][2]proofbound.RatInterval
-	arcs    map[sectionrecord.ArcSeg]arcReading
+	arcs    map[arcKey]arcReading
 	points  map[arcStationKey][2]proofbound.RatInterval
 }
 
@@ -62,7 +74,7 @@ func newChordMemo() *chordMemo {
 	return &chordMemo{
 		trig:    proofbound.NewBoundedTurnTrigMemo(chordMemoLimit),
 		offsets: make(map[circleStationKey][2]proofbound.RatInterval),
-		arcs:    make(map[sectionrecord.ArcSeg]arcReading),
+		arcs:    make(map[arcKey]arcReading),
 		points:  make(map[arcStationKey][2]proofbound.RatInterval),
 	}
 }
@@ -85,14 +97,15 @@ func arcReadingOf(arc sectionrecord.ArcSeg) arcReading {
 // bounds and the station's enclosure kept for walls that share the record.
 func (m *chordMemo) arcBound(arc sectionrecord.ArcSeg, k, n int, heldU, heldV float64) proofbound.WalkEndBound {
 	underivable := proofbound.WalkEndBound{U: math.Inf(1), V: math.Inf(1)}
-	key := arcStationKey{arc: arc, k: k, n: n}
+	record := arcKeyOf(arc)
+	key := arcStationKey{arc: record, k: k, n: n}
 	point, cached := m.points[key]
 	if !cached {
-		reading, ok := m.arcs[arc]
+		reading, ok := m.arcs[record]
 		if !ok {
 			reading = arcReadingOf(arc)
 			if len(m.arcs) < chordMemoLimit {
-				m.arcs[arc] = reading
+				m.arcs[record] = reading
 			}
 		}
 		if !reading.ok {
