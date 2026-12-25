@@ -25,7 +25,7 @@ const (
 	// maxEscapeScans is the most exact mesh distances one query spends on chains.
 	maxEscapeScans = 128
 	// maxPreparedEscapeScans is maxEscapeScans for a point location, whose callers ask many points of one mesh.
-	maxPreparedEscapeScans = 32
+	maxPreparedEscapeScans = 64
 	// escapeShrink abandons a direction whose ball shrinks below this fraction of the first one: the chain then
 	// runs into the boundary, and its balls would only shrink further.
 	escapeShrink = 1.0 / 8
