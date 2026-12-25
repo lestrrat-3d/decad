@@ -26,6 +26,9 @@ type SurfacePatch struct {
 func NewSurfaceCheck(edges []SurfacePatch, read func(ctx context.Context, want []bool) ([]SurfacePatch, error), from []*HeldCheck) *HeldCheck {
 	c := NewHeldCheck(nil)
 	c.surface, c.edges, c.from, c.part = true, edges, from, read
+	for _, f := range from {
+		c.own += len(f.edges)
+	}
 	c.run = func(ctx context.Context) error {
 		var err error
 		c.patches, err = read(ctx, nil)
@@ -141,10 +144,37 @@ func (c *HeldCheck) patchesOf(ctx context.Context, want []bool) ([]SurfacePatch,
 	}
 	defer c.release()
 	if answered, err := c.Answer(); answered && (err == nil || c.stated) {
-		return c.patches, err // Every patch has a bound, whatever the answer.
+		return c.patches, c.refusalFor(c.patches, want, err) // Every patch has a bound, whatever the answer.
 	}
 	// Whether the whole check has refused says nothing here, or the answer would depend on who has read it before.
-	return c.part(ctx, want)
+	patches, err := c.part(ctx, want)
+	return patches, c.refusalFor(patches, want, err)
+}
+
+// refusalFor is the refusal err of a read that gave patches, for a reader of those that want names. A refusal over loose
+// patches alone concerns that reader only where one of its own patches is loose, or where one of them is a patch the
+// check read itself while one it stands for is loose: the check reads its own patches with those in the facets' bounds.
+// A loose patch elsewhere is dropped, so that a read of the whole check, which refuses over it, changes no later answer.
+// Every other refusal stays: one without patches for every edge is a missing bound or the caller's context.
+func (c *HeldCheck) refusalFor(patches []SurfacePatch, want []bool, err error) error {
+	if err == nil || len(patches) != len(want) {
+		return err
+	}
+	inherited, own := false, false
+	for i, p := range patches {
+		switch {
+		case want[i] && (p.Loose || !(p.Bound < math.Inf(1))):
+			return err
+		case i < c.own:
+			inherited = inherited || p.Loose
+		default:
+			own = own || want[i]
+		}
+	}
+	if inherited && own {
+		return err
+	}
+	return nil
 }
 
 // PartialSurface reports whether one of checks does not list all its edges (HeldCheck.Partial).
@@ -217,7 +247,7 @@ func MovedSurfaces(checks []*HeldCheck, place func(r3.Vec) r3.Vec, stretch, roun
 			}
 			return move(patches), err
 		}, source)
-		out[i].Partial = c.Partial
+		out[i].Partial, out[i].own = c.Partial, c.own
 	}
 	return out
 }
