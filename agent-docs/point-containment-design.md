@@ -103,17 +103,21 @@ mesh distances on chains (`maxEscapeSteps`, `maxEscapeScans`, `escapeShrink` in
 chain is checked exactly.
 
 The callers of a point location ask many points of one mesh, such as a
-lattice's. Its chains therefore read the prepared mesh's distance index and
-spend at most `maxPreparedEscapeScans` distances. They step straight away from
-the nearest triangle, along its edges, and along the axes of the body's own
-placement in place of the world's, so a turned body is left the way the straight
-one is. The likeliest directions come first (`escapeWalk.ordered`): one that
-leaves the box within two or three balls, then the one away from the triangle,
-then that triangle's long edges, then the other directions in its plane, then
-the rest. A direction within about 18° of an earlier one is left out. A mesh
-whose index is not clean gets no chain, since each distance would read every
-triangle. A point left undecided costs that fixed number of index searches at
-most.
+lattice's. Its chains therefore look for their way through the prepared mesh's
+distance index with at most `maxPreparedEscapeScans` floating-point distances.
+Only a chain that arrives is measured exactly, and every radius and overlap of
+it is then checked as above. They step straight away from the nearest triangle,
+along its edges, and along the axes of the body's own placement in place of the
+world's, so a turned body is left the way the straight one is. The likeliest
+directions come first (`escapeWalk.ordered`): one that leaves the box within two
+or three balls, then the one away from the triangle, then that triangle's second
+longest edge (the longest is the diagonal of a bore's strip), then the other
+directions in its plane, then the rest. A direction within about 18° of an
+earlier one is left out to spend the distances on different ones; a narrow
+opening can be missed that way. A mesh whose index is not clean gets no chain,
+since each distance would read every triangle. A point left undecided costs that
+fixed number of floating-point index searches at most, except where the exact
+check refuses the chain.
 
 **Path to a larger ball.** A point location also decides a point the held mesh
 puts inside, such as one in a thin wall. Its chain ends in a ball with
