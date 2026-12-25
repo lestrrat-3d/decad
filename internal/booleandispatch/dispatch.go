@@ -366,7 +366,15 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	// agent-docs/prism-boolean-design.md Part G §3 "A1 from remembered sources":
 	// a joined body whose own section no route above takes is built again from
 	// the prisms it came from.
-	return prismboolean.RebuildStacked(ctx, op, env, a, b)
+	if body, ok, err := prismboolean.RebuildStacked(ctx, op, env, a, b); ok || err != nil || op != meshbool.OpCut {
+		return body, ok, err
+	}
+	// agent-docs/prism-boolean-design.md §3.1 "Round tool on its own plane".
+	payload, ok, err := prismboolean.RoundToolCut(ctx, a.Payload, b.Payload)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	return found(prismboolean.AnalyticBody(ctx, env, payload))
 }
 
 // found adapts a builder's (body, error) result to a route hit.
