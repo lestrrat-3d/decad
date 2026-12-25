@@ -518,7 +518,7 @@ func (dr *linkageDriver[B]) cornersAt(pose *motionengine.Pose, m int, b linkBoun
 	if got, ok := dr.corners[key]; ok {
 		return got, true
 	}
-	points, ok := motionengine.BodyPoints(dr.run.Movers[m].Body, hull)
+	points, ok := motionengine.BodyPoints(dr.run.Ctx, dr.run.Movers[m].Body, hull)
 	if !ok {
 		return cornerBounds{}, false
 	}
@@ -553,7 +553,7 @@ func (dr *linkageDriver[B]) staticHull(k int) (cornerBounds, bool) {
 	if got, ok := dr.statics[k]; ok {
 		return got, true
 	}
-	points, ok := motionengine.BodyPoints(dr.run.Statics[k].Body, true)
+	points, ok := motionengine.BodyPoints(dr.run.Ctx, dr.run.Statics[k].Body, true)
 	if !ok {
 		return cornerBounds{}, false
 	}

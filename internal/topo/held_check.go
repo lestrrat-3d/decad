@@ -61,7 +61,10 @@ func (c *HeldCheck) Run(ctx context.Context) error {
 		return ctxErr
 	}
 	c.answer.Store(&heldAnswer{err: err})
-	c.run, c.part = nil, nil
+	c.run = nil
+	if err == nil {
+		c.part = nil // A refusal keeps it: some of the patches may still have a bound (patchesOf).
+	}
 	return err
 }
 
@@ -216,7 +219,8 @@ func WithVerifying(ctx context.Context) context.Context {
 //   - A verification runs all of them but the moot ones (HeldCheck.Moot) and
 //     returns the first refusal.
 //   - Any other reader runs none. It returns the first refusal a verification
-//     has already found, and otherwise reads b as its operations built it.
+//     has already found, and otherwise reads b as its operations built it. A
+//     check that states patches (NewSurfaceCheck) refuses no such reader.
 func SettleHeldChecks(ctx context.Context, b *Body) error {
 	checks := b.UnrunChecks()
 	if a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
@@ -226,6 +230,9 @@ func SettleHeldChecks(ctx context.Context, b *Body) error {
 	verifying := ctx.Value(verifyingKey{}) != nil
 	var refusal error
 	for _, c := range checks {
+		if c.surface && !verifying {
+			continue // Its refusal widens what the reader states (SettledWide), read before or after this call.
+		}
 		var err error
 		if verifying && !c.Moot(checks) {
 			err = c.Run(ctx)

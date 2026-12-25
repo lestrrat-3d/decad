@@ -92,7 +92,7 @@ func (w historyWalk) misses(a, b walkBody, depth int) (bool, error) {
 	// box's own proven bound, so two such boxes with disjoint interiors keep
 	// the bodies apart; the comparison is exact (measurement.BoxesDisjoint).
 	// A Union's operand far from the other body is decided here.
-	if boxesDisjoint(a, b) {
+	if boxesDisjoint(w.ctx, a, b) {
 		return true, nil
 	}
 	// The rules below read records and history in unshifted world

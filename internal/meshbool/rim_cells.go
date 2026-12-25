@@ -512,6 +512,25 @@ func sheetNormal(s TrueSurface, mid, e r3.Vec, half, wide float64) (r3.Vec, floa
 	return away.Scale(steep / rho).Add(w.Scale(along)), proofbound.DivUpper(across, least), true
 }
 
+// sheetSlab bounds normal·v over the points mid+v of the exact surface s in the box of half length length and width across,
+// for normal its unit normal at mid or the opposite.
+func sheetSlab(s TrueSurface, mid, normal r3.Vec, length, across float64) (lo, hi float64, ok bool) {
+	near, ok := s.near(mid)
+	if !ok {
+		return 0, 0, false
+	}
+	reach := proofbound.UpRound(math.Hypot(length, math.Sqrt2*across) * (1 + cornerSlack))
+	at, ok := near(r3.Vec{}, reach)
+	if !ok {
+		return 0, 0, false
+	}
+	if at.normal.Dot(normal) < 0 {
+		at.normal, at.height = at.normal.Scale(-1), -at.height
+	}
+	half := proofbound.AbsSumUpper(at.half, proofbound.ProductUpper(normal.Sub(at.normal).Len(), reach))
+	return at.height - half, at.height + half, true
+}
+
 func side01(on [2]bool) int {
 	if on[0] {
 		return 0
@@ -677,6 +696,54 @@ func cellBound(pair [2]*cornerMesh, s [2]r3.Vec, around, room float64) float64 {
 		}
 	}
 	faces = some
+	// The true faces. A face on an exact surface has one sheet (sheetNormal), so a point in its slab is on the one side of
+	// it or on the other. Two faces on one surface are one plane. The surface itself says where that lies, however coarsely
+	// either mesh holds it. A goal must be clear of both faces' held facets too.
+	truth := slices.Clone(faces)
+	gone := map[int]bool{}
+	for i := range truth {
+		for j := range truth {
+			if gone[i] || gone[j] || !faces[i].on[0] || !faces[j].on[1] || !truth[i].split || !truth[j].split ||
+				!sameTrue(pair[0].surfaceOf(truth[i].facet), pair[1].surfaceOf(truth[j].facet)) {
+				continue
+			}
+			for _, p := range parts {
+				if keep[p.plane] == j {
+					enclose(&truth[i], p)
+				}
+			}
+			if lo, hi, ok := sheetSlab(pair[0].surfaceOf(truth[i].facet), mid, truth[i].normal, half+wide+2*slack, wide+2*slack); ok {
+				truth[i].lo, truth[i].hi = max(truth[i].lo, lo-slack), min(truth[i].hi, hi+slack)
+				faces[i].lo, faces[i].hi = truth[i].lo, truth[i].hi
+				for _, p := range parts {
+					if k := keep[p.plane]; k == i || k == j {
+						for _, v := range p.heldCut {
+							h := truth[i].normal.Dot(v)
+							faces[i].lo, faces[i].hi = min(faces[i].lo, h-slack), max(faces[i].hi, h+slack)
+						}
+					}
+				}
+			} else {
+				faces[i].lo, faces[i].hi = truth[i].lo, truth[i].hi
+			}
+			truth[i].on = [2]bool{true, true}
+			gone[j] = true
+		}
+	}
+	for i := range faces {
+		faces[i].on = truth[i].on
+	}
+	drop := func(planes []cellPlane) []cellPlane {
+		var kept []cellPlane
+		for i, p := range planes {
+			if !gone[i] {
+				kept = append(kept, p)
+			}
+		}
+		slices.SortStableFunc(kept, func(a, b cellPlane) int { return side01(a.on) - side01(b.on) })
+		return kept
+	}
+	faces, truth = drop(faces), drop(truth)
 	// The cells both sets are proven to hold.
 	goal := cellReader{pair: pair, mid: mid, window: big, planes: faces, near: near, truth: true, slack: slack}
 	var goals [][]cellAsk
@@ -700,32 +767,6 @@ func cellBound(pair [2]*cornerMesh, s [2]r3.Vec, around, room float64) float64 {
 	}) {
 		return math.Inf(1)
 	}
-	// The true faces. A face on an exact surface has one sheet (sheetNormal), so a point in its slab is on the one side of
-	// it or on the other. Two faces on one surface are one plane.
-	truth := slices.Clone(faces)
-	gone := map[int]bool{}
-	for i := range truth {
-		for j := range truth {
-			if gone[i] || gone[j] || !faces[i].on[0] || !faces[j].on[1] || !truth[i].split || !truth[j].split ||
-				!sameTrue(pair[0].surfaceOf(truth[i].facet), pair[1].surfaceOf(truth[j].facet)) {
-				continue
-			}
-			for _, p := range parts {
-				if keep[p.plane] == j {
-					enclose(&truth[i], p)
-				}
-			}
-			truth[i].on = [2]bool{true, true}
-			gone[j] = true
-		}
-	}
-	var kept []cellPlane
-	for i, p := range truth {
-		if !gone[i] {
-			kept = append(kept, p)
-		}
-	}
-	truth = kept
 	// The first operand's planes come first.
 	for _, planes := range [2][]cellPlane{held, truth} {
 		slices.SortStableFunc(planes, func(a, b cellPlane) int { return side01(a.on) - side01(b.on) })

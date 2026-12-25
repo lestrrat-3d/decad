@@ -48,11 +48,8 @@ func Restate(ctx context.Context, body *topo.Body, fp Payload, chord float64) (*
 		SymDiffOK:  true,
 		Located:    fp.LocatedVolume(),
 		Source:     src,
-		Surface:    body.SurfaceChecks(),
 	}
-	if body.LateWide != nil {
-		m.LateReach = body.LateWide.Reach
-	}
+	stateSurface(m, body)
 	// The payload's own per-vertex record is restated unchanged, and each
 	// face's bound is the largest δ(t) over its own facets
 	// (agent-docs/faceted-vertex-bounds-design.md §4.4), so the next boolean's
@@ -63,6 +60,15 @@ func Restate(ctx context.Context, body *topo.Body, fp Payload, chord float64) (*
 		return nil, fmt.Errorf(`%w: a faceted payload's mesh bound is not the largest of its facet bounds`, decaderr.ErrBooleanFailed)
 	}
 	return m, nil
+}
+
+// stateSurface gives m, the held mesh of body, the checks that say how far the true surface lies from it beside a crease.
+// No bound of the mesh's own shows that, whatever the tolerance.
+func stateSurface(m *topo.Mesh, body *topo.Body) {
+	m.Surface = body.SurfaceChecks()
+	if body.LateWide != nil {
+		m.LateReach = body.LateWide.Reach
+	}
 }
 
 // restateSurface restates a refined payload's held mesh under its surface
@@ -95,6 +101,7 @@ func restateSurface(ctx context.Context, body *topo.Body, fp Payload, sigma []fl
 		Located:    fp.LocatedVolume(),
 		Source:     src,
 	}
+	stateSurface(m, body)
 	for t := range m.Triangles {
 		topobuild.SetFaceBound(m, m.Source[t], sigma[t])
 	}

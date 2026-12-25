@@ -287,7 +287,7 @@ func (r *Run) Setup(moving []*topo.Body) {
 	for i := range r.Movers {
 		mv := &r.Movers[i]
 		if r.Spec.Kind != motionbound.MotionPrismatic {
-			mv.Rho = motionbound.MoverAxisRadius(mv.Body.StatedBounds(), r.Spec.Frame)
+			mv.Rho = motionbound.MoverAxisRadius(mv.Body.StatedBounds(r.Ctx), r.Spec.Frame)
 		}
 		// The swept box covers every pose from where the path's box was read:
 		// for a Revolute or a Prismatic that is the mover at rest — the
@@ -298,7 +298,7 @@ func (r *Run) Setup(moving []*topo.Body) {
 			motionbound.MoverTravel(r.Spec.Frame, mv.Rho, zero, r.Spec.FromP),
 			motionbound.MoverTravel(r.Spec.Frame, mv.Rho, zero, r.Spec.ToP),
 		)
-		lo, hi, ok := motionbound.MoverSweptBox(mv.Body.StatedBounds(), r.Spec.Frame, travel)
+		lo, hi, ok := motionbound.MoverSweptBox(mv.Body.StatedBounds(r.Ctx), r.Spec.Frame, travel)
 		swept[i] = SweptBox{Lo: lo, Hi: hi, Ok: ok}
 	}
 	r.FormPairs(swept)
@@ -358,7 +358,7 @@ func (r *Run) FormPairs(swept []SweptBox) {
 	for i, mv := range r.Movers {
 		row := make([]Pair, 0, len(r.Statics))
 		for _, st := range r.Statics {
-			state, lower := motionrun.ClassifyStaticPair(mv.Body, st.Body,
+			state, lower := motionrun.ClassifyStaticPair(r.Ctx, mv.Body, st.Body,
 				mv.Validity.Outcome == vocab.ValidityValid, st.Validity.Outcome == vocab.ValidityValid,
 				swept[i].Lo, swept[i].Hi, swept[i].Ok)
 			pair := Pair{Other: -1, Declared: r.isDeclared(mv.Body, st.Body), Lower: lower}
@@ -479,7 +479,7 @@ func (m *Single) moverPoints(pose *Pose, i int, hull bool) (cornerBounds, bool) 
 	if got, ok := m.points[key]; ok {
 		return got, true
 	}
-	points, ok := BodyPoints(m.r.Movers[i].Body, hull)
+	points, ok := BodyPoints(m.r.Ctx, m.r.Movers[i].Body, hull)
 	if !ok {
 		return cornerBounds{}, false
 	}
@@ -501,7 +501,7 @@ func (m *Single) staticPoints(k int, hull bool) (cornerBounds, bool) {
 	if got, ok := m.points[key]; ok {
 		return got, true
 	}
-	points, ok := BodyPoints(m.r.Statics[k].Body, hull)
+	points, ok := BodyPoints(m.r.Ctx, m.r.Statics[k].Body, hull)
 	if !ok {
 		return cornerBounds{}, false
 	}

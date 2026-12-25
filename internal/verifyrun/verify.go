@@ -323,8 +323,11 @@ func UndecidedPairDiag[B comparable](a, b B, nodeA, nodeB *topo.Body, verdict bo
 // a body directly and assert on the returned BodyReport (task-list §4
 // item 4's validity fixtures).
 func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, proven verifiedmesh.Mesher, b *topo.Body, cfg verifyConfig, req vocab.VerifyRequest) (*BodyReport, error) {
-	area := b.StatedArea()
-	bounds := b.StatedBounds()
+	area := b.StatedArea(ctx)
+	bounds := b.StatedBounds(ctx)
+	if err := ctx.Err(); err != nil {
+		return nil, err // A canceled read states a bound that nobody asked for.
+	}
 
 	// The held topology's lump and void counts (proposal §9): descriptive
 	// data every body carries, using the current count definitions,
