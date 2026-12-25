@@ -77,12 +77,13 @@ func ProvenDepthExceeds(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *B
 // the same two meshes, in the same roles, have proven: aInB for bmA's points
 // against bmB, bInA for the reverse. A nil one keeps none.
 func provenDepthExceeds(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *BoolMesh, closeB []int, spans []ContactSpan, b float64, aInB, bInA *provenDepths) (bool, error) {
-	return untriedDepthExceeds(ctx, bmA, closeA, bmB, closeB, spans, b, aInB, bInA, nil)
+	return untriedDepthExceeds(ctx, bmA, closeA, bmB, closeB, spans, b, aInB, bInA, nil, new(bool))
 }
 
 // untriedDepthExceeds is provenDepthExceeds given what an earlier call over the
-// two meshes, in these roles and at the same b, examined in vain.
-func untriedDepthExceeds(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *BoolMesh, closeB []int, spans []ContactSpan, b float64, aInB, bInA *provenDepths, tried *triedDepths) (bool, error) {
+// two meshes, in these roles and at the same b, examined in vain. Where it answers
+// false it sets allPairs to whether MaxDepthWitnessPairs left no pair out.
+func untriedDepthExceeds(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *BoolMesh, closeB []int, spans []ContactSpan, b float64, aInB, bInA *provenDepths, tried *triedDepths, allPairs *bool) (bool, error) {
 	bmA.prepareDepth(ctx)
 	bmB.prepareDepth(ctx)
 	triedA, triedB := tried.facets()
@@ -98,7 +99,7 @@ func untriedDepthExceeds(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *
 	if err != nil || deep {
 		return deep, err
 	}
-	return nearestWitness(ctx, bmA, closeA, bmB, closeB, b, tried)
+	return nearestWitness(ctx, bmA, closeA, bmB, closeB, b, tried, allPairs)
 }
 
 // NearestWitness looks for a deep witness on each pair of near facets, one of
@@ -121,11 +122,13 @@ func untriedDepthExceeds(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *
 // pairs, which bounds the work the refusal path spends; the cap can only
 // refuse.
 func NearestWitness(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *BoolMesh, closeB []int, b float64) (bool, error) {
-	return nearestWitness(ctx, bmA, closeA, bmB, closeB, b, nil)
+	return nearestWitness(ctx, bmA, closeA, bmB, closeB, b, nil, new(bool))
 }
 
-// nearestWitness is NearestWitness without the pairs tried holds.
-func nearestWitness(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *BoolMesh, closeB []int, b float64, tried *triedDepths) (bool, error) {
+// nearestWitness is NearestWitness without the pairs tried holds. It sets
+// allPairs to whether it reached the last pair.
+func nearestWitness(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *BoolMesh, closeB []int, b float64, tried *triedDepths, allPairs *bool) (bool, error) {
+	*allPairs = false
 	pairs := 0
 	for n, i := range closeA {
 		if n >= MaxDepthWitnessFacets {
@@ -158,6 +161,7 @@ func nearestWitness(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *BoolM
 			}
 		}
 	}
+	*allPairs = true
 	return false, nil
 }
 

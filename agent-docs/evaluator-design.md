@@ -1642,7 +1642,8 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   facet pairs the search before it examined within its caps, and the wider
   search passes over them: the answer for each is fixed by the two meshes and
   the bound, and both are the same. It still counts them against its caps, so it
-  examines the same candidates and gives the same answer.
+  examines the same candidates and gives the same answer. The earlier search
+  reports whether its pair cap left any pair out, so no box is tested again.
 - **The witness depth scan passes over blocks that cannot settle a
   candidate.** `meshbool.depthBeyond` runs the block scan with a threshold
   prune (`internal/meshbool/depth_prune.go`, which derives each constant

@@ -1,7 +1,5 @@
 package meshbool
 
-import "context"
-
 // triedDepths holds the facets, segments and facet pairs that a finished depth
 // search examined at one bound without finding a witness. A later search of the
 // same two meshes at the same bound would answer the same for each of them, so
@@ -16,31 +14,16 @@ type triedDepths struct {
 	pairs bool
 }
 
-// triedBy returns what a provenDepthExceeds call over n at bound b examined,
-// given that it answered false.
-func triedBy(ctx context.Context, bmA, bmB *BoolMesh, n NearContacts, b float64) (*triedDepths, error) {
-	t := &triedDepths{inA: searchedFacets(n.CloseA), inB: searchedFacets(n.CloseB)}
+// triedBy returns what an untriedDepthExceeds call over n examined, given that
+// it answered false. allPairs is the flag that call set.
+func triedBy(n NearContacts, allPairs bool) *triedDepths {
+	t := &triedDepths{inA: searchedFacets(n.CloseA), inB: searchedFacets(n.CloseB), pairs: allPairs}
 	spans := n.Spans[:min(len(n.Spans), MaxDepthWitnessSpans)]
 	t.spans = make(map[[2]int]struct{}, len(spans))
 	for _, s := range spans {
 		t.spans[[2]int{s.I, s.J}] = struct{}{}
 	}
-	pairs := 0
-	for _, i := range n.CloseA[:min(len(n.CloseA), MaxDepthWitnessFacets)] {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		for _, j := range n.CloseB[:min(len(n.CloseB), MaxDepthWitnessFacets)] {
-			if !BoxesWithin(bmA.Boxes[i], bmB.Boxes[j], b) {
-				continue
-			}
-			if pairs++; pairs > MaxDepthWitnessPairs {
-				return t, nil
-			}
-		}
-	}
-	t.pairs = true
-	return t, nil
+	return t
 }
 
 // searchedFacets is the set of the facets a depth search reads before its cap.
