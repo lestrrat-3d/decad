@@ -1014,7 +1014,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		if !hasShifts {
 			loadCoilWalls(bmB, b, grooves, name)
 		}
-		if coneMove == nil && !(earlier.Distance > 0) && slices.ContainsFunc(stated, isTorus) {
+		if coneMove == nil && !(earlier.Distance > 0) && slices.ContainsFunc(stated, restsSurface) {
 			bmA.StatedSurfaceOf, _ = trueSurfaces(nil, nil, stated[:targetFaces], srcA, 0)
 			bmB.StatedSurfaceOf, _ = trueSurfaces(nil, nil, stated[targetFaces:], srcB, targetFaces)
 		}

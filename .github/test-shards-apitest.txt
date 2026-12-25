@@ -1014,6 +1014,7 @@
 4	0.16	TestScaleRoundStack
 4	4.05	TestHoleBesideACounterboreStaysSound
 4	6.00	TestUnplacedCornerKeepsItsReach
+4	6.00	TestSharedCylinderCornersRest
 4	0.10	TestFlushRecessUnionStatesATightBox
 5	0.01	FuzzFillet
 5	0.01	TestArrangeRefusals
