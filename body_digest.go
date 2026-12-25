@@ -217,6 +217,8 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[stitchrecord.Payload]():         {"Audit", "BoxBound"},
 	reflect.TypeFor[stitchrecord.UnstitchPayload](): {"BoxBound"},
 	reflect.TypeFor[patchchain.BodyPayload]():       {"BoxBound"},
+	// Both build convex pieces on first use from the numbers that key states.
+	reflect.TypeFor[occupancy.Leaf](): {"pieces", "inner"},
 	// once and read only make table, which Prepare works out before the encoder reads it.
 	reflect.TypeFor[prismrecord.Rounding](): {"once", "read"},
 }
@@ -227,15 +229,6 @@ var digestSkipFields = map[reflect.Type][]string{
 var digestRefuseTypes = map[reflect.Type]string{
 	reflect.TypeFor[sketch.Sketch]():    "it is a live sketch its owner can still edit",
 	reflect.TypeFor[sketch.FitSpline](): "it is a live sketch entity that caches its own evaluation",
-}
-
-// digestRefuseFields lists the fields Digest refuses while they are set. A lazily built piece holds a closure over
-// exact data the other fields of its leaf do not state.
-var digestRefuseFields = map[reflect.Type]map[string]string{
-	reflect.TypeFor[occupancy.Leaf](): {
-		"pieces": "an occupancy leaf builds its exact pieces lazily from a closure",
-		"inner":  "an occupancy leaf builds its inner pieces lazily from a closure",
-	},
 }
 
 // digestIDFields lists the integer fields that hold a producer copied out of an Origin: the contained-Cut lineage
@@ -251,13 +244,12 @@ var digestIDFields = func() map[reflect.Type]map[string]reflect.Type {
 }()
 
 var bodyDigestEncoder = statedigest.New(statedigest.Config{
-	Skip:         digestSkipFields,
-	IDFields:     digestIDFields,
-	RefuseTypes:  digestRefuseTypes,
-	RefuseFields: digestRefuseFields,
-	Opaque:       []reflect.Type{reflect.TypeFor[*topo.Document](), reflect.TypeFor[*Document]()},
-	IDs:          []reflect.Type{reflect.TypeFor[provenance.Producer](), reflect.TypeFor[denotation.LevelID](), reflect.TypeFor[denotation.CurveID]()},
-	OwnerField:   "Owner",
+	Skip:        digestSkipFields,
+	IDFields:    digestIDFields,
+	RefuseTypes: digestRefuseTypes,
+	Opaque:      []reflect.Type{reflect.TypeFor[*topo.Document](), reflect.TypeFor[*Document]()},
+	IDs:         []reflect.Type{reflect.TypeFor[provenance.Producer](), reflect.TypeFor[denotation.LevelID](), reflect.TypeFor[denotation.CurveID]()},
+	OwnerField:  "Owner",
 	Prepare: func(p reflect.Value) {
 		switch p.Type() {
 		case bodyPtrType:

@@ -36,6 +36,8 @@ interface and struct field, exported or not, except:
   `Unstitch` or `PatchEdges` payload (worked out from the payload's other fields by its one builder),
   `topo.MeshPlaneSlab.memo` (the distance the slab's own frame, corners and diameter give) and
   `loftrecord.Payload.placementPairing` (a pairing a placement would compute again from the records beside it);
+- the lazily built pieces of an `occupancy.Leaf` (`pieces`, `inner`). The leaf's `key` prints every number they are built
+  from, and the digest reads `key`;
 - the function that works out a `prismrecord.Rounding` and the `sync.Once` beside it. The encoder's `Prepare` hook works the
   table out before the walk reads it, so the table a wall's `NormalAt` bound reads is in the digest;
 - back-pointers. A node struct's `Owner` field is never encoded, and a pointer to a node is encoded as its handle,
@@ -120,10 +122,7 @@ The encoder refuses, with `ErrUnsupported` and the field path, what it cannot st
 - a non-nil function, channel or unsafe pointer, and a `sync` or `sync/atomic` value no field classification covers;
 - two map keys that encode alike, and an isolated key encoding over 4 MiB;
 - `sketch.Sketch` and `sketch.FitSpline`: the point-loft source and the cone certificates of a revolve-loft join keep
-  live sketch entities, which their owner can still edit and which carry their own caches and functions;
-- the lazily built pieces of an `occupancy.Leaf` (`pieces`, `inner`), which hold a closure over exact data the
-  leaf's other fields do not state.
-
+  live sketch entities, which their owner can still edit and which carry their own caches and functions.
 A refused body has no digest, and a caller that wants one proof per pair proves the pair itself.
 
 ## 6. Limits
