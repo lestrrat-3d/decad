@@ -110,7 +110,7 @@ func brepLoopRoute(ctx context.Context, env topo.Env, bp breprecord.Payload, cal
 		if err != nil {
 			return nil, fmt.Errorf(`%w: an asymmetric chamfer on a brep requires independent straight edges or complete planar-face loops (modify-reach SX16): %v`, decaderr.ErrUnsupported, err)
 		}
-		return r.buildSelectedLoops(ctx, env, loops, false)
+		return r.buildCompleteLoops(ctx, env, loops)
 	}
 	if call.LoopKind == breprecord.BandFillet {
 		if body, recognized, err := r.cornerTriad(ctx, env); recognized {
@@ -337,7 +337,45 @@ func (r *brepLoopRead) buildLoops(ctx context.Context, env topo.Env) (*topo.Body
 		}
 		return nil, err
 	}
+	return r.buildCompleteLoops(ctx, env, loops)
+}
+
+// buildCompleteLoops builds loops, which hold every selected edge. A swept wall that holds a selected edge as a side
+// line fails LB3, so the loops are read again on the record with each such wall restated as its plane, as for a loop
+// network (agent-docs/modify-design.md, below Table LB). Where a wall is no plane the loops keep the record.
+func (r *brepLoopRead) buildCompleteLoops(ctx context.Context, env topo.Env, loops []breploop.Sel) (*topo.Body, error) {
+	next, changed, err := r.withPlaneWalls(ctx)
+	if err == nil && changed {
+		restated, admitErr := next.fullSelection().admitLoops()
+		if admitErr == nil {
+			return next.buildSelectedLoops(ctx, env, restated, false)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	return r.buildSelectedLoops(ctx, env, loops, false)
+}
+
+// withPlaneWalls is r read again, its edges matched, on the record in which every straight swept wall that holds a
+// selected edge as a side line is its planar rectangle. It is r itself where there is no such wall.
+func (r *brepLoopRead) withPlaneWalls(ctx context.Context) (next *brepLoopRead, changed bool, err error) {
+	walls := r.fullSelection().view.SideLineWalls()
+	if len(walls) == 0 {
+		return r, false, nil
+	}
+	bp, err := breprecord.RestateWalls(ctx, r.state.Payload, walls)
+	if err != nil {
+		return nil, false, err
+	}
+	next, err = newBrepLoopRead(ctx, bp, r.call)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := next.matchEdges(); err != nil {
+		return nil, false, err
+	}
+	return next, true, nil
 }
 
 // networkPrePass is the loop network entry of agent-docs/modify-design.md
@@ -356,19 +394,8 @@ func (r *brepLoopRead) networkPrePass(ctx context.Context, env topo.Env, orig er
 		}
 		return nil, orig
 	}
-	bp := r.state.Payload
-	if walls := r.fullSelection().view.SideLineWalls(); len(walls) > 0 {
-		restated, err := breprecord.RestateWalls(ctx, bp, walls)
-		if err != nil {
-			return keep()
-		}
-		bp = restated
-	}
-	next, err := newBrepLoopRead(ctx, bp, r.call)
+	next, _, err := r.withPlaneWalls(ctx)
 	if err != nil {
-		return keep()
-	}
-	if err := next.matchEdges(); err != nil {
 		return keep()
 	}
 	loops, err := next.fullSelection().view.AdmitNetwork()
