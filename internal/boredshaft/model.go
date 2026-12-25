@@ -16,10 +16,8 @@ func (p Payload) Model() (Model, error) {
 	if err != nil {
 		return Model{}, err
 	}
-	cu, cv, _, _ := circle(p.Shaft)
-	defect, _, _ := lift(p.Shaft, cu, cv)
-	return Model{Radius: radius, Height: wide(p.Shaft.Z1-p.Shaft.Z0, 4*defect), Cuts: cuts,
-		frame: frame, scale: charge(p.Shaft, frame, radius)}, nil
+	s, _ := seatOf(p.Shaft)
+	return Model{Radius: radius, Height: s.height, Cuts: cuts, frame: frame, scale: charge(p.Shaft, frame, radius)}, nil
 }
 
 // World is a held point and a bound on its distance from every true point that at encloses.

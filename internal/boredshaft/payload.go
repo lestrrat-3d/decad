@@ -73,8 +73,7 @@ func Of(target, tool *topo.Body) (Payload, bool) {
 	default:
 		return Payload{}, false
 	}
-	_, _, _, ok = circle(p.Shaft)
-	return p, ok
+	return p, plain(p.Shaft)
 }
 
 // with is p with one more tool.
@@ -86,7 +85,7 @@ func (p Payload) with(next Tool) Payload {
 // toolOf reads a round prism as a tool.
 func toolOf(tool *topo.Body) (Tool, bool) {
 	tp, isPrism := tool.Payload.(prismrecord.Payload)
-	if !isPrism {
+	if !isPrism || !plain(tp) {
 		return Tool{}, false
 	}
 	var wall *topo.Face
@@ -126,9 +125,9 @@ func (p Payload) Placed(context.Context, topo.Env, r3.Transform) (*topo.Body, er
 var errMiss = fmt.Errorf(`%w: not a round bore through a round shaft's wall, apart from the others`, decaderr.ErrUnsupported)
 
 // circle reads a prism swept from one whole circle about (cu, cv), with no
-// displacement and no rounding.
+// displacement of the circle and no rounding.
 func circle(pp prismrecord.Payload) (cu, cv, radius float64, ok bool) {
-	if len(pp.Profile.Holes) != 0 || len(pp.Profile.Outer.Segments) != 1 || pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 ||
+	if len(pp.Profile.Holes) != 0 || len(pp.Profile.Outer.Segments) != 1 || pp.SectionDelta != 0 ||
 		pp.Rounded != nil || pp.SurfaceResult || pp.Carriers != nil || pp.ExactCarriers != nil || len(pp.BlendSegs) != 0 || pp.Xform.IsReflection() || !(pp.Z1 > pp.Z0) {
 		return 0, 0, 0, false
 	}
@@ -196,70 +195,20 @@ func (a axes) world(p [3]iv, pad float64) (r3.Vec, float64) {
 
 // cuts measures every bore of p in the shaft's coordinates and proves the class.
 // The radius it returns encloses the shaft's.
-//
-// The shaft's held map can stretch by its defect, and the tool's by its own, so
-// neither is a round cylinder exactly: each radius, length and coordinate is
-// widened by four times the defects, which covers the stretch and the shear of
-// a section across the axis.
 func (p Payload) cuts() (axes, iv, []Cut, error) {
-	cu, cv, radius, ok := circle(p.Shaft)
+	s, ok := seatOf(p.Shaft)
 	if !ok {
 		return axes{}, iv{}, nil, errMiss
 	}
-	shaftDefect, shaftOrigin, ok := lift(p.Shaft, cu, cv)
-	if !ok {
-		return axes{}, iv{}, nil, errMiss
+	distinct := Clear
+	if p.joined {
+		distinct = ClearOutside
 	}
-	shaft := axesOf(p.Shaft, cu, cv)
-	R := wide(radius, 4*shaftDefect)
-	height := wide(p.Shaft.Z1-p.Shaft.Z0, 4*shaftDefect).Lo
-	scale := radius + (p.Shaft.Z1 - p.Shaft.Z0) + shaft.Origin.Len()
 	out := make([]Cut, len(p.Tools))
-	copy(out, p.proven)
-	for i, tool := range p.Tools {
-		if i < len(p.proven) {
-			continue
-		}
-		tu, tv, r, ok := circle(tool.Prism)
+	for i := copy(out, p.proven); i < len(out); i++ {
+		cut, ok := s.measure(p.Tools[i].Prism, p.joined)
 		if !ok {
 			return axes{}, iv{}, nil, errMiss
-		}
-		toolDefect, toolOrigin, ok := lift(tool.Prism, tu, tv)
-		if !ok {
-			return axes{}, iv{}, nil, errMiss
-		}
-		own := axesOf(tool.Prism, tu, tv)
-		defect := 4 * (shaftDefect + toolDefect)
-		reach := scale + own.Origin.Len() + (tool.Prism.Z1 - tool.Prism.Z0)
-		// Both held centres are off the ones their records denote.
-		pad := intervaljet.Up((shaftOrigin+toolOrigin)*(1+defect) + (frameSlack+defect)*reach)
-		if !(shaftOrigin+pad <= level*radius) {
-			return axes{}, iv{}, nil, errMiss
-		}
-		bore := Bore{Point: shaft.local(own.Origin.Sub(shaft.Origin), pad), Dir: shaft.local(own.Z, intervaljet.Up(frameSlack+defect)),
-			Radius: wide(r, defect)}
-		cut, ok := Measure(R, bore)
-		if !ok || !(cut.Low.Lo > 0) || !(cut.High.Hi < height) {
-			return axes{}, iv{}, nil, errMiss
-		}
-		// The tool passes the whole wall: both its ends are farther along its
-		// axis from Foot than any removed point. A joined bar may have one of them
-		// inside the shaft instead.
-		var from iv
-		for k := range 3 {
-			from = from.Add(cut.Foot[k].Sub(bore.Point[k]).Mul(cut.Axis[k]))
-		}
-		length := wide(tool.Prism.Z1-tool.Prism.Z0, defect)
-		cut.Ends = [2]iv{from.Neg(), length.Sub(from)}
-		for k, beyond := range [2]bool{from.Lo > cut.Reach.Hi, cut.Ends[1].Lo > cut.Reach.Hi} {
-			cut.Stops[k] = !beyond
-			if !beyond && (!p.joined || cut.Stops[1-k] || !stopsInside(R, height, cut, cut.Ends[k])) {
-				return axes{}, iv{}, nil, errMiss
-			}
-		}
-		distinct := Clear
-		if p.joined {
-			distinct = ClearOutside
 		}
 		for _, earlier := range out[:i] {
 			if !distinct(earlier, cut) {
@@ -268,7 +217,7 @@ func (p Payload) cuts() (axes, iv, []Cut, error) {
 		}
 		out[i] = cut
 	}
-	return shaft, R, out, nil
+	return s.frame, s.radius, out, nil
 }
 
 // Build creates the shaft's topology with two closed mouths in its wall and one

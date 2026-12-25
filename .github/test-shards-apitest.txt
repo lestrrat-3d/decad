@@ -3971,3 +3971,6 @@
 9	0.50	TestBarsThatMeetOutside
 9	2.00	TestSeveralBarsAgainstTheMesh
 9	1.00	TestBarsThatEndInside
+9	1.00	TestPipesAreExact
+9	2.00	TestPipesAgainstTheMesh
+9	1.00	TestBoresThatLeaveThePipe

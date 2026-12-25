@@ -38,7 +38,7 @@ func BuildBars(ctx context.Context, m boredshaft.Model, common bool, tol []float
 	if err != nil {
 		return nil, err
 	}
-	b.out.bars, b.inside = true, common
+	b.out.bars, b.out.common, b.inside = true, common, common
 	budget := proofbound.NewWorkBudget(ctx)
 	if !common {
 		b.out.Facets = make([][][3]int, FirstBore+barFaces*len(m.Cuts))
@@ -215,7 +215,7 @@ func (m *Mesh) barFace(f *topo.Face, before []*topo.Face) int {
 			place++
 		}
 	}
-	if len(m.Facets) == between+1 {
+	if m.common {
 		return place
 	}
 	if flat && place < 2 {

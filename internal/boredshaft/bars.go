@@ -41,6 +41,9 @@ func BarsOf(a, b *topo.Body, common bool) (Bars, bool) {
 			}
 			p = held.Payload
 		case prismrecord.Payload:
+			if !plain(held) {
+				continue
+			}
 			p = Payload{Shaft: held, Origins: originsOf(pair[0]), joined: !common}
 		default:
 			continue
@@ -57,13 +60,21 @@ func BarsOf(a, b *topo.Body, common bool) (Bars, bool) {
 // BuildBars creates the topology and states volume, area, centroid and box. It
 // builds no mesh.
 func BuildBars(ctx context.Context, env topo.Env, p Bars) (*topo.Body, error) {
+	body, _, err := buildBars(ctx, env, p)
+	return body, err
+}
+
+// buildBars is BuildBars, and lists the flat ends of a union's bars, the thickest
+// bar first and then as in Tools, by their Z0 and Z1. An end inside the thickest bar
+// is nil.
+func buildBars(ctx context.Context, env topo.Env, p Bars) (*topo.Body, [][2]*topo.Face, error) {
 	frame, radius, cuts, err := p.cuts()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	body, wall, err := operand(ctx, env, p.Shaft, p.Origins)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	b := barsBuild{alloc: env.Alloc, frame: frame, radius: radius, scale: charge(p.Shaft, frame, radius), common: p.Common, body: body}
 	if p.Common {
@@ -72,13 +83,13 @@ func BuildBars(ctx context.Context, env topo.Env, p Bars) (*topo.Body, error) {
 		err = b.union(ctx, env, p, cuts, wall)
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !publish(body, frame, b.scale, b.volume, b.area, b.moment) {
-		return nil, errMiss
+		return nil, nil, errMiss
 	}
 	body.Payload = p
-	return body, topobuild.ValidateAnalyticMeasurements(body)
+	return body, b.ends, topobuild.ValidateAnalyticMeasurements(body)
 }
 
 // barsBuild sums what the faces and bars of one body contribute.
@@ -92,6 +103,15 @@ type barsBuild struct {
 
 	volume, area iv
 	moment       [3]iv // about the frame's origin
+	ends         [][2]*topo.Face
+}
+
+// endOf tells which flat end of pp's prism f is: zero at Z0, one at Z1.
+func endOf(pp prismrecord.Payload, f *topo.Face) int {
+	if f.CapRecord != nil && f.CapRecord.Z == pp.Z1 {
+		return 1
+	}
+	return 0
 }
 
 // part is a face like the given one, with area.
@@ -168,6 +188,12 @@ func (b *barsBuild) commonPart(cut Cut, tool Tool, wall *topo.Face) error {
 func (b *barsBuild) union(ctx context.Context, env topo.Env, p Bars, cuts []Cut, wall *topo.Face) error {
 	b.addBar(b.body, b.scale)
 	shell, wallArea, scale := b.body.Lumps[0].Shells[0], faceArea(wall), b.scale
+	b.ends = make([][2]*topo.Face, 1, len(cuts)+1)
+	for _, f := range shell.Faces {
+		if f != wall {
+			b.ends[0][endOf(p.Shaft, f)] = f
+		}
+	}
 	for i, cut := range cuts {
 		tool := p.Tools[i]
 		bar, whole, err := operand(ctx, env, tool.Prism, tool.Faces)
@@ -197,10 +223,7 @@ func (b *barsBuild) union(ctx context.Context, env topo.Env, p Bars, cuts []Cut,
 				continue
 			}
 			// Each rim of the bar's wall goes to the piece on its side.
-			m := 0
-			if end.CapRecord != nil && end.CapRecord.Z == tool.Prism.Z1 {
-				m = 1
-			}
+			m := endOf(tool.Prism, end)
 			if cut.Stops[m] {
 				continue
 			}
@@ -222,6 +245,7 @@ func (b *barsBuild) union(ctx context.Context, env topo.Env, p Bars, cuts []Cut,
 				shell.Faces = append(shell.Faces, end)
 			}
 		}
+		b.ends = append(b.ends, ends)
 		if err := b.mouths(cut, barScale, [2]*topo.Face{wall, wall}, bars); err != nil {
 			return err
 		}

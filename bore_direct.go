@@ -70,19 +70,18 @@ func directBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, 
 
 // exactMesh builds the mesh of body, the result of an operation on a and b, straight from its faces.
 func exactMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerID) (*Body, error) {
-	p, bars := ownNode(body).ReadPayload().(boredshaft.Bars)
-	if !bars {
+	var mesh *crossmesh.Mesh
+	var err error
+	switch p := ownNode(body).ReadPayload().(type) {
+	case boredshaft.Payload:
 		return boredMesh(ctx, d, body, a, b, ref)
+	case boredshaft.Bars:
+		mesh, err = barsMesh(ctx, p, body.cut.parts)
+	case boredshaft.Pipe:
+		mesh, err = pipeMesh(ctx, p, body.cut.parts)
+	default:
+		return nil, ErrUnsupported
 	}
-	model, err := p.Model()
-	if err != nil {
-		return nil, err
-	}
-	tol, err := partChords(ctx, body.cut.parts)
-	if err != nil {
-		return nil, err
-	}
-	mesh, err := crossmesh.BuildBars(ctx, model, p.Common, tol)
 	if err != nil {
 		return nil, err
 	}
@@ -92,6 +91,49 @@ func exactMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 	}
 	topo.InheritHeldChecks(ctx, ownNode(out), body.cut.parts)
 	return out, nil
+}
+
+// barsMesh meshes joined bars, or the common part of two. parts are the bars, the thickest first.
+func barsMesh(ctx context.Context, p boredshaft.Bars, parts []*topo.Body) (*crossmesh.Mesh, error) {
+	model, err := p.Model()
+	if err != nil {
+		return nil, err
+	}
+	tol, err := partChords(ctx, parts)
+	if err != nil {
+		return nil, err
+	}
+	return crossmesh.BuildBars(ctx, model, p.Common, tol)
+}
+
+// pipeMesh meshes bored bars. parts are the bars and then the tools of the bores, each with its thickest first.
+func pipeMesh(ctx context.Context, p boredshaft.Pipe, parts []*topo.Body) (*crossmesh.Mesh, error) {
+	outer, err := p.Outer.Model()
+	if err != nil {
+		return nil, err
+	}
+	inner, err := p.Inner.Model()
+	if err != nil {
+		return nil, err
+	}
+	bars := 1 + len(p.Outer.Tools)
+	if len(parts) != bars+1+len(p.Inner.Tools) {
+		return nil, ErrUnsupported
+	}
+	outerTol, err := partChords(ctx, parts[:bars])
+	if err != nil {
+		return nil, err
+	}
+	innerTol, err := partChords(ctx, parts[bars:])
+	if err != nil {
+		return nil, err
+	}
+	bar, bore, err := booleaneval.CutChords(ctx, parts[0], parts[bars])
+	if err != nil {
+		return nil, err
+	}
+	outerTol[0], innerTol[0] = min(outerTol[0], bar), min(innerTol[0], bore)
+	return crossmesh.BuildPipe(ctx, outer, inner, p.Rings, outerTol, innerTol)
 }
 
 // partChords are the chord tolerances that the Booleans of the first of parts with each other one ask for: the least of them
@@ -159,11 +201,13 @@ func exactBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, b
 	var out *topo.Body
 	env := envOf(documentNode(d), ref)
 	if op == meshbool.OpCut {
-		p, ok := boredshaft.Of(ownNode(a), ownNode(b))
-		if !ok {
+		if p, ok := boredshaft.Of(ownNode(a), ownNode(b)); ok {
+			out, err = boredshaft.Build(ectx, env, p)
+		} else if p, ok := boredshaft.PipeOf(ownNode(a), ownNode(b)); ok {
+			out, err = boredshaft.BuildPipe(ectx, env, p)
+		} else {
 			return nil, false, nil
 		}
-		out, err = boredshaft.Build(ectx, env, p)
 	} else {
 		p, ok := boredshaft.BarsOf(ownNode(a), ownNode(b), op == meshbool.OpIntersect)
 		if !ok {

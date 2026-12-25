@@ -33,7 +33,9 @@ func (m *Mesh) Body(ctx context.Context, env topo.Env, own *topo.Body, single *f
 	bore := FirstBore
 	for i, f := range faces {
 		face := Wall
-		if m.bars {
+		if m.pipe != nil {
+			face = m.pipe.face(f, faces[:i])
+		} else if m.bars {
 			face = m.barFace(f, faces[:i])
 		} else if s, flat := f.Surface.(surfacegeom.Plane); flat {
 			// The rims' first vertices are on the two ends.

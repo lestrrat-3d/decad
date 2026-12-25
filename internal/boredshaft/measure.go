@@ -228,15 +228,15 @@ func ClearOutside(a, b Cut) bool {
 }
 
 // stopsInside reports whether the flat end of c's bar at the place at is proven
-// inside a shaft of radius R and height height. A point of the end at (x, y) of the
+// inside a shaft of radius R between the heights low and high. A point of the end at (x, y) of the
 // bar's cross-section lies e + x along Normal and at·Sin − y·Cos across it from the
 // shaft's axis, and at most the bar's radius above or below the end's middle.
-func stopsInside(R iv, height float64, c Cut, at iv) bool {
+func stopsInside(R iv, low, high float64, c Cut, at iv) bool {
 	abs := func(x iv) iv { return intervaljet.Point(x.Abs()) }
 	side := abs(c.Offset).Add(c.Radius)
 	ahead := abs(at.Mul(c.Sin)).Add(abs(c.Cos).Mul(c.Radius))
 	middle := c.Foot[2].Add(at.Mul(c.Cos))
-	return side.Sq().Add(ahead.Sq()).Hi < R.Sq().Lo && middle.Sub(c.Radius).Lo > 0 && middle.Add(c.Radius).Hi < height
+	return side.Sq().Add(ahead.Sq()).Hi < R.Sq().Lo && middle.Sub(c.Radius).Lo > low && middle.Add(c.Radius).Hi < high
 }
 
 // pi encloses π.

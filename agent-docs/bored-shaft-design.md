@@ -87,7 +87,7 @@ its centroid the quotient of the remaining first moment and volume. The mouth ed
 |---|---|
 | Volume, Area, Centroid, Faces, Edges, selectors | own |
 | A later bore in the class | own, plus one tool |
-| `Body.Section` | the two operands, through the operation history (`agent-docs/section-design.md`) |
+| `Body.Section` | the two operands, through the operation history (`agent-docs/section-design.md`); refused where an operand is itself a Boolean result |
 | Tessellate and every reader of a mesh | second, with facets named by the own faces where the two shapes' faces match |
 | Verify | second, or the own one with the refusal as its held check where the second was refused |
 | Any other operation | second, as for every body with two shapes |
@@ -203,3 +203,26 @@ wall area, the bore's wall area and the first moment that `Measure` encloses:
 - Copies of one bar have the same origins on all their wall pieces. The record tells them apart by their cylinders.
 - `Document.IntersectionVolume` builds the same common part as `Intersect` and returns its volume, so the two agree and fall
   back together.
+
+## Pipes
+
+A union of bars may then be bored: first through the thickest bar, then along each of any others. `boredshaft.Pipe` holds two
+unions of bars, `Outer` and `Inner`, and the body is Outer less Inner. Bores cut in another order, or before the last join, keep
+the Boolean.
+
+- `Bars.trim` ends each bore at the flat ends of the bars it runs along and passes, so Inner lies in Outer. The bore runs along a
+  bar where the two axes are parallel within `level`, and the bore's circle is proven inside the bar's at both flat ends
+  (`along`). It need not share the bar's axis. The place of the end on the bore's own prism is known within a bound, which the
+  prism records as `Z0Delta` and `Z1Delta`. A bore that ends in the very plane of the bar's end needs no bound.
+- Inner is a joined union in the class above, with the thickest bar's bore as its shaft. So each other bore passes the wall of
+  that bore, is apart from the others outside it, and ends at a bar's flat end or in the hollow. An end in a wall is refused, as
+  is one inside a bar.
+- What a bore's tool holds past the end that it opens must miss the other bars (`Pipe.clearOf`). The bore through the thickest
+  bar needs no such check: no bar has a point as near to its axis past its ends, as §3 proves of every joined bar's heights.
+- `BuildPipe` builds both unions and turns Inner inside out. Its walls face the hollow, its edges change between convex and
+  concave, and its loops run the other way. Each flat end of a bore leaves a ring: the bar's end loses the disc and takes its rim
+  as a second loop.
+- The volume and the first moment are Outer's less Inner's. The area is the sum of both, less twice each opened disc.
+- `crossmesh.BuildPipe` meshes both unions with `BuildBars` and turns Inner's facets round. An opened end is the plane polygon
+  between the two rims there. The true solids differ from the two meshes in the cells of either, so their volume and area errors
+  add up. With every corner at its true place a ring is the bar's end less the bore's, so it adds only its corners' move.

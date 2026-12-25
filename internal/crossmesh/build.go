@@ -38,7 +38,9 @@ type Mesh struct {
 	// and Area what the area of any set of facets misses.
 	Volume, Area, Rest float64
 	Cells              []topo.ErrorCell
-	bars               bool // the faces are those of two crossing bars (bars.go)
+	bars, common       bool    // the faces are those of joined bars, or of the common part of two (bars.go)
+	pipe               *pipe   // the parts of a mesh of bored bars (pipe.go)
+	move               float64 // how far a held corner may be from its true place
 }
 
 // declined is the refusal of a pair the Boolean then meshes.
@@ -359,7 +361,7 @@ func (b *builder) finish(budget *proofbound.WorkBudget) (*Mesh, error) {
 	}
 	out.Rest = proofbound.SweptVolumeAllow(b.move, area)
 	out.Volume = proofbound.AbsSumUpper(out.Volume, out.Rest)
-	out.Area = up(out.Area)
+	out.Area, out.move = up(out.Area), b.move
 	for i := range out.Bound {
 		out.Bound[i] = up(out.Bound[i] + b.move)
 	}
