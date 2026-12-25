@@ -1457,10 +1457,11 @@ this cap too (surface-intersection §3.1). Every other scene keeps the standard
 cap.
 
 **A work budget past that.** The many-prism stacked build and the extended
-one-scene `Union` (Part K §5.3) take the same kind of scene up to
-`16·MaxArrangementSegments` segments, 256 whole circles
+one-scene `Union` (Part K §5.3) take a scene of up to
+`16·MaxArrangementSegments` segments of any kind, 256 whole circles or about 245 slots
 (`prismcells.BudgetedSceneLimit`). A segment count cannot bound such a scene:
-256 circles that all cross one another meet in about 65,000 places. So a scene
+256 circles that all cross one another meet in about 65,000 places, and long
+lines can make every pair of segments one whose boxes overlap. So a scene
 past the cap above is arranged by sketch's `ProfilesContext`, which charges its
 work, records and bytes to a `prismcells.ArrangementBudget` and reads `ctx` as it
 goes. One budget covers every scene of a build: 2³⁴ units of work, 2²⁵ records
@@ -2623,8 +2624,8 @@ pair another route admits keeps that route's result.
 that merges its tools, first try `prismboolean.CutStackedMany`: the target less
 every tool, in one stacked build. It admits a target that is a turned solid, or
 that remembers its sources and is a BRep or a stack of more than one outer
-outline. The scene limit is the many-prism one, so a bolt circle past the pair
-Union's 16 whole circles builds. A miss unites the tools pair by pair as
+outline. The scene limit is the many-prism one, so a bolt circle or a ring of
+slots past the pair Union's cap builds. A miss unites the tools pair by pair as
 before. A stack of one outer outline always does, and stays a stack.
 
 ##### Cut by tools in turn
