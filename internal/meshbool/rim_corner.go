@@ -171,7 +171,7 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 	}
 	if len(along) > 0 {
 		var err error
-		if ma.Along, err = newAlongRead(ctx, ma, mb, op, along); err != nil {
+		if ma.Along, err = lateAlongRead(ctx, ma, mb, op, along); err != nil {
 			return false, err
 		}
 	}

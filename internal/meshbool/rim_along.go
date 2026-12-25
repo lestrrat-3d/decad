@@ -100,6 +100,34 @@ type AlongRead struct {
 	work []int64
 	// Open says that an edge could not be followed, so there is no answer, and edges lacks some.
 	Open bool
+	// pending holds the operands until Follow has found the edges, and nil after.
+	pending *[2]*BoolMesh
+}
+
+// lateAlongRead is newAlongRead that leaves the search for the edges to Follow, so an operation that ends before anybody
+// asks for them does not pay for it. Where ctx carries a budget that later steps draw on too (proofbound.WithWork), the
+// search runs at once: it draws on that budget, so to skip it could change what those steps answer. Without one it can
+// only fail with ctx.
+func lateAlongRead(ctx context.Context, a, b *BoolMesh, op OperationKind, points []AlongPoint) (*AlongRead, error) {
+	if proofbound.CarriedWork(ctx) != nil {
+		return newAlongRead(ctx, a, b, op, points)
+	}
+	return &AlongRead{op: op, Points: points, pending: &[2]*BoolMesh{a, b}}, nil
+}
+
+// Follow finds the edges where that was left for later, under ctx, and lets go of the whole operands. Until then r has no
+// answer. An error is not kept: the next call searches again. The operands must be as the mesh pass left them. It takes no
+// lock: an operation's own goroutine calls it, before the result that hands r to others exists.
+func (r *AlongRead) Follow(ctx context.Context) error {
+	if r.pending == nil {
+		return nil
+	}
+	found, err := newAlongRead(ctx, r.pending[0], r.pending[1], r.op, r.Points)
+	if err != nil {
+		return err
+	}
+	*r = *found
+	return nil
 }
 
 // newAlongRead finds the edges that hang together with points and keeps what reading the bounds near them needs.
@@ -185,7 +213,7 @@ func (r *AlongRead) Edges() ([]SurfacePatch, bool) {
 	for _, e := range r.edges {
 		out = append(out, SurfacePatch{A: e.s[0], B: e.s[1], Radius: e.radius})
 	}
-	return out, !r.Open
+	return out, !r.Open && r.pending == nil
 }
 
 // compact returns what the read of a surface bound needs of bm, without the exact coordinates and the tables that whole
@@ -279,7 +307,7 @@ type SurfacePatch = topo.SurfacePatch
 // the edges to read, all where it is nil: the bounds of the others stay unset until a later call reads them. Under
 // topo.WithoutLoose a read of some edges ends at the first loose bound, with topo.ErrLoosePatch. Calls must not overlap.
 func (r *AlongRead) Patches(ctx context.Context, own [2][]SurfacePatch, want []bool) ([]SurfacePatch, bool, error) {
-	if r.Open {
+	if r.Open || r.pending != nil {
 		return nil, false, ctx.Err()
 	}
 	if r.known == nil {

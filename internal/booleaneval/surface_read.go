@@ -188,6 +188,12 @@ func markUnplaced(body *topo.Body, mesh *topo.Mesh, bm *meshbool.BoolMesh) {
 func bindSurface(ctx context.Context, payload *facetedrecord.Payload, a, b *topo.Body, s operandSurfaces, window, round float64,
 	bmA, bmB *meshbool.BoolMesh, dPair float64) error {
 	own := bmA.Along
+	if own != nil {
+		// This is the first step that asks for the creases, and only an attempt that got this far pays for them.
+		if err := own.Follow(ctx); err != nil {
+			return err
+		}
+	}
 	if err := bindUnplaced(ctx, payload, own, round, bmA, bmB); err != nil {
 		return err
 	}

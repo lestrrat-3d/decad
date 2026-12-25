@@ -458,7 +458,9 @@ a thin facet can point far off. A corner that moved by no rounding adds no turn.
 An unplaced corner (§3.2.1) has no `β`, but the held and the true surface stay close together there. A **patch**
 (`topo.SurfacePatch`) states that for one edge: within `Radius` of the segment the two surfaces lie within `Bound` = `E` of
 each other. `meshbool.newAlongRead` finds the edges when the Boolean is built, and `AlongRead.Patches` bounds them on the
-first read.
+first read. The search waits until the result's surface check is made (`AlongRead.Follow`), so an attempt that ends before that
+does not make it. It runs in the mesh pass where the context carries a work budget (`proofbound.WithWork`): it draws on that
+budget, so to skip it could change what a later step of the same attempt answers.
 
 **The edges.** Start at the corner and follow the creases that hang together with it by the places of §3.2.1
 (`alongCreases`). The true corner lies in one of those places, so it lies within `Radius` of one of the edges found, for
