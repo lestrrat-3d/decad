@@ -161,13 +161,25 @@ func resolveUnion(ctx context.Context, budget *proofbound.WorkBudget, pa, pb mom
 	if !resolved {
 		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, nil // §4.4: not a shape this increment covers
 	}
+	if cutDelta, err = restateExactCuts(budget, s, tags, &merged, chain, candidate, &sceneDelta, deltaA, deltaB, cutDelta, reexpress); err != nil {
+		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
+	}
+	return merged, sceneDelta, cutDelta, chain, true, nil
+}
+
+// restateExactCuts restates merged, the loop that chain assembles, with whole segments between the exact points its cuts stand
+// for, where every one is proven. It returns the cut displacement that is left, and takes the charges such a loop no longer
+// owes off sceneDelta and reexpress.
+func restateExactCuts(budget *proofbound.WorkBudget, s *sketch.Sketch, tags map[sketch.Entity]Origin, merged *momentinput.Profile,
+	chain []sketch.BoundaryEdge, candidate unionCandidate, sceneDelta *SceneDelta, deltaA, deltaB, cutDelta float64,
+	reexpress *Reexpression) (float64, error) {
 	// §4.2: retain the certified line junctions of a mixed loop. A later
 	// Cut otherwise walks two rounded parameters into distinct endpoints.
 	if candidate.arc && !candidate.excluded && cutDelta != 0 && reexpress.Identity && !sceneDelta.HasSharedSpans() &&
 		sceneDelta.Merged(deltaA, deltaB, reexpress.Delta, 0) == 0 {
 		exact, ok, err := exactUnionLoop(budget, s, len(tags), chain, merged.Outer.Segments)
 		if err != nil {
-			return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
+			return 0, err
 		}
 		if ok {
 			merged.Outer.Segments, cutDelta = exact, 0
@@ -184,14 +196,14 @@ func resolveUnion(ctx context.Context, budget *proofbound.WorkBudget, pa, pb mom
 		proofbound.AbsSumUpper(deltaA, deltaB, sceneDelta.A, sceneDelta.B) == 0 {
 		exact, ok, err := exactLineLoop(budget, s, tags, sceneDelta.shared, chain, merged.Outer.Segments)
 		if err != nil {
-			return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
+			return 0, err
 		}
 		if ok {
 			// Every span lies on one exact line, so no gap is left to charge.
 			merged.Outer.Segments, cutDelta, sceneDelta.Crossing, reexpress.Delta = exact, 0, 0, 0
 		}
 	}
-	return merged, sceneDelta, cutDelta, chain, true, nil
+	return cutDelta, nil
 }
 
 // ResolveCrossing is the shared resolution shape behind both builders
@@ -210,12 +222,17 @@ func ResolveCrossing(ctx context.Context, budget *proofbound.WorkBudget, pa, pb 
 		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, nil
 	}
 
-	merged, cutDelta, chain, mergedResolved, err := MergeWithChain(budget, selected)
+	var candidate unionCandidate
+	merged, cutDelta, chain, mergedResolved, err := mergeWithChain(budget, nil, selected, &candidate)
 	if fallBack, err := AmplifiedFallback(sceneDelta.Amplified, err); fallBack || err != nil {
 		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
 	}
 	if !mergedResolved {
 		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, nil
+	}
+	if cutDelta, err = restateExactCuts(budget, sceneDelta.scene, sceneDelta.origins, &merged, chain, candidate, &sceneDelta,
+		deltaA, deltaB, cutDelta, reexpress); err != nil {
+		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
 	}
 	return merged, sceneDelta, cutDelta, chain, true, nil
 }
@@ -252,7 +269,7 @@ func ResolveCrossingCells(ctx context.Context, budget *proofbound.WorkBudget, pa
 	if len(profiles) == 0 {
 		return nil, SceneDelta{}, false, nil // §4.4: the scene holds no bounded cell at all
 	}
-	sceneDelta.origins, sceneDelta.cells = tags, profiles
+	sceneDelta.scene, sceneDelta.origins, sceneDelta.cells = s, tags, profiles
 	matterA, matterB, resolved, err := Classify(budget, tags, profiles)
 	if err != nil {
 		return nil, SceneDelta{}, false, err
