@@ -199,6 +199,7 @@
 4	0.01	TestBooleanHistoryInputsChargesBeforeItReads
 4	0.01	TestScaleSourceGroupsChargesEachRead
 4	1.66	TestLocatedErrorHoldsEverySliver
+4	0.46	TestOnlyBooleansThinTheirOperands
 5	0.10	TestAxialLoftPrismUnionManyIndependentTabs
 5	18.80	TestBlindGroupFaceLedger
 5	0.60	TestBooleanDispatchAnalyticPrefix

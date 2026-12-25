@@ -2135,12 +2135,14 @@ Boolean before the pair is cut.
 - **Charges.** The area and the volume between the old facets and the new ones join the
   operand's bounds, as does the distance the surface moved. The occupancy record adds
   that distance to its drift and its crossing bound (body refine §6).
-- **When.** Only a faceted operand of 1024 facets or more with one plain bound per
-  corner is thinned, and only when an eighth of its facets go. The body keeps its own
-  mesh: the thinned one exists for the cut alone, so a body keeps its
-  readings.
-- **Check.** The result records the check that no new facet passes through another.
-  `Verify` runs it, and the cut does not.
+- **When.** Only a Boolean that builds a body thins its operands. The operand must be
+  faceted, have 1024 facets or more and one plain bound per corner, and lose at least an
+  eighth of its facets. The body keeps its own mesh: the thinned one exists for the cut
+  alone, so a body keeps its readings, and every other reader sees the held mesh.
+- **Embedding.** Another sheet can stand closer to a patch than the patch's corners stand
+  to its plane. `EnforceHeldEmbedding` therefore reads every new facet against the facets
+  near it, and the operand keeps its own mesh when one crosses. The answer decides which
+  mesh the cut uses, so it is found in the cut and not in `Verify`.
 
 ### 9.1 A `Cut` that lost a point of its true boundary
 

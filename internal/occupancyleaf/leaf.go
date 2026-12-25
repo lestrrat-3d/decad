@@ -46,8 +46,8 @@ func Of(body *topo.Body, mesh *topo.Mesh) *occupancy.Record {
 	switch p := body.Payload.(type) {
 	case facetedrecord.Payload:
 		rec := p.OccupancyRecord()
-		if rec != nil && mesh.Thinned != nil {
-			return rec.Thinned(mesh.Thinned.Move)
+		if rec != nil && mesh.ThinMove > 0 {
+			return rec.Thinned(mesh.ThinMove)
 		}
 		return rec
 	case prismrecord.Payload:

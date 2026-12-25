@@ -2,6 +2,7 @@ package meshbool
 
 import (
 	"context"
+	"errors"
 	"math"
 	"slices"
 
@@ -66,16 +67,18 @@ type thinner struct {
 	removed            int
 	// hubs marks the vertices the new facets share.
 	hubs []bool
+	// near holds a ring's vertices while linked reads a neighbour's facets.
+	near map[int]bool
 }
 
 // ThinOperand returns m without each vertex whose facets make one flat patch of a
 // source face, or two that meet along a straight seam through it. Such a vertex
 // moves along the surface to a neighbour, which takes the remaining facets. The
 // result states bounds against the same body: it charges the area and volume the
-// moves changed, and its Thinned checks that they folded no facet through another. It
-// shares no changed slice with m, and is m itself when m is small, when too few
-// facets would go or when m states no vertex bounds. Every vertex visit and every
-// facet a visit reads charges budget one step.
+// moves changed. It shares no changed slice with m, and is m itself when m is
+// small, when too few facets would go, when a new facet would cross another, or
+// when m states no vertex bounds. Every vertex visit and every facet a visit
+// reads charges budget one step.
 //
 // A vertex stays where a new facet would claim less than the ones it replaces, or
 // where the move is not negligible beside that claim. A facet held exactly
@@ -86,7 +89,7 @@ func ThinOperand(ctx context.Context, budget *proofbound.WorkBudget, m *topo.Mes
 		return m, nil
 	}
 	t := &thinner{verts: m.Vertices, tris: slices.Clone(m.Triangles), src: m.Source, beta: slices.Clone(m.VertexBound),
-		gone: make([]bool, len(m.Triangles)), incident: make([][]int, len(m.Vertices)), hubs: make([]bool, len(m.Vertices))}
+		gone: make([]bool, len(m.Triangles)), incident: make([][]int, len(m.Vertices)), hubs: make([]bool, len(m.Vertices)), near: make(map[int]bool, maxThinRing)}
 	uses := make([]int, len(m.Vertices))
 	for _, tri := range m.Triangles {
 		if err := budget.Step(); err != nil {
@@ -99,11 +102,17 @@ func ThinOperand(ctx context.Context, budget *proofbound.WorkBudget, m *topo.Mes
 	size := 0.0
 	backing := make([]int, 3*len(m.Triangles))
 	for v, n := range uses {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
 		p := m.Vertices[v]
 		size = max(size, math.Abs(p.X), math.Abs(p.Y), math.Abs(p.Z))
 		t.incident[v], backing = backing[:0:n], backing[n:]
 	}
 	for f, tri := range m.Triangles {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
 		for _, v := range tri {
 			t.incident[v] = append(t.incident[v], f)
 		}
@@ -128,7 +137,19 @@ func ThinOperand(ctx context.Context, budget *proofbound.WorkBudget, m *topo.Mes
 	if t.removed*thinGain < len(m.Triangles) {
 		return m, nil
 	}
-	return t.mesh(m), nil
+	out, moved, err := t.mesh(budget, m)
+	if err != nil {
+		return nil, err
+	}
+	// A patch may close on another sheet that stood within the patch's height.
+	h := HeldRounding{Verts: out.Vertices, Tris: out.Triangles, Moved: moved, Movable: make([]bool, len(moved))}
+	if _, err := EnforceHeldEmbedding(ctx, h); err != nil {
+		if _, folds := errors.AsType[*HeldFoldError](err); folds {
+			return m, nil
+		}
+		return nil, err
+	}
+	return out, nil
 }
 
 // remove removes vertex v if it can go, and reports whether it did.
@@ -172,13 +193,18 @@ func (t *thinner) remove(budget *proofbound.WorkBudget, v int) (bool, error) {
 	}
 	hub, best := -1, thinHeight*t.step
 	try := func(u int) error {
-		if _, err := budget.StepN(uint64(n + len(t.incident[u]))); err != nil {
+		if _, err := budget.StepN(uint64(n)); err != nil {
 			return err
 		}
-		if h := t.leastHeight(u, patches); h > best && t.linked(u) {
+		h := t.leastHeight(u, patches)
+		if !(h > best) {
+			return nil
+		}
+		ok, err := t.linked(budget, u)
+		if ok {
 			hub, best = u, h
 		}
-		return nil
+		return err
 	}
 	if len(patches) == 2 {
 		for _, u := range seam {
@@ -359,21 +385,31 @@ func (t *thinner) leastHeight(u int, patches []thinPatch) float64 {
 }
 
 // linked reports whether u shares only its two neighbours in the ring with the
-// removed vertex, so that the move joins no two sheets of the surface.
-func (t *thinner) linked(u int) bool {
-	shared := 0
+// removed vertex, so that the move joins no two sheets of the surface. It reads
+// each of u's facets once and charges budget one step for it.
+func (t *thinner) linked(budget *proofbound.WorkBudget, u int) (bool, error) {
+	clear(t.near)
 	for _, w := range t.ring {
-		if w.a == u {
+		if w.a != u {
+			t.near[w.a] = false
+		}
+	}
+	shared := 0
+	for _, f := range t.incident[u] {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
+		if t.gone[f] {
 			continue
 		}
-		for _, f := range t.incident[u] {
-			if tri := t.tris[f]; !t.gone[f] && (tri[0] == w.a || tri[1] == w.a || tri[2] == w.a) {
+		for _, c := range t.tris[f] {
+			if seen, ring := t.near[c]; ring && !seen {
+				t.near[c] = true
 				shared++
-				break
 			}
 		}
 	}
-	return shared == 2
+	return shared == 2, nil
 }
 
 // move gives v's facets to u and charges the change. With h the patch's height,
@@ -421,17 +457,24 @@ func (t *thinner) move(v, u int, patches []thinPatch) {
 	t.hubs[u] = true
 }
 
-// mesh returns the thinned copy of m.
-func (t *thinner) mesh(m *topo.Mesh) *topo.Mesh {
+// mesh returns the thinned copy of m and marks its hubs. Each vertex and facet
+// of m charges budget one step.
+func (t *thinner) mesh(budget *proofbound.WorkBudget, m *topo.Mesh) (*topo.Mesh, []bool, error) {
 	out := &topo.Mesh{Bound: 0, CoordBound: m.CoordBound, SymDiffOK: true, BoundaryOK: m.BoundaryOK,
 		VolSymDiff: proofbound.AbsSumUpper(m.VolSymDiff, t.volume), AreaSlack: proofbound.AbsSumUpper(m.AreaSlack, t.area),
 		FaceBound: make(map[*topo.Face]float64, len(m.FaceBound))}
 	remap := make([]int, len(m.Vertices))
 	for i := range remap {
+		if err := budget.Step(); err != nil {
+			return nil, nil, err
+		}
 		remap[i] = -1
 	}
 	var moved []bool
 	for f, tri := range t.tris {
+		if err := budget.Step(); err != nil {
+			return nil, nil, err
+		}
 		if t.gone[f] {
 			continue
 		}
@@ -451,10 +494,6 @@ func (t *thinner) mesh(m *topo.Mesh) *topo.Mesh {
 		out.Source = append(out.Source, face)
 	}
 	out.Located = m.Located.Of(m.Vertices, m.Triangles, m.VolSymDiff).Moved(out.Vertices, out.Triangles, out.VolSymDiff, t.volume)
-	h := HeldRounding{Verts: out.Vertices, Tris: out.Triangles, Moved: moved, Movable: make([]bool, len(moved))}
-	out.Thinned = &topo.Thinning{Move: t.lift, Check: topo.NewHeldCheck(func(ctx context.Context) error {
-		_, err := EnforceHeldEmbedding(ctx, h)
-		return err
-	})}
-	return out
+	out.ThinMove = t.lift
+	return out, moved, nil
 }
