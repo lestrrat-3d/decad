@@ -14,6 +14,9 @@ import (
 type SurfacePatch struct {
 	A, B                r3.Vec
 	Radius, Bound, Area float64
+	// Loose says that Bound is a witness reading (meshbool.witnessBound): it holds, but it is too wide for an operation to
+	// work on. A check with such a patch refuses as one without a bound does, and still states its patches.
+	Loose bool
 }
 
 // NewSurfaceCheck returns a check whose answer is also a value: the patches read gives (SurfacePatches). It refuses where
@@ -26,9 +29,33 @@ func NewSurfaceCheck(edges []SurfacePatch, read func(ctx context.Context, want [
 	c.run = func(ctx context.Context) error {
 		var err error
 		c.patches, err = read(ctx, nil)
+		c.stated = err != nil && c.patches != nil
 		return err
 	}
 	return c
+}
+
+// statedPatches is SurfacePatches for a reader that only states how far apart the surfaces lie: a check that refuses over
+// a loose patch alone still gives its patches. ok is false where one gives none.
+func statedPatches(ctx context.Context, checks []*HeldCheck) (patches []SurfacePatch, ok bool) {
+	for _, c := range checks {
+		if err := c.Run(ctx); err != nil {
+			if answered, _ := c.Answer(); !answered || !c.stated {
+				return nil, false
+			}
+		}
+		patches = append(patches, c.patches...)
+	}
+	return patches, true
+}
+
+// StatedSurface is the largest bound of the patches of checks, loose ones included. ok is false where one has no bound.
+func StatedSurface(ctx context.Context, checks []*HeldCheck) (bound float64, ok bool) {
+	patches, ok := statedPatches(ctx, checks)
+	for _, p := range patches {
+		bound = max(bound, p.Bound)
+	}
+	return bound, ok
 }
 
 // SurfaceChecks is the checks of b that state patches.
@@ -126,8 +153,8 @@ func (b *Body) SurfaceBound(ctx context.Context) (float64, error) {
 // SurfaceArea is how much more than its held area bound says b's area, or that of one of its faces, may be off: the sum
 // over b's patches. It is 0 where b has none, and where one has no bound, which SettledWide covers.
 func (b *Body) SurfaceArea(ctx context.Context) float64 {
-	patches, err := SurfacePatches(ctx, b.SurfaceChecks())
-	if err != nil {
+	patches, ok := statedPatches(ctx, b.SurfaceChecks())
+	if !ok {
 		return 0
 	}
 	sum := 0.0
@@ -151,14 +178,17 @@ func MovedSurfaces(checks []*HeldCheck, place func(r3.Vec) r3.Vec, stretch, roun
 			for k, p := range patches {
 				grow := func(x float64) float64 { return proofbound.AbsSumUpper(proofbound.ProductUpper(x, stretch), 2*round) }
 				moved[k] = SurfacePatch{A: place(p.A), B: place(p.B), Radius: grow(p.Radius), Bound: grow(p.Bound),
-					Area: proofbound.ProductUpper(proofbound.ProductUpper(p.Area, stretch), stretch)}
+					Area: proofbound.ProductUpper(proofbound.ProductUpper(p.Area, stretch), stretch), Loose: p.Loose}
 			}
 			return moved
 		}
 		out[i] = NewSurfaceCheck(move(c.edges), func(ctx context.Context, want []bool) ([]SurfacePatch, error) {
 			if want == nil {
-				patches, err := SurfacePatches(ctx, source)
-				return move(patches), err
+				err := c.Run(ctx)
+				if answered, _ := c.Answer(); !answered || err != nil && !c.stated {
+					return nil, err
+				}
+				return move(c.patches), err
 			}
 			patches, err := c.patchesOf(ctx, want)
 			return move(patches), err
@@ -176,6 +206,9 @@ func (m *Mesh) SurfaceBound(ctx context.Context) (float64, error) {
 	}
 	patches, err := SurfacePatches(ctx, m.Surface)
 	if err != nil {
+		if stated, ok := StatedSurface(ctx, m.Surface); ok {
+			return max(m.Bound, stated), ctx.Err()
+		}
 		if m.LateReach == 0 {
 			return math.MaxFloat64, ctx.Err() // Nothing states how far off the surface is.
 		}
@@ -197,6 +230,9 @@ func (b *Body) SettledWide(ctx context.Context) *WideBound {
 	for _, c := range b.SurfaceChecks() {
 		if c.Run(ctx) == nil {
 			continue
+		}
+		if answered, _ := c.Answer(); answered && c.stated {
+			continue // Its patches all have a bound, and the readers of SurfaceBound state it.
 		}
 		if b.LateWide == nil {
 			return &WideBound{Reach: math.MaxFloat64, Area: math.MaxFloat64}

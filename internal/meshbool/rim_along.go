@@ -406,7 +406,14 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 				by = own[1]
 				e = creaseBound(by, found[i])
 			}
-			out[i] = SurfacePatch{A: found[i].s[0], B: found[i].s[1], Radius: found[i].radius, Bound: e, Area: windowArea(by, found[i])}
+			loose := false
+			if math.IsInf(e, 1) && by[0].err == nil && by[1].err == nil {
+				// No reading of the faces answers. One point that both boundaries pass near still bounds the window, with
+				// the patches in the facets' bounds, which hold wherever the point lies.
+				by = own[1]
+				e, loose = witnessBound(by, found[i]), true
+			}
+			out[i] = SurfacePatch{A: found[i].s[0], B: found[i].s[1], Radius: found[i].radius, Bound: e, Area: windowArea(by, found[i]), Loose: loose}
 			if math.IsInf(e, 1) || by[0].err != nil || by[1].err != nil {
 				failed.Store(true)
 			}
