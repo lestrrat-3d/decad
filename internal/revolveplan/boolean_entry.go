@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
+	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
 )
 
@@ -42,8 +43,14 @@ func PrepareCommonAxis(ctx context.Context, op meshbool.OperationKind,
 // from, and reports false to leave the pair to another route.
 func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Payload,
 	source func(prismcells.Origin) ([]provenance.Ref, bool, error)) (Payload, bool, bool, error) {
-	if !CommonAxisPair(ra, rb) {
-		return Payload{}, false, false, nil
+	mirrored := !CommonAxisPair(ra, rb)
+	var mirror r3.Transform
+	if mirrored {
+		m, ok := axisMirror(ra, rb)
+		if !ok {
+			return Payload{}, false, false, nil
+		}
+		mirror = m
 	}
 	budget := proofbound.NewWorkBudget(ctx)
 	for _, p := range []momentinput.Profile{ra.Profile, rb.Profile} {
@@ -66,14 +73,24 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 	} else if !within {
 		return Payload{}, false, false, nil
 	}
-	reexpress, err := prismcells.NewReexpression(ra.Meridian().PlacementOperand(), rb.Meridian().PlacementOperand())
+	// meridianB is b's meridian in a's plane.
+	meridianB := rb.Profile
+	if mirrored {
+		restated, ok, err := mirrorMeridian(budget, rb, mirror)
+		if err != nil || !ok {
+			return Payload{}, false, false, err
+		}
+		meridianB = restated
+	}
+	// Both meridians are stated in a's plane here, so the map between them is the identity.
+	reexpress, err := prismcells.NewReexpression(ra.Meridian().PlacementOperand(), ra.Meridian().PlacementOperand())
 	if err != nil {
 		return Payload{}, false, false, err
 	}
 	if !reexpress.Identity {
 		return Payload{}, false, false, nil
 	}
-	s, tags, sceneDelta, err := prismcells.BuildScene(budget, ra.Profile, rb.Profile, reexpress)
+	s, tags, sceneDelta, err := prismcells.BuildScene(budget, ra.Profile, meridianB, reexpress)
 	if prismcells.IsWorkLimit(err) {
 		return Payload{}, false, false, nil
 	}
@@ -129,6 +146,15 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 	}
 	if err := prismcells.AuditMergeSection(budget, ra.Meridian(), profile); err != nil {
 		return Payload{}, false, false, err
+	}
+	if mirrored {
+		// The restated walk runs backwards; the source faces keep b's own order.
+		for entity, origin := range tags {
+			if origin.IsB {
+				origin.Segment = len(rb.Profile.Outer.Segments) - 1 - origin.Segment
+				tags[entity] = origin
+			}
+		}
 	}
 	sources, ok, err := revolveBooleanSources(ctx, source, tags, coincident, chain)
 	if err != nil || !ok {

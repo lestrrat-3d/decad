@@ -1760,6 +1760,27 @@ isolation, so no widening can lose a sign on a thin cell. One evaluation answers
 interval of a cell, because interval `l`'s ideal samples are the exact rotation
 of interval 0's about the axis and a rotation is an isometry.
 
+A cell clear of the axis takes the smaller of that integral and a second bound
+(`revolvemesh.RevolveTrapezoidAreaSlack`). The integral pairs points by `(t, u)`,
+so on a slanted or flat ring cell a triangle's constant density faces a true
+density that grows with the radius, and the result does not shrink with the step.
+The second bound pairs each true point with the point at the same angle and the same
+`t` in the flat trapezoid of the cell's four ideal corners. Both held triangles lie in
+that plane, so the diagonal does not matter. Let `h` be half the step, `phi` the
+angle from the chord's middle and `H = sqrt(z'^2 + rho'^2 * cos(h)^2)`:
+
+```text
+held density = H * rho(t) * cos(h) / cos(phi)^2
+true density = L * rho(t)
+cos(h)^2 <= held / true <= 1 / cos(h)        (L * cos(h) <= H <= L, abs(phi) <= h)
+abs(held - true) <= h^2 * true               (h <= 1)
+Ecell <= step^3 / 8 * (rho0 + rho1) * L
+```
+
+The last step but one uses `sin(h)^2 <= h^2` and `cos(h) >= 1 - h^2/2 >= 1/(1 + h^2)`.
+The gap is bounded at every point, so a kept subset is covered as above. Paired points lie on one radial ray at most
+the sagitta apart. A step above 2 rad keeps the integral alone.
+
 **T3's `Ecell` is certified interval subdivision.** A CIRCULAR generator has no
 closed-form sign decomposition. Matching the arc to its chord by the shared parameter gives
 the arc a CONSTANT speed `r*abs(dTheta)`, so `Jtrue` keeps the straight case's
