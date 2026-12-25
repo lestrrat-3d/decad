@@ -192,7 +192,10 @@ func attributeAll(ctx context.Context, result *topo.Body, operands []operand, bl
 		key := strings.Join(roles, "\x00")
 		origins, ok := attribute(f, operands)
 		if !ok && !group {
-			origins, ok = sourceFace(f, operands, blended)
+			var err error
+			if origins, ok, err = sourceFace(ctx, f, operands, blended); err != nil {
+				return nil, err
+			}
 		}
 		r, seen := byKey[key]
 		if !seen {

@@ -249,9 +249,9 @@ type Face struct {
 	// were merged. A merged face carries all contributing roles. Root
 	// Face.Origins converts it to the public FeatureRef form.
 	Origins []provenance.Ref
-	// Upstream is every operand role an analytic Boolean proved this face
-	// lies inside (agent-docs/prism-boolean-design.md §11): the origins of
-	// the one operand face on the same exact plane and side. A mesh Boolean,
+	// Upstream is every operand role an analytic Boolean gave this face
+	// (agent-docs/prism-boolean-design.md §11): the origins of the operand
+	// face it lies inside, or of each one that merged into it. A mesh Boolean,
 	// a placement, a scale and the sheet operations copy it from the face
 	// they descend from. It is separate from Origins, which tessellators,
 	// modify ops and Boolean recognizers key on. Root Face.Origins and the

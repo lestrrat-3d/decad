@@ -1543,13 +1543,16 @@ identity. Every other face, and a cap they leave undecided, takes step 5:
 4. F inherits the origins, own and upstream, of operand face G only when no
    face is undecided and G is the one face of either operand on P with the
    side step 2 asks for. Two candidates, as at the floor two flush boxes share,
-   leave F with nothing.
+   go to step 5.
 5. `sourceFace` rules out every operand face that cannot hold F, and F inherits
    the names of the one that is left. A face is ruled out when its surface is of
    another kind, when its surface's numbers differ by more than rounding
    (relative 1e-9), when it bounds the other side, or when a plane keeps the two
    outlines apart. Outlines that only touch, as where a level splits a wall,
-   are apart. Two faces left, or none, give F no name. A retained or `Faceted`
+   are apart. Where several faces are left and F is flat, F inherits the names of
+   each one proven to share area with it (`mergedOrigins`, by the clearance
+   kernel's `CoplanarRelation`); an undecided one gives none. No face left, or
+   several on a curved F, give F no name. A retained or `Faceted`
    tag is never ruled out. The comparison decides names only, never geometry.
    The result of a `Union` of separate prisms (`IsGroup`) takes no step 5: the
    blind Cut by such a group proves its names from a group without them.

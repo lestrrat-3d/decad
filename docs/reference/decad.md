@@ -5180,8 +5180,8 @@ Origins returns every feature role that created this face —
 canonicalization may merge coplanar faces, and a merged face carries ALL
 contributing roles (core §6.1). A mesh Boolean merges adjacent exactly coplanar faces of its two
 operands (agent-docs/union-face-merge-design.md), so such a face lists both operands' roles. A face of an analytic Boolean result also
-carries the roles of the one operand face it provably lies inside
-(agent-docs/prism-boolean-design.md §11).
+carries the roles of the operand face it lies inside or, where it is flat and several operand faces
+merged into it, of each one that provably shares area with it (agent-docs/prism-boolean-design.md §11).
 
 <a name="Face.Surface"></a>
 #### func (\*Face) Surface

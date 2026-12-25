@@ -1,6 +1,7 @@
 package boolupstream
 
 import (
+	"context"
 	"math"
 	"slices"
 	"strings"
@@ -61,16 +62,17 @@ func readOutline(f *topo.Face) outline {
 // flat face with an operand face attribute cannot place. A result's boundary
 // lies in its operands' boundaries, so when every operand face but one is on
 // another surface, bounds the other side, or holds no area of f, f lies inside
-// that one and inherits its names. ok is false where two are left, as for a
-// face that is part of both operands, or none.
+// that one and inherits its names. Where several are left, as for a face that both
+// operands' faces merged into, f inherits the names of each that is proven to share
+// area with it (mergedOrigins). ok is false where none is.
 //
 // blended reports that f may be a new face, which lies in no operand face. Then
 // an operand face that is not ruled out holds f only if both surfaces are read and,
 // for a blend's face, both outlines too.
-func sourceFace(f *topo.Face, operands []operand, blended bool) ([]provenance.Ref, bool) {
+func sourceFace(ctx context.Context, f *topo.Face, operands []operand, blended bool) ([]provenance.Ref, bool, error) {
 	mark := markOf(f)
 	var in outline
-	var found *topo.Face
+	var found []*topo.Face
 	for i := range operands {
 		o := &operands[i]
 		slack := 16 * rounding * (1 + mark.size + o.size)
@@ -94,16 +96,18 @@ func sourceFace(f *topo.Face, operands []operand, blended bool) ([]provenance.Re
 			if outlinesApart(in, out) || blended && !(in.hull && out.hull) && blendFace(f) {
 				continue
 			}
-			if found != nil {
-				return nil, false
-			}
-			found = g
+			found = append(found, g)
 		}
 	}
-	if found == nil {
-		return nil, false
+	switch len(found) {
+	case 0:
+		return nil, false, nil
+	case 1:
+		names, ok := originsOf(found[0])
+		return names, ok, nil
+	default:
+		return mergedOrigins(ctx, f, found)
 	}
-	return originsOf(found)
 }
 
 // blendFace reports that f carries the role of a fillet's or a chamfer's face, as
@@ -311,15 +315,8 @@ func reach(f *topo.Face, dir r3.Vec) (float64, bool) {
 			case surfacegeom.Ellipse3:
 				far = max(far, curve.Center.Dot(dir)+curve.SemiMajor.Base()*curve.Axis.Cross(dir).Len())
 			case surfacegeom.Arc3:
-				turn := func(to r3.Vec) float64 {
-					from := start.Sub(curve.Center)
-					angle := math.Atan2(from.Cross(to).Dot(curve.Axis), from.Dot(to))
-					if angle < 0 {
-						angle += 2 * math.Pi
-					}
-					return angle
-				}
-				if turn(curve.Axis.Cross(dir).Cross(curve.Axis)) <= turn(end.Sub(curve.Center))+rounding {
+				top := curve.Center.Add(curve.Axis.Cross(dir).Cross(curve.Axis))
+				if turnTo(curve, start, top) <= turnTo(curve, start, end)+rounding {
 					far = max(far, curve.Center.Dot(dir)+curve.Radius.Base()*curve.Axis.Cross(dir).Len())
 				}
 			default:
