@@ -241,7 +241,8 @@ func WalkSegmentArea(w survey2d.SegmentWalk, n int) float64 {
 		return math.Inf(1)
 	}
 	gap := sineGapUpper(proofbound.DivUpper(sweep, float64(n)))
-	return proofbound.ProductUpper(proofbound.ProductUpper(proofbound.ProductUpper(radius, radius)/2, float64(n)), gap)
+	// Halving the count is exact. Halving the square would round a subnormal to zero.
+	return proofbound.ProductUpper(proofbound.ProductUpper(proofbound.ProductUpper(radius, radius), float64(n)/2), gap)
 }
 
 // walkUppers bounds the radius and the sweep a circular walk denotes from above.
