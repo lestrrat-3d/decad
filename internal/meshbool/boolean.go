@@ -96,19 +96,6 @@ func ExpectedBooleanForOperand(kind BooleanExpectedKind, operand int, err error)
 	return &BooleanExpectedError{Kind: kind, Operand: operand, Err: err}
 }
 
-// ChainGateAnswer ends a mesh pass that was asked only for the chain-depth gate's answer (BoolMesh.StopAtChainGate).
-// Refusal is nil where the gate passed.
-type ChainGateAnswer struct{ Refusal error }
-
-func (e *ChainGateAnswer) Error() string {
-	if e.Refusal == nil {
-		return "decad: the chain-depth gate passed"
-	}
-	return e.Refusal.Error()
-}
-
-func (e *ChainGateAnswer) Unwrap() error { return e.Refusal }
-
 // CoarseHeldContactError is RefuseCoarseHeldContact's refusal: operand
 // Operand's facets where the pair meets carry a bound of Bound, above Gate.
 // Tol is the pair's ordinary chord limit. The root restates it in the boolean's own

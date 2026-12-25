@@ -611,7 +611,7 @@ func booleanBody(ctx context.Context, op meshbool.OperationKind, a, b *Body, ref
 func booleanHooks(cfg booleanConfig) booleandispatch.Hooks {
 	return booleandispatch.Hooks{
 		MatchingFaces:    cfg.matchingFaces,
-		Mesher:           pairMeshes{thin: true},
+		Mesher:           pairMeshes{},
 		Verified:         verifyAllMesher{},
 		AsBooleanError:   asBooleanError,
 		DirectShellUnion: loftdirect.DirectShellUnion,
@@ -630,7 +630,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	}
 	var ceiling bool
 	hooks := booleanHooks(cfg)
-	hooks.Mesher = pairMeshes{thin: true, ceiling: &ceiling}
+	hooks.Mesher = pairMeshes{ceiling: &ceiling}
 	result, err := bodyResult(booleandispatch.Body(ctx, op, envOf(documentNode(d), ref), bodyNode(a), bodyNode(b), hooks))
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
@@ -646,7 +646,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	// (agent-docs/revolve-loft-design.md, Operand coarsening §2).
 	first := err
 	for rung := 1; rung <= booloperand.MaxOperandCoarsenings; rung++ {
-		hooks.Mesher = pairMeshes{thin: true, rung: rung}
+		hooks.Mesher = pairMeshes{rung: rung}
 		result, err = bodyResult(booleandispatch.Body(ctx, op, envOf(documentNode(d), ref), bodyNode(a), bodyNode(b), hooks))
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
@@ -733,12 +733,7 @@ func evaluateBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body)
 // (booleanBodyWith): rung r doubles both operands'
 // requests r times, so neither is far finer than its partner, and ceiling,
 // when set, records that one such refusal happened outside a trial (booloperand.WithMeshTrial).
-//
-// thin leaves the cut points out that a faceted operand does not need
-// (meshbool.ThinOperand). Only a Boolean that builds a body sets it: any other
-// reader wants the mesh the operand holds.
 type pairMeshes struct {
-	thin    bool
 	rung    int
 	ceiling *bool
 }
@@ -755,13 +750,7 @@ func (p pairMeshes) TessellateOperand(ctx context.Context, b *topo.Body, pairTol
 		}
 		return nil, false, err
 	}
-	mesh := &m.n
-	if fp, faceted := b.ReadPayload().(facetedPayload); p.thin && faceted && fp.PlainMesh() && !booloperand.WantsHeldMesh(ctx) {
-		if mesh, err = meshbool.ThinOperand(ctx, proofbound.NewWorkBudget(ctx), mesh); err != nil {
-			return nil, false, err
-		}
-	}
-	return mesh, restating, nil
+	return &m.n, restating, nil
 }
 
 type operandChordKey struct{}

@@ -2131,20 +2131,25 @@ Boolean before the pair is cut.
   coordinate, which covers the rounding of earlier cuts.
 - **What stays.** A corner stays where a new facet would claim less than the ones it
   replaces, where the move is over 2^-20 of that claim, or where a new facet would turn
-  over or get too thin. A facet held exactly keeps its corners.
+  over or get too thin. A facet held exactly keeps its corners. A gate reads a facet by
+  its distance from the plane or cylinder its face names, and by its claim where the face
+  names neither. There a corner also stays where the facets around it claim different
+  bounds, so no point of the surface claims more for a later Boolean to refuse.
 - **Charges.** The area and the volume between the old facets and the new ones join the
   operand's bounds, as does the distance the surface moved. The occupancy record adds
   that distance to its drift and its crossing bound (body refine §6).
-- **Refusals.** Thinning changes no verdict of a gate. A facet it removed can lie
-  farther from the surface than those it left, so `Verify` runs the proximity and
-  chain-depth gates of a thinned pair on the meshes the bodies hold. An operation that
-  refuses a thinned pair evaluates it again on the held meshes. So do a move by the gap
-  tolerance that needs pieces of a thinned mesh, the trials that compare meshes, and
-  every pair under a chain tolerance (`booloperand.WithHeldMesh`).
-- **When.** Only a Boolean that builds a body thins its operands. The operand must be
-  faceted, have 1024 facets or more and one plain bound per corner, and lose at least an
-  eighth of its facets. The body keeps its own mesh: the thinned one exists for the cut
-  alone, so a body keeps its readings, and every other reader sees the held mesh.
+- **Verdicts.** Only the body is built from thinned meshes. Every refusal and every check
+  of the pair comes from the meshes the bodies hold (`booleaneval.thinnedAttempt`). The
+  attempt first scans the held pair as the ordinary one does, up to the cut of the first
+  facet, and the gates that scan leaves are the ones `Verify` runs, on the held meshes and
+  with every retry of theirs. The pair is evaluated on the held meshes alone when the scan
+  or the thinned build refuses, when a corner of either rim is unproven, when the two rims
+  run between different faces, or when the result would fold. So every move by the gap
+  tolerance, and every trial of a source record, reads held meshes.
+- **When.** Only a Boolean that builds a body thins its operands (`WithThinning`), on its
+  unmoved attempt and without a chain tolerance. The operand must be faceted, have 1024
+  facets or more and one plain bound per corner, and lose at least an eighth of its
+  facets. The body keeps its own mesh, so its readings stay as they are.
 - **Embedding.** Another sheet can stand closer to a patch than the patch's corners stand
   to its plane. `EnforceHeldEmbedding` therefore reads every new facet against the facets
   near it, and the operand keeps its own mesh when one crosses. The answer decides which

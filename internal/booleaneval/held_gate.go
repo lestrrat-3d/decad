@@ -6,33 +6,17 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
-// gateRunKey marks an evaluate call that runs the gates itself, by a gateRun.
+// gateRunKey marks an evaluate call that runs the gates itself. A true value
+// stops the call once the proximity gate has answered.
 type gateRunKey struct{}
 
-type gateRun int
-
-const (
-	// attemptGates runs the gates and then builds the result.
-	attemptGates gateRun = iota
-	// proximityGate stops the call once the proximity gate has answered.
-	proximityGate
-	// bothGates stops it once the chain-depth gate has answered too, before a facet is cut.
-	bothGates
-)
-
-func gateOnly(ctx context.Context) bool { return ctx.Value(gateRunKey{}) == proximityGate }
-
-// verifiesBuilt reports whether ctx runs only the gates of a Boolean that is already built.
-func verifiesBuilt(ctx context.Context) bool {
-	return gateOnly(ctx) || ctx.Value(gateRunKey{}) == bothGates
-}
+func gateOnly(ctx context.Context) bool { return ctx.Value(gateRunKey{}) == true }
 
 // leavesGates reports whether an attempt leaves the proximity and chain-depth
 // gates, and the fold scan of a moved operand, to verification: a modeling operation does, and a pair that Verify
@@ -52,7 +36,6 @@ type gateAttempt struct {
 	capFace, coneFace *topo.Face
 	shifts            map[int]pieceShift
 	chain             error // the chain-depth gate's refusal, nil when it passed
-	thinned           bool  // an operand mesh was thinned, so chain says nothing about the held meshes
 }
 
 // attemptContext reads values from the operation and cancellation from the
@@ -72,20 +55,29 @@ func (c attemptContext) Value(key any) any {
 	return c.values.Value(key)
 }
 
+// left returns the check that verification runs for the attempt, or nil when it left none: needed asks for the
+// proximity gate, and a chain-depth refusal that the mesh pass kept asks for both.
+func (g gateAttempt) left(ma, mb *meshbool.BoolMesh, needed bool) *topo.HeldCheck {
+	if refusal := errors.Join(ma.ChainRefusal, mb.ChainRefusal); refusal != nil {
+		g.chain = meshbool.StagingError(g.op, refusal)
+	}
+	if !needed && g.chain == nil {
+		return nil
+	}
+	return g.heldCheck()
+}
+
 func (g gateAttempt) heldCheck() *topo.HeldCheck {
 	g.shifts = maps.Clone(g.shifts)
 	return topo.NewHeldCheck(g.run)
 }
 
-// run answers as the attempt would have, had it run both gates itself. The gates
-// ask how far the meshes the bodies hold lie from their surfaces, and a facet that
-// thinning removed can lie farther than those it left. An attempt on a thinned mesh
-// therefore runs both gates here, on the held meshes.
+// run answers as the attempt would have, had it run both gates itself.
 func (g gateAttempt) run(ctx context.Context) error {
 	ctx, done := withPreparedMeshes(attemptContext{Context: ctx, values: g.values})
 	defer done()
-	attempt := func(ctx context.Context, gates gateRun) error {
-		_, err := evaluate(context.WithValue(ctx, gateRunKey{}, gates), g.op, g.a, g.b, g.meshes, g.chordScale,
+	attempt := func(ctx context.Context, only bool) error {
+		_, err := evaluate(context.WithValue(ctx, gateRunKey{}, only), g.op, g.a, g.b, g.meshes, g.chordScale,
 			g.capFace, g.coneFace, &operandTwins{}, g.shifts, nil, nil, nil, 0)
 		// The attempt itself was made, so only the scan it left can decline it.
 		if errors.Is(err, errShiftDeclined) {
@@ -93,25 +85,14 @@ func (g gateAttempt) run(ctx context.Context) error {
 		}
 		return err
 	}
-	chain := g.chain
-	if g.thinned {
-		ctx = booloperand.WithHeldMesh(ctx)
-		err := attempt(ctx, bothGates) //nolint:contextcheck // ctx joins the operation's values to the verification
-		answer, ok := errors.AsType[*meshbool.ChainGateAnswer](err)
-		if !ok {
-			return err
-		}
-		if chain = answer.Refusal; chain == nil {
-			return nil
-		}
-	} else if err := attempt(ctx, proximityGate); err != nil || chain == nil { //nolint:contextcheck // ctx joins the operation's values to the verification
+	if err := attempt(ctx, true); err != nil || g.chain == nil { //nolint:contextcheck // ctx joins the operation's values to the verification
 		return err
 	}
 	// A source record may prove a tighter bound where the pair meets.
 	if trial := coarseTrial(ctx, g.op, g.a, g.b); trial != nil {
-		return attempt(trial, attemptGates) //nolint:contextcheck // trial derives from ctx
+		return attempt(trial, false) //nolint:contextcheck // trial derives from ctx
 	}
-	return chain
+	return g.chain
 }
 
 // coarseTrial returns the context of the attempt that answers a chain-depth

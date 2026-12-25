@@ -106,14 +106,3 @@ func (t *MeshTrial) End(keep bool) {
 		write()
 	}
 }
-
-type heldMeshKey struct{}
-
-// WithHeldMesh asks for the mesh a body holds, where a Boolean would read one without its cut points
-// (meshbool.ThinOperand).
-func WithHeldMesh(ctx context.Context) context.Context {
-	return context.WithValue(ctx, heldMeshKey{}, true)
-}
-
-// WantsHeldMesh reports whether WithHeldMesh made ctx.
-func WantsHeldMesh(ctx context.Context) bool { return ctx.Value(heldMeshKey{}) == true }

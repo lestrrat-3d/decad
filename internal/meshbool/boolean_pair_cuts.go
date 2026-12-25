@@ -25,6 +25,8 @@ type pairCutsResult struct {
 	DeepTerm float64
 	// Contacts is Stats.Contacts.
 	Contacts []ContactSite
+	// Crossings is Stats.Crossings.
+	Crossings map[[2]int]struct{}
 	// CoplanarA and CoplanarB map each facet of an operand to the facets of
 	// the other that form an admitted coplanar pair with it
 	// (agent-docs/coplanar-contact-design.md §3.2). Both are nil unless a pair
@@ -261,14 +263,10 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 	}
 	// The held-mesh gate runs on the classification's own answer and before
 	// any facet is cut (agent-docs/faceted-vertex-bounds-design.md §5).
-	err := RefuseCoarseHeldContact(ma, 0, touchedA)
-	if err == nil {
-		err = RefuseCoarseHeldContact(mb, 1, touchedB)
+	if err := RefuseCoarseHeldContact(ma, 0, touchedA); err != nil {
+		return pairCutsResult{}, err
 	}
-	if ma.StopAtChainGate {
-		return pairCutsResult{}, &ChainGateAnswer{Refusal: err}
-	}
-	if err != nil {
+	if err := RefuseCoarseHeldContact(mb, 1, touchedB); err != nil {
 		return pairCutsResult{}, err
 	}
 
@@ -553,7 +551,10 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 	}
 
 	res := pairCutsResult{CutsA: cutsA, CutsB: cutsB, BlockedA: blockedA, BlockedB: blockedB, Rims: rims,
-		MaxRim: maxRim, MinSin: minSin, DeepTerm: deepTerm, Contacts: contactSites}
+		MaxRim: maxRim, MinSin: minSin, DeepTerm: deepTerm, Contacts: contactSites, Crossings: map[[2]int]struct{}{}}
+	for _, s := range segments {
+		res.Crossings[[2]int{ma.Src[s.facet[0]], mb.Src[s.facet[1]]}] = struct{}{}
+	}
 	if len(cp.coplanarA) > 0 {
 		res.CoplanarA, res.CoplanarB = cp.coplanarA, cp.coplanarB
 		res.CoplanarBounds = cp.bounds

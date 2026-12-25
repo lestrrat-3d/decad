@@ -16,9 +16,9 @@ import (
 // of cuts would grow its mesh with the square of its length.
 
 const (
-	// minThinFacets is the least size of a mesh worth thinning, and thinGain the
+	// MinThinFacets is the least size of a mesh worth thinning, and thinGain the
 	// least share of its facets, as one part in thinGain, that must go.
-	minThinFacets = 1024
+	MinThinFacets = 1024
 	thinGain      = 8
 	// maxThinRing is the most facets a cut point may have and still be removed.
 	maxThinRing = 64
@@ -43,14 +43,17 @@ type thinPatch struct {
 	normal      r3.Vec
 	// height bounds how far a corner lies from that plane.
 	height float64
-	// claim is the largest vertex bound of the wedges.
-	claim float64
+	// claim is the largest vertex bound of the wedges, and least the smallest
+	// bound a wedge states: the largest of its three corners.
+	claim, least float64
 }
 
 type thinner struct {
 	verts []r3.Vec
 	tris  [][3]int
 	src   []*topo.Face
+	// measured is ThinOperand's.
+	measured func(facet int) bool
 	// beta is each vertex's bound.
 	beta []float64
 	gone []bool
@@ -80,14 +83,17 @@ type thinner struct {
 //
 // A vertex stays where a new facet would claim less than the ones it replaces, or
 // where the move is not negligible beside that claim. A facet held exactly
-// therefore keeps its vertices.
-func ThinOperand(ctx context.Context, budget *proofbound.WorkBudget, m *topo.Mesh) (*topo.Mesh, error) {
-	if len(m.Triangles) < minThinFacets || len(m.VertexBound) != len(m.Vertices) ||
+// therefore keeps its vertices. measured, nil for no facet, names the facets of m
+// whose distance from their surface a gate measures. A gate reads any other facet
+// by its claim, so there a vertex also stays where the facets around it claim
+// different bounds: none of the new ones then claims more than it replaces.
+func ThinOperand(ctx context.Context, budget *proofbound.WorkBudget, m *topo.Mesh, measured func(facet int) bool) (*topo.Mesh, error) {
+	if len(m.Triangles) < MinThinFacets || len(m.VertexBound) != len(m.Vertices) ||
 		len(m.Source) != len(m.Triangles) || !m.SymDiffOK || m.ReplayFaceBounds != nil {
 		return m, nil
 	}
 	t := &thinner{verts: m.Vertices, tris: make([][3]int, len(m.Triangles)), src: m.Source, beta: make([]float64, len(m.Vertices)),
-		gone: make([]bool, len(m.Triangles)), incident: make([][]int, len(m.Vertices)), hubs: make([]bool, len(m.Vertices)), near: make(map[int]bool, maxThinRing)}
+		gone: make([]bool, len(m.Triangles)), incident: make([][]int, len(m.Vertices)), hubs: make([]bool, len(m.Vertices)), near: make(map[int]bool, maxThinRing), measured: measured}
 	uses := make([]int, len(m.Vertices))
 	for f, tri := range m.Triangles {
 		if err := budget.Step(); err != nil {
@@ -294,7 +300,8 @@ func (t *thinner) readRing(budget *proofbound.WorkBudget, v int) (bool, error) {
 }
 
 // patch grows a patch from the tallest of the count wedges at from on, in both
-// directions within them. Each wedge read charges budget one step.
+// directions within them. It reports false for an unmeasured patch whose
+// wedges claim different bounds. Each wedge read charges budget one step.
 func (t *thinner) patch(budget *proofbound.WorkBudget, v, from, count int) (thinPatch, bool, error) {
 	// The search for the tallest reads each wedge, and the growth each once more
 	// but for one that stops it at either end.
@@ -328,7 +335,11 @@ func (t *thinner) patch(budget *proofbound.WorkBudget, v, from, count int) (thin
 		}
 		out.count++
 		out.height = max(out.height, h)
-		out.claim = max(out.claim, t.beta[v], t.beta[w.a], t.beta[w.b])
+		claim := max(t.beta[v], t.beta[w.a], t.beta[w.b])
+		if out.count == 1 {
+			out.least = claim
+		}
+		out.claim, out.least = max(out.claim, claim), min(out.least, claim)
 		return true
 	}
 	if !add(best) {
@@ -341,6 +352,9 @@ func (t *thinner) patch(budget *proofbound.WorkBudget, v, from, count int) (thin
 	}
 	for out.count < count && out.from > from && add(out.from-1) {
 		out.from--
+	}
+	if out.claim-out.least > out.least/thinShare && (t.measured == nil || !t.measured(t.ring[best%n].facet)) {
+		return thinPatch{}, false, nil
 	}
 	return out, true, nil
 }

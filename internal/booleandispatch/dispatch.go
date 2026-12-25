@@ -501,7 +501,15 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		}
 		seated = a != first || b != second
 	}
-	eval, err := booleaneval.Evaluate(ctx, op, a, b, hooks.Mesher, scale, nil, nil)
+	eval, err := booleaneval.Evaluate(booleaneval.WithThinning(ctx), op, a, b, hooks.Mesher, scale, nil, nil)
+	if err == nil && eval.Thinned {
+		body, err := finishMeshBody(ctx, op, env, a, b, hooks, eval, seat, seated)
+		if err == nil || ctx.Err() != nil {
+			return body, err
+		}
+		// The refusal may be one of the thinned mesh alone, so the held meshes answer.
+		eval, err = booleaneval.Evaluate(ctx, op, a, b, hooks.Mesher, scale, nil, nil)
+	}
 	if err != nil {
 		if op == meshbool.OpCut && unmovedEmpty(err) {
 			if lost := booleaneval.LostCutPoint(ctx, a, b, nil); lost != nil {
@@ -510,6 +518,12 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		}
 		return nil, hooks.AsBooleanError(op, err)
 	}
+	return finishMeshBody(ctx, op, env, a, b, hooks, eval, seat, seated)
+}
+
+// finishMeshBody builds meshBody's body from the evaluation of its pair.
+func finishMeshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body, hooks Hooks,
+	eval booleaneval.Evaluation, seat revolveseat.Seat, seated bool) (*topo.Body, error) {
 	if seated {
 		// A seated Union stands the clipped record in for a Revolve, so no operand face states the result
 		// group's true patch (agent-docs/faceted-source-retention-design.md §3.6).

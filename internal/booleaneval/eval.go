@@ -17,7 +17,6 @@ import (
 	"math"
 	"math/big"
 	"slices"
-	"sync/atomic"
 	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/displacedface"
@@ -84,6 +83,9 @@ type Evaluation struct {
 	SimilarityScale  float64
 	ShiftMove        r3.Vec
 	HasSimilarity    bool
+	// Thinned reports that an operand was read without its cut points (WithThinning). A caller that cannot finish a
+	// body from such an evaluation evaluates the pair again without them.
+	Thinned bool
 }
 
 // ChainAllowanceSummary records a local gate that the configured allowance
@@ -164,48 +166,15 @@ func VolumeReading(ctx context.Context, audit *facetproof.MeshAudit, volSymDiff 
 // A modeling operation leaves the proximity gate to verification (leavesGates).
 // When it cannot build a result that way, the gate's contacts say where to move
 // b, so the pair is evaluated once more with them (contactRetry).
-//
-// A pair that a thinned operand mesh refuses is evaluated again on the meshes
-// the bodies hold, so thinning refuses no pair and changes no refusal. Only an
-// operation that leaves its gates to verification reads a thinned mesh, and only
-// without a chain tolerance, whose use it reports from the held facets.
 func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face) (Evaluation, error) {
 	ctx, done := withPreparedMeshes(ctx)
 	defer done()
-	if !leavesGates(ctx, nil, nil) || chaintol.Of(ctx) > 0 {
-		ctx = booloperand.WithHeldMesh(ctx)
-	}
-	var thinned atomic.Bool
-	ev, err := evaluatePair(context.WithValue(ctx, thinnedKey{}, &thinned), op, a, b, meshes, chordScale, capFace, coneFace)
-	if err == nil || !thinned.Load() || ctx.Err() != nil {
-		return ev, err
-	}
-	return evaluatePair(booloperand.WithHeldMesh(ctx), op, a, b, meshes, chordScale, capFace, coneFace)
-}
-
-// thinnedKey holds the *atomic.Bool that evaluate sets when it reads a thinned operand mesh.
-type thinnedKey struct{}
-
-// noteThinned records a thinned operand mesh for Evaluate, and reports whether there is one.
-func noteThinned(ctx context.Context, meshes ...*topo.Mesh) bool {
-	if !slices.ContainsFunc(meshes, func(m *topo.Mesh) bool { return m.ThinMove > 0 }) {
-		return false
-	}
-	if seen, ok := ctx.Value(thinnedKey{}).(*atomic.Bool); ok {
-		seen.Store(true)
-	}
-	return true
-}
-
-// evaluatePair is Evaluate with the choice of operand meshes made.
-func evaluatePair(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
-	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face) (Evaluation, error) {
 	ev, err := evaluateMoved(ctx, op, a, b, meshes, chordScale, capFace, coneFace)
 	if !contactRetry(ctx, err) {
 		return ev, err
 	}
-	opened, oerr := evaluateMoved(context.WithValue(booloperand.WithHeldMesh(ctx), gateRunKey{}, attemptGates), op, a, b, meshes, chordScale, capFace, coneFace)
+	opened, oerr := evaluateMoved(context.WithValue(ctx, gateRunKey{}, false), op, a, b, meshes, chordScale, capFace, coneFace)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return Evaluation{}, ctxErr
 	}
@@ -251,7 +220,7 @@ func isOperandMeshRefusal(err error) bool {
 func evaluateMoved(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face) (Evaluation, error) {
 	if capFace == nil && coneFace == nil {
-		if ev, ok, err := sharedConeJoin(booloperand.WithHeldMesh(ctx), op, a, b, meshes, chordScale); ok || err != nil {
+		if ev, ok, err := sharedConeJoin(ctx, op, a, b, meshes, chordScale); ok || err != nil {
 			return ev, err
 		}
 	}
@@ -266,14 +235,12 @@ func evaluateRetried(ctx context.Context, op meshbool.OperationKind, a, b *topo.
 	// Only evaluate charges an earlier move, so the routes that prove a Union from its records are left out.
 	rebuilt := boolshift.EarlierMoveOf(ctx).Distance > 0
 	if op == meshbool.OpUnion && capFace == nil && coneFace == nil && !rebuilt {
-		// These trials compare the meshes they read with ones they made earlier, so they take the held ones.
-		held := booloperand.WithHeldMesh(ctx)
-		if result, ok, err := retainedDiskUnion(held, a, b, meshes, chordScale); err != nil && !stationTrialDeclined(err) {
+		if result, ok, err := retainedDiskUnion(ctx, a, b, meshes, chordScale); err != nil && !stationTrialDeclined(err) {
 			return Evaluation{}, err
 		} else if ok {
 			return result, nil
 		}
-		result, ok, err := matchedPrismUnion(held, a, b, meshes, chordScale)
+		result, ok, err := matchedPrismUnion(ctx, a, b, meshes, chordScale)
 		if err != nil && !stationTrialDeclined(err) {
 			return Evaluation{}, err
 		}
@@ -282,6 +249,11 @@ func evaluateRetried(ctx context.Context, op meshbool.OperationKind, a, b *topo.
 		}
 	}
 	twins := &operandTwins{}
+	if capFace == nil && coneFace == nil && !rebuilt {
+		if ev, ok, err := thinnedAttempt(ctx, op, a, b, meshes, chordScale, twins); ok || err != nil {
+			return ev, err
+		}
+	}
 	ev, err := evaluate(ctx, op, a, b, meshes, chordScale, capFace, coneFace, twins, nil, nil, nil, nil, 0)
 	if _, coarse := errors.AsType[*meshbool.CoarseHeldContactError](err); coarse && op == meshbool.OpCut && ctx.Value(wholeCutKey{}) != nil {
 		trial := context.WithValue(ctx, wholeCutTrialKey{}, true)
@@ -300,7 +272,7 @@ func evaluateRetried(ctx context.Context, op meshbool.OperationKind, a, b *topo.
 	if op == meshbool.OpIntersect && capFace == nil && coneFace == nil {
 		var contact *meshbool.TouchContactError
 		if errors.As(err, &contact) && contact.SharedCarrierPlane {
-			if trial, ok, retryErr := retryCircularIntersect(booloperand.WithHeldMesh(ctx), a, b, meshes, chordScale, twins); retryErr != nil {
+			if trial, ok, retryErr := retryCircularIntersect(ctx, a, b, meshes, chordScale, twins); retryErr != nil {
 				return Evaluation{}, retryErr
 			} else if ok {
 				return trial, nil
@@ -316,12 +288,11 @@ func evaluateRetried(ctx context.Context, op meshbool.OperationKind, a, b *topo.
 		return ev, err
 	}
 	mb, _, terr := meshes.TessellateOperand(ctx, b, operandChord(ctx, b, tolMM*chordScale, chordDiameter(ctx, op, a, b, dPair), chordScale))
-	if terr != nil || mb.ThinMove > 0 {
-		// A move names the pieces of the mesh it was found on, so it is searched on the held one (Evaluate).
+	if terr != nil {
 		return ev, err
 	}
 	if op == meshbool.OpUnion && capFace == nil && coneFace == nil && !rebuilt && !nearFlushFound(ctx) {
-		result, ok, retryErr := retryRadialInsetUnion(booloperand.WithHeldMesh(ctx), a, b, meshes, twins, mb, tolMM, dPair, chordScale)
+		result, ok, retryErr := retryRadialInsetUnion(ctx, a, b, meshes, twins, mb, tolMM, dPair, chordScale)
 		if retryErr != nil {
 			return Evaluation{}, retryErr
 		}
@@ -414,6 +385,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// An earlier move is charged as a shift is, by an attempt that itself moves nothing too.
 	earlier := boolshift.EarlierMoveOf(ctx)
 	ctx, fold := takeFoldScan(ctx)
+	thin := thinnedPairOf(ctx)
 	hasShifts := len(shifts) > 0 || (ordered != nil && ordered.Len() > 0) || earlier.Distance > 0
 	if err := ctx.Err(); err != nil {
 		return Evaluation{}, err
@@ -508,8 +480,6 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if err := ctx.Err(); err != nil {
 		return Evaluation{}, err
 	}
-
-	thinned := noteThinned(ctx, ma, mb)
 
 	// Area slack covers a corresponding set of patches. It cannot
 	// bound how far a shallow crossing moves the trim on either body.
@@ -967,8 +937,8 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 	} else {
 		memo = meshbool.NewContactMemo(bmA, bmB)
-		memo.SkipEmpty = verifiesBuilt(ctx)
-		memo.KindOnly = gateOnly(ctx)
+		memo.SkipEmpty = gateOnly(ctx)
+		memo.KindOnly = memo.SkipEmpty
 	}
 	station, matchedStations := meshes.(*stationMesher)
 	matchedStations = matchedStations && station.matches(a, b, ma, mb)
@@ -1019,8 +989,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// read without a built result keeps the refusal, which starts its shifted retry (agent-docs/gap-tolerance-design.md §5.2).
 	// Each operand also names the planes its features built, and the moved one names their images. The gate reads the
 	// moved operand against the solid the result states, so its bounds leave out the move.
-	bmA.SourcePlanes = verifiesBuilt(ctx)
-	bmA.StopAtChainGate = ctx.Value(gateRunKey{}) == bothGates
+	bmA.SourcePlanes = gateOnly(ctx)
 	if replay == nil && fixed == nil && !retainedPlaneSlabDisabled(ctx) {
 		grooves, split := meshbool.ThreadWallsOf(ctx), meshbool.SplitSurfacesOf(ctx)
 		of, name := trueSurfaces(grooves, split, groups[:targetFaces], srcA, 0)
@@ -1126,6 +1095,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	var kept []meshbool.KeptFacet
 	var maxRim, surface float64
+	var crossings map[[2]int]struct{}
 	// coplanarKeys is what the coplanar pass accepted, nil when it accepted
 	// nothing (agent-docs/coplanar-contact-design.md §5).
 	var coplanarKeys *meshbool.ContactKeys
@@ -1140,7 +1110,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// leaves the true operand where it was (agent-docs/gap-tolerance-design.md
 	// §4), so b's record holds once its leaves' bounds and drift grow by that.
 	_, radiallyInset := meshes.(*radialInsetMesher)
-	trackOccupancy := !localCut && !separated && !matchedStations && !radiallyInset && (op == meshbool.OpUnion || op == meshbool.OpCut) &&
+	trackOccupancy := !thin.scans() && !localCut && !separated && !matchedStations && !radiallyInset && (op == meshbool.OpUnion || op == meshbool.OpCut) &&
 		replay == nil && ordered == nil && fixed == nil && capFace == nil && coneFace == nil
 	if trackOccupancy {
 		budget := proofbound.NewWorkBudget(ctx)
@@ -1195,8 +1165,12 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 		// Only an occupancy record reads the memo after this pass (composeOccupancy).
 		memo.Closed = bmA.Bulge == nil
-		kept, stats, err = meshbool.MeshBooleanStats(ctx, op, bmA, bmB, memo)
-		maxRim, surface = stats.MaxRim, stats.Surface
+		if thin.scans() {
+			stats, err = meshbool.ScanMeshBoolean(ctx, op, bmA, bmB, memo)
+		} else {
+			kept, stats, err = meshbool.MeshBooleanStats(ctx, op, bmA, bmB, memo)
+		}
+		maxRim, surface, crossings = stats.MaxRim, stats.Surface, stats.Crossings
 		coplanarKeys = stats.Coplanar
 		if trackOccupancy && bmA.Bulge != nil {
 			deepTerm, sites = localDeepTerm(op, occA, occB, pokesA, pokesB, deltaA, deltaB, stats.Contacts)
@@ -1214,6 +1188,14 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			}
 		}
 		return Evaluation{}, meshbool.StagingError(op, err)
+	}
+	gate := gateAttempt{values: ctx, op: op, a: a, b: b, meshes: meshes,
+		chordScale: chordScale, capFace: capFace, coneFace: coneFace, shifts: shifts}
+	if thin.scans() {
+		return Evaluation{}, thin.answer(gate, bmA, bmB, crossings, maxRim, dPair, separated)
+	}
+	if !thin.agrees(crossings, bmA.UnprovenCorner) {
+		return Evaluation{}, errThinDeclined
 	}
 	if len(kept) == 0 {
 		err := fmt.Errorf(`%w: the %s result is empty`, decaderr.ErrBooleanFailed, op)
@@ -1321,12 +1303,15 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if stitched.Held != nil {
 		payload.HeldChecks = []*topo.HeldCheck{stitched.Held}
 	}
-	if chainRefusal := errors.Join(bmA.ChainRefusal, bmB.ChainRefusal); leaveGates && (thinned || !separated || hasShifts || chainRefusal != nil) {
-		if chainRefusal != nil {
-			chainRefusal = meshbool.StagingError(op, chainRefusal)
+	if thin != nil {
+		thin.fold = stitched.Held
+		if thin.gate != nil {
+			payload.HeldChecks = append(payload.HeldChecks, thin.gate)
 		}
-		payload.HeldChecks = append(payload.HeldChecks, gateAttempt{values: ctx, op: op, a: a, b: b, meshes: meshes,
-			chordScale: chordScale, capFace: capFace, coneFace: coneFace, shifts: shifts, chain: chainRefusal, thinned: thinned}.heldCheck())
+	} else if leaveGates {
+		if check := gate.left(bmA, bmB, !separated || hasShifts); check != nil {
+			payload.HeldChecks = append(payload.HeldChecks, check)
+		}
 	}
 	if bmA.UnprovenCorner {
 		payload.HeldChecks = append(payload.HeldChecks, topo.NewUnprovenCheck(meshbool.ErrUnprovenCorner()))

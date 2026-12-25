@@ -155,10 +155,7 @@ type BoolMesh struct {
 	// LeaveChainGate has the mesh pass keep the chain-depth gate's refusal in ChainRefusal and go on, for a modeling
 	// operation that leaves the gate to verification (agent-docs/command-api-design.md §3.1).
 	LeaveChainGate bool
-	// StopAtChainGate has the mesh pass end with the chain-depth gate's answer (ChainGateAnswer), before it cuts a
-	// facet. Only a Verify call that asks for both gates sets it, on the first operand.
-	StopAtChainGate bool
-	ChainRefusal    error
+	ChainRefusal   error
 	// Corners is set by the mesh pass on the first operand: how close the two surfaces are where the rim has corners.
 	Corners CornerSurface
 	// Surface, when positive, is how far apart the operand's held and true boundary lie at most, for one whose vertex
@@ -349,6 +346,8 @@ type Stats struct {
 	// Coplanar is non-nil if and only if the coplanar pass accepted a point
 	// (agent-docs/coplanar-contact-design.md §5).
 	Coplanar *ContactKeys
+	// Crossings holds each pair of source ids, the first operand's first, whose facets a cut runs between.
+	Crossings map[[2]int]struct{}
 }
 
 // ContactSite is one contact segment of facet I of the first operand and J of
@@ -482,7 +481,7 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 	if err := chargeZones(cuts.Zones, kept); err != nil {
 		return nil, Stats{}, coplanarRefusal(cuts, err)
 	}
-	stats := Stats{MaxRim: cuts.MaxRim, MinSin: cuts.MinSin, DeepTerm: cuts.DeepTerm, Contacts: cuts.Contacts}
+	stats := cuts.stats()
 	if len(cuts.Zones) == 0 {
 		// A zone's charge is not told apart from the bounds surfaceBound replaces.
 		stats.Surface = ma.surfaceBound(mb, kept, cuts.Rims)
@@ -491,6 +490,24 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 		stats.Coplanar = &ContactKeys{Owned: cuts.Owned, Legacy: cuts.Legacy}
 	}
 	return kept, stats, nil
+}
+
+func (c pairCutsResult) stats() Stats {
+	return Stats{MaxRim: c.MaxRim, MinSin: c.MinSin, DeepTerm: c.DeepTerm, Contacts: c.Contacts, Crossings: c.Crossings}
+}
+
+// ScanMeshBoolean classifies every contact of ma and mb as MeshBooleanStats does, with the same refusals, and stops
+// before it cuts a facet.
+func ScanMeshBoolean(ctx context.Context, op OperationKind, ma, mb *BoolMesh, memo *ContactMemo) (Stats, error) {
+	wantA, wantB, _, err := BooleanKeep(op)
+	if err != nil {
+		return Stats{}, err
+	}
+	cuts, err := pairCutsForOperation(ctx, ma, mb, memo, newKeyMemo(), op)
+	if err != nil {
+		return Stats{}, err
+	}
+	return cuts.stats(), refuseNonManifoldSharedEdges(cuts.SharedEdges, wantA, wantB)
 }
 
 // coplanarRefusal maps a side-pass refusal of a pair the coplanar pass admitted
