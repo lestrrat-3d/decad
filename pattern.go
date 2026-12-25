@@ -149,7 +149,7 @@ func (c *PatternCopiesCommand) run(ctx context.Context) ([]*Body, error) {
 // errors it returns carry no operation tag
 // (agent-docs/command-api-design.md §11).
 func patternCopies(ctx context.Context, b *Body, spec PatternSpec) ([]*Body, error) {
-	d, rp, keeping, err := b.patternReceiver(ctx, spec)
+	d, b, rp, keeping, err := b.patternReceiver(ctx, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -175,34 +175,34 @@ func patternCopies(ctx context.Context, b *Body, spec PatternSpec) ([]*Body, err
 
 // patternReceiver runs the gates PatternCopies and Patterned share, then
 // decides §4.3's frame-keeping arm for the receiver.
-func (b *Body) patternReceiver(ctx context.Context, spec PatternSpec) (*Document, resolvedPattern, bool, error) {
+func (b *Body) patternReceiver(ctx context.Context, spec PatternSpec) (*Document, *Body, resolvedPattern, bool, error) {
 	if b == nil || b.n.Doc == nil {
-		return nil, resolvedPattern{}, false, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
+		return nil, nil, resolvedPattern{}, false, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
 	if err := d.requireLive(b); err != nil {
-		return nil, resolvedPattern{}, false, err
+		return nil, nil, resolvedPattern{}, false, err
 	}
 	resolved, err := resolvePatternSpec(spec)
 	if err != nil {
-		return nil, resolvedPattern{}, false, err
+		return nil, nil, resolvedPattern{}, false, err
 	}
 	rp := resolvedPattern{Spec: resolved}
-	if err := readOperands(ctx, b); err != nil {
-		return nil, resolvedPattern{}, false, err
+	if err := readOperands(ctx, &b); err != nil {
+		return nil, nil, resolvedPattern{}, false, err
 	}
 	payload := bodyNode(b).ReadPayload()
 	if payload == nil {
-		return nil, resolvedPattern{}, false, fmt.Errorf(`%w: this evaluator cannot copy a body it did not build`, ErrUnsupported)
+		return nil, nil, resolvedPattern{}, false, fmt.Errorf(`%w: this evaluator cannot copy a body it did not build`, ErrUnsupported)
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, resolvedPattern{}, false, err
+		return nil, nil, resolvedPattern{}, false, err
 	}
 	keeping, err := patternassembly.KeepsFrame(proofbound.NewWorkBudget(ctx), rp.Spec, payload)
 	if err != nil {
-		return nil, resolvedPattern{}, false, err
+		return nil, nil, resolvedPattern{}, false, err
 	}
-	return d, rp, keeping, nil
+	return d, b, rp, keeping, nil
 }
 
 // buildInstances builds instances 1..Count−1 under the producer identities
@@ -326,7 +326,7 @@ func (c *PatternedCommand) run(ctx context.Context) (*Body, error) {
 // patterned is Patterned's implementation. ctx is not nil, and the errors it
 // returns carry no operation tag (agent-docs/command-api-design.md §11).
 func patterned(ctx context.Context, b *Body, spec PatternSpec) (*Body, error) {
-	d, rp, keeping, err := b.patternReceiver(ctx, spec)
+	d, b, rp, keeping, err := b.patternReceiver(ctx, spec)
 	if err != nil {
 		return nil, err
 	}

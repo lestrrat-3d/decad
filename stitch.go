@@ -110,7 +110,7 @@ func stitch(ctx context.Context, bodies []*Body) (*Body, error) {
 		return nil, err
 	}
 
-	if err := readOperands(ctx, bodies...); err != nil {
+	if err := readOperandList(ctx, &bodies); err != nil {
 		return nil, err
 	}
 

@@ -21,7 +21,7 @@ type cheekCutSource struct {
 func cheekCutCandidate(d *Document, target *Body) bool {
 	d.n.LiveMu.RLock()
 	defer d.n.LiveMu.RUnlock()
-	cur := target
+	cur := target.public()
 	for range 3 {
 		if cur == nil {
 			return false
@@ -74,11 +74,11 @@ func nativeCheekCutSource(ctx context.Context, target, tool *Body, m *proofbound
 		if !ok || k != meshbool.OpCut || !boolchain.WarningsMoveNoGeometry(bodyNode(cur)) {
 			return nil, false, nil
 		}
-		cutter := bodyHandle(inputs[1])
+		cutter := operandHandle(inputs[1])
 		if !directCheekLoft(cutter) {
 			return nil, false, nil
 		}
-		cur = bodyHandle(inputs[0])
+		cur = operandHandle(inputs[0])
 	}
 	return nil, false, nil
 }

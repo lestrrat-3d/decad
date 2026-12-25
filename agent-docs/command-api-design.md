@@ -87,7 +87,8 @@ command's unexported implementation owns steps 4–6.
 4. **Gates.** The operation's documented gate order runs unchanged, including every place it reads `ctx.Err()`
    and every refusal table it implements (e.g. `agent-docs/modify-design.md` Table S). A stored method value is
    validated at the gate that validates it.
-5. **Build.**
+5. **Build.** Where an operand's exact record is `ErrUnsupported`, steps 4 and 5 run once more on the operand's mesh
+   (`agent-docs/prism-boolean-design.md` Part G §3 "Operations that cannot read the record").
 6. **Commit.** The result commits atomically (§9).
 
 - **`Do` consumes the command on every outcome.** Success, refusal, a recorded fault, a nil `ctx` and

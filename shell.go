@@ -343,7 +343,7 @@ func shell(ctx context.Context, b *Body, sel FaceSelector, t units.Value, o modi
 	case !isQuery:
 		return nil, fmt.Errorf(`%w: the shell's face selector is not a decad face query (%T)`, ErrDegenerate, sel)
 	}
-	if err := readOperands(ctx, b); err != nil {
+	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
 	if !o.NoOpenings {

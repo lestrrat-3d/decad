@@ -171,12 +171,14 @@ func loftFaces(ctx context.Context, sections []*Face, cfg loftFacesConfig) (*Bod
 		return nil, err
 	}
 	var limit *facetedrecord.PointConeLimit
+	var cone *Body // the shape to read of the tangent cone
 	if cfg.tangent != nil {
-		if err := readOperands(ctx, cfg.tangent.cone); err != nil {
+		cone = cfg.tangent.cone
+		if err := readOperands(ctx, &cone); err != nil {
 			return nil, err
 		}
 		var ok bool
-		limit, ok = revolveplan.PointConeSource(bodyNode(cfg.tangent.cone))
+		limit, ok = revolveplan.PointConeSource(bodyNode(cone))
 		if !ok || !limit.Axis.Canonical() {
 			return nil, fmt.Errorf("%w: LoftFacesToCone needs an unplaced full straight-meridian cone about X",
 				ErrUnsupported)
@@ -214,7 +216,7 @@ func loftFaces(ctx context.Context, sections []*Face, cfg loftFacesConfig) (*Bod
 		ring[j] = loftface.RoundPoint(endMap.At(u, v))
 	}
 	selected = append(selected, revolveloftfaces.LoftFacesSection{Slice: selected[0].Slice, Ring: ring, Constructed: &endMap})
-	inputs = append(inputs, OperationInput{Body: cfg.tangent.cone, Role: "tangent", Use: InputReferenced})
+	inputs = append(inputs, OperationInput{Body: cone, Role: "tangent", Use: InputReferenced})
 	return buildLoftFaces(ctx, d, inputs, selected, source, &tangent)
 }
 

@@ -85,7 +85,7 @@ func (b *Body) completePrismPlacement() {
 		return
 	}
 	p.once.Do(func() {
-		node := bodyIdentityNode(b)
+		node := shapeNode(b)
 		env := envOf(node.Doc, node.Origin.Producer)
 		ctx := p.ids.Context()
 		payload := p.source.Payload

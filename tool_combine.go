@@ -21,10 +21,10 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 	tools []*Body, merge bool,
 	accept func(result *Body) error, capture *operationHistoryCapture,
 	additionalInputs ...OperationInput) (*Body, error) {
-	consumed := []*Body{b}
+	consumed := []*Body{b.public()}
 	for _, input := range additionalInputs {
-		if input.Use == InputConsumed && !slices.Contains(consumed, input.Body) {
-			consumed = append(consumed, input.Body)
+		if input.Use == InputConsumed && !slices.Contains(consumed, input.Body.public()) {
+			consumed = append(consumed, input.Body.public())
 		}
 	}
 	if err := d.requireSameContainer(consumed); err != nil {

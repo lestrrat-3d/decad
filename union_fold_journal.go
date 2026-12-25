@@ -128,7 +128,7 @@ func (j *unionFoldJournal) requireLive(body *Body) error {
 		return ErrForeignBody
 	}
 	j.liveMu.RLock()
-	_, ok := j.live[body]
+	_, ok := j.live[body.public()]
 	j.liveMu.RUnlock()
 	if !ok {
 		return ErrRetiredBody
@@ -279,6 +279,7 @@ func (j *unionFoldJournal) record(ctx context.Context, c *Container, kind Operat
 }
 
 func (j *unionFoldJournal) remove(ctx context.Context, body *Body) error {
+	body = body.public()
 	if err := j.ids.LockMutation(ctx); err != nil {
 		return err
 	}

@@ -346,7 +346,7 @@ func hole(ctx context.Context, b *Body, spec holeSpec) (*Body, error) {
 			return out, err
 		}
 	}
-	if err := readOperands(ctx, b); err != nil {
+	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
 	return holeOn(ctx, d, b, b.operand(), spec, false)

@@ -689,3 +689,13 @@
 15	0.10	TestExportsRefuseACrossedWireMesh
 15	0.20	TestExportsRefuseARefusedFineWireMesh
 0	0.05	TestALeftOutPatchIsReadAgainstTheOtherBody
+9	1.00	TestScaleReadsTheMeshOfAnExactCut
+9	1.00	TestRunOnShapes
+9	1.00	TestMeshOfAnExactCutIsBuiltOnce
+9	0.10	TestRunOnShapesReadsATrial
+9	0.50	TestRunOnMeshesInALaterBuildStep
+9	0.50	TestReadersBesideARunOnMeshes
+9	0.10	TestRunOnMeshesDropsTheChecksOfTheRefusedRun
+9	0.50	TestMeshOfAnExactlyPlacedCopy
+9	0.05	TestRunOnShapesAllocatesNothing
+9	0.20	TestDigestOfAJoinedMesh

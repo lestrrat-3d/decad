@@ -157,7 +157,7 @@ func arrange(ctx context.Context, bodies []*Body, bed ArrangeBed, turns bool, an
 			return nil, fmt.Errorf(`%w: the bed height must be positive`, ErrDegenerate)
 		}
 	}
-	if err := readOperands(ctx, bodies...); err != nil {
+	if err := readOperandList(ctx, &bodies); err != nil {
 		return nil, err
 	}
 	snap := d.snapshot(ctx)
@@ -224,7 +224,7 @@ func arrange(ctx context.Context, bodies []*Body, bed ArrangeBed, turns bool, an
 			if b, err = turnAbout(ctx, b, angles[i]); err != nil {
 				return nil, err
 			}
-			if err = readOperands(ctx, b); err != nil {
+			if err = readOperands(ctx, &b); err != nil {
 				return nil, err
 			}
 			if margins[i], err = boundMillimetres(b); err != nil {
@@ -236,7 +236,7 @@ func arrange(ctx context.Context, bodies []*Body, bed ArrangeBed, turns bool, an
 			if b, err = turnQuarter(ctx, b); err != nil {
 				return nil, err
 			}
-			if err = readOperands(ctx, b); err != nil {
+			if err = readOperands(ctx, &b); err != nil {
 				return nil, err
 			}
 			// The turned body is the one to place; the input is retired.

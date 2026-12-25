@@ -1,0 +1,156 @@
+package decad
+
+import (
+	"context"
+	"errors"
+
+	"github.com/lestrrat-3d/decad/internal/boolchain"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/topo"
+)
+
+// This file runs a command a second time on meshes (agent-docs/prism-boolean-design.md Part G §3 "Operations that cannot
+// read the record"). A body that an exact route built keeps the recipe of the ordinary Boolean result in Body.spare. A
+// command reads the record, and where that run is ErrUnsupported it runs once more with each such body read as its mesh.
+// It is in root because it adapts the private shapes of a Body to every command.
+
+// meshRunKey marks a context of the second run of a command, which reads the bodies as their meshes.
+type meshRunKey struct{}
+
+func onMeshes(ctx context.Context) bool {
+	on, _ := ctx.Value(meshRunKey{}).(bool)
+	return on
+}
+
+// withoutMeshRun is ctx for a build that a shape put off, which is no part of the command that needs it.
+func withoutMeshRun(ctx context.Context) context.Context {
+	if !onMeshes(ctx) {
+		return ctx
+	}
+	return context.WithValue(ctx, meshRunKey{}, false)
+}
+
+// runOnShapes calls run under a modeling operation's context, and once more on meshes where the first call is
+// ErrUnsupported and read a body with a recipe. A second refusal gives the first one back. An answer of the first call
+// always stands, and such a call allocates nothing for the second one.
+func runOnShapes[T any](ctx context.Context, run func(context.Context) (T, error)) (T, error) {
+	first := topo.WithAssumedChecks(ctx)
+	out, err := run(first)
+	if err == nil || !errors.Is(err, ErrUnsupported) || !topo.ReadMeshRecipe(first) || ctx.Err() != nil {
+		return out, err
+	}
+	// The refused run's checks are no part of the second one, which records its own.
+	again, againErr := run(context.WithValue(topo.WithAssumedChecks(ctx), meshRunKey{}, true))
+	if againErr == nil {
+		return again, nil
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return again, ctxErr
+	}
+	return out, err
+}
+
+// spareIn is the shape an operation under ctx reads of b, a body with a recipe: the private handle of the mesh in a run on
+// meshes, and b itself otherwise or where the recipe is refused. Only the caller gets the mesh, so every other reader of b
+// still sees the record. It returns only a context error.
+func (b *Body) spareIn(ctx context.Context) (*Body, error) {
+	if !onMeshes(ctx) {
+		topo.MarkMeshRecipe(ctx)
+		return b, nil
+	}
+	return b.shapeOf(ctx, b.spare)
+}
+
+// builtMesh is the mesh of b where a run on meshes has built it and it was not refused, and nil otherwise.
+func (b *Body) builtMesh() *Body {
+	if b == nil || b.cut != nil || b.spare == nil {
+		return nil
+	}
+	if o := b.spare.cell.Load(); o != b {
+		return o
+	}
+	return nil
+}
+
+// public is the body that b, the private handle of its mesh, stands for, and b itself for any other handle. The handle of a
+// thread's cut stays itself, because Verify hands it out (Recheck.Cut) and it is no body of the document.
+func (b *Body) public() *Body {
+	if b != nil && b.cutOf != nil && b.cutOf.spare != nil {
+		return b.cutOf
+	}
+	return b
+}
+
+// publicOperands puts the public bodies in inputs and consumed in place of the handles of their meshes, and notes on each
+// produced body that a run on meshes made it. Each commit calls it first.
+func publicOperands(ctx context.Context, inputs []OperationInput, consumed []*Body, produced ...*Body) {
+	if !onMeshes(ctx) {
+		return
+	}
+	for i := range inputs {
+		inputs[i].Body = inputs[i].Body.public()
+	}
+	for i, b := range consumed {
+		consumed[i] = b.public()
+	}
+	for _, b := range produced {
+		b.fromMeshes = true
+	}
+}
+
+// operandHandle is the handle that holds n for a caller that reads the operands of an operation: the private one where n is
+// the mesh of a body with a recipe, and the public body otherwise.
+func operandHandle(n *topo.Body) *Body {
+	if b := bodyHandle(n); b == nil || b.spare == nil {
+		return b
+	}
+	return shapeHandle(n)
+}
+
+// keepMesh gives b, the exact record of op on x and y, the recipe of the result the ordinary Boolean gives for the
+// chain of steps that made x and y.
+func (b *Body) keepMesh(ctx context.Context, op meshbool.OperationKind, x, y *Body, ref producerID, cfg booleanConfig) {
+	cfg.ordinary = true
+	b.spare = &cutShape{values: ctx, build: func(ctx context.Context) (*Body, error) {
+		ctx = topo.WithTransientIDs(topo.WithProducer(ctx, ref), x.n.Doc)
+		shapes := [2]*Body{x, y}
+		for i, s := range shapes {
+			if s.cut != nil || s.spare == nil {
+				continue
+			}
+			o, err := s.shapeOf(ctx, s.spare)
+			if err != nil {
+				return nil, err
+			}
+			shapes[i] = o
+		}
+		out, err := booleanBodyWith(ctx, op, shapes[0], shapes[1], ref, cfg)
+		if err != nil {
+			return nil, err
+		}
+		if !boolchain.WarningsMoveNoGeometry(ownNode(out)) {
+			return nil, ErrUnsupported // a shift makes it another solid than the record, and no result would say so
+		}
+		topo.InheritHeldChecks(ctx, ownNode(out), []*topo.Body{bodyNode(shapes[0]), bodyNode(shapes[1])})
+		return out, nil
+	}}
+}
+
+// keepMeshImage gives out, the image of b that place built, the recipe of the image of b's mesh.
+func (b *Body) keepMeshImage(ctx context.Context, out *Body, ref producerID, place func(context.Context, *Body) (*Body, error)) {
+	out.spare = &cutShape{values: ctx, build: func(ctx context.Context) (*Body, error) {
+		ctx = topo.WithTransientIDs(topo.WithProducer(ctx, ref), b.n.Doc)
+		o, err := b.shapeOf(ctx, b.spare)
+		if err != nil {
+			return nil, err
+		}
+		if o == b {
+			return nil, ErrUnsupported // the recipe of b is refused
+		}
+		placed, err := place(ctx, o)
+		if err == nil {
+			topo.InheritHeldChecks(ctx, ownNode(placed), []*topo.Body{ownNode(o)})
+		}
+		return placed, err
+	}}
+}

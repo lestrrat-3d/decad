@@ -15,7 +15,7 @@ import (
 // single result only after its complete proof and cancellation check. The
 // certified pattern evaluators construct all tools in one operation.
 func performUnionMany(ctx context.Context, operands []*Body) (*Body, error) {
-	d, ctx, err := prepareUnionMany(ctx, operands)
+	d, ctx, operands, err := prepareUnionMany(ctx, operands)
 	if err != nil {
 		return nil, err
 	}
@@ -30,42 +30,43 @@ func performUnionMany(ctx context.Context, operands []*Body) (*Body, error) {
 }
 
 // prepareUnionMany gates the operands of a Union of three or more bodies and
-// returns their document with the evaluation context. It changes nothing.
-func prepareUnionMany(ctx context.Context, operands []*Body) (*Document, context.Context, error) {
+// returns their document with the evaluation context and the shapes to read. It
+// changes nothing.
+func prepareUnionMany(ctx context.Context, operands []*Body) (*Document, context.Context, []*Body, error) {
 	a := operands[0]
 	if a == nil || a.n.Doc == nil {
-		return nil, ctx, fmt.Errorf("%w: the first operand belongs to no document", ErrDegenerate)
+		return nil, ctx, nil, fmt.Errorf("%w: the first operand belongs to no document", ErrDegenerate)
 	}
 	d := documentHandle(a.n.Doc)
 	ctx, err := d.evalContext(ctx)
 	if err != nil {
-		return nil, ctx, err
+		return nil, ctx, nil, err
 	}
 	seen := make(map[*Body]struct{}, len(operands))
 	for _, operand := range operands {
 		if err := d.requireLive(operand); err != nil {
-			return nil, ctx, err
+			return nil, ctx, nil, err
 		}
 		if _, duplicate := seen[operand]; duplicate {
-			return nil, ctx, fmt.Errorf("%w: Union needs distinct bodies", ErrDegenerate)
+			return nil, ctx, nil, fmt.Errorf("%w: Union needs distinct bodies", ErrDegenerate)
 		}
 		seen[operand] = struct{}{}
 	}
 	if err := d.requireSameContainer(operands); err != nil {
-		return nil, ctx, err
+		return nil, ctx, nil, err
 	}
 	for _, operand := range operands {
 		if err := refuseSheetOperand(operand, "Union"); err != nil {
-			return nil, ctx, err
+			return nil, ctx, nil, err
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, ctx, err
+		return nil, ctx, nil, err
 	}
-	if err := readOperands(ctx, operands...); err != nil {
-		return nil, ctx, err
+	if err := readOperandList(ctx, &operands); err != nil {
+		return nil, ctx, nil, err
 	}
-	return d, ctx, nil
+	return d, ctx, operands, nil
 }
 
 // commitUnionMany records body as the one Union of operands, retiring them.

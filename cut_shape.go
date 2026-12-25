@@ -38,7 +38,7 @@ type cutShape struct {
 
 // call is the context that the parts of s put off run under for a caller with ctx.
 func (s *cutShape) call(ctx context.Context) context.Context {
-	return topo.WithAssumedChecks(proofbound.WithWork(cutshape.WithValuesOf(ctx, s.values), nil))
+	return withoutMeshRun(topo.WithAssumedChecks(proofbound.WithWork(cutshape.WithValuesOf(ctx, s.values), nil)))
 }
 
 // operand is the shape an operation reads: the cut of a body that keeps one, and b itself otherwise. It never builds:
@@ -53,11 +53,20 @@ func (b *Body) operand() *Body {
 // operandIn is operand after building the cut under ctx. It returns only a context error. Where the cut is
 // refused, operations read b's own shape.
 func (b *Body) operandIn(ctx context.Context) (*Body, error) {
-	if b == nil || b.cut == nil {
+	if b == nil || b.cut == nil && b.spare == nil {
 		return b, nil
 	}
-	return b.cut.cell.Get(ctx, func(ctx context.Context) (*Body, error) {
-		o, err := b.cut.build(b.cut.call(ctx))
+	if b.cut == nil {
+		return b.spareIn(ctx)
+	}
+	return b.shapeOf(ctx, b.cut)
+}
+
+// shapeOf is the shape s of b, built under ctx at most once, or b itself where its build is refused. It returns only a
+// context error.
+func (b *Body) shapeOf(ctx context.Context, s *cutShape) (*Body, error) {
+	return s.cell.Get(ctx, func(ctx context.Context) (*Body, error) {
+		o, err := s.build(s.call(ctx))
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return nil, ctxErr
@@ -72,24 +81,52 @@ func (b *Body) operandIn(ctx context.Context) (*Body, error) {
 	})
 }
 
-// readOperands builds the shapes that an operation reads, under its own ctx, and returns only a context error. An
-// operation calls it after the gates that need no geometry, so that they refuse a request ahead of a canceled build, and
-// before it first reads operand or bodyNode of one of bodies. One of those gates is that each body is live. An
-// operation that asks that later calls readLiveOperand.
-func readOperands(ctx context.Context, bodies ...*Body) error {
+// readOperands builds the shapes that an operation reads, under its own ctx, and returns only a context error. In a run on
+// meshes it puts the private handle of the mesh in place of a body with a recipe (mesh_retry.go), and the operation reads
+// that handle from there on. An operation calls it after the gates that need no geometry, so that they refuse a request
+// ahead of a canceled build, and before it first reads operand or bodyNode of one of bodies. One of those gates is that
+// each body is live. An operation that asks that later calls readLiveOperand.
+func readOperands(ctx context.Context, bodies ...**Body) error {
 	for _, b := range bodies {
-		if _, err := b.operandIn(ctx); err != nil {
+		o, err := (*b).operandIn(ctx)
+		if err != nil {
 			return err
+		}
+		if (*b).inRunOnMeshes(o) {
+			*b = o
 		}
 	}
 	return nil
 }
 
+// readOperandList is readOperands for a list. It puts a new list in place of one that it changes.
+func readOperandList(ctx context.Context, bodies *[]*Body) error {
+	list := *bodies
+	for i, b := range list {
+		o, err := b.operandIn(ctx)
+		if err != nil {
+			return err
+		}
+		if !b.inRunOnMeshes(o) {
+			continue
+		}
+		if &list[0] == &(*bodies)[0] {
+			list = slices.Clone(list)
+		}
+		list[i] = o
+	}
+	*bodies = list
+	return nil
+}
+
+// inRunOnMeshes reports that o, the shape an operation reads of b, is the mesh of a body with a recipe.
+func (b *Body) inRunOnMeshes(o *Body) bool { return o != b && b.cut == nil }
+
 // readLiveOperand is readOperands for an operation that has not asked yet whether b is live. A body with one shape gets no
 // new gate here, so the operation refuses it in its own order.
-func readLiveOperand(ctx context.Context, b *Body) error {
-	if b != nil && b.cut != nil {
-		if err := documentHandle(b.n.Doc).requireLive(b); err != nil {
+func readLiveOperand(ctx context.Context, b **Body) error {
+	if *b != nil && (*b).cut != nil {
+		if err := documentHandle((*b).n.Doc).requireLive(*b); err != nil {
 			return err
 		}
 	}
@@ -135,10 +172,17 @@ func (b *Body) proven(ctx context.Context) *Body {
 }
 
 // recordedSource is the shape of source that n, a shape of its operation's result, was made from: the own mesh for the
-// own mesh of an image that keeps two shapes, and otherwise the cut where source has one. It builds nothing, since the
+// own mesh of an image that keeps two shapes, and otherwise the cut where source has one. The mesh of a body with a recipe,
+// and a body that a run on meshes made, came from the mesh of source where that has one. It builds nothing, since the
 // operation built the shape it read.
 func recordedSource(n *topo.Body, source *Body) *topo.Body {
-	if b := bodyHandle(n); b.cut == nil || n != bodyIdentityNode(b) {
+	b := bodyHandle(n)
+	if b.fromMeshes || b.spare != nil && n != bodyIdentityNode(b) {
+		if o := source.builtMesh(); o != nil {
+			return ownNode(o)
+		}
+	}
+	if b.cut == nil || n != bodyIdentityNode(b) {
 		if o := source.builtCut(); o != nil {
 			return ownNode(o)
 		}
@@ -177,7 +221,16 @@ func (b *Body) finalRefusal(ctx context.Context, refusal error) error {
 // image alone where the own mesh has no room left for the map's rounding, or inside a build whose counters end with it.
 func (b *Body) image(ctx context.Context, d *Document, area, far float64, place func(context.Context, *Body) (*Body, error)) (*Body, error) {
 	if b.cut == nil {
-		return place(ctx, b)
+		shape, err := b.operandIn(ctx)
+		if err != nil {
+			return nil, err
+		}
+		ref := d.producerAt(ctx)
+		out, err := place(ctx, shape)
+		if err == nil && shape == b && b.spare != nil {
+			b.keepMeshImage(ctx, out, ref, place)
+		}
+		return out, err
 	}
 	if d.n.DefersBuild(ctx) {
 		out, err := b.ownImage(ctx, d, area, far, place)
@@ -248,8 +301,13 @@ func (b *Body) whole() *Body {
 // shapeHandle returns the handle that holds n: the private one for the cut of a body.
 func shapeHandle(n *topo.Body) *Body {
 	b := bodyHandle(n)
-	if b != nil && b.cut != nil && n != bodyIdentityNode(b) {
-		return b.cut.cell.Load()
+	if b != nil && n != bodyIdentityNode(b) {
+		if b.cut != nil {
+			return b.cut.cell.Load()
+		}
+		if b.spare != nil {
+			return b.spare.cell.Load()
+		}
 	}
 	return b
 }
@@ -259,7 +317,7 @@ func ownNode(b *Body) *topo.Body {
 	if b != nil {
 		b.completePrismPlacement()
 	}
-	return bodyIdentityNode(b).RequireGeometry()
+	return shapeNode(b).RequireGeometry()
 }
 
 // operandNodes maps a live snapshot to the shapes an operation reads. It returns only a context error.
@@ -293,8 +351,13 @@ func verifiedOperands(ctx context.Context, live []*topo.Body) ([]*topo.Body, err
 // the cut under ctx and returns only a context error.
 func operandFace(ctx context.Context, f *Face) (*Face, error) {
 	if f != nil && f.n.Body != nil {
-		if _, err := bodyHandle(f.n.Body).operandIn(ctx); err != nil {
+		b := bodyHandle(f.n.Body)
+		o, err := b.operandIn(ctx)
+		if err != nil {
 			return nil, err
+		}
+		if b.inRunOnMeshes(o) {
+			return faceOn(o, f), nil
 		}
 	}
 	return builtCutFace(f), nil
@@ -310,7 +373,12 @@ func builtCutFace(f *Face) *Face {
 	if o == nil || f.n.Body != bodyIdentityNode(b) {
 		return f
 	}
-	if to, ok := cutshape.Pair(ownNode(b), ownNode(o)); ok {
+	return faceOn(o, f)
+}
+
+// faceOn is the face of o, another shape of f's body, that f names, or f where the faces of the two do not match.
+func faceOn(o *Body, f *Face) *Face {
+	if to, ok := cutshape.Pair(ownNode(bodyHandle(f.n.Body)), ownNode(o)); ok {
 		return faceHandle(to[&f.n])
 	}
 	return f

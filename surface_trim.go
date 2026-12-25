@@ -77,7 +77,7 @@ func extend(ctx context.Context, b *Body, edges *EdgeQuery, tool *Body) (*Body, 
 	if b == tool {
 		return nil, fmt.Errorf(`%w: an extension needs two distinct bodies`, ErrDegenerate)
 	}
-	if err := readOperands(ctx, b, tool); err != nil {
+	if err := readOperands(ctx, &b, &tool); err != nil {
 		return nil, err
 	}
 	selected, err := edges.SelectEdges(b.operand())
@@ -181,7 +181,7 @@ func trim(ctx context.Context, b *Body, tool *Body, side TrimSide) (*Body, error
 		return nil, fmt.Errorf(`%w: unknown trim side %d`, ErrDegenerate, int(side))
 	}
 
-	if err := readOperands(ctx, b, tool); err != nil {
+	if err := readOperands(ctx, &b, &tool); err != nil {
 		return nil, err
 	}
 	node, err := surfacetrim.Trim(ctx, envOf(documentNode(d), d.producerAt(ctx)), bodyNode(b), bodyNode(tool), side == KeepInside)
@@ -260,7 +260,7 @@ func split(ctx context.Context, target, tool *Body) ([]*Body, error) {
 	if target == tool {
 		return nil, fmt.Errorf(`%w: a split needs two distinct bodies`, ErrDegenerate)
 	}
-	if err := readOperands(ctx, target, tool); err != nil {
+	if err := readOperands(ctx, &target, &tool); err != nil {
 		return nil, err
 	}
 	nodes, used, err := surfacetrim.Split(ctx, envOf(documentNode(d), d.producerAt(ctx)), bodyNode(target), bodyNode(tool), splitCut)
@@ -279,7 +279,7 @@ func split(ctx context.Context, target, tool *Body) ([]*Body, error) {
 // splitCut is the Cut surfacetrim.Split builds each side of a plane with. It is in root for booleanBody, which owns the
 // document's evaluation context and the root operand mesher. Nothing it builds is registered.
 func splitCut(ctx context.Context, target, block *topo.Body, ref provenance.Producer) (*topo.Body, error) {
-	piece, err := booleanBody(ctx, meshbool.OpCut, bodyHandle(target), bodyHandle(block), ref)
+	piece, err := booleanBody(ctx, meshbool.OpCut, operandHandle(target), operandHandle(block), ref)
 	if err != nil {
 		if be, ok := errors.AsType[*BooleanError](err); ok && be.Code == BooleanEmpty {
 			return nil, fmt.Errorf(`%w: the tool separates no part of the target`, ErrDegenerate)

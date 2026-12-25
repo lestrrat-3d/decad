@@ -190,6 +190,10 @@ func (b *Body) MeshCheckPostponed() bool {
 type AssumedChecks struct {
 	mu     sync.Mutex
 	checks []*HeldCheck
+	// outer is the record of the operation that a trial is part of, or nil.
+	outer *AssumedChecks
+	// recipe is set by MarkMeshRecipe.
+	recipe atomic.Bool
 }
 
 func (a *AssumedChecks) add(checks []*HeldCheck) {
@@ -246,7 +250,7 @@ func WithTrialChecks(ctx context.Context) (context.Context, func()) {
 	keep := func() {}
 	trial := ctx
 	if outer, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
-		own := new(AssumedChecks)
+		own := &AssumedChecks{outer: outer}
 		trial = context.WithValue(trial, assumedChecksKey{}, own)
 		keep = func() { outer.add(own.list()) }
 	}
@@ -267,6 +271,22 @@ func WithTrialChecks(ctx context.Context) (context.Context, func()) {
 func AssumesChecks(ctx context.Context) bool {
 	_, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks)
 	return ok
+}
+
+// MarkMeshRecipe records in ctx's modeling operation that it read the exact
+// record of a body that also keeps the recipe of a mesh. It does nothing under
+// any other context.
+func MarkMeshRecipe(ctx context.Context) {
+	a, _ := ctx.Value(assumedChecksKey{}).(*AssumedChecks)
+	for ; a != nil; a = a.outer {
+		a.recipe.Store(true)
+	}
+}
+
+// ReadMeshRecipe reports whether MarkMeshRecipe was called in ctx's operation.
+func ReadMeshRecipe(ctx context.Context) bool {
+	a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks)
+	return ok && a.recipe.Load()
 }
 
 // WithVerifying returns the context a verification reads under:

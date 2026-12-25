@@ -3643,6 +3643,39 @@ keeps the mesh path.
   class B or the BRep build of a banded record then does not support, takes the
   mesh path.
 
+##### Operations that cannot read the record
+
+Some operations, such as a scaling, refuse a record that this route builds and
+read the mesh path's result of the same `Cut`. The rule is in one place,
+`runOnShapes` in `mesh_retry.go`, which `runCommand` calls for every command.
+
+- **Recipe.** The result keeps the recipe of the mesh path's body: the
+  operation, its operands and its producer (`Body.spare`). An operand with a
+  recipe is read as its own mesh, so the chain is the one the mesh path gives
+  for every step. A later Boolean, move or copy of such a body keeps a recipe
+  too. No mesh is built then. The operation history cannot serve as the recipe,
+  because a hole or a profile cut records no tool body.
+- **Second run.** A command reads the record. Where the run is `ErrUnsupported`
+  and it read a body with a recipe, the command runs once more with each such
+  body read as its mesh. No other error starts a second run, and an answer of
+  the first run always stands. Where the second run is refused, the first
+  refusal is the answer, except that a canceled context is returned as it is.
+  Each run records the checks it assumes apart, so a result inherits only those
+  of its own run.
+- **One build.** The mesh is built once for a body, for all callers. A body
+  whose recipe is refused is read as its record. A recipe whose Boolean shifts
+  an operand is refused, because its mesh is another solid than the record.
+  A copy by an exact rotation or lift moves a record by the rounded motion, so
+  the mesh of that copy takes the rounded motion too, and its recipe is refused
+  where the mesh and the record hold different placements.
+- **Private to the command.** `readOperands` gives the command a private handle
+  of the mesh, which the command reads instead of the body. The body itself
+  never changes, so a query, `Verify` or another command that runs at the same
+  time reads the record. The commit puts the public bodies into the operation
+  history (`publicOperands`) and notes on the result that meshes made it
+  (`Body.fromMeshes`). A walk of the history then reads the mesh of each such
+  input, whose faces the result's faces name.
+
 ##### Pin across several faces
 
 A pin through both prongs of a U-shaped plate, a pin through a slotted

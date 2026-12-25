@@ -93,7 +93,7 @@ func chamferAngle(ctx context.Context, b *Body, sel EdgeSelector, d units.Value,
 	if !ok || q == nil {
 		return chamfer(ctx, b, sel, d, chamferSettings{})
 	}
-	if err := readLiveOperand(ctx, b); err != nil {
+	if err := readLiveOperand(ctx, &b); err != nil {
 		return nil, err
 	}
 	edges, err := q.SelectEdges(b.operand())
