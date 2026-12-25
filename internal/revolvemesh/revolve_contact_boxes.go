@@ -233,7 +233,11 @@ func (g revolveBoxGap) separates(lo, hi r3.Vec, b *[2]r3.Vec) bool {
 // searches below, the visits of one box are charged together, so a refused scan
 // runs at most one box past the ceiling and still charges exactly the ceiling.
 func sweepContactCandidates(budget *revolveCandidateBudget, boxes [][2]r3.Vec, tris [][3]int, margin float64) ([][]int32, error) {
-	axis := revolveBoxSweepAxis(boxes)
+	return sweepContactCandidatesAlong(budget, boxes, tris, revolveBoxSweepAxis(boxes), margin)
+}
+
+func sweepContactCandidatesAlong(budget *revolveCandidateBudget, boxes [][2]r3.Vec, tris [][3]int, axis int,
+	margin float64) ([][]int32, error) {
 	gap := newRevolveBoxGap(margin)
 	order := make([]int32, len(boxes))
 	for i := range order {

@@ -541,15 +541,23 @@ func revolveContactAuditAllPairs(budget *proofbound.WorkBudget, data []RevolveAu
 
 // ContactCandidates sweeps candidates for an audit that walks its own subset
 // of pairs, such as compositesweep's cross-span audit. boxes holds one box per
-// facet of tris. The margin must be
+// facet of tris, and axis is the coordinate the sweep runs along, such as
+// ContactSweepAxis names. The margin must be
 // nonnegative because the sweep orders by it. It returns the work it charged,
 // and proofbound.ErrWallWorkBudget when that would pass ceiling.
-func ContactCandidates(budget *proofbound.WorkBudget, boxes [][2]r3.Vec, tris [][3]int, margin float64,
+//
+// On one axis, a list with facets left out never charges more than the whole
+// list: each box is visited by no more boxes before the first one past its
+// reach, and each vertex has no more facets.
+func ContactCandidates(budget *proofbound.WorkBudget, boxes [][2]r3.Vec, tris [][3]int, axis int, margin float64,
 	ceiling uint64) ([][]int32, uint64, error) {
 	scan := revolveCandidateBudget{parent: budget, remaining: ceiling}
-	rows, err := sweepContactCandidates(&scan, boxes, tris, margin)
+	rows, err := sweepContactCandidatesAlong(&scan, boxes, tris, axis, margin)
 	return rows, scan.used, err
 }
+
+// ContactSweepAxis is the coordinate, 0 to 2, the sweep of these boxes runs along.
+func ContactSweepAxis(boxes [][2]r3.Vec) int { return revolveBoxSweepAxis(boxes) }
 
 // RequireRevolveFacetArea proves one facet keeps a positive area everywhere on
 // the displaced family: its exact held area, bracketed from BELOW, exceeds the

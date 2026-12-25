@@ -3,7 +3,6 @@ package compositesweep
 import (
 	"errors"
 	"fmt"
-	"math"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -76,12 +75,7 @@ func ListCrossSpanPairs(budget *proofbound.WorkBudget, boxes [][2]r3.Vec,
 		out.all = true
 		return out, nil
 	}
-	rows, err := crossSpanCandidates(budget, boxes, triangles, spanOf, margin, margin)
-	if errors.Is(err, errCrossSpanWorkLimit) {
-		// The search of fewer facets may choose another axis. The search of
-		// every facet decides a refusal, so the filter never makes one.
-		rows, err = crossSpanCandidates(budget, boxes, triangles, spanOf, margin, math.Inf(1))
-	}
+	rows, err := crossSpanCandidates(budget, boxes, triangles, spanOf, margin)
 	if err != nil {
 		return CrossSpanPairs{}, err
 	}
@@ -145,10 +139,12 @@ func crossSpanWorkLimit(observed uint64) error {
 // that crossSpanFacets keeps, with every same-span pair removed, since
 // crossSpanPair skips those without a test. The search refuses once its visits
 // reach the ceiling, and the kept cross-span pairs must fit what it left of it.
+// It runs along the axis the search of every facet would take, so it never
+// charges more than that one and the filter never makes a refusal.
 func crossSpanCandidates(budget *proofbound.WorkBudget, facets [][2]r3.Vec,
-	triangles [][3]int, spanOf []int, margin, reach float64) ([][]int32, error) {
+	triangles [][3]int, spanOf []int, margin float64) ([][]int32, error) {
 	ceiling := uint64(proofbound.MaxFacetPairTestsPerCall)
-	kept, err := crossSpanFacets(budget, facets, spanOf, reach)
+	kept, err := crossSpanFacets(budget, facets, spanOf, margin)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +152,8 @@ func crossSpanCandidates(budget *proofbound.WorkBudget, facets [][2]r3.Vec,
 	for k, i := range kept {
 		boxes[k], tris[k] = facets[i], triangles[i]
 	}
-	found, scanned, err := revolvemesh.ContactCandidates(budget, boxes, tris, margin, ceiling)
+	found, scanned, err := revolvemesh.ContactCandidates(budget, boxes, tris,
+		revolvemesh.ContactSweepAxis(facets), margin, ceiling)
 	if errors.Is(err, proofbound.ErrWallWorkBudget) {
 		return nil, crossSpanWorkLimit(ceiling + 1)
 	}
@@ -183,14 +180,14 @@ func crossSpanCandidates(budget *proofbound.WorkBudget, facets [][2]r3.Vec,
 	return rows, nil
 }
 
-// crossSpanFacets lists, ascending, the facets whose box comes within reach of
-// the box of another span. It charges budget nothing and has a ceiling of its
-// own, past which it tests no box and drops nothing. With reach at least the audit's margin, a facet it
-// leaves out has no pair to audit: a facet of another span that shares
-// a vertex with it, or that the box-gap test does not separate from it, lies in
-// a span box that the test does not separate from it either.
+// crossSpanFacets lists, ascending, the facets whose box comes within the
+// margin of the box of another span. It charges budget nothing and has a
+// ceiling of its own, past which it tests no box and drops nothing. A facet it
+// leaves out has no pair to audit: a facet of another span that shares a vertex
+// with it, or that the box-gap test does not separate from it, lies in a span
+// box that the test does not separate from it either.
 func crossSpanFacets(budget *proofbound.WorkBudget, facets [][2]r3.Vec, spanOf []int,
-	reach float64) ([]int32, error) {
+	margin float64) ([]int32, error) {
 	boxes := map[int][2]r3.Vec{}
 	var spans []int
 	for i := range facets {
@@ -206,9 +203,9 @@ func crossSpanFacets(budget *proofbound.WorkBudget, facets [][2]r3.Vec, spanOf [
 			return false, nil
 		}
 		if tested++; tested%proofbound.WorkPollInterval == 0 {
-			return revolvemesh.BoxGapExceeds(a, b, reach), budget.Err()
+			return revolvemesh.BoxGapExceeds(a, b, margin), budget.Err()
 		}
-		return revolvemesh.BoxGapExceeds(a, b, reach), nil
+		return revolvemesh.BoxGapExceeds(a, b, margin), nil
 	}
 	near := map[int][][2]r3.Vec{}
 	for n, a := range spans {

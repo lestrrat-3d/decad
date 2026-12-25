@@ -607,8 +607,9 @@ share a vertex with it. It lists the pairs of those facets with the revolve
 audit's box sweep and drops every same-span pair from that list. The
 facet-pair-test cap counts each sweep visit and each kept cross-span pair, all
 before the first exact pair test. The filter's box tests are counted apart, and
-where the filtered sweep passes the cap a sweep of every facet decides, so the
-filter never makes a refusal. The pair tests are a held check: a modeling
+the filtered sweep runs along the axis a sweep of every facet would take. It
+never makes more visits than that sweep, so the filter never makes a refusal,
+neither by the cap nor by a caller's work budget. The pair tests are a held check: a modeling
 operation leaves them to `Document.Verify` (`agent-docs/tessellation-design.md`
 §9). The cap does not count every pair of the mesh, so a long, finely chorded
 tube whose triangles reach only their neighbours fits the cap. A mesh whose margin
