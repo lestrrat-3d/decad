@@ -622,6 +622,22 @@ to the sources, and there the first body still carries its `2⁻⁵⁴` move. An
 rotation copy and a bounded replay record no source. The walk stops after eight
 shared steps. It proves no gap, and `ContactPair` does not read it.
 
+An ordinary exact body (`prismrecord`, `stackedrecord` or `breprecord` payload
+with no blend, shell, inset, rounded section or surface mark) records no source,
+since it needs none. `Placed` keeps its record and rebuilds it under the
+composed placement, so its true solid is that record under its held `Xform`
+exactly, with whatever rounding the composition committed. Two exact bodies with
+bit-identical `Xform` are therefore images of their two records under one map, and
+the step rebuilds both records at the identity and decides that pair. An exact body
+and a faceted one share a map when the faceted body's recorded deltas, multiplied in
+exact rationals, equal the exact body's `Xform`. A shift after a turn usually
+composes without rounding, so such a pair keeps its proof. A turn after a shift
+composes exactly only when its matrix is exact: `r3.RotationAround` holds
+`6.1e-17` for the zeros of a 90° turn, so its product rounds, the two bodies are
+not one image and the pair stays undecided. So do two exact bodies whose `Xform`
+already differed before the shared move. The moves of `2⁻⁵⁴` and `1` above leave two exact bodies at the
+same held placement, so they touch.
+
 ### 3.3 Full containment
 
 A strict full-containment certificate proves both the relation and the overlap
