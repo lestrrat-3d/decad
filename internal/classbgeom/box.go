@@ -50,6 +50,34 @@ func SegmentBox(seg sectionrecord.CurveSegment) (Box2, error) {
 	}
 }
 
+// quarterBox is the part of an arc's whole-circle box that holds the arc: the
+// square on one quarter of the circle, when both recorded ends lie in that
+// quarter, its edges included, and the arc turns less than a half turn from the
+// first to the second. Every test is exact. Any other arc keeps the whole box.
+func quarterBox(arc sectionrecord.ArcSeg, whole Box2) Box2 {
+	rat := proofarith.FloatRat
+	c := [2]*big.Rat{rat(arc.Center.U), rat(arc.Center.V)}
+	ray := func(p sectionrecord.Point2) [2]*big.Rat {
+		return [2]*big.Rat{new(big.Rat).Sub(rat(p.U), c[0]), new(big.Rat).Sub(rat(p.V), c[1])}
+	}
+	a, b := ray(arc.Start), ray(arc.End)
+	if new(big.Rat).Mul(a[0], b[1]).Cmp(new(big.Rat).Mul(a[1], b[0])) <= 0 {
+		return whole
+	}
+	out := whole
+	for i := range c {
+		switch {
+		case a[i].Sign() >= 0 && b[i].Sign() >= 0:
+			out.Lo[i] = c[i]
+		case a[i].Sign() <= 0 && b[i].Sign() <= 0:
+			out.Hi[i] = c[i]
+		default:
+			return whole
+		}
+	}
+	return out
+}
+
 // Apart reports whether two closed intervals are separated exactly.
 func Apart(alo, ahi, blo, bhi *big.Rat) bool {
 	return ahi.Cmp(blo) < 0 || bhi.Cmp(alo) < 0

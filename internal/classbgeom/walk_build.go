@@ -80,8 +80,8 @@ func buildClassBWalk(ctx context.Context, op meshbool.OperationKind, cp Pair, w 
 	}
 	// Point of no return (prism-boolean §3.4).
 	tube := op == meshbool.OpUnion
-	drop := map[int]struct{}{}
-	for i, s := range w.Slabs {
+	var opened []SlabFace
+	for i := range w.Slabs {
 		below, above := tube, tube
 		if i == 0 && w.LowFlush() {
 			below = w.Inside[0]
@@ -90,24 +90,13 @@ func buildClassBWalk(ctx context.Context, op meshbool.OperationKind, cp Pair, w 
 			above = w.Inside[n]
 		}
 		if below == above {
-			drop[s.Face] = struct{}{}
+			opened = append(opened, holed[i])
 		}
 	}
-	out := breprecord.Payload{Xform: cp.x.Xform}
-	for fi, f := range cp.x.Faces {
-		if _, gone := drop[fi]; gone {
-			continue
-		}
-		out.Faces = append(out.Faces, f)
-	}
-	for i, s := range w.Slabs {
-		if _, gone := drop[s.Face]; !gone {
-			continue
-		}
-		h := holed[i]
-		region := h.Region
-		out.Faces = append(out.Faces, breprecord.Face{Frame: cp.g, Region: &region, Outward: h.Outward, Sweep: h.Sweep,
-			Z0: h.Level, Z1: h.Level, Delta: h.Delta})
+	out := breprecord.Payload{Xform: cp.x.Xform, LoopBands: cp.x.LoopBands}
+	var err error
+	if out.Faces, err = cp.holedFaces(ctx, budget, opened); err != nil {
+		return nil, false, err
 	}
 	section := cp.y.Profile
 	wall := section.Outer

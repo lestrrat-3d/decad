@@ -91,21 +91,10 @@ func buildClassB(ctx context.Context, op meshbool.OperationKind, cp Pair, reach 
 			Z0: inside[0].level, Z1: inside[1].level, Z0Delta: inside[0].delta, Z1Delta: inside[1].delta}, true, nil
 	}
 	// Point of no return (prism-boolean §3.4).
-	drop := map[int]struct{}{}
-	for _, s := range reach {
-		drop[s.Face] = struct{}{}
-	}
-	out := breprecord.Payload{Xform: cp.x.Xform}
-	for fi, f := range cp.x.Faces {
-		if _, gone := drop[fi]; gone {
-			continue
-		}
-		out.Faces = append(out.Faces, f)
-	}
-	for _, s := range slabs {
-		region := s.Region
-		out.Faces = append(out.Faces, breprecord.Face{Frame: cp.g, Region: &region, Outward: s.Outward, Sweep: s.Sweep,
-			Z0: s.Level, Z1: s.Level, Z0Delta: s.LevelDelta, Z1Delta: s.LevelDelta, Delta: s.Delta})
+	out := breprecord.Payload{Xform: cp.x.Xform, LoopBands: cp.x.LoopBands}
+	var err error
+	if out.Faces, err = cp.holedFaces(ctx, budget, slabs); err != nil {
+		return nil, false, err
 	}
 	walls := func(loop sectionrecord.LoopRecord, lo, hi end) {
 		for _, seg := range loop.Segments {
@@ -157,13 +146,25 @@ func buildClassB(ctx context.Context, op meshbool.OperationKind, cp Pair, reach 
 
 // classBPerpendicularRegion is the perpendicular-face scene (§5) of one slab
 // face: its region and Y's section, both in g, resolved by prism-boolean's
-// clean-nesting Cut match and authenticated through RecordProfile. matched
+// clean-nesting Cut match and authenticated through RecordProfile. Over the
+// arrangement cap, or in a body with bands, holes apart from the section stay
+// out of the scene. matched
 // is false when the scene returned no such match.
 func classBPerpendicularRegion(ctx context.Context, cp Pair, region momentinput.Profile) (momentinput.Profile, bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	target := prismrecord.Payload{Profile: region, Frame: cp.g, Xform: cp.x.Xform, Z0: 0, Z1: 1}
 	tool := prismrecord.Payload{Profile: cp.y.Profile, Frame: cp.g, Xform: cp.x.Xform, Z0: 0, Z1: 1}
+	reexpress, err := prismcells.NewReexpression(target.PlacementOperand(), tool.PlacementOperand())
+	if err != nil {
+		return momentinput.Profile{}, false, err
+	}
+	// Without bands the face takes its holes from this record, so a scene the
+	// cap admits keeps them all, in their order.
+	near, far := target, []sectionrecord.LoopRecord(nil)
 	segments, within, err := prismcells.RegionsWithinWorkCap(budget, target.Profile, tool.Profile)
+	if err == nil && (!within || len(cp.x.LoopBands) != 0) {
+		near, far, segments, within, err = prismcells.NearCutTarget(budget, target, tool, reexpress)
+	}
 	if err != nil {
 		return momentinput.Profile{}, false, err
 	}
@@ -171,11 +172,7 @@ func classBPerpendicularRegion(ctx context.Context, cp Pair, region momentinput.
 		return momentinput.Profile{}, false, prismcells.WithWorkLimit(fmt.Errorf(`%w: the class-B face scene charges at least %d arranger segments against this evaluator's cap of %d`,
 			decaderr.ErrUnsupported, segments, prismcells.MaxArrangementSegments), segments)
 	}
-	reexpress, err := prismcells.NewReexpression(target.PlacementOperand(), tool.PlacementOperand())
-	if err != nil {
-		return momentinput.Profile{}, false, err
-	}
-	s, match, sceneDelta, resolved, err := prismcells.ResolveCut(ctx, budget, target.Profile, tool.Profile, reexpress)
+	s, match, sceneDelta, resolved, err := prismcells.ResolveCut(ctx, budget, near.Profile, tool.Profile, reexpress)
 	if err != nil || !resolved || sceneDelta.A != 0 || sceneDelta.B != 0 {
 		return momentinput.Profile{}, false, err
 	}
@@ -183,5 +180,5 @@ func classBPerpendicularRegion(ctx context.Context, cp Pair, region momentinput.
 	if err != nil {
 		return momentinput.Profile{}, false, err
 	}
-	return profile, true, nil
+	return prismcells.WithFarHoles(profile, far), true, nil
 }

@@ -34,28 +34,19 @@ func ThroughReach(ctx context.Context, faces []FaceRecord, tool ToolRecord, wide
 // sweep. ok is false when no face, more than limit faces, or a face not
 // across the sweep meets the tube; a limit of zero sets no count.
 func tubeSlabs(ctx context.Context, faces []FaceRecord, tool ToolRecord, widen float64, limit int) ([]Slab, bool, error) {
-	rat := proofarith.FloatRat
-	grow := rat(widen)
+	grow := proofarith.FloatRat(widen)
 	d := tool.Axis[2]
-	var section Box2
-	for i, seg := range tool.Profile.Outer.Segments {
-		b, err := SegmentBox(seg)
-		if err != nil {
-			return nil, false, err
-		}
-		if i == 0 {
-			section = b
-			continue
-		}
-		section = Union(section, b)
+	tube, err := tool.tube()
+	if err != nil {
+		return nil, false, err
 	}
-	tube := Place(section, rat(min(tool.Z0, tool.Z1)), rat(max(tool.Z0, tool.Z1)), tool.Axis, tool.Sign).Widened(grow)
+	tube = tube.Widened(grow)
 	var slabs []Slab
 	for fi, f := range faces {
 		if err := ctx.Err(); err != nil {
 			return nil, false, err
 		}
-		b, err := f.box()
+		b, err := f.near()
 		if err != nil {
 			return nil, false, err
 		}

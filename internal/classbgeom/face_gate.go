@@ -2,6 +2,7 @@ package classbgeom
 
 import (
 	"context"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -17,6 +18,9 @@ type FaceRecord struct {
 	Outward          bool
 	Axis             [3]int
 	Sign             [3]float64
+	// Brep says the face is one of a brep record, whose rounded corners near
+	// reads by their own quarter.
+	Brep bool
 }
 
 // ToolRecord is the admitted prism's section and sweep in reference axes.
@@ -34,6 +38,42 @@ func (f FaceRecord) box() (Box3, error) {
 		segs = f.Region.Outer.Segments
 	}
 	return FaceBox(segs, f.Z0, f.Z1, f.Z0Delta, f.Z1Delta, f.Axis, f.Sign)
+}
+
+// near is box for asking whether the face meets the tool's tube. An arc wall of
+// a brep record that stays in one quarter of its circle takes that quarter's
+// square in place of the whole circle's, so a rounded corner does not reach back
+// over its neighbours. A prism keeps the whole circle, and with it the reach
+// that builds the pair.
+func (f FaceRecord) near() (Box3, error) {
+	arc, ok := f.Wall.(sectionrecord.ArcSeg)
+	if !f.Brep || !ok {
+		return f.box()
+	}
+	whole, err := SegmentBox(arc)
+	if err != nil {
+		return Box3{}, err
+	}
+	rat := proofarith.FloatRat
+	return Place(quarterBox(arc, whole), new(big.Rat).Sub(rat(f.Z0), rat(f.Z0Delta)),
+		new(big.Rat).Add(rat(f.Z1), rat(f.Z1Delta)), f.Axis, f.Sign), nil
+}
+
+// tube is the outward box of the tool's section swept over its interval.
+func (t ToolRecord) tube() (Box3, error) {
+	var section Box2
+	for i, seg := range t.Profile.Outer.Segments {
+		b, err := SegmentBox(seg)
+		if err != nil {
+			return Box3{}, err
+		}
+		if i == 0 {
+			section = b
+			continue
+		}
+		section = Union(section, b)
+	}
+	return Place(section, proofarith.FloatRat(min(t.Z0, t.Z1)), proofarith.FloatRat(max(t.Z0, t.Z1)), t.Axis, t.Sign), nil
 }
 
 func (f FaceRecord) loops() []sectionrecord.LoopRecord {
@@ -124,14 +164,24 @@ func CurvedApart(ctx context.Context, faces []FaceRecord, tool ToolRecord, widen
 // names each tool cap (Z0, Z1) that is. A shared plane admits nothing by
 // itself: FlushReach still has to find every face the tool meets at a marked
 // cap's level.
-func CoplanarFaces(ctx context.Context, faces []FaceRecord, tool ToolRecord, allowFlush bool) ([2]bool, bool, error) {
+//
+// With allowFlush true a target plane may also be a tool wall's plane where the
+// face's box is strictly apart from the tool's tube, and farWall reports it.
+// The boxes meet in the shared plane's own axis, so the gap runs along the
+// plane: the face and the wall share the plane and no point of it. The
+// through, flush and walk reaches read only faces that meet the tube.
+func CoplanarFaces(ctx context.Context, faces []FaceRecord, tool ToolRecord, allowFlush bool) (flush [2]bool, farWall, ok bool, err error) {
 	var xs []Plane
-	for _, f := range faces {
+	var of []int
+	for i, f := range faces {
 		if f.Region != nil {
 			xs = append(xs, Plane{Axis: f.Axis[2], Level: proofarith.FloatRat(f.Sign[2]*f.Z0 + 0)})
-			continue
+		} else {
+			xs = append(xs, RecordPlanes(f.loops(), f.Axis, f.Sign)...)
 		}
-		xs = append(xs, RecordPlanes(f.loops(), f.Axis, f.Sign)...)
+		for len(of) < len(xs) {
+			of = append(of, i)
+		}
 	}
 	walls := RecordPlanes(append([]sectionrecord.LoopRecord{tool.Profile.Outer}, tool.Profile.Holes...),
 		tool.Axis, tool.Sign)
@@ -140,15 +190,26 @@ func CoplanarFaces(ctx context.Context, faces []FaceRecord, tool ToolRecord, all
 		{Axis: tool.Axis[2], Level: proofarith.FloatRat(tool.Sign[2]*tool.Z1 + 0)},
 	}
 	same := func(a, b Plane) bool { return a.Axis == b.Axis && a.Level.Cmp(b.Level) == 0 }
-	var flush [2]bool
-	for _, a := range xs {
+	for i, a := range xs {
 		if err := ctx.Err(); err != nil {
-			return [2]bool{}, false, err
+			return [2]bool{}, false, false, err
 		}
 		for _, b := range walls {
-			if same(a, b) {
-				return [2]bool{}, false, nil
+			if !same(a, b) {
+				continue
 			}
+			if !allowFlush {
+				return [2]bool{}, false, false, nil
+			}
+			tube, err := tool.tube()
+			if err != nil {
+				return [2]bool{}, false, false, err
+			}
+			face, err := faces[of[i]].near()
+			if err != nil || !face.Apart(tube) {
+				return [2]bool{}, false, false, err
+			}
+			farWall = true
 		}
 		for k, b := range caps {
 			if same(a, b) {
@@ -157,7 +218,7 @@ func CoplanarFaces(ctx context.Context, faces []FaceRecord, tool ToolRecord, all
 		}
 	}
 	if !allowFlush && (flush[0] || flush[1]) {
-		return [2]bool{}, false, nil
+		return [2]bool{}, false, false, nil
 	}
-	return flush, true, nil
+	return flush, farWall, true, nil
 }

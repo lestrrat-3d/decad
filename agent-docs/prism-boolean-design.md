@@ -1423,10 +1423,11 @@ is apart from the tool's box by more than the operands' displacements plus
 verbatim (`prismcells.NearCutTarget`). This is a 2D answer decad computes
 itself, for performance: such a hole lies inside the target's outer loop,
 meets no other loop of the target, and cannot meet or hold the tool, so the
-arrangement returns it unchanged. It applies to the through `Cut` and to both
-slab cuts. A target with a carrier record keeps every hole in its scene, since
-the record is indexed by the full loop list, and a pair within the cap whose
-tool may reach the outline is arranged whole.
+arrangement returns it unchanged. It applies to the through `Cut`, to both
+slab cuts and to class B's scene of an opened face. A target with a carrier
+record keeps every hole in its scene, since the record is indexed by the full
+loop list, and a pair within the cap whose tool may reach the outline is
+arranged whole.
 
 **A wider cap for many circles.** The stacked build of many prisms (Part G §3
 "A1 of many prisms") runs under `prismcells.CircleSceneLimit`. Of `L` line and
@@ -3295,7 +3296,7 @@ then lines and circles only. The result is the `brepPayload` of §4.
 | B5 | Both operands carry `sectionDelta == 0`. | the traces and chords of §5 inherit no displacement to amplify |
 | B6 | Every segment of each operand is parallel or perpendicular to the OTHER operand's normal, read in its own frame: with `n' = (N_other · U, N_other · V)` (exact by B4: a signed unit axis or zero), a `LineSeg` has `d · n' == 0` or `d × n' == 0` exactly over the recorded endpoints; a `CircleSeg`/`ArcSeg` has no direction and passes. | a line wall neither parallel nor perpendicular to the other sweep meets a cylinder in an ellipse (class C) |
 | B7 | No curved wall of one operand comes within reach of a curved wall of the other: for every pair of circular segments across the operands, the two walls' bounding boxes (prism-extent, outward-rounded) are separated along some axis by an exact comparison. | cylinder × cylinder is a quartic; refused unless provably apart, which may refuse a valid pair |
-| B8 | No cap or wall of one operand is coplanar with a face of the other (same plane, exact: the two planes' recorded normals bit-identical and their origins' difference exactly along it), unless the pair is also co-directional, which class A owns. "Flush cap contact" below lifts B8 for a tool cap alone. | a coplanar contact across a perpendicular pair is an edge-on contact the per-face scenes do not classify |
+| B8 | No cap or wall of one operand is coplanar with a face of the other (same plane, exact: the two planes' recorded normals bit-identical and their origins' difference exactly along it), unless the pair is also co-directional, which class A owns. "Flush cap contact" below lifts B8 for a tool cap, and "Wall plane shared with a far face" for a tool wall that meets no face in its plane. | a coplanar contact across a perpendicular pair is an edge-on contact the per-face scenes do not classify |
 
 Every miss takes the mesh path with no error. The arrangement cap
 (`prismcells.MaxArrangementSegments`) and cancellation are prism-boolean §10's,
@@ -3390,7 +3391,7 @@ level carries a displacement; such a cut lifts B8 as class B's own booleans
 do, and a positive charge keeps B8.
 `CoplanarFaces` compares every target cap and wall plane with every tool
 plane by exact equality of recorded axis and level. A target plane on a tool
-wall's plane still misses. A target plane on a tool cap's plane marks that
+wall's plane misses, but for the far face below. A target plane on a tool cap's plane marks that
 cap, and a marked pair takes only the flush reach (`FlushReach`) and, where
 it misses, the sweep walk of "Pin across several faces" below, never the
 through or crossing reach:
@@ -3438,6 +3439,52 @@ the far wall, by any length down to one ulp, meets that wall strictly inside
 its interval, so the flush reach misses it and the sweep walk below builds
 it; one stopping one ulp short of the far wall meets the near face alone and
 builds as a pin standing on it.
+
+##### Wall plane shared with a far face
+
+Pockets cut in one row share the planes of their side walls. When the caller
+charges no displacement, B8 lets a tool wall share its plane with a target face
+whose outward box is strictly apart from the tool's tube. Both boxes hold that
+plane's level on its own axis, so they can only be apart along the plane. The
+face and the tool then have no point in common, and no contact in the shared
+plane is left to classify. A gap of any size counts as apart; boxes that touch
+meet, and the pair misses. The through, flush and walk reaches build only from
+faces whose boxes meet the tube, so the far face passes into the result as it
+is. The crossing reach decides every face of the target and does not take such
+a pair (`Pair.farWall`).
+
+##### Rounded corner beside the tool
+
+The through, flush and walk reaches ask of each face whether its box meets the
+tube. For a brep target an arc wall whose recorded ends lie in one closed quarter
+of its circle, counter-clockwise from the first to the second by less than a half
+turn, has that quarter's square as its box (`FaceRecord.near`). Both facts are
+decided over exact rationals, and such an arc stays in the quarter. The whole
+circle's box would reach back over the wall beside a rounded corner. B7 keeps the
+whole circle's box, and so does every face of a prism or a stack.
+
+##### Cut of a body with blended loops
+
+A brep record with loop bands (`agent-docs/modify-design.md` Part L) is a face
+view of its body for a `Cut` with no displacement charge, when every band blends
+one whole loop: no partial band, no loop network, no displaced rim and no shell
+band (`internal/classbgeom/banded_target.go`). Every other operation and band
+keeps the mesh path.
+
+- **Clear of the bands.** Read along its face's normal, a band covers the strip
+  between the loop's recorded outline and its contour on the face. The face's
+  region ends at the contour. W5 and the through reach's scene prove that the
+  region of each face the tool meets holds the tool's section, so the tool is
+  clear of that face's bands. The band of any other face must have its box
+  strictly apart from the tube. The box is the outline between the face's level
+  and the side level, grown by the setback.
+- **Record.** Every face keeps its index, so the bands, their patches' roles and
+  the roles of all other faces stay. A planar face the tool opens takes the
+  tool's section as its last hole, in its own frame. A straight wall is restated
+  as a planar face at its index. The hole's walls and floor follow all faces.
+- **Mesh path.** A pair that only this rule or the far face's lets in, and that
+  class B or the BRep build of a banded record then does not support, takes the
+  mesh path.
 
 ##### Pin across several faces
 
