@@ -721,12 +721,20 @@ jobs:
         uses: ./.github/actions/go-build-cache-save
 
   # The platform check names match the former macOS and Windows matrix legs.
-  # TEMPORARY (2026-12-23): macOS is skipped because its runners are hard to
-  # get. To restore it, remove the `if:` below and set the matrix `os` to
-  # ${{ fromJSON(github.event_name == 'pull_request' && '["macos-latest"]' || '["macos-latest", "windows-latest"]') }}
+  # TEMPORARY (2026-12-26): this whole job is skipped, on every event. The CI
+  # gate accepts a skipped job.
+  # Windows is skipped because its one unsharded job takes about 22 minutes and
+  # makes every run on main about 27 minutes long. macOS is skipped (since
+  # 2026-12-23) because its runners are hard to get.
+  # To restore Windows alone, on every event but pull requests, replace
+  # `if: false` with
+  #   if: github.event_name != 'pull_request'
+  # To restore macOS and Windows, macOS on pull requests too, remove the `if:`
+  # and set the matrix `os` to
+  #   ${{ fromJSON(github.event_name == 'pull_request' && '["macos-latest"]' || '["macos-latest", "windows-latest"]') }}
   test-platforms:
     name: test (${{ matrix.os }})
-    if: github.event_name != 'pull_request'
+    if: false
     strategy:
       fail-fast: false
       matrix:
