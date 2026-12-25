@@ -21,6 +21,7 @@ func Restate(ctx context.Context, body *topo.Body, fp Payload, chord float64) (*
 	}
 	if chord < fp.MeshBound {
 		if sigma := fp.SurfaceBounds(); sigma != nil {
+			// Refine's bounds hold beside a crease too, so the mesh needs no surface checks.
 			return restateSurface(ctx, body, fp, sigma, chord)
 		}
 		// A corner's vertex bound can overstate how far apart the surfaces lie
@@ -33,7 +34,12 @@ func Restate(ctx context.Context, body *topo.Body, fp Payload, chord float64) (*
 		for t, tri := range fp.Tris {
 			facets[t] = min(bound, max(fp.VertexBound[tri[0]], fp.VertexBound[tri[1]], fp.VertexBound[tri[2]]))
 		}
-		return restateSurface(ctx, body, fp, facets, chord)
+		m, err := restateSurface(ctx, body, fp, facets, chord)
+		if err != nil {
+			return nil, err
+		}
+		stateSurface(m, body)
+		return m, nil
 	}
 	src, err := facetproof.RestateSources(ctx, topobuild.Faces(body), fp.FaceOf,
 		len(fp.Verts), len(fp.VertexBound), len(fp.Tris))
@@ -101,7 +107,6 @@ func restateSurface(ctx context.Context, body *topo.Body, fp Payload, sigma []fl
 		Located:    fp.LocatedVolume(),
 		Source:     src,
 	}
-	stateSurface(m, body)
 	for t := range m.Triangles {
 		topobuild.SetFaceBound(m, m.Source[t], sigma[t])
 	}
