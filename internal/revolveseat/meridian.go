@@ -48,12 +48,13 @@ type end struct {
 	point   sectionrecord.Point2
 }
 
-// mseg is one meridian segment: a line, or a whole arc read by its centre and larger squared radius.
+// mseg is one meridian segment: a line, or an arc read by its centre's axis coordinate and the squared radii of its two
+// recorded ends, between which every point of its carrier circle lies.
 type mseg struct {
-	line, arc  bool
-	whole      bool
-	start, end end
-	cz, rMax2  *big.Rat
+	line, arc        bool
+	whole            bool
+	start, end       end
+	cz, rMin2, rMax2 *big.Rat
 }
 
 // meridian is a Revolve's outer loop read exactly against its axis, whose direction must be a unit vector so that
@@ -137,23 +138,34 @@ func (m meridian) readSeg(seg sectionrecord.CurveSegment) (mseg, bool) {
 		}
 		return mseg{line: true, whole: natural(s.TStart, s.TEnd), start: at(s.TStart, ts), end: at(s.TEnd, te)}, true
 	case sectionrecord.ArcSeg:
-		pc, ps, pe := pointOf(s.Center), pointOf(s.Start), pointOf(s.End)
-		if !natural(s.TStart, s.TEnd) || !pc.ok() || !ps.ok() || !pe.ok() {
-			return mseg{}, true
+		if natural(s.TStart, s.TEnd) {
+			return m.readArc(s), true
 		}
-		cz, _ := m.chart(pc)
-		_, rMax2 := order(ps.sub(pc).norm2(), pe.sub(pc).norm2())
-		zs, rs := m.chart(ps)
-		ze, re := m.chart(pe)
-		out := mseg{arc: true, whole: true, cz: cz, rMax2: rMax2,
-			start: end{z: zs, r: rs, natural: true, point: s.Start}, end: end{z: ze, r: re, natural: true, point: s.End}}
-		if s.TStart > s.TEnd {
-			out.start, out.end = out.end, out.start
-		}
-		return out, true
 	}
 	// Another kind stays unread; a clip that keeps it whole needs no reading, and any other use refuses it.
 	return mseg{}, true
+}
+
+// readArc reads an arc that may have cut ends. A cut end carries no coordinates: they need not be rational. The answer is
+// an unread segment where a coordinate is not finite.
+func (m meridian) readArc(s sectionrecord.ArcSeg) mseg {
+	pc, ps, pe := pointOf(s.Center), pointOf(s.Start), pointOf(s.End)
+	if !pc.ok() || !ps.ok() || !pe.ok() {
+		return mseg{}
+	}
+	at := func(t float64) end {
+		p, held := ps, s.Start
+		if t == 1 {
+			p, held = pe, s.End
+		} else if t != 0 {
+			return end{}
+		}
+		z, r := m.chart(p)
+		return end{z: z, r: r, natural: true, point: held}
+	}
+	cz, _ := m.chart(pc)
+	rMin2, rMax2 := order(ps.sub(pc).norm2(), pe.sub(pc).norm2())
+	return mseg{arc: true, whole: natural(s.TStart, s.TEnd), cz: cz, rMin2: rMin2, rMax2: rMax2, start: at(s.TStart), end: at(s.TEnd)}
 }
 
 // planePoint is the exact plane point on the axis at axis coordinate z.

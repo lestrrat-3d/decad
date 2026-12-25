@@ -50,7 +50,12 @@ func (in Inset) AddVoid(ctx context.Context, tool *topo.Body, origins func(role 
 	}
 	segs := make([]mseg, len(got.part.Profile.Outer.Segments))
 	for i, seg := range got.part.Profile.Outer.Segments {
-		if segs[i], ok = got.chart.readSeg(seg); !ok || !segs[i].line && !segs[i].arc {
+		if arc, cut := seg.(sectionrecord.ArcSeg); cut {
+			segs[i], ok = got.chart.readArc(arc), true
+		} else {
+			segs[i], ok = got.chart.readSeg(seg)
+		}
+		if !ok || !segs[i].line && !segs[i].arc {
 			return Inset{}, false, nil
 		}
 	}
@@ -143,6 +148,9 @@ func carriersAbout(segs []sectionrecord.CurveSegment, centre point) ([]carrier, 
 // run, which starts at an opening, and every other point must have a positive radius. charge bounds how far a cut end
 // moves. The end that a segment shares with an opening is denoted on the cap itself, so a line from there to an end
 // proven between the caps leaves the cap at a proven slope.
+//
+// The circle of an arc must miss each cap's level or cross it, by a proven distance. The part lies between the caps, and a
+// circle that crosses a level is on both sides of it there, so an arc of the part meets a cap in its ends alone.
 func openings(segs []mseg, low, high *big.Rat, charge *big.Rat) ([2]int, bool) {
 	n, discs, first := len(segs), [2]int{-1, -1}, -1
 	none := [2]int{-1, -1}
@@ -170,6 +178,15 @@ func openings(segs []mseg, low, high *big.Rat, charge *big.Rat) ([2]int, bool) {
 		r := new(big.Rat).Abs(e.r)
 		return e.natural && r.Sign() > 0 || r.Cmp(charge) > 0
 	}
+	clears := func(s mseg) bool {
+		for _, d := range []*big.Rat{gap(s.cz, low, 1), gap(s.cz, high, -1)} {
+			d2 := new(big.Rat).Mul(d, d)
+			if misses := d2.Cmp(s.rMax2) > 0; misses && d.Sign() < 0 || !misses && d2.Cmp(s.rMin2) >= 0 {
+				return false
+			}
+		}
+		return true
+	}
 	// Walk away from the first opening's axis end: forward when it ends on the axis, else backward.
 	step, axis, rim := 1, segs[first].end, segs[first].start
 	if axis.r.Sign() != 0 {
@@ -192,10 +209,15 @@ func openings(segs []mseg, low, high *big.Rat, charge *big.Rat) ([2]int, bool) {
 			}
 			onAxis, second = false, false
 		case s.arc:
-			// An arc counts by its carrier circle, which must miss both caps.
-			d, f := gap(s.cz, low, 1), gap(s.cz, high, -1)
-			if k == 1 || last || d.Sign() <= 0 || f.Sign() <= 0 || new(big.Rat).Mul(d, d).Cmp(s.rMax2) <= 0 ||
-				new(big.Rat).Mul(f, f).Cmp(s.rMax2) <= 0 || !off(to) {
+			// Only an end shared with an opening may be cut.
+			prev := (i + n - step) % n
+			if k == 1 || !clears(s) || !from.natural && prev != discs[0] && prev != discs[1] {
+				return none, false
+			}
+			if last {
+				return discs, !second
+			}
+			if !to.natural || !between(to) || !off(to) {
 				return none, false
 			}
 			onAxis = false
