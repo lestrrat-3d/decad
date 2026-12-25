@@ -220,6 +220,20 @@ func (bp Payload) sharedArcsAgree(built *brepgeom.Topology) error {
 		}
 		return append(slices.Clone(points[from:len(points)-1]), points[:to+1]...), w
 	}
+	// Two stations at one angle have no cell between them.
+	for fi, w := range built.Walls {
+		points := bp.MeshFace(fi, built.Walls).cellPoints(w)
+		for i := 2; i < len(points)-1; i++ {
+			if !(brepgeom.WalkSweep(w, points[i]) > brepgeom.WalkSweep(w, points[i-1])) {
+				return fmt.Errorf(`%w: brep face %d is cut twice at the same angle`, decaderr.ErrUnsupported, fi)
+			}
+		}
+		n := len(points)
+		if n > 2 && (!(brepgeom.WalkSweep(w, points[1]) > 0) ||
+			!w.Closed && !(brepgeom.WalkSweep(w, points[n-2]) < brepgeom.WalkSweep(w, points[n-1]))) {
+			return fmt.Errorf(`%w: brep face %d is cut twice at the same angle`, decaderr.ErrUnsupported, fi)
+		}
+	}
 	for _, pair := range built.Edges {
 		a, b := built.Uses[pair[0]], built.Uses[pair[1]]
 		if !brepgeom.IsRim(a.Part) || !brepgeom.IsRim(b.Part) {
@@ -227,11 +241,40 @@ func (bp Payload) sharedArcsAgree(built *brepgeom.Topology) error {
 		}
 		ra, wa := run(a)
 		rb, wb := run(b)
-		if ra == nil || !slices.Equal(ra, rb) || wa.CU != wb.CU || wa.CV != wb.CV || (wa.Th1 > wa.Th0) != (wb.Th1 > wb.Th0) {
+		ca, _ := CircleCentre(bp.Faces[a.Face].Wall)
+		cb, _ := CircleCentre(bp.Faces[b.Face].Wall)
+		if ra == nil || !slices.Equal(ra, rb) || ca != cb || (wa.Th1 > wa.Th0) != (wb.Th1 > wb.Th0) {
 			return fmt.Errorf(`%w: brep faces %d and %d would chord the arc they share from different points`, decaderr.ErrUnsupported, a.Face, b.Face)
 		}
 	}
 	return nil
+}
+
+// recordedRadius2 is the square of the radius a circular wall records, exactly:
+// a circle's own, or the distance of an arc's start from its centre. Two walk
+// radii can round to one float where these differ.
+func recordedRadius2(seg sectionrecord.CurveSegment) (*big.Rat, bool) {
+	rat := func(x float64) *big.Rat { return new(big.Rat).SetFloat64(x) }
+	sq := func(x *big.Rat) *big.Rat { return new(big.Rat).Mul(x, x) }
+	switch s := seg.(type) {
+	case sectionrecord.CircleSeg:
+		r := rat(s.Radius.Base()) // millimetres
+		if r == nil {
+			return nil, false
+		}
+		return sq(r), true
+	case sectionrecord.ArcSeg:
+		var d [2]*big.Rat
+		for i, x := range [2][2]float64{{s.Start.U, s.Center.U}, {s.Start.V, s.Center.V}} {
+			a, b := rat(x[0]), rat(x[1])
+			if a == nil || b == nil {
+				return nil, false
+			}
+			d[i] = sq(a.Sub(a, b))
+		}
+		return d[0].Add(d[0], d[1]), true
+	}
+	return nil, false
 }
 
 // CylinderCuts lists the points strictly inside swept face fi's walk at which
@@ -249,14 +292,20 @@ func (bp Payload) CylinderCuts(fi int, walls map[int]survey2d.SegmentWalk) []sec
 	if !w.Closed {
 		end = brepgeom.WalkSweep(w, sectionrecord.Point2{U: w.EndU, V: w.EndV})
 	}
+	own, known := recordedRadius2(bp.Faces[fi].Wall)
+	centre, _ := CircleCentre(bp.Faces[fi].Wall)
 	var out []sectionrecord.Point2
 	for j, f := range bp.Faces {
 		o := walls[j]
-		// Only a wall that reads the very same radius is on this wall's
-		// cylinder for certain. An open arc reads its radius from its held
-		// start, so a wall of the same circle can read another one; such a
-		// pair shares no cut, and sharedArcsAgree declines the record.
-		if f.Planar() || !o.IsCircular() || f.Frame != bp.Faces[fi].Frame || o.CU != w.CU || o.CV != w.CV || o.Radius != w.Radius {
+		// Only a wall that records the very same radius is on this wall's
+		// cylinder for certain. An arc records the distance of its start from
+		// its centre, so two walls of one circle can record different radii;
+		// such a pair shares no cut, and sharedArcsAgree declines the record.
+		if f.Planar() || !o.IsCircular() || f.Frame != bp.Faces[fi].Frame {
+			continue
+		}
+		c, hasCentre := CircleCentre(f.Wall)
+		if r, ok := recordedRadius2(f.Wall); !ok || !known || !hasCentre || c != centre || r.Cmp(own) != 0 {
 			continue
 		}
 		// A whole circle's wall is cut at its walk's start too.
