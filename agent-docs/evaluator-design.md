@@ -1335,6 +1335,13 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   buckets promote to canonical integer hashes. Manual non-reduced rational
   inputs keep their distinct textual identities.
   `internal/meshbool/cut_vertex_index.go` owns both tables.
+- **Reduce a cut point once, not once per facet.** The two facets on an edge
+  each compute the point where it crosses a third facet, in the same four
+  integers. The key memo of one mesh Boolean (`newKeyMemo`,
+  `internal/meshbool/boolean_mesh.go`) finds such a point by its integers'
+  lowest words, and only equal integers share a key. Any other spelling takes
+  its own GCD, so every key is the one `Xpt.Key` gives. One entry per set of
+  words keeps a lookup to one comparison.
 - **Hash edges with a random number, except where slots are charged.**
   `internal/edgetable` maps a directed edge to an `int` for operand
   preparation, stitching, planar simplification, the faceted topology builder,

@@ -599,17 +599,56 @@ func XtriCorners(m *BoolMesh, i int) [3]proof.Xpt {
 // give the same key. The memo lives for one MeshBoolean call and holds every
 // pointer it was asked about, so no address it keys can be freed and reused
 // for another point while it lives.
+//
+// The two facets on an edge compute the same cut point apart, in the same four
+// integers at different addresses. A point whose key needs a GCD is therefore
+// also looked up by its integers' lowest words. The full integers decide, and
+// one entry per word set bounds the comparisons to one: a point that differs
+// takes its own GCD.
 func newKeyMemo() func(proof.Xpt) string {
 	keys := map[[4]*big.Int]string{}
+	type keyed struct {
+		point proof.Xpt
+		key   string
+	}
+	var values map[[4]big.Word]keyed
 	return func(p proof.Xpt) string {
 		raw := [4]*big.Int{p.X, p.Y, p.Z, p.W}
 		k, ok := keys[raw]
-		if !ok {
+		if ok {
+			return k
+		}
+		if p.W.BitLen() == int(p.W.TrailingZeroBits())+1 {
 			k = p.Key()
 			keys[raw] = k
+			return k
 		}
+		words := [4]big.Word{lowWord(p.X), lowWord(p.Y), lowWord(p.Z), lowWord(p.W)}
+		if v, ok := values[words]; ok && sameSpelling(v.point, p) {
+			k = v.key
+		} else {
+			k = p.Key()
+			if values == nil {
+				values = map[[4]big.Word]keyed{}
+			}
+			values[words] = keyed{point: p, key: k}
+		}
+		keys[raw] = k
 		return k
 	}
+}
+
+// lowWord is the lowest word of |x|.
+func lowWord(x *big.Int) big.Word {
+	if w := x.Bits(); len(w) > 0 {
+		return w[0]
+	}
+	return 0
+}
+
+// sameSpelling reports whether p and q are spelled with the same four integers.
+func sameSpelling(p, q proof.Xpt) bool {
+	return p.X.Cmp(q.X) == 0 && p.Y.Cmp(q.Y) == 0 && p.Z.Cmp(q.Z) == 0 && p.W.Cmp(q.W) == 0
 }
 
 // keepSide is KeepSide with the exact-point key function supplied.
