@@ -151,7 +151,7 @@ func BuildThreeCircles(ctx context.Context, profiles [3]momentinput.Profile,
 	b := sub(q2, rint(1))
 	levels, _ := readLevels(planes[:]) // exactly equal, as required above
 	var rounding stationRounding
-	verts, tris, sources, _, err := buildMesh(ctx, points, planes[0].Origin, levels, rint(0), b, 2, &rounding)
+	verts, tris, sources, err := buildMesh(ctx, points, planes[0].Origin, levels, rint(0), b, 2, &rounding)
 	if err != nil {
 		return Build{}, err
 	}

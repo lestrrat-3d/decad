@@ -114,6 +114,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	next.SmoothRectSection = nil
 	next.SmoothHomotheticSection = nil
 	next.AxialSectionJoin = false
+	next.BordersInSlack = false
 	next.PrismPatternJoin = nil
 	next.Xform = composed
 	next.LowerSupport = nil

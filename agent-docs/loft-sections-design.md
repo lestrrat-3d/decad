@@ -240,9 +240,10 @@ volume residual. Round this rational difference upward into `VolSymDiff`.
 The faceted payload integrates the held mesh in exact rational arithmetic;
 `Volume` includes this difference and final value rounding in its bound.
 `Centroid` uses the same symmetric-difference term and a diameter upper bound
-`2 q_max R_1 + H`. `Bounds` uses the boundary certificate `D`.
+`√(4C² + H²)`, with `C` the largest distance of a Bernstein point of a corner path from the common axis. `Bounds` uses the boundary certificate `D`.
 
-For area, each base edge `E=P_{j+1}-P_j` has determinant
+For area, §4.1 gives a bound that falls with `1/N²`. The bound below falls with `1/N` and needs no condition. The smaller
+one is charged. Each base edge `E=P_{j+1}-P_j` has determinant
 `K=det(E,P_j)`. Its true wall area density is
 `q sqrt(H²|E|²+K² q'²)`. The held density replaces `q,q'` with `l_i,l_i'`.
 Set `d=|a|/(4N²)`, `d'=|a|/N`,
@@ -256,6 +257,50 @@ d (|E|_1 H + |K| M) + q_max |K| d'.
 Sum those rational terms over every edge and round upward into `AreaSlack`.
 The same nonnegative allowance covers any face subset a later boolean keeps.
 The faceted area and face readings add their own held arithmetic charges.
+
+### 4.1 Walls against their flat strips
+
+This bound covers the walls of three scaled or matching polygons and of three or more rectangles.
+
+**Setting.** The edge of a wall keeps one direction `e`. At the parameter `t` it lies at the offset `r(t)` across `e` and runs
+from `x_0(t)` to `x_1(t)` along it. A band has the length `D = 1/N`, and its flat strip runs through the two edges at its ends.
+`l_r`, `l_0` and `l_1` are linear there with the same end values. `H` is the height over `[0,1]` in this band, `R` bounds
+`|r''|`, `X_i` bounds `|x_i''|`, `M_r` and `M_i` bound the first derivatives, and `W` bounds the edge length. Let
+`eta = R D/(2H)`, and require `eta <= 1/2`.
+
+**Claim.** The partner of a wall point is its foot on the plane of the strip. For any part of the wall, its area and that of its
+partner differ by at most
+
+```text
+W R² D² / (24 H (1-eta))  +  D²/8 (H+M_r) (X_0 + X_1 + (M_0+M_1) R/(2H)).
+```
+
+**Proof.** Seen along `e`, the strip is a segment of the length `ell = sqrt(H²+l_r'²)` per unit of `t`, and the wall is the curve
+`(r(t), Ht)`.
+
+1. The foot moves with the speed `s' = ell + (r'-l_r') l_r'/ell`, and the distance changes with `w' = (r'-l_r') H/ell`. As
+   `|r'-l_r'| <= R D` and `|l_r'| H <= ell²/2`, `s' >= (1-eta) ell > 0`. So the foot map is one-to-one, and it covers the segment.
+2. The curve is longer than its feet by `sqrt(s'²+w'²)-s' <= w'²/(2s')` at every point, never shorter. `l_r'` is the mean of `r'`
+   over the band, so the integral of `(r'-l_r')²` is at most `R² D³/12`. With `H²/ell³ <= 1/H` this is the first term.
+3. The foot of the wall point at `t` is the strip point at `t*` with `|t-t*| = |r-l_r| |l_r'|/ell² <= R D²/(16H)`. The two edges
+   there end at most `X_i D²/8 + M_i R D²/(16H)` apart. Times the length of all segments, at most `H+M_r`, this is the area of
+   the slivers without a partner on either side. This is the second term.
+
+Both terms add up over points, so they also hold for the part that a later cut keeps. The cut charges its own new borders.
+
+**Edges that turn.** For matching polygons (§3.2) the wall is compared with one whose edge is `mu(t) E`, where `E` is the edge
+at `t=0`. The rest `rho(t)` of the edge changes the area density by at most `|rho| (H+V) + W |rho'| + |rho| |rho'|`. This is
+charged twice, for the wall and for the ruled strips. The twist terms of §3.2 come on top.
+
+**Borders.** The slivers are what a wall gains or loses along its border. The end sections are exact, and §3.1 charges rounded
+corners. `BordersInSlack` tells the area readings to leave their own border term out
+(`agent-docs/faceted-vertex-bounds-design.md` §4.2). Placement, scaling and later operations drop it.
+
+**Band count.** The first count is 16, or 24 for four sections whose levels are only nearly equally spaced. It is doubled until the
+mesh bound is at most 0.05 mm. If the first count does that but leaves the volume, area, centroid or box reading beyond the
+default tolerance of `Verify`, and twice that count brings all four within it, the loft takes twice the count. The choice reads the
+formulas above and an estimate of the loft's size. It builds no second mesh and proves nothing; `Verify` judges the bounds
+themselves.
 
 ## 5. Consumers and refusals
 
@@ -630,7 +675,7 @@ also gives `∫|x'-l_x'|=|a_x|/(2N)`. The non-cancelling wall-area allowance is
 
 The held and true end caps coincide; faceted measurement arithmetic adds
 its own rounding charge. Round every rational proof upward. The diameter
-upper bound `2(W+K)+H` covers the source and held shells. The existing
+upper bound `√(4(W²+K²)+H²)` covers the source and held shells. The existing
 faceted placement, `Tessellate(VerifyAll)`, mesh-boolean, and export paths
 consume the resulting payload. A nonpositive dimension, failed Bernstein
 gate, or unmet 128-band bound returns
@@ -690,7 +735,7 @@ non-cancelling area allowance
 ```
 
 The exact rational terms round upward before entering the faceted payload.
-The diameter bound is `2(W+K)+H`. Placement, `Tessellate(VerifyAll)`,
+The diameter bound is `√(4(W²+K²)+H²)`. Placement, `Tessellate(VerifyAll)`,
 booleans, and export consume that payload. A failed positive-control gate,
 plane/spacing gate, or 128-band bound returns
 `ErrUnsupported` without committing a body.
@@ -730,7 +775,7 @@ The source-to-held displacement bound is the maximum span bound. For each
 span of height `H_i`, use §11's non-cancelling occupied-volume and area
 allowances with that span's own `W_i,K_i,P_w,i,P_h,i,M_w,i,M_h,i,N_i`.
 Sum those allowances across spans before upward rounding. The global
-diameter bound is `2(max_i W_i + max_i K_i) + Σ_i H_i`. The resulting
+diameter bound is `√(4((max_i W_i)² + (max_i K_i)²) + (Σ_i H_i)²)`. The resulting
 faceted payload supplies `Volume`, `Area`, and `Tessellate(VerifyAll)`.
 
 The independent rectangular builders in §§10–12 also retain their admitted
