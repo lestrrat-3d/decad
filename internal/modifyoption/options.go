@@ -37,9 +37,6 @@ type FaceThickness struct {
 // FilletConfig is the Fillet setting set.
 type FilletConfig struct {
 	TangentChain bool
-	// KeepUpstream carries the receiver's names onto the result's faces
-	// (boolupstream.AttachFilleted). Only a boss's root fillet sets it.
-	KeepUpstream bool
 }
 
 // ShellConfig is the Shell setting set.

@@ -78,10 +78,14 @@ func AttachCut(ctx context.Context, result, target *topo.Body, tools []*topo.Bod
 
 // AttachFilleted is Attach for result, source with some edges filleted. Each face
 // but the fillets' own is a face of source cut back or extended on its own
-// surface, and inherits that face's names. A result that holds its faces' names
-// without a table, such as a faceted one, is left as it is.
+// surface, and inherits that face's names. A source none of whose faces inherited a
+// name hands none on, and a result that holds its faces' names without a table, such
+// as a faceted one, is left as it is.
 func AttachFilleted(ctx context.Context, result, source *topo.Body) error {
 	if !carries(result.Payload) {
+		return nil
+	}
+	if !slices.ContainsFunc(facesOf(source), func(f *topo.Face) bool { return len(f.Upstream) != 0 }) {
 		return nil
 	}
 	table, err := attributeAll(ctx, result, []operand{readOperand(source, false)})

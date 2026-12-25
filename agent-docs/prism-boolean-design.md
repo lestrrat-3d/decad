@@ -1521,7 +1521,7 @@ reads the names of its faces.
 `internal/boolupstream` runs after every route `booleandispatch.Analytic` takes
 and stores the inherited roles in `topo.Face.Upstream`, a field separate from
 `Origins`. Public `Face.Origins()` returns both, and `FaceCreatedBy`,
-`CreatedBy` and `OuterLoopOf` match either. Steps 1 to 4 place a planar cap F by exact plane
+`CreatedBy`, `OuterLoopOf` and `Walls` match either. Steps 1 to 4 place a planar cap F by exact plane
 identity. Every other face, and a cap they leave undecided, takes step 5:
 
 1. F needs a `CapRecord` plane read exactly (`capplane.OfFace`): the record's
@@ -1559,9 +1559,9 @@ all inherit the same roles, or none of them does. It rides in the payload
 (`Upstream` on the prism, stacked and brep records). Build stores the payload
 without it, and only `Placed` re-attaches it, so a `Transform` or `Copy` keeps
 the inherited roles while a modify op that derives a new record from the
-payload carries none. The root fillet of a `Boss` is the one exception: it
-runs the pass again with the body before the fillet as the only operand
-(`boolupstream.AttachFilleted`). A result of any other payload class (a Loft,
+payload carries none. A `Fillet` is the one exception, the root fillet of a
+`Boss` included: where a face of the body before it inherited a name, the pass
+runs again with that body as the only operand (`boolupstream.AttachFilleted`). A result of any other payload class (a Loft,
 revolve or faceted route) inherits nothing from this pass.
 
 **A face that descends from another keeps the two lists apart.** The mesh path

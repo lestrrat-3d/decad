@@ -1,6 +1,7 @@
 package selectorquery
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -13,14 +14,13 @@ import (
 // predicate and the complete-wall-set test of Draft read it.
 const RoleSidePrefix = "side("
 
-// IsWallOf reports whether f carries a side(i, j) role minted by producer.
+// IsWallOf reports whether f carries a side(i, j) role minted by producer, its own
+// or one it inherited (topo.Face.Upstream).
 func IsWallOf(f *topo.Face, producer provenance.Producer) bool {
-	for _, o := range f.Origins {
-		if o.Producer == producer && strings.HasPrefix(o.Role, RoleSidePrefix) {
-			return true
-		}
+	wall := func(o provenance.Ref) bool {
+		return o.Producer == producer && strings.HasPrefix(o.Role, RoleSidePrefix)
 	}
-	return false
+	return slices.ContainsFunc(f.Origins, wall) || slices.ContainsFunc(f.Upstream, wall)
 }
 
 // EdgeNode exposes only the analytic facts a predicate reads of an edge node.

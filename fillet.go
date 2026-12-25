@@ -241,10 +241,8 @@ func fillet(ctx context.Context, b *Body, sel EdgeSelector, r units.Value, o mod
 		}
 		return nil, err
 	}
-	if o.KeepUpstream {
-		if err := boolupstream.AttachFilleted(ctx, res.Body, bodyNode(b)); err != nil {
-			return nil, err
-		}
+	if err := boolupstream.AttachFilleted(ctx, res.Body, bodyNode(b)); err != nil {
+		return nil, err
 	}
 	return commitResult(ctx, OperationFillet, b, res)
 }
