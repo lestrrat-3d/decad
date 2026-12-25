@@ -259,9 +259,18 @@ func readerMesh(ctx context.Context, b *Body, tol units.Value, verify Verificati
 // body's own mesh failing beside a cut, the mesh stays as it was before that call, with its proofs withheld. The call refuses only
 // where the cut has failed as well, with that check's own error.
 func ownMesh(ctx context.Context, b *Body, tol units.Value, verify Verification) (*Mesh, error) {
+	if ctx != nil && verify >= VerifyBoundary && b != nil && ownNode(b).MeshCheckPostponed() {
+		// The check below audits the whole mesh, so a tolerance the mesh refuses is refused first.
+		if _, err := tessellateContext(ctx, b, tol, VerifyNone); err != nil {
+			return nil, err
+		}
+	}
 	// Read before the build, so a verification that ends meanwhile only leaves
 	// the proofs withheld.
 	pending := ctx != nil && verify >= VerifyBoundary && b != nil && topo.HeldChecksPending(ctx, ownNode(b))
+	if pending && ownNode(b).MeshRefused() {
+		verify = VerifyNone // the body stands without the mesh, which is stated without proofs
+	}
 	mesh, err := tessellateContext(ctx, b, tol, verify)
 	if err != nil && b != nil && b.cut != nil && ctx.Err() == nil && verify >= VerifyBoundary {
 		if _, refusal := topo.HeldChecksPassed(ctx, ownNode(b)); refusal != nil {

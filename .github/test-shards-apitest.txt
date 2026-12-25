@@ -3815,3 +3815,4 @@
 15	0.25	TestVerifyDecidesAChainOfLongSpans
 12	91.59	TestCircularUnionLaterCutKeepsATightBox
 0	7.54	TestAnEdgeWithoutAReadingStatesABoundBelowThePair
+15	0.30	TestSweepHelixOfTwentyTurns

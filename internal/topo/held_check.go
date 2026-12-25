@@ -42,6 +42,10 @@ type HeldCheck struct {
 	Partial bool
 	// part reads the patches whose edges want names. Run and part take turns.
 	part func(ctx context.Context, want []bool) ([]SurfacePatch, error)
+	// onMesh marks a check of a mesh that the body's own geometry does not rest on (NewMeshCheck).
+	onMesh bool
+	// postponed is set once verification has judged the body and left the check to the mesh's first reader.
+	postponed atomic.Bool
 }
 
 type heldAnswer struct{ err error }
@@ -50,6 +54,24 @@ type heldAnswer struct{ err error }
 // data and MUST return ctx.Err() when ctx is canceled.
 func NewHeldCheck(run func(context.Context) error) *HeldCheck {
 	return &HeldCheck{run: run, turn: make(chan struct{}, 1)}
+}
+
+// NewMeshCheck returns the check of a mesh that a payload makes on demand beside its exact record. Verification of the
+// body postpones it (PostponeMeshCheck), and a body rebuilt from the record does not inherit it.
+func NewMeshCheck(run func(context.Context) error) *HeldCheck {
+	c := NewHeldCheck(run)
+	c.onMesh = true
+	return c
+}
+
+// read is Answer, after the run that verification postponed.
+func (c *HeldCheck) read(ctx context.Context) (answered bool, err error) {
+	if c.postponed.Load() {
+		if err := c.Run(ctx); ctx.Err() != nil {
+			return false, err
+		}
+	}
+	return c.Answer()
 }
 
 // Run returns the kept answer, or runs the check and keeps its answer. An
@@ -129,6 +151,49 @@ func (b *Body) UnrunChecks() []*HeldCheck {
 		}
 	}
 	return checks
+}
+
+// ownMeshCheck is the check of a mesh b's payload makes on demand, or nil.
+func (b *Body) ownMeshCheck() *HeldCheck {
+	if c, ok := b.Payload.(HeldChecker); ok {
+		if own := c.HeldMeshCheck(); own != nil && own.onMesh {
+			return own
+		}
+	}
+	return nil
+}
+
+// BodyChecks is UnrunChecks without the check of a mesh b makes on demand: the checks that b's own geometry rests on.
+func (b *Body) BodyChecks() []*HeldCheck {
+	own := b.ownMeshCheck()
+	return slices.DeleteFunc(b.UnrunChecks(), func(c *HeldCheck) bool { return own != nil && c == own })
+}
+
+// PostponeMeshCheck leaves the check of a mesh b makes on demand to the first reader that rests on that mesh.
+func (b *Body) PostponeMeshCheck() {
+	if own := b.ownMeshCheck(); own != nil {
+		own.postponed.Store(true)
+	}
+}
+
+// MeshCheckPostponed reports whether verification left the check of a mesh b makes on demand to a reader and none has run it.
+func (b *Body) MeshCheckPostponed() bool {
+	own := b.ownMeshCheck()
+	if own == nil || !own.postponed.Load() {
+		return false
+	}
+	answered, _ := own.Answer()
+	return !answered
+}
+
+// MeshRefused reports whether the check of a mesh b makes on demand has refused that mesh.
+func (b *Body) MeshRefused() bool {
+	own := b.ownMeshCheck()
+	if own == nil {
+		return false
+	}
+	_, err := own.Answer()
+	return err != nil
 }
 
 // AssumedChecks collects the checks one modeling operation assumed to pass.
@@ -279,14 +344,18 @@ func SettleMeshChecks(ctx context.Context, checks []*HeldCheck) error {
 // b before verification answered all its checks. Such a reader states no proof
 // that rests on them. A verification runs the checks itself, so none is pending
 // for it. A moot check (HeldCheck.Moot) is not pending: verification never runs it.
+// A check that verification postponed runs here. One of a mesh made on demand stays pending where it refuses.
 func HeldChecksPending(ctx context.Context, b *Body) bool {
 	if _, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok || ctx.Value(verifyingKey{}) != nil {
 		return false
 	}
 	checks := b.UnrunChecks()
 	return slices.ContainsFunc(checks, func(c *HeldCheck) bool {
-		answered, _ := c.Answer()
-		return !answered && !c.surface && !c.Moot(checks)
+		if c.surface {
+			return false
+		}
+		answered, err := c.read(ctx)
+		return (!answered || c.onMesh && err != nil) && !c.Moot(checks)
 	})
 }
 
@@ -310,7 +379,10 @@ func heldChecksPassed(ctx context.Context, b *Body, stated bool) (bool, error) {
 	passed := true
 	var refusal error
 	for _, c := range b.UnrunChecks() {
-		answered, err := c.Answer()
+		answered, err := c.read(ctx)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return false, ctxErr
+		}
 		if !answered && c.surface {
 			if err = c.Run(ctx); ctx.Err() != nil {
 				return false, ctx.Err()
@@ -368,6 +440,10 @@ func InheritHeldChecks(ctx context.Context, produced *Body, sources []*Body) {
 	// defect a source already holds explains one the operation assumed.
 	var checks []*HeldCheck
 	for _, source := range sources {
+		if produced.ownMeshCheck() != nil {
+			checks = appendNewChecks(checks, source.BodyChecks()) // rebuilt from the record, not from a mesh
+			continue
+		}
 		checks = appendNewChecks(checks, source.UnrunChecks())
 	}
 	if a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {

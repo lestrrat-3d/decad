@@ -223,7 +223,7 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return coilshell.Tessellate(ctx, b, cp, chord, verify >= All)
 	}
 	if hp, ok := b.Payload.(helicalsweep.Payload); ok {
-		return hp.Tessellate(chord)
+		return hp.Tessellate(ctx, chord)
 	}
 	if sp, ok := b.Payload.(sweeprecord.Payload); ok {
 		// One-span sweeps reuse the prism or revolve mesh of their exact
