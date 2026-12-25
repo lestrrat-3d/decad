@@ -9,8 +9,8 @@ replace github.com/lestrrat-3d/decad => ..
 require (
 	github.com/lestrrat-3d/decad v0.0.0-20261007064417-8f8a717136d6
 	github.com/lestrrat-3d/kinetograph v0.0.0-20261007064922-225c09b246e9
-	github.com/lestrrat-3d/r3 v0.0.0-20261202061919-67b4419dffb9
-	github.com/lestrrat-3d/sketch v0.0.0-20261224205021-dac8d487bbc9
+	github.com/lestrrat-3d/r3 v0.0.0-20261225142900-4301e5a1c6b2
+	github.com/lestrrat-3d/sketch v0.0.0-20261225152621-c5d791584744
 	github.com/lestrrat-3d/solidlens v0.0.0-20261005044356-f626e847eb51
 	github.com/lestrrat-3d/units v0.0.0-20261004210137-572d4a3c7f0a
 	github.com/stretchr/testify v1.12.1

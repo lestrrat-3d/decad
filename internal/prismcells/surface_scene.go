@@ -84,7 +84,7 @@ type SurfaceCell struct {
 // ResolveSurfaceSplit selects and records the target's separated cells.
 func ResolveSurfaceSplit(ctx context.Context, budget *proofbound.WorkBudget,
 	target, tool SurfaceOperand) ([]SurfaceCell, error) {
-	_, tags, profiles, err := surfaceScene(ctx, budget, target, tool, SurfaceSplit)
+	scene, tags, profiles, err := surfaceScene(ctx, budget, target, tool, SurfaceSplit)
 	if err != nil {
 		return nil, err
 	}
@@ -107,6 +107,13 @@ func ResolveSurfaceSplit(ctx context.Context, budget *proofbound.WorkBudget,
 		cutDelta, err := SplitCellCutDelta(budget, cell)
 		if err != nil {
 			return nil, err
+		}
+		// A piece whose corners sketch certifies on both recorded lines is stated by those corners, so its cut moves
+		// nothing. The admission lets no operand with a displacement of its own reach this cut.
+		if len(cell.Holes) == 0 {
+			if exact, ok := reparameterizeExactLineLoop(scene, cell.Outer, profile.Outer.Segments); ok {
+				profile.Outer.Segments, cutDelta = exact, 0
+			}
 		}
 		result[i] = SurfaceCell{Profile: profile, CutDelta: cutDelta}
 	}
