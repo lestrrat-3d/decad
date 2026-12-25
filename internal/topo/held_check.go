@@ -30,6 +30,8 @@ type HeldCheck struct {
 	// surface marks a check whose answer is also a value (NewSurfaceCheck), patches is that value, set before the answer is
 	// kept, and from lists the checks it stands for.
 	surface bool
+	// stated says that the check refused over loose patches alone, so patches still holds a bound for every edge.
+	stated  bool
 	patches []SurfacePatch
 	edges   []SurfacePatch
 	from    []*HeldCheck
