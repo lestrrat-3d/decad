@@ -189,7 +189,16 @@ record's `Shaft` is that cylinder. `boredshaft.host` keeps the solid's own recor
   old origins. The mouths, the bore's wall and the figures are then added as for a plain shaft.
 - **The Boolean keeps** a hole along the axis, a step, a groove or a chamfer beside the tool, a part turn, a sheet, a second hole
   through another step, and joined bars or a pipe with such a shaft.
-- The mesh of the shaft alone is not the solid's, so `Payload.Model` refuses and the first reader of a mesh runs the Boolean.
+- **The mesh.** `crossmesh.BuildTurned` takes the solid's own mesh, at the full check level, and makes anew the strips of the wall
+  that a mouth meets, with §8's cell builder and the same charges. Both strips beside a line that a mouth crosses are new. The
+  other facets stay as they are.
+  - Volume: the difference from the true body lies in the solid mesh's own error, the circular segments over the new strips and the
+    bore's quads, and what the corners sweep. Each segment is charged once.
+  - Area: the solid's own figure is a sum of charges per cell and per triangle, so it holds for the facets that stay. The new facets
+    are charged by §8.
+  - The corners of the wall's rims are measured against the places the record gives their lines, and the largest distance moves
+    every new facet. A wall whose lines are not evenly spaced, or a record with a section displacement, goes to the Boolean.
+  - The lines cannot turn, so the solid is meshed with up to 23 more of them until no mouth ends within 1/16 of a strip of one.
 
 ## Crossing bars
 

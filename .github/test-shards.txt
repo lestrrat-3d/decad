@@ -734,3 +734,5 @@
 5	1.20	TestBoredShaftMeshFallsBack
 7	0.20	TestUnbuiltCrossingBarsRead
 12	0.20	TestPiecesOfCopiedBarsDiffer
+13	0.90	TestMeshOfHoleInTurnedShaft
+6	0.40	TestTurnedMeshStatesEveryCharge

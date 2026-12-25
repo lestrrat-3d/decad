@@ -33,7 +33,12 @@ func (m *Mesh) Body(ctx context.Context, env topo.Env, own *topo.Body, single *f
 	bore := FirstBore
 	for i, f := range faces {
 		face := Wall
-		if m.pipe != nil {
+		if m.order != nil {
+			if i >= len(m.order) {
+				return nil, declined("the body has other faces than its mesh")
+			}
+			face = m.order[i]
+		} else if m.pipe != nil {
 			face = m.pipe.face(f, faces[:i])
 		} else if m.bars {
 			face = m.barFace(f, faces[:i])
@@ -83,12 +88,16 @@ func (m *Mesh) Body(ctx context.Context, env topo.Env, own *topo.Body, single *f
 	return body, heldmass.Tighter(body, heldmass.Of(own))
 }
 
-// Check compares every facet with every other. Facets with no corner on a mouth are a plain round prism's.
+// Check compares every facet with every other. Facets with no corner on a mouth are a plain round prism's, or a turned solid's
+// own, whose mesh has its own check. A strip made anew can have a facet between that solid's corners that its mesh did not have.
 func (m *Mesh) Check(ctx context.Context) error {
 	h := meshbool.HeldRounding{Verts: slices.Clone(m.Verts), Tris: slices.Concat(m.Facets...), Exact: make([]proof.Xpt, len(m.Verts)),
 		Moved: make([]bool, len(m.Verts)), Movable: make([]bool, len(m.Verts))}
 	for i, v := range m.Verts {
 		h.Exact[i], h.Moved[i] = proof.XptOf(v), i >= m.Rims
+	}
+	for _, v := range m.remade {
+		h.Moved[v] = true
 	}
 	return meshbool.CheckHeldRounding(ctx, h, m.Bound, meshbool.DroppedFacets{})
 }

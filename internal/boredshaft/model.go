@@ -19,9 +19,6 @@ type Model struct {
 
 // Model proves p and reads it in the shaft's coordinates.
 func (p Payload) Model() (Model, error) {
-	if p.host != nil {
-		return Model{}, errMiss // the mesh of the shaft alone is not the host's
-	}
 	frame, radius, cuts, err := p.cuts()
 	if err != nil {
 		return Model{}, err
@@ -32,6 +29,20 @@ func (p Payload) Model() (Model, error) {
 		flats = flatsOf(flats, t.Prism)
 	}
 	return Model{Radius: radius, Height: s.height, Cuts: cuts, frame: frame, scale: charge(p.Shaft, frame, radius), flats: flats}, nil
+}
+
+// Wall is the wall that p's bores cross among the faces of a larger solid. ok is false where p's shaft is the whole solid.
+func (p Payload) Wall() (face int, ok bool) {
+	if p.host == nil {
+		return 0, false
+	}
+	return p.host.wall, true
+}
+
+// Local is the place of the world point p in the shaft's coordinates, to rounding.
+func (m Model) Local(p r3.Vec) r3.Vec {
+	d := p.Sub(m.frame.Origin)
+	return r3.NewVec(d.Dot(m.frame.X), d.Dot(m.frame.Y), d.Dot(m.frame.Z))
 }
 
 // World is a held point and a bound on its distance from every true point that at encloses.

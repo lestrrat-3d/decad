@@ -41,6 +41,8 @@ type Mesh struct {
 	bars, common       bool    // the faces are those of joined bars, or of the common part of two (bars.go)
 	pipe               *pipe   // the parts of a mesh of bored bars (pipe.go)
 	move               float64 // how far a held corner may be from its true place
+	order              []int   // for a turned solid, the entry in Facets of each face of the body (turned.go)
+	remade             []int   // the turned solid's own corners beside the strips made anew
 }
 
 // declined is the refusal of a pair the Boolean then meshes.
@@ -65,6 +67,7 @@ type builder struct {
 	facing map[int]r3.Vec // the bore's direction out of the shaft, for each corner on a mouth
 	move   float64        // how far a held corner may be from its true place
 	inside bool           // the wall is kept inside the mouths, and has no rims
+	kept   [][][3]int     // a turned solid's own facets of each strip of the wall
 	out    Mesh
 }
 
@@ -92,12 +95,18 @@ func newBuilder(m boredshaft.Model, tol []float64) (*builder, error) {
 	if err != nil {
 		return nil, err
 	}
+	b := lined(m, tol, n, sag)
+	b.turnLines()
+	return b, nil
+}
+
+// lined is a builder whose shaft has n lines and chords within sag of it.
+func lined(m boredshaft.Model, tol []float64, n int, sag float64) *builder {
 	step := 2 * math.Pi / float64(n)
 	b := &builder{Model: m, chord: tol[0], n: n, step: step, q: up(math.Sin(step / 2)), sag: sag, on: make([][]int, n),
 		next: make([]map[int]int, n), near: make([]float64, n), facing: map[int]r3.Vec{}}
 	b.out.Facets = make([][][3]int, FirstBore+len(m.Cuts))
-	b.turnLines()
-	return b, nil
+	return b
 }
 
 // walls adds the shaft's wall and states the bounds of the whole mesh.
@@ -115,24 +124,28 @@ func chords(radius, tol float64, least int) (int, float64, error) {
 	return tessellation.ChordCount(survey2d.SegmentWalk{Radius: radius, Th1: 2 * math.Pi}, tol, least)
 }
 
-// turnLines sets the shaft's lines. They turn together where a mouth's end would lie on one or close beside one.
-func (b *builder) turnLines() {
-	var ends []float64
-	near := false
+// ends lists where the ends of the mouths lie between two of the shaft's lines, as shares of a strip, and reports whether one of
+// them lies on a line or close beside one.
+func (b *builder) ends() (ends []float64, near bool) {
 	for _, c := range b.Cuts {
 		u := along(c)
 		for _, s := range sides {
 			for _, x := range [2]iv{c.Radius, c.Radius.Neg()} {
 				w, _ := mouth{c, s}.w(x, b.Radius)
 				g := mid(c.Offset.Add(x))
-				a := math.Atan2(g*mid(c.Normal[1])+mid(w)*mid(u[1]), g*mid(c.Normal[0])+mid(w)*mid(u[0]))
+				a := math.Atan2(g*mid(c.Normal[1])+mid(w)*mid(u[1]), g*mid(c.Normal[0])+mid(w)*mid(u[0])) - b.off
 				part := a/b.step - math.Floor(a/b.step)
 				near = near || part < 1.0/16 || part > 15.0/16
 				ends = append(ends, part)
 			}
 		}
 	}
-	if near {
+	return ends, near
+}
+
+// turnLines sets the shaft's lines. They turn together where a mouth's end would lie on one or close beside one.
+func (b *builder) turnLines() {
+	if ends, near := b.ends(); near {
 		slices.Sort(ends)
 		widest := 0.0
 		for i, to := range append(ends[1:len(ends):len(ends)], ends[0]+1) {
@@ -141,6 +154,10 @@ func (b *builder) turnLines() {
 			}
 		}
 	}
+	b.setLines()
+}
+
+func (b *builder) setLines() {
 	for j := range b.n {
 		c, s := unit(b.off + float64(j)*b.step)
 		b.lines = append(b.lines, [2]iv{c, s})
@@ -342,20 +359,29 @@ func (b *builder) link(cell, from, to int) error {
 	return nil
 }
 
-// slivers charges what lies between the shaft's wall and its chords from rim to rim, and at the two flat ends.
+// slivers charges what lies between the shaft's wall and its chords from rim to rim, and at the two flat ends. Of a turned solid
+// it charges the strips made anew: the solid's own mesh has charged its wall and all its other faces.
 func (b *builder) slivers(budget *proofbound.WorkBudget) error {
 	r, h, out := b.Radius.Hi, b.Height.Hi, &b.out
 	sliver := up(r * r / 2 * segment(b.q))
 	var err error
-	for j := range b.n {
-		k := (j + 1) % b.n
-		if out.Cells, err = topo.AppendSliver(budget, out.Cells, out.Verts[j], out.Verts[k], out.Verts[b.n+j], out.Verts[b.n+k],
+	charged := 0
+	for j, on := range b.on {
+		if b.kept != nil && b.next[j] == nil {
+			continue
+		}
+		charged++
+		beside := b.on[(j+1)%b.n]
+		if out.Cells, err = topo.AppendSliver(budget, out.Cells, out.Verts[on[0]], out.Verts[beside[0]],
+			out.Verts[on[len(on)-1]], out.Verts[beside[len(beside)-1]],
 			up(b.sag+2*b.move), sliver*h, 8); err != nil {
 			return err
 		}
 	}
-	out.Volume = up(out.Volume + float64(b.n)*sliver*h)
-	out.Area += 2 * float64(b.n) * sliver
+	out.Volume = up(out.Volume + float64(charged)*sliver*h)
+	if b.kept == nil {
+		out.Area += 2 * float64(b.n) * sliver
+	}
 	return nil
 }
 
@@ -367,7 +393,13 @@ func (b *builder) finish(budget *proofbound.WorkBudget) (*Mesh, error) {
 		}
 	}
 	out := &b.out
-	area, err := proofbound.PerturbedAreaUpperWithBudget(budget, out.Verts, slices.Concat(out.Facets...), b.move)
+	facets := slices.Concat(out.Facets...)
+	for j, own := range b.kept {
+		if b.next[j] != nil {
+			facets = append(facets, own...) // the strip's new facets and its old ones both stand for lines that move
+		}
+	}
+	area, err := proofbound.PerturbedAreaUpperWithBudget(budget, out.Verts, facets, b.move)
 	if err != nil {
 		return nil, err
 	}

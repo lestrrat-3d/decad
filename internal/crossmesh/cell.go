@@ -24,6 +24,10 @@ func (b *builder) cell(ctx context.Context, j int) error {
 	if b.inside && b.next[j] == nil {
 		return nil
 	}
+	if b.next[j] == nil && len(left) == 2 && len(right) == 2 && b.kept != nil {
+		b.out.Facets[Wall] = append(b.out.Facets[Wall], b.kept[j]...)
+		return nil
+	}
 	if b.next[j] == nil && len(left) == 2 && len(right) == 2 {
 		b.quad(Wall, [4]int{left[0], right[0], right[1], left[1]}, out, b.q, [4]float64{-1, 1, 1, -1})
 		return nil

@@ -168,7 +168,12 @@ func boredMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 	if err != nil {
 		return nil, err
 	}
-	mesh, err := crossmesh.Build(ctx, model, tol)
+	var mesh *crossmesh.Mesh
+	if wall, ok := p.Wall(); ok {
+		mesh, err = crossmesh.BuildTurned(ctx, model, parts[0], wall, tol)
+	} else {
+		mesh, err = crossmesh.Build(ctx, model, tol)
+	}
 	if err != nil {
 		return nil, err
 	}
