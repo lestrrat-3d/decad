@@ -503,9 +503,9 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	}
 	eval, err := booleaneval.Evaluate(booleaneval.WithThinning(ctx), op, a, b, hooks.Mesher, scale, nil, nil)
 	if err == nil && eval.Thinned {
-		body, err := finishMeshBody(ctx, op, env, a, b, hooks, eval, seat, seated)
-		if err == nil || ctx.Err() != nil {
-			return body, err
+		body, finishErr := finishMeshBody(ctx, op, env, a, b, hooks, eval, seat, seated)
+		if finishErr == nil || ctx.Err() != nil {
+			return body, finishErr
 		}
 		// The refusal may be one of the thinned mesh alone, so the held meshes answer.
 		eval, err = booleaneval.Evaluate(ctx, op, a, b, hooks.Mesher, scale, nil, nil)
