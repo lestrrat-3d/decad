@@ -105,9 +105,10 @@ func Build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 	// placed by a use above, so it adds no displacement of its own.
 	vertexAt := func(c [3]float64) *topo.Vertex { return placeVertex(c, 0, 0, 0) }
 
+	lifts := prismrecord.NewFrameLifts(bp.Xform)
 	edges := make([]*topo.Edge, len(btopo.Edges))
 	for ei, pair := range btopo.Edges {
-		edge, err := buildEdge(ctx, alloc, bp, btopo, pair, vertexAt)
+		edge, err := buildEdge(ctx, alloc, bp, btopo, lifts, pair, vertexAt)
 		if err != nil {
 			return nil, err
 		}
@@ -129,7 +130,7 @@ func Build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		face, err := faceBody(ctx, alloc, bp, btopo, fi, body, ref)
+		face, err := faceBody(ctx, alloc, bp, btopo, lifts, fi, body, ref)
 		if err != nil {
 			return nil, err
 		}
@@ -237,7 +238,7 @@ func BuildWithPointQueryCut(ctx context.Context, env topo.Env, bp Payload) (*top
 // walk length, a side line runs bottom to top over the wall's bounded height,
 // and a loop segment shared by two planar faces is a line of its walk's
 // length. Convexity reads evaluator §3's walked boundary (edgeConvex).
-func buildEdge(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topology, pair [2]int, vertexAt func([3]float64) *topo.Vertex) (*topo.Edge, error) {
+func buildEdge(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topology, lifts *prismrecord.FrameLifts, pair [2]int, vertexAt func([3]float64) *topo.Vertex) (*topo.Edge, error) {
 	owner := btopo.Uses[pair[0]]
 	f := bp.Faces[owner.Face]
 	start := vertexAt(owner.DirFrom)
@@ -270,7 +271,7 @@ func buildEdge(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 	case brepgeom.Rim0, brepgeom.Rim1:
 		w := btopo.Walls[owner.Face]
 		pp := f.View(bp.Xform)
-		bottom, top, _, _, err := prismrecord.BuildWallGeometry(alloc, pp, survey2d.SideWalk{SegmentWalk: w, Segs: []int{0}}, convex, w.Closed, start, end, start, end) //nolint:contextcheck // The ordinary wall builder has no replay context or budget.
+		bottom, top, _, _, err := prismrecord.BuildWallGeometryWith(alloc, pp, lifts.Of(pp.Frame), survey2d.SideWalk{SegmentWalk: w, Segs: []int{0}}, convex, w.Closed, start, end, start, end) //nolint:contextcheck // The ordinary wall builder has no replay context or budget.
 		if err != nil {
 			return nil, err
 		}
@@ -315,7 +316,7 @@ func edgeConvex(ctx context.Context, btopo *Topology, pair [2]int) (bool, error)
 // attaches its loops. A planar face's plane is the cap frame its view states
 // at its level, turned to its outward normal; a swept face's surface is the
 // prism wall's own (prismrecord.BuildWallGeometry).
-func faceBody(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topology, fi int, body *topo.Body, ref provenance.Producer) (*topo.Face, error) {
+func faceBody(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topology, lifts *prismrecord.FrameLifts, fi int, body *topo.Body, ref provenance.Producer) (*topo.Face, error) {
 	f := bp.Faces[fi]
 	pp := f.View(bp.Xform)
 	origins := []provenance.Ref{{Producer: ref, Role: f.Role}}
@@ -343,7 +344,7 @@ func faceBody(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topology
 		}), nil
 	}
 	w := btopo.Walls[fi]
-	_, _, surf, reversed, err := prismrecord.BuildWallGeometry(alloc, pp, survey2d.SideWalk{SegmentWalk: w, Segs: []int{0}}, false, w.Closed, nil, nil, nil, nil) //nolint:contextcheck // The ordinary wall builder has no replay context or budget.
+	_, _, surf, reversed, err := prismrecord.BuildWallGeometryWith(alloc, pp, lifts.Of(pp.Frame), survey2d.SideWalk{SegmentWalk: w, Segs: []int{0}}, false, w.Closed, nil, nil, nil, nil) //nolint:contextcheck // The ordinary wall builder has no replay context or budget.
 	if err != nil {
 		return nil, err
 	}

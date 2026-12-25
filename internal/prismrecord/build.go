@@ -449,7 +449,13 @@ func markDirectedArcs(pp Payload, segment sectionrecord.CurveSegment, rims ...*t
 // around it — wraparound junctions and cap coedges for a loop, neither for a
 // chain (agent-docs/surface-design.md §13.4).
 func BuildWallGeometry(alloc topo.Alloc, pp Payload, w survey2d.SideWalk, convex, closed bool, bStart, bEnd, tStart, tEnd *topo.Vertex) (*topo.Edge, *topo.Edge, surfacegeom.Surface, bool, error) {
-	return buildWallGeometry(alloc, pp, w, convex, closed, bStart, bEnd, tStart, tEnd, nil, nil)
+	return buildWallGeometry(alloc, pp, nil, w, convex, closed, bStart, bEnd, tStart, tEnd, nil, nil)
+}
+
+// BuildWallGeometryWith is BuildWallGeometry through a FrameLift the caller
+// read for pp's own frame and placement.
+func BuildWallGeometryWith(alloc topo.Alloc, pp Payload, lift *FrameLift, w survey2d.SideWalk, convex, closed bool, bStart, bEnd, tStart, tEnd *topo.Vertex) (*topo.Edge, *topo.Edge, surfacegeom.Surface, bool, error) {
+	return buildWallGeometry(alloc, pp, lift, w, convex, closed, bStart, bEnd, tStart, tEnd, nil, nil)
 }
 
 // BuildWallGeometryReplay uses the same topology construction with a charged
@@ -460,10 +466,10 @@ func BuildWallGeometryReplay(ctx context.Context, alloc topo.Alloc, pp Payload, 
 	if budget == nil {
 		return nil, nil, nil, false, decaderr.ErrUnsupported
 	}
-	return buildWallGeometry(alloc, pp, w, convex, closed, bStart, bEnd, tStart, tEnd, ctx, budget)
+	return buildWallGeometry(alloc, pp, nil, w, convex, closed, bStart, bEnd, tStart, tEnd, ctx, budget)
 }
 
-func buildWallGeometry(alloc topo.Alloc, pp Payload, w survey2d.SideWalk, convex, closed bool,
+func buildWallGeometry(alloc topo.Alloc, pp Payload, lift *FrameLift, w survey2d.SideWalk, convex, closed bool,
 	bStart, bEnd, tStart, tEnd *topo.Vertex, ctx context.Context, budget *proofbound.ReplayBudget,
 ) (*topo.Edge, *topo.Edge, surfacegeom.Surface, bool, error) {
 	var err error
@@ -514,8 +520,12 @@ func buildWallGeometry(alloc topo.Alloc, pp Payload, w survey2d.SideWalk, convex
 		bottomEdge := topobuild.NewEdge(alloc, topo.Edge{Convex: convex, Length: w.Length, LengthBound: w.LengthBound, Curve: curve0, Start: bStart, End: bEnd})
 		topEdge := topobuild.NewEdge(alloc, topo.Edge{Convex: convex, Length: w.Length, LengthBound: w.LengthBound, Curve: curve1, Start: tStart, End: tEnd})
 		if budget == nil {
-			bottomEdge.CurveBound, bottomEdge.CurveBounded = pp.CircleCurveBound(w.CU, w.CV, pp.Z0, pp.Z0Delta, 0, w.Radius, w.RadiusBound, center0, edgeAxis)
-			topEdge.CurveBound, topEdge.CurveBounded = pp.CircleCurveBound(w.CU, w.CV, pp.Z1, pp.Z1Delta, 0, w.Radius, w.RadiusBound, center1, edgeAxis)
+			if lift == nil {
+				read := pp.LiftMap()
+				lift = &read
+			}
+			bottomEdge.CurveBound, bottomEdge.CurveBounded = pp.circleCurveBound(lift, w.CU, w.CV, pp.Z0, pp.Z0Delta, 0, w.Radius, w.RadiusBound, center0, edgeAxis)
+			topEdge.CurveBound, topEdge.CurveBounded = pp.circleCurveBound(lift, w.CU, w.CV, pp.Z1, pp.Z1Delta, 0, w.Radius, w.RadiusBound, center1, edgeAxis)
 		} else {
 			bottomEdge.CurveBound, bottomEdge.CurveBounded, err = pp.CircleCurveBoundSignedReplay(ctx, w.CU, w.CV, pp.Z0, pp.Z0Delta, 0, w.Radius, w.RadiusBound, center0, edgeAxis, budget)
 			if err != nil {
