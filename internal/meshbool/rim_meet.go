@@ -32,8 +32,12 @@ const (
 type meetPlace struct {
 	a, b   r3.Vec
 	radius float64
-	// whole is how far the crease lies from its held edge at most, all along it. It does not depend on facets[2].
+	// whole is how far the true crease lies from the segment span at most, all along it: the held edge with its ends'
+	// bound, or the line the crease's two slabs share, reaching the ends' bound past the held ends, with the tube around
+	// it. The two go together: the tube says nothing past the held ends without the longer segment. Neither depends on
+	// facets[2].
 	whole float64
+	span  [2]r3.Vec
 	// side is the operand the crease belongs to, facets the crease's two facets and the other operand's one.
 	side   int
 	facets [3]int
@@ -711,7 +715,7 @@ func meetPlaceOf(pair [2]*cornerMesh, side int, facets [3]int, verts [2]int, at 
 		a, b = foot.Add(dir.Scale(from-over)), foot.Add(dir.Scale(to+over))
 		l.a, l.b, l.radius = a, b, proofbound.AbsSumUpper(tube, slack)
 	}
-	l.whole = l.radius
+	l.whole, l.span = l.radius, [2]r3.Vec{a, b}
 	// lo and hi bound the stretch as shares of the edge.
 	along := b.Sub(a)
 	lo, hi := 0.0, 1.0
