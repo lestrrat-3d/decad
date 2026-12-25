@@ -379,7 +379,7 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 		return nil, false, err
 	}
 	body, err := prismboolean.AnalyticBody(ctx, env, payload)
-	if op == meshbool.OpUnion && errors.Is(err, decaderr.ErrUnsupported) {
+	if op == meshbool.OpUnion && prismcells.TrialDeclined(err) {
 		// A record the build does not take keeps the mesh path, as a miss does.
 		return nil, false, ctx.Err()
 	}

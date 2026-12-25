@@ -2,11 +2,9 @@ package stackedunion
 
 import (
 	"context"
-	"errors"
 	"math"
 	"math/big"
 
-	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proof"
@@ -25,7 +23,7 @@ import (
 //
 // It only misses: a stacked or brep operand, holes on b, a displaced section, a
 // join the stacked record does not state, a hole whose box is not apart from b's,
-// and every failed audit leave the pair to the routes after it.
+// and every refusal met on the way leave the pair to the routes after it.
 func JoinClearHoles(ctx context.Context, budget *proofbound.WorkBudget, va, vb Operand,
 	reexpress *prismReexpression, levels []stackedrecord.UnionLevel, shift *big.Rat) (topo.Payload, bool, error) {
 	if va.Brep || vb.Brep || len(va.Slabs) != 1 || len(va.Slabs[0].Regions) != 1 ||
@@ -44,36 +42,39 @@ func JoinClearHoles(ctx context.Context, budget *proofbound.WorkBudget, va, vb O
 	filled := va
 	filled.Slabs = []stackedrecord.Slab{va.Slabs[0]}
 	filled.Slabs[0].Regions = []profileRecord{{Outer: va.Slabs[0].Regions[0].Outer}}
-	st := newUnionState(budget, filled, vb, reexpress)
+	// The routes after a miss read reexpress with no charge of this trial.
+	own := *reexpress
+	st := newUnionState(budget, filled, vb, &own)
 	reach, ok := unionReach(filled, vb, levels, shift)
 	if !ok {
 		return nil, false, nil
 	}
 	sp, state, err := st.stacked(ctx, levels, reach)
 	if err != nil || state != stackBuilt {
-		return nil, false, err
-	}
-	// A zero displacement makes every record below the exact section it states,
-	// b's records in a's frame among them.
-	if st.sectionDelta() != 0 {
-		return nil, false, nil
+		return nil, false, missOf(budget, err)
 	}
 	var other box
 	for ib := range vb.Slabs {
 		region, ok, err := st.bRegion(ctx, ib)
 		if err != nil || !ok {
-			return nil, false, err
+			return nil, false, missOf(budget, err)
 		}
 		if !other.add(budget, region.Outer) {
 			return nil, false, budget.Err()
 		}
 	}
+	// A zero displacement makes every record of the join the exact section it
+	// states, b's records in a's frame among them. Reading those can charge the
+	// displacement, so this check follows them.
+	if st.sectionDelta() != 0 {
+		return nil, false, nil
+	}
 	for _, hole := range holes {
-		var own box
-		if !own.add(budget, hole) {
+		var around box
+		if !around.add(budget, hole) {
 			return nil, false, budget.Err()
 		}
-		if !own.apart(other) {
+		if !around.apart(other) {
 			return nil, false, nil
 		}
 	}
@@ -84,7 +85,7 @@ func JoinClearHoles(ctx context.Context, budget *proofbound.WorkBudget, va, vb O
 		region := &sp.Slabs[k].Regions[0]
 		region.Holes = append([]sectionrecord.LoopRecord(nil), holes...)
 		if err := prismcells.AuditMergeSection(budget, prismrecord.Payload{Profile: *region}, *region); err != nil {
-			return nil, false, missOf(ctx, err)
+			return nil, false, missOf(budget, err)
 		}
 	}
 	for k := range sp.Interfaces {
@@ -104,19 +105,21 @@ func JoinClearHoles(ctx context.Context, budget *proofbound.WorkBudget, va, vb O
 			return nil, false, nil
 		}
 		if err != nil {
-			return nil, false, err
+			return nil, false, missOf(budget, err)
 		}
 	}
 	if err := stackedrecord.Falsify(ctx, stackedrecord.Record{Slabs: sp.Slabs, Interfaces: sp.Interfaces}); err != nil {
-		return nil, false, missOf(ctx, err)
+		return nil, false, missOf(budget, err)
 	}
 	return sp, true, nil
 }
 
-// missOf turns an audit's refusal into a miss and keeps a cancellation.
-func missOf(ctx context.Context, err error) error {
-	if errors.Is(err, decaderr.ErrUnsupported) || errors.Is(err, decaderr.ErrDegenerate) {
-		return ctx.Err()
+// missOf turns a refusal met on the way, such as a scene over the arrangement
+// cap, into a miss: the routes after this one may still take the pair. A
+// cancellation and any other error stay errors.
+func missOf(budget *proofbound.WorkBudget, err error) error {
+	if prismcells.TrialDeclined(err) {
+		return budget.Err()
 	}
 	return err
 }

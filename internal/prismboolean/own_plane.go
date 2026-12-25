@@ -45,7 +45,7 @@ func OwnPlaneUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, 
 		return nil, false, err
 	}
 	out, ok, err := unionInFrame(ctx, a, tool)
-	if errors.Is(err, decaderr.ErrUnsupported) {
+	if prismcells.TrialDeclined(err) {
 		return nil, false, ctx.Err()
 	}
 	return out, ok && err == nil, err

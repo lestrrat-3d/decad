@@ -250,9 +250,10 @@ in that frame. Each segment is one budget step.
 **Second operand of a Union on its own plane.** A `Union` restates its second operand
 the same way (`prismboolean.OwnPlaneUnion`), under the same conditions on both
 operands, and then takes the equal-interval route of §3.2 and Part G §3's A1. It
-runs last too, and its result must carry no section displacement. Every miss, an
-`ErrUnsupported` refusal of those routes and a record the build does not take
-keep the mesh path; any other error is returned. `Intersect` does not restate.
+runs last too, and its result must carry no section displacement. Every miss
+and every refusal of those routes or of the build (`prismcells.TrialDeclined`)
+keep the mesh path; a cancellation and any other error are returned. `Intersect`
+does not restate.
 
 An arc drawn on a plane that faces the other way has no image where its two ends
 are not exactly as far from its centre: the image swaps the ends, and an arc's
@@ -2163,8 +2164,9 @@ point of `B` lies over a hole in plan, `B ∩ H = ∅` and `A ∪ B = (F ∪ B) 
   holes are wall columns and expose nothing. Where a slab `A` reaches meets one
   only `B` reaches, the holes end on the exposed patch of `A`'s side (stacked
   §2.2's union reading); any other exposed side is a miss.
-- *Misses.* Each miss, and each refusal of the audits, leaves the pair to the
-  brep build below and then to the mesh path. No refusal is added.
+- *Misses.* Each miss, and each refusal met on the way (a scene over the
+  arrangement cap, an invalid cell, an audit), leaves the pair to the brep build
+  below and then to the mesh path. No refusal is added.
 
 **Holed operands.** A union whose operand holds a region with holes builds
 here only where one of those holes shares a span with the other operand's
