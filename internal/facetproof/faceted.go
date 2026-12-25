@@ -149,6 +149,9 @@ type MeshAudit struct {
 // vertices and computes its facet determinants on several goroutines.
 const auditParallelMin = 2048
 
+// ErrFlatShell is the audit's refusal of a closed shell whose exact volume is zero.
+var ErrFlatShell = fmt.Errorf(`%w: a result shell encloses no volume`, decaderr.ErrBooleanFailed)
+
 // AuditFacetedMesh proves the held mesh closed, splits it into shells and
 // computes each shell's exact volume, containment and orientation. Large
 // meshes lift their vertices and facet determinants on up to
@@ -300,7 +303,7 @@ func auditFacetedMeshCarried(ctx context.Context, verts []r3.Vec, tris [][3]int,
 		v := total.Rat()
 		audit.CompVol[ci] = v.Mul(v, sixth)
 		if audit.CompVol[ci].Sign() == 0 {
-			return nil, fmt.Errorf(`%w: a result shell encloses no volume`, decaderr.ErrBooleanFailed)
+			return nil, ErrFlatShell
 		}
 	}
 
