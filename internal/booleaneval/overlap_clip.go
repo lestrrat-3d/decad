@@ -27,28 +27,28 @@ import (
 // answers false when the tool is not a prism or nothing of the target's
 // boundary lies in the tool's box.
 func clipOverlapDiameter(a, b *topo.Body) (float64, bool) {
-	d, _, ok, _ := clipOverlap(a, b)
-	return d, ok
+	within, _ := clipOverlap(a, b)
+	return within.diameter()
 }
 
-// clipOverlap is clipOverlapDiameter's reading, and beside it the same reading
-// for the tool lengthened along its own axis without end: the diameter of the
-// target's boundary in the tool's section box at any level. The two differ
-// when the tool ends inside the target, as a blind bore does. through is then
-// what a tool of the same section that passes through would read.
-func clipOverlap(a, b *topo.Body) (ended, through float64, endedOK, throughOK bool) {
+// clipOverlap boxes, in the tool's coordinates, the part of the target's
+// boundary in the tool's own box, and beside it the part in the tool's column:
+// its section box at any level. The two differ when the tool ends inside the
+// target, as a blind bore does. The column's box is then what a tool of the same
+// section that passes through would read. A box without points is empty.
+func clipOverlap(a, b *topo.Body) (within, column pointBox) {
 	tool, ok := b.Payload.(prismrecord.Payload)
 	if !ok {
-		return 0, 0, false, false
+		return within, column
 	}
 	lo, hi, ok := sectionBox(tool.Profile.Outer)
 	if !ok {
-		return 0, 0, false, false
+		return within, column
 	}
 	z0, z1 := min(tool.Z0, tool.Z1), max(tool.Z0, tool.Z1)
 	inv, err := tool.Xform.Inverse()
 	if err != nil {
-		return 0, 0, false, false
+		return within, column
 	}
 	o, u, v, n := tool.Frame.Origin(), tool.Frame.U(), tool.Frame.V(), tool.Frame.N()
 	local := func(p r3.Vec) r3.Vec {
@@ -64,7 +64,6 @@ func clipOverlap(a, b *topo.Body) (ended, through float64, endedOK, throughOK bo
 		boxTris = boxFaces(targetCorners(a))
 		triangleCount = len(boxTris)
 	}
-	var within, column pointBox
 	// A triangle clipped by six planes has at most nine corners, so two lists serve every facet.
 	var bufA, bufB [9]r3.Vec
 	for i := range triangleCount {
@@ -86,15 +85,14 @@ func clipOverlap(a, b *topo.Body) (ended, through float64, endedOK, throughOK bo
 		}
 		within.add(poly...)
 	}
-	ended, endedOK = within.diameter()
-	through, throughOK = column.diameter()
-	return ended, through, endedOK, throughOK
+	return within, column
 }
 
 // lengthenedTool is the chord share of a prism tool lengthened along its own
-// axis until it passes the target's box at both ends: the share a through tool
-// of the same section has that ends where the target's box does.
-func lengthenedTool(a, b *topo.Body) (meshbool.ChordOperand, bool) {
+// axis until it just passes through the target: to the levels where the target
+// leaves the tool's column (clipOverlap). The target's whole box would not do,
+// since a tool across a bar's end would run on to the far corner of that box.
+func lengthenedTool(b *topo.Body, column pointBox) (meshbool.ChordOperand, bool) {
 	tool, ok := b.Payload.(prismrecord.Payload)
 	if !ok {
 		return meshbool.ChordOperand{}, false
@@ -103,16 +101,8 @@ func lengthenedTool(a, b *topo.Body) (meshbool.ChordOperand, bool) {
 	if !ok {
 		return meshbool.ChordOperand{}, false
 	}
-	inv, err := tool.Xform.Inverse()
-	if err != nil {
-		return meshbool.ChordOperand{}, false
-	}
 	o, u, v, n := tool.Frame.Origin(), tool.Frame.U(), tool.Frame.V(), tool.Frame.N()
-	z0, z1 := min(tool.Z0, tool.Z1), max(tool.Z0, tool.Z1)
-	for i := range 8 {
-		z := inv.Apply(boxCorner(a.Bounds.Min, a.Bounds.Max, i)).Sub(o).Dot(n)
-		z0, z1 = min(z0, z), max(z1, z)
-	}
+	z0, z1 := min(tool.Z0, tool.Z1, column.lo.Z), max(tool.Z0, tool.Z1, column.hi.Z)
 	var world pointBox
 	for i := range 8 {
 		c := boxCorner(r3.Vec{X: lo[0], Y: lo[1], Z: z0}, r3.Vec{X: hi[0], Y: hi[1], Z: z1}, i)
