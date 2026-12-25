@@ -57,6 +57,9 @@ Encoding rules:
   order. Sharing between two parts of one body is part of the digest.
 - A map is its length, then its entries ordered by the key's visit order (a pointer key the walk already met) or by
   an isolated encoding of the key. Two keys that encode alike are `ErrUnsupported`.
+- No reachable field may hold a memory address, or a list whose order comes from a map: both differ between two runs of
+  one program. The code that fills such a field orders it (`topo.Mesh.EachReplayFaceBound`) or
+  drops it (a certificate's mesh copies hold no planar record).
 - A `provenance.Producer`, `denotation.LevelID` or `denotation.CurveID` of 1 or more is replaced by its first-visit
   order within its type. Zero and negative ids stay raw, because the evaluator reads them as "none". A body whose
   source is a document's first operation (producer 0) therefore never matches one whose source is not, which loses

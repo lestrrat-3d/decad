@@ -153,10 +153,11 @@ type PlanarRecord struct {
 
 // SetPlanarRecord records rec for the mesh as it now stands. The caller
 // proves every entry and calls it after the mesh's vertices, triangles,
-// global bounds and face-bound map are final.
+// global bounds and face-bound map are final. A nil rec leaves the mesh
+// without a record.
 func (m *Mesh) SetPlanarRecord(rec *PlanarRecord) {
 	if rec == nil || len(rec.Own) != len(m.Triangles) {
-		m.planar = nil
+		m.planar, m.planarKey = nil, facetBoundKey{}
 		return
 	}
 	m.planar = rec

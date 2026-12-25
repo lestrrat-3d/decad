@@ -323,6 +323,8 @@ func snapshotShiftMesh(ctx context.Context, src *topo.Mesh, budget *proofbound.R
 	}
 	out := *src
 	out.Owner = nil
+	// The record names the arrays of src, so it never holds for the copy.
+	out.SetPlanarRecord(nil)
 	var err error
 	out.Vertices, err = snapshotShiftSlice[r3.Vec](ctx, src.Vertices, budget)
 	if err != nil {

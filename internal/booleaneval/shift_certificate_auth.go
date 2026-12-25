@@ -583,6 +583,7 @@ func cloneShiftMeshReplay(ctx context.Context, m *topo.Mesh, budget *proofbound.
 	}
 	out := *m
 	out.Owner = nil
+	out.SetPlanarRecord(nil)
 	out.Vertices = slices.Clone(m.Vertices)
 	out.Triangles = slices.Clone(m.Triangles)
 	out.VertexBound = slices.Clone(m.VertexBound)
