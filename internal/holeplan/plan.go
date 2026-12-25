@@ -183,9 +183,9 @@ func CurvedMargin(radius, toolRadius float64, concave bool) (float64, error) {
 type Sink struct {
 	Plane   r3.Frame
 	Profile [][2]float64
-	// IncludesBore says the profile also holds the bore proper, as it does for a tapped
-	// bore and on a cylindrical face, from the cone's
-	// foot down to the hole's depth, so that the one revolve is the whole hole.
+	// IncludesBore says the profile also holds the bore proper, from the cone's foot down to
+	// the hole's depth, so that the one revolve is the whole hole. Only a drafted bore in a
+	// planar face without a thread is a tool of its own.
 	IncludesBore bool
 }
 
@@ -426,14 +426,14 @@ func (p Plan) withSink(in Input) (Plan, error) {
 		{rim + over*slope, over},
 		{0, over},
 	}
-	whole := in.Margin != 0 || in.Tapped
+	whole := in.Margin != 0 || in.Tapped || in.Draft == 0
 	if whole {
 		// The bore and the cone are one tool: the bore runs from the cone's foot to the
 		// hole's depth, measured from the face plane (the tangent plane on a cylindrical
-		// face) as the cone's depth is. On a cylindrical face a second cut would find a target
-		// that already holds the first cut's coarse mesh. In a tapped bore it would find the
-		// cone's foot exactly on the bore's rim, where the mesh Boolean cannot prove the
-		// corners it makes.
+		// face) as the cone's depth is. A second cut would put the cone's flat foot exactly on
+		// the bore's rim. The two are meshed apart, so slivers of the foot stay behind as flat
+		// faces, and a thread's groove finds corners there that no proof covers. On a
+		// cylindrical face that cut would also meet the first cut's coarse mesh.
 		profile = [][2]float64{
 			{0, -p.Bore.Length},
 			{in.Diameter / 2, -p.Bore.Length},

@@ -43,9 +43,10 @@ A method value that is refused names its method as the diagnostic's subject.
   axis, with radial and outward-height coordinates. Its corners are the axis at the cone bottom, the bore radius at
   the cone bottom, the cone at an overshoot height of half the head diameter above the face, and the axis at that
   height. The cone's base never lies in the face plane (H7).
-- The bore is cut first and the head second, so the head tool's inner part lies in empty space. A tapped bore and its
-  countersink are one tool instead: the revolved outline runs on down the bore's wall to the bore's end. Two tools would
-  put the cone's foot exactly on the bore's rim, where three faces meet and the groove's cut has no proof of the corners.
+- The bore is cut first and the head second, so the head tool's inner part lies in empty space. An undrafted or tapped
+  bore and its countersink are one tool instead: the revolved outline runs on down the bore's wall to the bore's end. Two
+  tools would put the cone's foot exactly on the bore's rim. Their meshes do not share that circle, so slivers of the foot
+  would stay behind as flat faces, and a thread's groove would find corners there that no proof covers.
 - Each cut runs through `booleanBody` with no commit. The final body replaces `b` in one operation commit, and private tools never enter
   the live body set. A failure in any step removes the tools and leaves `b` live and the document unchanged.
 - A tool is live in the document between its build and the removal. A concurrent `Document.Bodies` can see it.
@@ -54,7 +55,8 @@ A method value that is refused names its method as the diagnostic's subject.
 
 `Hole` returns what `Cut` returns for the same tools. A round hole is `Approximate` because no `CircleSeg` build is
 exact (`agent-docs/prism-boolean-design.md` §7). The bore wall is one cylinder face and a countersink wall is one cone
-face. A countersink cut gives a faceted result whose planar faces are split into facets.
+face. A countersink cut gives a faceted result, in which each planar face of the body stays one face. Beside a drafted
+bore the cone's foot is a flat ring of its own.
 
 ## 4. Not covered
 
