@@ -82,7 +82,7 @@ func circularWalkEndBound(seg CurveSegment, t, heldU, heldV float64) proofbound.
 
 // circleSeamBound is circularPointBound for a CircleSeg at t = 0 or 1, where the
 // quarter-turn sine and cosine are exactly 0 and 1 and the denoted point is
-// exactly (cu + r, cv). agent-docs/evaluator-design.md §5 proves that both
+// exactly (cu + r, cv). agent-docs/evaluator-design.md §5.2 proves that both
 // publish the same floats.
 func circleSeamBound(seg CircleSeg, heldU, heldV float64) proofbound.WalkEndBound {
 	radius, err := seg.Radius.In(units.Millimeter)
