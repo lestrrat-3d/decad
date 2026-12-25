@@ -69,7 +69,7 @@ func (b *Body) operandIn(ctx context.Context) (*Body, error) {
 
 // readOperands builds the shapes that an operation reads, under its own ctx, and returns only a context error. An
 // operation calls it after the gates that need no geometry, so that they refuse a request ahead of a canceled build, and
-// before it first reads operand or bodyNode of one of bodies.
+// before it first reads operand or bodyNode of one of bodies. One of those gates is that each body is live.
 func readOperands(ctx context.Context, bodies ...*Body) error {
 	for _, b := range bodies {
 		if _, err := b.operandIn(ctx); err != nil {

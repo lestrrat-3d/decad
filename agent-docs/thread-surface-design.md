@@ -35,7 +35,8 @@ needs it builds it, and it is published once, when it is complete.
 | `Transform`, `Mirrored`, `Copy`, `MirroredCopy`, `ScaledAt` | Both. The result holds the new mesh's image at once, and the cut's image when an operation first reads it. |
 | Every other operation | The cut |
 
-- An operation checks what needs no geometry first: the body's membership, the units and signs of its values, its
+- An operation checks what needs no geometry first: the body is live in this
+  document, the units and signs of its values, its
   selectors' kinds. Only then does it build the cut, under its own context (`readOperands`). A bad request is refused
   ahead of a canceled build. A read that has no context never starts one.
 - A history walk follows the shape under review: the own mesh of an image to its source's own mesh, a cut to the cut.
