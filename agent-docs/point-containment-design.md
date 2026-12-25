@@ -34,6 +34,11 @@ tolerance uses `Tessellate`'s kind, finiteness and zero gates, which the exact
 routes apply themselves before they read a record, so an invalid tolerance fails the
 same way on every body. Retired bodies remain readable.
 
+A body that holds a coarser mesh than `tol` asks for (`MeshBoundError`) is read at the mesh it holds, at the floor
+that error names. Every proof below rests on the held mesh and its own bound, never on `tol`, so the answer is the
+one a caller asking for the floor gets. Where the held mesh is fine enough the first read succeeds and this read
+never runs.
+
 `PointUndecided` means the proof cannot classify this point at the requested
 tolerance. It is not an outside reading. The caller may request a finer mesh;
 the query can still return `PointUndecided` if a payload publishes no occupied
@@ -141,6 +146,9 @@ accepts the same body, point, tolerance and context inputs as `LocatePoint`,
 including a retired solid. It returns the same input errors and the
 `Tessellate(VerifyAll)` error when meshing fails. A returned mesh without a
 verified boundary is `ErrUnsupported`.
+
+`tol` is a chord tolerance and no accuracy. A body that holds a coarser mesh is read at that mesh as in
+`LocatePoint`, and the measurement's `Bound` then exceeds `tol`: it states the held mesh's bound.
 
 Let `D²` be `MeshDistanceSquared`'s exact minimum over every held triangle.
 `RatSqrtDown(D²)` and `RatSqrtUp(D²)` enclose the held boundary distance. Let

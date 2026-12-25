@@ -683,6 +683,9 @@ a pocket crossing a through hole, a partial or radian-stated revolve, every
 other body except the Boolean results described next, and a point on an
 arc's chord or on two loops at once are classified through the verified mesh
 at the given tolerance and can read `PointUndecided` near the boundary.
+The tolerance of `Body.LocatePoint` and `Body.DistanceToPoint` is a tessellation chord, not an accuracy. A body
+that holds a coarser mesh than the tolerance asks for, such as some Boolean results, is read at the mesh it holds: no
+error is returned, and the `Bound` of the distance shows the mesh that answered.
 `Body.DistanceToPoint` from a point the mesh puts outside, near a bore or slot
 of a large body, reads within the mesh bound of the exact distance when a chain
 of points clear of the mesh by more than its bound leads out of the body's box.
@@ -1033,6 +1036,7 @@ Branch on a sentinel with `errors.Is`.
 `Tessellate` of a faceted body at a tolerance below its minimum mesh bound returns a `*decad.MeshBoundError`, which
 also satisfies `errors.Is(err, decad.ErrUnsupported)`. Read it with `errors.As`: `Floor()` is the smallest accepted
 tolerance and `Requested()` the refused one. Every tolerance at or above `Floor()` restates the same held facets.
+`Body.LocatePoint` and `Body.DistanceToPoint` do not return it: they read the held facets.
 `Mesh.Bound()` can be larger at a coarser tolerance: once the tolerance reaches the largest position bound of the body's
 vertices, the mesh states that one. Where an edge leaves a curved wall at a small angle, that vertex bound can be ten times
 the distance between the mesh and the solid.

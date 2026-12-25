@@ -3859,3 +3859,6 @@
 15	0.10	TestCountersunkPlateIsExact
 15	0.10	TestConeThroughPlateIsExact
 15	1.00	TestTurnedHolesRefuseContact
+4	0.30	TestLocatePointBelowTheHeldMeshBoundReadsTheHeldMesh
+4	0.30	TestDistanceToPointBelowTheHeldMeshBoundStatesThatBound
+4	0.30	TestPointQueriesKeepTheirAnswerWhereTheHeldMeshIsFineEnough

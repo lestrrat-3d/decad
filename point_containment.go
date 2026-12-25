@@ -2,6 +2,7 @@ package decad
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -47,7 +48,8 @@ func (l PointLocation) String() string {
 // boundaries are exact rational data, and a Boolean result combines its
 // operands' exact answers through the operation history (§8); every other
 // body and point reads the verified mesh. tol is the positive tessellation
-// chord tolerance.
+// chord tolerance. A body that holds a coarser mesh than tol asks for is read
+// at the mesh it holds.
 // An approximate boundary can leave points near it undecided; a finer
 // tolerance may decide them. A point that needs the mesh is PointUndecided
 // while a check left to [Document.Verify] is unrun on b. Retired bodies remain
@@ -88,7 +90,7 @@ func (b *Body) locatePoint(ctx context.Context, p r3.Vec, tol units.Value) (Poin
 	if decided {
 		return PointLocation(result), nil
 	}
-	mesh, err := readerMesh(ctx, b, tol, VerifyAll)
+	mesh, err := heldReaderMesh(ctx, b, tol)
 	if err != nil {
 		return PointUndecided, err
 	}
@@ -101,6 +103,23 @@ func (b *Body) locatePoint(ctx context.Context, p r3.Vec, tol units.Value) (Poin
 	}
 	result, err = pointquery.LocatePrepared(ctx, p, mesh.pointQueryData(), surface, mesh.n.VolSymDiff)
 	return PointLocation(result), err
+}
+
+// heldReaderMesh is readerMesh for a point query. A body that holds a coarser
+// mesh than tol asks for is read at the mesh it holds: the answer rests on
+// that mesh's own bound, never on tol, so the bound a caller reads back states
+// what was proven (agent-docs/point-containment-design.md §2). The second
+// read covers a body whose surface bounds lie above its mesh floor.
+func heldReaderMesh(ctx context.Context, b *Body, tol units.Value) (*Mesh, error) {
+	mesh, err := readerMesh(ctx, b, tol, VerifyAll)
+	for range 2 {
+		floor, ok := errors.AsType[*MeshBoundError](err)
+		if !ok {
+			break
+		}
+		mesh, err = readerMesh(ctx, b, floor.Floor(), VerifyAll)
+	}
+	return mesh, err
 }
 
 func (m *Mesh) pointQueryData() *pointquery.PreparedMesh {
@@ -142,7 +161,8 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 // solid. An interior or boundary point has distance zero. The result encloses
 // the true distance using a verified mesh boundary; when membership cannot be
 // proved, its lower bound is zero. tol is the positive tessellation chord
-// tolerance. A body with an unrun check left to [Document.Verify] is
+// tolerance, not an accuracy: a body that holds a coarser mesh than tol asks
+// for is read at the mesh it holds, and the result's Bound shows it. A body with an unrun check left to [Document.Verify] is
 // ErrUnsupported. Retired bodies remain readable; sheets return ErrNotSolid.
 func (b *Body) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (Measurement, error) {
 	if ctx == nil || b == nil || b.n.Doc == nil {
@@ -157,7 +177,7 @@ func (b *Body) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (
 	if !b.n.Solid {
 		return Measurement{}, ErrNotSolid
 	}
-	mesh, err := readerMesh(ctx, b, tol, VerifyAll)
+	mesh, err := heldReaderMesh(ctx, b, tol)
 	if err != nil {
 		return Measurement{}, err
 	}
