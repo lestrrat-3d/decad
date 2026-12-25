@@ -67,8 +67,9 @@ func WithSTEPOrganization(organization string) STEPOption {
 	return stepOption{option.New(identSTEPOrganization{}, organization)}
 }
 
-// NewSTEPFile builds an AP214 file from one boundary-verified solid or supported sheet.
-// tol is Body.Tessellate's chord tolerance. The caller supplies the mandatory
+// NewSTEPFile builds an AP214 file from one solid or supported sheet. It runs
+// no check of the body: call Verify for those. A refusal a verification has
+// already found for the body is returned. tol is Body.Tessellate's chord tolerance. The caller supplies the mandatory
 // header fields, including a timestamp; AP214's schema replaces Header.Schemas.
 // Supported plane, cylinder, cone, sphere and torus boundaries retain analytic
 // faces, lines, circles and ellipses. Other boundaries use one planar ADVANCED_FACE per mesh triangle.
@@ -81,7 +82,7 @@ func NewSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header 
 	return newSTEPFile(ctx, body, tol, header, analyticSTEPPreferred)
 }
 
-// NewFacetedSTEPFile writes the verified tessellation as planar STEP faces.
+// NewFacetedSTEPFile writes the tessellation as planar STEP faces.
 // It accepts the same arguments and checks as NewSTEPFile. ctx and body must
 // not be nil.
 func NewFacetedSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header step.Header) (step.Document, error) {
@@ -115,7 +116,7 @@ func newSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header 
 	return assembleSTEPFile(ctx, body, header, plan)
 }
 
-// stepPlan is one admitted body's writer arm and verified mesh
+// stepPlan is one admitted body's writer arm and mesh
 // (agent-docs/step-export-design.md).
 type stepPlan struct {
 	sheet         bool
@@ -305,7 +306,7 @@ func faceLabels(sources []*decad.Face) ([]int, error) {
 
 // assembleSTEPFile writes the product structure and the shell of one admitted
 // body: its analytic faces when the plan is analytic, else one planar face per
-// triangle of the verified mesh, grouped into solids.
+// triangle of the mesh, grouped into solids.
 func assembleSTEPFile(ctx context.Context, body *decad.Body, header step.Header, plan stepPlan) (step.Document, error) {
 	productDescription := "faceted decad solid"
 	if plan.analytic {
@@ -364,7 +365,7 @@ func compactSTEPRecords(plan stepPlan) uint64 {
 	return uint64(len(plan.vertices)) + 7*uint64(len(plan.triangles)) + 4
 }
 
-// addCompactSTEPRepresentation writes the verified facets of one closed shell.
+// addCompactSTEPRepresentation writes the facets of one closed shell.
 func (b *fileBuilder) addCompactSTEPRepresentation(
 	ctx context.Context, name string, plan stepPlan, representationContext step.Reference,
 ) (step.Reference, error) {

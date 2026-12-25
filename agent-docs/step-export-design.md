@@ -29,7 +29,7 @@ evaluator already holds faceted geometry, so its transmitted bound describes the
 
 ## Sheet geometry
 
-A boundary-verified sheet with supported analytic faces and loops is written as a
+A sheet with supported analytic faces and loops is written as a
 `SHELL_BASED_SURFACE_MODEL` containing its open or closed shells, in a
 `MANIFOLD_SURFACE_SHAPE_REPRESENTATION`. The face keeps its positive-side orientation. The
 representation contains no solid and does not claim volume. A sheet with consistently wound facet sets
@@ -260,7 +260,7 @@ alone: the analytic arm builds the faces of one outer shell.
 | Decision | Rule |
 |---|---|
 | V1 | Every lump has exactly one non-void shell (`FaceShell.IsVoid` is false). Any number of void shells may follow. A lump without one outer shell is `ErrUnsupported`. |
-| V2 | The verified mesh has one connected facet set for each shell, and `Mesh.SourceFaces` places every facet in one shell of the body. A count that differs, a facet set that spans two shells, or a shell without facets is `ErrUnsupported`. A cavity that touches its outer shell along an edge or at a vertex, as `Cut` returns it, is one shell of the body and one facet set of the mesh, so STEP writes it as that one shell (`TestSTEPWritesACavityThatTouchesTheOuterShell`). |
+| V2 | The mesh has one connected facet set for each shell, and `Mesh.SourceFaces` places every facet in one shell of the body. A count that differs, a facet set that spans two shells, or a shell without facets is `ErrUnsupported`. A cavity that touches its outer shell along an edge or at a vertex, as `Cut` returns it, is one shell of the body and one facet set of the mesh, so STEP writes it as that one shell (`TestSTEPWritesACavityThatTouchesTheOuterShell`). |
 | V3 | The body, not the mesh, names the outer shell of a lump. The mesh only locates each shell's facets. |
 | V4 | Each faceted shell is a `CLOSED_SHELL` of its triangles' planar faces. Each void has its own shell, taken as the mesh winds it toward the cavity, inside an `ORIENTED_CLOSED_SHELL` with the orientation `.T.`. |
 | V5 | `BREP_WITH_VOIDS(name, outer, (voids))` names the product's solid, the name being the header's. Entity IDs follow the same deterministic order as every file. |

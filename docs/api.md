@@ -937,7 +937,7 @@ the writer untouched. Once `export.STL` or `export.OBJ` sees its context cancell
 writer holds only the blocks already sent: whole blocks, unless a short or failed write took part of one before that
 check. `export.GLTF`, once it writes, writes every block unless a write fails: a cancellation first seen at its last
 check returns the context's error with the whole file written.
-`export.NewFacetedSTEPFile` writes the verified tessellation as planar STEP faces. Each faceted solid face is named
+`export.NewFacetedSTEPFile` writes the tessellation as planar STEP faces. Each faceted solid face is named
 `decad:face:<k>`, numbering the facet's source face from 0 in the order the faces first appear. STEP also writes supported
 sheets as surface models, preserving supported analytic faces when possible. `decad.ReadSTEP` reads these models into
 a `MeshBody`, retaining their open or closed boundaries. STEP assemblies also accept sheet parts.
