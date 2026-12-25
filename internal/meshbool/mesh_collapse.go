@@ -71,12 +71,14 @@ func splitCollapsed(ctx context.Context, step func() error, m *StitchedMesh, fro
 		}
 		if edges == nil {
 			edges = edgetable.New(3 * len(m.Tris))
-			for range m.Tris {
+			for t, tri := range m.Tris {
 				if err := step(); err != nil {
 					return nil, err
 				}
+				for k := range 3 {
+					edges.Set(tri[k], tri[(k+1)%3], t)
+				}
 			}
-			edges.SetFacets(m.Tris, 0)
 		}
 		flat := make(map[int]bool, len(collapsed))
 		for _, t := range collapsed {
