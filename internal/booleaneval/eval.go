@@ -829,8 +829,11 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if err != nil {
 		return Evaluation{}, err
 	}
-	markUnplaced(a, ma, bmA)
-	markUnplaced(b, unmoved, bmB)
+	// moved says that the second operand, or a source of either, is off its own place. A mesher's moved copy is not: it holds
+	// the true operand, which stays put, and its vertices are not the ones a body marks.
+	moved := hasShifts || coneMove != nil || fixed != nil
+	markUnplaced(a, ma, bmA, earlier.Distance > 0)
+	markUnplaced(b, unmoved, bmB, moved)
 	var sidesA, sidesB []meshbool.CapSide
 	if replay == nil && fixed == nil {
 		if (a.HasPlacedSlabs() || b.HasPlacedSlabs()) && !retainedPlaneSlabDisabled(ctx) {
@@ -1023,7 +1026,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		if !hasShifts {
 			loadCoilWalls(bmB, b, grooves, name)
 		}
-		if coneMove == nil && !hasShifts && slices.ContainsFunc(groups, isTorus) {
+		if !moved && slices.ContainsFunc(groups, restsSurface) {
 			bmA.StatedSurfaceOf, _ = trueSurfaces(nil, nil, groups[:targetFaces], srcA, 0)
 			bmB.StatedSurfaceOf, _ = trueSurfaces(nil, nil, groups[targetFaces:], srcB, targetFaces)
 		}

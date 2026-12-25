@@ -254,13 +254,15 @@ pass always searches, so its charge does not depend on what was read before.
 point the corner can be, so the corner needs no single place (`restsOn`). The crease is the circle in which an exact plane
 and an exact cylinder meet square to one another, and the other surface is an exact torus whose tube has that circle:
 its radius is the tube's, its plane holds the torus's axis, and its center lies on the torus's own circle
-(`circleOfTube`, decided exactly). An attempt that moves an operand takes no such corner
-(`BoolMesh.StatedSurfaceOf` is nil there). The solid it states has the crease off the other's surface, and the two then
-meet at single points, however short the move: a circle moved in its own plane meets its old place in two points only,
-which can lie its radius away from the held corner.
+(`circleOfTube`, decided exactly). Or one of the crease's own two faces lies on an exact cylinder, and the other
+operand's face on the same one (`TrueSurface.same`): the crease lies on that cylinder with its face. An attempt that
+moves an operand takes neither (`BoolMesh.StatedSurfaceOf` is nil there). The solid it states has the crease off the
+other's surface, and the two then meet at single points, however short the move: a circle moved in its own plane meets
+its old place in two points only, which can lie its radius away from the held corner.
 
 *Proof.* Let `w` be the largest `β` of the held crease edge's ends, `d` the largest `δ` of the torus's facets at `p`, and
-`ϱ` the lesser of the tube's radius and the radius of the torus's hole, so no part of the torus bends more than `1/ϱ`. The
+`ϱ` the lesser of the tube's radius and the radius of the torus's hole, so no part of the torus bends more than `1/ϱ`;
+for a shared cylinder `ϱ` is its radius, and "torus" below reads as that cylinder. The
 held corner `p` stands for a true crease point `x` with `|p − x| ≤ w`, and `x` lies on the torus. The held facet at `p` has a
 point `z` of the true face within `d` of `p`. So `|x − z| ≤ w + d < ϱ`, and a way over the torus shorter than `2(w + d)` joins
 them. If `x` were off the true face, that way would cross the face's rim within `3w + 2d` of `p`, and a facet of a
@@ -573,8 +575,14 @@ than `witnessRooms` times it.
 it, so it lies no farther from the held corner than the farthest end of those edges plus their radius. The ends are those
 of the proven segments, so a slab's line past a held edge's end counts in full. Where the search came
 to a crease that an earlier corner found, that corner's edges count too, and so on. The search finds this when the Boolean is
-built, at no cost of its own. `Payload.UnplacedReach` carries it to the vertex. A mark taken over from an operand, a search
-that could not follow an edge, and a placed or scaled body state none.
+built, at no cost of its own. `Payload.UnplacedReach` carries it to the vertex. A search that could not follow an edge states none.
+
+A later Boolean keeps the reach of a mark it takes over from an operand (`BoolMesh.UnplacedReach`), where the attempt
+leaves the operand in its place. A moved operand keeps the mark and states no reach, because growth moves the far end of a
+crease more than the vertex. The reach bounds every point of the creases the corner slides on, not only the corner, so
+whatever the operation leaves of them, and any end it gives them, lies within it. Where the vertex is also a corner of
+the operation's own, the larger reach holds. A placement or a uniform scale carries the reach under its stretch and
+rounding, as it carries the wide bound (`WideBound.Placed`). A rebuilt mesh marks every vertex and states none.
 
 **Areas.** Outside the patches every corner has a proven bound, and the area bound of §4.2 covers the difference. Within a
 patch a corner may slide any way along the crease. The crease stays within `w` of its held line and each rim segment within its

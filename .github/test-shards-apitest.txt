@@ -3853,3 +3853,6 @@
 15	0.30	TestCutBossStackOneSidedDrill
 15	0.05	TestCutBossStackThinWallMeshes
 15	0.05	TestTessellateThinWallMeshesFiner
+15	6.00	TestUnplacedCornerKeepsItsReach
+15	6.00	TestSharedCylinderCornersRest
+15	6.00	TestMovedRimMeetsTheSurfaceAtPoints
