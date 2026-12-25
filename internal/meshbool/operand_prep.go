@@ -51,8 +51,8 @@ func PrepContext(ctx context.Context, verts []r3.Vec, tris [][3]int, src []int) 
 				return nil, err
 			}
 		}
-		a := lifts[tri[0]]
-		d := proof.DvCross(proof.DvSub(lifts[tri[1]], a), proof.DvSub(lifts[tri[2]], a))
+		a, b, c := tri[0], tri[1], tri[2]
+		d := proof.DvCross(proof.DvSubHeld(verts[b], verts[a], lifts[b], lifts[a]), proof.DvSubHeld(verts[c], verts[a], lifts[c], lifts[a]))
 		n := proof.Xpt(proof.XhpStripTwosOwned(proof.XhpOfDyadics(d[0], d[1], d[2])))
 		if n.X.Sign() == 0 && n.Y.Sign() == 0 && n.Z.Sign() == 0 {
 			return nil, fmt.Errorf(`%w: an operand holds a collapsed facet, which carries no plane and no interior — a contact made on it could not be classified at all, so this evaluator refuses the operand rather than examine it in part`, decaderr.ErrUnsupported)

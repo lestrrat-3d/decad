@@ -222,8 +222,9 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 			return err
 		}
 		reuseDepth := depthWitnessFits(broad)
+		var allPairs bool // whether the latest depth search left no facet pair out
 		if !reuseDepth {
-			deep, err := provenDepthExceeds(ctx, bmA, broad.CloseA, bmB, broad.CloseB, broad.Spans, broadSlack, &aInB, &bInA)
+			deep, err := untriedDepthExceeds(ctx, bmA, broad.CloseA, bmB, broad.CloseB, broad.Spans, broadSlack, &aInB, &bInA, nil, &allPairs)
 			if err != nil {
 				return err
 			}
@@ -257,7 +258,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 		// contacts and can safely supply a witness at the tighter threshold.
 		// Larger sets keep the original two-stage depth search.
 		if reuseDepth {
-			deep, err := provenDepthExceeds(ctx, bmA, broad.CloseA, bmB, broad.CloseB, broad.Spans, tightSlack, &aInB, &bInA)
+			deep, err := untriedDepthExceeds(ctx, bmA, broad.CloseA, bmB, broad.CloseB, broad.Spans, tightSlack, &aInB, &bInA, nil, &allPairs)
 			if err != nil {
 				return err
 			}
@@ -268,7 +269,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 			if err := refuseCoarseNearContacts(bmA, bmB, contacts); err != nil {
 				return err
 			}
-			deep, err := provenDepthExceeds(ctx, bmA, contacts.CloseA, bmB, contacts.CloseB, contacts.Spans, tightSlack, &aInB, &bInA)
+			deep, err := untriedDepthExceeds(ctx, bmA, contacts.CloseA, bmB, contacts.CloseB, contacts.Spans, tightSlack, &aInB, &bInA, nil, &allPairs)
 			if err != nil {
 				return err
 			}
@@ -305,7 +306,9 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 			searched = broad
 		}
 		if !deferred && !wide.sameFacets(searched) {
-			deep, err := provenDepthExceeds(ctx, bmA, wide.CloseA, bmB, wide.CloseB, wide.Spans, tightSlack, &aInB, &bInA)
+			// The search over searched used this depth, whichever of the three above ran it.
+			tried := triedBy(searched, allPairs)
+			deep, err := untriedDepthExceeds(ctx, bmA, wide.CloseA, bmB, wide.CloseB, wide.Spans, tightSlack, &aInB, &bInA, tried, &allPairs)
 			if err != nil {
 				return err
 			}
