@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/capplane"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -24,7 +25,7 @@ import (
 // Attach records on result, which op built from operands a and b, the
 // operand roles each of its faces inherits (Attribute), in the result
 // payload's Upstream field and on the faces themselves. A result whose
-// payload is not a prism, stacked or brep record carries no Upstream field
+// payload is not a prism, stacked, brep or rim chamfer record carries no Upstream field
 // and attaches nothing. It returns ctx.Err() when ctx is canceled.
 func Attach(ctx context.Context, op meshbool.OperationKind, result, a, b *topo.Body) error {
 	if !carries(result.Payload) {
@@ -113,13 +114,15 @@ func attach(result *topo.Body, table topo.UpstreamRoles) {
 	case breprecord.Payload:
 		p.Upstream = table
 		result.Payload = p
+	case capblend.Payload, capblend.DisplacedPayload:
+		capblend.WithUpstream(result, table)
 	}
 	table.Apply(result)
 }
 
 func carries(p topo.Payload) bool {
 	switch p.(type) {
-	case prismrecord.Payload, stackedrecord.Payload, breprecord.Payload:
+	case prismrecord.Payload, stackedrecord.Payload, breprecord.Payload, capblend.Payload, capblend.DisplacedPayload:
 		return true
 	default:
 		return false

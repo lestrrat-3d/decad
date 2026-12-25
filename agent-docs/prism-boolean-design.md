@@ -1556,7 +1556,7 @@ identity. Every other face, and a cap they leave undecided, takes step 5:
 
 The table is keyed by F's own role names, so faces sharing one role list must
 all inherit the same roles, or none of them does. It rides in the payload
-(`Upstream` on the prism, stacked and brep records). Build stores the payload
+(`Upstream` on the prism, stacked, brep and rim chamfer records). Build stores the payload
 without it, and only `Placed` re-attaches it, so a `Transform` or `Copy` keeps
 the inherited roles while a modify op that derives a new record from the
 payload carries none. `Fillet` and `Chamfer` are the exception, the root fillet

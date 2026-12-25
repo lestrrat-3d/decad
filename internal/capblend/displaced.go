@@ -93,8 +93,12 @@ func (dp DisplacedPayload) Transform() r3.Transform { return dp.Base.Xform }
 // the body, as a prism's placement keeps its SectionDelta (§8.4).
 func (dp DisplacedPayload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	base := dp.Base
-	base.Xform = composed
-	return BuildDisplaced(ctx, env, base, dp.LoopDelta)
+	base.Xform, base.Upstream = composed, nil
+	body, err := BuildDisplaced(ctx, env, base, dp.LoopDelta)
+	if err == nil && len(dp.Base.Upstream) != 0 {
+		WithUpstream(body, dp.Base.Upstream)
+	}
+	return body, err
 }
 
 // SurveyClass names the payload class a staged survey diagnostic reports.
