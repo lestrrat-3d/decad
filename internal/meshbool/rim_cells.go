@@ -164,7 +164,7 @@ func (c *cellReader) state(side int, signs []int8, thin []bool) cellState {
 			}
 		}
 		if some {
-			d, _, ok := moveDirection(asks, asks, math.Inf(1))
+			d, ok := moveDirection(asks, asks, math.Inf(1), nil)
 			if !ok {
 				return cellUnknown
 			}
