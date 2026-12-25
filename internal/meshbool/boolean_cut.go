@@ -58,6 +58,9 @@ type CutRegion struct {
 	// decided it (anchorSide), or 0. It and anchorTri take no room of their own
 	// beside HasAnchor: the replay path charges its memory by this size.
 	side int8
+	// far is set for a piece cut off by a stop line (cutStop): it lies outside
+	// the other operand's box, so it is outside the other operand.
+	far bool
 	// anchorTri is the index in Tris of the triangle whose centroid the probe is
 	// when Probe is unset; probe reads either.
 	anchorTri int32
@@ -136,12 +139,17 @@ type ChainAnchor struct {
 // TriCutter is the working state of one facet's subdivision. The zero value
 // has no vertices; Work must be set before any method that steps it.
 type TriCutter struct {
-	Verts        []CutVert
-	Edges        []CutEdge
-	Swap         bool // projection coordinate swap that keeps the facet CCW
-	U, V         int  // projection axes
-	Work         *proofbound.WorkBudget
-	projections  *cutProjectionScratch
+	Verts       []CutVert
+	Edges       []CutEdge
+	Swap        bool // projection coordinate swap that keeps the facet CCW
+	U, V        int  // projection axes
+	Work        *proofbound.WorkBudget
+	projections *cutProjectionScratch
+	// stop holds the facet's stop lines, or nil.
+	stop *cutStop
+	// fourth is the last corner of a strip cut as one polygon (cutStrip), or
+	// nil for a triangle.
+	fourth       *proof.Xpt
 	index        cutVertIndex
 	raw          cutRawIndex
 	seen         map[[2]int]struct{}
@@ -196,10 +204,18 @@ func CutTriangle(ctx context.Context, xtri [3]proof.Xpt, normal proof.Xpt, segs 
 }
 
 func cutTriangle(ctx context.Context, xtri [3]proof.Xpt, normal proof.Xpt, segs []Xseg, projections *cutProjectionScratch) ([]CutRegion, error) {
+	return cutTriangleStops(ctx, xtri, normal, segs, projections, nil)
+}
+
+// cutTriangleStops is cutTriangle that first splits the facet at its stop
+// lines; stop may be nil.
+func cutTriangleStops(ctx context.Context, xtri [3]proof.Xpt, normal proof.Xpt, segs []Xseg, projections *cutProjectionScratch, stop *cutStop) ([]CutRegion, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return newTriCutter(ctx, projections).cut(ctx, xtri, normal, segs)
+	tc := newTriCutter(ctx, projections)
+	tc.stop = stop
+	return tc.cut(ctx, xtri, normal, segs)
 }
 
 // cut is cutTriangle's work on a fresh cutter, every step charged to tc.Work.
@@ -208,6 +224,13 @@ func (tc *TriCutter) cut(ctx context.Context, xtri [3]proof.Xpt, normal proof.Xp
 	cornerIdx, err := tc.internFacet(xtri, segs)
 	if err != nil {
 		return nil, err
+	}
+	facet := cornerIdx[:]
+	if tc.fourth != nil {
+		if len(tc.Edges) == 0 {
+			return nil, nil
+		}
+		facet = append(facet, tc.AddVert(tc.Proj(*tc.fourth), *tc.fourth, true))
 	}
 	if len(tc.Edges) == 0 {
 		// Every contact collapsed to a point: the facet is whole, classified
@@ -226,25 +249,29 @@ func (tc *TriCutter) cut(ctx context.Context, xtri [3]proof.Xpt, normal proof.Xp
 	if err != nil {
 		return nil, err
 	}
-	pieces := [][]int{{cornerIdx[0], cornerIdx[1], cornerIdx[2]}}
+	pieces, far, err := tc.splitAtStops(facet)
+	if err != nil {
+		return nil, err
+	}
 	for _, c := range lines {
 		if err := tc.Work.Step(); err != nil {
 			return nil, err
 		}
 		var next [][]int
-		for _, piece := range pieces {
+		var nextFar []bool
+		for pi, piece := range pieces {
 			left, right, err := tc.SplitConvexByU(piece, c)
 			if err != nil {
 				return nil, err
 			}
 			if left != nil {
-				next = append(next, left)
+				next, nextFar = append(next, left), append(nextFar, far[pi])
 			}
 			if right != nil {
-				next = append(next, right)
+				next, nextFar = append(next, right), append(nextFar, far[pi])
 			}
 		}
-		pieces = next
+		pieces, far = next, nextFar
 	}
 
 	// Assign each chain to the piece containing it, then split the pieces
@@ -311,6 +338,7 @@ func (tc *TriCutter) cut(ctx context.Context, xtri [3]proof.Xpt, normal proof.Xp
 			if err != nil {
 				return nil, err
 			}
+			reg.far = far[pi] && len(byPiece[pi]) == 0
 			regions = append(regions, reg)
 		}
 	}
@@ -929,6 +957,121 @@ func (tc *TriCutter) SplitConvexByU(piece []int, c *big.Rat) ([]int, []int, erro
 		right = nil
 	}
 	return left, right, nil
+}
+
+// cutStop holds the stop lines of one long thin facet: the planes axis = Lo
+// and axis = Hi, either of which may be nil. Every contact of the facet lies
+// strictly between them, because both lie outside the other operand's box.
+//
+// Without them every region of the facet is triangulated against the facet's
+// far corners, so one cut leaves needles as long as the facet, and each later
+// cut anywhere along the facet crosses all of them. The stop lines cut the
+// facet into the part the contacts lie in and one clean piece beyond each
+// line. Their new corners are exact points of the facet's edges, so the
+// surface is the same set of points.
+type cutStop struct {
+	Axis   int
+	Lo, Hi *big.Rat
+}
+
+// splitAtStops splits the facet at its stop lines and reports which pieces
+// lie beyond one. With no stop it returns the facet alone.
+func (tc *TriCutter) splitAtStops(facet []int) ([][]int, []bool, error) {
+	pieces, far := [][]int{facet}, []bool{false}
+	if tc.stop == nil {
+		return pieces, far, nil
+	}
+	// A contact at or beyond a stop line would disprove the box the lines
+	// were read from: then the facet gets none.
+	for vi := range tc.Verts {
+		if err := tc.Work.Step(); err != nil {
+			return nil, nil, err
+		}
+		if slices.Contains(facet, vi) {
+			continue
+		}
+		p := tc.Verts[vi].P3
+		x := new(big.Rat).SetFrac([3]*big.Int{p.X, p.Y, p.Z}[tc.stop.Axis], p.W)
+		if (tc.stop.Lo != nil && x.Cmp(tc.stop.Lo) <= 0) || (tc.stop.Hi != nil && x.Cmp(tc.stop.Hi) >= 0) {
+			return pieces, far, nil
+		}
+	}
+	if c := tc.stop.Lo; c != nil {
+		below, above, err := tc.splitConvexByAxis(facet, tc.stop.Axis, c)
+		if err != nil {
+			return nil, nil, err
+		}
+		if below != nil && above != nil {
+			pieces, far = [][]int{below, above}, []bool{true, false}
+		}
+	}
+	if c := tc.stop.Hi; c != nil {
+		last := len(pieces) - 1
+		below, above, err := tc.splitConvexByAxis(pieces[last], tc.stop.Axis, c)
+		if err != nil {
+			return nil, nil, err
+		}
+		if below != nil && above != nil {
+			pieces[last] = below
+			pieces, far = append(pieces, above), append(far, true)
+		}
+	}
+	return pieces, far, nil
+}
+
+// splitConvexByAxis splits a convex polygon along the plane where coordinate
+// axis of the 3D points equals c, into the part at or below c and the part at
+// or above it. A side that would be empty returns nil.
+func (tc *TriCutter) splitConvexByAxis(piece []int, axis int, c *big.Rat) ([]int, []int, error) {
+	coord := func(vi int) *big.Rat {
+		p := tc.Verts[vi].P3
+		return new(big.Rat).SetFrac([3]*big.Int{p.X, p.Y, p.Z}[axis], p.W)
+	}
+	n := len(piece)
+	var below, above []int
+	for i := range n {
+		if err := tc.Work.Step(); err != nil {
+			return nil, nil, err
+		}
+		vi, vj := piece[i], piece[(i+1)%n]
+		ci, cj := coord(vi), coord(vj)
+		si, sj := ci.Cmp(c), cj.Cmp(c)
+		if si <= 0 {
+			below = append(below, vi)
+		}
+		if si >= 0 {
+			above = append(above, vi)
+		}
+		if si*sj >= 0 {
+			continue
+		}
+		materializeXP2(tc.Verts[vi].P2)
+		materializeXP2(tc.Verts[vj].P2)
+		a, b := tc.Verts[vi].P2, tc.Verts[vj].P2
+		t := new(big.Rat).Quo(new(big.Rat).Sub(c, ci), new(big.Rat).Sub(cj, ci))
+		lerp := func(x, y *big.Rat) *big.Rat {
+			return new(big.Rat).Add(x, new(big.Rat).Mul(t, new(big.Rat).Sub(y, x)))
+		}
+		p3 := proof.Xlerp(tc.Verts[vi].P3, tc.Verts[vj].P3, new(big.Int).Set(t.Num()), new(big.Int).Set(t.Denom()))
+		mid := tc.AddVert(NewXP2(lerp(a.U, b.U), lerp(a.V, b.V)), p3, true)
+		below = append(below, mid)
+		above = append(above, mid)
+	}
+	var halfPoints [16]Xp2
+	for _, half := range []*[]int{&below, &above} {
+		pts, err := tc.polyPointsInto(*half, halfPoints[:])
+		if err != nil {
+			return nil, nil, err
+		}
+		area, err := PolyArea2Sign(tc.Work, pts)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(*half) < 3 || area <= 0 {
+			*half = nil
+		}
+	}
+	return below, above, nil
 }
 
 // SplitByChains splits one piece polygon along its assigned chains,

@@ -30,7 +30,7 @@ type conformSession struct {
 	scan  *ConformScan
 	memo  *conformEdgeMemo
 	verts int
-	// settled, when set, reports that edge a-b of facet ti of the first
+	// settled, when set, reports that edge a-b of facet ti of the current
 	// round's facets is proven to hold no vertex (settledEdges).
 	settled func(ti, a, b int, tau2 float64) bool
 }
@@ -62,7 +62,16 @@ func (c *conformSession) once(ctx context.Context, budget *proofbound.WorkBudget
 			}
 		}
 	}
-	return conformSplitPass(ctx, budget, c.scan, c.memo, verts, tris, src, bounds, xbeta, c.settled)
+	var origin []int
+	split, err := conformSplitPass(ctx, budget, c.scan, c.memo, verts, tris, src, bounds, xbeta, c.settled, &origin)
+	if settled := c.settled; split && settled != nil {
+		// The vertices stay, so what settled proved of a facet holds for it
+		// under its new number. A piece of a split facet is proven nothing.
+		c.settled = func(ti, a, b int, tau2 float64) bool {
+			return origin[ti] >= 0 && settled(origin[ti], a, b, tau2)
+		}
+	}
+	return split, err
 }
 
 // conformRounds runs conforming rounds until one splits nothing, each round
@@ -72,7 +81,7 @@ func conformRounds(ctx context.Context, newBudget func() *proofbound.WorkBudget,
 	return conformRoundsSettled(ctx, newBudget, verts, approx, tris, src, bounds, xbeta, nil)
 }
 
-// conformRoundsSettled is conformRounds whose first round skips the edges
+// conformRoundsSettled is conformRounds that skips the edges
 // settled reports as proven to hold no vertex; settled may be nil.
 func conformRoundsSettled(ctx context.Context, newBudget func() *proofbound.WorkBudget, verts []proof.Xpt, approx []r3.Vec,
 	tris *[][3]int, src *[]int, bounds *[]float64, xbeta []float64, settled func(ti, a, b int, tau2 float64) bool) error {
@@ -91,7 +100,5 @@ func conformRoundsSettled(ctx context.Context, newBudget func() *proofbound.Work
 		if !split {
 			return nil
 		}
-		// A split renumbers the facets.
-		session.settled = nil
 	}
 }

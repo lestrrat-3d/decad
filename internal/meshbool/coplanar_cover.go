@@ -185,7 +185,7 @@ func coverFacing(m *BoolMesh, i int, other *BoolMesh, cover []int) (bool, error)
 // subdivideBatch is subdivideCutFacets for facets that may have no contact
 // segment: a facet with only coplanar partners is one region, the facet
 // itself with its centroid as probe, and CutTriangle is not called for it.
-func subdivideBatch(ctx context.Context, m *BoolMesh, cuts map[int][]Xseg, facets []int) ([]cutFacetResult, error) {
+func subdivideBatch(ctx context.Context, m *BoolMesh, cuts map[int][]Xseg, facets []int, stops *cutStops) ([]cutFacetResult, error) {
 	var cut []int
 	for _, i := range facets {
 		if len(cuts[i]) > 0 {
@@ -193,9 +193,9 @@ func subdivideBatch(ctx context.Context, m *BoolMesh, cuts map[int][]Xseg, facet
 		}
 	}
 	if len(cut) == len(facets) {
-		return subdivideCutFacets(ctx, m, cuts, facets)
+		return subdivideCutFacetsStops(ctx, m, cuts, facets, stops)
 	}
-	cutResults, err := subdivideCutFacets(ctx, m, cuts, cut)
+	cutResults, err := subdivideCutFacetsStops(ctx, m, cuts, cut, stops)
 	if err != nil {
 		return nil, err
 	}

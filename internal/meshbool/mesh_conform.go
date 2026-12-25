@@ -45,10 +45,13 @@ func conformOnceBudget(ctx context.Context, budget *proofbound.WorkBudget, verts
 }
 
 // conformSplitPass is one conforming pass over tris with scan, reading and filling
-// memo (see conformEdgeMemo).
+// memo (see conformEdgeMemo). When settled is set and the pass splits a facet,
+// origin receives the index in tris each facet of the result had, or -1 for a
+// piece of a split one.
 func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *ConformScan, memo *conformEdgeMemo,
 	verts []proof.Xpt, tris *[][3]int, src *[]int, bounds *[]float64, xbeta []float64,
-	settled func(ti, a, b int, tau2 float64) bool) (bool, error) {
+	settled func(ti, a, b int, tau2 float64) bool, origin *[]int) (bool, error) {
+	var from []int
 	var outTris [][3]int
 	var outSrc []int
 	var outBounds []float64
@@ -79,6 +82,9 @@ func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *
 				outTris = append(outTris, tri)
 				outSrc = append(outSrc, (*src)[ti])
 				outBounds = append(outBounds, (*bounds)[ti])
+				if settled != nil {
+					from = append(from, ti)
+				}
 			}
 			continue
 		}
@@ -86,6 +92,11 @@ func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *
 			outTris = append(outTris, (*tris)[:ti]...)
 			outSrc = append(outSrc, (*src)[:ti]...)
 			outBounds = append(outBounds, (*bounds)[:ti]...)
+			if settled != nil {
+				for i := range ti {
+					from = append(from, i)
+				}
+			}
 		}
 		splitAny = true
 		for _, hits := range inserted {
@@ -107,9 +118,15 @@ func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *
 			outTris = append(outTris, nt)
 			outSrc = append(outSrc, (*src)[ti])
 			outBounds = append(outBounds, (*bounds)[ti])
+			if settled != nil {
+				from = append(from, -1)
+			}
 		}
 	}
 	if splitAny {
+		if settled != nil {
+			*origin = from
+		}
 		*tris = outTris
 		*src = outSrc
 		*bounds = outBounds

@@ -2227,8 +2227,8 @@ again.
 - **Edge scan.** A stitch ends with no vertex inside a facet edge. An uncut facet of an operand keeps its corners, so
   an edge of a settled facet can only hold a vertex the record does not cover: one of the operand's own that is not
   `Exact`, one of the other operand, or a new cut point. `wholeWeld.settledEdges` boxes those vertices and skips an edge
-  whose search box, the one the scan itself uses, meets none of the boxes. The skip ends with the first round that
-  splits a facet.
+  whose search box, the one the scan itself uses, meets none of the boxes. A round
+  that splits facets ends the skip for their pieces alone.
 - **Values.** The area term, the vertex key, the exact vertex, the facet determinant and the corner poke of a facet
   are functions of its corners' bits. A result facet with the corners of an operand facet, bit for bit and in order,
   takes the operand's value (`stitchFrom`, `Settled.SameOf`). Sums run over the facets in the same order, so the totals
@@ -2237,6 +2237,31 @@ again.
   their bits as before.
 - **Work.** A skipped edge walk and a value taken over charge the budget nothing, so a cut that reads a record never
   uses more of its budget than one that does not.
+
+### Stop lines of thin facets
+
+A contact that crosses a long thin facet leaves regions that can only be triangulated against the facet's far
+corners. Each becomes a needle as long as the facet, and every later cut anywhere along the facet crosses all of
+them. A cylinder wall chorded finely is a ring of such facets.
+
+- **Split.** The cutter first splits such a facet by two planes across its long axis, one on either side of the
+  contact (`cutStop`, `TriCutter.splitAtStops`). The needles then end at the planes, and the facet beyond them stays
+  one or two clean pieces.
+- **Where.** The planes stand a quarter of the other operand's extent outside its box (`cutStops.of`). A facet gets
+  them when that extent is at least 4 times the facet's width and the facet runs on past the plane by more than the
+  extent. Wider facets hold few needles, and the planes would add more facets than they save.
+- **Exact.** A new corner is the exact point where a facet edge meets the plane, so the surface is the same set of
+  points and no bound is charged. Two cut facets that share an edge read the same box and put the same point on it.
+  An uncut neighbour is split at that exact point by the stitch's edge scan.
+- **Side.** The contact lies on the other operand's surface, so it lies inside the box and strictly between the
+  planes. The cutter checks that and drops the planes otherwise. A piece beyond a plane touches no contact and lies
+  outside the box, so it is outside the other operand, and keep-side reads that without a parity test.
+- **Strips.** A flat wall strip is two facets that share a diagonal. Cut one by one, each plane would put a corner on
+  that diagonal and leave three facets beyond it, so every later cut would cross one edge more. The cutter therefore
+  cuts the pair as one four-cornered polygon (`cutStops.findStrips`, `cutStripFacets`). The two facets must be of one
+  source face, lie exactly in one plane and join to a strictly convex quadrilateral. A contact must cross the diagonal
+  from both facets at the same exact point; otherwise the two are cut one by one. A piece takes the larger of the two
+  facet bounds, and a corner that is a vertex or a rim point keeps its own bound.
 
 ### 9.1 A `Cut` that lost a point of its true boundary
 

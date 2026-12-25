@@ -719,6 +719,70 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 		}
 	}
 
+	// emitStrip emits a piece of facets i and j cut as one polygon (cutStrip).
+	emitStrip := func(reg CutRegion, i, j int, keysI, keysJ [3]string) {
+		for _, tri := range reg.Tris {
+			var beta [3]float64
+			var keys [3]string
+			for k, p := range tri {
+				keys[k] = keyOf(p)
+				beta[k] = stripCornerBound(m, i, j, keysI, keysJ, keys[k], rims)
+				if b, ok := opts.Bounds[keys[k]]; ok && !slices.Contains(keysI[:], keys[k]) && !slices.Contains(keysJ[:], keys[k]) {
+					beta[k] = max(beta[k], b)
+				}
+			}
+			emit(tri, beta, keys, m.Src[i], i, false)
+			last := &kept[len(kept)-1]
+			last.Delta = max(last.Delta, m.FacetBound[j])
+		}
+	}
+
+	facetKeys := func(i int) [3]string {
+		t := m.Tris[i]
+		return [3]string{keyOf(m.Xverts[t[0]]), keyOf(m.Xverts[t[1]]), keyOf(m.Xverts[t[2]])}
+	}
+	// takeRegions classifies the regions cut from facet i and passes the ones
+	// to keep to emitCut.
+	takeRegions := func(i int, regions []CutRegion, emitCut func(CutRegion)) error {
+		for _, reg := range regions {
+			if reg.far {
+				// Beyond a stop line: outside the other operand's box.
+				if !wantInside {
+					emitCut(reg)
+				}
+				continue
+			}
+			if partners := opts.Coplanar[i]; len(partners) > 0 {
+				if coverBounds == nil {
+					coverBounds = make(roundedCoverBoundsCache)
+				}
+				cover, err := coverOfWithBounds(other, partners, reg.probe(), nil, coverBounds)
+				if err != nil {
+					return err
+				}
+				if len(cover) > 0 {
+					same, err := coverFacing(m, i, other, cover)
+					if err != nil {
+						return err
+					}
+					if coplanarKeep(opts.Op, opts.Second, same) {
+						emitCut(reg)
+					}
+					continue
+				}
+			}
+			inside, err := ClassifyRegion(ctx, reg, other)
+			if err != nil {
+				return err
+			}
+			if inside != wantInside {
+				continue
+			}
+			emitCut(reg)
+		}
+		return nil
+	}
+
 	// The cut facets: exact subdivision along the contact chains, then the
 	// exact local side-of-contact classification per region.
 	var cutFacets []int
@@ -735,9 +799,14 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 	// Limit live subdivision output while independent facets use separate
 	// workers. Consume each batch in the original facet and region order.
 	const cutBatchSize = 128
-	for start := 0; start < len(cutFacets); start += cutBatchSize {
-		facets := cutFacets[start:min(start+cutBatchSize, len(cutFacets))]
-		results, err := subdivideBatch(ctx, m, cuts, facets)
+	stops := newCutStops(other, len(cutFacets))
+	leaders := cutFacets
+	if len(opts.Band) == 0 {
+		leaders = stops.findStrips(m, cuts, func(i int) bool { return len(opts.Coplanar[i]) > 0 }, cutFacets)
+	}
+	for start := 0; start < len(leaders); start += cutBatchSize {
+		facets := leaders[start:min(start+cutBatchSize, len(leaders))]
+		results, err := subdivideBatch(ctx, m, cuts, facets, stops)
 		if err != nil {
 			return nil, err
 		}
@@ -746,36 +815,20 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 			if result.err != nil {
 				return nil, result.err
 			}
-			corners := m.Tris[i]
-			cornerKeys := [3]string{keyOf(m.Xverts[corners[0]]), keyOf(m.Xverts[corners[1]]), keyOf(m.Xverts[corners[2]])}
-			for _, reg := range result.regions {
-				if partners := opts.Coplanar[i]; len(partners) > 0 {
-					if coverBounds == nil {
-						coverBounds = make(roundedCoverBoundsCache)
-					}
-					cover, err := coverOfWithBounds(other, partners, reg.probe(), nil, coverBounds)
-					if err != nil {
-						return nil, err
-					}
-					if len(cover) > 0 {
-						same, err := coverFacing(m, i, other, cover)
-						if err != nil {
-							return nil, err
-						}
-						if coplanarKeep(opts.Op, opts.Second, same) {
-							emitRegion(reg, i, cornerKeys)
-						}
-						continue
-					}
-				}
-				inside, err := ClassifyRegion(ctx, reg, other)
-				if err != nil {
+			cornerKeys := facetKeys(i)
+			emitCut := func(reg CutRegion) { emitRegion(reg, i, cornerKeys) }
+			if result.strip {
+				twinKeys := facetKeys(result.twin)
+				emitCut = func(reg CutRegion) { emitStrip(reg, i, result.twin, cornerKeys, twinKeys) }
+			}
+			if err := takeRegions(i, result.regions, emitCut); err != nil {
+				return nil, err
+			}
+			if len(result.twinRegions) > 0 {
+				twinKeys := facetKeys(result.twin)
+				if err := takeRegions(result.twin, result.twinRegions, func(reg CutRegion) { emitRegion(reg, result.twin, twinKeys) }); err != nil {
 					return nil, err
 				}
-				if inside != wantInside {
-					continue
-				}
-				emitRegion(reg, i, cornerKeys)
 			}
 		}
 	}
