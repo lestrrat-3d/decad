@@ -268,6 +268,21 @@ func sameCell(budget *proofbound.WorkBudget, a, b *sketch.Profile) (bool, error)
 	return true, nil
 }
 
+// arcWalkEnd is the recorded point where segment i ends or segment j starts, read from the one that is an arc.
+func arcWalkEnd(segments []sectionrecord.CurveSegment, i, j int) sectionrecord.Point2 {
+	if arc, ok := segments[i].(sectionrecord.ArcSeg); ok {
+		if arc.TStart == 1 {
+			return arc.Start
+		}
+		return arc.End
+	}
+	arc, _ := segments[j].(sectionrecord.ArcSeg)
+	if arc.TStart == 1 {
+		return arc.End
+	}
+	return arc.Start
+}
+
 // reparameterizeExactCurveLoop is reparameterizeExactLineLoop for a loop that
 // may also hold whole arcs. Every Partial edge must be a line, and every cut
 // end must be a line-line crossing Sketch certifies and exact rational
@@ -279,8 +294,8 @@ func sameCell(budget *proofbound.WorkBudget, a, b *sketch.Profile) (bool, error)
 // certify reads the crossing where chain edge left ends and right starts.
 // corner, when not nil, additionally admits a cut end that meets a line's whole
 // end: it reports whether every cut the scene can have joined with a recorded
-// corner lies at that corner, and it must hold at every whole line end of the
-// loop. Without it such a loop keeps its fragments.
+// corner lies at that corner, and it must hold at every whole line end and arc
+// end of the loop. Without it such a loop keeps its fragments.
 func reparameterizeExactCurveLoop(certify func(left, right int) ([2]float64, bool),
 	corner func(sectionrecord.Point2) bool,
 	chain []sketch.BoundaryEdge,
@@ -316,7 +331,11 @@ func reparameterizeExactCurveLoop(certify func(left, right int) ([2]float64, boo
 		rightCut := right.isLine && chain[j].Partial && right.line.TStart != 0 && right.line.TStart != 1
 		if corner != nil && (!leftCut || !rightCut) {
 			if !left.isLine || !right.isLine {
-				return nil, false
+				// An arc's own end. The walk below refuses it where the neighbour does not start there exactly.
+				if leftCut || rightCut || !corner(arcWalkEnd(segments, i, j)) {
+					return nil, false
+				}
+				continue
 			}
 			p, ok := exactLineEnd(left.line, left.line.TEnd, sectionrecord.Point2{}, false)
 			if !ok {

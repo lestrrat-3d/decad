@@ -582,15 +582,15 @@ identity or proven to put every mapped point at its exact position
 (`NewChargedReexpression`). Pieces of one line that run straight on are joined
 first. Each junction left must be one of:
 
-- two whole ends at one recorded corner;
-- a cut end and a whole end, where the whole end's recorded corner lies exactly on
+- two whole ends at one recorded corner, of which either may be an arc's own end;
+- a cut end and a whole end of two lines, where the whole end's recorded corner lies exactly on
   the cut line (rational membership);
 - two cut ends of two lines, at a crossing Sketch certifies as above.
 
 At each recorded corner `cutAtCorner` (Part G §3 A3) must also hold: no other cut
 lies near enough for Sketch to have joined it with that corner. Traversal order
 and closure are checked as above. On success the loop is whole lines between those
-points, with no cut, gap or re-expression charge. Any failure retains the original
+points and whole arcs, with no cut, gap or re-expression charge. Any failure retains the original
 fragments and every charge, as where two slanted walls cross at a point no binary64
 pair holds. The equal-interval group `Union` (Part G §3 A5) and the line class of
 the one-scene `Union` (§4.6) apply the same rule to all of their loops or to none,
@@ -2976,8 +2976,12 @@ and every entity of the scene must be farther from it than 1e-6 of the scene's
 largest coordinate, or be a straight line through it whose own ends are the
 corner or that far from it (`cutAtCorner`). A circle or an arc must leave another
 thousandth of its radius on both sides, because `sketch` can cut two curves at
-their chords. One near the corner, or a free-form entity anywhere, leaves the
-window without a partner. Only a span proven this way is
+their chords. An arc may also end exactly at the corner (`arcsMeetAtCorner`), with
+its other end that far away, where it meets every line through the corner and
+every other arc that ends there at the corner only. So a line is exactly tangent
+to it or leans over 1/50 from the tangent, more than the first chord does, and
+another arc has the same centre or leans as far. Any other arc or circle near the
+corner, or a free-form entity anywhere, leaves the window without a partner. Only a span proven this way is
 read at its corners when a caller asks for an exact carrier. The second lookup
 spends its own steps, one per entity and one more per entity at each corner it
 reads; a window the first lookup settles spends none of them. Two coaxial
@@ -4156,7 +4160,7 @@ circle segments (a sphere is a half-disk of one arc and the axis line), no
 meridian holes, no section displacement, a matching full-turn angle record,
 and one resulting closed loop. Every input segment must have a distinct scene
 entity so its source-face role is unambiguous. The existing prism-cell work
-cap and cancellation apply. A result loop of lines only, whose every cut end
+cap and cancellation apply. A result loop of lines and whole arcs, whose every cut end
 is a Sketch-certified line crossing at an exact binary64 point, is restated
 as whole lines between those points (`prismcells.MergeWithChainExactLineCuts`,
 the exact line-crossing restatement of §3 "A1 as a brep") and carries no section
@@ -4211,6 +4215,17 @@ These are exact comparisons, so an axis one bit off misses. The map then keeps e
 radius, and the second meridian is restated in the first plane, walked backwards. A
 point whose mirrored coordinates round, or a trimmed arc, misses. The restated
 meridian then takes the same path as a pair with equal placements.
+
+**A corner tangent to an arc.** A ball on the end of a bar of its own radius puts the bar's corner inside the ball's arc,
+with the wall tangent to the arc there. Sketch marks every cell beside such a corner invalid, but not beside a point
+where two arcs end. `revolveplan.cutAtTangentCorners` therefore cuts a whole arc of one meridian in two at the end of a
+whole line of the other before the scene is built, where in exact rationals that end is as far from the arc's centre as
+both ends of the arc, lies strictly inside its sweep, and has the line square to the radius. Both parts keep the arc's
+circle, so nothing rounds. A pair without such a corner builds the same scene as before. Each part answers for the segment it
+was cut from, and where the result keeps two parts of one arc in a row, `joinCutArcs` joins them back into one face with
+the names of both parts.
+The result's loop is stated between exact points (`ExactLineLoop`), so it carries no displacement and joins again: a ball
+on the other end of the bar is exact too.
 
 The Revolve walk resolver joins consecutive straight walks on the snapped
 axis when their held ends meet and both travel in the same direction. The

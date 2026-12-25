@@ -445,6 +445,7 @@
 2	0.70	TestRevolveUnionWithAnotherRevolveObeysInclusionExclusion
 2	0.01	TestRevolveVerifySoundReflex
 2	0.01	TestRibAcrossPocket
+2	0.50	TestRoundEndOffByOneBit
 2	2.10	TestSTLAlignedObserverExhaustion
 2	0.01	TestSTLChordTolerance
 2	0.01	TestSecondMomentsOffsetCircle
@@ -1202,6 +1203,8 @@
 5	0.01	TestRevolveVertexBoundCoversTiltedAxis
 5	0.03	TestRibDraftOfAWebAndLastWins
 5	0.10	TestRibDraftThinsTheRibAsItRises
+5	0.50	TestRoundEndOfABar
+5	0.30	TestRoundEndSharedWithABall
 5	0.01	TestScaleBodyMeshStretchesARodIntoAnEllipticalOne
 5	0.01	TestSectionBlindPocketFeedsExtrude
 5	0.01	TestSectionCardinalRectanglePlacementAndAxisSense
@@ -1707,6 +1710,7 @@
 7	0.01	TestRevolveTessellateTangentDiskIsRefusedBeforeTessellation
 7	0.02	TestRevolveWallNormalCoversConeAngle
 7	0.01	TestRibOverrunBuriesTheEnds
+7	0.40	TestRoundBothEndsOfABar
 7	1.60	TestRunStepsDeterministic
 7	0.20	TestSTEPWritesCornerPatches
 7	0.01	TestScaleMeshAboutAnAnchorKeepsTheAnchorFixed
