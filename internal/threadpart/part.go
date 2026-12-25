@@ -67,7 +67,7 @@ func Build(ctx context.Context, req Request, hooks Hooks) (*Part, string, error)
 		return nil, "", ctxErr
 	}
 	if err != nil {
-		return nil, err.Error(), nil
+		return nil, err.Error(), nil //nolint:nilerr // the caller cuts the thread instead
 	}
 	return part, "", nil
 }
