@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"math/bits"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/holeplan"
@@ -382,6 +381,9 @@ func (h *holePlan) planTap(spec holeSpec) (err error) {
 // mesh of a body with two shapes, and returns nil where there is none. Without it the hole is always made or refused.
 func holeOn(ctx context.Context, d *Document, b, shape *Body, spec holeSpec, direct bool) (*Body, error) {
 	work := threadpart.NewWork(ctx)
+	if direct {
+		ctx = proofbound.WithWork(ctx, work)
+	}
 	if err := work.SpendWork(topobuild.FaceCount(ownNode(shape))); err != nil && direct { // the selection
 		return nil, ctx.Err()
 	}
@@ -713,11 +715,7 @@ func holeReach(in holeplan.Input, b *Body) (holeplan.Input, error) {
 func holeAxisInsideBody(ctx context.Context, work *proofbound.WorkBudget, b *Body, in holeplan.Input, plan holeplan.Plan) error {
 	size := uint64(1)
 	if fp, ok := ownNode(b).ReadPayload().(facetedPayload); ok {
-		size += uint64(len(fp.Tris))
-		depth := uint64(bits.Len64(size))
-		if err := work.SpendWork(size * depth * depth / 2); err != nil {
-			return ctx.Err()
-		}
+		size += 3 * uint64(len(fp.Tris)) // one pass for each axis
 	} else {
 		size += topobuild.FaceCount(ownNode(b))
 	}

@@ -223,23 +223,6 @@ func (at FacesByOrigins) Take(origins []provenance.Ref) *topo.Face {
 	return f
 }
 
-// TakeWithin is Take for a caller with a budget, which is charged for every origin the search may compare.
-func (at FacesByOrigins) TakeWithin(budget *proofbound.WorkBudget, origins []provenance.Ref) (*topo.Face, error) {
-	if err := budget.SpendWork(uint64(len(at[firstOrigin(origins)])) * uint64(1+len(origins))); err != nil {
-		return nil, err
-	}
-	return at.Take(origins), nil
-}
-
-// Rest lists the faces not taken, in no order.
-func (at FacesByOrigins) Rest() []*topo.Face {
-	var out []*topo.Face
-	for _, faces := range at {
-		out = append(out, faces...)
-	}
-	return out
-}
-
 // SameOrigins reports whether a and b list the same origins in the same order.
 func SameOrigins(a, b []provenance.Ref) bool {
 	if len(a) != len(b) {

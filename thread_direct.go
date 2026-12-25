@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
@@ -53,13 +54,14 @@ func (t directThread) run(ctx context.Context) (*Body, string, error) {
 	if !d.n.DefersBuild(ctx) {
 		return nil, "a private build", nil
 	}
-	ectx, err := d.evalContext(ctx)
-	if err != nil {
-		return nil, "a document option is invalid", nil //nolint:nilerr // the cut reports it
-	}
 	if t.work == nil {
 		t.work = threadpart.NewWork(ctx)
 	}
+	ectx, err := d.evalContext(proofbound.WithWork(ctx, t.work))
+	if err != nil {
+		return nil, "a document option is invalid", nil //nolint:nilerr // the cut reports it
+	}
+	ctx = proofbound.WithWork(ctx, nil) // the commit and the cut put off are no part of the attempt
 	base := d.producerAt(ctx) + t.prefix
 	bore := t.bore
 	if bore == nil {
@@ -78,6 +80,9 @@ func (t directThread) run(ctx context.Context) (*Body, string, error) {
 	out := bodyHandle(part.Body)
 	if _, err := tessellateContext(ectx, out, units.Millimeters(part.MeshBound), VerifyNone); err != nil {
 		return nil, "the mesh cannot be read back at its own bound", ctx.Err()
+	}
+	if err := t.work.Err(); err != nil { // a pass above may have taken it for a miss of its own
+		return nil, err.Error(), ctx.Err()
 	}
 	pin := base
 	if t.replan != nil {
@@ -177,19 +182,23 @@ func directHoleThread(ctx context.Context, d *Document, b, shape *Body, spec hol
 	if err != nil {
 		return nil, ctx.Err() // the caller cuts the thread
 	}
+	ctx = proofbound.WithWork(ctx, work)
 	// The coil takes the producer after the bore's, the bored part the next one, and the threaded part the last.
 	t.d, t.target, t.prefix, t.work = d, b, capture.producerSpan(ctx, d), work
 	env := envOf(documentNode(d), d.producerAt(ctx)+t.prefix+1)
-	private := topo.WithTransientIDs(ctx, documentNode(d)) // no part made here is one of the document's
-	if threads != nil {
-		var wall *Face
-		if wall, _, _, err = boreWall(work, bore[0], h.tap.frame, false); wall == nil || err != nil {
-			return nil, ctx.Err() // the caller cuts the thread
+	private := topo.WithTransientIDs(ctx, documentNode(d))           // no part made here is one of the document's
+	onMesh := func(r threadpart.Request) (*threadpart.Bore, error) { // as a Boolean on the mesh of r names its faces
+		wall, _, _, err := boreWall(work, bore[0], h.tap.frame, false)
+		if wall == nil || err != nil {
+			return nil, err
 		}
+		return r.Bore(private, work, env, h.tap.frame, t.radius, wall.n.Origins)
+	}
+	if threads != nil {
 		if t.bare, err = tapEnds(work, h.tap, t.radius, bore, nil); err != nil {
 			return nil, ctx.Err() // the caller cuts the thread
 		}
-		t.bore, err = threads.Bore(private, work, env, h.tap.frame, t.radius, wall.n.Origins)
+		t.bore, err = onMesh(*threads)
 		t.replan = func(ctx context.Context, cut *Body) (directThread, error) {
 			polled := proofbound.NewWorkBudget(ctx)
 			h, err := planHole(ctx, cut, spec)
@@ -209,18 +218,21 @@ func directHoleThread(ctx context.Context, d *Document, b, shape *Body, spec hol
 		}
 	} else {
 		trial, _ := topo.WithTrialChecks(private) // the threaded part does not rest on a mesh of the bored one
-		var bored *Body
-		if bored, err = booleanBody(trial, meshbool.OpCut, b, bore[0], env.Ref); err != nil {
+		bored, exact, err := exactCut(trial, b, bore[0], env.Ref)
+		if err == nil && work.Err() != nil { // it may have been taken for a miss
+			err = work.Err()
+		}
+		switch {
+		case err != nil:
 			return nil, ctx.Err() // the caller's own cut reports it
-		}
-		if len(bored.n.OperationWarnings) > 0 {
-			return nil, nil //nolint:nilnil // the caller cuts the thread
-		}
-		if threadpart.Plain(bodyNode(bored)) {
+		case !exact:
+			t.bore, err = onMesh(threadpart.Request{Part: ownNode(shape)})
+		case len(bored.n.OperationWarnings) == 0 && threadpart.Plain(ownNode(bored)):
 			t.b = bored
 			t.face, t.length, t.radius, err = boreWall(work, bored, h.tap.frame, true)
-		} else {
-			t.bore, err = threadpart.NewBore(private, work, env, bodyNode(b), bodyNode(bored), h.tap.frame, t.radius)
+		}
+		if err != nil {
+			return nil, ctx.Err() // the caller cuts the thread
 		}
 	}
 	if err != nil {
@@ -233,6 +245,21 @@ func directHoleThread(ctx context.Context, d *Document, b, shape *Body, spec hol
 	}
 	out, _, err := t.run(ctx)
 	return out, err
+}
+
+// exactCut is booleanBody's cut of tool from b where one of its exact routes makes it. It reports false where that cut meshes
+// both.
+func exactCut(ctx context.Context, b, tool *Body, ref producerID) (*Body, bool, error) {
+	d := documentHandle(b.n.Doc)
+	ctx, err := d.evalContext(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	n, ok, err := booleandispatch.Analytic(ctx, meshbool.OpCut, envOf(documentNode(d), ref), bodyNode(b), bodyNode(tool), booleanHooks(booleanConfig{}))
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	return bodyHandle(n), true, nil
 }
 
 // direct is the thread of h with the bore's tools, and with the ends that shape and they give it.

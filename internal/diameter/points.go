@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math"
 	"math/big"
-	"math/bits"
 	"runtime"
 	"sync"
 	"unsafe"
@@ -118,12 +117,6 @@ func parallelScanSafe(points []r3.Vec) bool {
 func pointsContextSpatial(ctx context.Context, points []r3.Vec) (float64, bool, error) {
 	workers := min(runtime.GOMAXPROCS(0), 4)
 	work := proofbound.CarriedWork(ctx)
-	if work != nil { // each level of the blocks' tree reads every point about three times
-		n := uint64(len(points))
-		if err := work.SpendWork(3 * n * uint64(bits.Len64(n))); err != nil {
-			return 0, false, err
-		}
-	}
 	ordered, blocks, err := spatialPointBlocks(ctx, points)
 	if err != nil {
 		return 0, false, err

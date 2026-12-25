@@ -233,9 +233,27 @@ func (p *workPoll) stepN(n uint64) (uint64, error) {
 
 // NewWorkBudget returns a budget whose Step and StepN count on the budget's
 // own counter and poll ctx when it reaches a multiple of WorkPollInterval.
-// Its StepFn is nil.
+// Its StepFn is nil. Where ctx carries a budget (WithWork), the steps up to
+// each poll are also paid from that one before they are taken, and both the
+// poll and Err report when it runs out.
 func NewWorkBudget(ctx context.Context) *WorkBudget {
-	return &WorkBudget{ErrFn: ctx.Err, poll: &workPoll{err: ctx.Err, left: WorkPollInterval}}
+	work := CarriedWork(ctx)
+	if work == nil {
+		return &WorkBudget{ErrFn: ctx.Err, poll: &workPoll{err: ctx.Err, left: WorkPollInterval}}
+	}
+	pay := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return work.SpendWork(WorkPollInterval)
+	}
+	_ = pay() // the first poll or Err reports a refusal
+	return &WorkBudget{ErrFn: func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return work.Err()
+	}, poll: &workPoll{err: pay, left: WorkPollInterval}}
 }
 
 // StepN is n calls of Step stopping at the first error; it returns how many

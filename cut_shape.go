@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/cutshape"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/threadpart"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/verifyrun"
@@ -36,7 +37,7 @@ type cutShape struct {
 
 // call is the context that the parts of s put off run under for a caller with ctx.
 func (s *cutShape) call(ctx context.Context) context.Context {
-	return topo.WithAssumedChecks(cutshape.WithValuesOf(ctx, s.values))
+	return topo.WithAssumedChecks(proofbound.WithWork(cutshape.WithValuesOf(ctx, s.values), nil))
 }
 
 // operand is the shape an operation reads: the cut of a body that keeps one, and b itself otherwise. It never builds:

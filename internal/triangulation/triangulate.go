@@ -1,12 +1,11 @@
 package triangulation
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"math"
-	"math/bits"
-	"sort"
 	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -147,8 +146,7 @@ func triangulate(ctx context.Context, pts []Point2, loops [][]int,
 	budget := proofbound.NewWorkBudget(ctx)
 	if work := proofbound.CarriedWork(ctx); work != nil {
 		budget = work // the bridges and the ears below read it from ctx
-		h := uint64(len(loops))
-		if err := work.SpendWork(uint64(len(loops[0])) + h*uint64(3+bits.Len64(h))); err != nil {
+		if err := work.SpendWork(uint64(len(loops[0]) + 3*len(loops))); err != nil {
 			return nil, err
 		}
 	}
@@ -175,7 +173,10 @@ func triangulate(ctx context.Context, pts []Point2, loops [][]int,
 		order[i] = i
 	}
 	if replay == nil {
-		sort.SliceStable(order, func(i, j int) bool { return keys[order[i]] > keys[order[j]] })
+		// The index breaks a tie, so the order is that of a stable sort.
+		if err := proofbound.SortWithin(budget, order, func(i, j int) int { return cmp.Or(cmp.Compare(keys[j], keys[i]), i-j) }); err != nil {
+			return nil, err
+		}
 	} else {
 		// Stable insertion gives the same descending key order as SliceStable.
 		// Every comparison and moved index is charged before it is reached.

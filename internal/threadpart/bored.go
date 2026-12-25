@@ -71,55 +71,9 @@ func addHole(ctx context.Context, work *proofbound.WorkBudget, env topo.Env, sto
 	return nil, 0, 0, nil
 }
 
-// NewBore adds a hole to stock and takes the names of its faces from cut, which is the same part as a Boolean made it. It
-// returns nil where the hole does not run along the prism, or where the faces of the two parts do not match.
-func NewBore(ctx context.Context, work *proofbound.WorkBudget, env topo.Env, stock, cut *topo.Body, frame r3.Frame, radius float64) (*Bore, error) {
-	part, wall, length, err := addHole(ctx, work, env, stock, frame, radius)
-	if part == nil || err != nil {
-		return nil, err
-	}
-	var lists [3][]*topo.Face
-	for i, of := range [3]*topo.Body{cut, stock, part} {
-		if lists[i], err = topobuild.FacesWithin(work, of); err != nil {
-			return nil, err
-		}
-		if err := topobuild.OriginsWithin(work, lists[i], 3); err != nil { // an index, its names, and the list of names kept
-			return nil, err
-		}
-	}
-	left, byRole, faces := topobuild.NewFacesByOrigins(lists[0]), topobuild.FacesByRole(stock), lists[2]
-	b := &Bore{Part: part, Wall: faces[wall], Names: make([][]provenance.Ref, len(faces)), Length: length}
-	for i, f := range faces {
-		if i == wall {
-			continue
-		}
-		own := byRole[f.Origins[0].Role]
-		if own == nil {
-			return nil, nil //nolint:nilnil // no bore of this kind
-		}
-		named, err := left.TakeWithin(work, own.Origins)
-		if err != nil {
-			return nil, err
-		}
-		if named == nil {
-			return nil, nil //nolint:nilnil // no bore of this kind
-		}
-		b.Names[i] = named.Origins
-	}
-	// What is left of the cut is the hole's own wall.
-	if err := take(work, len(lists[0])); err != nil {
-		return nil, err
-	}
-	rest := left.Rest()
-	if len(rest) != 1 {
-		return nil, nil //nolint:nilnil // no bore of this kind
-	}
-	b.Names[wall] = rest[0].Origins
-	return b, nil
-}
-
-// Bore adds a hole to the part r threads. The faces keep their names, as a Boolean that meets a mesh keeps them, and the
-// hole's wall has the name given.
+// Bore adds a hole to the part r threads, or to a plain prism where r has no walls yet. The faces keep their names, as a
+// Boolean that meets a mesh keeps them, and the hole's wall has the name given. It returns nil where the hole does not run
+// along the prism.
 func (r Request) Bore(ctx context.Context, work *proofbound.WorkBudget, env topo.Env, frame r3.Frame, radius float64, name []provenance.Ref) (*Bore, error) {
 	part, wall, length, err := addHole(ctx, work, env, r.Part, frame, radius)
 	if part == nil || err != nil {
@@ -130,7 +84,7 @@ func (r Request) Bore(ctx context.Context, work *proofbound.WorkBudget, env topo
 		if lists[i], err = topobuild.FacesWithin(work, of); err != nil {
 			return nil, err
 		}
-		if err := topobuild.OriginsWithin(work, lists[i], 3); err != nil { // as in NewBore
+		if err := topobuild.OriginsWithin(work, lists[i], 3); err != nil { // an index, its names, and the list of names kept
 			return nil, err
 		}
 	}

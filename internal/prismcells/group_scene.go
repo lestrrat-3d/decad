@@ -134,7 +134,7 @@ func BuildGroupScene(ctx context.Context, budget *proofbound.WorkBudget,
 	if err := budget.Err(); err != nil {
 		return GroupScene{}, false, err
 	}
-	profiles, err := ProfilesContext(ctx, s.Profiles)
+	profiles, err := ArrangeScene(ctx, s)
 	if err != nil {
 		return GroupScene{}, false, err
 	}
@@ -638,7 +638,7 @@ func proveGroupCells(ctx context.Context, budget *proofbound.WorkBudget,
 	if err != nil {
 		return nil, nil, false, 0, err
 	}
-	profiles, err := ProfilesContext(ctx, s.Profiles)
+	profiles, err := ArrangeScene(ctx, s)
 	if err != nil {
 		return nil, nil, false, 0, err
 	}

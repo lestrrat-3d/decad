@@ -119,7 +119,10 @@ func (s *Surface) LeastPointDistance(ctx context.Context, input []r3.Vec) (Surfa
 		}
 		tris[i] = [3]int{i, i, i}
 	}
-	pt := buildBoxTree(points, tris)
+	pt, err := buildBoxTree(proofbound.NewWorkBudget(ctx), points, tris)
+	if err != nil {
+		return SurfaceReading{}, err
+	}
 	st := &s.tree
 	heap := make(pairHeap, 0, 64)
 	heap.push(pairEntry{lower: boxPairLower(&pt.nodes[0].lo, &pt.nodes[0].hi, &st.nodes[0].lo, &st.nodes[0].hi)})

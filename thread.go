@@ -252,6 +252,7 @@ func threadOn(ctx context.Context, d *Document, b, shape *Body, spec threadSpec,
 	work := proofbound.NewWorkBudget(ctx)
 	if direct {
 		work = threadpart.NewWork(ctx)
+		ctx = proofbound.WithWork(ctx, work)
 	}
 	t, err := planThread(work, shape, spec, pitch)
 	if err != nil {

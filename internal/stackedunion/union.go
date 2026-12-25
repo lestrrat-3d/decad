@@ -315,7 +315,7 @@ func (st *stackedUnionState) bRegion(ctx context.Context, ib int) (profileRecord
 		return profileRecord{}, false, err
 	}
 	st.walkB = max(st.walkB, sceneDelta.B)
-	profiles, err := prismcells.ProfilesContext(ctx, s.Profiles)
+	profiles, err := prismcells.ArrangeScene(ctx, s)
 	if err != nil {
 		return profileRecord{}, false, err
 	}

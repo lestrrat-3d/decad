@@ -331,7 +331,7 @@ func CutCells(ctx context.Context, budget *proofbound.WorkBudget, target, tool m
 	if err := budget.Err(); err != nil {
 		return nil, nil, nil, SceneDelta{}, err
 	}
-	profiles, err := ProfilesContext(ctx, s.Profiles)
+	profiles, err := ArrangeScene(ctx, s)
 	if err != nil {
 		return nil, nil, nil, SceneDelta{}, err
 	}
@@ -365,7 +365,7 @@ func ResolveIntersect(ctx context.Context, budget *proofbound.WorkBudget, pa, pb
 	if err := budget.Err(); err != nil {
 		return nil, nil, SceneDelta{}, false, false, err
 	}
-	profiles, err := ProfilesContext(ctx, s.Profiles)
+	profiles, err := ArrangeScene(ctx, s)
 	if err != nil {
 		return nil, nil, SceneDelta{}, false, false, err
 	}

@@ -14,10 +14,6 @@ import (
 // int32 fields of distanceNode and distanceIndex.order.
 func distanceIndexFits(n int) bool { return n <= math.MaxInt32 }
 
-// distancePollInterval is how many heap pops a distance query makes between
-// context checks.
-const distancePollInterval = 256
-
 // distanceIndex answers MeshDistanceSquared for one immutable held mesh whose
 // triangles were all checked once. A mesh that fails the check is not clean
 // and keeps MeshDistanceSquared. After construction the index is read-only,
@@ -35,34 +31,46 @@ func vecArray(v r3.Vec) [3]float64 { return [3]float64{v.X, v.Y, v.Z} }
 // makes on every call: every vertex finite, every triangle index in range and
 // every triangle's exact normal nonzero. It returns an index that is not clean
 // when any check fails, the mesh has no triangle or it has more triangles
-// than int32 addresses. The check does not poll a
-// context.
-func buildDistanceIndex(verts []r3.Vec, tris [][3]int) *distanceIndex {
+// than int32 addresses. Its only error is ctx's, or that of the budget ctx carries.
+func buildDistanceIndex(ctx context.Context, verts []r3.Vec, tris [][3]int) (*distanceIndex, error) {
+	budget := proofbound.NewWorkBudget(ctx)
 	d := &distanceIndex{}
 	if len(tris) == 0 || !distanceIndexFits(len(tris)) {
-		return d
+		return d, nil
 	}
 	for _, v := range verts {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
 		if !proofbound.FiniteVec(v) {
-			return d
+			return d, nil
 		}
 	}
 	for _, tri := range tris {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
 		if checkTriangleIndices(tri, len(verts)) != nil {
-			return d
+			return d, nil
 		}
 		a, b, c := verts[tri[0]], verts[tri[1]], verts[tri[2]]
 		if !normalNonzeroFloat(a, b, c) && degenerateTriangle(a, b, c) {
-			return d
+			return d, nil
 		}
 	}
-	d.clean = true
 	d.exact = make([]proof.DyV3, len(verts))
 	for i, v := range verts {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
 		d.exact[i] = proof.DyVec(v)
 	}
-	d.boxTree = buildBoxTree(verts, tris)
-	return d
+	var err error
+	if d.boxTree, err = buildBoxTree(budget, verts, tris); err != nil {
+		return nil, err
+	}
+	d.clean = true
+	return d, nil
 }
 
 // boxLower is boxDistanceSquaredLower over the closed box [lo, hi]: the same
@@ -145,7 +153,7 @@ func (h *distanceHeap) pop() distanceEntry {
 // least its bound, so it cannot lower the minimum. Candidates are compared as
 // exact fractions; only a new minimum is normalised to a big.Rat. A cancelled
 // context returns its error, checked before the search and every
-// distancePollInterval heap pops.
+// proofbound.WorkPollInterval heap pops.
 func (d *distanceIndex) distanceSquared(ctx context.Context, p r3.Vec, tris [][3]int) (*big.Rat, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -158,17 +166,14 @@ func (d *distanceIndex) distanceSquared(ctx context.Context, p r3.Vec, tris [][3
 	heap := make(distanceHeap, 0, 64)
 	root := &d.nodes[0]
 	heap.push(distanceEntry{lower: boxLower(q, &root.lo, &root.hi), node: 0, slot: -1})
-	pops := 0
+	budget := proofbound.NewWorkBudget(ctx)
 	for len(heap) > 0 {
 		top := heap.pop()
 		if minimumRat != nil && top.lower >= minimumUpper {
 			break
 		}
-		pops++
-		if pops%distancePollInterval == 0 {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
+		if err := budget.Step(); err != nil {
+			return nil, err
 		}
 		if top.node < 0 {
 			tri := tris[d.order[top.slot]]

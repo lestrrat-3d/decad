@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"math"
-	"math/bits"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/ctxpoll"
@@ -91,9 +90,7 @@ func ClearanceWithin(work *proofbound.WorkBudget, at [][2]float64, sides [][2]in
 	if err := work.Reserve(uint64(len(at) + 3*len(sides))); err != nil {
 		return 0, err
 	}
-	// The passes that copy, and the two sorts, whose comparisons are about the count times its bits.
-	n := len(at) + len(sides)
-	if err := work.SpendWork(uint64(2*n + 2*n*bits.Len(uint(n)))); err != nil {
+	if err := work.SpendWork(uint64(2 * (len(at) + len(sides)))); err != nil { // the passes that copy
 		return 0, err
 	}
 	return clearance(func(n int) error { return work.SpendWork(uint64(n)) }, at, sides, start)
@@ -145,12 +142,17 @@ func clearance(charge func(int) error, at [][2]float64, sides [][2]int, start fl
 	}
 	low := func(s [2]int) float64 { return min(at[s[0]][0], at[s[1]][0]) }
 	order := slices.Clone(sides)
-	slices.SortFunc(order, func(a, b [2]int) int { return cmp.Compare(low(a), low(b)) })
+	compares := &proofbound.WorkBudget{StepFn: func() error { return charge(1) }}
+	if err := proofbound.SortWithin(compares, order, func(a, b [2]int) int { return cmp.Compare(low(a), low(b)) }); err != nil {
+		return 0, err
+	}
 	corners := make([]int, len(sides))
 	for i, s := range sides {
 		corners[i] = s[0]
 	}
-	slices.SortFunc(corners, func(a, b int) int { return cmp.Or(cmp.Compare(at[a][0], at[b][0]), a-b) })
+	if err := proofbound.SortWithin(compares, corners, func(a, b int) int { return cmp.Or(cmp.Compare(at[a][0], at[b][0]), a-b) }); err != nil {
+		return 0, err
+	}
 	pad := 0x1p-50 * (size + best) // what the floats of the filters below may lose
 	var open [][2]int              // sides that may still lie within best of a corner to come
 	from, compared := 0, 0

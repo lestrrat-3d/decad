@@ -21,10 +21,10 @@ type PreparedMesh struct {
 	mu    sync.Mutex
 	// parity is guarded by mu.
 	parity *meshbool.ParityMesh
-	// distanceOnce builds distance on the first query that needs a distance.
-	// The index is read-only after that, so queries read it without mu.
-	distanceOnce sync.Once
-	distance     *distanceIndex
+	// distanceMu guards building distance on the first query that needs a distance.
+	// The index is read-only after that, so queries read it without distanceMu.
+	distanceMu sync.Mutex
+	distance   *distanceIndex
 }
 
 // NewPreparedMesh prepares reusable query data for one immutable held mesh.
@@ -72,12 +72,21 @@ func LocateWithDistance(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3
 
 // cleanDistanceIndex returns the distance index, built on first use, or nil
 // when the mesh failed its check and distance queries keep MeshDistanceSquared.
-func (m *PreparedMesh) cleanDistanceIndex() *distanceIndex {
-	m.distanceOnce.Do(func() { m.distance = buildDistanceIndex(m.verts, m.tris) })
-	if !m.distance.clean {
-		return nil
+// A build that ctx ends is not kept, and the next call starts it again.
+func (m *PreparedMesh) cleanDistanceIndex(ctx context.Context) (*distanceIndex, error) {
+	m.distanceMu.Lock()
+	defer m.distanceMu.Unlock()
+	if m.distance == nil {
+		index, err := buildDistanceIndex(ctx, m.verts, m.tris)
+		if err != nil {
+			return nil, err
+		}
+		m.distance = index
 	}
-	return m.distance
+	if !m.distance.clean {
+		return nil, nil //nolint:nilnil // the caller reads every triangle
+	}
+	return m.distance, nil
 }
 
 func locate(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int,
@@ -113,7 +122,11 @@ func locate(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int,
 		return Undecided, nil
 	}
 	if distanceSquared == nil && prepared != nil {
-		if index := prepared.cleanDistanceIndex(); index != nil {
+		index, err := prepared.cleanDistanceIndex(ctx)
+		if err != nil {
+			return Undecided, err
+		}
+		if index != nil {
 			distanceSquared, err = index.distanceSquared(ctx, p, tris)
 			if err != nil {
 				return Undecided, err

@@ -10,7 +10,7 @@
 # of zero. Rebalance only from measured costs.
 #
 # Shard totals at the last measurement:
-#   shard 0:   75.82s over 7 tests
+#   shard 0:   82.82s over 8 tests
 #   shard 1:  170.74s over 34 tests
 #   shard 2:   122.14s over 42 tests
 #   shard 3:   117.06s over 55 tests
@@ -30,6 +30,7 @@
 0	4.00	TestDirectWorkCountsTheCap
 0	3.40	TestDirectWorkIsCounted
 0	13.50	TestTappingAPartWhoseCutIsRefused
+0	7.00	TestTappingAPlacedPlateMeshesNothingFirst
 0	27.30	TestThreadAfterATappedHole
 0	0.02	TestVerifyOverlappingPairsRace
 0	23.10	TestCutChargedJoinKeepsBoreRims

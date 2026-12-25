@@ -13,7 +13,7 @@ import (
 // circular run declines the whole scene, returning no profiles for the caller
 // to route to its mesh path.
 func CellProfiles(ctx context.Context, budget *proofbound.WorkBudget, s *sketch.Sketch) ([]*sketch.Profile, error) {
-	profiles, err := ProfilesContext(ctx, s.Profiles)
+	profiles, err := ArrangeScene(ctx, s)
 	if err != nil {
 		return nil, err
 	}
@@ -26,6 +26,24 @@ func splitCells(budget *proofbound.WorkBudget, profiles []*sketch.Profile) ([]*s
 		return nil, err
 	}
 	return split, nil
+}
+
+// ArrangeScene arranges s for a caller whose context may carry a budget (proofbound.WithWork). sketch's call cannot count
+// on one, so the pairs of segments it may read, no more than n(n-1)/2 of n, are paid before it starts.
+func ArrangeScene(ctx context.Context, s *sketch.Sketch) ([]*sketch.Profile, error) {
+	if err := payArrangement(ctx, s); err != nil {
+		return nil, err
+	}
+	return ProfilesContext(ctx, s.Profiles)
+}
+
+func payArrangement(ctx context.Context, s *sketch.Sketch) error {
+	work := proofbound.CarriedWork(ctx)
+	if work == nil {
+		return nil
+	}
+	n := uint64(SketchSceneSegments(s))
+	return work.SpendWork(n * (n + 1) / 2)
 }
 
 // ProfilesContext waits for sketch's synchronous arrangement publication even

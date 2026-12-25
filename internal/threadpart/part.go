@@ -71,7 +71,7 @@ func (d declined) Error() string { return string(d) }
 
 // Build makes the threaded part. Where the part or the groove lies outside the class of agent-docs/thread-surface-design.md
 // §4 it returns no part and the reason. Any refusal on the way is such a reason too, because the cut may still succeed.
-// It returns only a context error. work, from NewWork, is charged for every pass, and the part is cut where it runs out.
+// It returns only a context error. work, from NewWork, which ctx carries too (proofbound.WithWork), is charged for every pass, and the part is cut where it runs out.
 func Build(ctx context.Context, work *proofbound.WorkBudget, req Request, hooks Hooks) (*Part, string, error) {
 	part, err := build(ctx, work, req, hooks)
 	if ctxErr := ctx.Err(); ctxErr != nil {
@@ -94,7 +94,6 @@ type threaded struct {
 }
 
 func build(ctx context.Context, work *proofbound.WorkBudget, req Request, hooks Hooks) (*Part, error) {
-	ctx = proofbound.WithWork(ctx, work) // for the plate's cap and the diameter
 	tol, diameter, err := booloperand.PairChord(ctx, req.Part, req.Part)
 	if err != nil {
 		return nil, err

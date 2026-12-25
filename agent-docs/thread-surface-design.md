@@ -73,10 +73,11 @@ four-sided cells, each split into two triangles.
 circle replaced by a polygon at the station angles, 0.025 of a pitch past the root. A flat strip joins the thread's rim
 to it.
 
-**The bored part.** A tapped `Hole` first gets its bore. Where the Boolean keeps that part a prism, its wall is threaded as
-`Thread` threads it. On a placed plate the Boolean gives a mesh. The part is then recorded as the plate's own section
-with one more circle, and takes its faces' origins from that mesh. This is the same part, because rule 4 of §4 keeps every
-other wall clear of the hole. The bore's coil, the bored part and the result have the producers the chain of cuts gives
+**The bored part.** A tapped `Hole` first gets its bore. Where an exact route of the Boolean makes that part a prism, its
+wall is threaded as `Thread` threads it. On a placed plate the Boolean would mesh both. That Boolean is not run: the part
+is recorded as the plate's own section with one more circle. Its faces keep the plate's origins and the hole's wall gets
+the tool's, as the mesh Boolean names them. This is the same part, because rule 4 of §4 keeps every other wall clear of
+the hole. The bore's coil, the bored part and the result have the producers the chain of cuts gives
 them, and the cut that later operations read is that whole chain.
 
 **Several threads.** A threaded part keeps its plain part, the names of that part's faces, and its threaded walls
@@ -126,12 +127,17 @@ Rules 5 and 6 only avoid building a mesh that would be thrown away. A miss costs
 A shell has at most 2^20 facets, the ceiling a coil has, with its finer rings counted in before they are made. Without
 room for them the shell has none. The plate's sweep makes at most 2^24 comparisons. One budget covers the whole attempt
 for all walls together (`threadpart.NewWork`): 2^30 units of work and 2^26 records. A unit is a facet, corner, side,
-face origin or comparison read. A record is one of those stored. Each pass charges its work and reserves its lists
-before it runs, and the budget looks at the context once per 4,096 units and at each reservation. Past any limit the
-thread is cut. A pass whose work grows with its size alone is charged by that size. Three passes grow faster and take
-the budget from their context (`proofbound.WithWork`): the clearance between the loops of the plate's cap, the cap's
-bridges and ears, whose tests grow with the square of its corners, and the pairs of corners the diameter reads. They
-charge each block of comparisons as they come to it.
+face origin or comparison read. A record is one of those stored. The budget looks at the context once per 4,096 units
+and at each reservation. Past any limit the thread is cut.
+
+The attempt's context carries the budget from its start (`proofbound.WithWork`), before the bore's exact Boolean. Every
+counter a pass below makes from that context (`proofbound.NewWorkBudget`) pays the budget for each block of 256 steps
+before it takes them. So the cap's clearance, bridges and ears, the diameter's partitions and pairs, and every sort whose
+length grows with the part (`proofbound.SortWithin`) pay for what they do, not for an estimate. `sketch` cannot count on
+the budget, so an arrangement pays first for every pair its segments can make. Passes that count nothing are charged by
+their size, and lists are reserved before they are made. The attempt asks once more before it commits, because a pass may
+take a spent budget for a miss of its own. The commit, the cut put off and the kept answer of a held check run without
+the budget.
 
 ## 5. Why the new surface's check cannot refuse
 

@@ -309,7 +309,7 @@ func (b *builder) wedge(k int) error {
 	if err := sh.spend(4*b.turns + 2*len(ls)); err != nil {
 		return err
 	}
-	slices.SortFunc(ls, func(a, b line) int { return cmp.Compare(a.h, b.h) })
+	slices.SortFunc(ls, func(a, b line) int { return cmp.Compare(a.h, b.h) }) // at most four lines for each turn
 	wall := Land
 	switch {
 	case len(ls) > 0:

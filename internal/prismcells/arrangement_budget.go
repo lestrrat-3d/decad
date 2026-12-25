@@ -59,7 +59,10 @@ func (b *ArrangementBudget) BatchProfileCharges() bool { return true }
 // *WorkLimitError where the budget runs out.
 func (b *ArrangementBudget) Profiles(ctx context.Context, s *sketch.Sketch) ([]*sketch.Profile, error) {
 	if CheckSceneWithinLimit(s, CircleSceneLimit) == nil {
-		return ProfilesContext(ctx, s.Profiles)
+		return ArrangeScene(ctx, s)
+	}
+	if err := payArrangement(ctx, s); err != nil {
+		return nil, err
 	}
 	profiles, err := s.ProfilesContext(ctx, b)
 	if err == nil {

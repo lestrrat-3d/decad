@@ -41,8 +41,12 @@ type clearanceTree struct {
 // clearanceTree returns m's cached distance index when every triangle passed its check. Otherwise it builds one
 // over the triangles with a nonzero exact normal: a closed mesh's zero-area triangles join no edge or shell, so the
 // clearance ignores them.
-func (m *PreparedMesh) clearanceTree() (clearanceTree, error) {
-	if index := m.cleanDistanceIndex(); index != nil {
+func (m *PreparedMesh) clearanceTree(ctx context.Context) (clearanceTree, error) {
+	index, err := m.cleanDistanceIndex(ctx)
+	if err != nil {
+		return clearanceTree{}, err
+	}
+	if index != nil {
 		return clearanceTree{index: index, tris: m.tris}, nil
 	}
 	live := make([][3]int, 0, len(m.tris))
@@ -57,7 +61,9 @@ func (m *PreparedMesh) clearanceTree() (clearanceTree, error) {
 	if len(live) == 0 {
 		return clearanceTree{}, fmt.Errorf(`%w: mesh clearance needs a triangle with area`, decaderr.ErrDegenerate)
 	}
-	index := buildDistanceIndex(m.verts, live)
+	if index, err = buildDistanceIndex(ctx, m.verts, live); err != nil {
+		return clearanceTree{}, err
+	}
 	if !index.clean {
 		return clearanceTree{}, fmt.Errorf(`%w: mesh clearance cannot index the mesh`, decaderr.ErrUnsupported)
 	}
@@ -166,11 +172,11 @@ func MeshClearance(ctx context.Context, a, b *PreparedMesh) (Clearance, error) {
 		v := a.verts[shells[0]]
 		return Clearance{Distance: zeroLength(), A: v, B: v}, nil
 	}
-	treeA, err := a.clearanceTree()
+	treeA, err := a.clearanceTree(ctx)
 	if err != nil {
 		return Clearance{}, err
 	}
-	treeB, err := b.clearanceTree()
+	treeB, err := b.clearanceTree(ctx)
 	if err != nil {
 		return Clearance{}, err
 	}
