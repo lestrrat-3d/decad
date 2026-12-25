@@ -61,6 +61,13 @@ func (b *builder) cell(ctx context.Context, j int) error {
 		if err != nil {
 			return err
 		}
+		// Of two diagonals the one that crosses less of the strip lies nearer the wall. A later Boolean that cuts a facet
+		// beside a long one tilts its parts, and refuses its operand where they tilt too far from the wall.
+		if err := triangulation.SwapEdgesWhere(ctx, points, tris, func(from, to, c, d triangulation.Point2) bool {
+			return math.Abs(c.U-d.U) < math.Abs(from.U-to.U)-4*bend*mid(b.Radius)*b.q
+		}); err != nil {
+			return err
+		}
 		for _, t := range tris {
 			x, y, z := corners[t[0]], corners[t[1]], corners[t[2]]
 			normal := b.at[y].Sub(b.at[x]).Cross(b.at[z].Sub(b.at[x]))

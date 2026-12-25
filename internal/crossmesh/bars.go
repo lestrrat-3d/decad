@@ -146,7 +146,7 @@ func (b *builder) bar(budget *proofbound.WorkBudget, first int, c boredshaft.Cut
 			// The point at (x, y) of the section and at h along the axis is Foot + x·Normal + y·upright + h·Axis.
 			st := pair[side]
 			g, w := c.Offset.Add(st.x), h.Mul(c.Sin).Sub(st.y.Mul(c.Cos))
-			rim[k] = b.vertex([3]iv{g.Mul(c.Normal[0]).Add(w.Mul(u[0])), g.Mul(c.Normal[1]).Add(w.Mul(u[1])),
+			rim[k] = b.endVertex([3]iv{g.Mul(c.Normal[0]).Add(w.Mul(u[0])), g.Mul(c.Normal[1]).Add(w.Mul(u[1])),
 				c.Foot[2].Add(h.Mul(c.Cos)).Add(st.y.Mul(c.Sin))}, 0)
 		}
 		for k := range at {

@@ -80,6 +80,11 @@ func (b *Body) operandIn(ctx context.Context) (*Body, error) {
 	if b.cut == nil {
 		return b.spareIn(ctx)
 	}
+	if b.spare != nil { // a body of exact faces with the recipe of the ordinary mesh; where that is refused its own mesh stands in
+		if o, err := b.spareIn(ctx); err != nil || o != b {
+			return o, err
+		}
+	}
 	o, err := b.shapeOf(ctx, b.cut)
 	if err == nil && o == b {
 		if refusal := b.cut.refused.Load(); refusal != nil {
@@ -150,7 +155,7 @@ func readOperandList(ctx context.Context, bodies *[]*Body) error {
 }
 
 // inRunOnMeshes reports that o, the shape an operation reads of b, is the mesh of a body with a recipe.
-func (b *Body) inRunOnMeshes(o *Body) bool { return o != b && b.cut == nil }
+func (b *Body) inRunOnMeshes(o *Body) bool { return o != b && o == b.builtMesh() }
 
 // readLiveOperand is readOperands for an operation that has not asked yet whether b is live. A body with one shape gets no
 // new gate here, so the operation refuses it in its own order.
@@ -215,7 +220,7 @@ func (b *Body) proven(ctx context.Context) *Body {
 // operation built the shape it read.
 func recordedSource(n *topo.Body, source *Body) *topo.Body {
 	b := bodyHandle(n)
-	if b.fromMeshes || b.spare != nil && n != bodyIdentityNode(b) {
+	if b.fromMeshes || b.isMesh(n) {
 		if o := source.builtMesh(); o != nil {
 			return ownNode(o)
 		}
@@ -275,6 +280,9 @@ func (b *Body) image(ctx context.Context, d *Document, area, far float64, place 
 		if out != nil || err != nil {
 			return out, err
 		}
+	}
+	if err := askMeshes(ctx, b); err != nil {
+		return nil, err
 	}
 	o, err := b.operandIn(ctx)
 	if err != nil {
@@ -362,7 +370,7 @@ func (b *Body) whole() *Body {
 func shapeHandle(n *topo.Body) *Body {
 	b := bodyHandle(n)
 	if b != nil && n != bodyIdentityNode(b) {
-		if b.cut != nil {
+		if b.cut != nil && !b.isMesh(n) {
 			return b.cut.cell.Load()
 		}
 		if b.spare != nil {

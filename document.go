@@ -1084,7 +1084,7 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 			return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
 		}
 		exact := exact
-		if b.spare != nil && shape != b && !onMeshes(ctx) {
+		if b.inRunOnMeshes(shape) && !onMeshes(ctx) {
 			// This is the mesh of the copied record, which moves by the float motion whatever exact says. The two are one solid
 			// only where both held one placement.
 			if node.ReadPayload().Transform() != held {

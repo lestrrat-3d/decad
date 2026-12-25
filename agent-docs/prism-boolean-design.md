@@ -3712,7 +3712,9 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
 - **Second run.** A command reads the record. Where the run is `ErrUnsupported`
   and it read a body with a recipe, the command runs once more with each such
   body read as its mesh. No other error starts a second run, and an answer of
-  the first run always stands. Where the second run is refused, the first
+  the first run always stands. A Boolean or placement that reads a body of exact faces
+  (`agent-docs/bored-shaft-design.md` §1) ends the first run itself to ask for
+  the second one, and where that is refused, a third run does not ask. Where the second run is refused, the first
   refusal is the answer, except that a canceled context is returned as it is.
   Each run records the checks it assumes apart, so a result inherits only those
   of its own run.

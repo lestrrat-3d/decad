@@ -86,7 +86,9 @@ func Build(ctx context.Context, m boredshaft.Model, tol []float64) (*Mesh, error
 }
 
 func newBuilder(m boredshaft.Model, tol []float64) (*builder, error) {
-	n, sag, err := chords(m.Radius.Hi, tol[0], 8)
+	// The strips beside a mouth hold long narrow facets, which add to the area bound, and a facet from a mouth to a rim is
+	// charged for both walls. A tenth finer chords leave room for that within tol.
+	n, sag, err := chords(m.Radius.Hi, 0.9*tol[0], 8)
 	if err != nil {
 		return nil, err
 	}
@@ -148,6 +150,16 @@ func (b *builder) turnLines() {
 // vertex adds the corner whose true place p encloses. bound is what its facets are charged for the chords beside it.
 func (b *builder) vertex(p [3]iv, bound float64) int {
 	held, moved := b.World(p)
+	return b.corner(p, held, moved, bound)
+}
+
+// endVertex is vertex for a corner of a flat end.
+func (b *builder) endVertex(p [3]iv, bound float64) int {
+	held, moved := b.OnEnd(p)
+	return b.corner(p, held, moved, bound)
+}
+
+func (b *builder) corner(p [3]iv, held r3.Vec, moved, bound float64) int {
 	b.move = max(b.move, moved)
 	b.at = append(b.at, r3.NewVec(mid(p[0]), mid(p[1]), mid(p[2])))
 	b.out.Verts, b.out.Bound = append(b.out.Verts, held), append(b.out.Bound, bound)
@@ -185,7 +197,7 @@ func (b *builder) rims() {
 	b.out.Rims = 2 * n
 	for _, z := range [2]iv{{}, b.Height} {
 		for j, l := range b.lines {
-			b.on[j] = append(b.on[j], b.vertex([3]iv{b.Radius.Mul(l[0]), b.Radius.Mul(l[1]), z}, b.sag))
+			b.on[j] = append(b.on[j], b.endVertex([3]iv{b.Radius.Mul(l[0]), b.Radius.Mul(l[1]), z}, b.sag))
 		}
 	}
 	flat := func(i, j, k int) {

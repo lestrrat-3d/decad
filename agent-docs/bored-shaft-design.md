@@ -15,6 +15,10 @@ The body has two shapes, as a directly threaded part has (`agent-docs/thread-sur
   once. Where it declines, the Boolean of the same two operands builds it.
 - `directBore` (`bore_direct.go`) runs in `performBoolean` before the operands are read as cut, and only where
   `Document.DefersBuild` allows. It reads the target's own node, so a chain of bores builds no mesh.
+- `Body.spare` holds the recipe of the ordinary Boolean mesh as well (`agent-docs/prism-boolean-design.md` Part G §3). A command
+  that refuses the second shape runs once more on that mesh, as `Refine` does, which takes only the history of mesh Booleans.
+  A Boolean that no exact route takes, or a placement, reads the ordinary mesh from the start (`askMeshes`), so the other operand's flat faces
+  stay whole, and reads the second shape only where the ordinary mesh refuses.
 - `cutShape.exact` marks the body. The own shape has no mesh of its own, so `readerMesh` and `Verify` read the second shape
   at once instead of first trying the own one.
 
@@ -128,6 +132,18 @@ serves both.
 boundary is the two lines, the rims and the mouths' chords, and it is triangulated by the distance along the cell's chord and the
 height. Both cells beside a line read the same list of corners. The points of a line are bent inward by `2⁻²⁰` of the cell for the
 triangulation alone, so that three of them are never one facet.
+
+Of the two diagonals of a pair of triangles the cell keeps the one that crosses less of it (`triangulation.SwapEdgesWhere`),
+because that one lies nearer the wall. A long diagonal can pass close under a later mouth, whose cut then leaves a thin facet that
+tilts away from the wall, and a further Boolean refuses to start from it.
+
+**Mouth chords.** A mouth's chord lies within `sqrt(c² − s²)` of the curve, where `c` is the larger of the two chord tolerances and
+`s` the larger sagitta, so a facet beside it stays within `c` (Distance, below). A later Boolean of the same size asks for that much
+of its operand. The chord is never held to less than a quarter of `c`.
+
+**Flat ends.** Where a bar's axis is one of the world's, the corners of its flat ends are held at the coordinate that the bar's own
+record holds there (`Model.OnEnd`), and the step to it is added to the corner's move. A face of a later operand flush with the end
+then lies in exactly the same plane, as the flush rule asks (`agent-docs/flush-contact-design.md` §4.1).
 
 **Declining.** The build looks only at the sign of each wall facet, and at whether a facet at a mouth faces the way the bore leaves the
 shaft. A wrong sign leaves the mesh to the Boolean. This happens where a mouth comes within a small part of the chord tolerance

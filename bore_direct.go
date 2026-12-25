@@ -23,7 +23,7 @@ import (
 // is false, with nothing changed, where the pair is outside the class or the
 // document cannot put a build off; the Boolean then runs as it always has.
 func directBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, b *Body) (*Body, bool, error) {
-	if !d.n.DefersBuild(ctx) {
+	if !d.n.DefersBuild(ctx) || onMeshes(ctx) {
 		return nil, false, nil
 	}
 	ref := d.producerAt(ctx)
@@ -61,6 +61,7 @@ func directBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, 
 		return err
 	})
 	out.n.HeldChecks = append(out.n.HeldChecks, out.cut.check)
+	out.keepMesh(ctx, op, a, b, ref, booleanConfig{}) // for an operation that refuses the mesh of the exact faces, as Refine does
 	kind := operationKindForBoolean(op)
 	if err := d.commitOperationIn(ctx, nil, kind, operationInputsForBoolean(op, a, b), out, a, b); err != nil {
 		return nil, false, err
@@ -167,8 +168,6 @@ func boredMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 	if err != nil {
 		return nil, err
 	}
-	// The strips beside a mouth hold long narrow facets, which add to the area bound. A tenth finer chords make up for it.
-	tol[0] *= 0.9
 	mesh, err := crossmesh.Build(ctx, model, tol)
 	if err != nil {
 		return nil, err

@@ -74,10 +74,14 @@ func (b *builder) crossings(m mouth) ([]station, error) {
 // stations are the places around bore c's two mouths, paired by index. A pair stands for one line of the bore's wall. Its
 // two places are the same, but where a shaft line crosses each mouth at almost the same t the pair has both.
 func (b *builder) stations(c boredshaft.Cut, chord float64) ([][2]station, error) {
-	n, _, err := chords(c.Radius.Hi, chord, 16)
+	n, sag, err := chords(c.Radius.Hi, chord, 16)
 	if err != nil {
 		return nil, err
 	}
+	// A facet beside a mouth lies within the root of the squares of its wall's sagitta and the chord's distance from the
+	// mouth. A later Boolean that meets it asks for no more than its own tolerance, which that sum keeps to where it can.
+	whole, sag := max(chord, b.chord), max(sag, b.sag)
+	within := max(math.Sqrt(max(0, whole*whole-sag*sag)), whole/4)
 	step := 2 * math.Pi / float64(n)
 	var lines [2][]station
 	for side, s := range sides {
@@ -123,7 +127,7 @@ func (b *builder) stations(c boredshaft.Cut, chord float64) ([][2]station, error
 				run = append(run, [2]station{s, s})
 			}
 			run = append(run, to)
-			if fine, err := b.fine(c, run, max(chord, b.chord)*1.5); err != nil {
+			if fine, err := b.fine(c, run, within); err != nil {
 				return nil, err
 			} else if fine {
 				out = append(out, run[1:]...)

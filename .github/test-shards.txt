@@ -422,7 +422,7 @@
 9	0.01	TestQuarterRootBracketPreflight
 9	0.20	TestQuarterSourceHeldY1MissingRealJunction
 9	4.90	TestRecordConeToeGates
-9	0.20	TestRefusedBoreFailsSafely
+12	0.20	TestRefusedBoreFailsSafely
 9	0.01	TestRetainedRimProtectsMovedTool
 9	0.01	TestRoundedBoxContactFaceReadsABound
 9	0.01	TestRunStepsSecondRunSeesFullHistory
@@ -730,3 +730,7 @@
 9	1.20	TestBoredShaftMeshFallsBack
 9	0.20	TestUnbuiltCrossingBarsRead
 9	0.20	TestPiecesOfCopiedBarsDiffer
+2	12.75	TestBoredShaftMeshIsBuiltFromItsFaces
+5	1.20	TestBoredShaftMeshFallsBack
+7	0.20	TestUnbuiltCrossingBarsRead
+12	0.20	TestPiecesOfCopiedBarsDiffer
