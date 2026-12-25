@@ -24,9 +24,10 @@ const (
 	// Neither draws on the budget of the pass that built the operands: a build is not refused over a bound that nobody may
 	// read. What an edge takes does not depend on the others, and the read is refused as a whole over their sum, so the
 	// answer depends neither on the order of the edges nor on how many workers share them. An edge has no limit of its own:
-	// one costly edge must not refuse a read that the total still holds.
+	// one costly edge must not refuse a read that the total still holds. The total is about twice what the largest read
+	// known to pass takes, so a read that cannot pass stops after a quarter of the steps a larger total would let it spend.
 	maxAlongWork = 1 << 28
-	maxReadWork  = 1 << 30
+	maxReadWork  = 1 << 28
 	// wholeWork is what building one facet of an operand again counts for.
 	wholeWork = 64
 )
