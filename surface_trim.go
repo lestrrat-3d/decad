@@ -2,10 +2,14 @@ package decad
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
+	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/surfacetrim"
+	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
 // This file implements Trim, Extend and Split: the public entry checks, the
@@ -199,7 +203,11 @@ func trim(ctx context.Context, b *Body, tool *Body, side TrimSide) (*Body, error
 // (agent-docs/surface-intersection-design.md §2.1). A PatchProfile sheet across a
 // prism's sweep cuts it at that height and returns the lower piece first: the
 // sheet's sketch plane is the target's own moved along its normal, and its outline
-// reaches past the target's on every side (§3.5). Any other pair, or a miss on
+// reaches past the target's on every side (§3.5). A PatchProfile sheet at any other
+// place or angle cuts any solid along its plane and returns two bodies, the one
+// behind the sheet's normal first, with the faces and bounds a Cut on that side
+// gives; a side that falls into separate parts stays one body of several lumps. The
+// sheet reaches past the target's bounding box in its own plane (§3.6). Any other pair, or a miss on
 // either gate, is ErrUnsupported. Both operands are consumed only
 // after every piece has been built. A tool that separates no target cell is
 // ErrDegenerate, as is a nil context given to Do or a nil target. The document is the
@@ -255,15 +263,28 @@ func split(ctx context.Context, target, tool *Body) ([]*Body, error) {
 	if err := readOperands(ctx, target, tool); err != nil {
 		return nil, err
 	}
-	nodes, err := surfacetrim.Split(ctx, envOf(documentNode(d), d.producerAt(ctx)), bodyNode(target), bodyNode(tool))
+	nodes, used, err := surfacetrim.Split(ctx, envOf(documentNode(d), d.producerAt(ctx)), bodyNode(target), bodyNode(tool), splitCut)
 	if err != nil {
 		return nil, err
 	}
 	bodies := bodyHandles(nodes)
-	if err := d.commitOperationManyIn(ctx, nil, OperationSplit,
+	if err := d.commitOperationManyFacesIn(ctx, nil, OperationSplit,
 		[]OperationInput{{Body: target, Role: operationRoleTarget, Use: InputConsumed},
-			{Body: tool, Role: operationRoleTool, Use: InputConsumed}}, bodies, target, tool); err != nil {
+			{Body: tool, Role: operationRoleTool, Use: InputConsumed}}, bodies, nil, used, target, tool); err != nil {
 		return nil, err
 	}
 	return bodies, nil
+}
+
+// splitCut is the Cut surfacetrim.Split builds each side of a plane with. It is in root for booleanBody, which owns the
+// document's evaluation context and the root operand mesher. Nothing it builds is registered.
+func splitCut(ctx context.Context, target, block *topo.Body, ref provenance.Producer) (*topo.Body, error) {
+	piece, err := booleanBody(ctx, meshbool.OpCut, bodyHandle(target), bodyHandle(block), ref)
+	if err != nil {
+		if be, ok := errors.AsType[*BooleanError](err); ok && be.Code == BooleanEmpty {
+			return nil, fmt.Errorf(`%w: the tool separates no part of the target`, ErrDegenerate)
+		}
+		return nil, err
+	}
+	return bodyNode(piece), nil
 }

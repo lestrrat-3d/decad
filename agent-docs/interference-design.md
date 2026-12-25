@@ -302,6 +302,16 @@ warning and no private shift. An analytic result's record may hold its
 section within a displacement of the set, but the set it denotes is the
 operation's exact result, and only that set enters the walk:
 
+- bodies in two different pieces of one `Split` miss each other
+  (`historyWalk.splitApart`): the pieces are different cells of one
+  arrangement, or lie on two sides of one plane
+  (`agent-docs/surface-intersection-design.md` §3.2, §3.5, §3.6). Their
+  records may hold the shared cut within a displacement, which the plane
+  separators refuse, but the sets they denote share only the cut. Each body is
+  followed back through its Cut and Split targets, which hold it, so a piece
+  that is cut or split again still misses the others. The root names a piece's
+  target from the operation record (`historyProducers.SplitTarget`). A moved
+  piece is no output of the Split and gets no such answer;
 - a Cut result misses a body that lies in its tool, or that its target
   misses; an Intersect misses what any operand misses; a Union, of any number
   of operands, misses what every operand misses;

@@ -32,14 +32,12 @@ func splitLevel(ctx context.Context, budget *proofbound.WorkBudget, env topo.Env
 	if !ok {
 		return nil, false, nil
 	}
-	if err := pp.RequireExactSection("splits"); err != nil {
-		return nil, true, err
-	}
 	axis := prismplacement.SharedAxisOf(pp.PlacementOperand(), sheet.Prism().PlacementOperand())
 	if !axis.OK {
-		return nil, true, fmt.Errorf(
-			`%w: Split across a sweep needs a sheet whose sketch plane is the target's own, moved exactly along the sweep`,
-			decaderr.ErrUnsupported)
+		return nil, false, nil // splitPlane takes a sheet at any other place or angle.
+	}
+	if err := pp.RequireExactSection("splits"); err != nil {
+		return nil, true, err
 	}
 	if err := requireLevelInside(pp, axis.Shift); err != nil {
 		return nil, true, err

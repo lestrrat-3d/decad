@@ -129,7 +129,7 @@ func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
 		successors[input] = FaceHistory{coverage: HistoryComplete, faces: outFaces}
 	}
 	if err := d.commitOperationManyFacesIn(ctx, nil, OperationUnstitch,
-		[]OperationInput{{Body: b, Role: operationRoleSource, Use: InputConsumed}}, results, successors, b); err != nil {
+		[]OperationInput{{Body: b, Role: operationRoleSource, Use: InputConsumed}}, results, successors, producerID(len(results)), b); err != nil {
 		return nil, err
 	}
 	return results, nil
