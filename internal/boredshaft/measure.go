@@ -46,9 +46,6 @@ type Cut struct {
 	// Low and High enclose the removed solid's heights, and Reach how far along
 	// the bore's axis from Foot it extends.
 	Low, High, Reach iv
-	// slack bounds how far the shaft or tool, over its whole length, lies from
-	// where the held records place it (Payload.cuts).
-	slack float64
 }
 
 // cells is the number of cells each half of the cross-section is summed over.
@@ -154,6 +151,29 @@ func Measure(R iv, b Bore) (Cut, bool) {
 	c.Low, c.High = c.Foot[2].Sub(rise), c.Foot[2].Add(rise)
 	c.Reach, _ = R.Add(r.Mul(pt(c.Cos.Abs()))).Div(sin)
 	return c, true
+}
+
+// crossingGap bounds how far apart two mouths lie at the same t, both of cylinders
+// that R and c enclose. One is the true mouth, and the other the held cylinders'.
+//
+// With g = e + x the point at t is g along n, w = sqrt(R² − g²) along u, the
+// bore's horizontal direction, and (y ± w·Cos)/Sin above Foot. Each term differs by
+// at most its factors' widths, and w by at most (|g|·|Δg| + R·|ΔR|)/w at the least w,
+// which grows without limit as a mouth nears the shaft's side.
+func crossingGap(R iv, c Cut) (float64, bool) {
+	g := intervaljet.Point(c.Offset.Abs()).Add(c.Radius).Hi
+	least, ok := R.Sq().Sub(intervaljet.Point(g).Sq()).Sqrt()
+	if !ok || !(least.Lo > 0) {
+		return 0, false
+	}
+	turned := c.Normal[0].Width() + c.Normal[1].Width() // of n, and of u, which has the same two parts
+	dg := c.Offset.Width() + c.Radius.Width()
+	dw := (g*dg + R.Hi*R.Width()) / least.Lo
+	across := dg + dw + turned*(g+R.Hi)
+	cos := c.Cos.Abs()
+	rise := (c.Radius.Width()+dw*cos+R.Hi*c.Cos.Width())/c.Sin.Lo +
+		(c.Radius.Hi+R.Hi*cos)*c.Sin.Width()/(c.Sin.Lo*c.Sin.Lo)
+	return (across + rise + c.Foot[2].Width()) * (1 + 0x1p-40), true
 }
 
 // Clear reports whether a and b are proven to remove no common point. Every

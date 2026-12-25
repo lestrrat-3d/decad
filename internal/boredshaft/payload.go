@@ -229,7 +229,6 @@ func (p Payload) cuts() (axes, iv, []Cut, error) {
 				return axes{}, iv{}, nil, errMiss
 			}
 		}
-		cut.slack = pad
 		out[i] = cut
 	}
 	return shaft, R, out, nil
@@ -313,9 +312,11 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 			Origins:  tool.Origins,
 			Body:     body,
 		})
-		// A point of the true mouth is on both true cylinders, so it is no farther
-		// from a held one than the two lie apart along the shaft or the tool.
-		departure := intervaljet.Up(scale + 3*cut.slack)
+		gap, ok := crossingGap(radius, cut)
+		if !ok {
+			return nil, errMiss
+		}
+		departure := intervaljet.Up(scale + gap)
 		for _, far := range [2]bool{false, true} {
 			// The mouth's one vertex is its point at x = r: there y = 0 and
 			// s = ±sqrt(R² − (e + r)²)/Sin, positive at the mouth the axis
