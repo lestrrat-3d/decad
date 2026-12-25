@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/r3"
 
+	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/brepmodify"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -40,8 +41,14 @@ func commitModifyResult(ctx context.Context, kind OperationKind, b, body *Body) 
 
 // commitResult commits a modify op's result in place of its receiver. A result
 // evaluated under several producer identities advances the document past all
-// of them; the node routes that build one have already read the context.
+// of them; the node routes that build one have already read the context. The faces
+// of a Fillet or Chamfer keep the names b's faces inherited.
 func commitResult(ctx context.Context, kind OperationKind, b *Body, r brepmodify.Result) (*Body, error) {
+	if kind == OperationFillet || kind == OperationChamfer {
+		if err := boolupstream.AttachBlended(ctx, r.Body, bodyNode(b)); err != nil {
+			return nil, err
+		}
+	}
 	body := bodyHandle(r.Body)
 	if r.Span > 1 {
 		d := documentHandle(b.n.Doc)

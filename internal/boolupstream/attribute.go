@@ -50,7 +50,7 @@ func AttachUnion(ctx context.Context, result *topo.Body, operands []*topo.Body) 
 	for i, body := range operands {
 		read[i] = readOperand(body, false)
 	}
-	table, err := attributeAll(ctx, result, read)
+	table, err := attributeAll(ctx, result, read, false)
 	if err != nil {
 		return err
 	}
@@ -68,7 +68,7 @@ func AttachCut(ctx context.Context, result, target *topo.Body, tools []*topo.Bod
 	for _, tool := range tools {
 		read = append(read, readOperand(tool, true))
 	}
-	table, err := attributeAll(ctx, result, read)
+	table, err := attributeAll(ctx, result, read, false)
 	if err != nil {
 		return err
 	}
@@ -76,19 +76,20 @@ func AttachCut(ctx context.Context, result, target *topo.Body, tools []*topo.Bod
 	return nil
 }
 
-// AttachFilleted is Attach for result, source with some edges filleted. Each face
-// but the fillets' own is a face of source cut back or extended on its own
-// surface, and inherits that face's names. A source none of whose faces inherited a
+// AttachBlended is Attach for result, source with some edges filleted or chamfered.
+// Each face but the blends' own is a face of source cut back or extended on its own
+// surface, and inherits that face's names. The blends' own faces lie in no face of
+// source, so a name needs proof here that two faces share a surface and meet. A source none of whose faces inherited a
 // name hands none on, and a result that holds its faces' names without a table, such
 // as a faceted one, is left as it is.
-func AttachFilleted(ctx context.Context, result, source *topo.Body) error {
+func AttachBlended(ctx context.Context, result, source *topo.Body) error {
 	if !carries(result.Payload) {
 		return nil
 	}
 	if !slices.ContainsFunc(facesOf(source), func(f *topo.Face) bool { return len(f.Upstream) != 0 }) {
 		return nil
 	}
-	table, err := attributeAll(ctx, result, []operand{readOperand(source, false)})
+	table, err := attributeAll(ctx, result, []operand{readOperand(source, false)}, true)
 	if err != nil {
 		return err
 	}
@@ -145,7 +146,7 @@ func carries(p topo.Payload) bool {
 // inherit the same roles, or none of them does, since the table is keyed by
 // role.
 func Attribute(ctx context.Context, op meshbool.OperationKind, result, a, b *topo.Body) (topo.UpstreamRoles, error) {
-	return attributeAll(ctx, result, []operand{readOperand(a, false), readOperand(b, op == meshbool.OpCut)})
+	return attributeAll(ctx, result, []operand{readOperand(a, false), readOperand(b, op == meshbool.OpCut)}, false)
 }
 
 func readOperand(body *topo.Body, flip bool) operand {
@@ -160,8 +161,9 @@ func readOperand(body *topo.Body, flip bool) operand {
 	return out
 }
 
-// attributeAll is Attribute over any number of read operands.
-func attributeAll(ctx context.Context, result *topo.Body, operands []operand) (topo.UpstreamRoles, error) {
+// attributeAll is Attribute over any number of read operands. blended reports that
+// result also has faces that lie in no operand's (AttachBlended).
+func attributeAll(ctx context.Context, result *topo.Body, operands []operand, blended bool) (topo.UpstreamRoles, error) {
 	type row struct {
 		roles   []string
 		origins []provenance.Ref
@@ -187,7 +189,7 @@ func attributeAll(ctx context.Context, result *topo.Body, operands []operand) (t
 		key := strings.Join(roles, "\x00")
 		origins, ok := attribute(f, operands)
 		if !ok && !group {
-			origins, ok = sourceFace(f, operands)
+			origins, ok = sourceFace(f, operands, blended)
 		}
 		r, seen := byKey[key]
 		if !seen {

@@ -3,6 +3,7 @@ package boolupstream
 import (
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -62,7 +63,11 @@ func readOutline(f *topo.Face) outline {
 // another surface, bounds the other side, or holds no area of f, f lies inside
 // that one and inherits its names. ok is false where two are left, as for a
 // face that is part of both operands, or none.
-func sourceFace(f *topo.Face, operands []operand) ([]provenance.Ref, bool) {
+//
+// blended reports that f may be a new face, which lies in no operand face. Then
+// an operand face that is not ruled out holds f only if both surfaces are read and,
+// for a blend's face, both outlines too.
+func sourceFace(f *topo.Face, operands []operand, blended bool) ([]provenance.Ref, bool) {
 	mark := markOf(f)
 	var in outline
 	var found *topo.Face
@@ -70,8 +75,12 @@ func sourceFace(f *topo.Face, operands []operand) ([]provenance.Ref, bool) {
 		o := &operands[i]
 		slack := 16 * rounding * (1 + mark.size + o.size)
 		for j, other := range o.marks {
-			if mark.kind != surfaceUnread && other.kind != surfaceUnread &&
-				(mark.kind != other.kind || math.Abs(mark.key-other.key) > slack) {
+			switch {
+			case mark.kind == surfaceUnread || other.kind == surfaceUnread:
+				if blended {
+					continue
+				}
+			case mark.kind != other.kind || math.Abs(mark.key-other.key) > slack:
 				continue
 			}
 			g := o.faces[j].face
@@ -81,7 +90,8 @@ func sourceFace(f *topo.Face, operands []operand) ([]provenance.Ref, bool) {
 			if in.face == nil {
 				in = readOutline(f)
 			}
-			if outlinesApart(in, readOutline(g)) {
+			out := readOutline(g)
+			if outlinesApart(in, out) || blended && !(in.hull && out.hull) && blendFace(f) {
 				continue
 			}
 			if found != nil {
@@ -94,6 +104,14 @@ func sourceFace(f *topo.Face, operands []operand) ([]provenance.Ref, bool) {
 		return nil, false
 	}
 	return originsOf(found)
+}
+
+// blendFace reports that f carries the role of a fillet's or a chamfer's face, as
+// also a blend that was on the body before does.
+func blendFace(f *topo.Face) bool {
+	return slices.ContainsFunc(f.Origins, func(o provenance.Ref) bool {
+		return strings.HasPrefix(o.Role, "fillet") || strings.HasPrefix(o.Role, "chamfer")
+	})
 }
 
 // surfaceMark is one number of the surface a face lies on, with its kind: two

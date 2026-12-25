@@ -1559,9 +1559,11 @@ all inherit the same roles, or none of them does. It rides in the payload
 (`Upstream` on the prism, stacked and brep records). Build stores the payload
 without it, and only `Placed` re-attaches it, so a `Transform` or `Copy` keeps
 the inherited roles while a modify op that derives a new record from the
-payload carries none. A `Fillet` is the one exception, the root fillet of a
-`Boss` included: where a face of the body before it inherited a name, the pass
-runs again with that body as the only operand (`boolupstream.AttachFilleted`). A result of any other payload class (a Loft,
+payload carries none. `Fillet` and `Chamfer` are the exception, the root fillet
+of a `Boss` included: where a face of the body before them inherited a name, the
+pass runs again with that body as the only operand (`boolupstream.AttachBlended`).
+A blend's own face lies in no operand face, so step 5 then gives a name only where
+both surfaces are read and, for a face with a blend's role, both outlines too. A result of any other payload class (a Loft,
 revolve or faceted route) inherits nothing from this pass.
 
 **A face that descends from another keeps the two lists apart.** The mesh path

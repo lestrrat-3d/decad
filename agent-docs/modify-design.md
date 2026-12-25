@@ -965,8 +965,13 @@ Two consequences, both load-bearing, and neither is a workaround:
   `Cylindrical()`, `NormalTo`, `ParallelTo`) or on the modify step's own roles.
   Whether a consuming op should additionally carry its ancestor's refs is core
   §9's question; consuming modify results do not inherit ancestor face roles
-  (§14). A `Fillet` of a body whose faces inherited names from a Boolean hands
-  those on, apart from its own roles (prism-boolean-design §11).
+  (§14).
+- **`Fillet` and `Chamfer` of a Boolean's result keep its names.** Where a face
+  of the receiver inherited a name, what is left of each face has every name that
+  face had, kept apart from the operation's own roles (prism-boolean-design §11).
+  A blend's own face never has one. The mesh route always kept them, and the
+  answer must not depend on the route that builds the result. `Shell` still
+  keeps none on the exact routes.
 
 The body's own `Origin()` is the modify step, role `"body"`. Roles derive from
 the record and the deterministic walk order, so a replay reproduces every one of
@@ -1048,7 +1053,7 @@ Part R resolves the former reach questions:
   cap-loop chamfer: boxes may still decide a pair, and every other requested
   pair reads `Suspect` until that reader lands;
 - `ShellClosed(b, t)` spells a closed shell and takes no selector;
-- consuming modify results do not inherit ancestor face roles, but for the `Fillet` of a Boolean's result (§9);
+- consuming modify results do not inherit ancestor face roles, but for `Fillet` and `Chamfer` of a Boolean's result (§9);
 - `Asymmetric` carries a reference face + second distance;
 - `TangentChain` expands only through proven analytic G1 continuations;
 - revolve meridian junctions reuse the exact section rewrite;
