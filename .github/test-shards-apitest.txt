@@ -1740,6 +1740,8 @@
 7	0.01	TestWallSolidCylinder
 7	2.90	TestWebPathJoinsALineArcLineChain
 7	0.01	TestWebPathRefusals
+7	0.06	TestSTEPWritesAnAnalyticSolidWithoutAMesh
+7	0.03	TestSTEPRunsNoCheckOfAMeshBoolean
 8	0.01	TestArcEdgeAxisFollowsWalkSense
 8	0.01	TestArrangeTurnsBodiesToFitTheBed
 8	6.50	TestBlendChainEndsOnRamp

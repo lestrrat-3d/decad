@@ -57,35 +57,36 @@ func writeSTL(ctx context.Context, w io.Writer, mesh meshSource) error {
 	if err != nil {
 		return fmt.Errorf("export: STL: %w", err)
 	}
+	// Each vertex is a corner of several facets, and a shortest-form float is the
+	// writer's main cost. Its text is made once and copied for every use.
+	text := make([]byte, 0, 48*len(vertices))
+	ends := make([]int, len(vertices)+1)
+	for i, v := range vertices {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		text = appendPoint(text, v)
+		ends[i+1] = len(text)
+	}
+	var last r3.Vec
+	var lastText []byte
 	for i, tri := range triangles {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		normal := normals[i]
-		line = append(line[:0], "  facet normal "...)
-		line = appendCoord(line, normal.X)
-		line = append(line, ' ')
-		line = appendCoord(line, normal.Y)
-		line = append(line, ' ')
-		line = appendCoord(line, normal.Z)
-		line = append(line, '\n')
-		_, _ = out.Write(line)
-		line = append(line[:0], "    outer loop\n"...)
-		_, _ = out.Write(line)
-		for _, index := range tri {
-			v := vertices[index]
-			line = append(line[:0], "      vertex "...)
-			line = appendCoord(line, v.X)
-			line = append(line, ' ')
-			line = appendCoord(line, v.Y)
-			line = append(line, ' ')
-			line = appendCoord(line, v.Z)
-			line = append(line, '\n')
-			_, _ = out.Write(line)
+		// Facets of one flat face follow each other and share a normal.
+		if normal := normals[i]; i == 0 || normal != last {
+			last, lastText = normal, appendPoint(lastText[:0], normal)
 		}
-		line = append(line[:0], "    endloop\n"...)
-		_, _ = out.Write(line)
-		line = append(line[:0], "  endfacet\n"...)
+		line = append(line[:0], "  facet normal "...)
+		line = append(line, lastText...)
+		line = append(line, "\n    outer loop\n"...)
+		for _, index := range tri {
+			line = append(line, "      vertex "...)
+			line = append(line, text[ends[index]:ends[index+1]]...)
+			line = append(line, '\n')
+		}
+		line = append(line, "    endloop\n  endfacet\n"...)
 		_, _ = out.Write(line)
 	}
 	line = append(line[:0], "endsolid decad\n"...)
@@ -183,6 +184,15 @@ func (sw *stickyWriter) write(p []byte) {
 		return
 	}
 	_, sw.err = sw.w.Write(p)
+}
+
+// appendPoint appends p's three coordinates, separated by one space.
+func appendPoint(dst []byte, p r3.Vec) []byte {
+	dst = appendCoord(dst, p.X)
+	dst = append(dst, ' ')
+	dst = appendCoord(dst, p.Y)
+	dst = append(dst, ' ')
+	return appendCoord(dst, p.Z)
 }
 
 func appendCoord(dst []byte, x float64) []byte {
