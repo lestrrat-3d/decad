@@ -44,10 +44,17 @@ representation through the same rigid placement as a solid part.
 
 ## Geometry contract
 
-- Request `Body.Tessellate` at `VerifyBoundary` before either writer path.
-  Its closed boundary is the shared admission check. The writer runs no check
-  that an operation left to `Document.Verify`: it writes a solid or sheet whose checks
-  are unrun, and returns a refusal that `Verify` has already found.
+- The writer runs no check that an operation left to `Document.Verify`: it writes a solid or sheet whose checks
+  are unrun, and returns a refusal that `Verify` has already found (`stepVerification`).
+  - The faceted writer and the sheet writer request `Body.Tessellate` at `VerifyNone`. That level builds the same
+    mesh and audits that it is closed, or manifold with boundary; it runs neither the facet-contact audit nor a
+    check the body carries. The writer's own walk of the mesh (`checkMesh`) is its admission check.
+  - The analytic writer requests no mesh. It reads the body's own faces and edges, and admits them only where every
+    edge of its loops lies between two faces (`edgesPaired`); any other body
+    takes the faceted writer. It refuses the chord tolerances `Body.Tessellate` refuses as arguments.
+  - Where `Verify` has found a check of the body failing, both writers request `Body.Tessellate` at `VerifyBoundary`
+    and return what it returns.
+  - The file states no tolerance or uncertainty, so it claims nothing tighter than the body's own bound.
 - Admit one valid `BodySolid` of one or more lumps, each with one outer shell
   and any number of void shells (§9). Sheets follow Sheet geometry above. Refuse a mesh whose connected
   facet sets do not match the body's shells one to one.

@@ -14,6 +14,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/closedstep"
 	"github.com/lestrrat-3d/decad/internal/edgetable"
 	"github.com/lestrrat-3d/decad/internal/facedeparture"
+	"github.com/lestrrat-3d/decad/internal/heldproof"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stationbound"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/step"
@@ -132,9 +134,10 @@ type stepPlan struct {
 	faceLabels []int
 }
 
-// planSTEPBody admits body, a non-nil solid, and picks its writer arm: it
-// tessellates at tol with the boundary verified and checks the mesh against
-// the body's shells. ctx must not be nil.
+// planSTEPBody admits body, a non-nil solid, and picks its writer arm. The
+// faceted arm tessellates at tol and checks the mesh against the body's
+// shells; the analytic arm reads the body's own record. Neither runs a check
+// the body carries (stepVerification). ctx must not be nil.
 func planSTEPBody(ctx context.Context, body *decad.Body, tol units.Value) (stepPlan, error) {
 	return planSTEPBodyMode(ctx, body, tol, false)
 }
@@ -142,7 +145,11 @@ func planSTEPBody(ctx context.Context, body *decad.Body, tol units.Value) (stepP
 func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, forceFaceted bool) (stepPlan, error) {
 	var cylinders map[*decad.Face]cylinderWallOrientation
 	if body.Kind() == decad.BodySheet {
-		mesh, err := body.Tessellate(ctx, tol, decad.WithVerification(decad.VerifyBoundary))
+		level, err := stepVerification(ctx, body, tol)
+		if err != nil {
+			return stepPlan{}, err
+		}
+		mesh, err := body.Tessellate(ctx, tol, decad.WithVerification(level))
 		if err != nil {
 			return stepPlan{}, err
 		}
@@ -169,6 +176,10 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 	if body.Kind() != decad.BodySolid || !body.IsSolid() {
 		return stepPlan{}, fmt.Errorf("export: STEP: %w: body does not enclose a valid region", decad.ErrNotSolid)
 	}
+	level, err := stepVerification(ctx, body, tol)
+	if err != nil {
+		return stepPlan{}, err
+	}
 	shells := body.Shells()
 	voids := 0
 	for _, shell := range shells {
@@ -177,25 +188,10 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 		}
 	}
 
-	mesh, err := body.Tessellate(ctx, tol, decad.WithVerification(decad.VerifyBoundary))
-	if err != nil {
-		return stepPlan{}, err
-	}
-	vertices, triangles := mesh.Vertices(), mesh.Triangles()
-	components, count, err := checkMesh(ctx, vertices, triangles)
-	if err != nil {
-		return stepPlan{}, err
-	}
-	if count != len(shells) {
-		return stepPlan{}, fmt.Errorf("export: STEP: %w: the mesh holds %d connected shells and the body %d",
-			decad.ErrUnsupported, count, len(shells))
-	}
-
 	// A cavity or a second lump writes through the faceted arm only: the analytic
 	// arm builds the faces of one outer shell.
 	analytic := false
 	var closed *closedstep.Coverage
-	var solids []meshSolid
 	if !forceFaceted && voids == 0 && len(shells) == 1 {
 		if tagsUndeparted(body) && len(body.Faces()) == 1 {
 			c, ok, e := admitClosedSTEP(ctx, body)
@@ -211,8 +207,29 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 			if cylinders, analytic, err = admitAnalyticSTEP(ctx, body); err != nil {
 				return stepPlan{}, err
 			}
+			analytic = analytic && edgesPaired(body)
 		}
 	}
+	if analytic && level == decad.VerifyNone {
+		// The analytic arm writes the body's own faces and edges and needs no mesh.
+		return stepPlan{analytic: true, closed: closed, cylinders: cylinders}, nil
+	}
+
+	mesh, err := body.Tessellate(ctx, tol, decad.WithVerification(level))
+	if err != nil {
+		return stepPlan{}, err
+	}
+	vertices, triangles := mesh.Vertices(), mesh.Triangles()
+	components, count, err := checkMesh(ctx, vertices, triangles)
+	if err != nil {
+		return stepPlan{}, err
+	}
+	if count != len(shells) {
+		return stepPlan{}, fmt.Errorf("export: STEP: %w: the mesh holds %d connected shells and the body %d",
+			decad.ErrUnsupported, count, len(shells))
+	}
+
+	var solids []meshSolid
 	var labels []int
 	if !analytic {
 		sources := mesh.SourceFaces()
@@ -227,6 +244,43 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 		analytic: analytic, closed: closed, cylinders: cylinders, vertices: vertices, triangles: triangles,
 		components: components, solids: solids, faceLabels: labels,
 	}, nil
+}
+
+// stepVerification is the level the writer asks the body's mesh at. The writer
+// runs no check the body carries: those are Document.Verify's
+// (agent-docs/step-export-design.md, geometry contract), so it asks for
+// VerifyNone, which chords and audits the same closed mesh. Where a
+// verification has already found a check failing it asks for VerifyBoundary,
+// whose answer is that check's refusal. It refuses a tol no mesh accepts, so
+// the arm that builds no mesh refuses the same arguments.
+func stepVerification(ctx context.Context, body *decad.Body, tol units.Value) (decad.Verification, error) {
+	chord, err := sectionrecord.MagnitudeIn(tol, units.Length, units.Millimeter, "the chord tolerance")
+	if err != nil {
+		return 0, err
+	}
+	if chord == 0 {
+		return 0, fmt.Errorf("export: STEP: %w: a zero chord tolerance admits no chord", decad.ErrDegenerate)
+	}
+	if _, refusal := heldproof.Passed(ctx, body); refusal != nil {
+		return decad.VerifyBoundary, nil
+	}
+	return decad.VerifyNone, nil
+}
+
+// edgesPaired reports whether every edge of body's loops lies between two
+// faces. The analytic arm writes each edge once for both faces, so this is what
+// closes its shell; the faceted arm reads the same from its mesh (checkMesh).
+func edgesPaired(body *decad.Body) bool {
+	for _, face := range body.Faces() {
+		for _, loop := range face.Loops() {
+			for _, edge := range loop.Edges() {
+				if len(edge.Faces()) != 2 {
+					return false
+				}
+			}
+		}
+	}
+	return true
 }
 
 // faceLabels numbers each triangle's source face from 0 by first appearance in triangle order
