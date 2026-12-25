@@ -612,6 +612,9 @@ patches it names alone, from the kept whole answer too: a refusal over loose pat
 is loose, or where it names a patch the check read itself while one the check took over from an operand is loose, since the
 check reads its own patches with those in the facets' bounds (`HeldCheck.refusalFor`). A loose patch elsewhere says nothing
 to it. So `Tessellate`, a Boolean or an edit gives the same result before and after `Mesh.Bound`, `Body.Bounds` or `Verify`.
+A Boolean that keeps the places of its operands' volume errors (`locatePair`) likewise never asks whether an operand's check
+has refused (`Body.Unproven` is `Verify`'s alone): it gives them up only where its own attempt read all the patches of an
+operand and they refuse (`operandSurfaces.whole`).
 
 **Later Booleans** (`readNearSurfaces`). A Boolean reads only the patches that the other operand's mesh comes within `margin`
 of, for `margin` 32 times the larger of the edge's radius and the pair's coarsest facet bound, and at least `1e-6` of the largest
