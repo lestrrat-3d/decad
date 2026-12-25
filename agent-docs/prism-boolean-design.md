@@ -247,6 +247,18 @@ in that frame. Each segment is one budget step.
   scale meshes it anew at its own chord, so the area bound follows that chord. The
   rim edges of its holes are concave under `Edge.IsConvex`.
 
+**Second operand of a Union on its own plane.** A `Union` restates its second operand
+the same way (`prismboolean.OwnPlaneUnion`), under the same conditions on both
+operands, and then takes the equal-interval route of §3.2 and Part G §3's A1. It
+runs last too, and its result must carry no section displacement. Every miss,
+every refusal of those routes and a record the build does not take keep the mesh
+path. `Intersect` does not restate.
+
+An arc drawn on a plane that faces the other way has no image where its two ends
+are not exactly as far from its centre: the image swaps the ends, and an arc's
+radius is its start's distance from the centre, so the swap would state another
+circle. Such a tool keeps the mesh path, for a `Cut` and a `Union` alike.
+
 G5 obtains `s` by dividing the largest-magnitude nonzero component of G3's
 exact composed-origin difference by the corresponding component of its exact
 transformed axis vector `R·N` (`N` when the common transform basis is the

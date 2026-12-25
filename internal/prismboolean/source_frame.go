@@ -65,7 +65,9 @@ func (c frameChange) point(p momentinput.Point2) (momentinput.Point2, bool) {
 // face opposite ways turn a loop's walk around, so there the image lists the
 // segments from last to first and swaps the ends of each. An arc still runs
 // counter-clockwise from its start to its end then, and a circle's record does
-// not see the change. Each segment charges budget one step.
+// not see the change. An arc whose ends are not exactly as far from its centre
+// has no image there: the swap would change its radius. Each segment charges
+// budget one step.
 func (c frameChange) loop(budget *proofbound.WorkBudget, in momentinput.LoopRecord) (momentinput.LoopRecord, bool, error) {
 	if c.same {
 		return in, true, nil
@@ -96,6 +98,11 @@ func (c frameChange) loop(budget *proofbound.WorkBudget, in momentinput.LoopReco
 			s.End, b = c.point(s.End)
 			s.Center, m = c.point(s.Center)
 			if c.Flip {
+				// An arc's radius is its start's distance from the centre, so the
+				// swap keeps the circle only where the end stands as far.
+				if !sameRadius(s.Center, s.Start, s.End) {
+					return out, false, nil
+				}
 				s.Start, s.End = s.End, s.Start
 			}
 			out.Segments[at] = s
@@ -105,6 +112,21 @@ func (c frameChange) loop(budget *proofbound.WorkBudget, in momentinput.LoopReco
 		}
 	}
 	return out, true, nil
+}
+
+// sameRadius reports whether p and q stand exactly as far from center.
+func sameRadius(center, p, q momentinput.Point2) bool {
+	square := func(at momentinput.Point2) *big.Rat {
+		cu, cv, u, v := proof.FloatRat(center.U), proof.FloatRat(center.V), proof.FloatRat(at.U), proof.FloatRat(at.V)
+		if cu == nil || cv == nil || u == nil || v == nil {
+			return nil
+		}
+		u.Sub(u, cu)
+		v.Sub(v, cv)
+		return u.Add(u.Mul(u, u), v.Mul(v, v))
+	}
+	a, b := square(p), square(q)
+	return a != nil && b != nil && a.Cmp(b) == 0
 }
 
 // plainLevel reports whether a level denotes its held float and no other value.
