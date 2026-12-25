@@ -52,6 +52,19 @@ type BevelPatch struct {
 	Side [2]int
 }
 
+// inward is d, signed to point into the box from its plane on side.
+func inward(side int, d float64) float64 {
+	if side == 0 {
+		return d
+	}
+	return -d
+}
+
+// rationalSumEquals reports whether held is a + b with no rounding.
+func rationalSumEquals(a, b, held float64) bool {
+	return proofarith.FloatRat(held).Cmp(new(big.Rat).Add(proofarith.FloatRat(a), proofarith.FloatRat(b))) == 0
+}
+
 // at is the coordinate inset inside the box plane on side of axis.
 func (bv BoxBevel) at(axis, side int, inset float64) float64 {
 	return bv.Box[axis][side] + inward(side, inset)

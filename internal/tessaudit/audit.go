@@ -3,7 +3,6 @@
 package tessaudit
 
 import (
-	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/patchchain"
 	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
@@ -27,9 +26,6 @@ func BodyAuditsFacetContact(b *topo.Body) bool {
 
 // AuditsFacetContact reports whether tessellating p runs a facet-contact audit.
 func AuditsFacetContact(p topo.Payload) bool {
-	if _, ok := p.(breprecord.AllEdgeChamferPayload); ok {
-		return true
-	}
 	if _, ok := p.(patchchain.Payload); ok {
 		return true
 	}

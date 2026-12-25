@@ -1001,8 +1001,7 @@ are aliases of `patchchain.Payload` and `patchchain.BodyPayload`: their `Placed`
 `coilshell.Payload`: its `Placed` runs `coilshell.BuildBody`. `loftPayload` and
 `chainLoftPayload` are aliases of `loftrecord.Payload` and `loftrecord.ChainPayload`:
 their `Placed` runs `loftrecord.Build` and `loftrecord.BuildChain`. `capBlendPayload` is an alias of
-`capblend.Payload`: its `Placed` runs `capblend.Build`. `allEdgeChamferPayload` is an alias of
-`breprecord.AllEdgeChamferPayload`: its `Placed` runs `breprecord.BuildAllEdgeChamfer`. `brepPayload` is an
+`capblend.Payload`: its `Placed` runs `capblend.Build`. `brepPayload` is an
 alias of `breprecord.Payload`: its `Placed` runs `breprecord.Build`. `twistedSweepPayload` and
 `compositeTwistedSweepPayload` are aliases of `twistsweep.Payload` and `twistsweep.CompositePayload`:
 their `Placed` runs `twistsweep.Eval`. `draftPayload` and `twoSidedDraftPayload` are aliases of

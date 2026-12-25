@@ -1035,7 +1035,7 @@
 5	2.70	TestBossRootFilletRefusesArcEndsOnOneFace
 5	3.60	TestBossRootFilletRefusesHalfCircleArc
 5	0.70	TestBossShapedWithAPilot
-5	0.04	TestBrepChamferAllStraightOuterEdgesPlacementRefusal
+5	0.04	TestBrepChamferAllStraightOuterEdgesAnyPlacement
 5	0.10	TestBrepChamferAllStraightOuterEdgesSetbackAdmission
 5	0.50	TestBrepLoopChamferPublicRoundedPlateExports
 5	0.20	TestBrepLoopFilletCornerCutVerifiesSound
@@ -2038,7 +2038,7 @@
 9	0.01	TestBodyPatchPlanarHoleFillTessellates
 9	0.01	TestBossRefusesAFaceThatIsNeitherPlanarNorCylindrical
 9	0.20	TestBossRibsStandAtTheWallOfARectangularBoss
-9	0.10	TestBrepChamferAllStraightOuterEdgesStagedSurvey
+9	0.10	TestBrepChamferAllStraightOuterEdgesWall
 9	0.02	TestBrepLoopChamferPublicPlateTopLoop
 9	0.80	TestBrepLoopNetworkTessellate
 9	0.10	TestBrepRouteEFilletEndFacesAgree
