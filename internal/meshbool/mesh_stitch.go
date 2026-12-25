@@ -365,7 +365,7 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 				return out, nil
 			}
 		}
-		if ctx.Err() != nil {
+		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 	}
@@ -374,7 +374,7 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 		if err == nil {
 			return out, nil
 		}
-		if ctx.Err() != nil {
+		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 	}

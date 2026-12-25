@@ -415,7 +415,7 @@ func movingHosts(ctx context.Context, verts []r3.Vec, tris [][3]int, allow []flo
 // over. A corner the plain weld joins to such a corner is returned with it: left
 // behind, it would keep the thin facet.
 func needleCorners(ctx context.Context, verts []r3.Vec, tris [][3]int) (map[int]struct{}, error) {
-	var corners map[int]struct{}
+	corners := map[int]struct{}{}
 	near := func(a, b int, steps float64) bool {
 		limit := steps * proofbound.UlpOf(max(largestCoord(verts[a]), largestCoord(verts[b])))
 		d := verts[b].Sub(verts[a])
@@ -438,14 +438,11 @@ func needleCorners(ctx context.Context, verts []r3.Vec, tris [][3]int) (map[int]
 			if u.Cross(w).Len() > needleThinUlps*step*max(u.Len(), w.Len()) {
 				continue
 			}
-			if corners == nil {
-				corners = make(map[int]struct{})
-			}
 			corners[a], corners[b] = struct{}{}, struct{}{}
 		}
 	}
-	if corners == nil {
-		return nil, nil
+	if len(corners) == 0 {
+		return corners, nil
 	}
 	for t, tri := range tris {
 		if t%256 == 0 {
