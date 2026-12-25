@@ -119,6 +119,23 @@ func WithTransientIDs(ctx context.Context, d *Document) context.Context {
 	return context.WithValue(ctx, transientIDsKey{}, t)
 }
 
+// WithRecipeIDs is WithTransientIDs for a build that a body put off and that runs under the values of the call that made the
+// body. That call's journal can still be open, where a later stage of the same operation reads the body, and the build then
+// holds a query lease on it until release is called.
+func WithRecipeIDs(ctx context.Context, d *Document) (_ context.Context, release func()) {
+	if journal := identityJournalOf(ctx, d); journal != nil {
+		journal.mu.Lock()
+		closed := journal.closed
+		journal.mu.Unlock()
+		if !closed {
+			if leased, release := BeginTransientIDs(ctx, d); release != nil {
+				return leased, release
+			}
+		}
+	}
+	return WithTransientIDs(ctx, d), func() {}
+}
+
 func transientOf(ctx context.Context, d *Document) *transientIDs {
 	if ctx == nil {
 		return nil

@@ -493,7 +493,8 @@ func (f *Face) Origins() []FeatureRef // provenance: every feature role that cre
                                       // may merge coplanar faces, and a merged face carries ALL contributing
                                       // roles, an analytic Boolean's face adds the roles of every operand
                                       // face it provably shares area with (prism-boolean §11); FaceCreatedBy
-                                      // matches on any of them
+                                      // matches on any of them. An operation that makes its own tool, as CutExtrude
+                                      // does, reserves that tool's FeatureID, so no later feature gets it
 
 type Loop struct{ /* ... */ }
 

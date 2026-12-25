@@ -3713,6 +3713,13 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   refusal is the answer, except that a canceled context is returned as it is.
   Each run records the checks it assumes apart, so a result inherits only those
   of its own run.
+- **Later mesh Booleans.** A Boolean that no exact route takes reads the mesh
+  of an operand ahead of its record, and the record where that is refused. The
+  first step meshed the operand at the chord of a smaller pair, so its mesh is
+  finer than one of the record at the later pair's chord. The result is then
+  the mesh path's own and keeps no recipe. A rounded body that was only cut is
+  the exception: its record meshes as fine at the later pair's chord, for less
+  (`cutShape.finer`, set by `Hooks.FinerMesh`).
 - **One build.** The mesh is built once for a body, for all callers. A body
   whose recipe is refused is read as its record. A recipe whose Boolean shifts
   an operand is refused, because its mesh is another solid than the record.

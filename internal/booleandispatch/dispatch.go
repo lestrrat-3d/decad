@@ -42,6 +42,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveshell"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
+	"github.com/lestrrat-3d/decad/internal/tiltedcut"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
@@ -68,9 +69,14 @@ type Hooks struct {
 	Inset bool
 	// Ordinary leaves out the routes that set Partial.
 	Ordinary bool
+	// StoredMeshes, unless it is nil, gives the shapes that the mesh pipeline reads of the operands. changed is false where
+	// they are the operands themselves. OfStored is set where the result was made of such shapes, and is nil only with it.
+	StoredMeshes func(ctx context.Context, a, b *topo.Body) (ma, mb *topo.Body, changed bool, err error)
+	OfStored     *bool
 	// Partial is set, unless it is nil, where the result is a record that not every operation reads and Ordinary would
-	// give another result.
-	Partial *bool
+	// give another result. FinerMesh, not nil with it, is set too unless the record is a drilled rounded plate: its own mesh
+	// at a later pair's chord is as fine as the one Ordinary gives, and costs less.
+	Partial, FinerMesh *bool
 }
 
 // Analytic runs every route Body tries before the mesh pipeline, in Body's order.
@@ -134,7 +140,7 @@ func straightSweepRoutes(ctx context.Context, op meshbool.OperationKind, env top
 			if err != nil {
 				body = nil
 			} else if hooks.Partial != nil {
-				*hooks.Partial = true
+				*hooks.Partial, *hooks.FinerMesh = true, true
 			}
 			return body, a, b, nil
 		}
@@ -345,7 +351,7 @@ func insideRoundWalls(ctx context.Context, op meshbool.OperationKind, env topo.E
 		return nil, false, ctx.Err()
 	}
 	if hooks.Partial != nil {
-		*hooks.Partial = true
+		*hooks.Partial, *hooks.FinerMesh = true, true
 	}
 	return body, true, nil
 }
@@ -373,6 +379,7 @@ func classBRoute(ctx context.Context, op meshbool.OperationKind, env topo.Env, a
 	}
 	if err == nil && hooks.Partial != nil && (orMesh || hasBands(payload)) {
 		*hooks.Partial = true
+		*hooks.FinerMesh = op != meshbool.OpCut || !hasBands(a)
 	}
 	return found(body, err)
 }
@@ -576,6 +583,27 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		}
 	}
 
+	// The mesh that an earlier step gives is finer than one of the whole record at this pair's chord. A tilted cut of a prism
+	// reads the record itself.
+	if hooks.StoredMeshes != nil && (op == meshbool.OpUnion || !tiltedcut.Candidate(a, b)) {
+		ma, mb, changed, err := hooks.StoredMeshes(ctx, a, b)
+		if err != nil {
+			return nil, err
+		}
+		if changed {
+			body, err := meshPair(ctx, op, env, ma, mb, hooks, scale)
+			if err == nil || ctx.Err() != nil {
+				*hooks.OfStored = err == nil
+				return body, err
+			}
+		}
+	}
+	return meshPair(ctx, op, env, a, b, hooks, scale)
+}
+
+// meshPair is BodyScaled after its exact routes.
+func meshPair(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks, scale float64) (*topo.Body, error) {
 	// A small overlap and a protruding cylindrical tool can each justify
 	// a finer chord. Preserve the existing small-overlap fallback. For the
 	// target-sized request retry only geometric refusals.

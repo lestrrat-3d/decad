@@ -3913,3 +3913,6 @@
 1	0.01	TestFlushArmNamesBothBottoms
 1	0.01	TestUnionFlushBoxesShareWallRoles
 1	0.10	TestFilletOnAWallsOwnCylinderTakesNoName
+1	0.50	TestStepFlushWithAChamferedRimIsSound
+1	0.30	TestSecondRootFilletIsFoundByItsFeature
+1	0.40	TestChamferedBarBlockAndDiscJoinAtOnce

@@ -31,6 +31,8 @@ type cutShape struct {
 	area  atomic.Pointer[float64]
 	// room is how far the corners of the own mesh may still move with its check sure to pass.
 	room float64
+	// finer reports that the mesh route of a later Boolean reads this shape, because it is finer than the record's mesh.
+	finer bool
 	// threads is what the own mesh was built from, or nil for an image. A further thread builds it anew with one more wall.
 	threads *threadpart.Request
 }

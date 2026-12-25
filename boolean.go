@@ -647,20 +647,27 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	if err != nil {
 		return nil, err
 	}
-	var ceiling, partial bool
+	var ceiling, partial, finer bool
 	hooks := booleanHooks(cfg)
-	hooks.Partial = &partial
+	hooks.Partial, hooks.FinerMesh = &partial, &finer
 	hooks.Mesher = pairMeshes{ceiling: &ceiling}
 	hooks.Inset = !cfg.matchingFaces && d.n.DefersBuild(ctx)
+	ofStored := false
+	if !cfg.ordinary && !onMeshes(ctx) && (a.finerSpare() || b.finerSpare()) {
+		hooks.StoredMeshes, hooks.OfStored = storedMeshes(a, b), &ofStored
+	}
 	result, err := bodyResult(booleandispatch.Body(ctx, op, envOf(documentNode(d), ref), bodyNode(a), bodyNode(b), hooks))
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
 	keep := func(result *Body) {
-		if result.turnedHoles() || result.joinedPipe() {
+		if ofStored {
+			result.fromMeshes = true // it is the ordinary result already
+		} else if result.turnedHoles() || result.joinedPipe() {
 			result.keepBoolean(ctx, op, a, b, ref, cfg)
 		} else if !cfg.ordinary && (partial || a.spare != nil || b.spare != nil) {
 			result.keepMesh(ctx, op, a, b, ref, cfg)
+			result.spare.finer = finer || a.finerSpare() || b.finerSpare()
 		}
 	}
 	if err == nil {
