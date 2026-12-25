@@ -82,6 +82,14 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 		}
 		meridianB = restated
 	}
+	meridianA, ownerA, err := cutAtTangentCorners(budget, ra.Profile, meridianB)
+	if err != nil {
+		return Payload{}, false, false, err
+	}
+	meridianB, ownerB, err := cutAtTangentCorners(budget, meridianB, ra.Profile)
+	if err != nil {
+		return Payload{}, false, false, err
+	}
 	// Both meridians are stated in a's plane here, so the map between them is the identity.
 	reexpress, err := prismcells.NewReexpression(ra.Meridian().PlacementOperand(), ra.Meridian().PlacementOperand())
 	if err != nil {
@@ -90,7 +98,7 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 	if !reexpress.Identity {
 		return Payload{}, false, false, nil
 	}
-	s, tags, sceneDelta, err := prismcells.BuildScene(budget, ra.Profile, meridianB, reexpress)
+	s, tags, sceneDelta, err := prismcells.BuildScene(budget, meridianA, meridianB, reexpress)
 	if prismcells.IsWorkLimit(err) {
 		return Payload{}, false, false, nil
 	}
@@ -99,7 +107,7 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 	}
 	// Provenance by segment index requires a distinct scene entity for each
 	// source segment. The scene may deduplicate segments within an operand.
-	if !prismcells.TaggedSegments(tags, len(ra.Profile.Outer.Segments), len(rb.Profile.Outer.Segments)) {
+	if !prismcells.TaggedSegments(tags, len(ownerA), len(ownerB)) {
 		return Payload{}, false, false, nil
 	}
 	profiles, err := prismcells.CellProfiles(ctx, budget, s)
@@ -159,23 +167,35 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 	if err := prismcells.AuditMergeSection(budget, ra.Meridian(), profile); err != nil {
 		return Payload{}, false, false, err
 	}
-	if mirrored {
-		// The restated walk runs backwards; the source faces keep b's own order.
-		for entity, origin := range tags {
-			if origin.IsB {
-				origin.Segment = len(rb.Profile.Outer.Segments) - 1 - origin.Segment
-				tags[entity] = origin
-			}
+	for entity, origin := range tags {
+		if !origin.IsB {
+			origin.Segment = ownerA[origin.Segment]
+		} else if origin.Segment = ownerB[origin.Segment]; mirrored {
+			// The restated walk runs backwards; the source faces keep b's own order.
+			origin.Segment = len(rb.Profile.Outer.Segments) - 1 - origin.Segment
 		}
+		tags[entity] = origin
 	}
 	sources, ok, err := revolveBooleanSources(ctx, source, tags, coincident, chain)
 	if err != nil || !ok {
 		return Payload{}, false, false, err
 	}
+	from := make([]prismcells.Origin, len(chain))
+	for i, edge := range chain {
+		from[i] = tags[edge.Entity]
+	}
 	if pieces != nil {
 		if sources, err = joinSources(budget, sources, pieces); err != nil {
 			return Payload{}, false, false, err
 		}
+		joined := make([]prismcells.Origin, len(pieces))
+		for i, piece := range pieces {
+			joined[i] = from[piece[0]]
+		}
+		from = joined
+	}
+	if profile.Outer, sources, err = joinCutArcs(budget, profile.Outer, sources, from); err != nil {
+		return Payload{}, false, false, err
 	}
 	line := revolveaxis.Line2{
 		AU: ra.Ax.AU, AV: ra.Ax.AV, AUBound: ra.Ax.AUBound, AVBound: ra.Ax.AVBound,
@@ -224,16 +244,27 @@ func joinSources(budget *proofbound.WorkBudget, sources [][]provenance.Ref, piec
 			out[i] = sources[edges[0]]
 			continue
 		}
-		seen := map[provenance.Ref]bool{}
-		for _, k := range edges {
-			for _, ref := range sources[k] {
-				if err := budget.Step(); err != nil {
-					return nil, err
-				}
-				if !seen[ref] {
-					seen[ref] = true
-					out[i] = append(out[i], ref)
-				}
+		refs, err := unionSources(budget, sources, edges...)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = refs
+	}
+	return out, nil
+}
+
+// unionSources lists every name of the given edges once, in the order they come.
+func unionSources(budget *proofbound.WorkBudget, sources [][]provenance.Ref, edges ...int) ([]provenance.Ref, error) {
+	var out []provenance.Ref
+	seen := map[provenance.Ref]bool{}
+	for _, k := range edges {
+		for _, ref := range sources[k] {
+			if err := budget.Step(); err != nil {
+				return nil, err
+			}
+			if !seen[ref] {
+				seen[ref] = true
+				out = append(out, ref)
 			}
 		}
 	}
