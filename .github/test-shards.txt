@@ -25,11 +25,9 @@
 #   shard 10:  175.60s over 39 tests
 #   shard 11:   46.28s over 35 tests
 #   shard 12:  126.17s over 33 tests
-#   shard 13:   142.84s over 46 tests
-#   shard 14:  158.39s over 44 tests
 #   shard 13:  195.04s over 45 tests
 #   shard 14:  191.02s over 45 tests
-#   shard 15:   68.74s over 55 tests
+#   shard 15:   65.45s over 56 tests
 #
 0	4.00	TestDirectWorkCountsTheCap
 0	3.40	TestDirectWorkIsCounted
@@ -683,3 +681,5 @@
 15	4.02	TestSharedConeDroppedTrialLeavesNoState
 15	0.29	TestSharedConeKeptTrialWritesState
 12	4.19	TestSharedConeOppositeSides
+15	0.60	TestVerifyExactPairSharedPose
+15	0.30	TestVerifyExactPairSharedPoseKeepsRefusals
