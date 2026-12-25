@@ -252,7 +252,7 @@
 1	0.01	TestThroughStopDenotedLevelFixtures
 1	0.01	TestTransformKeepsUpstreamRolesOfEveryRecord
 1	0.01	TestUnderflowingSplineAreaPublishesBoundedZero
-1	0.01	TestUnionFlushBoxesShareNoCapRole
+1	0.01	TestUnionFlushBoxesShareCapRoles
 1	1.80	TestUnionFoldCancellationKeepsInputs
 1	0.10	TestUnionHoledSharedSpanExactLines
 1	0.80	TestUnionManyOperationWarnings
@@ -3908,3 +3908,7 @@
 1	1.04	TestTurnedBossesKeepThePlateCapName
 1	0.10	TestBlendsNameOnlyTheRestOfAFace
 1	0.05	TestFilletKeepsUpstreamRoles
+1	0.14	TestCapNamesOnlyTheFaceItShares
+1	0.02	TestPocketNamesDoNotReachTheBottom
+1	0.01	TestFlushArmNamesBothBottoms
+1	0.01	TestUnionFlushBoxesShareWallRoles
