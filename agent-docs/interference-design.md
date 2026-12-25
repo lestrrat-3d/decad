@@ -1170,7 +1170,11 @@ never message matching:
   loops that close within their chord bounds of each other, a bridge that
   pinches, a chorded boundary whose ear clipping stalls. The evaluator owns the
   chord tolerance here, so the caller cannot act on the refusal;
-- positive held intersection whose bound does not clear zero.
+- positive held intersection whose bound does not clear zero;
+- a shell of the measured intersection that rounding left with a volume of
+  exactly zero, as an overlap one float step thick does. Only the intersection's
+  own result reads so (`booleaneval.FlatResultError`). The same defect in an
+  operand stays an error, and the public Boolean keeps `ErrBooleanFailed`.
 
 `performBoolean` maps these to its existing public errors (`ErrBooleanFailed`,
 `ErrDegenerate`, or `ErrUnsupported`). `Verify` maps them to an undecided pair.

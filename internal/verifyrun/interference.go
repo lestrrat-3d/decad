@@ -142,6 +142,11 @@ func MeasuredInterference(ctx context.Context, alloc topo.Alloc, a, b *topo.Body
 			}
 			return vocab.Measurement{}, boundaryaudit.InterferenceOutcomeForExpected(expected), nil
 		}
+		if _, ok := errors.AsType[*booleaneval.FlatResultError](err); ok {
+			// The overlap is too thin for its rounded corners to hold a volume
+			// (agent-docs/interference-design.md §7.1).
+			return vocab.Measurement{}, boundaryaudit.InterferenceUndecided, nil
+		}
 		return vocab.Measurement{}, boundaryaudit.InterferenceUndecided, err
 	}
 	if !positiveVolume(eval.volume) {
