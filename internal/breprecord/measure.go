@@ -10,6 +10,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/filletband"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
@@ -87,7 +89,7 @@ func measureBody(ctx context.Context, bp Payload, btopo *Topology, body *topo.Bo
 // fillet band's patches bulge past their directrices along an oblique axis,
 // so each adds its own extents (filletBandExtent).
 func Bounds(ctx context.Context, bp Payload) (measurement.Box, error) {
-	minC, maxC, bound, err := brepgeom.Bounds(ctx, len(bp.Faces)+len(bp.LoopBands), bp.ExtentAt,
+	minC, maxC, bound, err := brepgeom.Bounds(ctx, len(bp.Faces)+len(bp.LoopBands), bp.extentReader(),
 		bp.SectionDelta(), bp.AxialDelta())
 	if err != nil {
 		return measurement.Box{}, err
@@ -100,11 +102,57 @@ func Bounds(ctx context.Context, bp Payload) (measurement.Box, error) {
 	}, nil
 }
 
-// extentAt adapts one face or band to the shared BRep extent reader.
+// extentReader is ExtentAt for one walk over the items that asks for each
+// item's axes in turn. It resolves a line, arc or circle face's walks on the
+// face's first axis and reads them back on the others; it keeps one face at a
+// time and nothing on the payload. A free-form face resolves at every reading,
+// so its work charges stay per reading, and so does a face whose walks do not
+// resolve, so the reading itself reports the error.
+func (bp Payload) extentReader() brepgeom.ExtentReader {
+	held := -1
+	var walks *momentinput.ProfileWalks
+	return func(ctx context.Context, item int, axis r3.Vec, work *freeform.FreeformWork) (float64, float64, float64, bool, error) {
+		if item != held {
+			held, walks = item, nil
+			if item < len(bp.Faces) {
+				walks = analyticWalks(bp.Faces[item].View(bp.Xform).Profile)
+			}
+		}
+		return bp.extentWith(ctx, item, axis, work, walks)
+	}
+}
+
+// analyticWalks resolves a profile of lines, arcs and circles, which charge no
+// free-form work. It answers nil for any other profile, for one whose walks do
+// not resolve, and for one whose record cannot be compared with itself.
+func analyticWalks(profile momentinput.Profile) *momentinput.ProfileWalks {
+	for _, loop := range append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...) {
+		for _, seg := range loop.Segments {
+			switch seg.(type) {
+			case sectionrecord.LineSeg, sectionrecord.ArcSeg, sectionrecord.CircleSeg:
+			default:
+				return nil
+			}
+		}
+	}
+	walks, err := momentinput.ResolveProfileWalks(profile, nil)
+	if err != nil || !walks.Matches(profile) {
+		return nil
+	}
+	return walks
+}
+
+// ExtentAt adapts one face or band to the shared BRep extent reader.
 func (bp Payload) ExtentAt(ctx context.Context, item int, axis r3.Vec,
 	work *freeform.FreeformWork) (float64, float64, float64, bool, error) {
+	return bp.extentWith(ctx, item, axis, work, nil)
+}
+
+// extentWith is ExtentAt over a face's resolved walks, or nil to resolve them.
+func (bp Payload) extentWith(ctx context.Context, item int, axis r3.Vec,
+	work *freeform.FreeformWork, walks *momentinput.ProfileWalks) (float64, float64, float64, bool, error) {
 	if item < len(bp.Faces) {
-		lo, hi, bound, err := bp.Faces[item].View(bp.Xform).ExtentBoundedAlong(ctx, axis, work, nil)
+		lo, hi, bound, err := bp.Faces[item].View(bp.Xform).ExtentBoundedAlong(ctx, axis, work, walks)
 		return lo, hi, bound, true, err
 	}
 	band := bp.LoopBands[item-len(bp.Faces)]
