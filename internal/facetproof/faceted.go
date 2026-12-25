@@ -156,7 +156,20 @@ const auditParallelMin = 2048
 // stays on the calling goroutine in facet order, so the result and the first
 // error are those of the single-goroutine loop.
 func AuditFacetedMesh(ctx context.Context, verts []r3.Vec, tris [][3]int) (*MeshAudit, error) {
-	return auditFacetedMesh(ctx, verts, tris, orderedwork.EachWorkers(len(tris), auditParallelMin))
+	return auditFacetedMesh(ctx, verts, tris, orderedwork.EachWorkers(len(tris), auditParallelMin), nil)
+}
+
+// AuditFacetedMeshCarried is AuditFacetedMesh that takes the exact vertices
+// and facet determinants rec holds, each a function of the coordinates it
+// stands for, and leaves the complete ones on rec. rec must name verts and
+// tris, or be nil.
+func AuditFacetedMeshCarried(ctx context.Context, verts []r3.Vec, tris [][3]int, rec *topo.Settled) (*MeshAudit, error) {
+	rec = rec.Of(verts, tris)
+	audit, err := auditFacetedMesh(ctx, verts, tris, orderedwork.EachWorkers(len(tris), auditParallelMin), rec)
+	if err == nil && rec != nil {
+		rec.XVerts, rec.Det, rec.DetSet = audit.XVerts, audit.Det, nil
+	}
+	return audit, err
 }
 
 // trisIndexVerts reports whether every facet corner names a vertex.
@@ -171,7 +184,7 @@ func trisIndexVerts(tris [][3]int, n int) bool {
 	return true
 }
 
-func auditFacetedMesh(ctx context.Context, verts []r3.Vec, tris [][3]int, workers int) (*MeshAudit, error) {
+func auditFacetedMesh(ctx context.Context, verts []r3.Vec, tris [][3]int, workers int, rec *topo.Settled) (*MeshAudit, error) {
 	if len(tris) == 0 {
 		return nil, fmt.Errorf(`%w: the boolean result holds no boundary`, decaderr.ErrBooleanFailed)
 	}
@@ -187,21 +200,34 @@ func auditFacetedMesh(ctx context.Context, verts []r3.Vec, tris [][3]int, worker
 		workers = 1
 	}
 	audit := &MeshAudit{XVerts: make([]proof.Xpt, len(verts))}
+	// xvert and facetDet take a carried value where rec holds one.
+	xvert := func(i int) proof.Xpt {
+		if rec != nil && len(rec.XVerts) == len(verts) && rec.XVerts[i].X != nil {
+			return rec.XVerts[i]
+		}
+		return proof.XptOf(verts[i])
+	}
+	facetDet := func(fi int) proof.Dyadic {
+		if rec != nil && len(rec.Det) == len(tris) && (rec.DetSet == nil || rec.DetSet[fi]) {
+			return rec.Det[fi]
+		}
+		return floatFacetDeterminant(verts, tris[fi])
+	}
 	if workers < 2 {
-		for i, v := range verts {
+		for i := range verts {
 			if i%256 == 0 {
 				if err := ctx.Err(); err != nil {
 					return nil, err
 				}
 			}
-			audit.XVerts[i] = proof.XptOf(v)
+			audit.XVerts[i] = xvert(i)
 		}
 	} else {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		if _, err := orderedwork.Each(len(verts), workers, 512, ctx.Err, func(i int) error {
-			audit.XVerts[i] = proof.XptOf(verts[i])
+			audit.XVerts[i] = xvert(i)
 			return nil
 		}); err != nil {
 			return nil, err
@@ -232,8 +258,7 @@ func auditFacetedMesh(ctx context.Context, verts []r3.Vec, tris [][3]int, worker
 		}
 		preDet = make([]proof.Dyadic, len(tris))
 		if _, err := orderedwork.Each(len(tris), workers, 256, ctx.Err, func(fi int) error {
-			t := tris[fi]
-			preDet[fi] = floatFacetDeterminant(verts, t)
+			preDet[fi] = facetDet(fi)
 			return nil
 		}); err != nil {
 			return nil, err
@@ -261,7 +286,7 @@ func auditFacetedMesh(ctx context.Context, verts []r3.Vec, tris [][3]int, worker
 			if preDet != nil {
 				term = preDet[fi]
 			} else {
-				term = floatFacetDeterminant(verts, tris[fi])
+				term = facetDet(fi)
 				det[fi] = term
 			}
 			total.Add(term)

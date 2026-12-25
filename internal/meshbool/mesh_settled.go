@@ -27,39 +27,65 @@ func operandSide(second bool) int {
 	return 0
 }
 
-// settle records, for a stitch whose rounding welded, dropped and split
-// nothing, which of its vertices and facets the next stitch may take as
-// already scanned. exact is the number of exact vertices and tris the facets
-// the needle flip and the rounding were given, after the flip.
+// settle records which vertices and facets of the stitched mesh the next
+// stitch may take as already scanned. exact is the number of exact vertices,
+// tris the facets the rounding was given, after the needle flip, and keys each
+// exact vertex's key.
+//
+// A held vertex is Exact when it stands for one exact vertex and equals it. A
+// facet is settled when its three corners are Exact and the edge scan left a
+// facet on the same three exact vertices that the needle flip did not rewrite.
+// A weld, a dropped facet or a split of a nearly flat facet therefore unmarks
+// only the vertices and facets it changed.
 func (m *StitchedMesh) settle(exact int, tris [][3]int, keys []string) {
-	defer func() {
-		if m.Settled != nil && len(m.area) == len(m.Tris) {
-			m.Settled.Area = m.area
-		}
-		m.scanned, m.area = nil, nil
-	}()
-	if m.scanned == nil || len(m.Verts) != exact || len(m.Tris) != len(tris) || len(m.split) != 0 {
+	scanned, remap, area := m.scanned, m.remap, m.area
+	m.scanned, m.remap, m.area = nil, nil, nil
+	if scanned == nil || len(remap) != exact {
 		m.Settled = topo.NewSettled(m.Verts, m.Tris, nil, nil)
+		m.carry()
 		return
 	}
 	ok := make([]bool, len(m.Verts))
 	for v := range ok {
 		ok[v] = m.moved == nil || !m.moved[v]
 	}
+	kept := func(ti int) bool { return m.flips == 0 || scanned[ti] == tris[ti] }
 	facet := make([]bool, len(m.Tris))
-	for t, tri := range m.Tris {
-		facet[t] = ok[tri[0]] && ok[tri[1]] && ok[tri[2]] && (m.flips == 0 || m.scanned[t] == tris[t])
-	}
-	m.Settled = topo.NewSettled(m.Verts, m.Tris, ok, facet)
-	// With no weld, held vertex v stands for exact vertex v, and one the
-	// rounding left alone has that exact vertex's key.
-	if m.Settled != nil && len(keys) == len(m.Verts) {
-		for v := range keys {
-			if !ok[v] {
-				keys[v] = ""
+	aligned := len(m.Verts) == exact && len(m.Tris) == len(tris) && len(m.split) == 0
+	if aligned {
+		for t, tri := range m.Tris {
+			facet[t] = ok[tri[0]] && ok[tri[1]] && ok[tri[2]] && kept(t)
+		}
+	} else {
+		left := make(map[[3]int]struct{}, len(tris))
+		for ti, tri := range tris {
+			if kept(ti) {
+				left[[3]int{remap[tri[0]], remap[tri[1]], remap[tri[2]]}] = struct{}{}
 			}
 		}
-		m.Settled.Keys = keys
+		for t, tri := range m.Tris {
+			if ok[tri[0]] && ok[tri[1]] && ok[tri[2]] {
+				_, facet[t] = left[tri]
+			}
+		}
+	}
+	m.Settled = topo.NewSettled(m.Verts, m.Tris, ok, facet)
+	if m.Settled == nil {
+		return
+	}
+	m.carry()
+	if len(area) == len(m.Tris) {
+		m.Settled.Area = area
+	}
+	// An Exact held vertex stands for one exact vertex and has its key.
+	if len(keys) == exact {
+		held := make([]string, len(m.Verts))
+		for i, h := range remap {
+			if ok[h] {
+				held[h] = keys[i]
+			}
+		}
+		m.Settled.Keys = held
 	}
 }
 
@@ -190,11 +216,11 @@ type stitchFrom struct {
 	around []int32
 }
 
-// from returns the relation to the first operand, or nil when its record holds
-// nothing to carry.
+// from returns the relation to the first operand, or nil when the stitch was
+// not given it.
 func (w *wholeWeld) from() *stitchFrom {
 	op := w.ops[0]
-	if op.Settled == nil || op.Settled.Area == nil || len(w.at[0]) == 0 {
+	if len(w.at[0]) == 0 || len(op.Tris) == 0 {
 		return nil
 	}
 	f := &stitchFrom{op: op}
@@ -242,16 +268,17 @@ func (f *stitchFrom) preArea(out *StitchedMesh, remap []int, welded [][3]int, ke
 			held[remap[i]] = v
 		}
 	}
+	out.from, out.heldFrom = f, held
+	var carried []proofbound.AreaTerm
+	if f.op.Settled != nil {
+		carried = f.op.Settled.Area
+	}
 	area, terms := proofbound.PerturbedAreaUpperCarried(out.Verts, welded, out.Round, func(i int) (proofbound.AreaTerm, bool) {
-		t := welded[i]
-		a, b, c := int(held[t[0]])-1, int(held[t[1]])-1, int(held[t[2]])-1
-		if a < 0 || b < 0 || c < 0 {
+		if carried == nil {
 			return proofbound.AreaTerm{}, false
 		}
-		for _, o := range f.around[f.first[a]:f.first[a+1]] {
-			if f.op.Tris[o] == [3]int{a, b, c} {
-				return f.op.Settled.Area[o], true
-			}
+		if o := f.same(held, welded[i]); o >= 0 {
+			return carried[o], true
 		}
 		return proofbound.AreaTerm{}, false
 	})
@@ -259,4 +286,57 @@ func (f *stitchFrom) preArea(out *StitchedMesh, remap []int, welded [][3]int, ke
 		terms = nil
 	}
 	return area, terms
+}
+
+// same returns the operand facet whose three corners are the held corners of
+// t, in order, or -1. held is one more than the operand vertex each held
+// vertex equals.
+func (f *stitchFrom) same(held []int32, t [3]int) int {
+	a, b, c := int(held[t[0]])-1, int(held[t[1]])-1, int(held[t[2]])-1
+	if a < 0 || b < 0 || c < 0 {
+		return -1
+	}
+	for _, o := range f.around[f.first[a]:f.first[a+1]] {
+		if f.op.Tris[o] == [3]int{a, b, c} {
+			return int(o)
+		}
+	}
+	return -1
+}
+
+// carry gives the record of the stitched mesh what the first operand's record
+// holds of the vertices and facets the mesh copies, and which facets those
+// are.
+func (m *StitchedMesh) carry() {
+	f, held := m.from, m.heldFrom
+	m.from, m.heldFrom = nil, nil
+	if f == nil || m.Settled == nil || len(held) != len(m.Verts) {
+		return
+	}
+	same := make([]int32, len(m.Tris))
+	for t, tri := range m.Tris {
+		same[t] = int32(f.same(held, tri))
+	}
+	m.Settled.SetSame(f.op.Verts, f.op.Tris, same)
+	op := f.op.Settled
+	if op == nil {
+		return
+	}
+	if op.XVerts != nil {
+		m.Settled.XVerts = make([]proof.Xpt, len(m.Verts))
+		for h, v := range held {
+			if v != 0 {
+				m.Settled.XVerts[h] = op.XVerts[v-1]
+			}
+		}
+	}
+	if op.Det != nil && op.DetSet == nil {
+		m.Settled.Det = make([]proof.Dyadic, len(m.Tris))
+		m.Settled.DetSet = make([]bool, len(m.Tris))
+		for t, o := range same {
+			if o >= 0 {
+				m.Settled.Det[t], m.Settled.DetSet[t] = op.Det[o], true
+			}
+		}
+	}
 }

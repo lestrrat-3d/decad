@@ -68,6 +68,13 @@ func (c *conformSession) once(ctx context.Context, budget *proofbound.WorkBudget
 // conformRounds runs conforming rounds until one splits nothing, each round
 // charging the budget newBudget returns. It refuses after the seventh round.
 func conformRounds(ctx context.Context, newBudget func() *proofbound.WorkBudget, verts []proof.Xpt, approx []r3.Vec,
+	tris *[][3]int, src *[]int, bounds *[]float64, xbeta []float64) error {
+	return conformRoundsSettled(ctx, newBudget, verts, approx, tris, src, bounds, xbeta, nil)
+}
+
+// conformRoundsSettled is conformRounds whose first round skips the edges
+// settled reports as proven to hold no vertex; settled may be nil.
+func conformRoundsSettled(ctx context.Context, newBudget func() *proofbound.WorkBudget, verts []proof.Xpt, approx []r3.Vec,
 	tris *[][3]int, src *[]int, bounds *[]float64, xbeta []float64, settled func(ti, a, b int, tau2 float64) bool) error {
 	session := conformSession{settled: settled}
 	for round := 0; ; round++ {

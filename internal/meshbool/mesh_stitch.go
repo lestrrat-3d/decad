@@ -68,6 +68,12 @@ type StitchedMesh struct {
 	// facets as the edge scan left them, in exact vertex numbers, and flips
 	// how many the needle flip rewrote after it.
 	moved []bool
+	// from and heldFrom relate the held vertices to the first operand's
+	// (stitchFrom) until settle reads them.
+	from     *stitchFrom
+	heldFrom []int32
+	// remap gives each exact vertex's held vertex.
+	remap []int
 	// area holds the area term of each facet of Tris, or nil.
 	area    []proofbound.AreaTerm
 	scanned [][3]int
@@ -214,7 +220,7 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 		approx[i] = p.Vec()
 	}
 	newBudget := func() *proofbound.WorkBudget { return proofbound.NewWorkBudget(ctx) }
-	if err := conformRounds(ctx, newBudget, xverts, approx, &tris, &src, &facetBound, xbeta, whole.settledEdges(approx, len(tris))); err != nil {
+	if err := conformRoundsSettled(ctx, newBudget, xverts, approx, &tris, &src, &facetBound, xbeta, whole.settledEdges(approx, len(tris))); err != nil {
 		return nil, err
 	}
 	if opts.Coplanar != nil {
@@ -229,7 +235,7 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 			return nil, err
 		}
 		if changed {
-			out, err := finishStitch(ctx, simplified.Xverts, simplified.Approx, simplified.Xbeta,
+			out, err := finishStitchFrom(ctx, simplified.Xverts, simplified.Approx, simplified.Xbeta,
 				simplified.Tris, simplified.Src, simplified.FacetBound, nil)
 			if opts.inject != nil {
 				out, err = nil, opts.inject
@@ -245,7 +251,7 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 			}
 		}
 	}
-	out, err := finishStitch(ctx, xverts, approx, xbeta, tris, src, facetBound, whole.from())
+	out, err := finishStitchFrom(ctx, xverts, approx, xbeta, tris, src, facetBound, whole.from())
 	if err != nil {
 		return nil, err
 	}
@@ -265,6 +271,13 @@ var errRoundedBoundary = fmt.Errorf(`%w: the rounded boundary does not close`, d
 // flip, the closure audit and the rounding. It edits tris,
 // src and facetBound in place.
 func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
+	tris [][3]int, src []int, facetBound []float64) (*StitchedMesh, error) {
+	return finishStitchFrom(ctx, xverts, approx, xbeta, tris, src, facetBound, nil)
+}
+
+// finishStitchFrom is finishStitch that reuses what the first operand's
+// record holds of the facets the result copies (stitchFrom); from may be nil.
+func finishStitchFrom(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
 	tris [][3]int, src []int, facetBound []float64, from *stitchFrom) (*StitchedMesh, error) {
 	// A needle's apex can round across its longest edge, which no float-box
 	// move clears; flipping that edge where the exact surface allows it keeps
@@ -565,6 +578,7 @@ func roundStitchedAt(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, x
 	// The pre-round surface: every facet the exact stitch produced, dropped
 	// ones included, measured on the held vertices and inflated by the
 	// rounding they may each have travelled (internal/proofbound/bounds.go, proofbound.PerturbedAreaUpper).
+	out.remap = remap
 	out.PreArea, out.area = from.preArea(out, remap, welded, len(split) == 0 && !slices.Contains(dropped, true))
 	var droppedTris [][3]int
 	for ti := range tris {

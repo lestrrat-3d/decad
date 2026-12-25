@@ -1336,7 +1336,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			err = fmt.Errorf("%w: bounded result audit refused", decaderr.ErrUnsupported)
 		}
 	} else {
-		audit, err = facetproof.AuditFacetedMesh(ctx, payload.Verts, payload.Tris)
+		audit, err = facetproof.AuditFacetedMeshCarried(ctx, payload.Verts, payload.Tris, payload.Settled)
 	}
 	if err != nil {
 		return Evaluation{}, err
@@ -1361,9 +1361,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if err := ctx.Err(); err != nil {
 		return Evaluation{}, err
 	}
+	defer payload.Settled.Release()
 	ev := Evaluation{Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
 	if located {
-		held := heldmass.Held{Verts: payload.Verts, Tris: payload.Tris}
+		held := heldmass.Held{Verts: payload.Verts, Tris: payload.Tris, Same: payload.Settled.SameOf(ma.Vertices, ma.Triangles)}
 		moved := payload.MeshBound
 		ev.mass = func(ctx context.Context) (*heldmass.Reading, error) {
 			return pair.mass(ctx, op, a, b, ma, mb, held, roundVol, moved, volumeBound)
