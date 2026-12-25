@@ -13,6 +13,9 @@ import (
 type keptPoints struct {
 	byCenter map[Point2][]Point2
 	recorded map[Carrier]struct{}
+	// spans holds, for a point kept over some levels alone (KeepOver), the
+	// level pairs it is kept between; a point with none is kept at every height.
+	spans map[[2]Point2][][2]int
 	// claimed is the crossing each point stands for.
 	claimed map[Point2]ubKey
 }
@@ -30,10 +33,51 @@ func (b *Engine) Keep(center, p Point2) {
 		k.claimed = map[Point2]ubKey{}
 	}
 	center.U, center.V, p.U, p.V = center.U+0, center.V+0, p.U+0, p.V+0
+	delete(k.spans, [2]Point2{center, p})
 	if slices.Contains(k.byCenter[center], p) {
 		return
 	}
 	k.byCenter[center] = append(k.byCenter[center], p)
+}
+
+// KeepOver is Keep for an end that the operand holds only between the heights
+// z0 and z1: a build by level (SplitByLevel) cuts the circle's wall and rims
+// there between those heights alone.
+func (b *Engine) KeepOver(center, p Point2, z0, z1 float64) {
+	center.U, center.V, p.U, p.V = center.U+0, center.V+0, p.U+0, p.V+0
+	key := [2]Point2{center, p}
+	fresh := !slices.Contains(b.kept.byCenter[center], p)
+	k0, ok0 := b.LevelAt[z0]
+	k1, ok1 := b.LevelAt[z1]
+	if !ok0 || !ok1 || (!fresh && b.kept.spans[key] == nil) {
+		b.Keep(center, p) // kept at every height
+		return
+	}
+	if fresh {
+		b.Keep(center, p)
+	}
+	if b.kept.spans == nil {
+		b.kept.spans = map[[2]Point2][][2]int{}
+	}
+	b.kept.spans[key] = append(b.kept.spans[key], [2]int{k0, k1})
+}
+
+// keptAt reports whether p is kept on the circle about center at level, or, for
+// level -2-k, along slab k.
+func (b *Engine) keptAt(center, p Point2, level int) bool {
+	if !slices.Contains(b.kept.byCenter[center], p) {
+		return false
+	}
+	spans, some := b.kept.spans[[2]Point2{center, p}]
+	if !some {
+		return true
+	}
+	for _, s := range spans {
+		if level >= 0 && s[0] <= level && level <= s[1] || level < -1 && s[0] <= -2-level && -1-level <= s[1] {
+			return true
+		}
+	}
+	return false
 }
 
 // keptReach is how far from a circle, or from another reading of a crossing, a

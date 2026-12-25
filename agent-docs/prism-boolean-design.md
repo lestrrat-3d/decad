@@ -2560,7 +2560,10 @@ later result too, where the other body leaves the edge alone.
   a seam ends, inside a joined operand's edge.
 - **By level.** The build then runs once more and cuts each wall by level
   (`stackedbrep.Engine.SplitByLevel`). A point kept from an operand still cuts its
-  circle's wall at every height, so the operand's own seams stay. Any other vertex
+  circle's wall at every height, so the operand's own seams stay. An operand that
+  is itself such a record gives the ends of its circular walls, each over the
+  wall's own height alone (`stackedunion.Corner.Spanned`, `Engine.KeepOver`), so a
+  later Boolean keeps the whole wall above a low join. Any other vertex
   cuts only the rim of the level that holds it as an event, and that rim is then
   several edges (§4.2 "Rim pieces"). The wall above a low notch is one face with
   its upper rim whole, over the two faces beside the notch. A piece that would run
@@ -3868,9 +3871,12 @@ planar face's segment or with the rim of another wall piece of the same circle,
 the upper one's lower rim against the lower one's upper rim; the key states the
 circle, the level and both ends. Such an edge reads not convex, as a tangent
 junction does. The mesh chords a cut wall between the cuts of both rims
-(`Face.WallCells`), so each piece is a run of the wall's own vertices, and gives
-every wall of the record one chord floor so that two walls sharing an arc chord
-it alike. Only "Kept edges" builds such a record. `Edge.IsConvex` reads the walked
+(`Face.WallCells`), so each piece is a run of the wall's own vertices. It first
+gives every wall of one circle every cut and wall end of that circle that falls
+inside it (`Payload.CylinderCuts`) and gives every wall of the record one chord
+floor. Two walls that share an arc then chord it between the same points with the
+same count, whatever cuts the far rim of either holds, at the cost of a few more
+columns on that cylinder's other walls. Only "Kept edges" builds such a record. `Edge.IsConvex` reads the walked
 boundary as evaluator §3 states. A rim reads the wall it runs along: a
 circular wall by its own turn, a straight wall by the role of the loop it
 belongs to. The planar face sharing the rim states that role: its own loop's

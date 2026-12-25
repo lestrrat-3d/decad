@@ -520,8 +520,8 @@ func (b *Engine) CutsOnLine(u Unit, level int) []Point2 {
 //
 // Once SplitByLevel is set, a vertex cuts the circle only where the body has it:
 // a point kept from an operand at every height, any other at a level that holds
-// it as an event. level is that level, or -1 for a wall, which only kept points
-// cut.
+// it as an event. level is that level, or -2-k for the wall of slab k, which
+// only the points kept along that slab cut (keptAt).
 func (b *Engine) circlePoints(u Unit, level int) ([]Point2, error) {
 	c := u.Carrier.A
 	// A point displaced by d < R turns through at most asin(d/R) ≤ (π/2)·d/R
@@ -576,7 +576,7 @@ func (b *Engine) circlePoints(u Unit, level int) ([]Point2, error) {
 		if !closed && (p == u.From || p == u.To) {
 			continue
 		}
-		if b.byLevel && !slices.Contains(b.kept.byCenter[u.Carrier.A], p) && !(level >= 0 && b.HasEvent(p, level)) {
+		if b.byLevel && !b.keptAt(u.Carrier.A, p, level) && !(level >= 0 && b.HasEvent(p, level)) {
 			continue
 		}
 		s := sweep(a0, angle(p))

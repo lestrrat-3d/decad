@@ -146,8 +146,11 @@ type manySections struct {
 }
 
 // Corner is an end, on the operands' shared frame, of a round edge about Center.
+// Spanned says the operand holds it between the heights Z0 and Z1 alone.
 type Corner struct {
 	Center, P sectionrecord.Point2
+	Z0, Z1    float64
+	Spanned   bool
 }
 
 // newManyEngine starts the record builder over the build's levels.
@@ -158,7 +161,11 @@ func (b *ubBuild) newManyEngine() {
 	}
 	b.geom = stackedbrep.NewEngine(held)
 	for _, c := range b.many.corners {
-		b.geom.Keep(c.Center, c.P)
+		if c.Spanned {
+			b.geom.KeepOver(c.Center, c.P, c.Z0, c.Z1)
+		} else {
+			b.geom.Keep(c.Center, c.P)
+		}
 	}
 	if b.many.byLevel {
 		b.geom.SplitByLevel()

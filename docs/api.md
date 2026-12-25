@@ -592,8 +592,9 @@ path, and so do more than 256 circles at one height.
 Joining such extrusions in several `Union` calls gives the same exact result as one call when one of them has a round
 wall: a joined body remembers the extrusions it came from, also after a `Copy` or `Transform`. `Cut` and
 `Intersect` with such a body are exact too, and their results remember the same way. They take the faceted path where
-the result has a closed cavity or two parts that touch at one point. All three calls take it where the other body meets
-a round wall of the joined body below or above a rim it leaves alone, such as a low notch in a tall wall. A body forgets
+the result has a closed cavity or two parts that touch at one point. Where the other body meets a round wall of the
+joined body below or above a rim it leaves alone, such as a low notch in a tall wall, the rim stays one edge and the
+wall is cut along its circle at the other body's height. A body forgets
 its extrusions after any other operation, and a body moved apart from the others combines by its own shape. Every call
 builds from all the extrusions again, so one call is faster.
 

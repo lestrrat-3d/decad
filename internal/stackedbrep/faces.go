@@ -56,7 +56,7 @@ func (b *Engine) markPieceEnds() error {
 				if u.Carrier.Kind == PlaneCarrier {
 					continue
 				}
-				segs, err := b.UnitSegments(u, loop.Closed, -1)
+				segs, err := b.UnitSegments(u, loop.Closed, -2-k)
 				if err != nil {
 					return err
 				}
@@ -134,7 +134,7 @@ func (b *Engine) sweptFaces(levels []Level, ref r3.Frame, delta float64) ([]Face
 				}
 				level := k
 				if b.byLevel {
-					level = -1
+					level = -2 - k
 				}
 				segs, err := b.UnitSegments(u, loop.Closed, level)
 				if err != nil {

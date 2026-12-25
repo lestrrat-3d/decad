@@ -150,6 +150,9 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		if s, ok := imposed[fi]; ok {
 			samples = &s
 		}
+		if cuts := bp.CylinderCuts(fi, btopo.Walls); len(cuts) != 0 {
+			f.Rim0Cuts = append(slices.Clone(f.Rim0Cuts), cuts...)
+		}
 		wm, err := brepwallmesh.ChordWall(ctx, f, btopo.Walls[fi], btopo.Embeds[fi], face, budget, work, samples, floors[fi], stationBound, addVertex)
 		if err != nil {
 			return nil, err

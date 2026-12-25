@@ -172,6 +172,39 @@ func (f Face) WallCells(w survey2d.SegmentWalk) []sectionrecord.CurveSegment {
 	return out
 }
 
+// CylinderCuts lists the points strictly inside swept face fi's walk at which
+// a wall of the same circle is cut or ends, where walls holds every swept
+// face's walk. A mesh cuts the wall at each (append them to Rim0Cuts), so two
+// walls chord an arc they share from the same ends whatever cuts each one's
+// far rim has. nil for a record without rim cuts.
+func (bp Payload) CylinderCuts(fi int, walls map[int]survey2d.SegmentWalk) []sectionrecord.Point2 {
+	w := walls[fi]
+	if !w.IsCircular() || !slices.ContainsFunc(bp.Faces, Face.HasRimCuts) {
+		return nil
+	}
+	end := 2 * math.Pi
+	if !w.Closed {
+		end = brepgeom.WalkSweep(w, sectionrecord.Point2{U: w.EndU, V: w.EndV})
+	}
+	var out []sectionrecord.Point2
+	for j, f := range bp.Faces {
+		o := walls[j]
+		if f.Planar() || !o.IsCircular() || f.Frame != bp.Faces[fi].Frame || o.CU != w.CU || o.CV != w.CV || o.Radius != w.Radius {
+			continue
+		}
+		points := append(slices.Clone(f.Rim0Cuts), f.Rim1Cuts...)
+		if !o.Closed {
+			points = append(points, sectionrecord.Point2{U: o.StartU, V: o.StartV}, sectionrecord.Point2{U: o.EndU, V: o.EndV})
+		}
+		for _, p := range points {
+			if at := brepgeom.WalkSweep(w, p); at > 0 && at < end && !slices.Contains(out, p) {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
 // KeepCentre states that the wall stands on a circle about centre exactly, so
 // that Delta moves its ends alone. It states nothing for a wall that records
 // another centre or none.
