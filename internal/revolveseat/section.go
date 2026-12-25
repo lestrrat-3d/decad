@@ -145,6 +145,31 @@ func axialPrism(ctx context.Context, rp revolveplan.Payload, pp prismrecord.Payl
 	return m, mapped, ok, err
 }
 
+// ballCentre returns the centre of the ball rp sweeps, in plane coordinates, for m read from rp. It reports false where
+// the meridian is not the half disc ballAlong states, or where the plane is orthonormal to rounding alone: such a plane
+// sweeps a body whose radius differs across the axis. readMeridian has proved the axis direction exactly unit in it.
+func ballCentre(rp revolveplan.Payload, m meridian) (sectionrecord.Point2, bool) {
+	var centre *sectionrecord.Point2
+	for i, s := range m.segs {
+		arc, isArc := rp.Profile.Outer.Segments[i].(sectionrecord.ArcSeg)
+		switch {
+		case s.line && s.start.r.Sign() == 0 && s.end.r.Sign() == 0:
+		case isArc && s.arc && centre == nil && s.start.r.Sign() == 0 && s.end.r.Sign() == 0:
+			c := pointOf(arc.Center)
+			if _, cr := m.chart(c); cr.Sign() != 0 || pointOf(arc.Start).sub(c).norm2().Cmp(pointOf(arc.End).sub(c).norm2()) != 0 {
+				return sectionrecord.Point2{}, false
+			}
+			centre = &arc.Center
+		default:
+			return sectionrecord.Point2{}, false
+		}
+	}
+	if centre == nil || !unitFrame(rp) {
+		return sectionrecord.Point2{}, false
+	}
+	return *centre, true
+}
+
 // ballAlong restates a ball about the line through its centre along the unit vector along, with across, a unit vector
 // square to it, as the direction the meridian leaves the axis in. rp must be the Revolve of a half disc about its own
 // diameter: one whole arc whose centre and both ends lie on the axis, the ends equally far from the centre, closed along
@@ -155,22 +180,8 @@ func ballAlong(rp revolveplan.Payload, along, across r3.Vec) (revolveplan.Payloa
 	if !ok {
 		return revolveplan.Payload{}, false
 	}
-	var centre *sectionrecord.Point2
-	for i, s := range m.segs {
-		arc, isArc := rp.Profile.Outer.Segments[i].(sectionrecord.ArcSeg)
-		switch {
-		case s.line && s.start.r.Sign() == 0 && s.end.r.Sign() == 0:
-		case isArc && s.arc && centre == nil && s.start.r.Sign() == 0 && s.end.r.Sign() == 0:
-			c := pointOf(arc.Center)
-			if _, cr := m.chart(c); cr.Sign() != 0 || pointOf(arc.Start).sub(c).norm2().Cmp(pointOf(arc.End).sub(c).norm2()) != 0 {
-				return revolveplan.Payload{}, false
-			}
-			centre = &arc.Center
-		default:
-			return revolveplan.Payload{}, false
-		}
-	}
-	if centre == nil {
+	centre, ok := ballCentre(rp, m)
+	if !ok {
 		return revolveplan.Payload{}, false
 	}
 	// The old plane's axes are u and v, and its axis runs along du·u + dv·v. The new ones send that to along and the
@@ -180,13 +191,6 @@ func ballAlong(rp revolveplan.Payload, along, across r3.Vec) (revolveplan.Payloa
 	u := proofarith.DvSub(proofarith.DvScale(al, du), proofarith.DvScale(ac, dv))
 	v := proofarith.DvAdd(proofarith.DvScale(al, dv), proofarith.DvScale(ac, du))
 	old := rp.Frame
-	// The old plane sweeps a true ball only where its axes are exactly unit and square, and the axis direction exactly
-	// unit in them: a plane that is orthonormal to rounding alone sweeps a body whose radius differs across the axis.
-	one, ou, ov := proofarith.MustDyOf(1), proofarith.DyVec(old.U()), proofarith.DyVec(old.V())
-	if proofarith.DyCmp(proofarith.DvDot(ou, ou), one) != 0 || proofarith.DyCmp(proofarith.DvDot(ov, ov), one) != 0 ||
-		!proofarith.DvDot(ou, ov).IsZero() || proofarith.DyCmp(proofarith.DyAdd(proofarith.DyMul(du, du), proofarith.DyMul(dv, dv)), one) != 0 {
-		return revolveplan.Payload{}, false
-	}
 	cu, cv := proofarith.MustDyOf(centre.U), proofarith.MustDyOf(centre.V)
 	at := proofarith.DvAdd(proofarith.DyVec(old.Origin()),
 		proofarith.DvAdd(proofarith.DvScale(proofarith.DyVec(old.U()), cu), proofarith.DvScale(proofarith.DyVec(old.V()), cv)))

@@ -1641,7 +1641,15 @@ the axis, the ends equally far from the centre, closed along the axis. The Revol
 square axes and an exactly unit axis direction in them, since a plane that is orthonormal to rounding alone sweeps a
 body whose radius differs across the axis. The record keeps its meridian and axis in plane
 coordinates and takes a new plane through the centre, whose origin and axes must be exact floats, so each face keeps its
-source. A cone or cylinder on a line through the centre is a Revolve already and needs no stand-in after that.
+source.
+
+**A ball and another Revolve.** A cone, a turned cylinder or any other full Revolve whose axis passes exactly through
+the centre of a ball shares that axis with it. `BallPair` restates the ball's meridian in the other Revolve's plane and
+about its axis, each point keeping its signed distances from the centre along and across the axis, and both records go
+to the common-axis reduction in every operation. Where the two meridians lie on opposite sides of their axes the
+ball's is turned by half a turn about the centre. The ball takes over the other record's whole turn, whose
+start and direction change nothing about the solid. Both planes must have exactly unit, exactly square axes, and the
+centre and every restated point must be exact floats.
 
 A miss leaves the pair to the routes that follow, refusals included. Planes in several directions give a body that is
 not turned, and stay there.
@@ -1662,6 +1670,7 @@ not turned, and stay there.
 | `TestPlateSectionOfBallIsExact` | a ball of radius 15 centred 8 above a plate's top, whose sides touch the ball above that level; Intersect in both orders and the ball less the plate | two faces, the cap's volume `πh²(3R − h)/3` or the rest of the ball within a bound under 1e-6 mm³, a mesh at 0.01 mm, `Verify` Sound |
 | `TestBallLessBarThroughItsCentreIsExact` | a ball revolved about Z less a bar of radius 5 along X through its centre | two faces, the volume `4π/3·(R² − r²)^(3/2)` within a bound under 1e-6 mm³, a mesh at 0.01 mm, `Verify` Sound |
 | `TestBallOnRoundedPlaneKeepsItsRoute` | a unit ball revolved in a plane along (1, 1, 0), whose stored axis is unit to rounding only, less a bar along X through its centre | the ball is not restated: the volume bound stays above 1e-6 mm³ and holds the true volume |
+| `TestBallWithConeFromItsCentreIsExact` | a ball revolved about Z and a cone along X whose point is the ball's centre; Intersect in both orders and the ball less the cone | the spherical sector `2π/3·R³·(1 − cos 45°)`, or the ball less it, within a bound under 1e-6 mm³, and `Verify` Sound |
 | `TestPlateWithHolesSectionOfBallIsExact` | the same plate with four through holes clear of the ball, and with one of them under it | with the holes clear, one of them square, two faces, the cap's volume within a bound under 1e-6 mm³ and `Verify` Sound; with a hole under the ball, a volume below the cap's by more than 20 mm³; with a square hole around the ball's part in the plate, an error and no body |
 | `TestAxialPrismNamesSourceSegments` | a mapped four-sided prism, its normal along the axis and against it, its section turned by quarters | each mapped segment is the image of the source segment it names |
 | `TestSeatClearanceAndWinding` | lines, centred and offset arcs, reversed arcs, circles | exact clearance at and inside the radius; which carriers come strictly inside; winding inside and outside; walls facing out or in |

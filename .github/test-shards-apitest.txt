@@ -3798,6 +3798,7 @@
 15	1.24	TestExactCopyStatesItsSourcesVolume
 15	0.10	TestBallLessBarThroughItsCentreIsExact
 15	0.10	TestBallOnRoundedPlaneKeepsItsRoute
+15	0.10	TestBallWithConeFromItsCentreIsExact
 15	0.01	TestChamferAllEdgesOfHoledBox
 15	0.01	TestChamferAllEdgesOfHoledBoxMeshes
 15	0.01	TestChamferAllEdgesOfHoledBoxRefusesAHoleAtABevel
