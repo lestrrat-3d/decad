@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"sort"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/proof"
@@ -114,10 +113,10 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		return nil
 	}
 	work := 0
-	// The area-split tree keeps the long thin facets of a cone or a cylinder apart. The candidates are sorted below, so
-	// the tree's order reaches no answer.
-	boxTree := mb.pairTree()
-	candidates, stack := make([]int, 0, 64), make([]int, 0, 64)
+	// Facet covers find the candidates: a pair they leave out shares no point (facetCoverScan.appendNear), so it
+	// would have classified as no contact and added nothing. The candidates come sorted.
+	cover := newFacetCoverScan(mb.pairCover())
+	candidates := make([]int, 0, 64)
 	nativeRims := axialRimsFor(ctx, ma, mb)
 	contacts := NewContactBatchExecutor(ctx, ma, mb, memo, ContactWorkers(ctx), func(pair ContactPair, c TriContact) error {
 		i, j := pair.I, pair.J
@@ -236,9 +235,11 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		if err := ctx.Err(); err != nil {
 			return pairCutsResult{}, err
 		}
-		candidates, stack = boxTree.AppendOverlaps(candidates[:0], stack, ma.Boxes[i])
-		sort.Ints(candidates)
+		candidates = cover.appendNear(candidates[:0], TriCorners(ma, i), ma.Boxes[i], 0)
 		for _, j := range candidates {
+			if !BoxesOverlap(ma.Boxes[i], mb.Boxes[j]) {
+				continue
+			}
 			work++
 			if work%256 == 0 {
 				if err := ctx.Err(); err != nil {

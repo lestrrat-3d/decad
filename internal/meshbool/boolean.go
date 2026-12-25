@@ -264,6 +264,40 @@ type contactGatherScratch struct {
 	misses  []ContactPair
 	results []ContactBatchResult
 	hits    []TriContact
+	// cover indexes the second mesh's facets by their covers, and position
+	// holds each of its facets' place in the gathered list, or -1.
+	cover     *facetCoverScan
+	coverOf   *BoolMesh
+	position  []int32
+	nearScrap []int
+}
+
+// coverFor returns the cover index of bm's facets and marks the facets fjs with
+// their places in it, when fjs ascends, as the facets of one face do. The
+// caller clears the marks with clearPositions.
+func (s *contactGatherScratch) coverFor(bm *BoolMesh, fjs []int) *facetCoverScan {
+	for k := 1; k < len(fjs); k++ {
+		if fjs[k] <= fjs[k-1] {
+			return nil
+		}
+	}
+	if s.cover == nil || s.coverOf != bm {
+		s.cover, s.coverOf = newFacetCoverScan(bm.pairCover()), bm
+		s.position = make([]int32, len(bm.Tris))
+		for j := range s.position {
+			s.position[j] = -1
+		}
+	}
+	for k, j := range fjs {
+		s.position[j] = int32(k)
+	}
+	return s.cover
+}
+
+func (s *contactGatherScratch) clearPositions(fjs []int) {
+	for _, j := range fjs {
+		s.position[j] = -1
+	}
 }
 
 func gatherNearContactsLog(ctx context.Context, bmA *BoolMesh, fis []int, bmB *BoolMesh, fjs []int, slack float64, memo *ContactMemo, run ContactBatchRunner, limit int, log *gatheredLog, noLookup bool) (NearContacts, bool, error) {
@@ -336,7 +370,18 @@ func gatherNearContactsLogScratch(ctx context.Context, bmA *BoolMesh, fis []int,
 	var tree heldBoxTree
 	var candidateIDs []int
 	nextPoll := 256
-	if useTree {
+	// A cover index finds fewer pairs than the boxes do, and every pair it
+	// leaves out is farther apart than slack (facetCoverIndex.appendNear): the
+	// gather would have classified it ContactNone and far, and read no more of it.
+	var cover *facetCoverScan
+	if useTree && scratch != nil {
+		if cover = scratch.coverFor(bmB, fjs); cover != nil {
+			defer scratch.clearPositions(fjs)
+			candidateIDs = scratch.nearScrap[:0]
+			defer func() { scratch.nearScrap = candidateIDs[:0] }()
+		}
+	}
+	if useTree && cover == nil {
 		boxes := make([][2]r3.Vec, len(fjs))
 		for position, j := range fjs {
 			boxes[position] = bmB.Boxes[j]
@@ -348,13 +393,25 @@ func gatherNearContactsLogScratch(ctx context.Context, bmA *BoolMesh, fis []int,
 		if useTree {
 			candidateIDs = candidateIDs[:0]
 			box := expandBoxForSlack(bmA.Boxes[i], slack)
-			if err := tree.visitOverlaps(box, nil, func(position int) error {
-				candidateIDs = append(candidateIDs, position)
-				return nil
-			}); err != nil {
-				return NearContacts{}, false, err
+			if cover != nil {
+				kept := 0
+				candidateIDs = cover.appendNear(candidateIDs, TriCorners(bmA, i), bmA.Boxes[i], slack)
+				for _, j := range candidateIDs {
+					if position := scratch.position[j]; position >= 0 && BoxesOverlap(box, bmB.Boxes[j]) {
+						candidateIDs[kept] = int(position)
+						kept++
+					}
+				}
+				candidateIDs = candidateIDs[:kept]
+			} else {
+				if err := tree.visitOverlaps(box, nil, func(position int) error {
+					candidateIDs = append(candidateIDs, position)
+					return nil
+				}); err != nil {
+					return NearContacts{}, false, err
+				}
+				sort.Ints(candidateIDs)
 			}
-			sort.Ints(candidateIDs)
 			rowStart := work
 			for _, position := range candidateIDs {
 				target := rowStart + position + 1

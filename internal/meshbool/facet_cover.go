@@ -1,0 +1,203 @@
+package meshbool
+
+import (
+	"math"
+	"slices"
+
+	"github.com/lestrrat-3d/r3"
+)
+
+// This file finds the facets of one mesh that can come near a facet of another
+// (agent-docs/evaluator-design.md §9, "Candidate facet pairs"). A long thin facet
+// that runs across the axes fills a small part of its bounding box, so a search
+// by bounding box pairs it with every facet the box reaches. The search here
+// covers such a facet with several small boxes instead.
+
+// maxCoverBoxes is the most boxes that cover one facet.
+const maxCoverBoxes = 16
+
+// appendFacetCover appends to dst boxes whose union contains the triangle c,
+// and returns dst. box is the triangle's bounding box. One box, which is box
+// itself, covers a triangle that fills a fair part of box, or one whose pieces
+// have no finite float bound.
+//
+// The other boxes are slabs of box across its longest axis. A slab holds the
+// part of the triangle between two planes, which is a convex polygon. Each
+// corner of that polygon is a corner of the triangle inside the slab or the
+// point where an edge crosses one of the two planes. A crossing point is
+// p + t(q - p) with t = (s - p.x)/(q.x - p.x) strictly between 0 and 1. Float
+// subtraction and division each round with relative error 2^-53, so the
+// computed t is within 3·2^-53 of the true one, relatively, and the computed
+// coordinate is within 14·2^-53·m of the true one, m being the largest
+// coordinate magnitude of the triangle. Each slab is widened by 2^-48·m, which
+// is 32·2^-53·m, and by 2^-1000 for results that underflow.
+func appendFacetCover(dst [][2]r3.Vec, c [3]r3.Vec, box [2]r3.Vec) [][2]r3.Vec {
+	lo := [3]float64{box[0].X, box[0].Y, box[0].Z}
+	hi := [3]float64{box[1].X, box[1].Y, box[1].Z}
+	ext := [3]float64{hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]}
+	axis := 0
+	if ext[1] > ext[axis] {
+		axis = 1
+	}
+	if ext[2] > ext[axis] {
+		axis = 2
+	}
+	u, v := (axis+1)%3, (axis+2)%3
+	slabs := coverSlabs(c, ext[axis], max(ext[u], ext[v]))
+	if slabs < 2 {
+		return append(dst, box)
+	}
+	p := [3][3]float64{{c[0].X, c[0].Y, c[0].Z}, {c[1].X, c[1].Y, c[1].Z}, {c[2].X, c[2].Y, c[2].Z}}
+	size := 0.0
+	for _, q := range p {
+		size = max(size, math.Abs(q[0]), math.Abs(q[1]), math.Abs(q[2]))
+	}
+	pad := size*0x1p-48 + 0x1p-1000
+	first := len(dst)
+	from := lo[axis]
+	for m := 1; m <= slabs; m++ {
+		to := hi[axis]
+		if m < slabs {
+			to = min(max(lo[axis]+ext[axis]*float64(m)/float64(slabs), from), hi[axis])
+		}
+		lu, hu := math.Inf(1), math.Inf(-1)
+		lv, hv := math.Inf(1), math.Inf(-1)
+		take := func(a, b float64) {
+			lu, hu = min(lu, a), max(hu, a)
+			lv, hv = min(lv, b), max(hv, b)
+		}
+		for k := range 3 {
+			q, r := p[k], p[(k+1)%3]
+			if from <= q[axis] && q[axis] <= to {
+				take(q[u], q[v])
+			}
+			for _, s := range [2]float64{from, to} {
+				if !(q[axis] < s && s < r[axis]) && !(r[axis] < s && s < q[axis]) {
+					continue
+				}
+				t := (s - q[axis]) / (r[axis] - q[axis])
+				take(q[u]+t*(r[u]-q[u]), q[v]+t*(r[v]-q[v]))
+			}
+		}
+		lu, hu, lv, hv = lu-pad, hu+pad, lv-pad, hv+pad
+		// A slab with no corner, or a NaN or infinite one, proves nothing.
+		if !(lu <= hu && lv <= hv && lu >= -math.MaxFloat64 && hu <= math.MaxFloat64 &&
+			lv >= -math.MaxFloat64 && hv <= math.MaxFloat64) {
+			return append(dst[:first], box)
+		}
+		var slab [2][3]float64
+		slab[0][axis], slab[1][axis] = from, to
+		slab[0][u], slab[1][u] = lu, hu
+		slab[0][v], slab[1][v] = lv, hv
+		dst = append(dst, [2]r3.Vec{{X: slab[0][0], Y: slab[0][1], Z: slab[0][2]}, {X: slab[1][0], Y: slab[1][1], Z: slab[1][2]}})
+		from = to
+	}
+	return dst
+}
+
+// coverSlabs is how many slabs cover the triangle c: about the ratio of its
+// box's second extent to its own height over its longest edge, which is how
+// much narrower than the box a slab can be. It only steers the cover, so its
+// float rounding proves nothing and need not.
+func coverSlabs(c [3]r3.Vec, long, second float64) int {
+	if !(long > 0) || !(second > 0) {
+		return 1
+	}
+	ab, ac, bc := c[1].Sub(c[0]), c[2].Sub(c[0]), c[2].Sub(c[1])
+	n := ab.Cross(ac)
+	area := math.Sqrt(n.X*n.X + n.Y*n.Y + n.Z*n.Z)
+	edge := math.Sqrt(max(ab.X*ab.X+ab.Y*ab.Y+ab.Z*ab.Z, ac.X*ac.X+ac.Y*ac.Y+ac.Z*ac.Z, bc.X*bc.X+bc.Y*bc.Y+bc.Z*bc.Z))
+	ratio := second * edge / area
+	if !(ratio >= 2) {
+		return 1
+	}
+	if !(ratio < maxCoverBoxes) {
+		return maxCoverBoxes
+	}
+	return int(ratio)
+}
+
+// facetCoverIndex holds the covers of one mesh's facets. It does not change
+// once built.
+type facetCoverIndex struct {
+	tree heldBoxTree
+	// owner is the facet each indexed box covers a part of.
+	owner []int32
+	// root contains every indexed box.
+	root   [2]r3.Vec
+	facets int
+}
+
+// newFacetCoverIndex indexes the facets of bm. It reads bm's float corners,
+// which are the facets' true corners (TriBox).
+func newFacetCoverIndex(bm *BoolMesh) *facetCoverIndex {
+	x := &facetCoverIndex{facets: len(bm.Tris), owner: make([]int32, 0, len(bm.Tris))}
+	boxes := make([][2]r3.Vec, 0, len(bm.Tris))
+	for j := range bm.Tris {
+		// The tree leaves out a box with a NaN coordinate, as BoxesOverlap is false for it.
+		if heldBoxHasNaN(bm.Boxes[j]) {
+			continue
+		}
+		before := len(boxes)
+		boxes = appendFacetCover(boxes, TriCorners(bm, j), bm.Boxes[j])
+		for range len(boxes) - before {
+			x.owner = append(x.owner, int32(j))
+		}
+	}
+	x.tree = newQueryBoxTree(boxes)
+	if len(x.tree.nodes) > 0 {
+		x.root = x.tree.nodes[0].box
+	}
+	return x
+}
+
+// pairCover is newFacetCoverIndex(bm), built once per tessellation that
+// PrepContext prepared.
+func (bm *BoolMesh) pairCover() *facetCoverIndex {
+	t := bm.boxTree
+	if t == nil {
+		return newFacetCoverIndex(bm)
+	}
+	t.coverOnce.Do(func() { t.cover = newFacetCoverIndex(bm) })
+	return t.cover
+}
+
+// facetCoverScan is one goroutine's search of a facetCoverIndex.
+type facetCoverScan struct {
+	index *facetCoverIndex
+	cover [][2]r3.Vec
+	seen  []int32
+	epoch int32
+}
+
+func newFacetCoverScan(index *facetCoverIndex) *facetCoverScan {
+	return &facetCoverScan{index: index, seen: make([]int32, index.facets)}
+}
+
+// appendNear appends to dst, in ascending order and once each, facets of the
+// indexed mesh, and returns dst. They include every facet that comes within
+// slack of the triangle c, whose bounding box is box: two points within slack
+// of each other lie in one cover box of each triangle, and the first of those,
+// widened by slack, holds the second point. A facet dst gains may still be far.
+func (s *facetCoverScan) appendNear(dst []int, c [3]r3.Vec, box [2]r3.Vec, slack float64) []int {
+	x := s.index
+	if len(x.tree.nodes) == 0 || !BoxesOverlap(expandBoxForSlack(box, slack), x.root) {
+		return dst
+	}
+	s.epoch++
+	first := len(dst)
+	s.cover = appendFacetCover(s.cover[:0], c, box)
+	for _, part := range s.cover {
+		// The visit returns no error, and neither does a scan without a poll.
+		_ = x.tree.visitOverlaps(expandBoxForSlack(part, slack), nil, func(k int) error {
+			j := x.owner[k]
+			if s.seen[j] != s.epoch {
+				s.seen[j] = s.epoch
+				dst = append(dst, int(j))
+			}
+			return nil
+		})
+	}
+	slices.Sort(dst[first:])
+	return dst
+}
