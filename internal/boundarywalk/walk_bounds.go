@@ -6,6 +6,7 @@ import (
 
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/units"
 )
 
 // lineWalkTangentBound is the single owner of the proven bound on a line
@@ -65,12 +66,36 @@ func lineWalkEndBound(seg LineSeg, t, heldU, heldV float64) proofbound.WalkEndBo
 //
 // An enclosure the recorded data cannot state yields +Inf — an underivable
 // bound, which every consumer refuses on rather than publishes.
+//
+// A CircleSeg's own seam, t = 0 or 1, reads circleSeamBound, which answers the
+// same two floats.
 func circularWalkEndBound(seg CurveSegment, t, heldU, heldV float64) proofbound.WalkEndBound {
+	if circle, ok := seg.(CircleSeg); ok && (t == 0 || t == 1) {
+		return circleSeamBound(circle, heldU, heldV)
+	}
 	rt := proofarith.FloatRat(t)
 	if rt == nil {
 		return proofbound.WalkEndBound{U: math.Inf(1), V: math.Inf(1)}
 	}
 	return circularPointBound(seg, rt, heldU, heldV)
+}
+
+// circleSeamBound is circularPointBound for a CircleSeg at t = 0 or 1, where the
+// quarter-turn sine and cosine are exactly 0 and 1 and the denoted point is
+// exactly (cu + r, cv). agent-docs/evaluator-design.md §5 proves that both
+// publish the same floats.
+func circleSeamBound(seg CircleSeg, heldU, heldV float64) proofbound.WalkEndBound {
+	radius, err := seg.Radius.In(units.Millimeter)
+	r, okR := proofarith.DyOf(radius)
+	cu, okU := proofarith.DyOf(seg.Center.U)
+	cv, okV := proofarith.DyOf(seg.Center.V)
+	if err != nil || !okR || !okU || !okV {
+		return proofbound.WalkEndBound{U: math.Inf(1), V: math.Inf(1)}
+	}
+	return proofbound.WalkEndBound{
+		U: proofarith.DyRoundedFloatError(proofarith.DyAdd(cu, r), heldU),
+		V: proofarith.DyRoundedFloatError(cv, heldV),
+	}
 }
 
 // circularPointBound is circularWalkEndBound read at an EXACT RATIONAL
