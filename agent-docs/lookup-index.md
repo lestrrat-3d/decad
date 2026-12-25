@@ -366,6 +366,7 @@ Internal packages:
 - `sweeprecord/`: The sweep and chain sweep records
 - `sweepreplay/`: Replay fraction keys
 - `sweeptransport/`: Bounded rotation-minimizing endpoint frames over recorded line
+- `threadpart/`: A prism with a directly built thread on one of its circular walls
 - `threadplan/`: Thread groove polygons
 
 ## agent-docs/layout/internal-stitch.md

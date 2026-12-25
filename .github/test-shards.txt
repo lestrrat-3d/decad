@@ -18,7 +18,7 @@
 #   shard 5:  108.42s over 37 tests
 #   shard 6:  126.03s over 37 tests
 #   shard 7:  201.93s over 37 tests
-#   shard 8:  212.34s over 35 tests
+#   shard 8:  231.14s over 42 tests
 #   shard 9:  126.22s over 35 tests
 #   shard 10:  160.05s over 38 tests
 #   shard 11:   37.28s over 34 tests
@@ -336,6 +336,13 @@
 8	16.20	TestSectorUnionAcceptsGeneralCertificate
 8	0.04	TestSourceGridUnionKeepsFinalChainProducer
 8	0.02	TestSweepPairFacetedFloorRefusesUnprovedPath
+8	2.70	TestThreadCutIsTheBooleans
+8	2.20	TestThreadImagesKeepBothShapes
+8	4.00	TestThreadIsCutOutsideTheClass
+8	1.90	TestThreadIsReadFromManyGoroutines
+8	5.20	TestThreadKeepsBothShapes
+8	0.90	TestThreadRoomIsSafe
+8	1.90	TestThreadStopsWithItsContext
 8	0.20	TestTopoDocumentWriteGuard
 8	0.01	TestUnionFoldJournalQuerySeesPrivateBody
 8	0.40	TestUnionRetainedSideAfterRepeatedSweptWallContact

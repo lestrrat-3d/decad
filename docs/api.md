@@ -727,8 +727,10 @@ A threaded body can keep two shapes: its own surface, which its queries and expo
 later operations read. Where its own surface leaves a question open, `Verify` reads the thread as cut and lists the body
 in `Report.Rechecked`. `Report.ReadAsCut` tells whether the report's readings of a body are of the cut, and
 `BodyReport.AsCut` marks such a row. Each `decad.Recheck` holds the row of the body's own surface, the reasons for the
-second reading, and the cut as a body for reading and exporting only. No operation builds a body with two shapes yet, so
-`Report.Rechecked` is always empty.
+second reading, and the cut as a body for reading and exporting only.
+
+`decad.Thread` makes such a body of a plain extruded rod or plate, for whole and stopped threads without a lead-in. The
+first later operation on it, such as a `decad.Cut`, also makes the thread's cut, so it takes longer than the next ones.
 
 `decad.Union` can join bodies that touch only along an edge or at a corner into one body, by moving one within the
 gap tolerance. `Verify` reads such a body as `decad.Suspect` with `decad.DiagUnprovenConnection`: parts of it may only

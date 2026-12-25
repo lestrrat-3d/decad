@@ -6,10 +6,13 @@ the operation, its groove and the cut.
 
 | Increment | Contents | State |
 |---|---|---|
-| 1 | The wall mesh, its bounds and its room: `internal/screwshell/` (§3 to §6) | Built. `Thread` does not call it. |
-| 2 | Floors under the cut's area bound and surface bound (§4 rule 8, §7): `internal/coilshell/cut_floor.go` | Built. `Thread` does not call it. |
-| 3 | Two shapes of one body, `Verify` passes and the report's fields (§2, §7): `internal/cutshape/`, `cut_shape.go` | Built. No operation gives a body a second shape. |
-| 4 | The section test, the plate, and the route in `Thread` for whole and stopped threads on rods and bores | Design |
+| 1 | The wall mesh, its bounds and its room: `internal/screwshell/` (§3 to §6) | Built |
+| 2 | Floors under the cut's area bound and surface bound (§4 rule 8, §7): `internal/coilshell/cut_floor.go` | Built |
+| 3 | Two shapes of one body, `Verify` passes and the report's fields (§2, §7): `internal/cutshape/`, `cut_shape.go` | Built |
+| 4 | The section test, the plate, and the route in `Thread` for whole and stopped threads on rods and bores: `internal/threadpart/`, `thread_direct.go` | Built |
+
+A thread of `Hole` or `Boss`, one with a lead-in, and one made inside a `RunSteps` step, whose identities end with the
+step, are cut.
 
 ## 1. Contract
 

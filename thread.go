@@ -200,7 +200,7 @@ func thread(ctx context.Context, b *Body, spec threadSpec) (*Body, error) {
 	if err != nil {
 		return nil, err
 	}
-	partial := spec.lengthSet
+	partial, whole := spec.lengthSet, length
 	if partial {
 		threaded, err := sectionrecord.MagnitudeIn(spec.length, units.Length, units.Millimeter, "the thread length")
 		if err != nil {
@@ -238,6 +238,11 @@ func thread(ctx context.Context, b *Body, spec threadSpec) (*Body, error) {
 		return combineTools(fine, d, OperationThread, target, meshbool.OpCut, tools, false, nil, capture, consumed...)
 	}
 	if !spec.leadSet {
+		t := directThread{d: d, b: b, face: face, frame: frame, plan: plan, radius: radius, length: whole, pitch: pitch,
+			stopped: partial, external: external, left: spec.leftHand, ends: threadEnds(frame, b)}
+		if out, _, err := t.run(ctx); out != nil || err != nil {
+			return out, err
+		}
 		return cut(b)
 	}
 	// LeadInAngle stores its distance in the lead-in slot, so a fault of the
@@ -498,18 +503,41 @@ func tapEnds(tap *holeTap, radius float64, tools []*Body, b *Body) []threadplan.
 	return ends
 }
 
-// buildThreadCoil sketches the groove profile of plan in the axis plane frame
-// and coils it, with more stations where it crosses ends.
+// buildThreadCoil coils the groove profile of plan about the V axis of frame, with more stations where it crosses ends.
 func buildThreadCoil(ctx context.Context, d *Document, frame r3.Frame, plan threadplan.Plan, pitch float64, leftHand, allowReduced bool,
 	ends []threadplan.End) (*Body, error) {
-	w := sketch.NewWorld()
-	pl, err := w.CreatePlaneFromFrame(frame)
+	s, cfg, err := threadGroove(ctx, frame, plan, pitch, leftHand, allowReduced, ends)
 	if err != nil {
 		return nil, err
 	}
+	return coilBody(ctx, d, s, s.Profiles()[0], threadGrooveAxis, units.Millimeters(pitch), units.Scalar(plan.Turns), cfg)
+}
+
+// recordThreadCoil is the record buildThreadCoil builds from.
+func recordThreadCoil(ctx context.Context, d *Document, frame r3.Frame, plan threadplan.Plan, pitch float64, leftHand, allowReduced bool,
+	ends []threadplan.End) (coilPayload, error) {
+	s, cfg, err := threadGroove(ctx, frame, plan, pitch, leftHand, allowReduced, ends)
+	if err != nil {
+		return coilPayload{}, err
+	}
+	payload, _, err := coilRecord(ctx, d, s, s.Profiles()[0], threadGrooveAxis, units.Millimeters(pitch), units.Scalar(plan.Turns), cfg)
+	return payload, err
+}
+
+// threadGrooveAxis is the axis a groove's sketch turns about.
+var threadGrooveAxis = SketchLine{Start: Point2{U: 0, V: 0}, End: Point2{U: 0, V: 1}}
+
+// threadGroove sketches the groove profile of plan in the axis plane frame, and picks the coil's stations.
+func threadGroove(ctx context.Context, frame r3.Frame, plan threadplan.Plan, pitch float64, leftHand, allowReduced bool,
+	ends []threadplan.End) (*sketch.Sketch, coilConfig, error) {
+	w := sketch.NewWorld()
+	pl, err := w.CreatePlaneFromFrame(frame)
+	if err != nil {
+		return nil, coilConfig{}, err
+	}
 	s, err := w.CreateSketch(pl)
 	if err != nil {
-		return nil, err
+		return nil, coilConfig{}, err
 	}
 	var points [4]*sketch.Point
 	for i, c := range plan.Profile {
@@ -520,9 +548,8 @@ func buildThreadCoil(ctx context.Context, d *Document, frame r3.Frame, plan thre
 		s.CreateLine(points[i], points[(i+1)%len(points)])
 	}
 	if _, err := s.Solve(ctx); err != nil {
-		return nil, err
+		return nil, coilConfig{}, err
 	}
-	axis := SketchLine{Start: Point2{U: 0, V: 0}, End: Point2{U: 0, V: 1}}
 	cfg := coilConfig{leftHand: leftHand, stationsPerTurn: int64(coilshell.StationsPerTurn), wholeLines: true}
 	stations := threadplan.StationsPerTurn(plan, pitch, coilshell.StationsPerTurn)
 	if allowReduced && stations < coilshell.StationsPerTurn {
@@ -530,5 +557,5 @@ func buildThreadCoil(ctx context.Context, d *Document, frame r3.Frame, plan thre
 	}
 	limit := int64(min(coilshell.MaxStations, maxCoilFacets/(2*len(points))-1))
 	cfg.fine = threadplan.FineRuns(plan, pitch, ends, cfg.stationsPerTurn, limit)
-	return coilBody(ctx, d, s, s.Profiles()[0], axis, units.Millimeters(pitch), units.Scalar(plan.Turns), cfg)
+	return s, cfg, nil
 }

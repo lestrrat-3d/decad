@@ -50,6 +50,10 @@ func HeldFloor(b *topo.Body) (float64, bool) {
 	}
 }
 
+// MaxChordRefinement is how many times finer than the pair's own chord a Cut may be asked to mesh its operands, so that a
+// small thread in a large part does not chord the whole part at the thread's size.
+const MaxChordRefinement = 32
+
 // PairChord derives the evaluator-internal chord tolerance and the pair
 // diameter from the operands' own bounds boxes (inflated by their proven
 // bounds), each raised past the operand's ChordShare floor. All-planar

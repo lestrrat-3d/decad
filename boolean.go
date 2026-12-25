@@ -740,7 +740,7 @@ type pairMeshes struct {
 
 func (p pairMeshes) TessellateOperand(ctx context.Context, b *topo.Body, pairTol float64) (*topo.Mesh, bool, error) {
 	if want, ok := ctx.Value(operandChordKey{}).(float64); ok {
-		pairTol = min(pairTol, max(want, pairTol/maxChordRefinement))
+		pairTol = min(pairTol, max(want, pairTol/booloperand.MaxChordRefinement))
 	}
 	pairTol *= float64(int(1) << p.rung)
 	m, restating, err := tessellateBooleanOperand(ctx, shapeHandle(b), pairTol)
@@ -754,10 +754,6 @@ func (p pairMeshes) TessellateOperand(ctx context.Context, b *topo.Body, pairTol
 }
 
 type operandChordKey struct{}
-
-// maxChordRefinement is how many times finer than the pair's own chord withThreadCut may ask for, so that a small
-// thread in a large part does not chord the whole part at the thread's size.
-const maxChordRefinement = 32
 
 // withThreadCut asks the Booleans under ctx, which cut the groove body, to mesh their operands at chord millimetres where
 // the pair would mesh them coarser, and to charge a corner of the rim for sliding along it (agent-docs/thread-design.md

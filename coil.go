@@ -110,88 +110,17 @@ func (c *CoilCommand) run(ctx context.Context) (*Body, error) {
 // carry no operation tag (agent-docs/command-api-design.md §11).
 func coilBody(ctx context.Context, d *Document, s *sketch.Sketch, p *sketch.Profile, axis Axis,
 	pitch, turns units.Value, cfg coilConfig) (*Body, error) {
-	// CS1: nils and the axis.
-	if d == nil {
-		return nil, fmt.Errorf(`%w: a nil document owns no model`, ErrDegenerate)
-	}
-	if s == nil || p == nil {
-		return nil, fmt.Errorf(`%w: Coil requires a non-nil sketch and profile`, ErrDegenerate)
-	}
-	axis, err := normalizeAxis(axis)
-	if err != nil {
-		return nil, err
-	}
-	if cfg.stationsPerTurn <= 0 {
-		return nil, fmt.Errorf(`%w: invalid coil station density`, ErrDegenerate)
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-
-	// CS2: the profile seam, with the live-profile area falsifier every
-	// profile-fed build runs.
-	profile, plane, profileArea, err := sectioncert.RecordProfile(s, p)
-	if err != nil {
-		return nil, err
-	}
-	work := freeform.NewFreeformWork()
-	if _, err := profile.FalsifyRecordedArea(profileArea, work); err != nil {
-		return nil, err
-	}
-
-	// CS4: pitch and turns.
-	pitchMM, err := coil.Magnitude(pitch, units.Length, units.Millimeter, "the coil pitch")
-	if err != nil {
-		return nil, err
-	}
-	turnCount, err := coil.Magnitude(turns, units.Dimensionless, units.One, "the coil turn count")
-	if err != nil {
-		return nil, err
-	}
-
-	// CS3: the axis, resolved into the plane exactly as Revolve resolves it.
-	evalAxis := axis
-	if ea, ok := axis.(EdgeAxis); ok {
-		line, err := d.resolveEdgeAxis(ctx, ea)
-		if err != nil {
-			return nil, err
-		}
-		evalAxis = line
-	}
-	frame, err := r3.NewFrame(plane.Origin, plane.U, plane.V)
-	if err != nil {
-		return nil, fmt.Errorf(`%w: the recorded plane is degenerate: %s`, ErrDegenerate, err)
-	}
-	line, err := axisInPlane(evalAxis, frame)
-	if err != nil {
-		return nil, err
-	}
-
-	// CS5 and CS6.
-	side, err := coil.ProfileSide(ctx, profile, line, pitchMM, turnCount, work)
+	payload, axis, err := coilRecord(ctx, d, s, p, axis, pitch, turns, cfg)
 	if err != nil {
 		return nil, err
 	}
 
 	// CS7 and CS8.
-	payload := coilPayload{
-		Profile:         profile,
-		Frame:           frame,
-		Line:            line,
-		Side:            side,
-		Pitch:           pitchMM,
-		Turns:           turnCount,
-		LeftHand:        cfg.leftHand,
-		StationsPerTurn: cfg.stationsPerTurn,
-		WholeLines:      cfg.wholeLines,
-		Fine:            cfg.fine,
-		Xform:           r3.Identity(),
-	}
 	prof, err := payload.Loops()
 	if err != nil {
 		return nil, err
 	}
-	if err := coil.Preflight(turnCount, len(prof.Pts), len(prof.LoopIdx)-1, cfg.stationsPerTurn, coilshell.MaxStations, maxCoilFacets); err != nil {
+	if err := coil.Preflight(payload.Turns, len(prof.Pts), len(prof.LoopIdx)-1, cfg.stationsPerTurn, coilshell.MaxStations, maxCoilFacets); err != nil {
 		return nil, err
 	}
 
@@ -206,4 +135,85 @@ func coilBody(ctx context.Context, d *Document, s *sketch.Sketch, p *sketch.Prof
 		return nil, err
 	}
 	return body, nil
+}
+
+// coilRecord runs CS1 to CS6 and returns the coil's record with the axis as a value. It builds and commits nothing.
+func coilRecord(ctx context.Context, d *Document, s *sketch.Sketch, p *sketch.Profile, axis Axis,
+	pitch, turns units.Value, cfg coilConfig) (coilPayload, Axis, error) {
+	// CS1: nils and the axis.
+	if d == nil {
+		return coilPayload{}, nil, fmt.Errorf(`%w: a nil document owns no model`, ErrDegenerate)
+	}
+	if s == nil || p == nil {
+		return coilPayload{}, nil, fmt.Errorf(`%w: Coil requires a non-nil sketch and profile`, ErrDegenerate)
+	}
+	axis, err := normalizeAxis(axis)
+	if err != nil {
+		return coilPayload{}, nil, err
+	}
+	if cfg.stationsPerTurn <= 0 {
+		return coilPayload{}, nil, fmt.Errorf(`%w: invalid coil station density`, ErrDegenerate)
+	}
+	if err := ctx.Err(); err != nil {
+		return coilPayload{}, nil, err
+	}
+
+	// CS2: the profile seam, with the live-profile area falsifier every
+	// profile-fed build runs.
+	profile, plane, profileArea, err := sectioncert.RecordProfile(s, p)
+	if err != nil {
+		return coilPayload{}, nil, err
+	}
+	work := freeform.NewFreeformWork()
+	if _, err := profile.FalsifyRecordedArea(profileArea, work); err != nil {
+		return coilPayload{}, nil, err
+	}
+
+	// CS4: pitch and turns.
+	pitchMM, err := coil.Magnitude(pitch, units.Length, units.Millimeter, "the coil pitch")
+	if err != nil {
+		return coilPayload{}, nil, err
+	}
+	turnCount, err := coil.Magnitude(turns, units.Dimensionless, units.One, "the coil turn count")
+	if err != nil {
+		return coilPayload{}, nil, err
+	}
+
+	// CS3: the axis, resolved into the plane exactly as Revolve resolves it.
+	evalAxis := axis
+	if ea, ok := axis.(EdgeAxis); ok {
+		line, err := d.resolveEdgeAxis(ctx, ea)
+		if err != nil {
+			return coilPayload{}, nil, err
+		}
+		evalAxis = line
+	}
+	frame, err := r3.NewFrame(plane.Origin, plane.U, plane.V)
+	if err != nil {
+		return coilPayload{}, nil, fmt.Errorf(`%w: the recorded plane is degenerate: %s`, ErrDegenerate, err)
+	}
+	line, err := axisInPlane(evalAxis, frame)
+	if err != nil {
+		return coilPayload{}, nil, err
+	}
+
+	// CS5 and CS6.
+	side, err := coil.ProfileSide(ctx, profile, line, pitchMM, turnCount, work)
+	if err != nil {
+		return coilPayload{}, nil, err
+	}
+
+	return coilPayload{
+		Profile:         profile,
+		Frame:           frame,
+		Line:            line,
+		Side:            side,
+		Pitch:           pitchMM,
+		Turns:           turnCount,
+		LeftHand:        cfg.leftHand,
+		StationsPerTurn: cfg.stationsPerTurn,
+		WholeLines:      cfg.wholeLines,
+		Fine:            cfg.fine,
+		Xform:           r3.Identity(),
+	}, axis, nil
 }

@@ -35,7 +35,7 @@ the two constructors make the others. A method value that is refused names its m
 | T5 | The groove profile is the ISO 68-1 basic profile restated as a four-corner polygon: flanks 30 degrees off radial, an external root flat of `P/8` at depth `0.61343·P` below the major radius, and an internal root flat of `P/4` at depth `0.54127·P` beyond the minor radius. Each groove's mouth opens `0.05·P` past the surface so the cut crosses it transversally. |
 | T6 | A groove too wide for the pitch (its axial width at or above `0.95·P`), or one whose root reaches the axis, is `ErrDegenerate`. |
 | T7 | The coil starts with its first groove wholly before the face's start plane and carries past the face's far end, so the groove runs out of both ends and every point of the face's length is cut at every angle. |
-| T8 | The coil is cut from `b` by one `Cut` with a private tool. The result is a mesh Boolean's, faceted, and the history entry is `OperationThread`. A failure leaves `b` live and the document unchanged. |
+| T8 | Where `agent-docs/thread-surface-design.md` §4 admits the part, the threaded surface is built directly, and the cut below is kept as the shape later operations read. Otherwise the coil is cut from `b` by one `Cut` with a private tool. Either result is faceted, and the history entry is `OperationThread`. A failure leaves `b` live and the document unchanged. |
 | T9 | The private coil's station density is `agent-docs/helix-design.md` §5.2's, for `Thread`, `Hole` and `Boss` alike, and §1.1 splits its steps where the groove crosses an end. |
 
 ### 1.1 Where the groove crosses an end
@@ -85,8 +85,8 @@ A groove that runs out of both ends removes, at each radius `ρ` between the roo
 `∫ 2π·ρ·L·w(ρ)/P dρ` over the root to `R` (external) or the minor radius to the root (internal).
 
 The tests compute this integral independently and require the published volume interval to enclose `V₀ − removed`.
-The interval comes from the mesh Boolean's composed bounds, so it is wider than the closed form and does not state it
-exactly.
+The interval comes from the composed bounds of the direct mesh or of the mesh Boolean, so it is wider than the closed
+form and does not state it exactly.
 
 ## 4. Not covered
 

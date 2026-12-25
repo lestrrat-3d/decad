@@ -17,7 +17,7 @@
 #   shard 4:  478.95s over 239 tests
 #   shard 5:  552.07s over 241 tests
 #   shard 6:  526.71s over 241 tests
-#   shard 7:  450.71s over 241 tests
+#   shard 7:  467.21s over 243 tests
 #   shard 8:  440.47s over 241 tests
 #   shard 9:  526.66s over 241 tests
 #   shard 10:  514.43s over 241 tests
@@ -1682,6 +1682,7 @@
 7	0.02	TestTessellateReservesSectionDisplacementFromTolerance
 7	0.01	TestTextProfilesRefusals
 7	0.01	TestThickenPrismNarrowNeckAdmitted
+7	9.50	TestThreadBoundsHoldTheExactPart
 7	15.10	TestThreadExternalRod
 7	0.01	TestThreadFormAsymmetricRefusals
 7	38.20	TestThreadLeadInAngleSetsTheBevelsSlope
@@ -1714,6 +1715,7 @@
 7	0.50	TestVerifyMeridianSharedPlacement
 7	0.70	TestVerifyMitredSweepUnderPrismArmIsDisjoint
 7	0.01	TestVerifyMotionSweptBoxSettlesASlab
+7	7.00	TestVerifyReadsAThreadAsCut
 7	0.01	TestVerifyReportsCrossingChainLoft
 7	0.01	TestVerifyTinyPositiveOverlapClearsItsBound
 7	0.10	TestVerifyToleranceBoundaryIsInclusive
