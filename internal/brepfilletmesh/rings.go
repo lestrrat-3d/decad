@@ -260,7 +260,6 @@ func (fr *Rings) Emit(in Input, mesh *topo.Mesh,
 		topobuild.AddTriangle(mesh, [3]int{a, b, c}, faces[p])
 		last[p] = len(mesh.Triangles)
 	}
-	verts := func(k, c int) r3.Vec { return mesh.Vertices[fr.RingV[k][c]] }
 	for _, cell := range cells {
 		for k := range fr.Count {
 			a, b := fr.RingV[k][cell.C0], fr.RingV[k][cell.C1]
@@ -272,10 +271,7 @@ func (fr *Rings) Emit(in Input, mesh *topo.Mesh,
 				tri(a, b, B, cell.Patch)
 				tri(a, B, A, cell.Patch)
 			}
-			if a != b {
-				twist[cell.Patch] = math.Max(twist[cell.Patch],
-					cellOffsetUpper(twist[cell.Patch], verts(k, cell.C0), verts(k, cell.C1), verts(k+1, cell.C0), verts(k+1, cell.C1)))
-			}
+			twist[cell.Patch] = math.Max(twist[cell.Patch], cellCharge(twist[cell.Patch], mesh.Vertices, a, b, A, B))
 		}
 	}
 

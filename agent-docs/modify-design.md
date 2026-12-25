@@ -7333,8 +7333,9 @@ rounded plate's top loop at `r = 2` has `s_φ` 0.0043 + `s_ring` 0.0093 =
 An LF9 sphere patch on a partial or loop-network band publishes `s_φ` plus its
 side arc's sagitta, so it can read up to about `1.5·tol`; the plan-corner
 box's top chain (line, plan arc, line) filleted at `r = 5` publishes
-`65π²/4608` ≈ 0.139 mm at `tol = 0.1`. A full band's LF9 sphere (the
-blind-pocket shell) also carries its pole cells' twist charge.
+`65π²/4608` ≈ 0.139 mm at `tol = 0.1`. A full band's LF9 sphere, such as
+a corner of a box with every edge rounded, publishes the same sum: its pole
+cells are single triangles and charge 0 there too (`cellCharge`).
 
 ### 8. Reference fixtures
 

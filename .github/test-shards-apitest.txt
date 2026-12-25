@@ -2406,6 +2406,7 @@
 10	0.01	TestRevolveWallNormalCoversFarTiltedAxis
 10	2.80	TestRevolvedShaftClassBBlend
 10	0.30	TestRoundedPlateWithPocketMeshes
+10	0.10	TestRoundedBoxMeshKeepsTolerance
 10	0.01	TestRunStepsErrors
 10	0.70	TestRunStepsView
 10	3.90	TestSTLAlignedCaptureLifetime
