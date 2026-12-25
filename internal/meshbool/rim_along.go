@@ -1072,7 +1072,10 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64, mean b
 		if !math.IsInf(bound, 1) {
 			break // The faces' planes answered, and every normal says no more.
 		}
-		a, b := sides[0].options(mode[0]), sides[1].options(mode[1])
+		a, b := sides[0].options(mode[0], pair[0]), sides[1].options(mode[1], pair[0])
+		if pair[0].err != nil {
+			return math.Inf(1)
+		}
 		if len(a) == 0 || len(b) == 0 {
 			continue
 		}
@@ -1102,7 +1105,10 @@ type segOption struct {
 	planes []segPlane
 }
 
-func (s *segSide) options(whole bool) []segOption {
+// options lists the choices of moves that take a point out of the side: one against every plane or normal at once when
+// whole, else one per plane of a side that is a union. It charges m for the normals it reads, and a refused charge
+// gives no choice and leaves m.err set.
+func (s *segSide) options(whole bool, m *cornerMesh) []segOption {
 	if whole {
 		o := segOption{}
 		if s.common {
@@ -1112,8 +1118,15 @@ func (s *segSide) options(whole bool) []segOption {
 			}
 			return []segOption{o}
 		}
-		for i, n := range s.normals {
-			if !slices.Contains(s.normals[:i], n) {
+		// A curved patch may hold a normal of its own on every facet, so each is looked up, not searched for, and
+		// charged as it is read. The first of equal normals keeps its place.
+		seen := make(map[r3.Vec]struct{}, len(s.normals))
+		for _, n := range s.normals {
+			if m.spend(1); m.err != nil {
+				return nil
+			}
+			if _, ok := seen[n]; !ok {
+				seen[n] = struct{}{}
 				o.moves = append(o.moves, surfaceMove{n, s.delta})
 			}
 		}
