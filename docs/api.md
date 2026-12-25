@@ -728,8 +728,9 @@ in `Report.Rechecked`. `Report.ReadAsCut` tells whether the report's readings of
 `BodyReport.AsCut` marks such a row. Each `decad.Recheck` holds the row of the body's own surface, the reasons for the
 second reading, and the cut as a body for reading and exporting only.
 
-`decad.Thread` makes such a body of a plain extruded rod or plate, for whole and stopped threads without a lead-in. The
-first later operation on it, such as a `decad.Cut`, also makes the thread's cut, so it takes longer than the next ones.
+`decad.Thread` makes such a body of a plain extruded rod or plate, for whole and stopped threads without a lead-in.
+`decad.Hole` makes one where it taps a through hole without a head in a plain extruded plate. The first later
+operation on it, such as a `decad.Cut`, also makes the thread's cut, so it takes longer than the next ones.
 
 `decad.Union` can join bodies that touch only along an edge or at a corner into one body, by moving one within the
 gap tolerance. `Verify` reads such a body as `decad.Suspect` with `decad.DiagUnprovenConnection`: parts of it may only

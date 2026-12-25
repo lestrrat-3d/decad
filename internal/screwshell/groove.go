@@ -93,10 +93,12 @@ func (in Input) radius(turn, z float64) float64 {
 	return in.R
 }
 
-// same is how far rounding may part two readings of one crossing, in turns.
-func (in Input) same() float64 { return 0x1p-46 * (4 + max(in.L, in.full)/in.P + in.Turns) }
+// same is how far rounding and the held placement may part two readings of one crossing, in turns.
+func (in Input) same() float64 {
+	return (0x1p-46*(4+max(in.L, in.full)/in.P+in.Turns) + in.Slip/in.P) * (1 + 0x1p-50)
+}
 
-// floats is the most that rounding and the snapping of crossings move a corner, without the placement's slip.
+// floats is the most that rounding and the snapping of crossings move a corner, before the held placement moves it.
 func (in Input) floats() float64 {
 	return 0x1p-48*(in.Size+in.R+max(in.L, in.full)+2*in.P) + 2*in.same()*in.P
 }

@@ -10,8 +10,10 @@ the operation, its groove and the cut.
 | 2 | Floors under the cut's area bound and surface bound (§4 rule 8, §7): `internal/coilshell/cut_floor.go` | Built |
 | 3 | Two shapes of one body, `Verify` passes and the report's fields (§2, §7): `internal/cutshape/`, `cut_shape.go` | Built |
 | 4 | The section test, the plate, and the route in `Thread` for whole and stopped threads on rods and bores: `internal/threadpart/`, `thread_direct.go` | Built |
+| 5 | The route in `Hole` for a tapped through hole in a plain prism (§4): `thread_direct.go`, `internal/threadpart/bored.go` | Built |
 
-A thread of `Hole` or `Boss`, and one with a lead-in, are cut. A thread made inside a `RunSteps` step is built directly
+A thread of a blind or headed hole, of a `Boss`, of a hole in a part that is no plain prism, and one with a lead-in, are
+cut. A thread made inside a `RunSteps` step is built directly
 as outside one, so both give the same body. Its cut may be built after the step has ended: it takes the producers the step
 reserved for it, and mints no level or curve.
 
@@ -69,6 +71,12 @@ four-sided cells, each split into two triangles.
 **The end faces.** Every part takes its end faces and other walls from a "plate": the same prism, with the threaded
 circle replaced by a polygon at the station angles, 0.025 of a pitch past the root. A flat strip joins the thread's rim
 to it.
+
+**The bored part.** A tapped `Hole` first gets its bore. Where the Boolean keeps that part a prism, its wall is threaded as
+`Thread` threads it. On a placed plate the Boolean gives a mesh. The part is then recorded as the plate's own section
+with one more circle, and takes its faces' origins from that mesh. This is the same part, because rule 4 of §4 keeps every
+other wall clear of the hole. The bore's coil, the bored part and the result have the producers the chain of cuts gives
+them, and the cut that later operations read is that whole chain.
 
 **Placement.** Every corner goes through the prism's own `Payload.Point`, about the recorded circle's centre and between
 the recorded levels. The circle is the loop that the selected face names, not the nearest match.
@@ -311,6 +319,8 @@ the angle `w`, with radii `lo` to `hi`, `dr = hi − lo`, slope `s` and `b = |s|
 
 - A corner's reference has the exact angle the shell holds. Its radius and height are floats, so each enters as an
   interval as wide as the rounding and the snapping of end crossings allow.
+- Two end crossings take one station where they lie closer than the held placement's own error, and their corners' bound
+  holds that shift. A moved part's length is read back a little off, so crossings that share an angle can part by that much.
 - The flat end of a stopped groove keeps its own angle to the last bit. An end crossing within the rounding of that angle
   takes it, and so moves along its groove edge only. Two crossings that close share one station the same way.
 - A floor (`clearance.go`, `room.go`) is zero where a product or quotient is too small for its rounding to be relative.

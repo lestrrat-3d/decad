@@ -358,6 +358,9 @@ func hole(ctx context.Context, b *Body, spec holeSpec) (*Body, error) {
 	}
 	defer func() { removeTools(ctx, tools) }()
 	if tap != nil {
+		if out, err := directHoleThread(ctx, d, b, spec, in, tap, tools, capture); out != nil || err != nil {
+			return out, err
+		}
 		coil, err := buildThreadCoil(toolCtx, d, tap.frame, tap.plan, tap.pitch, tap.leftHand, in.Margin == 0,
 			tapEnds(tap, in.Diameter/2, tools, b))
 		if err != nil {

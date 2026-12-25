@@ -177,6 +177,15 @@ func (at FacesByOrigins) Take(origins []provenance.Ref) *topo.Face {
 	return f
 }
 
+// Rest lists the faces not taken, in no order.
+func (at FacesByOrigins) Rest() []*topo.Face {
+	var out []*topo.Face
+	for _, faces := range at {
+		out = append(out, faces...)
+	}
+	return out
+}
+
 // SameOrigins reports whether a and b list the same origins in the same order.
 func SameOrigins(a, b []provenance.Ref) bool {
 	if len(a) != len(b) {

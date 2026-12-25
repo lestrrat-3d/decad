@@ -21,14 +21,16 @@ import (
 type Request struct {
 	Part *topo.Body
 	Face *topo.Face
+	// Names are the origins the part's faces have in the threaded part, in topobuild.Faces order, or nil for their own.
+	Names [][]provenance.Ref
 	// Frame has the wall's axis as its V axis, its origin at the wall's near end, and angle zero along its U axis.
 	Frame                 r3.Frame
 	Plan                  threadplan.Plan
 	Radius, Length, Pitch float64
 	// Stopped is a groove that ends inside the wall, External one on a rod, and Left a left-handed one.
 	Stopped, External, Left bool
-	// Tool is the identity of the groove's coil, which names the groove's faces.
-	Tool provenance.Producer
+	// Tool is the identity of the groove's coil, which names the groove's faces, and Result that of the threaded part.
+	Tool, Result provenance.Producer
 }
 
 // Hooks are what the package needs of the document.

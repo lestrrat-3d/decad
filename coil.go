@@ -124,7 +124,7 @@ func coilBody(ctx context.Context, d *Document, s *sketch.Sketch, p *sketch.Prof
 		return nil, err
 	}
 
-	body, err := bodyResult(coilshell.BuildBodyLoops(ctx, envOf(documentNode(d), d.producerAt(ctx)), payload, prof))
+	body, err := bodyResult(coilshell.BuildBodyLoops(ctx, envOf(documentNode(d), d.producerID(ctx)), payload, prof))
 	if err != nil {
 		return nil, err
 	}

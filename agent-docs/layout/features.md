@@ -33,7 +33,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `arrange.go` | The `Arrange` command, `ArrangeBed` (with its layers) and `Turns`: gates, footprints, then one `Transform` per body. `internal/arrangeplan/` packs the footprints. See arrange design. |
 | `thread_table.go` | Public `LookupThread` and `ThreadSize`: the metric coarse and Unified pitch tables and the designation parser. See thread design §9. |
 | `thread.go` | `Thread`, `ThreadCommand` with its methods, `ThreadForm` and its constructors: face and pitch gates, the axis-plane frame, then the direct route or a private `Coil` and `Cut`. `internal/threadplan/` plans the groove and its sampling density. See thread design. |
-| `thread_direct.go` | Hands a `Thread` request to `internal/threadpart/` and publishes its body with the postponed cut as its second shape. See thread-surface §2, §4. |
+| `thread_direct.go` | Hands a `Thread` request, or a tapped through `Hole`, to `internal/threadpart/` and publishes its body with the postponed cut as its second shape. See thread-surface §2, §4. |
 | `path_pattern.go` | The `PathPattern` command, its `PathCount` and `PathSpacing` stations and `Follow` and `FollowAbout`: gates, path sampling through `internal/pathsample/`, then one `Copy` per instance. See path-pattern design. |
 | `prism_placement.go` | Shared source records and deferred world geometry for exact prism copies. See mirror-pattern §4.6. |
 | `pattern.go` | The `PatternCopies` and `Patterned` commands, pattern specs, admission, Copy/Union fallback and publication; `internal/patternassembly/` plans frame-keeping instances and disjoint groups. See mirror-pattern §4.3, §6. |

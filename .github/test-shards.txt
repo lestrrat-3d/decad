@@ -12,9 +12,9 @@
 # Shard totals at the last measurement:
 #   shard 0:   27.62s over 3 tests
 #   shard 1:  170.74s over 34 tests
-#   shard 2:   52.24s over 38 tests
+#   shard 2:   93.04s over 41 tests
 #   shard 3:   72.06s over 54 tests
-#   shard 4:  183.28s over 40 tests
+#   shard 4:  185.98s over 44 tests
 #   shard 5:  108.42s over 37 tests
 #   shard 6:  126.03s over 37 tests
 #   shard 7:  201.93s over 37 tests
@@ -97,6 +97,9 @@
 2	0.60	TestStitchMirroredCurvedCapWeldsToItsWall
 2	0.01	TestStitchPlacedTubeMirrored
 2	5.82	TestThreadCutStaysAboveItsFloors
+2	26.30	TestThroughHoleThreadIsBuiltDirectly
+2	4.60	TestThroughHoleThreadIsReadByLaterOperations
+2	9.90	TestThroughHoleThreadOutsideTheClass
 2	1.40	TestTwistWideThinRectangleFullTurn
 2	0.01	TestUnionFaceMergeDovetailEnds
 2	0.50	TestUnionRetainedSideEdgeContactRefused

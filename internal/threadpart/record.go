@@ -45,6 +45,14 @@ func coilRoles(profile [4][2]float64, external bool) [5]string {
 	return out
 }
 
+// named is the origins that f, face i of the part, has in the threaded part.
+func (s *site) named(i int, f *topo.Face) []provenance.Ref {
+	if s.req.Names != nil {
+		return s.req.Names[i]
+	}
+	return f.Origins
+}
+
 // groups lists the faces of the threaded part: the part's own first, then the groove's. src names each facet's.
 func (s *site) groups(ctx context.Context, m *mesh, sh *screwshell.Shell) (groups []facetedrecord.Group, wall [5]int, src []int, err error) {
 	faces := topobuild.Faces(s.req.Part)
@@ -60,6 +68,7 @@ func (s *site) groups(ctx context.Context, m *mesh, sh *screwshell.Shell) (group
 		if f == s.req.Face {
 			wall[screwshell.Land] = i
 		}
+		groups[i].Origins = s.named(i, f)
 	}
 	for w, role := range coilRoles(s.req.Plan.Profile, s.req.External) {
 		if role == "" || w == screwshell.GrooveEnd && !s.req.Stopped {
@@ -177,7 +186,7 @@ func (s *site) body(ctx context.Context, hooks Hooks, m *mesh, sh *screwshell.Sh
 	if err != nil {
 		return nil, 0, err
 	}
-	out, err := facetedrecord.BuildWithProof(ctx, hooks.Env(s.req.Tool+1), fp, audit, measurement.CubicMillimeters(v, vb), exact)
+	out, err := facetedrecord.BuildWithProof(ctx, hooks.Env(s.req.Result), fp, audit, measurement.CubicMillimeters(v, vb), exact)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -233,17 +242,18 @@ func (s *site) faceAreas(out *topo.Body, wall [5]int, sh *screwshell.Shell, area
 	near, far := s.ends()
 	own := faceShares{}
 	for i, f := range topobuild.Faces(s.req.Part) {
-		if i != wall[screwshell.Land] {
-			own.set(f.Origins, plate)
+		if i == wall[screwshell.Land] {
+			own.set(s.named(i, f), sh.WallArea[screwshell.Land])
+		} else {
+			own.set(s.named(i, f), plate)
 		}
 		switch f.Origins[0].Role {
 		case near:
-			own.set(f.Origins, proofbound.AbsSumUpper(plate, sh.CapArea[0]))
+			own.set(s.named(i, f), proofbound.AbsSumUpper(plate, sh.CapArea[0]))
 		case far:
-			own.set(f.Origins, proofbound.AbsSumUpper(plate, sh.CapArea[1]))
+			own.set(s.named(i, f), proofbound.AbsSumUpper(plate, sh.CapArea[1]))
 		}
 	}
-	own.set(s.req.Face.Origins, sh.WallArea[screwshell.Land])
 	for w, role := range coilRoles(s.req.Plan.Profile, s.req.External) {
 		if role != "" {
 			own.set([]provenance.Ref{{Producer: s.req.Tool, Role: role}}, sh.WallArea[w])

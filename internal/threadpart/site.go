@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/screwshell"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/threadplan"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -32,11 +33,23 @@ type site struct {
 	down           bool    // the wall's axis runs against the part's levels
 }
 
+// plain is the record of part where that is an unblended prism with no displacement (§4, rule 1).
+func plain(part *topo.Body) (prismrecord.Payload, bool) {
+	pp, ok := part.Payload.(prismrecord.Payload)
+	return pp, ok && !pp.SurfaceResult && !pp.InsetBlend && pp.BlendKind == "" && pp.SectionDelta == 0 && pp.Rounded == nil &&
+		pp.Z0Delta == 0 && pp.Z1Delta == 0
+}
+
+// Plain reports whether part may take a direct thread as far as its own record tells.
+func Plain(part *topo.Body) bool {
+	_, ok := plain(part)
+	return ok
+}
+
 // readSite accepts an unblended prism whose threaded wall is a whole circle of its section (§4, rules 1 and 2).
 func readSite(req Request) (*site, error) {
-	pp, ok := req.Part.Payload.(prismrecord.Payload)
-	if !ok || pp.SurfaceResult || pp.InsetBlend || pp.BlendKind != "" || pp.SectionDelta != 0 || pp.Rounded != nil ||
-		pp.Z0Delta != 0 || pp.Z1Delta != 0 {
+	pp, ok := plain(req.Part)
+	if !ok {
 		return nil, declined("the part is not a plain prism")
 	}
 	s := &site{req: req, part: pp, loops: append([]sectionrecord.LoopRecord{pp.Profile.Outer}, pp.Profile.Holes...)}
@@ -106,9 +119,16 @@ func (s *site) input() (screwshell.Input, error) {
 	for _, v := range [3]r3.Vec{pp.Frame.Origin(), pp.Xform.Translation(), {X: c.U, Y: c.V, Z: max(math.Abs(pp.Z0), math.Abs(pp.Z1))}} {
 		in.Size += taxi(v)
 	}
-	// What the selected face reads against what the part records: its radius, its length and where angle zero lies.
+	// What the request states against what the part records: the radius, the length, where angle zero lies, the axis's
+	// direction, and its place at the near end.
+	level := pp.Xform.ApplyDir(pp.Frame.N())
+	if s.down {
+		level = level.Scale(-1)
+	}
 	in.Slip = (math.Abs(req.Radius-s.circle.Radius.Base()) + math.Abs(req.Length-(pp.Z1-pp.Z0)) +
-		(4*s.stretch+0x1p-48)*(req.Radius+req.Pitch+req.Length)) * (1 + 0x1p-40)
+		(4*s.stretch+0x1p-48)*(req.Radius+req.Pitch+req.Length) +
+		taxi(s.axis.Sub(level))*(req.Radius+req.Pitch+req.Length) +
+		taxi(req.Frame.Origin().Sub(pp.Point(c.U, c.V, s.level(0))))) * (1 + 0x1p-40)
 	if why := in.Admit(); why != "" {
 		return in, declined(why)
 	}

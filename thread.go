@@ -238,7 +238,7 @@ func thread(ctx context.Context, b *Body, spec threadSpec) (*Body, error) {
 		return combineTools(fine, d, OperationThread, target, meshbool.OpCut, tools, false, nil, capture, consumed...)
 	}
 	if !spec.leadSet {
-		t := directThread{d: d, b: b, face: face, frame: frame, plan: plan, radius: radius, length: whole, pitch: pitch,
+		t := directThread{d: d, b: b, target: b, kind: OperationThread, face: face, frame: frame, plan: plan, radius: radius, length: whole, pitch: pitch,
 			stopped: partial, external: external, left: spec.leftHand, ends: threadEnds(frame, b)}
 		if out, _, err := t.run(ctx); out != nil || err != nil {
 			return out, err
