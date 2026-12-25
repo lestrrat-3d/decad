@@ -69,7 +69,8 @@ func (b *Body) operandIn(ctx context.Context) (*Body, error) {
 
 // readOperands builds the shapes that an operation reads, under its own ctx, and returns only a context error. An
 // operation calls it after the gates that need no geometry, so that they refuse a request ahead of a canceled build, and
-// before it first reads operand or bodyNode of one of bodies. One of those gates is that each body is live.
+// before it first reads operand or bodyNode of one of bodies. One of those gates is that each body is live. An
+// operation that asks that later calls readLiveOperand.
 func readOperands(ctx context.Context, bodies ...*Body) error {
 	for _, b := range bodies {
 		if _, err := b.operandIn(ctx); err != nil {
@@ -77,6 +78,17 @@ func readOperands(ctx context.Context, bodies ...*Body) error {
 		}
 	}
 	return nil
+}
+
+// readLiveOperand is readOperands for an operation that has not asked yet whether b is live. A body with one shape gets no
+// new gate here, so the operation refuses it in its own order.
+func readLiveOperand(ctx context.Context, b *Body) error {
+	if b != nil && b.cut != nil {
+		if err := documentHandle(b.n.Doc).requireLive(b); err != nil {
+			return err
+		}
+	}
+	return readOperands(ctx, b)
 }
 
 // builtCut is the cut of b where an operation has built it and it was not refused, and nil otherwise.

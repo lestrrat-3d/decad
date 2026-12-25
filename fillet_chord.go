@@ -76,10 +76,7 @@ func filletChord(ctx context.Context, b *Body, sel EdgeSelector, chord units.Val
 	if !ok || q == nil {
 		return fillet(ctx, b, sel, chord, modifyoption.FilletConfig{})
 	}
-	if err := documentHandle(b.n.Doc).requireLive(b); err != nil {
-		return nil, err
-	}
-	if err := readOperands(ctx, b); err != nil {
+	if err := readLiveOperand(ctx, b); err != nil {
 		return nil, err
 	}
 	edges, err := q.SelectEdges(b.operand())

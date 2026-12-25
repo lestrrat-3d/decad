@@ -13,7 +13,7 @@
 #   shard 0:   27.62s over 3 tests
 #   shard 1:  170.74s over 34 tests
 #   shard 2:   52.24s over 38 tests
-#   shard 3:   45.32s over 51 tests
+#   shard 3:   47.72s over 52 tests
 #   shard 4:  183.28s over 40 tests
 #   shard 5:  108.42s over 37 tests
 #   shard 6:  126.03s over 37 tests
@@ -129,6 +129,7 @@
 3	0.01	TestObliqueBossRejectsPartialJunctionSource
 3	0.03	TestOneBuildForAll
 3	0.07	TestOperationsReadTheCut
+3	2.40	TestOrdinaryBodiesKeepTheirErrors
 3	0.80	TestPlaneRimCutterExactArcStatesNoBound
 3	0.01	TestPlaneRimInexactBoundCarriesNone
 3	0.01	TestPrivateConstructionFilletTakesDistinctProducer
