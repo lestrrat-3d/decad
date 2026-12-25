@@ -306,12 +306,12 @@ func finishStitchFrom(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, 
 	if len(tris) > 4096 {
 		edges = nil
 	}
-	out, err := roundStitched(ctx, xverts, approx, xbeta, tris, src, edges, true, from)
+	out, err := roundStitchedFrom(ctx, xverts, approx, xbeta, tris, src, edges, true, from)
 	if err == errRoundedBoundary {
 		var alternate []r3.Vec
 		alternate, err = separateRoundedVertices(ctx, xverts, approx)
 		if err == nil {
-			out, err = roundStitched(ctx, xverts, alternate, xbeta, tris, src, edges, false, from)
+			out, err = roundStitchedFrom(ctx, xverts, alternate, xbeta, tris, src, edges, false, from)
 		}
 	}
 	if err != nil {
@@ -385,6 +385,13 @@ func cancelOpposedFacets(tris [][3]int, src []int, facetBound []float64) ([][3]i
 // into another facet (weldFolds), the next one runs, down to flatUlps steps. When
 // that one fails too, the rounding runs without a weld.
 func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
+	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool) (*StitchedMesh, error) {
+	return roundStitchedFrom(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil)
+}
+
+// roundStitchedFrom is roundStitched that reuses what the first operand's
+// record holds of the facets the result copies; from may be nil.
+func roundStitchedFrom(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
 	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool, from *stitchFrom) (*StitchedMesh, error) {
 	beside, needles, err := needleHosts(ctx, approx, tris)
 	if err != nil {
@@ -395,7 +402,7 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 		return nil, err
 	}
 	if !needles && !short {
-		return roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil, from)
+		return roundStitchedAtFrom(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil, from)
 	}
 	narrow, narrowShort, err := roundedHosts(ctx, approx, tris, flatUlps)
 	if err != nil {
@@ -406,7 +413,7 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 		if len(further) == 0 {
 			continue
 		}
-		out, err := roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, false, hosts, from)
+		out, err := roundStitchedAtFrom(ctx, xverts, approx, xbeta, tris, src, edges, false, hosts, from)
 		if err == nil {
 			folds, err := weldFolds(ctx, out, further)
 			if err != nil {
@@ -421,7 +428,7 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 		}
 	}
 	if narrowShort {
-		out, err := roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, false, narrow, from)
+		out, err := roundStitchedAtFrom(ctx, xverts, approx, xbeta, tris, src, edges, false, narrow, from)
 		if err == nil {
 			return out, nil
 		}
@@ -429,7 +436,7 @@ func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbe
 			return nil, err
 		}
 	}
-	return roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil, from)
+	return roundStitchedAtFrom(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil, from)
 }
 
 // weldsFurther returns the positions that take a corner under wide which narrow
@@ -467,6 +474,13 @@ func weldFolds(ctx context.Context, out *StitchedMesh, at map[r3.Vec]struct{}) (
 // roundStitchedAt is roundStitched with each vertex placed at the rounding of
 // its host, or at its own when hosts is nil.
 func roundStitchedAt(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
+	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool, hosts []int) (*StitchedMesh, error) {
+	return roundStitchedAtFrom(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, hosts, nil)
+}
+
+// roundStitchedAtFrom is roundStitchedAt that reuses what the first operand's
+// record holds of the facets the result copies; from may be nil.
+func roundStitchedAtFrom(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
 	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool, hosts []int, from *stitchFrom) (*StitchedMesh, error) {
 	// Round to float64, welding vertices whose roundings coincide — two exact
 	// points closer than an ulp become one held vertex — and drop the facets

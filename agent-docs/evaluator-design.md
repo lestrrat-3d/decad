@@ -2185,6 +2185,32 @@ then costs the chording of the hole, and not that of every other round face.
   rotation or lift translation of its source (`facetedrecord.ExactCopyMass`). `Refine` keeps the same solid and mesh, so
   its result takes the source's reading as it is.
 
+### Facts carried to the next cut
+
+A cut changes the facets near its contact and copies the rest. The result keeps a record of what its stitch left
+unchanged (`topo.Settled`), and the next Boolean on that result reads the record instead of proving the same facts
+again.
+
+- **Record.** `StitchedMesh.settle` writes it. A vertex is `Exact` when the rounding neither moved nor welded it. A
+  facet is settled when its three corners are `Exact` and the edge scan and the needle flip left it as it was. A weld,
+  a dropped facet and a split facet unmark only what they changed.
+- **Identity.** The record names the vertex and facet slices it was written for by their address and length
+  (`Settled.Of`). A mesh that was copied, moved, scaled or rebuilt has other slices and so no record. Nothing is read
+  for a facet the record was not written for.
+- **Edge scan.** A stitch ends with no vertex inside a facet edge. An uncut facet of an operand keeps its corners, so
+  an edge of a settled facet can only hold a vertex the record does not cover: one of the operand's own that is not
+  `Exact`, one of the other operand, or a new cut point. `wholeWeld.settledEdges` boxes those vertices and skips an edge
+  whose search box, the one the scan itself uses, meets none of the boxes. The skip ends with the first round that
+  splits a facet.
+- **Values.** The area term, the vertex key, the exact vertex, the facet determinant and the corner poke of a facet
+  are functions of its corners' bits. A result facet with the corners of an operand facet, bit for bit and in order,
+  takes the operand's value (`stitchFrom`, `Settled.SameOf`). Sums run over the facets in the same order, so the totals
+  are the same to the last bit.
+- **Mass.** `heldmass.change` pairs such a facet with its operand facet through the record, and matches the others by
+  their bits as before.
+- **Work.** A skipped edge walk and a value taken over charge the budget nothing, so a cut that reads a record never
+  uses more of its budget than one that does not.
+
 ### 9.1 A `Cut` that lost a point of its true boundary
 
 `facetedrecord.Payload.MeshBound` states that every point of the true boundary lies within it of a facet. A flat side of one

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"reflect"
 	"sync"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -648,6 +649,10 @@ func (c Chain) applyFloat(v r3.Vec) r3.Vec {
 // corner reading bounds the whole triangle. A corner the float inverse places
 // well inside skips the exact reading; the float residue it could carry is
 // far below the margin it is tested against.
+// CylinderShapeType is the type of the cylinder shape a leaf holds, for the
+// digest to name the field it leaves out.
+func CylinderShapeType() reflect.Type { return reflect.TypeFor[cylinderShape]() }
+
 type cylinderShape struct {
 	inv          []exactAffine
 	finv         []Affine

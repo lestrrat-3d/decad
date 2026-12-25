@@ -156,7 +156,7 @@ const auditParallelMin = 2048
 // stays on the calling goroutine in facet order, so the result and the first
 // error are those of the single-goroutine loop.
 func AuditFacetedMesh(ctx context.Context, verts []r3.Vec, tris [][3]int) (*MeshAudit, error) {
-	return auditFacetedMesh(ctx, verts, tris, orderedwork.EachWorkers(len(tris), auditParallelMin), nil)
+	return auditFacetedMesh(ctx, verts, tris, orderedwork.EachWorkers(len(tris), auditParallelMin))
 }
 
 // AuditFacetedMeshCarried is AuditFacetedMesh that takes the exact vertices
@@ -165,7 +165,7 @@ func AuditFacetedMesh(ctx context.Context, verts []r3.Vec, tris [][3]int) (*Mesh
 // tris, or be nil.
 func AuditFacetedMeshCarried(ctx context.Context, verts []r3.Vec, tris [][3]int, rec *topo.Settled) (*MeshAudit, error) {
 	rec = rec.Of(verts, tris)
-	audit, err := auditFacetedMesh(ctx, verts, tris, orderedwork.EachWorkers(len(tris), auditParallelMin), rec)
+	audit, err := auditFacetedMeshCarried(ctx, verts, tris, orderedwork.EachWorkers(len(tris), auditParallelMin), rec)
 	if err == nil && rec != nil {
 		rec.XVerts, rec.Det, rec.DetSet = audit.XVerts, audit.Det, nil
 	}
@@ -184,7 +184,13 @@ func trisIndexVerts(tris [][3]int, n int) bool {
 	return true
 }
 
-func auditFacetedMesh(ctx context.Context, verts []r3.Vec, tris [][3]int, workers int, rec *topo.Settled) (*MeshAudit, error) {
+func auditFacetedMesh(ctx context.Context, verts []r3.Vec, tris [][3]int, workers int) (*MeshAudit, error) {
+	return auditFacetedMeshCarried(ctx, verts, tris, workers, nil)
+}
+
+// auditFacetedMeshCarried is auditFacetedMesh that takes from rec the exact
+// vertices and determinants it holds; rec may be nil.
+func auditFacetedMeshCarried(ctx context.Context, verts []r3.Vec, tris [][3]int, workers int, rec *topo.Settled) (*MeshAudit, error) {
 	if len(tris) == 0 {
 		return nil, fmt.Errorf(`%w: the boolean result holds no boundary`, decaderr.ErrBooleanFailed)
 	}
