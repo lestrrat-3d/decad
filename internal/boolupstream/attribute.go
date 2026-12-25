@@ -25,13 +25,19 @@ import (
 // operand roles each of its planar faces inherits (Attribute), in the result
 // payload's Upstream field and on the faces themselves. A result whose
 // payload is not a prism, stacked or brep record carries no Upstream field
-// and attaches nothing. It returns ctx.Err() when ctx is canceled.
-func Attach(ctx context.Context, op meshbool.OperationKind, result, a, b *topo.Body) error {
+// and attaches nothing. A wall inherits the names of an operand that is among
+// swept, a Sweep read as a prism (sweptWall). It returns ctx.Err() when ctx is
+// canceled.
+func Attach(ctx context.Context, op meshbool.OperationKind, result, a, b *topo.Body, swept ...*topo.Body) error {
 	if !carries(result.Payload) {
 		return nil
 	}
 	CarryRounding(result, a, b)
-	table, err := Attribute(ctx, op, result, a, b)
+	read := []operand{readOperand(a, false), readOperand(b, op == meshbool.OpCut)}
+	for i := range read {
+		read[i].swept = slices.Contains(swept, read[i].body)
+	}
+	table, err := attributeAll(ctx, result, read)
 	if err != nil {
 		return err
 	}
@@ -145,6 +151,7 @@ func attributeAll(ctx context.Context, result *topo.Body, operands []operand) (t
 	}
 	var rows []*row
 	byKey := map[string]*row{}
+	walls := slices.ContainsFunc(operands, carriesWallNames)
 	for _, f := range facesOf(result) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -158,6 +165,9 @@ func attributeAll(ctx context.Context, result *topo.Body, operands []operand) (t
 		}
 		key := strings.Join(roles, "\x00")
 		origins, ok := attribute(f, operands)
+		if !ok && walls {
+			origins, ok = sweptWall(f, operands)
+		}
 		r, seen := byKey[key]
 		if !seen {
 			r = &row{roles: roles, origins: origins, ok: ok}
@@ -179,12 +189,14 @@ func attributeAll(ctx context.Context, result *topo.Body, operands []operand) (t
 }
 
 // operand is one Boolean operand: its body, its faces, whether its faces
-// bound the result from the other side (a Cut's tool), and the one sweep axis
-// of a prism or stacked record (axisOK false for any other).
+// bound the result from the other side (a Cut's tool), whether it is a Sweep
+// read as a prism, and the one sweep axis of a prism or stacked record (axisOK
+// false for any other).
 type operand struct {
 	body   *topo.Body
 	faces  []operandFace
 	flip   bool
+	swept  bool
 	axis   [3]*big.Rat
 	axisOK bool
 }
@@ -247,8 +259,13 @@ func attribute(f *topo.Face, operands []operand) ([]provenance.Ref, bool) {
 	if found == nil {
 		return nil, false
 	}
+	return distinctOrigins(found)
+}
+
+// distinctOrigins is every name of an operand face, each once, ok=false when it has none.
+func distinctOrigins(face *topo.Face) ([]provenance.Ref, bool) {
 	var out []provenance.Ref
-	for _, ref := range found.AllOrigins() {
+	for _, ref := range face.AllOrigins() {
 		if !slices.Contains(out, ref) {
 			out = append(out, ref)
 		}

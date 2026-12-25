@@ -135,7 +135,7 @@ that pair.
 
 | # | Condition | Why exact, not tolerant |
 |---|---|---|
-| G1 | Both operands' payload is `prismPayload`. | Structural — the class this design's reduction applies to (modify §2's same reduction, extended to two operands). |
+| G1 | Both operands' payload is `prismPayload`. A solid `Sweep` along one line counts as the prism it was built through when no route takes the pair as given: the routes that read only the operands' records then run on that prism, and a miss or refusal there takes the mesh path (`internal/booleandispatch` `straightSweepRoutes`). | Structural — the class this design's reduction applies to (modify §2's same reduction, extended to two operands). A one-line `Sweep` is built by the prism evaluator, so its prism record is its own geometry. |
 | G2 | None: a reflected accumulated placement admits (Part G §3 A4). When the composed relative map of §4.1 is a reflection (`Transform.IsReflection`), operand B's record is re-wound before any entity is created; two operands under one reflected placement meet G3's shared-axis arm with no re-expression. | G3 reads the world normal through `ApplyDir`, which maps a reflection's sweep direction like any other. The re-winding restores the "outer CCW, holes CW" convention §4.2's flag comparison reads. |
 | G3 | The composed world normals agree exactly, and the coplanar, shared-frame-axis, or placed-axis arm below holds. | Use stored floats and exact rational arithmetic for the axis arms; a rounded residual never admits a pair. |
 | G4 | Every segment of both operands' `ProfileRecord` (`Outer` and every loop of `Holes`) is a `LineSeg`, `CircleSeg`, or `ArcSeg`. | `geom.BoundaryEdge.TExact`'s own contract is a **whole-scene** gate (`sketch`'s `geom/region.go`): one `Ellipse`/`EllipticalArc`/`Conic`/`Spline`/`ClosedSpline`/`FitSpline`/`NURBS` anywhere in an arrangement makes every bound in it — including unrelated line/circle/arc edges — report `TExact = false`. A single free-form segment on either operand would silently blind the whole combination, not just its own edges, so the gate excludes the kind entirely rather than trying to admit "the free-form parts don't touch." The free-form segment is not admitted (§4.4's last row). |
@@ -1540,6 +1540,18 @@ and stores the inherited roles in `topo.Face.Upstream`, a field separate from
    face is undecided and G is the one face of either operand on P with the
    side step 2 asks for. Two candidates, as at the floor two flush boxes share,
    leave F with nothing.
+
+**A wall inherits only from a Sweep read as a prism** (G1), so the names a
+caller selects on a straight `Sweep` stay after a Boolean; an extruded
+operand's wall names end there. The result's boundary lies in the operands'
+boundaries, so a wall lies inside the one operand face left when every other
+operand face is certainly on another surface: a plane against a cylinder, or
+two planes or two cylinders further apart than rounding explains. Two faces on
+one plane or cylinder are told apart when a plane lies between their outlines,
+as for a hole cut from each side of a plate (`boolupstream` `sweptWall`). The
+test only rules faces out. A retained tag or
+any other surface kind rules nothing out, and two faces left give no name. A
+wall that holds inherited names hands them on in the next Boolean.
 
 The table is keyed by F's own role names, so faces sharing one role list must
 all inherit the same roles, or none of them does. It rides in the payload

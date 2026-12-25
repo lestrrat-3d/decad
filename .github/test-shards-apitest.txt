@@ -1942,7 +1942,10 @@
 8	0.01	TestStitchLeavesANonzeroBoundCircularRimFree
 8	0.01	TestStitchSolidTessellateRecordsThePostSignFixTriangleSet
 8	0.01	TestStitchWeldsAZeroBoundArcRim
+8	0.30	TestStraightSweepBooleansAsAnExtrusion
 8	0.01	TestStraightSweepClosedShell
+8	0.30	TestStraightSweepJoinsALoftTooth
+8	0.10	TestStraightSweepNamesOneOfTwoWalls
 8	0.01	TestSurfaceCommandsRefuseARetiredBody
 8	0.02	TestSurfaceExtrudeHoledProfileReportsDisconnectedLumps
 8	0.01	TestSurfaceLoftShellOpenAgreesWithFreeEdgeDerivation
