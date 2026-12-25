@@ -722,7 +722,8 @@ jobs:
 
   # The platform check names match the former macOS and Windows matrix legs.
   # TEMPORARY (2026-12-26): this whole job is skipped, on every event. The CI
-  # gate accepts a skipped job.
+  # gate accepts a skipped job. .github/workflows/nightly-platforms.yml runs
+  # both systems every night instead.
   # Windows is skipped because its one unsharded job takes about 22 minutes and
   # makes every run on main about 27 minutes long. macOS is skipped (since
   # 2026-12-23) because its runners are hard to get.

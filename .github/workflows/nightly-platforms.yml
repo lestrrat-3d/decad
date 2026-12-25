@@ -1,0 +1,57 @@
+name: Nightly platform tests
+
+# Runs the whole test suite on Windows and macOS once a night, because ci.yml
+# skips both (see test-platforms there). It can also be started by hand.
+on:
+  schedule:
+    # 18:00 UTC is 03:00 in Japan.
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: nightly test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      # Record the CPU model so intermittent runtime crashes can be matched to CPU types.
+      - name: Print CPU model (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: (Get-CimInstance Win32_Processor).Name
+
+      - name: Print CPU model (macOS)
+        if: runner.os == 'macOS'
+        run: sysctl -n machdep.cpu.brand_string
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check out private tests
+        uses: ./.github/actions/private-tests
+        with:
+          app-id: ${{ vars.DECAD_TEST_APP_ID }}
+          private-key: ${{ secrets.DECAD_TEST_APP_PRIVATE_KEY }}
+
+      - name: Install Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Download dependencies
+        run: go mod download
+
+      # -timeout limits each package; timeout-minutes above limits the job.
+      - name: Run tests
+        run: go test -timeout 45m ./...
