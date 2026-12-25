@@ -1548,7 +1548,9 @@ all inherit the same roles, or none of them does. It rides in the payload
 (`Upstream` on the prism, stacked and brep records). Build stores the payload
 without it, and only `Placed` re-attaches it, so a `Transform` or `Copy` keeps
 the inherited roles while a modify op that derives a new record from the
-payload carries none. A result of any other payload class (a Loft, revolve or
+payload carries none. The root fillet of a `Boss` is the one exception: it
+runs the pass again with the filleted body as the only operand
+(`boolupstream.AttachFilleted`), because a fillet builds no planar face. A result of any other payload class (a Loft, revolve or
 faceted route) inherits nothing from this pass.
 
 **A face that descends from another keeps the two lists apart.** The mesh path

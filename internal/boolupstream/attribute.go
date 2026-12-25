@@ -77,6 +77,23 @@ func AttachCut(ctx context.Context, result, target *topo.Body, tools []*topo.Bod
 	return nil
 }
 
+// AttachFilleted is Attach for result, source with some edges filleted. A fillet
+// builds no planar face, so each planar face of result is a face of source cut
+// back or extended in its own plane, and inherits that face's names when it is
+// the only one of source on the plane with its outward side. A result that holds
+// its faces' names without a table, such as a faceted one, is left as it is.
+func AttachFilleted(ctx context.Context, result, source *topo.Body) error {
+	if !carries(result.Payload) {
+		return nil
+	}
+	table, err := attributeAll(ctx, result, []operand{readOperand(source, false)})
+	if err != nil {
+		return err
+	}
+	attach(result, table)
+	return nil
+}
+
 // attach records a table on result's payload and faces; an empty one changes
 // nothing.
 func attach(result *topo.Body, table topo.UpstreamRoles) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/brepmodify"
 	"github.com/lestrrat-3d/decad/internal/extent"
 	"github.com/lestrrat-3d/decad/internal/modifyoption"
@@ -239,6 +240,11 @@ func fillet(ctx context.Context, b *Body, sel EdgeSelector, r units.Value, o mod
 			return commitResult(ctx, OperationFillet, b, joined)
 		}
 		return nil, err
+	}
+	if o.KeepUpstream {
+		if err := boolupstream.AttachFilleted(ctx, res.Body, bodyNode(b)); err != nil {
+			return nil, err
+		}
 	}
 	return commitResult(ctx, OperationFillet, b, res)
 }

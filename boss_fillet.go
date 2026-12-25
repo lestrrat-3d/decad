@@ -16,13 +16,14 @@ const bossRootTol = 1e-6
 
 // filletBossRoot rounds the concave root where the boss of in meets its face in
 // body, with a fillet of radius millimetres, retiring body. The root is the
-// whole circle, or the arcs of it where the face ends (bossRootEdges).
+// whole circle, or the arcs of it where the face ends (bossRootEdges). The planar
+// faces keep the names they have in body.
 func filletBossRoot(ctx context.Context, body *Body, in bossRequest, radius float64) (*Body, error) {
 	roots, err := bossRootEdges(body, in)
 	if err != nil {
 		return nil, err
 	}
-	out, err := fillet(ctx, body, edgesQuery(roots), units.Millimeters(radius), modifyoption.FilletConfig{})
+	out, err := fillet(ctx, body, edgesQuery(roots), units.Millimeters(radius), modifyoption.FilletConfig{KeepUpstream: true})
 	return out, operationError(OperationFillet, err)
 }
 
