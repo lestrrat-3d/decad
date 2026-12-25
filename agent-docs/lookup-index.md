@@ -34,7 +34,7 @@ RefineTo, RefinedSurfaceBounds, ScaledAt, Sense, Shell, ShellClosed, ShellClosed
 ShellSense, SplitCommand, TangentChain, TrimCommand, Union, Upstream
 
 Internal packages:
-- `boolupstream/`: Attributes an analytic Boolean result's planar faces to the operand face each lies inside by exact plane
+- `boolupstream/`: Attributes an analytic Boolean result's faces to the operand face each lies inside
 - `capplane/`: Reads a `CapRecord` plane
 - `facemerge/`: Relabels a mesh Boolean result's source groups so adjacent exactly coplanar same-facing faces of the two operands become one face
 - `facetedrecord/`: Faceted payloads
