@@ -60,8 +60,10 @@ counter-clockwise seen from the tip of the bore's axis `d`, and the edge runs th
 shaft's wall walks the far mouth against the edge and the near one along it, so the wall is on the walk's left seen from
 outside; the bore's wall walks each the other way.
 
-The two named cylinders are held ones. `Bound` encloses the distance from any point of the true mouth to either of them: such
-a point is on both true cylinders, so it is no farther from a held one than the two lie apart.
+The two named cylinders are held ones, so their crossing is not the true mouth. `Bound` encloses the distance between the two
+curves at the same `t` (`crossingGap`). It is more than the distance between the cylinders: with `g = e + x`, the root
+`w = sqrt(R² − g²)` moves by up to `(|g|·|Δg| + R·|ΔR|)/w`, which grows without limit as a mouth nears the shaft's side. The bound
+takes the least `w` of the mouth and the widths of the enclosures that hold both the true pair and the held one.
 
 ## 5. Stated values
 
@@ -87,6 +89,9 @@ its centroid the quotient of the remaining first moment and volume. The mouth ed
 | Tessellate and every reader of a mesh | second, with facets named by the own faces where the two shapes' faces match |
 | Verify | second, or the own one with the refusal as its held check where the second was refused |
 | Any other operation | second, as for every body with two shapes |
+
+A placement composes its motion with the placement of the shape it is given. The own shape has the shaft's, and the second
+one, a mesh in the world, has none.
 
 An edge query on the second shape also takes `EndpointAt` with an end read from the own shape, since that is the public one.
 `boredshaft.PairEdges` finds the edge it stands for: the one between the same two faces, on the same side of the shaft.

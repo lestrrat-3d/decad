@@ -2104,6 +2104,7 @@
 9	0.02	TestMeshSurfaceRefusals
 9	0.01	TestMirrorJoinStackedPlate
 9	0.13	TestModifyResultsDropUpstreamRoles
+9	0.10	TestMouthBoundNearTheShaftsSide
 9	0.01	TestNormalAtFollowsThePrismRecord
 9	0.01	TestOffsetPrismRectangle
 9	0.01	TestOrthogonalUnionOfSeveralBodiesJoinsThemOnOneGrid
@@ -2113,6 +2114,7 @@
 9	0.01	TestPatternCopiesCircular
 9	0.30	TestPatternedNHoleCut
 9	0.01	TestPlacedRoundBoxCoversItsFarEnd
+9	1.00	TestPlacedShaftBoredThenMoved
 9	0.40	TestPlacementContextChecksCancellationBeforeCommit
 9	0.02	TestPlacementContextPollsAnalyticRebuildHelpers
 9	0.01	TestPointLocationExactCutFragments

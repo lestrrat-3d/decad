@@ -794,6 +794,11 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 	}
 	ref := d.producerAt(ctx)
 	placed, err := body.image(ctx, d, 1, 0, func(ctx context.Context, shape *Body) (*Body, error) {
+		// Each shape of a body has its own placement: the mesh of a bored shaft is in the world already.
+		composed, err := ownNode(shape).ReadPayload().Transform().Then(t)
+		if err != nil {
+			return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
+		}
 		placed, err := placeBodyPayload(ctx, shape, d, ref, composed, kind == OperationTransform)
 		if err != nil {
 			return nil, err
@@ -1058,15 +1063,14 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	composed, err := node.ReadPayload().Transform().Then(motion)
-	if err != nil {
-		return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
-	}
 	ref := d.producerAt(ctx)
 	copied, err := b.image(ctx, d, 1, 0, func(ctx context.Context, shape *Body) (*Body, error) {
 		node := ownNode(shape)
+		composed, err := node.ReadPayload().Transform().Then(motion)
+		if err != nil {
+			return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
+		}
 		var copied *Body
-		var err error
 		faceted, isFaceted := node.ReadPayload().(facetedPayload)
 		unchanged := isFaceted && exact == nil && motion == r3.Identity()
 		if (kind == OperationCopy || kind == OperationMirroredCopy) && exact == nil && ctx.Value(operationHistorySuppressedKey{}) == nil {
