@@ -271,6 +271,12 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 	if b.holedUnion {
 		faceDelta = proofbound.AbsSumUpper(faceDelta, b.aliasCharge)
 	}
+	displaced := b.many != nil && b.many.displaced > 0
+	if displaced {
+		// A displaced round prism's circle enters every loop whole, so its wall
+		// and the boundary of each face it is on are within its own displacement.
+		faceDelta = proofbound.AbsSumUpper(faceDelta, b.many.displaced)
+	}
 	stackDelta := proofbound.AbsSumUpper(b.cutDelta, faceDelta)
 	faceLevels := make([]stackedbrep.Level, len(b.levels))
 	for i, level := range b.levels {
@@ -278,7 +284,7 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 	}
 	// No walk moved a circle (above), so a wall lies on the circle its operand
 	// recorded, unless the operand was displaced itself or circles merged.
-	exactCircles := b.aliasCharge == 0 && b.st.va.exactCircles() && b.st.vb.exactCircles()
+	exactCircles := !displaced && b.aliasCharge == 0 && b.st.va.exactCircles() && b.st.vb.exactCircles()
 	out, err := breprecord.StackedRecord(ctx, b.st.budget, b.geom, faceLevels, b.st.va.Proxy.Frame, b.st.va.Proxy.Xform, faceDelta, exactCircles)
 	if err != nil {
 		return brepPayload{}, err

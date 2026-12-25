@@ -114,6 +114,7 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 			}
 		}
 		var err error
+		before := result
 		result, err = booleandispatch.Body(ctx, meshbool.OpUnion, pairEnv, result, operand, hooks)
 		if err != nil {
 			var held *meshbool.CoarseHeldContactError
@@ -143,6 +144,15 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 		h := halves{hooks: hooks, surface: surface}
 		rest := append([]part{{body: result, operand: -1}}, parts[i+2:]...)
 		sortAlong(rest)
+		// The pairs so far fixed the names the result's faces have, so the set can
+		// be built at once from here.
+		finalEnv := env
+		finalEnv.Ref += span - 1
+		if node, ok, err := joinDisplaced(ctx, finalEnv, restEnv, operands, []*topo.Body{before, operand}, rest); err != nil {
+			return nil, 0, true, err
+		} else if ok {
+			return node, span, true, nil
+		}
 		node, ok, err := h.join(ctx, restEnv, rest)
 		if err != nil {
 			return nil, 0, true, err

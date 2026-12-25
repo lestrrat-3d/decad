@@ -127,7 +127,7 @@
 3	10.80	TestFacetedSourcePatchSlabControl
 3	0.30	TestFlushContactClipBounds
 3	6.70	TestFreeformCutSecondPose
-3	22.00	TestFurtherThreadsAreBuiltDirectly
+3	70.46	TestFurtherThreadsAreBuiltDirectly
 3	0.11	TestHistoryFollowsTheShape
 3	16.94	TestHoleAxisIsFoundInTurnedThinPlates
 3	0.06	TestImagesKeepBothShapes
