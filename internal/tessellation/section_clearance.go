@@ -3,7 +3,6 @@ package tessellation
 import (
 	"context"
 	"math"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -35,7 +34,9 @@ func SectionLoopClearance(ctx context.Context, pts []SectionPoint, loopIdx [][]i
 	}
 	var bounds []sectionLoopBox
 	if len(loopIdx) > 2 {
-		bounds = sectionLoopBoxes(pts, loopIdx)
+		if bounds, err = sectionLoopBoxes(ctx, pts, loopIdx); err != nil {
+			return LoopClearanceFailure{}, false, err
+		}
 	}
 	for i := range loopIdx {
 		for j := i + 1; j < len(loopIdx); j++ {
@@ -73,25 +74,41 @@ type sectionLoopBox struct {
 	minU, maxU, minV, maxV float64
 }
 
-func sectionLoopBoxes(pts []SectionPoint, loopIdx [][]int) []sectionLoopBox {
+// sectionLoopBoxes returns the box of each loop, or nil when a loop is empty or a
+// point is out of the range cannotStraddle covers. Each point charges one step.
+func sectionLoopBoxes(ctx context.Context, pts []SectionPoint, loopIdx [][]int) ([]sectionLoopBox, error) {
+	budget := proofbound.NewWorkBudget(ctx)
 	boxes := make([]sectionLoopBox, len(loopIdx))
 	for i, idx := range loopIdx {
 		if len(idx) == 0 {
-			return nil
+			return nil, nil
 		}
-		box := sectionLoopBox{math.Inf(1), math.Inf(-1), math.Inf(1), math.Inf(-1)}
+		boxes[i] = emptySectionBox()
 		for _, vertex := range idx {
-			p := pts[vertex]
-			// Keep differences, squared lengths and cross products finite.
-			if !(math.Abs(p.U) <= 0x1p500 && math.Abs(p.V) <= 0x1p500) {
-				return nil
+			if err := budget.Step(); err != nil {
+				return nil, err
 			}
-			box.minU, box.maxU = min(box.minU, p.U), max(box.maxU, p.U)
-			box.minV, box.maxV = min(box.minV, p.V), max(box.maxV, p.V)
+			if !boxes[i].add(pts[vertex]) {
+				return nil, nil
+			}
 		}
-		boxes[i] = box
 	}
-	return boxes
+	return boxes, nil
+}
+
+func emptySectionBox() sectionLoopBox {
+	return sectionLoopBox{math.Inf(1), math.Inf(-1), math.Inf(1), math.Inf(-1)}
+}
+
+// add grows box to hold p. It is false for a coordinate past the size that keeps
+// differences, squared lengths and cross products finite.
+func (box *sectionLoopBox) add(p SectionPoint) bool {
+	if !(math.Abs(p.U) <= 0x1p500 && math.Abs(p.V) <= 0x1p500) {
+		return false
+	}
+	box.minU, box.maxU = min(box.minU, p.U), max(box.maxU, p.U)
+	box.minV, box.maxV = min(box.minV, p.V), max(box.maxV, p.V)
+	return true
 }
 
 func (a sectionLoopBox) separated(b sectionLoopBox, gate float64) bool {
@@ -222,22 +239,34 @@ const (
 	minRunLoop = 2 * chordRun
 )
 
-// chordRunBoxes returns the box of each run of chordRun chords of loop b. It is
-// nil when a point of either loop is outside the range cannotStraddle covers.
-func chordRunBoxes(pts []SectionPoint, a, b []int) []sectionLoopBox {
-	if sectionLoopBoxes(pts, [][]int{a}) == nil {
-		return nil
-	}
-	runs := make([][]int, 0, len(b)/chordRun+1)
-	for from := 0; from < len(b); from += chordRun {
-		to := from + chordRun
-		if to < len(b) {
-			runs = append(runs, b[from:to+1])
-			continue
+// chordRunBoxes returns the box of each run of chordRun chords of loop b, the last
+// chord closing the loop. It is nil when a point of either loop is outside the range
+// cannotStraddle covers. Each point of a and each chord of b charges one step.
+func chordRunBoxes(ctx context.Context, pts []SectionPoint, a, b []int) ([]sectionLoopBox, error) {
+	budget := proofbound.NewWorkBudget(ctx)
+	inRange := emptySectionBox()
+	for _, vertex := range a {
+		if err := budget.Step(); err != nil {
+			return nil, err
 		}
-		runs = append(runs, append(slices.Clone(b[from:]), b[0]))
+		if !inRange.add(pts[vertex]) {
+			return nil, nil
+		}
 	}
-	return sectionLoopBoxes(pts, runs)
+	runs := make([]sectionLoopBox, 0, len(b)/chordRun+1)
+	for j, vertex := range b {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
+		if j%chordRun == 0 {
+			runs = append(runs, emptySectionBox())
+		}
+		run := &runs[len(runs)-1]
+		if !run.add(pts[vertex]) || !run.add(pts[b[(j+1)%len(b)]]) {
+			return nil, nil
+		}
+	}
+	return runs, nil
 }
 
 func chordSpan(a, b SectionPoint) sectionLoopBox {
@@ -252,13 +281,17 @@ func chordSpan(a, b SectionPoint) sectionLoopBox {
 //
 // It passes over a run of b's chords at once where the run's box answers for each
 // of them: it lies more than reach from the chord of a, and no two points in it
-// lie on opposite sides of that chord. The budget is charged for each chord passed.
+// lie on opposite sides of that chord. The budget is charged for each chord passed,
+// and boxing the runs has a budget of its own.
 func loopPolylineDistance(ctx context.Context, pts []SectionPoint, a, b []int, reach float64) (float64, error) {
 	best := math.Inf(1)
 	budget := proofbound.NewWorkBudget(ctx)
 	var runs []sectionLoopBox
 	if len(a) >= minRunLoop && len(b) >= minRunLoop {
-		runs = chordRunBoxes(pts, a, b)
+		var err error
+		if runs, err = chordRunBoxes(ctx, pts, a, b); err != nil {
+			return 0, err
+		}
 	}
 	for i := range a {
 		a0, a1 := pts[a[i]], pts[a[(i+1)%len(a)]]

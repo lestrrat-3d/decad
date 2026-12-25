@@ -1,6 +1,7 @@
 package meshbool
 
 import (
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -22,43 +23,50 @@ type ChordIndex struct {
 }
 
 // NewChordIndex indexes chords for facets that must stay farther than reach from
-// them. It keeps chords, so the caller must not write them.
-func NewChordIndex(chords [][2]r3.Vec, reach float64) *ChordIndex {
+// them. It keeps chords, so the caller must not write them. Each chord and each box
+// the tree reads charges budget one step.
+func NewChordIndex(budget *proofbound.WorkBudget, chords [][2]r3.Vec, reach float64) (*ChordIndex, error) {
 	x := &ChordIndex{chords: chords, reach: reach}
 	if len(chords) < minIndexedChords || !(reach >= 0 && reach <= 0x1p200) {
-		return x
+		return x, nil
 	}
 	boxes := make([][2]r3.Vec, len(chords))
 	for i, c := range chords {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
 		s := triScale(chordTriangle(c))
 		if !(s <= 0x1p200) {
-			return x
+			return x, nil
 		}
 		x.scale = max(x.scale, s)
 		boxes[i] = chordBox(c)
 	}
-	x.tree = newScanBoxTree(boxes)
-	return x
+	var err error
+	if x.tree, err = newSpatialBoxTreeWork(boxes, budget); err != nil {
+		return nil, err
+	}
+	return x, nil
 }
 
 // chordTriangle is chord c as the triangle the distance tests read.
 func chordTriangle(c [2]r3.Vec) [3]r3.Vec { return [3]r3.Vec{c[0], c[1], c[1]} }
 
 // Clear is FacetChordClear for the index's chords and reach. It is not safe for
-// concurrent use.
+// concurrent use. Each branch and each chord read charges budget one step.
 //
 // A branch of the tree holds only chords inside its box. The gap of that box from
 // the facet's box along a world axis is no larger than any of its chords', also in
 // floats, because subtraction is monotone. Its gap along another direction is
 // proven with axisGapExceeds's margins.
-func (x *ChordIndex) Clear(verts []r3.Vec, tri [3]int, box [2]r3.Vec) bool {
+func (x *ChordIndex) Clear(budget *proofbound.WorkBudget, verts []r3.Vec, tri [3]int, box [2]r3.Vec) (bool, error) {
 	if box[0].X > box[1].X || box[0].Y > box[1].Y || box[0].Z > box[1].Z {
-		return true
+		return true, nil
 	}
 	corners := [3]r3.Vec{verts[tri[0]], verts[tri[1]], verts[tri[2]]}
 	m := max(x.scale, triScale(corners))
 	if len(x.tree.nodes) == 0 || !(m <= 0x1p200) {
-		return FacetChordClear(verts, tri, box, x.chords, x.reach)
+		return x.scan(budget, verts, tri, box)
 	}
 	axes := facetSideAxes(corners)
 	thr := x.reach + (x.reach+m)*0x1p-26 + 0x1p-199
@@ -75,6 +83,9 @@ func (x *ChordIndex) Clear(verts []r3.Vec, tri [3]int, box [2]r3.Vec) bool {
 	}
 	x.stack = append(x.stack[:0], 0)
 	for len(x.stack) > 0 {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
 		last := len(x.stack) - 1
 		node := &x.tree.nodes[x.stack[last]]
 		x.stack = x.stack[:last]
@@ -86,13 +97,30 @@ func (x *ChordIndex) Clear(verts []r3.Vec, tri [3]int, box [2]r3.Vec) bool {
 			continue
 		}
 		for slot := node.leafStart; slot < node.leafStart+node.leafCount; slot++ {
+			if err := budget.Step(); err != nil {
+				return false, err
+			}
 			if !apart(x.tree.slotBoxes[slot]) &&
 				!TriTriDistanceExceeds(corners, chordTriangle(x.chords[x.tree.facets[slot]]), x.reach) {
-				return false
+				return false, nil
 			}
 		}
 	}
-	return true
+	return true, nil
+}
+
+// scan reads the chords in turn, a part of them between two charges.
+func (x *ChordIndex) scan(budget *proofbound.WorkBudget, verts []r3.Vec, tri [3]int, box [2]r3.Vec) (bool, error) {
+	for from := 0; from < len(x.chords); from += minIndexedChords {
+		part := x.chords[from:min(from+minIndexedChords, len(x.chords))]
+		if _, err := budget.StepN(uint64(len(part))); err != nil {
+			return false, err
+		}
+		if !FacetChordClear(verts, tri, box, part, x.reach) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func chordBox(c [2]r3.Vec) [2]r3.Vec {
