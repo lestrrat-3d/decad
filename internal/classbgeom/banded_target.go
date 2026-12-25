@@ -13,9 +13,9 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
-// This file is class B's Cut of a brep body with blended loops
-// (agent-docs/prism-boolean-design.md Part G §3 "Cut of a body with blended
-// loops"). The record's bands stay, so every face keeps its place in the record.
+// This file is class B's Cut and Union of a brep body with blended loops
+// (agent-docs/prism-boolean-design.md Part G §3 "Cut and Union of a body with
+// blended loops"). The record's bands stay, so every face keeps its place in the record.
 
 // wholeLoopBands reports whether every band of p blends one whole loop alone:
 // no partial band, no loop network and no displaced rim, whose bands name more

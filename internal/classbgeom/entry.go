@@ -97,7 +97,7 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 	}
 	for _, pair := range pairs {
 		cp, ok, err := admitPair(ctx, pair[0], pair[1], placement, delta,
-			lifts{flush: delta == 0, bands: delta == 0 && op == meshbool.OpCut})
+			lifts{flush: delta == 0, bands: delta == 0 && op != meshbool.OpIntersect})
 		if err != nil {
 			return nil, false, err
 		}

@@ -1763,6 +1763,7 @@
 8	0.10	TestBooleanGapToleranceEdgeAndPointTouches
 8	0.80	TestBossPilotWithACounterbore
 8	0.01	TestBossRefusals
+8	1.00	TestBossesRoundedOneByOneStayExact
 8	0.02	TestBrepLoopChamferPublicBossRoot
 8	4.00	TestBrepLoopNetworkBooleanTerminalWall
 8	0.20	TestBrepPartialArcChainFlatTwoCalls
@@ -1842,8 +1843,10 @@
 8	0.30	TestHeldMeshPairFacetedBlockBesideDisc
 8	0.10	TestHolePolygonFlatsFaceUAndTurnsWithTheAngle
 8	0.01	TestHolePolygonHexagonThrough
+8	1.00	TestHolesChamferedOneByOneStayExact
 8	1.00	TestHolesRoundedOneByOneStayExact
 8	0.01	TestImplicitExactlyOneStopUnassertedZeroRewritten
+8	1.00	TestJoinBesideARoundedFoot
 8	0.01	TestLinkagePoseAtWaypoints
 8	1.00	TestLocatePointFreePath
 8	1.00	TestLoftCapAreaBoundsCoverTheCurve

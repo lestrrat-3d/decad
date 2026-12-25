@@ -3646,25 +3646,28 @@ decided over exact rationals, and such an arc stays in the quarter. The whole
 circle's box would reach back over the wall beside a rounded corner. B7 keeps the
 whole circle's box, and so does every face of a prism or a stack.
 
-##### Cut of a body with blended loops
+##### Cut and Union of a body with blended loops
 
 A brep record with loop bands (`agent-docs/modify-design.md` Part L) is a face
-view of its body for a `Cut` with no displacement charge, when every band blends
+view of its body for a `Cut` or a `Union` with no displacement charge, when every band blends
 one whole loop: no partial band, no loop network, no displaced rim and no shell
-band (`internal/classbgeom/banded_target.go`). Every other operation and band
-keeps the mesh path.
+band (`internal/classbgeom/banded_target.go`). `Intersect` and every other band
+keep the mesh path.
 
 - **Clear of the bands.** Read along its face's normal, a band covers the strip
   between the loop's recorded outline and its contour on the face. The face's
   region ends at the contour. W5 and the through reach's scene prove that the
   region of each face the tool meets holds the tool's section, so the tool is
-  clear of that face's bands. The band of any other face must have its box
-  strictly apart from the tube. The box is the outline between the face's level
+  clear of that face's bands on both sides of the face: inside the body for a
+  hole, and outside it for a boss beside another boss's rounded root. The band of any other face must have its box
+  strictly apart from the tube. A tool standing on a round boss meets the box of
+  the boss's wall and keeps the mesh path. The band's box is the outline between the face's level
   and the side level, grown by the setback.
 - **Record.** Every face keeps its index, so the bands, their patches' roles and
   the roles of all other faces stay. A planar face the tool opens takes the
   tool's section as its last hole, in its own frame. A straight wall is restated
-  as a planar face at its index. The hole's walls and floor follow all faces.
+  as a planar face at its index. The hole's walls and floor, or the boss's walls
+  and top, follow all faces.
 - **Mesh path.** A pair that only this rule or the far face's lets in, and that
   class B or the BRep build of a banded record then does not support, takes the
   mesh path.
