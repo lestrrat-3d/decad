@@ -1180,9 +1180,10 @@ receiver.
 A solid `brepPayload` with a round wall or a displaced corner, and no blend face,
 loop band or shell band (`breprecord.Payload.ScaleSource`), takes the same
 transfer. So does a solid `stackedPrismPayload` with a round wall or a displacement
-(`stackedrecord.Payload.StraightAndExact`). Its `Tessellate(VerifyAll)` charges the displacement and each chord in
-the face bounds. The chord is one quarter of the one a Boolean of the body with itself would use, no finer than the
-body's own floor. The volume and centroid do not depend on it, and a later Boolean charges the chords near its cut
+(`stackedrecord.Payload.StraightAndExact`). Its `Tessellate(VerifyAll)` charges the
+displacement and each chord in the face bounds. The chord is one quarter of the
+one a Boolean of the body with itself would use, no finer than the body's own
+floor. The volume and centroid do not depend on it, and a later Boolean charges the chords near its cut
 alone, so it serves the area and the wall readings. A refusal at that chord is the operation's refusal, with no second
 try. The operation runs no crossing audit on the held mesh: the image carries it as an unrun check, and `Verify` runs
 it (`agent-docs/command-api-design.md` §3.1). The image keeps where the source mesh's volume error lies (`agent-
@@ -1951,8 +1952,8 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   vertex. Two rim chords that cross at a small angle can put a corner much further
   off along them. A facet at most four steps high therefore welds its edges up to
   1024 steps long, and that weld is tried before the one at eight steps
-  (`meshbool.needleHosts`). Where the weld would leave an edge unpaired, join two fans of facets at
-  one vertex or remove a whole component, the stitch welds at two float steps
+  (`meshbool.needleHosts`). Where these welds would leave an edge unpaired, join
+  two fans of facets at one vertex or remove a whole component, the stitch welds at two float steps
   instead, and then rounds without a weld. It does the same where a facet the weld
   drops is not covered by a kept one (`meshbool.weldUncovers`). A weld past two
   steps can also push a facet into one of another shell. Where the two welds

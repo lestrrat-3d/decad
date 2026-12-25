@@ -1633,7 +1633,7 @@ faceted-payload rebuild and returns its error without changing the document.
 
 `ScaledAt` retires an authenticated point-loft planar Split slab, an exact
 line/circular solid prism, a solid Revolve, complete or partial, whose section has no
-displacement, an exact line-only stacked prism or stack-backed BRep, a
+displacement, a solid stacked prism, a solid BRep with no blend face, a
 faceted result of the generic mesh Boolean, or any other faceted solid whose
 held mesh passes its audit, after a positive, finite,
 dimensionless uniform scale around `anchor` in millimetres. The other faceted

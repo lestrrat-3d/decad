@@ -1007,6 +1007,9 @@
 4	0.67	TestDrillAfterScaleChargesOnlyItsOwnRim
 4	1.47	TestHolesOnTheirOwnPlanesStayExact
 4	0.56	TestJoinAcrossPlanesNoFloatApart
+4	0.62	TestRoundToolsOnTheirOwnPlanes
+4	0.16	TestScaleRoundStack
+4	4.05	TestHoleBesideACounterboreStaysSound
 5	0.01	FuzzFillet
 5	0.01	TestArrangeRefusals
 5	0.01	TestAsymmetricChamferRevolveJunction
@@ -2386,7 +2389,7 @@
 10	0.01	TestShellHollowsAClosedBoxMeshSolid
 10	0.10	TestShellRoundStackedBossKeepsThicknessAtRoot
 10	0.01	TestShellTubeInwardCylinder
-10	0.01	TestStackBrepScaledAtRefusesCurvedStack
+10	0.06	TestStackBrepScaledAtScalesCurvedStack
 10	0.60	TestStackedBrepViewFillet
 10	0.01	TestStackedUnionEqualBoxesStacked
 10	0.20	TestStackedUnionRootedCrossingBoss

@@ -1832,15 +1832,16 @@ areas, residuals), never merely "it ran" — CLAUDE.md's own rule.
   step with a bound below 1e-9 mm³, a `sectionDelta` of exactly `0.0` and
   `Fillet` still available on the third result. The same tools on
   `CreateOffsetPlane(XY, 0)` and on XY itself give the same three volumes.
-- The shared-axis arm's exclusions each take the mesh path: a tool whose
+- The shared-axis arm's exclusions each take the mesh path: a square tool whose
   offset plane is `CreatePlaneFromFrame` with an in-plane origin component;
   a tool sketched on an offset of a tilted base plane (the test asserts the
   two frames' `U` differ in the stored bits, so the fixture cannot silently
   stop being the one under test); a tool moved along the normal and sideways
-  through `Transform`; and a tool sketched on a plane above the
+  through `Transform`; and a square tool sketched on a plane above the
   target whose `V` is flipped, so its normal opposes the target's. Each
   asserts a `Faceted` face on the result, or the mesh path's own refusal
-  where that path refuses the pair.
+  where that path refuses the pair. A round tool on either of those two planes
+  takes §3.1's "Round tool on its own plane", and its volume is exact.
 - A tool sketched on `CreateOffsetPlane(XY, 32)` above the 16 mm plate and
   extruded `Against` 48 mm (the same z −16..32 solid) is admitted by the
   shared-axis arm: the result has no `Faceted` face, its volume is within

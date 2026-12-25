@@ -30,8 +30,8 @@ func stackedScaleSource(ctx context.Context, b *Body, source stackedPrismPayload
 
 // brepScaleSource takes a solid BRep that breprecord.Payload.ScaleSource
 // admits. A line-only stack with no displacement is held at one coarse chord.
-// Any other takes roundScaleSource. A transformed source is accepted through its own certified mesh, which
-// already includes placement error.
+// Any other takes roundScaleSource. A transformed source is accepted through its
+// own certified mesh, which already includes placement error.
 func brepScaleSource(ctx context.Context, b *Body, source brepPayload) (facetedPayload, error) {
 	if b.Kind() != BodySolid || !b.IsSolid() {
 		return facetedPayload{}, fmt.Errorf("%w: scale needs a solid BRep", ErrUnsupported)
