@@ -207,11 +207,11 @@ func TryStackedThroughCut(ctx context.Context, a, b topo.Payload) (stackedrecord
 	if !ok {
 		return stackedrecord.Payload{}, false, nil
 	}
-	// A union-built stack changes its outer loop at an interface. Its exposed
-	// patches are not the exclusive-hole patches this cut re-derives below, so
-	// it takes the mesh path (agent-docs/prism-boolean-design.md Part S §6).
+	// A union-built stack changes its outer loop at an interface, and has its own
+	// cut, for a through tool and a blind one
+	// (agent-docs/prism-boolean-design.md Part S §6).
 	if len(sp.OuterRuns()) != 1 {
-		return stackedrecord.Payload{}, false, nil
+		return cutOutlines(ctx, sp, b)
 	}
 	budget := proofbound.NewWorkBudget(ctx)
 	outer := sp.OuterPrism()
@@ -236,6 +236,38 @@ func TryStackedThroughCut(ctx context.Context, a, b topo.Payload) (stackedrecord
 		active[i] = true
 	}
 	return stackedrecord.CutSlabs(ctx, budget, sp, outer, tool, reexpress, active, sp.Interfaces, -1)
+}
+
+// cutOutlines cuts a stack whose outer loop changes between slabs
+// (stackedrecord.CutOutlines). The tool must be admitted against every outline
+// the stack has. Every refusal is a miss, which leaves the pair to the routes
+// after it and the mesh path.
+func cutOutlines(ctx context.Context, sp stackedrecord.Payload, b topo.Payload) (stackedrecord.Payload, bool, error) {
+	budget := proofbound.NewWorkBudget(ctx)
+	if sp.IsGroup() {
+		return stackedrecord.Payload{}, false, budget.Err()
+	}
+	var tool prismrecord.Payload
+	outline := sp.OuterPrism()
+	for _, run := range sp.OuterRuns() {
+		outline.Profile = run.Profile
+		_, admitted, ok, err := prismcells.AdmitPairBudget(budget, meshbool.OpCut, outline, b)
+		if prismcells.TrialDeclined(err) {
+			return stackedrecord.Payload{}, false, budget.Err()
+		}
+		if err != nil || !ok {
+			return stackedrecord.Payload{}, false, err
+		}
+		tool = admitted
+	}
+	if len(tool.Profile.Holes) != 0 {
+		return stackedrecord.Payload{}, false, nil
+	}
+	trimmed, err := prismcells.ProfileHasTrimmedCircularSource(budget, tool.Profile.Outer, nil)
+	if err != nil || trimmed {
+		return stackedrecord.Payload{}, false, err
+	}
+	return stackedrecord.CutOutlines(ctx, budget, sp, tool)
 }
 
 // TryCrossingBlindCut builds the case where a blind tool crosses one existing

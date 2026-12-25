@@ -80,11 +80,12 @@ func InterfacePatches(sp Record, columns []Column, bySlab [][]SlabLoop, k int) (
 		if lowerOuter < 0 || upperOuter < 0 || columns[lowerOuter].End != k || columns[upperOuter].Start != k+1 {
 			return nil, fmt.Errorf(`%w: interface %d changes the outer loop but a wall column crosses it`, decaderr.ErrDegenerate, k)
 		}
-		// A hole of the wider region ends at the interface: its wall column's
-		// ring there bounds the exposed patch too.
+		// A hole of the wider region alone ends at the interface: its wall
+		// column's ring there bounds the exposed patch too.
+		lowerEnding, upperEnding := ExclusiveHoles(lower, upper)
 		for e, exposed := range boundary.LowerExposed {
 			loops := []PatchLoop{{Column: lowerOuter, Top: true, Outer: true}, {Column: upperOuter}}
-			for _, hole := range lower.Holes {
+			for _, hole := range lowerEnding {
 				ci, err := holeColumn(columns, holeColumns(bySlab[k]), hole, k, false)
 				if err != nil {
 					return nil, err
@@ -95,7 +96,7 @@ func InterfacePatches(sp Record, columns []Column, bySlab [][]SlabLoop, k int) (
 		}
 		for e, exposed := range boundary.UpperExposed {
 			loops := []PatchLoop{{Column: upperOuter, Outer: true}, {Column: lowerOuter, Top: true}}
-			for _, hole := range upper.Holes {
+			for _, hole := range upperEnding {
 				ci, err := holeColumn(columns, holeColumns(bySlab[k+1]), hole, k+1, true)
 				if err != nil {
 					return nil, err

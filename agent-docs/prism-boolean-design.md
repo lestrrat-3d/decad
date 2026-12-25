@@ -6036,9 +6036,9 @@ one record, the rows above apply unchanged. Where they differ:
 
 | # | Union reading | Sentinel |
 |---|---|---|
-| I5 | The narrower region is hole-free. The wider region may hold holes that all end at this interface and lie apart from the narrower region ("Holes that stay clear", Part G §3). The narrower outer is proven nested in the wider region by prism-boolean §4.2's clean-nesting match when the union is built: the wider region's cell carries the narrower outer, whole, as its one hole, and `prismcells.RegionContact` reports no point between the two outers | `ErrUnsupported` |
+| I5 | Every hole of the narrower region is a hole of the wider one too, record for record, and runs through the interface (§6 "Cuts beside and through a boss"). The wider region's other holes all end at this interface and lie apart from the narrower region ("Holes that stay clear", Part G §3). The narrower outer is proven nested in the wider region by prism-boolean §4.2's clean-nesting match when the union is built: the wider region's cell carries the narrower outer, whole, as its one hole, and `prismcells.RegionContact` reports no point between the two outers | `ErrUnsupported` |
 | I6 | Exactly one side records exposed material: `lowerExposed` when the lower region is the wider one, `upperExposed` when the upper is | `ErrDegenerate` |
-| I7 | That side holds exactly one record, `{Outer: wider.Outer, Holes: [reverse(narrower.Outer), wider.Holes...]}`. Its patch is bounded by the two outer column rings and by the ring of each such hole's column. The audit re-derives it from the two regions and compares it record for record | `ErrDegenerate` |
+| I7 | That side holds exactly one record, `{Outer: wider.Outer, Holes: [reverse(narrower.Outer), ending...]}`, `ending` the wider region's holes the narrower one does not hold. Its patch is bounded by the two outer column rings and by the ring of each such hole's column. The audit re-derives it from the two regions and compares it record for record | `ErrDegenerate` |
 
 The audit checks the records the union reading names. The nesting itself is
 proven once, by the match that built the union, as I6's monotone holes are
@@ -6284,6 +6284,41 @@ reads its `sectionDelta` through `booloperand.sectionDisplacement`, as it reads 
 | `Verify` interference | `analyticBodiesEqual` answers undecided; the read-only mesh intersection reads §5's proof |
 | `Fillet` / `Chamfer` / `Shell` | through the brep face view (modify-reach RX3); a prism group and a stack enclosing a cavity have none (brep-modify SB2). `internal/stackedshell` reads a two-slab stack with that view for the exact boss, blind-pocket and counterbore shells (`agent-docs/modify-design.md` Part G §3.1a-§3.1c, §3.1e) |
 | `Thicken` / `Offset` / `Patch` / `Stitch` | not reachable: the body is a solid |
+
+#### Cuts beside and through a boss
+
+A union-built stack changes its outer loop between slabs. `TryStackedThroughCut`
+hands such a stack to `stackedrecord.CutOutlines`, for a spanning tool and a blind
+one. The tool is hole-free and must pass the pair gates against every outline.
+Each slab is decided alone:
+
+| Tool section against the slab | Slab |
+|---|---|
+| apart from its outer loop | kept |
+| the slab is outside the tool's sweep | kept |
+| strictly inside its outer loop, clear of every hole | cut by the stacked cut's own scene |
+| anything else | the pair is a miss and takes the mesh path |
+
+"Clear" is `prismcells.LoopClear`: a proven lower bound on the gap between every
+two segments (`sectionaudit.SegGapLower`, exact boxes first), less each loop's own
+allowance and the displacements, above the contact floor of the section. Touching is
+a miss. It does not read sketch's contact points. Which side the tool lies on comes
+from the arrangement's whole cells.
+
+The tool ends outside the slabs it cuts, or strictly inside one of them, which is
+split at that level. The other levels keep their floats, displacements and
+denotations. Where the outer loop changes and only one side is cut, the kept side
+must be apart from the tool's section too. Otherwise a drill from below that ends
+under a boss and crosses its outline would leave part of the boss's underside open,
+which no exposed record states.
+
+A hole cut through both sides of such an interface is one record in both regions and
+bounds no exposed patch. `EnclosesCavity` counts a hole column as a cavity only where
+the outer loop is the same on both sides of both its ends; elsewhere it opens on the
+wider side's exposed patch.
+
+`stackedrecord.SourcesOfCut` names the loop and the flat face each loop and each
+exposed patch of the result comes from.
 
 ### 7. Stages
 

@@ -27,7 +27,7 @@
 #   shard 12:  631.24s over 281 tests
 #   shard 13:  566.24s over 234 tests
 #   shard 14:  512.20s over 238 tests
-#   shard 15:  702.35s over 332 tests
+#   shard 15:  608.98s over 353 tests
 #
 0	618.60	TestCommonAxisRevolveSharedArcSpanUlpRadii
 0	2.60	TestTappedMouthCornersLieWithinTheirBounds
@@ -3847,3 +3847,9 @@
 15	4.30	TestEqualBarsMatchClosedForms
 15	0.65	TestEqualBarsOutsideTheClass
 15	0.05	TestEqualBarsStayExactAfterAMove
+15	0.62	TestBossesOnTheirOwnPlanes
+15	1.80	TestJoinOntoHoledPlate
+15	0.60	TestCutBossStack
+15	0.30	TestCutBossStackOneSidedDrill
+15	0.05	TestCutBossStackThinWallMeshes
+15	0.05	TestTessellateThinWallMeshesFiner
