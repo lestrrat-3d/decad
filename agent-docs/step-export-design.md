@@ -133,7 +133,18 @@ representation through the same rigid placement as a solid part.
   is written as is). A whole-turn torus has exactly two one-circle loops whose
   start vertices lie on one azimuth (an exactly zero cross product); it
   receives one synthetic seam, the tube circle through both start vertices,
-  used twice in opposite directions. A torus patch has one loop of at least
+  used twice in opposite directions. A pipe bend
+  (`export/step_analytic_bend.go`) has two one-circle loops too, but each
+  circle runs round the tube: its `Axis` is perpendicular to the torus axis,
+  its `Radius` is the torus's `Minor`, its `Center` lies on the tube's centre
+  circle, and its start vertex lies in its plane; the tube clears the axis, and
+  both start vertices lie at one height and one distance from the `Center`,
+  all exactly. Its synthetic seam is the arc about the torus axis through both
+  start vertices, used twice in opposite directions. Two tube circles bound two
+  bends that together make the whole torus. The edge-use rule fixes how the
+  face walks the circles, the walk has the face on its left, and the seam runs
+  through that side, so a bend of more than half a turn is written as itself.
+  A torus patch has one loop of at least
   four `Arc3` edges, each about the torus axis (a parallel) or in a plane
   holding it (a meridian), both kinds present, every meridian's `Radius` the
   torus's `Minor`, exactly, so the tag holds the tube the meridians run round.

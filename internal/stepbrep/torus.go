@@ -87,7 +87,7 @@ const (
 
 // torusFace triangulates an ADVANCED_FACE on a TOROIDAL_SURFACE bounded by one loop
 // of parallels and meridians (agent-docs/format-io-design.md I17): a ring, a band,
-// a patch or a horn patch. Its rows run between the matching points of the two
+// a patch, a horn patch or a pipe bend. Its rows run between the matching points of the two
 // meridian sides, and an interior row is its left end turned about the torus's
 // axis, so every point lies on the torus.
 func (r *reader) torusFace(f, surface stepread.Entity, flipped bool) error {
@@ -176,6 +176,27 @@ func whole(e walkedEdge, eps float64) bool {
 	return e.points[0].Sub(e.points[len(e.points)-1]).Len() <= eps && math.Abs(e.sweep) > math.Pi
 }
 
+// aboutTube is the edge's sweep about the direction that turns the tube from the outward radial direction toward the
+// torus's axis.
+func (t torusGeom) aboutTube(e walkedEdge) float64 {
+	return e.sweep * math.Copysign(1, e.circle.f.z.Dot(e.circle.f.o.Sub(t.f.o).Cross(t.f.z)))
+}
+
+// pipeBend reports whether the loop is a pipe bend's: two whole tube circles, m1 and m2, walked in opposite directions
+// about the tube, and one parallel seam between them walked once each way. The tube must clear the torus's axis, or the
+// bend crosses itself, and the plane of each circle must hold that axis.
+func (t torusGeom) pipeBend(a, b []walkedEdge, m1, m2 walkedEdge, eps float64) bool {
+	return t.major > t.minor && len(a) == 1 && len(b) == 1 && a[0].id == b[0].id && !whole(a[0], eps) && m1.id != m2.id &&
+		whole(m1, eps) && whole(m2, eps) && t.acrossTube(m1, eps) && t.acrossTube(m2, eps) && t.aboutTube(m1)*t.aboutTube(m2) < 0
+}
+
+// acrossTube reports whether the plane of a tube circle holds the torus's axis: turned into that plane, no point of the
+// circle moves further than eps.
+func (t torusGeom) acrossTube(e walkedEdge, eps float64) bool {
+	along, ok := e.circle.f.o.Sub(t.f.o).Cross(t.f.z).Normalize()
+	return ok && along.Cross(e.circle.f.z).Len()*t.minor <= eps
+}
+
 // aboutAxis is the sum of the edges' sweeps about the torus's axis.
 func (t torusGeom) aboutAxis(run []walkedEdge) float64 {
 	sum := 0.0
@@ -216,7 +237,7 @@ func (r *reader) torusRows(f stepread.Entity, t torusGeom, edges []walkedEdge, k
 		runs = append(runs, run{kind: kinds[i], edges: []walkedEdge{edges[i]}})
 	}
 	refuse := func() ([][]rowPoint, float64, error) {
-		return nil, 0, fmt.Errorf("%w: the loop of face #%d is not a ring, band, patch or horn patch of its torus", decaderr.ErrUnsupported, f.ID)
+		return nil, 0, fmt.Errorf("%w: the loop of face #%d is not a ring, band, patch, horn patch or pipe bend of its torus", decaderr.ErrUnsupported, f.ID)
 	}
 	var a, b []walkedEdge
 	var m1, m2 walkedEdge
@@ -231,6 +252,7 @@ func (r *reader) torusRows(f stepread.Entity, t torusGeom, edges []walkedEdge, k
 		case !anyWhole:
 		case wholeA && wholeB && a[0].id != b[0].id && m1.id == m2.id:
 		case wholeA && wholeB && a[0].id == b[0].id && whole(m1, eps) && m1.id == m2.id:
+		case t.pipeBend(a, b, m1, m2, eps):
 		default:
 			return refuse()
 		}

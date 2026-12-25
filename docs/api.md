@@ -973,7 +973,7 @@ face of the sheet. An unlabelled faceted record and a sheet frame from an older 
 built before sheet faces refuses a new sheet frame as malformed, so upgrade receivers first.
 The returned `MeshBody` does not carry a proven
 error bound to the original body. The receiver reads planes, cylinders, cones, sphere caps, sphere patches of great-circle arcs, whole spheres and
-tori whose loops are a ring, band, patch or horn patch, and tessellates spheres and tori at its own tolerance, so a
+tori whose loops are a ring, band, patch, horn patch or pipe bend, and tessellates spheres and tori at its own tolerance, so a
 filleted box, a filleted rod or a ring torus arrives as analytic geometry. It supports only the analytic geometry its
 STEP reader accepts.
 `bodywire.Body.Tessellate` takes `decad.WithMaxMeshTriangles` and `decad.WithMaxMeshBytes` and returns
@@ -988,11 +988,11 @@ header that declares more bytes than the reader supplies fails as a malformed fr
 When this faceted stream has one solid with one closed outer shell, `export.STEP` writes it as a compact
 `FACETED_BREP` with polygon loops that share the mesh's Cartesian points.
 A fillet's horn torus corner, which closes on its axis at a vertex, such as a pocket mouth's, is written as a torus. A
-whole sphere or ring with no edge on it, such as a revolved ball or torus, is written as one complete analytic surface. A sphere face bounded by one great circle, such as a hemisphere or a capsule end, is written analytic; a sphere face bounded by a smaller circle is written as facets.
+whole sphere or ring with no edge on it, such as a revolved ball or torus, is written as one complete analytic surface. A bend of a round bar or pipe swept along lines and arcs is written as a torus. A sphere face bounded by one great circle, such as a hemisphere or a capsule end, is written analytic; a sphere face bounded by a smaller circle is written as facets.
 An edge curve wrapped in `SURFACE_CURVE` or `SEAM_CURVE` is read as its 3D curve; the pcurves' 2D geometry is ignored. A wrapper
 or `PCURVE` with a missing field or an undefined reference is `decad.ErrMalformedMesh`.
-`decad.ReadSTEP` reads sphere caps, sphere patches of great-circle arcs, whole spheres, and the ring, band, patch and
-horn patch of a torus, each cut into points on its surface at the read's chord.
+`decad.ReadSTEP` reads sphere caps, sphere patches of great-circle arcs, whole spheres, and the ring, band, patch,
+horn patch and pipe bend of a torus, each cut into points on its surface at the read's chord.
 `export.STEP` writes a solid with a cavity as a `BREP_WITH_VOIDS` of its outer shell and the cavity shells, and a body of several lumps as one solid per lump.
 `export.STEPItems` writes several bodies as one STEP assembly, and `export.NewSTEPItemsFile` builds it in memory. Each
 `export.STEPItem` places a body by a rigid `Placement` under a unique `Name`, and may set a `Color` and a chord

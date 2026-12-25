@@ -34,7 +34,8 @@ func torusAzimuth(torus decad.Torus, p r3.Vec) (r3.Vec, bool) {
 }
 
 // supportsAnalyticTorus selects a torus face the writer states exactly: a
-// whole turn (two one-circle loops, see supportsAnalyticWholeTorus), a patch
+// whole turn (two one-circle loops, see supportsAnalyticWholeTorus), a pipe
+// bend (two tube circles, see supportsAnalyticPipeBend), a patch
 // of one loop of at least four Arc3 edges (supportsAnalyticTorusPatch), or a
 // horn torus's patch of three, closing on the axis at a vertex
 // (supportsAnalyticHornPatch).
@@ -49,6 +50,9 @@ func supportsAnalyticTorus(loops []*decad.Loop, torus decad.Torus) bool {
 		}
 		return supportsAnalyticTorusPatch(loops[0], torus)
 	case 2:
+		if rims, ok := pipeBendRims(loops, torus); ok {
+			return supportsAnalyticPipeBend(rims, torus)
+		}
 		return supportsAnalyticWholeTorus(loops, torus)
 	}
 	return false
@@ -314,7 +318,7 @@ func torusFaceSense(face *decad.Face, torus decad.Torus, major float64, p r3.Vec
 	return normal.Value.Dot(own) > 0, nil
 }
 
-// addTorusFace writes a torus face: a whole turn with a synthetic seam, a
+// addTorusFace writes a torus face: a whole turn or a pipe bend with a synthetic seam, a
 // patch walked by its (θ, φ) area, or a horn patch walked as patchWalks
 // decided (supportsAnalyticTorus). The placement's reference and the face
 // sense are read at the loop's first vertex off the axis
@@ -340,6 +344,9 @@ func (b *analyticSTEPBuilder) addTorusFace(ctx context.Context, face *decad.Face
 	}
 	if len(loops) == 1 {
 		return b.addTorusPatchFace(ctx, torus, major, loops[0], surface, sameSense)
+	}
+	if rims, ok := pipeBendRims(loops, torus); ok {
+		return b.addPipeBendFace(ctx, face, torus, rims, surface, sameSense)
 	}
 	seamAxis, seamReference, ok := torusSeam(torus, loops)
 	if !ok {
