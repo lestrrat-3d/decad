@@ -52,6 +52,8 @@ type cylEnd struct {
 	noise []int
 	// tan is set for a C3 end (arc_end_tangent.go): c, d and rG then read G*.
 	tan *tangentEnd
+	// boss is set where G's material lies inside it (line_end_cyl.go).
+	boss bool
 }
 
 // farScale is S_far: an upper bound on the coordinates and lengths an end's

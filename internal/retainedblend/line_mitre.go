@@ -65,6 +65,9 @@ func planMitre(edges []*topo.Edge, fp facetedrecord.Payload, faceIndex map[*topo
 		if err != nil {
 			return nil, true, err
 		}
+		if l.onCylinder() {
+			return nil, false, nil
+		}
 		if l.tilted() {
 			// An oblique end plane is read by the single-edge route alone.
 			return nil, true, errEndNotRetained()
@@ -317,10 +320,10 @@ func rewriteMitreRun(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 			fA, fB = walls[k], fBase
 		}
 		var err error
-		if g.runs[0], err = w.locate(fA, l, l.a); err != nil {
+		if g.runs[0], err = w.locate(fA, l, l.a, [2]faceLoops{}); err != nil {
 			return nil, err
 		}
-		if g.runs[1], err = w.locate(fB, l, l.b); err != nil {
+		if g.runs[1], err = w.locate(fB, l, l.b, [2]faceLoops{}); err != nil {
 			return nil, err
 		}
 		e0 := l.ends[0].exact

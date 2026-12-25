@@ -43,10 +43,13 @@ func (c *cylEnd) uncertainty(beta float64) float64 {
 	return c.rG * math.Asin(math.Min(1, beta/c.rG))
 }
 
-// outwardG is the outward normal of G at p, toward G's axis (G is Reversed).
+// outwardG is the outward normal of G at p: toward G's axis (G is Reversed), or away from it on a boss's wall.
 func (a arcRim) outwardG(i int, p r3.Vec) r3.Vec {
 	q := p.Sub(a.cyl[i].c)
 	q = q.Sub(a.n.Scale(q.Dot(a.n)))
+	if a.cyl[i].boss {
+		return q
+	}
 	return q.Scale(-1)
 }
 

@@ -8509,6 +8509,32 @@ The cylinder meets each face tangentially along its setback line, so the
 construction needs the setback lines and nothing else of the cylinder. The
 chamfer plane contains both setback lines, which are parallel.
 
+#### 4.1a R1, an end on a boss's wall
+
+An end of a convex R1 edge may lie on the outside of a retained cylinder `G` of radius `R`, as a plate's edge ends on
+a boss that stands across it (`internal/retainedblend/line_end_cyl.go`). `Fillet` only. The records must hold, decided
+in rationals on the tags: `G`'s axis is normal to `A` and parallel to `B`, `A` is square to `B`, and no tag of the edge
+states a displacement. Which face is `A` follows from the axis. A near miss refuses; no residual admits a position.
+
+Let `u` be the distance of a row from the axis, measured into `A`, and `u₀` the edge's own. The row at `u` ends at
+`y(u) = √(R² − u²)` from the axis along the edge. Its line meets `G` twice; the end takes the meeting whose `n·d̂` has
+the sign it has at the corner `V`, never the nearer one. With `m` the smallest `|n·d̂|` over `u₀ … u₀ + r`, less `G`'s
+normal bound, `m < minSine` refuses.
+
+*Rows.* The end curve is `γ = q + s·d̂` with `|q'| = |q''| = r`. `n·γ' = 0` gives `|s'| ≤ r/m`, and the distance from
+the axis has a second derivative of norm `1/R`, so `|s''| ≤ (r + r²(1 + 1/m)²/R)/m`. A chord over `Δφ` lies within
+`K·Δφ²/8` of `γ`, `K = r + |s''|`. The rows are spaced so that this stays within `τ`; every row end states `τ`, the
+slack and the root's rounding.
+
+*Faces.* `A` and `B` lose their strips and are triangulated again. `G` is reflex at `V` and gains the cap between `γ`
+and the two chains that leave `V`: its circle on `A` and a generator on `B`. Its held facets stay; the ones whose edges
+a setback point or a column of the cap falls on are split, as at an arc end (§4.4).
+
+*Areas.* `A` loses the polygon through `V` less the circle's segment beyond its chord. The cap's area is
+`∫ r(1 − cos α)·R/y(u)·r cos α dα` and the round gains `r·∫ (T(u) − y(u)) dα` over its area at `G`'s tangent plane at
+`V`, `T` that plane's distance, with `u = u₀ + r(1 − sin α)` and `α` from 0 to `π/2`. Both are bracketed sums, and
+their charge goes into the area bound.
+
 #### 4.2 R2, a closed circular rim
 
 Take the meridian half-plane `(ρ, z)` about the common axis, with the plane at
