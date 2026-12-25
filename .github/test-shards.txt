@@ -239,6 +239,7 @@
 4	0.20	TestFacetPrintReadingStopsDuringTheFirstRead
 4	0.10	TestEdgesAndFacesFollowAnUnplacedCorner
 4	0.10	TestContactStatesALoosePatch
+4	0.10	TestALoosePatchElsewhereLeavesALaterCutAlone
 5	0.10	TestAxialLoftPrismUnionManyIndependentTabs
 5	18.80	TestBlindGroupFaceLedger
 5	0.60	TestBooleanDispatchAnalyticPrefix

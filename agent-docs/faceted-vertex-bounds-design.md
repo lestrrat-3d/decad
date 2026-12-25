@@ -607,13 +607,16 @@ one of them under its context, past one that refuses (`topo.ReadSurface`), so th
 **No order of calls changes an answer.** Only `Verify` runs a surface check as a condition (`topo.SettleHeldChecks`). Any other
 operation uses a patch's value, or the late wide bound where there is none, and never asks whether the check has been read. The
 late bound is known when the body is built, a result derived from such a body takes over one of its own (`topo.widen`), and a
-patch found by a partial read is kept when the whole read refuses. So `Tessellate`, a Boolean or an edit gives the same result
-before and after `Mesh.Bound`, `Body.Bounds` or `Verify`.
+patch found by a partial read is kept when the whole read refuses. A partial read (`topo.SurfacePatchesOf`) answers for the
+patches it names alone, from the kept whole answer too: a refusal over loose patches reaches it only where a patch it names
+is loose, or where it names a patch the check read itself while one the check took over from an operand is loose, since the
+check reads its own patches with those in the facets' bounds (`HeldCheck.refusalFor`). A loose patch elsewhere says nothing
+to it. So `Tessellate`, a Boolean or an edit gives the same result before and after `Mesh.Bound`, `Body.Bounds` or `Verify`.
 
 **Later Booleans** (`readNearSurfaces`). A Boolean reads only the patches that the other operand's mesh comes within `margin`
 of, for `margin` 32 times the larger of the edge's radius and the pair's coarsest facet bound, and at least `1e-6` of the largest
 coordinate. They raise the bounds of the facets beside them (`ApplyPatches`). The choice reads geometry only, never whether a
-patch is known, so the result is the same either way. A loose patch raises no facet: the result's check takes the operand's
+patch is known, so the result is the same either way. A loose patch among those it reads raises no facet: the result's check takes the operand's
 patches over as they are and refuses as the operand's does, so its readers state them. If the corner pass looks as far as an unread patch, the Boolean runs again
 with that one read, and a third time with all of them. The result's own check proves later that the patches left out were too
 small to matter, and refuses where it cannot. A Boolean that ends empty has no result to carry a check, so it reads them at once, also where the gap tolerance moved an

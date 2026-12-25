@@ -35,6 +35,8 @@ type HeldCheck struct {
 	patches []SurfacePatch
 	edges   []SurfacePatch
 	from    []*HeldCheck
+	// own is the index of the first edge the check reads itself: the ones before it are those of from, in order.
+	own int
 	// Partial says that edges lacks some of a surface check's edges, because the walk that lists them stopped. The check
 	// then has no answer but a refusal, and a reader that asks for listed edges only must count it as refused.
 	Partial bool
