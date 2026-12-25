@@ -371,6 +371,7 @@ Internal packages:
 - `sweeptransport/`: Bounded rotation-minimizing endpoint frames over recorded line
 - `threadpart/`: A prism with a directly built thread on one of its circular walls
 - `threadplan/`: Thread groove polygons
+- `tiltedcut/`: Volume
 
 ## agent-docs/layout/internal-stitch.md
 

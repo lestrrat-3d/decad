@@ -3870,3 +3870,7 @@
 15	0.60	TestUnionTurnedBossesOnADisc
 15	0.16	TestUnionTurnedBossesOnAPlate
 15	0.37	TestUnionTurnedBossesKeepInnerNames
+15	2.00	TestCutPlateByTiltedPlane
+15	1.00	TestSplitPlateByTiltedPlane
+15	1.00	TestTiltedCutGoesOn
+15	1.00	TestTiltedCutMisses

@@ -284,6 +284,30 @@ func Tighter(body *topo.Body, r Reading) error {
 	return nil
 }
 
+// TighterArea replaces the surface area of body by area where area's bound is smaller by the factor gain. Two intervals
+// that do not meet are ErrDisagree, and body is left unchanged.
+func TighterArea(body *topo.Body, area measurement.Measurement) error {
+	gap := new(big.Rat).Sub(proof.FloatRat(area.Value.Base()), proof.FloatRat(body.Area.Value.Base()))
+	if gap.Abs(gap).Cmp(sum(area.Bound.Base(), body.Area.Bound.Base())) > 0 {
+		return fmt.Errorf("%w: %w: the surface area", decaderr.ErrUnsupported, ErrDisagree)
+	}
+	if area.Bound.Base() < gain*body.Area.Bound.Base() {
+		body.Area = area
+	}
+	return nil
+}
+
+// MappedArea gives body, the image of source under a map that scales an area by a factor within stretch of 1, the
+// surface area source states, where that is tighter than body's own.
+func MappedArea(body, source *topo.Body, stretch float64) error {
+	at := proofbound.BoundedStretch(proofbound.BoundedScalar{Value: source.Area.Value.Base(), Bound: source.Area.Bound.Base()}, stretch)
+	if proofbound.IsNonFinite(at.Value) || proofbound.IsNonFinite(at.Bound) {
+		return nil
+	}
+	return TighterArea(body, measurement.Measurement{Value: units.SquareMillimeters(at.Value),
+		Exactness: measurement.ExactnessOf(at.Bound), Bound: units.SquareMillimeters(at.Bound)})
+}
+
 func sum(a, b float64) *big.Rat {
 	return new(big.Rat).Add(proof.FloatRat(a), proof.FloatRat(b))
 }
