@@ -235,6 +235,13 @@ func ReexpressAxialBoreTool(ctx context.Context, loop sectionrecord.LoopRecord, 
 		return exactU && exactV
 	}
 	mapped := sectionrecord.LoopRecord{}
+	// A whole circle turned over and then walked backwards is the circle about the mapped centre, walked as before. Where on
+	// it the walk starts carries no meaning. A circle whose direction contradicts its range states no walk to keep.
+	wholeCircle := false
+	if len(loop.Segments) == 1 {
+		c, ok := loop.Segments[0].(sectionrecord.CircleSeg)
+		wholeCircle = ok && (c.CCW && c.TStart == 0 && c.TEnd == 1 || !c.CCW && c.TStart == 1 && c.TEnd == 0)
+	}
 	for _, segment := range loop.Segments {
 		switch s := segment.(type) {
 		case sectionrecord.LineSeg:
@@ -257,7 +264,7 @@ func ReexpressAxialBoreTool(ctx context.Context, loop sectionrecord.LoopRecord, 
 			if !pointExact(s.Center) {
 				return sectionrecord.LoopRecord{}, 0, 0, false, nil
 			}
-			if determinant < 0 { // a mirrored circle's angle range is not re-expressed; decline it
+			if determinant < 0 && !wholeCircle {
 				return sectionrecord.LoopRecord{}, 0, 0, false, nil
 			}
 			s.Center = mapPoint(s.Center)
@@ -266,7 +273,7 @@ func ReexpressAxialBoreTool(ctx context.Context, loop sectionrecord.LoopRecord, 
 			return sectionrecord.LoopRecord{}, 0, 0, false, nil
 		}
 	}
-	if determinant < 0 {
+	if determinant < 0 && !wholeCircle {
 		reversed, err := offset2d.ReverseLoopRecordContext(ctx, mapped)
 		if err != nil {
 			return sectionrecord.LoopRecord{}, 0, 0, false, err
