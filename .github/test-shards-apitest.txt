@@ -3811,3 +3811,6 @@
 15	0.10	TestPlateSectionOfBallIsExact
 15	0.10	TestPlateWithHolesSectionOfBallIsExact
 15	0.10	TestRoundHolesDrawnAgainstATurnedPart
+15	0.43	TestUnionManyBossesOnAPlate
+15	0.44	TestUnionFewBossesKeepsThePairs
+15	0.31	TestSurfaceSplitManyHoles

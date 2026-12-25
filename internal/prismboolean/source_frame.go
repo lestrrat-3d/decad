@@ -179,14 +179,17 @@ func (c *frameChanges) from(budget *proofbound.WorkBudget, own r3.Frame) (stated
 // at the world's: a position given to a plane's own origin is a world coordinate,
 // so it is a float there and seldom one from another tool's origin.
 //
-// Only operands that hold a turned solid are stated anew. The mesh of a turned
-// solid chords every rim, so the exact build is the tighter one; a set of plain
-// prisms keeps the route it has. Each operand read charges budget one step. More
-// operands than maxSourcePrisms have no frame, since each states a prism.
-func sourceFrames(budget *proofbound.WorkBudget, operands []*topo.Body) (frames []r3.Frame, restate bool, err error) {
+// Operands that hold a turned solid are stated anew. The mesh of a turned
+// solid chords every rim, so the exact build is the tighter one. A set of plain
+// prisms is stated anew only with planes, which a caller sets where no pair of
+// them joins without a mesh; elsewhere it keeps the route it has. Each operand
+// read charges budget one step. More operands than maxSourcePrisms have no
+// frame, since each states a prism.
+func sourceFrames(budget *proofbound.WorkBudget, operands []*topo.Body, planes bool) (frames []r3.Frame, restate bool, err error) {
 	if len(operands) > maxSourcePrisms {
 		return nil, false, nil
 	}
+	restate = planes
 	for _, operand := range operands {
 		if err := budget.Step(); err != nil {
 			return nil, false, err

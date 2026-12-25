@@ -12,9 +12,12 @@ import (
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/prismboolean"
+	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -69,6 +72,9 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 	parts := make([]part, len(operands))
 	for i, operand := range operands {
 		parts[i] = part{body: operand, operand: i}
+	}
+	if node, ok, err := unionPastCap(ctx, env, operands); err != nil || ok {
+		return node, span, true, err
 	}
 	h := halves{hooks: hooks, surface: surface, exact: true}
 	if node, ok, err := h.join(ctx, env, parts); err != nil {
@@ -151,6 +157,28 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 	}
 	result.OperationWarnings = warnings.Records()
 	return result, span, true, nil
+}
+
+// unionPastCap joins the whole set as one stack ahead of its pairs where the
+// sections at one height pass a pair scene's cap together
+// (prismboolean.StackedUnionPastCap): the chain would join pairs up to the cap
+// and then end in a refusal or a mesh. The segments of all operands together,
+// which cost no scene, rule out every smaller set first. The result takes the
+// chain's last producer identity.
+func unionPastCap(ctx context.Context, env topo.Env, operands []*topo.Body) (*topo.Body, bool, error) {
+	profiles := make([]momentinput.Profile, len(operands))
+	for i, operand := range operands {
+		p, ok := operand.Payload.(prismrecord.Payload)
+		if !ok {
+			return nil, false, nil
+		}
+		profiles[i] = p.Profile
+	}
+	if _, within, err := prismcells.RegionsWithinWorkCap(proofbound.NewWorkBudget(ctx), profiles...); err != nil || within {
+		return nil, false, err
+	}
+	env.Ref += provenance.Producer(len(operands) - 2)
+	return prismboolean.StackedUnionPastCap(ctx, env, operands)
 }
 
 // minHalved is the fewest bodies halves.join takes. Three bodies in halves are

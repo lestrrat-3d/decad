@@ -395,7 +395,7 @@ point pointing here.
 | RS5 | A fragment of the receiver's section lies on the tool's own boundary | `ErrUnsupported` | No |
 | RS6 | `Trim` keeps every fragment of the receiver, or none | `ErrDegenerate` | No |
 | RS7 | `Split`'s tool separates no part of the target | `ErrDegenerate` | No |
-| RS8 | The private scene exceeds `prismcells.MaxArrangementSegments` (4096), or the work budget exhausts before resolution completes | `ErrUnsupported` | No — a simpler input clears it |
+| RS8 | The private scene exceeds `prismcells.MaxArrangementSegments` (4096; for `Split` `prismcells.CircleSceneLimit`, which also holds 64 whole circles beside a few lines), or the work budget exhausts before resolution completes | `ErrUnsupported` | No — a simpler input clears it |
 | RS9 | `recordEdge`/`falsifyRange` rejects a surviving fragment (`TExact` disproven — an internal `sketch` inconsistency, reported upstream per seam §3) | `ErrUnrecordableProfile` | No, and it should not occur on a certified arrangement; a defensive check |
 | RS10 | A surviving walk's recorded segments do not join at an interior junction (`falsifyLoopJoins`, seam §3, run at interior junctions only per seam §2.2) | `ErrUnrecordableProfile` | No — a differently-drawn operand closes |
 | RS11 | `Trim`, `Extend` or `Split` handed a retired body, or bodies owned by different documents | `ErrRetiredBody` / `ErrForeignBody` | The existing uniform terms (core §6) |
