@@ -562,11 +562,12 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 		}
 	}
 
-	if err := publishRevolveProof(mesh, faceCells, p, deltaC, deltaR, cellSlack, cellVolume); err != nil {
+	area, err := publishRevolveProof(budget, mesh, faceCells, p, deltaC, deltaR, cellSlack, cellVolume)
+	if err != nil {
 		return nil, err
 	}
 	if mesh.SymDiffOK {
-		if err := locate(budget, mesh, p, chords, deltaC, deltaR); err != nil {
+		if err := locate(budget, mesh, p, chords, area, deltaC, deltaR); err != nil {
 			return nil, err
 		}
 	}
@@ -660,8 +661,10 @@ func (loops revolveFacetLoops) AxisWalk(i, walk int) bool {
 // symDiffOK at all, leaving both their permanent zero/false values — the
 // same permanent absence the prism sheet path documents (tessellate.go).
 // cellVolume stays whatever buildRevolveMesh left it at, the zero *big.Rat
-// it never added a term to, and is never read.
-func publishRevolveProof(m *topo.Mesh, faceCells map[*topo.Face]revFaceExtent, p *revolvePlan, deltaC, deltaR, cellSlack float64, cellVolume *big.Rat) error {
+// it never added a term to, and is never read. It returns its bound on the
+// mesh's area with every vertex moved by deltaC + deltaR, 0 for a sheet. Each
+// facet of that bound charges budget.
+func publishRevolveProof(budget *proofbound.WorkBudget, m *topo.Mesh, faceCells map[*topo.Face]revFaceExtent, p *revolvePlan, deltaC, deltaR, cellSlack float64, cellVolume *big.Rat) (float64, error) {
 	coord := proofbound.AbsSumUpper(deltaC, deltaR)
 	// moved is the section displacement every face reads beside its chording
 	// and coordinate stages (revolvePlan.section); zero folds nothing.
@@ -677,12 +680,12 @@ func publishRevolveProof(m *topo.Mesh, faceCells map[*topo.Face]revFaceExtent, p
 		// before the counts were chosen. Reaching here would mean the
 		// reservation did not hold, which is a proof failure rather than a
 		// coarser mesh (agent-docs/tessellation-design.md §8).
-		return fmt.Errorf(`%w: this revolve mesh's chording exceeds the tolerance its own budget reserved for it`, decaderr.ErrUnsupported)
+		return 0, fmt.Errorf(`%w: this revolve mesh's chording exceeds the tolerance its own budget reserved for it`, decaderr.ErrUnsupported)
 	}
 	for f, ext := range faceCells {
 		bound := proofbound.UpRound(moved(proofbound.AbsSumUpper(ext.sag, tessellation.ChordSagitta(ext.rho, p.Sweep, p.Angular), coord)))
 		if proofbound.IsNonFinite(bound) {
-			return fmt.Errorf(`%w: a revolve wall face's composed displacement is not finite`, decaderr.ErrUnsupported)
+			return 0, fmt.Errorf(`%w: a revolve wall face's composed displacement is not finite`, decaderr.ErrUnsupported)
 		}
 		topobuild.SetFaceBound(m, f, bound)
 	}
@@ -693,14 +696,14 @@ func publishRevolveProof(m *topo.Mesh, faceCells map[*topo.Face]revFaceExtent, p
 		}
 	}
 	if proofbound.IsNonFinite(m.Bound) {
-		return fmt.Errorf(`%w: this revolve mesh states no finite displacement bound`, decaderr.ErrUnsupported)
+		return 0, fmt.Errorf(`%w: this revolve mesh states no finite displacement bound`, decaderr.ErrUnsupported)
 	}
 	if p.verify < VerifyAll {
 		// The face bounds above are complete and published; §10.2's area slack
 		// and §11's occupied-volume bound were never composed, so neither is
 		// stated (tessellateContext's withholdProofs drops the zeroes they
 		// would otherwise leave behind).
-		return nil
+		return 0, nil
 	}
 	slack := proofbound.AbsSumUpper(cellSlack, revolvemesh.CoordinateAreaAllow(m.Vertices, m.Triangles, coord))
 	if allow := revolveaxis.SectionAreaAllow(p.rp.SectionDelta, p.Sweep, p.rp.Sweep().Bound,
@@ -708,22 +711,26 @@ func publishRevolveProof(m *topo.Mesh, faceCells map[*topo.Face]revFaceExtent, p
 		slack = proofbound.AbsSumUpper(slack, allow)
 	}
 	if proofbound.IsNonFinite(slack) {
-		return fmt.Errorf(`%w: this revolve mesh states no finite area slack`, decaderr.ErrUnsupported)
+		return 0, fmt.Errorf(`%w: this revolve mesh states no finite area slack`, decaderr.ErrUnsupported)
 	}
 	m.AreaSlack = slack
 	if p.rp.SurfaceResult {
-		return nil
+		return 0, nil
 	}
-	sym, err := revolveSymDiff(m, p, cellVolume, deltaC, deltaR)
+	area, err := proofbound.PerturbedAreaUpperWithBudget(budget, m.Vertices, m.Triangles, coord)
 	if err != nil {
-		return err
+		return 0, err
+	}
+	sym, err := revolveSymDiff(area, p, cellVolume, deltaC, deltaR)
+	if err != nil {
+		return 0, err
 	}
 	if allow := revolveaxis.SectionVolumeAllow(p.rp.SectionDelta, p.Sweep, p.rp.Sweep().Bound, p.section); allow > 0 {
 		sym = proofbound.AbsSumUpper(sym, allow)
 	}
 	m.VolSymDiff = sym
 	m.SymDiffOK = true
-	return nil
+	return area, nil
 }
 
 // ArcRole maps the revolve reduction's source roles to those minted by

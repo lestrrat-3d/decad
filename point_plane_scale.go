@@ -94,7 +94,7 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 			case stackedPrismPayload:
 				fp, err = stackedScaleSource(ctx, shape, source)
 			case brepPayload:
-				fp, err = brepScaleSource(ctx, shape, source, s)
+				fp, err = brepScaleSource(ctx, shape, source)
 			default:
 				return nil, fmt.Errorf("%w: this body has no certified similarity source", ErrUnsupported)
 			}
@@ -110,12 +110,9 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 		if err != nil {
 			return nil, err
 		}
-		return scaled, nil
+		return scaled, heldmass.ScaledFrom(&scaled.n, ownNode(shape), anchor, s)
 	})
 	if err != nil {
-		return nil, err
-	}
-	if err := heldmass.ScaledFrom(&scaled.n, bodyNode(b), anchor, s); err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {

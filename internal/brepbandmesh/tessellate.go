@@ -15,6 +15,7 @@ import (
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/stationbound"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -119,6 +120,7 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	edgePoly := make([][]int, len(btopo.Edges))
 	walls := map[int]brepwallmesh.WallMesh{}
 	work := freeform.NewFreeformWork()
+	stationBound := stationbound.ChordStationBoundFunc(ctx)
 	for fi, f := range bp.Faces {
 		if f.Planar() {
 			continue
@@ -134,7 +136,7 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		if s, ok := imposed[fi]; ok {
 			samples = &s
 		}
-		wm, err := brepwallmesh.ChordWall(ctx, f, btopo.Walls[fi], btopo.Embeds[fi], face, budget, work, samples, floors[fi], addVertex)
+		wm, err := brepwallmesh.ChordWall(ctx, f, btopo.Walls[fi], btopo.Embeds[fi], face, budget, work, samples, floors[fi], stationBound, addVertex)
 		if err != nil {
 			return nil, err
 		}

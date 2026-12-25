@@ -69,9 +69,9 @@ type Evaluation struct {
 	VolumeBound float64
 	VolumeRat   *big.Rat
 	Audit       *facetproof.MeshAudit
-	// Mass is the volume and centroid read from the operands' own readings, or
-	// nil. The built body takes each where it is tighter than its mesh's.
-	Mass *heldmass.Reading
+	// mass reads the volume and centroid from the operands' own readings, or is
+	// nil. TightenMass runs it, so an evaluation that builds no body does not.
+	mass func(context.Context) (*heldmass.Reading, error)
 	// OperandAGroups is the number of leading Payload.Groups that came from the first operand's faces; the
 	// groups after them came from the second operand's.
 	OperandAGroups   int
@@ -1349,9 +1349,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	ev := Evaluation{Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
 	if located {
-		ev.Mass, err = pair.mass(ctx, op, a, b, ma, mb, heldmass.Held{Verts: payload.Verts, Tris: payload.Tris}, roundVol, payload.MeshBound, volumeBound)
-		if err != nil {
-			return Evaluation{}, err
+		held := heldmass.Held{Verts: payload.Verts, Tris: payload.Tris}
+		moved := payload.MeshBound
+		ev.mass = func(ctx context.Context) (*heldmass.Reading, error) {
+			return pair.mass(ctx, op, a, b, ma, mb, held, roundVol, moved, volumeBound)
 		}
 	}
 	if hasShifts {

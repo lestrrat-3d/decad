@@ -9,7 +9,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolvemesh"
-	"github.com/lestrrat-3d/r3"
 )
 
 // MeridianMoment is agent-docs/tessellation-design.md §11's Mmeridian: the
@@ -97,18 +96,17 @@ func SweepUpper(sweep float64, full bool) float64 {
 // only its two ends. Both stages read the composed displacement as their area
 // argument because BH sits within deltaC + deltaR of the returned mesh and BC
 // within deltaR of it, so one area bound at the composed figure covers every
-// intermediate surface of both paths.
+// intermediate surface of both paths. area is that bound, which the caller forms
+// under its own work budget.
 //
 // Every leg is an absolute occupied-volume charge; none of them may cancel
 // another, which is why they compose through proofbound.AbsSumUpper rather than a signed
 // sum.
-func SymDiff(vertices []r3.Vec, triangles [][3]int, walks WalkLoops, counts [][]int,
+func SymDiff(area float64, walks WalkLoops, counts [][]int,
 	sweep float64, full bool, freeformMeridian float64, angular *big.Rat, deltaC, deltaR float64) (float64, error) {
 	if angular == nil || angular.Sign() < 0 {
 		return 0, revolvemesh.ErrRevolveAngularHomotopy
 	}
-	coord := proofbound.AbsSumUpper(deltaC, deltaR)
-	area := proofbound.PerturbedAreaUpper(vertices, triangles, coord)
 	sym := proofbound.AbsSumUpper(
 		MeridianMoment(walks, counts, sweep, full), freeformMeridian,
 		proofbound.RatFloatUp(angular),

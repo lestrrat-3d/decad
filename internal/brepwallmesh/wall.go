@@ -11,7 +11,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
-	"github.com/lestrrat-3d/decad/internal/stationbound"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -47,8 +46,11 @@ type WallMesh struct {
 // imposed, when non-nil, replaces the chording with the samples a route L band
 // states for this wall (tessellation.ImposeBandWall); the wall's own end is still appended.
 // countFloor is the wall's smallest chord count (CountFloors), 0 for none.
+// stationBound is stationbound.ChordStationBoundFunc's, shared by a body's walls.
 func ChordWall[F any](ctx context.Context, f breprecord.Face, w survey2d.SegmentWalk, e brepgeom.Embed, face F, chord float64,
-	work *freeform.FreeformWork, imposed *tessellation.ChordSamples[F], countFloor int, addVertex func([3]float64, proofbound.WalkEndBound) int) (WallMesh, error) {
+	work *freeform.FreeformWork, imposed *tessellation.ChordSamples[F], countFloor int,
+	stationBound func(sectionrecord.CurveSegment, int, int, float64, float64) proofbound.WalkEndBound,
+	addVertex func([3]float64, proofbound.WalkEndBound) int) (WallMesh, error) {
 	walk := survey2d.SideWalk{SegmentWalk: w, Segs: []int{0}}
 	var sampled tessellation.ChordSamples[F]
 	if imposed != nil {
@@ -57,7 +59,7 @@ func ChordWall[F any](ctx context.Context, f breprecord.Face, w survey2d.Segment
 		var err error
 		sampled, err = tessellation.SampleLoopWithCountFloor[F]([]survey2d.SideWalk{walk}, []sectionrecord.CurveSegment{f.Wall}, chord,
 			f.Z1-f.Z0, work, proofbound.NewWorkBudget(ctx), func(survey2d.SideWalk) (F, error) { return face, nil },
-			stationbound.ChordStationBound, func(survey2d.SideWalk) int { return countFloor }, 0)
+			stationBound, func(survey2d.SideWalk) int { return countFloor }, 0)
 		if err != nil {
 			return WallMesh{}, err
 		}

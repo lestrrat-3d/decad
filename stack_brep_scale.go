@@ -46,7 +46,7 @@ func stackedScaleSource(ctx context.Context, b *Body, source stackedPrismPayload
 // facetedrecord.ScaleImage leaves the crossing audit of its held mesh to Verify.
 // A transformed source is accepted through its own certified mesh, which
 // already includes placement error.
-func brepScaleSource(ctx context.Context, b *Body, source brepPayload, factor float64) (facetedPayload, error) {
+func brepScaleSource(ctx context.Context, b *Body, source brepPayload) (facetedPayload, error) {
 	if b.Kind() != BodySolid || !b.IsSolid() {
 		return facetedPayload{}, fmt.Errorf("%w: scale needs a solid BRep", ErrUnsupported)
 	}
@@ -58,7 +58,7 @@ func brepScaleSource(ctx context.Context, b *Body, source brepPayload, factor fl
 	if straight {
 		return certifiedLineStackScaleSource(ctx, b)
 	}
-	chord, err := brepScaleChord(budget, b, factor)
+	chord, err := brepScaleChord(budget, b)
 	if err != nil {
 		return facetedPayload{}, err
 	}
@@ -73,11 +73,13 @@ func brepScaleSource(ctx context.Context, b *Body, source brepPayload, factor fl
 
 // brepScaleChordShare is the part of the chord a Boolean of the body with
 // itself would use that a scale source is held at. A later scale or placement
-// cannot refine the held mesh.
-const brepScaleChordShare = 8
+// cannot refine the held mesh. The volume and centroid come from the source
+// (heldmass.ScaledFrom) and a later Boolean charges the chords near its cut
+// alone, so the share serves the area and the wall readings.
+const brepScaleChordShare = 4
 
-// brepScaleChord is the chord b is meshed at to be scaled by factor.
-func brepScaleChord(budget *proofbound.WorkBudget, b *Body, factor float64) (float64, error) {
+// brepScaleChord is the chord b is meshed at to be scaled.
+func brepScaleChord(budget *proofbound.WorkBudget, b *Body) (float64, error) {
 	share, err := booloperand.ChordShareWithin(budget, bodyNode(b))
 	if err != nil {
 		return 0, err
@@ -86,11 +88,11 @@ func brepScaleChord(budget *proofbound.WorkBudget, b *Body, factor float64) (flo
 	if !ok {
 		return 0, fmt.Errorf("%w: the body has no extent to chord", ErrUnsupported)
 	}
-	chord := max(tol/brepScaleChordShare, share.Floor) / max(1, factor)
+	chord := max(tol/brepScaleChordShare, share.Floor)
 	if !(chord > 0) || proofbound.IsNonFinite(chord) {
-		return 0, fmt.Errorf("%w: the scale leaves no representable chord", ErrUnsupported)
+		return 0, fmt.Errorf("%w: the body leaves no representable chord", ErrUnsupported)
 	}
-	return max(chord, share.Floor), nil
+	return chord, nil
 }
 
 func certifiedLineStackScaleSource(ctx context.Context, b *Body) (facetedPayload, error) {

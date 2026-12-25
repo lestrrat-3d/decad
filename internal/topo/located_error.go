@@ -163,12 +163,12 @@ func (e *LocatedError) Within(budget *proofbound.WorkBudget, boxes ...Box) (floa
 
 // Image carries e through a map to the mesh verts and tris whose symmetric
 // difference is at most total. point maps a point in floats and miss bounds how
-// far that lands from its true image. factor bounds the map's volume factor
+// far that lands from its true image for every point of a box. factor bounds the map's volume factor
 // from above, and least is a lower bound on what the map alone makes of the
 // source's total; the rest of total is the image's own rounding, which joins
 // Rest. Each cell read charges budget one step. A nil e has a nil image.
 func (e *LocatedError) Image(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, total float64,
-	point func(r3.Vec) r3.Vec, miss func(r3.Vec) float64, factor float64, least *big.Rat) (*LocatedError, error) {
+	point func(r3.Vec) r3.Vec, miss func(Box) float64, factor float64, least *big.Rat) (*LocatedError, error) {
 	if e == nil || proofbound.IsNonFinite(total) {
 		return nil, nil
 	}
@@ -178,7 +178,6 @@ func (e *LocatedError) Image(budget *proofbound.WorkBudget, verts []r3.Vec, tris
 			return nil, err
 		}
 		var corners [8]r3.Vec
-		grow := 0.0
 		for k := range corners {
 			p := c.Lo
 			if k&1 != 0 {
@@ -191,9 +190,8 @@ func (e *LocatedError) Image(budget *proofbound.WorkBudget, verts []r3.Vec, tris
 				p.Z = c.Hi.Z
 			}
 			corners[k] = point(p)
-			grow = max(grow, miss(p))
 		}
-		cells[i] = ErrorCell{Box: BoxOf(corners[:]...).Grown(grow), Volume: proofbound.ProductUpper(c.Volume, factor)}
+		cells[i] = ErrorCell{Box: BoxOf(corners[:]...).Grown(miss(c.Box)), Volume: proofbound.ProductUpper(c.Volume, factor)}
 	}
 	extra := new(big.Rat).Sub(new(big.Rat).SetFloat64(total), least)
 	rest := proofbound.AbsSumUpper(proofbound.ProductUpper(e.Rest, factor), max(0, proofbound.RatFloatUp(extra)))
@@ -201,10 +199,11 @@ func (e *LocatedError) Image(budget *proofbound.WorkBudget, verts []r3.Vec, tris
 }
 
 // MapMiss bounds how far a float evaluation of an affine map with coefficients
-// at most size in magnitude lands from the exact image of p, move being the
-// map's translation. Four products and their sums lose under 2^-48 of the
-// terms' magnitudes; 2^-40 covers any order of them.
-func MapMiss(p, move r3.Vec, size float64) float64 {
+// at most size in magnitude lands from the exact image of a point of b, move
+// being the map's translation. Four products and their sums lose under 2^-48 of
+// the terms' magnitudes; 2^-40 covers any order of them.
+func MapMiss(b Box, move r3.Vec, size float64) float64 {
 	return proofbound.ProductUpper(0x1p-40, proofbound.AbsSumUpper(
-		proofbound.ProductUpper(size, proofbound.AbsSumUpper(p.X, p.Y, p.Z)), move.X, move.Y, move.Z))
+		proofbound.ProductUpper(size, proofbound.AbsSumUpper(max(-b.Lo.X, b.Hi.X), max(-b.Lo.Y, b.Hi.Y), max(-b.Lo.Z, b.Hi.Z))),
+		move.X, move.Y, move.Z))
 }

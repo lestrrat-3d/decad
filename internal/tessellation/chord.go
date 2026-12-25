@@ -210,13 +210,17 @@ func exactChordSagitta(radius, sweep float64, n int) float64 {
 	return proofbound.RatFloatUp(num.Quo(num, denom))
 }
 
-// WalkWallSlack is the WALL half of WalkAreaSlack: the area one circular walk's
-// side face loses by standing on n chords instead of its arc, (arc − chord) × h.
+// WalkWallSlack is the WALL half of WalkAreaSlack: a PROVEN upper bound on the
+// area one circular walk's side face loses by standing on n chords instead of
+// its arc, (arc − chords) × h = 2rn·(y − sin y)·h with y = θ/(2n).
 func WalkWallSlack(w survey2d.SegmentWalk, n int, h float64) float64 {
-	sweep := math.Abs(w.Th1 - w.Th0)
-	arc := sweep * w.Radius
-	chord := float64(n) * 2 * w.Radius * math.Sin(sweep/(2*float64(n)))
-	return math.Max(arc-chord, 0) * h
+	radius, sweep, ok := walkUppers(w, n)
+	if !ok {
+		return math.Inf(1)
+	}
+	count := float64(n)
+	gap := sineGapUpper(proofbound.DivUpper(sweep, 2*count))
+	return proofbound.ProductUpper(proofbound.ProductUpper(proofbound.ProductUpper(2*count, radius), gap), h)
 }
 
 // WalkSegmentArea is the PLANAR half of WalkAreaSlack, stated on its own
@@ -224,14 +228,63 @@ func WalkWallSlack(w survey2d.SegmentWalk, n int, h float64) float64 {
 // cap), and agent-docs/tessellation-reach-design.md §3's occupied-volume term reads it
 // once per walk against the sweep height.
 //
-// It is the closed-form sum Σ a_c of the n circular segments between one
-// circular walk's arc and its chords, r²/2 · (θ − n·sin(θ/n)) for a walk of
-// radius r sweeping θ. The chorded section differs from the section it denotes
-// by exactly those segments, so the prism between two levels differs from the
-// prism it denotes by their sum times the sweep height — an area a hole gains
+// It is a PROVEN upper bound on the sum Σ a_c of the n circular segments between
+// one circular walk's arc and its chords, (r²/2)·n·(x − sin x) with x = θ/n for a
+// walk of radius r sweeping θ. The chorded section differs from the section it
+// denotes by exactly those segments, so the prism between two levels differs from
+// the prism it denotes by their sum times the sweep height — an area a hole gains
 // and an outline loses, summed in ABSOLUTE value here because occupied volume
 // admits no cancellation (agent-docs/tessellation-design.md §2).
 func WalkSegmentArea(w survey2d.SegmentWalk, n int) float64 {
-	sweep := math.Abs(w.Th1 - w.Th0)
-	return w.Radius * w.Radius / 2 * math.Max(sweep-float64(n)*math.Sin(sweep/float64(n)), 0)
+	radius, sweep, ok := walkUppers(w, n)
+	if !ok {
+		return math.Inf(1)
+	}
+	gap := sineGapUpper(proofbound.DivUpper(sweep, float64(n)))
+	return proofbound.ProductUpper(proofbound.ProductUpper(proofbound.ProductUpper(radius, radius)/2, float64(n)), gap)
+}
+
+// walkUppers bounds the radius and the sweep a circular walk denotes from above.
+// The held radius carries RadiusBound. The two held angles are each a few
+// rounded operations on a turn, and Length, where the walk states it, is within
+// LengthBound of the denoted radius times the denoted sweep. ok is false for a
+// walk or a count that states no bound.
+func walkUppers(w survey2d.SegmentWalk, n int) (float64, float64, bool) {
+	if n <= 0 || proofbound.IsNonFinite(w.Radius) || proofbound.IsNonFinite(w.Th0) || proofbound.IsNonFinite(w.Th1) {
+		return 0, 0, false
+	}
+	if w.Radius <= 0 || w.Th0 == w.Th1 {
+		return 0, 0, true
+	}
+	radius := proofbound.AbsSumUpper(w.Radius, w.RadiusBound)
+	sweep := proofbound.AbsSumUpper(w.Th1-w.Th0, proofbound.ProductUpper(0x1p-48, proofbound.AbsSumUpper(w.Th0, w.Th1)))
+	if lower := math.Nextafter(w.Radius-w.RadiusBound, 0); w.Length > 0 && lower > 0 {
+		sweep = max(sweep, proofbound.DivUpper(proofbound.AbsSumUpper(w.Length, w.LengthBound), lower))
+	}
+	return radius, sweep, !proofbound.IsNonFinite(radius) && !proofbound.IsNonFinite(sweep)
+}
+
+// sineGapUpper is a PROVEN upper bound on x − sin x for x ≥ 0. Subtracting the
+// two floats would lose the whole value to rounding for a small x, and could
+// land below it.
+//
+// x − sin x = (x³/6)·S with S = 1 − t/20·(1 − t/42·(1 − t/72·(…))) and t = x².
+// Term k+1 of S is term k times t/((2k+4)(2k+5)), so for t < 20 the terms
+// alternate and shrink, and a sum that ends on a positive term is at least S.
+// This one ends on the ninth. Each level's value lies in [0, 1], and its three
+// rounded operations and the level inside it, scaled by at most 1, leave under
+// 2⁻⁴⁸ in all; 2⁻⁴⁶ covers that. The conversions keep a fused multiply-add out,
+// so every architecture gives the same bits. S ≤ 1 for every x, because
+// sin x ≥ x − x³/6.
+func sineGapUpper(x float64) float64 {
+	cube := proofbound.DivUpper(proofbound.ProductUpper(proofbound.ProductUpper(x, x), x), 6)
+	t := float64(x * x)
+	if !(t < 20) {
+		return cube
+	}
+	s := 1.0
+	for _, d := range [...]float64{342, 272, 210, 156, 110, 72, 42, 20} {
+		s = 1 - float64(float64(t/d)*s)
+	}
+	return proofbound.ProductUpper(cube, min(1, s+0x1p-46))
 }

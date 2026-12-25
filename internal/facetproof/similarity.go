@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -34,6 +35,7 @@ func ScaleMesh(ctx context.Context, budget *proofbound.WorkBudget,
 		Verts: make([]r3.Vec, len(verts)), Tris: tris,
 		VertexBound: make([]float64, len(vertexBound))}
 	exact, moved, anyMoved := make([]proof.Xpt, len(verts)), make([]bool, len(verts)), false
+	gaps := make([]*big.Rat, len(verts))
 	for i, v := range verts {
 		if err := budget.Step(); err != nil {
 			return SimilarMesh{}, err
@@ -43,7 +45,8 @@ func ScaleMesh(ctx context.Context, budget *proofbound.WorkBudget,
 		if !proofbound.FiniteVec(next.Verts[i]) {
 			return SimilarMesh{}, fmt.Errorf("%w: a scaled vertex is not representable", decaderr.ErrUnsupported)
 		}
-		moved[i] = meshbool.CoordDistance(exact[i], next.Verts[i]).Sign() != 0
+		gaps[i] = meshbool.CoordDistance(exact[i], next.Verts[i])
+		moved[i] = gaps[i].Sign() != 0
 		anyMoved = anyMoved || moved[i]
 	}
 	next.moved, next.exact = moved, exact
@@ -54,10 +57,9 @@ func ScaleMesh(ctx context.Context, budget *proofbound.WorkBudget,
 		if err := budget.Step(); err != nil {
 			return SimilarMesh{}, err
 		}
-		gap := meshbool.CoordDistance(exact[i], next.Verts[i])
-		w, _ := gap.Float64()
+		w, _ := gaps[i].Float64()
 		round := 0.0
-		if gap.Sign() > 0 {
+		if moved[i] {
 			round = proofbound.Radius3D(proofbound.ProvenUpRound(w))
 		}
 		next.Round = math.Max(next.Round, round)

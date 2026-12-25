@@ -357,7 +357,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		// An exact rotation's float image is not delta's, so its record is not carried.
 		if located := fp.LocatedVolume(); located != nil && exact == nil {
 			next.Located, err = located.Image(budget, next.Verts, next.Tris, next.VolSymDiff, delta.Apply,
-				func(p r3.Vec) float64 { return topo.MapMiss(p, delta.Translation(), 2) },
+				func(b topo.Box) float64 { return topo.MapMiss(b, delta.Translation(), 2) },
 				proofbound.AbsSumUpper(1, charge.Volume), new(big.Rat).SetFloat64(fp.VolSymDiff))
 			if err != nil {
 				return nil, err

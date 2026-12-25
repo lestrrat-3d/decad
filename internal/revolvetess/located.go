@@ -30,10 +30,10 @@ type errorCell struct {
 // meridian sliver and angular error lie in equal shares in its angular
 // intervals. A share lies within the two sagittas of the held quad, whose
 // corners sit within the coordinate stages of the ideal ones. The other stages'
-// error may lie anywhere.
-func locate(budget *proofbound.WorkBudget, m *topo.Mesh, p *revolvePlan, chords []errorCell, deltaC, deltaR float64) error {
+// error may lie anywhere. area bounds the mesh's area over both coordinate
+// stages.
+func locate(budget *proofbound.WorkBudget, m *topo.Mesh, p *revolvePlan, chords []errorCell, area, deltaC, deltaR float64) error {
 	coord := proofbound.AbsSumUpper(deltaC, deltaR)
-	area := proofbound.PerturbedAreaUpper(m.Vertices, m.Triangles, coord)
 	rest := proofbound.AbsSumUpper(revolveFreeformMeridianMoment(p),
 		proofbound.SweptVolumeAllow(deltaC, area), proofbound.SweptVolumeAllow(deltaR, area),
 		revolveaxis.SectionVolumeAllow(p.rp.SectionDelta, p.Sweep, p.rp.Sweep().Bound, p.section))
@@ -45,7 +45,7 @@ func locate(budget *proofbound.WorkBudget, m *topo.Mesh, p *revolvePlan, chords 
 		rho := proofbound.AbsSumUpper(math.Max(c.lo.Rho, c.hi.Rho), c.lo.Sag, coord)
 		volume := proofbound.RatFloatUp(c.swept)
 		if w.IsCircular() {
-			segment := proofbound.DivUpper(revolvemesh.ChordSegmentArea(w.Radius, math.Abs(w.Th1-w.Th0), count), float64(count))
+			segment := proofbound.DivUpper(tessellation.WalkSegmentArea(w.SegmentWalk, count), float64(count))
 			volume = proofbound.AbsSumUpper(volume, proofbound.ProductUpper(proofbound.ProductUpper(segment, rho), proofbound.DivUpper(sweep, float64(p.Angular))))
 		}
 		if volume == 0 {

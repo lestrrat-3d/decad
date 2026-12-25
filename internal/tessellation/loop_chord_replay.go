@@ -146,10 +146,9 @@ func ReplayChordLoop(ctx context.Context, loop sectionrecord.LoopRecord,
 		}
 		if w.Kind == survey2d.WalkCircular {
 			out.MaxSag = math.Max(out.MaxSag, plans[i].sag)
-			out.WallSlack = proofbound.AbsSumUpper(out.WallSlack,
-				proofbound.ProductUpper(WalkWallSlack(w.SegmentWalk, plans[i].n, height), 1+1e-9))
+			out.WallSlack = proofbound.AbsSumUpper(out.WallSlack, WalkWallSlack(w.SegmentWalk, plans[i].n, height))
 			area := WalkSegmentArea(w.SegmentWalk, plans[i].n)
-			out.CapSlack = proofbound.AbsSumUpper(out.CapSlack, proofbound.ProductUpper(area, 1+1e-9))
+			out.CapSlack = proofbound.AbsSumUpper(out.CapSlack, area)
 			out.SegmentArea = proofbound.AbsSumUpper(out.SegmentArea, area)
 		}
 		for k := range plans[i].n {

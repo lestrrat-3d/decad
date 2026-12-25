@@ -68,7 +68,7 @@ func RoundedBrepCapEdgeFillet(ctx context.Context, env topo.Env, hooks Hooks, bo
 	if err != nil {
 		return Result{}, true, hooks.AsBooleanError(meshbool.OpCut, err)
 	}
-	if err := eval.TightenMass(out); err != nil {
+	if err := eval.TightenMass(ctx, out); err != nil {
 		return Result{}, true, hooks.AsBooleanError(meshbool.OpCut, err)
 	}
 	var warnings opdiagnostic.CompositeSummaries

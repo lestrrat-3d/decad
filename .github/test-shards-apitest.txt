@@ -1004,6 +1004,7 @@
 4	0.14	TestExactCutWithRoundWallScales
 4	2.41	TestTurnedSolidAxialCutsStayExact
 4	3.18	TestSideDrillChargesOnlyItsOwnRim
+4	0.67	TestDrillAfterScaleChargesOnlyItsOwnRim
 5	0.01	FuzzFillet
 5	0.01	TestArrangeRefusals
 5	0.01	TestAsymmetricChamferRevolveJunction

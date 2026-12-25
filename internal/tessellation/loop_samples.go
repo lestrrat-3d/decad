@@ -151,9 +151,9 @@ func sampleObserved[F any](walks []survey2d.SideWalk, segments []sectionrecord.C
 				}
 			}
 			maxSag = math.Max(maxSag, sag)
-			wallSlack = proofbound.AbsSumUpper(wallSlack, proofbound.ProductUpper(WalkWallSlack(w.SegmentWalk, n, height), 1+1e-9))
-			capSlack = proofbound.AbsSumUpper(capSlack, proofbound.ProductUpper(WalkSegmentArea(w.SegmentWalk, n), 1+1e-9))
+			wallSlack = proofbound.AbsSumUpper(wallSlack, WalkWallSlack(w.SegmentWalk, n, height))
 			walkArea := WalkSegmentArea(w.SegmentWalk, n)
+			capSlack = proofbound.AbsSumUpper(capSlack, walkArea)
 			segmentArea = proofbound.AbsSumUpper(segmentArea, walkArea)
 			sliver := proofbound.DivUpper(walkArea, float64(n))
 			// Circular walks are not coalesced. Their stations name exact

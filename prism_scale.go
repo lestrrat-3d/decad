@@ -133,6 +133,7 @@ func certifiedScaleSource(ctx context.Context, b *Body, chord float64) (facetedP
 		Groups:           groups,
 		MeshBound:        meshBound,
 		VolSymDiff:       mesh.n.VolSymDiff,
+		Located:          mesh.n.Located,
 		AreaSlack:        mesh.n.AreaSlack,
 		DPair:            diameter,
 		Xform:            r3.Identity(),

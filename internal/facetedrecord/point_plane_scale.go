@@ -88,9 +88,8 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	cube.Mul(cube, cube).Mul(cube, new(big.Rat).SetFloat64(s))
 	next.Located, err = fp.LocatedVolume().Image(budget, next.Verts, next.Tris, next.VolSymDiff,
 		func(p r3.Vec) r3.Vec { return anchor.Add(p.Sub(anchor).Scale(s)) },
-		func(p r3.Vec) float64 {
-			return topo.MapMiss(p.Sub(anchor), anchor, max(1, s)) + topo.MapMiss(p, anchor, max(1, s))
-		},
+		// p−anchor is at most |p|+|anchor|, so both join the scaled terms.
+		func(b topo.Box) float64 { return topo.MapMiss(b, anchor.Scale(max(1, s)), max(1, s)) },
 		proofbound.RatFloatUp(cube), new(big.Rat).Mul(cube, new(big.Rat).SetFloat64(fp.VolSymDiff)))
 	if err != nil {
 		return Payload{}, err

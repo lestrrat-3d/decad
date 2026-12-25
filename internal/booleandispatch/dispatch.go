@@ -557,7 +557,7 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		return nil, hooks.AsBooleanError(op, err)
 	}
 
-	if err := eval.TightenMass(body); err != nil {
+	if err := eval.TightenMass(ctx, body); err != nil {
 		return nil, hooks.AsBooleanError(op, err)
 	}
 

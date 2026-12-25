@@ -9,14 +9,21 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
-// TightenMass gives body, built from ev, the readings of ev.Mass where they are
-// tighter than those of its mesh.
-func (ev *Evaluation) TightenMass(body *topo.Body) error {
-	if ev.Mass == nil {
+// TightenMass gives body, built from ev, the volume and centroid the operands'
+// own readings give where they are tighter than those of its mesh.
+func (ev *Evaluation) TightenMass(ctx context.Context, body *topo.Body) error {
+	if ev.mass == nil {
 		return nil
 	}
-	return heldmass.Tighter(body, *ev.Mass)
+	reading, err := ev.mass(ctx)
+	if err != nil || reading == nil {
+		return err
+	}
+	return heldmass.Tighter(body, *reading)
 }
+
+// DropMass forgets the operands' readings, for a caller that changes ev's mesh.
+func (ev *Evaluation) DropMass() { ev.mass = nil }
 
 // locatedPair is what the volume errors of two operand meshes give a Boolean
 // (agent-docs/evaluator-design.md §9 "Mass from the operands"): the errors of
