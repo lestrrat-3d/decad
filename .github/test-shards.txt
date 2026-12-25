@@ -392,6 +392,7 @@
 8	0.01	TestUnionFoldJournalQuerySeesPrivateBody
 8	0.40	TestUnionRetainedSideAfterRepeatedSweptWallContact
 8	0.30	TestVerifyPlacedSourcePair
+8	0.02	TestMeasuredInterferenceFlatOperand
 9	0.01	TestAxialLoftPrismUnionRefusesUnequalCapsAndCancellation
 9	0.01	TestCICPUClassShard8
 9	94.70	TestChamferHubPawlRunsCounterClockwise
