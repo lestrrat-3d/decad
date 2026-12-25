@@ -341,6 +341,8 @@ type creaseAsk struct {
 	guess  float64 // the bound of the corner that led to the edge
 	// many says that the edge is one of more than maxCellEdges of its operation.
 	many bool
+	// memo remembers witnessBound by the first operand it was read with, for the one worker that reads the edge.
+	memo map[*cornerMesh]float64
 }
 
 // creaseBounds is the creaseBound of each edge, or false where one has none. The edges do not depend on one another, so
@@ -396,6 +398,7 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 			unmet := func(reach float64) bool {
 				return !meetsPatch(patches, found[i].s, proofbound.AbsSumUpper(reach, found[i].radius))
 			}
+			found[i].memo = map[*cornerMesh]float64{}
 			e := math.Inf(1)
 			by := own[0]
 			if unmet(0) {
@@ -474,7 +477,7 @@ func creaseBound(pair [2]*cornerMesh, ask creaseAsk) float64 {
 	}
 	least, e := around+min(guess, 0.001*pair[0].size), math.Inf(1)
 	ordinary := func() float64 {
-		r := creaseReader{pair: pair, around: around, guess: guess, parts: maxCreaseParts, least: least}
+		r := creaseReader{pair: pair, ask: ask, around: around, guess: guess, parts: maxCreaseParts, least: least}
 		return r.part(s, 0)
 	}
 	if !sharesSheet(pair, s, around) {
@@ -490,7 +493,7 @@ func creaseBound(pair [2]*cornerMesh, ask creaseAsk) float64 {
 			return e
 		}
 	}
-	r := creaseReader{pair: pair, around: around, guess: guess, parts: maxCreaseParts, least: least / 4, goal: goal, many: ask.many}
+	r := creaseReader{pair: pair, ask: ask, around: around, guess: guess, parts: maxCreaseParts, least: least / 4, goal: goal, many: ask.many}
 	if e = min(e, r.part(s, 0)); first || e <= max(goal, 4*thick) {
 		return e
 	}
@@ -513,7 +516,9 @@ const maxCreaseParts = 200
 
 // creaseReader reads one crease, half by half.
 type creaseReader struct {
-	pair          [2]*cornerMesh
+	pair [2]*cornerMesh
+	// ask is the whole edge.
+	ask           creaseAsk
 	around, guess float64
 	parts         int     // how many more it may read
 	least         float64 // no shorter part is halved
@@ -543,9 +548,24 @@ func (r *creaseReader) part(s [2]r3.Vec, depth int) float64 {
 	if r.goal > 0 {
 		return r.near(s, depth, last)
 	}
-	e, thick := segmentBound(pair, s, around, r.guess, last, 0)
+	e, thick := segmentBound(pair, s, around, r.guess, false, 0, 0)
 	if !math.IsInf(e, 1) && e <= 4*thick {
 		return e
+	}
+	// The windows a last part still tries are wide and cost the most. One far wider than the witness reading of the edge
+	// could only give a bound that reading already beats.
+	widest := math.Inf(1)
+	if last {
+		widest = witnessRooms * witnessBound(pair, r.ask)
+		if pair[0].err != nil || pair[1].err != nil {
+			return math.Inf(1)
+		}
+		if by, _ := segmentBound(pair, s, around, r.guess, true, 0, widest); by < e {
+			e = by
+		}
+		if e <= 4*thick {
+			return e
+		}
 	}
 	// Along a segment much longer than its window is wide the faces seldom stay the same, so its halves go first.
 	long := math.IsInf(e, 1) && !last && length > maxCellLength*(around+4*thick)
@@ -558,6 +578,9 @@ func (r *creaseReader) part(s [2]r3.Vec, depth int) float64 {
 	}
 	if math.IsInf(e, 1) || long {
 		for _, room := range [4]float64{4, 16, 32, 64} {
+			if room > 4 && room*thick > widest {
+				break
+			}
 			c := cellBound(pair, s, around, room*thick)
 			if c <= 8*thick {
 				return c
@@ -582,7 +605,7 @@ func (r *creaseReader) near(s [2]r3.Vec, depth int, last bool) float64 {
 		return e
 	}
 	if !r.many || r.parts >= maxCreaseParts-closeParts {
-		by, thick := segmentBound(r.pair, s, r.around, r.guess, last, r.goal)
+		by, thick := segmentBound(r.pair, s, r.around, r.guess, last, r.goal, 0)
 		e = min(e, by)
 		for _, room := range [2]float64{4, 16} {
 			if e <= r.goal || r.many {
@@ -735,9 +758,13 @@ func thickness(pair [2]*cornerMesh, s [2]r3.Vec, around float64) float64 {
 	return thick
 }
 
+// witnessRooms times the witness reading of an edge is the widest window a last part of it is read in.
+const witnessRooms = 4
+
 // segmentBound is graphBound for a window around a segment. Where goal is not 0 it tries more windows before it takes a
-// bound above that. Both operands must be measured.
-func segmentBound(pair [2]*cornerMesh, s [2]r3.Vec, around, guess float64, last bool, goal float64) (float64, float64) {
+// bound above that. Where widest is not 0, it tries only the windows a last part adds, and none wider than widest. Both
+// operands must be measured.
+func segmentBound(pair [2]*cornerMesh, s [2]r3.Vec, around, guess float64, last bool, goal, widest float64) (float64, float64) {
 	if len(pair[0].nearSegment(s, around)) == 0 || len(pair[1].nearSegment(s, around)) == 0 {
 		return 0, 0 // The boundaries do not come near one another here.
 	}
@@ -750,8 +777,11 @@ func segmentBound(pair [2]*cornerMesh, s [2]r3.Vec, around, guess float64, last 
 	own := min(guess, 16*max(thick, floor))
 	guess = max(thick, floor)
 	rooms := []float64{4 * guess, 12 * guess, 2 * guess, 36 * guess, 108 * guess, 7 * guess, 24 * guess, 2 * max(own, floor)}
-	if !last {
+	switch {
+	case !last:
 		rooms = rooms[:3] // Its halves see fewer faces.
+	case widest > 0:
+		rooms = slices.DeleteFunc(slices.Clone(rooms[3:]), func(room float64) bool { return room > widest })
 	}
 	enough := 4 * guess
 	if goal > 0 {
