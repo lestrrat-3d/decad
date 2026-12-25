@@ -7419,18 +7419,41 @@ may exceed the payload's own.
 
 **Crossing `Cut` and `Intersect`.** A pair `Cut` whose tool crosses the outline, and a pair `Intersect`
 (`prismcells.ResolveAndBuildCutCrossing`, `ResolveAndBuildIntersectCrossing`), make the same record under the same
-conditions, by the same proof: the merged loop is a chain of the same arrangement. They store it in
-`prismrecord.Payload.BlendCarriers`, not `Carriers`, and leave the result's `SectionDelta` at prism-boolean §7's value,
-so no reading of the body moves. The record's own `SectionDelta` is `max(SectionDelta, max_l h_loop[l])`: a junction
-stands within its `δ` of the true one, and a trimmed arc whose end slides to it moves points by up to twice that
-(Lemma H). Only `Fillet` and `Chamfer` read it, through `prismrecord.BlendView`, which answers the payload with the
-record as its carrier record and the record's displacement as its own. `Build` clears the field, and it is bound to
-one body like `Carriers` (§3.4).
+conditions, by the same proof: the merged loop is a chain of the same arrangement. It is stored as `Union`'s is, in
+`prismrecord.Payload.Carriers`, and the result's `SectionDelta` is raised to the record's (CR4).
 
-A `Cut` across a hole of the target (prism-boolean §4.2) sets the same record over every loop of its result
+A `Cut` across a hole of the target (prism-boolean §4.2) sets a record over every loop of its result
 (`prismcells.exactLoopsRecord`), by the same proof: both operands are undisplaced, the tool's mapped carriers are
 exact, and the merged loops are cycles of the same arrangement. A hole left out of that arrangement is the target's
-own loop, so its entries are zero.
+own loop, so its entries are zero. That record is stored in `prismrecord.Payload.BlendCarriers`, not `Carriers`, and
+leaves the result's `SectionDelta` at prism-boolean §7's value, so no reading of the body moves. Only `Fillet` and
+`Chamfer` read it, through `prismrecord.BlendView`, which answers the payload with the record as its carrier record and
+the record's displacement as its own. `Build` clears the field, and it is bound to one body like `Carriers` (§3.4).
+
+#### 5.2a Pair with a displaced or a moved operand
+
+Where §5.2 does not apply, the pair route still sets a record (`prismcells.OperandsRecord`) for two hole-free operands
+that each have a record (§3.4) and are read whole, with both walk charges zero and no span withdrawn. The second
+operand can be re-expressed, but not reflected.
+
+**The moved operand's record** (`Reexpression.SceneRecord`) is stated for its section as the scene holds it. With `d` the
+map's charge (`Reexpression.Delta`, zero where every mapped point is proven its exact place), each entry grows by:
+
+| Datum | Growth | Reason |
+|---|---|---|
+| Line, whole circle | `d` | the ends or the centre move by at most `d`; a rigid map keeps the radius |
+| Arc | `3d` | the centre moves by `d`, and the radius `|Start − Center|` changes by at most `2d` |
+| Junction of lines and circles | `d` | both ends are mapped points |
+| Junction with an arc | `8d` | the read end lies at the arc's radius on `End`'s bearing: `d` from the centre, `2d` from the radius, and at most `4d` from the bearing, rounded up |
+
+Two consecutive lines must meet in one recorded point, since a junction over a corner can move further than its ends.
+
+**Checks.** The two sections are read as two regions of §5.3's scene: U5a, V1 with the vertex charge, V2's stability audit and
+V3's order run on them, then CB7's certified contact test on the merged loop. The operation keeps other cells than a Union does,
+but Claim U proves the whole arrangement embedded with every cell's membership, so its proof holds for the cells of a `Cut` or an
+`Intersect` too. The entries are §5.3's result record. The checks have a work budget of their own. A failed check, or
+one that spends that budget, leaves the result as it was, with no record. The result's `SectionDelta` is raised to
+the largest entry and `max_l h_loop[l]` (CR4).
 
 #### 5.3 Extended one-scene `Union`
 
