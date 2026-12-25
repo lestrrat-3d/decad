@@ -384,7 +384,7 @@ returns `decad.ErrConsumed`.
 | `decad.UnstitchCommand` | struct | The body to take apart. `Do` returns one single-face sheet per face as `[]*decad.Body` and retires the input. | `decad.Unstitch` |
 | `decad.TrimCommand` | struct | The sheet, the tool and the `decad.TrimSide` to keep. `Do` returns `*decad.Body` and retires both operands. | `decad.Trim` |
 | `decad.ExtendCommand` | struct | The sheet, the edge query and the tool. `Do` returns the lengthened sheet and retires both operands. | `decad.Extend` |
-| `decad.SplitCommand` | struct | The target solid and the tool sheet. `Do` returns one solid per target cell, or the two pieces on either side of a sheet across the sweep, as `[]*decad.Body` and retires both operands. | `decad.Split` |
+| `decad.SplitCommand` | struct | The target solid and the tool sheet. `Do` returns one solid per target cell, or the two pieces on either side of a flat sheet, as `[]*decad.Body` and retires both operands. | `decad.Split` |
 | `decad.SolidFromMeshCommand` | struct | The document and the closed mesh. `Do` returns the solid `*decad.Body`. | `decad.SolidFromMesh` |
 | `decad.RemoveCommand` | struct | The body to retire. `Do` returns only an error. | `decad.Remove` |
 

@@ -3770,6 +3770,10 @@
 15	0.19	TestBlendDisplacedOutlineTwoDistances
 15	0.08	TestBlendDisplacedOutlineWallNormal
 12	1.82	TestSetbackNearVertex
+12	0.16	TestSurfaceSplitByATiltedPlane
+12	0.02	TestSurfaceSplitByATurnedSheet
+12	0.01	TestSurfaceSplitByAPlaneRefusals
+12	0.10	TestSplitPiecesVerifySound
 15	13.37	TestMovedUnionKeepsTheTighterBound
 15	3.53	TestMovedUnionOfPointTouchReachesTheTrueCorners
 15	0.65	TestDisplacedWallNormal

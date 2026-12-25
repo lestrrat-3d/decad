@@ -312,11 +312,13 @@ func (d *Document) commitOperationSpanPrefixTransformIn(ctx context.Context, c *
 
 func (d *Document) commitOperationManyIn(ctx context.Context, c *Container, kind OperationKind, inputs []OperationInput,
 	produced []*Body, consumed ...*Body) error {
-	return d.commitOperationManyFacesIn(ctx, c, kind, inputs, produced, nil, consumed...)
+	return d.commitOperationManyFacesIn(ctx, c, kind, inputs, produced, nil, producerID(len(produced)), consumed...)
 }
 
+// commitOperationManyFacesIn publishes one operation with several outputs. span is how many producers the operation
+// took: at least one for each output, and more where it also built private bodies.
 func (d *Document) commitOperationManyFacesIn(ctx context.Context, c *Container, kind OperationKind,
-	inputs []OperationInput, produced []*Body, faceSuccessors map[*Face]FaceHistory, consumed ...*Body) error {
+	inputs []OperationInput, produced []*Body, faceSuccessors map[*Face]FaceHistory, span producerID, consumed ...*Body) error {
 	inheritHeldChecks(ctx, inputs, produced...)
 	if !operationHistoryInputs(ctx, inputs) {
 		if err := ctx.Err(); err != nil {
@@ -326,7 +328,7 @@ func (d *Document) commitOperationManyFacesIn(ctx context.Context, c *Container,
 		if !ok {
 			return fmt.Errorf("decad: private construction is missing its history capture")
 		}
-		capture.advanceProducerSpan(producerID(len(produced)))
+		capture.advanceProducerSpan(span)
 		return nil
 	}
 	operation := d.operation(kind, inputs, produced...)
@@ -347,7 +349,7 @@ func (d *Document) commitOperationManyFacesIn(ctx context.Context, c *Container,
 		}
 		defer st.EndMutation()
 	}
-	if err := d.advanceProducer(ctx, producerID(len(produced))); err != nil {
+	if err := d.advanceProducer(ctx, span); err != nil {
 		return err
 	}
 	operation.step = stepIndex(st)

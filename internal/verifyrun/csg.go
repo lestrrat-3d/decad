@@ -41,6 +41,9 @@ const historyMaxDepth = 32
 func historySeparated(ctx context.Context, history boolchain.Source, a, b *topo.Body) (bool, error) {
 	w := historyWalk{ctx: ctx, history: history, budget: proofbound.NewWorkBudget(ctx)}
 	wa, wb := walkBody{n: a}, walkBody{n: b}
+	if apart, err := w.splitApart(wa, wb); err != nil || apart {
+		return apart, err
+	}
 	ok, err := w.misses(wa, wb, 0)
 	if err != nil || ok {
 		return ok, err
@@ -54,11 +57,57 @@ type historyWalk struct {
 	budget  *proofbound.WorkBudget
 }
 
+// splitApart reports whether a and b lie in two different pieces of one Split.
+// Those are different cells of one arrangement or lie on two sides of one
+// plane, so their interiors are disjoint whatever displacement their records
+// carry. A piece and a Cut result both lie in their target, so each body is
+// followed back through those two.
+func (w historyWalk) splitApart(a, b walkBody) (bool, error) {
+	splits, ok := w.history.(splitSource)
+	if !ok {
+		return false, nil
+	}
+	pieces := map[*topo.Body]walkBody{} // the piece of each Split target that a lies in
+	for i, body := range [2]walkBody{a, b} {
+		for range historyMaxDepth {
+			if err := w.budget.Step(); err != nil {
+				return false, err
+			}
+			body = w.resolve(body)
+			if target, ok := splits.SplitTarget(body.n); ok {
+				if i == 0 {
+					pieces[target] = body
+				} else if p, met := pieces[target]; met && p.n != body.n && p.s.equal(body.s) {
+					return true, nil
+				}
+				body.n = target
+				continue
+			}
+			op, inputs, ok := w.expand(body.n)
+			if !ok || op != meshbool.OpCut {
+				break
+			}
+			body.n = inputs[0]
+		}
+		if len(pieces) == 0 {
+			return false, nil
+		}
+	}
+	return false, nil
+}
+
 // sameSetSource is a history that also names the producers whose result is
 // the same true solid as their one input: a Refine moves no vertex and only
 // tightens the bound it publishes, so its result is read as its source.
 type sameSetSource interface {
 	SameSetProducer(n *topo.Body) (*topo.Body, bool)
+}
+
+// splitSource is a history that also names the target of the Split a body is a
+// piece of. A Split consumes its target, so two pieces with one target come
+// from one Split.
+type splitSource interface {
+	SplitTarget(n *topo.Body) (*topo.Body, bool)
 }
 
 // sameSetOf follows history's same-set producers back from b, a bounded

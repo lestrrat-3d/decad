@@ -90,21 +90,38 @@ func Trim(ctx context.Context, env topo.Env, b, tool *topo.Body, keepInside bool
 }
 
 // Split builds the pieces of target that tool separates. The point-loft fan is
-// a separate arm, and so is a sheet across a prism's sweep (splitLevel); a
+// a separate arm, and so are a sheet across a prism's sweep (splitLevel) and any
+// other PatchProfile sheet (splitPlane, which removes its blocks through cut); a
 // revolve pair takes its own arm (SplitRevolve); a mixed pair
 // falls through to AdmitSplitPair, whose S1 names both generators. The pieces
-// are not yet committed.
-func Split(ctx context.Context, env topo.Env, target, tool *topo.Body) ([]*topo.Body, error) {
+// are not yet committed. used is how many producers the call took, from env.Ref on.
+func Split(ctx context.Context, env topo.Env, target, tool *topo.Body, cut CutFunc) (pieces []*topo.Body, used provenance.Producer, _ error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	if err := budget.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if pieces, handled, err := splitPointPlane(ctx, budget, env, target, tool); handled {
-		return pieces, err
+		return pieces, provenance.Producer(len(pieces)), err
 	}
+	if pieces, used, handled, err := splitPatch(ctx, budget, env, target, tool, cut); handled {
+		return pieces, used, err
+	}
+	pieces, err := splitShared(ctx, budget, env, target, tool)
+	return pieces, provenance.Producer(len(pieces)), err
+}
+
+// splitPatch is Split by a PatchProfile sheet: splitLevel's exact build where the sheet shares the target's sweep
+// axis, and splitPlane anywhere else.
+func splitPatch(ctx context.Context, budget *proofbound.WorkBudget, env topo.Env,
+	target, tool *topo.Body, cut CutFunc) ([]*topo.Body, provenance.Producer, bool, error) {
 	if pieces, handled, err := splitLevel(ctx, budget, env, target, tool); handled {
-		return pieces, err
+		return pieces, provenance.Producer(len(pieces)), true, err
 	}
+	return splitPlane(ctx, budget, env, target, tool, cut)
+}
+
+// splitShared is Split by a sheet of the target's own sweep family.
+func splitShared(ctx context.Context, budget *proofbound.WorkBudget, env topo.Env, target, tool *topo.Body) ([]*topo.Body, error) {
 	if RevolvePair(target, tool) {
 		return SplitRevolve(ctx, budget, env, target, tool)
 	}

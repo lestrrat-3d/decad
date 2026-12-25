@@ -41,7 +41,8 @@ a quartic. Nothing is fitted anywhere.
 `Split` also admits the bounded point-loft/planar-sheet class in
 `agent-docs/loft-design.md` §20.2. That arm reads
 the original point-loft fan and the sheet's exact line plane; it does not
-use the shared-generator section arrangement below.
+use the shared-generator section arrangement below. A `PatchProfile` sheet that shares no
+generator with a solid cuts it along its plane through the Boolean (§3.6).
 
 **Every sheet decad builds is generated rather than arbitrary**, which is what
 makes the reduction reach sheets at all: a prism sheet is a recorded 2D loop
@@ -94,7 +95,7 @@ arm of `Trim` and `Extend`, and `surfacetrim.SplitRevolve` holds `Split`'s.
 |---|---|---|---|
 | `Trim` | a sheet whose section is one closed loop (`prismPayload` with `surfaceResult`, or `revolvePayload` with it) | any body S5 admits | a sheet whose section is the set of surviving open walks |
 | `Extend` | a sheet whose section is an OPEN walk — a chain ribbon (`chainPayload`, `chainRevolvePayload`) — whose extended end segment's recorded range is narrower than its entity's own natural domain | any body S1–S4 admit | the same ribbon, with that segment's range widened to the new bound |
-| `Split` | a solid (`prismPayload`/`revolvePayload` without `surfaceResult`) | a sheet, open or closed section alike, or a `PatchProfile` sheet across a prism's sweep (§3.5) | one solid body per piece |
+| `Split` | a solid (`prismPayload`/`revolvePayload` without `surfaceResult`) | a sheet, open or closed section alike, or a `PatchProfile` sheet across a prism's sweep (§3.5) or at any other place or angle to a solid of any kind (§3.6) | one solid body per piece |
 
 **`Trim`'s receiver section must close, and a chain ribbon's does not.** §4's
 own row states why, and it is the design's one live negative: the ribbon's two
@@ -339,8 +340,33 @@ S6 do not apply to it. It admits:
 
 Both pieces record the level as the nearest float, its rounding and the exact rational
 (`prismplacement.DenoteLevel`), so an all-line target splits into two `Exact` volumes.
-The piece at the target's lower level comes first. A stacked prism, a BRep, a Revolve or
-a sheet body moved apart from its target is outside the class.
+The piece at the target's lower level comes first. A sheet whose plane is not the target's
+own moved exactly along the sweep, and a stacked prism, a BRep, a Revolve or a mesh solid as
+the target, take §3.6.
+
+### 3.6 `Split` by a plane at any angle
+
+Any other pair of a solid and a `PatchProfile` sheet is cut along the sheet's plane
+(`surfacetrim.splitPlane`). A section of a solid by a tilted plane is a Boolean's answer, not
+a 2D arrangement's, so each piece is the target less one private block, built by the same
+code as `Cut`. It keeps the exact faces, the bounds and the refusals that `Cut` has:
+
+- both blocks are prisms on the sheet's own frame and placement, one from level 0 upward and
+  one from level 0 downward, so the two pieces end on one plane;
+- a block's other five faces are read from the target's bounding box and stand clear of it, so
+  only the sheet's plane cuts;
+- the sheet has no hole, and its outline encloses the section of the target's bounding box by
+  the sheet's plane. The box is grown by its own bound and by `2⁻²³` of the largest coordinate
+  read, and Sketch reads the enclosure (`prismcells.SheetCovers`), so a sheet that stops inside
+  the target or flush with it is `ErrUnsupported`. The margin covers the transposes that stand
+  for the inverses of the sheet's placement and frame, whose axes `r3` admits `1e-9` off
+  (`planeMargin`), and the rounding of the section's coordinates;
+- a plane that misses the grown box, or leaves nothing on one side, is `ErrDegenerate`;
+- the result is always two bodies, the one behind the sheet's normal first. A side in several
+  separate parts is one body of several lumps, as the `Cut` gives it.
+
+Neither piece is committed until both are built, and the blocks are never registered. They
+take two producer identities after the pieces'.
 
 ## 4. What stays outside the admitted class
 

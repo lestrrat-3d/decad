@@ -694,6 +694,21 @@ func (h historyProducers) SameSetProducer(n *topo.Body) (*topo.Body, bool) {
 	return recordedSource(n, in.Body), true
 }
 
+// SplitTarget reports the solid that n is a piece of when one Split produced n
+// and no private shift or warning marks it. The piece lies in that solid and
+// shares no interior with the Split's other pieces
+// (agent-docs/interference-design.md §3.2).
+func (h historyProducers) SplitTarget(n *topo.Body) (*topo.Body, bool) {
+	h.d.n.LiveMu.RLock()
+	defer h.d.n.LiveMu.RUnlock()
+	op := h.d.producers[bodyHandle(n)]
+	if op == nil || op.kind != OperationSplit || len(n.OperationWarnings) != 0 || n.PrivateShift != nil {
+		return nil, false
+	}
+	target := op.inputs[0] // split records the target first
+	return recordedSource(n, target.Body), true
+}
+
 // ExactShiftProducer reports the source of n and the exact world translation
 // when n is a direct copy made by CopyLiftTranslation: the true solid of n
 // is the source's moved by exactly that vector. The operation record, the
