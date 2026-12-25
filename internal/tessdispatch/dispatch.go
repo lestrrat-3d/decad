@@ -13,7 +13,6 @@ import (
 
 	"github.com/lestrrat-3d/r3"
 
-	"github.com/lestrrat-3d/decad/internal/alledgechamfermesh"
 	"github.com/lestrrat-3d/decad/internal/brepbandmesh"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
@@ -108,9 +107,6 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
 			return revolveboretess.Bored(ctx, b, p, chord, verify >= Boundary)
 		})
-	}
-	if p, ok := b.Payload.(breprecord.AllEdgeChamferPayload); ok {
-		return alledgechamfermesh.Build(ctx, b, p, chord, verify >= Boundary, verify >= All)
 	}
 	if fp, ok := b.Payload.(facetedrecord.Payload); ok {
 		return facetedrecord.Restate(ctx, b, fp, chord)
