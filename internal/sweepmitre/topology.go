@@ -7,7 +7,9 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/sweeparc"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -20,6 +22,19 @@ import (
 // the rational vertices. Every face is planar because §16.3 proves each wall
 // quad planar exactly, so a wall is ONE face whose loop has four edges, held
 // as two triangles split along the diagonal a prism's lateral quad uses.
+
+// endRecord is the record of a flat end with the given tag: the plane through the exact corners of tri, one of its
+// triangles, whose winding is the shell's exact one and so faces out.
+func endRecord(exact []sweeparc.RatVec, tri [3]int, tag surfacegeom.Plane) topo.NormalRecord {
+	var dirs [3]proofbound.IvVec3
+	u, v := sweeparc.Sub(exact[tri[1]], exact[tri[0]]), sweeparc.Sub(exact[tri[2]], exact[tri[0]])
+	for i, d := range [3]sweeparc.RatVec{u, v, sweeparc.Cross(u, v)} {
+		for axis, c := range d {
+			dirs[i][axis] = proofbound.PointInterval(c)
+		}
+	}
+	return topobuild.FlatEnd{U: dirs[0], V: dirs[1], Out: dirs[2], Tag: tag}
+}
 
 // junctionConvex decides a junction edge's convexity the way
 // loftmesh.JunctionConvex does for a loft rung, over the rational vertices:
@@ -125,6 +140,7 @@ func buildTopology(ctx context.Context, env topo.Env, body *topo.Body, a Assembl
 			AxialDelta:    delta,
 			HasAxialDelta: true,
 			Surface:       capStartSurf,
+			NormalRecord:  topo.RefNormalRecord(endRecord(exact, a.Tris[a.Walls], capStartSurf)),
 			Origins:       []provenance.Ref{{Producer: ref, Role: provenance.RoleCapStart}},
 			Body:          body,
 			Loops:         capStartLoops,
@@ -135,6 +151,7 @@ func buildTopology(ctx context.Context, env topo.Env, body *topo.Body, a Assembl
 			AxialDelta:    delta,
 			HasAxialDelta: true,
 			Surface:       capEndSurf,
+			NormalRecord:  topo.RefNormalRecord(endRecord(exact, a.Tris[a.Walls+a.CapStartCount], capEndSurf)),
 			Origins:       []provenance.Ref{{Producer: ref, Role: provenance.RoleCapEnd}},
 			Body:          body,
 			Loops:         capEndLoops,

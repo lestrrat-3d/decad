@@ -1253,8 +1253,8 @@ of that loop, and span `k`:
 
 | Entity | Count | Surface | Role |
 |---|---|---|---|
-| start cap | 1 | `Plane` over `P_0`'s region | `capStart` |
-| end cap | 1 | `Plane` over `P_N`'s region | `capEnd` |
+| start cap | 1 | `Plane` over `P_0`'s region, through three held corners, `NormalRecord` its tilt from the exact corners' plane | `capStart` |
+| end cap | 1 | `Plane` over `P_N`'s region, through three held corners, `NormalRecord` its tilt from the exact corners' plane | `capEnd` |
 | wall | one per `(k, i, j)` | `Plane`, a four-vertex loop `p, q, q', p'` | `side(k,i,j)` |
 | longitudinal edge | one per span per profile vertex | — | through its two walls' origins |
 | section edge | one per profile segment per section `P_0 … P_N` | — | through its incident faces' origins |

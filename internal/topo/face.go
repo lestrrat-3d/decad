@@ -204,9 +204,9 @@ type Face struct {
 	// displacement (capband.DenotedNormalAllow). NormalAt separately composes
 	// its arithmetic proof (root normal_bound.go).
 	NormalBound float64
-	// NormalRecord is what the record of a side wall says about its tag,
-	// beside NormalBound: how far a rounded tag or a displaced section leaves
-	// the tag from the wall the record denotes. NormalAt alone adds it, so a
+	// NormalRecord is what the record of a side wall, or of a flat end of a
+	// coil, loft or mitred sweep, says about its tag, beside NormalBound: how far a rounded tag or a
+	// displaced section leaves the tag from the face the record denotes. NormalAt alone adds it, so a
 	// nonzero charge refuses nothing. A mesh Boolean carries it with the tag.
 	// nil for every other face, whose reading then states no such charge.
 	NormalRecord *NormalRef

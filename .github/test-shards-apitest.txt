@@ -17,7 +17,7 @@
 #   shard 4:  478.95s over 239 tests
 #   shard 5:  552.07s over 241 tests
 #   shard 6:  526.71s over 241 tests
-#   shard 7:  467.21s over 243 tests
+#   shard 7:  478.81s over 246 tests
 #   shard 8:  440.47s over 241 tests
 #   shard 9:  526.66s over 241 tests
 #   shard 10:  514.43s over 241 tests
@@ -1523,6 +1523,7 @@
 7	0.10	TestClearancePrunedRodsContainTruth
 7	0.02	TestClearanceRevolveAxisSnapContainsTruth
 7	9.50	TestCoaxialPocketAfterFacetedCuts
+7	3.90	TestCoilEndNormalsHoldWhereverItLies
 7	0.01	TestCollapseMeshKeepsATetrahedronPart
 7	7.20	TestCompositeCommandsRunOnceAndConsume
 7	0.01	TestContactPairAnalyticPrismTouch
@@ -1537,6 +1538,7 @@
 7	0.30	TestCutByAToolFlushWithBothFacesOfAMeshPlate
 7	1.10	TestCutChordsByTheCrossing
 7	0.01	TestCutDisjointKeepsTarget
+7	3.80	TestCutThreadValuesHoldWhereverThePartLies
 7	0.01	TestCutThroughHoleKeepsInnerLoopNonOuter
 7	0.60	TestDirectLoftVaryingCircleHolesPublishCurvedWalls
 7	2.40	TestDisplacedCapChamferReaders
@@ -1572,6 +1574,7 @@
 7	0.01	TestImplicitExactlyOneStopSuccessfulManyRewritten
 7	56.40	TestIntersectionVolumeCommitsNothing
 7	0.01	TestLinkageJointLimits
+7	3.90	TestLoftAndSweepEndNormalsHoldWhereverTheyLie
 7	0.20	TestLoftCapAreaOfASurfaceResultLeavesTheCapsOut
 7	0.02	TestLoftChamferCoversARoundedHeight
 7	0.70	TestLoftEmbeddedFitFlanksKeepOriginalCurve
