@@ -122,7 +122,8 @@ func (e *CoarseHeldContactError) Unwrap() error { return decaderr.ErrUnsupported
 // operand (m.Gate > 0) carries a facet bound above m.Gate, the pair's chord
 // tolerance, and quotes the largest such bound. An ungated operand passes.
 // Reject-only: it compares two proven numbers and admits nothing; a facet it
-// passes enters the composition with its own bound.
+// passes enters the composition with its own bound. What thinning the operand
+// added to that bound is no part of the comparison (ThinMove).
 func RefuseCoarseHeldContact(m *BoolMesh, operand int, facets []int) error {
 	if m.Gate <= 0 {
 		return nil
@@ -145,6 +146,10 @@ func coarsestSlab(m *BoolMesh, facets []int) float64 {
 func refuseCoarseHeldMaximum(m *BoolMesh, operand int, worst float64) error {
 	if m.Gate <= 0 {
 		return nil
+	}
+	if m.ThinMove > 0 {
+		// Twice, so the sums that added it cannot leave their rounding behind.
+		worst = max(0, worst-2*m.ThinMove)
 	}
 	m.ChainTouchedBound = max(m.ChainTouchedBound, worst)
 	if m.ChainAllowance > m.PairChordLimit && worst > m.PairChordLimit && worst <= m.ChainAllowance {

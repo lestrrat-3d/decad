@@ -883,9 +883,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	bmB.AcrossFlat = op == meshbool.OpIntersect
 	if restatingA {
 		if fixed != nil {
-			configureChainGate(bmA, tolMM, proofbound.AbsSumUpper(tolMM, targetAllowance))
+			configureChainGate(bmA, ma, tolMM, proofbound.AbsSumUpper(tolMM, targetAllowance))
 		} else {
-			configureChainGate(bmA, tolMM, chain)
+			configureChainGate(bmA, ma, tolMM, chain)
 		}
 	}
 	if restatingB {
@@ -894,9 +894,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		// permits and the composition of the result's bounds charges it, so the
 		// gate allows the growth of the mesh bound the move charged.
 		if fixed != nil || replay != nil && hasShifts {
-			configureChainGate(bmB, tolMM, proofbound.AbsSumUpper(tolMM, mb.Bound-unmoved.Bound))
+			configureChainGate(bmB, unmoved, tolMM, proofbound.AbsSumUpper(tolMM, mb.Bound-unmoved.Bound))
 		} else {
-			configureChainGate(bmB, tolMM+(mb.Bound-unmoved.Bound), chain)
+			configureChainGate(bmB, unmoved, tolMM+(mb.Bound-unmoved.Bound), chain)
 			// A copy held off a shared cone is no coarser than the operand's own mesh, so its move is allowed on top.
 			if coneMove != nil {
 				bmB.Gate = proofbound.AbsSumUpper(bmB.Gate, coneMove.distance)

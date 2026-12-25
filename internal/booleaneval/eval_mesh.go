@@ -65,7 +65,9 @@ func TargetGroups(ctx context.Context, target *topo.Body, faces []*topo.Face) ([
 	return groups, nil
 }
 
-func configureChainGate(bm *meshbool.BoolMesh, pairLimit, allowance float64) {
+// configureChainGate sets the chain-depth gate of an operand that restates held, a held mesh or what thinning left of it.
+func configureChainGate(bm *meshbool.BoolMesh, held *topo.Mesh, pairLimit, allowance float64) {
+	bm.ThinMove = held.ThinMove
 	bm.PairChordLimit = pairLimit
 	bm.ChainAllowance = allowance
 	bm.Gate = max(pairLimit, allowance)
