@@ -363,6 +363,8 @@
 8	0.20	TestExactCopyMomentScope
 8	0.03	TestFacetPrintReadingBodies
 8	32.80	TestFacetedSourcePatchFallback
+8	1.00	TestJoinedPipeKeepsTheBooleanUnbuilt
+8	1.00	TestJoinedPipeRecordNeedsCleanFeet
 8	0.70	TestLiveSetReadsGoThroughViews
 8	0.01	TestLoftCircleSourceSpanRefusesInvalidRecord
 8	0.10	TestLoftContactOutputBoundarySourceRefusals

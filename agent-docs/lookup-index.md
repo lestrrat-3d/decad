@@ -341,6 +341,7 @@ Internal packages:
 - `helicalpath/`: Records the exact inputs
 - `helicalsweep/`: Builds and certifies the centered round-section Sweep over a helical span
 - `loftfacestrim/`: Certifies the one-use LoftFaces toe Cut to heel Intersect cone continuation
+- `pipejoin/`: The record of a straight prism with a bent round bar standing on its caps
 - `planarsweep/`: Prepared sweep body paths
 - `revolveangle/`: Exact angle denotations and certified sweep extremes
 - `revolveaxis/`: Axis frames

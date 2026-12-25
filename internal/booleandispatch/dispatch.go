@@ -30,6 +30,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/obliqueboss"
+	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/prismboolean"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -61,7 +62,8 @@ type Hooks struct {
 	// MatchingFaces is the MatchingFaces method of decad.Cut and decad.Intersect: the caller intends the
 	// operands' faces to meet exactly where they meet within rounding.
 	MatchingFaces bool
-	// Inset admits the record of a prism with turned holes (internal/revolveinset). The caller keeps the mesh route's body
+	// Inset admits the records of a prism with turned holes (internal/revolveinset) and of one with a joined pipe
+	// (internal/pipejoin). The caller keeps the mesh route's body
 	// beside it for the operations that follow.
 	Inset bool
 	// Ordinary leaves out the routes that set Partial.
@@ -379,6 +381,12 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	// agent-docs/coplanar-contact-design.md §29.6: a prism less a turned part along its sweep.
 	if hooks.Inset && op == meshbool.OpCut {
 		if body, ok, err := revolveinset.Cut(ctx, env, a, b); err != nil || ok {
+			return body, ok, err
+		}
+	}
+	// agent-docs/coplanar-contact-design.md §29.7: a prism and a bent bar that stands on it.
+	if hooks.Inset && op == meshbool.OpUnion {
+		if body, ok, err := pipejoin.Join(ctx, env, a, b); err != nil || ok {
 			return body, ok, err
 		}
 	}

@@ -7,6 +7,8 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/pipejoin"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/prismtess"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -25,7 +27,7 @@ import (
 // mesh proves the parts apart everywhere else. Without proofs the audit checks the facets' areas alone, and the mesh
 // states neither its embedding nor its volume proof.
 func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord float64, proofs bool) (*topo.Mesh, error) {
-	env := topo.Env{Doc: &topo.Document{}, Ref: body.Origin.Producer, Alloc: scratchAlloc{}}
+	env := topo.Env{Doc: &topo.Document{}, Ref: body.Origin.Producer, Alloc: ScratchAlloc{}}
 	prism, holes, err := p.Parts(ctx, env)
 	if err != nil {
 		return nil, err
@@ -35,32 +37,68 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 	if err != nil {
 		return nil, err
 	}
-	parts := make([]movedPart, 1, len(holes)+1)
-	parts[0].mesh = pm
+	tools := make([]attached, len(holes))
 	for i, h := range holes {
 		tm, err := revolvetess.TessellateRevolve(ctx, h.Body, p.Voids[i].Turned, chord, sourceLevel(proofs))
 		if err != nil {
 			return nil, err
 		}
-		parts = append(parts, movedPart{mesh: tm})
+		tools[i] = attached{body: h.Body, mesh: tm}
+		for c, disc := range h.Discs {
+			if disc != nil {
+				tools[i].discs[c] = []*topo.Face{disc}
+			}
+		}
 	}
+	return sew(ctx, body, p.Prism, prism, pm, tools, true, proofs)
+}
 
-	// revolveinset.Build keeps the prism's faces in place, with an opened cap's successor in the cap's, and lists each
-	// hole's faces after them without its discs.
+// Join meshes a prism with a joined pipe (agent-docs/coplanar-contact-design.md §29.7) from the meshes of its two parts,
+// which are p.Parts, as Inset does for holes. The pipe's mesh is not turned over.
+func Join(ctx context.Context, body *topo.Body, p pipejoin.Payload, prism, pipe *topo.Body, discs [2]*topo.Face,
+	prismMesh, pipeMesh *topo.Mesh) (*topo.Mesh, error) {
+	tool := attached{body: pipe, mesh: pipeMesh}
+	for end, c := range p.Feet {
+		if c >= 0 {
+			tool.discs[c] = append(tool.discs[c], discs[end])
+		}
+	}
+	return sew(ctx, body, p.Prism, prism, prismMesh, []attached{tool}, false, true)
+}
+
+// attached is a part that shares discs with the prism's low and high cap.
+type attached struct {
+	body  *topo.Body
+	mesh  *topo.Mesh
+	discs [2][]*topo.Face
+}
+
+// sew puts the meshes of a prism and its attached parts together without their shared discs. turned says that the parts
+// are taken out of the prism, so that their triangles face the other way.
+//
+// body has the prism's faces in place, with an opened cap's successor in the cap's, and each part's faces after them
+// without its discs.
+func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, prism *topo.Body, pm *topo.Mesh,
+	tools []attached, turned, proofs bool) (*topo.Mesh, error) {
+	parts := make([]movedPart, 1, len(tools)+1)
+	parts[0].mesh = pm
+	for _, tool := range tools {
+		parts = append(parts, movedPart{mesh: tool.mesh})
+	}
 	roles := topobuild.FacesByRole(prism)
 	cover := [2]*topo.Face{roles[provenance.RoleCapStart], roles[provenance.RoleCapEnd]}
 	drop := make(map[*topo.Face]bool)
 	faces, of := topobuild.Faces(body), topobuild.Faces(prism)
-	for _, h := range holes {
-		for c, disc := range h.Discs {
-			if disc != nil {
+	for _, tool := range tools {
+		for c, discs := range tool.discs {
+			for _, disc := range discs {
 				drop[disc], drop[cover[c]] = true, true
 			}
 		}
-		of = append(of, slices.DeleteFunc(topobuild.Faces(h.Body), func(f *topo.Face) bool { return drop[f] })...)
+		of = append(of, slices.DeleteFunc(topobuild.Faces(tool.body), func(f *topo.Face) bool { return drop[f] })...)
 	}
 	if len(of) != len(faces) {
-		return nil, fmt.Errorf("%w: the faces of a prism with turned holes do not match its parts", decaderr.ErrUnsupported)
+		return nil, fmt.Errorf("%w: the faces of a sewn body do not match its parts", decaderr.ErrUnsupported)
 	}
 	image := make(map[*topo.Face]*topo.Face, len(of))
 	for i, face := range of {
@@ -69,9 +107,9 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 
 	// moved records how far the cap corners of a part lie from the plane they are projected onto.
 	var axis [2]int
-	level := [2]float64{p.Prism.Z0, p.Prism.Z1}
+	level := [2]float64{record.Z0, record.Z1}
 	moved := func(part *movedPart, c int, face *topo.Face) error {
-		move, along, ok := capProjectionBound(p.Prism, level[c], capPoints(part.mesh, face))
+		move, along, ok := capProjectionBound(record, level[c], capPoints(part.mesh, face))
 		if !ok || part.mesh != pm && along != axis[c] {
 			return fmt.Errorf("%w: a cap projection is not bounded", decaderr.ErrUnsupported)
 		}
@@ -89,8 +127,8 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 	for i := range parts {
 		part := &parts[i]
 		if i > 0 {
-			for c, disc := range holes[i-1].Discs {
-				if disc != nil {
+			for c, discs := range tools[i-1].discs {
+				for _, disc := range discs {
 					if err := moved(part, c, disc); err != nil {
 						return nil, err
 					}
@@ -112,7 +150,7 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 			if drop[face] {
 				continue
 			}
-			if i > 0 {
+			if i > 0 && turned {
 				tri[1], tri[2] = tri[2], tri[1]
 			}
 			topobuild.AddTriangle(mesh, [3]int{tri[0] + shift[i], tri[1] + shift[i], tri[2] + shift[i]}, image[face])
@@ -132,29 +170,28 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 			sheet.add(mesh, at, 0, proofbound.AbsSumUpper(pm.Bound, parts[0].move))
 		}
 		bound := proofbound.AbsSumUpper(pm.FaceBound[face], parts[0].move)
-		for i, h := range holes {
-			disc, part := h.Discs[c], parts[i+1]
-			if disc == nil {
-				continue
+		for i, tool := range tools {
+			part := parts[i+1]
+			for _, disc := range tool.discs[c] {
+				rim, err := capRim(part.mesh, disc)
+				if err != nil {
+					return nil, err
+				}
+				sheet.add(mesh, rim, shift[i+1], proofbound.AbsSumUpper(part.mesh.Bound, part.move))
+				bound = math.Max(bound, proofbound.AbsSumUpper(part.mesh.FaceBound[disc], part.move))
 			}
-			rim, err := capRim(part.mesh, disc)
-			if err != nil {
-				return nil, err
-			}
-			sheet.add(mesh, rim, shift[i+1], proofbound.AbsSumUpper(part.mesh.Bound, part.move))
-			bound = math.Max(bound, proofbound.AbsSumUpper(part.mesh.FaceBound[disc], part.move))
 		}
 		if err := sheet.fill(ctx, mesh, image[face]); err != nil {
 			return nil, err
 		}
 		topobuild.SetFaceBound(mesh, image[face], bound)
 	}
-	// A cap no hole opens is the prism's own, and it is flat too.
+	// A cap no part opens is the prism's own, and it is flat too.
 	open := 0
 	if !drop[cover[0]] {
 		open = 1
 	}
-	caps := flatCaps{plane: newCapPlane(sweepNormal(p.Prism), axis[open]), faces: []*topo.Face{image[cover[0]], image[cover[1]]}}
+	caps := flatCaps{plane: newCapPlane(sweepNormal(record), axis[open]), faces: []*topo.Face{image[cover[0]], image[cover[1]]}}
 	return finish(ctx, mesh, parts, caps, proofs)
 }
 
@@ -189,7 +226,7 @@ func (s *capSheet) fill(ctx context.Context, mesh *topo.Mesh, face *topo.Face) e
 	for i, loop := range s.loops {
 		sign := exactLoopSign(s.pts, loop)
 		if sign == 0 {
-			return fmt.Errorf("%w: a cap with turned holes projects to a degenerate loop", decaderr.ErrUnsupported)
+			return fmt.Errorf("%w: an opened cap projects to a degenerate loop", decaderr.ErrUnsupported)
 		}
 		if (sign > 0) != (i == 0) {
 			slices.Reverse(loop)

@@ -11,7 +11,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
-	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
@@ -104,35 +103,18 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 		if !slices.ContainsFunc(holes, func(h Hole) bool { return h.Discs[c] != nil }) {
 			continue
 		}
-		// The cap is a new face, so it carries no token of an untouched prism face.
-		cover := topobuild.NewFace(env.Alloc, topo.Face{AxialDelta: old.AxialDelta, HasAxialDelta: old.HasAxialDelta,
-			NormalBound: old.NormalBound, Surface: old.Surface, CapRecord: old.CapRecord, Body: body, Loops: slices.Clone(old.Loops)})
-		take := func(loop *topo.Loop, from *topo.Face) {
-			for _, use := range loop.CoEdges {
-				for i, f := range use.Edge.Faces {
-					if f == from {
-						use.Edge.Faces[i] = cover
-					}
-				}
-			}
-		}
-		for _, loop := range old.Loops {
-			take(loop, old)
-		}
-		area := proofbound.MeasuredScalar(old.Area, old.AreaBound)
+		var discs []*topo.Face
 		for _, h := range holes {
 			disc := h.Discs[c]
 			if disc == nil {
 				continue
 			}
-			area = proofbound.BoundedSub(area, proofbound.MeasuredScalar(disc.Area, disc.AreaBound))
-			take(disc.Loops[0], disc)
-			cover.Loops = append(cover.Loops, topobuild.NewLoop(env.Alloc, topo.Loop{CoEdges: topobuild.LoftLoopCoedges(disc.Loops[0].CoEdges, true)}))
+			discs = append(discs, disc)
 			for _, use := range disc.Loops[0].CoEdges {
 				sewn[use.Edge] = struct{}{} // convex in the hole's body, and convex between the cap and the wall
 			}
 		}
-		cover.Area, cover.AreaBound = area.Value, area.Bound
+		cover := topobuild.OpenFace(env.Alloc, body, old, discs, true)
 		shell.Faces[slices.Index(shell.Faces, old)] = cover
 		faces[role] = cover
 	}

@@ -29,6 +29,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/patchchain"
 	"github.com/lestrrat-3d/decad/internal/patchmesh"
+	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/prismtess"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -93,6 +94,9 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 	}
 	if p, ok := b.Payload.(revolveinset.Payload); ok {
 		return revolveboretess.Inset(ctx, b, p, chord, verify >= Boundary)
+	}
+	if p, ok := b.Payload.(pipejoin.Payload); ok {
+		return joinedPipeMesh(ctx, b, p, chord, opts)
 	}
 	if p, ok := b.Payload.(breprecord.AllEdgeChamferPayload); ok {
 		return alledgechamfermesh.Build(ctx, b, p, chord, verify >= Boundary, verify >= All)
@@ -344,6 +348,23 @@ func displacedCapBlendMesh(ctx context.Context, b *topo.Body, dp capblend.Displa
 		return nil, err
 	}
 	return mesh, nil
+}
+
+// joinedPipeMesh meshes the two parts of a joined pipe and sews them at its feet. It asks each part for every check, whatever
+// the caller asks for: the volume proof of the whole is made of theirs.
+func joinedPipeMesh(ctx context.Context, b *topo.Body, p pipejoin.Payload, chord float64, opts Options) (*topo.Mesh, error) {
+	env := topo.Env{Doc: &topo.Document{}, Ref: b.Origin.Producer, Alloc: revolveboretess.ScratchAlloc{}}
+	prism, pipe, discs, err := p.Parts(ctx, env)
+	if err != nil {
+		return nil, err
+	}
+	var meshes [2]*topo.Mesh
+	for i, part := range []*topo.Body{prism, pipe} {
+		if meshes[i], err = Body(ctx, part, chord, All, opts); err != nil {
+			return nil, err
+		}
+	}
+	return revolveboretess.Join(ctx, b, p, prism, pipe, discs, meshes[0], meshes[1])
 }
 
 // compositeSweepMesh assembles one indexed profile grid across the

@@ -1,6 +1,8 @@
 package topobuild
 
 import (
+	"slices"
+
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/selectorquery"
@@ -269,4 +271,52 @@ func LoopEdges(l *topo.Loop) []*topo.Edge {
 		out[i] = ce.Edge
 	}
 	return out
+}
+
+// OpenFace allocates old's successor on body with the one loop of each of discs as a further hole. The discs lie in old and
+// apart. Each edge that had old or a disc as its face has the new one instead, and the new face walks a disc's rim against
+// the wall that shares it. turned says that the caller turns those walls over afterwards.
+// The face is a new one, so it carries no token of an untouched face, and the caller names it.
+func OpenFace(alloc topo.Alloc, body *topo.Body, old *topo.Face, discs []*topo.Face, turned bool) *topo.Face {
+	cover := NewFace(alloc, topo.Face{AxialDelta: old.AxialDelta, HasAxialDelta: old.HasAxialDelta,
+		NormalBound: old.NormalBound, Surface: old.Surface, CapRecord: old.CapRecord, Body: body, Loops: slices.Clone(old.Loops)})
+	take := func(loop *topo.Loop, from *topo.Face) {
+		for _, use := range loop.CoEdges {
+			for i, f := range use.Edge.Faces {
+				if f == from {
+					use.Edge.Faces[i] = cover
+				}
+			}
+		}
+	}
+	for _, loop := range old.Loops {
+		take(loop, old)
+	}
+	area := proofbound.MeasuredScalar(old.Area, old.AreaBound)
+	for _, disc := range discs {
+		area = proofbound.BoundedSub(area, proofbound.MeasuredScalar(disc.Area, disc.AreaBound))
+		rim := disc.Loops[0].CoEdges
+		cover.Loops = append(cover.Loops, NewLoop(alloc, topo.Loop{CoEdges: LoftLoopCoedges(rim, walkedAlike(rim[0], disc) != turned)}))
+		take(disc.Loops[0], disc)
+	}
+	cover.Area, cover.AreaBound = area.Value, area.Bound
+	return cover
+}
+
+// walkedAlike reports whether a face other than face walks use's edge the same way as use does. The two caps of a prism or
+// a partial Revolve both walk their section's order, so one of them runs along with its walls.
+func walkedAlike(use topo.CoEdge, face *topo.Face) bool {
+	for _, other := range use.Edge.Faces {
+		if other == face {
+			continue
+		}
+		for _, loop := range other.Loops {
+			for _, ce := range loop.CoEdges {
+				if ce.Edge == use.Edge {
+					return ce.Forward == use.Forward
+				}
+			}
+		}
+	}
+	return false
 }
